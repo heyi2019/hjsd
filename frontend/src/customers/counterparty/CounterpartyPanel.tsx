@@ -89,6 +89,8 @@ function CounterpartyPanelContent({ active = true, focusId, counterpartyNo, crea
     },
     { title: "名称", dataIndex: "display_name" },
     { title: "类型", dataIndex: "type", render: (v: string) => configurableLabel("COUNTERPARTY_TYPE", v) },
+    { title: "累计利润", dataIndex: "cumulative_profit", align: "right",
+      render: (_, row) => row.cumulative_profit == null ? "—" : <MoneyText value={row.cumulative_profit} /> },
     { title: "状态", dataIndex: "status", render: (v: string) => (
       <>
         <StatusTag status={v} optionSet="COUNTERPARTY_STATUS" />
@@ -157,10 +159,6 @@ function CounterpartyPanelContent({ active = true, focusId, counterpartyNo, crea
         continue;
       }
     }
-    if (key === "status") desktopColumns.push({
-      title: "累计利润", key: "list_profit", align: "right", fixed: column.fixed,
-      render: (_, row) => row.cumulative_profit == null ? "—" : <MoneyText value={row.cumulative_profit} />,
-    });
     desktopColumns.push(column);
   }
   return (
@@ -202,14 +200,14 @@ function CounterpartyPanelContent({ active = true, focusId, counterpartyNo, crea
       >
         {mobile ? <H5PartyList rows={error ? [] : rows ?? []} name={(row) => visibleKeys.has("display_name") ? row.display_name : "合作方详情"} number={(row) => visibleKeys.has("counterparty_no") ? row.counterparty_no : ""}
           status={visibleKeys.has("status") ? row => <StatusTag status={row.status} optionSet="COUNTERPARTY_STATUS" /> : undefined}
-          profit={(row) => row.cumulative_profit} profitLabel="累计利润"
+          profit={visibleKeys.has("cumulative_profit") ? row => row.cumulative_profit : undefined} profitLabel="累计利润"
           loading={loading || (rows === null && !error)} emptyText={emptyText}
           page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}
           onReload={() => load()}
           onOpen={(row) => openH5(partyDetailPath("counterparty", row.id, true))} /> : (
         <DataTable<Counterparty>
           loadFailed={Boolean(error)}
-          h5Summary={["display_name", "status", "counterparty_no", "type", "list_profit", "actions"]}
+          h5Summary={["display_name", "status", "counterparty_no", "type", "cumulative_profit", "actions"]}
           columns={desktopColumns}
           rows={error ? [] : rows ?? []}
           loading={loading || (rows === null && !error)}

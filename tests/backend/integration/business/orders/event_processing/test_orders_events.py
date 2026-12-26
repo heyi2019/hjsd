@@ -27,6 +27,30 @@ TODAY2 = date(2026, 10, 18)
 
 
 class TestEventRules:
+    @pytest.mark.parametrize(("delivery", "message"), [
+        ({"intermediary_platform": "removed"}, "已失效"),
+        ({"intermediary_type": "cover"}, "包赔类型"),
+    ])
+    def test_sell_checks_actual_delivery_before_writing_snapshot(self, seeded_db, delivery, message):
+        from app.domain.options import OptionSet
+
+        seeded_db.add_all([
+            OptionSet(code="INTERMEDIARY_PLATFORM", label="交易平台", group="BUSINESS", options=[]),
+            OptionSet(code="INTERMEDIARY_TYPE", label="中介类型", group="BUSINESS",
+                      options=[{"value": "cover", "label": "保障", "behavior": "COMPENSATION"}]),
+        ])
+        account = _new_account(seeded_db, game_account="sell-stale-delivery")
+        order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
+        post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("100"),
+                   occurred_on=TODAY, actor="pytest")
+        with pytest.raises(Validation, match=message):
+            post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("200"),
+                       occurred_on=TODAY, actor="pytest", form_extra_context=delivery)
+        assert not any(key.startswith("sell_") for key in order.form_extra or {})
+        assert seeded_db.scalar(select(OrderEvent.id).where(
+            OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL",
+        )) is None
+
     def test_sale_rejects_explicit_empty_mode_without_posting(self, seeded_db):
         order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
         with pytest.raises(Validation, match="sale_mode 必须为"):

@@ -103,6 +103,12 @@ def test_consignment_offsale_profit_is_shared_by_customer_and_counterparty(seede
     counterparty_rows = seeded_client.get(f"{COUNTERPARTIES}/page", headers={"X-Dev-User": "admin"}).json()["items"]
     assert Decimal(next(row["cumulative_profit"] for row in customer_rows if row["id"] == customer.id)) == Decimal("80")
     assert Decimal(next(row["cumulative_profit"] for row in counterparty_rows if row["id"] == counterparty.id)) == Decimal("80")
+    import csv
+    import io
+    exported = seeded_client.get(f"{CUSTOMERS}/export.csv", headers={"X-Dev-User": "admin"})
+    assert exported.status_code == 200
+    rows = csv.DictReader(io.StringIO(exported.content.decode("utf-8-sig")))
+    assert Decimal(next(row["累计利润"] for row in rows if row["名字"] == "代挂客户")) == Decimal("80")
 
 class TestCreateCustomerGuards:
 

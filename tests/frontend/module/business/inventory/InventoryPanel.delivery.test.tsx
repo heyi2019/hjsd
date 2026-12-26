@@ -146,6 +146,28 @@ describe("OrderDetailDeliverySection", () => {
     expect(onOrderExtraChange).toHaveBeenCalledWith(25, "compensation_type", "续保");
   });
 
+  it("交付详情中改为包赔时可补填已停用的包赔类型", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([{
+      id: 3, order_type_code: "HS", field_key: "compensation_type", label: "包赔类型", field_type: "SELECT",
+      options: null, required: false, is_active: false, sort_order: 3, locked: false, is_custom: false,
+    }]);
+    const onOrderExtraChange = vi.fn();
+    const props = {
+      editing: true,
+      onOrderExtraChange,
+      meta: { sourceOrderNo: "HS-0001" } as never,
+      detail: { orders: [{ active_consignments: [], order_id: 21, order_no: "HS-0001", order_type: "HS",
+        extra_values: { intermediary_type: "普中" }, events: [] }] } as never,
+    };
+    const view = renderLight(<OrderDetailDeliverySection {...props} />);
+    await waitFor(() => expect(screen.queryByRole("combobox", { name: "编辑包赔类型" })).toBeNull());
+    const orderDrafts = { 21: { order_id: 21, occurred_at: "", note: "", form_extra: { intermediary_type: "包赔" } } };
+    view.rerender(<OrderDetailDeliverySection {...props} orderDrafts={orderDrafts} />);
+    await ui.click(await screen.findByRole("combobox", { name: "编辑包赔类型" }));
+    await ui.click(await screen.findByText("续保", { selector: ".ant-select-item-option-content" }));
+    expect(onOrderExtraChange).toHaveBeenCalledWith(21, "compensation_type", "续保");
+  });
+
   it("编辑态交付操作人选择器保持可读宽度", async () => {
     renderLight(
       <OrderDetailDeliverySection

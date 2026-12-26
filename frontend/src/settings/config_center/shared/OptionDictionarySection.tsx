@@ -31,10 +31,12 @@ export function OptionDictionarySection({ code, title, description, titleInTab =
   const [form] = Form.useForm<{ option: string; is_default?: boolean }>();
   const linkedFieldId = linkedField?.field_id;
   const linkedScope = linkedField?.order_type_code;
+  const { can } = useSession();
   const permission = linkedField ? "field-definition.manage"
     : ["CUSTOMER_SOURCE", "LEAD_TYPE"].includes(code) ? "option-set.customer"
     : ["STUDIO_INCOME_ITEM", "STUDIO_EXPENSE_ITEM"].includes(code) ? "option-set.studio"
     : code === "WECHAT_FOLLOWUP_STATUS" ? "option-set.ai" : "option-set.manage";
+  const writable = can(permission) && (code !== "WECHAT_FOLLOWUP_STATUS" || (can("wechat.read") && can("wechat.manage")));
   const load = useCallback(async () => {
     if (linkedFieldId !== undefined) {
       if (!linkedScope) throw new Error("关联的自定义字段不可用");
@@ -56,7 +58,7 @@ export function OptionDictionarySection({ code, title, description, titleInTab =
   const rows: OptionItem[] = loaded?.rows ?? [];
   const usageRequired = code === "STUDIO_EXPENSE_ITEM" || code === "STUDIO_INCOME_ITEM" || code === "COUNTERPARTY_TYPE";
   const error = mutationError ?? loadError;
-  const canEdit = !loading && !saving && !error && loaded !== null;
+  const canEdit = writable && !loading && !saving && !error && loaded !== null;
   const reloadSection = useCallback(async () => {
     setMutationError(null);
     if (editingValue !== null) setEditorStale(true);
@@ -110,7 +112,6 @@ export function OptionDictionarySection({ code, title, description, titleInTab =
     const next = moveAdjacent(rows, index, offset);
     if (next) await updateOptions(next);
   };
-  const { can } = useSession();
   const mobile = useH5Viewport();
   const editorRef = useRef<HTMLDivElement>(null);
   const { triggerId } = useInlineEditorFocus(mobile,
@@ -170,17 +171,17 @@ export function OptionDictionarySection({ code, title, description, titleInTab =
   const heading = titleInTab ? title : `已配置${title}`;
   return <ListCard className="dictionary-section" headingLevel={titleInTab ? undefined : 3}
     title={description ? <HelpHint label={title} text={heading}>{description}</HelpHint> : titleInTab ? undefined : heading} extra={
-      !editorOpen && !renameOnly && <PermissionGate permission={permission}>
+      writable && !editorOpen && !renameOnly && <PermissionGate permission={permission}>
         <PermissionButton permission={permission} type="primary" htmlType="button" id={triggerId("create")} disabled={!canEdit}
           onClick={() => { setEditingValue(null); setEditorStale(false); form.resetFields(); setEditorOpen(true); }}>新增</PermissionButton>
       </PermissionGate>}>
     <ErrorBanner error={error} onRetry={() => void reloadSection()} />
-    <DataTable<OptionItem> loadFailed={Boolean(loadError)} className="master-data-records" h5Summary={["label", "sort_order"]} columns={arrange(columns.filter(column => column.key !== "actions" || mobile || can(permission)))} rows={rows} loading={loading} emptyText={loadError ? `${title}数据不可用，请点击重新加载` : `暂无${title}`} pagination={false} rowKey="value" />
-    <PermissionGate permission={permission}><div ref={editorRef} hidden={!editorOpen}>{editorStale && <Alert type="warning" showIcon message="选项已刷新，请重新选择要编辑的选项；当前输入已保留。" />}<FieldConfigScope scope="SYSDICT" active={true}><BusinessRegistrationForm className="dictionary-editor" form={form} layout="inline" onFinish={save} disabled={!canEdit}>
+    <DataTable<OptionItem> loadFailed={Boolean(loadError)} className="master-data-records" h5Summary={["label", "sort_order"]} columns={arrange(columns.filter(column => column.key !== "actions" || writable))} rows={rows} loading={loading} emptyText={loadError ? `${title}数据不可用，请点击重新加载` : `暂无${title}`} pagination={false} rowKey="value" />
+    {writable && <div ref={editorRef} hidden={!editorOpen}>{editorStale && <Alert type="warning" showIcon message="选项已刷新，请重新选择要编辑的选项；当前输入已保留。" />}<FieldConfigScope scope="SYSDICT" active={true}><BusinessRegistrationForm className="dictionary-editor" form={form} layout="inline" onFinish={save} disabled={!canEdit}>
       <CfgItem name="option" label={title} rules={[{ required: true, message: `请输入${title}` }]}><Input placeholder="请输入名称" /></CfgItem>
       {allowDefault && editingValue === null && <Form.Item name="is_default" label="默认" valuePropName="checked"><Switch checkedChildren="是" unCheckedChildren="否" /></Form.Item>}
       <Form.Item><PermissionButton permission={permission} type="primary" htmlType="submit" loading={saving} disabled={editorStale} aria-label={submitLabel} aria-busy={saving}>保存</PermissionButton></Form.Item>
       <Form.Item><PermissionButton permission={permission} disabled={saving} onClick={() => { setEditingValue(null); setEditorStale(false); setEditorOpen(false); form.resetFields(); }}>取消</PermissionButton></Form.Item>
-    </BusinessRegistrationForm></FieldConfigScope></div></PermissionGate>
+    </BusinessRegistrationForm></FieldConfigScope></div>}
   </ListCard>;
 }

@@ -80,6 +80,8 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
     { title: "手机", key: "phone", render: (_v, row) => renderContact(row, "phone") },
     { title: "微信", key: "wechat", render: (_v, row) => renderContact(row, "wechat") },
     { title: "QQ", key: "qq", render: (_v, row) => renderContact(row, "qq") },
+    { title: "累计利润", dataIndex: "cumulative_profit", align: "right",
+      render: (_, row) => row.cumulative_profit == null ? "—" : <MoneyText value={row.cumulative_profit} /> },
     { title: "状态", dataIndex: "status", className: "profile-status",
       render: (v: string) => <StatusTag status={v} optionSet="CUSTOMER_STATUS" /> },
     { title: "建立时间", dataIndex: "created_at",
@@ -133,10 +135,6 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
         ) });
         continue;
       }
-      if (key === "status") result.push({
-        title: "累计利润", key: "list_profit", align: "right", fixed: column.fixed,
-        render: (_, row) => row.cumulative_profit == null ? "—" : <MoneyText value={row.cumulative_profit} />,
-      });
       result.push(column);
     }
     return result;

@@ -42,9 +42,8 @@ def rescale_orders(
         if old is None or new is None or old == new:
             continue
         saved = original_company_rate(rows, old)
-        if order_id in impact.manual_rate_ids:
-            # 规则二比例随设置生效。仅校验并统计重算结果，保留规则一的比例与人员权重。
-            rows = allocation_copies(rows)
-        if rescale_staff_shares(rows, profit, saved, new):
+        # 只在副本上校验、统计重算结果。对账和工资按当前规则读取，
+        # 分币结果不能替换人工确认的权重或另一方向的逐单公司比例。
+        if rescale_staff_shares(allocation_copies(rows), profit, saved, new):
             count += 1
     return count

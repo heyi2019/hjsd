@@ -145,8 +145,10 @@ export function DeliverySubSection({
   const originalOwner = Object.prototype.hasOwnProperty.call(extraValues ?? {}, ownerKey)
     ? extraValues?.[ownerKey] : direction === "BUY" && !hasSale ? account?.bound_phone_owner : undefined;
   const canFillOwner = editing && (originalOwner == null || originalOwner === "" || originalOwner === "-");
+  const requiresCompensation = hasOptionBehavior(intermediaryTypeOptions, editableValues.intermediary_type, "COMPENSATION");
   const visibleFields = mainFields
-    .filter((field) => isFieldActive(config, field.key) || (canFillOwner && field.key === "bound_phone_owner"))
+    .filter((field) => isFieldActive(config, field.key) || (canFillOwner && field.key === "bound_phone_owner")
+      || (requiresCompensation && field.key === "compensation_type"))
     .filter((field) => field.key !== "intermediary_platform_other" || hasOptionBehavior(platformOptions, editableValues.intermediary_platform, "OTHER"))
     .map((field) => ({ ...field, label: fieldLabel(config, field.key, field.fallback) }));
   const extraFields = deliveryItems.map((item) => ({
@@ -201,7 +203,7 @@ export function DeliverySubSection({
                   showSearch
                   optionFilterProp="label"
                   defaultActiveFirstOption
-                  placeholder="可选填"
+                  placeholder={requiresCompensation && field.key === "compensation_type" ? "请选择包赔类型" : "可选填"}
                   options={selectOptions(optionsByField[field.key] ?? [], editableValues[field.key])}
                   onChange={(value: string | undefined) => {
                     onExtraChange?.(field.key, value ?? null);

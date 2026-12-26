@@ -575,17 +575,41 @@ describe("OrderFormFieldsPanel", () => {
         field_key: "payment_pool_id",
         label: "资金账户",
         field_type: "SELECT",
+        required: true,
+        required_locked: true,
         locked: true,
         is_custom: false,
       }),
     ]);
     renderLight(<OrderFormFieldsPanel />, { user: "admin" });
     await screen.findByText("资金账户");
+    expect(screen.getByLabelText("必填_payment_pool_id")).toBeDisabled();
+    expect(screen.getByLabelText("必填_payment_pool_id")).toBeChecked();
 
     await ui.click(screen.getByRole("button", { name: "编辑资金账户" }));
 
     expect(screen.getByLabelText("标签", { selector: "input" })).toBeDisabled();
     expect(screen.getByText("系统统一术语，全站统一显示，不可改名")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["TH", "supplier_source", "合作方来源", "合作方来源字典"],
+    ["INSTFOLLOW", "result", "跟进结果", "分期催收固定结果"],
+  ])("%s 的 %s 由业务提供选项，空选项可保存排序", async (scope, key, label, source) => {
+    const field = makeField({ order_type_code: scope, field_key: key, label, field_type: "SELECT", is_custom: false, locked: true,
+      required: scope === "INSTFOLLOW", required_locked: scope === "INSTFOLLOW" });
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([field]);
+    renderLight(<OrderFormFieldsPanel initialScope={scope} />, { user: "admin" });
+    expect(await screen.findByText(source)).toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: `编辑${label}` }));
+    expect(screen.queryByRole("button", { name: "添加选项" })).toBeNull();
+    const sort = screen.getByLabelText("排序");
+    await ui.clear(sort);
+    await ui.type(sort, "73");
+    await ui.click(screen.getByRole("button", { name: "保存字段" }));
+    await waitFor(() => expect(orderFormFieldsApi.update).toHaveBeenCalledWith(field.id, expect.objectContaining({
+      options: undefined, sort_order: 73, required: field.required,
+    }), "field-revision"));
   });
 
   it("编辑区修改标签、归属板块、必填和排序后可成功保存", async () => {

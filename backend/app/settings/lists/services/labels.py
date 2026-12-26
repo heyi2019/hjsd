@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.shared.games.game_references import game_reference_labels
 from app.shared.options.option_snapshots import option_label_maps
 from app.settings.lists.scopes import get_scope
-from app.settings.lists.services._shared import _current_field_option_labels, _custom_rows_for_scope
+from app.settings.lists.services._shared import _column_option_labels, _current_field_option_labels, _custom_rows_for_scope
 
 
 def option_labels_by_code(
@@ -32,7 +32,7 @@ def get_value_labels(session: Session, scope_code: str) -> dict[str, dict[str, s
 
     事实源是 `option_sets` 表（D 类字典，可编辑项由管理员维护）；列注册表只用
     `ListColumn.value_set` 声明「这列属于哪组字典」，不复制第二份文案。
-    自定义列的映射来自其字段选项快照（ListCustomColumn.value_labels）。
+    自定义列优先使用当前字段选项，缺失时回退列的名称快照。
     字典行缺失或选项为空时该列不做翻译 —— 导出保留原值，不因字典缺失而失败。
     """
     scope = get_scope(scope_code)
@@ -58,7 +58,7 @@ def get_value_labels(session: Session, scope_code: str) -> dict[str, dict[str, s
     customs = _custom_rows_for_scope(session, scope_code)
     current_labels = _current_field_option_labels(session, customs.values())
     for column_key, definition in customs.items():
-        labels = {**current_labels.get((definition.source_scope, definition.source_key), {}), **(definition.value_labels or {})}
+        labels = _column_option_labels(definition, current_labels)
         if labels:
             result[column_key] = labels
     return result

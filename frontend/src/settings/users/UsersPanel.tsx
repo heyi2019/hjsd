@@ -8,7 +8,8 @@ import { appMessage } from "../../shared/ui/appFeedback";
 import { Form, Input, Space } from "antd";
 import { ListCard } from "@/shared/ui/ListCard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { errorMessage } from "../../shared/api/client";
+import { UserHandoverModal, handoverGroups, type HandoverRequest } from "./UserHandoverModal";
+import { errorMessage, normalizeError } from "../../shared/api/client";
 import { teamsApi, usersApi } from "../../shared/api/org.api";
 import { poolsApi } from "../../shared/api/pools.api";
 import { rolesApi } from "../../shared/api/roles.api";
@@ -61,6 +62,13 @@ function indexFirst<T, K>(items: T[], keyOf: (item: T) => K) {
   return index;
 }
 
+function editableFields(user: User) {
+  return {
+    display_name: user.display_name, phone: user.phone ?? "", role: user.role, owner_scope: user.owner_scope,
+    pool_ids: user.pool_ids ?? [], team_ids: user.team_ids ?? [],
+  };
+}
+
 const USER_SUMMARY = ["display_name", "username", "role"] as const;
 
 export function UsersPanel() {
@@ -72,6 +80,8 @@ export function UsersPanel() {
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
   const [resetForm] = Form.useForm();
+  const [handover, setHandover] = useState<HandoverRequest | null>(null);
+  const toggleSession = useRequestSession(role);
   const [editing, setEditing] = useState<User | null>(null);
   const [resetting, setResetting] = useState<User | null>(null);
   const editSession = useRequestSession(editing?.id ?? null);
@@ -135,11 +145,14 @@ export function UsersPanel() {
     catch (err) { appMessage.error(errorMessage(err)); }
     finally { createInFlight.current = false; setCreating(false); }
   };
-  const updateUser = async (values: Record<string, string>) => {
+  const updateUser = async (values: ReturnType<typeof editableFields>) => {
     if (!editing) return;
     await editAction.run(async () => {
       const token = editSession.start();
-      await usersApi.update(editing.id, { ...(admin ? values : { display_name: values.display_name }), expected_revision: editing.revision });
+      const original = editableFields(editing);
+      const changed = Object.fromEntries(Object.entries(values).filter(([key, value]) =>
+        JSON.stringify(value) !== JSON.stringify(original[key as keyof typeof original])));
+      await usersApi.update(editing.id, { ...(admin ? changed : { display_name: values.display_name }), expected_revision: editing.revision });
       if (!editSession.isCurrent(token)) return;
       appMessage.success("用户信息已更新");
       setEditing(null);
@@ -162,8 +175,19 @@ export function UsersPanel() {
   const { clearError: clearResetError } = resetAction;
   const columns = useMemo(() => {
     const toggleUser = async (user: User) => {
-      try { await usersApi.update(user.id, { expected_revision: user.revision, is_active: !user.is_active }); appMessage.success(user.is_active ? "用户已停用" : "用户已启用"); await reload(); }
-      catch (err) { appMessage.error(errorMessage(err)); }
+      const token = toggleSession.start();
+      try {
+        await usersApi.update(user.id, { expected_revision: user.revision, is_active: !user.is_active });
+        if (!toggleSession.isCurrent(token)) return;
+        appMessage.success(user.is_active ? "用户已停用" : "用户已启用");
+        await reload();
+      } catch (err) {
+        if (!toggleSession.isCurrent(token)) return;
+        const { message, details } = normalizeError(err);
+        const groups = handoverGroups(details);
+        if (user.is_active && groups && admin) setHandover({ user, groups });
+        else appMessage.error(groups ? "该账号有待交接订单，请联系管理员办理停用" : message);
+      }
     };
     const definitions: ColumnsType<User> = [
       { title: "员工代码", dataIndex: "employee_code", render: (value?: string) => value || "-" },
@@ -175,14 +199,15 @@ export function UsersPanel() {
       { title: "团队", key: "team_ids", render: (_: unknown, user: User) => (user.team_ids ?? []).map((id) => loaded?.teamById.get(id)?.name ?? id).join("、") || "-" },
       { title: "资金账户", key: "pool_ids", render: (_: unknown, user: User) => ["ADMIN", "CUSTOM_SUPER_ADMIN"].includes(user.role) ? "全部" : (user.pool_ids ?? []).map((id) => loaded?.poolById.get(id)?.name ?? id).join("、") || "-" },
       { title: "状态", dataIndex: "is_active", render: (v: boolean) => <StatusTag status={v ? "ACTIVE" : "DISABLED"} label={v ? "启用" : "停用"} /> },
-      { title: "操作", key: "actions", render: (_: unknown, user: User) => role !== "custom_super_admin" && user.role === "CUSTOM_SUPER_ADMIN" ? null : <Space size={2}><PermissionButton permission="user.update" size="small" disabled={loading || Boolean(loadError)} onClick={() => { clearEditError(); setEditing(user); editForm.setFieldsValue({ display_name: user.display_name, phone: user.phone ?? "", role: user.role, owner_scope: user.owner_scope, pool_ids: user.pool_ids ?? [], team_ids: user.team_ids ?? [] }); }}>编辑</PermissionButton>{(admin || user.can_change_status) && <ConfirmButton
+      { title: "操作", key: "actions", render: (_: unknown, user: User) => role !== "custom_super_admin" && user.role === "CUSTOM_SUPER_ADMIN" ? null : <Space size={2}><PermissionButton permission="user.update" size="small" disabled={loading || Boolean(loadError)} onClick={() => { clearEditError(); setEditing(user); editForm.setFieldsValue(editableFields(user)); }}>编辑</PermissionButton>{(admin || user.can_change_status) && <ConfirmButton
             permission="user.status"
             size="small"
             disabled={loading || Boolean(loadError)}
             title={user.is_active ? "停用该用户" : "启用该用户"}
             description={user.is_active
-              ? "停用后该用户立即无法登录，其在途业务不受影响。"
+              ? "停用后该用户无法登录，待跟进需求退回未分配。有在途订单时需先处理交接。"
               : "启用后该用户可重新登录。"}
+            okText={user.is_active ? "确认停用" : "确认启用"}
             danger={user.is_active}
             onConfirm={() => toggleUser(user)}
           >
@@ -190,7 +215,7 @@ export function UsersPanel() {
           </ConfirmButton>}{(admin || user.can_reset_password) && <PermissionButton permission="user.reset-password" size="small" disabled={loading || Boolean(loadError)} onClick={() => { clearResetError(); resetForm.resetFields(); setResetting(user); }}>重置密码</PermissionButton>}</Space> },
     ];
     return arrange(admin ? definitions : definitions.filter(col => col.key === "actions" || ("dataIndex" in col && ["username", "display_name", "role"].includes(String(col.dataIndex)))));
-  }, [admin, arrange, clearEditError, clearResetError, editForm, loadError, loaded, loading, mobile, reload, resetForm]);
+  }, [admin, arrange, clearEditError, clearResetError, editForm, loadError, loaded, loading, mobile, reload, resetForm, role, toggleSession]);
   return <>
     {admin && !mobile && loaded && !loadError && <StatRow illustrations={["user", "shield", "team"]} items={[
       { label: "人员总数", kind: "count", amount: rows.length },
@@ -217,10 +242,12 @@ export function UsersPanel() {
       {admin ? <><Form.Item name="owner_scope" label="数据范围" initialValue="SELF"><Select options={scopeOptions} aria-label="数据范围" className="ui-control-width-100" /></Form.Item>
       <Form.Item name="team_ids" label="所属团队"><Select mode="multiple" optionFilterProp="label" aria-label="所属团队" options={loaded?.teamOptions} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} className="ui-control-min-180" /></Form.Item>
       <Form.Item name="pool_ids" label={<HelpHint label="可见资金账户" text="可见资金账户">非管理员仅能使用所选账户。数据范围选全部时也需单独授权，留空表示无账户权限。</HelpHint>}><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户" options={loaded?.poolOptions} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} className="ui-control-min-180" /></Form.Item>
-      </> : <span>新账号仅限本人数据，不分配团队和资金账户。</span>}
+      </> : <span>新账号仅限本人数据，不分配团队和资金账户。请联系管理员分配工作室后办理业务。</span>}
       <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || !loaded || Boolean(loadError) || creating}>保存</PermissionButton>
       <PermissionButton permission="user.manage" disabled={creating} onClick={() => { closeEditor(); form.resetFields(); }}>取消</PermissionButton>
     </BusinessRegistrationForm></div>
+    {handover && loaded && admin && can("user.status") && <UserHandoverModal key={handover.user.id} {...handover}
+      employees={loaded.rows} teams={loaded.teamById} mobile={mobile} close={() => setHandover(null)} reload={reload} />}
     <BusinessRegistrationModal title={`编辑用户：${editing?.display_name ?? ""}`} wrapClassName={mobile ? "user-edit-modal" : "user-edit-modal settings-overlay"} fieldCount={admin ? 6 : 1} open={Boolean(editing) && can("user.update")} onCancel={() => { if (!editAction.isPending()) setEditing(null); }} onOk={() => editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} destroyOnHidden
       desktopPresentation={{ icon: <UserOutlined aria-hidden /> }}
       afterOpenChange={visible => { if (visible && !mobile) editForm.focusField("display_name"); }}

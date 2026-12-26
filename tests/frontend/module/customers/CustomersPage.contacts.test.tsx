@@ -1,11 +1,12 @@
-import { customerRows, customers } from "@fixtures/customers/customersPageSetup";
+import { counterparties, customerRows, customers } from "@fixtures/customers/customersPageSetup";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { CustomersPage } from "@/customers/CustomersPage";
 
-import { customersApi } from "@/shared/api/customers.api";
+import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
+import { pageResponse } from "@fixtures/shared/api/api-responses";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { updateListColumnScope } from "@/shared/lib/listColumns";
 vi.mock("@/shared/api/cashflows.api");
@@ -25,6 +26,46 @@ vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");
 vi.mock("@/customers/leads/CustomerLeadPanel", () => ({ CustomerLeadPanel: () => <div /> }));
 
+
+describe("CustomersPage 客户和合作方列表配置", () => {
+  it.each([false, true])("累计利润与状态可独立显示和隐藏，手机模式 %s", async (mobile) => {
+    const media = window.matchMedia("");
+    const spy = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...media, media: query, matches: mobile && query.includes("(max-width: 640px)"),
+    }));
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    const scopes = [{ code: "CUSTOMER", label: "客户" }, { code: "COUNTERPARTY", label: "合作方" }];
+    const configure = (profit: boolean) => {
+      const configs = scopes.map(scope => ({ ...scope, columns: [
+        { key: "cumulative_profit", label: "累计利润", is_visible: profit, locked: false, sort_order: 0 },
+        { key: "status", label: "状态", is_visible: !profit, locked: false, sort_order: 10 },
+      ] }));
+      vi.mocked(listColumnsApi.all).mockResolvedValue(configs);
+      act(() => configs.forEach(config => updateListColumnScope(config)));
+    };
+    customerRows.mockResolvedValue([{ ...customers[0], cumulative_profit: "123.45" }]);
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([{ ...counterparties[0], cumulative_profit: "456.78" }]));
+    configure(true);
+    const view = renderLight(<CustomersPage />, { user: "admin" });
+    try {
+      const ready = { timeout: 15000 };
+      await screen.findByText("张三", {}, ready);
+      expect(await screen.findByText(/123\.45/, {}, ready)).toBeVisible();
+      configure(false);
+      await waitFor(() => expect(screen.queryByText(/123\.45/)).toBeNull(), ready);
+      await ui.click(screen.getByRole("tab", { name: /合作方/ }));
+      await screen.findByText("同行甲", {}, ready);
+      expect(screen.queryByText(/456\.78/)).toBeNull();
+      configure(true);
+      expect(await screen.findByText(/456\.78/, {}, ready)).toBeVisible();
+    } finally {
+      view.unmount();
+      spy.mockRestore();
+      vi.mocked(listColumnsApi.all).mockReset();
+      scopes.forEach(scope => updateListColumnScope({ ...scope, columns: [] }));
+    }
+  });
+});
 
 describe("CustomersPage：联系方式直接展示", () => {
   it("客户列配置在桌面排序和手机摘要中保持生效，详情显示完整资料", async ({ onTestFinished }) => {

@@ -140,7 +140,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
       >
         {h5Columns ? <H5PartyList rows={error ? [] : rows ?? []} name={(row) => h5Columns.has("display_name") ? row.display_name : "客户详情"} number={(row) => h5Columns.has("customer_no") ? row.customer_no : ""}
           status={h5Columns.has("status") ? row => <StatusTag status={row.status} optionSet="CUSTOMER_STATUS" /> : undefined}
-          profit={(row) => row.cumulative_profit} profitLabel="累计利润"
+          profit={h5Columns.has("cumulative_profit") ? row => row.cumulative_profit : undefined} profitLabel="累计利润"
           loading={tableLoading} emptyText={emptyText}
           page={page} pageSize={pageSize} total={error ? 0 : total} onPageChange={(next, size) => { setPage(next); setPageSize(size); }}
           onReload={() => load()}

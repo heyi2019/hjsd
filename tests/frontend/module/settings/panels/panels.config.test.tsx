@@ -180,7 +180,7 @@ describe("BusinessReminderSettingsPanel", () => {
     renderLight(<CompanyProfitSettingsPanel />, { user: "admin" });
     const help = await screen.findByRole("button", { name: "分润起算日期说明" });
     expect(screen.getByText("留空时，历史订单也会检查分润配置。")).toBeVisible();
-    const explanation = "按售出日期判断。起算日之前的订单无需配置分润，仍可手动分润。";
+    const explanation = "售出订单按有效售出日期判断，最终取消且净利润非零的订单按取消日期判断。起算日之前的订单无需配置分润，仍可手动分润。";
     expect(screen.queryByText(explanation)).not.toBeInTheDocument();
     fireEvent.click(help);
     expect(await screen.findByText(explanation)).toBeVisible();

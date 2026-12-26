@@ -15,7 +15,7 @@ from app.core.errors import Validation
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.account import Account
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
-from app.shared.forms.form_field_rules import validate_business_responsible, validate_compensation_required, validate_form_extra
+from app.shared.forms.form_field_rules import validate_business_responsible, validate_form_extra
 from app.shared.games.game_references import game_reference_labels
 from app.shared.forms.form_field_value import field_is_required, has_field_value
 
@@ -152,7 +152,6 @@ def prepare_order_inputs(
         values=merged_extra,
         context={**account_values, **(account_snapshot or {}), **(form_context or {}), "trade_date": trade_date, "note": note},
     )
-    validate_compensation_required(session, values=merged_extra)
     if not historical_import and merged_extra.get("delivery_responsible_ids") is not None:
         validate_business_responsible(
             session, order_type_code=order_type, values=merged_extra,

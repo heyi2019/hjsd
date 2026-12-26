@@ -35,6 +35,15 @@ class UserCreate(RequestModel):
     note: str | None = None
 
 
+class TeamHandover(RequestModel):
+    # 旧库未启用工作室时订单没有 team_id，仍需显式确认。
+    team_id: int | None = Field(gt=0, strict=True)
+    # 锁定订单后统一拒绝缺失、失效的版本，并返回新的分组供重新确认。
+    expected_revision: str | None = None
+    handover_user_id: int | None = Field(default=None, gt=0, le=2147483647, strict=True)
+    handover_note: str | None = None
+
+
 class UserUpdate(RequestModel):
     expected_revision: str | None = None
     display_name: str | None = None
@@ -47,6 +56,7 @@ class UserUpdate(RequestModel):
     is_active: bool | None = None
     handover_user_id: int | None = None
     handover_note: str | None = None
+    handovers: list[TeamHandover] | None = None
 
 
 class TeamProfile(RequestModel):

@@ -90,7 +90,7 @@ def save_rule(
             other.ends_on is None or starts_on is None or starts_on <= other.ends_on
         ):
             raise Validation("分润规则有效期不可重叠")
-    impact = affected_orders(session, row, rule_type, starts_on, ends_on, rules=rules, direction=direction)
+    impact = affected_orders(session, row, rule_type, starts_on, ends_on, direction=direction)
     rescaled = 0
     before = None
     split_from_id = None

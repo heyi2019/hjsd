@@ -22,11 +22,61 @@ import app.business.shared.form_config.form_field_admin_ops.lifecycle as field_l
 import app.business.shared.form_config.section_labels as sections
 from app.business.shared.form_config.schemas import OrderFormFieldCreate, SectionLabelsSaveIn
 from app.shared.forms.form_field_rules import validate_compensation_required, validate_form_extra
+from app.settings.field_definitions.catalog_seed import seed_catalog
 
 
 # --------------------------------------------------------------------------- #
 # 服务层
 # --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize("scope", ["HS", "TH"])
+def test_purchase_pool_remains_required_for_legacy_optional_settings(seeded_client, seeded_db, headers, scope):
+    from app.business.orders.creation.create_schema import OrderCreate
+    from pydantic import ValidationError
+
+    seed_catalog(seeded_db, actor="pytest")
+    row = seeded_db.scalar(select(OrderFormField).where(
+        OrderFormField.order_type_code == scope, OrderFormField.field_key == "payment_pool_id",
+    ))
+    row.required = row.is_active = False
+    row.required_when = {"field": "game_type", "op": "filled", "values": None}
+    seeded_db.commit()
+    result = seeded_client.get("/api/order-form-fields", headers=headers,
+                               params={"order_type_code": scope, "include_inactive": False})
+    assert result.status_code == 200, result.text
+    pools = [field for field in result.json() if field["field_key"] == "payment_pool_id"]
+    assert len(pools) == 1
+    pool = pools[0]
+    assert pool["required_locked"] and pool["required"] and pool["is_active"] and pool["locked"]
+    assert pool["required_when"] is None
+    url = f"/api/order-form-fields/{row.id}"
+    for patch in ({"required": False}, {"required_when": {"field": "game_type", "op": "filled"}}):
+        assert seeded_client.patch(url, headers=headers, json=patch).status_code == 422
+    assert seeded_client.patch(f"{url}/active", headers=headers, params={"active": False}).status_code == 422
+    updated = seeded_client.patch(url, headers=headers, json={"sort_order": 73})
+    assert updated.status_code == 200, updated.text
+    seeded_db.refresh(row)
+    assert row.required and row.is_active and row.locked and row.required_when is None
+
+    with pytest.raises(ValidationError, match="initial_buy.pool_id"):
+        OrderCreate.model_validate({"order_type": scope, "trade_date": "2026-01-01",
+                                    "initial_buy": {"amount": "100.00", "occurred_on": "2026-01-01"}})
+
+
+@pytest.mark.parametrize(("scope", "key"), [("TH", "supplier_source"), ("INSTFOLLOW", "result")])
+def test_runtime_choices_allow_sorting_but_reject_manual_options(seeded_client, seeded_db, headers, scope, key):
+    seed_catalog(seeded_db, actor="pytest")
+    row = seeded_db.scalar(select(OrderFormField).where(
+        OrderFormField.order_type_code == scope, OrderFormField.field_key == key,
+    ))
+    seeded_db.commit()
+    url = f"/api/order-form-fields/{row.id}"
+    updated = seeded_client.patch(url, headers=headers, json={"sort_order": 73})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["sort_order"] == 73 and not updated.json()["options"]
+    invalid = seeded_client.patch(url, headers=headers, json={"options": [{"value": "", "label": "手填值"}]})
+    assert invalid.status_code == 422 and "由业务提供" in invalid.text
+
 
 def _seed_dependency(seeded_db, *, code: str = "HS", key: str = "src_pick") -> OrderFormField:
     row = field_writes.create_order_form_field(

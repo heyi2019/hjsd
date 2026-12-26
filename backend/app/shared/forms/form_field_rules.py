@@ -13,7 +13,9 @@ from app.domain.enums import OrderType
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.users import User
 from app.domain.form_scopes import RETIRED_FORM_SCOPES, SCOPE_CODES
+from app.domain.options import OptionSet
 from app.shared.forms.form_field_value import field_is_required, has_field_value, validate_field_value, validate_field_value_for_edit
+from app.shared.options.option_archive import archived_option_values
 
 FIELD_TYPES = ("TEXT", "NUMBER", "DATE", "BOOLEAN", "SELECT", "MULTI_SELECT")
 
@@ -223,6 +225,55 @@ def merge_form_extra_for_edit(
     return {**{key: value for key, value in (existing or {}).items() if key not in editable_keys}, **values}
 
 
+_DELIVERY_OPTIONS = {
+    "intermediary_platform": "INTERMEDIARY_PLATFORM",
+    "intermediary_type": "INTERMEDIARY_TYPE",
+    "compensation_type": "COMPENSATION_TYPE",
+}
+
+
+def validate_delivery_options(
+    session: Session,
+    *,
+    values: Mapping[str, Any],
+    existing: Mapping[str, Any] | None = None,
+) -> None:
+    """新选项须可用，历史单未修改的交付信息及名称快照保持原样。"""
+    old = existing or {}
+    changed = {
+        key: _DELIVERY_OPTIONS[key.removeprefix("sell_")] for key, value in values.items()
+        if key.removeprefix("sell_") in _DELIVERY_OPTIONS and value != old.get(key)
+    }
+    if not changed:
+        return
+    # 持有共享锁至订单事务结束，防止校验通过后词典被同时删除或停用。
+    groups = set(changed.values())
+    rows = {row.code: row for row in session.scalars(
+        select(OptionSet).where(OptionSet.code.in_(groups)).order_by(OptionSet.code)
+        .with_for_update(read=True).execution_options(populate_existing=True)
+    )}
+    for key, group in changed.items():
+        value = values[key]
+        if value is None or value == "":
+            continue
+        row = rows.get(group)
+        if row is None and not archived_option_values(session, group):
+            # 从未配置过该词典的旧工作室兼容原有文本输入。
+            continue
+        options = row.options if row else []
+        choice = next((item for item in options or [] if item.get("value") == value), None)
+        if choice is None:
+            raise Validation("选项已失效，请重新选择", details={"field": key})
+        if choice.get("disabled"):
+            raise Validation("选项已停用，请重新选择", details={"field": key})
+    for prefix in ("", "sell_"):
+        keys = ("intermediary_type", "compensation_type")
+        if any(prefix + key in changed for key in keys):
+            validate_compensation_required(session, values={
+                key: values.get(prefix + key, old.get(prefix + key)) for key in keys
+            })
+
+
 def validate_form_extra(
     session: Session,
     *,
@@ -240,25 +291,8 @@ def validate_form_extra(
     """
     scope = normalize_form_scope(order_type_code)
     normalized = dict(values or {})
-    managed_options = {
-        "intermediary_platform": "INTERMEDIARY_PLATFORM",
-        "intermediary_type": "INTERMEDIARY_TYPE",
-        "compensation_type": "COMPENSATION_TYPE",
-    }
-    changed_managed = {
-        key: (managed_options.get(key) or managed_options.get(key.removeprefix("sell_")), value)
-        for key, value in normalized.items()
-        if value and (existing is None or existing.get(key) != value)
-        and (key in managed_options or key.removeprefix("sell_") in managed_options)
-    }
-    if changed_managed:
-        from app.domain.options import OptionSet
-        groups = {group for group, _value in changed_managed.values()}
-        option_sets = {row.code: row for row in session.scalars(select(OptionSet).where(OptionSet.code.in_(groups)))}
-        for key, (group, value) in changed_managed.items():
-            row = option_sets.get(group)
-            if row and any(item.get("value") == value and item.get("disabled") for item in (row.options or [])):
-                raise Validation("选项已停用，请重新选择", details={"field": key})
+    if scope in {"HS", "TH", "DG", "SALEREC", "SALETH", "SALEDG"}:
+        validate_delivery_options(session, values=normalized, existing=existing)
     effective_values = {**(existing or {}), **normalized}
     condition_values = {**effective_values, **(context or {})}
     # 与表单字段列表的显示顺序一致，多项同时缺失时提示稳定。
@@ -304,6 +338,9 @@ def validate_form_extra(
         if definition.field_key in required_preset_keys:
             if field_is_required(definition, condition_values) and not has_field_value((context or {}).get(definition.field_key)):
                 raise Validation(f"字段 {definition.label} 必填", details={"field_key": definition.field_key})
+            continue
+        if scope in {"HS", "TH"} and definition.field_key == "payment_pool_id":
+            # 初始付款接口强制提供资金账户，历史条件不能阻止无付款的录入。
             continue
         condition = definition.required_when
         if not (isinstance(condition, Mapping) and condition.get("field")):
@@ -373,8 +410,6 @@ def validate_compensation_required(
     intermediary_type = effective.get("intermediary_type")
     if not intermediary_type:
         return
-    from app.domain.options import OptionSet
-
     row = session.scalar(select(OptionSet).where(OptionSet.code == "INTERMEDIARY_TYPE"))
     if row is None:
         return

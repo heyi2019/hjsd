@@ -473,6 +473,56 @@ def test_disabled_intermediary_option_allows_history_but_rejects_new_selection(s
     assert result["intermediary_platform"] == "platform_disabled"
 
 
+def test_deleted_delivery_platform_rejects_drafts_and_preserves_existing_order(seeded_client, seeded_db, headers):
+    from datetime import date
+    from app.business.orders.creation.create import create_order
+    from app.business.orders.editing.mutations import update_order
+    from app.core.errors import Validation
+    from scripts.test_example_seed import seed_example_catalog
+
+    seed_catalog(seeded_db, actor="pytest")
+    seed_example_catalog(seeded_db)
+    seeded_db.commit()
+    url = f"{OPTION_SETS}/INTERMEDIARY_PLATFORM"
+
+    def add_platform():
+        response = seeded_client.post(f"{url}/items", json={"label": "旧平台"}, headers=headers)
+        assert response.status_code == 201, response.text
+        return response.json()["options"][-1]["value"]
+
+    def create(account, platform):
+        return create_order(
+            seeded_db, order_type="HS", trade_date=date(2026, 1, 1), actor="pytest",
+            account_snapshot={"game_account": account, "game_type": "game_01",
+                              "channel_region": "fixture-channel", "game_password": "fixture-password"},
+            form_extra={"business_responsible_ids": [1], "intermediary_platform": platform},
+        )
+
+    old = add_platform()
+    order = create("before-delete", old)
+    seeded_db.commit()
+    assert _put_options(seeded_client, url, json={"options": []}, headers=headers).status_code == 200
+    update_order(seeded_db, order.id, actor="pytest", note="更新备注", form_extra={"intermediary_platform": old})
+    assert order.form_extra["intermediary_platform"] == old
+    assert order.option_label_snapshot["intermediary_platform"] == "旧平台"
+    with pytest.raises(Validation, match="已失效"):
+        create("stale-draft", old)
+
+    new = add_platform()
+    assert new != old
+    current = create("after-recreate", new)
+    for invalid in (old, "未知编码"):
+        with pytest.raises(Validation, match="已失效"):
+            update_order(seeded_db, current.id, actor="pytest", form_extra={"intermediary_platform": invalid})
+    assert current.form_extra["intermediary_platform"] == new
+    seeded_db.commit()
+    changed = seeded_client.patch(f"/api/orders/{current.id}/execution-edit", headers=headers, json={
+        "events": [], "orders": [{"order_id": current.id, "expected": {"form_extra": {"intermediary_platform": new}},
+                                  "form_extra": {"intermediary_platform": old}}],
+    })
+    assert changed.status_code == 422 and "已失效" in changed.text
+
+
 def test_customer_field_option_disabled_state_round_trips(seeded_client, seeded_db, headers):
     created = seeded_client.post("/api/order-form-fields", headers=headers, json={
         "order_type_code": "CUSTOMER", "field_key": "test_level", "label": "等级",

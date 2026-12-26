@@ -631,3 +631,204 @@ def test_unassigned_super_admin_defaults_to_primary_workspace(client: TestClient
     path = "/api/customers/" + str(created.json()["customer"]["id"])
     assert client.get(path, headers={**auth, "X-Team-Id": str(main["id"])}).status_code == 200
     assert client.get(path, headers={**auth, "X-Team-Id": str(other["id"])}).status_code == 404
+
+
+def _organization_delegate(client: TestClient, permissions: list[str]):
+    admin = {"X-Dev-User": "admin"}
+    first, second = [client.post("/api/teams", headers=admin, json={"name": name}).json()["id"]
+                     for name in ("甲工作室", "乙工作室")]
+    role = client.post("/api/roles", headers=admin, json={"name": "委派管理", "permissions": permissions}).json()
+    created = client.post("/api/users", headers=admin, json={
+        "display_name": "甲组受托人", "username": "org-member", "password": "password123",
+        "team_ids": [first], "owner_scope": "ALL", "role": role["code"],
+    })
+    assert created.status_code == 201, created.text
+    token = _login(client, "org-member", "password123")
+    changed = client.post("/api/auth/change-password", headers={"Authorization": f"Bearer {token}"},
+                          json={"old_password": "password123", "new_password": "password456"})
+    assert changed.status_code == 200, changed.text
+    return first, second, {"Authorization": "Bearer " + changed.json()["access_token"]}
+
+
+@pytest.mark.parametrize("active", [True, False])
+def test_delegated_role_management_counts_assignments_across_teams(client, headers, active):
+    """全局角色的在职和已停用引用均阻止受托编辑、停用及删除。"""
+    _, second, delegated = _organization_delegate(client, ["role.manage", "role.delete", "role.status", "release.read"])
+    data = {"name": "乙组使用", "permissions": ["release.read"]}
+    code = client.post("/api/roles", headers=headers, json=data).json()["code"]
+    employee = client.post("/api/users", headers=headers, json={
+        "display_name": "乙组成员", "username": "org-other", "password": "password123",
+        "team_ids": [second], "role": code,
+    }).json()
+    if not active:
+        response = client.patch(f"/api/users/{employee['id']}", headers=headers, json={"is_active": False})
+        assert response.status_code == 200, response.text
+    admin_roles = client.get("/api/roles", headers=headers).json()
+    assert next(role for role in admin_roles if role["code"] == code)["user_count"] == 1
+    visible = client.get("/api/roles", headers=delegated)
+    assert visible.status_code == 200 and code not in {role["code"] for role in visible.json()}
+    path = f"/api/roles/{code}"
+    assert client.put(path, headers=delegated, json={**data, "name": "修改"}).status_code == 403
+    assert client.patch(path + "/status", headers=delegated, json={"is_active": False}).status_code == 403
+    assert client.delete(path, headers=delegated).status_code == 403
+    retained = next(role for role in client.get("/api/roles", headers=headers).json() if role["code"] == code)
+    assert retained["name"] == "乙组使用" and retained["is_active"] and retained["user_count"] == 1
+
+
+def test_delegated_creation_requires_explicit_workspace_assignment(client, headers):
+    """受托建号不消耗团队名额，首次改密后等待管理员分配工作室。"""
+    first, _, delegated = _organization_delegate(client, ["user.manage", "customer.read"])
+    role = client.post("/api/roles", headers=headers, json={"name": "客户查看", "permissions": ["customer.read"]}).json()
+    result = client.post("/api/users", headers=delegated, json={
+        "display_name": "待分配", "username": "new-member", "password": "password123", "role": role["code"],
+    })
+    assert result.status_code == 201, result.text
+    user = result.json()
+    assert user["team_ids"] == user["pool_ids"] == [] and user["owner_scope"] == "SELF"
+
+    def member_count():
+        return next(team["member_count"] for team in client.get("/api/teams", headers=headers).json() if team["id"] == first)
+
+    assert member_count() == 1
+    token = _login(client, "new-member", "password123")
+    changed = client.post("/api/auth/change-password", headers={"Authorization": f"Bearer {token}"},
+                          json={"old_password": "password123", "new_password": "password456"})
+    assert changed.status_code == 200, changed.text
+    auth = {"Authorization": "Bearer " + changed.json()["access_token"]}
+    assert client.get("/api/customers", headers=auth).status_code == 403
+    assigned = client.patch(f"/api/users/{user['id']}", headers=headers, json={"team_ids": [first]})
+    assert assigned.status_code == 200 and member_count() == 2
+    assert client.get("/api/customers", headers=auth).status_code == 200
+
+
+def test_deactivation_requires_all_owned_orders_even_outside_current_membership(client, db, headers):
+    """停用跨组检查进行中和分期订单，按组交接或保留，同号订单的审计分别归档。"""
+    from datetime import date
+    from app.domain.trade_models.order import Order
+    from app.domain.parties import CustomerLead
+    from app.shared.team_scope import bind_team
+
+    first, second, _ = _organization_delegate(client, ["release.read"])
+    target = client.post("/api/users", headers=headers, json={
+        "display_name": "原负责人", "username": "retire", "password": "password123", "team_ids": [first, second],
+    }).json()["id"]
+    recipient = client.post("/api/users", headers=headers, json={
+        "display_name": "乙组接手人", "username": "receive", "password": "password123", "team_ids": [second],
+    }).json()["id"]
+    path = f"/api/users/{target}"
+    bind_team(db, second, organization=True)
+    db.add(Order(order_no="HS0001", order_type="HS", trade_date=date.today(), owner_id=target, status="INSTALLMENT"))
+    db.flush()
+    denied = client.patch(path, headers=headers, json={"is_active": False})
+    assert denied.status_code == 422, denied.text
+    initial, = denied.json()["details"]["handover_groups"]
+    assert initial["team_id"] == second and initial["active_order_count"] == 1
+    unconfirmed = client.patch(path, headers=headers, json={
+        "is_active": False, "handovers": [{"team_id": second, "handover_user_id": recipient}],
+    })
+    assert unconfirmed.status_code == 422, unconfirmed.text
+    assert initial["revision"]
+    assert client.patch(path, headers=headers, json={"is_active": False, "handover_note": "仅检查本组"}).status_code == 422
+    # 人员调组不改变旧单归属，旧工作室仍须处理。
+    assert client.patch(path, headers=headers, json={"team_ids": [first]}).status_code == 200
+    bind_team(db, first, organization=True)
+    db.add(Order(order_no="HS0001", order_type="HS", trade_date=date.today(), owner_id=target, status="ACTIVE"))
+    db.add(CustomerLead(lead_no="REQ0001", followup_user_id=target, request_type="FIND_ACCOUNT", target="待办"))
+    db.flush()
+    denied = client.patch(path, headers=headers, json={"is_active": False})
+    assert denied.status_code == 422 and denied.json()["details"]["active_order_count"] == 2
+    groups = denied.json()["details"]["handover_groups"]
+    revisions = {group["team_id"]: group["revision"] for group in groups}
+    assert revisions[second] == initial["revision"]
+    keep = {"team_id": first, "expected_revision": revisions[first], "handover_note": "核对后原单保留"}
+    move = {"team_id": second, "expected_revision": revisions[second], "handover_user_id": recipient}
+    for invalid in ([move], [keep, keep], [keep, {**move, "handover_note": "矛盾"}],
+                    [keep, {"team_id": second, "expected_revision": revisions[second], "handover_note": "  "}],
+                    [{"team_id": first, "expected_revision": revisions[first], "handover_user_id": recipient}, move]):
+        rejected = client.patch(path, headers=headers, json={"is_active": False, "handovers": invalid})
+        assert rejected.status_code == 422, rejected.text
+        db.expire_all()
+        assert db.get(User, target).is_active
+        assert db.scalar(select(CustomerLead.followup_user_id)) == target
+        assert db.scalar(select(Order.owner_id)) == target
+    # 打开弹窗后新增订单、同笔数换单都不能沿用原确认。旧单和待办不得提前变更。
+    original = db.scalar(select(Order))
+    replacement = Order(order_no="HS0002", order_type="HS", trade_date=date.today(), owner_id=target)
+    db.add(replacement)
+    for count, status in ((2, "ACTIVE"), (1, "COMPLETED")):
+        original.status = status
+        db.flush()
+        stale = client.patch(path, headers=headers, json={"is_active": False, "handovers": [keep, move]})
+        assert stale.status_code == 422, stale.text
+        fresh = {g["team_id"]: g for g in stale.json()["details"]["handover_groups"]}
+        assert fresh[first]["active_order_count"] == count and fresh[first]["revision"] != revisions[first]
+        assert fresh[second]["revision"] == revisions[second]
+        assert db.get(User, target).is_active and db.scalar(select(CustomerLead.followup_user_id)) == target
+        assert db.scalar(select(AuditLog.id).where(AuditLog.action == AuditAction.USER_HANDOVER.value)) is None
+    keep["expected_revision"] = fresh[first]["revision"]
+    response = client.patch(path, headers=headers, json={"is_active": False, "handovers": [keep, move]})
+    assert response.status_code == 200 and response.json()["is_active"] is False, response.text
+    db.expire_all()
+    assert db.scalar(select(CustomerLead)).followup_user_id is None
+    for key, owner in ((first, target), (second, recipient)):
+        bind_team(db, key, organization=True)
+        assert db.scalar(select(Order.owner_id)) == owner
+        audits = db.scalars(select(AuditLog).where(AuditLog.action == AuditAction.USER_HANDOVER.value)).all()
+        assert len(audits) == 1 and audits[0].entity_id == ("HS0002" if key == first else "HS0001")
+        assert audits[0].before_json["owner_id"] == target and audits[0].after_json["owner_id"] == owner
+        if key == first:
+            assert audits[0].reason == "核对后原单保留"
+
+
+def test_delegated_deactivation_with_orders_requests_admin_without_details(client, db, headers):
+    """有在途订单时委派启停不获得交接权，也不返回跨组订单信息。"""
+    from datetime import date
+    from app.domain.trade_models.order import Order
+    from app.shared.team_scope import bind_team
+
+    first, _, delegated = _organization_delegate(client, ["user.status", "release.read"])
+    role = client.post("/api/roles", headers=headers, json={"name": "成员岗位", "permissions": ["release.read"]}).json()
+    target = client.post("/api/users", headers=headers, json={
+        "display_name": "本组成员", "username": "staff", "password": "password123", "team_ids": [first], "role": role["code"],
+    }).json()["id"]
+    bind_team(db, first, organization=True)
+    db.add(Order(order_no="HS0001", order_type="HS", trade_date=date.today(), owner_id=target))
+    db.flush()
+    path = f"/api/users/{target}"
+    denied = client.patch(path, headers=delegated, json={"is_active": False})
+    assert denied.status_code == 422 and "联系管理员" in denied.json()["message"], denied.text
+    assert not denied.json().get("details")
+    denied = client.patch(path, headers=delegated, json={
+        "is_active": False, "handovers": [{"team_id": first, "handover_note": "自行保留"}],
+    })
+    assert denied.status_code == 403
+    assert db.get(User, target).is_active and db.scalar(select(Order.owner_id)) == target
+
+
+def test_cross_team_profile_change_preserves_pool_and_checks_new_grants(client, db, headers):
+    """机构管理员可跨工作室改名，主动修改账户时仍按当前工作室检查。"""
+    from app.domain.foundation import Pool
+    from app.domain.users import Team
+    from app.shared.team_scope import bind_team
+
+    first, second = [Team(code=f"team_0{i}", name=f"工作室{i}") for i in (1, 2)]
+    db.add_all([first, second])
+    db.flush()
+    first_id, second_id = first.id, second.id
+    bind_team(db, second_id, organization=True)
+    original, extra = [Pool(code=f"POOL_{i}", name=f"乙组账户{i}") for i in (1, 2)]
+    db.add_all([original, extra])
+    db.flush()
+    original_id, extra_id = original.id, extra.id
+    user = client.post("/api/users", headers={**headers, "X-Team-Id": str(second_id)}, json={
+        "display_name": "业务员", "username": "member-b", "password": "password123",
+        "team_ids": [second_id], "pool_ids": [original_id],
+    }).json()
+    admin = {**headers, "X-Team-Id": str(first_id)}
+    path = f"/api/users/{user['id']}"
+    renamed = client.patch(path, headers=admin, json={"display_name": "新名字", "expected_revision": user["revision"]})
+    assert renamed.status_code == 200 and renamed.json()["display_name"] == "新名字"
+    assert renamed.json()["pool_ids"] == [original_id]
+    rejected = client.patch(path, headers=admin, json={"pool_ids": [extra_id]})
+    assert rejected.status_code == 422 and rejected.json()["message"] == "资金账户不存在"
+    assert db.get(User, user["id"]).pool_ids == [original_id]

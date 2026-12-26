@@ -168,6 +168,7 @@ def test_pending_profit_target_uses_exact_order_and_owner_scope(seeded_client, s
     account = seeded_db.get(User, 2)
     account.role = "OPERATOR"
     account.owner_scope = "SELF"
+    account.pool_ids = [1]
     seeded_db.flush()  # 建单会加锁重读负责人，先保存测试账号的范围。
     visible = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=2, account_snapshot={"game_account": "visible-aging"})
     hidden = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=1)
@@ -211,6 +212,66 @@ def test_pending_profit_target_uses_exact_order_and_owner_scope(seeded_client, s
         response = seeded_client.get(path, params=params, headers=auth)
         assert response.status_code == 200
         assert not any(row["id"] == item["id"] for row in response.json()["items"])
+
+
+def test_inventory_reminder_omits_cost_without_amount_access(seeded_db):
+    """仅能查看库存的订单负责人仍收到超期消息，正文不保存未授权金额。"""
+    from app.workbench.notifications.inventory import sync_inventory_notifications_for_user
+
+    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", owner_id=2,
+                         account_snapshot={"game_account": "aging-no-finance"})
+    _buy(seeded_db, order)
+    account = seeded_db.get(Account, order.account_id)
+    account.inventory_entry_at = datetime(2020, 1, 1)
+    seeded_db.flush()
+    user = CurrentUser(id=2, username="seeduser2", permissions=frozenset({"notification.read", "inventory.read"}))
+    assert sync_inventory_notifications_for_user(seeded_db, user) == 1
+    notice = seeded_db.scalars(select(Notification).where(
+        Notification.notification_type == "INVENTORY_AGING", Notification.recipient_user_id == user.id,
+    )).one()
+    assert order.order_no in notice.message and "超过 7 天" in notice.message
+    assert "500" not in notice.message
+
+
+def test_inventory_reminder_rechecks_historical_amount_scope(seeded_db):
+    """历史正文保留，完整授权、部分授权、撤权及库存换单按读取时的范围展示。"""
+    from app.domain.foundation import Pool
+    from app.finance.cashflow.writes.create import create_cashflow
+
+    order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", owner_id=2,
+                         account_snapshot={"game_account": "aging-revoke"})
+    _buy(seeded_db, order)
+    pool = Pool(code="AGING_SECOND", name="库存提醒第二账户")
+    seeded_db.add(pool)
+    seeded_db.flush()
+    create_cashflow(seeded_db, pool_id=pool.id, occurred_on=TODAY, direction="OUT", category="OTHER",
+                    amount="5", actor="pytest", order_id=order.id)
+    original = f"订单 {order.order_no} · GAME · 成本 321.45 · 库存 KU_00123 已超过 7 天"
+    notice = _make_unread(seeded_db, recipient_user_id=2, notification_type="INVENTORY_AGING",
+                          entity_type="account", entity_id=str(order.account_id), message=original)
+
+    def read(pools, finance=True):
+        permissions = {"notification.read", "inventory.read"}
+        if finance:
+            permissions.add("finance.read")
+        user = CurrentUser(id=2, username="seeduser2", permissions=frozenset(permissions), pool_ids=frozenset(pools))
+        for category in ("latest", "inventory"):
+            rows, _ = notification_query.inbox_page(
+                seeded_db, recipient_user_id=2, user=user, category=category, limit=10, cursor=None,
+            )
+            item, = rows
+            assert item.id == notice.id and "已超过 7 天" in item.message
+            yield item.message
+
+    full = [1, pool.id]
+    assert list(read(full)) == [original, original]
+    for messages in (read([1]), read([]), read(full, finance=False)):
+        assert all("321.45" not in message for message in messages)
+    seeded_db.refresh(notice)
+    assert notice.message == original
+    notice.message = original.replace(order.order_no, "HS9999")
+    seeded_db.flush()
+    assert all("321.45" not in message for message in read(full))
 
 
 def test_inventory_reminder_respects_calendar_threshold_and_changes(seeded_db, monkeypatch):

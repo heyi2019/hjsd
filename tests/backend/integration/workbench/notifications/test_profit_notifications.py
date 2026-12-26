@@ -56,11 +56,11 @@ def _account(seeded_db, suffix: str) -> Account:
     seeded_db.commit()
     return acc
 
-def _order(seeded_db, suffix: str) -> Order:
+def _order(seeded_db, suffix: str, *, trade_date: date = TODAY) -> Order:
     return create_order(
         seeded_db,
         order_type="HS",
-        trade_date=TODAY,
+        trade_date=trade_date,
         actor="pytest",
         account_id=_account(seeded_db, suffix).id,
     )
@@ -71,7 +71,7 @@ def _buy(seeded_db, order: Order) -> None:
         order.id,
         pool_id=1, event_type="BUY",
         amount=Decimal("500"),
-        occurred_on=TODAY,
+        occurred_on=order.trade_date,
         actor="pytest",
     )
 
@@ -490,7 +490,7 @@ def test_profit_notification_details_only_returns_visible_owned_notifications(se
 
 
 def test_profit_notification_uses_rule_one_company_rate(seeded_client, seeded_db):
-    order = _order(seeded_db, "rule-one")
+    order = _order(seeded_db, "rule-one", trade_date=date(2026, 9, 29))
     _buy(seeded_db, order)
     _sell(seeded_db, order, sold_on=date(2026, 9, 30))
     seeded_db.add(OrderProfitAllocation(order_id=order.id, user_id=None, role="OWNER", allocation_type="COMPANY", allocation_rate=Decimal("25")))
@@ -530,7 +530,7 @@ def test_profit_notification_suspends_amount_after_sale_return(seeded_client, se
 
 
 def test_profit_notification_does_not_guess_missing_rule_one_company_rate(seeded_client, seeded_db):
-    order = _order(seeded_db, "rule-one-unconfigured")
+    order = _order(seeded_db, "rule-one-unconfigured", trade_date=date(2026, 9, 29))
     _buy(seeded_db, order)
     _sell(seeded_db, order, sold_on=date(2026, 9, 30))
     seeded_db.flush()
@@ -618,6 +618,38 @@ def test_latest_pins_pending_until_allocated_even_after_read(seeded_db, seeded_c
     assert latest()["items"][0]["id"] == pending.id
     _set_person_allocations(seeded_db, order, [{"user_id": _uid(seeded_db, "seeduser2"), "role": "OWNER", "allocation_rate": "60"}])
     assert [item["id"] for item in latest(limit=10)["items"]] == [other.id]
+
+
+def test_pending_notification_uses_final_cancellation_for_start_date(seeded_db, seeded_client, headers):
+    """退款回库后最终取消且有利润时，台账与原待配置提醒都按取消日判断起算。"""
+    from app.finance.cashflow.writes.create import create_cashflow
+
+    order = _order(seeded_db, "final-cancel")
+    _buy(seeded_db, order)
+    _sell(seeded_db, order, operator_ids=[1], sold_on=date(2026, 10, 17))
+    notice, = _notifs(seeded_db, 1, PROFIT_PENDING)
+    buy, sale = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id))
+    create_cashflow(seeded_db, pool_id=1, occurred_on=TODAY2, direction="IN", category="OTHER",
+                    amount="39.60", actor="pytest", order_id=order.id)
+    post_event(seeded_db, order.id, event_type="CANCEL", amount="800", occurred_on=TODAY2,
+               actor="pytest", offset_event_id=sale.id, reason="退款回库")
+    post_event(seeded_db, order.id, event_type="CANCEL", amount="500", occurred_on=date(2026, 12, 2),
+               actor="pytest", offset_event_id=buy.id, reason="退回本金")
+    previous = None
+    for cutoff, visible in (("2026-12-03", False), ("2026-12-02", True), ("2026-11-01", True), (None, True)):
+        response = seeded_client.put("/api/profit-allocation/start-date", headers=headers, json={
+            "start_date": cutoff, "expected_start_date": previous,
+        })
+        assert response.status_code == 200, response.text
+        previous = cutoff
+        ledger = seeded_client.get("/api/orders", headers=headers, params={"allocation_status": "pending"})
+        assert ledger.status_code == 200, ledger.text
+        assert (order.id in [row["id"] for row in ledger.json()["items"]]) == visible
+        inbox = seeded_client.get("/api/notifications/inbox", headers=headers, params={"category": "latest"})
+        assert inbox.status_code == 200, inbox.text
+        assert [row["id"] for row in inbox.json()["items"] if row["is_pinned"]] == ([notice.id] if visible else [])
+        pending = seeded_client.get("/api/notifications/pending-order", headers=headers)
+        assert pending.json()["order_id"] == (order.id if visible else None)
 
 
 def test_profit_start_date_filters_existing_reminders_and_restores_them_when_cleared(seeded_db, seeded_client, headers):

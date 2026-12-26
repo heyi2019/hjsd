@@ -216,11 +216,11 @@ def test_fixed_term_field_label_cannot_be_renamed(seeded_db):
 
     # 前端整表提交会带回同值标签，必须放行（只拦真实改名）
     updated = field_writes.update_order_form_field(
-        seeded_db, core.id, actor="admin", label="资金账户", required=False
+        seeded_db, core.id, actor="admin", label="资金账户", required=True
     )
     seeded_db.commit()
     assert updated.label == "资金账户"
-    assert updated.required is False
+    assert updated.required is True
 
 
 def test_update_static_select_field_empty_options_still_rejected(seeded_db):

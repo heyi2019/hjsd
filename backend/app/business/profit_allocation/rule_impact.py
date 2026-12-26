@@ -22,7 +22,6 @@ from .rule_dates import in_period, rule_dates
 class RuleImpact:
     used_ids: list[int]
     unmatched_ids: list[int]
-    manual_rate_ids: set[int]
 
 
 def _in_period_filter(column, start: date | None, end: date | None):
@@ -57,15 +56,13 @@ def _candidate_orders(current: ProfitAllocationRule | None, starts_on: date | No
 
 def affected_orders(
     session: Session, current: ProfitAllocationRule | None, rule_type: str,
-    starts_on: date | None, ends_on: date | None, *, rules: list[ProfitAllocationRule], direction: str,
+    starts_on: date | None, ends_on: date | None, *, direction: str,
 ) -> RuleImpact:
     rows = session.execute(_candidate_orders(current, starts_on, ends_on)).all()
     sales = {row.id: row.sold_on for row in rows if row.sold_on and row.lock_id is None}
     entries = {row.id: row.entered_on for row in rows if row.entered_on is not None}
     profits = order_cashflow_profit_by_order(session, order_ids=sales) if sales else {}
     dates = rule_dates(session, sales, profits, entry_dates=entries)
-    manual_rules = [r for r in rules if r.rule_type == "profit_allocation_rule_01"]
-    manual_rate_ids = set()
     used, unmatched = [], []
     for row in rows:
         if row.status == "CANCELLED" and row.lock_id is None and not profits.get(row.id):
@@ -89,12 +86,6 @@ def affected_orders(
             if not included:
                 raise Validation("调整后的有效期不能排除已使用该规则的订单")
             used.append(row.id)
-            # 反向盈亏可能用到规则一，编辑规则二时必须保留逐单配置。
-            other_direction = "PROFIT" if basis.direction == "LOSS" else "LOSS"
-            other_day = row.sold_on if other_direction == "PROFIT" else row.entered_on
-            if other_day and any(r.direction in ("BOTH", other_direction)
-                                 and in_period(other_day, r.starts_on, r.ends_on) for r in manual_rules):
-                manual_rate_ids.add(row.id)
         if included and (current is None or current.direction != direction or current.id != row.profit_rule_id):
             unmatched.append(row.id)
-    return RuleImpact(used_ids=used, unmatched_ids=unmatched, manual_rate_ids=manual_rate_ids)
+    return RuleImpact(used_ids=used, unmatched_ids=unmatched)

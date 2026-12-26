@@ -1,6 +1,7 @@
 """为当前用户生成可见库存的超期提醒。"""
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 
 from sqlalchemy import String, cast, exists, or_, select
@@ -12,8 +13,35 @@ from app.core.security import CurrentUser, PERM_INVENTORY_READ
 from app.domain.notifications import Notification
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
+from app.shared.orders.amount_scope import complete_amount_scope
+from app.shared.scope import owner_scope_filter
 from app.workbench.notifications import service
+from .schemas import NotificationOut
 from ._writes import add_numbered_notifications, lock_recipient
+
+
+def _cost_scope(db: Session, user: CurrentUser):
+    """与库存台账一致，须能查看来源订单及其全部有效流水。"""
+    owner = owner_scope_filter(Order.owner_id, user, db)
+    amounts = complete_amount_scope(user)
+    return amounts if owner is None else owner & amounts
+
+
+def mask_inventory_costs(db: Session, user: CurrentUser | None, items: list[NotificationOut]) -> None:
+    """只改本次响应。历史消息中的库存和单号必须仍能匹配同一笔可见订单。"""
+    notices = [item for item in items if item.notification_type == service.INVENTORY_AGING and "成本" in item.message]
+    if not notices:
+        return
+    numbers = {item.id: item.message.partition(" · ")[0].removeprefix("订单 ") for item in notices}
+    allowed = set()
+    if user is not None:
+        rows = db.execute(select(Order.account_id, Order.order_no).where(
+            Order.order_no.in_(set(numbers.values())), Order.account_id.is_not(None), _cost_scope(db, user),
+        ))
+        allowed = {(str(account_id), number) for account_id, number in rows}
+    for item in notices:
+        if (item.entity_id, numbers[item.id]) not in allowed:
+            item.message = re.sub(r"成本[^·]*", "成本 — ", item.message).rstrip()
 
 
 def sync_inventory_notifications_for_user(db: Session, user: CurrentUser) -> int:
@@ -40,7 +68,7 @@ def sync_inventory_notifications_for_user(db: Session, user: CurrentUser) -> int
         previous = previous.where(or_(
             Notification.read_at.is_(None), Notification.read_at > now_second() - timedelta(days=interval),
         ))
-    stmt = inventory_ledger_query(db, user)
+    stmt = inventory_ledger_query(db, user).add_columns(_cost_scope(db, user))
     if config["inventory_owner_only"]:
         stmt = stmt.where(Order.owner_id == user.id)
     pairs = db.execute(stmt.where(
@@ -48,13 +76,14 @@ def sync_inventory_notifications_for_user(db: Session, user: CurrentUser) -> int
     ).order_by(Account.id, Order.id)).all()
     # 同一库存可能关联多条在途订单；仍按库存账号只生成一条。
     pending = {}
-    for account, order in pairs:
-        pending.setdefault(account.id, (account, order))
+    for account, order, show_cost in pairs:
+        pending.setdefault(account.id, (account, order, show_cost))
     records = []
-    for account, order in pending.values():
+    for account, order, show_cost in pending.values():
         threshold = overrides.get(order.order_type, days)
         key = str(account.id)
         game_type = account.game_type or (order.account_snapshot or {}).get("game_type") or "未设置游戏类型"
-        records.append((key, f"订单 {order.order_no} · {game_type} · 成本 {to_money(account.cost_amount)} · 库存 {account.stock_no or key} 已超过 {threshold} 天"))
+        cost = to_money(account.cost_amount) if show_cost else "—"
+        records.append((key, f"订单 {order.order_no} · {game_type} · 成本 {cost} · 库存 {account.stock_no or key} 已超过 {threshold} 天"))
     return add_numbered_notifications(db, user_id=user.id, notification_type=service.INVENTORY_AGING,
                                       title="库存超期提醒", entity_type="account", records=records)

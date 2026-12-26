@@ -7,6 +7,7 @@ import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { BusinessPeriodSettingsPanel } from "@/settings/config_center/business_rules/business_period/BusinessPeriodSettingsPanel";
 import { OptionDictionarySection } from "@/settings/config_center/shared/OptionDictionarySection";
+import { SessionContext, useSession } from "@/shared/state/session";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
@@ -25,6 +26,32 @@ vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
 
 describe("OptionDictionarySection", () => {
+  it("只读客户来源显示当前默认项但不能切换默认值", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "A", label: "推荐", is_default: true }] } as never);
+    renderLight(<OptionDictionarySection code="CUSTOMER_SOURCE" title="客户来源" allowDefault />, { user: "viewer" });
+    const current = await screen.findByRole("checkbox", { name: "推荐设为默认" });
+    expect(current).toBeChecked();
+    expect(current).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "编辑" })).toBeNull();
+  });
+
+  it.each(["option-set.ai", "wechat.read", "wechat.manage", null])("微信跟进状态维护同时要求三项授权，缺少 %s", async missing => {
+    const permissions = new Set(["option-set.ai", "wechat.read", "wechat.manage"].filter(code => code !== missing));
+    function ScopedDictionary() {
+      const session = useSession();
+      return <SessionContext.Provider value={{ ...session, permissions, can: code => permissions.has(code) }}>
+        <OptionDictionarySection code="WECHAT_FOLLOWUP_STATUS" title="微信跟进状态" allowDisable />
+      </SessionContext.Provider>;
+    }
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "OPEN", label: "待跟进" }] } as never);
+    renderLight(<ScopedDictionary />, { user: "viewer" });
+    await screen.findByText("待跟进");
+    for (const name of ["新增", "编辑", "停用"]) {
+      if (missing) expect(screen.queryByRole("button", { name })).toBeNull();
+      else expect(screen.getByRole("button", { name })).toBeEnabled();
+    }
+  });
+
   it("不可删除的业务状态仍可新增、停用和排序", async () => {
     vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "OPEN", label: "待跟进" }] } as never);
     renderLight(<OptionDictionarySection code="WECHAT_FOLLOWUP_STATUS" title="微信跟进状态" allowDisable allowReorder allowDelete={false} />, { user: "admin" });

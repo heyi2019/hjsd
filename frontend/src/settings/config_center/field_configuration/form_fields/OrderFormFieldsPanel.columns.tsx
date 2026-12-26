@@ -11,6 +11,7 @@ import { ConfirmButton, PermissionButton, PermissionGate, StatusTag } from "../.
 import {
   FLOW_DIRECTION_OPTIONS,
   isManagedOptionField,
+  managedOptionSource,
   describeCondition,
 } from "./OrderFormFieldsPanel.fragments";
 
@@ -78,6 +79,9 @@ export function buildOrderFormFieldColumns(params: {
               onChange={(checked: boolean) => { if (isRowsReady()) void toggleRequired(row, checked); }}
             />
           </PermissionGate>
+          {!row.is_custom && row.field_key === "compensation_type" && (
+            <Typography.Text type="secondary">选择包赔时始终显示并必填</Typography.Text>
+          )}
           {row.required_when ? (
             <Typography.Text type="secondary" aria-label={`条件_${row.field_key}`}>
               {row.required_when.hide_when_unmet ? "满足时显示并必填：" : row.required_when.readonly_when_unmet ? "满足时可编辑并必填：" : "条件必填："}{describeCondition(
@@ -101,18 +105,11 @@ export function buildOrderFormFieldColumns(params: {
       title: "选项",
       dataIndex: "options",
       render: (value: Array<{ value: string; label: string }> | null | undefined, row) =>
-        ["HS", "DG"].includes(activeType) && row.field_key === "customer_id" ? "客户档案 · 按编号或名称搜索" :
-        activeType === "LEAD" && row.field_key === "request_type" ? "客户建档 · 需求类型" :
         row.field_key === "game_type" ? referenceNames("游戏类型主数据", gameTypeNames) :
-        row.field_key === "channel_region" ? "游戏类型渠道／区服主数据 · 随游戏类型联动" :
         row.field_key === "intermediary_platform" ? referenceNames("经手平台主数据", intermediaryPlatformNames) :
         row.field_key === "intermediary_type" ? referenceNames("中介类型主数据", intermediaryTypeNames) :
         row.field_key === "compensation_type" ? referenceNames("包赔类型主数据", compensationTypeNames) :
-        row.field_key === "payment_pool_id" || (["INSTPAY", "INSTSETTLE"].includes(activeType) && row.field_key === "pool_id") || (["INSTCANCEL", "INVCANCEL"].includes(activeType) && row.field_key === "refund_pool_id") ? "资金账户主数据 · 随资金账户配置联动" :
-        ["customer_source", "dg_customer_source"].includes(row.field_key) ? "客户来源主数据 · 回收/代挂共用" :
-        value && value.length
-          ? value.map((o) => o.label).join("、")
-          : "-",
+        managedOptionSource(activeType, row.field_key) ?? (value?.length ? value.map((o) => o.label).join("、") : "-"),
     },
     {
       title: "启用",
@@ -141,7 +138,9 @@ export function buildOrderFormFieldColumns(params: {
               size="small"
               disabled={!rowsReady || Boolean(row.required_locked) || pendingIds.has(row.id)}
               title={row.is_active ? `停用字段「${row.label}」` : `启用字段「${row.label}」`}
-              description={row.is_active
+              description={row.is_active && !row.is_custom && row.field_key === "compensation_type"
+                ? "停用后普通中介不显示此字段。选择包赔时仍会显示并要求填写。"
+                : row.is_active
                 ? "停用后该字段从建单表单消失（自定义字段值保留在订单数据中）。若被其它字段的条件必填引用，需先解除条件。"
                 : "启用后该字段重新出现在建单表单中。"}
               danger={row.is_active}

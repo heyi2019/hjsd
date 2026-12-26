@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 /** applyColumnConfig：按列表列配置过滤 + 排序的纯函数。
  *  口径：无配置原样返回；未知列视为可见并排末尾；隐藏列剔除。 */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
+import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { actionColumnWidth, actionGroupWidth } from "@/shared/lib/actionColumnWidth";
-import { applyColumnConfig, columnKey, formatCustomValue, readCustomValue } from "@/shared/lib/listColumns";
+import { applyColumnConfig, columnKey, formatCustomValue, readCustomValue, updateListColumnScope, useListViewColumns } from "@/shared/lib/listColumns";
 import type { ListScopeConfig } from "@/shared/api/types/forms";
 
 const config: ListScopeConfig = {
@@ -14,6 +17,27 @@ const config: ListScopeConfig = {
     { key: "order_no", label: "订单号", locked: true, is_visible: true, sort_order: 10 },
   ],
 };
+
+it("表单选项改名后已缓存的自定义列刷新，无需重新进入列表", async () => {
+  const scope = (label: string): ListScopeConfig => ({
+    code: "CUSTOMER", label: "客户", columns: [{
+      key: "extra:grade", source_key: "grade", label: "等级", field_type: "SELECT", custom: true,
+      is_visible: true, locked: false, sort_order: 0, value_labels: { A: label },
+    }],
+  });
+  const all = vi.spyOn(listColumnsApi, "all").mockResolvedValue([scope("新等级")]);
+  updateListColumnScope(scope("原等级"));
+  const view = renderHook(() => useListViewColumns("CUSTOMER"));
+  try {
+    expect(view.result.current.columns?.[0].value_labels?.A).toBe("原等级");
+    act(() => notifyReferenceDataChanged("formFields"));
+    await waitFor(() => expect(view.result.current.columns?.[0].value_labels?.A).toBe("新等级"));
+  } finally {
+    view.unmount();
+    all.mockRestore();
+    updateListColumnScope({ ...scope(""), columns: [] });
+  }
+});
 
 it("操作列按最宽按钮组合预留空间，后台列宽、固定和隐藏设置优先", () => {
   expect(actionGroupWidth([44])).toBe(80);

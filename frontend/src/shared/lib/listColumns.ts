@@ -1,4 +1,5 @@
 import { createChangeListeners } from "../state/changeListeners";
+import { subscribeReferenceDataChanged } from "../state/referenceDataEvents";
 /** 列表列显示配置（前端读取侧）：
  *  从后端拿「哪些列显示 + 什么顺序 + 固定态」，按配置过滤/排序/覆盖任意 ColumnsType。
  *
@@ -30,6 +31,7 @@ export function useCachedListScopes() {
 
 let inflight: Promise<void> | null = null;
 let revision = 0;
+let fieldRevision = 0;
 let loadFailed = false;
 
 export function useListConfigStatus() {
@@ -42,11 +44,13 @@ let defaultsSettled = false;
 function fetchAll(): Promise<void> {
   if (inflight) return inflight;
   const startedAt = revision;
+  const fieldsAtStart = fieldRevision;
   // 用 Promise.resolve 包一层：接口缺失（测试里整体 mock 掉 catalog）或同步抛错时
   // 也只会走到 catch，不会把异常抛进渲染流程把列表打白。
   inflight = Promise.resolve()
     .then(() => listColumnsApi?.all?.())
     .then((scopes) => {
+      if (fieldsAtStart !== fieldRevision) return;
       loadFailed = false;
       const received = new Set((scopes ?? []).map((scope) => scope.code));
       for (const code of scopeCache.keys()) {
@@ -65,11 +69,20 @@ function fetchAll(): Promise<void> {
     })
     .finally(() => {
       inflight = null;
+      if (fieldsAtStart !== fieldRevision) return fetchAll();
       defaultsSettled = true;
       publishScopes();
     });
   return inflight;
 }
+
+// 自定义列的名称映射随表单选项变化。忽略更早的读取，并合并同一请求期间的多次修改。
+const stopFieldRefresh = subscribeReferenceDataChanged("formFields", origin => {
+  if (origin === "refresh" || (!inflight && !scopeSnapshot.some(scope => scope.columns.some(column => column.custom)))) return;
+  fieldRevision++;
+  void fetchAll();
+});
+if (import.meta.hot) import.meta.hot.dispose(stopFieldRefresh);
 
 /** 保存接口返回完整配置，可直接同步页面；较早发出的全量读取不得覆盖它。 */
 export function updateListColumnScope(scope: ListScopeConfig): void {

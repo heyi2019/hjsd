@@ -422,6 +422,29 @@ describe("UsersPanel：用户管理动作", () => {
     await waitFor(() => expect(screen.getByText("人员刷新失败")).toBeInTheDocument());
     for (const name of ["编辑", "停用", "重置密码"]) expect(screen.getByRole("button", { name })).toBeDisabled();
   });
+  it.each(["team.create", "team.status"])("团队管理权限 %s 提示已归队成员没有可操作的团队", async permission => {
+    vi.mocked(client.api).get.mockResolvedValue({ data: [{
+      code: "CUSTOM_TEAM", name: "团队管理员", permissions: [permission], system: false, is_active: true,
+    }] });
+    renderLight(<RolesPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑" }));
+    const editor = within(screen.getByRole("region", { name: "编辑角色" }));
+    expect(await editor.findByText(/已加入工作室的普通成员/)).toBeVisible();
+  });
+
+  it("跨工作室仅修改用户姓名不重发不可见资金账户", async () => {
+    vi.mocked(client.api).get.mockImplementation(async url => ({ data: url === "/users"
+      ? [{ ...user, revision: "v1", team_ids: [5], pool_ids: [99] }] : [],
+    }) as never);
+    renderLight(<UsersPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑" }));
+    const dialog = within(screen.getByRole("dialog", { name: "编辑用户：业务同事" }));
+    await ui.type(dialog.getByLabelText("姓名"), "甲");
+    await ui.click(dialog.getByRole("button", { name: /OK/ }));
+    await waitFor(() => expect(client.api.patch).toHaveBeenCalledWith("/users/7",
+      { display_name: "业务同事甲", expected_revision: "v1" }));
+  });
+
   it("修改用户姓名时可识别并保留已停用的团队和资金账户", async () => {
     vi.mocked(client.api).get.mockImplementation(async url => ({ data:
       url === "/users" ? [{ ...user, team_ids: [5], pool_ids: [9] }]
@@ -439,7 +462,7 @@ describe("UsersPanel：用户管理动作", () => {
     await ui.type(dialog.getByDisplayValue("业务同事"), "甲");
     await ui.click(dialog.getByRole("button", { name: /OK/ }));
     await waitFor(() => expect(client.api.patch).toHaveBeenCalledWith("/users/7",
-      expect.objectContaining({ display_name: "业务同事甲", phone: "13900002222", team_ids: [5], pool_ids: [9] })));
+      { display_name: "业务同事甲", phone: "13900002222" }));
   });
 
   it("编辑用户进行中禁止重复提交和关闭", async () => {
@@ -483,7 +506,47 @@ describe("UsersPanel：用户管理动作", () => {
     expect(vi.mocked(client.api).patch).not.toHaveBeenCalled();
   });
 
-  // 停用与重置密码拆成两个用例：停用现在带 Popconfirm，弹层残留会干扰后续点击。
+  it("管理员停用按工作室交接与保留，取消不提交，再次确认防重", async () => {
+    const staff = [{ ...user, team_ids: [1, 2], revision: "v1" },
+      { ...user, id: 8, username: "receiver", display_name: "乙组接手人", team_ids: [2] }];
+    const teams = [{ id: 1, name: "甲工作室", is_active: true }, { id: 2, name: "乙工作室", is_active: true }];
+    vi.mocked(client.api).get.mockImplementation(async url => ({ data: url === "/users" ? staff : url === "/teams" ? teams : [] }) as never);
+    const failure = { isAxiosError: true, response: { status: 422, data: {
+      code: "VALIDATION_ERROR", message: "停用前必须转交或明确保留进行中订单",
+      details: { active_order_count: 2, handover_groups: [
+        { team_id: 1, active_order_count: 1, revision: "a1" }, { team_id: 2, active_order_count: 1, revision: "b2" },
+      ] },
+    } } };
+    vi.mocked(client.api).patch.mockRejectedValueOnce(failure).mockRejectedValueOnce(failure)
+      .mockReturnValueOnce(new Promise(() => {}));
+    await act(async () => { renderLight(<UsersPanel />, { user: "admin" }); });
+    const open = async () => {
+      const row = (await screen.findByText("operator01", {}, { timeout: 15000 })).closest("tr")!;
+      await ui.click(within(row).getByRole("button", { name: "停用" }));
+      await ui.click(await screen.findByRole("button", { name: "确认停用" }, { timeout: 15000 }));
+      const dialog = within(await screen.findByRole("dialog", {}, { timeout: 15000 }));
+      expect(dialog.getByText("停用用户：业务同事")).toBeVisible();
+      return dialog;
+    };
+    const first = await open();
+    await ui.click(first.getByRole("button", { name: /取消|Cancel/ }));
+    expect(client.api.patch).toHaveBeenCalledTimes(1);
+    const dialog = await open();
+    expect(dialog.getByText(/甲工作室/)).toBeVisible();
+    expect(dialog.getByText(/乙工作室/)).toBeVisible();
+    await ui.type(dialog.getAllByLabelText("保留说明")[0], "原单留存");
+    await ui.click(dialog.getAllByRole("combobox", { name: "交接人" })[1]);
+    await ui.click(await screen.findByText(/乙组接手人/, { selector: ".ant-select-item-option-content" }, { timeout: 15000 }));
+    await ui.dblClick(dialog.getByRole("button", { name: "确认停用" }));
+    await waitFor(() => expect(client.api.patch).toHaveBeenLastCalledWith("/users/7",
+      { expected_revision: "v1", is_active: false, handovers: [
+        { team_id: 1, expected_revision: "a1", handover_note: "原单留存" },
+        { team_id: 2, expected_revision: "b2", handover_user_id: 8 },
+      ] }), { timeout: 15000 });
+    expect(client.api.patch).toHaveBeenCalledTimes(3);
+    expect(dialog.getAllByLabelText("保留说明")[0]).toBeDisabled();
+  });
+
   it("管理员停用用户需二次确认", async () => {
     renderLight(<UsersPanel />, { user: "admin" });
 

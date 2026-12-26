@@ -411,6 +411,35 @@ def test_ledger_locked_allocations_skip_recalculation_and_keep_live_profit(
     assert distributed == [active, older]
 
 
+@pytest.mark.parametrize("field", ["allocation_amount", "allocation_rate"])
+def test_rule_two_round_trip_keeps_last_confirmed_weights(seeded_client, seeded_db, headers, field):
+    """单分尾差、全额归公司和恢复原比例，均不能覆盖最后一次人工确认的人员份额。"""
+    oid = _order_with_profit(seeded_db, sell="1100")
+    policy_allocations.set_allocations(seeded_db, oid, items=[
+        {"user_id": uid, "role": "OWNER", field: "30"} for uid in (1, 2)
+    ])
+    url = "/api/profit-allocation/rules"
+    rule = next(r for r in seeded_client.get(url, headers=headers).json() if r["rule_type"].endswith("02"))
+    for rate, expected in [
+        ("99.99", [Decimal("0.01"), 0, Decimal("99.99")]), ("40", [30, 30, 40]),
+        ("100", [0, 0, 100]), ("40", [30, 30, 40]),
+    ]:
+        original = {key: value for key, value in rule.items() if key != "id"}
+        response = seeded_client.put(f"{url}/{rule['id']}", headers=headers, json={
+            **original, "direction": "PROFIT", "profit_rate": rate, "loss_rate": None, "expected": original,
+        })
+        assert response.status_code == 200, response.text
+        rule = response.json()
+        seeded_db.expire_all()
+        group, = commission_reconciliation(seeded_db)["order_groups"]
+        assert {row["user_id"]: row["profit_base"] for row in group["orders"]} == dict(zip((1, 2, None), expected))
+        assert _latest_audit(seeded_db, "profit_allocation_rule", rule["id"]).after_json["rescaled_orders"] == 1
+        stored = seeded_db.scalars(select(OrderProfitAllocation).where(
+            OrderProfitAllocation.order_id == oid, OrderProfitAllocation.user_id.is_not(None),
+        )).all()
+        assert [getattr(row, field) for row in stored] == [30, 30]
+
+
 def test_rule_two_restores_weights_after_full_company_share(seeded_client, seeded_db, headers):
     """公司比例经过 100% 后恢复原权重，已结算订单沿用工资快照。"""
     from app.finance.payroll.order_locks import lock_orders

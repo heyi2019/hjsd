@@ -1,26 +1,24 @@
 """用户创建、资料维护与停用交接。"""
 from __future__ import annotations
 
-from collections.abc import Mapping
-from contextlib import ExitStack
+from collections.abc import Mapping, Sequence
 from datetime import date
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
-from app.shared.team_scope import bind_team, current_team
 from app.core.write_revision import check_revision, write_revision
 from app.core.errors import Validation
 from app.core.security import ALL_ROLES, OWNER_SCOPES, ADMIN_ROLES
 from app.core.tokens import hash_password
-from app.domain.enums import AuditAction, LeadStatus, OrderStatus
-from app.domain.parties import CustomerLead
-from app.domain.trade_models.order import Order
+from app.domain.enums import AuditAction
 from app.domain.users import CustomRole, User
 from app.settings.auth.account_output import user_snapshot
 from app.settings.auth.account_validation import claim_username, required_password, required_text
+from app.settings.users.deactivation import process_deactivation
 from app.settings.users.lead_access import release_inaccessible_followups
+from app.settings.users.schemas import TeamHandover
 from app.settings.users.teams import check_capacity
 from app.settings.users._validation import (
     _USER_MUTABLE_FIELDS,
@@ -99,62 +97,26 @@ def create_user(
     return user
 
 
-def _prepare_deactivation(session: Session, user: User, changes: Mapping[str, object], actor: str) -> list[Order]:
-    """账号整体停用，各所属工作室在同一事务中释放其待办，原工作室仍负责订单交接。"""
-    current = current_team(session)
-    with ExitStack() as stack:
-        # 与转单统一锁顺序，先锁需求再锁订单。单独绑定工作室保证同号需求的审计不串档。
-        pending: list[tuple[Session, CustomerLead]] = []
-        for team_id in sorted(set(user.team_ids or [])) or [current]:
-            db = session
-            if team_id != current:
-                db = stack.enter_context(Session(bind=session.connection(), join_transaction_mode="rollback_only"))
-                bind_team(db, team_id)
-            leads = db.scalars(
-                select(CustomerLead).where(
-                    CustomerLead.team_id == team_id, CustomerLead.followup_user_id == user.id,
-                    CustomerLead.status == LeadStatus.OPEN.value,
-                ).order_by(CustomerLead.id).with_for_update().execution_options(populate_existing=True)
-            ).all()
-            pending.extend((db, lead) for lead in leads)
-        active_orders = session.scalars(
-            select(Order).where(
-                Order.owner_id == user.id,
-                Order.status.in_([
-                    OrderStatus.ACTIVE.value,
-                    OrderStatus.INSTALLMENT.value,
-                ]),
-            ).order_by(Order.id).with_for_update().execution_options(populate_existing=True)
-        ).all()
-        has_handover = changes.get("handover_user_id") is not None
-        has_retention_note = bool(changes.get("handover_note"))
-        if active_orders and not has_handover and not has_retention_note:
-            raise Validation(
-                "停用前必须转交或明确保留进行中订单",
-                details={"active_order_count": len(active_orders)},
-            )
-        # 订单接手人未必有权处理需求。只释放进行中的跟进任务，保留数据归属和排期。
-        for db, lead in pending:
-            lead.followup_user_id = None
-            lead.updated_by = actor
-            record_audit(
-                db, action=AuditAction.LEAD_UPDATE, entity_type="lead", entity_id=lead.lead_no,
-                actor=actor, before={"followup_user_id": user.id}, after={"followup_user_id": None},
-                reason="跟进人停用，退回未分配",
-            )
-        return list(active_orders)
-
-
 def update_user(
     session: Session,
     user_id: int,
     *,
     changes: Mapping[str, object],
+    handovers: Sequence[TeamHandover] | None = None,
+    delegated: bool = False,
     expected_revision: str | None = None,
     actor: str,
 ) -> User:
     # 与建单的负责人共享锁互斥。双向交接按同一顺序锁人，避免互相等待。
     ids = {user_id}
+    if handovers is not None:
+        if changes.get("is_active") is not False or {"handover_user_id", "handover_note"} & changes.keys():
+            raise Validation("分工作室交接只能在停用时单独提交")
+        for item in handovers:
+            if item.handover_user_id is not None:
+                if item.handover_note is not None:
+                    raise Validation("交接人和保留说明只能填写一项")
+                ids.add(item.handover_user_id)
     recipient = changes.get("handover_user_id")
     if isinstance(recipient, int) and not isinstance(recipient, bool) and 0 < recipient <= 2147483647:
         ids.add(recipient)
@@ -208,25 +170,11 @@ def update_user(
             normalized_changes["handover_note"], message="交接说明不能为空"
         )
     deactivating = normalized_changes.get("is_active") is False and user.is_active
-    active_orders = _prepare_deactivation(session, user, normalized_changes, actor) if deactivating else []
+    if handovers is not None and not deactivating:
+        raise Validation("用户已停用，请刷新后重试")
     before = user_snapshot(user)
-    handover_target = normalized_changes.get("handover_user_id")
-    if deactivating and handover_target is not None:
-        for order in active_orders:
-            order_before = {"owner_id": order.owner_id}
-            order.owner_id = handover_target
-            order.updated_by = actor
-            session.flush()
-            record_audit(
-                session,
-                action=AuditAction.USER_HANDOVER,
-                entity_type="order",
-                entity_id=order.order_no,
-                actor=actor,
-                before=order_before,
-                after={"owner_id": order.owner_id, "handover_user_id": handover_target},
-            )
     if deactivating:
+        process_deactivation(session, user, normalized_changes, actor, handovers=handovers, delegated=delegated)
         normalized_changes["deactivated_on"] = date.today()
     elif normalized_changes.get("is_active") is True:
         normalized_changes["deactivated_on"] = None

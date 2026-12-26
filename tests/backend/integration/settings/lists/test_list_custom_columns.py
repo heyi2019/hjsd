@@ -303,6 +303,28 @@ def test_custom_column_resolves_new_form_options_after_column_creation(seeded_cl
     assert column["value_labels"]["custom_vip_02"] == "乙"
 
 
+def test_custom_labels_prefer_row_snapshot_then_current_name_then_removed_option(seeded_client, headers, seeded_db):
+    import csv
+    import io
+    from app.settings.lists.export import build_list_csv
+
+    field = _seed_custom_field(seeded_db)
+    added = seeded_client.post("/api/list-columns/CUSTOMER/custom", headers=headers,
+                               json={"source_scope": "CUSTOMER", "field_key": "vip_tag"})
+    assert added.status_code == 200
+    field.options = [{"value": "A", "label": "新甲"}]
+    seeded_db.commit()
+    column = next(item for item in _columns(seeded_client, headers, "CUSTOMER") if item["key"] == "extra:vip_tag")
+    assert column["value_labels"] == {"A": "新甲", "B": "乙"}
+    assert list_labels.get_value_labels(seeded_db, "CUSTOMER")["extra:vip_tag"] == {"A": "新甲", "B": "乙"}
+    output, _ = build_list_csv(seeded_db, "CUSTOMER", [
+        {"extra_values": {"vip_tag": "A"}, "option_label_snapshot": {"vip_tag": "原甲"}},
+        {"extra_values": {"vip_tag": "A"}},
+        {"extra_values": {"vip_tag": "B"}},
+    ])
+    assert [row["VIP 标签"] for row in csv.DictReader(io.StringIO(output.lstrip("\ufeff")))] == ["原甲", "新甲", "乙"]
+
+
 def test_existing_0002_custom_multi_select_without_snapshot_displays_labels(seeded_db):
     import csv
     import io

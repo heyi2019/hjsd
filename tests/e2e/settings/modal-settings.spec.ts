@@ -2,6 +2,7 @@ import { defaultWorkspace } from "../support/default-workspace";
 import { checkModalSelects } from "../support/h5-modal-select";
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { importWorkbook } from "../support/import-workbook";
+import { orderParticipant } from "../support/order-participant";
 import { api, workflow } from "../support/modal-workflows";
 
 async function imported(page: Page, request: APIRequestContext, info: TestInfo) {
@@ -162,14 +163,18 @@ async function organizationGrants(page: Page, request: APIRequestContext, info: 
   await btn(/^保\s*存$/, form);
   const user = await result;
   expect(user.status()).toBe(201);
-  expect(await user.json()).toMatchObject({ username: target, role: code, owner_scope: "SELF", pool_ids: [], team_ids: [workspace.id] });
+  const unassigned = await user.json();
+  expect(unassigned).toMatchObject({ username: target, role: code, owner_scope: "SELF", pool_ids: [], team_ids: [] });
+  // 委派建号不得自动授予团队归属。由管理员明确分配后，工作室受托人才可启停该账号。
+  const assigned = await call("/users/" + unassigned.id, { expected_revision: unassigned.revision, team_ids: [workspace.id] }, "PATCH");
+  expect(assigned.team_ids).toEqual([workspace.id]);
   await configure(["user.status", "order.read"]);
   await settings("人员与团队", mobile ? "用户管理" : undefined);
   const row = page.locator("tr").filter({ hasText: target }).first();
   await expect(row.getByRole("button", { name: "编辑" })).toHaveCount(0);
   await btn(/停\s*用/, row);
   const status = page.waitForResponse(r => r.url().includes("/users/") && r.request().method() === "PATCH");
-  await btn(/^确\s*认$/);
+  await btn("确认停用");
   expect((await status).status()).toBe(200);
   await expect(row.getByRole("button", { name: /启\s*用/ })).toBeVisible();
   await configure(["team.create"]);
@@ -191,13 +196,62 @@ async function organizationGrants(page: Page, request: APIRequestContext, info: 
   await expect(page.getByRole("button", { name: /停\s*用/ })).toHaveCount(0);
 }
 
+async function retainOrderOnDeactivation(page: Page, request: APIRequestContext, info: TestInfo) {
+  const { tag, mobile, call, go, tab, btn, dialog, shot } = workflow(page, request, info);
+  const workspace = await defaultWorkspace(request);
+  const username = "retain_" + crypto.randomUUID().slice(0, 8);
+  const employee = await call("/users", { username, display_name: tag, password: "first-pass-1",
+    role: "OPERATOR", owner_scope: "SELF", team_ids: [workspace.id] });
+  const createOrder = (account: string) => call("/orders", {
+    order_type: "HS", ...orderParticipant("HS"), owner_id: employee.id, trade_date: "2026-10-17",
+    account_snapshot: { game_type: "王者荣耀", channel_region: "测试区", game_account: account, game_password: "E2E-pass" },
+    form_extra: { business_responsible_ids: [employee.id] },
+  });
+  const order = await createOrder(username);
+  await go(mobile ? "settings/organization/users" : "settings");
+  if (!mobile) await tab("人员与团队");
+  const row = page.locator(mobile ? ".h5-record" : "tr").filter({ hasText: username }).first();
+  const openHandover = async (count: number) => {
+    await btn(/停\s*用/, row);
+    await btn("确认停用", page.locator(".ant-popconfirm:visible"));
+    await expect(dialog).toContainText(count + " 笔在途订单");
+    await dialog.getByLabel(/保留说明/).fill("保留历史订单归属");
+  };
+  const confirmHandover = async () => {
+    const updated = page.waitForResponse(r => r.url().endsWith("/users/" + employee.id) && r.request().method() === "PATCH");
+    await btn("确认停用", dialog);
+    return updated;
+  };
+  await openHandover(1);
+  // 另一个操作人在管理员预览后为同一员工新增订单。旧方案不能覆盖未展示的订单。
+  const incoming = await createOrder(username + "_new");
+  const stale = await confirmHandover();
+  expect(stale.status(), await stale.text()).toBe(422);
+  await expect(dialog).toContainText("在途订单范围已变化");
+  expect((await call("/users")).find((u: { id: number }) => u.id === employee.id).is_active).toBe(true);
+  await shot("交接范围变化", dialog);
+  await btn(/取\s*消/, dialog);
+  await btn("放弃修改", dialog);
+  await expect(dialog).toBeHidden();
+  await openHandover(2);
+  await shot("在途订单处理", dialog);
+  const response = await confirmHandover();
+  expect(response.status(), await response.text()).toBe(200);
+  expect((await response.json()).is_active).toBe(false);
+  await expect(row.getByRole("button", { name: /启\s*用/ })).toBeVisible();
+  expect((await call("/orders/" + order.id)).owner_id).toBe(employee.id);
+  expect((await call("/orders/" + incoming.id)).owner_id).toBe(employee.id);
+}
+
 test.describe("PC", () => {
   test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });
   test("PC 组织委派按授权创建和停用受限账号，跨团队建组由管理员执行", ({ page, request }, info) => organizationGrants(page, request, info));
+  test("PC 停用有在途单的员工时填写保留说明并保持订单归属", ({ page, request }, info) => retainOrderOnDeactivation(page, request, info));
   test("PC 修改导入行并重新预检后入库和撤回", { tag: "@core" }, ({ page, request }, info) => imported(page, request, info));
 });
 
 test.describe("H5", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   test("H5 自定义角色分项授权后会话中撤权拦截保存", ({ page, request }, info) => restricted(page, request, info));
+  test("H5 停用有在途单的员工时填写保留说明并保持订单归属", ({ page, request }, info) => retainOrderOnDeactivation(page, request, info));
 });

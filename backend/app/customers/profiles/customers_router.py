@@ -82,6 +82,16 @@ def _customer_rows(db: Session, customers, user: CurrentUser) -> list[dict]:
     return [to_customer_out(item, activity_summary=activity.get(item.id), creator_names=names) for item in customers]
 
 
+def _customer_list_rows(db: Session, customers, user: CurrentUser) -> list[dict]:
+    """列表与导出共用同一可见订单范围和金额权限，受限金额保留为空。"""
+    links = select(OrderCustomerRole.customer_id, Order.id).join(
+        Order, Order.id == OrderCustomerRole.order_id
+    ).where(OrderCustomerRole.customer_id.in_([item.id for item in customers]))
+    profits = list_profits(db, links, user)
+    return [{**row, "cumulative_profit": profits.get(row["id"], 0)}
+            for row in _customer_rows(db, customers, user)]
+
+
 @router.get("/customers", response_model=PageOut[CustomerListOut])
 def list_customers(
     filters: dict = Depends(customer_filters),
@@ -96,15 +106,11 @@ def list_customers(
         db, **filters, user=user, limit=limit, offset=offset, sort_desc=sort_desc
     )
     customer_ids = [item.id for item in customers]
-    links = select(OrderCustomerRole.customer_id, Order.id).join(
-        Order, Order.id == OrderCustomerRole.order_id
-    ).where(OrderCustomerRole.customer_id.in_(customer_ids))
-    profits = list_profits(db, links, user)
     uids = get_customer_wechat_uids(db, customer_ids, user)
     return PageOut(
         items=[
-            {**row, "cumulative_profit": profits.get(row["id"], 0), "wechat_uids": uids.get(row["id"], [])}
-            for row in _customer_rows(db, customers, user)
+            {**row, "wechat_uids": uids.get(row["id"], [])}
+            for row in _customer_list_rows(db, customers, user)
         ],
         total=count_customers(db, **filters, user=user),
         limit=limit,
@@ -171,7 +177,7 @@ def export_customers_csv(
     customers = parties_list_customers(
         db, **filters, user=user, limit=None, offset=0, sort_desc=sort_desc
     )
-    rows = _customer_rows(db, customers, user)
+    rows = _customer_list_rows(db, customers, user)
     csv_text, meta = build_list_csv(db, "CUSTOMER", rows, readable_values=True)
     record_audit(
         db,

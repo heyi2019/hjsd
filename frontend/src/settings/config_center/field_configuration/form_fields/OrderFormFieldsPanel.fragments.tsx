@@ -12,19 +12,27 @@ export function operationPresets(scope: string): Array<{ key: string; label: str
 
 export const OPTION_FIELD_TYPES = ["SELECT", "MULTI_SELECT"];
 // 这些字段的选项来自业务主数据或运行时上下文，不允许在字段配置里手工维护。
+export function managedOptionSource(scope: string, key: string) {
+  if (scope === "TH" && key === "supplier_source") return "合作方来源字典";
+  if (scope === "INSTFOLLOW" && key === "result") return "分期催收固定结果";
+  if (scope === "LEAD" && key === "request_type") return "客户建档 · 需求类型";
+  if (["HS", "DG"].includes(scope) && key === "customer_id") return "客户档案 · 按编号或名称搜索";
+  if (key === "payment_pool_id" || (["INSTPAY", "INSTSETTLE"].includes(scope) && key === "pool_id")
+    || (["INSTCANCEL", "INVCANCEL"].includes(scope) && key === "refund_pool_id")) return "资金账户主数据 · 随资金账户配置联动";
+  if (["customer_source", "dg_customer_source"].includes(key)) return "客户来源主数据 · 回收/代挂共用";
+  if (key === "channel_region") return "游戏类型渠道／区服主数据 · 随游戏类型联动";
+  return undefined;
+}
+
 const MANAGED_OPTION_FIELD_KEYS = [
   "game_type",
-  "channel_region",
   "intermediary_platform",
   "intermediary_type",
   "compensation_type",
-  "payment_pool_id",
-  "customer_source",
-  "dg_customer_source",
   "business_responsible_ids",
 ];
 export function isManagedOptionField(scope: string, key: string) {
-  return MANAGED_OPTION_FIELD_KEYS.includes(key) || (["HS", "DG"].includes(scope) && key === "customer_id") || (scope === "LEAD" && key === "request_type") || (["INSTPAY", "INSTSETTLE"].includes(scope) && key === "pool_id") || (["INSTCANCEL", "INVCANCEL"].includes(scope) && key === "refund_pool_id");
+  return MANAGED_OPTION_FIELD_KEYS.includes(key) || Boolean(managedOptionSource(scope, key));
 }
 // 系统统一术语字段：显示名由业务口径固定，配置中心不允许改名（后端有同名校验兜底）。
 export const FIXED_LABEL_FIELD_KEYS = ["payment_pool_id"];

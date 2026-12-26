@@ -72,6 +72,15 @@ def _current_field_option_labels(session: Session, customs: Iterable[ListCustomC
     return labels
 
 
+def _column_option_labels(
+    column: ListCustomColumn,
+    current: dict[tuple[str | None, str], dict[str, str]] | None,
+) -> dict[str, str]:
+    """无单据名称快照时优先采用当前名称，已移除的选项回退列创建时的名称。"""
+    active = (current or {}).get((column.source_scope, column.source_key), {})
+    return {**(column.value_labels or {}), **active}
+
+
 def _merge(
     scope: ListScope,
     rows: dict[str, ListColumnConfig],
@@ -115,7 +124,7 @@ def _merge(
                 "source_key": definition.source_key,
                 "source_scope": definition.source_scope,
                 "field_type": definition.field_type,
-                "value_labels": {**(current_labels or {}).get((definition.source_scope, definition.source_key), {}), **(definition.value_labels or {})} or None,
+                "value_labels": _column_option_labels(definition, current_labels) or None,
                 "is_visible": row.is_visible if row is not None else True,
                 "sort_order": row.sort_order if row is not None else base + position * 10,
                 "fixed": row.fixed if row is not None else None,

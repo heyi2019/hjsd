@@ -12,7 +12,7 @@ type Props<T> = H5CardListProps<T> & {
   followup?: (row: T) => ReactNode;
   budget?: (row: T) => string | null | undefined;
   hideMissingProfit?: boolean;
-  profit: (row: T) => string | null | undefined;
+  profit?: (row: T) => string | null | undefined;
   profitLabel: string;
   emptyText: ReactNode;
   onOpen: (row: T) => void;
@@ -28,7 +28,7 @@ export function H5PartyList<T extends { id: number }>({
         const badge = code && <span className="h5-card-number">{code}</span>;
         const target = description?.(row);
         const amount = budget?.(row);
-        const profitAmount = profit(row);
+        const profitAmount = profit?.(row);
         const action = rowAction?.(row);
         return <H5CardButton key={row.id} className="h5-party-row" loading={list.loading} onOpen={() => onOpen(row)}
           linkedLabel={action ? String(code || name(row)) : undefined}
@@ -39,7 +39,7 @@ export function H5PartyList<T extends { id: number }>({
             {action}
             {!numberInHeading && badge}
             {amount != null && <H5CardAmount label="预算" value={amount} />}
-            {(!hideMissingProfit || profitAmount != null) && <H5CardAmount className="h5-party-row__profit" label={profitLabel} value={profitAmount} />}
+            {profit && (!hideMissingProfit || profitAmount != null) && <H5CardAmount className="h5-party-row__profit" label={profitLabel} value={profitAmount} />}
           </span>
         </H5CardButton>;
       }}

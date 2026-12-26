@@ -11,7 +11,7 @@ from app.domain.trade_models.form_config import OrderFormField
 from app.domain.enums import EventType, OrderType
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.order import Order, OrderEvent
-from app.shared.forms.form_field_rules import validate_compensation_required, validate_form_extra
+from app.shared.forms.form_field_rules import validate_delivery_options, validate_form_extra
 from app.shared.options.option_snapshots import option_label_maps
 from app.shared.orders.installment_customers import cancelled_installment_condition
 
@@ -127,7 +127,8 @@ def _build_event_form_extra(
     if event_type == EventType.SELL.value and sale_mode is not None:
         event_form_extra["sale_mode"] = sale_mode
     if event_type == EventType.SELL.value:
-        validate_compensation_required(session, values=event_form_extra)
+        # 售出快照的交付字段来自本次售出上下文，和事件扩展字段分别校验。
+        validate_delivery_options(session, values=context)
     if operation_type is not None:
         event_form_extra["operation_type"] = operation_type
     if rebate_type is not None:

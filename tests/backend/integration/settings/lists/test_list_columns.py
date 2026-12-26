@@ -31,6 +31,20 @@ def _save(client, headers, code: str, items: list[dict]):
     return client.put(f"/api/list-columns/{code}", json={"items": items}, headers=headers)
 
 
+@pytest.mark.parametrize("scope", ["CUSTOMER", "COUNTERPARTY"])
+def test_cumulative_profit_is_configurable_independently_of_status(seeded_client, headers, scope):
+    for show_profit in (True, False):
+        response = _save(seeded_client, headers, scope, [
+            {"column_key": "cumulative_profit", "is_visible": show_profit, "sort_order": 0, "fixed": "left"},
+            {"column_key": "status", "is_visible": not show_profit, "sort_order": 10},
+        ])
+        assert response.status_code == 200, response.text
+        columns = {item["key"]: item for item in _scope(seeded_client, headers, scope)["columns"]}
+        assert columns["cumulative_profit"]["is_visible"] is show_profit
+        assert columns["cumulative_profit"]["fixed"] == "left"
+        assert columns["status"]["is_visible"] is not show_profit
+
+
 def test_list_view_roundtrip_and_reset(seeded_client, headers, viewer_headers):
     url = "/api/list-columns/LEDGER/view"
     payload = {"page_size": 20, "sort_desc": False, "keywords": ["测试", "测试"],

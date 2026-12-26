@@ -15,11 +15,13 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
+from app.shared.orders.profit_allocation import allocation_date_expression
 from app.shared.scope import owner_scope_filter
 from app.shared.reminder_config import read_reminder_config
 from app.business.profit_allocation.ledger_status import matching_allocation_orders
 from app.business.profit_allocation.notifications import PROFIT_ALLOCATED, PROFIT_PENDING, PROFIT_REMOVED
 from .deposits import visible_deposits
+from .inventory import mask_inventory_costs
 from .schemas import NotificationOut
 from app.business.installments.promises import visible_promises
 from app.business.installments.followups import active_followups
@@ -35,12 +37,11 @@ def visibility_filter(session: Session, user: CurrentUser):
     visible_orders = select(Order.order_no)
     if order_scope is not None:
         visible_orders = visible_orders.where(order_scope)
-    from app.shared.orders.order_sale import order_sale_date_expression
     cutoff = read_reminder_config(session)["profit_start_date"]
     pending_orders = visible_orders
     if cutoff is not None:
-        sale_date = order_sale_date_expression()
-        pending_orders = pending_orders.where(or_(sale_date.is_(None), sale_date >= cutoff))
+        allocation_day = allocation_date_expression()
+        pending_orders = pending_orders.where(or_(allocation_day.is_(None), allocation_day >= cutoff))
     profit_visible = and_(
         Notification.notification_type.in_(profit_types), Notification.entity_type == "order",
         Notification.entity_id.in_(visible_orders),
@@ -184,6 +185,7 @@ def inbox_page(session: Session, *, recipient_user_id: int, category: str, curso
         if len(rows) > limit:
             break
     items = [item for _, item in rows[:limit]]
+    mask_inventory_costs(session, user, items)
     if len(rows) <= limit:
         return items, None
     last_phase, last = rows[limit - 1]

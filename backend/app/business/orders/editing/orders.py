@@ -13,7 +13,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
 from app.business.orders.editing.date_shift import shift_accounting_dates
 from app.business.orders.editing.system_offsale_metadata import validate_system_offsale_metadata_edit
-from app.shared.forms.form_field_rules import validate_business_responsible
+from app.shared.forms.form_field_rules import validate_business_responsible, validate_delivery_options
 from app.business.shared.order_detail.timestamps import business_timestamp
 
 from .schemas import ExecutionOrderEditItem
@@ -55,6 +55,7 @@ def apply_order_edits(db: Session, account: Account, target_order_id: int, items
             order.note = item.note
         if "form_extra" in item.model_fields_set and item.form_extra is not None:
             validate_system_offsale_metadata_edit(order, item.form_extra)
+            validate_delivery_options(db, values=item.form_extra, existing=order.form_extra)
             next_extra = {**(order.form_extra or {}), **item.form_extra}
             profile_context = {key: getattr(account, key, None) for key in ("game_type", "game_account", "game_password", "channel_region", "bound_phone")}
             validate_business_responsible(db, order_type_code=order.order_type, values=next_extra,

@@ -235,6 +235,10 @@ def update_order_form_field(
             )
     next_options = list(definition.options or [])
     if options is not None:
+        if not definition.is_custom and (definition.order_type_code, definition.field_key) in {
+            ("TH", "supplier_source"), ("INSTFOLLOW", "result"),
+        }:
+            raise Validation("该字段选项由业务提供，不可手工维护", details={"field": "options"})
         raw_options = list(options)
         if raw_options:
             if definition.is_custom:
@@ -246,6 +250,10 @@ def update_order_form_field(
         else:
             next_options = _normalize_field_options(next_type, raw_options)
     before = field_audit_snapshot(definition)
+    if definition.order_type_code in {"HS", "TH"} and definition.field_key == "payment_pool_id":
+        # 旧配置读取时已按业务必填展示，下一次保存时一并校正存量值。
+        definition.required = definition.is_active = definition.locked = True
+        definition.required_when = None
     definition.label = next_label
     if section is not None:
         _validate_section(section)

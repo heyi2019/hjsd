@@ -73,7 +73,9 @@ export function RolesPanel() {
   if (selected.has("user.manage")) warnings.push("授权建号仅可选择本人权限以内的普通角色，新账号限本人范围，不分配团队和资金账户。");
   if (selected.has("role.manage")) warnings.push("委派管理只允许维护未分配的自定义角色，不能修改本人角色或转授组织管理权限。");
   if (selected.has("user.status")) warnings.push("授权启停须具备全部数据范围，仅可管理授权范围内的其他普通用户。");
-  if (selected.has("team.status")) warnings.push("启停团队会影响成员数据范围，受托人不能启停本人所属团队。");
+  if (selected.has("team.create") || selected.has("team.status")) {
+    warnings.push("已加入工作室的普通成员只能查看本人所在工作室，无法新增或启停团队。已有工作室时请由管理员办理。");
+  }
   if (selected.has("user.update")) warnings.push("授权编辑仅可修改管理范围内其他非管理员的姓名。");
   if (selected.has("user.reset-password")) warnings.push("重置密码须具备全部数据范围，仅可操作权限、团队和资金账户均不超过本人的其他非管理员。");
   if (selected.has("order.allocation.manage") && !selected.has("order.allocation.read")) warnings.push("编辑订单分润还需要查看订单分润权限。");

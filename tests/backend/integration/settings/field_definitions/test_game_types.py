@@ -130,14 +130,15 @@ def test_one_step_encoding_migration_preserves_existing_orders(seeded_db):
     game = list_game_types(seeded_db)[0]
     account = create_account(seeded_db, game_account="legacy-migration", game_type=game.name, game_password="fixture-password",
                              channel_region="安卓QQ", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    dictionary = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "INTERMEDIARY_TYPE"))
+    dictionary.options = [{"value": "普中", "label": "普中"}, {"value": "包赔", "label": "包赔"}]
+    seeded_db.flush()
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 1, 1), actor="pytest",
                          account_id=account.id, form_extra={"business_responsible_ids": [1], "intermediary_type": "包赔"})
     account.wallet_realname = "未注销"
     order.account_snapshot = {"game_account": account.game_account, "game_type": game.name,
                               "channel_region": "安卓QQ", "wallet_realname": "未注销"}
     game.channel_regions = ["安卓QQ"]
-    dictionary = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "INTERMEDIARY_TYPE"))
-    dictionary.options = [{"value": "普中", "label": "普中"}, {"value": "包赔", "label": "包赔"}]
     seeded_db.flush()
 
     migration.migrate_codes(seeded_db, actor="pytest")

@@ -61,6 +61,55 @@ it("包赔选项改名后仍启用包赔类型", async () => {
   await waitFor(() => expect(screen.getByLabelText("包赔类型")).toBeEnabled());
 });
 
+it.each(["HS", "TH"])("%s 停用包赔类型后选择包赔仍须显示并填写，切回普通中介可直接提交", async (scope) => {
+  clearOptionSetsCache();
+  resolveMock(vi.mocked(optionSetsApi.list), { items: [
+    { code: "INTERMEDIARY_TYPE", options: [{ value: "type1", label: "保障交易", behavior: "COMPENSATION" }, { value: "type2", label: "普通中介" }] },
+    { code: "COMPENSATION_TYPE", options: [{ value: "cover1", label: "首保" }] },
+    { code: "INTERMEDIARY_PLATFORM", options: [] },
+  ] });
+  const field = allFormFields().find(item => item.order_type_code === scope && item.field_key === "compensation_type")!;
+  const submit = vi.fn();
+  renderLight(<Form initialValues={{ intermediary_type: "type1", delivery_responsible_ids: [1] }} onFinish={submit}>
+    <FieldConfigContext.Provider value={{ compensation_type: { ...field, is_active: false, required: false } }}>
+      <DeliveryInfoSection showIntermediary />
+    </FieldConfigContext.Provider>
+    <button type="submit">提交</button>
+  </Form>, { user: "admin" });
+  expect(await screen.findByLabelText("包赔类型")).toBeEnabled();
+  await ui.click(screen.getByRole("button", { name: "提交" }));
+  expect(await screen.findByText("请选择包赔类型")).toBeInTheDocument();
+  expect(submit).not.toHaveBeenCalled();
+  await ui.click(screen.getByLabelText("包赔类型"));
+  await ui.click(await screen.findByText("首保", { selector: ".ant-select-item-option-content" }));
+  await ui.click(screen.getByRole("button", { name: "提交" }));
+  await waitFor(() => expect(submit).toHaveBeenCalledWith(expect.objectContaining({ compensation_type: "cover1" })));
+  await ui.click(screen.getByLabelText("中介类型"));
+  await ui.click(await screen.findByText("普通中介", { selector: ".ant-select-item-option-content" }));
+  expect(screen.queryByLabelText("包赔类型")).toBeNull();
+  await ui.click(screen.getByRole("button", { name: "提交" }));
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+  expect(submit.mock.calls[1][0].compensation_type).toBeUndefined();
+});
+
+it("交付草稿中已删除的交易平台和停用的包赔类型须重新选择", async () => {
+  clearOptionSetsCache();
+  resolveMock(vi.mocked(optionSetsApi.list), { items: [
+    { code: "INTERMEDIARY_TYPE", options: [{ value: "type1", label: "保障交易", behavior: "COMPENSATION" }] },
+    { code: "COMPENSATION_TYPE", options: [{ value: "cover1", label: "首保", disabled: true }] },
+    { code: "INTERMEDIARY_PLATFORM", options: [] },
+  ] });
+  const submit = vi.fn();
+  renderLight(<Form initialValues={{ intermediary_type: "type1", intermediary_platform: "removed", compensation_type: "cover1" }} onFinish={submit}>
+    <DeliveryInfoSection showIntermediary /><button type="submit">提交</button>
+  </Form>, { user: "admin" });
+  await waitFor(() => expect(screen.getByLabelText("包赔类型")).toBeEnabled());
+  await ui.click(screen.getByRole("button", { name: "提交" }));
+  expect(await screen.findByText("交易平台已失效，请重新选择")).toBeInTheDocument();
+  expect(screen.getByText("包赔类型已失效，请重新选择")).toBeInTheDocument();
+  expect(submit).not.toHaveBeenCalled();
+});
+
 it("交付信息带出已配置的中介默认值", async () => {
   clearOptionSetsCache();
   resolveMock(vi.mocked(optionSetsApi.list), { items: [

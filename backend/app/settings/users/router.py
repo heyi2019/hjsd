@@ -13,7 +13,6 @@ from app.core.security import (
     PERM_FINANCE_ORDER_EVENT_POST, PERM_TRANSFER_POST, PERM_ORDER_CREATE, PERM_REPORT_READ, PERM_USER_UPDATE, PERM_USER_RESET_PASSWORD, CurrentUser,
 )
 from app.domain.users import User
-from app.shared.team_scope import current_team
 from app.settings.auth import credentials
 from app.settings.auth.account_output import public_user
 from app.settings.auth.schemas import OkOut, PublicUserOut
@@ -75,9 +74,6 @@ def list_employee_options(actor: CurrentUser = Depends(get_current_user), db: Se
 @router.post("", response_model=PublicUserOut, status_code=201)
 def create_user(payload: UserCreate, actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> PublicUserOut:
     check_account_creation(db, actor, payload)
-    assigned = payload.team_ids
-    if not actor.is_admin and current_team(db) is not None:
-        assigned = [current_team(db)]
     item = user_writes.create_user(
         db,
         username=payload.username,
@@ -86,7 +82,7 @@ def create_user(payload: UserCreate, actor: CurrentUser = Depends(get_current_us
         role=payload.role,
         owner_scope=payload.owner_scope,
         pool_ids=payload.pool_ids,
-        team_ids=assigned,
+        team_ids=payload.team_ids,
         phone=payload.phone,
         note=payload.note,
         actor=actor.username,
@@ -110,7 +106,9 @@ def update_user(user_id: int, payload: UserUpdate, actor: CurrentUser = Depends(
     item = user_writes.update_user(
         db,
         user_id,
-        changes=payload.model_dump(exclude_unset=True, exclude={"expected_revision"}),
+        changes=payload.model_dump(exclude_unset=True, exclude={"expected_revision", "handovers"}),
+        handovers=payload.handovers,
+        delegated=not actor.is_admin,
         expected_revision=payload.expected_revision,
         actor=actor.username,
     )

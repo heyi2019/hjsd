@@ -56,6 +56,15 @@ def _lock_roles(db: Session) -> None:
     db.execute(select(func.pg_advisory_xact_lock(1212831575, 4)))
 
 
+def _role_counts(db: Session, code: str | None = None) -> dict[str, int]:
+    """角色全局共享。仅聚合引用数，不受当前工作室或员工启停过滤，不读取人员明细。"""
+    role = User.__table__.c.role
+    query = select(role, func.count()).group_by(role)
+    if code is not None:
+        query = query.where(role == code)
+    return dict(db.execute(query).all())
+
+
 def _authorize_write(db: Session, actor: CurrentUser, permission: str, code: str | None = None, payload: RoleInput | None = None) -> None:
     if not actor.has(permission):
         raise PermissionDenied("无权维护角色")
@@ -72,7 +81,7 @@ def _authorize_write(db: Session, actor: CurrentUser, permission: str, code: str
     if code:
         role = db.get(CustomRole, code, populate_existing=True)
         if (code in ROLE_PERMISSIONS or not role or not can_delegate_role(actor, code, effective_grants(role.permissions))
-                or db.scalar(select(User.id).where(User.role == code).limit(1)) is not None):
+                or _role_counts(db, code)):
             raise PermissionDenied("仅能维护范围内尚未分配的自定义角色")
 
 
@@ -110,7 +119,7 @@ def list_roles(actor: CurrentUser = Depends(get_current_user), db: Session = Dep
                 {"code": code, "name": SYSTEM_ROLE_LABELS[code], "permissions": sorted(permissions), "system": True, "is_active": True}
                 for code, permissions in ROLE_PERMISSIONS.items() if code not in records or not records[code].is_deleted or code in ADMIN_ROLES]
     roles = builtins + [_data(role) for code, role in records.items() if code not in ROLE_PERMISSIONS and not role.is_deleted]
-    counts = dict(db.execute(select(User.role, func.count(User.id)).group_by(User.role)).all())
+    counts = _role_counts(db)
     if not actor.is_admin:
         roles = [role for role in roles if can_delegate_role(actor, role["code"], set(role["permissions"])) and (
             (actor.has("user.manage") and role["is_active"]) or
@@ -186,7 +195,7 @@ def delete_role(code: str, expected_revision: str | None = Header(default=None, 
     role = db.get(CustomRole, code, populate_existing=True)
     if (role is None and code not in ROLE_PERMISSIONS) or (role is not None and role.is_deleted):
         raise Validation("角色不存在")
-    if db.scalar(select(User.id).where(User.role == code).limit(1)) is not None:
+    if _role_counts(db, code):
         raise Validation("角色仍有用户使用，请先调整用户角色")
     before = _data(role) if role else {"code": code, "name": SYSTEM_ROLE_LABELS[code], "permissions": sorted(ROLE_PERMISSIONS[code]), "system": True, "is_active": True}
     check_revision(expected_revision, RoleOut.model_validate(before).revision, "角色权限")

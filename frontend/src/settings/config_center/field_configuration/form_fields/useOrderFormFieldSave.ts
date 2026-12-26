@@ -58,12 +58,11 @@ export function useOrderFormFieldSave({ scope, editingId, editingRevision, form,
               ...(values.readonly_when_unmet ? { readonly_when_unmet: true } : {}), values: op === "filled" ? null : ((values.cond_values as string[] | undefined) ?? []) }
           : null;
         const required = condField ? false : Boolean(values.required);
-        const rawOptions = needsOptions ? normalizeOptionItems(values.options, true) : [];
-        if (needsOptions && !managedOptionField && rawOptions.length === 0) {
+        // 联动选择的选项由业务提供，保存其他设置时也不能带回旧的手填值。
+        const options = needsOptions && !managedOptionField ? normalizeOptionItems(values.options, true) : undefined;
+        if (options && options.length === 0) {
           throw new Error("选择型字段至少需要一个选项");
         }
-        // 动态主数据字段的空选项表示不修改配置。
-        const options = needsOptions && rawOptions.length ? rawOptions : undefined;
         const hint = String(values.input_hint ?? "").trim() || undefined;
         const confirm_on_create = values.confirm_on_create === true || undefined;
         const column_span = typeof values.column_span === "number" ? values.column_span : undefined;

@@ -1,3 +1,5 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5DetailTitle, H5HeldSummary } from "@h5/operations/reports/data_center/H5ReportDetail";
 import "@h5/shared/ui/H5PeriodReport.css";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
 import { CashflowRecordModal } from "@/finance/cashflow/CashflowRecordLink";
@@ -38,10 +40,13 @@ export function OutstandingDepositsModal({ onClose, onChanged }: { onClose: () =
   const { data, loading, error, reload } = useReport(() => depositsApi.page({
     outstanding_only: true, by_amount: true, limit: size, offset: (page - 1) * size,
   }), [page, size]);
+  const mobile = useH5Viewport();
   const correcting = usePageCorrection(page, size, data?.total, setPage, { includeMobile: true });
-  return <><BusinessActionModal open={!showOrder && !showFlow} title="今日在押明细" onCancel={onClose} footer={null} width={760}>
+  return <><BusinessActionModal open={!showOrder && !showFlow} wrapClassName={mobile ? "h5-report-detail h5-held-detail" : undefined}
+    title={mobile ? <H5DetailTitle>今日在押明细</H5DetailTitle> : "今日在押明细"} onCancel={onClose} footer={null} width={760}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
-    {data?.totals && <p>在押合计 <MoneyText value={data.totals.held} strong /></p>}
+    {data?.totals && (mobile ? <H5HeldSummary amount={data.totals.held} /> :
+      <p>在押合计 <MoneyText value={data.totals.held} strong /></p>)}
     <DataTable<Deposit> columns={columns} rows={data?.items ?? []} rowKey="id" loading={loading || correcting} loadFailed={!!error}
       className="h5-paired-records" h5Summary={["flow_no", "held_as_of_today", "party", "paid_on"]} emptyText="当前无在押余额"
       controlledPaging page={page} pageSize={size} total={data?.total ?? 0}

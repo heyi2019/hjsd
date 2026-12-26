@@ -1,3 +1,5 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5DetailTitle, H5PeriodSummary } from "@h5/operations/reports/data_center/H5ReportDetail";
 import "@h5/shared/ui/H5PeriodReport.css";
 import { formatHundredths, hundredths } from "@/shared/lib/money";
 import { useState } from "react";
@@ -19,7 +21,7 @@ export type DetailSelection =
   | { title: string; direction: "IN" | "OUT" }
   | { title: string; dimension: AnalysisDimension; group: string; stockGroup?: StockGroup; month?: string; day?: string; customerOrders?: boolean; customerId?: number; cycle?: boolean; overdue?: boolean };
 
-export function ReportDetailModal({ selection, period, onClose, monthlyAmount, amountLabel = "月报金额", onChanged }: {
+export function ReportDetailModal({ selection, period, onClose, monthlyAmount, amountLabel, onChanged }: {
   selection: DetailSelection; period: ReportRange["params"]; onClose: () => void; monthlyAmount?: string; amountLabel?: string; onChanged?: () => void;
 }) {
   const [record, setRecord] = useState<ReportDetailRow | null>(null);
@@ -29,6 +31,8 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   const { can } = useSession();
   const capital = "direction" in selection;
   const monthly = "metric" in selection;
+  const mobile = useH5Viewport();
+  const showPeriodSummary = mobile && amountLabel !== undefined && monthly && (selection.metric === "recognized_income" || selection.metric === "sold_cost");
   const cycle = "cycle" in selection && selection.cycle;
   const inventory = !monthly && !capital && (selection.dimension === "stock" || selection.dimension === "age");
   const { data, error, loading, reload } = useReport(async () => {
@@ -64,22 +68,31 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
       { title: "库龄（天）", key: "days", dataIndex: "days" }, money("在库占用", "cost"),
     ] : [money("收入", "income"), money("支出", "cost"), money("订单利润", "profit")]),
   ];
-  return <><BusinessActionModal open={!record || !can(permission)} title={selection.title} onCancel={onClose} footer={null} width={840}>
+  const [heading, periodLabel] = selection.title.split(" · ");
+  const differenceText = difference != null && difference !== 0n &&
+    <>　差额（报表减明细） <MoneyText value={formatHundredths(difference)} /></>;
+  const sourceEntries = monthly && data ? Object.entries(data.by_source) : [];
+  const sources = !filterSources && sourceEntries.length > 0 && sourceEntries.map(([key, amount]) =>
+    <span key={key}>{CASHFLOW_CATEGORY_LABEL[key] ?? key} <MoneyText value={amount} />　</span>);
+  return <><BusinessActionModal open={!record || !can(permission)} wrapClassName={showPeriodSummary ? "h5-report-detail" : undefined}
+    title={showPeriodSummary ? <H5DetailTitle>{heading}</H5DetailTitle> : selection.title} onCancel={onClose} footer={null} width={840}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     {"dimension" in selection && selection.dimension === "risk" && (selection.day || selection.month) && data && <p>亏损单数 {data.items.length} 单　亏损金额 <MoneyText
       value={formatHundredths(data.items.reduce((total, row) => total + (hundredths(row.profit ?? "") ?? 0n), 0n))} /></p>}
     {inventory && data && <p>在库数 {data.items.length} 单　在库占用合计 <MoneyText value={data.total} /></p>}
     {capital && data && <p>报表金额 <MoneyText value={monthlyAmount} />　流水合计 <MoneyText value={data.total} />
       {difference != null && difference !== 0n && <>　差额（报表减流水） <MoneyText value={formatHundredths(difference)} /></>}</p>}
-    {monthly && data && <div><p>{amountLabel} <MoneyText value={monthlyAmount ?? "—"} />　明细合计 <MoneyText value={data.total} />
-      {difference != null && difference !== 0n && <>　差额（报表减明细） <MoneyText value={formatHundredths(difference)} /></>}</p>
+    {monthly && data && <div>
+      {showPeriodSummary ? <H5PeriodSummary period={periodLabel} label={amountLabel} amount={monthlyAmount}
+        total={data.total} difference={differenceText}>{sources}</H5PeriodSummary> :
+        <p>{amountLabel ?? "月报金额"} <MoneyText value={monthlyAmount ?? "—"} />　明细合计 <MoneyText value={data.total} />{differenceText}</p>}
       {filterSources ? <><Space wrap role="group" aria-label="按来源筛选">
         <PermissionButton permission="cashflow.read" type={source === null ? "primary" : "default"} aria-pressed={source === null} onClick={() => chooseSource(null)}>全部来源</PermissionButton>
-        {Object.entries(data.by_source).map(([key, amount]) => <PermissionButton permission="cashflow.read" key={key} aria-pressed={source === key}
+        {sourceEntries.map(([key, amount]) => <PermissionButton permission="cashflow.read" key={key} aria-pressed={source === key}
           type={source === key ? "primary" : "default"} onClick={() => chooseSource(key)}>
           {CASHFLOW_CATEGORY_LABEL[key] ?? key} <MoneyText value={amount} /></PermissionButton>)}
       </Space>{source !== null && <p>当前来源合计 <MoneyText value={data.by_source[source] ?? "0.00"} /></p>}</> :
-      Object.entries(data.by_source).map(([source, amount]) => <span key={source}>{CASHFLOW_CATEGORY_LABEL[source] ?? source} <MoneyText value={amount} />　</span>)}</div>}
+      !showPeriodSummary && sources}</div>}
     <DataTable<ReportDetailRow> columns={columns} rows={rows} rowKey={row => row.number} pageSize={20}
       pagination={filterSources ? { current: Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize))), pageSize, total: rows.length,
         showSizeChanger: true, onChange: (next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); } } : undefined}

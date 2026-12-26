@@ -1,0 +1,101 @@
+:root[data-h5-period] .adaptive-business-modal.h5-report-detail {
+  & .ant-modal-content { background: var(--h5-mist) !important; }
+  & .ant-modal-header {
+    background: var(--color-antd-bg-container) !important;
+    border-radius: var(--radius-md);
+    box-shadow: var(--h5-panel-shadow);
+  }
+  & .h5-detail-title, & .h5-detail-period {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--h5-brand-ink);
+    font: var(--font-card-title);
+    & .anticon { color: var(--color-primary); font-size: var(--fs-title-3); }
+  }
+  & .h5-detail-period {
+    font: var(--font-body-s);
+    color: var(--color-text-secondary);
+    margin-bottom: var(--space-2);
+    & .anticon { font-size: var(--fs-body); }
+  }
+  & .h5-detail-totals {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: var(--space-3) var(--space-4);
+    gap: var(--space-2) 0;
+    border-radius: var(--radius-md);
+    background: linear-gradient(115deg, var(--color-antd-bg-container), color-mix(in srgb, var(--chart-2) 14%, var(--color-antd-bg-container)));
+    box-shadow: var(--h5-panel-shadow);
+    font: var(--font-caption);
+    color: var(--color-text-secondary);
+    & > div:nth-child(2) {
+      padding-inline-start: var(--space-4);
+      border-inline-start: var(--border-w) solid var(--h5-line);
+    }
+    & > .h5-detail-value {
+      display: grid;
+      gap: var(--space-1);
+      min-width: 0;
+      container-type: inline-size;
+      & .ui-money {
+        font: 700 clamp(var(--fs-body), 16cqi, var(--fs-title-2))/1.25 var(--font-sans);
+        color: var(--h5-brand-ink);
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+    }
+    & > div:first-child .ui-money { color: var(--color-primary); }
+  }
+  & .h5-detail-difference, & .h5-detail-sources {
+    grid-column: 1 / -1;
+    border-top: var(--border-w) solid var(--h5-line);
+    padding-top: var(--space-2);
+    overflow-wrap: anywhere;
+  }
+  & .h5-detail-sources > span::before {
+    content: "";
+    display: inline-block;
+    width: var(--space-2);
+    height: var(--space-2);
+    margin-right: var(--space-1);
+    border-radius: 50%;
+    background: var(--chart-5);
+  }
+  & [aria-label="按来源筛选"] { margin-top: var(--space-3); }
+  & .ui-datatable--records {
+    margin-top: var(--space-3);
+    & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell:has(> .h5-record) { padding-block: var(--space-2) !important; }
+    & .h5-record__summary {
+      & [data-field-key="amount"] .ui-money { color: var(--h5-brand-ink); font-weight: 650; }
+      & [data-field-key="source"] dd {
+        background: var(--h5-accent-soft);
+        color: var(--color-primary-text);
+        padding: var(--space-half) var(--space-1-half);
+        border-radius: var(--radius-sm);
+      }
+    }
+  }
+  &:has(.h5-detail-sources) [data-field-key="source"] dd {
+    background: color-mix(in srgb, var(--chart-5) 14%, var(--color-antd-bg-container));
+    color: var(--warning-ink);
+  }
+  & .h5-held-total {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    & > div:first-child .ui-money { color: var(--h5-brand-ink); font-size: var(--fs-large-title); }
+    & > span { position: relative; padding-right: var(--space-4); }
+    & img { display: block; width: 76px; }
+    & svg { position: absolute; right: 0; bottom: 0; width: var(--sz-40); height: var(--sz-40); color: var(--chart-5); }
+  }
+  &.h5-held-detail .h5-empty-state {
+    padding-block: var(--space-6);
+    & > .anticon { display: none; }
+    &::before {
+      content: "";
+      width: 88px;
+      height: 76px;
+      background: url("./EmptyDepositBox.svg") center / contain no-repeat;
+    }
+  }
+}

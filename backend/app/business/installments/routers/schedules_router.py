@@ -45,7 +45,7 @@ router = APIRouter(tags=["HS-01 分期合约"])
 default_manage = require_permissions(PERM_ORDER_UPDATE)
 
 from ._access import read_access
-from ._router_shared import _installment_output, _schedule_output
+from ._router_shared import check_installment_revision, _installment_output, _schedule_output
 
 def _operation_flow(db: Session, item: Installment, key: str, user: CurrentUser) -> Cashflow | None:
     if key != "CANCEL" and not key.startswith("PAY:"):
@@ -169,6 +169,7 @@ def waive_schedule(
     )
     if replay is not None:
         return ScheduleOut.model_validate(replay)
+    check_installment_revision(db, installment_id, user, payload.expected_revision)
     item = inst_waive(
         db,
         installment_id,
@@ -205,6 +206,7 @@ def extend_schedule(
     )
     if replay is not None:
         return ScheduleOut.model_validate(replay)
+    check_installment_revision(db, installment_id, user, payload.expected_revision)
     item = inst_extend(
         db,
         installment_id,

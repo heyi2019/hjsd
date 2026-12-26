@@ -145,7 +145,7 @@ function ContractTable({
       className="h5-contract-schedule"
       desktopDetail
       h5Summary={["period_no", "due_on", "status", "due_amount", "received_amount", "remaining_amount", "actions"]}
-      rows={row.schedules}
+      rows={row.schedules.map(period => ({ ...period, contract_revision: row.revision }))}
       pagination={mobile || row.schedules.length <= 20 ? false : undefined}
       pageSize={20}
       emptyText="暂无期次"

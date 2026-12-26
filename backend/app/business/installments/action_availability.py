@@ -55,7 +55,8 @@ _RECOVER_ACTION = InstallmentDispositionAction.RECOVER.value
 
 
 def available_installment_actions(
-    status: str, disposition_actions: Iterable[str], *, fully_collected: bool = False
+    status: str, disposition_actions: Iterable[str], *, fully_collected: bool = False,
+    has_overdue_period: bool = True,
 ) -> list[str]:
     """合约级可用动作（等价搬运前端 7 处判定）。
 
@@ -72,7 +73,7 @@ def available_installment_actions(
 
     existing = set(disposition_actions)
     has_recover = _RECOVER_ACTION in existing
-    if status in _RECOVER_ALLOWED and not has_recover:
+    if status in _RECOVER_ALLOWED and has_overdue_period and not has_recover:
         actions.append(RECOVER)
     if status in CANCELLABLE_INSTALLMENT_STATUSES:
         actions.append(CANCEL)

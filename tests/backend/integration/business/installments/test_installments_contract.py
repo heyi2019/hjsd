@@ -644,8 +644,12 @@ def test_installment_actions_by_status(seeded_client, seeded_db, headers):
         "CANCELLED": set(),
     }
     assert set(expected) == {status.value for status in InstallmentStatus}
+    period = seeded_db.scalar(select(InstallmentSchedule).where(
+        InstallmentSchedule.installment_id == contract.id, InstallmentSchedule.period_no == 1,
+    ))
     for status, actions in expected.items():
         contract.status = status
+        period.due_on = date.today() + timedelta(days=-1 if status in {"OVERDUE", "DEFAULTED"} else 1)
         seeded_db.flush()
         response = seeded_client.get("/api/installments", params={"order_id": order.id}, headers=headers)
         assert response.status_code == 200, response.text
@@ -663,7 +667,7 @@ def test_terminal_installments_block_schedule_changes(seeded_client, seeded_db, 
     account = _account(seeded_db, "cancelled-schedule-actions")
     order = _order(seeded_db, order_type="HS", account_id=account.id)
     _buy(seeded_db, order.id, "100")
-    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="200", down_payment="0", periods=1, per_period="200")
+    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", principal="200", down_payment="0", periods=1, per_period="200", first_due_on=PAST)
     if terminal == "CANCELLED":
         response = seeded_client.post(
             f"/api/installments/{contract.id}/cancel",
@@ -829,7 +833,7 @@ def test_recovered_resale_return_and_resell_tracks_current_sale(seeded_db):
     stock = _account(seeded_db, "second-recovery")
     order = _order(seeded_db, order_type="HS", account_id=stock.id)
     _buy(seeded_db, order.id, "100")
-    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1, per_period="200")
+    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1, per_period="200", first_due_on=PAST)
     contract.status = "OVERDUE"
     seeded_db.flush()
     recover_account(seeded_db, contract.id, occurred_on=TODAY, actor="pytest", note="回收", recovery_cost=50)
@@ -1349,6 +1353,7 @@ def test_delivery_date_follows_actual_settlement_and_today(seeded_db, seeded_cli
 
 @pytest.mark.parametrize("action,invalid", [
     ("waive", "before_sale"), ("waive", "future"),
+    ("recover", "before_due"), ("recover", "due_day"),
     ("recover", "before_sale"), ("recover", "before_payment"), ("recover", "future"),
 ])
 def test_waiver_and_recovery_date_limits_preserve_contract_and_stock(seeded_db, seeded_client, headers, action, invalid):
@@ -1385,6 +1390,8 @@ def test_waiver_and_recovery_date_limits_preserve_contract_and_stock(seeded_db, 
 
     day, reason = {
         "before_sale": (sold - timedelta(days=1), "售出日期"),
+        "before_due": (sold + timedelta(days=1), "逾期未收"),
+        "due_day": (sold + timedelta(days=2), "逾期未收"),
         "before_payment": (today - timedelta(days=1), "最后收款日期"),
         "future": (today + timedelta(days=1), "今天"),
     }[invalid]
@@ -1517,3 +1524,103 @@ def test_followup_reminders_are_personal_but_history_is_shared(seeded_db):
     assert [(row.id, row.is_mine) for row in history(item.id, db, a)] == [(third, False), (second, False), (first, True)]
     add(a, third, None)
     assert pending(a) == [] and pending(b) == [third]
+
+
+@pytest.mark.parametrize("action", ["schedules/1/waive", "schedules/1/extend", "recover", "default"])
+def test_installment_action_rejects_stale_snapshot_and_accepts_refresh(seeded_db, seeded_client, headers, action):
+    from uuid import uuid4
+
+    db = seeded_db
+    today = date.today()
+    due = today - timedelta(days=5)
+    account = _account(db, "stale-action")
+    order = _order(db, order_type="HS", account_id=account.id, trade_date=due - timedelta(days=3))
+    _buy(db, order.id, "70")
+    post_event(db, order.id, event_type="SELL", sale_mode="INSTALLMENT", amount=Decimal("100"),
+               occurred_on=due - timedelta(days=2), actor="pytest")
+    item = _contract(db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1,
+                     per_period="100", first_due_on=due)
+    db.commit()
+
+    def snapshot():
+        return seeded_client.get("/api/installments", headers=headers, params={"order_id": order.id}).json()["items"][0]
+
+    def submit(revision, data, key):
+        return seeded_client.post(f"/api/installments/{item.id}/{action}",
+                                  json={**data, "expected_revision": revision},
+                                  headers={**headers, "Idempotency-Key": key})
+
+    old = snapshot()["revision"]
+    data = {
+        "schedules/1/waive": {"amount": "30", "waived_on": today.isoformat(), "reason": "协商减免"},
+        "schedules/1/extend": {"new_due_on": (today + timedelta(days=7)).isoformat(), "reason": "申请延期"},
+        "recover": {"recovery_cost": "30", "occurred_on": today.isoformat(), "note": "回收"},
+        "default": {"reason": "长期失联"},
+    }[action]
+    if action.startswith("schedules"):
+        first = dict(data)
+        if action.endswith("extend"):
+            first["new_due_on"] = (due + timedelta(days=1)).isoformat()
+        result = submit(old, first, uuid4().hex)
+        assert result.status_code == 200, result.text
+    else:
+        inst_pay(db, item.id, amount="40", paid_on=today, pool_id=1, actor="pytest")
+        db.commit()
+    current = snapshot()
+    stale = submit(old, data, uuid4().hex)
+    assert stale.status_code == 409 and "VERSION_CONFLICT" in stale.text, stale.text
+    assert snapshot()["revision"] == current["revision"]
+    db.expire_all()
+    assert item.bad_debt_amount == 0
+    key = uuid4().hex
+    accepted = submit(current["revision"], data, key)
+    assert accepted.status_code == 200, accepted.text
+    if action != "default":
+        replay = submit(current["revision"], data, key)
+        assert replay.status_code == 200 and replay.json() == accepted.json()
+    db.expire_all()
+    if action == "recover":
+        assert item.bad_debt_amount == 60
+    elif action == "default":
+        assert item.status == "DEFAULTED"
+    elif action.endswith("waive"):
+        assert item.waived_amount == 60
+    else:
+        assert item.first_due_on.isoformat() == data["new_due_on"]
+
+
+def test_extended_first_due_date_matches_legacy_schedule_in_list_and_export(seeded_db, seeded_client, headers):
+    import csv
+    import io
+    from app.business.installments.repayments.extend import extend_schedule
+
+    db = seeded_db
+    item = _contract(db, _order(db).id, down_payment="0", periods=2, per_period="50", first_due_on=TODAY)
+    later = TODAY + timedelta(days=45)
+    extend_schedule(db, item.id, period_no=1, new_due_on=later, actor="pytest", reason="延期")
+    db.refresh(item)
+    assert item.first_due_on == later
+    item.first_due_on = TODAY  # 模拟历史合约仅更新期次
+    db.commit()
+    params = {"order_id": item.order_id}
+    row, = seeded_client.get("/api/installments", headers=headers, params=params).json()["items"]
+    assert row["first_due_on"] == later.isoformat()
+    response = seeded_client.get("/api/installments/export.csv", headers=headers, params=params)
+    exported, = csv.DictReader(io.StringIO(response.content.decode("utf-8-sig")))
+    assert exported["首期到期日"] == later.isoformat()
+    _, schedule = inst_pay(db, item.id, amount="30", paid_on=TODAY, pool_id=1, actor="pytest")
+    assert schedule.period_no == 2
+
+
+def test_defaulted_contract_without_current_arrears_hides_recovery(seeded_db, seeded_client, headers):
+    db = seeded_db
+    today = date.today()
+    item = _contract(db, _order(db).id, down_payment="0", periods=2, per_period="50",
+                     first_due_on=today - timedelta(days=2))
+    item.status = "DEFAULTED"
+    db.flush()
+    inst_pay(db, item.id, amount="50", paid_on=today, pool_id=1, actor="pytest")
+    db.commit()
+    row, = seeded_client.get("/api/installments", headers=headers, params={"order_id": item.order_id}).json()["items"]
+    assert row["status"] == "DEFAULTED" and not row["is_overdue"]
+    assert "recover" not in row["available_actions"] and "pay" in row["available_actions"]

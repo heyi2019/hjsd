@@ -30,7 +30,8 @@ from app.domain.enums import (
     InstallmentStatus,
 )
 from app.domain.trade_models.account import Account
-from app.domain.trade_models.installment import InstallmentDisposition
+from app.domain.trade_models.installment import InstallmentDisposition, InstallmentSchedule
+from app.shared.orders.installment_overdue import period_is_overdue
 from app.domain.trade_models.order import Order, OrderEvent
 
 from .transaction_dates import latest_payment_date, validate_sale_date
@@ -101,6 +102,11 @@ def recover_account(
     )
     if existing is not None:
         raise Conflict("该分期合约已登记回收")
+    if session.scalar(select(InstallmentSchedule.id).where(
+        InstallmentSchedule.installment_id == installment.id,
+        period_is_overdue(InstallmentSchedule, occurred_on),
+    ).limit(1)) is None:
+        raise Validation("回收日期当日须有逾期未收期次（到期次日起可回收）", details={"field": "occurred_on"})
     # 原库存保留已售状态，回收形成独立的库存和订单，避免重售改写原账。
     transition(ACCOUNT_TRANSITIONS, account.status, "RECOVER", entity="账号")
     check_inventory_return(session, account)

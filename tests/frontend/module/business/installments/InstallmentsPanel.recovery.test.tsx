@@ -37,6 +37,7 @@ vi.mock("@/shared/api/stocks.api");
 
 describe("InstallmentsPanel：剩余动作流加深", () => {
   const baseInstallment = {
+    revision: "old-revision",
     id: 1,
     inst_no: "HS0001-INS01",
     contract_type: "STOCK_SALE",
@@ -136,7 +137,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await ui.click(within(modal).getByRole("button", { name: /确认回收/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.recover)).toHaveBeenCalledWith(
         1,
-        { occurred_on: today(), recovery_cost: "200", note: "逾期未付", form_extra: undefined, operator_user_ids: [1] },
+        { expected_revision: "old-revision", occurred_on: today(), recovery_cost: "200", note: "逾期未付", form_extra: undefined, operator_user_ids: [1] },
         expect.any(String),
       ));
       expect(successSpy).toHaveBeenCalledWith("逾期账号已登记回收");
@@ -209,7 +210,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await ui.click(within(modal).getByRole("button", { name: /确认登记违约/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.markDefault)).toHaveBeenCalledWith(
         1,
-        { reason: "长期失联", form_extra: undefined, operator_user_ids: [1] },
+        { expected_revision: "old-revision", reason: "长期失联", form_extra: undefined, operator_user_ids: [1] },
       ));
       expect(successSpy).toHaveBeenCalledWith("合约状态已更新为“已违约”");
     });
@@ -250,7 +251,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await waitFor(() => expect(vi.mocked(installmentsApi.waiveSchedule)).toHaveBeenCalledWith(
         1,
         0,
-        expect.objectContaining({ amount: "20.00", reason: "协商减免" }),
+        expect.objectContaining({ expected_revision: "old-revision", amount: "20.00", reason: "协商减免" }),
         expect.any(String),
       ));
       expect(successSpy).toHaveBeenCalledWith("期次减免已登记");
@@ -272,7 +273,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await waitFor(() => expect(vi.mocked(installmentsApi.extendSchedule)).toHaveBeenCalledWith(
         1,
         0,
-        expect.objectContaining({ new_due_on: "2026-11-30", reason: "客户申请" }),
+        expect.objectContaining({ expected_revision: "old-revision", new_due_on: "2026-11-30", reason: "客户申请" }),
         expect.any(String),
       ));
       expect(successSpy).toHaveBeenCalledWith("延期已登记");

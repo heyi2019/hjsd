@@ -56,6 +56,8 @@ def extend_schedule(
         raise Validation("延期后的到期日必须晚于原到期日", details={"field": "new_due_on"})
     original_due_on = schedule.due_on
     schedule.due_on = new_due_on
+    if schedule.period_no == 1:
+        installment.first_due_on = new_due_on
     if schedule.status == ScheduleStatus.OVERDUE.value and new_due_on >= date.today():
         schedule.status = ScheduleStatus.PENDING.value
     installment.updated_by = actor

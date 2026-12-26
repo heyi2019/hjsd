@@ -11,9 +11,6 @@ from sqlalchemy.orm import Session
 from app.shared.idempotency import confirmed_response, reserve_idempotency, complete_idempotency
 from app.business.installments._shared import get_installment
 from app.core.errors import NotFound, PermissionDenied
-from app.core.write_revision import check_revision
-from app.domain.trade_models.installment import InstallmentSchedule
-from app.business.shared.installment_revision import installment_revision
 from app.core.database import get_db
 from app.core.security import (
     PERM_FINANCE_ORDER_EVENT_POST,
@@ -43,18 +40,7 @@ post_payment = require_permissions(
     PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST, require_all=False
 )
 
-from ._router_shared import visible_replay, _installment_output, _schedule_output
-
-
-def _check_receipt(db: Session, installment_id: int, user: CurrentUser, expected: str | None,
-                   *, from_order: bool = False) -> None:
-    if expected is None:
-        return
-    item = get_installment(db, installment_id, user, for_update=True)
-    rows = [] if from_order else db.scalars(select(InstallmentSchedule).where(
-        InstallmentSchedule.installment_id == installment_id,
-    ).execution_options(populate_existing=True)).all()
-    check_revision(expected, installment_revision(item, rows), "分期合约或收款计划")
+from ._router_shared import check_installment_revision, visible_replay, _installment_output, _schedule_output
 
 
 @router.post(
@@ -71,7 +57,7 @@ def pay_installment(
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"installments/{installment_id}/payments", key=idempotency_key, payload=payload)
     if replay is not None:
         return _visible_pay_installment(db, installment_id, user, replay)
-    _check_receipt(db, installment_id, user, payload.expected_revision)
+    check_installment_revision(db, installment_id, user, payload.expected_revision)
     installment, schedule = inst_pay(
         db,
         installment_id,
@@ -112,7 +98,7 @@ def _cancel_installment(
     )
     if replay is not None:
         return _visible_cancel_installment(db, installment_id, user, replay)
-    _check_receipt(db, installment_id, user, payload.expected_revision, from_order=action == "order-cancel")
+    check_installment_revision(db, installment_id, user, payload.expected_revision, from_order=action == "order-cancel")
     result = inst_cancel(
         db,
         installment_id,
@@ -171,7 +157,7 @@ def settle_early_installment(
     )
     if replay is not None:
         return _visible_settle_early_installment(db, installment_id, user, replay)
-    _check_receipt(db, installment_id, user, payload.expected_revision)
+    check_installment_revision(db, installment_id, user, payload.expected_revision)
     item = inst_settlement.settle_early(
         db,
         installment_id,
@@ -198,6 +184,7 @@ def default_installment(
     db: Session = Depends(get_db),
     user: CurrentUser = require_permissions(PERM_INSTALLMENT_DEFAULT),
 ) -> InstallmentOut:
+    check_installment_revision(db, installment_id, user, payload.expected_revision)
     item = inst_settlement.mark_default(
         db,
         installment_id,

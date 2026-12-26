@@ -29,7 +29,7 @@ router = APIRouter(tags=["HS-01 分期合约"])
 post_delivery = require_permissions(PERM_ORDER_EVENT_POST)
 
 from ._access import read_access
-from ._router_shared import visible_replay, _installment_output
+from ._router_shared import check_installment_revision, visible_replay, _installment_output
 
 @router.post(
     "/installments/{installment_id}/recover",
@@ -49,6 +49,7 @@ def recover_installment_account(
     )
     if replay is not None:
         return DispositionOut.model_validate(replay)
+    check_installment_revision(db, installment_id, user, payload.expected_revision)
     item = inst_recovery.recover_account(
         db,
         installment_id,

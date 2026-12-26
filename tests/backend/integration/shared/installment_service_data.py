@@ -1,5 +1,5 @@
 """分期服务测试共用的数据准备。"""
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from app.domain.enums import InstallmentContractType, InstallmentStatus
@@ -94,6 +94,7 @@ def _posted_event(seeded_db, order_id: int, *, event_type: str, amount: str, off
 
 def _pickup_overdue(seeded_db, game_account: str, **kwargs):
     """DG 订单 + 逾期分期合约（订单创建时即关联库存账号）。"""
+    kwargs.setdefault("first_due_on", TODAY - timedelta(days=1))
     account = _account(
         seeded_db,
         game_account,

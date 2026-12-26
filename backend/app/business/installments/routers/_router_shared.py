@@ -11,6 +11,8 @@ from sqlalchemy import Integer, any_, cast, select
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
+from app.business.installments._shared import get_installment
+from app.core.write_revision import check_revision
 from app.core.security import CurrentUser
 from app.business.shared.installment_revision import installment_revision
 from app.domain.trade_models.cashflow import Cashflow
@@ -27,6 +29,17 @@ from app.shared.operation_operators import (
 from app.shared.user_identity import actor_display_names
 
 from .operation_details import populate_operation_details
+
+
+def check_installment_revision(db: Session, installment_id: int, user: CurrentUser, expected: str | None,
+                   *, from_order: bool = False) -> None:
+    if expected is None:
+        return
+    item = get_installment(db, installment_id, user, for_update=True)
+    rows = [] if from_order else db.scalars(select(InstallmentSchedule).where(
+        InstallmentSchedule.installment_id == installment_id,
+    ).execution_options(populate_existing=True)).all()
+    check_revision(expected, installment_revision(item, rows), "分期合约或收款计划")
 
 
 INSTALLMENT_DETAIL_EXPORT_COLUMNS = [
@@ -131,6 +144,9 @@ def _installment_outputs(
     return [
         InstallmentOut.model_validate({
             **item.__dict__,
+            # 旧合约延期后可能只更新了期次表。
+            "first_due_on": next((row.due_on for row in schedules.get(item.id, ()) if row.period_no == 1),
+                                 item.first_due_on),
             "revision": installment_revision(item, schedules.get(item.id, [])),
             "operator": creators.get(item.created_by, item.created_by),
             "is_overdue": item.id in overdue_ids,
@@ -152,6 +168,7 @@ def _installment_outputs(
             "available_actions": actions.available_installment_actions(
                 "OVERDUE" if item.id in overdue_ids and item.status != "DEFAULTED" else item.status,
                 [row.action for row in dispositions_by_installment.get(item.id, [])],
+                has_overdue_period=item.id in overdue_ids,
                 fully_collected=item.paid_amount >= total_receivable(item),
             ),
         })

@@ -30,7 +30,7 @@ export const installmentsApi = {
     api.post<CollectionFollowup>(`/installments/${id}/followups`, data, idempotencyConfig(key)).then(r => r.data),
   previewSalePlan: (payload: { sale_amount: string; down_payment: string; service_fee: string; periods: number; per_period?: string }) =>
     api.post<SaleInstallmentPlan>("/installments/plan", payload).then((r) => r.data),
-  recover: (id: number, data: {occurred_on: string; recovery_cost: string; note: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown>}, key: string) => api.post<InstallmentDisposition>(`/installments/${id}/recover`, data, idempotencyConfig(key)).then(r => r.data),
+  recover: (id: number, data: { expected_revision?: string; occurred_on: string; recovery_cost: string; note: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown>}, key: string) => api.post<InstallmentDisposition>(`/installments/${id}/recover`, data, idempotencyConfig(key)).then(r => r.data),
   page: (params: InstallmentListParams & { limit: number; offset: number; sort_desc: boolean }) =>
     api.get<PageResponse<Installment>>("/installments", { params }).then((r) => r.data),
   updateOperationOperators: (id: number, operationKey: string, operator_user_ids: number[], expected_operator_user_ids: number[]) =>
@@ -63,11 +63,11 @@ export const installmentsApi = {
     postWithConfirmation<InstallmentCancelResult>(`/installments/${id}/${origin === "ORDER" ? "order-cancel" : "cancel"}`, paymentBody(payload), key, result => result.installment?.id === id),
   settleEarly: (id: number, payload: { proof_images?: string[]; expected_revision?: string; paid_on: string; pool_id?: number; confirm_recovery?: boolean; note?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
     postWithConfirmation<Installment>(`/installments/${id}/settle-early`, paymentBody(payload), key),
-  markDefault: (id: number, payload: { reason?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) =>
+  markDefault: (id: number, payload: { expected_revision?: string; reason?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) =>
     api.post<Installment>(`/installments/${id}/default`, payload).then((r) => r.data),
-  waiveSchedule: (id: number, periodNo: number, payload: { amount: string; waived_on: string; reason?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
+  waiveSchedule: (id: number, periodNo: number, payload: { expected_revision?: string; amount: string; waived_on: string; reason?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
     api.post<Schedule>(`/installments/${id}/schedules/${periodNo}/waive`, payload, idempotencyConfig(key)).then((r) => r.data),
-  extendSchedule: (id: number, periodNo: number, payload: { new_due_on: string; reason?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
+  extendSchedule: (id: number, periodNo: number, payload: { expected_revision?: string; new_due_on: string; reason?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) =>
     api.post<Schedule>(`/installments/${id}/schedules/${periodNo}/extend`, payload, idempotencyConfig(key)).then((r) => r.data),
   markOverdue: (asOf?: string) =>
     api.post<{ marked: number }>("/installments/mark-overdue", undefined, { params: asOf ? { as_of: asOf } : undefined }).then((r) => r.data),

@@ -130,6 +130,7 @@ export function useContractActions(params: {
     if (!recoverTarget) return;
     await runAction(recoverTarget.inst_no, async (isCurrent, success) => {
         const disposition = await installmentsApi.recover(recoverTarget.id, {
+          expected_revision: recoverTarget.revision,
           recovery_cost: String(values.recovery_cost),
           occurred_on: values.occurred_on as string,
           note: String(values.note ?? "").trim(),
@@ -195,7 +196,12 @@ export function useContractActions(params: {
   const submitDefault = async (values: Record<string, unknown>) => {
     if (!defaultTarget) return;
     await runAction(defaultTarget.inst_no, async (isCurrent, success) => {
-        await installmentsApi.markDefault(defaultTarget.id, { reason: values.reason as string, operator_user_ids: values.operator_user_ids as number[] | undefined, form_extra: formExtraOrUndefined(values.form_extra) });
+        await installmentsApi.markDefault(defaultTarget.id, {
+          expected_revision: defaultTarget.revision,
+          reason: values.reason as string,
+          operator_user_ids: values.operator_user_ids as number[] | undefined,
+          form_extra: formExtraOrUndefined(values.form_extra),
+        });
         success("合约状态已更新为“已违约”");
         if (isCurrent()) {
           setDefaultTarget(null);
@@ -210,6 +216,7 @@ export function useContractActions(params: {
     const contract = rows.find((row) => row.id === waiveTarget.installment_id)?.inst_no ?? `合约 #${waiveTarget.installment_id}`;
     await runAction(`${contract} ${periodLabel(waiveTarget.period_no)}`, async (isCurrent, success) => {
         await installmentsApi.waiveSchedule(waiveTarget.installment_id, waiveTarget.period_no, {
+          expected_revision: waiveTarget.contract_revision,
           amount: values.amount as string,
           waived_on: values.waived_on as string,
           reason: values.reason as string,
@@ -230,6 +237,7 @@ export function useContractActions(params: {
     const contract = rows.find((row) => row.id === extendTarget.installment_id)?.inst_no ?? `合约 #${extendTarget.installment_id}`;
     await runAction(`${contract} ${periodLabel(extendTarget.period_no)}`, async (isCurrent, success) => {
         await installmentsApi.extendSchedule(extendTarget.installment_id, extendTarget.period_no, {
+          expected_revision: extendTarget.contract_revision,
           new_due_on: values.new_due_on as string,
           reason: values.reason as string,
           operator_user_ids: values.operator_user_ids as number[] | undefined,

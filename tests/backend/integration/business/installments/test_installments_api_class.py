@@ -7,7 +7,7 @@ from integration.shared.installment_service_data import _account, _order, _buy, 
 
 from uuid import uuid4
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 import pytest
 from sqlalchemy import select
@@ -94,7 +94,7 @@ class TestInstallmentsApi:
         elif action == "default":
             url, payload = f"{base}/default", {"reason": "违约原因"}
         elif action == "recover":
-            url, payload = f"{base}/recover", {"occurred_on": TODAY.isoformat(), "note": "回收说明", "recovery_cost": "0"}
+            url, payload = f"{base}/recover", {"occurred_on": (TODAY + timedelta(days=1)).isoformat(), "note": "回收说明", "recovery_cost": "0"}
         else:
             url, payload = f"{base}/deliver", {"delivered_on": TODAY.isoformat(), "note": "换绑凭证", "operator_user_ids": [1]}
 

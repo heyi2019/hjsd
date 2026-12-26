@@ -54,6 +54,7 @@ class EarlySettlementIn(InstallmentProofIn):
 
 
 class DefaultIn(RequestModel):
+    expected_revision: str | None = Field(default=None, max_length=64)
     reason: str | None = None
     form_extra: dict[str, Any] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
@@ -78,10 +79,12 @@ class DispositionIn(RequestModel):
 
 
 class RecoverIn(DispositionIn):
+    expected_revision: str | None = Field(default=None, max_length=64)
     recovery_cost: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
 
 
 class ScheduleWaiveIn(RequestModel):
+    expected_revision: str | None = Field(default=None, max_length=64)
     amount: Decimal = Field(gt=0)
     waived_on: date
     reason: str | None = None
@@ -90,6 +93,7 @@ class ScheduleWaiveIn(RequestModel):
 
 
 class ScheduleExtendIn(RequestModel):
+    expected_revision: str | None = Field(default=None, max_length=64)
     new_due_on: date
     reason: str | None = None
     form_extra: dict[str, Any] | None = None

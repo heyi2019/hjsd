@@ -255,6 +255,7 @@ def repair_transfer(
         db,
         transfer_id,
         counterpart_pool_id=payload.counterpart_pool_id,
+        included_in_count=payload.included_in_count,
         actor=_actor(user),
         reason=payload.reason,
         operator_user_ids=payload.operator_user_ids,

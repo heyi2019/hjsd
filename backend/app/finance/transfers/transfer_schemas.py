@@ -29,6 +29,7 @@ class TransferCreate(RequestModel):
 
 class TransferRepair(RequestModel):
     counterpart_pool_id: DatabaseId
+    included_in_count: bool | None = Field(default=None, strict=True)
     reason: str
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
 

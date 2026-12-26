@@ -68,6 +68,36 @@ describe("资金流水详情操作", () => {
     expect(screen.queryByText("支出")).toBeNull();
   });
 
+  it.each(["PC", "H5"])("%s 同日已实盘的划转须明确是否计入后才能补录", async device => {
+    if (device === "H5") mockMobileLayout();
+    const refresh = vi.fn();
+    vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([single]));
+    vi.mocked(transfersApi.repair).mockRejectedValueOnce({
+      isAxiosError: true, response: { status: 422, data: {
+        message: "请核对当日实盘", details: { field: "included_in_count" },
+      } },
+    }).mockResolvedValueOnce({ transfer_id: "TRF-01" } as never);
+    renderLight(<CashflowRecordModal {...base} close={vi.fn()} onTransferRepaired={refresh} />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "补录对端流水" }));
+    const modal = await screen.findByRole("dialog", { name: "补录对端流水" });
+    await waitFor(() => expect(modal.querySelector(".ant-select-selector")).not.toBeNull());
+    await pickSelect(modal, 0, /押金池/);
+    const form = within(modal);
+    await ui.type(form.getByLabelText("补录原因"), "核实回单");
+    const submit = form.getByRole("button", { name: "确认补录" });
+    await ui.click(submit);
+    const counted = await form.findByRole("radio", { name: /已计入，余额不变/ });
+    expect(refresh).not.toHaveBeenCalled();
+    await ui.click(submit);
+    expect(transfersApi.repair).toHaveBeenCalledTimes(1);
+    await ui.click(counted);
+    await ui.click(submit);
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(transfersApi.repair).toHaveBeenLastCalledWith("TRF-01", expect.objectContaining({
+      counterpart_pool_id: 2, included_in_count: true, reason: "核实回单",
+    }));
+  });
+
   it.each(["PC", "H5"])("%s 单边划转按原金额补录并刷新流水", async device => {
     if (device === "H5") mockMobileLayout();
     const refresh = vi.fn();

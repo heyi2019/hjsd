@@ -530,3 +530,44 @@ def test_transfer_pair_anomaly_remains_visible_in_detail(seeded_client, seeded_d
                                       json={"counterpart_pool_id": b.id, "reason": "补录"})
         assert response.status_code == 422 and "人工核查" in response.text
         assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.source_id == result["transfer_id"])).all()) == 2
+
+
+@pytest.mark.parametrize("included,convert,expected", [
+    (True, False, 100), (False, False, 150), (True, True, 100), (False, True, 50),
+])
+def test_repair_requires_same_day_count_confirmation(seeded_client, seeded_db, headers, included, convert, expected):
+    """补齐单边划转须确认实盘是否已包含，未确认不写流水，已计入不能再增余额。"""
+    from app.finance.reconciliation.create import create_reconciliation
+
+    source, target = _pools(seeded_db)
+    day = date.today()
+    result = transfer_create.create_transfer(seeded_db, source_pool_id=source.id, target_pool_id=target.id,
+                                             amount=Decimal("50"), occurred_on=day, actor="pytest")
+    if convert:
+        source, target = target, source
+    seeded_db.delete(result["cashflows"][0 if convert else 1])
+    seeded_db.flush()
+    item = create_reconciliation(seeded_db, pool_id=target.id, reconciled_on=day, actor="pytest",
+                                 statement_balance="100", expected_system_balance=Decimal("0"),
+                                 adjust_balance=not convert, reason="实盘")
+    original = list(item.calibration_flow_ids)
+    seeded_db.commit()
+    url = f"/api/transfers/{result['transfer_id']}/repair"
+    data = {"counterpart_pool_id": target.id, "reason": "核实回单"}
+    rejected = seeded_client.post(url, headers=headers, json=data)
+    assert rejected.status_code == 422, rejected.text
+    assert rejected.json()["details"]["field"] == "included_in_count"
+    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.pool_id == target.id)) is None
+    repaired = seeded_client.post(url, headers=headers, json={**data, "included_in_count": included})
+    assert repaired.status_code == 200, repaired.text
+    assert len(repaired.json()["cashflows"]) == 2
+    if convert:
+        assert pool_balance(seeded_db, target.id)["available"] == -50
+        path = f"/api/reconciliations/{item.id}"
+        preview = seeded_client.get(path + "/calibration-preview", headers=headers).json()
+        assert Decimal(preview["projected_balance"]) == expected
+        assert seeded_client.post(path + "/calibrate", headers=headers, json=preview).status_code == 200
+    assert pool_balance(seeded_db, target.id)["available"] == expected
+    overview = seeded_client.get("/api/finance/overview", headers=headers).json()
+    assert Decimal(overview["available"]) == expected + (50 if convert else -50)
+    assert item.calibration_flow_ids == original

@@ -146,7 +146,7 @@ def test_deposit_actions_do_not_disclose_inaccessible_records(seeded_db, hidden,
         deposit_id = deposit.id
         user = _restricted_user()
 
-    with pytest.raises(NotFound, match="押金不存在"):
+    with pytest.raises(NotFound, match=rf"^押金 {deposit_id} 不存在$") as error:
         if action == "return":
             return_deposit(
                 deposit_id, payload=DepositReturn(amount=Decimal("1"), released_on=TODAY),
@@ -157,6 +157,7 @@ def test_deposit_actions_do_not_disclose_inaccessible_records(seeded_db, hidden,
                 deposit_id, payload=DepositLoss(amount=Decimal("1"), lost_on=TODAY, category="OTHER", reason="x"),
                 idempotency_key="deposit-access-contract", db=seeded_db, user=user,
             )
+    assert error.value.details == {"deposit_id": deposit_id}
 
 
 # ----------------------------------------------------- get_rebate 主路径

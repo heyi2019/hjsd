@@ -43,15 +43,26 @@ def _latest_calibration(pool_ids, cutoff: date):
     )
 
 
+COUNTED_TRANSFER_REPAIR = "TRANSFER_REPAIR_COUNTED"
+
+
+def covered_by_count(day, ids):
+    """实盘覆盖的同日补录按经办确认计入，不回写对账时保存的原始编号。"""
+    counted_repair = and_(
+        Cashflow.source_type == CashflowSourceType.TRANSFER.value,
+        Cashflow.entry_source.is_not_distinct_from(COUNTED_TRANSFER_REPAIR),
+    )
+    return (Cashflow.occurred_on < day) | (
+        (Cashflow.occurred_on == day)
+        & (ids.is_(None) | counted_repair | (Cashflow.id == any_(ids)))
+    )
+
+
 def _covered_amount(accounts, prefix: str):
     """汇总校准覆盖的流水，同日流水按保存的 ID 范围纳入。"""
     day = accounts.c[prefix + "reconciled_on"]
     ids = accounts.c[prefix + "calibration_flow_ids"]
-    covered = (Cashflow.occurred_on < day) | (
-        (Cashflow.occurred_on == day)
-        & (ids.is_(None) | (Cashflow.id == any_(ids)))
-    )
-    return func.sum(Cashflow.amount).filter(covered)
+    return func.sum(Cashflow.amount).filter(covered_by_count(day, ids))
 
 
 def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = None, include_details: bool = False):

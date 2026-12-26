@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from sqlalchemy import Date, and_, case, cast, func, select, true
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.domain.enums import ReconciliationStatus
 from app.core.security import CurrentUser
@@ -73,7 +73,9 @@ def reconciliation_page(session: Session, *, pool_id, user, pending_as_of, limit
     elif state:
         page = page.where(scope.c.kind == state)
     page = page.order_by(scope.c.reconciled_on.desc(), scope.c.id.desc()).limit(limit).offset(offset).subquery()
-    rows = session.execute(select(Reconciliation, counts).select_from(counts.outerjoin(page, true()))
+    # 列表与汇总无需加载每次实盘的流水编号快照。
+    rows = session.execute(select(Reconciliation, counts).options(defer(Reconciliation.calibration_flow_ids))
+                           .select_from(counts.outerjoin(page, true()))
                            .outerjoin(Reconciliation, Reconciliation.id == page.c.id)
                            .order_by(Reconciliation.reconciled_on.desc(), Reconciliation.id.desc())).all()
     totals = {key: rows[0]._mapping[key] for key in keys}

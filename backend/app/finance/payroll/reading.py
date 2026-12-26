@@ -35,14 +35,14 @@ def payroll_overview(session: Session, period: str, *, summary_only: bool = Fals
 
 
 def _prior_carry(session: Session, start: date, employee_id: int | None = None) -> dict[int, Decimal]:
-    """结转取最近已结工资，含历史补登记和已归零的结转，不受订单分润起算日限制。"""
+    """只向最近锁定期之后结转。倒序补发时，后期快照已承接当时的欠款。"""
     statement = PayrollStatement
-    latest = select(statement.user_id, statement.snapshot["next_carry"].as_string()).where(
-        statement.month < start, statement.locked_at.is_not(None),
+    latest = select(statement.user_id, statement.month, statement.snapshot["next_carry"].as_string()).where(
+        statement.locked_at.is_not(None),
     ).ext(distinct_on(statement.user_id)).order_by(statement.user_id, statement.month.desc())
     if employee_id is not None:
         latest = latest.where(statement.user_id == employee_id)
-    return {uid: Decimal(amount if amount is not None else "0") for uid, amount in session.execute(latest)}
+    return {uid: Decimal(amount or "0") for uid, month, amount in session.execute(latest) if month < start}
 
 
 def _payment_vouchers(flow: Cashflow, deduction: Cashflow | None) -> dict:

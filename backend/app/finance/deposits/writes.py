@@ -116,6 +116,9 @@ def _validate_deposit_input(
     current_counterparty_id: int | None = None,
 ) -> tuple[Decimal, str, Pool, int | None]:
     money = positive_amount(amount, field="amount")
+    expected = context.get("expected_release_on")
+    if expected is not None and expected < context["paid_on"]:
+        raise Validation("预计退回日期不能早于实缴日期", details={"field": "expected_release_on"})
     normalized_ledger_type = _normalize_ledger_type(
         ledger_type, source_order_id=source_order_id
     )

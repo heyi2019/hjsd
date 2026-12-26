@@ -741,6 +741,20 @@ describe("FinancePage：押金操作", () => {
     })));
   });
 
+  it.each(["PC", "H5"])("%s 编辑押金不提交早于实缴日期的预计退回日", async device => {
+    if (device === "H5") mockMobileViewport();
+    vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], status: "PAID", returned_amount: "0.00",
+      paid_on: "2026-10-17", expected_release_on: "2026-10-16", source_order_id: null, available_actions: ["EDIT"] }]);
+    renderLight(<FinancePage />, { user: "admin" });
+    await ui.click(await screen.findByRole("tab", { name: "押金" }));
+    if (device === "H5") await ui.click(await screen.findByRole("button", { name: "展开详情" }));
+    await ui.click(await screen.findByRole("button", { name: /编\s*辑/ }));
+    const modal = within(await screen.findByRole("dialog", { name: "编辑押金占用" }));
+    await ui.click(modal.getByRole("button", { name: "保存修改" }));
+    expect(await modal.findByText(/预计退回日期不能早于实缴日期/)).toBeVisible();
+    expect(depositsApi.update).not.toHaveBeenCalled();
+  });
+
   it("编辑时手动清空可见来源订单明确提交解除关联", async () => {
     resolveMockOnce(vi.mocked(ordersApi.ledgerRow), { id: 7, order_no: "TH1021" });
     resolveMockOnce(vi.mocked(depositsApi.update), { ...deposits[0], source_order_id: null });

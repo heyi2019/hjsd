@@ -1308,3 +1308,20 @@ def test_deposit_receipts_and_duplicate_prompt_recheck_order_owner(seeded_db, se
     for path, headers in [(url + "/confirmation", key), (url, key), (url, {"Idempotency-Key": uuid4().hex})]:
         response = seeded_client.post(path, headers=headers, json=payload)
         assert response.status_code == 404, response.text
+
+
+@pytest.mark.parametrize("ledger", ["BUSINESS", "STUDIO"])
+def test_expected_release_cannot_precede_deposit_payment(seeded_db, ledger):
+    """押金新增、编辑和仅调整实缴日均校验预计退回日，允许当天退回和清空。"""
+    args = dict(pool_id=1, amount="100", ledger_type=ledger, actor="pytest",
+                counterparty_id=deposit_counterparty(seeded_db))
+    early = date(2026, 10, 3)
+    with pytest.raises(Validation, match="预计退回日期不能早于实缴日期"):
+        create_deposit(seeded_db, **args, paid_on=TODAY, expected_release_on=early)
+    deposit = create_deposit(seeded_db, **args, paid_on=TODAY, expected_release_on=TODAY)
+    with pytest.raises(Validation, match="预计退回日期不能早于实缴日期"):
+        update_deposit(seeded_db, deposit.id, **args, paid_on=TODAY, expected_release_on=early)
+    with pytest.raises(Validation, match="预计退回日期不能早于实缴日期"):
+        update_deposit(seeded_db, deposit.id, **args, paid_on=date(2026, 10, 5))
+    update_deposit(seeded_db, deposit.id, **args, paid_on=TODAY, expected_release_on=None)
+    assert deposit.expected_release_on is None and pool_balance(seeded_db, 1)["available"] == -100

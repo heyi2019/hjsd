@@ -1,7 +1,7 @@
 """将未核销差异按原登记时点转为实盘校准，保留后续收支。"""
 from datetime import date
 
-from sqlalchemy import case, func, select
+from sqlalchemy import ARRAY, Integer, case, func, literal, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound, Validation
@@ -11,7 +11,7 @@ from app.core.time import now_second
 from app.domain.enums import AuditAction, Direction, ReconciliationStatus
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow, Reconciliation
-from app.finance.overview.balances import account_totals_query
+from app.finance.overview.balances import account_totals_query, covered_by_count
 from app.finance.reconciliation.reconciliation_schemas import CalibrationConfirm, CalibrationPreview
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.audit import record_audit
@@ -63,9 +63,7 @@ def _prepare(session: Session, record_id: int, user: CurrentUser, *, lock: bool)
     ).limit(1)):
         raise Validation("该日或之后已有实盘校准，请核查原差异后核销")
     ids = _registration_ids(session, item)
-    later = Cashflow.occurred_on > item.reconciled_on
-    if ids is not None:
-        later = later | ((Cashflow.occurred_on == item.reconciled_on) & Cashflow.id.not_in(ids))
+    later = ~covered_by_count(item.reconciled_on, literal(ids, type_=ARRAY(Integer)))
     signed = case((Cashflow.direction == Direction.IN.value, Cashflow.amount), else_=-Cashflow.amount)
     subsequent = select(func.coalesce(func.sum(signed), 0)).where(
         Cashflow.pool_id == item.pool_id, Cashflow.deleted_at.is_(None), business_cashflow_filter(),

@@ -473,13 +473,18 @@ def test_account_check_prior_adjustment_and_broken_transfer(seeded_db, seeded_cl
                                 headers={"Authorization": f"Bearer {build_access_token(limited)}"})
     assert visible.json()["items"] == [rows[source.id]]
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.pool_id == target.id))
+    number = seeded_db.scalar(select(Cashflow.flow_no).where(Cashflow.pool_id == source.id))
+    paired = seeded_client.get("/api/cashflows", headers=headers, params={"flow_no": number}).json()["items"][0]
+    assert paired["transfer_pair_state"] == "paired"
+    assert paired["transfer_peer"]["flow_no"] == flow.flow_no and paired["transfer_peer"]["amount"] == "5.00"
     flow.amount = Decimal("4")
     seeded_db.commit()
     broken = checks()
     assert not broken[source.id]["matched"] and broken[target.id]["invalid_transfer_flows"] == [flow.flow_no]
-    number = broken[source.id]["invalid_transfer_flows"][0]
-    paired = seeded_client.get("/api/cashflows", headers=headers, params={"flow_no": number}).json()["items"][0]
-    assert paired["transfer_peer"]["flow_no"] == flow.flow_no and paired["transfer_peer"]["amount"] == "4.00"
+    assert broken[source.id]["invalid_transfer_flows"] == [number]
+    mismatch = seeded_client.get("/api/cashflows", headers=headers, params={"flow_no": number}).json()["items"][0]
+    assert mismatch["transfer_pair_state"] == "ambiguous" and mismatch["transfer_pair_issue"] == "amount"
+    assert mismatch["transfer_peer"] is None
     flow.source_id = "legacy-unpaired-leg"
     seeded_db.commit()
     orphan = seeded_client.get("/api/cashflows", headers=headers, params={"flow_no": number}).json()["items"][0]
@@ -803,3 +808,39 @@ def test_calibration_pool_move_preserves_cutoff_and_later_income(seeded_client, 
     assert seeded_client.get("/api/finance/overview", headers=headers).json()["available"] == "220.00"
     assert target.system_balance == 0 and target.difference == 100
     assert seeded_db.scalar(select(BalanceSnapshot.balance).where(BalanceSnapshot.reconciliation_id == target.id)) == 0
+
+
+@pytest.mark.parametrize("convert", [False, True])
+def test_order_date_shift_onto_calibration_day_keeps_counted_expense(seeded_db, convert):
+    """昨日订单支出移至实盘当天仍被覆盖，同日新收款和原实盘快照保留。"""
+    from app.business.orders.editing.mutations import update_order
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.finance.overview.balances import pool_balance
+    from app.finance.reconciliation.calibrate import calibration_preview, convert_to_calibration
+    from app.finance.reconciliation.reconciliation_schemas import CalibrationConfirm
+
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+    pool = _pool(seeded_db, "pool_01")
+    order = create_order(seeded_db, order_type="HS", trade_date=yesterday, actor="pytest")
+    create_cashflow(seeded_db, pool_id=pool.id, order_id=order.id, amount="50", occurred_on=yesterday,
+                    direction="OUT", category="OTHER", actor="pytest")
+    seeded_db.flush()
+    item = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=today, actor="pytest",
+                                 statement_balance="100", expected_system_balance=Decimal("-50"),
+                                 adjust_balance=not convert, reason="实盘")
+    original = list(item.calibration_flow_ids)
+    update_order(seeded_db, order.id, trade_date=today, actor="pytest")
+    receipt = Cashflow(flow_no=uuid4().hex, pool_id=pool.id, occurred_on=today, direction="IN",
+                       category="OTHER", amount=Decimal("20"), created_at=item.created_at)
+    seeded_db.add(receipt)
+    seeded_db.flush()
+    if convert:
+        user = CurrentUser(id=1, username="pytest", pool_ids=frozenset({pool.id}))
+        preview = calibration_preview(seeded_db, item.id, user=user)
+        assert preview.projected_balance == 120
+        convert_to_calibration(seeded_db, item.id, CalibrationConfirm(**preview.model_dump()), user=user, actor="pytest")
+    assert pool_balance(seeded_db, pool.id)["available"] == 120
+    update_order(seeded_db, order.id, trade_date=yesterday, actor="pytest")
+    assert pool_balance(seeded_db, pool.id)["available"] == 120
+    assert item.calibration_flow_ids == original and item.difference == 150

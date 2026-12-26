@@ -1152,3 +1152,34 @@ def test_historical_negative_settlement_cannot_skip_locked_payroll(seeded_client
     assert "结转" in settled.text
     view = seeded_client.get("/api/payroll/periods/2026-11-16", headers=headers).json()
     assert Decimal(view["items"][0]["carry"]) == 50
+
+
+def test_backfill_does_not_reuse_carry_consumed_by_later_salary(seeded_client, seeded_db, headers):
+    """倒序补发不重复抵扣后期已承接的负工资，锁定期分次付款仍按快照。"""
+    from app.finance.overview.balances import pool_balance
+
+    def add(month, kind, amount):
+        project = seeded_client.post("/api/payroll/projects", headers=headers,
+                                     json={"name": "补发" + month, "kind": kind}).json()
+        response = seeded_client.post(f"/api/payroll/periods/{month}/employees/1/items",
+                                      headers={**headers, "Idempotency-Key": uuid4().hex},
+                                      json={"project_id": project["id"], "amount": amount})
+        assert response.status_code == 201, response.text
+
+    def pay(month, amount):
+        paid = seeded_client.post(f"/api/payroll/periods/{month}/employees/1/payments",
+                                  headers={**headers, "Idempotency-Key": uuid4().hex},
+                                  json={"pool_id": 1, "occurred_on": date.today().isoformat(), "amount": amount})
+        assert paid.status_code == 201, paid.text
+
+    add("2026-09-16", "DEDUCTION", "50")
+    settled = seeded_client.post("/api/payroll/periods/2026-09-16/employees/1/settle", headers=headers)
+    assert settled.status_code == 200 and Decimal(settled.json()["next_carry"]) == 50
+    add("2026-11-16", "BONUS", "100")
+    pay("2026-11-16", "20")
+    add("2026-10-16", "BONUS", "100")
+    row, = seeded_client.get("/api/payroll/periods/2026-10-16", headers=headers).json()["items"]
+    assert (Decimal(row["carry"]), Decimal(row["payable"])) == (0, 100)
+    pay("2026-10-16", "100")
+    pay("2026-11-16", "30")
+    assert pool_balance(seeded_db, 1)["available"] == -150

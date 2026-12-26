@@ -89,8 +89,7 @@ describe("TESTING-06 前端测试文件与 manifest 一致", () => {
         expect(existsSync(path.join(REPO, "frontend/src", frontendLocation)), `frontend/src/${frontendLocation} 缺失`).toBe(true);
         expect(existsSync(path.join(REPO, "backend/app", location)), `backend/app/${location} 缺失`).toBe(true);
         for (const platform of ["frontend", "backend"]) {
-          const testLocation = platform === "frontend" && ["settings/lists", "settings/field_definitions"].includes(location)
-            ? frontendLocation : location;
+          const testLocation = platform === "frontend" ? frontendLocation : location;
           const layers = platform === "frontend" ? ["unit", "module"] : ["unit", "integration"];
           expect(
             layers.some((layer) => existsSync(path.join(REPO, "tests", platform, layer, testLocation))),

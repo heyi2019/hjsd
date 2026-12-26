@@ -11,9 +11,8 @@ from app.core.security import CurrentUser
 from app.domain.foundation import AuditLog, Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
-from app.shared.user_identity import actor_display_names
 from .operation_access import filter_settlement_access, without_mirrored_fields
-from .operation_history import AUDIT_ACTIONS, AUDIT_ONLY, restore_audited_actions
+from .operation_history import AUDIT_ACTIONS, restore_audited_actions
 
 
 def load_operation_audits(db: Session, numbers: list[str], user: CurrentUser) -> dict[str, list[AuditLog]]:
@@ -31,14 +30,10 @@ def load_operation_audits(db: Session, numbers: list[str], user: CurrentUser) ->
 
 
 def populate_operation_details(db: Session, items: list[InstallmentOut], user: CurrentUser, *,
-                               audits: dict[str, list[AuditLog]] | None = None) -> None:
+                               audits: dict[str, list[AuditLog]], names: dict[str, str]) -> None:
     if not items:
         return
     numbers = [item.inst_no for item in items]
-    if audits is None:
-        audits = load_operation_audits(db, numbers, user)
-    names = actor_display_names(db, [log.actor for logs in audits.values() for log in logs
-                                    if log.action in AUDIT_ONLY or log.action == "INSTALLMENT_EARLY_SETTLE"])
     flows = defaultdict(list)
     receipt_pools = defaultdict(dict)
     receipts = defaultdict(list)

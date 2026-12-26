@@ -59,7 +59,8 @@ describe("分期合约催收跟进", () => {
 
   it("详情保存后同步同合约展开行，再展开时读取其他人的新记录", async () => {
     let rows = [first];
-    history.mockImplementation(async () => rows);
+    let resolveFirst!: (records: CollectionFollowup[]) => void;
+    history.mockReturnValueOnce(new Promise(resolve => { resolveFirst = resolve; })).mockImplementation(async () => rows);
     add.mockImplementationOnce(async () => {
       rows = [next, first];
       return next;
@@ -72,9 +73,13 @@ describe("分期合约催收跟进", () => {
     const detail = within(screen.getByLabelText("合约详情"));
     await ui.click(list.getByText("催收跟进"));
     await ui.click(detail.getByText("催收跟进"));
+    expect(history).toHaveBeenCalledTimes(1);
+    await act(async () => resolveFirst(rows));
     expect(await list.findByText("原跟进")).toBeVisible();
     await ui.click(await fillDraft(detail));
     expect(await list.findByText("新增跟进")).toBeVisible();
+    expect(await detail.findByText("新增跟进")).toBeVisible();
+    expect(history).toHaveBeenCalledTimes(2);
     await ui.click(list.getByText("催收跟进"));
     rows = [{ ...first, id: 103, note: "其他人的新跟进", is_mine: false }, ...rows];
     await ui.click(list.getByText("催收跟进"));
@@ -499,8 +504,12 @@ describe("InstallmentsPanel：分期合约", () => {
     await userEvent.click(await screen.findByText("协作人员", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(installmentsApi.updateOperationOperators).toHaveBeenCalledTimes(1));
     expect(select).toBeDisabled();
+    const totalsCalls = vi.mocked(installmentsApi.totals).mock.calls.length;
+    const listCalls = installmentListFixture.mock.calls.length;
     await act(async () => finish(withBackendActions(installments)[0]));
     await waitFor(() => expect(select).toBeEnabled());
+    expect(installmentListFixture).toHaveBeenCalledTimes(listCalls + 1);
+    expect(installmentsApi.totals).toHaveBeenCalledTimes(totalsCalls);
   });
   it("同一合约修改交付操作人后仍可定位并重试失败的建单修改", async () => {
     installmentListFixture.mockResolvedValue(withBackendActions([{
@@ -654,23 +663,23 @@ describe("InstallmentsPanel：分期合约", () => {
 
   it("分期导出同一帧多次触发只发送一次请求", async () => {
     let finish!: (blob: Blob) => void;
-    vi.mocked(installmentsApi.exportCsv).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    vi.mocked(installmentsApi.exportFile).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     function Probe() {
       const controller = useContractTableController({ contractType: "STOCK_SALE", reloadKey: 0 });
-      return <button onClick={() => { void controller.exportCsv("csv"); void controller.exportCsv("csv"); }}>连续导出</button>;
+      return <button onClick={() => { void controller.exportFile("csv"); void controller.exportFile("xlsx"); }}>连续导出</button>;
     }
     renderLight(<Probe />, { user: "admin" });
     await userEvent.click(screen.getByRole("button", { name: "连续导出" }));
-    expect(installmentsApi.exportCsv).toHaveBeenCalledTimes(1);
+    expect(installmentsApi.exportFile).toHaveBeenCalledTimes(1);
     await act(async () => { finish(new Blob(["csv"])); });
-    vi.mocked(installmentsApi.exportCsv).mockResolvedValueOnce(new Blob(["csv"]));
+    vi.mocked(installmentsApi.exportFile).mockResolvedValueOnce(new Blob(["csv"]));
     await userEvent.click(screen.getByRole("button", { name: "连续导出" }));
-    expect(installmentsApi.exportCsv).toHaveBeenCalledTimes(2);
+    expect(installmentsApi.exportFile).toHaveBeenCalledTimes(2);
   });
 
   it("通知按合约号精确查询列表、合计和导出，手动搜索仍支持模糊查询", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    vi.mocked(installmentsApi.exportCsv).mockResolvedValue(new Blob(["csv"]));
+    vi.mocked(installmentsApi.exportFile).mockResolvedValue(new Blob(["csv"]));
     const panel = (exactContract: boolean) =>
       <BusinessSearch.Provider value={{ keyword: "HS0001-FQ", exactContract, setKeyword: vi.fn() }}>
         <InstallmentsPanel initialStatus="" />
@@ -679,7 +688,7 @@ describe("InstallmentsPanel：分期合约", () => {
     await screen.findByText("HS0001-INS01");
     await user.click(screen.getByRole("button", { name: "导出分期与回款数据" }));
     await user.click(await screen.findByRole("menuitem", { name: "导出完整表格（CSV）" }));
-    for (const query of [installmentsApi.page, installmentsApi.totals, installmentsApi.exportCsv]) {
+    for (const query of [installmentsApi.page, installmentsApi.totals, installmentsApi.exportFile]) {
       await waitFor(() => expect(query).toHaveBeenLastCalledWith(expect.objectContaining({
         inst_no: "HS0001-FQ", keyword: undefined, contract_type: undefined,
       })));
@@ -709,7 +718,7 @@ describe("InstallmentsPanel：分期合约", () => {
 
   it("显示逾期入口筛选并可切回全部合约", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    vi.mocked(installmentsApi.exportCsv).mockResolvedValue(new Blob(["csv"]));
+    vi.mocked(installmentsApi.exportFile).mockResolvedValue(new Blob(["csv"]));
     const view = renderLight(<InstallmentsPanel />, { user: "admin" });
     await screen.findByText("HS0001-INS01");
     await setAntdDateRange(document.body, user, "2026-10-01", "2026-10-31");
@@ -733,13 +742,12 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(screen.queryByText("合约状态：逾期")).toBeNull();
     await user.click(screen.getByRole("button", { name: "导出分期与回款数据" }));
     await user.click(await screen.findByRole("menuitem", { name: "导出完整表格（CSV）" }));
-    expect(installmentsApi.exportCsv).toHaveBeenLastCalledWith(expect.objectContaining(remainingFilters));
+    expect(installmentsApi.exportFile).toHaveBeenLastCalledWith(expect.objectContaining(remainingFilters));
   });
 
   it("导出使用当前合约类型、状态和日期筛选", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    vi.mocked(installmentsApi.exportCsv).mockResolvedValue(new Blob(["csv"]));
-    vi.mocked(installmentsApi.exportXlsx).mockResolvedValue(new Blob(["xlsx"]));
+    vi.mocked(installmentsApi.exportFile).mockResolvedValue(new Blob(["csv"]));
     renderLight(<InstallmentsPanel initialStatus="OVERDUE" />, { user: "admin" });
     await screen.findByText("HS0001-INS01");
     await user.type(screen.getByPlaceholderText("合约编号或订单编号"), "HS0001{enter}");
@@ -748,11 +756,11 @@ describe("InstallmentsPanel：分期合约", () => {
     await waitFor(() => expect(installmentListFixture).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "HS0001", status: "OVERDUE", contract_type: "STOCK_SALE", trade_date_from: "2026-10-01", trade_date_to: "2026-10-31" })));
     await user.click(screen.getByRole("button", { name: "导出分期与回款数据" }));
     await user.click(await screen.findByRole("menuitem", { name: "导出完整表格（CSV）" }));
-    await waitFor(() => expect(installmentsApi.exportCsv).toHaveBeenCalledWith({ keyword: "HS0001", status: "OVERDUE", contract_type: "STOCK_SALE", trade_date_from: "2026-10-01", trade_date_to: "2026-10-31", sort_desc: true }));
+    await waitFor(() => expect(installmentsApi.exportFile).toHaveBeenCalledWith({ format: "csv", keyword: "HS0001", status: "OVERDUE", contract_type: "STOCK_SALE", trade_date_from: "2026-10-01", trade_date_to: "2026-10-31", sort_desc: true }));
     await user.click(screen.getByRole("button", { name: "最旧在前" }));
     await user.click(screen.getByRole("button", { name: "导出分期与回款数据" }));
     await user.click(await screen.findByRole("menuitem", { name: "导出合约与逐期明细（工作簿）" }));
-    await waitFor(() => expect(installmentsApi.exportXlsx).toHaveBeenCalledWith({ keyword: "HS0001", status: "OVERDUE", contract_type: "STOCK_SALE", trade_date_from: "2026-10-01", trade_date_to: "2026-10-31", sort_desc: false }));
+    await waitFor(() => expect(installmentsApi.exportFile).toHaveBeenCalledWith({ format: "xlsx", keyword: "HS0001", status: "OVERDUE", contract_type: "STOCK_SALE", trade_date_from: "2026-10-01", trade_date_to: "2026-10-31", sort_desc: false }));
   });
 
   it("坏账列使用列表配置键参与排序", async () => {

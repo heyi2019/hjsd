@@ -70,7 +70,6 @@ export function useContractTableController(params: { contractType?: string; relo
   const { run: readList, loading, setLoading, invalidate: invalidateList } = useContractQuery(active);
   const { run: readTotals, loading: totalsLoading, invalidate: invalidateTotals } = useContractQuery(active, true);
   const [totalsError, setTotalsError] = useState<{ message: string; code?: string } | null>(null);
-  const [exporting, setExporting] = useState(false);
   const rangeParams = useMemo(() => ({
     contract_type: contractType,
     status: status || undefined,
@@ -119,11 +118,11 @@ export function useContractTableController(params: { contractType?: string; relo
   const load = useCallback(async () => {
     await Promise.all([loadList(), loadTotals()]);
   }, [loadList, loadTotals]);
-  const latestLoadRef = useRef({ active, load });
-  latestLoadRef.current = { active, load };
-  const reloadAfterAction = useCallback(async () => {
+  const latestLoadRef = useRef({ active, load, loadList });
+  latestLoadRef.current = { active, load, loadList };
+  const reloadAfterAction = useCallback(async (listOnly = false) => {
     const current = latestLoadRef.current;
-    if (current.active) await current.load();
+    if (current.active) await (listOnly ? current.loadList() : current.load());
   }, []);
 
   const resetKey = JSON.stringify([rangeParams, sortDesc]);
@@ -148,7 +147,7 @@ export function useContractTableController(params: { contractType?: string; relo
 
   const actions = useContractActions({
     modal, rows,
-    load: reloadAfterAction, setExporting,
+    load: reloadAfterAction, reloadOperators: () => reloadAfterAction(true),
     filters: { ...rangeParams, sort_desc: sortDesc },
   });
 
@@ -191,8 +190,6 @@ export function useContractTableController(params: { contractType?: string; relo
     load,
     loadList,
     loadTotals,
-    exporting,
-    setExporting,
     ...actions,
     totalReceivable,
     totalPaid,

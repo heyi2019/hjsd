@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date
-from decimal import Decimal
 
 from sqlalchemy import Integer, any_, cast, select
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -24,7 +23,8 @@ from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, period_is_o
 from app.shared.user_identity import actor_display_names
 
 from app.business.shared.installment_operation_keys import payment_key
-from .operation_details import populate_operation_details
+from .operation_details import load_operation_audits, populate_operation_details
+from .operation_history import AUDIT_ONLY
 
 
 def schedule_output(row: InstallmentSchedule, contract_status: str, *, as_of: date | None = None) -> ScheduleOut:
@@ -70,73 +70,65 @@ def installment_outputs(
     items: Sequence[Installment],
     *,
     user: CurrentUser | None = None,
+    audits: dict[str, list[AuditLog]] | None = None,
 ) -> list[InstallmentOut]:
     if not items:
         return []
-    creators = actor_display_names(db, [item.created_by for item in items if item.created_by])
+    actors = {item.created_by for item in items if item.created_by}
+    if audits is not None:
+        actors.update(log.actor for logs in audits.values() for log in logs
+                      if log.action in AUDIT_ONLY or log.action == "INSTALLMENT_EARLY_SETTLE")
+    names = actor_display_names(db, list(actors))
     order_ids = {item.order_id for item in items}
     orders = {
         order.id: order
         for order in db.scalars(select(Order).where(Order.id == any_(cast(list(order_ids), ARRAY(Integer))))).all()
     }
-    order_context = installment_order_context(db, list(orders.values()), items, user=user)
+    order_context = installment_order_context(db, list(orders.values()), items, user=user, audits=audits)
     today = date.today()
     item_ids = [item.id for item in items]
-    overdue_periods: dict[int, list[ScheduleOut]] = {}
     schedule_rows, dispositions_by_installment = list_installment_details(db, item_ids)
-    schedules = {
-        item.id: [schedule_output(row, item.status, as_of=today) for row in schedule_rows.get(item.id, ())]
-        for item in items
-    }
-    for item in items:
-        if item.status in FOLLOWUP_STATUSES:
-            late = [row for row in schedules[item.id] if row.display_status == "OVERDUE"]
-            if late:
-                overdue_periods[item.id] = late
     operator_rows_by_installment = list_operation_operators_bulk(
         db,
         entity_type="installment",
         entity_ids=[item.inst_no for item in items],
     )
-    return [
-        InstallmentOut.model_validate({
+    outputs = []
+    for item in items:
+        schedules = [schedule_output(row, item.status, as_of=today) for row in schedule_rows.get(item.id, ())]
+        context = order_context[item.id]
+        output = InstallmentOut.model_validate({
             **item.__dict__,
-            # 旧合约延期后可能只更新了期次表。
-            "first_due_on": next((row.due_on for row in schedules[item.id] if row.period_no == 1),
-                                 item.first_due_on),
-            "revision": installment_revision(item, schedules[item.id], order_context=order_context[item.id]),
-            "operator": creators.get(item.created_by, item.created_by),
-            "is_overdue": item.id in overdue_periods,
-            "overdue_days": (
-                (today - min(row.due_on for row in overdue_periods[item.id])).days
-                if item.id in overdue_periods else None
-            ),
-            "overdue_remaining": (
-                sum((row.remaining_amount for row in overdue_periods[item.id]), Decimal("0.00"))
-                if item.id in overdue_periods else None
-            ),
-            "order": order_context[item.id],
-            "schedules": schedules[item.id],
+            "revision": installment_revision(item, schedules, order_context=context),
+            "operator": names.get(item.created_by, item.created_by),
+            "order": context,
+            "schedules": schedules,
             "dispositions": [DispositionOut.model_validate(row) for row in dispositions_by_installment.get(item.id, [])],
-            "operation_operators": _operation_outputs(
-                operator_rows_by_installment.get(item.inst_no, []), schedules[item.id],
-            ),
-            "available_actions": actions.available_installment_actions(
-                "OVERDUE" if item.id in overdue_periods and item.status != "DEFAULTED" else item.status,
-                [row.action for row in dispositions_by_installment.get(item.id, [])],
-                has_overdue_period=item.id in overdue_periods,
-                fully_collected=item.paid_amount >= total_receivable(item),
-            ),
+            "operation_operators": _operation_outputs(operator_rows_by_installment.get(item.inst_no, []), schedules),
         })
-        for item in items
-    ]
+        summary = output.schedule_summary
+        output.first_due_on = summary.first_due_on
+        output.overdue_remaining = summary.overdue_remaining
+        output.is_overdue = summary.overdue_remaining is not None
+        if output.is_overdue and summary.next_payment:
+            output.overdue_days = (today - summary.next_payment.due_on).days
+        output.available_actions = actions.available_installment_actions(
+            "OVERDUE" if output.is_overdue and item.status != "DEFAULTED" else item.status,
+            [row.action for row in output.dispositions],
+            has_overdue_period=output.is_overdue,
+            fully_collected=item.paid_amount >= total_receivable(item),
+        )
+        outputs.append(output)
+    if audits is not None and user is not None:
+        populate_operation_details(db, outputs, user, audits=audits, names=names)
+    return outputs
 
 
 def installment_details(db: Session, items: Sequence[Installment], user: CurrentUser, *,
                         audits: dict[str, list[AuditLog]] | None = None) -> list[InstallmentOut]:
-    rows = installment_outputs(db, items, user=user)
-    populate_operation_details(db, rows, user, audits=audits)
-    return rows
+    if items and audits is None:
+        audits = load_operation_audits(db, [item.inst_no for item in items], user)
+    return installment_outputs(db, items, user=user, audits=audits)
 
 
 def installment_output(db: Session, item: Installment, user: CurrentUser, *,

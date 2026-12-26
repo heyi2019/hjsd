@@ -4,11 +4,27 @@ import { installmentsApi } from "@/shared/api/installments.api";
 import type { CollectionFollowup, Installment } from "@/shared/api/types/installments";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 
-// 同一合约可同时显示在展开行和详情弹窗。只广播失效，不跨用户共享记录或草稿。
-const listeners = new Set<(scope: string) => void>();
+// 只在同一用户、工作室和合约的已展开视图间合并在途查询，不保留结果或草稿。
+type Readers = {
+  listeners: Set<() => void>;
+  pending?: { version: string; promise: Promise<CollectionFollowup[]> };
+};
+const readers = new Map<string, Readers>();
+
+function readHistory(scope: string, id: number, version: string) {
+  const group = readers.get(scope);
+  if (!group) return installmentsApi.followups(id);
+  if (group.pending?.version === version) return group.pending.promise;
+  const promise = installmentsApi.followups(id).finally(() => {
+    if (group.pending?.promise === promise) group.pending = undefined;
+  });
+  group.pending = { version, promise };
+  return promise;
+}
 
 export function useContractFollowups(contract: Installment, scope: string, expanded: boolean) {
-  const request = useRequestSession(expanded);
+  const version = JSON.stringify([contract.revision, contract.paid_amount, contract.remaining_receivable, contract.status]);
+  const request = useRequestSession(expanded ? version : null);
   const [history, setHistory] = useState<CollectionFollowup[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<NormalizedError | null>(null);
@@ -18,27 +34,32 @@ export function useContractFollowups(contract: Installment, scope: string, expan
     setLoading(true);
     setError(null);
     try {
-      const rows = await installmentsApi.followups(contract.id);
+      const rows = await readHistory(scope, contract.id, version);
       if (request.isCurrent(token)) setHistory(rows);
     } catch (cause) {
       if (request.isCurrent(token)) setError(normalizeError(cause));
     } finally {
       if (request.isCurrent(token)) setLoading(false);
     }
-  }, [contract.id, request]);
+  }, [contract.id, request, scope, version]);
 
   useEffect(() => {
     if (!expanded) return;
+    const group = readers.get(scope) ?? { listeners: new Set<() => void>() };
+    readers.set(scope, group);
+    group.listeners.add(reload);
     void reload();
-    const refresh = (changed: string) => {
-      if (changed === scope) void reload();
+    return () => {
+      group.listeners.delete(reload);
+      if (!group.listeners.size) readers.delete(scope);
     };
-    listeners.add(refresh);
-    return () => { listeners.delete(refresh); };
-  }, [expanded, scope, reload, contract.revision, contract.paid_amount, contract.remaining_receivable, contract.status]);
+  }, [expanded, scope, reload]);
 
   const invalidate = () => {
-    for (const refresh of listeners) refresh(scope);
+    const group = readers.get(scope);
+    if (!group) return;
+    group.pending = undefined;
+    for (const refresh of group.listeners) refresh();
   };
   return { rows: history ?? [], loaded: history !== null, loading, error, reload, invalidate };
 }

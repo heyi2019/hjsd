@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from functools import cached_property
+from typing import Any, NamedTuple
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, installment_display_status
@@ -111,6 +112,12 @@ class NextPaymentOut(BaseModel):
     is_overdue: bool
 
 
+class ScheduleSummary(NamedTuple):
+    first_due_on: date | None
+    overdue_remaining: Decimal | None
+    next_payment: NextPaymentOut | None
+
+
 class InstallmentOut(BaseModel):
     revision: str | None = None
     model_config = ConfigDict(from_attributes=True)
@@ -152,20 +159,38 @@ class InstallmentOut(BaseModel):
     def display_status(self) -> str:
         return installment_display_status(self, is_overdue=self.is_overdue)
 
+    @cached_property
+    def schedule_summary(self) -> ScheduleSummary:
+        """期次是响应快照。延期可能打乱日期顺序，同日优先期号较小的应收。"""
+        first_due = self.first_due_on
+        followup = self.status in FOLLOWUP_STATUSES
+        overdue = Decimal("0.00")
+        earliest = None
+        upcoming = None
+        for row in self.schedules:
+            if row.period_no == 1:
+                first_due = row.due_on
+            if not followup:
+                continue
+            key = (row.due_on, row.period_no)
+            late = row.display_status == "OVERDUE"
+            if not late and earliest is not None and key >= earliest:
+                continue
+            if late:
+                overdue += row.remaining_amount
+            if (earliest is None or key < earliest) and row.received_amount + row.waived_amount < row.due_amount:
+                earliest = key
+                upcoming = row
+        payment = None if upcoming is None else NextPaymentOut(
+            period_no=upcoming.period_no, due_on=upcoming.due_on, remaining_amount=upcoming.remaining_amount,
+            is_overdue=upcoming.display_status == "OVERDUE",
+        )
+        return ScheduleSummary(first_due, overdue or None, payment)
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def next_payment(self) -> NextPaymentOut | None:
-        if self.status not in FOLLOWUP_STATUSES:
-            return None
-        ordered = sorted(self.schedules, key=lambda schedule: (schedule.due_on, schedule.period_no))
-        for schedule in ordered:
-            remaining = schedule.remaining_amount
-            if remaining > 0:
-                return NextPaymentOut(
-                    period_no=schedule.period_no, due_on=schedule.due_on,
-                    remaining_amount=remaining, is_overdue=schedule.display_status == "OVERDUE",
-                )
-        return None
+        return self.schedule_summary.next_payment
 
     @computed_field  # type: ignore[prop-decorator]
     @property

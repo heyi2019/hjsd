@@ -79,7 +79,7 @@ function ContractTable({
     contractActions,
     error,
     listError,
-    exportCsv,
+    exportFile,
     exporting,
     load,
     loadList,
@@ -157,7 +157,7 @@ function ContractTable({
   const sort = <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />;
   const exportAction = can("installment.export") ? <Dropdown disabled={exporting} trigger={["click"]} menu={{
       items: [{ key: "xlsx", label: "导出合约与逐期明细（工作簿）" }, { key: "csv", label: "导出完整表格（CSV）" }],
-      onClick: ({ key }) => void exportCsv(key === "xlsx" ? "xlsx" : "csv"),
+      onClick: ({ key }) => void exportFile(key === "xlsx" ? "xlsx" : "csv"),
     }}>
       <ExportButton permission="installment.export" aria-label="导出分期与回款数据" loading={exporting} />
     </Dropdown> : null;

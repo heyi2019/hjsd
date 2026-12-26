@@ -359,3 +359,25 @@ def test_installment_details_reuse_receipts_and_legacy_periods(seeded_db, seeded
     assert [op["period_no"] for op in row["operation_operators"] if op["historical_summary"]] == [1]
     reads = [" ".join(sql.lower().split()) for (sql, _), count in queries.items() for _ in range(count)]
     assert [sum(f"from {table} " in sql for sql in reads) for table in ("installment_schedules", "cashflow")] == [1, 1]
+
+
+def test_list_shares_cancelled_audits_and_actor_names(seeded_db, seeded_client, headers):
+    """取消合约只读一次动作审计，创建人和历史登记人共用一次姓名查询。"""
+    from app.shared.audit import record_audit
+
+    item = _contract(seeded_db, _order(seeded_db).id, down_payment="0")
+    item.status = "CANCELLED"
+    for action, phone in (("INSTALLMENT_OVERDUE", None), ("INSTALLMENT_CANCEL", "13800000001")):
+        record_audit(seeded_db, entity_type="installment", entity_id=item.inst_no, actor="seeduser1",
+                     action=action, after={"bound_phone": phone, "bound_phone_owner": "历史机主"})
+    seeded_db.flush()
+    with count_selects(seeded_db) as queries:
+        result = seeded_client.get("/api/installments", params={"order_id": item.order_id}, headers=headers)
+    assert result.status_code == 200, result.text
+    row, = result.json()["items"]
+    assert row["order"]["bound_phone"] == "13800000001" and row["order"]["bound_phone_owner"] == "历史机主"
+    assert row["next_payment"] is None
+    assert any(op["audit_actor"] for op in row["operation_operators"] if op["historical_action"])
+    reads = [" ".join(sql.lower().split()) for (sql, _), n in queries.items() for _ in range(n)]
+    assert (sum("audit_logs.entity_id in" in sql or "join audit_logs on" in sql for sql in reads),
+            sum("union all" in sql and "users.display_name" in sql for sql in reads)) == (1, 1)

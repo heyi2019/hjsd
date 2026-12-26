@@ -31,7 +31,7 @@ def installment_order_context(
     session: Session,
     orders: list[Order],
     items: Sequence[Installment] | None = None,
-    *, user: CurrentUser | None = None,
+    *, user: CurrentUser | None = None, audits: dict[str, list[AuditLog]] | None = None,
 ) -> dict[int, dict[str, object]]:
     """传入合约时按合约 ID 组装；未建约时仅按订单 ID 组装。"""
     if not orders:
@@ -75,17 +75,22 @@ def installment_order_context(
     }
 
     archived = {}
-    cancelled = [item.id for item in items or () if item.status == "CANCELLED"]
+    cancelled = [item for item in items or () if item.status == "CANCELLED"]
     if cancelled:
-        for contract_id, phone, owner in session.execute(select(
-            Installment.id, AuditLog.after_json["bound_phone"].as_string(),
-            AuditLog.after_json["bound_phone_owner"].as_string(),
-        ).join(AuditLog, AuditLog.entity_id == Installment.inst_no).where(
-            Installment.id == any_(cast(cancelled, ARRAY(Integer))),
-            AuditLog.team_id.is_not_distinct_from(Installment.team_id), AuditLog.entity_type == "installment",
-            AuditLog.action.in_(("INSTALLMENT_CREATE", "INSTALLMENT_CANCEL")),
-        ).order_by(AuditLog.id)):
-            archived[contract_id] = (phone, owner)
+        actions = ("INSTALLMENT_CREATE", "INSTALLMENT_CANCEL")
+        if audits is None:
+            audits = defaultdict(list)
+            for log in session.scalars(select(AuditLog).where(
+                AuditLog.entity_type == "installment", AuditLog.entity_id.in_([item.inst_no for item in cancelled]),
+                AuditLog.action.in_(actions),
+            ).order_by(AuditLog.id)):
+                audits[log.entity_id].append(log)
+        for item in cancelled:
+            for log in reversed(audits.get(item.inst_no, ())):
+                if log.team_id == item.team_id and log.action in actions:
+                    snapshot = log.after_json or {}
+                    archived[item.id] = snapshot.get("bound_phone"), snapshot.get("bound_phone_owner")
+                    break
     result: dict[int, dict[str, object]] = {}
     by_id = {order.id: order for order in orders}
     for row in (orders if items is None else items):

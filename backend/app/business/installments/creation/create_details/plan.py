@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from calendar import monthrange
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
@@ -82,11 +82,14 @@ def sale_installment_plan(
     }
 
 
-def _normalize_schedule(schedule: list[dict[str, Any]] | None) -> list[ScheduleCreate]:
+ScheduleInput = Sequence[ScheduleCreate | dict[str, Any]]
+
+
+def _normalize_schedule(schedule: ScheduleInput | None) -> list[ScheduleCreate]:
     if not schedule:
         return []
     try:
-        return [ScheduleCreate.model_validate(raw) for raw in schedule]
+        return [raw if isinstance(raw, ScheduleCreate) else ScheduleCreate.model_validate(raw) for raw in schedule]
     except PydanticValidationError as exc:
         raise Validation(
             "分期计划字段校验失败",
@@ -201,7 +204,7 @@ def build_installment_plan(
     per_period_service_fee: Any,
     per_period: Any,
     first_due_on: date,
-    schedule: list[dict[str, Any]] | None,
+    schedule: ScheduleInput | None,
     adjust_final_period: bool,
 ) -> InstallmentPlan:
     _check_periods(periods)

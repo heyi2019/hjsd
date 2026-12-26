@@ -12,7 +12,7 @@ import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { formatDateTimeMinute } from "@/shared/lib/format";
-import { compareMoney } from "@/shared/lib/money";
+import { compareMoney, sumMoney } from "@/shared/lib/money";
 import { requiredPositiveMoneyRules } from "@/shared/lib/validators";
 import { useSession } from "@/shared/state/session";
 import { DateField, InlineError, MoneyInput, MoneyText, PermissionButton, Select, StatusTag, dateValueFromEvent, dateValueProps } from "@/shared/ui";
@@ -43,6 +43,10 @@ function FollowupHistory({ contract, scope, expanded }: { contract: Installment;
   const previousId = rows[0]?.id ?? null;
   const source = editor?.source;
   const rowsById = useMemo(() => new Map(rows.map(row => [row.id, row])), [rows]);
+  const available = useMemo(() => {
+    const balance = sumMoney([contract.remaining_receivable, ...rows.map(row => `-${row.fulfillment?.remaining ?? "0"}`)]);
+    return compareMoney(balance, "0") === 1 ? balance : "0.00";
+  }, [contract.remaining_receivable, rows]);
   const latestSource = source && rowsById.get(source.id);
   const invalidSource = source && latestSource?.fulfillment?.status !== "已失约";
   const amountChanged = source && !invalidSource && source.fulfillment?.remaining !== latestSource?.fulfillment?.remaining;
@@ -107,7 +111,16 @@ function FollowupHistory({ contract, scope, expanded }: { contract: Installment;
       {promise && <>
         <Form.Item label={source ? "新承诺日期" : "承诺还款日期"} name="promised_on" getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}
           rules={[{ required: true, message: "请选择承诺还款日期" }]} extra={source ? "保留原失约记录，不改变合约到期日。新承诺按本次登记时间排队抵扣" : "不改变原到期日。回款按承诺登记顺序抵扣"}><DateField /></Form.Item>
-        <Form.Item label="承诺金额" name="promised_amount" rules={requiredPositiveMoneyRules("承诺金额")}><MoneyInput disabled={Boolean(source) || action.pending} /></Form.Item>
+        <Form.Item label="承诺金额" name="promised_amount"
+          extra={!source && ready ? `可承诺金额 ¥${available}` : undefined}
+          rules={[...requiredPositiveMoneyRules("承诺金额"), {
+            async validator(_, value) {
+              if (!source && value && compareMoney(String(value), available) === 1)
+                throw new Error(`承诺金额不能超过 ¥${available}`);
+            },
+          }]}>
+          <MoneyInput disabled={Boolean(source) || action.pending} />
+        </Form.Item>
       </>}
       <CfgItem alwaysActive alwaysRequired className="contract-followups__note" label="沟通备注" name="note" rules={[{ required: true, whitespace: true, message: "请填写沟通备注" }]}>
         <Input.TextArea rows={3} maxLength={2000} />

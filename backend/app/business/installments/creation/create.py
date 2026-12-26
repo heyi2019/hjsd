@@ -29,7 +29,7 @@ from app.shared.user_identity import user_id_for_actor
 
 from app.business.shared.recovered_sale import link_recovered_sale
 from app.business.shared.installment_sale_dates import validate_installment_sale_dates
-from .create_details.plan import build_installment_plan
+from .create_details.plan import ScheduleInput, build_installment_plan
 from .create_details.validation import validate_contract_input, validate_contract_order
 
 
@@ -49,7 +49,7 @@ def create_installment(
     buyer_id: int | None = None,
     actor: str,
     note: str | None = None,
-    schedule: list[dict[str, Any]] | None = None,
+    schedule: ScheduleInput | None = None,
     user: CurrentUser | None = None,
     adjust_final_period: bool = False,
     operator_user_ids: list[int] | None = None,

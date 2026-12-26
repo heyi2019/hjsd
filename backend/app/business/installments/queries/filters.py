@@ -40,6 +40,7 @@ def apply_installment_filters(
     stmt: Select[Any],
     *,
     session: Session,
+    as_of: date | None = None,
     keyword: str | None = None, inst_no: str | None = None,
     status: str | None = None,
     order_id: int | None = None,
@@ -54,13 +55,14 @@ def apply_installment_filters(
     `contract_type` 是 Installment 自身列（非 Order），面板按类型分列时列表与合计须同条件。
     """
     if status:
-        overdue = overdue_contract_condition(date.today(), include_defaulted=True)
+        today = as_of or date.today()
+        overdue = overdue_contract_condition(today, include_defaulted=True)
         if status == InstallmentStatus.OVERDUE.value:
             stmt = stmt.where(overdue)
         elif status in ("DUE_TODAY", "DUE_SOON"):
             stmt = stmt.where(Installment.status.in_(FOLLOWUP_STATUSES), select(InstallmentSchedule.id).where(
                 InstallmentSchedule.installment_id == Installment.id, unpaid_period(),
-                due_window(date.today()) == status,
+                due_window(today) == status,
             ).exists())
         elif status == InstallmentStatus.ACTIVE.value:
             stmt = stmt.where(Installment.status.in_(COLLECTIBLE_STATUSES), ~overdue)

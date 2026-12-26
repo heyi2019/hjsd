@@ -48,16 +48,20 @@ def _payment_and_waiver_history(db, targets, receipts):
     return sequence, waivers, balances
 
 
+def _promise_active(row, replacements, event_id, event_time):
+    """按审计顺序判定生效区间；缺少审计的历史流水按登记时间兜底。"""
+    replacement = replacements.get(row.id)
+    if event_id is not None:
+        return row.id < event_id and (replacement is None or event_id < replacement.id)
+    return row.occurred_at < event_time and (replacement is None or event_time < replacement.occurred_at)
+
+
 def _cap_collectible(rows, replacements, credited, limits, event_id, balance, event_time=None):
     """减免或补录历史回款后，按当时的承诺顺序限定可催余额，重新约期不重分。"""
     for row in rows:
         if event_id is not None and row.id >= event_id:
             break
-        if event_id is None and row.occurred_at >= event_time:
-            continue
-        replacement = replacements.get(row.id)
-        if replacement and (replacement.id < event_id if event_id is not None
-                            else replacement.occurred_at <= event_time):
+        if not _promise_active(row, replacements, event_id, event_time):
             continue
         outstanding = min(limits[row.id] - credited[row.id], max(balance, Decimal("0.00")))
         limits[row.id] = credited[row.id] + outstanding
@@ -116,11 +120,9 @@ def fulfillment(db, contracts, history, today: date):
         for row in outstanding_rows(contract.id):
             if available <= 0 or (event_id is not None and row.id >= event_id):
                 break
-            if flow.occurred_on < row.occurred_at.date() or (event_id is None and flow.created_at <= row.occurred_at):
-                continue
-            replacement = replacements.get(row.id)
-            if replacement and (event_id >= replacement.id if event_id is not None
-                                else flow.created_at >= replacement.occurred_at):
+            if flow.occurred_on < row.occurred_at.date() or not _promise_active(
+                row, replacements, event_id, flow.created_at,
+            ):
                 continue
             need = limits[row.id] - credited[row.id]
             used = min(available, need)

@@ -127,6 +127,26 @@ describe("分期合约催收跟进", () => {
     expect(add.mock.calls[2][2]).toBe(add.mock.calls[1][2]);
   });
 
+  it("新增承诺扣除其他人的未履约余额，超额时不提交", async () => {
+    history.mockResolvedValueOnce([{ ...first, result: "承诺还款", is_mine: false,
+      promised_on: "2026-10-02", promised_amount: "80.00",
+      fulfillment: { status: "已失约", remaining: "50.01", paid: "29.99", late: false },
+    }]);
+    renderLight(<ContractFollowups contract={{ ...contract, remaining_receivable: "100.00" }} />, { user: "admin" });
+    await ui.click(screen.getByText("催收跟进"));
+    await ui.click(await screen.findByRole("button", { name: "登记跟进" }));
+    await ui.click(screen.getByRole("combobox"));
+    await ui.click(await screen.findByText("承诺还款", { selector: ".ant-select-item-option-content" }));
+    expect(await screen.findByText("可承诺金额 ¥49.99")).toBeVisible();
+    const field = screen.getByLabelText("承诺金额");
+    await ui.type(field, "50");
+    expect(await screen.findByText("承诺金额不能超过 ¥49.99")).toBeVisible();
+    expect(add).not.toHaveBeenCalled();
+    await ui.clear(field);
+    await ui.type(field, "49.99");
+    await waitFor(() => expect(screen.queryByText("承诺金额不能超过 ¥49.99")).toBeNull());
+  });
+
   it("重新展开时跟进金额变化需先核对，原承诺已处理时禁止再次约期", async () => {
     const source: CollectionFollowup = {
       ...first, result: "承诺还款", promised_on: "2026-10-02", promised_amount: "80.00",

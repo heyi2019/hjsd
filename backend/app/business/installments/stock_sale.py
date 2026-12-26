@@ -52,7 +52,7 @@ def execute_stock_sale(db: Session, payload: StockSaleIn, user: CurrentUser) -> 
         per_period_service_fee=payload.per_period_service_fee, per_period=payload.per_period,
         adjust_final_period=payload.adjust_final_period, first_due_on=payload.first_due_on,
         actor=_actor(user), user=user, note=payload.note,
-        schedule=[entry.model_dump() for entry in payload.schedule] if payload.schedule else None,
+        schedule=payload.schedule,
         operator_user_ids=payload.operator_user_ids,
     )
     if payload.down_payment > 0:

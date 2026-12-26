@@ -358,3 +358,64 @@ class TestMarkOverdue:
                 actor="risk",
                 reason="不应修改",
             )
+
+
+@pytest.mark.parametrize("periods", [12, 60, 120])
+def test_settlement_batch_keeps_each_payment_and_audit(seeded_db, periods):
+    """多期提前结清逐笔保留实收流水、操作人和累计金额审计。"""
+    from collections import Counter
+    from time import perf_counter
+    from sqlalchemy import event
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.shared.operation_operators import list_operation_operators
+
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=periods)
+    counts = Counter()
+
+    def count_sql(conn, cursor, statement, parameters, context, many):
+        counts[" ".join(statement.split()[:2])] += 1
+
+    connection = seeded_db.connection()
+    event.listen(connection, "before_cursor_execute", count_sql)
+    start = perf_counter()
+    try:
+        inst_settlement.settle_early(seeded_db, contract.id, pool_id=1, paid_on=TODAY, actor="pytest")
+        seeded_db.flush()
+    finally:
+        event.remove(connection, "before_cursor_execute", count_sql)
+    print(f"settlement periods={periods} sql={counts.total()} seconds={perf_counter() - start:.4f}")
+    assert counts["SELECT business_operation_operators.id,"] <= 1
+    assert counts["UPDATE cashflow"] == 0
+    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.source_id == contract.inst_no)).all()
+    logs = seeded_db.scalars(select(AuditLog).where(
+        AuditLog.entity_id == contract.inst_no, AuditLog.action == AuditAction.INSTALLMENT_PAYMENT,
+    ).order_by(AuditLog.id)).all()
+    operations = list_operation_operators(seeded_db, entity_type="installment", entity_id=contract.inst_no)
+    assert len(flows) == len(logs) == periods
+    assert all(flow.operator_user_ids == logs[0].after_json["operator_user_ids"] for flow in flows)
+    assert all(op.operator_user_ids == flows[0].operator_user_ids for op in operations if op.operation_key.startswith("PAY:"))
+    assert {flow.flow_no for flow in flows} == {log.after_json["flow_no"] for log in logs}
+    assert {op.operation_key for op in operations if op.operation_key.startswith("PAY:")} == {
+        f"PAY:{log.after_json['period_no']}:{log.after_json['flow_no']}" for log in logs
+    }
+    assert [Decimal(log.after_json["paid_total"]) for log in logs] == [300 * i for i in range(1, periods + 1)]
+    assert contract.status == "SETTLED" and contract.paid_amount == 300 * periods
+
+
+def test_collection_reads_share_business_day(seeded_client, seeded_db, headers, monkeypatch):
+    """合约筛选、期次状态、合计和回款提醒使用请求开始时的日期。"""
+    from app.business.installments.routers import contracts_router
+
+    class RequestDay(date):
+        @classmethod
+        def today(cls):
+            return TODAY
+
+    monkeypatch.setattr(contracts_router, "date", RequestDay)
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, first_due_on=TODAY)
+    params = {"order_id": contract.order_id, "status": "DUE_TODAY"}
+    page = seeded_client.get("/api/installments", params=params, headers=headers).json()
+    totals = seeded_client.get("/api/installments/totals", params=params, headers=headers).json()
+    assert page["total"] == totals["total_count"] == totals["reminders"]["DUE_TODAY"]["count"] == 1
+    assert not page["items"][0]["is_overdue"]
+    assert totals["overdue_count"] == totals["reminders"]["OVERDUE"]["count"] == 0

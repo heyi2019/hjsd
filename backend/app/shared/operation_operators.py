@@ -51,7 +51,7 @@ def validate_optional_operator_ids(
 ) -> list[int] | None:
     """校验「可选」操作人：None 直接透传，提供时去重 + 在职校验。
 
-    与 ``_resolve_operator_ids`` 的区别：本函数**不**注入默认当前人、**不**拒绝空
+    与 ``resolve_operator_ids`` 的区别：本函数**不**注入默认当前人、**不**拒绝空
     列表——用于返点/流水/事件登记等「不填则沿用默认、填了才校验」的登记场景。
     空列表查询 ``in_([])`` 自然返回空集，与 ``set([])`` 相等故放行，保持既有行为。
     """
@@ -73,7 +73,7 @@ def validate_optional_operator_ids(
     return operator_user_ids
 
 
-def _resolve_operator_ids(
+def resolve_operator_ids(
     session: Session,
     *,
     actor: str,
@@ -100,7 +100,7 @@ def update_operation_operators(
     session: Session, row: BusinessOperationOperator, *, actor: str, operator_user_ids: list[int],
 ) -> None:
     """调用者已锁定业务对象并核对原操作人，保留原动作时间。"""
-    row.operator_user_ids = _resolve_operator_ids(session, actor=actor, operator_user_ids=operator_user_ids)
+    row.operator_user_ids = resolve_operator_ids(session, actor=actor, operator_user_ids=operator_user_ids)
     row.updated_by = actor
     session.flush()
 
@@ -121,7 +121,7 @@ def upsert_operation_operators(
     operation_key = operation_key.strip()
     if not entity_type or not entity_id or not operation_key:
         raise Validation("业务动作标识不能为空")
-    ids = _resolve_operator_ids(
+    ids = resolve_operator_ids(
         session, actor=actor, operator_user_ids=operator_user_ids
     )
     row = get_operation_operators(session, entity_type=entity_type, entity_id=entity_id, operation_key=operation_key)

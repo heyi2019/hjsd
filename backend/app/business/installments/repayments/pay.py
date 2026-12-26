@@ -19,10 +19,11 @@ from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.money import to_money
 from app.core.time import now_second
 from app.business.shared.order_detail.timestamps import business_timestamp
-from app.shared.operation_operators import operator_validation_scope, upsert_operation_operators
+from app.shared.operation_operators import operator_validation_scope, resolve_operator_ids
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.settings.attachments.proofs import attach_sale_proofs
 from app.domain.enums import AccountStatus, AuditAction, EventType, InstallmentStatus, OrderStatus, ScheduleStatus
+from app.domain.foundation import BusinessOperationOperator
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
@@ -87,12 +88,14 @@ def pay(
         schedules = list(session.scalars(stmt.execution_options(populate_existing=True)))
     schedule = _pick_schedule(schedules, period_no)
     with operator_validation_scope(session):
-        post_schedule_payment(
+        operation = post_schedule_payment(
             session, installment, order, schedule, overdue=overdue_periods(schedules), money=money, paid_on=paid_on, actor=actor,
             pool_id=require_pool_id(pool_id), note=note, operator_user_ids=operator_user_ids,
             proof_images=proof_images, user=user, sale_proofs=sale_proofs,
             validate_form_fields=validate_form_fields, period_no=period_no, form_extra=form_extra,
         )
+        session.add(operation)
+        session.flush()
     return installment, schedule
 
 
@@ -144,8 +147,8 @@ def post_schedule_payment(
     operator_user_ids: list[int] | None, proof_images: list[str] | None, user: CurrentUser | None,
     sale_proofs: list[str] | None = None, validate_form_fields: bool = False,
     period_no: int | None = None, form_extra: Mapping[str, Any] | None = None,
-) -> None:
-    """对本事务已锁定并核对的期次入账，流水、凭证、操作人和审计逐笔保留。"""
+) -> BusinessOperationOperator:
+    """逐期入账并审计。返回新流水的操作人快照，由调用方在本事务统一写入。"""
     outstanding = to_money(period_balance(schedule))
     if money > outstanding:
         raise Validation(
@@ -157,6 +160,7 @@ def post_schedule_payment(
     accounting_attribute = accounting_attribute_for_order_event(
         order.order_type, EventType.SELL.value
     )
+    ids = resolve_operator_ids(session, actor=actor, operator_user_ids=operator_user_ids)
     flow = create_cashflow(
         session,
         pool_id=pool_id,
@@ -168,7 +172,7 @@ def post_schedule_payment(
         source_type=CashflowSourceType.INSTALLMENT.value,
         source_id=installment.inst_no,
         actor=actor,
-        operator_user_ids=operator_user_ids,
+        operator_user_ids=ids,
         order_id=order.id,
         note=note,
         form_extra_scope="INSTPAY" if validate_form_fields else None,
@@ -208,22 +212,10 @@ def post_schedule_payment(
                 "SETTLE",
                 entity="分期合约",
             )
-    session.flush()
     if schedule.status == ScheduleStatus.PAID.value:
         overdue.discard(schedule.period_no)
     restore_when_overdue_cleared(installment, overdue)
 
-    operation = upsert_operation_operators(
-        session,
-        entity_type="installment",
-        entity_id=installment.inst_no,
-        operation_key=f"PAY:{schedule.period_no}:{flow.flow_no}",
-        actor=actor,
-        operator_user_ids=operator_user_ids,
-        occurred_at=business_timestamp(paid_on, flow.created_at),
-    )
-    # 动作与流水指向同一次收款，默认操作人也保持一致。
-    flow.operator_user_ids = list(operation.operator_user_ids)
     record_audit(
         session,
         action=AuditAction.INSTALLMENT_PAYMENT,
@@ -231,7 +223,7 @@ def post_schedule_payment(
         entity_id=installment.inst_no,
         actor=actor,
         after={
-            "operator_user_ids": list(operation.operator_user_ids), "occurred_on": paid_on.isoformat(),
+            "operator_user_ids": ids, "occurred_on": paid_on.isoformat(),
             "order_no": order.order_no, "inst_no": installment.inst_no,
             "flow_no": flow.flow_no, "pool_id": flow.pool_id,
             "direction": flow.direction,
@@ -240,4 +232,11 @@ def post_schedule_payment(
             "paid_total": str(to_money(installment.paid_amount)),
             "status": installment.status,
         },
+    )
+    # 新流水编号唯一，PAY 操作不会覆盖历史快照。
+    return BusinessOperationOperator(
+        entity_type="installment", entity_id=installment.inst_no,
+        operation_key=f"PAY:{schedule.period_no}:{flow.flow_no}",
+        operator_user_ids=ids, created_by=actor, updated_by=actor,
+        occurred_at=business_timestamp(paid_on, flow.created_at),
     )

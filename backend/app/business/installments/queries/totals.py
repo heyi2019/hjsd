@@ -18,9 +18,9 @@ from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, overdue_con
 from .filters import apply_installment_filters, due_window, due_window_end, unpaid_period
 
 
-def collection_reminders(session: Session, *, status: str | None = None, **filters) -> dict:
+def collection_reminders(session: Session, *, status: str | None = None, as_of: date | None = None, **filters) -> dict:
     """快捷入口互相切换，保留客户、成交日期和权限范围，不叠加当前回款时间筛选。"""
-    today = date.today()
+    today = as_of or date.today()
     window = due_window(today)
     balance = period_balance(InstallmentSchedule)
     stmt = (
@@ -49,11 +49,13 @@ def installment_totals(
     trade_date_from: date | None = None,
     trade_date_to: date | None = None,
     user: CurrentUser | None = None,
+    as_of: date | None = None,
 ) -> dict[str, Decimal]:
     """按与列表**完全相同**的条件聚合总应收 / 已收 / 剩余（Decimal，服务端唯一口径）。
 
     已取消合约保留列表历史，但不计入应收、已收和剩余汇总。
     """
+    today = as_of or date.today()
     receivable = receivable_amount(
         Installment.down_payment, Installment.per_period, Installment.periods,
         func.coalesce(Installment.final_period_adjustment, 0), Installment.waived_amount,
@@ -68,9 +70,9 @@ def installment_totals(
             func.coalesce(func.sum(case((effective, Installment.paid_amount), else_=0)), 0),
             func.coalesce(func.sum(case((effective, remaining), else_=0)), 0),
             func.count(Installment.id),
-            func.count(Installment.id).filter(overdue_contract_condition(date.today(), include_defaulted=True)),
+            func.count(Installment.id).filter(overdue_contract_condition(today, include_defaulted=True)),
         ).join(Order, Order.id == Installment.order_id),
-        session=session, keyword=keyword, inst_no=inst_no,
+        session=session, as_of=today, keyword=keyword, inst_no=inst_no,
         status=status,
         order_id=order_id,
         contract_type=contract_type,

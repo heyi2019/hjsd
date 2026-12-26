@@ -69,6 +69,7 @@ def installment_outputs(
     user: CurrentUser | None = None,
     audits: dict[str, list[AuditLog]] | None = None,
     for_export: bool = False,
+    as_of: date | None = None,
 ) -> list[InstallmentOut]:
     if not items:
         return []
@@ -83,7 +84,7 @@ def installment_outputs(
         for order in db.scalars(select(Order).where(Order.id == any_(cast(list(order_ids), ARRAY(Integer))))).all()
     }
     order_context = installment_order_context(db, list(orders.values()), items, user=user, audits=audits)
-    today = date.today()
+    today = as_of or date.today()
     item_ids = [item.id for item in items]
     schedule_rows, dispositions_by_installment = list_installment_details(db, item_ids)
     operator_rows_by_installment = list_operation_operators_bulk(
@@ -125,10 +126,10 @@ def installment_outputs(
 
 def installment_details(db: Session, items: Sequence[Installment], user: CurrentUser, *,
                         audits: dict[str, list[AuditLog]] | None = None,
-                        for_export: bool = False) -> list[InstallmentOut]:
+                        for_export: bool = False, as_of: date | None = None) -> list[InstallmentOut]:
     if items and audits is None:
         audits = load_operation_audits(db, [item.inst_no for item in items], user)
-    return installment_outputs(db, items, user=user, audits=audits, for_export=for_export)
+    return installment_outputs(db, items, user=user, audits=audits, for_export=for_export, as_of=as_of)
 
 
 def installment_output(db: Session, item: Installment, user: CurrentUser, *,

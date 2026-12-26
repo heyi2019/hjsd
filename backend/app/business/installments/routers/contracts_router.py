@@ -1,6 +1,7 @@
 """installments.router：分期合约创建与查询（HS-01-06）。"""
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query
@@ -53,8 +54,9 @@ def list_installments_page(
     db: Session = Depends(get_db),
     _user: CurrentUser = read_access,
 ) -> PageOut[InstallmentOut]:
-    items, total = installment_page(db, **filters, user=_user, limit=limit, offset=offset, sort_desc=sort_desc)
-    rows = installment_details(db, items, _user)
+    today = date.today()
+    items, total = installment_page(db, as_of=today, **filters, user=_user, limit=limit, offset=offset, sort_desc=sort_desc)
+    rows = installment_details(db, items, _user, as_of=today)
     return PageOut(items=rows, total=total, limit=limit, offset=offset)
 
 
@@ -65,9 +67,10 @@ def installment_totals(
     _user: CurrentUser = read_access,
 ) -> InstallmentTotalsOut:
     """分期台合计：与 `/installments` 同一套筛选条件（含 contract_type），Decimal 聚合，前端不再 reduce。"""
+    today = date.today()
     return InstallmentTotalsOut.model_validate({
-        **query_installment_totals(db, **filters, user=_user),
-        "reminders": collection_reminders(db, **filters, user=_user),
+        **query_installment_totals(db, as_of=today, **filters, user=_user),
+        "reminders": collection_reminders(db, as_of=today, **filters, user=_user),
     })
 
 
@@ -134,7 +137,7 @@ def create_installment(
         actor=_actor(user),
         user=user,
         note=payload.note,
-        schedule=[item.model_dump() for item in payload.schedule] if payload.schedule else None,
+        schedule=payload.schedule,
         operator_user_ids=payload.operator_user_ids,
     )
     return installment_output(db, item, user)

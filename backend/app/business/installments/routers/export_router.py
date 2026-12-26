@@ -1,4 +1,5 @@
 """分期合约导出入口、权限与审计。"""
+
 from datetime import date
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -30,14 +31,15 @@ def export_installments_csv(
     _exporter: CurrentUser = require_permissions(PERM_INSTALLMENT_EXPORT),
 ) -> Response:
     """按列表可见范围导出分期合约和明细。"""
+    today = date.today()
     items = list_installments(
         db,
-        **filters,
+        as_of=today, **filters,
         sort_desc=sort_desc,
         user=_user,
     )
     is_workbook = request.url.path.endswith(".xlsx")
-    outputs = installment_details(db, items, _user, for_export=True)
+    outputs = installment_details(db, items, _user, for_export=True, as_of=today)
     content, meta = export_file(db, outputs, _user, is_workbook=is_workbook)
     record_audit(
         db,
@@ -47,4 +49,4 @@ def export_installments_csv(
         actor=_user.username,
         after={"rows": len(outputs), "column_count": meta["column_count"]},
     )
-    return file_response(content, f"分期与回款-{date.today().isoformat()}.{'xlsx' if is_workbook else 'csv'}", XLSX_MEDIA_TYPE if is_workbook else CSV_MEDIA_TYPE)
+    return file_response(content, f"分期与回款-{today.isoformat()}.{'xlsx' if is_workbook else 'csv'}", XLSX_MEDIA_TYPE if is_workbook else CSV_MEDIA_TYPE)

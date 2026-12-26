@@ -93,17 +93,20 @@ def settle_early(
             pool_id = require_pool_id(pool_id)
             order = payment_order(session, installment)
             overdue = overdue_periods(schedules)
+            operations = []
             with pool_validation_batch(session):
                 for row in rows:
-                    post_schedule_payment(
+                    operation = post_schedule_payment(
                         session, installment, order, row,
                         money=to_money(period_balance(row)),
                         paid_on=paid_on, actor=actor, pool_id=pool_id, note=note,
                         operator_user_ids=operator_user_ids, proof_images=proof_images, user=user,
                         period_no=row.period_no, overdue=overdue,
                     )
+                    operations.append(operation)
                     # 同一次结清的凭证只挂到首笔实际收款。
                     proof_images = None
+            session.add_all(operations)
             if installment.status != InstallmentStatus.SETTLED.value or installment.paid_amount != total_receivable(installment):
                 raise Validation("提前结清后仍有未收款项，请核对合约及期次")
         session.flush()

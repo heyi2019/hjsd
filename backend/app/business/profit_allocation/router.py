@@ -16,7 +16,7 @@ from app.core.security import (
 )
 from app.settings.auth.session import get_current_user, require_permissions
 from . import schemas
-from .write import prepare_form_allocations, set_allocations as save_allocations
+from .write import set_allocations as save_allocations
 from .view import get_allocations_view
 from app.core.write_revision import write_revision
 from .terms import convert_action_allocation
@@ -128,15 +128,13 @@ def set_allocations(
     user: CurrentUser = Depends(allocation_editor),
 ) -> schemas.ProfitAllocationListOut:
     items = [item.model_dump() for item in payload.items]
-    if payload.amounts_changed is not None:
-        items = prepare_form_allocations(
-            db, order_id, items=items, amounts_changed=payload.amounts_changed,
-            rates_changed=payload.rates_changed, expected_order_profit=payload.expected_order_profit, user=user,
-        )
     save_allocations(
         db,
         order_id,
         expected_revision=payload.expected_revision,
+        amounts_changed=payload.amounts_changed,
+        rates_changed=payload.rates_changed,
+        expected_order_profit=payload.expected_order_profit,
         items=items,
         actor=user.username,
         form_extra=payload.form_extra,

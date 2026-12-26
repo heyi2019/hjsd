@@ -1,6 +1,7 @@
 """分润读取：明细、规则口径与编辑表单视图。"""
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
@@ -9,13 +10,14 @@ from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import OrderProfitAllocation
+from app.domain.trade_models.order import Order
 from app.shared.orders.order_access import get_order
 from app.shared.orders.profit_allocation import order_allocation_block_reason
 from .rule_distribution import distribution_for_rule
 from .candidates import allocation_candidates, allocation_override_flags
 from .listing import allocation_form_rows, summarize_allocations_by_type
 from .rules import order_rule_context
-from .terms import allocation_terms
+from .terms import MatchedRule, allocation_terms
 
 
 def get_allocations_view(
@@ -30,6 +32,13 @@ def get_allocations_view(
     """
     order = get_order(session, order_id, user)
     sale_date, profit, rule = order_rule_context(session, order)
+    return build_allocations_view(session, order, sale_date=sale_date, profit=profit, rule=rule)
+
+
+def build_allocations_view(
+    session: Session, order: Order, *, sale_date: date | None, profit: Decimal, rule: MatchedRule | None,
+) -> dict[str, Any]:
+    """查看和写前版本校验使用同一视图，后者复用锁单后读取的分润依据。"""
     use_remainder = rule is not None
     stored = list(session.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id == order.id).order_by(OrderProfitAllocation.id).execution_options(populate_existing=True)).all())
     terms = allocation_terms(profit, rule=rule, allocations=stored)

@@ -100,7 +100,7 @@ class TestProfitAllocation:
             {"allocation_type": "COMPANY", "user_id": None, "role": "OWNER", "allocation_rate": "40"},
         ]
         with pytest.raises(Validation, match="同一动作下同一人员不可重复分润"):
-            set_action_allocations(seeded_db, order, items=items)
+            set_action_allocations(seeded_db, order, items=items, profit=to_money("0"))
 
     def test_allocation_rejects_multiple_company_rows(self, seeded_db):
         """公司行仍然只能有一行。"""

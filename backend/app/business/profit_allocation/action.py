@@ -26,6 +26,7 @@ def set_action_allocations(
     *,
     items: list[dict[str, Any]],
     actor: str = "system",
+    profit: Decimal,
     company_rate_override: Decimal | None = None,
 ) -> list[dict[str, Any]]:
     """整单重设利润分配。**有效比例合计必须为 100%**（BAS-06-03）。"""
@@ -125,9 +126,6 @@ def set_action_allocations(
                 details={"total": str(total), "items": len(items)},
             )
     else:
-        from app.shared.orders.order_amounts import order_amounts
-
-        profit = to_money(order_amounts(session, order.id)["PROFIT"])
         validate_amount_directions(amounts, profit)
         if total != 0:
             raise Validation("按金额分润时比例必须为 0")

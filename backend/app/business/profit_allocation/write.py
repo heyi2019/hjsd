@@ -20,6 +20,7 @@ from app.domain.payroll import PayrollOrderLock
 from app.business.profit_allocation.schemas import ProfitAllocationItem
 
 from app.shared.orders.order_access import get_order
+from app.shared.orders.order_amounts import order_cashflow_profit
 from app.shared.orders.profit_allocation import order_allocation_block_reason
 from .form_input import allocation_form_values
 from .candidates import allocation_override_flags, resolve_action_actor_ids
@@ -29,13 +30,10 @@ from .listing import collect_allocations
 from .notifications import notify_profit_recipients
 from .person import set_person_allocations
 from .remainder import complete_allocations
-from .view import get_allocations_view
+from .view import build_allocations_view
 from app.core.write_revision import check_revision, write_revision
 from .rules import lock_rules, order_rule_context
-from .terms import (
-    company_rate_for_order,
-    order_profit_of,
-)
+from .terms import company_rate_for_order
 
 
 def _normalize_allocation_item(value: Any) -> dict[str, Any]:
@@ -67,7 +65,7 @@ def _snapshot(rows: Sequence[dict[str, Any]]) -> tuple:
 
 
 def _assert_allocation_editable(
-    session: Session, order: Any, expected_revision: str | None, user: CurrentUser | None,
+    session: Session, order: Any, expected_revision: str | None, *, profit: Decimal | None,
 ):
     """校验锁单、规则、版本并解析当期利润与分润规则。"""
     if session.scalar(select(PayrollOrderLock.id).where(PayrollOrderLock.order_id == order.id)):
@@ -76,9 +74,10 @@ def _assert_allocation_editable(
     if block_reason:
         raise Validation(block_reason, details={"order_id": order.id})
     lock_rules(session, shared=True)
+    sale_date, order_profit, rule = order_rule_context(session, order, profit=profit)
     if expected_revision is not None:
-        check_revision(expected_revision, write_revision(get_allocations_view(session, order.id, user=user)), "分润配置")
-    _, order_profit, rule = order_rule_context(session, order)
+        view = build_allocations_view(session, order, sale_date=sale_date, profit=order_profit, rule=rule)
+        check_revision(expected_revision, write_revision(view), "分润配置")
     if rule is None:
         basis = "入库日期" if order_profit < 0 else "取消日期" if order.status == "CANCELLED" else "出库日期"
         raise Validation(f"{basis}未匹配分润规则，请检查日期和规则有效期")
@@ -188,6 +187,9 @@ def set_allocations(
     *,
     items: list[dict[str, Any]],
     expected_revision: str | None = None,
+    amounts_changed: bool | None = None,
+    rates_changed: bool = False,
+    expected_order_profit: Decimal | None = None,
     actor: str = "system",
     form_extra: Mapping[str, Any] | None = None,
     remainder_recipient: Mapping[str, Any] | None = None,
@@ -205,7 +207,15 @@ def set_allocations(
       因为此时「剩余未分配」默认留在公司，强行凑 100% 会逼用户编数字。
     """
     order = _lock_allocation_order(session, order_id, user)
-    order_profit, rule = _assert_allocation_editable(session, order, expected_revision, user)
+    # 表单换算、版本校验和金额上限均以同一把订单行锁下的实时流水为准。
+    profit = None
+    if amounts_changed is not None:
+        profit = order_cashflow_profit(session, order.id)
+        items = allocation_form_values(
+            profit, items=items, amounts_changed=amounts_changed, rates_changed=rates_changed,
+            expected_order_profit=expected_order_profit,
+        )
+    order_profit, rule = _assert_allocation_editable(session, order, expected_revision, profit=profit)
     previous_rule_id = order.profit_rule_id
     rule_one = rule.rule_type == "profit_allocation_rule_01"
     configured_rate = company_rate_for_order(order_profit, rule=rule, allocations=[])
@@ -233,7 +243,7 @@ def set_allocations(
                 configured_rate=configured_rate, remainder_recipient=remainder_recipient,
             )
             result = set_action_allocations(
-                session, order, items=normalized_items, actor=actor,
+                session, order, items=normalized_items, actor=actor, profit=order_profit,
                 company_rate_override=company_override if rule_one else configured_rate,
             )
         else:
@@ -245,7 +255,7 @@ def set_allocations(
                 company_rate=configured_rate, typed=False,
             )
             result = set_person_allocations(
-                session, order, items=normalized_items, actor=actor,
+                session, order, items=normalized_items, actor=actor, profit=order_profit,
                 company_rate_override=company_override if rule_one else configured_rate,
             )
     except Exception:
@@ -256,21 +266,3 @@ def set_allocations(
     _notify_allocation_change(session, order, actor=actor, previous_allocations=previous_allocations,
                               result=result, new_sale=new_sale)
     return result
-
-
-def prepare_form_allocations(
-    session: Session,
-    order_id: int,
-    *,
-    items: list[dict[str, Any]],
-    amounts_changed: bool,
-    rates_changed: bool = False,
-    expected_order_profit: Decimal | None = None,
-    user: CurrentUser | None = None,
-) -> list[dict[str, Any]]:
-    """根据最新订单利润与表单修改状态，确定金额或比例写入口径。"""
-    # 与订单事件写入使用同一行锁，避免计算口径和保存期间利润并发变化。
-    order = _lock_allocation_order(session, order_id, user)
-    profit = order_profit_of(session, order)
-    return allocation_form_values(profit, items=items, amounts_changed=amounts_changed,
-                                  rates_changed=rates_changed, expected_order_profit=expected_order_profit)

@@ -14,10 +14,10 @@ from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser
-from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 
 from app.shared.orders.order_access import get_order
+from app.shared.orders.order_amounts import order_cashflow_profit
 
 
 class AllocationCandidate(NamedTuple):
@@ -87,13 +87,6 @@ def company_rate_for_order(
     return to_money(rate) if rate is not None else None
 
 
-def order_profit_of(session: Session, order: Order) -> Decimal:
-    """订单总利润（orders/amounts 同源）。"""
-    from app.shared.orders.order_amounts import order_amounts
-
-    return to_money(order_amounts(session, order.id)["PROFIT"])
-
-
 def allocatable_profit_for(order_profit: Decimal, company_rate: Decimal) -> Decimal:
     """扣除公司比例后的可分配利润。"""
     return (order_profit * (Decimal("100") - company_rate) / Decimal("100")).quantize(
@@ -134,10 +127,10 @@ def convert_action_allocation(
     100%、公司占其中的配置比例，故每一项的 rate 本就是相对总利润的百分比。
     换算若改用「可分配利润（扣公司后）」做基数，同一比例会算出偏小的金额
     （如利润 1000、公司 40%、BUY 20% → 换算 120 但对账 200），前端展示与
-    实际应付对不上，故此处必须用 order_profit_of 的原值。
+    实际应付对不上，故此处必须用 订单流水利润的原值。
     """
     order = get_order(session, order_id, user)
-    order_profit = order_profit_of(session, order)
+    order_profit = order_cashflow_profit(session, order.id)
     input_value = to_money(value)
     if direction == "RATE_TO_AMOUNT":
         if input_value < 0 or input_value > 100:
@@ -161,5 +154,4 @@ __all__ = [
     "company_amount_for",
     "company_rate_for_order",
     "convert_action_allocation",
-    "order_profit_of",
 ]

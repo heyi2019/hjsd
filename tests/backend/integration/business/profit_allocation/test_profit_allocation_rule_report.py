@@ -11,11 +11,12 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from app.business.inventory.account_create import create_account
 from app.business.orders.creation.create import create_order
@@ -64,6 +65,23 @@ def _order_with_profit(seeded_db, *, buy: str = "1000", sell: str = "1500", sale
     return order.id
 
 
+@contextmanager
+def _profit_reads(seeded_db):
+    reads = []
+
+    def capture(_conn, _cursor, statement, *_args):
+        sql = statement.lower()
+        if "from cashflow" in sql and "sum(" in sql:
+            reads.append(sql)
+
+    connection = seeded_db.connection()
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        yield reads
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+
+
 def _latest_audit(seeded_db, entity_type: str, entity_id: str | int) -> AuditLog | None:
     return seeded_db.scalars(
         select(AuditLog)
@@ -98,16 +116,22 @@ def test_rule_one_grouped_form_uses_selected_remainder_recipient(seeded_client, 
         {"allocation_type": "OPERATION", "employee_ids": [2], "role": "SERVICE", field: "0"},
         {"allocation_type": "COMPANY", "employee_ids": [], "role": "OWNER", "allocation_rate": "40"},
     ]
-    response = seeded_client.put(f"/api/orders/{order_id}/profit-allocations", headers=headers, json={
-        "items": items, "amounts_changed": field == "allocation_amount", "rates_changed": field == "allocation_rate",
-        "expected_order_profit": "500.00", "remainder_recipient": {"allocation_type": "SELL", "user_id": 1},
-    })
+    url = f"/api/orders/{order_id}/profit-allocations"
+    revision = seeded_client.get(url, headers=headers).json()["revision"]
+    with _profit_reads(seeded_db) as reads:
+        response = seeded_client.put(url, headers=headers, json={
+            "items": items, "amounts_changed": field == "allocation_amount", "rates_changed": field == "allocation_rate",
+            "expected_order_profit": "500.00", "expected_revision": revision,
+            "remainder_recipient": {"allocation_type": "SELL", "user_id": 1},
+        })
     assert response.status_code == 200, response.text
     view = response.json()
     amounts = {(row["allocation_type"], row["user_id"]): Decimal(row["allocation_amount"]) for row in view["items"]}
     assert amounts == {("BUY", 1): Decimal("50"), ("SELL", 1): Decimal("250"),
                        ("OPERATION", 2): Decimal("0"), ("COMPANY", None): Decimal("200")}
     assert view["remainder_recipient"] == {"allocation_type": "SELL", "user_id": 1}
+    # 写前校验与写入使用同一份锁后利润，响应独立回读一次。
+    assert len(reads) == 2
 
 
 def test_rule_update_rejects_stale_snapshot(seeded_client, seeded_db, headers):
@@ -838,3 +862,86 @@ def test_independent_profit_rule_preserves_loss_and_locked_orders(seeded_client,
     view = get_allocations_view(seeded_db, locked)
     assert view["profit_rule"].endswith("02") and view["company_rate"] == 40
     assert not view["company_rate_editable"]
+
+
+def test_preloaded_locked_rules_skip_live_queries(seeded_db):
+    """分润规则和工资快照已预载时，锁定订单不再查实时售出日、利润或入库日。"""
+    from app.business.profit_allocation.rules import list_rules, rules_for_orders
+
+    oid = _order_with_profit(seeded_db, sell="800")
+    order = seeded_db.get(Order, oid)
+    rules = list_rules(seeded_db)
+    snapshot = {"rule_type": "profit_allocation_rule_01", "profit": "500.00"}
+    statements = []
+
+    def capture(_conn, _cursor, statement, *_args):
+        statements.append(statement)
+
+    connection = seeded_db.connection()
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        matched = rules_for_orders(seeded_db, [order], available_rules=rules, lock_snapshots={oid: snapshot})
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    assert matched[oid].id == order.profit_rule_id
+    assert matched[oid].snapshot == snapshot
+    assert matched[oid].rule_type == "profit_allocation_rule_01"
+    assert len(statements) == 0
+
+
+def test_batch_rule_matching_by_direction_and_day(seeded_db):
+    """批量匹配分润不逐单遍历规则，按盈亏和日期区分边界、空档与实际命中的重叠。"""
+    from app.business.profit_allocation.rules import rules_for_orders
+    from app.business.profit_allocation.terms import AllocationCandidate
+    from app.core.errors import Validation
+    from app.domain.trade_models.profit_rule import ProfitAllocationRule
+
+    class CountedRules(list):
+        visits = 0
+
+        def __iter__(self):
+            for row in super().__iter__():
+                self.visits += 1
+                yield row
+
+    def rule(key, direction, start, end):
+        return ProfitAllocationRule(id=key, direction=direction, starts_on=start, ends_on=end,
+                                    rule_type="profit_allocation_rule_01")
+
+    prior, later = date(2026, 10, 16), date(2026, 10, 18)
+    rules = CountedRules([rule(3, "LOSS", D, None), rule(1, "BOTH", None, prior), rule(2, "PROFIT", D, D)])
+    orders = [AllocationCandidate(i, f"HS{i:04}", "HS", "COMPLETED", None) for i in range(1, 101)]
+    sales = dict.fromkeys(range(1, 101), D)
+    sales.update({1: prior, 2: later})
+    params = dict(sale_dates=sales, available_rules=rules, lock_snapshots={},
+                  profits={i: Decimal("-10") for i in (3, 4, 5)}, entry_dates={3: prior, 4: D})
+    result = rules_for_orders(seeded_db, orders, **params)
+    assert {oid: row.id for oid, row in result.items()} == {1: 1, 3: 1, 4: 3, **dict.fromkeys(range(6, 101), 2)}
+    assert rules.visits <= 4 * len(rules)
+
+    rules.append(rule(4, "PROFIT", prior, prior))
+    # 预载映射中其他订单的重叠不能影响本批。
+    assert rules_for_orders(seeded_db, orders[5:], **params)[6].id == 2
+    with pytest.raises(Validation, match="重叠"):
+        rules_for_orders(seeded_db, orders, **params)
+
+
+@pytest.mark.parametrize("mode", ["person", "action"])
+def test_amount_allocation_reuses_locked_profit(seeded_db, mode):
+    """普通售出按金额分润仅汇总一次流水，校验与分配共用锁单后的利润，余数计入末位。"""
+    oid = _order_with_profit(seeded_db)
+    if mode == "person":
+        items = [{"user_id": 1, "role": "OWNER", "allocation_amount": "50"},
+                 {"user_id": 2, "role": "OWNER", "allocation_amount": "0"}]
+    else:
+        items = [
+            {"allocation_type": "BUY", "employee_ids": [1], "role": "BUYER", "allocation_amount": "50"},
+            {"allocation_type": "SELL", "employee_ids": [1], "role": "SALES", "allocation_amount": "0"},
+            {"allocation_type": "OPERATION", "employee_ids": [2], "role": "SERVICE", "allocation_amount": "0"},
+            {"allocation_type": "COMPANY", "employee_ids": [], "role": "OWNER", "allocation_amount": "0"},
+        ]
+    with _profit_reads(seeded_db) as reads:
+        rows = policy_allocations.set_allocations(seeded_db, oid, items=items)
+    staff = [Decimal(row["allocation_amount"]) for row in rows if row["user_id"] is not None]
+    assert staff == ([50, 250] if mode == "person" else [50, 0, 250])
+    assert len(reads) == 1

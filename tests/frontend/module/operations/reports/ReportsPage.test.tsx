@@ -411,9 +411,10 @@ describe("ReportsPage：经营中心报表", () => {
     const daily = (teamId: number | null) => <DailyPnl range={{ params: {}, picker: null }}
       teamId={teamId} teamFilter={null} onSelectDay={vi.fn()} />;
     const { rerender } = renderLight(daily(null), { user: "admin" });
-    await ui.click(await screen.findByRole("button", { name: "近30日趋势说明" }));
+    await ui.click(await screen.findByRole("button", { name: "30日趋势说明" }));
     const trend = await screen.findByRole("tooltip");
-    expect(trend).toHaveTextContent("含截止日在内的连续 30 天");
+    expect(trend).toHaveTextContent("每次显示连续 30 天");
+    expect(trend).toHaveTextContent("拖动折线逐日查看，轻点选中日期");
     expect(trend).toHaveTextContent("趋势随团队筛选同步更新");
     await ui.click(document.body);
     await ui.click(screen.getByRole("button", { name: "每日经营明细说明" }));
@@ -425,6 +426,84 @@ describe("ReportsPage：经营中心报表", () => {
     expect(details).not.toHaveTextContent("订单负责人当前所属团队");
     rerender(daily(2));
     expect(await screen.findByText(/按订单负责人当前所属团队统计/)).toBeVisible();
+  });
+
+  it("手机每日经营拖动折线时逐日移动，跨区间接续且不改变团队和明细期间", async ({ onTestFinished }) => {
+    vi.setSystemTime(new Date(2026, 11, 27, 12));
+    onTestFinished(() => { vi.useRealTimers(); });
+    const media = window.matchMedia("");
+    vi.mocked(window.matchMedia).mockImplementation(query => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    const query = vi.mocked(reportsApi.dailyPnl).mockImplementation(async params => ({
+      items: params?.to && params.to !== "2026-12-15" ? Array.from({ length: 60 }, (_, i) => ({
+        date: dayjs(params.to).subtract(i, "day").format("YYYY-MM-DD"),
+        order_count: 1, recognized_order_count: 1, inbound_order_count: 2, outbound_order_count: 1,
+        inbound_occupied: "30.00", outbound_profit: String(60 - i), recognized_income: "80.00",
+        recognized_expense: "20.00", net_profit: "60.00",
+      })) : [],
+    }));
+    const range = { params: { from: "2026-11-16", to: "2026-12-15" }, picker: null };
+    renderLight(<DailyPnl range={range} teamId={2} teamFilter={null} />, { user: "admin" });
+    const plot = await screen.findByRole("img", { name: /已核算订单利润趋势/ });
+    expect(screen.queryByLabelText("趋势截止日")).toBeNull();
+    expect(screen.queryByText("截至所选期末")).toBeNull();
+    // 90% 为绘图区，30 个点间隔 29 格，此处每格 9px。
+    vi.spyOn(plot, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 290, 175));
+    function pointer(type: string, dx: number, dy = 0) {
+      const event = new MouseEvent(type, { bubbles: true, clientX: 40 + dx, clientY: 90 + dy });
+      Object.assign(event, { pointerId: 1, pointerType: "touch", isPrimary: true });
+      fireEvent(plot, event);
+    }
+    const expectEnd = (day: string) => {
+      expect(screen.getByRole("button", { name: "查看 " + day + " 当日明细" })).toBeVisible();
+      const days = plot.querySelector("desc")?.textContent?.split("；");
+      expect(days).toHaveLength(30);
+      expect(days?.[29]).toContain(day);
+      expect(screen.getByText(day + "：")).toBeVisible();
+    };
+    pointer("pointerdown", 0);
+    pointer("pointermove", 40, 110);
+    pointer("pointerup", 40, 110);
+    expectEnd("2026-12-27");
+    pointer("pointerdown", 0);
+    pointer("pointermove", 9);
+    expectEnd("2026-12-26");
+    expect(plot.querySelector("desc")).toHaveTextContent("2026-11-27：30.00");
+    pointer("pointermove", 18);
+    expectEnd("2026-12-25");
+    pointer("pointerup", 18);
+    fireEvent.click(plot, { detail: 1, clientX: 58 });
+    expectEnd("2026-12-25");
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("回到今天")).toBeNull();
+    pointer("pointerdown", 0);
+    pointer("pointermove", 180);
+    pointer("pointerup", 180);
+    expectEnd("2026-12-05");
+    await waitFor(() => expect(query).toHaveBeenLastCalledWith({ from: "2026-08-30", to: "2026-10-28", team_id: 2 }));
+    pointer("pointerdown", 0);
+    pointer("pointermove", 108);
+    pointer("pointerup", 108);
+    expectEnd("2026-11-23");
+    expect(plot.querySelector("desc")).toHaveTextContent("2026-10-25：57.00");
+    fireEvent.click(plot, { clientX: 15 });
+    fireEvent.click(screen.getByRole("button", { name: "查看 2026-10-25 当日明细" }));
+    const detail = await screen.findByRole("dialog");
+    expect(detail).toHaveTextContent("57.00");
+    fireEvent.click(within(detail).getByRole("button", { name: /关闭|Close/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.wheel(plot, { deltaX: -1 });
+    expect(screen.getByRole("button", { name: "查看 2026-10-25 当日明细" })).toBeVisible();
+    pointer("pointerdown", 0);
+    pointer("pointermove", -360);
+    pointer("pointerup", -360);
+    expectEnd("2026-12-27");
+    pointer("pointermove", 20);
+    fireEvent.wheel(plot, { deltaX: -9, deltaY: 0 });
+    expectEnd("2026-12-26");
+    expect(query).toHaveBeenCalledTimes(3);
+    expect(query.mock.calls.filter(([params]) => params?.from === range.params.from)).toHaveLength(1);
   });
 
   it("每日经营清空团队筛选保留统计期间", async () => {
@@ -850,6 +929,7 @@ describe("ReportsPage：经营中心报表", () => {
     expect(await screen.findByText(description)).toBeVisible();
     await ui.unhover(help);
     const trend = await screen.findByRole("img", { name: "近30日已核算订单利润趋势" });
+    expect(screen.getByLabelText("趋势截止日")).toBeVisible();
     expect(trend.querySelectorAll("circle")).toHaveLength(29);
     expect(trend.querySelector("desc")).toHaveTextContent("2026-11-20：数据缺失");
     expect(trend.querySelector("desc")).toHaveTextContent(`${today}：-20.00`);

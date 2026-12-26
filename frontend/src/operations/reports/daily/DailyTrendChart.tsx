@@ -1,18 +1,18 @@
 import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
 import { H5ReportHint } from "@h5/operations/reports/H5ReportHint";
+import { H5DailyTrendWindow } from "@h5/operations/reports/daily/H5DailyTrendWindow";
 import { DateField } from "@/shared/ui/DateField";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { ReportTrendChart } from "@/shared/ui/charts/ReportTrendChart";
 import { validDaily } from "../reportValidation";
-/** 每日经营趋势覆盖截止日及之前 29 天，沿用明细的团队筛选。 */
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { money } from "@/shared/lib/format";
 import dayjs from "dayjs";
 import { reportsApi } from "../../../shared/api/reports.api";
 import type { DailyPnlRow } from "../../../shared/api/types/reporting";
 import { useSession } from "../../../shared/state/session";
-import { HelpHint } from "../../../shared/ui";
+import { ErrorBanner, HelpHint } from "../../../shared/ui";
 import { ToolbarSelect } from "../../../shared/ui/toolbar/ToolbarSelect";
 import { useReport } from "../shared";
 
@@ -26,31 +26,94 @@ const metrics = [
   { key: "new_lead_count", label: "新增需求数", money: false, customer: true },
 ] as const;
 type Metric = (typeof metrics)[number];
+const TREND_DAYS = 30;
+const HISTORY_DAYS = TREND_DAYS * 2;
+type TrendBatch = { byDay: Map<string, DailyPnlRow>; loadedDays: number };
+
+function loadTrend(start: string, end: string, teamId: number | null) {
+  return reportsApi.dailyPnl({ from: start, to: end, ...(teamId != null ? { team_id: teamId } : {}) });
+}
 
 export function useDailyTrend(teamId: number | null, anchor?: string) {
-  const end = anchor || dayjs().format("YYYY-MM-DD");
-  const start = dayjs(end).subtract(29, "day").format("YYYY-MM-DD");
-  const query = useReport<{ items: DailyPnlRow[] }>(
-    () => reportsApi.dailyPnl({ from: start, to: end, ...(teamId != null ? { team_id: teamId } : {}) }), [start, end, teamId],
-    validDaily,
-  );
-  return { start, end, ...query };
+  const mobile = useH5Viewport();
+  const end = !mobile && anchor ? anchor : dayjs().format("YYYY-MM-DD");
+  const days = mobile ? HISTORY_DAYS : TREND_DAYS;
+  const start = dayjs(end).subtract(days - 1, "day").format("YYYY-MM-DD");
+  const query = useReport(() => loadTrend(start, end, teamId), [start, end, teamId], validDaily);
+  // 折线和明细共用日期索引。切换团队或重新取数后，旧批次不再参与查询。
+  const first = useMemo<TrendBatch>(() => ({
+    byDay: new Map(query.data?.items.map(row => [row.date, row])),
+    loadedDays: days,
+  }), [query.data, days]);
+  const [history, setHistory] = useState<TrendBatch & { first: TrendBatch }>();
+  const current = history?.first === first ? history : first;
+  const append = useCallback((items: DailyPnlRow[]) => {
+    const byDay = new Map(current.byDay);
+    for (const row of items) byDay.set(row.date, row);
+    setHistory({ first, byDay, loadedDays: current.loadedDays + HISTORY_DAYS });
+  }, [first, current]);
+  return { end, teamId, mobile, byDay: current.byDay, limit: current.loadedDays - TREND_DAYS, append, ...query };
+}
+
+/** 接近历史边缘再读取上一段。请求期间保留已有折线和当前手势。 */
+function EarlierDays({ end, teamId, append }: {
+  end: string; teamId: number | null; append: (rows: DailyPnlRow[]) => void;
+}) {
+  const start = dayjs(end).subtract(HISTORY_DAYS - 1, "day").format("YYYY-MM-DD");
+  const { data, error, reload } = useReport(() => loadTrend(start, end, teamId), [start, end, teamId], validDaily);
+  useEffect(() => { if (data) append(data.items); }, [data, append]);
+  return error ? <ErrorBanner error={error} onRetry={reload} retryText="重新加载历史趋势" /> : null;
 }
 
 export function DailyTrendChart({ trend, periodEnd, changeEnd, inspect }: { trend: ReturnType<typeof useDailyTrend>; periodEnd?: string; changeEnd: (value?: string) => void; inspect: (day: string) => void }) {
-  const { start, data, loading, error } = trend;
+  const { data, loading, error, mobile } = trend;
   const { can } = useSession();
-  const mobile = useH5Viewport();
   const [metricKey, setMetricKey] = useState<Metric["key"]>("outbound_profit");
-  const [selected, setSelected] = useState("");
-  const activeDay = selected >= start && selected <= trend.end ? selected : trend.end;
+  const today = dayjs().format("YYYY-MM-DD");
   const available = metrics.filter((item) => !("customer" in item) || can("customer.read"));
   const metric = available.find((item) => item.key === metricKey) ?? metrics[0];
-  const movement = metric.key === "inbound_order_count";
   const unit = metric.money ? "元" : metric.key.startsWith("new_") ? "个" : "单";
-  const byDay = new Map((data?.items ?? []).map((item) => [item.date, item]));
-  const points = Array.from({ length: 30 }, (_, index) => {
-    const date = dayjs(start).add(index, "day").format("YYYY-MM-DD");
+  const label = mobile ? "30日" : "近30日";
+  return <section className="daily-trend" aria-label={label + "经营趋势"}>
+    <div className="daily-trend__header"><h3><HelpHint label={label + "趋势"} text={mobile ? "30 日趋势" : "近 30 日趋势"}>
+      {mobile ? <H5ReportHint kind="trend" /> : "默认截至今天，可选择历史截止日，含截止日共 30 天，随团队筛选变化。"}
+    </HelpHint></h3>
+      {!mobile && <>
+        <span className="desktop-trend__unit">单位（{unit}）</span>
+        <label>趋势截止日 <DateField aria-label="趋势截止日" value={dayjs(trend.end)} allowClear
+          disabledDate={date => date.isAfter(dayjs(), "day")} onChange={date => changeEnd(date?.format("YYYY-MM-DD"))} /></label>
+        {periodEnd && periodEnd < today && <PermissionButton type="link" permission="report.read"
+          onClick={() => changeEnd(periodEnd)}>截至所选期末</PermissionButton>}
+      </>}
+      <ToolbarSelect aria-label="趋势指标" value={metric.key} onChange={(value) => setMetricKey(value as Metric["key"])}
+        options={available.map((item) => ({ value: item.key, label: item.label }))} />
+    </div>
+    {loading ? <p className="muted">趋势加载中…</p> : !error && data &&
+      <DailyTrendSeries key={`${trend.teamId}-${trend.end}-${mobile}`} trend={trend}
+        metric={metric} unit={unit} inspect={inspect} />}
+  </section>;
+}
+
+function DailyTrendSeries({ trend, metric, unit, inspect }: {
+  trend: ReturnType<typeof useDailyTrend>;
+  metric: Metric; unit: string; inspect: (day: string) => void;
+}) {
+  const { end: latest, teamId, mobile, byDay, limit, append } = trend;
+  const [selected, setSelected] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [furthest, setFurthest] = useState(0);
+  const move = (next: number) => {
+    if (next === offset) return;
+    setSelected("");
+    setOffset(next);
+    setFurthest(previous => Math.max(previous, next));
+  };
+  const end = dayjs(latest).subtract(offset, "day").format("YYYY-MM-DD");
+  const firstDay = dayjs(end).subtract(TREND_DAYS - 1, "day");
+  const activeDay = selected || end;
+  const movement = metric.key === "inbound_order_count";
+  const points = Array.from({ length: TREND_DAYS }, (_, index) => {
+    const date = firstDay.add(index, "day").format("YYYY-MM-DD");
     const row = byDay.get(date);
     const raw = row ? row[metric.key] : 0;
     const numeric = typeof raw === "number" || (typeof raw === "string" && /^-?\d+(?:\.\d+)?$/.test(raw)) ? Number(raw) : NaN;
@@ -63,20 +126,23 @@ export function DailyTrendChart({ trend, periodEnd, changeEnd, inspect }: { tren
     }
     return { date, offset: index, value, display: mobile ? display : display.replace(/,/g, "") };
   });
-  return <section className="daily-trend" aria-label="近30日经营趋势">
-    <div className="daily-trend__header"><h3><HelpHint label="近30日趋势" text="近 30 日趋势">
-      {mobile ? <H5ReportHint kind="trend" /> : "默认截至今天，可选择历史截止日，含截止日共 30 天，随团队筛选变化。"}
-    </HelpHint></h3>
-      {!mobile && <span className="desktop-trend__unit">单位（{unit}）</span>}
-      <label>趋势截止日 <DateField aria-label="趋势截止日" value={dayjs(trend.end)} allowClear
-        disabledDate={date => date.isAfter(dayjs(), "day")} onChange={date => { changeEnd(date?.format("YYYY-MM-DD")); setSelected(""); }} /></label>
-      {periodEnd && periodEnd < dayjs().format("YYYY-MM-DD") && <PermissionButton type="link" permission="report.read"
-        onClick={() => { changeEnd(periodEnd); setSelected(""); }}>截至所选期末</PermissionButton>}
-      <ToolbarSelect aria-label="趋势指标" value={metric.key} onChange={(value) => setMetricKey(value as Metric["key"])}
-        options={available.map((item) => ({ value: item.key, label: item.label }))} />
-    </div>
-    {loading ? <p className="muted">趋势加载中…</p> : !error && data ?
-      mobile && !data.items.length ? <H5PeriodTrendEmpty>趋势区间暂无经营记录</H5PeriodTrendEmpty> : <>{movement && <p className="muted">实线：入库单数　虚线：出库单数</p>}<ReportTrendChart selectedDate={selected === activeDay ? selected : undefined} onSelectDate={day => { setSelected(day); if (movement) inspect(day); }} key={metric.key} label={`近30日${metric.label}趋势`} unit={unit} points={points} /><PermissionButton type="link" permission="report.read" onClick={() => inspect(activeDay)}>
-        查看 {activeDay} 当日明细</PermissionButton></> : null}
-  </section>;
+  const empty = mobile && !points.some(point => byDay.has(point.date));
+  const chart = empty ? <>
+    <H5PeriodTrendEmpty>趋势区间暂无经营记录</H5PeriodTrendEmpty>
+    <div className="h5-daily-trend-range">{firstDay.format("YYYY-MM-DD")} 至 {end} · 拖动逐日查看</div>
+  </> : <>
+    {movement && <p className="muted">实线：入库单数　虚线：出库单数</p>}
+    <ReportTrendChart key={metric.key} label={`${mobile ? "30日" : "近30日"}${metric.label}趋势`}
+      unit={unit} points={points} panByDay={mobile} selectedDate={selected || undefined}
+      onSelectDate={day => { setSelected(day); if (movement) inspect(day); }} />
+  </>;
+  return <>
+    {mobile ? <H5DailyTrendWindow days={TREND_DAYS} offset={offset} limit={limit} onChange={move}>
+      {chart}
+    </H5DailyTrendWindow> : chart}
+    {!empty && <PermissionButton type="link" permission="report.read" onClick={() => inspect(activeDay)}>
+      查看 {activeDay} 当日明细</PermissionButton>}
+    {mobile && limit - furthest <= TREND_DAYS / 2 &&
+      <EarlierDays end={dayjs(latest).subtract(limit + TREND_DAYS, "day").format("YYYY-MM-DD")} teamId={teamId} append={append} />}
+  </>;
 }

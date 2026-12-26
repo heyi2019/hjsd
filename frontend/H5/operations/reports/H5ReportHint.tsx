@@ -41,10 +41,10 @@ const hints = {
     ],
   },
   trend: {
-    title: "近 30 日趋势", illustration: ["clock", "blue"],
+    title: "30 日趋势", illustration: ["clock", "blue"],
     rows: [
-      ["日期范围", <>含截止日在内的连续 <strong>30 天</strong></>],
-      ["截止日期", "默认今天，可选择历史日期"],
+      ["日期范围", <>每次显示连续 <strong>30 天</strong></>],
+      ["切换日期", "拖动折线逐日查看，轻点选中日期"],
     ],
     note: "趋势随团队筛选同步更新",
   },

@@ -1,0 +1,16 @@
+.h5-daily-trend-window {
+  --trend-shift: 0px;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  & .h5-report-trend__plot svg { cursor: grab; }
+  & .h5-report-trend__plot svg:active { cursor: grabbing; }
+  & .h5-report-trend__series { transform: translateX(var(--trend-shift)); }
+  & .h5-period-empty { margin-block-start: var(--space-2); }
+  & .h5-daily-trend-range {
+    color: var(--color-text-secondary);
+    font: var(--font-caption);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+}

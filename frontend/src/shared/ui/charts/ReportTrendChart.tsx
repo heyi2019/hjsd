@@ -4,6 +4,10 @@ import "@h5/shared/ui/charts/H5ReportTrend.css";
 import "./DesktopTrendChart.css";
 import "./ReportTrendChart.css";
 
+export const TREND_WIDTH = 600;
+const TREND_PADDING = 30;
+export const TREND_SPAN = TREND_WIDTH - 2 * TREND_PADDING;
+
 type Point = {
   date: string;
   offset: number;
@@ -47,11 +51,11 @@ function trendLayout(points: Point[], unit: string, width: number, mobile: boole
   const multiYear = first.date.slice(0, 4) !== last.date.slice(0, 4);
   const data = points.map(point => ({
     ...point,
-    x: span ? 30 + (point.offset - first.offset) * 540 / span : 300,
+    x: span ? TREND_PADDING + (point.offset - first.offset) * TREND_SPAN / span : TREND_WIDTH / 2,
     y: point.value == null ? 87.5 : y(point.value),
   }));
   const ordered = data.every((point, i) => !i || point.x > data[i - 1].x);
-  const ratio = 600 / width;
+  const ratio = TREND_WIDTH / width;
   const labels: typeof data = [];
   const spacing = mobile ? (monthly ? (multiYear ? 68 : 38) : 48)
     : Math.max(56, monthly ? Math.max(...data.map(p => p.display.length)) * 8 + 20 : 100);
@@ -61,7 +65,7 @@ function trendLayout(points: Point[], unit: string, width: number, mobile: boole
   for (const point of data) {
     const prev = labels[labels.length - 1];
     if (!prev || point === data[data.length - 1] ||
-      (Math.round(labelX(point.x) - labelX(prev.x)) >= spacing && labelX(570) - labelX(point.x) >= spacing * (mobile ? 1 : .8))) {
+      (Math.round(labelX(point.x) - labelX(prev.x)) >= spacing && labelX(TREND_WIDTH - TREND_PADDING) - labelX(point.x) >= spacing * (mobile ? 1 : .8))) {
       labels.push(point);
     }
   }
@@ -83,8 +87,9 @@ function trendLayout(points: Point[], unit: string, width: number, mobile: boole
 }
 
 /** 日、月报共享绘图区。日期按真实间隔定位，缺月只画虚线，不补零或填色。 */
-export function ReportTrendChart({ points, label, unit, monthly = false, singlePointAction = false, selectedDate, onSelectDate }: {
+export function ReportTrendChart({ points, label, unit, monthly = false, singlePointAction = false, selectedDate, onSelectDate, panByDay = false }: {
   points: Point[]; label: string; unit: string; monthly?: boolean; singlePointAction?: boolean; selectedDate?: string; onSelectDate?: (day: string) => void;
+  panByDay?: boolean;
 }) {
   const id = useId();
   const mobile = useH5Viewport();
@@ -105,13 +110,15 @@ export function ReportTrendChart({ points, label, unit, monthly = false, singleP
 
   const { ticks, y, first, multiYear, data, ordered, ratio, labels, baseline, area, centers, canShowValues, description } =
     useMemo(() => trendLayout(points, unit, width, mobile, monthly), [points, unit, width, mobile, monthly]);
+  // 平移后，相同的游标下标已指向另一天，读数跟随新的日期窗口。
+  useLayoutEffect(() => { if (panByDay) setCursor(null); }, [panByDay, first.date]);
   const pinned = selectedDate ? data.find(point => point.date === selectedDate) : undefined;
   const initialIndex = pinned ? data.indexOf(pinned) : mobile ? data.length - 1 : 0;
   const active = cursor == null ? pinned : data[cursor];
   const pointAt = (event: PointerEvent<SVGSVGElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     if (!bounds.width) return;
-    const x = (event.clientX - bounds.left) * 600 / bounds.width;
+    const x = (event.clientX - bounds.left) * TREND_WIDTH / bounds.width;
     setCursor(nearestPoint(data, x, ordered));
   };
   const showValues = canShowValues && !active;
@@ -132,17 +139,17 @@ export function ReportTrendChart({ points, label, unit, monthly = false, singleP
   return <div className={scope}>
     {mobile && <div className={monthly ? "profit-trend__readout" : "daily-trend__readout"}>
       <span aria-live="polite" aria-atomic="true"><span>{selected.date}：</span><strong>{selected.display} {selected.value != null && <small>{unit}</small>}</strong></span>
-      {selected.display.length <= 12 && <span className="h5-report-trend__hint">点按或滑动</span>}
+      {selected.display.length <= 12 && <span className="h5-report-trend__hint">{panByDay ? "拖动逐日查看" : "点按或滑动"}</span>}
     </div>}
     <div className={`${scope}__axis`} aria-hidden>
       {ticks.map(tick => <span key={tick}>{tick.toLocaleString("zh-CN", mobile && Math.abs(tick) >= 10000
         ? { notation: "compact", maximumFractionDigits: 2 } : { maximumFractionDigits: 3 })}</span>)}
     </div>
     <div className={`${scope}__plot`} ref={plot}>
-      <svg role="img" aria-label={label} viewBox="0 0 600 175" preserveAspectRatio="none"
+      <svg role="img" aria-label={label} viewBox={`0 0 ${TREND_WIDTH} 175`} preserveAspectRatio="none"
         onClick={onSelectDate ? event => {
           const box = event.currentTarget.getBoundingClientRect();
-          if (box.width) onSelectDate(data[nearestPoint(data, (event.clientX - box.left) * 600 / box.width, ordered)].date);
+          if (box.width) onSelectDate(data[nearestPoint(data, (event.clientX - box.left) * TREND_WIDTH / box.width, ordered)].date);
         } : undefined}
         onPointerMove={pointAt} onPointerDown={event => {
           if (event.pointerType === "touch") beforeTouch.current = cursor;
@@ -174,35 +181,37 @@ export function ReportTrendChart({ points, label, unit, monthly = false, singleP
           {mobile && <stop offset="60%" stopColor="var(--chart-2)" stopOpacity=".13" />}
           <stop offset="100%" stopColor="currentColor" stopOpacity=".025" />
         </linearGradient></defs>
-        {ticks.map(tick => <line key={tick} x1="0" x2="600" y1={y(tick)} y2={y(tick)}
+        {ticks.map(tick => <line key={tick} x1="0" x2={TREND_WIDTH} y1={y(tick)} y2={y(tick)}
           className={`${scope}__grid`} strokeDasharray={tick ? "3 5" : undefined} />)}
-        {!points.some(p => p.secondary !== undefined) && <path d={area} fill={`url(#${id})`} />}
-        {data.slice(1).map((p, index) => {
-          const prev = data[index];
-          if (p.value == null || prev.value == null) return null;
-          const gap = p.offset - prev.offset > 1;
-          return <line key={p.date} x1={prev.x} y1={prev.y} x2={p.x} y2={p.y}
-            className={`${scope}__line${gap ? " profit-trend__line--gap" : ""}`} />;
-        })}
-        {data.map((point, i) => {
-          if (point.secondary == null) return null;
-          const prev = data[i - 1];
-          return <g key={point.date} stroke="var(--chart-5)">
-            {prev?.secondary != null && <line x1={prev.x} y1={y(prev.secondary)} x2={point.x} y2={y(point.secondary)}
-              strokeWidth="3" strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />}
-            {marker === point && <circle cx={point.x} cy={y(point.secondary)} r="4" fill="var(--chart-5)" />}
-          </g>;
-        })}
-        {marker && marker.value != null && <line className="daily-trend__cursor" x1={marker.x} x2={marker.x} y1={mobile && active ? 25 : marker.y} y2="150" />}
-        {data.map(p => p.value != null && <circle key={p.date} cx={p.x} cy={p.y} r={marker === p ? 5 : 3}
-          transform={`translate(${p.x} 0) scale(${ratio} 1) translate(${-p.x} 0)`}
-          data-selected={mobile && selected === p ? true : undefined}
-          className={`${scope}__dot`} opacity={monthly || marker === p ? 1 : 0} />)}
-        {data.map(p => p.annotation && p.value != null && <g key={p.date}
-          transform={`translate(${p.x} ${p.y}) scale(${ratio} 1)`}>
-          <title>{p.date} {p.annotation}</title>
-          <path d="M 0 -6 L 6 0 L 0 6 L -6 0 Z" fill="var(--chart-5)" />
-        </g>)}
+        <g className={`${scope}__series`}>
+          {!points.some(p => p.secondary !== undefined) && <path d={area} fill={`url(#${id})`} />}
+          {data.slice(1).map((p, index) => {
+            const prev = data[index];
+            if (p.value == null || prev.value == null) return null;
+            const gap = p.offset - prev.offset > 1;
+            return <line key={p.date} x1={prev.x} y1={prev.y} x2={p.x} y2={p.y}
+              className={`${scope}__line${gap ? " profit-trend__line--gap" : ""}`} />;
+          })}
+          {data.map((point, i) => {
+            if (point.secondary == null) return null;
+            const prev = data[i - 1];
+            return <g key={point.date} stroke="var(--chart-5)">
+              {prev?.secondary != null && <line x1={prev.x} y1={y(prev.secondary)} x2={point.x} y2={y(point.secondary)}
+                strokeWidth="3" strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />}
+              {marker === point && <circle cx={point.x} cy={y(point.secondary)} r="4" fill="var(--chart-5)" />}
+            </g>;
+          })}
+          {marker && marker.value != null && <line className="daily-trend__cursor" x1={marker.x} x2={marker.x} y1={mobile && active ? 25 : marker.y} y2="150" />}
+          {data.map(p => p.value != null && <circle key={p.date} cx={p.x} cy={p.y} r={marker === p ? 5 : 3}
+            transform={`translate(${p.x} 0) scale(${ratio} 1) translate(${-p.x} 0)`}
+            data-selected={mobile && selected === p ? true : undefined}
+            className={`${scope}__dot`} opacity={monthly || marker === p ? 1 : 0} />)}
+          {data.map(p => p.annotation && p.value != null && <g key={p.date}
+            transform={`translate(${p.x} ${p.y}) scale(${ratio} 1)`}>
+            <title>{p.date} {p.annotation}</title>
+            <path d="M 0 -6 L 6 0 L 0 6 L -6 0 Z" fill="var(--chart-5)" />
+          </g>)}
+        </g>
         {labels.map((p, index) => <g key={p.date} className={`${scope}__label`} transform={`translate(${p.x} 0) scale(${ratio} 1)`}>
           <text y="171" x={mobile ? centers[index] - p.x / ratio : undefined} textAnchor="middle">
             {monthly ? (multiYear ? p.date : Number(p.date.slice(5)) + "月") : p.date.slice(5).replace("-", "/")}

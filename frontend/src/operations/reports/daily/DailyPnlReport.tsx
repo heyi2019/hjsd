@@ -32,6 +32,7 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
   const [anchor, setAnchor] = useState<string>();
   const [trendDay, setTrendDay] = useState<string | null>(null);
   const trend = useDailyTrend(teamId, anchor);
+  const trendRow = trendDay ? trend.byDay.get(trendDay) : undefined;
   const sameFailure = error && trend.error && error.code === trend.error.code && error.message === trend.error.message;
   const rows = data?.items ?? [];
   const detailOrigin = useRef<HTMLElement | null>(null);
@@ -93,7 +94,7 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
     onCancel={() => { setTrendDay(null); detailOrigin.current = null; }} afterOpenChange={open => {
       if (open && detailOrigin.current?.isConnected) detailOrigin.current.focus();
     }} footer={null} width={900}>
-    <DataTable<DailyPnlRow> rowKey="date" rows={(trend.data?.items ?? []).filter(row => row.date === trendDay)}
+    <DataTable<DailyPnlRow> rowKey="date" rows={trendRow ? [trendRow] : []}
       columns={arrangedColumns.map(column => {
         if (!("dataIndex" in column)) return column;
         if (column.dataIndex === "date") return { ...column, render: undefined, hidden: mobile || column.hidden };

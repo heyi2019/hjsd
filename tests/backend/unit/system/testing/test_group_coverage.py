@@ -653,6 +653,21 @@ def test_ci_selects_changed_e2e_specs(paths, full, mode, expected):
     assert output == {"e2e_mode": mode, "e2e_paths": expected}
 
 
+def test_customer_api_scope_keeps_cross_domain_consumers_and_unknown_fallback():
+    import runpy
+    select = runpy.run_path(str(REPO / "scripts/ops/e2e_test_scope.py"))["select"]
+    for name in ("customers.api", "counterparties.api", "partyRequests", "leads.api"):
+        path = f"frontend/src/shared/api/{name}.ts"
+        mode, specs = select([path], False)
+        assert mode == "selected"
+        assert {"tests/e2e/customers/customer-followup.spec.ts", "tests/e2e/customers/wechat-association.spec.ts",
+                "tests/e2e/settings/auth/role-permissions.spec.ts", "tests/e2e/cross/business-write.spec.ts"} <= set(specs)
+        if name != "leads.api":
+            assert "tests/e2e/finance/fund-actions.spec.ts" in specs
+        assert select([path, "frontend/src/shared/api/client.ts"], False) == ("all", [])
+        assert select([path], True) == ("all", [])
+
+
 def test_ci_scope_includes_all_commits_and_both_sides_of_renames(tmp_path):
     def git(*args):
         return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()

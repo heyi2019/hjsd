@@ -1,61 +1,31 @@
+import dayjs from "dayjs";
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
-import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 import { HelpHint, PermissionButton, PermissionGate } from "@/shared/ui";
 import { Alert, Checkbox, Space, Typography } from "antd";
-import dayjs from "dayjs";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { collectorBridge, type CollectorJob, type CollectorSession } from "../../../shared/api/wechatCollector.api";
-import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
+import { useEffect, useId } from "react";
 import { WechatSessionPicker } from "./WechatSessionPicker";
 import "./WechatCollectorControls.css";
 import { WechatCollectorDownloads } from "./WechatCollectorDownloads";
 
-type CollectorAccount = { wxid: string; display_name?: string };
-export type CollectorSenderNames = { account: string; names: Map<string, string> };
-export type CollectorSenderLookup = { account: string; senders: string[] };
-const insecureOrigin = window.location.protocol === "http:"
-  && !["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
-const SESSION_LIMIT_KEY = "wechatCollector.sessionLimit";
-const SESSION_LIMITS = ["100", "200", "500", "1000", "all"];
+import { useCollectorSession, insecureOrigin, SESSION_LIMIT_KEY, type CollectorSenderNames, type CollectorSenderLookup } from "./useCollectorSession";
+import { useCollectorConnection } from "./useCollectorConnection";
+import { useCollectorSync } from "./useCollectorSync";
+import { useCollectorPolling } from "./useCollectorPolling";
 
 export function WechatCollectorControls({ onComplete, onSenderNamesChange, senderLookup, onSession }: { onSession?: (session: string) => void; onComplete: () => void; onSenderNamesChange?: (value: CollectorSenderNames | null) => void; senderLookup?: CollectorSenderLookup | null }) {
   const sessionLimitId = useId();
   const autoIntervalId = useId();
-  const [session, setSession] = useState("");
-  useEffect(() => {
-    onSession?.(session);
-    return () => onSession?.("");
-  }, [session, onSession]);
-  const [canUpdate, setCanUpdate] = useState(false);
-  const [collectorVersion, setCollectorVersion] = useState("");
-  const [accounts, setAccounts] = useState<CollectorAccount[]>([]);
-  const [account, setAccount] = useState("");
-  const [collapsed, setCollapsed] = useState(false);
-  const [hasRead, setHasRead] = useState(false);
-  const [sessions, setSessions] = useState<CollectorSession[]>([]);
-  const [unsupportedGroups, setUnsupportedGroups] = useState(0);
-  const [resolvedNames, setResolvedNames] = useState<CollectorSenderNames | null>(null);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [sessionLimit, setSessionLimit] = useState(() => {
-    try { const saved = localStorage.getItem(SESSION_LIMIT_KEY); return saved && SESSION_LIMITS.includes(saved) ? saved : "100"; }
-    catch { return "100"; }
-  });
-  const [since, setSince] = useState(() => dayjs().subtract(6, "day").format("YYYY-MM-DD"));
-  const [incremental, setIncremental] = useState(true);
-  const [job, setJob] = useState<CollectorJob | null>(null);
-  const [autoEnabled, setAutoEnabled] = useState(false);
-  const [autoMinutes, setAutoMinutes] = useState(15);
-  const [recovering, setRecovering] = useState(false);
-  const [pollError, setPollError] = useState("");
-  const [scopeMessage, setScopeMessage] = useState("");
-  const [connectionFailed, setConnectionFailed] = useState(false);
-  const [availability, setAvailability] = useState<"checking" | "available" | "unavailable">("checking");
-  const [waiting, setWaiting] = useState(false);
-  const action = useAsyncAction();
-  const generation = useLatestRequest();
-  const launchWait = useRef<AbortController | null>(null);
-  const notified = useRef(false);
-  const onCompleteRef = useRef(onComplete); onCompleteRef.current = onComplete;
+  const collector = useCollectorSession(onComplete, onSession);
+  const {
+    session, canUpdate, collectorVersion, accounts, account, setAccount, collapsed, setCollapsed,
+    hasRead, setHasRead, sessions, setSessions, unsupportedGroups, setUnsupportedGroups, resolvedNames,
+    setResolvedNames, selected, setSelected, sessionLimit, setSessionLimit, since, setSince,
+    incremental, setIncremental, job, autoEnabled, autoMinutes, setAutoMinutes, recovering, pollError,
+    scopeMessage, setScopeMessage, connectionFailed, availability, waiting, action, command
+  } = collector;
+  const { connect, cancelConnect } = useCollectorConnection(collector);
+  const { read, restoreScope, initialize, start, toggleAuto, respond } = useCollectorSync(collector);
+  const { poll } = useCollectorPolling(collector);
   useEffect(() => {
     if (!onSenderNamesChange) return;
     const currentAccount = senderLookup?.account || account;
@@ -67,30 +37,6 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
     if (resolvedNames?.account === currentAccount) for (const [sender, name] of resolvedNames.names) names.set(sender, name);
     onSenderNamesChange({ account: currentAccount, names });
   }, [session, account, accounts, sessions, senderLookup, resolvedNames, onSenderNamesChange]);
-  const activeSession = useRef("");
-  activeSession.current = session;
-  const command = useCallback(async <T,>(token: string, name: string, data?: object): Promise<T> => {
-    const version = generation.current();
-    try {
-      return data === undefined ? await collectorBridge.command<T>(token, name) : await collectorBridge.command<T>(token, name, data);
-    } catch (error) {
-      if (token === activeSession.current && generation.isCurrent(version) && (collectorBridge.isOffline?.(error) || (name === "job" && collectorBridge.isUnavailable(error) && !collectorBridge.isExpired?.(error)))) {
-        setRecovering(true);
-        throw error;
-      }
-      if (collectorBridge.isUnavailable(error) && generation.isCurrent(version)) {
-        setRecovering(false);
-        generation.invalidate();
-        launchWait.current?.abort(); launchWait.current = null;
-        setSession(""); setCollectorVersion(""); setAccounts([]); setAccount(""); setHasRead(false); setSessions([]); setSelected([]); setUnsupportedGroups(0);
-        setAutoEnabled(false); setJob(null); setWaiting(false);
-        setAvailability("unavailable"); setConnectionFailed(!collectorBridge.isExpired?.(error)); setPollError("");
-        if (collectorBridge.isExpired?.(error)) { setPollError((error as Error).message); throw error; }
-        throw new Error("助手连接已断开，请重新点击“连接微信”。");
-      }
-      throw error;
-    }
-  }, []);
   useEffect(() => {
     if (!session || !senderLookup?.senders.length || !accounts.some((item) => item.wxid === senderLookup.account)) return;
     let current = true;
@@ -99,190 +45,6 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
     }).catch(() => {});
     return () => { current = false; };
   }, [session, accounts, senderLookup, command]);
-  useEffect(() => {
-    const controller = new AbortController();
-    if (insecureOrigin) {
-      setAvailability("unavailable");
-      return;
-    }
-    void collectorBridge.probe(controller.signal).then((available) => {
-      if (!controller.signal.aborted) setAvailability(available ? "available" : "unavailable");
-    }).catch((error) => {
-      if (!controller.signal.aborted) setAvailability(collectorBridge.isOffline?.(error) ? "available" : "unavailable");
-    });
-    return () => { generation.invalidate(); controller.abort(); launchWait.current?.abort(); };
-  }, []);
-  const connect = async () => {
-    if (action.isPending() || availability === "checking") return;
-    const version = generation.start();
-    setConnectionFailed(false);
-    const controller = new AbortController();
-    launchWait.current = controller;
-    const mustLaunch = availability === "unavailable";
-    let launchError: unknown;
-    if (mustLaunch) {
-      setWaiting(true);
-      try { collectorBridge.launch(); } catch (error) { launchError = error; }
-    }
-    await action.run(async () => {
-      let token: string;
-      try {
-        if (launchError) throw launchError;
-        if (mustLaunch) await collectorBridge.waitUntilAvailable(controller.signal);
-        if (controller.signal.aborted) return;
-        try {
-          token = await collectorBridge.connect();
-        } catch (error) {
-          if (!collectorBridge.isOffline?.(error) || !generation.isCurrent(version)) throw error;
-          setWaiting(true);
-          setPollError("ERP 暂时不可用，正在等待服务恢复。");
-          try {
-            await collectorBridge.waitUntilAvailable(controller.signal);
-            if (controller.signal.aborted || !generation.isCurrent(version)) return;
-            token = await collectorBridge.connect();
-          } finally {
-            if (generation.isCurrent(version)) setPollError("");
-          }
-        }
-        const result = await command<{ accounts: CollectorAccount[] }>(token, "accounts");
-        const auto = await command<{ enabled: boolean; minutes: number | null }>(token, "auto_state");
-        const current = await command<CollectorJob>(token, "job");
-        let collectorVersion = "";
-        let supportsUpdate = false;
-        try {
-          const info = await command<{ version?: unknown; can_update?: boolean }>(token, "version");
-          supportsUpdate = info?.can_update === true;
-          if (typeof info?.version === "string" && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(info.version)) collectorVersion = info.version;
-        } catch (error) {
-          if (!(error instanceof Error && error.message === "不支持的操作")) throw error;
-        }
-        if (!generation.isCurrent(version) || controller.signal.aborted) return;
-        setRecovering(false); setAvailability("available"); setSession(token); setCanUpdate(supportsUpdate); setCollectorVersion(collectorVersion); setAccounts(result.accounts); setAccount(result.accounts.length === 1 ? result.accounts[0].wxid : "");
-        setHasRead(false); setSessions([]); setSelected([]); setUnsupportedGroups(0); setScopeMessage(""); setJob(current.status === "IDLE" && !auto.enabled ? null : current); setAutoEnabled(auto.enabled); setAutoMinutes((minutes) => auto.minutes ?? minutes); setPollError("");
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        if (collectorBridge.isExpired?.(error) || collectorBridge.isOffline?.(error)) {
-          if (generation.isCurrent(version) && collectorBridge.isExpired(error)) setAvailability("unavailable");
-          throw error;
-        }
-        if (generation.isCurrent(version)) setConnectionFailed(true);
-        if (collectorBridge.isUnavailable(error) || error instanceof TypeError || (error instanceof DOMException && error.name === "AbortError")) {
-          if (generation.isCurrent(version)) setAvailability("unavailable");
-          throw new Error("助手连接中断，请重新点击“连接微信”。");
-        }
-        throw error;
-      } finally {
-        if (generation.isCurrent(version)) { setWaiting(false); launchWait.current = null; }
-      }
-    });
-  };
-  const cancelConnect = () => { launchWait.current?.abort(); setWaiting(false); };
-  const read = async () => {
-    const version = generation.current();
-    await action.run(async () => {
-      let result: { sessions: CollectorSession[]; unsupported_count?: number };
-      try {
-        result = await command(session, "sessions", sessionLimit === "all" ? { account } : { account, limit: Number(sessionLimit) });
-      } catch (error) {
-        if (sessionLimit !== "all" && error instanceof Error && error.message === "不支持的操作") throw new Error("当前助手版本不支持按数量读取，请更新微信助手后重试。");
-        throw error;
-      }
-      if (!generation.isCurrent(version)) return;
-      setHasRead(true);
-      setSessions(result.sessions.filter((item) => {
-        const id = item.username.toLowerCase();
-        return !id.startsWith("gh_") && !["brandsessionholder", "brandservicesessionholder", "@placeholder_foldgroup", "filehelper", "weixin", "fmessage", "newsapp", "medianote", "floatbottle", "qmessage", "tmessage", "qqmail", "mphelper", "cmb4008205555"].includes(id);
-      })); setUnsupportedGroups(result.unsupported_count ?? 0); setSelected([]); setScopeMessage("");
-    });
-  };
-  const restoreScope = async () => {
-    const version = generation.current();
-    await action.run(async () => {
-      const result = await command<{ chats: string[]; remaining: number }>(session, "restore_scope");
-      if (!generation.isCurrent(version)) return;
-      const chats = result.chats.filter((chat) => !chat.startsWith("gh_"));
-      setSelected(chats); setScopeMessage(chats.length === result.chats.length ? `已恢复 ${chats.length} 个会话，其中 ${result.remaining} 个未完成；请核对后同步。` : `已恢复 ${chats.length} 个业务会话，公众号已排除；请核对后同步。`);
-    });
-  };
-  const initialize = async () => {
-    const version = generation.current();
-    await action.run(async () => {
-      await command(session, "init_keys", { account });
-      if (generation.isCurrent(version)) { notified.current = false; setPollError(""); setJob({ status: "RUNNING", message: "正在初始化微信连接" }); }
-    });
-  };
-  const start = async () => {
-    const version = generation.current();
-    await action.run(async () => {
-      await command(session, "sync", { account, chats: selected, since, incremental });
-      if (generation.isCurrent(version)) { notified.current = false; setPollError(""); setJob({ status: "RUNNING", message: "正在同步" }); }
-    });
-  };
-  const toggleAuto = async () => {
-    const version = generation.current();
-    await action.run(async () => {
-      if (autoEnabled) {
-        await command(session, "auto_stop");
-        if (generation.isCurrent(version)) setAutoEnabled(false);
-      } else {
-        await command(session, "auto_start", { account, chats: selected, since, incremental, minutes: autoMinutes });
-        if (generation.isCurrent(version)) { setAutoEnabled(true); setJob({ status: "IDLE", message: "自动同步已开启，首次同步将在一个间隔后执行" }); }
-      }
-    });
-  };
-  const respond = async (confirmed: boolean) => {
-    const confirmation = job?.confirmation;
-    if (!confirmation) return;
-    const version = generation.current();
-    await action.run(async () => { await command(session, "confirm_attachment", { id: confirmation.id, confirmed }); if (generation.isCurrent(version)) setJob({ status: "RUNNING", message: "正在同步" }); });
-  };
-  const poll = useCallback(async () => {
-    const version = generation.current();
-    try {
-      const current = await command<CollectorJob>(session, "job");
-      if (!generation.isCurrent(version)) return;
-      setRecovering(false); setJob(current); setPollError("");
-      if (["RUNNING", "WAITING_CONFIRMATION"].includes(current.status)) notified.current = false;
-      if (["COMPLETE", "PARTIAL", "FAILED"].includes(current.status) && !notified.current) {
-        const times = current.sync_times;
-        if (times && current.account === account) {
-          setSessions((rows) => rows.map((row) => Object.prototype.hasOwnProperty.call(times, row.username)
-            ? { ...row, synced_until: times[row.username] } : row));
-        }
-        notified.current = true;
-        onCompleteRef.current();
-      }
-    } catch (error) {
-      if (generation.isCurrent(version)) setPollError(collectorBridge.isOffline?.(error)
-        ? "ERP 暂时不可用，正在自动重连。" : "无法获取同步进度，请检查本机助手连接。");
-    }
-  }, [session, command, account]);
-  useEffect(() => {
-    if (!session || recovering || waiting) return;
-    if (!job || (!autoEnabled && !["RUNNING", "WAITING_CONFIRMATION"].includes(job.status))) return;
-    const timer = window.setTimeout(() => void poll(), 1500);
-    return () => window.clearTimeout(timer);
-  }, [session, job, poll, autoEnabled, recovering, waiting]);
-  useEffect(() => {
-    if (!session || recovering || waiting || autoEnabled || (job && ["RUNNING", "WAITING_CONFIRMATION"].includes(job.status))) return;
-    const timer = window.setTimeout(() => void poll(), 10_000);
-    return () => window.clearTimeout(timer);
-  }, [session, job, poll, autoEnabled, recovering, waiting]);
-  useEffect(() => {
-    if (!session || !recovering || action.pending) return;
-    let stopped = false;
-    let timer: number;
-    let delay = 1500;
-    const retry = async () => {
-      await poll();
-      if (!stopped) {
-        delay = Math.min(delay * 2, 15000);
-        timer = window.setTimeout(retry, delay);
-      }
-    };
-    timer = window.setTimeout(retry, delay);
-    return () => { stopped = true; window.clearTimeout(timer); };
-  }, [session, recovering, poll, action.pending]);
   const running = job?.status === "RUNNING" || job?.status === "WAITING_CONFIRMATION";
   const selectedIds = new Set(selected);
   const chosen = sessions.filter((item) => selectedIds.has(item.username));

@@ -132,7 +132,7 @@ def test_customers_export_has_no_total_limit(seeded_client, headers, monkeypatch
         seen.update(kwargs)
         return original(db, **kwargs)
 
-    monkeypatch.setattr("app.customers.profiles.customers_router.parties_list_customers", spy)
+    monkeypatch.setattr("app.customers.profiles.customer_export.parties_list_customers", spy)
     resp = seeded_client.get("/api/customers/export.csv", headers=headers)
     assert resp.status_code == 200, resp.text
     assert "limit" in seen and seen["limit"] is None

@@ -18,12 +18,8 @@ import dayjs from "dayjs";
 import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { customersApi } from "../../shared/api/customers.api";
-import { downloadBlob } from "../../shared/api/download";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { wechatApi, type WechatBusinessType, type WechatIntention, type WechatConversation, type WechatFollowupState, type WechatMessage } from "../../shared/api/wechat.api";
-import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
-import { useModalErrorScroll } from "../../shared/hooks/useModalErrorScroll";
-import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useSession } from "../../shared/state/session";
 import { WechatAnalysisPanel } from "./analysis/WechatAnalysisPanel";
 import { WechatMedia } from "./media/WechatMedia";
@@ -31,7 +27,6 @@ import { WechatBatchAnalysis } from "./analysis/WechatBatchAnalysis";
 import { useConversationSelection } from "./conversations/useConversationSelection";
 import { WechatSyncHistory } from "./sync/WechatSyncHistory";
 import { WechatFollowupPanel } from "./WechatFollowupPanel";
-import { collectorBridge } from "../../shared/api/wechatCollector.api";
 import { WechatCollectorControls } from "./sync/WechatCollectorControls";
 import { useWechatSenderNames } from "./conversations/useWechatSenderNames";
 import "@h5/customers/wechat/H5WechatRecords.css";
@@ -39,7 +34,9 @@ import "./WechatPanel.css";
 
 import { useConversationFilters } from "./useConversationFilters";
 import { useWechatSettings } from "./useWechatSettings";
-import { useConversationDraft } from "./useConversationDraft";
+
+import { useConversationMessages } from "./useConversationMessages";
+import { useConversationActions } from "./useConversationActions";
 
 function ConversationSearch({ mobile, searchRef, reset, onSubmit }: {
   mobile: boolean; searchRef: React.RefObject<InputRef>; reset: number; onSubmit: (name: string, message: string) => void;
@@ -83,43 +80,16 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
     autoEnabled, settingsError, businessRules, rulesError, followupStatuses, followupStatusError,
     recognition, recognitionError, loadSettings, loadRecognition, loadRules, loadFollowupStatuses
   } = useWechatSettings(active, view, showMoreFilters, target);
-  const {
-    followupDirty, setFollowupDirty, followupPendingRef, followupPending, setFollowupPending,
-    customerSearch, options, knownCustomers, setKnownCustomers, customerIds, setCustomerIds, customerError,
-    setCustomerError, knownCustomersRequest, selectedCustomerIds, associationDirty
-  } = useConversationDraft(active, canReadCustomers, target);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const [messages, setMessages] = useState<WechatMessage[]>([]);
+  const {
+    messages, setMessages, messageTotal, setMessageTotal, messagePage, setMessagePage, messageSize,
+    setMessageSize, messageError, setMessageError, messageLoading, messageRequest, loadMessages
+  } = useConversationMessages(active, target);
   const { senderLookup, setSenderNames, displaySender } = useWechatSenderNames(target, messages);
-  const [messageTotal, setMessageTotal] = useState(0);
-  const [messagePage, setMessagePage] = useState(1);
-  const [messageSize, setMessageSize] = useState(100);
-  const [messageError, setMessageError] = useState<NormalizedError | null>(null);
-  const [messageLoading, setMessageLoading] = useState(false);
   const listRequest = useRecoverableQuery(active);
   const { selectedConversations, setSelectedConversations, selectFiltered, pending: selectionPending, error: selectionError } =
     useConversationSelection(filters, active && view === "conversations");
-  const detailSession = useRequestSession(target?.id ?? null);
-  // 消息翻页只替换聊天请求，保留同一会话的关联保存和导出操作。
-  const messageRequest = useRequestSession(target?.id ?? null);
-  const action = useAsyncAction();
-  const chatErrorRef = useModalErrorScroll(action.error);
   const [assistantSession, setAssistantSession] = useState("");
-  const replyAction = useAsyncAction();
-  const openReply = () => {
-    if (!target?.can_manage || !assistantSession) return;
-    const token = detailSession.current();
-    void replyAction.run(async () => {
-      try {
-        const result = await collectorBridge.command<{ queued: boolean }>(assistantSession, "open_reply", { conversation_id: target.id });
-        if (!result?.queued) throw new Error("助手未响应");
-      } catch {
-        if (detailSession.isCurrent(token)) throw new Error("未能打开 AI 小窗，请更新微信助手并重新连接。");
-      }
-    });
-  };
-  const exportAction = useAsyncAction();
-
   const load = useCallback(async () => {
     const token = listRequest.start(); setLoading(true); setError(null);
     try { const data = await wechatApi.list({ limit: pageSize, offset: (page - 1) * pageSize, ...filters }); if (listRequest.isCurrent(token)) { setRows(data.items); setTotal(data.total); } }
@@ -130,15 +100,13 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
     finally { if (listRequest.isCurrent(token)) setLoading(false); }
   }, [listRequest, page, pageSize, filters]);
   useEffect(() => { if (active) void load(); else listRequest.invalidate(); }, [active, load, listRequest]);
-  const loadMessages = useCallback(() => {
-    if (!active || !target) return;
-    const { token, signal } = messageRequest.startRead(); setMessageLoading(true); setMessageError(null); setMessages([]);
-    void wechatApi.messages(target.id, { limit: messageSize, offset: (messagePage - 1) * messageSize, order: "desc" }, signal).then((data) => {
-      if (messageRequest.isCurrent(token)) { setMessages(data.items); setMessageTotal(data.total); }
-    }).catch((err: unknown) => { if (messageRequest.isCurrent(token)) setMessageError(normalizeError(err)); })
-      .finally(() => { if (messageRequest.isCurrent(token)) setMessageLoading(false); });
-  }, [active, messageRequest, target?.id, messagePage, messageSize]);
-  useEffect(() => { loadMessages(); return messageRequest.invalidate; }, [loadMessages, messageRequest]);
+  const {
+    followupDirty, setFollowupDirty, followupPendingRef, followupPending, setFollowupPending,
+    customerSearch, options, knownCustomers, setKnownCustomers, customerIds, setCustomerIds,
+    customerError, setCustomerError, knownCustomersRequest, selectedCustomerIds, associationDirty,
+    detailSession, action, chatErrorRef, replyAction, openReply, exportAction, save, exportChat,
+    exportAnalyses
+  } = useConversationActions(active, canReadCustomers, target, setTarget, assistantSession, load);
   const open = (row: WechatConversation) => {
     setFollowupDirty(false);
     const token = knownCustomersRequest.start(); action.clearError(); replyAction.clearError(); exportAction.clearError(); setCustomerError(""); setKnownCustomers([]); setCustomerIds(row.customer_ids); setSelectedIds([]); setMessagePage(1); setMessageTotal(0); setMessages([]); setMessageError(null); setTarget(row);
@@ -158,23 +126,6 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
     }
   });
   const close = () => { if (replyAction.isPending() || action.isPending() || exportAction.isPending() || followupPendingRef.current) return; knownCustomersRequest.invalidate(); detailSession.invalidate(); messageRequest.invalidate(); setTarget(null); setChatFullscreen(false); };
-  const save = async () => {
-    if (!canReadCustomers || !target?.can_manage || followupPendingRef.current || followupDirty) return;
-    const id = target.id; const token = detailSession.current();
-    await action.run(async () => { const result = await wechatApi.linkCustomers(id, customerIds, target.customer_ids); if (detailSession.isCurrent(token)) { setCustomerIds(result.customer_ids); setTarget({ ...target, customer_ids: result.customer_ids }); await load(); } });
-  };
-
-  const exportChat = async () => {
-    if (!target) return;
-    const id = target.id; const token = detailSession.current();
-    await exportAction.run(async () => { const blob = await wechatApi.exportConversation(id); if (detailSession.isCurrent(token)) downloadBlob(blob, `微信聊天-${id}.json`); });
-  };
-  const exportAnalyses = async () => {
-    if (!target) return;
-    const id = target.id; const token = detailSession.current();
-    await exportAction.run(async () => { const blob = await wechatApi.exportAnalyses(id); if (detailSession.isCurrent(token)) downloadBlob(blob, `微信分析-${id}.json`); });
-  };
-
   const chatBusy = action.pending || followupPending || replyAction.pending || exportAction.pending;
   const selectedMessageIds = useMemo(() => new Set(selectedIds), [selectedIds]);
 

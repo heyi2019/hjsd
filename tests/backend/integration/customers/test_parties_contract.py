@@ -116,6 +116,7 @@ def test_customer_list_summary_and_export_use_same_filters(seeded_client, header
     from app.customers.profiles import customers_router
 
     seen = []
+    from app.customers.profiles import customer_export
     original_list = customers_router.parties_list_customers
     original_summary = customers_router.parties_summarize_customers
     def list_spy(db, **kwargs):
@@ -125,6 +126,7 @@ def test_customer_list_summary_and_export_use_same_filters(seeded_client, header
         seen.append(kwargs.copy())
         return original_summary(db, **kwargs)
     monkeypatch.setattr(customers_router, "parties_list_customers", list_spy)
+    monkeypatch.setattr(customer_export, "parties_list_customers", list_spy)
     monkeypatch.setattr(customers_router, "parties_summarize_customers", summary_spy)
     params = {
         "keyword": "example", "status": "ACTIVE", "created_by": ["admin", "other"],

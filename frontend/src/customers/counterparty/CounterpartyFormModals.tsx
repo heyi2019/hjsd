@@ -1,21 +1,17 @@
-import { usePartyCreateKey } from "@/shared/forms/party-input/usePartyCreateKey";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { PartyContactFields } from "../shared/PartyContactFields";
-import { partyContactsFromForm, partyContactInitialValues } from "../shared/partyContacts";
+import { partyContactInitialValues } from "../shared/partyContacts";
 import { ContactsOutlined, EditOutlined, TeamOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
-import { useEffect, useId, useRef } from "react";
-import { counterpartiesApi } from "../../shared/api/counterparties.api";
+import { useId } from "react";
 import type { Counterparty } from "../../shared/api/types/customers";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
-import { useRequestSession } from "../../shared/hooks/useLatestRequest";
-import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useOptionSet, useOptionSetResource, useOptionSetWithHistory } from "../../shared/lib/optionSets";
 import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
-import { appMessage } from "../../shared/ui/appFeedback";
-import { collectExtras } from "../shared/customer-form-extra";
+
+import { useCounterpartyForm } from "./useCounterpartyForm";
 
 export function CounterpartyFormModals({
   open, editTarget, fieldConfigResource, counterpartyTypeOptions, listError,
@@ -46,74 +42,9 @@ export function CounterpartyFormModals({
   const { labels } = useOrderFormSectionLabels(open || editTarget ? "COUNTERPARTY" : undefined);
   const fieldDefs = Object.values(fieldConfig).filter((field) => field.is_custom);
   const activeExtraCount = fieldDefs.filter((field) => field.is_active && (field.section ?? "EXTRA") === "EXTRA").length;
-  const write = useAsyncAction();
-  const session = useRequestSession(open ? "create" : editTarget?.id);
-  const [form] = Form.useForm();
-  const [editForm] = Form.useForm();
-  const createInitialized = useRef(false);
-  useEffect(() => {
-    if (!open) { createInitialized.current = false; return; }
-    if (createInitialized.current || !counterpartyTypeOptions) return;
-    createInitialized.current = true;
-    const selected = counterpartyTypeOptions.find((item) => item.is_default && !item.disabled)
-      ?? counterpartyTypeOptions.find((item) => item.value === "PEER" && !item.disabled);
-    form.setFieldValue("type", selected?.value);
-  }, [open, counterpartyTypeOptions, form]);
-  useEffect(() => {
-    if (open || editTarget) write.clearError();
-  }, [open, editTarget, write.clearError]);
-
-  const collectCounterpartyExtras = (values: Record<string, unknown>, includeEmpty = false) => {
-    const formExtra = values.form_extra;
-    const nestedValues = formExtra && typeof formExtra === "object" && !Array.isArray(formExtra)
-      ? formExtra as Record<string, unknown>
-      : {};
-    return collectExtras(nestedValues, fieldDefs, { includeEmpty });
-  };
-
-  const createKey = usePartyCreateKey();
-  const submit = async (values: Record<string, unknown>) => {
-    if (!fieldConfigReady) return;
-    const token = session.current();
-    await write.run(async () => {
-      const payload = {
-        display_name: values.display_name as string,
-        type: values.type as string,
-        ...partyContactsFromForm(values),
-        source: (values.source as string) || null,
-        note: (values.note as string) || null,
-        extra_values: collectCounterpartyExtras(values),
-      };
-      await counterpartiesApi.create(payload, createKey(token, payload));
-      if (!session.isCurrent(token)) return;
-      appMessage.success("合作方已建档");
-      onCloseCreate();
-      form.resetFields();
-      await onSaved();
-    });
-  };
-
-  const submitEdit = async (values: Record<string, unknown>) => {
-    if (!editTarget || !fieldConfigReady) return;
-    const token = session.current();
-    await write.run(async () => {
-      await counterpartiesApi.patch(editTarget.id, {
-        expected_revision: editTarget.revision,
-        display_name: values.display_name as string,
-        type: values.type as string,
-        ...partyContactsFromForm(values),
-        source: (values.source as string) || null,
-        note: (values.note as string) || null,
-        extra_values: collectCounterpartyExtras(values, true),
-      });
-      if (!session.isCurrent(token)) return;
-      appMessage.success("合作方已更新");
-      onCloseEdit();
-      editForm.resetFields();
-      await onSaved();
-    });
-  };
-
+  const { write, form, editForm, submit, submitEdit } = useCounterpartyForm({
+    open, editTarget, counterpartyTypeOptions, fieldConfigResource, onCloseCreate, onCloseEdit, onSaved,
+  });
   const createAction = (
     <PermissionButton permission="counterparty.create" type="primary" className={mobile ? "h5-form-submit" : undefined} htmlType="submit" form={createFormId} loading={write.pending} disabled={listError || !counterpartyTypeOptions || !fieldConfigReady}>
       建档

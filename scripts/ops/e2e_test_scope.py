@@ -140,6 +140,16 @@ AUDIT_RECOVERY_SPEC = "tests/e2e/settings/audit-recovery.spec.ts"
 NAVIGATION_SPEC = "tests/e2e/system/navigation-leaves.spec.ts"
 CUSTOMER_FOLLOWUP_SPEC = "tests/e2e/customers/customer-followup.spec.ts"
 CUSTOMER_LIST_SPECS = (*WECHAT_SPECS, VISUAL_SPEC, NAVIGATION_SPEC)
+LEAD_API_SPECS = (*CUSTOMER_LIST_SPECS, CUSTOMER_FOLLOWUP_SPEC, MODAL_WORKFLOWS, H5_MODAL_SELECT,
+                  ROLE_PERMISSIONS_SPEC, *ORDER_SPECS)
+PARTY_API_SPECS = (*LEAD_API_SPECS, *FINANCE_SPECS, FUND_ACTIONS_SPEC, MODAL_SETTINGS,
+                   "tests/e2e/business/ledger-entry-scope.spec.ts")
+CUSTOMER_API_FILES = {
+    "frontend/src/shared/api/customers.api.ts": PARTY_API_SPECS,
+    "frontend/src/shared/api/counterparties.api.ts": PARTY_API_SPECS,
+    "frontend/src/shared/api/partyRequests.ts": PARTY_API_SPECS,
+    "frontend/src/shared/api/leads.api.ts": LEAD_API_SPECS,
+}
 CASHFLOW_SPECS = (*FINANCE_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts", VISUAL_SPEC)
 REPORT_SPECS = (VISUAL_SPEC, NAVIGATION_SPEC)
 # 两张明细报表还被订单、资金写入流程用来核对结果。
@@ -269,6 +279,8 @@ SOURCE_FILES = {
     "backend/app/operations/reports/monthly_pnl.py": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
     "backend/app/operations/data_center.py": (*REPORT_SPECS, ANALYSIS_DETAILS_SPEC),
     "backend/app/business/shared/recovered_sale.py": (*FINANCE_SPECS, *ORDER_SPECS),
+    **CUSTOMER_API_FILES,
+    "frontend/src/customers/counterparty/useCounterpartyForm.ts": (*CUSTOMER_LIST_SPECS, CUSTOMER_FOLLOWUP_SPEC, H5_MODAL_SELECT),
     "frontend/src/customers/CustomersPage.tsx": (*CUSTOMER_LIST_SPECS, CUSTOMER_FOLLOWUP_SPEC),
     "frontend/src/customers/CustomersPage.css": CUSTOMER_LIST_SPECS,
     "frontend/src/customers/shared/PartyDetailDrawer.tsx": CUSTOMER_LIST_SPECS,
@@ -360,7 +372,7 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
         parts = PurePosixPath(path).parts
         if not path or path.startswith("/") or ".." in parts or any(ch in path for ch in "\r\n\x00"):
             return "all", []
-        if path in SHARED or path.startswith(SHARED_PREFIXES):
+        if path in SHARED or (path.startswith(SHARED_PREFIXES) and path not in CUSTOMER_API_FILES):
             return "all", []
         if path in {"frontend/playwright.mock.config.ts", "frontend/scripts/testing/mock-build.mjs", "tests/e2e/support/ui-data.ts", "tests/e2e/support/ui-mock.ts"} or (
             path.startswith("tests/fixtures/shared/ui/") and path.endswith(".json")

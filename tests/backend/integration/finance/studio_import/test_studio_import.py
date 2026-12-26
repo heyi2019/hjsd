@@ -2,10 +2,13 @@
 from decimal import Decimal
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import select
 
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
+
+pytestmark = pytest.mark.db
 
 
 def _studio_import_file(client, db, headers, rows):

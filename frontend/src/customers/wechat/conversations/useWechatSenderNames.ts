@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { WechatConversation, WechatMessage } from "../../../shared/api/wechat.api";
-import type { CollectorSenderNames } from "../sync/WechatCollectorControls";
+import type { CollectorSenderNames } from "../sync/useCollectorSession";
 
 function isInternalSender(sender: string) {
   return /^wxid_[A-Za-z0-9]+$/.test(sender) || /^ww[A-Za-z0-9_]*@qy_[a-z]+$/i.test(sender);

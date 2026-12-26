@@ -502,7 +502,8 @@ def test_lead_assignment_respects_recipient_actual_team_and_modules(seeded_db):
 @pytest.mark.parametrize("action", ["claim", "assign"])
 def test_lead_assignment_cannot_race_employee_deactivation(concurrent_customer_factory, action):
     from app.core.security import CurrentUser
-    from app.customers.leads.leads_writes import claim_lead, update_lead
+    from app.customers.leads.leads_writes import update_lead
+    from app.customers.leads.lead_assignment import claim_lead
 
     factory = concurrent_customer_factory
     with factory() as db:
@@ -530,7 +531,7 @@ def test_lead_assignment_cannot_race_employee_deactivation(concurrent_customer_f
 
 
 def test_claim_rechecks_employee_scope_after_authorization(seeded_db):
-    from app.customers.leads.leads_writes import claim_lead
+    from app.customers.leads.lead_assignment import claim_lead
     from app.settings.auth.session import current_for_account
     from app.settings.users.members.writes import update_user
 
@@ -1363,7 +1364,7 @@ def test_cross_customer_conversion_needs_explicit_confirmation(seeded_client, se
 
 def test_concurrent_lead_claim_has_single_winner(concurrent_customer_factory):
     from app.core.security import CurrentUser
-    from app.customers.leads.leads_writes import claim_lead
+    from app.customers.leads.lead_assignment import claim_lead
 
     factory = concurrent_customer_factory
     with factory() as db:

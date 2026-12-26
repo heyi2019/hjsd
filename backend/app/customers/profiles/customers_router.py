@@ -7,18 +7,14 @@ from __future__ import annotations
 from datetime import date
 
 from app.core.write_revision import check_revision
-from app.shared.idempotency import reserve_idempotency
 from fastapi import APIRouter, Header, Depends, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.customers.list_profit import list_profits
 from app.customers.profiles.customer_schemas import CustomerListOut
-from app.domain.parties import Customer, OrderCustomerRole
-from app.domain.trade_models.order import Order
+from app.domain.parties import Customer
 
 from app.core.actor import actor_name as _actor
-from app.shared.audit import record_audit
 from app.core.database import get_db
 from app.core.errors import Validation
 from app.customers.shared.access import limit_customer_access
@@ -32,19 +28,12 @@ from app.core.security import (
     CurrentUser,
 )
 from app.settings.auth.session import require_permissions
-from app.domain.enums import AuditAction
-from app.settings.lists.export import build_list_csv
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
 from app.customers.profiles.customer_schemas import CustomerCreate, CustomerDetailOut, CustomerOptionOut, CustomerOut, CustomerPickerOptionOut, CustomerStatusUpdate, CustomerSummaryOut, CustomerUpdate, CustomerWithCandidates, MergeRequest
 from app.customers._common import party_contact_hint, to_customer_out
-from app.shared.user_identity import actor_display_names
 from app.shared.scope import owner_scope_filter
 from app.customers._filters import customer_filters
-from app.customers.profiles.customer_detail import get_customer_activity_summary
-from app.customers.profiles.customer_merge import (
-    duplicate_candidates,
-    merge_customers as parties_merge_customers,
-)
+from app.customers.profiles.customer_merge import merge_customers as parties_merge_customers
 from app.customers.profiles.customer_ops.queries import (
     count_customers,
     get_customer as parties_get_customer,
@@ -52,8 +41,11 @@ from app.customers.profiles.customer_ops.queries import (
     list_customers as parties_list_customers,
     summarize_customers as parties_summarize_customers,
 )
-from app.customers.profiles.customer_ops.writes import create_customer as parties_create_customer, set_customer_status, update_customer as parties_update_customer
+from app.customers.profiles.customer_ops.writes import set_customer_status, update_customer as parties_update_customer
 from app.customers.profiles.customer_detail import get_customer_detail as parties_get_customer_detail
+from .customer_registration import register_customer
+from .customer_output import customer_output, customer_list_rows
+from .customer_export import export_customer_rows
 
 router = APIRouter(tags=["CUS-01 客户与合作方"])
 
@@ -62,28 +54,6 @@ create_customers = require_permissions(PERM_CUSTOMER_CREATE)
 update_customers = require_permissions(PERM_CUSTOMER_UPDATE)
 merge_customers = require_permissions(PERM_CUSTOMER_MERGE)
 export_customers = require_permissions(PERM_CUSTOMER_READ, PERM_CUSTOMER_EXPORT)
-
-def _customer_output(db: Session, customer: Customer, user: CurrentUser) -> dict:
-    row = _customer_rows(db, [customer], user)[0]
-    uids = get_customer_wechat_uids(db, [customer.id], user)
-    return {**row, "wechat_uids": uids.get(customer.id, [])}
-
-
-def _customer_rows(db: Session, customers, user: CurrentUser) -> list[dict]:
-    activity = get_customer_activity_summary(db, [item.id for item in customers], user=user) if user.has(PERM_CUSTOMER_READ) else {}
-    names = actor_display_names(db, [item.created_by for item in customers if item.created_by])
-    return [to_customer_out(item, activity_summary=activity.get(item.id), creator_names=names) for item in customers]
-
-
-def _customer_list_rows(db: Session, customers, user: CurrentUser) -> list[dict]:
-    """列表与导出共用同一可见订单范围和金额权限，受限金额保留为空。"""
-    links = select(OrderCustomerRole.customer_id, Order.id).join(
-        Order, Order.id == OrderCustomerRole.order_id
-    ).where(OrderCustomerRole.customer_id.in_([item.id for item in customers]))
-    profits = list_profits(db, links, user)
-    return [{**row, "cumulative_profit": profits.get(row["id"], 0)}
-            for row in _customer_rows(db, customers, user)]
-
 
 @router.get("/customers", response_model=PageOut[CustomerListOut])
 def list_customers(
@@ -103,7 +73,7 @@ def list_customers(
     return PageOut(
         items=[
             {**row, "wechat_uids": uids.get(row["id"], [])}
-            for row in _customer_list_rows(db, customers, user)
+            for row in customer_list_rows(db, customers, user)
         ],
         total=count_customers(db, **filters, user=user),
         limit=limit,
@@ -168,23 +138,7 @@ def export_customers_csv(
 ) -> Response:
     """客户按可见列导出 CSV：同 /customers 筛选口径。"""
     limit_customer_access(user, "export", 30)
-    customers = parties_list_customers(
-        db, **filters, user=user, limit=None, offset=0, sort_desc=sort_desc
-    )
-    rows = _customer_list_rows(db, customers, user)
-    csv_text, meta = build_list_csv(db, "CUSTOMER", rows, readable_values=True)
-    record_audit(
-        db,
-        action=AuditAction.LIST_EXPORT,
-        entity_type="list_export",
-        entity_id="CUSTOMER",
-        actor=user.username,
-        after={
-            "rows": meta["row_count"],
-            "column_count": meta["column_count"],
-            "truncated": meta["truncated"],
-        },
-    )
+    csv_text = export_customer_rows(db, filters, sort_desc, user)
     return file_response(csv_text, f"客户-{date.today().isoformat()}.csv", CSV_MEDIA_TYPE)
 
 
@@ -197,45 +151,7 @@ def create_customer(
     user: CurrentUser = create_customers,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ) -> CustomerWithCandidates:
-    record = replay = None
-    if idempotency_key:
-        record, replay = reserve_idempotency(db, user_id=user.id, scope="customers/create",
-                                             key=idempotency_key, payload=payload)
-    if replay is not None:
-        customer = parties_get_customer(db, replay["id"], user)
-    else:
-        customer = parties_create_customer(
-            db,
-            display_name=payload.display_name,
-            actor=_actor(user),
-            contact_name=payload.contact_name,
-            phone=payload.phone,
-            wechat=payload.wechat,
-            qq=payload.qq,
-            source=payload.source,
-            owner_id=(
-                user.id
-                if not user.is_admin and user.owner_scope != "ALL"
-                else payload.owner_id
-            ),
-            tags=payload.tags,
-            note=payload.note,
-            extra_values=payload.extra_values,
-        )
-        if record is not None:
-            record.response = {"id": customer.id}
-    candidates = duplicate_candidates(
-        db,
-        phone=payload.phone,
-        wechat=payload.wechat,
-        qq=payload.qq,
-        exclude_customer_id=customer.id,
-        user=user,
-    )
-    return CustomerWithCandidates(
-        customer=_customer_output(db, customer, user),
-        duplicate_candidates=candidates,
-    )
+    return register_customer(db, payload, user, idempotency_key)
 
 
 @router.get("/customers/{customer_id}", response_model=CustomerOut)
@@ -246,7 +162,7 @@ def get_customer(
 ) -> CustomerOut:
     limit_customer_access(user, "read", 300)
     customer = parties_get_customer(db, customer_id, user)
-    return _customer_output(db, customer, user)
+    return customer_output(db, customer, user)
 
 
 @router.get("/customers/{customer_id}/detail", response_model=CustomerDetailOut)
@@ -258,7 +174,7 @@ def get_customer_detail(
     limit_customer_access(user, "read", 300)
     customer = parties_get_customer(db, customer_id, user)
     return CustomerDetailOut(
-        customer=_customer_output(db, customer, user),
+        customer=customer_output(db, customer, user),
         **parties_get_customer_detail(db, customer_id, user),
     )
 
@@ -271,7 +187,7 @@ def update_customer(
     user: CurrentUser = update_customers,
 ) -> CustomerOut:
     current = parties_get_customer(db, customer_id, user, for_update=True)
-    check_revision(payload.expected_revision, CustomerOut.model_validate(_customer_output(db, current, user)).revision, "客户资料")
+    check_revision(payload.expected_revision, CustomerOut.model_validate(customer_output(db, current, user)).revision, "客户资料")
     customer = parties_update_customer(
         db,
         customer_id,
@@ -279,7 +195,7 @@ def update_customer(
         user=user,
         **payload.model_dump(exclude_unset=True, exclude={"expected_revision"}),
     )
-    return _customer_output(db, customer, user)
+    return customer_output(db, customer, user)
 
 
 @router.patch("/customers/{customer_id}/status", response_model=CustomerOut)
@@ -299,7 +215,7 @@ def update_customer_status(
         user=user,
         extra_values=payload.extra_values,
     )
-    return _customer_output(db, customer, user)
+    return customer_output(db, customer, user)
 
 
 @router.post("/customers/{customer_id}/merge", response_model=CustomerOut)
@@ -318,4 +234,4 @@ def merge_customer(
         actor=_actor(user),
         user=user,
     )
-    return _customer_output(db, target, user)
+    return customer_output(db, target, user)

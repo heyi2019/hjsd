@@ -27,7 +27,7 @@ import { Alert, Button, Dropdown, Space, Typography } from "antd";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Dayjs } from "dayjs";
 import type { Installment, InstallmentOperationOperator, Schedule } from "../../shared/api/types/installments";
 import { formatDateTimeMinute } from "../../shared/lib/format";
@@ -53,13 +53,11 @@ function ContractTable({
   reloadKey,
   active,
   initialStatus,
-  overdueAction,
 }: {
   contractType: string;
   reloadKey: number;
   active: boolean;
   initialStatus?: string;
-  overdueAction?: ReactNode;
 }) {
   const mobile = useH5Viewport();
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
@@ -355,7 +353,7 @@ function ContractTable({
       <ErrorBanner error={employeeError ? { ...employeeError, message: `员工目录加载失败：${employeeError.message}` } : null} onRetry={() => { void reloadEmployees().catch(() => undefined); }} />
       <ErrorBanner error={totalsError ? { ...totalsError, message: `合计加载失败：${totalsError.message}` } : null} onRetry={() => void load()} />
 
-      {mobile ? <ListPanelCard title="分期与回款" createAction={overdueAction}
+      {mobile ? <ListPanelCard title="分期与回款"
         activeFilterCount={Number(Boolean(status))} filterClassName="business-ledger-filters"
         primaryControl={search} periodControl={datePicker} sortAction={sort}
         exportAction={exportAction} stats={<>{filterTag}{stats}</>}>{table}</ListPanelCard>
@@ -403,8 +401,7 @@ function ContractTable({
   );
 }
 
-export function InstallmentsPanel({ refreshKey = 0, initialStatus, active = true, overdueAction }: { refreshKey?: number; initialStatus?: string; active?: boolean; overdueAction?: ReactNode }) {
-  // refreshKey：外部建单/标记逾期生成新合约后由上层递增，触发合约列表重拉。
-  return <ContractTable contractType="STOCK_SALE" reloadKey={refreshKey} initialStatus={initialStatus === "PENDING" ? "ACTIVE" : initialStatus} active={active} overdueAction={overdueAction} />;
+export function InstallmentsPanel({ refreshKey = 0, initialStatus, active = true }: { refreshKey?: number; initialStatus?: string; active?: boolean }) {
+  return <ContractTable contractType="STOCK_SALE" reloadKey={refreshKey} initialStatus={initialStatus === "PENDING" ? "ACTIVE" : initialStatus} active={active} />;
 }
 

@@ -445,7 +445,7 @@ class TestInstallmentsApi:
         }
 
 
-    def test_scoped_user_mark_overdue_only_updates_visible_orders(
+    def test_scoped_user_overdue_filter_only_reads_visible_orders(
         self, seeded_client, seeded_db
     ):
         own_order = _order(seeded_db, owner_id=9)
@@ -463,14 +463,9 @@ class TestInstallmentsApi:
         )
         scoped_headers = {"Authorization": f"Bearer {build_access_token(user)}"}
 
-        response = seeded_client.post(
-            "/api/installments/mark-overdue",
-            params={"as_of": TODAY.isoformat()},
-            headers=scoped_headers,
-        )
-
+        response = seeded_client.get("/api/installments", params={"status": "OVERDUE"}, headers=scoped_headers)
         assert response.status_code == 200, response.text
-        assert response.json()["marked"] == 1
+        assert [item["id"] for item in response.json()["items"]] == [own_contract.id]
 
         own_schedule = seeded_db.scalar(
             select(InstallmentSchedule).where(
@@ -484,7 +479,7 @@ class TestInstallmentsApi:
                 InstallmentSchedule.period_no == 1,
             )
         )
-        assert own_schedule.status == ScheduleStatus.OVERDUE.value
+        assert own_schedule.status == ScheduleStatus.PENDING.value
         assert foreign_schedule.status == ScheduleStatus.PENDING.value
 
 

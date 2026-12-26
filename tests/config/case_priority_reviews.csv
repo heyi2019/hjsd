@@ -451,7 +451,7 @@ IT-B08-2001,3a52198f955ef90896e5,P1,分期合约与期次状态
 IT-B08-2002,d95cbcf1cd7a2e9d00fa,P1,分期合约与期次状态
 IT-B08-2004,06d5e1073afa2a49f124,P1,分期合约与期次状态
 IT-B08-2028,264440a48b0a1bd10c29,P1,订单与分期流程
-IT-B08-2031,8766cc70eea6d2c6f6c3,P0,回收再售的实际归期及订单与库存状态一致性
+IT-B08-2031,2f1c0c4bea81d750b7f2,P0,回收再售的实际归期及订单与库存状态一致性
 IT-B08-2034,2fd8ad33d2e711795936,P0,订单与库存状态一致性
 IT-B08-2035,e0c3f4a95c9d7e1debdf,P1,分期合约与期次状态
 IT-B08-2045,0eca78d0c8b23a82593c,P1,分期合约与期次状态
@@ -465,11 +465,11 @@ IT-B08-2101,e6270b4be78cc262abda,P2,批量查询与性能
 IT-B08-2102,ba5bc744985dc522d90c,P2,搜索分页和排序
 IT-B08-2103,e286fb95d22542f62782,P1,业务状态、编辑保存、异常恢复、字段配置或操作可用性的主流程，不以控件名称代替资金断言；核对：test_payment_requires_fields_triggered_by_selected_pool
 IT-B08-2115,dabeb54877b06e203cb9,P1,业务状态、编辑保存、异常恢复、字段配置或操作可用性的主流程，不以控件名称代替资金断言；核对：TestMarkOverdue::test_overdue_contract_can_default_without_manual_marking
-IT-B08-2121,7ae9d515f7ac58dfc6fd,P1,分期合约与期次状态
+IT-B08-2121,2c1243bbf54797f400f0,P1,分期合约与期次状态
 IT-B08-2140,e4fd072c3e7bf31864bb,P1,订单与分期流程
 IT-B08-2141,5373592891440fac4d2e,P2,加载体验与请求复用
 IT-B08-2143,cd6a2ffee2e1554593e1,P1,订单与分期流程
-IT-B08-2153,e86b9596b934b3602885,P2,加载体验与请求复用
+IT-B08-2153,e2e77f36e3e23c4db909,P2,加载体验与请求复用
 IT-B08-2170,4360b6b4bb1ed5f3e549,P1,订单与分期流程
 IT-B08-2172,49ff8e2e6a5a4add6460,P1,订单与分期流程
 IT-B08-2173,140a8acccfcab6459340,P2,加载体验与请求复用

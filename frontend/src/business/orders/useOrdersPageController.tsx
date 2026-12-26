@@ -105,7 +105,6 @@ export function useOrdersPageController(params: {
   }, [active, actionModals.allocationOpen, actionModals.actionOrder?.id, initialAllocationOrderId, initialAllocationNotificationId]);
 
   const [inventoryRefreshKey, setInventoryRefreshKey] = useState(0);
-  const [installmentRefreshKey, setInstallmentRefreshKey] = useState(0);
 
 
   // —— 台账列定义域：纯展示配置 + 点击转发 ——
@@ -148,13 +147,11 @@ export function useOrdersPageController(params: {
   return {
     activeTab,
     allowedTabs,
-    installmentRefreshKey,
     inventoryRefreshKey,
     ledger: { list, editor: { ...inlineEdit, editorRegion, detailTriggerId, openLedgerEditor: openFromDetail }, ...ledgerColumns, operatorUsername: username },
     modals,
     setActiveTab,
     setCreateType: changeCreateType,
-    setInstallmentRefreshKey,
   };
 }
 

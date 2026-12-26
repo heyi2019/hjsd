@@ -22,7 +22,7 @@ from app.domain.enums import (
 )
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
-from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
 from app.finance.rebates.rebate_create import create_rebate
 from app.shared.orders.installment_amounts import total_receivable
@@ -217,7 +217,7 @@ class TestHsStockSale:
         assert seeded_db.get(type(account), account.id).updated_by == "admin"
 
 
-    def test_overdue_marking(self, seeded_db, seeded_client, headers):
+    def test_overdue_schedules_are_computed_on_read(self, seeded_db, seeded_client, headers):
         account = _account(seeded_db, "hs-acc2")
         seeded_db.commit()
         order = create_order(
@@ -240,19 +240,11 @@ class TestHsStockSale:
             actor="pytest",
         )
         seeded_db.commit()
-        response = seeded_client.post(
-            "/api/installments/mark-overdue", params={"as_of": TODAY.isoformat()}, headers=headers,
-        )
+        response = seeded_client.get(f"/api/installments/{contract.id}/schedules", headers=headers)
         assert response.status_code == 200, response.text
-        assert response.json()["marked"] == 2
-        seeded_db.expire_all()
-        overdue = seeded_db.scalars(
-            select(InstallmentSchedule).where(
-                InstallmentSchedule.installment_id == contract.id,
-                InstallmentSchedule.status == ScheduleStatus.OVERDUE.value,
-            )
-        ).all()
-        assert sorted(row.period_no for row in overdue) == [1, 2]
+        overdue = [row for row in response.json() if row["display_status"] == ScheduleStatus.OVERDUE.value]
+        assert [row["period_no"] for row in overdue] == [1, 2]
+        assert all(row["status"] == ScheduleStatus.PENDING.value for row in overdue)
 
 
 class TestRebate:

@@ -218,12 +218,6 @@ class TestInstallmentsApi:
             headers={**headers, "Idempotency-Key": uuid4().hex},
         )
         assert overdue_paid.status_code == 200, overdue_paid.text
-        marked = seeded_client.post(
-            "/api/installments/mark-overdue",
-            params={"as_of": TODAY.isoformat()},
-            headers=headers,
-        )
-        assert marked.status_code == 200, marked.text
         defaulted = seeded_client.post(
             f"/api/installments/{overdue_contract.id}/default",
             json={"reason": "超过约定期限"},
@@ -519,3 +513,42 @@ def test_settlement_and_delivery_reconcile_before_posting(seeded_db, seeded_clie
     assert set(db.scalars(flows)) == before
     assert not db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == item.order_id, OrderEvent.event_type == "DELIVER"))
     assert not db.scalar(select(AuditLog.id).where(AuditLog.entity_id == item.inst_no, AuditLog.action == "INSTALLMENT_EARLY_SETTLE"))
+
+
+@pytest.mark.parametrize("action", ["payments", "recover"])
+def test_misaligned_payment_period_blocks_collection_and_recovery(seeded_db, seeded_client, headers, action):
+    """合约总额对齐但分笔收款归错期时，不能重复收本期或误判逾期后回收。"""
+    from integration.shared.installment_service_data import _account, _buy
+    from app.domain.trade_models.installment import Installment, InstallmentDisposition
+    from app.domain.trade_models.order import Order
+
+    db, client = seeded_db, seeded_client
+    order = _order(db, order_type="HS", account_id=_account(db, "misaligned-installment").id)
+    _buy(db, order.id, "70")
+    db.commit()
+    first_due = TODAY + timedelta(days=5)
+    result = client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "order_id": order.id, "principal": "100", "periods": 2, "per_period": "50",
+        "paid_on": TODAY.isoformat(), "first_due_on": first_due.isoformat(),
+    })
+    assert result.status_code == 201, result.text
+    item = db.get(Installment, result.json()["id"])
+    inst_pay(db, item.id, amount="50", period_no=1, paid_on=TODAY, pool_id=1, actor="pytest")
+    first, second = db.scalars(select(InstallmentSchedule).where(
+        InstallmentSchedule.installment_id == item.id, InstallmentSchedule.period_no > 0,
+    ).order_by(InstallmentSchedule.period_no))
+    first.received_amount, second.received_amount = second.received_amount, first.received_amount
+    first.received_on, second.received_on = second.received_on, first.received_on
+    first.status, second.status = second.status, first.status
+    db.commit()
+    day = (first_due + timedelta(days=1)).isoformat()
+    data = ({"amount": "50", "period_no": 1, "pool_id": 1, "paid_on": day} if action == "payments" else
+            {"recovery_cost": "30", "occurred_on": day, "note": "回收"})
+    before = set(db.scalars(select(Cashflow.id))), set(db.scalars(select(Order.id)))
+    response = client.post(f"/api/installments/{item.id}/{action}", json=data,
+                           headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert response.status_code == 422 and "期次" in response.text, response.text
+    db.rollback()
+    assert (first.received_amount, second.received_amount, item.paid_amount, item.bad_debt_amount) == (0, 50, 50, 0)
+    assert (set(db.scalars(select(Cashflow.id))), set(db.scalars(select(Order.id)))) == before
+    assert not db.scalar(select(InstallmentDisposition.id).where(InstallmentDisposition.installment_id == item.id))

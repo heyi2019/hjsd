@@ -464,7 +464,7 @@ def test_case_priority_follows_failure_impact_across_layers():
     assert case_priority("E2E-X-001", "B01", "回执丢失后重试只扣一次款", "retry") == "P0"
     assert case_priority("IT-X-006", "B08", "提前结清", "test_settle_early_collects_remaining") == "P0"
     for feature in ("SYS01", "B01", "D01", "E03", "SYS09"):
-        assert case_priority("IT-X-001", feature, "标记逾期失败时提示错误且允许重试", "retry") == "P1"
+        assert case_priority("IT-X-001", feature, "加载逾期合约失败时提示错误且允许重试", "retry") == "P1"
         assert case_priority("IT-X-002", feature, "取消：打开详情失败时提示错误", "detail") == "P2"
         assert case_priority("IT-X-003", feature, "手机提号订单提示缺失的供货方", "hint") == "P2"
         assert case_priority("IT-X-004", feature, "按钮颜色", "appearance") == "P3"

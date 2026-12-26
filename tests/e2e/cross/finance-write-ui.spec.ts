@@ -565,7 +565,7 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   for (const amount of ["20.00", "90.00", "130.00", "220.00"]) await expect(profit.getByRole("cell", { name: amount, exact: true })).toBeVisible();
 });
 
-test("提号分期逾期展期后收款交付，资金和利润按实收核算", { tag: "@core" }, async ({ page, request }) => {
+test("提号分期自动逾期并延期后收款交付，资金和利润按实收核算", { tag: "@core" }, async ({ page, browser, request }) => {
   const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
   const headers = { "X-Dev-User": "admin" };
   const suffix = Date.now();
@@ -578,6 +578,10 @@ test("提号分期逾期展期后收款交付，资金和利润按实收核算",
   const supplierResponse = await request.post(`${base}/counterparties`, { headers, data: { type: "PEER", display_name: `延期供货方-${suffix}`, source: "E2E" } });
   expect(supplierResponse.status()).toBe(201);
   const supplierRecord = await supplierResponse.json();
+  // 浏览器在历史业务日建单和售出，服务端始终使用真实日期判定逾期。
+  const saleTime = new Date(Date.now() - 3 * 86400000);
+  const due = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
+  await page.clock.setFixedTime(saleTime);
   await page.goto("/");
   await page.getByRole("button", { name: /^提号/ }).click();
   const create = page.getByRole("dialog");
@@ -608,32 +612,49 @@ test("提号分期逾期展期后收款交付，资金和利润按实收核算",
   await sale.getByLabel("首付金额").fill("50");
   await sale.getByLabel("分期期数").fill("1");
   await sale.getByLabel("每期金额").fill("150");
-  await sale.getByLabel("第 1 期到期日").fill("2020-01-01");
+  await sale.getByLabel("第 1 期到期日").fill(due);
   await sale.getByLabel("第 1 期到期日").press("Tab");
   const sold = page.waitForResponse(r => r.url().endsWith("/installments/stock-sale") && r.request().method() === "POST");
   await sale.getByRole("button", { name: "确认售出" }).click();
   const saleResponse = await sold;
   expect(saleResponse.status()).toBe(201);
   const installment = await saleResponse.json();
-  await page.goto("/#/business/collections");
+  await page.clock.setFixedTime(new Date());
+  await page.goto("/#/business/collections?filters=all");
   const row = page.locator(".ant-table-row").filter({ hasText: installment.inst_no });
-  const overdue = page.waitForResponse(r => r.url().includes("/installments/mark-overdue") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "标记逾期" }).click();
-  expect((await overdue).status()).toBe(200);
   await expect(row).toContainText("逾期");
+  await expect(page.getByRole("button", { name: /标记逾期/ })).toHaveCount(0);
+  const phone = await browser.newPage({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
+  try {
+    await phone.goto(page.url());
+    const metric = phone.getByRole("button", { name: /逾期合约/ });
+    await expect(metric).toBeVisible();
+    await expect(phone.getByRole("button", { name: /标记逾期/ })).toHaveCount(0);
+    const filtered = phone.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/installments" && url.searchParams.get("status") === "OVERDUE";
+    });
+    await metric.tap();
+    expect((await filtered).status()).toBe(200);
+    await expect(phone.getByRole("button", { name: new RegExp(installment.inst_no) })).toBeVisible();
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally {
+    await phone.close();
+  }
   await row.locator(".ant-table-row-expand-icon").click();
   const period = page.locator(".ant-table-expanded-row tr.ant-table-row").filter({ has: page.getByText("第 1 期", { exact: true }) });
   await period.getByRole("button", { name: "延期" }).click();
   const extend = page.getByRole("dialog", { name: "延期 · 第 1 期" });
   await extend.getByLabel(/(?:延期|展期)原因/).fill("客户申请调整还款日");
-  await extend.getByLabel("新到期日").fill("2020-01-01");
+  await extend.getByLabel("新到期日").fill(due);
   await extend.getByLabel("新到期日").press("Tab");
   await extend.getByRole("button", { name: "确认延期" }).click();
   await expect(extend.getByText("新到期日必须晚于原到期日")).toBeVisible();
   const schedules = await (await request.get(`${base}/installments/${installment.id}/schedules`, { headers })).json();
   const unchanged = schedules.find((schedule: { period_no: number }) => schedule.period_no === 1);
-  expect(unchanged.due_on).toBe("2020-01-01");
-  expect(unchanged.status).toBe("OVERDUE");
+  expect(unchanged.due_on).toBe(due);
+  expect(unchanged.status).toBe("PENDING");
+  expect(unchanged.display_status).toBe("OVERDUE");
   const before = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
   expect(before.items).toHaveLength(2);
   await extend.getByLabel("新到期日").fill("2099-01-01");

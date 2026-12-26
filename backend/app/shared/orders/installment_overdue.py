@@ -15,7 +15,7 @@ COLLECTIBLE_STATUSES = (
 )
 
 
-# 违约仍可追偿，但不能被常规逾期标记或还款中状态覆盖。
+# 违约仍可追偿，但不能被常规逾期状态或还款中状态覆盖。
 FOLLOWUP_STATUSES = (*COLLECTIBLE_STATUSES, InstallmentStatus.DEFAULTED.value)
 
 

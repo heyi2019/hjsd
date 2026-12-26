@@ -26,6 +26,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
 from app.shared.business_numbering import event_no as next_event_no
 from app.shared.orders.order_access import get_order
+from app.shared.orders.installment_customers import customer_snapshot
 
 from .delivery import post_delivery
 from .events_form import _build_event_form_context, _build_event_form_extra
@@ -255,7 +256,7 @@ def post_event(
             "amount": str(funding.amount),
             "pool_id": event.pool_id,
             "flow_no": flow.flow_no if flow is not None else None,
-            **({"customer_ids": [field_context["sale_customer_link"]] if field_context.get("sale_customer_link") else []}
+            **(customer_snapshot([(field_context["sale_customer_link"], "BUYER")] if field_context.get("sale_customer_link") else [])
                if event_type == EventType.SELL.value and not installment_sale else {}),
             **({"historical_sale_at": historical_sale_at.isoformat()} if historical_sale_at else {}),
         },

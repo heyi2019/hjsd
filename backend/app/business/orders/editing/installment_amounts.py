@@ -7,14 +7,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.business.shared.installment_dates import validate_recovery_overdue
+from app.business.shared.installment_payments import checked_payment_links, checked_schedule
 from app.business.shared.installment_reopen import last_reopened_id, retire_settlement_actions
+from app.business.shared.installment_sale_dates import termination_days
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.core.errors import Validation
-from app.domain.foundation import BusinessOperationOperator
 from app.domain.trade_models.cashflow import Cashflow
-from app.domain.trade_models.installment import (
-    Installment, InstallmentDisposition, InstallmentSchedule,
-)
+from app.domain.trade_models.installment import Installment, InstallmentDisposition
 from app.domain.trade_models.order import Order
 from app.shared.audit import record_audit
 from app.shared.orders.installment_amounts import total_receivable
@@ -30,11 +29,8 @@ def sync_installment_amounts(db: Session, order: Order, number: str, flows: list
         raise Validation("分期合约与订单不匹配")
     payments = [f for f in flows if f.category == "INSTALLMENT_PAYMENT"]
     if contract.status == "CANCELLED" and not any(f.category == "REFUND" for f in flows):
-        cancelled_at = db.scalar(select(BusinessOperationOperator.occurred_at).where(
-            BusinessOperationOperator.entity_type == "installment", BusinessOperationOperator.entity_id == number,
-            BusinessOperationOperator.operation_key == "CANCEL",
-        ))
-        if cancelled_at and any(flow.occurred_on > cancelled_at.date() for flow in payments):
+        cancelled_on = termination_days(db, [contract]).get(number)
+        if cancelled_on and any(flow.occurred_on > cancelled_on for flow in payments):
             raise Validation("分期终止日期不能早于已登记的收款日期")
     refunds = [f for f in flows if f.category == "REFUND"]
     if (any(f.direction != "IN" for f in payments) or any(f.direction != "OUT" for f in refunds)
@@ -47,49 +43,28 @@ def sync_installment_amounts(db: Session, order: Order, number: str, flows: list
         raise Validation("分期退款日期不能早于收款日期")
     if refund > paid:
         raise Validation("退款金额不能超过已收款金额")
-    periods = db.scalars(select(InstallmentSchedule).where(
-        InstallmentSchedule.installment_id == contract.id,
-    ).order_by(InstallmentSchedule.id).with_for_update().execution_options(populate_existing=True)).all()
-    if sum(p.received_amount for p in periods) != contract.paid_amount:
-        raise Validation("期次实收与合约累计不一致")
-    operations = db.scalars(select(BusinessOperationOperator).where(
-        BusinessOperationOperator.entity_type == "installment", BusinessOperationOperator.entity_id == number,
-        BusinessOperationOperator.operation_key.like("PAY:%"),
-    ).with_for_update().execution_options(populate_existing=True)).all()
-    links = defaultdict(list)
-    by_flow = {}
+    periods = checked_schedule(db, contract)
+    amounts = {f.flow_no: originals.get(f.flow_no, f.amount) for f in payments}
+    links = checked_payment_links(db, contract, periods, amounts, for_edit=True)
     dated_periods = set()
-    for operation in operations:
-        parts = operation.operation_key.split(":", 2)
-        if len(parts) == 3 and parts[1].isdecimal():
-            links[parts[2]].append(int(parts[1]))
-            by_flow[parts[2]] = operation
     deltas = defaultdict(Decimal)
-    linked_totals = defaultdict(Decimal)
     for flow in payments:
-        if len(links[flow.flow_no]) == 1:
-            linked_totals[links[flow.flow_no][0]] += originals.get(flow.flow_no, flow.amount)
-        matches = links[flow.flow_no]
-        if len(matches) != 1 or not any(p.period_no == matches[0] for p in periods):
-            raise Validation("无法唯一定位分期收款期次，请先核对收款动作")
         if flow.flow_no not in originals:
             continue
+        period_no, operation = links[flow.flow_no]
         fields = payment_fields.get(flow.flow_no)
         if fields:
-            operation = by_flow[flow.flow_no]
             if "operator_user_ids" in fields:
                 operation.operator_user_ids = flow.operator_user_ids or []
             if "occurred_at" in fields:
                 operation.occurred_at = business_timestamp(flow.occurred_on, flow.created_at)
-                dated_periods.add(matches[0])
+                dated_periods.add(period_no)
             operation.updated_by = actor
         if flow.amount != originals[flow.flow_no]:
-            deltas[matches[0]] += flow.amount - originals[flow.flow_no]
+            deltas[period_no] += flow.amount - originals[flow.flow_no]
     for period in periods:
         if period.period_no in dated_periods:
-            if linked_totals[period.period_no] != period.received_amount:
-                raise Validation("历史收款期次不完整，无法更正收款时间")
-            period.received_on = max(f.occurred_on for f in payments if links[f.flow_no] == [period.period_no])
+            period.received_on = max(f.occurred_on for f in payments if links[f.flow_no][0] == period.period_no)
     if not deltas and not any(f.flow_no in originals for f in refunds):
         return
     link = {"order_no": order.order_no, "inst_no": number,
@@ -99,8 +74,6 @@ def sync_installment_amounts(db: Session, order: Order, number: str, flows: list
     for period in periods:
         if period.period_no not in deltas:
             continue
-        if linked_totals[period.period_no] != period.received_amount:
-            raise Validation("分期收款动作与期次累计不一致")
         received = period.received_amount + deltas[period.period_no]
         if received <= 0 or received + period.waived_amount > period.due_amount:
             raise Validation(f"第 {period.period_no} 期实收不合法或超过本期可收金额")

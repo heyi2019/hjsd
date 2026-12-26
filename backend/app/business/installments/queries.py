@@ -10,16 +10,16 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Integer, Select, any_, case, cast, func, or_, select
+from sqlalchemy import Integer, Select, any_, case, cast, false, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
-from app.core.security import CurrentUser
+from app.core.security import PERM_CUSTOMER_READ, CurrentUser
 from app.business.shared.installment_payments import valid_payment_condition
 from app.shared.orders.party_search import order_party_keyword_conditions
 from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, FOLLOWUP_STATUSES, overdue_contract_condition
-from app.shared.orders.installment_customers import REPAYMENT_ROLES, installment_customer_condition
+from app.shared.orders.installment_customers import REPAYMENT_ROLES, installment_payers
 from app.shared.scope import owner_scope_filter
 from app.domain.enums import InstallmentStatus
 from app.domain.foundation import AuditLog
@@ -98,11 +98,13 @@ def _apply_installment_filters(
     if inst_no:
         stmt = stmt.where(Installment.inst_no == inst_no)
     if keyword and (term := keyword.strip()):
+        payers = installment_payers().subquery()
         stmt = stmt.where(or_(
             Installment.inst_no.icontains(term, autoescape=True),
             Order.order_no.icontains(term, autoescape=True),
             *order_party_keyword_conditions(
-                session, Order.id, term, user, include_source=True, customer_filter=installment_customer_condition(),
+                session, Order.id, term, user, include_source=True,
+                customer_filter=tuple_(Installment.id, OrderCustomerRole.id).in_(select(payers.c.contract_id, payers.c.role_id)),
             ),
         ))
     if order_id:
@@ -171,10 +173,20 @@ def count_installments(
     return int(session.scalar(stmt) or 0)
 
 
+def visible_customer_condition(session: Session, user: CurrentUser | None):
+    """还款人档案与订单独立授权，列表、导出及幂等回放共用。"""
+    if user is None:
+        return None
+    if not user.has(PERM_CUSTOMER_READ):
+        return false()
+    return owner_scope_filter(Customer.owner_id, user, session)
+
+
 def installment_order_context(
     session: Session,
     orders: list[Order],
     items: Sequence[Installment] | None = None,
+    *, user: CurrentUser | None = None,
 ) -> dict[int, dict[str, object]]:
     """传入合约时按合约 ID 组装；未建约时仅按订单 ID 组装。"""
     if not orders:
@@ -191,21 +203,26 @@ def installment_order_context(
     } if account_ids else {}
 
     party_names: dict[int, dict[str, list[dict[str, object]]]] = defaultdict(lambda: defaultdict(list))
-    party_key = Installment.id if items is not None else OrderCustomerRole.order_id
-    party_query = (
-        select(party_key, OrderCustomerRole.role, Customer.id, Customer.display_name)
-        .select_from(OrderCustomerRole)
-        .join(Customer, Customer.id == OrderCustomerRole.customer_id)
-        .where(OrderCustomerRole.order_id == any_(cast(order_ids, ARRAY(Integer))),
-               OrderCustomerRole.role.in_(REPAYMENT_ROLES))
-        .order_by(OrderCustomerRole.id)
-    )
     if items is not None:
-        party_query = party_query.join(Installment, Installment.order_id == OrderCustomerRole.order_id).where(
+        payers = installment_payers(
             Installment.id == any_(cast([item.id for item in items], ARRAY(Integer))),
-            installment_customer_condition(),
+        ).subquery()
+        party_query = (
+            select(payers.c.contract_id, OrderCustomerRole.role, Customer.id, Customer.display_name)
+            .select_from(payers).join(OrderCustomerRole, OrderCustomerRole.id == payers.c.role_id)
+            .join(Customer, Customer.id == payers.c.customer_id)
         )
-    for key, role, customer_id, name in session.execute(party_query):
+    else:
+        party_query = (
+            select(OrderCustomerRole.order_id, OrderCustomerRole.role, Customer.id, Customer.display_name)
+            .join(Customer, Customer.id == OrderCustomerRole.customer_id)
+            .where(OrderCustomerRole.order_id == any_(cast(order_ids, ARRAY(Integer))),
+                   OrderCustomerRole.role.in_(REPAYMENT_ROLES))
+        )
+    scope = visible_customer_condition(session, user)
+    if scope is not None:
+        party_query = party_query.where(scope)
+    for key, role, customer_id, name in session.execute(party_query.order_by(OrderCustomerRole.id)):
         party_names[key][role].append({"id": customer_id, "name": name})
     parties = {
         order_id: names.get("INSTALLMENT_CUSTOMER") or names["BUYER"]

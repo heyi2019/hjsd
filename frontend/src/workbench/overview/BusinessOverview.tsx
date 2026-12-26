@@ -91,7 +91,7 @@ export function BusinessOverview({
     { label: "订单总量", kind: "count", amount: amount(orderCount), onClick: loading || orderCount === null ? undefined : onOrdersClick, icon: mobile && <MetricArt illustration={["list", "blue"]} />, testId: "workbench-orders" },
     customerStat,
     { label: "分期合约", kind: "count", amount: amount(installmentCount), onClick: whenAvailable(installmentCount, onInstallmentsClick), icon: mobile && <MetricArt illustration={["calendar", "purple"]} />, testId: "workbench-installments" },
-    { label: "逾期合约", kind: "count", amount: amount(overdueInstallmentCount), hint: "已标记逾期的合约", tone: overdueInstallmentCount ? "warn" : "plain", onClick: whenAvailable(overdueInstallmentCount, onOverdueInstallmentsClick), icon: mobile && <MetricArt illustration={["clock", "orange"]} />, testId: "workbench-overdue-installments" },
+    { label: "逾期合约", kind: "count", amount: amount(overdueInstallmentCount), hint: "存在已过到期日且尚未收齐的期次", tone: overdueInstallmentCount ? "warn" : "plain", onClick: whenAvailable(overdueInstallmentCount, onOverdueInstallmentsClick), icon: mobile && <MetricArt illustration={["clock", "orange"]} />, testId: "workbench-overdue-installments" },
     { label: "在库超期账号", kind: "count", amount: amount(inventoryOverdueCount), hint: "未售超过 30 天", tone: inventoryOverdueCount ? "warn" : "plain", onClick: whenAvailable(inventoryOverdueCount, onInventoryOverdueClick), icon: mobile && <MetricArt illustration={["clock", "orange"]} />, testId: "workbench-inventory-overdue" },
   ];
   const visible = orderedMetrics(layout, mobile, showEarnings)

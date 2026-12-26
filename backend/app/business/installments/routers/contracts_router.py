@@ -1,4 +1,4 @@
-"""installments.router：分期合约、收款、交付与逾期标记（HS-01-06）。"""
+"""installments.router：分期合约创建与查询（HS-01-06）。"""
 from __future__ import annotations
 
 from typing import Annotated

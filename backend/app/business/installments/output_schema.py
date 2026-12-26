@@ -198,7 +198,3 @@ class InstallmentCancelResult(BaseModel):
     order_status: str
     account_status: str | None = None
     refund_amount: Decimal
-
-
-class MarkOverdueOut(BaseModel):
-    marked: int

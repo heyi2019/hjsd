@@ -276,16 +276,16 @@
 
 #### 4.4.1 分期合约与期次状态机
 
-合约状态由付款、逾期、结清、违约、关闭、交付和取消动作驱动：
+系统按到期日与未收金额实时显示逾期，保留历史记录。查询不改变合约状态。登记违约和回收时重新核对最新期次。
 
 | 当前状态 | 触发动作 | 下一状态 | 业务说明 |
 |---|---|---|---|
 | `PENDING` | `CASHFLOW_CREATE[CASHFLOW_REASON=INSTALLMENT_PAYMENT]` | `ACTIVE` 或 `SETTLED` | 登记首笔收入资金明细后生效；本次达到全部应收时继续结清 |
-| `PENDING` | `MARK_OVERDUE` | `OVERDUE` | 到期仍未达到应收 |
+| `PENDING` | 自动识别逾期 | `OVERDUE` | 已过到期日且收款与减免合计不足应收 |
 | `PENDING` | `SETTLE` | `SETTLED` | 应收已通过收款或减免完成 |
 | `PENDING` | `CANCEL` | `CANCELLED` | 合约取消 |
 | `ACTIVE` | `CASHFLOW_CREATE[CASHFLOW_REASON=INSTALLMENT_PAYMENT]` | `ACTIVE` 或 `SETTLED` | 持续登记收入资金明细；本次达到全部应收时结清 |
-| `ACTIVE` | `MARK_OVERDUE` | `OVERDUE` | 存在未结清逾期期次 |
+| `ACTIVE` | 自动识别逾期 | `OVERDUE` | 存在未结清逾期期次 |
 | `ACTIVE` | `SETTLE` | `SETTLED` | 全部应收已完成 |
 | `ACTIVE` | `DEFAULT` / `CANCEL` | `DEFAULTED` / `CANCELLED` | 进入违约或取消 |
 | `OVERDUE` | `CASHFLOW_CREATE[CASHFLOW_REASON=INSTALLMENT_PAYMENT]` | `OVERDUE` 或 `SETTLED` | 逾期合约继续登记收入资金明细，达到全部应收时结清 |
@@ -297,17 +297,17 @@
 | `DEFAULTED` | `CLOSE` | `CLOSED` | 完成风险处置后关闭 |
 | `DELIVERED` / `CLOSED` / `CANCELLED` | 任意业务动作 | 拒绝 | 终态不接受新动作 |
 
-期次状态按单期收款、减免、逾期和展期动作流转：
+期次状态随收款、减免和延期更新。逾期为实时展示状态。
 
 | 当前状态 | 触发动作 | 下一状态 | 业务说明 |
 |---|---|---|---|
 | `PENDING` / `PARTIAL` / `OVERDUE` | `CASHFLOW_CREATE[CASHFLOW_REASON=INSTALLMENT_PAYMENT]` | `PARTIAL` 或 `PAID` | 收入资金明细未达到应收为部分收款，达到应收为已收齐 |
-| `PENDING` / `PARTIAL` | 到期检查 | `OVERDUE` | 到期且收款与减免合计不足应收 |
-| `OVERDUE` | `EXTEND` | `PENDING` | 展期后恢复待收，保留原日期与原因 |
+| `PENDING` / `PARTIAL` | 实时判断 | 显示 `OVERDUE` | 已过到期日且收款与减免合计不足应收 |
+| `OVERDUE` | `EXTEND` | `PENDING` | 延期后重新判断是否逾期，保留原日期与原因 |
 | `PENDING` / `PARTIAL` / `OVERDUE` | `WAIVE` | 原状态或 `WAIVED` | 减免未完成时保留原状态，达到应收后为已减免 |
-| `PAID` / `WAIVED` | 任意收款、减免或展期 | 拒绝 | 已完成期次不可重复处置 |
+| `PAID` / `WAIVED` | 任意收款、减免或延期 | 拒绝 | 已完成期次不可重复处置 |
 
-减免、违约、展期和逾期回收沿用现有 `order.update` 权限，不新增专门审批角色，也不增加额度判断。展期不设单期次数和最长天数限制，只校验新到期日晚于原到期日并要求填写原因。回收后的资产保管期限和转售定价不预设固定规则，只记录实际处置事实并沿用现有库存与订单核算口径；转售收入及相关收益归公司。
+减免、登记违约、延期和逾期回收分别要求 `installment.waive`、`installment.default`、`installment.extend`、`installment.recover`。延期须填写原因，新到期日须晚于原到期日。回收后的资产保管期限和转售定价不预设固定规则，只记录实际处置事实并沿用现有库存与订单核算口径；转售收入及相关收益归公司。
 
 ### 4.5 客户与合作方
 

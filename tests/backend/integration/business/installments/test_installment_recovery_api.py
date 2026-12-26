@@ -19,7 +19,6 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.foundation import Pool
-from app.business.installments import overdue as inst_overdue
 
 TODAY = date(2026, 10, 12)
 PAST = date(2026, 9, 1)
@@ -92,7 +91,6 @@ class TestInstallmentsApi:
         from app.domain.trade_models.cashflow import OrderProfitAllocation
         allocation = OrderProfitAllocation(order_id=order.id, user_id=1, role="OWNER", allocation_rate=Decimal("25"), allocation_amount=Decimal("123"))
         seeded_db.add(allocation)
-        inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
         seeded_db.flush()
         response = seeded_client.post(f"/api/installments/{contract.id}/recover", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "occurred_on": TODAY.isoformat(), "note": "逾期回收", "recovery_cost": "200.00", "operator_user_ids": [1],
@@ -173,7 +171,6 @@ class TestInstallmentsApi:
         _buy(seeded_db, order.id, amount="800")
         contract = _contract(seeded_db, order.id, contract_type=InstallmentContractType.STOCK_SALE.value,
                              principal="1000", down_payment="100", periods=1, per_period="900", first_due_on=PAST)
-        inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
         seeded_db.flush()
         response = seeded_client.post(f"/api/installments/{contract.id}/recover", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
             "occurred_on": TODAY.isoformat(), "note": "逾期回收", "recovery_cost": "200.00", "operator_user_ids": [1],

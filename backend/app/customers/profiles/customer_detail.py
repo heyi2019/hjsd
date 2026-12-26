@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Integer, any_, cast, func, or_, select
+from sqlalchemy import Integer, any_, cast, func, select
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
@@ -14,7 +14,7 @@ from app.core.money import to_money
 from app.core.security import PERM_INSTALLMENT_READ, CurrentUser
 from app.shared.scope import owner_scope_filter
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, installment_display_status, period_is_overdue
-from app.shared.orders.installment_customers import REPAYMENT_ROLES, installment_customer_condition
+from app.shared.orders.installment_customers import installment_payers
 from app.domain.enums import OrderStatus
 from app.domain.foundation import AuditLog
 from app.domain.parties import OrderCustomerRole
@@ -132,17 +132,8 @@ def _load_installment_items(
 ):
     """汇总分期应收、已收、剩余与逾期期数，并生成明细行。"""
     # 先按合约确定全部有效还款人，再按当前客户筛选，避免把买家与指定分期客户重复计入。
-    role = OrderCustomerRole
-    is_payer = role.role == "INSTALLMENT_CUSTOMER"
-    candidates = (
-        select(Installment.id.label("contract_id"), role.customer_id, is_payer.label("is_payer"),
-               func.bool_or(is_payer).over(partition_by=Installment.id).label("has_payer"))
-        .select_from(Installment).join(role, role.order_id == Installment.order_id)
-        .where(Installment.order_id.in_(order_ids), role.role.in_(REPAYMENT_ROLES), installment_customer_condition())
-    ).subquery()
-    contract_ids = select(candidates.c.contract_id).where(
-        candidates.c.customer_id == customer_id, or_(candidates.c.is_payer, ~candidates.c.has_payer),
-    )
+    payers = installment_payers(Installment.order_id.in_(order_ids)).subquery()
+    contract_ids = select(payers.c.contract_id).where(payers.c.customer_id == customer_id)
     installments = session.scalars(
         select(Installment).where(Installment.id.in_(contract_ids)).order_by(Installment.id.desc())
     ).all() if order_ids else []

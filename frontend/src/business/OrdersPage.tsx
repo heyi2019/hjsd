@@ -1,7 +1,6 @@
 import { BusinessSearch } from "./shared/businessSearch";
 import { MemoryRouter, useInRouterContext, useLocation, useNavigate } from "react-router-dom";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
-import { FieldTimeOutlined } from "@ant-design/icons";
 import "@h5/business/H5Business.css";
 /** 业务中心：库存中心、订单台账与分期回款。 */
 import { InventoryPanel, OrdersLedgerPanel, InstallmentsPanel } from "./businessPanels";
@@ -10,9 +9,6 @@ import { Suspense, useState } from "react";
 import { Dropdown, Tabs } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ErrorBanner, PermissionButton } from "../shared/ui";
-import { appMessage } from "../shared/ui/appFeedback";
-import { installmentsApi } from "../shared/api/installments.api";
-import { normalizeError } from "../shared/api/client";
 import type { BusinessOrderType } from "../shared/api/types/orders";
 import { BUSINESS_CREATE_ITEMS } from "./orders/helpers";
 import { OrderModals } from "./orders/actions/OrderModals";
@@ -71,40 +67,20 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
   const {
     activeTab,
     allowedTabs,
-    installmentRefreshKey,
     inventoryRefreshKey,
     ledger,
     modals,
     setActiveTab,
     setCreateType,
-    setInstallmentRefreshKey,
   } = controller;
   const { load, loadError, loading, summaryError, summaryLoading, loadSummary } = ledger.list;
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
-  const [markingOverdue, setMarkingOverdue] = useState(false);
   const handleTabChange = (key: BusinessCenterTab) => {
     setActiveTab(key);
     const query = new URLSearchParams(location.search);
     const keyword = query.get("search") ?? query.get("keyword");
     navigate({ pathname: `/business/${key}`, search: keyword ? new URLSearchParams({ search: keyword }).toString() : "" });
   };
-  const markOverdue = async () => {
-    setMarkingOverdue(true);
-    try {
-      const result = await installmentsApi.markOverdue();
-      appMessage.success(result.marked > 0 ? `已标记 ${result.marked} 笔逾期` : "当前无新增逾期合约");
-      setInstallmentRefreshKey((key) => key + 1);
-    } catch (error) {
-      appMessage.error(normalizeError(error).message);
-    } finally {
-      setMarkingOverdue(false);
-    }
-  };
-  const overdueAction = (
-    <PermissionButton permission="order.event.post" className="contract-mark-overdue" icon={<FieldTimeOutlined aria-hidden />} size="small" loading={markingOverdue} onClick={() => void markOverdue()}>
-      标记逾期
-    </PermissionButton>
-  );
   const createOrderAction = mobile ? undefined : (
     <Dropdown
       open={createMenuOpen}
@@ -132,7 +108,6 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
         activeKey={activeTab}
         destroyOnHidden
         onChange={(key) => handleTabChange(key as BusinessCenterTab)}
-        tabBarExtraContent={activeTab === "collections" && !mobile ? overdueAction : undefined}
         items={[
           {
             key: "inventory",
@@ -159,7 +134,7 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
             label: preloadLabel("分期与回款", InstallmentsPanel.preload),
             children: (
               <Suspense fallback={loadingTab}>
-                <InstallmentsPanel active={active} refreshKey={installmentRefreshKey} initialStatus={initialInstallmentStatus} />
+                <InstallmentsPanel active={active} initialStatus={initialInstallmentStatus} />
               </Suspense>
             ),
           },

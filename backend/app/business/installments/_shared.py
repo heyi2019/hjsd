@@ -84,7 +84,7 @@ def prepare_overdue_action(session: Session, installment: Installment) -> None:
         period_is_overdue(InstallmentSchedule, date.today()),
     ).limit(1))
     if overdue is not None:
-        installment.status = transition(INSTALLMENT_TRANSITIONS, installment.status, "MARK_OVERDUE", entity="分期合约")
+        installment.status = transition(INSTALLMENT_TRANSITIONS, installment.status, "DETECT_OVERDUE", entity="分期合约")
 
 
 def _merge_form_extra(

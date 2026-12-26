@@ -51,7 +51,7 @@ def export_installments_csv(
         user=_user,
     )
     is_workbook = request.url.path.endswith(".xlsx")
-    outputs = _installment_outputs(db, items, include_details=True)
+    outputs = _installment_outputs(db, items, include_details=True, user=_user)
     populate_operation_details(db, outputs, _user)
     rows = [output.model_dump(mode="python") for output in outputs]
     value_labels = list_labels.get_value_labels(db, "INSTALLMENT")

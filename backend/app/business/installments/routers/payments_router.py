@@ -1,4 +1,4 @@
-"""installments.router：分期合约、收款、交付与逾期标记（HS-01-06）。"""
+"""installments.router：分期收款、终止、结清与违约（HS-01-06）。"""
 from __future__ import annotations
 
 
@@ -156,7 +156,7 @@ def settle_early_installment(
         key=idempotency_key, payload=payload,
     )
     if replay is not None:
-        return _visible_settle_early_installment(db, installment_id, user, replay)
+        return _visible_settle_early_installment(db, user, replay, payload)
     check_installment_revision(db, installment_id, user, payload.expected_revision)
     item = inst_settlement.settle_early(
         db,
@@ -260,8 +260,11 @@ def confirm_order_cancel(
     return _visible_cancel_installment(db, installment_id, user, replay) if replay else None
 
 
-def _visible_settle_early_installment(db: Session, installment_id: int, user: CurrentUser, replay: dict) -> InstallmentOut:
-    if replay.get("last_payment_pool_id") is not None and not user.can_see_pool(replay["last_payment_pool_id"]):
+def _visible_settle_early_installment(
+    db: Session, user: CurrentUser, replay: dict, payload: EarlySettlementIn,
+) -> InstallmentOut:
+    # 确认追偿没有新流水，历史收款由 visible_replay 按当前账户权限过滤。
+    if payload.pool_id is not None and not user.can_see_pool(payload.pool_id):
         raise NotFound("收款账户不存在")
     return visible_replay(db, InstallmentOut.model_validate(replay), user)
 
@@ -274,4 +277,4 @@ def confirm_settle_early(
     get_installment(db, installment_id, user)
     replay = confirmed_response(db, user_id=user.id, scope=f"installments/{installment_id}/settle-early",
                                 key=idempotency_key, payload=payload)
-    return _visible_settle_early_installment(db, installment_id, user, replay) if replay else None
+    return _visible_settle_early_installment(db, user, replay, payload) if replay else None

@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Any
 from app.shared.forms.payment_proof import validate_payment_proof
 from app.shared.audit import record_audit
-from app.shared.orders.installment_customers import installment_customer_ids
+from app.shared.orders.installment_customers import installment_customer_snapshot
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType
 from app.domain.enums import IN_STOCK_ORDER_TYPES
@@ -100,6 +100,7 @@ def cancel_installment(
             operator_user_ids=operator_user_ids,
         )
     action = "CANCEL_SELL" if order.account_id is not None and order.order_type in IN_STOCK_ORDER_TYPES and order.status == "INSTALLMENT" else "CANCEL"
+    customers = installment_customer_snapshot(session, installment.id)
     order.status = transition(ORDER_TRANSITIONS, order.status, action, entity="订单")
     installment.status = transition(
         INSTALLMENT_TRANSITIONS, installment.status, "CANCEL", entity="分期合约"
@@ -132,7 +133,7 @@ def cancel_installment(
         after={
             "operator_user_ids": list(operation.operator_user_ids), "occurred_on": cancelled_on.isoformat(),
             "order_no": order.order_no, "inst_no": installment.inst_no,
-            "customer_ids": installment_customer_ids(session, installment.id),
+            **customers,
             "flow_no": flow.flow_no if flow else None, "pool_id": flow.pool_id if flow else None,
             "direction": flow.direction if flow else None,
             "status": installment.status,

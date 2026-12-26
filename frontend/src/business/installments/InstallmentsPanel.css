@@ -43,7 +43,7 @@
   }
 }
 
-.contract-menu .ant-btn, .contract-mark-overdue.ant-btn {
+.contract-menu .ant-btn {
   font: 500 var(--fs-subheadline)/1.45 var(--font-sans);
 }
 @container (min-width: 811px) {
@@ -62,11 +62,6 @@
 .contract-metrics .ui-stat:has([data-kind="late"]) {
   --ledger-tint: #ff565626;
   --ledger-ink: var(--ledger-red);
-}
-.contract-mark-overdue.ant-btn {
-  color: var(--color-warning);
-  height: 36px;
-  padding-inline: 15px;
 }
 .contract-list .installment-contract-table { --ledger-cell-padding: clamp(6px, 4cqi - 34px, 15px); }
 .contract-list .contract-overdue-summary {

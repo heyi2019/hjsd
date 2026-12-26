@@ -61,9 +61,11 @@ def _inventory(orders, dimension):
 
 
 def _buyer_groups(session, ids):
-    buyers = defaultdict(set)
-    for order_id, customer_id in session.execute(sale_customer_query().where(order_id_in(OrderCustomerRole.order_id, ids))):
-        buyers[order_id].add(customer_id)
+    by_role = defaultdict(lambda: defaultdict(set))
+    for order_id, customer_id, role in session.execute(sale_customer_query().where(order_id_in(OrderCustomerRole.order_id, ids))):
+        by_role[order_id][role].add(customer_id)
+    # 成交按实际买家统计。只有旧单未留买家时才用分期客户兜底。
+    buyers = {key: groups.get("BUYER") or groups["INSTALLMENT_CUSTOMER"] for key, groups in by_role.items()}
     frequency = Counter(buyer for group in buyers.values() for buyer in group if len(group) == 1)
     groups = {}
     for order_id, group in buyers.items():

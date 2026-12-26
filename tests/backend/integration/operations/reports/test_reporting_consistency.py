@@ -588,7 +588,6 @@ def test_installment_profit_waits_for_finished_contract(seeded_db, seeded_client
 
 
 def test_recovered_installment_can_allocate_after_close(seeded_db, seeded_client, headers):
-    from app.business.installments.overdue import mark_overdue
     from app.business.installments.recovery import recover_account
     from app.domain.trade_models.installment import Installment
 
@@ -601,7 +600,6 @@ def test_recovered_installment_can_allocate_after_close(seeded_db, seeded_client
         "pool_id": 1, "operator_user_ids": [1],
     })
     assert sale.status_code == 201, sale.text
-    mark_overdue(seeded_db, as_of=date(2026, 11, 20))
     recover_account(seeded_db, sale.json()["id"], occurred_on=date(2026, 11, 20), recovery_cost=Decimal("20"),
                     actor="pytest", note="逾期回收")
     assert seeded_db.get(Installment, sale.json()["id"]).status == "CLOSED"

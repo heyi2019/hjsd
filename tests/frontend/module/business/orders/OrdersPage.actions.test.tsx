@@ -14,7 +14,6 @@ import { useOrderCancellation } from "@/business/orders/actions/useOrderCancella
 import { createLatestRequest } from "@/shared/hooks/useLatestRequest";
 
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
-import { installmentsApi } from "@/shared/api/installments.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
@@ -340,8 +339,6 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(screen.getAllByText("DG-2026-0002").length).toBeGreaterThan(0);
   });
 
-  // 逾期标记是全局动作（后端按 as_of 扫描全部合约），入口从分期面板收敛到
-  // 订单页「分期与回款」Tab 的右上角，这两个用例随功能入口一起从 InstallmentsPanel.flows 迁入。
   it("切走再切回「分期与回款」会重拉分期列表（切入即刷新）", async () => {
     installmentListFixture.mockResolvedValue([]);
     await openLedger();
@@ -375,30 +372,14 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(screen.queryByRole("button", { name: "标记逾期" })).toBeNull();
   });
 
-  // 原两条（有新增 / 无新增）是同一条「标记逾期」路径的两个分支，合并为一次挂载逐次点击。
-  it("标记逾期：有新增提示笔数并刷新列表，无新增提示当前无新增", async () => {
+  it("电脑端分期直接筛选逾期合约，无需手工标记", async () => {
     installmentListFixture.mockResolvedValue([]);
-    vi.mocked(installmentsApi.markOverdue).mockRejectedValueOnce(new Error("逾期标记失败")).mockResolvedValue({ marked: 3 });
     await openLedger();
     fireEvent.click(screen.getByRole("tab", { name: "分期与回款" }));
     await waitFor(() => expect(installmentListFixture).toHaveBeenCalled());
-    const callsBefore = installmentListFixture.mock.calls.length;
-    const button = screen.getByRole("button", { name: /标记逾期/ });
-    await ui.click(button);
-    await waitFor(() => expect(message.error).toHaveBeenCalledWith(expect.stringContaining("逾期标记失败")));
-    expect(button).not.toHaveClass("ant-btn-loading");
-    await ui.click(button);
-
-    await waitFor(() => expect(installmentsApi.markOverdue).toHaveBeenCalledTimes(2));
-    expect(message.success).toHaveBeenCalledWith("已标记 3 笔逾期");
-    // installmentRefreshKey 自增 → 分期面板重新 load
-    await waitFor(() => expect(screen.getByRole("tab", { name: "分期与回款" })).toBeInTheDocument());
-    expect(installmentListFixture.mock.calls.length).toBeGreaterThan(callsBefore);
-
-    // 分支二：本次标记 0 笔
-    vi.mocked(installmentsApi.markOverdue).mockResolvedValue({ marked: 0 });
-    await ui.click(screen.getByRole("button", { name: /标记逾期/ }));
-    await waitFor(() => expect(message.success).toHaveBeenCalledWith("当前无新增逾期合约"));
+    expect(screen.queryByRole("button", { name: /标记逾期/ })).toBeNull();
+    await ui.click(screen.getByRole("button", { name: /逾期合约/ }));
+    await waitFor(() => expect(installmentListFixture).toHaveBeenLastCalledWith(expect.objectContaining({ status: "OVERDUE" })));
   });
 
   it("编辑有登记事件订单：统一编辑入口仍可打开库存详情", async () => {

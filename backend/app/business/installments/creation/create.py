@@ -23,7 +23,7 @@ from app.domain.trade_models.order import Order
 from app.shared.audit import record_audit
 from app.shared.business_numbering import installment_no as order_installment_no
 from app.shared.orders.installment_amounts import total_receivable
-from app.shared.orders.installment_customers import REPAYMENT_ROLES, repeated_sale_condition
+from app.shared.orders.installment_customers import REPAYMENT_ROLES, customer_snapshot, repeated_sale_condition
 from app.shared.operation_operators import upsert_operation_operators
 from app.shared.orders.order_access import get_order
 from app.shared.user_identity import user_id_for_actor
@@ -143,11 +143,11 @@ def create_installment(
 
     # 买家角色属于整单，终止后仍保留。再次售出时只能关联本次选择的买家。
     if resale:
-        customer_ids = [buyer_id] if buyer_id else []
+        customers = customer_snapshot([(buyer_id, "BUYER")] if buyer_id else [])
     else:
-        customer_ids = list(session.scalars(select(OrderCustomerRole.customer_id).where(
+        customers = customer_snapshot(session.execute(select(OrderCustomerRole.customer_id, OrderCustomerRole.role).where(
             OrderCustomerRole.order_id == order.id, OrderCustomerRole.role.in_(REPAYMENT_ROLES),
-        ).distinct().order_by(OrderCustomerRole.customer_id)))
+        )))
     record_audit(
         session,
         action=AuditAction.INSTALLMENT_CREATE,
@@ -157,7 +157,7 @@ def create_installment(
         after={
             "order_no": order.order_no,
             "contract_type": contract_type,
-            "customer_ids": customer_ids,
+            **customers,
             "bound_phone": (order.form_extra or {}).get("sell_bound_phone"),
             "bound_phone_owner": (order.form_extra or {}).get("sell_bound_phone_owner"),
             "total_receivable": str(total_receivable(installment)),

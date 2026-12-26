@@ -79,17 +79,6 @@ export function finance(entries: Entry[], today: string) {
       c.followups.unshift(row);
       return row;
     }
-    if (path === "installments/mark-overdue") {
-      let marked = 0;
-      for (const { data } of contracts) {
-        if (data.next_payment && data.next_payment.due_on < today && !data.next_payment.is_overdue) {
-          data.next_payment.is_overdue = true;
-          data.status = data.display_status = "OVERDUE";
-          marked++;
-        }
-      }
-      return { marked };
-    }
     if (path === "installments/plan") return plan(b);
     if (path === "installments/stock-sale") {
       const e = entries.find(o => o.id === Number(b.order_id));

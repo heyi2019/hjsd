@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
 from app.shared.orders.order_access import assert_orders_visible, get_order
-from app.shared.orders.installment_customers import REPAYMENT_ROLES, sale_customer_query
+from app.shared.orders.installment_customers import REPAYMENT_ROLES, customer_snapshot, sale_customer_query
 from app.shared.orders.order_sale import latest_posted_sale
 from app.shared.audit import record_audit
 from app.customers.counterparty.counterparties import assert_counterparty_usable
@@ -18,7 +18,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.business.orders._shared import _validate_participant_roles
 
 
-def _link_current_sale(session: Session, order: Order, customer_id: int, actor: str) -> None:
+def _link_current_sale(session: Session, order: Order, customer_id: int, role: str, actor: str) -> None:
     """售出后补录的客户只归本次售出。角色已在旧合约存在时，仍可明确关联本次。"""
     if order.status not in ("INSTALLMENT", "COMPLETED"):
         return
@@ -30,13 +30,13 @@ def _link_current_sale(session: Session, order: Order, customer_id: int, actor: 
     ).one()
     if not (contract or event):
         return
-    buyers = {buyer for _, buyer in session.execute(
+    buyers = {(buyer, kind) for _, buyer, kind in session.execute(
         sale_customer_query().where(OrderCustomerRole.order_id == order.id)
     )}
-    if customer_id not in buyers:
+    if (customer_id, role) not in buyers:
         record_audit(session, action="ORDER_UPDATE", entity_type="installment" if contract else "order_event",
                      entity_id=contract or event, actor=actor, reason="补关联本次售出客户",
-                     before={"customer_ids": sorted(buyers)}, after={"customer_ids": sorted(buyers | {customer_id})})
+                     before=customer_snapshot(buyers), after=customer_snapshot(buyers | {(customer_id, role)}))
 
 
 def add_customer_role(
@@ -67,7 +67,7 @@ def add_customer_role(
         order = session.scalars(select(Order).where(Order.id == order_id)
                                 .with_for_update(key_share=True).execution_options(populate_existing=True)).one()
         assert_orders_visible(session, [order], user)
-        _link_current_sale(session, order, customer_id, actor)
+        _link_current_sale(session, order, customer_id, role, actor)
     return order
 
 

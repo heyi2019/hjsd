@@ -67,7 +67,7 @@ def validate_edited_installment_dates(db: Session, order_id: int) -> None:
     sold = {item.id: day for item, day in zip(contracts, sales)} if len(sales) == len(contracts) else {}
     if sales and contracts[-1].status != "CANCELLED":
         sold[contracts[-1].id] = sales[-1]
-    validate_installment_sale_dates(db, order_id, contracts, sold)
+    terminated = validate_installment_sale_dates(db, order_id, contracts, sold)
     payments = {number: (first, last) for number, first, last in db.execute(select(
         Cashflow.source_id, func.min(Cashflow.occurred_on), func.max(Cashflow.occurred_on),
     ).where(Cashflow.order_id == order_id, valid_payment_condition()).group_by(Cashflow.source_id))}
@@ -78,11 +78,14 @@ def validate_edited_installment_dates(db: Session, order_id: int) -> None:
             AuditLog.entity_type == "installment", AuditLog.entity_id.in_(numbers),
             AuditLog.action == "INSTALLMENT_WAIVE",
         ).group_by(AuditLog.entity_id)) if first and last}
-    actions = db.execute(select(BusinessOperationOperator.entity_id, BusinessOperationOperator.operation_key,
-                                BusinessOperationOperator.occurred_at).where(
+    actions = [(number, "CANCEL", day) for number, day in terminated.items()]
+    actions.extend((number, key, stamp.date()) for number, key, stamp in db.execute(select(
+        BusinessOperationOperator.entity_id, BusinessOperationOperator.operation_key,
+        BusinessOperationOperator.occurred_at,
+    ).where(
         BusinessOperationOperator.entity_type == "installment", BusinessOperationOperator.entity_id.in_(numbers),
-        BusinessOperationOperator.operation_key.in_(("CANCEL", "SETTLE", "CONFIRM_RECOVERY")),
-    )).all()
+        BusinessOperationOperator.operation_key.in_(("SETTLE", "CONFIRM_RECOVERY")),
+    )))
     for item in contracts:
         sale = sold.get(item.id)
         first, last = payments.get(item.inst_no, (None, None))
@@ -93,19 +96,19 @@ def validate_edited_installment_dates(db: Session, order_id: int) -> None:
             raise Validation("收款日期不能早于分期售出日期")
         if sale and earliest_waiver and earliest_waiver < sale:
             raise Validation("减免日期不能早于分期售出日期")
-        for number, key, stamp in actions:
+        for number, key, action_day in actions:
             if number != item.inst_no:
                 continue
             if key != "CANCEL" and (item.status not in {"DELIVERED", "SETTLED"} or settlement_superseded(db, number, key)):
                 continue
             label = "终止日期" if key == "CANCEL" else "结清日期"
-            if stamp.date() > today:
+            if action_day > today:
                 raise Validation(f"{label}不能晚于今天")
-            if sale and stamp.date() < sale:
+            if sale and action_day < sale:
                 raise Validation(f"{label}不能早于分期售出日期")
-            if last and stamp.date() < last:
+            if last and action_day < last:
                 raise Validation(f"{label}不能早于最后收款日期")
-            if latest_waiver and stamp.date() < latest_waiver:
+            if latest_waiver and action_day < latest_waiver:
                 raise Validation(f"{label}不能早于最后减免日期")
         if item.delivered_on:
             validate_delivery_date(db, item, item.delivered_on, today)

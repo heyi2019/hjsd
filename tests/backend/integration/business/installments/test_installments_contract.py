@@ -1927,22 +1927,81 @@ def test_installment_notice_exact_contract_filter_preserves_manual_search(seeded
     assert len(list(csv.DictReader(io.StringIO(exported)))) == 1
 
 
-def test_mark_overdue_rejects_future_and_audits_each_new_period(seeded_db, seeded_client, headers):
-    today = date.today()
-    first = today - timedelta(days=45)
+def test_overdue_is_read_only_and_keeps_historical_audits(seeded_db, seeded_client, headers):
+    """按实际到期日统计，无批量改写入口，历史审计继续可查。"""
+    from app.shared.audit import record_audit
+
+    first = date.today() - timedelta(days=45)
     item = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=2, per_period="50", first_due_on=first)
+    record_audit(seeded_db, action="INSTALLMENT_OVERDUE", entity_type="installment", entity_id=item.inst_no,
+                 actor="admin", after={"overdue_periods": 1})
     seeded_db.commit()
-
-    def mark(day):
-        return seeded_client.post("/api/installments/mark-overdue", params={"as_of": day.isoformat()}, headers=headers)
-
-    assert mark(today + timedelta(days=1)).status_code == 422
-    assert mark(first + timedelta(days=1)).json() == {"marked": 1}
-    assert mark(today).json() == {"marked": 1}
-    assert mark(today).json() == {"marked": 0}
-    row, = seeded_client.get("/api/installments", params={"order_id": item.order_id}, headers=headers).json()["items"]
+    status = item.status
+    assert seeded_client.post("/api/installments/mark-overdue", headers=headers).status_code == 404
+    assert "/api/installments/mark-overdue" not in seeded_client.app.openapi()["paths"]
+    row, = seeded_client.get("/api/installments?status=OVERDUE", headers=headers).json()["items"]
+    assert row["status"] == status and row["display_status"] == "OVERDUE"
+    assert [s["period_no"] for s in row["schedules"] if s["display_status"] == "OVERDUE"] == [1, 2]
+    assert {"default", "recover"} <= set(row["available_actions"])
     actions = [op for op in row["operation_operators"] if op["operation_key"].startswith("OVERDUE:")]
-    assert len(actions) == 2
+    assert len(actions) == 1 and actions[0]["historical_action"]
+
+
+@pytest.mark.parametrize("action", ["delivery", "replay", "confirmation"])
+def test_installment_delivery_and_non_cash_confirmation_access(seeded_db, seeded_client, headers, monkeypatch, action):
+    """交付及重试要求分期查看权限，确认追偿结清不依赖历史收款账户。"""
+    from uuid import uuid4
+    from app.core.security import CurrentUser
+    from app.settings.auth.session import get_current_user
+
+    db, client = seeded_db, seeded_client
+    order = _order(db, order_type="HS", account_id=_account(db, "recovery-replay").id)
+    _buy(db, order.id, "70")
+    db.commit()
+    day = (date.today() - timedelta(days=5)).isoformat()
+
+    def post(path, key=None, **data):
+        return client.post("/api/installments/" + path, headers={**headers, "Idempotency-Key": key or uuid4().hex},
+                           json=data)
+
+    sale = post("stock-sale", order_id=order.id, principal="100", periods=1, per_period="100",
+                first_due_on=day, paid_on=day)
+    assert sale.status_code == 201, sale.text
+    path = str(sale.json()["id"]) + "/"
+    assert post(path + "default", reason="逾期未还").status_code == 200
+    assert post(path + "payments", amount="100", paid_on=day, pool_id=2).status_code == 200
+    db.commit()
+
+    def login(grants, pools):
+        user = CurrentUser(id=1, username="admin", owner_scope="ALL", permissions=frozenset(grants),
+                           pool_ids=frozenset(pools), legacy_grants=False)
+        monkeypatch.setitem(client.app.dependency_overrides, get_current_user, lambda: user)
+
+    grants = {"installment.read", "installment.settle", "order.event.post"}
+    login(grants, {1, 2})
+    key = uuid4().hex
+    result = post(path + "settle-early", key, confirm_recovery=True, paid_on=day)
+    assert result.status_code == 200, result.text
+    assert result.json()["last_payment_pool_id"] == 2
+    db.commit()
+    if action == "confirmation":
+        login(grants, {1})
+        for route in ("settle-early/confirmation", "settle-early"):
+            receipt = post(path + route, key, confirm_recovery=True, paid_on=day)
+            assert receipt.status_code == 200, receipt.text
+            data = receipt.json()
+            assert data["status"] == "SETTLED" and data["last_payment_pool_id"] is None
+            assert not any(op["flow_no"] for op in data["operation_operators"])
+        assert len(db.scalars(select(Cashflow).where(Cashflow.source_id == sale.json()["inst_no"])).all()) == 1
+        return
+    delivery_key = uuid4().hex
+    if action == "replay":
+        assert post(path + "deliver", delivery_key, delivered_on=day, note="已换绑").status_code == 200
+        db.commit()
+    login({"order.read", "order.event.post"}, {1, 2})
+    assert client.get("/api/installments", headers=headers).status_code == 403
+    assert post(path + "deliver", delivery_key, delivered_on=day, note="已换绑").status_code == 403
+    assert db.get(Installment, sale.json()["id"]).status == ("DELIVERED" if action == "replay" else "SETTLED")
 
 
 @pytest.mark.parametrize("action", ["deliver", "cancel", "recover"])

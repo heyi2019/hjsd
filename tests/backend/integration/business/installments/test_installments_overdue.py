@@ -1,4 +1,4 @@
-"""API-01 分期逾期、展期、违约与结清契约。"""
+"""API-01 分期逾期、延期、违约与结清契约。"""
 
 from __future__ import annotations
 
@@ -20,7 +20,6 @@ from app.domain.enums import (
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.shared.orders.installment_amounts import total_receivable
-from app.business.installments import overdue as inst_overdue
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.installments.repayments.waive import waive_schedule as inst_waive
 from app.business.installments.repayments.extend import extend_schedule as inst_extend
@@ -30,7 +29,18 @@ TODAY = date(2026, 10, 12)
 PAST = date(2026, 9, 1)
 
 
+def _legacy_overdue(db, contract: Installment, *periods: int):
+    """模拟历史合约与期次已保存的逾期状态。"""
+    contract.status = InstallmentStatus.OVERDUE.value
+    for row in db.scalars(select(InstallmentSchedule).where(
+        InstallmentSchedule.installment_id == contract.id, InstallmentSchedule.period_no.in_(periods),
+    )):
+        row.status = ScheduleStatus.OVERDUE.value
+    db.flush()
+
+
 class TestMarkOverdue:
+    """验证自动逾期和历史逾期状态的兼容行为。"""
     def test_status_filter_partitions_collectible_contracts_by_actual_due_date(self, seeded_db):
         order = _order(seeded_db)
         contract = _contract(seeded_db, order.id, down_payment="0", periods=2, per_period="300",
@@ -66,7 +76,7 @@ class TestMarkOverdue:
             seeded_db, order.id, down_payment="0", periods=2, per_period="300",
             first_due_on=today - timedelta(days=5),
         )
-        inst_overdue.mark_overdue(seeded_db, as_of=today)
+        _legacy_overdue(seeded_db, contract, 1)
         assert contract.status == InstallmentStatus.OVERDUE.value
         _, schedule = inst_pay(
             seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=today, period_no=1, actor="pytest",
@@ -88,7 +98,7 @@ class TestMarkOverdue:
             seeded_db, order.id, down_payment="0", periods=2, per_period="300",
             first_due_on=today - timedelta(days=45),
         )
-        inst_overdue.mark_overdue(seeded_db, as_of=today)
+        _legacy_overdue(seeded_db, contract, 1, 2)
         summary, = _installment_outputs(seeded_db, [contract], include_details=True)
         assert (summary.overdue_days, summary.overdue_remaining) == (45, Decimal("600.00"))
         first = inst_extend(
@@ -122,7 +132,7 @@ class TestMarkOverdue:
             seeded_db, order.id, down_payment="0", periods=2, per_period="300",
             first_due_on=today - timedelta(days=5),
         )
-        inst_overdue.mark_overdue(seeded_db, as_of=today)
+        _legacy_overdue(seeded_db, contract, 1)
         schedule = inst_waive(
             seeded_db, contract.id, period_no=1, amount=Decimal("300"), waived_on=today,
             actor="pytest", reason="审批减免",
@@ -143,9 +153,8 @@ class TestMarkOverdue:
         contract.status = InstallmentStatus.CANCELLED.value
         seeded_db.flush()
 
-        marked = inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
-
-        assert marked == 0
+        summary, = _installment_outputs(seeded_db, [contract], include_details=True)
+        assert not summary.is_overdue and summary.display_status == "CANCELLED"
         schedules = seeded_db.scalars(
             select(InstallmentSchedule).where(
                 InstallmentSchedule.installment_id == contract.id
@@ -164,12 +173,9 @@ class TestMarkOverdue:
             first_due_on=PAST,
         )
 
-        marked = inst_overdue.mark_overdue(seeded_db, as_of=TODAY, actor="risk")
-
-        assert marked == 1  # 零首付期无需逾期，第 1 期进入逾期
-        refreshed = seeded_db.get(Installment, contract.id)
-        assert refreshed.status == InstallmentStatus.OVERDUE.value
-        assert refreshed.updated_by == "risk"
+        summary, = _installment_outputs(seeded_db, [contract], include_details=True)
+        assert summary.is_overdue and summary.display_status == "OVERDUE"
+        assert contract.status == InstallmentStatus.PENDING.value
         paid, schedule = inst_pay(
             seeded_db, contract.id, pool_id=1, amount=Decimal("300"),
             paid_on=TODAY, period_no=1, actor="pytest",
@@ -213,7 +219,7 @@ class TestMarkOverdue:
         ]
 
 
-    def test_overdue_audit_and_default_keep_unpaid_schedules(self, seeded_db):
+    def test_overdue_read_and_default_keep_unpaid_schedules(self, seeded_db):
         order = _order(seeded_db)
         contract = _contract(
             seeded_db,
@@ -231,28 +237,11 @@ class TestMarkOverdue:
             period_no=0,
             actor="pytest",
         )
-        marked = inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
-        assert marked == 1  # 期次 0 已收满不标记；期次 1 到期未收
-        refreshed = seeded_db.get(Installment, contract.id)
-        assert refreshed.status == InstallmentStatus.OVERDUE.value
-
-        audit = seeded_db.scalar(
-            select(AuditLog)
-            .where(
-                AuditLog.action == AuditAction.INSTALLMENT_OVERDUE.value,
-                AuditLog.entity_id == contract.inst_no,
-            )
-            .order_by(AuditLog.id.desc())
-        )
-        assert audit is not None
-        assert audit.after_json["overdue_periods"] == 1
-        overdue = seeded_db.scalars(
-            select(InstallmentSchedule).where(
-                InstallmentSchedule.installment_id == contract.id,
-                InstallmentSchedule.status == ScheduleStatus.OVERDUE.value,
-            )
-        ).all()
-        assert [row.period_no for row in overdue] == [1]
+        summary, = _installment_outputs(seeded_db, [contract], include_details=True)
+        assert [row.period_no for row in summary.schedules if row.display_status == "OVERDUE"] == [1]
+        assert seeded_db.scalar(select(AuditLog).where(
+            AuditLog.action == AuditAction.INSTALLMENT_OVERDUE.value, AuditLog.entity_id == contract.inst_no,
+        )) is None
 
         with pytest.raises(Validation, match="违约处置必须填写原因"):
             inst_settlement.mark_default(seeded_db, contract.id, actor="risk", reason=123)
@@ -298,7 +287,6 @@ class TestMarkOverdue:
             per_period="300",
             first_due_on=PAST,
         )
-        inst_overdue.mark_overdue(seeded_db, as_of=TODAY)
         inst_settlement.mark_default(
             seeded_db, contract.id, actor="risk", reason="逾期未还"
         )

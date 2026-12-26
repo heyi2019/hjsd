@@ -7,12 +7,12 @@ from threading import Event
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, event, select, text, update
+from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.orm import sessionmaker
 
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
-from app.core.errors import AppError
+from app.core.errors import AppError, Validation
 from app.domain.base import Base
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
@@ -23,7 +23,7 @@ from app.business.installments.delivery import deliver
 from app.business.installments.repayments.cancel import cancel_installment
 from app.business.installments.repayments.pay import pay
 from app.business.installments.repayments.waive import waive_schedule
-from app.business.installments.overdue import mark_overdue
+from app.business.installments.repayments.settlement import mark_default
 from app.business.installments.recovery import recover_account
 from app.settings.field_definitions.seeds import seed_foundation
 
@@ -401,31 +401,29 @@ def test_installment_payment_and_cancellation_are_serialized(installment_session
         assert contract.status == "CLOSED" and contract.paid_amount == 0 and contract.bad_debt_amount == 100
 
     with factory() as session:
-        session.execute(update(Installment).where(Installment.status.in_(["PENDING", "ACTIVE", "OVERDUE"])).values(status="CANCELLED"))
         order = create_order(session, order_type="TH", trade_date=date(2026, 11, 1), actor="pytest")
         contract = create_installment(session, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0", periods=1, per_period="100", first_due_on=date(2026, 11, 1), actor="pytest")
         contract_id = contract.id
         session.commit()
     waiting.clear()
 
-    def mark_after_payment():
+    def default_after_payment():
         with factory() as session:
             connection = session.connection()
             def observe(_conn, _cursor, statement, _parameters, _context, _executemany):
                 sql = statement.lower()
-                if ("for update" in sql and "installments" in sql) or "update installment_schedules" in sql or "update installments" in sql:
+                if _locks_order(sql):
                     waiting.set()
             event.listen(connection, "before_cursor_execute", observe)
-            count = mark_overdue(session, as_of=date(2027, 1, 2), actor="pytest")
-            session.commit()
-            return count
+            with pytest.raises(Validation, match="不能登记违约"):
+                mark_default(session, contract_id, actor="pytest", reason="逾期未还")
 
     with ThreadPoolExecutor(max_workers=1) as executor, factory() as first:
         pay(first, contract_id, pool_id=1, amount="100", paid_on=date(2026, 11, 2), period_no=1, actor="pytest")
-        future = executor.submit(mark_after_payment)
+        future = executor.submit(default_after_payment)
         assert waiting.wait(10)
         first.commit()
-        assert future.result(timeout=10) == 0
+        future.result(timeout=10)
     with factory() as session:
         contract = session.get(Installment, contract_id)
         assert contract.status == "SETTLED" and contract.paid_amount == 100
@@ -438,14 +436,14 @@ def test_installment_payment_and_cancellation_are_serialized(installment_session
     waiting.clear()
     payment_amount = "100"
     with ThreadPoolExecutor(max_workers=1) as executor, factory() as marking:
-        assert mark_overdue(marking, as_of=date(2027, 1, 2), actor="pytest") == 1
+        mark_default(marking, contract_id, actor="pytest", reason="逾期未还")
         future = executor.submit(second_payment)
         assert waiting.wait(10)
         marking.commit()
         assert future.result(timeout=10) == "accepted"
     with factory() as session:
         contract = session.get(Installment, contract_id)
-        assert contract.status == "SETTLED" and contract.paid_amount == 100
+        assert contract.status == "DEFAULTED" and contract.paid_amount == 100
 
 
 def test_waiting_installment_action_rechecks_handover_after_order_lock(seeded_db):

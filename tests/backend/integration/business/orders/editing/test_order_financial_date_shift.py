@@ -809,3 +809,60 @@ def test_correct_valid_receipt_excludes_reversed_original(seeded_db, seeded_clie
     db.expire_all()
     assert item.paid_amount == period.received_amount == 25 and flow.amount == 30
     assert period.received_on == day(7)
+
+
+@pytest.mark.parametrize("error", ["due", "waived", "bad_debt"])
+def test_inconsistent_installment_correction_cannot_recognize_profit(seeded_db, seeded_client, headers, error):
+    """更正收款也要核对原始计划，不能将异常合约改成已结清并开放利润和分润。"""
+    from app.domain.trade_models.installment import InstallmentSchedule
+
+    db, client = seeded_db, seeded_client
+    order, item, day, post = _installment_date_case(db, client, headers)
+    post(f"{item.id}/payments", amount="20", paid_on=day(3).isoformat(), pool_id=1)
+    period = db.scalar(select(InstallmentSchedule).where(
+        InstallmentSchedule.installment_id == item.id, InstallmentSchedule.period_no == 1,
+    ))
+    if error == "due":
+        period.due_amount = Decimal("110")
+    elif error == "waived":
+        item.waived_amount = Decimal("10")
+    else:
+        item.bad_debt_amount = Decimal("5")
+    response = _correct_receipt(db, client, headers, item, "90" if error == "waived" else "100")
+    assert response.status_code == 422 and "核对" in response.text, response.text
+    db.rollback()
+    assert item.status != "SETTLED" and item.paid_amount == period.received_amount == 20
+    assert db.scalar(select(Cashflow.amount).where(Cashflow.source_id == item.inst_no)) == 20
+    row = next(row for row in client.get("/api/orders", headers=headers).json()["items"] if row["id"] == order.id)
+    assert not row["profit_allocation_allowed"]
+
+
+def test_zero_refund_termination_audit_limits_payment_date(seeded_db, seeded_client, headers):
+    """旧零退款终止未留操作人，仍按审计中的业务日限制实收改期，允许同日。"""
+    from app.domain.foundation import BusinessOperationOperator
+
+    db, client = seeded_db, seeded_client
+    order, item, day, post = _installment_date_case(db, client, headers)
+    post(f"{item.id}/payments", amount="20", paid_on=day(3).isoformat(), pool_id=1)
+    post(f"{item.id}/cancel", cancelled_on=day(8).isoformat(), reason="终止", refund_amount="0")
+    db.delete(db.scalar(select(BusinessOperationOperator).where(
+        BusinessOperationOperator.entity_type == "installment", BusinessOperationOperator.entity_id == item.inst_no,
+        BusinessOperationOperator.operation_key == "CANCEL",
+    )))
+    db.commit()
+    flow = db.scalar(select(Cashflow).where(Cashflow.source_id == item.inst_no))
+    original = datetime.combine(flow.occurred_on, flow.created_at.time()).isoformat()
+
+    def edit(offset):
+        return client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [],
+            "cashflows": [{"flow_no": flow.flow_no, "expected": {"occurred_at": original},
+                           "occurred_at": f"{day(offset)}T15:00:00"}]})
+
+    result = edit(11)
+    assert result.status_code == 422 and "终止" in result.text, result.text
+    db.rollback()
+    assert flow.occurred_on == day(3)
+    accepted = edit(8)
+    assert accepted.status_code == 200, accepted.text
+    db.expire_all()
+    assert flow.occurred_on == day(8)

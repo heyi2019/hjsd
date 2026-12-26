@@ -1,15 +1,14 @@
-"""installments.router：分期合约、收款、交付与逾期标记（HS-01-06）。"""
+"""installments.router：分期回收与交付（HS-01-06）。"""
 from __future__ import annotations
 
-from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.errors import Validation
 from app.core.security import (
+    PERM_INSTALLMENT_READ,
     PERM_INSTALLMENT_RECOVER,
     PERM_ORDER_EVENT_POST,
     CurrentUser,
@@ -18,8 +17,8 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.business.installments.operation_schema import DeliverIn, RecoverIn
-from app.business.installments.output_schema import DispositionOut, InstallmentOut, MarkOverdueOut
-from app.business.installments import delivery as inst_delivery, overdue as inst_overdue, recovery as inst_recovery
+from app.business.installments.output_schema import DispositionOut, InstallmentOut
+from app.business.installments import delivery as inst_delivery, recovery as inst_recovery
 from app.core.actor import actor_name as _actor
 from app.business.installments._shared import get_installment
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
@@ -27,7 +26,7 @@ from app.shared.idempotency import complete_idempotency, reserve_idempotency
 
 router = APIRouter(tags=["HS-01 分期合约"])
 
-post_delivery = require_permissions(PERM_ORDER_EVENT_POST)
+post_delivery = require_permissions(PERM_ORDER_EVENT_POST, PERM_INSTALLMENT_READ)
 
 from ._access import read_access
 from ._router_shared import check_installment_revision, visible_replay, _installment_output
@@ -115,20 +114,5 @@ def deliver_installment(
     complete_idempotency(record, output)
     return output
 
-@router.post(
-    "/installments/mark-overdue",
-    response_model=MarkOverdueOut,
-    status_code=200,
-)
-def mark_overdue(
-    as_of: date = Query(default_factory=date.today),
-    db: Session = Depends(get_db),
-    user: CurrentUser = post_delivery,
-) -> MarkOverdueOut:
-    if as_of > date.today():
-        raise Validation("标记逾期日期不能晚于今天", details={"field": "as_of"})
-    return MarkOverdueOut(
-        marked=inst_overdue.mark_overdue(db, as_of=as_of, actor=_actor(user), user=user)
-    )
 
 __all__ = ["router"]

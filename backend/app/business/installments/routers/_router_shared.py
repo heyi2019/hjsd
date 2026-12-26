@@ -1,4 +1,4 @@
-"""installments.router：分期合约、收款、交付与逾期标记（HS-01-06）。"""
+"""installments.router：分期合约的可见范围、回执与版本校验（HS-01-06）。"""
 from __future__ import annotations
 
 
@@ -21,6 +21,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
+from app.domain.parties import Customer
 from app.business.installments.output_schema import DispositionOut, InstallmentOut, OperationOperatorOut, ScheduleOut
 from app.business.installments import queries as inst_queries
 from app.business.installments import action_availability as actions
@@ -48,7 +49,7 @@ def check_installment_revision(
         if order.account_id is not None:
             # 手机号可能取自库存，锁定后再按列表相同口径读取。
             db.get(Account, order.account_id, with_for_update=True, populate_existing=True)
-        context = inst_queries.installment_order_context(db, [order], [item])[item.id]
+        context = inst_queries.installment_order_context(db, [order], [item], user=user)[item.id]
     if expected is None:
         # 旧客户端可首次补录或原样提交，改写已有换绑资料需要刷新后确认。
         if context and delivery is not None:
@@ -114,6 +115,7 @@ def _installment_outputs(
     items: Sequence[Installment],
     *,
     include_details: bool = False,
+    user: CurrentUser | None = None,
 ) -> list[InstallmentOut]:
     if not items:
         return []
@@ -123,7 +125,7 @@ def _installment_outputs(
         order.id: order
         for order in db.scalars(select(Order).where(Order.id == any_(cast(list(order_ids), ARRAY(Integer))))).all()
     }
-    order_context = inst_queries.installment_order_context(db, list(orders.values()), items)
+    order_context = inst_queries.installment_order_context(db, list(orders.values()), items, user=user)
     today = date.today()
     item_ids = [item.id for item in items]
     schedules: dict[int, list[ScheduleOut]] = {}
@@ -199,7 +201,7 @@ def _installment_outputs(
 
 
 def installment_details(db: Session, items: Sequence[Installment], user: CurrentUser) -> list[InstallmentOut]:
-    rows = _installment_outputs(db, items, include_details=True)
+    rows = _installment_outputs(db, items, include_details=True, user=user)
     populate_operation_details(db, rows, user)
     last_pools = inst_queries.last_payment_pools(db, [item.inst_no for item in items])
     for row in rows:
@@ -215,7 +217,14 @@ def _installment_output(db: Session, item: Installment, user: CurrentUser) -> In
 
 
 def visible_replay(db: Session, item: InstallmentOut, user: CurrentUser) -> InstallmentOut:
-    """保留幂等结果快照，按当前账户权限过滤其中的逐笔动作。"""
+    """保留幂等快照，并按当前档案及资金账户权限过滤客户和逐笔动作。"""
+    if item.order and (item.order.party_customers or item.order.party_name):
+        scope = inst_queries.visible_customer_condition(db, user)
+        if scope is not None:
+            ids = [party.id for party in item.order.party_customers]
+            visible = set(db.scalars(select(Customer.id).where(Customer.id.in_(ids), scope))) if ids else set()
+            item.order.party_customers = [party for party in item.order.party_customers if party.id in visible]
+            item.order.party_name = "、".join(party.name for party in item.order.party_customers) or None
     if item.last_payment_pool_id is not None and not user.can_see_pool(item.last_payment_pool_id):
         item.last_payment_pool_id = None
     numbers = {op.flow_no for op in item.operation_operators if op.flow_no}

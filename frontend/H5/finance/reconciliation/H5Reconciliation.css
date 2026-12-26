@@ -2,7 +2,14 @@
 :root[data-h5-period] .page-content .h5-finance .ant-card.ui-list-card--h5 :is(.h5-account-check, .h5-reconciliation-list) {
   & .h5-finance-heading {
     font-size: var(--fs-caption-1);
-    & h2 { font-size: var(--fs-callout); font-weight: 600; }
+    & h2 {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      font: var(--font-card-title);
+      color: var(--funds-ink);
+      & > .anticon { color: var(--color-primary); font-size: var(--fs-title-3); }
+    }
     & button:not(.ant-btn-primary) { font-size: var(--fs-footnote); }
   }
   & :is(.h5-check-summary, .h5-record__summary) .ui-status-tag {
@@ -37,9 +44,8 @@
     font: 400 var(--fs-caption-1)/1.5 var(--font-sans);
     & > span {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
-      gap: 0 var(--space-1);
+      gap: var(--space-1);
       min-width: 0;
     }
     & .anticon { color: var(--chart-amber); font-size: var(--fs-subheadline); margin-inline-end: var(--space-half); }
@@ -54,9 +60,27 @@
     height: max-content;
     min-height: 47px;
     row-gap: 3px;
+    &:has(.h5-reconciliation-wallet) {
+      position: relative;
+      padding-inline-start: var(--sz-40) !important;
+    }
+    & .h5-reconciliation-wallet {
+      position: absolute;
+      inset-inline-start: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      display: grid;
+      place-items: center;
+      width: calc(2 * var(--space-4));
+      aspect-ratio: 1;
+      border-radius: var(--radius-sm);
+      color: var(--color-primary);
+      background: var(--h5-accent-soft);
+      font-size: var(--fs-title-3);
+    }
     & > [data-field-key="pool"] {
       flex-basis: calc(100% - 72px);
-      & dd { font: 500 var(--fs-14)/1.57 var(--font-sans); text-wrap: balance; }
+      & dd { font: 600 var(--fs-14)/1.57 var(--font-sans); text-wrap: balance; }
     }
     & > [data-field-key="status"] .ui-status-tag { width: 60px; }
     &:not(:has(> [data-field-key="pool"])) > [data-field-key="status"],
@@ -250,4 +274,26 @@
   overflow-wrap: anywhere;
   & strong { font-variant-numeric: tabular-nums; }
   & p { margin: var(--space-1) 0 0; }
+}
+
+:root[data-h5-period] .page-content .h5-finance .ant-card.ui-list-card--h5.reconciliation-panel:has(.h5-reconciliation-stats) > .ant-card-body {
+  gap: var(--space-2-half);
+  color: var(--funds-ink);
+  & > .h5-reconciliation-list { padding: 0 var(--space-3) var(--space-2); }
+  & > .h5-reconciliation-stats {
+    padding: var(--space-2);
+    & .ui-stat-row {
+      padding: 0;
+      & > .ui-stat {
+        min-height: calc(var(--sz-48) + var(--space-2));
+        padding: var(--space-2) var(--space-4);
+        border: 0;
+        box-shadow: none;
+        gap: 0 var(--space-2);
+        & > svg[data-kind] { grid-area: 1 / 2 / 3 / 3; }
+        & .ui-stat__value { grid-area: 2 / 1; font-size: var(--fs-title-3); }
+        &:has([data-kind="clock"]) .ui-stat__value { color: var(--color-warning); }
+      }
+    }
+  }
 }

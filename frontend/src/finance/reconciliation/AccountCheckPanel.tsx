@@ -2,7 +2,7 @@ import { CashflowRecordLink } from "../cashflow/CashflowRecordLink";
 import { H5DisclosureGroup } from "@h5/shared/ui/H5Disclosure";
 import { H5AccountHeading, H5AccountSummary } from "@h5/finance/reconciliation/H5Reconciliation";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { ReloadOutlined } from "@ant-design/icons";
+import { ReloadOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { Descriptions, Empty, Flex, Skeleton } from "antd";
 import { ListCard } from "@/shared/ui/ListCard";
 import { useCallback, useEffect, useState } from "react";
@@ -83,7 +83,7 @@ export function AccountCheckPanel({ active, onAccount }: { active: boolean; onAc
   if (mobile) return <ListPanelCard className="account-check-panel" title="账户自动核对">
     <section className="h5-account-check">
       <div className="h5-finance-heading">
-        <h2 aria-label="账户自动核对"><HelpHint label="账户自动核对" text="账户自动核对">{explanation}</HelpHint></h2>
+        <h2 aria-label="账户自动核对"><SafetyCertificateOutlined aria-hidden /><HelpHint label="账户自动核对" text="账户自动核对">{explanation}</HelpHint></h2>
         {check}
       </div>
       {content}

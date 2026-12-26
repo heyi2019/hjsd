@@ -1,3 +1,4 @@
+import { ExclamationCircleOutlined, ProfileOutlined, WalletOutlined } from "@ant-design/icons";
 import { FinanceRecordScope } from "../shared/financeRecordScope";
 import { ReconciliationAgingChart } from "./ReconciliationAgingChart";
 import { formatDateTimeMinute } from "@/shared/lib/format";
@@ -52,9 +53,10 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
     { title: "资金账户", key: "pool", render: (_v, row) => {
       const poolName = fundsReady ? poolNames.get(row.pool_id) : undefined;
       const current = poolName ?? `账户 ${row.pool_id}`;
-      return row.account_label && row.account_label !== poolName
+      const label = row.account_label && row.account_label !== poolName
         ? <><span>{current}</span>（<span>{row.account_label}</span>）</>
         : current;
+      return mobile ? <><WalletOutlined className="h5-reconciliation-wallet" aria-hidden />{label}</> : label;
     } },
     { title: mobile ? "日期" : "对账日期", dataIndex: "reconciled_on",
       render: (v: string, row) => <span>{v} <ProofGallery entityType="reconciliation" entityId={String(row.id)} permission="reconciliation.read" label="凭证" /></span> },
@@ -126,7 +128,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
   />;
   const openSummary = !pendingOnly && !reconciliationUnavailable && visible.has("difference") && visible.has("status") && ctrl.checkTotals?.difference != null &&
         <div className={mobile ? "h5-reconciliation-open" : "finance-detail-context"} role="group" aria-label="当前范围未核销摘要">
-          <span>未核销 {ctrl.checkTotals.open} 笔 · 逐笔差额绝对值合计</span>
+          <span>{mobile && <ExclamationCircleOutlined aria-hidden />}未核销 {ctrl.checkTotals.open} 笔 · 逐笔差额绝对值合计</span>
           <button type="button" className="funds-detail-link" onClick={() => ctrl.setCheckState("open")}><MoneyText value={ctrl.checkTotals.difference} yuan /></button>
         </div>;
   const aging = openSummary && ctrl.checkTotals?.aging && (mobile || ctrl.checkTotals.aging.length > 0) &&
@@ -134,26 +136,30 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
       buckets={ctrl.checkTotals.aging} scope={ctrl.checkAccount} />;
   const states = { matched: "已对平", open: "未核销", resolved: "已核销", calibrated: "已校准" } as const;
   const stateKeys = Object.keys(states) as (keyof typeof states)[];
+  const panelTitle = pendingOnly ? "待核销对账记录" : "资金对账";
+  const stats = pendingOnly ? <StatRow items={[
+    { label: "待核销", kind: "count", amount: reconciliationUnavailable ? null : total },
+    { label: "逐笔差额绝对值合计", amount: reconciliationUnavailable ? null : ctrl.checkTotals?.difference },
+  ]} /> : <StatRow illustrations={[["check", "green"], ["clock", "orange"], ["shield", "blue"], ["wallet", "green"]]}
+    items={stateKeys.map(key => ({
+      label: states[key], kind: "count", amount: reconciliationUnavailable ? null : ctrl.checkTotals?.[key],
+      onClick: () => ctrl.setCheckState(ctrl.checkState === key ? undefined : key),
+    }))} />;
   return (
     <>
     {!pendingOnly && <AccountCheckPanel active={active} onAccount={account => {
       ctrl.setCheckAccount(account);
       document.querySelector(".reconciliation-panel")?.scrollIntoView({ block: "start" });
     }} />}
-    <ListPanelCard className="reconciliation-panel" desktopLayout="summary" stats={pendingOnly ? <StatRow items={[
-        { label: "待核销", kind: "count", amount: reconciliationUnavailable ? null : total },
-        { label: "逐笔差额绝对值合计", amount: reconciliationUnavailable ? null : ctrl.checkTotals?.difference },
-      ]} /> : <StatRow illustrations={[["check", "green"], ["clock", "orange"], ["shield", "blue"], ["wallet", "green"]]}
-        items={stateKeys.map(key => ({
-          label: states[key], kind: "count", amount: reconciliationUnavailable ? null : ctrl.checkTotals?.[key],
-          onClick: () => ctrl.setCheckState(ctrl.checkState === key ? undefined : key),
-        }))} />} title={pendingOnly ? "待核销对账记录" : "资金对账"} createAction={mobile ? undefined : create}>
+    <ListPanelCard className="reconciliation-panel" desktopLayout="summary"
+      stats={mobile && !pendingOnly ? <section className="h5-reconciliation-stats">{stats}</section> : stats}
+      title={panelTitle} createAction={mobile ? undefined : create}>
       {ctrl.checkAccount && <div className="finance-detail-context"><strong>{ctrl.checkAccount.name} · {ctrl.checkAccount.start} 至 {ctrl.checkAccount.end}</strong>
         <button type="button" className="funds-detail-link" onClick={() => ctrl.setCheckAccount(undefined)}>查看全部账户和日期</button></div>}
       {ctrl.checkState && <div className="finance-detail-context"><strong>当前筛选：{states[ctrl.checkState]}</strong>
         <button type="button" className="funds-detail-link" onClick={() => ctrl.setCheckState(undefined)}>查看全部状态</button></div>}
       <ErrorBanner error={reconciliationsError} onRetry={() => void reloadReconciliations()} retrying={reconciliationsLoading} />
-      {mobile ? <H5FinanceList className="h5-reconciliation-list" title={pendingOnly ? "待核销对账记录" : "资金对账"} unit="笔"
+      {mobile ? <H5FinanceList className="h5-reconciliation-list" icon={<ProfileOutlined aria-hidden />} title={panelTitle} unit="笔"
         count={pendingOnly || reconciliationUnavailable ? null : total} extra={create}>
         {openSummary}
         {aging}

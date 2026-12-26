@@ -13,6 +13,8 @@ import { canAccessOperations, navigation } from "@/app/navigation";
 import h5Version from "@h5/VERSION?raw";
 
 const profileIcons = {
+  username: <path d="M16 3a3.5 3.5 0 0 1 5 5l-1 1-5-5ZM14 5l5 5-9 9-6 1 1-6ZM3 21h18v2H3z" />,
+  password: <path fillRule="evenodd" d="M6 10V7a6 6 0 0 1 12 0v3q3 0 3 3v6q0 3-3 3H6q-3 0-3-3v-6q0-3 3-3Zm2 0h8V7a4 4 0 0 0-8 0ZM11 16v3h2v-3a2 2 0 1 0-2 0Z" />,
   account: <><circle cx="12" cy="7" r="5" /><path d="M2 21a10 8 0 0 1 20 0q0 1-1 1H3q-1 0-1-1" /></>,
   operations: <><rect x="2" y="14" width="5" height="8" rx="1.5" /><rect x="9.5" y="8" width="5" height="14" rx="1.5" /><rect x="17" y="2" width="5" height="20" rx="1.5" /></>,
   settings: <path fillRule="evenodd" d="M10 1h4l.8 2.5 2 .9 2.4-1.1 2.5 3.3-1.5 2.2.5 2.1 2.3 1.4-.8 4-2.7.4-1.4 1.8.4 2.5-3.7 1.8-1.8-2h-2l-1.8 2L5.5 21l.4-2.5-1.4-1.8-2.7-.4-.8-4 2.3-1.4.5-2.1-1.5-2.2 2.5-3.3 2.4 1.1 2-.9ZM12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8" />,
@@ -77,8 +79,8 @@ function AccountScreen({ section }: { section: keyof typeof accountTitles }) {
     <H5DrilldownPage className="ui-stack h5-profile" title={accountTitles[section]} parent={parent} parentLabel={parentLabel}>
       <UserCenterPage section={section} />
       {isOverview && <H5Menu label="账号设置">
-        <H5NavLink code="username" to="/me/account/username">{accountTitles.username}</H5NavLink>
-        <H5NavLink code="password" to="/me/account/password">{accountTitles.password}</H5NavLink>
+        <H5NavLink code="username" icon={<ProfileIcon code="username" />} to="/me/account/username">{accountTitles.username}</H5NavLink>
+        <H5NavLink code="password" icon={<ProfileIcon code="password" />} to="/me/account/password">{accountTitles.password}</H5NavLink>
       </H5Menu>}
     </H5DrilldownPage>
   );

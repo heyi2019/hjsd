@@ -2,7 +2,7 @@ import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import "./UserCenterPage.css";
 import { Button, Card, Form, Input } from "antd";
-import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
+import { EyeInvisibleOutlined, EyeOutlined, IdcardOutlined, SafetyCertificateFilled } from "@ant-design/icons";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { PERMISSION_LABEL } from "../../shared/lib/labels";
@@ -30,7 +30,7 @@ function AccountInfo({ standalone }: { standalone: boolean }) {
   );
 
   return (
-    <Card title={standalone ? "账号信息" : <CompactPanelHeading as="span">账号信息</CompactPanelHeading>} className="user-center__card">
+    <Card title={standalone ? <><IdcardOutlined aria-hidden />账号信息</> : <CompactPanelHeading as="span">账号信息</CompactPanelHeading>} className="user-center__card">
       <dl className="user-center__meta">
         {standalone && <div>
           <dt>当前用户名</dt>
@@ -38,7 +38,7 @@ function AccountInfo({ standalone }: { standalone: boolean }) {
         </div>}
         <div>
           <dt>当前角色</dt>
-          <dd>{roleLabel}</dd>
+          <dd>{standalone ? <span className="h5-profile__role"><SafetyCertificateFilled aria-hidden />{roleLabel}</span> : roleLabel}</dd>
         </div>
         {!standalone && <div>
           <dt>权限范围</dt>

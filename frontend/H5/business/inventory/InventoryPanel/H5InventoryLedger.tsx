@@ -2,6 +2,7 @@ import { Card } from "antd";
 import type { ReactNode } from "react";
 import { useMatch } from "react-router-dom";
 import { INVENTORY_DETAIL_PATH } from "@/business/businessCenter";
+import { customIcon } from "@/shared/ui/game_icon/GameIcon";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import { parseInventoryAgeLevels } from "@/shared/lib/inventoryAgeLevels";
 import { useOptionSet } from "@/shared/lib/optionSets";
@@ -26,7 +27,7 @@ export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, ren
 }) {
   const match = useMatch(INVENTORY_DETAIL_PATH);
   const open = useH5ListNavigation(match?.pathname);
-  const { gameLabel } = useGameReferences();
+  const { gameLabel, data: games } = useGameReferences();
   const ageLevels = parseInventoryAgeLevels(useOptionSet("BUSINESS_OVERVIEW_REMINDERS"));
   const visible = visibleFieldKeys(list.displayColumns);
   const { page, pageSize, rows, totalCount, listLoading } = list;
@@ -44,7 +45,7 @@ export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, ren
         className="inventory-h5-list" label="库存列表" emptyText={emptyText} onReload={list.load}
         onPageChange={(next, size) => { list.setPage(next); list.setPageSize(size); }}>
         {row => <H5InventoryListRow key={inventoryRowKey(row.id, row.account.id)}
-          row={row} visible={visible} gameLabel={gameLabel} ageLevels={ageLevels} loading={listLoading}
+          row={row} icon={customIcon(games, row.account_game_type || row.account_game_type_label)} visible={visible} gameLabel={gameLabel} ageLevels={ageLevels} loading={listLoading}
           onOpen={() => open(`/business/inventory/${row.id}/${row.account.id}`)} />}
       </H5CardList>
     </Card>

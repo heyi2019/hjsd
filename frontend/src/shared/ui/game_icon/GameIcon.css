@@ -1,0 +1,11 @@
+.game-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--sz-34);
+  aspect-ratio: 1;
+  border-radius: 22%;
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+  color: var(--color-primary-text);
+  vertical-align: middle;
+}

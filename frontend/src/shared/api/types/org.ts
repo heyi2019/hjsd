@@ -3,6 +3,7 @@
  * 金额一律以字符串传输，前端不做浮点数计算。 */
 
 export interface GameTypeOption {
+  icon?: string | null;
   id: number;
   value: string;
   name: string;

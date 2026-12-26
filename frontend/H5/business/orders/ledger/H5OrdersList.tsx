@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { ColumnsType } from "antd/es/table";
 import type { Order } from "@/shared/api/types/orders";
+import { customIcon } from "@/shared/ui/game_icon/GameIcon";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import { useOptionSetWithHistory } from "@/shared/lib/optionSets";
 import { INSTALLMENT_STATUS_LABEL } from "@/shared/lib/labels";
@@ -22,7 +23,7 @@ type Props = H5CardListProps<Order> & {
 
 export function H5OrdersList({ columns, error, onOpen, emptyText = "暂无业务订单", ...list }: Props) {
   const visible = visibleFieldKeys(columns);
-  const { gameLabel } = useGameReferences();
+  const { gameLabel, data: games } = useGameReferences();
   const contractStatuses = useOptionSetWithHistory("INSTALLMENT_STATUS");
 
   return <H5CardList {...list} className="orders-h5-list" label="订单列表"
@@ -51,7 +52,7 @@ export function H5OrdersList({ columns, error, onOpen, emptyText = "暂无业务
           <StatusTag status={allocation} label={ALLOCATION_STATUS_LABEL[allocation]} color={allocation === "allocated" ? "green" : "orange"} />
         </span>}
       </span>;
-      return <H5AccountCard key={order.id} className="orders-h5-row" game={game} account={account}
+      return <H5AccountCard key={order.id} className="orders-h5-row" game={game} icon={customIcon(games, order.account_game_type || game || undefined)} account={account}
         fallback="订单详情" loading={list.loading} onOpen={() => onOpen(order)} footer={footer}
         status={visible.has("status") && <StatusTag status={order.status} optionSet="ORDER_STATUS" />}
         secondaryStatus={saleDate ? <>

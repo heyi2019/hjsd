@@ -16,6 +16,7 @@ from app.domain.artwork import ArtworkJob, ArtworkValue
 from app.domain.enums import AuditAction
 from app.domain.foundation import DocumentSequence, GameCatalogEntry, GameTypeOption
 from app.domain.options import OptionSet
+from .game_icons import change_icon
 from ._common import _non_negative_int, _required_name, _snapshot, apply_master_order
 
 
@@ -84,7 +85,8 @@ def _channel_regions(session: Session, regions: list[dict[str, str]], existing: 
 
 
 def create_game_type(
-    session: Session, *, name: str, actor: str, sort_order: int | None = None, is_default: bool = False, channel_regions: list[dict[str, str]] | None = None
+    session: Session, *, name: str, actor: str, sort_order: int | None = None, is_default: bool = False,
+    icon_change: dict | None = None, channel_regions: list[dict[str, str]] | None = None,
 ) -> GameTypeOption:
     normalized_name = _required_name(name, field="name")
     _lock_game_types(session)
@@ -107,6 +109,8 @@ def create_game_type(
     )
     session.add(item)
     session.flush()
+    if icon_change:
+        change_icon(session, item.id, icon_change, actor)
     if is_default:
         session.execute(update(GameTypeOption).where(GameTypeOption.id != item.id).values(is_default=False))
     record_audit(
@@ -126,6 +130,7 @@ def update_game_type(
     *,
     actor: str,
     expected: dict,
+    icon_change: dict | None = None,
     name: str | None = None,
     sort_order: int | None = None,
     channel_regions: list[dict[str, str]] | None = None,
@@ -150,6 +155,8 @@ def update_game_type(
         item.name = normalized_name
     if sort_order is not None:
         item.sort_order = sort_order
+    if icon_change:
+        change_icon(session, item.id, icon_change, actor)
     if regions is not None:
         item.channel_regions = regions
     item.updated_by = actor
@@ -231,4 +238,5 @@ def delete_game_type(session: Session, game_type_id: int, *, actor: str) -> None
         actor=actor,
         before=_snapshot(item, ("name", "sort_order", "is_active", "is_default", "channel_regions")),
     )
+    change_icon(session, item.id, {}, actor, deleting=True)
     session.delete(item)

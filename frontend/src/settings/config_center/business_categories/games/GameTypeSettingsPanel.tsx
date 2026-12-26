@@ -1,3 +1,5 @@
+import { GameIconEditor } from "./GameIconEditor";
+import { GameIcon } from "@/shared/ui/game_icon/GameIcon";
 import { moveAdjacent } from "@/shared/lib/moveAdjacent";
 import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
@@ -59,15 +61,26 @@ const GameTypeList = memo(function GameTypeList({ openCatalog }: { openCatalog: 
   const runInFlight = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [running, setRunning] = useState(false);
-  const busy = submitting || running;
+  const [cropping, setCropping] = useState(false);
+  const gameName = Form.useWatch("game_type_name", form);
+  const busy = submitting || running || cropping;
   const unavailable = loading || Boolean(loadError) || loadedRows === null;
-  const submit = async (values: { game_type_name: string; sort_order?: number; is_default?: boolean; channel_regions?: Array<{ value?: string; label: string }> }) => {
-    if (submitInFlight.current || runInFlight.current || unavailable) return;
+  const submit = async (values: { icon?: string | null; game_type_name: string; sort_order?: number; is_default?: boolean; channel_regions?: Array<{ value?: string; label: string }> }) => {
+    if (cropping || submitInFlight.current || runInFlight.current || unavailable) return;
     submitInFlight.current = true;
     setSubmitting(true);
     try {
       const previous = rows.find((row) => row.id === editingId);
-      const payload = { name: values.game_type_name, ...(editingId !== null ? { sort_order: Number(values.sort_order ?? previous?.sort_order ?? 0) } : {}), channel_regions: (values.channel_regions ?? previous?.channel_regions ?? []).map((item) => ({ ...(item.value ? { value: item.value } : {}), label: item.label.trim() })).filter((item) => item.label) };
+      const original = editingSnapshot?.icon ?? null;
+      const iconChanged = values.icon !== undefined && values.icon !== original;
+      const payload = {
+        name: values.game_type_name,
+        ...(iconChanged && { icon_change: { expected: original, image: values.icon ?? null } }),
+        ...(editingId !== null && { sort_order: Number(values.sort_order ?? previous?.sort_order ?? 0) }),
+        channel_regions: (values.channel_regions ?? previous?.channel_regions ?? [])
+          .map(item => ({ ...(item.value && { value: item.value }), label: item.label.trim() }))
+          .filter(item => item.label),
+      };
       if (editingId === null) {
         // 后端 create 支持 is_default（自动清其他默认项）；update 不支持，编辑态不传。
         await gameTypesApi.create(values.is_default ? { ...payload, is_default: true } : payload);
@@ -97,10 +110,11 @@ const GameTypeList = memo(function GameTypeList({ openCatalog }: { openCatalog: 
   const startEditing = (row: GameTypeOption) => {
     if (submitInFlight.current || runInFlight.current || unavailable) return;
     setMutationError(null);
+    setCropping(false);
     setEditorOpen(true);
     setEditingId(row.id);
     setEditingSnapshot({ ...row, channel_regions: (row.channel_regions ?? []).map((item) => ({ ...item })) });
-    form.setFieldsValue({ game_type_name: row.name, sort_order: row.sort_order, channel_regions: row.channel_regions ?? [] });
+    form.setFieldsValue({ icon: row.icon ?? null, game_type_name: row.name, sort_order: row.sort_order, channel_regions: row.channel_regions ?? [] });
     focusEditor();
   };
 
@@ -140,8 +154,8 @@ const GameTypeList = memo(function GameTypeList({ openCatalog }: { openCatalog: 
     editorOpen ? (editingId === null ? "create" : `edit-${editingId}`) : null, busy || loading, editorRef);
   const { arrange } = useListViewColumns("GAME_TYPES", !mobile);
   const columns: ColumnsType<GameTypeOption> = [
-    { title: "名称", dataIndex: "name", width: 180, render: (name: string, _row, index) =>
-      <span className="party-name"><span className="game-avatar" aria-hidden data-tone={index % 4}>{Array.from(name || "游")[0]}</span><strong>{name}</strong></span> },
+    { title: "名称", dataIndex: "name", width: 180, render: (name: string, row) =>
+      <span className="party-name"><GameIcon name={name} icon={row.icon} /><strong>{name}</strong></span> },
     { title: "排序", key: "sort_order", width: 70, render: (_value, _row, index) => index + 1 },
     { title: "渠道／区服", key: "channel_regions", width: mobile ? 150 : undefined, render: (_value, row) => row.channel_regions?.length ? row.channel_regions.map((item) => item.label).join("、") : "未配置" },
     {
@@ -243,6 +257,9 @@ const GameTypeList = memo(function GameTypeList({ openCatalog }: { openCatalog: 
               <Input name="game_type_name" autoComplete="off" placeholder="如：王者荣耀" />
             </CfgItem>
 
+            <Form.Item name="icon" label="游戏图标" extra="自动居中裁成正方形，保存后生效">
+              <GameIconEditor key={editingId ?? "new"} name={gameName ?? editingSnapshot?.name ?? ""} disabled={busy || unavailable} onLoading={setCropping} />
+            </Form.Item>
             <CfgGroup name="channel_regions" label="渠道／区服">
               <Form.List name="channel_regions">
                 {(fields, { add, remove }) => <Space direction="vertical">

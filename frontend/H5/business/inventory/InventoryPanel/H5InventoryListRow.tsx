@@ -6,8 +6,9 @@ import { StatusTag } from "@/shared/ui/StatusTag";
 import { H5CardAmount } from "@h5/shared/ui/H5CardList";
 import { INVENTORY_AGE_COLOR } from "@/business/shared/inventory/inventory-logic";
 
-export function H5InventoryListRow({ row, visible, gameLabel, ageLevels, loading, onOpen }: {
+export function H5InventoryListRow({ row, icon, visible, gameLabel, ageLevels, loading, onOpen }: {
   row: InventoryOrderRow;
+  icon?: string | null;
   visible: ReadonlySet<string>;
   gameLabel: (value: string) => string;
   ageLevels: InventoryAgeLevels;
@@ -24,7 +25,7 @@ export function H5InventoryListRow({ row, visible, gameLabel, ageLevels, loading
   const footer = visible.has("customers") && (row.customers?.length || row.counterparties?.length)
     ? <span className="inventory-h5-row__customer"><OrderPartyLinks customers={row.customers} counterparties={row.counterparties} mobile /></span>
     : null;
-  return <H5AccountCard className="inventory-h5-row" game={game} account={account}
+  return <H5AccountCard className="inventory-h5-row" game={game} icon={icon} account={account}
     fallback="库存详情" loading={loading} onOpen={onOpen} footer={footer}
     status={age != null && <StatusTag status="IN_STOCK" label={`在手 ${age} 天`} color={tone === "yellow" ? "orange" : tone ?? "default"} />}>
     <span className="h5-card-meta h5-card-meta--compact">

@@ -18,21 +18,28 @@ from app.settings.field_definitions.game_types import (
     set_game_type_default as foundation_set_game_type_default,
     update_game_type as foundation_update_game_type,
 )
+from app.domain.foundation import GameTypeOption
+from ..game_icons import icons
 from ._router_shared import manage_game_types
 
 router = APIRouter(tags=["BAS-02/03 业务与资金主数据"])
 
-# ------------------------------------------------------------------- 游戏类型标准
+
+def _with_icons(db: Session, items: list[GameTypeOption]) -> list[schemas.GameTypeOut]:
+    images = icons(db)
+    return [
+        schemas.GameTypeOut.model_validate(item).model_copy(update={"icon": images.get(item.id)})
+        for item in items
+    ]
+
+
 @router.get("/game-types", response_model=list[schemas.GameTypeOut])
 def list_game_types(
     include_inactive: bool = Query(default=True),
     db: Session = Depends(get_db),
     _user: CurrentUser = Depends(get_current_user),
 ) -> list[schemas.GameTypeOut]:
-    return [
-        schemas.GameTypeOut.model_validate(item)
-        for item in foundation_list_game_types(db, include_inactive=include_inactive)
-    ]
+    return _with_icons(db, foundation_list_game_types(db, include_inactive=include_inactive))
 
 
 @router.put("/game-types/order", response_model=list[schemas.GameTypeOut])
@@ -41,8 +48,8 @@ def reorder_game_types(
     db: Session = Depends(get_db),
     user: CurrentUser = manage_game_types,
 ) -> list[schemas.GameTypeOut]:
-    return [schemas.GameTypeOut.model_validate(item) for item in foundation_reorder_game_types(
-        db, payload.ids, payload.expected_ids, actor=_actor(user))]
+    return _with_icons(db, foundation_reorder_game_types(
+        db, payload.ids, payload.expected_ids, actor=_actor(user)))
 
 
 @router.post("/game-types", response_model=schemas.GameTypeOut, status_code=201)
@@ -54,12 +61,13 @@ def create_game_type(
     item = foundation_create_game_type(
         db,
         name=payload.name,
+        icon_change=payload.icon_change.model_dump() if payload.icon_change else None,
         sort_order=payload.sort_order,
         is_default=payload.is_default,
         channel_regions=[item.model_dump(exclude_none=True) for item in payload.channel_regions],
         actor=_actor(user),
     )
-    return schemas.GameTypeOut.model_validate(item)
+    return _with_icons(db, [item])[0]
 
 
 @router.patch("/game-types/{game_type_id}", response_model=schemas.GameTypeOut)
@@ -70,7 +78,7 @@ def update_game_type(
     user: CurrentUser = manage_game_types,
 ) -> schemas.GameTypeOut:
     item = foundation_update_game_type(db, game_type_id, actor=_actor(user), **payload.model_dump(exclude_unset=True))
-    return schemas.GameTypeOut.model_validate(item)
+    return _with_icons(db, [item])[0]
 
 
 @router.patch("/game-types/{game_type_id}/active", response_model=schemas.GameTypeOut)
@@ -81,7 +89,7 @@ def set_game_type_active(
     user: CurrentUser = manage_game_types,
 ) -> schemas.GameTypeOut:
     item = foundation_set_game_type_active(db, game_type_id, active, actor=_actor(user))
-    return schemas.GameTypeOut.model_validate(item)
+    return _with_icons(db, [item])[0]
 
 
 @router.patch("/game-types/{game_type_id}/default", response_model=schemas.GameTypeOut)
@@ -92,7 +100,7 @@ def set_game_type_default(
     user: CurrentUser = manage_game_types,
 ) -> schemas.GameTypeOut:
     item = foundation_set_game_type_default(db, game_type_id, is_default, actor=_actor(user))
-    return schemas.GameTypeOut.model_validate(item)
+    return _with_icons(db, [item])[0]
 
 
 @router.delete("/game-types/{game_type_id}", status_code=204)

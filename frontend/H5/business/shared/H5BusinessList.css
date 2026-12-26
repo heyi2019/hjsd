@@ -18,7 +18,7 @@
     & .h5-card-list {
       margin-inline: calc(-1 * var(--ledger-pad));
       border-block-start: var(--border-w) solid var(--h5-line);
-      & > :is(.h5-card-row, .h5-card-button) { padding-inline: var(--ledger-pad); }
+      & > :is(.h5-card-row, .h5-card-button) { padding-inline: calc(var(--ledger-pad) + var(--icon-offset, 0px)) var(--ledger-pad); }
     }
   }
 
@@ -61,5 +61,20 @@
     }
     & .ui-stat__value:has(.ui-money) { margin-inline-end: 0; }
     @media (max-width: 360px) { padding-inline: var(--space-2); }
+  }
+}
+
+:is(.inventory-h5-row, .orders-h5-row):has(.game-icon) {
+  position: relative;
+  --game-size: var(--sz-48);
+  --icon-offset: calc(var(--game-size) + var(--space-2));
+  @media (max-width: 360px) { --game-size: var(--sz-34); }
+  & .game-icon {
+    position: absolute;
+    inset-inline-start: var(--ledger-pad);
+    top: 50%;
+    transform: translateY(-50%);
+    width: var(--game-size);
+    border-radius: 20%;
   }
 }

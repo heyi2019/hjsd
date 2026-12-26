@@ -90,7 +90,7 @@
   text-wrap: balance;
   line-height: 1.5;
 }
-.version-device.anticon, .game-avatar, .import-empty { display: none; }
+.version-device.anticon, .import-empty { display: none; }
 .settings-desktop .version-device.anticon { display: block; position: absolute; right: 6%; top: 22%; color: var(--feature); font-size: var(--fs-large-title); opacity: .7; }
 .settings-desktop .version-history__record-title { padding: 8px; }
 .settings-desktop .audit-action { border-radius: 8px; color: var(--color-primary-text); background: var(--desk-fill); padding: 4px 8px; }

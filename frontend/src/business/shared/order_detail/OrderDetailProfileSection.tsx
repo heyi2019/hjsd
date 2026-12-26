@@ -18,6 +18,7 @@ import { fieldLabel, isFieldActive } from "../../../shared/forms/configurable-fi
 import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigStatus } from "../../../shared/forms/configurable-field/context";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { customIcon } from "@/shared/ui/game_icon/GameIcon";
 import { H5OrderProfile } from "@h5/business/shared/order_detail/H5OrderProfile";
 import type { H5DetailField } from "@h5/shared/ui/H5Detail/H5DetailFields";
 import { ErrorBanner } from "../../../shared/ui";
@@ -213,7 +214,7 @@ export function OrderDetailProfileSection({
     if (images.walletRealname.length) fields.push({ key: "wallet_realname_images", label: "钱包实名图片或录屏", value: walletGallery, wide: true });
     for (const { key, label, display } of extraFields) fields.push({ key: `extra-${key}`, label, value: display });
     if (note && note.value !== "-") fields.push({ key: note.key, label: profileLabel(note), value: note.value, wide: true });
-    return <H5OrderProfile title={title} orderNo={meta.sourceOrderNo} fields={fields} status={status} />;
+    return <H5OrderProfile game={profileSource?.account.game_type} icon={customIcon(gameTypes, profileAccount?.game_type)} title={title} orderNo={meta.sourceOrderNo} fields={fields} status={status} />;
   }
 
   const desktopFields: DesktopDetailField[] = [];

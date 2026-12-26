@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
 from sqlalchemy import event, select
 
 from app.domain.enums import AuditAction
@@ -358,32 +359,26 @@ def test_existing_0002_custom_multi_select_without_snapshot_displays_labels(seed
     assert "extra_fields" not in views[0].model_dump()
 
 
-def test_order_detail_does_not_display_empty_multi_select(seeded_db):
+@pytest.mark.parametrize(("order_no", "key", "values", "expected"), [
+    pytest.param("HS9972", "empty_tags", [], [], id="empty-configured"),
+    pytest.param("HS9973", "unknown_tags", ["old_a", "old_b"], ["old_a、old_b"], id="historical-without-labels"),
+])
+def test_order_detail_multi_select_display(seeded_db, order_no, key, values, expected):
+    """订单详情隐藏空多选，缺少标签时逐项保留历史原值。"""
     from app.business.shared.order_detail.view.assembler import build_order_outputs
     from app.business.shared.order_detail.view.extras import build_detail_extras
 
-    field = _seed_custom_field(seeded_db, field_key="empty_tags", label="空标签", scope="HS", field_type="MULTI_SELECT")
-    order = Order(order_no="HS9972", order_type="HS", trade_date=date(2026, 1, 1), form_extra={"empty_tags": []})
+    fields = {}
+    if key == "empty_tags":
+        field = _seed_custom_field(seeded_db, field_key=key, label="空标签", scope="HS", field_type="MULTI_SELECT")
+        fields = {"HS": {key: field}}
+    order = Order(order_no=order_no, order_type="HS", trade_date=date(2026, 1, 1), form_extra={key: values})
     seeded_db.add(order)
     seeded_db.flush()
     views = build_order_outputs([order], order_extra_values={order.id: order.form_extra},
                                 cashflows_by_order={}, customers_by_order={}, counterparties_by_order={},
                                 rebates_by_order={}, events_by_order={})
-    assert build_detail_extras(views, {"HS": {"empty_tags": field}}) == []
-
-
-def test_order_detail_multi_select_without_labels_displays_each_original_value(seeded_db):
-    from app.business.shared.order_detail.view.assembler import build_order_outputs
-    from app.business.shared.order_detail.view.extras import build_detail_extras
-
-    order = Order(order_no="HS9973", order_type="HS", trade_date=date(2026, 1, 1),
-                  form_extra={"unknown_tags": ["old_a", "old_b"]})
-    seeded_db.add(order)
-    seeded_db.flush()
-    views = build_order_outputs([order], order_extra_values={order.id: order.form_extra},
-                                cashflows_by_order={}, customers_by_order={},
-                                counterparties_by_order={}, rebates_by_order={}, events_by_order={})
-    assert build_detail_extras(views, {})[0].value == "old_a、old_b"
+    assert [item.value for item in build_detail_extras(views, fields)] == expected
 
 
 def test_add_custom_column_with_custom_label(seeded_client, headers, seeded_db):

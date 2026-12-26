@@ -71,8 +71,8 @@ def _rel_key(abs_path: str, title: str) -> str | None:
 # JS 模板字面量同理（2026-11-05）：用例库按源码收的是
 # `测试文件总数等于 manifest 的 ${expected.files}`，vitest 报出的却是插值后的
 # `... manifest 的 96`。此前只认 %s，这条用例一直落不了库，在官方报告里显示「未执行」。
-# 两类占位符统一在此归并；**不要改测试标题**（标题是用例编号的键，改了会漂移）。
-_PLACEHOLDER = re.compile(r"%[sdifjoO]|\$\{[^{}]*\}")
+# it.each 对象参数还会展开 $label 等字段。只匹配字段名，保留标题中的固定文字。
+_PLACEHOLDER = re.compile(r"%[sdifjoO]|\$\{[^{}]*\}|\$[a-zA-Z_][a-zA-Z_0-9]*")
 
 
 def _template_regex(title: str) -> "re.Pattern[str]":

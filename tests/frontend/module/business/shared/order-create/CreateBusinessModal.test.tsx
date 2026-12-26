@@ -143,30 +143,20 @@ it("建单提交期间客户来源不可编辑", async () => {
 
 
 
-it("中介类型字典缺失时不能提交已有中介类型的草稿", async () => {
+it.each([
+  { label: "中介类型", available: "INTERMEDIARY_PLATFORM", draft: { intermediary_type: "type_1" } },
+  { label: "交易平台", available: "INTERMEDIARY_TYPE", draft: { intermediary_platform: "platform_1" } },
+])("$label 字典缺失时禁用选择并阻止提交已有草稿", async ({ label, available, draft }) => {
   const submit = vi.fn();
   resolveMock(vi.mocked(optionSetsApi.list), { items: [
-    { code: "INTERMEDIARY_PLATFORM", options: [] },
+    { code: available, options: [] },
     { code: "COMPENSATION_TYPE", options: [] },
   ] });
-  renderLight(<Form initialValues={{ intermediary_type: "type_1" }} onFinish={submit}><DeliveryInfoSection showIntermediary /><button type="submit">提交</button></Form>, { user: "admin" });
+  renderLight(<Form initialValues={draft} onFinish={submit}><DeliveryInfoSection showIntermediary /><button type="submit">提交</button></Form>, { user: "admin" });
   await screen.findByText("选项词典不存在，请重新加载");
-  expect(screen.getByLabelText("中介类型")).toBeDisabled();
+  expect(screen.getByLabelText(label)).toBeDisabled();
   await userEvent.click(screen.getByRole("button", { name: "提交" }));
-  await screen.findByText("中介类型字典不可用，请重新加载");
-  expect(submit).not.toHaveBeenCalled();
-});
-
-it("平台字典缺失时不能提交已有平台的草稿", async () => {
-  const submit = vi.fn();
-  resolveMock(vi.mocked(optionSetsApi.list), { items: [
-    { code: "INTERMEDIARY_TYPE", options: [] },
-    { code: "COMPENSATION_TYPE", options: [] },
-  ] });
-  renderLight(<Form initialValues={{ intermediary_platform: "platform_1" }} onFinish={submit}><DeliveryInfoSection showIntermediary /><button type="submit">提交</button></Form>, { user: "admin" });
-  await screen.findByText("选项词典不存在，请重新加载");
-  await userEvent.click(screen.getByRole("button", { name: "提交" }));
-  await screen.findByText("交易平台字典不可用，请重新加载");
+  await screen.findByText(label + "字典不可用，请重新加载");
   expect(submit).not.toHaveBeenCalled();
 });
 

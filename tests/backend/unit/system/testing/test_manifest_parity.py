@@ -480,6 +480,9 @@ def test_case_priority_follows_failure_impact_across_layers():
         assert not checks_access_denial(example, javascript=False)
     assert checks_access_denial("with pytest.raises(PermissionDenied): read()", javascript=False)
     assert checks_access_denial("expect(response.status()).toBe(403)", javascript=True)
+    assert checks_access_denial("expect(response.status).toBe(401)", javascript=True)
+    assert not checks_access_denial("expect(response.status).not.toBe(403)", javascript=True)
+    assert not checks_access_denial("expect(response.total).toBe(403)", javascript=True)
     assert case_priority("IT-D01-999", "D01", "资金筛选", "test_pool_scope_filter") == "P0"
     assert case_priority("IT-E01-999", "E01", "月报", "TestMonthlyPnl::test_reversal_filters") == "P0"
     assert case_priority("IT-E01-998", "E01", "分润对账翻页", "next_page") == "P2"

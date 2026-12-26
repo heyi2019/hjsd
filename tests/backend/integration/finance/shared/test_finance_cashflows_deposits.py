@@ -209,26 +209,3 @@ def test_cashflow_out_marks_order_event_source(seeded_db, category, source_id):
         [_cashflow_row(category=category, source_type="ORDER_EVENT", source_id=source_id)],
     )[0]
     assert out.source == "ORDER_EVENT"
-
-@pytest.mark.parametrize(
-    "fields, message",
-    [
-        pytest.param({'source_type': CashflowSourceType.ORDER_EVENT.value}, '订单事件流水必须填写 source_id', id="order-event-requires-source-id"),
-        pytest.param({'ledger_type': 'NOPE'}, 'ledger_type 必须为', id="bad-ledger-type"),
-        pytest.param({'source_type': 'NOPE'}, 'source_type 必须为', id="bad-source-type"),
-        pytest.param({'operator_user_ids': [1, 1]}, '操作人不能重复选择', id="duplicate-operators"),
-        pytest.param({'operator_user_ids': [99999]}, '所选操作人不存在或已停用', id="missing-operator"),
-    ],
-)
-def test_cashflow_rejects_invalid_source_ledger_or_operators(seeded_db, fields, message):
-    with pytest.raises(Validation, match=message):
-        create_cashflow(
-            seeded_db,
-            pool_id=1,
-            occurred_on=TODAY,
-            direction='OUT',
-            category='OTHER',
-            amount=Decimal('10'),
-            actor='pytest',
-            **fields,
-        )

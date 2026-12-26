@@ -252,7 +252,7 @@ describe("ConfigCenterPanel", () => {
       options: [{ value: "PEER", label: "同行" }, { value: "SUPPLIER", label: "供货方" }, { value: "PLATFORM", label: "平台" }] },
     { code: "LEAD_TYPE", group: "客户建档", title: "需求类型", renamed: "定向找号",
       options: [{ value: "FIND_ACCOUNT", label: "找号" }, { value: "SELL_ACCOUNT", label: "卖号" }, { value: "SPECIFIC_SEARCH", label: "指定搜索" }] },
-  ])("$title可以修改显示名称，保留原编码和顺序", async ({ code, group, title, renamed, options }) => {
+  ])("$title 可以修改显示名称，保留原编码和顺序", async ({ code, group, title, renamed, options }) => {
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     vi.mocked(optionSetsApi.get).mockResolvedValue(optionSet({ code, editable: code === "COUNTERPARTY_TYPE", options }));

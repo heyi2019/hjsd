@@ -113,15 +113,18 @@ describe("FinancePage：资金写路径深覆盖", () => {
     ));
   });
 
-  it("编辑押金时清空可选数字字段并保留其他历史字段", async () => {
+  it.each([
+    { id: 902, expected: "保留其他历史字段", history: { old_action: "历史信息" } },
+    { id: 903, expected: "提交空对象", history: {} },
+  ])("编辑押金时清空可选数字字段后$expected", async ({ id, history }) => {
     vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "FUNDDEPOSIT" ? [{
-      id: 902, order_type_code: scope, field_key: "optional_number", label: "可选数字",
+      id, order_type_code: scope, field_key: "optional_number", label: "可选数字",
       field_type: "NUMBER", required: false, is_active: true, sort_order: 1,
       locked: false, is_custom: true, section: "EXTRA",
     }] : []);
     vi.mocked(depositRows).mockResolvedValueOnce([{
       ...deposits[0], status: "PAID", paid_on: "2026-10-17", returned_amount: "0.00", available_actions: ["EDIT", "CANCEL", "RETURN", "LOSS"],
-      form_extra: { optional_number: 17, old_action: "历史信息" },
+      form_extra: { optional_number: 17, ...history },
     }] as never);
     resolveMockOnce(vi.mocked(depositsApi.update), { id: 11 });
     renderLight(<FinancePage />, { user: "admin" });
@@ -133,29 +136,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     await ui.clear(optionalNumber);
     await ui.click(screen.getByRole("button", { name: "保存修改" }));
     await waitFor(() => expect(vi.mocked(depositsApi.update)).toHaveBeenCalledWith(11,
-      expect.objectContaining({ form_extra: { old_action: "历史信息" } }),
-    ));
-  });
-
-  it("编辑押金时清空唯一可选字段仍会提交空对象", async () => {
-    vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "FUNDDEPOSIT" ? [{
-      id: 903, order_type_code: scope, field_key: "optional_number", label: "可选数字",
-      field_type: "NUMBER", required: false, is_active: true, sort_order: 1,
-      locked: false, is_custom: true, section: "EXTRA",
-    }] : []);
-    vi.mocked(depositRows).mockResolvedValueOnce([{
-      ...deposits[0], status: "PAID", paid_on: "2026-10-17", returned_amount: "0.00", available_actions: ["EDIT", "CANCEL", "RETURN", "LOSS"],
-      form_extra: { optional_number: 17 },
-    }] as never);
-    resolveMockOnce(vi.mocked(depositsApi.update), { id: 11 });
-    renderLight(<FinancePage />, { user: "admin" });
-    await screen.findByRole("cell", { name: /经营主池/ });
-    await ui.click(screen.getByRole("tab", { name: "押金" }));
-    await ui.click(within(screen.getByText("CP0016").closest("tr") as HTMLElement).getByRole("button", { name: "编辑" }));
-    await ui.clear(await screen.findByLabelText("可选数字"));
-    await ui.click(screen.getByRole("button", { name: "保存修改" }));
-    await waitFor(() => expect(vi.mocked(depositsApi.update)).toHaveBeenCalledWith(11,
-      expect.objectContaining({ form_extra: {} }),
+      expect.objectContaining({ form_extra: history }),
     ));
   });
 

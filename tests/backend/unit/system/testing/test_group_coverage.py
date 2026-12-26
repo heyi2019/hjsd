@@ -213,24 +213,32 @@ def test_frontend_result_recorder_uses_published_index_on_clean_checkout(tmp_pat
     library.parent.mkdir(parents=True)
     library.write_text(
         "测试编号,自动化测试文件及函数,测试函数标识\n"
-        "IT-D01-001,tests/frontend/module/finance/example.test.tsx,case example\n",
+        "IT-D01-001,tests/frontend/module/finance/example.test.tsx,case example\n"
+        "IT-D01-002,tests/frontend/module/finance/example.test.tsx,字段 $state 时显示 $label\n",
         encoding="utf-8-sig",
     )
     report = repo / "frontend/report.json"
     report.parent.mkdir(parents=True)
     report.write_text(json.dumps({"testResults": [{
         "name": str(repo / "tests/frontend/module/finance/example.test.tsx"),
-        "assertionResults": [{"title": "case example", "status": "passed", "duration": 1}],
+        "assertionResults": [
+            {"title": "case example", "status": "passed", "duration": 1},
+            {"title": "字段 启用 时显示 账号", "status": "passed", "duration": 1},
+            {"title": "字段 停用 时显示 占位", "status": "failed", "duration": 1},
+        ],
     }]}), encoding="utf-8")
 
     result = subprocess.run([sys.executable, str(scripts / "record_frontend_results.py"), "--json", str(report), "--transient"],
                             cwd=repo, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     output = repo / "docs/testing/测试结果库/results.jsonl"
-    row = json.loads(output.read_text(encoding="utf-8"))
+    rows = {row["case_no"]: row for row in map(json.loads, output.read_text(encoding="utf-8").splitlines())}
+    row = rows["IT-D01-001"]
     assert row["case_no"] == "IT-D01-001" and row["status"] == "PASS"
     assert row["evidence"] == ""
     assert row["executions"] == 1
+    assert rows["IT-D01-002"]["executions"] == 2
+    assert rows["IT-D01-002"]["status"] == "FAIL"
 
 
 def test_e2e_result_recorder_preserves_skipped_reason(tmp_path):

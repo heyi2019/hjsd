@@ -466,9 +466,12 @@ it("自定义字段配置异步出现时不改变 hooks 顺序", () => {
 });
 
 describe("CfgItem 配置门控", () => {
-  it("字段停用(is_active=false)时不渲染", () => {
+  it.each([
+    { state: "停用", active: false, label: "游戏账号" },
+    { state: "启用", active: true, label: "账号(配置)" },
+  ])("字段 $state 时按配置控制输入框和标签", ({ active, label }) => {
     const cfg: FieldConfigMap = {
-      game_account: makeField({ field_key: "game_account", label: "游戏账号", is_active: false }),
+      game_account: makeField({ field_key: "game_account", label, is_active: active }),
     };
     renderLight(
       <Form>
@@ -479,23 +482,8 @@ describe("CfgItem 配置门控", () => {
         </FieldConfigContext.Provider>
       </Form>,
     );
-    expect(screen.queryByText("游戏账号")).not.toBeInTheDocument();
-  });
-
-  it("字段启用时渲染并读取配置标签", () => {
-    const cfg: FieldConfigMap = {
-      game_account: makeField({ field_key: "game_account", label: "账号(配置)", is_active: true }),
-    };
-    renderLight(
-      <Form>
-        <FieldConfigContext.Provider value={cfg}>
-          <CfgItem name="game_account" label="游戏账号" rules={[]}>
-            <Input />
-          </CfgItem>
-        </FieldConfigContext.Provider>
-      </Form>,
-    );
-    expect(screen.getByText("账号(配置)")).toBeInTheDocument();
+    expect(screen.queryAllByText(label)).toHaveLength(active ? 1 : 0);
+    expect(screen.queryAllByRole("textbox")).toHaveLength(active ? 1 : 0);
   });
 });
 

@@ -33,7 +33,8 @@
   gap: var(--space-1);
   container-type: inline-size;
   padding: var(--space-3) var(--space-px14);
-  margin-top: var(--space-3);
+  box-shadow: var(--h5-panel-shadow);
+  border: var(--border-w) solid var(--color-antd-bg-container);
   border-radius: var(--radius-md);
   color: var(--funds-ink, var(--color-text-primary));
   background:
@@ -138,8 +139,10 @@
     }
   }
   & .h5-payroll-list .h5-record > .h5-record__summary:first-child {
-    & [data-field-key="remaining"] { justify-content: flex-end; }
-    & .payroll-outstanding .ui-money { color: var(--color-primary); }
+    & [data-field-key="remaining"] {
+      justify-content: flex-end;
+      & .ui-money { color: var(--color-primary); }
+    }
   }
   & .h5-finance-heading > .ant-btn { margin-inline-start: auto; color: inherit; }
   & .h5-payroll-list .ui-datatable--records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
@@ -250,4 +253,60 @@
     height: 1em;
     background: var(--color-border);
   }
+}
+
+:root[data-h5-period] .page-content .h5-finance .ant-card.payroll-panel.ui-list-card--h5 > .ant-card-body {
+  padding: var(--space-2) var(--space-3) var(--space-3) !important;
+  & .payroll-reminder {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1-half);
+    margin: var(--space-2) 0 0;
+    & .anticon { color: var(--chart-5); font-size: var(--fs-callout); }
+  }
+}
+
+.h5-finance .payroll-results {
+  --report-line: var(--border-w) solid var(--h5-line);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2-half);
+  margin-top: var(--space-2-half);
+  color: var(--funds-ink);
+  & > section {
+    padding: 0 var(--space-3) var(--space-2);
+    background: var(--color-antd-bg-container);
+    box-shadow: var(--h5-panel-shadow);
+    border-radius: var(--radius-lg);
+  }
+  & > .payroll-projects { padding-top: var(--space-3); }
+  & .h5-finance-heading { color: var(--funds-muted); }
+  & .h5-finance-heading h2 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--funds-ink);
+    & > .anticon { color: var(--color-primary); font-size: var(--fs-title-3); }
+  }
+  & .h5-payroll-list .h5-record > .h5-record__summary:first-child:has(.payroll-avatar) {
+    color: var(--funds-ink);
+    position: relative;
+    padding-inline-start: calc(var(--space-px36) + var(--space-2)) !important;
+  }
+  & .payroll-avatar {
+    position: absolute;
+    inset-inline-start: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: var(--space-px36);
+    height: var(--space-px36);
+    border-radius: 50%;
+    color: var(--color-primary);
+    background: var(--h5-accent-soft);
+    font-size: var(--fs-title-3);
+  }
+  & .h5-record__summary > [data-field-key="status"] .ui-status-tag { margin-inline-end: 0; }
+  & .h5-record__toggle { color: var(--funds-muted); }
 }

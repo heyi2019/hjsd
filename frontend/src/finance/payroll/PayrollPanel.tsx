@@ -12,7 +12,7 @@ import { useSession } from "@/shared/state/session";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
-import { ApartmentOutlined, CalendarOutlined, DollarCircleOutlined, FormOutlined, WalletOutlined } from "@ant-design/icons";
+import { ApartmentOutlined, CalendarOutlined, ClockCircleOutlined, DollarCircleOutlined, FileTextOutlined, FormOutlined, UserOutlined, WalletOutlined } from "@ant-design/icons";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { Alert, Form, Input, InputNumber, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -237,7 +237,8 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const moneyCell = { align: "right" as const, render: (value: string) => <MoneyText value={value} /> };
   const summaryMoney = { ...moneyCell, render: (value: string) => <MoneyText value={value} yuan={mobile} /> };
   const columns: ColumnsType<PayrollDisplayRow> = [
-    { title: "员工", dataIndex: "user_name" },
+    { title: "员工", dataIndex: "user_name", render: mobile
+      ? (name: string) => <><UserOutlined className="payroll-avatar" aria-hidden />{name}</> : undefined },
     { title: "分润", dataIndex: "profit", ...moneyCell },
     { title: "奖金", dataIndex: "bonus", ...moneyCell },
     { title: "扣款", dataIndex: "deduction", ...moneyCell },
@@ -245,9 +246,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     { title: "扣款前工资", dataIndex: "gross", ...moneyCell },
     { title: mobile ? "应发" : "应付实发", dataIndex: "payable", ...summaryMoney },
     { title: "已发", dataIndex: "paid", ...moneyCell },
-    { title: "待发", dataIndex: "remaining", ...moneyCell, render: (value: string) =>
-      mobile && compareMoney(value, "0") === 1
-        ? <span className="payroll-outstanding"><MoneyText value={value} yuan /></span> : summaryMoney.render(value) },
+    { title: "待发", dataIndex: "remaining", ...summaryMoney },
     { title: "状态", dataIndex: "status", render: (value: PayrollRow["status"], row) => {
       const label = row.placeholder ? "未登记" : (row.pending_order_count ?? row.pending_orders.length) ? "分润待处理" : STATUS[value];
       const color = row.placeholder ? "default" : (row.pending_order_count ?? row.pending_orders.length) ? "warning"
@@ -306,10 +305,12 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const pendingLinks = <Space wrap className={mobile ? "h5-detail-panel" : undefined}>
     {unknownOrders.map(item => <a key={item.order_id} href={`#/business/ledger?allocation_order_id=${item.order_id}`}>{item.order_no ?? item.order_id}：{item.reason}</a>)}
   </Space>;
-  const content = <>
+  const controls = <>
     {mobile ? canManage && <div className="payroll-toolbar">{tools}</div> :
       <DesktopToolbar className="payroll-toolbar" criteria={<>{datePicker}{period}{shortcuts}</>} tools={tools} />}
-    {payday === null && <Typography.Paragraph type="secondary">尚未设置发薪日。</Typography.Paragraph>}
+    {payday === null && <Typography.Paragraph type="secondary" className={mobile ? "payroll-reminder" : undefined}>
+      {mobile && <ClockCircleOutlined aria-hidden />}尚未设置发薪日。
+    </Typography.Paragraph>}
     {isHistorical && <Typography.Paragraph type="secondary">历史期次手工登记工资，发放后才生成资金流水。</Typography.Paragraph>}
     {!mobile && summary?.payment_due && <Alert type="info" showIcon message="所选期次已到发薪日，请核对工资并登记发放或确认结算。" />}
     <ErrorBanner error={error} retrying={loading || periodChanging} retryText={mobile ? "重试" : fundsReady ? undefined : "重新加载工资"} onRetry={can("payroll.read") ? () => {
@@ -318,6 +319,8 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     } : undefined} />
     {!choosingEmployee && employeeNotice}
     {!action && <InlineError error={write.error} />}
+  </>;
+  const content = <>
     {mobile && summary && !loading && !error && <H5PayrollTotals summary={summary} onRemaining={() => setRemainingOnly(true)} />}
     {mobile && unknownOrders.length > 0 && <H5PayrollPending count={unknownOrders.length}>{pendingLinks}</H5PayrollPending>}
     {!mobile && unknownOrders.length > 0 && <Alert className="payroll-pending-warning" type="warning" showIcon message="存在无法确定分润人员的待处理订单，请先处理后再结算工资。" description={
@@ -335,7 +338,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       <strong>待发员工{salary && !loading && !error ? ` · ${rows.length} 人` : ""}</strong>
       <button type="button" className="funds-detail-link payroll-return" onClick={() => setRemainingOnly(false)}>返回本期工资明细</button>
     </div>}
-    {mobile ? <H5FinanceList className="h5-payroll-list" title="工资明细" unit="人"
+    {mobile ? <H5FinanceList className="h5-payroll-list" icon={<FileTextOutlined aria-hidden />} title="工资明细" unit="人"
       count={loading || !salary || error ? null : rows.length}
       help={help}>
       {table}
@@ -360,8 +363,10 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       help={mobile ? undefined : help}
       primaryControl={mobile && <div className="payroll-range"><CalendarOutlined aria-hidden />{period}</div>}
       filters={mobile && <>{datePicker}{shortcuts}</>} filterClassName="payroll-filters" filterLayout="flex">
-      {content}
+      {controls}
+      {!mobile && content}
     </ListPanelCard>
+    {mobile && <div className="payroll-panel payroll-results">{content}</div>}
     <BusinessRegistrationModal desktopMinWidth={action === "item" || action === "payment" ? 900 : undefined} fieldCount={4} title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: projectEdit ? "编辑工资项目" : "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
       h5FormCards h5Sheet="adaptive" footer={mobile ? null : undefined}
       desktopPresentation={{

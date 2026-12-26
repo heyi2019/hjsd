@@ -589,6 +589,36 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole("button", { name: "补关联" })).toBeDisabled();
   });
 
+  test(`客户档案分页末页失效后恢复需求和人工跟进 ${width}`, {
+    tag: ["@mock-ui", "@v-customers-profiles"],
+  }, async ({ page }) => {
+    const { customer } = uiContacts;
+    await page.setViewportSize({ width, height: 844 });
+    for (const [path, limit] of [["leads/page", 5], [`wechat/customers/${customer.id}/followups`, 10]] as const) {
+      let reduced = false;
+      await page.route(`**/api/${path}?**`, route => {
+        const offset = Number(new URL(route.request().url()).searchParams.get("offset"));
+        if (offset) reduced = true;
+        const items = offset ? [] : Array.from({ length: reduced ? 1 : limit }, (_, index) => ({
+          id: index + 1, customer_id: customer.id, status: "OPEN", budget: "100",
+          target: reduced ? "保留的需求" : "需求" + index, conversation_id: 111,
+          note: reduced ? "保留的跟进" : "跟进" + index, created_by: "小林", created_at: "2026-12-22T09:00:00",
+        }));
+        return route.fulfill({ json: { items, total: reduced ? 1 : limit + 1, limit, offset } });
+      });
+    }
+    await page.goto("/#/customers");
+    if (width === 390) await page.getByRole("button", { name: new RegExp(customer.customer_no) }).click();
+    else await page.getByRole("row").filter({ hasText: customer.customer_no }).getByRole("button", { name: "详情" }).click();
+    for (const [name, expected] of [["客户需求", "保留的需求"], ["最近一次人工跟进", "保留的跟进"]]) {
+      const section = page.getByRole("region", { name, exact: true });
+      if (name === "最近一次人工跟进") await section.getByRole("button", { name: "查看全部跟进" }).click();
+      await section.getByRole("listitem", { name: "下一页" }).click();
+      await expect(section).toContainText(expected);
+      await expect(section.getByRole("listitem", { name: "下一页" })).toHaveCount(0);
+    }
+  });
+
   test(`档案保留订单和合并跟进，按查看权限隐藏分期 ${width}`, {
     tag: ["@mock-ui", "@v-customers-profiles"],
   }, async ({ page }) => {

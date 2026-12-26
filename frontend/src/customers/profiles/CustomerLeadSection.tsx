@@ -1,3 +1,4 @@
+import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { FileTextOutlined } from "@ant-design/icons";
 import { Collapse, Empty, Pagination, Segmented, Space, Spin } from "antd";
 import { useCallback, useMemo, useState } from "react";
@@ -17,7 +18,7 @@ export function CustomerLeadSection({ customer, inline }: { customer: Customer; 
   const [creating, setCreating] = useState(false);
   const [scope, setScope] = useState<"OPEN" | "ALL">("OPEN");
   const [page, setPage] = useState(1);
-  const selection = useMemo(() => ({ id: customerId }), [customerId]);
+  const selection = useMemo(() => ({ id: customerId, scope, page }), [customerId, scope, page]);
   const statuses = useOptionSet("LEAD_STATUS");
   const openLabel = statuses?.find(option => option.value === "OPEN")?.label || "待跟进";
   const fetchPage = useCallback(async (id: number) => {
@@ -26,7 +27,9 @@ export function CustomerLeadSection({ customer, inline }: { customer: Customer; 
     assertPageResponse(result);
     return result;
   }, [page, scope]);
-  const { detailData, detailLoading, detailError, loadDetail } = usePartyDetail(selection, fetchPage);
+  const { detailData: result, detailLoading, detailError, loadDetail } = usePartyDetail(selection, fetchPage);
+  const correcting = usePageCorrection(page, pageSize, result?.total, setPage, { includeMobile: true });
+  const detailData = correcting ? null : result;
   const status = (row: Lead) => <StatusTag status={row.status} optionSet="LEAD_STATUS" label={pendingLeadLabel(row) ?? (row.status === "OPEN" ? openLabel : undefined)} />;
   return <section aria-label="客户需求" className="ui-stack">
     <Space wrap><h3 className="ui-title-spaced customer-detail__section-title">{inline && <FileTextOutlined aria-hidden />}客户需求</h3>
@@ -35,7 +38,7 @@ export function CustomerLeadSection({ customer, inline }: { customer: Customer; 
     <Segmented<"OPEN" | "ALL"> value={scope} options={[{ value: "OPEN", label: openLabel }, { value: "ALL", label: "全部需求" }]}
       onChange={value => { setScope(value); setPage(1); }} />
     <ErrorBanner error={detailError} onRetry={loadDetail} />
-    {detailLoading && <Spin size="small" />}
+    {(detailLoading || correcting) && <Spin size="small" />}
     {detailData && (detailData.items.length ? <Collapse items={detailData.items.map(row => ({
       key: row.id, label: <span>{row.target || row.lead_no} · 预算 <MoneyText value={row.budget} yuan /> {status(row)}</span>,
       children: <LeadDetailFields customerId={customerId} row={row} status={status} />,

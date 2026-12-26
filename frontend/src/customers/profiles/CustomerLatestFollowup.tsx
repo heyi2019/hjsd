@@ -1,3 +1,5 @@
+import { assertPageResponse } from "@/shared/lib/pageResponse";
+import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { CommentOutlined } from "@ant-design/icons";
 import { Descriptions, Pagination, Space, Spin, Typography } from "antd";
 import { leadsApi } from "@/shared/api/leads.api";
@@ -16,20 +18,25 @@ export function CustomerLatestFollowup({ customerId, onOpen }: { customerId: num
   const selection = useMemo(() => ({ id: customerId }), [customerId]);
   const latest = usePartyDetail(expanded ? null : selection, wechatApi.latestCustomerFollowup);
   const pageSize = 10;
-  const fetchHistory = useCallback((id: number) => wechatApi.customerFollowups(id, (page - 1) * pageSize, pageSize), [page]);
+  const fetchHistory = useCallback(async (id: number) => {
+    const result = await wechatApi.customerFollowups(id, (page - 1) * pageSize, pageSize);
+    assertPageResponse(result);
+    return result;
+  }, [page]);
   const pageSelection = useMemo(() => expanded ? { id: customerId, page } : null, [customerId, expanded, page]);
   const history = usePartyDetail(pageSelection, fetchHistory);
+  const correcting = usePageCorrection(page, pageSize, history.detailData?.total, setPage, { includeMobile: true });
   const active = expanded ? history : latest;
   const rows = expanded ? history.detailData?.items : latest.detailData ? [latest.detailData] : [];
   return <section aria-label="最近一次人工跟进" className="ui-stack">
     <Space wrap><h3 className="ui-title-spaced customer-detail__section-title"><CommentOutlined aria-hidden />{expanded ? "全部人工跟进" : "最近一次人工跟进"}</h3>
       <PermissionButton permission="customer.read" type="link" aria-expanded={expanded} onClick={() => { setExpanded(!expanded); setPage(1); }}>{expanded ? "收起全部跟进" : "查看全部跟进"}</PermissionButton>
     </Space>
-    {active.detailLoading ? <Spin size="small" aria-label="正在加载跟进记录" /> : active.detailError
+    {active.detailLoading || correcting ? <Spin size="small" aria-label="正在加载跟进记录" /> : active.detailError
       ? <ErrorBanner error={active.detailError} onRetry={active.loadDetail} /> : rows?.length ? rows.map(row =>
         <FollowupRecord key={`${"lead_id" in row ? "lead" : "wechat"}-${row.id}`} row={row} customerId={customerId} onOpen={onOpen} />)
       : <Typography.Text type="secondary">暂无人工跟进记录</Typography.Text>}
-    {expanded && history.detailData && (page > 1 || history.detailData.total > pageSize) &&
+    {expanded && !correcting && history.detailData && (page > 1 || history.detailData.total > pageSize) &&
       <Pagination size="small" current={page} pageSize={pageSize} total={history.detailData.total} showSizeChanger={false} onChange={setPage} />}
   </section>;
 }

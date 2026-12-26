@@ -1,5 +1,5 @@
 import { HelpHint } from "@/shared/ui/HelpHint";
-import { useLayoutEffect, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
 import { Alert, Input, InputNumber, Typography } from "antd";
@@ -16,42 +16,55 @@ const unpagedScopes = new Set([
 ]);
 const emptyView: ListViewSettings = { widths: {}, marks: {}, keywords: [] };
 
-export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave, onReload, triggerId, onEditing }: {
+function invalidMark(rule: ColumnMark) {
+  return !rule.value.trim() || ((rule.op === "gt" || rule.op === "lt") && !Number.isFinite(Number(rule.value)));
+}
+
+export function ListViewEditor({ scope, saved, columns, positions, disabled, saving, onSave, onReload, triggerId, onEditing }: {
   scope: string; saved?: ListViewSettings | null; columns: ListColumnConfig[]; disabled: boolean;
+  positions: ReadonlyMap<string, number>;
   onReload: () => Promise<void>;
   saving: boolean; onSave: (view: ListViewSettings) => Promise<boolean>;
   triggerId?: string; onEditing: (editing: boolean) => void;
 }) {
   const mobile = useH5Viewport();
+  const pageSizeId = useId();
+  const colorId = useId();
   const session = useRequestSession(scope);
   const [draft, setDraft] = useState<ListViewSettings>();
   const [column, setColumn] = useState("");
-  const [error, setError] = useState("");
+  const [invalidField, setInvalidField] = useState<string>();
   const [saveError, setSaveError] = useState<NormalizedError | null>(null);
-  const key = columns.some((item) => item.key === column) ? column : columns[0]?.key;
+  const key = positions.has(column) ? column : columns[0]?.key;
+  const editingDraft = !!draft;
+  const columnOptions = useMemo(() => editingDraft
+    ? columns.map(item => ({ value: item.key, label: item.label })) : [], [columns, editingDraft]);
   const paginationOnly = columns.length === 0;
   const editable = paginationOnly || !!key;
   const editing = !!draft && editable;
   useLayoutEffect(() => { if (!mobile) onEditing(editing); }, [editing, mobile, onEditing]);
   if (!draft || !editable) return <div><PermissionButton permission="field-definition.manage" id={triggerId} disabled={disabled || !editable} onClick={() => {
-    setError(""); setSaveError(null); setDraft(saved ?? emptyView);
+    setInvalidField(undefined); setSaveError(null); setDraft(saved ?? emptyView);
   }}>列表偏好</PermissionButton></div>;
+  const invalidIndex = invalidField === undefined ? undefined : positions.get(invalidField);
   const mark = draft.marks[key];
   const updateMark = (change?: Partial<ColumnMark>) => {
     const marks = { ...draft.marks };
     if (change) marks[key] = { ...(mark ?? { op: "eq", color: "red", value: "" }), ...change };
     else delete marks[key];
+    if (key === invalidField && (!marks[key] || !invalidMark(marks[key]))) setInvalidField(undefined);
     setDraft({ ...draft, marks });
   };
   const save = async () => {
     setSaveError(null);
     for (const [field, rule] of Object.entries(draft.marks)) {
-      if (!rule.value.trim() || (["gt", "lt"].includes(rule.op) && !Number.isFinite(Number(rule.value)))) {
-        setError(`请检查「${columns.find((item) => item.key === field)?.label ?? field}」的标记条件`);
+      if (invalidMark(rule)) {
+        setInvalidField(field);
+        if (positions.has(field)) setColumn(field);
         return;
       }
     }
-    setError("");
+    setInvalidField(undefined);
     const token = session.current();
     try {
       if (await onSave(draft) && session.isCurrent(token)) setDraft(undefined);
@@ -60,11 +73,12 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
     }
   };
   return <section className="ui-stack list-view-editor" aria-label="列表偏好">
-    {error && <Alert type="error" message={error} />}
-    <ErrorBanner error={saveError} retryDisabled={disabled} onRetry={() => { setError(""); setSaveError(null); void onReload(); }} />
+    {invalidField !== undefined && <Alert type="error"
+      message={`请检查「${invalidIndex === undefined ? invalidField : columns[invalidIndex].label}」的标记条件`} />}
+    <ErrorBanner error={saveError} retryDisabled={disabled} onRetry={() => { setInvalidField(undefined); setSaveError(null); void onReload(); }} />
     <div className="list-columns__toolbar">
-      {!scope.startsWith("RPT_ANALYSIS_") && !unpagedScopes.has(scope) && <label>{columns.length ? "每页条数" : <HelpHint label="默认每页条数" text="默认每页条数">本专项各页签共用默认条数，未设置时每页显示 10 条。临时切换仅影响当前页签。</HelpHint>}
-        <Select aria-label="每页条数" disabled={disabled} allowClear placeholder="原默认值" className="ui-control-width-120"
+      {!scope.startsWith("RPT_ANALYSIS_") && !unpagedScopes.has(scope) && <label htmlFor={pageSizeId}>{columns.length ? "每页条数" : <HelpHint label="默认每页条数" text="默认每页条数">本专项各页签共用默认条数，未设置时每页显示 10 条。临时切换仅影响当前页签。</HelpHint>}
+        <Select id={pageSizeId} aria-label="每页条数" disabled={disabled} allowClear placeholder="原默认值" className="ui-control-width-120"
           value={draft.page_size ?? undefined} options={[10, 20, 50, 100].map((value) => ({ value, label: String(value) }))}
           onChange={(page_size) => setDraft({ ...draft, page_size })} /></label>}
       {timeScopes.includes(scope) && <label>默认时序
@@ -80,7 +94,7 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
     {!paginationOnly && <>
     <div className="list-columns__toolbar">
       <label>配置列<Select aria-label="配置列" disabled={disabled} showSearch optionFilterProp="label" className="ui-control-width-180"
-        value={key} onChange={setColumn} options={columns.map((item) => ({ value: item.key, label: item.label }))} /></label>
+        value={key} onChange={setColumn} options={columnOptions} /></label>
       <label>列宽（像素）<InputNumber aria-label="列宽（像素）" disabled={disabled} min={60} max={800} precision={0}
         placeholder="自动" value={draft.widths[key] ?? null} onChange={(width) => {
           const widths = { ...draft.widths };
@@ -88,7 +102,7 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
           else widths[key] = width;
           setDraft({ ...draft, widths });
         }} /></label>
-      <label><HelpHint label="颜色标记" text="颜色标记">按原始字段值匹配，命中后在桌面单元格左侧显示色条。无独立数据的操作列、组合列不适用。</HelpHint><Select aria-label="颜色标记" className="ui-control-width-120" disabled={disabled}
+      <label htmlFor={colorId}><HelpHint label="颜色标记" text="颜色标记">按原始字段值匹配，命中后在桌面单元格左侧显示色条。无独立数据的操作列、组合列不适用。</HelpHint><Select id={colorId} aria-label="颜色标记" className="ui-control-width-120" disabled={disabled}
         value={mark?.color ?? "none"} options={["不标记", "红色", "绿色", "橙色", "蓝色"].map((label, index) =>
           ({ value: ["none", "red", "green", "amber", "blue"][index], label }))}
         onChange={(value) => updateMark(value === "none" ? undefined : { color: value as ColumnMark["color"] })} /></label>

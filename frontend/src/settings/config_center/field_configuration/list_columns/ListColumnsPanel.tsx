@@ -259,7 +259,7 @@ export function ListColumnsPanel() {
       </div>
 
       {currentScope && <PermissionGate permission="field-definition.manage">
-        <div ref={preferences}><ListViewEditor key={editorKey} scope={activeScope} columns={rows}
+        <div ref={preferences}><ListViewEditor key={editorKey} scope={activeScope} columns={rows} positions={positions}
           triggerId={triggerId("preferences")} onEditing={setEditingView}
           saved={currentScope?.view} disabled={actionsDisabled}
           saving={saving} onSave={controller.saveView} onReload={reloadPanel} /></div>

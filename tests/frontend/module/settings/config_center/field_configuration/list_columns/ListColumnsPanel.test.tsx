@@ -194,6 +194,28 @@ describe("ListColumnsPanel", () => {
     }
   });
 
+  it("列表偏好定位首个无效标记列，修正后保留其他列宽并保存", async () => {
+    const view = { widths: { order_no: 175 }, keywords: [],
+      marks: { party: { op: "gt" as const, color: "red" as const, value: "abc" } } };
+    vi.mocked(listColumnsApi.all).mockResolvedValue([{ ...ledger, view }]);
+    vi.mocked(listColumnsApi.saveView).mockImplementation(async (_, next) => ({ ...ledger, view: next }));
+    renderLight(<ListColumnsPanel />, { user: "admin" });
+    await userEvent.click(await screen.findByRole("button", { name: "列表偏好" }));
+    const save = screen.getByRole("button", { name: "保存列表偏好" });
+    await userEvent.click(save);
+    const warning = "请检查「对方 / 来源」的标记条件";
+    expect(screen.getByText(warning)).toBeVisible();
+    expect(listColumnsApi.saveView).not.toHaveBeenCalled();
+    const input = screen.getByLabelText("标记触发值");
+    expect(input).toHaveValue("abc");
+    await userEvent.clear(input);
+    await userEvent.type(input, "10");
+    expect(screen.queryByText(warning)).toBeNull();
+    await userEvent.click(save);
+    await waitFor(() => expect(listColumnsApi.saveView).toHaveBeenCalledWith("LEDGER",
+      { ...view, marks: { party: { ...view.marks.party, value: "10" } } }, "list-revision"));
+  });
+
   it("列表偏好保存后应用每页条数、时序和快捷筛选", async () => {
     const view = { widths: {}, marks: {}, keywords: ["微信"], page_size: 20, sort_desc: false };
     vi.mocked(listColumnsApi.all).mockResolvedValue([{ ...ledger, view }]);

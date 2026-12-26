@@ -313,6 +313,31 @@ async function retainOrderOnDeactivation(page: Page, request: APIRequestContext,
   expect(stopped).toMatchObject({ is_active: false, handover_user_id: null, handover_note: null });
 }
 
+async function invalidColumnMark(page: Page, request: APIRequestContext, info: TestInfo) {
+  const { settings, btn, click } = workflow(page, request, info);
+  await settings("配置中心", "列表字段");
+  await btn("列表偏好");
+  const chooseSecond = async (name: string) => {
+    const control = page.locator(".list-view-editor .ant-select").filter({ has: page.getByRole("combobox", { name }) });
+    await click(control.locator(".ant-select-selector"));
+    const options = page.locator(".ant-select-dropdown:visible .ant-select-item-option");
+    await click(options.nth(1));
+    await expect(options).toHaveCount(0);
+  };
+  await chooseSecond("颜色标记");
+  const trigger = page.getByLabel("标记触发值", { exact: true });
+  await expect(trigger).toBeVisible();
+  await chooseSecond("配置列");
+  await expect(trigger).toBeHidden();
+  await btn("保存列表偏好");
+  const warning = page.locator(".list-view-editor .ant-alert");
+  await expect(warning).toContainText("标记条件");
+  await expect(trigger).toBeVisible();
+  await trigger.fill("修正");
+  await expect(warning).toHaveCount(0);
+  await btn(/取\s*消/, page.locator(".list-view-editor"));
+}
+
 async function listPreferences(page: Page, request: APIRequestContext, info: TestInfo) {
   const { settings, btn, mobile, click } = workflow(page, request, info);
   const open = async () => {
@@ -447,6 +472,7 @@ test.describe("PC", () => {
   test("PC 自动带入来源排除自身并保存文本字段键", ({ page, request }, info) => copySource(page, request, info));
   test("PC 表单布局调序保存刷新并保留另一端配置", ({ page, request }, info) => layoutOrder(page, request, info));
   test("PC 表单条件回显停用名称和已删除编码", ({ page, request }, info) => formConditions(page, request, info));
+  test("PC 列表偏好跨列校验回到未填写触发值的列", ({ page, request }, info) => invalidColumnMark(page, request, info));
   test("PC 列表偏好保存回显，取消编辑清除错误并打开新增列", ({ page, request }, info) => listPreferences(page, request, info));
   test("PC 修改导入行并重新预检后入库和撤回", { tag: "@core" }, ({ page, request }, info) => imported(page, request, info));
 });
@@ -457,6 +483,7 @@ test.describe("H5", () => {
   test("H5 自动带入来源排除自身并保存文本字段键", ({ page, request }, info) => copySource(page, request, info));
   test("H5 表单布局调序保存刷新并保留另一端配置", ({ page, request }, info) => layoutOrder(page, request, info));
   test("H5 表单条件回显停用名称和已删除编码", ({ page, request }, info) => formConditions(page, request, info));
+  test("H5 列表偏好跨列校验回到未填写触发值的列", ({ page, request }, info) => invalidColumnMark(page, request, info));
   test("H5 列表偏好保存回显，取消编辑清除错误并打开新增列", ({ page, request }, info) => listPreferences(page, request, info));
   test("H5 修改导入行并重新预检后入库和撤回", ({ page, request }, info) => imported(page, request, info));
   test("H5 停用有在途单的员工时填写保留说明并保持订单归属", ({ page, request }, info) => retainOrderOnDeactivation(page, request, info));

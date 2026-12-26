@@ -549,18 +549,19 @@ describe("InstallmentsPanel：分期合约", () => {
     renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
     await userEvent.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
     const drawer = await screen.findByRole("dialog", { name: "合约详情" });
-    await userEvent.click(within(drawer).getByRole("combobox", { name: "编辑建单操作人" }));
+    const picker = within(drawer).getByRole("combobox", { name: "编辑建单操作人" });
+    await waitFor(() => expect(picker).toBeEnabled());
+    await userEvent.click(picker);
     await userEvent.click(await screen.findByText("协作人员", { selector: ".ant-select-item-option-content" }));
     expect(await within(drawer).findByRole("alert")).toHaveTextContent("操作人保存失败");
     vi.mocked(installmentsApi.updateOperationOperators).mockResolvedValueOnce({} as never);
     installmentListFixture.mockResolvedValue(withBackendActions([{
       ...installments[0], operation_operators: [{ operation_key: "CREATE", operator_user_ids: [1, 2], occurred_at: "2026-10-01T10:00:00" }],
     }]));
-    const picker = within(drawer).getByRole("combobox", { name: "编辑建单操作人" });
     if (picker.getAttribute("aria-expanded") !== "true") await userEvent.click(picker);
     await userEvent.click(await screen.findByText("协作人员", { selector: ".ant-select-item-option-content" }));
     await waitFor(() => expect(installmentsApi.updateOperationOperators).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(picker.closest(".ant-select")).toHaveTextContent("协作人员"));
+    await waitFor(() => expect(picker.closest(".ant-select")).toHaveTextContent("管理员、协作人员"));
     expect(within(drawer).queryByRole("alert")).toBeNull();
     vi.restoreAllMocks();
   });

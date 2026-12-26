@@ -242,3 +242,47 @@ def test_settlement_keeps_required_custom_fields_and_operation_note(seeded_db, s
     op, = [op for op in row["operation_operators"] if op["operation_key"] == key]
     assert op["note"] == "确认备注" and op["form_extra"] == {"voucher": "结清明细"}
     assert len([op for op in row["operation_operators"] if op["flow_no"]]) == 1
+
+
+def test_settlement_operator_queries(seeded_db, seeded_client, headers):
+    """三期结清仅核验一次员工，修改结清操作人复用已读取的动作及审计。"""
+    from uuid import uuid4
+
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=3, per_period="50")
+    seeded_db.commit()
+    url = f"/api/installments/{contract.id}"
+    with count_selects(seeded_db) as settlement:
+        result = seeded_client.post(f"{url}/settle-early", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                    json={"paid_on": TODAY.isoformat(), "pool_id": 1, "operator_user_ids": [1, 2]})
+    assert result.status_code == 200, result.text
+    seeded_db.commit()
+    with count_selects(seeded_db) as edit:
+        result = seeded_client.put(f"{url}/operation-operators/SETTLE", headers=headers,
+                                   json={"operator_user_ids": [2], "expected_operator_user_ids": [1, 2]})
+    assert result.status_code == 200, result.text
+
+    def count(queries, pattern):
+        return sum(n for (sql, _), n in queries.items() if pattern in " ".join(sql.lower().split()))
+
+    assert (count(settlement, "from users where users.id in"),
+            count(edit, "business_operation_operators.operation_key ="),
+            count(edit, "audit_logs.entity_id in") + count(edit, "audit_logs.entity_id =")) == (1, 1, 1)
+
+
+def test_payment_operator_validation_is_per_receipt(seeded_db):
+    """同一事务第二次收款仍拒绝重复选择、空操作人及刚停用的员工。"""
+    from app.core.errors import Validation
+    from app.domain.users import User
+
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+
+    def receive(ids):
+        inst_pay(seeded_db, contract.id, amount="10", paid_on=TODAY, actor="pytest", pool_id=1, operator_user_ids=ids)
+
+    receive([2])
+    seeded_db.get(User, 2).is_active = False
+    seeded_db.flush()
+    for ids in ([2], [1, 1], []):
+        with pytest.raises(Validation), seeded_db.begin_nested():
+            receive(ids)
+    assert contract.paid_amount == Decimal("10")

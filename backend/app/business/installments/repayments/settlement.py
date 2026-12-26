@@ -18,7 +18,7 @@ from app.core.money import to_money
 from app.shared.orders.installment_amounts import total_receivable
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.core.time import now_second
-from app.shared.operation_operators import upsert_operation_operators
+from app.shared.operation_operators import operator_validation_scope, upsert_operation_operators
 from app.core.state_machine import (
     INSTALLMENT_TRANSITIONS,
     transition,
@@ -72,71 +72,72 @@ def settle_early(
         session, installment, scope="INSTSETTLE", values=form_extra,
         context={"paid_on": paid_on, "pool_id": pool_id, "note": note, "operator_user_ids": operator_user_ids},
     )
-    if confirm_recovery:
-        if proof_images:
-            raise Validation("确认追偿结清没有新增收款流水")
-        if installment.status != "DEFAULTED" or pool_id is not None:
-            raise Validation("仅已收齐的违约合约可确认追偿结清")
-        reconcile_installment(session, installment, locked_rows=locked_rows, require_collected=True)
-        installment.status = transition(INSTALLMENT_TRANSITIONS, installment.status, "CONFIRM_RECOVERY", entity="分期合约")
-        installment.updated_by = actor
-    else:
-        validate_payment_proof(session, "INSTSETTLE", proof_images)
-        if installment.status in (
-            InstallmentStatus.CANCELLED.value,
-            InstallmentStatus.DELIVERED.value,
-            InstallmentStatus.SETTLED.value,
-            InstallmentStatus.DEFAULTED.value,
-            InstallmentStatus.CLOSED.value,
-        ):
-            raise Conflict(
-                f"合约 {installment.inst_no} 状态 {installment.status}，不可提前结清",
-                code=ErrorCode.ORDER_STATUS_CONFLICT,
-                details={"inst_no": installment.inst_no, "status": installment.status},
-            )
-        schedules = reconcile_installment(session, installment, locked_rows=locked_rows)
-        rows = [row for row in schedules if row.received_amount + row.waived_amount < row.due_amount]
-        if not rows:
-            raise Validation("合约没有剩余应收，不能重复提前结清")
-        pool_id = require_pool_id(pool_id)
-        order = payment_order(session, installment)
-        for row in rows:
-            post_schedule_payment(
-                session, installment, order, row,
-                money=to_money(row.due_amount - row.received_amount - row.waived_amount),
-                paid_on=paid_on, actor=actor, pool_id=pool_id, note=note,
-                operator_user_ids=operator_user_ids, proof_images=proof_images, user=user,
-                period_no=row.period_no,
-            )
-            # 同一次结清的凭证只挂到首笔实际收款。
-            proof_images = None
-        if installment.status != InstallmentStatus.SETTLED.value or installment.paid_amount != total_receivable(installment):
-            raise Validation("提前结清后仍有未收款项，请核对合约及期次")
-    session.flush()
-    record_audit(
-        session,
-        action=AuditAction.INSTALLMENT_EARLY_SETTLE,
-        entity_type="installment",
-        entity_id=installment.inst_no,
-        actor=actor,
-        after={
-            **({"form_extra": checked} if checked else {}),
-            "action": "CONFIRM_RECOVERY" if confirm_recovery else "SETTLE_EARLY",
-            **({"pool_id": pool_id} if not confirm_recovery else {}),
-            "paid_on": paid_on.isoformat(), "note": note,
-            "paid_total": str(to_money(installment.paid_amount)),
-            "status": installment.status,
-        },
-    )
-    upsert_operation_operators(
-        session,
-        entity_type="installment",
-        entity_id=installment.inst_no,
-        operation_key="CONFIRM_RECOVERY" if confirm_recovery else "SETTLE",
-        occurred_at=business_timestamp(paid_on, now_second()),
-        actor=actor,
-        operator_user_ids=operator_user_ids,
-    )
+    with operator_validation_scope(session):
+        if confirm_recovery:
+            if proof_images:
+                raise Validation("确认追偿结清没有新增收款流水")
+            if installment.status != "DEFAULTED" or pool_id is not None:
+                raise Validation("仅已收齐的违约合约可确认追偿结清")
+            reconcile_installment(session, installment, locked_rows=locked_rows, require_collected=True)
+            installment.status = transition(INSTALLMENT_TRANSITIONS, installment.status, "CONFIRM_RECOVERY", entity="分期合约")
+            installment.updated_by = actor
+        else:
+            validate_payment_proof(session, "INSTSETTLE", proof_images)
+            if installment.status in (
+                InstallmentStatus.CANCELLED.value,
+                InstallmentStatus.DELIVERED.value,
+                InstallmentStatus.SETTLED.value,
+                InstallmentStatus.DEFAULTED.value,
+                InstallmentStatus.CLOSED.value,
+            ):
+                raise Conflict(
+                    f"合约 {installment.inst_no} 状态 {installment.status}，不可提前结清",
+                    code=ErrorCode.ORDER_STATUS_CONFLICT,
+                    details={"inst_no": installment.inst_no, "status": installment.status},
+                )
+            schedules = reconcile_installment(session, installment, locked_rows=locked_rows)
+            rows = [row for row in schedules if row.received_amount + row.waived_amount < row.due_amount]
+            if not rows:
+                raise Validation("合约没有剩余应收，不能重复提前结清")
+            pool_id = require_pool_id(pool_id)
+            order = payment_order(session, installment)
+            for row in rows:
+                post_schedule_payment(
+                    session, installment, order, row,
+                    money=to_money(row.due_amount - row.received_amount - row.waived_amount),
+                    paid_on=paid_on, actor=actor, pool_id=pool_id, note=note,
+                    operator_user_ids=operator_user_ids, proof_images=proof_images, user=user,
+                    period_no=row.period_no,
+                )
+                # 同一次结清的凭证只挂到首笔实际收款。
+                proof_images = None
+            if installment.status != InstallmentStatus.SETTLED.value or installment.paid_amount != total_receivable(installment):
+                raise Validation("提前结清后仍有未收款项，请核对合约及期次")
+        session.flush()
+        record_audit(
+            session,
+            action=AuditAction.INSTALLMENT_EARLY_SETTLE,
+            entity_type="installment",
+            entity_id=installment.inst_no,
+            actor=actor,
+            after={
+                **({"form_extra": checked} if checked else {}),
+                "action": "CONFIRM_RECOVERY" if confirm_recovery else "SETTLE_EARLY",
+                **({"pool_id": pool_id} if not confirm_recovery else {}),
+                "paid_on": paid_on.isoformat(), "note": note,
+                "paid_total": str(to_money(installment.paid_amount)),
+                "status": installment.status,
+            },
+        )
+        upsert_operation_operators(
+            session,
+            entity_type="installment",
+            entity_id=installment.inst_no,
+            operation_key="CONFIRM_RECOVERY" if confirm_recovery else "SETTLE",
+            occurred_at=business_timestamp(paid_on, now_second()),
+            actor=actor,
+            operator_user_ids=operator_user_ids,
+        )
     return installment
 
 

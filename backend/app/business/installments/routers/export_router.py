@@ -25,6 +25,7 @@ from app.shared.games.game_references import game_reference_labels
 from app.shared.scope import owner_scope_filter
 from ._access import read_access
 from ._filters import installment_filters
+from .operation_keys import operation_action
 from .operation_access import without_mirrored_fields
 from .responses import installment_details
 
@@ -92,7 +93,7 @@ def export_installments_csv(
             if not operation.form_extra:
                 continue
             snapshot = without_mirrored_fields(snapshot, operation.form_extra)
-            action = operation.operation_key.split(":")[0]
+            action = operation_action(operation.operation_key)
             label = {"PAY": "收款", "SETTLE": "提前结清", "CONFIRM_RECOVERY": "确认追偿结清",
                      "WAIVE": "减免", "EXTEND": "延期", "DEFAULT": "登记违约",
                      "RECOVER": "回收", "CANCEL": "终止", "DELIVER": "交付"}.get(action, action)

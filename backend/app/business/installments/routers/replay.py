@@ -15,7 +15,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.shared.idempotency import reserve_idempotency
 
-from .operation_access import filter_replayed_settlements, without_mirrored_fields
+from .operation_access import filter_settlement_access, settlement_logs, without_mirrored_fields
 
 
 def reserve_installment_action(
@@ -47,7 +47,7 @@ def visible_replay(db: Session, item: InstallmentOut, user: CurrentUser) -> Inst
         Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == item.inst_no,
         Cashflow.order_id == item.order_id, Cashflow.deleted_at.is_(None), Cashflow.flow_no.in_(numbers),
     )).all()) if numbers else {}
-    filter_replayed_settlements(db, item, user, pools)
+    filter_settlement_access(item, lambda: settlement_logs(db, item.inst_no), user, pools, replay_numbers=numbers)
     allowed = {number for number, pool_id in pools.items() if user.can_see_pool(pool_id)}
     for op in item.operation_operators:
         if op.flow_no and op.flow_no not in allowed:

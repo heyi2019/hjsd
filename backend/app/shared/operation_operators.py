@@ -1,17 +1,49 @@
 """业务动作操作人：统一默认当前人、多人选择、校验和更新。"""
 from __future__ import annotations
 
+from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy import String, any_, cast, select
 from sqlalchemy.dialects.postgresql import ARRAY
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, SessionTransaction
 
 from app.core.errors import Validation
 from app.core.time import now_second
 from app.domain.foundation import BusinessOperationOperator
 from app.shared.user_identity import user_id_for_actor
 from app.domain.users import User
+
+
+@dataclass
+class _OperatorScope:
+    transaction: SessionTransaction | None
+    ids: tuple[int, ...] | None = None
+    actor: str | None = None
+    actor_id: int | None = None
+
+
+@contextmanager
+def operator_validation_scope(session: Session):
+    """一次收款中的流水与动作共用在职校验。共享锁持有至事务结束。"""
+    previous = session.info.get(_OperatorScope)
+    session.info[_OperatorScope] = _OperatorScope(session.get_nested_transaction() or session.get_transaction())
+    try:
+        yield
+    finally:
+        if previous is None:
+            session.info.pop(_OperatorScope)
+        else:
+            session.info[_OperatorScope] = previous
+
+
+def _operator_scope(session: Session) -> _OperatorScope | None:
+    scope = session.info.get(_OperatorScope)
+    if scope is None or scope.transaction is None:
+        return None
+    transaction = session.get_nested_transaction() or session.get_transaction()
+    return scope if scope.transaction is transaction else None
 
 
 def validate_optional_operator_ids(
@@ -27,13 +59,17 @@ def validate_optional_operator_ids(
         return None
     if len(set(operator_user_ids)) != len(operator_user_ids):
         raise Validation("操作人不能重复选择", details={"field": "operator_user_ids"})
-    active_ids = set(
-        session.scalars(
-            select(User.id).where(User.id.in_(operator_user_ids), User.is_active.is_(True))
-        )
-    )
+    scope = _operator_scope(session)
+    if scope is not None and scope.ids == tuple(operator_user_ids):
+        return operator_user_ids
+    query = select(User.id).where(User.id.in_(operator_user_ids), User.is_active.is_(True))
+    if scope is not None:
+        query = query.order_by(User.id).with_for_update(read=True)
+    active_ids = set(session.scalars(query))
     if active_ids != set(operator_user_ids):
         raise Validation("所选操作人不存在或已停用", details={"field": "operator_user_ids"})
+    if scope is not None:
+        scope.ids = tuple(operator_user_ids)
     return operator_user_ids
 
 
@@ -45,7 +81,12 @@ def _resolve_operator_ids(
 ) -> list[int]:
     ids = list(operator_user_ids) if operator_user_ids is not None else []
     if operator_user_ids is None:
-        current_id = user_id_for_actor(session, actor, active_only=True)
+        scope = _operator_scope(session)
+        current_id = scope.actor_id if scope is not None and scope.actor == actor else None
+        if current_id is None:
+            current_id = user_id_for_actor(session, actor, active_only=True)
+            if scope is not None:
+                scope.actor, scope.actor_id = actor, current_id
         if current_id is None:
             raise Validation("当前操作人不存在或已停用", details={"field": "operator_user_ids"})
         ids = [current_id]
@@ -53,6 +94,15 @@ def _resolve_operator_ids(
         raise Validation("至少选择一名操作人", details={"field": "operator_user_ids"})
     validate_optional_operator_ids(session, ids)
     return ids
+
+
+def update_operation_operators(
+    session: Session, row: BusinessOperationOperator, *, actor: str, operator_user_ids: list[int],
+) -> None:
+    """调用者已锁定业务对象并核对原操作人，保留原动作时间。"""
+    row.operator_user_ids = _resolve_operator_ids(session, actor=actor, operator_user_ids=operator_user_ids)
+    row.updated_by = actor
+    session.flush()
 
 
 def upsert_operation_operators(
@@ -74,13 +124,7 @@ def upsert_operation_operators(
     ids = _resolve_operator_ids(
         session, actor=actor, operator_user_ids=operator_user_ids
     )
-    row = session.scalar(
-        select(BusinessOperationOperator).where(
-            BusinessOperationOperator.entity_type == entity_type,
-            BusinessOperationOperator.entity_id == entity_id,
-            BusinessOperationOperator.operation_key == operation_key,
-        )
-    )
+    row = get_operation_operators(session, entity_type=entity_type, entity_id=entity_id, operation_key=operation_key)
     if row is None:
         row = BusinessOperationOperator(
             entity_type=entity_type,
@@ -163,5 +207,7 @@ __all__ = [
     "get_operation_operators",
     "list_operation_operators",
     "list_operation_operators_bulk",
+    "operator_validation_scope",
+    "update_operation_operators",
     "upsert_operation_operators",
 ]

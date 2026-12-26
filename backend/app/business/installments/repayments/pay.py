@@ -19,7 +19,7 @@ from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.money import to_money
 from app.core.time import now_second
 from app.business.shared.order_detail.timestamps import business_timestamp
-from app.shared.operation_operators import upsert_operation_operators
+from app.shared.operation_operators import operator_validation_scope, upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.settings.attachments.service import attach_sale_proofs
 from app.domain.enums import AccountStatus, AuditAction, EventType, InstallmentStatus, OrderStatus, ScheduleStatus
@@ -86,12 +86,13 @@ def pay(
             stmt = stmt.where(InstallmentSchedule.period_no == period_no)
         schedules = list(session.scalars(stmt.execution_options(populate_existing=True)))
     schedule = _pick_schedule(schedules, period_no)
-    post_schedule_payment(
-        session, installment, order, schedule, money=money, paid_on=paid_on, actor=actor,
-        pool_id=require_pool_id(pool_id), note=note, operator_user_ids=operator_user_ids,
-        proof_images=proof_images, user=user, sale_proofs=sale_proofs,
-        validate_form_fields=validate_form_fields, period_no=period_no, form_extra=form_extra,
-    )
+    with operator_validation_scope(session):
+        post_schedule_payment(
+            session, installment, order, schedule, money=money, paid_on=paid_on, actor=actor,
+            pool_id=require_pool_id(pool_id), note=note, operator_user_ids=operator_user_ids,
+            proof_images=proof_images, user=user, sale_proofs=sale_proofs,
+            validate_form_fields=validate_form_fields, period_no=period_no, form_extra=form_extra,
+        )
     return installment, schedule
 
 

@@ -1,6 +1,6 @@
 """分期资金动作、合约最近填写值及幂等回放的账户范围。"""
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -10,6 +10,7 @@ from app.core.security import CurrentUser
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
+from .operation_keys import operation_action
 
 
 def without_mirrored_fields(snapshot: dict | None, fields: dict | None) -> dict | None:
@@ -62,34 +63,35 @@ def _visible_settlements(
     return visible
 
 
-def _settlement_logs(db: Session, inst_no: str) -> Sequence[AuditLog]:
+def settlement_logs(db: Session, inst_no: str) -> Sequence[AuditLog]:
     return db.scalars(select(AuditLog).where(
         AuditLog.entity_type == "installment", AuditLog.entity_id == inst_no,
         AuditLog.action.in_(("INSTALLMENT_EARLY_SETTLE", "INSTALLMENT_PAYMENT")),
     ).order_by(AuditLog.id)).all()
 
 
-def can_view_current_settlement(db: Session, item: Installment, user: CurrentUser) -> bool:
+def can_view_current_settlement(db: Session, item: Installment, user: CurrentUser, audits: Sequence[AuditLog]) -> bool:
     if user.is_admin:
         return True
     pools = dict(db.execute(select(Cashflow.flow_no, Cashflow.pool_id).where(
         Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == item.inst_no,
         Cashflow.order_id == item.order_id, Cashflow.deleted_at.is_(None), Cashflow.category == "INSTALLMENT_PAYMENT",
     )).all())
-    return "SETTLE" in _visible_settlements({"SETTLE"}, _settlement_logs(db, item.inst_no), user, pools)
+    return "SETTLE" in _visible_settlements({"SETTLE"}, audits, user, pools)
 
 
 def filter_settlement_access(
-    item: InstallmentOut, audits: Sequence[AuditLog], user: CurrentUser, pools: dict[str, int],
-    *, replay: bool = False,
+    item: InstallmentOut, audits: Sequence[AuditLog] | Callable[[], Sequence[AuditLog]], user: CurrentUser, pools: dict[str, int],
+    *, replay_numbers: set[str] | None = None,
 ) -> None:
     if user.is_admin:
         return
-    keys = {op.operation_key for op in item.operation_operators if op.operation_key.split(":")[0] == "SETTLE"}
+    keys = {op.operation_key for op in item.operation_operators if operation_action(op.operation_key) == "SETTLE"}
     if not keys:
         return
-    recorded = {op.flow_no for op in item.operation_operators if op.flow_no} if replay else None
-    visible = _visible_settlements(keys, audits, user, pools, replay_numbers=recorded)
+    if callable(audits):
+        audits = audits()
+    visible = _visible_settlements(keys, audits, user, pools, replay_numbers=replay_numbers)
     kept = []
     for op in item.operation_operators:
         if op.operation_key in keys and op.operation_key not in visible:
@@ -97,9 +99,3 @@ def filter_settlement_access(
         else:
             kept.append(op)
     item.operation_operators = kept
-
-
-def filter_replayed_settlements(db: Session, item: InstallmentOut, user: CurrentUser, pools: dict[str, int]) -> None:
-    if user.is_admin or not any(op.operation_key.split(":")[0] == "SETTLE" for op in item.operation_operators):
-        return
-    filter_settlement_access(item, _settlement_logs(db, item.inst_no), user, pools, replay=True)

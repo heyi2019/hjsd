@@ -1,3 +1,5 @@
+import { useKeyedAsyncAction } from "@/shared/hooks/useKeyedAsyncAction";
+import { operatorKey } from "./useContractOperators";
 import { SwapOutlined } from "@ant-design/icons";
 import { H5OrderDisclosure } from "@h5/business/shared/order_detail/H5OrderDisclosure";
 import { H5DetailTable } from "@h5/shared/ui/H5Detail/H5DetailTable";
@@ -17,14 +19,19 @@ const operationScopes: Record<string, string> = {
   DEFAULT: "INSTDEFAULT", RECOVER: "INSTRECOVER", CANCEL: "INSTCANCEL", DELIVER: "INSTDELIVER",
 };
 
+function operationParts(operation: InstallmentOperationOperator) {
+  const [action, period] = operation.operation_key.split(":", 2);
+  return { action, period: operation.period_no ?? (/^\d+$/.test(period) ? Number(period) : null) };
+}
+
 function OperationExtra({ operation }: { operation: InstallmentOperationOperator }) {
-  const { config } = useOrderFormConfig(operation.form_extra_scope ?? operationScopes[operation.operation_key.split(":")[0]]);
+  const { config } = useOrderFormConfig(operation.form_extra_scope ?? operationScopes[operationParts(operation).action]);
   return <>{buildFormExtraDisplay(operation.form_extra, Object.values(config)).map(field =>
     <div key={field.key}>{field.label} {formatExtraDisplayValue(field.value, config[field.key]?.options)}</div>)}</>;
 }
 
 function operationLabel(operation: InstallmentOperationOperator, withDetails = true) {
-  const [action, period] = operation.operation_key.split(":");
+  const { action, period } = operationParts(operation);
   if (operation.historical_action && (action === "SETTLE" || action === "CONFIRM_RECOVERY")) {
     return `${INSTALLMENT_OPERATION_LABEL[action]}（历史）`;
   }
@@ -37,7 +44,7 @@ function operationLabel(operation: InstallmentOperationOperator, withDetails = t
     return details.length ? `收款（${details.join("，")}）` : "收款";
   }
   const suffix = operation.new_due_on ? `，到期日${operation.new_due_on}` : "";
-  return (action === "WAIVE" || action === "EXTEND") && /^\d+$/.test(period) ? `${INSTALLMENT_OPERATION_LABEL[action] ?? action}（${periodLabel(Number(period))}${suffix}）` : INSTALLMENT_OPERATION_LABEL[action] ?? action;
+  return (action === "WAIVE" || action === "EXTEND") && period != null ? `${INSTALLMENT_OPERATION_LABEL[action] ?? action}（${periodLabel(period)}${suffix}）` : INSTALLMENT_OPERATION_LABEL[action] ?? action;
 }
 
 interface ContractOperationsProps {
@@ -47,13 +54,38 @@ interface ContractOperationsProps {
   employeeNames: ReadonlyMap<number, string>;
 }
 
+function OperatorEditor({ row, operation, controller, employeeNames, mobile }: ContractOperationsProps & {
+  operation: InstallmentOperationOperator;
+}) {
+  const { employees, employeeError, employeesSettled, employeesLoading, updateOperationOperators, operatorError } = controller;
+  const { pending, run } = useKeyedAsyncAction("installment-operator", operatorKey(row.id, operation.operation_key));
+  const ids = operation.operator_user_ids;
+  return (
+    <div>
+      <ErrorBanner error={operatorError(row.id, operation.operation_key)} />
+      <Select
+        mode="multiple"
+        showSearch
+        optionFilterProp="label"
+        tagRender={mobile ? ({ value, label }) => (
+          <span>{value === ids[0] ? "" : "、"}{employeeNames.get(Number(value)) ?? label ?? `#${value}`}</span>
+        ) : undefined}
+        aria-label={`编辑${operationLabel(operation)}操作人`}
+        value={ids}
+        labelRender={({ label, value }) => employeeNames.get(Number(value)) ?? label ?? `#${value}`}
+        loading={employeesLoading || pending}
+        disabled={!employeesSettled || employeesLoading || Boolean(employeeError) || pending}
+        options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
+        onChange={(next) => { if (next.length && !employeesLoading && employeesSettled && !employeeError) void run(() => updateOperationOperators(row.id, operation.operation_key, next as number[], ids)); }}
+      />
+    </div>
+  );
+}
+
 export function ContractOperations({ row, mobile, controller, employeeNames }: ContractOperationsProps) {
   const operationOperators = row.operation_operators ?? [];
   if (!operationOperators.length) return null;
-  const {
-    can, canEditOperators, employees, employeeError, employeesSettled, employeesLoading,
-    isOperatorUpdating, updateOperationOperators, operatorError,
-  } = controller;
+  const { can, canEditOperators } = controller;
   const operations = <H5DetailTable compact className="h5-contract-operations"
     ariaLabel="动作明细"
     rows={operationOperators}
@@ -88,23 +120,7 @@ export function ContractOperations({ row, mobile, controller, employeeNames }: C
               {operation.historical_summary && <small className="muted">（历史汇总无法确定对应的单笔流水）</small>}
             </span>;
           }
-          return (
-            <div>
-              <ErrorBanner error={operatorError(row.id, operation.operation_key)} />
-              <Select
-                mode="multiple"
-                showSearch
-                optionFilterProp="label"
-                aria-label={`编辑${operationLabel(operation)}操作人`}
-                value={ids}
-                labelRender={({ label, value }) => employeeNames.get(Number(value)) ?? label ?? `#${value}`}
-                loading={employeesLoading}
-                disabled={!employeesSettled || employeesLoading || Boolean(employeeError) || isOperatorUpdating(row.id, operation.operation_key)}
-                options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
-                onChange={(next) => { if (next.length && !employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[], ids); }}
-              />
-            </div>
-          );
+          return <OperatorEditor mobile={mobile} row={row} operation={operation} controller={controller} employeeNames={employeeNames} />;
         },
       },
       { title: "动作时间", width: 164, dataIndex: "occurred_at", key: "occurred_at", className: "ui-table-date", render: formatDateTimeMinute },

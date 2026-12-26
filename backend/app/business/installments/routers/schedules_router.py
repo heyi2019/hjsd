@@ -31,7 +31,6 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.business.installments.operation_schema import OperationOperatorsUpdateIn, ScheduleExtendIn, ScheduleWaiveIn
 from app.business.shared.installment_payments import reversed_cashflow_condition
-from app.business.shared.installment_reopen import settlement_superseded
 from app.business.installments.output_schema import InstallmentOut, ScheduleOut
 from app.business.installments._shared import get_installment
 from app.business.installments.delivery import delivery_event_for_update
@@ -40,10 +39,13 @@ from app.business.installments.repayments.extend import extend_schedule as inst_
 from app.core.actor import actor_name as _actor
 from app.shared.operation_operators import (
     get_operation_operators,
-    upsert_operation_operators,
+    update_operation_operators,
 )
 
 from ._access import read_access
+from .operation_details import load_operation_audits
+from .operation_history import settlement_superseded_in_history
+from .operation_keys import is_history_key, operation_action, payment_key
 from .operation_access import can_view_current_settlement
 from .replay import reserve_installment_action
 from .responses import installment_output, schedule_output
@@ -55,7 +57,7 @@ default_manage = require_permissions(PERM_ORDER_UPDATE, PERM_INSTALLMENT_READ)
 
 
 def _operation_flow(db: Session, item: Installment, key: str, user: CurrentUser) -> Cashflow | None:
-    if key != "CANCEL" and not key.startswith("PAY:"):
+    if key != "CANCEL" and operation_action(key) != "PAY":
         return None
     refund = key == "CANCEL"
     query = select(Cashflow).where(
@@ -66,10 +68,10 @@ def _operation_flow(db: Session, item: Installment, key: str, user: CurrentUser)
     if refund:
         query = query.where(Cashflow.category == "REFUND")
     else:
-        parts = key.split(":")
-        if len(parts) != 3:
+        flow_no = payment_key(key).flow_no
+        if not flow_no:
             raise Validation("历史收款汇总无法定位单笔流水，不能修改操作人")
-        query = query.where(Cashflow.flow_no == parts[2], Cashflow.category == "INSTALLMENT_PAYMENT")
+        query = query.where(Cashflow.flow_no == flow_no, Cashflow.category == "INSTALLMENT_PAYMENT")
     flows = db.scalars(query.where(~reversed_cashflow_condition()).with_for_update().execution_options(populate_existing=True)).all()
     if any(not user.can_see_pool(flow.pool_id) for flow in flows):
         raise NotFound("关联资金流水不存在")
@@ -103,9 +105,9 @@ def update_installment_operation_operators(
     """详情页只更新动作操作人，不改建单人和动作发生时间。"""
     # 与同一合约的收款及其他操作人修改串行，避免并发覆盖及错误审计前值。
     item = get_installment(db, installment_id, user, for_update=True)
-    if ":history:" in operation_key or (
-        operation_key in {"SETTLE", "CONFIRM_RECOVERY"} and settlement_superseded(db, item.inst_no, operation_key)
-    ):
+    audits = load_operation_audits(db, [item.inst_no], user) if operation_key in {"SETTLE", "CONFIRM_RECOVERY"} else None
+    logs = audits[item.inst_no] if audits is not None else []
+    if is_history_key(operation_key) or settlement_superseded_in_history(logs, operation_key):
         raise Validation("历史动作仅可查看，不能修改操作人")
     existing = get_operation_operators(
         db,
@@ -113,7 +115,7 @@ def update_installment_operation_operators(
         entity_id=item.inst_no,
         operation_key=operation_key,
     )
-    if existing is None or (operation_key == "SETTLE" and not can_view_current_settlement(db, item, user)):
+    if existing is None or (operation_key == "SETTLE" and not can_view_current_settlement(db, item, user, logs)):
         raise NotFound("业务动作操作人记录不存在")
     if payload.expected_operator_user_ids is not None and list(existing.operator_user_ids) != payload.expected_operator_user_ids:
         raise Conflict("动作操作人已变化，请刷新后核对", code=ErrorCode.VERSION_CONFLICT)
@@ -128,15 +130,7 @@ def update_installment_operation_operators(
                         direction=flow.direction, occurred_on=flow.occurred_on.isoformat(),
                         flow_operator_user_ids=flow.operator_user_ids)
     before = {**snapshot, "operator_user_ids": list(existing.operator_user_ids)}
-    upsert_operation_operators(
-        db,
-        entity_type="installment",
-        entity_id=item.inst_no,
-        operation_key=operation_key,
-        actor=_actor(user),
-        operator_user_ids=payload.operator_user_ids,
-        occurred_at=existing.occurred_at,
-    )
+    update_operation_operators(db, existing, actor=_actor(user), operator_user_ids=payload.operator_user_ids)
     if flow is not None:
         flow.operator_user_ids = list(payload.operator_user_ids)
         flow.updated_by = _actor(user)
@@ -154,7 +148,7 @@ def update_installment_operation_operators(
         before=before,
         after={**snapshot, "operator_user_ids": payload.operator_user_ids},
     )
-    return installment_output(db, item, user)
+    return installment_output(db, item, user, audits=audits)
 
 @router.get("/installments/{installment_id}/schedules", response_model=list[ScheduleOut])
 def list_schedules(

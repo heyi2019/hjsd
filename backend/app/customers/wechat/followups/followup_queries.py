@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.customers.shared.merged_sources import visible_merged_customers
 
-from app.customers.wechat.conversation_queries import visible_conversation_ids
+from app.customers.wechat.conversations.conversation_queries import visible_conversation_ids
 from app.customers.wechat.schemas import ConversationFilters
 from app.domain.wechat import WechatFollowup
 

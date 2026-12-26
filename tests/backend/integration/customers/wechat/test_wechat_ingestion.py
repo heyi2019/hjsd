@@ -458,7 +458,7 @@ def test_customer_merge_waits_for_new_wechat_link_then_migrates(wechat_merge_fac
     from sqlalchemy import event
     from app.core.security import DEV_USERS
     from app.customers.profiles.customer_merge import merge_customers
-    from app.customers.wechat.service import link_customers
+    from app.customers.wechat.conversations.service import link_customers
     from app.domain.wechat import WechatConversation, WechatConversationCustomer
 
     factory = wechat_merge_factory
@@ -494,7 +494,7 @@ def test_customer_merge_rejects_stale_wechat_link_edit(wechat_merge_factory):
     from app.core.errors import Conflict
     from app.core.security import DEV_USERS
     from app.customers.profiles.customer_merge import merge_customers
-    from app.customers.wechat.service import link_customers
+    from app.customers.wechat.conversations.service import link_customers
     from app.domain.wechat import WechatConversation, WechatConversationCustomer
 
     factory = wechat_merge_factory
@@ -536,7 +536,7 @@ def test_customer_merge_and_link_do_not_deadlock_on_customer_lock(wechat_merge_f
     from app.core.errors import Validation
     from app.core.security import DEV_USERS
     from app.customers.profiles.customer_merge import merge_customers
-    from app.customers.wechat.service import link_customers
+    from app.customers.wechat.conversations.service import link_customers
     from app.domain.wechat import WechatConversation, WechatConversationCustomer
 
     factory = wechat_merge_factory

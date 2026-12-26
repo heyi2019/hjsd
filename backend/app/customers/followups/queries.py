@@ -7,7 +7,7 @@ from app.customers.profiles.customer_ops.queries import get_customer
 from app.domain.foundation import AuditLog
 from app.domain.wechat import WechatFollowup
 from app.customers.shared.merged_sources import visible_merged_customers, mark_merged_sources
-from app.customers.wechat.contacts.followup_queries import wechat_output, wechat_history_query
+from app.customers.wechat.followups.followup_queries import wechat_output, wechat_history_query
 
 
 def _customer_history_keys(db, customer_id, user):

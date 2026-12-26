@@ -9,7 +9,7 @@ from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Val
 from app.core.security import CurrentUser, PERM_CUSTOMER_READ, PERM_WECHAT_FOLLOWUP, PERM_WECHAT_READ
 from app.customers.profiles.customer_ops.queries import get_customer
 from app.customers.wechat.analysis.ai_common import _owner
-from app.customers.wechat.service import get_conversation
+from app.customers.wechat.conversations.service import get_conversation
 from app.domain.enums import AuditAction, CustomerStatus
 from app.domain.options import OptionSet
 from app.domain.parties import Customer

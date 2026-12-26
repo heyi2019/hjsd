@@ -13,7 +13,7 @@ from app.customers.wechat.analysis.ai_usage import record_usage
 from app.customers.wechat.analysis.deepseek_client import AnalysisError
 from app.customers.wechat.media.deepseek_media import image_mime, recognize_image, transcribe_wav, validate_wav
 from app.customers.wechat.media.recognition_settings import _recognition_settings
-from app.customers.wechat.service import get_conversation
+from app.customers.wechat.conversations.service import get_conversation
 from app.domain.enums import AuditAction
 from app.domain.wechat import WechatMessage
 from app.domain.wechat_ai import WechatVoice, WechatImage

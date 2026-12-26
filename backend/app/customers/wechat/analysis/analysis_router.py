@@ -18,7 +18,7 @@ from app.customers.wechat.analysis.analysis_queries import message_segments
 from app.customers.wechat.analysis.deepseek import analyze_messages
 from app.customers.wechat.analysis.deepseek_client import AnalysisError
 from app.customers.wechat.analysis.lead_rules import snapshot_lead_rules
-from app.customers.wechat.service import get_conversation
+from app.customers.wechat.conversations.service import get_conversation
 from app.domain.enums import AuditAction
 from app.domain.wechat import WechatMessage
 from app.domain.wechat_ai import WechatAnalysis

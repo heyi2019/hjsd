@@ -1,7 +1,7 @@
 """WECHAT-01 微信同步批次的业务会话范围与消息标识。"""
 import pytest
 
-from app.customers.wechat.sync_scope import SyncScopeError, validate_batch
+from app.customers.wechat.sync.sync_scope import SyncScopeError, validate_batch
 
 
 def test_only_selected_account_and_conversation_are_accepted():

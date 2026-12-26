@@ -14,7 +14,8 @@ from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
 from app.core.security import CurrentUser, PERM_WECHAT_MANAGE, PERM_WECHAT_READ
 from app.customers.wechat.schemas import ImportIn
 from app.customers.wechat.contacts.customer_registration import register_private_contact
-from app.customers.wechat.service import import_conversation, output
+from app.customers.wechat.conversations.service import output
+from .conversation_import import import_conversation
 from app.domain.enums import AuditAction
 from app.domain.wechat import WechatMessage, WechatSyncTask, WechatSyncTaskItem
 from app.settings.auth.session import require_permissions

@@ -15,8 +15,8 @@ def fixed_team_filter(user: CurrentUser):
     return Team.id.in_(user.team_ids)
 
 
-def select_team(db: Session, user: CurrentUser, requested: str | None, *, organization: bool = False,
-                development_alias: bool = False) -> None:
+def resolve_team_id(db: Session, user: CurrentUser, requested: str | None, *, organization: bool = False,
+                development_alias: bool = False) -> int | None:
     fixed = None
     if not user.is_super_admin and len(user.team_ids) > 1:
         fixed = db.scalar(select(Team.id).where(fixed_team_filter(user), Team.is_active.is_(True))
@@ -42,14 +42,21 @@ def select_team(db: Session, user: CurrentUser, requested: str | None, *, organi
         key = db.scalar(select(Team.id).where(Team.code == "team_01"))
         if key is None:
             if db.scalar(select(Team.id).limit(1)) is None:
-                return
+                return None
             raise PermissionDenied("请明确选择工作室")
     elif user.team_ids:
         raise PermissionDenied("请先选择一个所属工作室")
     elif db.scalar(select(Team.id).limit(1)) is None:
-        return
+        return None
     else:
         raise PermissionDenied("账号尚未关联工作室，请联系管理员")
     if not db.scalar(select(Team.is_active).where(Team.id == key)) and not (organization and user.is_admin):
         raise PermissionDenied("工作室不存在或已停用")
-    bind_team(db, key, organization=organization and user.is_admin, actor=user)
+    return key
+
+
+def select_team(db: Session, user: CurrentUser, requested: str | None, *, organization: bool = False,
+                development_alias: bool = False) -> None:
+    key = resolve_team_id(db, user, requested, organization=organization, development_alias=development_alias)
+    if key is not None:
+        bind_team(db, key, organization=organization and user.is_admin, actor=user)

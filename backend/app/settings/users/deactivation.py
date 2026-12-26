@@ -7,17 +7,45 @@ from contextlib import ExitStack
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import Validation
+from app.core.errors import AuthError, PermissionDenied, Validation
+from app.core.security import PERM_ORDER_READ
 from app.core.write_revision import write_revision
 from app.domain.enums import AuditAction, LeadStatus, OrderStatus
 from app.domain.parties import CustomerLead
 from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.settings.auth.account_validation import required_text
+from app.settings.auth.session import current_for_account
+from app.settings.auth.team_context import resolve_team_id
 from app.settings.users._validation import _validate_handover_target
 from app.settings.users.schemas import TeamHandover
 from app.shared.audit import record_audit
 from app.shared.team_scope import bind_team, current_team
+
+
+def _can_receive(session: Session, recipient: User, team_id: int | None, *, lock: bool) -> bool:
+    if team_id is not None and team_id not in (recipient.team_ids or []):
+        return False
+    try:
+        current = current_for_account(recipient, session, lock_grants=lock)
+        requested = str(team_id) if team_id is not None else None
+        return current.has(PERM_ORDER_READ) and resolve_team_id(session, current, requested) == team_id
+    except (AuthError, PermissionDenied):
+        return False
+
+
+def _recipient_ids(session: Session, user: User, team_id: int | None) -> list[int]:
+    query = select(User).where(User.is_active.is_(True), User.id != user.id).order_by(User.id)
+    # 同一角色与工作室组合共用预览结果，提交时对选中账号重新校验。
+    eligible: dict[tuple[str, frozenset[int]], bool] = {}
+    result = []
+    for member in session.scalars(query):
+        key = (member.role, frozenset(member.team_ids or []))
+        if key not in eligible:
+            eligible[key] = _can_receive(session, member, team_id, lock=False)
+        if eligible[key]:
+            result.append(member.id)
+    return result
 
 
 def _plan(
@@ -41,15 +69,16 @@ def _plan(
         raise Validation(
             "在途订单范围已变化，请重新核对交接" if grouped_request else "停用前必须转交或明确保留进行中订单",
             details={"active_order_count": sum(map(len, groups.values())), "handover_groups": [
-                {"team_id": team_id, "active_order_count": len(orders), "revision": revisions[team_id]}
+                {"team_id": team_id, "active_order_count": len(orders), "revision": revisions[team_id],
+                 "recipient_ids": _recipient_ids(session, user, team_id)}
                 for team_id, orders in groups.items()
             ]},
         )
     for team_id, item in plans.items():
         if item.handover_user_id is not None:
             recipient = _validate_handover_target(session, user.id, item.handover_user_id)
-            if team_id is not None and team_id not in (recipient.team_ids or []):
-                raise Validation("交接人须属于订单所在工作室")
+            if not _can_receive(session, recipient, team_id, lock=True):
+                raise Validation("交接人须属于订单所在工作室，能进入该工作室并具有订单查看权限")
         else:
             required_text(item.handover_note, message="请为每个工作室选择交接人或填写保留说明")
     return plans

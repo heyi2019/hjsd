@@ -8,6 +8,7 @@ import { appMessage } from "@/shared/ui/appFeedback";
 
 interface Group {
   team_id: number | null;
+  recipient_ids?: number[];
   active_order_count: number;
   revision: string;
 }
@@ -21,6 +22,7 @@ export function handoverGroups(details?: Record<string, unknown>): Group[] | nul
   const groups = details?.handover_groups;
   if (!Array.isArray(groups) || !groups.length || !groups.every(group =>
     group && (group.team_id === null || Number.isInteger(group.team_id))
+    && (group.recipient_ids === undefined || (Array.isArray(group.recipient_ids) && group.recipient_ids.every(Number.isInteger)))
     && typeof group.revision === "string" && group.revision.length > 0
     && Number.isInteger(group.active_order_count) && group.active_order_count > 0)) return null;
   return groups;
@@ -67,9 +69,10 @@ export function UserHandoverModal({ user, groups, employees, teams, mobile, clos
       <p>请逐个工作室选择交接人。保留原负责人的订单需填写保留说明。</p>
       {content}
     </>}>
-    {groups.map(({ team_id, active_order_count }, index) => {
+    {groups.map(({ team_id, active_order_count, recipient_ids }, index) => {
       const name = team_id === null ? "未分组" : teams.get(team_id)?.name ?? `工作室 ${team_id}`;
-      const options = employees.filter(item => item.id !== user.id && item.is_active
+      const allowed = new Set(recipient_ids);
+      const options = employees.filter(item => allowed.has(item.id) && item.id !== user.id && item.is_active
         && (team_id === null || item.team_ids?.includes(team_id)))
         .map(item => ({ value: item.id, label: `${item.display_name}（${item.username}）` }));
       const choice = decisions?.[index];
@@ -77,7 +80,8 @@ export function UserHandoverModal({ user, groups, employees, teams, mobile, clos
       return <BusinessRegistrationSection key={team_id ?? "unassigned"} title={`${name} · ${active_order_count} 笔在途订单`}>
         <Form.Item name={recipientField} label="交接人">
           <Select aria-label="交接人" allowClear optionFilterProp="label" options={options}
-            disabled={action.pending || Boolean(choice?.note?.trim())} placeholder="选择在职成员" />
+            disabled={action.pending || !options.length || Boolean(choice?.note?.trim())}
+            placeholder={options.length ? "选择在职成员" : "无可交接人员"} />
         </Form.Item>
         <Form.Item name={["decisions", index, "note"]} label="保留说明" dependencies={[recipientField]}
           rules={[{ validator: (_, note?: string) => form.getFieldValue(recipientField) || note?.trim()

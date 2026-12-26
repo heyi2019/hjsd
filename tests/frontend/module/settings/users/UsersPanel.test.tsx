@@ -508,13 +508,14 @@ describe("UsersPanel：用户管理动作", () => {
 
   it("管理员停用按工作室交接与保留，取消不提交，再次确认防重", async () => {
     const staff = [{ ...user, team_ids: [1, 2], revision: "v1" },
+      { ...user, id: 9, username: "blocked", display_name: "仅能进入甲组", team_ids: [1, 2] },
       { ...user, id: 8, username: "receiver", display_name: "乙组接手人", team_ids: [2] }];
     const teams = [{ id: 1, name: "甲工作室", is_active: true }, { id: 2, name: "乙工作室", is_active: true }];
     vi.mocked(client.api).get.mockImplementation(async url => ({ data: url === "/users" ? staff : url === "/teams" ? teams : [] }) as never);
     const failure = { isAxiosError: true, response: { status: 422, data: {
       code: "VALIDATION_ERROR", message: "停用前必须转交或明确保留进行中订单",
       details: { active_order_count: 2, handover_groups: [
-        { team_id: 1, active_order_count: 1, revision: "a1" }, { team_id: 2, active_order_count: 1, revision: "b2" },
+        { team_id: 1, active_order_count: 1, revision: "a1", recipient_ids: [9] }, { team_id: 2, active_order_count: 1, revision: "b2", recipient_ids: [8] },
       ] },
     } } };
     vi.mocked(client.api).patch.mockRejectedValueOnce(failure).mockRejectedValueOnce(failure)
@@ -536,7 +537,9 @@ describe("UsersPanel：用户管理动作", () => {
     expect(dialog.getByText(/乙工作室/)).toBeVisible();
     await ui.type(dialog.getAllByLabelText("保留说明")[0], "原单留存");
     await ui.click(dialog.getAllByRole("combobox", { name: "交接人" })[1]);
-    await ui.click(await screen.findByText(/乙组接手人/, { selector: ".ant-select-item-option-content" }, { timeout: 15000 }));
+    const allowed = await screen.findByText(/乙组接手人/, { selector: ".ant-select-item-option-content" }, { timeout: 15000 });
+    expect(screen.queryByText(/仅能进入甲组/, { selector: ".ant-select-item-option-content" })).toBeNull();
+    await ui.click(allowed);
     await ui.dblClick(dialog.getByRole("button", { name: "确认停用" }));
     await waitFor(() => expect(client.api.patch).toHaveBeenLastCalledWith("/users/7",
       { expected_revision: "v1", is_active: false, handovers: [

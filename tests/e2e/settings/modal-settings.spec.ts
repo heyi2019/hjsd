@@ -200,8 +200,14 @@ async function retainOrderOnDeactivation(page: Page, request: APIRequestContext,
   const { tag, mobile, call, go, tab, btn, dialog, shot } = workflow(page, request, info);
   const workspace = await defaultWorkspace(request);
   const username = "retain_" + crypto.randomUUID().slice(0, 8);
-  const employee = await call("/users", { username, display_name: tag, password: "first-pass-1",
-    role: "OPERATOR", owner_scope: "SELF", team_ids: [workspace.id] });
+  const limited = await call("/roles", { name: "受限" + tag, permissions: ["release.read"] });
+  const member = (login: string, role: string) => call("/users", {
+    username: login, display_name: tag, password: "first-pass-1", role, owner_scope: "SELF", team_ids: [workspace.id],
+  });
+  const suffix = username.slice(-8);
+  await member("blocked_" + suffix, limited.code);
+  await member("allowed_" + suffix, "OPERATOR");
+  const employee = await member(username, "OPERATOR");
   const createOrder = (account: string) => call("/orders", {
     order_type: "HS", ...orderParticipant("HS"), owner_id: employee.id, trade_date: "2026-10-17",
     account_snapshot: { game_type: "王者荣耀", channel_region: "测试区", game_account: account, game_password: "E2E-pass" },
@@ -215,6 +221,10 @@ async function retainOrderOnDeactivation(page: Page, request: APIRequestContext,
     await btn(/停\s*用/, row);
     await btn("确认停用", page.locator(".ant-popconfirm:visible"));
     await expect(dialog).toContainText(count + " 笔在途订单");
+    await dialog.locator(".ant-select").first().click();
+    const options = page.locator(".ant-select-item-option-content:visible");
+    await expect(options.filter({ hasText: "allowed_" + suffix })).toBeVisible();
+    await expect(options.filter({ hasText: "blocked_" + suffix })).toHaveCount(0);
     await dialog.getByLabel(/保留说明/).fill("保留历史订单归属");
   };
   const confirmHandover = async () => {

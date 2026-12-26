@@ -713,8 +713,16 @@ def test_deactivation_requires_all_owned_orders_even_outside_current_membership(
         "display_name": "原负责人", "username": "retire", "password": "password123", "team_ids": [first, second],
     }).json()["id"]
     recipient = client.post("/api/users", headers=headers, json={
-        "display_name": "乙组接手人", "username": "receive", "password": "password123", "team_ids": [second],
+        "display_name": "乙组接手人", "username": "receive", "password": "password123", "team_ids": [second], "role": "OPERATOR",
     }).json()["id"]
+    restricted = client.post("/api/roles", headers=headers, json={
+        "name": "无订单权限", "permissions": ["release.read"],
+    }).json()["code"]
+    blocked = [client.post("/api/users", headers=headers, json={
+        "display_name": name, "username": name, "password": "password123", "team_ids": teams, "role": role,
+    }).json()["id"] for name, teams, role in (
+        ("fixedfirst", [second, first], "OPERATOR"), ("noread", [second], restricted),
+    )]
     path = f"/api/users/{target}"
     bind_team(db, second, organization=True)
     db.add(Order(order_no="HS0001", order_type="HS", trade_date=date.today(), owner_id=target, status="INSTALLMENT"))
@@ -728,6 +736,13 @@ def test_deactivation_requires_all_owned_orders_even_outside_current_membership(
     })
     assert unconfirmed.status_code == 422, unconfirmed.text
     assert initial["revision"]
+    assert recipient in initial["recipient_ids"]
+    assert set(blocked).isdisjoint(initial["recipient_ids"])
+    for invalid_id in blocked:
+        rejected = client.patch(path, headers=headers, json={"is_active": False, "handovers": [{
+            "team_id": second, "expected_revision": initial["revision"], "handover_user_id": invalid_id,
+        }]})
+        assert rejected.status_code == 422 and db.get(User, target).is_active
     assert client.patch(path, headers=headers, json={"is_active": False, "handover_note": "仅检查本组"}).status_code == 422
     # 人员调组不改变旧单归属，旧工作室仍须处理。
     assert client.patch(path, headers=headers, json={"team_ids": [first]}).status_code == 200

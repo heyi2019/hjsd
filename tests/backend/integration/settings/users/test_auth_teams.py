@@ -724,6 +724,14 @@ def test_deactivation_requires_all_owned_orders_even_outside_current_membership(
         ("fixedfirst", [second, first], "OPERATOR"), ("noread", [second], restricted),
     )]
     path = f"/api/users/{target}"
+    # 零订单时旧版交接字段和空数组都不能写入虚假交接信息。
+    for stale_fields in ({"handover_user_id": recipient}, {"handover_note": "原单保留"}, {"handovers": []}):
+        rejected = client.patch(path, headers=headers, json={"is_active": False, **stale_fields})
+        assert rejected.status_code == 422, rejected.text
+        assert rejected.json()["details"] == {"active_order_count": 0, "handover_groups": []}
+        db.expire_all()
+        account = db.get(User, target)
+        assert account.is_active and account.handover_user_id is None and account.handover_note is None
     bind_team(db, second, organization=True)
     db.add(Order(order_no="HS0001", order_type="HS", trade_date=date.today(), owner_id=target, status="INSTALLMENT"))
     db.flush()

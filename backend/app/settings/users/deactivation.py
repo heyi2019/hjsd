@@ -55,6 +55,13 @@ def _plan(
     """所有工作室校验完毕才执行。单组旧请求只能代表当前工作室。"""
     if delegated and (groups or handovers is not None):
         raise Validation("该账号有待交接订单，请联系管理员办理停用")
+    if not groups:
+        if handovers is not None or changes.get("handover_user_id") is not None or changes.get("handover_note") is not None:
+            raise Validation(
+                "在途订单范围已变化，当前无在途订单，请重新办理停用",
+                details={"active_order_count": 0, "handover_groups": []},
+            )
+        return {}
     # 同组笔数不变也可能已换单。用加锁后的订单集合比对管理员实际确认的范围。
     revisions = {team_id: write_revision(sorted(row.id for row in orders))
                  for team_id, orders in groups.items()}
@@ -62,7 +69,7 @@ def _plan(
     if handovers is None:
         target, note = changes.get("handover_user_id"), changes.get("handover_note")
         handovers = ([TeamHandover(team_id=current_team(session), handover_user_id=target, handover_note=note)]
-                     if groups and (target is not None or note) else [])
+                     if target is not None or note else [])
     plans = {item.team_id: item for item in handovers}
     if (len(plans) != len(handovers) or plans.keys() != groups.keys()
             or (grouped_request and any(item.expected_revision != revisions[key] for key, item in plans.items()))):

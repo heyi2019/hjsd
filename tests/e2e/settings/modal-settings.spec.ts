@@ -208,10 +208,10 @@ async function retainOrderOnDeactivation(page: Page, request: APIRequestContext,
   await member("blocked_" + suffix, limited.code);
   const recipient = await member("allowed_" + suffix, "OPERATOR");
   const employee = await member(username, "OPERATOR");
-  const createOrder = (account: string) => call("/orders", {
-    order_type: "HS", ...orderParticipant("HS"), owner_id: employee.id, trade_date: "2026-10-17",
+  const createOrder = (account: string, owner = employee.id) => call("/orders", {
+    order_type: "HS", ...orderParticipant("HS"), owner_id: owner, trade_date: "2026-10-17",
     account_snapshot: { game_type: "王者荣耀", channel_region: "测试区", game_account: account, game_password: "E2E-pass" },
-    form_extra: { business_responsible_ids: [employee.id] },
+    form_extra: { business_responsible_ids: [owner] },
   });
   const order = await createOrder(username);
   await go(mobile ? "settings/organization/users" : "settings");
@@ -260,6 +260,35 @@ async function retainOrderOnDeactivation(page: Page, request: APIRequestContext,
   expect(saved).toMatchObject({ is_active: false, handover_user_id: null, handover_note: "保留历史订单归属" });
   expect((await call("/orders/" + order.id)).owner_id).toBe(employee.id);
   expect((await call("/orders/" + incoming.id)).owner_id).toBe(employee.id);
+
+  // 确认前最后一单取消。旧方案失效，重新停用时无需交接。
+  const last = await createOrder(username + "_last", recipient.id);
+  const otherRow = page.locator(mobile ? ".h5-record" : "tr").filter({ hasText: "allowed_" + suffix }).first();
+  const stop = async () => {
+    await btn(/停\s*用/, otherRow);
+    await btn("确认停用", page.locator(".ant-popconfirm:visible"));
+  };
+  await stop();
+  await expect(dialog).toContainText("1 笔在途订单");
+  await dialog.getByLabel(/保留说明/).fill("过期保留说明");
+  await call("/orders/" + last.id + "/cancel", { reason: "客户撤回" });
+  await btn("确认停用", dialog);
+  await expect(dialog).toContainText("在途订单范围已变化");
+  await btn(/取\s*消/, dialog);
+  await btn("放弃修改", dialog);
+  await expect(dialog).toBeHidden();
+  for (const fields of [{ handover_note: "旧版保留" }, { handovers: [] }]) {
+    const rejected = await request.patch(api + "/users/" + recipient.id, {
+      headers: { "X-Dev-User": "admin", "Idempotency-Key": crypto.randomUUID() },
+      data: { is_active: false, ...fields },
+    });
+    expect(rejected.status()).toBe(422);
+    expect((await rejected.json()).details.active_order_count).toBe(0);
+  }
+  await stop();
+  await expect(otherRow.getByRole("button", { name: /启\s*用/ })).toBeVisible();
+  const stopped = (await call("/users")).find((u: { id: number }) => u.id === recipient.id);
+  expect(stopped).toMatchObject({ is_active: false, handover_user_id: null, handover_note: null });
 }
 
 test.describe("PC", () => {

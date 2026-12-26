@@ -41,7 +41,7 @@ def test_payroll_rejects_negative_bonus_deduction_and_carry(field):
     ("2026-11-20", "2026-11-16", 20, ("2026-11-20", "2026-12-19")),
 ])
 def test_payroll_period_change_bridges_without_overlaps(day, effective, start_day, expected):
-    from app.finance.payroll.periods import period_for_date
+    from app.shared.business_period import period_for_date
     actual = period_for_date(date.fromisoformat(day), 16, [(date.fromisoformat(effective), start_day)])
     assert tuple(value.isoformat() for value in actual) == expected
 

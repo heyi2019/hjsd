@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.business.shared.installment_payments import valid_payment_condition
-from app.business.shared.party_search import order_party_keyword_conditions
+from app.shared.orders.party_search import order_party_keyword_conditions
 from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, FOLLOWUP_STATUSES, overdue_contract_condition
 from app.shared.orders.installment_customers import REPAYMENT_ROLES, installment_customer_condition
 from app.shared.scope import owner_scope_filter
@@ -101,8 +101,9 @@ def _apply_installment_filters(
         stmt = stmt.where(or_(
             Installment.inst_no.icontains(term, autoescape=True),
             Order.order_no.icontains(term, autoescape=True),
-            *order_party_keyword_conditions(session, Order.id, term, user,
-                                            customer_filter=installment_customer_condition()),
+            *order_party_keyword_conditions(
+                session, Order.id, term, user, include_source=True, customer_filter=installment_customer_condition(),
+            ),
         ))
     if order_id:
         stmt = stmt.where(Installment.order_id == order_id)

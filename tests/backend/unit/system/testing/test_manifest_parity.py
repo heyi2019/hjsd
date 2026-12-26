@@ -116,6 +116,13 @@ def test_import_contracts_cover_all_application_packages():
     assert not sorted(str(p.relative_to(app)) for p in packages if not (p / "__init__.py").is_file())
 
 
+def test_application_import_graph_is_acyclic():
+    """后端应用的文件、业务域及各级功能包不得形成循环依赖。"""
+    from scripts.checks import check_no_cycles
+
+    assert check_no_cycles.main() == 0
+
+
 def test_import_cycle_guard_detects_absolute_relative_and_package_imports(tmp_path, monkeypatch, capsys):
     """包入口、相对导入和绝对导入构成的环即使改为函数内导入也必须阻断。"""
     from scripts.checks import check_no_cycles

@@ -297,6 +297,8 @@ def test_cashflow_keyword_matches_visible_order_parties(seeded_db, seeded_client
     order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest", owner_id=9)
     customer = Customer(customer_no="KH-SEARCH-81", display_name="搜索客户甲", owner_id=9, created_by="pytest", updated_by="pytest")
     partner = Counterparty(counterparty_no="CP-SEARCH-29", display_name="搜索合作方乙", type="PEER", created_by="pytest", updated_by="pytest")
+    customer.source = "客户渠道_甲"
+    partner.source = "合作来源_乙"
     seeded_db.add_all([customer, partner])
     seeded_db.flush()
     seeded_db.add_all([
@@ -316,6 +318,18 @@ def test_cashflow_keyword_matches_visible_order_parties(seeded_db, seeded_client
         assert data["total"] == 1
         assert [item["flow_no"] for item in data["items"]] == ["SR-PARTY-SEARCH"]
         assert Decimal(data["total_in"]) == Decimal("12.25")
+
+    # 业务台账支持按来源搜索，资金流水只匹配名称和编号。
+    for term in (customer.source, partner.source):
+        orders = seeded_client.get("/api/orders", headers=headers, params={"keyword": term})
+        assert [row["id"] for row in orders.json()["items"]] == [order.id]
+        flows = seeded_client.get("/api/cashflows", headers=headers, params={"keyword": term})
+        assert flows.json()["total"] == 0
+
+    no_order = CurrentUser.build(id=9, username="flow-no-order", roles=[], owner_scope="SELF", pool_ids=frozenset({1}),
+                                 custom_permissions=frozenset({"cashflow.read", "customer.read", "counterparty.read"}))
+    for term in (customer.customer_no, partner.counterparty_no):
+        assert cashflow_page(seeded_db, sort_desc=True, limit=10, offset=0, keyword=term, user=no_order)["count"] == 0
 
     limited = CurrentUser.build(id=9, username="flow-search", roles=[], owner_scope="SELF", pool_ids=frozenset({1}),
                                 custom_permissions=frozenset({"cashflow.read", "order.read"}))

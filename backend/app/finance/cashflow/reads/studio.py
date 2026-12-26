@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session, aliased
 from app.core.security import CurrentUser
 from app.domain.foundation import Pool
 from app.domain.payroll import PayrollPayment, PayrollStatement
-from app.finance.payroll.periods import payroll_calendar
 from app.domain.enums import (
     AccountingAttribute, CashflowLedgerType, CashflowSourceType, Direction,
 )
@@ -18,6 +17,7 @@ from app.domain.trade_models.order import Order
 from app.finance.attributes import (
     MANUAL_EXCLUDED_CATEGORIES, STUDIO_EXPENSE_ATTRIBUTE, STUDIO_INCOME_ATTRIBUTE,
 )
+from app.shared.business_period import payroll_calendar
 from app.shared.scope import visible_pool_ids
 from ._shared import _apply_cashflow_filters
 from .page import cashflow_page

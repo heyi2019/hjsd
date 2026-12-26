@@ -18,7 +18,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.shared.amount_search import amount_keyword
 from app.shared.games.game_references import matching_game_references
-from app.business.shared.party_search import order_party_keyword_conditions
+from app.shared.orders.party_search import order_party_keyword_conditions
 from app.shared.orders.order_filters import latest_sale_operator_matches, scope_orders
 
 
@@ -137,7 +137,7 @@ def order_list_statement(
                 func.coalesce(Account.game_type, Order.account_snapshot["game_type"].as_string()).in_(matching_games),
                 func.coalesce(Account.channel_region, Order.account_snapshot["channel_region"].as_string()).in_(matching_channels),
                 Order.note.ilike(pattern, escape=escape),
-                *order_party_keyword_conditions(session, Order.id, keyword, user),
+                *order_party_keyword_conditions(session, Order.id, keyword, user, include_source=True),
                 *([_order_price_matches(amount)] if amount is not None else []),
             )
         )

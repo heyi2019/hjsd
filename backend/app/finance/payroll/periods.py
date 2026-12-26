@@ -1,23 +1,13 @@
 """工资周期计算：配置变更按生效日衔接，不重叠、不漏日。"""
 from collections.abc import Callable
 from datetime import date, timedelta
-from functools import partial
 
-from app.shared.business_period import business_period, period_for_date
-from app.shared.business_period import PAYROLL_PERIOD_LOCK, period_start_day
-from app.domain.payroll import PayrollPeriodPolicy
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.orm import Session
+
 from app.core.errors import Validation
+from app.shared.business_period import PAYROLL_PERIOD_LOCK, payroll_calendar
 from .calculation import PAYROLL_START_DATE
-
-
-def payroll_calendar(session: Session) -> Callable[[date], tuple[date, date]]:
-    policies = list(session.scalars(select(PayrollPeriodPolicy).order_by(PayrollPeriodPolicy.effective_from)))
-    if not policies:
-        return partial(business_period, start_day=period_start_day(session))
-    return partial(period_for_date, initial_start_day=policies[0].start_day,
-                   changes=[(item.effective_from, item.start_day) for item in policies[1:]])
 
 
 def payroll_period(session: Session, day: date) -> tuple[date, date]:

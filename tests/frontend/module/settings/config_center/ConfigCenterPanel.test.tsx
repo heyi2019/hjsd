@@ -354,7 +354,7 @@ describe("ConfigCenterPanel", () => {
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<ConfigCenterPanel />, { user: "admin" });
     await ui.click(screen.getByTestId("center-nav-intermediary-platforms"));
-    expect(screen.getByRole("tab", { name: "经手平台" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("tab", { name: "经手平台" })).toHaveAttribute("aria-selected", "true");
     await ui.click(screen.getByRole("tab", { name: "包赔类型" }));
     expect(await screen.findByRole("button", { name: "新增" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "新增经手平台" })).toBeNull();

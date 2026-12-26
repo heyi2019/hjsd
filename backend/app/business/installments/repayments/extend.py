@@ -4,16 +4,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date
 from typing import Any
-from app.shared.audit import record_audit
 from app.core.security import CurrentUser
 from sqlalchemy.orm import Session
 from app.core.errors import Validation
 from app.core.money import to_money
-from app.shared.operation_operators import upsert_operation_operators
-from app.domain.enums import AuditAction, ScheduleStatus
+from app.domain.enums import ScheduleStatus
 from app.domain.trade_models.installment import InstallmentSchedule
-from .adjustment import prepare_adjustment
-from .._shared import _restore_when_overdue_cleared
+from .adjustment import finish_adjustment, prepare_adjustment
 from ..reconciliation import reconcile_installment
 
 
@@ -47,26 +44,8 @@ def extend_schedule(
         installment.first_due_on = new_due_on
     if schedule.status == ScheduleStatus.OVERDUE.value and new_due_on >= date.today():
         schedule.status = ScheduleStatus.PENDING.value
-    installment.updated_by = actor
-    session.flush()
-    _restore_when_overdue_cleared(session, installment)
-    audit = record_audit(
-        session,
-        action=AuditAction.INSTALLMENT_EXTEND,
-        entity_type="installment",
-        entity_id=installment.inst_no,
-        actor=actor,
-        before={"period_no": period_no, "due_on": original_due_on.isoformat()},
-        after={"period_no": period_no, "due_on": new_due_on.isoformat(),
-               **({"form_extra": checked} if checked else {})},
-        reason=text_reason,
+    return finish_adjustment(
+        session, installment, locked_rows, schedule, actor=actor, reason=text_reason,
+        operator_user_ids=operator_user_ids, checked=checked,
+        before={"due_on": original_due_on.isoformat()}, after={"due_on": new_due_on.isoformat()},
     )
-    upsert_operation_operators(
-        session,
-        entity_type="installment",
-        entity_id=installment.inst_no,
-        operation_key=f"EXTEND:{period_no}:{audit.id}",
-        actor=actor,
-        operator_user_ids=operator_user_ids,
-    )
-    return schedule

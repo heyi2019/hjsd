@@ -6,13 +6,13 @@ import { periodLabel, scheduleRemaining } from "../contracts/schedule";
 import { compareMoney, hundredths, formatHundredths } from "../../../shared/lib/money";
 import { Form, Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
-import { DateField, MoneyInput, MoneyText, Select, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
+import { MoneyInput, MoneyText, Select } from "../../../shared/ui";
 import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
 import type { ContractTableController } from "../contracts/useContractTableController";
-import { InstallmentActionModal } from "./_shared";
+import { ActionDate, InstallmentActionModal } from "./_shared";
 
 export function PayModal({ controller }: { controller: ContractTableController }) {
-  const { employees, submitPay, modal: { payTarget, forms, close, write } } = controller;
+  const { submitPay, modal: { payTarget, forms } } = controller;
   const mobile = useH5Viewport();
   const period = Form.useWatch("period_no", forms.pay);
   const contractRemaining = payTarget?.remaining_receivable ?? "0.00";
@@ -47,16 +47,13 @@ export function PayModal({ controller }: { controller: ContractTableController }
     <InstallmentActionModal
       title={payTarget ? `分期收款 · ${payTarget.inst_no}` : "分期收款"}
       open={Boolean(payTarget)}
-      onCancel={close}
+      controller={controller}
       contract={payTarget}
       scope="INSTPAY"
       form={forms.pay}
       onFinish={submitPay}
-      write={write}
       permission="installment.pay"
       submitLabel="确认收款"
-      employees={employees}
-      employeeDirectory={controller}
       desktopProof={<EvidenceImagesField name="proof_images" title="支付凭证" compactUpload />}
       h5Proof={submit => <EvidenceImagesField name="proof_images" title="支付凭证" h5Submit={submit} />}
       testIdSuffix="installment-pay"
@@ -78,21 +75,17 @@ export function PayModal({ controller }: { controller: ContractTableController }
         />
       </CfgItem>
 
-      <CfgItem
+      <ActionDate
         hidden name="paid_on"
         label="收款日期"
         rules={[{ required: true }]}
-        getValueFromEvent={dateValueFromEvent}
-        getValueProps={dateValueProps}
-      >
-        <DateField />
-      </CfgItem>
+      />
     </InstallmentActionModal>
   );
 }
 
 export function SettleModal({ controller }: { controller: ContractTableController }) {
-  const { employees, submitSettleEarly, modal: { settleTarget, forms, close, write } } = controller;
+  const { submitSettleEarly, modal: { settleTarget, forms } } = controller;
   const recovered = settleTarget?.status === "DEFAULTED";
   const unpaid = (settleTarget?.schedules ?? [])
     .map(schedule => ({ period: schedule.period_no, amount: scheduleRemaining(schedule) }))
@@ -102,16 +95,13 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
     <InstallmentActionModal
       title={settleTarget ? `${recovered ? "确认追偿结清" : "提前结清"} · ${settleTarget.inst_no}` : "提前结清"}
       open={Boolean(settleTarget)}
-      onCancel={close}
+      controller={controller}
       contract={settleTarget}
       scope="INSTSETTLE"
       form={forms.settle}
       onFinish={submitSettleEarly}
-      write={write}
       permission="installment.settle"
       submitLabel={recovered ? "确认追偿结清" : "确认提前结清"}
-      employees={employees}
-      employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
           {recovered ? "追偿已收齐。确认后合约转为已结清，保留违约记录，不再生成收款。" : <>本次收款金额 ¥<MoneyText value={settleTarget?.remaining_receivable ?? "0.00"} />，共 {unpaid.length} 期，逐期记入所选账户。</>}
@@ -128,15 +118,11 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
         </details>
       )}
       {settleTarget && !recovered && <PaymentPoolField key={settleTarget.id} previous={settleTarget.last_payment_pool_id} />}
-      <CfgItem
+      <ActionDate
         hidden name="paid_on"
         label="结清日期"
         rules={[{ required: true, message: "请选择结清日期" }]}
-        getValueFromEvent={dateValueFromEvent}
-        getValueProps={dateValueProps}
-      >
-        <DateField />
-      </CfgItem>
+      />
       <CfgItem name="note" label="备注">
         <Input.TextArea rows={2} placeholder="可选" />
       </CfgItem>
@@ -145,7 +131,7 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
 }
 
 export function WaiveModal({ controller }: { controller: ContractTableController }) {
-  const { employees, submitWaive, modal: { waiveTarget, forms, close, write } } = controller;
+  const { submitWaive, modal: { waiveTarget, forms } } = controller;
   const maximum = waiveTarget ? scheduleRemaining(waiveTarget) : "0.00";
   const entered = hundredths(String(Form.useWatch("amount", forms.waive) ?? ""));
   const available = hundredths(maximum);
@@ -155,16 +141,13 @@ export function WaiveModal({ controller }: { controller: ContractTableController
     <InstallmentActionModal
       title={waiveTarget ? `期次减免 · ${periodLabel(waiveTarget.period_no)}` : "期次减免"}
       open={Boolean(waiveTarget)}
-      onCancel={close}
+      controller={controller}
       contract={controller.rows.find(row => row.id === waiveTarget?.installment_id)}
       scope="INSTWAIVE"
       form={forms.waive}
       onFinish={submitWaive}
-      write={write}
       permission="installment.waive"
       submitLabel="确认减免"
-      employees={employees}
-      employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
           已收款的期次不可减免；减免额不得超过该期未收金额，未减免部分仍需收款。
@@ -181,15 +164,11 @@ export function WaiveModal({ controller }: { controller: ContractTableController
         }]}>
         <MoneyInput />
       </CfgItem>
-      <CfgItem
+      <ActionDate
         hidden name="waived_on"
         label="减免日期"
         rules={[{ required: true, message: "请选择减免日期" }]}
-        getValueFromEvent={dateValueFromEvent}
-        getValueProps={dateValueProps}
-      >
-        <DateField />
-      </CfgItem>
+      />
       <CfgItem name="reason" label="减免原因" rules={[{ required: true, message: "请填写减免原因" }]}>
         <Input.TextArea rows={2} />
       </CfgItem>
@@ -198,7 +177,7 @@ export function WaiveModal({ controller }: { controller: ContractTableController
 }
 
 export function ExtendModal({ controller }: { controller: ContractTableController }) {
-  const { employees, submitExtend, modal: { extendTarget, forms, close, write } } = controller;
+  const { submitExtend, modal: { extendTarget, forms } } = controller;
   const newDue = Form.useWatch("new_due_on", forms.extend);
   const originalDue = extendTarget?.due_on;
   return (
@@ -209,16 +188,13 @@ export function ExtendModal({ controller }: { controller: ContractTableControlle
           : "延期"
       }
       open={Boolean(extendTarget)}
-      onCancel={close}
+      controller={controller}
       contract={controller.rows.find(row => row.id === extendTarget?.installment_id)}
       scope="INSTEXTEND"
       form={forms.extend}
       onFinish={submitExtend}
-      write={write}
       permission="installment.extend"
       submitLabel="确认延期"
-      employees={employees}
-      employeeDirectory={controller}
       intro={
         <Typography.Paragraph type="secondary">
           {extendTarget ? `原到期日：${extendTarget.due_on}。` : ""}新到期日必须晚于原到期日；如果仍早于今天，该期仍为逾期。
@@ -226,7 +202,7 @@ export function ExtendModal({ controller }: { controller: ContractTableControlle
       }
       testIdSuffix="installment-extend"
     >
-      <CfgItem
+      <ActionDate
         name="new_due_on"
         label="新到期日"
         extra={originalDue && newDue > originalDue && newDue < today() ? "延期后仍逾期" : undefined}
@@ -235,11 +211,8 @@ export function ExtendModal({ controller }: { controller: ContractTableControlle
             if (originalDue && value && value <= originalDue) throw new Error("新到期日必须晚于原到期日");
           },
         }]}
-        getValueFromEvent={dateValueFromEvent}
-        getValueProps={dateValueProps}
-      >
-        <DateField disabledDate={date => Boolean(originalDue && date.format("YYYY-MM-DD") <= originalDue)} />
-      </CfgItem>
+        disabledDate={date => Boolean(originalDue && date.format("YYYY-MM-DD") <= originalDue)}
+      />
       <CfgItem name="reason" label="延期原因" rules={[{ required: true, message: "请填写延期原因" }]}>
         <Input.TextArea rows={2} />
       </CfgItem>

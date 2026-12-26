@@ -44,43 +44,36 @@ def adjustable_schedule(
     return schedule
 
 
-def configured_reason(session: Session, scope: str, reason: str | None, context: Mapping[str, Any], message: str) -> str | None:
-    definition = session.scalar(select(OrderFormField).where(OrderFormField.order_type_code == scope, OrderFormField.field_key == "reason"))
+def configured_reason(session: Session, scope: str, reason: str | None, context: Mapping[str, Any], message: str,
+                      *, form_definitions: list[OrderFormField] | None = None) -> str | None:
+    if form_definitions is None:
+        definition = session.scalar(select(OrderFormField).where(
+            OrderFormField.order_type_code == scope, OrderFormField.field_key == "reason",
+        ))
+    else:
+        definition = next((field for field in form_definitions if field.field_key == "reason"), None)
     required = definition is None or (definition.is_active and field_is_required(definition, context))
     if (reason is not None and not isinstance(reason, str)) or (required and not has_field_value(reason)):
         raise Validation(message, details={"field": "reason"})
     return reason.strip() if reason and reason.strip() else None
 
 
-def _restore_when_overdue_cleared(session: Session, installment: Installment) -> None:
-    """最后一个逾期应收已消除时，按是否收款恢复正常合约状态。"""
-    if installment.status != InstallmentStatus.OVERDUE.value:
-        return
-    session.flush()
-    outstanding_overdue = session.scalar(
-        select(InstallmentSchedule.id).where(
-            InstallmentSchedule.installment_id == installment.id,
-            period_is_overdue(InstallmentSchedule, date.today()),
-        ).limit(1)
-    )
-    if outstanding_overdue is None:
+def overdue_periods(rows: list[InstallmentSchedule]) -> set[int]:
+    today = date.today()
+    return {row.period_no for row in rows if period_is_overdue(row, today)}
+
+
+def restore_when_overdue_cleared(installment: Installment, overdue: set[int]) -> None:
+    """仅消除旧逾期标记，不改变违约或已结清状态。"""
+    if installment.status == InstallmentStatus.OVERDUE.value and not overdue:
         action = "RESUME_PAID" if to_money(installment.paid_amount) > 0 else "RESUME_UNPAID"
         installment.status = transition(INSTALLMENT_TRANSITIONS, installment.status, action, entity="分期合约")
 
 
-def prepare_overdue_action(session: Session, installment: Installment) -> None:
-    """逾期处置时按未收期次确认状态，不依赖手工标记。"""
-    if installment.status == InstallmentStatus.OVERDUE.value:
-        # 历史逾期标记可能滞后，处置前按当前期次复核。
-        _restore_when_overdue_cleared(session, installment)
-        return
-    if installment.status not in {InstallmentStatus.PENDING.value, InstallmentStatus.ACTIVE.value}:
-        return
-    overdue = session.scalar(select(InstallmentSchedule.id).where(
-        InstallmentSchedule.installment_id == installment.id,
-        period_is_overdue(InstallmentSchedule, date.today()),
-    ).limit(1))
-    if overdue is not None:
+def prepare_overdue_action(installment: Installment, rows: list[InstallmentSchedule]) -> None:
+    overdue = overdue_periods(rows)
+    restore_when_overdue_cleared(installment, overdue)
+    if overdue and installment.status in {InstallmentStatus.PENDING.value, InstallmentStatus.ACTIVE.value}:
         installment.status = transition(INSTALLMENT_TRANSITIONS, installment.status, "DETECT_OVERDUE", entity="分期合约")
 
 
@@ -91,9 +84,10 @@ def _merge_form_extra(
     scope: str,
     values: Mapping[str, Any] | None,
     context: Mapping[str, Any] | None = None,
+    form_definitions: list[OrderFormField] | None = None,
 ) -> dict[str, Any]:
     checked = validate_form_extra(
-        session, order_type_code=scope, values=values, context=context,
+        session, order_type_code=scope, values=values, context=context, form_definitions=form_definitions,
         required_preset_keys=("bound_phone", "bound_phone_owner") if scope == "INSTDELIVER" else (),
     )
     if checked:

@@ -1,5 +1,6 @@
 """资金账户主数据服务。"""
 from __future__ import annotations
+from contextlib import contextmanager
 from typing import cast
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -211,12 +212,38 @@ def delete_pool(session: Session, pool_id: int, *, actor: str) -> None:
         actor=actor,
         before=before,
     )
+
+
+_POOL_BATCH = object()
+
+
+@contextmanager
+def pool_validation_batch(session: Session):
+    """仅本批流水复用已持有共享锁的账户，不跨事务或保存点。"""
+    previous = session.info.get(_POOL_BATCH)
+    session.info[_POOL_BATCH] = {}
+    try:
+        yield
+    finally:
+        if previous is None:
+            session.info.pop(_POOL_BATCH)
+        else:
+            session.info[_POOL_BATCH] = previous
+
+
 def assert_pool_usable(session: Session, pool_id: int) -> Pool:
     """新业务登记前的池校验：存在且启用。"""
     _validate_pool_id(pool_id)
-    # 同一账户的多个写入可以并行；状态切换须等所有写入事务结束。
-    session.execute(select(func.pg_advisory_xact_lock_shared(1212831573, pool_id)))
-    pool = session.get(Pool, pool_id, populate_existing=True)
+    batch = session.info.get(_POOL_BATCH)
+    transaction = session.get_nested_transaction() or session.get_transaction()
+    key = (transaction, pool_id)
+    pool = batch.get(key) if batch is not None else None
+    if pool is None:
+        # 同一账户的多个写入可以并行；状态切换须等所有写入事务结束。
+        session.execute(select(func.pg_advisory_xact_lock_shared(1212831573, pool_id)))
+        pool = session.get(Pool, pool_id, populate_existing=True)
+        if batch is not None and transaction is not None and pool is not None:
+            batch[key] = pool
     if pool is None:
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
     if pool.status != PoolStatus.ACTIVE.value:

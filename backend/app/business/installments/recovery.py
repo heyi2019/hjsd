@@ -65,7 +65,7 @@ def recover_account(
     try:
         installment, locked_rows = lock_installment_for_write(
             session, installment_id, user, expected_revision=expected_revision,
-            reopen_actor=actor,
+            reopen_actor=actor, require_plan=True,
         )
     except MissingInstallmentOrder as exc:
         raise Validation("分期合约没有所属订单") from exc
@@ -78,7 +78,8 @@ def recover_account(
         session, installment, scope="INSTRECOVER", values=form_extra,
         context={"occurred_on": occurred_on, "recovery_cost": cost, "note": note, "operator_user_ids": operator_user_ids},
     )
-    prepare_overdue_action(session, installment)
+    assert locked_rows is not None
+    prepare_overdue_action(installment, locked_rows)
     if installment.status not in {
         InstallmentStatus.OVERDUE.value,
         InstallmentStatus.DEFAULTED.value,

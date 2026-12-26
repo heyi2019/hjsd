@@ -23,7 +23,7 @@ from app.shared.orders.installment_amounts import total_receivable
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, period_is_overdue
 from app.shared.user_identity import actor_display_names
 
-from .operation_keys import payment_key
+from app.business.shared.installment_operation_keys import payment_key
 from .operation_details import populate_operation_details
 
 

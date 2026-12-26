@@ -29,13 +29,13 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.installment import Installment
 
-from app.settings.field_definitions.pools import require_pool_id
+from app.settings.field_definitions.pools import pool_validation_batch, require_pool_id
 from .pay import payment_order, post_schedule_payment
 from ..reconciliation import reconcile_installment
 from app.business.shared.installment_dates import latest_payment_date, validate_closure_date
 
 from ..write_lock import lock_installment_for_write
-from .._shared import _merge_form_extra, configured_reason, prepare_overdue_action
+from .._shared import _merge_form_extra, configured_reason, overdue_periods, prepare_overdue_action
 
 
 def _validate_settlement_date(session: Session, installment: Installment, paid_on: date) -> None:
@@ -101,16 +101,18 @@ def settle_early(
                 raise Validation("合约没有剩余应收，不能重复提前结清")
             pool_id = require_pool_id(pool_id)
             order = payment_order(session, installment)
-            for row in rows:
-                post_schedule_payment(
-                    session, installment, order, row,
-                    money=to_money(row.due_amount - row.received_amount - row.waived_amount),
-                    paid_on=paid_on, actor=actor, pool_id=pool_id, note=note,
-                    operator_user_ids=operator_user_ids, proof_images=proof_images, user=user,
-                    period_no=row.period_no,
-                )
-                # 同一次结清的凭证只挂到首笔实际收款。
-                proof_images = None
+            overdue = overdue_periods(schedules)
+            with pool_validation_batch(session):
+                for row in rows:
+                    post_schedule_payment(
+                        session, installment, order, row,
+                        money=to_money(row.due_amount - row.received_amount - row.waived_amount),
+                        paid_on=paid_on, actor=actor, pool_id=pool_id, note=note,
+                        operator_user_ids=operator_user_ids, proof_images=proof_images, user=user,
+                        period_no=row.period_no, overdue=overdue,
+                    )
+                    # 同一次结清的凭证只挂到首笔实际收款。
+                    proof_images = None
             if installment.status != InstallmentStatus.SETTLED.value or installment.paid_amount != total_receivable(installment):
                 raise Validation("提前结清后仍有未收款项，请核对合约及期次")
         session.flush()
@@ -155,7 +157,7 @@ def mark_default(
     """将逾期合约置为违约，保留未收计划供后续追偿。"""
     installment, locked_rows = lock_installment_for_write(
         session, installment_id, user, expected_revision=expected_revision,
-        reopen_actor=actor,
+        reopen_actor=actor, require_plan=True,
     )
     context = {"reason": reason, "operator_user_ids": operator_user_ids}
     text_reason = configured_reason(session, "INSTDEFAULT", reason, {**(form_extra or {}), **context}, "违约处置必须填写原因")
@@ -163,7 +165,8 @@ def mark_default(
         session, installment, scope="INSTDEFAULT", values=form_extra,
         context=context,
     )
-    prepare_overdue_action(session, installment)
+    assert locked_rows is not None
+    prepare_overdue_action(installment, locked_rows)
     if installment.status != InstallmentStatus.OVERDUE.value:
         raise Validation(
             f"合约 {installment.inst_no} 当前不是逾期状态，不能登记违约",

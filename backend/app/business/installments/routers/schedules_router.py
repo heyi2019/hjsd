@@ -45,7 +45,7 @@ from app.shared.operation_operators import (
 from ._access import read_access
 from .operation_details import load_operation_audits
 from .operation_history import settlement_superseded_in_history
-from .operation_keys import is_history_key, operation_action, payment_key
+from app.business.shared.installment_operation_keys import is_history_key, operation_action, payment_key
 from .operation_access import can_view_current_settlement
 from .replay import reserve_installment_action
 from .responses import installment_output, schedule_output

@@ -5,14 +5,17 @@ import {
   RollbackOutlined, SwapOutlined, WalletOutlined, WarningOutlined,
 } from "@ant-design/icons";
 import "@h5/business/installments/InstallmentActionModal.css";
-import { BusinessRegistrationModal, BusinessActionModal, BusinessRegistrationGroup, BusinessRegistrationSection, ErrorBanner, InlineError, MoneyText, PermissionButton } from "../../../shared/ui";
+import {
+  BusinessRegistrationModal, BusinessActionModal, BusinessRegistrationGroup, BusinessRegistrationSection,
+  DateField, dateValueFromEvent, dateValueProps, ErrorBanner, InlineError, MoneyText, PermissionButton,
+} from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import type { FormInstance } from "antd";
-import { useId, type ReactNode } from "react";
-import type { NormalizedError } from "../../../shared/api/client";
+import { useId, type ComponentProps, type ReactNode } from "react";
+import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import type { Permission } from "../../../shared/state/session";
 import type { ContractTableController } from "../contracts/useContractTableController";
 
@@ -29,16 +32,23 @@ const contractActions = {
   INSTDEFAULT: { section: "违约信息", fieldCount: 2, icon: <WarningOutlined aria-hidden /> },
 };
 
-export type WriteState = { error: NormalizedError | null; pending: boolean; draft: number };
+type ActionDateProps = Omit<ComponentProps<typeof CfgItem>, "children"> & Pick<ComponentProps<typeof DateField>, "disabledDate">;
+
+export function ActionDate({ disabledDate, ...props }: ActionDateProps) {
+  return (
+    <CfgItem {...props} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
+      <DateField disabledDate={disabledDate} />
+    </CfgItem>
+  );
+}
 
 export interface InstallmentActionModalProps {
   title: string;
   open: boolean;
-  onCancel: () => void;
+  controller: ContractTableController;
   scope: keyof typeof contractActions;
   form: FormInstance;
   onFinish: (values: Record<string, unknown>) => void;
-  write: WriteState;
   permission: Permission;
   submitLabel: string;
   danger?: boolean;
@@ -48,8 +58,6 @@ export interface InstallmentActionModalProps {
   desktopProof?: ReactNode;
   h5Proof?: (submit: ReactNode) => ReactNode;
   testIdSuffix: string;
-  employees: ContractTableController["employees"];
-  employeeDirectory: Pick<ContractTableController, "employeeError" | "employeesLoading" | "reloadEmployees">;
   contract?: import("../../../shared/api/types/installments").Installment | null;
   children?: ReactNode;
 }
@@ -58,11 +66,10 @@ export interface InstallmentActionModalProps {
 export function InstallmentActionModal({
   title,
   open,
-  onCancel,
+  controller,
   scope,
   form,
   onFinish,
-  write,
   permission,
   submitLabel,
   danger,
@@ -71,11 +78,10 @@ export function InstallmentActionModal({
   desktopProof,
   h5Proof,
   testIdSuffix,
-  employees,
-  employeeDirectory,
   children,
   contract,
 }: InstallmentActionModalProps) {
+  const { employees, modal: { write, close: onCancel } } = controller;
   const mobile = useH5Viewport();
   const formId = useId();
   const fieldConfig = useOrderFormConfig(open ? scope : undefined);
@@ -143,9 +149,9 @@ export function InstallmentActionModal({
         <>
           <InlineError error={write.error} />
           <ErrorBanner
-            error={employeeDirectory.employeeError ? { ...employeeDirectory.employeeError, message: `员工目录加载失败：${employeeDirectory.employeeError.message}` } : null}
-            retrying={employeeDirectory.employeesLoading}
-            onRetry={() => { void employeeDirectory.reloadEmployees().catch(() => undefined); }}
+            error={controller.employeeError ? { ...controller.employeeError, message: `员工目录加载失败：${controller.employeeError.message}` } : null}
+            retrying={controller.employeesLoading}
+            onRetry={() => { void controller.reloadEmployees().catch(() => undefined); }}
           />
           {!mobile && contract && <div className="registration-design-summary" aria-label="分期合约摘要">
             {(!contract.inst_no || !title.endsWith(` · ${contract.inst_no}`)) &&

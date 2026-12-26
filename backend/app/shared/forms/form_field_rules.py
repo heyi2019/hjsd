@@ -274,6 +274,13 @@ def validate_delivery_options(
             })
 
 
+def load_form_definitions(session: Session, scope: str) -> list[OrderFormField]:
+    """一次读取当前表单，保留停用预置项，以区分配置停用与未配置。"""
+    return list(session.scalars(select(OrderFormField).where(
+        OrderFormField.order_type_code == normalize_form_scope(scope),
+    ).order_by(OrderFormField.sort_order, OrderFormField.id)))
+
+
 def validate_form_extra(
     session: Session,
     *,
@@ -282,6 +289,7 @@ def validate_form_extra(
     context: Mapping[str, Any] | None = None,
     existing: Mapping[str, Any] | None = None,
     required_preset_keys: tuple[str, ...] = (),
+    form_definitions: list[OrderFormField] | None = None,
 ) -> dict[str, Any]:
     """校验任意设置→表单字段作用域的扩展值。
 
@@ -296,13 +304,8 @@ def validate_form_extra(
     effective_values = {**(existing or {}), **normalized}
     condition_values = {**effective_values, **(context or {})}
     # 与表单字段列表的显示顺序一致，多项同时缺失时提示稳定。
-    active_custom = list(session.scalars(
-        select(OrderFormField).where(
-            OrderFormField.order_type_code == scope,
-            OrderFormField.is_custom.is_(True),
-            OrderFormField.is_active.is_(True),
-        ).order_by(OrderFormField.sort_order, OrderFormField.id)
-    ))
+    fields = form_definitions if form_definitions is not None else load_form_definitions(session, scope)
+    active_custom = [field for field in fields if field.is_active and field.is_custom]
     definitions = {field.field_key: field for field in active_custom}
     for field_key, value in normalized.items():
         definition = definitions.get(field_key)
@@ -324,13 +327,7 @@ def validate_form_extra(
     # （前端已强制，后端却放行）。这里只补「带真实 required_when 条件」的预置字段；
     # 普通必填预置字段（值走专门 payload，如金额/原因/业务负责人）仍由各自业务逻辑校验，
     # 避免误伤。历史 JSON null 脏数据反序列化为 None，被 isinstance 过滤，不会误判。
-    preset_conditional = list(session.scalars(
-        select(OrderFormField).where(
-            OrderFormField.order_type_code == scope,
-            OrderFormField.is_custom.is_(False),
-            OrderFormField.is_active.is_(True),
-        ).order_by(OrderFormField.sort_order, OrderFormField.id)
-    ))
+    preset_conditional = (field for field in fields if field.is_active and not field.is_custom)
     for definition in preset_conditional:
         if scope == "TH" and definition.field_key == "supplier_source" and (context or {}).get("_existing_supplier"):
             continue

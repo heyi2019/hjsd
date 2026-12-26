@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from app.business.shared.installment_operation_keys import operation_action, payment_key
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.business.shared.order_detail.funding_access import can_change_funding
 from app.core.errors import Conflict, PermissionDenied
@@ -188,11 +189,11 @@ def _shift_operations(session: Session, contracts: list[Installment], deposits: 
             key = {"DEPOSIT_HOLD": "CREATE", "DEPOSIT_RELEASE": "RELEASE", "DEPOSIT_CANCEL": "CANCEL"}.get(flow.category, "LOSS")
             days["deposit", flow.source_id, key] = flow.occurred_on
     for row in rows:
-        action, *parts = row.operation_key.split(":")
+        action = operation_action(row.operation_key)
         if action not in {"CREATE", "PAY", "CANCEL", "RELEASE", "LOSS", "DELIVER", "RECOVER", "SETTLE", "CONFIRM_RECOVERY"}:
             continue
         day = days.get((row.entity_type, row.entity_id, action))
-        if action == "PAY" and len(parts) == 2:
-            day = payments.get((row.entity_id, parts[1]))
+        if action == "PAY" and (flow_no := payment_key(row.operation_key).flow_no):
+            day = payments.get((row.entity_id, flow_no))
         row.occurred_at = business_timestamp(day, row.occurred_at) if day else row.occurred_at + shift
         row.updated_by = actor

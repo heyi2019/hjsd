@@ -82,6 +82,8 @@ function ContractTable({
     exportCsv,
     exporting,
     load,
+    loadList,
+    loadTotals,
     loading,
     totalsLoading,
     totalsError,
@@ -189,9 +191,11 @@ function ContractTable({
     />;
   const emptyText = status || dateRange || keyword ? <FilteredListEmpty
       shortHint={mobile} subject="分期合约" clearLabel="清空分期筛选条件" onClear={() => { setStatus(undefined); setDateRange(null); setSearchText(""); setKeyword(""); setPage(1); }} /> : "暂无分期合约";
+  const detail = !mobile && detailContractId !== null ? rows.find(row => row.id === detailContractId) : undefined;
+  const detailPay = detail && contractActions(detail).find(action => action.key === "pay");
   const table = mobile ? <H5Contracts recoveryNotice={recoveryNotice} emptyText={emptyText} rows={rows} columns={columns} showProgress={showProgress} contractActions={contractActions} loading={loading} error={Boolean(listError)}
     page={page} pageSize={pageSize} total={pageTotal} renderDetails={renderDetails}
-    onReload={() => load()}
+    onReload={loadList}
     onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} /> : <DataTable<Installment>
     className="installment-contract-table inventory-table"
     columns={desktopColumns}
@@ -212,9 +216,9 @@ function ContractTable({
   return (
     <section className="ui-stack">
       {!mobile && recoveryNotice?.content}
-      <ErrorBanner error={error} onRetry={() => void load()} />
+      <ErrorBanner error={error} onRetry={() => void loadList()} />
       <ErrorBanner error={employeeError ? { ...employeeError, message: `员工目录加载失败：${employeeError.message}` } : null} onRetry={() => { void reloadEmployees().catch(() => undefined); }} />
-      <ErrorBanner error={totalsError ? { ...totalsError, message: `合计加载失败：${totalsError.message}` } : null} onRetry={() => void load()} />
+      <ErrorBanner error={totalsError ? { ...totalsError, message: `合计加载失败：${totalsError.message}` } : null} onRetry={() => void loadTotals()} />
 
       {mobile ? <ListPanelCard title="分期与回款"
         activeFilterCount={Number(Boolean(status))} filterClassName="business-ledger-filters"
@@ -230,33 +234,25 @@ function ContractTable({
       {!mobile && <FeatureModal
         presentation="detail"
         wrapClassName="contract-detail-design"
-        title={showContractNo ? `合约详情 · ${rows.find(row => row.id === detailContractId)?.inst_no ?? ""}` : "合约详情"}
-        open={detailContractId !== null && rows.some((row) => row.id === detailContractId)}
+        title={showContractNo ? `合约详情 · ${detail?.inst_no ?? ""}` : "合约详情"}
+        open={Boolean(detail)}
         onCancel={() => setDetailContractId(null)}
         width={940}
         destroyOnHidden
         footer={<>
           <Button onClick={() => setDetailContractId(null)}>关闭</Button>
-          {(() => {
-            const contract = rows.find((row) => row.id === detailContractId);
-            const pay = contract && contractActions(contract).find((action) => action.key === "pay");
-            return contract && pay ? <PermissionButton permission="installment.pay"
-              type="primary" disabled={pay.disabled} onClick={() => { setDetailContractId(null); pay.run(); }}>分期收款</PermissionButton> : null;
-          })()}
+          {detailPay && <PermissionButton permission="installment.pay" type="primary" disabled={detailPay.disabled}
+            onClick={() => { setDetailContractId(null); detailPay.run(); }}>分期收款</PermissionButton>}
         </>}
-      >{(() => {
-        const contract = rows.find((row) => row.id === detailContractId);
-        if (!contract) return null;
-        return <>
-          <div className="contract-detail-design__summary">
-            <div><span>还款客户</span><strong>{contract.order.party_customers?.map((party) => party.name).join("、") || contract.order.party_name || "—"}</strong></div>
-            <div><span>总应收</span><strong><MoneyText value={contract.total_receivable} /></strong></div>
-            <div><span>已收金额</span><strong><MoneyText value={contract.paid_amount} /></strong></div>
-            <div><span>剩余应收</span><strong><MoneyText value={contract.remaining_receivable} /></strong></div>
-          </div>
-          {renderDetails(contract)}
-        </>;
-      })()}</FeatureModal>}
+      >{detail && <>
+        <div className="contract-detail-design__summary">
+          <div><span>还款客户</span><strong>{detail.order.party_customers?.map((party) => party.name).join("、") || detail.order.party_name || "—"}</strong></div>
+          <div><span>总应收</span><strong><MoneyText value={detail.total_receivable} /></strong></div>
+          <div><span>已收金额</span><strong><MoneyText value={detail.paid_amount} /></strong></div>
+          <div><span>剩余应收</span><strong><MoneyText value={detail.remaining_receivable} /></strong></div>
+        </div>
+        {renderDetails(detail)}
+      </>}</FeatureModal>}
       {!mobile && active && can("order.read") && detailOrderId !== null && <OrderDetailDialog orderId={detailOrderId}
         onClose={() => setDetailOrderId(null)} onChanged={load} />}
       <ContractModals controller={controller} />

@@ -264,6 +264,8 @@ def test_settlement_operator_queries(seeded_db, seeded_client, headers):
     def count(queries, pattern):
         return sum(n for (sql, _), n in queries.items() if pattern in " ".join(sql.lower().split()))
 
+    assert count(settlement, "pg_advisory_xact_lock_shared") == 1
+    assert count(settlement, "from pools where pools.id =") == 1
     assert (count(settlement, "from users where users.id in"),
             count(edit, "business_operation_operators.operation_key ="),
             count(edit, "audit_logs.entity_id in") + count(edit, "audit_logs.entity_id =")) == (1, 1, 1)
@@ -286,3 +288,24 @@ def test_payment_operator_validation_is_per_receipt(seeded_db):
         with pytest.raises(Validation), seeded_db.begin_nested():
             receive(ids)
     assert contract.paid_amount == Decimal("10")
+
+
+@pytest.mark.parametrize("action", ["extend", "waive"])
+def test_overdue_adjustment_queries(seeded_db, action):
+    """延期和减免复用锁定期次，一次读取原因和扩展字段配置。"""
+    from app.business.installments.repayments.extend import extend_schedule
+    from app.business.installments.repayments.waive import waive_schedule
+
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=2, per_period="50",
+                         first_due_on=date.today() - timedelta(days=1))
+    contract.status = "OVERDUE"
+    seeded_db.flush()
+    common = dict(actor="pytest", period_no=1, reason="调整首期")
+    with count_selects(seeded_db) as queries:
+        if action == "extend":
+            extend_schedule(seeded_db, contract.id, new_due_on=date.today(), **common)
+        else:
+            waive_schedule(seeded_db, contract.id, amount="50", waived_on=date.today(), **common)
+    assert contract.status == "PENDING"
+    assert sum(n for (sql, _), n in queries.items() if "from order_form_fields" in sql.lower()) == 1
+    assert not any("select installment_schedules.id from" in " ".join(sql.lower().split()) for sql, _ in queries)

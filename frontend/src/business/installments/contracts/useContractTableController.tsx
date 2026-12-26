@@ -189,6 +189,8 @@ export function useContractTableController(params: { contractType?: string; relo
     totalsError,
     setLoading,
     load,
+    loadList,
+    loadTotals,
     exporting,
     setExporting,
     ...actions,

@@ -25,7 +25,7 @@ from app.shared.games.game_references import game_reference_labels
 from app.shared.scope import owner_scope_filter
 from ._access import read_access
 from ._filters import installment_filters
-from .operation_keys import operation_action
+from app.business.shared.installment_operation_keys import operation_action
 from .operation_access import without_mirrored_fields
 from .responses import installment_details
 

@@ -573,9 +573,11 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(await screen.findByText(/列表请求失败/)).toBeVisible();
     expect(screen.queryByText("HS0001-INS01")).not.toBeInTheDocument();
     expect(screen.queryByText("分期合约数据不可用，请点击重新加载")).not.toBeInTheDocument();
+    const calls = vi.mocked(installmentsApi.totals).mock.calls.length;
     await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("HS0001-INS01")).toBeVisible();
     expect(screen.queryByText("分期合约数据不可用，请点击重新加载")).not.toBeInTheDocument();
+    expect(vi.mocked(installmentsApi.totals)).toHaveBeenCalledTimes(calls);
   });
 
   it("分期合约按页加载并可切换第二页", async () => {
@@ -633,9 +635,11 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(await screen.findByText("HS0001-INS01")).toBeVisible();
     expect(await screen.findByText(/合计加载失败/)).toBeVisible();
     expect(screen.getByText("合约数").closest(".ui-stat")).toHaveTextContent("-");
+    const calls = installmentListFixture.mock.calls.length;
     await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(screen.getByText("合约数").closest(".ui-stat")).toHaveTextContent("2"));
     expect(screen.queryByText(/合计加载失败/)).not.toBeInTheDocument();
+    expect(installmentListFixture).toHaveBeenCalledTimes(calls);
   });
 
   it("合计字段缺失时显示错误而非零，并可重新加载", async () => {

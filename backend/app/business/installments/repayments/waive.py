@@ -5,18 +5,14 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 from app.core.input_validation import positive_amount
-from app.shared.audit import record_audit
 from app.core.security import CurrentUser
 from sqlalchemy.orm import Session
 from app.core.errors import Validation, ErrorCode
 from app.core.money import to_money
-from app.business.shared.order_detail.timestamps import business_timestamp
-from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
-from app.domain.enums import AuditAction, InstallmentStatus, ScheduleStatus
+from app.domain.enums import InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.installment import InstallmentSchedule
-from .adjustment import prepare_adjustment
-from .._shared import _restore_when_overdue_cleared
+from .adjustment import finish_adjustment, prepare_adjustment
 from ..reconciliation import reconcile_installment
 from app.shared.orders.installment_amounts import total_receivable
 
@@ -72,37 +68,11 @@ def waive_schedule(
             "SETTLE",
             entity="分期合约",
         )
-    installment.updated_by = actor
-    session.flush()
-    _restore_when_overdue_cleared(session, installment)
-    audit = record_audit(
-        session,
-        action=AuditAction.INSTALLMENT_WAIVE,
-        entity_type="installment",
-        entity_id=installment.inst_no,
-        actor=actor,
-        before={
-            "period_no": period_no,
-            "due_amount": str(schedule.due_amount),
-            "waived_amount": str(before_waived),
-        },
-        after={
-            "period_no": period_no,
-            "due_amount": str(schedule.due_amount),
-            "waived_amount": str(schedule.waived_amount),
-            "status": schedule.status,
-            "waived_on": waived_on.isoformat(),
-            **({"form_extra": checked} if checked else {}),
-        },
-        reason=text_reason,
+    return finish_adjustment(
+        session, installment, locked_rows, schedule, actor=actor, reason=text_reason,
+        operator_user_ids=operator_user_ids, checked=checked,
+        waived_on=waived_on,
+        before={"due_amount": str(schedule.due_amount), "waived_amount": str(before_waived)},
+        after={"due_amount": str(schedule.due_amount), "waived_amount": str(schedule.waived_amount),
+               "status": schedule.status, "waived_on": waived_on.isoformat()},
     )
-    upsert_operation_operators(
-        session,
-        entity_type="installment",
-        entity_id=installment.inst_no,
-        operation_key=f"WAIVE:{period_no}:{audit.id}",
-        occurred_at=business_timestamp(waived_on, audit.occurred_at),
-        actor=actor,
-        operator_user_ids=operator_user_ids,
-    )
-    return schedule

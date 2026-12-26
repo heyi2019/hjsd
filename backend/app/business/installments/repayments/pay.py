@@ -28,7 +28,7 @@ from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.business.shared.installment_dates import validate_sale_date
 from ..write_lock import lock_installment_for_write
-from .._shared import _restore_when_overdue_cleared
+from .._shared import overdue_periods, restore_when_overdue_cleared
 from ..reconciliation import reconcile_installment
 from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
 
@@ -82,13 +82,13 @@ def pay(
     else:
         # 售出首付随新建计划同事务生成，此时没有历史流水可核对。
         stmt = select(InstallmentSchedule).where(InstallmentSchedule.installment_id == installment.id)
-        if period_no is not None:
+        if period_no is not None and installment.status != InstallmentStatus.OVERDUE.value:
             stmt = stmt.where(InstallmentSchedule.period_no == period_no)
         schedules = list(session.scalars(stmt.execution_options(populate_existing=True)))
     schedule = _pick_schedule(schedules, period_no)
     with operator_validation_scope(session):
         post_schedule_payment(
-            session, installment, order, schedule, money=money, paid_on=paid_on, actor=actor,
+            session, installment, order, schedule, overdue=overdue_periods(schedules), money=money, paid_on=paid_on, actor=actor,
             pool_id=require_pool_id(pool_id), note=note, operator_user_ids=operator_user_ids,
             proof_images=proof_images, user=user, sale_proofs=sale_proofs,
             validate_form_fields=validate_form_fields, period_no=period_no, form_extra=form_extra,
@@ -140,7 +140,7 @@ def _pick_schedule(rows: list[InstallmentSchedule], period_no: int | None) -> In
 
 def post_schedule_payment(
     session: Session, installment: Installment, order: Order, schedule: InstallmentSchedule, *,
-    money: Decimal, paid_on: date, actor: str, pool_id: int, note: str | None,
+    overdue: set[int], money: Decimal, paid_on: date, actor: str, pool_id: int, note: str | None,
     operator_user_ids: list[int] | None, proof_images: list[str] | None, user: CurrentUser | None,
     sale_proofs: list[str] | None = None, validate_form_fields: bool = False,
     period_no: int | None = None, form_extra: Mapping[str, Any] | None = None,
@@ -213,7 +213,9 @@ def post_schedule_payment(
                 entity="分期合约",
             )
     session.flush()
-    _restore_when_overdue_cleared(session, installment)
+    if schedule.status == ScheduleStatus.PAID.value:
+        overdue.discard(schedule.period_no)
+    restore_when_overdue_cleared(installment, overdue)
 
     operation = upsert_operation_operators(
         session,

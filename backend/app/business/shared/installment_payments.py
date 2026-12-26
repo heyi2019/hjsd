@@ -5,6 +5,7 @@ from decimal import Decimal
 from sqlalchemy import and_, select
 from sqlalchemy.orm import Session, aliased
 
+from app.business.shared.installment_operation_keys import payment_key
 from app.core.errors import Validation
 from app.domain.foundation import BusinessOperationOperator
 from app.domain.trade_models.cashflow import Cashflow
@@ -75,10 +76,10 @@ def checked_payment_links(
     totals = defaultdict(Decimal)
     links = {}
     for op in session.scalars(query):
-        parts = op.operation_key.split(":", 2)
-        if len(parts) != 3 or not parts[1].isdecimal() or parts[2] not in amounts:
+        key = payment_key(op.operation_key)
+        period, flow_no = key.period_no, key.flow_no
+        if period is None or flow_no is None or flow_no not in amounts:
             continue
-        period, flow_no = int(parts[1]), parts[2]
         if flow_no in links or period not in received:
             raise Validation("无法唯一定位分期收款期次，请先核对收款动作")
         links[flow_no] = period, op

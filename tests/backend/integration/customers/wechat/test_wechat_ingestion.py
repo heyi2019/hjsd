@@ -883,3 +883,36 @@ def test_conversation_search_filters_once_and_skips_unused_details(seeded_client
             assert not any('FROM wechat_conversation_customers' in sql or 'FROM option_sets' in sql for sql in reads)
     finally:
         event.remove(engine, 'before_cursor_execute', capture)
+
+
+def test_message_page_reads_total_once_and_orders_timestamp_ties(seeded_client, seeded_db, headers):
+    from sqlalchemy import event
+
+    payload = {
+        'account': 'wx-page', 'conversation': 'ties', 'name': '同秒消息', 'kind': 'PRIVATE',
+        'messages': [{'server_id': str(i), 'sent_at': timestamp, 'sender': 'p', 'kind': 'text', 'content': str(i)}
+                     for i, timestamp in enumerate((200, 100, 200), start=1)],
+    }
+    created = post_wechat_import(seeded_client, json=payload, headers=headers)
+    assert created.status_code == 201, created.text
+    url = f"/api/wechat/conversations/{created.json()['id']}/messages"
+    reads = []
+
+    def capture(_conn, _cursor, statement, *_args):
+        if 'FROM wechat_messages' in statement:
+            reads.append(statement)
+
+    engine = seeded_db.get_bind().engine
+    event.listen(engine, 'before_cursor_execute', capture)
+    try:
+        for order, offset, expected in [('asc', 0, ['2', '1']), ('asc', 2, ['3']),
+                                        ('desc', 0, ['3', '1']), ('desc', 2, ['2']), ('asc', 5, [])]:
+            reads.clear()
+            response = seeded_client.get(url, params={'order': order, 'offset': offset, 'limit': 2}, headers=headers)
+            assert response.status_code == 200, response.text
+            page = response.json()
+            assert page['total'] == 3 and [row['content'] for row in page['items']] == expected
+            if expected:
+                assert len(reads) == 1
+    finally:
+        event.remove(engine, 'before_cursor_execute', capture)

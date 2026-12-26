@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from app.customers.wechat.response_schemas import ConversationExport
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -18,6 +18,7 @@ from app.customers.wechat_contact_identity import is_contact_uid
 from app.customers.wechat.contacts.customer_registration import eligible_contact, link_local_contact, register_private_contact
 from app.customers.wechat.contacts.customer_search import customer_options
 from app.customers.wechat.conversation_queries import conversation_page, manageable_ids
+from app.customers.wechat.message_queries import message_page
 from app.customers.wechat.schemas import ContactLink, ContactPreview, ConversationFilters, ConversationPage, CustomerLinks
 from app.customers.wechat.service import get_conversation, link_customers, output
 from app.domain.enums import AuditAction
@@ -59,16 +60,9 @@ def list_messages(
     user: CurrentUser = read_wechat,
 ) -> dict:
     item = get_conversation(db, conversation_id, user)
-    where = WechatMessage.conversation_id == item.id
-    total = db.scalar(select(func.count()).select_from(WechatMessage).where(where)) or 0
-    ordering = (WechatMessage.sent_at.desc(), WechatMessage.id.desc()) if order == 'desc' else (WechatMessage.sent_at.asc(), WechatMessage.id.asc())
-    page = select(WechatMessage.id).where(where).order_by(*ordering).limit(limit).offset(offset)
-    rows = db.execute(select(
-        WechatMessage.id, WechatMessage.source_id, WechatMessage.sent_at, WechatMessage.sender,
-        WechatMessage.kind, WechatMessage.content,
-    ).where(WechatMessage.id.in_(page)).order_by(*ordering))
+    result = message_page(db, item.id, limit, offset, order)
     record_audit(db, action=AuditAction.WECHAT_READ, entity_type="wechat_conversation", entity_id=item.id, actor=user.username, after={"limit": limit, "offset": offset, "order": order})
-    return {"items": [{"id": r.id, "source_id": r.source_id, "sent_at": r.sent_at, "sender": r.sender, "kind": r.kind, "content": r.content} for r in rows], "total": total, "limit": limit, "offset": offset}
+    return result
 
 
 @router.get("/wechat/conversations/{conversation_id}/messages/{message_id}")

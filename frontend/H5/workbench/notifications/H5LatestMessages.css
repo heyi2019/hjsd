@@ -4,6 +4,7 @@
   border-radius: var(--radius-lg);
   padding: 0 var(--space-3) var(--space-1);
   min-width: 0;
+  box-shadow: var(--h5-panel-shadow);
 }
 
 /* 展开列表仍使用消息区本身的边界。 */
@@ -106,6 +107,7 @@
 }
 
 :root[data-h5-period] .h5-latest-messages > header .h5-detail-trigger {
+  --h5-disclosure-arrow: var(--color-primary);
   display: inline-flex;
   width: auto;
   min-height: 44px;
@@ -131,18 +133,29 @@
   width: 100%;
   text-align: start;
   color: var(--color-text-primary);
-  gap: 0;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-2);
   line-height: 1.35;
-  padding: var(--space-1) 0;
+  font-size: var(--fs-14);
+  padding: var(--space-2-half) 0;
   border-top: var(--border-w) solid var(--h5-line);
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 
-@media (max-width: 375px) {
-  .h5-latest-messages > section > .h5-latest-messages__row {
-    font-size: var(--fs-14);
-  }
+.h5-latest-messages__row .h5-latest-messages__icon {
+  display: grid;
+  place-items: center;
+  grid-area: 1 / 1 / 3;
+  align-self: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-size: var(--fs-headline);
+  color: var(--color-primary);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  &[data-kind="INVENTORY_AGING"] { color: var(--color-warning); }
+  &[data-kind="INSTALLMENT_OVERDUE"] { color: var(--color-error); }
 }
 
 .h5-latest-messages__pin {
@@ -179,7 +192,7 @@
   font: var(--font-caption);
   font-variant-numeric: tabular-nums;
 }
-.h5-latest-messages__row time { line-height: 1.3; }
+.h5-latest-messages__row time { margin: 0; line-height: 1.3; font-size: var(--fs-caption-1); }
 
 :root[data-h5-period][data-dark-surface="black"] .h5-latest-messages {
   & > header .h5-detail-trigger,

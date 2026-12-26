@@ -40,10 +40,11 @@
   flex-wrap: nowrap;
   align-items: flex-end;
   gap: var(--space-2);
-  padding: 0 var(--space-1) var(--space-1);
+  padding: var(--space-3) var(--space-1);
 }
 
-.h5-workbench .ui-page-header__title {
+.h5-workbench.workbench-page .ui-page-header__title {
+  font-size: var(--fs-title-2);
   overflow-wrap: anywhere;
   letter-spacing: var(--ls-tight);
   font-weight: 700;
@@ -91,9 +92,9 @@
 
 .h5-workbench .workbench-entry-group .ui-entry-card {
   min-width: 0;
-  min-height: 46px;
+  min-height: 44px;
   border-color: var(--glass-border);
-  padding: var(--space-2) var(--space-px20) var(--space-2) var(--space-2-half);
+  padding: var(--space-1-half) var(--space-px20) var(--space-1-half) var(--space-3);
   border-radius: var(--radius-md);
   background: linear-gradient(115deg, var(--color-antd-bg-container) 42%, var(--h5-accent-soft));
   box-shadow: var(--card-top-hi), 0 3px 8px color-mix(in srgb, var(--color-primary) 12%, transparent);
@@ -125,11 +126,12 @@
   display: flex;
   align-items: center;
   gap: var(--space-2-half);
-  font: 500 clamp(var(--fs-footnote), 3.75vw, var(--fs-subheadline))/1.4 var(--font-sans);
+  font: 600 clamp(var(--fs-footnote), 3.75vw, var(--fs-subheadline))/1.4 var(--font-sans);
   white-space: normal;
 }
 
 .h5-workbench .h5-shortcut-icon {
+  --h5-shortcut-shadow-opacity: .16;
   flex: none;
   width: 28px;
   height: 28px;

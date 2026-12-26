@@ -116,7 +116,7 @@ export function CustomerDetailDrawer({
       ) : <>
         {basicInfo}
         {wechatAction}
-        {extraFields}
+        {inline ? <div className="h5-customer-profile__extra">{extraFields}</div> : extraFields}
         <h3 className="ui-title-spaced customer-detail__section-title">{inline && <BarChartOutlined aria-hidden />}经营概览</h3>
         <StatRow
           className={inline ? "h5-customer-detail__overview" : undefined}
@@ -135,7 +135,7 @@ export function CustomerDetailDrawer({
       {(can("wechat.read") || can("lead.read")) && <CustomerLatestFollowup key={customer.id} customerId={customer.id} onOpen={id => {
         clearDetail(); onClose(); navigate(`/workbench/acquisition?customer_id=${customer.id}&conversation_id=${id}`);
       }} />}
-      {can("lead.read") && <CustomerLeadSection key={customer.id} customer={customer} />}
+      {can("lead.read") && <CustomerLeadSection key={customer.id} customer={customer} inline={inline} />}
       <h3 className="ui-title-spaced customer-detail__section-title">{(inline || desktop) && <UnorderedListOutlined aria-hidden />}关联订单</h3>
       <DataTable<CustomerBusiness>
         className="h5-customer-detail__orders"
@@ -179,7 +179,7 @@ export function CustomerDetailDrawer({
       />
     </>
   );
-  if (inline) return selection ? <H5DetailPage className="h5-customer-detail"
+  if (inline) return selection ? <H5DetailPage inlineHeading className="h5-customer-detail h5-customer-profile"
     loading={detailLoading} error={detailError} onRetry={loadDetail} emptyText="未找到这条客户"
     title="客户详情" parent={parent} parentLabel="客户列表" action={customer &&
       <H5PartyActions key={customer.id} party={customer} onEdit={row => { clearDetail(); onRequestEdit(row); }}

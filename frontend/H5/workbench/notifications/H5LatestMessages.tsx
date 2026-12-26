@@ -1,4 +1,4 @@
-import { BellFilled } from "@ant-design/icons";
+import { BellFilled, BellOutlined, CalendarOutlined, ClockCircleOutlined, FileTextOutlined } from "@ant-design/icons";
 import { DataState } from "@/shared/ui/DataState";
 import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
 import type { ReactNode } from "react";
@@ -20,6 +20,14 @@ type Props = {
   children: ReactNode;
 };
 
+function MessageIcon({ item }: { item: NotificationItem }) {
+  const type = item.notification_type;
+  const Icon = type === "INVENTORY_AGING" ? ClockCircleOutlined
+    : type === "INSTALLMENT_OVERDUE" || type === "INSTALLMENT_DUE" ? CalendarOutlined
+    : item.entity_type === "order" ? FileTextOutlined : BellOutlined;
+  return <Icon aria-hidden className="h5-latest-messages__icon" data-kind={type} />;
+}
+
 function highlightOrderNumbers(message: string) {
   return message.split(/(\b(?:HS|TH|DG)\d{4,}\b)/).map((part, index) =>
     index % 2 ? <strong key={index} className="h5-latest-messages__order">{part}</strong> : part,
@@ -36,6 +44,7 @@ export function H5LatestMessages({ inboxTitle, expanded, onToggle, items, displa
     </header>
     {expanded ? children : <section aria-label="最新消息">
       {items.slice(0, LATEST_PREVIEW_SIZE).map((item) => <button type="button" key={item.id} className="h5-latest-messages__row" onClick={() => onOpen(item)}>
+        <MessageIcon item={item} />
         <span>
           {item.is_pinned && <strong className="h5-latest-messages__pin">置顶</strong>}
           {highlightOrderNumbers(displayMessage(item))}

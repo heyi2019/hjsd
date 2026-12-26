@@ -9,3 +9,26 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+
+.h5-customers .h5-lead-views .ant-segmented-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  & .ant-segmented-item { width: 100%; min-width: 0; }
+  & .ant-segmented-item-label {
+    padding-inline: var(--space-1);
+    white-space: normal;
+    @media (max-width: 350px) { font-size: var(--fs-footnote); }
+  }
+}
+.customer-lead-shell .h5-party-row {
+  row-gap: var(--space-half);
+  & .h5-card-button__heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-half) var(--space-1-half);
+    & strong { min-width: 0; }
+    & .h5-card-number { font-size: var(--fs-footnote); font-weight: 600; }
+  }
+  & .h5-card-meta:empty { display: none; }
+}

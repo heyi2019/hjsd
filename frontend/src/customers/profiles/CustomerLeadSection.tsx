@@ -1,3 +1,4 @@
+import { FileTextOutlined } from "@ant-design/icons";
 import { Collapse, Empty, Pagination, Segmented, Space, Spin } from "antd";
 import { useCallback, useMemo, useState } from "react";
 import { leadsApi } from "@/shared/api/customers.api";
@@ -11,7 +12,7 @@ import { LeadDetailFields } from "../leads/LeadDetailFields";
 import { usePartyDetail } from "../shared/usePartyDetail";
 
 const pageSize = 5;
-export function CustomerLeadSection({ customer }: { customer: Customer }) {
+export function CustomerLeadSection({ customer, inline }: { customer: Customer; inline?: boolean }) {
   const customerId = customer.id;
   const [creating, setCreating] = useState(false);
   const [scope, setScope] = useState<"OPEN" | "ALL">("OPEN");
@@ -29,7 +30,7 @@ export function CustomerLeadSection({ customer }: { customer: Customer }) {
   const status = (row: Lead) => <StatusTag status={row.status} optionSet="LEAD_STATUS" label={row.pending_conversion
     ? row.customer_id ? "待关联订单" : "待关联客户" : row.status === "OPEN" ? openLabel : undefined} />;
   return <section aria-label="客户需求" className="ui-stack">
-    <Space wrap><h3 className="ui-title-spaced customer-detail__section-title">客户需求</h3>
+    <Space wrap><h3 className="ui-title-spaced customer-detail__section-title">{inline && <FileTextOutlined aria-hidden />}客户需求</h3>
       {customer.status === "ACTIVE" && <ListActionButton permission="lead.create" onClick={() => setCreating(true)}>新增需求</ListActionButton>}
     </Space>
     <Segmented<"OPEN" | "ALL"> value={scope} options={[{ value: "OPEN", label: openLabel }, { value: "ALL", label: "全部需求" }]}

@@ -1,10 +1,11 @@
+import { Fragment } from "react";
 import { PartyOrderNumber } from "../shared/PartyOrderNumber";
 import { copyText } from "@/shared/lib/clipboard";
 import { appMessage } from "@/shared/ui/appFeedback";
 import type { PartyDetailSelection } from "../shared/usePartyDetailSelection";
 import { partyContactDescriptions } from "../shared/partyContactDescriptions";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
-import { BarChartOutlined, FileTextOutlined, PhoneOutlined, SolutionOutlined, UnorderedListOutlined, WechatFilled } from "@ant-design/icons";
+import { BarChartOutlined, FolderOutlined, PhoneOutlined, SolutionOutlined, UnorderedListOutlined, WechatFilled } from "@ant-design/icons";
 import { H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import { H5PartyActions } from "@h5/customers/shared/H5PartyActions";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
@@ -80,13 +81,14 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
       fieldDefs={fieldDefs} resource={fieldConfigResource} columns={columns} inline={inline} showIcon={desktop} />
   );
   const metrics: React.ComponentProps<typeof StatRow>["items"] | undefined = overview ? [
-    { label: "订单数", icon: inline && <FileTextOutlined aria-hidden />, kind: "count", amount: overview.order_count, testId: "counterparty-detail-order-count" },
-    { label: "累计利润", icon: inline && <BarChartOutlined aria-hidden />, amount: overview.cumulative_profit, kind: "money", yuan: inline, testId: "counterparty-detail-profit" },
+    { label: "订单数", kind: "count", amount: overview.order_count, testId: "counterparty-detail-order-count" },
+    { label: "累计利润", amount: overview.cumulative_profit, kind: "money", yuan: inline, testId: "counterparty-detail-profit" },
     ...(desktop ? [
       { label: "进行中订单", kind: "count" as const, amount: overview.active_order_count },
       { label: "已完成订单", kind: "count" as const, amount: overview.completed_order_count },
     ] : []),
   ] : undefined;
+  const DetailGroup = inline ? "section" : Fragment;
   const content = detailData && (
     <>
       {desktop ? (
@@ -96,32 +98,39 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
         </> : extraFields} />
       ) : <>
         {basicInfo}
-        {metrics && <StatRow className={`counterparty-detail-stats${inline ? " h5-customer-detail__overview" : ""}`} items={metrics} />}
+        {metrics && <DetailGroup>
+          {inline && <h3 className="customer-detail__section-title"><BarChartOutlined aria-hidden />经营概览</h3>}
+          <StatRow className={`counterparty-detail-stats${inline ? " h5-customer-detail__overview" : ""}`} items={metrics} />
+        </DetailGroup>}
       </>}
-      <h3 className="ui-title-spaced customer-detail__section-title">{(desktop || inline) && <UnorderedListOutlined aria-hidden />}成单明细</h3>
-      <DataTable
-        className={inline ? "h5-customer-detail__orders" : undefined}
-        rowKey="order_id"
-        h5Summary={["order_no", "status", "roles", "profit", "trade_date"]}
-        columns={[
-          { title: "订单", dataIndex: "order_no", render: (_, row) => <PartyOrderNumber key={row.order_id} order={row} refresh={loadDetail} /> },
-          ...(!inline ? [{ title: "业务", render: (_value: unknown, row: NonNullable<Counterparty["orders"]>[number]) => orderTypeLabel(row.order_type) }] : []),
-          ...(inline ? [{ title: "角色", dataIndex: "roles", render: (roles: string[]) => roles.map((role) => PARTY_ROLE_LABEL[role] ?? role).join("、") || "—" }] : []),
-          { title: "状态", dataIndex: "status", render: (_value, row) => <StatusTag status={row.status} optionSet="ORDER_STATUS" /> },
-          { title: "日期", dataIndex: "trade_date" },
-          { title: "利润", dataIndex: "profit", align: "right", render: (_value, row) => inline
-            ? <MoneyText value={row.profit_recognized === true ? row.profit : null} yuan emptyText="—" />
-            : <MoneyText value={row.profit} emptyText="—" /> },
-        ]}
-        rows={detailData.orders ?? []}
-        pageSize={20} resetKey={detailData.id}
-        pagination={(detailData.orders?.length ?? 0) > 20 ? undefined : false}
-        emptyText="暂无成单明细"
-      />
+      <DetailGroup>
+        <h3 className="ui-title-spaced customer-detail__section-title">{(desktop || inline) && <UnorderedListOutlined aria-hidden />}成单明细</h3>
+        {inline && !detailData.orders?.length ? (
+          <div className="h5-counterparty-empty"><FolderOutlined aria-hidden />暂无成单明细</div>
+        ) : <DataTable
+          className={inline ? "h5-customer-detail__orders" : undefined}
+          rowKey="order_id"
+          h5Summary={["order_no", "status", "roles", "profit", "trade_date"]}
+          columns={[
+            { title: "订单", dataIndex: "order_no", render: (_, row) => <PartyOrderNumber key={row.order_id} order={row} refresh={loadDetail} /> },
+            ...(!inline ? [{ title: "业务", render: (_value: unknown, row: NonNullable<Counterparty["orders"]>[number]) => orderTypeLabel(row.order_type) }] : []),
+            ...(inline ? [{ title: "角色", dataIndex: "roles", render: (roles: string[]) => roles.map((role) => PARTY_ROLE_LABEL[role] ?? role).join("、") || "—" }] : []),
+            { title: "状态", dataIndex: "status", render: (_value, row) => <StatusTag status={row.status} optionSet="ORDER_STATUS" /> },
+            { title: "日期", dataIndex: "trade_date" },
+            { title: "利润", dataIndex: "profit", align: "right", render: (_value, row) => inline
+              ? <MoneyText value={row.profit_recognized === true ? row.profit : null} yuan emptyText="—" />
+              : <MoneyText value={row.profit} emptyText="—" /> },
+          ]}
+          rows={detailData.orders ?? []}
+          pageSize={20} resetKey={detailData.id}
+          pagination={(detailData.orders?.length ?? 0) > 20 ? undefined : false}
+          emptyText="暂无成单明细"
+        />}
+      </DetailGroup>
       {!desktop && extraFields}
     </>
   );
-  if (inline) return selection ? <H5DetailPage className="h5-customer-detail"
+  if (inline) return selection ? <H5DetailPage inlineHeading className="h5-customer-detail h5-counterparty-profile"
     loading={detailLoading} error={detailError} onRetry={loadDetail} emptyText="未找到这条合作方"
     title="合作方详情" parent={parent} parentLabel={parent.startsWith("/settings") ? "审计记录" : "合作方列表"}
     action={!readOnly && detailData && <H5PartyActions key={detailData.id} party={detailData}

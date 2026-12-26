@@ -181,7 +181,7 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
   return <section className="ui-stack">
     <InlineError error={claim.error} />
     <div hidden={Boolean(h5DetailId)} className="ui-stack">
-    <Segmented aria-label="需求视图" value={todo === "UNASSIGNED" ? "unassigned" : todo ? "mine" : "all"} options={[{ value: "all", label: "全部需求" }, { value: "mine", label: "我的待办" }, { value: "unassigned", label: "未分配待跟进" }]}
+    <Segmented block={mobile} className={mobile ? "h5-lead-views" : undefined} aria-label="需求视图" value={todo === "UNASSIGNED" ? "unassigned" : todo ? "mine" : "all"} options={[{ value: "all", label: "全部需求" }, { value: "mine", label: "我的待办" }, { value: "unassigned", label: "未分配待跟进" }]}
       onChange={value => { setTodo(value === "mine" ? "ALL" : value === "unassigned" ? "UNASSIGNED" : undefined); setOpenOnly(false); setPage(1); }} />
     <ListPanelCard desktopLayout="summary" titleExtra={!mobile && rows && !error ? <span className="desk-count">共 {total} 条</span> : null}
       title="客户需求池"
@@ -218,7 +218,7 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
         { value: "ALL", label: "全部待办" }, { value: "TODAY", label: dueLabel("今天要跟", summary?.today_count) }, { value: "OVERDUE", label: dueLabel("已逾期", summary?.overdue_count) }, { value: "UNDATED", label: "未排期" },
       ]} onChange={value => { setTodo(value); setPage(1); }} />}
       {openOnly && <ListFilterResetButton label="清除待跟进筛选" onReset={() => filterOpen(false)} />}
-      {mobile ? <H5PartyList rows={error ? [] : rows} name={(row) => visibleKeys.has("customer_display_name") && row.customer_display_name ? row.customer_display_name : "需求详情"}
+      {mobile ? <H5PartyList numberInHeading rows={error ? [] : rows} name={(row) => visibleKeys.has("customer_display_name") && row.customer_display_name ? row.customer_display_name : "需求详情"}
         number={(row) => visibleKeys.has("lead_no") ? row.lead_no : ""}
         status={visibleKeys.has("status") ? leadStatus : undefined} description={row => visibleKeys.has("target") && row.target}
         rowAction={todo && can("lead.update") && visibleKeys.has("actions") ? row => todo === "UNASSIGNED" ? claimButton(row) : <>

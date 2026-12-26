@@ -4715,7 +4715,7 @@ test.describe("业务列表触屏布局", () => {
     }
   }
 
-  test("手机库存保留历史游戏名称，库龄居中且成本和客户链接各自可读", { tag: ["@mock-ui", "@v-business-inventory"] }, async ({ page }) => {
+  test("手机库存保留历史游戏名称，右上库龄与右下成本和客户链接各自可读", { tag: ["@mock-ui", "@v-business-inventory"] }, async ({ page }) => {
     const items = ["0.00", "112348665.20"].map((actual_cost, index) => ({
       account: { id: index + 1, game_type: "old_game", game_account: "317179978" + index, status: "WAITING",
         stock_no: "KU_0000" + (index + 1), inventory_age_days: index * 8, inventory_age_level: index ? "OVERDUE" : "NORMAL", actual_cost },
@@ -4742,7 +4742,19 @@ test.describe("业务列表触屏布局", () => {
         return new Set(Array.from(amount.getClientRects(), rect => Math.round(rect.bottom))).size;
       }), { message: width + "px 下在途成本保留完整小数" }).toBe(1);
     }
-    await checkSingleStatus(page, rows);
+    for (const [width, height] of [[320, 667], [390, 844], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => rows.evaluateAll(nodes => nodes.length === 2 && nodes.every(row => {
+        const tag = row.querySelector(".ui-status-tag")!.getBoundingClientRect();
+        const cost = row.querySelector(".ui-money")!.getBoundingClientRect();
+        const arrow = row.querySelector(".h5-card-button__arrow")!.getBoundingClientRect();
+        const link = row.querySelector("a")!.getBoundingClientRect();
+        return tag.height >= 24 && tag.bottom <= cost.top + 1 && Math.abs(tag.right - cost.right) <= 1
+          && link.width > 0 && link.right <= Math.min(tag.left, cost.left)
+          && tag.right < arrow.left && arrow.right <= innerWidth
+          && row.scrollWidth <= row.clientWidth + 1 && cost.width > 0;
+      })), { message: width + "px 下库龄在成本上方且靠右对齐，客户链接与金额不重叠" }).toBe(true);
+    }
     await rows.first().getByRole("link", { name: "清川" }).tap();
     await expect(page).toHaveURL(/#\/customers\//);
   });

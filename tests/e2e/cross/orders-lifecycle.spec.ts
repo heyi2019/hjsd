@@ -480,7 +480,10 @@ test("电脑和手机在订单资金明细更正分期、退款和押金", async
       await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
       if (mobile) {
         await page.goto(`/#/business/ledger/${order.id}`);
-        await page.getByRole("button", { name: "操作", exact: true }).click();
+        const detail = page.getByRole("region", { name: "订单详情", exact: true });
+        await expect(detail).toContainText(order.order_no);
+        await expect(detail.getByRole("table", { name: "资金明细表" })).toBeVisible();
+        await detail.getByRole("button", { name: "操作", exact: true }).click();
         await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
       } else {
         await page.goto("/#/business/ledger");

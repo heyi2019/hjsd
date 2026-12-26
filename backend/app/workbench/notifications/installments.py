@@ -6,8 +6,8 @@ from datetime import date, timedelta
 from sqlalchemy import String, and_, cast, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
-from app.business.installments.promises import missed_promises, visible_promises
-from app.business.installments.followups import active_followups
+from app.business.installments.collections.promises import missed_promises, visible_promises
+from app.business.installments.collections.followups import active_followups
 from app.core.time import now_second
 from app.domain.foundation import AuditLog
 from app.core.money import to_money

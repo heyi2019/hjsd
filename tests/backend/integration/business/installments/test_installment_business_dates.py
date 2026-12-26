@@ -8,7 +8,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
-from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
+from app.business.installments.dispositions.cancel import cancel_installment as inst_cancel
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.event_processing.events import post_event
 from app.domain.trade_models.cashflow import Cashflow
@@ -28,7 +28,7 @@ def test_termination_cannot_precede_payments(seeded_db):
 
 
 def test_recovered_resale_return_and_resell_tracks_current_sale(seeded_db):
-    from app.business.installments.recovery import recover_account
+    from app.business.installments.dispositions.recovery import recover_account
     from app.domain.trade_models.installment import InstallmentDisposition
     stock = _account(seeded_db, "second-recovery")
     order = _order(seeded_db, order_type="HS", account_id=stock.id)
@@ -104,7 +104,8 @@ def test_resold_installment_rejects_pre_sale_payment_and_future_refund(seeded_db
 @pytest.mark.parametrize("method", ["payment", "waiver", "recovery"])
 def test_delivery_date_follows_actual_settlement_and_today(seeded_db, seeded_client, headers, method):
     from uuid import uuid4
-    from app.business.installments.repayments.settlement import mark_default, settle_early
+    from app.business.installments.dispositions.default import mark_default
+    from app.business.installments.repayments.settlement import settle_early
     from app.business.installments.repayments.waive import waive_schedule
 
     db = seeded_db

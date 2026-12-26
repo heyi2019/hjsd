@@ -16,10 +16,8 @@ from app.core.security import CurrentUser
 from app.core.time import now_second
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 
-from .._shared import (
-    SCHEDULE_CLOSED_STATUSES, _merge_form_extra, adjustable_schedule, configured_reason,
-    overdue_periods, restore_when_overdue_cleared,
-)
+from app.business.installments.schedule_rules import SCHEDULE_CLOSED_STATUSES, adjustable_schedule, overdue_periods, restore_when_overdue_cleared
+from app.business.installments.form_fields import merge_form_extra, configured_reason
 from ..write_lock import lock_installment_for_write
 
 
@@ -44,7 +42,7 @@ def prepare_adjustment(
         if waived_on > now_second().date():
             raise Validation("减免日期不能晚于今天", details={"field": "waived_on"})
         validate_sale_date(session, item, waived_on, "waived_on", "减免日期")
-    checked = _merge_form_extra(session, item, scope=scope, values=form_extra, context=context,
+    checked = merge_form_extra(session, item, scope=scope, values=form_extra, context=context,
                                 form_definitions=definitions)
     return item, rows, adjustable_schedule(rows, period_no, action), text, checked
 

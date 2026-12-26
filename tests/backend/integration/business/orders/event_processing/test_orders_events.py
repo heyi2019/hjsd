@@ -18,7 +18,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import OrderEvent
-from app.business.installments import delivery as inst_delivery
+from app.business.installments.dispositions import delivery as inst_delivery
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.event_scenarios import HistoricalEvent
 from app.business.orders.event_processing.events import post_event
@@ -486,7 +486,7 @@ def test_edit_delivery_and_trade_dates_are_validated_together(seeded_db, seeded_
 def test_reopened_recovered_stock_replaces_current_resale_and_keeps_history(seeded_db):
     """分期回收子单重新买入后清除当前转售，下一次售出换用新日期并保留历史审计。"""
     from app.business.installments.creation.create import create_installment
-    from app.business.installments.recovery import recover_account
+    from app.business.installments.dispositions.recovery import recover_account
     from app.domain.foundation import AuditLog
     from app.domain.trade_models.installment import InstallmentDisposition
 

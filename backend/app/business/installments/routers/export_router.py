@@ -14,7 +14,7 @@ from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, fi
 from app.shared.audit import record_audit
 from ._access import read_access
 from ._filters import installment_filters
-from .export_files import export_file
+from ..exports.files import export_file
 from .responses import installment_details
 
 router = APIRouter(tags=["HS-01 分期合约"])

@@ -216,7 +216,7 @@ def test_installment_payment_proof_follows_actual_flow(seeded_db, seeded_client,
 def test_settlement_keeps_required_custom_fields_and_operation_note(seeded_db, seeded_client, headers, recovery):
     from uuid import uuid4
     from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
-    from app.business.installments.repayments.settlement import mark_default
+    from app.business.installments.dispositions.default import mark_default
 
     day = date.today()
     item = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100",

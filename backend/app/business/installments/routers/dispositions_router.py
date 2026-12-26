@@ -1,4 +1,4 @@
-"""installments.router：分期回收与交付（HS-01-06）。"""
+"""installments.router：分期违约、回收与交付（HS-01-06）。"""
 from __future__ import annotations
 
 from typing import Annotated
@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import (
+    PERM_INSTALLMENT_DEFAULT,
     PERM_INSTALLMENT_READ,
     PERM_INSTALLMENT_RECOVER,
     PERM_ORDER_EVENT_POST,
@@ -16,9 +17,10 @@ from app.core.security import (
 from app.settings.auth.session import (
     require_permissions,
 )
-from app.business.installments.operation_schema import DeliverIn, RecoverIn
-from app.business.installments.output_schema import DispositionOut, InstallmentOut
-from app.business.installments import delivery as inst_delivery, recovery as inst_recovery
+from app.business.installments.schemas.operations import DefaultIn, DeliverIn, RecoverIn
+from ..dispositions.default import mark_default
+from app.business.installments.schemas.outputs import DispositionOut, InstallmentOut
+from app.business.installments.dispositions import delivery as inst_delivery, recovery as inst_recovery
 from app.core.actor import actor_name as _actor
 from app.shared.idempotency import complete_idempotency
 
@@ -112,4 +114,23 @@ def deliver_installment(
     return output
 
 
-__all__ = ["router"]
+@router.post(
+    "/installments/{installment_id}/default", response_model=InstallmentOut
+)
+def default_installment(
+    installment_id: int,
+    payload: DefaultIn,
+    db: Session = Depends(get_db),
+    user: CurrentUser = require_permissions(PERM_INSTALLMENT_DEFAULT),
+) -> InstallmentOut:
+    item = mark_default(
+        db,
+        installment_id,
+        expected_revision=payload.expected_revision,
+        actor=_actor(user),
+        reason=payload.reason,
+        form_extra=payload.form_extra,
+        operator_user_ids=payload.operator_user_ids,
+        user=user,
+    )
+    return installment_output(db, item, user)

@@ -8,7 +8,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
-from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
+from app.business.installments.dispositions.cancel import cancel_installment as inst_cancel
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.event_processing.events import post_event
 from app.domain.enums import InstallmentContractType, InstallmentStatus, ScheduleStatus
@@ -164,7 +164,7 @@ def test_installment_actions_by_status(seeded_client, seeded_db, headers):
 
 @pytest.mark.parametrize("terminal", ["CANCELLED", "CLOSED"])
 def test_terminal_installments_block_schedule_changes(seeded_client, seeded_db, headers, terminal):
-    from app.business.installments.recovery import recover_account
+    from app.business.installments.dispositions.recovery import recover_account
 
     account = _account(seeded_db, "cancelled-schedule-actions")
     order = _order(seeded_db, order_type="HS", account_id=account.id)

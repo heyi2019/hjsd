@@ -283,7 +283,7 @@ def test_extension_retires_old_due_and_overdue_then_reminds_once_per_new_date(se
 
 def test_cancelled_contract_retires_due_and_overdue_preserving_history(seeded_db):
     from app.workbench.notifications.installments import sync_overdue_installment_notifications_for_user as sync
-    from app.business.installments.repayments.cancel import cancel_installment
+    from app.business.installments.dispositions.cancel import cancel_installment
     from integration.shared.installment_service_data import _account, _buy, _contract, _order
 
     db = seeded_db
@@ -307,7 +307,7 @@ def test_cancelled_contract_retires_due_and_overdue_preserving_history(seeded_db
 
 
 def test_recovered_contract_retires_only_its_own_period_notices(seeded_db):
-    from app.business.installments.recovery import recover_account
+    from app.business.installments.dispositions.recovery import recover_account
     from app.workbench.notifications.installments import sync_overdue_installment_notifications_for_user as sync
     from integration.shared.installment_service_data import _account, _buy, _contract, _order
 

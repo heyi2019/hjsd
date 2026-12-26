@@ -348,7 +348,7 @@ def test_ten_users_edit_same_record_without_overwrite(stock_sessions, kind):
 
 def test_ten_installment_sale_retries_create_one_contract(stock_sessions):
     from app.business.installments.routers.contracts_router import create_stock_sale
-    from app.business.installments.creation.create_schema import StockSaleIn
+    from app.business.installments.schemas.creation import StockSaleIn
     from app.domain.foundation import Pool
     from app.domain.trade_models.installment import Installment
     from app.domain.users import User

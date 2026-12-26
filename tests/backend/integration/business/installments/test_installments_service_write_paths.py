@@ -14,7 +14,7 @@ from app.domain.enums import (
     InstallmentStatus,
     ScheduleStatus)
 from app.domain.trade_models.installment import InstallmentSchedule
-from app.business.installments import recovery as inst_recovery
+from app.business.installments.dispositions import recovery as inst_recovery
 from app.business.installments.repayments.waive import waive_schedule as inst_waive
 from app.business.installments.repayments.extend import extend_schedule as inst_extend
 from app.business.installments.repayments.pay import pay

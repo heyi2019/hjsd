@@ -1051,7 +1051,7 @@ def test_installment_customer_scope_and_replay(seeded_client, seeded_db, headers
     import io
     from openpyxl import load_workbook
     from app.settings.auth.session import get_current_user
-    from app.business.installments.output_schema import InstallmentOut
+    from app.business.installments.schemas.outputs import InstallmentOut
     from app.business.installments.routers.replay import visible_replay
 
     db, client = seeded_db, seeded_client

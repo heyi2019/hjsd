@@ -15,7 +15,7 @@ from app.domain.enums import (
     ScheduleStatus)
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.foundation import AuditLog
-from app.business.installments import delivery as inst_delivery
+from app.business.installments.dispositions import delivery as inst_delivery
 from app.business.installments.repayments.settlement import settle_early
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.installments.repayments.extend import extend_schedule as inst_extend

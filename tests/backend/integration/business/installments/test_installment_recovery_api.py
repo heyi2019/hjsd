@@ -66,7 +66,7 @@ class TestInstallmentsApi:
         assert row["dispositions"] == [disposition]
         conflict = seeded_client.post(url, json={**payload, "recovery_cost": "1"}, headers=request_headers)
         assert conflict.status_code == 409
-        from app.business.installments.operation_schema import RecoverIn
+        from app.business.installments.schemas.operations import RecoverIn
         from app.business.installments.routers.dispositions_router import recover_installment_account
         from app.core.errors import NotFound
         from app.core.security import CurrentUser, DEV_USERS

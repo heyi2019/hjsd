@@ -4,8 +4,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.business.installments.operation_schema import OperationOperatorsUpdateIn
-from app.business.installments.output_schema import InstallmentOut
+from app.business.installments.schemas.operations import OperationOperatorsUpdateIn
+from app.business.installments.schemas.outputs import InstallmentOut
 from app.core.database import get_db
 from app.core.security import CurrentUser, PERM_ORDER_UPDATE, PERM_INSTALLMENT_READ
 from app.settings.auth.session import require_permissions

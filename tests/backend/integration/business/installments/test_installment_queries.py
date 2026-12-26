@@ -9,7 +9,7 @@ import pytest
 
 from app.business.installments.queries.details import list_installment_details
 from app.business.installments.queries.order_context import installment_order_context
-from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
+from app.business.installments.dispositions.cancel import cancel_installment as inst_cancel
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.creation.create import create_order
 from integration.shared.installment_service_data import TODAY, _account, _buy, _contract, _order

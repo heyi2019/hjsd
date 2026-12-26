@@ -1,0 +1,228 @@
+import { useMemo, type ReactNode } from "react";
+import type { Installment } from "@/shared/api/types/installments";
+import { EvidenceImagesField } from "../../shared/forms/EvidenceImagesField";
+import { PaymentPoolField } from "../../shared/PaymentPoolField";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { today } from "../../../shared/lib/format";
+import { periodLabel, scheduleRemaining, unpaidPeriods } from "../logic/schedule";
+import { compareMoney, hundredths, formatHundredths } from "../../../shared/lib/money";
+import { Form, Input, Typography } from "antd";
+import { CfgItem } from "../../../shared/forms/configurable-field/items";
+import { MoneyInput, MoneyText, Select } from "../../../shared/ui";
+import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
+import type { ContractTableController } from "../hooks/useContractTableController";
+import { ActionDate, InstallmentActionModal } from "./InstallmentActionModal";
+
+function receiptFields(target: Installment | null) {
+  return {
+    proof: target ? {
+      desktopProof: <EvidenceImagesField name="proof_images" title="支付凭证" compactUpload />,
+      h5Proof: (submit: ReactNode) => <EvidenceImagesField name="proof_images" title="支付凭证" h5Submit={submit} />,
+    } : {},
+    pool: target && <PaymentPoolField key={target.id} previous={target.last_payment_pool_id} />,
+  };
+}
+
+export function PayModal({ controller }: { controller: ContractTableController }) {
+  const { submitPay, modal: { payTarget, forms } } = controller;
+  const mobile = useH5Viewport();
+  const period = Form.useWatch("period_no", forms.pay);
+  const receipt = receiptFields(payTarget);
+  const { periods, byPeriod } = useMemo(() => {
+    const balance = payTarget?.remaining_receivable ?? "0.00";
+    const periods = unpaidPeriods(payTarget)
+      .sort((a, b) => a.due.localeCompare(b.due) || a.period - b.period)
+      .map(({ period, due, amount }) => ({
+        value: period, name: periodLabel(period),
+        maximum: compareMoney(amount, balance) === 1 ? balance : amount,
+        label: `${periodLabel(period)} · ${due} · 剩余 ¥${amount}`,
+      }));
+    return { periods, byPeriod: new Map(periods.map(item => [item.value, item])) };
+  }, [payTarget]);
+  const selected = (value?: number) => value == null ? periods[0] : byPeriod.get(value);
+  const current = selected(period);
+  const amountField = (
+    <CfgItem name="amount" label="本次实收" dependencies={["period_no"]}
+      extra={current ? `本次收${current.name}，最多可收 ¥${current.maximum}` : "当前没有可收期次"}
+      rules={[...requiredPositiveMoneyRules("本次实收"), ({ getFieldValue }) => ({
+        async validator(_, value) {
+          const maximum = selected(getFieldValue("period_no"))?.maximum ?? "0.00";
+          if (value && compareMoney(String(value), maximum) === 1) throw new Error(`本次实收不能超过 ¥${maximum}`);
+        },
+      })]}>
+      <MoneyInput prefix={mobile ? undefined : "¥"} suffix={mobile ? undefined : ""}
+        placeholder={mobile ? "请输入实收金额" : undefined} />
+    </CfgItem>
+  );
+  return (
+    <InstallmentActionModal
+      title={payTarget ? `分期收款 · ${payTarget.inst_no}` : "分期收款"}
+      open={Boolean(payTarget)}
+      controller={controller}
+      contract={payTarget}
+      scope="INSTPAY"
+      form={forms.pay}
+      onFinish={submitPay}
+      permission="installment.pay"
+      submitLabel="确认收款"
+      {...receipt.proof}
+      testIdSuffix="installment-pay"
+    >
+      {mobile && payTarget && (
+        <div className="installment-payment-summary">
+          {payTarget.order.party_name && <strong>{payTarget.order.party_name}</strong>}
+          <span>剩余应收</span>
+          <MoneyText yuan strong value={payTarget.remaining_receivable} />
+        </div>
+      )}
+      {amountField}
+      {receipt.pool}
+      <CfgItem name="period_no" label="期次" labelHelp="0 为首付">
+        <Select
+          allowClear
+          placeholder="留空按到期顺序收款"
+          options={periods}
+        />
+      </CfgItem>
+
+      <ActionDate
+        hidden name="paid_on"
+        label="收款日期"
+        rules={[{ required: true }]}
+      />
+    </InstallmentActionModal>
+  );
+}
+
+export function SettleModal({ controller }: { controller: ContractTableController }) {
+  const { submitSettleEarly, modal: { settleTarget, forms } } = controller;
+  const recovered = settleTarget?.status === "DEFAULTED";
+  const receipt = receiptFields(recovered ? null : settleTarget);
+  const unpaid = useMemo(() => unpaidPeriods(settleTarget).sort((a, b) => a.period - b.period), [settleTarget]);
+  return (
+    <InstallmentActionModal
+      title={settleTarget ? `${recovered ? "确认追偿结清" : "提前结清"} · ${settleTarget.inst_no}` : "提前结清"}
+      open={Boolean(settleTarget)}
+      controller={controller}
+      contract={settleTarget}
+      scope="INSTSETTLE"
+      form={forms.settle}
+      onFinish={submitSettleEarly}
+      permission="installment.settle"
+      submitLabel={recovered ? "确认追偿结清" : "确认提前结清"}
+      intro={
+        <Typography.Paragraph type="secondary">
+          {recovered ? "追偿已收齐。确认后合约转为已结清，保留违约记录，不再生成收款。" : <>本次收款金额 ¥<MoneyText value={settleTarget?.remaining_receivable ?? "0.00"} />，共 {unpaid.length} 期，逐期记入所选账户。</>}
+        </Typography.Paragraph>
+      }
+      {...receipt.proof}
+      testIdSuffix="installment-settle"
+    >
+      {!recovered && unpaid.length > 0 && (
+        <details key={"periods-" + settleTarget?.id}>
+          <summary>查看逐期收款明细</summary>
+          <ul>{unpaid.map(row => <li key={row.period}>{periodLabel(row.period)} · <MoneyText yuan value={row.amount} /></li>)}</ul>
+        </details>
+      )}
+      {receipt.pool}
+      <ActionDate
+        hidden name="paid_on"
+        label="结清日期"
+        rules={[{ required: true, message: "请选择结清日期" }]}
+      />
+      <CfgItem name="note" label="备注">
+        <Input.TextArea rows={2} placeholder="可选" />
+      </CfgItem>
+    </InstallmentActionModal>
+  );
+}
+
+export function WaiveModal({ controller }: { controller: ContractTableController }) {
+  const { submitWaive, modal: { waiveTarget, forms } } = controller;
+  const maximum = waiveTarget ? scheduleRemaining(waiveTarget) : "0.00";
+  const entered = hundredths(String(Form.useWatch("amount", forms.waive) ?? ""));
+  const available = hundredths(maximum);
+  const after = entered !== null && available !== null && entered > 0n && entered <= available
+    ? formatHundredths(available - entered) : null;
+  return (
+    <InstallmentActionModal
+      title={waiveTarget ? `期次减免 · ${periodLabel(waiveTarget.period_no)}` : "期次减免"}
+      open={Boolean(waiveTarget)}
+      controller={controller}
+      contract={controller.rows.find(row => row.id === waiveTarget?.installment_id)}
+      scope="INSTWAIVE"
+      form={forms.waive}
+      onFinish={submitWaive}
+      permission="installment.waive"
+      submitLabel="确认减免"
+      intro={
+        <Typography.Paragraph type="secondary">
+          已收款的期次不可减免；减免额不得超过该期未收金额，未减免部分仍需收款。
+        </Typography.Paragraph>
+      }
+      testIdSuffix="installment-waive"
+    >
+      <CfgItem name="amount" label="减免金额"
+        extra={`本期最多可减 ¥${maximum}${after === null ? "" : `，减免后仍需收 ¥${after}`}`}
+        rules={[...requiredPositiveMoneyRules("减免金额"), {
+          async validator(_, value) {
+            if (value && compareMoney(String(value), maximum) === 1) throw new Error(`减免金额不能超过 ¥${maximum}`);
+          },
+        }]}>
+        <MoneyInput />
+      </CfgItem>
+      <ActionDate
+        hidden name="waived_on"
+        label="减免日期"
+        rules={[{ required: true, message: "请选择减免日期" }]}
+      />
+      <CfgItem name="reason" label="减免原因" rules={[{ required: true, message: "请填写减免原因" }]}>
+        <Input.TextArea rows={2} />
+      </CfgItem>
+    </InstallmentActionModal>
+  );
+}
+
+export function ExtendModal({ controller }: { controller: ContractTableController }) {
+  const { submitExtend, modal: { extendTarget, forms } } = controller;
+  const newDue = Form.useWatch("new_due_on", forms.extend);
+  const originalDue = extendTarget?.due_on;
+  return (
+    <InstallmentActionModal
+      title={
+        extendTarget
+          ? `延期 · ${periodLabel(extendTarget.period_no)}`
+          : "延期"
+      }
+      open={Boolean(extendTarget)}
+      controller={controller}
+      contract={controller.rows.find(row => row.id === extendTarget?.installment_id)}
+      scope="INSTEXTEND"
+      form={forms.extend}
+      onFinish={submitExtend}
+      permission="installment.extend"
+      submitLabel="确认延期"
+      intro={
+        <Typography.Paragraph type="secondary">
+          {extendTarget ? `原到期日：${extendTarget.due_on}。` : ""}新到期日必须晚于原到期日；如果仍早于今天，该期仍为逾期。
+        </Typography.Paragraph>
+      }
+      testIdSuffix="installment-extend"
+    >
+      <ActionDate
+        name="new_due_on"
+        label="新到期日"
+        extra={originalDue && newDue > originalDue && newDue < today() ? "延期后仍逾期" : undefined}
+        rules={[{ required: true, message: "请选择新到期日" }, {
+          async validator(_, value) {
+            if (originalDue && value && value <= originalDue) throw new Error("新到期日必须晚于原到期日");
+          },
+        }]}
+        disabledDate={date => Boolean(originalDue && date.format("YYYY-MM-DD") <= originalDue)}
+      />
+      <CfgItem name="reason" label="延期原因" rules={[{ required: true, message: "请填写延期原因" }]}>
+        <Input.TextArea rows={2} />
+      </CfgItem>
+    </InstallmentActionModal>
+  );
+}

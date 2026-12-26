@@ -24,6 +24,7 @@ from app.shared.orders.installment_amounts import total_receivable
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.installments.repayments.waive import waive_schedule as inst_waive
 from app.business.installments.repayments.extend import extend_schedule as inst_extend
+from app.business.installments.dispositions.default import mark_default
 from app.business.installments.repayments import settlement as inst_settlement
 
 TODAY = date(2026, 10, 12)
@@ -66,7 +67,7 @@ class TestMarkOverdue:
         assert output.is_overdue
         assert "default" in output.available_actions
         assert "recover" in output.available_actions
-        defaulted = inst_settlement.mark_default(seeded_db, contract.id, actor="risk", reason="逾期未还")
+        defaulted = mark_default(seeded_db, contract.id, actor="risk", reason="逾期未还")
         assert defaulted.status == InstallmentStatus.DEFAULTED.value
 
     def test_partial_payment_keeps_overdue_then_clearing_last_overdue_restores_active(self, seeded_db):
@@ -244,8 +245,8 @@ class TestMarkOverdue:
         )) is None
 
         with pytest.raises(Validation, match="违约处置必须填写原因"):
-            inst_settlement.mark_default(seeded_db, contract.id, actor="risk", reason=123)
-        defaulted = inst_settlement.mark_default(
+            mark_default(seeded_db, contract.id, actor="risk", reason=123)
+        defaulted = mark_default(
             seeded_db, contract.id, actor="risk", reason="逾期未还"
         )
 
@@ -273,7 +274,7 @@ class TestMarkOverdue:
         with pytest.raises(Validation, match="逾期"):
             other_order = _order(seeded_db)
             other_contract = _contract(seeded_db, other_order.id, down_payment="0", first_due_on=date.today() + timedelta(days=30))
-            inst_settlement.mark_default(
+            mark_default(
                 seeded_db, other_contract.id, actor="risk", reason="未逾期"
             )
 
@@ -287,7 +288,7 @@ class TestMarkOverdue:
             per_period="300",
             first_due_on=PAST,
         )
-        inst_settlement.mark_default(
+        mark_default(
             seeded_db, contract.id, actor="risk", reason="逾期未还"
         )
 
@@ -302,7 +303,7 @@ class TestMarkOverdue:
 
         assert paid.paid_amount == Decimal("300.00")
         assert paid.status == InstallmentStatus.DEFAULTED.value
-        from app.business.installments.recovery import recover_account
+        from app.business.installments.dispositions.recovery import recover_account
         with pytest.raises(Validation, match="已收齐"):
             recover_account(seeded_db, contract.id, occurred_on=TODAY, actor="risk", note="回收", recovery_cost=0)
         closed = inst_settlement.settle_early(seeded_db, contract.id, paid_on=TODAY, actor="collector",

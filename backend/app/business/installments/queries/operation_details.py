@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.business.shared.installment_payments import reversed_cashflow_condition
-from app.business.installments.output_schema import InstallmentOut, OperationOperatorOut
+from app.business.installments.schemas.outputs import InstallmentOut, OperationOperatorOut
 from app.core.security import CurrentUser
 from app.domain.foundation import AuditLog, Pool
 from app.domain.trade_models.cashflow import Cashflow

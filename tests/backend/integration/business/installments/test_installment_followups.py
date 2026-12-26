@@ -66,7 +66,7 @@ def test_collection_followup_history_promise_and_reminder(seeded_client, seeded_
 
 def test_promise_fifo_deadline_and_single_missed_reminder(seeded_client, seeded_db, headers, monkeypatch):
     from app.business.installments.repayments import pay as payments
-    from app.business.installments.routers import followups_router
+    from app.business.installments.collections import registration
     from app.core.time import now_second
     from app.workbench.notifications import installments as reminders
 
@@ -111,7 +111,7 @@ def test_promise_fifo_deadline_and_single_missed_reminder(seeded_client, seeded_
     assert current[second] == {"status": "部分履约", "paid": "10.10", "remaining": "49.90", "late": False}
     assert not inbox()
     tomorrow = now + timedelta(days=1)
-    monkeypatch.setattr(followups_router, "now_second", lambda: tomorrow)
+    monkeypatch.setattr(registration, "now_second", lambda: tomorrow)
     monkeypatch.setattr(reminders, "now_second", lambda: tomorrow)
     monkeypatch.setattr(payments, "now_second", lambda: tomorrow)
     assert states()[second]["status"] == "已失约"
@@ -158,8 +158,9 @@ def test_collection_promises_do_not_exceed_outstanding_balance(seeded_client, se
 def test_followup_missed_amount_uses_all_collectors_but_notifies_only_author(seeded_db):
     """多人承诺共用回款，失约提醒仅返回本人记录，合约与承诺一次读取。"""
     from integration.shared.query_counts import count_selects
-    from app.business.installments.promises import missed_promises
-    from app.business.installments.routers.followups_router import FollowupIn, add_followup
+    from app.business.installments.collections.promises import missed_promises
+    from app.business.installments.schemas.followups import FollowupIn
+    from app.business.installments.collections.registration import add_followup
     from app.core.security import CurrentUser
     from app.core.time import now_second
 
@@ -190,8 +191,9 @@ def test_followup_missed_amount_uses_all_collectors_but_notifies_only_author(see
 
 def test_missed_promises_batch_deduplicates_contracts_and_keeps_future_priority(seeded_db):
     """同人多次承诺不重复抵扣，未到期的在先承诺优先收款，不串合约。"""
-    from app.business.installments.promises import missed_promises
-    from app.business.installments.routers.followups_router import FollowupIn, add_followup
+    from app.business.installments.collections.promises import missed_promises
+    from app.business.installments.schemas.followups import FollowupIn
+    from app.business.installments.collections.registration import add_followup
     from app.core.security import CurrentUser
     from app.core.time import now_second
     from integration.shared.query_counts import count_selects
@@ -228,8 +230,8 @@ def test_missed_promises_batch_deduplicates_contracts_and_keeps_future_priority(
 def test_collectible_promises_follow_waiver_and_cancellation(seeded_db, seeded_client, headers, monkeypatch, action, expected):
     from app.core.time import now_second
     from app.business.installments.repayments.waive import waive_schedule
-    from app.business.installments.repayments.cancel import cancel_installment
-    from app.business.installments.routers import followups_router
+    from app.business.installments.dispositions.cancel import cancel_installment
+    from app.business.installments.collections import registration
     from app.workbench.notifications import installments as reminders
 
     now = now_second()
@@ -253,7 +255,7 @@ def test_collectible_promises_follow_waiver_and_cancellation(seeded_db, seeded_c
                        waived_on=now.date(), actor="pytest", reason="减免")
     seeded_db.commit()
     tomorrow = now + timedelta(days=1)
-    monkeypatch.setattr(followups_router, "now_second", lambda: tomorrow)
+    monkeypatch.setattr(registration, "now_second", lambda: tomorrow)
     monkeypatch.setattr(reminders, "now_second", lambda: tomorrow)
     rows = seeded_client.get(path, headers=headers).json()
     assert [row["promised_amount"] for row in rows] == ["50.00", "50.00"]
@@ -272,7 +274,7 @@ def test_reschedule_only_missed_balance_and_preserve_payment_order(seeded_client
     from app.core.time import now_second
     from app.shared import audit
     from app.business.installments.repayments import pay as payments
-    from app.business.installments.routers import followups_router
+    from app.business.installments.collections import registration
     from app.workbench.notifications import installments as reminders
 
     now = now_second()
@@ -284,7 +286,7 @@ def test_reschedule_only_missed_balance_and_preserve_payment_order(seeded_client
 
     def advance(days):
         moment = now + timedelta(days=days)
-        for module in (audit, followups_router, reminders, payments):
+        for module in (audit, registration, reminders, payments):
             monkeypatch.setattr(module, "now_second", lambda: moment)
         return moment.date()
 
@@ -344,7 +346,7 @@ def test_default_collection_through_reschedule_payment_confirmation_and_delivery
     from uuid import uuid4
     from app.core.time import now_second
     from app.shared import audit
-    from app.business.installments.routers import followups_router
+    from app.business.installments.collections import registration
     from app.workbench.notifications import installments as reminders
 
     now = now_second()
@@ -374,7 +376,7 @@ def test_default_collection_through_reschedule_payment_confirmation_and_delivery
         return {row["notification_type"] for row in rows if not row["read_at"]}
 
     with monkeypatch.context() as clock:
-        for module in (audit, followups_router):
+        for module in (audit, registration):
             clock.setattr(module, "now_second", lambda: yesterday)
         first = post("followups", result="承诺还款", promised_on=yesterday.date().isoformat(),
                      promised_amount="100", previous_id=None, note="电话约定",
@@ -422,8 +424,9 @@ def test_default_collection_through_reschedule_payment_confirmation_and_delivery
 
 
 def test_followup_reminders_are_personal_but_history_is_shared(seeded_db):
-    from app.business.installments.followups import active_followups
-    from app.business.installments.routers.followups_router import FollowupIn, add_followup, history
+    from app.business.installments.collections.followups import active_followups
+    from app.business.installments.schemas.followups import FollowupIn
+    from app.business.installments.collections.registration import add_followup, history
     from app.core.security import CurrentUser
     from app.core.time import now_second
 
@@ -456,7 +459,7 @@ def test_reschedule_preserves_waiver_limits_and_receipt_order(seeded_db, seeded_
     from uuid import uuid4
     from app.core.time import now_second
     from app.shared import audit
-    from app.business.installments.routers import followups_router
+    from app.business.installments.collections import registration
 
     db = seeded_db
     now = now_second()
@@ -475,7 +478,7 @@ def test_reschedule_preserves_waiver_limits_and_receipt_order(seeded_db, seeded_
         return [row["fulfillment"] for row in seeded_client.get(path + "followups", headers=headers).json()]
 
     with monkeypatch.context() as clock:
-        for module in (audit, followups_router):
+        for module in (audit, registration):
             clock.setattr(module, "now_second", lambda: yesterday)
         first = post("followups", result="承诺还款", promised_on=yesterday.date().isoformat(),
                      promised_amount="60", previous_id=None, note="第一笔")
@@ -511,7 +514,7 @@ def test_reversed_receipt_excluded_from_promises_reminders_and_pool(seeded_db, s
     from uuid import uuid4
     from app.core.time import now_second
     from app.shared import audit
-    from app.business.installments.routers import followups_router
+    from app.business.installments.collections import registration
     from app.business.shared.installment_dates import latest_payment_date
 
     db = seeded_db
@@ -530,7 +533,7 @@ def test_reversed_receipt_excluded_from_promises_reminders_and_pool(seeded_db, s
         return result.json()
 
     with monkeypatch.context() as clock:
-        for module in (audit, followups_router):
+        for module in (audit, registration):
             clock.setattr(module, "now_second", lambda: yesterday)
         source = post("followups", result="承诺还款", promised_on=yesterday.date().isoformat(),
                       promised_amount="60", previous_id=None, note="约定还款")["id"]
@@ -602,7 +605,7 @@ def test_reversed_receipt_excluded_from_promises_reminders_and_pool(seeded_db, s
 @pytest.mark.parametrize("history_mode", ["ordered", "missing", "reordered"])
 def test_rescheduled_queue_preserves_earlier_receipts(seeded_db, monkeypatch, history_mode):
     """连续重新约期跳过已替换承诺；缺失审计或乱序回款仍按原登记时点抵扣。"""
-    from app.business.installments import followups, promises
+    from app.business.installments.collections import allocation, followups, promises
     from app.core.time import now_second
     from app.domain.foundation import AuditLog
     from app.shared.audit import record_audit
@@ -633,14 +636,14 @@ def test_rescheduled_queue_preserves_earlier_receipts(seeded_db, monkeypatch, hi
         logs[0].after_json, logs[-1].after_json = logs[-1].after_json, logs[0].after_json
     db.flush()
     visits = 0
-    active = promises._promise_active
+    active = allocation._promise_active
 
     def count_visit(*args):
         nonlocal visits
         visits += 1
         return active(*args)
 
-    monkeypatch.setattr(promises, "_promise_active", count_visit)
+    monkeypatch.setattr(allocation, "_promise_active", count_visit)
     states = promises.fulfillment(db, [item], reversed(history), now.date())
     assert len(states) == 20
     assert sum(state["paid"] for state in states.values()) == 10

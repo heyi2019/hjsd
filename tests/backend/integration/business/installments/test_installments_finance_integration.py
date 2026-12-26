@@ -27,7 +27,7 @@ from app.domain.trade_models.order import Order
 from app.finance.rebates.rebate_create import create_rebate
 from app.shared.orders.installment_amounts import total_receivable
 from app.business.installments.creation import create as inst_create
-from app.business.installments import delivery as inst_delivery
+from app.business.installments.dispositions import delivery as inst_delivery
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event

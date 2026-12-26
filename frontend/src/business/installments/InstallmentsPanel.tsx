@@ -1,5 +1,5 @@
-import { useContractFilters } from "./contracts/useContractFilters";
-import { recoveryPresentation } from "./contracts/RecoveryNotice";
+import { useContractFilters } from "./hooks/useContractFilters";
+import { recoveryPresentation } from "./components/RecoveryNotice";
 import { SearchInput } from "@/shared/ui/SearchInput";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
@@ -7,9 +7,9 @@ import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { DesktopToolbar } from "../../shared/ui/toolbar/DesktopToolbar";
 import { DesktopLedger } from "../shared/DesktopLedger";
 import { columnKey } from "../../shared/lib/listColumns";
-import { ContractMetricArt } from "./ContractMetricArt";
-import { ContractDetails } from "./contracts/ContractDetails";
-import { ContractProgress } from "./contracts/ContractProgress";
+import { ContractMetricArt } from "./components/ContractMetricArt";
+import { ContractDetails } from "./components/ContractDetails";
+import { ContractProgress } from "./components/ContractProgress";
 import { H5Contracts } from "@h5/business/installments/H5Contracts";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "./InstallmentsPanel.css";
@@ -23,8 +23,8 @@ import type { Installment } from "../../shared/api/types/installments";
 import { INSTALLMENT_STATUS_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
 import { DataTable, ErrorBanner, ExportButton, MoneyText, PermissionButton, StatRow } from "../../shared/ui";
-import { useContractTableController } from "./contracts/useContractTableController";
-import { ContractModals } from "./InstallmentsPanel.modals";
+import { useContractTableController } from "./hooks/useContractTableController";
+import { InstallmentModals } from "./modals/InstallmentModals";
 
 const REMINDER_CARDS = [["DUE_TODAY", "今日应收", "due"], ["DUE_SOON", "未来3天到期", "remaining"], ["OVERDUE", "逾期合约", "late"]] as const;
 
@@ -219,7 +219,7 @@ function ContractTable({
       </>}</FeatureModal>}
       {!mobile && active && can("order.read") && detailOrderId !== null && <OrderDetailDialog orderId={detailOrderId}
         onClose={() => setDetailOrderId(null)} onChanged={load} />}
-      <ContractModals controller={controller} />
+      <InstallmentModals controller={controller} />
     </section>
   );
 }

@@ -5,8 +5,8 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.business.installments._shared import get_installment
-from app.business.installments.output_schema import InstallmentOut
+from app.business.installments.queries.contract_access import get_installment
+from app.business.installments.schemas.outputs import InstallmentOut
 from app.business.installments.queries.order_context import visible_customer_condition
 from app.core.security import CurrentUser
 from app.domain.foundation import IdempotencyRecord

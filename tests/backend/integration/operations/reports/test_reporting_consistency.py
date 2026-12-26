@@ -589,7 +589,7 @@ def test_installment_profit_waits_for_finished_contract(seeded_db, seeded_client
 
 
 def test_recovered_installment_can_allocate_after_close(seeded_db, seeded_client, headers):
-    from app.business.installments.recovery import recover_account
+    from app.business.installments.dispositions.recovery import recover_account
     from app.domain.trade_models.installment import Installment
 
     account = create_account(seeded_db, game_account="closed-installment-profit", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")

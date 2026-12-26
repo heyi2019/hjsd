@@ -15,8 +15,8 @@ from app.domain.enums import (
     InstallmentStatus)
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import InstallmentSchedule
-from app.business.installments import recovery as inst_recovery
-from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
+from app.business.installments.dispositions import recovery as inst_recovery
+from app.business.installments.dispositions.cancel import cancel_installment as inst_cancel
 from app.business.installments.repayments.pay import pay
 from app.business.installments.repayments import settlement as inst_settlement
 

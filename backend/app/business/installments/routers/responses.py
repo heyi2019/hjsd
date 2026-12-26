@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from app.business.installments import action_availability as actions
-from app.business.installments.output_schema import DispositionOut, InstallmentOut, OperationOperatorOut, ScheduleOut
+from app.business.installments.schemas.outputs import DispositionOut, InstallmentOut, OperationOperatorOut, ScheduleOut
 from app.business.installments.queries.details import list_installment_details
 from app.business.installments.queries.order_context import installment_order_context
 from app.business.shared.installment_revision import installment_revision

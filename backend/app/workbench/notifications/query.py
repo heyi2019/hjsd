@@ -23,8 +23,8 @@ from app.business.profit_allocation.notifications import PROFIT_ALLOCATED, PROFI
 from .deposits import visible_deposits
 from .inventory import mask_inventory_costs
 from .schemas import NotificationOut
-from app.business.installments.promises import visible_promises
-from app.business.installments.followups import active_followups
+from app.business.installments.collections.promises import visible_promises
+from app.business.installments.collections.followups import active_followups
 from app.domain.foundation import AuditLog
 from .service import INSTALLMENT_MISSED, INSTALLMENT_FOLLOWUP, DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INVENTORY_AGING, inbox_message
 

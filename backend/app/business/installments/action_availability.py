@@ -16,7 +16,7 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.installment import InstallmentSchedule
 from app.shared.orders.installment_amounts import period_unpaid
-from ._shared import COMPLETED_SCHEDULE_STATUSES, SCHEDULE_CLOSED_STATUSES
+from app.business.installments.schedule_rules import COMPLETED_SCHEDULE_STATUSES, SCHEDULE_CLOSED_STATUSES
 
 # 下发给前端的稳定动作 key（契约，勿随意改名）
 PAY = "pay"

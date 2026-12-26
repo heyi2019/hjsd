@@ -906,7 +906,7 @@ def test_correct_deposit_hold_and_release_with_loss(linked_order, seeded_db, see
 def test_correct_installment_payment_period_settlement_and_refund(linked_order, seeded_db, seeded_client, headers):
     from app.business.installments.creation.create import create_installment
     from app.business.installments.repayments.pay import pay
-    from app.business.installments.repayments.cancel import cancel_installment
+    from app.business.installments.dispositions.cancel import cancel_installment
     from app.finance.overview.balances import pool_balance
     from app.shared.orders.installment_amounts import remaining_receivable
     from app.shared.orders.order_amounts import order_cashflow_profit

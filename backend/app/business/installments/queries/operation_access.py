@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.business.installments.output_schema import InstallmentOut
+from app.business.installments.schemas.outputs import InstallmentOut
 from app.core.security import CurrentUser
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow

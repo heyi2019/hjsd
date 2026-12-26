@@ -1,6 +1,6 @@
+import { installmentListFixture, withBackendActions } from "@fixtures/business/installments/installmentsPanelSetup";
 import * as session from "@/shared/state/session";
 import { today } from "@/shared/lib/format";
-import { installmentListFixture, withBackendActions } from "@fixtures/business/installments/installmentsPanelSetup";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,28 +12,6 @@ import { installmentsApi } from "@/shared/api/installments.api";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { pageResponse } from "@fixtures/shared/api/api-responses";
-vi.mock("@/shared/api/download", () => ({ downloadBlob: vi.fn() }));
-vi.mock("@/shared/api/cashflows.api");
-vi.mock("@/shared/api/customers.api");
-vi.mock("@/shared/api/installments.api");
-vi.mock("@/shared/api/misc.api");
-vi.mock("@/shared/api/options.api");
-vi.mock("@/shared/api/orders-api/orders");
-vi.mock("@/shared/api/orders-api/order-types");
-vi.mock("@/shared/api/orders-api/order-form-fields");
-vi.mock("@/shared/api/orders-api/list-columns");
-vi.mock("@/shared/api/org.api");
-vi.mock("@/shared/api/profitAllocation.api");
-vi.mock("@/shared/api/pools.api");
-vi.mock("@/shared/api/rebates.api");
-vi.mock("@/shared/api/reports.api");
-vi.mock("@/shared/api/stocks.api");
-
-/**
- * 测试替身：模拟后端 action_availability 下发 available_actions（口径与后端纯函数一致，
- * 已穷举对拍）。生产前端只回显、不判定；这里按最终 status/dispositions/schedules
- * 重新计算，避免各处 spread 覆盖 status 后动作与状态失配。
- */
 
 describe("InstallmentsPanel：剩余动作流加深", () => {
   const baseInstallment = {
@@ -222,7 +200,6 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await ui.click(screen.getAllByRole("button", { name: "更多" })[0]);
       expect(screen.getByRole("button", { name: /登记违约/ })).toBeDisabled();
     });
-
 
     it("期次减免（展开行）提交调用 waiveSchedule 并提示", async () => {
       renderLight(<InstallmentsPanel />, { user: "admin" });

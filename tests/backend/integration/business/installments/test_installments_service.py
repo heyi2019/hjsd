@@ -18,7 +18,7 @@ from app.domain.enums import (
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import InstallmentSchedule
 from app.business.installments.repayments.pay import pay as inst_pay
-from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
+from app.business.installments.dispositions.cancel import cancel_installment as inst_cancel
 from app.business.orders.event_processing.events import post_event
 
 
@@ -111,7 +111,7 @@ def test_installment_sale_posts_sell_attribute_without_sale_cashflow(seeded_db):
 
 # ------------------------------------------------------- 建单：合约类型与计划
 def test_create_rejects_contract_type_without_order_rules(seeded_db, monkeypatch):
-    from app.business.installments.creation.create_details import validation
+    from app.business.installments.creation import validation
 
     order = _order(seeded_db, order_type="TH")
     monkeypatch.delitem(validation._CONTRACT_ALLOWED_ORDER_TYPES, InstallmentContractType.PICKUP_SALE.value)

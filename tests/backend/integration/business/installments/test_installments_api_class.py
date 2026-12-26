@@ -485,7 +485,7 @@ class TestInstallmentsApi:
 
 @pytest.mark.parametrize("explicit_pool", [False, True])
 def test_stock_installment_retry_rechecks_pool_access(seeded_client, seeded_db, headers, explicit_pool):
-    from app.business.installments.creation.create_schema import StockSaleIn
+    from app.business.installments.schemas.creation import StockSaleIn
     from app.business.installments.routers.contracts_router import create_stock_sale
     from app.core.errors import NotFound
     from app.core.security import DEV_USERS
@@ -521,8 +521,8 @@ def test_stock_installment_retry_rechecks_pool_access(seeded_client, seeded_db, 
 
 @pytest.mark.parametrize("action", ["cancel", "order-cancel"])
 def test_cancel_retry_returns_original_result_without_duplicate_refund(seeded_client, seeded_db, headers, action):
-    from app.business.installments.operation_schema import CancelIn
-    from app.business.installments.routers.payments_router import _cancel_installment
+    from app.business.installments.schemas.operations import CancelIn
+    from app.business.installments.routers.cancellations_router import _cancel_installment
     from app.core.errors import NotFound
     from app.core.security import DEV_USERS
     from app.domain.trade_models.cashflow import Cashflow
@@ -565,8 +565,8 @@ def test_cancel_retry_returns_original_result_without_duplicate_refund(seeded_cl
 
 @pytest.mark.parametrize("explicit_pool", [False, True])
 def test_early_settlement_retry_keeps_original_result_and_receipts(seeded_client, seeded_db, headers, explicit_pool):
-    from app.business.installments.operation_schema import EarlySettlementIn
-    from app.business.installments.routers.payments_router import settle_early_installment
+    from app.business.installments.schemas.operations import EarlySettlementIn
+    from app.business.installments.routers.settlements_router import settle_early_installment
     from app.core.errors import NotFound
     from app.core.security import DEV_USERS
     from app.domain.trade_models.cashflow import Cashflow
@@ -610,7 +610,7 @@ def test_early_settlement_retry_keeps_original_result_and_receipts(seeded_client
 
 
 def test_delivery_retry_returns_original_without_duplicate_event(seeded_client, seeded_db, headers):
-    from app.business.installments.operation_schema import DeliverIn
+    from app.business.installments.schemas.operations import DeliverIn
     from app.domain.trade_models.cashflow import Cashflow
 
     order = _order(seeded_db)
@@ -647,7 +647,7 @@ def test_delivery_retry_returns_original_without_duplicate_event(seeded_client, 
 @pytest.mark.parametrize("periods, regular", [(121, "1"), (3, "60"), (3, "61")])
 def test_sale_plan_rejects_excess_periods_and_nonpositive_tail(seeded_client, headers, periods, regular):
     """预览和分期建约均拒绝超出期数上限、末期为零或负数。"""
-    from app.business.installments.creation.create_details.plan import build_installment_plan
+    from app.business.installments.creation.plan import build_installment_plan
     from app.core.errors import Validation
 
     response = seeded_client.post("/api/installments/plan", headers=headers, json={
@@ -662,7 +662,7 @@ def test_sale_plan_rejects_excess_periods_and_nonpositive_tail(seeded_client, he
 
 def test_sale_plan_period_limit_and_first_date(seeded_client, headers):
     """120 期可预览，首期与计划日期冲突时拒绝建约。"""
-    from app.business.installments.creation.create_details.plan import build_installment_plan
+    from app.business.installments.creation.plan import build_installment_plan
     from app.core.errors import Validation
 
     result = seeded_client.post("/api/installments/plan", headers=headers, json={"sale_amount": "120", "periods": 120})

@@ -6,9 +6,9 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.business.installments._shared import get_installment
-from app.business.installments.delivery import delivery_event_for_update
-from app.business.installments.operation_schema import OperationOperatorsUpdateIn
+from app.business.installments.queries.contract_access import get_installment
+from app.business.installments.dispositions.delivery import delivery_event_for_update
+from app.business.installments.schemas.operations import OperationOperatorsUpdateIn
 from app.business.shared.installment_operation_keys import is_history_key, operation_action, payment_key
 from app.business.shared.installment_payments import reversed_cashflow_condition
 from app.business.shared.order_detail.funding_access import can_change_funding

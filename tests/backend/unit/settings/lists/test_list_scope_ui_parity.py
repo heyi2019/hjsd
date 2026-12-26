@@ -39,8 +39,8 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
     "INVENTORY": "business/inventory/InventoryPanel/useInventoryColumns.tsx",
     # 列数组拆到 contractColumns 工厂，useListViewColumns 锚点仍在 controller —— 两文件分离。
     "INSTALLMENT": (
-        "business/installments/contracts/useContractTableController.tsx",
-        "business/installments/contracts/contractColumns.tsx",
+        "business/installments/hooks/useContractTableController.ts",
+        "business/installments/components/contractColumns.tsx",
     ),
     "CUSTOMER": "customers/profiles/useCustomerColumns.tsx",  # 列数组已拆到专用 hook，锚点随列定义走
     "COUNTERPARTY": "customers/counterparty/useCounterpartyColumns.tsx",

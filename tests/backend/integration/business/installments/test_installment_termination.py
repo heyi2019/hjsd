@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import select
 
 from app.business.installments.queries.contracts import list_installments
-from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
+from app.business.installments.dispositions.cancel import cancel_installment as inst_cancel
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.event_processing.events import post_event
 from app.domain.enums import AccountStatus

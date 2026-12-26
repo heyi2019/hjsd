@@ -110,7 +110,7 @@ class TestInstallmentsApi:
         url = base + "/operation-operators/CANCEL"
         from app.business.installments.routers.operation_operators_router import update_installment_operation_operators
         from app.core.errors import PermissionDenied
-        from app.business.installments.operation_schema import OperationOperatorsUpdateIn
+        from app.business.installments.schemas.operations import OperationOperatorsUpdateIn
         import pytest
         editor = CurrentUser.build(id=9, username="editor", roles=["CUSTOM_EDITOR"], owner_scope="SELF",
                                    pool_ids=frozenset({1, 2}), custom_permissions=frozenset({"order.update"}))
@@ -291,7 +291,7 @@ def test_partial_waiver_retry_does_not_reduce_receivable_twice(seeded_client, se
     waivers = [r for r in rows if r["operation_key"].startswith("WAIVE:")]
     assert [r["amount"] for r in waivers] == ["25.00", "25.00"]
     assert all(r["note"] == "协商减免" and r["period_no"] == 1 for r in waivers)
-    from app.business.installments.operation_schema import ScheduleWaiveIn
+    from app.business.installments.schemas.operations import ScheduleWaiveIn
     from app.business.installments.routers.schedules_router import waive_schedule
     from app.core.errors import NotFound
     from app.core.security import DEV_USERS
@@ -325,7 +325,7 @@ def test_extension_retry_returns_original_without_duplicate_audit(seeded_client,
     assert audit[0].after_json["due_on"] == payload["new_due_on"]
     assert seeded_client.post(url, json={**payload, "new_due_on": "2027-02-01"}, headers=request_headers).status_code == 409
     assert seeded_client.post(url, json=payload, headers=headers).status_code == 422
-    from app.business.installments.operation_schema import ScheduleExtendIn
+    from app.business.installments.schemas.operations import ScheduleExtendIn
     from app.business.installments.routers.schedules_router import extend_schedule
     from app.core.errors import NotFound
     from app.core.security import DEV_USERS
@@ -394,7 +394,7 @@ def test_settlement_uses_latest_valid_receipt_after_backfill(seeded_db, seeded_c
     item = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100",
                      first_due_on=today - timedelta(days=8))
     if recovery:
-        from app.business.installments.repayments.settlement import mark_default
+        from app.business.installments.dispositions.default import mark_default
         mark_default(seeded_db, item.id, actor="pytest", reason="逾期")
     for amount, day in [("40", today), ("60" if recovery else "20", today - timedelta(days=3))]:
         _, period = inst_pay(seeded_db, item.id, amount=amount, paid_on=day, actor="pytest", pool_id=2)
@@ -468,7 +468,7 @@ def test_reversed_payment_blocks_unreconciled_contract_actions(seeded_db, seeded
 def test_settlement_and_delivery_reconcile_before_posting(seeded_db, seeded_client, headers, case):
     """结清及交付前核对合约、完整期次与有效实收，异常不能产生收款或交付。"""
     from decimal import Decimal
-    from app.business.installments.repayments.settlement import mark_default
+    from app.business.installments.dispositions.default import mark_default
     from app.domain.foundation import AuditLog
     from app.domain.trade_models.order import OrderEvent
 

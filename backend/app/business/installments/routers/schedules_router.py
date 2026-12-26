@@ -16,9 +16,9 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.trade_models.installment import InstallmentSchedule
-from app.business.installments.operation_schema import ScheduleExtendIn, ScheduleWaiveIn
-from app.business.installments.output_schema import ScheduleOut
-from app.business.installments._shared import get_installment
+from app.business.installments.schemas.operations import ScheduleExtendIn, ScheduleWaiveIn
+from app.business.installments.schemas.outputs import ScheduleOut
+from app.business.installments.queries.contract_access import get_installment
 from app.business.installments.repayments.waive import waive_schedule as inst_waive
 from app.business.installments.repayments.extend import extend_schedule as inst_extend
 from app.core.actor import actor_name as _actor

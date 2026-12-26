@@ -1,9 +1,9 @@
 import { Drawer } from "antd";
 import type { ColumnsType, ColumnType } from "antd/es/table";
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import type { ContractAction } from "@/business/installments/contracts/ContractRowActions";
-import { ContractNumber } from "@/business/installments/contracts/ContractNumber";
-import { ContractProgress } from "@/business/installments/contracts/ContractProgress";
+import type { ContractAction } from "@/business/installments/components/ContractRowActions";
+import { ContractNumber } from "@/business/installments/components/ContractNumber";
+import { ContractProgress } from "@/business/installments/components/ContractProgress";
 import { ORDER_LEDGER_DETAIL_PATH } from "@/business/businessCenter";
 import { generatePath, Link, useLocation, useNavigate } from "react-router-dom";
 import type { Installment } from "@/shared/api/types/installments";

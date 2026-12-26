@@ -19,12 +19,12 @@ from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import OrderEvent
 from app.domain.users import User
 from app.business.installments.creation.create import create_installment
-from app.business.installments.delivery import deliver
-from app.business.installments.repayments.cancel import cancel_installment
+from app.business.installments.dispositions.delivery import deliver
+from app.business.installments.dispositions.cancel import cancel_installment
 from app.business.installments.repayments.pay import pay
 from app.business.installments.repayments.waive import waive_schedule
-from app.business.installments.repayments.settlement import mark_default
-from app.business.installments.recovery import recover_account
+from app.business.installments.dispositions.default import mark_default
+from app.business.installments.dispositions.recovery import recover_account
 from app.settings.field_definitions.seeds import seed_foundation
 
 pytestmark = pytest.mark.db
@@ -95,7 +95,7 @@ def test_concurrent_installment_termination_refunds_only_once(installment_sessio
 
 def test_concurrent_operator_edits_record_the_serialized_previous_value(installment_sessions):
     from app.business.installments.routers.operation_operators_router import update_installment_operation_operators
-    from app.business.installments.operation_schema import OperationOperatorsUpdateIn
+    from app.business.installments.schemas.operations import OperationOperatorsUpdateIn
     from app.core.security import DEV_USERS
     from app.domain.foundation import AuditLog, BusinessOperationOperator
 
@@ -447,7 +447,7 @@ def test_installment_payment_and_cancellation_are_serialized(installment_session
 
 
 def test_waiting_installment_action_rechecks_handover_after_order_lock(seeded_db):
-    from app.business.installments._shared import get_installment
+    from app.business.installments.queries.contract_access import get_installment
     from app.core.errors import NotFound
     from app.core.security import CurrentUser
 
@@ -473,7 +473,8 @@ def test_waiting_installment_action_rechecks_handover_after_order_lock(seeded_db
 def test_two_collectors_rescheduling_same_promise_only_transfer_once(installment_sessions):
     from datetime import timedelta
     from threading import Barrier
-    from app.business.installments.routers.followups_router import FollowupIn, add_followup, history
+    from app.business.installments.schemas.followups import FollowupIn
+    from app.business.installments.collections.registration import add_followup, history
     from app.core.errors import Conflict
     from app.core.security import CurrentUser
     from app.core.time import now_second
@@ -526,7 +527,7 @@ def test_two_collectors_rescheduling_same_promise_only_transfer_once(installment
 
 def test_schedule_replay_after_handover(seeded_db):
     """重复延期等待回执期间订单已交接，原负责人不能再读取快照。"""
-    from app.business.installments.operation_schema import ScheduleExtendIn
+    from app.business.installments.schemas.operations import ScheduleExtendIn
     from app.business.installments.routers.schedules_router import _change_schedule
     from app.core.errors import NotFound
     from app.core.security import CurrentUser

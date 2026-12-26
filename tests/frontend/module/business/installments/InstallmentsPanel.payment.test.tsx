@@ -15,28 +15,6 @@ import { employeesApi } from "@/shared/api/org.api";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { pageResponse } from "@fixtures/shared/api/api-responses";
-vi.mock("@/shared/api/download", () => ({ downloadBlob: vi.fn() }));
-vi.mock("@/shared/api/cashflows.api");
-vi.mock("@/shared/api/customers.api");
-vi.mock("@/shared/api/installments.api");
-vi.mock("@/shared/api/misc.api");
-vi.mock("@/shared/api/options.api");
-vi.mock("@/shared/api/orders-api/orders");
-vi.mock("@/shared/api/orders-api/order-types");
-vi.mock("@/shared/api/orders-api/order-form-fields");
-vi.mock("@/shared/api/orders-api/list-columns");
-vi.mock("@/shared/api/org.api");
-vi.mock("@/shared/api/profitAllocation.api");
-vi.mock("@/shared/api/pools.api");
-vi.mock("@/shared/api/rebates.api");
-vi.mock("@/shared/api/reports.api");
-vi.mock("@/shared/api/stocks.api");
-
-/**
- * 测试替身：模拟后端 action_availability 下发 available_actions（口径与后端纯函数一致，
- * 已穷举对拍）。生产前端只回显、不判定；这里按最终 status/dispositions/schedules
- * 重新计算，避免各处 spread 覆盖 status 后动作与状态失配。
- */
 
 describe("InstallmentsPanel：动作与减免", () => {
   let ui: ReturnType<typeof userEvent.setup>;
@@ -433,7 +411,6 @@ describe("InstallmentsPanel：动作与减免", () => {
       expect(successSpy).toHaveBeenCalledWith("退款已登记：¥50.00，账号已回到库存");
       successSpy.mockRestore();
     });
-
 
     it("后端不可达 → 错误条落地", async () => {
       installmentListFixture.mockRejectedValueOnce({ isAxiosError: true, message: "Network Error" });

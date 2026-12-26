@@ -17,7 +17,7 @@ def test_installment_action_details_keep_waiver_day_and_each_payment_extra(seede
     from uuid import uuid4
     from openpyxl import load_workbook
     from app.core.security import CurrentUser
-    from app.business.installments.output_schema import InstallmentOut
+    from app.business.installments.schemas.outputs import InstallmentOut
     from app.business.installments.routers.replay import visible_replay
     from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 
@@ -222,7 +222,7 @@ def test_early_settlement_details_follow_receipt_access(seeded_db, seeded_client
     import io
     from uuid import uuid4
     from openpyxl import load_workbook
-    from app.business.installments.output_schema import InstallmentOut
+    from app.business.installments.schemas.outputs import InstallmentOut
     from app.business.installments.routers.replay import visible_replay
     from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
     from app.core.security import CurrentUser

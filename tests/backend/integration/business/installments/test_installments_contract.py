@@ -2065,3 +2065,151 @@ def test_reopened_contract_can_deliver_after_backdated_repayment(seeded_db, seed
     rows = {r["action"]: r for r in detail["detail_view"]["execution_rows"] if r["category"] == "INSTALLMENT"}
     assert rows["分期减免"]["occurred_at"][:10] == day(7)
     assert rows["提前结清（历史）"]["occurred_at"][:10] == day(2)
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_early_settlement_details_follow_receipt_access(seeded_db, seeded_client, headers, monkeypatch, legacy):
+    """提前结清及其历史凭据按各次收款账户过滤，合约、回放和导出均不能泄露隐藏账户内容。"""
+    import io
+    from uuid import uuid4
+    from openpyxl import load_workbook
+    from app.business.installments.output_schema import InstallmentOut
+    from app.business.installments.routers._router_shared import visible_replay
+    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
+    from app.core.security import CurrentUser
+    from app.domain.foundation import AuditLog
+    from app.settings.auth.session import get_current_user
+
+    db, client = seeded_db, seeded_client
+    order = _order(db, order_type="HS", account_id=_account(db, "settlement-access").id)
+    _buy(db, order.id, "70")
+    create_order_form_field(db, order_type_code="INSTSETTLE", field_key="voucher", label="结清凭据",
+                            actor="pytest", required=True)
+    db.commit()
+    day = date.today().isoformat()
+
+    def post(path, **data):
+        result = client.post("/api/installments/" + path, json=data, headers={**headers, "Idempotency-Key": uuid4().hex})
+        assert result.status_code in (200, 201), result.text
+        return result.json()
+
+    item = post("stock-sale", order_id=order.id, principal="100", periods=2, per_period="50",
+                first_due_on=day, paid_on=day)
+    path = f"{item['id']}/settle-early"
+    first = post(path, paid_on=day, pool_id=2, form_extra={"voucher": "账户二凭据"}, note="账户二备注")
+    if legacy:
+        log = db.scalar(select(AuditLog).where(AuditLog.entity_id == item["inst_no"],
+                                                AuditLog.action == "INSTALLMENT_EARLY_SETTLE"))
+        log.after_json = {k: v for k, v in log.after_json.items() if k != "pool_id"}
+        db.commit()
+
+    def check(snapshot, allowed=None):
+        user = CurrentUser(id=1, username="reader", owner_scope="ALL", pool_ids=frozenset({1}),
+                           permissions=frozenset({"installment.read", "installment.export", "order.update"}), legacy_grants=False)
+        with monkeypatch.context() as patch:
+            patch.setitem(client.app.dependency_overrides, get_current_user, lambda: user)
+            listing = client.get("/api/installments", headers=headers).json()["items"][0]
+            csv = client.get("/api/installments/export.csv", headers=headers).content.decode("utf-8-sig")
+            xlsx = client.get("/api/installments/export.xlsx", headers=headers)
+            book = load_workbook(io.BytesIO(xlsx.content), read_only=True)
+            replay = visible_replay(db, InstallmentOut.model_validate(snapshot), user)
+            for data in (str(listing), csv, str(list(book["补充明细"].values)), replay.model_dump_json()):
+                assert "账户二凭据" not in data and "账户二备注" not in data
+                if allowed:
+                    assert allowed in data
+            assert all(not op["operation_key"].startswith("SETTLE:history:") for op in listing["operation_operators"])
+            if not allowed:
+                edited = client.put(f"/api/installments/{item['id']}/operation-operators/SETTLE",
+                                    headers=headers, json={"operator_user_ids": [2]})
+                assert edited.status_code == 404, edited.text
+
+    assert first["form_extra"]["voucher"] == "账户二凭据"
+    check(first)
+    flow = db.scalar(select(Cashflow).where(Cashflow.source_id == item["inst_no"]).order_by(Cashflow.id))
+    edited = client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [], "cashflows": [{"flow_no": flow.flow_no, "amount": "30", "expected": {"amount": "50.00"}}],
+    })
+    assert edited.status_code == 200, edited.text
+    second = post(path, paid_on=day, pool_id=1, form_extra={"voucher": "账户一凭据"}, note="补收")
+    assert any(op["historical_action"] and op["note"] == "账户二备注" for op in second["operation_operators"])
+    check(second, "账户一凭据")
+    assert "账户二凭据" not in visible_replay(db, InstallmentOut.model_validate(first),
+        CurrentUser(id=1, username="reader", pool_ids=frozenset({1}))).model_dump_json()
+
+
+def test_order_and_stock_lists_respect_installment_read(seeded_db, seeded_client, headers, monkeypatch):
+    """订单与库存独立查看权限不授予分期本金、实收、期数或合约状态。"""
+    from uuid import uuid4
+    from app.core.security import CurrentUser
+    from app.settings.auth.session import get_current_user
+
+    db, client = seeded_db, seeded_client
+    order = _order(db, order_type="HS", account_id=_account(db, "ledger-permission").id)
+    _buy(db, order.id, "70")
+    db.commit()
+    day = date.today().isoformat()
+    result = client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex},
+                         json={"order_id": order.id, "principal": "200", "down_payment": "50", "periods": 1,
+                               "per_period": "150", "first_due_on": day, "paid_on": day, "pool_id": 1})
+    assert result.status_code == 201, result.text
+
+    def check(path, permission):
+        with monkeypatch.context() as patch:
+            reader = CurrentUser(id=1, username="reader", owner_scope="ALL", roles=(),
+                                 permissions=frozenset({permission}), legacy_grants=False)
+            patch.setitem(client.app.dependency_overrides, get_current_user, lambda: reader)
+            assert client.get("/api/installments", headers=headers).status_code == 403
+            response = client.get(path, headers=headers)
+            assert response.status_code == 200, response.text
+            row, = response.json()["items"]
+            data = row.get("order", row)
+            assert data["id"] == order.id
+            assert all(data.get("installment_" + key) is None
+                       for key in ("principal", "paid", "periods", "status", "display_status"))
+        visible, = client.get(path, headers=headers).json()["items"]
+        assert visible.get("order", visible)["installment_paid"] == "50.00"
+
+    check("/api/orders", "order.read")
+    cancelled = client.post(f"/api/installments/{result.json()['id']}/cancel",
+                            headers={**headers, "Idempotency-Key": uuid4().hex},
+                            json={"cancelled_on": day, "refund_amount": "50", "refund_pool_id": 1, "reason": "回库"})
+    assert cancelled.status_code == 200, cancelled.text
+    check("/api/orders", "order.read")
+    check("/api/stocks/inventory/ledger", "inventory.read")
+
+
+def test_pending_recovery_status_across_contract_order_and_customer(seeded_db, seeded_client, headers):
+    """追偿收齐时各入口统一显示待确认结清，原违约状态保留至经办人确认。"""
+    from uuid import uuid4
+    from app.customers.profiles.customer_detail import get_customer_detail
+
+    db, client = seeded_db, seeded_client
+    order = _order(db, order_type="HS", account_id=_account(db, "recovery-status").id)
+    _buy(db, order.id, "70")
+    db.commit()
+    day = (date.today() - timedelta(days=3)).isoformat()
+
+    def post(path, **data):
+        result = client.post("/api/installments/" + path, json=data, headers={**headers, "Idempotency-Key": uuid4().hex})
+        assert result.status_code in (200, 201), result.text
+        return result.json()
+
+    contract = post("stock-sale", order_id=order.id, principal="100", periods=1, per_period="100",
+                    first_due_on=day, paid_on=day, customer_input={"display_name": "追偿状态", "role": "BUYER"})
+    path = f"{contract['id']}/"
+    buyer = contract["order"]["party_customers"][0]["id"]
+    post(path + "default", reason="未付款")
+
+    def check(status, displayed):
+        listing, = client.get("/api/installments", headers=headers).json()["items"]
+        ledger, = client.get("/api/orders", headers=headers).json()["items"]
+        detail, = get_customer_detail(db, buyer)["installments"]
+        assert listing["status"] == ledger["installment_status"] == detail["status"] == status
+        assert listing["display_status"] == ledger["installment_display_status"] == detail["display_status"] == displayed
+
+    post(path + "payments", paid_on=day, pool_id=1, amount="40")
+    check("DEFAULTED", "DEFAULTED")
+    post(path + "payments", paid_on=day, pool_id=1, amount="60")
+    check("DEFAULTED", "RECOVERY_PENDING")
+    post(path + "settle-early", paid_on=day, confirm_recovery=True)
+    check("SETTLED", "SETTLED")

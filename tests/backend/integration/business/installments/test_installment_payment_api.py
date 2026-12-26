@@ -422,6 +422,54 @@ def test_settlement_uses_latest_valid_receipt_after_backfill(seeded_db, seeded_c
     assert valid.status_code == 200 and valid.json()["status"] == "SETTLED"
 
 
+@pytest.mark.parametrize("action", ["payments", "schedules/2/waive", "schedules/2/extend", "default", "recover"])
+def test_reversed_payment_blocks_unreconciled_contract_actions(seeded_db, seeded_client, headers, action):
+    """旧冲销与合约实收不符时，拒绝普通收款、减免、延期、违约和回收，不改变账款和库存。"""
+    from integration.shared.historical_reversal import historical_reversal
+    from integration.shared.installment_service_data import _account, _buy
+    from app.domain.trade_models.installment import Installment, InstallmentDisposition
+    from app.domain.trade_models.order import Order
+
+    db, client = seeded_db, seeded_client
+    order = _order(db, order_type="HS", account_id=_account(db, "unreconciled-actions").id)
+    _buy(db, order.id, "70")
+    db.commit()
+    today = date.today()
+    sold = client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "order_id": order.id, "principal": "100", "periods": 2, "per_period": "50",
+        "paid_on": TODAY.isoformat(), "first_due_on": TODAY.isoformat(),
+    })
+    assert sold.status_code == 201, sold.text
+    item = db.get(Installment, sold.json()["id"])
+    inst_pay(db, item.id, period_no=1, amount="50", pool_id=1, paid_on=today, actor="pytest")
+    original = db.scalar(select(Cashflow).where(Cashflow.source_id == item.inst_no))
+    historical_reversal(db, original.id, reversed_on=today, actor="pytest", reason="历史冲销")
+    db.commit()
+
+    def snapshot():
+        db.expire_all()
+        periods = db.execute(select(
+            InstallmentSchedule.due_on, InstallmentSchedule.received_amount, InstallmentSchedule.waived_amount,
+            InstallmentSchedule.status,
+        ).where(InstallmentSchedule.installment_id == item.id).order_by(InstallmentSchedule.period_no)).all()
+        return (item.status, item.paid_amount, item.waived_amount, item.bad_debt_amount, periods,
+                set(db.scalars(select(Cashflow.id))), set(db.scalars(select(Order.id))))
+
+    before = snapshot()
+    payload = {
+        "payments": {"amount": "50", "period_no": 2, "pool_id": 1, "paid_on": today.isoformat()},
+        "schedules/2/waive": {"amount": "50", "waived_on": today.isoformat(), "reason": "协商"},
+        "schedules/2/extend": {"new_due_on": (today + timedelta(days=10)).isoformat(), "reason": "协商"},
+        "default": {"reason": "逾期违约"},
+        "recover": {"occurred_on": today.isoformat(), "recovery_cost": "30", "note": "登记回收"},
+    }[action]
+    response = client.post(f"/api/installments/{item.id}/{action}", json=payload,
+                           headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert response.status_code == 422 and "有效资金流水" in response.text, response.text
+    assert snapshot() == before
+    assert not db.scalar(select(InstallmentDisposition.id).where(InstallmentDisposition.installment_id == item.id))
+
+
 @pytest.mark.parametrize("case", ["short", "missing", "waiver", "wrong_period", "reversed", "confirmation", "deliver"])
 def test_settlement_and_delivery_reconcile_before_posting(seeded_db, seeded_client, headers, case):
     """结清及交付前核对合约、完整期次与有效实收，异常不能产生收款或交付。"""

@@ -65,6 +65,7 @@ const STATUS_COLOR_GROUPS: ReadonlyArray<readonly [string, readonly string[]]> =
   ["green", ["ACTIVE", "PAID", "SETTLED", "IN_STOCK", "WAITING"]],
   ["blue", ["DRAFT", "PENDING", "PARTIALLY_RETURNED", "PARTIALLY_LOST", "PARTIALLY_SETTLED", "INSTALLMENT"]],
   ["red", ["OVERDUE", "DEFAULTED", "LOST", "DISABLED", "VOID", "SOLD"]],
+  ["orange", ["RECOVERY_PENDING"]],
   ["cyan", ["COMPLETED", "DELIVERED", "RETURNED"]],
 ];
 const STATUS_COLOR: Record<string, string> = Object.fromEntries(

@@ -13,10 +13,11 @@ from app.business.orders.actions.sale_details import apply_sale_details, sale_fo
 
 def execute_stock_sale(db: Session, order_id: int, payload: StockSaleIn, user: CurrentUser) -> tuple[OrderEvent, Cashflow | None]:
     """在调用方事务中写入买家、交付资料与售出事件。"""
-    apply_sale_details(db, order_id, customer_input=payload.customer_input,
-                       delivery_form_extra=payload.delivery_form_extra, user=user)
+    buyer_id = apply_sale_details(db, order_id, customer_input=payload.customer_input,
+                                  delivery_form_extra=payload.delivery_form_extra, user=user)
     field_context = sale_form_context(db, payload.customer_input, payload.delivery_form_extra)
     field_context.update({
+        "sale_customer_link": buyer_id,
         "business_proof_images": len(payload.business_proof_images or []) or None,
         "proof_images": len(payload.proof_images or []) or None,
         "sale_amount": payload.sale_amount,

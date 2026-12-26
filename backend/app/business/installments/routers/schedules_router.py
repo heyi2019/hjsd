@@ -15,6 +15,7 @@ from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Validation
 from app.business.shared.order_detail.funding_access import can_change_funding
 from app.core.security import (
+    PERM_INSTALLMENT_READ,
     PERM_INSTALLMENT_WAIVE,
     PERM_INSTALLMENT_EXTEND,
     PERM_ORDER_UPDATE,
@@ -45,9 +46,10 @@ from app.shared.operation_operators import (
 
 router = APIRouter(tags=["HS-01 分期合约"])
 
-default_manage = require_permissions(PERM_ORDER_UPDATE)
+default_manage = require_permissions(PERM_ORDER_UPDATE, PERM_INSTALLMENT_READ)
 
 from ._access import read_access
+from .operation_access import can_view_current_settlement
 from ._router_shared import check_installment_revision, _installment_output, _schedule_output
 
 def _operation_flow(db: Session, item: Installment, key: str, user: CurrentUser) -> Cashflow | None:
@@ -70,6 +72,8 @@ def _operation_flow(db: Session, item: Installment, key: str, user: CurrentUser)
     if any(not user.can_see_pool(flow.pool_id) for flow in flows):
         raise NotFound("关联资金流水不存在")
     if refund and not flows:
+        if not user.can_change_action("REFUND", source="INSTALLMENT"):
+            raise PermissionDenied("无权修改分期终止操作人")
         snapshot = db.scalar(select(AuditLog.after_json).where(
             AuditLog.entity_type == "installment", AuditLog.entity_id == item.inst_no,
             AuditLog.action == AuditAction.INSTALLMENT_CANCEL.value,
@@ -78,7 +82,7 @@ def _operation_flow(db: Session, item: Installment, key: str, user: CurrentUser)
             return None
     if len(flows) != 1 or flows[0].direction != ("OUT" if refund else "IN"):
         raise Conflict("无法确定唯一有效的收退款流水，不能修改操作人")
-    if not can_change_funding(user, "INSTALLMENT", flows[0].pool_id):
+    if not can_change_funding(user, "INSTALLMENT", flows[0].pool_id, flows[0].category):
         raise PermissionDenied("无权修改分期收退款操作人")
     return flows[0]
 
@@ -107,7 +111,7 @@ def update_installment_operation_operators(
         entity_id=item.inst_no,
         operation_key=operation_key,
     )
-    if existing is None:
+    if existing is None or (operation_key == "SETTLE" and not can_view_current_settlement(db, item, user)):
         raise NotFound("业务动作操作人记录不存在")
     if payload.expected_operator_user_ids is not None and list(existing.operator_user_ids) != payload.expected_operator_user_ids:
         raise Conflict("动作操作人已变化，请刷新后核对", code=ErrorCode.VERSION_CONFLICT)

@@ -26,7 +26,8 @@ from app.shared.games.game_references import game_reference_labels
 from app.shared.scope import owner_scope_filter
 from ._access import read_access
 from ._filters import installment_filters
-from .operation_details import populate_operation_details, without_mirrored_fields
+from .operation_details import populate_operation_details
+from .operation_access import without_mirrored_fields
 from ._router_shared import _installment_outputs, INSTALLMENT_DETAIL_EXPORT_COLUMNS
 
 router = APIRouter(tags=["HS-01 分期合约"])
@@ -69,7 +70,7 @@ def export_installments_csv(
         row["party"] = order.party_name or "-"
         row["receivable"] = output.total_receivable
         row["bad_debt"] = output.bad_debt_amount
-        row["status"] = ("待确认结清" if output.status == "DEFAULTED" and "settle_early" in output.available_actions
+        row["status"] = ("待确认结清" if output.display_status == "RECOVERY_PENDING"
                          else contract_status.get(output.display_status, output.display_status))
         # 列表列注册表里「剩余」的列 key 是 remaining，而响应字段是 remaining_receivable；
         # 直接读取输出模型的计算字段，保证导出与列表接口使用同一服务端口径。

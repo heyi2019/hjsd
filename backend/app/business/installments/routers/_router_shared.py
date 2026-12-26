@@ -31,7 +31,8 @@ from app.shared.operation_operators import (
 )
 from app.shared.user_identity import actor_display_names
 
-from .operation_details import populate_operation_details, without_mirrored_fields
+from .operation_details import populate_operation_details
+from .operation_access import filter_replayed_settlements, without_mirrored_fields
 
 
 def check_installment_revision(
@@ -218,10 +219,12 @@ def visible_replay(db: Session, item: InstallmentOut, user: CurrentUser) -> Inst
     if item.last_payment_pool_id is not None and not user.can_see_pool(item.last_payment_pool_id):
         item.last_payment_pool_id = None
     numbers = {op.flow_no for op in item.operation_operators if op.flow_no}
-    allowed = {number for number, pool_id in db.execute(select(Cashflow.flow_no, Cashflow.pool_id).where(
+    pools = dict(db.execute(select(Cashflow.flow_no, Cashflow.pool_id).where(
         Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == item.inst_no,
         Cashflow.order_id == item.order_id, Cashflow.deleted_at.is_(None), Cashflow.flow_no.in_(numbers),
-    )) if user.can_see_pool(pool_id)} if numbers else set()
+    )).all()) if numbers else {}
+    filter_replayed_settlements(db, item, user, pools)
+    allowed = {number for number, pool_id in pools.items() if user.can_see_pool(pool_id)}
     for op in item.operation_operators:
         if op.flow_no and op.flow_no not in allowed:
             item.form_extra = without_mirrored_fields(item.form_extra, op.form_extra)

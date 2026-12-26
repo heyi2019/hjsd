@@ -150,7 +150,7 @@ class InstallmentOut(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def display_status(self) -> str:
-        return installment_display_status(self.status, is_overdue=self.is_overdue)
+        return installment_display_status(self, is_overdue=self.is_overdue)
 
     @computed_field  # type: ignore[prop-decorator]
     @property

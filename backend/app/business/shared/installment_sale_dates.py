@@ -1,4 +1,4 @@
-"""分期售出与订单改期共用的库存周期校验。"""
+"""分期售出、终止后全款再售与订单改期共用的库存周期校验。"""
 from collections.abc import Sequence
 from datetime import date
 
@@ -45,6 +45,20 @@ def _termination_days(db: Session, contracts: Sequence[Installment]) -> dict[str
     return days
 
 
+def _check_full_resale(sale: date, terminated: date | None) -> None:
+    if terminated and sale < terminated:
+        raise Validation("全款再售日期不能早于上一份分期合约的终止日期")
+
+
+def validate_full_resale(db: Session, order_id: int, sale: date) -> None:
+    """新登记的全款售出在该订单所有已终止合约之后。"""
+    previous = db.scalar(select(Installment).where(
+        Installment.order_id == order_id, Installment.status == "CANCELLED",
+    ).order_by(Installment.id.desc()).limit(1))
+    if previous:
+        _check_full_resale(sale, _termination_days(db, [previous]).get(previous.inst_no))
+
+
 def validate_installment_sale_dates(db: Session, order_id: int, contracts: Sequence[Installment],
                                     sold: dict[int, date]) -> None:
     """按登记顺序还原各次售出前的入库、退回及分期终止，允许同日再售。"""
@@ -62,6 +76,7 @@ def validate_installment_sale_dates(db: Session, order_id: int, contracts: Seque
     last_buy = max((row.id for row in events if row.event_type == "BUY"), default=0)
     latest_sale = None
     bounds = []
+    full_resales = []
     bought = returned = None
     recovery = False
     for event_id, kind, day, mode, original, source, finalized in events:
@@ -79,11 +94,17 @@ def validate_installment_sale_dates(db: Session, order_id: int, contracts: Seque
                 if event_id > last_buy and entry and (not bought or bought < entry.date()):
                     bought = entry.date()
                 bounds.append((bought, returned, recovery))
+            elif bounds:
+                # 按登记顺序关联当时的前一份分期，后续再签的合约不约束更早的全款售出。
+                full_resales.append((len(bounds) - 1, day))
     # 只有合约与事件逐一对应时才配对历史数据。末份在履行合约必然对应最近分期售出。
     checks = dict(zip((c.id for c in contracts), bounds)) if len(contracts) == len(bounds) else {}
     if bounds and contracts[-1].status != "CANCELLED":
         checks[contracts[-1].id] = bounds[-1]
     ended = _termination_days(db, contracts)
+    if len(contracts) == len(bounds):
+        for index, day in full_resales:
+            _check_full_resale(day, ended.get(contracts[index].inst_no))
     previous_end = None
     for item in contracts:
         sale = sold.get(item.id)

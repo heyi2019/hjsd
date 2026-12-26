@@ -124,6 +124,7 @@ function ContractTable({
     totalCount,
     overdueCount, reminders,
     allEmployees,
+    canEditOperators,
     employees,
     employeeError,
     employeesSettled,
@@ -195,8 +196,10 @@ function ContractTable({
           dataIndex: "operator_user_ids",
           key: "operator_user_ids",
           render: (ids: number[], operation) => {
-            const readOnly = operation.is_reversed || operation.historical_action || operation.historical_summary || !can("order.update")
-              || (operation.flow_no && !can("order.event.post") && !can("finance.order.event.post"));
+            const cancel = operation.operation_key === "CANCEL";
+            const readOnly = operation.is_reversed || operation.historical_action || operation.historical_summary || !canEditOperators
+              || (cancel && !can("installment.cancel"))
+              || ((operation.flow_no || cancel) && !can("order.event.post") && !can("finance.order.event.post"));
             if (readOnly) {
               const names = ids.map(id => employeeNames.get(id) ?? `#${id}`).join("、");
               return <span>{names || (operation.audit_actor ? `登记人：${operation.audit_actor}` : operation.historical_action ? "历史未记录" : "—")}
@@ -216,7 +219,7 @@ function ContractTable({
                   loading={employeesLoading}
                   disabled={!employeesSettled || employeesLoading || Boolean(employeeError) || isOperatorUpdating(row.id, operation.operation_key)}
                   options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
-                  onChange={(next) => { if (!employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[], ids); }}
+                  onChange={(next) => { if (next.length && !employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[], ids); }}
                 />
               </div>
             );

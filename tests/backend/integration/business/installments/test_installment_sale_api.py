@@ -691,6 +691,49 @@ def _terminate(client, headers, contract_id, day):
     assert result.status_code == 200, result.text
 
 
+@pytest.mark.parametrize("edit", [False, True])
+def test_full_resale_respects_installment_termination_day(seeded_db, seeded_client, headers, edit):
+    """分期终止后可以当日全款再售，登记或改单都不能将售出倒签至终止前。"""
+    db, client = seeded_db, seeded_client
+    order = _order(db, order_type="HS", account_id=_account(db, "full-after-cancellation").id)
+    _buy(db, order.id, "100")
+    db.commit()
+    _use_sale_transaction(client, db)
+    first = _resale_contract(client, headers, order.id, TODAY)
+    assert first.status_code == 201, first.text
+    boundary, early = date(2026, 11, 2), date(2026, 10, 30)
+    _terminate(client, headers, first.json()["id"], boundary)
+
+    def sell(day):
+        return client.post(f"/api/orders/{order.id}/stock-sale",
+                           headers={**headers, "Idempotency-Key": uuid4().hex},
+                           json={"amount": "200", "occurred_on": day.isoformat(), "pool_id": 1})
+
+    sale_days = select(OrderEvent.occurred_on).where(
+        OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL",
+    ).order_by(OrderEvent.id)
+    flows = select(Cashflow.flow_no, Cashflow.occurred_on).where(Cashflow.order_id == order.id).order_by(Cashflow.id)
+    if edit:
+        valid = sell(boundary)
+        assert valid.status_code == 201, valid.text
+        sale = db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id,
+                                                   OrderEvent.event_type == "SELL").order_by(OrderEvent.id.desc()))
+    before = db.scalars(sale_days).all(), db.execute(flows).all(), order.status
+    if edit:
+        rejected = client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
+            "id": sale.id, "expected_amount": str(sale.amount), "amount": str(sale.amount),
+            "expected": event_original(db, sale.id, "occurred_at"), "occurred_at": f"{early}T15:00:00",
+        }]})
+    else:
+        rejected = sell(early)
+    assert rejected.status_code == 422 and "终止" in rejected.text, rejected.text
+    assert (db.scalars(sale_days).all(), db.execute(flows).all(), order.status) == before
+    if not edit:
+        valid = sell(boundary)
+        assert valid.status_code == 201, valid.text
+    assert db.scalars(sale_days).all() == [TODAY, boundary]
+
+
 @pytest.mark.parametrize("reason", ["入库", "账号入库", "终止", "回库"])
 def test_installment_sale_respects_entry_and_previous_cancellation(seeded_db, seeded_client, headers, reason):
     """分期售出和改单不能倒签到入库或上次分期终止前，拒绝时库存和首付不变。"""
@@ -828,3 +871,151 @@ def test_installment_resale_keeps_contract_customer_and_delivery(seeded_db, seed
         old_context = next(i["order"] for i in legacy["items"] if i["id"] == old_id)
         assert not old_context["party_customers"] and old_context["bound_phone"] is None
         assert client.get(url, params={"keyword": "分期客户甲"}, headers=headers).json()["total"] == 0
+
+
+def test_resale_requires_current_buyer_when_configured(seeded_db, seeded_client, headers):
+    """每次分期售出单独校验必填买家，旧约买家不能替代本次选择或使首付提前入账。"""
+    db, client = seeded_db, seeded_client
+    order = _order(db, order_type="HS", account_id=_account(db, "required-resale-buyer").id)
+    _buy(db, order.id, "100")
+    create_order_form_field(db, order_type_code="SALEREC", field_key="sale_customer_link",
+                            label="关联售出客户", required=True, actor="pytest")
+    db.commit()
+    _use_sale_transaction(client, db)
+    for index in range(2):
+        payments = select(Cashflow.id).where(Cashflow.order_id == order.id,
+                                              Cashflow.category == "INSTALLMENT_PAYMENT")
+        missing = _resale_contract(client, headers, order.id, TODAY)
+        assert missing.status_code == 422 and "关联售出客户" in missing.text, missing.text
+        assert len(db.scalars(payments).all()) == index
+        assert db.get(Account, order.account_id).inventory_status == "IN_STOCK"
+        selected = _resale_contract(client, headers, order.id, TODAY, f"必填客户{index}", f"1390000000{index}")
+        assert selected.status_code == 201, selected.text
+        assert selected.json()["order"]["party_name"] == f"必填客户{index}"
+        _terminate(client, headers, selected.json()["id"], TODAY)
+    # 旧库可能保留终止合约，但找不到对应的已登记售出事件。
+    for sale in db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL")):
+        sale.is_posted = False
+    db.commit()
+    missing = _resale_contract(client, headers, order.id, TODAY)
+    assert missing.status_code == 422 and "关联售出客户" in missing.text, missing.text
+    assert len(db.scalars(payments).all()) == 2
+
+
+def test_installment_buyer_edits_belong_to_their_sale(seeded_db, seeded_client, headers):
+    """分期终止再售后，补录及更正买家按当次合约隔离，搜索、导出、客户汇总与经营分析一致。"""
+    import csv
+    import io
+    from app.customers.profiles.customer_detail import get_customer_detail
+    from app.customers.profiles.customer_ops.writes import create_customer
+    from app.operations.reports.analysis import customer_buyers
+
+    db, client = seeded_db, seeded_client
+    order = _order(db, order_type="HS", account_id=_account(db, "correct-resale-buyer").id)
+    _buy(db, order.id, "100")
+    first, wrong, latest = [create_customer(db, display_name=name, actor="pytest")
+                            for name in ("补录甲", "误录乙", "更正丙")]
+    db.commit()
+    _use_sale_transaction(client, db)
+
+    def edit(*changes):
+        parties = [{"order_id": order.id, "entity_type": "customer", "entity_id": person.id,
+                    "role": "BUYER", "operation": operation} for person, operation in changes]
+        response = client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers,
+                                json={"events": [], "parties": parties})
+        assert response.status_code == 200, response.text
+
+    def check(person, contract_id):
+        params = {"keyword": person.display_name}
+        row, = client.get("/api/installments", params=params, headers=headers).json()["items"]
+        assert row["id"] == contract_id and row["order"]["party_name"] == person.display_name
+        totals = client.get("/api/installments/totals", params=params, headers=headers).json()
+        assert totals["total_count"] == 1
+        assert Decimal(totals["total_remaining"]) == (0 if row["status"] == "CANCELLED" else 150)
+        content = client.get("/api/installments/export.csv", params=params, headers=headers).content
+        exported, = csv.DictReader(io.StringIO(content.decode("utf-8-sig")))
+        assert exported["合约号"] == row["inst_no"] and exported["还款客户"] == person.display_name
+        assert [i["id"] for i in get_customer_detail(db, person.id)["installments"]] == [contract_id]
+
+    old = _resale_contract(client, headers, order.id, TODAY).json()
+    edit((first, "add"))
+    check(first, old["id"])
+    _terminate(client, headers, old["id"], TODAY)
+    edit((wrong, "add"))
+    check(first, old["id"])
+    assert client.get("/api/installments", params={"keyword": wrong.display_name}, headers=headers).json()["total"] == 0
+    new = _resale_contract(client, headers, order.id, TODAY).json()
+    assert not new["order"]["party_customers"]
+    edit((wrong, "add"))
+    check(first, old["id"])
+    check(wrong, new["id"])
+    edit((wrong, "remove"), (latest, "add"))
+    check(latest, new["id"])
+    assert client.get("/api/installments", params={"keyword": wrong.display_name}, headers=headers).json()["total"] == 0
+    paid = client.post(f"/api/installments/{new['id']}/settle-early", headers={**headers, "Idempotency-Key": uuid4().hex},
+                       json={"paid_on": TODAY.isoformat(), "pool_id": 1})
+    assert paid.status_code == 200, paid.text
+    viewer = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
+    buyer, = customer_buyers(db, "成交买家", TODAY, TODAY, viewer)
+    assert buyer["customer_id"] == latest.id
+
+
+@pytest.mark.parametrize("full_sale", [False, True])
+@pytest.mark.parametrize("has_new_buyer", [False, True])
+def test_customer_analysis_follows_resale_after_installment(seeded_db, seeded_client, headers, full_sale, has_new_buyer):
+    """经营分析按最后有效售出归属成交买家，终止分期客户不再入成交或误记复购。"""
+    from app.operations.reports.analysis import customer_buyers
+
+    db, client = seeded_db, seeded_client
+    order = _order(db, order_type="HS", account_id=_account(db, "buyer-report").id)
+    _buy(db, order.id, "100")
+    db.commit()
+    _use_sale_transaction(client, db)
+    first = _resale_contract(client, headers, order.id, TODAY, "终止甲", "13900000001")
+    assert first.status_code == 201, first.text
+    _terminate(client, headers, first.json()["id"], TODAY)
+    if full_sale:
+        payload = {"amount": "200", "occurred_on": TODAY.isoformat(), "pool_id": 1}
+        if has_new_buyer:
+            payload["customer_input"] = {"display_name": "新买家乙", "role": "BUYER"}
+        second = client.post(f"/api/orders/{order.id}/stock-sale",
+                             headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
+        assert second.status_code == 201, second.text
+    else:
+        second = _resale_contract(client, headers, order.id, TODAY, "新买家乙" if has_new_buyer else None,
+                                  "13900000002" if has_new_buyer else None)
+        assert second.status_code == 201, second.text
+        paid = client.post(f"/api/installments/{second.json()['id']}/settle-early",
+                           headers={**headers, "Idempotency-Key": uuid4().hex},
+                           json={"paid_on": TODAY.isoformat(), "pool_id": 1})
+        assert paid.status_code == 200, paid.text
+    viewer = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
+    buyers = customer_buyers(db, "成交买家", TODAY, TODAY, viewer)
+    assert [row["name"] for row in buyers] == (["新买家乙"] if has_new_buyer else [])
+    if full_sale:
+        first_sale = db.scalar(select(OrderEvent).where(
+            OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL",
+        ).order_by(OrderEvent.id))
+        first_sale.is_posted = False
+        db.commit()
+        assert customer_buyers(db, "成交买家", TODAY, TODAY, viewer) == buyers
+    if not has_new_buyer:
+        # 同一客户可明确再次关联，重复执行补关联不会重复记一笔成交。
+        previous = db.scalar(select(Customer.id).where(Customer.display_name == "终止甲"))
+        for _ in range(2):
+            linked = client.post(f"/api/orders/{order.id}/customer-roles", headers=headers,
+                                 json={"customer_id": previous, "role": "BUYER"})
+            assert linked.status_code == 200, linked.text
+        buyer, = customer_buyers(db, "成交买家", TODAY, TODAY, viewer)
+        assert buyer["customer_id"] == previous and buyer["count"] == 1
+        assert not customer_buyers(db, "期内复购", TODAY, TODAY, viewer)
+        other = _order(db, order_type="HS", account_id=_account(db, "repeat-buyer").id)
+        _buy(db, other.id, "100")
+        db.commit()
+        repeated = client.post(f"/api/orders/{other.id}/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex},
+                               json={"amount": "200", "occurred_on": TODAY.isoformat(), "pool_id": 1,
+                                     "customer_input": {"role": "BUYER", "display_name": "终止甲",
+                                                        "resolution": {"action": "USE", "record_id": previous}}})
+        assert repeated.status_code == 201, repeated.text
+        buyer, = customer_buyers(db, "期内复购", TODAY, TODAY, viewer)
+        assert buyer["customer_id"] == previous and buyer["count"] == 2

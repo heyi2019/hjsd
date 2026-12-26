@@ -181,7 +181,7 @@ def _load_installment_items(
                 "order_no": order_no_by_id.get(item.order_id),
                 "contract_type": item.contract_type,
                 "status": item.status,
-                "display_status": installment_display_status(item.status, is_overdue=overdue_periods > 0),
+                "display_status": installment_display_status(item, is_overdue=overdue_periods > 0),
                 "principal": to_money(item.principal),
                 "total_receivable": receivable,
                 "paid_amount": paid,

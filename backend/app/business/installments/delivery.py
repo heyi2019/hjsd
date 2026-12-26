@@ -20,7 +20,7 @@ from app.core.time import now_second
 from app.shared.operation_operators import upsert_operation_operators
 from app.business.shared.installment_dates import validate_delivery_date
 from ._shared import _merge_form_extra, get_installment
-from .reconciliation import reconcile_for_settlement
+from .reconciliation import reconcile_installment
 
 
 def delivery_event_for_update(session: Session, installment: Installment) -> OrderEvent:
@@ -71,7 +71,7 @@ def deliver(
                 details={"inst_no": installment.inst_no, "status": installment.status},
             )
         validate_delivery_date(session, installment, delivered_on, now_second().date())
-        reconcile_for_settlement(session, installment, require_collected=True)
+        reconcile_installment(session, installment, require_collected=True)
         if not note and not proof_files:
             raise Validation(
                 "交付必须记录换绑凭证", code=ErrorCode.DELIVERY_CONDITION_UNMET,

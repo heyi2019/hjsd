@@ -95,6 +95,8 @@ def _load_installments(db: Session, order_ids: list[int]) -> dict:
         item.order_id: item
         for item in db.execute(
             select(Installment.order_id, Installment.principal, Installment.paid_amount,
+                   Installment.down_payment, Installment.per_period, Installment.final_period_adjustment,
+                   Installment.waived_amount,
                    Installment.periods, Installment.status, Installment.created_at, Installment.inst_no,
                    overdue_contract_condition(date.today()).label("is_overdue"))
             .where(Installment.order_id.in_(order_ids))

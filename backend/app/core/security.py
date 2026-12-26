@@ -507,7 +507,9 @@ class CurrentUser:
     def can_view_order_allocation(self) -> bool:
         return self.has(PERM_ORDER_ALLOCATION_READ) and self.has(PERM_ORDER_READ)
 
-    def can_change_action(self, category: str) -> bool:
+    def can_change_action(self, category: str, *, source: str | None = None) -> bool:
+        if source == "INSTALLMENT" and category == "REFUND":
+            return self.has(PERM_INSTALLMENT_CANCEL) and self.has_any((PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST))
         if category in ("CANCEL", "REFUND"):
             return self.has(PERM_ORDER_CANCEL)
         return category != "SELL" or self.has(PERM_ORDER_SALE)

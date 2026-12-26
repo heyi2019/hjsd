@@ -493,6 +493,72 @@ def _shift_edit(client, headers, order, target):
     })
 
 
+@pytest.mark.parametrize(("cancel_permission", "posting", "allowed"), [
+    (None, "order.event.post", False),
+    ("order.cancel", "order.event.post", False),
+    ("installment.cancel", None, False),
+    ("installment.cancel", "order.event.post", True),
+    ("installment.cancel", "finance.order.event.post", True),
+])
+def test_installment_refund_amount_and_operator_require_installment_cancel(
+    seeded_db, seeded_client, headers, monkeypatch, cancel_permission, posting, allowed,
+):
+    """分期退款金额、操作人和资金明细的编辑资格须同时有分期取消及过账权限。"""
+    from app.core.security import CurrentUser
+    from app.finance.cashflow.reads.order_details import list_details
+    from app.settings.auth.session import get_current_user
+
+    db, client = seeded_db, seeded_client
+    order, contract, day, post = _installment_date_case(db, client, headers)
+    post(f"{contract.id}/payments", paid_on=day(3).isoformat(), pool_id=1, amount="50")
+    post(f"{contract.id}/cancel", cancelled_on=day(5).isoformat(), reason="终止",
+         refund_pool_id=1, refund_amount="50", operator_user_ids=[1])
+    db.commit()
+    flow = db.scalar(select(Cashflow).where(Cashflow.source_id == contract.inst_no, Cashflow.category == "REFUND"))
+    grants = {"order.update", "order.read", "installment.read", "finance.read"}
+    grants.update(code for code in (cancel_permission, posting) if code)
+    actor = CurrentUser(id=1, username="operator", owner_scope="ALL", pool_ids=frozenset({1}),
+                        legacy_grants=False, permissions=frozenset(grants))
+    monkeypatch.setitem(client.app.dependency_overrides, get_current_user, lambda: actor)
+    row = next(r for r in list_details(db, order.id, actor, scope="all") if r["flow_no"] == flow.flow_no)
+    operator = client.put(f"/api/installments/{contract.id}/operation-operators/CANCEL", headers=headers,
+                          json={"operator_user_ids": [2], "expected_operator_user_ids": [1]})
+    assert operator.status_code == (200 if allowed else 403), operator.text
+    db.commit()
+    change = client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [], "cashflows": [{"flow_no": flow.flow_no, "amount": "40", "expected": {"amount": "50.00"}}],
+    })
+    assert change.status_code == (200 if allowed else 403), change.text
+    assert row["amount_only"] is allowed
+    db.refresh(flow)
+    assert (flow.amount, flow.operator_user_ids) == ((40, [2]) if allowed else (50, [1]))
+
+
+@pytest.mark.parametrize("operator_ids", [None, []])
+def test_receipt_operator_cannot_be_cleared_in_order_edit(seeded_db, seeded_client, headers, operator_ids):
+    """订单更正分期收款不得清空操作人，空值也不能绕过原值校验覆盖他人更新。"""
+    db, client = seeded_db, seeded_client
+    order, contract, day, post = _installment_date_case(db, client, headers)
+    received = post(f"{contract.id}/payments", paid_on=day(3).isoformat(), pool_id=1, amount="50", operator_user_ids=[1])
+    payment, = [op for op in received["installment"]["operation_operators"] if op["flow_no"]]
+    db.commit()
+    key = payment["operation_key"]
+    result = client.put(f"/api/installments/{contract.id}/operation-operators/{key}", headers=headers,
+                        json={"operator_user_ids": [2], "expected_operator_user_ids": [1]})
+    assert result.status_code == 200, result.text
+    db.commit()
+    expected = {"amount": "50.00"} if operator_ids is None else {"operator_user_ids": [2]}
+    change = client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [], "cashflows": [{"flow_no": payment["flow_no"], "operator_user_ids": operator_ids, "expected": expected}],
+    })
+    assert change.status_code == 422, change.text
+    db.rollback()
+    flow = db.scalar(select(Cashflow).where(Cashflow.flow_no == payment["flow_no"]))
+    item, = client.get("/api/installments", headers=headers, params={"order_id": order.id}).json()["items"]
+    op, = [row for row in item["operation_operators"] if row["operation_key"] == key]
+    assert flow.operator_user_ids == op["operator_user_ids"] == [2]
+
+
 @pytest.mark.parametrize(("entry", "offset", "message"), [
     ("child", 1, "售出"), ("child", 6, "收款"), ("child", 7, "减免"), ("child", 13, "今天"),
     ("parent", -4, "逾期"), ("parent", 4, "今天"), ("parent", -2, "减免"),

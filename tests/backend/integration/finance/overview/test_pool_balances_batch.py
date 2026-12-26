@@ -495,7 +495,8 @@ def test_overview_configured_period_and_open_differences(seeded_client, seeded_d
 
 
 def test_installment_occupied_tracks_cash_invested_per_order(seeded_client, seeded_db, headers, viewer_headers, monkeypatch):
-    """分期逐单核算未回本投入，排除在库、已结束、未来回款和其他订单的超额回款。"""
+    """分期逐单核算未回本投入，排除押金及冲销、在库、已结束、未来回款和其他订单的超额回款。"""
+    from integration.shared.historical_reversal import historical_reversal
     from app.business.installments.creation.create import create_installment
     from app.business.installments.repayments.pay import pay
     from app.domain.trade_models.account import Account
@@ -528,6 +529,18 @@ def test_installment_occupied_tracks_cash_invested_per_order(seeded_client, seed
     pay(seeded_db, first.id, amount="350", paid_on=TODAY, actor="pytest", pool_id=pool.id, period_no=0)
     data = summary()
     assert (data["available"], data["installment_occupied"], data["total_funds"]) == ("-800.00", "800.00", "0.00")
+    # 押金来源、押金属性任一命中即排除原流水及其冲销。普通收入和冲销按实际方向计入。
+    for source, attribute, expected in (
+        ("DEPOSIT", "OTHER_INCOME", "800.00"),
+        ("MANUAL", "DEPOSIT", "800.00"),
+        ("MANUAL", "OTHER_INCOME", "700.00"),
+    ):
+        flow = create_cashflow(seeded_db, pool_id=pool.id, order_id=order.id, occurred_on=TODAY, direction="IN",
+                               accounting_attribute=attribute, category="OTHER", amount="100", actor="pytest")
+        flow.source_type = source
+        assert summary()["installment_occupied"] == expected
+        historical_reversal(seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="历史冲销")
+        assert summary()["installment_occupied"] == "800.00"
     assert seeded_client.get("/api/finance/overview", headers=viewer_headers).json()["installment_occupied"] == "0.00"
     other, second = contract("occupied-second", "100")
     seeded_db.get(Account, other.account_id).inventory_status = "OUT_OF_STOCK"

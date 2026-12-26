@@ -14,6 +14,7 @@ from app.shared.operation_operators import upsert_operation_operators
 from app.domain.enums import AuditAction, ScheduleStatus
 from app.domain.trade_models.installment import InstallmentSchedule
 from .._shared import SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _restore_when_overdue_cleared, configured_reason, get_installment
+from ..reconciliation import reconcile_installment
 
 def extend_schedule(
     session: Session,
@@ -54,6 +55,7 @@ def extend_schedule(
         raise Validation("该期没有剩余应收，不可延期", details={"period_no": period_no})
     if new_due_on <= schedule.due_on:
         raise Validation("延期后的到期日必须晚于原到期日", details={"field": "new_due_on"})
+    reconcile_installment(session, installment)
     original_due_on = schedule.due_on
     schedule.due_on = new_due_on
     if schedule.period_no == 1:

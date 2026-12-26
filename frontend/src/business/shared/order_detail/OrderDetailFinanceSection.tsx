@@ -100,7 +100,9 @@ export function OrderDetailFinanceSection({
       created_at: !details ? undefined : <DateField aria-label={`编辑创建时间 ${row.flow_no}`} showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm"
         allowClear={false} value={time ? dayjs(time) : null} onChange={date => { if (date) change({ occurred_at: date.format("YYYY-MM-DDTHH:mm:ss") }); }} />,
       operator: !details ? undefined : <EmployeeSelectControl aria-label={`编辑操作人 ${row.flow_no}`} mode="multiple" placeholder={original.operator || "选择操作人"} employees={employees}
-        value={changes?.operator_user_ids ?? original.operator_user_ids} onChange={ids => change({ operator_user_ids: ids })} />,
+        value={changes?.operator_user_ids ?? original.operator_user_ids} onChange={ids => {
+          if (row.category !== "INSTALLMENT_PAYMENT" || ids.length) change({ operator_user_ids: ids });
+        }} />,
       note: details ? <>
         <Input aria-label={`编辑收支备注 ${row.flow_no}`} value={note} aria-invalid={invalidNote} status={invalidNote ? "error" : undefined}
           onChange={input => change({ note: input.target.value })} />

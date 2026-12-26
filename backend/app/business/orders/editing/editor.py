@@ -80,9 +80,8 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
         if fields and (item.expected is None or not fields <= item.expected.keys()):
             raise Validation("执行记录的并发检查字段不完整")
     for item in payload.cashflows:
-        fields = {field for field in ("amount", "pool_id", "occurred_at", "operator_user_ids") if getattr(item, field) is not None}
-        if "note" in item.model_fields_set:
-            fields.add("note")
+        fields = {field for field in ("amount", "pool_id", "occurred_at") if getattr(item, field) is not None}
+        fields.update(item.model_fields_set & {"operator_user_ids", "note"})
         if not fields <= item.expected.keys():
             raise Validation("资金明细的并发检查字段不完整")
 

@@ -31,7 +31,7 @@ from app.domain.trade_models.installment import Installment
 
 from app.settings.field_definitions.pools import require_pool_id
 from .pay import pay
-from ..reconciliation import reconcile_for_settlement
+from ..reconciliation import reconcile_installment
 from app.business.shared.installment_dates import latest_payment_date, validate_closure_date
 
 from .._shared import _merge_form_extra, configured_reason, get_installment, prepare_overdue_action
@@ -72,7 +72,7 @@ def settle_early(
             raise Validation("确认追偿结清没有新增收款流水")
         if installment.status != "DEFAULTED" or pool_id is not None:
             raise Validation("仅已收齐的违约合约可确认追偿结清")
-        reconcile_for_settlement(session, installment, require_collected=True)
+        reconcile_installment(session, installment, require_collected=True)
         installment.status = transition(INSTALLMENT_TRANSITIONS, installment.status, "CONFIRM_RECOVERY", entity="分期合约")
         installment.updated_by = actor
     else:
@@ -91,7 +91,7 @@ def settle_early(
             )
         # pay() 会刷新同一合约；先在当前事务中写入表单值，避免刷新覆盖待保存的修改。
         session.flush()
-        schedules = reconcile_for_settlement(session, installment, require_collected=False)
+        schedules = reconcile_installment(session, installment)
         rows = [row for row in schedules if row.received_amount + row.waived_amount < row.due_amount]
         if not rows:
             raise Validation("合约没有剩余应收，不能重复提前结清")
@@ -133,6 +133,7 @@ def settle_early(
         after={
             **({"form_extra": checked} if checked else {}),
             "action": "CONFIRM_RECOVERY" if confirm_recovery else "SETTLE_EARLY",
+            **({"pool_id": pool_id} if not confirm_recovery else {}),
             "paid_on": paid_on.isoformat(), "note": note,
             "paid_total": str(to_money(installment.paid_amount)),
             "status": installment.status,
@@ -175,6 +176,7 @@ def mark_default(
             code=ErrorCode.ORDER_STATUS_CONFLICT,
             details={"inst_no": installment.inst_no, "status": installment.status},
         )
+    reconcile_installment(session, installment)
     installment.status = transition(
         INSTALLMENT_TRANSITIONS,
         installment.status,

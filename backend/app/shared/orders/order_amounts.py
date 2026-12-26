@@ -26,13 +26,14 @@ from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import and_, case, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core.security import CurrentUser, PERM_DEPOSIT_UPDATE, PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST
 from app.core.money import to_money, to_money_or_zero
 from app.domain.cashflow_attributes import COST_ATTRIBUTES_BY_ORDER_TYPE
 from app.domain.enums import (
     AccountingAttribute,
+    CashflowSourceType,
     Direction,
     EventType,
 )
@@ -53,7 +54,7 @@ def is_initial_order_cost(order: Order, flow: Cashflow) -> bool:
 
 def can_correct_linked_amount(flow: Cashflow, user: CurrentUser) -> bool:
     """详情只提供金额更正，保存时另行核验来源、原值及可用额度。"""
-    if flow.source_type in {"INSTALLMENT", "ORDER_EVENT"} and not user.can_change_action(flow.category):
+    if flow.source_type in {"INSTALLMENT", "ORDER_EVENT"} and not user.can_change_action(flow.category, source=flow.source_type):
         return False
     if not flow.source_id or flow.deleted_at or flow.ledger_type != "BUSINESS":
         return False
@@ -64,6 +65,24 @@ def can_correct_linked_amount(flow: Cashflow, user: CurrentUser) -> bool:
         return (user.has_any((PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST))
                 and (flow.category, flow.direction) in {("INSTALLMENT_PAYMENT", "IN"), ("REFUND", "OUT")})
     return flow.source_type == "ORDER_EVENT" and flow.category == "CANCEL" and user.has(PERM_ORDER_EVENT_POST)
+
+
+def _is_deposit_flow(flow):
+    return or_(
+        flow.source_type.is_not_distinct_from(CashflowSourceType.DEPOSIT.value),
+        flow.accounting_attribute.is_not_distinct_from(AccountingAttribute.DEPOSIT.value),
+    )
+
+
+def non_deposit_cashflow_filter():
+    """在途成本和分期占用排除押金及其历史冲销。订单利润仍按实际收支计算。"""
+    # 冲销行的来源和属性均为 REVERSAL，只在此分支查原流水。缺原凭证时仍计入。
+    original = aliased(Cashflow)
+    reversed_deposit = case((
+        Cashflow.source_type == CashflowSourceType.REVERSAL.value,
+        select(_is_deposit_flow(original)).where(original.flow_no == Cashflow.source_id).scalar_subquery(),
+    ), else_=False)
+    return and_(~_is_deposit_flow(Cashflow), reversed_deposit.is_not(True))
 
 
 def business_cashflow_filter():

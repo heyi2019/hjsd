@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.business.profit_allocation.notifications import notify_seller_to_allocate
 from app.business.profit_allocation.rules import assign_sale_rule
+from app.business.shared.installment_sale_dates import validate_full_resale
 from app.core.errors import PermissionDenied
 from app.core.security import CurrentUser, PERM_ORDER_CANCEL, PERM_ORDER_SALE
 from app.core.time import now_second
@@ -128,6 +129,8 @@ def post_event(
         allow_unbound_import=historical_import and order.account_id is None,
     )
 
+    if event_type == EventType.SELL.value and not installment_sale:
+        validate_full_resale(session, order.id, occurred_on)
     if offset is not None and occurred_on < offset.occurred_on:
         raise Validation("退款日期不能早于原交易")
     if event_type == EventType.DELIVER.value:
@@ -235,6 +238,8 @@ def post_event(
             "amount": str(funding.amount),
             "pool_id": event.pool_id,
             "flow_no": flow.flow_no if flow is not None else None,
+            **({"customer_ids": [field_context["sale_customer_link"]] if field_context.get("sale_customer_link") else []}
+               if event_type == EventType.SELL.value and not installment_sale else {}),
             **({"historical_sale_at": historical_sale_at.isoformat()} if historical_sale_at else {}),
         },
         reason=reason,

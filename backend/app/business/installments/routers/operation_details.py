@@ -15,6 +15,7 @@ from app.domain.foundation import AuditLog, Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
 from app.shared.user_identity import actor_display_names
+from .operation_access import filter_settlement_access, without_mirrored_fields
 
 _AUDIT_ONLY = {
     "INSTALLMENT_RESELL": "RESELL",
@@ -39,6 +40,8 @@ def _restore_audited_actions(item: InstallmentOut, audits: list[AuditLog]) -> No
     historical = []
     current_resale = next((row for row in item.dispositions if row.action == "RESELL"), None)
     for log in reversed(audits):
+        if log.action == "INSTALLMENT_PAYMENT":
+            continue  # 收款本身由流水还原，审计只用于识别本次结清包含的流水。
         if log.action == "ORDER_UPDATE":
             if is_settlement_reopen(log):
                 for key in ("SETTLE", "CONFIRM_RECOVERY"):
@@ -114,27 +117,24 @@ def _restore_audited_actions(item: InstallmentOut, audits: list[AuditLog]) -> No
     item.operation_operators = sorted([*reversed(historical), *item.operation_operators], key=lambda op: op.occurred_at)
 
 
-def without_mirrored_fields(snapshot: dict | None, fields: dict | None) -> dict | None:
-    """合约保留的最近一次值不能重复导出，也不能绕过逐笔流水权限。"""
-    if not snapshot or not fields:
-        return snapshot
-    return {key: value for key, value in snapshot.items() if key not in fields or fields[key] != value} or None
-
-
 def populate_operation_details(db: Session, items: list[InstallmentOut], user: CurrentUser) -> None:
     if not items:
         return
     numbers = [item.inst_no for item in items]
     audits = defaultdict(list)
+    actions = [*_ACTIONS, "ORDER_UPDATE"]
+    if not user.is_admin:
+        actions.append("INSTALLMENT_PAYMENT")
     logs = db.scalars(select(AuditLog).where(
         AuditLog.entity_type == "installment", AuditLog.entity_id.in_(numbers),
-        AuditLog.action.in_((*_ACTIONS, "ORDER_UPDATE")),
+        AuditLog.action.in_(actions),
     ).order_by(AuditLog.id)).all()
     for log in logs:
         audits[log.entity_id].append(log)
     names = actor_display_names(db, [log.actor for logs in audits.values() for log in logs
                                     if log.action in _AUDIT_ONLY or log.action == "INSTALLMENT_EARLY_SETTLE"])
     flows = defaultdict(list)
+    receipt_pools = defaultdict(dict)
     receipts = defaultdict(list)
     contracts = {(item.inst_no, item.order_id): item for item in items}
     for flow, pool_name, reversed_flow in db.execute(select(
@@ -144,6 +144,8 @@ def populate_operation_details(db: Session, items: list[InstallmentOut], user: C
         Cashflow.category.in_(("INSTALLMENT_PAYMENT", "REFUND")),
     )):
         key = flow.flow_no if flow.category == "INSTALLMENT_PAYMENT" else "CANCEL"
+        if key != "CANCEL":
+            receipt_pools[flow.source_id, flow.order_id][flow.flow_no] = flow.pool_id
         flows[flow.source_id, flow.order_id, key].append((flow, pool_name, reversed_flow))
         if not user.can_see_pool(flow.pool_id):
             contract = contracts.get((flow.source_id, flow.order_id))
@@ -168,7 +170,9 @@ def populate_operation_details(db: Session, items: list[InstallmentOut], user: C
                     historical_action=True, operator_user_ids=flow.operator_user_ids or [],
                     occurred_at=business_timestamp(flow.occurred_on, flow.created_at),
                 ))
-        _restore_audited_actions(item, audits[item.inst_no])
+        logs = audits[item.inst_no]
+        _restore_audited_actions(item, logs)
+        filter_settlement_access(item, logs, user, receipt_pools[item.inst_no, item.order_id])
         hidden = set()
         for op in item.operation_operators:
             if op.audit_actor:

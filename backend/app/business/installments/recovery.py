@@ -35,6 +35,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 
 from app.business.shared.installment_dates import validate_recovery_date, validate_recovery_overdue
 from ._shared import MissingInstallmentOrder, _merge_form_extra, get_installment, prepare_overdue_action
+from .reconciliation import reconcile_installment
 from app.shared.orders.installment_amounts import total_receivable
 from app.business.inventory.identity import check_inventory_return
 from app.business.inventory.account_create import create_account
@@ -96,6 +97,7 @@ def recover_account(
     if existing is not None:
         raise Conflict("该分期合约已登记回收")
     validate_recovery_overdue(session, installment, occurred_on)
+    reconcile_installment(session, installment)
     # 原库存保留已售状态，回收形成独立的库存和订单，避免重售改写原账。
     transition(ACCOUNT_TRANSITIONS, account.status, "RECOVER", entity="账号")
     check_inventory_return(session, account)

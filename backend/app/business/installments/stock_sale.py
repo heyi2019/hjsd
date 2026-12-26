@@ -30,6 +30,7 @@ def execute_stock_sale(db: Session, payload: StockSaleIn, user: CurrentUser) -> 
                                   delivery_form_extra=payload.delivery_form_extra, user=user)
     field_context = sale_form_context(db, payload.customer_input, payload.delivery_form_extra)
     field_context.update({
+        "sale_customer_link": buyer_id,
         "business_proof_images": len(payload.business_proof_images or []) or None,
         "proof_images": len(payload.proof_images or []) or None,
         "pool_id": payload.pool_id, "down_payment": payload.down_payment, "service_fee": payload.service_fee,

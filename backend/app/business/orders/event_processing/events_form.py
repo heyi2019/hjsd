@@ -10,9 +10,10 @@ from app.core.errors import Validation
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.enums import EventType, OrderType
 from app.domain.parties import OrderCustomerRole
-from app.domain.trade_models.order import Order
+from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.forms.form_field_rules import validate_compensation_required, validate_form_extra
 from app.shared.options.option_snapshots import option_label_maps
+from app.shared.orders.installment_customers import cancelled_installment_condition
 
 from app.business.orders.event_processing.sale_snapshot import apply_sale_snapshot
 
@@ -102,9 +103,20 @@ def _build_event_form_extra(
             form_extra = {key: value for key, value in form_extra.items() if key not in proof_keys}
         role = "CONSIGNOR" if order.order_type == OrderType.DG.value else "BUYER"
         context["payment_method"] = sale_mode
-        context["sale_customer_link"] = session.scalar(select(OrderCustomerRole.id).where(
+        # 同单再次出库不能拿前一次的买家通过必填校验。先按本次售出所选客户核对真实关联。
+        link = select(OrderCustomerRole.id).where(
             OrderCustomerRole.order_id == order.id, OrderCustomerRole.role == role,
-        ).limit(1))
+        )
+        if role == "BUYER":
+            buyer_id = context.get("sale_customer_link")
+            if buyer_id is not None:
+                link = link.where(OrderCustomerRole.customer_id == buyer_id)
+            else:
+                prior_sale = select(OrderEvent.id).where(
+                    OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True),
+                ).exists()
+                link = link.where(~prior_sale, ~cancelled_installment_condition(order.id))
+        context["sale_customer_link"] = session.scalar(link.limit(1))
     event_form_extra = (
         validate_form_extra(
             session, order_type_code=scope, values=form_extra,

@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import PermissionDenied
 from app.core.security import (
+    PERM_INSTALLMENT_READ, PERM_ORDER_UPDATE,
     PERM_LEAD_CREATE, PERM_LEAD_UPDATE, PERM_LEAD_CLOSE, PERM_LEAD_CONVERT,
     PERM_STUDIO_CREATE, PERM_STUDIO_UPDATE, PERM_DEPOSIT_POST, PERM_DEPOSIT_UPDATE,
     PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_DEPOSIT_RELEASE, PERM_DEPOSIT_LOSS, PERM_INVENTORY_SALE, PERM_ORDER_EVENT_POST,
@@ -56,7 +57,9 @@ def _check_delegated_write(db: Session, actor: CurrentUser, user_id: int, *, res
 @router.get("/options", response_model=list[EmployeeOption])
 def list_employee_options(actor: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> list[EmployeeOption]:
     """只提供业务、资金、报表或需求经办所需的在职员工选项。"""
-    if not (actor.has(PERM_PAYROLL_READ) and actor.has(PERM_PAYROLL_READ_ALL)) and not actor.has_any((PERM_ORDER_CREATE, PERM_REPORT_READ, PERM_LEAD_CREATE, PERM_LEAD_UPDATE,
+    installment_editor = actor.has(PERM_ORDER_UPDATE) and actor.has(PERM_INSTALLMENT_READ)
+    payroll_reader = actor.has(PERM_PAYROLL_READ) and actor.has(PERM_PAYROLL_READ_ALL)
+    if not installment_editor and not payroll_reader and not actor.has_any((PERM_ORDER_CREATE, PERM_REPORT_READ, PERM_LEAD_CREATE, PERM_LEAD_UPDATE,
                           PERM_LEAD_CLOSE, PERM_LEAD_CONVERT, PERM_STUDIO_CREATE, PERM_STUDIO_UPDATE,
                           "studio.invest", "studio.withdraw", PERM_DEPOSIT_POST, PERM_DEPOSIT_UPDATE, PERM_DEPOSIT_RELEASE, PERM_DEPOSIT_LOSS,
                           PERM_INVENTORY_SALE, PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST, PERM_TRANSFER_POST,

@@ -1,7 +1,7 @@
 """business.orders.router_outputs.list_payload：订单列表摘要装配。"""
 from __future__ import annotations
 
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, PERM_INSTALLMENT_READ
 from app.business.orders.router_outputs.list_preload import ListBatch, load_list_batch
 from app.business.orders.router_outputs.output_labels import _elapsed_label, _form_responsible_label, _selected_operator_label
 from app.business.profit_allocation.candidates import operation_operator_ids
@@ -48,7 +48,7 @@ def _operator_labels(order: Order, batch: ListBatch, events: list, sale_event) -
     return sale_operator, operation_operator
 
 
-def _order_summary(order: Order, batch: ListBatch) -> dict:
+def _order_summary(order: Order, batch: ListBatch, *, show_installment: bool) -> dict:
     """按单行订单装配列表摘要字段。"""
     account = batch.accounts_by_id.get(order.account_id)
     snapshot = order.account_snapshot or {}
@@ -57,11 +57,13 @@ def _order_summary(order: Order, batch: ListBatch) -> dict:
         snapshot.get("extra_values"), order.option_label_snapshot, has_account=account is not None,
     )
     events = batch.events_by_order.get(order.id, [])
-    installment = batch.installments.get(order.id)
+    # 未授权时仍按真实合约判断利润与分润，不能返回合约详情或含编号的取消提示。
+    contract = batch.installments.get(order.id)
+    installment = contract if show_installment else None
     amounts = batch.amount_summaries[order.id]
     profit_rules = batch.basis.rules
     block_reason = allocation_block_reason(
-        order.status, installment.status if installment else None,
+        order.status, contract.status if contract else None,
         final_with_profit=bool(
             (batch.basis.sale_dates or {}).get(order.id) and batch.basis.profits.get(order.id)
         ),
@@ -71,7 +73,7 @@ def _order_summary(order: Order, batch: ListBatch) -> dict:
     sale_at = (
         sale_timestamp(sale_event)
         if sale_event
-        else installment.created_at if installment else None
+        else contract.created_at if contract else None
     )
     sale_operator, operation_operator = _operator_labels(order, batch, events, sale_event)
     inventory_entry_at = account.inventory_entry_at if account else None
@@ -145,7 +147,7 @@ def _order_summary(order: Order, batch: ListBatch) -> dict:
             order.status, installment.status if installment else None, installment.inst_no if installment else None,
         ),
         "installment_display_status": installment_display_status(
-            installment.status, is_overdue=installment.is_overdue,
+            installment, is_overdue=installment.is_overdue,
         ) if installment else None,
         "allocation_status": _allocation_status(order, batch, installment, block_reason),
         "profit_allocation_allowed": block_reason is None,
@@ -161,4 +163,5 @@ def order_list_payload(
     if not orders:
         return []
     batch = load_list_batch(db, orders, accounts=accounts, allocations=allocations, user=user)
-    return [_order_summary(order, batch) for order in orders]
+    show_installment = user is None or user.has(PERM_INSTALLMENT_READ)
+    return [_order_summary(order, batch, show_installment=show_installment) for order in orders]

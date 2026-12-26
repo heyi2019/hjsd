@@ -16,6 +16,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from .personnel_performance import personnel_performance
 from app.shared.orders.order_filters import order_id_in
+from app.shared.orders.installment_customers import sale_customer_query
 from .._shared import ZERO, _month_key, analysis_group_value, _validate_date_range, cashflow_totals_by_order, period_order_query
 
 Dimension = Literal["game", "channel", "customer", "efficiency", "stock", "age", "risk", "ranking", "performance"]
@@ -61,8 +62,7 @@ def _inventory(orders, dimension):
 
 def _buyer_groups(session, ids):
     buyers = defaultdict(set)
-    for order_id, customer_id in session.execute(select(OrderCustomerRole.order_id, OrderCustomerRole.customer_id)
-            .where(order_id_in(OrderCustomerRole.order_id, ids), OrderCustomerRole.role.in_(["BUYER", "INSTALLMENT_CUSTOMER"]))):
+    for order_id, customer_id in session.execute(sale_customer_query().where(order_id_in(OrderCustomerRole.order_id, ids))):
         buyers[order_id].add(customer_id)
     frequency = Counter(buyer for group in buyers.values() for buyer in group if len(group) == 1)
     groups = {}

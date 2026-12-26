@@ -56,7 +56,7 @@ function SaleCustomerNotice({ consignment }: { consignment: boolean }) {
   if (!link?.is_active || link.is_custom || !(link.required || isConditionActive(link.required_when, values))) return null;
   return <Alert type="info" showIcon message={consignment
     ? "售出前须关联委托方。订单已关联委托方时无需重复选择。"
-    : "售出前须关联买家。订单已关联买家时无需重复选择。"} />;
+    : "售出前须关联买家。首次售出可沿用订单已有买家，回库再售时请重新选择本次买家。"} />;
 }
 
 interface InventorySaleModalProps {

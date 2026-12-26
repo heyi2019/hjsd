@@ -5,6 +5,7 @@ from sqlalchemy import select
 
 from app.domain.enums import InstallmentStatus
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.shared.orders.installment_amounts import RemainingReceivableLike, total_receivable
 
 
 COLLECTIBLE_STATUSES = (
@@ -23,7 +24,11 @@ def period_is_overdue(schedule, as_of: date):
     return (schedule.due_on < as_of) & (schedule.received_amount + schedule.waived_amount < schedule.due_amount)
 
 
-def installment_display_status(status: str, *, is_overdue: bool) -> str:
+def installment_display_status(item: RemainingReceivableLike, *, is_overdue: bool) -> str:
+    """展示态不改变违约合约的筛选、追偿确认及利润核算条件。"""
+    status = item.status
+    if status == InstallmentStatus.DEFAULTED.value and item.paid_amount >= total_receivable(item):
+        return "RECOVERY_PENDING"
     if status in COLLECTIBLE_STATUSES:
         return "OVERDUE" if is_overdue else "ACTIVE"
     return status

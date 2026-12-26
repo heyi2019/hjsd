@@ -1,4 +1,4 @@
-"""在结清或交付前，对锁定的合约、期次和有效收款做一致性核对。"""
+"""分期收款及处置前，对锁定的合约、期次和有效收款做一致性核对。"""
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -11,8 +11,8 @@ from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.shared.orders.installment_amounts import total_receivable
 
 
-def reconcile_for_settlement(
-    session: Session, item: Installment, *, require_collected: bool,
+def reconcile_installment(
+    session: Session, item: Installment, *, require_collected: bool = False,
 ) -> list[InstallmentSchedule]:
     """只读核对，不根据旧快照补收、修账或重建缺失的计划。调用方先锁订单和合约。"""
     rows = list(session.scalars(select(InstallmentSchedule).where(

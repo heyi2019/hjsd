@@ -27,6 +27,7 @@ from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.business.shared.installment_dates import validate_sale_date
 from .._shared import _restore_when_overdue_cleared, get_installment
+from ..reconciliation import reconcile_installment
 from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
 
 
@@ -95,6 +96,9 @@ def pay(
             },
         )
 
+    # 首付随新建计划同事务生成，提前结清在逐期入账前已整单核对一次。
+    if validate_form_fields:
+        reconcile_installment(session, installment)
     schedule = _pick_schedule(session, installment, period_no)
     outstanding = (
         to_money(schedule.due_amount)

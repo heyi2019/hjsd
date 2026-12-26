@@ -19,6 +19,7 @@ from app.domain.enums import AuditAction, InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.installment import InstallmentSchedule
 from app.business.shared.installment_dates import validate_sale_date
 from .._shared import SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _restore_when_overdue_cleared, configured_reason, get_installment
+from ..reconciliation import reconcile_installment
 from app.shared.orders.installment_amounts import total_receivable
 
 def waive_schedule(
@@ -68,6 +69,7 @@ def waive_schedule(
             code=ErrorCode.PAYMENT_EXCEEDS_RECEIVABLE,
             details={"period_no": period_no, "outstanding": str(outstanding)},
         )
+    reconcile_installment(session, installment)
     before_waived = to_money(schedule.waived_amount)
     schedule.waived_amount = before_waived + money
     if to_money(schedule.received_amount) + to_money(schedule.waived_amount) >= to_money(

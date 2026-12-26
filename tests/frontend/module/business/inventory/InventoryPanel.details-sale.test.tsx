@@ -219,7 +219,7 @@ it("售出时带出默认资金账户", async () => {
   vi.mocked(poolsApi.list).mockResolvedValue([{ id: 8, code: "DEFAULT", name: "默认账户", status: "ACTIVE", is_default: true }]);
   renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
   await waitFor(() => expect(screen.getByLabelText("资金账户").closest(".ant-select")).toHaveTextContent("默认账户"));
-  expect(await screen.findByText(/售出前须关联买家/)).toBeVisible();
+  expect(await screen.findByText(/售出前须关联买家.*回库再售时请重新选择本次买家/)).toBeVisible();
 });
 
 it.each(["资金账户", "人员"])("售出%s加载失败可重试且保留已填金额", async (resource) => {

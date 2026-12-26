@@ -151,12 +151,14 @@ def _check_cashflow_edit(
     payment = flow.source_type == "INSTALLMENT" and flow.category == "INSTALLMENT_PAYMENT"
     fields = item.model_fields_set & {"occurred_at", "operator_user_ids"}
     refund = flow.source_type == "ORDER_EVENT" and flow.category == "CANCEL"
-    if flow.source_type in {"INSTALLMENT", "ORDER_EVENT"} and not user.can_change_action(flow.category):
+    if flow.source_type in {"INSTALLMENT", "ORDER_EVENT"} and not user.can_change_action(flow.category, source=flow.source_type):
         raise PermissionDenied("无权更正售出或退款记录")
     if not can_correct_linked_amount(flow, user) and not user.has(PERM_ORDER_EVENT_POST):
         raise PermissionDenied("无权修改资金流水")
     if flow.source_type == "MANUAL" and not user.has(PERM_FINANCE_READ):
         raise PermissionDenied("无权修改手工资金流水")
+    if payment and "operator_user_ids" in fields and not item.operator_user_ids:
+        raise Validation("分期收款至少保留一名操作人", details={"field": "operator_user_ids"})
     if amount_changed and item.amount <= 0:
         raise Validation("资金流水金额必须大于零")
     if flow.source_type in {"DEPOSIT", "INSTALLMENT"} and not payment:

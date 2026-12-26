@@ -47,7 +47,8 @@ def apply_sale_details(
     if (customer_input or delivery_form_extra) and not user.has(PERM_ORDER_UPDATE):
         raise PermissionDenied("当前角色无权更新订单参与方或交付资料")
     if customer_input:
-        order = get_order(db, order_id, user)
+        # 售出还会写订单，先取得与售出事件相同的锁，避免新增买家后再升级外键锁。
+        order = get_order(db, order_id, user, for_update=True)
         expected_role = "CONSIGNOR" if order.order_type == CONSIGNMENT_ORDER_TYPE else "BUYER"
         if customer_input.role != expected_role:
             raise Validation("售出客户角色与订单业务类型不匹配")

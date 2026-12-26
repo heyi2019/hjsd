@@ -783,6 +783,7 @@ describe("OrderDetail", () => {
     const fee = { ...buy, id: 2, flow_no: "ZC00428", note: "", amount: "15.00", amount_only: true, editable_details: true };
     const linked = ["INSTALLMENT_PAYMENT", "REFUND", "CANCEL", "DEPOSIT_HOLD", "DEPOSIT_RELEASE"].map((category, i) => ({
       ...fee, editable_details: i === 0, id: i + 3, flow_no: "FLOW" + i, category, direction: i === 0 || i === 4 ? "IN" : "OUT",
+      operator_user_ids: i === 0 ? [1] : [],
     }));
     const restricted = { ...buy, id: 8, flow_no: "ZC00439", note: "受限买入" };
     vi.mocked(orderCashflowsApi.listDetails).mockResolvedValue(orderCashflowDetails([buy, fee, ...linked, restricted]));
@@ -809,6 +810,10 @@ describe("OrderDetail", () => {
       });
       expect(Boolean(screen.queryByLabelText("编辑创建时间 " + original.flow_no))).toBe(original.editable_details);
     }
+    const receipt = screen.getByRole("combobox", { name: "编辑操作人 FLOW0" }).closest(".ant-select")!;
+    const beforeClear = onOrderEdit.mock.calls.length;
+    await userEvent.click(receipt.querySelector(".ant-select-selection-item-remove")!);
+    expect(onOrderEdit).toHaveBeenCalledTimes(beforeClear);
     for (const original of [buy, fee, linked[0]]) {
       expect(screen.getByLabelText("编辑收支备注 " + original.flow_no)).toBeInTheDocument();
       expect(screen.getByRole("combobox", { name: "编辑操作人 " + original.flow_no })).toBeInTheDocument();

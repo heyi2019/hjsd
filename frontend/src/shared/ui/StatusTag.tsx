@@ -1,6 +1,7 @@
 /** 状态标签：颜色只做辅助，语义由文案与图标承载（a11y 要求）。 */
 import { Tag } from "antd";
 import { statusColor } from "../lib/format";
+import { INSTALLMENT_STATUS_LABEL } from "../lib/labels";
 import { lookupOptionLabel } from "../lib/option-label-index";
 import { useSyncExternalStore } from "react";
 import { getOptionSetsCache, subscribeOptionLabels } from "../lib/optionSetsStore";
@@ -23,6 +24,7 @@ const LABELS: Record<string, string> = {
   SETTLED: "已结清",
   DELIVERED: "已交付",
   DEFAULTED: "违约",
+  RECOVERY_PENDING: INSTALLMENT_STATUS_LABEL.RECOVERY_PENDING,
   OPEN: "未结算",
   PARTIALLY_SETTLED: "部分结算",
   PAID: "已付",

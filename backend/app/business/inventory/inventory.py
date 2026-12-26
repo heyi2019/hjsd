@@ -6,15 +6,15 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import Date, case, cast, exists, func, literal, or_, select
-from sqlalchemy.orm import Session, aliased, defer
+from sqlalchemy.orm import Session, defer
 
 from app.core.money import to_money
 from app.core.like_pattern import like_contains
 from app.core.security import PERM_FINANCE_READ, CurrentUser
 from app.shared.orders.party_search import order_party_keyword_conditions
 from app.shared.orders.amount_scope import complete_amount_scope
+from app.shared.orders.order_amounts import non_deposit_cashflow_filter
 from app.shared.scope import visible_pool_ids
-from app.domain.enums import AccountingAttribute, CashflowSourceType
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
@@ -227,27 +227,13 @@ def _cost_pools(user: CurrentUser | None):
     return [] if user and not user.is_admin and not user.has(PERM_FINANCE_READ) else visible_pool_ids(user)
 
 
-def _is_deposit_flow(flow):
-    return or_(
-        flow.source_type.is_not_distinct_from(CashflowSourceType.DEPOSIT.value),
-        flow.accounting_attribute.is_not_distinct_from(AccountingAttribute.DEPOSIT.value),
-    )
-
-
 def _transit_cost_query(pool_ids):
     """在库订单全部日期的有效支出减收入。押金独立统计，交付、退回、取消和损失均不进入在途成本。"""
-    # 历史冲销的来源和属性均为 REVERSAL。只在冲销分支按唯一流水号查原属性，缺原凭证时仍计入。
-    original = aliased(Cashflow)
-    reversed_deposit = case((
-        Cashflow.source_type == CashflowSourceType.REVERSAL.value,
-        select(_is_deposit_flow(original)).where(original.flow_no == Cashflow.source_id).scalar_subquery(),
-    ), else_=False)
     signed_amount = case((Cashflow.direction == "OUT", Cashflow.amount), else_=-Cashflow.amount)
     query = select(func.coalesce(func.sum(signed_amount), 0).label("cost")).where(
         Cashflow.order_id.is_not(None),
         Cashflow.deleted_at.is_(None),
-        ~_is_deposit_flow(Cashflow),
-        reversed_deposit.is_not(True),
+        non_deposit_cashflow_filter(),
     )
     return query.where(Cashflow.pool_id.in_(pool_ids)) if pool_ids is not None else query
 

@@ -19,7 +19,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow, Reconciliation
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
-from app.shared.orders.order_amounts import business_cashflow_filter
+from app.shared.orders.order_amounts import business_cashflow_filter, non_deposit_cashflow_filter
 from app.shared.scope import owner_scope_filter, visible_pool_ids
 from app.shared.business_period import business_period, period_start_day
 from app.finance.overview.balances import account_totals_query, deposit_totals_query, pool_balance_from_row
@@ -44,7 +44,8 @@ def _installment_orders_query(
             Account.inventory_status.is_distinct_from(InventoryStatus.IN_STOCK.value),
             Cashflow.deleted_at.is_(None),
             Cashflow.occurred_on <= cutoff,
-            Cashflow.source_type.notin_((CashflowSourceType.DEPOSIT.value, CashflowSourceType.TRANSFER.value)),
+            Cashflow.source_type != CashflowSourceType.TRANSFER.value,
+            non_deposit_cashflow_filter(),
         )
         .group_by(Order.id)
     )

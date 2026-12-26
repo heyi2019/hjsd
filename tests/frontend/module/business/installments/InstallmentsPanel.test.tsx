@@ -16,6 +16,7 @@ import { installmentsApi } from "@/shared/api/installments.api";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
+import * as session from "@/shared/state/session";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { pageResponse } from "@fixtures/shared/api/api-responses";
@@ -258,6 +259,37 @@ describe("InstallmentsPanel：分期合约", () => {
     await userEvent.click(within(error).getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(screen.queryByText(/员工目录加载失败/)).not.toBeInTheDocument());
     expect(installmentListFixture).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { grants: [], flow: false, editable: false },
+    { grants: ["order.event.post", "order.cancel"], flow: true, editable: false },
+    { grants: ["installment.cancel"], flow: false, editable: false },
+    { grants: ["finance.order.event.post", "installment.cancel"], flow: true, editable: true },
+  ])("分期操作人按订单更新和终止过账权限分别开放 $grants", async ({ grants, flow, editable }) => {
+    const permissions = new Set(["order.update", "installment.read", ...grants]);
+    const useSession = session.useSession;
+    const spy = vi.spyOn(session, "useSession").mockImplementation(() => ({
+      ...useSession(), can: permission => permissions.has(permission),
+    }));
+    try {
+      const operation = { operator_user_ids: [1], occurred_at: "2026-10-01T10:00:00" };
+      installmentListFixture.mockResolvedValue(withBackendActions([{
+        ...installments[0], operation_operators: [
+          { ...operation, operation_key: "CREATE" },
+          { ...operation, operation_key: "CANCEL", ...(flow ? { direction: "OUT" as const, flow_no: "ZC12345" } : {}) },
+        ],
+      }]));
+      renderLight(<InstallmentsPanel />, { user: "admin" });
+      const row = (await screen.findByText("HS0001-INS01")).closest("tr") as HTMLElement;
+      await userEvent.click(row.querySelector(".ant-table-row-expand-icon") as HTMLElement);
+      const create = await screen.findByRole("combobox", { name: "编辑建单操作人" });
+      await waitFor(() => expect(create).toBeEnabled());
+      expect(employeesApi.list).toHaveBeenCalled();
+      expect(Boolean(screen.queryByRole("combobox", { name: "编辑终止操作人" }))).toBe(editable);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("没有订单更新权限时，动作操作人只读", async () => {

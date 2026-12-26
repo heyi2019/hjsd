@@ -229,6 +229,52 @@ class TestInstallmentsApi:
         )
         assert payment.status_code == 404
 
+    @pytest.mark.parametrize(("extra", "allowed"), [
+        (["order.event.post"], False), (["installment.cancel"], False),
+        (["finance.order.event.post", "installment.cancel"], True),
+    ])
+    def test_zero_refund_operator_requires_cancel_and_post(self, seeded_client, seeded_db, headers, monkeypatch, extra, allowed):
+        """零退款终止虽无流水，修改操作人仍须分期取消和过账权限。"""
+        from app.settings.auth.session import get_current_user
+
+        order = _order(seeded_db)
+        contract = _contract(seeded_db, order.id)
+        base = f"/api/installments/{contract.id}"
+        cancelled = seeded_client.post(base + "/cancel", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+            "cancelled_on": TODAY.isoformat(), "reason": "终止分期", "refund_amount": "0", "operator_user_ids": [1],
+        })
+        assert cancelled.status_code == 200, cancelled.text
+        seeded_db.commit()
+        user = CurrentUser(id=1, username="operator", owner_scope="ALL", legacy_grants=False,
+                           permissions=frozenset({"order.update", "installment.read", *extra}))
+        monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: user)
+        result = seeded_client.put(base + "/operation-operators/CANCEL", headers=headers,
+                                   json={"operator_user_ids": [2], "expected_operator_user_ids": [1]})
+        assert result.status_code == (200 if allowed else 403), result.text
+
+    def test_installment_editor_can_select_active_employees(self, seeded_client, seeded_db, headers, monkeypatch):
+        """有分期查看和订单修改权限时可选择员工并更正建单操作人，单独的权限不能取员工选项。"""
+        from app.settings.auth.session import get_current_user
+
+        order = _order(seeded_db)
+        contract = _contract(seeded_db, order.id)
+        seeded_db.commit()
+        for grants in ({"order.update"}, {"installment.read"}, {"order.update", "installment.read"}):
+            user = CurrentUser(id=1, username="operator", owner_scope="ALL", legacy_grants=False,
+                               permissions=frozenset(grants))
+            monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: user)
+            options = seeded_client.get("/api/users/options", headers=headers)
+            result = seeded_client.put(f"/api/installments/{contract.id}/operation-operators/CREATE",
+                                       headers=headers, json={"operator_user_ids": [2]})
+            if len(grants) == 1:
+                assert options.status_code == 403, options.text
+                assert result.status_code == 403, result.text
+                continue
+            assert options.status_code == 200 and any(row["id"] == 2 for row in options.json()), options.text
+            assert result.status_code == 200, result.text
+            action = next(op for op in result.json()["operation_operators"] if op["operation_key"] == "CREATE")
+            assert action["operator_user_ids"] == [2]
+
     def test_pending_list_preserves_order_and_updated_creation_operators(self, seeded_client, seeded_db, headers):
         order = _order(seeded_db, order_type="TH", trade_date=PAST)
         contract = _contract(seeded_db, order.id, first_due_on=TODAY, note="分期备注")

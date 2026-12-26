@@ -222,6 +222,27 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(row).toHaveTextContent("售出金额 ¥12,000.00");
     expect(row).toHaveTextContent("分期已收 ¥3,000.00");
   });
+  it("手机订单无权查看分期时隐藏已收栏，有权查看时保留零元", async () => {
+    renderLight(<H5OrdersList
+      rows={[
+        { ...order3, status: "INSTALLMENT", installment_paid: null, installment_display_status: null },
+        { ...order3, id: 8, order_no: "HS0008", status: "INSTALLMENT", installment_paid: "0.00" },
+      ]}
+      columns={[{ dataIndex: "order_no" }]} loading={false} error={false} page={1} pageSize={10} total={2}
+      onPageChange={() => {}} onOpen={() => {}}
+    />);
+    expect(await screen.findByRole("button", { name: /HS-2026-0003/ })).not.toHaveTextContent("分期已收");
+    expect(screen.getByRole("button", { name: /HS0008/ })).toHaveTextContent("分期已收 ¥0.00");
+  });
+  it("手机订单追偿收齐后显示待确认结清，不能显示为普通违约或已结清", async () => {
+    renderLight(<H5OrdersList
+      rows={[{ ...order3, status: "INSTALLMENT", installment_status: "DEFAULTED", installment_display_status: "RECOVERY_PENDING" }]}
+      columns={[{ dataIndex: "order_no" }]} loading={false} error={false} page={1} pageSize={10} total={1}
+      onPageChange={() => {}} onOpen={() => {}}
+    />);
+    expect(await screen.findByLabelText("合约状态：待确认结清")).toBeVisible();
+    expect(screen.getByRole("button", { name: /HS-2026-0003/ })).not.toHaveTextContent(/违约|已结清|RECOVERY_PENDING/);
+  });
   it.each(["ACTIVE", "SETTLED", "CLOSED"] as const)("手机查看 %s 分期订单摘要中的订单号与售出金额", async (status) => {
     renderLight(<H5OrdersList
       rows={[{ ...order3, status: "INSTALLMENT", installment_display_status: status }]}

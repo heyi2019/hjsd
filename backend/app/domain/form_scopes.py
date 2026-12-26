@@ -79,7 +79,7 @@ FORM_SCOPES: list[FormScope] = [
     FormScope("INSTSETTLE", "提前结清", GROUP_INSTALLMENT),
     FormScope("INSTDEFAULT", "违约登记", GROUP_INSTALLMENT),
     FormScope("INSTWAIVE", "减免", GROUP_INSTALLMENT),
-    FormScope("INSTEXTEND", "展期", GROUP_INSTALLMENT),
+    FormScope("INSTEXTEND", "延期", GROUP_INSTALLMENT),
     # -- 资金 --
     FormScope("FUNDDEPOSIT", "押金占用", GROUP_FUND),
     FormScope("FUNDTRANSFER", "资金划转", GROUP_FUND),

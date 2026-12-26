@@ -101,6 +101,7 @@ describe("InstallmentsPanel：分期合约", () => {
     installmentListFixture.mockResolvedValueOnce(withBackendActions([{
       ...installments[0], periods: 20, principal: "1100.00", total_receivable: "1100.00",
       paid_amount: "100.00", remaining_receivable: "1000.00",
+      overdue_days: 35, overdue_remaining: "69.70",
       next_payment: { period_no: 1, due_on: schedules[1].due_on, remaining_amount: "50.00", is_overdue: true },
       schedules: schedules.map(s => ({
         ...s, status: [1, 2].includes(s.period_no) ? "OVERDUE" : s.status,
@@ -109,6 +110,8 @@ describe("InstallmentsPanel：分期合约", () => {
     }]));
     const panel = renderLight(view(0), { user: "admin" });
     expect((await screen.findByText("第1期逾期未收")).parentElement).toHaveTextContent("50.00");
+    expect(screen.getByText("累计逾期未收").parentElement).toHaveTextContent("69.70");
+    expect(screen.getByText("逾期天数").parentElement).toHaveTextContent("35 天");
     await userEvent.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
     const drawer = await screen.findByRole("dialog", { name: "合约详情" });
     expect(within(drawer).getByRole("heading", { name: "合约详情" })).toBeVisible();

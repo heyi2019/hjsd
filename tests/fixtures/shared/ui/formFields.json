@@ -591,7 +591,7 @@
   {"order_type_code": "INSTWAIVE", "field_key": "waived_on", "label": "减免日期", "field_type": "DATE", "required": true, "section": "FINANCE"},
   {"order_type_code": "INSTWAIVE", "field_key": "reason", "label": "减免原因", "field_type": "TEXT", "required": true, "section": "EXTRA"},
   {"order_type_code": "INSTEXTEND", "field_key": "new_due_on", "label": "新到期日", "field_type": "DATE", "required": true, "section": "EXTRA"},
-  {"order_type_code": "INSTEXTEND", "field_key": "reason", "label": "展期原因", "field_type": "TEXT", "required": true, "section": "EXTRA"},
+  {"order_type_code": "INSTEXTEND", "field_key": "reason", "label": "延期原因", "field_type": "TEXT", "required": true, "section": "EXTRA"},
   {"order_type_code": "FUNDDEPOSIT", "field_key": "pool_id", "label": "资金池", "field_type": "SELECT", "required": true, "section": "FINANCE"},
   {"order_type_code": "FUNDDEPOSIT", "field_key": "counterparty_id", "label": "对手方 ID", "field_type": "TEXT", "section": "FINANCE"},
   {"order_type_code": "FUNDDEPOSIT", "field_key": "source_order_id", "label": "来源订单 ID", "field_type": "TEXT", "section": "FINANCE"},

@@ -375,18 +375,25 @@ for (const mobile of [false, true]) {
     test("核对期次减免余额、展期日期和结清明细", { tag: "@mock-ui" }, async ({ page }) => {
       await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
       const waive = await openBusinessAction(page, mobile, uiOrders, "减免");
+      if (!mobile) {
+        const summary = page.locator(".contract-overdue-summary").first();
+        await expect(summary).toContainText("逾期 12 天");
+        await expect(summary).toContainText("累计逾期未收");
+        await expect(summary).toContainText("200.00");
+        expect(await summary.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      }
       await waive.getByLabel("减免金额").fill("199.99");
       await expect(waive.getByText(/减免后仍需收 ¥0.01/)).toBeVisible();
       await waive.getByLabel("减免金额").fill("200.01");
       await expect(waive.getByText("减免金额不能超过 ¥200.00")).toBeVisible();
 
       await page.goto("about:blank");
-      const extend = await openBusinessAction(page, mobile, uiOrders, "展期");
+      const extend = await openBusinessAction(page, mobile, uiOrders, "延期");
       const date = extend.getByLabel("新到期日");
       await date.click();
       await date.fill("2026-10-18");
       await date.press("Enter");
-      await expect(extend.getByText("展期后仍逾期", { exact: true })).toBeVisible();
+      await expect(extend.getByText("延期后仍逾期", { exact: true })).toBeVisible();
       await date.click();
       await expect(page.locator('td[title="2026-10-17"]:visible')).toHaveClass(/cell-disabled/);
 

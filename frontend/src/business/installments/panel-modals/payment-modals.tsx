@@ -206,8 +206,8 @@ export function ExtendModal({ controller }: { controller: ContractTableControlle
     <InstallmentActionModal
       title={
         extendTarget
-          ? `期次展期 · ${periodLabel(extendTarget.period_no)}`
-          : "期次展期"
+          ? `延期 · ${periodLabel(extendTarget.period_no)}`
+          : "延期"
       }
       open={Boolean(extendTarget)}
       onCancel={() => setExtendTarget(null)}
@@ -217,7 +217,7 @@ export function ExtendModal({ controller }: { controller: ContractTableControlle
       onFinish={submitExtend}
       write={write}
       permission="installment.extend"
-      submitLabel="确认展期"
+      submitLabel="确认延期"
       employees={employees}
       employeeDirectory={controller}
       intro={
@@ -230,7 +230,7 @@ export function ExtendModal({ controller }: { controller: ContractTableControlle
       <CfgItem
         name="new_due_on"
         label="新到期日"
-        extra={originalDue && newDue > originalDue && newDue < today() ? "展期后仍逾期" : undefined}
+        extra={originalDue && newDue > originalDue && newDue < today() ? "延期后仍逾期" : undefined}
         rules={[{ required: true, message: "请选择新到期日" }, {
           async validator(_, value) {
             if (originalDue && value && value <= originalDue) throw new Error("新到期日必须晚于原到期日");
@@ -241,7 +241,7 @@ export function ExtendModal({ controller }: { controller: ContractTableControlle
       >
         <DateField disabledDate={date => Boolean(originalDue && date.format("YYYY-MM-DD") <= originalDue)} />
       </CfgItem>
-      <CfgItem name="reason" label="展期原因" rules={[{ required: true, message: "请填写展期原因" }]}>
+      <CfgItem name="reason" label="延期原因" rules={[{ required: true, message: "请填写延期原因" }]}>
         <Input.TextArea rows={2} />
       </CfgItem>
     </InstallmentActionModal>

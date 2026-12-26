@@ -438,7 +438,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   INSTALLMENT_OVERDUE: "标记逾期",
   INSTALLMENT_DEFAULT: "登记违约",
   INSTALLMENT_WAIVE: "期次减免",
-  INSTALLMENT_EXTEND: "期次展期",
+  INSTALLMENT_EXTEND: "延期",
   INSTALLMENT_RECOVER: "回收账号",
   INSTALLMENT_RESELL: "回收转售",
   DELIVER_CREATE: "登记交付",
@@ -495,7 +495,7 @@ export const INSTALLMENT_OPERATION_LABEL: Record<string, string> = {
   SETTLE: "提前结清",
   DEFAULT: "登记违约",
   WAIVE: "减免",
-  EXTEND: "展期",
+  EXTEND: "延期",
 };
 
 /** 违约处置文案的回落值；词典加载后由选项词典接管（改造前即为这些文案）。 */

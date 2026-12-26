@@ -1,4 +1,4 @@
-"""分期期次展期。"""
+"""分期延期。"""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -29,10 +29,10 @@ def extend_schedule(
 ) -> InstallmentSchedule:
     """修改未收期次到期日，并通过审计保留原计划日期。"""
     context = {**(form_extra or {}), "new_due_on": new_due_on, "reason": reason, "period_no": period_no, "operator_user_ids": operator_user_ids}
-    text_reason = configured_reason(session, "INSTEXTEND", reason, context, "展期必须填写原因")
+    text_reason = configured_reason(session, "INSTEXTEND", reason, context, "延期必须填写原因")
     installment = get_installment(session, installment_id, user, for_update=True)
     if installment.status in SCHEDULE_CLOSED_STATUSES:
-        raise Validation("已结束的分期合约不能展期")
+        raise Validation("已结束的分期合约不能延期")
     _merge_form_extra(
         session, installment, scope="INSTEXTEND", values=form_extra,
         context={"new_due_on": new_due_on, "reason": reason, "period_no": period_no,
@@ -47,13 +47,13 @@ def extend_schedule(
     if schedule is None:
         raise NotFound(f"期次 {period_no} 不存在", details={"period_no": period_no})
     if to_money(schedule.received_amount) > 0:
-        raise Validation("已收期不可展期", details={"period_no": period_no})
+        raise Validation("已收期不可延期", details={"period_no": period_no})
     if schedule.status in {ScheduleStatus.PAID.value, ScheduleStatus.WAIVED.value}:
-        raise Validation("已完成期次不可展期", details={"period_no": period_no})
+        raise Validation("已完成期次不可延期", details={"period_no": period_no})
     if to_money(schedule.received_amount) + to_money(schedule.waived_amount) >= to_money(schedule.due_amount):
-        raise Validation("该期没有剩余应收，不可展期", details={"period_no": period_no})
+        raise Validation("该期没有剩余应收，不可延期", details={"period_no": period_no})
     if new_due_on <= schedule.due_on:
-        raise Validation("展期后的到期日必须晚于原到期日", details={"field": "new_due_on"})
+        raise Validation("延期后的到期日必须晚于原到期日", details={"field": "new_due_on"})
     original_due_on = schedule.due_on
     schedule.due_on = new_due_on
     if schedule.status == ScheduleStatus.OVERDUE.value and new_due_on >= date.today():

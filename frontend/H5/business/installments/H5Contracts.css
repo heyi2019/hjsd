@@ -32,7 +32,7 @@
     & dt { font: inherit; }
     & dd { color: var(--color-text-primary); font-size: var(--fs-subheadline); font-weight: 600; }
   }
-  & .h5-card-meta [data-field-key="overdue_remaining"] :is(dt, dd) { color: var(--color-error); }
+  & .h5-card-meta :is([data-field-key="overdue_remaining"], [data-field-key="overdue_total"]) :is(dt, dd) { color: var(--color-error); }
 
   /* 有进度时状态和箭头贴合标题，下面的金额与进度条可以使用整行。 */
   &:has(.contract-progress):has(.h5-card-button__heading) {

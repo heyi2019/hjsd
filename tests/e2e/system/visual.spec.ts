@@ -2986,6 +2986,7 @@ test.describe("UI visual baseline", () => {
           id: 1, order_id: 941, inst_no: "HS0001-INS01", status: "ACTIVE", display_status: "OVERDUE",
           order: { id: 941, order_no: "HS0001", order_type: "HS" },
           total_receivable: "100.00", paid_amount: "0.00", remaining_receivable: "100.00",
+          overdue_days: 12, overdue_remaining: "100.00",
           next_payment: { period_no: 1, due_on: "2026-10-01", remaining_amount: "100.00", is_overdue: true },
           operation_operators: [{ operation_key: "CREATE", operator_user_ids: [1, 2, 3], occurred_at: "2026-09-01T10:30:00" }],
           available_actions: ["pay"], dispositions: [], schedules: [{
@@ -3029,14 +3030,16 @@ test.describe("UI visual baseline", () => {
       await expect(menu.getByRole("separator")).toBeVisible();
       await expect(menu.getByRole("menuitem", { name: "终止分期并退款", exact: true })).toBeVisible();
       await actions.tap();
-      await expect(summary.locator("dt")).toHaveText(["合约号", "状态", "还款客户", "剩余应收", "逾期到期日", "第1期逾期未收"]);
+      await expect(summary.locator("dt")).toHaveText(["合约号", "状态", "还款客户", "剩余应收", "逾期到期日", "第1期逾期未收", "逾期天数", "累计逾期未收"]);
+      await expect(summary.locator('[data-field-key="overdue_days"] dd')).toContainText("12 天");
+      await expect(summary.locator('[data-field-key="overdue_total"] dd')).toContainText("100.00");
       await expect(summary.locator('[data-field-key="next_remaining"] dd')).toContainText("100.00");
       await expect(drawer.getByText("总应收", { exact: true })).toBeHidden();
       const scheduleStatus = detail.locator('.h5-contract-schedule [data-field-key="status"]');
       const overdue = scheduleStatus.getByText("逾期", { exact: true });
       await expect(overdue).toBeVisible();
       await expect(scheduleStatus.locator("dt")).toBeHidden();
-      const extension = detail.getByRole("button", { name: "展期", exact: true });
+      const extension = detail.getByRole("button", { name: "延期", exact: true });
       const operationDetails = detail.getByRole("table", { name: "动作明细", exact: true });
       await expect(detail.locator(".h5-contract-schedule .ant-pagination")).toHaveCount(0);
       await expect(operationDetails.getByRole("cell", { name: "建单", exact: true })).toBeVisible();
@@ -3139,7 +3142,7 @@ test.describe("UI visual baseline", () => {
       await expect(drawer).toBeHidden();
       await contract.tap();
       await extension.tap();
-      await expect(page.getByRole("dialog", { name: /展期/ })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: /延期/ })).toBeVisible();
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.evaluate(() => localStorage.setItem("heijin-theme-mode", "black"));
       await page.reload();

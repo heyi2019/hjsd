@@ -295,7 +295,7 @@ def seed_catalog(session: Session, *, actor: str = "system") -> None:
             session.add(OrderFormField(order_type_code=scope, field_key="pool_id", label="本次收款账户",
                 field_type="SELECT", required=True, is_active=True, locked=True, is_custom=False,
                 sort_order=10, section="FINANCE", created_by=actor, updated_by=actor))
-    for scope, label in (("INSTDEFAULT", "违约原因"), ("INSTWAIVE", "减免原因"), ("INSTEXTEND", "展期原因"), ("INSTCANCEL", "取消原因")):
+    for scope, label in (("INSTDEFAULT", "违约原因"), ("INSTWAIVE", "减免原因"), ("INSTEXTEND", "延期原因"), ("INSTCANCEL", "取消原因")):
         if (scope, "reason") not in existing_fields:
             session.add(OrderFormField(order_type_code=scope, field_key="reason", label=label,
                 field_type="TEXT", required=True, is_active=True, locked=True, is_custom=False,

@@ -113,7 +113,13 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       key: "remaining",
       align: "right",
       dataIndex: "remaining_receivable",
-      render: (value: string, row) => <span className={row.display_status === "OVERDUE" ? "contract-overdue" : undefined}><MoneyText value={value ?? "0.00"} /></span>,
+      render: (value: string, row) => <span className={row.display_status === "OVERDUE" ? "contract-overdue" : undefined}><MoneyText value={value ?? "0.00"} />
+        {row.overdue_days != null && row.overdue_remaining != null && (
+          <span className="contract-overdue-summary">
+            逾期 {row.overdue_days} 天<br />累计逾期未收 <MoneyText value={row.overdue_remaining} yuan />
+          </span>
+        )}
+      </span>,
     },
     { title: "状态", className: "contract-status", key: "status", dataIndex: "display_status", render: (status: string) =>
       <StatusTag status={status} color={status === "ACTIVE" ? "blue" : status === "OVERDUE" ? "red" : status === "DELIVERED" ? "default" : undefined} label={configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)} /> },
@@ -217,7 +223,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
               setExtendTarget(schedule);
             }}
           >
-            展期
+            延期
           </PermissionButton>
         </Space>
       ),

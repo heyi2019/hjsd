@@ -122,6 +122,8 @@ class InstallmentOut(BaseModel):
     bad_debt_amount: Decimal
     final_period_adjustment: Decimal = Decimal("0")
     is_overdue: bool = False
+    overdue_days: int | None = None
+    overdue_remaining: Decimal | None = None
     status: str
     operator: str | None = None
     delivered_on: date | None = None

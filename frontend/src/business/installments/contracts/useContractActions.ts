@@ -235,7 +235,7 @@ export function useContractActions(params: {
           operator_user_ids: values.operator_user_ids as number[] | undefined,
           form_extra: formExtraOrUndefined(values.form_extra),
         }, extendDraft.get(actionSession.current()).key);
-        success("期次展期已登记");
+        success("延期已登记");
         if (isCurrent()) {
           setExtendTarget(null);
           extendForm.resetFields();

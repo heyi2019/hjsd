@@ -25,6 +25,8 @@ export interface Installment {
   remaining_receivable: string;
   next_payment?: { period_no: number; due_on: string; remaining_amount: string; is_overdue: boolean } | null;
   is_overdue?: boolean;
+  overdue_days?: number | null;
+  overdue_remaining?: string | null;
   status: string;
   display_status: string;
   operator?: string | null;

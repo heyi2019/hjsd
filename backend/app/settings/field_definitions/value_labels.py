@@ -204,7 +204,7 @@ NESTED_VALUE_LABELS: dict[str, dict[str, str]] = {
         "INSTALLMENT_OVERDUE": "标记逾期",
         "INSTALLMENT_DEFAULT": "登记违约",
         "INSTALLMENT_WAIVE": "期次减免",
-        "INSTALLMENT_EXTEND": "期次展期",
+        "INSTALLMENT_EXTEND": "延期",
         "INSTALLMENT_RECOVER": "回收账号",
         "INSTALLMENT_RESELL": "回收转售",
         "DELIVER_CREATE": "登记交付",

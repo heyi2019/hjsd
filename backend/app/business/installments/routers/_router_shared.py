@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import Integer, any_, cast, select
@@ -92,16 +93,19 @@ def _installment_outputs(
     item_ids = [item.id for item in items]
     schedules: dict[int, list[ScheduleOut]] = {}
     dispositions_by_installment: dict[int, list] = {}
+    overdue_periods: dict[int, list[ScheduleOut]] = {}
     if include_details:
         schedule_rows, dispositions_by_installment = inst_queries.list_installment_export_details(db, item_ids)
         schedules = {
             item.id: [_schedule_output(row, item.status, as_of=today) for row in schedule_rows.get(item.id, ())]
             for item in items
         }
-        overdue_ids = {
-            item.id for item in items if item.status in COLLECTIBLE_STATUSES
-            and any(row.display_status == "OVERDUE" for row in schedules[item.id])
-        }
+        for item in items:
+            if item.status in COLLECTIBLE_STATUSES:
+                late = [row for row in schedules[item.id] if row.display_status == "OVERDUE"]
+                if late:
+                    overdue_periods[item.id] = late
+        overdue_ids = set(overdue_periods)
     else:
         overdue_ids = set(db.scalars(select(Installment.id).where(
             Installment.id.in_(item_ids), overdue_contract_condition(today),
@@ -130,6 +134,14 @@ def _installment_outputs(
             "revision": installment_revision(item, schedules.get(item.id, [])),
             "operator": creators.get(item.created_by, item.created_by),
             "is_overdue": item.id in overdue_ids,
+            "overdue_days": (
+                (today - min(row.due_on for row in overdue_periods[item.id])).days
+                if item.id in overdue_periods else None
+            ),
+            "overdue_remaining": (
+                sum((row.remaining_amount for row in overdue_periods[item.id]), Decimal("0.00"))
+                if item.id in overdue_periods else None
+            ),
             "order": order_context[item.order_id],
             "schedules": schedules.get(item.id, []),
             "dispositions": [DispositionOut.model_validate(row) for row in dispositions_by_installment.get(item.id, [])],

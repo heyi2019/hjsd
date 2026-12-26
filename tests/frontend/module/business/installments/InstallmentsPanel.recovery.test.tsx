@@ -261,21 +261,21 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await screen.findByText("HS0001-INS01");
       const expand = document.querySelector(".ant-table-row-expand-icon") as HTMLElement;
       await ui.click(expand);
-      const extendBtn = await screen.findByRole("button", { name: /展期/ });
+      const extendBtn = await screen.findByRole("button", { name: /延期/ });
       await ui.click(extendBtn);
-      const modal = openModal("期次展期");
-      expect(within(modal).getByText("期次展期 · 首付")).toBeVisible();
+      const modal = openModal("延期");
+      expect(within(modal).getByText("延期 · 首付")).toBeVisible();
       await ui.clear(within(modal).getByLabelText("新到期日"));
       await ui.type(within(modal).getByLabelText("新到期日"), "2026-11-30");
-      await ui.type(within(modal).getByLabelText("展期原因"), "客户申请");
-      await ui.click(within(modal).getByRole("button", { name: /确认展期/ }));
+      await ui.type(within(modal).getByLabelText("延期原因"), "客户申请");
+      await ui.click(within(modal).getByRole("button", { name: /确认延期/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.extendSchedule)).toHaveBeenCalledWith(
         1,
         0,
         expect.objectContaining({ new_due_on: "2026-11-30", reason: "客户申请" }),
         expect.any(String),
       ));
-      expect(successSpy).toHaveBeenCalledWith("期次展期已登记");
+      expect(successSpy).toHaveBeenCalledWith("延期已登记");
     });
     it("回收后不展示手动登记出售入口", async () => {
       installmentListFixture.mockResolvedValueOnce(withBackendActions([

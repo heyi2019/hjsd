@@ -4,7 +4,7 @@ import type { ModalOrders } from "./modal-orders";
 
 export const stockActions = ["建单", "库存详情", "寄售（上架）", "下架", "描述", "作图", "售出", "返点", "资金收支", "取消入库"] as const;
 export const ledgerActions = ["分润配置", "订单详情", "取消售出", "取消分期"] as const;
-export const contractActions = ["登记收款", "提前结清", "减免", "展期", "登记回收", "换绑交付", "终止分期并退款", "登记违约"] as const;
+export const contractActions = ["登记收款", "提前结清", "减免", "延期", "登记回收", "换绑交付", "终止分期并退款", "登记违约"] as const;
 export type Action = (typeof stockActions | typeof ledgerActions | typeof contractActions)[number];
 
 const button = (root: Page | Locator, name: string) => root.getByRole("button", { name, exact: true });
@@ -58,7 +58,7 @@ export async function openBusinessAction(page: Page, mobile: boolean, orders: Mo
     if (action === "订单详情") await click(button(page, "查看订单详情"));
   } else {
     const contract = action === "换绑交付" ? orders.settled.contract : orders.due.contract;
-    const period = action === "减免" || action === "展期";
+    const period = action === "减免" || action === "延期";
     await page.goto("/#/business/collections");
     if (mobile) {
       await button(page, contract).tap();

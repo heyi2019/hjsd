@@ -517,6 +517,7 @@
         ],
         "available_actions": ["pay", "recover", "cancel", "settle_early", "default"],
         "display_status": "OVERDUE",
+        "overdue_days": 12, "overdue_remaining": "200.00",
         "next_payment": {"period_no": 1, "due_on": "2026-10-17", "remaining_amount": "200.00", "is_overdue": true},
         "total_receivable": "200.00",
         "remaining_receivable": "200.00"

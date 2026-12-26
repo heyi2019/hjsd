@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from app.core.errors import Conflict, Validation
 from app.core.security import CurrentUser
+from app.business.installments.routers._router_shared import _installment_outputs
 from app.business.installments.queries import installment_totals, list_installments
 from app.domain.enums import (
     AuditAction,
@@ -71,6 +72,8 @@ class TestMarkOverdue:
             seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=today, period_no=1, actor="pytest",
         )
         assert schedule.status == ScheduleStatus.OVERDUE.value
+        summary, = _installment_outputs(seeded_db, [contract], include_details=True)
+        assert (summary.overdue_days, summary.overdue_remaining) == (5, Decimal("200.00"))
         assert contract.status == InstallmentStatus.OVERDUE.value
         _, schedule = inst_pay(
             seeded_db, contract.id, pool_id=1, amount=Decimal("200"), paid_on=today, period_no=1, actor="pytest",
@@ -86,6 +89,8 @@ class TestMarkOverdue:
             first_due_on=today - timedelta(days=45),
         )
         inst_overdue.mark_overdue(seeded_db, as_of=today)
+        summary, = _installment_outputs(seeded_db, [contract], include_details=True)
+        assert (summary.overdue_days, summary.overdue_remaining) == (45, Decimal("600.00"))
         first = inst_extend(
             seeded_db, contract.id, period_no=1, new_due_on=today - timedelta(days=10),
             actor="pytest", reason="部分展期",
@@ -99,11 +104,16 @@ class TestMarkOverdue:
         assert contract.status == InstallmentStatus.OVERDUE.value
         assert extended.status == ScheduleStatus.PENDING.value
         assert extended.due_on == today + timedelta(days=7)
+        summary, = _installment_outputs(seeded_db, [contract], include_details=True)
+        assert summary.overdue_days == (today - summary.next_payment.due_on).days
+        assert summary.overdue_remaining == Decimal("300.00")
         inst_extend(
             seeded_db, contract.id, period_no=2, new_due_on=today + timedelta(days=14),
             actor="pytest", reason="二期展期",
         )
         assert contract.status == InstallmentStatus.PENDING.value
+        summary, = _installment_outputs(seeded_db, [contract], include_details=True)
+        assert summary.overdue_days is summary.overdue_remaining is None
 
     def test_waiving_last_overdue_period_restores_unpaid_contract(self, seeded_db):
         today = date.today()

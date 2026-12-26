@@ -284,7 +284,7 @@
     {"code": "INSTSETTLE", "label": "提前结清", "group": "INSTALLMENT"},
     {"code": "INSTDEFAULT", "label": "违约登记", "group": "INSTALLMENT"},
     {"code": "INSTWAIVE", "label": "减免", "group": "INSTALLMENT"},
-    {"code": "INSTEXTEND", "label": "展期", "group": "INSTALLMENT"},
+    {"code": "INSTEXTEND", "label": "延期", "group": "INSTALLMENT"},
     {"code": "FUNDDEPOSIT", "label": "押金占用", "group": "FUND"},
     {"code": "FUNDTRANSFER", "label": "资金划转", "group": "FUND"},
     {"code": "FUNDRECON", "label": "对账", "group": "FUND"},

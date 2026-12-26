@@ -82,8 +82,8 @@ def test_missing_period_rejects_extension_and_waiver(seeded_db):
 @pytest.mark.parametrize(
     "received, status, message",
     [
-        ("0", ScheduleStatus.WAIVED.value, "已完成期次不可展期"),
-        ("1", ScheduleStatus.PENDING.value, "已收期不可展期"),
+        ("0", ScheduleStatus.WAIVED.value, "已完成期次不可延期"),
+        ("1", ScheduleStatus.PENDING.value, "已收期不可延期"),
     ],
 )
 def test_extend_rejects_completed_or_received_period(seeded_db, received, status, message):
@@ -107,7 +107,7 @@ def test_extend_rejects_completed_or_received_period(seeded_db, received, status
 def test_extend_rejects_earlier_due_on(seeded_db):
     order = _order(seeded_db, order_type="TH")
     contract = _contract(seeded_db, order.id, first_due_on=FUTURE)
-    with pytest.raises(Validation, match="展期后的到期日必须晚于原到期日"):
+    with pytest.raises(Validation, match="延期后的到期日必须晚于原到期日"):
         inst_extend(
             seeded_db,
             contract.id,

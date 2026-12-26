@@ -177,7 +177,7 @@ export const OPTION_SET_SEED: SeedOptionSet[] = [
     { value: "INSTALLMENT_OVERDUE", label: "标记逾期" },
     { value: "INSTALLMENT_DEFAULT", label: "登记违约" },
     { value: "INSTALLMENT_WAIVE", label: "期次减免" },
-    { value: "INSTALLMENT_EXTEND", label: "期次展期" },
+    { value: "INSTALLMENT_EXTEND", label: "延期" },
     { value: "INSTALLMENT_RECOVER", label: "回收账号" },
     { value: "INSTALLMENT_RESELL", label: "回收转售" },
     { value: "DELIVER_CREATE", label: "登记交付" },

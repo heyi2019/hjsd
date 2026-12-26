@@ -60,6 +60,11 @@ export function H5Contracts({ rows, columns, showProgress, contractActions: getC
   const overdueAmount = (period: number): ColumnType<Installment> => ({
     key: "overdue_remaining", title: overdueLabel(period), render: (_value, row) => <MoneyText value={row.next_payment?.remaining_amount} yuan emptyText="—" />,
   });
+  const overdueFields = (row: Installment): ColumnType<Installment>[] =>
+    row.overdue_days == null || row.overdue_remaining == null ? [] : [
+      { key: "overdue_days", title: "逾期天数", render: () => `${row.overdue_days} 天` },
+      { key: "overdue_total", title: "累计逾期未收", render: () => <MoneyText value={row.overdue_remaining} yuan /> },
+    ];
   const details = rows.find(row => row.id === selectedId);
   const openedContract = useRef<number | null>(null);
   useEffect(() => {
@@ -88,6 +93,7 @@ export function H5Contracts({ rows, columns, showProgress, contractActions: getC
       { key: "next_remaining", title: next.is_overdue ? overdueLabel(next.period_no) : "本期未收", render: () => <MoneyText value={next.remaining_amount} yuan emptyText="—" /> },
     );
   }
+  if (details && amounts.length) detailFields.push(...overdueFields(details));
   const otherFields = fields.filter(field => columnKey(field) !== "actions" && !summary.includes(field)).map(field => {
     if (columnKey(field) !== "order") return field;
     return { ...field, title: "订单号", render: (_value: unknown, contract: Installment) => {
@@ -109,7 +115,7 @@ export function H5Contracts({ rows, columns, showProgress, contractActions: getC
         heading={identity.length > 0 && <RecordFields fields={identity} row={row} index={index} />}
         status={statuses.length > 0 && <RecordFields fields={statuses} row={row} index={index} />}>
         {amounts.length > 0 ? <RecordFields className="h5-card-meta" row={row} index={index}
-          fields={row.next_payment?.is_overdue ? [...amounts, overdueAmount(row.next_payment.period_no)] : amounts} /> : !identity.length && "合约详情"}
+          fields={row.next_payment?.is_overdue ? [...amounts, overdueAmount(row.next_payment.period_no), ...overdueFields(row)] : amounts} /> : !identity.length && "合约详情"}
         {showProgress && <ContractProgress contract={row} emptyText={null} />}
       </H5CardButton>}
     </H5CardList>

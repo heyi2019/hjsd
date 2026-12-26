@@ -67,6 +67,12 @@
   padding-inline: 15px;
 }
 .contract-list .installment-contract-table { --ledger-cell-padding: clamp(6px, 4cqi - 34px, 15px); }
+.contract-list .contract-overdue-summary {
+  display: block;
+  font-size: var(--fs-footnote);
+  line-height: 1.5;
+  white-space: normal;
+}
 .contract-list .contract-overdue .ui-money { color: var(--ledger-red); }
 .contract-progress, .contract-actions {
   display: flex;

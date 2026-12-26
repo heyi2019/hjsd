@@ -97,6 +97,7 @@ def deliver_installment(
     )
     if replay is not None:
         return visible_replay(db, InstallmentOut.model_validate(replay), user)
+    check_installment_revision(db, installment_id, user, payload.expected_revision, delivery=payload)
     item = inst_delivery.deliver(
         db,
         installment_id,

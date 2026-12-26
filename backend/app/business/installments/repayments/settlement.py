@@ -8,7 +8,6 @@ from typing import Any
 from app.shared.forms.payment_proof import validate_payment_proof
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import (
     Conflict,
@@ -28,10 +27,11 @@ from app.domain.enums import (
     AuditAction,
     InstallmentStatus,
 )
-from app.domain.trade_models.installment import Installment, InstallmentSchedule
+from app.domain.trade_models.installment import Installment
 
 from app.settings.field_definitions.pools import require_pool_id
 from .pay import pay
+from ..reconciliation import reconcile_for_settlement
 from app.business.shared.installment_dates import latest_payment_date, validate_closure_date
 
 from .._shared import _merge_form_extra, configured_reason, get_installment, prepare_overdue_action
@@ -61,7 +61,7 @@ def settle_early(
     user: CurrentUser | None = None,
 ) -> Installment:
     """提前收清剩余应收，逐期生成分期收入资金明细并关闭未来计划。"""
-    installment = get_installment(session, installment_id, user, for_update=True)
+    installment = get_installment(session, installment_id, user, for_update=True, reopen_actor=actor)
     _validate_settlement_date(session, installment, paid_on)
     checked = _merge_form_extra(
         session, installment, scope="INSTSETTLE", values=form_extra,
@@ -72,13 +72,7 @@ def settle_early(
             raise Validation("确认追偿结清没有新增收款流水")
         if installment.status != "DEFAULTED" or pool_id is not None:
             raise Validation("仅已收齐的违约合约可确认追偿结清")
-        schedules = session.scalars(select(InstallmentSchedule).where(
-            InstallmentSchedule.installment_id == installment.id,
-        ).with_for_update()).all()
-        if (not schedules or installment.paid_amount != total_receivable(installment)
-                or any(p.received_amount + p.waived_amount != p.due_amount for p in schedules)
-                or sum(p.received_amount for p in schedules) != installment.paid_amount):
-            raise Validation("违约合约仍有未收款项或期次金额不一致")
+        reconcile_for_settlement(session, installment, require_collected=True)
         installment.status = transition(INSTALLMENT_TRANSITIONS, installment.status, "CONFIRM_RECOVERY", entity="分期合约")
         installment.updated_by = actor
     else:
@@ -97,15 +91,8 @@ def settle_early(
             )
         # pay() 会刷新同一合约；先在当前事务中写入表单值，避免刷新覆盖待保存的修改。
         session.flush()
-        rows = session.scalars(
-            select(InstallmentSchedule)
-            .where(
-                InstallmentSchedule.installment_id == installment.id,
-                InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount
-                < InstallmentSchedule.due_amount,
-            )
-            .order_by(InstallmentSchedule.period_no)
-        ).all()
+        schedules = reconcile_for_settlement(session, installment, require_collected=False)
+        rows = [row for row in schedules if row.received_amount + row.waived_amount < row.due_amount]
         if not rows:
             raise Validation("合约没有剩余应收，不能重复提前结清")
         pool_id = require_pool_id(pool_id)
@@ -115,13 +102,8 @@ def settle_early(
                 - to_money(row.received_amount)
                 - to_money(row.waived_amount)
             )
-            # 按当前实现走不到这里：上面的查询已用 `received + waived < due` 过滤，
-            # 三列都是 DECIMAL(18,2)，库上还有 ck_installment_schedules_settled_amount_within_due，
-            # 故 outstanding 恒 ≥ 0.01。保留它是为了防「循环内的陈旧读」——若 payable 的
-            # pay() 将来支持跨期顺延，前一期收款会把后一期补满，rows 里的 ORM 对象随之
-            # 变更，该期就不该再收；删掉换来的不是安全，而是那种场景下 pay(amount<=0)
-            # 抛 Validation、提前结清直接失败。要删请连这段注释一起删，别只删 if。
-            if outstanding <= 0:  # pragma: no cover - 见上，不可达分支
+            # 当前逐期收款不跨期。若前一笔已补齐本期，避免用过期的待收列表发起零元收款。
+            if outstanding <= 0:  # pragma: no cover
                 continue
             pay(
                 session,
@@ -139,6 +121,8 @@ def settle_early(
             )
             # 同一次结清的凭证只挂到首笔实际收款。
             proof_images = None
+        if installment.status != InstallmentStatus.SETTLED.value or installment.paid_amount != total_receivable(installment):
+            raise Validation("提前结清后仍有未收款项，请核对合约及期次")
     session.flush()
     record_audit(
         session,
@@ -179,8 +163,8 @@ def mark_default(
     """将逾期合约置为违约，保留未收计划供后续追偿。"""
     context = {**(form_extra or {}), "reason": reason, "operator_user_ids": operator_user_ids}
     text_reason = configured_reason(session, "INSTDEFAULT", reason, context, "违约处置必须填写原因")
-    installment = get_installment(session, installment_id, user, for_update=True)
-    _merge_form_extra(
+    installment = get_installment(session, installment_id, user, for_update=True, reopen_actor=actor)
+    checked = _merge_form_extra(
         session, installment, scope="INSTDEFAULT", values=form_extra,
         context={"reason": reason, "operator_user_ids": operator_user_ids},
     )
@@ -205,7 +189,7 @@ def mark_default(
         entity_type="installment",
         entity_id=installment.inst_no,
         actor=actor,
-        after={"status": installment.status},
+        after={"status": installment.status, **({"form_extra": checked} if checked else {})},
         reason=text_reason,
     )
     upsert_operation_operators(

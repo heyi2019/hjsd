@@ -10,7 +10,7 @@ from app.domain.trade_models.order import OrderEvent
 from app.shared.audit import record_audit
 from app.shared.options.option_snapshots import option_label_maps
 from .events import EventEdit
-from .installment_dates import sync_delivery_date
+from .installment_dates import sync_delivery_action
 from .schemas import ExecutionEditItem
 
 
@@ -141,10 +141,12 @@ def apply_event_edits(db: Session, changes: list[EventEdit], actor: str) -> None
         event.amount = item.amount
         if "note" in item.model_fields_set:
             event.note = item.note
+        if (event.event_type == "DELIVER" and event.is_posted
+                and (item.occurred_at is not None or item.operator_user_ids is not None)):
+            stamp = item.occurred_at.replace(tzinfo=None) if item.occurred_at is not None else None
+            sync_delivery_action(db, event, stamp, item.operator_user_ids, actor)
         if item.occurred_at is not None:
             occurred_at = item.occurred_at.replace(tzinfo=None)
-            if event.event_type == "DELIVER" and event.is_posted:
-                sync_delivery_date(db, event, occurred_at, actor)
             event.occurred_on = occurred_at.date()
             event.posted_at = occurred_at
             if sync_inventory_entry_time:

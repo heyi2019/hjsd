@@ -17,6 +17,7 @@ from app.domain.trade_models.installment import InstallmentSchedule
 from app.business.installments import recovery as inst_recovery
 from app.business.installments.repayments.waive import waive_schedule as inst_waive
 from app.business.installments.repayments.extend import extend_schedule as inst_extend
+from app.business.installments.repayments.pay import pay
 from app.business.installments.repayments import settlement as inst_settlement
 
 def test_waive_rejects_completed_period(seeded_db):
@@ -131,13 +132,10 @@ def test_settle_early_rejects_settled_contract(seeded_db):
 
 def test_settle_early_rejects_when_nothing_outstanding(seeded_db):
     order = _order(seeded_db, order_type="TH")
-    contract = _contract(seeded_db, order.id)
-    for row in seeded_db.scalars(
-        select(InstallmentSchedule).where(
-            InstallmentSchedule.installment_id == contract.id
-        )
-    ).all():
-        row.received_amount = row.due_amount
+    contract = _contract(seeded_db, order.id, down_payment="0", periods=1)
+    pay(seeded_db, contract.id, period_no=1, amount="300", paid_on=TODAY, actor="pytest", pool_id=1)
+    # 旧合约已收齐且流水相符，只有状态未更新。不能再生成结清收款。
+    contract.status = InstallmentStatus.ACTIVE.value
     seeded_db.flush()
     with pytest.raises(Validation, match="合约没有剩余应收"):
         inst_settlement.settle_early(

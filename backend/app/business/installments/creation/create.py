@@ -16,17 +16,20 @@ from app.domain.enums import (
     AccountStatus, AuditAction, InstallmentContractType, InstallmentStatus, ScheduleStatus,
 )
 from app.domain.payroll import PayrollOrderLock
+from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.shared.audit import record_audit
 from app.shared.business_numbering import installment_no as order_installment_no
 from app.shared.orders.installment_amounts import total_receivable
+from app.shared.orders.installment_customers import REPAYMENT_ROLES, repeated_sale_condition
 from app.shared.operation_operators import upsert_operation_operators
 from app.shared.orders.order_access import get_order
 from app.shared.user_identity import user_id_for_actor
 
 from app.business.shared.recovered_sale import link_recovered_sale
+from app.business.shared.installment_sale_dates import validate_installment_sale_dates
 from .create_details.plan import build_installment_plan
 from .create_details.validation import validate_contract_input, validate_contract_order
 
@@ -44,6 +47,7 @@ def create_installment(
     per_period: Any = 0,
     first_due_on: date,
     sold_on: date | None = None,
+    buyer_id: int | None = None,
     actor: str,
     note: str | None = None,
     schedule: list[dict[str, Any]] | None = None,
@@ -88,6 +92,13 @@ def create_installment(
         raise Validation("分期总应收必须大于 0", details={"field": "principal"})
     session.add(installment)
     session.flush()
+    resale = False
+    if sold_on is not None:
+        contracts = session.scalars(select(Installment).where(
+            Installment.order_id == order.id,
+        ).order_by(Installment.id)).all()
+        validate_installment_sale_dates(session, order.id, contracts, {installment.id: sold_on})
+        resale = len(contracts) > 1 or session.scalar(select(repeated_sale_condition(order.id)))
     if contract_type == InstallmentContractType.STOCK_SALE.value and not session.scalar(
         select(PayrollOrderLock.id).where(PayrollOrderLock.order_id == order.id)
     ):
@@ -130,6 +141,13 @@ def create_installment(
         note=note,
     )
 
+    # 买家角色属于整单，终止后仍保留。再次售出时只能关联本次选择的买家。
+    if resale:
+        customer_ids = [buyer_id] if buyer_id else []
+    else:
+        customer_ids = list(session.scalars(select(OrderCustomerRole.customer_id).where(
+            OrderCustomerRole.order_id == order.id, OrderCustomerRole.role.in_(REPAYMENT_ROLES),
+        ).distinct().order_by(OrderCustomerRole.customer_id)))
     record_audit(
         session,
         action=AuditAction.INSTALLMENT_CREATE,
@@ -139,6 +157,9 @@ def create_installment(
         after={
             "order_no": order.order_no,
             "contract_type": contract_type,
+            "customer_ids": customer_ids,
+            "bound_phone": (order.form_extra or {}).get("sell_bound_phone"),
+            "bound_phone_owner": (order.form_extra or {}).get("sell_bound_phone_owner"),
             "total_receivable": str(total_receivable(installment)),
         },
     )

@@ -464,7 +464,7 @@ def test_refund_correction_cannot_change_stock_after_cancel_grant_removed(seeded
     assert (order.status, account.status) == original
 
 
-def _installment_date_case(db, client, headers):
+def _installment_date_case(db, client, headers, *, periods=1):
     """建真实分期售出，首期在第 5 天到期，保留完整收款动作。"""
     started = date.today() - timedelta(days=12)
     order, _ = _recovery_order(db, trade_date=started)
@@ -480,8 +480,8 @@ def _installment_date_case(db, client, headers):
         assert response.status_code in (200, 201), response.text
         return response.json()
 
-    sale = post("stock-sale", order_id=order.id, principal="100", down_payment="0", periods=1,
-                per_period="100", first_due_on=day(5).isoformat(), paid_on=day(2).isoformat())
+    sale = post("stock-sale", order_id=order.id, principal="100", down_payment="0", periods=periods,
+                per_period=str(Decimal("100") / periods), first_due_on=day(5).isoformat(), paid_on=day(2).isoformat())
     return order, db.get(Installment, sale["id"]), day, post
 
 
@@ -602,3 +602,144 @@ def test_delivery_uses_shifted_settlement_date(seeded_db, seeded_client, headers
     post(f"{item.id}/deliver", delivered_on=day(8).isoformat(), note="交付")
     seeded_db.expire_all()
     assert item.delivered_on == day(8)
+
+
+def _correct_receipt(db, client, headers, item, amount):
+    db.commit()
+    flow = db.scalar(select(Cashflow).where(
+        Cashflow.order_id == item.order_id, Cashflow.source_id == item.inst_no,
+        Cashflow.category == "INSTALLMENT_PAYMENT",
+    ).order_by(Cashflow.id))
+    return client.patch(f"/api/orders/{item.order_id}/execution-edit", headers=headers, json={
+        "events": [], "cashflows": [{"flow_no": flow.flow_no, "amount": amount, "expected": {"amount": str(flow.amount)}}],
+    })
+
+
+@pytest.mark.parametrize("mode", ["default", "early", "pay"])
+def test_receipt_correction_reopens_settlement_and_replaces_current_action(seeded_db, seeded_client, headers, mode):
+    """分期实收更正后恢复违约追偿或普通还款，原结清只留作历史。"""
+    from app.domain.foundation import BusinessOperationOperator
+
+    db, client = seeded_db, seeded_client
+    order, item, day, post = _installment_date_case(db, client, headers)
+    path = f"{item.id}/"
+    defaulted = mode == "default"
+    action = "CONFIRM_RECOVERY" if defaulted else "SETTLE"
+
+    def settle(offset, employee):
+        post(path + "settle-early", paid_on=day(offset).isoformat(), operator_user_ids=[employee],
+             **({"confirm_recovery": True} if defaulted else {"pool_id": 1}))
+
+    def current():
+        row, = client.get("/api/installments", headers=headers, params={"inst_no": item.inst_no}).json()["items"]
+        return row
+
+    def shift_latest(offset):
+        db.commit()
+        latest = db.scalar(select(Cashflow).where(Cashflow.source_id == item.inst_no).order_by(Cashflow.id.desc()))
+        original = datetime.combine(latest.occurred_on, latest.created_at.time())
+        return client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+            "events": [], "cashflows": [{"flow_no": latest.flow_no, "occurred_at": f"{day(offset)}T11:25:00",
+                                         "expected": {"occurred_at": original.isoformat()}}],
+        })
+
+    if defaulted:
+        post(path + "default", reason="逾期违约")
+        post(path + "payments", paid_on=day(7).isoformat(), pool_id=1, amount="100")
+    settle(8, 2)
+    result = _correct_receipt(db, client, headers, item, "40")
+    assert result.status_code == 200, result.text
+    db.commit()
+    row = current()
+    assert row["status"] == ("DEFAULTED" if defaulted else "OVERDUE")
+    assert row["remaining_receivable"] == "60.00"
+    if defaulted:
+        assert set(row["available_actions"]) == {"pay", "recover"}
+        blocked = client.post(f"/api/installments/{path}cancel", headers={**headers, "Idempotency-Key": uuid4().hex},
+                              json={"cancelled_on": day(9).isoformat(), "refund_amount": "40", "refund_pool_id": 1,
+                                    "reason": "违约合约不能终止"})
+        assert blocked.status_code in (409, 422), blocked.text
+        db.rollback()
+    if mode != "early":
+        post(path + "payments", paid_on=day(9).isoformat(), pool_id=2, amount="60")
+        db.commit()
+        assert current()["available_actions"] == (["settle_early"] if defaulted else ["deliver"])
+        edited = shift_latest(10)
+        assert edited.status_code == 200, edited.text
+    if mode != "pay":
+        settle(11, 1)
+    row = current()
+    assert row["status"] == "SETTLED" and row["paid_amount"] == "100.00"
+    ops = [op for op in row["operation_operators"] if op["operation_key"].startswith(action)]
+    history, = [op for op in ops if op["historical_action"]]
+    assert history["operation_key"].startswith(f"{action}:history:")
+    assert history["occurred_at"][:10] == day(8).isoformat() and history["operator_user_ids"] == [2]
+    if mode == "pay":
+        assert len(ops) == 1
+    else:
+        active, = [op for op in ops if op["operation_key"] == action]
+        assert active["occurred_at"][:10] == day(11).isoformat() and active["operator_user_ids"] == [1]
+    db.commit()
+    frozen = client.put(f"/api/installments/{path}operation-operators/{history['operation_key']}",
+                        headers=headers, json={"operator_user_ids": [1]})
+    assert frozen.status_code in (404, 409, 422), frozen.text
+    db.rollback()
+    if mode == "pay":
+        # 模拟旧版重开后普通补齐，旧结清动作仍未归档。不得以旧结清日期阻断更正。
+        old = db.scalar(select(BusinessOperationOperator).where(
+            BusinessOperationOperator.entity_type == "installment", BusinessOperationOperator.entity_id == item.inst_no,
+            BusinessOperationOperator.operation_key == history["operation_key"],
+        ))
+        old.operation_key = action
+        moved = shift_latest(11)
+        assert moved.status_code == 200, moved.text
+        legacy, = [op for op in current()["operation_operators"] if op["operation_key"].startswith(action)]
+        assert legacy["historical_action"] and legacy["operator_user_ids"] == [2]
+        frozen = client.put(f"/api/installments/{path}operation-operators/{action}",
+                            headers=headers, json={"operator_user_ids": [1]})
+        assert frozen.status_code == 422, frozen.text
+    else:
+        blocked = shift_latest(12)
+        assert blocked.status_code == 422 and "结清" in blocked.text, blocked.text
+
+
+@pytest.mark.parametrize(("periods", "corrected"), [(1, "100"), (2, "50")])
+def test_receipt_correction_requires_unpaid_overdue_period_at_recovery(seeded_db, seeded_client, headers, periods, corrected):
+    """已回收结案后不能将唯一逾期未收期次更正为收齐，即使还有未到期金额。"""
+    db, client = seeded_db, seeded_client
+    _, item, day, post = _installment_date_case(db, client, headers, periods=periods)
+    post(f"{item.id}/payments", paid_on=day(7).isoformat(), pool_id=1, amount="20")
+    recovered = post(f"{item.id}/recover", occurred_on=day(9).isoformat(), recovery_cost="30", note="回收")
+    response = _correct_receipt(db, client, headers, item, corrected)
+    assert response.status_code == 422 and "回收" in response.text, response.text
+    db.rollback()
+    assert (item.status, item.paid_amount, item.bad_debt_amount) == ("CLOSED", 20, 80)
+    assert db.get(InstallmentDisposition, recovered["id"]).related_order_id == recovered["related_order_id"]
+    accepted = _correct_receipt(db, client, headers, item, "30")
+    assert accepted.status_code == 200, accepted.text
+    db.expire_all()
+    assert (item.status, item.paid_amount, item.bad_debt_amount) == ("CLOSED", 30, 70)
+
+
+def test_correct_valid_receipt_excludes_reversed_original(seeded_db, seeded_client, headers):
+    """已冲销原收款保留为历史，不阻断同合约其他有效收款更正。"""
+    from app.domain.trade_models.installment import InstallmentSchedule
+
+    db, client = seeded_db, seeded_client
+    order, item, day, post = _installment_date_case(db, client, headers)
+    post(f"{item.id}/payments", paid_on=day(7).isoformat(), pool_id=1, amount="20")
+    post(f"{item.id}/payments", paid_on=day(8).isoformat(), pool_id=2, amount="30")
+    flow = db.scalar(select(Cashflow).where(Cashflow.source_id == item.inst_no, Cashflow.pool_id == 2))
+    db.add(Cashflow(flow_no="ZC88888", pool_id=2, occurred_on=day(8), category="REVERSAL", direction="OUT",
+                    amount=flow.amount, source_type="REVERSAL", source_id=flow.flow_no, order_id=order.id,
+                    created_by="pytest", updated_by="pytest"))
+    period = db.scalar(select(InstallmentSchedule).where(
+        InstallmentSchedule.installment_id == item.id, InstallmentSchedule.period_no == 1,
+    ))
+    item.paid_amount = period.received_amount = Decimal("20")
+    period.received_on = day(7)
+    result = _correct_receipt(db, client, headers, item, "25")
+    assert result.status_code == 200, result.text
+    db.expire_all()
+    assert item.paid_amount == period.received_amount == 25 and flow.amount == 30
+    assert period.received_on == day(7)

@@ -30,7 +30,7 @@ def extend_schedule(
     """修改未收期次到期日，并通过审计保留原计划日期。"""
     context = {**(form_extra or {}), "new_due_on": new_due_on, "reason": reason, "period_no": period_no, "operator_user_ids": operator_user_ids}
     text_reason = configured_reason(session, "INSTEXTEND", reason, context, "延期必须填写原因")
-    installment = get_installment(session, installment_id, user, for_update=True)
+    installment = get_installment(session, installment_id, user, for_update=True, reopen_actor=actor)
     if installment.status in SCHEDULE_CLOSED_STATUSES:
         raise Validation("已结束的分期合约不能延期")
     checked = _merge_form_extra(

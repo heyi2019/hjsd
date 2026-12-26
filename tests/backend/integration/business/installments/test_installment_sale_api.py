@@ -670,3 +670,161 @@ class TestInstallmentsApi:
         assert seeded_db.scalar(select(Installment.id).where(Installment.order_id == order.id)) is None
         assert seeded_db.scalar(select(OrderEvent.id).where(
             OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL")) is None
+
+
+def _resale_contract(client, headers, order_id, day, buyer=None, phone=None):
+    payload = {
+        "order_id": order_id, "principal": "200", "down_payment": "50", "periods": 1,
+        "per_period": "150", "first_due_on": (TODAY + timedelta(days=10)).isoformat(),
+        "paid_on": day.isoformat(), "pool_id": 1,
+    }
+    if buyer:
+        payload.update(customer_input={"display_name": buyer, "role": "BUYER"},
+                       delivery_form_extra={"bound_phone": phone, "bound_phone_owner": buyer})
+    return client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex},
+                       json=payload)
+
+
+def _terminate(client, headers, contract_id, day):
+    result = client.post(f"/api/installments/{contract_id}/cancel", headers={**headers, "Idempotency-Key": uuid4().hex},
+                         json={"cancelled_on": day.isoformat(), "refund_amount": "50", "refund_pool_id": 1, "reason": "终止"})
+    assert result.status_code == 200, result.text
+
+
+@pytest.mark.parametrize("reason", ["入库", "账号入库", "终止", "回库"])
+def test_installment_sale_respects_entry_and_previous_cancellation(seeded_db, seeded_client, headers, reason):
+    """分期售出和改单不能倒签到入库或上次分期终止前，拒绝时库存和首付不变。"""
+    db, client = seeded_db, seeded_client
+    account = _account(db, "resale-before-entry")
+    order = _order(db, order_type="HS", account_id=account.id)
+    _buy(db, order.id, "100")
+    if reason == "账号入库":
+        account.inventory_entry_at += timedelta(days=2)
+    db.commit()
+    _use_sale_transaction(client, db)
+    boundary = TODAY
+    if reason == "账号入库":
+        boundary = TODAY + timedelta(days=2)
+        reason = "入库"
+    if reason == "终止":
+        first = _resale_contract(client, headers, order.id, TODAY)
+        assert first.status_code == 201, first.text
+        boundary = TODAY + timedelta(days=3)
+        _terminate(client, headers, first.json()["id"], boundary)
+    if reason == "回库":
+        from app.business.orders.event_processing.events import post_event
+
+        first = client.post(f"/api/orders/{order.id}/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex},
+                            json={"amount": "200", "occurred_on": TODAY.isoformat(), "pool_id": 1,
+                                  "customer_input": {"display_name": "全款买家", "role": "BUYER"}})
+        assert first.status_code == 201, first.text
+        previous_id = db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id,
+                                                             OrderEvent.event_type == "SELL"))
+        boundary = TODAY + timedelta(days=3)
+        post_event(db, order.id, event_type="CANCEL", amount=Decimal("200"), occurred_on=boundary, actor="pytest",
+                   offset_event_id=previous_id, pool_id=1, reason="取消售出")
+        db.commit()
+    before = db.scalars(select(Cashflow.flow_no).where(Cashflow.order_id == order.id)).all()
+    early = boundary - timedelta(days=1)
+    rejected = _resale_contract(client, headers, order.id, early)
+    assert rejected.status_code == 422 and reason in rejected.text, rejected.text
+    assert order.status == "ACTIVE" and account.status == "WAITING"
+    assert db.scalars(select(Cashflow.flow_no).where(Cashflow.order_id == order.id)).all() == before
+    if reason == "终止":
+        from app.domain.foundation import BusinessOperationOperator
+
+        # 旧单已平移但缺少终止动作时，退款业务日比原始审计更能反映当前回库时间。
+        old_number = db.get(Installment, first.json()["id"]).inst_no
+        db.delete(db.scalar(select(BusinessOperationOperator).where(
+            BusinessOperationOperator.entity_type == "installment", BusinessOperationOperator.entity_id == old_number,
+            BusinessOperationOperator.operation_key == "CANCEL",
+        )))
+        early, boundary = boundary, boundary + timedelta(days=1)
+        db.scalar(select(Cashflow).where(Cashflow.source_id == old_number, Cashflow.category == "REFUND")).occurred_on = boundary
+        db.commit()
+        rejected = _resale_contract(client, headers, order.id, early)
+        assert rejected.status_code == 422 and reason in rejected.text, rejected.text
+    allowed = _resale_contract(client, headers, order.id, boundary)
+    assert allowed.status_code == 201, allowed.text
+    if reason == "回库":
+        assert client.get("/api/installments", params={"keyword": "全款买家"}, headers=headers).json()["total"] == 0
+    sale = db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id,
+                     OrderEvent.event_type == "SELL").order_by(OrderEvent.id.desc()))
+    correction = client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
+        "id": sale.id, "expected_amount": str(sale.amount), "amount": str(sale.amount),
+        "expected": event_original(db, sale.id, "occurred_at"), "occurred_at": f"{early}T15:00:00",
+    }]})
+    assert correction.status_code == 422 and reason in correction.text, correction.text
+    assert sale.occurred_on == boundary
+
+
+@pytest.mark.parametrize("has_new_buyer", [True, False])
+def test_installment_resale_keeps_contract_customer_and_delivery(seeded_db, seeded_client, headers, has_new_buyer):
+    """同单终止后再次分期，旧合约客户及换绑资料不可串到新合约，搜索、合计、导出及客户详情一致。"""
+    import csv
+    import io
+    from app.customers.profiles.customer_detail import get_customer_detail
+
+    db, client = seeded_db, seeded_client
+    order = _order(db, order_type="HS", account_id=_account(db, "resale-party").id)
+    _buy(db, order.id, "100")
+    db.commit()
+    _use_sale_transaction(client, db)
+    first = _resale_contract(client, headers, order.id, TODAY, "分期客户甲", "13900000001")
+    assert first.status_code == 201, first.text
+    old_id = first.json()["id"]
+    _terminate(client, headers, old_id, TODAY)
+    buyer, phone = ("分期客户乙", "13900000002") if has_new_buyer else (None, None)
+    second = _resale_contract(client, headers, order.id, TODAY, buyer, phone)
+    assert second.status_code == 201, second.text
+    new_id = second.json()["id"]
+    url = "/api/installments"
+    page = client.get(url, params={"order_id": order.id}, headers=headers).json()
+    assert page["total"] == 2
+    for item_id, name, number in ((old_id, "分期客户甲", "13900000001"), (new_id, buyer, phone)):
+        row = next(i for i in page["items"] if i["id"] == item_id)
+        context = row["order"]
+        assert context["party_name"] == name
+        assert context["bound_phone"] == number and context["bound_phone_owner"] == name
+        if not name:
+            assert context["party_customers"] == []
+            continue
+        customer_id = db.scalar(select(Customer.id).where(Customer.display_name == name))
+        assert context["party_customers"] == [{"id": customer_id, "name": name}]
+        params = {"keyword": name}
+        by_customer = client.get(url, params=params, headers=headers).json()
+        assert [i["id"] for i in by_customer["items"]] == [item_id]
+        totals = client.get(url + "/totals", params=params, headers=headers).json()
+        assert totals["total_count"] == 1
+        assert Decimal(totals["total_remaining"]) == (0 if item_id == old_id else 150)
+        content = client.get(url + "/export.csv", params=params, headers=headers).content.decode("utf-8-sig")
+        exported, = csv.DictReader(io.StringIO(content))
+        assert exported["还款客户"] == name and exported["合约号"] == row["inst_no"]
+        detail = get_customer_detail(db, customer_id)
+        assert [i["id"] for i in detail["installments"]] == [item_id]
+
+    if has_new_buyer:
+        from app.customers.profiles.customer_merge import merge_customers
+        from app.customers.profiles.customer_ops.writes import create_customer
+
+        old_buyer = db.scalar(select(Customer.id).where(Customer.display_name == "分期客户甲"))
+        for name in ("合并客户甲", "合并后的主档"):
+            target = create_customer(db, display_name=name, actor="pytest")
+            merge_customers(db, source_customer_id=old_buyer, target_customer_id=target.id, reason="重复客户", actor="pytest")
+            old_buyer = target.id
+            db.commit()
+            assert [item["id"] for item in get_customer_detail(db, target.id)["installments"]] == [old_id]
+    else:
+        from app.domain.foundation import AuditLog
+
+        # 旧约创建和终止审计缺少快照时，不把整单买家或当前换绑资料当作历史实据。
+        old_number = db.get(Installment, old_id).inst_no
+        for log in db.scalars(select(AuditLog).where(AuditLog.entity_type == "installment",
+                             AuditLog.entity_id == old_number, AuditLog.action.in_(("INSTALLMENT_CREATE", "INSTALLMENT_CANCEL")))):
+            log.after_json = {k: v for k, v in log.after_json.items()
+                              if k not in {"customer_ids", "bound_phone", "bound_phone_owner"}}
+        db.commit()
+        legacy = client.get(url, params={"order_id": order.id}, headers=headers).json()
+        old_context = next(i["order"] for i in legacy["items"] if i["id"] == old_id)
+        assert not old_context["party_customers"] and old_context["bound_phone"] is None
+        assert client.get(url, params={"keyword": "分期客户甲"}, headers=headers).json()["total"] == 0

@@ -8,6 +8,8 @@ from app.business.shared.installment_dates import (
     validate_delivery_date, validate_recovery_date, validate_recovery_overdue,
 )
 from app.business.shared.installment_payments import valid_payment_condition
+from app.business.shared.installment_reopen import settlement_superseded
+from app.business.shared.installment_sale_dates import validate_installment_sale_dates
 from app.core.errors import Validation
 from app.core.time import now_second
 from app.domain.foundation import AuditLog, BusinessOperationOperator
@@ -16,7 +18,8 @@ from app.domain.trade_models.installment import Installment, InstallmentDisposit
 from app.domain.trade_models.order import OrderEvent
 
 
-def sync_delivery_date(db: Session, event: OrderEvent, stamp: datetime, actor: str) -> None:
+def sync_delivery_action(db: Session, event: OrderEvent, stamp: datetime | None,
+                         operator_user_ids: list[int] | None, actor: str) -> None:
     """卖号交付与已交付分期是同一次操作，历史交易和买号交付独立。"""
     if (event.form_extra or {}).get("delivery_direction") == "BUY":
         return
@@ -30,13 +33,20 @@ def sync_delivery_date(db: Session, event: OrderEvent, stamp: datetime, actor: s
         return
     if contract.delivered_on != event.occurred_on:
         raise Validation("交付事件与分期合约日期不一致，请先核对")
-    contract.delivered_on, contract.updated_by = stamp.date(), actor
+    if stamp is not None:
+        contract.delivered_on, contract.updated_by = stamp.date(), actor
     operation = db.scalar(select(BusinessOperationOperator).where(
         BusinessOperationOperator.entity_type == "installment", BusinessOperationOperator.entity_id == contract.inst_no,
         BusinessOperationOperator.operation_key == "DELIVER",
     ).with_for_update())
     if operation:
-        operation.occurred_at, operation.updated_by = stamp, actor
+        if stamp is not None:
+            operation.occurred_at = stamp
+        if operator_user_ids is not None:
+            if not operator_user_ids:
+                raise Validation("分期交付至少保留一名操作人")
+            operation.operator_user_ids = list(operator_user_ids)
+        operation.updated_by = actor
 
 
 def validate_edited_installment_dates(db: Session, order_id: int) -> None:
@@ -57,6 +67,7 @@ def validate_edited_installment_dates(db: Session, order_id: int) -> None:
     sold = {item.id: day for item, day in zip(contracts, sales)} if len(sales) == len(contracts) else {}
     if sales and contracts[-1].status != "CANCELLED":
         sold[contracts[-1].id] = sales[-1]
+    validate_installment_sale_dates(db, order_id, contracts, sold)
     payments = {number: (first, last) for number, first, last in db.execute(select(
         Cashflow.source_id, func.min(Cashflow.occurred_on), func.max(Cashflow.occurred_on),
     ).where(Cashflow.order_id == order_id, valid_payment_condition()).group_by(Cashflow.source_id))}
@@ -85,7 +96,7 @@ def validate_edited_installment_dates(db: Session, order_id: int) -> None:
         for number, key, stamp in actions:
             if number != item.inst_no:
                 continue
-            if key != "CANCEL" and item.status not in {"DELIVERED", "SETTLED"}:
+            if key != "CANCEL" and (item.status not in {"DELIVERED", "SETTLED"} or settlement_superseded(db, number, key)):
                 continue
             label = "终止日期" if key == "CANCEL" else "结清日期"
             if stamp.date() > today:

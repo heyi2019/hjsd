@@ -101,6 +101,7 @@ class ScheduleExtendIn(RequestModel):
 
 
 class DeliverIn(RequestModel):
+    expected_revision: str | None = Field(default=None, max_length=64)
     delivered_on: date
     note: str | None = Field(default=None, description="换绑说明")
     proof_files: list[str] | None = Field(default=None, min_length=1, max_length=3)
@@ -115,4 +116,6 @@ class DeliverIn(RequestModel):
         # 旧版交付请求的幂等指纹没有附件字段。
         if self.proof_files is None:
             data.pop("proof_files", None)
+        if self.expected_revision is None:
+            data.pop("expected_revision", None)
         return data

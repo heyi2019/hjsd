@@ -6,12 +6,14 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.business.shared.installment_dates import validate_recovery_overdue
+from app.business.shared.installment_reopen import last_reopened_id, retire_settlement_actions
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.core.errors import Validation
 from app.domain.foundation import BusinessOperationOperator
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import (
-    Installment, InstallmentSchedule,
+    Installment, InstallmentDisposition, InstallmentSchedule,
 )
 from app.domain.trade_models.order import Order
 from app.shared.audit import record_audit
@@ -113,10 +115,22 @@ def sync_installment_amounts(db: Session, order: Order, number: str, flows: list
     if contract.status == "DELIVERED" and paid != due:
         raise Validation("已交付合约必须维持结清，请同时核对其他收款")
     if contract.status == "CLOSED":
+        recovery_day = db.scalar(select(InstallmentDisposition.occurred_on).where(
+            InstallmentDisposition.installment_id == contract.id, InstallmentDisposition.action == "RECOVER",
+        ))
+        if recovery_day is None or paid >= due:
+            raise Validation("已回收合约必须保留有效回收记录且仍有未收款项")
+        # 即使仍有未到期余额，也不能通过金额更正补齐回收当日全部逾期期次。
+        db.flush()
+        validate_recovery_overdue(db, contract, recovery_day)
         contract.bad_debt_amount = due - paid
     elif contract.status in {"PENDING", "ACTIVE", "OVERDUE", "SETTLED"}:
-        overdue = any(period_is_overdue(p, date.today()) for p in periods)
-        contract.status = "SETTLED" if paid == due else "OVERDUE" if overdue else "ACTIVE"
+        reopened = paid < due if contract.status == "SETTLED" else bool(last_reopened_id(db, number))
+        if reopened and retire_settlement_actions(db, contract, actor):
+            contract.status = "DEFAULTED"
+        else:
+            overdue = any(period_is_overdue(p, date.today()) for p in periods)
+            contract.status = "SETTLED" if paid == due else "OVERDUE" if overdue else "ACTIVE"
     contract.paid_amount = paid
     contract.updated_by = actor
     record_audit(db, action="ORDER_UPDATE", entity_type="installment", entity_id=number, actor=actor,

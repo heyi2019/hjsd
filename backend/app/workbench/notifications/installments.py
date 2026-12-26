@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from sqlalchemy import String, cast, exists, func, select
+from sqlalchemy import String, and_, cast, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.business.installments.promises import missed_promises, visible_promises
@@ -48,10 +48,13 @@ def sync_overdue_installment_notifications_for_user(
                                          title="催收跟进提醒", entity_type="installment_followup", records=followups) if followups else 0
     missed_created, resolved, updated = _sync_missed(db, user, today)
     created += missed_created
-    if config["overdue_installments_enabled"]:
-        created += _sync_periods(db, user, config["installment_owner_only"], today, None)
+    windows: list[int | None] = [None] if config["overdue_installments_enabled"] else []
     if config["installment_due_days"] is not None:
-        created += _sync_periods(db, user, config["installment_owner_only"], today, config["installment_due_days"])
+        windows.append(config["installment_due_days"])
+    for lead in windows:
+        added, reopened = _sync_periods(db, user, config["installment_owner_only"], today, lead)
+        created += added
+        updated += reopened
     resolved += _resolve_obsolete_periods(db, user)
     return created, resolved, updated + _refresh_period_amounts(db, user)
 
@@ -170,28 +173,30 @@ def _refresh_period_amounts(db: Session, user: CurrentUser) -> int:
                for notice, schedule, inst_no, order_no in db.execute(stmt))
 
 
-def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date, lead: int | None) -> int:
+def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date, lead: int | None) -> tuple[int, int]:
     kind = INSTALLMENT_OVERDUE if lead is None else INSTALLMENT_DUE
     timing = period_is_overdue(InstallmentSchedule, today) if lead is None else (
         InstallmentSchedule.due_on.between(today, today + timedelta(days=lead))
         & (InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount < InstallmentSchedule.due_amount)
     )
-    notified = exists(select(Notification.id).where(
+    matching_period = and_(
         Notification.recipient_user_id == user.id,
         Notification.notification_type == kind,
         Notification.entity_type == "installment_schedule",
         Notification.entity_id == cast(InstallmentSchedule.id, String),
         _same_due_date(),
-    ))
+    )
     stmt = (
-        select(InstallmentSchedule, Installment.inst_no, Order.order_no)
+        select(InstallmentSchedule, Installment.inst_no, Order.order_no, Notification)
+        .select_from(InstallmentSchedule)
         .join(Installment, Installment.id == InstallmentSchedule.installment_id)
         .join(Order, Order.id == Installment.order_id)
+        .outerjoin(Notification, matching_period)
         .where(
             Installment.contract_type == InstallmentContractType.STOCK_SALE.value,
             Installment.status.in_(FOLLOWUP_STATUSES),
             timing,
-            ~notified,
+            or_(Notification.id.is_(None), and_(Notification.read_at.is_not(None), Notification.updated_by == "system")),
         )
         .order_by(InstallmentSchedule.id)
     )
@@ -200,8 +205,18 @@ def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date,
         stmt = stmt.where(scope)
     if owner_only:
         stmt = stmt.where(Order.owner_id == user.id)
-    rows = db.execute(stmt).all()
-    records = [(str(schedule.id), _period_message(schedule, inst_no, order_no))
-               for schedule, inst_no, order_no in rows]
-    return add_numbered_notifications(db, user_id=user.id, notification_type=kind,
-                                      title="分期逾期提醒" if lead is None else "分期到期提醒", entity_type="installment_schedule", records=records)
+    records = []
+    reopened = 0
+    for schedule, inst_no, order_no, notice in db.execute(stmt):
+        message = _period_message(schedule, inst_no, order_no)
+        if notice is None:
+            records.append((str(schedule.id), message))
+        else:
+            # 更正后重新欠款，仅恢复同一期、同一到期日且仍在当前提醒窗口的自动已读消息。
+            notice.read_at = None
+            _refresh_message(notice, message)
+            reopened += 1
+    added = add_numbered_notifications(db, user_id=user.id, notification_type=kind,
+                                       title="分期逾期提醒" if lead is None else "分期到期提醒",
+                                       entity_type="installment_schedule", records=records)
+    return added, reopened

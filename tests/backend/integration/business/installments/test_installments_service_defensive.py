@@ -17,6 +17,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import InstallmentSchedule
 from app.business.installments import recovery as inst_recovery
 from app.business.installments.repayments.cancel import cancel_installment as inst_cancel
+from app.business.installments.repayments.pay import pay
 from app.business.installments.repayments import settlement as inst_settlement
 
 def test_recover_rejects_order_without_account(seeded_db):
@@ -120,6 +121,9 @@ def test_settle_early_filters_settled_rows_but_keeps_one_cent(seeded_db):
     assert scales == {"due_amount": 2, "received_amount": 2, "waived_amount": 2}
 
     _, contract = _pickup_overdue(seeded_db, "ACC-975")
+    # 先实际入账，下面单独验证数据库精度，合约实收与流水须保持一致。
+    for period_no, amount in enumerate(("100", "300", "299.99")):
+        pay(seeded_db, contract.id, period_no=period_no, amount=amount, paid_on=TODAY, actor="pytest", pool_id=1)
     seeded_db.execute(
         text(
             "UPDATE installment_schedules SET received_amount = due_amount - "
@@ -149,6 +153,7 @@ def test_settle_early_filters_settled_rows_but_keeps_one_cent(seeded_db):
         seeded_db, contract.id, paid_on=TODAY, actor="pytest", pool_id=1
     )
     assert result.id == contract.id
+    assert result.status == "SETTLED" and result.paid_amount == Decimal("700.00")
     created = [flow for flow in _payments() if flow.id not in before]
     assert len(created) == 1, "付清/超额付的行不得重复生成资金明细，只差 1 分的行必须结清"
     assert created[0].amount == Decimal("0.01")

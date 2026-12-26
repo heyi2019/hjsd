@@ -14,6 +14,7 @@ from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, installment_display_status, period_is_overdue
+from app.shared.orders.installment_customers import installment_customer_condition
 from app.domain.enums import OrderStatus
 from app.domain.foundation import AuditLog
 from app.domain.parties import OrderCustomerRole
@@ -127,13 +128,16 @@ def _load_customer_orders(session: Session, customer: Any, user: CurrentUser | N
 
 
 def _load_installment_items(
-    session: Session, order_ids: list[int], orders: list[dict[str, Any]],
+    session: Session, order_ids: list[int], orders: list[dict[str, Any]], customer_id: int,
 ):
     """汇总分期应收、已收、剩余与逾期期数，并生成明细行。"""
     installments = list(
         session.scalars(
             select(Installment)
-            .where(Installment.order_id.in_(order_ids))
+            .where(Installment.order_id.in_(order_ids), select(OrderCustomerRole.id).where(
+                OrderCustomerRole.order_id == Installment.order_id, OrderCustomerRole.customer_id == customer_id,
+                installment_customer_condition(),
+            ).exists())
             .order_by(Installment.id.desc())
         ).all()
     ) if order_ids else []
@@ -258,7 +262,7 @@ def get_customer_detail(
     orders, sold_ids = _load_customer_orders(session, customer, user)
     order_ids = list(dict.fromkeys(item["order_id"] for item in orders))
     installment_items, paid_total, receivable_total, remaining_total, overdue_period_count = _load_installment_items(
-        session, order_ids, orders,
+        session, order_ids, orders, customer_id,
     )
     audit_items = _load_audit_items(session, customer)
     cumulative_profit, restricted = _attach_order_profits(session, orders, sold_ids, user)

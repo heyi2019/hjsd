@@ -30,8 +30,10 @@ from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.installment import InstallmentSchedule
 from app.business.installments.operation_schema import OperationOperatorsUpdateIn, ScheduleExtendIn, ScheduleWaiveIn
 from app.business.shared.installment_payments import reversed_cashflow_condition
+from app.business.shared.installment_reopen import settlement_superseded
 from app.business.installments.output_schema import InstallmentOut, ScheduleOut
 from app.business.installments import _shared as inst__shared
+from app.business.installments.delivery import delivery_event_for_update
 from app.business.installments.repayments.waive import waive_schedule as inst_waive
 from app.business.installments.repayments.extend import extend_schedule as inst_extend
 from app.core.actor import actor_name as _actor
@@ -95,6 +97,10 @@ def update_installment_operation_operators(
     """详情页只更新动作操作人，不改建单人和动作发生时间。"""
     # 与同一合约的收款及其他操作人修改串行，避免并发覆盖及错误审计前值。
     item = inst__shared.get_installment(db, installment_id, user, for_update=True)
+    if ":history:" in operation_key or (
+        operation_key in {"SETTLE", "CONFIRM_RECOVERY"} and settlement_superseded(db, item.inst_no, operation_key)
+    ):
+        raise Validation("历史动作仅可查看，不能修改操作人")
     existing = get_operation_operators(
         db,
         entity_type="installment",
@@ -106,8 +112,11 @@ def update_installment_operation_operators(
     if payload.expected_operator_user_ids is not None and list(existing.operator_user_ids) != payload.expected_operator_user_ids:
         raise Conflict("动作操作人已变化，请刷新后核对", code=ErrorCode.VERSION_CONFLICT)
     flow = _operation_flow(db, item, operation_key, user)
+    delivery = delivery_event_for_update(db, item) if operation_key == "DELIVER" else None
     snapshot = {"order_id": item.order_id, "inst_no": item.inst_no, "operation_key": operation_key,
                 "occurred_at": existing.occurred_at.isoformat()}
+    if delivery is not None:
+        snapshot.update(event_no=delivery.event_no, event_operator_user_ids=delivery.operator_user_ids)
     if flow is not None:
         snapshot.update(flow_no=flow.flow_no, pool_id=flow.pool_id, amount=str(flow.amount),
                         direction=flow.direction, occurred_on=flow.occurred_on.isoformat(),
@@ -126,6 +135,10 @@ def update_installment_operation_operators(
         flow.operator_user_ids = list(payload.operator_user_ids)
         flow.updated_by = _actor(user)
         snapshot["flow_operator_user_ids"] = list(flow.operator_user_ids)
+    if delivery is not None:
+        delivery.operator_user_ids = list(payload.operator_user_ids)
+        delivery.updated_by = _actor(user)
+        snapshot["event_operator_user_ids"] = delivery.operator_user_ids
     record_audit(
         db,
         action=AuditAction.ORDER_UPDATE,

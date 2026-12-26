@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from ..timestamps import business_timestamp, sale_timestamp
 
 from app.domain.enums import CashflowSourceType, EventType
-from app.domain.foundation import Pool
+from app.domain.foundation import BusinessOperationOperator, Pool
+from app.business.shared.installment_payments import reversed_cashflow_condition
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
 from app.domain.trade_models.installment import Installment
@@ -44,6 +45,8 @@ class DetailEventContext:
     deposit_loss_flow_nos: set[str]
     contracts: dict[int, set[str]] = field(default_factory=dict)
     rebate_no_by_event_no: dict[str, str] = field(default_factory=dict)
+    reversed_installment_flows: set[str] = field(default_factory=set)
+    contract_times: dict[tuple[str, str], datetime] = field(default_factory=dict)
 
 
 def _event_occurrence(event: OrderEvent) -> tuple[datetime, dict[str, object]]:
@@ -101,8 +104,9 @@ def load_event_context(db: Session, order_ids: list[int], *, include_contracts: 
             ):
                 deposit_loss_flow_nos.add(flow.flow_no)
             event_cashflows.setdefault(flow.source_id, []).append(_cashflow_output(flow, pool))
-    for flow, pool in db.execute(
-        select(Cashflow, Pool)
+    reversed_installment_flows = set()
+    for flow, pool, reversed_flow in db.execute(
+        select(Cashflow, Pool, reversed_cashflow_condition())
         .join(Pool, Pool.id == Cashflow.pool_id)
         .where(
             Cashflow.order_id.in_(order_ids),
@@ -116,6 +120,8 @@ def load_event_context(db: Session, order_ids: list[int], *, include_contracts: 
             category=flow.category,
         ):
             deposit_loss_flow_nos.add(flow.flow_no)
+        if flow.source_type == "INSTALLMENT" and reversed_flow:
+            reversed_installment_flows.add(flow.flow_no)
         order_cashflows.setdefault(flow.order_id, []).append(_cashflow_output(flow, pool))
 
     flows = [flow for groups in (event_cashflows, order_cashflows) for group in groups.values() for flow in group]
@@ -153,13 +159,24 @@ def load_event_context(db: Session, order_ids: list[int], *, include_contracts: 
             )
         )
     contracts: dict[int, set[str]] = {}
+    contract_times = {}
     if include_contracts:
-        for order_id, number in db.execute(
-            select(Installment.order_id, Installment.inst_no).where(Installment.order_id.in_(order_ids))
+        operation = BusinessOperationOperator
+        for order_id, number, key, stamp in db.execute(
+            select(Installment.order_id, Installment.inst_no, operation.operation_key, operation.occurred_at)
+            .outerjoin(operation, (operation.entity_type == "installment") & (operation.entity_id == Installment.inst_no)
+                       & (operation.operation_key.in_(("CANCEL", "RECOVER", "SETTLE", "CONFIRM_RECOVERY"))
+                          | operation.operation_key.like("SETTLE:history:%")
+                          | operation.operation_key.like("CONFIRM_RECOVERY:history:%")))
+            .where(Installment.order_id.in_(order_ids))
         ):
             contracts.setdefault(order_id, set()).add(number)
+            if key:
+                contract_times[number, key] = stamp
     return DetailEventContext(
         contracts=contracts,
+        contract_times=contract_times,
+        reversed_installment_flows=reversed_installment_flows,
         events_by_order=events_by_order,
         order_cashflows=order_cashflows,
         deposit_loss_flow_nos=deposit_loss_flow_nos,

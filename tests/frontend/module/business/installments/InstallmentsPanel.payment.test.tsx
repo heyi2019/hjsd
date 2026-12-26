@@ -270,7 +270,7 @@ describe("InstallmentsPanel：动作与减免", () => {
         { id: 912, order_type_code: scope, field_key: "finance_note", label: "交付财务说明", field_type: "TEXT",
           required: true, is_active: true, sort_order: 2, locked: false, is_custom: true, section: "FINANCE" },
       ] : []);
-      installmentListFixture.mockResolvedValueOnce(withBackendActions([{ ...installments[0], status: "SETTLED" }]));
+      installmentListFixture.mockResolvedValueOnce(withBackendActions([{ ...installments[0], status: "SETTLED", revision: "binding-v1" }]));
       vi.mocked(employeesApi.list).mockResolvedValue([
         { id: 1, username: "admin", display_name: "管理员", is_active: true },
         { id: 2, username: "helper", display_name: "协作人员", is_active: true },
@@ -294,7 +294,7 @@ describe("InstallmentsPanel：动作与减免", () => {
       await ui.type(within(modal).getByLabelText("交付财务说明"), "已核对");
       await ui.click(within(modal).getByRole("button", { name: /确认交付/ }));
       await waitFor(() => expect(vi.mocked(installmentsApi.deliver)).toHaveBeenCalledWith(1,
-        expect.objectContaining({ operator_user_ids: [1, 2], note: "交付完成",
+        expect.objectContaining({ expected_revision: "binding-v1", operator_user_ids: [1, 2], note: "交付完成",
           proof_files: [expect.stringMatching(/^data:image\/png;base64,/), expect.stringMatching(/^data:video\/mp4;base64,/)],
           form_extra: { proof: "补充凭据", finance_note: "已核对" } }),
         expect.any(String),

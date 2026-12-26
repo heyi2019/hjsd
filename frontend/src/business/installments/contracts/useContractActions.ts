@@ -97,6 +97,7 @@ export function useContractActions(params: {
     if (!deliverTarget) return;
     await runAction(deliverTarget.inst_no, async (isCurrent, success) => {
         await installmentsApi.deliver(deliverTarget.id, {
+          expected_revision: deliverTarget.revision,
           delivered_on: values.delivered_on as string,
           note: values.delivery_note as string | undefined,
           proof_files: values.proof_files as string[] | undefined,

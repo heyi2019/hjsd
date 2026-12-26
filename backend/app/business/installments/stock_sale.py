@@ -26,8 +26,8 @@ def execute_stock_sale(db: Session, payload: StockSaleIn, user: CurrentUser) -> 
                              details={"field": "schedule", "period_no": term.period_no})
     if payload.down_payment > 0 and payload.pool_id is None:
         raise Validation("请选择首付收款资金账户", details={"field": "pool_id"})
-    apply_sale_details(db, payload.order_id, customer_input=payload.customer_input,
-                       delivery_form_extra=payload.delivery_form_extra, user=user)
+    buyer_id = apply_sale_details(db, payload.order_id, customer_input=payload.customer_input,
+                                  delivery_form_extra=payload.delivery_form_extra, user=user)
     field_context = sale_form_context(db, payload.customer_input, payload.delivery_form_extra)
     field_context.update({
         "business_proof_images": len(payload.business_proof_images or []) or None,
@@ -46,7 +46,7 @@ def execute_stock_sale(db: Session, payload: StockSaleIn, user: CurrentUser) -> 
     )
     item = inst_create.create_installment(
         db, order_id=payload.order_id, contract_type="STOCK_SALE", principal=payload.principal,
-        sold_on=sale.occurred_on,
+        sold_on=sale.occurred_on, buyer_id=buyer_id,
         down_payment=payload.down_payment, service_fee=payload.service_fee, periods=payload.periods,
         per_period_service_fee=payload.per_period_service_fee, per_period=payload.per_period,
         adjust_final_period=payload.adjust_final_period, first_due_on=payload.first_due_on,

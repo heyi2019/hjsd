@@ -7,7 +7,7 @@ from app.domain.parties import Counterparty, Customer, OrderCounterpartyRole, Or
 from app.shared.scope import owner_scope_filter
 
 
-def order_party_keyword_conditions(session, order_id, keyword, user):
+def order_party_keyword_conditions(session, order_id, keyword, user, *, customer_filter=None):
     pattern, escape = like_contains(keyword)
     conditions = []
     if user is None or user.has(PERM_CUSTOMER_READ):
@@ -16,6 +16,8 @@ def order_party_keyword_conditions(session, order_id, keyword, user):
             or_(Customer.display_name.ilike(pattern, escape=escape),
                 Customer.customer_no.ilike(pattern, escape=escape), Customer.source.ilike(pattern, escape=escape)),
         )
+        if customer_filter is not None:
+            customer = customer.where(customer_filter)
         if user is not None:
             scope = owner_scope_filter(Customer.owner_id, user, session)
             if scope is not None:

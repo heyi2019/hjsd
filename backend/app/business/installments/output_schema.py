@@ -35,6 +35,7 @@ class OperationOperatorOut(BaseModel):
     period_no: int | None = None
     flow_no: str | None = None
     is_reversed: bool = False
+    form_extra_scope: str | None = None
     form_extra: dict[str, Any] | None = None
     historical_summary: bool = False
     amount: Decimal | None = None

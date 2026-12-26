@@ -47,6 +47,24 @@ def test_sale_installment_plan_preview(seeded_client, headers, supplied, regular
         assert result["per_period_matches"] is True
 
 
+def _sold_for_delivery(db, client, headers):
+    order = _order(db, order_type="HS", account_id=_account(db, "installment-delivery").id)
+    _buy(db, order.id, "70")
+    db.commit()
+    result = client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+        "order_id": order.id, "principal": "100", "periods": 1, "per_period": "100",
+        "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
+        "delivery_form_extra": {"bound_phone": "13900000001", "bound_phone_owner": "原绑定人"},
+    })
+    assert result.status_code == 201, result.text
+    base = f"/api/installments/{result.json()['id']}"
+    result = client.post(base + "/settle-early", headers={**headers, "Idempotency-Key": uuid4().hex},
+                         json={"paid_on": TODAY.isoformat(), "pool_id": 1})
+    assert result.status_code == 200, result.text
+    db.commit()
+    return order, base
+
+
 class TestInstallmentsApi:
     @pytest.mark.parametrize(("action", "scope", "dependency"), [
         ("payments", "INSTPAY", "amount"),
@@ -245,6 +263,74 @@ class TestInstallmentsApi:
             creator, = [op for op in item["operation_operators"] if op["operation_key"] == "CREATE"]
             assert creator["operator_user_ids"] == [1, 2]
 
+
+    @pytest.mark.parametrize(("field", "updated"), [
+        ("bound_phone", "13900000002"), ("bound_phone_owner", "更正绑定人"),
+    ])
+    def test_delivery_rejects_stale_binding(self, seeded_client, seeded_db, headers, field, updated):
+        """旧交付表单不得覆盖换绑手机号或归属人，刷新确认后重试不重复交付。"""
+        order, base = _sold_for_delivery(seeded_db, seeded_client, headers)
+
+        def load():
+            return seeded_client.get("/api/installments", headers=headers, params={"order_id": order.id}).json()["items"][0]
+
+        before = load()
+        key = "sell_" + field
+        old = before["order"][field]
+        edited = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+            "events": [], "orders": [{"order_id": order.id, "expected": {"form_extra": {key: old}},
+                                        "form_extra": {key: updated}}],
+        })
+        assert edited.status_code == 200, edited.text
+        seeded_db.commit()
+        current = load()
+        assert current["order"][field] == updated
+        data = {"delivered_on": TODAY.isoformat(), "note": "换绑交付",
+                "bound_phone": before["order"]["bound_phone"], "bound_phone_owner": before["order"]["bound_phone_owner"]}
+        for stale in ({**data, "expected_revision": before["revision"]}, data):
+            rejected = seeded_client.post(base + "/deliver", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                          json=stale)
+            assert rejected.status_code == 409 and rejected.json()["code"] == "VERSION_CONFLICT", rejected.text
+            seeded_db.rollback()
+        assert current["revision"] != before["revision"]
+        assert load()["status"] == "SETTLED" and load()["order"][field] == updated
+        fresh = {**data, field: updated, "expected_revision": current["revision"]}
+        request = {**headers, "Idempotency-Key": uuid4().hex}
+        delivered = seeded_client.post(base + "/deliver", headers=request, json=fresh)
+        assert delivered.status_code == 200 and delivered.json()["status"] == "DELIVERED", delivered.text
+        assert seeded_client.post(base + "/deliver", headers=request, json=fresh).json() == delivered.json()
+        assert load()["order"][field] == updated
+
+    def test_delivery_operator_syncs_both_directions(self, seeded_client, seeded_db, headers):
+        """分期交付与本次卖号交付事件双向同步操作人，保留原交付日期。"""
+        order, base = _sold_for_delivery(seeded_db, seeded_client, headers)
+        result = seeded_client.post(base + "/deliver", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                    json={"delivered_on": TODAY.isoformat(), "note": "换绑交付", "operator_user_ids": [2]})
+        assert result.status_code == 200, result.text
+
+        def check(ids):
+            row, = seeded_client.get("/api/installments", headers=headers, params={"order_id": order.id}).json()["items"]
+            op, = [op for op in row["operation_operators"] if op["operation_key"] == "DELIVER"]
+            assert op["operator_user_ids"] == ids
+            detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers).json()
+            event, = [event for event in detail["orders"][0]["events"] if event["event_type"] == "DELIVER"]
+            assert event["operator_user_ids"] == ids and event["operator"] != "-"
+            return event
+
+        check([2])
+        path = base + "/operation-operators/DELIVER"
+        updated = seeded_client.put(path, headers=headers, json={"expected_operator_user_ids": [2], "operator_user_ids": [1]})
+        assert updated.status_code == 200, updated.text
+        event = check([1])
+        updated = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
+            "id": event["id"], "expected_amount": "0", "amount": "0", "expected": {"operator_user_ids": [1]},
+            "operator_user_ids": [2, 1],
+        }]})
+        assert updated.status_code == 200, updated.text
+        check([2, 1])
+        stale = seeded_client.put(path, headers=headers, json={"expected_operator_user_ids": [1], "operator_user_ids": [2]})
+        assert stale.status_code == 409, stale.text
+        check([2, 1])
 
     def test_deliver_endpoint(self, seeded_client, seeded_db, headers):
         order = _order(seeded_db)

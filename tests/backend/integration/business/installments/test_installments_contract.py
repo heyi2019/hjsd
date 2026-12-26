@@ -1792,6 +1792,10 @@ def test_reversed_receipt_excluded_from_promises_reminders_and_pool(seeded_db, s
     assert row["last_payment_pool_id"] == (1 if valid_paid else None)
     reversed_op, = [op for op in row["operation_operators"] if op["flow_no"] == flow.flow_no]
     assert reversed_op["is_reversed"] and Decimal(reversed_op["amount"]) == flow.amount
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers).json()
+    receipts = [r for r in detail["detail_view"]["execution_rows"] if r["category"] == "INSTALLMENT"]
+    assert any(r["action"] == "分期还款（已冲销）" and Decimal(r["amount"]) == flow.amount for r in receipts)
+    assert sum(Decimal(r["amount"]) for r in receipts if r["action"] == "分期还款") == valid_paid
     target = path + "operation-operators/" + reversed_op["operation_key"]
     changed = seeded_client.put(target, headers=headers, json={"operator_user_ids": [2]})
     assert changed.status_code == 409, changed.text
@@ -1939,3 +1943,125 @@ def test_mark_overdue_rejects_future_and_audits_each_new_period(seeded_db, seede
     row, = seeded_client.get("/api/installments", params={"order_id": item.order_id}, headers=headers).json()["items"]
     actions = [op for op in row["operation_operators"] if op["operation_key"].startswith("OVERDUE:")]
     assert len(actions) == 2
+
+
+@pytest.mark.parametrize("action", ["deliver", "cancel", "recover"])
+def test_contract_history_fields_and_export_follow_each_action(seeded_client, seeded_db, headers, action, monkeypatch):
+    """分期违约、追偿、交付或处置用同名字段时，逐条查看和导出仍能还原。"""
+    import io
+    from uuid import uuid4
+    from openpyxl import load_workbook
+    from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
+
+    db = seeded_db
+    order = _order(db, order_type="HS", account_id=_account(db, "distinct-actions").id)
+    _buy(db, order.id, "70")
+    day = date.today() - timedelta(days=8)
+    for scope in ("INSTPAY", "INSTDEFAULT", "INSTSETTLE", "INSTDELIVER", "INSTCANCEL", "INSTRECOVER"):
+        create_order_form_field(db, order_type_code=scope, field_key="voucher", label="凭据", actor="pytest", required=True)
+    db.commit()
+
+    def post(route, value=None, **values):
+        if value:
+            values["form_extra"] = {"voucher": value}
+        response = seeded_client.post("/api/installments/" + route, json=values,
+                                      headers={**headers, "Idempotency-Key": uuid4().hex})
+        assert response.status_code in (200, 201), response.text
+        return response.json()
+
+    contract = post("stock-sale", order_id=order.id, principal="100", down_payment="0", periods=1, per_period="100",
+                    paid_on=day.isoformat(), first_due_on=day.isoformat())
+    path = str(contract["id"]) + "/"
+
+    def listing():
+        return seeded_client.get("/api/installments", headers=headers).json()["items"][0]
+
+    def exports():
+        csv = seeded_client.get("/api/installments/export.csv", headers=headers).content.decode("utf-8-sig")
+        response = seeded_client.get("/api/installments/export.xlsx", headers=headers)
+        book = load_workbook(io.BytesIO(response.content), read_only=True)
+        return csv, str(list(book["分期合约"].values)), str(list(book["补充明细"].values))
+
+    expected = {"PAY": "独立收款凭据"}
+    if action != "cancel":
+        post(path + "default", "独立违约凭据", reason="未按期还款")
+        expected["DEFAULT"] = "独立违约凭据"
+    post(path + "payments", expected["PAY"], amount="100" if action == "deliver" else "20",
+         paid_on=(day + timedelta(days=1)).isoformat(), pool_id=1)
+    business_day = (day + timedelta(days=3)).isoformat()
+    if action == "deliver":
+        assert listing()["status"] == "DEFAULTED"
+        assert all("待确认结清" in output for output in exports()[:2])
+        post(path + "settle-early", "独立确认凭据", paid_on=business_day, confirm_recovery=True)
+        post(path + action, "独立交付凭据", delivered_on=business_day, note="凭证")
+        expected.update(CONFIRM_RECOVERY="独立确认凭据", DELIVER="独立交付凭据")
+    elif action == "cancel":
+        post(path + action, "独立终止凭据", cancelled_on=business_day, refund_amount="20", refund_pool_id=2, reason="协商")
+        expected["CANCEL"] = "独立终止凭据"
+    else:
+        post(path + action, "独立回收凭据", occurred_on=business_day, recovery_cost="30", note="登记回收")
+        expected["RECOVER"] = "独立回收凭据"
+    ops = {op["operation_key"].split(":")[0]: op for op in listing()["operation_operators"]}
+    for key, value in expected.items():
+        assert ops[key]["form_extra"] == {"voucher": value}
+    csv, _, supplemental = exports()
+    for value in expected.values():
+        assert value in csv and value in supplemental
+    detail = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers).json()
+    actions = {r["action"]: r for r in detail["detail_view"]["execution_rows"] if r["category"] == "INSTALLMENT"}
+    if action != "cancel":
+        assert "登记违约" in actions and "登记坏账" not in actions
+    label = {"deliver": "确认追偿结清", "cancel": "取消分期退款", "recover": "分期回收"}[action]
+    assert actions[label]["occurred_at"][:10] == business_day
+    if action == "cancel":
+        from app.core.security import CurrentUser
+
+        # 终止表单字段存于操作审计。失去退款账户权限后，合约最近值不能绕过逐笔权限。
+        monkeypatch.setattr(CurrentUser, "can_see_pool", lambda self, pool_id: pool_id == 1)
+        hidden = listing()
+        assert all(op["operation_key"] != "CANCEL" for op in hidden["operation_operators"])
+        for data in (str(hidden), *exports()[::2]):
+            assert "独立收款凭据" in data and "独立终止凭据" not in data
+
+
+def test_reopened_contract_can_deliver_after_backdated_repayment(seeded_db, seeded_client, headers):
+    """更正重开后普通收齐按新业务日交付，旧结清和减免仍按原业务日展示。"""
+    from uuid import uuid4
+
+    db, client = seeded_db, seeded_client
+    order = _order(db, order_type="HS", account_id=_account(db, "backdate-after-reopen").id)
+    _buy(db, order.id, "70")
+    db.commit()
+
+    def day(n):
+        return (date.today() - timedelta(days=n)).isoformat()
+
+    def post(path, **data):
+        response = client.post(f"/api/installments/{path}", json=data, headers={**headers, "Idempotency-Key": uuid4().hex})
+        assert response.status_code in (200, 201), response.text
+        return response.json()
+
+    contract = post("stock-sale", order_id=order.id, principal="100", periods=1, per_period="100",
+                    first_due_on=day(8), paid_on=day(9))
+    path = str(contract["id"]) + "/"
+    post(path + "schedules/1/waive", amount="10", waived_on=day(7), reason="协商")
+    post(path + "settle-early", paid_on=day(2), pool_id=1)
+    flow = db.scalar(select(Cashflow).where(Cashflow.source_id == contract["inst_no"]))
+    db.commit()
+    edit = client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [], "cashflows": [{"flow_no": flow.flow_no, "amount": "40", "expected": {"amount": "90.00"}}],
+    })
+    assert edit.status_code == 200, edit.text
+    db.refresh(flow)
+    stamp = flow.created_at.time().isoformat()
+    corrected = client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+        "events": [], "cashflows": [{"flow_no": flow.flow_no, "occurred_at": f"{day(6)}T10:00:00",
+                                      "expected": {"occurred_at": f"{day(2)}T{stamp}"}}],
+    })
+    assert corrected.status_code == 200, corrected.text
+    post(path + "payments", paid_on=day(5), pool_id=1, amount="50")
+    assert post(path + "deliver", delivered_on=day(4), note="换绑证明")["status"] == "DELIVERED"
+    detail = client.get(f"/api/orders/{order.id}/execution-detail", headers=headers).json()
+    rows = {r["action"]: r for r in detail["detail_view"]["execution_rows"] if r["category"] == "INSTALLMENT"}
+    assert rows["分期减免"]["occurred_at"][:10] == day(7)
+    assert rows["提前结清（历史）"]["occurred_at"][:10] == day(2)

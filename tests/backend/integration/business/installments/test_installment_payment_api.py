@@ -420,3 +420,54 @@ def test_settlement_uses_latest_valid_receipt_after_backfill(seeded_db, seeded_c
     assert settle(today + timedelta(days=1)).status_code == 422
     valid = settle(today)
     assert valid.status_code == 200 and valid.json()["status"] == "SETTLED"
+
+
+@pytest.mark.parametrize("case", ["short", "missing", "waiver", "wrong_period", "reversed", "confirmation", "deliver"])
+def test_settlement_and_delivery_reconcile_before_posting(seeded_db, seeded_client, headers, case):
+    """结清及交付前核对合约、完整期次与有效实收，异常不能产生收款或交付。"""
+    from decimal import Decimal
+    from app.business.installments.repayments.settlement import mark_default
+    from app.domain.foundation import AuditLog
+    from app.domain.trade_models.order import OrderEvent
+
+    db = seeded_db
+    item = _contract(db, _order(db).id, down_payment="0", periods=2, per_period="50",
+                     first_due_on=date.today() - timedelta(days=3))
+    first, last = db.scalars(select(InstallmentSchedule).where(
+        InstallmentSchedule.installment_id == item.id, InstallmentSchedule.period_no > 0,
+    ).order_by(InstallmentSchedule.period_no)).all()
+    if case == "short":
+        last.due_amount = Decimal("10")
+    elif case == "missing":
+        db.delete(last)
+    elif case == "waiver":
+        first.waived_amount = Decimal("10")
+    elif case == "wrong_period":
+        first.due_amount, last.due_amount = Decimal("40"), Decimal("60")
+    else:
+        if case == "confirmation":
+            mark_default(db, item.id, actor="pytest", reason="逾期")
+        for n in ([1] if case == "reversed" else [1, 2]):
+            inst_pay(db, item.id, period_no=n, pool_id=1, paid_on=date.today(), amount="50", actor="pytest")
+        flow = db.scalar(select(Cashflow).where(Cashflow.source_id == item.inst_no).order_by(Cashflow.id))
+        db.add(Cashflow(flow_no="ZC88888", pool_id=1, occurred_on=date.today(), category="REVERSAL",
+                        direction="OUT", amount=flow.amount, source_type="REVERSAL", source_id=flow.flow_no,
+                        order_id=item.order_id, created_by="pytest", updated_by="pytest"))
+    db.commit()
+    original = item.status, item.paid_amount
+    flows = select(Cashflow.flow_no).where(Cashflow.source_id == item.inst_no)
+    before = set(db.scalars(flows))
+    if case == "deliver":
+        action, data = "deliver", {"delivered_on": date.today().isoformat(), "note": "凭证"}
+    else:
+        action = "settle-early"
+        data = {"paid_on": date.today().isoformat(), "confirm_recovery": case == "confirmation",
+                "pool_id": None if case == "confirmation" else 1}
+    response = seeded_client.post(f"/api/installments/{item.id}/{action}", json=data,
+                                  headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert response.status_code == 422 and "核对" in response.text, response.text
+    db.refresh(item)
+    assert (item.status, item.paid_amount) == original and item.delivered_on is None
+    assert set(db.scalars(flows)) == before
+    assert not db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == item.order_id, OrderEvent.event_type == "DELIVER"))
+    assert not db.scalar(select(AuditLog.id).where(AuditLog.entity_id == item.inst_no, AuditLog.action == "INSTALLMENT_EARLY_SETTLE"))

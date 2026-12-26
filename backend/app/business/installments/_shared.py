@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 from app.core.security import CurrentUser
+from app.business.shared.installment_reopen import last_reopened_id, retire_settlement_actions
 from app.shared.orders.installment_overdue import period_is_overdue
 from app.shared.scope import owner_scope_filter
 from app.shared.orders.order_access import assert_orders_visible
@@ -120,7 +121,8 @@ class MissingInstallmentOrder(NotFound):
 
 
 def get_installment(
-    session: Session, installment_id: int, user: CurrentUser | None = None, *, for_update: bool = False
+    session: Session, installment_id: int, user: CurrentUser | None = None, *, for_update: bool = False,
+    reopen_actor: str | None = None,
 ) -> Installment:
     item = session.get(Installment, installment_id)
     if item is None:
@@ -150,4 +152,9 @@ def get_installment(
         ).scalar_one_or_none()
         if item is None:
             raise NotFound(f"分期合约 {installment_id} 不存在", details={"installment_id": installment_id})
+        # 旧版更正只更新合约金额与状态。实际写入前归档残留的结清动作，读请求和版本预检不改数据。
+        if (reopen_actor and item.status in {"PENDING", "ACTIVE", "OVERDUE"}
+                and last_reopened_id(session, item.inst_no)
+                and retire_settlement_actions(session, item, reopen_actor)):
+            item.status = InstallmentStatus.DEFAULTED.value
     return item

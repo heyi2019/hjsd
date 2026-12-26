@@ -72,7 +72,7 @@ export const installmentsApi = {
     api.post<Schedule>(`/installments/${id}/schedules/${periodNo}/extend`, payload, idempotencyConfig(key)).then((r) => r.data),
   markOverdue: (asOf?: string) =>
     api.post<{ marked: number }>("/installments/mark-overdue", undefined, { params: asOf ? { as_of: asOf } : undefined }).then((r) => r.data),
-  deliver: async (id: number, payload: { delivered_on: string; note?: string; proof_files?: string[]; bound_phone?: string; bound_phone_owner?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) => {
+  deliver: async (id: number, payload: { expected_revision?: string; delivered_on: string; note?: string; proof_files?: string[]; bound_phone?: string; bound_phone_owner?: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }, key: string) => {
     if (!payload.proof_files?.length) return api.post<Installment>(`/installments/${id}/deliver`, payload, idempotencyConfig(key)).then(r => r.data);
     const body = encodeJsonBody(payload, proofBodyLimit);
     return api.post<Installment>(`/installments/${id}/deliver`, body, {

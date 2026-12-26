@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.business.shared.installment_payments import reversed_cashflow_condition
+from app.business.shared.installment_reopen import is_settlement_reopen
 from app.business.installments.output_schema import InstallmentOut, OperationOperatorOut
 from app.core.security import CurrentUser
 from app.domain.foundation import AuditLog, Pool
@@ -31,10 +32,19 @@ _ACTIONS = {
 
 def _restore_audited_actions(item: InstallmentOut, audits: list[AuditLog]) -> None:
     by_key = {op.operation_key: op for op in item.operation_operators}
+    for op in item.operation_operators:
+        if ":history:" in op.operation_key:
+            op.historical_action = True
     # 旧版同一期只有一份操作人，属于最后一次操作。更早的动作不借用该操作人。
     historical = []
     current_resale = next((row for row in item.dispositions if row.action == "RESELL"), None)
     for log in reversed(audits):
+        if log.action == "ORDER_UPDATE":
+            if is_settlement_reopen(log):
+                for key in ("SETTLE", "CONFIRM_RECOVERY"):
+                    if key in by_key:
+                        by_key[key].historical_action = True
+            continue
         action = _ACTIONS[log.action]
         after, before = log.after_json or {}, log.before_json or {}
         if after.get("action") == "CONFIRM_RECOVERY":
@@ -76,6 +86,17 @@ def _restore_audited_actions(item: InstallmentOut, audits: list[AuditLog]) -> No
                     op.old_due_on = date.fromisoformat(before["due_on"])
                 if after.get("due_on"):
                     op.new_due_on = date.fromisoformat(after["due_on"])
+        elif action in {"SETTLE", "CONFIRM_RECOVERY"}:
+            # 结清后更正收款会重开合约。旧动作按原审计编号匹配，不借用新结清的操作人或日期。
+            key = f"{action}:history:{log.id}"
+            op = by_key.pop(key, None) or by_key.pop(action, None)
+            if op is None:
+                stamp = log.occurred_at
+                if after.get("paid_on"):
+                    stamp = business_timestamp(date.fromisoformat(after["paid_on"]), stamp)
+                op = OperationOperatorOut(operation_key=key, historical_action=True,
+                                          operator_user_ids=[], occurred_at=stamp, audit_actor=log.actor)
+                historical.append(op)
         else:
             op = by_key.pop(action, None)
             if op is None:
@@ -88,6 +109,8 @@ def _restore_audited_actions(item: InstallmentOut, audits: list[AuditLog]) -> No
                 op.amount = Decimal("0.00")
         op.note = log.reason or after.get("note")
         op.form_extra = after.get("form_extra")
+        if action == "CANCEL" and after.get("form_extra_scope") == "INVCANCEL":
+            op.form_extra_scope = "INVCANCEL"
     item.operation_operators = sorted([*reversed(historical), *item.operation_operators], key=lambda op: op.occurred_at)
 
 
@@ -104,11 +127,13 @@ def populate_operation_details(db: Session, items: list[InstallmentOut], user: C
     numbers = [item.inst_no for item in items]
     audits = defaultdict(list)
     logs = db.scalars(select(AuditLog).where(
-        AuditLog.entity_type == "installment", AuditLog.entity_id.in_(numbers), AuditLog.action.in_(_ACTIONS),
+        AuditLog.entity_type == "installment", AuditLog.entity_id.in_(numbers),
+        AuditLog.action.in_((*_ACTIONS, "ORDER_UPDATE")),
     ).order_by(AuditLog.id)).all()
     for log in logs:
         audits[log.entity_id].append(log)
-    names = actor_display_names(db, [log.actor for logs in audits.values() for log in logs if log.action in _AUDIT_ONLY])
+    names = actor_display_names(db, [log.actor for logs in audits.values() for log in logs
+                                    if log.action in _AUDIT_ONLY or log.action == "INSTALLMENT_EARLY_SETTLE"])
     flows = defaultdict(list)
     receipts = defaultdict(list)
     contracts = {(item.inst_no, item.order_id): item for item in items}
@@ -164,6 +189,8 @@ def populate_operation_details(db: Session, items: list[InstallmentOut], user: C
                 continue
             matches = flows[item.inst_no, item.order_id, op.flow_no or "CANCEL"]
             if matches and any(not user.can_see_pool(flow.pool_id) for flow, _, _ in matches):
+                # 终止表单由动作审计保存，退款流水本身可能没有扩展字段。
+                item.form_extra = without_mirrored_fields(item.form_extra, op.form_extra)
                 hidden.add(op.operation_key)
                 continue
             if len(matches) != 1:

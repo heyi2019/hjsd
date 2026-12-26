@@ -285,6 +285,8 @@ describe("InstallmentsPanel：分期合约", () => {
         { operation_key: "PAY:1:SR00001", period_no: 1, flow_no: "SR00001", historical_summary: false, operator_user_ids: [1], occurred_at: "2026-10-01T10:00:00" },
         { operation_key: "PAY:1:SR00003", period_no: 1, flow_no: "SR00003", is_reversed: true, amount: "15.00", direction: "IN", form_extra: { receipt: "原收款附言" }, operator_user_ids: [1], occurred_at: "2026-10-01T10:30:00" },
         { operation_key: "PAY:987", period_no: 2, flow_no: null, historical_summary: true, operator_user_ids: [2], occurred_at: "2026-10-01T11:00:00" },
+        { operation_key: "SETTLE:history:99", historical_action: true, operator_user_ids: [1], occurred_at: "2026-10-01T11:01:00", form_extra: { voucher: "首次结清凭据" } },
+        { operation_key: "DEFAULT", operator_user_ids: [1], occurred_at: "2026-10-01T12:01:00", form_extra: { voucher: "原违约凭据" } },
       ],
     }]));
     renderLight(<InstallmentsPanel />, { user: "admin" });
@@ -303,6 +305,10 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(reversed.queryByText("收入")).toBeNull();
     expect(reversed.getByText(/原收款附言/)).toBeVisible();
     expect(reversed.queryByRole("combobox")).toBeNull();
+    const oldSettlement = within(screen.getByText("提前结清（历史）").closest("tr")!);
+    expect(oldSettlement.queryByRole("combobox")).toBeNull();
+    expect(oldSettlement.getByText(/首次结清凭据/)).toBeVisible();
+    expect(within(screen.getByText("登记违约", { selector: "td" }).closest("tr")!).getByText(/原违约凭据/)).toBeVisible();
     expect(within(screen.getByText("历史汇总").closest("tr")!).getByText("第 2 期")).toBeVisible();
     expect(within(screen.getByText("历史汇总").closest("tr")!).queryByRole("combobox")).toBeNull();
     expect(screen.getByText(/历史汇总无法确定对应的单笔流水/)).toBeVisible();

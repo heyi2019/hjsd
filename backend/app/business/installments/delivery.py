@@ -3,15 +3,16 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.business.orders.event_processing.events import post_event
-from app.core.errors import ErrorCode, PermissionDenied, Validation
+from app.core.errors import Conflict, ErrorCode, PermissionDenied, Validation
 from app.core.security import CurrentUser
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.enums import AuditAction, EventType, InstallmentStatus
 from app.domain.trade_models.installment import Installment
-from app.domain.trade_models.order import Order
+from app.domain.trade_models.order import Order, OrderEvent
 from app.settings.attachments.service import create_attachment
 from app.shared.audit import record_audit
 from app.business.shared.order_detail.timestamps import business_timestamp
@@ -19,6 +20,24 @@ from app.core.time import now_second
 from app.shared.operation_operators import upsert_operation_operators
 from app.business.shared.installment_dates import validate_delivery_date
 from ._shared import _merge_form_extra, get_installment
+from .reconciliation import reconcile_for_settlement
+
+
+def delivery_event_for_update(session: Session, installment: Installment) -> OrderEvent:
+    """仅关联本轮售出后的卖号交付，排除同日买号交付和已退回交易。"""
+    sale_id = session.scalar(select(func.max(OrderEvent.id)).where(
+        OrderEvent.order_id == installment.order_id, OrderEvent.is_posted.is_(True),
+        OrderEvent.event_type == EventType.SELL.value,
+    ))
+    events = session.scalars(select(OrderEvent).where(
+        OrderEvent.order_id == installment.order_id, OrderEvent.is_posted.is_(True),
+        OrderEvent.event_type == EventType.DELIVER.value, OrderEvent.id > (sale_id or 0),
+        OrderEvent.form_extra["delivery_direction"].as_string() == "SELL",
+    ).with_for_update().execution_options(populate_existing=True)).all()
+    if (installment.status != InstallmentStatus.DELIVERED.value or len(events) != 1
+            or events[0].occurred_on != installment.delivered_on):
+        raise Conflict("无法确定对应的卖号交付事件，请核对交付记录")
+    return events[0]
 
 
 def deliver(
@@ -40,7 +59,7 @@ def deliver(
     with session.begin_nested():
         installment = get_installment(session, installment_id, user, for_update=True)
         note = (note or "").strip()
-        _merge_form_extra(
+        checked = _merge_form_extra(
             session, installment, scope="INSTDELIVER", values=form_extra,
             context={"delivered_on": delivered_on, "note": note, "bound_phone": bound_phone,
                      "bound_phone_owner": bound_phone_owner, "operator_user_ids": operator_user_ids},
@@ -52,6 +71,7 @@ def deliver(
                 details={"inst_no": installment.inst_no, "status": installment.status},
             )
         validate_delivery_date(session, installment, delivered_on, now_second().date())
+        reconcile_for_settlement(session, installment, require_collected=True)
         if not note and not proof_files:
             raise Validation(
                 "交付必须记录换绑凭证", code=ErrorCode.DELIVERY_CONDITION_UNMET,
@@ -95,9 +115,9 @@ def deliver(
             entity_type="installment",
             entity_id=installment.inst_no,
             actor=actor,
-            after={"delivered_on": delivered_on.isoformat()},
+            after={"delivered_on": delivered_on.isoformat(), **({"form_extra": checked} if checked else {})},
         )
-        upsert_operation_operators(
+        operation = upsert_operation_operators(
             session,
             entity_type="installment",
             entity_id=installment.inst_no,
@@ -106,4 +126,6 @@ def deliver(
             actor=actor,
             operator_user_ids=operator_user_ids,
         )
+        # 分期动作负责校验并解析默认经办人，交付事件保存同一份结果。
+        event.operator_user_ids = list(operation.operator_user_ids)
         return installment

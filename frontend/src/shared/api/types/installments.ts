@@ -48,6 +48,7 @@ export interface InstallmentOperationOperator {
   flow_no?: string | null;
   historical_summary?: boolean;
   is_reversed?: boolean;
+  form_extra_scope?: string | null;
   form_extra?: Record<string, unknown> | null;
   historical_action?: boolean;
   audit_actor?: string | null;

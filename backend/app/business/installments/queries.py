@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
@@ -18,8 +19,10 @@ from app.core.security import CurrentUser
 from app.business.shared.installment_payments import valid_payment_condition
 from app.business.shared.party_search import order_party_keyword_conditions
 from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, FOLLOWUP_STATUSES, overdue_contract_condition
+from app.shared.orders.installment_customers import REPAYMENT_ROLES, installment_customer_condition
 from app.shared.scope import owner_scope_filter
 from app.domain.enums import InstallmentStatus
+from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentDisposition, InstallmentSchedule
 from app.domain.trade_models.order import Order
@@ -98,7 +101,8 @@ def _apply_installment_filters(
         stmt = stmt.where(or_(
             Installment.inst_no.icontains(term, autoescape=True),
             Order.order_no.icontains(term, autoescape=True),
-            *order_party_keyword_conditions(session, Order.id, term, user),
+            *order_party_keyword_conditions(session, Order.id, term, user,
+                                            customer_filter=installment_customer_condition()),
         ))
     if order_id:
         stmt = stmt.where(Installment.order_id == order_id)
@@ -169,8 +173,9 @@ def count_installments(
 def installment_order_context(
     session: Session,
     orders: list[Order],
+    items: Sequence[Installment] | None = None,
 ) -> dict[int, dict[str, object]]:
-    """批量组装分期列表需要的订单事实，避免前端再拉全量订单。"""
+    """传入合约时按合约 ID 组装；未建约时仅按订单 ID 组装。"""
     if not orders:
         return {}
 
@@ -185,25 +190,47 @@ def installment_order_context(
     } if account_ids else {}
 
     party_names: dict[int, dict[str, list[dict[str, object]]]] = defaultdict(lambda: defaultdict(list))
-    for order_id, role, customer_id, name in session.execute(
-        select(OrderCustomerRole.order_id, OrderCustomerRole.role, Customer.id, Customer.display_name)
+    party_key = Installment.id if items is not None else OrderCustomerRole.order_id
+    party_query = (
+        select(party_key, OrderCustomerRole.role, Customer.id, Customer.display_name)
+        .select_from(OrderCustomerRole)
         .join(Customer, Customer.id == OrderCustomerRole.customer_id)
         .where(OrderCustomerRole.order_id == any_(cast(order_ids, ARRAY(Integer))),
-               OrderCustomerRole.role.in_(("INSTALLMENT_CUSTOMER", "BUYER")))
+               OrderCustomerRole.role.in_(REPAYMENT_ROLES))
         .order_by(OrderCustomerRole.id)
-    ):
-        party_names[order_id][role].append({"id": customer_id, "name": name})
+    )
+    if items is not None:
+        party_query = party_query.join(Installment, Installment.order_id == OrderCustomerRole.order_id).where(
+            Installment.id == any_(cast([item.id for item in items], ARRAY(Integer))),
+            installment_customer_condition(),
+        )
+    for key, role, customer_id, name in session.execute(party_query):
+        party_names[key][role].append({"id": customer_id, "name": name})
     parties = {
         order_id: names.get("INSTALLMENT_CUSTOMER") or names["BUYER"]
         for order_id, names in party_names.items()
     }
 
+    archived = {}
+    cancelled = [item.id for item in items or () if item.status == "CANCELLED"]
+    if cancelled:
+        for contract_id, phone, owner in session.execute(select(
+            Installment.id, AuditLog.after_json["bound_phone"].as_string(),
+            AuditLog.after_json["bound_phone_owner"].as_string(),
+        ).join(AuditLog, AuditLog.entity_id == Installment.inst_no).where(
+            Installment.id == any_(cast(cancelled, ARRAY(Integer))),
+            AuditLog.team_id.is_not_distinct_from(Installment.team_id), AuditLog.entity_type == "installment",
+            AuditLog.action.in_(("INSTALLMENT_CREATE", "INSTALLMENT_CANCEL")),
+        ).order_by(AuditLog.id)):
+            archived[contract_id] = (phone, owner)
     result: dict[int, dict[str, object]] = {}
-    for order in orders:
+    by_id = {order.id: order for order in orders}
+    for row in (orders if items is None else items):
+        order = by_id[row.order_id] if items is not None else row
         account = accounts.get(order.account_id)
         snapshot = order.account_snapshot or {}
         delivery = order.form_extra or {}
-        result[order.id] = {
+        result[row.id] = {
             "id": order.id,
             "order_no": order.order_no,
             "order_type": order.order_type,
@@ -211,14 +238,16 @@ def installment_order_context(
             "account_game_type": (account.game_type if account else None) or snapshot.get("game_type"),
             "account_game_account": (account.game_account if account else None) or snapshot.get("game_account"),
             "account_business_mode": account.business_mode if account else None,
-            "party_name": "、".join(str(item["name"]) for item in parties[order.id]) if order.id in parties else None,
-            "party_customers": parties.get(order.id, []),
+            "party_name": "、".join(str(item["name"]) for item in parties[row.id]) if row.id in parties else None,
+            "party_customers": parties.get(row.id, []),
             # 已保存的卖号交付资料是当前值；显式清空时也不能回退到旧账号快照。
             "bound_phone": delivery.get(
                 "sell_bound_phone", (account.bound_phone if account else None) or snapshot.get("bound_phone")
             ),
             "bound_phone_owner": delivery.get("sell_bound_phone_owner", snapshot.get("bound_phone_owner")),
         }
+        if items is not None and row.status == "CANCELLED":
+            result[row.id]["bound_phone"], result[row.id]["bound_phone_owner"] = archived.get(row.id, (None, None))
     return result
 
 

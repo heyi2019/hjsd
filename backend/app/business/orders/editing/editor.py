@@ -131,7 +131,8 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     cost_delta += apply_cashflow_edits(db, account.id, order, payload.cashflows, user, shifted_days, checked_flows=checked_flows,
                                        previous_amounts=previous_amounts)
     if (shifted_days or any(item.occurred_at is not None for item in payload.cashflows)
-            or any(c.item.occurred_at is not None and c.event.event_type in {"SELL", "DELIVER"} for c in event_changes)):
+            or any(c.item.occurred_at is not None and c.event.event_type in {"BUY", "SELL", "CANCEL", "DELIVER"}
+                   for c in event_changes)):
         validate_edited_installment_dates(db, order_id)
     if event_changes or payload.cashflows:
         from app.business.profit_allocation.rules import assign_sale_rule

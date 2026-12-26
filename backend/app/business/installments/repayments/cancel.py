@@ -49,7 +49,7 @@ def cancel_installment(
     """终止交付前分期并登记已收款的实际退款。"""
     context = {**(form_extra or {}), "cancelled_on": cancelled_on, "reason": reason, "refund_amount": refund_amount, "refund_pool_id": refund_pool_id, "operator_user_ids": operator_user_ids}
     text_reason = configured_reason(session, form_extra_scope, reason, context, "取消分期必须填写原因")
-    installment = get_installment(session, installment_id, user, for_update=True)
+    installment = get_installment(session, installment_id, user, for_update=True, reopen_actor=actor)
     validate_refund_pool(session, refund_pool_id, user, form_extra_scope, context)
     if installment.status not in CANCELLABLE_INSTALLMENT_STATUSES:
         raise Conflict(
@@ -81,7 +81,7 @@ def cancel_installment(
     refund_amount = to_money(refund_amount)
     if refund_amount < 0 or refund_amount > paid:
         raise Validation("退款金额不能超过已收款金额", details={"paid_amount": str(paid)})
-    _merge_form_extra(
+    checked = _merge_form_extra(
         session, installment, scope=form_extra_scope, values=form_extra,
         context=context,
     )
@@ -137,6 +137,9 @@ def cancel_installment(
             "order_status": order.status,
             "account_status": account_status,
             "refund_amount": str(refund_amount),
+            "bound_phone": (order.form_extra or {}).get("sell_bound_phone"),
+            "bound_phone_owner": (order.form_extra or {}).get("sell_bound_phone_owner"),
+            **({"form_extra": checked, "form_extra_scope": form_extra_scope} if checked else {}),
         },
         reason=text_reason,
     )

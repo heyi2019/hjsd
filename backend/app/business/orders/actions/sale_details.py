@@ -43,7 +43,7 @@ def sale_form_context(
 def apply_sale_details(
     db: Session, order_id: int, *, customer_input: CustomerDraftInput | None,
     delivery_form_extra: dict[str, object] | None, user: CurrentUser,
-) -> None:
+) -> int | None:
     if (customer_input or delivery_form_extra) and not user.has(PERM_ORDER_UPDATE):
         raise PermissionDenied("当前角色无权更新订单参与方或交付资料")
     if customer_input:
@@ -53,3 +53,5 @@ def apply_sale_details(
             raise Validation("售出客户角色与订单业务类型不匹配")
         customer_id, role = resolve_customer_role(db, customer_input, user, require_create_permission=True)
         add_customer_role(db, order_id, customer_id, role, actor=user.username, user=user)
+        return customer_id
+    return None

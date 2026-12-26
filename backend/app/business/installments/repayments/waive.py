@@ -37,7 +37,7 @@ def waive_schedule(
     """登记经授权的期次减免，不改写原应收金额。"""
     context = {**(form_extra or {}), "amount": amount, "waived_on": waived_on, "reason": reason, "period_no": period_no, "operator_user_ids": operator_user_ids}
     text_reason = configured_reason(session, "INSTWAIVE", reason, context, "减免必须填写原因")
-    installment = get_installment(session, installment_id, user, for_update=True)
+    installment = get_installment(session, installment_id, user, for_update=True, reopen_actor=actor)
     if installment.status in SCHEDULE_CLOSED_STATUSES:
         raise Validation("已结束的分期合约不能减免")
     if waived_on > now_second().date():

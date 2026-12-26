@@ -1,11 +1,12 @@
 """把已授权的订单流水和审计补入操作明细，保持原业务事件的编辑关联。"""
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
+from app.business.shared.installment_reopen import is_settlement_reopen
 from app.core.security import CurrentUser
 from app.shared.operator_display import OperatorDisplay
 from app.domain.foundation import AuditLog
@@ -13,6 +14,7 @@ from app.domain.foundation import AuditLog
 from .events import DetailEventContext
 from .execution_schemas import AccountExecutionOrderOut, ExecutionCashflowOut
 from .schemas import DetailExecutionRowOut
+from ..timestamps import business_timestamp
 
 _FIELDS = {
     "note": "备注", "game_account": "游戏账号", "camp_account": "营地账号",
@@ -22,7 +24,7 @@ _FIELDS = {
     "operator": "操作人", "inventory_entry_at": "入库时间",
 }
 _CONTRACT_ACTIONS = {
-    "INSTALLMENT_DEFAULT": "登记坏账", "INSTALLMENT_EARLY_SETTLE": "提前结清",
+    "INSTALLMENT_DEFAULT": "登记违约", "INSTALLMENT_EARLY_SETTLE": "提前结清",
     "INSTALLMENT_RECOVER": "分期回收", "INSTALLMENT_CANCEL": "取消分期",
     "INSTALLMENT_WAIVE": "分期减免", "INSTALLMENT_EXTEND": "分期延期",
 }
@@ -125,7 +127,7 @@ def _changes(audits: list[AuditLog], user: CurrentUser, complete: bool, flows: d
             yield log, "ALLOCATION", action, _allocation_text(current, names)
             previous = current
         elif log.entity_type == "installment" and log.action in _CONTRACT_ACTIONS:
-            action = "确认回收" if after.get("action") == "CONFIRM_RECOVERY" else _CONTRACT_ACTIONS[log.action]
+            action = "确认追偿结清" if after.get("action") == "CONFIRM_RECOVERY" else _CONTRACT_ACTIONS[log.action]
             yield log, "INSTALLMENT", action, log.entity_id
         elif log.entity_type in {"cashflow", "inventory_cashflow_edit"} and log.entity_id in flows:
             changes = _diff(before, after, {**_FIELDS, "amount": "金额", "pool_id": "资金账户编号"})
@@ -149,6 +151,37 @@ def _changes(audits: list[AuditLog], user: CurrentUser, complete: bool, flows: d
             else:
                 continue
             yield log, "PROFILE", action, changes or "-"
+
+
+def _contract_history(audits: list[AuditLog], context: DetailEventContext) -> tuple[dict[int, datetime], set[int]]:
+    """优先读取跟随订单改期的业务动作；旧单回退到该条审计自身的业务日。"""
+    result = {}
+    seen = set()
+    reopened = set()
+    archived = set()
+    for log in sorted(audits, key=lambda row: row.id, reverse=True):
+        if is_settlement_reopen(log):
+            reopened.add(log.entity_id)
+            continue
+        if log.entity_type != "installment" or log.action not in _CONTRACT_ACTIONS:
+            continue
+        after = log.after_json or {}
+        action = log.action.removeprefix("INSTALLMENT_")
+        if action == "EARLY_SETTLE":
+            action = "CONFIRM_RECOVERY" if after.get("action") == "CONFIRM_RECOVERY" else "SETTLE"
+        key = (log.entity_id, action)
+        stamp = context.contract_times.get((log.entity_id, f"{action}:history:{log.id}"))
+        if action in {"SETTLE", "CONFIRM_RECOVERY"} and (stamp or key in seen or log.entity_id in reopened):
+            archived.add(log.id)
+        if not stamp and key not in seen:
+            stamp = context.contract_times.get(key)
+        seen.add(key)
+        day = after.get("paid_on") or after.get("waived_on") or after.get("occurred_on")
+        if stamp:
+            result[log.id] = stamp
+        elif day:
+            result[log.id] = business_timestamp(date.fromisoformat(day), log.occurred_at)
+    return result, archived
 
 
 def append_history(rows: list[DetailExecutionRowOut], order: AccountExecutionOrderOut, user: CurrentUser,
@@ -199,6 +232,7 @@ def append_history(rows: list[DetailExecutionRowOut], order: AccountExecutionOrd
         if log.request_id:
             payments.setdefault((log.entity_id, log.request_id), set()).add(number)
     visible = {flow.flow_no: flow for flow in order.cashflows if flow.source_type == "INSTALLMENT"}
+    contract_times, archived = _contract_history(audits, context)
     grouped = set()
     for log in audits:
         if log.action == "INSTALLMENT_EARLY_SETTLE":
@@ -208,10 +242,15 @@ def append_history(rows: list[DetailExecutionRowOut], order: AccountExecutionOrd
         else:
             continue
         if numbers and numbers <= visible.keys() and user.has("installment.read"):
+            # 同一次结清中有历史冲销时逐笔展示，不让已冲销金额混入汇总。
+            if numbers & context.reversed_installment_flows:
+                continue
             grouped.update(numbers)
             action = "提前结清" if log.action == "INSTALLMENT_EARLY_SETTLE" else "取消分期退款"
+            if log.id in archived:
+                action += "（历史）"
             amount = sum((visible[number].amount for number in numbers), Decimal("0.00"))
-            add(f"audit-{log.id}", "INSTALLMENT", action, log.occurred_at, labels.label(None, log.actor),
+            add(f"audit-{log.id}", "INSTALLMENT", action, contract_times.get(log.id, log.occurred_at), labels.label(None, log.actor),
                 (log.after_json or {}).get("note") or log.reason or log.entity_id, amount)
     recorded = {row.key for row in rows}
     for flow in order.cashflows:
@@ -227,8 +266,12 @@ def append_history(rows: list[DetailExecutionRowOut], order: AccountExecutionOrd
             continue
         if flow.flow_no in down_payments:
             action = "分期首付"
+        if flow.flow_no in context.reversed_installment_flows:
+            action += "（已冲销）"
         add(f"flow-{flow.flow_no}", category, action, flow.occurred_at, flow.operator, flow.note, flow.amount)
     for log, category, action, note in _changes(audits, user, complete, flows, labels.employees):
         if f"audit-{log.id}" not in recorded:
-            add(f"audit-{log.id}", category, action, log.occurred_at, labels.label(None, log.actor), note)
+            if log.id in archived:
+                action += "（历史）"
+            add(f"audit-{log.id}", category, action, contract_times.get(log.id, log.occurred_at), labels.label(None, log.actor), note)
     rows.sort(key=lambda row: row.occurred_at or datetime.min, reverse=True)

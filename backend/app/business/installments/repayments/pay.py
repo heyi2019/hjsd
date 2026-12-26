@@ -48,7 +48,7 @@ def pay(
     user: CurrentUser | None = None,
 ) -> tuple[Installment, InstallmentSchedule]:
     """收款：直接登记收入资金明细，不创建订单业务事件。"""
-    installment = get_installment(session, installment_id, user, for_update=True)
+    installment = get_installment(session, installment_id, user, for_update=True, reopen_actor=actor if validate_form_fields else None)
     today = now_second().date()
     if paid_on > today:
         raise Validation("收款日期不能晚于今天", details={"field": "paid_on"})

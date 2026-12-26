@@ -2,9 +2,10 @@
 from collections import defaultdict
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
+from app.business.shared.installment_payments import reversed_cashflow_condition
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
@@ -53,6 +54,8 @@ def sync_linked_amounts(db: Session, order: Order, originals: dict[str, Decimal]
     matched = set()
     flows = db.scalars(select(Cashflow).where(
         Cashflow.order_id == order.id, Cashflow.source_type.in_(("DEPOSIT", "INSTALLMENT", "ORDER_EVENT")),
+        or_(Cashflow.source_type != "INSTALLMENT",
+            and_(Cashflow.deleted_at.is_(None), ~reversed_cashflow_condition())),
     ).order_by(Cashflow.id).execution_options(populate_existing=True)).all()
     for flow in flows:
         key = (flow.source_type, flow.source_id)

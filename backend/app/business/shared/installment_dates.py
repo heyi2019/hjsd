@@ -1,7 +1,7 @@
 """分期售出、实收和结清的业务日期，供收款、终止及交付共用。"""
 from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
@@ -14,6 +14,7 @@ from app.domain.trade_models.order import OrderEvent
 from app.shared.orders.installment_overdue import period_is_overdue
 
 from app.business.shared.installment_payments import valid_payment_condition
+from app.business.shared.installment_reopen import last_reopened_id
 
 
 def validate_sale_date(session: Session, item: Installment, day: date, field: str, label: str) -> None:
@@ -50,9 +51,10 @@ def validate_delivery_date(session: Session, item: Installment, day: date, today
         raise Validation("交付日期不能晚于今天", details={"field": "delivered_on"})
     validate_sale_date(session, item, day, "delivered_on", "交付日期")
     # 全额减免、追偿确认可能没有当天的收款流水，按合约审计中的业务日期补齐。
+    reopened = last_reopened_id(session, item.inst_no)
     waived, settled = session.execute(select(
         func.max(AuditLog.after_json["waived_on"].as_string()),
-        func.max(AuditLog.after_json["paid_on"].as_string()),
+        func.max(case((AuditLog.id > reopened, AuditLog.after_json["paid_on"].as_string()))),
     ).where(
         AuditLog.entity_type == "installment", AuditLog.entity_id == item.inst_no,
         AuditLog.action.in_((AuditAction.INSTALLMENT_WAIVE.value, AuditAction.INSTALLMENT_EARLY_SETTLE.value)),
@@ -62,7 +64,7 @@ def validate_delivery_date(session: Session, item: Installment, day: date, today
         BusinessOperationOperator.entity_type == "installment", BusinessOperationOperator.entity_id == item.inst_no,
         BusinessOperationOperator.operation_key.in_(("SETTLE", "CONFIRM_RECOVERY")),
     ))
-    if current_settlement:
+    if current_settlement and (not reopened or settled):
         settled = current_settlement.date().isoformat()
     dates = [date.fromisoformat(value) for value in (waived, settled) if value]
     last_payment = latest_payment_date(session, item)

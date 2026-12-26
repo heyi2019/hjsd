@@ -69,7 +69,8 @@ def export_installments_csv(
         row["party"] = order.party_name or "-"
         row["receivable"] = output.total_receivable
         row["bad_debt"] = output.bad_debt_amount
-        row["status"] = contract_status.get(output.display_status, output.display_status)
+        row["status"] = ("待确认结清" if output.status == "DEFAULTED" and "settle_early" in output.available_actions
+                         else contract_status.get(output.display_status, output.display_status))
         # 列表列注册表里「剩余」的列 key 是 remaining，而响应字段是 remaining_receivable；
         # 直接读取输出模型的计算字段，保证导出与列表接口使用同一服务端口径。
         row["remaining"] = output.remaining_receivable
@@ -84,8 +85,11 @@ def export_installments_csv(
             snapshot = without_mirrored_fields(snapshot, operation.form_extra)
             action = operation.operation_key.split(":")[0]
             label = {"PAY": "收款", "SETTLE": "提前结清", "CONFIRM_RECOVERY": "确认追偿结清",
-                     "WAIVE": "减免", "EXTEND": "延期"}.get(action, action)
+                     "WAIVE": "减免", "EXTEND": "延期", "DEFAULT": "登记违约",
+                     "RECOVER": "回收", "CANCEL": "终止", "DELIVER": "交付"}.get(action, action)
             suffix = "（已冲销）" if operation.is_reversed else ""
+            if operation.historical_action and action in {"SETTLE", "CONFIRM_RECOVERY"}:
+                suffix = "（历史）"
             extras[f"{label} {operation.flow_no or index}{suffix}"] = operation.form_extra
         row["installment_form_extra"] = detail_json({**(snapshot or {}), **extras}, extra_labels)
         if not is_workbook:

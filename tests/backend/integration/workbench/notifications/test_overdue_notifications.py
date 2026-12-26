@@ -354,6 +354,47 @@ def test_period_balance_refresh_preserves_read_message_and_number(seeded_db):
     assert saved.notification_no == number and saved.read_at and saved.message.endswith("待还 75.00")
 
 
+def test_reopen_auto_read_period_notice_after_receipt_correction(seeded_db):
+    """实收更正后只恢复当期系统自动关闭的提醒，忽略人工已读和被替代的到期提醒。"""
+    from app.workbench.notifications.automation import resolve_completed_reminders
+    from app.workbench.notifications.installments import sync_overdue_installment_notifications_for_user as sync
+    from app.workbench.notifications.service import mark_read_batch
+
+    db, user = seeded_db, _user()
+    db.add(OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="提醒", options=[
+        {"value": "installment_due_days", "label": "1"}, {"value": "auto_read_installment", "label": "1"},
+    ]))
+    _, defaulted = _schedule(db, 1, due=TODAY, status="DEFAULTED")
+    _, manual = _schedule(db, 2, due=TODAY)
+    tomorrow = TODAY + timedelta(days=1)
+    _, due = _schedule(db, 3, due=tomorrow)
+    _, overdue = _schedule(db, 4, due=TODAY)
+    assert sync(db, user, as_of=TODAY) == (4, 0, 0)
+    assert sync(db, user, as_of=tomorrow) == (3, 3, 0)
+    rows = {item.entity_id: item for item in _notifications(db)}
+    manual_id = rows[str(manual.id)].id
+    mark_read_batch(db, [manual_id], recipient_user_id=user.id, actor="pytest")
+    for period in (defaulted, manual, due, overdue):
+        period.received_amount = Decimal("100")
+    db.flush()
+    assert sync(db, user, as_of=tomorrow)[1] == 1
+    assert resolve_completed_reminders(db, user) == 2
+    for period in (defaulted, manual, due, overdue):
+        period.received_amount = Decimal("40")
+    db.flush()
+    assert sync(db, user, as_of=tomorrow) == (0, 0, 3)
+    assert sync(db, user, as_of=tomorrow) == (0, 0, 0)
+    db.expire_all()
+    notices = db.scalars(select(Notification).where(Notification.entity_type == "installment_schedule")).all()
+    assert len(notices) == 7
+    assert {(row.entity_id, row.notification_type) for row in notices if row.read_at is None} == {
+        (str(defaulted.id), "INSTALLMENT_OVERDUE"), (str(overdue.id), "INSTALLMENT_OVERDUE"),
+        (str(due.id), "INSTALLMENT_DUE"),
+    }
+    assert all(row.message.endswith("待还 60.00") for row in notices if row.read_at is None)
+    assert db.get(Notification, manual_id).read_at
+
+
 def test_due_notice_only_retires_when_recipient_gets_overdue_notice(seeded_db):
     from app.workbench.notifications.installments import sync_overdue_installment_notifications_for_user as sync
 

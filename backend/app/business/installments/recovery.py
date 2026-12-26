@@ -63,11 +63,11 @@ def recover_account(
     if cost < 0:
         raise Validation("回收成本不能为负数")
     try:
-        installment = get_installment(session, installment_id, user, for_update=True)
+        installment = get_installment(session, installment_id, user, for_update=True, reopen_actor=actor)
     except MissingInstallmentOrder as exc:
         raise Validation("分期合约没有所属订单") from exc
     validate_recovery_date(session, installment, occurred_on)
-    _merge_form_extra(
+    checked = _merge_form_extra(
         session, installment, scope="INSTRECOVER", values=form_extra,
         context={"occurred_on": occurred_on, "recovery_cost": cost, "note": note, "operator_user_ids": operator_user_ids},
     )
@@ -178,6 +178,7 @@ def recover_account(
         after={
             "account_id": account.id,
             "recovered_order_id": new_order.id,
+            **({"form_extra": checked} if checked else {}),
             "recovery_cost": str(cost),
             "occurred_on": occurred_on.isoformat(),
             "status": installment.status,

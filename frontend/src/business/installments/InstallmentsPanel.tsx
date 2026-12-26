@@ -39,10 +39,11 @@ import { ContractModals } from "./InstallmentsPanel.modals";
 
 const operationScopes: Record<string, string> = {
   PAY: "INSTPAY", SETTLE: "INSTSETTLE", CONFIRM_RECOVERY: "INSTSETTLE", WAIVE: "INSTWAIVE", EXTEND: "INSTEXTEND",
+  DEFAULT: "INSTDEFAULT", RECOVER: "INSTRECOVER", CANCEL: "INSTCANCEL", DELIVER: "INSTDELIVER",
 };
 
 function OperationExtra({ operation }: { operation: InstallmentOperationOperator }) {
-  const { config } = useOrderFormConfig(operationScopes[operation.operation_key.split(":")[0]]);
+  const { config } = useOrderFormConfig(operation.form_extra_scope ?? operationScopes[operation.operation_key.split(":")[0]]);
   return <>{buildFormExtraDisplay(operation.form_extra, Object.values(config)).map(field =>
     <div key={field.key}>{field.label} {formatExtraDisplayValue(field.value, config[field.key]?.options)}</div>)}</>;
 }
@@ -135,6 +136,9 @@ function ContractTable({
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const operationLabel = (operation: InstallmentOperationOperator, withDetails = true) => {
     const [action, period] = operation.operation_key.split(":");
+    if (operation.historical_action && (action === "SETTLE" || action === "CONFIRM_RECOVERY")) {
+      return `${INSTALLMENT_OPERATION_LABEL[action]}（历史）`;
+    }
     if (!withDetails) return action === "CANCEL" && operation.direction === "OUT" ? "终止退款" : INSTALLMENT_OPERATION_LABEL[action] ?? action;
     if (action === "PAY") {
       const details = [

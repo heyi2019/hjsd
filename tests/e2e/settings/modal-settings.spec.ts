@@ -350,10 +350,34 @@ async function listPreferences(page: Page, request: APIRequestContext, info: Tes
   await expect(dialog.getByLabel("自定义列列名")).toHaveAttribute("placeholder", "会员等级");
 }
 
+async function formConditions(page: Page, request: APIRequestContext, info: TestInfo) {
+  const { settings, mobile, link, btn, click } = workflow(page, request, info);
+  await page.route("**/api/order-form-fields?*", async route => {
+    const response = await route.fetch();
+    const [base] = await response.json();
+    await route.fulfill({ response, json: [
+      { ...base, field_key: "source", label: "来源类型", field_type: "SELECT",
+        options: [{ value: "old", label: "历史来源", disabled: true }] },
+      { ...base, id: -2, field_key: "memo", label: "补充说明", required: false,
+        required_when: { field: "source", op: "eq", values: ["old"], join: "any",
+          second: { field: "source", op: "eq", values: ["gone"] } } },
+    ] });
+  });
+  await settings("配置中心");
+  if (mobile) {
+    await link("字段配置");
+    await link("表单字段");
+    await click(page.getByRole("row", { name: /编辑补充说明/ }).getByRole("button", { name: "更多字段" }));
+  } else await btn("表单字段");
+  await expect(page.getByLabel("条件_memo")).toBeVisible();
+  await expect(page.getByLabel("条件_memo")).toHaveText("条件必填：来源类型 等于 历史来源 或 来源类型 等于 gone");
+}
+
 test.describe("PC", () => {
   test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });
   test("PC 组织委派按授权创建和停用受限账号，跨团队建组由管理员执行", ({ page, request }, info) => organizationGrants(page, request, info));
   test("PC 停用有在途单的员工时填写保留说明并保持订单归属", ({ page, request }, info) => retainOrderOnDeactivation(page, request, info));
+  test("PC 表单条件回显停用名称和已删除编码", ({ page, request }, info) => formConditions(page, request, info));
   test("PC 列表偏好保存回显，取消编辑清除错误并打开新增列", ({ page, request }, info) => listPreferences(page, request, info));
   test("PC 修改导入行并重新预检后入库和撤回", { tag: "@core" }, ({ page, request }, info) => imported(page, request, info));
 });
@@ -361,6 +385,7 @@ test.describe("PC", () => {
 test.describe("H5", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   test("H5 自定义角色分项授权后会话中撤权拦截保存", ({ page, request }, info) => restricted(page, request, info));
+  test("H5 表单条件回显停用名称和已删除编码", ({ page, request }, info) => formConditions(page, request, info));
   test("H5 列表偏好保存回显，取消编辑清除错误并打开新增列", ({ page, request }, info) => listPreferences(page, request, info));
   test("H5 修改导入行并重新预检后入库和撤回", ({ page, request }, info) => imported(page, request, info));
   test("H5 停用有在途单的员工时填写保留说明并保持订单归属", ({ page, request }, info) => retainOrderOnDeactivation(page, request, info));

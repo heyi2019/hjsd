@@ -1,3 +1,4 @@
+import type { ConditionLookup } from "./conditionIndex";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 /** 字段配置表格列：从 useOrderFormFieldsPanelController 逐字提取（无 hooks、无副作用改动）。 */
 import { Button, Space, Switch, Tooltip, Typography } from "antd";
@@ -29,8 +30,7 @@ export function buildOrderFormFieldColumns(params: {
   pendingIds: Set<number>;
   toggleRequired: (row: OrderFormField, checked: boolean) => Promise<void>;
   activeType: string;
-  rows: OrderFormField[];
-  conditionOptions: (field: string) => LabelOption[];
+  conditionFor: ConditionLookup;
   rowsReady: boolean;
   isRowsReady: () => boolean;
   gameTypeNames: ReferenceNames;
@@ -42,7 +42,7 @@ export function buildOrderFormFieldColumns(params: {
   startEditing: (row: OrderFormField) => void;
 }): ColumnsType<OrderFormField> {
   const {
-    orderedSectionOptions, pendingIds, toggleRequired, activeType, rows, conditionOptions, rowsReady, isRowsReady,
+    orderedSectionOptions, pendingIds, toggleRequired, activeType, conditionFor, rowsReady, isRowsReady,
     gameTypeNames, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames,
     load, startEditing,
   } = params;
@@ -85,15 +85,12 @@ export function buildOrderFormFieldColumns(params: {
           {row.required_when ? (
             <Typography.Text type="secondary" aria-label={`条件_${row.field_key}`}>
               {row.required_when.hide_when_unmet ? "满足时显示并必填：" : row.required_when.readonly_when_unmet ? "满足时可编辑并必填：" : "条件必填："}{describeCondition(
-                rows.find((item) => item.field_key === row.required_when?.field)?.label ?? row.required_when.field,
-                row.required_when,
-                conditionOptions(row.required_when.field),
+                row.required_when, conditionFor(row.required_when.field),
               )}
               {row.required_when.second && <>
                 {row.required_when.join === "any" ? " 或 " : " 且 "}
                 {describeCondition(
-                  rows.find((item) => item.field_key === row.required_when?.second?.field)?.label ?? row.required_when.second.field,
-                  row.required_when.second, conditionOptions(row.required_when.second.field),
+                  row.required_when.second, conditionFor(row.required_when.second.field),
                 )}
               </>}
             </Typography.Text>

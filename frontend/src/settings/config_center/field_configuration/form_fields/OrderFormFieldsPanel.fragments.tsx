@@ -1,3 +1,4 @@
+import type { ConditionLookup } from "./conditionIndex";
 /** OrderFormFieldsPanel 的共享常量 / 类型 / 纯函数（拆分自面板主组件）。 */
 export function operationPresets(scope: string): Array<{ key: string; label: string }> {
   if (["SALEREC", "SALETH", "SALEDG"].includes(scope)) {
@@ -73,10 +74,10 @@ export type SectionManagementRow = {
 };
 
 /** 条件描述文案：如「客户来源 等于 其他」。 */
-export const describeCondition = (fieldLabel: string, cond: { op: string; values?: string[] | null }, options: Array<{ value: string; label: string }> = []): string => {
+export const describeCondition = (cond: { op: string; values?: string[] | null }, { label: fieldLabel, labels }: ReturnType<ConditionLookup>): string => {
   const opText = OP_TEXT[cond.op] ?? cond.op;
   if (cond.op === "filled") return `${fieldLabel} ${opText}即可`;
-  return `${fieldLabel} ${opText} ${(cond.values ?? []).map((value) => options.find((option) => option.value === value)?.label ?? value).join(" / ")}`;
+  return `${fieldLabel} ${opText} ${(cond.values ?? []).map((value) => labels.get(value) ?? value).join(" / ")}`;
 };
 
 /** 校验后端规范化的 options 字段。 */

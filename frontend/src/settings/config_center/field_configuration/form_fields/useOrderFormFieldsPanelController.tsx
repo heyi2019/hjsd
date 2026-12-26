@@ -1,3 +1,4 @@
+import { createConditionIndex } from "./conditionIndex";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useMountedRef } from "@/shared/hooks/useMountedRef";
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
@@ -83,46 +84,21 @@ export function useOrderFormFieldsPanelController({
   // 触发值候选取自依赖字段自身的选项；无选项时允许手输（tags 模式）。
   // 基础候选只保留「当前生效」的选项（过滤停用游戏/渠道与 disabled 字典项）；
   // 被停用/删除的历史触发值统一补回，避免编辑时 tags 显示为游离的原始编码。
-  const conditionOptions = (field: string) => {
-    let options: Array<{ value: string; label: string }> = [];
-    let labelOf: (value: string) => string = (value) => value;
+  const conditionFor = useMemo(() => createConditionIndex(rows, (field, row) => {
     if (field === "game_type" || field === "channel_region") {
-      const activeGames = games.data.filter((game) => game.is_active);
-      options = field === "game_type"
-        ? activeGames.map((game) => ({ value: game.value, label: game.name }))
-        : activeGames.flatMap((game) => game.channel_regions ?? []).map((region) => ({ value: region.value, label: region.label }));
-      labelOf = field === "game_type" ? games.gameLabel : games.channelLabel;
-    } else if (activeType === "LEAD" && field === "request_type") {
-      const lead = leadTypeOptions ?? [];
-      options = lead.filter((item) => !item.disabled);
-      labelOf = (value) => lead.find((item) => item.value === value)?.label ?? value;
-    } else {
-      const managed: Record<string, Array<{ value: string; label: string; disabled?: boolean }>> = {
-        intermediary_platform: intermediaryPlatformNames.options,
-        intermediary_type: intermediaryTypeNames.options,
-        compensation_type: compensationTypeNames.options,
-      };
-      const managedList = managed[field];
-      if (managedList) {
-        options = managedList.filter((item) => !item.disabled);
-        labelOf = (value) => managedList.find((item) => item.value === value)?.label ?? value;
-      } else {
-        const rawOptions = normalizeOptionItems(rows.find((row) => row.field_key === field)?.options);
-        options = rawOptions.filter((item) => !item.disabled);
-        labelOf = (value) => rawOptions.find((item) => item.value === value)?.label ?? value;
-      }
+      const activeGames = games.data.filter(game => game.is_active);
+      return field === "game_type"
+        ? { items: activeGames.map(game => ({ value: game.value, label: game.name })), labelOf: games.gameLabel }
+        : { items: activeGames.flatMap(game => game.channel_regions ?? []).map(({ value, label }) => ({ value, label })), labelOf: games.channelLabel };
     }
-    for (const row of rows) {
-      for (const condition of [row.required_when, row.required_when?.second]) {
-        if (condition?.field !== field) continue;
-        for (const value of condition.values ?? []) {
-          if (!options.some((option) => option.value === value)) options.push({ value, label: labelOf(value) });
-        }
-      }
-    }
-    return options;
-  };
-  const triggerOptions = conditionOptions(condFieldKey ?? "");
+    if (activeType === "LEAD" && field === "request_type") return { items: leadTypeOptions };
+    if (field === "intermediary_platform") return { items: intermediaryPlatformNames.options };
+    if (field === "intermediary_type") return { items: intermediaryTypeNames.options };
+    if (field === "compensation_type") return { items: compensationTypeNames.options };
+    return { items: normalizeOptionItems(row?.options) };
+  }), [rows, games.data, games.gameLabel, games.channelLabel, activeType, leadTypeOptions,
+    intermediaryPlatformNames.options, intermediaryTypeNames.options, compensationTypeNames.options]);
+  const triggerOptions = conditionFor(condFieldKey ?? "").options;
   const visibleRows = rows.filter((row) => (
     (sectionFilter === "ALL" || (row.section ?? "EXTRA") === sectionFilter) &&
     (activeFilter === "ALL" || (activeFilter === "ACTIVE" ? row.is_active : !row.is_active))
@@ -245,7 +221,7 @@ export function useOrderFormFieldsPanelController({
     editingId !== null ? `edit-${editingId}` : createOpen ? "create" : null, saving || rowsLoading, editorRef);
   const columns = buildOrderFormFieldColumns({
     triggerId,
-    orderedSectionOptions, pendingIds, toggleRequired, activeType, rows, conditionOptions,
+    orderedSectionOptions, pendingIds, toggleRequired, activeType, conditionFor,
     rowsReady, isRowsReady: () => rowsReadyRef.current,
     gameTypeNames, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames,
     load, startEditing,
@@ -257,7 +233,7 @@ export function useOrderFormFieldsPanelController({
     fieldType, editorFieldTypeOptions, orderedSectionOptions, editorSection,
     needsOptions, managedOptionField,
     onConfigureGameTypes, onConfigureIntermediaryPlatforms, onConfigurePools, onConfigureCustomerSource,
-    secondField, secondOp, secondOptions: secondField ? conditionOptions(secondField) : [],
+    secondField, secondOp, secondOptions: secondField ? conditionFor(secondField).options : [],
     copyOptions: dependencyOptions.filter(({ value }) => rows.some((row) => row.field_key === value && row.is_custom && row.field_type === "TEXT")),
     editingField, condFieldKey, dependencyOptions, triggerOptions, condOp, cancelEditing,
   });

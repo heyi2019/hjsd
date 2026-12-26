@@ -1,4 +1,5 @@
 /** OrderFormFieldsPanel 交互测试：挂载拉取、新增、行内必填开关、停用、删除、预置字段禁用。 */
+import { createConditionIndex } from "@/settings/config_center/field_configuration/form_fields/conditionIndex";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -244,4 +245,22 @@ describe("OrderFormFieldsPanel 字段键格式校验", () => {
     expect(await screen.findByText("仅支持小写字母与下划线，且以小写字母开头")).toBeInTheDocument();
     expect(vi.mocked(orderFormFieldsApi).create).not.toHaveBeenCalled();
   });
+});
+
+it("主次条件共用依赖索引，保留首个名称和历史值顺序，刷新后重新解析", () => {
+  const rows = [
+    makeField({ field_key: "source", label: "来源" }),
+    makeField({ required_when: { field: "source", op: "eq", values: ["old"],
+      second: { field: "source", op: "eq", values: ["gone"] } } }),
+  ];
+  const resolve = vi.fn(() => ({ items: [
+    { value: "a", label: "首项" }, { value: "a", label: "次项" },
+    { value: "old", label: "旧项", disabled: true }, { value: "unused", label: "未使用", disabled: true },
+  ] }));
+  const lookup = createConditionIndex(rows, resolve);
+  expect(lookup("source").label).toBe("来源");
+  expect(lookup("source").options.map(item => item.value)).toEqual(["a", "a", "old", "gone"]);
+  expect([...lookup("source").labels]).toEqual([["a", "首项"], ["old", "旧项"], ["gone", "gone"]]);
+  expect(resolve).toHaveBeenCalledTimes(1);
+  expect(createConditionIndex(rows, () => ({ items: [] }))("source").labels.get("old")).toBe("old");
 });

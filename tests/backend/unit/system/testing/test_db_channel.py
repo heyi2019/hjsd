@@ -133,6 +133,7 @@ DECLARED_DB_FILES = {
     "test_business_dictionary_contract.py",
     "test_option_sets_concurrency.py",  # 字典并发及迁移测试自建临时数据库
     "test_finance_deposits.py",  # 押金关联客户并发测试自建临时数据库
+    "test_studio_cashflow_summary.py",  # 工作室并发导入使用独立临时数据库
     "test_cashflow_write_concurrency.py",
     "test_rebate_reconciliation_concurrency.py",
     "test_pool_transfer_concurrency.py",
@@ -150,6 +151,7 @@ DECLARED_DB_FILES = {
     "test_wechat_lead_rules.py",
     "test_order_duplicate_account.py",  # 建单并发测试使用独立临时数据库
     "test_order_import_history.py",  # 导入并发测试使用独立临时数据库
+    "test_parties_contract.py",  # 往来单位契约的独立数据库场景
     "test_parties_counterparty_api.py",  # 往来单位 API 测试自建独立连接
 }
 

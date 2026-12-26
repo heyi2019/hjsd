@@ -316,10 +316,14 @@ def test_order_cashflow_allows_non_cost_attributes_on_dg(seeded_db):
     assert in_flow.accounting_attribute == "OTHER_INCOME"
 
 def test_create_deposit_rejects_user_not_visible(seeded_db):
+    from dataclasses import replace
+
+    # 允许选择已有合作方，单独验证缺少资金账户授权时的拒绝行为。
+    user = replace(_restricted_user(), permissions=frozenset({"counterparty.read"}))
     with pytest.raises(NotFound, match="资金账户不存在"):
         create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("10"), paid_on=TODAY, actor="pytest",
-            user=_restricted_user(),
+            user=user,
         )
 
 

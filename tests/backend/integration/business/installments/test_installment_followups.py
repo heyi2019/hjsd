@@ -556,3 +556,58 @@ def test_reversed_receipt_excluded_from_promises_reminders_and_pool(seeded_db, s
     cancelled = post("cancel", cancelled_on=yesterday.date().isoformat(), reason="终止",
                      refund_amount=str(valid_paid), refund_pool_id=1 if valid_paid else None)
     assert cancelled["installment"]["status"] == "CANCELLED"
+
+
+@pytest.mark.parametrize("history_mode", ["ordered", "missing", "reordered"])
+def test_rescheduled_queue_preserves_earlier_receipts(seeded_db, monkeypatch, history_mode):
+    """连续重新约期跳过已替换承诺；缺失审计或乱序回款仍按原登记时点抵扣。"""
+    from app.business.installments import followups, promises
+    from app.core.time import now_second
+    from app.domain.foundation import AuditLog
+    from app.shared.audit import record_audit
+
+    db = seeded_db
+    item = _contract(db, _order(db).id, down_payment="0", periods=1, per_period="100")
+    now = now_second()
+    history = []
+    for index in range(20):
+        previous = history[-1].id if history else None
+        row = record_audit(db, action=followups.ACTION, entity_type=followups.ENTITY, entity_id=item.id,
+                           after={"promised_amount": "100", "promised_on": now.date().isoformat(),
+                                  "rescheduled_from": previous})
+        row.occurred_at = now - timedelta(days=20 - index)
+        history.append(row)
+        if index == 0 and history_mode == "reordered":
+            inst_pay(db, item.id, amount="1", paid_on=now.date(), actor="pytest", pool_id=1)
+    for _ in range(9 if history_mode == "reordered" else 10):
+        inst_pay(db, item.id, amount="1", paid_on=now.date(), actor="pytest", pool_id=1)
+    logs = db.scalars(select(AuditLog).where(AuditLog.entity_id == item.inst_no,
+                      AuditLog.action == "INSTALLMENT_PAYMENT").order_by(AuditLog.id)).all()
+    if history_mode == "missing":
+        flow = db.scalar(select(Cashflow).where(Cashflow.flow_no == logs[-1].after_json["flow_no"]))
+        flow.created_at = history[0].occurred_at + timedelta(hours=1)
+        db.delete(logs[-1])
+    elif history_mode == "reordered":
+        # 最后一笔的审计落在原承诺与第一次重新约期之间。
+        logs[0].after_json, logs[-1].after_json = logs[-1].after_json, logs[0].after_json
+    db.flush()
+    visits = 0
+    active = promises._promise_active
+
+    def count_visit(*args):
+        nonlocal visits
+        visits += 1
+        return active(*args)
+
+    monkeypatch.setattr(promises, "_promise_active", count_visit)
+    states = promises.fulfillment(db, [item], reversed(history), now.date())
+    assert len(states) == 20
+    assert sum(state["paid"] for state in states.values()) == 10
+    assert all(states[row.id]["status"] == "已重新约期" for row in history[:-1])
+    assert states[history[-1].id]["remaining"] == 90
+    if history_mode == "ordered":
+        assert states[history[-1].id]["paid"] == 10
+        assert visits == len(logs)
+    else:
+        assert states[history[0].id]["paid"] == 1
+        assert states[history[-1].id]["paid"] == 9

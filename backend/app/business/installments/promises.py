@@ -19,7 +19,7 @@ def visible_promises(db, user):
     return visible_followups(db, user).where(AuditLog.after_json["promised_on"].as_string().is_not(None))
 
 
-def _payment_and_waiver_history(db, targets, receipts):
+def _payment_and_waiver_history(db, targets, today):
     """批量加载登记顺序，按合约还原首笔可追溯收款和减免前的应收额。"""
     events = db.execute(select(
         AuditLog.entity_id, AuditLog.id, AuditLog.occurred_at, AuditLog.action,
@@ -41,11 +41,18 @@ def _payment_and_waiver_history(db, targets, receipts):
             item_id = targets[number].id
             waivers[item_id].append((event_id, at, delta))
             balances[item_id] += delta
-    for flow in receipts:
+    receipts = defaultdict(list)
+    for flow in db.execute(select(
+        Cashflow.source_id, Cashflow.order_id, Cashflow.flow_no, Cashflow.amount,
+        Cashflow.occurred_on, Cashflow.created_at,
+    ).where(
+        valid_payment_condition(), Cashflow.source_id.in_(targets), Cashflow.occurred_on <= today,
+    ).order_by(Cashflow.id)):
         contract = targets[flow.source_id]
         if flow.order_id == contract.order_id:
             balances[contract.id] += to_money(flow.amount)
-    return sequence, waivers, balances
+            receipts[contract.id].append((sequence.get((flow.source_id, flow.flow_no)), flow))
+    return receipts, waivers, balances
 
 
 def _promise_active(row, replacements, event_id, event_time):
@@ -77,47 +84,62 @@ def fulfillment(db, contracts, history, today: date):
     targets = {item.inst_no: item for item in contracts if item.id in promises}
     if not targets:
         return {}
-    receipts = db.scalars(select(Cashflow).where(
-        valid_payment_condition(), Cashflow.source_id.in_(targets), Cashflow.occurred_on <= today,
-    ).order_by(Cashflow.id)).all()
-    sequence, waivers, balances = _payment_and_waiver_history(db, targets, receipts)
-    limits = {row.id: to_money(row.after_json["promised_amount"]) for rows in promises.values() for row in rows}
-    # 原承诺只接收重新约期前的回款，新承诺从自己的登记顺序开始参与抵扣。
-    replacements = {row.after_json["rescheduled_from"]: row for rows in promises.values() for row in rows
+    receipts, waivers, balances = _payment_and_waiver_history(db, targets, today)
+    result = {}
+    for item in targets.values():
+        result.update(_contract_fulfillment(
+            item, promises[item.id], receipts[item.id], waivers[item.id], balances[item.id], today,
+        ))
+    return result
+
+
+def _ordered_receipts(receipts):
+    previous = 0
+    for event_id, _ in receipts:
+        if event_id is None or event_id <= previous:
+            return False
+        previous = event_id
+    return True
+
+
+def _contract_fulfillment(item, promises, receipts, waivers, balance, today):
+    """单份合约独立分配实收和减免，完整承诺历史仍用于最终状态展示。"""
+    amounts = {row.id: to_money(row.after_json["promised_amount"]) for row in promises}
+    limits = amounts.copy()
+    replacements = {row.after_json["rescheduled_from"]: row for row in promises
                     if row.after_json.get("rescheduled_from")}
     credited = defaultdict(lambda: Decimal("0.00"))
     late = set()
-    # 限额只会减少，已抵满的队首不会再参与分配。保留完整历史供最终状态展示。
-    # 仅因时间或重新约期跳过的记录不能丢弃，后续可能补录更早的回款。
-    pending_promises = {key: deque(rows) for key, rows in promises.items()}
+    ordered = _ordered_receipts(receipts)
+    pending = deque(promises)
 
-    def outstanding_rows(item_id):
-        rows = pending_promises[item_id]
-        while rows and credited[rows[0].id] >= limits[rows[0].id]:
-            rows.popleft()
-        return rows
-
-    def apply_waivers(item_id, before_event=None, before_time=None):
-        pending = waivers[item_id]
+    def outstanding_rows(event_id):
+        # 缺审计或乱序时，后续流水仍可能早于重新约期，必须保留原承诺。
         while pending:
-            waiver_id, at, amount = pending[0]
+            key = pending[0].id
+            replaced = ordered and key in replacements and replacements[key].id <= event_id
+            if not replaced and credited[key] < limits[key]:
+                break
+            pending.popleft()
+        return pending
+
+    def apply_waivers(before_event=None, before_time=None):
+        nonlocal balance
+        while waivers:
+            waiver_id, at, amount = waivers[0]
             if before_event is not None and waiver_id >= before_event:
                 break
             if before_event is None and before_time is not None and at >= before_time:
                 break
-            pending.popleft()
-            balances[item_id] -= amount
-            _cap_collectible(outstanding_rows(item_id), replacements, credited, limits, waiver_id, balances[item_id])
+            waivers.popleft()
+            balance -= amount
+            _cap_collectible(outstanding_rows(waiver_id), replacements, credited, limits, waiver_id, balance)
 
-    for flow in receipts:
-        contract = targets[flow.source_id]
-        if flow.order_id != contract.order_id:
-            continue
-        event_id = sequence.get((contract.inst_no, flow.flow_no))
-        apply_waivers(contract.id, event_id, flow.created_at)
+    for event_id, flow in receipts:
+        apply_waivers(event_id, flow.created_at)
         available = to_money(flow.amount)
-        balances[contract.id] -= available
-        for row in outstanding_rows(contract.id):
+        balance -= available
+        for row in outstanding_rows(event_id):
             if available <= 0 or (event_id is not None and row.id >= event_id):
                 break
             if flow.occurred_on < row.occurred_at.date() or not _promise_active(
@@ -133,32 +155,31 @@ def fulfillment(db, contracts, history, today: date):
                     late.add(row.id)
         # 早于承诺的收款不算履约，但会减少登记当时尚能催收的金额。
         if available > 0:
-            _cap_collectible(outstanding_rows(contract.id), replacements, credited, limits,
-                             event_id, balances[contract.id], flow.created_at)
+            _cap_collectible(outstanding_rows(event_id), replacements, credited, limits,
+                             event_id, balance, flow.created_at)
     result = {}
-    for item in targets.values():
-        apply_waivers(item.id)
-        # 仅实收抵扣承诺。减免、取消等减少可催金额，按原先登记顺序分配剩余应收。
-        collectible = remaining_receivable(item) if item.status in FOLLOWUP_STATUSES else Decimal("0.00")
-        for row in promises[item.id]:
-            paid = credited[row.id]
-            if row.id in replacements:
-                result[row.id] = {"status": "已重新约期", "paid": paid, "remaining": Decimal("0.00"), "late": False}
-                continue
-            left = to_money(row.after_json["promised_amount"]) - paid
-            due = date.fromisoformat(row.after_json["promised_on"])
-            outstanding = min(limits[row.id] - paid, collectible)
-            collectible -= outstanding
-            if not left:
-                status = "已履约"
-            elif not outstanding:
-                status = "无需催收"
-            elif today > due:
-                status = "已失约"
-            else:
-                status = "部分履约" if paid else "待履约"
-            result[row.id] = {"status": status, "paid": paid, "remaining": outstanding,
-                              "late": not left and row.id in late}
+    apply_waivers()
+    # 仅实收抵扣承诺。减免、取消等减少可催金额，按原先登记顺序分配剩余应收。
+    collectible = remaining_receivable(item) if item.status in FOLLOWUP_STATUSES else Decimal("0.00")
+    for row in promises:
+        paid = credited[row.id]
+        if row.id in replacements:
+            result[row.id] = {"status": "已重新约期", "paid": paid, "remaining": Decimal("0.00"), "late": False}
+            continue
+        left = amounts[row.id] - paid
+        due = date.fromisoformat(row.after_json["promised_on"])
+        outstanding = min(limits[row.id] - paid, collectible)
+        collectible -= outstanding
+        if not left:
+            status = "已履约"
+        elif not outstanding:
+            status = "无需催收"
+        elif today > due:
+            status = "已失约"
+        else:
+            status = "部分履约" if paid else "待履约"
+        result[row.id] = {"status": status, "paid": paid, "remaining": outstanding,
+                          "late": not left and row.id in late}
     return result
 
 

@@ -1263,3 +1263,85 @@ def test_historical_contract_notification_search_and_partial_payment(seeded_db, 
     assert paid.status_code == 200, paid.text
     updated, = seeded_client.get("/api/installments", params=params, headers=headers).json()["items"]
     assert Decimal(updated["remaining_receivable"]) == Decimal("80")
+
+
+@pytest.mark.parametrize("action", ["payments", "settle-early", "cancel", "order-cancel"])
+def test_resold_installment_rejects_pre_sale_payment_and_future_refund(seeded_db, seeded_client, headers, action):
+    from uuid import uuid4
+
+    db = seeded_db
+    order = _order(db, order_type="HS", account_id=_account(db, f"sale-date-{action}").id)
+    _buy(db, order.id, "70")
+
+    def sell(day):
+        post_event(db, order.id, event_type="SELL", sale_mode="INSTALLMENT", amount=Decimal("100"),
+                   occurred_on=day, actor="pytest")
+        return _contract(db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1,
+                         per_period="100", first_due_on=day + timedelta(days=30))
+
+    first = sell(TODAY)
+    inst_cancel(db, first.id, cancelled_on=TODAY, actor="pytest", reason="取消",
+                refund_amount=Decimal("0"), refund_pool_id=None)
+    sold = TODAY + timedelta(days=2)
+    item = sell(sold)
+    cancelling = action in ("cancel", "order-cancel")
+    if cancelling:
+        inst_pay(db, item.id, amount="40", pool_id=1, paid_on=sold, actor="pytest")
+    db.commit()
+
+    def submit(day):
+        data = {"pool_id": 1, "paid_on": day.isoformat()}
+        if cancelling:
+            data = {"cancelled_on": day.isoformat(), "reason": "退款", "refund_amount": "40", "refund_pool_id": 1}
+        elif action == "payments":
+            data["amount"] = "100"
+        return seeded_client.post(f"/api/installments/{item.id}/{action}", json=data,
+                                  headers={**headers, "Idempotency-Key": uuid4().hex})
+
+    rejected = submit(date.today() + timedelta(days=1) if cancelling else sold - timedelta(days=1))
+    assert rejected.status_code == 422 and ("今天" if cancelling else "售出日期") in rejected.text
+    db.refresh(item)
+    db.refresh(order)
+    assert order.status == "INSTALLMENT" and item.paid_amount == (40 if cancelling else 0)
+    assert not db.scalar(select(Cashflow.id).where(Cashflow.source_id == item.inst_no,
+                                                  Cashflow.category == ("REFUND" if cancelling else "INSTALLMENT_PAYMENT")))
+    accepted = submit(sold)
+    assert accepted.status_code == 200, accepted.text
+
+
+@pytest.mark.parametrize("method", ["payment", "waiver", "recovery"])
+def test_delivery_date_follows_actual_settlement_and_today(seeded_db, seeded_client, headers, method):
+    from uuid import uuid4
+    from app.business.installments.repayments.settlement import mark_default, settle_early
+    from app.business.installments.repayments.waive import waive_schedule
+
+    db = seeded_db
+    order = _order(db, order_type="HS", account_id=_account(db, f"delivery-date-{method}").id)
+    _buy(db, order.id, "70")
+    post_event(db, order.id, event_type="SELL", sale_mode="INSTALLMENT", amount=Decimal("100"),
+               occurred_on=TODAY, actor="pytest")
+    item = _contract(db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1,
+                     per_period="100", first_due_on=TODAY)
+    settled = date.today()
+    if method == "recovery":
+        mark_default(db, item.id, actor="pytest", reason="违约")
+    if method != "waiver":
+        inst_pay(db, item.id, amount="100", pool_id=1,
+                 paid_on=settled if method == "payment" else TODAY, actor="pytest")
+    if method == "waiver":
+        waive_schedule(db, item.id, period_no=1, amount=Decimal("100"), waived_on=settled, reason="减免", actor="pytest")
+    if method == "recovery":
+        settle_early(db, item.id, paid_on=settled, confirm_recovery=True, actor="pytest")
+    db.commit()
+
+    def deliver(day):
+        return seeded_client.post(f"/api/installments/{item.id}/deliver",
+                                  headers={**headers, "Idempotency-Key": uuid4().hex},
+                                  json={"delivered_on": day.isoformat(), "note": "已换绑"})
+
+    for delta in (-1, 1):
+        response = deliver(settled + timedelta(days=delta))
+        assert response.status_code == 422 and "交付日期" in response.text
+        db.refresh(item)
+        assert item.status == "SETTLED" and item.delivered_on is None
+    assert deliver(settled).status_code == 200

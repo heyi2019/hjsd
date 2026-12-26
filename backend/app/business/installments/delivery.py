@@ -17,6 +17,7 @@ from app.shared.audit import record_audit
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.core.time import now_second
 from app.shared.operation_operators import upsert_operation_operators
+from .transaction_dates import validate_delivery_date
 from ._shared import _merge_form_extra, get_installment
 
 
@@ -50,6 +51,7 @@ def deliver(
                 code=ErrorCode.DELIVERY_CONDITION_UNMET,
                 details={"inst_no": installment.inst_no, "status": installment.status},
             )
+        validate_delivery_date(session, installment, delivered_on, now_second().date())
         if not note and not proof_files:
             raise Validation(
                 "交付必须记录换绑凭证", code=ErrorCode.DELIVERY_CONDITION_UNMET,

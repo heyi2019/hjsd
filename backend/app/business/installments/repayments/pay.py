@@ -24,6 +24,7 @@ from app.settings.attachments.service import attach_sale_proofs
 from app.domain.enums import AuditAction, EventType, InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
+from ..transaction_dates import validate_sale_date
 from .._shared import _merge_form_extra, _restore_when_overdue_cleared, get_installment
 from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
 
@@ -50,6 +51,8 @@ def pay(
     today = now_second().date()
     if paid_on > today:
         raise Validation("收款日期不能晚于今天", details={"field": "paid_on"})
+    if validate_form_fields:
+        validate_sale_date(session, installment, paid_on, "paid_on", "收款日期")
     order = session.get(Order, installment.order_id)
     if order is None:
         raise NotFound("分期合约所属订单不存在", details={"order_id": installment.order_id})

@@ -8,8 +8,8 @@ from typing import Any
 from app.shared.forms.payment_proof import validate_payment_proof
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 from app.core.errors import (
     Conflict,
     ErrorCode,
@@ -28,11 +28,11 @@ from app.domain.enums import (
     AuditAction,
     InstallmentStatus,
 )
-from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 
 from app.settings.field_definitions.pools import require_pool_id
 from .pay import pay
+from ..transaction_dates import latest_payment_date, validate_sale_date
 
 from .._shared import _merge_form_extra, configured_reason, get_installment, prepare_overdue_action
 
@@ -40,18 +40,8 @@ from .._shared import _merge_form_extra, configured_reason, get_installment, pre
 def _validate_settlement_date(session: Session, installment: Installment, paid_on: date) -> None:
     if paid_on > now_second().date():
         raise Validation("结清日期不能晚于今天", details={"field": "paid_on"})
-    # 历史期次日期可能被补录覆盖，按合约核对未删除、未冲销的实际收款。
-    reversal = aliased(Cashflow)
-    reversed_flow = select(reversal.id).where(
-        reversal.source_type == "REVERSAL", reversal.source_id == Cashflow.flow_no,
-        reversal.deleted_at.is_(None),
-    ).exists()
-    latest = session.scalar(select(func.max(Cashflow.occurred_on)).where(
-        Cashflow.order_id == installment.order_id,
-        Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == installment.inst_no,
-        Cashflow.category == "INSTALLMENT_PAYMENT", Cashflow.direction == "IN",
-        Cashflow.deleted_at.is_(None), ~reversed_flow,
-    ))
+    validate_sale_date(session, installment, paid_on, "paid_on", "结清日期")
+    latest = latest_payment_date(session, installment)
     if latest and paid_on < latest:
         raise Validation("结清日期不能早于最后收款日期", details={"field": "paid_on", "last_paid_on": latest.isoformat()})
 

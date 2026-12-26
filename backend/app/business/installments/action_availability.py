@@ -7,7 +7,6 @@
 """
 from __future__ import annotations
 
-from decimal import Decimal
 from typing import Iterable
 
 from app.business.shared.cancellation.installment_cancellation import CANCELLABLE_INSTALLMENT_STATUSES
@@ -15,6 +14,8 @@ from app.domain.enums import (
     InstallmentDispositionAction,
     InstallmentStatus,
 )
+from app.domain.trade_models.installment import InstallmentSchedule
+from app.shared.orders.installment_amounts import period_unpaid
 from ._shared import COMPLETED_SCHEDULE_STATUSES, SCHEDULE_CLOSED_STATUSES
 
 # 下发给前端的稳定动作 key（契约，勿随意改名）
@@ -78,17 +79,10 @@ def available_installment_actions(
     return actions
 
 
-def available_schedule_actions(
-    status: str,
-    contract_status: str | None,
-    *,
-    due_amount: Decimal,
-    received_amount: Decimal,
-    waived_amount: Decimal,
-) -> list[str]:
+def available_schedule_actions(row: InstallmentSchedule, contract_status: str | None) -> list[str]:
     """按写入规则返回有未收金额且未收过款的期次动作。"""
-    if (contract_status in SCHEDULE_CLOSED_STATUSES or status in COMPLETED_SCHEDULE_STATUSES
-        or received_amount > 0 or received_amount + waived_amount >= due_amount):
+    if (contract_status in SCHEDULE_CLOSED_STATUSES or row.status in COMPLETED_SCHEDULE_STATUSES
+            or row.received_amount > 0 or not period_unpaid(row)):
         return []
     return [WAIVE, EXTEND]
 

@@ -53,7 +53,11 @@ def test_cancellation_requires_complete_refund_before_posting(seeded_db, seeded_
     assert seeded_client.post(f"{url}/cancellations/pending/1/complete", headers=headers, json={"refund_amount": "0"}).status_code == 404
     detail = seeded_client.get(f"/api/orders/{contract.order_id}", headers=headers).json()
     assert detail["installment_cancel_target"] is not None
-    refund = {**payload, "refund_amount": "30", "refund_pool_id": 2}
+    if action == "order-cancel":
+        revision = detail["installment_cancel_target"]["revision"]
+    else:
+        revision = seeded_client.get("/api/installments", headers=headers, params={"order_id": contract.order_id}).json()["items"][0]["revision"]
+    refund = {**payload, "refund_amount": "30", "refund_pool_id": 2, "expected_revision": revision}
     confirmation = f"{url}/{action}/confirmation"
     empty = seeded_client.post(confirmation, headers=request_headers, json=refund)
     assert empty.status_code == 200 and empty.json() is None
@@ -321,3 +325,49 @@ def test_order_detail_only_targets_the_cancellable_contract(seeded_client, seede
     detail = seeded_client.get(url, headers=headers).json()
     assert detail["installment_cancel_target"] is None
     assert detail["installment_cancel_block_reason"] is None
+
+
+@pytest.mark.parametrize("action", ["cancel", "order-cancel"])
+@pytest.mark.parametrize("damage", ["missing_period", "wrong_link"])
+def test_cancel_checks_plan_and_payment_links_before_refund(seeded_client, seeded_db, headers, action, damage):
+    """合计正确时，缺期或逐笔归属错误也不能退款。"""
+    from uuid import uuid4
+    from app.domain.foundation import BusinessOperationOperator
+
+    item = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=2, per_period="100")
+    inst_pay(seeded_db, item.id, amount=Decimal("50"), paid_on=TODAY, period_no=1, actor="pytest", pool_id=2)
+    if damage == "missing_period":
+        seeded_db.delete(seeded_db.scalar(select(InstallmentSchedule).where(
+            InstallmentSchedule.installment_id == item.id, InstallmentSchedule.period_no == 2)))
+    else:
+        op = seeded_db.scalar(select(BusinessOperationOperator).where(
+            BusinessOperationOperator.entity_id == item.inst_no, BusinessOperationOperator.operation_key.like("PAY:1:%")))
+        op.operation_key = op.operation_key.replace("PAY:1:", "PAY:2:")
+    seeded_db.commit()
+    response = seeded_client.post(f"/api/installments/{item.id}/{action}",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"cancelled_on": TODAY.isoformat(), "reason": "终止", "refund_amount": "50", "refund_pool_id": 2})
+    assert response.status_code == 422, response.text
+    assert ("计划不完整" if damage == "missing_period" else "收款动作与期次累计不一致") in response.text
+    seeded_db.refresh(item)
+    assert item.status != "CANCELLED" and item.paid_amount == 50
+    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_id == item.inst_no, Cashflow.category == "REFUND")) is None
+
+
+def test_cancel_legacy_payment_without_link_or_zero_period_reads_config_once(seeded_db):
+    """旧单零首付可缺首期零行，历史无分笔流水仍能按合计退款。"""
+    from app.domain.foundation import BusinessOperationOperator
+    from integration.shared.query_counts import count_selects
+
+    item = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+    inst_pay(seeded_db, item.id, amount=Decimal("50"), paid_on=TODAY, period_no=1, actor="pytest", pool_id=2)
+    seeded_db.delete(seeded_db.scalar(select(InstallmentSchedule).where(
+        InstallmentSchedule.installment_id == item.id, InstallmentSchedule.period_no == 0)))
+    seeded_db.delete(seeded_db.scalar(select(BusinessOperationOperator).where(
+        BusinessOperationOperator.entity_id == item.inst_no, BusinessOperationOperator.operation_key.like("PAY:1:%"))))
+    seeded_db.flush()
+    with count_selects(seeded_db) as queries:
+        result = inst_cancel(seeded_db, item.id, cancelled_on=TODAY, actor="pytest", reason="终止",
+                             refund_amount=Decimal("50"), refund_pool_id=2)
+    assert result["refund_amount"] == Decimal("50")
+    assert sum(n for (sql, _), n in queries.items() if "FROM order_form_fields" in sql) == 1

@@ -18,7 +18,7 @@ from app.domain.foundation import AuditLog, BusinessOperationOperator
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.shared.operation_operators import list_operation_operators_bulk
-from app.shared.orders.installment_amounts import total_receivable
+from app.shared.orders.installment_amounts import period_unpaid, total_receivable
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, period_is_overdue
 from app.shared.user_identity import actor_display_names
 
@@ -33,17 +33,14 @@ def schedule_output(row: InstallmentSchedule, contract_status: str, *, as_of: da
         if period_is_overdue(row, as_of or date.today()):
             display_status = "OVERDUE"
         elif row.status == "OVERDUE":
-            if row.received_amount + row.waived_amount >= row.due_amount:
+            if not period_unpaid(row):
                 display_status = "PAID" if row.received_amount else "WAIVED"
             else:
                 display_status = "PARTIAL" if row.received_amount else "PENDING"
     return ScheduleOut.model_validate({
         "display_status": display_status,
         **row.__dict__,
-        "available_actions": [] if for_export else actions.available_schedule_actions(
-            row.status, contract_status, due_amount=row.due_amount,
-            received_amount=row.received_amount, waived_amount=row.waived_amount,
-        ),
+        "available_actions": [] if for_export else actions.available_schedule_actions(row, contract_status),
     })
 
 

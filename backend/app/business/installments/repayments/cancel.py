@@ -5,7 +5,8 @@ from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 from typing import Any
-from app.shared.forms.payment_proof import validate_payment_proof
+from app.shared.forms.payment_proof import validate_payment_proof_field
+from app.shared.forms.form_field_rules import load_form_definitions
 from app.shared.audit import record_audit
 from app.shared.orders.installment_customers import installment_customer_snapshot
 from app.core.security import CurrentUser
@@ -13,7 +14,6 @@ from app.domain.enums import CashflowSourceType
 from app.domain.enums import IN_STOCK_ORDER_TYPES
 from app.business.collaboration import create_cashflow
 from app.business.shared.recovered_sale import reconcile_resale
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.money import to_money
@@ -30,19 +30,15 @@ from app.domain.foundation import Pool
 from app.domain.trade_models.form_config import OrderFormField
 from app.shared.forms.form_field_value import field_is_required
 from app.domain.trade_models.order import Order
-from app.domain.trade_models.cashflow import Cashflow
-from app.business.shared.installment_payments import valid_payment_condition
+from ..reconciliation import reconcile_installment
 from app.business.shared.installment_dates import validate_closure_date
 from ..write_lock import lock_installment_for_write
 from .._shared import _merge_form_extra, configured_reason
 
 
 def validate_refund_pool(session: Session, pool_id: int | None, user: CurrentUser | None,
-                         scope: str, context: Mapping[str, Any]) -> None:
+                         field: OrderFormField | None, context: Mapping[str, Any]) -> None:
     if pool_id is None:
-        field = session.scalar(select(OrderFormField).where(
-            OrderFormField.order_type_code == scope, OrderFormField.field_key == "refund_pool_id",
-        ))
         if context["refund_amount"] > 0 or (field and field.is_active and field_is_required(field, context)):
             raise Validation("请选择退款账户", details={"field": "refund_pool_id"})
         return
@@ -69,13 +65,16 @@ def cancel_installment(
     from_order: bool = False,
 ) -> dict[str, Any]:
     """终止交付前分期并登记已收款的实际退款。"""
-    installment, _ = lock_installment_for_write(
+    installment, locked_rows = lock_installment_for_write(
         session, installment_id, user, expected_revision=expected_revision,
-        reopen_actor=actor, from_order=from_order,
+        reopen_actor=actor, from_order=from_order, require_plan=True,
     )
     context = {**(form_extra or {}), "cancelled_on": cancelled_on, "reason": reason, "refund_amount": refund_amount, "refund_pool_id": refund_pool_id, "operator_user_ids": operator_user_ids}
-    text_reason = configured_reason(session, form_extra_scope, reason, context, "取消分期必须填写原因")
-    validate_refund_pool(session, refund_pool_id, user, form_extra_scope, context)
+    definitions = load_form_definitions(session, form_extra_scope)
+    fields = {field.field_key: field for field in definitions}
+    text_reason = configured_reason(session, form_extra_scope, reason, context, "取消分期必须填写原因",
+                                    form_definitions=definitions)
+    validate_refund_pool(session, refund_pool_id, user, fields.get("refund_pool_id"), context)
     if installment.status not in CANCELLABLE_INSTALLMENT_STATUSES:
         raise Conflict(
             f"合约 {installment.inst_no} 状态 {installment.status}，不能取消",
@@ -95,26 +94,20 @@ def cancel_installment(
             code=ErrorCode.ORDER_STATUS_CONFLICT,
             details={"order_no": order.order_no, "status": order.status},
         )
-    direct_cashflows = session.scalars(select(Cashflow).where(
-        valid_payment_condition(), Cashflow.order_id == order.id, Cashflow.source_id == installment.inst_no,
-    )).all()
-    paid = sum((to_money(flow.amount) for flow in direct_cashflows), Decimal("0"))
-    if paid != to_money(installment.paid_amount):
-        raise Validation("分期收款记录与资金流水不一致，请先核对后再取消", details={"installment_id": installment.id})
-    if any(flow.occurred_on > cancelled_on for flow in direct_cashflows):
-        raise Validation("终止日期不能早于已登记的收款日期")
+    reconcile_installment(session, installment, locked_rows=locked_rows, cancelled_on=cancelled_on)
+    paid = to_money(installment.paid_amount)
     refund_amount = to_money(refund_amount)
     if refund_amount < 0 or refund_amount > paid:
         raise Validation("退款金额不能超过已收款金额", details={"paid_amount": str(paid)})
     checked = _merge_form_extra(
         session, installment, scope=form_extra_scope, values=form_extra,
-        context=context,
+        context=context, form_definitions=definitions,
     )
     if proof_images and refund_amount == 0:
         raise Validation("零元退款没有可关联凭证的流水")
     flow = None
     if refund_amount > 0:
-        validate_payment_proof(session, form_extra_scope, proof_images)
+        validate_payment_proof_field(fields.get("proof_images"), proof_images)
         flow = create_cashflow(
             session, pool_id=refund_pool_id, occurred_on=cancelled_on,
             direction="OUT", accounting_attribute="REFUND", category="REFUND",

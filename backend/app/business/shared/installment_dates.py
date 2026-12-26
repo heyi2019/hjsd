@@ -1,4 +1,5 @@
 """分期售出、实收和结清的业务日期，供收款、终止及交付共用。"""
+from collections.abc import Sequence
 from datetime import date
 
 from sqlalchemy import case, func, select
@@ -74,19 +75,29 @@ def validate_delivery_date(session: Session, item: Installment, day: date, today
         raise Validation("交付日期不能早于结清日期", details={"field": "delivered_on", "settled_on": max(dates).isoformat()})
 
 
+def validate_final_date(session: Session, item: Installment, day: date, field: str, label: str) -> None:
+    """提前结清与回收均不得早于售出、减免及有效收款。"""
+    if day > now_second().date():
+        raise Validation(f"{label}不能晚于今天", details={"field": field})
+    validate_closure_date(session, item, day, field, label)
+    latest = latest_payment_date(session, item)
+    if latest and day < latest:
+        raise Validation(f"{label}不能早于最后收款日期",
+                         details={"field": field, "last_paid_on": latest.isoformat()})
+
+
 def validate_recovery_date(session: Session, installment: Installment, occurred_on: date) -> None:
-    if occurred_on > now_second().date():
-        raise Validation("回收日期不能晚于今天", details={"field": "occurred_on"})
-    validate_closure_date(session, installment, occurred_on, "occurred_on", "回收日期")
-    latest = latest_payment_date(session, installment)
-    if latest and occurred_on < latest:
-        raise Validation("回收日期不能早于最后收款日期",
-                         details={"field": "occurred_on", "last_paid_on": latest.isoformat()})
+    validate_final_date(session, installment, occurred_on, "occurred_on", "回收日期")
 
 
-def validate_recovery_overdue(session: Session, installment: Installment, occurred_on: date) -> None:
-    if session.scalar(select(InstallmentSchedule.id).where(
-        InstallmentSchedule.installment_id == installment.id,
-        period_is_overdue(InstallmentSchedule, occurred_on),
-    ).limit(1)) is None:
+def validate_recovery_overdue(session: Session, installment: Installment, occurred_on: date, *,
+                              locked_rows: Sequence[InstallmentSchedule] | None = None) -> None:
+    if locked_rows is not None:
+        overdue = any(period_is_overdue(row, occurred_on) for row in locked_rows)
+    else:
+        overdue = session.scalar(select(InstallmentSchedule.id).where(
+            InstallmentSchedule.installment_id == installment.id,
+            period_is_overdue(InstallmentSchedule, occurred_on),
+        ).limit(1)) is not None
+    if not overdue:
         raise Validation("回收日期当日须有逾期未收期次（到期次日起可回收）", details={"field": "occurred_on"})

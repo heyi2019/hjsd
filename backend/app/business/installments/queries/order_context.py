@@ -27,6 +27,16 @@ def visible_customer_condition(session: Session, user: CurrentUser | None):
     return owner_scope_filter(Customer.owner_id, user, session)
 
 
+def binding_context(order: Order, account_phone: str | None) -> dict[str, str | None]:
+    """交付明确清空的值不能回退到库存或旧快照。列表与写入版本校验共用。"""
+    snapshot = order.account_snapshot or {}
+    delivery = order.form_extra or {}
+    return {
+        "bound_phone": delivery.get("sell_bound_phone", account_phone or snapshot.get("bound_phone")),
+        "bound_phone_owner": delivery.get("sell_bound_phone_owner", snapshot.get("bound_phone_owner")),
+    }
+
+
 def installment_order_context(
     session: Session,
     orders: list[Order],
@@ -97,7 +107,6 @@ def installment_order_context(
         order = by_id[row.order_id] if items is not None else row
         account = accounts.get(order.account_id)
         snapshot = order.account_snapshot or {}
-        delivery = order.form_extra or {}
         result[row.id] = {
             "id": order.id,
             "order_no": order.order_no,
@@ -108,11 +117,7 @@ def installment_order_context(
             "account_business_mode": account.business_mode if account else None,
             "party_name": "、".join(str(item["name"]) for item in parties[row.id]) if row.id in parties else None,
             "party_customers": parties.get(row.id, []),
-            # 已保存的卖号交付资料是当前值；显式清空时也不能回退到旧账号快照。
-            "bound_phone": delivery.get(
-                "sell_bound_phone", (account.bound_phone if account else None) or snapshot.get("bound_phone")
-            ),
-            "bound_phone_owner": delivery.get("sell_bound_phone_owner", snapshot.get("bound_phone_owner")),
+            **binding_context(order, account.bound_phone if account else None),
         }
         if items is not None and row.status == "CANCELLED":
             result[row.id]["bound_phone"], result[row.id]["bound_phone_owner"] = archived.get(row.id, (None, None))

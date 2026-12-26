@@ -23,6 +23,11 @@ def validate_payment_proof(session: Session, scope: str, images: list[str] | Non
     field = session.scalar(select(OrderFormField).where(
         OrderFormField.order_type_code == scope, OrderFormField.field_key == key,
     ))
+    validate_payment_proof_field(field, images, key=key)
+
+
+def validate_payment_proof_field(field: OrderFormField | None, images: list[str] | None, *,
+                                 key: str = "proof_images") -> None:
     if field is None:
         return  # 兼容预置配置引入前可选上传的入口
     if field.is_custom or not field.is_active:

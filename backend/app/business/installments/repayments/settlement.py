@@ -32,19 +32,10 @@ from app.domain.trade_models.installment import Installment
 from app.settings.field_definitions.pools import pool_validation_batch, require_pool_id
 from .pay import payment_order, post_schedule_payment
 from ..reconciliation import reconcile_installment
-from app.business.shared.installment_dates import latest_payment_date, validate_closure_date
+from app.business.shared.installment_dates import validate_final_date
 
 from ..write_lock import lock_installment_for_write
 from .._shared import _merge_form_extra, configured_reason, overdue_periods, prepare_overdue_action
-
-
-def _validate_settlement_date(session: Session, installment: Installment, paid_on: date) -> None:
-    if paid_on > now_second().date():
-        raise Validation("结清日期不能晚于今天", details={"field": "paid_on"})
-    validate_closure_date(session, installment, paid_on, "paid_on", "结清日期")
-    latest = latest_payment_date(session, installment)
-    if latest and paid_on < latest:
-        raise Validation("结清日期不能早于最后收款日期", details={"field": "paid_on", "last_paid_on": latest.isoformat()})
 
 
 def settle_early(
@@ -67,7 +58,7 @@ def settle_early(
         session, installment_id, user, expected_revision=expected_revision,
         reopen_actor=actor,
     )
-    _validate_settlement_date(session, installment, paid_on)
+    validate_final_date(session, installment, paid_on, "paid_on", "结清日期")
     checked = _merge_form_extra(
         session, installment, scope="INSTSETTLE", values=form_extra,
         context={"paid_on": paid_on, "pool_id": pool_id, "note": note, "operator_user_ids": operator_user_ids},

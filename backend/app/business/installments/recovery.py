@@ -103,7 +103,7 @@ def recover_account(
     )
     if existing is not None:
         raise Conflict("该分期合约已登记回收")
-    validate_recovery_overdue(session, installment, occurred_on)
+    validate_recovery_overdue(session, installment, occurred_on, locked_rows=locked_rows)
     if order.owner_id is not None:
         # 已锁原单，遇到先锁人员的停用交接时直接重试，避免反向等待。
         require_order_owner(session, order.owner_id, nowait=True)

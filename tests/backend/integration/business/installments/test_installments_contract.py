@@ -60,9 +60,12 @@ def test_disposition_and_recovery_limit_actions():
     assert available_installment_actions("DEFAULTED", ["RECOVER", "RESELL"]) == ["pay"]
     assert available_installment_actions("DEFAULTED", [], fully_collected=True) == ["settle_early"]
     for status in (ScheduleStatus.PAID, ScheduleStatus.WAIVED):
-        assert not available_schedule_actions(
-            status.value, None, due_amount=Decimal("100"), received_amount=Decimal("0"), waived_amount=Decimal("0"),
-        )
+        row = InstallmentSchedule(status=status.value, due_amount=Decimal("100"),
+                                  received_amount=Decimal("0"), waived_amount=Decimal("0"))
+        assert not available_schedule_actions(row, None)
+    row.status = ScheduleStatus.PENDING.value
+    row.waived_amount = row.due_amount
+    assert not available_schedule_actions(row, None)
 
 
 def test_schedule_endpoints_return_consistent_available_actions(seeded_client, seeded_db, headers):

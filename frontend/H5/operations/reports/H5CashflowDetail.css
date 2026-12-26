@@ -1,0 +1,100 @@
+/* 仅经营中心下钻的流水详情使用此布局，保留共用弹窗的高度和正文滚动。 */
+:root[data-h5-period] .ant-modal-wrap.adaptive-business-modal.h5-analysis-detail.h5-analysis-detail--cashflow {
+  & .ant-modal-content {
+    border-radius: var(--radius-20) var(--radius-20) 0 0;
+    padding: max(var(--space-2), env(safe-area-inset-top)) max(var(--space-3), env(safe-area-inset-right))
+      max(var(--space-3), env(safe-area-inset-bottom)) max(var(--space-3), env(safe-area-inset-left));
+  }
+  & .ant-modal-header {
+    height: var(--sz-52);
+    padding-right: var(--sz-42);
+  }
+  & .ant-modal-close {
+    top: max(var(--space-3), env(safe-area-inset-top)) !important;
+    inset-inline-end: max(var(--space-1-half), env(safe-area-inset-right));
+  }
+  & .ant-modal-body { padding: var(--space-1) 0 0 !important; }
+  & .ant-descriptions {
+    background: var(--detail-panel);
+    border-radius: var(--space-px14);
+    box-shadow: 0 0 0 0.5px var(--detail-line), 0 2px 5px var(--detail-totals-shadow);
+    padding: var(--space-compact) 15px;
+  }
+  & .ant-descriptions-item { padding: 0; }
+  & .ant-descriptions-item-container {
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 39px;
+    padding-block: var(--space-1);
+    &:has(.ui-money) { min-height: 43px; }
+  }
+  & tr + tr .ant-descriptions-item-container { border-top: var(--border-w) solid var(--detail-line); }
+  & .ant-descriptions-item-label {
+    flex: none;
+    color: var(--detail-muted);
+    font-size: var(--fs-footnote);
+    line-height: var(--space-px20);
+    &::after { display: none; }
+  }
+  & .ant-descriptions-item-content {
+    flex: 0 1 auto;
+    min-width: 0;
+    justify-content: end;
+    text-align: end;
+    color: var(--h5-brand-ink);
+    font-weight: 550;
+    font-size: var(--fs-14);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+    & .ui-money {
+      color: inherit;
+      font-size: var(--fs-19);
+      font-weight: 700;
+      letter-spacing: -0.25px;
+      white-space: normal;
+    }
+  }
+  & .ui-copyable-value {
+    font-weight: 650;
+    color: var(--color-primary);
+    gap: var(--space-1-half);
+    & .ui-copyable-value__button { color: inherit; font-size: var(--fs-14); }
+  }
+  & :is(.cashflow-record__in, .cashflow-record__out) .ant-descriptions-item-content {
+    border-radius: var(--radius-2xs);
+    padding: var(--border-w) var(--space-px9);
+    font-size: var(--fs-caption-1);
+    line-height: 21px;
+    color: var(--color-primary-text);
+    background: var(--h5-accent-soft);
+  }
+  & .cashflow-record__out .ant-descriptions-item-content {
+    color: var(--warning-ink);
+    background: color-mix(in srgb, var(--chart-amber) 14%, var(--detail-panel));
+  }
+  & .cashflow-record__note .ant-descriptions-item-content { font-size: var(--fs-footnote); font-weight: 450; }
+  & .ant-modal-footer {
+    padding: var(--space-3) 0 0;
+    margin: 0;
+    border: 0;
+    background: none;
+    & .funds-detail-link {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      width: 100%;
+      min-height: var(--sz-40);
+      font: 600 var(--fs-subheadline)/var(--space-px22) var(--font-sans);
+      border: 0;
+      border-radius: var(--radius-control);
+      background: var(--color-primary);
+      color: var(--white);
+      cursor: pointer;
+      text-decoration: none;
+      :root[data-theme="dark"] & { background: var(--accent-deep); }
+    }
+  }
+}

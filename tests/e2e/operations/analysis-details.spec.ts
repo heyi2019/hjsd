@@ -155,8 +155,16 @@ for (const width of [1440]) {
         { flow_no: "ZC00081", pool_id: 1, amount: "81", direction: "OUT", category: "DEPOSIT_HOLD" },
       ] } }));
       await dialog.getByRole("button", { name: "ZC00081" }).click();
-      await expect(page.getByRole("dialog", { name: "流水详情" })).toContainText("押金账户");
-      await page.getByRole("button", { name: "返回原记录" }).click();
+      const cashflow = page.getByRole("dialog", { name: "流水详情" });
+      await expect(cashflow).toContainText("押金账户");
+      // 从桌面收窄时仍在当前流水，返回后可以在手机卡片展开原记录。
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(cashflow.getByRole("button", { name: "复制流水编号" })).toBeVisible();
+      await cashflow.getByRole("button", { name: "返回原记录" }).click();
+      await expect(dialog.locator(".h5-record__summary")).toContainText("ZC00081");
+      await dialog.getByRole("button", { name: "更多字段" }).click();
+      await expect(dialog.getByRole("button", { name: "HS0399" })).toBeVisible();
+      await page.setViewportSize({ width, height: width === 844 ? 390 : 850 });
       await page.route("**/api/orders/1/cashflow-details*", route => route.fulfill({ json: {
         items: [], summary: { count_in: 0, count_out: 0, total_in: "0.00", total_out: "0.00" },
       } }));

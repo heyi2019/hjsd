@@ -1,5 +1,5 @@
 import { Descriptions, Spin } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import type { Cashflow } from "@/shared/api/types/finance";
@@ -13,7 +13,10 @@ import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 
 type RecordRef = { number: string; poolId: number; poolName: string };
 
-export function CashflowRecordModal({ number, poolId, poolName, close }: RecordRef & { close: () => void }) {
+export function CashflowRecordModal({ number, poolId, poolName, close, presentation }: RecordRef & {
+  close: () => void;
+  presentation?: { wrapClassName: string; title: ReactNode; backIcon: ReactNode };
+}) {
   const [selected, setSelected] = useState<RecordRef>();
   const active = selected ?? { number, poolId, poolName };
   const { number: activeNumber, poolId: activePool } = active;
@@ -38,8 +41,9 @@ export function CashflowRecordModal({ number, poolId, poolName, close }: RecordR
     }
   }, [activeNumber, activePool, session]);
   useEffect(() => { void read(); }, [read]);
-  return <BusinessActionModal open title="流水详情" size="compact" h5Sheet="adaptive" onCancel={close}
-    footer={<button type="button" className="funds-detail-link" onClick={close}>返回原记录</button>}>
+  return <BusinessActionModal open title={presentation?.title ?? "流水详情"} wrapClassName={presentation?.wrapClassName}
+    size="compact" h5Sheet="adaptive" onCancel={close}
+    footer={<button type="button" className="funds-detail-link" onClick={close}>{presentation?.backIcon}返回原记录</button>}>
     <ErrorBanner error={error} onRetry={read} />
     {row?.transfer_pair_state === "paired" && row.transfer_peer && <div className="finance-transfer-pair" aria-label="划转两侧流水">
       {[{ flow_no: row.flow_no, pool_name: active.poolName, amount: row.amount, direction: row.direction, pool_id: row.pool_id },
@@ -58,11 +62,12 @@ export function CashflowRecordModal({ number, poolId, poolName, close }: RecordR
       { key: "flow_no", label: "流水号", children: <CopyableValue inline label="流水编号" value={row.flow_no} /> },
       { key: "pool_name", label: "资金账户", children: active.poolName },
       { key: "occurred_on", label: "日期", children: row.occurred_on },
-      { key: "direction", label: "收支", children: row.direction === "IN" ? "收入" : "支出" },
+      { key: "direction", label: "收支", className: row.direction === "IN" ? "cashflow-record__in" : "cashflow-record__out",
+        children: row.direction === "IN" ? "收入" : "支出" },
       { key: "amount", label: "金额", children: <MoneyText value={row.amount} yuan strong /> },
       { key: "category", label: "类别", children: CASHFLOW_CATEGORY_LABEL[row.category] ?? row.category },
       { key: "operator", label: "操作人", children: row.operator || "—" },
-      { key: "note", label: "备注", children: row.note || "—" },
+      { key: "note", label: "备注", className: "cashflow-record__note", children: row.note || "—" },
     ].filter(field => isVisible(field.key))} /> : !error && <Spin aria-label="正在读取流水" />}
   </BusinessActionModal>;
 }

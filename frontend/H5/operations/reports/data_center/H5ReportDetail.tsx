@@ -25,7 +25,7 @@ export function H5PeriodSummary({ period, label, amount, total, difference, chil
 }
 
 export function H5HeldSummary({ amount }: { amount: string }) {
-  return <div className="h5-detail-totals h5-held-total">
+  return <div className="h5-held-total">
     <div className="h5-detail-value">在押合计<MoneyText value={amount} strong /></div>
     <span aria-hidden><img src={shield} alt="" /><MetricArt illustration={["coins", "orange"]} /></span>
   </div>;

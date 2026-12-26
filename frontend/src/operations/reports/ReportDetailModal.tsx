@@ -1,5 +1,5 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { H5AnalysisTitle, H5AnalysisTotals } from "@h5/operations/reports/H5AnalysisDetail";
+import { H5AnalysisTitle, H5AnalysisTotals, h5ReportCashflow } from "@h5/operations/reports/H5AnalysisDetail";
 import { RightOutlined } from "@ant-design/icons";
 import { H5DetailTitle, H5PeriodSummary } from "@h5/operations/reports/data_center/H5ReportDetail";
 import "@h5/shared/ui/H5PeriodReport.css";
@@ -96,6 +96,9 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
     ] : [money("收入", "income"), money("支出", "cost"), money("订单利润", "profit")]),
   ];
   const [heading, periodLabel] = selection.title.split(" · ");
+  const lossSummary = "dimension" in selection && selection.dimension === "risk" && (selection.day || selection.month) && data
+    ? { count: data.items.length, total: formatHundredths(data.items.reduce((total, row) => total + (hundredths(row.profit ?? "") ?? 0n), 0n)) }
+    : null;
   const separatePeriod = capital || showMonthlySummary;
   const differenceText = difference != null && difference !== 0n &&
     <>{mobile && separatePeriod ? "" : "　"}{capital ? "差额（报表减流水）" : "差额（报表减明细）"} <MoneyText value={formatHundredths(difference)} /></>;
@@ -110,8 +113,8 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
         period={separatePeriod ? periodLabel : undefined} /> : selection.title}
     onCancel={onClose} footer={null} width={840}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
-    {"dimension" in selection && selection.dimension === "risk" && (selection.day || selection.month) && data && <p>亏损单数 {data.items.length} 单　亏损金额 <MoneyText
-      value={formatHundredths(data.items.reduce((total, row) => total + (hundredths(row.profit ?? "") ?? 0n), 0n))} /></p>}
+    {lossSummary && (mobile ? <H5AnalysisTotals kind="loss" {...lossSummary} />
+      : <p>亏损单数 {lossSummary.count} 单　亏损金额 <MoneyText value={lossSummary.total} /></p>)}
     {(inventory || capital) && data && (mobile
       ? <H5AnalysisTotals kind={inventory ? "stock" : "capital"} count={data.items.length} amount={monthlyAmount} total={data.total} difference={differenceText} />
       : inventory ? <p>在库数 {data.items.length} 单　在库占用合计 <MoneyText value={data.total} /></p>
@@ -138,7 +141,8 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
           inventory ? ["number", "cost", "day", "days"] : ["number", "profit", "day", "income", "cost"]} loading={loading} loadFailed={!!error} />
   </BusinessActionModal>
     {record && can(permission) && (record.pool_id != null
-      ? <CashflowRecordModal number={record.number} poolId={record.pool_id} poolName={record.pool_name ?? "—"} close={() => setRecord(null)} />
+      ? <CashflowRecordModal number={record.number} poolId={record.pool_id} poolName={record.pool_name ?? "—"}
+        presentation={mobile ? h5ReportCashflow : undefined} close={() => setRecord(null)} />
       : <OrderDetailDialog orderId={record.id} onClose={() => setRecord(null)} onChanged={() => { reload(); onChanged?.(); }} />)}
   </>;
 }

@@ -1,9 +1,10 @@
-import { BarChartOutlined, CalendarOutlined, UserOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, BarChartOutlined, CalendarOutlined, UserOutlined } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import type { CommissionReport } from "@/shared/api/types/reporting";
 import { MetricArt, type MetricIllustration } from "@/shared/ui/MetricArt";
 import { MoneyText } from "@/shared/ui/MoneyText";
 import "./H5AnalysisDetail.css";
+import "./H5CashflowDetail.css";
 import "./H5MonthlyDetail.css";
 import "./H5PerformanceDetail.css";
 
@@ -12,6 +13,8 @@ const illustrations = {
   buyers: ["team", "blue"],
   orders: ["list", "blue"],
   loss: ["shield", "orange"],
+  held: ["list", "blue"],
+  cashflow: ["wallet", "orange"],
   cycle: ["clock", "blue"],
   stock: ["box", "blue"],
   overdue: ["clock", "orange"],
@@ -40,7 +43,14 @@ export function H5AnalysisTitle({ kind, title, period }: {
   </span>;
 }
 
+export const h5ReportCashflow = {
+  wrapClassName: "h5-analysis-detail h5-analysis-detail--cashflow",
+  title: <H5AnalysisTitle kind="cashflow" title="流水详情" />,
+  backIcon: <ArrowLeftOutlined aria-hidden />,
+};
+
 const totalLabels = {
+  loss: ["亏损单数", "亏损金额"],
   stock: ["在库数", "在库占用合计"],
   capital: ["报表金额", "流水合计"],
   monthly: ["月报金额", "明细合计"],
@@ -54,11 +64,11 @@ export function H5AnalysisTotals({ kind, count, amount, total, difference, sourc
   return <div className="h5-analysis-totals">
     <div>
       <span>{label}</span>{" "}
-      <strong>{kind === "stock" ? <>{count}<small>单</small></> : <MoneyText value={amount} />}</strong>
+      <strong>{kind === "stock" || kind === "loss" ? <>{count}<small>单</small></> : <MoneyText value={amount} />}</strong>
     </div>
     <div>
       <span>{totalLabel}</span>{" "}
-      <strong><MoneyText value={total} /></strong>
+      <strong><MoneyText value={total} tone={kind === "loss" ? "auto" : "plain"} /></strong>
     </div>
     {difference && <div className="h5-analysis-difference">{difference}</div>}
     {sources && <div className="h5-monthly-sources">{sources}</div>}

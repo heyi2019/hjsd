@@ -233,6 +233,28 @@
     & > div + div strong { color: var(--color-primary); }
   }
   &.h5-analysis-detail--capital .h5-analysis-totals > div:first-child strong { color: var(--color-primary); }
+  &.h5-analysis-detail--loss:has(.h5-analysis-totals) {
+    & .h5-analysis-totals {
+      margin-bottom: var(--space-px9);
+      min-height: 54px;
+      grid-template-columns: 44% 56%;
+      & > div { gap: var(--space-1-half); }
+      & .ui-money--expense { color: var(--color-success); }
+    }
+    & .ui-datatable--records { margin: 0; }
+  }
+  /* 长金额优先整段移到本列下一行，不把小数部分挤到单独一行。 */
+  &:is(.h5-held-detail, .h5-analysis-detail--loss:has(.h5-analysis-totals))
+    .h5-record > .h5-record__summary:first-child > :is([data-field-key="held_as_of_today"], [data-field-key="profit"]) {
+    flex-wrap: wrap;
+    row-gap: 0;
+    align-content: center;
+    & dd { max-inline-size: 100%; }
+    @media (max-width: 350px) {
+      container-type: inline-size;
+      & dd .ui-money { font-size: clamp(var(--fs-caption-1), 11.6cqi, 1em); }
+    }
+  }
   & .h5-record > .h5-record__summary:first-child:not(:has([data-field-key="trade_date"])) > [data-field-key="day"] {
     justify-content: start;
     & dt, & dd { font-size: var(--fs-caption-1); color: var(--detail-muted); font-weight: 400; }

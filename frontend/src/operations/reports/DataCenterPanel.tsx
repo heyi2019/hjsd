@@ -130,10 +130,6 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
   const error = <ErrorBanner error={loadError} onRetry={reload} retrying={loading} />;
   const content = (
     <section className={mobile ? "ui-stack h5-data-center" : "ui-stack"}>
-      {showDeposits && canReadDeposits && <OutstandingDepositsModal onChanged={reload} onClose={() => setShowDeposits(false)} />}
-      {detail && (detail.metric === "sold_cost" ? canReadCosts : detail.metric.startsWith("studio_") ? canReadStudio : canReadRecognized) && <ReportDetailModal selection={detail} period={reportParams ?? {}}
-        monthlyAmount={summary?.[detail.metric === "studio_expense" ? "studio_cost" : detail.metric]}
-        amountLabel={"期间" + labels[detail.metric]} onChanged={reload} onClose={() => setDetail(null)} />}
       {mobile && error}
       {mobile && range?.picker && <H5PeriodFilterBar periodControl={range.picker} />}
 
@@ -178,10 +174,17 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
 
     </section>
   );
-  return <>{child}<div hidden={Boolean(child)}>{mobile ? content : (
-    <ListPanelCard desktopLayout="summary" className="report-data-center" title="经营总览"
-      notices={error} periodControl={range?.picker} collapseDesktopFilters>
-      {content}
-    </ListPanelCard>
-  )}</div></>;
+  return <>{child}<div hidden={Boolean(child)}>
+    {/* 明细独立于两端的页面容器，跨越断点时保留展开行与当前流水。 */}
+    {showDeposits && canReadDeposits && <OutstandingDepositsModal onChanged={reload} onClose={() => setShowDeposits(false)} />}
+    {detail && (detail.metric === "sold_cost" ? canReadCosts : detail.metric.startsWith("studio_") ? canReadStudio : canReadRecognized) && <ReportDetailModal selection={detail} period={reportParams ?? {}}
+      monthlyAmount={summary?.[detail.metric === "studio_expense" ? "studio_cost" : detail.metric]}
+      amountLabel={"期间" + labels[detail.metric]} onChanged={reload} onClose={() => setDetail(null)} />}
+    {mobile ? content : (
+      <ListPanelCard desktopLayout="summary" className="report-data-center" title="经营总览"
+        notices={error} periodControl={range?.picker} collapseDesktopFilters>
+        {content}
+      </ListPanelCard>
+    )}
+  </div></>;
 }

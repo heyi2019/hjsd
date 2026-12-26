@@ -27,7 +27,7 @@ from app.business.shared.cancellation.installment_cancellation import (
 from app.domain.enums import AuditAction
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import Cashflow
-from ..transaction_dates import validate_sale_date
+from ..transaction_dates import validate_closure_date
 from .._shared import _merge_form_extra, configured_reason, get_installment, validate_refund_pool
 
 def cancel_installment(
@@ -62,7 +62,7 @@ def cancel_installment(
         raise NotFound("分期合约所属订单不存在", details={"order_id": installment.order_id})
     if cancelled_on > now_second().date():
         raise Validation("终止日期不能晚于今天", details={"field": "cancelled_on"})
-    validate_sale_date(session, installment, cancelled_on, "cancelled_on", "终止日期")
+    validate_closure_date(session, installment, cancelled_on, "cancelled_on", "终止日期")
     if order.status not in CANCELLABLE_ORDER_STATUSES:
         raise Conflict(
             f"订单 {order.order_no} 当前状态 {order.status}，不能取消分期",

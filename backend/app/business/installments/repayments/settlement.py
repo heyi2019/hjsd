@@ -32,7 +32,7 @@ from app.domain.trade_models.installment import Installment, InstallmentSchedule
 
 from app.settings.field_definitions.pools import require_pool_id
 from .pay import pay
-from ..transaction_dates import latest_payment_date, validate_sale_date
+from ..transaction_dates import latest_payment_date, validate_closure_date
 
 from .._shared import _merge_form_extra, configured_reason, get_installment, prepare_overdue_action
 
@@ -40,7 +40,7 @@ from .._shared import _merge_form_extra, configured_reason, get_installment, pre
 def _validate_settlement_date(session: Session, installment: Installment, paid_on: date) -> None:
     if paid_on > now_second().date():
         raise Validation("结清日期不能晚于今天", details={"field": "paid_on"})
-    validate_sale_date(session, installment, paid_on, "paid_on", "结清日期")
+    validate_closure_date(session, installment, paid_on, "paid_on", "结清日期")
     latest = latest_payment_date(session, installment)
     if latest and paid_on < latest:
         raise Validation("结清日期不能早于最后收款日期", details={"field": "paid_on", "last_paid_on": latest.isoformat()})

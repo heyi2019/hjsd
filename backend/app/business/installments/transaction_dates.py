@@ -23,6 +23,17 @@ def validate_sale_date(session: Session, item: Installment, day: date, field: st
         raise Validation(f"{label}不能早于分期售出日期", details={"field": field, "sold_on": sold_on.isoformat()})
 
 
+def validate_closure_date(session: Session, item: Installment, day: date, field: str, label: str) -> None:
+    """终止、结清和回收使用减免后的余额，业务日期不能早于最后一次减免。"""
+    validate_sale_date(session, item, day, field, label)
+    latest = session.scalar(select(func.max(AuditLog.after_json["waived_on"].as_string())).where(
+        AuditLog.entity_type == "installment", AuditLog.entity_id == item.inst_no,
+        AuditLog.action == AuditAction.INSTALLMENT_WAIVE.value,
+    ))
+    if latest and day < date.fromisoformat(latest):
+        raise Validation(f"{label}不能早于最后减免日期", details={"field": field, "last_waived_on": latest})
+
+
 def latest_payment_date(session: Session, installment: Installment) -> date | None:
     # 历史期次日期可能被补录覆盖，按合约核对未删除、未冲销的实际收款。
     reversal = aliased(Cashflow)

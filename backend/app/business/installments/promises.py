@@ -1,5 +1,5 @@
 """以合约为单位，按登记先后分配有效回款。只读计算，不生成财务记录。"""
-from collections import defaultdict
+from collections import defaultdict, deque
 from datetime import date
 from decimal import Decimal
 
@@ -10,7 +10,7 @@ from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
-from app.shared.orders.installment_amounts import remaining_receivable
+from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES
 from app.shared.scope import owner_scope_filter
 from .followups import records
@@ -23,6 +23,48 @@ def visible_promises(db, user):
                    AuditLog.after_json["promised_on"].as_string().is_not(None)))
     scope = owner_scope_filter(Order.owner_id, user, db)
     return stmt.where(scope) if scope is not None else stmt
+
+
+def _payment_and_waiver_history(db, targets, receipts):
+    """批量加载登记顺序，按合约还原首笔可追溯收款和减免前的应收额。"""
+    events = db.execute(select(
+        AuditLog.entity_id, AuditLog.id, AuditLog.occurred_at, AuditLog.action,
+        AuditLog.after_json["flow_no"].as_string(),
+        AuditLog.before_json["waived_amount"].as_string(), AuditLog.after_json["waived_amount"].as_string(),
+    ).where(
+        AuditLog.entity_type == "installment", AuditLog.action.in_(("INSTALLMENT_PAYMENT", "INSTALLMENT_WAIVE")),
+        AuditLog.entity_id.in_(targets),
+    ).order_by(AuditLog.id))
+    sequence = {}
+    waivers = defaultdict(deque)
+    # 从账面净应收倒推各次减免时的余额。减免审计金额为单期累计值，只取当次增量。
+    balances = {item.id: total_receivable(item) - to_money(item.paid_amount) for item in targets.values()}
+    for number, event_id, at, action, flow_no, before, after in events:
+        if action == "INSTALLMENT_PAYMENT":
+            sequence[number, flow_no] = event_id
+        elif after is not None:
+            delta = to_money(after) - to_money(before or 0)
+            item_id = targets[number].id
+            waivers[item_id].append((event_id, at, delta))
+            balances[item_id] += delta
+    for flow in receipts:
+        contract = targets[flow.source_id]
+        if flow.order_id == contract.order_id:
+            balances[contract.id] += to_money(flow.amount)
+    return sequence, waivers, balances
+
+
+def _apply_waiver_limits(rows, replacements, credited, limits, waiver_id, balance):
+    """减免时按当时的登记顺序分配可催余额，后续约期不能恢复已减免的份额。"""
+    for row in rows:
+        if row.id >= waiver_id:
+            break
+        replacement = replacements.get(row.id)
+        if replacement and replacement.id < waiver_id:
+            continue
+        outstanding = min(limits[row.id] - credited[row.id], max(balance, Decimal("0.00")))
+        limits[row.id] = credited[row.id] + outstanding
+        balance -= outstanding
 
 
 def fulfillment(db, contracts, history, today: date):
@@ -39,22 +81,34 @@ def fulfillment(db, contracts, history, today: date):
         Cashflow.category == "INSTALLMENT_PAYMENT", Cashflow.direction == "IN",
         Cashflow.deleted_at.is_(None), Cashflow.occurred_on <= today,
     ).order_by(Cashflow.id)).all()
-    events = db.execute(select(AuditLog.entity_id, AuditLog.after_json["flow_no"].as_string(), AuditLog.id).where(
-        AuditLog.entity_type == "installment", AuditLog.action == "INSTALLMENT_PAYMENT",
-        AuditLog.entity_id.in_(targets),
-    ))
-    sequence = {(number, flow_no): event_id for number, flow_no, event_id in events}
+    sequence, waivers, balances = _payment_and_waiver_history(db, targets, receipts)
+    limits = {row.id: to_money(row.after_json["promised_amount"]) for rows in promises.values() for row in rows}
     # 原承诺只接收重新约期前的回款，新承诺从自己的登记顺序开始参与抵扣。
     replacements = {row.after_json["rescheduled_from"]: row for rows in promises.values() for row in rows
                     if row.after_json.get("rescheduled_from")}
     credited = defaultdict(lambda: Decimal("0.00"))
     late = set()
+
+    def apply_waivers(item_id, before_event=None, before_time=None):
+        pending = waivers[item_id]
+        while pending:
+            waiver_id, at, amount = pending[0]
+            if before_event is not None and waiver_id >= before_event:
+                break
+            if before_event is None and before_time is not None and at >= before_time:
+                break
+            pending.popleft()
+            balances[item_id] -= amount
+            _apply_waiver_limits(promises[item_id], replacements, credited, limits, waiver_id, balances[item_id])
+
     for flow in receipts:
         contract = targets[flow.source_id]
         if flow.order_id != contract.order_id:
             continue
         event_id = sequence.get((contract.inst_no, flow.flow_no))
+        apply_waivers(contract.id, event_id, flow.created_at)
         available = to_money(flow.amount)
+        balances[contract.id] -= available
         for row in promises[contract.id]:
             if available <= 0 or (event_id is not None and row.id >= event_id):
                 break
@@ -64,7 +118,7 @@ def fulfillment(db, contracts, history, today: date):
             if replacement and (event_id >= replacement.id if event_id is not None
                                 else flow.created_at >= replacement.occurred_at):
                 continue
-            need = to_money(row.after_json["promised_amount"]) - credited[row.id]
+            need = limits[row.id] - credited[row.id]
             used = min(available, need)
             if used > 0:
                 credited[row.id] += used
@@ -73,6 +127,7 @@ def fulfillment(db, contracts, history, today: date):
                     late.add(row.id)
     result = {}
     for item in targets.values():
+        apply_waivers(item.id)
         # 仅实收抵扣承诺。减免、取消等减少可催金额，按原先登记顺序分配剩余应收。
         collectible = remaining_receivable(item) if item.status in FOLLOWUP_STATUSES else Decimal("0.00")
         for row in promises[item.id]:
@@ -82,7 +137,7 @@ def fulfillment(db, contracts, history, today: date):
                 continue
             left = to_money(row.after_json["promised_amount"]) - paid
             due = date.fromisoformat(row.after_json["promised_on"])
-            outstanding = min(left, collectible)
+            outstanding = min(limits[row.id] - paid, collectible)
             collectible -= outstanding
             if not left:
                 status = "已履约"

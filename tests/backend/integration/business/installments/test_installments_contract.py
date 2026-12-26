@@ -585,7 +585,7 @@ def test_schedule_endpoints_return_consistent_available_actions(seeded_client, s
     payment = next(item["next_payment"] for item in listing if item["id"] == contract.id)
     assert payment["due_on"] == "2026-12-12"
     assert Decimal(payment["remaining_amount"]) == Decimal("190")
-    inst_cancel(seeded_db, contract.id, cancelled_on=TODAY, actor="pytest", reason="取消交易", refund_amount=Decimal("0"), refund_pool_id=None)
+    inst_cancel(seeded_db, contract.id, cancelled_on=date(2026, 10, 13), actor="pytest", reason="取消交易", refund_amount=Decimal("0"), refund_pool_id=None)
     response = seeded_client.get(f"/api/installments/{contract.id}/schedules", headers=headers)
     assert all(not row["available_actions"] for row in response.json())
 
@@ -1624,3 +1624,102 @@ def test_defaulted_contract_without_current_arrears_hides_recovery(seeded_db, se
     row, = seeded_client.get("/api/installments", headers=headers, params={"order_id": item.order_id}).json()["items"]
     assert row["status"] == "DEFAULTED" and not row["is_overdue"]
     assert "recover" not in row["available_actions"] and "pay" in row["available_actions"]
+
+
+@pytest.mark.parametrize("action", ["recover", "settle-early", "cancel"])
+def test_installment_closure_cannot_predate_latest_waiver(seeded_db, seeded_client, headers, action):
+    from uuid import uuid4
+
+    db = seeded_db
+    today = date.today()
+    order = _order(db, order_type="HS", account_id=_account(db, "waiver-close").id)
+    _buy(db, order.id, "70")
+    item = _contract(db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1,
+                     per_period="100", first_due_on=today - timedelta(days=5))
+    db.commit()
+
+    def submit(path, **values):
+        row, = seeded_client.get("/api/installments", headers=headers, params={"order_id": order.id}).json()["items"]
+        return seeded_client.post(f"/api/installments/{item.id}/{path}",
+                                  headers={**headers, "Idempotency-Key": uuid4().hex},
+                                  json={**values, "expected_revision": row["revision"]})
+
+    for day in (today, today - timedelta(days=2)):
+        result = submit("schedules/1/waive", amount="15", waived_on=day.isoformat(), reason="减免")
+        assert result.status_code == 200, result.text
+    field, data, status = {
+        "recover": ("occurred_on", {"note": "回收", "recovery_cost": "20"}, "CLOSED"),
+        "settle-early": ("paid_on", {"pool_id": 1}, "SETTLED"),
+        "cancel": ("cancelled_on", {"reason": "终止", "refund_amount": "0"}, "CANCELLED"),
+    }[action]
+    rejected = submit(action, **data, **{field: (today - timedelta(days=1)).isoformat()})
+    assert rejected.status_code == 422 and "最后减免日期" in rejected.text, rejected.text
+    db.expire_all()
+    assert item.waived_amount == 30 and item.bad_debt_amount == item.paid_amount == 0
+    accepted = submit(action, **data, **{field: today.isoformat()})
+    assert accepted.status_code == 200, accepted.text
+    db.expire_all()
+    assert item.status == status
+
+
+def test_stale_overdue_flag_cannot_enable_default(seeded_db, seeded_client, headers):
+    db = seeded_db
+    item = _contract(db, _order(db).id, down_payment="0", periods=1, per_period="100", first_due_on=date.today())
+    item.status = "OVERDUE"
+    db.commit()
+    row, = seeded_client.get("/api/installments", headers=headers, params={"order_id": item.order_id}).json()["items"]
+    assert row["display_status"] == "ACTIVE" and "default" not in row["available_actions"]
+    result = seeded_client.post(f"/api/installments/{item.id}/default", headers=headers,
+                                json={"reason": "失联", "expected_revision": row["revision"]})
+    assert result.status_code == 422 and "逾期" in result.text
+    db.expire_all()
+    assert item.status != "DEFAULTED"
+
+
+@pytest.mark.parametrize("waivers", [("30",), ("20", "10")])
+def test_reschedule_preserves_waiver_limits_and_receipt_order(seeded_db, seeded_client, headers, monkeypatch, waivers):
+    from uuid import uuid4
+    from app.core.time import now_second
+    from app.shared import audit
+    from app.business.installments.routers import followups_router
+
+    db = seeded_db
+    now = now_second()
+    yesterday = now - timedelta(days=1)
+    item = _contract(db, _order(db).id, down_payment="0", periods=1, per_period="100",
+                     first_due_on=now.date() - timedelta(days=4))
+    db.commit()
+    path = f"/api/installments/{item.id}/"
+
+    def post(action, **values):
+        result = seeded_client.post(path + action, headers={**headers, "Idempotency-Key": uuid4().hex}, json=values)
+        assert result.status_code in (200, 201), result.text
+        return result.json()
+
+    def states():
+        return [row["fulfillment"] for row in seeded_client.get(path + "followups", headers=headers).json()]
+
+    with monkeypatch.context() as clock:
+        for module in (audit, followups_router):
+            clock.setattr(module, "now_second", lambda: yesterday)
+        first = post("followups", result="承诺还款", promised_on=yesterday.date().isoformat(),
+                     promised_amount="60", previous_id=None, note="第一笔")
+        other = post("followups", result="承诺还款", promised_on=yesterday.date().isoformat(),
+                     promised_amount="40", previous_id=first["id"], note="第二笔")
+    today = now.date().isoformat()
+    for amount in waivers:
+        post("schedules/1/waive", amount=amount, waived_on=today, reason="协商减免")
+    assert [s["remaining"] for s in states()] == ["10.00", "60.00"]
+    renewed = post("followups", result="承诺还款", promised_on=today, promised_amount="60",
+                   previous_id=other["id"], rescheduled_from=first["id"], note="重新约期")
+    current = states()
+    assert current[0] == renewed["fulfillment"]
+    assert [s["remaining"] for s in current] == ["60.00", "10.00", "0.00"]
+    assert seeded_client.post("/api/notifications/sync-reminders", headers=headers).status_code == 200
+    inbox = seeded_client.get("/api/notifications/inbox?category=contract", headers=headers).json()["items"]
+    missed = [r for r in inbox if r["notification_type"] == "INSTALLMENT_MISSED" and not r["read_at"]]
+    assert len(missed) == 1 and missed[0]["message"].endswith("尚欠 10.00")
+    post("payments", amount="25", paid_on=today, pool_id=1)
+    current = states()
+    assert [s["paid"] for s in current] == ["15.00", "10.00", "0.00"]
+    assert [s["remaining"] for s in current] == ["45.00", "0.00", "0.00"]

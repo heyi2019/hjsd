@@ -79,7 +79,7 @@ def available_installment_actions(
         actions.append(CANCEL)
     if status in _SETTLE_ALLOWED:
         actions.append(SETTLE_EARLY)
-    if status in _DEFAULT_ALLOWED:
+    if status in _DEFAULT_ALLOWED and has_overdue_period:
         actions.append(DEFAULT)
     # 回收库存售出时自动关联原合约，无需手动选择出售订单。
     return actions

@@ -72,6 +72,10 @@ def _restore_when_overdue_cleared(session: Session, installment: Installment) ->
 
 def prepare_overdue_action(session: Session, installment: Installment) -> None:
     """逾期处置时按未收期次确认状态，不依赖手工标记。"""
+    if installment.status == InstallmentStatus.OVERDUE.value:
+        # 历史逾期标记可能滞后，处置前按当前期次复核。
+        _restore_when_overdue_cleared(session, installment)
+        return
     if installment.status not in {InstallmentStatus.PENDING.value, InstallmentStatus.ACTIVE.value}:
         return
     overdue = session.scalar(select(InstallmentSchedule.id).where(

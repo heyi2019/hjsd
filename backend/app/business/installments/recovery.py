@@ -34,7 +34,7 @@ from app.domain.trade_models.installment import InstallmentDisposition, Installm
 from app.shared.orders.installment_overdue import period_is_overdue
 from app.domain.trade_models.order import Order, OrderEvent
 
-from .transaction_dates import latest_payment_date, validate_sale_date
+from .transaction_dates import latest_payment_date, validate_closure_date
 from ._shared import MissingInstallmentOrder, _merge_form_extra, get_installment, prepare_overdue_action
 from app.shared.orders.installment_amounts import total_receivable
 from app.business.inventory.identity import check_inventory_return
@@ -69,7 +69,7 @@ def recover_account(
         raise Validation("分期合约没有所属订单") from exc
     if occurred_on > now_second().date():
         raise Validation("回收日期不能晚于今天", details={"field": "occurred_on"})
-    validate_sale_date(session, installment, occurred_on, "occurred_on", "回收日期")
+    validate_closure_date(session, installment, occurred_on, "occurred_on", "回收日期")
     latest = latest_payment_date(session, installment)
     if latest and occurred_on < latest:
         raise Validation("回收日期不能早于最后收款日期",

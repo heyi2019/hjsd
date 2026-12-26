@@ -945,7 +945,7 @@ def test_release_browser_ci_uses_candidate_diff_and_full_fallback(tmp_path):
     for path, mode, core in (
         ('frontend/src/workbench/WorkbenchPage.tsx', 'selected', True),
         ('frontend/src/customers/CustomersPage.css', 'selected', False),
-        ('backend/app/customers/_filters.py', 'selected', False),
+        ('backend/app/customers/shared/list_filters.py', 'selected', False),
         ('frontend/src/settings/auth/LoginPage.tsx', 'all', False),
         ('frontend/src/workbench/unmapped.tsx', 'all', False),
     ):
@@ -974,7 +974,7 @@ def test_release_presentation_requires_only_literal_changes(monkeypatch):
     spec.loader.exec_module(module)
     base, commit = 'b' * 40, 'a' * 40
     monkeypatch.setattr(module, 'backend_selection_understood', lambda _: True)
-    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['backend/app/customers/_filters.py'])
+    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['backend/app/customers/shared/list_filters.py'])
     with monkeypatch.context() as patch:
         for text, expected in (('# 新注释', 'P3'), ('limit = 1', 'P2')):
             blobs = iter(('# 旧注释', text))
@@ -1796,7 +1796,7 @@ def test_release_selected_skips_only_unaffected_side_tests_and_keeps_gates(chang
     spec = importlib.util.spec_from_file_location('release_unaffected_side', PROJECT_ROOT / 'scripts/ops/local_release.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    path = 'frontend/src/customers/CustomersPage.tsx' if changed_side == 'frontend' else 'backend/app/customers/_filters.py'
+    path = 'frontend/src/customers/CustomersPage.tsx' if changed_side == 'frontend' else 'backend/app/customers/shared/list_filters.py'
     plan = {'mode': 'selected', 'paths': [path], 'backend_paths': [path], 'frontend_paths': [path],
             'e2e_mode': 'selected', 'e2e_paths': ['tests/e2e/settings/auth/auth-login.spec.ts']}
     gates = module.gate_commands(plan)
@@ -1808,7 +1808,7 @@ def test_release_selected_skips_only_unaffected_side_tests_and_keeps_gates(chang
     contract = {**plan, 'frontend_paths': ['backend/app/customers/router.py']}
     assert '前端选测' in {title for title, _, _ in module.gate_commands(contract)}
     # 声明实际跨端消费者后，两个实现各自的测试必须恢复。
-    plan['backend_paths'] = ['backend/app/customers/_filters.py']
+    plan['backend_paths'] = ['backend/app/customers/shared/list_filters.py']
     plan['frontend_paths'] = ['frontend/src/customers/']
     titles = {title for title, _, _ in module.gate_commands(plan)}
     assert {'前端选测', '后端选测'} <= titles
@@ -1823,7 +1823,7 @@ def test_release_selected_skips_only_unaffected_side_tests_and_keeps_gates(chang
 
 @pytest.mark.parametrize('path,expected', [
     ('frontend/src/customers/shared/CustomerListSearch.tsx', {'前端选测'}),
-    ('backend/app/customers/_filters.py', {'后端选测'}),
+    ('backend/app/customers/shared/list_filters.py', {'后端选测'}),
     ('backend/app/shared/orders/order_amounts.py', {'前端全量', '后端全量'}),
 ])
 def test_release_actual_selection_and_bundle_gate_validation_stay_consistent(monkeypatch, path, expected):

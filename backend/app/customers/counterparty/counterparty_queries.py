@@ -13,7 +13,7 @@ from app.domain.enums import CounterpartyStatus
 from app.domain.parties import Counterparty
 from app.shared.user_identity import actor_names
 from app.domain.options import OptionSet
-from .._common import apply_created_range, created_range_conditions, creation_counts
+from ..shared.party_fields import apply_created_range, created_range_conditions, creation_counts
 
 
 def _keyword_filter(stmt: Select[Any], keyword: str | None) -> Select[Any]:

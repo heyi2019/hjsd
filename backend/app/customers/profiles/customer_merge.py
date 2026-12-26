@@ -8,11 +8,11 @@ from sqlalchemy.orm import Session
 
 from app.core.input_validation import required_text
 from app.core.write_revision import check_revision
-from app.customers._common import to_customer_out
+from app.customers.shared.party_fields import to_customer_out
 from app.customers.profiles.customer_schemas import CustomerOut
 from app.shared.audit import record_audit
 from app.core.errors import ErrorCode, Validation
-from app.customers.merge_locks import lock_merge_roles, lock_merge_rows
+from app.customers.shared.merge_locks import lock_merge_roles, lock_merge_rows
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
 from app.domain.enums import AuditAction, CustomerStatus

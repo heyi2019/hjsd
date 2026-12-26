@@ -3,14 +3,14 @@ from __future__ import annotations
 
 from datetime import date
 
-from app.customers._common import party_contact_hint
+from app.customers.shared.party_fields import party_contact_hint
 from app.core.write_revision import check_revision
 from app.shared.idempotency import reserve_idempotency
 from fastapi import APIRouter, Body, Header, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.customers.list_profit import list_profits
+from app.customers.shared.list_profit import list_profits
 from app.customers.counterparty.counterparty_schemas import CounterpartyListOut, CounterpartyMergeRequest, CounterpartyPageOut
 from app.customers.counterparty.counterparty_merge import merge_counterparties
 from app.domain.parties import Counterparty, OrderCounterpartyRole
@@ -40,7 +40,7 @@ from app.customers.counterparty.counterparty_queries import (
 from app.customers.counterparty.counterparty_detail import get_counterparty_detail as parties_get_counterparty_detail
 from .counterparty_output import _counterparty_output, to_counterparty_out
 from app.shared.user_identity import actor_display_names
-from .._filters import created_date_filter
+from ..shared.list_filters import created_date_filter
 
 router = APIRouter(tags=["CUS-01 客户与合作方"])
 

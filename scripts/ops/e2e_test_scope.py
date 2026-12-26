@@ -247,7 +247,7 @@ SOURCE_FILES = {
     "frontend/H5/finance/shared/H5FundsShell.css": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "frontend/H5/finance/cashflow/H5Cashflow.tsx": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "frontend/H5/finance/cashflow/H5Cashflow.css": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
-    "backend/app/customers/wechat_contact_identity.py": WECHAT_SPECS,
+    "backend/app/customers/shared/wechat_contact_identity.py": WECHAT_SPECS,
     "backend/app/business/inventory/inventory.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "backend/app/finance/overview/balances.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "backend/app/operations/schemas.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),

@@ -555,7 +555,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/transfer-and-installment.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
     ),
     (
-        "backend/app/customers/wechat_contact_identity.py", "false", "selected",
+        "backend/app/customers/shared/wechat_contact_identity.py", "false", "selected",
         "tests/e2e/customers/wechat-association.spec.ts,tests/e2e/cross/modal-workflows.spec.ts",
     ),
     (
@@ -752,7 +752,7 @@ def test_backend_daily_default_and_frontend_skip(monkeypatch, capsys):
 
 def test_backend_mixed_unknown_or_critical_changes_run_full(monkeypatch, capsys):
     """已知业务路径不能掩盖权限、迁移、接口契约或未知变更。"""
-    source = "backend/app/customers/_filters.py"
+    source = "backend/app/customers/shared/list_filters.py"
     ordinary = _list_changed_tests(monkeypatch, capsys, [source])
     assert ordinary[1:] == rr.unique_paths(["smoke", "parties"])
     for risk in ("backend/alembic/versions/new.py", "backend/app/settings/auth/router.py",

@@ -30,9 +30,9 @@ from app.core.security import (
 from app.settings.auth.session import require_permissions
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
 from app.customers.profiles.customer_schemas import CustomerCreate, CustomerDetailOut, CustomerOptionOut, CustomerOut, CustomerPickerOptionOut, CustomerStatusUpdate, CustomerSummaryOut, CustomerUpdate, CustomerWithCandidates, MergeRequest
-from app.customers._common import party_contact_hint, to_customer_out
+from app.customers.shared.party_fields import party_contact_hint, to_customer_out
 from app.shared.scope import owner_scope_filter
-from app.customers._filters import customer_filters
+from app.customers.shared.list_filters import customer_filters
 from app.customers.profiles.customer_merge import merge_customers as parties_merge_customers
 from app.customers.profiles.customer_ops.queries import (
     count_customers,
@@ -41,7 +41,8 @@ from app.customers.profiles.customer_ops.queries import (
     list_customers as parties_list_customers,
     summarize_customers as parties_summarize_customers,
 )
-from app.customers.profiles.customer_ops.writes import set_customer_status, update_customer as parties_update_customer
+from app.customers.profiles.customer_ops.status import set_customer_status
+from app.customers.profiles.customer_ops.writes import update_customer as parties_update_customer
 from app.customers.profiles.customer_detail import get_customer_detail as parties_get_customer_detail
 from .customer_registration import register_customer
 from .customer_output import customer_output, customer_list_rows

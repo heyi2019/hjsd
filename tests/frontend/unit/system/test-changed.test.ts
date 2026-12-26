@@ -80,7 +80,7 @@ describe("前端变更选测", () => {
 
   it("纯后端逻辑跳过前端测试，接口契约变更回退全量", async () => {
     for (const args of [[], ["--ci"]]) {
-      expect(await selected("backend/app/customers/_filters.py", ...args)).toContain("无需跑板块测试");
+      expect(await selected("backend/app/customers/shared/list_filters.py", ...args)).toContain("无需跑板块测试");
       for (const path of ["backend/app/main.py", "backend/app/customers/router.py", "backend/app/customers/schemas.py"]) {
         expect(await selected(path, ...args)).toContain("test:full:all");
       }

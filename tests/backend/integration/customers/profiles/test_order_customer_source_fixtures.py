@@ -131,7 +131,7 @@ def test_order_disabled_name_needs_choice_before_creating_another_profile(
     """唯一同名或手机唯一命中已拉黑档案时，须先核对，另建后只关联新档。"""
     from app.core.database import get_db
     from app.customers.counterparty.counterparties import set_counterparty_status
-    from app.customers.profiles.customer_ops.writes import set_customer_status
+    from app.customers.profiles.customer_ops.status import set_customer_status
     from app.domain.parties import OrderCustomerRole, OrderCounterpartyRole
 
     fields = {"display_name": "同名旧档", "phone": "13800000001"}

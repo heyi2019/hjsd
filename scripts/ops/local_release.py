@@ -611,13 +611,13 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
     # 每个源码都须有映射，防止混合差异里已知路径掩盖未知路径。
     for path in browser_material:
         if path.startswith(('frontend/src/', 'frontend/H5/', 'backend/app/')) and not cosmetic:
-            if path == 'backend/app/customers/_filters.py':
+            if path == 'backend/app/customers/shared/list_filters.py':
                 continue
             if module.select([path], False)[0] != 'selected':
                 return fallback(f'缺少浏览器影响映射：{path}')
     e2e_mode, e2e_paths = module.select(browser_material, False)
     e2e_paths.extend(ui_specs)
-    customer_search = {'backend/app/customers/_filters.py', 'frontend/src/customers/shared/CustomerListSearch.tsx',
+    customer_search = {'backend/app/customers/shared/list_filters.py', 'frontend/src/customers/shared/CustomerListSearch.tsx',
                        'frontend/src/customers/leads/useLeadCustomerSearch.ts'}
     if customer_search.intersection(material):
         e2e_paths.append('tests/e2e/customers/wechat-association.spec.ts')

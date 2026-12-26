@@ -9,7 +9,7 @@ from app.customers.profiles.customer_ops.queries import get_customer
 from app.customers.profiles.customer_detail import get_customer_detail
 from app.customers.profiles.customer_schemas import CustomerOptionOut
 from app.customers.shared.access import limit_customer_access
-from app.customers.wechat_contact_identity import is_contact_uid
+from app.customers.shared.wechat_contact_identity import is_contact_uid
 from app.customers.wechat.contacts.customer_registration import eligible_contact, link_local_contact, register_private_contact
 from app.customers.wechat.contacts.customer_search import customer_options
 from app.customers.wechat.schemas import ContactLink, ContactPreview, CustomerLinks

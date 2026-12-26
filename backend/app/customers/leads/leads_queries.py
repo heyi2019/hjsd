@@ -14,7 +14,7 @@ from app.domain.enums import LeadStatus, OrderStatus
 from app.domain.parties import Customer, CustomerLead, OrderCustomerRole
 from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_filter
-from .._common import apply_created_range
+from ..shared.party_fields import apply_created_range
 
 TodoFilter = Literal["ALL", "TODAY", "OVERDUE", "UNASSIGNED", "UNDATED"]
 

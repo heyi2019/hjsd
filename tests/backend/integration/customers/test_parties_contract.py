@@ -144,7 +144,7 @@ def test_customer_list_summary_and_export_use_same_filters(seeded_client, header
 
 
 def test_validate_owner_id_rejects_non_positive_and_inactive(seeded_db):
-    from app.customers._common import _validate_owner_id
+    from app.customers.shared.party_fields import _validate_owner_id
     from app.domain.users import User
 
     with pytest.raises(Validation):

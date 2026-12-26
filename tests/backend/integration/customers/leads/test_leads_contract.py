@@ -20,7 +20,8 @@ from app.customers.leads.leads_lifecycle import close_lead, convert_lead
 from app.customers.leads.leads_writes import create_lead
 from app.core.errors import Conflict, NotFound, Validation
 from app.customers.profiles.customer_merge import merge_customers
-from app.customers.profiles.customer_ops.writes import set_customer_status, update_customer
+from app.customers.profiles.customer_ops.status import set_customer_status
+from app.customers.profiles.customer_ops.writes import update_customer
 from app.domain.foundation import AuditLog
 from app.domain.parties import Customer, CustomerLead, OrderCustomerRole
 from app.domain.users import CustomRole, User

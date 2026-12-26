@@ -8,7 +8,7 @@ from app.core.write_revision import check_revision
 from app.customers.counterparty.counterparty_output import to_counterparty_out
 from app.customers.counterparty.counterparty_schemas import CounterpartyOut
 from app.customers.counterparty.counterparties import get_counterparty
-from app.customers.merge_locks import lock_merge_roles, lock_merge_rows
+from app.customers.shared.merge_locks import lock_merge_roles, lock_merge_rows
 from app.domain.enums import AuditAction, CounterpartyStatus
 from app.domain.parties import Counterparty, OrderCounterpartyRole
 from app.domain.trade_models.deposit_rebate import Deposit

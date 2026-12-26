@@ -3,7 +3,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.customers.list_profit import list_profits
+from app.customers.shared.list_profit import list_profits
 from app.domain.parties import Customer, OrderCustomerRole
 from app.domain.trade_models.order import Order
 
@@ -11,7 +11,7 @@ from app.core.security import (
     PERM_CUSTOMER_READ,
     CurrentUser,
 )
-from app.customers._common import to_customer_out
+from app.customers.shared.party_fields import to_customer_out
 from app.shared.user_identity import actor_display_names
 from app.customers.profiles.customer_detail import get_customer_activity_summary
 from app.customers.profiles.customer_ops.queries import get_customer_wechat_uids

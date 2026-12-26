@@ -12,8 +12,8 @@ from app.domain.parties import Customer
 from app.domain.wechat import WechatConversation, WechatConversationCustomer
 from app.shared.orders.order_filters import order_customer_ids
 from app.shared.user_identity import actor_names
-from app.customers._common import apply_created_range, creation_counts
-from app.customers.wechat_contact_identity import is_contact_uid
+from app.customers.shared.party_fields import apply_created_range, creation_counts
+from app.customers.shared.wechat_contact_identity import is_contact_uid
 
 
 def get_customer_wechat_uids(

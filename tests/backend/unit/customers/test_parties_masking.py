@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 
-from app.customers._common import to_customer_out
+from app.customers.shared.party_fields import to_customer_out
 from app.customers.counterparty.counterparty_output import to_counterparty_out
 from app.domain.parties import Counterparty, Customer
 

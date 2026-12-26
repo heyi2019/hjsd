@@ -1,4 +1,4 @@
-"""客户档案写入：建档、变更与状态收口。"""
+"""客户档案建档与资料编辑。"""
 from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -11,9 +11,10 @@ from app.core.security import PERM_CUSTOMER_CONTACT_WRITE, CurrentUser
 from app.domain.enums import AuditAction, CustomerStatus, EntityType, SequenceKey
 from app.domain.parties import Customer
 from app.shared.options.option_status import reject_disabled_options
-from app.customers._common import CONTACT_FIELDS, _normalize_extra_values, _validate_owner_id
+from app.customers.shared.party_fields import CONTACT_FIELDS, _normalize_extra_values, _validate_owner_id
 from app.shared.forms.form_values import _validate_extra_values, _validate_required_extras, set_extra_values
 from .queries import get_customer
+
 
 def _validate_customer_source(session: Session, source: str | None) -> None:
     if source:
@@ -185,74 +186,6 @@ def update_customer(
         before=before,
         after={
             **{name: getattr(customer, name) for name in set(CONTACT_FIELDS) | normalized_fields.keys()},
-            **({"extra_values": saved_extras} if saved_extras else {}),
-        },
-    )
-    return customer
-
-
-def set_customer_status(
-    session: Session,
-    customer_id: int,
-    status: str,
-    *,
-    actor: str,
-    extra_values: Mapping[str, Any] | None = None,
-    user: CurrentUser | None = None,
-) -> Customer:
-    customer = get_customer(session, customer_id, user, for_update=True)
-    if status not in CustomerStatus.values():
-        raise Validation(
-            f"客户状态无效，必须为 {CustomerStatus.values()}",
-            details={"field": "status", "value": status},
-        )
-    if status == CustomerStatus.MERGED.value:
-        raise Validation(
-            "MERGED 只能由合并动作产生", details={"field": "status", "value": status}
-        )
-    if customer.status == CustomerStatus.MERGED.value:
-        raise Validation(
-            "已合并客户不可修改状态",
-            code=ErrorCode.MERGE_TARGET_INVALID,
-            details={"customer_no": customer.customer_no, "status": customer.status},
-        )
-    extras = _normalize_extra_values(extra_values)
-    if customer.status == CustomerStatus.DISABLED.value and extras:
-        raise Validation("解除拉黑时不可同时修改客户资料")
-    if extras:
-        _validate_required_extras(
-            session, EntityType.CUSTOMER.value, extras, partial=True
-        )
-        _validate_extra_values(
-            session,
-            entity_type=EntityType.CUSTOMER.value,
-            entity_id=customer.id,
-            values=extras.items(),
-        )
-
-    before = customer.status
-    customer.status = status
-    customer.updated_by = actor
-    session.flush()
-
-    saved_extras: dict[str, Any] = {}
-    if extras:
-        saved_extras = set_extra_values(
-            session,
-            entity_type=EntityType.CUSTOMER.value,
-            entity_id=customer.id,
-            values=extras.items(),
-        )
-
-    record_audit(
-        session,
-        action=AuditAction.CUSTOMER_UPDATE,
-        entity_type="customer",
-        entity_id=customer.customer_no,
-        actor=actor,
-        before={"status": before},
-        after={
-            "status": status,
             **({"extra_values": saved_extras} if saved_extras else {}),
         },
     )

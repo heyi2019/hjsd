@@ -520,7 +520,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     await expect(page.getByText("收款已登记")).toBeVisible({ timeout: 10000 });
     await row.locator(".ant-table-row-expand-icon").click();
     const receipt = page.getByRole("table", { name: "动作明细" }).getByRole("row").filter({ hasText: payment.flow_no });
-    for (const value of ["收款", "第1期", "收入", "400.00"]) await expect(receipt).toContainText(value);
+    for (const value of ["收款", "第 1 期", "收入", "400.00"]) await expect(receipt).toContainText(value);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: instNo, exact: true }).click();
     const dialogDetails = page.getByRole("dialog", { name: "合约详情" });

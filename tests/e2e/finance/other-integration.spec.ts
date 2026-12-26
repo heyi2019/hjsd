@@ -204,13 +204,11 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
     const beforeInvalid = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
     await row.getByRole("button", { name: "登记收款" }).click();
     await dialog.getByRole("combobox", { name: "期次" }).click();
-    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("第 2 期", { exact: true }).click();
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText(/^第 2 期/).click();
     await waitForPaymentAccount(dialog);
     await dialog.getByLabel("本次实收").fill("90");
-    const rejected = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
     await dialog.getByRole("button", { name: "确认收款" }).click();
-    expect((await rejected).status()).toBe(422);
-    await expect(dialog.getByText("第 2 期可登记金额 85.00")).toBeVisible();
+    await expect(dialog.getByText("本次实收不能超过 ¥85.00")).toBeVisible();
     const afterInvalid = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
     expect(afterInvalid.items).toEqual(beforeInvalid.items);
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
@@ -659,8 +657,8 @@ test("押金剩余占用和对账全量状态筛选支持桌面与手机", {
     await page.reload();
     await expect(page.getByText("HZ00102", { exact: true })).toBeVisible();
     const chart = page.getByRole("region", { name: "押金账龄" });
-    await expect.poll(() => chart.getByRole("button").count()).toBeGreaterThanOrEqual(1);
-    await expect(chart.getByRole("button")).toHaveCSS("display", "grid");
+    await expect.poll(() => chart.locator(".finance-aging__bucket").count()).toBeGreaterThanOrEqual(1);
+    await expect(chart.locator(".finance-aging__bucket").first()).toHaveCSS("display", "grid");
     await expect(chart.getByText("61 天以上")).toHaveCount(0);
     const records = page.locator(".finance-deposit-records");
     if (width === 390) {
@@ -748,12 +746,12 @@ test("押金剩余占用和对账全量状态筛选支持桌面与手机", {
     const emptyChecks = page.getByRole("region", { name: "未核销差异账龄" });
     await expect(emptyChecks).toBeVisible();
     if (width === 390) await expect(emptyChecks).toHaveText("暂无未核销差异");
-    else await expect(emptyChecks.getByRole("button")).toBeDisabled();
+    else await expect(emptyChecks.locator(".finance-aging__bucket")).toBeDisabled();
     await page.getByRole("tab", { name: "押金", exact: true }).click();
     const emptyDeposits = page.getByRole("region", { name: "押金账龄" });
     await expect(emptyDeposits).toBeVisible();
     await expect(emptyDeposits).toContainText("暂无在押记录");
-    await expect(emptyDeposits.getByRole("button")).toHaveCount(0);
+    await expect(emptyDeposits.locator(".finance-aging__bucket")).toHaveCount(0);
     emptyAging = false;
   }
 });

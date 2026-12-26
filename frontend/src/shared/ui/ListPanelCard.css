@@ -1,3 +1,6 @@
+/* 桌面报表统计与下方列表卡保持 16px 区块间距。 */
+.desktop-center .desktop-report-bar + .ui-stat-row { margin-block-end: var(--space-4); }
+
 /* 桌面列表标题与右侧操作同排，窄窗整组换行。 */
 .page-content--desktop .ui-list-card--actions .ant-card-head-wrapper:has(> .ant-card-extra) {
   flex-wrap: wrap;

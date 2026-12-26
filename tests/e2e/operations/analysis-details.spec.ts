@@ -507,9 +507,9 @@ test("人员业绩统计与排行榜保持区块间距", { tag: "@mock-ui" }, as
     await expect(records).toBeVisible();
     await expect.poll(() => row.evaluate(el => {
       const stats = el.getBoundingClientRect();
-      const target = el.closest(".ui-list-card--h5")?.querySelector(".analysis-records--ranking") ?? el.nextElementSibling!;
+      const target = document.querySelector(".analysis-records--ranking")!;
       return Math.round(target.getBoundingClientRect().top - stats.bottom);
-    })).toBeGreaterThanOrEqual(16);
+    }), { message: `${width}px 统计与排行榜间距不足` }).toBeGreaterThanOrEqual(16);
   }
 });
 

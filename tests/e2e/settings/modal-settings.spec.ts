@@ -321,7 +321,7 @@ async function independentGrants(page: Page, request: APIRequestContext, info: T
     await link("业务规则");
     await link("分润规则");
   } else await settings("配置中心", "分润规则");
-  await expect(page.getByText("已配置分润规则", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(mobile ? "分润规则" : "已配置分润规则", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: /新增有效期|保存起算日期/ })).toHaveCount(0);
   await shot("分润只读", page.locator("body"));
   await configure(["schedule.manage"]);
@@ -378,7 +378,7 @@ async function organizationGrants(page: Page, request: APIRequestContext, info: 
   await form.getByLabel("姓名", { exact: true }).fill(tag);
   await form.locator('input[type="password"]').fill("password-test-123");
   await expect(form.getByRole("combobox")).toHaveCount(1);
-  await form.getByRole("combobox").click();
+  await form.locator(".ant-select-selector").first().click();
   await click(page.locator(".ant-select-item-option-content").filter({ hasText: tag + "台账" }).first());
   await shot("受托建号", form);
   const result = page.waitForResponse(r => r.url().endsWith("/users") && r.request().method() === "POST");

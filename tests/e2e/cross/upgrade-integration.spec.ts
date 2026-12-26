@@ -1041,10 +1041,10 @@ test("代挂在平台上架并登记返点后从本系统出库", async ({ page,
   await page.getByRole("menuitem", { name: "下架", exact: true }).click();
   const offsale = page.getByRole("dialog", { name: "下架" });
   await offsale.getByRole("combobox", { name: "下架平台" }).click();
-  await page.getByTitle(/本系统（上架于/).last().click();
+  await page.locator(".ant-select-dropdown:visible").getByText("本系统出库", { exact: true }).click();
   const outbound = page.getByRole("dialog", { name: "出库" });
   await outbound.getByRole("button", { name: "确认出库" }).click();
-  await expect(outbound.getByText("请填写下架原因")).toBeVisible();
+  await expect(outbound.getByText("请填写出库原因")).toBeVisible();
   const before = await (await request.get(`${base}/orders/${order.id}/execution-detail`, { headers })).json();
   expect(before.orders[0].active_consignments).toHaveLength(1);
   const flowsBefore = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
@@ -1467,6 +1467,7 @@ test("已取消但仍在库的代挂单可从订单台账办理系统出库", as
   await page.getByRole("menuitem", { name: "下架", exact: true }).click();
   const offsale = page.getByRole("dialog", { name: /^(下架|出库)( · .+)?$/ });
   await expect(offsale.getByText("本系统", { exact: true })).toBeVisible();
+  await offsale.getByRole("button", { name: "选择出库" }).click();
   const outbound = page.getByRole("dialog", { name: /^出库( · .+)?$/ });
   await outbound.getByLabel("下架原因").fill("已取消账号退出库存");
   const saved = page.waitForResponse(r => r.url().endsWith(`/orders/${order.id}/inventory-offsale`) && r.request().method() === "POST");

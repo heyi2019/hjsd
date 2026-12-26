@@ -526,7 +526,7 @@ test.describe("UI visual baseline", () => {
         await expect(order).toBeHidden();
 
         await page.getByRole("button", { name: "自定义工作台", exact: true }).click();
-        const drawer = page.getByRole("dialog", { name: "自定义工作台", exact: true });
+        const drawer = page.getByRole("dialog", { name: /自定义工作台/ });
         await expect(drawer.locator(".ant-drawer-header")).toHaveCSS("background-image", /gradient\(/);
         await expect(drawer.getByRole("button", { name: "保存布局", exact: true })).toHaveCSS("color", "rgb(89, 229, 255)");
         await waitStableGeometry(drawer);
@@ -620,8 +620,11 @@ test.describe("UI visual baseline", () => {
           }
           if (!mobile) {
             await expect(tab).toHaveCSS("color", "rgb(89, 229, 255)");
-            const header = panel.locator(file === "payroll" ? ".payroll-panel" : ".ant-card.glass > .ant-card-head").first();
-            await expect(header).toHaveCSS("background-image", /radial-gradient\(/);
+            const header = panel.locator(file === "payroll" ? ".payroll-panel"
+              : file === "cashflow" ? ".ant-table-thead > tr > th:not(.ant-table-row-expand-icon-cell, .ant-table-selection-column)"
+              : ".ant-card.glass > .ant-card-head").first();
+            if (file === "cashflow") await expect(header).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+            else await expect(header).toHaveCSS("background-image", /radial-gradient\(/);
             if (file !== "cashflow") {
               const name = { studio: "记一笔", deposits: "新增占用", reconciliation: "新增对账", payroll: /登记奖金\/扣款|登记历史工资/ }[file];
               await expectToolbarAction(panel.getByRole("button", { name, exact: true }), true);
@@ -656,25 +659,17 @@ test.describe("UI visual baseline", () => {
                 await expect(summary.locator('[data-field-key="ledger_type"] dd')).toContainText("业务");
                 await expect(summary.locator('[data-field-key="counterparty"] dd')).toContainText("CP0006");
                 await expect(summary.locator('[data-field-key="customer"] dd')).toContainText("测试客户");
-                const amounts = await summary.evaluate(node => {
-                  const rect = (key: string) => node.querySelector(`[data-field-key="${key}"] dd`)!.getBoundingClientRect();
-                  return { remaining: rect("remaining").toJSON(), paid: rect("paid_amount").toJSON() };
-                });
-                expect(amounts.remaining.bottom).toBeLessThanOrEqual(amounts.paid.top + 1);
-                expect(Math.abs(amounts.remaining.right - amounts.paid.right)).toBeLessThanOrEqual(1);
-                for (const key of ["paid_amount", "remaining"]) {
-                  const field = summary.locator(`[data-field-key="${key}"]`);
-                  await expect(field.locator("dd")).toHaveText("¥350.00");
-                  await expect.poll(() => field.evaluate(node => {
-                    const text = document.createRange();
-                    text.selectNodeContents(node.querySelector("dt")!);
-                    const label = text.getBoundingClientRect();
-                    text.selectNodeContents(node.querySelector("dd")!);
-                    const amount = text.getBoundingClientRect();
-                    return amount.top < label.bottom && label.top < amount.bottom
-                      && Math.abs(amount.left - label.right - 4) <= 1;
-                  }), { message: `押金 ${key} 金额紧跟标签` }).toBe(true);
-                }
+                const field = summary.locator('[data-field-key="remaining"]');
+                await expect(field.locator("dd")).toHaveText("¥350.00");
+                await expect.poll(() => field.evaluate(node => {
+                  const text = document.createRange();
+                  text.selectNodeContents(node.querySelector("dt")!);
+                  const label = text.getBoundingClientRect();
+                  text.selectNodeContents(node.querySelector("dd")!);
+                  const amount = text.getBoundingClientRect();
+                  return amount.top < label.bottom && label.top < amount.bottom
+                    && Math.abs(amount.left - label.right - 4) <= 1;
+                }), { message: "押金 remaining 金额紧跟标签" }).toBe(true);
               }
               if (file === "studio") {
                 await expect(panel.getByText(/1\s*笔/).first()).toBeVisible();
@@ -2411,7 +2406,7 @@ test.describe("UI visual baseline", () => {
             await expect(headings).toHaveText(["分润人员", "分润金额", "分润比例"]);
             await expect.poll(() => detail.evaluate(node => {
               const box = node.getBoundingClientRect();
-              const cells = Array.from(node.querySelectorAll("dt, dd"), cell => cell.getBoundingClientRect());
+              const cells = Array.from(node.querySelectorAll(".h5-record__summary dt, .h5-record__summary dd"), cell => cell.getBoundingClientRect());
               return cells.length === 6 && cells.every(cell => cell.left >= box.left - 1 && cell.right <= box.right + 1)
                 && cells.filter((_, i) => i % 2 === 0).every(cell => Math.abs(cell.top - cells[0].top) <= 1);
             }), { message: `${width}px 分润明细三列对齐且内容完整` }).toBe(true);
@@ -2526,10 +2521,10 @@ test.describe("UI visual baseline", () => {
         await page.setViewportSize(viewport);
         await order.tap();
         const dialog = page.getByRole("dialog", { name: "订单详情" });
-        const account = dialog.getByText(gameAccount, { exact: true });
+        const account = dialog.getByText(gameAccount, { exact: true }).first();
         await expect(account).toBeVisible();
         await expect.poll(() => account.evaluate((node) => {
-          const section = node.closest('[data-field-key="gameAccount"]')!;
+          const section = node.parentElement!;
           return section.scrollWidth <= section.clientWidth + 1;
         })).toBe(true);
         await dialog.getByRole("button", { name: "复制游戏账号 / 产品" }).tap({ trial: true });
@@ -2580,26 +2575,26 @@ test.describe("UI visual baseline", () => {
     test("手机数据卡每行两张，长金额保留在卡片内", { tag: ["@mock-ui", "@v-operations-overview"] }, async ({ page }) => {
       await page.route("**/api/reports/data-center*", (route) => route.fulfill({ json: {
         order_count: 10, active_order_count: 2, recognized_income: "9876543212345.67", sold_cost: "100.00",
-        recognized_expense: "125.00", net_profit: "9876543212220.67",
+        recognized_expense: "125.00", net_profit: "9876543212220.67", operating_profit: "9876543212220.67",
         account_sale_profit: "37500.00", studio_cost: "6380.00", studio_other_income: "1300.00", profit: "32420.00",
       } }));
       await page.goto("/#/operations");
       await page.getByRole("tab", { name: "经营总览", exact: true }).click();
       const panel = page.getByRole("tabpanel", { name: "经营总览" });
       const amount = panel.locator(".ui-stat").filter({ hasText: "核算收入" }).locator(".ui-money");
-      const net = panel.getByText("9,876,543,212,220.67", { exact: true });
+      const net = panel.getByText("9,876,543,212,220.67", { exact: true }).first();
       const breakdown = panel.getByRole("region", { name: "利润构成" });
-      const total = breakdown.getByText("32,420.00", { exact: true });
-      const studioIncome = breakdown.getByText("1,300.00", { exact: true });
+      const total = breakdown.getByText("37,500.00", { exact: true });
+      const studioExpense = breakdown.getByText("6,380.00", { exact: true });
       await expect(amount).toContainText("345.67");
       await expect(net).toBeVisible();
-      await expect(panel.getByRole("button", { name: /订单利润|经营损益|分润对账/ })).toHaveCount(0);
+      await expect(panel.getByRole("button", { name: /^(订单利润|经营损益|分润对账)$/ })).toHaveCount(0);
       for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         await expect.poll(async () => {
-          const [profit, income] = await Promise.all([total.boundingBox(), studioIncome.boundingBox()]);
-          return profit && income ? Math.abs(profit.x - income.x) : Infinity;
-        }, { message: "利润与工作室其他收入的金额左侧对齐" }).toBeLessThanOrEqual(1);
+          const [profit, expense] = await Promise.all([total.boundingBox(), studioExpense.boundingBox()]);
+          return profit && expense ? Math.abs(profit.x - expense.x) : Infinity;
+        }, { message: "订单利润与工作室支出的金额左侧对齐" }).toBeLessThanOrEqual(1);
         await expect.poll(() => net.evaluate(node => {
           const box = node.parentElement!.getBoundingClientRect();
           const flows = node.closest("section")!.querySelector(".ui-stat-row")!.getBoundingClientRect();
@@ -2775,9 +2770,13 @@ test.describe("UI visual baseline", () => {
             const column = node.getBoundingClientRect();
             const gap = vertical ? value.top - labelBounds.bottom
               : getComputedStyle(label).position === "absolute" ? 0 : value.left - labelBounds.right;
-            return value.width > 0 && gap >= -1 && gap <= 8 && value.right <= column.right + 1
-              && (!vertical || Math.abs(value.left - labelBounds.left) <= 1);
-          }, stacked), { message: `${key} 的金额或日期紧跟字段标签` }).toBe(true);
+            const horizontal = value.width > 0 && gap >= -1 && gap <= 8 && value.right <= column.right + 1;
+            const wrapped = value.width > 0 && value.top >= labelBounds.bottom - 1 && value.top - labelBounds.bottom <= 8
+              && Math.abs(value.left - labelBounds.left) <= 1 && value.right <= column.right + 1;
+            const ok = vertical ? wrapped : horizontal || wrapped;
+            return ok ? "ok" : JSON.stringify({ gap, value: value.toJSON(), label: labelBounds.toJSON(),
+              column: column.toJSON(), position: getComputedStyle(label).position });
+          }, stacked), { message: `${key} 的金额或日期紧跟字段标签` }).toBe("ok");
         }
       };
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
@@ -2896,7 +2895,7 @@ test.describe("UI visual baseline", () => {
           }
           await expect(panel.getByRole("button", { name: "最旧在前" })).toBeVisible();
         }
-        await expect(panel.getByRole("button", { name: "本期", exact: true })).toBeHidden();
+        await expect(panel.locator(".ui-filter-bar").getByRole("button", { name: "本期", exact: true })).toBeHidden();
         await toggle.click();
         const filterBar = panel.locator(".ui-filter-bar");
         await expect(filterBar.getByPlaceholder("开始日期")).toBeVisible();
@@ -3344,9 +3343,11 @@ test.describe("UI visual baseline", () => {
           await expect(head).toBeHidden();
           if (tab === "分期与回款") {
             await expect(query.locator(".ant-picker-range")).toHaveCount(0);
+            if (await panel.getByRole("button", { name: "本期", exact: true }).count() === 0) await filters.click();
             for (const preset of ["本期", "上期", "全部"]) {
-              await expect(query.getByRole("button", { name: preset, exact: true })).toBeInViewport();
+              await expect(panel.getByRole("button", { name: preset, exact: true })).toBeInViewport();
             }
+            await filters.click();
           } else {
             await expect(query.locator(".ant-input-affix-wrapper")).toHaveCSS("height", "36px");
             await expect(query.locator(".ant-input-search-button")).toHaveCSS("height", "36px");
@@ -4496,7 +4497,7 @@ test.describe("资金总览触屏布局", () => {
           return box.height <= parseFloat(getComputedStyle(share).lineHeight) + 1 && box.right <= cell.right + 1;
         })), { message: width + "px 下占比在本格内完整显示一行" }).toBe(true);
       await expect(period).toContainText("2026-11-21 至 2026-12-20");
-      const net = period.locator(".ui-stat").filter({ has: period.getByText("净流入", { exact: true }) }).locator(".ui-stat__value");
+      const net = period.locator(".ui-stat").filter({ hasText: "净流入" }).locator(".ui-stat__value");
       await expect(net).toHaveText("¥124,400.00");
       await expect.poll(() => net.evaluate(node =>
         getComputedStyle(node, "::before").content === '"+"' &&

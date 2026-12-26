@@ -611,3 +611,39 @@ def _buy(seeded_db, order: Order) -> None:
         occurred_on=TODAY,
         actor="pytest",
     )
+
+
+def test_platform_reminder_sync_only_allows_self_in_selected_team(seeded_db, seeded_client, headers, monkeypatch):
+    from app.core.errors import PermissionDenied
+    from app.shared.team_scope import bind_team, reset_scope
+    from app.workbench.notifications import router
+    from app.workbench.notifications._writes import add_numbered_notifications
+
+    team = seeded_client.post("/api/teams", headers=headers, json={"name": "提醒工作室"})
+    assert team.status_code == 201, team.text
+    key = team.json()["id"]
+    reset_scope(seeded_db)
+    seeded_db.get(User, 1).team_ids = []
+    seeded_db.flush()
+
+    def pending(db, user):
+        return add_numbered_notifications(db, user_id=user.id, notification_type="INVENTORY_AGING",
+                                          title="库存提醒", entity_type="account", records=[("1", "超期")])
+
+    monkeypatch.setattr(router, "sync_inventory_notifications_for_user", pending)
+    result = seeded_client.post("/api/notifications/sync-reminders", headers={**headers, "X-Team-Id": str(key)})
+    assert result.status_code == 200, result.text
+    assert result.json()["created"] == 1
+    reset_scope(seeded_db)
+    assert seeded_db.execute(select(Notification.team_id, Notification.recipient_user_id)
+                             .where(Notification.team_id == key)).one() == (key, 1)
+    other = User(username="outside-recipient", display_name="其他平台账号", role="CUSTOM_SUPER_ADMIN",
+                 team_ids=[], password_hash="unused")
+    seeded_db.add(other)
+    seeded_db.flush()
+    other_id = other.id
+    actor = CurrentUser.build(id=1, username="admin", roles=["CUSTOM_SUPER_ADMIN"])
+    bind_team(seeded_db, key, actor=actor)
+    with pytest.raises(PermissionDenied, match="不属于当前工作室"):
+        with seeded_db.begin_nested():
+            _make_unread(seeded_db, recipient_user_id=other_id)

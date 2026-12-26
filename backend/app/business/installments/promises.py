@@ -10,6 +10,7 @@ from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
+from app.shared.orders.installment_amounts import remaining_receivable
 from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES
 from app.shared.scope import owner_scope_filter
 from .followups import records
@@ -43,6 +44,9 @@ def fulfillment(db, contracts, history, today: date):
         AuditLog.entity_id.in_(targets),
     ))
     sequence = {(number, flow_no): event_id for number, flow_no, event_id in events}
+    # 原承诺只接收重新约期前的回款，新承诺从自己的登记顺序开始参与抵扣。
+    replacements = {row.after_json["rescheduled_from"]: row for rows in promises.values() for row in rows
+                    if row.after_json.get("rescheduled_from")}
     credited = defaultdict(lambda: Decimal("0.00"))
     late = set()
     for flow in receipts:
@@ -56,6 +60,10 @@ def fulfillment(db, contracts, history, today: date):
                 break
             if flow.occurred_on < row.occurred_at.date() or (event_id is None and flow.created_at <= row.occurred_at):
                 continue
+            replacement = replacements.get(row.id)
+            if replacement and (event_id >= replacement.id if event_id is not None
+                                else flow.created_at >= replacement.occurred_at):
+                continue
             need = to_money(row.after_json["promised_amount"]) - credited[row.id]
             used = min(available, need)
             if used > 0:
@@ -65,12 +73,26 @@ def fulfillment(db, contracts, history, today: date):
                     late.add(row.id)
     result = {}
     for item in targets.values():
+        # 仅实收抵扣承诺。减免、取消等减少可催金额，按原先登记顺序分配剩余应收。
+        collectible = remaining_receivable(item) if item.status in COLLECTIBLE_STATUSES else Decimal("0.00")
         for row in promises[item.id]:
             paid = credited[row.id]
+            if row.id in replacements:
+                result[row.id] = {"status": "已重新约期", "paid": paid, "remaining": Decimal("0.00"), "late": False}
+                continue
             left = to_money(row.after_json["promised_amount"]) - paid
             due = date.fromisoformat(row.after_json["promised_on"])
-            status = "已履约" if not left else "已失约" if today > due else "部分履约" if paid else "待履约"
-            result[row.id] = {"status": status, "paid": paid, "remaining": left,
+            outstanding = min(left, collectible)
+            collectible -= outstanding
+            if not left:
+                status = "已履约"
+            elif not outstanding:
+                status = "无需催收"
+            elif today > due:
+                status = "已失约"
+            else:
+                status = "部分履约" if paid else "待履约"
+            result[row.id] = {"status": status, "paid": paid, "remaining": outstanding,
                               "late": not left and row.id in late}
     return result
 

@@ -470,3 +470,57 @@ def test_waiting_installment_action_rechecks_handover_after_order_lock(seeded_db
             get_installment(seeded_db, contract.id, viewer, for_update=True)
     finally:
         event.remove(connection, "before_cursor_execute", handover)
+
+
+def test_two_collectors_rescheduling_same_promise_only_transfer_once(installment_sessions):
+    from datetime import timedelta
+    from threading import Barrier
+    from app.business.installments.routers.followups_router import FollowupIn, add_followup, history
+    from app.core.errors import Conflict
+    from app.core.security import CurrentUser
+    from app.core.time import now_second
+    from app.shared.audit import record_audit
+
+    factory = installment_sessions
+    today = now_second().date()
+    with factory() as db:
+        seed_foundation(db, actor="pytest", include_example_data=True)
+        staff = []
+        for name in ("collector1", "collector2"):
+            account = User(username=name, display_name=name, password_hash="test", role="ADMIN",
+                           owner_scope="ALL", pool_ids=[], team_ids=[], is_active=True)
+            db.add(account)
+            db.flush()
+            staff.append(CurrentUser(id=account.id, username=name, owner_scope="ALL",
+                                     permissions=frozenset({"installment.read", "installment.pay"})))
+        order = create_order(db, order_type="TH", trade_date=today, actor="collector1")
+        contract_id = create_installment(db, order_id=order.id, contract_type="PICKUP_SALE", principal="100", down_payment="0",
+                                         periods=1, per_period="100", first_due_on=today, actor="collector1").id
+        source_id = record_audit(db, action="INSTALLMENT_FOLLOWUP", entity_type="installment_followup",
+                                 entity_id=contract_id, actor=staff[0].username, after={
+                                     "result": "承诺还款", "employee": staff[0].username, "user_id": staff[0].id,
+                                     "promised_on": (today - timedelta(days=1)).isoformat(),
+                                     "promised_amount": "100.00", "note": "首笔", "next_at": None,
+                                 }).id
+        db.commit()
+    start = Barrier(2)
+
+    def renew(user):
+        with factory() as db:
+            data = FollowupIn(result="承诺还款", promised_on=today, promised_amount=Decimal("100.00"),
+                              previous_id=source_id, rescheduled_from=source_id, note="约期")
+            start.wait(timeout=10)
+            try:
+                add_followup(contract_id, data, db, user, str(uuid4()))
+                db.commit()
+                return "saved"
+            except Conflict:
+                db.rollback()
+                return "stale"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(renew, staff)) == ["saved", "stale"]
+    with factory() as db:
+        rows = history(contract_id, db, staff[0])
+        assert [row.fulfillment.status for row in rows] == ["待履约", "已重新约期"]
+        assert sum(row.fulfillment.remaining for row in rows) == Decimal("100.00")

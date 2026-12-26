@@ -72,13 +72,17 @@ export function contract(e: Entry, principal: bigint, down: bigint, dates: strin
       const promised = amount(String(row.promised_amount));
       let remaining = promised;
       let late = false;
-      for (const receipt of receipts.slice(Number(row.receiptIndex))) {
+      const replacement = followups.find(item => item.rescheduled_from === row.id);
+      for (const receipt of receipts.slice(Number(row.receiptIndex), replacement ? Number(replacement.receiptIndex) : undefined)) {
         if (!remaining || !receipt.value || receipt.date > today) continue;
         const used = remaining < receipt.value ? remaining : receipt.value;
         remaining -= used;
         receipt.value -= used;
         if (receipt.date > String(row.promised_on)) late = true;
       }
+      if (replacement) return { ...row, fulfillment: {
+        status: "已重新约期", paid: money(promised - remaining), remaining: "0.00", late: false,
+      } };
       return { ...row, fulfillment: {
         status: !remaining ? "已履约" : today > String(row.promised_on) ? "已失约" : remaining < promised ? "部分履约" : "待履约",
         paid: money(promised - remaining), remaining: money(remaining), late: !remaining && late,

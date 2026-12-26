@@ -4036,7 +4036,9 @@ test.describe("UI visual baseline", () => {
         rows.unshift(row);
         return route.fulfill({ status: 201, json: row });
       }
-      return route.fulfill({ json: rows });
+      return route.fulfill({ json: rows.map(row => ({
+        ...row, fulfillment: { status: "无需催收", paid: "0.00", remaining: "0.00", late: false },
+      })) });
     });
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
@@ -4044,7 +4046,11 @@ test.describe("UI visual baseline", () => {
       await page.getByRole("button", { name: "HS0011-FQ", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: /合约详情/ });
       await dialog.getByText("催收跟进", { exact: true }).click();
-      if (width === 390) await expect(dialog.getByText("电话确认1440")).toBeVisible();
+      if (width === 390) {
+        await expect(dialog.getByText("电话确认1440")).toBeVisible();
+        await expect(dialog.getByText("无需催收")).toBeVisible();
+        await expect(dialog.locator(".contract-followups__progress")).not.toContainText("待催收");
+      }
       await dialog.getByText("登记跟进", { exact: true }).click();
       const form = dialog.locator(".contract-followups__form");
       await form.locator(".ant-select").first().click();
@@ -4065,6 +4071,55 @@ test.describe("UI visual baseline", () => {
       await expect(latest.locator(".contract-followups__progress")).toContainText("99.80");
       await page.goto("about:blank");
     }
+  });
+
+  test("电脑和手机失约后重新约期只转入待催收余额", { tag: ["@mock-ui", "@v-business-installments"] }, async ({ page }) => {
+    let saved = false;
+    let posts = 0;
+    const source = { id: 57, employee: "林清远", created_at: "2026-11-01T10:00:00", result: "承诺还款",
+      promised_on: "2026-11-09", promised_amount: "100.00", note: "第一次电话确认" };
+    const renewed = { ...source, id: 58, rescheduled_from: 57, promised_amount: "69.90", promised_on: "2030-12-29",
+      note: "客户重新确认", fulfillment: { status: "待履约", remaining: "69.90", paid: "0.00", late: false } };
+    await page.route("**/api/installments/5/followups", route => {
+      if (route.request().method() === "POST") {
+        posts++;
+        expect(route.request().postDataJSON()).toMatchObject({
+          result: "承诺还款", previous_id: 57, rescheduled_from: 57, promised_amount: "69.90",
+          promised_on: "2030-12-29", note: "客户重新确认",
+        });
+        saved = true;
+        return route.fulfill({ status: 201, json: renewed });
+      }
+      return route.fulfill({ json: [...(saved ? [renewed] : []), { ...source, fulfillment: {
+        status: saved ? "已重新约期" : "已失约", paid: "30.10", remaining: saved ? "0.00" : "69.90", late: false,
+      } }] });
+    });
+    for (const width of [1440, 390]) {
+      saved = false;
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/#/business/collections");
+      await page.getByRole("button", { name: "HS0011-FQ", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: /合约详情/ });
+      await dialog.getByText("催收跟进", { exact: true }).click();
+      const button = dialog.getByRole("button", { name: "重新约期", exact: true });
+      await button.click();
+      const form = dialog.locator(".contract-followups__form");
+      await expect(form.getByLabel("承诺金额")).toBeDisabled();
+      await expect(form).toContainText("69.90");
+      const date = form.getByLabel("新承诺日期");
+      await date.click();
+      await date.fill("2030-12-29");
+      await date.press("Enter");
+      await form.getByLabel("沟通备注").fill("客户重新确认");
+      expect(await form.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await form.getByText("确认重新约期").click();
+      await expect(dialog.getByText("已失约 · 已重新约期")).toBeVisible();
+      await expect(dialog.getByText("待履约", { exact: true })).toBeVisible();
+      await expect(dialog.locator(".contract-followups article").last()).toContainText("30.10");
+      await expect(button).toHaveCount(0);
+      await page.goto("about:blank");
+    }
+    expect(posts).toBe(2);
   });
 
   test("电脑和手机回款提醒切换期次范围并保留金额", { tag: ["@mock-ui", "@v-business-installments"] }, async ({ page }) => {

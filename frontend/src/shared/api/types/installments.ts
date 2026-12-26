@@ -111,6 +111,7 @@ export interface Schedule {
 export interface InstallmentDisposition { id: number; installment_id: number; account_id: number; action: string; occurred_on: string; related_order_id?: number | null; note: string }
 
 export interface CollectionFollowupDraft {
+  rescheduled_from?: number | null;
   form_extra?: Record<string, unknown>;
   result: "已联系" | "未接通" | "承诺还款" | "拒绝还款";
   note: string;
@@ -121,7 +122,7 @@ export interface CollectionFollowupDraft {
 
 export interface CollectionFollowup extends CollectionFollowupDraft {
   fulfillment?: {
-    status: "待履约" | "部分履约" | "已履约" | "已失约";
+    status: "待履约" | "部分履约" | "已履约" | "已失约" | "无需催收" | "已重新约期";
     paid: string;
     remaining: string;
     late: boolean;

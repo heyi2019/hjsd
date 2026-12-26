@@ -1125,3 +1125,115 @@ def test_followup_missed_amount_uses_all_collectors_but_notifies_only_author(see
     inst_pay(seeded_db, contract.id, amount=Decimal("30"), paid_on=today, period_no=1, actor="pytest", pool_id=2)
     seeded_db.commit()
     assert not missed_promises(seeded_db, users[1], tomorrow)
+
+
+@pytest.mark.parametrize(("action", "expected"), [("partial", "60.00"), ("full", "0.00"), ("cancel", "0.00")])
+def test_collectible_promises_follow_waiver_and_cancellation(seeded_db, seeded_client, headers, monkeypatch, action, expected):
+    from app.core.time import now_second
+    from app.business.installments.repayments.waive import waive_schedule
+    from app.business.installments.repayments.cancel import cancel_installment
+    from app.business.installments.routers import followups_router
+    from app.workbench.notifications import installments as reminders
+
+    now = now_second()
+    order = _order(seeded_db, order_type="HS", account_id=_account(seeded_db, "promise-lifecycle").id)
+    _buy(seeded_db, order.id, "70")
+    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1, per_period="100")
+    path = f"/api/installments/{contract.id}/followups"
+    previous = None
+    for i, amount in enumerate(("50.00", "50.00")):
+        response = seeded_client.post(path, headers={**headers, "Idempotency-Key": f"lifecycle-{i}"}, json={
+            "result": "承诺还款", "promised_amount": amount, "promised_on": now.date().isoformat(),
+            "previous_id": previous, "note": "分次承诺",
+        })
+        assert response.status_code == 201, response.text
+        previous = response.json()["id"]
+    if action == "cancel":
+        cancel_installment(seeded_db, contract.id, cancelled_on=now.date(), actor="pytest", reason="取消",
+                           refund_amount=Decimal(0), refund_pool_id=None)
+    else:
+        waive_schedule(seeded_db, contract.id, period_no=1, amount=Decimal(40 if action == "partial" else 100),
+                       waived_on=now.date(), actor="pytest", reason="减免")
+    seeded_db.commit()
+    tomorrow = now + timedelta(days=1)
+    monkeypatch.setattr(followups_router, "now_second", lambda: tomorrow)
+    monkeypatch.setattr(reminders, "now_second", lambda: tomorrow)
+    rows = seeded_client.get(path, headers=headers).json()
+    assert [row["promised_amount"] for row in rows] == ["50.00", "50.00"]
+    states = [row["fulfillment"] for row in rows]
+    assert all(state["paid"] == "0.00" for state in states)
+    assert sum(Decimal(state["remaining"]) for state in states) == Decimal(expected)
+    assert [state["remaining"] for state in states] == (["10.00", "50.00"] if action == "partial" else ["0.00"] * 2)
+    assert all(state["status"] == ("已失约" if action == "partial" else "无需催收") for state in states)
+    assert seeded_client.post("/api/notifications/sync-reminders", headers=headers).status_code == 200
+    items = seeded_client.get("/api/notifications/inbox?category=contract", headers=headers).json()["items"]
+    messages = [item["message"] for item in items if item["notification_type"] == "INSTALLMENT_MISSED"]
+    assert sorted(text.split("尚欠 ")[-1] for text in messages) == (["10.00", "50.00"] if action == "partial" else [])
+
+
+def test_reschedule_only_missed_balance_and_preserve_payment_order(seeded_client, seeded_db, headers, monkeypatch):
+    from app.core.time import now_second
+    from app.shared import audit
+    from app.business.installments.routers import followups_router
+    from app.workbench.notifications import installments as reminders
+
+    now = now_second()
+    order = _order(seeded_db, order_type="HS", account_id=_account(seeded_db, "promise-reschedule").id)
+    _buy(seeded_db, order.id, "70")
+    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1, per_period="100")
+    path = f"/api/installments/{contract.id}/followups"
+    due = seeded_db.scalar(select(InstallmentSchedule.due_on).where(InstallmentSchedule.installment_id == contract.id))
+
+    def advance(days):
+        moment = now + timedelta(days=days)
+        for module in (audit, followups_router, reminders):
+            monkeypatch.setattr(module, "now_second", lambda: moment)
+        return moment.date()
+
+    def save(key, day, amount, previous, source=None):
+        return seeded_client.post(path, headers={**headers, "Idempotency-Key": key}, json={
+            "result": "承诺还款", "promised_amount": amount, "promised_on": day.isoformat(),
+            "previous_id": previous, "rescheduled_from": source, "note": "电话确认新日期",
+        })
+
+    def pay(amount, day):
+        inst_pay(seeded_db, contract.id, amount=Decimal(amount), paid_on=day, period_no=1, actor="pytest", pool_id=2)
+        seeded_db.commit()
+
+    def unread():
+        result = seeded_client.post("/api/notifications/sync-reminders", headers=headers)
+        assert result.status_code == 200, result.text
+        rows = seeded_client.get("/api/notifications/inbox?category=contract", headers=headers).json()["items"]
+        return [row["entity_id"] for row in rows if row["notification_type"] == "INSTALLMENT_MISSED" and not row["read_at"]]
+
+    today = advance(0)
+    first = save("original", today, "80", None).json()["id"]
+    other = save("other", today + timedelta(days=7), "20", first).json()["id"]
+    assert save("not-yet", today, "80", other, first).status_code == 409
+    pay("30", today)
+    tomorrow = advance(1)
+    assert unread() == [str(first)]
+    assert save("foreign", tomorrow, "50", other, 99999999).status_code == 409
+    pay("10", tomorrow)
+    assert save("old-amount", tomorrow, "50", other, first).status_code == 409
+    assert save("partial", tomorrow, "39.99", other, first).status_code == 409
+    renewed = save("renew", tomorrow, "40", other, first)
+    assert renewed.status_code == 201, renewed.text
+    assert save("renew", tomorrow, "40", other, first).json() == renewed.json()
+    second = renewed.json()["id"]
+    assert save("stale", tomorrow, "40", other, first).status_code == 409
+    assert save("duplicate", tomorrow, "40", second, first).status_code == 409
+    assert not unread()
+    pay("25", tomorrow)
+    later = advance(2)
+    assert unread() == [str(second)]
+    third = save("renew-again", later, "35", second, second)
+    assert third.status_code == 201, third.text
+    assert not unread()
+    pay("35", later)
+    rows = seeded_client.get(path, headers=headers).json()
+    assert [row["rescheduled_from"] for row in rows] == [second, first, None, None]
+    assert [row["fulfillment"]["status"] for row in rows] == ["已履约", "已重新约期", "已履约", "已重新约期"]
+    assert [row["fulfillment"]["paid"] for row in rows] == ["35.00", "5.00", "20.00", "40.00"]
+    assert all(row["fulfillment"]["remaining"] == "0.00" for row in rows)
+    assert seeded_db.scalar(select(InstallmentSchedule.due_on).where(InstallmentSchedule.installment_id == contract.id)) == due

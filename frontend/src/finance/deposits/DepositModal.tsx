@@ -92,6 +92,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
         <MoneyInput prefix={polished ? "¥" : undefined} suffix={polished ? "" : undefined} />
       </CfgItem>
       {polished && expectedReleaseField}
+      {polished && <h3 className="registration-subheading">关联信息</h3>}
       {depositOpen && allowLink && <CounterpartyField permission={permission} requiredMessage="工作室运营押金必须选择合作方" key={depositEditTarget?.id ?? "create"} required={!businessDeposit} selectedId={depositEditTarget?.counterparty_id} selectedLabel={depositEditTarget?.counterparty_no ?? undefined} />}
       {depositOpen && <CustomerField permission={permission} key={`customer-${depositEditTarget?.id ?? "create"}`} selectedId={depositEditTarget?.customer_id} selectedLabel={[depositEditTarget?.customer_no, depositEditTarget?.customer_name].filter(Boolean).join(" · ")} />}
       {creatingCustomer && <>

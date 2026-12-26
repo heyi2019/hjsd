@@ -52,7 +52,7 @@ export function LeadRegistrationModal({ actions, employees, employeesReady, empl
       h5FormCards h5Sheet="adaptive"
       desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <FileAddOutlined aria-hidden />, addCancel: true }}
       cancelButtonProps={{ disabled: write.pending }}
-      wrapClassName="customer-form-modal registration-design"
+      wrapClassName={mobile || editTarget ? "customer-form-modal registration-design" : "customer-form-modal registration-design lead-create-modal"}
       title={editTarget ? editTarget.status === "OPEN" && (!editTarget.customer_id || !editTarget.request_type || !editTarget.target) ? "补充需求资料" : "编辑客户需求" : "新增客户需求"}
       fieldCount={8 + activeExtraCount + Number(canChangeOrder) + Number(Boolean(editTarget?.converted_order_no)) + Number(Boolean(editConfirmationOrder))}
       open={createOpen}

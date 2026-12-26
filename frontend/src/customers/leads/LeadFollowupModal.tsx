@@ -1,3 +1,4 @@
+import { LeadActionSummary } from "./LeadActionSummary";
 import { useId } from "react";
 import { Form, Input } from "antd";
 import { CommentOutlined } from "@ant-design/icons";
@@ -18,6 +19,8 @@ export function LeadFollowupModal({ lead, scheduleOnly = false, onClose, onSaved
   const submit = <PermissionButton permission="lead.update" type="primary" htmlType="submit" form={id}
     className={mobile ? "h5-form-submit" : undefined} loading={action.pending}>{scheduleOnly ? "保存日期" : "保存跟进"}</PermissionButton>;
   return <BusinessRegistrationModal<{ note: string; next_followup_date?: string | null }> open title={scheduleOnly ? "约日期" : "记跟进"} fieldCount={scheduleOnly ? 1 : 2} h5FormCards h5Sheet="adaptive"
+    centered={!mobile} width={mobile || scheduleOnly ? undefined : 600}
+    wrapClassName={mobile ? undefined : "lead-action-modal customer-form-modal registration-design"}
     desktopPresentation={{ icon: <CommentOutlined />, addCancel: true }}
     closable={!action.pending} maskClosable={!action.pending} cancelButtonProps={{ disabled: action.pending }}
     onCancel={() => { if (!action.isPending()) onClose(); }} footer={mobile ? null : submit}
@@ -34,10 +37,10 @@ export function LeadFollowupModal({ lead, scheduleOnly = false, onClose, onSaved
           if (session.isCurrent(token)) onSaved();
         });
       } }}
-    renderContent={form => <><InlineError error={action.error} />{form}</>}>
-    <BusinessRegistrationSection title={lead.lead_no} h5Icon={<CommentOutlined />} h5Submit={submit}>
+    renderContent={form => <><InlineError error={action.error} />{!mobile && <LeadActionSummary lead={lead} mobile={mobile} />}{form}</>}>
+    <BusinessRegistrationSection title={mobile ? lead.lead_no : "跟进安排"} h5Icon={<CommentOutlined />} h5Submit={submit}>
       {!scheduleOnly && <Form.Item label="跟进内容" name="note" className="business-registration-section__field--full"
-        rules={[{ required: true, whitespace: true, message: "请输入跟进内容" }]}><Input.TextArea autoFocus rows={3} maxLength={2000} /></Form.Item>}
+        rules={[{ required: true, whitespace: true, message: "请输入跟进内容" }]}><Input.TextArea autoFocus rows={mobile ? 3 : 5} maxLength={2000} /></Form.Item>}
       <Form.Item rules={scheduleOnly ? [{ required: true, message: "请选择下次跟进日期" }] : undefined} label="下次跟进日期" name="next_followup_date">
         <Input type="date" />
       </Form.Item>

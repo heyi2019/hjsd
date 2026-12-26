@@ -55,3 +55,16 @@
   .transfer-account-preview__account { display: grid; grid-template-columns: auto minmax(0, 1fr); }
   .transfer-account-preview__balance { grid-column: 2; margin: 0; text-align: start; }
 }
+
+.transfer-account-preview__account[data-direction="out"] .transfer-account-preview__icon {
+  color: var(--warning-ink);
+  background: color-mix(in srgb, var(--color-warning) 10%, transparent);
+}
+.transfer-account-preview__account[data-direction="in"] .transfer-account-preview__icon {
+  color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 10%, transparent);
+}
+.transfer-account-preview__direction {
+  background: var(--color-primary);
+  color: var(--color-antd-bg-container);
+}

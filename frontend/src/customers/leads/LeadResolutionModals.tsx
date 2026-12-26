@@ -1,7 +1,7 @@
 import { CloseCircleOutlined, SwapOutlined } from "@ant-design/icons";
-import { Alert, Descriptions, Form, Input } from "antd";
+import { Alert, Form, Input } from "antd";
 import { type ReactNode } from "react";
-import type { Lead } from "../../shared/api/types/customers";
+import { LeadActionSummary } from "./LeadActionSummary";
 import { BusinessRegistrationModal, BusinessRegistrationSection, CompactActions, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
@@ -10,14 +10,6 @@ import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmploye
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { LeadOrderConfirmation, LeadOrderField } from "./LeadOrderField";
 import { useCustomerLeadActions } from "./useCustomerLeadActions";
-
-function LeadActionSummary({ lead }: { lead: Lead }) {
-  return <Descriptions size="small" column={{ xs: 1, sm: 2 }} bordered>
-    <Descriptions.Item label="需求编号">{lead.lead_no}</Descriptions.Item>
-    <Descriptions.Item label="需求客户">{lead.customer_display_name || lead.customer_id || "待关联客户"}</Descriptions.Item>
-    <Descriptions.Item label="需求目标" span="filled">{lead.target || "—"}</Descriptions.Item>
-  </Descriptions>;
-}
 
 export function LeadResolutionModals({ actions, mobile, employees, employeesReady, employeeBanner }: {
   actions: ReturnType<typeof useCustomerLeadActions>;
@@ -46,10 +38,11 @@ export function LeadResolutionModals({ actions, mobile, employees, employeesRead
   );
   return <>
     {closeTarget ? <BusinessRegistrationModal
-        desktopMinWidth={900}
+      centered={!mobile} width={mobile || closeExtraCount ? undefined : 600}
+      desktopMinWidth={900}
       h5FormCards h5Sheet="adaptive"
       desktopPresentation={{ icon: <CloseCircleOutlined aria-hidden /> }}
-      wrapClassName="customer-form-modal registration-design"
+      wrapClassName={mobile ? "customer-form-modal registration-design" : "customer-form-modal registration-design lead-action-modal"}
       cancelButtonProps={{ disabled: write.pending }}
       title="关闭客户需求" fieldCount={2 + closeExtraCount} open
       closable={!write.pending} maskClosable={!write.pending}
@@ -66,7 +59,7 @@ export function LeadResolutionModals({ actions, mobile, employees, employeesRead
         <>
           <InlineError error={write.error} />
           {employeeBanner}
-          <LeadActionSummary lead={closeTarget} />
+          <LeadActionSummary mobile={mobile} lead={closeTarget} />
           <FieldConfigBoundary scope="LEADCLOSE" state={closeConfig} labels={closeLabels}>
             {registrationForm}
           </FieldConfigBoundary>
@@ -80,10 +73,10 @@ export function LeadResolutionModals({ actions, mobile, employees, employeesRead
       <CustomFieldSection testIdSuffix="lead-close" afterFields={mobile && closeActions} />
     </BusinessRegistrationModal> : null}
     {convertTarget ? <BusinessRegistrationModal
-        desktopMinWidth={900}
+      centered={!mobile} desktopMinWidth={900}
       h5FormCards h5Sheet="adaptive"
       desktopPresentation={{ icon: <SwapOutlined aria-hidden /> }}
-      wrapClassName="customer-form-modal registration-design"
+      wrapClassName={mobile ? "customer-form-modal registration-design" : "customer-form-modal registration-design lead-action-modal"}
       cancelButtonProps={{ disabled: write.pending }}
       title="需求转单" fieldCount={2 + Number(Boolean(confirmationOrder)) + Number(!convertTarget.customer_id) + convertExtraCount} open
       closable={!write.pending} maskClosable={!write.pending}
@@ -105,7 +98,7 @@ export function LeadResolutionModals({ actions, mobile, employees, employeesRead
           <InlineError error={write.error} />
           {employeeBanner}
           <ErrorBanner error={convertCustomerSearch.error} onRetry={convertCustomerSearch.retry} retrying={convertCustomerSearch.loading} />
-          <LeadActionSummary lead={convertTarget} />
+          <LeadActionSummary mobile={mobile} lead={convertTarget} />
           {convertTarget.converted_order_no && convertTarget.converted_order_cancelled &&
             <Alert type="warning" showIcon message={`原关联订单 ${convertTarget.converted_order_no} 已取消，请选择其他订单。`} />}
           <FieldConfigBoundary scope="LEADCONVERT" state={convertConfig} labels={convertLabels}>

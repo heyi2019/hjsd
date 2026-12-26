@@ -90,3 +90,8 @@
     box-shadow: inset 0 0 0 var(--border-w) var(--tech-line);
   }
 }
+
+:root .desktop-form-dialog.business-registration-modal.lead-create-modal .business-registration-form
+  .business-registration-section__fields > .ant-form-item.business-registration-section__field--full {
+  grid-column: 1 / -1;
+}

@@ -1,4 +1,5 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { partyContactFields } from "../shared/partyContacts";
 import { PartyContactFields } from "../shared/PartyContactFields";
 import { IdcardOutlined, UserAddOutlined } from "@ant-design/icons";
 import { Input } from "antd";
@@ -33,6 +34,7 @@ export function CustomerCreateModal({
   onSubmit: (values: Record<string, unknown>) => void;
 }) {
   const mobile = useH5Viewport();
+  const showContacts = !mobile && partyContactFields.some(({ key }) => fieldConfigResource.config[key]?.is_active !== false);
   const sources = useOptionSetResource("CUSTOMER_SOURCE");
   const initializedFields = useRef(new Set<string>());
   useEffect(() => {
@@ -87,7 +89,7 @@ export function CustomerCreateModal({
           </>
         )}
       >
-        <BusinessRegistrationSection title="客户信息" h5Icon={<IdcardOutlined />} h5Submit={createAction}
+        <BusinessRegistrationSection title={mobile ? "客户信息" : "基础资料"} h5Icon={<IdcardOutlined />} h5Submit={createAction}
           description="联系方式允许重复；重复只提示候选，不拦截建档。扩展字段在「设置 › 表单字段 › 客户建档」维护，可随时增删。">
           <CfgItem name="display_name" label="名字" rules={[{ required: true }] }>
             <Input />
@@ -100,7 +102,9 @@ export function CustomerCreateModal({
               options={sources.options ?? []}
             />
           </CfgItem>
+          {showContacts && <h3 className="registration-subheading">联系方式</h3>}
           <PartyContactFields configured contactLabel="联系人姓名" />
+          {!mobile && activeDefs.length > 0 && <h3 className="registration-subheading">交易信息</h3>}
           <FlatCustomFields fields={activeDefs} />
           <CfgItem className="business-registration-section__field--full" name="note" fixedLabel="客户备注">
             <Input placeholder="可选填" />

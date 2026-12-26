@@ -13,7 +13,7 @@ export function TransferAccountPreview({ source, target, pools, balances }: {
   const showBalance = useListViewColumns("FUND_POOLS").isVisible("available");
   const account = (direction: "转出" | "转入", id?: number) => {
     const pool = pools.find(item => item.id === id && item.status === "ACTIVE");
-    return <div className="transfer-account-preview__account">
+    return <div className="transfer-account-preview__account" data-direction={direction === "转出" ? "out" : "in"}>
       <span className="transfer-account-preview__icon" aria-hidden>
         {direction === "转出" ? <WalletOutlined /> : <BankOutlined />}
       </span>

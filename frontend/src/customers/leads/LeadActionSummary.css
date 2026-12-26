@@ -1,0 +1,19 @@
+.desktop-form-dialog.lead-action-modal {
+  &.ant-modal-centered .ant-modal { top: 0; padding-bottom: 0; }
+  & .lead-action-summary {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-4);
+    background: var(--brand-soft);
+    border-radius: var(--radius-control);
+    & div { display: flex; gap: var(--space-2); align-items: baseline; }
+    & div:last-child { grid-column: 1 / -1; }
+    & dt { flex: none; color: var(--color-text-secondary); font: var(--font-caption); }
+    & dd { margin: 0; overflow-wrap: anywhere; font: var(--font-body-s); }
+  }
+  & .business-registration-form .business-registration-section__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

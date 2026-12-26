@@ -1,4 +1,5 @@
 /** OrderFormFieldsPanel 交互测试：挂载拉取、新增、行内必填开关、停用、删除、预置字段禁用。 */
+import { buildFieldChoices } from "@/settings/config_center/field_configuration/form_fields/fieldChoices";
 import { createConditionIndex } from "@/settings/config_center/field_configuration/form_fields/conditionIndex";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -263,4 +264,21 @@ it("主次条件共用依赖索引，保留首个名称和历史值顺序，刷�
   expect([...lookup("source").labels]).toEqual([["a", "首项"], ["old", "旧项"], ["gone", "gone"]]);
   expect(resolve).toHaveBeenCalledTimes(1);
   expect(createConditionIndex(rows, () => ({ items: [] }))("source").labels.get("old")).toBe("old");
+});
+
+it("自动带入只保留可用自定义文本，沿用全部依赖的重名区分并排除当前字段", () => {
+  const rows = [
+    makeField({ field_key: "origin", label: "备注" }),
+    makeField({ field_key: "preset", label: "备注", is_custom: false }),
+    makeField({ field_key: "number", field_type: "NUMBER" }),
+    makeField({ field_key: "inactive", is_active: false }),
+    makeField({ field_key: "hidden", required_when: { field: "origin", op: "filled", hide_when_unmet: true } }),
+    makeField({ field_key: "locked", required_when: { field: "origin", op: "filled", readonly_when_unmet: true } }),
+    makeField({ field_key: "target", label: "补充说明" }),
+  ];
+  const choices = buildFieldChoices(rows, "target", () => "补充信息");
+  expect(choices.dependencyOptions.map(item => item.value)).toEqual(["origin", "preset", "number"]);
+  expect(choices.copyOptions).toEqual([expect.objectContaining({ value: "origin", label: "备注（补充信息） · origin" })]);
+  expect(choices.configuredKeys.size).toBe(rows.length);
+  expect(buildFieldChoices(rows, "origin", () => "补充信息").copyOptions.map(item => item.value)).toEqual(["target"]);
 });

@@ -9,7 +9,7 @@ import type { OrderFormField } from "../../../../shared/api/types/forms";
 import { normalizeError } from "../../../../shared/api/client";
 import { useOptionSet } from "../../../../shared/lib/optionSets";
 import { buildGroupedScopeOptions, useFormScopes } from "./formScopes";
-import { distinguishFieldLabels } from "../../shared/fieldOptionLabels";
+import { buildFieldChoices } from "./fieldChoices";
 import { useH5EditorFocus } from "@h5/shared/hooks/useH5EditorFocus";
 import {
   FIXED_LABEL_FIELD_KEYS,
@@ -63,7 +63,8 @@ export function useOrderFormFieldsPanelController({
   const mountedRef = useMountedRef();
   const activeTypeRef = useRef(activeType);
   activeTypeRef.current = activeType;
-  const editingField = rows.find((row) => row.id === editingId) ?? null;
+  const editingField = useMemo(() => editingId === null ? null : rows.find(row => row.id === editingId) ?? null,
+    [rows, editingId]);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [form] = Form.useForm();
   const fieldType = Form.useWatch("field_type", form);
@@ -99,10 +100,12 @@ export function useOrderFormFieldsPanelController({
   }), [rows, games.data, games.gameLabel, games.channelLabel, activeType, leadTypeOptions,
     intermediaryPlatformNames.options, intermediaryTypeNames.options, compensationTypeNames.options]);
   const triggerOptions = conditionFor(condFieldKey ?? "").options;
-  const visibleRows = rows.filter((row) => (
-    (sectionFilter === "ALL" || (row.section ?? "EXTRA") === sectionFilter) &&
-    (activeFilter === "ALL" || (activeFilter === "ACTIVE" ? row.is_active : !row.is_active))
-  ));
+  const visibleRows = useMemo(() => {
+    if (sectionFilter === "ALL" && activeFilter === "ALL") return rows;
+    return rows.filter(row =>
+      (sectionFilter === "ALL" || (row.section ?? "EXTRA") === sectionFilter) &&
+      (activeFilter === "ALL" || (activeFilter === "ACTIVE" ? row.is_active : !row.is_active)));
+  }, [rows, sectionFilter, activeFilter]);
   const changeScope = (code: string) => {
     if (code === activeTypeRef.current) return;
     invalidateEditor();
@@ -161,14 +164,10 @@ export function useOrderFormFieldsPanelController({
       activeType, activeTypeRef, mountedRef, rows, setRows, setError, load,
     });
   const sectionReady = sectionConfigReady && rowsReady;
-  const dependencyOptions = useMemo(() => distinguishFieldLabels(rows
-    .filter((row) => row.is_active && !row.required_when?.hide_when_unmet && !row.required_when?.readonly_when_unmet && row.field_key !== editingField?.field_key)
-    .map((row) => ({
-      value: row.field_key,
-      fieldKey: row.field_key,
-      label: row.label.trim() || row.field_key,
-      context: sectionLabel(row.section),
-    }))), [rows, editingField?.field_key, sectionLabel]);
+  const { configuredKeys, dependencyOptions, copyOptions } = useMemo(
+    () => buildFieldChoices(rows, editingField?.field_key, sectionLabel),
+    [rows, editingField?.field_key, sectionLabel],
+  );
 
   const { toggleRequired, pendingIds, invalidate: invalidateToggle } = useOrderFormFieldToggle(activeType, load, setError);
 
@@ -234,13 +233,13 @@ export function useOrderFormFieldsPanelController({
     needsOptions, managedOptionField,
     onConfigureGameTypes, onConfigureIntermediaryPlatforms, onConfigurePools, onConfigureCustomerSource,
     secondField, secondOp, secondOptions: secondField ? conditionFor(secondField).options : [],
-    copyOptions: dependencyOptions.filter(({ value }) => rows.some((row) => row.field_key === value && row.is_custom && row.field_type === "TEXT")),
+    copyOptions,
     editingField, condFieldKey, dependencyOptions, triggerOptions, condOp, cancelEditing,
   });
 
   return {
     createOpen, setCreateOpen, triggerId,
-    sectionFields, addPreset, configuredKeys: new Set(rows.map(row => row.field_key)),
+    sectionFields, addPreset, configuredKeys,
     layoutEnabled, layoutDraft, setLayoutDraft,
     groupedScopeOptions,
     activeType,

@@ -412,10 +412,39 @@ async function layoutOrder(page: Page, request: APIRequestContext, info: TestInf
   await expect(rows).toHaveText([second.label, first.label]);
 }
 
+async function copySource(page: Page, request: APIRequestContext, info: TestInfo) {
+  const { settings, mobile, link, btn, click, call, tag } = workflow(page, request, info);
+  const add = (suffix: string) => call("/order-form-fields", {
+    order_type_code: "HS", field_key: "copy_" + tag.slice(-5) + "_" + suffix,
+    field_type: "TEXT", label: tag + suffix, section: "EXTRA",
+  });
+  const source = await add("source");
+  const target = await add("target");
+  await settings("配置中心");
+  if (mobile) {
+    await link("字段配置");
+    await link("表单字段");
+  } else await btn("表单字段");
+  await btn("编辑" + target.label);
+  const selector = page.locator(".ant-select").filter({ has: page.locator('input[id$="copy_from"]') });
+  await click(selector.locator(".ant-select-selector"));
+  const options = page.locator(".ant-select-dropdown:visible .ant-select-item-option");
+  await expect(options.filter({ hasText: source.label })).toBeVisible();
+  await expect(options.filter({ hasText: target.label })).toHaveCount(0);
+  await click(options.filter({ hasText: source.label }));
+  await expect(selector).toContainText(source.label);
+  await btn("保存字段");
+  await expect.poll(async () => {
+    const fields = await call("/order-form-fields?order_type_code=HS");
+    return fields.find((field: { id: number }) => field.id === target.id)?.input_rules?.copy_from;
+  }).toBe(source.field_key);
+}
+
 test.describe("PC", () => {
   test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });
   test("PC 组织委派按授权创建和停用受限账号，跨团队建组由管理员执行", ({ page, request }, info) => organizationGrants(page, request, info));
   test("PC 停用有在途单的员工时填写保留说明并保持订单归属", ({ page, request }, info) => retainOrderOnDeactivation(page, request, info));
+  test("PC 自动带入来源排除自身并保存文本字段键", ({ page, request }, info) => copySource(page, request, info));
   test("PC 表单布局调序保存刷新并保留另一端配置", ({ page, request }, info) => layoutOrder(page, request, info));
   test("PC 表单条件回显停用名称和已删除编码", ({ page, request }, info) => formConditions(page, request, info));
   test("PC 列表偏好保存回显，取消编辑清除错误并打开新增列", ({ page, request }, info) => listPreferences(page, request, info));
@@ -425,6 +454,7 @@ test.describe("PC", () => {
 test.describe("H5", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   test("H5 自定义角色分项授权后会话中撤权拦截保存", ({ page, request }, info) => restricted(page, request, info));
+  test("H5 自动带入来源排除自身并保存文本字段键", ({ page, request }, info) => copySource(page, request, info));
   test("H5 表单布局调序保存刷新并保留另一端配置", ({ page, request }, info) => layoutOrder(page, request, info));
   test("H5 表单条件回显停用名称和已删除编码", ({ page, request }, info) => formConditions(page, request, info));
   test("H5 列表偏好保存回显，取消编辑清除错误并打开新增列", ({ page, request }, info) => listPreferences(page, request, info));

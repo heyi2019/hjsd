@@ -121,7 +121,8 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
         )}
       </span>,
     },
-    { title: "状态", className: "contract-status", key: "status", dataIndex: "display_status", render: (status: string) =>
+    { title: "状态", className: "contract-status", key: "status", dataIndex: "display_status", render: (status: string, row) =>
+      row.status === "DEFAULTED" && can(row, "settle_early") ? <StatusTag status={status} color="orange" label="待确认结清" /> :
       <StatusTag status={status} color={status === "ACTIVE" ? "blue" : status === "OVERDUE" ? "red" : status === "DELIVERED" ? "default" : undefined} label={configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)} /> },
     {
       title: "操作",

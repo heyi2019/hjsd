@@ -1403,3 +1403,80 @@ def test_waiver_and_recovery_date_limits_preserve_contract_and_stock(seeded_db, 
     else:
         assert item.status == "CLOSED" and item.bad_debt_amount == (60 if invalid == "before_payment" else 100)
         assert db.get(Order, accepted.json()["related_order_id"]).trade_date == today
+
+
+@pytest.mark.parametrize("sync_before_confirmation", [False, True])
+def test_default_collection_through_reschedule_payment_confirmation_and_delivery(
+    seeded_db, seeded_client, headers, monkeypatch, sync_before_confirmation,
+):
+    from uuid import uuid4
+    from app.core.time import now_second
+    from app.shared import audit
+    from app.business.installments.routers import followups_router
+    from app.workbench.notifications import installments as reminders
+
+    now = now_second()
+    yesterday = now - timedelta(days=1)
+    order = _order(seeded_db, order_type="HS", account_id=_account(seeded_db, "default-collection").id)
+    _buy(seeded_db, order.id, "70")
+    item = _contract(seeded_db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1,
+                     per_period="100", first_due_on=yesterday.date() - timedelta(days=3))
+    seeded_db.commit()
+    path = f"/api/installments/{item.id}/"
+
+    def post(action, **data):
+        return seeded_client.post(path + action, headers={**headers, "Idempotency-Key": uuid4().hex}, json=data)
+
+    def listing(status=None):
+        params = {"order_id": item.order_id}
+        if status:
+            params["status"] = status
+        return seeded_client.get("/api/installments", headers=headers, params=params).json()["items"]
+
+    def followups():
+        return seeded_client.get(path + "followups", headers=headers).json()
+
+    def unread():
+        assert seeded_client.post("/api/notifications/sync-reminders", headers=headers).status_code == 200
+        rows = seeded_client.get("/api/notifications/inbox?category=contract", headers=headers).json()["items"]
+        return {row["notification_type"] for row in rows if not row["read_at"]}
+
+    with monkeypatch.context() as clock:
+        for module in (audit, followups_router):
+            clock.setattr(module, "now_second", lambda: yesterday)
+        first = post("followups", result="承诺还款", promised_on=yesterday.date().isoformat(),
+                     promised_amount="100", previous_id=None, note="电话约定",
+                     next_at=(yesterday + timedelta(hours=1)).isoformat())
+        assert first.status_code == 201, first.text
+    assert post("default", reason="逾期失约").status_code == 200
+    assert unread() == {"INSTALLMENT_MISSED", "INSTALLMENT_FOLLOWUP", "INSTALLMENT_OVERDUE"}
+    today = now.date().isoformat()
+    assert post("payments", paid_on=today, pool_id=1, amount="40").status_code == 200
+    row, = listing("OVERDUE")
+    assert row["display_status"] == "DEFAULTED" and set(row["available_actions"]) == {"pay", "recover"}
+    assert not listing("ACTIVE")
+    assert row["next_payment"]["is_overdue"] and row["next_payment"]["remaining_amount"] == "60.00"
+    assert row["overdue_remaining"] == "60.00"
+    assert followups()[0]["fulfillment"] == {"status": "已失约", "paid": "40.00", "remaining": "60.00", "late": False}
+    source = first.json()["id"]
+    renewed = post("followups", result="承诺还款", promised_on=today, promised_amount="60",
+                   previous_id=source, rescheduled_from=source, note="追偿重新约期",
+                   next_at=(now + timedelta(minutes=2)).isoformat())
+    assert renewed.status_code == 201, renewed.text
+    monkeypatch.setattr(reminders, "now_second", lambda: now + timedelta(minutes=3))
+    assert unread() == {"INSTALLMENT_FOLLOWUP", "INSTALLMENT_OVERDUE"}
+    assert post("payments", paid_on=today, pool_id=1, amount="60").status_code == 200
+    if sync_before_confirmation:
+        assert not unread()
+    row, = listing("DEFAULTED")
+    assert row["available_actions"] == ["settle_early"] and row["next_payment"] is None
+    assert not listing("OVERDUE")
+    assert followups()[0]["fulfillment"]["status"] == "已履约"
+    assert post("followups", result="已联系", previous_id=renewed.json()["id"], note="已收齐").status_code == 409
+    assert post("settle-early", paid_on=today, confirm_recovery=True).status_code == 200
+    assert "deliver" in listing()[0]["available_actions"]
+    assert post("deliver", delivered_on=today, note="已换绑").status_code == 200
+    assert listing()[0]["status"] == "DELIVERED"
+    assert not unread()
+    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.source_id == item.inst_no)).all()
+    assert len(flows) == 2 and sum(flow.amount for flow in flows) == Decimal("100")

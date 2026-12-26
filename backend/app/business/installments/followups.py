@@ -2,9 +2,9 @@
 from sqlalchemy import String, cast, func, select
 
 from app.domain.foundation import AuditLog
-from app.domain.trade_models.installment import Installment
+from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
-from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES
+from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES
 from app.shared.scope import owner_scope_filter
 
 ACTION = "INSTALLMENT_FOLLOWUP"
@@ -21,7 +21,11 @@ def active_followups(db, user):
         select(AuditLog, Installment.inst_no)
         .join(Installment, cast(Installment.id, String) == AuditLog.entity_id)
         .join(Order, Order.id == Installment.order_id)
-        .where(AuditLog.id.in_(latest), Installment.status.in_(COLLECTIBLE_STATUSES),
+        .where(AuditLog.id.in_(latest), Installment.status.in_(FOLLOWUP_STATUSES),
+               select(InstallmentSchedule.id).where(
+                   InstallmentSchedule.installment_id == Installment.id,
+                   InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount < InstallmentSchedule.due_amount,
+               ).exists(),
                AuditLog.after_json["user_id"].as_integer() == user.id,
                AuditLog.after_json["next_at"].as_string().is_not(None))
     )

@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.business.shared.party_search import order_party_keyword_conditions
-from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, overdue_contract_condition
+from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, FOLLOWUP_STATUSES, overdue_contract_condition
 from app.shared.scope import owner_scope_filter
 from app.domain.enums import InstallmentStatus
 from app.domain.trade_models.cashflow import Cashflow
@@ -49,7 +49,7 @@ def collection_reminders(session: Session, *, status: str | None = None, **filte
         .select_from(Installment)
         .join(Order, Order.id == Installment.order_id)
         .join(InstallmentSchedule, InstallmentSchedule.installment_id == Installment.id)
-        .where(Installment.status.in_(COLLECTIBLE_STATUSES), _unpaid_period(),
+        .where(Installment.status.in_(FOLLOWUP_STATUSES), _unpaid_period(),
                InstallmentSchedule.due_on <= today + timedelta(days=3))
         .group_by(window)
     )
@@ -78,11 +78,11 @@ def _apply_installment_filters(
     `contract_type` 是 Installment 自身列（非 Order），面板按类型分列时列表与合计须同条件。
     """
     if status:
-        overdue = overdue_contract_condition(date.today())
+        overdue = overdue_contract_condition(date.today(), include_defaulted=True)
         if status == InstallmentStatus.OVERDUE.value:
             stmt = stmt.where(overdue)
         elif status in ("DUE_TODAY", "DUE_SOON"):
-            stmt = stmt.where(Installment.status.in_(COLLECTIBLE_STATUSES), select(InstallmentSchedule.id).where(
+            stmt = stmt.where(Installment.status.in_(FOLLOWUP_STATUSES), select(InstallmentSchedule.id).where(
                 InstallmentSchedule.installment_id == Installment.id, _unpaid_period(),
                 _due_window(date.today()) == status,
             ).exists())
@@ -290,7 +290,7 @@ def installment_totals(
             func.coalesce(func.sum(case((effective, Installment.paid_amount), else_=0)), 0),
             func.coalesce(func.sum(case((effective, remaining), else_=0)), 0),
             func.count(Installment.id),
-            func.count(Installment.id).filter(overdue_contract_condition(date.today())),
+            func.count(Installment.id).filter(overdue_contract_condition(date.today(), include_defaulted=True)),
         ).join(Order, Order.id == Installment.order_id),
         session=session, keyword=keyword,
         status=status,

@@ -181,6 +181,7 @@ describe("InstallmentsPanel：动作与减免", () => {
     const [contract] = withBackendActions([{ ...installments[0], status: "DEFAULTED", remaining_receivable: "0.00" }]);
     installmentListFixture.mockResolvedValueOnce([{ ...contract, available_actions: ["settle_early"] }]);
     renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>);
+    expect(await screen.findByText("待确认结清")).toBeVisible();
     await ui.click((await screen.findAllByRole("button", { name: "更多" }))[0]);
     await ui.click(await screen.findByRole("button", { name: "确认追偿结清" }));
     const modal = await screen.findByRole("dialog", { name: /确认追偿结清/ });

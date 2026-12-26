@@ -12,11 +12,11 @@ from app.core.time import now_second
 from app.domain.foundation import AuditLog
 from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_INSTALLMENT_READ
-from app.domain.enums import InstallmentContractType, InstallmentStatus
+from app.domain.enums import AuditAction, InstallmentContractType, InstallmentStatus
 from app.domain.notifications import Notification
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
-from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, period_is_overdue
+from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, period_is_overdue
 from app.shared.scope import owner_scope_filter
 from app.shared.reminder_config import read_reminder_config
 from app.workbench.notifications.service import INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED, mark_read_batch
@@ -81,6 +81,14 @@ def _same_due_date():
 
 
 def _resolve_obsolete_periods(db: Session, user: CurrentUser) -> int:
+    # 工作台可能在追偿收齐、确认结清和交付后才同步。普通结清仍按自动已读设置处理。
+    was_defaulted = exists(select(AuditLog.id).where(
+        AuditLog.entity_type == "installment", AuditLog.entity_id == Installment.inst_no,
+        AuditLog.action == AuditAction.INSTALLMENT_DEFAULT.value,
+    ))
+    recovered = (Installment.status == InstallmentStatus.DEFAULTED.value) | (
+        Installment.status.in_((InstallmentStatus.SETTLED.value, InstallmentStatus.DELIVERED.value)) & was_defaulted
+    )
     stmt = (
         select(Notification.id)
         .join(InstallmentSchedule, Notification.entity_id == cast(InstallmentSchedule.id, String))
@@ -92,6 +100,7 @@ def _resolve_obsolete_periods(db: Session, user: CurrentUser) -> int:
             Notification.notification_type.in_((INSTALLMENT_DUE, INSTALLMENT_OVERDUE)),
             Notification.entity_type == "installment_schedule",
             Installment.status.in_((InstallmentStatus.CANCELLED.value, InstallmentStatus.CLOSED.value))
+            | (recovered & (InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount >= InstallmentSchedule.due_amount))
             | (Notification.message.contains(" · 到期日 ") & ~_same_due_date()),
         )
     )
@@ -121,7 +130,7 @@ def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date,
         .join(Order, Order.id == Installment.order_id)
         .where(
             Installment.contract_type == InstallmentContractType.STOCK_SALE.value,
-            Installment.status.in_(COLLECTIBLE_STATUSES),
+            Installment.status.in_(FOLLOWUP_STATUSES),
             timing,
             ~notified,
         )

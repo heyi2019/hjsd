@@ -19,7 +19,7 @@ from app.shared.audit import record_audit
 from app.shared.forms.form_field_rules import validate_form_extra
 from app.shared.idempotency import reserve_idempotency
 from app.shared.orders.installment_amounts import remaining_receivable
-from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES
+from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES
 from app.shared.user_identity import actor_display_names
 from .._shared import get_installment
 from ..followups import ACTION, ENTITY, records
@@ -89,7 +89,7 @@ def add_followup(installment_id: int, payload: FollowupIn, db: Session = Depends
     if replay is not None:
         return replay
     balance = remaining_receivable(item)
-    if item.status not in COLLECTIBLE_STATUSES or balance <= 0:
+    if item.status not in FOLLOWUP_STATUSES or balance <= 0:
         raise Conflict("合约已结束或没有剩余应收，不能登记催收跟进")
     if db.scalar(_history(item.id).with_only_columns(AuditLog.id).limit(1)) != payload.previous_id:
         raise Conflict("跟进记录已更新，请重新打开合约后再登记")

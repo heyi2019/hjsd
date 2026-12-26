@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
-from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, installment_display_status
+from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, installment_display_status
 
 
 class CollectionReminderOut(BaseModel):
@@ -152,7 +152,7 @@ class InstallmentOut(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def next_payment(self) -> NextPaymentOut | None:
-        if self.status not in COLLECTIBLE_STATUSES:
+        if self.status not in FOLLOWUP_STATUSES:
             return None
         ordered = sorted(self.schedules, key=lambda schedule: (schedule.due_on, schedule.period_no))
         for schedule in ordered:

@@ -11,7 +11,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
 from app.shared.orders.installment_amounts import remaining_receivable
-from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES
+from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES
 from app.shared.scope import owner_scope_filter
 from .followups import records
 
@@ -74,7 +74,7 @@ def fulfillment(db, contracts, history, today: date):
     result = {}
     for item in targets.values():
         # 仅实收抵扣承诺。减免、取消等减少可催金额，按原先登记顺序分配剩余应收。
-        collectible = remaining_receivable(item) if item.status in COLLECTIBLE_STATUSES else Decimal("0.00")
+        collectible = remaining_receivable(item) if item.status in FOLLOWUP_STATUSES else Decimal("0.00")
         for row in promises[item.id]:
             paid = credited[row.id]
             if row.id in replacements:
@@ -100,7 +100,7 @@ def fulfillment(db, contracts, history, today: date):
 def missed_promises(db, user, today: date):
     """先限定本人的到期承诺，再加载相关合约所有人的承诺，避免跨员工重复抵扣。"""
     own = visible_promises(db, user).where(
-        Installment.status.in_(COLLECTIBLE_STATUSES),
+        Installment.status.in_(FOLLOWUP_STATUSES),
         AuditLog.after_json["promised_on"].as_string() < today.isoformat(),
     )
     pairs = db.execute(own.add_columns(Installment)).all()

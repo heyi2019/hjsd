@@ -44,7 +44,7 @@ function FollowupHistory({ contract }: { contract: Installment }) {
   const draft = useIdempotencyDraft();
   const action = useAsyncAction();
   const [loadError, setLoadError] = useState<NormalizedError | null>(null);
-  const writable = can("installment.pay") && ["ACTIVE", "PENDING", "OVERDUE"].includes(contract.status)
+  const writable = can("installment.pay") && contract.available_actions.includes("pay")
     && compareMoney(contract.remaining_receivable, "0") === 1;
   useEffect(() => {
     const token = session.start();

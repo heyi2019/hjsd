@@ -20,7 +20,7 @@ from app.business.installments.output_schema import DispositionOut, InstallmentO
 from app.business.installments import queries as inst_queries
 from app.business.installments import action_availability as actions
 from app.shared.orders.installment_amounts import total_receivable
-from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, overdue_contract_condition, period_is_overdue
+from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, overdue_contract_condition, period_is_overdue
 from app.shared.operation_operators import (
     list_operation_operators_bulk,
 )
@@ -40,7 +40,7 @@ INSTALLMENT_DETAIL_EXPORT_COLUMNS = [
 
 def _schedule_output(row: InstallmentSchedule, contract_status: str, *, as_of: date | None = None) -> ScheduleOut:
     display_status = row.status
-    if contract_status in COLLECTIBLE_STATUSES:
+    if contract_status in FOLLOWUP_STATUSES:
         if period_is_overdue(row, as_of or date.today()):
             display_status = "OVERDUE"
         elif row.status == "OVERDUE":
@@ -101,14 +101,14 @@ def _installment_outputs(
             for item in items
         }
         for item in items:
-            if item.status in COLLECTIBLE_STATUSES:
+            if item.status in FOLLOWUP_STATUSES:
                 late = [row for row in schedules[item.id] if row.display_status == "OVERDUE"]
                 if late:
                     overdue_periods[item.id] = late
         overdue_ids = set(overdue_periods)
     else:
         overdue_ids = set(db.scalars(select(Installment.id).where(
-            Installment.id.in_(item_ids), overdue_contract_condition(today),
+            Installment.id.in_(item_ids), overdue_contract_condition(today, include_defaulted=True),
         )))
     operator_rows_by_installment = list_operation_operators_bulk(
         db,
@@ -150,7 +150,7 @@ def _installment_outputs(
                 for row in operator_rows_by_installment.get(item.inst_no, [])
             ],
             "available_actions": actions.available_installment_actions(
-                "OVERDUE" if item.id in overdue_ids else item.status,
+                "OVERDUE" if item.id in overdue_ids and item.status != "DEFAULTED" else item.status,
                 [row.action for row in dispositions_by_installment.get(item.id, [])],
                 fully_collected=item.paid_amount >= total_receivable(item),
             ),

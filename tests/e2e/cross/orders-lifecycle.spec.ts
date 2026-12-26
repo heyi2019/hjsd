@@ -477,6 +477,8 @@ test("电脑和手机在订单资金明细更正分期、退款和押金", async
   async function verifyEdits(amounts: Record<string, string>) {
     const rows: { flow_no: string; category: string; amount: string }[] = await read();
     for (const mobile of [false, true]) {
+      // 两端独立打开订单，避免同一文档内切换宽度和 hash 时沿用上次保存后的刷新状态。
+      await page.goto("about:blank");
       await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
       if (mobile) {
         await page.goto(`/#/business/ledger/${order.id}`);

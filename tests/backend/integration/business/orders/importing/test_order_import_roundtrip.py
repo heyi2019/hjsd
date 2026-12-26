@@ -812,7 +812,7 @@ def test_zero_refund_sale_cancellation_survives_full_export_and_import(seeded_cl
     assert order_cashflow_profit(seeded_db, original.id) == Decimal("500") - Decimal(refund)
 
 
-@pytest.mark.parametrize("employee", ["unassigned", "active", "inactive"])
+@pytest.mark.parametrize("employee", ["unassigned", "active", "inactive", "same_name", "same_name_inactive"])
 def test_exported_delivery_import_restores_recorded_phone_and_order_details(seeded_client, seeded_db, headers, employee):
     from datetime import date
     from sqlalchemy import select
@@ -822,6 +822,8 @@ def test_exported_delivery_import_restores_recorded_phone_and_order_details(seed
     from app.domain.users import User
 
     person = User(username="delivery-agent", display_name="交付经办员工", password_hash="unused", role="OPERATOR")
+    if employee.startswith("same_name"):
+        seeded_db.add(User(username="delivery-other", display_name="交付经办员工", password_hash="unused", role="OPERATOR"))
     seeded_db.add(person)
     seeded_db.flush()
     operators = [person.id] if employee != "unassigned" else None
@@ -852,13 +854,13 @@ def test_exported_delivery_import_restores_recorded_phone_and_order_details(seed
         events.append([cell.replace(original.order_no, "DG0984") if isinstance(cell, str) else cell for cell in cells])
     output = BytesIO()
     book.save(output)
-    if employee == "inactive":
+    if employee in {"inactive", "same_name_inactive"}:
         person.is_active = False
         seeded_db.commit()
     result = seeded_client.post("/api/order-imports/execute", headers=headers,
         data={"existing": "skip", "sections": "events"},
         files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
-    if employee == "inactive":
+    if employee in {"inactive", "same_name_inactive"}:
         assert result.status_code == 422 and "在职员工" in result.text, result.text
         return
     assert result.status_code == 200, result.text
@@ -1188,3 +1190,214 @@ def test_existing_events_match_in_one_batch(seeded_db):
         result = import_events(seeded_db, {"events": table}, [], {}, DEV_USERS["admin"])
     assert result == (0, len(rows), set())
     assert sum(n for (sql, _), n in queries.items() if "from order_events" in sql.lower()) == 1
+
+
+@pytest.mark.parametrize("profit", ["0", "30"])
+@pytest.mark.parametrize("extension", ["xlsx", "csv"])
+def test_missing_consignment_sale_price_roundtrip_keeps_actual_receipts(seeded_client, seeded_db, headers, profit, extension):
+    """历史代挂未填售价时，完整回流保留未知售价和实际收入，不能凭占位零重复记账。"""
+    from decimal import Decimal
+    from sqlalchemy import select
+    from app.business.orders.querying.amount_summaries import sale_amount
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order, OrderEvent
+
+    content = ("库存编号,订单号,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额,库存状态,代挂利润\n"
+               f"KU_00985,DG0985,代挂,admin,2026-10-01,,,2026-10-03 15:30:00,admin,,已售,{profit}\n").encode()
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"},
+                                  files={"file": ("历史代挂.csv", content, "text/csv")})
+    assert imported.status_code == 200, imported.text
+    exported = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"mode": "full", "keyword": "DG0985"})
+    assert exported.status_code == 200, exported.text
+    files = {"file": (f"订单.{extension}", exported.content)}
+    data = {"existing": "update", "sections": ["events", "cashflows"]}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files=files)
+    assert preview.status_code == 200 and not preview.json()["detail_errors"], preview.text
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
+    assert result.status_code == 200, result.text
+    assert result.json()["events_matched"] == 1 and result.json()["cashflows_created"] == 0
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0985"))
+    sale = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).one()
+    assert sale_amount("DG", [sale]) is None
+    assert sale.form_extra["historical_sale_at"] == "2026-10-03T15:30:00"
+    flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
+    assert [flow.amount for flow in flows] == ([Decimal("30")] if profit == "30" else [])
+    if extension == "xlsx":
+        source = load_workbook(BytesIO(exported.content))
+        book = Workbook()
+        book.active.title = "主订单信息"
+        book.active.append(["订单号", "入库时间", "业务类型"])
+        book.active.append(["DG0986", "2026-10-01", "代挂"])
+        for name in ("操作明细", "资金明细"):
+            sheet = book.create_sheet(name)
+            for row in source[name].values:
+                sheet.append([item.replace("DG0985", "DG0986") if isinstance(item, str) else item for item in row])
+        output = BytesIO()
+        book.save(output)
+        restored = seeded_client.post("/api/order-imports/execute", headers=headers,
+                                      data={"existing": "skip", "sections": ["events", "cashflows"]},
+                                      files={"file": ("恢复.xlsx", output.getvalue())})
+        assert restored.status_code == 200, restored.text
+        copy = seeded_db.scalar(select(Order).where(Order.order_no == "DG0986"))
+        copied_sale = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == copy.id)).one()
+        assert sale_amount("DG", [copied_sale]) is None
+        assert copied_sale.form_extra["historical_sale_at"] == "2026-10-03T15:30:00"
+        copied_flows = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == copy.id)).all()
+        assert [flow.amount for flow in copied_flows] == [flow.amount for flow in flows]
+
+
+
+@pytest.mark.parametrize("day", ["2026-10-04", "2026-10-12"])
+def test_imported_repurchase_starts_new_inventory_period_after_sale(seeded_client, seeded_db, headers, day):
+    """已有库存的订单通过操作明细重新买入，校验上次出库日并重置库存计时。"""
+    from datetime import date
+    from sqlalchemy import select
+    from app.domain.foundation import Pool
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.order import Order, OrderEvent
+
+    content = ("库存编号,订单号,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额,库存状态\n"
+               "KU_00985,HS0985,回收,admin,2026-10-01,80,,2026-10-10,admin,100,已售\n").encode()
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": 1, "existing": "skip"},
+                                  files={"file": ("历史回收.csv", content, "text/csv")})
+    assert imported.status_code == 200, imported.text
+    exported = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", "keyword": "HS0985"})
+    book = load_workbook(BytesIO(exported.content))
+    sheet = book["操作明细"]
+    purchase = {"订单号": "HS0985", "事件号": "HS0985-EV-BUY-02", "事件顺序": 99, "动作": "BUY", "金额": 90,
+                "资金账户编码": seeded_db.get(Pool, 1).code, "金额归属": "PRINCIPAL", "动作时间": day}
+    sheet.append([purchase.get(cell.value) for cell in sheet[1]])
+    output = BytesIO()
+    book.save(output)
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data={"existing": "update", "sections": "events"},
+                                files={"file": ("订单.xlsx", output.getvalue())})
+    seeded_db.expire_all()
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "HS0985"))
+    account = seeded_db.get(Account, order.account_id)
+    events = seeded_db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all()
+    if day == "2026-10-04":
+        assert result.status_code == 422, result.text
+        assert order.status == "COMPLETED" and account.status == "SOLD" and len(events) == 2
+    else:
+        assert result.status_code == 200, result.text
+        assert order.status == "ACTIVE" and account.status == "WAITING" and len(events) == 3
+        assert account.buy_date == account.inventory_entry_at.date() == date(2026, 10, 12)
+
+
+@pytest.mark.parametrize("extension", ["xlsx", "csv"])
+def test_same_name_inventory_and_cashflow_operators_keep_identity_on_export(seeded_client, seeded_db, headers, extension):
+    """主表和分笔流水从各自经办人生成可回流的姓名，停用的同名者也不能替代原人。"""
+    from datetime import date
+    from sqlalchemy import select
+    from app.business.orders.creation.create import create_order
+    from app.business.orders.event_processing.events import post_event
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.users import User
+
+    buyer, payer = [User(username=name, display_name="同名员工", password_hash="unused", role="OPERATOR")
+                    for name in ("buy-agent", "pay-agent")]
+    seeded_db.add_all([buyer, payer])
+    seeded_db.flush()
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest",
+                         account_snapshot={"game_account": "operator-stock"}, form_extra={"business_responsible_ids": [buyer.id]})
+    _, flow = post_event(seeded_db, order.id, pool_id=1, event_type="BUY", portion="PRINCIPAL", amount="50",
+                         occurred_on=date(2026, 10, 17), actor="pytest", operator_user_ids=[buyer.id])
+    flow.operator_user_ids = [payer.id]
+    seeded_db.commit()
+    exported = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"mode": "full", "keyword": order.order_no})
+    assert exported.status_code == 200, exported.text
+    files = {"file": (f"订单.{extension}", exported.content)}
+    data = {"existing": "update", "sections": ["events", "cashflows"]}
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
+    assert result.status_code == 200, result.text
+    assert result.json()["cashflows_matched"] == result.json()["events_matched"] == 1
+    seeded_db.expire_all()
+    assert order.form_extra["business_responsible_ids"] == [buyer.id]
+    assert seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).one().operator_user_ids == [payer.id]
+    if extension == "xlsx":
+        readable = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "readable", "keyword": order.order_no})
+        assert readable.status_code == 200, readable.text
+        book = load_workbook(BytesIO(readable.content))
+        for name in ("资金明细", "操作明细"):
+            header, row = book[name].values
+            assert row[header.index("操作人")] == "同名员工"
+
+
+def test_legacy_operator_name_cannot_be_reassigned_to_an_active_namesake(seeded_db):
+    from app.business.orders.importing.references.operator_reference import resolve_operators
+    from app.business.orders.importing.templates.template_choices import active_template_options
+    from app.core.errors import Validation
+    from app.domain.users import User
+
+    active = User(username="current-agent", display_name="同名经办人", password_hash="unused", role="OPERATOR")
+    former = User(username="former-agent", display_name="同名经办人", password_hash="unused", role="OPERATOR", is_active=False)
+    seeded_db.add_all([active, former])
+    seeded_db.flush()
+    with pytest.raises(Validation, match="在职员工"):
+        resolve_operators(seeded_db, "同名经办人", {})
+    options, _ = active_template_options(seeded_db)
+    assert "同名经办人（current-agent）" in options and "同名经办人（former-agent）" not in options
+    assert resolve_operators(seeded_db, "同名经办人（current-agent）", {}) == [active.id]
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("金额", "-1"), ("金额", "1"), ("金额", ""), ("订单号", "TH0982"), ("金额归属", "利润"),
+    ("结算方式", "分期"), ("historical_sale_amount_missing", "true"), ("historical_sale_amount_missing", False),
+    ("historical_sale_at", None), ("historical_sale_at", "2026-10-19T00:00:00"),
+    ("historical_sale_at", "2026-10-18T14:00:00+08:00"),
+])
+def test_missing_sale_price_marker_only_accepts_historical_consignment_zero(field, value):
+    import json
+    from app.business.orders.importing.parsing.event_amounts import parse_event_values
+    from app.core.errors import Validation
+
+    row = {"订单号": "DG0982", "金额": "0", "动作时间": "2026-10-18", "金额归属": "总额", "结算方式": "全款"}
+    extra = {"sale_mode": "FULL", "historical_sale_amount_missing": True, "historical_sale_at": "2026-10-18T14:00:00"}
+    if field in extra:
+        extra[field] = value
+    else:
+        row[field] = value
+    row["运营详情(JSON)"] = json.dumps(extra)
+    with pytest.raises(Validation):
+        parse_event_values("SELL", row)
+
+
+@pytest.mark.parametrize("refund", ["20", "21"])
+def test_imported_consignment_refunds_use_total_commission_not_sale_price(seeded_client, seeded_db, headers, refund):
+    """同批退款按实际回款累计校验，不可把代挂售价当成可退金额。"""
+    from sqlalchemy import select
+    from app.domain.foundation import Pool
+    from app.domain.trade_models.order import Order
+    from app.shared.orders.order_amounts import order_cashflow_profit
+
+    code = seeded_db.get(Pool, 1).code
+    book = Workbook()
+    book.active.title = "主订单信息"
+    book.active.append(["订单号", "入库时间", "业务类型"])
+    book.active.append(["DG0982", "2026-10-17", "代挂"])
+    events = book.create_sheet("操作明细")
+    events.append(["订单号", "事件号", "动作", "动作时间", "金额", "金额归属", "资金账户编码", "退款关联事件号", "原因", "运营详情(JSON)"])
+    sale = "DG0982-EV-SELL-01"
+    events.append(["DG0982", sale, "SELL", "2026-10-18", "1000", "GROSS", code, None, None,
+                   '{"sale_mode":"FULL","historical_sale_at":"2026-10-18T14:00:00"}'])
+    flows = book.create_sheet("资金明细")
+    flows.append(["订单号", "流水号", "业务类别编码", "方向", "金额", "时间", "资金账户编码", "核算属性", "来源类型", "来源编号"])
+    flows.append(["DG0982", "SR07890", "SELL", "收入", "30", "2026-10-18", code, "DG_REVENUE", "ORDER_EVENT", sale])
+    for index, amount in enumerate(("10", refund), 1):
+        cancel = f"DG0982-EV-CANCEL-0{index}"
+        events.append(["DG0982", cancel, "CANCEL", "2026-10-19", amount, "GROSS", code, sale, "代挂退回"])
+        flows.append(["DG0982", f"ZC0789{index}", "CANCEL", "支出", amount, "2026-10-19", code, "REFUND", "ORDER_EVENT", cancel])
+    output = BytesIO()
+    book.save(output)
+    files = {"file": ("订单.xlsx", output.getvalue())}
+    data = {"existing": "skip", "sections": ["events", "cashflows"]}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files=files)
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0982"))
+    if refund == "21":
+        assert any("退款" in error["message"] for error in preview.json()["detail_errors"]), preview.text
+        assert result.status_code == 422 and order is None, result.text
+    else:
+        assert not preview.json()["detail_errors"]
+        assert result.status_code == 200 and order.status == "ACTIVE", result.text
+        assert order_cashflow_profit(seeded_db, order.id) == 0

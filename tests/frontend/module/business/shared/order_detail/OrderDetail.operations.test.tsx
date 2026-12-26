@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as session from "@/shared/state/session";
 import type { Account } from "@/shared/api/types/accounts";
 import { buildOperationPlatformUsage, buildUnlistingOptions, createOperationPlatformOptions, OrderDetailOperationSection, resolveOperationEventContent } from "@/business/shared/order_detail/OrderDetailOperationSection";
 import type { OrderDetailMeta } from "@/business/shared/order_detail/OrderDetail.shared";
@@ -136,6 +137,32 @@ describe("OrderDetail", () => {
     fireEvent.click(await screen.findByText(/平台甲.*2026-10-02.*事件 8/, { selector: ".ant-select-item-option-content" }));
     expect(onOperationEdit).toHaveBeenCalledWith("unlist", expect.objectContaining({ form_extra: expect.objectContaining({ consignment_event_id: 8, consignment_platforms: ["平台甲"], platform_unlist_scope: "PLATFORM" }) }));
   });
+  it.each([false, true])("没有事件登记权限时仅可更正已有运营记录和账号资料，手机模式 %s", async (mobile) => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...media, media: query, matches: mobile && query.includes("max-width: 640px"),
+    }));
+    const useOriginal = session.useSession;
+    vi.spyOn(session, "useSession").mockImplementation(() => ({
+      ...useOriginal(), can: (permission: string) => ["order.read", "order.update", "order.create"].includes(permission),
+    }));
+    const profileChange = vi.fn();
+    const existing = { id: 8, event_type: "OPERATE", operation_type: "UNLIST", is_posted: true,
+      form_extra: { consignment_event_id: 7, consignment_platforms: ["平台甲"] } } as never;
+    renderLight(<OrderDetailOperationSection meta={emptyMeta} account={account} editing orderType="HS" orderStatus="ACTIVE"
+      onProfileChange={profileChange} operationEvents={{ unlist: [existing] }} />);
+    await settleFieldConfig();
+    expect(screen.queryByRole("button", { name: "+ 添加上架行" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ 添加下架行" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "编辑上架平台" })).toBeNull();
+    expect(screen.queryByLabelText("编辑上架平台时间")).toBeNull();
+    expect(screen.queryByLabelText("编辑描述时间")).toBeNull();
+    expect(screen.queryByLabelText("编辑作图操作人")).toBeNull();
+    expect(screen.getByLabelText("编辑下架平台时间")).toBeEnabled();
+    fireEvent.change(screen.getByLabelText("编辑运营描述"), { target: { value: "更新账号资料" } });
+    expect(profileChange).toHaveBeenCalledWith({ account_description: "更新账号资料" });
+  });
+
   it("已取消代挂仍在库时保留下架指引，禁止新增上架", () => {
     renderLight(<OrderDetailOperationSection meta={emptyMeta} account={account} editing orderType="DG" orderStatus="CANCELLED" />);
     expect(screen.getByText("本系统下架请通过「下架」操作办理")).toBeVisible();

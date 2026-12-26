@@ -17,6 +17,7 @@ from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.enums import CashflowSourceType
 from app.domain.users import User
 from app.shared.orders.order_access import get_order
+from app.business.orders.event_processing.delivery_validation import delivery_voucher
 from app.business.orders.option_status import validate_enabled_options
 from app.business.shared.listing_state import active_listings, validate_unique_platforms
 from app.business.shared.order_detail.view.events import _event_occurrence
@@ -100,6 +101,8 @@ def _assert_event_fields_editable(
 ) -> list[OrderEvent]:
     """校验禁改字段、上架平台与操作人，并返回关联下架记录。"""
     original_extra = event.form_extra or {}
+    if event.event_type == "DELIVER" and "note" in item.model_fields_set:
+        item.note = delivery_voucher(item.note)
     if (event.event_type == "DELIVER" and item.form_extra is not None
             and item.form_extra.get("delivery_direction") != original_extra.get("delivery_direction")):
         raise Validation("交付方向不能通过编辑执行记录修改或清空")
@@ -264,6 +267,5 @@ def validate_event_edits(
             continue
         cost_delta += _assert_event_amount_change(db, event, item, flow, amount_changed, date_changed)
         changes.append(EventEdit(event, flow, item, rebate, linked, account))
-    if Decimal(str(account.cost_amount)) + cost_delta < 0:
-        raise Validation("修改后库存成本不能为负数")
+    # 买入、退款和建单费用可能同时更正，库存成本由编辑入口合并全部差额后校验。
     return changes, cost_delta

@@ -132,6 +132,7 @@ DECLARED_DB_FILES = {
     "test_option_sets_api.py",
     "test_business_dictionary_contract.py",
     "test_option_sets_concurrency.py",  # 字典并发及迁移测试自建临时数据库
+    "test_finance_deposits.py",  # 押金关联客户并发测试自建临时数据库
     "test_cashflow_write_concurrency.py",
     "test_rebate_reconciliation_concurrency.py",
     "test_pool_transfer_concurrency.py",

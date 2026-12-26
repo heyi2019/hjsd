@@ -884,3 +884,96 @@ def test_sold_stock_cannot_add_active_consignment(seeded_client, seeded_db, head
                                     json={**payload, "event_type": "OPERATE", "occurred_on": "2026-11-02"})
     assert result.status_code == 422 and "不能登记寄售上架" in result.text, result.text
     assert active_listings(seeded_db, order.id) == {(first.id, "平台甲")}
+
+
+def _listed_purchase(db):
+    order = create_order(db, order_type="HS", trade_date=date(2026, 11, 1), actor="pytest",
+                         account_snapshot={"game_account": "listed-stock", "game_type": "王者荣耀"})
+    buy, _ = post_event(db, order.id, event_type="BUY", pool_id=1, amount="100",
+                        occurred_on=order.trade_date, actor="pytest")
+    listing, _ = post_event(db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT",
+                            occurred_on=date(2026, 11, 8), actor="pytest",
+                            form_extra={"consignment_platforms": ["平台甲"], "listed_at": "2026-11-08T10:00:00"})
+    db.commit()
+    return order, buy, listing
+
+
+@pytest.mark.parametrize("via", ["direct", "edit"])
+def test_purchase_refund_cannot_strand_listing(seeded_client, seeded_db, headers, via):
+    """仍有上架的普通买入全退及更正必须回滚，取消入库统一下架后才可退出。"""
+    from app.business.shared.listing_state import active_listings
+    from app.business.shared.order_detail.timestamps import business_timestamp
+    from app.domain.trade_models.cashflow import Cashflow
+
+    order, buy, listing = _listed_purchase(seeded_db)
+    url = f"/api/orders/{order.id}"
+    payload = {"amount": "100", "occurred_on": "2026-11-09", "pool_id": 1, "reason": "退回", "offset_event_id": buy.id}
+    if via == "direct":
+        result = seeded_client.post(url + "/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                    json={**payload, "event_type": "CANCEL"})
+    else:
+        refund, flow = post_event(seeded_db, order.id, event_type="CANCEL", amount="20", pool_id=1, reason="部分退",
+                                  actor="pytest", occurred_on=date(2026, 11, 9), offset_event_id=buy.id)
+        seeded_db.commit()
+        expected = {"amount": str(flow.amount), "pool_id": flow.pool_id, "note": flow.note or "",
+                    "occurred_at": business_timestamp(flow.occurred_on, flow.created_at).isoformat(),
+                    "operator_user_ids": flow.operator_user_ids or []}
+        result = seeded_client.patch(url + "/execution-edit", headers=headers, json={"events": [], "cashflows": [
+            {"flow_no": flow.flow_no, "expected": expected, "amount": "100"}]})
+        payload["amount"] = "80"
+    assert result.status_code == 422 and "下架" in result.text, result.text
+    seeded_db.rollback()
+    assert order.status == "ACTIVE" and active_listings(seeded_db, order.id) == {(listing.id, "平台甲")}
+    if via == "edit":
+        assert refund.amount == flow.amount == 20
+    saved = seeded_client.post(url + "/inventory-offsale", headers={**headers, "Idempotency-Key": uuid4().hex},
+                               json={**payload, "unlisted_at": "2026-11-09T13:00:00"})
+    assert saved.status_code == 200, saved.text
+    seeded_db.refresh(order)
+    assert order.status == "CANCELLED" and not active_listings(seeded_db, order.id)
+    assert sum(seeded_db.scalars(select(Cashflow.amount).where(
+        Cashflow.order_id == order.id, Cashflow.category == "CANCEL"))) == 100
+
+
+@pytest.mark.parametrize("via", ["event", "detail", "exit"])
+def test_unlisting_respects_linked_listing_time(seeded_db, seeded_client, headers, via):
+    """单独下架、编辑补录与整单取消均不能早于关联上架，允许同日稍后办理。"""
+    order, buy, listing = _listed_purchase(seeded_db)
+    url = f"/api/orders/{order.id}"
+
+    def submit(stamp):
+        extra = {"platform_unlist_scope": "PLATFORM", "consignment_platforms": ["平台甲"],
+                 "consignment_event_id": listing.id, "platform_unlisted_at": stamp}
+        auth = {**headers, "Idempotency-Key": uuid4().hex}
+        if via == "detail":
+            return seeded_client.patch(url + "/execution-edit", headers=auth, json={"events": [], "new_events": [
+                {"operation_type": "UNLIST", "occurred_at": stamp, "form_extra": extra}]})
+        if via == "event":
+            return seeded_client.post(url + "/events", headers=auth, json={"event_type": "OPERATE",
+                "operation_type": "UNLIST", "occurred_on": stamp[:10], "reason": "下架", "form_extra": extra})
+        return seeded_client.post(url + "/inventory-offsale", headers=auth, json={"amount": "0",
+            "reason": "取消入库", "occurred_on": stamp[:10], "unlisted_at": stamp})
+
+    for stamp in ("2026-11-04T12:00:00", "2026-11-08T09:59:00"):
+        result = submit(stamp)
+        assert result.status_code == 422 and "早于上架" in result.text, result.text
+        seeded_db.rollback()
+        assert order.status == "ACTIVE"
+    result = submit("2026-11-08T10:01:00")
+    assert result.status_code in {200, 201}, result.text
+    seeded_db.commit()
+    removal = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.id > listing.id))
+    assert removal.form_extra["operation_type"] == "UNLIST"
+    if via != "exit":
+        def move(event, stamp):
+            return {"id": event.id, "expected_amount": "0", "amount": "0", "occurred_at": stamp,
+                    "expected": event_original(seeded_db, event.id, "occurred_at")}
+
+        later = move(listing, "2026-11-09T10:00:00")
+        for update in (later, move(removal, "2026-11-07T09:00:00")):
+            result = seeded_client.patch(url + "/execution-edit", headers=headers, json={"events": [update]})
+            assert result.status_code == 422 and "早于上架" in result.text, result.text
+            seeded_db.rollback()
+        result = seeded_client.patch(url + "/execution-edit", headers=headers, json={
+            "events": [later, move(removal, "2026-11-09T10:10:00")]})
+        assert result.status_code == 200, result.text

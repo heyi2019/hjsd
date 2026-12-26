@@ -17,6 +17,7 @@ import { formatDateTimeMinute, money } from "../../../shared/lib/format";
 import { OrderDetailSection, OPERATION_KEY_BY_TYPE, OPERATION_TYPE_BY_KEY, type OrderDetailMeta } from "./OrderDetail.shared";
 import { useOrderOperatorOptions } from "./useOrderOperatorOptions";
 import { hasOperationEventInput } from "./editing/execution-edit-payload";
+import { useSession } from "@/shared/state/session";
 import { currentDevUser } from "../../../shared/api/client";
 import type { ConsignmentListing } from "../operations/consignment-logic";
 import "../../../shared/ui/AdaptiveFormGrid/MoneyInput.css";
@@ -140,6 +141,8 @@ export function OrderDetailOperationSection({
   activeListings?: ConsignmentListing[];
   operatorUsername?: string;
 }) {
+  const { can } = useSession();
+  const canCreateEvent = can("order.update") && can("order.event.post");
   const mobile = useH5Viewport();
   const expanded = useContext(DesktopOrderDetailContext);
   // 中介平台是动态 ID 字典，加载期空兜底；编辑态由调用方控制禁用。
@@ -166,7 +169,10 @@ export function OrderDetailOperationSection({
     const makeRows = (operationKey: OrderOperationKey, action: string, content: OrderOperationRow["content"], occurredAt: string, operator: string) => {
       const events = operationEvents?.[operationKey] ?? [];
       const editableEvents = operationKey === "consignment" || operationKey === "unlist" ? events : events.slice(0, 1);
-      if (editing && operationKey === "consignment" && !canAddListing && !editableEvents.length) return [];
+      if (editing && !editableEvents.length) {
+        if (operationKey === "consignment" && (!canCreateEvent || !canAddListing)) return [];
+        if (operationKey === "unlist" && !canCreateEvent) return [];
+      }
       if (!editableEvents.length) return [{ key: operationKey, operationKey, action, content, occurredAt, operator }];
       return editableEvents.map((event, index) => ({
         key: `${operationKey}-${event.id}`, operationKey,
@@ -185,25 +191,25 @@ export function OrderDetailOperationSection({
       groups[operationKey].push({ key, operationKey, action, content: "-", occurredAt: "", operator: "-", ariaLabelSuffix: ` ${key.split(":").pop() ?? "新增"}` });
       return groups;
     }, { consignment: [], unlist: [], description: [], images: [] });
-    const createdRows = (operationKey: OrderOperationKey) => createdRowsByOperation[operationKey];
+    const createdRows = (operationKey: OrderOperationKey) => canCreateEvent ? createdRowsByOperation[operationKey] : [];
     return [
       ...makeRows("consignment", "上架平台", meta.listedPlatform, meta.listedAt, meta.listedOperator), ...createdRows("consignment"),
       ...makeRows("unlist", "下架平台", meta.unlistedPlatform, meta.unlistedAt, meta.unlistedOperator), ...createdRows("unlist"),
       ...makeRows("description", "描述", meta.accountDescription, meta.descriptionAt, meta.descriptionOperator), ...createdRows("description"),
       ...makeRows("images", "作图", <OrderDetailImageGallery images={account?.account_images ?? []} field="account_images" ownerKey={account?.id} altPrefix="作图" limit={9} />, meta.imagesAt, meta.imagesOperator), ...createdRows("images"),
     ];
-  }, [account, canAddListing, editing, meta, operationDrafts, operationEvents]);
+  }, [account, canAddListing, canCreateEvent, editing, meta, operationDrafts, operationEvents]);
 
-  const actions = editing ? [
+  const actions = editing && canCreateEvent ? [
     canAddListing && <PermissionButton key="list" permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("CONSIGNMENT")}>+ 添加上架行</PermissionButton>,
     <PermissionButton key="unlist" permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("UNLIST")}>+ 添加下架行</PermissionButton>,
   ] : undefined;
   const columns = platformOptionValues && unlistingOptions && isPlatformTaken ? editableOperationColumns(
     account, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onRemoveOperationRow,
-    onProfileChange, employeeOptions, platformOptionValues, defaultOperatorIds, unlistingOptions, isPlatformTaken, mobile, expanded,
+    onProfileChange, employeeOptions, platformOptionValues, defaultOperatorIds, unlistingOptions, isPlatformTaken, { canCreateEvent, mobile, expanded },
   ) : OPERATION_COLUMNS;
   return <OrderDetailSection className="order-detail__section--operation" title="运营信息" aside={actions}>
-    {editing && orderType === "DG" && <Typography.Text type="secondary">本系统下架请通过「下架」操作办理</Typography.Text>}
+    {editing && canCreateEvent && orderType === "DG" && <Typography.Text type="secondary">本系统下架请通过「下架」操作办理</Typography.Text>}
     <H5DetailTable compact ariaLabel="运营信息" className="order-operation-table" columns={columns} rows={rows} rowKey="key" />
   </OrderDetailSection>;
 }
@@ -221,8 +227,7 @@ function editableOperationColumns(
   defaultOperatorIds: number[],
   unlistingOptions: ReturnType<typeof buildUnlistingOptions<ConsignmentListing>>,
   isPlatformTaken: ReturnType<typeof buildOperationPlatformUsage>,
-  mobile: boolean,
-  expanded: boolean,
+  { canCreateEvent, mobile, expanded }: { canCreateEvent: boolean; mobile: boolean; expanded: boolean },
 ): ColumnsType<OrderOperationRow> {
   const platformValues = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
   const eventExtra = (row: OrderOperationRow, draft?: OrderEventDraft) => draft?.form_extra !== undefined ? (draft.form_extra ?? {}) : (row.event?.form_extra ?? {});
@@ -267,6 +272,7 @@ function editableOperationColumns(
     {
       title: "时间", dataIndex: "occurredAt", key: "occurredAt", width: 240,
       render: (_value: string, row: OrderOperationRow) => {
+        if (!row.event && !canCreateEvent) return row.occurredAt || "-";
         const createDraft = row.event ? undefined : operationDrafts?.[row.key];
         const current = row.event ? drafts?.[row.event.id]?.occurred_at ?? row.event.occurred_at : createDraft?.occurred_at;
         const missingTime = mobile && createDraft && !current && hasOperationEventInput(createDraft);
@@ -281,6 +287,7 @@ function editableOperationColumns(
       title: "操作人", dataIndex: "operator", key: "operator", width: expanded ? 184 : 120,
       render: (_value: string, row: OrderOperationRow) => {
         const draft = row.event ? drafts?.[row.event.id] : operationDrafts?.[row.key];
+        if (!row.event && !canCreateEvent) return row.operator || "-";
         const storedIds = draft?.operator_user_ids ?? row.event?.operator_user_ids ?? [];
         const operatorIds = storedIds.length ? storedIds : defaultOperatorIds;
         return <Select mode="multiple" showSearch optionFilterProp="label" aria-label={`编辑${row.action}操作人${row.ariaLabelSuffix ?? ""}`} value={operatorIds} options={employeeOptions} onChange={(ids) => updateOperation(row, { operator_user_ids: ids.length ? ids : operatorIds })} />;

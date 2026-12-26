@@ -40,12 +40,15 @@ function actionButton(action: H5Action, id?: string) {
 
 export function renderInventoryRowActions(row: InventoryOrderRow, context: InventoryActionContext, can: (permission: string) => boolean) {
   const { account } = row;
+  const canReadOrder = can("order.read");
   const sale: H5Action[] = canSellInventory(can) ? [{
     key: "sale", label: "售出", permission: "order.sale",
     disabled: row.account_status !== "WAITING", run: () => context.setSaleTarget(account),
   }] : [];
 
-  const operations = authorizedOrderOperationItems(operationMenuItems(row, context.executionDetails[account.id]), can);
+  // 描述可用库存行资料直接编辑，其余运营动作需先读取订单详情。
+  const operations = authorizedOrderOperationItems(operationMenuItems(row, context.executionDetails[account.id]), can)
+    .filter(item => canReadOrder || item.key === "description");
   const handlers = {
     consignment: () => context.setConsignmentTarget(account),
     offsale: () => void context.openPlatformOffsale(account),
@@ -56,13 +59,13 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
     key, label, permission: "order.event.post", run: handlers[key],
   }));
   const otherActions: H5Action[] = [];
-  if (can("order.event.post")) {
+  if (canReadOrder && can("order.event.post")) {
     otherActions.push(
       { key: "rebate", label: "返点", permission: "order.event.post", run: () => context.setRebateTarget(account) },
       { key: "cashflow", label: "资金收支", permission: "order.event.post", run: () => void context.openCashflow(account) },
     );
   }
-  if (isEditableAccountType(row.inventory_type)) {
+  if (canReadOrder && isEditableAccountType(row.inventory_type)) {
     if (can("order.update")) otherActions.push({
       key: "edit", label: "编辑", permission: "order.update", disabled: context.editingAccount !== null,
       run: () => void context.openEditor(account, row.id),
@@ -73,7 +76,8 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
     });
   }
 
-  const refreshOperations = () => { if (operations.length) void context.loadExecution(account, true); };
+  if (!sale.length && !operationActions.length && !otherActions.length) return null;
+  const refreshOperations = () => { if (canReadOrder && operations.length) void context.loadExecution(account, true); };
   if (context.mobile) {
     return <H5ActionMenu actions={[...sale, ...operationActions, ...otherActions]} onOpen={refreshOperations} />;
   }

@@ -384,3 +384,118 @@ def test_supplementary_refund_does_not_move_stock_return_day(seeded_db, submit, 
                         unlisted_at="2026-11-03T12:00")
         assert result.status_code == 200, result.text
     assert _state(seeded_db, order)[2] == "OUT_OF_STOCK"
+
+
+@pytest.mark.parametrize(("initial", "corrected"), [(50, 100), (100, 50)])
+def test_correct_purchase_refund_after_return_updates_stock_and_profit(seeded_db, submit, initial, corrected):
+    """售出已回库时，本轮买入的部分退款和全退相互更正，库存、利润和分润须联动。"""
+    from app.shared.orders.profit_allocation import order_allocation_block_reason
+
+    order, buy = _stock(seeded_db)
+    assert _refund(submit, _sell(seeded_db, order), 110, finalize=True).status_code == 201
+    assert _refund(submit, buy, initial).status_code == 201
+    flow = seeded_db.scalars(select(Cashflow).where(
+        Cashflow.order_id == order.id, Cashflow.category == "CANCEL", Cashflow.direction == "IN")).one()
+    result = submit(f"orders/{order.id}/execution-edit", method="PATCH", events=[], cashflows=[
+        {"flow_no": flow.flow_no, "amount": str(corrected), "expected": {"amount": str(initial)}}])
+    assert result.status_code == 200, result.text
+    status, stock, inventory, cost, events, flows = _state(seeded_db, order)
+    assert events[-1][1] == flows[-1][1] == corrected
+    profit = [(row["sale_date"], row["net_profit"]) for row in order_profit_detail(seeded_db)["items"]
+              if row["order_id"] == order.id]
+    if corrected == 100:
+        assert (status, stock, inventory, cost) == ("CANCELLED", "VOID", "OUT_OF_STOCK", 0)
+        assert profit == [("2026-11-03", 40)]
+        assert order_allocation_block_reason(seeded_db, order) is None
+    else:
+        assert (status, stock, inventory, cost) == ("ACTIVE", "WAITING", "IN_STOCK", 50)
+        assert not profit
+        assert order_allocation_block_reason(seeded_db, order) is not None
+
+
+@pytest.mark.parametrize("repurchased", [False, True])
+def test_correct_purchase_refund_cannot_cancel_later_sale_or_repurchase(seeded_db, submit, repurchased):
+    """已售或重开的旧买入只能更正历史收支与成本，不能撤销后续交易。"""
+    order, buy = _stock(seeded_db)
+    assert _refund(submit, buy, 50).status_code == 201
+    refund = seeded_db.scalars(select(Cashflow).where(
+        Cashflow.order_id == order.id, Cashflow.category == "CANCEL")).one()
+    post_event(seeded_db, order.id, event_type="SELL", amount="150", pool_id=1,
+               occurred_on=date(2026, 11, 4), actor="pytest")
+    if repurchased:
+        post_event(seeded_db, order.id, event_type="BUY", amount="120", pool_id=1,
+                   occurred_on=date(2026, 11, 5), actor="pytest")
+    seeded_db.commit()
+    before = _state(seeded_db, order)
+    result = submit(f"orders/{order.id}/execution-edit", method="PATCH", events=[], cashflows=[
+        {"flow_no": refund.flow_no, "amount": "100", "expected": {"amount": "50"}}])
+    assert result.status_code == 200, result.text
+    after = _state(seeded_db, order)
+    assert after[:3] == before[:3]
+    assert after[3] == (120 if repurchased else 0)
+    assert refund.amount == 100
+
+
+def test_correct_purchase_and_refund_uses_final_net_cost(seeded_db, submit):
+    """一并调低买入和退款金额时，以整单保存后的成本校验，超退仍须原子回滚。"""
+    order, buy = _stock(seeded_db)
+    assert _refund(submit, buy, 80).status_code == 201
+    purchase, refund = seeded_db.scalars(select(Cashflow).where(
+        Cashflow.order_id == order.id).order_by(Cashflow.id)).all()
+
+    def edit(returned):
+        return submit(f"orders/{order.id}/execution-edit", method="PATCH", events=[], cashflows=[
+            {"flow_no": purchase.flow_no, "amount": "70", "expected": {"amount": "100"}},
+            {"flow_no": refund.flow_no, "amount": returned, "expected": {"amount": "80"}},
+        ])
+
+    before = _state(seeded_db, order)
+    assert edit("71").status_code == 422
+    assert _state(seeded_db, order) == before
+    accepted = edit("40")
+    assert accepted.status_code == 200, accepted.text
+    after = _state(seeded_db, order)
+    assert after[:4] == ("ACTIVE", "WAITING", "IN_STOCK", 30)
+    assert [amount for _, amount in after[4]] == [70, 40]
+    assert [amount for _, amount in after[5]] == [70, 40]
+
+
+@pytest.mark.parametrize("settled", [False, True])
+def test_prior_full_sale_refund_does_not_touch_resale_installment(seeded_db, submit, settled):
+    """分期再售后补退上次全款，只支出原交易余款，不能退当前分期或影响本次合约实收。"""
+    order, _ = _stock(seeded_db)
+    sale = _sell(seeded_db, order)
+    assert _refund(submit, sale, 110, finalize=True).status_code == 201
+    result = submit("installments/stock-sale", order_id=order.id, principal="150", down_payment="50",
+                    periods=1, per_period="100", first_due_on="2026-12-04", paid_on="2026-11-05", pool_id=1)
+    assert result.status_code == 201, result.text
+    contract = seeded_db.get(Installment, result.json()["id"])
+    if settled:
+        payment = submit(f"installments/{contract.id}/payments", period_no=1, amount="100", paid_on="2026-11-06", pool_id=1)
+        assert payment.status_code == 200, payment.text
+    detail = submit(f"orders/{order.id}", method="GET")
+    assert detail.status_code == 200, detail.text
+    sales = {row["id"]: Decimal(row["cancellable_amount"]) for row in detail.json()["events"] if row["event_type"] == "SELL"}
+    current = max(sales)
+    assert sales == {sale.id: 40, current: 0}
+
+    def supplement(original, amount):
+        return submit(f"orders/{order.id}/events", event_type="CANCEL", amount=str(amount),
+                      occurred_on="2026-11-07", offset_event_id=original, pool_id=1, reason="补退第一单")
+
+    before = _state(seeded_db, order)
+    assert supplement(current, 1).status_code == 422
+    assert supplement(sale.id, 41).status_code == 422
+    assert _state(seeded_db, order) == before
+    accepted = supplement(sale.id, 40)
+    assert accepted.status_code == 201, accepted.text
+    after = _state(seeded_db, order)
+    assert after[:4] == before[:4]
+    assert len(after[-1]) == len(before[-1]) + 1
+    refund = seeded_db.get(Cashflow, after[-1][-1][0])
+    assert (refund.direction, refund.amount, refund.category) == ("OUT", 40, "CANCEL")
+    assert contract.paid_amount == (150 if settled else 50)
+    assert supplement(sale.id, 1).status_code == 422
+    assert _state(seeded_db, order) == after
+    profit = [row["net_profit"] for row in order_profit_detail(seeded_db)["items"] if row["order_id"] == order.id]
+    assert profit == ([50] if settled else [])

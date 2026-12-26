@@ -139,13 +139,21 @@ def get_cancellation_offset(
             "退款只能关联已登记的交易记录",
             details={"offset_event_id": offset_event_id},
         )
-    if offset.event_type == "SELL" and (
-        (offset.form_extra or {}).get("sale_mode") == "INSTALLMENT"
-        or session.scalar(select(Installment.id).where(
+    if offset.event_type == "SELL":
+        mode = (offset.form_extra or {}).get("sale_mode")
+        if mode == "INSTALLMENT":
+            raise Validation("分期售出只能通过分期合约办理终止退款")
+        if session.scalar(select(Installment.id).where(
             Installment.order_id == offset.order_id, Installment.status != "CANCELLED",
-        )) is not None
-    ):
-        raise Validation("分期售出只能通过分期合约办理终止退款")
+        )) is not None:
+            # 只允许补退确有后续分期售出的早期全款。旧单缺少对应售出凭证时仍须通过合约办理。
+            prior_full_sale = mode == "FULL" and session.scalar(select(OrderEvent.id).where(
+                OrderEvent.order_id == offset.order_id, OrderEvent.id > offset.id,
+                OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True),
+                OrderEvent.form_extra["sale_mode"].as_string() == "INSTALLMENT",
+            ).limit(1)) is not None
+            if not prior_full_sale:
+                raise Validation("分期售出只能通过分期合约办理终止退款")
     if offset.event_type == EventType.BUY.value and session.scalar(select(OrderEvent.id).where(
         OrderEvent.order_id == offset.order_id, OrderEvent.event_type == EventType.BUY.value,
         OrderEvent.is_posted.is_(True), OrderEvent.id > offset.id,

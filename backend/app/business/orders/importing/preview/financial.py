@@ -11,7 +11,8 @@ from app.domain.foundation import Pool
 from app.business.orders.importing.parsing.cashflow_codes import cashflow_source_error, direction_for_cashflow_number, parse_cashflow_values
 from app.business.orders.importing.parsing.date_values import parse_date_only, parse_optional_local_time
 from app.business.orders.importing.parsing.detail_records import CSV_DETAIL_FIELDS, detail_records
-from app.business.orders.importing.parsing.event_amounts import parse_event_amount
+from app.business.orders.importing.parsing.event_amounts import parse_event_values
+from app.business.orders.importing.parsing.event_funding import event_cashflow_totals
 from app.business.orders.importing.parsing.event_codes import EVENT_CODES
 from app.business.orders.importing.parsing.parser import ImportTable
 from .details import SECTION_LABELS
@@ -27,6 +28,7 @@ def validate_financial_details(
 ) -> None:
     """校验操作和资金明细是否保留可追溯的来源凭证。"""
     pools = None
+    sections_read = {}
     for name in ("events", "cashflows", "rebates"):
         if name not in sections or any(error["sheet"] == SECTION_LABELS[name] for error in detail_errors):
             continue
@@ -36,6 +38,7 @@ def validate_financial_details(
             detail_errors.append({"sheet": exc.details.get("sheet", SECTION_LABELS[name]),
                                   "row": exc.details.get("row"), "message": exc.message})
             continue
+        sections_read[name] = detail_rows
         if not user.has(PERM_ORDER_EVENT_POST):
             detail_errors.append({"sheet": SECTION_LABELS[name], "message": "当前角色无权登记订单操作明细"})
             continue
@@ -70,7 +73,7 @@ def validate_financial_details(
                     detail_errors.append({"sheet": sheet, "row": row_number, "message": "无权登记该售出或退款动作"})
                 if event_type in {"BUY", "SELL", "CANCEL"}:
                     try:
-                        amount = parse_event_amount(event_type, item.get("金额", ""))
+                        amount, _, _ = parse_event_values(event_type, item)
                         if event_type == "CANCEL" and amount == 0:
                             if code:
                                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "零退款取消不应填写资金账户"})
@@ -95,3 +98,8 @@ def validate_financial_details(
                         detail_errors.append({"sheet": sheet, "row": row_number, "message": "无权登记该售出或退款流水"})
                 except Validation as exc:
                     detail_errors.append({"sheet": sheet, "row": row_number, "message": exc.message})
+    if not detail_errors and "events" in sections_read and "cashflows" in sections_read:
+        try:
+            event_cashflow_totals(sections_read["events"], sections_read["cashflows"])
+        except Validation as exc:
+            detail_errors.append({**exc.details, "message": exc.message})

@@ -26,6 +26,18 @@ def _check(day: date, action: str, entered: date, returned: date | None, termina
             raise Validation(f"{action}日期不能早于{label}", details={"field": "occurred_on"})
 
 
+def _check_repurchase(day: date, previous_sale: date | None) -> None:
+    if previous_sale is not None and day < previous_sale:
+        raise Validation("重新买入日期不能早于上次售出日期", details={"field": "occurred_on"})
+
+
+def validate_repurchase(db: Session, order_id: int, day: date) -> None:
+    previous_sale = db.scalar(select(OrderEvent.occurred_on).where(
+        OrderEvent.order_id == order_id, OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True),
+    ).order_by(OrderEvent.id.desc()).limit(1))
+    _check_repurchase(day, previous_sale)
+
+
 def validate_inventory_dates(
     db: Session, order: Order, *, sale_on: date | None = None, exit_on: date | None = None,
     events: Sequence[OrderEvent] | None = None,
@@ -45,15 +57,18 @@ def validate_inventory_dates(
         if explicit:
             entered = max(entered, explicit)
 
-    current_sale = returned = purchase_refund = None
+    current_sale = returned = purchase_refund = previous_sale = None
     for event in events:
         if event.event_type == "BUY":
+            if editing:
+                _check_repurchase(event.occurred_on, previous_sale)
             entered = event.occurred_on
             if event is last_buy and explicit:
                 entered = max(entered, explicit)
             current_sale = returned = purchase_refund = None
         elif event.event_type == "SELL":
             current_sale = event.id
+            previous_sale = event.occurred_on
             # 分期终止前再售由共享的合约日期校验处理。
             if editing and (event.form_extra or {}).get("sale_mode") != "INSTALLMENT":
                 _check(event.occurred_on, "全款售出", entered, returned)

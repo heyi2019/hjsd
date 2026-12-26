@@ -42,7 +42,8 @@ def _returned_sale_events(
     financial_events = []
     for event in events:
         if event.event_type == EventType.SELL.value:
-            if to_money(event.amount) <= 0:
+            amount = to_money(event.amount)
+            if amount < 0 or (amount == 0 and (event.form_extra or {}).get("historical_sale_amount_missing") is not True):
                 return None
             financial_events.append(event)
         elif event.event_type == EventType.CANCEL.value:
@@ -159,6 +160,42 @@ def _corrected_direct_sale(session: Session, sale: OrderEvent, flows: list[tuple
         return False
 
 
+def _zero_commission_successor_matches(
+    session: Session, order: Order, following: AuditLog, batch: AuditLog, created: dict,
+) -> bool:
+    """零佣金不会生成售出流水。下一项必须属于该批的附加收支、返点、下一订单或批次结束。"""
+    if following.id == batch.id:
+        return True
+    details = following.after_json
+    if not isinstance(details, dict):
+        return False
+    if following.entity_type == "order" and following.action == AuditAction.ORDER_CREATE.value:
+        return (details.get("imported") is True and following.entity_id != order.order_no
+                and session.scalar(select(Order.id).where(
+                    Order.order_no == following.entity_id, Order.id.in_(created["orders"]),
+                )) is not None)
+    if following.entity_type == "cashflow" and following.action == AuditAction.CASHFLOW_CREATE.value:
+        cash_ids = created.get("cashflow")
+        if (not isinstance(cash_ids, list) or details.get("order_id") != order.id
+                or details.get("source_type") != "MANUAL" or details.get("entry_source") != "ORDER_CASHFLOW"):
+            return False
+        flow_id = session.scalar(select(Cashflow.id).where(
+            Cashflow.order_id == order.id, Cashflow.flow_no == following.entity_id,
+            Cashflow.source_type == "MANUAL", Cashflow.entry_source == "ORDER_CASHFLOW",
+            Cashflow.category == "OTHER",
+        ))
+        return flow_id is not None and flow_id in cash_ids
+    if following.entity_type == "order_event" and following.action == AuditAction.EVENT_POST.value:
+        if details.get("order_no") != order.order_no or details.get("event_type") != EventType.REBATE.value:
+            return False
+        event_id = session.scalar(select(OrderEvent.id).where(
+            OrderEvent.order_id == order.id, OrderEvent.event_no == following.entity_id,
+            OrderEvent.event_type == EventType.REBATE.value, OrderEvent.source_type == "REBATE",
+        ))
+        return event_id is not None and event_id in created["order_events"]
+    return False
+
+
 def _historical_profit_only_sale_matches(
     session: Session, order: Order, sale: OrderEvent, flows: list[tuple[int, str, int, Decimal]],
 ) -> bool:
@@ -195,32 +232,22 @@ def _historical_profit_only_sale_matches(
         if isinstance(order_ids, list) and isinstance(event_ids, list) and order.id in order_ids and sale.id in event_ids:
             batch, created = entry, rows
             break
-    if batch is None:
+    if batch is None or created is None:
         return False
-    # 主表导入在售出审计后立即写入利润流水；零利润才进入下一订单或结束批次。
+    # 主表导入在售出审计后立即写入正佣金流水，之后才登记其他收支和返点。
     # 限定同一请求和批次，避免把丢失流水误判为零收入。
     following = session.scalar(select(AuditLog).where(
         AuditLog.request_id == audit.request_id, AuditLog.id > audit.id, AuditLog.id <= batch.id,
     ).order_by(AuditLog.id).limit(1))
     if following is None:
         return False
-    if following.entity_type != "cashflow" or following.action != AuditAction.CASHFLOW_CREATE.value:
-        if flows or sale.pool_id != details["pool_id"]:
-            return False
-        if following.id == batch.id:
-            return True
-        next_details = following.after_json
-        if (following.entity_type != "order" or following.action != AuditAction.ORDER_CREATE.value
-                or not isinstance(next_details, dict) or next_details.get("imported") is not True
-                or following.entity_id == order.order_no):
-            return False
-        return session.scalar(select(Order.id).where(
-            Order.order_no == following.entity_id, Order.id.in_(created["orders"]),
-        )) is not None
-    if len(flows) != 1:
+    if not flows:
+        return (sale.pool_id == details["pool_id"]
+                and _zero_commission_successor_matches(session, order, following, batch, created))
+    if len(flows) != 1 or following.entity_type != "cashflow" or following.action != AuditAction.CASHFLOW_CREATE.value:
         return False
     flow_id, flow_no, pool_id, amount = flows[0]
-    cash_ids = created.get("cashflow") if created is not None else None
+    cash_ids = created.get("cashflow")
     flow_audit = following.after_json
     if not isinstance(cash_ids, list) or not isinstance(flow_audit, dict):
         return False
@@ -257,13 +284,18 @@ def _cashflows_match_events(session: Session, order: Order, events: list[OrderEv
             return False
         totals[source_id] += to_money(amount)
         event_flows[source_id].append((flow_id, flow_no, pool_id, to_money(amount)))
-    return all(
-        totals[event_no] == to_money(event.amount)
-        or (event.event_type == EventType.SELL.value
-            and (_historical_profit_only_sale_matches(session, order, event, event_flows[event_no])
-                 or _corrected_direct_sale(session, event, event_flows[event_no])))
-        for event_no, event in expected.items()
-    )
+    for event_no, event in expected.items():
+        # 缺售价的历史代挂不能仅凭 0 == 0 放行，须核对导入批次及原始佣金凭证。
+        sale = event.event_type == EventType.SELL.value
+        if totals[event_no] == to_money(event.amount) and (not sale or event.amount > 0):
+            continue
+        if not sale:
+            return False
+        if _historical_profit_only_sale_matches(session, order, event, event_flows[event_no]):
+            continue
+        if event.amount <= 0 or not _corrected_direct_sale(session, event, event_flows[event_no]):
+            return False
+    return True
 
 
 def can_offsale_after_returned_sales(

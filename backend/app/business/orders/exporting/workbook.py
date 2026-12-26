@@ -20,6 +20,7 @@ from .identity import import_identity_columns
 from .readable import READABLE_STRUCTURED_KEYS, prepare_readable_rows
 from .references import _detail_value_labels, _pool_name_map, iter_order_export_details, user_name_map
 from .ledger_rows import prepare_ledger_export_rows
+from app.business.orders.router_outputs.output_labels import _form_responsible_label
 
 
 def build_order_workbook(
@@ -32,14 +33,16 @@ def build_order_workbook(
         }
     )
     main_value_labels = merge_static_value_labels(value_labels, scope_code="LEDGER")
-    names = user_name_map(db)
+    names = user_name_map(db, disambiguate=mode == "full")
     prepare_ledger_export_rows(rows)
     detail_rows: list[dict[str, object]] = []
     event_rows: list[dict[str, object]] = []
     cashflow_rows: list[dict[str, object]] = []
     rebate_rows: list[dict[str, object]] = []
     pool_names = _pool_name_map(db)
-    for row, (order, detail, profile) in zip(rows, iter_order_export_details(db, orders, user), strict=True):
+    for row, (order, detail, profile) in zip(rows, iter_order_export_details(db, orders, user, names), strict=True):
+        if row.get("inventory_operator"):
+            row["inventory_operator"] = _form_responsible_label(order.form_extra, names, None)
         order_no = row.get("order_no")
         detail_rows.append({"order_no": order_no, **_order_detail_export_fields(
             detail, value_labels, names, profile, include_separate_details=False,

@@ -35,6 +35,16 @@ def validate_edited_delivery_dates(events: Sequence[OrderEvent], changed_ids: se
                 _check_delivery_date(direction, trade.occurred_on, event.occurred_on)
 
 
+def delivery_voucher(note: str | None) -> str:
+    if not isinstance(note, str) or not note.strip():
+        raise Validation(
+            "DELIVER 必须记录交付凭证说明",
+            code=ErrorCode.DELIVERY_CONDITION_UNMET,
+            details={"field": "note"},
+        )
+    return note.strip()
+
+
 def validate_delivery(
     session: Session, order: Order, *, delivery_direction: str | None,
     occurred_on: date, note: str | None, allow_installment_delivery: bool,
@@ -45,13 +55,7 @@ def validate_delivery(
             "DELIVER 的 delivery_direction 必须为 BUY 或 SELL",
             details={"field": "delivery_direction", "value": delivery_direction},
         )
-    if not isinstance(note, str) or not note.strip():
-        raise Validation(
-            "DELIVER 必须记录交付凭证说明",
-            code=ErrorCode.DELIVERY_CONDITION_UNMET,
-            details={"field": "note"},
-        )
-    note = note.strip()
+    note = delivery_voucher(note)
     # 重开买入或退回再售后，同方向交付只对本轮交易判重。补录日期不改变登记顺序。
     trade = session.execute(select(OrderEvent.id, OrderEvent.occurred_on).where(
         OrderEvent.order_id == order.id, OrderEvent.event_type == direction, OrderEvent.is_posted.is_(True),

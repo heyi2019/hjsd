@@ -13,7 +13,7 @@ import { useLedgerInlineEdit } from "./ledger/useLedgerInlineEdit";
 import { mergeLedgerOrderWithDetail } from "./ledger/ledger-order-merge";
 import { canViewOrderAllocation } from "@/shared/lib/inventoryPermissions";
 import { useSession } from "../../shared/state/session";
-import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { notificationsApi } from "../../shared/api/notifications.api";
 import { appMessage } from "../../shared/ui/appFeedback";
 
@@ -46,7 +46,8 @@ export function useOrdersPageController(params: {
   // —— 建单入口 / 当前选中订单（跨域共享枢纽） ——
   const [createType, setCreateType] = useState<BusinessOrderType | undefined>();
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const actionRequest = useLatestRequest();
+  // 弹窗挂在页签外，离开台账时应让尚未完成的打开请求失效。
+  const actionRequest = useRequestSession(active && activeTab === "ledger");
 
   // —— 表格详情 / 账号内联编辑枢纽 ——
   const inlineEdit = useLedgerInlineEdit({

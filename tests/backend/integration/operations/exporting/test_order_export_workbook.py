@@ -171,7 +171,7 @@ def test_orders_full_export_converts_details_in_bounded_batches(seeded_client, h
 
     for index in range(3):
         _seed_order(seeded_db, order_no=f"HS-BATCH-XLSX-{index}")
-    actual = orders_export._order_details_output
+    actual = orders_export.load_detail_batch
     batch_sizes = []
 
     def collect_batch(db, orders, user):
@@ -179,7 +179,7 @@ def test_orders_full_export_converts_details_in_bounded_batches(seeded_client, h
         return actual(db, orders, user)
 
     monkeypatch.setattr(orders_export, "_DETAIL_BATCH_SIZE", 2, raising=False)
-    monkeypatch.setattr(orders_export, "_order_details_output", collect_batch)
+    monkeypatch.setattr(orders_export, "load_detail_batch", collect_batch)
     response = seeded_client.get(f"/api/orders/export.{extension}", headers=headers, params={"mode": "full"})
     assert response.status_code == 200, response.text
     if extension == "csv":

@@ -8,12 +8,13 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
-from app.business.orders.inventory_dates import validate_inventory_dates
+from app.business.orders.inventory_dates import validate_inventory_dates, validate_repurchase
 from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session
 
 from app.business.profit_allocation.notifications import notify_seller_to_allocate
 from app.business.profit_allocation.rules import assign_sale_rule
+from app.business.shared.listing_state import check_unlisting_time, require_unlisted_inventory
 from app.business.shared.installment_sale_dates import validate_full_resale
 from app.core.errors import PermissionDenied, Validation
 from app.core.security import (
@@ -139,6 +140,8 @@ def post_event(
         allow_unbound_import=historical_import and order.account_id is None,
     )
 
+    if event_type == EventType.BUY.value:
+        validate_repurchase(session, order.id, occurred_on)
     if inventory_refund and (offset is None or offset.event_type != EventType.BUY.value):
         raise Validation("取消入库必须选择本订单的买入流水")
     if event_type == EventType.SELL.value and not installment_sale:
@@ -172,6 +175,7 @@ def post_event(
     if (not inventory_refund and offset is not None and offset.event_type == EventType.BUY.value
             and funding.cancel_fully_consumed):
         validate_inventory_dates(session, order, exit_on=occurred_on)
+        require_unlisted_inventory(session, order.id)
 
     field_context = _build_event_form_context(
         order_id=order.id, event_type=event_type, operation_type=operation_type,
@@ -194,6 +198,12 @@ def post_event(
         form_extra_context=field_context,
         actor=actor,
     )
+    if operation_type == "UNLIST" and (listing_id := event_form_extra.get("consignment_event_id")) is not None:
+        listing = session.get(OrderEvent, listing_id)
+        if (listing is None or listing.order_id != order.id or not listing.is_posted
+                or (listing.form_extra or {}).get("operation_type") != "CONSIGNMENT"):
+            raise Validation("请选择本订单的上架记录")
+        check_unlisting_time(listing, occurred_on, event_form_extra)
     if finalize_sale_cancel:
         if offset is None or offset.event_type != EventType.SELL.value:
             raise Validation("售出取消必须关联售出事件")

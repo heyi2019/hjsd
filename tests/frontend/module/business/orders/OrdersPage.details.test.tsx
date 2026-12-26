@@ -303,7 +303,7 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
   it("首次编辑只读取一次订单执行详情，并同时供展开区与编辑器使用", async () => {
     renderLight(<OrdersPage />, { user: "admin" });
     await accountUi.click(await screen.findByRole("tab", { name: "订单台账" }));
-    const row = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))?.closest("tr");
+    const row = (await screen.findAllByText("HS-2026-0001")).find((element) => element.closest("tr"))?.closest("tr");
     await accountUi.click(within(row as HTMLElement).getByRole("button", { name: "更多" }));
     await accountUi.click(await screen.findByRole("menuitem", { name: "编辑" }));
     await screen.findByRole("button", { name: "保存修改" });
@@ -319,7 +319,7 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
     } as never);
     renderLight(<OrdersPage />, { user: "admin" });
     await accountUi.click(await screen.findByRole("tab", { name: "订单台账" }));
-    const row = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))!.closest("tr")!;
+    const row = (await screen.findAllByText("HS-2026-0001")).find((element) => element.closest("tr"))!.closest("tr")!;
     fireEvent.click(row.querySelector(".ant-table-row-expand-icon") as Element);
     await waitFor(() => expect(screen.getByText("管理员")).toBeInTheDocument());
     expect(screen.queryByText("操作人信息加载中")).toBeNull();
@@ -336,7 +336,7 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
     vi.mocked(ordersApi.executionDetail).mockImplementationOnce(() => firstRequest as never).mockResolvedValueOnce(detail as never);
     renderLight(<OrdersPage />, { user: "admin" });
     await accountUi.click(await screen.findByRole("tab", { name: "订单台账" }));
-    const row = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))!.closest("tr")!;
+    const row = (await screen.findAllByText("HS-2026-0001")).find((element) => element.closest("tr"))!.closest("tr")!;
     fireEvent.click(row.querySelector(".ant-table-row-expand-icon") as Element);
     await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1));
     const refreshedRow = screen.getAllByText("HS-2026-0001").find((element) => element.closest("tr"))!.closest("tr")!;

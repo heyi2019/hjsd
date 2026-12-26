@@ -1,5 +1,6 @@
 """按上架事件和平台计算当前有效寄售记录。"""
 from collections.abc import Iterable
+from datetime import date, datetime, time
 from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -69,3 +70,42 @@ def active_listings(db: Session, order_id: int) -> set[tuple[int, str]]:
         OrderEvent.order_id == order_id, OrderEvent.event_type == "OPERATE", OrderEvent.is_posted.is_(True)
     )).all()
     return active_listings_from_events(events)
+
+
+def require_unlisted_inventory(db: Session, order_id: int) -> None:
+    """普通退款没有下架目标和操作人，不能把在架账号直接作废。"""
+    if active_listings(db, order_id):
+        raise Validation("账号仍在上架，请先下架或通过取消入库一并处理")
+
+
+def _explicit_time(value: object) -> time | None:
+    if not isinstance(value, str) or len(value) <= 10:
+        return None
+    try:
+        return datetime.fromisoformat(value).time()
+    except ValueError:
+        return None
+
+
+def check_unlisting_time(listing: OrderEvent, day: date, extra: dict[str, Any]) -> None:
+    """日期按事件业务日。双方明确登记时刻才比较日内先后，避免把补录时间当成上架时间。"""
+    start = _explicit_time((listing.form_extra or {}).get("listed_at"))
+    end = _explicit_time(extra.get("platform_unlisted_at"))
+    if day < listing.occurred_on or (day == listing.occurred_on and start and end and end < start):
+        raise Validation("下架时间不能早于上架时间", details={"field": "platform_unlisted_at"})
+
+
+def validate_edited_listing_times(db: Session, order_id: int, changed: set[int]) -> None:
+    """核对本次更正涉及的上架与所有关联下架，允许同时平移两端。"""
+    if not changed:
+        return
+    rows = db.scalars(select(OrderEvent).where(
+        OrderEvent.order_id == order_id, OrderEvent.event_type == "OPERATE", OrderEvent.is_posted.is_(True),
+    )).all()
+    listings = {str(row.id): row for row in rows if (row.form_extra or {}).get("operation_type") == "CONSIGNMENT"}
+    for row in rows:
+        extra = row.form_extra or {}
+        if extra.get("operation_type") == "UNLIST":
+            listing = listings.get(str(extra.get("consignment_event_id")))
+            if listing is not None and (row.id in changed or listing.id in changed):
+                check_unlisting_time(listing, row.occurred_on, extra)

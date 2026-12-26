@@ -2,7 +2,8 @@ import { ui, inStockRow, activeStockDetail, renderInventory, openPanel as openPa
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { H5InventoryDetail } from "@h5/business/inventory/InventoryPanel/H5InventoryDetail";
 import { HashRouter, MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import * as session from "@/shared/state/session";
 import { renderLight } from "@fixtures/shared/render";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { updateListColumnScope } from "@/shared/lib/listColumns";
@@ -51,6 +52,73 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.not.objectContaining({ nonzero_transit_cost: true }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
 
   });
+  function grantInventoryWithoutOrderRead(...permissions: string[]) {
+    const useOriginal = session.useSession;
+    const role = vi.spyOn(session, "useSession").mockImplementation(() => ({
+      ...useOriginal(), can: (permission: string) => permission === "inventory.read" || permissions.includes(permission),
+    }));
+    onTestFinished(() => { role.mockRestore(); });
+  }
+
+  it.each([false, true])("仅库存查看权限时保留列表且不请求订单详情，手机模式 %s", async (mobile) => {
+    if (mobile) mockH5Viewport();
+    grantInventoryWithoutOrderRead();
+    await openPanel([{ ...inStockRow, stock_no: "KU_00001", game_type: "王者荣耀" }]);
+    const account = await screen.findByText(/acc-1/);
+    expect(account).toBeVisible();
+    if (mobile) {
+      expect(screen.queryByRole("button", { name: /KU_00001.*HS-2026-0001/ })).toBeNull();
+      expect(account.closest(".inventory-h5-row")?.querySelector(".h5-card-button__arrow")).toBeNull();
+    } else {
+      expect(account.closest("tr")?.querySelector(".ant-table-row-expand-icon")).toBeNull();
+    }
+    await ui.click(account);
+    expect(ordersApi.executionDetail).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: "库存详情" })).toBeNull();
+  });
+
+  it.each([false, true])("未授权订单查看时独立售出仍可用且不读取详情，手机模式 %s", async (mobile) => {
+    if (mobile) mockH5Viewport();
+    grantInventoryWithoutOrderRead("order.sale", "inventory.sale", "finance.order.event.post");
+    await openPanel([inStockRow]);
+    if (mobile) await ui.click(await screen.findByRole("button", { name: "操作" }));
+    await ui.click(await screen.findByRole(mobile ? "menuitem" : "button", { name: "售出" }));
+    expect(await screen.findByRole("dialog", { name: "售出回收账号" })).toBeVisible();
+    expect(ordersApi.executionDetail).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("未授权订单查看时保留描述，隐藏依赖详情的操作，手机模式 %s", async (mobile) => {
+    if (mobile) mockH5Viewport();
+    grantInventoryWithoutOrderRead("order.update", "order.event.post", "inventory.cancel");
+    await openPanel([inStockRow]);
+    await ui.click(await screen.findByRole("button", { name: mobile ? "操作" : "运营" }));
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.queryByRole("menuitem", { name: /作图|寄售|下架|编辑|返点|资金收支|取消/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^(编辑|返点|资金收支|取消)$/ })).toBeNull();
+    await ui.click(menu.getByRole("menuitem", { name: "描述" }));
+    const dialog = within(await screen.findByRole("dialog", { name: /^描述/ }));
+    vi.mocked(ordersApi.updateExecution).mockResolvedValue({ ok: true });
+    await ui.click(dialog.getByRole("button", { name: "编辑" }));
+    const description = dialog.getByLabelText("账号描述");
+    await ui.clear(description);
+    await ui.type(description, "更新描述");
+    await ui.click(dialog.getByRole("button", { name: mobile ? "保存" : "保存描述" }));
+    await waitFor(() => expect(ordersApi.updateExecution).toHaveBeenCalledWith(21, expect.objectContaining({
+      profile: { account_description: "更新描述" },
+    })));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /^描述/ })).toBeNull());
+    expect(ordersApi.executionDetail).not.toHaveBeenCalled();
+  });
+
+  it("仅库存查看权限的手机详情直达链接回到库存列表", async () => {
+    mockH5Viewport();
+    grantInventoryWithoutOrderRead();
+    vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([]) as never);
+    renderLight(<MemoryRouter initialEntries={["/business/inventory/21/1"]}><InventoryPanel active /></MemoryRouter>);
+    expect(await screen.findByRole("searchbox", { name: "搜索库存账号" })).toBeVisible();
+    expect(ordersApi.executionDetail).not.toHaveBeenCalled();
+  });
+
   it.each(["admin", "operator", "employee", "finance", "auditor"])("手机点击库存进入详情，%s 只能在有权限的操作菜单中售出", async (user) => {
     mockH5Viewport();
     const account = { ...inStockRow, actual_cost: "87.50", game_type: "王者荣耀", stock_no: "KU_00001", inventory_age_days: 12 };

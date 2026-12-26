@@ -22,11 +22,11 @@ ORDER_CODES = {
 
 
 def active_template_options(session: Session) -> tuple[Sequence[str], Sequence[str]]:
-    users = session.execute(select(User.username, User.display_name).where(
-        User.is_active.is_(True)).order_by(User.display_name, User.username)).all()
-    counts = Counter(name for _, name in users)
+    users = session.execute(select(User.username, User.display_name, User.is_active)
+                            .order_by(User.display_name, User.username)).all()
+    counts = Counter(name for _, name, _ in users)
     operators = [f"{name}（{username}）" if name and counts[name] > 1 else name or username
-                 for username, name in users]
+                 for username, name, active in users if active]
     games = session.scalars(select(GameTypeOption.name).where(
         GameTypeOption.is_active.is_(True)
     ).order_by(GameTypeOption.name)).all()

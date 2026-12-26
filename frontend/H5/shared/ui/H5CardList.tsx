@@ -46,7 +46,7 @@ export function H5CardList<T>({ rows, loading, page, pageSize, total, onPageChan
 export function H5CardButton({ className, loading, onOpen, heading, status, secondaryStatus, linkedLabel, children }: {
   className: string;
   loading: boolean;
-  onOpen: () => void;
+  onOpen?: () => void;
   heading?: ReactNode;
   status?: ReactNode;
   secondaryStatus?: ReactNode;
@@ -61,8 +61,9 @@ export function H5CardButton({ className, loading, onOpen, heading, status, seco
     {status && <Block className="h5-card-button__status">{status}</Block>}
     <Block className="h5-card-button__fields">{children}</Block>
     {secondaryStatus && <Block className="h5-card-button__secondary">{secondaryStatus}</Block>}
-    <RightOutlined className="h5-card-button__arrow" aria-hidden />
+    {onOpen && <RightOutlined className="h5-card-button__arrow" aria-hidden />}
   </>;
+  if (!onOpen) return <div className={`h5-card-button h5-card-button--static ${className}`}>{summary}</div>;
   if (linkedLabel) return <div className={`h5-card-button h5-card-button--linked ${className}`}>
     <button type="button" className="h5-card-trigger" disabled={loading} onClick={onOpen}
       aria-label={linkedLabel} aria-describedby={summaryId} />

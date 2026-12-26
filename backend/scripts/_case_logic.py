@@ -21,6 +21,7 @@ WORKFLOWS = {
         "verify": "退款回库再售及分润",
         "verifyHistoricalRefund": "历史订单导入与无库存退款对账",
         "verifyStockRole": "重新入库后独立授权寄售和退回",
+        "verifyIndependentRead": "独立库存查看与订单编辑的权限边界",
     },
     "business/profit-allocation-access": {"changeAccess": "分润授权与撤权", "verifyAccess": "分润只读权限",
                                           "verifyCancellation": "最终取消订单分润配置、保存和回读"},

@@ -30,7 +30,7 @@ export function useOrderDetailEditor(params: {
   onRefreshFailed: (accountId: number, orderId: number) => void;
 }): OrderDetailEditor {
   const { getExecutionDetail, onSaved, onRefreshFailed } = params;
-  const { username } = useSession();
+  const { username, can } = useSession();
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [inlineEditId, setInlineEditId] = useState<number | null>(null);
   const [eventDrafts, setEventDrafts] = useState<Record<number, EventDraft>>({});
@@ -91,7 +91,8 @@ export function useOrderDetailEditor(params: {
     originalDetail.current = detail ? JSON.parse(JSON.stringify(detail)) as AccountExecutionDetail : null;
     originalAccountExtras.current = { ...(account.extra_values ?? {}) };
     invEditExtraForm.setFieldsValue({ form_extra: account.extra_values ?? {} });
-    await Promise.all([ensureEmployees(true), ensurePools()]);
+    // 只有能更正流水账户的角色需要下拉选项。普通资料编辑不请求资金账户。
+    await Promise.all([ensureEmployees(true), can("order.event.post") ? ensurePools() : undefined]);
     if (!openVersion.isCurrent(version)) return false;
     if (isCurrent && !isCurrent()) {
       openingEditor.current = false;
@@ -190,6 +191,7 @@ export function useOrderDetailEditor(params: {
         const events = buildEventEdits(originalEvents, eventDrafts);
         if (events.some((item) => editedMoneyError(item.amount, item.amount !== item.expected_amount))) throw new Error("请填写有效的金额");
         const new_events = buildOperationEventCreates(operationDrafts);
+        if (new_events.length && !can("order.event.post")) throw new Error("当前无权新增运营记录，请取消编辑后重新打开");
         const orders = buildOrderEdits(detail?.orders ?? [], orderDrafts);
         const parties = Object.entries(partyDrafts).flatMap(([orderId, additions]) => additions.map(({ display_name: _displayName, ...item }) => ({ order_id: Number(orderId), ...item })));
         const sourceOrderId = editingAccount.source_order_id;

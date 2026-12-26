@@ -487,3 +487,60 @@ def test_reopened_recovered_stock_replaces_current_resale_and_keeps_history(seed
     )) is not None
     post("SELL", 3)
     assert seeded_db.scalars(resale).one().occurred_on == TODAY2 + timedelta(days=3)
+
+
+@pytest.mark.parametrize("historical", [False, True])
+def test_repurchase_obeys_previous_sale_and_refreshes_inventory(seeded_db, seeded_client, headers, historical):
+    """同单重新买入不得回填到前次售出之前，导入和直接登记均按本次买入更新库龄。"""
+    order, sale = _delivery_trade(seeded_db, "SELL")
+    seeded_db.commit()
+
+    def buy(day):
+        return post_event(seeded_db, order.id, event_type="BUY", pool_id=1, amount="80", actor="pytest",
+                          occurred_on=day, historical_import=historical)[0]
+
+    with pytest.raises(Validation, match="上次售出"):
+        buy(TODAY)
+    seeded_db.rollback()
+    assert order.status == "COMPLETED"
+    purchase = buy(TODAY2)
+    seeded_db.commit()
+    account = seeded_db.get(Account, order.account_id)
+    assert account.buy_date == account.inventory_entry_at.date() == TODAY2
+    assert account.status == "WAITING"
+    assert account.cost_amount == Decimal("180")
+
+    def change(event, day):
+        return {"id": event.id, "expected_amount": str(event.amount), "amount": str(event.amount),
+                "expected": event_original(seeded_db, event.id, "occurred_at"), "occurred_at": f"{day}T13:00:00"}
+
+    url = f"/api/orders/{order.id}/execution-edit"
+    for event, day in ((purchase, TODAY), (sale, TODAY2 + timedelta(days=1))):
+        r = seeded_client.patch(url, headers=headers, json={"events": [change(event, day)]})
+        assert r.status_code == 422 and "上次售出" in r.text, r.text
+        seeded_db.rollback()
+        assert sale.occurred_on == purchase.occurred_on == TODAY2
+
+
+@pytest.mark.parametrize("direction", ["BUY", "SELL"])
+def test_delivery_edit_preserves_voucher(seeded_db, seeded_client, headers, direction):
+    """交付凭证说明在登记和更正时都必填，禁止空值覆盖原备注。"""
+    order, trade = _delivery_trade(seeded_db, direction)
+    event, _ = post_event(seeded_db, order.id, event_type="DELIVER", occurred_on=trade.occurred_on,
+                          delivery_direction=direction, actor="pytest", note="原始凭证")
+    seeded_db.commit()
+
+    def edit(note):
+        return seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
+            "id": event.id, "expected_amount": "0", "amount": "0", "note": note,
+            "expected": event_original(seeded_db, event.id, "note"),
+        }]})
+
+    for value in ("", "   ", None):
+        result = edit(value)
+        assert result.status_code == 422 and "凭证" in result.text, result.text
+        seeded_db.rollback()
+        assert event.note == "原始凭证"
+    assert edit("已核实换绑").status_code == 200
+    seeded_db.refresh(event)
+    assert event.note == "已核实换绑"

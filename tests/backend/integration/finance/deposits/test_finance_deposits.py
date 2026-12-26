@@ -30,6 +30,8 @@ from app.finance.overview.balances import pool_balance
 from app.customers.counterparty.counterparties import create_counterparty, set_counterparty_status
 from app.operations.reports.monthly_pnl import monthly_pnl_report
 
+pytestmark = pytest.mark.db
+
 TODAY = date(2026, 10, 4)
 
 

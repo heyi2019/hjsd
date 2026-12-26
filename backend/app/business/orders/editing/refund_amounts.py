@@ -79,6 +79,7 @@ def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
         if event.event_type == "CANCEL" and event.offset_event_id is not None:
             refunds_by_original.setdefault(event.offset_event_id, []).append(event)
     max_transaction_id = max(transactions, default=0)
+    latest_buy_id = max((e.id for e in transactions.values() if e.event_type == "BUY"), default=0)
     for original in transactions.values():
         refunds = refunds_by_original.get(original.id, [])
         if not refunds or (original.id not in previous_amounts and not any(e.id in changed for e in refunds)):
@@ -93,6 +94,9 @@ def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
         later = original.id < max_transaction_id
         if original.event_type == "BUY":
             delta += old - total
+            # 售出回库后再退本轮买入款，退款发生在售出之后，仍能切换全退状态。
+            # 旧买入和后续已重新售出的退款只调金额，不改变现有库存。
+            later = original.id != latest_buy_id or refunds[-1].id < max_transaction_id
         previous = previous_amounts.get(original.id, limit)
         if (old == previous) == (total == limit):
             continue

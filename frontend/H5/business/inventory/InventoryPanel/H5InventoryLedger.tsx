@@ -1,6 +1,6 @@
 import { Card } from "antd";
 import type { ReactNode } from "react";
-import { useMatch } from "react-router-dom";
+import { Navigate, useLocation, useMatch } from "react-router-dom";
 import { INVENTORY_DETAIL_PATH } from "@/business/businessCenter";
 import { customIcon } from "@/shared/ui/game_icon/GameIcon";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
@@ -10,13 +10,15 @@ import { ErrorBanner } from "@/shared/ui";
 import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
 import { H5CardList } from "@h5/shared/ui/H5CardList";
 import { visibleFieldKeys } from "@h5/shared/ui/H5TableRecord";
+import { renderLedgerActions } from "@h5/business/shared/order_detail/H5LedgerSummary";
 import { H5InventoryListRow } from "./H5InventoryListRow";
 import { H5InventoryDetail, type H5InventoryDetailList, type H5InventoryDetailState } from "./H5InventoryDetail";
 import { inventoryRowKey, type InventoryOrderRow } from "@/business/inventory/InventoryPanel/types";
 import type { InventoryController } from "@/business/inventory/InventoryPanel/useInventoryController";
 import "./H5InventoryLedger.css";
 
-export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, renderDetail, onLeaveDetail }: {
+export function H5InventoryLedger({ canReadOrder, list, detail, toolbar, stats, emptyText, renderDetail, onLeaveDetail }: {
+  canReadOrder: boolean;
   list: H5InventoryDetailList & Pick<InventoryController["list"], "page" | "pageSize" | "totalCount" | "setPage" | "setPageSize">;
   detail: H5InventoryDetailState;
   toolbar: ReactNode;
@@ -26,12 +28,14 @@ export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, ren
   onLeaveDetail: (row: InventoryOrderRow) => void;
 }) {
   const match = useMatch(INVENTORY_DETAIL_PATH);
+  const { search } = useLocation();
   const open = useH5ListNavigation(match?.pathname);
   const { gameLabel, data: games } = useGameReferences();
   const ageLevels = parseInventoryAgeLevels(useOptionSet("BUSINESS_OVERVIEW_REMINDERS"));
   const visible = visibleFieldKeys(list.displayColumns);
   const { page, pageSize, rows, totalCount, listLoading } = list;
 
+  if (match && !canReadOrder) return <Navigate replace to={{ pathname: "/business/inventory", search }} />;
   if (match) return (
     <H5InventoryDetail key={match.pathname} orderId={Number(match.params.orderId)} accountId={Number(match.params.accountId)}
       list={list} detail={detail} renderDetail={renderDetail} onLeave={onLeaveDetail} />
@@ -46,7 +50,8 @@ export function H5InventoryLedger({ list, detail, toolbar, stats, emptyText, ren
         onPageChange={(next, size) => { list.setPage(next); list.setPageSize(size); }}>
         {row => <H5InventoryListRow key={inventoryRowKey(row.id, row.account.id)}
           row={row} icon={customIcon(games, row.account_game_type || row.account_game_type_label)} visible={visible} gameLabel={gameLabel} ageLevels={ageLevels} loading={listLoading}
-          onOpen={() => open(`/business/inventory/${row.id}/${row.account.id}`)} />}
+          actions={canReadOrder ? null : renderLedgerActions(list.displayColumns, row)}
+          onOpen={canReadOrder ? () => open(`/business/inventory/${row.id}/${row.account.id}`) : undefined} />}
       </H5CardList>
     </Card>
   );

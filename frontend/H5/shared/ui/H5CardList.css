@@ -33,6 +33,8 @@
   cursor: pointer;
 }
 
+.h5-card-button--static { cursor: default; }
+
 /* 客户链接作为独立行参与高度计算，点击区域与主按钮分离。 */
 .h5-card-row {
   padding-block: var(--space-2);

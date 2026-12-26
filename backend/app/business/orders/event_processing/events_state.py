@@ -102,10 +102,15 @@ def apply_event_state(
     if finalized and not cancel_fully_consumed:
         before = {"order_status": order.status, "account_status": account.status if account else None}
     close_transaction = cancel_fully_consumed or finalized
+    buy_at = None
+    if event.event_type == EventType.BUY.value:
+        if not historical_import:
+            buy_at = business_timestamp(event.occurred_on, event.posted_at)
+        elif can_reopen_for_buy:
+            # 首轮导入保留主表入库时刻，重开时明细只提供日期，不能沿用首轮时间。
+            buy_at = datetime.combine(event.occurred_on, datetime.min.time())
     _apply_account_effect(
-        session, order, account, event.event_type, event.amount,
-        buy_at=business_timestamp(event.occurred_on, event.posted_at)
-        if event.event_type == EventType.BUY.value and not historical_import else None,
+        session, order, account, event.event_type, event.amount, buy_at=buy_at,
         reopening=can_reopen_for_buy,
         offset_event=offset, cancel_fully_consumed=close_transaction, actor=actor,
     )

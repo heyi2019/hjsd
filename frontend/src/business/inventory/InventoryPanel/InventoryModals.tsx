@@ -1,3 +1,4 @@
+import { useSession } from "../../../shared/state/session";
 import { money } from "../../../shared/lib/format";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { InventoryCancellationDialog } from "../../shared/cancellation/InventoryCancellationDialog";
@@ -19,6 +20,7 @@ type InventoryModalProps = {
 };
 
 export function InventoryModals({ list, detail, actions }: InventoryModalProps) {
+  const { can } = useSession();
   const { load } = list;
   const { refreshExecution, setExecutionDetails } = detail;
   const {
@@ -141,7 +143,7 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
             const detail = current[updated.id];
             return detail ? { ...current, [updated.id]: { ...detail, account: { ...detail.account, ...updated } } } : current;
           });
-          refreshExecution(updated, target.orderId ?? updated.source_order_id);
+          if (can("order.read")) refreshExecution(updated, target.orderId ?? updated.source_order_id);
         }}
         operationSource="库存中心"
       />

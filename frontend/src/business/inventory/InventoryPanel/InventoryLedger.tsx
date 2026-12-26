@@ -1,3 +1,4 @@
+import { useSession } from "@/shared/state/session";
 import { isEditableAccountType } from "../../shared/inventory/inventory-logic";
 import { FilteredListEmpty } from "../../../shared/ui/FilteredListEmpty";
 import { H5InventoryLedger } from "@h5/business/inventory/InventoryPanel/H5InventoryLedger";
@@ -23,6 +24,8 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
   createAction?: ReactNode;
 }) {
   const { mobile, displayColumns, rows, page, pageSize, setPage, setPageSize, handleExport, exporting } = list;
+  const { can } = useSession();
+  const canReadOrder = can("order.read");
   const visibleColumns = mobile ? undefined : visibleColumnKeys(displayColumns);
   const { expanded, onToggle, collapse } = useListFilterExpansion();
   function filterAge(days?: number) {
@@ -144,7 +147,7 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
       expanded={expanded} onToggle={onToggle} />
   );
   if (mobile) return (<>
-    <H5InventoryLedger list={list} detail={detail} toolbar={toolbar} stats={<>{filterSummary}{stats}</>} emptyText={emptyText}
+    <H5InventoryLedger canReadOrder={canReadOrder} list={list} detail={detail} toolbar={toolbar} stats={<>{filterSummary}{stats}</>} emptyText={emptyText}
       renderDetail={renderDetail} onLeaveDetail={(row) => void handleExpand(false, row)} />
   </>);
   return (
@@ -163,13 +166,13 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
         pageSize={pageSize}
         total={list.totalCount}
         controlledPaging
-        expandable={{
+        expandable={canReadOrder ? {
           expandedRowKeys: expandedOrderIds,
           expandedRowRender: row => inlineEditId === row.account.id
             ? <div ref={detail.editorRegion}>{renderDetail(row)}</div> : renderDetail(row),
           expandRowByClick: true,
           onExpand: (expanded, row) => void handleExpand(expanded, row),
-        }}
+        } : undefined}
         emptyText={emptyText}
         pagination={list.listError ? false : undefined}
         onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}

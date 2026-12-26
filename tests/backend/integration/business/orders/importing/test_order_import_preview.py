@@ -75,7 +75,7 @@ def test_detail_reference_converts_orders_in_bounded_batches(seeded_db, monkeypa
 
     orders = [create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest") for _ in range(3)]
     admin = CurrentUser.build(id=17, username="admin", roles=["ADMIN"], owner_scope="ALL")
-    actual = references._order_details_output
+    actual = references.load_detail_batch
     batch_sizes = []
 
     def collect_batch(session, batch, user):
@@ -83,7 +83,7 @@ def test_detail_reference_converts_orders_in_bounded_batches(seeded_db, monkeypa
         return actual(session, batch, user)
 
     monkeypatch.setattr(references, "_DETAIL_BATCH_SIZE", 2)
-    monkeypatch.setattr(references, "_order_details_output", collect_batch)
+    monkeypatch.setattr(references, "load_detail_batch", collect_batch)
     references = detail_reference.detail_reference_values(seeded_db, {order.order_no for order in orders}, admin, workbook=True)
     assert set(references) == {order.order_no for order in orders}
     assert batch_sizes == [2, 1]

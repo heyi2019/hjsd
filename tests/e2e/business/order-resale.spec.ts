@@ -349,10 +349,35 @@ async function verifyHistoricalRefund(page: Page, request: APIRequestContext, in
     .toMatchObject([{ direction: "OUT", amount: "10.00", pool_id: poolId }]);
 }
 
+async function enterWithRole(page: Page, request: APIRequestContext, info: TestInfo, username: string,
+  pool_id: number, permissions: string[]) {
+  const { call, tag, go } = workflow(page, request, info);
+  const team = await defaultWorkspace(request);
+  const role = await call("/roles", { name: tag + "库存操作" + username.slice(-3), permissions });
+  const password = crypto.randomUUID();
+  await call("/users", { username, display_name: username, password, role: role.code,
+    owner_scope: "ALL", team_ids: [team.id], pool_ids: [pool_id] });
+  const login = await call("/auth/login", { username, password });
+  const change = await request.post(api + "/auth/change-password", { headers: { Authorization: "Bearer " + login.access_token },
+    data: { old_password: password, new_password: crypto.randomUUID() } });
+  expect(change.status(), await change.text()).toBe(200);
+  const token = (await change.json()).access_token;
+  await page.addInitScript(() => localStorage.setItem("hj.dev-user", "operator"));
+  await page.route("**/api/**", route => {
+    const headers = { ...route.request().headers() };
+    delete headers["x-dev-user"];
+    return route.continue({ headers: { ...headers, Authorization: "Bearer " + token } });
+  });
+  const me = page.waitForResponse(r => r.url().endsWith("/auth/me"));
+  await go("business/inventory");
+  const user = await (await me).json();
+  expect(user.username).toBe(username);
+  expect([...user.permissions].sort()).toEqual(permissions.sort());
+}
+
 async function verifyStockRole(page: Page, request: APIRequestContext, info: TestInfo) {
   test.setTimeout(100000);
-  const { call, mobile, go, btn, click, dialog, tag, send } = workflow(page, request, info);
-  const team = await defaultWorkspace(request);
+  const { call, mobile, go, btn, click, dialog, send } = workflow(page, request, info);
   const pool_id = await fundingAccount(request, api);
   const username = "stock_" + crypto.randomUUID().slice(0, 8);
   const order: Order = await call("/orders", {
@@ -373,26 +398,7 @@ async function verifyStockRole(page: Page, request: APIRequestContext, info: Tes
 
   // 真实岗位，允许寄售和取消入库，不能建单或走普通订单退款。
   const permissions = ["order.read", "inventory.read", "order.event.post", "inventory.cancel", "order.update"];
-  const role = await call("/roles", { name: tag + "库存操作", permissions });
-  const password = crypto.randomUUID();
-  await call("/users", { username, display_name: username, password, role: role.code,
-    owner_scope: "ALL", team_ids: [team.id], pool_ids: [pool_id] });
-  const login = await call("/auth/login", { username, password });
-  const change = await request.post(api + "/auth/change-password", { headers: { Authorization: "Bearer " + login.access_token },
-    data: { old_password: password, new_password: crypto.randomUUID() } });
-  expect(change.status(), await change.text()).toBe(200);
-  const token = (await change.json()).access_token;
-  await page.addInitScript(() => localStorage.setItem("hj.dev-user", "operator"));
-  await page.route("**/api/**", route => {
-    const headers = { ...route.request().headers() };
-    delete headers["x-dev-user"];
-    return route.continue({ headers: { ...headers, Authorization: "Bearer " + token } });
-  });
-  const me = page.waitForResponse(r => r.url().endsWith("/auth/me"));
-  await go("business/inventory");
-  const user = await (await me).json();
-  expect(user.username).toBe(username);
-  expect([...user.permissions].sort()).toEqual(permissions.sort());
+  await enterWithRole(page, request, info, username, pool_id, permissions);
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(username);
   if (mobile) {
     await click(page.getByRole("button", { name: new RegExp(order.order_no) }).first());
@@ -431,8 +437,100 @@ async function verifyStockRole(page: Page, request: APIRequestContext, info: Tes
   await expect(page.getByRole("menuitem", { name: /运营|寄售（上架）|作图|描述/ })).toHaveCount(0);
 }
 
+async function verifyIndependentRead(page: Page, request: APIRequestContext, info: TestInfo) {
+  test.setTimeout(110000);
+  const { call, mobile, go, click } = workflow(page, request, info);
+  const pool = await fundingAccount(request, api);
+  const token = crypto.randomUUID().slice(0, 8);
+  const order = await call("/orders", {
+    order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-11-01",
+    account_snapshot: { game_account: token, game_password: "E2E-pass", channel_region: "测试区", game_type: "王者荣耀" },
+    initial_buy: { amount: "100", pool_id: pool, occurred_on: "2026-11-01" },
+    form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
+  });
+  const detailRequests: string[] = [];
+  page.on("request", r => {
+    if (r.url().includes("/orders/" + order.id + "/execution-detail")) detailRequests.push(r.url());
+  });
+  await enterWithRole(page, request, info, "stock_" + token, pool, ["inventory.read"]);
+  await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(token);
+  const item = page.locator(mobile ? ".inventory-h5-row" : "tr.ant-table-row").filter({ hasText: token });
+  await expect(item).toBeVisible();
+  await click(item);
+  await expect(item).toBeVisible();
+  await page.screenshot({ path: info.outputPath("inventory-only.png"), animations: "disabled" });
+  if (mobile) {
+    await expect(item.locator("button.h5-card-trigger, .h5-card-button__arrow")).toHaveCount(0);
+    await go("business/inventory/" + order.id + "/" + order.account_id);
+    await expect(page).toHaveURL(/#\/business\/inventory$/);
+    await expect(page.getByRole("searchbox", { name: "搜索库存账号" })).toBeVisible();
+  } else await expect(page.locator(".ant-table-expanded-row:visible")).toHaveCount(0);
+  await page.goto("about:blank");
+  expect(detailRequests).toEqual([]);
+  await page.unroute("**/api/**");
+  await enterWithRole(page, request, info, "editor_" + token, pool,
+    ["inventory.read", "order.read", "order.update", "order.create"]);
+  await openLedgerAction(page, order, mobile, "编辑");
+  await expect(page.getByRole("button", { name: "保存修改", exact: true })).toBeVisible();
+  await expect(page.getByText(/正在加载字段配置/)).toHaveCount(0);
+  await expect(page.getByText(/资金账户加载失败|当前角色无权/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /添加上架行|添加下架行/ })).toHaveCount(0);
+  await expect(page.getByLabel(/编辑上架平台|编辑下架平台/)).toHaveCount(0);
+  expect(detailRequests.length).toBeGreaterThan(0);
+  const note = "独立编辑-" + token;
+  await page.getByLabel("编辑账号备注", { exact: true }).fill(note);
+  await page.screenshot({ path: info.outputPath("no-post.png"), animations: "disabled" });
+  const saving = page.waitForResponse(r => r.url().endsWith("/orders/" + order.id + "/execution-edit")
+    && r.request().method() === "PATCH");
+  await click(page.getByRole("button", { name: "保存修改", exact: true }));
+  const saved = await saving;
+  expect(saved.status(), await saved.text()).toBe(200);
+  expect(saved.request().postDataJSON().new_events ?? []).toEqual([]);
+  expect((await call("/orders/" + order.id + "/execution-detail")).account.note).toBe(note);
+}
+
+async function verifyDelayedCashflow(page: Page, request: APIRequestContext, info: TestInfo) {
+  const { call, tab } = workflow(page, request, info);
+  const pool_id = await fundingAccount(request, api);
+  const order = await call("/orders", {
+    order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-11-01",
+    account_snapshot: { game_account: "delay-" + crypto.randomUUID().slice(0, 8), game_type: "王者荣耀", game_password: "E2E-pass", channel_region: "测试区" },
+    initial_buy: { amount: "100", pool_id, occurred_on: "2026-11-01" },
+    form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
+  });
+  let release!: () => void;
+  const resume = new Promise<void>(resolve => { release = resolve; });
+  const url = "**/api/orders/" + order.id;
+  await page.route(url, async route => {
+    const response = await route.fetch();
+    await resume;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  const loading = page.waitForRequest(url);
+  try {
+    await openLedgerAction(page, order, false, "资金收支");
+    await loading;
+    await tab("库存中心");
+    await expect(page.getByRole("searchbox", { name: "搜索库存账号" })).toBeVisible();
+  } finally {
+    const received = page.waitForResponse(url);
+    release();
+    await (await received).finished();
+  }
+  await tab("订单台账");
+  await expect(page.getByRole("searchbox", { name: "搜索订单" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // 回到台账主动打开仍正常，证明拦截仅影响离开前的请求。
+  await openLedgerAction(page, order, false, "资金收支");
+  await expect(page.getByRole("dialog")).toContainText(order.order_no);
+}
+
 test.describe("PC 订单闭环", () => {
   test.use({ viewport: { width: 1440, height: 900 }, actionTimeout: 15000 });
+  test("PC 切换页签后忽略旧订单的资金弹窗响应", async ({ page, request }, info) =>
+    verifyDelayedCashflow(page, request, info));
+  test("PC 独立库存查看与订单编辑不触发未授权详情或新增运营", async ({ page, request }, info) =>
+    verifyIndependentRead(page, request, info));
   test("PC 重新入库后独立授权寄售、退回与已出库菜单", async ({ page, request }, info) =>
     verifyStockRole(page, request, info));
   test("PC 历史订单导入后登记退款，拦截零元并核对资金与余额", async ({ page, request }, info) =>
@@ -443,6 +541,8 @@ test.describe("PC 订单闭环", () => {
 });
 test.describe("H5 订单闭环", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, actionTimeout: 15000 });
+  test("H5 独立库存查看与订单编辑不触发未授权详情或新增运营", async ({ page, request }, info) =>
+    verifyIndependentRead(page, request, info));
   test("H5 重新入库后独立授权寄售、退回与已出库菜单", async ({ page, request }, info) =>
     verifyStockRole(page, request, info));
   test("H5 历史订单导入后登记退款，拦截零元并核对资金与余额", async ({ page, request }, info) =>

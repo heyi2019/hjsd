@@ -573,6 +573,29 @@ describe("OrdersPage：四类订单台账", () => {
   });
 
   // 默认夹具、只读静态 DOM，合并外壳和已下线能力边界断言，避免重复挂载。
+  it("切离订单台账后，迟到的资金收支请求不能在库存页或返回时开窗", async () => {
+    const order = { ...orders[0], account_id: 7 } as Order;
+    let release!: (order: Order) => void;
+    setupLedgerApi([order]);
+    vi.mocked(ordersApi.get).mockImplementationOnce(() => new Promise<Order>((resolve) => { release = resolve; }));
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "A", name: "资金账户", status: "ACTIVE" }] as never);
+    await openLedger("admin");
+    const menu = await openMore(screen.getByText(order.order_no).closest("tr")!);
+    await ui.click(menu.getByRole("menuitem", { name: "资金收支" }));
+    expect(ordersApi.get).toHaveBeenCalledWith(order.id);
+    const inventory = screen.getByRole("tab", { name: "库存中心" });
+    await ui.click(inventory);
+    await waitFor(() => expect(inventory).toHaveAttribute("aria-selected", "true"));
+    await act(async () => release(order));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await ui.click(screen.getByRole("tab", { name: "订单台账" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    vi.mocked(ordersApi.get).mockResolvedValueOnce(order);
+    const next = await openMore((await screen.findByText(order.order_no)).closest("tr")!);
+    await ui.click(next.getByRole("menuitem", { name: "资金收支" }));
+    expect(await screen.findByRole("dialog", { name: "资金收支 · " + order.order_no })).toBeVisible();
+  });
+
   it("业务中心外壳：默认进库存中心、页签只留三视图", async () => {
     renderLight(<OrdersPage />);
 

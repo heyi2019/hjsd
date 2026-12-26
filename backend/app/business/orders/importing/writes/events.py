@@ -1,12 +1,9 @@
 """导入运营事件，按稳定事件号恢复平台下架的来源关联。"""
 from __future__ import annotations
 
-
-from collections import defaultdict
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
-import json
 import re
 
 from sqlalchemy import func, select
@@ -20,8 +17,8 @@ from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
 from app.domain.foundation import Pool
 from app.domain.trade_models.order import Order, OrderEvent
 
-from app.business.orders.importing.parsing.date_values import parse_date_only
-from app.business.orders.importing.parsing.event_amounts import parse_event_amount
+from app.business.orders.importing.parsing.event_amounts import parse_event_values
+from app.business.orders.importing.parsing.event_funding import event_cashflow_totals
 from app.business.orders.importing.parsing.event_codes import EVENT_CODES, OPERATION_CODES, PORTION_CODES
 from app.business.orders.importing.references.operator_reference import resolve_operators
 from app.business.orders.importing.parsing.parser import ImportTable
@@ -50,17 +47,9 @@ def _parse_event_row(
         raise Validation("文件中事件号重复", details=details)
     seen.add(event_no)
     try:
-        amount = parse_event_amount(event_type, row.get("金额", ""))
+        amount, occurred, extra = parse_event_values(event_type, row)
     except Validation as exc:
         raise Validation(exc.message, details=details) from exc
-    try:
-        raw_date = row.get("动作时间", "").strip()
-        occurred = parse_date_only(raw_date)
-        extra = json.loads(row.get("运营详情(JSON)") or "{}")
-        if not isinstance(extra, dict):
-            raise ValueError("not an object")
-    except (TypeError, ValueError) as exc:
-        raise Validation("运营金额、时间或详情格式无效", details=details) from exc
     finalized = extra.get("sale_cancel_finalized", False)
     if not isinstance(finalized, bool) or (finalized and event_type != "CANCEL"):
         raise Validation("售出取消标记无效", details=details)
@@ -151,7 +140,7 @@ def _post_imported_event(
     note: str | None, reason: str | None, operators: list[int] | None,
     delivery_direction: str | None, pool: Pool | None, portion: str | None,
     sale_mode: str | None, offset: OrderEvent | None,
-    supplied_amounts: defaultdict, deferred: set[str],
+    supplied_amounts: dict[str, Decimal], deferred: set[str],
     latest_sales: dict[int, int], events: dict[str, OrderEvent],
     details: dict[str, Any],
 ) -> OrderEvent:
@@ -170,14 +159,18 @@ def _post_imported_event(
     elif event_type in {"BUY", "SELL", "CANCEL"}:
         # 同批资金在事件之后落库，先用文件明细的合计校验退款，落库前再逐笔核对。
         dg_sale = order.order_type == "DG" and event_type == "SELL"
-        defer_flow = amount > 0 and (event_no in supplied_amounts or (dg_sale and portion == "GROSS"))
+        defer_flow = (amount > 0 and event_no in supplied_amounts) or (dg_sale and portion == "GROSS")
+        if event_type == "SELL" and "historical_sale_at" in extra:
+            kwargs["historical_sale_at"] = datetime.fromisoformat(extra["historical_sale_at"].strip())
+        # 使用主表导入相同的缺售价入口，由事件服务生成零占位和审计标记。
+        missing_sale = dg_sale and extra.get("historical_sale_amount_missing") is True
         if event_type == "CANCEL" and offset.event_no in deferred and order.order_type == "DG":
-            kwargs["imported_commission"] = supplied_amounts[offset.event_no]
+            kwargs["imported_commission"] = supplied_amounts.get(offset.event_no, Decimal("0"))
         finalize_sale_cancel = event_type == "CANCEL" and (amount == 0 or finalized)
         if finalize_sale_cancel and (offset.id != latest_sales.get(order.id) or order.status != "COMPLETED"):
             raise Validation("售出取消必须关联当前售出事件", details=details)
-        added, _ = post_event(session, order.id, event_type=event_type, amount=amount,
-                              portion=portion, pool_id=pool.id if pool is not None else None, sale_mode=sale_mode,
+        added, _ = post_event(session, order.id, event_type=event_type,
+                              amount=None if missing_sale else amount, portion=portion, pool_id=pool.id if pool is not None else None, sale_mode=sale_mode,
                               offset_event_id=offset.id if offset is not None else None,
                               historical_import=True, historical_cashflows_supplied=defer_flow,
                               finalize_sale_cancel=finalize_sale_cancel, **kwargs)
@@ -200,14 +193,10 @@ def import_events(
     if not user.has(PERM_ORDER_EVENT_POST):
         raise PermissionDenied("当前角色无权登记订单操作")
     rows = detail_records(tables, records, actions, section="events", label="操作明细")
-    supplied_amounts = defaultdict(Decimal)
+    supplied_amounts = {}
     if include_cashflows:
-        for sheet, row_number, row in detail_records(tables, records, actions, section="cashflows", label="资金明细"):
-            if row.get("来源类型", "").strip().upper() == "ORDER_EVENT":
-                try:
-                    supplied_amounts[row.get("来源编号", "").strip().upper()] += to_money(row.get("金额", ""))
-                except ValueError as exc:
-                    raise Validation("资金明细金额无效", details={"sheet": sheet, "row": row_number}) from exc
+        flows = detail_records(tables, records, actions, section="cashflows", label="资金明细")
+        supplied_amounts = event_cashflow_totals(rows, flows)
     for sheet, row_number, row in rows:
         sequence = row.get("事件顺序", "").strip()
         if sequence and not sequence.isdigit():

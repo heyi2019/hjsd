@@ -33,7 +33,7 @@ def detail_reference_values(
         labels = merge_static_value_labels(labels)
     names = user_name_map(session)
     result = {}
-    for order, detail, profile in iter_order_export_details(session, orders, user):
+    for order, detail, profile in iter_order_export_details(session, orders, user, names):
         values = _order_detail_export_fields(detail, labels, names, profile)
         result[order.order_no] = {label: values.get(key) for key, label, _ in ORDER_DETAIL_EXPORT_COLUMNS}
     return result

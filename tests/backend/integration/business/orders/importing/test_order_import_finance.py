@@ -1561,3 +1561,138 @@ def test_main_finance_service_failure_rolls_back_every_record_and_retries(seeded
     assert retry.status_code == 200, retry.text
     assert retry.json()["created"] == 1 and retry.json()["inventories_created"] == 1
     assert retry.json()["cashflows_created"] == 4 and retry.json()["rebates_created"] == 1
+
+
+@pytest.mark.parametrize(("change", "message"), [
+    ("buy_amount", "金额"), ("sell_amount", "金额"), ("buy_date", "日期"), ("sell_date", "日期"),
+    ("buy_pool", "账户"), ("sell_pool", "账户"), ("split_amount", "金额"), ("split_no_origin", "账户"),
+    ("split_refund", "账户"), ("excess_refund", "金额"), ("split", None), ("refund_other_pool", None),
+])
+def test_trade_cashflows_must_match_before_import_and_refund(seeded_client, seeded_db, headers, change, message):
+    """全款买卖逐笔核日期、按事件核合计，跨账户拆分后有实际退款须先核对原交易。"""
+    from decimal import Decimal
+    from sqlalchemy import select
+    from app.domain.foundation import Pool
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
+
+    pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
+    other = Pool(code="split-import", name="拆分收支", created_by="pytest", updated_by="pytest")
+    seeded_db.add(other)
+    seeded_db.commit()
+    book = Workbook()
+    book.active.title = "主订单信息"
+    book.active.append(["订单号", "入库时间", "业务类型"])
+    book.active.append(["TH0980", "2026-10-17", "提号"])
+    events = book.create_sheet("操作明细")
+    events.append(["订单号", "事件号", "动作", "动作时间", "金额", "金额归属", "资金账户编码", "退款关联事件号", "原因"])
+    buy, sale, refund = [f"TH0980-EV-{kind}-01" for kind in ("BUY", "SELL", "CANCEL")]
+    events.append(["TH0980", buy, "买入", "2026-10-17", "80", "本金", pool.code])
+    events.append(["TH0980", sale, "售出", "2026-10-18", "100", "总额", pool.code])
+    flows = book.create_sheet("资金明细")
+    flows.append(["订单号", "流水号", "业务类别编码", "方向", "金额", "时间", "资金账户编码", "核算属性", "来源类型", "来源编号"])
+    flows.append(["TH0980", "ZC07890", "BUY", "支出", "80", "2026-10-17", pool.code, "TH_DIRECT_COST", "ORDER_EVENT", buy])
+    flows.append(["TH0980", "SR07890", "SELL", "收入", "100", "2026-10-18", pool.code, "TH_REVENUE", "ORDER_EVENT", sale])
+    if change.startswith("split"):
+        flows["E3"] = "60"
+        flows.append(["TH0980", "SR07891", "SELL", "收入", "39" if change == "split_amount" else "40",
+                      "2026-10-18", other.code, "TH_REVENUE", "ORDER_EVENT", sale])
+    if change in {"buy_amount", "sell_amount", "excess_refund"}:
+        flows["E2" if change == "buy_amount" else "E3"] = "1"
+    if change in {"buy_date", "sell_date"}:
+        flows["F2" if change == "buy_date" else "F3"] = "2026-09-30"
+    if change in {"buy_pool", "sell_pool", "split_no_origin"}:
+        flows["G2" if change == "buy_pool" else "G3"] = other.code
+    if change in {"split_refund", "excess_refund", "refund_other_pool"}:
+        events.append(["TH0980", refund, "取消", "2026-10-19", "100", "总额", other.code, sale, "取消售出"])
+        flows.append(["TH0980", "ZC07891", "CANCEL", "支出", "100", "2026-10-19", other.code, "REFUND", "ORDER_EVENT", refund])
+    output = BytesIO()
+    book.save(output)
+    files = {"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}
+    data = {"existing": "skip", "sections": ["events", "cashflows"]}
+    preview = seeded_client.post("/api/order-imports/preview", headers=headers, data=data, files=files)
+    assert preview.status_code == 200, preview.text
+    result = seeded_client.post("/api/order-imports/execute", headers=headers, data=data, files=files)
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "TH0980"))
+    if message:
+        assert any(error["sheet"] == "资金明细" and error["row"] >= 2 and message in error["message"]
+                   for error in preview.json()["detail_errors"]), preview.text
+        assert result.status_code == 422, result.text
+        assert order is None
+        assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_id.in_([buy, sale, refund]))) is None
+        return
+    assert not preview.json()["detail_errors"]
+    assert result.status_code == 200, result.text
+    actual = seeded_db.scalars(select(Cashflow).where(Cashflow.order_id == order.id)).all()
+    assert len(actual) == 3 and {flow.pool_id for flow in actual} == {pool.id, other.id}
+    assert sum(flow.amount for flow in actual if flow.direction == "IN") == Decimal("100")
+    assert order.status == ("ACTIVE" if change == "refund_other_pool" else "COMPLETED")
+
+
+@pytest.mark.parametrize(("price", "commission", "posting", "expected"), [
+    ("", 30, ",,,,,", 30),
+    ("", 0, ",,,,,", 0),
+    ("1000", 0, "2,2026-10-04,,,,", 2),
+    ("1000", 0, ",,3,2026-10-04,,", -3),
+    ("1000", 0, ",,,,5,2026-10-04", 5),
+    pytest.param("", 0, ",,,,,", None, id="missing-sale-evidence"),
+    pytest.param("1000", 0, "2,2026-10-04,,,,", None, id="unrelated-manual-receipt"),
+])
+def test_imported_consignment_return_without_price_or_commission_can_exit(
+    seeded_client, seeded_db, headers, price, commission, posting, expected,
+):
+    """历史代挂可缺成交价、佣金可为零。回库下架只按实际佣金核对，其他收支独立结转。"""
+    from datetime import date
+    from decimal import Decimal
+    from uuid import uuid4
+
+    from sqlalchemy import select
+
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import Order
+    from app.operations.reports.profit import order_profit_detail
+    from app.settings.field_definitions.pools import create_pool
+
+    pool = create_pool(seeded_db, name="历史代挂下架", actor="pytest")
+    seeded_db.commit()
+    content = (
+        "库存编号,订单号,业务模式,业务类型,入库操作人,入库时间,回收价,提号价,售卖时间,售卖操作人,售出金额,库存状态,代挂利润,收入,收入时间,支出,支出时间,卖号返点,卖号返点时间\n"
+        f"KU_00985,DG0985,分销,代挂,admin,2026-10-01,,,2026-10-03,admin,{price},已售,{commission},{posting}\n"
+    ).encode()
+    imported = seeded_client.post("/api/order-imports/execute", headers=headers, data={"pool_id": pool.id, "existing": "skip"},
+                                  files={"file": ("历史代挂.csv", content, "text/csv")})
+    assert imported.status_code == 200, imported.text
+    order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0985"))
+    details = seeded_client.get(f"/api/orders/{order.id}", headers=headers)
+    sale = next(row for row in details.json()["events"] if row["event_type"] == "SELL")
+    assert Decimal(sale["cancellable_amount"]) == commission
+    flow_query = select(Cashflow.id, Cashflow.amount).where(Cashflow.order_id == order.id).order_by(Cashflow.id)
+    original_flows = seeded_db.execute(flow_query).all()
+    cancelled = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"event_type": "CANCEL", "amount": "0", "occurred_on": "2026-10-05", "offset_event_id": sale["id"],
+              "reason": "退货回库", "finalize_sale_cancel": True})
+    assert cancelled.status_code == 201, cancelled.text
+    if expected is None:
+        from app.domain.foundation import AuditLog
+
+        batch = seeded_db.get(AuditLog, imported.json()["batch_id"])
+        rows = batch.after_json["created_rows"]
+        missing = "cashflow" if price else "order_events"
+        batch.after_json = {**batch.after_json, "created_rows": {**rows, missing: []}}
+        seeded_db.commit()
+    offsale = seeded_client.post(f"/api/orders/{order.id}/inventory-offsale",
+        headers={**headers, "Idempotency-Key": uuid4().hex},
+        json={"reason": "结束代挂", "occurred_on": "2026-11-02", "unlisted_at": "2026-11-02T12:00"})
+    seeded_db.expire_all()
+    account = seeded_db.get(Account, order.account_id)
+    assert seeded_db.execute(flow_query).all() == original_flows
+    rows = order_profit_detail(seeded_db, from_date=date(2026, 11, 2), to_date=date(2026, 11, 2))["items"]
+    if expected is None:
+        assert offsale.status_code == 422, offsale.text
+        assert (order.status, account.status, account.inventory_status) == ("ACTIVE", "WAITING", "IN_STOCK")
+        assert rows == []
+        return
+    assert offsale.status_code == 200, offsale.text
+    assert (order.status, account.status, account.inventory_status) == ("CANCELLED", "VOID", "OUT_OF_STOCK")
+    assert [(row["order_id"], row["net_profit"]) for row in rows] == [(order.id, expected)]

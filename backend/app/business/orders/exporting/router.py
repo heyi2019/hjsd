@@ -23,6 +23,7 @@ from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, fi
 from app.business.orders.querying.queries import list_orders as orders_list_orders
 from app.business.orders.querying.query_params import order_list_filters
 from .ledger_rows import prepare_ledger_export_rows
+from app.business.orders.router_outputs.output_labels import _form_responsible_label
 from app.business.orders.router_outputs.list_payload import order_list_payload
 from app.business.shared.customer_display import format_order_customers
 from .columns import ORDER_DETAIL_EXPORT_COLUMNS
@@ -56,7 +57,9 @@ def export_orders_csv(
     if mode == "full":
         value_labels = {**list_labels.get_value_labels(db, "LEDGER"), **_detail_value_labels(db)}
         names = user_name_map(db)
-        for row, (order, detail, profile) in zip(rows, iter_order_export_details(db, orders, _user), strict=True):
+        for row, (order, detail, profile) in zip(rows, iter_order_export_details(db, orders, _user, names), strict=True):
+            if row.get("inventory_operator"):
+                row["inventory_operator"] = _form_responsible_label(order.form_extra, names, None)
             row.update(_order_detail_export_fields(detail, value_labels, names, profile))
     prepare_ledger_export_rows(rows)
     if mode == "visible":

@@ -1,6 +1,7 @@
 """订单导出与回流核对共用的字典和关联资料查询。"""
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterator, Sequence
 from typing import Any
 
@@ -8,7 +9,8 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
-from app.business.orders.router_outputs.detail import _order_details_output
+from app.business.orders.router_outputs.detail import _assemble_order_detail
+from app.business.orders.router_outputs.detail_preload import load_detail_batch
 from app.domain.foundation import Pool
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
@@ -51,14 +53,17 @@ _DETAIL_BATCH_SIZE = 500
 
 
 def iter_order_export_details(
-    db: Session, orders: Sequence[Order], user: CurrentUser,
+    db: Session, orders: Sequence[Order], user: CurrentUser, operator_names: dict[int, str],
 ) -> Iterator[tuple[Order, dict[str, Any], dict[str, object] | None]]:
     """分批加载详情和账号资料，供导出与回流核对共用。"""
     for start in range(0, len(orders), _DETAIL_BATCH_SIZE):
         batch = orders[start:start + _DETAIL_BATCH_SIZE]
-        details = _order_details_output(db, batch, user)
+        data = load_detail_batch(db, batch, user)
+        # 订单详情默认用显示名。回流文件要按事件及每笔流水各自的员工 ID 消除重名。
+        data.operator_names = operator_names
         profiles = _account_export_profiles(db, batch)
-        for order, detail in zip(batch, details, strict=True):
+        for order in batch:
+            detail = _assemble_order_detail(order, user, data)
             yield order, detail.model_dump(mode="json"), profiles.get(order.account_id)
 
 
@@ -66,9 +71,12 @@ def _pool_name_map(db: Session) -> dict[int, str]:
     return {pool.id: pool.name for pool in db.scalars(select(Pool)).all()}
 
 
-def user_name_map(db: Session) -> dict[int, str]:
-    """全量用户 {id: 显示名}：用户量级很小，导出时一次取回翻经办人字段。"""
+def user_name_map(db: Session, *, disambiguate: bool = True) -> dict[int, str]:
+    """历史停用员工仍占用姓名，不能把旧单的经办人归到在职同名者。"""
+    users = db.execute(select(User.id, User.display_name, User.username)).all()
+    counts = Counter(user.display_name for user in users)
     return {
-        user.id: user.display_name or user.username
-        for user in db.scalars(select(User)).all()
+        user.id: f"{user.display_name}（{user.username}）"
+        if disambiguate and user.display_name and counts[user.display_name] > 1 else user.display_name or user.username
+        for user in users
     }

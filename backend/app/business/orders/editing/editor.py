@@ -6,6 +6,7 @@ import json
 from decimal import Decimal
 
 from app.business.orders.event_processing.delivery_validation import validate_edited_delivery_dates
+from app.business.shared.listing_state import require_unlisted_inventory, validate_edited_listing_times
 from app.business.shared.recovered_sale import reconcile_resale
 from sqlalchemy import select
 from app.business.orders.inventory_dates import inventory_events, validate_inventory_dates
@@ -126,12 +127,24 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
     apply_event_edits(db, event_changes, user.username)
     if system_offsale_change is not None:
         apply_system_offsale_time_change(db, order, system_offsale_change, user.username)
+    changed_listings = {
+        c.event.id for c in event_changes if c.event.event_type == "OPERATE"
+        and (c.event.form_extra or {}).get("operation_type") in {"CONSIGNMENT", "UNLIST"}
+        and (c.item.occurred_at is not None or c.item.form_extra is not None)
+    }
+    if system_offsale_change:
+        changed_listings.update(event.id for event in system_offsale_change.linked_events)
+    validate_edited_listing_times(db, order_id, changed_listings)
     apply_operation_event_creates(db, order_id, payload.new_events, user.username, user)
     if payload.cashflows:
         db.flush()
+    was_in_stock = account.status == "WAITING"
     cost_delta += apply_cashflow_edits(db, account.id, order, payload.cashflows, user, shifted_days, checked_flows=checked_flows,
                                        previous_amounts=previous_amounts)
-    if (system_offsale_change is not None or shifted_days or any(item.occurred_at is not None for item in payload.cashflows)
+    retired = was_in_stock and account.status == "VOID"
+    if retired:
+        require_unlisted_inventory(db, order_id)
+    if (retired or system_offsale_change is not None or shifted_days or any(item.occurred_at is not None for item in payload.cashflows)
             or any(c.item.occurred_at is not None and c.event.event_type in {"BUY", "SELL", "CANCEL", "DELIVER"}
                    for c in event_changes)):
         validate_edited_installment_dates(db, order_id)

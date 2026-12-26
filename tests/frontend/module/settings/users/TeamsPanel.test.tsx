@@ -60,6 +60,16 @@ describe("TeamsPanel：团队管理", () => {
     expect(screen.getByText("团队说明", { selector: "label" })).toBeVisible();
   });
 
+  it("手机编辑团队使用自适应底部弹窗并保留团队资料", async () => {
+    const base = window.matchMedia("");
+    vi.mocked(window.matchMedia).mockImplementation(query => ({ ...base, media: query, matches: query.includes("max-width: 640px") }));
+    renderLight(<TeamsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑" }));
+    const dialog = await screen.findByRole("dialog", { name: "编辑团队" });
+    expect(within(dialog).getByDisplayValue("核心团队")).toBeVisible();
+    expect(dialog.closest(".ant-modal-wrap")).toHaveClass("h5-modal-sheet", "h5-sheet-adaptive");
+  });
+
   it("新增团队提交表单并写回", async () => {
     let finish!: (value: { data: object }) => void;
     const pending = new Promise<{ data: object }>((resolve) => { finish = resolve; });

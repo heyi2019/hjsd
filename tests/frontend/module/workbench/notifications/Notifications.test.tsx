@@ -64,6 +64,23 @@ describe("工作台消息", () => {
     clearOptionSetsCache();
   });
 
+  it("手机库存提醒使用自适应弹窗，关闭后仍可查看原消息", async () => {
+    const base = window.matchMedia("");
+    vi.mocked(window.matchMedia).mockImplementation(query => ({ ...base, media: query, matches: query.includes("max-width: 640px") }));
+    vi.mocked(notificationsApi.list).mockResolvedValue({ items: [{
+      id: 8, notification_type: "INVENTORY_AGING", title: "库存提醒", message: "库存已超过七天",
+      entity_type: "account", entity_id: "8", read_at: "2026-11-21",
+    }], next_cursor: null });
+    renderLight(<Notifications mobile />, { user: "admin" });
+    const entry = await screen.findByRole("button", { name: /库存已超过七天/ });
+    fireEvent.click(entry);
+    const dialog = await screen.findByRole("dialog", { name: "库存提醒" });
+    expect(dialog.closest(".ant-modal-wrap")).toHaveClass("h5-modal-sheet", "h5-sheet-adaptive");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(entry).toBeVisible();
+  });
+
 it("库存提醒在列表与详情显示游戏名称并保留未知编码", async () => {
     vi.mocked(gameTypesApi.list).mockResolvedValue([{ id: 1, value: "game_01", name: "王者荣耀", sort_order: 1, is_active: true, is_default: true }]);
     vi.mocked(notificationsApi.list).mockResolvedValue({ items: [

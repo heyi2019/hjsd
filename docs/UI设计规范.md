@@ -163,7 +163,7 @@
 | H5 | 确认居中，简易操作从底部弹出，常规登记使用全屏表单，详情与工具使用全屏功能窗口。沿用安全区、软键盘避让与右滑关闭。 | [手机模板](../frontend/H5/shared/ui/modals/H5Modal.ts)、[手机布局](../frontend/H5/shared/ui/modals/H5Modal.css)、[手机浮层](../frontend/H5/shared/ui/H5Overlay.css) |
 | Shared | 端别判断沿用 §0.2。共用表单实例、权限、字段定义、校验、提交、错误与草稿判断。跨端不能复制写入路径。登记表单手动修改后退出须确认放弃，建单沿用原有草稿比对。 | [登记表单](../frontend/src/shared/ui/modals/BusinessRegistrationForm.tsx)、[放弃确认](../frontend/src/shared/ui/modals/useModalDiscard.tsx) |
 
-**自适应底部弹窗**　[公共弹窗](../frontend/src/shared/ui/modals/BusinessActionModal.tsx)和基于它的登记表单通过 `h5Sheet="adaptive"` 启用。短表单贴底，高度随字段、提示和校验结果变化。内容较多时最高铺满可视区域，超出后只滚动正文。软键盘弹出时以键盘上方的可用高度为准。普通 `h5Sheet` 保留顶部间距，后台指定全屏时优先使用全屏。
+**自适应弹窗**　[公共弹窗](../frontend/src/shared/ui/modals/BusinessActionModal.tsx)和基于它的登记表单通过 `h5Sheet="adaptive"` 启用。按悬浮宽度试排，弹窗高度低于可视区域三分之一时居中悬浮，达到三分之一时贴底。高度随字段、提示和校验结果变化。内容较多时最高铺满可视区域，超出后只滚动正文。软键盘弹出时以键盘上方的可用高度为准。普通 `h5Sheet` 保留顶部间距，后台指定全屏时优先使用全屏。
 
 **配置路径**　设置 → 配置中心 → 表单字段，选择表单后进入「通用配置」「PC 布局」或「H5 布局」。通用配置负责字段、校验和原有板块默认值。PC 选初始宽度和每行最多 1～4 列，H5 选全屏或底部弹出及每行最多 1～2 列，容器不足时降列。两端可单独调整补充板块的末尾顺序、默认折叠和板块内自定义字段顺序。固定业务分区、专用明细、凭证及依赖字段的先后关系由业务组件维护。恢复默认后须保存当前端。
 

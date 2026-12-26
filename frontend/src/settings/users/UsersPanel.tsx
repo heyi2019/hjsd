@@ -248,7 +248,7 @@ export function UsersPanel() {
     </BusinessRegistrationForm></div>
     {handover && loaded && admin && can("user.status") && <UserHandoverModal key={handover.user.id} {...handover}
       employees={loaded.rows} teams={loaded.teamById} mobile={mobile} close={() => setHandover(null)} reload={reload} />}
-    <BusinessRegistrationModal title={`编辑用户：${editing?.display_name ?? ""}`} wrapClassName={mobile ? "user-edit-modal" : "user-edit-modal settings-overlay"} fieldCount={admin ? 6 : 1} open={Boolean(editing) && can("user.update")} onCancel={() => { if (!editAction.isPending()) setEditing(null); }} onOk={() => editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} destroyOnHidden
+    <BusinessRegistrationModal h5Sheet="adaptive" title={`编辑用户：${editing?.display_name ?? ""}`} wrapClassName={mobile ? "user-edit-modal" : "user-edit-modal settings-overlay"} fieldCount={admin ? 6 : 1} open={Boolean(editing) && can("user.update")} onCancel={() => { if (!editAction.isPending()) setEditing(null); }} onOk={() => editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} destroyOnHidden
       desktopPresentation={{ icon: <UserOutlined aria-hidden /> }}
       afterOpenChange={visible => { if (visible && !mobile) editForm.focusField("display_name"); }}
       formProps={{

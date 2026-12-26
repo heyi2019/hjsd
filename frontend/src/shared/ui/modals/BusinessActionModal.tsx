@@ -1,3 +1,4 @@
+import { useH5AdaptiveSheet } from "@h5/shared/hooks/useH5AdaptiveSheet";
 import { focusFirstModalField } from "./focusFirstModalField";
 import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
 import { H5CreateContext, H5FormCardsContext } from "./BusinessRegistrationForm";
@@ -119,6 +120,7 @@ export function BusinessActionModal({
 
   const restoreFocus = useOverlayFocusReturn(Boolean(open));
   const contentRoot = useRef<HTMLDivElement | null>(null);
+  useH5AdaptiveSheet(contentRoot, !!open && mergedWrapClassName.includes("h5-sheet-adaptive"));
   const resetLayout = useCallback((content: HTMLDivElement | null) => {
     const modal = content?.closest<HTMLElement>(".ant-modal");
     if (!modal) return;

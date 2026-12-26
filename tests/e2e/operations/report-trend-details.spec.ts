@@ -78,7 +78,17 @@ for (const width of [390]) {
     const buyerList = page.getByRole("dialog", { name: /成交买家$/ });
     await expect.poll(() => buyerList.evaluate(el => {
       const rect = el.getBoundingClientRect();
-      return rect.top > 100 && Math.abs(rect.bottom - innerHeight) <= 1;
+      return rect.height * 3 < innerHeight && Math.abs(rect.top + rect.bottom - innerHeight) <= 1;
+    }), { timeout: 3000 }).toBe(true);
+    const threshold = await buyerList.evaluate(el => el.offsetHeight * 3);
+    await page.setViewportSize({ width, height: threshold });
+    await expect.poll(() => buyerList.evaluate(el =>
+      Math.abs(el.getBoundingClientRect().bottom - innerHeight) <= 1
+    )).toBe(true);
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => buyerList.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return Math.abs(rect.top + rect.bottom - innerHeight) <= 1;
     }), { timeout: 3000 }).toBe(true);
     await expect(buyerList.locator(".ant-pagination")).toHaveCount(0);
     const orders = page.waitForRequest(r => r.url().includes("customer_id=7"));

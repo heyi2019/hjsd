@@ -30,7 +30,7 @@ export function CommissionRankingOrdersModal({ person, from, to, teamId, teamNam
   const title = person.name + " · 已确认分润订单";
   const period = from && from === to ? from : from || to ? `${from ?? "最早"} 至 ${to ?? "今天"}` : "全部期间";
   const team = teamId == null ? "全部团队" : teamName ?? `团队 ${teamId}`;
-  return <><BusinessActionModal open={!showOrder}
+  return <><BusinessActionModal h5Sheet="adaptive" open={!showOrder}
     wrapClassName={mobile ? "h5-analysis-detail h5-performance-detail" : undefined}
     title={mobile ? <H5AnalysisTitle kind="commission" title={title} /> : title}
     onCancel={onClose} footer={null} width={680}>
@@ -38,7 +38,7 @@ export function CommissionRankingOrdersModal({ person, from, to, teamId, teamNam
       : <p aria-label="查询范围">{period}{" · "}{team}</p>}
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     {!mobile && data && <p>共 {data.total.order_count} 单　个人分润合计 <MoneyText value={data.total.profit_base} strong /></p>}
-    <DataTable<CommissionOrderGroup> rowKey="order_id" rows={data?.order_groups ?? []} loading={loading || correcting} loadFailed={!!error}
+    <DataTable<CommissionOrderGroup> h5HideSinglePage rowKey="order_id" rows={data?.order_groups ?? []} loading={loading || correcting} loadFailed={!!error}
       controlledPaging page={page} pageSize={size} total={data?.total.order_count ?? 0}
       onPageChange={(next, nextSize) => { setPage(nextSize === size ? next : 1); setSize(nextSize); }}
       h5Summary={["order_no", "profit_base"]} emptyText="当前范围没有已确认分润订单" columns={[

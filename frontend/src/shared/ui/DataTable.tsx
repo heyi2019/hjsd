@@ -52,6 +52,7 @@ function DataTableView<T>(props: {
   columns: ColumnsType<T>;
   /** 手机上直接展示的字段，其他可见字段可逐行展开。 */
   h5Summary?: readonly string[];
+  h5HideSinglePage?: boolean;
   showH5NoColumns?: boolean;
   /** 手机端随其他字段一并展开的业务详情，共用一个箭头。 */
   h5Details?: (row: T) => ReactNode;
@@ -240,7 +241,8 @@ function DataTableView<T>(props: {
           // 有数据时横向滚动为默认标准；空数据不启用滚动容器，避免 antd 空态被固定高度或
           // max-content 撑高。调用方传 scroll 仍只对有数据的表格生效。
           scroll={tableScroll}
-          pagination={mobile && pagination !== false ? h5PaginationOptions(loading || pagination.disabled, pagination) : pagination}
+          pagination={mobile && pagination !== false ? h5PaginationOptions(loading || pagination.disabled,
+            props.h5HideSinglePage ? { ...pagination, hideOnSinglePage: true } : pagination) : pagination}
           locale={{ emptyText: tableState }}
         />
       </div>

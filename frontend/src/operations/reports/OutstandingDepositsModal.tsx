@@ -48,12 +48,12 @@ export function OutstandingDepositsModal({ onClose, onChanged }: { onClose: () =
     outstanding_only: true, by_amount: true, limit: size, offset: (page - 1) * size,
   }), [page, size]);
   const correcting = usePageCorrection(page, size, data?.total, setPage, { includeMobile: true });
-  return <><BusinessActionModal open={!showOrder && !showFlow} wrapClassName={mobile ? "h5-analysis-detail h5-held-detail" : undefined}
+  return <><BusinessActionModal h5Sheet="adaptive" open={!showOrder && !showFlow} wrapClassName={mobile ? "h5-analysis-detail h5-held-detail" : undefined}
     title={mobile ? <H5AnalysisTitle kind="held" title="今日在押明细" /> : "今日在押明细"} onCancel={onClose} footer={null} width={760}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     {data?.totals && (mobile ? <H5HeldSummary amount={data.totals.held} /> :
       <p>在押合计 <MoneyText value={data.totals.held} strong /></p>)}
-    <DataTable<Deposit> columns={columns} rows={data?.items ?? []} rowKey="id" loading={loading || correcting} loadFailed={!!error}
+    <DataTable<Deposit> h5HideSinglePage columns={columns} rows={data?.items ?? []} rowKey="id" loading={loading || correcting} loadFailed={!!error}
       className="h5-paired-records" h5Summary={["flow_no", "held_as_of_today", "party", "paid_on"]} emptyText="当前无在押余额"
       controlledPaging page={page} pageSize={size} total={data?.total ?? 0}
       onPageChange={(next, nextSize) => { setSize(nextSize); setPage(nextSize === size ? next : 1); }} />

@@ -58,7 +58,7 @@ export function PerformanceOrdersModal({ selection, period, teamId, onClose, onC
   } else {
     columns.push({ key: "reason", title: "原因", dataIndex: "reason" });
   }
-  return <><BusinessActionModal open={!showOrder}
+  return <><BusinessActionModal h5Sheet="adaptive" open={!showOrder}
     wrapClassName={mobile ? "h5-analysis-detail h5-performance-detail" : undefined}
     title={mobile
       ? <H5AnalysisTitle kind={personal ? "performance" : view} title={selection.title} period={month || undefined} />
@@ -68,7 +68,7 @@ export function PerformanceOrdersModal({ selection, period, teamId, onClose, onC
     {personal && <div hidden={!!month || !data || !!error}>
       <MonthlyAmountTrend title="个人月度业绩" permission="report.performance.read" months={data?.months ?? []} inspect={value => { setMonthPage(1); setMonth(value); }} />
     </div>}
-    <DataTable<PerformanceOrder> rows={data?.items ?? []} columns={columns} rowKey="order_id"
+    <DataTable<PerformanceOrder> h5HideSinglePage rows={data?.items ?? []} columns={columns} rowKey="order_id"
       h5Summary={columns.map(column => String(column.key))} loading={loading || correcting} loadFailed={!!error}
       controlledPaging page={page} pageSize={size} total={data?.total ?? 0}
       onPageChange={(next, nextSize) => { setSize(nextSize); setPage(size === nextSize ? next : 1); }}

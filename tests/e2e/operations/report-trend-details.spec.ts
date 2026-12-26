@@ -76,16 +76,38 @@ for (const width of [390]) {
     await expect(dialog).toContainText("受限客户");
     await expect(dialog.getByRole("button", { name: "1", exact: true })).toHaveCount(0);
     const buyerList = page.getByRole("dialog", { name: /成交买家$/ });
+    await expect.poll(() => buyerList.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.top > 100 && Math.abs(rect.bottom - innerHeight) <= 1;
+    }), { timeout: 3000 }).toBe(true);
+    await expect(buyerList.locator(".ant-pagination")).toHaveCount(0);
     const orders = page.waitForRequest(r => r.url().includes("customer_id=7"));
     const entry = buyerList.getByRole("button", { name: "3", exact: true });
     await entry.click();
     expect(new URL((await orders).url()).searchParams.get("from")).toBe(from);
     const orderList = page.getByRole("dialog", { name: "按月买家 · 期内订单" });
     await expect(orderList).toContainText("HS0077");
+    await expect(orderList.locator(".ant-pagination")).toHaveCount(0);
     await orderList.locator(".ant-modal-close").click();
     await expect(entry).toBeFocused();
     await buyerList.locator(".ant-modal-close").click();
     await expect(buyers).toContainText(month);
+    await page.route("**/api/reports/customer-buyers?*", route => route.fulfill({ json:
+      Array.from({ length: 21 }, (_, index) => ({
+        customer_id: index + 1, name: "分页买家" + (index + 1), count: 1,
+      })),
+    }));
+    await page.reload();
+    await tab("业务分析");
+    await tab("客户分析");
+    await buyers.getByRole("button", { name: "查看买家名单" }).click();
+    await expect(buyerList).toContainText("分页买家20");
+    await expect.poll(() => buyerList.locator(".ant-modal-body").evaluate(el =>
+      el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY === "auto")).toBe(true);
+    await buyerList.getByRole("button", { name: "下一页" }).click();
+    await expect(buyerList).toContainText("分页买家21");
+    await expect(buyerList.locator(".ant-pagination")).toBeVisible();
+    await buyerList.locator(".ant-modal-close").click();
     emptyMetrics = true;
     await page.reload();
     await tab("经营损益");

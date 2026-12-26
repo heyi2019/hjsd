@@ -55,12 +55,12 @@ export function CustomerBuyersModal({ group, period, onClose, onChanged }: {
         });
       }}>{count}{mobile && <RightOutlined aria-hidden />}</PermissionButton>;
   };
-  return <><BusinessActionModal open={!showOrders} afterOpenChange={restoreBuyer}
+  return <><BusinessActionModal h5Sheet="adaptive" open={!showOrders} afterOpenChange={restoreBuyer}
     wrapClassName={mobile ? "h5-analysis-detail h5-analysis-detail--buyers" : undefined}
     title={mobile ? <H5AnalysisTitle kind="buyers" title={isBuyerList ? group : title} period={isBuyerList ? periodLabel : undefined} /> : title}
     onCancel={onClose} footer={null} width={680}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
-    <div ref={list}><DataTable<CustomerBuyer & { key: number }> rows={rows.slice((page - 1) * pageSize, page * pageSize)} rowKey="key" controlledPaging page={page} pageSize={pageSize} total={rows.length} onPageChange={onPageChange} loading={loading} loadFailed={!!error}
+    <div ref={list}><DataTable<CustomerBuyer & { key: number }> h5HideSinglePage rows={rows.slice((page - 1) * pageSize, page * pageSize)} rowKey="key" controlledPaging page={page} pageSize={pageSize} total={rows.length} onPageChange={onPageChange} loading={loading} loadFailed={!!error}
       h5Summary={["name", "customer_no", "count"]} columns={[
         { title: mobile ? <H5BuyerLabel /> : "买家", key: "name", dataIndex: "name", render: name => name ?? "受限客户" },
         { title: "客户编号", key: "customer_no", dataIndex: "customer_no", render: number => number ?? "—" },

@@ -105,7 +105,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   const sourceEntries = monthly && data ? Object.entries(data.by_source) : [];
   const sources = !filterSources && sourceEntries.length > 0 && sourceEntries.map(([key, amount]) =>
     <span key={key}>{CASHFLOW_CATEGORY_LABEL[key] ?? key} <MoneyText value={amount} />{!showMonthlySummary && "　"}</span>);
-  return <><BusinessActionModal open={!record || !can(permission)}
+  return <><BusinessActionModal h5Sheet="adaptive" open={!record || !can(permission)}
     wrapClassName={showPeriodSummary ? `h5-report-detail${expense ? " h5-report-detail--expense" : studioIncome ? " h5-report-detail--studio-income" : ""}`
       : analysisKind ? `h5-analysis-detail h5-analysis-detail--${analysisLayout}` : undefined}
     title={showPeriodSummary ? <H5DetailTitle>{heading}</H5DetailTitle>
@@ -133,7 +133,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
           {CASHFLOW_CATEGORY_LABEL[key] ?? key} <MoneyText value={amount} /></PermissionButton>)}
       </Space>{source !== null && <p>当前来源合计 <MoneyText value={data.by_source[source] ?? "0.00"} /></p>}</> :
       !showPeriodSummary && !showMonthlySummary && sources}</div>}
-    <DataTable<ReportDetailRow> columns={columns} rows={rows} rowKey={row => row.number} pageSize={20}
+    <DataTable<ReportDetailRow> h5HideSinglePage columns={columns} rows={rows} rowKey={row => row.number} pageSize={20}
       pagination={filterSources ? { current: Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize))), pageSize, total: rows.length,
         showSizeChanger: true, onChange: (next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); } } : undefined}
       className="h5-paired-records" h5Summary={cycle ? ["number", "days", "trade_date", "day"] :

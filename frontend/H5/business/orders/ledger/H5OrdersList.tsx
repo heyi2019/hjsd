@@ -52,16 +52,25 @@ export function H5OrdersList({ columns, error, onOpen, emptyText = "暂无业务
           <StatusTag status={allocation} label={ALLOCATION_STATUS_LABEL[allocation]} color={allocation === "allocated" ? "green" : "orange"} />
         </span>}
       </span>;
+      // 分期、分润等额外状态沿用多行摘要，避免占用金额位置。
+      const purchase = order.status === "ACTIVE" && (order.order_type === "HS" || order.order_type === "TH");
+      const compact = !secondaryStatus && (purchase || order.status === "COMPLETED");
+      const entryDate = purchase && visible.has("inventory_entry_at") ? order.inventory_entry_at?.slice(0, 10) : null;
+      const amounts = <H5OrderSummary order={order} visible={visible} compact={compact} />;
+      const showAmounts = purchase ? visible.has("cost_amount") : visible.has("sale_amount") || visible.has("profit_base");
       return <H5AccountCard key={order.id} className="orders-h5-row" game={game} icon={customIcon(games, order.account_game_type || game || undefined)} account={account}
         fallback="订单详情" loading={list.loading} onOpen={() => onOpen(order)} footer={footer}
         status={visible.has("status") && <StatusTag status={order.status} optionSet="ORDER_STATUS" />}
-        secondaryStatus={saleDate ? <>
+        secondaryStatus={compact ? (showAmounts && <span className="orders-h5-row__amounts">{amounts}</span>) : saleDate ? <>
           {secondaryStatus}
           <time className="orders-h5-row__sale-date" dateTime={saleDate} aria-label={`售出日期：${saleDate}`}>{saleDate}</time>
         </> : secondaryStatus}>
         <span className="h5-card-meta">
           {visible.has("order_no") && <span className="h5-card-number">{order.order_no}</span>}
-          <H5OrderSummary order={order} visible={visible} />
+          {compact ? <>
+            {entryDate && <span>入库 {entryDate}</span>}
+            {saleDate && <span>售出 <time dateTime={saleDate} aria-label={`售出日期：${saleDate}`}>{saleDate}</time></span>}
+          </> : amounts}
           {visible.has("customers") && order.order_type === "TH" && (order.supplier_linked === false ? <span>供货方待关联</span> : !order.counterparties?.length && order.supplier_name ? <span>{order.supplier_name}</span> : null)}
         </span>
       </H5AccountCard>;

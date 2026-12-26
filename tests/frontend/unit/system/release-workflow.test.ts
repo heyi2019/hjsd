@@ -70,7 +70,7 @@ describe("发布门禁与部署契约", () => {
     for (const [file, jobs] of [
       ["lint-gate.yml", ["lint"]],
       ["backend-gate.yml", ["backend-tests"]],
-      ["frontend-gate.yml", ["frontend-tests", "frontend-build", "browser-e2e"]],
+      ["frontend-gate.yml", ["frontend-tests", "browser-e2e"]],
     ] as const) {
       const gate = workflow(file);
       expect(gate.on.workflow_call?.inputs?.release_sha?.type).toBe("string");
@@ -84,6 +84,22 @@ describe("发布门禁与部署契约", () => {
         if (name !== "browser-e2e") expect(gate.jobs[name].if).toBeUndefined();
       }
     }
+    const frontend = workflow("frontend-gate.yml").jobs;
+    expect(frontend["frontend-build"]).toBeUndefined();
+    const steps = frontend["frontend-tests"].steps;
+    const run = steps.map((s: any) => s.run).join("\n");
+    expect(run.match(/npm ci/g)).toHaveLength(1);
+    expect(run).toContain("npm run check");
+    expect(run).toContain("npm run build");
+    expect(run).toContain("npm run test:changed -- --ci");
+    expect(run).not.toContain("release-workflow.test.ts");
+    const lint = workflow("lint-gate.yml").jobs.lint.steps;
+    expect(lint.some((s: any) => s.run === "python scripts/checks/static_gates.py")).toBe(true);
+    const backend = workflow("backend-gate.yml").jobs["backend-tests"].steps;
+    const standalone = backend.filter((s: any) => s.run?.includes("run_regression.py lint"));
+    expect(standalone).toHaveLength(1);
+    expect(standalone[0].if).toBe("${{ !inputs.release_sha }}");
+    expect(backend.some((s: any) => s.run?.includes("--with-rate-limit"))).toBe(true);
     {
       const gate = workflow("backend-gate.yml");
       expect(gate.on.workflow_dispatch.inputs.changed_paths.type).toBe("string");
@@ -141,3 +157,33 @@ describe("发布门禁与部署契约", () => {
   });
 
 });
+
+it("批次类型检查隔离测试全局声明，构建复查变更并保留独立生产检查", () => {
+  const cwd = mkdtempSync(path.join(os.tmpdir(), "release-types-"));
+  const script = path.join(root, "frontend/scripts/testing/typecheck.mjs");
+  const run = (stage: string, batch = true) => spawnSync(process.execPath, [script, stage], {
+    cwd, encoding: "utf8", env: { ...process.env, HEIJIN_UI_GUARD_DIR: batch ? cwd : undefined },
+  });
+  try {
+    const write = (name: string, text: string) => writeFileSync(path.join(cwd, name), text);
+    write("tsconfig.json", JSON.stringify({
+      compilerOptions: { noEmit: true, skipLibCheck: true, types: [], strict: true },
+      files: ["app.ts", "test.ts", "test-env.d.ts"],
+    }));
+    write("tsconfig.app.json", JSON.stringify({ extends: "./tsconfig.json", files: ["app.ts"] }));
+    write("test-env.d.ts", "declare const testOnly: number;");
+    write("app.ts", "export const price = 1;");
+    write("test.ts", "import {price} from './app'; const amount: number = price + testOnly;");
+    const first = run("check");
+    expect(first.status, first.stdout + first.stderr).toBe(0);
+    expect(run("build").status).toBe(0);
+    write("test.ts", "import {price} from './app'; const amount: string = price;");
+    expect(run("check").stdout).toContain("TS2322");
+    expect(run("build", false).status).toBe(0);
+    write("app.ts", "export const price = testOnly;");
+    expect(run("build").stdout).toContain("TS2304");
+    expect(run("build", false).stdout).toContain("TS2304");
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}, 30_000);

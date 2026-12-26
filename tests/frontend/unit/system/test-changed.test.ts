@@ -78,6 +78,18 @@ describe("前端变更选测", () => {
     }
   });
 
+  it("CI 选测保留发布契约，文档仍跑 quick，扩大到全量时不额外执行", async () => {
+    const contract = "tests/frontend/unit/system/release-workflow.test.ts";
+    for (const file of [contract, "backend/app/customers/shared/list_filters.py", "docs/example.md"]) {
+      const command = (await selected(file, "--ci")).split("将执行：").pop()!;
+      expect(command.split(contract)).toHaveLength(2);
+      if (file.startsWith("docs/")) expect(command).toContain("LoginPage.test.tsx");
+    }
+    const full = await selected("frontend/package.json", "--ci");
+    expect(full).toContain("npm run test:full:all");
+    expect(full).not.toContain(contract);
+  });
+
   it("纯后端逻辑跳过前端测试，接口契约变更回退全量", async () => {
     for (const args of [[], ["--ci"]]) {
       expect(await selected("backend/app/customers/shared/list_filters.py", ...args)).toContain("无需跑板块测试");

@@ -75,41 +75,53 @@ class Output:
             self.console.flush()
 
 
-def run_stages(commands, cache, env, fresh, check, passed):
+def run_stages(commands, cache, env, fresh, check, statuses, durations):
     """依赖先行，后端可与前端两项检查重叠，浏览器在两端都完成后启动。"""
+    statuses.update((title, '未执行') for title, _, _ in commands)
+    started = {}
     background = None
     parallel = env.get('HEIJIN_RELEASE_PARALLEL', '1') == '1'
     if parallel:
         scheduler = runpy.run_path(str(release.ROOT / 'scripts/ops/test-e2e-parallel.py'))
         parallel = scheduler['concurrent_shards'](2) == 2
 
+    def finish(title, status):
+        statuses[title] = status
+        durations[title] = time.monotonic() - started[title]
+
     def finish_backend():
         nonlocal background
         if background is None:
             return
         process, command = background
+        title = command[0]
         code = process.wait()
         release.finish_gate_output(process)
         background = None
         if code:
+            finish(title, '失败')
             raise subprocess.CalledProcessError(code, command[2])
         check()
-        passed.append(command)
+        finish(title, '通过')
 
     try:
         for command in commands:
             title, cwd, args = command
-            if title == '前端生产构建':
-                continue
             if title == '浏览器 E2E' or (background and background[0].poll() is not None):
                 finish_backend()
             if not fresh and cache.lookup(title, cwd, args):
+                statuses[title] = '复用通过'
+                durations[title] = 0
                 print(f'==> {title}（复用通过）')
                 continue
+            started[title] = time.monotonic()
+            statuses[title] = '运行中'
             check()
             cache.invalidate(title, cwd, args)
             print(f'==> {title}', flush=True)
             stage_env = env.copy()
+            if title in {'前端类型检查', '前端选测'}:
+                stage_env['HEIJIN_UI_GUARD_DIR'] = str(cache.run_dir)
             if title == '后端选测':
                 stage_env.update(PYTHONPATH=os.pathsep.join((str(release.ROOT / 'dependencies/python313-runtime'),
                                                             str(release.ROOT / 'backend'))),
@@ -120,12 +132,19 @@ def run_stages(commands, cache, env, fresh, check, passed):
                     continue
             release.run_serial_gate(cwd, args, stage_env)
             check()
-            passed.append(command)
+            finish(title, '通过')
         finish_backend()
+    except Exception:
+        if statuses[title] == '运行中':
+            finish(title, '失败')
+        raise
     finally:
         if background:
             release.stop_parallel_gates([background[0]])
             release.finish_gate_output(background[0])
+        for name, status in statuses.items():
+            if status == '运行中':
+                finish(name, '中断')
 
 
 def run(base: str, version: str, fresh: bool = False, preview: bool = False) -> None:
@@ -158,7 +177,8 @@ def run(base: str, version: str, fresh: bool = False, preview: bool = False) -> 
         reports.mkdir(parents=True, exist_ok=True)
         batch = Path(tempfile.mkdtemp(prefix='daily-', dir=reports))
         cache = module.GateCache(root, tree, version, plan, env, batch)
-        passed = []
+        commands = [cmd for cmd in release.gate_commands(plan, selection_dir=batch) if cmd[0] != '前端生产构建']
+        statuses, durations = {}, {}
         report, log = batch / 'release-test-report.md', batch / 'gate.log'
 
         def check():
@@ -170,17 +190,18 @@ def run(base: str, version: str, fresh: bool = False, preview: bool = False) -> 
             print(f'日常专项，基准: {base}；候选版本: {version}；提交: {tree}（临时树）')
             try:
                 started = time.monotonic()
-                run_stages(release.gate_commands(plan, selection_dir=batch), cache, env, fresh, check, passed)
+                run_stages(commands, cache, env, fresh, check, statuses, durations)
                 print(f'日常专项耗时：{time.monotonic() - started:.1f} 秒')
             finally:
                 check()
                 rows = ['# 日常专项检查（非发布包）', f'| ERP 版本 | `{version}` |', f'| 候选提交 | `{tree}` |',
                         f'| 工作区基准 | `{head}` |', f'| 阶段缓存计划 SHA256 | `{cache.context["plan"]}` |']
-                rows.extend(f'| {title} | 通过 |' for title, _, _ in passed)
+                rows.extend(release.stage_rows(statuses, durations))
                 report.write_text('\n'.join(rows) + '\n', encoding='utf-8')
                 print(f'日常专项报告：{report}', flush=True)
-                for title, cwd, args in passed:
-                    if title in module.CACHEABLE and not cache.record(title, cwd, args, report, log):
+                for title, cwd, args in commands:
+                    if (statuses[title] == '通过' and title in module.CACHEABLE
+                            and not cache.record(title, cwd, args, report, log)):
                         raise RuntimeError(f'{title} 已运行但证据未保存')
 
 

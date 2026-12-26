@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "build": "npm run guard && tsc -p tsconfig.app.json && vite build",
-    "check": "npm run guard && tsc",
+    "build": "npm run guard && node scripts/testing/typecheck.mjs build && vite build",
+    "check": "npm run guard && node scripts/testing/typecheck.mjs check",
     "test": "node scripts/testing/test-changed.mjs --daily",
     "test:unit": "vitest run --project=fast",
     "test:panel": "node scripts/testing/test-panel.mjs",

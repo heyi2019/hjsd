@@ -43,7 +43,7 @@ jobs:
   frontend-tests:
     name: Frontend checks and tests
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     outputs:
       e2e_mode: ${{ steps.scope.outputs.e2e_mode }}
       e2e_paths: ${{ steps.scope.outputs.e2e_paths }}
@@ -74,9 +74,6 @@ jobs:
         working-directory: .
         run: npm ci
 
-      - name: Verify release workflow safety
-        run: npm run test:fast -- --maxWorkers=4 tests/frontend/unit/system/release-workflow.test.ts
-
       - name: Resolve changed paths
         id: scope
         working-directory: .
@@ -98,50 +95,19 @@ jobs:
           printf 'TEST_CHANGED_PATHS=%s\n' "$paths" >> "$GITHUB_ENV"
           printf 'TEST_FULL_SUITE=%s\n' "$full" >> "$GITHUB_ENV"
 
-      - name: Check and test frontend
+      - name: Check, build and test frontend
         run: |
           set -euo pipefail
           HEIJIN_UI_GUARD_DIR="$(mktemp -d "$RUNNER_TEMP/ui-guard.XXXXXXXX")"
           export HEIJIN_UI_GUARD_DIR
           npm run check
+          npm run build
           if [[ "${TEST_FULL_SUITE:-true}" == "true" ]]; then
             echo "全量 CI 档（full_suite=true）"
             npm run test:ci
           else
             npm run test:changed -- --ci
           fi
-
-  frontend-build:
-    name: Frontend build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.release_sha || github.sha }}
-
-      - name: Verify release commit
-        if: ${{ inputs.release_sha }}
-        working-directory: .
-        env:
-          EXPECTED_RELEASE_SHA: ${{ inputs.release_sha }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_RELEASE_SHA"
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: Install dependencies
-        working-directory: .
-        run: npm ci
-
-      - name: Build frontend
-        run: npm run build
 
   browser-e2e:
     name: Browser tests with isolated backend

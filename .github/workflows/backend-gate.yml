@@ -127,9 +127,11 @@ jobs:
       - name: Prepare test configuration
         run: cp .env.example .env
 
-      - name: Verify shared customer rate limiting
+      # 正式发布由同一 SHA 的 lint-gate 执行，手动单跑仍保留原有检查。
+      - name: Run standalone backend lint
+        if: ${{ !inputs.release_sha }}
         working-directory: backend
-        run: python -m pytest ../tests/backend/integration/system/test_ratelimit.py -q -k TestRateLimiter
+        run: python run_regression.py lint
 
       # 基线一致性门禁：「改 ORM 即改基线」策略的静默失败模式是 ORM 与 alembic 0001 漂移
       # （测试库 create_all 全绿、生产 alembic 缺列）。本步骤建临时 drill 库跑 alembic upgrade head，
@@ -161,10 +163,9 @@ jobs:
         env:
           CHANGED_PATHS: ${{ steps.scope.outputs.changed_paths }}
         run: |
-          python run_regression.py lint
           if [[ "${{ steps.scope.outputs.mode }}" == "changed" ]]; then
             echo "=== 执行分组: changed ==="
-            python run_regression.py changed --backend-only \
+            python run_regression.py changed --backend-only --with-rate-limit \
               --changed-paths "$CHANGED_PATHS" || exit 1
           else
             for g in ${{ steps.scope.outputs.groups }}; do

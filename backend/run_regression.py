@@ -826,6 +826,8 @@ def main() -> int:
     )
     parser.add_argument("--type", choices=["ut", "it", "e2e"],
                         help="与模块档组合：仅跑该模块的某类型（如 B --type ut）")
+    parser.add_argument("--with-rate-limit", action="store_true",
+                        help="云端后端选测包含共享限流验证，整份文件已入选时不重复添加")
     parser.add_argument("--backend-only", action="store_true",
                         help="模块档只跑后端，不跑前端 vitest")
     parser.add_argument("--list", action="store_true", help="仅展示将执行的测试文件")
@@ -923,6 +925,10 @@ def main() -> int:
                 paths = unique_paths(selected)
                 paths.extend(path for path in changed_tests if path not in paths)
                 label = f"changed（{', '.join(selected)}；来源={source}）"
+        rate_limit = "tests/backend/integration/system/test_ratelimit.py"
+        if args.with_rate_limit and rate_limit not in paths:
+            paths.append(f"{rate_limit}::TestRateLimiter")
+            label += " + 共享限流"
         print(f"按变更自动选择：{label}")
         if args.list:
             if frontend_changed and not args.backend_only:

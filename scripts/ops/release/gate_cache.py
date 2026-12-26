@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import secrets
 import shutil
 import sys
@@ -14,9 +15,12 @@ import subprocess
 import tempfile
 import time
 
+STATIC_SCRIPT = Path(__file__).resolve().parents[3] / "backend/scripts/checks/static_gates.py"
+STATIC_TITLES = tuple(runpy.run_path(str(STATIC_SCRIPT))["STATIC_GATES"])
+
 SCHEMA = 2
 CACHEABLE = frozenset({
-    '后端静态检查', '导入分层', '共享层检查', '迁移基线', '后端全量', '后端选测', '后端单元测试',
+    *STATIC_TITLES, '迁移基线', '后端全量', '后端选测', '后端单元测试',
     '前端类型检查', '前端全量', '前端选测', '前端单元测试', '浏览器 E2E',
 })
 EXECUTION_FIELDS = {'resume', 'stage_cache', 'fresh_checks'}

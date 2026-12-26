@@ -31,7 +31,7 @@
  *
  * 约束：禁裸 npx（项目纪律），直接调用本地 node_modules/.bin/vitest。
  */
-import { smokeTests } from "./test-layers.mjs";
+import { quickTests, releaseWorkflowTest, smokeTests } from "./test-layers.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -52,6 +52,7 @@ const STRUCTURAL = new Set([
   "tsconfig.app.json",
   "tsconfig.node.json",
   "scripts/testing/test-layers.mjs",
+  "scripts/testing/typecheck.mjs",
   "scripts/testing/test-panel.mjs",
   "scripts/testing/test-changed.mjs",
   "scripts/testing/shared-ui-impact.mjs",
@@ -110,7 +111,7 @@ if (head.includes("--help")) {
       "--daily 运行核心冒烟，缺省按 git 工作区变更自动选择测试文件或区域。",
       "可通过 TEST_CHANGED_PATHS_FILE 指定 UTF-8 JSON 路径数组文件，或通过 TEST_CHANGED_PATHS 指定逗号分隔的路径。",
       "共享 UI 按引用关系选测，无法证明覆盖范围或涉及全局配置时执行完整前端测试。",
-      "--ci 在无业务变更时运行 quick 测试。",
+      "--ci 始终覆盖发布契约，文档或空变更同时运行 quick 测试。",
     ].join("\n"),
   );
   process.exit(0);
@@ -344,6 +345,19 @@ const runNpm = (script, label, reason) => {
     process.exit(code ?? 1);
   });
 };
+
+// 完整测试已含发布契约。选测加入同一批目标，由 Set 和区域目录统一去重。
+if (!globalReason && head.includes("--ci") && !daily) {
+  if (regions.size === 0 && changedTests.size === 0) {
+    if (repoChanges.some(path => path.startsWith("backend/"))) {
+      console.log("无需跑板块测试，仅核对发布契约。");
+    } else {
+      for (const file of quickTests) changedTests.add(file);
+    }
+  }
+  if (!existsSync(resolve(REPO, releaseWorkflowTest))) throw new Error("缺少发布契约测试 " + releaseWorkflowTest);
+  changedTests.add(releaseWorkflowTest);
+}
 
 if (globalReason) {
   runNpm("test:full:all", "完整前端测试", globalReason);

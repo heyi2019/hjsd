@@ -8,6 +8,7 @@
  *
  * 清单内容仍只在 test-layers.mjs 维护，本文件只声明形状，禁止复制常量值。
  */
+export declare const releaseWorkflowTest: string;
 export declare const fastTests: string[];
 export declare const smokeTests: string[];
 export declare const quickTests: string[];

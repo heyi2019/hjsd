@@ -678,6 +678,21 @@ def test_removed_test_path_uses_full_regression_but_new_unregistered_file_still_
         rr.groups_for_changes([new])
 
 
+def test_ci_includes_rate_limit_once_for_selected_and_full_regression(monkeypatch, capsys):
+    """CI 选测必须包含限流验证，命中整份文件或全量时只执行一次。"""
+    rate = "tests/backend/integration/system/test_ratelimit.py"
+    assert rr.all_paths().count(rate) == 1
+    for change, expected in [("frontend/src/finance/FinancePage.tsx", rate + "::TestRateLimiter"),
+                             ("frontend/src/app/App.tsx", rate),
+                             (rate, rate), ("backend/run_regression.py", rate)]:
+        monkeypatch.setattr(rr.sys, "argv", [
+            "run_regression.py", "changed", "--backend-only", "--list", "--with-rate-limit",
+            "--changed-paths", change,
+        ])
+        assert rr.main() == 0
+        assert [line for line in capsys.readouterr().out.splitlines() if line.startswith(rate)] == [expected]
+
+
 def _list_changed_tests(monkeypatch, capsys, paths):
     monkeypatch.setattr(rr.sys, "argv", [
         "run_regression.py", "changed", "--backend-only", "--list", "--changed-paths", ",".join(paths),

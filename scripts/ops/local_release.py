@@ -29,6 +29,7 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[2]
 PY313 = "/Users/aries/Applications/Python_3.13/bin/python3"
 SSH_TARGET = "heijin-prod"
+STATIC_COMMANDS = runpy.run_path(str(ROOT / "backend/scripts/checks/static_gates.py"))["static_commands"]
 IMAGE_LAYERS = runpy.run_path(str(ROOT / "scripts/ops/release/image_layers.py"))
 
 
@@ -1039,9 +1040,7 @@ def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) 
     )
     commands = [
         ("测试依赖", ROOT, ["python3", "backend/scripts/setup_test_environment.py", "--check"]),
-        ("后端静态检查", backend, [str(venv / "python3"), "run_regression.py", "lint"]),
-        ("导入分层", backend, [str(venv / "lint-imports")]),
-        ("共享层检查", backend, [str(venv / "python3"), "scripts/checks/check_shared_layer.py"]),
+        *STATIC_COMMANDS(backend, venv / "python3"),
         ("迁移基线", backend, ["bash", "scripts/check_baseline.sh"]),
         backend_test,
         ("前端类型检查", frontend, ["npm", "run", "check"]),
@@ -1350,6 +1349,16 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
                                  preflight=bool(production and "backend_image" in production))
 
 
+def stage_rows(statuses: dict[str, str], durations: dict[str, float]) -> list[str]:
+    """日常检查和正式发布按计划顺序呈现，缓存验证依赖唯一的通过行。"""
+    return [
+        "", "| 阶段 | 结果 |", "| --- | --- |",
+        *(f"| {title} | {status} |" for title, status in statuses.items()),
+        "", "| 阶段耗时 | 秒 |", "| --- | ---: |",
+        *(f"| {title} | {durations[title]:.1f} |" for title in statuses if title in durations),
+    ]
+
+
 def execute_gates(commit: str, version: str, plan: dict | None, versions: dict | None,
                   started: datetime, run_dir: Path, *, preflight: bool = False) -> tuple[list[str], str]:
     cache_module = gate_cache_module()
@@ -1374,7 +1383,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
     test_locations: dict[str, list[str]] = {}
     by_title = {title: (cwd, args) for title, cwd, args in commands}
     mode = plan['mode'] if plan else 'full'
-    backend_titles = ["后端静态检查", "导入分层", "共享层检查", "迁移基线"]
+    backend_titles = [*cache_module.STATIC_TITLES, "迁移基线"]
     if plan and plan.get('tooling_only'):
         backend_titles = []
     frontend_titles = ["前端类型检查"]
@@ -1615,16 +1624,8 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             f"| 结束时间 | {finished.isoformat(timespec='seconds')} |",
             f"| 门禁总耗时 | {(finished - started).total_seconds():.1f} 秒 |",
             f"| 结果 | {result} |",
-            "",
-            "| 阶段 | 结果 |",
-            "| --- | --- |",
+            *stage_rows(statuses, durations),
         ]
-        for gate in gates:
-            report.append(f"| {gate} | {statuses[gate]} |")
-        report += ["", "| 阶段耗时 | 秒 |", "| --- | ---: |"]
-        for gate in gates:
-            if gate in durations:
-                report.append(f"| {gate} | {durations[gate]:.1f} |")
         if cache_misses:
             report += ['', '| 未复用阶段 | 原因 |', '| --- | --- |']
             for title, reason in cache_misses.items():

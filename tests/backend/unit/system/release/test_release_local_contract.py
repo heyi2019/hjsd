@@ -1528,6 +1528,9 @@ def test_stage_cache_reuses_each_passed_check_after_another_fails(tmp_path, monk
         module.run_gates('a'*40, '1.2.3', plan, production_version='1.2.2')
     assert calls['后端静态检查'] == 1
     assert calls['前端类型检查'] == 2
+    for title in ('全局无环', '文件命名'):
+        assert calls[title] == 1
+        assert title in plan['stage_cache']
     # 首次类型检查失败，第二批类型检查与构建共用目录，第三批即使复用类型检查也必须隔离。
     first, second, build, next_build = guard_dirs
     assert second == build and len({first, second, next_build}) == 3
@@ -1799,6 +1802,7 @@ def test_release_selected_skips_only_unaffected_side_tests_and_keeps_gates(chang
     assert ('前端选测' in titles) == (changed_side == 'frontend')
     assert ('后端选测' in titles) == (changed_side == 'backend')
     assert {'后端静态检查', '导入分层', '共享层检查', '迁移基线', '前端类型检查', '前端生产构建', '浏览器 E2E'} <= titles
+    assert {'全局无环', '文件命名'} <= titles
     assert '线上结构恢复演练' in module.required_gates(plan)
     contract = {**plan, 'frontend_paths': ['backend/app/customers/router.py']}
     assert '前端选测' in {title for title, _, _ in module.gate_commands(contract)}
@@ -2433,7 +2437,7 @@ def test_queued_browser_shards_recheck_capacity_without_overriding_limits(monkey
 
 
 @pytest.mark.parametrize('failure', ['', '后端选测', '前端选测'])
-def test_daily_parallel_checks_join_before_browser_and_stop_on_error(monkeypatch, failure):
+def test_daily_parallel_checks_join_before_browser_and_stop_on_error(tmp_path, monkeypatch, failure):
     import runpy
     from types import SimpleNamespace
     ops = PROJECT_ROOT / 'scripts/ops'
@@ -2442,7 +2446,7 @@ def test_daily_parallel_checks_join_before_browser_and_stop_on_error(monkeypatch
     events = []
     release = daily['release']
     monkeypatch.setattr(runpy, 'run_path', lambda *_: {'concurrent_shards': lambda _: 2})
-    cache = SimpleNamespace(lookup=lambda *_: None, invalidate=lambda *_: None)
+    cache = SimpleNamespace(lookup=lambda *_: None, invalidate=lambda *_: None, run_dir=tmp_path)
     def wait():
         events.append('后端完成')
         return int(failure == '后端选测')
@@ -2450,6 +2454,7 @@ def test_daily_parallel_checks_join_before_browser_and_stop_on_error(monkeypatch
         events.append('后端启动')
         return SimpleNamespace(wait=wait, poll=lambda: None)
     def serial(cwd, args, env):
+        assert env.get('HEIJIN_UI_GUARD_DIR') == (str(tmp_path) if args[0].startswith('前端') else None)
         events.append(args[0])
         if failure == args[0]:
             raise RuntimeError('模拟失败')
@@ -2457,16 +2462,25 @@ def test_daily_parallel_checks_join_before_browser_and_stop_on_error(monkeypatch
     monkeypatch.setattr(release, 'run_serial_gate', serial)
     monkeypatch.setattr(release, 'finish_gate_output', lambda *_: None)
     monkeypatch.setattr(release, 'stop_parallel_gates', lambda *_: events.append('后端清理'))
-    passed = []
     commands = [(title, ops, [title]) for title in ['测试依赖', '后端选测', '前端类型检查', '前端选测', '浏览器 E2E']]
+    statuses, durations = {}, {}
     def execute():
-        daily['run_stages'](commands, cache, {}, False, lambda: None, passed)
+        daily['run_stages'](commands, cache, {}, False, lambda: None, statuses, durations)
     if failure:
         with pytest.raises((RuntimeError, daily['subprocess'].CalledProcessError)):
             execute()
-        assert '浏览器 E2E' not in events and '后端选测' not in {row[0] for row in passed}
+        assert '浏览器 E2E' not in events and statuses['后端选测'] != '通过'
         assert ('后端清理' in events) == (failure == '前端选测')
+        assert statuses[failure] == '失败' and statuses['浏览器 E2E'] == '未执行'
+        assert failure in durations
     else:
         execute()
         assert events == ['测试依赖', '后端启动', '前端类型检查', '前端选测', '后端完成', '浏览器 E2E']
-        assert len(passed) == len(commands)
+        assert len(statuses) == len(commands)
+        assert set(statuses.values()) == {'通过'} and durations.keys() == statuses.keys()
+        events.clear()
+        cache.lookup = lambda title, *_: title == '后端选测'
+        execute()
+        assert '后端启动' not in events and durations['后端选测'] == 0
+        assert '| 后端选测 | 复用通过 |' in release.stage_rows(statuses, durations)
+        assert statuses['后端选测'] != '通过'

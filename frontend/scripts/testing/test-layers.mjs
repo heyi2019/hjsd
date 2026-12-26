@@ -11,6 +11,7 @@
  */
 
 // 纯逻辑 + 静态守卫：无 jsdom 渲染、无网络，秒级。
+export const releaseWorkflowTest = "tests/frontend/unit/system/release-workflow.test.ts";
 export const fastTests = [
   // 测试基建自测（夹具种子与浏览器状态复位）
   "tests/frontend/unit/system/fixtures.test.ts",
@@ -18,7 +19,7 @@ export const fastTests = [
   "tests/frontend/unit/system/mock-specifier.test.ts",
   // 结构一致性守卫（TESTING-06）：扫盘 + 读 manifest，纯静态，与 mock 守卫同理放快速档。
   "tests/frontend/unit/system/manifest-parity.test.ts",
-  "tests/frontend/unit/system/release-workflow.test.ts",
+  releaseWorkflowTest,
   // 构建/测试配置守卫（别名、define、project 结构）
   "tests/frontend/unit/system/vite.config.test.ts",
   "tests/frontend/unit/system/ui-guards.test.ts",

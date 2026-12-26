@@ -33,43 +33,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install pyflakes (pinned to match local baseline)
-        working-directory: backend
-        run: |
-          python -m pip install --upgrade pip
-          # 钉 4.0.3 确保 CI 与本地基线(lint_baseline.txt)生成版本一致，避免漂移误红
-          pip install pyflakes==4.0.3
+      - name: Install static analysis tools
+        run: python -m pip install pyflakes==4.0.3 import-linter==2.16
 
-      - name: Run lint gate
-        # 阈值法：复用 dev 的 run_regression.py lint，与 lint_baseline.txt 单一事实源对齐。
-        # 仅当 pyflakes 出现「基线外的新增告警」才判红；存量告警按基线放行，只拦净增。
-        # 存量数字随清理收紧，此处不写死条数（避免文档漂移），以 lint_baseline.txt 为准。
+      - name: Run static gates
         working-directory: backend
-        run: python run_regression.py lint
-
-      - name: Install import-linter (pinned to match requirements-dev.txt)
-        working-directory: backend
-        run: pip install import-linter==2.16
-
-      - name: Run import contract gate
-        # 域依赖方向门禁（backend/.importlinter）6 条契约、0 豁免：core↛domain、
-        # shared↛任何业务域、business↛finance、settings↛business、settings↛workbench、
-        # customers↛business。条数以 .importlinter 的 [importlinter:contract:*] 段为准。
-        # 四层模型，新增违规 import 即红。
-        working-directory: backend
-        run: lint-imports
-
-      - name: Run shared layer gate
-        # shared 防膨胀：新模块须在 scripts/checks/check_shared_layer.py 的 REGISTRY 登记
-        # 归位理由，且被 ≥2 业务域直接或传递引用，防止 shared 退化成垃圾桶层。
-        working-directory: backend
-        run: python scripts/checks/check_shared_layer.py
-
-      - name: Run global no-cycle gate
-        # 通过 AST 检查文件和各级包间的循环依赖，包含函数内延迟导入。
-        working-directory: backend
-        run: python scripts/checks/check_no_cycles.py
-
-      - name: Run file naming gate
-        working-directory: backend
-        run: python scripts/checks/check_file_names.py
+        run: python scripts/checks/static_gates.py

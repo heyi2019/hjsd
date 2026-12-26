@@ -153,7 +153,7 @@ for (const width of [1440, 390]) {
       expect(merged.status(), await merged.text()).toBe(200);
       await open(second.id);
       await expect(panel.getByText(first.customer_no + "（历史关联）", { exact: true }).first()).toBeVisible();
-      const disabled = await request.patch(base + "/customers/" + second.id + "/status", { headers, data: { status: "DISABLED" } });
+      const disabled = await request.patch(base + "/customers/" + second.id + "/status", { headers, data: { status: "DISABLED", expected_revision: (await merged.json()).revision } });
       expect(disabled.status()).toBe(200);
       await open(second.id);
       await expect(panel.getByText(/已拉黑.*只读/)).toBeVisible();

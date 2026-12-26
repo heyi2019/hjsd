@@ -201,6 +201,11 @@ for (const width of [1440, 390]) {
           await expect(latest).not.toContainText("乙的目标");
           await expect(latest).not.toContainText("仅乙可见");
         } else {
+          const section = page.getByRole("region", { name: "客户需求", exact: true });
+          await section.getByText(/乙的目标/).first().click();
+          const scoped = section.getByRole("region", { name: "需求跟进记录" });
+          await expect(scoped).toContainText("仅乙可见");
+          await expect(scoped).not.toContainText("仅甲可见");
           const history = latest.getByRole("region", { name: "需求跟进记录" });
           await expect(history).toContainText("仅乙可见");
           await expect(history).not.toContainText("仅甲可见");
@@ -214,7 +219,7 @@ for (const width of [1440, 390]) {
       const lead = await call("/leads", { customer_id: customer.id, request_type: "FIND_ACCOUNT", target: tag });
       const row = mobile ? page : page.getByRole("row").filter({ hasText: lead.lead_no });
       for (const status of ["DISABLED", "ACTIVE"]) {
-        await call("/customers/" + customer.id + "/status", { status }, "PATCH");
+        await call("/customers/" + customer.id + "/status", { status, expected_revision: (await call("/customers/" + customer.id)).revision }, "PATCH");
         await go(mobile ? "customers/leads/" + lead.id : "customers?tab=leads");
         if (status === "DISABLED") {
           await expect(row.getByRole("button", { name: "客户已拉黑，不可转单" })).toBeDisabled();
@@ -223,6 +228,60 @@ for (const width of [1440, 390]) {
           await expect(row.getByRole("button", { name: "转单", exact: true })).toBeEnabled();
         }
       }
+    });
+
+    test("管理员更正拉黑客户误绑必须填写原因", async ({ page, request }, info) => {
+      const { call, tag, go, mobile } = workflow(page, request, info);
+      const old = (await call("/customers", { display_name: tag + "原户" })).customer;
+      const next = (await call("/customers", { display_name: tag + "更正户" })).customer;
+      const lead = await call("/leads", { customer_id: old.id, request_type: "FIND_ACCOUNT", target: tag });
+      await call("/customers/" + old.id + "/status", { status: "DISABLED", expected_revision: old.revision }, "PATCH");
+      await go(mobile ? "customers/leads/" + lead.id : "customers?tab=leads");
+      const row = mobile ? page.getByRole("region", { name: "需求详情" })
+        : page.getByRole("row").filter({ hasText: lead.lead_no });
+      await row.getByRole("button", { name: "编辑", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "编辑客户需求" });
+      const picker = dialog.getByRole("combobox", { name: /客户/ });
+      await dialog.locator(".ant-select-selector").filter({ hasText: old.display_name }).click();
+      await picker.fill(next.customer_no);
+      await page.locator(".ant-select-item-option").filter({ hasText: next.customer_no }).first().click();
+      const save = dialog.getByRole("button", { name: "保存资料" });
+      await save.click();
+      await expect(dialog).toContainText("请选择正常客户并填写更正原因");
+      await dialog.getByLabel("更正原因").fill("同名客户误选");
+      await save.click();
+      await expect(dialog).toBeHidden();
+      expect((await call("/leads/" + lead.id)).customer_id).toBe(next.id);
+      expect((await call("/customers/" + old.id)).status).toBe("DISABLED");
+    });
+
+    test("客户档案新增需求回执丢失后原稿重试只生成一条", async ({ page, request }, info) => {
+      const { call, tag, go, mobile } = workflow(page, request, info);
+      const customer = (await call("/customers", { display_name: tag + "回执" })).customer;
+      const attempts: string[] = [];
+      await page.route("**/api/leads", async route => {
+        if (route.request().method() !== "POST") return route.continue();
+        const response = await route.fetch();
+        attempts.push(route.request().headers()["idempotency-key"]);
+        expect(response.status()).toBe(201);
+        if (attempts.length === 1) return route.abort("failed");
+        await route.fulfill({ response });
+      });
+      await go(mobile ? `customers/profiles/${customer.id}` : `customers?customer_id=${customer.id}`);
+      const section = page.getByRole("region", { name: "客户需求", exact: true });
+      await section.getByRole("button", { name: "新增需求" }).click();
+      const dialog = page.getByRole("dialog", { name: "新增客户需求" });
+      await dialog.getByLabel("需求类型").click();
+      await page.locator(".ant-select-item-option").filter({ hasText: "找号" }).first().click();
+      await dialog.getByLabel("需求目标").fill(tag);
+      const submit = dialog.getByRole("button", { name: "创建需求" });
+      await submit.click();
+      await expect(dialog).toContainText("提交结果待确认");
+      await submit.click();
+      await expect(dialog).toBeHidden();
+      expect(attempts[0]).toBeTruthy();
+      expect(attempts).toEqual([attempts[0], attempts[0]]);
+      expect((await call("/leads/page?customer_id=" + customer.id)).total).toBe(1);
     });
 
     test("已转单后取消保留原单标记并排除新转单候选", async ({ page, request }, info) => {
@@ -456,6 +515,28 @@ for (const width of [1440, 390]) {
       expect(await call(path + "/" + first.id)).toMatchObject(first);
     });
   }
+
+  test(`档案待确认转单与原单不可见时关闭限制 ${width}`, {
+    tag: ["@mock-ui", "@v-customers-profiles", "@v-customers-leads"],
+  }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const { customer, lead } = uiContacts;
+    const pending = { ...lead, status: "OPEN", customer_id: customer.id, pending_conversion: true };
+    const hidden = { ...pending, pending_order_hidden: true, converted_order_id: null, converted_order_no: null };
+    await page.route(/\/api\/leads\/page(?:\?|$)/, route => {
+      const profile = new URL(route.request().url()).searchParams.has("customer_id");
+      const item = profile ? { ...pending, converted_order_id: 21, converted_order_no: "HS0021" } : hidden;
+      return route.fulfill({ json: { items: [item], total: 1 } });
+    });
+    await page.route(`**/api/leads/${lead.id}`, route => route.fulfill({ json: hidden }));
+    await page.goto("/#/customers");
+    if (width === 390) await page.getByRole("button", { name: new RegExp(customer.customer_no) }).click();
+    else await page.getByRole("row").filter({ hasText: customer.customer_no }).getByRole("button", { name: "详情" }).click();
+    await expect(page.getByRole("region", { name: "客户需求", exact: true })).toContainText("待确认转单");
+    await page.goto(width === 390 ? `/#/customers/leads/${lead.id}` : "/#/customers?tab=leads");
+    await expect(page.getByRole("button", { name: "无原订单查看权限，无法关闭" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "补关联" })).toBeDisabled();
+  });
 
   test(`档案保留订单和合并跟进，按查看权限隐藏分期 ${width}`, {
     tag: ["@mock-ui", "@v-customers-profiles"],

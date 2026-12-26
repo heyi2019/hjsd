@@ -572,7 +572,9 @@ def test_disabled_customer_history_read_only_with_idempotent_replay(followup_con
     body = dict(customer_id=customer, expected_latest_id=None, change_status=False, note="历史记录")
     first = post_followup(client, headers, cid, "saved", **body)
     assert first.status_code == 201
-    disabled = client.patch(f"/api/customers/{customer}/status", headers=headers, json={"status": "DISABLED"})
+    revision = client.get(f"/api/customers/{customer}", headers=headers).json()["revision"]
+    disabled = client.patch(f"/api/customers/{customer}/status", headers=headers,
+                            json={"status": "DISABLED", "expected_revision": revision})
     assert disabled.status_code == 200
     url = f"/api/wechat/conversations/{cid}/followups"
     history = client.get(url, headers=headers, params={"customer_id": customer}).json()

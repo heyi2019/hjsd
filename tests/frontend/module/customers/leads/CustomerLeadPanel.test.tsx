@@ -690,7 +690,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     await ui.click(await screen.findByText("找号", { selector: ".ant-select-item-option-content" }));
     await ui.type(within(modal).getByLabelText("需求目标"), "找号");
     await ui.click(within(modal).getByRole("button", { name: "创建需求" }));
-    await waitFor(() => expect(leadsApi.create).toHaveBeenCalledWith(expect.objectContaining({ customer_input: { display_name: "新客户甲", source: "INTRO" } })));
+    await waitFor(() => expect(leadsApi.create).toHaveBeenCalledWith(expect.objectContaining({ customer_input: { display_name: "新客户甲", source: "INTRO" } }), expect.any(String)));
   });
   it("新增需求可通过后端搜索选择客户", async () => {
     vi.mocked(customersApi.options).mockImplementation(async (keyword) => keyword === "后续客户"
@@ -1025,7 +1025,10 @@ describe("CustomerLeadPanel：客户需求池", () => {
     expect(within(modal).getByLabelText("需求目标")).toHaveValue("找一个号");
     await ui.click(within(modal).getByRole("button", { name: /创建需求/ }));
     await waitFor(() => expect(leadsApi.create).toHaveBeenCalledTimes(2));
-    expect(leadsApi.create).toHaveBeenLastCalledWith(expect.objectContaining({ customer_id: 1, request_type: "FIND_ACCOUNT", budget: "100", target: "找一个号" }));
+    const calls = vi.mocked(leadsApi.create).mock.calls;
+    expect(calls[0][1]).toBeTruthy();
+    expect(calls[1][1]).toBe(calls[0][1]);
+    expect(calls[1][0]).toMatchObject({ customer_id: 1, request_type: "FIND_ACCOUNT", budget: "100", target: "找一个号" });
     await waitFor(() => expect(leadsApi.summary).toHaveBeenCalledTimes(2));
   });
 
@@ -1195,6 +1198,16 @@ describe("CustomerLeadPanel：客户需求池", () => {
     await ui.click(within(modal).getByRole("button", { name: "确认转单" }));
     await waitFor(() => expect(leadsApi.convert).toHaveBeenCalledWith(1, { order_no: "", operator_user_ids: [1], expected_revision: "r1" }));
     await waitFor(() => expect(message.success).toHaveBeenCalledWith("已保存，待关联"));
+  });
+
+  it("无原订单查看权限时不允许打开关闭和补关联弹窗", async () => {
+    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([{
+      ...leads[0], pending_conversion: true, pending_order_hidden: true,
+    }]));
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    expect(await screen.findByText("待核对原订单")).toBeVisible();
+    expect(screen.getByRole("button", { name: "无原订单查看权限，无法关闭" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "补关联" })).toBeDisabled();
   });
 
   it("客户和订单已齐全时显示待确认转单", async () => {

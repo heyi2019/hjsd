@@ -102,6 +102,10 @@ def merge_customers(
     if source.id == target.id:
         raise Validation("来源与目标不能是同一客户", code=ErrorCode.MERGE_TARGET_INVALID)
     # 合并、客户资料变更和新关联写入共享客户行锁；按编号顺序锁定避免相反方向合并死锁。
+    # 换绑先锁需求再锁原客户。先检查现有需求，避免在客户锁上等候未提交的换绑。
+    # 新增需求仍等待客户锁释放，拿锁后再完整查询一次，包含刚提交的新记录。
+    lock_merge_rows(session, select(CustomerLead.id).where(
+        CustomerLead.customer_id == source.id).order_by(CustomerLead.id), "需求")
     session.scalars(
         select(Customer).where(Customer.id.in_((source.id, target.id)))
         .order_by(Customer.id).with_for_update().execution_options(populate_existing=True)

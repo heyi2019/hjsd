@@ -8,7 +8,7 @@ import { useOptionSet } from "@/shared/lib/optionSets";
 import { ErrorBanner, MoneyText, StatusTag } from "@/shared/ui";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { ProfileLeadRegistration } from "./ProfileLeadRegistration";
-import { LeadDetailFields } from "../leads/LeadDetailFields";
+import { LeadDetailFields, pendingLeadLabel } from "../leads/LeadDetailFields";
 import { usePartyDetail } from "../shared/usePartyDetail";
 
 const pageSize = 5;
@@ -27,8 +27,7 @@ export function CustomerLeadSection({ customer, inline }: { customer: Customer; 
     return result;
   }, [page, scope]);
   const { detailData, detailLoading, detailError, loadDetail } = usePartyDetail(selection, fetchPage);
-  const status = (row: Lead) => <StatusTag status={row.status} optionSet="LEAD_STATUS" label={row.pending_conversion
-    ? row.customer_id ? "待关联订单" : "待关联客户" : row.status === "OPEN" ? openLabel : undefined} />;
+  const status = (row: Lead) => <StatusTag status={row.status} optionSet="LEAD_STATUS" label={pendingLeadLabel(row) ?? (row.status === "OPEN" ? openLabel : undefined)} />;
   return <section aria-label="客户需求" className="ui-stack">
     <Space wrap><h3 className="ui-title-spaced customer-detail__section-title">{inline && <FileTextOutlined aria-hidden />}客户需求</h3>
       {customer.status === "ACTIVE" && <ListActionButton permission="lead.create" onClick={() => setCreating(true)}>新增需求</ListActionButton>}
@@ -39,7 +38,7 @@ export function CustomerLeadSection({ customer, inline }: { customer: Customer; 
     {detailLoading && <Spin size="small" />}
     {detailData && (detailData.items.length ? <Collapse items={detailData.items.map(row => ({
       key: row.id, label: <span>{row.target || row.lead_no} · 预算 <MoneyText value={row.budget} yuan /> {status(row)}</span>,
-      children: <LeadDetailFields row={row} status={status} />,
+      children: <LeadDetailFields customerId={customerId} row={row} status={status} />,
     }))} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={scope === "OPEN" ? "暂无待跟进需求" : "暂无客户需求"} />)}
     {detailData && (detailData.total > pageSize || page > 1) && <Pagination size="small" current={page} total={detailData.total}
       pageSize={pageSize} showSizeChanger={false} onChange={setPage} />}

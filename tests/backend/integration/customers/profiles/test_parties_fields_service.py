@@ -170,10 +170,12 @@ def test_customer_status_and_merge_responses_keep_extra_values(seeded_client, se
     _add_field(seeded_db, "remark")
     source = create_customer(seeded_db, display_name="合并来源", actor="pytest", extra_values={"remark": "来源备注"})
     target = create_customer(seeded_db, display_name="合并目标", actor="pytest")
-    status = seeded_client.patch(f"/api/customers/{source.id}/status", headers=headers, json={"status": "DISABLED"})
+    rev = seeded_client.get(f"/api/customers/{source.id}", headers=headers).json()["revision"]
+    status = seeded_client.patch(f"/api/customers/{source.id}/status", headers=headers,
+                                 json={"status": "DISABLED", "expected_revision": rev})
     assert status.status_code == 200, status.text
     assert status.json()["extra_values"] == {"remark": "来源备注"}
-    restored = seeded_client.patch(f"/api/customers/{source.id}/status", headers=headers, json={"status": "ACTIVE"})
+    restored = seeded_client.patch(f"/api/customers/{source.id}/status", headers=headers, json={"status": "ACTIVE", "expected_revision": status.json()["revision"]})
     assert restored.status_code == 200, restored.text
     merged = seeded_client.post(f"/api/customers/{source.id}/merge", headers=headers,
                                 json=merge_payload(source.id, target.id, "同一客户"))

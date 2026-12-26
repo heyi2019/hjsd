@@ -371,7 +371,7 @@ describe("CustomersPage：行内动作", () => {
       await ui.click(await screen.findByRole("button", { name: /拉\s*黑/ }));
       const confirm = await screen.findByRole("button", { name: /确\s*定|确\s*认/ });
       await ui.click(confirm);
-      await waitFor(() => expect(vi.mocked(customersApi.setStatus)).toHaveBeenCalledWith(1, "DISABLED"));
+      await waitFor(() => expect(vi.mocked(customersApi.setStatus)).toHaveBeenCalledWith(1, "DISABLED", "source"));
     });
 
     it("合并提交期间保留当前弹窗和草稿", async () => {

@@ -43,6 +43,7 @@ class CustomerUpdate(RequestModel):
 
 
 class CustomerStatusUpdate(RequestModel):
+    expected_revision: str = Field(min_length=1, max_length=64)
     status: CustomerStatus
     # 状态变更同时可写扩展字段值（只校验本次提交的字段，不做全量必填校验）。
     extra_values: dict[str, Any] | None = None
@@ -71,12 +72,14 @@ class CustomerPickerOptionOut(CustomerOptionOut):
 
 
 class CustomerOut(BaseModel):
+    updated_at: datetime | None = Field(default=None, exclude=True)
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def revision(self) -> str:
         return write_revision(self.id, self.display_name, self.contact_name, self.phone, self.wechat, self.qq, self.source,
                               self.owner_id, self.status, self.tags, self.note,
-                              self.merged_into_id, self.extra_values)
+                              self.merged_into_id, self.extra_values, self.updated_at.isoformat() if self.updated_at else None)
 
     model_config = ConfigDict(from_attributes=True)
 

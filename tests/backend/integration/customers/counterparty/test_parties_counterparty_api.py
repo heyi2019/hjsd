@@ -344,7 +344,8 @@ class TestPartiesApi:
         customer = _customer(seeded_db, "阿甲")
         response = seeded_client.patch(
             f"{CUSTOMERS}/{customer.id}/status",
-            json={"status": "DISABLED"},
+            json={"status": "DISABLED", "expected_revision": seeded_client.get(
+                f"{CUSTOMERS}/{customer.id}", headers=headers).json()["revision"]},
             headers=headers,
         )
         assert response.status_code == 200, response.text

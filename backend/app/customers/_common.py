@@ -105,6 +105,7 @@ def to_customer_out(
         "owner_id": customer.owner_id,
         "status": customer.status,
         "created_at": customer.created_at,
+        "updated_at": customer.updated_at,
         "created_by": customer.created_by,
         "creator_display_name": (creator_names or {}).get(customer.created_by, customer.created_by),
         "tags": customer.tags,

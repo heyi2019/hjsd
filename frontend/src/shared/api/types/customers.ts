@@ -153,6 +153,8 @@ export interface Lead {
   next_followup_date?: string | null;
   revision?: string;
   customer_disabled?: boolean;
+  can_correct_customer?: boolean;
+  pending_order_hidden?: boolean;
   converted_order_id?: number | null;
   converted_order_no?: string | null;
   converted_order_cancelled?: boolean | null;

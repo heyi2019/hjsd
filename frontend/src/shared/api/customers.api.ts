@@ -43,8 +43,8 @@ export const customersApi = {
   detail: (id: number) => api.get<CustomerDetail>(`/customers/${id}/detail`).then((r) => r.data),
   patch: (id: number, payload: Partial<Customer> & { expected_revision?: string }) =>
     api.patch<Customer>(`/customers/${id}`, payload).then((r) => r.data),
-  setStatus: (id: number, status: string) =>
-    api.patch<Customer>(`/customers/${id}/status`, { status }).then((r) => r.data),
+  setStatus: (id: number, status: string, revision: string) =>
+    api.patch<Customer>(`/customers/${id}/status`, { status, expected_revision: revision }).then((r) => r.data),
   merge: (id: number, target_customer_id: number, reason: string, versions: MergeRevisions) =>
     api.post<Customer>(`/customers/${id}/merge`, { target_customer_id, reason, ...versions }).then((r) => r.data, recheckConflict),
   exportCsv: (params?: CustomerFilterParams & { sort_desc?: boolean }) =>
@@ -103,7 +103,7 @@ export const leadsApi = {
       params: { limit: 10, offset: 0, ...params },
     }).then((r) => r.data),
   summary: (params?: CreatedDateFilter & { keyword?: string; todo?: LeadTodo }) => api.get<LeadSummary>("/leads/summary", { params }).then(r => r.data),
-  create: (data: Record<string, unknown>) => api.post<Lead>("/leads", data).then(r => r.data),
+  create: (data: Record<string, unknown>, key: string) => api.post<Lead>("/leads", data, { headers: { "Idempotency-Key": key } }).then(r => r.data),
   update: (id: number, data: Record<string, unknown>) => api.patch<Lead>(`/leads/${id}`, data).then(r => r.data),
   close: (id: number, data: LeadOperation & { reason?: string }) => api.post<Lead>(`/leads/${id}/close`, data).then(r => r.data),
   orderOptions: (id: number, keyword = "") => api.get<string[]>(`/leads/${id}/order-options`, { params: { keyword } }).then(r => r.data),

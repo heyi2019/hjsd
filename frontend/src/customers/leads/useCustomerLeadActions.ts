@@ -6,6 +6,7 @@ import type { Lead } from "../../shared/api/types/customers";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
+import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useLeadCustomerSearch } from "./useLeadCustomerSearch";
 import { useSession } from "@/shared/state/session";
@@ -36,7 +37,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
   const { can } = useSession();
   const canReassign = (lead: Lead) => lead.status === "CONVERTED" && !lead.customer_disabled && can("lead.convert")
     && Boolean(lead.converted_order_id && lead.converted_order_no);
-  const canSelectCustomer = (lead: Lead | null) => can("customer.read") && (lead?.status !== "CONVERTED" || canReassign(lead));
+  const canSelectCustomer = (lead: Lead | null) => can("customer.read") && (!lead?.customer_disabled || lead.can_correct_customer === true) && (lead?.status !== "CONVERTED" || canReassign(lead));
   const canChangeOrder = editTarget !== null && canReassign(editTarget);
   const canPickCustomer = canSelectCustomer(editTarget);
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(createOpen ? "LEAD" : undefined);
@@ -53,6 +54,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
   const { labels: convertLabels } = useOrderFormSectionLabels(convertTarget ? "LEADCONVERT" : undefined);
   const countExtra = (fields: typeof config) => countCustomFields(fields, "EXTRA");
   const write = useAsyncAction();
+  const draft = useIdempotencyDraft();
   const createSession = useRequestSession(createOpen ? (fixedCustomerId ?? editTarget?.id ?? "new") : null);
   const closeSession = useRequestSession(closeTarget?.id);
   const convertSession = useRequestSession(convertTarget?.id);
@@ -111,6 +113,11 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
       if ("next_followup_date" in values && followupDate !== (editTarget?.next_followup_date ?? null)) {
         payload.next_followup_date = followupDate;
       }
+      if (editTarget?.customer_disabled && (newCustomer || customerId !== editTarget.customer_id)) {
+        const reason = String(values.correction_reason ?? "").trim();
+        if (!reason || (!newCustomer && !customerId)) throw new Error("请选择正常客户并填写更正原因");
+        payload.correction_reason = reason;
+      }
       if (fixedCustomerId != null) payload.customer_id = fixedCustomerId;
       if ("form_extra" in values) payload.extra_values = values.form_extra;
       const selectedOrder = String(values.order_id ?? "").trim().toUpperCase();
@@ -126,7 +133,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
           } : {}) };
       }
       if (editTarget) await leadsApi.update(editTarget.id, { ...payload, expected_revision: editTarget.revision });
-      else await leadsApi.create(payload);
+      else await leadsApi.create(payload, draft.get(token).key);
       if (!createSession.isCurrent(token)) return;
       appMessage.success(editTarget ? "客户需求已更新" : "客户需求已创建"); customerSearch.close(); setCreateOpen(false); setEditTarget(null); createForm.resetFields(); await load();
     });
@@ -163,7 +170,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
     createFormId, closeFormId, convertFormId, customerSearch, convertCustomerSearch, createOpen, setCreateOpen, editTarget, openEdit,
     config, configReady, configError, retryConfig, activeExtraCount, leadTypesUsable, canPickCustomer, canChangeOrder, missingRequiredCustomer,
     closeTarget, setCloseTarget, convertTarget, setConvertTarget, closeConfig, convertConfig,
-    closeLabels, convertLabels, countExtra, write, confirmationOrder, editConfirmationOrder,
+    resetDraft: draft.reset, closeLabels, convertLabels, countExtra, write, confirmationOrder, editConfirmationOrder,
     createForm, closeForm, convertForm, openCreate, createLead, closeLead, convertLead,
   };
 }

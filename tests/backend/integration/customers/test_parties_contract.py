@@ -55,7 +55,7 @@ def test_customer_http_create_list_update_and_disable(seeded_client, headers):
     assert reread.status_code == 200
     assert reread.json()["display_name"] == "接口闭环客户_改"
 
-    disabled = seeded_client.patch(f"{CUSTOMERS}/{customer_id}/status", headers=headers, json={"status": "DISABLED"})
+    disabled = seeded_client.patch(f"{CUSTOMERS}/{customer_id}/status", headers=headers, json={"status": "DISABLED", "expected_revision": reread.json()["revision"]})
     assert disabled.status_code == 200, disabled.text
     assert disabled.json()["status"] == "DISABLED"
 

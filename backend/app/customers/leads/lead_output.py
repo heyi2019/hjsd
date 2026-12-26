@@ -80,6 +80,8 @@ def _lead_output(
         "revision_order_id": item.converted_order_id,
         "converted_order_id": item.converted_order_id if order_no else None,
         "customer_disabled": customer_disabled,
+        "can_correct_customer": bool(customer_disabled and user and user.is_admin and item.status == "OPEN"),
+        "pending_order_hidden": bool(item.pending_conversion and item.converted_order_id and not order_no),
         "converted_order_no": order_no,
         "converted_order_cancelled": cancelled,
         "followup_user_name": followup_names.get(item.followup_user_id),
@@ -113,6 +115,7 @@ def _lead_outputs(db: Session, items: Sequence[CustomerLead], user: CurrentUser)
         _lead_output(
             db,
             item,
+            user=user,
             visible_orders=visible_orders,
             customer_display_name=customers.get(item.customer_id, ("", False))[0],
             customer_disabled=customers.get(item.customer_id, ("", False))[1],

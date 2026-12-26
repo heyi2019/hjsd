@@ -1,7 +1,7 @@
 import { CommentOutlined } from "@ant-design/icons";
 import { Descriptions, Pagination, Space, Spin, Typography } from "antd";
 import { leadsApi } from "@/shared/api/customers.api";
-import { LeadDetailFields } from "../leads/LeadDetailFields";
+import { LeadDetailFields, pendingLeadLabel } from "../leads/LeadDetailFields";
 import { StatusTag } from "@/shared/ui";
 import { useCallback, useMemo, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -52,7 +52,7 @@ function FollowupRecord({ row, customerId, onOpen }: { customerId: number; row: 
           {source.detailLoading && <Spin size="small" />}
           <ErrorBanner error={source.detailError} onRetry={source.loadDetail} />
           {source.detailData && (source.detailData.customer_id !== customerId ? <Typography.Text>需求已换绑，仅显示本客户的历史跟进。</Typography.Text> :
-            <LeadDetailFields customerId={customerId} row={source.detailData} status={lead => <StatusTag optionSet="LEAD_STATUS" status={lead.status} />} />)}
+            <LeadDetailFields customerId={customerId} row={source.detailData} status={lead => <StatusTag label={pendingLeadLabel(lead)} optionSet="LEAD_STATUS" status={lead.status} />} />)}
         </> : <PermissionButton permission="wechat.read" type="link" onClick={() => onOpen(row.conversation_id)}>查看原会话</PermissionButton>}
   </article>;
 }

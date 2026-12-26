@@ -10,6 +10,13 @@ import { PartyExtraFields } from "@/customers/shared/PartyExtraFields";
 import { useOrderFormConfig } from "@/shared/forms/configurable-field/context";
 import type { ReactNode } from "react";
 
+export function pendingLeadLabel(row: Lead) {
+  if (!row.pending_conversion) return undefined;
+  if (row.pending_order_hidden) return "待核对原订单";
+  if (!row.customer_id) return "待关联客户";
+  return row.converted_order_no ? "待确认转单" : "待关联订单";
+}
+
 export function LeadDetailFields({ row, status, customerId }: { customerId?: number; row: Lead; status: (row: Lead) => ReactNode }) {
   const hasExtra = row?.extra_values && Object.keys(row.extra_values).length > 0;
   const fields = useOrderFormConfig(hasExtra ? "LEAD" : undefined);

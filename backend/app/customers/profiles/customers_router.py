@@ -297,6 +297,8 @@ def update_customer_status(
     db: Session = Depends(get_db),
     user: CurrentUser = update_customers,
 ) -> CustomerOut:
+    current = parties_get_customer(db, customer_id, user, for_update=True)
+    check_revision(payload.expected_revision, CustomerOut.model_validate(to_customer_out(current)).revision, "客户资料")
     customer = set_customer_status(
         db,
         customer_id,

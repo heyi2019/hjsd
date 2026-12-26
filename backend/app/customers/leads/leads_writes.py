@@ -25,6 +25,7 @@ from app.shared.operation_operators import upsert_operation_operators
 from app.shared.forms.form_field_value import field_is_required, has_field_value
 from .._common import _UNSET, _normalize_extra_values, _validate_owner_id
 from ..profiles.customer_merge import assert_customer_usable
+from ..profiles.customer_ops.queries import get_customer
 from ..profiles.customer_ops.writes import create_customer
 from .lead_assignment import check_followup_assignment
 from .leads_queries import get_lead, require_lead_customer_access
@@ -195,6 +196,7 @@ def update_lead(
     extra_values: Mapping[str, Any] | None | object = _UNSET,
     operator_user_ids: list[int] | None = None,
     conversion: Mapping[str, Any] | None = None,
+    correction_reason: str | None = None,
     **fields: Any,
 ) -> CustomerLead:
     lead = get_lead(session, lead_id, user, for_update=True)
@@ -210,8 +212,17 @@ def update_lead(
     if "target" in fields:
         fields["target"] = fields["target"].strip() or None if fields["target"] is not None else None
     previous_customer_id = lead.customer_id
+    correction = None
     if "customer_id" in fields and fields["customer_id"] != previous_customer_id:
         require_lead_customer_access(user)
+        if previous_customer_id is not None:
+            original = get_customer(session, previous_customer_id, user, key_share=True)
+            if original.status != "ACTIVE":
+                if not user or not user.is_admin:
+                    raise PermissionDenied("拉黑客户的需求仅管理员可更正关联")
+                correction = (correction_reason or "").strip()
+                if lead.status != "OPEN" or not fields["customer_id"] or not correction or conversion:
+                    raise Validation("仅开放需求可更正，请选择正常客户并填写更正原因")
         if lead.status == LeadStatus.CONVERTED.value:
             if user is not None and not user.has(PERM_LEAD_CONVERT):
                 raise PermissionDenied("更换已转单需求的客户需要需求转单权限")
@@ -264,6 +275,7 @@ def update_lead(
         before=before,
         after={
             **_audit_fields(lead, fields),
+            **({"correction_reason": correction} if correction else {}),
             **({"extra_values": saved_extras} if saved_extras else {}),
         },
     )

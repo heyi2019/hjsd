@@ -89,7 +89,8 @@ export function useCustomerController({ active = true, focusId, load, onStatusCh
   const requestMerge = (target: Customer) => { clearActionError(); setMergeTarget(target); };
   const cancelMerge = () => setMergeTarget(null);
   const changeStatus = async (row: Customer) => {
-    await customersApi.setStatus(row.id, row.status === "ACTIVE" ? "DISABLED" : "ACTIVE");
+    if (!row.revision) throw new Error("客户版本缺失，请刷新列表后重试");
+    await customersApi.setStatus(row.id, row.status === "ACTIVE" ? "DISABLED" : "ACTIVE", row.revision);
     appMessage.success(row.status === "ACTIVE" ? "客户已拉黑，历史关系保留" : "客户已解除拉黑");
     await load();
     onStatusChanged?.();

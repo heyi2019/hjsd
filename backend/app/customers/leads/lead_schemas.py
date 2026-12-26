@@ -37,6 +37,7 @@ class LeadConversionUpdate(RequestModel):
 
 
 class LeadUpdate(RequestModel):
+    correction_reason: str | None = Field(default=None, max_length=500)
     expected_revision: str = Field(min_length=1)
     customer_id: int | None = Field(default=None, gt=0)
     followup_user_id: int | None = Field(default=None, gt=0)
@@ -109,6 +110,8 @@ class LeadOut(BaseModel):
     owner_id: int | None = None
     revision_order_id: int | None = Field(default=None, exclude=True)
     customer_disabled: bool = False
+    can_correct_customer: bool = False
+    pending_order_hidden: bool = False
     converted_order_id: int | None = None
     converted_order_no: str | None = None
     converted_order_cancelled: bool | None = None

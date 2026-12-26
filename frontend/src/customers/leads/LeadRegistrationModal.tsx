@@ -66,7 +66,7 @@ export function LeadRegistrationModal({ actions, employees, employeesReady, empl
         form: createForm,
         onFinish: createLead,
         disabled: write.pending,
-        onValuesChange: (changes) => { if ("order_id" in changes || "customer_id" in changes || "customer_input" in changes) clearConfirmation(); },
+        onValuesChange: (changes) => { actions.resetDraft(); if ("order_id" in changes || "customer_id" in changes || "customer_input" in changes) clearConfirmation(); },
       }}
       renderContent={(registrationForm) => (
         <>
@@ -86,6 +86,9 @@ export function LeadRegistrationModal({ actions, employees, employeesReady, empl
         : canPickCustomer ? <CustomerField permission="customer.create" required alwaysActive={Boolean(editTarget && !editTarget.customer_id)}
             selectedId={editTarget?.customer_id} selectedLabel={editTarget?.customer_display_name} onInteraction={clearConfirmation} />
         : <Form.Item label="客户">{editTarget?.customer_display_name || (editTarget?.customer_id ? "已关联客户" : "无客户档案查看权限，无法选择客户")}</Form.Item>}
+      {canPickCustomer && editTarget?.customer_disabled && <Form.Item name="correction_reason" label="更正原因">
+        <Input maxLength={500} placeholder="原客户已拉黑，仅关联错误时填写" />
+      </Form.Item>}
       <CfgItem name="request_type" label="需求类型" alwaysActive={Boolean(editTarget && !editTarget.request_type)} rules={[{ required: true, message: "请选择需求类型" }]}><Select options={typeOptions} loading={leadTypes.loading} disabled={!leadTypesReady || write.pending} /></CfgItem>
       <CfgItem name="budget" label="预算" rules={moneyRules("预算")}><MoneyInput /></CfgItem>
       {/* 跟进安排是系统字段，历史同名自定义字段仍在 form_extra 中独立编辑。 */}

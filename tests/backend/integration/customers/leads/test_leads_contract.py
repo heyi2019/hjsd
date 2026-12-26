@@ -739,6 +739,11 @@ def test_closing_pending_conversion_discards_unconfirmed_order(seeded_client, se
     created = seeded_client.post("/api/leads", json={"request_type": "FIND_ACCOUNT", "target": "需求"}, headers=headers)
     lead_id = created.json()["id"]
     assert _write_lead(seeded_client, headers, f"/api/leads/{lead_id}/convert", {"order_no": order.order_no}).status_code == 200
+    _, auth = _lead_employee(seeded_db, "lead.read", "lead.close")
+    url = f"/api/leads/{lead_id}"
+    hidden = seeded_client.get(url, headers=auth).json()
+    assert hidden["pending_order_hidden"] and hidden["converted_order_id"] is None
+    assert _write_lead(seeded_client, auth, url + "/close", {"reason": "不再需要"}).status_code == 403
     closed = _write_lead(seeded_client, headers, f"/api/leads/{lead_id}/close", {"reason": "不再需要"})
     assert closed.status_code == 200, closed.text
     assert closed.json()["status"] == "CLOSED" and closed.json()["converted_order_id"] is None
@@ -1663,3 +1668,37 @@ def test_lead_changes_always_require_revision(seeded_client, seeded_db, headers)
                                  ("POST", "/convert", {"order_no": order.order_no})]:
         response = seeded_client.request(method, url + suffix, headers=headers, json=body)
         assert response.status_code == 422, response.text
+
+
+
+def test_blacklist_correction_requires_admin_reason_and_audit(seeded_client, seeded_db, headers):
+    lead, _ = _lead_order_fixture(seeded_db)
+    old = lead.customer_id
+    other = create_customer(seeded_db, display_name="更正目标", actor="pytest")
+    set_customer_status(seeded_db, old, "DISABLED", actor="pytest")
+    seeded_db.commit()
+    url = f"/api/leads/{lead.id}"
+    for target in [None, other.id]:
+        assert _write_lead(seeded_client, headers, url, {"customer_id": target}).status_code == 422
+    _, auth = _lead_employee(seeded_db, "lead.read", "lead.update", "customer.read")
+    body = {"customer_id": other.id, "correction_reason": "同名误选"}
+    assert _write_lead(seeded_client, auth, url, body).status_code == 403
+    saved = _write_lead(seeded_client, headers, url, body)
+    assert saved.status_code == 200, saved.text
+    log = seeded_db.scalar(select(AuditLog).where(AuditLog.entity_id == lead.lead_no,
+                           AuditLog.action == "LEAD_UPDATE").order_by(AuditLog.id.desc()))
+    assert log.before_json["customer_id"] == old and log.after_json["customer_id"] == other.id
+    assert log.after_json["correction_reason"] == "同名误选"
+
+
+def test_customer_status_requires_current_revision(seeded_client, seeded_db, headers):
+    lead, _ = _lead_order_fixture(seeded_db)
+    url = f"/api/customers/{lead.customer_id}"
+    original = seeded_client.get(url, headers=headers).json()["revision"]
+    body = {"status": "DISABLED"}
+    assert seeded_client.patch(url + "/status", headers=headers, json=body).status_code == 422
+    body["expected_revision"] = original
+    saved = seeded_client.patch(url + "/status", headers=headers, json=body)
+    assert saved.status_code == 200, saved.text
+    body["status"] = "ACTIVE"
+    assert seeded_client.patch(url + "/status", headers=headers, json=body).status_code == 409

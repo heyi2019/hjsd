@@ -729,3 +729,58 @@ def test_manual_confirmation_remains_visible_after_new_analysis(seeded_client, s
     assert confirmed['manual_confirmed_by'] == response.json()['manual_confirmed_by']
     assert confirmed['manual_confirmed_at'] == response.json()['manual_confirmed_at']
     assert next(item for item in analyses if item['id'] == old_id)['manual_summary'] == '人工历史判断'
+
+
+def test_batch_model_call_allows_row_lock_and_rejects_duplicate_work(concurrent_customer_factory, monkeypatch):
+    """模型调用期间允许独立连接锁行，重复处理提示任务进行中，失败可重试。"""
+    from app.core.security import CurrentUser
+    from app.customers.wechat.batch import batch_router as ai
+    from app.domain.wechat import WechatConversation
+    from app.domain.wechat_ai import WechatBatchAnalysis, WechatBatchAnalysisItem, WechatAnalysis
+
+    factory = concurrent_customer_factory
+    user = CurrentUser(id=1, username="pytest", roles=("ADMIN",))
+    with factory.begin() as db:
+        conversation = WechatConversation(owner_id=1, account="test", source_id="peer", name="群聊", kind="GROUP",
+                                          created_by="pytest", updated_by="pytest")
+        task = WechatBatchAnalysis(owner_id=1, created_by="pytest", updated_by="pytest")
+        db.add_all([conversation, task])
+        db.flush()
+        message = WechatMessage(conversation_id=conversation.id, source_id="1", sent_at=123,
+                                sender="客户", kind="text", content="咨询")
+        db.add(message)
+        db.flush()
+        batch_id = task.id
+        db.add(WechatBatchAnalysisItem(batch_id=batch_id, conversation_id=conversation.id,
+                                       max_message_id=message.id, total=1))
+
+    calls = []
+
+    def process(db, retry=False):
+        return ai.process_batch(batch_id, ai.BatchProcess(retry_failed=retry), compact=True,
+                                db=db, user=user, automatic=False)
+
+    def model(key, name, rows, **kwargs):
+        with factory.begin() as other:
+            current = other.scalar(select(WechatBatchAnalysisItem).where(
+                WechatBatchAnalysisItem.batch_id == batch_id).with_for_update(nowait=True))
+            calls.append(current.status)
+            with pytest.raises(ai.Conflict, match="任务正在处理中"):
+                process(other, retry=True)
+        if len(calls) == 1:
+            raise ai.AnalysisError("retry")
+        return {"summary": "摘要", "evidence_ids": []}
+
+    monkeypatch.setattr(ai, "_settings", lambda db: ("secret", "test"))
+    monkeypatch.setattr(ai, "analyze_messages", model)
+    monkeypatch.setattr(ai, "synthesize_analyses", model)
+    with factory.begin() as db:
+        assert process(db).status_code == 502
+    with factory.begin() as db:
+        assert process(db, retry=True)["item"]["status"] == "SYNTHESIZING"
+    with factory.begin() as db:
+        assert process(db)["status"] == "COMPLETE"
+    with factory.begin() as db:
+        assert process(db)["item"] is None
+        assert sorted(db.scalars(select(WechatAnalysis.kind))) == ["BATCH_SEGMENT", "BATCH_SUMMARY"]
+    assert calls == ["PENDING", "FAILED", "SYNTHESIZING"]

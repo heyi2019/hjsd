@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 from app.core.database import get_db
+from .batch_processing import claim_next, model_call
 from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Validation
 from app.core.security import CurrentUser, PERM_AI_SETTINGS, PERM_WECHAT_READ, PERM_WECHAT_MANAGE
 from app.customers.wechat.schemas import MAX_BATCH_CONVERSATIONS
@@ -110,13 +111,6 @@ def _mark_stale(db, task, item, compact=False):
     db.flush()
     return _process_output(db, task, item, compact)
 
-def _accept_batch_model(item, model):
-    if item.input_snapshot is None:
-        return True
-    if item.analysis_model is None:
-        item.analysis_model = model
-    return item.analysis_model == model
-
 @router.post('/wechat/batch-analyses', status_code=201, response_model=BatchOutput, response_model_exclude_unset=True)
 def create_batch(payload: BatchCreate, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE), idempotency_key: str = Header(alias="Idempotency-Key"), automatic: bool = Header(default=False, alias="X-Wechat-Automatic")):
     automatic = automatic is True
@@ -207,8 +201,7 @@ def get_batch(batch_id: int, db: Session = Depends(get_db), user: CurrentUser = 
 def process_batch(batch_id: int, payload: BatchProcess, compact: bool = False, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE), automatic: bool = Header(default=False, alias="X-Wechat-Automatic")):
     task=_get_batch(db,batch_id,user)
     if automatic is True and not _batch_enabled(db): raise Validation('自动分析已关闭')
-    statuses=['PENDING','RUNNING','SYNTHESIZING'] + (['FAILED'] if payload.retry_failed else [])
-    item=db.scalar(select(WechatBatchAnalysisItem).where(WechatBatchAnalysisItem.batch_id==task.id,WechatBatchAnalysisItem.status.in_(statuses)).order_by(WechatBatchAnalysisItem.id).with_for_update())
+    item = claim_next(db, task.id, payload.retry_failed)
     if item is None: return _process_output(db, task, None, compact)
     conversation = db.get(WechatConversation, item.conversation_id)
     if conversation is None: raise NotFound('微信会话不存在')
@@ -223,8 +216,8 @@ def process_batch(batch_id: int, payload: BatchProcess, compact: bool = False, d
         inputs = synthesis_inputs(db, conversation, parts, item.max_message_id)
         try:
             key, model, provider = analysis_settings(db, _settings)
-            if not _accept_batch_model(item, model): return _mark_stale(db, task, item, compact)
-            with record_usage(db, actor_id=task.owner_id, operation='SYNTHESIS', model=model, conversation_id=item.conversation_id, batch_id=task.id):
+            if item.input_snapshot is not None and item.analysis_model not in (None, model): return _mark_stale(db, task, item, compact)
+            with model_call(db, item, model), record_usage(db, actor_id=task.owner_id, operation='SYNTHESIS', model=model, conversation_id=item.conversation_id, batch_id=task.id):
                 provider = {**provider, **analysis_context(db, inputs)}
                 result = (synthesize_analyses(key, model, inputs, rules=task.rule_snapshot, **provider) if task.rule_snapshot is not None
                           else synthesize_analyses(key, model, inputs, **provider))
@@ -265,8 +258,8 @@ def process_batch(batch_id: int, payload: BatchProcess, compact: bool = False, d
             return _mark_stale(db, task, item, compact)
     try:
         key, model, provider = analysis_settings(db, _settings)
-        if not _accept_batch_model(item, model): return _mark_stale(db, task, item, compact)
-        with record_usage(db, actor_id=task.owner_id, operation='SEGMENT', model=model, conversation_id=item.conversation_id, batch_id=task.id):
+        if item.input_snapshot is not None and item.analysis_model not in (None, model): return _mark_stale(db, task, item, compact)
+        with model_call(db, item, model), record_usage(db, actor_id=task.owner_id, operation='SEGMENT', model=model, conversation_id=item.conversation_id, batch_id=task.id):
             model_rows = annotate_senders(rows, conversation)
             provider = {**provider, **analysis_context(db, model_rows)}
             result = (analyze_messages(key, model, model_rows, rules=task.rule_snapshot, **provider) if task.rule_snapshot is not None
@@ -275,6 +268,18 @@ def process_batch(batch_id: int, payload: BatchProcess, compact: bool = False, d
         item.status='FAILED'; db.flush()
         record_audit(db,action=AuditAction.WECHAT_ANALYZE,entity_type='wechat_batch_analysis',entity_id=task.id,actor=user.username,after={'conversation_id':item.conversation_id,'status':'FAILED'})
         return JSONResponse(status_code=502,content={'code':'WECHAT_ANALYSIS_FAILED','message':'批量分析失败，可重试','details':{'status':'FAILED'}})
+    if item.input_snapshot is not None:
+        # 当前分段回写前只复核这批消息，完整历史仍在综合前后核对。
+        fresh = db.scalars(select(WechatMessage).where(
+            WechatMessage.conversation_id == item.conversation_id,
+            WechatMessage.id.in_([row["id"] for row in rows]),
+        ).order_by(WechatMessage.id).execution_options(populate_existing=True)).all()
+        try:
+            current = next(message_segments(db, fresh), [])
+        except Validation:
+            return _mark_stale(db, task, item, compact)
+        if not segment_matches(current, segments[index]):
+            return _mark_stale(db, task, item, compact)
     part = WechatAnalysis(
         conversation_id=item.conversation_id, summary=result['summary'], evidence_ids=result['evidence_ids'],
         message_ids=[row['id'] for row in rows], lead_data=result.get('lead_data'), kind='BATCH_SEGMENT',

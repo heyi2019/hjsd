@@ -204,3 +204,30 @@ test("群聊切换保留未放弃的草稿，解绑后两端从档案只读回�
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
 });
+
+for (const width of [1440, 390]) {
+  test(`批量分析任务未配置模型时保留进度并可重试 ${width}`, async ({ page, request }) => {
+    const id = randomUUID();
+    const imported = await importWechat(request, { headers, data: {
+      account: "batch-test", conversation: id, name: "批量分析联测", kind: "GROUP",
+      messages: [{ server_id: id, sent_at: 1735689600, sender: "测试", kind: "text", content: "测试消息" }],
+    } });
+    expect(imported.status()).toBe(201);
+    const created = await request.post(`${base}/wechat/batch-analyses`, {
+      headers: { ...headers, "Idempotency-Key": id }, data: { conversation_ids: [(await imported.json()).id] },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    const task = await created.json();
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/#/workbench/acquisition");
+    await page.getByRole("tab", { name: "任务记录" }).click();
+    const row = page.getByRole("row").filter({ hasText: `任务 ${task.id}：` });
+    for (const label of ["继续处理", "重试失败项"]) {
+      const response = page.waitForResponse(r => r.url().includes(`/batch-analyses/${task.id}/process`));
+      await row.getByRole("button", { name: label }).click();
+      expect((await response).status()).toBe(502);
+      await expect(row.getByRole("button", { name: "重试失败项" })).toBeEnabled();
+      await expect(row).toContainText("已处理 0 / 1");
+    }
+  });
+}

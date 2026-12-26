@@ -20,15 +20,15 @@ class AnalysisInputTests(unittest.TestCase):
         self.assertEqual(annotate_senders(rows, unknown)[0]['sender_role'], 'UNKNOWN')
 
     def test_automatic_batch_keeps_one_model_across_segments(self):
-        from app.customers.wechat.batch.batch_router import _accept_batch_model
+        from app.customers.wechat.batch.batch_processing import accept_batch_model
         automatic = SimpleNamespace(input_snapshot={'version': 1}, analysis_model=None)
-        self.assertTrue(_accept_batch_model(automatic, 'model-a'))
+        self.assertTrue(accept_batch_model(automatic, 'model-a'))
         self.assertEqual(automatic.analysis_model, 'model-a')
-        self.assertTrue(_accept_batch_model(automatic, 'model-a'))
-        self.assertFalse(_accept_batch_model(automatic, 'model-b'))
+        self.assertTrue(accept_batch_model(automatic, 'model-a'))
+        self.assertFalse(accept_batch_model(automatic, 'model-b'))
         self.assertEqual(automatic.analysis_model, 'model-a')
         manual = SimpleNamespace(input_snapshot=None, analysis_model=None)
-        self.assertTrue(_accept_batch_model(manual, 'model-b'))
+        self.assertTrue(accept_batch_model(manual, 'model-b'))
         self.assertIsNone(manual.analysis_model)
 
     def test_only_completed_media_text_replaces_original_message(self):
@@ -108,6 +108,10 @@ class AnalysisInputTests(unittest.TestCase):
         calls = []
         try:
             with Session(engine) as db, ExitStack() as stack:
+                # SQLite 只覆盖输入跳过逻辑，跨连接互斥由 PostgreSQL 集成测试验证。
+                db.connection().connection.driver_connection.create_function(
+                    "pg_try_advisory_xact_lock", 2, lambda namespace, batch_id: True,
+                )
                 db.add(WechatConversation(id=1, owner_id=1, account='a', source_id='s', name='客户', kind='PRIVATE', created_by='test', updated_by='test'))
                 db.add(WechatMessage(id=1, conversation_id=1, source_id='1', sent_at=123, sender='客户', kind='text', content='想合作'))
                 db.flush()

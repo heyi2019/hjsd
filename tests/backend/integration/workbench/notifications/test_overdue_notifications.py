@@ -34,7 +34,9 @@ def _schedule(db, n, *, owner=1, due=TODAY - timedelta(days=1), received="0", wa
 
 def _sync(db, user):
     from app.workbench.notifications.installments import sync_overdue_installment_notifications_for_user
-    return sync_overdue_installment_notifications_for_user(db, user, as_of=TODAY)
+    created, resolved = sync_overdue_installment_notifications_for_user(db, user, as_of=TODAY)
+    assert resolved == 0
+    return created
 
 
 def _notifications(db, user=1):
@@ -97,7 +99,7 @@ def test_due_window_is_separate_from_overdue_and_respects_owner(seeded_db):
     assert _sync(seeded_db, user) == 0
     assert not _notifications(seeded_db)
     from app.workbench.notifications.installments import sync_overdue_installment_notifications_for_user
-    assert sync_overdue_installment_notifications_for_user(seeded_db, user, as_of=TODAY + timedelta(days=1)) == 2
+    assert sync_overdue_installment_notifications_for_user(seeded_db, user, as_of=TODAY + timedelta(days=1)) == (2, 0)
     assert len(_notifications(seeded_db)) == 1
 
 
@@ -236,7 +238,7 @@ def test_unmarked_overdue_matches_dashboard_list_and_reminder(seeded_client, see
                                       due_amount=20, received_amount=5, waived_amount=0))
     seeded_db.flush()
     from app.workbench.notifications.installments import sync_overdue_installment_notifications_for_user
-    assert sync_overdue_installment_notifications_for_user(seeded_db, _user()) == 2
+    assert sync_overdue_installment_notifications_for_user(seeded_db, _user()) == (2, 0)
     summary = seeded_client.get("/api/workbench/summary", headers=headers).json()
     assert summary["installments"]["overdue_count"] == 1
     page = seeded_client.get("/api/installments", headers=headers,

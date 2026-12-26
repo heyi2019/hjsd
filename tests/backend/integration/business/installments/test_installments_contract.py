@@ -1037,9 +1037,10 @@ def test_promise_fifo_deadline_and_single_missed_reminder(seeded_client, seeded_
         assert response.status_code == 200, response.text
         return {row["id"]: row["fulfillment"] for row in response.json()}
 
-    def inbox():
+    def inbox(*, resolved=0):
         sync = seeded_client.post("/api/notifications/sync-reminders", headers=headers)
         assert sync.status_code == 200, sync.text
+        assert sync.json().get("resolved", 0) == resolved, sync.text
         messages = seeded_client.get("/api/notifications/inbox?category=contract", headers=headers)
         assert messages.status_code == 200, messages.text
         return [item for item in messages.json()["items"] if item["notification_type"] == "INSTALLMENT_MISSED"]
@@ -1062,4 +1063,5 @@ def test_promise_fifo_deadline_and_single_missed_reminder(seeded_client, seeded_
     assert "49.90" in inbox()[0]["message"]
     pay("49.90", tomorrow.date())
     assert states()[second] == {"status": "已履约", "paid": "60.00", "remaining": "0.00", "late": True}
+    assert inbox(resolved=1)[0]["read_at"] is not None
     assert inbox()[0]["read_at"] is not None

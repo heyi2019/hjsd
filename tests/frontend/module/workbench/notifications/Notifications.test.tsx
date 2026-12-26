@@ -365,6 +365,22 @@ it("自动标记已读且无新消息时也刷新列表", async () => {
     expect(notificationsApi.syncReminders).toHaveBeenCalledTimes(1);
   });
 
+  it("承诺补足只刷新已处理的失约提醒，其他未读消息保留", async () => {
+    let finishSync!: (result: { created: number; resolved: number }) => void;
+    vi.mocked(notificationsApi.syncReminders).mockImplementation(() => new Promise(resolve => { finishSync = resolve; }));
+    const missed = { id: 19, notification_type: "INSTALLMENT_MISSED", title: "承诺还款失约提醒",
+      message: "合约 HS0011-FQ · 尚欠 49.90", entity_type: "installment_followup", entity_id: "19", read_at: null };
+    const other = { ...missed, id: 20, entity_id: "20", message: "合约 HS0012-FQ · 尚欠 100.00" };
+    vi.mocked(notificationsApi.list).mockResolvedValueOnce({ items: [missed, other], next_cursor: null })
+      .mockResolvedValue({ items: [{ ...missed, read_at: "2026-12-14T09:00:00" }, other], next_cursor: null });
+    renderLight(<Notifications />, { user: "admin" });
+    expect(await screen.findAllByText("未读")).toHaveLength(2);
+    await act(async () => { finishSync({ created: 0, resolved: 1 }); });
+    expect(await screen.findByRole("button", { name: /HS0011-FQ/ })).toHaveTextContent("已读");
+    expect(screen.getByRole("button", { name: /HS0012-FQ/ })).toHaveTextContent("未读");
+    expect(notificationsApi.syncReminders).toHaveBeenCalledTimes(1);
+  });
+
   it("库存同步新增提醒后更新列表", async () => {
     let finishSync!: (result: { created: number }) => void;
     vi.mocked(notificationsApi.syncReminders).mockImplementation(() => new Promise((resolve) => { finishSync = resolve; }));

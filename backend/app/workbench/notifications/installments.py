@@ -25,16 +25,16 @@ from ._writes import add_numbered_notifications, lock_recipient
 
 def sync_overdue_installment_notifications_for_user(
     db: Session, user: CurrentUser, *, as_of: date | None = None,
-) -> int:
-    """每个未偿期次在到期窗口和逾期阶段各提醒一次，保留已有通知。"""
+) -> tuple[int, int]:
+    """返回新增提醒数、已自动处理的失约提醒数，供工作台决定是否刷新。"""
     if not user.has(PERM_INSTALLMENT_READ):
-        return 0
+        return 0, 0
 
     # 与同用户同步和已读操作串行，允许通知外键的 KEY SHARE 锁。
     lock_recipient(db, user.id)
     config = read_reminder_config(db)
-    today = as_of or now_second().date()
     now = now_second()
+    today = as_of or now.date()
     notified = exists(select(Notification.id).where(
         Notification.recipient_user_id == user.id, Notification.notification_type == INSTALLMENT_FOLLOWUP,
         Notification.entity_id == cast(AuditLog.id, String),
@@ -46,15 +46,16 @@ def sync_overdue_installment_notifications_for_user(
                  for row, number in db.execute(scheduled)]
     created = add_numbered_notifications(db, user_id=user.id, notification_type=INSTALLMENT_FOLLOWUP,
                                          title="催收跟进提醒", entity_type="installment_followup", records=followups) if followups else 0
-    created += _sync_missed(db, user, today)
+    missed_created, resolved = _sync_missed(db, user, today)
+    created += missed_created
     if config["overdue_installments_enabled"]:
         created += _sync_periods(db, user, config["installment_owner_only"], today, None)
     if config["installment_due_days"] is not None:
         created += _sync_periods(db, user, config["installment_owner_only"], today, config["installment_due_days"])
-    return created
+    return created, resolved
 
 
-def _sync_missed(db: Session, user: CurrentUser, today: date) -> int:
+def _sync_missed(db: Session, user: CurrentUser, today: date) -> tuple[int, int]:
     missed = missed_promises(db, user, today)
     pending = {str(row.id) for row, _, _ in missed}
     existing = db.scalars(select(Notification).where(
@@ -67,9 +68,10 @@ def _sync_missed(db: Session, user: CurrentUser, today: date) -> int:
     sent = {item.entity_id for item in existing}
     records = [(str(row.id), f"合约 {item.inst_no} · 承诺日 {row.after_json['promised_on']} · 尚欠 {state['remaining']}")
                for row, item, state in missed if str(row.id) not in sent]
-    return add_numbered_notifications(db, user_id=user.id, notification_type=INSTALLMENT_MISSED,
+    created = add_numbered_notifications(db, user_id=user.id, notification_type=INSTALLMENT_MISSED,
                                       title="承诺还款失约提醒", entity_type="installment_followup",
                                       records=records) if records else 0
+    return created, len(resolved)
 
 
 def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date, lead: int | None) -> int:

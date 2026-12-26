@@ -5,6 +5,8 @@ import type { Lead } from "@/shared/api/types/customers";
 import { usePartyDetail } from "@/customers/shared/usePartyDetail";
 import { H5DetailPage } from "@h5/shared/ui/H5DetailPage";
 import "../shared/H5CustomerDetail.css";
+import "../shared/H5CustomerRecords.css";
+import "../shared/H5CustomerProfile.css";
 
 const fetchLead = (id: number | string) => typeof id === "string" ? leadsApi.getByNumber(id) : leadsApi.get(id);
 

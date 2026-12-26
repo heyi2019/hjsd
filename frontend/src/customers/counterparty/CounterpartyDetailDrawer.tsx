@@ -23,6 +23,8 @@ import { configurableLabel, useOptionSetWithHistory } from "../../shared/lib/opt
 import { DataTable, MoneyText, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import "@h5/customers/shared/H5CustomerDetail.css";
+import "@h5/customers/shared/H5CustomerRecords.css";
+import "@h5/customers/shared/H5CustomerProfile.css";
 
 async function fetchDetail(id: number | string) {
   const data = await (typeof id === "string" ? counterpartiesApi.getByNumber(id) : counterpartiesApi.get(id));

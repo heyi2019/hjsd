@@ -1,0 +1,103 @@
+/* 同一张卡里展示两列指标，金额与标签相邻，长金额可整组折行。 */
+:root[data-h5-period] .h5-customers .h5-customer-detail .ui-stat-row.h5-customer-detail__overview {
+  gap: 0;
+  border: var(--h5-detail-divider);
+  border-radius: var(--radius-lg);
+  padding: var(--space-1) var(--detail-inset);
+  background: var(--color-antd-bg-container);
+  box-shadow: var(--h5-panel-shadow);
+  & > .ui-stat {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: baseline;
+    gap: 0 var(--space-1);
+    padding: var(--space-2) 0;
+    border-radius: 0;
+    background: transparent;
+    &:nth-child(even) { padding-inline-start: var(--space-2); }
+    &:nth-child(n+3) { border-top: var(--h5-detail-divider); }
+  }
+  & .ui-stat__label { font: var(--font-caption); color: var(--color-text-secondary); }
+  & .ui-stat__value { font: 600 var(--fs-14)/1.5 var(--font-sans); font-variant-numeric: tabular-nums; }
+  &.counterparty-detail-stats {
+    margin: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border: 0;
+    border-top: var(--h5-detail-divider);
+    background: transparent;
+    box-shadow: none;
+    padding: var(--space-2-half) 0;
+    border-radius: 0;
+    & > .ui-stat {
+      padding: 0 var(--space-1);
+      align-items: center;
+      justify-content: center;
+      column-gap: var(--space-1-half);
+      & + .ui-stat { border-inline-start: var(--h5-detail-divider); }
+      & .ui-stat__value { font-size: var(--fs-subheadline); min-width: 0; }
+      & .ui-money { color: var(--party-blue, var(--color-primary)); }
+    }
+  }
+}
+.h5-customers .h5-customer-detail .ui-money {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.h5-customers .h5-customer-detail .ui-datatable--records {
+  & .ant-table-tbody > tr > td.ant-table-cell {
+    padding: var(--space-2) var(--space-3) !important;
+  }
+  & .h5-record__summary > div > dd {
+    min-width: 0;
+    max-width: 100%;
+    margin-inline-start: 0;
+    text-align: start;
+  }
+}
+
+.h5-customers .h5-customer-detail__orders .h5-record > .h5-record__summary {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) auto;
+  grid-template-areas: "number roles status" "profit date status";
+  gap: 0 var(--space-2);
+  & > div { font-size: var(--fs-footnote); line-height: 1.4; }
+  & > [data-field-key="order_no"] {
+    grid-area: number;
+    & dd { color: var(--party-number, var(--color-primary)); font-weight: 650; }
+  }
+  & > [data-field-key="roles"] { grid-area: roles; }
+  & > [data-field-key="profit"] { grid-area: profit; }
+  & > [data-field-key="trade_date"] { grid-area: date; }
+  & > [data-field-key="status"] {
+    grid-area: status;
+    align-self: center;
+    justify-content: flex-end;
+  }
+  @media (max-width: 350px) {
+    column-gap: var(--space-1);
+    & > div { font-size: var(--fs-caption-1); }
+  }
+}
+
+/* 合约与状态一行，剩余和逾期一行，展开由共享表格控制。 */
+.h5-customers .h5-customer-detail .h5-record:has([data-field-key="inst_no"]) {
+  & > .h5-record__summary {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline-end: calc(var(--ui-control-height) + var(--space-2));
+    gap: var(--space-1) var(--space-2);
+    align-items: center;
+    & > div { grid-column: auto; font-variant-numeric: tabular-nums; }
+    & > :is([data-field-key="display_status"], [data-field-key="overdue_periods"]) {
+      justify-content: flex-end;
+      & dt { display: none; }
+    }
+    &:has([data-field-key="overdue_periods"] dd:empty) {
+      & > [data-field-key="overdue_periods"] { display: none; }
+      & > [data-field-key="display_status"] { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+    }
+  }
+  & > .h5-record__toggle { inset-block-start: var(--space-1-half); }
+}

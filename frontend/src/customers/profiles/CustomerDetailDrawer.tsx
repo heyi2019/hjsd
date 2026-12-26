@@ -26,6 +26,8 @@ import { CustomerLatestFollowup } from "./CustomerLatestFollowup";
 import { CustomerLeadSection } from "./CustomerLeadSection";
 import { CustomerWechatUids } from "./CustomerWechatUids";
 import "@h5/customers/shared/H5CustomerDetail.css";
+import "@h5/customers/shared/H5CustomerRecords.css";
+import "@h5/customers/shared/H5CustomerProfile.css";
 
 async function fetchDetail(id: number) {
   const data = await customersApi.detail(id);

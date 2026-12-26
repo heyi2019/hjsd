@@ -13,6 +13,7 @@ type PageHeaderProps = {
   parent: string;
   parentLabel: string;
   action?: ReactNode;
+  inlineHeading?: boolean;
 };
 
 type HeadingProps = {
@@ -41,12 +42,12 @@ export function H5DrawerHeader(props: HeadingProps) {
   </header>;
 }
 
-export function H5PageHeader({ title, parent, parentLabel, action }: PageHeaderProps) {
+export function H5PageHeader({ title, parent, parentLabel, action, inlineHeading }: PageHeaderProps) {
   const topbar = useContext(H5TopbarContext);
   const back = useH5Back(parent);
   const heading = <H5PageHeading title={title} parentLabel={parentLabel} onBack={back} />;
-  // 桌面直链与独立页面仍保留页内导航。详情操作始终跟随正文和权限状态。
-  if (!topbar) return <header className="h5-drilldown-page__header">{heading}{action}</header>;
+  // 订单和库存详情将返回、标题与操作放在同一行，其他页面沿用顶栏导航。
+  if (!topbar || inlineHeading) return <header className="h5-drilldown-page__header">{heading}{action}</header>;
   return <>
     {createPortal(heading, topbar)}
     {action && <div className="h5-drilldown-page__header h5-drilldown-page__actions">{action}</div>}

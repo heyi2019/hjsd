@@ -98,7 +98,7 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
   const parentLabel = parent.startsWith("/funds") ? "资金明细" : parent.startsWith("/business/collections") ? "分期与回款" : "订单列表";
 
   return (
-    <H5DetailPage className="orders-ledger-h5-detail h5-order-detail h5-detail-flow" title={editing ? "编辑订单" : "订单详情"}
+    <H5DetailPage inlineHeading className="orders-ledger-h5-detail h5-order-detail h5-detail-flow" title={editing ? "编辑订单" : "订单详情"}
       parent={parent} parentLabel={parentLabel}
       action={renderLedgerActions(columns, order)} emptyText="未找到这条订单"
       loading={valid && !order && !directError} error={directError} onRetry={() => {
@@ -106,7 +106,7 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
         setAttempt((value) => value + 1);
       }}>
       {valid && order && <>
-        <H5LedgerSummary columns={summaryColumns} row={order}
+        <H5LedgerSummary splitTime columns={summaryColumns} row={order}
           copyValues={inventoryIdentifierValues(order.stock_no, order.order_no)} />
         <H5DetailContent loadingLabel="正在加载订单详情" loading={!canShowDetail && loadingDetail}
           error={!canShowDetail && !loadingDetail ? { message: "订单执行详情加载失败" } : null}

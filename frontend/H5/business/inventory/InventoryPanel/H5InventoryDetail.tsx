@@ -72,12 +72,12 @@ export function H5InventoryDetail({ orderId, accountId, list, detail, renderDeta
     if (list.listError) void list.load();
   };
   return (
-    <H5DetailPage className="inventory-h5-detail h5-order-detail h5-detail-flow" title={detail.inlineEditId === accountId ? "编辑库存" : "库存详情"}
+    <H5DetailPage inlineHeading className="inventory-h5-detail h5-order-detail h5-detail-flow" title={detail.inlineEditId === accountId ? "编辑库存" : "库存详情"}
       parent={parent} parentLabel="库存列表" action={renderLedgerActions(columns, row)}
       loading={valid && !row && !list.error && (!execution || !!detail.orderExecutionLoading[orderId])}
       error={list.error} onRetry={retry} emptyText="未找到这条库存">
       {row && <>
-        <H5LedgerSummary columns={columns} row={row} exclude={["account_game_type", "account_game_account"]}
+        <H5LedgerSummary splitTime columns={columns} row={row} exclude={["account_game_type", "account_game_account"]}
           copyValues={inventoryIdentifierValues(row.account.stock_no, row.order_no)} />
         {renderDetail(row)}
       </>}

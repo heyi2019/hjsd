@@ -12,16 +12,32 @@ export function renderLedgerActions<T>(columns: ColumnsType<T>, row: T | undefin
 }
 
 // 沿用台账已按权限和列表配置筛选的列。详情摘要按列 key 取值，保留业务列的定制渲染。
-export function H5LedgerSummary<T>({ columns, row, exclude = [], copyValues }: {
+export function H5LedgerSummary<T>({ columns, row, exclude = [], splitTime, copyValues }: {
   columns: ColumnsType<T>;
   row: T;
+  splitTime?: boolean;
   exclude?: readonly string[];
   copyValues?: Readonly<Partial<Record<string, { label: string; value: string | null | undefined }>>>;
 }) {
   const fields = fieldsOf(columns)
     .filter(column => !isActionColumn(column) && !exclude.includes(columnKey(column)))
     .map(column => {
-      const copy = copyValues?.[columnKey(column)];
+      const key = columnKey(column);
+      const render = column.render;
+      if (splitTime && render && ["inventory_entry_at", "sale_at"].includes(key)) {
+        return {
+          ...column,
+          render: (...args: Parameters<typeof render>) => {
+            const result = render(...args);
+            if (typeof result !== "string") return result;
+            const parts = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/.exec(result);
+            if (!parts) return result;
+            const [, date, time] = parts;
+            return <time dateTime={`${date}T${time}`}>{date} <span>{time}</span></time>;
+          },
+        };
+      }
+      const copy = copyValues?.[key];
       const value = copy?.value;
       if (!copy || !value?.trim() || value === "-" || value === "—") return column;
       return { ...column, render: () => <CopyableValue inline label={copy.label} value={value} /> };

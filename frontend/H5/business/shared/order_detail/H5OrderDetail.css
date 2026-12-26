@@ -249,3 +249,202 @@
   & span { color: var(--color-text-secondary); font: var(--font-caption); }
   & strong { font: var(--font-card-title); }
 }
+
+/* 订单、库存台账共用只读详情外观。弹窗和编辑表单沿用各自的样式。 */
+:root[data-h5-period] .main:has(.h5-order-detail.h5-detail-flow) > .topbar.view-head {
+  justify-content: flex-end;
+  min-height: calc(52px + env(safe-area-inset-top));
+  &::after {
+    inset: env(safe-area-inset-top) 0 0;
+    width: 100%;
+    height: auto;
+    background-position: center, center 76%;
+    background-size: cover, cover;
+    opacity: .78;
+    mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  }
+  & .topbar__title { margin-inline-start: auto; }
+  & .topbar__brand {
+    font-size: var(--fs-body);
+    color: var(--h5-brand-ink);
+    gap: var(--space-1-half);
+    & .app-brand__mark {
+      width: var(--sz-24);
+      height: var(--sz-24);
+      border: 1.25px solid currentColor;
+      color: inherit;
+      background: transparent;
+      box-shadow: none;
+      font-size: var(--fs-14);
+    }
+  }
+}
+
+:root[data-h5-period] .h5-order-detail.h5-detail-flow > .h5-drilldown-page__header {
+  gap: var(--space-1);
+  min-height: var(--ui-control-height);
+  & .h5-drilldown-page__back {
+    background: transparent;
+    box-shadow: none;
+    font-size: var(--fs-18);
+    margin-inline-start: calc(-1 * var(--space-1));
+  }
+  & .ui-page-header__title {
+    font-size: var(--fs-title-3);
+    line-height: 1.3;
+    font-weight: 700;
+    margin: 0 auto 0 0;
+  }
+  & .h5-actions-trigger.ant-btn:not(:disabled) {
+    border: 0;
+    border-radius: var(--radius-pill);
+    padding-inline: var(--space-4);
+    background: linear-gradient(165deg, #459efa, #075edb 80%) !important;
+    color: white;
+    box-shadow: 0 4px 10px color-mix(in srgb, var(--color-primary) 25%, transparent);
+    font-size: var(--fs-subheadline);
+    font-weight: 600;
+    & > span::after {
+      content: "";
+      display: inline-block;
+      margin-inline-start: var(--space-2);
+      width: 7px;
+      height: 7px;
+      border: solid currentColor;
+      border-width: 0 2px 2px 0;
+      transform: translateY(-3px) rotate(45deg);
+    }
+    &:active { filter: brightness(.92); }
+  }
+}
+
+:root[data-h5-period] .h5-order-detail.h5-detail-flow:has(.order-detail--read) {
+  --ledger-shadow: 0 4px 12px color-mix(in srgb, var(--color-primary) 13%, transparent);
+  --ledger-line: color-mix(in srgb, var(--h5-brand-ink) 13%, transparent);
+  --ledger-label: color-mix(in srgb, var(--color-text-secondary) 80%, var(--h5-brand-ink));
+  gap: var(--space-3);
+
+  & .h5-detail-group {
+    border-radius: var(--radius-lg);
+    box-shadow: var(--ledger-shadow);
+  }
+  & > .h5-ledger-summary, & :where(.order-detail--read .order-detail__section--profile) .h5-detail-fields {
+    align-items: stretch;
+    row-gap: 0;
+    column-gap: var(--space-3);
+    overflow: hidden;
+    & > div {
+      position: relative;
+      align-items: center;
+      padding-block: var(--space-1-half);
+      min-height: var(--ui-control-height);
+      gap: var(--space-1);
+    }
+    & dt { font-size: var(--fs-footnote); color: var(--ledger-label); font-weight: 400; }
+    & dd { font-size: var(--fs-subheadline); font-weight: 500; line-height: 1.35; }
+    & .ui-status-tag { font-size: var(--fs-footnote); }
+  }
+  & > .h5-ledger-summary {
+    padding-block: var(--space-1);
+    background-image: linear-gradient(var(--ledger-line), var(--ledger-line));
+    background-repeat: no-repeat;
+    background-size: var(--border-w) calc(100% - var(--space-4));
+    background-position: center;
+    & > div { box-shadow: 0 -1px var(--ledger-line); }
+    & > div:first-child, & > div:first-child + div { box-shadow: none; }
+    & > :is([data-field-key="stock_no"], [data-field-key="order_no"],
+              [data-field-key="cost_amount"], [data-field-key="sale_amount"]) dd {
+      font-size: var(--fs-callout);
+      font-weight: 600;
+      & .ui-money { font-size: inherit; font-weight: inherit; }
+    }
+    & > :is([data-field-key="inventory_entry_at"], [data-field-key="sale_at"], [data-field-key="outbound_at"]) dd {
+      flex: 1 1 10ch;
+      font-size: var(--fs-14);
+    }
+    & [data-field-key="sale_amount"] dd { color: var(--color-primary-text); }
+    & time span { display: block; color: var(--ledger-label); font-size: var(--fs-footnote); }
+    @media (max-width: 360px) {
+      & time span { display: inline; }
+    }
+    &:has(> [data-field-key="stock_no"]:first-child + [data-field-key="order_no"]) {
+      padding-block-start: 0;
+      &::before {
+        background:
+          repeating-radial-gradient(ellipse 35% 80% at 102% 150%, transparent 0 6px, var(--h5-accent-soft) 7px 8px, transparent 9px 15px) right bottom / 45% 45% no-repeat,
+          linear-gradient(115deg, var(--h5-accent-soft), transparent 60%, var(--h5-accent-soft)),
+          linear-gradient(0deg, color-mix(in srgb, var(--color-primary) 10%, transparent), transparent),
+          var(--color-antd-bg-container);
+        border: 0;
+      }
+      & > :is(:first-child, :first-child + div) { padding-block: var(--space-2); min-height: 40px; }
+      & > :first-child + div { padding-inline-start: var(--space-1); }
+      @media (max-width: 375px) {
+        & > :is(:first-child, :first-child + div) {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 0;
+        }
+      }
+    }
+  }
+  & .order-detail--read {
+    & .order-detail__section--profile .h5-detail-fields {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+      & [data-field-key="gameAccount"] .ui-copyable-value { font-size: var(--fs-14); }
+    }
+    & .h5-order-sections {
+      background: transparent;
+      border: 0;
+      padding: 0;
+      box-shadow: none;
+      & > .order-detail__section {
+        padding-inline: var(--space-3);
+        background: var(--color-antd-bg-container);
+        border: var(--h5-detail-divider);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--ledger-shadow);
+      }
+      & > .order-detail__section + .order-detail__section { margin-block-start: var(--space-3); }
+      & .order-detail__section--delivery .h5-order-section-icon { color: #cf6500; }
+      & .order-detail__section--operation .h5-order-section-icon { color: #078538; }
+    }
+    & .h5-order-profile-header h3, & .h5-order-disclosure > summary {
+      font-size: var(--fs-body);
+      font-weight: 600;
+      gap: var(--space-2);
+    }
+    & .h5-order-section-icon, & .h5-order-profile-header h3 > svg {
+      width: 30px;
+      height: 30px;
+      flex: none;
+      border-radius: var(--radius-sm);
+      background: color-mix(in srgb, currentColor 10%, transparent);
+      color: var(--color-primary-text);
+    }
+    & .h5-order-profile-header h3 > svg { padding: var(--space-1); }
+    & .order-detail__section--profile footer .h5-detail-trigger,
+    & .h5-order-profile-header > .ant-btn { font-size: var(--fs-14); }
+    & .h5-order-disclosure > summary { min-height: 46px; }
+    & .order-detail__delivery-empty { color: var(--ledger-label); font-size: var(--fs-14); }
+    & .order-operation-table {
+      --h5-detail-table-font: var(--font-caption);
+      --h5-detail-table-min-width: 20rem;
+      & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell { font-size: var(--fs-14); }
+      & .ant-table-container { border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+      & .ant-table-thead > tr > th.ant-table-cell {
+        font-size: var(--fs-14);
+        background: color-mix(in srgb, var(--color-primary) 11%, var(--color-antd-bg-container));
+        color: var(--h5-brand-ink);
+      }
+    }
+  }
+  @media (max-width: 375px) {
+    & > .h5-ledger-summary, & :where(.order-detail--read .order-detail__section--profile) .h5-detail-fields {
+      column-gap: var(--space-2);
+      & dd { font-size: var(--fs-14); }
+    }
+    & .order-detail--read .order-detail__section--profile .h5-detail-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    & .order-detail--read .h5-order-profile-header h3 { font-size: var(--fs-subheadline); }
+    & .order-detail--read .h5-order-profile-header > .ant-btn { font-size: var(--fs-footnote); }
+  }
+}

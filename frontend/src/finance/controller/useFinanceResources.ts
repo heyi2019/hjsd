@@ -59,6 +59,8 @@ export function useFinanceResources(active: boolean, periodState: PeriodState, a
     employeeError,
     reloadEmployees,
     balances: poolResources.balances,
+    // 仅供总览刷新时展示，明细与写操作仍以 fundsReady 为准。
+    refreshingOverview: poolResources.fundsLoading && can("finance.overview.read") ? balanceTotals : null,
     overview: poolResources.fundsReady ? poolResources.overview : null,
     deposits: depositResources.deposits,
     outstanding: depositResources.outstanding, setOutstanding: depositResources.setOutstanding,

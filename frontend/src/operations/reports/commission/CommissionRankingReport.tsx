@@ -1,9 +1,10 @@
+import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { ChartLegend } from "@/shared/ui/charts/ChartLegend";
 /** 按选定期间或单日展示已确认的人员分润排行。 */
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { CommissionRankingOrdersModal } from "./CommissionRankingOrdersModal";
 import { RightOutlined } from "@ant-design/icons";
-import { Card, Skeleton, Tooltip } from "antd";
+import { Card, Tooltip } from "antd";
 import { useEffect, useMemo, useRef, useState, type ElementRef, type ReactNode } from "react";
 import { reportsApi } from "../../../shared/api/reports.api";
 import type { CommissionReport } from "../../../shared/api/types/reporting";
@@ -94,7 +95,8 @@ function Ranking({ day, range, teamId, teamName, teamFilter, teamFocus, clearDay
     </div>}
     {mobile && legend}
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
-    {loading ? mobile ? <p>加载中</p> : <Skeleton active title={false} paragraph={{ rows: 3 }} /> : person ? <>
+    <ChartRegion loading={loading} height={144}>
+    {person ? <>
       <p><PermissionButton type="link" permission="report.read" onClick={() => setSelected({ id: personId, name: person.user_name })}>{person.user_name}</PermissionButton>
         （{person.order_count} 单） · <MoneyText value={person.profit_base} tone="auto" /> 元</p>
       {!(from && from === to) && <MonthlyAmountTrend key={personId} title="个人已确认分润月度走势" months={person.months ?? []}
@@ -119,6 +121,7 @@ function Ranking({ day, range, teamId, teamName, teamFilter, teamFocus, clearDay
     </ol> : !error && <ReportEmpty message={empty} compact={mobile}
       range={day ? { ...range, showAll: undefined } : range} clearTeam={clearTeam}
       teamFocus={teamFocus} personFocus={personFocus} clearPerson={personId ? () => setPersonId(0) : undefined} />}
+    </ChartRegion>
     {personId === 0 && data && ((data.pending_order_count ?? 0) > 0 || (data.unconfigured_order_count ?? 0) > 0)
       ? <p className="muted">{teamId == null ? "全部人员" : "当前团队全部人员"}：待调整 {data.pending_order_count ?? 0} 单，未配置 {data.unconfigured_order_count ?? 0} 单。</p> : null}
     {selected && <CommissionRankingOrdersModal person={selected} from={period.from} to={period.to} teamId={teamId} teamName={teamName} onClose={() => setSelected(null)} onChanged={reload} />}

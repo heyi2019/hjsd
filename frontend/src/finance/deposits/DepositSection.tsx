@@ -1,3 +1,4 @@
+import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { FinanceRecordScope } from "../shared/financeRecordScope";
 import { DepositAgingChart } from "./DepositAgingChart";
 import { today } from "@/shared/lib/format";
@@ -168,7 +169,9 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
       stats={mobile ? <H5DepositTotals items={stats} /> : <StatRow items={stats}
         illustrations={[["shield", "blue"], ["wallet", "purple"], ["coins", "green"], ["pie", "orange"]]} />}
     >
+      <ChartRegion loading={!depositsReady && !depositsError} height={mobile ? 164 : 148}>
       {totals?.aging && (mobile || totals.aging.length > 0) && <DepositAgingChart buckets={totals.aging} poolId={poolId} />}
+    </ChartRegion>
       {ctrl.outstanding && <div className="finance-detail-context">
         <strong>仍有占用 · 截至今天</strong>
         {totals?.matched_held != null && <span>当前明细合计 <MoneyText value={totals.matched_held} yuan strong /></span>}

@@ -1,4 +1,5 @@
-import { Segmented, Spin } from "antd";
+import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
+import { Segmented } from "antd";
 import { useState } from "react";
 import { reportsApi } from "@/shared/api/reports.api";
 import type { StockGroup } from "@/shared/api/types/reporting";
@@ -28,7 +29,7 @@ export function StockCostChart({ period, inspect }: {
       <Segmented aria-label="在库资金占用维度" value={group} onChange={setGroup}
         options={[{ label: "按游戏", value: "game" }, { label: "按渠道", value: "channel" }]} />
       {error ? <ErrorBanner error={error} onRetry={reload} retrying={loading} />
-        : loading || data?.group !== group ? <Spin size="small" aria-label="加载在库资金占用" />
+        : loading || data?.group !== group ? <ChartRegion loading height={48} />
         : rows.length === 0 ? <p className="muted">所选范围暂无在库订单</p> : null}
     </>}
     rows={rows.map(row => {

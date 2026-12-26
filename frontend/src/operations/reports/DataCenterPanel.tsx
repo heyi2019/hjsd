@@ -153,7 +153,7 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
             ...flows, { label: "经营利润", amount: summary?.operating_profit ?? "—", onClick: openPnl, tone: "auto" },
           ]} />
           {orderLinks}
-          <ProfitWaterfall summary={summary} actions={actions} />
+          <ProfitWaterfall loading={loading} summary={summary} actions={actions} />
           {costEntry}
         </>}
       </section>

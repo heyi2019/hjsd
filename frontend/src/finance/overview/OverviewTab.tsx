@@ -5,6 +5,7 @@ import { H5FundsAccounts } from "@h5/finance/overview/H5FundsAccounts";
 import { OccupiedOrdersModal, type OccupationKind } from "./OccupiedOrdersModal";
 import { useId, useState } from "react";
 import { useOverviewPools } from "./useOverviewPools";
+import { Skeleton } from "antd";
 import { SwapOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { BalanceBar, DesktopFundsCapital, DesktopFundsPeriod, DesktopPoolName } from "./DesktopFundsOverview";
@@ -62,11 +63,30 @@ function PeriodSummary({ overview, mobile = false, onInflow, onOutflow, onPendin
   return <DesktopFundsPeriod onPending={onPending} overview={overview} items={items} help={periodHelp} />;
 }
 
-export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: OverviewActions & { ctrl: Pick<FinancePageController, "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError" | "reloadFunds"> }) {
+function OverviewSkeleton({ mobile = false }: { mobile?: boolean }) {
+  const panels = <>
+    <section className={mobile ? "h5-funds-capital" : "visual-panel"} aria-busy="true" aria-label="正在加载资金构成">
+      <Skeleton avatar={{ size: 72 }} paragraph={{ rows: 4 }} />
+    </section>
+    <section className={mobile ? "h5-funds-period" : "visual-panel"} aria-busy="true" aria-label="正在加载本期资金变化">
+      <Skeleton paragraph={{ rows: 4 }} />
+    </section>
+  </>;
+  return <>
+    {mobile ? panels : <div className="desktop-visuals">{panels}</div>}
+    <ListPanelCard title="每日收支趋势" className="daily-funds-trend-card" showH5Title>
+      <Skeleton paragraph={{ rows: 4 }} />
+    </ListPanelCard>
+  </>;
+}
+
+export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: OverviewActions & { ctrl: { refreshingOverview?: FinanceOverview | null } & Pick<FinancePageController, "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError" | "reloadFunds"> }) {
   // 重新加载账户会短暂卸载资金构成，订单详情和返回路径在此期间仍需保留。
   const [kind, setKind] = useState<OccupationKind>();
   const occupation = kind && <OccupiedOrdersModal kind={kind} close={() => setKind(undefined)} reloadFunds={ctrl.reloadFunds} />;
-  const { pools, balances, overview, totalAvailable, totalDeposit, openTransfer, fundsLoading, fundsReady, fundsError } = ctrl;
+  const { pools, balances, totalAvailable, totalDeposit, openTransfer, fundsLoading, fundsReady, fundsError } = ctrl;
+  const overview = fundsReady ? ctrl.overview : ctrl.refreshingOverview;
+  const ready = !fundsError && overview;
   const { rows, canTransferBetweenPools } = useOverviewPools(pools);
   const noticeId = useId();
   const unavailable = fundsError ? "不可用" : null;
@@ -109,11 +129,11 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
   const table = {
     className: "finance-overview-records",
     columns,
-    rows: fundsReady && columns.length ? rows : [],
+    rows: ready && columns.length ? rows : [],
     pagination: false as const,
     loadFailed: Boolean(fundsError),
     emptyText: fundsError ? "资金数据不可用，请点击重新加载" : columns.length ? "暂无可见资金账户" : "当前没有可显示的列",
-    loading: fundsLoading,
+    loading: !ready && !fundsError,
   };
   const insufficient = fundsReady && !fundsLoading && !fundsError && !canTransferBetweenPools;
   const transferNotice = insufficient && <PermissionGate permission="finance.transfer">
@@ -125,14 +145,14 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
     disabled={!fundsReady || fundsLoading || Boolean(fundsError) || !canTransferBetweenPools} onClick={openTransfer}>
     划转
   </ListActionButton>;
-  const ready = fundsReady && !fundsError && overview;
+
   if (mobile) return <ListPanelCard title="总览" className="funds-overview">
     {ready ? <>
       <FundsComposition overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} onOccupation={setKind} mobile />
       <PeriodSummary {...periodActions} overview={ready} mobile />
       <DailyFundsTrend overview={ready} onAccount={onAccount} onOpen={periodActions.onDay} />
-    </> : <H5FundsCapital failed={Boolean(fundsError)} />}
-    <H5FundsAccounts {...table} transferNotice={transferNotice} count={fundsReady ? pools.length : null}
+    </> : fundsError ? <H5FundsCapital failed /> : <OverviewSkeleton mobile />}
+    <H5FundsAccounts {...table} transferNotice={transferNotice} count={ready ? pools.length : null}
       help={accountHelp} transfer={transfer} />
     {occupation}
   </ListPanelCard>;
@@ -140,7 +160,7 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
     {ready ? <div className="desktop-visuals">
       <FundsComposition overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} onOccupation={setKind} />
       <PeriodSummary {...periodActions} overview={ready} />
-    </div> : <div className="finance-capital-panel" aria-busy={fundsLoading}>
+    </div> : !fundsError ? <OverviewSkeleton /> : <div className="finance-capital-panel" aria-busy={fundsLoading}>
       <StatRow className="finance-capital" items={[
         { label: "资金总额", amount: unavailable },
         { label: "可用余额", amount: totalAvailable },

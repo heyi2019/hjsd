@@ -1,3 +1,4 @@
+import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
@@ -92,18 +93,20 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
       exportAction={can("report.export") && <ReportExportButton name="business-pnl" params={params} />}
     >
 
-      {data && <BusinessCharts report={data} selected={selected} open={canInspect ? inspect : undefined} />}
-      <DataTable<BusinessPnlRow> loadFailed={Boolean(error)}
-        className="business-pnl-records"
-        h5Summary={["business_mode", "order_type", "main_profit", "order_count", "main_income", "cost"]}
-        columns={arrangeBusinessPnl(columns)}
-        rows={data?.items.slice((page - 1) * pageSize, page * pageSize) ?? []}
-        loading={loading || correcting}
-        controlledPaging page={page} onPageChange={onPageChange}
-        pageSize={pageSize}
-        total={data?.items.length ?? 0}
-        emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无业务数据" range={range} compact={mobile} />}
-      />
+      <ChartRegion loading={loading}>
+        {data && <BusinessCharts report={data} selected={selected} open={canInspect ? inspect : undefined} />}
+        <DataTable<BusinessPnlRow> loadFailed={Boolean(error)}
+          className="business-pnl-records"
+          h5Summary={["business_mode", "order_type", "main_profit", "order_count", "main_income", "cost"]}
+          columns={arrangeBusinessPnl(columns)}
+          rows={data?.items.slice((page - 1) * pageSize, page * pageSize) ?? []}
+          loading={loading || correcting}
+          controlledPaging page={page} onPageChange={onPageChange}
+          pageSize={pageSize}
+          total={data?.items.length ?? 0}
+          emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无业务数据" range={range} compact={mobile} />}
+        />
+      </ChartRegion>
     </ListPanelCard></div></>
   );
 }

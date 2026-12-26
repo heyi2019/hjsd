@@ -1,3 +1,4 @@
+import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
 import { H5ReportHint } from "@h5/operations/reports/H5ReportHint";
 import { H5DailyTrendWindow } from "@h5/operations/reports/daily/H5DailyTrendWindow";
@@ -88,9 +89,10 @@ export function DailyTrendChart({ trend, periodEnd, changeEnd, inspect }: { tren
       <ToolbarSelect aria-label="趋势指标" value={metric.key} onChange={(value) => setMetricKey(value as Metric["key"])}
         options={available.map((item) => ({ value: item.key, label: item.label }))} />
     </div>
-    {loading ? <p className="muted">趋势加载中…</p> : !error && data &&
-      <DailyTrendSeries key={`${trend.teamId}-${trend.end}-${mobile}`} trend={trend}
+    <ChartRegion loading={loading} height={mobile ? 243 : 235}>
+      {!error && data && <DailyTrendSeries key={`${trend.teamId}-${trend.end}-${mobile}`} trend={trend}
         metric={metric} unit={unit} inspect={inspect} />}
+    </ChartRegion>
   </section>;
 }
 

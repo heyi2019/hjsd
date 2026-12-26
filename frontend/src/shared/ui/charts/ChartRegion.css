@@ -1,0 +1,7 @@
+.ui-chart-region { --chart-loading-height: auto; display: flow-root; min-width: 0; }
+.ui-chart-region[aria-busy="true"] {
+  height: var(--chart-loading-height);
+  overflow: hidden;
+}
+.ui-chart-region[aria-busy="false"]:empty { display: none; }
+.ui-chart-region[aria-busy="true"] > .ui-chart-placeholder ~ * { display: none; }

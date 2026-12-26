@@ -107,7 +107,7 @@ function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword
   const requestedTab = selected ?? initialFundsTab ?? "overview";
   const activeTab = allowed.includes(requestedTab) ? requestedTab : allowed[0] ?? "";
   const ctrl = useFinancePageController(active && Boolean(activeTab), periodState, activeTab, detail ? undefined : initialCashflowKeyword, detail);
-  const period = ctrl.overview?.period;
+  const period = (ctrl.overview ?? (activeTab === "overview" ? ctrl.refreshingOverview : null))?.period;
   const account = detail?.kind === "account" && detail.asOf === period?.as_of ? ctrl.balances[detail.pool] : undefined;
   const detailTitle = detail?.kind === "account" ? "账户明细" : detail?.kind === "outflow" ? "本期流出流水" : detail?.kind === "inflow" ? "本期流入流水" : undefined;
   const cashflowTab = activeTab === "cashflows" || activeTab === "studio-operations";
@@ -134,13 +134,17 @@ function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword
           {
             key: "overview",
             label: "总览",
-            children: <OverviewTab ctrl={ctrl}
+            children: <div aria-busy={ctrl.fundsLoading} ref={node => {
+              if (node) node.inert = Boolean(ctrl.refreshingOverview);
+            }}>
+            <OverviewTab ctrl={ctrl}
               onDeposit={period && allowed.includes("deposits") && can("deposit.read") && can("deposit.read.studio") ? pool => navigate("deposits", { kind: "deposits", pool, asOf: period.as_of }) : undefined}
               onAccount={period && allowed.includes("cashflows") ? (pool, day) => navigate("cashflows", { kind: "account", pool, asOf: day ?? period.as_of }) : undefined}
               onDay={allowed.includes("cashflows") ? (day, kind) => navigate("cashflows", { kind, start: day, asOf: day }) : undefined}
               onInflow={period && allowed.includes("cashflows") ? () => navigate("cashflows", { kind: "inflow", start: period.start, asOf: period.as_of }) : undefined}
               onOutflow={period && allowed.includes("cashflows") ? () => navigate("cashflows", { kind: "outflow", start: period.start, asOf: period.as_of }) : undefined}
-              onPending={period && allowed.includes("reconciliations") ? () => navigate("reconciliations", { kind: "pending", asOf: period.as_of }) : undefined} />,
+              onPending={period && allowed.includes("reconciliations") ? () => navigate("reconciliations", { kind: "pending", asOf: period.as_of }) : undefined} />
+            </div>,
           },
           {
             key: "cashflows",

@@ -1,3 +1,4 @@
+import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "@h5/shared/ui/H5PeriodReport.css";
@@ -83,13 +84,15 @@ function InvestmentSummary({ range, actions, revision }: { range: ReportRange; a
           { label: "净利润", amount: data?.total.net_profit ?? "-", tone: "auto" },
           { label: "利润提取", amount: data?.total.withdrawal ?? "-" },
         ]} />}>
-        {data && !error && <InvestmentChart key={JSON.stringify(params)} rows={rows} compactEmpty={mobile}
-          inspect={can("cashflow.read.studio") ? (month, field) => setDetail({ month, field }) : undefined} />}
-        <DataTable<InvestmentRow> className={mobile ? "h5-period-records" : undefined} columns={arrange(columns)} rows={sortDesc ? [...rows].reverse() : rows}
-          rowKey="month" loading={loading} loadFailed={Boolean(error)} total={rows.length} pageSize={pageSize}
-          resetKey={JSON.stringify([params.from, params.to, sortDesc])}
-          h5Summary={["month", "operating_profit", "investment", "withdrawal"]}
-          emptyText={<ReportEmpty message="所选区间无数据" range={range} />} />
+        <ChartRegion loading={loading}>
+          {data && !error && <InvestmentChart key={JSON.stringify(params)} rows={rows} compactEmpty={mobile}
+            inspect={can("cashflow.read.studio") ? (month, field) => setDetail({ month, field }) : undefined} />}
+          <DataTable<InvestmentRow> className={mobile ? "h5-period-records" : undefined} columns={arrange(columns)} rows={sortDesc ? [...rows].reverse() : rows}
+            rowKey="month" loading={loading} loadFailed={Boolean(error)} total={rows.length} pageSize={pageSize}
+            resetKey={JSON.stringify([params.from, params.to, sortDesc])}
+            h5Summary={["month", "operating_profit", "investment", "withdrawal"]}
+            emptyText={<ReportEmpty message="所选区间无数据" range={range} />} />
+        </ChartRegion>
       </ListPanelCard></div>
       {detail && detail.field !== "operating_profit" && <ReportDetailModal selection={{ direction: detail.field === "investment" ? "IN" : "OUT", title: (detail.field === "investment" ? "投资款" : "利润提取") + " · " + period.from + " 至 " + period.to }} period={period} monthlyAmount={rows.find(row => row.month === detail.month)?.[detail.field]} onClose={() => setDetail(null)} onChanged={reload} />}
     </div>

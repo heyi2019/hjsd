@@ -1,3 +1,4 @@
+import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import dayjs from "dayjs";
 import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
 import { ListFilterResetButton } from "@/shared/ui/ListFilterResetButton";
@@ -97,9 +98,11 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
     >
 
-      {!monthly && (game || channel) && !keyword && <div hidden={!data || !!error}>
+      {!monthly && (game || channel) && !keyword && <ChartRegion loading={loading} height={72}>
+        <div hidden={!data || !!error}>
         <MonthlyAmountTrend title="月度订单利润走势" months={data?.months ?? []} inspect={setMonth} />
-      </div>}
+        </div>
+      </ChartRegion>}
       {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={() => { reload(); onChanged?.(); }} />}
       <DataTable<OrderProfitRow> loadFailed={Boolean(error)}
         className="order-profit-records"

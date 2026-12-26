@@ -61,6 +61,7 @@ export function usePoolResources(active = true, overviewAllowed = true, needsOpt
     } catch (err) {
       if (isCurrent()) {
         request.onFailure(id, err, loadPools);
+        setOverview(null);
         setFundsError(normalizeError(err));
       }
     } finally {

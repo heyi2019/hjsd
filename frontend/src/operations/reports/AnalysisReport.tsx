@@ -1,3 +1,4 @@
+import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
 import { Segmented } from "antd";
@@ -161,13 +162,14 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
         setProfitGroup(null);
         focusAfterRender(profitOrigin.current);
       }}>返回{title}</PermissionButton> }} />;
+  const hasChart = ["efficiency", "customer", "risk", "age"].includes(dimension);
   const hideRepeatedTitle = titleInTab && !inventory;
   return <>{profitDetail}<div hidden={Boolean(profitDetail)}><ListPanelCard desktopLayout="report" title={inventory ? titleInTab ? "截至今天仍在库" : title + " · 截至今天仍在库" : title}
     showH5Title hideTitle={hideRepeatedTitle} help={hideRepeatedTitle ? undefined : help}
     periodControl={inventory && picker ? cloneElement(picker, { label: "入库日期", placeholder: ["入库开始日期", "入库结束日期"] }) : picker} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters={Boolean(teamFilter)}
     primaryControl={inventory ? <>{range.toolbarAction}<span>入库日期</span></> : mobile ? range.toolbarAction : undefined}
     exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} teamName={teamName} params={{ ...params, desktop_columns: true }} />}
-    stats={coverage && !error && <StatRow items={[
+    stats={dimension === "ranking" && loading ? <ChartRegion loading height={mobile ? 145 : 79} /> : coverage && !error && <StatRow items={[
       { label: "已归属订单数", amount: coverage.orders, onClick: coverage.orders ? () => setSelection({ view: "assigned", title: "已归属订单" }) : undefined, kind: "count", hint: "同一订单按单去重" },
       { label: teamId ? "团队已归属业绩" : "已归属订单利润", amount: coverage.profit, kind: "money" },
       { label: "待调整单数", amount: coverage.pending, onClick: coverage.pending ? () => setSelection({ view: "pending", title: "待调整订单" }) : undefined, kind: "count" },
@@ -175,46 +177,48 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
         hint: teamId ? "仅含已关联本团队分润人员的订单" : "含可分润但尚无分润记录的订单及分润规则未配置的订单" },
     ]} />}
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
-    {dimension === "efficiency" && <div hidden={!data || Boolean(error)}><CycleTrendChart key={resetKey}
-      months={(!Array.isArray(data) && data?.cycle_months) || []} inspect={month => setDetail({
-        dimension, group: "", cycle: true, month, title: month + " · 订单周期",
-      })} /></div>}
-    {dimension === "customer" && <div hidden={!data || Boolean(error)}><BuyerTrendChart key={resetKey}
-      months={(!Array.isArray(data) && data?.buyer_months) || []} total={(!Array.isArray(data) && data?.distinct_buyers) || 0}
-      inspect={month => setBuyerGroup({ group: "成交买家", month })} /></div>}
-    {dimension === "risk" && <div hidden={!data || Boolean(error)}><LossTrendChart key={resetKey}
-      longPeriod={!params.from || !params.to || Date.parse(params.to) - Date.parse(params.from) >= 31 * 86400000}
-      days={(!Array.isArray(data) && data?.loss_days) || []} inspect={(day, monthly) => setDetail({
-        dimension: "risk", group: "", ...(monthly ? { month: day } : { day }), title: day + " · 亏损订单",
-      })} /></div>}
     {dimension === "stock" && <StockCostChart key={resetKey} period={params} inspect={setDetail} />}
-    {dimension === "age" && !loading && !error && !!rows?.length && (mobile && rows.every(row => Number(row.count) === 0)
-      ? <H5PeriodTrendEmpty label="库龄分布">所选范围暂无在库订单</H5PeriodTrendEmpty>
-      : <ReportBars permission="inventory.read" title="库龄分布" selected={ageGroup}
-      control={<Segmented aria-label="库龄分布指标" value={ageMetric} onChange={setAgeMetric}
-        options={[{ label: "占用金额", value: "cost" }, { label: "在库单数", value: "count" }]} />}
-      rows={[...rows].sort((a, b) => parseInt(a.key, 10) - parseInt(b.key, 10)).map(row => ({
-        key: row.key, label: row.name, value: Number(row[ageMetric]),
-        display: ageMetric === "cost" ? formatMoney(row.cost) + " 元" : row.count + " 单",
-        onOpen: can("inventory.read") ? () => {
-          setAgeGroup(row.key);
-          setDetail({ dimension, group: row.key, overdue: false, title: row.name + " · 在库订单" });
-        } : undefined,
-      }))} />)}
-    <DataTable<AnalysisRow> loadFailed={Boolean(error)} className={`analysis-records analysis-records--${dimension}${compactSummary[dimension] ? " h5-paired-records" : ""}`} columns={arrange(columns)} rows={rows ?? []} rowKey="key" loading={loading || correcting}
-      onRow={dimension === "ranking" && can("report.performance.read") ? row => ({
-        tabIndex: 0, style: { cursor: "pointer" }, onClick: () => openPerson(row),
-        onKeyDown: event => {
-          if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
-            event.preventDefault();
-            openPerson(row);
-          }
-        },
-      }) : undefined}
-      showH5NoColumns h5Summary={compactSummary[dimension] ?? arrange(columns).map(col => String(col.key))} resetKey={resetKey}
-      controlledPaging page={page} total={total ?? 0} pageSize={pageSize} onPageChange={onPageChange}
-      pagination={(total ?? 0) > Math.min(pageSize, 10) ? undefined : false}
-      emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message={dimension === "age" ? "所选范围暂无在库订单" : "所选区间暂无记录"} compact={mobile && dimension === "age"} />} />
+    <ChartRegion loading={hasChart && loading} bypass={!hasChart}>
+      {dimension === "efficiency" && <div hidden={!data || Boolean(error)}><CycleTrendChart key={resetKey}
+        months={(!Array.isArray(data) && data?.cycle_months) || []} inspect={month => setDetail({
+          dimension, group: "", cycle: true, month, title: month + " · 订单周期",
+        })} /></div>}
+      {dimension === "customer" && <div hidden={!data || Boolean(error)}><BuyerTrendChart key={resetKey}
+        months={(!Array.isArray(data) && data?.buyer_months) || []} total={(!Array.isArray(data) && data?.distinct_buyers) || 0}
+        inspect={month => setBuyerGroup({ group: "成交买家", month })} /></div>}
+      {dimension === "risk" && <div hidden={!data || Boolean(error)}><LossTrendChart key={resetKey}
+        longPeriod={!params.from || !params.to || Date.parse(params.to) - Date.parse(params.from) >= 31 * 86400000}
+        days={(!Array.isArray(data) && data?.loss_days) || []} inspect={(day, monthly) => setDetail({
+          dimension: "risk", group: "", ...(monthly ? { month: day } : { day }), title: day + " · 亏损订单",
+        })} /></div>}
+      {dimension === "age" && !loading && !error && !!rows?.length && (mobile && rows.every(row => Number(row.count) === 0)
+        ? <H5PeriodTrendEmpty label="库龄分布">所选范围暂无在库订单</H5PeriodTrendEmpty>
+        : <ReportBars permission="inventory.read" title="库龄分布" selected={ageGroup}
+        control={<Segmented aria-label="库龄分布指标" value={ageMetric} onChange={setAgeMetric}
+          options={[{ label: "占用金额", value: "cost" }, { label: "在库单数", value: "count" }]} />}
+        rows={[...rows].sort((a, b) => parseInt(a.key, 10) - parseInt(b.key, 10)).map(row => ({
+          key: row.key, label: row.name, value: Number(row[ageMetric]),
+          display: ageMetric === "cost" ? formatMoney(row.cost) + " 元" : row.count + " 单",
+          onOpen: can("inventory.read") ? () => {
+            setAgeGroup(row.key);
+            setDetail({ dimension, group: row.key, overdue: false, title: row.name + " · 在库订单" });
+          } : undefined,
+        }))} />)}
+      <DataTable<AnalysisRow> loadFailed={Boolean(error)} className={`analysis-records analysis-records--${dimension}${compactSummary[dimension] ? " h5-paired-records" : ""}`} columns={arrange(columns)} rows={rows ?? []} rowKey="key" loading={loading || correcting}
+        onRow={dimension === "ranking" && can("report.performance.read") ? row => ({
+          tabIndex: 0, style: { cursor: "pointer" }, onClick: () => openPerson(row),
+          onKeyDown: event => {
+            if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+              event.preventDefault();
+              openPerson(row);
+            }
+          },
+        }) : undefined}
+        showH5NoColumns h5Summary={compactSummary[dimension] ?? arrange(columns).map(col => String(col.key))} resetKey={resetKey}
+        controlledPaging page={page} total={total ?? 0} pageSize={pageSize} onPageChange={onPageChange}
+        pagination={(total ?? 0) > Math.min(pageSize, 10) ? undefined : false}
+        emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message={dimension === "age" ? "所选范围暂无在库订单" : "所选区间暂无记录"} compact={mobile && dimension === "age"} />} />
+    </ChartRegion>
   </ListPanelCard></div>{buyerGroup && can("customer.read") && <CustomerBuyersModal key={resetKey} group={buyerGroup.group} period={buyerGroup.month ? reportMonthPeriod(buyerGroup.month, params) : params} onChanged={reload} onClose={() => setBuyerGroup(null)} />}{selection && <PerformanceOrdersModal key={resetKey} selection={selection} period={params}
     teamId={teamId} onChanged={reload} onClose={() => setSelection(null)} />}{detail && <ReportDetailModal key={resetKey} selection={detail} period={"month" in detail && detail.month ? reportMonthPeriod(detail.month, params) : "day" in detail && detail.day ? { from: detail.day, to: detail.day } : params} onChanged={reload} onClose={() => setDetail(null)} />}</>;
 }

@@ -1,3 +1,4 @@
+import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import { ReportDetailModal } from "../ReportDetailModal";
 import { useRef, useState } from "react";
@@ -104,19 +105,21 @@ export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged 
       exportAction={<ReportExportButton name="monthly-pnl" params={{ ...params, sort_desc: sortDesc }} />}
     >
 
-      <div hidden={!data?.items.length}><ProfitTrendChart initialMetric={initialMetric} key={JSON.stringify(params)} rows={data?.items ?? []}
-        amount={(metric, label, row) => metric === "order_profit" ? orderAmount(row.order_profit, row) : row[metric] == null ? "—" : detailAmount(metric, label)(row[metric], row)} /></div>
-      <DataTable<MonthlyPnlRow> loadFailed={Boolean(error)}
-        rowKey="month" className="monthly-records h5-period-records"
-        h5Summary={["month", "operating_profit", "order_profit", "studio_net"]}
-        columns={arrangeMonthlyPnl(columns)}
-        rows={sortedRows}
-        loading={loading}
-        resetKey={JSON.stringify([params.from, params.to, sortDesc])}
-        pageSize={defaultPageSize}
-        total={data?.items.length ?? 0}
-        emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无数据" range={range} />}
-      />
+      <ChartRegion loading={loading}>
+        <div hidden={!data?.items.length}><ProfitTrendChart initialMetric={initialMetric} key={JSON.stringify(params)} rows={data?.items ?? []}
+          amount={(metric, label, row) => metric === "order_profit" ? orderAmount(row.order_profit, row) : row[metric] == null ? "—" : detailAmount(metric, label)(row[metric], row)} /></div>
+        <DataTable<MonthlyPnlRow> loadFailed={Boolean(error)}
+          rowKey="month" className="monthly-records h5-period-records"
+          h5Summary={["month", "operating_profit", "order_profit", "studio_net"]}
+          columns={arrangeMonthlyPnl(columns)}
+          rows={sortedRows}
+          loading={loading}
+          resetKey={JSON.stringify([params.from, params.to, sortDesc])}
+          pageSize={defaultPageSize}
+          total={data?.items.length ?? 0}
+          emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无数据" range={range} />}
+        />
+      </ChartRegion>
     </ListPanelCard></div>{detail && <ReportDetailModal onChanged={changed} monthlyAmount={data ? data.items.find(row => row.month === detail.month)?.[detail.selection.metric] ?? "0.00" : undefined} selection={detail.selection} period={reportMonthPeriod(detail.month, params)} onClose={() => setDetail(null)} />}</>
   );
 }

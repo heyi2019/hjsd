@@ -1,3 +1,4 @@
+import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { BarChartOutlined, CalendarOutlined } from "@ant-design/icons";
 import "@h5/finance/studio/H5StudioComparison.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -89,7 +90,8 @@ export function StudioComparisonPanel({ active, revision, startDay, label, poolN
     </span>)}
   </div>;
   return <ListPanelCard title="科目收支对比" className="studio-comparison" showH5Title>
-    {(!mobile || !chartVisible) && ranges}
+    <ChartRegion loading={!data && !error} height={chartVisible ? (mobile ? 197 : 196) : 44}>
+      {(!mobile || !chartVisible) && ranges}
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     {data && !error && chartVisible && <section className="studio-compare-chart" aria-label="科目收支对比图">
       {mobile ? <>
@@ -110,6 +112,7 @@ export function StudioComparisonPanel({ active, revision, startDay, label, poolN
       {chartRows.length > 5 && <button type="button" className="funds-detail-link" onClick={() => setExpanded(!expanded)}>
         {expanded ? "收起" : "查看全部科目"}</button>}
     </section>}
+    </ChartRegion>
     <DataTable columns={visible} rows={error || !visible.length ? [] : data?.items ?? []} rowKey={row => JSON.stringify([row.direction, row.category])}
       className="h5-paired-records" h5Summary={["category", "change", "current", "previous"]} pagination={false}
       loading={loading || (!data && !error)} loadFailed={!!error} emptyText={visible.length ? "这两个业务期间暂无工作室运营收支" : "当前没有可显示的列"} />

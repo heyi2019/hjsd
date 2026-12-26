@@ -1,3 +1,4 @@
+import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { ExclamationCircleOutlined, ProfileOutlined, WalletOutlined } from "@ant-design/icons";
 import { FinanceRecordScope } from "../shared/financeRecordScope";
 import { ReconciliationAgingChart } from "./ReconciliationAgingChart";
@@ -135,6 +136,11 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
   const aging = openSummary && ctrl.checkTotals?.aging && (mobile || ctrl.checkTotals.aging.length > 0) &&
     <ReconciliationAgingChart key={JSON.stringify(ctrl.checkAccount)}
       buckets={ctrl.checkTotals.aging} scope={ctrl.checkAccount} />;
+  const summary = !pendingOnly && visible.has("difference") && visible.has("status") && (
+    <ChartRegion loading={!reconciliationsReady && !reconciliationsError} height={mobile ? 312 : 258}>
+      {openSummary}{aging}
+    </ChartRegion>
+  );
   const states = { matched: "已对平", open: "未核销", resolved: "已核销", calibrated: "已校准" } as const;
   const stateKeys = Object.keys(states) as (keyof typeof states)[];
   const panelTitle = pendingOnly ? "待核销对账记录" : "资金对账";
@@ -162,10 +168,9 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
       <ErrorBanner error={reconciliationsError} onRetry={() => void reloadReconciliations()} retrying={reconciliationsLoading} />
       {mobile ? <H5FinanceList className="h5-reconciliation-list" icon={<ProfileOutlined aria-hidden />} title={panelTitle} unit="笔"
         count={pendingOnly || reconciliationUnavailable ? null : total} extra={create}>
-        {openSummary}
-        {aging}
+        {summary}
         {table}
-      </H5FinanceList> : <>{openSummary}{aging}{table}</>}
+      </H5FinanceList> : <>{summary}{table}</>}
     </ListPanelCard>
     {conversion && <ConvertCalibrationModal key={conversion.id} row={conversion}
       onClose={() => setConversion(null)} load={ctrl.load} />}

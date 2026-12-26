@@ -1,3 +1,6 @@
+import { RightOutlined } from "@ant-design/icons";
+import { H5AnalysisTitle } from "@h5/operations/reports/H5AnalysisDetail";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useSession } from "@/shared/state/session";
@@ -17,6 +20,7 @@ export function PerformanceOrdersModal({ selection, period, teamId, onClose, onC
   selection: PerformanceSelection; period: ReportRange["params"]; teamId?: number | null; onClose: () => void; onChanged: () => void;
 }) {
   const { can } = useSession();
+  const mobile = useH5Viewport();
   const [month, setMonth] = useState("");
   const [order, setOrder] = useState<number | null>(null);
   const [periodPage, setPeriodPage] = useState(1);
@@ -29,6 +33,7 @@ export function PerformanceOrdersModal({ selection, period, teamId, onClose, onC
   const size = month ? monthSize : periodSize;
   const setSize = month ? setMonthSize : setPeriodSize;
   const { view, user_id, order_type } = selection;
+  const personal = view === "assigned" && user_id != null;
   const { data, error, loading, reload } = useReport(() => reportsApi.performanceOrders({
     ...dates, view, user_id, ...(order_type ? { order_type } : {}), team_id: teamId ?? undefined, limit: size, offset: (page - 1) * size,
   }), [dates.from, dates.to, view, user_id, order_type, teamId, size, page]);
@@ -36,7 +41,9 @@ export function PerformanceOrdersModal({ selection, period, teamId, onClose, onC
   const showOrder = order !== null && can("order.read");
   const columns: ColumnsType<PerformanceOrder> = [
     { key: "order_no", title: "订单号", dataIndex: "order_no", render: (number, row) => can("order.read")
-      ? <PermissionButton permission="order.read" type="link" className="report-value-link" onClick={() => setOrder(row.order_id)}>{number}</PermissionButton> : number },
+      ? <PermissionButton permission="order.read" type="link" className="report-value-link" onClick={() => setOrder(row.order_id)}>
+          {number}{mobile && <RightOutlined aria-hidden />}
+        </PermissionButton> : number },
     { key: "day", title: "分润日期", dataIndex: "day" },
   ];
   if (view === "assigned") {
@@ -51,9 +58,14 @@ export function PerformanceOrdersModal({ selection, period, teamId, onClose, onC
   } else {
     columns.push({ key: "reason", title: "原因", dataIndex: "reason" });
   }
-  return <><BusinessActionModal open={!showOrder} title={month ? selection.title + " · " + month : selection.title} onCancel={month ? () => setMonth("") : onClose} footer={null} width={880}>
+  return <><BusinessActionModal open={!showOrder}
+    wrapClassName={mobile ? "h5-analysis-detail h5-performance-detail" : undefined}
+    title={mobile
+      ? <H5AnalysisTitle kind={personal ? "performance" : view} title={selection.title} period={month || undefined} />
+      : month ? selection.title + " · " + month : selection.title}
+    onCancel={month ? () => setMonth("") : onClose} footer={null} width={880}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
-    {view === "assigned" && user_id != null && <div hidden={!!month || !data || !!error}>
+    {personal && <div hidden={!!month || !data || !!error}>
       <MonthlyAmountTrend title="个人月度业绩" permission="report.performance.read" months={data?.months ?? []} inspect={value => { setMonthPage(1); setMonth(value); }} />
     </div>}
     <DataTable<PerformanceOrder> rows={data?.items ?? []} columns={columns} rowKey="order_id"

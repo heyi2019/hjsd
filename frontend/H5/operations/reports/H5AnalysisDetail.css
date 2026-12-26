@@ -7,6 +7,14 @@
   --detail-gutter: 26px;
   --detail-label: var(--fs-footnote);
   --detail-value: var(--fs-14);
+  --detail-totals-shadow: rgb(24 63 120 / 2.35%);
+  --detail-totals-divider: rgb(16 59 125 / 10.2%);
+  --detail-aged: #b66207;
+  :root[data-theme="dark"] & {
+    --detail-totals-shadow: transparent;
+    --detail-totals-divider: var(--h5-line);
+    --detail-aged: var(--color-warning);
+  }
 
   & .ant-modal-content {
     background: linear-gradient(color-mix(in srgb, var(--color-primary) 9%, var(--detail-panel)), var(--h5-mist) 150px) !important;
@@ -127,7 +135,8 @@
       & dd { font-size: var(--fs-14); }
       & button { font-weight: 650; }
     }
-    & > :is([data-field-key="profit"], [data-field-key="days"]) {
+    & > :is([data-field-key="profit"], [data-field-key="days"], [data-field-key="amount"]),
+    &:has([data-field-key="days"]) > [data-field-key="cost"] {
       justify-content: end;
       gap: var(--space-2);
       & dd { font-size: var(--fs-callout); line-height: var(--space-px22); font-weight: 650; }
@@ -142,10 +151,6 @@
       /* 保留订单链接的触控高度，文字与下方日期按两行紧凑排列。 */
       & > [data-field-key="number"] button { margin-block: calc((25px - var(--ui-control-height)) / 2); }
       & > [data-field-key="profit"] { grid-area: 1 / 2 / 3; }
-      & > [data-field-key="day"] {
-        justify-content: start;
-        & dt, & dd { font-size: var(--fs-caption-1); color: var(--detail-muted); font-weight: 400; }
-      }
       & > :is([data-field-key="income"], [data-field-key="cost"]) {
         position: relative;
         align-self: stretch;
@@ -171,8 +176,86 @@
       width: var(--border-w);
       background: var(--detail-line);
     }
-    & > [data-field-key="cost"]::after,
+    &:has([data-field-key="profit"]) > [data-field-key="cost"]::after,
     &:has([data-field-key="trade_date"]) > [data-field-key="day"]::after { content: ""; }
+  }
+
+  & .h5-analysis-totals {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    padding-inline: var(--detail-inset);
+    min-height: var(--sz-52);
+    border-radius: var(--radius-md);
+    background: linear-gradient(112deg, var(--detail-panel) 8%, color-mix(in srgb, var(--color-primary) 7%, var(--detail-panel)));
+    box-shadow: inset 0 0 0 var(--border-w) color-mix(in srgb, var(--detail-panel) 63%, transparent),
+      0 0 0 0.5px var(--detail-line), 0 2px 6px var(--detail-totals-shadow);
+    color: var(--detail-muted);
+    font-size: var(--detail-label);
+    overflow-wrap: anywhere;
+    & > div {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 var(--space-px9);
+      min-width: 0;
+    }
+    & > div:first-child + div {
+      justify-content: end;
+      border-inline-start: var(--border-w) solid var(--detail-totals-divider);
+      text-align: end;
+    }
+    & strong {
+      display: flex;
+      align-items: baseline;
+      min-width: 0;
+      color: var(--h5-brand-ink);
+      font-weight: 680;
+      font-size: var(--fs-headline);
+      line-height: var(--space-px22);
+      font-variant-numeric: tabular-nums;
+    }
+    & .ui-money { font: inherit; color: inherit; white-space: normal; }
+    & small {
+      font-size: calc(var(--fs-headline) * 13 / 17);
+      margin-left: var(--space-compact);
+      font-weight: 500;
+    }
+    &:has(.h5-analysis-difference) { padding-top: var(--space-2); row-gap: var(--space-2); }
+    & .h5-analysis-difference {
+      grid-column: 1 / -1;
+      border-top: var(--border-w) solid var(--detail-line);
+      padding-block: var(--space-2);
+    }
+  }
+  &.h5-analysis-detail--stock .h5-analysis-totals {
+    grid-template-columns: 37% 63%;
+    & > div + div strong { color: var(--color-primary); }
+  }
+  &.h5-analysis-detail--capital .h5-analysis-totals > div:first-child strong { color: var(--color-primary); }
+  & .h5-record > .h5-record__summary:first-child:not(:has([data-field-key="trade_date"])) > [data-field-key="day"] {
+    justify-content: start;
+    & dt, & dd { font-size: var(--fs-caption-1); color: var(--detail-muted); font-weight: 400; }
+  }
+  &:is(.h5-analysis-detail--stock, .h5-analysis-detail--capital) .h5-record > .h5-record__summary:first-child {
+    gap: 0 var(--space-3);
+    grid-template-rows: minmax(26px, auto) minmax(23px, auto);
+    & > div { min-height: 0; }
+    & > [data-field-key="number"] button { margin-block: calc((26px - var(--ui-control-height)) / 2); }
+    & > [data-field-key="day"] { grid-area: 2 / 1; }
+    & > [data-field-key="amount"] { grid-area: 1 / 2 / 3; }
+    & > [data-field-key="days"] {
+      grid-area: 2 / 2;
+      gap: var(--space-1-half);
+      & dt, & dd {
+        font-size: var(--fs-caption-1);
+        line-height: var(--space-px18);
+        font-weight: 450;
+        color: var(--detail-muted);
+      }
+      & small { font: inherit; }
+      & .h5-analysis-overdue { color: var(--detail-aged); font-weight: 550; }
+    }
   }
 
   &.h5-analysis-detail--daily {
@@ -267,14 +350,28 @@
     --detail-value: var(--fs-footnote);
     & .h5-analysis-title .metric-art { width: 25px; height: 25px; }
     &.h5-analysis-detail--buyers .h5-analysis-title { gap: var(--space-px5); }
+    & .h5-analysis-totals > div { column-gap: var(--space-px5); }
+    & .h5-analysis-totals strong,
+    &.h5-analysis-detail--stock .h5-record > .h5-record__summary:first-child > [data-field-key="cost"] dd {
+      font-size: var(--fs-subheadline);
+    }
   }
   @media (max-width: 350px) {
-    &.h5-analysis-detail--buyers .h5-analysis-title {
+    &:is(.h5-analysis-detail--buyers, .h5-analysis-detail--capital) .h5-analysis-title:has(.h5-analysis-period) {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
       gap: 0 7px;
       & .metric-art { grid-row: 1 / 3; width: 31px; height: 31px; }
       & .h5-analysis-period { grid-column: 2; margin-left: 0; }
+    }
+    &.h5-analysis-detail--capital .h5-analysis-totals > div { column-gap: var(--space-1); }
+    &.h5-analysis-detail--orders .h5-record > .h5-record__summary:first-child > [data-field-key="profit"] {
+      gap: var(--space-1);
+      & dd { max-inline-size: calc(100% - 2 * var(--detail-label) - var(--space-1)); }
+    }
+    &.h5-analysis-detail--stock .h5-record > .h5-record__summary:first-child {
+      column-gap: var(--space-1-half);
+      & > [data-field-key="cost"] { gap: var(--space-1); }
     }
     & .h5-record > .h5-record__summary:first-child:has([data-field-key="trade_date"]) > div { gap: var(--space-compact); }
     & .h5-record > .h5-record__summary:first-child > :is([data-field-key="profit"], [data-field-key="operating_profit"], [data-field-key="net_profit"]) dd {

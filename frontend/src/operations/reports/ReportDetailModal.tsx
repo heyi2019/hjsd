@@ -1,5 +1,5 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { H5AnalysisTitle } from "@h5/operations/reports/H5AnalysisDetail";
+import { H5AnalysisTitle, H5AnalysisTotals } from "@h5/operations/reports/H5AnalysisDetail";
 import { RightOutlined } from "@ant-design/icons";
 import { H5DetailTitle, H5PeriodSummary } from "@h5/operations/reports/data_center/H5ReportDetail";
 import "@h5/shared/ui/H5PeriodReport.css";
@@ -23,6 +23,14 @@ export type DetailSelection =
   | { title: string; direction: "IN" | "OUT" }
   | { title: string; dimension: AnalysisDimension; group: string; stockGroup?: StockGroup; month?: string; day?: string; customerOrders?: boolean; customerId?: number; cycle?: boolean; overdue?: boolean };
 
+function analysisIllustration(selection: DetailSelection) {
+  if ("metric" in selection) return undefined;
+  if ("direction" in selection) return selection.direction === "IN" ? "investment" : "withdrawal";
+  if (selection.dimension === "stock" || selection.dimension === "age") return selection.overdue ? "overdue" : "stock";
+  if (selection.cycle) return "cycle";
+  return selection.customerOrders ? "orders" : "loss";
+}
+
 export function ReportDetailModal({ selection, period, onClose, monthlyAmount, amountLabel, onChanged }: {
   selection: DetailSelection; period: ReportRange["params"]; onClose: () => void; monthlyAmount?: string; amountLabel?: string; onChanged?: () => void;
 }) {
@@ -35,13 +43,14 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   const monthly = "metric" in selection;
   const mobile = useH5Viewport();
   const showPeriodSummary = mobile && monthly && amountLabel !== undefined;
+  const showMonthlySummary = mobile && monthly && amountLabel === undefined && selection.metric !== "sold_cost";
   const expense = monthly && (selection.metric === "recognized_expense" || selection.metric === "studio_expense");
   const studioIncome = monthly && selection.metric === "studio_other_income";
   const cycle = "cycle" in selection && selection.cycle;
   const inventory = !monthly && !capital && (selection.dimension === "stock" || selection.dimension === "age");
-  const analysisKind = mobile && "dimension" in selection && !inventory && selection.customerId == null
-    ? cycle ? "cycle" : selection.customerOrders ? "orders" : "loss"
-    : undefined;
+  const monthlyKind = showMonthlySummary ? (expense ? "expense" : "income") : undefined;
+  const analysisKind = mobile ? monthlyKind ?? analysisIllustration(selection) : undefined;
+  const analysisLayout = inventory ? "stock" : capital ? "capital" : analysisKind;
   const { data, error, loading, reload } = useReport(async () => {
     if (monthly) return reportsApi.monthlyDetails({ ...period, metric: selection.metric });
     if (capital) return reportsApi.investmentFlows({ ...period, direction: selection.direction });
@@ -65,6 +74,12 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   const recordPermission = (row: ReportDetailRow) => row.pool_id == null ? "order.read"
     : monthly && (selection.metric === "recognized_income" || selection.metric === "recognized_expense") ? "cashflow.read" : "cashflow.read.studio";
   const permission = record ? recordPermission(record) : "order.read";
+  const daysLabel = inventory ? "库龄" : "周期";
+  const duration = {
+    title: mobile ? daysLabel : daysLabel + "（天）", key: "days", dataIndex: "days",
+    render: (days?: number) => mobile && days != null
+      ? <span className={inventory && days > 30 ? "h5-analysis-overdue" : undefined}>{days}<small>天</small></span> : days,
+  };
   const columns: ColumnsType<ReportDetailRow> = [
     ...(monthly ? [{ title: "来源", key: "source", dataIndex: "source", render: (value: string) => CASHFLOW_CATEGORY_LABEL[value] ?? value }] : []),
     { title: monthly ? "单据编号" : capital ? "流水号" : "订单号", key: "number", dataIndex: "number",
@@ -75,41 +90,46 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
     { title: monthly ? "归期日期" : capital ? "收支日期" : inventory ? "入库日期" : "核算日期", key: "day", dataIndex: "day" },
     ...(cycle ? [
       { title: "交易日期", key: "trade_date", dataIndex: "trade_date" },
-      { title: analysisKind ? "周期" : "周期（天）", key: "days", dataIndex: "days",
-        render: (days?: number) => analysisKind && days != null ? <>{days}<small>天</small></> : days },
+      duration,
     ] : monthly || capital ? [money("金额", "amount")] : inventory ? [
-      { title: "库龄（天）", key: "days", dataIndex: "days" }, money("在库占用", "cost"),
+      duration, money("在库占用", "cost"),
     ] : [money("收入", "income"), money("支出", "cost"), money("订单利润", "profit")]),
   ];
   const [heading, periodLabel] = selection.title.split(" · ");
+  const separatePeriod = capital || showMonthlySummary;
   const differenceText = difference != null && difference !== 0n &&
-    <>　差额（报表减明细） <MoneyText value={formatHundredths(difference)} /></>;
+    <>{mobile && separatePeriod ? "" : "　"}{capital ? "差额（报表减流水）" : "差额（报表减明细）"} <MoneyText value={formatHundredths(difference)} /></>;
   const sourceEntries = monthly && data ? Object.entries(data.by_source) : [];
   const sources = !filterSources && sourceEntries.length > 0 && sourceEntries.map(([key, amount]) =>
-    <span key={key}>{CASHFLOW_CATEGORY_LABEL[key] ?? key} <MoneyText value={amount} />　</span>);
+    <span key={key}>{CASHFLOW_CATEGORY_LABEL[key] ?? key} <MoneyText value={amount} />{!showMonthlySummary && "　"}</span>);
   return <><BusinessActionModal open={!record || !can(permission)}
     wrapClassName={showPeriodSummary ? `h5-report-detail${expense ? " h5-report-detail--expense" : studioIncome ? " h5-report-detail--studio-income" : ""}`
-      : analysisKind ? "h5-analysis-detail" : undefined}
+      : analysisKind ? `h5-analysis-detail h5-analysis-detail--${analysisLayout}` : undefined}
     title={showPeriodSummary ? <H5DetailTitle>{heading}</H5DetailTitle>
-      : analysisKind ? <H5AnalysisTitle kind={analysisKind} title={selection.title} /> : selection.title}
+      : analysisKind ? <H5AnalysisTitle kind={analysisKind} title={separatePeriod ? heading : selection.title}
+        period={separatePeriod ? periodLabel : undefined} /> : selection.title}
     onCancel={onClose} footer={null} width={840}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     {"dimension" in selection && selection.dimension === "risk" && (selection.day || selection.month) && data && <p>亏损单数 {data.items.length} 单　亏损金额 <MoneyText
       value={formatHundredths(data.items.reduce((total, row) => total + (hundredths(row.profit ?? "") ?? 0n), 0n))} /></p>}
-    {inventory && data && <p>在库数 {data.items.length} 单　在库占用合计 <MoneyText value={data.total} /></p>}
-    {capital && data && <p>报表金额 <MoneyText value={monthlyAmount} />　流水合计 <MoneyText value={data.total} />
-      {difference != null && difference !== 0n && <>　差额（报表减流水） <MoneyText value={formatHundredths(difference)} /></>}</p>}
+    {(inventory || capital) && data && (mobile
+      ? <H5AnalysisTotals kind={inventory ? "stock" : "capital"} count={data.items.length} amount={monthlyAmount} total={data.total} difference={differenceText} />
+      : inventory ? <p>在库数 {data.items.length} 单　在库占用合计 <MoneyText value={data.total} /></p>
+      : <p>报表金额 <MoneyText value={monthlyAmount} />　流水合计 <MoneyText value={data.total} />{differenceText}</p>)}
     {monthly && data && <div>
       {showPeriodSummary ? <H5PeriodSummary period={periodLabel} label={amountLabel} amount={monthlyAmount}
         total={data.total} difference={differenceText}>{sources}</H5PeriodSummary> :
+        showMonthlySummary ? <H5AnalysisTotals kind="monthly" amount={monthlyAmount} total={data.total}
+          difference={differenceText} sources={sources} /> :
         <p>{amountLabel ?? "月报金额"} <MoneyText value={monthlyAmount ?? "—"} />　明细合计 <MoneyText value={data.total} />{differenceText}</p>}
-      {filterSources ? <><Space wrap role="group" aria-label="按来源筛选">
+      {filterSources ? <><Space wrap role="group" aria-label="按来源筛选"
+        className={showMonthlySummary && sourceEntries.length > 2 ? "h5-monthly-filter-grid" : undefined}>
         <PermissionButton permission="cashflow.read" type={source === null ? "primary" : "default"} aria-pressed={source === null} onClick={() => chooseSource(null)}>全部来源</PermissionButton>
         {sourceEntries.map(([key, amount]) => <PermissionButton permission="cashflow.read" key={key} aria-pressed={source === key}
           type={source === key ? "primary" : "default"} onClick={() => chooseSource(key)}>
           {CASHFLOW_CATEGORY_LABEL[key] ?? key} <MoneyText value={amount} /></PermissionButton>)}
       </Space>{source !== null && <p>当前来源合计 <MoneyText value={data.by_source[source] ?? "0.00"} /></p>}</> :
-      !showPeriodSummary && sources}</div>}
+      !showPeriodSummary && !showMonthlySummary && sources}</div>}
     <DataTable<ReportDetailRow> columns={columns} rows={rows} rowKey={row => row.number} pageSize={20}
       pagination={filterSources ? { current: Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize))), pageSize, total: rows.length,
         showSizeChanger: true, onChange: (next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); } } : undefined}

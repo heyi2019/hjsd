@@ -1,0 +1,201 @@
+/* 人员业绩和分润沿用分析弹窗外壳，只在弹窗内调整趋势、汇总与订单字段。 */
+:root[data-h5-period] .ant-modal-wrap.adaptive-business-modal.h5-analysis-detail.h5-performance-detail {
+  --detail-gutter: var(--space-3);
+  /* 数字按 17px 基准精确缩放，避免小数 rem 使同排数值的字形错位。 */
+  --performance-value: calc(var(--fs-headline) * 13 / 17);
+  --performance-number: calc(var(--fs-headline) * 14 / 17);
+  --commission-tint: #eff6ff;
+  :root[data-theme="dark"] & { --commission-tint: var(--h5-mist); }
+
+  & .business-action-modal__content {
+    gap: var(--space-2);
+    & > [hidden] { display: none; }
+  }
+  & .h5-analysis-period { font-size: var(--performance-value); }
+  & .ui-datatable--records { margin: 0; }
+  & .daily-trend, & .h5-commission-summary {
+    margin: 0 0 var(--space-2);
+    padding: var(--space-3) var(--detail-inset) var(--space-2-half);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--detail-panel);
+    box-shadow: 0 1px 3px rgb(16 59 125 / 3.53%), 0 0 0 0.5px var(--detail-line);
+  }
+  & .daily-trend {
+    display: block;
+    & h3 {
+      margin: 0 0 var(--space-1);
+      font: 620 var(--fs-subheadline)/var(--space-px22) var(--font-sans);
+      color: var(--h5-brand-ink);
+    }
+    & .h5-report-trend, & .h5-report-trend__hint { color: var(--detail-muted); }
+    & .h5-report-trend svg text { font-size: var(--performance-number); }
+    & .h5-report-trend__plot svg { height: 154px; }
+    & .h5-report-trend__axis {
+      height: 110px;
+      margin-top: var(--space-px22);
+      & span { font-size: calc(var(--fs-headline) * 11.5 / 17); }
+    }
+    & .h5-report-trend__label { fill: var(--detail-muted); }
+    & .h5-report-trend__line { stroke-width: 2.2; }
+    & .h5-report-trend__dot {
+      stroke: var(--color-primary);
+      fill: var(--detail-panel);
+      stroke-width: 1.8;
+      &[data-selected] { stroke: var(--detail-panel); fill: var(--color-primary); }
+    }
+    & .profit-trend__readout {
+      min-height: 25px;
+      color: var(--detail-muted);
+      & strong { font-size: calc(var(--fs-headline) * 19 / 17); color: var(--color-primary); }
+    }
+    & .report-trend-controls {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-1-half);
+      padding-top: var(--space-px9);
+      margin: var(--space-1-half) 0 0;
+      border-top: var(--border-w) solid var(--detail-line);
+      color: var(--detail-muted);
+      font-size: var(--performance-value);
+      & .ui-toolbar-select { min-inline-size: 100px; font-size: var(--performance-value); }
+      & > span {
+        min-width: 0;
+        text-align: center;
+        overflow-wrap: anywhere;
+        text-wrap: balance;
+      }
+      & .ant-btn {
+        flex: none;
+        font-size: var(--performance-value);
+        background: var(--h5-accent-soft);
+        padding-inline: var(--space-2);
+        font-weight: 550;
+        color: var(--color-primary);
+      }
+    }
+  }
+
+  & .h5-record > .h5-record__summary:first-child {
+    & > div { min-height: 0; justify-content: start; gap: 7px; }
+    & > [data-field-key="order_no"] {
+      grid-area: 1 / 1;
+      min-height: 27px;
+      & button { margin-block: calc((27px - var(--ui-control-height)) / 2); font-weight: 650; }
+      & dd { font-size: var(--performance-number); }
+    }
+    & > [data-field-key="day"] { grid-area: 2 / 1; min-height: 23px; }
+    & > :is([data-field-key="profit"], [data-field-key="profit_base"], [data-field-key="performance"]) {
+      grid-area: 1 / 2;
+      gap: var(--space-2);
+      justify-content: end;
+      & dd { font-size: var(--fs-callout); line-height: var(--space-px22); font-weight: 650; }
+    }
+    & > [data-field-key="profit"] {
+      grid-area: 2 / 2;
+      & dt { font-size: var(--fs-caption-1); }
+      & dd { font-size: var(--performance-value); line-height: var(--space-px20); font-weight: 500; }
+    }
+    & > :is([data-field-key="rate"], [data-field-key="staff_rate"]) {
+      grid-area: 3 / 1;
+      position: relative;
+      margin-top: 7px;
+      padding-top: var(--space-2);
+      & dt { font-size: var(--fs-caption-1); }
+      & dd { font-size: var(--performance-value); font-weight: 550; }
+      &::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        height: var(--border-w);
+        width: calc(100% + var(--detail-gutter) / 2);
+        background: var(--detail-line);
+      }
+    }
+    & > [data-field-key="staff_rate"] {
+      grid-column: 2;
+      justify-content: end;
+      &::before { left: auto; right: 0; }
+      &::after { content: ""; }
+    }
+    &:has([data-field-key="profit_base"]) > [data-field-key="order_no"] { min-height: var(--ui-control-height); }
+    &:has([data-field-key="reason"]) > [data-field-key="day"] {
+      grid-area: 1 / 2;
+      justify-content: end;
+      gap: var(--space-1-half);
+    }
+    & > [data-field-key="reason"] {
+      grid-area: 2 / 1 / 3 / 3;
+      align-items: baseline;
+      margin-top: var(--space-1-half);
+      padding-top: var(--space-2);
+      border-top: var(--border-w) solid var(--detail-line);
+      & dt { flex: none; font-size: var(--fs-caption-1); }
+      & dd {
+        flex: 1;
+        max-inline-size: none;
+        font-size: var(--performance-value);
+        font-weight: 450;
+        text-align: left;
+        line-height: 21px;
+      }
+    }
+  }
+  & .h5-commission-summary {
+    background: linear-gradient(112deg, var(--detail-panel) 8%, var(--commission-tint));
+    padding-bottom: 0;
+    & .h5-commission-scope {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--space-1-half);
+      font-size: calc(var(--fs-headline) * 12 / 17);
+      color: var(--detail-muted);
+      padding-bottom: var(--space-2-half);
+      overflow-wrap: anywhere;
+      &:not(:last-child) { border-bottom: var(--border-w) solid var(--detail-line); }
+      & span { display: flex; align-items: center; gap: var(--space-1-half); }
+      & .anticon { font-size: var(--performance-number); color: var(--color-primary); }
+    }
+    & .h5-analysis-totals {
+      padding: 0;
+      background: none;
+      box-shadow: none;
+      grid-template-columns: 34% 66%;
+      min-height: var(--sz-48);
+      & > div { gap: var(--space-1-half); }
+      & > div + div strong { color: var(--color-primary); }
+    }
+  }
+
+  @media (max-width: 374px) {
+    --detail-gutter: var(--space-2);
+    & .h5-record > .h5-record__summary:first-child {
+      & > div { gap: var(--space-1); }
+      & > :is([data-field-key="rate"], [data-field-key="staff_rate"]) dd { font-size: var(--fs-caption-1); }
+    }
+    & .report-trend-controls > span { font-size: var(--fs-caption-1); }
+    & .daily-trend .report-trend-controls .ant-btn { font-size: var(--fs-caption-1); padding-inline: var(--space-1); }
+  }
+  @media (max-width: 360px) {
+    & .daily-trend .report-trend-controls {
+      display: grid;
+      grid-template-columns: minmax(104px, max-content) auto;
+      justify-content: space-between;
+      gap: var(--space-1) var(--space-px5);
+      & > .ui-toolbar-select { min-inline-size: 100%; }
+      & > .ant-btn { grid-area: 1 / 2 / 3 / 3; justify-self: end; padding-inline: var(--space-px9); }
+      & > span { grid-area: 2 / 1; }
+    }
+    & .profit-trend__readout .h5-report-trend__hint { display: inline-block; font-size: calc(var(--fs-headline) * 11 / 17); }
+  }
+  @media (max-width: 350px) {
+    & .h5-record > .h5-record__summary:first-child > :is([data-field-key="rate"], [data-field-key="staff_rate"]) dt {
+      font-size: calc(var(--fs-headline) * 11 / 17);
+    }
+  }
+}

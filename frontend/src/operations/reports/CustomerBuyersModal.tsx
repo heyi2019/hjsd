@@ -35,8 +35,9 @@ export function CustomerBuyersModal({ group, period, onClose, onChanged }: {
   };
   const rows = (data ?? []).map((row, index) => ({ ...row, key: index }));
   const isBuyerList = group === "成交买家";
-  const mobileBuyers = useH5Viewport() && isBuyerList;
+  const mobile = useH5Viewport();
   const periodLabel = period.from + " 至 " + period.to;
+  const title = isBuyerList ? periodLabel + " · " + group : group + " · 买家明细";
   const renderOrderCount = (count: number, row: CustomerBuyer) => {
     const customerId = row.customer_id;
     if (!customerId || !can("report.profit.read")) return count;
@@ -52,17 +53,16 @@ export function CustomerBuyersModal({ group, period, onClose, onChanged }: {
         setSelection({
           title: (row.name || row.customer_no) + " · 期内订单", dimension: "customer", group, customerOrders: true, customerId,
         });
-      }}>{count}{mobileBuyers && <RightOutlined aria-hidden />}</PermissionButton>;
+      }}>{count}{mobile && <RightOutlined aria-hidden />}</PermissionButton>;
   };
   return <><BusinessActionModal open={!showOrders} afterOpenChange={restoreBuyer}
-    wrapClassName={mobileBuyers ? "h5-analysis-detail h5-analysis-detail--buyers" : undefined}
-    title={mobileBuyers ? <H5AnalysisTitle kind="buyers" title={group} period={periodLabel} />
-      : isBuyerList ? periodLabel + " · " + group : group + " · 买家明细"}
+    wrapClassName={mobile ? "h5-analysis-detail h5-analysis-detail--buyers" : undefined}
+    title={mobile ? <H5AnalysisTitle kind="buyers" title={isBuyerList ? group : title} period={isBuyerList ? periodLabel : undefined} /> : title}
     onCancel={onClose} footer={null} width={680}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     <div ref={list}><DataTable<CustomerBuyer & { key: number }> rows={rows.slice((page - 1) * pageSize, page * pageSize)} rowKey="key" controlledPaging page={page} pageSize={pageSize} total={rows.length} onPageChange={onPageChange} loading={loading} loadFailed={!!error}
       h5Summary={["name", "customer_no", "count"]} columns={[
-        { title: mobileBuyers ? <H5BuyerLabel /> : "买家", key: "name", dataIndex: "name", render: name => name ?? "受限客户" },
+        { title: mobile ? <H5BuyerLabel /> : "买家", key: "name", dataIndex: "name", render: name => name ?? "受限客户" },
         { title: "客户编号", key: "customer_no", dataIndex: "customer_no", render: number => number ?? "—" },
         { title: "期内订单数", key: "count", dataIndex: "count", align: "right", render: renderOrderCount },
       ]} emptyText="当前期间没有对应买家" /></div>

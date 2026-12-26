@@ -50,6 +50,39 @@ def _audit(seeded_db, *, action, actor, entity_id, entity_type="order"):
 
 
 class TestAuditLogApi:
+    def test_lead_followup_audit_requires_lead_read_and_applies_owner_scope(self, seeded_client, seeded_db, headers, monkeypatch):
+        """需求及人工跟进的审计正文、统计、编号候选共用需求查看权和归属范围。"""
+        from app.core.security import CurrentUser
+        from app.customers.profiles.customer_ops.writes import create_customer
+        from app.settings.auth.session import get_current_user
+
+        customer = create_customer(seeded_db, display_name="跟进权限客户", actor="admin")
+        leads = []
+        for owner in (9, 1):
+            lead = seeded_client.post("/api/leads", headers=headers, json={
+                "customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "找号", "owner_id": owner,
+            }).json()
+            result = seeded_client.post(f"/api/leads/{lead['id']}/followups",
+                headers={**headers, "Idempotency-Key": f"scope-{owner}"},
+                json={"expected_revision": lead["revision"], "note": f"跟进内容{owner}"})
+            assert result.status_code == 201, result.text
+            leads.append(lead)
+
+        base = "/api/audit-logs"
+        for grants, visible in (({"audit.read"}, []), ({"audit.read", "customer.read"}, []),
+                                ({"audit.read", "lead.read"}, leads[:1])):
+            identity = CurrentUser(id=9, username="operator", permissions=frozenset(grants), owner_scope="SELF")
+            monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: identity)
+            for kind, field in (("lead_followup", "id"), ("lead", "lead_no")):
+                expected = [str(item[field]) for item in visible]
+                result = seeded_client.get(base, params={"entity_type": kind}).json()
+                assert [item["entity_id"] for item in result["items"]] == expected
+                if kind == "lead_followup" and expected:
+                    assert result["items"][0]["after"]["note"] == "跟进内容9"
+                stats = seeded_client.get(base + "/stats", params={"entity_types": kind}).json()["items"][0]
+                assert stats["count"] == len(expected)
+                assert seeded_client.get(base + "/entity-ids", params={"entity_type": kind}).json()["items"] == expected
+
     def test_entity_number_options_filter_by_type_and_keyword(self, seeded_client, seeded_db, headers):
         for entity_type, entity_id in [("order", "HS0001"), ("order", "HS0001"), ("order", "HS0002"), ("customer", "HS0003"), ("Pool", "98765"), ("pool", "98766")]:
             _audit(seeded_db, action=AuditAction.ORDER_CREATE, actor="option-auditor", entity_id=entity_id, entity_type=entity_type)

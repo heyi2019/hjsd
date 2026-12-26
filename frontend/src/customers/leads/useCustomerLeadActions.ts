@@ -8,6 +8,16 @@ import { useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/form
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useLeadCustomerSearch } from "./useLeadCustomerSearch";
+import { useSession } from "@/shared/state/session";
+
+function operationFields(lead: Lead, values: Record<string, unknown>) {
+  const operators = values.operator_user_ids as number[] | undefined;
+  return {
+    expected_revision: lead.revision,
+    operator_user_ids: operators?.length ? operators : undefined,
+    extra_values: values.form_extra as Record<string, unknown> | undefined,
+  };
+}
 
 export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, clearListError, fixedCustomerId }: {
   fixedCustomerId?: number;
@@ -23,7 +33,15 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
   const convertCustomerSearch = useLeadCustomerSearch();
   const [createOpen, setCreateOpen] = useState(fixedCustomerId != null);
   const [editTarget, setEditTarget] = useState<Lead | null>(null);
+  const { can } = useSession();
+  const canReassign = (lead: Lead) => lead.status === "CONVERTED" && can("lead.convert")
+    && Boolean(lead.converted_order_id && lead.converted_order_no);
+  const canSelectCustomer = (lead: Lead | null) => can("customer.read") && (lead?.status !== "CONVERTED" || canReassign(lead));
+  const canChangeOrder = editTarget !== null && canReassign(editTarget);
+  const canPickCustomer = canSelectCustomer(editTarget);
   const { config, ready: configReady, error: configError, retry: retryConfig } = useOrderFormConfig(createOpen ? "LEAD" : undefined);
+  const missingRequiredCustomer = fixedCustomerId == null && !editTarget?.customer_id && !canPickCustomer
+    && (!config.customer_id || (config.customer_id.is_active && config.customer_id.required));
   const leadTypesUsable = leadTypesReady || Boolean(configReady && config.request_type && (!config.request_type.is_active || !config.request_type.required));
   const activeExtraCount = countCustomFields(config, "EXTRA");
   const [closeTarget, setCloseTarget] = useState<Lead | null>(null);
@@ -35,6 +53,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
   const countExtra = (fields: typeof config) => countCustomFields(fields, "EXTRA");
   const write = useAsyncAction();
   const createSession = useRequestSession(createOpen ? (fixedCustomerId ?? editTarget?.id ?? "new") : null);
+  const closeSession = useRequestSession(closeTarget?.id);
   const convertSession = useRequestSession(convertTarget?.id);
   const conflict = write.error?.details;
   const confirmationOrder = conflict?.requires_confirmation === true && conflict.lead_id === convertTarget?.id
@@ -51,7 +70,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
     setEditTarget(null);
     createForm.resetFields();
     setCreateOpen(true);
-    customerSearch.open();
+    if (canSelectCustomer(null)) customerSearch.open();
   };
 
   const openEdit = (lead: Lead) => {
@@ -62,21 +81,25 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
       followup_user_id: lead.followup_user_id ?? undefined, next_followup_date: lead.next_followup_date ?? undefined,
       target: lead.target ?? undefined, budget: lead.budget ?? undefined, note: lead.note ?? undefined, form_extra: lead.extra_values });
     setCreateOpen(true);
-    customerSearch.open();
+    if (canSelectCustomer(lead)) customerSearch.open();
   };
 
   const createLead = async (values: Record<string, unknown>) => {
-    if (!configReady || customerSearch.loading || !employeesReady || !leadTypesUsable) return;
+    if (!configReady || missingRequiredCustomer || customerSearch.loading || !employeesReady || !leadTypesUsable) return;
     await write.run(async () => {
       const token = createSession.current();
       const payload: Record<string, unknown> = { operator_user_ids: values.operator_user_ids as number[] | undefined };
-      for (const key of ["customer_id", "request_type", "budget", "target", "note"]) {
-        if (key in values) payload[key] = key === "customer_id" && values[key] != null ? Number(values[key]) : values[key] ?? null;
+      for (const key of ["request_type", "budget", "target", "note"]) {
+        if (key in values) payload[key] = values[key] ?? null;
       }
-      if (values.customer_mode === "new") {
+      const newCustomer = canPickCustomer && values.customer_mode === "new";
+      const selection = canPickCustomer && "customer_id" in values ? values.customer_id : editTarget?.customer_id;
+      const customerId = selection == null ? null : Number(selection);
+      if (newCustomer) {
         const customer = values.customer_input as { display_name?: string; source?: string } | undefined;
         if (customer) payload.customer_input = { display_name: customer.display_name?.trim(), source: customer.source };
-        delete payload.customer_id;
+      } else if (customerId !== (editTarget?.customer_id ?? null)) {
+        payload.customer_id = customerId;
       }
       if (values.followup_user_id != null || editTarget?.followup_user_id != null) {
         payload.followup_user_id = values.followup_user_id ?? null;
@@ -86,11 +109,17 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
       }
       if (fixedCustomerId != null) payload.customer_id = fixedCustomerId;
       if ("form_extra" in values) payload.extra_values = values.form_extra;
-      const orderNo = String(values.order_id ?? "").trim().toUpperCase();
-      if (editTarget?.status === "CONVERTED" && orderNo) {
-        if (editTarget.converted_order_id == null) throw new Error("原关联订单不可用，请重新加载");
+      const selectedOrder = String(values.order_id ?? "").trim().toUpperCase();
+      // 换客户也要重新核对原订单；只编辑普通资料时不重复提交客户或订单。
+      if (canChangeOrder && (selectedOrder || newCustomer || customerId !== editTarget.customer_id)) {
+        if (!newCustomer && !customerId) throw new Error("已转化需求必须保留关联客户");
+        const orderNo = selectedOrder || editTarget.converted_order_no;
         payload.conversion = { order_no: orderNo, expected_order_id: editTarget.converted_order_id,
-          ...(editConfirmationOrder === orderNo && values.confirm_cross === true ? { confirmed_order_no: orderNo } : {}) };
+          ...(editConfirmationOrder === orderNo && values.confirm_cross === true ? {
+            confirmed_order_no: orderNo,
+            // 新建客户首次冲突会回滚，重试需确认同一份草稿，不能沿用临时客户 ID。
+            ...(newCustomer ? { confirmed_customer_input: payload.customer_input } : { confirmed_customer_id: customerId }),
+          } : {}) };
       }
       if (editTarget) await leadsApi.update(editTarget.id, { ...payload, expected_revision: editTarget.revision });
       else await leadsApi.create(payload);
@@ -100,10 +129,10 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
   };
   const closeLead = async (values: Record<string, unknown>) => {
     if (!closeTarget || !employeesReady) return;
+    const token = closeSession.current();
     await write.run(async () => {
-      const operatorUserIds = values.operator_user_ids as number[] | undefined;
-      if (operatorUserIds?.length) await leadsApi.close(closeTarget.id, values.reason as string, values.form_extra as Record<string, unknown> | undefined, operatorUserIds);
-      else await leadsApi.close(closeTarget.id, values.reason as string, values.form_extra as Record<string, unknown> | undefined);
+      await leadsApi.close(closeTarget.id, { ...operationFields(closeTarget, values), reason: values.reason as string | undefined });
+      if (!closeSession.isCurrent(token)) return;
       appMessage.success("需求已关闭"); setCloseTarget(null); closeForm.resetFields(); await load();
     });
   };
@@ -111,33 +140,24 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
     if (!convertTarget || !employeesReady) return;
     const token = convertSession.current();
     await write.run(async () => {
-      const operatorIds = values.operator_user_ids as number[] | undefined;
-      const extras = values.form_extra as Record<string, unknown> | undefined;
       const orderNo = String(values.order_id ?? "").trim().toUpperCase();
-      const customerId = values.convert_customer_id != null ? Number(values.convert_customer_id) : undefined;
-      // 缺客户补录时才追加 customer_id，其余情况保持原有调用签名不变。
-      let saved: Lead;
-      if (confirmationOrder === orderNo && values.confirm_cross === true) {
-        saved = customerId != null
-          ? await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds, orderNo, customerId)
-          : await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds, orderNo);
-      } else if (operatorIds?.length) {
-        saved = customerId != null
-          ? await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds, undefined, customerId)
-          : await leadsApi.convert(convertTarget.id, orderNo, extras, operatorIds);
-      } else {
-        saved = customerId != null
-          ? await leadsApi.convert(convertTarget.id, orderNo, extras, undefined, undefined, customerId)
-          : await leadsApi.convert(convertTarget.id, orderNo, extras);
-      }
+      const customerId = convertTarget.customer_id ?? (values.convert_customer_id as { value: number } | undefined)?.value;
+      const saved = await leadsApi.convert(convertTarget.id, {
+        ...operationFields(convertTarget, values), order_no: orderNo,
+        ...(!convertTarget.customer_id && customerId ? { customer_id: customerId } : {}),
+        ...(confirmationOrder === orderNo && values.confirm_cross === true ? {
+          confirmed_order_no: orderNo, confirmed_customer_id: customerId,
+        } : {}),
+      });
       if (!convertSession.isCurrent(token)) return;
-      appMessage.success(saved.pending_conversion || !orderNo ? "已保存，待关联" : "需求已转单"); setConvertTarget(null); convertForm.resetFields(); await load();
+      appMessage.success(saved.pending_conversion || !orderNo ? "已保存，待关联" : "需求已转单");
+      convertCustomerSearch.close(); setConvertTarget(null); convertForm.resetFields(); await load();
     });
   };
 
   return {
     createFormId, closeFormId, convertFormId, customerSearch, convertCustomerSearch, createOpen, setCreateOpen, editTarget, openEdit,
-    config, configReady, configError, retryConfig, activeExtraCount, leadTypesUsable,
+    config, configReady, configError, retryConfig, activeExtraCount, leadTypesUsable, canPickCustomer, canChangeOrder, missingRequiredCustomer,
     closeTarget, setCloseTarget, convertTarget, setConvertTarget, closeConfig, convertConfig,
     closeLabels, convertLabels, countExtra, write, confirmationOrder, editConfirmationOrder,
     createForm, closeForm, convertForm, openCreate, createLead, closeLead, convertLead,

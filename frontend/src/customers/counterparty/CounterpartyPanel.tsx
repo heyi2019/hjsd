@@ -240,6 +240,7 @@ function CounterpartyPanelContent({ active = true, focusId, counterpartyNo, crea
         onMerged={() => { setMergeSource(null); closeDetail(); returnToList(); void load(); }}
       />}
       <CounterpartyDetailDrawer
+        onOrderChanged={load}
         selection={h5Selection ?? auditSelection ?? detailSelection}
         inline={Boolean(h5Selection)}
         onRequestMerge={setMergeSource}

@@ -39,7 +39,7 @@ async function copyWechat(wechat: string) {
   }
 }
 
-export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigResource, onClose, onRequestEdit, onRequestMerge, onChangeStatus, inline = false, parent = "/customers" }: {
+export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigResource, onClose, onOrderChanged, onRequestEdit, onRequestMerge, onChangeStatus, inline = false, parent = "/customers" }: {
   inline?: boolean;
   parent?: string;
   onRequestMerge: (row: Counterparty) => void;
@@ -48,6 +48,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
   fieldDefs: OrderFormField[];
   fieldConfigResource: ReturnType<typeof useOrderFormConfig>;
   onClose: () => void;
+  onOrderChanged: () => Promise<void>;
   onRequestEdit: (target: Counterparty) => void;
 }) {
   const mobile = useH5Viewport();
@@ -112,7 +113,7 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
           rowKey="order_id"
           h5Summary={["order_no", "status", "roles", "profit", "trade_date"]}
           columns={[
-            { title: "订单", dataIndex: "order_no", render: (_, row) => <PartyOrderNumber key={row.order_id} order={row} refresh={loadDetail} /> },
+            { title: "订单", dataIndex: "order_no", render: (_, row) => <PartyOrderNumber key={row.order_id} order={row} refresh={loadDetail} refreshList={onOrderChanged} /> },
             ...(!inline ? [{ title: "业务", render: (_value: unknown, row: NonNullable<Counterparty["orders"]>[number]) => orderTypeLabel(row.order_type) }] : []),
             ...(inline ? [{ title: "角色", dataIndex: "roles", render: (roles: string[]) => roles.map((role) => PARTY_ROLE_LABEL[role] ?? role).join("、") || "—" }] : []),
             { title: "状态", dataIndex: "status", render: (_value, row) => <StatusTag status={row.status} optionSet="ORDER_STATUS" /> },

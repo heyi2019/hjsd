@@ -79,7 +79,7 @@ export function OrderDetailPartySection({
             ) : field.value}
           </Descriptions.Item>)}
         </OrderDetailDescriptions>}
-        {editing && meta.orderId != null ? (
+        {editing && meta.orderId != null && (customerRoles.length > 0 || counterpartyRole) ? (
           <Space direction="vertical" className="order-detail__party-editor">
             <ErrorBanner error={customersError} onRetry={retryCustomers} />
             <ErrorBanner error={counterpartiesError} onRetry={retryCounterparties} />
@@ -151,7 +151,7 @@ export function OrderDetailPartySection({
                     {counterpartyMatches && sameNameNotice}
                     {menu}
                     {!counterpartyMatches && newCounterpartyName.trim() && <div className="order-detail__party-create" onMouseDown={(event) => event.preventDefault()}>
-                      <PermissionButton permission="counterparty.manage" disabled={!counterpartiesReady} loading={counterpartyCreate.pending} type="link" onClick={() => void addCounterparty()}>
+                      <PermissionButton permission="counterparty.create" disabled={!counterpartiesReady} loading={counterpartyCreate.pending} type="link" onClick={() => void addCounterparty()}>
                         {`新建合作方：${newCounterpartyName.trim()}`}
                       </PermissionButton>
                     </div>}

@@ -120,10 +120,10 @@ class CustomerOverviewOut(BaseModel):
     cancelled_order_count: int
     last_trade_date: date | None = None
     cumulative_profit: Decimal | None
-    installment_paid_total: Decimal
-    installment_receivable_total: Decimal
-    installment_remaining_total: Decimal
-    overdue_period_count: int
+    installment_paid_total: Decimal | None
+    installment_receivable_total: Decimal | None
+    installment_remaining_total: Decimal | None
+    overdue_period_count: int | None
 
 
 class CustomerBusinessOut(BaseModel):

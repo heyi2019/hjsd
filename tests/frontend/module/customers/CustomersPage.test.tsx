@@ -3,6 +3,8 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
+import { SessionContext, useSession } from "@/shared/state/session";
+import { wechatApi } from "@/shared/api/wechat.api";
 import { CustomersPage } from "@/customers/CustomersPage";
 
 import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
@@ -30,6 +32,11 @@ vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");
 vi.mock("@/customers/leads/CustomerLeadPanel", () => ({ CustomerLeadPanel: () => <div /> }));
+
+vi.mock("@/business/shared/order_detail/OrderDetailDialog", () => ({
+  OrderDetailDialog: ({ onChanged, onClose }: { onChanged: () => void; onClose: () => void }) =>
+    <button onClick={() => { onChanged(); onClose(); }}>订单保存后返回</button>,
+}));
 
 const customerRows = vi.fn<(params?: Parameters<typeof customersApi.page>[0]) => Promise<import("@/shared/api/types/customers").Customer[]>>();
 
@@ -853,6 +860,56 @@ describe("CustomersPage：权限门控与写操作", () => {
       expect(within(reopened!).getByLabelText("合并原因")).toHaveValue("");
       expect(reopened!.querySelector("#target_customer_id")?.closest(".ant-form-item")?.querySelector(".ant-select-selection-item")).toBeNull();
     });
+  });
+
+  it("仅有客户查看权时保留关联订单并隐藏分期明细和金额", async () => {
+    function RestrictedProfile() {
+      const session = useSession();
+      const permissions = new Set(["customer.read"]);
+      return <SessionContext.Provider value={{ ...session, permissions, can: code => permissions.has(code) }}>
+        <CustomersPage />
+      </SessionContext.Provider>;
+    }
+    renderLight(<RestrictedProfile />, { user: "admin" });
+    await screen.findByText("CUS-0001");
+    await ui.click(screen.getAllByRole("button", { name: /详情/ })[0]);
+    const drawer = within(await screen.findByRole("dialog"));
+    expect((await drawer.findAllByText("HS-2026-0010")).length).toBeGreaterThan(0);
+    expect(drawer.queryByText("分期收款")).toBeNull();
+    expect(drawer.queryByText("HS-2026-0010-INS01")).toBeNull();
+    expect(drawer.queryByText(/分期已收|分期应收|剩余应收|逾期期数/)).toBeNull();
+  });
+
+  it("客户档案标明微信跟进来自合并前客户", async () => {
+    const latest = vi.spyOn(wechatApi, "latestCustomerFollowup").mockResolvedValueOnce({
+      id: 1, conversation_id: 100, customer_id: 2, source_customer_no: "CUS-0022", status_code: null, status_label: null,
+      note: "旧客户会话记录", created_at: "2026-10-18T09:00:00", created_by: "admin",
+    });
+    try {
+      renderLight(<CustomersPage />, { user: "admin" });
+      await screen.findByText("CUS-0001");
+      await ui.click(screen.getAllByRole("button", { name: /详情/ })[0]);
+      const drawer = within(await screen.findByRole("dialog"));
+      expect(await drawer.findByText("旧客户会话记录")).toBeVisible();
+      expect(drawer.getByText("合并前客户")).toBeVisible();
+      expect(drawer.getByText("CUS-0022")).toBeVisible();
+      expect(drawer.getByRole("button", { name: "查看原会话" })).toBeVisible();
+    } finally {
+      latest.mockRestore();
+    }
+  });
+
+  it("从档案保存订单后同步刷新客户详情和列表", async () => {
+    renderLight(<CustomersPage />, { user: "admin" });
+    await screen.findByText("CUS-0001");
+    await ui.click(screen.getAllByRole("button", { name: /详情/ })[0]);
+    const drawer = within(await screen.findByRole("dialog"));
+    await ui.click((await drawer.findAllByRole("button", { name: "HS-2026-0010" }))[0]);
+    vi.mocked(customersApi.page).mockClear();
+    vi.mocked(customersApi.detail).mockClear();
+    await ui.click(await screen.findByRole("button", { name: "订单保存后返回" }));
+    await waitFor(() => expect(customersApi.detail).toHaveBeenCalledWith(1));
+    expect(customersApi.page).toHaveBeenCalledTimes(1);
   });
 
   it("客户详情加载经营概览、关联订单和分期收款", async () => {

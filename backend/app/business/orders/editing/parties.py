@@ -2,8 +2,11 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import NotFound
-from app.core.security import CurrentUser
+from app.core.errors import NotFound, PermissionDenied
+from app.core.security import (
+    CurrentUser, PERM_COUNTERPARTY_READ, PERM_CUSTOMER_READ,
+    PERM_ORDER_LINK_COUNTERPARTY, PERM_ORDER_LINK_CUSTOMER,
+)
 from app.shared.audit import record_audit
 from app.domain.parties import OrderCounterpartyRole, OrderCustomerRole
 from app.domain.trade_models.order import Order
@@ -19,6 +22,12 @@ def apply_party_edits(
     items: list[ExecutionPartyEditItem],
     user: CurrentUser,
 ) -> None:
+    # 一次保存可同时增删两类参与方，先核对整批授权，再修改关联。
+    kinds = {item.entity_type for item in items}
+    if "customer" in kinds and not (user.has(PERM_ORDER_LINK_CUSTOMER) and user.has(PERM_CUSTOMER_READ)):
+        raise PermissionDenied("修改订单客户需要补关联订单客户和查看客户权限")
+    if "counterparty" in kinds and not (user.has(PERM_ORDER_LINK_COUNTERPARTY) and user.has(PERM_COUNTERPARTY_READ)):
+        raise PermissionDenied("修改订单合作方需要补关联订单供货方和查看合作方权限")
     for item in items:
         if item.order_id != target_order.id or target_order.account_id != account_id:
             raise NotFound("订单不存在")

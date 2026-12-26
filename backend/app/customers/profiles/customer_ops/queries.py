@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from app.core.like_pattern import like_contains
 from app.core.security import CurrentUser, PERM_CUSTOMER_READ, PERM_WECHAT_READ
-from app.shared.scope import owner_scope_filter, owner_scope_ids
+from app.shared.scope import owner_scope_filter, owner_scope_ids, wechat_owner_ids
 from app.core.errors import NotFound
 from app.domain.parties import Customer
 from app.domain.wechat import WechatConversation, WechatConversationCustomer
@@ -29,8 +29,9 @@ def get_customer_wechat_uids(
         .join(chat, chat.id == links.conversation_id)
         .where(links.customer_id.in_(customer_ids), chat.kind == "PRIVATE")
     )
-    if not user.is_admin:
-        stmt = stmt.where(chat.owner_id == user.id)
+    owners = wechat_owner_ids(session, user)
+    if owners is not None:
+        stmt = stmt.where(chat.owner_id.in_(owners))
     scope = owner_scope_filter(Customer.owner_id, user, session)
     if scope is not None:
         stmt = stmt.join(Customer, Customer.id == links.customer_id).where(scope)

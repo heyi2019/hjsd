@@ -71,6 +71,14 @@ export const counterpartiesApi = {
     api.post<Counterparty>(`/counterparties/${id}/merge`, { target_counterparty_id: targetId, reason }).then((r) => r.data),
 };
 
+type LeadOperation = { extra_values?: Record<string, unknown>; operator_user_ids?: number[]; expected_revision?: string };
+type LeadConversion = LeadOperation & {
+  order_no: string;
+  customer_id?: number;
+  confirmed_order_no?: string;
+  confirmed_customer_id?: number;
+};
+
 export const leadsApi = {
   schedule: (id: number, date: string, revision?: string) =>
     api.post<Lead>(`/leads/${id}/schedule`, { next_followup_date: date, expected_revision: revision }).then(r => r.data),
@@ -87,8 +95,7 @@ export const leadsApi = {
   summary: (params?: CreatedDateFilter & { keyword?: string; todo?: LeadTodo }) => api.get<LeadSummary>("/leads/summary", { params }).then(r => r.data),
   create: (data: Record<string, unknown>) => api.post<Lead>("/leads", data).then(r => r.data),
   update: (id: number, data: Record<string, unknown>) => api.patch<Lead>(`/leads/${id}`, data).then(r => r.data),
-  close: (id: number, reason: string, extra_values?: Record<string, unknown>, operator_user_ids?: number[]) => api.post<Lead>(`/leads/${id}/close`, { reason, extra_values, operator_user_ids }).then(r => r.data),
+  close: (id: number, data: LeadOperation & { reason?: string }) => api.post<Lead>(`/leads/${id}/close`, data).then(r => r.data),
   orderOptions: (id: number, keyword = "") => api.get<string[]>(`/leads/${id}/order-options`, { params: { keyword } }).then(r => r.data),
-  convert: (id: number, order_no: string, extra_values?: Record<string, unknown>, operator_user_ids?: number[], confirmed_order_no?: string, customer_id?: number) =>
-    api.post<Lead>(`/leads/${id}/convert`, { order_no, extra_values, operator_user_ids, confirmed_order_no, customer_id }).then(r => r.data),
+  convert: (id: number, data: LeadConversion) => api.post<Lead>(`/leads/${id}/convert`, data).then(r => r.data),
 };

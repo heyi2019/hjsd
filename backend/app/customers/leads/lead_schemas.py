@@ -32,6 +32,8 @@ class LeadConversionUpdate(RequestModel):
     order_no: str = Field(min_length=1, max_length=32)
     expected_order_id: int = Field(gt=0)
     confirmed_order_no: str | None = Field(default=None, min_length=1, max_length=32)
+    confirmed_customer_id: int | None = Field(default=None, gt=0)
+    confirmed_customer_input: LeadCustomerInput | None = None
 
 
 class LeadUpdate(RequestModel):
@@ -53,14 +55,17 @@ class LeadUpdate(RequestModel):
 class LeadConvert(RequestModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
+    expected_revision: str | None = None
     order_no: str | None = Field(default=None, max_length=32)
     confirmed_order_no: str | None = Field(default=None, min_length=1, max_length=32)
+    confirmed_customer_id: int | None = Field(default=None, gt=0)
     customer_id: int | None = Field(default=None, gt=0)
     extra_values: dict[str, Any] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
 
 
 class LeadClose(RequestModel):
+    expected_revision: str | None = None
     reason: str | None = Field(default=None, max_length=500)
     extra_values: dict[str, Any] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
@@ -98,6 +103,7 @@ class LeadOut(BaseModel):
     status: str
     owner_id: int | None = None
     converted_order_id: int | None = None
+    converted_order_no: str | None = None
     pending_conversion: bool = False
     closed_reason: str | None = None
     note: str | None = None

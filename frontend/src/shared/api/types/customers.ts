@@ -55,10 +55,10 @@ export interface CustomerOverview {
   cancelled_order_count: number;
   last_trade_date?: string | null;
   cumulative_profit: string | null;
-  installment_paid_total: string;
-  installment_receivable_total: string;
-  installment_remaining_total: string;
-  overdue_period_count: number;
+  installment_paid_total: string | null;
+  installment_receivable_total: string | null;
+  installment_remaining_total: string | null;
+  overdue_period_count: number | null;
 }
 
 export interface CustomerBusiness {
@@ -153,6 +153,7 @@ export interface Lead {
   next_followup_date?: string | null;
   revision?: string;
   converted_order_id?: number | null;
+  converted_order_no?: string | null;
   pending_conversion?: boolean;
   note?: string | null;
   closed_reason?: string | null;

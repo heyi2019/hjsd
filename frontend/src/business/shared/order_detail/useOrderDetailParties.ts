@@ -7,6 +7,7 @@ import { normalizeError } from "../../../shared/api/client";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useOptionSet } from "../../../shared/lib/optionSets";
+import { useSession } from "../../../shared/state/session";
 import { usePartyOptions } from "./usePartyOptions";
 import { buildCustomerOptions, resolvePartySelection } from "./party-selection";
 import type { OrderDetailMeta } from "./OrderDetail.shared";
@@ -21,14 +22,19 @@ export function useOrderDetailParties({ meta, detail, editing, partyDrafts, onPa
   onPartyEdit?: (orderId: number, addition: PartyAddition) => void;
 }) {
   const order = detail?.orders.find((item) => item.order_id === meta.orderId);
+  const { can } = useSession();
+  const canEdit = editing && can("order.update");
+  const canLinkCustomers = canEdit && can("customer.read") && can("order.link.customer");
+  const canLinkCounterparties = canEdit && can("counterparty.read") && can("order.link.counterparty");
   const counterpartyTypes = useOptionSet("COUNTERPARTY_TYPE");
-  const customerRoles = order?.order_type === "DG"
+  const customerRoles = !canLinkCustomers ? [] : order?.order_type === "DG"
     ? [{ role: "CONSIGNOR", label: "委托方" }]
     : order?.order_type === "TH"
       ? [{ role: "BUYER", label: "买家" }]
       : [{ role: "SELLER", label: "卖家" }, { role: "BUYER", label: "买家" },
         ...(order?.customers?.some((item) => item.role === "INSTALLMENT_CUSTOMER") ? [{ role: "INSTALLMENT_CUSTOMER", label: "分期客户" }] : [])];
-  const counterpartyRole = order?.order_type === "DG" ? "PLATFORM" : order?.order_type === "TH" ? "PEER" : null;
+  const counterpartyRole = !canLinkCounterparties ? null
+    : order?.order_type === "DG" ? "PLATFORM" : order?.order_type === "TH" ? "PEER" : null;
   const [customerCreateError, setCustomerCreateError] = useState<{ message: string; code?: string } | null>(null);
   const [counterpartyCreateError, setCounterpartyCreateError] = useState<{ message: string; code?: string } | null>(null);
   const [selectedCustomers, setSelectedCustomers] = useState<Record<string, number[]>>({});
@@ -45,7 +51,7 @@ export function useOrderDetailParties({ meta, detail, editing, partyDrafts, onPa
   const { customers, setCustomers, customersReady, customersError, retryCustomers, searchCustomers,
     counterparties, setCounterparties, counterpartiesReady, counterpartiesError, retryCounterparties,
     searchCounterparties: searchCounterpartyOptions } = usePartyOptions(
-      editing, meta.orderId, counterpartyRole, selectedCustomersRef, selectedCounterpartyRef,
+      canLinkCustomers, meta.orderId, counterpartyRole, selectedCustomersRef, selectedCounterpartyRef,
     );
   const searchCounterparties = (keyword: string) => {
     setSameNameMatches(null);
@@ -72,7 +78,7 @@ export function useOrderDetailParties({ meta, detail, editing, partyDrafts, onPa
   }, [order?.counterparties, counterparties, selectedCounterpartyIds, partyDrafts]);
   const customerCreate = useKeyedAsyncAction("order-party-customer", String(meta.orderId ?? "closed"));
   const counterpartyCreate = useKeyedAsyncAction("order-party-counterparty", String(meta.orderId ?? "closed"));
-  const session = useRequestSession(editing ? meta.orderId : null);
+  const session = useRequestSession(editing ? `${meta.orderId}:${canLinkCustomers}:${counterpartyRole}` : null);
 
   useEffect(() => {
     setNewCustomerNames({});

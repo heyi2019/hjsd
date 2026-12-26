@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import type { Account } from "@/shared/api/types/accounts";
 import { OrderDetail } from "@/business/shared/order_detail/OrderDetail";
+import * as session from "@/shared/state/session";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
@@ -64,6 +65,43 @@ async function changeAndFlushPartySearch(input: HTMLElement, value: string, clea
 }
 
 describe("OrderDetail", () => {
+  it.each([
+    ["PC", "order.link.customer", "选择买家", "选择合作方"],
+    ["H5", "customer.read", "选择买家", "选择合作方"],
+    ["PC", "counterparty.read", "选择合作方", "选择买家"],
+    ["H5", "order.link.counterparty", "选择合作方", "选择买家"],
+  ])("%s 缺少 %s 时隐藏对应的关联选择器并保留另一方", async (device, denied, hidden, allowed) => {
+    if (device === "H5") {
+      const original = vi.mocked(window.matchMedia).getMockImplementation()!;
+      vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query.includes("max-width: 640px") }));
+    }
+    const useSession = session.useSession;
+    vi.spyOn(session, "useSession").mockImplementation(() => {
+      const current = useSession();
+      return { ...current, can: permission => permission !== denied && current.can(permission) };
+    });
+    const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+    renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: allowed })).toBeEnabled());
+    expect(screen.queryByRole("combobox", { name: hidden })).toBeNull();
+    expect(hidden === "选择买家" ? customersApi.options : counterpartiesApi.options).not.toHaveBeenCalled();
+  });
+
+  it.each([["counterparty.manage", true], ["counterparty.create", false]] as const)(
+    "编辑参与方缺少 %s 时按独立建档权限显示新建合作方", async (denied, canCreate) => {
+      const useSession = session.useSession;
+      vi.spyOn(session, "useSession").mockImplementation(() => {
+        const current = useSession();
+        return { ...current, can: permission => permission !== denied && current.can(permission) };
+      });
+      const detail = { orders: [{ active_consignments: [], order_id: 22, order_no: "TH0022", order_type: "TH", customers: [], counterparties: [], events: [] }], detail_view: { operation_rows: [], finance_rows: [], execution_rows: [], lifecycle: {}, order_notes: "-", parties: [], extras: [] }, finance_summary: { total_expense: "0", total_income: "0" } } as unknown as AccountExecutionDetail;
+      renderApp(<OrderDetail row={account} detail={detail} contextOrderId={22} loading={false} editing={account} employees={[]} />);
+      const select = await screen.findByRole("combobox", { name: "选择合作方" });
+      await waitFor(() => expect(select).toBeEnabled());
+      await userEvent.type(select, "新同行");
+      expect(Boolean(screen.queryByRole("button", { name: "新建合作方：新同行" }))).toBe(canCreate);
+    });
+
   it.each([["HS", "选择卖家", "新建卖家"], ["TH", "选择合作方", "新建合作方"]])("手机编辑 %s 参与方时向上显示搜索入口", async (orderType, selectName, createName) => {
     const originalMatchMedia = vi.mocked(window.matchMedia).getMockImplementation()!;
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...originalMatchMedia(query), matches: query.includes("max-width: 640px") }));

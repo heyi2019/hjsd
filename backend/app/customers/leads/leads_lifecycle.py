@@ -5,8 +5,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import Conflict, NotFound, Validation
-from app.core.security import CurrentUser
+from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
+from app.core.security import CurrentUser, PERM_LEAD_CONVERT
 from app.domain.enums import AuditAction, EntityType, LeadStatus
 from app.domain.parties import CustomerLead, OrderCustomerRole
 from app.domain.trade_models.order import Order
@@ -18,42 +18,70 @@ from app.shared.scope import owner_scope_filter
 from app.shared.forms.form_field_value import field_is_required, has_field_value
 
 from ..profiles.customer_merge import assert_customer_usable
-from .leads_queries import get_lead
+from .leads_queries import get_lead, require_lead_customer_access
 
 
-def reassign_lead_order(session: Session, lead_id: int, *, order_no: str, expected_order_id: int,
-                        confirmed_order_no: str | None = None, actor: str, user: CurrentUser) -> CustomerLead:
-    lead = get_lead(session, lead_id, user, for_update=True)
+def _conversion_order(session: Session, order_no: str, user: CurrentUser | None,
+                      *, expected_order_id: int | None = None) -> Order:
+    match = Order.order_no == order_no
+    if expected_order_id is not None:
+        match = match | (Order.id == expected_order_id)
+    stmt = select(Order).where(match)
+    scope = owner_scope_filter(Order.owner_id, user, session) if user is not None else None
+    if scope is not None:
+        stmt = stmt.where(scope)
+    # 交接和导入撤回不能在核对与提交之间改变订单归属或删除订单。
+    orders = session.scalars(stmt.order_by(Order.id).with_for_update(read=True)
+                             .execution_options(populate_existing=True)).all()
+    if expected_order_id is not None and not any(item.id == expected_order_id for item in orders):
+        raise NotFound("原关联订单不可用，请重新核对")
+    order = next((item for item in orders if item.order_no == order_no), None)
+    if order is None:
+        raise NotFound("订单不存在", details={"order_no": order_no})
+    return order
+
+
+def _confirm_customer(session: Session, lead_id: int, customer_id: int, order: Order,
+                      confirmed_order_no: str | None, confirmed_customer_id: int | None, *, customer_changed: bool) -> bool:
+    role_id = session.scalar(select(OrderCustomerRole.id).where(
+        OrderCustomerRole.order_id == order.id, OrderCustomerRole.customer_id == customer_id,
+    ).limit(1).with_for_update(read=True))
+    if role_id is not None:
+        return False
+    # 旧版只确认订单号的请求仅对原客户有效。补录和更换必须另行核对客户。
+    confirmed = confirmed_customer_id == customer_id or (not customer_changed and confirmed_customer_id is None)
+    if (confirmed_order_no or "").strip().upper() != order.order_no or not confirmed:
+        raise Conflict(f"订单 {order.order_no} 未关联此需求的客户，请核对后确认跨客户转单",
+                       details={"requires_confirmation": True, "order_no": order.order_no,
+                                "lead_id": lead_id, "customer_id": customer_id})
+    return True
+
+
+def reassign_lead_order(session: Session, lead: CustomerLead, *, order_no: str, expected_order_id: int,
+                        previous_customer_id: int | None, confirmed_order_no: str | None = None,
+                        confirmed_customer_id: int | None = None, actor: str, user: CurrentUser | None) -> None:
+    """沿用编辑事务锁定的需求，同时复核客户和订单。"""
+    if user is None or not user.has(PERM_LEAD_CONVERT):
+        raise PermissionDenied("修改关联订单需要需求转单权限")
     if lead.status != LeadStatus.CONVERTED.value or lead.converted_order_id != expected_order_id:
         raise Conflict("转单状态或关联订单已变化，请重新加载")
+    if lead.customer_id is None:
+        raise Validation("请先补充需求客户")
     normalized = order_no.strip().upper()
     if not normalized:
         raise Validation("请选择系统内的订单")
-    stmt = select(Order).where(Order.order_no == normalized)
-    scope = owner_scope_filter(Order.owner_id, user, session)
-    if scope is not None:
-        stmt = stmt.where(scope)
-    order = session.scalar(stmt.with_for_update(read=True, key_share=True).execution_options(populate_existing=True))
-    if order is None:
-        raise NotFound("订单不存在", details={"order_no": normalized})
-    role_id = session.scalar(select(OrderCustomerRole.id).where(
-        OrderCustomerRole.order_id == order.id, OrderCustomerRole.customer_id == lead.customer_id,
-    ).limit(1).with_for_update(read=True))
-    cross_customer = role_id is None
-    if cross_customer and (confirmed_order_no or "").strip().upper() != order.order_no:
-        raise Conflict(f"订单 {order.order_no} 未关联此需求的客户，请核对后确认跨客户转单",
-                       details={"requires_confirmation": True, "order_no": order.order_no, "lead_id": lead.id})
-    if order.id == lead.converted_order_id:
-        return lead
-    previous_id = lead.converted_order_id
+    order = _conversion_order(session, normalized, user, expected_order_id=expected_order_id)
+    cross_customer = _confirm_customer(session, lead.id, lead.customer_id, order, confirmed_order_no, confirmed_customer_id,
+                                       customer_changed=lead.customer_id != previous_customer_id)
+    if order.id == lead.converted_order_id and lead.customer_id == previous_customer_id:
+        return
     lead.converted_order_id = order.id
     lead.updated_by = actor
     session.flush()
     record_audit(session, action=AuditAction.LEAD_CONVERT, entity_type="lead", entity_id=lead.lead_no, actor=actor,
-                 before={"converted_order_id": previous_id},
+                 before={"converted_order_id": expected_order_id, "customer_id": previous_customer_id},
                  after={"converted_order_id": order.id, "converted_order_no": order.order_no,
                         "customer_id": lead.customer_id, "cross_customer_confirmed": cross_customer})
-    return lead
 
 
 def convert_lead(
@@ -62,6 +90,7 @@ def convert_lead(
     *,
     order_no: str | None,
     confirmed_order_no: str | None = None,
+    confirmed_customer_id: int | None = None,
     customer_id: int | None = None,
     actor: str,
     user: CurrentUser | None = None,
@@ -78,83 +107,50 @@ def convert_lead(
     required = definition is None or (definition.is_active and field_is_required(definition, {**(extra_values or {}), "order_id": normalized_order_no}))
     if required and not normalized_order_no:
         raise Validation("订单编号不能为空", details={"field": "order_no"})
-    if not normalized_order_no:
-        saved_extras = set_extra_values(session, entity_type=EntityType.LEAD.value, entity_id=lead.id,
-                         values=(extra_values or {}).items(), require_all=True, scope="LEADCONVERT",
-                         context={"order_id": None, "order_no": None})
-        lead.pending_conversion = True
-        lead.updated_by = actor
-        session.flush()
-        record_audit(session, action=AuditAction.LEAD_CONVERT, entity_type="lead", entity_id=lead.lead_no,
-                     actor=actor, after={"status": lead.status, "pending_conversion": True,
-                                         **({"extra_values": saved_extras} if saved_extras else {})})
-        upsert_operation_operators(session, entity_type="lead", entity_id=lead.lead_no,
-                                   operation_key="CONVERT", actor=actor, operator_user_ids=operator_user_ids)
-        return lead
-    scope = owner_scope_filter(Order.owner_id, user, session) if user is not None else None
-    stmt = select(Order).where(Order.order_no == normalized_order_no)
-    if scope is not None:
-        stmt = stmt.where(scope)
-    # 导入撤回先锁订单再检查外部引用；转单持有引用锁至提交，避免关联被并发撤回清空。
-    order = session.scalar(stmt.with_for_update(read=True, key_share=True).execution_options(populate_existing=True))
-    if order is None:
-        raise NotFound("订单不存在", details={"order_no": normalized_order_no})
-    if lead.customer_id is None:
-        # 缺客户的需求无法完成转单。转单弹窗提供客户补录：本次带上 customer_id 时
-        # 先校验并补齐客户，再继续走正常转单；否则维持原「待关联客户」挂起行为。
-        if customer_id is None:
-            saved_extras = set_extra_values(session, entity_type=EntityType.LEAD.value, entity_id=lead.id,
-                             values=(extra_values or {}).items(), require_all=True, scope="LEADCONVERT",
-                             context={"order_id": normalized_order_no, "order_no": normalized_order_no})
-            lead.converted_order_id = order.id
-            lead.pending_conversion = True
-            lead.updated_by = actor
-            session.flush()
-            record_audit(session, action=AuditAction.LEAD_CONVERT, entity_type="lead", entity_id=lead.lead_no,
-                         actor=actor, after={"status": lead.status, "pending_conversion": True, "order_no": order.order_no,
-                                             **({"extra_values": saved_extras} if saved_extras else {})})
-            upsert_operation_operators(session, entity_type="lead", entity_id=lead.lead_no,
-                                       operation_key="CONVERT", actor=actor, operator_user_ids=operator_user_ids)
-            return lead
-        filled_customer = assert_customer_usable(session, customer_id, user=user)
-        lead.customer_id = filled_customer.id
-    else:
-        filled_customer = None
-    role_id = session.scalar(select(OrderCustomerRole.id).where(
-        OrderCustomerRole.order_id == order.id, OrderCustomerRole.customer_id == lead.customer_id,
-    ).limit(1).with_for_update(read=True))
-    cross_customer = role_id is None
-    if cross_customer and (confirmed_order_no or "").strip().upper() != order.order_no:
-        raise Conflict(
-            f"订单 {order.order_no} 未关联此需求的客户，请核对后确认跨客户转单",
-            details={"requires_confirmation": True, "order_no": order.order_no, "lead_id": lead.id},
-        )
+    filled_customer_id = None
+    if customer_id is not None:
+        require_lead_customer_access(user)
+        if lead.customer_id is not None and lead.customer_id != customer_id:
+            raise Conflict("需求客户已变化，请刷新后重新核对")
+        if lead.customer_id is None:
+            filled_customer_id = assert_customer_usable(session, customer_id, user=user).id
+    target_customer_id = lead.customer_id or filled_customer_id
+    order = _conversion_order(session, normalized_order_no, user) if normalized_order_no else None
+    cross_customer = False
+    if order is not None and target_customer_id is not None:
+        cross_customer = _confirm_customer(session, lead.id, target_customer_id, order,
+                                           confirmed_order_no, confirmed_customer_id,
+                                           customer_changed=filled_customer_id is not None)
     before_extras = {key: (lead.form_extra or {}).get(key) for key in (extra_values or {})}
     audit_before: dict[str, Any] = {}
     if before_extras:
         audit_before["extra_values"] = before_extras
-    if filled_customer is not None:
+    if filled_customer_id is not None:
         audit_before["filled_customer_id"] = None
     saved_extras = set_extra_values(session, entity_type=EntityType.LEAD.value, entity_id=lead.id,
                      values=(extra_values or {}).items(), require_all=True, scope="LEADCONVERT",
-                     context={"order_id": normalized_order_no, "order_no": normalized_order_no})
-    lead.status = LeadStatus.CONVERTED.value
-    lead.pending_conversion = False
-    lead.converted_order_id = order.id
+                     context={"order_id": normalized_order_no or None, "order_no": normalized_order_no or None})
+    lead.customer_id = target_customer_id
+    if order is not None:
+        lead.converted_order_id = order.id
+    lead.pending_conversion = order is None or target_customer_id is None
+    if not lead.pending_conversion:
+        lead.status = LeadStatus.CONVERTED.value
     lead.updated_by = actor
     session.flush()
-    record_audit(
-        session,
-        action=AuditAction.LEAD_CONVERT,
-        entity_type="lead",
-        entity_id=lead.lead_no,
-        actor=actor,
-        before=audit_before or None,
-        after={"status": lead.status, "converted_order_no": order.order_no,
-               **({"filled_customer_id": lead.customer_id} if filled_customer is not None else {}),
-               **({"cross_customer_confirmed": True, "customer_id": lead.customer_id} if cross_customer else {}),
-               **({"extra_values": saved_extras} if saved_extras else {})},
-    )
+    audit_after: dict[str, Any] = {"status": lead.status}
+    if lead.pending_conversion:
+        audit_after["pending_conversion"] = True
+    if order is not None:
+        audit_after["order_no" if lead.pending_conversion else "converted_order_no"] = order.order_no
+    if filled_customer_id is not None:
+        audit_after["filled_customer_id"] = filled_customer_id
+    if cross_customer:
+        audit_after.update(cross_customer_confirmed=True, customer_id=lead.customer_id)
+    if saved_extras:
+        audit_after["extra_values"] = saved_extras
+    record_audit(session, action=AuditAction.LEAD_CONVERT, entity_type="lead", entity_id=lead.lead_no,
+                 actor=actor, before=audit_before or None, after=audit_after)
     upsert_operation_operators(
         session,
         entity_type="lead",

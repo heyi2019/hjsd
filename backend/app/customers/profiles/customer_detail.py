@@ -6,15 +6,15 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Integer, any_, cast, func, select
+from sqlalchemy import Integer, any_, cast, func, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
-from app.core.security import CurrentUser
+from app.core.security import PERM_INSTALLMENT_READ, CurrentUser
 from app.shared.scope import owner_scope_filter
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, installment_display_status, period_is_overdue
-from app.shared.orders.installment_customers import installment_customer_condition
+from app.shared.orders.installment_customers import REPAYMENT_ROLES, installment_customer_condition
 from app.domain.enums import OrderStatus
 from app.domain.foundation import AuditLog
 from app.domain.parties import OrderCustomerRole
@@ -131,16 +131,21 @@ def _load_installment_items(
     session: Session, order_ids: list[int], orders: list[dict[str, Any]], customer_id: int,
 ):
     """汇总分期应收、已收、剩余与逾期期数，并生成明细行。"""
-    installments = list(
-        session.scalars(
-            select(Installment)
-            .where(Installment.order_id.in_(order_ids), select(OrderCustomerRole.id).where(
-                OrderCustomerRole.order_id == Installment.order_id, OrderCustomerRole.customer_id == customer_id,
-                installment_customer_condition(),
-            ).exists())
-            .order_by(Installment.id.desc())
-        ).all()
-    ) if order_ids else []
+    # 先按合约确定全部有效还款人，再按当前客户筛选，避免把买家与指定分期客户重复计入。
+    role = OrderCustomerRole
+    is_payer = role.role == "INSTALLMENT_CUSTOMER"
+    candidates = (
+        select(Installment.id.label("contract_id"), role.customer_id, is_payer.label("is_payer"),
+               func.bool_or(is_payer).over(partition_by=Installment.id).label("has_payer"))
+        .select_from(Installment).join(role, role.order_id == Installment.order_id)
+        .where(Installment.order_id.in_(order_ids), role.role.in_(REPAYMENT_ROLES), installment_customer_condition())
+    ).subquery()
+    contract_ids = select(candidates.c.contract_id).where(
+        candidates.c.customer_id == customer_id, or_(candidates.c.is_payer, ~candidates.c.has_payer),
+    )
+    installments = session.scalars(
+        select(Installment).where(Installment.id.in_(contract_ids)).order_by(Installment.id.desc())
+    ).all() if order_ids else []
     collectible_ids = [item.id for item in installments if item.status in FOLLOWUP_STATUSES]
     overdue_by_installment = dict(session.execute(
         select(InstallmentSchedule.installment_id, func.count(InstallmentSchedule.id))
@@ -228,7 +233,8 @@ def _attach_order_profits(
 
 def _build_overview(
     orders: list[dict[str, Any]], cumulative_profit: Decimal, restricted: bool,
-    paid_total: Decimal, receivable_total: Decimal, remaining_total: Decimal, overdue_period_count: int,
+    paid_total: Decimal | None, receivable_total: Decimal | None, remaining_total: Decimal | None,
+    overdue_period_count: int | None,
 ) -> dict[str, Any]:
     return {
         "order_count": len(orders),
@@ -260,10 +266,14 @@ def get_customer_detail(
     """
     customer = get_customer(session, customer_id, user)
     orders, sold_ids = _load_customer_orders(session, customer, user)
-    order_ids = list(dict.fromkeys(item["order_id"] for item in orders))
-    installment_items, paid_total, receivable_total, remaining_total, overdue_period_count = _load_installment_items(
-        session, order_ids, orders, customer_id,
-    )
+    if user is None or user.has(PERM_INSTALLMENT_READ):
+        order_ids = [item["order_id"] for item in orders]
+        installment_items, paid_total, receivable_total, remaining_total, overdue_period_count = _load_installment_items(
+            session, order_ids, orders, customer_id,
+        )
+    else:
+        installment_items = []
+        paid_total = receivable_total = remaining_total = overdue_period_count = None
     audit_items = _load_audit_items(session, customer)
     cumulative_profit, restricted = _attach_order_profits(session, orders, sold_ids, user)
     return {

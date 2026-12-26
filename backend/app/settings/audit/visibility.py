@@ -35,11 +35,15 @@ def visible_audit(db: Session, stmt, user: CurrentUser):
     def restrict(kinds, query, identifier=key):
         return or_(entity.not_in(kinds), identifier.in_(query))
 
-    for kind, model, number in (("customer", Customer, Customer.customer_no), ("lead", CustomerLead, CustomerLead.lead_no)):
+    for kind, model, number, permission in (
+        ("customer", Customer, Customer.customer_no, PERM_CUSTOMER_READ),
+        ("lead", CustomerLead, CustomerLead.lead_no, "lead.read"),
+        ("lead_followup", CustomerLead, cast(CustomerLead.id, String), "lead.read"),
+    ):
         allowed = select(number)
         if owners is not None:
             allowed = allowed.where(model.owner_id.in_(owners))
-        if not user.has(PERM_CUSTOMER_READ):
+        if not user.has(permission):
             allowed = allowed.where(false())
         stmt = stmt.where(restrict((kind,), allowed))
 

@@ -46,6 +46,12 @@ router.include_router(followup_router)
 read_leads = require_permissions("lead.read")
 
 
+def _check_lead_revision(db: Session, lead_id: int, user: CurrentUser, expected: str | None) -> None:
+    if expected is not None:
+        current = parties_get_lead(db, lead_id, user, for_update=True)
+        check_revision(expected, _lead_output(db, current).revision, "需求资料")
+
+
 @router.get("/leads/page", response_model=PageOut[LeadListOut])
 def list_leads_page(
     customer_id: int | None = Query(default=None, gt=0),
@@ -77,7 +83,7 @@ def list_leads_page(
     return PageOut(
         items=[LeadListOut(**row.model_dump(), order_profit=profits.get(row.id),
                            overdue_days=max(0, (today - row.next_followup_date).days)
-                           if row.status == "OPEN" and row.next_followup_date else 0) for row in _lead_outputs(db, items)],
+                           if row.status == "OPEN" and row.next_followup_date else 0) for row in _lead_outputs(db, items, user)],
         total=summary["total_count"],
         limit=limit,
         offset=offset,
@@ -101,7 +107,7 @@ def get_lead_by_number(
     db: Session = Depends(get_db),
     user: CurrentUser = read_leads,
 ) -> LeadOut:
-    return _lead_output(db, parties_get_lead(db, lead_no, user))
+    return _lead_output(db, parties_get_lead(db, lead_no, user), user=user)
 
 
 @router.get("/leads/{lead_id}", response_model=LeadOut)
@@ -110,7 +116,7 @@ def get_lead(
     db: Session = Depends(get_db),
     user: CurrentUser = read_leads,
 ) -> LeadOut:
-    return _lead_output(db, parties_get_lead(db, lead_id, user))
+    return _lead_output(db, parties_get_lead(db, lead_id, user), user=user)
 
 
 @router.post("/leads", response_model=LeadOut, status_code=201)
@@ -150,7 +156,7 @@ def create_lead(
         )
         if record is not None:
             record.response = {"id": item.id}
-    return _lead_output(db, item)
+    return _lead_output(db, item, user=user)
 
 
 @router.patch("/leads/{lead_id}", response_model=LeadOut)
@@ -160,9 +166,7 @@ def update_lead(
     db: Session = Depends(get_db),
     user: CurrentUser = require_permissions(PERM_LEAD_UPDATE),
 ) -> LeadOut:
-    if payload.expected_revision is not None:
-        current = parties_get_lead(db, lead_id, user, for_update=True)
-        check_revision(payload.expected_revision, _lead_output(db, current).revision, "需求资料")
+    _check_lead_revision(db, lead_id, user, payload.expected_revision)
     changes = payload.model_dump(exclude_unset=True, exclude={"expected_revision"})
     operator_user_ids = changes.pop("operator_user_ids", None)
     customer_input = changes.pop("customer_input", None)
@@ -179,7 +183,7 @@ def update_lead(
         operator_user_ids=operator_user_ids,
         **changes,
     )
-    return _lead_output(db, item)
+    return _lead_output(db, item, user=user)
 
 
 @router.get("/leads/{lead_id}/order-options", response_model=list[str])
@@ -199,18 +203,20 @@ def convert_lead(
     db: Session = Depends(get_db),
     user: CurrentUser = require_permissions(PERM_LEAD_CONVERT),
 ) -> LeadOut:
+    _check_lead_revision(db, lead_id, user, payload.expected_revision)
     item = parties_convert_lead(
         db,
         lead_id,
         order_no=payload.order_no,
         confirmed_order_no=payload.confirmed_order_no,
+        confirmed_customer_id=payload.confirmed_customer_id,
         customer_id=payload.customer_id,
         actor=_actor(user),
         user=user,
         extra_values=payload.extra_values,
         operator_user_ids=payload.operator_user_ids,
     )
-    return _lead_output(db, item)
+    return _lead_output(db, item, user=user)
 
 
 @router.post("/leads/{lead_id}/close", response_model=LeadOut)
@@ -220,6 +226,7 @@ def close_lead(
     db: Session = Depends(get_db),
     user: CurrentUser = require_permissions(PERM_LEAD_CLOSE),
 ) -> LeadOut:
+    _check_lead_revision(db, lead_id, user, payload.expected_revision)
     item = parties_close_lead(
         db,
         lead_id,
@@ -229,9 +236,9 @@ def close_lead(
         extra_values=payload.extra_values,
         operator_user_ids=payload.operator_user_ids,
     )
-    return _lead_output(db, item)
+    return _lead_output(db, item, user=user)
 
 
 @router.post("/leads/{lead_id}/claim", response_model=LeadOut)
-def claim(lead_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_LEAD_UPDATE)):
-    return _lead_output(db, claim_lead(db, lead_id, user))
+def claim(lead_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions("lead.read", PERM_LEAD_UPDATE)):
+    return _lead_output(db, claim_lead(db, lead_id, user), user=user)

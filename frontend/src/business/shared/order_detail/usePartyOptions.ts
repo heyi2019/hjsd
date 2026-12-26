@@ -8,7 +8,7 @@ import { mergePartySearch } from "./party-selection";
 
 /** 参与方候选项的加载、搜索及旧请求失效。 */
 export function usePartyOptions(
-  editing: boolean, orderId: number | null | undefined, counterpartyRole: string | null,
+  canLinkCustomers: boolean, orderId: number | null | undefined, counterpartyRole: string | null,
   selectedCustomersRef: MutableRefObject<Record<string, number[]>>,
   selectedCounterpartyRef: MutableRefObject<number[]>,
 ) {
@@ -26,7 +26,7 @@ export function usePartyOptions(
   const [counterpartyRetry, setCounterpartyRetry] = useState(0);
 
   useEffect(() => {
-    if (!editing) return;
+    if (!canLinkCustomers) return;
     let cancelled = false;
     setCustomersReady(false);
     setCustomersError(null);
@@ -35,9 +35,10 @@ export function usePartyOptions(
       if (!cancelled && customerSearchToken.isCurrent(request)) { setCustomers(rows); setCustomersReady(true); }
     }).catch((error) => { if (!cancelled && customerSearchToken.isCurrent(request)) setCustomersError(normalizeError(error)); });
     return () => { cancelled = true; customerSearchToken.invalidate(); if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current); };
-  }, [editing, customerRetry, orderId]);
+  }, [canLinkCustomers, customerRetry, orderId]);
 
   const searchCustomers = (keyword: string) => {
+    if (!canLinkCustomers) return;
     const request = customerSearchToken.start();
     if (customerSearchTimer.current) clearTimeout(customerSearchTimer.current);
     setCustomersError(null);
@@ -54,7 +55,7 @@ export function usePartyOptions(
   };
 
   useEffect(() => {
-    if (!editing || !counterpartyRole) return;
+    if (!counterpartyRole) return;
     const request = counterpartySearchToken.start();
     setCounterpartiesReady(false);
     setCounterpartiesError(null);
@@ -63,7 +64,7 @@ export function usePartyOptions(
       if (counterpartySearchToken.isCurrent(request)) { setCounterparties(rows); setCounterpartiesReady(true); }
     }).catch((error) => { if (counterpartySearchToken.isCurrent(request)) setCounterpartiesError(normalizeError(error)); });
     return () => { counterpartySearchToken.invalidate(); if (counterpartySearchTimer.current) clearTimeout(counterpartySearchTimer.current); };
-  }, [editing, counterpartyRole, counterpartyRetry, orderId]);
+  }, [counterpartyRole, counterpartyRetry, orderId]);
 
   const searchCounterparties = (keyword: string) => {
     const request = counterpartySearchToken.start();

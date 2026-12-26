@@ -1,5 +1,5 @@
 import { EditOutlined, FileAddOutlined, ProfileOutlined } from "@ant-design/icons";
-import { Checkbox, Form, Input } from "antd";
+import { Form, Input } from "antd";
 import { useEffect, type ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { CustomerField } from "@/shared/forms/party-input/CustomerField";
@@ -12,7 +12,7 @@ import type { useOptionSetResource } from "@/shared/lib/optionSets";
 import { moneyRules } from "@/shared/lib/validators";
 import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError, MoneyInput, PermissionButton, Select } from "@/shared/ui";
 import type { Customer } from "@/shared/api/types/customers";
-import { LeadOrderField } from "./LeadOrderField";
+import { LeadOrderConfirmation, LeadOrderField } from "./LeadOrderField";
 import type { useCustomerLeadActions } from "./useCustomerLeadActions";
 
 export function LeadRegistrationModal({ actions, employees, employeesReady, employeeBanner, leadTypes, customer, onDismiss }: {
@@ -27,7 +27,13 @@ export function LeadRegistrationModal({ actions, employees, employeesReady, empl
   const mobile = useH5Viewport();
   const leadTypesReady = Boolean(leadTypes.options?.some(option => !option.disabled));
   const { createFormId, customerSearch, createOpen, setCreateOpen, editTarget, config, configReady, configError,
-    retryConfig, activeExtraCount, leadTypesUsable, write, editConfirmationOrder, createForm, createLead } = actions;
+    retryConfig, activeExtraCount, leadTypesUsable, write, editConfirmationOrder, createForm, createLead,
+    canPickCustomer, canChangeOrder, missingRequiredCustomer } = actions;
+  const clearConfirmation = () => {
+    if (!editConfirmationOrder) return;
+    write.clearError();
+    createForm.setFieldValue("confirm_cross", false);
+  };
   useEffect(() => {
     if (!createOpen || createForm.isFieldTouched("request_type") || createForm.getFieldValue("request_type") !== undefined) return;
     const defaultType = leadTypes.options?.find((option) => option.is_default && !option.disabled);
@@ -35,7 +41,7 @@ export function LeadRegistrationModal({ actions, employees, employeesReady, empl
   }, [createOpen, createForm, leadTypes.options]);
 
   const createAction = (
-    <PermissionButton permission={editTarget ? "lead.update" : "lead.create"} type="primary" className={mobile ? "h5-form-submit" : undefined} htmlType="submit" form={createFormId} loading={write.pending} disabled={customerSearch.loading || !configReady || !employeesReady || !leadTypesUsable}>{editTarget ? "保存资料" : "创建需求"}</PermissionButton>
+    <PermissionButton permission={editTarget ? "lead.update" : "lead.create"} type="primary" className={mobile ? "h5-form-submit" : undefined} htmlType="submit" form={createFormId} loading={write.pending} disabled={missingRequiredCustomer || customerSearch.loading || !configReady || !employeesReady || !leadTypesUsable}>{editTarget ? "保存资料" : "创建需求"}</PermissionButton>
   );
 
   return <BusinessRegistrationModal
@@ -45,7 +51,7 @@ export function LeadRegistrationModal({ actions, employees, employeesReady, empl
       cancelButtonProps={{ disabled: write.pending }}
       wrapClassName="customer-form-modal registration-design"
       title={editTarget ? editTarget.status === "OPEN" && (!editTarget.customer_id || !editTarget.request_type || !editTarget.target) ? "补充需求资料" : "编辑客户需求" : "新增客户需求"}
-      fieldCount={8 + activeExtraCount}
+      fieldCount={8 + activeExtraCount + Number(canChangeOrder) + Number(Boolean(editTarget?.converted_order_no)) + Number(Boolean(editConfirmationOrder))}
       open={createOpen}
       closable={!write.pending}
       maskClosable={!write.pending}
@@ -57,7 +63,7 @@ export function LeadRegistrationModal({ actions, employees, employeesReady, empl
         form: createForm,
         onFinish: createLead,
         disabled: write.pending,
-        onValuesChange: (changes) => { if ("order_id" in changes || "customer_id" in changes || "customer_input" in changes) { write.clearError(); createForm.setFieldValue("confirm_cross", false); } },
+        onValuesChange: (changes) => { if ("order_id" in changes || "customer_id" in changes || "customer_input" in changes) clearConfirmation(); },
       }}
       renderContent={(registrationForm) => (
         <>
@@ -73,7 +79,10 @@ export function LeadRegistrationModal({ actions, employees, employeesReady, empl
     >
       <FieldConfigStatus scope="LEAD" ready={configReady} error={configError} retry={retryConfig} />
       <BusinessRegistrationSection title="需求信息" h5Icon={<ProfileOutlined />} h5Submit={!activeExtraCount && createAction}>
-      {customer ? <Form.Item label="客户">{customer.customer_no} {customer.display_name}</Form.Item> : <CustomerField permission="customer.create" required alwaysActive={Boolean(editTarget && !editTarget.customer_id)} selectedId={editTarget?.customer_id} selectedLabel={editTarget?.customer_display_name} />}
+      {customer ? <Form.Item label="客户">{customer.customer_no} {customer.display_name}</Form.Item>
+        : canPickCustomer ? <CustomerField permission="customer.create" required alwaysActive={Boolean(editTarget && !editTarget.customer_id)}
+            selectedId={editTarget?.customer_id} selectedLabel={editTarget?.customer_display_name} onInteraction={clearConfirmation} />
+        : <Form.Item label="客户">{editTarget?.customer_display_name || (editTarget?.customer_id ? "已关联客户" : "无客户档案查看权限，无法选择客户")}</Form.Item>}
       <CfgItem name="request_type" label="需求类型" alwaysActive={Boolean(editTarget && !editTarget.request_type)} rules={[{ required: true, message: "请选择需求类型" }]}><Select options={leadTypes.options ?? []} loading={leadTypes.loading} disabled={!leadTypesReady || write.pending} /></CfgItem>
       <CfgItem name="budget" label="预算" rules={moneyRules("预算")}><MoneyInput /></CfgItem>
       <CfgItem name="followup_user_id" label="跟进人">
@@ -85,11 +94,10 @@ export function LeadRegistrationModal({ actions, employees, employeesReady, empl
       </CfgItem>
       <CfgItem name="next_followup_date" label="下次跟进日期"><Input type="date" /></CfgItem>
       <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
-      {editTarget?.status === "CONVERTED" && <LeadOrderField key={editTarget.id} lead={editTarget} optional />}
-      {editConfirmationOrder && <Form.Item name="confirm_cross" valuePropName="checked" preserve={false} className="business-registration-section__field--full"
-        rules={[{ validator: async (_, checked) => { if (!checked) throw new Error("请先核对并勾选跨客户转单确认"); } }]}>
-        <Checkbox>已核对，确认关联其他客户的订单 {editConfirmationOrder}</Checkbox>
-      </Form.Item>}
+      {editTarget?.converted_order_no && <Form.Item label="原关联订单">{editTarget.converted_order_no}</Form.Item>}
+      {canChangeOrder && editTarget && <LeadOrderField key={editTarget.id} lead={editTarget} optional />}
+      {editConfirmationOrder && editTarget && <LeadOrderConfirmation lead={editTarget} orderNo={editConfirmationOrder}
+        customer={createForm.getFieldValue("customer_mode") === "new" ? createForm.getFieldValue(["customer_input", "display_name"]) : createForm.getFieldValue("customer_selected_name")} />}
       <CfgItem name="target" label="需求目标" className="business-registration-section__field--full" alwaysActive={Boolean(editTarget && !editTarget.target)} rules={[{ required: true, whitespace: true, message: "请输入需求目标" }]}><Input.TextArea rows={3} /></CfgItem>
       <CfgItem name="note" fixedLabel="需求备注" className="business-registration-section__field--full"><Input.TextArea rows={2} /></CfgItem>
       </BusinessRegistrationSection>

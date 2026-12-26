@@ -26,10 +26,303 @@ from app.customers.profiles.customer_ops.writes import set_customer_status, upda
 from app.domain.base import Base
 from app.domain.foundation import AuditLog
 from app.domain.parties import Customer, CustomerLead, OrderCustomerRole
-from app.domain.users import User
+from app.domain.users import CustomRole, User
 from app.settings.field_definitions.seeds import seed_foundation
 
 pytestmark = pytest.mark.db
+
+
+def _lead_employee(db, *permissions, scope="ALL"):
+    from app.core.security import CurrentUser, stored_grants
+    from app.core.tokens import build_access_token
+
+    role = CustomRole(code="CUSTOM_LEAD_DESK", name="需求岗位", permissions=stored_grants(permissions))
+    employee = User(username="lead_desk", display_name="跟进员工", password_hash="unused",
+                    role=role.code, owner_scope=scope)
+    db.add_all([role, employee])
+    db.commit()
+    identity = CurrentUser(id=employee.id, username=employee.username, roles=(role.code,))
+    return employee, {"Authorization": "Bearer " + build_access_token(identity)}
+
+
+def _converted_lead(db, owner_id=None):
+    customer = create_customer(db, display_name="原需求客户", actor="pytest")
+    order = create_order(db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest",
+                         customer_roles=[(customer.id, "BUYER")])
+    lead = create_lead(db, customer_id=customer.id, request_type="FIND_ACCOUNT",
+                       target="已转单", owner_id=owner_id, actor="pytest")
+    convert_lead(db, lead.id, order_no=order.order_no, actor="pytest")
+    db.commit()
+    return lead, order
+
+
+def test_lead_editor_without_conversion_permission_cannot_reassign_order(seeded_client, seeded_db):
+    _, auth = _lead_employee(seeded_db, "customer.read", "lead.read", "lead.update")
+    lead, order = _converted_lead(seeded_db)
+    other = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 18), actor="pytest",
+                         customer_roles=[(lead.customer_id, "BUYER")])
+    seeded_db.commit()
+    url = f"/api/leads/{lead.id}"
+    assert seeded_client.patch(url, headers=auth, json={"note": "允许编辑"}).status_code == 200
+    result = seeded_client.patch(url, headers=auth, json={
+        "note": "不得保存", "conversion": {"order_no": other.order_no, "expected_order_id": order.id},
+    })
+    assert result.status_code == 403, result.text
+    seeded_db.refresh(lead)
+    assert (lead.converted_order_id, lead.note) == (order.id, "允许编辑")
+
+
+@pytest.mark.parametrize("action", ["create", "edit", "convert"])
+def test_selecting_existing_lead_customer_requires_customer_read(seeded_client, seeded_db, action):
+    _, auth = _lead_employee(seeded_db, "lead.read", "lead.create", "lead.update", "lead.convert")
+    customer = create_customer(seeded_db, display_name="归属范围内客户", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest",
+                         customer_roles=[(customer.id, "BUYER")])
+    lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT",
+                       target="待补客户", actor="pytest")
+    lead.customer_id = None
+    seeded_db.commit()
+    url = f"/api/leads/{lead.id}"
+    if action == "create":
+        result = seeded_client.post("/api/leads", headers=auth, json={
+            "customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "客户引用",
+        })
+    elif action == "edit":
+        result = seeded_client.patch(url, headers=auth, json={"customer_id": customer.id})
+    else:
+        result = seeded_client.post(url + "/convert", headers=auth,
+                                    json={"customer_id": customer.id, "order_no": order.order_no})
+    assert result.status_code == 403, result.text
+    seeded_db.refresh(lead)
+    assert lead.customer_id is None and lead.status == "OPEN"
+
+
+def test_changing_converted_customer_requires_order_review_and_audit(seeded_client, seeded_db, headers):
+    lead, order = _converted_lead(seeded_db)
+    original_id = lead.customer_id
+    replacement = create_customer(seeded_db, display_name="更换客户", actor="pytest")
+    seeded_db.commit()
+    url = f"/api/leads/{lead.id}"
+    change = {"customer_id": replacement.id}
+    assert seeded_client.patch(url, headers=headers, json=change).status_code == 409
+    association = {"order_no": order.order_no, "expected_order_id": order.id}
+    request = {**change, "conversion": association}
+    challenge = seeded_client.patch(url, headers=headers, json=request)
+    assert challenge.status_code == 409 and challenge.json()["details"]["customer_id"] == replacement.id
+    seeded_db.refresh(lead)
+    assert lead.customer_id == original_id
+    association["confirmed_order_no"] = order.order_no
+    assert seeded_client.patch(url, headers=headers, json=request).status_code == 409
+    association["confirmed_customer_id"] = original_id
+    assert seeded_client.patch(url, headers=headers, json=request).status_code == 409
+    association["confirmed_customer_id"] = replacement.id
+    updated = seeded_client.patch(url, headers=headers, json=request)
+    assert updated.status_code == 200, updated.text
+    assert (updated.json()["customer_id"], updated.json()["converted_order_no"]) == (replacement.id, order.order_no)
+    audit = seeded_db.scalar(select(AuditLog).where(AuditLog.entity_type == "lead",
+        AuditLog.entity_id == lead.lead_no, AuditLog.action == "LEAD_CONVERT").order_by(AuditLog.id.desc()))
+    assert audit.before_json["customer_id"] == original_id
+    assert audit.after_json["cross_customer_confirmed"] and audit.after_json["customer_id"] == replacement.id
+    assert seeded_client.patch(url, headers=headers, json={"customer_id": None, "conversion": association}).status_code == 422
+
+
+def test_changing_converted_customer_with_inline_draft_confirms_the_same_draft(seeded_client, seeded_db, headers):
+    lead, order = _converted_lead(seeded_db)
+    url = f"/api/leads/{lead.id}"
+    draft = {"display_name": "核对新建客户", "source": "INTRO"}
+    association = {"order_no": order.order_no, "expected_order_id": order.id, "confirmed_order_no": order.order_no}
+    payload = {"customer_input": draft, "conversion": association}
+    assert seeded_client.patch(url, headers=headers, json=payload).status_code == 409
+    association["confirmed_customer_input"] = {**draft, "display_name": "过期客户"}
+    assert seeded_client.patch(url, headers=headers, json=payload).status_code == 409
+    assert seeded_db.scalar(select(Customer.id).where(Customer.display_name == draft["display_name"])) is None
+    association["confirmed_customer_input"] = draft
+    saved = seeded_client.patch(url, headers=headers, json=payload)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["customer_display_name"] == draft["display_name"]
+    assert saved.json()["converted_order_no"] == order.order_no
+
+
+def test_lead_order_number_is_visible_only_in_order_scope(seeded_client, seeded_db, headers):
+    employee, auth = _lead_employee(seeded_db, "lead.read", "lead.convert", scope="SELF")
+    lead, order = _converted_lead(seeded_db, owner_id=employee.id)
+    url = f"/api/leads/{lead.id}"
+    for identity, expected in ((headers, order.order_no), (auth, None)):
+        detail = seeded_client.get(url, headers=identity).json()
+        listing = seeded_client.get("/api/leads/page", params={"customer_id": lead.customer_id}, headers=identity).json()
+        assert detail["converted_order_no"] == expected
+        assert listing["items"][0]["converted_order_no"] == expected
+    order.owner_id = employee.id
+    seeded_db.commit()
+    assert seeded_client.get(url, headers=auth).json()["converted_order_no"] == order.order_no
+
+
+def test_pending_conversion_with_optional_order_preserves_customer(seeded_client, seeded_db, headers):
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+    seed_catalog(seeded_db, actor="pytest")
+    field = seeded_db.scalar(select(OrderFormField).where(
+        OrderFormField.order_type_code == "LEADCONVERT", OrderFormField.field_key == "order_id"))
+    field.required = False
+    customer = create_customer(seeded_db, display_name="转单只补客户", actor="pytest")
+    lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="补录", actor="pytest")
+    lead.customer_id = None
+    seeded_db.commit()
+    url = f"/api/leads/{lead.id}"
+    response = seeded_client.post(url + "/convert", headers=headers, json={"customer_id": customer.id})
+    assert response.status_code == 200, response.text
+    saved = seeded_client.get(url, headers=headers).json()
+    assert saved["customer_id"] == customer.id and saved["pending_conversion"]
+    assert saved["status"] == "OPEN" and saved["converted_order_id"] is None
+    audit = seeded_db.scalar(select(AuditLog).where(AuditLog.entity_type == "lead",
+        AuditLog.entity_id == lead.lead_no, AuditLog.action == "LEAD_CONVERT"))
+    assert audit.after_json["filled_customer_id"] == customer.id
+
+
+@pytest.mark.parametrize("action", ["convert", "close"])
+def test_lead_terminal_action_rechecks_revision_after_transfer(seeded_client, seeded_db, headers, action):
+    customer = create_customer(seeded_db, display_name="转交前客户", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest",
+                         customer_roles=[(customer.id, "BUYER")])
+    lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="转交", actor="pytest")
+    seeded_db.commit()
+    url = f"/api/leads/{lead.id}"
+    revision = seeded_client.get(url, headers=headers).json()["revision"]
+    latest = seeded_client.patch(url, headers=headers, json={"target": "目标已变更"}).json()
+    body = {"order_no": order.order_no} if action == "convert" else {"reason": "不再跟进"}
+    stale = seeded_client.post(url + "/" + action, headers=headers, json={**body, "expected_revision": revision})
+    assert stale.status_code == 409, stale.text
+    current = seeded_client.post(url + "/" + action, headers=headers, json={**body, "expected_revision": latest["revision"]})
+    assert current.status_code == 200, current.text
+
+
+def test_lead_conversion_rejects_confirmation_for_different_customer(seeded_client, seeded_db, headers):
+    customer = create_customer(seeded_db, display_name="本次客户", actor="pytest")
+    other = create_customer(seeded_db, display_name="上次客户", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest")
+    lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="核对客户", actor="pytest")
+    lead.customer_id = None
+    seeded_db.commit()
+    url = f"/api/leads/{lead.id}/convert"
+    body = {"order_no": order.order_no, "confirmed_order_no": order.order_no, "customer_id": customer.id}
+    assert seeded_client.post(url, headers=headers, json=body).status_code == 409
+    stale = seeded_client.post(url, headers=headers, json={**body, "confirmed_customer_id": other.id})
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["details"]["customer_id"] == customer.id
+    seeded_db.refresh(lead)
+    assert lead.customer_id is None and lead.status == "OPEN"
+    saved = seeded_client.post(url, headers=headers, json={**body, "confirmed_customer_id": customer.id})
+    assert saved.status_code == 200 and saved.json()["customer_id"] == customer.id
+
+
+@pytest.mark.parametrize("permissions,scope", [
+    (["lead.read", "lead.update"], "SELF"),
+    (["lead.read"], "ALL"),
+    (["lead.update"], "ALL"),
+])
+def test_reject_lead_assignment_when_recipient_cannot_work_todo(seeded_client, seeded_db, headers, permissions, scope):
+    employee, _ = _lead_employee(seeded_db, *permissions, scope=scope)
+    customer = create_customer(seeded_db, display_name="分派客户", actor="pytest")
+    seeded_db.commit()
+    payload = {"customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "分派"}
+    assignment = {"followup_user_id": employee.id}
+    created = seeded_client.post("/api/leads", headers=headers, json={**payload, **assignment})
+    assert created.status_code == 422, created.text
+    unassigned = seeded_client.post("/api/leads", headers=headers, json=payload).json()
+    url = f"/api/leads/{unassigned['id']}"
+    assert seeded_client.patch(url, headers=headers, json=assignment).status_code == 422
+    assert seeded_client.get(url, headers=headers).json()["followup_user_id"] is None
+
+
+def test_reassigning_lead_owner_cannot_break_an_open_todo(seeded_client, seeded_db, headers):
+    employee, auth = _lead_employee(seeded_db, "lead.read", "lead.update", scope="SELF")
+    customer = create_customer(seeded_db, display_name="本人范围客户", owner_id=employee.id, actor="pytest")
+    seeded_db.commit()
+    created = seeded_client.post("/api/leads", headers=headers, json={
+        "customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "本人的需求",
+        "followup_user_id": employee.id, "owner_id": employee.id,
+    })
+    assert created.status_code == 201, created.text
+    url = f"/api/leads/{created.json()['id']}"
+    assert seeded_client.patch(url, headers=headers, json={"owner_id": None}).status_code == 422
+    todos = seeded_client.get("/api/leads/page", headers=auth, params={"todo": "ALL"}).json()
+    assert [row["id"] for row in todos["items"]] == [created.json()["id"]]
+    employee.is_active = False
+    seeded_db.commit()
+    historical = seeded_client.patch(url, headers=headers, json={"note": "补说明", "followup_user_id": employee.id})
+    assert historical.status_code == 200, historical.text
+
+
+def test_lead_assignment_respects_recipient_actual_team_and_modules(seeded_db):
+    from app.customers.leads.leads_writes import update_lead
+    from app.domain.users import Team
+    from app.shared.team_scope import bind_team
+
+    first = Team(code="lead_first", name="需求工作室一", enabled_modules=["customers"])
+    second = Team(code="lead_second", name="需求工作室二", enabled_modules=["customers"])
+    seeded_db.add_all([first, second])
+    seeded_db.flush()
+    employee, _ = _lead_employee(seeded_db, "lead.read", "lead.update")
+    employee.team_ids = [first.id, second.id]
+    seeded_db.commit()
+    first_id, second_id, employee_id = first.id, second.id, employee.id
+
+    def assign_in(team_id, *, organization=False):
+        bind_team(seeded_db, team_id, organization=organization)
+        customer = Customer(customer_no="CUS0001", display_name="同团队可分派")
+        seeded_db.add(customer)
+        seeded_db.flush()
+        lead = CustomerLead(lead_no="REQ0001", customer_id=customer.id, request_type="FIND_ACCOUNT", target="核对团队")
+        seeded_db.add(lead)
+        seeded_db.flush()
+        return update_lead(seeded_db, lead.id, followup_user_id=employee_id, actor="lead_desk")
+
+    with pytest.raises(Validation):
+        assign_in(second_id)
+    seeded_db.rollback()
+    assert assign_in(first_id).followup_user_id == employee_id
+    seeded_db.rollback()
+    bind_team(seeded_db, None)
+    seeded_db.get(Team, second_id).enabled_modules = ["orders"]
+    seeded_db.commit()
+    with pytest.raises(Validation):
+        assign_in(first_id)
+    seeded_db.rollback()
+    bind_team(seeded_db, None)
+    seeded_db.get(Team, second_id).enabled_modules = ["customers"]
+    seeded_db.get(User, employee_id).team_ids = [second_id]
+    seeded_db.commit()
+    with pytest.raises(Validation):
+        assign_in(first_id, organization=True)
+
+
+@pytest.mark.parametrize("action", ["claim", "assign"])
+def test_lead_assignment_cannot_race_employee_deactivation(concurrent_customer_factory, action):
+    from app.core.security import CurrentUser
+    from app.customers.leads.leads_writes import claim_lead, update_lead
+
+    factory = concurrent_customer_factory
+    with factory() as db:
+        customer = create_customer(db, display_name="人员停用", actor="pytest")
+        lead_id = create_lead(db, customer_id=customer.id, request_type="FIND_ACCOUNT",
+                              target="待分派", actor="pytest").id
+        employee = User(username="leaving", display_name="待停用", password_hash="unused",
+                        role="OPERATOR", owner_scope="ALL")
+        db.add(employee)
+        db.flush()
+        user = CurrentUser.build(id=employee.id, username=employee.username, roles=["OPERATOR"], owner_scope="ALL")
+        db.commit()
+    with factory() as leaving, factory() as editing:
+        leaving.get(User, user.id, with_for_update={"key_share": True}).is_active = False
+        leaving.flush()
+        editing.connection().exec_driver_sql("SET LOCAL statement_timeout = '3s'")
+        with pytest.raises(Conflict):
+            if action == "claim":
+                claim_lead(editing, lead_id, user)
+            else:
+                update_lead(editing, lead_id, actor="pytest", followup_user_id=user.id)
+        editing.rollback()
+        leaving.commit()
+        assert editing.get(CustomerLead, lead_id).followup_user_id is None
 
 
 def test_converted_lead_can_change_system_order_with_confirmation_and_audit(seeded_client, seeded_db, headers):
@@ -145,6 +438,13 @@ def test_conversion_waits_for_missing_customer_without_losing_order(seeded_clien
     assert pending.status_code == 200, pending.text
     assert pending.json()["status"] == "OPEN" and pending.json()["pending_conversion"] is True
     assert pending.json()["converted_order_id"] == order.id
+    assert pending.json()["converted_order_no"] == order.order_no
+    _, auth = _lead_employee(seeded_db, "lead.read", "lead.update", "lead.convert")
+    claimed = seeded_client.post(f"/api/leads/{lead_id}/claim", headers=auth)
+    assert claimed.status_code == 200 and claimed.json()["converted_order_no"] == order.order_no
+    scheduled = seeded_client.post(f"/api/leads/{lead_id}/schedule", headers=auth,
+                                    json={"next_followup_date": "2027-02-02", "expected_revision": claimed.json()["revision"]})
+    assert scheduled.status_code == 200 and scheduled.json()["converted_order_no"] == order.order_no
     listed = seeded_client.get("/api/leads/page", headers=headers)
     assert listed.status_code == 200, listed.text
     assert next(row for row in listed.json()["items"] if row["id"] == lead_id)["order_profit"] is None
@@ -983,3 +1283,36 @@ def test_lead_by_number_matches_exact_original_record(seeded_client, seeded_db, 
     assert by_number.json() == by_id.json()
     missing = seeded_client.get(f"/api/leads/by-number/{lead.lead_no[:-1]}", headers=headers)
     assert missing.status_code == 404
+
+
+def test_customer_merge_conflicts_with_lead_reassignment_and_rechecks_on_retry(concurrent_customer_factory):
+    """改绑尚未提交时合并须完整退回，重试只迁移仍属于来源客户的需求。"""
+    from app.customers.leads.leads_writes import update_lead
+
+    factory = concurrent_customer_factory
+    with factory() as db:
+        source, target, other = [create_customer(db, display_name=name, actor="pytest").id
+                                 for name in ("来源客户", "合并目标", "另行改绑客户")]
+        moving, staying = [create_lead(db, customer_id=source, request_type="FIND_ACCOUNT",
+                                       target=name, actor="pytest").id for name in ("已改绑", "仍保留")]
+        db.commit()
+
+    with factory() as editing, factory() as merging:
+        update_lead(editing, moving, customer_id=other, actor="pytest")
+        # 生产使用 NOWAIT。即使回归为无条件覆盖，测试也不会永久等待另一连接。
+        merging.connection().exec_driver_sql("SET LOCAL statement_timeout = '3s'")
+        with pytest.raises(Conflict, match="需求"):
+            merge_customers(merging, source_customer_id=source, target_customer_id=target, reason="重复", actor="pytest")
+        merging.rollback()
+        editing.commit()
+
+    with factory() as db:
+        assert db.get(Customer, source).status == "ACTIVE"
+        assert db.get(CustomerLead, staying).customer_id == source
+        assert db.scalar(select(AuditLog.id).where(AuditLog.action == "CUSTOMER_MERGE")) is None
+        merge_customers(db, source_customer_id=source, target_customer_id=target, reason="重试", actor="pytest")
+        db.commit()
+        assert db.get(CustomerLead, moving).customer_id == other
+        assert db.get(CustomerLead, staying).customer_id == target
+        audit = db.scalars(select(AuditLog).where(AuditLog.action == "CUSTOMER_MERGE")).one()
+        assert audit.after_json["migrated_leads"] == 1

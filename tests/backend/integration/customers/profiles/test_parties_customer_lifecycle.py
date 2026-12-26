@@ -178,6 +178,29 @@ class TestCreateCustomerGuards:
         )
 
 class TestListAndGetCustomers:
+    def test_profile_uid_respects_wechat_team_and_all_without_expanding_customer_scope(self, seeded_db):
+        """档案 UID 随微信团队和全部权限变化，仍排除范围外档案。"""
+        from app.customers.profiles.customer_ops.queries import get_customer_wechat_uids
+        from app.domain.users import Team
+        team = Team(code="CHAT", name="私信组", is_active=True)
+        seeded_db.add(team)
+        seeded_db.flush()
+        seeded_db.get(User, 1).team_ids = [team.id]
+        customer = _customer(seeded_db, "可见客户", owner_id=9)
+        hidden = _customer(seeded_db, "其他客户", owner_id=1)
+        _link_wechat(seeded_db, customer, "wxid_Team", owner_id=1)
+        _link_wechat(seeded_db, customer, "wxid_Other", owner_id=2)
+        _link_wechat(seeded_db, hidden, "wxid_Hidden", owner_id=1)
+        def uids(scope):
+            actor = CurrentUser(id=9, username="operator", team_ids=frozenset({team.id}), owner_scope="SELF",
+                permissions=frozenset({"customer.read", "wechat.read", scope}))
+            return get_customer_wechat_uids(seeded_db, [customer.id, hidden.id], actor)
+        assert uids("wechat.read.team") == {customer.id: ["wxid_Team"]}
+        assert uids("wechat.read.all") == {customer.id: ["wxid_Other", "wxid_Team"]}
+        team.is_active = False
+        seeded_db.flush()
+        assert uids("wechat.read.team") == {}
+
     def test_customer_wechat_uids_are_scoped_private_and_read_only(self, seeded_db, seeded_client, headers, monkeypatch):
         """客户列表批量展示可见私信 UID，排除自己的账号、群聊和手填微信号。"""
         from app.settings.auth.session import get_current_user
@@ -196,7 +219,8 @@ class TestListAndGetCustomers:
         _link_wechat(seeded_db, hidden, "wxid_Hidden")
         mine = {"Authorization": f"Bearer {build_access_token(_scoped_user())}"}
         path = f"{CUSTOMERS}/{customer.id}"
-        expected = ["wxid_A1", "wxid_B2"]
+        # 旧版 OPERATOR 的微信权限为全部会话，SELF 仍限制客户档案范围。
+        expected = ["wxid_A1", "wxid_B2", "wxid_C3"]
         reads = []
 
         def count_links(_conn, _cursor, statement, _parameters, _context, _many):
@@ -217,9 +241,13 @@ class TestListAndGetCustomers:
         assert seeded_client.get(path, headers=mine).json()["wechat_uids"] == expected
         assert seeded_client.get(path + "/detail", headers=mine).json()["customer"]["wechat_uids"] == expected
         editable = seeded_client.patch(path, json={"wechat": "新微信号"}, headers=headers).json()
-        assert editable["wechat"] == "新微信号" and editable["wechat_uids"] == [*expected, "wxid_C3"]
+        assert editable["wechat"] == "新微信号" and editable["wechat_uids"] == expected
         assert seeded_client.patch(path, json={"wechat_uids": ["wxid_Fake"]}, headers=headers).status_code == 422
         assert "wxid_A1" not in seeded_client.get(CUSTOMERS + "/export.csv", headers=headers).text
+        self_only = CurrentUser(id=9, username="self", owner_scope="SELF",
+                                permissions=frozenset({"customer.read", "wechat.read"}))
+        monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: self_only)
+        assert seeded_client.get(path, headers=mine).json()["wechat_uids"] == ["wxid_A1", "wxid_B2"]
         limited = CurrentUser(id=9, username="limited", permissions=frozenset({"customer.read"}))
         monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: limited)
         assert seeded_client.get(path, headers=mine).json()["wechat_uids"] == []
@@ -887,6 +915,46 @@ class TestCustomerDetailRemaining:
         inst.bad_debt_amount = Decimal(bad_debt)
         seeded_db.flush()
         return inst
+
+    @pytest.mark.parametrize("has_payer", [False, True])
+    def test_installment_totals_follow_repayment_customer_not_all_order_roles(self, seeded_db, seeded_client, headers, has_payer):
+        """仅还款人档案显示分期金额和逾期，优先分期客户，同级多买家均保留。"""
+        seller, buyer, second, payer = [_customer(seeded_db, name) for name in ("原卖家", "买家", "另一买家", "分期客户")]
+        roles = [(seller.id, "SELLER"), (buyer.id, "BUYER"), (second.id, "BUYER")]
+        if has_payer:
+            roles.append((payer.id, "INSTALLMENT_CUSTOMER"))
+        day = date.today() - timedelta(days=10)
+        account = create_account(seeded_db, game_account="档案归属", business_mode="SELF", inventory_type="RECOVERY", actor="admin")
+        order = create_order(seeded_db, order_type="HS", trade_date=day, customer_roles=roles,
+                             account_id=account.id, actor="admin")
+        post_event(seeded_db, order.id, event_type="BUY", amount=100, occurred_on=day, actor="admin", pool_id=1)
+        seeded_db.commit()
+        sale = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": "profile-sale"},
+            json={"order_id": order.id, "principal": "1200", "down_payment": "0", "periods": 1, "per_period": "1200",
+                  "first_due_on": (date.today() - timedelta(days=1)).isoformat(), "paid_on": day.isoformat(), "operator_user_ids": [1]})
+        assert sale.status_code == 201, sale.text
+        for row in (seller, buyer, second, payer):
+            detail = get_customer_detail(seeded_db, row.id)
+            owes = row == payer if has_payer else row in (buyer, second)
+            assert detail["overview"]["order_count"] == (1 if row != payer or has_payer else 0)
+            assert detail["overview"]["installment_remaining_total"] == (1200 if owes else 0)
+            assert detail["overview"]["overdue_period_count"] == (1 if owes else 0)
+            assert [i["id"] for i in detail["installments"]] == ([sale.json()["id"]] if owes else [])
+
+    def test_customer_read_without_installment_read_hides_contract_and_totals(self, seeded_db, seeded_client, monkeypatch):
+        """仅客户查看权不返回分期明细、应收和逾期，保留关联订单。"""
+        from app.settings.auth.session import get_current_user
+        customer = _customer(seeded_db, "受限档案")
+        item = self._installment(seeded_db, customer, paid="200")
+        actor = CurrentUser(id=9, username="operator", owner_scope="ALL", permissions=frozenset({"customer.read"}))
+        monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: actor)
+        response = seeded_client.get(f"/api/customers/{customer.id}/detail")
+        assert response.status_code == 200, response.text
+        detail = response.json()
+        assert len(detail["business"]) == 1
+        assert detail["installments"] == [] and item.inst_no not in response.text
+        for field in ("installment_remaining_total", "installment_paid_total", "installment_receivable_total", "overdue_period_count"):
+            assert detail["overview"][field] is None
 
     def test_cancelled_contract_does_not_contribute_overdue_periods(self, seeded_db, seeded_client, headers):
         customer = _customer(seeded_db, "取消合约客户")

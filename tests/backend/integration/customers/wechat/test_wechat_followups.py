@@ -135,6 +135,11 @@ def test_followup_history_remains_traceable_after_customer_merge(followup_contex
     assert history['total'] == 1 and history['items'][0]['id'] == old['id']
     assert history['items'][0]['customer_id'] == source
     assert history['latest_id'] is None and history['current_status_code'] is None
+    from app.domain.parties import Customer
+    assert history['items'][0]['source_customer_no'] == _db.get(Customer, source).customer_no
+    profile = f'/api/wechat/customers/{target}'
+    assert client.get(profile + '/followups', headers=headers).json()['items'] == history['items']
+    assert client.get(profile + '/latest-followup', headers=headers).json() == history['items'][0]
     new = post_followup(client, headers, cid, 'new', customer_id=target, expected_latest_id=None,
                         change_status=False, note='合并后跟进')
     assert new.status_code == 201 and new.json()['status_code'] is None
@@ -271,6 +276,8 @@ def test_merged_customer_history_honors_source_customer_scope(followup_context):
     auth = {'Authorization':'Bearer '+build_access_token(CurrentUser(id=owner.id,username=owner.username,roles=(role.code,)))}
     target_history = client.get(f'/api/wechat/conversations/{cid}/followups', params={'customer_id':target}, headers=auth)
     assert target_history.status_code == 200 and target_history.json()['items'] == []
+    assert client.get(f'/api/wechat/customers/{target}/followups', headers=auth).json()['total'] == 0
+    assert client.get(f'/api/wechat/customers/{target}/latest-followup', headers=auth).json() is None
     assert client.get(f'/api/wechat/conversations/{cid}/followups', params={'customer_id':source}, headers=auth).status_code == 404
     assert client.get(f'/api/wechat/conversations/{cid}/followups', params={'customer_id':target}, headers=headers).json()['items'][0]['id'] == old.json()['id']
 

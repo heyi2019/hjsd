@@ -33,18 +33,40 @@ async function fetchDetail(id: number) {
   return data;
 }
 
-function customerMetrics(overview: CustomerOverview): React.ComponentProps<typeof StatRow>["items"] {
-  return [
+type CustomerMetrics = React.ComponentProps<typeof StatRow>["items"];
+
+function customerMetrics(overview: CustomerOverview, showInstallments: boolean): CustomerMetrics {
+  const metrics: CustomerMetrics = [
     { label: "关联订单", amount: overview.order_count, kind: "count",
       hint: `进行中 ${overview.active_order_count} · 已完成 ${overview.completed_order_count}`, hintPersistent: true },
     { label: "累计利润", amount: overview.cumulative_profit, kind: "money",
       hint: `最近交易 ${overview.last_trade_date || "—"}`, hintPersistent: true },
+  ];
+  if (showInstallments) metrics.push(
     { label: "分期已收", amount: overview.installment_paid_total, kind: "money",
       hint: `分期应收 ${money(overview.installment_receivable_total)}`, hintPersistent: true },
     { label: "剩余应收", amount: overview.installment_remaining_total, kind: "money",
-      tone: overview.overdue_period_count > 0 ? "warn" : "plain",
-      hint: `逾期期数 ${overview.overdue_period_count}`, hintPersistent: true },
+      tone: (overview.overdue_period_count ?? 0) > 0 ? "warn" : "plain",
+      hint: `逾期期数 ${overview.overdue_period_count ?? "—"}`, hintPersistent: true },
+  );
+  return metrics;
+}
+
+function mobileMetrics(overview: CustomerOverview, showInstallments: boolean, yuan: boolean): CustomerMetrics {
+  const metrics: CustomerMetrics = [
+    { label: "关联订单", amount: overview.order_count, kind: "count" },
+    { label: "进行中订单", amount: overview.active_order_count, kind: "count" },
+    { label: "已完成订单", amount: overview.completed_order_count, kind: "count" },
+    { label: "累计利润", amount: overview.cumulative_profit, kind: "money", yuan },
   ];
+  if (showInstallments) metrics.push(
+    { label: "分期已收", amount: overview.installment_paid_total, kind: "money", yuan },
+    { label: "分期应收", amount: overview.installment_receivable_total, kind: "money", yuan },
+    { label: "剩余应收", amount: overview.installment_remaining_total, kind: "money", yuan, tone: "warn" },
+    { label: "逾期期数", amount: overview.overdue_period_count, kind: "count",
+      tone: (overview.overdue_period_count ?? 0) > 0 ? "warn" : "plain" },
+  );
+  return metrics;
 }
 
 export function CustomerDetailDrawer({
@@ -52,6 +74,7 @@ export function CustomerDetailDrawer({
   fieldDefs,
   fieldConfigResource,
   onClose,
+  onOrderChanged,
   onRequestEdit,
   inline = false,
   parent = "/customers",
@@ -66,6 +89,7 @@ export function CustomerDetailDrawer({
   fieldDefs: OrderFormField[];
   fieldConfigResource: ReturnType<typeof useOrderFormConfig>;
   onClose: () => void;
+  onOrderChanged: () => Promise<void>;
   onRequestEdit: (target: Customer) => void;
 }) {
   const mobile = useH5Viewport();
@@ -77,6 +101,7 @@ export function CustomerDetailDrawer({
   const { detailData, detailError, detailLoading, loadDetail, clearDetail } = usePartyDetail(selection, fetchDetail);
   const detailTarget = selection?.row ?? detailData?.customer;
   const customer = detailData?.customer;
+  const showInstallments = can("installment.read") && detailData?.overview.installment_remaining_total != null;
   const wechatAction = customer && (
     <PermissionGate permission="customer.read">
       <PermissionButton permission="wechat.read" className={inline ? "h5-customer-detail__wechat" : undefined}
@@ -112,7 +137,7 @@ export function CustomerDetailDrawer({
   const content = customer && detailData && (
     <>
       {desktop ? (
-        <DesktopPartyDetails metrics={customerMetrics(detailData.overview)} basic={basicInfo} secondary={extraFields} />
+        <DesktopPartyDetails metrics={customerMetrics(detailData.overview, showInstallments)} basic={basicInfo} secondary={extraFields} />
       ) : <>
         {basicInfo}
         {wechatAction}
@@ -120,29 +145,20 @@ export function CustomerDetailDrawer({
         <h3 className="ui-title-spaced customer-detail__section-title">{inline && <BarChartOutlined aria-hidden />}经营概览</h3>
         <StatRow
           className={inline ? "h5-customer-detail__overview" : undefined}
-          items={[
-            { label: "关联订单", amount: detailData.overview.order_count, kind: "count" },
-            { label: "进行中订单", amount: detailData.overview.active_order_count, kind: "count" },
-            { label: "已完成订单", amount: detailData.overview.completed_order_count, kind: "count" },
-            { label: "累计利润", amount: detailData.overview.cumulative_profit, kind: "money", yuan: inline },
-            { label: "分期已收", amount: detailData.overview.installment_paid_total, kind: "money", yuan: inline },
-            { label: "分期应收", amount: detailData.overview.installment_receivable_total, kind: "money", yuan: inline },
-            { label: "剩余应收", amount: detailData.overview.installment_remaining_total, kind: "money", yuan: inline, tone: "warn" },
-            { label: "逾期期数", amount: detailData.overview.overdue_period_count, kind: "count", tone: detailData.overview.overdue_period_count > 0 ? "warn" : "plain" },
-          ]}
+          items={mobileMetrics(detailData.overview, showInstallments, inline)}
         />
       </>}
-      {(can("wechat.read") || can("lead.read")) && <CustomerLatestFollowup key={customer.id} customerId={customer.id} onOpen={id => {
+      {(can("wechat.read") || can("lead.read")) && <CustomerLatestFollowup key={`history-${customer.id}`} customerId={customer.id} onOpen={id => {
         clearDetail(); onClose(); navigate(`/workbench/acquisition?customer_id=${customer.id}&conversation_id=${id}`);
       }} />}
-      {can("lead.read") && <CustomerLeadSection key={customer.id} customer={customer} inline={inline} />}
+      {can("lead.read") && <CustomerLeadSection key={`leads-${customer.id}`} customer={customer} inline={inline} />}
       <h3 className="ui-title-spaced customer-detail__section-title">{(inline || desktop) && <UnorderedListOutlined aria-hidden />}关联订单</h3>
       <DataTable<CustomerBusiness>
         className="h5-customer-detail__orders"
         rowKey="order_id"
         h5Summary={["order_no", "status", "roles", "profit", "trade_date"]}
         columns={[
-          { title: "订单", dataIndex: "order_no", render: (_, row) => <PartyOrderNumber key={row.order_id} order={row} refresh={loadDetail} /> },
+          { title: "订单", dataIndex: "order_no", render: (_, row) => <PartyOrderNumber key={row.order_id} order={row} refresh={loadDetail} refreshList={onOrderChanged} /> },
           ...(!inline ? [{ title: "业务", render: (_value: unknown, row: CustomerBusiness) => orderTypeLabel(row.order_type) }] : []),
           {
             title: "角色",
@@ -161,22 +177,24 @@ export function CustomerDetailDrawer({
         pagination={detailData.business.length > 20 ? undefined : false}
         emptyText="暂无关联订单"
       />
-      <h3 className="ui-title-spaced customer-detail__section-title">{(inline || desktop) && <WalletOutlined aria-hidden />}分期收款</h3>
-      <DataTable<CustomerInstallment>
-        h5Summary={["inst_no", "display_status", "remaining_amount", "overdue_periods"]}
-        columns={[
-          { title: "合约", dataIndex: "inst_no" },
-          { title: "订单", dataIndex: "order_no", render: (_, row) => <PartyOrderNumber key={row.order_id} order={row} refresh={loadDetail} /> },
-          { title: "状态", dataIndex: "display_status", render: (status: string) => <StatusTag status={status} optionSet="INSTALLMENT_STATUS" /> },
-          { title: "已收", align: "right", render: (_value, row) => <MoneyText value={row.paid_amount} yuan emptyText="—" /> },
-          { title: "剩余", dataIndex: "remaining_amount", align: "right", render: (_value, row) => <MoneyText value={row.remaining_amount} yuan emptyText="—" /> },
-          { title: "逾期", dataIndex: "overdue_periods", render: (_value, row) => row.overdue_periods > 0 ? `逾期 ${row.overdue_periods} 期` : !inline && "-" },
-        ]}
-        rows={detailData.installments}
-        pageSize={20} resetKey={customer.id}
-        pagination={detailData.installments.length > 20 ? undefined : false}
-        emptyText="暂无分期合约"
-      />
+      {showInstallments && <>
+        <h3 className="ui-title-spaced customer-detail__section-title">{(inline || desktop) && <WalletOutlined aria-hidden />}分期收款</h3>
+        <DataTable<CustomerInstallment>
+          h5Summary={["inst_no", "display_status", "remaining_amount", "overdue_periods"]}
+          columns={[
+            { title: "合约", dataIndex: "inst_no" },
+            { title: "订单", dataIndex: "order_no", render: (_, row) => <PartyOrderNumber key={row.order_id} order={row} refresh={loadDetail} refreshList={onOrderChanged} /> },
+            { title: "状态", dataIndex: "display_status", render: (status: string) => <StatusTag status={status} optionSet="INSTALLMENT_STATUS" /> },
+            { title: "已收", align: "right", render: (_value, row) => <MoneyText value={row.paid_amount} yuan emptyText="—" /> },
+            { title: "剩余", dataIndex: "remaining_amount", align: "right", render: (_value, row) => <MoneyText value={row.remaining_amount} yuan emptyText="—" /> },
+            { title: "逾期", dataIndex: "overdue_periods", render: (_value, row) => row.overdue_periods > 0 ? `逾期 ${row.overdue_periods} 期` : !inline && "-" },
+          ]}
+          rows={detailData.installments}
+          pageSize={20} resetKey={customer.id}
+          pagination={detailData.installments.length > 20 ? undefined : false}
+          emptyText="暂无分期合约"
+        />
+      </>}
     </>
   );
   if (inline) return selection ? <H5DetailPage inlineHeading className="h5-customer-detail h5-customer-profile"

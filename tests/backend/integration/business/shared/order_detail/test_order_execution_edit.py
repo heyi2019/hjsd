@@ -150,6 +150,47 @@ def test_stale_quick_profile_does_not_create_operation(seeded_client, seeded_db,
     assert seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "OPERATE")) is None
 
 
+@pytest.mark.parametrize(("entity_type", "role"), [("customer", "BUYER"), ("counterparty", "PEER")])
+def test_order_party_edit_requires_link_and_read_permissions(seeded_client, seeded_db, monkeypatch, entity_type, role):
+    """详情增删参与方与台账补关联使用同一权限，普通备注不受影响。"""
+    from app.core.security import CurrentUser
+    from app.customers.counterparty.counterparties import create_counterparty
+    from app.domain.parties import OrderCounterpartyRole
+    from app.settings.auth.session import get_current_user
+
+    order = create_order(seeded_db, order_type="TH", trade_date=date(2026, 10, 1), actor="pytest",
+                         account_snapshot={"game_account": "party-edit-permissions"})
+    if entity_type == "customer":
+        party = create_customer(seeded_db, display_name="买家", actor="pytest")
+        model = OrderCustomerRole
+    else:
+        party = create_counterparty(seeded_db, display_name="供货方", type="PEER", actor="pytest")
+        model = OrderCounterpartyRole
+    item = {"order_id": order.id, "entity_type": entity_type, "role": role, "entity_id": party.id}
+    path = f"/api/orders/{order.id}/execution-edit"
+    linked = select(model.id).where(model.order_id == order.id, model.role == role)
+    seeded_db.commit()
+
+    def edit(permissions, **payload):
+        user = CurrentUser(id=9, username="operator", owner_scope="ALL",
+                           permissions=frozenset({"order.update", "order.read", *permissions}))
+        monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: user)
+        return seeded_client.patch(path, json={"events": [], **payload})
+
+    result = edit([], orders=[{"order_id": order.id, "note": "只改备注", "expected": {"note": None}}])
+    assert result.status_code == 200 and order.note == "只改备注"
+    link, read = f"order.link.{entity_type}", f"{entity_type}.read"
+    for operation in ("add", "remove"):
+        changes = [{**item, "operation": operation}]
+        for partial in ([link], [read]):
+            response = edit(partial, parties=changes)
+            assert response.status_code == 403, response.text
+            assert (seeded_db.scalar(linked) is None) == (operation == "add")
+        response = edit([link, read], parties=changes)
+        assert response.status_code == 200, response.text
+        assert (seeded_db.scalar(linked) is not None) == (operation == "add")
+
+
 def test_batch_party_edits_reuse_locked_order(seeded_client, seeded_db, headers):
     account = create_account(seeded_db, game_account="party-batch-lock", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     customers = [create_customer(seeded_db, display_name=f"参与方{index}", actor="pytest") for index in range(2)]

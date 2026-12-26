@@ -706,6 +706,62 @@ def test_user_deactivation_handover_moves_active_orders_and_records_audit(seeded
     assert AuditAction.USER_DEACTIVATE.value in actions
     assert AuditAction.USER_HANDOVER.value in actions
 
+def test_user_deactivation_releases_followups_in_memberships_with_separate_audits(seeded_db):
+    """组织停用跨工作室员工时，各自退回待办并按原工作室记审计，同号需求不串档。"""
+    from app.domain.parties import CustomerLead
+    from app.domain.users import Team
+    from app.shared.team_scope import bind_team, current_team
+
+    teams = [Team(code=f"FOLLOW{i}", name=f"跟进工作室{i}") for i in range(3)]
+    seeded_db.add_all(teams)
+    seeded_db.flush()
+    first, second, other = [team.id for team in teams]
+    seeded_db.get(User, 9).team_ids = [first, second]
+    seeded_db.get(User, 1).team_ids = [other]
+    seeded_db.flush()
+    for team_id in (first, second, other):
+        bind_team(seeded_db, team_id, organization=True)
+        seeded_db.add(CustomerLead(lead_no="REQ0001", followup_user_id=1 if team_id == other else 9,
+                                   request_type="FIND_ACCOUNT", target="同编号需求"))
+        seeded_db.flush()
+    bind_team(seeded_db, first, organization=True)
+    service.update_user(seeded_db, 9, changes={"is_active": False}, actor="admin")
+    assert current_team(seeded_db) == first
+    seeded_db.expire_all()
+    for team_id in (first, second, other):
+        bind_team(seeded_db, team_id, organization=True)
+        lead = seeded_db.scalar(select(CustomerLead).where(CustomerLead.lead_no == "REQ0001"))
+        assert lead.followup_user_id == (1 if team_id == other else None)
+        audits = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "lead",
+            AuditLog.entity_id == "REQ0001", AuditLog.action == "LEAD_UPDATE")).all()
+        assert len(audits) == (0 if team_id == other else 1)
+        assert all(row.team_id == team_id for row in audits)
+
+
+def test_user_deactivation_releases_only_open_leads_and_preserves_schedule(seeded_db):
+    """停用跟进人退回未分配，既有排期、数据归属、终态需求和历史跟进保持不变。"""
+    from app.customers.leads.leads_writes import create_lead
+    from app.customers.profiles.customer_ops.writes import create_customer
+
+    customer = create_customer(seeded_db, display_name="跟进交接客户", actor="admin")
+    rows = []
+    for status in ("OPEN", "CLOSED", "CONVERTED"):
+        row = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT",
+                          target="跟进交接", actor="admin", owner_id=1)
+        row.status = status
+        row.followup_user_id = 9
+        row.next_followup_date = date(2027, 1, 2)
+        rows.append(row)
+    seeded_db.flush()
+    service.update_user(seeded_db, 9, changes={"is_active": False}, actor="admin")
+    seeded_db.expire_all()
+    assert [row.followup_user_id for row in rows] == [None, 9, 9]
+    assert rows[0].owner_id == 1 and rows[0].next_followup_date == date(2027, 1, 2)
+    audit = seeded_db.scalar(select(AuditLog).where(AuditLog.entity_type == "lead",
+        AuditLog.entity_id == rows[0].lead_no, AuditLog.action == "LEAD_UPDATE"))
+    assert audit.before_json["followup_user_id"] == 9 and audit.after_json["followup_user_id"] is None
+
+
 def test_user_deactivation_rejects_inactive_handover_target(seeded_db):
     from app.business.orders.creation.create import create_order
 

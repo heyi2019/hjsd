@@ -104,4 +104,4 @@ def schedule_lead(lead_id: int, payload: LeadScheduleInput, db: Session = Depend
     lead.updated_by = user.username
     record_audit(db, action="LEAD_UPDATE", entity_type="lead", entity_id=lead.lead_no, actor=user.username,
                  before={"next_followup_date": None}, after={"next_followup_date": payload.next_followup_date.isoformat()})
-    return _lead_output(db, lead)
+    return _lead_output(db, lead, user=user)

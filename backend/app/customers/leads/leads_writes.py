@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, PermissionDenied, Validation
 from app.core.money import to_money
-from app.core.security import CurrentUser, PERM_CUSTOMER_CREATE
+from app.core.security import CurrentUser, PERM_CUSTOMER_CREATE, PERM_LEAD_CONVERT
 from app.domain.enums import AuditAction, EntityType, LeadStatus, LeadType, SequenceKey
 from app.domain.parties import Customer, CustomerLead
 from app.domain.users import User
@@ -26,11 +26,13 @@ from app.shared.forms.form_field_value import field_is_required, has_field_value
 from .._common import _UNSET, _normalize_extra_values, _validate_owner_id
 from ..profiles.customer_merge import assert_customer_usable
 from ..profiles.customer_ops.writes import create_customer
-from .leads_queries import get_lead
+from .lead_assignment import check_followup_assignment, lock_followup_employee
+from .leads_queries import get_lead, require_lead_customer_access
 from .leads_lifecycle import reassign_lead_order
 
 
 def resolve_lead_customer(session: Session, draft: Mapping[str, str], user: CurrentUser) -> int:
+    require_lead_customer_access(user)
     if not user.has(PERM_CUSTOMER_CREATE):
         raise PermissionDenied("当前角色无权新建客户")
     name = draft["display_name"].strip()
@@ -65,13 +67,18 @@ def update_lead_with_customer(session: Session, lead_id: int, *, customer_input:
                               conversion: Mapping[str, Any] | None, user: CurrentUser, **values: Any) -> CustomerLead:
     if customer_input is not None and values.get("customer_id") is not None:
         raise Validation("请选择已有客户或新建客户")
+    if conversion is not None and not user.has(PERM_LEAD_CONVERT):
+        raise PermissionDenied("修改关联订单需要需求转单权限")
     with session.begin_nested():
         if customer_input is not None:
             values["customer_id"] = resolve_lead_customer(session, customer_input, user)
-        lead = update_lead(session, lead_id, user=user, **values)
         if conversion is not None:
-            lead = reassign_lead_order(session, lead_id, user=user, actor=values["actor"], **conversion)
-        return lead
+            conversion = dict(conversion)
+            confirmed_input = conversion.pop("confirmed_customer_input", None)
+            if customer_input is not None:
+                # 首次询问后新建档案会回滚，重试将分配新 ID。只将同一份已核对的草稿绑定到本次客户。
+                conversion["confirmed_customer_id"] = values["customer_id"] if confirmed_input == customer_input else None
+        return update_lead(session, lead_id, user=user, conversion=conversion, **values)
 
 
 def _audit_fields(lead: CustomerLead, fields: Mapping[str, Any]) -> dict[str, Any]:
@@ -100,13 +107,6 @@ def _validate_request_type(session: Session, request_type: str | None) -> None:
         raise Validation("请选择有效的需求类型", details={"field": "request_type", "value": request_type})
 
 
-def _check_followup_user(session: Session, employee_id: int | None) -> None:
-    if employee_id is not None:
-        employee = session.get(User, employee_id)
-        if not employee or not employee.is_active:
-            raise Validation("请选择有效的在职跟进人")
-
-
 def create_lead(
     session: Session,
     *,
@@ -125,11 +125,13 @@ def create_lead(
 ) -> CustomerLead:
     target_text = target.strip() or None if target is not None else None
     _validate_core_fields(session, {**(extra_values or {}), "customer_id": customer_id, "request_type": request_type, "target": target_text, "budget": budget, "owner_id": owner_id, "note": note})
+    if customer_id is not None:
+        require_lead_customer_access(user)
     customer = assert_customer_usable(session, customer_id, user=user) if customer_id is not None else None
     _validate_request_type(session, request_type)
     if budget is not None and to_money(budget) < 0:
         raise Validation("需求预算不能为负数", details={"field": "budget"})
-    _check_followup_user(session, followup_user_id)
+    check_followup_assignment(session, followup_user_id, owner_id)
     _validate_owner_id(session, owner_id)
     lead = CustomerLead(
         lead_no=allocate_number(session, SequenceKey.LEAD),
@@ -189,11 +191,14 @@ def update_lead(
     user: CurrentUser | None = None,
     extra_values: Mapping[str, Any] | None | object = _UNSET,
     operator_user_ids: list[int] | None = None,
+    conversion: Mapping[str, Any] | None = None,
     **fields: Any,
 ) -> CustomerLead:
     lead = get_lead(session, lead_id, user, for_update=True)
-    if "followup_user_id" in fields and fields["followup_user_id"] != lead.followup_user_id:
-        _check_followup_user(session, fields["followup_user_id"])
+    assigned_id = fields.get("followup_user_id", lead.followup_user_id)
+    owner_id = fields.get("owner_id", lead.owner_id)
+    if assigned_id != lead.followup_user_id or (lead.status == LeadStatus.OPEN.value and owner_id != lead.owner_id):
+        check_followup_assignment(session, assigned_id, owner_id)
     allowed = {"followup_user_id", "next_followup_date", "customer_id", "request_type", "budget", "target", "owner_id", "note"}
     unknown = set(fields) - allowed
     if unknown:
@@ -201,8 +206,18 @@ def update_lead(
     before = _audit_fields(lead, fields)
     if "target" in fields:
         fields["target"] = fields["target"].strip() or None if fields["target"] is not None else None
-    if "customer_id" in fields and fields["customer_id"] is not None:
-        assert_customer_usable(session, fields["customer_id"], user=user)
+    previous_customer_id = lead.customer_id
+    if "customer_id" in fields and fields["customer_id"] != previous_customer_id:
+        require_lead_customer_access(user)
+        if lead.status == LeadStatus.CONVERTED.value:
+            if user is not None and not user.has(PERM_LEAD_CONVERT):
+                raise PermissionDenied("更换已转单需求的客户需要需求转单权限")
+            if fields["customer_id"] is None:
+                raise Validation("已转单需求不能清空客户")
+            if conversion is None:
+                raise Conflict("更换已转单需求的客户时，请同时核对关联订单")
+        if fields["customer_id"] is not None:
+            assert_customer_usable(session, fields["customer_id"], user=user)
     if "request_type" in fields:
         _validate_request_type(session, fields["request_type"])
     _validate_core_fields(session, {**(lead.form_extra or {}), **(extra_values if isinstance(extra_values, Mapping) else {}),
@@ -257,6 +272,8 @@ def update_lead(
         actor=actor,
         operator_user_ids=operator_user_ids,
     )
+    if conversion is not None:
+        reassign_lead_order(session, lead, previous_customer_id=previous_customer_id, user=user, actor=actor, **conversion)
     return lead
 
 
@@ -264,7 +281,7 @@ def claim_lead(session: Session, lead_id: int, user: CurrentUser) -> CustomerLea
     lead = get_lead(session, lead_id, user, for_update=True)
     if lead.status != LeadStatus.OPEN.value:
         raise Conflict("需求已结束，无法认领")
-    account = session.get(User, user.id)
+    account = lock_followup_employee(session, user.id)
     if not account or not account.is_active or account.username != user.username:
         raise PermissionDenied("请使用本人的在职员工账号认领")
     if lead.followup_user_id == user.id:

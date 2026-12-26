@@ -24,6 +24,7 @@ class ConversationExport(Output):
 
 class FollowupOutput(Output):
     id: int
+    source_customer_no: str | None = None
     conversation_id: int
     customer_id: int | None
     status_code: str | None

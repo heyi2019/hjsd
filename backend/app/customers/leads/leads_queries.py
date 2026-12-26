@@ -7,9 +7,9 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.errors import NotFound, Validation
+from app.core.errors import NotFound, PermissionDenied, Validation
 from app.core.like_pattern import like_contains
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, PERM_CUSTOMER_READ
 from app.domain.enums import LeadStatus
 from app.domain.parties import Customer, CustomerLead, OrderCustomerRole
 from app.domain.trade_models.order import Order
@@ -17,6 +17,11 @@ from app.shared.scope import owner_scope_filter
 from .._common import apply_created_range
 
 TodoFilter = Literal["ALL", "TODAY", "OVERDUE", "UNASSIGNED", "UNDATED"]
+
+
+def require_lead_customer_access(user: CurrentUser | None) -> None:
+    if user is not None and not user.has(PERM_CUSTOMER_READ):
+        raise PermissionDenied("选择客户需要客户档案查看权限")
 
 
 def get_lead(

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LightProviders, renderLight } from "@fixtures/shared/render";
+import { SessionContext, useSession } from "@/shared/state/session";
 import { CustomerLeadPanel } from "@/customers/leads/CustomerLeadPanel";
 import { CounterpartyPanel } from "@/customers/counterparty/CounterpartyPanel";
 import { useCounterpartyList } from "@/customers/counterparty/useCounterpartyList";
@@ -41,11 +42,19 @@ const customers: Customer[] = [
 ];
 
 const leads: Lead[] = [
-  { id: 1, lead_no: "LD-1", customer_id: 1, customer_display_name: "张三", request_type: "FIND_ACCOUNT", budget: "100.00", target: "找一个号", status: "OPEN" },
+  { id: 1, lead_no: "LD-1", customer_id: 1, customer_display_name: "张三", request_type: "FIND_ACCOUNT", budget: "100.00", target: "找一个号", status: "OPEN", revision: "r1" },
   { id: 2, lead_no: "LD-2", customer_id: 1, customer_display_name: "张三", request_type: "SELL_ACCOUNT", budget: null, target: "卖个号", status: "CLOSED" },
 ];
 
 let ui: ReturnType<typeof userEvent.setup>;
+
+function LeadPanelWithPermissions({ grants }: { grants: string[] }) {
+  const session = useSession();
+  const permissions = new Set(grants);
+  return <SessionContext.Provider value={{ ...session, permissions, can: code => permissions.has(code) }}>
+    <CustomerLeadPanel />
+  </SessionContext.Provider>;
+}
 
 beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });
@@ -69,6 +78,50 @@ beforeEach(() => {
 });
 
 describe("客户需求双端权限", () => {
+  it("仅有需求编辑权时保留客户和关联订单，仍能保存备注", async () => {
+    const converted = { ...leads[0], status: "CONVERTED", converted_order_id: 10, converted_order_no: "HS0001" };
+    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([converted]));
+    renderLight(<LeadPanelWithPermissions grants={["lead.read", "lead.update", "customer.read", "order.read"]} />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑" }));
+    const modal = within(await screen.findByRole("dialog"));
+    expect(modal.queryByLabelText("修改关联订单")).toBeNull();
+    expect(modal.queryByRole("combobox", { name: "客户" })).toBeNull();
+    expect(modal.getByText("HS0001")).toBeVisible();
+    await ui.type(modal.getByLabelText("需求备注"), "已核对");
+    await ui.click(modal.getByRole("button", { name: "保存资料" }));
+    await waitFor(() => expect(leadsApi.update).toHaveBeenCalledWith(1, expect.objectContaining({ note: "已核对" })));
+    const payload = vi.mocked(leadsApi.update).mock.lastCall![1];
+    expect(payload).not.toHaveProperty("customer_id");
+    expect(payload).not.toHaveProperty("conversion");
+    expect(leadsApi.orderOptions).not.toHaveBeenCalled();
+  });
+
+  it("无客户查看权时不展示补录或选择客户，客户必填时说明原因", async () => {
+    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([{ ...leads[0], customer_id: null, customer_display_name: "" }]));
+    renderLight(<LeadPanelWithPermissions grants={["lead.read", "lead.create", "lead.convert"]} />, { user: "admin" });
+    await screen.findByText("LD-1");
+    expect(screen.queryByRole("button", { name: "转单" })).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "新增需求" }));
+    const modal = within(await screen.findByRole("dialog"));
+    expect(modal.queryByRole("combobox", { name: "客户" })).toBeNull();
+    expect(await modal.findByText(/客户档案查看权限/)).toBeVisible();
+    expect(modal.getByRole("button", { name: "创建需求" })).toBeDisabled();
+    expect(customersApi.options).not.toHaveBeenCalled();
+  });
+
+  it("无客户查看权时编辑普通需求仅提交可编辑资料", async () => {
+    renderLight(<LeadPanelWithPermissions grants={["lead.read", "lead.update"]} />, { user: "admin" });
+    const row = (await screen.findByText("LD-1")).closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: "编辑" }));
+    const modal = within(await screen.findByRole("dialog"));
+    expect(modal.queryByRole("combobox", { name: "客户" })).toBeNull();
+    await ui.type(modal.getByLabelText("需求备注"), "普通编辑");
+    await ui.click(modal.getByRole("button", { name: "保存资料" }));
+    await waitFor(() => expect(leadsApi.update).toHaveBeenCalledWith(1, expect.objectContaining({ note: "普通编辑" })));
+    expect(vi.mocked(leadsApi.update).mock.lastCall![1]).not.toHaveProperty("customer_id");
+    expect(customersApi.options).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["admin", true], ["operator", true], ["employee", false], ["finance", false], ["auditor", false],
   ] as const)("%s 在手机和电脑上的新增及处理权限一致", async (role, allowed) => {
@@ -415,8 +468,119 @@ describe("客户中心工具栏搜索", () => {
 });
 
 describe("CustomerLeadPanel：客户需求池", () => {
+  it("手机需求详情显示转化订单编号，原订单不可见时保留普通编辑", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: query.includes("(max-width: 640px)") }));
+    const converted = { ...leads[0], status: "CONVERTED", converted_order_id: 10, converted_order_no: "HS0010" };
+    vi.mocked(leadsApi.get).mockResolvedValueOnce(converted).mockResolvedValueOnce({ ...converted, converted_order_no: null });
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: /LD-1/ }));
+    const detail = within(await screen.findByRole("region", { name: "需求详情" }));
+    expect(await detail.findByText("HS0010")).toBeVisible();
+    await ui.click(detail.getByRole("button", { name: "返回需求列表" }));
+    await ui.click(await screen.findByRole("button", { name: /LD-1/ }));
+    const restricted = within(await screen.findByRole("region", { name: "需求详情" }));
+    await ui.click(await restricted.findByRole("button", { name: "编辑" }));
+    const modal = within(await screen.findByRole("dialog"));
+    expect(modal.queryByLabelText("修改关联订单")).toBeNull();
+    expect(modal.queryByRole("combobox", { name: "客户" })).toBeNull();
+    expect(modal.getByLabelText("需求备注")).toBeEnabled();
+  });
+
+  it("已转化需求只更换客户也重验原订单并列出新旧客户供确认", async () => {
+    const converted = { ...leads[0], status: "CONVERTED", converted_order_id: 10, converted_order_no: "HS0001" };
+    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([converted]));
+    vi.mocked(customersApi.options).mockResolvedValue([...customers, { id: 2, customer_no: "C-2", display_name: "李四" }]);
+    vi.mocked(leadsApi.update).mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {
+      message: "订单未关联此客户", details: { requires_confirmation: true, order_no: "HS0001", lead_id: 1, customer_id: 2 },
+    } } }).mockResolvedValueOnce({ ...converted, customer_id: 2, customer_display_name: "李四" });
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑" }));
+    const modal = within(await screen.findByRole("dialog"));
+    await ui.click(modal.getByLabelText("客户").closest(".ant-select-selector")!);
+    await ui.click(await screen.findByText("C-2 · 李四", { selector: ".ant-select-item-option-content" }));
+    await ui.click(modal.getByRole("button", { name: "保存资料" }));
+    const checkbox = await modal.findByRole("checkbox");
+    expect(leadsApi.update).toHaveBeenCalledWith(1, expect.objectContaining({
+      customer_id: 2, expected_revision: "r1", conversion: { expected_order_id: 10, order_no: "HS0001" },
+    }));
+    expect(checkbox).toHaveAccessibleName(/张三.*李四.*HS0001/);
+    await ui.click(checkbox);
+    await ui.click(modal.getByRole("button", { name: "保存资料" }));
+    await waitFor(() => expect(leadsApi.update).toHaveBeenLastCalledWith(1, expect.objectContaining({
+      conversion: { order_no: "HS0001", expected_order_id: 10, confirmed_order_no: "HS0001", confirmed_customer_id: 2 },
+    })));
+  });
+
+  it("手机已转化需求内新建客户，改来源后重新核对订单并确认对应草稿", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: query.includes("(max-width: 640px)") }));
+    const converted = { ...leads[0], status: "CONVERTED", converted_order_id: 10, converted_order_no: "HS0001" };
+    vi.mocked(leadsApi.get).mockResolvedValue(converted);
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [
+      optionSet({ code: "LEAD_TYPE", options: [{ value: "FIND_ACCOUNT", label: "找号" }] }),
+      optionSet({ code: "CUSTOMER_SOURCE", options: [{ value: "INTRO", label: "朋友介绍" }, { value: "SHOP", label: "门店" }] }),
+    ] });
+    const conflict = { isAxiosError: true, response: { status: 409, data: {
+      message: "请核对后确认跨客户转单", details: { requires_confirmation: true, order_no: "HS0001", lead_id: 1, customer_id: 5 },
+    } } };
+    vi.mocked(leadsApi.update).mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict).mockResolvedValueOnce(converted);
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: /LD-1/ }));
+    await ui.click(await screen.findByRole("button", { name: "编辑" }));
+    const modal = within(await screen.findByRole("dialog"));
+    await ui.type(modal.getByLabelText("客户"), "新客户乙");
+    await ui.click(await screen.findByRole("button", { name: "新建客户：新客户乙" }));
+    await ui.click(modal.getByLabelText("客户来源"));
+    await ui.click(await screen.findByText("朋友介绍", { selector: ".ant-select-item-option-content" }));
+    await ui.click(modal.getByRole("button", { name: "保存资料" }));
+    await ui.click(await modal.findByRole("checkbox", { name: /张三.*新客户乙.*HS0001/ }));
+    await ui.click(modal.getByLabelText("客户来源"));
+    await ui.click(await screen.findByText("门店", { selector: ".ant-select-item-option-content" }));
+    expect(modal.queryByRole("checkbox")).toBeNull();
+    await ui.click(modal.getByRole("button", { name: "保存资料" }));
+    await ui.click(await modal.findByRole("checkbox", { name: /新客户乙/ }));
+    expect(vi.mocked(leadsApi.update).mock.lastCall![1].conversion).toEqual({ order_no: "HS0001", expected_order_id: 10 });
+    await ui.click(modal.getByRole("button", { name: "保存资料" }));
+    await waitFor(() => expect(leadsApi.update).toHaveBeenCalledTimes(3));
+    const draft = { display_name: "新客户乙", source: "SHOP" };
+    expect(leadsApi.update).toHaveBeenLastCalledWith(1, expect.objectContaining({
+      customer_input: draft, expected_revision: "r1",
+      conversion: { order_no: "HS0001", expected_order_id: 10, confirmed_order_no: "HS0001", confirmed_customer_input: draft },
+    }));
+  });
+
+  it("手机从未排期详情约日期后隐藏首次排期入口并可返回刷新后的列表", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: query.includes("(max-width: 640px)") }));
+    const original = { ...leads[0], followup_user_id: 1, next_followup_date: null };
+    let current: Lead = original;
+    vi.mocked(leadsApi.page).mockImplementation(async params => pageResponse(params?.todo === "UNDATED" && current.next_followup_date ? [] : [current]));
+    vi.mocked(leadsApi.get).mockImplementation(async () => current);
+    vi.mocked(leadsApi.schedule).mockImplementation(async (_, date) => {
+      current = { ...original, next_followup_date: date, revision: "r2" };
+      return current;
+    });
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    await ui.click(await screen.findByText("我的待办"));
+    await ui.click(await screen.findByText("未排期"));
+    await ui.click(await screen.findByRole("button", { name: "LD-1" }));
+    const detail = within(await screen.findByRole("region", { name: "需求详情" }));
+    await ui.click(await detail.findByRole("button", { name: "约日期" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("下次跟进日期"), { target: { value: "2027-01-10" } });
+    await ui.click(dialog.getByRole("button", { name: "保存日期" }));
+    await screen.findByText("2027-01-10");
+    const refreshed = within(screen.getByRole("region", { name: "需求详情" }));
+    expect(refreshed.queryByRole("button", { name: "约日期" })).toBeNull();
+    expect(refreshed.getByRole("button", { name: "记跟进" })).toBeEnabled();
+    await ui.click(refreshed.getByRole("button", { name: "返回需求列表" }));
+    expect(await screen.findByText("没有符合条件的客户需求，请调整筛选条件")).toBeVisible();
+    expect(screen.queryByText("LD-1")).toBeNull();
+  });
+
   it("已转化需求可搜索系统订单并修改关联", async () => {
-    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([{ ...leads[0], status: "CONVERTED", converted_order_id: 10 }]));
+    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([{ ...leads[0], status: "CONVERTED", converted_order_id: 10, converted_order_no: "HS0001" }]));
     vi.mocked(leadsApi.orderOptions).mockResolvedValue(["HS0002"]);
     vi.mocked(leadsApi.update).mockResolvedValue({ ...leads[0], status: "CONVERTED", converted_order_id: 11 });
     renderLight(<CustomerLeadPanel />, { user: "admin" });
@@ -431,7 +595,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
   it("修改转单关联其他客户订单时需再次确认", async () => {
     const conflict = { isAxiosError: true, response: { status: 409, data: { message: "订单未关联此客户",
       details: { requires_confirmation: true, order_no: "HS0099", lead_id: 1 } } } };
-    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([{ ...leads[0], status: "CONVERTED", converted_order_id: 10 }]));
+    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([{ ...leads[0], status: "CONVERTED", converted_order_id: 10, converted_order_no: "HS0001" }]));
     vi.mocked(leadsApi.update).mockRejectedValueOnce(conflict).mockResolvedValueOnce({ ...leads[0], status: "CONVERTED", converted_order_id: 11 });
     renderLight(<CustomerLeadPanel />, { user: "admin" });
     const row = (await screen.findByText("LD-1")).closest("tr")!;
@@ -441,7 +605,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     await ui.click(modal.getByRole("button", { name: "保存资料" }));
     await ui.click(await modal.findByRole("checkbox"));
     await ui.click(modal.getByRole("button", { name: "保存资料" }));
-    await waitFor(() => expect(leadsApi.update).toHaveBeenLastCalledWith(1, expect.objectContaining({ conversion: { order_no: "HS0099", expected_order_id: 10, confirmed_order_no: "HS0099" } })));
+    await waitFor(() => expect(leadsApi.update).toHaveBeenLastCalledWith(1, expect.objectContaining({ conversion: { order_no: "HS0099", expected_order_id: 10, confirmed_order_no: "HS0099", confirmed_customer_id: 1 } })));
   });
   it.each(["CLOSED", "CONVERTED"])("%s 的需求可以编辑并保存备注", async (status) => {
     vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([{ ...leads[0], status }]));
@@ -847,7 +1011,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     modal = screen.getByText("关闭客户需求").closest(".ant-modal-content") as HTMLElement;
     await ui.type(within(modal).getByLabelText("关闭原因"), "重新填写");
     await ui.click(within(modal).getByRole("button", { name: "确认关闭" }));
-    await waitFor(() => expect(leadsApi.close).toHaveBeenCalledWith(1, "重新填写", undefined, [1]));
+    await waitFor(() => expect(leadsApi.close).toHaveBeenCalledWith(1, { reason: "重新填写", operator_user_ids: [1], expected_revision: "r1" }));
   });
 
   it("缺客户需求可在转单弹窗补录客户并一步转单", async () => {
@@ -866,7 +1030,48 @@ describe("CustomerLeadPanel：客户需求池", () => {
     await ui.click(await screen.findByText("C-1 · 张三", { selector: ".ant-select-item-option-content" }));
     await ui.type(within(modal).getByLabelText("订单编号"), "HS0001");
     await ui.click(within(modal).getByRole("button", { name: /确认转单/ }));
-    await waitFor(() => expect(leadsApi.convert).toHaveBeenCalledWith(1, "HS0001", undefined, [1], undefined, 1));
+    await waitFor(() => expect(leadsApi.convert).toHaveBeenCalledWith(1, { order_no: "HS0001", operator_user_ids: [1], customer_id: 1, expected_revision: "r1" }));
+  });
+
+  it("转单补录客户后留空可选订单，刷新时显示待关联订单", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
+      { id: 1, order_type_code: "LEADCONVERT", field_key: "order_id", label: "订单编号", field_type: "TEXT", required: false, is_active: true, sort_order: 10, locked: false, is_custom: false, options: null, note: null },
+    ] as never);
+    const missing = { ...leads[0], customer_id: null, customer_display_name: "" };
+    const pending = { ...leads[0], pending_conversion: true, revision: "r2" };
+    vi.mocked(leadsApi.page).mockResolvedValueOnce(pageResponse([missing])).mockResolvedValue(pageResponse([pending]));
+    vi.mocked(leadsApi.convert).mockResolvedValue(pending);
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "转单" }));
+    const modal = within(await screen.findByRole("dialog"));
+    await ui.click(modal.getByLabelText("补充客户").closest(".ant-select-selector")!);
+    await ui.click(await screen.findByText("C-1 · 张三", { selector: ".ant-select-item-option-content" }));
+    await ui.click(modal.getByRole("button", { name: "确认转单" }));
+    expect(await screen.findByText("待关联订单")).toBeVisible();
+    expect(leadsApi.convert).toHaveBeenCalledWith(1, { customer_id: 1, order_no: "", operator_user_ids: [1], expected_revision: "r1" });
+    expect(screen.getByRole("button", { name: "补关联" })).toBeEnabled();
+  });
+
+  it("同一订单更换补录客户后清除跨客户确认", async () => {
+    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([{ ...leads[0], customer_id: null, customer_display_name: "" }]));
+    vi.mocked(customersApi.options).mockResolvedValue([...customers, { id: 2, customer_no: "C-2", display_name: "李四" }]);
+    vi.mocked(leadsApi.convert).mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {
+      message: "订单未关联此客户", details: { requires_confirmation: true, order_no: "HS0099", lead_id: 1, customer_id: 1 },
+    } } });
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "转单" }));
+    const modal = within(await screen.findByRole("dialog"));
+    const select = modal.getByLabelText("补充客户").closest(".ant-select-selector")!;
+    await ui.click(select);
+    await ui.click(await screen.findByText("C-1 · 张三", { selector: ".ant-select-item-option-content" }));
+    await ui.type(modal.getByLabelText("订单编号"), "HS0099");
+    await ui.click(modal.getByRole("button", { name: "确认转单" }));
+    await ui.click(await modal.findByRole("checkbox"));
+    await ui.click(select);
+    await ui.click(await screen.findByText("C-2 · 李四", { selector: ".ant-select-item-option-content" }));
+    expect(modal.queryByRole("checkbox")).toBeNull();
+    await ui.click(modal.getByRole("button", { name: "确认转单" }));
+    await waitFor(() => expect(leadsApi.convert).toHaveBeenLastCalledWith(1, { customer_id: 2, order_no: "HS0099", operator_user_ids: [1], expected_revision: "r1" }));
   });
 
   it("跨客户转单须再次勾选确认，替换订单号时清除确认", async () => {
@@ -889,7 +1094,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     await ui.click(modal.getByRole("button", { name: "确认转单" }));
     await ui.click(await modal.findByRole("checkbox"));
     await ui.click(modal.getByRole("button", { name: "确认跨客户转单" }));
-    await waitFor(() => expect(leadsApi.convert).toHaveBeenLastCalledWith(1, "HS0099", undefined, [1], "HS0099"));
+    await waitFor(() => expect(leadsApi.convert).toHaveBeenLastCalledWith(1, { order_no: "HS0099", operator_user_ids: [1], confirmed_order_no: "HS0099", confirmed_customer_id: 1, expected_revision: "r1" }));
   });
 
   it("转单时订单编号必填", async () => {
@@ -904,7 +1109,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     await ui.click(within(modal).getByLabelText("订单编号"));
     await ui.click(await screen.findByText("HS0001", { selector: ".ant-select-item-option-content" }));
     await ui.click(within(modal).getByRole("button", { name: /确认转单/ }));
-    await waitFor(() => expect(leadsApi.convert).toHaveBeenCalledWith(1, "HS0001", undefined, [1]));
+    await waitFor(() => expect(leadsApi.convert).toHaveBeenCalledWith(1, { order_no: "HS0001", operator_user_ids: [1], expected_revision: "r1" }));
   });
 
   it.each([
@@ -937,7 +1142,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     const modal = screen.getByText("需求转单").closest(".ant-modal-content") as HTMLElement;
     await within(modal).findByLabelText("关联订单号");
     await ui.click(within(modal).getByRole("button", { name: "确认转单" }));
-    await waitFor(() => expect(leadsApi.convert).toHaveBeenCalledWith(1, "", undefined, [1]));
+    await waitFor(() => expect(leadsApi.convert).toHaveBeenCalledWith(1, { order_no: "", operator_user_ids: [1], expected_revision: "r1" }));
     await waitFor(() => expect(message.success).toHaveBeenCalledWith("已保存，待关联"));
   });
 
@@ -953,7 +1158,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     const modal = screen.getByText("需求转单").closest(".ant-modal-content") as HTMLElement;
     await ui.type(await within(modal).findByLabelText("订单编号"), "HS0001");
     await ui.click(within(modal).getByRole("button", { name: "确认转单" }));
-    await waitFor(() => expect(leadsApi.convert).toHaveBeenCalledWith(1, "HS0001", undefined, [1]));
+    await waitFor(() => expect(leadsApi.convert).toHaveBeenCalledWith(1, { order_no: "HS0001", operator_user_ids: [1], expected_revision: "r1" }));
   });
 
   it("关闭原因停用后不显示且允许提交", async () => {
@@ -966,7 +1171,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     const modal = screen.getByText("关闭客户需求").closest(".ant-modal-content") as HTMLElement;
     await waitFor(() => expect(within(modal).queryByLabelText("关闭原因")).not.toBeInTheDocument());
     await ui.click(within(modal).getByRole("button", { name: "确认关闭" }));
-    await waitFor(() => expect(leadsApi.close).toHaveBeenCalledWith(1, undefined, undefined, [1]));
+    await waitFor(() => expect(leadsApi.close).toHaveBeenCalledWith(1, { reason: undefined, operator_user_ids: [1], expected_revision: "r1" }));
   });
 
   it("需求转单订单选项异常时提示并可重试", async () => {

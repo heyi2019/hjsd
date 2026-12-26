@@ -110,15 +110,27 @@ def _customer_history_keys(db, customer_id, user):
             maintain_column_froms=True))
     if user.has(PERM_WECHAT_READ):
         visible = visible_conversation_ids(db, user, ConversationFilters())
+        customer_ids = _visible_merged_customers(db, customer_id, user)
         sources.append(select(WechatFollowup.id.label("id"), WechatFollowup.created_at.label("at"),
-                              literal(0).label("is_lead")).where(WechatFollowup.customer_id == customer_id,
+                              literal(0).label("is_lead")).where(WechatFollowup.customer_id.in_(customer_ids),
                               WechatFollowup.conversation_id.in_(visible)))
     if not sources:
         raise PermissionDenied("缺少跟进记录查看权限")
     return union_all(*sources).subquery()
 
 
-def _customer_history_page(db, keys, offset, limit):
+def _mark_merged_sources(db: Session, rows: list[dict], customer_id: int | None) -> list[dict]:
+    """仅对已经过客户和会话范围过滤的当页记录补充合并前的档案号。"""
+    sources = {row["customer_id"] for row in rows if "conversation_id" in row and row["customer_id"] != customer_id}
+    if sources:
+        numbers = dict(db.execute(select(Customer.id, Customer.customer_no).where(Customer.id.in_(sources))).all())
+        for row in rows:
+            if "conversation_id" in row and row["customer_id"] in numbers:
+                row["source_customer_no"] = numbers[row["customer_id"]]
+    return rows
+
+
+def _customer_history_page(db, keys, offset, limit, customer_id):
     page = db.execute(select(keys).order_by(keys.c.at.desc(), keys.c.is_lead.desc(), keys.c.id.desc())
                       .offset(offset).limit(limit)).all()
     records = {}
@@ -127,21 +139,23 @@ def _customer_history_page(db, keys, offset, limit):
         if ids:
             records.update({(source, record.id): output(record) for record in
                             db.scalars(select(model).where(model.id.in_(ids)))})
-    return [records[(row.is_lead, row.id)] for row in page]
+    return _mark_merged_sources(db, [records[(row.is_lead, row.id)] for row in page], customer_id)
 
 
-@router.get('/wechat/customers/{customer_id}/latest-followup', response_model=FollowupOutput | LeadFollowupOut | None)
+@router.get('/wechat/customers/{customer_id}/latest-followup', response_model=FollowupOutput | LeadFollowupOut | None,
+            response_model_exclude_unset=True)
 def latest_customer_followup(customer_id: int, db: Session = Depends(get_db),
                              user: CurrentUser = require_permissions(PERM_CUSTOMER_READ)):
-    rows = _customer_history_page(db, _customer_history_keys(db, customer_id, user), 0, 1)
+    rows = _customer_history_page(db, _customer_history_keys(db, customer_id, user), 0, 1, customer_id)
     return rows[0] if rows else None
 
 
-@router.get('/wechat/customers/{customer_id}/followups', response_model=PageOut[FollowupOutput | LeadFollowupOut])
+@router.get('/wechat/customers/{customer_id}/followups', response_model=PageOut[FollowupOutput | LeadFollowupOut],
+            response_model_exclude_unset=True)
 def customer_followups(customer_id: int, limit: int = Query(10, ge=1, le=100), offset: int = Query(0, ge=0),
                        db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_CUSTOMER_READ)):
     keys = _customer_history_keys(db, customer_id, user)
-    return {"items": _customer_history_page(db, keys, offset, limit),
+    return {"items": _customer_history_page(db, keys, offset, limit, customer_id),
             "total": db.scalar(select(func.count()).select_from(keys)), "limit": limit, "offset": offset}
 
 
@@ -163,7 +177,7 @@ def list_followups(conversation_id: int, customer_id: int | None = Query(default
     label = None
     if latest and latest.status_code:
         label = next((item.get('label') for item in _status_options(db) if item.get('value') == latest.status_code), latest.status_label_snapshot)
-    return {'items':[_output(row) for row in rows], 'total':total, 'latest_id':latest.id if latest else None,
+    return {'items':_mark_merged_sources(db, [_output(row) for row in rows], customer_id), 'total':total, 'latest_id':latest.id if latest else None,
             'current_status_code':latest.status_code if latest else None, 'current_status_label':label,
             'limit':limit, 'offset':offset}
 

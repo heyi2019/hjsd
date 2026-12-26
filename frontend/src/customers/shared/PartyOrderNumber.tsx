@@ -5,8 +5,12 @@ import { PermissionButton } from "@/shared/ui";
 
 type OrderReference = { order_id: number; order_no?: string | null };
 
-/** 档案保持打开，订单资金有变动时，关闭订单后再刷新档案汇总。 */
-export function PartyOrderNumber({ order, refresh }: { order: OrderReference; refresh: () => Promise<void> }) {
+/** 档案保持打开，订单有变动时，关闭订单后同步刷新档案和列表。 */
+export function PartyOrderNumber({ order, refresh, refreshList }: {
+  order: OrderReference;
+  refresh: () => Promise<void>;
+  refreshList: () => Promise<void>;
+}) {
   const { can } = useSession();
   const [open, setOpen] = useState(false);
   const changed = useRef(false);
@@ -21,7 +25,7 @@ export function PartyOrderNumber({ order, refresh }: { order: OrderReference; re
         setOpen(false);
         if (changed.current) {
           changed.current = false;
-          void refresh();
+          void Promise.all([refresh(), refreshList()]);
         }
       }} />}
   </>;

@@ -186,6 +186,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         onSubmit={submitEdit}
       />
       <CustomerDetailDrawer
+        onOrderChanged={load}
         selection={h5Selection ?? detailSelection}
         inline={Boolean(h5Selection)}
         onRequestMerge={requestMerge}

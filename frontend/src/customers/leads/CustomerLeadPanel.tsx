@@ -22,7 +22,7 @@ import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
 import { ListFilterResetButton } from "../../shared/ui/ListFilterResetButton";
-import { Checkbox, Descriptions, Segmented, Form, Input, Space } from "antd";
+import { Descriptions, Segmented, Form, Input, Space } from "antd";
 import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import type { ColumnsType } from "antd/es/table";
 import { useMemo, useState, type ReactNode } from "react";
@@ -36,7 +36,7 @@ import { useListViewColumns } from "../../shared/lib/listColumns";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useCustomerLeadList } from "./useCustomerLeadList";
-import { LeadOrderField } from "./LeadOrderField";
+import { LeadOrderConfirmation, LeadOrderField } from "./LeadOrderField";
 import { useCustomerLeadActions } from "./useCustomerLeadActions";
 import { LeadRegistrationModal } from "./LeadRegistrationModal";
 
@@ -103,8 +103,10 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
         }
       })}>我来跟进</PermissionButton>;
   const openFollowup = (row: Lead, schedule = false) => { setScheduleOnly(schedule); setFollowup(row); };
-  const scheduleButton = (row: Lead) => <PermissionButton permission="lead.update" size="small" className="lead-followup-action"
-    disabled={loading} onClick={() => openFollowup(row, true)}>约日期</PermissionButton>;
+  const scheduleButton = (row: Lead) => row.status === "OPEN" && !row.next_followup_date
+    && row.followup_user_id != null && (!h5DetailId || rows.some(item => item.id === row.id && item.followup_user_id === row.followup_user_id))
+    && <PermissionButton permission="lead.update" size="small" className="lead-followup-action"
+      disabled={loading} onClick={() => openFollowup(row, true)}>约日期</PermissionButton>;
   const dueDate = (row: Lead) => todo === "OVERDUE" && row.overdue_days
     ? `${row.next_followup_date} · 逾期 ${row.overdue_days} 天` : row.next_followup_date;
   const dueLabel = (label: string, count?: number) => <span><span>{label}</span> {summaryLoading || summaryError || count == null ? "—" : count}</span>;
@@ -114,10 +116,10 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
     {todo === "UNDATED" && scheduleButton(row)}
     {row.status === "OPEN" && <>
       <PermissionButton permission="lead.update" size="small" onClick={() => openFollowup(row)}>记跟进</PermissionButton>
-      <PermissionButton permission="lead.convert" size="small" type={mobile ? "primary" : "default"}
+      {(row.customer_id != null || can("customer.read")) && <PermissionButton permission="lead.convert" size="small" type={mobile ? "primary" : "default"}
         onClick={() => { write.clearError(); if (!row.customer_id) convertCustomerSearch.open(); setConvertTarget(row); }}>
         {row.pending_conversion ? "补关联" : "转单"}
-      </PermissionButton>
+      </PermissionButton>}
       <PermissionButton permission="lead.close" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton>
     </>}
   </Space>;
@@ -251,8 +253,9 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
               { key: "request_type", label: "需求类型", value: configurableLabel("LEAD_TYPE", row.request_type, REQUEST_TYPE_LABEL) },
               { key: "budget", label: "预算", value: row.budget ? <MoneyText value={row.budget} yuan /> : "—" },
               { key: "status", label: "状态", value: leadStatus(row) },
+              { key: "converted_order_no", label: "关联订单", value: row.converted_order_no },
               { key: "target", label: "目标", span: "full" as const, value: row.target },
-            ].filter(field => visibleKeys.has(field.key) && field.value)}
+            ].filter(field => visibleKeys.has(field.key === "converted_order_no" ? "status" : field.key) && field.value)}
           /><LeadFollowupHistory key={detailRevision} id={row.id} /></>,
         } : undefined}
         emptyText={emptyText}
@@ -325,7 +328,7 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
         form: convertForm,
         onFinish: convertLead,
         onValuesChange: (changes) => {
-          if ("order_id" in changes) { write.clearError(); convertForm.setFieldValue("confirm_cross", false); }
+          if ("order_id" in changes || "convert_customer_id" in changes) { write.clearError(); convertForm.setFieldValue("confirm_cross", false); }
         },
       }}
       renderContent={(registrationForm) => (
@@ -342,16 +345,12 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
     >
       <BusinessRegistrationSection title="转单信息" h5Icon={<SwapOutlined />} h5Submit={!convertExtraCount && convertActions}>
       {!convertTarget.customer_id && <Form.Item name="convert_customer_id" label="补充客户" rules={[{ required: true, message: "请选择本单客户后再转单" }]}>
-        <Select showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={convertCustomerSearch.loading} onSearch={convertCustomerSearch.schedule}
+        <Select labelInValue showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={convertCustomerSearch.loading} onSearch={convertCustomerSearch.schedule}
           options={convertCustomerSearch.customers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} · ${customer.display_name}` }))} />
       </Form.Item>}
       <LeadOrderField key={convertTarget.id} lead={convertTarget} />
-      {confirmationOrder && <Form.Item name="confirm_cross" valuePropName="checked" preserve={false} className="ui-grid-full"
-        rules={[{ validator: async (_, checked) => {
-          if (!checked) throw new Error("请先核对并勾选跨客户转单确认");
-        } }]}>
-        <Checkbox>已核对，确认关联其他客户的订单 {confirmationOrder}</Checkbox>
-      </Form.Item>}
+      {confirmationOrder && <LeadOrderConfirmation lead={convertTarget} orderNo={confirmationOrder}
+        customer={convertForm.getFieldValue("convert_customer_id")?.label} />}
       <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
       </BusinessRegistrationSection>
       <CustomFieldSection testIdSuffix="lead-convert" afterFields={mobile && convertActions} />

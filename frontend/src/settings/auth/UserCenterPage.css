@@ -32,3 +32,27 @@
 }
 .desktop-user-center .user-center__form > .ant-btn-primary { display: block; margin: var(--space-2) 0 0 auto; }
 .desktop-user-center .user-center__form .ant-form-item-extra { font: var(--font-caption); padding-top: 4px; }
+
+.desktop-user-center .user-center__groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  & details {
+    min-width: 0;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--color-border);
+  }
+  & summary {
+    cursor: pointer;
+    padding: var(--space-2) var(--space-3);
+    font: var(--font-body-s);
+    &::marker { color: var(--color-primary-text); }
+    & span { float: right; color: var(--color-text-secondary); }
+  }
+  & details[open] {
+    grid-column: 1 / -1;
+    & summary { background: var(--brand-soft); color: var(--color-primary-text); }
+  }
+  & .user-center__perms { margin: 0; padding: var(--space-3); }
+}

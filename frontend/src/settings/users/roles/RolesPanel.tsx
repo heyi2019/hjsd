@@ -1,3 +1,4 @@
+import { groupPermissions } from "../../shared/permissionGroups";
 import { actionColumnWidth } from "@/shared/lib/actionColumnWidth";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -18,30 +19,8 @@ import "./RolesPanel.css";
 
 const fixedRole = (code: string) => code === "ADMIN" || code === "CUSTOM_SUPER_ADMIN";
 const roleName = (role: ManagedRole) => role.system && role.name === role.code ? USER_ROLE_LABEL[role.code] ?? role.name : role.name;
-const PERMISSION_GROUPS: { name: string; codes: readonly string[] }[] = [
-  { name: "AI作图", codes: ["artwork.use", "artwork.value.manage", "artwork.configure", "artwork.usage.read"] },
-  { name: "业务中心", codes: ["order.read", "inventory.read", "installment.read", "order.export", "inventory.export", "inventory.sale", "inventory.cancel", "installment.cancel", "installment.recover", "installment.default", "installment.waive", "installment.extend", "installment.pay", "installment.settle", "order.link.customer", "order.link.counterparty", "order.create", "order.update", "order.event.post", "order.sale", "order.cancel", "order.allocation.read", "order.allocation.manage", "installment.export"] },
-  { name: "客户中心", codes: ["lead.read", "wechat.read.team", "wechat.read.all", "counterparty.create", "counterparty.update", "counterparty.merge", "lead.create", "lead.update", "lead.close", "lead.convert", "wechat.read", "wechat.manage", "wechat.followup", "wechat.export", "customer.read", "customer.export", "customer.create", "customer.update", "customer.contact.write", "customer.merge", "counterparty.read", "counterparty.manage"] },
-  { name: "资金中心", codes: ["deposit.post.studio", "deposit.update.studio", "deposit.release.studio", "deposit.loss.studio", "deposit.link.studio", "finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center", "deposit.link",
-    "finance.read", "cashflow.export", "finance.order.event.post", "finance.transfer",
-    "studio.create", "studio.update", "studio.delete",
-    "deposit.post", "deposit.update", "deposit.release", "deposit.loss",
-    "reconciliation.create", "reconciliation.resolve", "reconciliation.calibrate", "reconciliation.correct",
-    "payroll.read", "payroll.read.all", "payroll.manage", "payroll.confirm", "payroll.pay",
-  ] },
-  { name: "工作台", codes: ["weibo.collect", "weibo.edit", "weibo.publish", "weibo.settings", "notification.read", "notification.profit", "ai-finder.use", "weibo.use"] },
-  { name: "个人与版本", codes: ["account.self", "release.read"] },
-  { name: "经营中心", codes: ["report.pnl.read", "report.pnl.export", "report.profit.read", "report.profit.export", "report.performance.read", "report.performance.export", "report.read", "report.export", "investment.read", "studio.invest", "studio.withdraw"] },
-  { name: "设置", codes: ["option-set.ai", "option-set.customer", "option-set.studio", "option-set.reminders", "role.create", "role.status", "role.delete", "user.manage", "user.status", "role.manage", "team.create", "team.status", "policy.read", "policy.start-date", "schedule.manage", "dictionary.update", "list-column.create", "list-column.source", "order.import", "order.import.edit", "order.import.revert", "user.update", "user.reset-password", "policy.manage", "field-definition.manage", "audit.read", "pool.manage", "order-type.manage", "option-set.manage"] },
-];
-
-// 与表单共用可分配权限清单，新增但尚未分类的权限仍归入设置。
 const organizationGrants = new Set(["user.manage", "user.update", "user.reset-password", "user.status", "role.manage", "role.create", "role.status", "role.delete", "team.create", "team.status"]);
-const permissionGroups = PERMISSION_GROUPS.map(group => ({
-  name: group.name,
-  codes: ALL_PERMISSIONS.filter(code =>
-    (PERMISSION_GROUPS.find(item => item.codes.includes(code))?.name ?? "设置") === group.name),
-}));
+const permissionGroups = groupPermissions(ALL_PERMISSIONS);
 
 export function RolesPanel() {
   const mobile = useH5Viewport();

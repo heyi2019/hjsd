@@ -121,7 +121,13 @@ describe("UserCenterPage：账号信息与修改密码", () => {
     expect(screen.getByText("admin", { exact: true })).toBeInTheDocument();
     // admin 拥有全部权限点（以「权限点列表」区域为准，避免撞顶栏同名按钮）
     const list = screen.getByLabelText("权限点列表");
-    expect(list.querySelectorAll("li").length).toBeGreaterThan(0);
+    const business = within(list).getByText("业务中心").closest("details")!;
+    expect(business.open).toBe(false);
+    fireEvent.click(business.querySelector("summary")!);
+    expect(business.open).toBe(true);
+    expect(within(business).getAllByRole("listitem").length).toBeGreaterThan(0);
+    fireEvent.click(business.querySelector("summary")!);
+    expect(business.open).toBe(false);
     expect(list.textContent).not.toMatch(/[a-z-]+\.[a-z-]+/);
     expect(document.querySelectorAll(".user-center__form")).toHaveLength(2);
     expect(screen.getByRole("button", { name: /修改密码/ })).toBeTruthy();

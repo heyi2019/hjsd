@@ -31,6 +31,12 @@ export async function verifyPages(page: Page, request: APIRequestContext, info: 
     } else await account.click();
     const list = page.getByRole("list", { name: "权限点列表" });
     await expect(list).toBeVisible();
+    if (!mobile) {
+      const groups = list.locator("details");
+      await expect(groups.first()).toBeVisible();
+      await expect(list.locator("details[open]")).toHaveCount(0);
+      for (const group of await groups.all()) await group.locator("summary").click();
+    }
     const rendered = await list.getByRole("listitem").allTextContents();
     expect(rendered.sort()).toEqual(preset[f.role].map(code => PERMISSION_LABEL[code]).sort());
     surfaces.permissions = rendered;

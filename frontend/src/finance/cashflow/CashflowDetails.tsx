@@ -223,6 +223,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
 
   const loadFailed = !details && Boolean(error);
   const summaryStatus = loading ? "loading" : details && !summaryStale ? "ready" : "unavailable";
+  const emptyEntry = desktopEntry && canRead && summaryStatus === "ready" && !error && rows.length === 0;
   const table = {
     ariaLabel: "资金明细表",
     columns: columns.filter((column) => column.key !== "actions" || (!orderEditor && canEdit && rows.some((row) => row.kind !== "OTHER"))),
@@ -249,7 +250,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
       {!canRead ? <Typography.Text type="secondary">无权查看资金明细</Typography.Text> : null}
       <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
       {target && poolError ? <Typography.Text type="danger" role="alert">资金账户加载失败，请取消后重试</Typography.Text> : null}
-      {canRead ? <Form form={form} name={`cashflow-edit-${formId}`} component={false}
+      {canRead && !emptyEntry ? <Form form={form} name={`cashflow-edit-${formId}`} component={false}
         disabled={orderEditor ? undefined : editDisabled || write.pending} onValuesChange={() => onDirtyChange?.(true)}>
         {showDetailTable ? <H5DetailTable {...table} compact className="cashflow-details-table" />
           : <DataTable {...table} desktopDetail className="cashflow-details-table ui-editable-records" pagination={false} size="small"

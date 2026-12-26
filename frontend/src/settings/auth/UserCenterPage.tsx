@@ -1,3 +1,4 @@
+import { groupPermissions } from "../shared/permissionGroups";
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import "./UserCenterPage.css";
@@ -21,12 +22,8 @@ function AccountInfo({ standalone }: { standalone: boolean }) {
   const roleLabel = roleName ?? DEV_ROLES.find((item) => item.value === role)?.label ?? "未设置角色";
   const permissions = [...granted];
 
-  const permissionList = (
-    <ul className={standalone ? "user-center__perms h5-detail-panel" : "user-center__perms"} aria-label="权限点列表">
-      {permissions.map((permission) => (
-        <li key={permission}>{PERMISSION_LABEL[permission] ?? "其他权限"}</li>
-      ))}
-    </ul>
+  const permissionItem = (permission: string) => (
+    <li key={permission}>{PERMISSION_LABEL[permission] ?? "其他权限"}</li>
   );
 
   return (
@@ -47,9 +44,18 @@ function AccountInfo({ standalone }: { standalone: boolean }) {
       </dl>
       {standalone ? (
         <H5Disclosure className="user-center__permission-details" summary={<>权限范围<span>{permissions.length} 项权限</span></>}>
-          {permissionList}
+          <ul className="user-center__perms h5-detail-panel" aria-label="权限点列表">{permissions.map(permissionItem)}</ul>
         </H5Disclosure>
-      ) : permissionList}
+      ) : (
+        <div className="user-center__groups" role="list" aria-label="权限点列表">
+          {groupPermissions(permissions).filter(group => group.codes.length).map(({ name, codes }) => (
+            <details key={name}>
+              <summary>{name}<span>{codes.length} 项</span></summary>
+              <ul className="user-center__perms">{codes.map(permissionItem)}</ul>
+            </details>
+          ))}
+        </div>
+      )}
     </Card>
   );
 }

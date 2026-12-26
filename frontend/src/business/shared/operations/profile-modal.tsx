@@ -188,7 +188,7 @@ export function OrderProfileModal({
       ownDiscardCheck
       wrapClassName="inventory-operation-modal order-profile-modal"
       fieldCount={target.mode === "images" ? 1 : 2}
-      desktopMinWidth={900} layoutScope="INVEDIT"
+      desktopMinWidth={isImages ? 900 : 720} layoutScope="INVEDIT"
       h5FormCards
       h5Sheet="adaptive"
       open={Boolean(target)}

@@ -1,3 +1,4 @@
+import "./TeamsPanel.css";
 import { GuestInvitation } from "./GuestInvitation";
 import { TeamGrantsModal } from "./TeamGrantsModal";
 import { TeamProfileFields, teamPayload, teamTypes } from "./TeamProfileFields";
@@ -130,7 +131,7 @@ export function TeamsPanel() {
           <Input maxLength={128} />
         </Form.Item>
         <TeamProfileFields />
-        <Form.Item name="description" label="团队说明"><Input.TextArea rows={2} /></Form.Item>
+        <Form.Item name="description" label="团队说明" className={mobile ? undefined : "team-description"}><Input.TextArea rows={2} /></Form.Item>
       </BusinessRegistrationSection>
     </BusinessRegistrationModal>
   </ListCard>;

@@ -22,3 +22,8 @@
   align-items: start;
   & .ant-form-item-label > label { min-height: var(--ui-control-height); }
 }
+
+.desktop-form-dialog.password-reset-modal .ant-modal {
+  top: 0;
+  padding-bottom: 0;
+}

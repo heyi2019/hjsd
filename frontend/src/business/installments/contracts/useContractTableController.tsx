@@ -239,6 +239,7 @@ export function useContractTableController(params: { contractType: string; reloa
     totalRemaining: totals?.total_remaining ?? null,
     totalCount: totals?.total_count ?? null,
     overdueCount,
+    reminders: totals?.reminders,
     allEmployees,
     employees,
     employeeError: employeeError ? normalizeError(employeeError) : null,

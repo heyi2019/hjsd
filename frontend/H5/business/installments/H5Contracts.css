@@ -192,3 +192,5 @@
   & .h5-detail-fields > div { display: flex; justify-content: space-between; gap: 12px; }
   & .h5-detail-fields dt { color: var(--color-text-secondary); }
 }
+
+.h5-contract-drawer .contract-followups__form { grid-template-columns: minmax(0, 1fr); }

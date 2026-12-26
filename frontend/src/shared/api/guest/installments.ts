@@ -64,5 +64,5 @@ export function contract(e: Entry, principal: bigint, down: bigint, dates: strin
       data.available_actions = [];
     }
   }
-  return { data, pay, e };
+  return { data, pay, e, followups: [] as Record<string, unknown>[] };
 }

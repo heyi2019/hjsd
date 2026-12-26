@@ -17,12 +17,35 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
   const matches = (text: string) => text.toLowerCase().includes(keyword);
   if (path.startsWith("reports/")) return report(path, q, entries, book, ledger.customers);
   if (path === "rebates") return entries.filter(e => !q.source_order_id || e.id === Number(q.source_order_id)).flatMap(e => e.rebates);
+  const followup = /^installments\/(\d+)\/followups$/.exec(path);
+  if (followup) return book.contracts.find(item => item.data.id === Number(followup[1]))?.followups ?? [];
   if (path === "installments" || path === "installments/totals") {
+    const now = new Date();
+    const today = now.toLocaleDateString("sv-SE");
+    now.setDate(now.getDate() + 3);
+    const last = now.toLocaleDateString("sv-SE");
+    const reminders = {
+      DUE_TODAY: { count: 0, amount: "0.00" }, DUE_SOON: { count: 0, amount: "0.00" },
+      OVERDUE: { count: 0, amount: "0.00" },
+    };
     const rows = book.contracts.filter(({ e, data }) => (!q.order_id || e.id === Number(q.order_id))
-      && (!q.contract_type || q.contract_type === data.contract_type) && (!q.status || q.status === data.status)
+      && (!q.contract_type || q.contract_type === data.contract_type)
       && e.date >= (q.trade_date_from || "") && e.date <= (q.trade_date_to || "9999-12-31")
-      && (matches(e.no) || matches(data.inst_no))).map(({ data, e }) => ({ ...data, order: order(e) }));
-    return path === "installments" ? page(rows) : { total_count: rows.length, overdue_count: rows.filter(r => r.next_payment?.is_overdue).length,
+      && (matches(e.no) || matches(data.inst_no))).filter(({ data }) => {
+        const windows = new Set<string>();
+        if (["ACTIVE", "PENDING", "OVERDUE"].includes(data.status)) {
+          for (const row of data.schedules) {
+            const balance = hundredths(row.due_amount)! - hundredths(row.received_amount)! - hundredths(row.waived_amount)!;
+            if (balance <= 0n || row.due_on > last) continue;
+            const key = row.due_on < today ? "OVERDUE" : row.due_on === today ? "DUE_TODAY" : "DUE_SOON";
+            if (!windows.has(key)) reminders[key].count++;
+            windows.add(key);
+            reminders[key].amount = sumMoney([reminders[key].amount, money(balance)]);
+          }
+        }
+        return !q.status || (Object.prototype.hasOwnProperty.call(reminders, q.status) ? windows.has(q.status) : q.status === data.status);
+      }).map(({ data, e }) => ({ ...data, order: order(e) }));
+    return path === "installments" ? page(rows) : { reminders, total_count: rows.length, overdue_count: rows.filter(r => r.next_payment?.is_overdue).length,
       total_receivable: sumMoney(rows.map(r => r.total_receivable)), total_paid: sumMoney(rows.map(r => r.paid_amount)),
       total_remaining: sumMoney(rows.map(r => r.remaining_receivable)) };
   }

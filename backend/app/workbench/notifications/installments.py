@@ -6,6 +6,9 @@ from datetime import date, timedelta
 from sqlalchemy import String, cast, exists, select
 from sqlalchemy.orm import Session
 
+from app.business.installments.followups import active_followups
+from app.core.time import now_second
+from app.domain.foundation import AuditLog
 from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_INSTALLMENT_READ
 from app.domain.enums import InstallmentContractType
@@ -15,7 +18,7 @@ from app.domain.trade_models.order import Order
 from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, period_is_overdue
 from app.shared.scope import owner_scope_filter
 from app.shared.reminder_config import read_reminder_config
-from app.workbench.notifications.service import INSTALLMENT_DUE, INSTALLMENT_OVERDUE
+from app.workbench.notifications.service import INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INSTALLMENT_FOLLOWUP
 from ._writes import add_numbered_notifications, lock_recipient
 
 
@@ -30,7 +33,18 @@ def sync_overdue_installment_notifications_for_user(
     lock_recipient(db, user.id)
     config = read_reminder_config(db)
     today = as_of or date.today()
-    created = 0
+    now = now_second()
+    notified = exists(select(Notification.id).where(
+        Notification.recipient_user_id == user.id, Notification.notification_type == INSTALLMENT_FOLLOWUP,
+        Notification.entity_id == cast(AuditLog.id, String),
+    ))
+    scheduled = active_followups(db, user).where(
+        AuditLog.after_json["next_at"].as_string() <= now.isoformat(), ~notified,
+    )
+    followups = [(str(row.id), f"合约 {number} · 跟进时间 {row.after_json['next_at'][:16].replace('T', ' ')}")
+                 for row, number in db.execute(scheduled)]
+    created = add_numbered_notifications(db, user_id=user.id, notification_type=INSTALLMENT_FOLLOWUP,
+                                         title="催收跟进提醒", entity_type="installment_followup", records=followups) if followups else 0
     if config["overdue_installments_enabled"]:
         created += _sync_periods(db, user, config["installment_owner_only"], today, None)
     if config["installment_due_days"] is not None:

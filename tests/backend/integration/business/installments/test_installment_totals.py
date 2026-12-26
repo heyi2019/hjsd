@@ -10,7 +10,7 @@
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from app.business.orders.creation.create import create_order
@@ -170,3 +170,31 @@ def test_contract_type_filters_both_list_and_totals(seeded_client, seeded_db, he
         Decimal(pickup_rows[0]["remaining_receivable"]),
     )
     assert pickup_totals != (expected_receivable, expected_paid, expected_remaining)
+
+
+def test_collection_windows_count_contracts_and_only_unpaid_periods(seeded_client, seeded_db, headers):
+    from sqlalchemy import select
+    from app.domain.trade_models.installment import InstallmentSchedule
+
+    today = date.today()
+    contract = _contract(seeded_db, trade_date=today - timedelta(days=10), down="0", periods=6, per_period="200")
+    periods = seeded_db.scalars(select(InstallmentSchedule).where(
+        InstallmentSchedule.installment_id == contract.id, InstallmentSchedule.period_no > 0,
+    ).order_by(InstallmentSchedule.period_no)).all()
+    for period, offset in zip(periods, [-1, 0, 1, 3, 4, 5], strict=True):
+        period.due_on = today + timedelta(days=offset)
+    periods[1].received_amount = Decimal("50.10")
+    periods[2].waived_amount = Decimal("10.20")
+    seeded_db.commit()
+    for status, amount in (("OVERDUE", "200.00"), ("DUE_TODAY", "149.90"), ("DUE_SOON", "389.80")):
+        params = {"status": status}
+        rows = seeded_client.get("/api/installments", params=params, headers=headers).json()
+        assert [row["id"] for row in rows["items"]] == [contract.id]
+        result = seeded_client.get("/api/installments/totals", params=params, headers=headers).json()
+        assert result["reminders"][status] == {"count": 1, "amount": amount}
+    periods[1].received_amount = Decimal("200.00")
+    periods[2].due_on = periods[3].due_on = today + timedelta(days=6)
+    seeded_db.commit()
+    for status in ("DUE_TODAY", "DUE_SOON"):
+        assert seeded_client.get("/api/installments", params={"status": status}, headers=headers).json()["total"] == 0
+        assert seeded_client.get("/api/installments/totals", headers=headers).json()["reminders"][status]["count"] == 0

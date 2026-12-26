@@ -549,7 +549,7 @@
     "type_counts": {"DG": 1, "HS": 4},
     "game_types": ["王者荣耀"]
   },
-  "installments/totals": {"total_receivable": "400.00", "total_paid": "200.00", "total_remaining": "200.00", "total_count": 2, "overdue_count": 1},
+  "installments/totals": {"total_receivable": "400.00", "total_paid": "200.00", "total_remaining": "200.00", "total_count": 2, "overdue_count": 1, "reminders": {"DUE_TODAY": {"count": 0, "amount": "0.00"}, "DUE_SOON": {"count": 0, "amount": "0.00"}, "OVERDUE": {"count": 1, "amount": "200.00"}}},
   "orders/13/profit-allocations": {
     "items": [],
     "total": 0,

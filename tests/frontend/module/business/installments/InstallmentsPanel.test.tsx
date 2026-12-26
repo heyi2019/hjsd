@@ -220,6 +220,11 @@ describe("InstallmentsPanel：分期合约", () => {
     }
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
+    for (const [label, status] of [["今日应收", "DUE_TODAY"], ["未来3天到期", "DUE_SOON"]]) {
+      await user.click(await screen.findByRole("button", { name: new RegExp(label) }));
+      await waitFor(() => expect(installmentsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ status, offset: 0 })));
+      expect(screen.getByText(`回款时间：${label}`)).toBeVisible();
+    }
     await user.click(await screen.findByRole("button", { name: /逾期合约/ }));
     await waitFor(() => expect(installmentsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ status: "OVERDUE", offset: 0 })));
     expect(screen.getByText("合约状态：逾期")).toBeVisible();

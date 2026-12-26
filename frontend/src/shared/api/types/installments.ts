@@ -77,6 +77,7 @@ export interface InstallmentTotals {
   total_remaining: string;
   total_count: number;
   overdue_count: number;
+  reminders?: Record<"DUE_TODAY" | "DUE_SOON" | "OVERDUE", { count: number; amount: string }>;
 }
 
 export interface InstallmentCancelResult {
@@ -108,3 +109,18 @@ export interface Schedule {
 }
 
 export interface InstallmentDisposition { id: number; installment_id: number; account_id: number; action: string; occurred_on: string; related_order_id?: number | null; note: string }
+
+export interface CollectionFollowupDraft {
+  form_extra?: Record<string, unknown>;
+  result: "已联系" | "未接通" | "承诺还款" | "拒绝还款";
+  note: string;
+  promised_on?: string | null;
+  promised_amount?: string | null;
+  next_at?: string | null;
+}
+
+export interface CollectionFollowup extends CollectionFollowupDraft {
+  id: number;
+  employee: string;
+  created_at: string;
+}

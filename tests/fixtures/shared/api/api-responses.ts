@@ -237,6 +237,11 @@ export function installmentTotals(overrides: Partial<InstallmentTotals> = {}): I
     total_remaining: "0.00",
     total_count: 0,
     overdue_count: 0,
+    reminders: {
+      DUE_TODAY: { count: 0, amount: "0.00" },
+      DUE_SOON: { count: 0, amount: "0.00" },
+      OVERDUE: { count: 0, amount: "0.00" },
+    },
     ...overrides,
   };
 }

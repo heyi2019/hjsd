@@ -51,6 +51,7 @@ def visible_audit(db: Session, stmt, user: CurrentUser):
         stmt = stmt.where(restrict(("wechat_conversation",), select(cast(WechatConversation.id, String)).where(
             WechatConversation.owner_id.in_(chat_owners))))
     for kind, permission in (("stock", "inventory.read"), ("account", "inventory.read"),
+                             ("installment_followup", "installment.read"),
                              ("installment", "installment.read"), ("installment_operation_operators", "installment.read"),
                              ("rebate_record", "rebate.read"),
                              ("reconciliation", "reconciliation.read")):
@@ -97,6 +98,7 @@ def visible_audit(db: Session, stmt, user: CurrentUser):
         restrict(("rebate_record",), rebates),
         restrict(("deposit",), select(cast(Deposit.id, String)).where(Deposit.pool_id.in_(pools), Deposit.ledger_type.in_(deposit_ledgers),
                  or_(Deposit.source_order_id.is_(None), Deposit.source_order_id.in_(orders)))),
+        restrict(("installment_followup",), select(cast(Installment.id, String)).where(Installment.order_id.in_(orders))),
         restrict(("installment", "installment_operation_operators"),
                  select(Installment.inst_no).where(Installment.order_id.in_(orders)), func.split_part(key, ":", 1)),
         or_(entity != "order_import_batch", AuditLog.actor == user.username),

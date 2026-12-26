@@ -10,6 +10,7 @@ API URL 与挂载点不变。
 """
 from fastapi import APIRouter
 
+from .routers.followups_router import router as followups_router
 from .routers.contracts_router import router as contracts_router
 from .routers.export_router import router as export_router
 from .routers.dispositions_router import router as dispositions_router
@@ -18,6 +19,7 @@ from .routers.schedules_router import router as schedules_router
 
 router = APIRouter()
 router.include_router(contracts_router)
+router.include_router(followups_router)
 router.include_router(export_router)
 router.include_router(schedules_router)
 router.include_router(payments_router)

@@ -958,3 +958,53 @@ def test_business_search_matches_party_names_and_numbers_on_all_three_lists(seed
                 assert {row["id"] for row in rows} == {stock.id, financed.id}
             else:
                 assert {row["order"]["id"] for row in rows} == {stock.id}
+
+
+def test_collection_followup_history_promise_and_reminder(seeded_client, seeded_db, headers, monkeypatch):
+    from app.core.time import now_second
+    from app.workbench.notifications import installments as reminders
+
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+    path = f"/api/installments/{contract.id}/followups"
+    due = seeded_db.scalar(select(InstallmentSchedule.due_on).where(InstallmentSchedule.installment_id == contract.id))
+    now = now_second()
+    payload = {"result": "承诺还款", "note": "已电话确认", "previous_id": None,
+               "promised_on": now.date().isoformat(), "promised_amount": "80.10",
+               "next_at": (now + timedelta(hours=1)).isoformat()}
+
+    def save(key, **changes):
+        return seeded_client.post(path, json={**payload, **changes}, headers={**headers, "Idempotency-Key": key})
+
+    def notifications():
+        sync = seeded_client.post("/api/notifications/sync-reminders", headers=headers)
+        assert sync.status_code == 200, sync.text
+        inbox = seeded_client.get("/api/notifications/inbox?category=contract", headers=headers)
+        assert inbox.status_code == 200, inbox.text
+        return [item for item in inbox.json()["items"] if item["notification_type"] == "INSTALLMENT_FOLLOWUP"]
+
+    assert save("excess-promise", promised_amount="100.01").status_code == 422
+    assert save("past-followup", next_at=now.isoformat()).status_code == 422
+    first = save("first-followup")
+    assert first.status_code == 201, first.text
+    assert first.json()["employee"] and first.json()["promised_amount"] == "80.10"
+    from app.core.security import CurrentUser
+    from app.domain.foundation import AuditLog
+    from app.settings.audit.visibility import visible_audit
+
+    audit_query = select(AuditLog).where(AuditLog.id == first.json()["id"])
+    outsider = CurrentUser(id=999, username="other", permissions=frozenset({"order.read", "installment.read"}))
+    assert seeded_db.scalar(visible_audit(seeded_db, audit_query, outsider)) is None
+    assert save("first-followup").json() == first.json()
+    assert save("stale-followup").status_code == 409
+    assert not notifications()
+    monkeypatch.setattr(reminders, "now_second", lambda: now + timedelta(hours=2))
+    assert len(notifications()) == len(notifications()) == 1
+    second = save("second-followup", previous_id=first.json()["id"], result="未接通",
+                  promised_amount=None, promised_on=None, next_at=None)
+    assert second.status_code == 201
+    assert not notifications()
+    assert seeded_client.get(path, headers=headers).json() == [second.json(), first.json()]
+    seeded_db.refresh(contract)
+    assert contract.paid_amount == 0
+    assert seeded_db.scalar(select(InstallmentSchedule.due_on).where(InstallmentSchedule.installment_id == contract.id)) == due
+    assert not seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == contract.order_id))

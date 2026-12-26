@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -24,6 +24,40 @@ from app.domain.trade_models.installment import Installment, InstallmentDisposit
 from app.domain.trade_models.order import Order
 from app.domain.parties import Customer, OrderCustomerRole
 from app.domain.trade_models.account import Account
+
+
+def _due_window(today: date):
+    due = InstallmentSchedule.due_on
+    return case(
+        (due < today, "OVERDUE"),
+        (due == today, "DUE_TODAY"),
+        (due <= today + timedelta(days=3), "DUE_SOON"),
+    )
+
+
+def _unpaid_period():
+    return InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount < InstallmentSchedule.due_amount
+
+
+def collection_reminders(session: Session, *, status: str | None = None, **filters) -> dict:
+    """快捷入口互相切换，保留客户、成交日期和权限范围，不叠加当前回款时间筛选。"""
+    today = date.today()
+    window = _due_window(today)
+    balance = InstallmentSchedule.due_amount - InstallmentSchedule.received_amount - InstallmentSchedule.waived_amount
+    stmt = (
+        select(window, func.count(Installment.id.distinct()), func.sum(balance))
+        .select_from(Installment)
+        .join(Order, Order.id == Installment.order_id)
+        .join(InstallmentSchedule, InstallmentSchedule.installment_id == Installment.id)
+        .where(Installment.status.in_(COLLECTIBLE_STATUSES), _unpaid_period(),
+               InstallmentSchedule.due_on <= today + timedelta(days=3))
+        .group_by(window)
+    )
+    stmt = _apply_installment_filters(stmt, session=session, **filters)
+    result = {key: {"count": 0, "amount": Decimal("0.00")} for key in ("DUE_TODAY", "DUE_SOON", "OVERDUE")}
+    for key, count, amount in session.execute(stmt):
+        result[key] = {"count": count, "amount": to_money(amount)}
+    return result
 
 
 def _apply_installment_filters(
@@ -47,6 +81,11 @@ def _apply_installment_filters(
         overdue = overdue_contract_condition(date.today())
         if status == InstallmentStatus.OVERDUE.value:
             stmt = stmt.where(overdue)
+        elif status in ("DUE_TODAY", "DUE_SOON"):
+            stmt = stmt.where(Installment.status.in_(COLLECTIBLE_STATUSES), select(InstallmentSchedule.id).where(
+                InstallmentSchedule.installment_id == Installment.id, _unpaid_period(),
+                _due_window(date.today()) == status,
+            ).exists())
         elif status == InstallmentStatus.ACTIVE.value:
             stmt = stmt.where(Installment.status.in_(COLLECTIBLE_STATUSES), ~overdue)
         else:

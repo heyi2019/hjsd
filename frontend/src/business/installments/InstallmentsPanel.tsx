@@ -10,6 +10,7 @@ import { ExpandedDetailSection } from "../../shared/ui/ExpandedDetailSection";
 import { DesktopLedger } from "../shared/DesktopLedger";
 import { columnKey } from "../../shared/lib/listColumns";
 import { ContractMetricArt } from "./ContractMetricArt";
+import { ContractFollowups } from "./contracts/ContractFollowups";
 import { ContractProgress } from "./contracts/ContractProgress";
 import { H5OrderDisclosure } from "@h5/business/shared/order_detail/H5OrderDisclosure";
 import { H5Contracts, H5RecoveryOrderLink } from "@h5/business/installments/H5Contracts";
@@ -103,7 +104,7 @@ function ContractTable({
     totalRemaining,
     totalReceivable,
     totalCount,
-    overdueCount,
+    overdueCount, reminders,
     allEmployees,
     employees,
     employeeError,
@@ -217,6 +218,7 @@ function ContractTable({
               icon={<SwapOutlined />} count={`${operationOperators.length} 笔`}>
               {operations}
             </ExpandedDetailSection>)}
+        <ContractFollowups key={`followups-${row.id}`} contract={row} />
         {row.dispositions.length > 0 && (
           <Typography.Paragraph className="installment-detail__dispositions">
             处置记录：{row.dispositions.map((item, index) => <span key={item.id}>
@@ -271,8 +273,9 @@ function ContractTable({
     }}>
       <ExportButton permission="installment.export" aria-label="导出分期与回款数据" loading={exporting} />
     </Dropdown> : null;
+  const dueLabel = status === "DUE_TODAY" ? "今日应收" : status === "DUE_SOON" ? "未来3天到期" : null;
   const filterTag = <>{status ? <Space size={4}>
-      <Typography.Text>合约状态：{configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)}</Typography.Text>
+      <Typography.Text>{dueLabel ? `回款时间：${dueLabel}` : `合约状态：${configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)}`}</Typography.Text>
       <Typography.Link role="button" tabIndex={0} onClick={() => { setStatus(undefined); setPage(1); }} onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setStatus(undefined); setPage(1); }
       }}>清除状态筛选</Typography.Link>
@@ -283,13 +286,19 @@ function ContractTable({
         { label: "总应收", icon: <ContractMetricArt kind="due" />, amount: totalsLoading || totalsError ? null : totalReceivable },
         { label: "已收合计", icon: <ContractMetricArt kind="paid" />, amount: totalsLoading || totalsError ? null : totalPaid },
         { label: "剩余应收", icon: <ContractMetricArt kind="remaining" />, amount: totalsLoading || totalsError ? null : totalRemaining },
-        {
-          label: "逾期合约", icon: <ContractMetricArt kind="late" />,
-          kind: "count",
-          amount: totalsLoading || totalsError || overdueCount === null ? null : String(overdueCount),
-          tone: !totalsLoading && !totalsError && overdueCount !== null && overdueCount > 0 ? "warn" : "plain",
-          onClick: !totalsLoading && !totalsError && overdueCount !== null ? () => { setStatus("OVERDUE"); setPage(1); } : undefined,
-        },
+        ...([["DUE_TODAY", "今日应收", "due"], ["DUE_SOON", "未来3天到期", "remaining"], ["OVERDUE", "逾期合约", "late"]] as const)
+          .map(([key, label, icon]) => {
+            const reminder = totalsLoading || totalsError ? undefined : reminders?.[key];
+            const fallback = key === "OVERDUE" && !totalsLoading && !totalsError ? overdueCount : null;
+            return {
+              label: reminder ? `${label} · ${reminder.count}单` : label,
+              icon: <ContractMetricArt kind={icon} />,
+              amount: reminder?.amount ?? fallback,
+              yuan: Boolean(reminder),
+              tone: key === "OVERDUE" && (reminder?.count ?? fallback ?? 0) > 0 ? "warn" as const : "plain" as const,
+              onClick: reminder || fallback !== null ? () => { setStatus(key); setPage(1); } : undefined,
+            };
+          }),
       ]}
     />;
   const emptyText = status || dateRange || keyword ? <FilteredListEmpty

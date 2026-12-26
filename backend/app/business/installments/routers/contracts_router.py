@@ -61,13 +61,11 @@ def installment_totals(
     _user: CurrentUser = read_access,
 ) -> InstallmentTotalsOut:
     """分期台合计：与 `/installments` 同一套筛选条件（含 contract_type），Decimal 聚合，前端不再 reduce。"""
-    return InstallmentTotalsOut.model_validate(
-        inst_queries.installment_totals(
-            db,
-            **filters,
-            user=_user,
-        )
-    )
+    return InstallmentTotalsOut.model_validate({
+        **inst_queries.installment_totals(db, **filters, user=_user),
+        "reminders": inst_queries.collection_reminders(db, **filters, user=_user),
+    })
+
 
 @router.post("/installments/plan", response_model=SaleInstallmentPlanOut)
 def preview_sale_installment_plan(

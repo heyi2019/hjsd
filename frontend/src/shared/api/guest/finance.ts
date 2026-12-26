@@ -58,6 +58,16 @@ export function finance(entries: Entry[], today: string) {
     return row;
   }
   function write(path: string, b: Input) {
+    const followup = /^installments\/(\d+)\/followups$/.exec(path);
+    if (followup) {
+      const c = contracts.find(item => item.data.id === Number(followup[1]));
+      if (!c || !["ACTIVE", "OVERDUE"].includes(c.data.status)) throw new Error("合约当前无法跟进");
+      if (b.result === "承诺还款" && (!b.promised_on || b.promised_on < today ||
+          amount(b.promised_amount) > amount(c.data.remaining_receivable))) throw new Error("请核对承诺日期和金额");
+      const row = { ...b, id: c.followups.length + 1, employee: "演示员工", created_at: new Date().toISOString() };
+      c.followups.unshift(row);
+      return row;
+    }
     if (path === "installments/mark-overdue") {
       let marked = 0;
       for (const { data } of contracts) {

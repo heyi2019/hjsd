@@ -8,6 +8,11 @@ from app.shared.orders.installment_amounts import remaining_receivable, total_re
 from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, installment_display_status
 
 
+class CollectionReminderOut(BaseModel):
+    count: int
+    amount: Decimal
+
+
 class InstallmentTotalsOut(BaseModel):
     """分期台合计：与列表同条件、服务端 Decimal 聚合，前端不再对当页求和。"""
 
@@ -16,6 +21,7 @@ class InstallmentTotalsOut(BaseModel):
     total_remaining: Decimal
     total_count: int
     overdue_count: int
+    reminders: dict[str, CollectionReminderOut]
 
 
 class OperationOperatorOut(BaseModel):

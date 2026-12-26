@@ -178,10 +178,11 @@ it("消息分类展示最新、售出和库存", async () => {
     expect(notificationsApi.syncReminders).toHaveBeenCalledTimes(2);
   });
 it("合约提醒可查看并标记已读", async () => {
-    vi.mocked(notificationsApi.list).mockImplementation(async ({ category }) => ({ items: category === "contract" ? [{ id: 12, notification_type: "INSTALLMENT_OVERDUE", title: "分期逾期提醒", message: "订单 HS12 第 1 期已逾期", entity_type: "installment_schedule", entity_id: "12", created_at: "2026-11-21T09:30:00", read_at: null }] : [], next_cursor: null }));
+    vi.mocked(notificationsApi.list).mockImplementation(async ({ category }) => ({ items: category === "contract" ? [{ id: 12, notification_type: "INSTALLMENT_OVERDUE", title: "分期逾期提醒", message: "订单 HS12 · 合约 HS12-FQ · 第 1 期已逾期", entity_type: "installment_schedule", entity_id: "12", created_at: "2026-11-21T09:30:00", read_at: null }] : [], next_cursor: null }));
     let finish!: (value: Awaited<ReturnType<typeof notificationsApi.markReadBatch>>) => void;
     vi.mocked(notificationsApi.markReadBatch).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
-    renderLight(<Notifications />, { user: "admin" });
+    const navigate = vi.fn();
+    renderLight(<Notifications onPartyNavigate={navigate} />, { user: "admin" });
     fireEvent.click(screen.getByRole("tab", { name: "合约消息" }));
     const item = await screen.findByRole("button", { name: /订单 HS12/ });
     expect(within(item).getByText("未读")).toBeInTheDocument();
@@ -189,6 +190,8 @@ it("合约提醒可查看并标记已读", async () => {
     fireEvent.click(item);
     expect(screen.getByRole("dialog", { name: "分期逾期提醒" })).toBeInTheDocument();
     expect(notificationsApi.markReadBatch).toHaveBeenCalledWith([12], "contract");
+    fireEvent.click(screen.getByText("查看分期合约"));
+    expect(navigate).toHaveBeenCalledWith("/business/collections?filters=all&search=HS12-FQ");
     expect(within(item).getByText("已读")).toBeInTheDocument();
     await act(async () => { finish({ read_ids: [12], read_at: "2026-11-21T10:00:00", next_read_id: null }); });
   });

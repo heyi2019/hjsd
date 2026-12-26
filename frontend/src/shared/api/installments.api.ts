@@ -1,8 +1,9 @@
 import { encodeJsonBody, jsonBodyConfig } from "./jsonBody";
+import type { CacheAwareRequestConfig } from "./getCache";
 import { api } from "./client";
 import { idempotencyConfig, postWithConfirmation } from "./idempotency";
 import type { PageResponse } from "./types/common";
-import type { Installment, InstallmentCancelResult, InstallmentDisposition, InstallmentScheduleInput, InstallmentTotals, Schedule } from "./types/installments";
+import type { CollectionFollowup, CollectionFollowupDraft, Installment, InstallmentCancelResult, InstallmentDisposition, InstallmentScheduleInput, InstallmentTotals, Schedule } from "./types/installments";
 import type { SaleCustomerInput } from "./orders-api/orders";
 
 /** 分期列表与合计共用同一套筛选条件：改一处即两处同步，杜绝「列表按新条件、合计按旧条件」。 */
@@ -23,6 +24,10 @@ function paymentBody<T extends { proof_images?: string[] }>(payload: T) {
 }
 
 export const installmentsApi = {
+  followups: (id: number) => api.get<CollectionFollowup[]>(`/installments/${id}/followups`,
+    { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
+  addFollowup: (id: number, data: CollectionFollowupDraft & { previous_id: number | null }, key: string) =>
+    api.post<CollectionFollowup>(`/installments/${id}/followups`, data, idempotencyConfig(key)).then(r => r.data),
   previewSalePlan: (payload: { sale_amount: string; down_payment: string; service_fee: string; periods: number; per_period?: string }) =>
     api.post<SaleInstallmentPlan>("/installments/plan", payload).then((r) => r.data),
   recover: (id: number, data: {occurred_on: string; recovery_cost: string; note: string; operator_user_ids?: number[]; form_extra?: Record<string, unknown>}, key: string) => api.post<InstallmentDisposition>(`/installments/${id}/recover`, data, idempotencyConfig(key)).then(r => r.data),

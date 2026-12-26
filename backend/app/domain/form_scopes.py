@@ -15,6 +15,7 @@ from dataclasses import dataclass
 REQUIRED_CORE_FIELDS: dict[str, frozenset[str]] = {
     "INSTCANCEL": frozenset({"refund_amount"}),
     "INVCANCEL": frozenset({"refund_amount"}),
+    "INSTFOLLOW": frozenset({"result", "note"}),
     "INSTPAY": frozenset({"pool_id"}),
     "INSTSETTLE": frozenset({"pool_id"}),
 }
@@ -79,6 +80,7 @@ FORM_SCOPES: list[FormScope] = [
     FormScope("INSTSETTLE", "提前结清", GROUP_INSTALLMENT),
     FormScope("INSTDEFAULT", "违约登记", GROUP_INSTALLMENT),
     FormScope("INSTWAIVE", "减免", GROUP_INSTALLMENT),
+    FormScope("INSTFOLLOW", "催收跟进", GROUP_INSTALLMENT),
     FormScope("INSTEXTEND", "延期", GROUP_INSTALLMENT),
     # -- 资金 --
     FormScope("FUNDDEPOSIT", "押金占用", GROUP_FUND),

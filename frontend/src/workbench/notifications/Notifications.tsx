@@ -1,3 +1,4 @@
+import { useSession } from "@/shared/state/session";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { ShoppingCartOutlined, BellOutlined, DatabaseOutlined, ScheduleOutlined, SafetyCertificateOutlined, InboxOutlined } from "@ant-design/icons";
@@ -20,6 +21,7 @@ const reminderIcons = new Map([
   ["INVENTORY_AGING", DatabaseOutlined],
   ["INSTALLMENT_OVERDUE", ScheduleOutlined],
   ["INSTALLMENT_DUE", ScheduleOutlined],
+  ["INSTALLMENT_FOLLOWUP", ScheduleOutlined],
   ["DEPOSIT_OUTSTANDING", SafetyCertificateOutlined],
 ]);
 const historicalReminder = (kind?: string | null) => reminderIcons.has(kind ?? "");
@@ -35,6 +37,9 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
       : item.message;
   const expanded = !props.mobile || h5Open;
   const { ownerIsCurrent, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, preview: !expanded });
+  const { can } = useSession();
+  const contractNo = selected && ["INSTALLMENT_DUE", "INSTALLMENT_OVERDUE", "INSTALLMENT_FOLLOWUP"].includes(selected.notification_type ?? "")
+    ? selected.message.match(/合约\s+([^·\s]+)/)?.[1] : undefined;
   const pendingIds = useMemo(() => new Set(pendingDetails), [pendingDetails]);
   const inbox = expanded && (
       <ListCard headingLevel={3} title={props.mobile ? undefined : inboxTitle}>
@@ -96,6 +101,12 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
       {props.active !== false && ownerIsCurrent && selected && selected.notification_type !== "PROFIT_ALLOCATED" && <FeatureModal presentation="detail" open wrapClassName={props.mobile ? undefined : "desktop-notification-detail"} title={<OverlayTitle icon={<BellOutlined />}>{selected.title}</OverlayTitle>} onCancel={() => setSelected(null)} footer={null}>
         {!props.mobile && <div className="notification-meta">通知时间 {formatDateTimeMinute(selected.created_at)}</div>}
         {displayMessage(selected)}
+        {contractNo && can("installment.read") && props.onPartyNavigate && (
+          <p><Typography.Link onClick={() => {
+            setSelected(null);
+            props.onPartyNavigate?.(`/business/collections?filters=all&search=${encodeURIComponent(contractNo)}`);
+          }}>查看分期合约</Typography.Link></p>
+        )}
         {historicalReminder(selected.notification_type) && <p className="muted">提醒生成时的记录，当前状态可能已变化</p>}
       </FeatureModal>}
     </section>

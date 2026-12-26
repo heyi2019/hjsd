@@ -128,6 +128,11 @@ describe("测试夹具隔离", () => {
       total_remaining: "0.00",
       total_count: 0,
       overdue_count: 0,
+      reminders: {
+        DUE_TODAY: { count: 0, amount: "0.00" },
+        DUE_SOON: { count: 0, amount: "0.00" },
+        OVERDUE: { count: 0, amount: "0.00" },
+      },
     });
     expect(workbenchSummary({ personal_orders: 2, personal_earnings: "3.00" })).toEqual({
       period: { from: "2026-11-01", to: "2026-11-16" },

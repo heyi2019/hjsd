@@ -3384,13 +3384,13 @@ test.describe("UI visual baseline", () => {
           const labels = {
             "库存中心": ["在库账号", "在途成本", "超7天库存账号", "超30天库存账号"],
             "订单台账": ["订单总量", "进行中", "已完成", "已取消"],
-            "分期与回款": ["合约数", "总应收", "已收合计", "剩余应收", "逾期合约"],
+            "分期与回款": ["合约数", "总应收", "已收合计", "剩余应收", /^今日应收/, /^未来3天到期/, /^逾期合约/],
           }[tab];
           await expect(cards.locator(".ui-stat__label")).toHaveText(labels);
           await expect.poll(() => cards.evaluateAll((nodes) => {
             const tops = nodes.map((node) => node.getBoundingClientRect().top);
             return [...new Set(tops)].map((top) => tops.filter((value) => value === top).length);
-          })).toEqual(tab === "分期与回款" ? [2, 2, 1] : [2, 2]);
+          })).toEqual(tab === "分期与回款" ? [2, 2, 2, 1] : [2, 2]);
           await expect.poll(() => cards.evaluateAll(nodes => nodes.every(node => {
             const icon = node.querySelector("svg[data-kind]")!.getBoundingClientRect();
             const text = document.createRange();
@@ -4022,6 +4022,81 @@ test.describe("UI visual baseline", () => {
       await page.locator(".topbar").getByRole("button", { name: "返回设置", exact: true }).tap();
       await expect(page).toHaveURL(/#\/settings$/);
     });
+  });
+
+  test("电脑和手机查看催收历史并登记承诺还款", { tag: ["@mock-ui", "@v-business-installments"] }, async ({ page }) => {
+    const rows: Record<string, unknown>[] = [];
+    await page.route("**/api/installments/5/followups", route => {
+      if (route.request().method() === "POST") {
+        const input = route.request().postDataJSON();
+        expect(route.request().headers()["idempotency-key"]).toBeTruthy();
+        expect(input.previous_id).toBe(rows.length || null);
+        const row = { ...input, id: rows.length + 1, employee: "林清远", created_at: "2026-12-26T10:10:00" };
+        rows.unshift(row);
+        return route.fulfill({ status: 201, json: row });
+      }
+      return route.fulfill({ json: rows });
+    });
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/#/business/collections");
+      await page.getByRole("button", { name: "HS0011-FQ", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: /合约详情/ });
+      await dialog.getByText("催收跟进", { exact: true }).click();
+      if (width === 390) await expect(dialog.getByText("电话确认1440")).toBeVisible();
+      await dialog.getByText("登记跟进", { exact: true }).click();
+      const form = dialog.locator(".contract-followups__form");
+      await form.locator(".ant-select").first().click();
+      await page.getByText("承诺还款", { exact: true }).last().click();
+      await form.getByLabel("承诺还款日期").fill("2030-12-29");
+      await form.getByLabel("承诺还款日期").press("Enter");
+      await form.getByLabel("承诺金额").fill("99.80");
+      await form.locator('input[type="datetime-local"]').fill("2030-12-28T10:00");
+      await form.getByLabel("沟通备注").fill("电话确认" + width);
+      expect(await form.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await form.getByText("保存跟进").click();
+      const latest = dialog.locator(".contract-followups article").first();
+      await expect(latest).toContainText("电话确认" + width);
+      await expect(latest).toContainText("2030-12-29");
+      await expect(latest).toContainText("99.80");
+      await expect(latest).toContainText("2030-12-28");
+      await page.goto("about:blank");
+    }
+  });
+
+  test("电脑和手机回款提醒切换期次范围并保留金额", { tag: ["@mock-ui", "@v-business-installments"] }, async ({ page }) => {
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/#/business/collections");
+      for (const [label, status] of [["今日应收", "DUE_TODAY"], ["未来3天到期", "DUE_SOON"], ["逾期合约", "OVERDUE"]]) {
+        const card = page.locator(".ui-stat").filter({ hasText: label });
+        await expect(card).toContainText(status === "OVERDUE" ? "200.00" : "0.00");
+        expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        const request = page.waitForRequest(req => {
+          const url = new URL(req.url());
+          return url.pathname === "/api/installments" && url.searchParams.get("status") === status;
+        });
+        await card.click();
+        await request;
+      }
+      await page.route("**/api/notifications/inbox?*", route => route.fulfill({ json: {
+        items: [{ id: 31, notification_type: width === 390 ? "INSTALLMENT_DUE" : "INSTALLMENT_FOLLOWUP",
+          title: "分期提醒", message: "订单 HS0011 · 合约 HS0011-FQ · 第 1 期 · 待还 200.00",
+          entity_type: "installment_schedule", entity_id: "31", created_at: "2026-12-01T09:00:00", read_at: "2026-12-01T10:00:00" }],
+        next_cursor: null,
+      } }));
+      await page.goto("/#/workbench");
+      await page.getByRole("region", { name: "我的消息", exact: true }).getByText(/合约 HS0011-FQ/).first().click();
+      const filtered = page.waitForRequest(req => {
+        const url = new URL(req.url());
+        return url.pathname === "/api/installments" && url.searchParams.get("keyword") === "HS0011-FQ"
+          && !url.searchParams.has("status") && !url.searchParams.has("trade_date_from");
+      });
+      await page.getByText("查看分期合约", { exact: true }).click();
+      await filtered;
+      await expect(page.getByPlaceholder("合约编号或订单编号")).toHaveValue("HS0011-FQ");
+      await page.goto("about:blank");
+    }
   });
 
   test("电脑和手机库存日期快捷选择只改变当前列表，清空日期保留搜索", { tag: ["@mock-ui", "@v-workbench-overview", "@v-business-inventory"] }, async ({ page }) => {

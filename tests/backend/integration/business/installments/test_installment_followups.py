@@ -156,6 +156,8 @@ def test_collection_promises_do_not_exceed_outstanding_balance(seeded_client, se
 
 
 def test_followup_missed_amount_uses_all_collectors_but_notifies_only_author(seeded_db):
+    """多人承诺共用回款，失约提醒仅返回本人记录，合约与承诺一次读取。"""
+    from integration.shared.query_counts import count_selects
     from app.business.installments.promises import missed_promises
     from app.business.installments.routers.followups_router import FollowupIn, add_followup
     from app.core.security import CurrentUser
@@ -174,13 +176,52 @@ def test_followup_missed_amount_uses_all_collectors_but_notifies_only_author(see
     inst_pay(seeded_db, contract.id, amount=Decimal("70"), paid_on=today, period_no=1, actor="pytest", pool_id=2)
     seeded_db.commit()
     assert not missed_promises(seeded_db, users[0], tomorrow)
-    (row, _, state), = missed_promises(seeded_db, users[1], tomorrow)
+    with count_selects(seeded_db) as queries:
+        (row, _, state), = missed_promises(seeded_db, users[1], tomorrow)
+    # 合约及承诺、回款和减免审计、有效流水各一次。
+    assert queries.total() == 3
     assert row.id == previous
     assert state["remaining"] == Decimal("30.00")
     assert not missed_promises(seeded_db, CurrentUser(id=2, username="collector-2", owner_scope="SELF"), tomorrow)
     inst_pay(seeded_db, contract.id, amount=Decimal("30"), paid_on=today, period_no=1, actor="pytest", pool_id=2)
     seeded_db.commit()
     assert not missed_promises(seeded_db, users[1], tomorrow)
+
+
+def test_missed_promises_batch_deduplicates_contracts_and_keeps_future_priority(seeded_db):
+    """同人多次承诺不重复抵扣，未到期的在先承诺优先收款，不串合约。"""
+    from app.business.installments.promises import missed_promises
+    from app.business.installments.routers.followups_router import FollowupIn, add_followup
+    from app.core.security import CurrentUser
+    from app.core.time import now_second
+    from integration.shared.query_counts import count_selects
+
+    today = now_second().date()
+    user = CurrentUser(id=1, username="collector-1", owner_scope="ALL",
+                       permissions=frozenset({"installment.read", "installment.pay"}))
+    expected = {}
+    for paid in (25, 60):
+        item = _contract(seeded_db, _order(seeded_db, owner_id=1).id, down_payment="0", periods=1, per_period="100")
+        previous = None
+        for index, (amount, days) in enumerate([(30, 2), (20, 0), (50, 0)]):
+            data = FollowupIn(result="承诺还款", note="分次还款", promised_amount=Decimal(amount),
+                              promised_on=today + timedelta(days=days), previous_id=previous)
+            previous = add_followup(item.id, data, seeded_db, user, f"batch-{item.id}-{index}")["id"]
+            if index == 1 and paid == 25:
+                expected[previous] = (item.inst_no, Decimal("20"))
+            if index == 2:
+                expected[previous] = (item.inst_no, Decimal("50" if paid == 25 else "40"))
+        inst_pay(seeded_db, item.id, amount=Decimal(paid), paid_on=today, actor="pytest", pool_id=2)
+    seeded_db.commit()
+    seeded_db.expunge_all()
+    with count_selects(seeded_db) as queries:
+        missed = missed_promises(seeded_db, user, today + timedelta(days=1))
+        assert len(missed) == len(expected)
+        assert {row.id: (item.inst_no, state["remaining"]) for row, item, state in missed} == expected
+    assert queries.total() == 3
+    with count_selects(seeded_db) as empty:
+        assert not missed_promises(seeded_db, user, today)
+    assert empty.total() == 1
 
 
 @pytest.mark.parametrize(("action", "expected"), [("partial", "60.00"), ("full", "0.00"), ("cancel", "0.00")])

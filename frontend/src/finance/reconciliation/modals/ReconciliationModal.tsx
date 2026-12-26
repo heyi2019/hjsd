@@ -66,9 +66,9 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
     >
       <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true }]}><Select aria-label="资金账户" options={poolOptions(pools)} /></CfgItem>
       <CfgItem hidden name="reconciled_on" label="对账日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}><DateField /></CfgItem>
-      <Form.Item label="系统余额"><span aria-live="polite">{balance !== undefined ? money(balance) : loadingMessage}</span></Form.Item>
+      <Form.Item label="系统余额"><span className="reconciliation-modal__balance" aria-live="polite">{balance !== undefined ? money(balance) : loadingMessage}</span></Form.Item>
       <CfgItem name="statement_balance" label="账面余额" rules={requiredMoneyRules("账面余额")}><MoneyInput placeholder="填写实际余额" /></CfgItem>
-      <div className="reconciliation-modal__difference" aria-live="polite"><HelpHint label="差异" text="差异">账面余额 − 系统余额</HelpHint>：<strong>{difference === undefined ? "—" : money(difference)}</strong><span>提交时按最新流水重新计算</span>
+      <div className="reconciliation-modal__difference" data-mismatch={showReason || undefined} aria-live="polite"><HelpHint label="差异" text="差异">账面余额 − 系统余额</HelpHint>：<strong>{difference === undefined ? "—" : money(difference)}</strong><span>提交时按最新流水重新计算</span>
         {!canRecord && !existing && <p>请填写有差异的实际余额，核对后勾选“以此余额校准”。</p>}
         {eligible && <div>
           <Checkbox checked={adjust} disabled={write.pending} onChange={event => setApproved(event.target.checked ? key : "")}>以此余额校准</Checkbox>

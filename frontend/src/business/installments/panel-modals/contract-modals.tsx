@@ -35,7 +35,7 @@ export function RecoverModal({ controller }: { controller: ContractTableControll
         label="回收日期"
         rules={[{ required: true }]}
       />
-      <CfgItem name="recovery_cost" label="回收成本" extra={<span>预计登记坏账 <MoneyText yuan strong value={compareMoney(unpaid, "0") === 1 ? unpaid : "0.00"} /></span>} alwaysActive rules={[{ required: true, message: "请填写回收成本" }, { pattern: /^\d+(?:\.\d{1,2})?$/, message: "请输入非负金额，最多两位小数" }]}>
+      <CfgItem name="recovery_cost" label="回收成本" extra={<span className="recovery-estimate">预计登记坏账 <MoneyText yuan strong value={compareMoney(unpaid, "0") === 1 ? unpaid : "0.00"} /></span>} alwaysActive rules={[{ required: true, message: "请填写回收成本" }, { pattern: /^\d+(?:\.\d{1,2})?$/, message: "请输入非负金额，最多两位小数" }]}>
         <MoneyInput placeholder="请输入回收成本" />
       </CfgItem>
       <CfgItem name="note" label="回收说明" alwaysActive alwaysRequired rules={[{ required: true, whitespace: true, message: "请填写回收说明" }]}>

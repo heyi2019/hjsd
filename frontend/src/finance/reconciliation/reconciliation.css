@@ -122,3 +122,24 @@
   cursor: pointer;
   color: var(--color-primary);
 }
+
+:root .desktop-form-dialog.reconciliation-modal {
+  & .reconciliation-modal__balance,
+  & .reconciliation-modal__difference strong {
+    color: var(--color-primary-text);
+    font: var(--font-card-title);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  & .reconciliation-modal__difference {
+    background: var(--brand-soft);
+    padding: var(--space-3) var(--space-4);
+    & > span { margin-inline-start: var(--space-2); }
+    & > div { margin-top: var(--space-2); }
+    &[data-mismatch] {
+      background: color-mix(in srgb, var(--color-warning) 9%, transparent);
+      & strong { color: var(--warning-ink); }
+    }
+  }
+  & .business-registration-form .business-registration-group__fields > .ant-form-item.reconciliation-modal__reason { grid-column: 1 / -1; }
+}

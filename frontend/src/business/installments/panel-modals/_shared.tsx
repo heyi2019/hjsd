@@ -4,6 +4,7 @@ import {
   CheckCircleOutlined, ExportOutlined, FieldTimeOutlined, InfoCircleOutlined, PercentageOutlined,
   RollbackOutlined, SwapOutlined, WalletOutlined, WarningOutlined,
 } from "@ant-design/icons";
+import "./InstallmentActionModal.css";
 import "@h5/business/installments/InstallmentActionModal.css";
 import {
   BusinessRegistrationModal, BusinessActionModal, BusinessRegistrationGroup, BusinessRegistrationSection,
@@ -89,6 +90,8 @@ export function InstallmentActionModal({
   const customFieldCount = countCustomFields(fieldConfig.config);
   const action = contractActions[scope];
   const polished = ["INSTPAY", "INSTSETTLE", "INSTDELIVER", "INSTCANCEL"].includes(scope) && !mobile;
+  const compactDefault = !mobile && scope === "INSTDEFAULT" && !customFieldCount;
+  const desktopAction = !mobile && ["INSTPAY", "INSTSETTLE", "INSTDELIVER", "INSTDEFAULT", "INSTRECOVER"].includes(scope);
   const submitButton = (
     <PermissionButton
       permission={permission}
@@ -108,13 +111,13 @@ export function InstallmentActionModal({
   return (
     <BusinessRegistrationModal
       title={title}
-      desktopMinWidth={900}
+      desktopMinWidth={compactDefault ? 520 : 900}
+      centered={compactDefault}
       h5Sheet={scope === "INSTDELIVER" ? false : "adaptive"}
       desktopPresentation={{
         icon: action.icon,
         addCancel: true,
         maximize: polished,
-        hint: scope === "INSTPAY" && !mobile ? "期次留空时，按到期顺序收款。" : undefined,
       }}
       cancelText="取消"
       cancelButtonProps={{ disabled: write.pending }}
@@ -129,6 +132,8 @@ export function InstallmentActionModal({
       wrapClassName={mobile ? "h5-installment-action" : [
         "installment-action-modal registration-design",
         polished && "registration-design--polished installment-payment-modal",
+        desktopAction && "contract-action",
+        compactDefault && "contract-default",
       ].filter(Boolean).join(" ")}
       formProps={{
         id: formId,
@@ -158,7 +163,7 @@ export function InstallmentActionModal({
               <div><span>合约编号</span><strong>{contract.inst_no}</strong></div>}
             <div><span>客户</span><strong>{contract.order.party_name || "未关联"}</strong></div>
             <div><span>已收金额</span><strong><MoneyText yuan value={contract.paid_amount} /></strong></div>
-            <div className={polished ? "registration-design-summary__emphasis" : undefined}><span>剩余应收</span><strong><MoneyText yuan value={contract.remaining_receivable} /></strong></div>
+            <div className={polished || desktopAction ? "registration-design-summary__emphasis" : undefined}><span>剩余应收</span><strong><MoneyText yuan value={contract.remaining_receivable} /></strong></div>
           </div>}
           <FieldConfigBoundary scope={scope} state={fieldConfig} labels={labels}>
             {registrationForm}

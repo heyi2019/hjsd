@@ -31,7 +31,7 @@ import "./BusinessActionModal.css";
  * 否则每个紧凑弹窗都得把 onCancel 手动透传一遍——既冗余又易漏。
  */
 const compactWidths: Record<string, number> = {
-  CUSTOMER: 760, LEAD: 820, LEADCONVERT: 600, INSTSETTLE: 600,
+  CUSTOMER: 760, LEAD: 820, LEADCONVERT: 600, INSTSETTLE: 900,
   INSTDELIVER: 820, INSTCANCEL: 820, STUDIOEXP: 820, FUNDRECON: 820,
   FUNDRELEASE: 600, FUNDCLEAR: 520,
 };

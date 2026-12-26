@@ -158,7 +158,7 @@
 
 /* 紧凑版短表单的字段仍保持左标签、右控件。宽度由弹窗入口管理。 */
 :root .desktop-form-dialog.registration-design {
-  &:has([data-form-scope="INSTSETTLE"], [data-form-scope="FUNDRELEASE"], [data-form-scope="LEADCONVERT"], [data-form-scope="FUNDCLEAR"]),
+  &:has([data-form-scope="FUNDRELEASE"], [data-form-scope="LEADCONVERT"], [data-form-scope="FUNDCLEAR"]),
   &.compact-party-link {
     & :is(.business-registration-section__fields, .business-registration-group__fields) { grid-template-columns: minmax(0, 1fr); }
     & .registration-design-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
@@ -187,4 +187,14 @@
   & .registration-design-summary > div:last-child strong { color: var(--color-primary); }
   & .business-registration-form .ant-form-item > .ant-form-item-row { grid-template-columns: 112px minmax(0, 1fr); }
   & .business-registration-form .ant-form-item-label { flex-basis: 112px; max-width: 112px; padding-inline-end: var(--space-2); }
+}
+
+:root .desktop-form-dialog.registration-design:is(.contract-action, .reconciliation-modal) {
+  & .fund-proof-field .purchase-proof .fund-proof-upload .ant-upload-list {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 104px), 1fr));
+    & > :is(.ant-upload-select, .ant-upload-list-item-container) {
+      aspect-ratio: auto;
+      height: 88px !important;
+    }
+  }
 }

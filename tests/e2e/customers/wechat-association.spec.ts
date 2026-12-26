@@ -231,3 +231,38 @@ for (const width of [1440, 390]) {
     }
   });
 }
+
+test("微信助手进度短暂失败后自动恢复，切到手机停止本机轮询", async ({ page }) => {
+  // 只模拟本机助手和授权回执，禁止依赖测试机器的真实微信会话。
+  let reads = 0;
+  await page.route("**/api/wechat/bridge-verify", route => route.fulfill({ json: { verified: true } }));
+  await page.route("**/api/auth/collector-grants", route => route.fulfill({ json: { code: "fixture" } }));
+  await page.route(/^http:\/\/127\.0\.0\.1:\d+\/(status|bind|command)$/, async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/status") return route.fulfill({ json: { challenge: "a".repeat(43), proof: "fixture" } });
+    if (path === "/bind") return route.fulfill({ json: { session: "b".repeat(43) } });
+    const { command } = route.request().postDataJSON();
+    if (command === "accounts") return route.fulfill({ json: { accounts: [{ wxid: "fixture" }] } });
+    if (command === "auto_state") return route.fulfill({ json: { enabled: false } });
+    if (command !== "job") return route.fulfill({ json: {} });
+    reads += 1;
+    if (reads === 2) return route.fulfill({ status: 500, json: { error: "临时读取失败" } });
+    return route.fulfill({ json: { status: "RUNNING", message: reads === 1 ? "同步开始" : "进度已恢复" } });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/workbench/acquisition");
+  await page.clock.install();
+  const tab = page.getByRole("tab", { name: "微信同步" });
+  await tab.click();
+  await page.getByRole("button", { name: "连接微信", exact: true }).click();
+  await expect(page.getByText("同步开始", { exact: true })).toBeVisible();
+  await expect(page.getByText(/无法获取同步进度/)).toBeVisible();
+  await expect(page.getByText("进度已恢复", { exact: true })).toBeVisible();
+  await expect(page.getByText(/无法获取同步进度/)).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(tab).toHaveCount(0);
+  await expect(page.getByText(/请在电脑端.*连接微信/)).toBeVisible();
+  const stopped = reads;
+  await page.clock.fastForward(16000);
+  expect(reads).toBe(stopped);
+});

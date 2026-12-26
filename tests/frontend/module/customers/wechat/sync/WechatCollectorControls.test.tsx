@@ -323,3 +323,73 @@ it("会话读取时助手断开，网页清除过期连接并提示重新连接"
   expect(screen.queryByText("助手已连接")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "连接微信" })).toBeEnabled();
 });
+
+async function connectPolling(job: () => Promise<unknown>, initial = "RUNNING") {
+  let first = true;
+  vi.mocked(collectorBridge.connect).mockResolvedValue("session");
+  vi.mocked(collectorBridge.command).mockImplementation(async (_, command) => {
+    if (command === "accounts") return { accounts: [{ wxid: "wx-a" }] } as never;
+    if (command === "auto_state") return { enabled: false } as never;
+    if (command === "job") {
+      if (!first) return await job() as never;
+      first = false;
+      return { status: initial, message: "初始进度" } as never;
+    }
+    return {} as never;
+  });
+  const completed = vi.fn();
+  const view = render(<WechatCollectorControls onComplete={completed} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "连接微信" })).toBeEnabled());
+  vi.useFakeTimers();
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "连接微信" })); });
+  return { completed, unmount: view.unmount };
+}
+
+it("进度读取暂时失败后自动恢复，手动重试连点只发送一次", async () => {
+  let finish!: () => void;
+  const job = vi.fn().mockRejectedValueOnce(new Error("临时错误")).mockRejectedValueOnce(new Error("再次失败"))
+    .mockImplementation(() => new Promise(resolve => { finish = () => resolve({ status: "COMPLETE", message: "同步成功" }); }));
+  const { completed, unmount } = await connectPolling(job);
+  try {
+    await act(() => vi.advanceTimersByTimeAsync(1500));
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    expect(job).toHaveBeenCalledTimes(2);
+    const retry = screen.getByRole("button", { name: "重试" });
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    expect(job).toHaveBeenCalledTimes(3);
+    await act(async () => finish());
+    expect(completed).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/无法获取同步进度/)).toBeNull();
+  } finally { unmount(); vi.useRealTimers(); }
+});
+
+it("初始化成功后，之前的空闲轮询不能覆盖新任务或触发完成通知", async () => {
+  let finish!: () => void;
+  const { completed, unmount } = await connectPolling(() => new Promise(resolve => {
+    finish = () => resolve({ status: "COMPLETE", message: "旧任务完成" });
+  }), "IDLE");
+  try {
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "初始化微信连接" })); });
+    await act(async () => finish());
+    expect(screen.getByText("正在初始化微信连接")).toBeVisible();
+    expect(completed).not.toHaveBeenCalled();
+  } finally { unmount(); vi.useRealTimers(); }
+});
+
+it("旧助手查询未返回时重新连接，新会话仍能轮询", async () => {
+  const job = vi.fn().mockImplementationOnce(() => new Promise(() => {}))
+    .mockResolvedValueOnce({ status: "RUNNING", message: "新助手运行中" })
+    .mockResolvedValueOnce({ status: "COMPLETE", message: "新助手完成" });
+  const { completed, unmount } = await connectPolling(job, "IDLE");
+  try {
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    vi.mocked(collectorBridge.connect).mockResolvedValueOnce("next-session");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "连接微信" })); });
+    await act(() => vi.advanceTimersByTimeAsync(1500));
+    expect(completed).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("新助手完成")).toBeVisible();
+  } finally { unmount(); vi.useRealTimers(); }
+});

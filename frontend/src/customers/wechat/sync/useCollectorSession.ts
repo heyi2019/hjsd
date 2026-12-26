@@ -45,6 +45,7 @@ export function useCollectorSession(onComplete: () => void, onSession?: (session
   const [waiting, setWaiting] = useState(false);
   const action = useAsyncAction();
   const generation = useLatestRequest();
+  const progress = useLatestRequest();
   const launchWait = useRef<AbortController | null>(null);
   const notified = useRef(false);
   const onCompleteRef = useRef(onComplete); onCompleteRef.current = onComplete;
@@ -52,9 +53,15 @@ export function useCollectorSession(onComplete: () => void, onSession?: (session
   activeSession.current = session;
   const command = useCallback(async <T,>(token: string, name: string, data?: object): Promise<T> => {
     const version = generation.current();
+    // 新任务开始后，旧进度和旧连接错误均不能再影响界面。
+    if (["init_keys", "sync", "auto_start", "auto_stop", "confirm_attachment"].includes(name)) {
+      progress.invalidate();
+    }
+    const request = progress.current();
     try {
       return data === undefined ? await collectorBridge.command<T>(token, name) : await collectorBridge.command<T>(token, name, data);
     } catch (error) {
+      if (name === "job" && !progress.isCurrent(request)) throw error;
       if (token === activeSession.current && generation.isCurrent(version) && (collectorBridge.isOffline?.(error) || (name === "job" && collectorBridge.isUnavailable(error) && !collectorBridge.isExpired?.(error)))) {
         setRecovering(true);
         throw error;
@@ -79,7 +86,7 @@ export function useCollectorSession(onComplete: () => void, onSession?: (session
     setSelected, sessionLimit, setSessionLimit, since, setSince, incremental, setIncremental, job,
     setJob, autoEnabled, setAutoEnabled, autoMinutes, setAutoMinutes, recovering, setRecovering,
     pollError, setPollError, scopeMessage, setScopeMessage, connectionFailed, setConnectionFailed,
-    availability, setAvailability, waiting, setWaiting, action, generation, launchWait, notified,
+    availability, setAvailability, waiting, setWaiting, action, generation, progress, launchWait, notified,
     onCompleteRef, command
   };
 }

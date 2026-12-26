@@ -8,7 +8,7 @@ export function useCollectorConnection(collector: ReturnType<typeof useCollector
     setSession, setCanUpdate, setCollectorVersion, setAccounts, setAccount,
     setHasRead, setSessions, setUnsupportedGroups, setSelected, setJob, setAutoEnabled,
     setAutoMinutes, setRecovering, setPollError, setScopeMessage, setConnectionFailed, availability,
-    setAvailability, setWaiting, action, generation, launchWait, command
+    setAvailability, setWaiting, action, generation, progress, launchWait, command
   } = collector;
   useEffect(() => {
     const controller = new AbortController();
@@ -26,6 +26,7 @@ export function useCollectorConnection(collector: ReturnType<typeof useCollector
   const connect = async () => {
     if (action.isPending() || availability === "checking") return;
     const version = generation.start();
+    progress.invalidate();
     setConnectionFailed(false);
     const controller = new AbortController();
     launchWait.current = controller;

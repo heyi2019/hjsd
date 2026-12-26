@@ -1,0 +1,59 @@
+"""从已锁工资快照读取结转和余额，统一摘要、明细与续发的版本计算。"""
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.orm import Session
+
+from app.core.money import ZERO
+from app.core.write_revision import write_revision
+from app.domain.payroll import PayrollOrderLock, PayrollStatement
+from app.shared.orders.order_filters import order_id_in
+
+from .periods import CommissionPeriod
+
+
+def prior_carry(session: Session, start: date, employee_id: int | None = None) -> dict[int, Decimal]:
+    """只向最近锁定期之后结转。倒序补发时，后期快照已承接当时的欠款。"""
+    statement = PayrollStatement
+    latest = select(statement.user_id, statement.month, statement.snapshot["next_carry"].as_string()).where(
+        statement.locked_at.is_not(None),
+    ).ext(distinct_on(statement.user_id)).order_by(statement.user_id, statement.month.desc())
+    if employee_id is not None:
+        latest = latest.where(statement.user_id == employee_id)
+    return {uid: Decimal(amount or "0") for uid, month, amount in session.execute(latest) if month < start}
+
+
+def locked_row(snapshot: dict, paid: Decimal) -> dict:
+    payable = Decimal(snapshot["payable"])
+    remaining = payable - paid
+    status = "SETTLED" if payable == 0 else "PAID" if remaining == 0 else "PARTIAL" if paid else "UNPAID"
+    gross = Decimal(snapshot["result"]) + Decimal(snapshot["deduction"]) - Decimal(snapshot.get("deduction_adjustment", "0"))
+    saved = {key: value for key, value in snapshot.items()
+             if key not in {"adjustment", "deduction_adjustment", "adjustments", "pending_adjustments"}}
+    return {**saved, "gross": str(max(ZERO, gross)), "paid": str(paid), "remaining": str(remaining), "status": status}
+
+
+def apply_revision(period: str, row: dict, directions: dict[int, str]) -> None:
+    # 旧工资单从订单锁补齐整单盈亏方向，不改写历史快照。账户权限和摘要裁剪不影响版本。
+    row["orders"] = [
+        {**detail, "direction": directions.get(detail["order_id"], detail.get("direction"))}
+        for detail in row.get("orders", [])
+    ]
+    row["revision"] = write_revision(period, {key: value for key, value in row.items()
+                                              if key not in {"payments", "revision", "user_name"}})
+
+
+def locked_payment_revision(session: Session, period: CommissionPeriod, snapshot: dict, paid: Decimal) -> str:
+    row = locked_row(snapshot, paid)
+    ids = [detail["order_id"] for detail in row.get("orders", [])]
+    directions = {}
+    if ids:
+        lock = PayrollOrderLock
+        directions = {oid: "LOSS" if Decimal(profit) < 0 else "PROFIT" for oid, profit in session.execute(
+            select(lock.order_id, lock.snapshot["profit"].as_string())
+            .where(lock.month == period.start, order_id_in(lock.order_id, ids))
+        )}
+    apply_revision(period.key, row, directions)
+    return row["revision"]

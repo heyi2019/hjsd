@@ -69,5 +69,14 @@ export function usePoolResources(active = true, overviewAllowed = true, needsOpt
     }
   }, [mounted, request, overviewAllowed, needsOptions]);
 
-  return { pools, balances, overview, fundsReady, fundsLoading, fundsError, loadPools };
+  const ready = fundsReady ? overview : null;
+  const unavailable = fundsError ? "不可用" : "—";
+  return {
+    pools, balances, fundsReady, fundsLoading, fundsError, loadPools,
+    overview: ready,
+    // 刷新期间旧数据仅供总览展示，表单与下钻只能使用已就绪的数据。
+    refreshingOverview: fundsLoading && overviewAllowed ? overview : null,
+    totalAvailable: ready?.available ?? unavailable,
+    totalDeposit: ready?.deposit_held ?? unavailable,
+  };
 }

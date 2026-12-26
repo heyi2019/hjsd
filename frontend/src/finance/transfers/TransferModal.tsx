@@ -1,4 +1,4 @@
-import { H5TransferPreview } from "@h5/finance/overview/H5TransferPreview";
+import { H5TransferPreview } from "@h5/finance/transfers/H5TransferPreview";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Form, Input } from "antd";
 import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../shared/ui";
@@ -7,19 +7,19 @@ import { today } from "../../shared/lib/format";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { TransferAccountPreview } from "./TransferAccountPreview";
-import { useOverviewPools } from "./useOverviewPools";
+import { useMemo } from "react";
 import { FundsActionModal } from "../shared/FundsActionModal";
-import { poolOptions } from "../shared/poolOptions";
+import { distinguishPools } from "../shared/poolOptions";
 import { EvidenceImagesField } from "../../business/shared/forms/EvidenceImagesField";
 
-export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "transferOpen" | "closeTransfer" | "transferForm" | "submitTransfer" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady" | "balances"> }) {
+export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController["transfer"], "transferOpen" | "closeTransfer" | "transferForm" | "submitTransfer" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady" | "balances"> }) {
   const mobile = useH5Viewport();
   const { transferOpen, closeTransfer, transferForm, submitTransfer, write, pools, employees } = ctrl;
-  const { rows } = useOverviewPools(pools);
+  const rows = useMemo(() => distinguishPools(pools), [pools]);
   const source = Form.useWatch<number>("source_pool_id", transferForm);
   const target = Form.useWatch<number>("target_pool_id", transferForm);
-  const choices = (other?: number) => poolOptions(rows).map((option) => ({
-    ...option, disabled: option.disabled || option.value === other,
+  const choices = (other?: number) => rows.map(pool => ({
+    value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" || pool.id === other,
   }));
   const noteField = <CfgItem name="note" label="说明">
     <Input placeholder={mobile ? "填写划转说明" : undefined} />

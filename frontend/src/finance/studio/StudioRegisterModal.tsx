@@ -15,7 +15,7 @@ import { useOpenVersion } from "../../shared/hooks/useOpenVersion";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { EvidenceImagesField } from "../../business/shared/forms/EvidenceImagesField";
-import { EmployeeDirectoryError } from "../EmployeeDirectoryError";
+import { EmployeeDirectoryError } from "../shared/EmployeeDirectoryError";
 import type { useStudioActions } from "./useStudioActions";
 import "./StudioExpensePanel.css";
 

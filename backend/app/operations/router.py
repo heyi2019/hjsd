@@ -35,7 +35,7 @@ from app.operations.reports.personnel_performance import performance_months, per
 from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_details import monthly_details
 from app.operations.reports.monthly_pnl import monthly_pnl_report, sold_cost_details
-from app.finance.cashflow.reads.studio import studio_capital_details
+from app.finance.cashflow.reads.studio_reporting import studio_capital_details
 from app.shared.report_snapshot import report_snapshot
 from app.operations._shared import _validate_date_range
 from app.operations.reports.investment import investment_report

@@ -39,8 +39,8 @@ function reconciliationStatus(row: Reconciliation) {
   };
 }
 
-export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?: boolean; active: boolean; ctrl: Pick<FinancePageController, "load" | "overview" | "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "reloadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "checkAccount" | "setCheckAccount" | "checkState" | "checkTotals" | "setCheckState" | "setReconciliationsPage"> }) {
-  const { reconciliations, pools, allEmployees, openReconciliation, reconciliationsLoading, reconciliationsReady, reconciliationsError, reloadReconciliations, fundsReady } = ctrl;
+export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?: boolean; active: boolean; ctrl: Pick<FinancePageController["reconciliation"], "load" | "overview" | "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "loadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "checkAccount" | "setCheckAccount" | "checkState" | "checkTotals" | "setCheckState" | "setReconciliationsPage"> }) {
+  const { reconciliations, pools, allEmployees, openReconciliation, reconciliationsLoading, reconciliationsReady, reconciliationsError, loadReconciliations, fundsReady } = ctrl;
   const [conversion, setConversion] = useState<Reconciliation | null>(null);
   const [correction, setCorrection] = useState<Reconciliation | null>(null);
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
@@ -165,7 +165,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
         <button type="button" className="funds-detail-link" onClick={() => ctrl.setCheckAccount(undefined)}>查看全部账户和日期</button></div>}
       {ctrl.checkState && <div className="finance-detail-context"><strong>当前筛选：{states[ctrl.checkState]}</strong>
         <button type="button" className="funds-detail-link" onClick={() => ctrl.setCheckState(undefined)}>查看全部状态</button></div>}
-      <ErrorBanner error={reconciliationsError} onRetry={() => void reloadReconciliations()} retrying={reconciliationsLoading} />
+      <ErrorBanner error={reconciliationsError} onRetry={() => void loadReconciliations()} retrying={reconciliationsLoading} />
       {mobile ? <H5FinanceList className="h5-reconciliation-list" icon={<ProfileOutlined aria-hidden />} title={panelTitle} unit="笔"
         count={pendingOnly || reconciliationUnavailable ? null : total} extra={create}>
         {summary}

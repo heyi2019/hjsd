@@ -13,7 +13,7 @@ import { useReconciliationPreview } from "../useReconciliationPreview";
 import { EvidenceImagesField } from "../../../business/shared/forms/EvidenceImagesField";
 import "../reconciliation.css";
 
-export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController, "reconciliationOpen" | "setReconciliationOpen" | "reconciliationForm" | "existingReconciliation" | "submitReconciliation" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
+export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController["reconciliation"], "reconciliationOpen" | "setReconciliationOpen" | "reconciliationForm" | "existingReconciliation" | "submitReconciliation" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { reconciliationOpen, setReconciliationOpen, reconciliationForm, submitReconciliation, write, pools, employees } = ctrl;
   const { can } = useSession();
   const canRecord = can("reconciliation.create");

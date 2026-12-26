@@ -1,79 +1,33 @@
 """资金账户余额投影：所有资金账户卡片与可用余额的唯一计算入口。"""
 from __future__ import annotations
-
 from collections.abc import Iterable
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import String, and_, any_, case, cast, func, select, true
-from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound
 from app.core.money import to_money
 from app.core.security import CurrentUser
-from app.domain.enums import CashflowSourceType, Direction, ReconciliationStatus
+from app.domain.enums import CashflowSourceType, Direction
 from app.domain.foundation import Pool
-from app.domain.trade_models.cashflow import CalibrationCorrection, Cashflow, Reconciliation
-from app.domain.trade_models.deposit_rebate import Deposit
+from app.domain.trade_models.cashflow import Cashflow
 from app.shared.orders.order_amounts import business_cashflow_filter
 from app.shared.scope import visible_pool_ids
 
-
-def _pool_filter(column, pool_ids):
-    return true() if pool_ids is None else column.in_(pool_ids)
-
-
-def latest_calibration_query(pool_ids, cutoff: date, *, daily_since: date | None = None):
-    """每账户取截止日最后一次实盘；走势按日取末次实盘。两者均采用最新更正。"""
-    corrected = select(CalibrationCorrection.statement_balance).where(
-        CalibrationCorrection.reconciliation_id == Reconciliation.id
-    ).order_by(CalibrationCorrection.id.desc()).limit(1).correlate(Reconciliation).scalar_subquery()
-    keys = [Reconciliation.pool_id]
-    query = (
-        select(Reconciliation.pool_id, Reconciliation.reconciled_on,
-               func.coalesce(corrected, Reconciliation.statement_balance).label("statement_balance"),
-               Reconciliation.calibration_flow_ids)
-        .where(_pool_filter(Reconciliation.pool_id, pool_ids), Reconciliation.adjust_balance.is_(True),
-               Reconciliation.status == ReconciliationStatus.RESOLVED.value,
-               Reconciliation.reconciled_on <= cutoff)
-    )
-    if daily_since is not None:
-        keys.append(Reconciliation.reconciled_on)
-        query = query.where(Reconciliation.reconciled_on >= daily_since)
-    return query.ext(distinct_on(*keys)).order_by(
-        Reconciliation.pool_id, Reconciliation.reconciled_on.desc(), Reconciliation.id.desc(),
-    )
-
-
-COUNTED_TRANSFER_REPAIR = "TRANSFER_REPAIR_COUNTED"
-
-
-def covered_by_count(day, ids, *, flow=Cashflow):
-    """实盘覆盖的同日补录按经办确认计入，不回写对账时保存的原始编号。"""
-    counted_repair = and_(
-        flow.source_type == CashflowSourceType.TRANSFER.value,
-        flow.entry_source.is_not_distinct_from(COUNTED_TRANSFER_REPAIR),
-    )
-    return (flow.occurred_on < day) | (
-        (flow.occurred_on == day)
-        & (ids.is_(None) | counted_repair | (flow.id == any_(ids)))
-    )
-
-
-def _covered_amount(accounts, prefix: str):
-    """汇总校准覆盖的流水，同日流水按保存的 ID 范围纳入。"""
-    day = accounts.c[prefix + "reconciled_on"]
-    ids = accounts.c[prefix + "calibration_flow_ids"]
-    return func.sum(Cashflow.amount).filter(covered_by_count(day, ids))
+from .calibrations import covered_amount, latest_calibration_query
+from .deposit_amounts import deposit_totals_query
 
 
 def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = None, include_details: bool = False):
     """期初、期末校准与收支共用有效流水，期间只计累计校准额的变化。"""
     # 先按账户合并两个时点的实盘，避免每笔流水分别联接两份校准记录。
     details = (Pool.code, Pool.name, Pool.status, Pool.is_default, Pool.note) if include_details else ()
-    accounts = select(Pool.id.label("pool_id"), *details).where(_pool_filter(Pool.id, pool_ids))
+    accounts = select(Pool.id.label("pool_id"), *details)
+    if pool_ids is not None:
+        accounts = accounts.where(Pool.id.in_(pool_ids))
     cutoffs = [("closing_", as_of)]
     if period_start is not None:
         cutoffs.append(("opening_", period_start - timedelta(days=1)))
@@ -95,7 +49,7 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
         select(
             *dimensions,
             func.sum(Cashflow.amount).label("amount"),
-            *(_covered_amount(scope, prefix).label(prefix + "covered") for prefix, _ in cutoffs),
+            *(covered_amount(scope, prefix).label(prefix + "covered") for prefix, _ in cutoffs),
         )
         .select_from(scope)
         .join(Cashflow, and_(
@@ -147,56 +101,6 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
         opening = adjustment("opening_")
         stmt = stmt.add_columns(opening.label("opening_adjustment"), (closing - opening).label("period_adjustment"))
     return stmt
-
-
-def deposit_amounts_query(
-    pool_ids, *, as_of: date | None = None, breakdown: bool = False,
-    ledger_types: tuple[str, ...] | None = None,
-):
-    """按实缴及后续动作的业务日期，汇总截止日仍在押的金额。"""
-    cutoff = as_of or date.today()
-    returned = and_(Cashflow.direction == Direction.IN.value,
-                    Cashflow.category.in_(("DEPOSIT_RELEASE", "DEPOSIT_CANCEL")))
-    lost = and_(Cashflow.direction == Direction.OUT.value, Cashflow.category != "DEPOSIT_HOLD")
-    future_amount = case((Cashflow.occurred_on > cutoff, Cashflow.amount), else_=0)
-
-    # 主表累计额含已登记的未来动作。逐笔加回未来退回和损失，保留缺少明细的历史余额。
-    # 某类动作完全没有逐笔凭证时，采用主表留存的该类业务日期。
-    future_returns = func.coalesce(func.sum(future_amount).filter(returned),
-                                   case((Deposit.released_on > cutoff, Deposit.returned_amount), else_=0))
-    future_losses = func.coalesce(func.sum(future_amount).filter(lost),
-                                  case((Deposit.lost_on > cutoff, Deposit.lost_amount), else_=0))
-    outstanding = Deposit.paid_amount - Deposit.returned_amount - Deposit.lost_amount + future_returns + future_losses
-    per_deposit = (
-        select(Deposit.id, Deposit.pool_id, outstanding.label("held"))
-        .outerjoin(Cashflow, and_(
-            Cashflow.source_type == CashflowSourceType.DEPOSIT.value,
-            Cashflow.source_id == cast(Deposit.id, String),
-            Cashflow.pool_id == Deposit.pool_id, Cashflow.deleted_at.is_(None),
-        ))
-        .where(Deposit.paid_on <= cutoff)
-        .group_by(Deposit.id)
-    )
-    if breakdown:
-        per_deposit = per_deposit.add_columns(
-            Deposit.paid_amount.label("paid"),
-            (Deposit.returned_amount - future_returns).label("returned"),
-            (Deposit.lost_amount - future_losses).label("lost"),
-        )
-    if pool_ids is not None:
-        per_deposit = per_deposit.where(Deposit.pool_id.in_(pool_ids))
-    if ledger_types is not None:
-        # 在按账户汇总前过滤原始押金，外层不再引入押金表。
-        per_deposit = per_deposit.where(Deposit.ledger_type.in_(ledger_types))
-    return per_deposit
-
-
-def deposit_totals_query(pool_ids, *, as_of: date | None = None, breakdown: bool = False, ledger_types=None):
-    deposits = deposit_amounts_query(pool_ids, as_of=as_of, breakdown=breakdown, ledger_types=ledger_types).subquery()
-    columns = [deposits.c.pool_id, func.sum(deposits.c.held).label("held")]
-    if breakdown:
-        columns.extend(func.sum(deposits.c[key]).label(key) for key in ("paid", "returned", "lost"))
-    return select(*columns).group_by(deposits.c.pool_id)
 
 
 def pool_balance_from_row(row: Any) -> dict[str, Any]:

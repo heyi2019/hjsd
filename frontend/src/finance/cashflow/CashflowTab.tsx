@@ -23,7 +23,8 @@ import { Link, useLocation, useNavigate, useNavigationType } from "react-router-
 import type { ColumnsType } from "antd/es/table";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { DataTable, ErrorBanner, ExportButton, MoneyText, PermissionButton } from "../../shared/ui";
-import { CashflowListSummary } from "../shared/CashflowListSummary";
+import { H5CashflowTotals } from "@h5/finance/shared/H5CashflowTotals";
+import { AmountCountSummary, type AmountCountItem } from "../shared/AmountCountSummary";
 import { ProofGallery } from "../shared/ProofGallery";
 import { visibleColumnKeys, useListViewColumns } from "../../shared/lib/listColumns";
 import { CopyableValue } from "../../shared/ui/CopyableValue";
@@ -144,6 +145,10 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
   const viewLoading = cashflowLoading || (!cashflowsReady && !cashflowError && !periodState.error);
   const cashflowUnavailable = !cashflowsReady || Boolean(cashflowError);
   const summaryStatus = viewLoading ? "loading" : cashflowUnavailable ? "unavailable" : "ready";
+  const summaryItems: AmountCountItem[] = [
+    { label: limited ? "可见流水收入合计" : "总收入", direction: "income", amount: cashflowTotals.income, count: cashflowTotals.incomeCount },
+    { label: limited ? "可见流水支出合计" : "总支出", direction: "expense", amount: cashflowTotals.expense, count: cashflowTotals.expenseCount },
+  ];
   const filtersDisabled = Boolean(cashflowError) || (!cashflowsReady && !cashflowLoading);
   const { arrange: arrangeCashflowColumns, isVisible } = useListViewColumns("CASHFLOW");
   // 类别筛选使用工作室收支科目配置及历史选项。
@@ -328,10 +333,10 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
           ) : null}
         </>
       }
-      stats={<>{mobile && filterSummary}<CashflowListSummary mobile={mobile} status={summaryStatus} items={[
-        { label: limited ? "可见流水收入合计" : "总收入", direction: "income", amount: cashflowTotals.income, count: cashflowTotals.incomeCount },
-        { label: limited ? "可见流水支出合计" : "总支出", direction: "expense", amount: cashflowTotals.expense, count: cashflowTotals.expenseCount },
-      ]} total={{ label: "当前结果", count: cashflowTotal }} /></>}
+      stats={mobile
+        ? <>{filterSummary}<H5CashflowTotals status={summaryStatus} items={summaryItems} /></>
+        : <AmountCountSummary status={summaryStatus} items={summaryItems}
+            details={[{ label: "当前结果", value: cashflowTotal }]} />}
     >
       {!mobile && filterSummary}
       {mobile ? <H5CashflowList title={detailTitle ? "资金流水" : undefined} count={summaryStatus === "ready" ? cashflowTotal : null}

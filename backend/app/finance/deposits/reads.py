@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.money import to_money
 from app.core.security import PERM_DEPOSIT_READ, PERM_DEPOSIT_READ_STUDIO, CurrentUser
 from app.domain.trade_models.deposit_rebate import Deposit
-from app.finance.overview.balances import deposit_amounts_query, deposit_totals_query
+from app.finance.overview.deposit_amounts import deposit_amounts_query, deposit_totals_query
 from app.shared.scope import visible_pool_ids
 
 

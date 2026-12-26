@@ -282,7 +282,7 @@ def test_finance_overview_respects_pool_and_inventory_scope(seeded_client, seede
     assert [r["amount"] for r in details["items"]] == ["90.75", "50.25"]
     assert details["total_amount"] == admin.json()["in_transit_cost"]
     assert seeded_client.get(path, headers=viewer_headers).json() == {"items": [], "total_amount": "0.00"}
-    from app.finance.overview.finance_overview import occupied_orders
+    from app.finance.overview.occupied_orders import occupied_orders
     visible_orders = occupied_orders(seeded_db, "transit", user=authorized)
     assert [r.amount for r in visible_orders["items"]] == [Decimal("50.25")]
     assert seeded_client.get("/api/finance/overview", headers={"X-Dev-User": "employee"}).status_code == 403

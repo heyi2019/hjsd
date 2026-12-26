@@ -10,7 +10,8 @@ from app.settings.auth.session import require_permissions
 from app.shared.report_snapshot import report_snapshot
 
 from .balance_trend import balance_trend
-from .finance_overview import finance_overview_summary, occupied_orders
+from .finance_overview import finance_overview_summary
+from .occupied_orders import occupied_orders
 from .overview_schemas import BalanceTrendOut, FinanceOverviewOut, OccupiedOrdersOut
 
 router = APIRouter(tags=["reporting"], dependencies=[Depends(report_snapshot)])

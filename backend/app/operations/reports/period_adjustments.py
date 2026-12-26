@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, aliased
 from app.domain.enums import AccountingAttribute, CashflowLedgerType, CashflowSourceType, Direction
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
-from app.finance.cashflow.reads.studio import studio_capital_filter
+from app.finance.cashflow.reads.studio_scope import studio_capital_filter
 from app.shared.orders.order_amounts import business_cashflow_filter
 
 

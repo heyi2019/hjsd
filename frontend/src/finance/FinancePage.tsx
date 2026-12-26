@@ -26,7 +26,7 @@ import { visibleFundsTabs } from "../app/navigation";
 import { useSession } from "../shared/state/session";
 import { DepositModal } from "./deposits/DepositModal";
 import { LossModal, ReleaseModal } from "./deposits/DepositSettlementModals";
-import { TransferModal } from "./overview/TransferModal";
+import { TransferModal } from "./transfers/TransferModal";
 import { ReconciliationModal } from "./reconciliation/modals/ReconciliationModal";
 import { ResolveReconciliationModal } from "./reconciliation/modals/ResolveReconciliationModal";
 const PayrollPanel = preloadablePage(() => import("./payroll/PayrollPanel").then(module => ({ default: module.PayrollPanel })));
@@ -106,9 +106,9 @@ function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword
   const allowed = visibleFundsTabs(can);
   const requestedTab = selected ?? initialFundsTab ?? "overview";
   const activeTab = allowed.includes(requestedTab) ? requestedTab : allowed[0] ?? "";
-  const ctrl = useFinancePageController(active && Boolean(activeTab), periodState, activeTab, detail ? undefined : initialCashflowKeyword, detail);
-  const period = (ctrl.overview ?? (activeTab === "overview" ? ctrl.refreshingOverview : null))?.period;
-  const account = detail?.kind === "account" && detail.asOf === period?.as_of ? ctrl.balances[detail.pool] : undefined;
+  const { funds, cashflow, studio, deposit, reconciliation, transfer } = useFinancePageController(active && Boolean(activeTab), periodState, activeTab, detail ? undefined : initialCashflowKeyword, detail);
+  const period = (funds.overview ?? (activeTab === "overview" ? funds.refreshingOverview : null))?.period;
+  const account = detail?.kind === "account" && detail.asOf === period?.as_of ? funds.balances[detail.pool] : undefined;
   const detailTitle = detail?.kind === "account" ? "账户明细" : detail?.kind === "outflow" ? "本期流出流水" : detail?.kind === "inflow" ? "本期流入流水" : undefined;
   const cashflowTab = activeTab === "cashflows" || activeTab === "studio-operations";
   const waitingForPeriod = active && !periodState.ready && !periodState.error && cashflowTab;
@@ -116,12 +116,12 @@ function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword
   return (
     <DataTableLoadingProvider preparing={waitingForPeriod}>
     <section className={mobile ? "ui-stack h5-finance h5-report-layout" : "ui-stack desktop-center finance-desktop"}>
-      <ErrorBanner error={ctrl.fundsError} onRetry={() => void ctrl.reloadFunds()} retrying={ctrl.fundsLoading} />
+      <ErrorBanner error={funds.fundsError} onRetry={() => void funds.reloadFunds()} retrying={funds.fundsLoading} />
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       {detail && activeTab === requestedTab && <div className="finance-detail-context">
         <button className="funds-detail-link" type="button" onClick={() => navigate("overview")}>返回总览</button>
-        <span>{detail.kind === "account" ? `${ctrl.pools.find(pool => pool.id === detail.pool)?.name ?? "账户"} · 截至 ${detail.asOf}${account ? ` · 可用余额 ${account.available} 元 · 累计校准 ${account.adjustment ?? "0.00"} 元` : ""}`
-          : detail.kind === "deposits" ? (detail.pool ? (ctrl.pools.find(pool => pool.id === detail.pool)?.name ?? `账户 ${detail.pool}`) : "全部可见账户") + " · 押金剩余占用"
+        <span>{detail.kind === "account" ? `${funds.pools.find(pool => pool.id === detail.pool)?.name ?? "账户"} · 截至 ${detail.asOf}${account ? ` · 可用余额 ${account.available} 元 · 累计校准 ${account.adjustment ?? "0.00"} 元` : ""}`
+          : detail.kind === "deposits" ? (detail.pool ? (funds.pools.find(pool => pool.id === detail.pool)?.name ?? `账户 ${detail.pool}`) : "全部可见账户") + " · 押金剩余占用"
           : "start" in detail ? `${detail.start} 至 ${detail.asOf} · ${detail.kind === "inflow" ? "收入" : "支出"}（不含内部划转）` : `截至 ${detail.asOf} · 待核销记录`}</span>
         <button className="funds-detail-link" type="button" onClick={() => navigate(activeTab)}>查看全部{detail.kind === "pending" ? "对账记录" : detail.kind === "deposits" ? "押金" : "流水"}</button>
       </div>}
@@ -134,10 +134,10 @@ function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword
           {
             key: "overview",
             label: "总览",
-            children: <div aria-busy={ctrl.fundsLoading} ref={node => {
-              if (node) node.inert = Boolean(ctrl.refreshingOverview);
+            children: <div aria-busy={funds.fundsLoading} ref={node => {
+              if (node) node.inert = Boolean(funds.refreshingOverview);
             }}>
-            <OverviewTab ctrl={ctrl}
+            <OverviewTab ctrl={funds}
               onDeposit={period && allowed.includes("deposits") && can("deposit.read") && can("deposit.read.studio") ? pool => navigate("deposits", { kind: "deposits", pool, asOf: period.as_of }) : undefined}
               onAccount={period && allowed.includes("cashflows") ? (pool, day) => navigate("cashflows", { kind: "account", pool, asOf: day ?? period.as_of }) : undefined}
               onDay={allowed.includes("cashflows") ? (day, kind) => navigate("cashflows", { kind, start: day, asOf: day }) : undefined}
@@ -149,22 +149,22 @@ function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword
           {
             key: "cashflows",
             label: "资金明细",
-            children: <CashflowTab periodDrilldown={detail?.kind === "inflow" || detail?.kind === "outflow"} detailTitle={detailTitle} onLeaveDetail={() => navigate("cashflows")} ctrl={ctrl} periodState={ctrl.cashflowPeriodState} />,
+            children: <CashflowTab periodDrilldown={detail?.kind === "inflow" || detail?.kind === "outflow"} detailTitle={detailTitle} onLeaveDetail={() => navigate("cashflows")} ctrl={cashflow} periodState={cashflow.cashflowPeriodState} />,
           },
-          { key: "studio-operations", label: "工作室运营", children: <StudioExpensePanel pools={ctrl.pools} ctrl={ctrl} periodState={periodState} /> },
+          { key: "studio-operations", label: "工作室运营", children: <StudioExpensePanel pools={funds.pools} ctrl={studio} periodState={periodState} /> },
           ...(can("payroll.read") ? [{ key: "payroll", label: preloadLabel("工资发放", PayrollPanel.preload), children: <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
-            <PayrollPanel pools={ctrl.pools} balances={ctrl.balances} fundsReady={ctrl.fundsReady} reloadFunds={ctrl.reloadFunds} />
+            <PayrollPanel pools={funds.pools} balances={funds.balances} fundsReady={funds.fundsReady} reloadFunds={funds.reloadFunds} />
           </Suspense> }] : []),
-          { key: "deposits", label: "押金", children: <DepositSection poolId={detail?.kind === "deposits" ? detail.pool : undefined} ctrl={ctrl} onLeave={detail?.kind === "deposits" ? () => navigate("deposits") : undefined} /> },
-          { key: "reconciliations", label: "对账", children: <ReconciliationTab pendingOnly={detail?.kind === "pending"} ctrl={ctrl} active={active && activeTab === "reconciliations" && !ctrl.fundsLoading} /> },
+          { key: "deposits", label: "押金", children: <DepositSection poolId={detail?.kind === "deposits" ? detail.pool : undefined} ctrl={deposit} onLeave={detail?.kind === "deposits" ? () => navigate("deposits") : undefined} /> },
+          { key: "reconciliations", label: "对账", children: <ReconciliationTab pendingOnly={detail?.kind === "pending"} ctrl={reconciliation} active={active && activeTab === "reconciliations" && !funds.fundsLoading} /> },
         ].filter(item => allowed.includes(item.key))}
       />
-      <DepositModal ctrl={ctrl} />
-      <TransferModal ctrl={ctrl} />
-      <ReconciliationModal ctrl={ctrl} />
-      <ResolveReconciliationModal ctrl={ctrl} />
-      <ReleaseModal ctrl={ctrl} />
-      <LossModal ctrl={ctrl} />
+      <DepositModal ctrl={deposit} />
+      <TransferModal ctrl={transfer} />
+      <ReconciliationModal ctrl={reconciliation} />
+      <ResolveReconciliationModal ctrl={reconciliation} />
+      <ReleaseModal ctrl={deposit} />
+      <LossModal ctrl={deposit} />
     </section>
     </DataTableLoadingProvider>
   );

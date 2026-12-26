@@ -3,7 +3,7 @@ import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import type { FinancePageController } from "../../controller/useFinancePageController";
 import { FundsActionModal } from "../../shared/FundsActionModal";
 
-export function ResolveReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController, "resolveTarget" | "setResolveTarget" | "resolveForm" | "resolveReconciliation" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
+export function ResolveReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController["reconciliation"], "resolveTarget" | "setResolveTarget" | "resolveForm" | "resolveReconciliation" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
   const { resolveTarget, setResolveTarget, resolveForm, resolveReconciliation, write, employees } = ctrl;
   return (
     <FundsActionModal h5FormCards

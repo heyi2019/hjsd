@@ -646,7 +646,7 @@ def test_repay_with_historical_voids_does_not_create_deduction_refund(seeded_cli
                                     headers={**headers, "Idempotency-Key": f"rounding-final-{index}"},
                                     json={"pool_id": 1, "occurred_on": "2026-12-01", "amount": "0.01"})
         assert result.status_code == 201, result.text
-    from app.finance.cashflow.reads.studio import studio_totals_by_date
+    from app.finance.cashflow.reads.studio_reporting import studio_totals_by_date
     from app.operations.reports.monthly_pnl import monthly_pnl_report
     from app.finance.overview.balances import pool_balance
     assert date(2026, 11, 15) in studio_totals_by_date(seeded_db)

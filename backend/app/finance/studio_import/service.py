@@ -15,7 +15,7 @@ from app.domain.foundation import Pool
 from app.domain.options import OptionSet
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.attributes import STUDIO_CAPITAL
-from app.finance.cashflow.writes.studio import _normalize_studio_cashflow_fields
+from app.finance.cashflow.writes.studio_validation import normalize_studio_cashflow_fields
 from app.finance.studio_import.history import PreviousImport, check_batch, record_batch
 from app.finance.studio_import.workbook import DIRECTIONS, occurred_on, read_rows
 from app.shared.forms.form_field_rules import validate_form_extra
@@ -78,7 +78,7 @@ def _prepare_row(db: Session, number: int, cells: tuple, refs: StudioReferences)
     categories = refs.categories[direction]
     if category not in categories:
         raise Validation("请填写与收支方向对应的启用科目编码")
-    direction, attribute, category, amount = _normalize_studio_cashflow_fields(
+    direction, attribute, category, amount = normalize_studio_cashflow_fields(
         direction=direction, accounting_attribute=None, category=category, amount=raw_amount,
     )
     if Decimal(amount) >= Decimal("10000000000000000"):

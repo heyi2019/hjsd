@@ -9,18 +9,18 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.shared.business_period import business_period, period_start_day
 from ._shared import _apply_cashflow_filters
-from .studio import _effective_studio_category, _effective_studio_values, _studio_operating_scope
+from .studio_scope import effective_studio_category, effective_studio_values, studio_operating_scope
 
 
 def studio_comparison(session: Session, *, user: CurrentUser):
     start_day = period_start_day(session)
     start, end = business_period(date.today(), start_day)
     previous_start, previous_end = business_period(start - timedelta(days=1), start_day)
-    direction, amount = _effective_studio_values()
+    direction, amount = effective_studio_values()
     scope = _apply_cashflow_filters(
-        select(Cashflow.occurred_on, _effective_studio_category().label("category"),
+        select(Cashflow.occurred_on, effective_studio_category().label("category"),
                direction.label("direction"), amount.label("amount"))
-        .outerjoin(Order, Order.id == Cashflow.order_id).where(_studio_operating_scope()),
+        .outerjoin(Order, Order.id == Cashflow.order_id).where(studio_operating_scope()),
         session=session, occurred_from=previous_start, occurred_to=end, user=user,
     ).subquery()
     current = func.sum(case((scope.c.occurred_on >= start, scope.c.amount), else_=0))

@@ -3,7 +3,7 @@ from sqlalchemy import select
 
 from app.domain.enums import Direction
 from app.domain.trade_models.order import Order
-from app.finance.cashflow.reads.studio import studio_operating_details
+from app.finance.cashflow.reads.studio_reporting import studio_operating_details
 from app.shared.scope import visible_pool_ids
 from .._shared import ZERO, _validate_date_range, cashflow_totals_by_order, period_order_query
 from .period_adjustments import period_adjustments

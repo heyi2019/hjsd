@@ -9,7 +9,8 @@ import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
-import { CashflowListSummary } from "../shared/CashflowListSummary";
+import { H5StudioTotals } from "@h5/finance/studio/H5StudioTotals";
+import { AmountCountSummary, type AmountCountItem } from "../shared/AmountCountSummary";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/toolbar/ToolbarSelect";
 /** 工作室收支：在指定资金账户上快速登记日常开销与零星收入（房租 / 日用 / 水电 …）。
@@ -45,7 +46,7 @@ import { StudioComparisonPanel } from "./StudioComparisonPanel";
 import { StudioDeleteModal } from "./StudioDeleteModal";
 import { StudioRegisterModal } from "./StudioRegisterModal";
 
-export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]; ctrl?: Pick<FinancePageController, "active" | "load" | "fundsReady">; periodState: PeriodState }) {
+export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]; ctrl?: Pick<FinancePageController["studio"], "active" | "load" | "fundsReady">; periodState: PeriodState }) {
   const mobile = useH5Viewport();
   const { poolNames } = usePoolIndex(pools);
   const { arrange, view: listView } = useListViewColumns("STUDIO_CASHFLOW", !mobile);
@@ -66,6 +67,10 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
   const flowCount = summary?.count ?? 0;
   const summaryFailed = Boolean(error || periodState.error);
   const summaryStatus = retrying || loading ? "loading" : summaryFailed ? "unavailable" : summary ? "ready" : "loading";
+  const summaryItems: AmountCountItem[] = [
+    { label: "收入", direction: "income", amount: income, count: summary?.count_in },
+    { label: "支出", direction: "expense", amount: expense, count: summary?.count_out },
+  ];
   const expenses = expenseHistory ?? expenseItems;
   const incomes = incomeHistory ?? incomeItems;
   const categories = useMemo(() => studioCategories(expenses, incomes, false), [expenses, incomes]);
@@ -172,10 +177,12 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
           options={categories.options}
           onChange={setCategory}
         />}
-        stats={<CashflowListSummary mobile={mobile} status={summaryStatus} items={[
-          { label: "收入", direction: "income", amount: income, count: summary?.count_in },
-          { label: "支出", direction: "expense", amount: expense, count: summary?.count_out },
-        ]} total={{ label: "笔数", count: flowCount }} netAmount={summary?.net ?? "0.00"} />}
+        stats={mobile
+          ? <H5StudioTotals status={summaryStatus} items={summaryItems} net={summary?.net ?? "0.00"} />
+          : <AmountCountSummary status={summaryStatus} items={summaryItems} details={[
+              { label: "净额", value: <MoneyText value={summary?.net ?? "0.00"} /> },
+              { label: "笔数", value: flowCount },
+            ]} />}
       >
         {mobile ? <H5CashflowList title="收支明细" count={summaryStatus === "ready" ? flowCount : null}
           descending={sortDesc} onChange={setSortDesc}>

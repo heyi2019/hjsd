@@ -34,7 +34,7 @@ from app.settings.attachments.service import create_attachment
 from app.shared.orders.order_access import get_order
 from app.shared.forms.form_field_rules import validate_form_extra
 from app.finance._common import _text
-from app.finance.cashflow.writes.studio import _normalize_studio_cashflow_fields, _validate_studio_category_enabled
+from app.finance.cashflow.writes.studio_validation import normalize_studio_cashflow_fields, validate_studio_category_enabled
 from app.shared.operation_operators import validate_optional_operator_ids as _validate_operator_user_ids
 
 
@@ -129,12 +129,12 @@ def _normalize_cashflow_amount(
 ) -> tuple[str, str, str, Any]:
     """按账簿类型归一化金额、方向、类别与核算属性。"""
     if normalized_ledger_type == CashflowLedgerType.STUDIO.value:
-        direction, accounting_attribute, label, money = _normalize_studio_cashflow_fields(
+        direction, accounting_attribute, label, money = normalize_studio_cashflow_fields(
             direction=direction, accounting_attribute=requested_accounting_attribute,
             category=label, amount=amount,
         )
         if not payroll_generated:
-            _validate_studio_category_enabled(session, direction, label, user)
+            validate_studio_category_enabled(session, direction, label, user)
     else:
         money = positive_amount(amount, field="amount")
     return direction, accounting_attribute, label, money

@@ -12,7 +12,7 @@ import type { Pool } from "../../shared/api/types/finance";
 import { CustomFieldSections } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
-import { EmployeeDirectoryError } from "../EmployeeDirectoryError";
+import { EmployeeDirectoryError } from "./EmployeeDirectoryError";
 
 const FUND_ACTION_SECTIONS: Record<string, string> = {
   FUNDTRANSFER: "划转信息",

@@ -448,9 +448,13 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "backend/app/finance/overview/overview_router.py",
         "backend/app/finance/overview/overview_schemas.py",
         "backend/app/finance/overview/balances.py",
+        "backend/app/finance/overview/calibrations.py",
+        "backend/app/finance/overview/deposit_amounts.py",
+        "backend/app/finance/overview/occupied_orders.py",
         "frontend/H5/finance/cashflow/H5Cashflow.tsx", "frontend/H5/finance/cashflow/H5Cashflow.css",
         "frontend/H5/finance/shared/H5FinanceReport.tsx", "frontend/H5/finance/shared/H5FinanceReport.css",
         "frontend/H5/finance/shared/H5FundsShell.css",
+        "frontend/H5/finance/shared/H5CashflowTotals.tsx",
     )),
     *((path, "false", "selected",
        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/transfer-and-installment.spec.ts,"
@@ -469,7 +473,10 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "frontend/src/finance/overview/DesktopFundsOverview.css",
         "frontend/src/finance/overview/fundsComposition.ts",
         "frontend/src/finance/overview/useOverviewPools.ts",
-        "frontend/src/finance/overview/TransferModal.tsx",
+        "frontend/src/finance/transfers/TransferModal.tsx",
+        "frontend/src/finance/transfers/TransferRepairModal.tsx",
+        "frontend/src/finance/transfers/useTransferActions.ts",
+        "frontend/H5/finance/studio/H5StudioTotals.tsx",
         "frontend/H5/finance/overview/H5FundsOverview.tsx",
         "frontend/H5/finance/overview/H5FundsOverview.css",
         "frontend/H5/finance/overview/H5FundsPie.tsx",
@@ -477,8 +484,8 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "frontend/H5/finance/overview/H5FundsAccounts.tsx",
         "frontend/H5/finance/overview/H5FundsAccounts.css",
         "frontend/H5/finance/overview/H5FundsWallet.tsx",
-        "frontend/H5/finance/overview/H5TransferPreview.tsx",
-        "frontend/H5/finance/overview/H5TransferPreview.css",
+        "frontend/H5/finance/transfers/H5TransferPreview.tsx",
+        "frontend/H5/finance/transfers/H5TransferPreview.css",
         "frontend/src/finance/studio/StudioExpensePanel.tsx",
         "frontend/src/finance/payroll/PayrollPanel.tsx",
         "frontend/src/finance/payroll/PayrollActionModal.tsx",
@@ -949,7 +956,9 @@ def test_funds_regressions_include_cross_domain_import_and_installment_flows():
 
 
 def test_studio_summary_changes_select_finance_and_reporting_regressions():
-    assert {"finance", "reporting"}.issubset(rr.groups_for_changes(["backend/app/finance/cashflow/reads/studio.py"]))
+    for module in ("studio", "studio_reporting", "studio_scope", "studio_comparison"):
+        path = f"backend/app/finance/cashflow/reads/{module}.py"
+        assert {"finance", "reporting"}.issubset(rr.groups_for_changes([path])), path
 
 
 @pytest.mark.parametrize("path", [

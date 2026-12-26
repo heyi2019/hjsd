@@ -7,7 +7,7 @@ import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { FinancePage } from "@/finance/FinancePage";
 import { Form } from "antd";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
-import { useTransferActions } from "@/finance/overview/useTransferActions";
+import { useTransferActions } from "@/finance/transfers/useTransferActions";
 import { useReconciliationActions } from "@/finance/reconciliation/useReconciliationActions";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { useDepositResources } from "@/finance/deposits/useDepositResources";

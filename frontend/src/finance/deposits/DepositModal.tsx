@@ -19,7 +19,7 @@ import { DepositSourceOrderField } from "./DepositSourceOrderField";
 import { ParticipantChoice, useParticipantChoice } from "../../shared/forms/ParticipantChoice";
 import { EvidenceImagesField } from "../../business/shared/forms/EvidenceImagesField";
 
-export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depositOpen" | "depositEditTarget" | "closeDeposit" | "depositForm" | "submitDeposit" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
+export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController["deposit"], "depositOpen" | "depositEditTarget" | "closeDeposit" | "depositForm" | "submitDeposit" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { depositOpen, depositEditTarget, closeDeposit, depositForm, submitDeposit, write, pools, employees } = ctrl;
   const mobile = useH5Viewport();
   const { can } = useSession();

@@ -30,8 +30,8 @@ const ACTION_LABEL = { HOLD: "占用", RETURN: "释放", LOSS: "损失登记（�
 const AMOUNT_COLUMN = { HOLD: "paid_amount", RETURN: "returned_amount", LOSS: "lost_amount", CANCEL: "returned_amount" } as const;
 const OPERATION_LABEL: Record<string, string> = { CREATE: "占用", RELEASE: "释放", LOSS: "损失", CANCEL: "取消", UPDATE: "最后编辑" };
 
-export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onLeave?: () => void; ctrl: Pick<FinancePageController, "deposits" | "depositTotals" | "outstanding" | "setOutstanding" | "sort" | "setSort" | "due" | "setDue" | "pools" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "depositsReady" | "depositsLoading" | "depositsError" | "reloadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
-  const { deposits, allEmployees, openDepositCreate, openDepositEdit, openReturn, openLoss, depositsReady, depositsLoading, depositsError, reloadDeposits, fundsReady } = ctrl;
+export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onLeave?: () => void; ctrl: Pick<FinancePageController["deposit"], "deposits" | "depositTotals" | "outstanding" | "setOutstanding" | "sort" | "setSort" | "due" | "setDue" | "pools" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "depositsReady" | "depositsLoading" | "depositsError" | "loadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
+  const { deposits, allEmployees, openDepositCreate, openDepositEdit, openReturn, openLoss, depositsReady, depositsLoading, depositsError, loadDeposits, fundsReady } = ctrl;
   const [linkTarget, setLinkTarget] = useState<Deposit | null>(null);
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const { poolNames } = usePoolIndex(ctrl.pools);
@@ -185,12 +185,12 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
         </select>
         {!onLeave && <button type="button" className="funds-detail-link" onClick={() => ctrl.setOutstanding(false)}>查看全部押金</button>}
       </div>}
-      <ErrorBanner error={depositsError} onRetry={() => void reloadDeposits()} retrying={depositsLoading} />
+      <ErrorBanner error={depositsError} onRetry={() => void loadDeposits()} retrying={depositsLoading} />
       {mobile ? <H5FinanceList className="h5-deposit-list" title="押金明细" unit="笔"
         count={depositsUnavailable ? null : total} extra={create}>
         {table}
       </H5FinanceList> : table}
     </ListPanelCard>{canLink && linkTarget !== null && <PartyLinkModal key={linkTarget.id} label="合作方" permission={depositPermission("link", linkTarget.ledger_type)}
-      save={(id) => depositsApi.linkCounterparty(linkTarget.id, id)} onClose={() => setLinkTarget(null)} onSaved={async () => { await reloadDeposits(); }} />}</>
+      save={(id) => depositsApi.linkCounterparty(linkTarget.id, id)} onClose={() => setLinkTarget(null)} onSaved={async () => { await loadDeposits(); }} />}</>
   );
 }

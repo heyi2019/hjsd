@@ -21,7 +21,9 @@ from app.shared.orders.profit_allocation import allocation_date_expression
 from app.core.write_revision import check_revision
 from .order_locks import lock_orders
 from .calculation import PAYROLL_START_DATE, calculate_payroll
-from .reading import _prior_carry, locked_payment_revision, payment_totals, period_commissions
+from .payments import payment_totals
+from .reading import period_commissions
+from .snapshots import locked_payment_revision, prior_carry
 from .periods import CommissionPeriod, commission_period
 from .commission_orders import shares_by_period
 
@@ -196,7 +198,7 @@ def _assert_earlier_statements_settled(db: Session, user_id: int, period: Commis
         .where(statement.user_id == user_id, statement.month.in_(starts))
     )}
     periods = shares_by_period(db, starts, start)
-    carry_due = _prior_carry(db, starts[0], user_id).get(user_id, 0) > 0
+    carry_due = prior_carry(db, starts[0], user_id).get(user_id, 0) > 0
     for current in starts:
         shares = periods[current]
         locked_at, carry = previous.get(current, (None, None))

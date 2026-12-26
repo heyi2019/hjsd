@@ -1,6 +1,6 @@
 """按月对照工作室资本收支及已核算经营利润。"""
 from app.domain.enums import Direction
-from app.finance.cashflow.reads.studio import studio_capital_by_date
+from app.finance.cashflow.reads.studio_reporting import studio_capital_by_date
 from .._shared import ZERO, _month_key, _sum_report_field
 from .monthly_pnl import monthly_pnl_report
 

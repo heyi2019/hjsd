@@ -29,7 +29,7 @@ function settlementAmountRules(label: string, remaining: string | undefined, rem
   ];
 }
 
-export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "returnTarget" | "setReturnTarget" | "returnForm" | "submitReturn" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
+export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController["deposit"], "returnTarget" | "setReturnTarget" | "returnForm" | "submitReturn" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
   const { returnTarget, setReturnTarget, returnForm, submitReturn, write, employees } = ctrl;
   return (
     <FundsActionModal h5FormCards
@@ -72,7 +72,7 @@ export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController, "retu
   );
 }
 
-export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController, "lossTarget" | "setLossTarget" | "lossForm" | "submitLoss" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
+export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController["deposit"], "lossTarget" | "setLossTarget" | "lossForm" | "submitLoss" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
   const { lossTarget, setLossTarget, lossForm, submitLoss, write, employees } = ctrl;
   return (
     <FundsActionModal h5FormCards

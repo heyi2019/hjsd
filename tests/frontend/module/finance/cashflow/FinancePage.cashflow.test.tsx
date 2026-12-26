@@ -355,11 +355,11 @@ describe("FinancePage：资金流水", () => {
     );
     const refreshAfterWrite = result.current.load;
     rerender({ visible: true });
-    await waitFor(() => expect(result.current.cashflowsReady).toBe(true));
+    await waitFor(() => expect(result.current.cashflow.cashflowsReady).toBe(true));
     vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([{ ...cashflows[1], flow_no: "AFTER-WRITE" }]));
 
     await act(async () => { await refreshAfterWrite(); });
-    expect(result.current.cashflows[0]?.flow_no).toBe("AFTER-WRITE");
+    expect(result.current.cashflow.cashflows[0]?.flow_no).toBe("AFTER-WRITE");
   });
 
   it("从审计按流水号跨期查账，随后可按原业务周期筛选", async () => {

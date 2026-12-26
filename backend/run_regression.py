@@ -594,7 +594,7 @@ def _groups_for_source_path(path: str) -> set[str]:
         "backend/app/finance/cashflow/writes/", "backend/app/finance/deposits/", "backend/app/finance/rebates/",
     )):
         selected.update(("orders", "reporting"))
-    if path == "backend/app/finance/cashflow/reads/studio.py":
+    if path.startswith("backend/app/finance/cashflow/reads/studio"):
         selected.add("reporting")
     if path.startswith("backend/app/business/inventory/exporting/") or path in (
         "backend/app/business/inventory_ledger/inventory_ledger_router.py",

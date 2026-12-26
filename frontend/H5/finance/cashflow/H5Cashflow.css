@@ -1,38 +1,5 @@
 /* 搜索、筛选按钮和日期区间沿用 H5 列表工具栏。 */
 :root[data-h5-period] .page-content .h5-finance .ant-tabs-tabpane-active .studio-expense-shell.ui-list-card--h5 {
-  & > .ant-card-body > .h5-studio-totals {
-    padding: var(--space-2);
-    & .ui-stat-row {
-      padding: 0 0 var(--space-2);
-      border-bottom: var(--report-line);
-      & > .ui-stat {
-        min-height: var(--space-px36);
-        padding: var(--space-2) var(--space-3);
-        border: 0;
-        box-shadow: none;
-        gap: var(--space-half);
-      }
-      & .ui-stat__value { font-size: clamp(var(--fs-footnote), 14cqi, var(--fs-title-3)); }
-      &.h5-finance-totals--compact .ui-stat__value { font-size: 12cqi; }
-      &.h5-finance-totals--long .ui-stat__value { font-size: 11cqi; }
-      &.h5-finance-totals--stacked { grid-template-columns: minmax(0, 1fr); }
-    }
-    & .h5-studio-net {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      padding: var(--space-2) var(--space-2) 0;
-      font: var(--font-body-s);
-      & svg { flex: none; width: var(--sz-24); height: var(--sz-24); color: var(--stat-art-purple, #8056df); }
-      & > :last-child {
-        margin-inline-start: auto;
-        font: 650 var(--fs-title-3)/1.3 var(--font-sans);
-        overflow-wrap: anywhere;
-        text-align: end;
-        & .ui-money { font: inherit; }
-      }
-    }
-  }
   & .h5-cashflow-list .h5-finance-heading h2 {
     display: flex;
     align-items: center;

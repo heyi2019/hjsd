@@ -25,7 +25,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import AccountStatus, Direction
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
-from app.finance.cashflow.reads.studio import studio_totals_by_date
+from app.finance.cashflow.reads.studio_reporting import studio_totals_by_date
 from app.shared.orders.order_profit_recognition import pending_installment_expression, recognized_profit_date_expression
 from app.shared.scope import visible_pool_ids
 

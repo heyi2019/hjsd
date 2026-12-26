@@ -10,7 +10,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import AccountingAttribute, AuditAction, CashflowSourceType, Direction, ReconciliationStatus
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow, Reconciliation
-from app.finance.overview.balances import COUNTED_TRANSFER_REPAIR
+from app.finance.overview.calibrations import COUNTED_TRANSFER_REPAIR
 from app.finance._common import _text
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.shared.audit import record_audit

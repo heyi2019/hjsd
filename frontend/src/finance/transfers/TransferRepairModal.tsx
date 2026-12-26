@@ -11,7 +11,7 @@ import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { useReferenceList } from "@/shared/hooks/useReferenceList";
 import { BusinessActionModal, ErrorBanner, InlineError, MoneyText, PermissionButton, Select } from "@/shared/ui";
 import { appMessage } from "@/shared/ui/appFeedback";
-import { EmployeeDirectoryError } from "../EmployeeDirectoryError";
+import { EmployeeDirectoryError } from "../shared/EmployeeDirectoryError";
 import { poolOptions } from "../shared/poolOptions";
 
 type RepairValues = Parameters<typeof transfersApi.repair>[1];

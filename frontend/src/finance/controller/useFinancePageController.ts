@@ -7,16 +7,23 @@ import type { PeriodState } from "../../shared/state/businessPeriod";
 
 /** 资金中心逻辑层总入口：组合查询与写入领域。 */
 export function useFinancePageController(active: boolean, periodState: PeriodState, activeTab: string, initialCashflowKeyword?: string, detail?: OverviewDetail) {
-  // 弹窗不会同时打开，故全部写操作后共用一个 pending/error 即可覆盖。
   const write = useAsyncAction();
   const { can } = useSession();
-  const resources = useFinanceResources(active, periodState, activeTab, initialCashflowKeyword, can, detail);
-  const actions = useFinanceFormActions({
-    load: resources.load,
-    reconciliations: resources.reconciliations,
-    write,
-  });
-  return { active, ...resources, ...actions, write };
+  const { funds, staff, deposit, reconciliation, cashflow, load } = useFinanceResources(
+    active, periodState, activeTab, initialCashflowKeyword, can, detail,
+  );
+  const actions = useFinanceFormActions({ load, reconciliations: reconciliation.reconciliations, write });
+  const { loadPools: reloadFunds, ...overview } = funds;
+  const accounts = { pools: funds.pools, fundsReady: funds.fundsReady };
+  const form = { ...accounts, ...staff, write };
+  return {
+    funds: { ...overview, reloadFunds, openTransfer: actions.transfer.openTransfer },
+    cashflow: { ...accounts, ...cashflow, load },
+    studio: { active, load, fundsReady: funds.fundsReady },
+    deposit: { ...form, ...deposit, ...actions.deposit, ...actions.settlement },
+    reconciliation: { ...form, ...reconciliation, ...actions.reconciliation, overview: funds.overview, load },
+    transfer: { ...form, ...actions.transfer, balances: funds.balances },
+  };
 }
 
 export type FinancePageController = ReturnType<typeof useFinancePageController>;

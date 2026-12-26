@@ -9,7 +9,7 @@ import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useSession } from "@/shared/state/session";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { ErrorBanner, MoneyText, PermissionButton } from "@/shared/ui";
-import { TransferRepairModal } from "./TransferRepairModal";
+import { TransferRepairModal } from "../transfers/TransferRepairModal";
 import { CapitalCorrectionModal } from "../studio/CapitalCorrectionModal";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 

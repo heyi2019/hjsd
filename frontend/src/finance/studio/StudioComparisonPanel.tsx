@@ -1,4 +1,5 @@
-import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
+import { BarChartOutlined, CalendarOutlined } from "@ant-design/icons";
+import "@h5/finance/studio/H5StudioComparison.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useCallback, useEffect, useState } from "react";
 import type { ColumnsType } from "antd/es/table";
@@ -79,16 +80,25 @@ export function StudioComparisonPanel({ active, revision, startDay, label, poolN
   const maximum = Math.max(1, ...chartRows.flatMap(row => [Math.abs(Number(row.current)), Math.abs(Number(row.previous))]));
   const emptyChart = `两个业务期间暂无${direction === "IN" ? "收入" : "支出"}科目`;
   const chartVisible = ["category", "direction", "current", "previous"].every(key => visible.some(column => column.key === key));
+  const toggle = <div className="studio-chart-switch">{(["OUT", "IN"] as const).map(key => <button type="button" key={key}
+        className="funds-detail-link" aria-pressed={direction === key} onClick={() => { setDirection(key); setExpanded(false); }}>
+        {key === "IN" ? "收入" : "支出"}</button>)}</div>;
+  const ranges = data && !error && <div className="studio-comparison-periods muted">
+    {(["current", "previous"] as const).map(key => <span key={key}>
+      {mobile ? <span className="h5-studio-period-label">{periods[key]}</span> : periods[key]} {data[key].from_date} 至 {data[key].to_date}
+    </span>)}
+  </div>;
   return <ListPanelCard title="科目收支对比" className="studio-comparison" showH5Title>
-    {data && !error && <div className="studio-comparison-periods muted">
-      <span>本期 {data.current.from_date} 至 {data.current.to_date}</span>
-      <span>上期 {data.previous.from_date} 至 {data.previous.to_date}</span>
-    </div>}
+    {(!mobile || !chartVisible) && ranges}
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     {data && !error && chartVisible && <section className="studio-compare-chart" aria-label="科目收支对比图">
-      <div className="studio-chart-switch">{(["OUT", "IN"] as const).map(key => <button type="button" key={key}
-        className="funds-detail-link" aria-pressed={direction === key} onClick={() => { setDirection(key); setExpanded(false); }}>
-        {key === "IN" ? "收入" : "支出"}</button>)}</div>
+      {mobile ? <>
+        <div className="h5-studio-compare-heading">
+          <h3><CalendarOutlined aria-hidden />期间对比</h3>
+          {toggle}
+        </div>
+        {ranges}
+      </> : toggle}
       {(expanded ? chartRows : chartRows.slice(0, 5)).map(row => <div key={row.category}>
         <strong>{label(row.category, direction) ?? row.category}</strong>
         {(["current", "previous"] as const).map(key => <div key={key} className="studio-chart-line">
@@ -96,7 +106,7 @@ export function StudioComparisonPanel({ active, revision, startDay, label, poolN
             <rect width={Math.abs(Number(row[key])) / maximum * 100} height="10" /></svg>{amountCell(key, row, true)}
         </div>)}
       </div>)}
-      {!chartRows.length && (mobile ? <H5PeriodTrendEmpty>{emptyChart}</H5PeriodTrendEmpty> : <span className="muted">{emptyChart}</span>)}
+      {!chartRows.length && (mobile ? <div className="h5-studio-chart-empty"><BarChartOutlined aria-hidden />{emptyChart}</div> : <span className="muted">{emptyChart}</span>)}
       {chartRows.length > 5 && <button type="button" className="funds-detail-link" onClick={() => setExpanded(!expanded)}>
         {expanded ? "收起" : "查看全部科目"}</button>}
     </section>}

@@ -101,7 +101,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(screen.getByRole("button", { name: "记一笔" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "本期" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "工作室收支科目" })).not.toBeInTheDocument();
-    expect(screen.getByText("净额").parentElement).toHaveTextContent("-3,100.00");
+    expect(screen.getByText("净额").parentElement).toHaveTextContent("-¥3,100.00");
     expect(row.getByText("经营主池")).toBeVisible();
     expect(row.getByText("3,000.00").parentElement).toHaveTextContent("-¥3,000.00");
     expect(row.queryByRole("button", { name: /编辑|删除/ })).not.toBeInTheDocument();

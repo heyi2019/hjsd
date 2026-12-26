@@ -1,0 +1,60 @@
+:root[data-h5-period] .h5-finance .studio-comparison .studio-compare-chart {
+  margin: 0;
+  gap: var(--space-2);
+  & .h5-studio-compare-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1);
+    & h3 {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      margin: 0;
+      font: var(--font-card-title);
+      color: var(--color-text-primary);
+      & .anticon { color: var(--color-primary); }
+    }
+  }
+  & .studio-chart-switch {
+    gap: 0;
+    background: var(--h5-accent-soft);
+    border-radius: var(--radius-sm);
+    & button {
+      min-width: var(--sz-52);
+      font-size: var(--fs-14);
+      text-decoration: none;
+      color: var(--color-text-secondary);
+      border-radius: inherit;
+      &[aria-pressed="true"] { background: var(--color-primary); color: var(--on-accent); }
+    }
+  }
+  & .studio-comparison-periods {
+    display: grid;
+    font: var(--font-caption);
+    font-variant-numeric: tabular-nums;
+    & > span { display: flex; align-items: center; gap: var(--space-2); }
+    & .h5-studio-period-label {
+      flex: none;
+      padding: var(--space-half) var(--space-2);
+      background: var(--color-bg);
+      border-radius: var(--radius-xs);
+      font-weight: 600;
+    }
+    & > span:first-child .h5-studio-period-label {
+      color: var(--color-primary-text);
+      background: var(--h5-accent-soft);
+    }
+  }
+  & .h5-studio-chart-empty {
+    border-top: var(--border-w) solid var(--h5-line);
+    padding-top: var(--space-2);
+    display: grid;
+    justify-items: center;
+    gap: var(--space-1);
+    font: var(--font-caption);
+    color: var(--color-text-secondary);
+    & .anticon { font-size: var(--fs-title-3); color: color-mix(in srgb, var(--color-primary) 60%, transparent); }
+  }
+}

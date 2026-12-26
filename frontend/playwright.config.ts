@@ -19,7 +19,7 @@ import { defineConfig, devices } from "@playwright/test";
  * 可用环境变量覆盖：
  *   ERP_E2E_BACKEND_PORT     后端监听端口（默认 8124）
  *   ERP_E2E_FRONTEND_PORT    前端监听端口（默认 5181）
- *   ERP_E2E_SAFARI           设为 1 时使用 iPhone WebKit 执行 Safari 专项用例
+ *   ERP_E2E_SAFARI           设为 1 时使用 iPhone WebKit 执行指定规格
  */
 const E2E_BACKEND_PORT = process.env.ERP_E2E_BACKEND_PORT ?? "8124";
 if (process.env.HEIJIN_EPHEMERAL_E2E !== "1") {
@@ -37,29 +37,12 @@ process.env.ERP_E2E_BACKEND_PORT = E2E_BACKEND_PORT;
 process.env.ERP_E2E_FRONTEND_PORT = E2E_FRONTEND_PORT;
 
 export default defineConfig({
-  // 规格家在仓库根 tests/e2e/<区域>/（2026-11-04 从包内 e2e/ 迁出，与 vitest 的
-  // tests/frontend/ 同构：区域目录 + 支撑文件）。快照目录跟着 spec 走，
-  // `visual.spec.ts-snapshots/` 已随 visual.spec.ts 一起迁到 tests/e2e/system/。
   testDir: "../tests/e2e",
-  // 一致性修复 E2E 系统性 flake（2026-11-06）：CI 负载下后端/浏览器响应变慢、
-  // click 动作可达性竞态，失败用例每轮都在变（视觉基线→弹窗缩放→走查超时），
-  // 属负载型而非逻辑型。根因修复＝统一重试 + 给足超时余量：真 bug 重试后仍失败
-  // （被 loud 暴露），负载型 flake 重试即过。本地（无 CI env）retries=0 不掩盖问题。
   timeout: 60000,
   expect: { timeout: 15000 },
   // CI 环境自动重试 2 次（Playwright 官方 CI 推荐值）；本地跑不重试。
   retries: process.env.CI ? 2 : 0,
-  // E2E 整轮串行（workers:1）的原因（2026-11-04 实测验证，勿擅自改并行）：
-  //   ① 写库用例共享 heijin_erp_e2e 的 document_sequences 计数器，并发会撞唯一约束 → flaky。
-  //   ② 纯 UI / 只读用例虽不写库，但有两个结构性脆弱点：
-  //      - visual 基线拍的是「写后数据态」，拆分执行顺序后仪表盘实时数字变了 → 截图 1% 差异失败；
-  //      - 共享 vite dev server 在多浏览器上下文并发下加载竞争，form hydration 超时类 flaky
-  //        （order-abandon-confirm 点关闭后确认框未弹出即一例）。
-  //   ③ 试过「write 串行 + readonly 并行 + dependencies 串行两段」：仍触发 ② 的两类失败。
-  // 结论：E2E 有状态 + 时序敏感，硬并行引入 flaky；维持串行。前述「提速杠杆」已落地：
-  // 前端 webServer 改用 `vite build --mode e2e` + `vite preview`（静态产物，无 dev server
-  // 的 per-request transform 竞争，多上下文加载更稳）；`--mode e2e` 由 vite.config.ts
-  // define import.meta.env.DEV=true，保留零登录直通。详见 webServer[0]。
+  // 同一分片内的写入用例共享临时库，串行执行。
   fullyParallel: false,
   workers: 1,
   // 控制台看过程，JSON 供 `backend/scripts/record_e2e_results.py` 翻译进

@@ -7,43 +7,14 @@ from collections import defaultdict
 from pathlib import Path
 
 MAPPING = "测试场景映射.csv"
-SELECT_SPEC = "tests/e2e/cross/h5-modal-select.spec.ts"
+# 兼容读取历史下拉专项的场景映射。
 SELECT_NAME = "H5 弹窗下拉定位、滚动与选择"
 SELECT_CRITERIA = "当前下拉框关联的唯一可见菜单须在视口内，与控件横向相交，上下间距在 -1 至 8 像素内"
 
 # 只有整个验证流程共用才合并。普通登录、造数、点击等公共操作不参与归组。
 # 文件内同名函数是一个流程，参数、角色、端和屏幕尺寸保留在场景中。
 WORKFLOWS = {
-    "system/visual": {"expectOrderRecovery": "手机建单资源失效后重试并再次打开三类订单"},
-    "finance/other-integration": {"verifyRecoveryInstallment": "回收分期收款、减免及提前结清后的流水与利润"},
-    "business/modal-footer": {"inspectBusiness": "业务弹窗布局、草稿保护与库存详情"},
-    "business/order-resale": {
-        "verify": "退款回库再售及分润",
-        "verifyHistoricalRefund": "历史订单导入与无库存退款对账",
-        "verifyIndependentCreate": "独立建单岗选择授权账户和付款回读",
-        "verifySaleBeforeListing": "拦截上架前售出并保留在库状态和表单",
-        "verifyStockRole": "重新入库后独立授权寄售和退回",
-        "verifyIndependentAction": "独立岗位编辑、收支登记和库存退款",
-        "verifyIndependentRead": "独立库存查看与订单编辑的权限边界",
-    },
-    "business/profit-allocation-access": {"changeAccess": "分润授权与撤权", "verifyAccess": "分润只读权限",
-                                          "verifyCancellation": "最终取消订单分润配置、保存和回读"},
-    "cross/modal-workflows": {
-        "links": "订单及押金补关联", "parties": "档案新建、编辑与合并",
-        "leads": "需求编辑、关闭和转单", "chat": "微信人工跟进保存与回读",
-    },
-    "finance/fund-actions": {
-        "studio": "工作室收支重试、编辑、删除与审计", "stockDeposit": "在库押金与资金守恒",
-        "deposits": "押金占用、编辑、释放和损失", "reconciliation": "对账核销、校准与更正",
-        "duplicateTransfer": "重复划转核对与确认", "transferAndSalary": "划转与工资结算",
-        "roles": "资金角色授权和即时撤权",
-    },
-    "settings/auth/role-permissions": {"verifyRole": "岗位权限逐项验证"},
-    "settings/auth/role-switch": {"commissionOnly": "仅报表权限下的分润对账请求"},
-    "settings/organization-access": {"organizationGrants": "组织授权", "restricted": "自定义角色分项授权"},
     "settings/order-import": {"imported": "导入预检、入库与撤回"},
-    "workbench/modal-messages": {"messages": "库存与分润消息已读回执", "finder": "找号失败后保留条件并重试"},
-    "workbench/weibo-publisher": {"verifyUploadRedraw": "微博上传后编辑器重绘与预填保护"},
 }
 
 
@@ -76,7 +47,7 @@ def has_e2e_tag(callback: str, tag: str) -> bool:
     return bool(options and tag in re.findall(r"""["']([^"']+)["']""", options[1]))
 
 
-def assign_workflow(row, callback, name, body, criteria_from_expect):
+def assign_workflow(row, name, body, criteria_from_expect):
     rel = row["自动化测试文件及函数"]
     title = WORKFLOWS.get(rel.removeprefix("tests/e2e/").removesuffix(".spec.ts"), {}).get(name)
     criteria = criteria_from_expect(body) if body else ""
@@ -89,17 +60,6 @@ def assign_workflow(row, callback, name, body, criteria_from_expect):
         if not criteria:
             raise ValueError(f"登记的复用流程未识别到断言 {rel}#{name}")
         row["_workflow"] = (rel, name, title)
-    tagged = has_e2e_tag(callback, "@h5-select")
-    if tagged:
-        if not re.search(r"\b(?:checkSelectPosition|checkModalSelects|checkPickerPopups|choose)\s*\(", body or callback):
-            raise ValueError(f"下拉专项未找到公共检查入口 {row['测试函数标识']}")
-        row["_select"] = True
-        if rel == SELECT_SPEC:
-            row["_workflow"] = (rel, "checkSelectPosition", SELECT_NAME)
-        extra = row["合格标准"]
-        row["合格标准"] = SELECT_CRITERIA
-        if not extra.startswith("正常执行不抛异常"):
-            row["合格标准"] += "。" + extra
 
 
 SCENARIO_FIELDS = ["功能编号", "所属模块", "关联模块", "测试层级", "自动化测试文件及函数", "测试函数标识",
@@ -115,17 +75,16 @@ def build_mapping(scenarios):
             grouped[key].append(row)
     mappings = []
     for (rel, helper, title), primary in sorted(grouped.items()):
-        if len(primary) < 2 and rel != SELECT_SPEC:
+        if len(primary) < 2:
             continue
         # 用冻结的最早编号代表流程，与标题顺序、端和优先级无关。
         number = min((c["测试编号"] for c in primary), key=lambda n: int(n.rsplit("-", 1)[1]))
-        members = [c for c in scenarios if c.get("_select")] if rel == SELECT_SPEC else primary
-        for c in members:
+        for c in primary:
             mappings.append({
                 "用例编号": number, "用例名称": title, "流程函数": helper,
                 "场景编号": c["测试编号"], "覆盖场景": c["测试名称"],
                 **{key: c.get(key, "") for key in SCENARIO_FIELDS},
-                "关系": "关联" if rel == SELECT_SPEC and c["自动化测试文件及函数"] != rel else "主用例",
+                "关系": "主用例",
             })
     return mappings
 

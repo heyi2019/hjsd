@@ -7,8 +7,6 @@ from pathlib import Path
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[3]
-GUI_CASES = {'Mac 助手窗口通过真实 HTTP 重试合成图片', '网页连接本机助手并同步所选合成会话'}
-GUI_REASON = '需要显式启用本机 Mac 图形会话'
 
 
 def cases(report: dict) -> dict:
@@ -41,11 +39,10 @@ def collect(targets: list[str], output: Path) -> dict:
     return cases(json.loads(output.read_text()))
 
 
-def compare(expected: dict, actual: dict) -> tuple[set, int]:
+def compare(expected: dict, actual: dict) -> set:
     if actual.keys() - expected.keys():
         raise ValueError('报告包含计划外用例')
     pending = expected.keys() - actual.keys()
-    skipped = 0
     for key, (location, test) in actual.items():
         if location != expected[key][0]:
             raise ValueError('用例名称、分组或声明位置不一致')
@@ -60,17 +57,12 @@ def compare(expected: dict, actual: dict) -> tuple[set, int]:
             continue
         if last['status'] == 'skipped':
             annotations = test.get('annotations', []) + last.get('annotations', [])
-            if (location[0] == 'customers/wechat-association.spec.ts' and location[-1] in GUI_CASES
-                    and os.getenv('ERP_E2E_MAC_GUI') != '1'
-                    and any(a.get('type') == 'skip' and a.get('description') == GUI_REASON for a in annotations)):
-                skipped += 1
-                continue
             if annotations or test['expectedStatus'] == 'skipped':
                 raise ValueError(f'未授权跳过：{location[-1]}')
         elif last['status'] not in {'failed', 'timedOut'} or test['expectedStatus'] != 'passed':
             raise ValueError('未预期的浏览器结果')
         pending.add(key)
-    return pending, skipped
+    return pending
 
 
 def retry_lines(expected: dict, pending: set) -> list[str]:
@@ -85,7 +77,7 @@ def retry_lines(expected: dict, pending: set) -> list[str]:
 
 def finish(expected: dict, report: Path, work: Path, codes: list[int], ports: list[str]) -> int:
     actual = cases(json.loads(report.read_text()))
-    pending, skipped = compare(expected, actual)
+    pending = compare(expected, actual)
     if not pending:
         if any(codes):
             raise ValueError('分片退出异常，禁止仅凭报告放行')
@@ -106,8 +98,8 @@ def finish(expected: dict, report: Path, work: Path, codes: list[int], ports: li
         env.pop('VITE_BACKEND_PORT', None)
         subprocess.run(['bash', 'scripts/ops/test-e2e.sh', '--reporter=list,json', '--workers=1',
                         f'--output={report.parent / "retry-results"}', *args], cwd=ROOT, env=env, check=True)
-        remaining, retry_skips = compare(selected, cases(json.loads(retry.read_text())))
-        if remaining or retry_skips:
+        remaining = compare(selected, cases(json.loads(retry.read_text())))
+        if remaining:
             raise ValueError('复跑后仍有缺项或跳过')
-    print(f'专项核对：计划 {len(expected)}，通过 {len(expected) - skipped}，允许跳过 {skipped}，复跑 {len(pending)}', flush=True)
+    print(f'专项核对：计划 {len(expected)}，通过 {len(expected)}，复跑 {len(pending)}', flush=True)
     return 0

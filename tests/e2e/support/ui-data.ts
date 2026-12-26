@@ -5,19 +5,10 @@ import fields from "../../fixtures/shared/ui/formFields.json";
 import options from "../../fixtures/shared/ui/options.json";
 import workspace from "../../fixtures/shared/ui/workspace.json";
 
-export const uiExample = "示例游戏";
+const uiExample = "示例游戏";
 const { customer, party } = contacts;
 const lead = { id: 3, customer_id: customer.id, customer_display_name: customer.display_name,
   lead_no: "XQ0103", request_type: "FIND_ACCOUNT", status: "OPEN", target: "示例需求", created_at: "2026-10-17T10:00:00" };
-export const uiContacts = { customer, party, lead };
-function order(id: number) {
-  const row = business.orders.items.find(x => x.id === id)!;
-  return { id, number: row.order_no, account: row.account_game_account };
-}
-function contract(id: number) {
-  return { ...order(id), contract: business.installments.items.find(x => x.order_id === id)!.inst_no };
-}
-export const uiOrders = { stock: order(11), listed: order(12), sold: order(13), due: contract(14), settled: contract(15) };
 const hero = { id: 1, game_id: 1, name: uiExample, aliases: [], kind: "hero", is_active: true, revision: 1, hero_id: null };
 const skin = { ...hero, id: 2, name: uiExample + "皮肤", kind: "skin", hero_id: 1 };
 const page = (items: unknown[] = []) => ({ items, total: items.length, limit: 20, offset: 0 });

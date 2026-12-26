@@ -314,8 +314,8 @@ def test_shared_workflow_preserves_scenarios_and_public_assertions(tmp_path):
         no = f"E2E-SYS01-{n:03d}"
         row = {field: "" for field in logic.SCENARIO_FIELDS}
         row.update(测试编号=no, 测试名称=role, 优先级=priority, 测试函数标识=role,
-                   自动化测试文件及函数="tests/e2e/settings/auth/role-permissions.spec.ts")
-        logic.assign_workflow(row, callback, helper, body, generator._criteria_from_expect)
+                   自动化测试文件及函数="tests/e2e/settings/auth/example.spec.ts")
+        logic.assign_workflow(row, helper, body, generator._criteria_from_expect)
         scenarios[no] = row
     mapping = logic.build_mapping(scenarios.values())
     logic.write_mapping(tmp_path, mapping)
@@ -454,8 +454,7 @@ def test_case_priority_follows_failure_impact_across_layers():
     ):
         assert case_priority("IT-X-007", "C01", title, "scenario") == expected, title
     for assertion in ("expect(posts).toHaveLength(1)", "expect(posts).toEqual([])"):
-        assert checks_critical_result(assertion, javascript=True, source="tests/e2e/workbench/weibo-publisher.spec.ts")
-        assert not checks_critical_result(assertion, javascript=True, source="tests/frontend/unit/news.test.ts")
+        assert not checks_critical_result(assertion, javascript=True)
     assert checks_critical_result("assert total_out == 10", javascript=False)
     assert checks_critical_result("assert in_transit_cost_by_entry_date(db) == 42", javascript=False)
     assert checks_critical_result("assert ready\nassert row.amount == 100", javascript=False)
@@ -507,7 +506,7 @@ def test_case_library_grades_new_cases_without_annotations(tmp_path, monkeypatch
         "tests/backend/unit/system/testing/test_manifest_parity.py": "def test_profit_rounding(): assert True",
         "tests/backend/integration/customers/profiles/test_parties_customer_lifecycle.py": "def test_create_customer(): assert True",
         frontend: 'it("客户列表分页", () => { expect(true).toBe(true) })',
-        "tests/e2e/system/visual.spec.ts": 'test("卡片间距", async () => { expect(true).toBe(true) })',
+        "tests/e2e/system/example.spec.ts": 'test("卡片间距", async () => { expect(true).toBe(true) })',
     }
     for rel, source in sources.items():
         path = tmp_path / rel
@@ -559,7 +558,7 @@ def test_case_library_grades_new_cases_without_annotations(tmp_path, monkeypatch
     reviews = {}
     for rel, source, scanner in (
         ("tests/backend/unit/system/testing/test_manifest_parity.py", "def test_misc_flow(): assert True", generator.scan_py),
-        ("tests/e2e/system/visual.spec.ts", 'test("独立场景", async () => { expect(true).toBe(true) })', generator.scan_ts),
+        ("tests/e2e/system/example.spec.ts", 'test("独立场景", async () => { expect(true).toBe(true) })', generator.scan_ts),
     ):
         target = tmp_path / rel
         target.write_text(source, encoding="utf-8")
@@ -630,15 +629,15 @@ def test_e2e_case_method_identifies_disposable_database():
     assert "常驻" not in method
     assert "每轮独立临时库" in precondition
     assert "常驻复用" not in precondition
-    legacy = "tests/e2e/workbench/weibo-erp.spec.ts"
-    assert "加载扩展" in generator.extract_method("E2E", generator.WEIBO_READER, "", "example")
-    assert "模拟宿主" in generator.extract_method("E2E", generator.WEIBO_PANEL, "", "example")
+    mock = ', { tag: ["@core", "@mock-ui"] }, async () => {}'
+    assert "固定界面样例" in generator.extract_method("E2E", path, mock, "example")
+    assert "无需后端和数据库" in generator.extract_precond(path, mock)
     migrated = "// ERP_OFFLINE_E2E"
-    assert "独立临时 E2E 库" in generator.extract_method("E2E", legacy, migrated, "example")
-    assert "每轮独立临时库" in generator.extract_precond(legacy, migrated)
+    assert "独立临时 E2E 库" in generator.extract_method("E2E", path, migrated, "example")
+    assert "每轮独立临时库" in generator.extract_precond(path, migrated)
     local_module = "// LOCAL_MODULE_E2E"
-    assert "本机业务模块" in generator.extract_method("E2E", legacy, local_module, "example")
-    assert "仅使用本机模块" in generator.extract_precond(legacy, local_module)
+    assert "本机业务模块" in generator.extract_method("E2E", path, local_module, "example")
+    assert "仅使用本机模块" in generator.extract_precond(path, local_module)
 
 
 def _manifest() -> dict:

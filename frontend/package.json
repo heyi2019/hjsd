@@ -28,9 +28,7 @@
     "test:e2e:changed": "python3 ../scripts/ops/test_e2e_changed.py",
     "test:e2e:mock": "playwright test --config playwright.mock.config.ts",
     "test:e2e:full": "bash ../scripts/ops/test-e2e.sh",
-    "test:e2e:h5-select": "bash ../scripts/ops/test-e2e.sh --grep @h5-select",
     "test:e2e:core": "bash ../scripts/ops/test-e2e.sh --grep @core",
-    "test:e2e:safari": "ERP_E2E_SAFARI=1 bash ../scripts/ops/test-e2e.sh system/visual.spec.ts --grep '手机导航'",
     "test:e2e:parallel": "python3 ../scripts/ops/test-e2e-parallel.py",
     "test:e2e:headed": "bash ../scripts/ops/test-e2e.sh --headed",
     "test:e2e:update": "bash ../scripts/ops/test-e2e.sh --update-snapshots"

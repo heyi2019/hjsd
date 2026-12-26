@@ -9,7 +9,7 @@
 设计要点：
   - 文件 -> 功能编号 -> 模块字母（A/B/C/D/E/F/SYS），功能编号见《测试元数据台账.csv》的 FEATURE 记录。
   - 测试类型：落在 run_regression.py 的 `unit` 组的后端文件 = UT，其余后端 = IT；
-    前端 vitest = IT；E2E 为独立层（当前无常住 E2E，预留）。
+    前端 vitest = IT；E2E 为独立层，由 Playwright 收集。
   - 跨模块用例：FLOW-* 流程文件显式登记，可同时关联多个业务模块（同一用例多模块归属）。
   - 跨模块不是第四种层级：FLOW 文件仍是 IT/E2E 类型，仅额外打「跨模块」标记。
 """
@@ -293,76 +293,24 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
 # ---------------------------------------------------------------------------
 # E2E 规格文件 -> 功能编号
 #
-# 为什么单列一张表而不复用 `frontend_func_for()`：那张表按**源码路径片段**归类
-# （`/orders/` -> B01），而 e2e/ 下的文件名表达的是**验证意图**（`visual.spec.ts`
-# 验界面几何、`auth-login.spec.ts` 验认证），两者维度不同，硬塞会全部落到兜底
-# SYS12「测试用例库与执行记录」，让报告里的 E2E 分布失去意义。
-#
-# 归类口径（与《测试规范》一致：按「被测功能」而非「用了什么手段」）：
-    #   - 外壳/界面契约类（冒烟、导航叶子、降级不白屏、弹窗对齐、视觉基线、真实接口渲染）
-#     统一落 SYS07 —— 这些验证的是前端与 API 的对外契约，不绑定某个业务模块。
-#   - 业务写路径按主业务功能归：建单->B01、售出->B06、资金流水->D02。
-#   - 认证/角色按 SYS01。
-# 未登记的文件落 SYS12，并在生成期可见（不会静默串号）。
-# ---------------------------------------------------------------------------
+# 按验证功能登记。订单详情沿用已发布的 SYS12 编号，关联业务与资金板块。
 E2E_FILE_TO_FUNC: dict[str, str] = {
-    "weibo-publisher.spec.ts": "A03",
-    "weibo-erp.spec.ts": "A03",
-    "weibo-entry.spec.ts": "A03",
-    "weibo-workbench.spec.ts": "A03",
-    "weibo-chrome-reader.spec.ts": "A03",
-    "merchant-collection.spec.ts": "A03",
-    "modal-workflows.spec.ts": "C01",          # 客户、合作方、需求、跟进与跨板块补关联
-    "model-and-catalog.spec.ts": "F04",
-    "audit-recovery.spec.ts": "SYS05",
+    "auth-login.spec.ts": "SYS01",
+    "role-switch.spec.ts": "SYS01",
     "order-import.spec.ts": "SYS01",
-    "organization-access.spec.ts": "SYS01",
-    "list-columns.spec.ts": "SYS01",
-    "form-fields.spec.ts": "SYS01",
-    "modal-messages.spec.ts": "A01",           # 工作台消息、分润明细和找号
-    "customer-followup.spec.ts": "C01",
-    "wechat-association.spec.ts": "C01",  # 微信会话关联客户及记录展示
-    "profit-start-date.spec.ts": "F01",    # 分润起算日期的设置和保存
-    "auth-login.spec.ts": "SYS01",            # 真后端账号密码登录、JWT、越权 401
-    "role-permissions.spec.ts": "SYS01",      # 真实账号、双端逐项授权与接口校验
-    "role-switch.spec.ts": "SYS01",           # DEV 态角色切换与导航权限门
-    "order-resale.spec.ts": "B06",           # 售出、退款回库、再售及分润对账
-    "profit-allocation-access.spec.ts": "SYS01",  # 分润查看、保存及角色撤权
-    "business-write.spec.ts": "B01",          # 五类业务写入主路径（跨模块，见下）
-    "upgrade-integration.spec.ts": "B06",     # 页面售出/退款/分润比例
-    "finance-write-ui.spec.ts": "D02",        # 资金流水/划转/返点/分期 UI 写路径
-    "inventory-rebate-nest.spec.ts": "D02",   # 返点弹窗内层编辑弹窗（Modal 嵌套 / Esc 路由）
-    "investment.spec.ts": "E01",
-    "analysis-details.spec.ts": "E01",
-    "report-trend-details.spec.ts": "E01",
-    "fund-actions.spec.ts": "D02",             # 资金业务入账、校准、工资与授权
-    "transfer-and-installment.spec.ts": "D02",       # 划转回执丢失与回收分期提前结清
-    "integration.spec.ts": "SYS07",           # 真实接口 -> 页面渲染
-    "smoke.spec.ts": "SYS07",                 # 外壳挂载与一级导航可达
-    "navigation-leaves.spec.ts": "SYS07",     # 二级 Tab 叶子逐个走查
-    "fallback.spec.ts": "SYS07",              # 后端不可达时外壳降级不白屏
-    "h5-modal-select.spec.ts": "SYS07",       # H5 跨域弹窗下拉定位和选择
-    "modal-footer.spec.ts": "SYS07",          # 业务弹窗按钮几何对齐
-    "visual.spec.ts": "SYS07",                # 响应式/可视区域/弹窗缩放基线
+    "business-write.spec.ts": "B01",
+    "orders-lifecycle.spec.ts": "SYS12",
+    "finance-write-ui.spec.ts": "D02",
+    "transfer-and-installment.spec.ts": "D02",
+    "smoke.spec.ts": "SYS07",
 }
 
-# E2E 的跨模块文件：一个 spec 覆盖多个业务模块时登记，仅影响「关联模块」列。
 E2E_CROSS_MODULE: dict[str, set[str]] = {
-    "role-permissions.spec.ts": {"A", "B", "C", "D", "E", "F", "SYS"},
-    "h5-modal-select.spec.ts": {"B", "C", "D", "F", "SYS"},
-    "modal-workflows.spec.ts": {"B", "C", "D"},
-    "order-import.spec.ts": {"A", "B", "C", "SYS"},
-    "organization-access.spec.ts": {"A", "B", "C", "SYS"},
-    "list-columns.spec.ts": {"A", "B", "C", "SYS"},
-    "form-fields.spec.ts": {"A", "B", "C", "SYS"},
-    "modal-messages.spec.ts": {"A", "B", "E"},
-    # 五类业务写入 + 资金闭环 + 需求池 + 通知 + 报表导出 + 审计 + 数据范围
-    "business-write.spec.ts": {"B", "C", "D", "E", "SYS"},
-    "order-resale.spec.ts": {"B", "C", "D", "E"},
-    "profit-allocation-access.spec.ts": {"B", "F", "SYS"},
-    "finance-write-ui.spec.ts": {"B", "D"},   # 分期收款同时动订单与资金
-    "upgrade-integration.spec.ts": {"B", "D"},
-    "inventory-rebate-nest.spec.ts": {"B", "D"},  # 库存页上的返点登记
+    "order-import.spec.ts": {"B", "F", "SYS"},
+    "business-write.spec.ts": {"B", "C", "D", "F"},
+    "orders-lifecycle.spec.ts": {"B", "D", "SYS"},
+    "finance-write-ui.spec.ts": {"B", "D"},
+    "transfer-and-installment.spec.ts": {"B", "D"},
 }
 
 
@@ -710,7 +658,7 @@ def cross_files() -> list[str]:
 
 
 def type_files(ttype: str) -> list[str]:
-    """ttype=ut -> unit 组；it -> 非 unit 后端；e2e -> 当前无常住 E2E（返回空）"""
+    """ttype=ut -> unit 组；it -> 非 unit 后端；e2e -> 由独立入口收集（此处返回空）"""
     files = all_backend_test_files()
     if ttype == "ut":
         return sorted(f for f in files if f.startswith("unit/"))

@@ -904,10 +904,10 @@ def test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_di
     monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['frontend/src/customers/shared/CustomerListSearch.tsx'])
     plan = module.release_test_plan(candidate, {'commit': base})
     assert plan['mode'] == 'selected' and plan['severity'] == 'P2'
-    assert plan['e2e_paths'] == [
-        'tests/e2e/cross/modal-workflows.spec.ts',
-        'tests/e2e/customers/wechat-association.spec.ts',
-    ]
+    assert set(plan['e2e_paths']) == {
+        'tests/e2e/cross/business-write.spec.ts', 'tests/e2e/cross/orders-lifecycle.spec.ts',
+        'tests/e2e/finance/transfer-and-installment.spec.ts', 'tests/e2e/cross/finance-write-ui.spec.ts',
+    }
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['frontend/nginx.conf'])
     plan = module.release_test_plan(candidate, {'commit': base})
     assert plan['mode'] == 'full' and plan['severity'] == 'P0'
@@ -996,7 +996,7 @@ def test_release_presentation_requires_only_literal_changes(monkeypatch):
         assert plan['severity'] == expected
         if expected == 'P3':
             assert not plan['e2e_core'] and '@core' not in plan['e2e_grep']
-            assert 'tests/e2e/system/visual.spec.ts' in plan['e2e_paths']
+            assert 'tests/e2e/system/smoke.spec.ts' in plan['e2e_paths']
             assert '浏览器 E2E' in module.required_gates(plan)
 
 
@@ -1170,30 +1170,17 @@ Running 3 tests using 2 workers
   1 passed
 全量测试报告：{report.resolve()}
 ''')
-    paths = ['frontend/H5/operations/reports/H5Reports.css', 'tests/e2e/cross/orders-lifecycle.spec.ts', 'scripts/ops/local_release.py']
+    paths = ['tests/e2e/system/smoke.spec.ts', 'tests/e2e/cross/orders-lifecycle.spec.ts', 'scripts/ops/local_release.py']
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: paths)
     plan = {'mode': 'full', 'severity': 'P0', 'base': base, 'paths': ['scripts/ops/local_release.py'], 'reason': '关键路径'}
     production = {'commit': base, 'version': '1.4.2'}
     evidence = module.resume_evidence(report, log, current, '1.4.3', production)
     original_log = log.read_text()
-    gui_skip = (
-        '  -   3 [chromium] › ../tests/e2e/customers/wechat-association.spec.ts:1:5 › Mac GUI\n'
-    )
-    skipped_log = original_log.replace(
-        'Running 3 tests using 2 workers\n',
-        f'Running 4 tests using 2 workers\n{gui_skip}',
-    ).replace('  1 passed\n全量测试报告', '  1 skipped\n  1 passed\n全量测试报告')
-    with monkeypatch.context() as mocked:
-        mocked.setattr(
-            module, 'git',
-            lambda *_: 'test("Mac GUI", () => {\n'
-                       '  test.skip(process.platform !== "darwin" || process.env.ERP_E2E_MAC_GUI !== "1", "GUI");',
-        )
-        log.write_text(skipped_log)
-        assert module.resume_evidence(report, log, current, '1.4.3', production)['e2e_paths'] == evidence['e2e_paths']
-        log.write_text(skipped_log.replace(gui_skip, gui_skip.replace('customers/wechat-association', 'system/smoke')))
-        with pytest.raises(ValueError, match='缺少已声明的运行条件'):
-            module.resume_evidence(report, log, current, '1.4.3', production)
+    skipped_log = original_log.replace('Running 3 tests', 'Running 4 tests').replace(
+        '  1 passed\n全量测试报告', '  1 skipped\n  1 passed\n全量测试报告')
+    log.write_text(skipped_log)
+    with pytest.raises(ValueError, match='不允许跳过'):
+        module.resume_evidence(report, log, current, '1.4.3', production)
     with monkeypatch.context() as mocked:
         live = {**production, "backend_image": "image-1"}
         same_run = original_log.replace("  1 did not run\n  1 passed", "  2 passed")
@@ -1231,7 +1218,7 @@ Running 3 tests using 2 workers
         assert reused_all['e2e_paths'] == []
         assert module.find_resume_evidence(current, '1.4.3', {**production, 'commit': 'd' * 40}) is None
     assert evidence['commit'] == previous
-    assert evidence['e2e_paths'] == ['tests/e2e/cross/orders-lifecycle.spec.ts', 'tests/e2e/system/visual.spec.ts']
+    assert evidence['e2e_paths'] == ['tests/e2e/cross/orders-lifecycle.spec.ts', 'tests/e2e/system/smoke.spec.ts']
     resumed = {**plan, 'resume': evidence}
     commands = {name: args for name, _, args in module.gate_commands(resumed)}
     assert 'test:e2e:parallel' not in commands['浏览器 E2E']
@@ -1277,7 +1264,7 @@ def test_browser_resume_binds_previous_scope_and_retests_failed_specs(tmp_path, 
     spec.loader.exec_module(module)
     previous, current, base = 'c' * 40, 'a' * 40, 'b' * 40
     original = {'commit': 'd' * 40, 'report_sha256': 'e' * 64, 'log_sha256': 'f' * 64,
-                'e2e_paths': ['tests/e2e/cross/orders-lifecycle.spec.ts', 'tests/e2e/system/visual.spec.ts']}
+                'e2e_paths': ['tests/e2e/cross/orders-lifecycle.spec.ts', 'tests/e2e/system/smoke.spec.ts']}
     report = tmp_path / 'release-test-report.md'
     report.write_text(f'''| ERP 版本 | `1.4.3` |
 | 风险等级 | P0 |
@@ -1295,11 +1282,11 @@ def test_browser_resume_binds_previous_scope_and_retests_failed_specs(tmp_path, 
     log = tmp_path / 'browser.log'
     log.write_text(f'线上版本: 1.4.2；候选版本: 1.4.3；提交: {previous}\n==> 浏览器 E2E\n  1 failed\n  1 passed\n全量测试报告：{report.resolve()}\n')
     result = tmp_path / 'playwright.json'
-    result.write_text(json.dumps({'config': {'argv': ['playwright', 'test', 'cross/orders-lifecycle.spec.ts', 'system/visual.spec.ts']},
+    result.write_text(json.dumps({'config': {'argv': ['playwright', 'test', 'cross/orders-lifecycle.spec.ts', 'system/smoke.spec.ts']},
         'stats': {'expected': 1, 'unexpected': 1, 'skipped': 0, 'flaky': 0, 'startTime': '2026-12-10T21:01:00Z', 'duration': 2000},
         'suites': [
             {'file': 'cross/orders-lifecycle.spec.ts', 'specs': [{'tests': [{'status': 'unexpected', 'results': [{'status': 'failed'}]}]}]},
-            {'file': 'system/visual.spec.ts', 'specs': [{'tests': [{'status': 'expected', 'results': [{'status': 'passed'}]}]}]},
+            {'file': 'system/smoke.spec.ts', 'specs': [{'tests': [{'status': 'expected', 'results': [{'status': 'passed'}]}]}]},
         ]}))
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['tests/e2e/cross/orders-lifecycle.spec.ts', 'scripts/ops/local_release.py'])
     evidence = module.browser_resume_evidence(report, log, result, current, '1.4.3', {'commit': base, 'version': '1.4.2'}, original)
@@ -2078,7 +2065,7 @@ def test_shared_ui_release_selects_cross_platform_consumers_and_keeps_critical_g
     mixed = plan(search)
     assert mixed['backend_paths'] == [search]
     assert set(selected['frontend_paths']) | {search} == set(mixed['frontend_paths'])
-    assert set(selected['e2e_paths']) | {'tests/e2e/customers/wechat-association.spec.ts'} <= set(mixed['e2e_paths'])
+    assert set(selected['e2e_paths']) | {'tests/e2e/cross/business-write.spec.ts'} <= set(mixed['e2e_paths'])
     for critical in ('frontend/src/shared/api/auth.ts', 'backend/app/shared/orders/order_amounts.py',
                      'frontend/src/shared/ui/Missing.tsx', 'frontend/src/finance/shared/Amount.tsx'):
         assert plan(critical)['mode'] == 'full'
@@ -2096,7 +2083,7 @@ def test_shared_ui_proof_selects_pages_and_preserves_migration_gate():
     style = plan(gallery)
     assert style['mode'] == 'selected' and not style['e2e_core']
     assert 'frontend/H5/finance/cashflow/H5Cashflow.tsx' in style['ui_consumers']
-    assert 'tests/e2e/finance/fund-actions.spec.ts' in style['e2e_paths']
+    assert 'tests/e2e/cross/finance-write-ui.spec.ts' in style['e2e_paths']
     assert '后端选测' not in release['required_gates'](style)
     mixed = plan(gallery, field + '.tsx', field + '.css')
     assert mixed['mode'] == 'selected' and mixed['e2e_core']
@@ -2139,7 +2126,7 @@ def test_browser_filter_selects_complete_recovery_and_settings_specs():
     import runpy
     scope = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/e2e_test_scope.py'))
     release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
-    specs = [scope['VISUAL_SPEC'], *scope['SETTINGS_SPECS']]
+    specs = [scope['SMOKE_SPEC'], scope['ORDER_IMPORT']]
     pattern = re.compile(release['browser_filter'](specs, False))
     for spec in specs:
         name = spec.removeprefix('tests/e2e/')
@@ -2181,8 +2168,8 @@ def test_h5_layout_release_scopes_profile_and_record_styles(monkeypatch):
 
     selected = plan(*old)
     assert selected['mode'] == 'selected' and selected['severity'] == 'P1' and selected['e2e_core']
-    assert {'tests/e2e/system/smoke.spec.ts', 'tests/e2e/system/visual.spec.ts',
-            'tests/e2e/settings/auth/role-switch.spec.ts', 'tests/e2e/settings/list-columns.spec.ts'} <= set(selected['e2e_paths'])
+    assert {'tests/e2e/system/smoke.spec.ts',
+            'tests/e2e/settings/auth/role-switch.spec.ts', 'tests/e2e/settings/order-import.spec.ts'} <= set(selected['e2e_paths'])
     assert '后端选测' not in release['required_gates'](selected)
     assert plan(impact.RECORD_STYLE)['e2e_core'] is False
     assert plan(*old, 'backend/alembic/env.py')['mode'] == 'full'
@@ -2196,7 +2183,7 @@ def test_h5_layout_release_scopes_profile_and_record_styles(monkeypatch):
 def test_h5_layout_reviews_require_same_priority_and_changed_spec(monkeypatch):
     import runpy
     impact = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))['release_impact_module']()
-    spec = 'tests/e2e/system/visual.spec.ts'
+    spec = 'tests/e2e/cross/orders-lifecycle.spec.ts'
     ledger = '测试编号,自动化测试文件及函数\nE2E-A-1,' + spec
     rows = {key: 'id,digest,priority,note\nE2E-A-1,' + key * 20 + ',P2,布局' for key in 'ab'}
     monkeypatch.setattr(impact, '_source', lambda root, rev, path: rows[rev] if path == impact.REVIEWS else ledger)
@@ -2237,11 +2224,10 @@ def test_selection_tooling_requires_rule_tests_and_preserves_release_checks(monk
         layers['candidate'] = changed
         assert plan(impact.IMAGE_LAYERS)['mode'] == 'full'
     assert '浏览器 E2E' not in commands
-    mixed = plan('tests/e2e/support/modal-workflows.ts', 'tests/e2e/system/visual.spec.ts',
-                 'tests/e2e/customers/wechat-association.spec.ts')
-    assert {'tests/e2e/system/visual.spec.ts', 'tests/e2e/customers/wechat-association.spec.ts',
-            'tests/e2e/cross/h5-modal-select.spec.ts', 'tests/e2e/settings/auth/role-permissions.spec.ts',
-            'tests/e2e/cross/modal-workflows.spec.ts'} <= set(mixed['e2e_paths'])
+    mixed = plan('tests/e2e/support/modal-workflows.ts', 'tests/e2e/system/smoke.spec.ts',
+                 'tests/e2e/cross/orders-lifecycle.spec.ts')
+    assert set(mixed['e2e_paths']) == {'tests/e2e/settings/order-import.spec.ts', 'tests/e2e/system/smoke.spec.ts',
+                                      'tests/e2e/cross/orders-lifecycle.spec.ts'}
     assert release['required_gates'](mixed) == [
         '依赖锁文件一致性', '测试依赖', '后端选测', '前端类型检查', '前端选测', '浏览器 E2E',
         '前端生产构建', '线上结构恢复演练', '镜像架构和内容']
@@ -2259,7 +2245,7 @@ def test_browser_case_selection_traces_send_and_rejects_ambiguous_changes(monkey
     import runpy
     release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
     impact = release['release_impact_module']()
-    spec = 'tests/e2e/cross/modal-workflows.spec.ts'
+    spec = 'tests/e2e/settings/order-import.spec.ts'
     helper = 'tests/e2e/support/modal-workflows.ts'
     old = 'test("a", () => first());\ntest("b", () => second());'
     sources = {
@@ -2314,7 +2300,7 @@ def test_parallel_case_report_requires_every_selected_location(tmp_path):
     verify(groups, report)
 
 
-def test_selected_browser_report_checks_parameter_identity_and_skip_reason(monkeypatch):
+def test_selected_browser_report_checks_parameter_identity_and_skip_reason():
     import runpy
     evidence = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/release/browser_evidence.py'))
     compare = evidence['compare']
@@ -2328,8 +2314,8 @@ def test_selected_browser_report_checks_parameter_identity_and_skip_reason(monke
         return parse(dict(suites=[dict(title='a.spec.ts', specs=list(items))]))
 
     expected = rows(spec('one'), spec('two'), spec('three'))
-    pending, skipped = compare(expected, rows(spec('one'), spec('two', 'failed')))
-    assert pending == {('chromium', 'two'), ('chromium', 'three')} and skipped == 0
+    pending = compare(expected, rows(spec('one'), spec('two', 'failed')))
+    assert pending == {('chromium', 'two'), ('chromium', 'three')}
     assert len(evidence['retry_lines'](expected, pending)) == 2
     with pytest.raises(ValueError, match='重复'):
         rows(spec('one'), spec('one'))
@@ -2341,17 +2327,10 @@ def test_selected_browser_report_checks_parameter_identity_and_skip_reason(monke
         parse({'errors': ['setup failed']})
     with pytest.raises(ValueError, match='中断'):
         compare(expected, rows(spec('one', 'interrupted')))
-    gui = dict(spec('Mac 助手窗口通过真实 HTTP 重试合成图片', 'skipped'),
-               file='customers/wechat-association.spec.ts')
-    gui['tests'][0].update(expectedStatus='skipped', annotations=[dict(type='skip', description='任意原因')])
+    skipped = spec('core', 'skipped')
+    skipped['tests'][0].update(expectedStatus='skipped', annotations=[dict(type='skip', description='任意原因')])
     with pytest.raises(ValueError, match='未授权'):
-        compare(rows(gui), rows(gui))
-    monkeypatch.delenv('ERP_E2E_MAC_GUI', raising=False)
-    gui['tests'][0]['annotations'][0]['description'] = evidence['GUI_REASON']
-    assert compare(rows(gui), rows(gui)) == (set(), 1)
-    monkeypatch.setenv('ERP_E2E_MAC_GUI', '1')
-    with pytest.raises(ValueError, match='未授权'):
-        compare(rows(gui), rows(gui))
+        compare(rows(skipped), rows(skipped))
 
 
 def test_gate_preview_excludes_reused_stages_and_unmatched_browser_samples(tmp_path, monkeypatch):

@@ -315,346 +315,205 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     return dict(line.split("=", 1) for line in result.stdout.splitlines())
 
 
+_ORDER_SPECS = "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts"
+_FINANCE_SPECS = "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/transfer-and-installment.spec.ts"
+_AUTH_SPECS = "tests/e2e/settings/auth/auth-login.spec.ts,tests/e2e/settings/auth/role-switch.spec.ts"
+_IMPORT_SPEC = "tests/e2e/settings/order-import.spec.ts"
+_SMOKE_SPEC = "tests/e2e/system/smoke.spec.ts"
+_TRADE_SPECS = f"{_ORDER_SPECS},{_FINANCE_SPECS}"
+_CORE_SPECS = f"{_TRADE_SPECS},{_AUTH_SPECS},{_IMPORT_SPEC},{_SMOKE_SPEC}"
+
+
 @pytest.mark.parametrize(("paths", "full", "mode", "expected"), [
-    ("docs/研发流程.md", "false", "none", ""),
-    (
-        "backend/app/business/installments/dispositions/cancel.py", "false", "selected",
-        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/transfer-and-installment.spec.ts",
-    ),
-    *((path, "false", "selected", "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts") for path in (
-        "frontend/H5/business/inventory/InventoryPanel/H5InventoryLedger.css",
-        "frontend/H5/business/inventory/InventoryPanel/H5InventoryListRow.tsx",
+    *((path, "false", "none", "") for path in (
+        "docs/研发流程.md",
     )),
-    (
-        "frontend/src/business/inventory/InventoryPanel/InventoryLedger.tsx", "false", "selected",
-        "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts",
-    ),
-    *((path, "false", "selected", "tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts") for path in (
-        "frontend/H5/business/orders/ledger/H5OrdersList.tsx",
-        "frontend/H5/business/orders/ledger/H5OrdersList.css",
-        "frontend/H5/business/shared/H5AccountCard.tsx",
-    )),
-    (
-        "frontend/H5/business/H5Business.css", "false", "selected",
-        "tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts,"
-        "tests/e2e/system/visual.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
-    ),
-    (
-        "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx", "false", "selected",
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts,"
-        "tests/e2e/business/order-resale.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts",
-    ),
-    ("frontend/H5/settings/MobileSettings.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts"),
-    *((path, "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/settings/order-import.spec.ts,"
-       "tests/e2e/settings/organization-access.spec.ts,tests/e2e/settings/list-columns.spec.ts,tests/e2e/settings/form-fields.spec.ts")
-      for path in ("frontend/src/settings/SettingsPage.tsx", "frontend/src/settings/configCatalog.ts",
-                   "frontend/src/settings/panels/panelRegistry.tsx")),
-    ("frontend/src/settings/config_center/field_configuration/form_fields/useOrderFormFieldData.ts",
-     "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/settings/form-fields.spec.ts"),
-    ("backend/app/settings/lists/definitions/finance.py", "false", "selected", "tests/e2e/settings/list-columns.spec.ts"),
-    ("frontend/src/settings/shared/OptionDictionarySection.tsx", "false", "selected",
-     "tests/e2e/system/visual.spec.ts,tests/e2e/settings/model-and-catalog.spec.ts,tests/e2e/settings/list-columns.spec.ts,tests/e2e/settings/form-fields.spec.ts"),
-    *((path, "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/settings/list-columns.spec.ts,tests/e2e/settings/form-fields.spec.ts") for path in (
-        "frontend/src/settings/config_center/useConfigGroups.ts",
-        "frontend/src/settings/config_center/ConfigCenterPanel.css",
-        "frontend/src/settings/config_center/business_categories/fund_accounts/PoolsPanel.tsx",
-        "frontend/src/settings/config_center/business_rules/reminders/BusinessReminderSettingsPanel.tsx",
-        "frontend/src/settings/config_center/numbering/SequencesPanel.tsx",
-        "frontend/H5/settings/config_center/MobileConfigCenterPanel.tsx",
-    )),
-    ("frontend/src/settings/ai_configuration/artwork/ArtworkSettings.tsx", "false", "selected",
-     "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/settings/model-and-catalog.spec.ts"),
-    ("frontend/src/settings/audit/useAuditColumns.tsx", "false", "selected",
-     "tests/e2e/system/visual.spec.ts,tests/e2e/settings/audit-recovery.spec.ts"),
-    ("frontend/src/customers/profiles/CustomerCreateModal.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/customers/customer-followup.spec.ts,tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
-    ("frontend/src/workbench/quick-access/ai_finder/AiFinderModal.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/workbench/modal-messages.spec.ts"),
-    *((path, "false", "selected", "tests/e2e/system/visual.spec.ts"
-       + (",tests/e2e/cross/h5-modal-select.spec.ts" if path.endswith(('contractColumns.tsx',)) else "")) for path in (
-        "frontend/src/business/installments/InstallmentsPanel.tsx",
-        "frontend/src/business/installments/InstallmentsPanel.css",
-        "frontend/src/business/installments/components/contractColumns.tsx",
-        "frontend/H5/business/installments/H5Contracts.tsx",
-        "frontend/H5/business/installments/H5Contracts.css",
-    )),
-    *((path, "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts") for path in (
-        "frontend/src/operations/ReportsPage.tsx",
-        "frontend/H5/operations/reports/data_center/H5DataCenter.css",
-        "frontend/H5/operations/reports/commission/H5Commission.css",
-        "backend/app/operations/reports/daily_pnl.py",
-        "frontend/src/operations/reports/profit/OperatingPnlReport.tsx",
-        "frontend/src/operations/reports/profit/BusinessPnlReport.tsx",
-        "frontend/src/operations/reports/ReportExportButton.tsx",
-    )),
-    ("frontend/src/operations/reports/DataCenterPanel.tsx", "false", "selected",
-     "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/operations/analysis-details.spec.ts"),
-    *((path, "false", "selected",
-       "tests/e2e/operations/report-trend-details.spec.ts,tests/e2e/system/visual.spec.ts,"
-       "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/operations/analysis-details.spec.ts") for path in (
-        "frontend/src/operations/reports/AnalysisReport.tsx",
-        "backend/app/operations/reports/analysis.py",
-        "frontend/src/operations/reports/profit/MonthlyPnlReport.tsx",
-    )),
-    ("frontend/src/operations/reports/commission/CommissionRankingReport.tsx", "false", "selected",
-     "tests/e2e/operations/analysis-details.spec.ts,tests/e2e/system/visual.spec.ts,"
-     "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts,"
-     "tests/e2e/cross/finance-write-ui.spec.ts"),
-    ("frontend/src/operations/reports/daily/DailyPnlReport.tsx", "false", "selected",
-     "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,"
-     "tests/e2e/operations/report-trend-details.spec.ts"),
-    (
-        "frontend/src/operations/reports/profit/OrderProfitReport.tsx", "false", "selected",
-        "tests/e2e/operations/analysis-details.spec.ts,tests/e2e/system/visual.spec.ts,"
-        "tests/e2e/system/navigation-leaves.spec.ts,"
-        "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/cross/finance-write-ui.spec.ts,"
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/finance/transfer-and-installment.spec.ts",
-    ),
-    (
-        "frontend/src/operations/reports/commission/CommissionReport.tsx", "false", "selected",
-        "tests/e2e/operations/report-trend-details.spec.ts,tests/e2e/system/visual.spec.ts,"
-        "tests/e2e/system/navigation-leaves.spec.ts,"
-        "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/cross/finance-write-ui.spec.ts,"
-        "tests/e2e/cross/orders-lifecycle.spec.ts",
-    ),
-    (
-        "frontend/H5/business/shared/order-create/MobileCreateBusinessModal.css", "false", "selected",
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
-    ),
-    (
-        "frontend/src/business/shared/order_detail/OrderDetail.css", "false", "selected",
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,"
-        "tests/e2e/cross/upgrade-integration.spec.ts",
-    ),
-    (
-        "frontend/src/business/shared/order-create/CreateBusinessModal.tsx,backend/app/finance/cashflow/writes/create.py",
-        "false", "selected",
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/system/visual.spec.ts,"
-        "tests/e2e/business/modal-footer.spec.ts,tests/e2e/business/order-resale.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts,"
-        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/transfer-and-installment.spec.ts,tests/e2e/finance/fund-actions.spec.ts",
-    ),
-    (
-        "backend/app/business/orders/creation/create.py,frontend/src/finance/cashflow/CashflowTab.tsx",
-        "false", "selected",
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/business/order-resale.spec.ts,"
-        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/transfer-and-installment.spec.ts,"
-        "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/finance/fund-actions.spec.ts",
-    ),
-    *((path, "false", "selected",
-       "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/transfer-and-installment.spec.ts,"
-       "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts,"
-       "tests/e2e/system/navigation-leaves.spec.ts") for path in (
-        "backend/app/business/inventory/inventory.py",
-        "backend/app/operations/schemas.py",
-    )),
-    *((path, "false", "selected",
-       "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/transfer-and-installment.spec.ts,"
-       "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts,"
-       "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/finance/fund-actions.spec.ts") for path in (
-        "backend/app/finance/overview/finance_overview.py",
-        "backend/app/finance/overview/overview_router.py",
-        "backend/app/finance/overview/overview_schemas.py",
+    *((path, "false", "selected", _FINANCE_SPECS) for path in (
+        "backend/app/business/installments/dispositions/cancel.py",
         "backend/app/finance/overview/balances.py",
         "backend/app/finance/overview/calibrations.py",
         "backend/app/finance/overview/deposit_amounts.py",
+        "backend/app/finance/overview/finance_overview.py",
         "backend/app/finance/overview/occupied_orders.py",
-        "frontend/H5/finance/cashflow/H5Cashflow.tsx", "frontend/H5/finance/cashflow/H5Cashflow.css",
-        "frontend/H5/finance/shared/H5FinanceReport.tsx", "frontend/H5/finance/shared/H5FinanceReport.css",
-        "frontend/H5/finance/shared/H5FundsShell.css",
+        "backend/app/finance/overview/overview_router.py",
+        "backend/app/finance/overview/overview_schemas.py",
+        "frontend/H5/business/installments/H5Contracts.css",
+        "frontend/H5/business/installments/H5Contracts.tsx",
+        "frontend/H5/finance/cashflow/H5Cashflow.css",
+        "frontend/H5/finance/cashflow/H5Cashflow.tsx",
+        "frontend/H5/finance/deposits/H5Deposits.css",
+        "frontend/H5/finance/deposits/H5Deposits.tsx",
+        "frontend/H5/finance/overview/H5FundsAccounts.css",
+        "frontend/H5/finance/overview/H5FundsAccounts.tsx",
+        "frontend/H5/finance/overview/H5FundsOverview.css",
+        "frontend/H5/finance/overview/H5FundsOverview.tsx",
+        "frontend/H5/finance/overview/H5FundsPie.css",
+        "frontend/H5/finance/overview/H5FundsPie.tsx",
+        "frontend/H5/finance/overview/H5FundsWallet.tsx",
+        "frontend/H5/finance/payroll/H5Payroll.css",
+        "frontend/H5/finance/payroll/H5Payroll.tsx",
+        "frontend/H5/finance/reconciliation/H5Reconciliation.css",
+        "frontend/H5/finance/reconciliation/H5Reconciliation.tsx",
         "frontend/H5/finance/shared/H5CashflowTotals.tsx",
-    )),
-    *((path, "false", "selected",
-       "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/transfer-and-installment.spec.ts,"
-       "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/finance/fund-actions.spec.ts,"
-       "tests/e2e/cross/modal-workflows.spec.ts") for path in (
-        "frontend/src/finance/deposits/DepositSection.tsx",
-        "frontend/H5/finance/deposits/H5Deposits.tsx", "frontend/H5/finance/deposits/H5Deposits.css",
-    )),
-    *((path, "false", "selected",
-       "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/transfer-and-installment.spec.ts,"
-       "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/finance/fund-actions.spec.ts"
-       + (",tests/e2e/cross/h5-modal-select.spec.ts" if path.endswith('TransferModal.tsx') or path.startswith('frontend/src/finance/payroll/') else "")) for path in (
+        "frontend/H5/finance/shared/H5FinanceReport.css",
+        "frontend/H5/finance/shared/H5FinanceReport.tsx",
+        "frontend/H5/finance/shared/H5FundsShell.css",
+        "frontend/H5/finance/studio/H5StudioTotals.tsx",
+        "frontend/H5/finance/transfers/H5TransferPreview.css",
+        "frontend/H5/finance/transfers/H5TransferPreview.tsx",
+        "frontend/src/business/installments/InstallmentsPanel.css",
+        "frontend/src/business/installments/InstallmentsPanel.tsx",
+        "frontend/src/business/installments/components/contractColumns.tsx",
+        "frontend/src/business/installments/hooks/useContractActions.ts",
+        "frontend/src/business/shared/rebate/RebateDetails.tsx,frontend/src/business/installments/modals/PaymentModals.tsx",
         "frontend/src/finance/FinancePage.css",
-        "frontend/src/finance/overview/OverviewTab.tsx",
-        "frontend/src/finance/overview/DesktopFundsOverview.tsx",
+        "frontend/src/finance/deposits/DepositSection.tsx",
+        "frontend/src/finance/overview/AvailableBalanceTrend.tsx",
         "frontend/src/finance/overview/DesktopFundsOverview.css",
+        "frontend/src/finance/overview/DesktopFundsOverview.tsx",
+        "frontend/src/finance/overview/OverviewTab.tsx",
         "frontend/src/finance/overview/fundsComposition.ts",
         "frontend/src/finance/overview/useOverviewPools.ts",
+        "frontend/src/finance/payroll/PayrollActionModal.tsx",
+        "frontend/src/finance/payroll/PayrollPanel.tsx",
+        "frontend/src/finance/payroll/usePayrollActions.ts",
+        "frontend/src/finance/payroll/usePayrollPeriod.ts",
+        "frontend/src/finance/reconciliation/AccountCheckPanel.tsx",
+        "frontend/src/finance/reconciliation/ReconciliationTab.tsx",
+        "frontend/src/finance/studio/StudioExpensePanel.tsx",
         "frontend/src/finance/transfers/TransferModal.tsx",
         "frontend/src/finance/transfers/TransferRepairModal.tsx",
         "frontend/src/finance/transfers/useTransferActions.ts",
-        "frontend/H5/finance/studio/H5StudioTotals.tsx",
-        "frontend/H5/finance/overview/H5FundsOverview.tsx",
-        "frontend/H5/finance/overview/H5FundsOverview.css",
-        "frontend/H5/finance/overview/H5FundsPie.tsx",
-        "frontend/H5/finance/overview/H5FundsPie.css",
-        "frontend/H5/finance/overview/H5FundsAccounts.tsx",
-        "frontend/H5/finance/overview/H5FundsAccounts.css",
-        "frontend/H5/finance/overview/H5FundsWallet.tsx",
-        "frontend/H5/finance/transfers/H5TransferPreview.tsx",
-        "frontend/H5/finance/transfers/H5TransferPreview.css",
-        "frontend/src/finance/studio/StudioExpensePanel.tsx",
-        "frontend/src/finance/payroll/PayrollPanel.tsx",
-        "frontend/src/finance/payroll/PayrollActionModal.tsx",
-        "frontend/src/finance/payroll/usePayrollActions.ts",
-        "frontend/src/finance/payroll/usePayrollPeriod.ts",
-        "frontend/H5/finance/payroll/H5Payroll.tsx", "frontend/H5/finance/payroll/H5Payroll.css",
-        "frontend/src/finance/reconciliation/ReconciliationTab.tsx",
-        "frontend/src/finance/reconciliation/AccountCheckPanel.tsx",
-        "frontend/H5/finance/reconciliation/H5Reconciliation.tsx",
-        "frontend/H5/finance/reconciliation/H5Reconciliation.css",
+        "tests/e2e/support/delivery-proof.ts",
+        "tests/e2e/support/party-selection.ts",
+        "tests/e2e/support/write-confirmation.ts",
     )),
-    (
-        "frontend/src/business/shared/operations/offsale-modal.tsx", "false", "selected",
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
-    ),
-    (
-        "frontend/src/business/shared/rebate/RebateDetails.tsx,frontend/src/business/installments/modals/PaymentModals.tsx",
-        "false", "selected", "tests/e2e/cross/inventory-rebate-nest.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
-    ),
-    (
-        "backend/app/business/orders/event_processing/consignment.py", "false", "selected",
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts",
-    ),
-    *((path, "false", "selected",
-       "tests/e2e/customers/wechat-association.spec.ts,tests/e2e/system/visual.spec.ts,"
-       "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/cross/modal-workflows.spec.ts") for path in (
-        "frontend/src/customers/counterparty/CounterpartyDetailDrawer.tsx",
-        "frontend/src/customers/counterparty/CounterpartyPanel.tsx",
-        "frontend/H5/customers/wechat/H5WechatRecords.css",
-        "frontend/H5/customers/shared/H5CustomerLists.css",
-        "frontend/H5/customers/shared/H5CustomerDetail.css",
-        "frontend/H5/customers/shared/H5PartyList.css",
+    *((path, "false", "selected", _ORDER_SPECS) for path in (
+        "backend/app/business/orders/event_processing/consignment.py",
+        "backend/app/business/profit_allocation/router.py",
+        "frontend/H5/business/H5Business.css",
+        "frontend/H5/business/inventory/InventoryPanel/H5InventoryLedger.css",
+        "frontend/H5/business/inventory/InventoryPanel/H5InventoryListRow.tsx",
+        "frontend/H5/business/orders/ledger/H5OrdersList.css",
+        "frontend/H5/business/orders/ledger/H5OrdersList.tsx",
+        "frontend/H5/business/shared/H5AccountCard.tsx",
+        "frontend/H5/business/shared/order-create/MobileCreateBusinessModal.css",
+        "frontend/src/business/inventory/InventoryPanel/InventoryLedger.tsx",
+        "frontend/src/business/inventory/InventoryPanel/useInventoryActions.ts",
+        "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx",
+        "frontend/src/business/profit_allocation/useProfitAllocation.ts",
+        "frontend/src/business/shared/operations/offsale-modal.tsx",
+        "frontend/src/business/shared/order_detail/OrderDetail.css",
+    )),
+    *((path, "false", "selected", _CORE_SPECS) for path in (
+        "backend/app/settings/lists/definitions/finance.py",
+        "frontend/H5/settings/MobileSettings.tsx",
+        "frontend/H5/settings/config_center/MobileConfigCenterPanel.tsx",
+        "frontend/src/settings/ai_configuration/artwork/ArtworkSettings.tsx",
+        "frontend/src/settings/audit/useAuditColumns.tsx",
+        "frontend/src/settings/config_center/ConfigCenterPanel.css",
+        "frontend/src/settings/config_center/business_categories/fund_accounts/PoolsPanel.tsx",
+        "frontend/src/settings/config_center/business_rules/reminders/BusinessReminderSettingsPanel.tsx",
+        "frontend/src/settings/config_center/field_configuration/form_fields/useOrderFormFieldData.ts",
+        "frontend/src/settings/config_center/numbering/SequencesPanel.tsx",
+        "frontend/src/settings/config_center/useConfigGroups.ts",
+        "frontend/src/settings/shared/OptionDictionarySection.tsx",
+    )),
+    *((path, "false", "selected", f"{_IMPORT_SPEC},{_SMOKE_SPEC}") for path in (
+        "frontend/src/settings/SettingsPage.tsx",
+        "frontend/src/settings/configCatalog.ts",
+        "frontend/src/settings/panels/panelRegistry.tsx",
+    )),
+    ("backend/app/business/orders/importing/router.py", "false", "selected", f"{_ORDER_SPECS},{_IMPORT_SPEC}"),
+    *((path, "false", "selected", _TRADE_SPECS) for path in (
+        "backend/app/business/inventory/inventory.py",
+        "frontend/src/business/businessPanels.ts",
+        "backend/app/business/orders/creation/create.py,frontend/src/finance/cashflow/CashflowTab.tsx",
+        "backend/app/customers/leads/followups/writes.py",
+        "backend/app/customers/shared/wechat_contact_identity.py",
+        "backend/app/operations/reports/analysis.py",
+        "backend/app/operations/reports/daily_pnl.py",
+        "backend/app/operations/schemas.py",
         "frontend/H5/customers/leads/H5LeadDetail.tsx",
-    )),
-    *((path, "false", "selected",
-       "tests/e2e/customers/wechat-association.spec.ts,tests/e2e/system/visual.spec.ts,"
-       "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/customers/customer-followup.spec.ts,"
-       "tests/e2e/cross/modal-workflows.spec.ts") for path in (
-        "frontend/src/customers/CustomersPage.tsx",
-        "frontend/src/customers/profiles/CustomerPanel.tsx",
-        "frontend/H5/customers/shared/useH5CustomerNavigation.ts",
-        "frontend/src/customers/profiles/CustomerDetailDrawer.tsx",
-        "frontend/H5/customers/shared/H5PartyList.tsx",
-    )),
-    *((path, "false", "selected",
-       "tests/e2e/customers/wechat-association.spec.ts,tests/e2e/system/visual.spec.ts,"
-       "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/cross/modal-workflows.spec.ts,"
-       "tests/e2e/cross/h5-modal-select.spec.ts") for path in (
-        "frontend/src/customers/shared/PartyExtraFields.tsx",
+        "frontend/H5/customers/shared/H5CustomerDetail.css",
         "frontend/H5/customers/shared/H5CustomerForms.css",
-    )),
-    *((path, "false", "selected",
-       "tests/e2e/customers/customer-followup.spec.ts,tests/e2e/cross/modal-workflows.spec.ts") for path in (
-        "frontend/src/customers/profiles/CustomerEditModal.tsx",
-        "frontend/src/customers/shared/PartyMergeDialog.tsx",
+        "frontend/H5/customers/shared/H5CustomerLists.css",
+        "frontend/H5/customers/shared/H5PartyList.css",
+        "frontend/H5/customers/shared/H5PartyList.tsx",
+        "frontend/H5/customers/shared/useH5CustomerNavigation.ts",
+        "frontend/H5/customers/wechat/H5WechatRecords.css",
+        "frontend/H5/operations/reports/commission/H5Commission.css",
+        "frontend/H5/operations/reports/data_center/H5DataCenter.css",
+        "frontend/src/business/shared/cancellation/InstallmentRefundFields.tsx",
+        "frontend/src/business/shared/order-create/CreateBusinessModal.tsx,backend/app/finance/cashflow/writes/create.py",
+        "frontend/src/customers/CustomersPage.tsx",
+        "frontend/src/customers/counterparty/CounterpartyDetailDrawer.tsx",
+        "frontend/src/customers/counterparty/CounterpartyFormModals.tsx",
+        "frontend/src/customers/counterparty/CounterpartyPanel.tsx",
+        "frontend/src/customers/leads/CustomerLeadPanel.tsx",
         "frontend/src/customers/leads/LeadFollowupModal.tsx",
         "frontend/src/customers/leads/useCustomerLeadActions.ts",
         "frontend/src/customers/leads/useLeadAssignment.tsx",
-        "backend/app/customers/leads/followups/writes.py",
+        "frontend/src/customers/profiles/CustomerCreateModal.tsx",
+        "frontend/src/customers/profiles/CustomerDetailDrawer.tsx",
+        "frontend/src/customers/profiles/CustomerEditModal.tsx",
+        "frontend/src/customers/profiles/CustomerPanel.tsx",
+        "frontend/src/customers/shared/PartyExtraFields.tsx",
+        "frontend/src/customers/shared/PartyMergeDialog.tsx",
+        "frontend/src/operations/ReportsPage.tsx",
+        "frontend/src/operations/reports/AnalysisReport.tsx",
+        "frontend/src/operations/reports/DataCenterPanel.tsx",
+        "frontend/src/operations/reports/ReportExportButton.tsx",
+        "frontend/src/operations/reports/charts/BuyerTrendChart.tsx",
+        "frontend/src/operations/reports/charts/CycleTrendChart.tsx",
+        "frontend/src/operations/reports/charts/LossTrendChart.tsx",
+        "frontend/src/operations/reports/charts/MonthlyAmountTrend.tsx",
+        "frontend/src/operations/reports/commission/CommissionRankingReport.tsx",
+        "frontend/src/operations/reports/commission/CommissionReport.tsx",
+        "frontend/src/operations/reports/daily/DailyPnlReport.tsx",
+        "frontend/src/operations/reports/daily/DailyTrendChart.tsx",
+        "frontend/src/operations/reports/profit/BusinessPnlReport.tsx",
+        "frontend/src/operations/reports/profit/MonthlyCashflowChart.tsx",
+        "frontend/src/operations/reports/profit/MonthlyPnlReport.tsx",
+        "frontend/src/operations/reports/profit/OperatingPnlReport.tsx",
+        "frontend/src/operations/reports/profit/OrderProfitReport.tsx",
+        "frontend/src/operations/reports/profit/ProfitTrendChart.tsx",
     )),
-    ("frontend/src/customers/counterparty/CounterpartyFormModals.tsx", "false", "selected",
-     "tests/e2e/customers/customer-followup.spec.ts,tests/e2e/cross/modal-workflows.spec.ts,"
-     "tests/e2e/cross/h5-modal-select.spec.ts"),
-    ("frontend/src/customers/leads/CustomerLeadPanel.tsx", "false", "selected",
-     "tests/e2e/customers/wechat-association.spec.ts,tests/e2e/system/visual.spec.ts,"
-     "tests/e2e/system/navigation-leaves.spec.ts,tests/e2e/customers/customer-followup.spec.ts,"
-     "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
-    (
-        "frontend/src/business/installments/hooks/useContractActions.ts", "false", "selected",
-        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/transfer-and-installment.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
-    ),
-    (
-        "frontend/src/business/shared/cancellation/InstallmentRefundFields.tsx", "false", "selected",
-        "tests/e2e/cross/business-write.spec.ts,tests/e2e/cross/orders-lifecycle.spec.ts,tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/transfer-and-installment.spec.ts,tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts",
-    ),
-    (
-        "backend/app/customers/shared/wechat_contact_identity.py", "false", "selected",
-        "tests/e2e/customers/wechat-association.spec.ts,tests/e2e/cross/modal-workflows.spec.ts",
-    ),
-    (
+    *((path, "false", "selected", f"{_SMOKE_SPEC},tests/e2e/finance/transfer-and-installment.spec.ts") for path in (
+        "frontend/src/workbench/preferences/workbenchLayout.ts,frontend/H5/workbench/H5Workbench.css",
+        "frontend/src/workbench/quick-access/QuickAccess.tsx",
+        "frontend/src/workbench/quick-access/ai_finder/AiFinderModal.tsx",
+    )),
+    *((path, "false", "selected", _AUTH_SPECS) for path in (
+        "backend/app/settings/auth/service.py",
+        "frontend/src/settings/users/roles/RolesPanel.tsx",
         "tests/e2e/settings/auth/auth-login.spec.ts,frontend/src/settings/auth/LoginPage.tsx",
-        "false", "selected", "tests/e2e/settings/auth/auth-login.spec.ts,tests/e2e/settings/auth/role-switch.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/settings/organization-access.spec.ts",
-    ),
-    (
-        "backend/app/settings/auth/service.py", "false", "selected",
-        "tests/e2e/settings/auth/auth-login.spec.ts,tests/e2e/settings/auth/role-switch.spec.ts,tests/e2e/settings/organization-access.spec.ts",
-    ),
-    ("backend/requirements-dev.lock.txt", "false", "all", ""),
-    ("frontend/src/workbench/preferences/workbenchLayout.ts,frontend/H5/workbench/H5Workbench.css",
-     "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/finance/transfer-and-installment.spec.ts,tests/e2e/finance/fund-actions.spec.ts"),
-    ("frontend/src/workbench/quick-access/QuickAccess.tsx", "false", "selected",
-     "tests/e2e/customers/wechat-association.spec.ts,tests/e2e/finance/transfer-and-installment.spec.ts,tests/e2e/finance/fund-actions.spec.ts"),
-    ("frontend/src/business/inventory/InventoryPanel/useInventoryActions.ts", "false", "selected",
-     "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
-    ("frontend/src/business/profit_allocation/useProfitAllocation.ts", "false", "selected",
-     "tests/e2e/business/modal-footer.spec.ts,tests/e2e/business/order-resale.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
-    ("frontend/src/settings/users/roles/RolesPanel.tsx", "false", "selected",
-     "tests/e2e/finance/fund-actions.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts,tests/e2e/settings/organization-access.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
-    ("tests/e2e/support/h5-modal-select.ts", "false", "selected",
-     "tests/e2e/cross/h5-modal-select.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/finance/fund-actions.spec.ts,"
-     "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/settings/order-import.spec.ts,tests/e2e/workbench/modal-messages.spec.ts,"
-     "tests/e2e/settings/auth/role-permissions.spec.ts"),
-    ("tests/e2e/support/modal-workflows.ts", "false", "selected",
-     "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/settings/order-import.spec.ts,tests/e2e/settings/organization-access.spec.ts,tests/e2e/settings/list-columns.spec.ts,tests/e2e/settings/form-fields.spec.ts,tests/e2e/workbench/modal-messages.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts,"
-     "tests/e2e/workbench/weibo-erp.spec.ts,tests/e2e/workbench/weibo-entry.spec.ts,tests/e2e/workbench/weibo-workbench.spec.ts,"
-     "tests/e2e/workbench/weibo-chrome-reader.spec.ts,tests/e2e/workbench/weibo-publisher.spec.ts,"
-     "tests/e2e/workbench/merchant-collection.spec.ts"),
-    ("tests/e2e/support/import-workbook.ts", "false", "selected",
-     "tests/e2e/cross/business-write.spec.ts,tests/e2e/settings/order-import.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts"),
-    ("tests/e2e/settings/auth/role-actions.ts,tests/e2e/settings/auth/role-pages.ts,tests/e2e/settings/auth/role-fixtures.ts",
-     "false", "selected", "tests/e2e/settings/auth/role-permissions.spec.ts"),
-    ("tests/e2e/finance/fund-checks.ts", "false", "selected", "tests/e2e/finance/fund-actions.spec.ts"),
-    ("backend/app/business/profit_allocation/router.py", "false", "selected",
-     "tests/e2e/business/order-resale.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts"),
-    ("tests/e2e/system/fallback.spec.ts", "false", "selected", "tests/e2e/system/fallback.spec.ts"),
-    ("tests/e2e/support/ui-mock.ts,tests/fixtures/shared/ui/business.json", "false", "selected",
-     "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,"
-     "tests/e2e/business/modal-footer.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts,"
-     "tests/e2e/workbench/modal-messages.spec.ts,tests/e2e/system/smoke.spec.ts,"
-     "tests/e2e/system/fallback.spec.ts,tests/e2e/cross/business-write.spec.ts"),
-    ("tests/e2e/support/api-stub.ts", "false", "all", ""),
-    ("tests/e2e/system/deleted.spec.ts", "false", "all", ""),
-    ("frontend/src/finance/FinancePage.tsx", "true", "all", ""),
-    ("frontend/H5/shared/ui/charts/H5ReportTrend.css", "false", "all", ""),
-    ("frontend/src/shared/ui/charts/ReportTrendChart.tsx", "false", "all", ""),
-    ("frontend/src/shared/ui/charts/ReportTrendControls.tsx", "false", "all", ""),
-    ("frontend/src/shared/ui/charts/ReportTrendEmpty.tsx", "false", "all", ""),
-    ("frontend/src/shared/ui/charts/DesktopTrendChart.css", "false", "all", ""),
-    ("frontend/src/shared/ui/charts/ReportTrendChart.css", "false", "all", ""),
-    (
-        "frontend/src/operations/reports/daily/DailyTrendChart.tsx", "false", "selected",
-        "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,"
-        "tests/e2e/operations/report-trend-details.spec.ts",
-    ),
-    (
-        "frontend/src/operations/reports/profit/ProfitTrendChart.tsx", "false", "selected",
-        "tests/e2e/operations/report-trend-details.spec.ts,tests/e2e/operations/analysis-details.spec.ts",
-    ),
-    (
-        "frontend/src/operations/reports/charts/BuyerTrendChart.tsx", "false", "selected",
-        "tests/e2e/operations/report-trend-details.spec.ts",
-    ),
-    (
-        "frontend/src/operations/reports/charts/CycleTrendChart.tsx", "false", "selected",
-        "tests/e2e/operations/report-trend-details.spec.ts",
-    ),
-    (
-        "frontend/src/operations/reports/charts/LossTrendChart.tsx", "false", "selected",
-        "tests/e2e/system/visual.spec.ts,tests/e2e/system/navigation-leaves.spec.ts,"
-        "tests/e2e/operations/report-trend-details.spec.ts",
-    ),
-    (
-        "frontend/src/operations/reports/charts/MonthlyAmountTrend.tsx", "false", "selected",
-        "tests/e2e/operations/report-trend-details.spec.ts,tests/e2e/operations/analysis-details.spec.ts",
-    ),
-    (
-        "frontend/src/operations/reports/profit/MonthlyCashflowChart.tsx", "false", "selected",
-        "tests/e2e/operations/report-trend-details.spec.ts,tests/e2e/operations/analysis-details.spec.ts",
-    ),
-    (
-        "frontend/src/finance/overview/AvailableBalanceTrend.tsx", "false", "selected",
-        "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/transfer-and-installment.spec.ts,"
-        "tests/e2e/finance/fund-actions.spec.ts",
-    ),
+    )),
+    *((path, "false", "all", "") for path in (
+        "../tests/e2e/system/smoke.spec.ts",
+        "backend/requirements-dev.lock.txt",
+        "frontend/H5/shared/ui/charts/H5ReportTrend.css",
+        "frontend/src/shared/ui/charts/DesktopTrendChart.css",
+        "frontend/src/shared/ui/charts/ReportTrendChart.css",
+        "frontend/src/shared/ui/charts/ReportTrendChart.tsx",
+        "frontend/src/shared/ui/charts/ReportTrendControls.tsx",
+        "frontend/src/shared/ui/charts/ReportTrendEmpty.tsx",
+        "frontend/src/workbench/unmapped.tsx,frontend/src/workbench/WorkbenchPage.tsx",
+        "tests/e2e/support/api-stub.ts",
+        "tests/e2e/support/deleted.ts",
+        "tests/e2e/system/deleted.spec.ts",
+    )),
+    *((path, "false", "selected", _IMPORT_SPEC) for path in (
+        "tests/e2e/settings/order-import.spec.ts",
+        "tests/e2e/support/import-workbook.ts",
+        "tests/e2e/support/modal-workflows.ts",
+    )),
+    *((path, "false", "selected", f"{_SMOKE_SPEC},tests/e2e/cross/business-write.spec.ts") for path in (
+        "tests/e2e/support/ui-mock.ts,tests/fixtures/shared/ui/business.json",
+    )),
+    *((path, "true", "all", "") for path in (
+        "frontend/src/finance/FinancePage.tsx",
+    )),
 ])
 def test_ci_selects_changed_e2e_specs(paths, full, mode, expected):
     script = REPO / "scripts/ops/e2e_test_scope.py"
@@ -668,14 +527,15 @@ def test_ci_selects_changed_e2e_specs(paths, full, mode, expected):
 def test_customer_api_scope_keeps_cross_domain_consumers_and_unknown_fallback():
     import runpy
     select = runpy.run_path(str(REPO / "scripts/ops/e2e_test_scope.py"))["select"]
+    files = {p.relative_to(REPO).as_posix() for p in (REPO / "tests/e2e").rglob("*.spec.ts")}
+    assert files == set(_CORE_SPECS.split(","))
     for name in ("customers.api", "counterparties.api", "partyRequests", "leads.api"):
         path = f"frontend/src/shared/api/{name}.ts"
         mode, specs = select([path], False)
         assert mode == "selected"
-        assert {"tests/e2e/customers/customer-followup.spec.ts", "tests/e2e/customers/wechat-association.spec.ts",
-                "tests/e2e/settings/auth/role-permissions.spec.ts", "tests/e2e/cross/business-write.spec.ts"} <= set(specs)
+        assert set(_ORDER_SPECS.split(",")) <= set(specs)
         if name != "leads.api":
-            assert "tests/e2e/finance/fund-actions.spec.ts" in specs
+            assert set(_FINANCE_SPECS.split(",")) | {_IMPORT_SPEC} <= set(specs)
         assert select([path, "frontend/src/shared/api/client.ts"], False) == ("all", [])
         assert select([path], True) == ("all", [])
 

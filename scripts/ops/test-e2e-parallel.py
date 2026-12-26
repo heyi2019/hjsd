@@ -18,49 +18,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 FRONTEND = ROOT / "frontend"
 
-# 取自 核心链路精简后的完整浏览器报告，按规格累计用例执行秒数。
+# 取自核心用例的完整 Chromium 实跑报告，按规格累计耗时并向上取整到秒。
 # 跳过的规格保留基础估算，新规格也一律纳入分片。
 DEFAULT_SPEC_SECONDS = 15
 SPEC_SECONDS = {
-    "finance/fund-actions.spec.ts": 78,
-    "cross/finance-write-ui.spec.ts": 77,
-    "cross/business-write.spec.ts": 77,
-    "cross/upgrade-integration.spec.ts": 64,
-    "business/order-resale.spec.ts": 52,
-    "finance/transfer-and-installment.spec.ts": 33,
-    "cross/h5-modal-select.spec.ts": 26,
-    "settings/order-import.spec.ts": 7,
-    "settings/organization-access.spec.ts": 9,
-    "settings/list-columns.spec.ts": 4,
-    "settings/form-fields.spec.ts": 5,
-    "cross/inventory-rebate-nest.spec.ts": 22,
-    "cross/orders-lifecycle.spec.ts": 20,
-    "business/profit-allocation-access.spec.ts": 19,
-    "settings/auth/role-permissions.spec.ts": 18,
-    "operations/analysis-details.spec.ts": 14,
-    "cross/modal-workflows.spec.ts": 13,
-    "system/visual.spec.ts": 13,
-    "system/navigation-leaves.spec.ts": 11,
-    "workbench/weibo-publisher.spec.ts": 10,
-    "settings/audit-recovery.spec.ts": 8,
-    "operations/report-trend-details.spec.ts": 8,
-    "customers/wechat-association.spec.ts": 8,
-    "system/fallback.spec.ts": 6,
-    "business/modal-footer.spec.ts": 6,
-    "workbench/weibo-erp.spec.ts": 6,
-    "customers/customer-followup.spec.ts": 6,
-    "workbench/modal-messages.spec.ts": 5,
-    "workbench/merchant-collection.spec.ts": 5,
-    "system/smoke.spec.ts": 4,
-    "workbench/weibo-workbench.spec.ts": 3,
-    "cross/integration.spec.ts": 3,
-    "settings/profit-start-date.spec.ts": 3,
-    "operations/investment.spec.ts": 3,
-    "business/ledger-entry-scope.spec.ts": 2,
-    "workbench/weibo-entry.spec.ts": 1,
+    "cross/finance-write-ui.spec.ts": 58,
+    "cross/business-write.spec.ts": 22,
+    "finance/transfer-and-installment.spec.ts": 21,
+    "settings/order-import.spec.ts": 4,
+    "cross/orders-lifecycle.spec.ts": 4,
+    "system/smoke.spec.ts": 1,
     "settings/auth/role-switch.spec.ts": 1,
     "settings/auth/auth-login.spec.ts": 1,
-    "workbench/weibo-chrome-reader.spec.ts": 1,
 }
 
 

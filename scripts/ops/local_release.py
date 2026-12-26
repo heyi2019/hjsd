@@ -602,7 +602,7 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
     ui_specs = ['tests/e2e/system/smoke.spec.ts'] if impact.PROFILE in layout.get('consumers', []) else []
     for consumer in ui_scope['consumers']:
         if consumer == 'frontend/H5/app/MyPage.tsx':
-            ui_specs.extend((*module.AUTH_SPECS, module.NAVIGATION_SPEC, module.VISUAL_SPEC))
+            ui_specs.extend((*module.AUTH_SPECS, module.SMOKE_SPEC))
             continue
         consumer_mode, specs = module.select([consumer], False)
         if consumer_mode != 'selected' or not specs:
@@ -620,14 +620,14 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
     customer_search = {'backend/app/customers/shared/list_filters.py', 'frontend/src/customers/shared/CustomerListSearch.tsx',
                        'frontend/src/customers/leads/useLeadCustomerSearch.ts'}
     if customer_search.intersection(material):
-        e2e_paths.append('tests/e2e/customers/wechat-association.spec.ts')
+        e2e_paths.extend(module.TRADE_SPECS)
     if any(impact.import_source(path) for path in scoped):
         e2e_paths = list(dict.fromkeys([*e2e_paths, *impact.IMPORT_SPECS]))
     if e2e_mode == 'all':
         return fallback('浏览器测试影响范围无法收窄')
     if cosmetic:
         severity = 'P3'
-        extra = (module.VISUAL_SPEC,)
+        extra = (module.SMOKE_SPEC,)
     elif any(path not in proof_ui and path not in finance_paths and path.startswith(('frontend/src/finance/', 'frontend/H5/finance/',
                               'frontend/src/business/shared/operations/', 'frontend/H5/business/shared/operations/',
                               'frontend/src/business/shared/sale/', 'frontend/src/business/shared/rebate/',
@@ -750,7 +750,7 @@ def resume_evidence(report: Path, log: Path, commit: str, version: str, producti
     if paths is None:
         raise ValueError('无法确认复用提交至候选的完整差异')
     harmless = {'scripts/ops/local_release.py', 'tests/backend/unit/system/release/test_release_local_contract.py',
-                'frontend/H5/operations/reports/H5Reports.css', 'docs/发布流程.md', 'docs/测试流程.md', 'docs/testing/测试规范.md',
+                'docs/发布流程.md', 'docs/测试流程.md', 'docs/testing/测试规范.md',
                 'docs/testing/测试用例库.csv', 'docs/testing/测试用例库.md'}
     if "backend_image" in production:
         harmless = {"docs/testing/测试用例库.csv", "docs/testing/测试用例库.md", "docs/testing/测试场景映射.csv"}
@@ -759,8 +759,6 @@ def resume_evidence(report: Path, log: Path, commit: str, version: str, producti
     if any(p.startswith('tests/e2e/') and not p.endswith('.spec.ts') for p in paths):
         raise ValueError('浏览器测试公共代码变更不能复用失败阶段')
     e2e_paths = {p for p in paths if p.startswith('tests/e2e/') and p.endswith('.spec.ts')}
-    if 'frontend/H5/operations/reports/H5Reports.css' in paths:
-        e2e_paths.add('tests/e2e/system/visual.spec.ts')
     merged = re.search(r'^Running (\d+) tests using \d+ workers\s*$', log_text, re.M)
     if not merged:
         raise ValueError('浏览器全量报告不完整')
@@ -769,31 +767,20 @@ def resume_evidence(report: Path, log: Path, commit: str, version: str, producti
     if bool(failures) != (browser_status == ['失败']):
         raise ValueError('浏览器失败清单与报告不一致')
     if failures:
-        before_results = summary[:failures[-1].start()]
         tail = summary[failures[-1].end():]
     else:
         footer = re.search(r'^\s*(?:\d+ skipped|\d+ passed\b)', summary, re.M)
         if not footer:
             raise ValueError('浏览器通过清单缺失')
-        before_results, tail = summary[:footer.start()], summary[footer.start():]
+        tail = summary[footer.start():]
     failed_count = int(failures[-1].group(1)) if failures else 0
     configured_skips = re.search(r'^\s*(\d+) skipped\s*$', tail, re.M)
-    skip_count = int(configured_skips.group(1)) if configured_skips else 0
-    if skip_count:
-        skip_rows = re.findall(r'^ +\- +(\d+) \[chromium\] › \../tests/e2e/([^ :]+\.spec\.ts):(\d+):\d+ › ', before_results, re.M)
-        gui_spec = 'customers/wechat-association.spec.ts'
-        gui_lines = git('show', f'{previous}:tests/e2e/{gui_spec}').splitlines()
-        gui_guard = 'test.skip(process.platform !== "darwin" || process.env.ERP_E2E_MAC_GUI !== "1",'
-        if (len({index for index, _, _ in skip_rows}) != skip_count
-                or len({(path, line) for _, path, line in skip_rows}) != skip_count
-                or len(skip_rows) != skip_count
-                or any(path != gui_spec or int(line) >= len(gui_lines)
-                       or not gui_lines[int(line)].strip().startswith(gui_guard) for _, path, line in skip_rows)):
-            raise ValueError('浏览器跳过用例缺少已声明的运行条件')
+    if configured_skips and int(configured_skips.group(1)):
+        raise ValueError('核心浏览器用例不允许跳过')
     skipped = re.search(r'^\s*(\d+) did not run\s*$', tail, re.M)
     passed = re.search(r'^\s*(\d+) passed\b', tail, re.M)
     failure_paths = re.findall(r'\[chromium\] › \.\./tests/e2e/([^ :]+\.spec\.ts):\d+:\d+', tail[:passed.start()] if passed else '')
-    if not passed or len(failure_paths) != failed_count or int(passed.group(1)) + len(failure_paths) + skip_count + (int(skipped.group(1)) if skipped else 0) != int(merged.group(1)):
+    if not passed or len(failure_paths) != failed_count or int(passed.group(1)) + len(failure_paths) + (int(skipped.group(1)) if skipped else 0) != int(merged.group(1)):
         raise ValueError('浏览器测试数量或失败清单不一致')
     e2e_paths.update('tests/e2e/' + p for p in failure_paths)
     # 有未运行用例时，重跑其所属完整分片，避免误把未执行视为通过。
@@ -818,7 +805,7 @@ def resume_evidence(report: Path, log: Path, commit: str, version: str, producti
         if not found_shard:
             raise ValueError('未运行测试所属分片无法确认')
     # 未变更规格可精确到声明行。参数化用例同一行的所有场景一起重跑。
-    if failed_count and not skipped and not skip_count and "backend_image" in production:
+    if failed_count and not skipped and "backend_image" in production:
         locations = re.findall(r'\[chromium\] › \.\./tests/e2e/([^ :]+\.spec\.ts):(\d+):\d+', tail[:passed.start()])
         if len(locations) == failed_count and not paths and all(int(line) > 0 for _, line in locations):
             e2e_paths = {f"tests/e2e/{path}:{line}" for path, line in locations}

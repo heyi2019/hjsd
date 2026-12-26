@@ -286,7 +286,7 @@ mock 注册了却没命中被测模块，测试改用真实现照常通过，保
 | ~~后端测试扁平存放，没有分层~~ | **已解决**：`unit/integration` × 区域两层（2026-11-04），`test_manifest_parity.py` 守着分布 |
 | ~~前端测试散在包内 `src/` 与 `frontend/tests/`~~ | **已解决**：当前前端测试文件全部迁入 `tests/frontend/{unit,module}/<区域>/`；包内扫描为空的断言在 `manifest-parity.test.ts` |
 | ~~`vi.mock` 用相对路径，测试文件搬迁后静默失效~~ | **已解决**：`@`/`@fixtures` 别名 + `mock-specifier.test.ts`，74 处存量已清零（基线为空） |
-| ~~E2E 规格散在包内 `frontend/e2e/`~~ | **已解决**：规格统一迁入 `tests/e2e/<区域>/`，快照目录随 `visual.spec.ts` 走 |
+| ~~E2E 规格散在包内 `frontend/e2e/`~~ | **已解决**：规格统一迁入 `tests/e2e/<区域>/` |
 | ~~前端测试只能整层跑，改一个板块要跑全部~~ | **已解决**：`test:panel <区域>` 与 `test:changed`（按 git 变更推断区域） |
 | `results.jsonl` 只增不减，日增约 14 MB | **已解决**：`scripts/trim_test_results.py` 覆盖保持式裁剪，14.61 MB / 102 run → **3.82 MB / 24 run**，被裁行归档进 `docs/archive/test-results/local/`（Git 忽略）。裁剪后报告「未执行 0 / FAIL 0」与裁剪前逐项一致 |
 | 后端 `integration` 与 `unit` 的判定仍是「文件内 db 用例多数派」 | **已知取舍**：35 个混层文件（31%），极端如 `test_orders_contract.py` 105 集成 + 1 单元被整体归入 integration。代价是 57 条快用例跟进集成通道；未拆文件，因为拆文件会改 nodeid 与用例编号 |
@@ -318,7 +318,7 @@ mock 注册了却没命中被测模块，测试改用真实现照常通过，保
 
 **环境**：`npm run test:e2e` 每次创建独立临时 E2E 库，初始化表和测试数据；成功后删除，失败或中断后保留至少 24 小时，下次 E2E 启动时清理过期且没有连接的已标记库。**绝不触碰** `heijin_erp_dev` / `heijin_erp_test` / ECS 生产库 `heijin_erp`。E2E 按需本地运行。
 
-**快照**：`visual.spec.ts-snapshots/` 必须与 spec 同目录整目录搬迁，快照按 spec 路径定位，spec 动而快照留原地会导致 `visual.spec.ts` 全部失败。
+**核心范围**　当前仅保留 `@core` 场景。全量清单与核心清单应一致，按变更选测时只在这些规格中选择。用例实际数量以 Playwright 收集为准。
 
 **承诺对齐**：新增 spec 时在文件头声明承诺 ID，并在 `docs/testing/测试元数据台账.csv` 更新对应 `PROMISE` 记录的 E2E 证据。
 
@@ -337,18 +337,18 @@ mock 注册了却没命中被测模块，测试改用真实现照常通过，保
 
 ## 8. FE 手工用例 ↔ 自动化映射
 
-`FE-*` 是 `docs/testing/测试用例库.md` 中前端手工用例的稳定编号。现役用例沿用原编号，已下线场景的编号保留供历史追溯。下表是按业务范围整理的自动化入口，逐用例对应关系以统一用例库为准，执行结果另查测试记录。各资产的执行入口见第 5 节，生成物登记见 `docs/README.md` 3.2。现行视觉基线与 Playwright 规格同目录，历史 UX 审计证据见[文档归档](../docs/archive/README.md)。
+`FE-*` 是 `docs/testing/测试用例库.md` 中前端手工用例的稳定编号。现役用例沿用原编号，已下线场景的编号保留供历史追溯。下表是按业务范围整理的自动化入口，逐用例对应关系以统一用例库为准，执行结果另查测试记录。各资产的执行入口见第 5 节，生成物登记见 `docs/README.md` 3.2。历史 UX 审计证据见[文档归档](../docs/archive/README.md)。
 
 | 用例范围 | 业务范围 | Vitest 归属（`tests/frontend/module/`） | Playwright 归属（`tests/e2e/`） | 覆盖判断 |
 |---|---|---|---|---|
-| FE-001 ~ FE-007 | 登录态、导航、首次加载、空态、弹窗基础行为 | `workbench/`、`shared/`、`system/` | `system/smoke.spec.ts`、`system/navigation-leaves.spec.ts`、`system/fallback.spec.ts`、`system/visual.spec.ts` | 模块自动化已有；异常路径仍以手工为主 |
-| FE-008 ~ FE-024 | 回收/提号/代挂建单、字段校验、费用、图片、库存 | `business/`、`shared/` | `cross/business-write.spec.ts`、`cross/integration.spec.ts` | 建单主路径已有；下拉、图片、重复提交需补逐用例关联 |
-| FE-025 ~ FE-037 | 售出、分期、寄售、返点、取消和重复操作 | `business/`、`finance/` | `cross/business-write.spec.ts`、`cross/finance-write-ui.spec.ts`、`cross/integration.spec.ts` | 业务模块已有；终态与跨页面一致性需补专项功能用例 |
+| FE-001 ~ FE-007 | 登录态、导航、首次加载、空态、弹窗基础行为 | `workbench/`、`shared/`、`system/` | `system/smoke.spec.ts` | 模块自动化已有；异常路径仍以手工为主 |
+| FE-008 ~ FE-024 | 回收/提号/代挂建单、字段校验、费用、图片、库存 | `business/`、`shared/` | `cross/business-write.spec.ts` | 建单主路径已有；下拉、图片、重复提交需补逐用例关联 |
+| FE-025 ~ FE-037 | 售出、分期、寄售、返点、取消和重复操作 | `business/`、`finance/` | `cross/business-write.spec.ts`、`cross/finance-write-ui.spec.ts` | 业务模块已有；终态与跨页面一致性需补专项功能用例 |
 | FE-038 ~ FE-047 | 客户、合作方、用户、团队、密码和权限 | `customers/`、`settings/`、`system/` | `settings/auth/auth-login.spec.ts`、`settings/auth/role-switch.spec.ts` | 客户 CRUD 由后端集成测试覆盖；格式校验、重复编码和异常反馈需补关联 |
-| FE-048 ~ FE-056 | 资金划转、冲销、报表、导出和审计 | `finance/`、`operations/`、`system/` | `cross/finance-write-ui.spec.ts`、`finance/transfer-and-installment.spec.ts`、`cross/integration.spec.ts` | 模块自动化已有；导出反馈和报表口径需补专项场景 |
-| FE-057 ~ FE-073 | 自定义字段、列配置、游戏渠道、资金池、导入、视觉 | `settings/`、`operations/`、`workbench/` | `system/visual.spec.ts`、`cross/integration.spec.ts` | 配置与视觉已有；导入异常和下拉完整性需补逐用例关联 |
+| FE-048 ~ FE-056 | 资金划转、冲销、报表、导出和审计 | `finance/`、`operations/`、`system/` | `cross/finance-write-ui.spec.ts`、`finance/transfer-and-installment.spec.ts` | 模块自动化已有；导出反馈和报表口径需补专项场景 |
+| FE-057 ~ FE-073 | 自定义字段、列配置、游戏渠道、资金池、导入、视觉 | `settings/`、`operations/`、`workbench/` | `settings/order-import.spec.ts`、`cross/business-write.spec.ts` | 导入预检和撤回已覆盖，配置与视觉另行验收 |
 | FE-074 ~ FE-140 | 终态动作、附件、质量、需求、资金和权限扩展场景 | `business/`、`customers/`、`operations/`、`finance/`、`settings/` | `cross/finance-write-ui.spec.ts`、`finance/transfer-and-installment.spec.ts` | 组件级覆盖较多；组合流程与异常恢复以手工为主 |
-| FE-141 ~ FE-240 | 跨页面一致性、可访问性、超时、错误态、下拉和保存保护 | 各业务区域的 `.deep.test.tsx` / `.actions.test.tsx` / `.write.test.tsx` | `system/fallback.spec.ts`、`cross/integration.spec.ts`、`cross/upgrade-integration.spec.ts`、`system/visual.spec.ts` | 主要来自手工探索发现，自动化映射与稳定复现仍不足 |
+| FE-141 ~ FE-240 | 跨页面一致性、可访问性、超时、错误态、下拉和保存保护 | 各业务区域的 `.deep.test.tsx` / `.actions.test.tsx` / `.write.test.tsx` | `cross/orders-lifecycle.spec.ts` | 覆盖手机与桌面查单，其余场景按影响另测 |
 
 ### 8.1 补映射规则
 

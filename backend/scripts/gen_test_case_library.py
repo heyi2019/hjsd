@@ -286,21 +286,13 @@ def clean_doc(doc: str | None) -> str:
     return d
 
 
-WEIBO_PANEL = "tests/e2e/workbench/weibo-publisher.spec.ts"
-WEIBO_READER = "tests/e2e/workbench/weibo-chrome-reader.spec.ts"
-
-
 def extract_method(test_type: str, relpath: str, body: str, func_id: str) -> str:
     if test_type == "UT":
         isolate = "无 DB/纯函数"
     elif test_type == "E2E" and logic.has_e2e_tag(body, "@mock-ui"):
         isolate = "真实浏览器 + 固定界面样例，拦截 API，不访问数据库"
-    elif test_type == "E2E" and relpath != WEIBO_PANEL and "LOCAL_MODULE_E2E" in body:
+    elif test_type == "E2E" and "LOCAL_MODULE_E2E" in body:
         isolate = "隔离 Chromium 加载本机业务模块，阻断外网；不访问平台、不发布微博"
-    elif relpath == WEIBO_PANEL:
-        isolate = "本机 Chromium 加载面板业务脚本，模拟宿主、平台页面和回执，不登录或实际发布"
-    elif relpath == WEIBO_READER:
-        isolate = "临时 Chromium 用户目录加载扩展，拦截外站请求，不实际发帖"
     elif test_type == "E2E":
         isolate = "真实浏览器(chromium)+独立临时 E2E 库（成功清理，失败保留供排查）"
     elif is_frontend_test(relpath):
@@ -313,7 +305,7 @@ def extract_method(test_type: str, relpath: str, body: str, func_id: str) -> str
         if m:
             main_op = fmt(m)
             break
-    if test_type == "E2E" and relpath != WEIBO_PANEL and "LOCAL_MODULE_E2E" in body and main_op == "—":
+    if test_type == "E2E" and "LOCAL_MODULE_E2E" in body and main_op == "—":
         main_op = "浏览器内直接调用本机业务模块"
     elif test_type == "E2E" and main_op == "—":
         # E2E 的主操作是「页面操作」而非函数调用，用规格文件名标识更实在
@@ -488,10 +480,8 @@ def extract_criteria(doc: str | None, body: str, *, frontend: bool = False) -> t
 def extract_precond(relpath: str, body: str) -> str:
     if relpath.startswith("tests/e2e/") and logic.has_e2e_tag(body, "@mock-ui"):
         return "安装 Playwright Chromium，frontend 下执行 npm run test:e2e:mock，无需后端和数据库"
-    if relpath != WEIBO_PANEL and relpath.startswith("tests/e2e/") and "LOCAL_MODULE_E2E" in body:
+    if relpath.startswith("tests/e2e/") and "LOCAL_MODULE_E2E" in body:
         return "安装 Playwright Chromium；E2E 入口创建临时库，本用例仅使用本机模块和隔离浏览器"
-    if relpath in {WEIBO_PANEL, WEIBO_READER}:
-        return "安装 Playwright Chromium，使用模拟商户后台、商品详情、模型响应和微博页面，无需账号或数据库"
     if relpath.startswith("tests/e2e/"):
         return ("vite build+preview(5181) + uvicorn(8124) + PostgreSQL 每轮独立临时库"
                 "（自动建表和播种，成功后清理，失败时保留供排查）")
@@ -644,7 +634,7 @@ def main() -> None:
         for tname, doc, body in scan_ts(full, exclude_methods=E2E_STRUCTURAL):
             helper, delegated = logic.workflow_body(source, body, _skip_balanced)
             scenario = _stage("E2E", func, rel, tname, doc, body, primary, related, "", delegated)
-            logic.assign_workflow(scenario, body, helper, delegated, _criteria_from_expect)
+            logic.assign_workflow(scenario, helper, delegated, _criteria_from_expect)
             cases.append(scenario)
 
     expected_migrations = _check_published_classifications(cases)
@@ -779,7 +769,7 @@ def _stage(ttype, func, rel, tname, doc, body, primary, related, flow, delegated
         "合格标准": criteria,
         # 合格标准只摘录部分断言，后续拒绝访问的校验同样影响优先级。
         "_review_key": case_review_key(tname, evidence),
-        "_critical_result": checks_critical_result(evidence, javascript=is_js, source=rel),
+        "_critical_result": checks_critical_result(evidence, javascript=is_js),
         "_denies_access": checks_access_denial(evidence, javascript=is_js),
         "自动化测试文件及函数": rel,
         "测试函数标识": tname,

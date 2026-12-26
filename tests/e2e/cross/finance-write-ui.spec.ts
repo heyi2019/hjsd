@@ -620,10 +620,11 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await expect(beforeMenu.getByRole("menuitem", { name: "分润配置" })).toBeDisabled();
   await beforeMenu.getByRole("menuitem", { name: "终止分期", exact: true }).click();
   const cancel = page.getByRole("dialog", { name: `取消 · ${installment.inst_no}` });
-  await cancel.getByRole("button", { name: "确认取消" }).click();
+  const submitCancel = cancel.getByRole("button", { name: /确认终止分期|确认退款/ });
+  await submitCancel.click();
   await expect(cancel.getByText(/请填写实际退款金额|请输入实际退款金额/).first()).toBeVisible();
   await cancel.getByLabel("实际退款金额").fill("50");
-  await cancel.getByRole("button", { name: "确认取消" }).click();
+  await submitCancel.click();
   await expect(cancel.locator(".ant-form-item-explain-error").filter({ hasText: "请选择退款账户" }).first()).toBeVisible();
   await cancel.getByLabel("退款账户").click();
   await page.getByTitle("利润荷包", { exact: true }).last().click();
@@ -635,7 +636,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await cancel.getByLabel("取消原因").fill("客户申请退款回库");
   await expect(cancel.getByLabel("取消原因")).toHaveValue("客户申请退款回库");
   const cancelled = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/order-cancel`) && r.request().method() === "POST");
-  await cancel.getByRole("button", { name: "确认取消" }).click();
+  await submitCancel.click();
   const cancelResponse = await cancelled;
   expect(cancelResponse.status()).toBe(200);
   expect(cancelResponse.request().postDataJSON().proof_images).toHaveLength(1);
@@ -731,9 +732,9 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await expect(monthly).toContainText(money(Number(previousMonth?.cost ?? 0) + 150));
   await expect(monthly).toContainText(money(Number(previousMonth?.net_profit ?? 0) + 200));
   await page.getByRole("tab", { name: "经营概况" }).click();
-  const soldCost = page.getByText("售出成本", { exact: true }).locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' ui-stat ')][1]");
+  const soldCost = page.getByRole("button", { name: /^售出成本/ }).first();
   await expect(soldCost).toContainText(money(Number(beforeDataCenter.sold_cost) + 100));
-  const saleProfit = page.getByText("订单利润", { exact: true }).locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' ui-stat ')][1]");
+  const saleProfit = page.getByRole("button", { name: /^订单利润/ }).first();
   await expect(saleProfit).toContainText(money(Number(beforeDataCenter.account_sale_profit) + 200));
 });
 
@@ -830,7 +831,7 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(account);
   const row = page.getByRole("row").filter({ has: page.getByText(account, { exact: true }) });
   await expect(row).toBeVisible();
-  const transit = page.getByText("在途成本", { exact: true }).locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' ui-stat ')][1]");
+  const transit = page.getByRole("button", { name: /^在途成本/ }).first();
   await expect(transit).toContainText("100.00");
   await row.getByRole("button", { name: "返点", exact: true }).click();
   const rebate = page.getByRole("dialog", { name: "登记返点" });

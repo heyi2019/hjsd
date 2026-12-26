@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from datetime import date
-import json
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import Integer, any_, cast, select
@@ -17,7 +16,7 @@ from app.domain.trade_models.order import Order
 from app.business.installments.queries.contracts import list_installments
 from app.settings.lists.services import configs, labels as list_labels
 from app.settings.lists.export import build_list_csv
-from app.settings.lists.export_values import detail_json, extra_field_value_labels, inject_custom_columns, readable_details, readable_value
+from app.settings.lists.export_values import extra_field_value_labels, inject_custom_columns, readable_details, readable_value, translate_details
 from app.settings.lists.scopes import UI_ONLY_KEYS
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, file_response
 from app.settings.lists.xlsx import new_workbook, write_sheet, xlsx_bytes
@@ -26,9 +25,8 @@ from app.shared.games.game_references import game_reference_labels
 from app.shared.scope import owner_scope_filter
 from ._access import read_access
 from ._filters import installment_filters
-from .operation_details import populate_operation_details
 from .operation_access import without_mirrored_fields
-from .responses import installment_outputs
+from .responses import installment_details
 
 INSTALLMENT_DETAIL_EXPORT_COLUMNS = [
     ("installment_note", "备注", True),
@@ -60,9 +58,10 @@ def export_installments_csv(
         user=_user,
     )
     is_workbook = request.url.path.endswith(".xlsx")
-    outputs = installment_outputs(db, items, include_details=True, user=_user)
-    populate_operation_details(db, outputs, _user)
-    rows = [output.model_dump(mode="python") for output in outputs]
+    outputs = installment_details(db, items, _user)
+    # 主表不展开子表，期次、处置和动作仅在各自的导出路径序列化。
+    nested = {"order", "schedules", "dispositions", "operation_operators", "available_actions", "next_payment"}
+    rows = [output.model_dump(mode="python", exclude=nested) for output in outputs]
     value_labels = list_labels.get_value_labels(db, "INSTALLMENT")
     extra_labels = extra_field_value_labels(value_labels)
     games, _channels = game_reference_labels(db)
@@ -77,13 +76,13 @@ def export_installments_csv(
         }.get(order.order_type, order.order_type)
         row["product"] = " / ".join(filter(None, (games.get(order.account_game_type, order.account_game_type), order.account_game_account))) or "-"
         row["party"] = order.party_name or "-"
-        row["receivable"] = output.total_receivable
+        row["receivable"] = row["total_receivable"]
         row["bad_debt"] = output.bad_debt_amount
         row["status"] = ("待确认结清" if output.display_status == "RECOVERY_PENDING"
                          else contract_status.get(output.display_status, output.display_status))
         # 列表列注册表里「剩余」的列 key 是 remaining，而响应字段是 remaining_receivable；
         # 直接读取输出模型的计算字段，保证导出与列表接口使用同一服务端口径。
-        row["remaining"] = output.remaining_receivable
+        row["remaining"] = row["remaining_receivable"]
         row["installment_note"] = row.get("note")
         row["installment_delivered_on"] = row.get("delivered_on")
         row["installment_first_due_on"] = row.get("first_due_on")
@@ -101,14 +100,14 @@ def export_installments_csv(
             if operation.historical_action and action in {"SETTLE", "CONFIRM_RECOVERY"}:
                 suffix = "（历史）"
             extras[f"{label} {operation.flow_no or index}{suffix}"] = operation.form_extra
-        row["installment_form_extra"] = detail_json({**(snapshot or {}), **extras}, extra_labels)
+        row["installment_form_extra"] = translate_details({**(snapshot or {}), **extras}, extra_labels)
         if not is_workbook:
-            row["installment_schedule"] = detail_json(
+            row["installment_schedule"] = translate_details(
                 [{**item.model_dump(mode="json", exclude={"display_status"}), "status": item.display_status,
                   "available_actions": []} for item in output.schedules],
                 value_labels,
             )
-            row["installment_dispositions"] = detail_json(
+            row["installment_dispositions"] = translate_details(
                 [item.model_dump(mode="json") for item in output.dispositions],
                 value_labels,
             )
@@ -118,7 +117,7 @@ def export_installments_csv(
         main_columns.extend(column for column in INSTALLMENT_DETAIL_EXPORT_COLUMNS[:-2] if column[0] != "installment_form_extra")
         supplement_rows = []
         for row in rows:
-            value = json.loads(row["installment_form_extra"])
+            value = row["installment_form_extra"]
             supplement_rows.extend({"inst_no": row["inst_no"], "category": "操作扩展字段", "field": field, "value": item} for field, item in readable_details(value))
         schedule_rows = [{"inst_no": output.inst_no, **schedule.model_dump(mode="python"), "status": schedule.display_status} for output in outputs for schedule in output.schedules]
         disposition_rows = [{"inst_no": output.inst_no, **disposition.model_dump(mode="python")} for output in outputs for disposition in output.dispositions]
@@ -146,7 +145,7 @@ def export_installments_csv(
     else:
         for row in rows:
             for key in ("installment_form_extra", "installment_schedule", "installment_dispositions"):
-                row[key] = readable_value(json.loads(row[key]))
+                row[key] = readable_value(row[key])
         content, meta = build_list_csv(db, "INSTALLMENT", rows, extra_columns=INSTALLMENT_DETAIL_EXPORT_COLUMNS, readable_values=True)
     record_audit(
         db,

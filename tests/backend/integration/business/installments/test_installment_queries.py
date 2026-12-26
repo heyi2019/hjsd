@@ -340,3 +340,22 @@ def test_adjustment_reuses_locked_plan(seeded_client, seeded_db, headers, action
     reads = [sql for (sql, _), n in queries.items() if "from installment_schedules " in " ".join(sql.lower().split())
              for _ in range(n)]
     assert len(reads) == 1 and "FOR UPDATE" in reads[0]
+
+
+def test_installment_details_reuse_receipts_and_legacy_periods(seeded_db, seeded_client, headers):
+    """列表复用已加载的期次和收款流水，保留历史期号与最近有效收款账户。"""
+    from app.shared.operation_operators import upsert_operation_operators
+
+    item = _contract(seeded_db, _order(seeded_db).id, down_payment="0")
+    _, period = inst_pay(seeded_db, item.id, pool_id=2, amount="20", paid_on=TODAY, period_no=1, actor="pytest")
+    upsert_operation_operators(seeded_db, entity_type="installment", entity_id=item.inst_no,
+                               operation_key=f"PAY:{period.id}", actor="pytest", operator_user_ids=[1])
+    seeded_db.flush()
+    with count_selects(seeded_db) as queries:
+        response = seeded_client.get("/api/installments", params={"order_id": item.order_id}, headers=headers)
+    assert response.status_code == 200, response.text
+    row, = response.json()["items"]
+    assert row["last_payment_pool_id"] == 2
+    assert [op["period_no"] for op in row["operation_operators"] if op["historical_summary"]] == [1]
+    reads = [" ".join(sql.lower().split()) for (sql, _), count in queries.items() for _ in range(count)]
+    assert [sum(f"from {table} " in sql for sql in reads) for table in ("installment_schedules", "cashflow")] == [1, 1]

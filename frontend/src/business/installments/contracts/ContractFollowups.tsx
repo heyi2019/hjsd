@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Collapse, Form, Input, Space, Typography } from "antd";
 import { isAxiosError } from "axios";
 import { installmentsApi } from "@/shared/api/installments.api";
@@ -42,7 +42,8 @@ function FollowupHistory({ contract, scope, expanded }: { contract: Installment;
   const [editor, setEditor] = useState<FollowupEditor | null>(null);
   const previousId = rows[0]?.id ?? null;
   const source = editor?.source;
-  const latestSource = source && rows.find(row => row.id === source.id);
+  const rowsById = useMemo(() => new Map(rows.map(row => [row.id, row])), [rows]);
+  const latestSource = source && rowsById.get(source.id);
   const invalidSource = source && latestSource?.fulfillment?.status !== "已失约";
   const amountChanged = source && !invalidSource && source.fulfillment?.remaining !== latestSource?.fulfillment?.remaining;
   const ready = expanded && loaded && !loading && !error;
@@ -123,7 +124,7 @@ function FollowupHistory({ contract, scope, expanded }: { contract: Installment;
       <div className="contract-followups__note">{row.note}</div>
       {buildFormExtraDisplay(row.form_extra, Object.values(config)).map(field =>
         <div key={field.key}>{field.label} {formatExtraDisplayValue(field.value, config[field.key]?.options)}</div>)}
-      {row.rescheduled_from && <div>由 {rows.find(previous => previous.id === row.rescheduled_from)?.promised_on} 的失约承诺转入</div>}
+      {row.rescheduled_from && <div>由 {rowsById.get(row.rescheduled_from)?.promised_on} 的失约承诺转入</div>}
       {row.promised_on && <div>承诺 {row.promised_on} 还款 <MoneyText yuan value={row.promised_amount} /></div>}
       {row.fulfillment && <div className="contract-followups__progress">
         <StatusTag status={row.fulfillment.status} label={row.fulfillment.status === "已重新约期" ? "已失约 · 已重新约期" : row.fulfillment.status}

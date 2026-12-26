@@ -90,6 +90,15 @@ def fulfillment(db, contracts, history, today: date):
                     if row.after_json.get("rescheduled_from")}
     credited = defaultdict(lambda: Decimal("0.00"))
     late = set()
+    # 限额只会减少，已抵满的队首不会再参与分配。保留完整历史供最终状态展示。
+    # 仅因时间或重新约期跳过的记录不能丢弃，后续可能补录更早的回款。
+    pending_promises = {key: deque(rows) for key, rows in promises.items()}
+
+    def outstanding_rows(item_id):
+        rows = pending_promises[item_id]
+        while rows and credited[rows[0].id] >= limits[rows[0].id]:
+            rows.popleft()
+        return rows
 
     def apply_waivers(item_id, before_event=None, before_time=None):
         pending = waivers[item_id]
@@ -101,7 +110,7 @@ def fulfillment(db, contracts, history, today: date):
                 break
             pending.popleft()
             balances[item_id] -= amount
-            _cap_collectible(promises[item_id], replacements, credited, limits, waiver_id, balances[item_id])
+            _cap_collectible(outstanding_rows(item_id), replacements, credited, limits, waiver_id, balances[item_id])
 
     for flow in receipts:
         contract = targets[flow.source_id]
@@ -111,7 +120,7 @@ def fulfillment(db, contracts, history, today: date):
         apply_waivers(contract.id, event_id, flow.created_at)
         available = to_money(flow.amount)
         balances[contract.id] -= available
-        for row in promises[contract.id]:
+        for row in outstanding_rows(contract.id):
             if available <= 0 or (event_id is not None and row.id >= event_id):
                 break
             if flow.occurred_on < row.occurred_at.date() or (event_id is None and flow.created_at <= row.occurred_at):
@@ -129,7 +138,7 @@ def fulfillment(db, contracts, history, today: date):
                     late.add(row.id)
         # 早于承诺的收款不算履约，但会减少登记当时尚能催收的金额。
         if available > 0:
-            _cap_collectible(promises[contract.id], replacements, credited, limits,
+            _cap_collectible(outstanding_rows(contract.id), replacements, credited, limits,
                              event_id, balances[contract.id], flow.created_at)
     result = {}
     for item in targets.values():

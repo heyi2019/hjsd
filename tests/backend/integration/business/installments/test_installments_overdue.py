@@ -82,7 +82,7 @@ class TestMarkOverdue:
             seeded_db, contract.id, pool_id=1, amount=Decimal("100"), paid_on=today, period_no=1, actor="pytest",
         )
         assert schedule.status == ScheduleStatus.OVERDUE.value
-        summary, = installment_outputs(seeded_db, [contract], include_details=True)
+        summary, = installment_outputs(seeded_db, [contract])
         assert (summary.overdue_days, summary.overdue_remaining) == (5, Decimal("200.00"))
         assert contract.status == InstallmentStatus.OVERDUE.value
         _, schedule = inst_pay(
@@ -99,7 +99,7 @@ class TestMarkOverdue:
             first_due_on=today - timedelta(days=45),
         )
         _legacy_overdue(seeded_db, contract, 1, 2)
-        summary, = installment_outputs(seeded_db, [contract], include_details=True)
+        summary, = installment_outputs(seeded_db, [contract])
         assert (summary.overdue_days, summary.overdue_remaining) == (45, Decimal("600.00"))
         first = inst_extend(
             seeded_db, contract.id, period_no=1, new_due_on=today - timedelta(days=10),
@@ -114,7 +114,7 @@ class TestMarkOverdue:
         assert contract.status == InstallmentStatus.OVERDUE.value
         assert extended.status == ScheduleStatus.PENDING.value
         assert extended.due_on == today + timedelta(days=7)
-        summary, = installment_outputs(seeded_db, [contract], include_details=True)
+        summary, = installment_outputs(seeded_db, [contract])
         assert summary.overdue_days == (today - summary.next_payment.due_on).days
         assert summary.overdue_remaining == Decimal("300.00")
         inst_extend(
@@ -122,7 +122,7 @@ class TestMarkOverdue:
             actor="pytest", reason="二期展期",
         )
         assert contract.status == InstallmentStatus.PENDING.value
-        summary, = installment_outputs(seeded_db, [contract], include_details=True)
+        summary, = installment_outputs(seeded_db, [contract])
         assert summary.overdue_days is summary.overdue_remaining is None
 
     def test_waiving_last_overdue_period_restores_unpaid_contract(self, seeded_db):
@@ -153,7 +153,7 @@ class TestMarkOverdue:
         contract.status = InstallmentStatus.CANCELLED.value
         seeded_db.flush()
 
-        summary, = installment_outputs(seeded_db, [contract], include_details=True)
+        summary, = installment_outputs(seeded_db, [contract])
         assert not summary.is_overdue and summary.display_status == "CANCELLED"
         schedules = seeded_db.scalars(
             select(InstallmentSchedule).where(
@@ -173,7 +173,7 @@ class TestMarkOverdue:
             first_due_on=PAST,
         )
 
-        summary, = installment_outputs(seeded_db, [contract], include_details=True)
+        summary, = installment_outputs(seeded_db, [contract])
         assert summary.is_overdue and summary.display_status == "OVERDUE"
         assert contract.status == InstallmentStatus.PENDING.value
         paid, schedule = inst_pay(
@@ -237,7 +237,7 @@ class TestMarkOverdue:
             period_no=0,
             actor="pytest",
         )
-        summary, = installment_outputs(seeded_db, [contract], include_details=True)
+        summary, = installment_outputs(seeded_db, [contract])
         assert [row.period_no for row in summary.schedules if row.display_status == "OVERDUE"] == [1]
         assert seeded_db.scalar(select(AuditLog).where(
             AuditLog.action == AuditAction.INSTALLMENT_OVERDUE.value, AuditLog.entity_id == contract.inst_no,

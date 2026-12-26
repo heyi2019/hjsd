@@ -137,6 +137,7 @@ def populate_operation_details(db: Session, items: list[InstallmentOut], user: C
     receipt_pools = defaultdict(dict)
     receipts = defaultdict(list)
     contracts = {(item.inst_no, item.order_id): item for item in items}
+    latest_payment: dict[tuple[str, int], Cashflow] = {}
     for flow, pool_name, reversed_flow in db.execute(select(
         Cashflow, Pool.name, reversed_cashflow_condition(),
     ).join(Pool, Pool.id == Cashflow.pool_id).where(
@@ -145,7 +146,12 @@ def populate_operation_details(db: Session, items: list[InstallmentOut], user: C
     )):
         key = flow.flow_no if flow.category == "INSTALLMENT_PAYMENT" else "CANCEL"
         if key != "CANCEL":
-            receipt_pools[flow.source_id, flow.order_id][flow.flow_no] = flow.pool_id
+            identity = (flow.source_id, flow.order_id)
+            receipt_pools[identity][flow.flow_no] = flow.pool_id
+            # 在按权限过滤之前取登记顺序最新的有效收入，不能回退到更早的可见账户。
+            previous = latest_payment.get(identity)
+            if flow.direction == "IN" and not reversed_flow and (previous is None or flow.id > previous.id):
+                latest_payment[identity] = flow
         flows[flow.source_id, flow.order_id, key].append((flow, pool_name, reversed_flow))
         if not user.can_see_pool(flow.pool_id):
             contract = contracts.get((flow.source_id, flow.order_id))
@@ -161,6 +167,9 @@ def populate_operation_details(db: Session, items: list[InstallmentOut], user: C
         )):
             deliveries[order_id, day].append(note)
     for item in items:
+        latest = latest_payment.get((item.inst_no, item.order_id))
+        if latest is not None and user.can_see_pool(latest.pool_id):
+            item.last_payment_pool_id = latest.pool_id
         # 老数据可能只有期次汇总。逐笔展示可见流水，不猜期次、不沿用汇总操作人。
         recorded = {op.flow_no for op in item.operation_operators}
         for flow in receipts[item.inst_no, item.order_id]:

@@ -469,7 +469,7 @@ IT-B08-2101,cfbe560748721e0b404e,P2,批量查询与性能
 IT-B08-2102,88a277408265d7eb32a9,P2,筛选分页和排序、越界总数与重复查询
 IT-B08-2103,e286fb95d22542f62782,P1,业务状态、编辑保存、异常恢复、字段配置或操作可用性的主流程，不以控件名称代替资金断言；核对：test_payment_requires_fields_triggered_by_selected_pool
 IT-B08-2115,70b8a27830108ea93afb,P1,业务状态、编辑保存、异常恢复、字段配置或操作可用性的主流程，不以控件名称代替资金断言；核对：TestMarkOverdue::test_overdue_contract_can_default_without_manual_marking
-IT-B08-2121,63a05e39079d50562cc8,P1,分期合约与期次状态
+IT-B08-2121,d199450135ce50b96f9b,P1,分期合约与期次状态
 IT-B08-2140,e4fd072c3e7bf31864bb,P1,订单与分期流程
 IT-B08-2141,5373592891440fac4d2e,P2,加载体验与请求复用
 IT-B08-2143,cd6a2ffee2e1554593e1,P1,订单与分期流程

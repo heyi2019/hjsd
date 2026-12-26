@@ -1,25 +1,13 @@
-"""按合约批量读取期次、处置记录和最近的实收账户。"""
+"""按合约批量读取期次和处置记录。"""
 from __future__ import annotations
 
 from collections import defaultdict
 
 from sqlalchemy import Integer, any_, cast, select
-from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
-from app.business.shared.installment_payments import valid_payment_condition
-from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import InstallmentDisposition, InstallmentSchedule
-
-
-def last_payment_pools(session: Session, contract_numbers: list[str]) -> dict[str, int]:
-    """按登记顺序取各合约最近一笔实际分期收款账户，包含首付款。"""
-    if not contract_numbers:
-        return {}
-    rows = session.execute(select(Cashflow.source_id, Cashflow.pool_id).where(
-        valid_payment_condition(), Cashflow.source_id.in_(contract_numbers),
-    ).ext(distinct_on(Cashflow.source_id)).order_by(Cashflow.source_id, Cashflow.id.desc()))
-    return {number: pool_id for number, pool_id in rows}
 
 
 def list_installment_details(

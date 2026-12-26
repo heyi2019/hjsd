@@ -57,8 +57,8 @@ def extra_field_value_labels(value_labels: dict[str, dict[str, str]]) -> dict[st
     return result
 
 
-def detail_json(value: Any, value_labels: dict[str, dict[str, str]] | None = None) -> str:
-    """把详情完整保留为同一 CSV 单元格，并复用列表导出的字典翻译。
+def translate_details(value: Any, value_labels: dict[str, dict[str, str]] | None = None) -> Any:
+    """保留结构并翻译导出明细，供工作表和 CSV 共用。
 
     明细 JSON 中文化（2026-11-18）：
     - 字典键按 `DETAIL_KEY_LABELS` 翻中文，`DETAIL_PRUNED_KEYS` 里的系统内部字段剔除；
@@ -89,7 +89,12 @@ def detail_json(value: Any, value_labels: dict[str, dict[str, str]] | None = Non
             return item
         return item
 
-    translated = translate(value)
+    return translate(value)
+
+
+def detail_json(value: Any, value_labels: dict[str, dict[str, str]] | None = None) -> str:
+    """将翻译后的明细写入单个 CSV 单元格。"""
+    translated = translate_details(value, value_labels)
     # 顶层标量（如已翻成姓名的经办人列表）直接返回原文，不再包一层 JSON 引号
     if isinstance(translated, str):
         return translated

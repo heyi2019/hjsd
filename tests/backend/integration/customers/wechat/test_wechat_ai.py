@@ -432,7 +432,7 @@ def test_media_metadata_queries_do_not_load_binary_or_chat_body(seeded_client, s
 def test_analysis_uses_recognized_text_without_loading_media_binary(seeded_client, seeded_db, headers, monkeypatch):
     from sqlalchemy import event
     import app.customers.wechat.analysis.analysis_router as single
-    import app.customers.wechat.batch.batch_router as batch
+    import app.customers.wechat.batch.batch_execution as batch
     from app.domain.wechat_ai import WechatImage, WechatVoice
     body = {'account': 'analysis-metadata', 'conversation': 'chat', 'name': '合成客户', 'kind': 'PRIVATE', 'messages': [
         {'server_id': '1', 'sent_at': 100, 'sender': '客户', 'kind': 'voice', 'content': '[语音]'},

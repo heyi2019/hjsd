@@ -597,7 +597,7 @@ def test_sync_reports_confirmed_batches_when_later_upload_fails_and_can_retry(se
 
 
 def test_collector_auto_analysis_compact_round_trip_with_isolated_erp(seeded_client, headers, tmp_path, monkeypatch):
-    import app.customers.wechat.batch.batch_router as ai
+    import app.customers.wechat.batch.batch_execution as ai
     from desktop.customers.wechat_collector.analysis import run_batch_analysis
     from desktop.customers.wechat_collector.sync.drafts import DraftStore
     monkeypatch.setattr(ai, '_settings', lambda _db: ('synthetic', 'test'))

@@ -96,7 +96,7 @@ class AnalysisInputTests(unittest.TestCase):
         from sqlalchemy import create_engine
         from sqlalchemy.orm import Session
         from app.core.errors import Conflict
-        from app.customers.wechat.batch import batch_router as router
+        from app.customers.wechat.batch import batch_execution as execution
         from app.domain.options import OptionSet
         from app.domain.wechat import WechatConversation, WechatMessage
         from app.domain.wechat_ai import WechatAnalysis, WechatBatchAnalysis, WechatBatchAnalysisItem, WechatImage, WechatVoice
@@ -128,18 +128,18 @@ class AnalysisInputTests(unittest.TestCase):
                     'synthesize_analyses': lambda key, model, parts, **kwargs: calls.append('summary') or {'summary': '整体', 'evidence_ids': [1]},
                 }
                 for name, replacement in replacements.items():
-                    stack.enter_context(patch.object(router, name, replacement))
+                    stack.enter_context(patch.object(execution, name, replacement))
                 user = SimpleNamespace(id=1, username='test', is_admin=True, permissions=frozenset())
-                payload = router.BatchCreate(conversation_ids=[1])
-                task = router.create_batch(payload, db=db, user=user, idempotency_key='first', automatic=True)
+                payload = execution.BatchCreate(conversation_ids=[1])
+                task = execution.create_task(payload, db=db, user=user, idempotency_key='first', automatic=True)
                 task_id = task['id']
                 with self.assertRaises(Conflict) as conflict:
-                    router.create_batch(payload, db=db, user=user, idempotency_key='concurrent', automatic=True)
+                    execution.create_task(payload, db=db, user=user, idempotency_key='concurrent', automatic=True)
                 self.assertEqual(conflict.exception.details['task_id'], task_id)
                 self.assertEqual(calls, [])
                 for _ in range(2):
-                    router.process_batch(task_id, router.BatchProcess(), db=db, user=user, automatic=True)
-                result = router.create_batch(payload, db=db, user=user, idempotency_key='next', automatic=True)
+                    execution.process_task(task_id, execution.BatchProcess(), compact=False, db=db, user=user, automatic=True)
+                result = execution.create_task(payload, db=db, user=user, idempotency_key='next', automatic=True)
                 self.assertEqual(result.status_code, 200)
                 self.assertEqual(json.loads(result.body), {'id': None, 'status': 'UP_TO_DATE', 'items': []})
                 self.assertEqual(calls, ['part', 'summary'])

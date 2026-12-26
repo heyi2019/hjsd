@@ -1,7 +1,7 @@
 """WECHAT-01 微信人工跟进：状态配置、客户范围和并发写入。"""
 from wechat_test_support import post_wechat_import
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from app.customers.profiles.customer_ops.writes import create_customer
 from app.domain.options import OptionSet
@@ -585,3 +585,38 @@ def test_disabled_customer_history_read_only_with_idempotent_replay(followup_con
     assert "跟进" in refused.json()["message"] and "订单" not in refused.json()["message"]
     assert not client.get(url, headers=headers, params={"customer_id": other}).json().get("customer_disabled")
     assert post_followup(client, headers, cid, "other", **{**body, "customer_id": other}).status_code == 201
+
+
+def test_customer_history_counts_visible_sources_once_and_recovers_empty_pages(followup_context):
+    client, db, headers, cid, customer_id, empty_id, _ = followup_context
+    latest = None
+    for note in ('首次联系', '再次联系'):
+        saved = post_followup(client, headers, cid, note.encode().hex(), customer_id=customer_id,
+                              expected_latest_id=latest, change_status=False, note=note)
+        assert saved.status_code == 201, saved.text
+        latest = saved.json()['id']
+
+    statements = []
+
+    def track(_conn, _cursor, statement, *_args):
+        if 'is_lead' in statement and 'UNION ALL' in statement:
+            statements.append(statement)
+
+    engine = db.get_bind().engine
+    event.listen(engine, 'before_cursor_execute', track)
+    try:
+        profile = f'/api/wechat/customers/{customer_id}'
+        page = client.get(profile + '/followups?limit=1&offset=1', headers=headers).json()
+        assert page['total'] == 2 and [row['note'] for row in page['items']] == ['首次联系']
+        assert len(statements) == 1
+        statements.clear()
+        assert client.get(profile + '/latest-followup', headers=headers).json()['id'] == latest
+        assert len(statements) == 1 and 'count(' not in statements[0].lower()
+        beyond = client.get(profile + '/followups?limit=1&offset=3', headers=headers).json()
+        assert beyond['items'] == [] and beyond['total'] == 2
+        statements.clear()
+        empty = client.get(f'/api/wechat/customers/{empty_id}/followups', headers=headers).json()
+        assert empty['items'] == [] and empty['total'] == 0
+        assert len(statements) == 1
+    finally:
+        event.remove(engine, 'before_cursor_execute', track)

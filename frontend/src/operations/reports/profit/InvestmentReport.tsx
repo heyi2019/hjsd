@@ -91,7 +91,7 @@ function InvestmentSummary({ range, actions, revision }: { range: ReportRange; a
           h5Summary={["month", "operating_profit", "investment", "withdrawal"]}
           emptyText={<ReportEmpty message="所选区间无数据" range={range} />} />
       </ListPanelCard></div>
-      {detail && detail.field !== "operating_profit" && <ReportDetailModal selection={{ direction: detail.field === "investment" ? "IN" : "OUT", title: (detail.field === "investment" ? "投资款" : "利润提取") + " · " + period.from + " 至 " + period.to }} period={period} monthlyAmount={rows.find(row => row.month === detail.month)?.[detail.field]} onClose={() => setDetail(null)} />}
+      {detail && detail.field !== "operating_profit" && <ReportDetailModal selection={{ direction: detail.field === "investment" ? "IN" : "OUT", title: (detail.field === "investment" ? "投资款" : "利润提取") + " · " + period.from + " 至 " + period.to }} period={period} monthlyAmount={rows.find(row => row.month === detail.month)?.[detail.field]} onClose={() => setDetail(null)} onChanged={reload} />}
     </div>
   );
 }

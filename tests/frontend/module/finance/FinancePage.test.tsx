@@ -1,6 +1,8 @@
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import * as sessionState from "@/shared/state/session";
+import { MemoryRouter } from "react-router-dom";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { FinancePage } from "@/finance/FinancePage";
 import { Form } from "antd";
@@ -28,6 +30,7 @@ import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { previousReportPeriod } from "@/shared/lib/reportPeriod";
 import { depositRows, reconciliationRows, ui, pools, balance, deposits, cashflows, pickSelect } from "@fixtures/finance/financePageSetup";
 
+vi.mock("@/shared/api/attachments.api", () => ({ attachmentsApi: { proofs: async () => [] } }));
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/deposits.api");
@@ -46,6 +49,11 @@ vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");;
 vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
+vi.mock("@/business/shared/order_detail/OrderDetailDialog", () => ({
+  OrderDetailDialog: ({ onChanged, onClose }: { onChanged: () => void; onClose: () => void }) => (
+    <><button onClick={onChanged}>保存订单流水</button><button onClick={onClose}>返回占用明细</button></>
+  ),
+}));
 
 describe("FinancePage：资金总览", () => {
   function mobileOverview() {
@@ -65,6 +73,59 @@ describe("FinancePage：资金总览", () => {
     expect(detail).toHaveTextContent("经营主池");
     await ui.click(within(detail).getByRole("button", { name: "返回总览" }));
     await waitFor(() => expect(detail).not.toBeVisible());
+  });
+
+  it.each(["PC", "H5"])("%s 从占用订单保存流水后保留弹窗并同步总览金额", async platform => {
+    if (platform === "H5") mobileOverview();
+    const overview = vi.mocked(poolsApi.overview).getMockImplementation()!;
+    const before = await overview();
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce({ ...before, in_transit_cost: "100.00", total_funds: "1700.00" })
+      .mockResolvedValueOnce({ ...before, in_transit_cost: "200.00", total_funds: "1800.00" });
+    const occupied = (amount: string) => ({ items: [{ order_id: 7, order_no: "HS0123", amount }], total_amount: amount });
+    vi.mocked(poolsApi.occupiedOrders).mockResolvedValueOnce(occupied("100.00")).mockResolvedValueOnce(occupied("200.00"));
+    renderLight(<FinancePage />, { user: "admin" });
+    const capital = () => screen.findByRole("button", { name: platform === "PC" ? "查看在途成本明细" : /在途成本/ }, { timeout: 10000 });
+    expect(await capital()).toHaveTextContent("100.00");
+    await ui.click(await capital());
+    await ui.click(await screen.findByRole("button", { name: "HS0123" }));
+    await ui.click(await screen.findByRole("button", { name: "保存订单流水" }));
+    await ui.click(screen.getByRole("button", { name: "返回占用明细" }));
+    const detail = await screen.findByRole("dialog", { name: "在途成本明细" });
+    await waitFor(() => expect(detail).toHaveTextContent("200.00"));
+    await ui.click(within(detail).getByRole("button", { name: "返回总览" }));
+    expect(await capital()).toHaveTextContent("200.00");
+  });
+
+  it.each(["PC", "H5"])("%s 无押金页签权限时保留占用金额并去掉无效下钻", async platform => {
+    if (platform === "H5") mobileOverview();
+    const useSession = sessionState.useSession;
+    const session = vi.spyOn(sessionState, "useSession").mockImplementation(() => ({
+      ...useSession(), can: code => ["finance.overview.read", "deposit.read", "deposit.read.studio"].includes(code),
+    }));
+    onTestFinished(() => session.mockRestore());
+    renderLight(<FinancePage />, { user: "finance" });
+    const capital = await screen.findByRole("region", { name: "资金构成" }, { timeout: 10000 });
+    expect(within(capital).getByText("押金占用").closest(".ui-stat")).toHaveTextContent("200.00");
+    expect(screen.queryByRole("tab", { name: "押金" })).toBeNull();
+    expect(screen.queryAllByRole("button", { name: /押金占用/ })).toHaveLength(0);
+  });
+
+  it("从资金明细保存订单流水后重新读取明细和账户余额", async () => {
+    const before = await vi.mocked(poolsApi.overview).getMockImplementation()!();
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce(before).mockResolvedValueOnce({
+      ...before, available: "1350.00", total_funds: "1550.00",
+      items: before.items.map(row => row.pool_id === 1 ? { ...row, available: "650.00" } : row),
+    });
+    const page = (amount: string) => cashflowPage([{ ...cashflows[0], order_id: 5, amount }], { total_in: "0.00", total_out: amount });
+    vi.mocked(cashflowsApi.list).mockResolvedValueOnce(page("500.00")).mockResolvedValueOnce(page("550.00"));
+    renderLight(<MemoryRouter initialEntries={["/funds?tab=cashflows"]}><FinancePage /></MemoryRouter>, { user: "admin" });
+    const row = (await screen.findByText("ZC00001", {}, { timeout: 10000 })).closest("tr")!;
+    await ui.click(within(row).getByRole("button", { name: "HS0001" }));
+    await ui.click(screen.getByRole("button", { name: "保存订单流水" }));
+    await ui.click(screen.getByRole("button", { name: "返回占用明细" }));
+    await screen.findByRole("cell", { name: "550.00" }, { timeout: 10000 });
+    await ui.click(screen.getByRole("tab", { name: "总览" }));
+    expect(await screen.findByRole("button", { name: /可用余额/ })).toHaveTextContent("1,350.00");
   });
 
   it("手机资金账户摘要展示余额和状态，展开可查看押金和收支", async () => {
@@ -178,6 +239,18 @@ describe("FinancePage：资金总览", () => {
     expect(screen.queryByText("700.00")).toBeNull();
     expect(screen.getByRole("region", { name: "资金构成" })).toHaveTextContent("1,400.00");
   });
+  it.each(["PC", "H5"])("%s 押金占用可按账户编码选择同名账户", async platform => {
+    if (platform === "H5") mobileOverview();
+    vi.mocked(poolsApi.list).mockResolvedValue(pools.map(pool => ({ ...pool, name: "同名账户" })));
+    renderLight(<FinancePage />, { user: "admin" });
+    await ui.click(await screen.findByRole("tab", { name: "押金" }));
+    await ui.click(await screen.findByRole("button", { name: "新增占用" }));
+    const modal = await screen.findByRole("dialog", { name: "新增押金占用" });
+    await waitFor(() => expect(modal.querySelector(".ant-select-selector")).not.toBeNull());
+    await pickSelect(modal, 0, /同名账户（POOL-B）/);
+    expect(modal).toHaveTextContent("同名账户（POOL-B）");
+  });
+
   it.each(["PC", "H5"])("%s 总览和划转一致区分同名账户", async (platform) => {
     if (platform === "H5") mobileOverview();
     vi.mocked(poolsApi.list).mockResolvedValueOnce(pools.map(pool => ({ ...pool, name: "同名账户" })));

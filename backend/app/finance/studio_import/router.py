@@ -1,5 +1,4 @@
 """工作室运营 Excel 导入 API。"""
-from hashlib import sha256
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, UploadFile
@@ -10,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import Validation
 from app.core.security import CurrentUser, PERM_ORDER_CREATE, PERM_ORDER_IMPORT, PERM_STUDIO_CREATE
+from app.finance.studio_import.history import SCOPE, ImportDraft
 from app.finance.studio_import.service import ImportPreview, prepare_import, references, write_import
 from app.finance.studio_import.workbook import MAX_FILE_BYTES, template
 from app.settings.auth.session import require_permissions
@@ -17,10 +17,6 @@ from app.shared.idempotency import complete_idempotency, reserve_idempotency
 
 router = APIRouter(prefix="/studio-imports", tags=["工作室运营导入"])
 _access = require_permissions(PERM_ORDER_IMPORT, PERM_ORDER_CREATE, PERM_STUDIO_CREATE)
-
-
-class ImportDraft(BaseModel):
-    file_digest: str
 
 
 class ImportReceipt(BaseModel):
@@ -52,9 +48,9 @@ def preview_import(content: Annotated[bytes, Depends(_upload)], db: Session = De
 def execute_import(content: Annotated[bytes, Depends(_upload)],
                    idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
                    db: Session = Depends(get_db), user: CurrentUser = _access) -> ImportReceipt:
-    draft = ImportDraft(file_digest=sha256(content).hexdigest())
+    draft = ImportDraft.from_content(content)
     record, replay = reserve_idempotency(
-        db, user_id=user.id, scope="studio-imports", key=idempotency_key, payload=draft,
+        db, user_id=user.id, scope=SCOPE, key=idempotency_key, payload=draft,
     )
     if replay is not None:
         return ImportReceipt.model_validate(replay)

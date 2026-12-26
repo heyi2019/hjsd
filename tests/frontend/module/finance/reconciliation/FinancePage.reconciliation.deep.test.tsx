@@ -1,5 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import * as sessionState from "@/shared/state/session";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { customReceipt, modalContent, pickSelect, reconciliationRows, ui } from "@fixtures/finance/financePageDeepSetup";
 import { FinancePage } from "@/finance/FinancePage";
@@ -7,6 +9,7 @@ import { reconciliationsApi } from "@/shared/api/reconciliations.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { today } from "@/shared/lib/format";
 
+vi.mock("@/shared/api/attachments.api", () => ({ attachmentsApi: { proofs: async () => [] } }));
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/deposits.api");
@@ -40,6 +43,58 @@ const reasonError = {
 };
 
 describe("FinancePage：资金对账深覆盖", () => {
+  it.each(["create", "calibrate", "resolve"])("对账专岗单独授权 %s 可选操作人并完成提交", async action => {
+    const useSession = sessionState.useSession;
+    const session = vi.spyOn(sessionState, "useSession").mockImplementation(() => ({
+      ...useSession(), can: code => ["reconciliation.read", `reconciliation.${action}`].includes(code),
+    }));
+    onTestFinished(() => session.mockRestore());
+    vi.mocked(reconciliationsApi.preview).mockResolvedValue({ system_balance: "100.00" });
+    if (action !== "resolve") vi.mocked(reconciliationsApi.create).mockResolvedValueOnce({ auto_matched: true } as never);
+    if (action === "resolve") vi.mocked(reconciliationRows).mockResolvedValue([{
+      id: 21, pool_id: 1, account_label: "经营主池", reconciled_on: today(), status: "OPEN",
+      system_balance: "100.00", statement_balance: "90.00", difference: "-10.00",
+    }]);
+    renderLight(<FinancePage initialFundsTab="reconciliations" />, { user: "admin" });
+    const open = await screen.findByRole("button", { name: action === "resolve" ? /^核\s*销$/ : action === "create" ? "新增对账" : "校准余额" }, { timeout: 10000 });
+    await waitFor(() => expect(open).toBeEnabled());
+    await ui.click(open);
+    const modal = within(await screen.findByRole("dialog"));
+    await waitFor(() => expect(modal.getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
+    if (action === "resolve") {
+      await ui.type(modal.getByLabelText("处理说明"), "已核对");
+      await ui.click(modal.getByRole("button", { name: "确认核销" }));
+      await waitFor(() => expect(reconciliationsApi.resolve).toHaveBeenCalledWith(21, "已核对", [1], undefined));
+    } else {
+      await pickSelect(modalContent(), 0, /经营主池/);
+      await ui.type(modal.getByLabelText("账面余额"), action === "create" ? "100" : "90");
+      if (action === "calibrate") {
+        await ui.type(modal.getByLabelText("差异原因"), "已盘点");
+        await ui.click(await modal.findByLabelText("以此余额校准"));
+      }
+      await ui.click(modal.getByRole("button", { name: action === "create" ? "提交对账" : "确认校准余额" }));
+      await waitFor(() => expect(reconciliationsApi.create).toHaveBeenCalledWith(expect.objectContaining({
+        pool_id: 1, operator_user_ids: [1], ...(action === "calibrate" ? { adjust_balance: true } : {}),
+      })));
+    }
+  });
+
+  it("从审计原记录进入对账账龄时只查询原记录", async () => {
+    vi.mocked(reconciliationsApi.page).mockImplementation(async ({ record_id, limit, offset }) => ({
+      limit, offset, open_difference: "10.00", aging: [{ age: 0, count: 1, amount: "10.00" }],
+      totals: { open: 1, matched: 0, resolved: 0, calibrated: 0 }, total: 1,
+      items: [{ id: record_id ?? 35, pool_id: 1, account_label: "经营主池", reconciled_on: today(), status: "OPEN",
+        registration_reason: record_id === 34 ? "原单差异" : "其他记录差异",
+        system_balance: "100.00", statement_balance: "90.00", difference: "-10.00" }],
+    }));
+    renderLight(<MemoryRouter initialEntries={["/funds?tab=reconciliations&record_id=34"]}><FinancePage /></MemoryRouter>, { user: "admin" });
+    const chart = await screen.findByRole("region", { name: "未核销差异账龄" }, { timeout: 10000 });
+    await ui.click(within(chart).getByRole("button", { name: /0–7 天/ }));
+    const modal = within(await screen.findByRole("dialog"));
+    expect(await modal.findByText("原单差异")).toBeVisible();
+    expect(modal.queryByText("其他记录差异")).toBeNull();
+  });
+
   it("未核销差异转为校准先预览，过期后重新确认并保留后续收支", async () => {
     vi.mocked(reconciliationRows).mockResolvedValue([{
       id: 72, pool_id: 1, account_label: "经营主池", reconciled_on: today(), status: "OPEN",
@@ -314,8 +369,15 @@ describe("FinancePage：资金对账深覆盖", () => {
     await pickSelect(modal, 0, /经营主池/);
     await ui.type(within(modal).getByLabelText("账面余额"), "900.00");
     await ui.click(screen.getByRole("button", { name: /提交对账/ }));
-    expect(await within(modal).findByText("该资金账户在此日期已有对账记录")).toBeInTheDocument();
+    expect(await within(modal).findByText("该资金账户在此日期已有对账记录")).toBeVisible();
+    expect(within(modal).getByRole("button", { name: "提交对账" })).toBeDisabled();
+    const summary = within(modal).getByText("查看已有对账记录");
+    await ui.click(summary);
+    expect(summary.closest("details")).toHaveTextContent("账面余额 900.00 元 · 差异 100.00 元");
     expect(vi.mocked(reconciliationsApi.create)).not.toHaveBeenCalled();
+    await pickSelect(modal, 0, /押金池/);
+    await waitFor(() => expect(within(modal).queryByText("该资金账户在此日期已有对账记录")).toBeNull());
+    expect(within(modal).getByRole("button", { name: "提交对账" })).toBeEnabled();
   });
 
 });

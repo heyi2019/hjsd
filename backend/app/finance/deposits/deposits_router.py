@@ -24,7 +24,7 @@ from app.core.security import (
 from app.settings.auth.session import (
     require_permissions,
 )
-from app.domain.trade_models.deposit_rebate import Deposit
+from app.finance.deposits._shared import _locked_deposit
 from app.finance.deposits.deposit_schemas import DepositCounterpartyLink, DepositCreate, DepositLoss, DepositOut, DepositPage, DepositTotals, DepositReturn, DepositUpdate
 from app.finance.cashflow.cashflow_schemas import CashflowOut
 from app.finance.deposits.lifecycle import (
@@ -109,12 +109,9 @@ def _check_create_access(db: Session, payload: DepositCreate, user: CurrentUser)
 
 
 def _check_deposit_access(db: Session, deposit_id: int, user: CurrentUser, permission: str) -> None:
-    deposit = db.get(Deposit, deposit_id, populate_existing=True, with_for_update=True)
-    if deposit is None or not user.can_see_pool(deposit.pool_id):
-        raise NotFound("押金不存在", details={"deposit_id": deposit_id})
+    # 权限核查也要先锁订单，避免与订单改期形成相反的加锁顺序。
+    deposit = _locked_deposit(db, deposit_id, user)
     _require_ledger_grant(user, deposit.ledger_type, permission)
-    if deposit.source_order_id is not None:
-        get_order(db, deposit.source_order_id, user)
 
 
 @router.post("/deposits/confirmation", response_model=DepositOut | None)
@@ -202,10 +199,10 @@ def update_deposit(
         ledger_type=payload.ledger_type,
         **({"counterparty_id": payload.counterparty_id} if "counterparty_id" in payload.model_fields_set else {}),
         **({"customer_id": payload.customer_id} if "customer_id" in payload.model_fields_set else {}),
+        **({"source_order_id": payload.source_order_id} if "source_order_id" in payload.model_fields_set else {}),
+        **({"expected_release_on": payload.expected_release_on} if "expected_release_on" in payload.model_fields_set else {}),
         customer_input=payload.customer_input,
         counterparty_input=payload.counterparty_input,
-        source_order_id=payload.source_order_id,
-        expected_release_on=payload.expected_release_on,
         note=payload.note,
         form_extra=payload.form_extra,
         operator_user_ids=payload.operator_user_ids,

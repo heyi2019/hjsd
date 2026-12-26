@@ -79,6 +79,7 @@ def _deposit_action_histories(db: Session, deposit_ids: list[int]) -> dict[str, 
             continue
         histories.setdefault(flow.source_id, []).append(DepositActionOut(
             flow_no=flow.flow_no, action=action, occurred_on=flow.occurred_on,
+            form_extra=flow.form_extra if action == "RETURN" else None,
             amount=flow.amount, operator_user_ids=flow.operator_user_ids or [], operator=creators.get(flow.created_by, flow.created_by),
         ))
     return histories

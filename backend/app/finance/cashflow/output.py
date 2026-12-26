@@ -14,10 +14,33 @@ from app.domain.users import User
 from app.core.security import PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, CurrentUser
 from app.finance.cashflow.cashflow_schemas import CashflowOut
 from app.finance.cashflow.rows import flow_row
+from app.shared.operation_operators import list_operation_operators_bulk
 from app.shared.operator_display import OperatorDisplay
 
 
+def _legacy_transfer_operators(db: Session, flows: list[dict[str, Any]]) -> None:
+    """旧划转只在操作记录保存经办人。只补齐响应，不回写历史流水。"""
+    legacy = [row for row in flows if row.get("source_type") == CashflowSourceType.TRANSFER.value
+              and row.get("source_id") and not row.get("operator_user_ids")]
+    if not legacy:
+        return
+    operations = list_operation_operators_bulk(
+        db, entity_type="transfer", entity_ids=list({row["source_id"] for row in legacy}),
+    )
+    for row in legacy:
+        records = operations.get(row["source_id"], [])
+        # 补录经办人不能覆盖原流水。存在多次动作时只接受时间和创建人都匹配的唯一记录。
+        if len(records) == 1 and records[0].operation_key == "CREATE":
+            row["operator_user_ids"] = records[0].operator_user_ids
+        elif len(records) > 1:
+            matches = [item for item in records if item.occurred_at == row.get("occurred_at")
+                       and item.created_by == row.get("operator")]
+            if len(matches) == 1:
+                row["operator_user_ids"] = matches[0].operator_user_ids
+
+
 def _cashflow_outputs(db: Session, flows: list[dict[str, Any]], user: CurrentUser | None = None) -> list[CashflowOut]:
+    _legacy_transfer_operators(db, flows)
     numbers = [flow["flow_no"] for flow in flows if "is_reversed" not in flow]
     labels = OperatorDisplay.load(db, ((flow.get("operator_user_ids"), flow.get("operator")) for flow in flows))
     reversed_numbers = set(db.scalars(select(Cashflow.source_id).where(

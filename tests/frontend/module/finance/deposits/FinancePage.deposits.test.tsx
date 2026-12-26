@@ -63,22 +63,24 @@ async function changeAndFlushPartySearch(input: HTMLElement, value: string) {
   }
 }
 
+function mockMobileViewport() {
+  const original = vi.mocked(window.matchMedia).getMockImplementation()!;
+  const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+    ...original(query), matches: query.includes("max-width: 640px"),
+  }));
+  onTestFinished(() => { media.mockRestore(); });
+}
+
 describe("FinancePage：押金占用", () => {
   describe("手机押金明细", () => {
-    beforeEach(() => {
-      const original = vi.mocked(window.matchMedia).getMockImplementation()!;
-      const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
-        ...original(query), matches: query.includes("max-width: 640px"),
-      }));
-      onTestFinished(() => { media.mockRestore(); });
-    });
+    beforeEach(mockMobileViewport);
 
     it("手机押金使用全账簿汇总，展开后按流水展示操作人和可用操作", async () => {
       vi.mocked(depositsApi.page).mockResolvedValue({
         items: [{ ...deposits[0], operator: "登记甲", customer_no: "KH0012", customer_name: "清川",
           action_history: [
             { action: "HOLD", flow_no: "ZC00042", amount: "500.00", occurred_on: "2026-10-01", operator: "登记甲", operator_user_ids: [] },
-            { action: "RETURN", flow_no: "SR00043", amount: "200.00", occurred_on: "2026-10-02", operator: "录入乙", operator_user_ids: [2, 1] },
+            { action: "RETURN", flow_no: "SR00043", amount: "200.00", occurred_on: "2026-10-02", operator: "录入乙", operator_user_ids: [2, 1], form_extra: { 退还渠道: "支付宝" } },
           ],
           operation_operators: [
             { operation_key: "RELEASE", occurred_at: "2026-10-02T09:00:00", operator_user_ids: [2] },
@@ -107,6 +109,7 @@ describe("FinancePage：押金占用", () => {
       const release = history.getByText("SR00043").closest("tr");
       expect(release).toHaveTextContent("财务、管理员");
       expect(release).toHaveTextContent("¥200.00");
+      expect(release).toHaveTextContent(/退还渠道.*支付宝/);
       expect(history.getByText("最后编辑")).toBeVisible();
       expect(row.getByRole("button", { name: /编\s*辑/ })).toBeDisabled();
       expect(row.getByRole("button", { name: "登记损失" })).toBeEnabled();
@@ -420,6 +423,50 @@ describe("FinancePage：押金操作", () => {
     expect(modal.queryByLabelText("客户来源")).not.toBeInTheDocument();
   });
 
+  it.each(["PC", "H5"])("%s 押金内新建客户填写并提交客户档案必填扩展字段", async device => {
+    if (device === "H5") mockMobileViewport();
+    vi.mocked(customersApi.options).mockResolvedValue([]);
+    // 只模拟配置接口的返回值，验证控件取自配置，业务没有内置的客户扩展字段。
+    const configured = { field_key: "test_only", label: "测试字段" };
+    vi.mocked(orderFormFieldsApi.list).mockImplementation(async scope => scope === "CUSTOMER" ? [{
+      id: 21, order_type_code: "CUSTOMER", ...configured, field_type: "TEXT",
+      required: true, locked: false, is_active: true, is_custom: true, sort_order: 1,
+    }, {
+      id: 22, order_type_code: "CUSTOMER", field_key: "test_optional", label: "选填测试字段", field_type: "TEXT",
+      required: false, locked: false, is_active: true, is_custom: true, sort_order: 2,
+    }, {
+      id: 23, order_type_code: "CUSTOMER", field_key: "test_condition", label: "条件测试字段", field_type: "TEXT",
+      required: false, required_when: { field: "source", op: "eq", values: ["source_02"] },
+      locked: false, is_active: true, is_custom: true, sort_order: 3,
+    }] as never : []);
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [
+      optionSet({ code: "CUSTOMER_SOURCE", options: [{ value: "source_02", label: "客户推荐", is_default: true }] }),
+    ] });
+    clearOptionSetsCache();
+    resolveMockOnce(vi.mocked(depositsApi.create), { id: 12 });
+    renderLight(<FinancePage />, { user: "finance" });
+    await ui.click(await screen.findByRole("tab", { name: "押金" }));
+    await ui.click(await screen.findByRole("button", { name: /新增占用/ }));
+    const dialog = await screen.findByRole("dialog");
+    const modal = within(dialog);
+    await pickSelect(dialog, 0, /经营主池/);
+    await ui.type(modal.getByLabelText("占用金额"), "100");
+    await ui.type(modal.getByRole("combobox", { name: "客户" }), "新客户");
+    await ui.click(await screen.findByRole("button", { name: "新建客户：新客户" }));
+    const submit = modal.getByRole("button", { name: /确认占用|提\s*交/ });
+    await ui.click(submit);
+    expect(await modal.findByText(configured.label + "必填")).toBeVisible();
+    expect(modal.queryByLabelText("选填测试字段")).toBeNull();
+    expect(await modal.findByText("条件测试字段必填")).toBeVisible();
+    expect(depositsApi.create).not.toHaveBeenCalled();
+    await ui.type(modal.getByLabelText(configured.label), "测试值");
+    await ui.type(modal.getByLabelText("条件测试字段"), "已满足");
+    await ui.click(submit);
+    await waitFor(() => expect(depositsApi.create).toHaveBeenCalledWith(expect.objectContaining({
+      customer_input: { display_name: "新客户", source: "source_02", extra_values: { [configured.field_key]: "测试值", test_condition: "已满足" } },
+    }), expect.any(String)));
+  });
+
   it("搜索新客户可建档，必须选择配置的客户来源", async () => {
     vi.mocked(customersApi.options).mockResolvedValue([]);
     vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [
@@ -675,6 +722,40 @@ describe("FinancePage：押金操作", () => {
     expect(action === "释放" ? depositsApi.release : depositsApi.loss).not.toHaveBeenCalled();
   });
 
+  it.each(["PC", "H5"])("%s 编辑说明时保留配置停用的来源订单和预计日期", async device => {
+    if (device === "H5") mockMobileViewport();
+    vi.mocked(orderFormFieldsApi.list).mockImplementation(async scope => scope === "FUNDDEPOSIT"
+      ? ["source_order_id", "expected_release_on"].map((field_key, id) => ({ id, field_key, is_active: false })) as never : []);
+    resolveMockOnce(vi.mocked(depositsApi.update), { ...deposits[0], status: "PAID" });
+    vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], status: "PAID", returned_amount: "0.00", available_actions: ["EDIT"] }]);
+    renderLight(<FinancePage />, { user: "admin" });
+    await ui.click(await screen.findByRole("tab", { name: "押金" }));
+    if (device === "H5") await ui.click(await screen.findByRole("button", { name: "展开详情" }));
+    await ui.click(await screen.findByRole("button", { name: /编\s*辑/ }));
+    const modal = within(await screen.findByRole("dialog", { name: "编辑押金占用" }));
+    expect(modal.queryByLabelText("来源订单编号")).toBeNull();
+    await ui.type(modal.getByLabelText("说明"), "仅调整说明");
+    await ui.click(modal.getByRole("button", { name: "保存修改" }));
+    await waitFor(() => expect(depositsApi.update).toHaveBeenCalledWith(11, expect.objectContaining({
+      source_order_id: 7, expected_release_on: "2026-11-01", note: "仅调整说明",
+    })));
+  });
+
+  it("编辑时手动清空可见来源订单明确提交解除关联", async () => {
+    resolveMockOnce(vi.mocked(ordersApi.ledgerRow), { id: 7, order_no: "TH1021" });
+    resolveMockOnce(vi.mocked(depositsApi.update), { ...deposits[0], source_order_id: null });
+    vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], status: "PAID", returned_amount: "0.00", available_actions: ["EDIT"] }]);
+    renderLight(<FinancePage />, { user: "admin" });
+    await ui.click(await screen.findByRole("tab", { name: "押金" }));
+    await ui.click(await screen.findByRole("button", { name: /编\s*辑/ }));
+    const modal = within(await screen.findByRole("dialog", { name: "编辑押金占用" }));
+    const field = modal.getByRole("combobox", { name: "来源订单编号" }).closest(".ant-select")!;
+    await waitFor(() => expect(field).toHaveTextContent("TH1021"));
+    fireEvent.mouseDown(field.querySelector(".ant-select-clear")!);
+    await ui.click(modal.getByRole("button", { name: "保存修改" }));
+    await waitFor(() => expect(depositsApi.update).toHaveBeenCalledWith(11, expect.objectContaining({ source_order_id: null })));
+  });
+
   it("未发生释放或损失的押金可编辑并回填", async () => {
     resolveMockOnce(vi.mocked(ordersApi.ledgerRow), { id: 7, order_no: "TH1021" });
     vi.mocked(counterpartiesApi.options).mockResolvedValue([]);
@@ -784,8 +865,8 @@ describe("FinancePage：押金操作", () => {
 
   it("押金逐笔展示退还和损失的操作人", async () => {
     vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], action_history: [
-      { flow_no: "SR00001", action: "RETURN", occurred_on: "2026-10-01", amount: "20.00", operator_user_ids: [1], operator: "admin" },
-      { flow_no: "SR00002", action: "RETURN", occurred_on: "2026-10-02", amount: "30.00", operator_user_ids: [2], operator: "finance" },
+      { flow_no: "SR00001", action: "RETURN", occurred_on: "2026-10-01", amount: "20.00", operator_user_ids: [1], operator: "admin", form_extra: { 退还渠道: "微信" } },
+      { flow_no: "SR00002", action: "RETURN", occurred_on: "2026-10-02", amount: "30.00", operator_user_ids: [2], operator: "finance", form_extra: { 退还渠道: "支付宝" } },
       { flow_no: "ZC00003", action: "LOSS", occurred_on: "2026-10-03", amount: "10.00", operator_user_ids: [1, 2], operator: "admin" },
     ] }] as never);
     renderLight(<FinancePage />, { user: "admin" });
@@ -794,8 +875,8 @@ describe("FinancePage：押金操作", () => {
     const row = screen.getByText("CP0016").closest("tr") as HTMLElement;
     expect(screen.getByRole("columnheader", { name: "登记人" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "操作记录" })).toBeInTheDocument();
-    expect(row).toHaveTextContent(/释放 .*SR00001.*管理员/);
-    expect(row).toHaveTextContent(/释放 .*SR00002.*财务/);
+    expect(row).toHaveTextContent(/释放 .*SR00001.*管理员.*退还渠道.*微信/);
+    expect(row).toHaveTextContent(/释放 .*SR00002.*财务.*退还渠道.*支付宝/);
     expect(row).toHaveTextContent(/损失登记（原支出重分类） .*ZC00003.*管理员、财务/);
   });
 

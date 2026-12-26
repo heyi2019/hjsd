@@ -5,10 +5,14 @@ import { Form, Input } from "antd";
 import { useEffect, useRef } from "react";
 import { DateField, MoneyInput, Select, dateValueFromEvent, dateValueProps } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
+import { FieldConfigStatus, useOrderFormConfig } from "../../shared/forms/configurable-field/context";
+import { CustomFormField } from "../../shared/forms/configurable-field/custom-fields";
+import { isConditionActive } from "../../shared/forms/configurable-field/rules";
 import { today } from "../../shared/lib/format";
 import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../controller/useFinancePageController";
-import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
+import { FundsActionModal } from "../shared/FundsActionModal";
+import { poolOptions } from "../shared/poolOptions";
 import { CounterpartyField } from "../../shared/forms/party-input/CounterpartyField";
 import { CustomerField } from "../../shared/forms/party-input/CustomerField";
 import { DepositSourceOrderField } from "./DepositSourceOrderField";
@@ -37,7 +41,14 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
   const mode = Form.useWatch("counterparty_mode", depositForm);
   const draft = Form.useWatch("counterparty_input", depositForm);
   const customerMode = Form.useWatch("customer_mode", depositForm);
+  const creatingCustomer = depositOpen && customerMode === "new";
+  const customerFields = useOrderFormConfig(creatingCustomer ? "CUSTOMER" : undefined);
   const customerDraft = Form.useWatch("customer_input", depositForm);
+  // 押金快捷建档只补齐现有配置当前要求的必填项，选填资料留在客户档案维护。
+  const customerValues = { ...customerDraft, ...customerDraft?.extra_values };
+  const requiredCustomerFields = Object.values(customerFields.config)
+    .filter(field => field.is_custom && field.is_active && (field.required || isConditionActive(field.required_when, customerValues)))
+    .sort((a, b) => a.sort_order - b.sort_order);
   const choice = useParticipantChoice(depositOpen ? JSON.stringify([depositEditTarget?.id, mode, draft?.display_name, draft?.type, draft?.source]) : null);
   const customerChoice = useParticipantChoice(depositOpen ? JSON.stringify([depositEditTarget?.id, customerMode, customerDraft?.display_name, customerDraft?.source]) : null);
   const polished = !mobile && !depositEditTarget;
@@ -51,11 +62,11 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
   return (
     <FundsActionModal h5FormCards
       proofField={!depositEditTarget && <EvidenceImagesField name="proof_images" title="押金凭证" wideUpload ocrAmountField="amount" />}
-      title={depositEditTarget ? "编辑押金占用" : "新增押金占用"} fieldCount={10} wrapClassName="deposit-modal"
+      title={depositEditTarget ? "编辑押金占用" : "新增押金占用"} fieldCount={10 + requiredCustomerFields.length} wrapClassName="deposit-modal"
       desktopPolish={polished ? {} : undefined} afterOperator={polished && noteField}
       open={depositOpen} onCancel={closeDeposit}
       scope="FUNDDEPOSIT" form={depositForm} onFinish={(values) => submitDeposit(values, choice, customerChoice)}
-      submitDisabled={choice.needsChoice || customerChoice.needsChoice}
+      submitDisabled={choice.needsChoice || customerChoice.needsChoice || (creatingCustomer && !customerFields.ready)}
       intro={<><ParticipantChoice choice={choice} counterpartyLabel="合作方" disabled={write.pending} /><ParticipantChoice choice={customerChoice} disabled={write.pending} /></>}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["pool_id"] }}
       initialValues={{ paid_on: today(), ledger_type: initialLedger }}
@@ -79,6 +90,10 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController, "depo
       {polished && expectedReleaseField}
       {depositOpen && allowLink && <CounterpartyField permission={permission} requiredMessage="工作室运营押金必须选择合作方" key={depositEditTarget?.id ?? "create"} required={!businessDeposit} selectedId={depositEditTarget?.counterparty_id} selectedLabel={depositEditTarget?.counterparty_no ?? undefined} />}
       {depositOpen && <CustomerField permission={permission} key={`customer-${depositEditTarget?.id ?? "create"}`} selectedId={depositEditTarget?.customer_id} selectedLabel={[depositEditTarget?.customer_no, depositEditTarget?.customer_name].filter(Boolean).join(" · ")} />}
+      {creatingCustomer && <>
+        <FieldConfigStatus scope="CUSTOMER" ready={customerFields.ready} error={customerFields.error} retry={customerFields.retry} />
+        {requiredCustomerFields.map(field => <CustomFormField key={field.id} def={field} nested={{ field: "customer_input", extras: "extra_values" }} />)}
+      </>}
       {depositOpen && businessDeposit && <DepositSourceOrderField key={`source-order-${depositEditTarget?.id ?? "create"}`} />}
       <CfgItem hidden name="paid_on" label="占用日期" rules={[{ required: true }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
         <DateField />

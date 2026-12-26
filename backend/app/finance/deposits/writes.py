@@ -31,7 +31,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.domain.trade_models.form_config import OrderFormField
 from app.settings.field_definitions.pools import assert_pool_usable
-from app.shared.orders.order_access import get_order
+from app.shared.orders.order_access import lock_order_reference
 from app.shared.forms.form_field_rules import merge_form_extra_for_edit, validate_form_extra
 from app.shared.forms.form_field_value import field_is_required
 from app.customers.counterparty.counterparties import assert_counterparty_usable
@@ -124,7 +124,8 @@ def _validate_deposit_input(
         raise _out_of_scope_error(pool_id)
     if source_order_id is not None:
         try:
-            get_order(session, source_order_id, user, for_update=True)
+            # 押金只引用订单，沿用读锁避免并发编辑时两次升级为排他锁。
+            lock_order_reference(session, source_order_id, user)
         except NotFound as exc:
             raise _source_order_not_found(source_order_id) from exc
     pool = assert_pool_usable(session, pool_id)
@@ -258,8 +259,8 @@ def update_deposit(
     customer_id: int | None | object = _PARTY_UNSET,
     customer_input: DepositCustomerInput | None = None,
     counterparty_input: DepositCounterpartyInput | None = None,
-    source_order_id: int | None = None,
-    expected_release_on: date | None = None,
+    source_order_id: int | None | object = _PARTY_UNSET,
+    expected_release_on: date | None | object = _PARTY_UNSET,
     note: str | None = None,
     form_extra: Mapping[str, Any] | None = None,
     operator_user_ids: list[int] | None = None,
@@ -268,6 +269,10 @@ def update_deposit(
 ) -> Deposit:
     deposit = _editable_deposit(session, deposit_id, user=user)
     check_deposit_revision(session, deposit, expected_revision)
+    if source_order_id is _PARTY_UNSET:
+        source_order_id = deposit.source_order_id if ledger_type == CashflowLedgerType.BUSINESS.value else None
+    if expected_release_on is _PARTY_UNSET:
+        expected_release_on = deposit.expected_release_on
     if customer_id is _PARTY_UNSET:
         customer_id = deposit.customer_id if customer_input is None else None
     if counterparty_id is _PARTY_UNSET:

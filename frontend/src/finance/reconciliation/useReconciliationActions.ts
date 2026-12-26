@@ -31,17 +31,13 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
     setReconciliationOpen(true);
   };
 
+  const existingReconciliation = (poolId?: number, date?: string) =>
+    reconciliations.find(row => row.pool_id === poolId && row.reconciled_on === date);
+
   const submitReconciliation = async (values: Record<string, unknown>, onReasonError: () => void) => {
     const poolId = Number(values.pool_id);
     const reconciledOn = values.reconciled_on as string;
-    if (
-      reconciliations.some(
-        (row) => row.pool_id === poolId && row.reconciled_on === reconciledOn,
-      )
-    ) {
-      reconciliationForm.setFields([{ name: "reconciled_on", errors: ["该资金账户在此日期已有对账记录"] }]);
-      return;
-    }
+    if (existingReconciliation(poolId, reconciledOn)) return;
 
     const token = submitReconciliationSession.current();
     await write.run(async () => {
@@ -94,6 +90,7 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
     resolveTarget,
     setResolveTarget,
     reconciliationForm,
+    existingReconciliation,
     resolveForm,
     submitReconciliation,
     resolveReconciliation,

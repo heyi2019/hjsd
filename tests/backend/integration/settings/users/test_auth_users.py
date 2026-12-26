@@ -1002,6 +1002,25 @@ def test_independent_role_grants_preserve_legacy_and_honor_explicit_revocation(c
             assert client.get("/api/users", headers=auth).status_code == 403
 
 
+@pytest.mark.parametrize(("action", "expected_status"), [
+    ("create", 200), ("calibrate", 200), ("resolve", 200), ("correct", 403), (None, 403),
+])
+def test_reconciliation_operator_choices_require_an_action_with_operators(seeded_client: TestClient, action, expected_status):
+    client = seeded_client
+    permissions = ["reconciliation.read"]
+    if action:
+        permissions.append(f"reconciliation.{action}")
+    result = client.put("/api/roles/VIEWER", headers={"X-Dev-User": "admin"},
+                        json={"name": "对账专岗", "permissions": permissions})
+    assert result.status_code == 200, result.text
+    auth = {"X-Dev-User": "viewer"}
+    choices = client.get("/api/users/options", headers=auth)
+    assert choices.status_code == expected_status, choices.text
+    if expected_status == 200:
+        assert choices.json() and all(person["is_active"] for person in choices.json())
+    assert client.get("/api/users", headers=auth).status_code == 403
+
+
 @pytest.mark.parametrize("permission", ["order.export", "inventory.export", "wechat.read.team", "wechat.read.all"])
 def test_role_rejects_new_scope_or_export_without_read(client: TestClient, permission):
     result = client.post("/api/roles", headers={"X-Dev-User": "admin"},

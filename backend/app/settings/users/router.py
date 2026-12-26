@@ -6,6 +6,7 @@ from app.core.database import get_db
 from app.core.errors import PermissionDenied
 from app.core.security import (
     PERM_INSTALLMENT_READ, PERM_ORDER_UPDATE,
+    PERM_RECONCILIATION_CREATE, PERM_RECONCILIATION_CALIBRATE, PERM_RECONCILIATION_RESOLVE,
     PERM_LEAD_CREATE, PERM_LEAD_UPDATE, PERM_LEAD_CLOSE, PERM_LEAD_CONVERT,
     PERM_STUDIO_CREATE, PERM_STUDIO_UPDATE, PERM_DEPOSIT_POST, PERM_DEPOSIT_UPDATE,
     PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_DEPOSIT_RELEASE, PERM_DEPOSIT_LOSS, PERM_INVENTORY_SALE, PERM_ORDER_EVENT_POST,
@@ -63,6 +64,7 @@ def list_employee_options(actor: CurrentUser = Depends(get_current_user), db: Se
                           PERM_LEAD_CLOSE, PERM_LEAD_CONVERT, PERM_STUDIO_CREATE, PERM_STUDIO_UPDATE,
                           "studio.invest", "studio.withdraw", PERM_DEPOSIT_POST, PERM_DEPOSIT_UPDATE, PERM_DEPOSIT_RELEASE, PERM_DEPOSIT_LOSS,
                           PERM_INVENTORY_SALE, PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST, PERM_TRANSFER_POST,
+                          PERM_RECONCILIATION_CREATE, PERM_RECONCILIATION_CALIBRATE, PERM_RECONCILIATION_RESOLVE,
                           "deposit.post.studio", "deposit.update.studio", "deposit.release.studio", "deposit.loss.studio",
                           "installment.pay", "installment.settle", "installment.recover", "installment.default", "installment.waive", "installment.extend")):
         raise PermissionDenied("无权选择操作人")

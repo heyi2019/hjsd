@@ -9,7 +9,7 @@ import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 
 export type OccupationKind = "transit" | "installment";
 
-export function OccupiedOrdersModal({ kind, close }: { kind: OccupationKind; close: () => void }) {
+export function OccupiedOrdersModal({ kind, close, reloadFunds }: { kind: OccupationKind; close: () => void; reloadFunds: () => Promise<void> }) {
   const { can } = useSession();
   const [order, setOrder] = useState<number | null>(null);
   const session = useRequestSession(kind);
@@ -38,5 +38,8 @@ export function OccupiedOrdersModal({ kind, close }: { kind: OccupationKind; clo
       { key: "amount", title: "占用金额", align: "right", dataIndex: "amount", render: value => <MoneyText value={value} yuan /> },
     ]} h5Summary={["order_no", "amount"]} rowKey="order_id" pageSize={10}
       loading={!result && !error} loadFailed={Boolean(error)} emptyText="当前没有占用订单" />
-  </BusinessActionModal>{order !== null && <OrderDetailDialog orderId={order} onClose={() => setOrder(null)} onChanged={read} />}</>;
+  </BusinessActionModal>{order !== null && <OrderDetailDialog orderId={order} onClose={() => setOrder(null)} onChanged={() => {
+    void read();
+    void reloadFunds();
+  }} />}</>;
 }

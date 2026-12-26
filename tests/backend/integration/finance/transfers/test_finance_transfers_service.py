@@ -282,6 +282,36 @@ TODAY = date(2026, 10, 4)
 
 
 class TestTransferApi:
+    def test_legacy_transfer_shows_saved_operators_without_rewriting_flow(self, seeded_client, seeded_db, headers):
+        source, target = _pools(seeded_db)
+        result = transfer_create.create_transfer(
+            seeded_db, source_pool_id=source.id, target_pool_id=target.id, amount="42",
+            occurred_on=TODAY, actor="admin", operator_user_ids=[2],
+        )
+        for row in result["cashflows"]:
+            row.operator_user_ids = None
+        seeded_db.commit()
+        response = seeded_client.get("/api/cashflows", headers=headers)
+        assert response.status_code == 200
+        matching = [row for row in response.json()["items"] if row["source_id"] == result["transfer_id"]]
+        assert [row["operator_user_ids"] for row in matching] == [[2], [2]]
+        seeded_db.expire_all()
+        assert all(row.operator_user_ids is None for row in result["cashflows"])
+
+    def test_selected_operators_follow_both_transfer_flows(self, seeded_client, seeded_db, headers):
+        source, target = _pools(seeded_db)
+        response = seeded_client.post("/api/transfers", json={
+            "source_pool_id": source.id, "target_pool_id": target.id, "amount": "50",
+            "occurred_on": TODAY.isoformat(), "operator_user_ids": [2],
+        }, headers={**headers, "Idempotency-Key": uuid4().hex})
+        assert response.status_code == 201, response.text
+        payload = response.json()
+        assert payload["operator"] == "admin"
+        assert [row["operator_user_ids"] for row in payload["cashflows"]] == [[2], [2]]
+        seeded_db.expire_all()
+        rows = seeded_db.scalars(select(Cashflow).where(Cashflow.source_id == payload["transfer_id"])).all()
+        assert [(row.created_by, row.operator_user_ids) for row in rows] == [("admin", [2]), ("admin", [2])]
+
     def test_create_transfer_posts_symmetric_internal_cashflows(
         self, seeded_client, seeded_db, headers
     ):
@@ -382,6 +412,7 @@ class TestTransferApi:
             json={
                 "counterpart_pool_id": profit.id,
                 "reason": "补齐对端流水",
+                "operator_user_ids": [2],
             },
             headers=headers,
         )
@@ -398,6 +429,7 @@ class TestTransferApi:
         assert {row.pool_id for row in rows} == {invest.id, profit.id}
         assert {row.direction for row in rows} == {"IN", "OUT"}
         assert {row.amount for row in rows} == {Decimal("45.00")}
+        assert {row.direction: row.operator_user_ids for row in rows} == {"OUT": None, "IN": [2]}
 
         with pytest.raises(Validation, match="已完整"):
             transfer_repair.repair_transfer(

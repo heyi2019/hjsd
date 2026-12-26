@@ -34,10 +34,6 @@ const FUND_ACTION_ICONS: Record<string, ReactNode> = {
   FUNDCLEAR: <CheckCircleOutlined aria-hidden />,
 };
 
-/** 资金账户下拉选项只展示名称；编号仍由后端按选中 id 绑定。 */
-export function poolOptions(pools: Pool[]) {
-  return pools.map((pool) => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }));
-}
 interface FundsActionModalProps {
   title: string;
   h5FormCards?: boolean;

@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { cashflowPage } from "@fixtures/shared/api/api-responses";
-import { cashflows, PeriodReadyProbe, ui } from "@fixtures/finance/financePageSetup";
+import { cashflows, PeriodReadyProbe, pickSelect, pools, ui } from "@fixtures/finance/financePageSetup";
+import { CashflowRecordModal } from "@/finance/cashflow/CashflowRecordLink";
+import { poolsApi } from "@/shared/api/pools.api";
+import { transfersApi } from "@/shared/api/transfers.api";
+import * as sessions from "@/shared/state/session";
 import { FinancePage } from "@/finance/FinancePage";
 import { useFinanceResources } from "@/finance/controller/useFinanceResources";
 import { useCashflowResources } from "@/finance/cashflow/useCashflowResources";
@@ -39,6 +43,88 @@ function mockMobileLayout() {
     ...media, media: query, matches: query.includes("max-width: 640px"),
   }));
 }
+
+describe("资金流水详情操作", () => {
+  const base = { number: "ZC00001", poolId: 1, poolName: "经营主池" };
+  const single = { ...cashflows[0], source_type: "TRANSFER", source_id: "TRF-01", category: "TRANSFER",
+    accounting_attribute: "INTERNAL_TRANSFER", transfer_pair_state: "missing" as const };
+  const capital = { ...cashflows[0], ledger_type: "STUDIO", source_type: "MANUAL", order_no: undefined,
+    accounting_attribute: "OPERATING_EXPENSE", category: "利润提取", revision: "r1", operator_user_ids: [1] };
+
+  it("押金损失不显示为新增现金支出", async () => {
+    vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([{ ...cashflows[0], is_reclassification: true }]));
+    renderLight(<CashflowRecordModal {...base} close={vi.fn()} />, { user: "admin" });
+    expect(await screen.findByText(/押金损失.*不重复扣款/)).toBeVisible();
+    expect(screen.queryByText("支出")).toBeNull();
+  });
+
+  it.each(["PC", "H5"])("%s 单边划转按原金额补录并刷新流水", async device => {
+    if (device === "H5") mockMobileLayout();
+    const refresh = vi.fn();
+    vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([single]));
+    vi.mocked(transfersApi.repair).mockResolvedValueOnce({ transfer_id: "TRF-01" } as never);
+    renderLight(<CashflowRecordModal {...base} close={vi.fn()} onTransferRepaired={refresh} />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "补录对端流水" }));
+    const modal = await screen.findByRole("dialog", { name: "补录对端流水" });
+    expect(modal).toHaveTextContent("500.00");
+    await waitFor(() => expect(modal.querySelector(".ant-select-selector")).not.toBeNull());
+    await pickSelect(modal, 0, /押金池/);
+    await ui.type(within(modal).getByLabelText("补录原因"), "历史流水缺失");
+    await ui.click(within(modal).getByRole("button", { name: "确认补录" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(transfersApi.repair).toHaveBeenCalledWith("TRF-01", expect.objectContaining({
+      counterpart_pool_id: 2, reason: "历史流水缺失",
+    }));
+  });
+
+  it.each(["restricted", "ambiguous", "missing"] as const)("不可确认对端时不允许补录 %s", async state => {
+    vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([{ ...single, transfer_pair_state: state,
+      source_id: state === "missing" ? null : single.source_id }]));
+    renderLight(<CashflowRecordModal {...base} close={vi.fn()} onTransferRepaired={vi.fn()} />, { user: "admin" });
+    await screen.findByText(base.number);
+    expect(screen.queryByRole("button", { name: "补录对端流水" })).toBeNull();
+  });
+
+  it.each(["PC", "H5"])("%s 投资明细可编辑原流水且账户同名时显示编号", async device => {
+    if (device === "H5") mockMobileLayout();
+    const changed = vi.fn();
+    vi.mocked(poolsApi.list).mockResolvedValue(pools.map(pool => ({ ...pool, name: "同名账户" })));
+    vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([capital]));
+    renderLight(<CashflowRecordModal {...base} close={vi.fn()} onCapitalChanged={changed} />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑利润提取" }));
+    const modal = await screen.findByRole("dialog", { name: "编辑利润提取" });
+    await within(modal).findByText("同名账户（POOL-A）");
+    await pickSelect(modal, 0, /同名账户（POOL-B）/);
+    await ui.click(await within(modal).findByRole("button", { name: "保存修改" }));
+    await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    expect(cashflowsApi.update).toHaveBeenCalledWith(1, expect.objectContaining({
+      pool_id: 2, expected_revision: "r1", category: "利润提取", direction: "OUT",
+    }));
+  });
+
+  it("误录注资须确认删除并沿用原流水校验", async () => {
+    const changed = vi.fn();
+    vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([{ ...capital, category: "投资款",
+      direction: "IN", accounting_attribute: "SELF_REVENUE" }]));
+    renderLight(<CashflowRecordModal {...base} close={vi.fn()} onCapitalChanged={changed} />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "删除投资款" }));
+    expect(cashflowsApi.remove).not.toHaveBeenCalled();
+    await ui.click(await screen.findByRole("button", { name: "确认删除" }));
+    await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    expect(cashflowsApi.remove).toHaveBeenCalledWith(1, { expected: {
+      pool_id: 1, occurred_on: "2026-10-17", direction: "IN", amount: "500.00",
+    } });
+  });
+
+  it("缺少提取权限时不能凭工作室编辑删除权限更正利润提取", async () => {
+    const session = sessions.useSession;
+    vi.spyOn(sessions, "useSession").mockImplementation(() => ({ ...session(), can: key => key !== "studio.withdraw" }));
+    vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([capital]));
+    renderLight(<CashflowRecordModal {...base} close={vi.fn()} onCapitalChanged={vi.fn()} />, { user: "admin" });
+    await screen.findByText(base.number);
+    expect(screen.queryByRole("button", { name: /编辑利润提取|删除利润提取/ })).toBeNull();
+  });
+});
 
 describe("FinancePage：资金流水", () => {
   it("筛选无流水时说明当前条件并能清空筛选恢复列表", async () => {

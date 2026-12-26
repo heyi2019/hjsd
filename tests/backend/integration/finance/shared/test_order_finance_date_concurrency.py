@@ -34,7 +34,8 @@ from app.domain.users import User
 
 
 
-from app.finance.deposits.lifecycle import return_deposit
+from app.finance.deposits.deposit_schemas import DepositReturn
+from app.finance.deposits.deposits_router import return_deposit
 
 from app.finance.deposits.writes import create_deposit
 
@@ -146,7 +147,7 @@ def test_order_date_shift_and_new_deposit_keep_matching_dates(v1_engine, concurr
             with factory() as session:
                 def before(_conn, _cursor, statement, _parameters, _context, _many):
                     sql = statement.lower()
-                    if "insert into deposits" in sql or ("from orders" in sql and "for update" in sql):
+                    if "insert into deposits" in sql or ("from orders" in sql and ("for update" in sql or "for share" in sql)):
                         writer_reached.set()
                 event.listen(session.connection(), "before_cursor_execute", before)
                 create_deposit(session, counterparty_id=deposit_counterparty(session), pool_id=pool_id, amount="50", paid_on=old_day,
@@ -180,6 +181,7 @@ def test_order_date_shift_and_new_deposit_keep_matching_dates(v1_engine, concurr
 
 def test_order_date_shift_and_deposit_return_do_not_deadlock(v1_engine, concurrency_schema_template):
     from app.business.orders.editing.mutations import update_order
+    from app.core.security import CurrentUser
 
     database = f"heijin_order_return_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
@@ -209,7 +211,10 @@ def test_order_date_shift_and_deposit_return_do_not_deadlock(v1_engine, concurre
                         return_locked.set()
                         assert resume_return.wait(10)
                 event.listen(session.connection(), "after_cursor_execute", after)
-                return_deposit(session, deposit_id, amount="20", released_on=old_day, actor="pytest")
+                # 走完整路由，覆盖服务调用之前的权限核查与幂等预留。
+                user = CurrentUser.build(id=1, username="pytest", roles=("ADMIN",), owner_scope="ALL")
+                return_deposit(deposit_id, DepositReturn(amount="20", released_on=old_day), db=session,
+                               user=user, idempotency_key=uuid4().hex)
                 session.commit()
 
         def shift():
@@ -241,6 +246,8 @@ def test_order_date_shift_and_deposit_return_do_not_deadlock(v1_engine, concurre
             deposit = session.get(Deposit, deposit_id)
             flows = session.scalars(select(Cashflow).where(Cashflow.source_type == "DEPOSIT", Cashflow.source_id == str(deposit_id))).all()
             assert deposit.paid_on == deposit.released_on == new_day
+            assert deposit.returned_amount == 20
+            assert [(flow.category, flow.amount) for flow in flows if flow.direction == "IN"] == [("DEPOSIT_RELEASE", 20)]
             assert {flow.occurred_on for flow in flows} == {new_day}
     finally:
         engine.dispose()

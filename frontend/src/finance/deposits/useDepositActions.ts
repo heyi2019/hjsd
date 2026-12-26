@@ -9,7 +9,7 @@ import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import type { Deposit } from "../../shared/api/types/finance";
 import { today } from "../../shared/lib/format";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
-import { mergeFormExtra } from "../../shared/lib/formExtra";
+import { formExtraOrUndefined, mergeFormExtra } from "../../shared/lib/formExtra";
 import { proofImagesPayload } from "../../shared/lib/proofImages";
 import { refreshAfterFinanceWrite } from "../shared/refreshAfterFinanceWrite";
 
@@ -72,7 +72,11 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
       const formExtra = mergeFormExtra(values.form_extra, editing?.form_extra);
       const draft = values.counterparty_mode === "new" ? values.counterparty_input as DepositCounterpartyInput : undefined;
       const customerDraft = values.customer_mode === "new" ? values.customer_input as DepositCustomerInput : undefined;
+      const customerExtras = formExtraOrUndefined(customerDraft?.extra_values);
       const decision = choice.decision;
+      // 配置停用的字段未注册，保存说明时保留已有值。清空可见控件则明确发送 null。
+      const source = "source_order_id" in values ? values.source_order_id : editing?.source_order_id;
+      const expected = "expected_release_on" in values ? values.expected_release_on : editing?.expected_release_on;
       const payload = {
         ...(editing && { expected_revision: editing.revision }),
         pool_id: Number(values.pool_id),
@@ -81,18 +85,18 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
         ledger_type: ledgerType,
         ...(customerDraft ? { customer_input: {
           display_name: customerDraft.display_name.trim(), source: customerDraft.source,
-          ...(customerDraft.extra_values && Object.keys(customerDraft.extra_values).length ? { extra_values: customerDraft.extra_values } : {}),
+          ...(customerExtras ? { extra_values: customerExtras } : {}),
           ...(customerChoice.decision && customerChoice.decision.action !== "UPDATE" ? { resolution: customerChoice.decision } : {}),
-        } } : { customer_id: (values.customer_id as number | undefined) ?? null }),
+        } } : { customer_id: "customer_id" in values ? (values.customer_id as number | undefined) ?? null : editing?.customer_id ?? null }),
         ...(draft ? { counterparty_input: {
           display_name: draft.display_name.trim(), type: draft.type, source: draft.source,
           ...(draft.extra_values && Object.keys(draft.extra_values).length ? { extra_values: draft.extra_values } : {}),
           ...(decision && decision.action !== "UPDATE" ? { resolution: decision } : {}),
-        } } : { counterparty_id: values.counterparty_id as number | undefined }),
+        } } : { counterparty_id: "counterparty_id" in values ? values.counterparty_id as number | undefined : editing?.counterparty_id ?? undefined }),
         // 工作室运营押金不属于订单，前端也剔除来源订单避免后端校验拦截。
-        source_order_id: ledgerType === "STUDIO" ? undefined : values.source_order_id ? Number(values.source_order_id) : undefined,
-        expected_release_on: values.expected_release_on as string | undefined,
-        note: values.note as string,
+        source_order_id: ledgerType === "STUDIO" ? undefined : source ? Number(source) : editing ? null : undefined,
+        expected_release_on: (expected as string | undefined) ?? (editing ? null : undefined),
+        note: "note" in values ? values.note as string : editing?.note,
         ...(Object.keys(formExtra).length || (editing && (editing.form_extra != null || values.form_extra != null))
           ? { form_extra: formExtra } : {}),
         operator_user_ids: values.operator_user_ids as number[] | undefined,

@@ -1,7 +1,8 @@
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { FinanceRecordScope } from "../shared/financeRecordScope";
 import { reconciliationsApi, type CheckAgeBucket } from "@/shared/api/reconciliations.api";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { formatDateTimeMinute } from "@/shared/lib/format";
@@ -35,6 +36,7 @@ export function ReconciliationAgingChart({ buckets, scope }: { buckets: CheckAge
 }
 
 function ReconciliationAgeDetails({ age, scope, close }: { age: number; scope?: AccountScope; close: () => void }) {
+  const recordId = useContext(FinanceRecordScope);
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<Awaited<ReturnType<typeof reconciliationsApi.page>>>();
@@ -43,11 +45,12 @@ function ReconciliationAgeDetails({ age, scope, close }: { age: number; scope?: 
     let current = true;
     setResult(undefined);
     setError(undefined);
-    reconciliationsApi.page({ age, pool_id: scope?.id, start: scope?.start, end: scope?.end, limit: pageSize, offset: (page - 1) * pageSize })
+    const filter = recordId ? { record_id: recordId } : { pool_id: scope?.id, start: scope?.start, end: scope?.end };
+    reconciliationsApi.page({ ...filter, age, limit: pageSize, offset: (page - 1) * pageSize })
       .then(data => { if (current) setResult(data); })
       .catch(cause => { if (current) setError(normalizeError(cause)); });
     return () => { current = false; };
-  }, [age, page, scope, revision]);
+  }, [age, page, scope, recordId, revision]);
   return <BusinessActionModal open title={labels[age] + "未核销记录"} h5Sheet="adaptive" onCancel={close}
     footer={<button type="button" className="funds-detail-link" onClick={close}>返回对账</button>}>
     <ErrorBanner error={error} onRetry={() => setRevision(value => value + 1)} />

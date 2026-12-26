@@ -8,7 +8,8 @@ import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { TransferAccountPreview } from "./TransferAccountPreview";
 import { useOverviewPools } from "./useOverviewPools";
-import { FundsActionModal, poolOptions } from "../shared/FundsActionModal";
+import { FundsActionModal } from "../shared/FundsActionModal";
+import { poolOptions } from "../shared/poolOptions";
 import { EvidenceImagesField } from "../../business/shared/forms/EvidenceImagesField";
 
 export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController, "transferOpen" | "closeTransfer" | "transferForm" | "submitTransfer" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady" | "balances"> }) {

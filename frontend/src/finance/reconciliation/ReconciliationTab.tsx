@@ -129,7 +129,8 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
   const openSummary = !pendingOnly && !reconciliationUnavailable && visible.has("difference") && visible.has("status") && ctrl.checkTotals?.difference != null &&
         <div className={mobile ? "h5-reconciliation-open" : "finance-detail-context"} role="group" aria-label="当前范围未核销摘要">
           <span>{mobile && <ExclamationCircleOutlined aria-hidden />}未核销 {ctrl.checkTotals.open} 笔 · 逐笔差额绝对值合计</span>
-          <button type="button" className="funds-detail-link" onClick={() => ctrl.setCheckState("open")}><MoneyText value={ctrl.checkTotals.difference} yuan /></button>
+          {recordId ? <MoneyText value={ctrl.checkTotals.difference} yuan /> :
+            <button type="button" className="funds-detail-link" onClick={() => ctrl.setCheckState("open")}><MoneyText value={ctrl.checkTotals.difference} yuan /></button>}
         </div>;
   const aging = openSummary && ctrl.checkTotals?.aging && (mobile || ctrl.checkTotals.aging.length > 0) &&
     <ReconciliationAgingChart key={JSON.stringify(ctrl.checkAccount)}
@@ -143,11 +144,11 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
   ]} /> : <StatRow illustrations={[["check", "green"], ["clock", "orange"], ["shield", "blue"], ["wallet", "green"]]}
     items={stateKeys.map(key => ({
       label: states[key], kind: "count", amount: reconciliationUnavailable ? null : ctrl.checkTotals?.[key],
-      onClick: () => ctrl.setCheckState(ctrl.checkState === key ? undefined : key),
+      onClick: recordId ? undefined : () => ctrl.setCheckState(ctrl.checkState === key ? undefined : key),
     }))} />;
   return (
     <>
-    {!pendingOnly && <AccountCheckPanel active={active} onAccount={account => {
+    {!pendingOnly && !recordId && <AccountCheckPanel active={active} onTransferRepaired={ctrl.load} onAccount={account => {
       ctrl.setCheckAccount(account);
       document.querySelector(".reconciliation-panel")?.scrollIntoView({ block: "start" });
     }} />}

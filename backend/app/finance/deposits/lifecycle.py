@@ -81,6 +81,8 @@ def return_deposit(
         session, deposit, direction=Direction.IN.value, category="DEPOSIT_RELEASE",
         amount=money, occurred_on=released_on, note=None, actor=actor,
     )
+    # 主记录保留旧版的最近一次扩展字段，每笔退回明细只看该次流水。
+    flow.form_extra = checked_extra or None
     session.add(flow)
     session.flush()
     attach_deposit_proofs(session, flow, proof_images, user)
@@ -105,6 +107,7 @@ def return_deposit(
             "flow_no": flow.flow_no, "pool_id": flow.pool_id, "direction": flow.direction,
             "order_id": deposit.source_order_id, "deposit_id": deposit.id,
             "amount": str(flow.amount), "returned": str(to_money(deposit.returned_amount)),
+            "form_extra": flow.form_extra,
             "status": deposit.status,
         },
     )

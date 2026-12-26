@@ -253,9 +253,8 @@ class TestFinanceApi:
             OrderFormField.order_type_code == scope, OrderFormField.field_key == dependency,
         ))
         if core_field is None:
-            core_field = create_order_form_field(seeded_db, order_type_code=scope, field_key=dependency,
-                                                 label="依赖字段", actor="pytest")
-            core_field.is_custom = False
+            seeded_db.add(OrderFormField(order_type_code=scope, field_key=dependency, label="依赖字段",
+                                         is_active=True, is_custom=False, locked=True, created_by="pytest", updated_by="pytest"))
             seeded_db.flush()
         create_order_form_field(
             seeded_db, order_type_code=scope, field_key="receipt", label="条件凭据", actor="pytest",

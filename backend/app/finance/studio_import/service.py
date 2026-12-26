@@ -16,6 +16,7 @@ from app.domain.options import OptionSet
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.attributes import STUDIO_CAPITAL
 from app.finance.cashflow.writes.studio import _normalize_studio_cashflow_fields
+from app.finance.studio_import.history import PreviousImport, check_batch, record_batch
 from app.finance.studio_import.workbook import DIRECTIONS, occurred_on, read_rows
 from app.shared.forms.form_field_rules import validate_form_extra
 
@@ -40,6 +41,7 @@ class ImportIssue(BaseModel):
 class ImportPreview(BaseModel):
     rows: list[ImportRow]
     errors: list[ImportIssue]
+    duplicate: PreviousImport | None = None
 
 
 @dataclass
@@ -91,7 +93,7 @@ def _prepare_row(db: Session, number: int, cells: tuple, refs: StudioReferences)
                      category=categories.get(category, category), amount=amount, note=note), values
 
 
-def prepare_import(db: Session, user: CurrentUser, content: bytes) -> tuple[ImportPreview, list[dict]]:
+def prepare_import(db: Session, user: CurrentUser, content: bytes, *, for_update: bool = False) -> tuple[ImportPreview, list[dict]]:
     rows = read_rows(content)
     refs = references(db, user)
     preview = ImportPreview(rows=[], errors=[])
@@ -104,20 +106,25 @@ def prepare_import(db: Session, user: CurrentUser, content: bytes) -> tuple[Impo
             continue
         preview.rows.append(item)
         entries.append({"row": number, **values})
+    if not preview.errors:
+        preview.duplicate = check_batch(db, user, content, entries, for_update=for_update)
     return preview, entries
 
 
 def write_import(db: Session, user: CurrentUser, content: bytes) -> int:
-    preview, entries = prepare_import(db, user, content)
+    preview, entries = prepare_import(db, user, content, for_update=True)
     if preview.errors:
         first = preview.errors[0]
         raise Validation(f"第 {first.row} 行：{first.message}。请重新预检文件。")
     # 同方向连续入账，避免两个批次以相反顺序获取科目和流水编号锁。
+    flow_numbers = []
     for entry in sorted(entries, key=lambda row: row["direction"]):
         number = entry.pop("row")
         try:
-            create_cashflow(db, **entry, ledger_type="STUDIO", user=user, actor=actor_name(user),
-                            entry_source="STUDIO_IMPORT")
+            flow = create_cashflow(db, **entry, ledger_type="STUDIO", user=user, actor=actor_name(user),
+                                   entry_source="STUDIO_IMPORT")
+            flow_numbers.append(flow.flow_no)
         except AppError as exc:
             raise Validation(f"第 {number} 行：{exc.message}。整批未入账。") from exc
+    record_batch(db, user, entries, flow_numbers, preview.duplicate)
     return len(entries)

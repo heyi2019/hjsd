@@ -108,7 +108,7 @@ def create_transfer(
             "amount": str(money),
         },
     )
-    upsert_operation_operators(
+    operation = upsert_operation_operators(
         session,
         entity_type="transfer",
         entity_id=transfer_id,
@@ -117,6 +117,9 @@ def create_transfer(
         operator_user_ids=operator_user_ids,
         occurred_at=outgoing.created_at,
     )
+    for flow in (outgoing, incoming):
+        flow.operator_user_ids = list(operation.operator_user_ids)
+    session.flush()
     return {
         "transfer_id": transfer_id,
         "source_pool_id": source.id,

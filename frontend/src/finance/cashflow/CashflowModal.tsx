@@ -22,6 +22,7 @@ import dayjs from "dayjs";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { createOrderCashflow } from "./cashflow-service";
 import { useCashflowDefaults } from "./useCashflowDefaults";
+import { poolOptions } from "../shared/poolOptions";
 import { CashflowDetails } from "./CashflowDetails";
 import type { CashflowFormValues, CashflowModalProps } from "./types";
 
@@ -149,7 +150,7 @@ export function CashflowModal({
             <UiSelect
               aria-label="资金账户"
               placeholder="请选择这笔收支的资金账户"
-              options={pools.map((pool) => ({ value: pool.id, label: pool.name }))}
+              options={poolOptions(pools)}
               notFoundContent="暂无可用资金账户"
             />
           </CfgItem>

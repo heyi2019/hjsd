@@ -5,6 +5,7 @@ import type { Pool } from "../../shared/api/types/finance";
 import type { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { BusinessActionModal, InlineError, MoneyText } from "../../shared/ui";
 import type { useStudioDeleteActions } from "./useStudioDeleteActions";
+import { usePoolIndex } from "../shared/usePoolIndex";
 
 export function StudioDeleteModal({ pools, actions, write }: {
   pools: Pool[];
@@ -13,7 +14,8 @@ export function StudioDeleteModal({ pools, actions, write }: {
 }) {
   const { deleteTarget, submitDelete, closeDelete } = actions;
   const mobile = useH5Viewport();
-  const account = deleteTarget && (pools.find(pool => pool.id === deleteTarget.pool_id)?.name ?? `账户 ${deleteTarget.pool_id}`);
+  const { poolNames } = usePoolIndex(pools);
+  const account = deleteTarget && (poolNames.get(deleteTarget.pool_id) ?? `账户 ${deleteTarget.pool_id}`);
   const expense = deleteTarget?.direction === "OUT";
   const direction = expense ? "支出" : "收入";
   const impact = "删除后将重新计算收支合计和账户余额。";
@@ -23,7 +25,7 @@ export function StudioDeleteModal({ pools, actions, write }: {
         size="compact" h5Card h5Sheet="adaptive"
         desktopPresentation={{ icon: <DeleteOutlined aria-hidden /> }}
         wrapClassName={mobile ? "studio-delete-modal" : "studio-delete-modal registration-design desktop-form-dialog"}
-        title="删除工作室收支"
+        title={deleteTarget.category === "投资款" || deleteTarget.category === "利润提取" ? `删除${deleteTarget.category}` : "删除工作室收支"}
         open
         okText="确认删除"
         cancelText="取消"

@@ -96,7 +96,7 @@ def repair_transfer(
         },
         reason=text_reason,
     )
-    upsert_operation_operators(
+    operation = upsert_operation_operators(
         session,
         entity_type="transfer",
         entity_id=transfer,
@@ -105,6 +105,8 @@ def repair_transfer(
         operator_user_ids=operator_user_ids,
         occurred_at=flow.created_at,
     )
+    flow.operator_user_ids = list(operation.operator_user_ids)
+    session.flush()
     return {
         "transfer_id": transfer,
         "source_pool_id": source.pool_id if source.direction == Direction.OUT.value else target.id,

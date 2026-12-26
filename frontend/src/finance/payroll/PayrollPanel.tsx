@@ -3,6 +3,7 @@ import { proofImagesPayload } from "@/shared/lib/proofImages";
 import { FieldConfigScope } from "@/shared/forms/configurable-field/context";
 import "@/shared/styles/ui-components/payroll.css";
 import { usePoolIndex } from "../shared/usePoolIndex";
+import { poolOptions } from "../shared/poolOptions";
 import { H5FinanceList, h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
 import { h5PayrollLayout, H5PayrollPending, H5PayrollTotals } from "@h5/finance/payroll/H5Payroll";
 import { DesktopToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
@@ -418,7 +419,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       </>}
       {action === "payment" && <>
         <Form.Item name="pool_id" label="付款账户" rules={[{ required: true }]}>
-          <Select placeholder={desktopPayment ? "请选择付款账户" : undefined} options={pools.map(pool => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))} />
+          <Select placeholder={desktopPayment ? "请选择付款账户" : undefined} options={poolOptions(pools)} />
         </Form.Item>
         <Form.Item hidden name="occurred_on" label="发放日期" rules={[{ required: true }]}><DateField /></Form.Item>
       </>}

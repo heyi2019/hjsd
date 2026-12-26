@@ -17,6 +17,8 @@ import { Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { StatRow, DataTable, ErrorBanner, MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
 import { useListViewColumns } from "../../shared/lib/listColumns";
+import { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
+import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../shared/forms/configurable-field/display";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import type { Deposit } from "../../shared/api/types/finance";
 import { PartyLinkModal } from "../../shared/forms/party-input/PartyLinkModal";
@@ -38,6 +40,9 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
   const recordId = useContext(FinanceRecordScope);
   const depositsUnavailable = !depositsReady || Boolean(depositsError);
   const { arrange: arrangeDepositColumns, isVisible } = useListViewColumns("DEPOSITS");
+  const showReleaseFields = isVisible("operation_operators") && deposits.some(row =>
+    row.action_history?.some(action => action.action === "RETURN" && action.form_extra));
+  const { config: releaseFields } = useOrderFormConfig(showReleaseFields ? "FUNDRELEASE" : undefined);
   const depositColumns: ColumnsType<Deposit> = [
     { title: "押金性质", dataIndex: "ledger_type", width: 120, render: (v: string) => v === "STUDIO" ? "工作室运营押金" : "业务押金" },
     { title: mobile ? "实缴金额" : "占用金额", dataIndex: "paid_amount", align: "right", render: (v: string) => <MoneyText value={v} yuan={mobile} /> },
@@ -73,6 +78,8 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
           flow: !action.flow_no || (row.ledger_type !== "STUDIO" && !can("cashflow.read")) ? action.flow_no : <CashflowRecordLink number={action.flow_no}
             poolId={row.pool_id} poolName={poolNames.get(row.pool_id) ?? `账户 ${row.pool_id}`} />,
           date: action.occurred_on,
+          details: action.action === "RETURN" ? buildFormExtraDisplay(action.form_extra, Object.values(releaseFields))
+            .map(field => `${field.label} ${formatExtraDisplayValue(field.value, releaseFields[field.key]?.options)}`).join(" · ") : "",
           amount: isVisible(AMOUNT_COLUMN[action.action]) ? action.amount : undefined,
           operator: operatorNamesById(action.operator_user_ids, employeeNames)
             || (action.operator && isVisible("operator") ? `登记人 ${action.operator}（历史操作人未留存）` : "历史操作人未留存"),
@@ -87,7 +94,8 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
         if (!actions.length && !otherOperations.length) return "—";
         if (mobile) return <H5DepositHistory rows={[...actions, ...otherOperations]} />;
         return <>
-          {actions.map(item => <div key={item.key}>{item.label} {item.amount !== undefined && <MoneyText value={item.amount} yuan />} {item.flow} ({item.date})：{item.operator}</div>)}
+          {actions.map(item => <div key={item.key}>{item.label} {item.amount !== undefined && <MoneyText value={item.amount} yuan />} {item.flow} ({item.date})：{item.operator}
+            {item.details && <div>{item.details}</div>}</div>)}
           {otherOperations.map(item => <div key={item.key}>{item.label}：{item.operator}</div>)}
         </>;
       },

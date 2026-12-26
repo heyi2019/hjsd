@@ -18,6 +18,13 @@ REQUIRED_CORE_FIELDS: dict[str, frozenset[str]] = {
     "INSTFOLLOW": frozenset({"result", "note"}),
     "INSTPAY": frozenset({"pool_id"}),
     "INSTSETTLE": frozenset({"pool_id"}),
+    "FUNDTRANSFER": frozenset({"source_pool_id", "target_pool_id", "amount", "occurred_on"}),
+    "FUNDDEPOSIT": frozenset({"pool_id", "amount", "paid_on"}),
+    "FUNDRELEASE": frozenset({"amount", "released_on"}),
+    "FUNDLOSS": frozenset({"amount", "lost_on", "category", "reason"}),
+    "FUNDRECON": frozenset({"pool_id", "reconciled_on", "statement_balance"}),
+    "FUNDCLEAR": frozenset({"reason"}),
+    "STUDIOEXP": frozenset({"pool_id", "occurred_on", "direction", "category", "amount"}),
 }
 
 

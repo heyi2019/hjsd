@@ -20,6 +20,7 @@ from app.domain.parties import Counterparty
 from app.domain.enums import CashflowSourceType
 from app.domain.trade_models.cashflow import Cashflow, Reconciliation
 from app.domain.trade_models.deposit_rebate import Deposit
+from app.domain.trade_models.form_config import OrderFormField
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.deposits.writes import create_deposit, update_deposit
 from app.finance.deposits.lifecycle import cancel_deposit, lose_deposit, return_deposit
@@ -152,6 +153,7 @@ class TestDepositQueries:
         result = created.json()
         assert seeded_db.get(Counterparty, result["counterparty_id"]).source == "peer"
         assert seeded_db.get(Customer, result["customer_id"]).source == "referral"
+        assert not seeded_db.get(Customer, result["customer_id"]).form_extra
         replay = seeded_client.post("/api/deposits", headers=key, json=payload)
         assert replay.status_code == 201 and replay.json() == result
 
@@ -648,6 +650,44 @@ class TestDepositLedgerType:
             ).all()
         )
 
+    def test_deposit_edit_preserves_omitted_order_and_clears_only_explicitly(self, seeded_client, seeded_db, headers):
+        from app.shared.orders.order_amounts import order_cashflow_profit
+
+        order_id = _active_order(seeded_db)
+        deposit = create_deposit(seeded_db, pool_id=1, amount="500", paid_on=TODAY, source_order_id=order_id,
+                                 expected_release_on=TODAY, actor="pytest")
+        post_event(seeded_db, order_id, event_type="SELL", amount="1200", occurred_on=TODAY, pool_id=1, actor="pytest")
+        assert order_cashflow_profit(seeded_db, order_id) == Decimal("200.00")
+        url = f"/api/deposits/{deposit.id}"
+        payload = {"pool_id": 1, "amount": "500", "paid_on": TODAY.isoformat(), "note": "修改说明"}
+        key = {**headers, "Idempotency-Key": uuid4().hex}
+        saved = seeded_client.put(url, headers=key, json=payload)
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["source_order_id"] == order_id
+        assert saved.json()["expected_release_on"] == TODAY.isoformat()
+        assert self._flows(seeded_db, deposit.id, "DEPOSIT_HOLD")[0].order_id == order_id
+        assert order_cashflow_profit(seeded_db, order_id) == Decimal("200.00")
+        clear = {**payload, "source_order_id": None}
+        assert seeded_client.put(url, headers=key, json=clear).status_code == 409
+        cleared = seeded_client.put(url, headers=headers, json={**clear, "expected_release_on": None})
+        assert cleared.status_code == 200, cleared.text
+        assert cleared.json()["source_order_id"] is None and cleared.json()["expected_release_on"] is None
+        assert self._flows(seeded_db, deposit.id, "DEPOSIT_HOLD")[0].order_id is None
+        assert order_cashflow_profit(seeded_db, order_id) == Decimal("700.00")
+
+    def test_switching_to_studio_removes_previous_source_order(self, seeded_client, seeded_db, headers):
+        order_id = _active_order(seeded_db)
+        party_id = deposit_counterparty(seeded_db)
+        deposit = create_deposit(seeded_db, pool_id=1, amount="50", paid_on=TODAY, source_order_id=order_id,
+                                 counterparty_id=party_id, actor="pytest")
+        saved = seeded_client.put(f"/api/deposits/{deposit.id}", headers=headers, json={
+            "pool_id": 1, "amount": "50", "paid_on": TODAY.isoformat(), "ledger_type": "STUDIO", "counterparty_id": party_id,
+        })
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["source_order_id"] is None
+        hold, = self._flows(seeded_db, deposit.id, "DEPOSIT_HOLD")
+        assert hold.ledger_type == "STUDIO" and hold.order_id is None
+
     def test_party_requirement_follows_ledger_on_create_and_edit(self, seeded_client, seeded_db, headers):
         payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat()}
         order_id = _active_order(seeded_db)
@@ -1073,6 +1113,25 @@ def test_deposit_loss_with_historical_cancel_category_remains_loss_in_history(se
     assert item["action_history"][1]["flow_no"] == loss.flow_no
 
 
+def test_deposit_partial_returns_preserve_each_channel(seeded_client, seeded_db, headers):
+    create_order_form_field(seeded_db, order_type_code="FUNDRELEASE", field_key="channel",
+                            label="退还渠道", required=True, actor="pytest")
+    deposit = create_deposit(seeded_db, pool_id=1, amount="500", paid_on=TODAY, actor="pytest")
+    for amount, channel in [("200", "支付宝"), ("300", "微信")]:
+        response = seeded_client.post(f"/api/deposits/{deposit.id}/returns", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                      json={"amount": amount, "released_on": TODAY.isoformat(), "form_extra": {"channel": channel}})
+        assert response.status_code == 200, response.text
+    item, = seeded_client.get("/api/deposits/page", headers=headers).json()["items"]
+    flows = seeded_client.get("/api/cashflows", headers=headers).json()["items"]
+    history = [row for row in item["action_history"] if row["action"] == "RETURN"]
+    assert [(row["amount"], row.get("form_extra")) for row in history] == [
+        ("200.00", {"channel": "支付宝"}), ("300.00", {"channel": "微信"}),
+    ]
+    recorded = {row["flow_no"]: row["form_extra"] for row in flows}
+    assert all(recorded[row["flow_no"]] == row["form_extra"] for row in history)
+    assert item["remaining_amount"] == "0.00"
+
+
 def test_deposit_partial_actions_keep_each_flow_operator(seeded_client, seeded_db, headers):
     deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="100", paid_on=TODAY,
                              actor="pytest", operator_user_ids=[1])
@@ -1097,16 +1156,19 @@ def test_deposit_partial_actions_keep_each_flow_operator(seeded_client, seeded_d
 
 
 class TestDepositApi:
+    @staticmethod
+    def _seed_pool_field(db):
+        db.add(OrderFormField(order_type_code="FUNDDEPOSIT", field_key="pool_id", label="资金账户", field_type="SELECT",
+                              required=True, is_active=True, locked=True, is_custom=False, created_by="pytest", updated_by="pytest"))
+        db.flush()
+
     def test_deposit_edit_preserves_existing_fields_and_validates_clear(self, seeded_client, seeded_db, headers):
         pool = _pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest",
             form_extra={"receipt": "原始凭据", "past_action": "历史信息"},
         )
-        core_field = create_order_form_field(seeded_db, order_type_code="FUNDDEPOSIT", field_key="pool_id",
-                                             label="资金账户", actor="pytest")
-        core_field.is_custom = False
-        seeded_db.flush()
+        self._seed_pool_field(seeded_db)
         create_order_form_field(
             seeded_db, order_type_code="FUNDDEPOSIT", field_key="receipt", label="条件凭据", actor="pytest",
             required_when={"field": "pool_id", "op": "filled"},
@@ -1128,10 +1190,7 @@ class TestDepositApi:
     def test_deposit_condition_is_optional_when_account_does_not_match(self, seeded_client, seeded_db, headers):
         pool = _pool(seeded_db, "pool_01")
         other = _pool(seeded_db, "pool_02")
-        core_field = create_order_form_field(seeded_db, order_type_code="FUNDDEPOSIT", field_key="pool_id",
-                                             label="资金账户", actor="pytest")
-        core_field.is_custom = False
-        seeded_db.flush()
+        self._seed_pool_field(seeded_db)
         create_order_form_field(
             seeded_db, order_type_code="FUNDDEPOSIT", field_key="receipt", label="条件凭据", actor="pytest",
             required_when={"field": "pool_id", "op": "eq", "values": [str(other.id)]},

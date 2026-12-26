@@ -3,6 +3,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useId } from "react";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import { Input, Segmented } from "antd";
+import { poolOptions } from "../shared/poolOptions";
 import type { Pool } from "../../shared/api/types/finance";
 import type { OptionItem } from "../../shared/api/types/common";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
@@ -59,7 +60,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         h5Sheet="adaptive"
         fieldCount={8 + customFieldCount}
         wrapClassName="studio-ledger-modal registration-design"
-        title={editTarget ? "编辑工作室收支" : capital === "投资款" ? "注资" : capital ?? "工作室收支登记"}
+        title={editTarget ? `编辑${fixedCategory ?? "工作室收支"}` : capital === "投资款" ? "注资" : capital ?? "工作室收支登记"}
         open={registerOpen}
         closable={!write.pending}
         maskClosable={!write.pending}
@@ -89,7 +90,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         <BusinessRegistrationSection title="收支信息" h5Icon={<WalletOutlined />} h5Submit={!customFieldCount && inlineSubmit}>
         <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
           <Select
-            options={pools.map((pool) => ({ value: pool.id, label: pool.name, disabled: pool.status !== "ACTIVE" }))}
+            options={poolOptions(pools)}
           />
         </CfgItem>
         <CfgItem hidden name="occurred_on" label="日期" rules={[{ required: true, message: "请输入日期" }]}>

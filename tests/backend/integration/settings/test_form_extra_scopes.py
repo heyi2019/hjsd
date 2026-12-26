@@ -29,6 +29,32 @@ from app.business.inventory.profile import update_account_profile
 D = "2026-10-27"
 
 
+@pytest.mark.parametrize(("scope", "key"), [
+    ("FUNDDEPOSIT", "paid_on"), ("FUNDTRANSFER", "amount"), ("FUNDRELEASE", "amount"),
+    ("FUNDLOSS", "category"), ("FUNDCLEAR", "reason"), ("FUNDRECON", "statement_balance"),
+    ("STUDIOEXP", "direction"),
+])
+def test_finance_contract_fields_cannot_be_hidden_or_deleted(seeded_db, scope, key):
+    from app.business.shared.form_config.form_field_admin_ops.lifecycle import (
+        delete_order_form_field, set_order_form_field_active,
+    )
+    from app.business.shared.form_config.form_field_admin_ops.list import list_order_form_fields
+    from app.business.shared.form_config.schemas import OrderFormFieldOut
+
+    seed_catalog(seeded_db)
+    field = seeded_db.scalar(select(OrderFormField).filter_by(order_type_code=scope, field_key=key))
+    assert field is not None
+    with pytest.raises(Validation):
+        set_order_form_field_active(seeded_db, field.id, False, actor="pytest")
+    with pytest.raises(Validation):
+        delete_order_form_field(seeded_db, field.id, actor="pytest")
+    field.is_active = field.required = False
+    seeded_db.flush()
+    active = list_order_form_fields(seeded_db, order_type_code=scope, include_inactive=False)
+    output = OrderFormFieldOut.model_validate(next(item for item in active if item.field_key == key))
+    assert output.is_active and output.required and output.required_locked and output.locked
+
+
 
 
 def test_form_field_create_and_delete_audit_preserve_configuration(seeded_db):

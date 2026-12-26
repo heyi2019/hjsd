@@ -70,6 +70,15 @@ class DepositUpdate(DepositCreate):
     """未发生释放/损失的押金允许整体修正，保持占用流水同步。"""
     expected_revision: str | None = None
 
+    @model_serializer(mode="wrap")
+    def serialize_deposit(self, handler):
+        data = super().serialize_deposit(handler)
+        # 编辑时缺省保留旧值，显式 null 才解除关联，两种请求不能共用回执。
+        for field in ("source_order_id", "expected_release_on"):
+            if field not in self.model_fields_set:
+                data.pop(field, None)
+        return data
+
 
 class DepositCounterpartyLink(RequestModel):
     counterparty_id: DatabaseId
@@ -114,6 +123,7 @@ class DepositActionOut(BaseModel):
     amount: Decimal
     operator_user_ids: list[int]
     operator: str
+    form_extra: dict[str, Any] | None = None
 
 
 class DepositOut(BaseModel):

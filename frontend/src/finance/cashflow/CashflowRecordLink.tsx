@@ -1,4 +1,4 @@
-import { Descriptions, Spin } from "antd";
+import { Descriptions, Space, Spin } from "antd";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
@@ -8,15 +8,20 @@ import { CASHFLOW_CATEGORY_LABEL } from "@/shared/lib/labels";
 import { useListViewColumns } from "@/shared/lib/listColumns";
 import { useSession } from "@/shared/state/session";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
-import { ErrorBanner, MoneyText } from "@/shared/ui";
+import { ErrorBanner, MoneyText, PermissionButton } from "@/shared/ui";
+import { TransferRepairModal } from "./TransferRepairModal";
+import { CapitalCorrectionModal } from "../studio/CapitalCorrectionModal";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 
 type RecordRef = { number: string; poolId: number; poolName: string };
+type RecordActions = { onTransferRepaired?: () => void; onCapitalChanged?: () => void };
 
-export function CashflowRecordModal({ number, poolId, poolName, close, presentation }: RecordRef & {
+export function CashflowRecordModal({ number, poolId, poolName, close, presentation, onTransferRepaired, onCapitalChanged }: RecordRef & RecordActions & {
   close: () => void;
   presentation?: { wrapClassName: string; title: ReactNode; backIcon: ReactNode };
 }) {
+  const { can } = useSession();
+  const [action, setAction] = useState<"edit" | "delete" | "repair">();
   const [selected, setSelected] = useState<RecordRef>();
   const active = selected ?? { number, poolId, poolName };
   const { number: activeNumber, poolId: activePool } = active;
@@ -41,9 +46,33 @@ export function CashflowRecordModal({ number, poolId, poolName, close, presentat
     }
   }, [activeNumber, activePool, session]);
   useEffect(() => { void read(); }, [read]);
+  const repairable = row && onTransferRepaired && can("finance.transfer") && can("cashflow.read")
+    && row.source_type === "TRANSFER" && row.transfer_pair_state === "missing" && row.source_id?.trim()
+    && !row.is_reversed && (row.direction === "IN" || row.direction === "OUT")
+    && ["amount", "direction", "pool_name", "occurred_on"].every(isVisible);
+  const capital = row && onCapitalChanged && can("investment.read") && can("cashflow.read.studio")
+    && row.ledger_type === "STUDIO" && row.source_type === "MANUAL" && row.entry_source !== "PAYROLL"
+    && !row.is_reversed && row.order_id == null && (
+      (row.category === "投资款" && row.direction === "IN" && can("studio.invest")) ||
+      (row.category === "利润提取" && row.direction === "OUT" && can("studio.withdraw")));
+  const back = () => setAction(undefined);
+  if (action === "repair" && repairable && onTransferRepaired) {
+    return <TransferRepairModal key={row.flow_no} row={row} poolName={active.poolName}
+      onClose={back} onSaved={() => { close(); onTransferRepaired(); }} />;
+  }
+  if ((action === "edit" || action === "delete") && capital && onCapitalChanged &&
+      can(action === "edit" ? "studio.update" : "studio.delete")) {
+    return <CapitalCorrectionModal key={row.flow_no} mode={action} row={row} onClose={back}
+      onChanged={() => { close(); onCapitalChanged(); }} />;
+  }
   return <BusinessActionModal open title={presentation?.title ?? "流水详情"} wrapClassName={presentation?.wrapClassName}
     size="compact" h5Sheet="adaptive" onCancel={close}
-    footer={<button type="button" className="funds-detail-link" onClick={close}>{presentation?.backIcon}返回原记录</button>}>
+    footer={<Space wrap>
+      <button type="button" className="funds-detail-link" onClick={close}>{presentation?.backIcon}返回原记录</button>
+      {repairable && <PermissionButton permission="finance.transfer" type="primary" onClick={() => setAction("repair")}>补录对端流水</PermissionButton>}
+      {capital && <PermissionButton permission="studio.update" type="primary" onClick={() => setAction("edit")}>编辑{row.category}</PermissionButton>}
+      {capital && <PermissionButton permission="studio.delete" danger onClick={() => setAction("delete")}>删除{row.category}</PermissionButton>}
+    </Space>}>
     <ErrorBanner error={error} onRetry={read} />
     {row?.transfer_pair_state === "paired" && row.transfer_peer && <div className="finance-transfer-pair" aria-label="划转两侧流水">
       {[{ flow_no: row.flow_no, pool_name: active.poolName, amount: row.amount, direction: row.direction, pool_id: row.pool_id },
@@ -62,8 +91,8 @@ export function CashflowRecordModal({ number, poolId, poolName, close, presentat
       { key: "flow_no", label: "流水号", children: <CopyableValue inline label="流水编号" value={row.flow_no} /> },
       { key: "pool_name", label: "资金账户", children: active.poolName },
       { key: "occurred_on", label: "日期", children: row.occurred_on },
-      { key: "direction", label: "收支", className: row.direction === "IN" ? "cashflow-record__in" : "cashflow-record__out",
-        children: row.direction === "IN" ? "收入" : "支出" },
+      { key: "direction", label: "收支", className: row.is_reclassification ? undefined : row.direction === "IN" ? "cashflow-record__in" : "cashflow-record__out",
+        children: row.is_reclassification ? "押金损失（不重复扣款）" : row.direction === "IN" ? "收入" : "支出" },
       { key: "amount", label: "金额", children: <MoneyText value={row.amount} yuan strong /> },
       { key: "category", label: "类别", children: CASHFLOW_CATEGORY_LABEL[row.category] ?? row.category },
       { key: "operator", label: "操作人", children: row.operator || "—" },
@@ -72,7 +101,7 @@ export function CashflowRecordModal({ number, poolId, poolName, close, presentat
   </BusinessActionModal>;
 }
 
-export function CashflowRecordLink({ studio, copyLabel, ...record }: RecordRef & { studio?: boolean; copyLabel?: string }) {
+export function CashflowRecordLink({ studio, copyLabel, ...record }: RecordRef & RecordActions & { studio?: boolean; copyLabel?: string }) {
   const { can } = useSession();
   const [open, setOpen] = useState(false);
   const allowed = studio ? can("cashflow.read.studio") : can("cashflow.read") || can("cashflow.read.studio");

@@ -14,7 +14,7 @@ import { requiredPositiveMoneyRules } from "../../shared/lib/validators";
 import { isMoneyString } from "../../shared/lib/money";
 import { poolsApi } from "../../shared/api/pools.api";
 import type { Pool } from "../../shared/api/types/finance";
-import { activePoolList } from "../../shared/lib/referenceOptions";
+import { poolOptions } from "../shared/poolOptions";
 import { useReferenceList } from "../../shared/hooks/useReferenceList";
 import { Select, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, StatusTag, dateValueProps } from "../../shared/ui";
 import { AmountCountSummary } from "@/finance/shared/AmountCountSummary";
@@ -52,7 +52,7 @@ function isCompleteSummary(summary: OrderCashflowDetails["summary"] | undefined)
 export function CashflowPoolSelect({ row, pools, value, onChange, ...control }: {
   row: OrderCashflowDetail; pools: Pool[]; value?: number; onChange?: (id: number) => void;
 }) {
-  const options = activePoolList(pools).map(pool => ({ value: pool.id, label: pool.name, disabled: false }));
+  const options = poolOptions(pools).filter(option => !option.disabled);
   if (row.pool_id != null && !options.some(option => option.value === row.pool_id)) {
     options.unshift({ value: row.pool_id, label: row.pool_name || "原资金账户", disabled: true });
   }

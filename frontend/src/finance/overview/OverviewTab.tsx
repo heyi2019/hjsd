@@ -21,15 +21,14 @@ import type { FinanceOverview, Pool } from "../../shared/api/types/finance";
 const transitHint = "在途成本不含押金收支，按当前在库订单已入账的累计支出减收入计算。";
 const installmentHint = "分期资金占用按未结束的分期逐单计算尚未收回的投入，已回本按零计。";
 
-function FundsComposition({ overview, mobile = false, onDeposit, onAccount }: { overview: FinanceOverview; mobile?: boolean; onDeposit?: () => void; onAccount?: (id: number, day?: string) => void }) {
-  const [kind, setKind] = useState<OccupationKind>();
+function FundsComposition({ overview, mobile = false, onDeposit, onAccount, onOccupation }: { overview: FinanceOverview; mobile?: boolean; onDeposit?: () => void; onAccount?: (id: number, day?: string) => void; onOccupation: (kind: OccupationKind) => void }) {
   const [balanceOpen, setBalanceOpen] = useState(false);
   const { available, deposit_held, in_transit_cost } = overview;
   const items = [
     { label: "可用余额", value: available, onClick: () => setBalanceOpen(true) },
-    { label: "在途成本", value: in_transit_cost, hint: transitHint, onClick: () => setKind("transit") },
+    { label: "在途成本", value: in_transit_cost, hint: transitHint, onClick: () => onOccupation("transit") },
     { label: "押金占用", value: deposit_held, onClick: onDeposit },
-    { label: "分期资金占用", value: overview.installment_occupied, hint: installmentHint + "在库订单、押金和内部划转不计入。", onClick: () => setKind("installment") },
+    { label: "分期资金占用", value: overview.installment_occupied, hint: installmentHint + "在库订单、押金和内部划转不计入。", onClick: () => onOccupation("installment") },
   ];
   const help = transitHint + "押金占用为当前在押余额。" + installmentHint;
   const Capital = mobile ? H5FundsCapital : DesktopFundsCapital;
@@ -45,7 +44,6 @@ function FundsComposition({ overview, mobile = false, onDeposit, onAccount }: { 
             : <MoneyText value={row.available} yuan /> },
         ]} />
     </BusinessActionModal>}
-    {kind && <OccupiedOrdersModal kind={kind} close={() => setKind(undefined)} />}
   </>;
 }
 
@@ -64,7 +62,10 @@ function PeriodSummary({ overview, mobile = false, onInflow, onOutflow, onPendin
   return <DesktopFundsPeriod onPending={onPending} overview={overview} items={items} help={periodHelp} />;
 }
 
-export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: OverviewActions & { ctrl: Pick<FinancePageController, "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError"> }) {
+export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: OverviewActions & { ctrl: Pick<FinancePageController, "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError" | "reloadFunds"> }) {
+  // 重新加载账户会短暂卸载资金构成，订单详情和返回路径在此期间仍需保留。
+  const [kind, setKind] = useState<OccupationKind>();
+  const occupation = kind && <OccupiedOrdersModal kind={kind} close={() => setKind(undefined)} reloadFunds={ctrl.reloadFunds} />;
   const { pools, balances, overview, totalAvailable, totalDeposit, openTransfer, fundsLoading, fundsReady, fundsError } = ctrl;
   const { rows, canTransferBetweenPools } = useOverviewPools(pools);
   const noticeId = useId();
@@ -127,16 +128,17 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
   const ready = fundsReady && !fundsError && overview;
   if (mobile) return <ListPanelCard title="总览" className="funds-overview">
     {ready ? <>
-      <FundsComposition overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} mobile />
+      <FundsComposition overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} onOccupation={setKind} mobile />
       <PeriodSummary {...periodActions} overview={ready} mobile />
       <DailyFundsTrend overview={ready} onAccount={onAccount} onOpen={periodActions.onDay} />
     </> : <H5FundsCapital failed={Boolean(fundsError)} />}
     <H5FundsAccounts {...table} transferNotice={transferNotice} count={fundsReady ? pools.length : null}
       help={accountHelp} transfer={transfer} />
+    {occupation}
   </ListPanelCard>;
   return <div className="funds-dashboard">
     {ready ? <div className="desktop-visuals">
-      <FundsComposition overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} />
+      <FundsComposition overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} onOccupation={setKind} />
       <PeriodSummary {...periodActions} overview={ready} />
     </div> : <div className="finance-capital-panel" aria-busy={fundsLoading}>
       <StatRow className="finance-capital" items={[
@@ -154,5 +156,6 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
         <DataTable<Pool> {...table} />
       </ListPanelCard>
     </section>
+    {occupation}
   </div>;
 }

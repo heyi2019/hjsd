@@ -345,8 +345,43 @@ async function roles(page: Page, request: APIRequestContext, info: TestInfo) {
   }
 }
 
+async function correctCapital(page: Page, request: APIRequestContext, info: TestInfo, incoming: boolean) {
+  const { create, get, balance } = checks(request, info);
+  const pool = await create("/pools", { name: "资本更正" + Date.now() });
+  const category = incoming ? "投资款" : "利润提取";
+  const today = (await get("/finance/overview")).period.as_of;
+  const flow = await create("/cashflows", { pool_id: pool.id, ledger_type: "STUDIO", category, amount: "85.00",
+    direction: incoming ? "IN" : "OUT", occurred_on: today, operator_user_ids: [1] });
+  await page.goto("/#/operations");
+  await page.getByRole("tab", { name: "投资与收益" }).click();
+  const period = page.getByRole("button", { name: new RegExp(today.slice(0, 7) + " " + category) });
+  await period.click();
+  const number = page.getByRole("button", { name: new RegExp(flow.flow_no) });
+  await number.click();
+  await button(page, "编辑" + category).click();
+  const dialog = page.getByRole("dialog", { name: "编辑" + category });
+  await dialog.getByLabel("金额", { exact: true }).fill("70.00");
+  await expect.poll(() => dialog.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  const updated = page.waitForResponse(r => r.request().method() === "PUT" && r.url().endsWith("/cashflows/" + flow.id));
+  await button(dialog, "保存修改").click();
+  expect((await updated).status()).toBe(200);
+  await balance(pool.id, "更正原流水", incoming ? 7000 : -7000);
+  await number.click();
+  await button(page, "删除" + category).click();
+  const confirm = page.getByRole("dialog", { name: "删除" + category });
+  await expect(confirm).toContainText("70.00");
+  const deleted = page.waitForResponse(r => r.request().method() === "DELETE" && r.url().endsWith("/cashflows/" + flow.id));
+  await button(confirm, "确认删除").click();
+  expect((await deleted).status()).toBe(204);
+  await expect(number).toHaveCount(0);
+  await balance(pool.id, "误录删除后", 0);
+}
+
 test.describe("PC 资金中心", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
+  test("PC 投资明细更正及删除原注资流水", async ({ page, request }, info) => {
+    await correctCapital(page, request, info, true);
+  });
   test("PC 对账核销、差异转校准和更正保留快照与后续流水", async ({ page, request }, info) => {
     await reconciliation(page, request, info);
   });
@@ -358,10 +393,89 @@ test.describe("PC 资金中心", () => {
 test.describe("H5 资金中心", () => {
   // WebKit 的 Service Worker 会绕过用于模拟资料加载失败和回执丢失的路由。
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+  test("H5 投资明细更正及删除原利润提取流水", async ({ page, request }, info) => {
+    await correctCapital(page, request, info, false);
+  });
   test("H5 对账核销、差异转校准和更正保留快照与后续流水", { tag: "@h5-select" }, async ({ page, request }, info) => {
     await reconciliation(page, request, info);
   });
   test("H5 资金角色分项授权、快捷入口和打开押金后撤权即时拒绝", { tag: "@h5-select" }, async ({ page, request }, info) => {
     await roles(page, request, info);
+  });
+});
+
+async function depositEditWithProfile(page: Page, request: APIRequestContext, info: TestInfo) {
+  const { get } = checks(request, info);
+  const pools: { id: number; status: string }[] = await get("/pools");
+  const pool = pools.find(item => item.status === "ACTIVE")!;
+  const item = {
+    id: 98765, pool_id: pool.id, ledger_type: "BUSINESS", counterparty_id: 987, counterparty_no: "CP0987",
+    source_order_id: 7, paid_amount: "500.00", returned_amount: "0.00", remaining_amount: "500.00",
+    expected_release_on: "2026-11-01", paid_on: "2026-10-01", status: "PAID", available_actions: ["EDIT"],
+  };
+  // 只模拟本页字段和押金，既不改全局配置也不生成新的资金流水。
+  await page.route("**/api/order-form-fields?*", route => {
+    const scope = new URL(route.request().url()).searchParams.get("order_type_code");
+    if (scope === "FUNDDEPOSIT") return route.fulfill({ json: ["source_order_id", "expected_release_on"]
+      .map((field_key, id) => ({ id, field_key, is_active: false })) });
+    return route.continue();
+  });
+  await page.route("**/api/option-sets", async route => {
+    const data = await (await route.fetch()).json();
+    data.items.push({ code: "CUSTOMER_SOURCE", options: [{ value: "source_02", label: "客户推荐", is_default: true }] });
+    await route.fulfill({ json: data });
+  });
+  await page.route("**/api/deposits/page?*", route => route.fulfill({ json: {
+    items: [item], total: 1, limit: 10, offset: 0, totals: { held: "500.00", paid: "500.00", returned: "0.00", lost: "0.00" },
+  } }));
+  const target = "/api/deposits/" + item.id;
+  await page.route("**" + target, route => route.fulfill({ json: item }));
+  await page.goto("/#/funds");
+  await rowAction(await tab(page, "押金"), "CP0987", /^编\s*辑$/);
+  const dialog = page.getByRole("dialog", { name: "编辑押金占用" });
+  await expect(dialog.getByLabel("来源订单编号")).toHaveCount(0);
+  await dialog.getByLabel("说明").fill("调整说明");
+  const customer = dialog.getByRole("combobox", { name: /^客户\s*[:：]?$/ });
+  await customer.click();
+  const fields = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/order-form-fields" && url.searchParams.get("order_type_code") === "CUSTOMER";
+  });
+  await customer.fill("新客户");
+  await button(page, "新建客户：新客户").click();
+  const config = await fields;
+  expect(config.status()).toBe(200);
+  await expect(dialog.getByLabel("客户名称")).toHaveValue("新客户");
+  await expect(dialog.getByText("客户推荐", { exact: true })).toBeVisible();
+  const save = button(dialog, "保存修改");
+  await expect(save).toBeEnabled();
+  for (const field of await config.json()) {
+    if (field.is_custom && !field.required && !field.required_when) {
+      await expect(dialog.getByLabel(field.label, { exact: true })).toHaveCount(0);
+    }
+  }
+  await expect.poll(() => dialog.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: info.outputPath("押金客户建档.png"), animations: "disabled" });
+  const sent = page.waitForRequest(req => req.method() === "PUT" && req.url().endsWith(target));
+  await save.click();
+  const payload = (await sent).postDataJSON();
+  expect(payload).toMatchObject({
+    source_order_id: 7, expected_release_on: "2026-11-01", note: "调整说明",
+  });
+  expect(payload.customer_input).toEqual({ display_name: "新客户", source: "source_02" });
+  await expect(dialog).toBeHidden();
+}
+
+test.describe("PC 押金编辑", () => {
+  test.use({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
+  test("PC 押金编辑保留隐藏订单且验证客户扩展字段", async ({ page, request }, info) => {
+    await depositEditWithProfile(page, request, info);
+  });
+});
+
+test.describe("H5 押金编辑", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+  test("H5 押金编辑保留隐藏订单且验证客户扩展字段", async ({ page, request }, info) => {
+    await depositEditWithProfile(page, request, info);
   });
 });

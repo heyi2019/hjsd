@@ -99,6 +99,7 @@ export interface Deposit {
 }
 
 export interface DepositAction {
+  form_extra?: Record<string, unknown> | null;
   flow_no: string;
   action: "HOLD" | "RETURN" | "LOSS" | "CANCEL";
   occurred_on: string;

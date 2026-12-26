@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { StudioImportPanel } from "@/settings/imports/StudioImportPanel";
 import { studioImportApi } from "@/shared/api/studioImport.api";
@@ -28,4 +28,39 @@ it("预检错误阻止入账，换文件清空预检，失败重试复用请求�
   expect(studioImportApi.execute).toHaveBeenCalledTimes(2);
   expect(vi.mocked(studioImportApi.execute).mock.calls[0][1]).toBe(vi.mocked(studioImportApi.execute).mock.calls[1][1]);
   expect(confirm).toBeDisabled();
+});
+
+it.each(["PC", "H5"])("%s 重复批次显示原经办及金额，只有本次预检明确确认后才能再入账", async device => {
+  if (device === "H5") {
+    const original = vi.mocked(window.matchMedia).getMockImplementation()!;
+    const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...original(query), matches: query.includes("max-width: 640px"),
+    }));
+    onTestFinished(() => media.mockRestore());
+  }
+  const duplicate = { actor: "王经理", imported_at: "2026-12-25T13:26:00", income: "10.00", expense: "0.00", count: 1, confirmation: "batch2" };
+  vi.mocked(studioImportApi.preview).mockResolvedValue({ rows: [row], errors: [], duplicate });
+  vi.mocked(studioImportApi.execute).mockResolvedValue({ count: 1 });
+  renderLight(<StudioImportPanel />, { user: "admin" });
+  const file = new File(["x"], "studio.xlsx");
+  fireEvent.change(screen.getByLabelText("选择工作室运营文件"), { target: { files: [file] } });
+  const preview = screen.getByRole("button", { name: "预检文件" });
+  fireEvent.click(preview);
+  const warning = await screen.findByText(/相同批次已导入/);
+  expect(warning.closest('[role="alert"]')).toHaveTextContent("王经理");
+  expect(warning.closest('[role="alert"]')).toHaveTextContent("2026-12-25 13:26");
+  expect(warning.closest('[role="alert"]')).toHaveTextContent("10.00");
+  const submit = screen.getByRole("button", { name: "确认导入" });
+  expect(submit).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: /确认是另一批业务/ }));
+  expect(submit).toBeEnabled();
+  fireEvent.click(preview);
+  await waitFor(() => expect(preview).toBeEnabled());
+  expect(submit).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: /确认是另一批业务/ }));
+  fireEvent.click(submit);
+  await screen.findByText("已导入 1 笔工作室运营流水");
+  expect(studioImportApi.execute).toHaveBeenLastCalledWith(file, expect.any(String), "batch2");
+  expect(screen.queryByRole("checkbox", { name: /确认是另一批业务/ })).toBeNull();
+  expect(submit).toBeDisabled();
 });

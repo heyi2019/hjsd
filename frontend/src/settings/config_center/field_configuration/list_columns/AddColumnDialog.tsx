@@ -6,14 +6,9 @@ import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { TableOutlined } from "@ant-design/icons";
 import { Input, Typography } from "antd";
 import { ErrorBanner, Select } from "../../../../shared/ui";
-import type { useListColumnsController } from "./useListColumnsController";
+import type { useCustomColumnDialog } from "./useCustomColumnDialog";
 
-type Controller = ReturnType<typeof useListColumnsController>;
-type AddColumnDialogProps = Pick<Controller,
-  | "bindingColumn" | "addOpen" | "saving" | "setAddOpen" | "submitAdd"
-  | "selectedField" | "addError" | "fieldError" | "loadFields" | "fieldsLoading"
-  | "setSelectedField" | "groupedFieldOptions" | "customLabel" | "selectedOptionLabel" | "setCustomLabel"
->;
+type AddColumnDialogProps = Omit<ReturnType<typeof useCustomColumnDialog>, "openAdd"> & { saving: boolean };
 
 export function AddColumnDialog({
   bindingColumn, addOpen, saving, setAddOpen, submitAdd, selectedField, addError,

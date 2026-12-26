@@ -51,7 +51,7 @@ export function ListColumnsPanel() {
   const [showFieldKeys, setShowFieldKeys] = useState(false);
   const controller = useListColumnsController(mobile);
   const {
-    scopes, activeScope, rows, error, loadError, saving,
+    scopes, activeScope, rows, loadError, saving,
     selectedRowKeys, setSelectedRowKeys, loading, startDrag, endDrag, dropOn,
     reloadPanel, switchScope, toggle, setFixed, move, showAll,
     batchSetVisible, resetAll, openAdd, removeCustom,
@@ -226,7 +226,7 @@ export function ListColumnsPanel() {
 
   return (
     <section className="ui-stack ui-stack--compact-heading list-columns-panel">
-      <ErrorBanner error={error} onRetry={() => void reloadPanel()} retrying={loading} />
+      <ErrorBanner error={loadError} onRetry={() => void reloadPanel()} retrying={loading} />
 
       <div className="list-columns__toolbar" data-testid="list-columns-master">
         <Typography.Text strong>列表</Typography.Text>
@@ -259,7 +259,7 @@ export function ListColumnsPanel() {
         <div ref={preferences}><ListViewEditor key={JSON.stringify([activeScope, currentScope?.view, rows.map((row) => row.key).sort()])} scope={activeScope} columns={rows}
           triggerId={triggerId("preferences")} onEditing={setEditingView}
           saved={currentScope?.view} disabled={actionsDisabled}
-          saving={saving} onSave={controller.saveView} /></div>
+          saving={saving} onSave={controller.saveView} onReload={reloadPanel} /></div>
       </PermissionGate>}
       {(loadError && !rows.length) || paginationOnly ? null : <div ref={detail} className="list-columns__detail" data-testid="list-columns-detail">
         <DataTable<ListColumnConfig>
@@ -289,7 +289,7 @@ export function ListColumnsPanel() {
         />
       </div>}
 
-      <AddColumnDialog {...controller} />
+      <AddColumnDialog {...controller.custom} saving={saving} />
     </section>
   );
 

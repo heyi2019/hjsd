@@ -257,6 +257,18 @@ describe("ListColumnsPanel", () => {
     expect(items.map((item) => item.sort_order)).toEqual([0, 10, 20]);
   });
 
+  it("切换列表时清除上一列表的偏好保存错误", async () => {
+    vi.mocked(listColumnsApi.saveView).mockRejectedValueOnce(new Error("订单偏好已变化"));
+    renderLight(<ListColumnsPanel />, { user: "admin" });
+    await userEvent.click(await screen.findByRole("button", { name: "列表偏好" }));
+    await userEvent.click(screen.getByRole("button", { name: "保存列表偏好" }));
+    expect(await screen.findByText("订单偏好已变化")).toBeVisible();
+    await userEvent.click(within(screen.getByTestId("list-columns-master")).getByRole("combobox"));
+    await userEvent.click(await screen.findByTitle("库存中心"));
+    await screen.findByText("库存编号");
+    expect(screen.queryByText("订单偏好已变化")).toBeNull();
+  });
+
   it("切换列表后旧目标的恢复确认不再有效", async () => {
     renderLight(<ListColumnsPanel />);
     await screen.findByText("订单号");

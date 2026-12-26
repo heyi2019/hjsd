@@ -1,13 +1,11 @@
-/** 列表列配置面板的状态与交互逻辑（抽取自 ListColumnsPanel，保持行为逐字等价）。 */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listColumnsApi } from "../../../../shared/api/orders-api/list-columns";
-import type { ListColumnConfig, ListCustomFieldOption, ListScopeConfig, ListViewSettings } from "../../../../shared/api/types/forms";
-import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
+import type { ListColumnConfig, ListScopeConfig, ListViewSettings } from "../../../../shared/api/types/forms";
+import { normalizeError } from "../../../../shared/api/client";
 import { updateListColumnScope } from "../../../../shared/lib/listColumns";
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
-import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../../../shared/ui/appFeedback";
-import { distinguishFieldLabels } from "../../shared/fieldOptionLabels";
+import { useCustomColumnDialog } from "./useCustomColumnDialog";
 
 export function useListColumnsController(mobile: boolean) {
   const [scopes, setScopes] = useState<ListScopeConfig[]>([]);
@@ -15,19 +13,8 @@ export function useListColumnsController(mobile: boolean) {
   const current = scopes.find((item) => item.code === activeScope);
   const rows = current?.columns ?? [];
   const revision = current?.revision;
-  const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
   const [saving, setSaving] = useState(false);
   const saveInFlight = useRef(false);
-  // 新增自定义列弹窗状态
-  const [addOpen, setAddOpen] = useState(false);
-  const [bindingColumn, setBindingColumn] = useState<ListColumnConfig | null>(null);
-  const [fieldOptions, setFieldOptions] = useState<ListCustomFieldOption[]>([]);
-  const [addError, setAddError] = useState<NormalizedError | null>(null);
-  const [fieldError, setFieldError] = useState<NormalizedError | null>(null);
-  const [fieldsLoading, setFieldsLoading] = useState(false);
-  const addSession = useRequestSession(`${addOpen}:${activeScope}`);
-  const [selectedField, setSelectedField] = useState<string | undefined>();
-  const [customLabel, setCustomLabel] = useState("");
   /** 批量操作勾选：所有列（含身份列）均可勾选切换显示，与单行隐藏按钮同口径。 */
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   /** 拖拽排序：记录拖起行的列键，drop 到目标行时重排并整表提交。 */
@@ -54,7 +41,6 @@ export function useListColumnsController(mobile: boolean) {
     return mobile ? items.filter((item) => !item.desktop_only) : items;
   }, [mobile]);
   const { data: loadedScopes, loading, error: loadError, reload } = useSettingsResource(load);
-  const error = mutationError ?? loadError;
 
   // 只在加载结果变化时重建快照；切换列表不应重新应用旧的服务端数据。
   const activeScopeRef = useRef(activeScope);
@@ -62,34 +48,6 @@ export function useListColumnsController(mobile: boolean) {
   useEffect(() => {
     if (loadedScopes) applyScopes(loadedScopes, activeScopeRef.current || undefined);
   }, [applyScopes, loadedScopes]);
-
-  const loadFields = useCallback(() => {
-    const token = addSession.start();
-    setFieldsLoading(true);
-    setFieldError(null);
-    void listColumnsApi.customFields().then((items) => {
-      if (addSession.isCurrent(token)) setFieldOptions(items);
-    }).catch((err) => {
-      if (addSession.isCurrent(token)) setFieldError(normalizeError(err));
-    }).finally(() => {
-      if (addSession.isCurrent(token)) setFieldsLoading(false);
-    });
-  }, [addSession]);
-
-  useEffect(() => {
-    if (addOpen) loadFields();
-  }, [addOpen, loadFields]);
-
-  const reloadPanel = useCallback(async () => {
-    setMutationError(null);
-    await reload();
-  }, [reload]);
-
-  const switchScope = (code: string) => {
-    setAddOpen(false);
-    setActiveScope(code);
-    setSelectedRowKeys([]);
-  };
 
   const saveScope = async (
     write: (scope: string) => Promise<ListScopeConfig>,
@@ -200,55 +158,20 @@ export function useListColumnsController(mobile: boolean) {
     });
   };
 
-  /** 恢复默认：清空该列表显示配置，回到注册表顺序与全列可见（自定义列定义保留）。 */
-  const saveView = async (view: ListViewSettings) => {
-    setMutationError(null);
-    try {
-      return await saveScope((scope) => listColumnsApi.saveView(scope, view, revision), "列表偏好已保存");
-    } catch (err) {
-      if (activeScopeRef.current === activeScope) setMutationError(normalizeError(err));
-      return false;
-    }
+  const custom = useCustomColumnDialog(activeScope, revision, saveScope);
+  const switchScope = (code: string) => {
+    custom.setAddOpen(false);
+    endDrag();
+    setActiveScope(code);
+    setSelectedRowKeys([]);
   };
 
+  const saveView = (view: ListViewSettings) =>
+    saveScope((scope) => listColumnsApi.saveView(scope, view, revision), "列表偏好已保存");
+
+  /** 恢复默认：清空该列表显示配置，回到注册表顺序与全列可见（自定义列定义保留）。 */
   const resetAll = async () => {
     await saveScope((scope) => listColumnsApi.reset(scope, revision), "已恢复默认列配置");
-  };
-
-  /** 打开新增弹窗时才拉候选字段（全部启用中的表单自定义字段）。 */
-  const openAdd = (column?: ListColumnConfig) => {
-    setBindingColumn(column ?? null);
-    setAddOpen(true);
-    setSelectedField(undefined);
-    setCustomLabel("");
-    setFieldOptions([]);
-    setAddError(null);
-    setFieldError(null);
-  };
-
-  const submitAdd = async () => {
-    if (!selectedField) {
-      appMessage.info("请先选择一个字段");
-      return;
-    }
-    const token = addSession.current();
-    const selected = fieldOptions.find((item) => JSON.stringify([item.scope, item.field_key]) === selectedField);
-    if (!selected) {
-      setAddError({ message: "字段来源已变化，请重新选择" });
-      return;
-    }
-    setAddError(null);
-    try {
-      const saved = await saveScope(
-        (scope) => bindingColumn
-          ? listColumnsApi.bindSource(scope, bindingColumn.key, selected.scope, revision)
-          : listColumnsApi.addCustom(scope, selected.field_key, selected.scope, customLabel, revision),
-        bindingColumn ? "字段来源已指定" : "自定义列已新增",
-      );
-      if (saved && addSession.isCurrent(token)) setAddOpen(false);
-    } catch (err) {
-      if (addSession.isCurrent(token)) setAddError(normalizeError(err));
-    }
   };
 
   const removeCustom = async (key: string) => {
@@ -259,40 +182,10 @@ export function useListColumnsController(mobile: boolean) {
     }
   };
 
-  /** 候选字段按来源分组：表单作用域 + 「数据中已有值」（无字段定义的历史数据键）。 */
-  const groupedFieldOptions = useMemo(() => {
-    const eligible = fieldOptions.filter((item) => !bindingColumn || (
-      item.field_key === bindingColumn.source_key && (!bindingColumn.field_type || item.field_type === bindingColumn.field_type)
-    ));
-    const choices = distinguishFieldLabels(eligible.map((item) => {
-      const name = item.label.trim() || item.field_key;
-      const origin = [item.source_label, `${item.row_count ?? 0} 行`].filter(Boolean).join(" ");
-      return {
-        value: JSON.stringify([item.scope, item.field_key]),
-        fieldKey: item.field_key,
-        label: item.data_only ? `${name}（${origin}）` : name,
-        context: item.scope_label,
-        groupKey: item.scope,
-        groupLabel: item.data_only ? "数据中已有值（按原值展示）" : item.scope_label,
-      };
-    }));
-    const groups = new Map<string, { label: string; options: Array<{ value: string; label: string }> }>();
-    for (const { value, label, groupKey, groupLabel } of choices) {
-      const group = groups.get(groupKey) ?? { label: groupLabel, options: [] };
-      group.options.push({ value, label });
-      groups.set(groupKey, group);
-    }
-    return [...groups.values()];
-  }, [fieldOptions, bindingColumn]);
-  const selectedOptionLabel = fieldOptions.find((item) => JSON.stringify([item.scope, item.field_key]) === selectedField)?.label;
-
-
   return {
-    scopes, activeScope, rows, error, loadError, saving, addOpen, addError, fieldError, fieldsLoading, selectedField, customLabel, bindingColumn,
+    scopes, activeScope, rows, loadError, saving, custom,
     selectedRowKeys, setSelectedRowKeys, loading, startDrag, endDrag, dropOn,
-    setAddOpen, setSelectedField, setCustomLabel,
-    reloadPanel, switchScope, toggle, setFixed, move, showAll,
-    batchSetVisible, saveView, resetAll, openAdd, submitAdd, removeCustom, loadFields,
-    groupedFieldOptions, selectedOptionLabel,
+    reloadPanel: reload, switchScope, toggle, setFixed, move, showAll,
+    batchSetVisible, saveView, resetAll, openAdd: custom.openAdd, removeCustom,
   };
 }

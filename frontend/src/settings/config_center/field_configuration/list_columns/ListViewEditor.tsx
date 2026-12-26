@@ -4,7 +4,8 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
 import { Alert, Input, InputNumber, Typography } from "antd";
 import type { ColumnMark, ListColumnConfig, ListViewSettings } from "../../../../shared/api/types/forms";
-import { PermissionButton, Select } from "../../../../shared/ui";
+import { normalizeError, type NormalizedError } from "@/shared/api/client";
+import { ErrorBanner, PermissionButton, Select } from "../../../../shared/ui";
 
 const keywordScopes = ["LEDGER", "INVENTORY", "CUSTOMER", "COUNTERPARTY", "LEAD"];
 const timeScopes = [...keywordScopes, "INSTALLMENT", "CASHFLOW", "RPT_MONTHLY_PNL", "RPT_COMMISSION", "RPT_ORDER_PROFIT"];
@@ -15,8 +16,9 @@ const unpagedScopes = new Set([
 ]);
 const emptyView: ListViewSettings = { widths: {}, marks: {}, keywords: [] };
 
-export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave, triggerId, onEditing }: {
+export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave, onReload, triggerId, onEditing }: {
   scope: string; saved?: ListViewSettings | null; columns: ListColumnConfig[]; disabled: boolean;
+  onReload: () => Promise<void>;
   saving: boolean; onSave: (view: ListViewSettings) => Promise<boolean>;
   triggerId?: string; onEditing: (editing: boolean) => void;
 }) {
@@ -25,13 +27,14 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
   const [draft, setDraft] = useState<ListViewSettings>();
   const [column, setColumn] = useState("");
   const [error, setError] = useState("");
+  const [saveError, setSaveError] = useState<NormalizedError | null>(null);
   const key = columns.some((item) => item.key === column) ? column : columns[0]?.key;
   const paginationOnly = columns.length === 0;
   const editable = paginationOnly || !!key;
   const editing = !!draft && editable;
   useLayoutEffect(() => { if (!mobile) onEditing(editing); }, [editing, mobile, onEditing]);
   if (!draft || !editable) return <div><PermissionButton permission="field-definition.manage" id={triggerId} disabled={disabled || !editable} onClick={() => {
-    setError(""); setDraft(saved ?? emptyView);
+    setError(""); setSaveError(null); setDraft(saved ?? emptyView);
   }}>列表偏好</PermissionButton></div>;
   const mark = draft.marks[key];
   const updateMark = (change?: Partial<ColumnMark>) => {
@@ -41,6 +44,7 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
     setDraft({ ...draft, marks });
   };
   const save = async () => {
+    setSaveError(null);
     for (const [field, rule] of Object.entries(draft.marks)) {
       if (!rule.value.trim() || (["gt", "lt"].includes(rule.op) && !Number.isFinite(Number(rule.value)))) {
         setError(`请检查「${columns.find((item) => item.key === field)?.label ?? field}」的标记条件`);
@@ -49,10 +53,15 @@ export function ListViewEditor({ scope, saved, columns, disabled, saving, onSave
     }
     setError("");
     const token = session.current();
-    if (await onSave(draft) && session.isCurrent(token)) setDraft(undefined);
+    try {
+      if (await onSave(draft) && session.isCurrent(token)) setDraft(undefined);
+    } catch (cause) {
+      if (session.isCurrent(token)) setSaveError(normalizeError(cause));
+    }
   };
   return <section className="ui-stack list-view-editor" aria-label="列表偏好">
     {error && <Alert type="error" message={error} />}
+    <ErrorBanner error={saveError} retryDisabled={disabled} onRetry={() => { setError(""); setSaveError(null); void onReload(); }} />
     <div className="list-columns__toolbar">
       {!scope.startsWith("RPT_ANALYSIS_") && !unpagedScopes.has(scope) && <label>{columns.length ? "每页条数" : <HelpHint label="默认每页条数" text="默认每页条数">本专项各页签共用默认条数，未设置时每页显示 10 条。临时切换仅影响当前页签。</HelpHint>}
         <Select aria-label="每页条数" disabled={disabled} allowClear placeholder="原默认值" className="ui-control-width-120"

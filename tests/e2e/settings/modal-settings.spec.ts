@@ -313,16 +313,45 @@ async function retainOrderOnDeactivation(page: Page, request: APIRequestContext,
   expect(stopped).toMatchObject({ is_active: false, handover_user_id: null, handover_note: null });
 }
 
+async function listPreferences(page: Page, request: APIRequestContext, info: TestInfo) {
+  const { settings, btn, mobile } = workflow(page, request, info);
+  const open = async () => {
+    await settings("配置中心", "列表字段");
+    await btn("列表偏好");
+  };
+  await open();
+  const width = page.getByLabel("列宽（像素）", { exact: true });
+  const value = mobile ? "179" : "183";
+  await width.fill(value);
+  await width.blur();
+  const saved = page.waitForResponse(r => r.request().method() === "PUT" && r.url().endsWith("/view"));
+  await btn("保存列表偏好");
+  expect((await saved).ok()).toBeTruthy();
+  await open();
+  await expect(width).toHaveValue(value);
+  await page.route("**/api/list-columns/*/view", route => route.fulfill({
+    status: 409, json: { message: "列表配置版本已变化" },
+  }), { times: 1 });
+  await btn("保存列表偏好");
+  await expect(page.locator(".list-view-editor .ant-alert")).toBeVisible();
+  await btn(/取\s*消/, page.locator(".list-view-editor"));
+  await expect(page.locator(".list-columns-panel .ant-alert")).toHaveCount(0);
+  await btn("新增列");
+  await expect(page.getByRole("dialog").getByText("新增自定义列")).toBeVisible();
+}
+
 test.describe("PC", () => {
   test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });
   test("PC 组织委派按授权创建和停用受限账号，跨团队建组由管理员执行", ({ page, request }, info) => organizationGrants(page, request, info));
   test("PC 停用有在途单的员工时填写保留说明并保持订单归属", ({ page, request }, info) => retainOrderOnDeactivation(page, request, info));
+  test("PC 列表偏好保存回显，取消编辑清除错误并打开新增列", ({ page, request }, info) => listPreferences(page, request, info));
   test("PC 修改导入行并重新预检后入库和撤回", { tag: "@core" }, ({ page, request }, info) => imported(page, request, info));
 });
 
 test.describe("H5", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   test("H5 自定义角色分项授权后会话中撤权拦截保存", ({ page, request }, info) => restricted(page, request, info));
+  test("H5 列表偏好保存回显，取消编辑清除错误并打开新增列", ({ page, request }, info) => listPreferences(page, request, info));
   test("H5 修改导入行并重新预检后入库和撤回", ({ page, request }, info) => imported(page, request, info));
   test("H5 停用有在途单的员工时填写保留说明并保持订单归属", ({ page, request }, info) => retainOrderOnDeactivation(page, request, info));
 });

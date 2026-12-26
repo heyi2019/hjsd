@@ -9,7 +9,7 @@ import "./H5FundsPie.css";
 
 const colors = ["var(--funds-available)", "var(--funds-inventory)", "var(--funds-deposit)", "var(--funds-installment)"];
 
-/** 环图按比例绘制弧长和标签。分项金额与资金总额直接取自服务端。 */
+/** 环图按比例绘制弧长，占比统一显示在图例。分项金额与资金总额直接取自服务端。 */
 export function H5FundsPie({ total, items, asOf, help }: {
   help: ReactNode;
   total: string;
@@ -21,7 +21,6 @@ export function H5FundsPie({ total, items, asOf, help }: {
   const slices = portions.map((slice, index) => ({
     ...slice,
     color: colors[index],
-    angle: (slice.start + slice.share / 2) * Math.PI / 50,
   }));
   return <div className="h5-funds-pie">
     <div className={`h5-funds-pie__top ${h5FinanceTotalsClass(total) ?? ""}`}>
@@ -46,12 +45,6 @@ export function H5FundsPie({ total, items, asOf, help }: {
         ))}
         <circle cx="64" cy="64" r="50" fill="none" stroke={`url(#${id})`} strokeWidth="27" />
         <text x="64" y="61" textAnchor="middle">资金<tspan x="64" dy="16">构成</tspan></text>
-        {/* 窄扇区仅在下方图例标值，避免百分比相互覆盖。 */}
-        {slices.map(({ label, share, angle, percent }) => share >= Math.max(5, percent.length * 2.4) && (
-          <text key={label} className="h5-funds-pie__percent" x={64 + 50 * Math.sin(angle)}
-            y={64 - 50 * Math.cos(angle)} dy=".34em" textAnchor="middle"
-            textLength={Math.min(23, percent.length * 7)} lengthAdjust="spacingAndGlyphs">{percent}</text>
-        ))}
       </svg>}
     </div>
     <StatRow className={h5FinanceTotalsClass(...items.map(item => item.value))}

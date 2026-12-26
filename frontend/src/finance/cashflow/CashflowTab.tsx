@@ -1,6 +1,6 @@
 import { saveHistoryEntryState } from "@/shared/lib/historyEntryState";
 import { CashflowRecordLink } from "./CashflowRecordLink";
-import { CloseOutlined, SwapOutlined } from "@ant-design/icons";
+import { CalendarOutlined, CloseOutlined, SwapOutlined } from "@ant-design/icons";
 import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import { useSession } from "../../shared/state/session";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
@@ -162,7 +162,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
     ] };
   }, [studioExpenseItems, studioIncomeItems]);
   const conditions = [
-    { label: "日期", value: !detailTitle && periodState.ready && periodState.period
+    { label: "日期", dateRange: true, value: !detailTitle && periodState.ready && periodState.period
       ? `${periodState.period.from} 至 ${periodState.period.to}` : "", remove: periodState.useAllPeriods },
     { label: "关键词", value: cashflowKeyword.trim(), remove: () => setCashflowKeyword("") },
     { label: "资金账户", value: cashflowPoolId ? poolNames.get(cashflowPoolId) ?? `账户 ${cashflowPoolId}` : "", remove: () => setCashflowPoolId(undefined) },
@@ -175,8 +175,13 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
   const hasFilters = conditions.length > 0;
   const clearConditions = () => conditions.forEach(condition => condition.remove());
   const filterSummary = <div className="cashflow-active-filters" role="group" aria-label="当前筛选条件">
-    {conditions.map(({ label, value, remove }) => <button type="button" key={label} className="ui-period-shortcut cashflow-filter-chip"
-      aria-label={`移除${label}：${value}`} onClick={remove}><span>{label}：{value}</span><CloseOutlined aria-hidden /></button>)}
+    {conditions.map(({ label, value, remove, dateRange }) => <button type="button" key={label} className="ui-period-shortcut cashflow-filter-chip"
+      aria-label={`移除${label}：${value}`} onClick={remove}>
+      {mobile && dateRange ? <>
+        <CalendarOutlined aria-hidden />
+        <span className="h5-cashflow-date">{value}<CloseOutlined aria-hidden /></span>
+      </> : <><span>{label}：{value}</span><CloseOutlined aria-hidden /></>}
+    </button>)}
     {!detailTitle && periodState.ready && !periodState.period && <span className="muted">全部时间</span>}
     <ListFilterResetButton label="恢复本期" disabled={!periodState.ready} onReset={() => {
       clearConditions();

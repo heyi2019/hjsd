@@ -1,4 +1,4 @@
-import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
+import { ReconciliationOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Segmented } from "antd";
 import { AvailableBalanceTrend } from "./AvailableBalanceTrend";
@@ -25,9 +25,12 @@ export function DailyFundsTrend({ overview, onOpen, onAccount }: {
     <div className="daily-funds-trend">
       <Segmented aria-label="资金趋势指标" value={mode} onChange={setMode}
         options={[{ label: "每日收支", value: "flows" }, { label: "可用余额", value: "balance" }]} />
-      {mode === "balance" ? <AvailableBalanceTrend overview={overview} onAccount={onAccount} /> : noActivity ? <H5PeriodTrendEmpty>当前业务期间无每日收支</H5PeriodTrendEmpty> : <>
+      {mode === "balance" ? <AvailableBalanceTrend overview={overview} onAccount={onAccount} /> : <>
       <span className="muted">{period.start} 至 {period.as_of} · 上方流入，下方流出（元）</span>
-      {selected ? <>
+      {noActivity || !selected ? <span className="muted daily-funds-empty">
+        {mobile && <ReconciliationOutlined aria-hidden />}
+        当前业务期间暂无每日收支数据
+      </span> : <>
         <div className="daily-funds-scroll"><div className="daily-funds-bars">
           {rows.map(row => <button type="button" key={row.day} aria-pressed={row.day === selected.day}
             title={row.day + " 流入 " + money(row.inflow) + " 元，流出 " + money(row.outflow) + " 元"}
@@ -46,7 +49,7 @@ export function DailyFundsTrend({ overview, onOpen, onAccount }: {
             {key === "inflow" ? "流入" : "流出"} {money(selected[key])} 元
           </button>)}
         </div>
-      </> : <span className="muted">当前业务期间暂无每日收支数据</span>}
+      </>}
       </>}
     </div>
   </ListPanelCard>;

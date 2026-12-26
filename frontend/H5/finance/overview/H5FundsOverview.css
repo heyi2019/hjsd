@@ -129,7 +129,7 @@
   &[data-net-positive] .ui-stat:last-child .ui-stat__value::before { content: "+"; }
 
   & .finance-period-transfers {
-    min-height: var(--space-px36);
+    min-height: var(--sz-30);
     column-gap: clamp(var(--space-2), 100cqi - 275px, 8cqi);
     padding-inline-start: var(--space-half);
     border-top: var(--funds-line);
@@ -173,4 +173,48 @@
   & .anticon, & strong { color: var(--state-color); font-size: var(--fs-subheadline); }
   &:not([data-pending]) :is(.anticon, strong) { color: color-mix(in srgb, var(--state-color), var(--chart-4)); }
   & .anticon { margin-inline-end: var(--space-1); }
+}
+
+:root[data-h5-period]:not([data-theme="dark"]) .h5-finance .funds-overview .ant-card-body > .h5-funds-capital {
+  background: linear-gradient(165deg, var(--brand-50), var(--color-antd-bg-container) 62%);
+}
+
+.h5-finance button.h5-funds-open {
+  position: relative;
+  border: 0;
+  min-height: var(--ui-control-height);
+  padding-inline-end: var(--space-6);
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline-end: var(--space-3);
+    width: 7px;
+    height: 7px;
+    border: solid currentColor;
+    border-width: 0 var(--border-w-1-5) var(--border-w-1-5) 0;
+    transform: rotate(-45deg);
+    opacity: .7;
+  }
+  &:active { background: color-mix(in srgb, var(--state-color) 18%, transparent); }
+}
+
+.h5-finance .daily-funds-trend-card .ant-card-body > .daily-funds-trend {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1-half);
+  padding: 0 var(--space-3) var(--space-2);
+  border-radius: var(--space-2-half);
+  background: var(--color-antd-bg-container);
+  box-shadow: var(--h5-panel-shadow);
+  & > .ant-segmented { margin-inline: calc(-1 * var(--space-2)); }
+  & > .muted { font: var(--font-caption); }
+  & > .daily-funds-empty {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-half);
+    color: var(--color-text-secondary);
+    & .anticon {
+      font-size: var(--space-px28);
+      color: color-mix(in srgb, var(--color-text-tertiary) 55%, transparent);
+    }
+  }
 }

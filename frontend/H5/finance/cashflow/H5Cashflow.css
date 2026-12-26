@@ -12,16 +12,56 @@
 }
 
 :root[data-h5-period] .page-content .h5-finance .finance-cashflow.ui-list-card--h5 > .ant-card-body {
-  & > .ui-h5-list-query { gap: var(--space-2-half); }
+  & > .ui-h5-list-query {
+    gap: var(--space-2-half);
+    & .ui-filter-search .ant-input-group:not(:focus-within) {
+      background: var(--h5-accent-soft);
+      box-shadow: inset 0 0 0 var(--border-w) var(--h5-line);
+    }
+  }
+  & > .cashflow-active-filters {
+    padding-block: var(--space-1-half) 0;
+    gap: var(--space-1) var(--space-2);
+    & > .ant-btn-link {
+      margin-inline-start: auto;
+      padding-inline: var(--space-1);
+      font-weight: 600;
+    }
+    & .cashflow-filter-chip:has(.h5-cashflow-date) {
+      gap: var(--space-2);
+      padding: 0;
+      color: var(--color-primary-text);
+      & > .anticon-calendar { font-size: var(--fs-headline); }
+    }
+    & .h5-cashflow-date {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      padding: var(--space-half) var(--space-2);
+      background: var(--h5-accent-soft);
+      border-radius: var(--radius-sm);
+      font: 600 var(--fs-14)/1.5 var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      & .anticon { font-size: var(--fs-caption-1); }
+    }
+    @media (max-width: 374px) {
+      column-gap: var(--space-1);
+      & .cashflow-filter-chip:has(.h5-cashflow-date) { gap: var(--space-1); }
+      & .h5-cashflow-date, & > .ant-btn-link {
+        font-size: var(--fs-caption-1);
+        padding-inline: var(--space-1);
+      }
+    }
+  }
   & > .ui-stat-row {
-    margin-top: var(--space-px14);
+    margin-top: var(--space-2-half);
     gap: var(--space-2-half);
     &.h5-finance-totals--stacked > .ui-stat:not(:first-child)::before { display: none; }
     & > .ui-stat {
       padding: var(--space-1) var(--space-3) var(--space-2-half);
       gap: var(--space-half);
-      background: linear-gradient(115deg, color-mix(in srgb, var(--stat-accent) 3%, transparent),
-        color-mix(in srgb, var(--stat-accent) 12%, transparent)) !important;
+      background: linear-gradient(115deg, color-mix(in srgb, var(--stat-accent) 4%, transparent),
+        color-mix(in srgb, var(--stat-accent) 17%, transparent)) !important;
       &:nth-child(even)::after { display: none; }
       & > svg[data-kind] { width: var(--sz-40); height: var(--sz-40); }
       & .ui-stat__label { color: var(--funds-ink, var(--color-text-primary)); font-weight: 600; }
@@ -97,7 +137,7 @@
 /* 方向图沿用已配置的有符号金额，隐藏方向和押金损失重分类时不生成。 */
 .h5-finance .finance-cashflow .h5-cashflow-list .h5-record > .h5-record__summary:first-child {
   position: relative;
-  min-height: 49px;
+  min-height: var(--sz-48);
   & > :is([data-field-key="amount"], [data-field-key="occurred_on"]) {
     margin-inline-start: auto;
     text-align: end;
@@ -125,7 +165,7 @@
       width: var(--flow-icon);
       height: var(--flow-icon);
       border-radius: var(--radius-control);
-      background: color-mix(in srgb, currentColor 10%, transparent);
+      background: color-mix(in srgb, currentColor 13%, transparent);
     }
     &::after {
       background: currentColor;

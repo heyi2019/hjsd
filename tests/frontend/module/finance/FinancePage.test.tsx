@@ -102,7 +102,8 @@ describe("FinancePage：资金总览", () => {
     expect(capital).toHaveTextContent("¥10,000.00");
     expect([...capital.querySelectorAll(".h5-funds-pie__share")].map(node => node.textContent))
       .toEqual(["57%", "30%", "5%", "8%"]);
-    expect(ring).toHaveTextContent("57%");
+    expect(ring).not.toHaveTextContent("%");
+    expect(ring).toHaveAccessibleName(/可用余额 57.0%/);
     expect(within(capital).getByText("在途成本").closest(".ui-stat")).toHaveTextContent("¥3,000.00");
     expect(within(capital).getByText("押金占用").closest(".ui-stat")).toHaveTextContent("¥500.00");
     expect(capital).not.toHaveTextContent(/库存占用|在途净额|重复押金/);

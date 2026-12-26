@@ -1,6 +1,7 @@
 import { Alert, Form } from "antd";
 import { useEffect, useState, type ComponentProps } from "react";
-import { counterpartiesApi, customersApi } from "../../api/customers.api";
+import { counterpartiesApi } from "../../api/counterparties.api";
+import { customersApi } from "../../api/customers.api";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { useRequestSession } from "../../hooks/useLatestRequest";
 import { ErrorBanner, PermissionButton } from "../../ui";

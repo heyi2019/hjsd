@@ -2,7 +2,8 @@ import { Alert, Radio, Space, Typography } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ErrorBanner } from "../ui/ErrorBanner";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
-import { counterpartiesApi, customersApi } from "../api/customers.api";
+import { counterpartiesApi } from "../api/counterparties.api";
+import { customersApi } from "../api/customers.api";
 import type { ParticipantResolution, PartyContacts } from "../api/types/customers";
 import { useRequestSession } from "../hooks/useLatestRequest";
 

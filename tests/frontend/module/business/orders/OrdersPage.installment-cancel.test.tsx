@@ -13,6 +13,7 @@ import { pageResponse } from "@fixtures/shared/api/api-responses";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/orderCashflows.api");
 vi.mock("@/shared/api/customers.api");
+vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");
 vi.mock("@/shared/api/notifications.api");

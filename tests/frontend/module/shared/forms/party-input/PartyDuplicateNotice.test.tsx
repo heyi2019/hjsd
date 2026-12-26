@@ -2,9 +2,11 @@ import { Form, Input } from "antd";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
-import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
+import { counterpartiesApi } from "@/shared/api/counterparties.api";
+import { customersApi } from "@/shared/api/customers.api";
 import { PartyDuplicateNotice } from "@/shared/forms/party-input/PartyDuplicateNotice";
 
+vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/customers.api");
 const row = { id: 8, counterparty_no: "CP0008", display_name: "同行甲" };
 function Harness({ mode = "new", kind = "counterparty" }: { mode?: string; kind?: "customer" | "counterparty" }) {

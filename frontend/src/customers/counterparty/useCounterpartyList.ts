@@ -2,7 +2,7 @@ import { useListDefaults } from "@/shared/lib/listColumns";
 import { useCustomerListRefresh } from "../shared/useCustomerListRefresh";
 import { useCallback, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
-import { counterpartiesApi } from "../../shared/api/customers.api";
+import { counterpartiesApi } from "../../shared/api/counterparties.api";
 import type { Counterparty } from "../../shared/api/types/customers";
 import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";

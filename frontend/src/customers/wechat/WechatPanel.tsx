@@ -1,6 +1,5 @@
 import "./WechatConversationDesign.css";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
-import { usePartyOptionSearch } from "@/shared/forms/party-input/usePartyOptionSearch";
 import { formatWechatTime } from "./wechat-time";
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { GroupedToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
@@ -17,18 +16,14 @@ import { Alert, Checkbox, type InputRef, Space, Tabs, Typography } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import dayjs from "dayjs";
 import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { customersApi, type CustomerOption } from "../../shared/api/customers.api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { customersApi } from "../../shared/api/customers.api";
 import { downloadBlob } from "../../shared/api/download";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
-import { optionSetsApi } from "../../shared/api/options.api";
-import type { OptionItem } from "../../shared/api/types/common";
-import { wechatApi, type RecognitionSettings, type WechatBusinessRule, type WechatBusinessType, type WechatIntention, type WechatConversation, type WechatFollowupState, type WechatMessage } from "../../shared/api/wechat.api";
+import { wechatApi, type WechatBusinessType, type WechatIntention, type WechatConversation, type WechatFollowupState, type WechatMessage } from "../../shared/api/wechat.api";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useModalErrorScroll } from "../../shared/hooks/useModalErrorScroll";
-import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
-import { useLatestRequest, useRequestSession } from "../../shared/hooks/useLatestRequest";
-import { useReferenceRefresh } from "../../shared/hooks/useReferenceRefresh";
+import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useSession } from "../../shared/state/session";
 import { WechatAnalysisPanel } from "./analysis/WechatAnalysisPanel";
 import { WechatMedia } from "./media/WechatMedia";
@@ -41,6 +36,10 @@ import { WechatCollectorControls } from "./sync/WechatCollectorControls";
 import { useWechatSenderNames } from "./conversations/useWechatSenderNames";
 import "@h5/customers/wechat/H5WechatRecords.css";
 import "./WechatPanel.css";
+
+import { useConversationFilters } from "./useConversationFilters";
+import { useWechatSettings } from "./useWechatSettings";
+import { useConversationDraft } from "./useConversationDraft";
 
 function ConversationSearch({ mobile, searchRef, reset, onSubmit }: {
   mobile: boolean; searchRef: React.RefObject<InputRef>; reset: number; onSubmit: (name: string, message: string) => void;
@@ -55,8 +54,6 @@ function ConversationSearch({ mobile, searchRef, reset, onSubmit }: {
   </>;
 }
 
-const loadCustomerOptions = (keyword: string) => customersApi.options(keyword);
-
 type Props = { active?: boolean; initialCustomerId?: number; initialConversation?: WechatConversation };
 export function WechatPanel({ active = true, initialCustomerId, initialConversation }: Props) {
   const { can } = useSession();
@@ -67,54 +64,30 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
   const [section, setSection] = useState("conversations");
   const canSync = !mobile && can("wechat.manage") && can("wechat.read");
   const view = section === "sync" && !canSync ? "conversations" : section;
-  const [autoEnabled, setAutoEnabled] = useState(false);
-  const [settingsError, setSettingsError] = useState("");
-  const autoActive = active && view !== "sync" && can("wechat.manage");
-  const settingsRequest = useRecoverableQuery(autoActive);
-  const [businessRules, setBusinessRules] = useState<WechatBusinessRule[] | null>(null);
-  const [rulesError, setRulesError] = useState("");
-  const [followupStatuses, setFollowupStatuses] = useState<OptionItem[] | null>(null);
-  const [followupStatusError, setFollowupStatusError] = useState("");
-  const [followupDirty, setFollowupDirty] = useState(false);
-  const followupPendingRef = useRef(false);
-  const [followupPending, setFollowupPendingState] = useState(false);
-  const setFollowupPending = useCallback((value: boolean) => { followupPendingRef.current = value; setFollowupPendingState(value); }, []);
-  const [searchReset, setSearchReset] = useState(0);
-  const [keyword, setKeyword] = useState("");
-  const [messageKeyword, setMessageKeyword] = useState("");
-  const [messagePeriod, setMessagePeriod] = useState<[string, string] | null>(null);
-  const filterPanelId = useId();
-  const [showMoreFilters, setShowMoreFilters] = useState(false);
-  const [ownerId, setOwnerId] = useState<number | undefined>();
-  const [customerId, setCustomerId] = useState<number | undefined>(canReadCustomers ? initialCustomerId : undefined);
-  const [filterSearchOpen, setFilterSearchOpen] = useState(false);
-  const customerFilter = usePartyOptionSearch(loadCustomerOptions, active && canReadCustomers && filterSearchOpen);
-  const filterCustomers = customerFilter.rows;
-  const filterCustomerError = customerFilter.error?.message;
-  const { employees, error: employeesError } = useEmployeeOptions(active);
-  const [kind, setKind] = useState<"PRIVATE" | "GROUP" | undefined>();
-  const [linked, setLinked] = useState<boolean | undefined>();
-  const [businessType, setBusinessType] = useState<WechatBusinessType | undefined>();
-  const [intention, setIntention] = useState<WechatIntention | undefined>();
-  const [followupState, setFollowupState] = useState<WechatFollowupState | undefined>();
-  const [followupStatus, setFollowupStatus] = useState<string | undefined>();
+  const {
+    searchReset, messagePeriod, setMessagePeriod, filterPanelId, showMoreFilters, setShowMoreFilters,
+    ownerId, setOwnerId, customerId, setCustomerId, setFilterSearchOpen, customerFilter, filterCustomers,
+    filterCustomerError, employees, employeesError, kind, setKind, linked, setLinked, businessType,
+    setBusinessType, intention, setIntention, followupState, setFollowupState, followupStatus,
+    setFollowupStatus, page, setPage, filters, clearConversationFilters, submitSearch, moreFilterCount
+  } = useConversationFilters(active, canReadCustomers, initialCustomerId);
   const [rows, setRows] = useState<WechatConversation[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
   const [selectedSize, setPageSize] = useState<number>();
   const pageSize = selectedSize ?? listView?.page_size ?? 20;
   const [error, setError] = useState<NormalizedError | null>(null);
   const [loading, setLoading] = useState(false);
   const [target, setTarget] = useState<WechatConversation | null>(null);
   const [chatFullscreen, setChatFullscreen] = useState(false);
-  const [recognition, setRecognition] = useState<RecognitionSettings | null>(null);
-  const [recognitionError, setRecognitionError] = useState("");
-  const recognitionActive = active && Boolean(target);
-  const filtersActive = active && view === "conversations" && showMoreFilters;
-  const statusesActive = filtersActive || recognitionActive;
-  const recognitionRequest = useRecoverableQuery(recognitionActive);
-  const rulesRequest = useRecoverableQuery(filtersActive);
-  const followupStatusRequest = useRecoverableQuery(statusesActive);
+  const {
+    autoEnabled, settingsError, businessRules, rulesError, followupStatuses, followupStatusError,
+    recognition, recognitionError, loadSettings, loadRecognition, loadRules, loadFollowupStatuses
+  } = useWechatSettings(active, view, showMoreFilters, target);
+  const {
+    followupDirty, setFollowupDirty, followupPendingRef, followupPending, setFollowupPending,
+    customerSearch, options, knownCustomers, setKnownCustomers, customerIds, setCustomerIds, customerError,
+    setCustomerError, knownCustomersRequest, selectedCustomerIds, associationDirty
+  } = useConversationDraft(active, canReadCustomers, target);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [messages, setMessages] = useState<WechatMessage[]>([]);
   const { senderLookup, setSenderNames, displaySender } = useWechatSenderNames(target, messages);
@@ -122,45 +95,13 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
   const [messagePage, setMessagePage] = useState(1);
   const [messageSize, setMessageSize] = useState(100);
   const [messageError, setMessageError] = useState<NormalizedError | null>(null);
-  const customerSearch = usePartyOptionSearch(loadCustomerOptions, active && canReadCustomers && Boolean(target?.can_manage));
-  const options = customerSearch.rows;
-  const [knownCustomers, setKnownCustomers] = useState<CustomerOption[]>([]);
-  const [customerIds, setCustomerIds] = useState<number[]>([]);
-  const [customerError, setCustomerError] = useState("");
-  useEffect(() => {
-    if (!target || !options.length) return;
-    const selected = new Set([...target.customer_ids, ...customerIds]);
-    const matches = options.filter(option => selected.has(option.id));
-    if (!matches.length) return;
-    setKnownCustomers(current => {
-      const existing = new Map(current.map(option => [option.id, option]));
-      let changed = false;
-      for (const option of matches) {
-        const before = existing.get(option.id);
-        if (before?.customer_no === option.customer_no && before.display_name === option.display_name) continue;
-        existing.set(option.id, option);
-        changed = true;
-      }
-      return changed ? [...existing.values()] : current;
-    });
-  }, [target, options, customerIds]);
   const [messageLoading, setMessageLoading] = useState(false);
-  const filters = useMemo(() => ({
-    ...(keyword ? { keyword } : {}),
-    ...(messageKeyword ? { message_keyword: messageKeyword } : {}),
-    ...(messagePeriod ? { last_message_from: Date.parse(`${messagePeriod[0]}T00:00:00+08:00`) / 1000, last_message_to: Date.parse(`${messagePeriod[1]}T23:59:59+08:00`) / 1000 } : {}),
-    ...(kind ? { kind } : {}), ...(linked === undefined ? {} : { linked }),
-    ...(ownerId === undefined ? {} : { owner_id: ownerId }), ...(customerId === undefined ? {} : { customer_id: customerId }),
-    ...(businessType ? { business_type: businessType } : {}), ...(intention ? { intention } : {}),
-    ...(followupState ? { followup_state: followupState } : {}), ...(followupStatus ? { followup_status: followupStatus } : {}),
-  }), [keyword, messageKeyword, messagePeriod, kind, linked, ownerId, customerId, businessType, intention, followupState, followupStatus]);
   const listRequest = useRecoverableQuery(active);
   const { selectedConversations, setSelectedConversations, selectFiltered, pending: selectionPending, error: selectionError } =
     useConversationSelection(filters, active && view === "conversations");
   const detailSession = useRequestSession(target?.id ?? null);
   // 消息翻页只替换聊天请求，保留同一会话的关联保存和导出操作。
   const messageRequest = useRequestSession(target?.id ?? null);
-  const knownCustomersRequest = useLatestRequest();
   const action = useAsyncAction();
   const chatErrorRef = useModalErrorScroll(action.error);
   const [assistantSession, setAssistantSession] = useState("");
@@ -198,51 +139,6 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
       .finally(() => { if (messageRequest.isCurrent(token)) setMessageLoading(false); });
   }, [active, messageRequest, target?.id, messagePage, messageSize]);
   useEffect(() => { loadMessages(); return messageRequest.invalidate; }, [loadMessages, messageRequest]);
-  const loadSettings = useCallback(async () => {
-    const token = settingsRequest.start(); setSettingsError("");
-    try {
-      const result = await wechatApi.autoSettings();
-      if (settingsRequest.isCurrent(token)) setAutoEnabled(result.auto_enabled);
-    } catch (err) {
-      settingsRequest.onFailure(token, err, loadSettings);
-      if (settingsRequest.isCurrent(token)) { setAutoEnabled(false); setSettingsError(normalizeError(err).message); }
-    }
-  }, [settingsRequest]);
-  useEffect(() => { if (autoActive) void loadSettings(); }, [autoActive, loadSettings]);
-  const loadRecognition = useCallback(async () => {
-    const token = recognitionRequest.start();
-    setRecognitionError("");
-    try {
-      const result = await wechatApi.recognitionSettings();
-      if (recognitionRequest.isCurrent(token)) setRecognition(result);
-    } catch (err) {
-      if (!recognitionRequest.isCurrent(token)) return;
-      recognitionRequest.onFailure(token, err, loadRecognition);
-      setRecognition(null);
-      setRecognitionError(normalizeError(err).message);
-    }
-  }, [recognitionRequest]);
-  useEffect(() => { if (recognitionActive) void loadRecognition(); }, [recognitionActive, loadRecognition]);
-  const loadRules = useCallback(async () => {
-    const token = rulesRequest.start(); setRulesError("");
-    try { const result = await wechatApi.leadRules(); if (rulesRequest.isCurrent(token)) setBusinessRules(result.business_types); }
-    catch (err) {
-      rulesRequest.onFailure(token, err, loadRules);
-      if (rulesRequest.isCurrent(token)) { setBusinessRules(null); setRulesError(normalizeError(err).message); }
-    }
-  }, [rulesRequest]);
-  useEffect(() => { if (filtersActive) void loadRules(); }, [filtersActive, loadRules]);
-  const loadFollowupStatuses = useCallback(async () => {
-    const token = followupStatusRequest.start(); setFollowupStatusError("");
-    try { const result = await optionSetsApi.get("WECHAT_FOLLOWUP_STATUS"); if (followupStatusRequest.isCurrent(token)) setFollowupStatuses(result.options ?? []); }
-    catch (err) {
-      followupStatusRequest.onFailure(token, err, loadFollowupStatuses);
-      if (followupStatusRequest.isCurrent(token)) { setFollowupStatuses(null); setFollowupStatusError(normalizeError(err).message); }
-    }
-  }, [followupStatusRequest]);
-  useEffect(() => { if (statusesActive) void loadFollowupStatuses(); }, [statusesActive, loadFollowupStatuses]);
-  const refreshFollowupStatuses = useCallback(async () => { if (statusesActive) await loadFollowupStatuses(); }, [statusesActive, loadFollowupStatuses]);
-  useReferenceRefresh("optionSets", refreshFollowupStatuses);
   const open = (row: WechatConversation) => {
     setFollowupDirty(false);
     const token = knownCustomersRequest.start(); action.clearError(); replyAction.clearError(); exportAction.clearError(); setCustomerError(""); setKnownCustomers([]); setCustomerIds(row.customer_ids); setSelectedIds([]); setMessagePage(1); setMessageTotal(0); setMessages([]); setMessageError(null); setTarget(row);
@@ -279,24 +175,8 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
     await exportAction.run(async () => { const blob = await wechatApi.exportAnalyses(id); if (detailSession.isCurrent(token)) downloadBlob(blob, `微信分析-${id}.json`); });
   };
 
-  const clearConversationFilters = () => {
-    setPage(1);
-    setKeyword(""); setSearchReset(count => count + 1); setMessageKeyword("");
-    setKind(undefined); setOwnerId(undefined); setCustomerId(undefined); setLinked(undefined);
-    setBusinessType(undefined); setIntention(undefined); setFollowupState(undefined);
-    setFollowupStatus(undefined); setMessagePeriod(null);
-  };
-  function submitSearch(name: string, message: string) {
-    setPage(1);
-    setKeyword(name.trim());
-    setMessageKeyword(message.trim());
-  }
-  const selectedCustomerIds = useMemo(() => new Set(customerIds), [customerIds]);
-  const associationDirty = target != null && (target.customer_ids.length !== selectedCustomerIds.size
-    || target.customer_ids.some(id => !selectedCustomerIds.has(id)));
   const chatBusy = action.pending || followupPending || replyAction.pending || exportAction.pending;
   const selectedMessageIds = useMemo(() => new Set(selectedIds), [selectedIds]);
-  const moreFilterCount = [kind, ownerId, customerId, linked, businessType, followupState, followupStatus, messagePeriod].filter((value) => value !== undefined && value !== null).length;
 
   return <section className="ui-stack" aria-label="AI获客分析">
     <Tabs className="wechat-workspace-tabs" activeKey={view} onChange={setSection} items={[

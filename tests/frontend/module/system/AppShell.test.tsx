@@ -1,4 +1,6 @@
-import { counterpartiesApi, customersApi, leadsApi } from "@/shared/api/customers.api";
+import { counterpartiesApi } from "@/shared/api/counterparties.api";
+import { customersApi } from "@/shared/api/customers.api";
+import { leadsApi } from "@/shared/api/leads.api";
 import { depositsApi } from "@/shared/api/deposits.api";
 import { installmentsApi } from "@/shared/api/installments.api";
 import { gameTypesApi, sequencesApi } from "@/shared/api/misc.api";
@@ -33,7 +35,9 @@ vi.mock("@/shared/api/client", async (original) => ({
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/workbench.api");
 vi.mock("@/shared/api/orderCashflows.api");
+vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/customers.api");
+vi.mock("@/shared/api/leads.api");
 vi.mock("@/shared/api/deposits.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");

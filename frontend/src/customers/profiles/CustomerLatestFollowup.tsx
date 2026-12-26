@@ -1,6 +1,6 @@
 import { CommentOutlined } from "@ant-design/icons";
 import { Descriptions, Pagination, Space, Spin, Typography } from "antd";
-import { leadsApi } from "@/shared/api/customers.api";
+import { leadsApi } from "@/shared/api/leads.api";
 import { LeadDetailFields, pendingLeadLabel } from "../leads/LeadDetailFields";
 import { StatusTag } from "@/shared/ui";
 import { useCallback, useMemo, useState } from "react";

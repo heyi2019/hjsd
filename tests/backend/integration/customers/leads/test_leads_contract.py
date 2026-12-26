@@ -6,7 +6,6 @@ import csv
 import io
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from threading import Event
-from uuid import uuid4
 
 import pytest
 from sqlalchemy import event, select
@@ -25,28 +24,9 @@ from app.customers.profiles.customer_ops.writes import set_customer_status, upda
 from app.domain.foundation import AuditLog
 from app.domain.parties import Customer, CustomerLead, OrderCustomerRole
 from app.domain.users import CustomRole, User
+from .lead_helpers import lead_employee, write_lead
 
 pytestmark = pytest.mark.db
-
-
-def _write_lead(client, headers, url, body):
-    resource = url.removesuffix("/convert").removesuffix("/close")
-    revision = client.get(resource, headers=headers).json()["revision"]
-    send = client.patch if resource == url else client.post
-    return send(url, headers=headers, json={"expected_revision": revision, **body})
-
-
-def _lead_employee(db, *permissions, scope="ALL"):
-    from app.core.security import CurrentUser, stored_grants
-    from app.core.tokens import build_access_token
-
-    role = CustomRole(code="CUSTOM_LEAD_DESK", name="需求岗位", permissions=stored_grants(permissions))
-    employee = User(username="lead_desk", display_name="跟进员工", password_hash="unused",
-                    role=role.code, owner_scope=scope)
-    db.add_all([role, employee])
-    db.commit()
-    identity = CurrentUser(id=employee.id, username=employee.username, roles=(role.code,))
-    return employee, {"Authorization": "Bearer " + build_access_token(identity)}
 
 
 def _converted_lead(db, owner_id=None):
@@ -76,7 +56,7 @@ def test_execution_edit_cannot_remove_last_customer_role_of_converted_lead(seede
     lead, order = _lead_order_fixture(seeded_db)
     convert_lead(seeded_db, lead.id, order_no=order.order_no, actor="pytest")
     other = create_customer(seeded_db, display_name="改绑客户", actor="pytest")
-    _, editor = _lead_employee(seeded_db, "order.read", "order.update", "order.link.customer", "customer.read")
+    _, editor = lead_employee(seeded_db, "order.read", "order.update", "order.link.customer", "customer.read")
     url = f"/api/orders/{order.id}/execution-edit"
     role = {"order_id": order.id, "entity_type": "customer", "entity_id": lead.customer_id, "role": "SELLER"}
     remove = {**role, "operation": "remove"}
@@ -100,9 +80,9 @@ def test_reconfirming_historical_cross_customer_pair_records_confirmation(seeded
     seeded_db.commit()
     url = f"/api/leads/{lead.id}"
     association = {"order_no": order.order_no, "expected_order_id": order.id}
-    assert _write_lead(seeded_client, headers, url, {"conversion": association}).status_code == 409
+    assert write_lead(seeded_client, headers, url, {"conversion": association}).status_code == 409
     association.update(confirmed_order_no=order.order_no, confirmed_customer_id=lead.customer_id)
-    saved = _write_lead(seeded_client, headers, url, {"conversion": association})
+    saved = write_lead(seeded_client, headers, url, {"conversion": association})
     assert saved.status_code == 200 and saved.json()["converted_order_no"] == order.order_no
     audits = list(seeded_db.scalars(select(AuditLog).where(AuditLog.entity_id == lead.lead_no,
                        AuditLog.action == "LEAD_CONVERT").order_by(AuditLog.id)))
@@ -123,7 +103,7 @@ def test_cancelled_orders_cannot_be_new_conversion_targets(seeded_client, seeded
     seeded_db.commit()
     cancelled = seeded_client.post(f"/api/orders/{order.id}/cancel", headers=headers, json={"reason": "撤回"})
     assert cancelled.status_code == 200 and cancelled.json()["status"] == "CANCELLED"
-    preserved = _write_lead(seeded_client, headers, f"/api/leads/{historical.id}", {"note": "取消后补充说明"})
+    preserved = write_lead(seeded_client, headers, f"/api/leads/{historical.id}", {"note": "取消后补充说明"})
     assert preserved.status_code == 200 and preserved.json()["converted_order_no"] == order.order_no
     assert preserved.json()["converted_order_cancelled"] is True
     if mode == "options":
@@ -132,9 +112,9 @@ def test_cancelled_orders_cannot_be_new_conversion_targets(seeded_client, seeded
             assert options.status_code == 200 and order.order_no not in options.json()
         return
     if mode == "convert":
-        result = _write_lead(seeded_client, headers, url + "/convert", {"order_no": order.order_no})
+        result = write_lead(seeded_client, headers, url + "/convert", {"order_no": order.order_no})
     else:
-        result = _write_lead(seeded_client, headers, url, {"conversion": {
+        result = write_lead(seeded_client, headers, url, {"conversion": {
             "expected_order_id": existing.id, "order_no": order.order_no,
         }})
     assert result.status_code == 409, result.text
@@ -146,7 +126,7 @@ def test_changing_pending_order_requires_original_order_in_scope(seeded_client, 
     from app.core.security import stored_grants
 
     lead, original = _lead_order_fixture(seeded_db)
-    employee, auth = _lead_employee(seeded_db, "lead.read", "lead.convert", "lead.close", "customer.read", "order.read", scope="SELF")
+    employee, auth = lead_employee(seeded_db, "lead.read", "lead.convert", "lead.close", "customer.read", "order.read", scope="SELF")
     lead.owner_id = employee.id
     lead.customer_id = None
     customer = create_customer(seeded_db, display_name="本人客户", actor="pytest", owner_id=employee.id)
@@ -156,7 +136,7 @@ def test_changing_pending_order_requires_original_order_in_scope(seeded_client, 
     seeded_db.get(CustomRole, employee.role).permissions = stored_grants(["lead.read", "lead.convert", "lead.close", "customer.read"])
     seeded_db.commit()
     url = f"/api/leads/{lead.id}"
-    pending = _write_lead(seeded_client, headers, url + "/convert", {"order_no": original.order_no})
+    pending = write_lead(seeded_client, headers, url + "/convert", {"order_no": original.order_no})
     assert pending.status_code == 200 and pending.json()["pending_conversion"]
     current = seeded_client.get(url, headers=auth).json()
     assert current["converted_order_no"] is None and current["converted_order_id"] is None
@@ -174,14 +154,14 @@ def test_changing_pending_order_requires_original_order_in_scope(seeded_client, 
 
 
 def test_lead_editor_without_conversion_permission_cannot_reassign_order(seeded_client, seeded_db):
-    _, auth = _lead_employee(seeded_db, "customer.read", "lead.read", "lead.update")
+    _, auth = lead_employee(seeded_db, "customer.read", "lead.read", "lead.update")
     lead, order = _converted_lead(seeded_db)
     other = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 18), actor="pytest",
                          customer_roles=[(lead.customer_id, "BUYER")])
     seeded_db.commit()
     url = f"/api/leads/{lead.id}"
-    assert _write_lead(seeded_client, auth, url, {"note": "允许编辑"}).status_code == 200
-    result = _write_lead(seeded_client, auth, url, {
+    assert write_lead(seeded_client, auth, url, {"note": "允许编辑"}).status_code == 200
+    result = write_lead(seeded_client, auth, url, {
         "note": "不得保存", "conversion": {"order_no": other.order_no, "expected_order_id": order.id},
     })
     assert result.status_code == 403, result.text
@@ -191,7 +171,7 @@ def test_lead_editor_without_conversion_permission_cannot_reassign_order(seeded_
 
 @pytest.mark.parametrize("action", ["create", "edit", "convert"])
 def test_selecting_existing_lead_customer_requires_customer_read(seeded_client, seeded_db, action):
-    _, auth = _lead_employee(seeded_db, "lead.read", "lead.create", "lead.update", "lead.convert")
+    _, auth = lead_employee(seeded_db, "lead.read", "lead.create", "lead.update", "lead.convert")
     customer = create_customer(seeded_db, display_name="归属范围内客户", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest",
                          customer_roles=[(customer.id, "BUYER")])
@@ -205,9 +185,9 @@ def test_selecting_existing_lead_customer_requires_customer_read(seeded_client, 
             "customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "客户引用",
         })
     elif action == "edit":
-        result = _write_lead(seeded_client, auth, url, {"customer_id": customer.id})
+        result = write_lead(seeded_client, auth, url, {"customer_id": customer.id})
     else:
-        result = _write_lead(seeded_client, auth, url + "/convert", {"customer_id": customer.id, "order_no": order.order_no})
+        result = write_lead(seeded_client, auth, url + "/convert", {"customer_id": customer.id, "order_no": order.order_no})
     assert result.status_code == 403, result.text
     seeded_db.refresh(lead)
     assert lead.customer_id is None and lead.status == "OPEN"
@@ -220,26 +200,26 @@ def test_changing_converted_customer_requires_order_review_and_audit(seeded_clie
     seeded_db.commit()
     url = f"/api/leads/{lead.id}"
     change = {"customer_id": replacement.id}
-    assert _write_lead(seeded_client, headers, url, change).status_code == 409
+    assert write_lead(seeded_client, headers, url, change).status_code == 409
     association = {"order_no": order.order_no, "expected_order_id": order.id}
     request = {**change, "conversion": association}
-    challenge = _write_lead(seeded_client, headers, url, request)
+    challenge = write_lead(seeded_client, headers, url, request)
     assert challenge.status_code == 409 and challenge.json()["details"]["customer_id"] == replacement.id
     seeded_db.refresh(lead)
     assert lead.customer_id == original_id
     association["confirmed_order_no"] = order.order_no
-    assert _write_lead(seeded_client, headers, url, request).status_code == 409
+    assert write_lead(seeded_client, headers, url, request).status_code == 409
     association["confirmed_customer_id"] = original_id
-    assert _write_lead(seeded_client, headers, url, request).status_code == 409
+    assert write_lead(seeded_client, headers, url, request).status_code == 409
     association["confirmed_customer_id"] = replacement.id
-    updated = _write_lead(seeded_client, headers, url, request)
+    updated = write_lead(seeded_client, headers, url, request)
     assert updated.status_code == 200, updated.text
     assert (updated.json()["customer_id"], updated.json()["converted_order_no"]) == (replacement.id, order.order_no)
     audit = seeded_db.scalar(select(AuditLog).where(AuditLog.entity_type == "lead",
         AuditLog.entity_id == lead.lead_no, AuditLog.action == "LEAD_CONVERT").order_by(AuditLog.id.desc()))
     assert audit.before_json["customer_id"] == original_id
     assert audit.after_json["cross_customer_confirmed"] and audit.after_json["customer_id"] == replacement.id
-    assert _write_lead(seeded_client, headers, url, {"customer_id": None, "conversion": association}).status_code == 422
+    assert write_lead(seeded_client, headers, url, {"customer_id": None, "conversion": association}).status_code == 422
 
 
 def test_changing_converted_customer_with_inline_draft_confirms_the_same_draft(seeded_client, seeded_db, headers):
@@ -248,12 +228,12 @@ def test_changing_converted_customer_with_inline_draft_confirms_the_same_draft(s
     draft = {"display_name": "核对新建客户", "source": "INTRO"}
     association = {"order_no": order.order_no, "expected_order_id": order.id, "confirmed_order_no": order.order_no}
     payload = {"customer_input": draft, "conversion": association}
-    assert _write_lead(seeded_client, headers, url, payload).status_code == 409
+    assert write_lead(seeded_client, headers, url, payload).status_code == 409
     association["confirmed_customer_input"] = {**draft, "display_name": "过期客户"}
-    assert _write_lead(seeded_client, headers, url, payload).status_code == 409
+    assert write_lead(seeded_client, headers, url, payload).status_code == 409
     assert seeded_db.scalar(select(Customer.id).where(Customer.display_name == draft["display_name"])) is None
     association["confirmed_customer_input"] = draft
-    saved = _write_lead(seeded_client, headers, url, payload)
+    saved = write_lead(seeded_client, headers, url, payload)
     assert saved.status_code == 200, saved.text
     assert saved.json()["customer_display_name"] == draft["display_name"]
     assert saved.json()["converted_order_no"] == order.order_no
@@ -266,23 +246,23 @@ def test_inline_conversion_cannot_confirm_a_newly_matched_existing_customer(seed
     draft = {"display_name": "同名录入", "source": "INTRO"}
     association = {"order_no": order.order_no, "expected_order_id": order.id}
     payload = {"customer_input": draft, "conversion": association, "expected_revision": original["revision"]}
-    challenge = _write_lead(seeded_client, headers, url, payload)
+    challenge = write_lead(seeded_client, headers, url, payload)
     assert challenge.status_code == 409 and challenge.json()["details"]["requires_confirmation"]
     other = create_customer(seeded_db, display_name=draft["display_name"], source="OTHER", actor="pytest")
     seeded_db.commit()
     association.update(confirmed_order_no=order.order_no, confirmed_customer_input=draft)
-    stale = _write_lead(seeded_client, headers, url, payload)
+    stale = write_lead(seeded_client, headers, url, payload)
     assert stale.status_code == 409, stale.text
     assert other.customer_no in stale.json()["message"]
     assert seeded_client.get(url, headers=headers).json()["customer_id"] == original["customer_id"]
     association.pop("confirmed_customer_input")
     association["confirmed_customer_id"] = other.id
-    saved = _write_lead(seeded_client, headers, url, {"customer_id": other.id, "conversion": association})
+    saved = write_lead(seeded_client, headers, url, {"customer_id": other.id, "conversion": association})
     assert saved.status_code == 200 and saved.json()["customer_id"] == other.id
 
 
 def test_lead_order_number_is_visible_only_in_order_scope(seeded_client, seeded_db, headers):
-    employee, auth = _lead_employee(seeded_db, "lead.read", "lead.convert", scope="SELF")
+    employee, auth = lead_employee(seeded_db, "lead.read", "lead.convert", scope="SELF")
     lead, order = _converted_lead(seeded_db, owner_id=employee.id)
     url = f"/api/leads/{lead.id}"
     for identity, expected in ((headers, order.order_no), (auth, None)):
@@ -314,7 +294,7 @@ def test_pending_conversion_with_optional_order_preserves_customer(seeded_client
     lead.customer_id = None
     seeded_db.commit()
     url = f"/api/leads/{lead.id}"
-    response = _write_lead(seeded_client, headers, url + "/convert", {"customer_id": customer.id})
+    response = write_lead(seeded_client, headers, url + "/convert", {"customer_id": customer.id})
     assert response.status_code == 200, response.text
     saved = seeded_client.get(url, headers=headers).json()
     assert saved["customer_id"] == customer.id and saved["pending_conversion"]
@@ -333,7 +313,7 @@ def test_lead_terminal_action_rechecks_revision_after_transfer(seeded_client, se
     seeded_db.commit()
     url = f"/api/leads/{lead.id}"
     revision = seeded_client.get(url, headers=headers).json()["revision"]
-    latest = _write_lead(seeded_client, headers, url, {"target": "目标已变更"}).json()
+    latest = write_lead(seeded_client, headers, url, {"target": "目标已变更"}).json()
     body = {"order_no": order.order_no} if action == "convert" else {"reason": "不再跟进"}
     stale = seeded_client.post(url + "/" + action, headers=headers, json={**body, "expected_revision": revision})
     assert stale.status_code == 409, stale.text
@@ -350,13 +330,13 @@ def test_lead_conversion_rejects_confirmation_for_different_customer(seeded_clie
     seeded_db.commit()
     url = f"/api/leads/{lead.id}/convert"
     body = {"order_no": order.order_no, "confirmed_order_no": order.order_no, "customer_id": customer.id}
-    assert _write_lead(seeded_client, headers, url, body).status_code == 409
-    stale = _write_lead(seeded_client, headers, url, {**body, "confirmed_customer_id": other.id})
+    assert write_lead(seeded_client, headers, url, body).status_code == 409
+    stale = write_lead(seeded_client, headers, url, {**body, "confirmed_customer_id": other.id})
     assert stale.status_code == 409, stale.text
     assert stale.json()["details"]["customer_id"] == customer.id
     seeded_db.refresh(lead)
     assert lead.customer_id is None and lead.status == "OPEN"
-    saved = _write_lead(seeded_client, headers, url, {**body, "confirmed_customer_id": customer.id})
+    saved = write_lead(seeded_client, headers, url, {**body, "confirmed_customer_id": customer.id})
     assert saved.status_code == 200 and saved.json()["customer_id"] == customer.id
 
 
@@ -366,7 +346,7 @@ def test_lead_conversion_rejects_confirmation_for_different_customer(seeded_clie
     (["lead.update"], "ALL"),
 ])
 def test_reject_lead_assignment_when_recipient_cannot_work_todo(seeded_client, seeded_db, headers, permissions, scope):
-    employee, _ = _lead_employee(seeded_db, *permissions, scope=scope)
+    employee, _ = lead_employee(seeded_db, *permissions, scope=scope)
     customer = create_customer(seeded_db, display_name="分派客户", actor="pytest")
     seeded_db.commit()
     payload = {"customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "分派"}
@@ -375,12 +355,12 @@ def test_reject_lead_assignment_when_recipient_cannot_work_todo(seeded_client, s
     assert created.status_code == 422, created.text
     unassigned = seeded_client.post("/api/leads", headers=headers, json=payload).json()
     url = f"/api/leads/{unassigned['id']}"
-    assert _write_lead(seeded_client, headers, url, assignment).status_code == 422
+    assert write_lead(seeded_client, headers, url, assignment).status_code == 422
     assert seeded_client.get(url, headers=headers).json()["followup_user_id"] is None
 
 
 def test_reassigning_lead_owner_cannot_break_an_open_todo(seeded_client, seeded_db, headers):
-    employee, auth = _lead_employee(seeded_db, "lead.read", "lead.update", scope="SELF")
+    employee, auth = lead_employee(seeded_db, "lead.read", "lead.update", scope="SELF")
     customer = create_customer(seeded_db, display_name="本人范围客户", owner_id=employee.id, actor="pytest")
     seeded_db.commit()
     created = seeded_client.post("/api/leads", headers=headers, json={
@@ -389,24 +369,24 @@ def test_reassigning_lead_owner_cannot_break_an_open_todo(seeded_client, seeded_
     })
     assert created.status_code == 201, created.text
     url = f"/api/leads/{created.json()['id']}"
-    assert _write_lead(seeded_client, headers, url, {"owner_id": None}).status_code == 422
+    assert write_lead(seeded_client, headers, url, {"owner_id": None}).status_code == 422
     todos = seeded_client.get("/api/leads/page", headers=auth, params={"todo": "ALL"}).json()
     assert [row["id"] for row in todos["items"]] == [created.json()["id"]]
     employee.is_active = False
     seeded_db.commit()
-    historical = _write_lead(seeded_client, headers, url, {"note": "补说明", "followup_user_id": employee.id})
+    historical = write_lead(seeded_client, headers, url, {"note": "补说明", "followup_user_id": employee.id})
     assert historical.status_code == 200, historical.text
 
 
 def test_followup_scope_reduction_releases_only_inaccessible_open_todos(seeded_client, seeded_db, headers):
-    employee, auth = _lead_employee(seeded_db, "lead.read", "lead.update")
+    employee, auth = lead_employee(seeded_db, "lead.read", "lead.update")
     customer = create_customer(seeded_db, display_name="范围收窄客户", actor="pytest")
     payload = {"customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "跟进",
                "next_followup_date": "2027-02-03", "followup_user_id": employee.id}
     outside = seeded_client.post("/api/leads", headers=headers, json=payload).json()
     own = seeded_client.post("/api/leads", headers=headers, json={**payload, "owner_id": employee.id}).json()
     closed = seeded_client.post("/api/leads", headers=headers, json=payload).json()
-    assert _write_lead(seeded_client, headers, f"/api/leads/{closed['id']}/close", {"reason": "已结束"}).is_success
+    assert write_lead(seeded_client, headers, f"/api/leads/{closed['id']}/close", {"reason": "已结束"}).is_success
     assert seeded_client.get("/api/leads/page?todo=ALL", headers=auth).json()["total"] == 2
     changed = seeded_client.patch(f"/api/users/{employee.id}", headers=headers, json={"owner_scope": "SELF"})
     assert changed.status_code == 200, changed.text
@@ -422,7 +402,7 @@ def test_followup_scope_reduction_releases_only_inaccessible_open_todos(seeded_c
 
 @pytest.mark.parametrize("change", ["employee_role", "role_permissions", "role_status"])
 def test_followup_release_on_loss_of_role_permissions(seeded_client, seeded_db, headers, change):
-    employee, _ = _lead_employee(seeded_db, "lead.read", "lead.update")
+    employee, _ = lead_employee(seeded_db, "lead.read", "lead.update")
     customer = create_customer(seeded_db, display_name="跟进岗位变动", actor="pytest")
     lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="待跟进",
                        owner_id=employee.id, followup_user_id=employee.id, actor="pytest")
@@ -450,7 +430,7 @@ def test_followup_release_preserves_team_boundary_after_access_change(seeded_db,
     second = Team(code="second", name="二组", enabled_modules=["customers"])
     seeded_db.add_all([first, second])
     seeded_db.flush()
-    employee, _ = _lead_employee(seeded_db, "lead.read", "lead.update", scope="TEAM")
+    employee, _ = lead_employee(seeded_db, "lead.read", "lead.update", scope="TEAM")
     employee.team_ids = [first.id]
     owner = User(username="lead_owner", display_name="归属人", password_hash="unused", role="OPERATOR",
                  team_ids=[first.id])
@@ -485,7 +465,7 @@ def test_lead_assignment_respects_recipient_actual_team_and_modules(seeded_db):
     second = Team(code="lead_second", name="需求工作室二", enabled_modules=["customers"])
     seeded_db.add_all([first, second])
     seeded_db.flush()
-    employee, _ = _lead_employee(seeded_db, "lead.read", "lead.update")
+    employee, _ = lead_employee(seeded_db, "lead.read", "lead.update")
     employee.team_ids = [first.id, second.id]
     seeded_db.commit()
     first_id, second_id, employee_id = first.id, second.id, employee.id
@@ -554,7 +534,7 @@ def test_claim_rechecks_employee_scope_after_authorization(seeded_db):
     from app.settings.auth.session import current_for_account
     from app.settings.users.users import update_user
 
-    employee, _ = _lead_employee(seeded_db, "lead.read", "lead.update")
+    employee, _ = lead_employee(seeded_db, "lead.read", "lead.update")
     previous = current_for_account(employee, seeded_db)
     customer = create_customer(seeded_db, display_name="认领时权限变更", actor="pytest")
     lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="待认领", actor="pytest")
@@ -576,17 +556,17 @@ def test_converted_lead_can_change_system_order_with_confirmation_and_audit(seed
     url = f"/api/leads/{lead.id}"
     payload = {"order_no": other.order_no, "expected_order_id": original.id}
     assert other.order_no in seeded_client.get(f"/api/leads/{lead.id}/order-options", params={"keyword": other.order_no}, headers=headers).json()
-    missing = _write_lead(seeded_client, headers, url, {"conversion": {**payload, "order_no": "HS9999"}, "target": "不应保存"})
+    missing = write_lead(seeded_client, headers, url, {"conversion": {**payload, "order_no": "HS9999"}, "target": "不应保存"})
     assert missing.status_code == 404
     seeded_db.expire_all()
     assert seeded_db.get(CustomerLead, lead.id).target == "找号"
-    conflict = _write_lead(seeded_client, headers, url, {"conversion": payload})
+    conflict = write_lead(seeded_client, headers, url, {"conversion": payload})
     assert conflict.status_code == 409 and conflict.json()["details"]["requires_confirmation"]
-    updated = _write_lead(seeded_client, headers, url, {"conversion": {**payload, "confirmed_order_no": other.order_no}, "target": "已更新"})
+    updated = write_lead(seeded_client, headers, url, {"conversion": {**payload, "confirmed_order_no": other.order_no}, "target": "已更新"})
     assert updated.status_code == 200, updated.text
     assert updated.json()["status"] == "CONVERTED" and updated.json()["converted_order_id"] == other.id
     assert updated.json()["target"] == "已更新"
-    assert _write_lead(seeded_client, headers, url, {"conversion": {**payload, "confirmed_order_no": other.order_no}}).status_code == 409
+    assert write_lead(seeded_client, headers, url, {"conversion": {**payload, "confirmed_order_no": other.order_no}}).status_code == 409
     audits = list(seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "lead", AuditLog.entity_id == lead.lead_no, AuditLog.action == "LEAD_CONVERT")))
     assert any(row.before_json and row.before_json.get("converted_order_id") == original.id and row.after_json.get("converted_order_id") == other.id for row in audits)
 
@@ -599,7 +579,7 @@ def test_terminal_lead_can_edit_without_changing_status_or_order(seeded_client, 
     lead.status = status
     lead.converted_order_id = order.id if status == "CONVERTED" else None
     seeded_db.commit()
-    result = _write_lead(seeded_client, headers, f"/api/leads/{lead.id}", {"target": "新目标", "note": "补充说明"})
+    result = write_lead(seeded_client, headers, f"/api/leads/{lead.id}", {"target": "新目标", "note": "补充说明"})
     assert result.status_code == 200, result.text
     assert result.json()["target"] == "新目标" and result.json()["note"] == "补充说明"
     assert result.json()["status"] == status and result.json()["converted_order_id"] == (order.id if status == "CONVERTED" else None)
@@ -636,7 +616,7 @@ def test_lead_customer_draft_rolls_back_when_update_is_rejected(seeded_client, s
     lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="找号", actor="pytest")
     lead.status = "CLOSED"
     seeded_db.commit()
-    result = _write_lead(seeded_client, headers, f"/api/leads/{lead.id}", {"customer_input": {"display_name": "不应保留的客户", "source": "INTRO"}, "request_type": "INVALID"})
+    result = write_lead(seeded_client, headers, f"/api/leads/{lead.id}", {"customer_input": {"display_name": "不应保留的客户", "source": "INTRO"}, "request_type": "INVALID"})
     assert result.status_code == 422
     seeded_db.expire_all()
     assert seeded_db.scalar(select(Customer).where(Customer.display_name == "不应保留的客户")) is None
@@ -658,7 +638,7 @@ def test_optional_lead_fields_can_be_completed_later(seeded_client, seeded_db, h
     assert lead["customer_id"] is None and lead["request_type"] is None and lead["target"] is None
     customer = create_customer(seeded_db, display_name="补关联客户", actor="pytest")
     seeded_db.commit()
-    updated = _write_lead(seeded_client, headers, f"/api/leads/{lead['id']}", {"customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "补充目标"})
+    updated = write_lead(seeded_client, headers, f"/api/leads/{lead['id']}", {"customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "补充目标"})
     assert updated.status_code == 200, updated.text
     assert updated.json()["customer_id"] == customer.id and updated.json()["target"] == "补充目标"
 
@@ -674,12 +654,12 @@ def test_conversion_waits_for_missing_customer_without_losing_order(seeded_clien
     created = seeded_client.post("/api/leads", json={"request_type": "FIND_ACCOUNT", "target": "目标"}, headers=headers)
     assert created.status_code == 201, created.text
     lead_id = created.json()["id"]
-    pending = _write_lead(seeded_client, headers, f"/api/leads/{lead_id}/convert", {"order_no": order.order_no})
+    pending = write_lead(seeded_client, headers, f"/api/leads/{lead_id}/convert", {"order_no": order.order_no})
     assert pending.status_code == 200, pending.text
     assert pending.json()["status"] == "OPEN" and pending.json()["pending_conversion"] is True
     assert pending.json()["converted_order_id"] == order.id
     assert pending.json()["converted_order_no"] == order.order_no
-    _, auth = _lead_employee(seeded_db, "lead.read", "lead.update", "lead.convert")
+    _, auth = lead_employee(seeded_db, "lead.read", "lead.update", "lead.convert")
     claimed = seeded_client.post(f"/api/leads/{lead_id}/claim", headers=auth,
                                  json={"expected_revision": pending.json()["revision"]})
     assert claimed.status_code == 200 and claimed.json()["converted_order_no"] == order.order_no
@@ -689,8 +669,8 @@ def test_conversion_waits_for_missing_customer_without_losing_order(seeded_clien
     listed = seeded_client.get("/api/leads/page", headers=headers)
     assert listed.status_code == 200, listed.text
     assert next(row for row in listed.json()["items"] if row["id"] == lead_id)["order_profit"] is None
-    assert _write_lead(seeded_client, headers, f"/api/leads/{lead_id}", {"customer_id": customer.id}).status_code == 200
-    linked = _write_lead(seeded_client, headers, f"/api/leads/{lead_id}/convert", {"order_no": order.order_no})
+    assert write_lead(seeded_client, headers, f"/api/leads/{lead_id}", {"customer_id": customer.id}).status_code == 200
+    linked = write_lead(seeded_client, headers, f"/api/leads/{lead_id}/convert", {"order_no": order.order_no})
     assert linked.status_code == 200 and linked.json()["status"] == "CONVERTED"
 
 
@@ -707,7 +687,7 @@ def test_conversion_fills_customer_in_one_step_from_convert_modal(seeded_client,
     assert created.status_code == 201, created.text
     lead_id = created.json()["id"]
     # 补录的客户即订单关联客户，一次转单成功，无跨客户确认。
-    linked = _write_lead(seeded_client, headers, f"/api/leads/{lead_id}/convert", {"order_no": order.order_no, "customer_id": customer.id})
+    linked = write_lead(seeded_client, headers, f"/api/leads/{lead_id}/convert", {"order_no": order.order_no, "customer_id": customer.id})
     assert linked.status_code == 200, linked.text
     assert linked.json()["status"] == "CONVERTED"
     assert linked.json()["customer_id"] == customer.id
@@ -730,7 +710,7 @@ def test_conversion_fill_customer_rejects_disabled_customer(seeded_client, seede
     customer = seeded_db.get(type(customer), customer.id)
     customer.status = CustomerStatus.DISABLED.value
     seeded_db.commit()
-    response = _write_lead(seeded_client, headers, f"/api/leads/{lead_id}/convert", {"order_no": order.order_no, "customer_id": customer.id})
+    response = write_lead(seeded_client, headers, f"/api/leads/{lead_id}/convert", {"order_no": order.order_no, "customer_id": customer.id})
     assert response.status_code == 422, response.text
 
 
@@ -744,13 +724,13 @@ def test_closing_pending_conversion_discards_unconfirmed_order(seeded_client, se
     seeded_db.commit()
     created = seeded_client.post("/api/leads", json={"request_type": "FIND_ACCOUNT", "target": "需求"}, headers=headers)
     lead_id = created.json()["id"]
-    assert _write_lead(seeded_client, headers, f"/api/leads/{lead_id}/convert", {"order_no": order.order_no}).status_code == 200
-    _, auth = _lead_employee(seeded_db, "lead.read", "lead.close")
+    assert write_lead(seeded_client, headers, f"/api/leads/{lead_id}/convert", {"order_no": order.order_no}).status_code == 200
+    _, auth = lead_employee(seeded_db, "lead.read", "lead.close")
     url = f"/api/leads/{lead_id}"
     hidden = seeded_client.get(url, headers=auth).json()
     assert hidden["pending_order_hidden"] and hidden["converted_order_id"] is None
-    assert _write_lead(seeded_client, auth, url + "/close", {"reason": "不再需要"}).status_code == 403
-    closed = _write_lead(seeded_client, headers, f"/api/leads/{lead_id}/close", {"reason": "不再需要"})
+    assert write_lead(seeded_client, auth, url + "/close", {"reason": "不再需要"}).status_code == 403
+    closed = write_lead(seeded_client, headers, f"/api/leads/{lead_id}/close", {"reason": "不再需要"})
     assert closed.status_code == 200, closed.text
     assert closed.json()["status"] == "CLOSED" and closed.json()["converted_order_id"] is None
     audit = seeded_db.scalar(select(AuditLog).where(AuditLog.action == "LEAD_CLOSE",
@@ -768,12 +748,12 @@ def test_closed_lead_can_link_missing_customer_without_rewriting_history(seeded_
     created = seeded_client.post("/api/leads", json={"request_type": "FIND_ACCOUNT", "target": "原需求"}, headers=headers)
     assert created.status_code == 201, created.text
     lead_id = created.json()["id"]
-    closed = _write_lead(seeded_client, headers, f"/api/leads/{lead_id}/close", {"reason": "客户取消"})
+    closed = write_lead(seeded_client, headers, f"/api/leads/{lead_id}/close", {"reason": "客户取消"})
     assert closed.status_code == 200, closed.text
-    linked = _write_lead(seeded_client, headers, f"/api/leads/{lead_id}", {"customer_id": customer.id})
+    linked = write_lead(seeded_client, headers, f"/api/leads/{lead_id}", {"customer_id": customer.id})
     assert linked.status_code == 200, linked.text
     assert linked.json()["customer_id"] == customer.id and linked.json()["status"] == "CLOSED"
-    edited = _write_lead(seeded_client, headers, f"/api/leads/{lead_id}", {"target": "修改历史"})
+    edited = write_lead(seeded_client, headers, f"/api/leads/{lead_id}", {"target": "修改历史"})
     assert edited.status_code == 200 and edited.json()["status"] == "CLOSED"
 
 
@@ -787,10 +767,10 @@ def test_optional_conversion_order_can_be_linked_later(seeded_client, seeded_db,
     seeded_db.commit()
     configured = seeded_client.patch(f"/api/order-form-fields/{field.id}", json={"required": False}, headers=headers)
     assert configured.status_code == 200, configured.text
-    pending = _write_lead(seeded_client, headers, f"/api/leads/{lead.id}/convert", {})
+    pending = write_lead(seeded_client, headers, f"/api/leads/{lead.id}/convert", {})
     assert pending.status_code == 200, pending.text
     assert pending.json()["status"] == "OPEN" and pending.json()["pending_conversion"] is True and pending.json()["converted_order_id"] is None
-    linked = _write_lead(seeded_client, headers, f"/api/leads/{lead.id}/convert", {"order_no": order.order_no})
+    linked = write_lead(seeded_client, headers, f"/api/leads/{lead.id}/convert", {"order_no": order.order_no})
     assert linked.status_code == 200, linked.text
     assert linked.json()["converted_order_id"] == order.id and linked.json()["pending_conversion"] is False
 
@@ -804,7 +784,7 @@ def test_close_reason_follows_configuration(seeded_client, seeded_db, headers):
     seeded_db.commit()
     saved = seeded_client.patch(f"/api/order-form-fields/{reason.id}", json={"required": False}, headers=headers)
     assert saved.status_code == 200, saved.text
-    closed = _write_lead(seeded_client, headers, f"/api/leads/{lead.id}/close", {})
+    closed = write_lead(seeded_client, headers, f"/api/leads/{lead.id}/close", {})
     assert closed.status_code == 200, closed.text
     assert closed.json()["status"] == "CLOSED" and closed.json()["closed_reason"] is None
 
@@ -1063,9 +1043,9 @@ def test_lead_action_conditional_field_can_depend_on_core_fields(seeded_client, 
     seeded_db.commit()
     payload = {"reason": "关闭"} if action == "close" else {"order_no": order.order_no}
     url = f"/api/leads/{lead.id}/{action}"
-    missing = _write_lead(seeded_client, headers, url, payload)
+    missing = write_lead(seeded_client, headers, url, payload)
     assert missing.status_code == 422, missing.text
-    saved = _write_lead(seeded_client, headers, url, {**payload, "extra_values": {"action_note": "已核对"}})
+    saved = write_lead(seeded_client, headers, url, {**payload, "extra_values": {"action_note": "已核对"}})
     assert saved.status_code == 200, saved.text
 
 
@@ -1096,7 +1076,7 @@ def test_lead_actions_validate_only_their_own_fields(seeded_client, seeded_db, h
     assert create_audit.after_json["owner_id"] == created.json()["owner_id"]
     assert create_audit.after_json["note"] == "初始备注"
     assert create_audit.after_json["extra_values"] == {"request_note": "建档凭据", "optional_note": "原备注"}
-    edited = _write_lead(seeded_client, headers, f"/api/leads/{lead_id}", {"budget": "250.50", "target": "新目标", "extra_values": {"request_note": "更新凭据", "optional_note": None}})
+    edited = write_lead(seeded_client, headers, f"/api/leads/{lead_id}", {"budget": "250.50", "target": "新目标", "extra_values": {"request_note": "更新凭据", "optional_note": None}})
     assert edited.status_code == 200, edited.text
     edit_audit = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_type == "lead", AuditLog.entity_id == lead_no, AuditLog.action == "LEAD_UPDATE").order_by(AuditLog.id.desc())).first()
     assert edit_audit.before_json["extra_values"] == {"request_note": "建档凭据", "optional_note": "原备注"}
@@ -1106,10 +1086,10 @@ def test_lead_actions_validate_only_their_own_fields(seeded_client, seeded_db, h
     assert "optional_note" not in edited.json()["extra_values"]
     url = f"/api/leads/{lead_id}/{action}"
     action_payload = {"reason": "结束"} if action == "close" else {"order_no": order.order_no}
-    missing_action = _write_lead(seeded_client, headers, url, action_payload)
+    missing_action = write_lead(seeded_client, headers, url, action_payload)
     assert missing_action.status_code == 422, missing_action.text
     assert field_key in missing_action.text
-    done = _write_lead(seeded_client, headers, url, {**action_payload, "extra_values": {field_key: "操作凭据"}})
+    done = write_lead(seeded_client, headers, url, {**action_payload, "extra_values": {field_key: "操作凭据"}})
     assert done.status_code == 200, done.text
     if action == "close":
         assert done.json()["status"] == "CLOSED"
@@ -1257,8 +1237,8 @@ def test_edit_preserves_historical_lead_type_but_cannot_select_it_again(seeded_c
     })
     assert saved.status_code == 200, saved.text
     assert (saved.json()["request_type"], saved.json()["note"]) == (custom["value"], "只改备注")
-    assert _write_lead(seeded_client, headers, url, {"request_type": options[0]["value"]}).is_success
-    assert _write_lead(seeded_client, headers, url, {"request_type": custom["value"]}).status_code == 422
+    assert write_lead(seeded_client, headers, url, {"request_type": options[0]["value"]}).is_success
+    assert write_lead(seeded_client, headers, url, {"request_type": custom["value"]}).status_code == 422
 
 
 def test_lead_lifecycle_and_manual_order_conversion(seeded_client, seeded_db, headers):
@@ -1307,18 +1287,18 @@ def test_lead_lifecycle_and_manual_order_conversion(seeded_client, seeded_db, he
     assert page["offset"] == 0
     assert page["items"][0]["customer_display_name"] == "需求客户"
 
-    updated = _write_lead(seeded_client, headers, f"/api/leads/{lead['id']}", {"budget": "2500.00", "target": "王者荣耀 安卓区 需要可换绑"})
+    updated = write_lead(seeded_client, headers, f"/api/leads/{lead['id']}", {"budget": "2500.00", "target": "王者荣耀 安卓区 需要可换绑"})
     assert updated.status_code == 200, updated.text
     assert updated.json()["budget"] == "2500.00"
 
     order = create_order(
         seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest", customer_roles=[(customer.id, "BUYER")]
     )
-    legacy = _write_lead(seeded_client, headers, f"/api/leads/{lead['id']}/convert", {"order_id": order.id})
+    legacy = write_lead(seeded_client, headers, f"/api/leads/{lead['id']}/convert", {"order_id": order.id})
     assert legacy.status_code == 422, legacy.text
-    missing = _write_lead(seeded_client, headers, f"/api/leads/{lead['id']}/convert", {"order_no": "HS-NOT-FOUND"})
+    missing = write_lead(seeded_client, headers, f"/api/leads/{lead['id']}/convert", {"order_no": "HS-NOT-FOUND"})
     assert missing.status_code == 404, missing.text
-    converted = _write_lead(seeded_client, headers, f"/api/leads/{lead['id']}/convert", {"order_no": f"  {order.order_no.lower()}  "})
+    converted = write_lead(seeded_client, headers, f"/api/leads/{lead['id']}/convert", {"order_no": f"  {order.order_no.lower()}  "})
     assert converted.status_code == 200, converted.text
     assert converted.json()["status"] == "CONVERTED"
     assert converted.json()["converted_order_id"] == order.id
@@ -1349,7 +1329,7 @@ def test_lead_keyword_search_escapes_like_wildcards(seeded_client, seeded_db, he
 
 
 def test_update_lead_rejects_owner_transfer_for_scoped_user(seeded_client, seeded_db, headers):
-    employee, auth = _lead_employee(seeded_db, "lead.read", "lead.update", scope="SELF")
+    employee, auth = lead_employee(seeded_db, "lead.read", "lead.update", scope="SELF")
     customer = create_customer(seeded_db, display_name="转交需求客户", owner_id=employee.id, actor="pytest")
     payload = {"customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "测试"}
     outside = seeded_client.post("/api/leads", json=payload, headers=headers).json()
@@ -1357,7 +1337,7 @@ def test_update_lead_rejects_owner_transfer_for_scoped_user(seeded_client, seede
                                  json={"owner_id": employee.id, "expected_revision": outside["revision"]})
     assert hidden.status_code == 404, hidden.text
     own = seeded_client.post("/api/leads", json={**payload, "owner_id": employee.id}, headers=headers).json()
-    response = _write_lead(seeded_client, auth, f"/api/leads/{own['id']}", {"owner_id": None})
+    response = write_lead(seeded_client, auth, f"/api/leads/{own['id']}", {"owner_id": None})
     assert response.status_code == 403, response.text
 
 
@@ -1368,207 +1348,17 @@ def test_cross_customer_conversion_needs_explicit_confirmation(seeded_client, se
     own = create_order(seeded_db, order_type="HS", trade_date=date.today(), actor="pytest", customer_roles=[(buyer.id, "BUYER")])
     foreign = create_order(seeded_db, order_type="HS", trade_date=date.today(), actor="pytest", customer_roles=[(other.id, "BUYER")])
     url = f"/api/leads/{lead.id}/convert"
-    denied = _write_lead(seeded_client, headers, url, {"order_no": foreign.order_no})
+    denied = write_lead(seeded_client, headers, url, {"order_no": foreign.order_no})
     assert denied.status_code == 409 and lead.status == "OPEN"
     options = seeded_client.get(f"/api/leads/{lead.id}/order-options", headers=headers).json()
     assert options == [own.order_no]
-    wrong_confirmation = _write_lead(seeded_client, headers, url, {"order_no": foreign.order_no, "confirmed_order_no": own.order_no})
+    wrong_confirmation = write_lead(seeded_client, headers, url, {"order_no": foreign.order_no, "confirmed_order_no": own.order_no})
     assert wrong_confirmation.status_code == 409
 
-    confirmed = _write_lead(seeded_client, headers, url, {"order_no": foreign.order_no, "confirmed_order_no": foreign.order_no})
+    confirmed = write_lead(seeded_client, headers, url, {"order_no": foreign.order_no, "confirmed_order_no": foreign.order_no})
     assert confirmed.status_code == 200 and confirmed.json()["converted_order_id"] == foreign.id
     audit = seeded_db.scalars(select(AuditLog).where(AuditLog.entity_id == lead.lead_no, AuditLog.action == "LEAD_CONVERT")).one()
     assert audit.after_json["cross_customer_confirmed"] and audit.after_json["customer_id"] == buyer.id
-
-
-def test_my_lead_todos_filter_assignment_due_date_and_status(seeded_client, seeded_db):
-    from datetime import timedelta
-    from zoneinfo import ZoneInfo
-
-    today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
-    admin = seeded_db.scalar(select(User).where(User.username == "admin"))
-    from app.core.security import CurrentUser
-    from app.core.tokens import build_access_token
-    identity = CurrentUser.build(id=admin.id, username=admin.username, roles=["ADMIN"])
-    headers = {"Authorization": f"Bearer {build_access_token(identity)}"}
-    customer = create_customer(seeded_db, display_name="待办客户", actor="pytest")
-    payload = {"customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "跟进安排"}
-    def register(due, assignee):
-        response = seeded_client.post("/api/leads", headers=headers, json={
-            **payload, "followup_user_id": assignee, "next_followup_date": due.isoformat() if due else None,
-        })
-        assert response.status_code == 201, response.text
-        return response.json()["id"]
-
-    def ids(bucket):
-        params = {"customer_id": customer.id, "todo": bucket}
-        response = seeded_client.get("/api/leads/page", headers=headers, params=params)
-        assert response.status_code == 200, response.text
-        return [lead["id"] for lead in response.json()["items"]]
-
-    overdue = register(today - timedelta(days=1), admin.id)
-    due = register(today, admin.id)
-    future = register(today + timedelta(days=1), admin.id)
-    undated = register(None, admin.id)
-    unassigned = register(today, None)
-    assert ids("ALL") == [overdue, due, future, undated]
-    assert ids("TODAY") == [due]
-    assert ids("OVERDUE") == [overdue]
-    assert ids("UNDATED") == [undated]
-    summary = seeded_client.get("/api/leads/summary", params={"todo": "ALL", "keyword": "跟进安排"}, headers=headers).json()
-    assert (summary["today_count"], summary["overdue_count"]) == (len(ids("TODAY")), len(ids("OVERDUE")))
-    claim_url = f"/api/leads/{unassigned}/claim"
-    claim_body = {"expected_revision": seeded_client.get(f"/api/leads/{unassigned}", headers=headers).json()["revision"]}
-    claimed = seeded_client.post(claim_url, headers=headers, json=claim_body)
-    assert claimed.status_code == 200, claimed.text
-    assert claimed.json()["next_followup_date"] == today.isoformat()
-    assert set(ids("TODAY")) == {due, unassigned}
-    assert ids("UNASSIGNED") == []
-    assert seeded_client.post(claim_url, headers=headers, json=claim_body).status_code == 200
-    assert seeded_client.get(f"/api/leads/{unassigned}/followups", headers=headers).json() == []
-    response = _write_lead(seeded_client, headers, f"/api/leads/{due}", {"followup_user_id": None, "next_followup_date": None})
-    assert response.status_code == 200, response.text
-    assert ids("TODAY") == [unassigned]
-    for status, lead_id in [("CLOSED", overdue), ("CONVERTED", future)]:
-        seeded_db.get(CustomerLead, lead_id).status = status
-    seeded_db.commit()
-    assert ids("ALL") == [unassigned, undated]
-    row = seeded_client.get(f"/api/leads/{undated}", headers=headers).json()
-    schedule = {"next_followup_date": (today - timedelta(days=12)).isoformat(), "expected_revision": row["revision"]}
-    url = f"/api/leads/{undated}/schedule"
-    assert seeded_client.post(url, headers=headers, json=schedule).status_code == 200
-    assert seeded_client.post(url, headers=headers, json=schedule).status_code == 409
-    assert ids("UNDATED") == []
-    assert ids("OVERDUE") == [undated]
-    late = seeded_client.get("/api/leads/page", params={"todo": "OVERDUE", "customer_id": customer.id}, headers=headers).json()
-    assert late["items"][0]["overdue_days"] == 12
-    assert seeded_client.get(f"/api/leads/{undated}/followups", headers=headers).json() == []
-
-
-def test_followup_history_profile_reschedule_and_unassigned(seeded_client, seeded_db, headers):
-    customer = create_customer(seeded_db, display_name="待办跟进验证", actor="pytest")
-    created = seeded_client.post("/api/leads", headers=headers, json={
-        "customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "跟进验证", "next_followup_date": "2027-02-02",
-    }).json()
-    base = f"/api/leads/{created['id']}"
-    query = {"todo": "UNASSIGNED", "customer_id": customer.id}
-    assert seeded_client.get("/api/leads/page", params=query, headers=headers).json()["total"] == 1
-    payload = {"note": " 已确认预算 ", "expected_revision": created["revision"]}
-    write = {**headers, "Idempotency-Key": uuid4().hex}
-    saved = seeded_client.post(base + "/followups", headers=write, json=payload)
-    assert saved.status_code == 201, saved.text
-    assert saved.json()["note"] == "已确认预算"
-    assert saved.json()["next_followup_date"] == "2027-02-02"
-    assert seeded_client.post(base + "/followups", headers=write, json=payload).json() == saved.json()
-    latest = seeded_client.get(base, headers=headers).json()
-    assert latest["revision"] != created["revision"]
-    updated = seeded_client.post(base + "/followups", headers={**headers, "Idempotency-Key": uuid4().hex},
-                                 json={"expected_revision": latest["revision"], "note": "周五继续",
-                                       "next_followup_date": "2027-02-05"})
-    assert updated.status_code == 201, updated.text
-    assert seeded_client.get(base, headers=headers).json()["next_followup_date"] == "2027-02-05"
-    history = seeded_client.get(base + "/followups", headers=headers).json()
-    assert [row["note"] for row in history] == ["周五继续", "已确认预算"]
-    assert seeded_client.get(f"/api/wechat/customers/{customer.id}/latest-followup", headers=headers).json() == history[0]
-    stale = seeded_client.post(base + "/followups", headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)
-    assert stale.status_code == 409
-
-
-def test_claim_requires_the_unassigned_lead_version_seen_by_the_recipient(seeded_client, seeded_db, headers):
-    _, auth = _lead_employee(seeded_db, "lead.read", "lead.update")
-    customer = create_customer(seeded_db, display_name="认领前客户", actor="pytest")
-    other = create_customer(seeded_db, display_name="改绑后客户", actor="pytest")
-    lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="原意向", actor="pytest")
-    seeded_db.commit()
-    url = f"/api/leads/{lead.id}"
-    listed = seeded_client.get("/api/leads/page?todo=UNASSIGNED", headers=auth).json()["items"][0]
-    changed = _write_lead(seeded_client, headers, url, {"customer_id": other.id, "target": "新意向"}).json()
-    stale = seeded_client.post(url + "/claim", headers=auth, json={"expected_revision": listed["revision"]})
-    assert stale.status_code == 409, stale.text
-    assert seeded_client.post(url + "/claim", headers=auth).status_code == 422
-    assert seeded_client.get(url, headers=auth).json()["followup_user_id"] is None
-    accepted = seeded_client.post(url + "/claim", headers=auth, json={"expected_revision": changed["revision"]})
-    assert accepted.status_code == 200 and accepted.json()["customer_id"] == other.id
-
-
-@pytest.mark.parametrize("legacy", [False, True])
-def test_customer_history_keeps_lead_followups_with_their_original_customer(seeded_client, seeded_db, headers, legacy):
-    from app.shared.audit import record_audit
-
-    first = create_customer(seeded_db, display_name="甲客户", actor="pytest")
-    second = create_customer(seeded_db, display_name="乙客户", actor="pytest")
-    lead = create_lead(seeded_db, customer_id=first.id, request_type="FIND_ACCOUNT", target="历史跟进", actor="pytest")
-    seeded_db.commit()
-    url = f"/api/leads/{lead.id}"
-    before = seeded_client.get(url, headers=headers).json()
-    if legacy:
-        record_audit(seeded_db, action="LEAD_FOLLOWUP", entity_type="lead_followup", entity_id=lead.id, actor="pytest",
-                     after={"note": "仅联系过甲客户", "employee": "员工", "next_followup_date": None})
-        note = seeded_client.get(url + "/followups", headers=headers).json()[0]
-    else:
-        note = seeded_client.post(url + "/followups", headers={**headers, "Idempotency-Key": uuid4().hex},
-                                  json={"expected_revision": before["revision"], "note": "仅联系过甲客户"}).json()
-        assert seeded_db.get(AuditLog, note["id"]).after_json["customer_id"] == first.id
-    assert seeded_client.get(f"/api/wechat/customers/{first.id}/latest-followup", headers=headers).json() == note
-    current = seeded_client.get(url, headers=headers).json()
-    listed = seeded_client.get("/api/leads/page", headers=headers).json()["items"][0]
-    assert listed["revision"] == current["revision"] != before["revision"]
-    stale = seeded_client.patch(url, headers=headers, json={"customer_id": second.id, "expected_revision": before["revision"]})
-    assert stale.status_code == 409
-    changed = seeded_client.patch(url, headers=headers, json={"customer_id": second.id, "expected_revision": current["revision"]})
-    assert changed.status_code == 200, changed.text
-    assert seeded_client.get(f"/api/wechat/customers/{first.id}/followups", headers=headers).json()["items"] == [note]
-    assert seeded_client.get(f"/api/wechat/customers/{second.id}/latest-followup", headers=headers).json() is None
-    assert seeded_client.get(url + "/followups", headers=headers).json() == [note]
-    assert seeded_client.get(url, params={"customer_id": first.id}, headers=headers).status_code == 409
-    for customer, expected in [(first, [note]), (second, [])]:
-        scoped = seeded_client.get(url + "/followups", params={"customer_id": customer.id}, headers=headers)
-        assert scoped.json() == expected
-
-
-def test_legacy_followup_with_unrecoverable_reassignment_stays_on_lead_only(seeded_client, seeded_db, headers):
-    from app.shared.audit import record_audit
-
-    customer = create_customer(seeded_db, display_name="历史客户", actor="pytest")
-    lead = CustomerLead(lead_no="REQ0099", customer_id=customer.id, request_type="FIND_ACCOUNT", target="历史需求")
-    seeded_db.add(lead)
-    seeded_db.flush()
-    record_audit(seeded_db, action="LEAD_FOLLOWUP", entity_type="lead_followup", entity_id=lead.id, actor="pytest",
-                 after={"note": "历史内容", "employee": "员工", "next_followup_date": None})
-    profile = f"/api/wechat/customers/{customer.id}/latest-followup"
-    assert seeded_client.get(profile, headers=headers).json()["note"] == "历史内容"
-    record_audit(seeded_db, action="LEAD_UPDATE", entity_type="lead", entity_id=lead.lead_no, actor="pytest",
-                 after={"customer_id": customer.id})
-    assert seeded_client.get(profile, headers=headers).json() is None
-    assert seeded_client.get(f"/api/leads/{lead.id}/followups", headers=headers).json()[0]["note"] == "历史内容"
-
-
-def test_merged_lead_history_checks_source_and_lead_scope_and_marks_original_number(seeded_client, seeded_db, headers):
-    employee, auth = _lead_employee(seeded_db, "customer.read", "lead.read", scope="SELF")
-    source, middle, target = [create_customer(seeded_db, display_name=name, actor="pytest", owner_id=employee.id)
-                              for name in ("最初客户", "中间档案", "最终档案")]
-    lead = create_lead(seeded_db, customer_id=source.id, request_type="FIND_ACCOUNT",
-                       target="合并记录", actor="pytest", owner_id=employee.id)
-    seeded_db.commit()
-    url = f"/api/leads/{lead.id}"
-    revision = seeded_client.get(url, headers=headers).json()["revision"]
-    note = seeded_client.post(url + "/followups", headers={**headers, "Idempotency-Key": uuid4().hex},
-                              json={"expected_revision": revision, "note": "合并前内容"}).json()
-    for origin, destination in ((source, middle), (middle, target)):
-        merge_customers(seeded_db, source_customer_id=origin.id, target_customer_id=destination.id,
-                        reason="重复档案", actor="pytest")
-    seeded_db.commit()
-    profile = f"/api/wechat/customers/{target.id}"
-    expected = {**note, "source_customer_no": source.customer_no}
-    assert seeded_client.get(profile + "/latest-followup", headers=auth).json() == expected
-    assert seeded_client.get(profile + "/followups", headers=auth).json()["items"] == [expected]
-    source.owner_id = None
-    seeded_db.commit()
-    assert seeded_client.get(profile + "/latest-followup", headers=auth).json() is None
-    source.owner_id = employee.id
-    lead.owner_id = None
-    seeded_db.commit()
-    assert seeded_client.get(profile + "/followups", headers=auth).json()["total"] == 0
 
 
 def test_concurrent_lead_claim_has_single_winner(concurrent_customer_factory):
@@ -1685,11 +1475,11 @@ def test_blacklist_correction_requires_admin_reason_and_audit(seeded_client, see
     seeded_db.commit()
     url = f"/api/leads/{lead.id}"
     for target in [None, other.id]:
-        assert _write_lead(seeded_client, headers, url, {"customer_id": target}).status_code == 422
-    _, auth = _lead_employee(seeded_db, "lead.read", "lead.update", "customer.read")
+        assert write_lead(seeded_client, headers, url, {"customer_id": target}).status_code == 422
+    _, auth = lead_employee(seeded_db, "lead.read", "lead.update", "customer.read")
     body = {"customer_id": other.id, "correction_reason": "同名误选"}
-    assert _write_lead(seeded_client, auth, url, body).status_code == 403
-    saved = _write_lead(seeded_client, headers, url, body)
+    assert write_lead(seeded_client, auth, url, body).status_code == 403
+    saved = write_lead(seeded_client, headers, url, body)
     assert saved.status_code == 200, saved.text
     log = seeded_db.scalar(select(AuditLog).where(AuditLog.entity_id == lead.lead_no,
                            AuditLog.action == "LEAD_UPDATE").order_by(AuditLog.id.desc()))

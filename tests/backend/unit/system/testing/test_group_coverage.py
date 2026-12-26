@@ -528,6 +528,8 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "frontend/src/customers/shared/PartyMergeDialog.tsx",
         "frontend/src/customers/leads/LeadFollowupModal.tsx",
         "frontend/src/customers/leads/useCustomerLeadActions.ts",
+        "frontend/src/customers/leads/useLeadAssignment.tsx",
+        "backend/app/customers/leads/followups/writes.py",
     )),
     ("frontend/src/customers/counterparty/CounterpartyFormModals.tsx", "false", "selected",
      "tests/e2e/customers/customer-followup.spec.ts,tests/e2e/cross/modal-workflows.spec.ts,"

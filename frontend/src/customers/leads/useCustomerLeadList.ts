@@ -2,7 +2,7 @@ import { useListDefaults } from "@/shared/lib/listColumns";
 import { useCustomerListRefresh } from "../shared/useCustomerListRefresh";
 import { useCallback, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
-import { leadsApi } from "../../shared/api/customers.api";
+import { leadsApi } from "../../shared/api/leads.api";
 import type { Lead, LeadTodo, LeadSummary } from "../../shared/api/types/customers";
 import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";

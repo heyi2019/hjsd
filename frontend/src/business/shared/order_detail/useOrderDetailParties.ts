@@ -2,7 +2,8 @@ import { usePartyCreateKey } from "@/shared/forms/party-input/usePartyCreateKey"
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PartyAddition } from "./editing/editor-types";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
-import { customersApi, counterpartiesApi } from "../../../shared/api/customers.api";
+import { customersApi } from "../../../shared/api/customers.api";
+import { counterpartiesApi } from "../../../shared/api/counterparties.api";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { normalizeError } from "../../../shared/api/client";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";

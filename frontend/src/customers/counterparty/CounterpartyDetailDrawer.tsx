@@ -12,7 +12,7 @@ import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Descriptions } from "antd";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
-import { counterpartiesApi } from "../../shared/api/customers.api";
+import { counterpartiesApi } from "../../shared/api/counterparties.api";
 import type { Counterparty } from "../../shared/api/types/customers";
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { PartyExtraFields } from "../shared/PartyExtraFields";

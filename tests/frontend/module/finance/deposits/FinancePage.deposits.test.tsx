@@ -13,7 +13,8 @@ import { DepositSourceOrderField } from "@/finance/deposits/DepositSourceOrderFi
 import { usePartyOptionSearch } from "@/shared/forms/party-input/usePartyOptionSearch";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { depositsApi } from "@/shared/api/deposits.api";
-import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
+import { customersApi } from "@/shared/api/customers.api";
+import { counterpartiesApi } from "@/shared/api/counterparties.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
@@ -27,6 +28,7 @@ import { optionSet } from "@fixtures/shared/api/api-responses";
 import { OPTION_SET_SEED } from "@fixtures/shared/seeds/optionSetsSeed";
 
 vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/deposits.api");
 vi.mock("@/shared/api/installments.api");

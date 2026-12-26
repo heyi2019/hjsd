@@ -11,7 +11,9 @@ import { useCounterpartyList } from "@/customers/counterparty/useCounterpartyLis
 import { useCustomerLeadList } from "@/customers/leads/useCustomerLeadList";
 import { useCustomerList } from "@/customers/profiles/useCustomerList";
 import { useLeadCustomerSearch } from "@/customers/leads/useLeadCustomerSearch";
-import { counterpartiesApi, customersApi, leadsApi } from "@/shared/api/customers.api";
+import { counterpartiesApi } from "@/shared/api/counterparties.api";
+import { customersApi } from "@/shared/api/customers.api";
+import { leadsApi } from "@/shared/api/leads.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import type { Customer, Lead } from "@/shared/api/types/customers";
@@ -22,7 +24,9 @@ import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 import { optionSet, pageResponse } from "@fixtures/shared/api/api-responses";
 
 vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/customers.api");
+vi.mock("@/shared/api/leads.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");
 vi.mock("@/shared/api/options.api");

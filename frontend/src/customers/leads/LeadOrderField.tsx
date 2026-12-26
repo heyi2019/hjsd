@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AutoComplete, Checkbox, Form, Space, Typography } from "antd";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { StatusTag } from "@/shared/ui/StatusTag";
-import { leadsApi } from "../../shared/api/customers.api";
+import { leadsApi } from "../../shared/api/leads.api";
 import type { Lead } from "../../shared/api/types/customers";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";

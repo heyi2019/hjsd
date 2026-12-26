@@ -14,7 +14,8 @@ import type { OrderDetailMeta } from "@/business/shared/order_detail/OrderDetail
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
-import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
+import { customersApi } from "@/shared/api/customers.api";
+import { counterpartiesApi } from "@/shared/api/counterparties.api";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderCashflowDetails, optionSetList } from "@fixtures/shared/api/api-responses";

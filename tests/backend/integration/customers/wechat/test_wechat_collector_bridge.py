@@ -54,7 +54,7 @@ def test_collector_customer_options_limit_search_to_visible_active_names_and_num
 
 
 def test_collector_customer_options_require_keyword_and_limit_results(seeded_client, seeded_db, headers, monkeypatch):
-    from app.customers.profiles.customers_router import customer_access_limiter
+    from app.customers.shared.access import customer_access_limiter
     from app.domain.parties import Customer
 
     seeded_db.add(Customer(customer_no='CUS8200', display_name='批量候选'))

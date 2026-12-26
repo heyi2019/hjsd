@@ -20,8 +20,8 @@ from app.domain.trade_models.order import Order
 from app.core.actor import actor_name as _actor
 from app.shared.audit import record_audit
 from app.core.database import get_db
-from app.core.errors import RateLimited, Validation
-from app.core.ratelimit import CustomerRateLimiter
+from app.core.errors import Validation
+from app.customers.shared.access import limit_customer_access
 from app.core.schemas import PageOut
 from app.core.security import (
     PERM_CUSTOMER_CREATE,
@@ -62,13 +62,6 @@ create_customers = require_permissions(PERM_CUSTOMER_CREATE)
 update_customers = require_permissions(PERM_CUSTOMER_UPDATE)
 merge_customers = require_permissions(PERM_CUSTOMER_MERGE)
 export_customers = require_permissions(PERM_CUSTOMER_READ, PERM_CUSTOMER_EXPORT)
-customer_access_limiter = CustomerRateLimiter()
-
-
-def _limit_customer_access(user: CurrentUser, action: str, limit: int) -> None:
-    if not customer_access_limiter.is_allowed(f"{action}:{user.id}", limit, 60):
-        raise RateLimited("请求过于频繁，请稍后重试")
-
 
 def _customer_output(db: Session, customer: Customer, user: CurrentUser) -> dict:
     row = _customer_rows(db, [customer], user)[0]
@@ -101,7 +94,7 @@ def list_customers(
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
 ) -> PageOut[CustomerListOut]:
-    _limit_customer_access(user, "read", 300)
+    limit_customer_access(user, "read", 300)
     customers = parties_list_customers(
         db, **filters, user=user, limit=limit, offset=offset, sort_desc=sort_desc
     )
@@ -138,7 +131,7 @@ def customer_options(
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
 ) -> list[CustomerPickerOptionOut]:
-    _limit_customer_access(user, "options", 120)
+    limit_customer_access(user, "options", 120)
     name = keyword.strip()
     items = parties_list_customers(db, keyword=None if exact else name or None, exact_name=name if exact else None, status="ACTIVE", user=user, limit=20, sort_desc=True)
     return [
@@ -156,7 +149,7 @@ def customer_options_by_ids(
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
 ) -> list[CustomerOptionOut]:
-    _limit_customer_access(user, "options", 120)
+    limit_customer_access(user, "options", 120)
     if any(customer_id <= 0 for customer_id in ids):
         raise Validation("客户标识必须为正整数")
     statement = select(Customer).where(Customer.id.in_(ids))
@@ -174,7 +167,7 @@ def export_customers_csv(
     user: CurrentUser = export_customers,
 ) -> Response:
     """客户按可见列导出 CSV：同 /customers 筛选口径。"""
-    _limit_customer_access(user, "export", 30)
+    limit_customer_access(user, "export", 30)
     customers = parties_list_customers(
         db, **filters, user=user, limit=None, offset=0, sort_desc=sort_desc
     )
@@ -251,7 +244,7 @@ def get_customer(
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
 ) -> CustomerOut:
-    _limit_customer_access(user, "read", 300)
+    limit_customer_access(user, "read", 300)
     customer = parties_get_customer(db, customer_id, user)
     return _customer_output(db, customer, user)
 
@@ -262,7 +255,7 @@ def get_customer_detail(
     db: Session = Depends(get_db),
     user: CurrentUser = read_customers,
 ) -> CustomerDetailOut:
-    _limit_customer_access(user, "read", 300)
+    limit_customer_access(user, "read", 300)
     customer = parties_get_customer(db, customer_id, user)
     return CustomerDetailOut(
         customer=_customer_output(db, customer, user),

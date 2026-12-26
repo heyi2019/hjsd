@@ -12,6 +12,7 @@ import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
+vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/deposits.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");

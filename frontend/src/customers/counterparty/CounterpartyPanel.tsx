@@ -1,38 +1,25 @@
-import { useH5Back } from "@h5/shared/ui/useH5Back";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
-import { useMemo, useState } from "react";
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
 import { H5PartyList } from "@h5/customers/shared/H5PartyList";
-import { visibleFieldKeys } from "@h5/shared/ui/H5TableRecord";
-import { columnKey } from "../../shared/lib/listColumns";
 import { partyDetailPath } from "../../shared/lib/partyNavigation";
-import { useH5CustomerNavigation } from "@h5/customers/shared/useH5CustomerNavigation";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
-import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { CustomerListEmpty } from "../shared/CustomerListEmpty";
 import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { CustomerStatusFilter } from "../shared/CustomerStatusFilter";
-import { Space, Typography } from "antd";
-import { ColumnsType } from "antd/es/table";
 import type { ReactNode } from "react";
 import { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
-import { counterpartiesApi } from "../../shared/api/customers.api";
 import type { Counterparty } from "../../shared/api/types/customers";
-import { configurableLabel, useOptionSet } from "../../shared/lib/optionSets";
-import { useListViewColumns } from "../../shared/lib/listColumns";
-import { MoneyText, DataTable, ErrorBanner, ConfirmButton, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
-import { appMessage } from "../../shared/ui/appFeedback";
+import { useOptionSet } from "../../shared/lib/optionSets";
+import { DataTable, ErrorBanner, StatRow, StatusTag } from "../../shared/ui";
 import { ToolbarMultiSelect } from "../../shared/ui/toolbar/ToolbarMultiSelect";
 import { useCreatorOptions } from "../shared/useCreatorOptions";
-import { useCounterpartyList } from "./useCounterpartyList";
 import { CounterpartyDetailDrawer } from "./CounterpartyDetailDrawer";
-import { usePartyDetailSelection } from "../shared/usePartyDetailSelection";
-import { partyStatusConfirmation } from "../shared/partyStatus";
 import { CounterpartyMergeModal } from "./CounterpartyMergeModal";
 import { CounterpartyFormModals } from "./CounterpartyFormModals";
-
+import { useCounterpartyController } from "./useCounterpartyController";
+import { useCounterpartyColumns } from "./useCounterpartyColumns";
 // 加载期静态兜底：与后端 CounterpartyStatus 枚举及 StatusTag 的 PARTY_LABELS 一致。
 const PARTY_STATUS_FALLBACK = [
   { value: "ACTIVE", label: "正常" },
@@ -46,88 +33,20 @@ export function CounterpartyPanel(props: CounterpartyPanelProps) {
   return routed ? <CounterpartyPanelContent {...props} /> : <MemoryRouter initialEntries={["/customers"]}><CounterpartyPanelContent {...props} /></MemoryRouter>;
 }
 function CounterpartyPanelContent({ active = true, focusId, counterpartyNo, createdPeriod, onClearCreatedPeriod, createdPicker }: CounterpartyPanelProps) {
-  const { mobile, openH5, h5Id, parent, returnToList } = useH5CustomerNavigation("counterparties");
-  const auditSelection = useMemo(() => counterpartyNo ? { id: counterpartyNo } : null, [counterpartyNo]);
-  const sourceParent = parent === "/customers" && auditSelection ? "/customers?tab=counterparties" : parent;
-  const closeAudit = useH5Back(sourceParent);
-  const h5Selection = useMemo(() => h5Id ? { id: h5Id } : mobile ? auditSelection : null, [h5Id, mobile, auditSelection]);
-  // 合作方类型是动态 ID 字典，加载期保持 null 以禁用新建按钮，不臆造静态选项。
+  const controller = useCounterpartyController(active, focusId, counterpartyNo, createdPeriod);
+  const {
+    mobile, openH5, parent, returnToList, auditSelection, sourceParent, closeAudit, h5Selection,
+    statusFilter, setStatusFilter, searchInput, setSearchInput, keyword, setKeyword, creatorFilter,
+    setCreatorFilter, rows, total, counts, countsError, loading, error, sortDesc, setSortDesc, page,
+    setPage, pageSize, setPageSize, load, open, setOpen, mergeSource, setMergeSource, editTarget,
+    setEditTarget, detailSelection, closeDetail, changeStatus
+  } = controller;
+  const { columns, visibleKeys, desktopColumns } = useCounterpartyColumns(controller);
   const counterpartyTypeOptions = useOptionSet("COUNTERPARTY_TYPE");
   const counterpartyStatusOptions = useOptionSet("COUNTERPARTY_STATUS") ?? PARTY_STATUS_FALLBACK;
-  const { statusFilter, setStatusFilter, searchInput, setSearchInput, keyword, setKeyword, creatorFilter, setCreatorFilter,
-    rows, total, counts, countsError, loading, error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load } = useCounterpartyList(active, createdPeriod);
   const { creatorOptions, creatorLabels } = useCreatorOptions();
   const fieldConfigResource = useOrderFormConfig("COUNTERPARTY");
   const fieldDefs = Object.values(fieldConfigResource.config).filter((field) => field.is_custom);
-  const [open, setOpen] = useState(false);
-  const [mergeSource, setMergeSource] = useState<Counterparty | null>(null);
-  const [editTarget, setEditTarget] = useState<Counterparty | null>(null);
-  const { detailSelection, openDetail, closeDetail } = usePartyDetailSelection<Counterparty>(active, focusId, rows);
-
-  const { arrange: arrangeColumns } = useListViewColumns("COUNTERPARTY");
-  const changeStatus = async (row: Counterparty) => {
-    if (!row.revision) throw new Error("合作方版本缺失，请刷新后重试");
-    await counterpartiesApi.setStatus(row.id, row.status !== "ACTIVE", row.revision);
-    appMessage.success(row.status === "ACTIVE" ? "合作方已拉黑，历史关系保留" : "合作方已解除拉黑");
-    await load();
-    returnToList();
-  };
-  const columns: ColumnsType<Counterparty> = [
-    {
-      title: "编号",
-      dataIndex: "counterparty_no",
-      render: (value: string, row) => (
-        <Typography.Link
-          href="#"
-          onClick={(event) => {
-            event.preventDefault();
-            void openDetail(row);
-          }}
-        >
-          {value}
-        </Typography.Link>
-      ),
-    },
-    { title: "名称", dataIndex: "display_name" },
-    { title: "类型", dataIndex: "type", render: (v: string) => configurableLabel("COUNTERPARTY_TYPE", v) },
-    { title: "累计利润", dataIndex: "cumulative_profit", align: "right",
-      render: (_, row) => row.cumulative_profit == null ? "—" : <MoneyText value={row.cumulative_profit} /> },
-    { title: "状态", dataIndex: "status", render: (v: string) => (
-      <>
-        <StatusTag status={v} optionSet="COUNTERPARTY_STATUS" />
-      </>
-    ) },
-    { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name",
-      shouldCellUpdate: (row, previous) => row.creator_display_name !== previous.creator_display_name, render: operatorDisplayName },
-    {
-      title: "操作",
-      key: "actions",
-      render: (_v, row) => (
-        <Space size={2}>
-          <PermissionButton permission="counterparty.read" size="small" onClick={() => void openDetail(row)}>
-            详情
-          </PermissionButton>
-          {row.status !== "MERGED" && <>
-            <PermissionButton permission="counterparty.update" size="small" disabled={row.status !== "ACTIVE"}
-              onClick={() => setEditTarget(row)}>
-              编辑
-            </PermissionButton>
-            <PermissionButton permission="counterparty.merge" size="small" disabled={row.status !== "ACTIVE"} onClick={() => setMergeSource(row)}>
-              合并
-            </PermissionButton>
-            <ConfirmButton dialog
-              popupClassName="customer-status-confirm"
-              {...partyStatusConfirmation(row)}
-              size="small"
-              onConfirm={() => changeStatus(row)}
-            >
-              {row.status === "ACTIVE" ? "拉黑" : "解除拉黑"}
-            </ConfirmButton>
-          </>}
-        </Space>
-      ),
-    },
-  ];
   const activeFilterCount = [createdPeriod, statusFilter, creatorFilter.length].filter(Boolean).length;
   const emptyText = <CustomerListEmpty subject="合作方" unavailable={Boolean(error)}
     filtered={Boolean(keyword.trim() || activeFilterCount)}
@@ -140,28 +59,6 @@ function CounterpartyPanelContent({ active = true, focusId, counterpartyNo, crea
       setPage(1);
     } : undefined}
   />;
-  const visible = arrangeColumns(columns);
-  const visibleKeys = visibleFieldKeys(visible);
-  const combineIdentity = visibleKeys.has("counterparty_no") && visibleKeys.has("display_name");
-  const desktopColumns: typeof columns = [];
-  for (const column of mobile ? [] : visible) {
-    const key = columnKey(column);
-    if (combineIdentity) {
-      if (key === "display_name") continue;
-      if (key === "counterparty_no") {
-        desktopColumns.push({ ...column, title: "合作方", render: (_, row) => (
-          <div className="party-name">
-            <span aria-hidden data-tone={row.id % 4}>{Array.from(row.display_name || "合")[0]}</span>
-            <div><strong>{row.display_name}</strong>
-              <Typography.Link href="#" onClick={event => { event.preventDefault(); openDetail(row); }}>{row.counterparty_no}</Typography.Link>
-            </div>
-          </div>
-        ) });
-        continue;
-      }
-    }
-    desktopColumns.push(column);
-  }
   return (
     <>
       <div hidden={Boolean(h5Selection)}><ListPanelCard desktopLayout="summary" titleExtra={!mobile && rows && !error ? <span className="desk-count">共 {total} 条</span> : null}
@@ -253,4 +150,3 @@ function CounterpartyPanelContent({ active = true, focusId, counterpartyNo, crea
     </>
   );
 }
-

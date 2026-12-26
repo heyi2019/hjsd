@@ -44,6 +44,7 @@ it("资金收支字段配置失败时禁用保存，重试成功后恢复", asyn
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/orderCashflows.api");
 vi.mock("@/shared/api/customers.api");
+vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");
 vi.mock("@/shared/api/notifications.api");

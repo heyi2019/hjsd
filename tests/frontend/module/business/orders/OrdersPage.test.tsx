@@ -15,7 +15,8 @@ import { ordersApi } from "@/shared/api/orders-api/orders";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { employeesApi } from "@/shared/api/org.api";
-import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
+import { customersApi } from "@/shared/api/customers.api";
+import { counterpartiesApi } from "@/shared/api/counterparties.api";
 import { stocksApi } from "@/shared/api/stocks.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
@@ -29,6 +30,7 @@ beforeEach(() => {
 });
 
 vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");

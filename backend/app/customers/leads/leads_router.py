@@ -35,7 +35,7 @@ from app.customers.leads.leads_queries import (
     get_lead as parties_get_lead, list_leads as parties_list_leads,
     summarize_leads as parties_summarize_leads,
 )
-from .lead_followups import router as followup_router
+from .followups.router import router as followup_router
 from .lead_output import _lead_output, _lead_outputs
 from .._filters import created_date_filter
 

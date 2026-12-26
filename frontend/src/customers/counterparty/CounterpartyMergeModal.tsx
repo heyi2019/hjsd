@@ -5,7 +5,7 @@ import { Alert, Form, Input } from "antd";
 import { useCallback } from "react";
 import { usePartySelectSearchInput } from "@/shared/forms/party-input/usePartySelectSearchInput";
 import { usePartyOptionSearch } from "@/shared/forms/party-input/usePartyOptionSearch";
-import { counterpartiesApi } from "@/shared/api/customers.api";
+import { counterpartiesApi } from "@/shared/api/counterparties.api";
 import type { Counterparty } from "@/shared/api/types/customers";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";

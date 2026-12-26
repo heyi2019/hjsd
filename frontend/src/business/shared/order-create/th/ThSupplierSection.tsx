@@ -2,7 +2,7 @@ import { PartyDuplicateNotice } from "../../../../shared/forms/party-input/Party
 import { TeamOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
 import { useEffect, useRef, useState } from "react";
-import { counterpartiesApi } from "../../../../shared/api/customers.api";
+import { counterpartiesApi } from "../../../../shared/api/counterparties.api";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
 import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
 import { CounterpartyField } from "../../../../shared/forms/party-input/CounterpartyField";

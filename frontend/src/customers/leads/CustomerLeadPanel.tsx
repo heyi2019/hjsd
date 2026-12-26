@@ -2,11 +2,9 @@ import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { useH5Back } from "@h5/shared/ui/useH5Back";
 import { LeadDetailFields, pendingLeadLabel } from "./LeadDetailFields";
 import { usePartyDetail } from "../shared/usePartyDetail";
-import { leadsApi } from "@/shared/api/customers.api";
-import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
-import { appMessage } from "@/shared/ui/appFeedback";
+import { leadsApi } from "@/shared/api/leads.api";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
-import { CloseCircleOutlined, ProfileOutlined, SwapOutlined } from "@ant-design/icons";
+import { ProfileOutlined } from "@ant-design/icons";
 import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
 import { H5PartyList } from "@h5/customers/shared/H5PartyList";
@@ -22,38 +20,27 @@ import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
 import { ListFilterResetButton } from "../../shared/ui/ListFilterResetButton";
-import { Alert, Descriptions, Segmented, Form, Input, Space } from "antd";
+import { Segmented, Space } from "antd";
 import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import type { ColumnsType } from "antd/es/table";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { Lead, LeadTodo } from "../../shared/api/types/customers";
-import { BusinessRegistrationModal, BusinessRegistrationSection, CompactActions, DataTable, ErrorBanner, InlineError, MoneyText, PermissionButton, Select, StatRow, StatusTag } from "../../shared/ui";
-import { CfgItem } from "../../shared/forms/configurable-field/items";
-import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigBoundary } from "../../shared/forms/configurable-field/context";
+import { DataTable, ErrorBanner, InlineError, MoneyText, PermissionButton, StatRow, StatusTag } from "../../shared/ui";
 import { configurableLabel, useOptionSet, useOptionSetResource } from "../../shared/lib/optionSets";
 import { useListViewColumns } from "../../shared/lib/listColumns";
-import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useCustomerLeadList } from "./useCustomerLeadList";
-import { LeadOrderConfirmation, LeadOrderField, LeadOrderReference } from "./LeadOrderField";
+import { LeadOrderReference } from "./LeadOrderField";
 import { useCustomerLeadActions } from "./useCustomerLeadActions";
 import { LeadRegistrationModal } from "./LeadRegistrationModal";
 
 import { LeadFollowupModal } from "./LeadFollowupModal";
 import { LeadFollowupHistory } from "./LeadFollowupHistory";
-
+import { useLeadAssignment } from "./useLeadAssignment";
+import { LeadResolutionModals } from "./LeadResolutionModals";
 const REQUEST_TYPE_LABEL: Record<string, string> = { FIND_ACCOUNT: "找号", SELL_ACCOUNT: "卖号", SPECIFIC_SEARCH: "指定搜索" };
 // 加载期静态兜底：与下方 openStatusLabel 的「待跟进」默认文案一致。
 const LEAD_STATUS_FALLBACK = [{ value: "OPEN", label: "待跟进" }];
-
-function LeadActionSummary({ lead }: { lead: Lead }) {
-  return <Descriptions size="small" column={{ xs: 1, sm: 2 }} bordered>
-    <Descriptions.Item label="需求编号">{lead.lead_no}</Descriptions.Item>
-    <Descriptions.Item label="需求客户">{lead.customer_display_name || lead.customer_id || "待关联客户"}</Descriptions.Item>
-    <Descriptions.Item label="需求目标" span="filled">{lead.target || "—"}</Descriptions.Item>
-  </Descriptions>;
-}
 
 type CustomerLeadPanelProps = { leadNo?: string; active?: boolean; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode };
 export function CustomerLeadPanel(props: CustomerLeadPanelProps) {
@@ -67,9 +54,6 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
   const closeSource = useH5Back(sourceParent);
   const sourceSelection = useMemo(() => !mobile && leadNo ? { id: leadNo } : null, [leadNo, mobile]);
   const source = usePartyDetail(sourceSelection, leadsApi.getByNumber);
-  const [scheduleOnly, setScheduleOnly] = useState(false);
-  const [followup, setFollowup] = useState<Lead | null>(null);
-  const [detailRevision, setDetailRevision] = useState(0);
   const { can } = useSession();
   const canActOnLead = can("lead.convert") || can("lead.close") || can("lead.update");
   const leadTypes = useOptionSetResource("LEAD_TYPE", active);
@@ -78,36 +62,17 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
   const openStatusLabel = leadStatuses?.find((item) => item.value === "OPEN")?.label;
   const { todo, setTodo, openOnly, setOpenOnly, rows, total, summary, loading, summaryLoading, error, summaryError, searchInput, setSearchInput,
     keyword, setKeyword, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, setError, load, loadList, loadSummary } = useCustomerLeadList(active, createdPeriod);
+  const {
+    scheduleOnly, followup, setFollowup, detailRevision, setDetailRevision, claim, claimButton,
+    openFollowup, scheduleButton
+  } = useLeadAssignment(rows, loading, Boolean(h5DetailId), load);
   const { activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions(active && (canActOnLead || can("lead.create")));
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const employeeBanner = <ErrorBanner error={employeeError ? { message: "员工目录加载失败，请重新加载" } : null} onRetry={() => void reloadEmployees().catch(() => undefined)} retrying={employeesLoading} />;
   const actions = useCustomerLeadActions({ employeesReady, leadTypesReady, load: async () => { await load(); setDetailRevision((value) => value + 1); }, clearListError: () => setError(null) });
 
-  const { closeFormId, convertFormId, customerSearch, convertCustomerSearch, openEdit, closeTarget, setCloseTarget,
-    convertTarget, setConvertTarget, closeConfig, convertConfig, closeLabels, convertLabels, countExtra,
-    write, confirmationOrder, closeForm, convertForm, openCreate, closeLead, convertLead } = actions;
+  const { customerSearch, convertCustomerSearch, openEdit, setCloseTarget, setConvertTarget, write, openCreate } = actions;
   const { arrange: arrangeColumns } = useListViewColumns("LEAD");
-  const claim = useAsyncAction();
-  const [claimingId, setClaimingId] = useState<number | null>(null);
-  const claimButton = (row: Lead) => row.status === "OPEN" && row.followup_user_id == null &&
-    <PermissionButton permission="lead.update" size="small" className="lead-followup-action"
-      loading={claim.pending && claimingId === row.id} disabled={loading || claim.pending} onClick={() => void claim.run(async () => {
-        setClaimingId(row.id);
-        try {
-          if (!row.revision) throw new Error("需求资料版本缺失，请刷新后重新核对");
-          await leadsApi.claim(row.id, row.revision);
-          appMessage.success("已认领，可在我的待办中查看");
-        } finally {
-          await load();
-          setDetailRevision(value => value + 1);
-          setClaimingId(null);
-        }
-      })}>我来跟进</PermissionButton>;
-  const openFollowup = (row: Lead, schedule = false) => { setScheduleOnly(schedule); setFollowup(row); };
-  const scheduleButton = (row: Lead) => row.status === "OPEN" && !row.next_followup_date
-    && row.followup_user_id != null && (!h5DetailId || rows.some(item => item.id === row.id && item.followup_user_id === row.followup_user_id))
-    && <PermissionButton permission="lead.update" size="small" className="lead-followup-action"
-      disabled={loading} onClick={() => openFollowup(row, true)}>约日期</PermissionButton>;
   const dueDate = (row: Lead) => todo === "OVERDUE" && row.overdue_days
     ? `${row.next_followup_date} · 逾期 ${row.overdue_days} 天` : row.next_followup_date;
   const dueLabel = (label: string, count?: number) => <span><span>{label}</span> {summaryLoading || summaryError || count == null ? "—" : count}</span>;
@@ -144,19 +109,6 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
     { title: "操作", key: "actions", render: (_v, row) => leadActions(row) },
   ];
 
-  const closeExtraCount = countExtra(closeConfig.config);
-  const convertExtraCount = countExtra(convertConfig.config);
-  const closeActions = (
-    <CompactActions divider={!mobile} cancelDisabled={write.pending}>
-      <PermissionButton permission="lead.close" type="primary" className={mobile ? "h5-form-submit" : undefined} htmlType="submit" form={closeFormId} loading={write.pending} disabled={!employeesReady}>确认关闭</PermissionButton>
-    </CompactActions>
-  );
-
-  const convertActions = (
-    <CompactActions divider={!mobile} cancelDisabled={write.pending}>
-      <PermissionButton permission="lead.convert" type="primary" className={mobile ? "h5-form-submit" : undefined} htmlType="submit" form={convertFormId} loading={write.pending} disabled={!employeesReady}>{confirmationOrder ? "确认跨客户转单" : "确认转单"}</PermissionButton>
-    </CompactActions>
-  );
   const filterOpen = (value: boolean) => { setOpenOnly(value); setPage(1); };
   const emptyText = <CustomerListEmpty subject="需求" unavailable={Boolean(error)}
     filtered={Boolean(keyword.trim() || createdPeriod || openOnly || todo)}
@@ -278,86 +230,6 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
     }} />}
     {actions.createOpen && <LeadRegistrationModal actions={actions} employees={employees} employeesReady={employeesReady}
       employeeBanner={employeeBanner} leadTypes={leadTypes} />}
-    {closeTarget ? <BusinessRegistrationModal
-        desktopMinWidth={900}
-      h5FormCards h5Sheet="adaptive"
-      desktopPresentation={{ icon: <CloseCircleOutlined aria-hidden /> }}
-      wrapClassName="customer-form-modal registration-design"
-      cancelButtonProps={{ disabled: write.pending }}
-      title="关闭客户需求" fieldCount={2 + closeExtraCount} open
-      closable={!write.pending} maskClosable={!write.pending}
-      onCancel={() => { if (write.isPending()) return; write.clearError(); closeForm.resetFields(); setCloseTarget(null); }}
-      footer={!mobile && closeConfig.ready ? closeActions : null}
-      formProps={{
-        disabled: write.pending,
-        id: closeFormId,
-        scope: "LEADCLOSE",
-        form: closeForm,
-        onFinish: closeLead,
-      }}
-      renderContent={(registrationForm) => (
-        <>
-          <InlineError error={write.error} />
-          {employeeBanner}
-          <LeadActionSummary lead={closeTarget} />
-          <FieldConfigBoundary scope="LEADCLOSE" state={closeConfig} labels={closeLabels}>
-            {registrationForm}
-          </FieldConfigBoundary>
-        </>
-      )}
-    >
-      <BusinessRegistrationSection title="关闭信息" h5Icon={<CloseCircleOutlined />} h5Submit={!closeExtraCount && closeActions}>
-      <CfgItem name="reason" label="关闭原因" rules={[{ required: true, whitespace: true, message: "请输入关闭原因" }]}><Input.TextArea rows={3} /></CfgItem>
-      <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
-      </BusinessRegistrationSection>
-      <CustomFieldSection testIdSuffix="lead-close" afterFields={mobile && closeActions} />
-    </BusinessRegistrationModal> : null}
-    {convertTarget ? <BusinessRegistrationModal
-        desktopMinWidth={900}
-      h5FormCards h5Sheet="adaptive"
-      desktopPresentation={{ icon: <SwapOutlined aria-hidden /> }}
-      wrapClassName="customer-form-modal registration-design"
-      cancelButtonProps={{ disabled: write.pending }}
-      title="需求转单" fieldCount={2 + Number(Boolean(confirmationOrder)) + Number(!convertTarget.customer_id) + convertExtraCount} open
-      closable={!write.pending} maskClosable={!write.pending}
-      onCancel={() => { if (write.isPending()) return; write.clearError(); convertCustomerSearch.close(); convertForm.resetFields(); setConvertTarget(null); }}
-      footer={!mobile && convertConfig.ready ? convertActions : null}
-      formProps={{
-        disabled: write.pending,
-        id: convertFormId,
-        scope: "LEADCONVERT",
-        form: convertForm,
-        initialValues: { order_id: convertTarget.converted_order_no ?? undefined },
-        onFinish: convertLead,
-        onValuesChange: (changes) => {
-          if ("order_id" in changes || "convert_customer_id" in changes) { write.clearError(); convertForm.setFieldValue("confirm_cross", false); }
-        },
-      }}
-      renderContent={(registrationForm) => (
-        <>
-          <InlineError error={write.error} />
-          {employeeBanner}
-          <ErrorBanner error={convertCustomerSearch.error} onRetry={convertCustomerSearch.retry} retrying={convertCustomerSearch.loading} />
-          <LeadActionSummary lead={convertTarget} />
-          {convertTarget.converted_order_no && convertTarget.converted_order_cancelled &&
-            <Alert type="warning" showIcon message={`原关联订单 ${convertTarget.converted_order_no} 已取消，请选择其他订单。`} />}
-          <FieldConfigBoundary scope="LEADCONVERT" state={convertConfig} labels={convertLabels}>
-            {registrationForm}
-          </FieldConfigBoundary>
-        </>
-      )}
-    >
-      <BusinessRegistrationSection title="转单信息" h5Icon={<SwapOutlined />} h5Submit={!convertExtraCount && convertActions}>
-      {!convertTarget.customer_id && <Form.Item name="convert_customer_id" label="补充客户" rules={[{ required: true, message: "请选择本单客户后再转单" }]}>
-        <Select labelInValue showSearch placeholder="输入客户编号、姓名或联系方式搜索" filterOption={false} loading={convertCustomerSearch.loading} onSearch={convertCustomerSearch.schedule}
-          options={convertCustomerSearch.customers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} · ${customer.display_name}` }))} />
-      </Form.Item>}
-      <LeadOrderField key={convertTarget.id} lead={convertTarget} />
-      {confirmationOrder && <LeadOrderConfirmation lead={convertTarget} orderNo={confirmationOrder}
-        customer={convertForm.getFieldValue("convert_customer_id")?.label} />}
-      <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
-      </BusinessRegistrationSection>
-      <CustomFieldSection testIdSuffix="lead-convert" afterFields={mobile && convertActions} />
-    </BusinessRegistrationModal> : null}
+    <LeadResolutionModals actions={actions} mobile={mobile} employees={employees} employeesReady={employeesReady} employeeBanner={employeeBanner} />
   </section>;
 }

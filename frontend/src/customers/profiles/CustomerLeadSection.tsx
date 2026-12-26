@@ -1,7 +1,7 @@
 import { FileTextOutlined } from "@ant-design/icons";
 import { Collapse, Empty, Pagination, Segmented, Space, Spin } from "antd";
 import { useCallback, useMemo, useState } from "react";
-import { leadsApi } from "@/shared/api/customers.api";
+import { leadsApi } from "@/shared/api/leads.api";
 import type { Customer, Lead } from "@/shared/api/types/customers";
 import { assertPageResponse } from "@/shared/lib/pageResponse";
 import { useOptionSet } from "@/shared/lib/optionSets";

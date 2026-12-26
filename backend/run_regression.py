@@ -406,6 +406,7 @@ GROUPS = {
         "tests/backend/integration/customers/counterparty/test_parties_counterparty_api.py",
         "tests/backend/integration/customers/profiles/test_parties_fields_service.py",
         "tests/backend/integration/customers/leads/test_leads_contract.py",
+        "tests/backend/integration/customers/leads/test_lead_followups.py",
         "tests/backend/integration/customers/test_parties_policy_guard.py",
         "tests/backend/unit/customers/test_parties_masking.py",
         "tests/backend/unit/customers/wechat/test_wechat_sync_scope.py",

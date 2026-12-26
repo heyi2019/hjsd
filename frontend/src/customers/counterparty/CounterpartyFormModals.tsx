@@ -5,7 +5,7 @@ import { partyContactsFromForm, partyContactInitialValues } from "../shared/part
 import { ContactsOutlined, EditOutlined, TeamOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
 import { useEffect, useId, useRef } from "react";
-import { counterpartiesApi } from "../../shared/api/customers.api";
+import { counterpartiesApi } from "../../shared/api/counterparties.api";
 import type { Counterparty } from "../../shared/api/types/customers";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";

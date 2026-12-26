@@ -7,7 +7,8 @@ import { SessionContext, useSession } from "@/shared/state/session";
 import { wechatApi } from "@/shared/api/wechat.api";
 import { CustomersPage } from "@/customers/CustomersPage";
 
-import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
+import { counterpartiesApi } from "@/shared/api/counterparties.api";
+import { customersApi } from "@/shared/api/customers.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
@@ -17,6 +18,7 @@ import { customerDetail, customerSummary, pageResponse } from "@fixtures/shared/
 import { currentReportPeriod } from "@/shared/lib/reportPeriod";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");

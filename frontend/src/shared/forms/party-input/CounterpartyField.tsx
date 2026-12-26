@@ -2,7 +2,7 @@ import { H5PartyOption } from "@h5/shared/ui/H5PartyOption";
 import { counterpartyLabel } from "./partyLabels";
 import { Form, Input } from "antd";
 import { useCallback, useContext, useEffect, useRef } from "react";
-import { counterpartiesApi } from "../../api/customers.api";
+import { counterpartiesApi } from "../../api/counterparties.api";
 import { FieldConfigStatus, useFieldConfig, useOrderFormConfig } from "../configurable-field/context";
 import { isFieldActive, resolveRules, useConditionValues } from "../configurable-field/rules";
 import { CustomFormField } from "../configurable-field/custom-fields";

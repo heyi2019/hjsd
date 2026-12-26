@@ -1,8 +1,10 @@
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 import { useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
-import { customersApi, counterpartiesApi } from "../../../shared/api/customers.api";
-import type { CounterpartyOption, CustomerOption } from "../../../shared/api/customers.api";
+import { customersApi } from "../../../shared/api/customers.api";
+import { counterpartiesApi } from "../../../shared/api/counterparties.api";
+import type { CounterpartyOption } from "../../../shared/api/counterparties.api";
+import type { CustomerOption } from "../../../shared/api/customers.api";
 import { normalizeError } from "../../../shared/api/client";
 import { mergePartySearch } from "./party-selection";
 

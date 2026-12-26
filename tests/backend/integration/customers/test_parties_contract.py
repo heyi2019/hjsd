@@ -186,7 +186,7 @@ def test_customer_export_requires_export_permission(seeded_client):
 
 def test_customer_export_applies_rate_limit(seeded_client, headers):
     """客户列表和导出触发访问限流时均返回 429。"""
-    with mock.patch("app.customers.profiles.customers_router.customer_access_limiter.is_allowed", return_value=False):
+    with mock.patch("app.customers.shared.access.customer_access_limiter.is_allowed", return_value=False):
         for path in ("/api/customers", "/api/customers/export.csv"):
             response = seeded_client.get(path, headers=headers)
             assert response.status_code == 429, (path, response.text)

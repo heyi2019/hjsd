@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { Spin, Typography } from "antd";
-import { leadsApi } from "@/shared/api/customers.api";
+import { leadsApi } from "@/shared/api/leads.api";
 import { formatDateTimeMinute } from "@/shared/lib/format";
 import { ErrorBanner } from "@/shared/ui";
 import { usePartyDetail } from "../shared/usePartyDetail";

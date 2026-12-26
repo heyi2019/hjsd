@@ -1,5 +1,6 @@
 import { beforeEach, vi } from "vitest";
-import { customersApi, counterpartiesApi } from "@/shared/api/customers.api";
+import { customersApi } from "@/shared/api/customers.api";
+import { counterpartiesApi } from "@/shared/api/counterparties.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";

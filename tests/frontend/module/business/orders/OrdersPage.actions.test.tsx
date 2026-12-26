@@ -41,6 +41,7 @@ it("详情新增动作行默认当前员工", () => {
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/orderCashflows.api");
 vi.mock("@/shared/api/customers.api");
+vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");
 vi.mock("@/shared/api/notifications.api");

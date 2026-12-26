@@ -13,7 +13,7 @@ from app.core.security import CurrentUser, PERM_CUSTOMER_CREATE, PERM_CUSTOMER_R
 from app.customers.profiles.customer_ops.queries import get_customer
 from app.customers.profiles.customer_detail import get_customer_detail
 from app.customers.profiles.customer_schemas import CustomerOptionOut
-from app.customers.profiles.customers_router import _limit_customer_access
+from app.customers.shared.access import limit_customer_access
 from app.customers.wechat_contact_identity import is_contact_uid
 from app.customers.wechat.contacts.customer_registration import eligible_contact, link_local_contact, register_private_contact
 from app.customers.wechat.contacts.customer_search import customer_options
@@ -105,7 +105,7 @@ def search_customer_options(
     keyword = keyword.strip()
     if not keyword:
         raise Validation("请输入客户姓名、编号或微信 UID")
-    _limit_customer_access(user, "options", 120)
+    limit_customer_access(user, "options", 120)
     return {"items": customer_options(db, user, keyword, owner_id=user.id)}
 
 
@@ -133,7 +133,7 @@ def _visible_cards(db, ids, user):
 @router.post("/wechat/contact-preview")
 def preview_contact(payload: ContactPreview, db: Session = Depends(get_db),
                     user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_CUSTOMER_READ)) -> dict:
-    _limit_customer_access(user, "options", 120)
+    limit_customer_access(user, "options", 120)
     matches = customer_options(db, user, payload.source_id, owner_id=user.id)
     cards = _visible_cards(db, [matches[0].id], user) if len(matches) == 1 else []
     manage = PERM_WECHAT_MANAGE in user.permissions

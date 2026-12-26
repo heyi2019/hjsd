@@ -176,6 +176,7 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
     "test_web_controller.py": "C01",
     "test_wechat_ingestion.py": "C01",
     "test_leads_contract.py": "C01",
+    "test_lead_followups.py": "C01",
     "test_list_columns.py": "F03",
     "test_list_custom_columns.py": "F03",
     "test_list_export_csv.py": "E02",

@@ -33,6 +33,7 @@ import { depositRows, reconciliationRows, ui, pools, balance, deposits, cashflow
 vi.mock("@/shared/api/attachments.api", () => ({ attachmentsApi: { proofs: async () => [] } }));
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
+vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/deposits.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");

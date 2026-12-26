@@ -2,7 +2,7 @@ import { useId } from "react";
 import { Form, Input } from "antd";
 import { CommentOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { leadsApi } from "@/shared/api/customers.api";
+import { leadsApi } from "@/shared/api/leads.api";
 import type { Lead } from "@/shared/api/types/customers";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";

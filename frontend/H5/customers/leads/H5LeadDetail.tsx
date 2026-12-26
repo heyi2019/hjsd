@@ -1,6 +1,6 @@
 import { LeadDetailFields } from "@/customers/leads/LeadDetailFields";
 import { useMemo, type ReactNode } from "react";
-import { leadsApi } from "@/shared/api/customers.api";
+import { leadsApi } from "@/shared/api/leads.api";
 import type { Lead } from "@/shared/api/types/customers";
 import { usePartyDetail } from "@/customers/shared/usePartyDetail";
 import { H5DetailPage } from "@h5/shared/ui/H5DetailPage";

@@ -6,7 +6,7 @@ import { overviewMetrics, cashflowPage, poolBalancesResponse, studioExpenseSumma
 import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
-import { counterpartiesApi } from "@/shared/api/customers.api";
+import { counterpartiesApi } from "@/shared/api/counterparties.api";
 import { depositsApi } from "@/shared/api/deposits.api";
 import { studioExpensesApi } from "@/shared/api/studioExpenses.api";
 import { optionSetsApi } from "@/shared/api/options.api";

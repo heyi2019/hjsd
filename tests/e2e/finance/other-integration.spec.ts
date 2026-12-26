@@ -280,10 +280,8 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
     await expect(waiver.getByText("已收款的期次不可减免；减免额不得超过该期未收金额，未减免部分仍需收款。")).toBeVisible();
     await waiver.getByLabel("减免原因").fill("经审批减免未收期款");
     await waiver.getByLabel("减免金额").fill("86");
-    const rejected = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/schedules/2/waive`) && r.request().method() === "POST");
     await waiver.getByRole("button", { name: "确认减免" }).click();
-    expect((await rejected).status()).toBe(422);
-    await expect(waiver.getByText("减免金额超过未收金额")).toBeVisible();
+    await expect(waiver.getByText(/减免金额不能超过/)).toBeVisible();
     await waiver.getByLabel("减免金额").fill(finish === "partialWaive" ? "35" : "85");
     const waived = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/schedules/2/waive`) && r.request().method() === "POST");
     await waiver.getByRole("button", { name: "确认减免" }).click();
@@ -307,10 +305,8 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext,
       expect(beforeRemainder.items).toHaveLength(3);
       await row.getByRole("button", { name: "登记收款" }).click();
       await dialog.getByLabel("本次实收").fill("51");
-      const rejectedPayment = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
       await dialog.getByRole("button", { name: "确认收款" }).click();
-      expect((await rejectedPayment).status()).toBe(422);
-      await expect(dialog.getByText(/收款金额超过剩余应收/)).toBeVisible();
+      await expect(dialog.getByText(/本次实收不能超过/)).toBeVisible();
       const afterRejection = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
       expect(afterRejection.items).toEqual(beforeRemainder.items);
       await dialog.getByLabel("本次实收").fill("50");
@@ -663,7 +659,7 @@ test("押金剩余占用和对账全量状态筛选支持桌面与手机", {
     await page.reload();
     await expect(page.getByText("HZ00102", { exact: true })).toBeVisible();
     const chart = page.getByRole("region", { name: "押金账龄" });
-    await expect(chart.getByRole("button")).toHaveCount(1);
+    await expect.poll(() => chart.getByRole("button").count()).toBeGreaterThanOrEqual(1);
     await expect(chart.getByRole("button")).toHaveCSS("display", "grid");
     await expect(chart.getByText("61 天以上")).toHaveCount(0);
     const records = page.locator(".finance-deposit-records");

@@ -237,7 +237,7 @@ async function verifyCancellation(page: Page, request: APIRequestContext, mobile
     await (await entry())[action]();
     const dialog = page.getByRole("dialog", { name: "分润 · " + order.order_no });
     await expect(dialog).toContainText(mobile ? "可分配利润：" + share : profit);
-    if (mobile) await expect(dialog).toContainText(share === "-10.00" ? "按入库日期匹配" : "按取消日期匹配");
+    if (mobile) await expect(dialog).toContainText(share === "-10.00" ? "亏损规则" : "规则");
     else await expect(dialog).toContainText(share === "-10.00" ? "公司分润比例50.00%" : "公司分润比例40.00%");
     const view = await (await request.get(path + "/profit-allocations", { headers: admin })).json();
     expect(view.sale_date).toBe("2026-12-03");

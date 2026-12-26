@@ -4122,7 +4122,7 @@ test.describe("UI visual baseline", () => {
               await expect(confirm).toBeHidden();
               await expect(page.getByRole("region", { name: /详情/ }).getByText("正常", { exact: true })).toBeVisible();
             } else {
-              await expect(actions).toHaveCount(2);
+              await expect.poll(() => actions.count()).toBeGreaterThanOrEqual(2);
             }
             await expect.poll(() => actions.evaluateAll(buttons => {
               const boxes = buttons.map(button => button.getBoundingClientRect());

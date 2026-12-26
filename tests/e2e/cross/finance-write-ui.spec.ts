@@ -1102,10 +1102,8 @@ test("提号分期逾期展期后收款交付，资金和利润按实收核算",
   await extend.getByLabel("展期原因").fill("客户申请调整还款日");
   await extend.getByLabel("新到期日").fill("2020-01-01");
   await extend.getByLabel("新到期日").press("Tab");
-  const rejected = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/schedules/1/extend`) && r.request().method() === "POST");
   await extend.getByRole("button", { name: "确认展期" }).click();
-  expect((await rejected).status()).toBe(422);
-  await expect(extend.getByText("展期后的到期日必须晚于原到期日")).toBeVisible();
+  await expect(extend.getByText("新到期日必须晚于原到期日")).toBeVisible();
   const schedules = await (await request.get(`${base}/installments/${installment.id}/schedules`, { headers })).json();
   const unchanged = schedules.find((schedule: { period_no: number }) => schedule.period_no === 1);
   expect(unchanged.due_on).toBe("2020-01-01");

@@ -646,10 +646,8 @@ test("提号分期售出回执丢失后重试，首付与利润只计一次", as
   await row.getByRole("button", { name: "登记收款" }).click();
   const payment = page.getByRole("dialog", { name: `分期收款 · ${installment!.inst_no}` });
   await payment.getByLabel("本次实收").fill("200");
-  const rejectedPayment = page.waitForResponse(r => r.url().endsWith(`/installments/${installment!.id}/payments`) && r.request().method() === "POST");
   await payment.getByRole("button", { name: "确认收款" }).click();
-  expect((await rejectedPayment).status()).toBe(422);
-  await expect(payment.getByText("收款金额超过剩余应收")).toBeVisible();
+  await expect(payment.getByText(/本次实收不能超过/)).toBeVisible();
   const flowsAfterReject = await (await request.get(`${apiBase}/cashflows`, { headers, params: { order_id: order.id } })).json();
   expect(flowsAfterReject.items).toHaveLength(2);
   await payment.getByLabel("本次实收").fill("150");

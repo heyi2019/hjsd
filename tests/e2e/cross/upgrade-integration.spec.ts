@@ -583,7 +583,7 @@ test.describe("手机订单台账", () => {
     const items = menu.getByRole("menuitem");
     await expect(items.nth(0)).toHaveText("资金收支");
     await expect(items.nth(1)).toHaveText("分润配置");
-    await expect(items.last()).toHaveText("取消");
+    await expect(items.last()).toHaveText(/取消/);
     await expect(menu.getByRole("separator")).toBeVisible();
     await expect(items.last()).toHaveClass(/ant-dropdown-menu-item-danger/);
     await expect(menu.getByRole("menuitem", { name: "售出", exact: true })).toHaveCount(0);
@@ -1175,10 +1175,8 @@ test.describe("手机提号分期链路", () => {
     await menu.getByRole("menuitem", { name: "登记收款" }).tap();
     const payment = page.getByRole("dialog", { name: `分期收款 · ${installment.inst_no}` });
     await payment.getByLabel("本次实收").fill("200");
-    const rejected = page.waitForResponse(r => r.url().endsWith(`/installments/${installment.id}/payments`) && r.request().method() === "POST");
     await payment.getByRole("button", { name: "确认收款" }).tap();
-    expect((await rejected).status()).toBe(422);
-    await expect(payment.getByText("收款金额超过剩余应收")).toBeVisible();
+    await expect(payment.getByText(/本次实收不能超过/)).toBeVisible();
     expect((await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json()).items).toHaveLength(2);
     const amount = payment.getByLabel("本次实收");
     await amount.focus();

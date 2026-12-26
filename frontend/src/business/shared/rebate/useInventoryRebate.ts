@@ -90,10 +90,11 @@ export function useInventoryRebate(props: InventoryRebateProps) {
     }
     const request = detailsRequest.start();
     setLoading(true);
-    void ordersApi.executionDetail(sourceOrderId, { action: "rebate" })
-      .then(async (value) => {
-        if (!detailsRequest.isCurrent(request)) return;
-        const items = readRebates ? await rebatesApi.list({ source_order_id: sourceOrderId }) : [];
+    void Promise.all([
+      ordersApi.executionDetail(sourceOrderId, { action: "rebate" }),
+      readRebates ? rebatesApi.list({ source_order_id: sourceOrderId }) : [],
+    ])
+      .then(([value, items]) => {
         if (!detailsRequest.isCurrent(request)) return;
         const source = value.orders.find((item) => item.order_id === sourceOrderId);
         setLoadedOrder(source);

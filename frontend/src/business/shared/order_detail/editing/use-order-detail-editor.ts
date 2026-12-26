@@ -1,5 +1,6 @@
 import { Form } from "antd";
 import { useRef, useState } from "react";
+import { orderFormFieldsApi } from "../../../../shared/api/orders-api/order-form-fields";
 import { ordersApi } from "../../../../shared/api/orders-api/orders";
 import { useSession } from "../../../../shared/state/session";
 import type { AccountExecutionDetail, AccountExecutionEvent } from "../../../../shared/api/types/account-execution";
@@ -71,7 +72,14 @@ export function useOrderDetailEditor(params: {
     invEditExtraForm.resetFields();
   }
 
-  async function prepareEditor() {
+  function prepareEditor() {
+    // 与详情并行预取，复用 GET 去重。失败时仍由表单按原流程加载和提示。
+    void orderFormFieldsApi.list("INVEDIT", true).catch(() => undefined);
+    void orderFormFieldsApi.listSectionLabels("INVEDIT").catch(() => undefined);
+    return loadEditorReferences();
+  }
+
+  async function loadEditorReferences() {
     await Promise.all([ensureEmployees(true), can("order.event.post") ? ensurePools() : undefined]);
   }
 
@@ -84,6 +92,15 @@ export function useOrderDetailEditor(params: {
     saveAction.clearError();
     openingEditor.current = true;
     setInlineEditId(null);
+    // 只有能更正流水账户的角色需要下拉选项。普通资料编辑不请求资金账户。
+    await (prepared ?? loadEditorReferences());
+    if (!openVersion.isCurrent(version)) return false;
+    if (isCurrent && !isCurrent()) {
+      openingEditor.current = false;
+      clearEditor();
+      return false;
+    }
+    openingEditor.current = false;
     setEditingAccount({ ...account });
     setEventDrafts({});
     clearOperationDrafts();
@@ -95,15 +112,6 @@ export function useOrderDetailEditor(params: {
     originalDetail.current = detail ? JSON.parse(JSON.stringify(detail)) as AccountExecutionDetail : null;
     originalAccountExtras.current = { ...(account.extra_values ?? {}) };
     invEditExtraForm.setFieldsValue({ form_extra: account.extra_values ?? {} });
-    // 只有能更正流水账户的角色需要下拉选项。普通资料编辑不请求资金账户。
-    await (prepared ?? prepareEditor());
-    if (!openVersion.isCurrent(version)) return false;
-    if (isCurrent && !isCurrent()) {
-      openingEditor.current = false;
-      clearEditor();
-      return false;
-    }
-    openingEditor.current = false;
     setInlineEditId(account.id);
     return true;
   }

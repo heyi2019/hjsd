@@ -192,16 +192,16 @@ describe("OrdersPage：操作与筛选分支", () => {
         refreshCachedLedgerDetail: vi.fn(), actionRequest: request });
       return { ...cancellation, feedback, openCancelTransaction: track("取消交易", cancellation.openCancelTransaction) };
     });
-    renderLight(<Form form={result.current.cancelForm} />);
+    renderLight(<><Form form={result.current.cancelForm} />{result.current.feedback}</>);
     let first!: Promise<void>;
     act(() => {
       first = result.current.openCancelTransaction(order);
       expect(result.current.openCancelTransaction(order)).toBe(first);
     });
-    await waitFor(() => expect(result.current.feedback).toBeTruthy());
+    expect(await screen.findByText("正在读取资料…")).toBeInTheDocument();
     expect(ordersApi.get).toHaveBeenCalledTimes(1);
     await act(async () => { fail(new Error("读取失败")); await first; });
-    expect(result.current.feedback).toBeFalsy();
+    expect(screen.queryByText("正在读取资料…")).toBeNull();
     expect(message.error).toHaveBeenCalledWith("读取失败");
     await act(async () => result.current.openCancelTransaction(order));
     expect(ordersApi.get).toHaveBeenCalledTimes(2);

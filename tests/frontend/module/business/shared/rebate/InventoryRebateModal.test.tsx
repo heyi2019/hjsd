@@ -207,14 +207,19 @@ describe("InventoryRebateModal", () => {
     const rebate = (id: number, orderId: number, amount: string) => ({
       id, rebate_no: `RB${id}`, source_order_id: orderId, rebate_type: "BUY", channel: "买号返点", amount, status: "OPEN", collected_on: "2026-10-17", operator: "管理员",
     }) as never;
-    vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => detail(id === 21 ? accounts[0] : accounts[1]));
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    vi.mocked(ordersApi.executionDetail).mockImplementation(async (id) => {
+      if (id === 21) await pending;
+      return detail(id === 21 ? accounts[0] : accounts[1]);
+    });
     vi.mocked(rebatesApi.list).mockImplementation((params) => params?.source_order_id === 21 ? first : Promise.resolve([rebate(2, 22, "222.00")]));
     const { rerender } = renderLight(<InventoryRebateModal account={accounts[0] as Account} onClose={() => undefined} onCreated={() => undefined} />, { user: "admin" });
     await waitFor(() => expect(rebatesApi.list).toHaveBeenCalledWith(expect.objectContaining({ source_order_id: 21 })));
     rerender(<InventoryRebateModal account={accounts[1] as Account} onClose={() => undefined} onCreated={() => undefined} />);
     const table = await screen.findByRole("table", { name: "返点明细表" });
     await waitFor(() => expect(table).toHaveTextContent("222.00"));
-    await act(async () => finishFirst([rebate(1, 21, "111.00")]));
+    await act(async () => { release(); finishFirst([rebate(1, 21, "111.00")]); });
     expect(table).toHaveTextContent("222.00");
     expect(table).not.toHaveTextContent("111.00");
   });

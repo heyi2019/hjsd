@@ -22,6 +22,16 @@ import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import type { LatestRequest } from "../../../shared/hooks/useLatestRequest";
 import { pickCancelableEvent, resolveCancelAmount, resolveCancellationOperators, type CancelFormScope } from "../helpers";
 
+async function cancellationReferences() {
+  try {
+    const [pools, employees] = await Promise.all([poolsApi.list(), employeesApi.list()]);
+    return { pools: activePoolList(pools), employees: activeEmployeeList(employees) };
+  } catch (error) {
+    // 订单可能先失败或被取消，预取错误只在确认需要普通退款资料时展示。
+    return { error };
+  }
+}
+
 /**
  * 订单「冲销 / 取消」域：普通订单的分笔冲销、原路退款与分期合约取消。
  * 余额一律取后端 event.cancellable_amount，前端只挑事件与顺序，不做第二套金额账。
@@ -62,6 +72,9 @@ export function useOrderCancellation(params: {
     const request = actionRequest.start();
     setCancelError(null);
     try {
+      const references = sourceOrder && sourceOrder.account_id != null && !sourceOrder.installment
+        && !sourceOrder.installment_status && !sourceOrder.installment_cancel_target && !sourceOrder.installment_cancel_block_reason
+        ? cancellationReferences() : undefined;
       const order = sourceOrder ? await ordersApi.get(sourceOrder.id) : selectedOrder;
       if (!order || !actionRequest.isCurrent(request)) return;
       if (order.installment_cancel_block_reason) {
@@ -93,10 +106,11 @@ export function useOrderCancellation(params: {
             return;
           }
         }
-        const [poolList, employeeList] = await Promise.all([poolsApi.list(), employeesApi.list()]);
+        const result = await (references ?? cancellationReferences());
         if (!actionRequest.isCurrent(request)) return;
-        const activeEmployees = activeEmployeeList(employeeList);
-        setCancelPools(activePoolList(poolList));
+        if ("error" in result) throw result.error;
+        const { pools, employees: activeEmployees } = result;
+        setCancelPools(pools);
         setCancelEmployees(activeEmployees);
         // 先在打开弹窗的加载阶段写入默认操作人，避免依赖 ResponsibleEmployeeSelect
         // 内部的 /auth/me 异步回填；提交动作必须始终携带显式员工 ID。
@@ -108,7 +122,7 @@ export function useOrderCancellation(params: {
           offset_event_id: first?.event.id,
           [nextScope === "INVREFUND" ? "refund_amount" : "cancel_amount"]: first?.remaining,
           amount: first?.remaining ?? "0.00",
-          pool_id: activePoolList(poolList).find(pool => pool.id === first?.event.pool_id)?.id,
+          pool_id: pools.find(pool => pool.id === first?.event.pool_id)?.id,
           operator_user_ids: defaultEmployee ? [defaultEmployee.id] : undefined,
         });
         setCancelScope(nextScope);

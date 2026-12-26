@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { activeEmployeeList, activePoolList } from "@/shared/lib/referenceOptions";
 import { useState } from "react";
 import { normalizeError } from "../../../shared/api/client";
@@ -33,6 +34,7 @@ export function useOrderActionModals({
   loadLedgerDetail,
   actionRequest,
 }: OrderActionModalsDeps) {
+  const mobile = useH5Viewport();
   const [orderRebateTarget, setOrderRebateTarget] = useState<Account | null>(null);
   const [orderSaleTarget, setOrderSaleTarget] = useState<Account | null>(null);
   const [orderConsignmentTarget, setOrderConsignmentTarget] = useState<{ account: Account; orderId: number } | null>(null);
@@ -72,20 +74,23 @@ export function useOrderActionModals({
     setCashflowTarget(null);
   };
 
-  const loadOrderAccount = async (sourceOrder: Order) => {
+  const loadOrderAccount = async (sourceOrder: Order, originals: boolean) => {
     if (!sourceOrder.account_id) {
       appMessage.warning("该订单未关联库存账号，无法执行账号动作");
       return null;
     }
-    const detail = await ordersApi.executionDetail(sourceOrder.id);
+    // 手机从详情页进入，复用同规格的预览请求及其缓存。作图必须读取原图。
+    const detail = mobile && !originals
+      ? await ordersApi.executionDetail(sourceOrder.id, { imagePreviews: true })
+      : await ordersApi.executionDetail(sourceOrder.id);
     assertExecutionAccount(detail, sourceOrder.account_id, "订单");
     return detail.account;
   };
 
-  const openAccountAction = async (sourceOrder: Order, open: (account: Account) => void) => {
+  const openAccountAction = async (sourceOrder: Order, open: (account: Account) => void, originals = false) => {
     const request = actionRequest.start();
     try {
-      const account = await loadOrderAccount(sourceOrder);
+      const account = await loadOrderAccount(sourceOrder, originals);
       if (account && actionRequest.isCurrent(request)) open(account);
     } catch (error) {
       if (actionRequest.isCurrent(request)) appMessage.error(normalizeError(error).message);
@@ -105,7 +110,7 @@ export function useOrderActionModals({
   const closeOrderProfile = () => { actionRequest.invalidate(); setProfileTarget(null); };
 
   const openOrderProfile = (sourceOrder: Order, mode: "description" | "images") => openAccountAction(
-    sourceOrder, (account) => setProfileTarget({ account, mode, orderId: sourceOrder.id }),
+    sourceOrder, (account) => setProfileTarget({ account, mode, orderId: sourceOrder.id }), mode === "images",
   );
 
   const offsale = useOrderOffsale(load, loadLedgerDetail, actionRequest);

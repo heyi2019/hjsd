@@ -36,7 +36,7 @@ class PeriodShares:
     directions: dict[int, str] = field(default_factory=dict)
 
 
-def _commission_orders(starts: list[date], end: date):
+def _commission_orders(locked_months: list[date], draft_start: date, end: date):
     # 每单最多一份工资锁。本期锁单不再依赖当前售出记录，其他期锁单直接排除。
     lock = PayrollOrderLock
     unlocked = lock.order_id.is_(None)
@@ -50,7 +50,7 @@ def _commission_orders(starts: list[date], end: date):
             lock.snapshot["deferred_from"].as_string().label("deferred_from"),
         )
         .outerjoin(lock, lock.order_id == Order.id)
-        .where(or_(unlocked, lock.month.in_(starts)))
+        .where(or_(unlocked, lock.month.in_(locked_months)))
         .cte("payroll_orders").prefix_with("MATERIALIZED")
     )
     order = dated.c
@@ -68,22 +68,37 @@ def _commission_orders(starts: list[date], end: date):
         .outerjoin(Account, and_(draft, Account.id == order.account_id))
         .outerjoin(line, and_(draft, line.order_id == order.id))
         .where(or_(order.locked_month.is_not(None),
-                   and_(order.sold_on >= max(starts[0], PAYROLL_START_DATE), order.sold_on < end)))
+                   and_(order.sold_on >= max(draft_start, PAYROLL_START_DATE), order.sold_on < end)))
         .order_by(order.id, line.id)
         .execution_options(yield_per=512)
     )
 
 
-def shares_by_period(session: Session, starts: list[date], end: date) -> dict[date, PeriodShares]:
-    """连续期次共用一批订单和规则，锁单按快照期次，草稿按售出日或最终取消日归期。"""
-    periods = {start: PeriodShares() for start in starts}
+def _draft_destination(starts: list[date], original: date, lines: list[AllocationLine],
+                       last_locks: dict[int, date]) -> date | None:
+    """整单顺延至参与人最近锁薪后的首期，超出查询范围时返回 None。"""
+    latest = max((last_locks[line.user_id] for line in lines if line.user_id in last_locks), default=None)
+    if latest is None or latest < original:
+        return original
+    index = bisect_right(starts, latest)
+    return starts[index] if index < len(starts) else None
+
+
+def shares_by_period(session: Session, starts: list[date], end: date, *, last_only: bool = False) -> dict[date, PeriodShares]:
+    """发薪前置校验取全部期次，单期查询只取最后一期及可能顺延至该期的草稿。"""
     if not starts:
-        return periods
+        return {}
     last_locks = dict(session.execute(select(
         PayrollStatement.user_id, func.max(PayrollStatement.month),
     ).where(PayrollStatement.locked_at.is_not(None), PayrollStatement.month >= starts[0])
       .group_by(PayrollStatement.user_id)).all())
-    order_period = {}
+    target_months = starts[-1:] if last_only else starts
+    periods = {start: PeriodShares() for start in target_months}
+    draft_start = starts[0]
+    if last_only and len(starts) > 1:
+        # 顺延只进入最近锁薪之后的第一期，无人的最近锁薪落在上期时可跳过全部旧草稿。
+        if not any(starts[-2] <= month < starts[-1] for month in last_locks.values()):
+            draft_start = starts[-1]
     original_period = {}
     orders: dict[int, AllocationCandidate] = {}
     locked = {}
@@ -91,15 +106,14 @@ def shares_by_period(session: Session, starts: list[date], end: date) -> dict[da
     entry_dates = {}
     rows = defaultdict(list)
     for (oid, number, kind, status, rule_id, sold_on, locked_month, amounts, profit, rule_type,
-         deferred_from, contract, entered_at, *line) in session.execute(_commission_orders(starts, end)):
+         deferred_from, contract, entered_at, *line) in session.execute(_commission_orders(target_months, draft_start, end)):
         if oid not in orders:
             if locked_month is not None:
-                order_period[oid] = periods[locked_month]
+                original_period[oid] = locked_month
                 locked[oid] = (amounts, rule_type, deferred_from)
-                order_period[oid].directions[oid] = "LOSS" if Decimal(profit) < 0 else "PROFIT"
+                periods[locked_month].directions[oid] = "LOSS" if Decimal(profit) < 0 else "PROFIT"
             elif allocation_block_reason(status, contract, final_with_profit=sold_on is not None) is None:
                 original_period[oid] = starts[bisect_right(starts, sold_on) - 1]
-                order_period[oid] = periods[original_period[oid]]
                 sale_dates[oid] = sold_on
                 if entered_at is not None:
                     entry_dates[oid] = entered_at.date()
@@ -109,9 +123,13 @@ def shares_by_period(session: Session, starts: list[date], end: date) -> dict[da
         if line[0] is not None:
             rows[oid].append(AllocationLine(*line))
 
+    # 未确认的订单仍在原期提示，不能提前排除本期草稿。
+    destinations = {oid: _draft_destination(starts, original_period[oid], rows.get(oid, []), last_locks)
+                    for oid in sale_dates}
+    if last_only:
+        sale_dates = {oid: day for oid, day in sale_dates.items()
+                      if original_period[oid] in periods or destinations[oid] in periods}
     profits = order_cashflow_profit_by_order(session, order_ids=sale_dates) if sale_dates else {}
-    for oid, value in profits.items():
-        order_period[oid].directions[oid] = "LOSS" if value < 0 else "PROFIT"
     # 已从同一条查询中排除锁单，不再为草稿重查工资锁。
     rules = rules_for_orders(
         session, (orders[oid] for oid in sale_dates), sale_dates=sale_dates, profits=profits,
@@ -120,8 +138,9 @@ def shares_by_period(session: Session, starts: list[date], end: date) -> dict[da
     profit_start = read_reminder_config(session)["profit_start_date"] if sale_dates else None
     issues = []
     for oid, order in orders.items():
-        shares = order_period[oid]
+        original = original_period[oid]
         if oid in locked:
+            shares = periods[original]
             amounts, rule_type, deferred_from = locked[oid]
             for uid, amount in amounts.items():
                 shares.amounts[int(uid)] += Decimal(amount)
@@ -129,37 +148,38 @@ def shares_by_period(session: Session, starts: list[date], end: date) -> dict[da
                                                  "amount": amount, "rule": rule_type,
                                                  **({"deferred_from": deferred_from} if deferred_from else {})})
             continue
+        if oid not in sale_dates:
+            continue
         configured = rows.get(oid, [])
         profit = profits.get(oid, ZERO)
         if order.status == "CANCELLED" and not profit:
-            shares.directions.pop(oid, None)
             continue
+        if original in periods and oid in profits:
+            periods[original].directions[oid] = "LOSS" if profit < 0 else "PROFIT"
         rule = rules.get(oid)
         rate = company_rate_for_order(profit, rule=rule, allocations=configured)
         _, distribution, _, needs_adjustment = distribution_for_rule(configured, profit, rate, rule)
         if not configured or rate is None or needs_adjustment:
-            if profit_start and sale_dates[oid] < profit_start:
+            if original not in periods or (profit_start and sale_dates[oid] < profit_start):
                 continue
             people = {row.user_id for row in configured if row.user_id is not None}
             reason = "待调整" if needs_adjustment else "未配置"
             issues.append((order, reason, people, not configured or rate is None))
             continue
+        target = destinations[oid]
+        if target not in periods:
+            continue
+        shares = periods[target]
+        extra = {}
+        if target != original:
+            if original in periods:
+                periods[original].directions.pop(oid, None)
+            shares.directions[oid] = "LOSS" if profit < 0 else "PROFIT"
+            extra["deferred_from"] = original.isoformat()
         by_person = defaultdict(lambda: ZERO)
         for row in configured:
             if row.user_id is not None:
                 by_person[row.user_id] += distribution[row.id]
-        # 未锁单第一次确认才可顺延。整单在同一工资期锁定，已锁单只走上面的快照分支。
-        original = original_period[oid]
-        latest = max((last_locks[uid] for uid in by_person if uid in last_locks), default=None)
-        extra = {}
-        if latest is not None and latest >= original:
-            index = bisect_right(starts, latest)
-            if index >= len(starts):
-                continue
-            target = periods[starts[index]]
-            target.directions[oid] = shares.directions.pop(oid)
-            shares = target
-            extra["deferred_from"] = original.isoformat()
         for uid, value in by_person.items():
             shares.amounts[uid] += value
             shares.details[uid].append({"order_id": oid, "order_no": order.order_no,
@@ -174,7 +194,7 @@ def shares_by_period(session: Session, starts: list[date], end: date) -> dict[da
         )).all()
         candidates = allocation_candidates_by_order(session, sources)
     for order, reason, people, unresolved in issues:
-        shares = order_period[order.id]
+        shares = periods[original_period[order.id]]
         if not people:
             people = {uid for group in candidates[order.id].values() for uid in group}
         issue = {"order_id": order.id, "order_no": order.order_no, "reason": reason}

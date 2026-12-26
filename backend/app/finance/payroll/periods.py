@@ -10,8 +10,10 @@ from app.shared.business_period import PAYROLL_PERIOD_LOCK, payroll_calendar
 from .calculation import PAYROLL_START_DATE
 
 
-def payroll_period(session: Session, day: date) -> tuple[date, date]:
-    return payroll_calendar(session)(day)
+def payroll_period(session: Session, day: date, *, previous: bool = False) -> tuple[date, date]:
+    calendar = payroll_calendar(session)
+    start, end = calendar(day)
+    return calendar(start - timedelta(days=1)) if previous else (start, end)
 
 
 def period_bounds(session: Session, key: str) -> tuple[date, date]:

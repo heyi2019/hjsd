@@ -3,6 +3,7 @@ import { usePoolIndex } from "../shared/usePoolIndex";
 import { H5FinanceList, h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
 import { h5PayrollLayout, H5PayrollPending, H5PayrollTotals } from "@h5/finance/payroll/H5Payroll";
 import { DesktopToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
+import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { useSession } from "@/shared/state/session";
@@ -15,6 +16,7 @@ import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { actionColumnWidth } from "../../shared/lib/actionColumnWidth";
 import { PayrollEmployeeDetails } from "./PayrollEmployeeDetails";
 import { PayrollDetailView } from "./PayrollDetailView";
+import { DataTableLoadingProvider } from "../../shared/ui/DataTable";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { CalendarOutlined, ClockCircleOutlined, FileTextOutlined, UserOutlined } from "@ant-design/icons";
 import { Alert, Space, Typography } from "antd";
@@ -43,8 +45,9 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const employeeOptions = useEmployeeOptions(allEmployees);
   const { activeEmployees, error: employeeError, loading: employeesLoading, reloadFresh } = employeeOptions;
   const displayRows = useMemo<PayrollDisplayRow[]>(() => {
-    const rows = salary?.items ?? [];
-    if (!allEmployees || !month || error) return rows;
+    if (!salary) return [];
+    const rows = salary.items;
+    if (!allEmployees || error) return rows;
     const present = new Set(rows.map(row => row.user_id));
     return [...rows, ...activeEmployees.filter(employee => !present.has(employee.id)).map(employee => ({
       user_id: employee.id, user_name: employee.display_name || employee.username,
@@ -52,7 +55,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
       payable: "0.00", next_carry: "0.00", paid: "0.00", remaining: "0.00", status: "DRAFT" as const,
       locked_at: null, pending_orders: [], items: [], orders: [], payments: [], placeholder: true,
     }))];
-  }, [allEmployees, month, error, salary, activeEmployees]);
+  }, [allEmployees, error, salary, activeEmployees]);
 
   const poolName = (id: number) => poolNames.get(id) ?? `账户 ${id}`;
   const isHistorical = summary?.is_historical;
@@ -114,7 +117,9 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     请填写员工实得金额，系统不会自动转账。
   </>;
   const period = <span className="payroll-period"><HelpHint label="工资期次" text={month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}>工资按系统业务期次核算。</HelpHint></span>;
-  const datePicker = <DateField className={mobile ? undefined : "ui-control-width-140"} value={month ? dayjs(month) : null} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />;
+  // 日期控件会随 value 引用变更重置输入，加载工资时须保留尚未确认的日期。
+  const periodDate = useMemo(() => month ? dayjs(month) : null, [month]);
+  const datePicker = <DateField className={mobile ? undefined : "ui-control-width-140"} value={periodDate} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />;
   const shortcuts = <>
     <PermissionButton permission="payroll.read" disabled={!month || periodLocked} onClick={() => void selectPeriod(dayjs(month).subtract(1, "day").format("YYYY-MM-DD"))}>上一期</PermissionButton>
     <PermissionButton permission="payroll.read" disabled={!periodEnd || periodLocked} onClick={() => void selectPeriod(dayjs(periodEnd).add(1, "day").format("YYYY-MM-DD"))}>下一期</PermissionButton>
@@ -129,8 +134,9 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const visibleColumns = arrange(showActions ? columns : columns.filter(column => column.key !== "actions"));
   const rows = remainingOnly ? displayRows.filter(row => compareMoney(row.remaining, "0") === 1) : displayRows;
   const pageSize = listView?.page_size ?? 20;
+  const awaitingPeriod = loading && !salary;
   const table = (!mobile || !error || rows.length > 0) && <DataTable<PayrollDisplayRow>
-    resetKey={month + ":" + remainingOnly} rowKey={row => String(row.user_id)} loading={loading} rows={rows}
+    resetKey={month + ":" + periodEnd + ":" + remainingOnly} rowKey={row => String(row.user_id)} loading={loading} rows={rows}
     loadFailed={Boolean(error)} emptyText={error ? "工资数据不可用，请点击重试" : remainingOnly ? "该工资期次没有待发余额" : undefined}
     pageSize={pageSize} pagination={mobile ? h5FinancePagination(1, pageSize, rows.length) : undefined}
     {...(mobile ? h5PayrollLayout(visibleColumns, renderExpandedDetail) : {
@@ -174,8 +180,10 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
     {mobile ? <H5FinanceList className="h5-payroll-list" icon={<FileTextOutlined aria-hidden />} title="工资明细" unit="人"
       count={loading || !salary || error ? null : rows.length}
       help={help}>
-      {table}
-    </H5FinanceList> : table}
+      {awaitingPeriod && <div role="status" aria-label="正在加载工资"><H5ListSkeleton rows={3} /></div>}
+      {/* 保留同一员工的展开状态，切期等待期间不展示上一期金额。 */}
+      <div hidden={awaitingPeriod}>{table}</div>
+    </H5FinanceList> : <DataTableLoadingProvider preparing={awaitingPeriod}>{table}</DataTableLoadingProvider>}
     {(!mobile || projects.length > 0) && <section className="payroll-projects">
       <Typography.Title level={3} className="ui-section-heading">工资项目</Typography.Title>
       {!mobile && !loading && !error && projects.length === 0 && <Typography.Text type="secondary">暂无工资项目</Typography.Text>}

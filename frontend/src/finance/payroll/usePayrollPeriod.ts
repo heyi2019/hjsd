@@ -13,8 +13,7 @@ export function usePayrollPeriod() {
   const periodChangingRef = useRef(false);
   const lastPeriodSelection = useRef<{ on?: string; previous: boolean; token: number } | null>(null);
   const [periodLookupFailed, setPeriodLookupFailed] = useState(false);
-  const [salary, setSalary] = useState<PayrollMonth | null>(null);
-  const [projects, setProjects] = useState<PayrollProject[]>([]);
+  const [resources, setResources] = useState<{ salary: PayrollMonth; projects: PayrollProject[] } | null>(null);
   const [error, setError] = useState<NormalizedError | null>(null);
   const salaryNeedsReload = useRef(false);
   const [loading, setLoading] = useState(false);
@@ -38,12 +37,11 @@ export function usePayrollPeriod() {
         throw new Error("工资数据与所选期次不一致，请重新加载");
       }
       salaryNeedsReload.current = false;
-      setSalary(salary);
-      setProjects(projectList);
+      setResources({ salary, projects: projectList });
     } catch (err) {
       if (request.isCurrent(token)) {
         request.onFailure(token, err, reload);
-        setSalary(null);
+        setResources(null);
         setError(normalizeError(err));
       }
     } finally {
@@ -74,7 +72,7 @@ export function usePayrollPeriod() {
       setPeriodLookupFailed(false);
       if (changed) {
         setRemainingOnly(false);
-        setSalary(null);
+        setResources(null);
         confirmedPeriod.current = selected;
         setPeriod(selected);
       }
@@ -103,7 +101,7 @@ export function usePayrollPeriod() {
 
   return {
     month: period?.start ?? "", periodEnd: period?.end ?? "",
-    periodChanging, loading, error, salary, projects,
+    periodChanging, loading, error, salary: resources?.salary ?? null, projects: resources?.projects ?? [],
     remainingOnly, setRemainingOnly, selectPeriod, retry, reload,
     isChanging: () => periodChangingRef.current,
   };

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { payrollApi, type PayrollRow } from "../../shared/api/payroll.api";
 import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
+import { validPayrollRow } from "./payrollResources";
 import { ErrorBanner } from "../../shared/ui";
 
 export function PayrollEmployeeDetails({ month, employee, render }: {
@@ -17,7 +18,7 @@ export function PayrollEmployeeDetails({ month, employee, render }: {
     try {
       const row = await payrollApi.employee(month, employee, signal);
       if (!request.isCurrent(token)) return;
-      if (row?.user_id !== employee || ![row.orders, row.items, row.payments, row.pending_orders].every(Array.isArray)) {
+      if (row?.user_id !== employee || row.detail_required || !validPayrollRow(row)) {
         throw new Error("工资明细数据不完整，请重新加载");
       }
       setDetail(row);

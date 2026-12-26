@@ -11,6 +11,96 @@ from app.finance.payroll.reading import period_commissions
 from integration.shared.query_counts import count_selects
 
 
+def test_previous_payroll_period_reads_one_calendar_across_policy_change(seeded_db):
+    """变更生效日切回上期，应复用同一份工资日历。"""
+    from app.domain.payroll import PayrollPeriodPolicy
+    from app.finance.payroll.router import get_payroll_period
+
+    for effective, day in [(date.min, 16), (date(2027, 1, 16), 1)]:
+        seeded_db.add(PayrollPeriodPolicy(effective_from=effective, start_day=day,
+                                          created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    with count_selects(seeded_db) as queries:
+        previous = get_payroll_period(date(2027, 2, 10), previous=True, db=seeded_db)
+    assert previous == {"start": "2027-01-16", "end": "2027-01-31"}
+    assert sum(n for (sql, _), n in queries.items() if "payroll_period_policies" in sql) == 1
+
+
+def test_payroll_summary_totals_active_payments_without_loading_vouchers(seeded_client, seeded_db, headers):
+    """摘要按工资单汇总有效实发，作废凭证留在明细，版本与完整工资一致。"""
+    from app.core.security import CurrentUser, PERM_PAYROLL_READ
+    from app.core.time import now_second
+    from app.domain.payroll import PayrollPayment
+    from app.finance.payroll.reading import payroll_overview
+
+    period = "2026-11-16"
+    root = f"/api/payroll/periods/{period}/employees/1"
+    project = seeded_client.post("/api/payroll/projects", headers=headers, json={"name": "奖金", "kind": "BONUS"})
+    added = seeded_client.post(root + "/items", headers={**headers, "Idempotency-Key": uuid4().hex},
+                               json={"project_id": project.json()["id"], "amount": "100"})
+    assert added.status_code == 201, added.text
+    for amount in ("30.01", "20.02", "10.00"):
+        paid = seeded_client.post(root + "/payments", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                  json={"pool_id": 1, "occurred_on": "2026-12-01", "amount": amount})
+        assert paid.status_code == 201, paid.text
+    seeded_db.get(PayrollPayment, paid.json()["id"]).voided_at = now_second()
+    seeded_db.flush()
+    full = payroll_overview(seeded_db, period)
+    with count_selects(seeded_db) as queries:
+        summary = payroll_overview(seeded_db, period, summary_only=True)
+    row, = summary["items"]
+    detail, = full["items"]
+    assert len(detail["payments"]) == 3 and "payments" not in row
+    assert (row["paid"], row["remaining"], row["status"]) == ("50.03", "49.97", "PARTIAL")
+    assert row["revision"] == detail["revision"] and summary["summary"] == full["summary"]
+    reads = [sql for sql, _ in queries if "payroll_payments" in sql]
+    assert len(reads) == 1 and "JOIN cashflow" not in reads[0]
+    viewer = CurrentUser(id=1, username="employee", permissions=frozenset({PERM_PAYROLL_READ}))
+    personal, = payroll_overview(seeded_db, period, viewer=viewer)["items"]
+    assert personal["payments"] == [] and personal["paid"] == "50.03"
+    assert personal["revision"] == row["revision"]
+
+
+def test_single_payroll_period_skips_unrelated_earlier_drafts(seeded_db):
+    """无人上期锁薪时，旧草稿不可能顺延至本期，保留跨期校验的完整查询。"""
+    from datetime import datetime
+    from app.domain.payroll import PayrollStatement
+    from app.finance.payroll.commission_orders import shares_by_period
+
+    day = date(2026, 11, 17)
+    order = create_order(seeded_db, order_type="TH", owner_id=1, trade_date=day, actor="pytest")
+    for kind, amount in [("BUY", "100"), ("SELL", "150")]:
+        post_event(seeded_db, order.id, event_type=kind, amount=Decimal(amount), occurred_on=day,
+                   actor="pytest", pool_id=1)
+    seeded_db.flush()
+    with count_selects(seeded_db) as queries:
+        view = period_commissions(seeded_db, "2027-01-16")
+    assert view["items"] == [] and view["unidentified_pending_orders"] == []
+    prior = date(2026, 11, 16)
+    with count_selects(seeded_db) as history_queries:
+        periods = shares_by_period(seeded_db, [prior, date(2026, 12, 16)], date(2027, 1, 16))
+    assert [issue["order_id"] for issue in periods[prior].unidentified] == [order.id]
+    assert any("GROUP BY cashflow.order_id" in sql for sql, _ in history_queries)
+    assert not any("GROUP BY cashflow.order_id" in sql for sql, _ in queries)
+
+    # 同一旧单若有参与人上期才锁薪，确认分润后必须整单顺延，不能遗漏另一人。
+    set_allocations(seeded_db, order.id, items=[
+        {"user_id": 7, "role": "OWNER", "allocation_rate": "20"},
+        {"user_id": 8, "role": "OWNER", "allocation_rate": "40"},
+    ], actor="pytest")
+    for uid, month in [(7, prior), (8, date(2026, 12, 16))]:
+        seeded_db.add(PayrollStatement(month=month, user_id=uid, locked_at=datetime(2027, 1, 17),
+                                       snapshot={"next_carry": "0.00"}, created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    current = date(2027, 1, 16)
+    starts = [prior, date(2026, 12, 16), current]
+    full = shares_by_period(seeded_db, starts, date(2027, 2, 16))
+    single = shares_by_period(seeded_db, starts, date(2027, 2, 16), last_only=True)
+    assert single == {current: full[current]}
+    assert single[current].amounts == {7: Decimal("10.00"), 8: Decimal("20.00")}
+    assert single[current].details[7][0]["deferred_from"] == "2026-11-16"
+
+
 def test_period_commissions_batches_eligibility_and_pending_people(seeded_db):
     day = date(2026, 11, 17)
     ids = []

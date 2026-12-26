@@ -65,6 +65,22 @@ describe("工资期次查询", () => {
     expect(result.current.error).toBeNull();
   });
 
+  it("工资项目刷新失败时清空旧项目与工资，重试后一起恢复", async () => {
+    const project = { id: 1, name: "出勤奖", kind: "BONUS" as const, active: true };
+    vi.mocked(payrollApi.projects).mockResolvedValueOnce([project])
+      .mockRejectedValueOnce(new Error("读取工资项目失败"))
+      .mockResolvedValue([{ ...project, active: false }]);
+    const { result } = renderHook(usePayrollPeriod);
+    await waitFor(() => expect(result.current.projects).toEqual([project]));
+    await act(async () => { await result.current.reload(); });
+    expect(result.current.error).not.toBeNull();
+    expect(result.current.salary).toBeNull();
+    expect(result.current.projects).toEqual([]);
+    await act(async () => { await result.current.retry(); });
+    expect(result.current.projects).toEqual([{ ...project, active: false }]);
+    expect(result.current.salary?.month).toBe(first.start);
+  });
+
   it("工资期次日期无效时不查询工资或项目，重试仍按原选择读取", async () => {
     vi.mocked(payrollApi.period).mockResolvedValueOnce({ start: "2026-02-30", end: "2026-03-15" });
     const { result } = renderHook(usePayrollPeriod);

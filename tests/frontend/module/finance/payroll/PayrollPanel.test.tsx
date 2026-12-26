@@ -225,6 +225,30 @@ describe("工资发放", () => {
     expect(payrollApi.month).toHaveBeenCalledTimes(1);
   });
 
+  it("工资明细包含无效奖金编号时阻止删除，重试只重新读取该员工", async () => {
+    const row: PayrollRow = {
+      user_id: 1, user_name: "明细员工", profit: "0", bonus: "10", deduction: "0", carry: "0", result: "10",
+      gross: "10", payable: "10", next_carry: "0", paid: "0", remaining: "10", status: "DRAFT", locked_at: null,
+      pending_orders: [], orders: [], payments: [], items: [],
+    };
+    const bonus = { id: 31, name: "出勤奖", kind: "BONUS" as const, amount: "10.00", note: null };
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15",
+      summary: payrollSummary(row), items: [{ ...row, detail_required: true, pending_order_count: 0 }], unidentified_pending_orders: [] });
+    vi.mocked(payrollApi.employee).mockResolvedValueOnce({ ...row, items: [{ ...bonus, id: 0 }] })
+      .mockResolvedValueOnce({ ...row, items: [bonus] });
+    vi.mocked(payrollApi.projects).mockResolvedValue([]);
+    vi.mocked(employeesApi.list).mockResolvedValue([]);
+    const view = renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    await screen.findByText("明细员工");
+    await userEvent.click(view.container.querySelector(".ant-table-row-expand-icon")!);
+    expect(await screen.findByText("工资明细数据不完整，请重新加载")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "删除" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByRole("button", { name: "删除" })).toBeEnabled();
+    expect(payrollApi.month).toHaveBeenCalledOnce();
+    expect(payrollApi.employee).toHaveBeenCalledTimes(2);
+  });
+
   it("删除奖金须先确认，取消不会删除", async () => {
     const row = { user_id: 1, user_name: "测试员工", profit: "0", bonus: "10", deduction: "0", carry: "0", result: "10", gross: "10", payable: "10", next_carry: "0", paid: "0", remaining: "10", status: "DRAFT", locked_at: null, pending_orders: [], items: [{ id: 31, name: "奖金", kind: "BONUS", amount: "10.00", note: "" }], orders: [], payments: [] } as PayrollRow;
     vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [{ ...row, items: [], detail_required: true, pending_order_count: 0 }], unidentified_pending_orders: [] });
@@ -476,14 +500,40 @@ describe("工资发放", () => {
     expect(payrollApi.month).toHaveBeenLastCalledWith("2026-10-16", true, expect.any(AbortSignal));
   });
 
+  it("工资加载完成时保留正在输入的期次日期，回车后查询所选日期", async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    vi.mocked(payrollApi.month).mockImplementationOnce(async month => {
+      await pending;
+      return { month, period_start: month, period_end: "2026-11-15", summary: payrollSummary(), items: [], unidentified_pending_orders: [] };
+    });
+    vi.mocked(payrollApi.projects).mockResolvedValue([]);
+    vi.mocked(employeesApi.list).mockResolvedValue([]);
+    renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+    const input = await screen.findByDisplayValue("2026-10-16");
+    await userEvent.click(input);
+    await userEvent.clear(input);
+    await userEvent.paste("2026-08-16");
+    expect(input).toHaveValue("2026-08-16");
+    await act(async () => { finish(); });
+    expect(input).toHaveValue("2026-08-16");
+    await userEvent.keyboard("{Enter}");
+    expect(payrollApi.period).toHaveBeenLastCalledWith("2026-08-16", false, expect.any(AbortSignal));
+  });
+
   it("切换期次时不保留上一期可操作的工资行", async () => {
     const row = { user_id: 1, user_name: "上一期员工", profit: "100", bonus: "0", deduction: "0", carry: "0",
       adjustment: "0", result: "100", gross: "100", payable: "100", next_carry: "0", paid: "0", remaining: "100",
       status: "DRAFT", locked_at: null, pending_orders: [], pending_adjustments: [], items: [], orders: [], adjustments: [], payments: [] } as PayrollRow;
     vi.mocked(payrollApi.period).mockResolvedValueOnce({ start: "2026-10-16", end: "2026-11-15" })
       .mockResolvedValueOnce({ start: "2026-11-16", end: "2026-12-15" });
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
     vi.mocked(payrollApi.month).mockResolvedValueOnce({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(row), items: [row], unidentified_pending_orders: [] })
-      .mockResolvedValueOnce({ month: "2026-11-16", period_start: "2026-11-16", period_end: "2026-12-15", summary: payrollSummary(), items: [], unidentified_pending_orders: [] });
+      .mockImplementationOnce(async () => {
+        await pending;
+        return { month: "2026-11-16", period_start: "2026-11-16", period_end: "2026-12-15", summary: payrollSummary(), items: [], unidentified_pending_orders: [] };
+      });
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 8, username: "staff", display_name: "在职员工", is_active: true }]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
@@ -493,7 +543,10 @@ describe("工资发放", () => {
     vi.mocked(payrollApi.period).mockImplementation(async () => ({ start: "2026-11-16", end: "2026-12-15" }));
     await userEvent.click(screen.getByRole("button", { name: "下一期" }));
     expect(await screen.findByText("2026-11-16 至 2026-12-15")).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText("上一期员工")).not.toBeInTheDocument());
+    expect(screen.queryByText("上一期员工")).not.toBeInTheDocument();
+    expect(screen.queryByText("在职员工")).not.toBeInTheDocument();
+    await act(async () => { finish(); });
+    expect(await screen.findByText("在职员工")).toBeVisible();
   });
   it("无法确定分润人员的订单提供直达处理入口", async () => {
     vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15", summary: payrollSummary(), items: [],

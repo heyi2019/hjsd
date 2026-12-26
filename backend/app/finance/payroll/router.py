@@ -1,5 +1,5 @@
 """工资发放接口。"""
-from datetime import date, timedelta
+from datetime import date
 
 from fastapi import APIRouter, Depends, Header
 from sqlalchemy import select
@@ -32,9 +32,7 @@ payroll_pay = require_permissions(PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM
 @router.get("/payroll/period", response_model=PeriodOut)
 def get_payroll_period(on: date | None = None, previous: bool = False,
                        db: Session = Depends(get_db), _user: CurrentUser = payroll_read):
-    start, end = payroll_period(db, on or date.today())
-    if previous:
-        start, end = payroll_period(db, start - timedelta(days=1))
+    start, end = payroll_period(db, on or date.today(), previous=previous)
     return {"start": start.isoformat(), "end": end.isoformat()}
 
 

@@ -50,6 +50,7 @@ export const fastTests = [
   "tests/frontend/unit/shared/api/customers-all.test.ts",
   "tests/frontend/unit/shared/lib/formExtra.test.ts",
   "tests/frontend/unit/finance/shared/useFinancePagination.test.ts",
+  "tests/frontend/unit/finance/payroll/usePayrollPeriod.test.ts",
   "tests/frontend/unit/shared/lib/format.test.ts",
   "tests/frontend/unit/shared/hooks/latestRequest.test.ts",
   "tests/frontend/unit/shared/lib/listColumns.test.ts",

@@ -125,7 +125,7 @@ describe("工资发放", () => {
       expect(totals).toHaveTextContent(/待发\s*¥90\.00/);
       expect(totals).toHaveTextContent(/应发\s*¥120\.00/);
       expect(totals).toHaveTextContent(/已发\s*¥30\.00/);
-      expect(payrollApi.period).toHaveBeenLastCalledWith(undefined, true);
+      expect(payrollApi.period).toHaveBeenLastCalledWith(undefined, true, expect.any(AbortSignal));
       expect(screen.getByText("2026-10-16 至 2026-11-15")).toBeVisible();
       expect(screen.queryByRole("button", { name: "下一期" })).toBeNull();
       expect(screen.queryByRole("button", { name: "登记发放" })).toBeNull();
@@ -142,7 +142,7 @@ describe("工资发放", () => {
       await userEvent.click(screen.getByRole("button", { name: /筛选/ }));
       vi.mocked(payrollApi.period).mockResolvedValueOnce({ start: "2026-11-16", end: "2026-12-15" });
       await userEvent.click(screen.getByRole("button", { name: "下一期" }));
-      expect(payrollApi.period).toHaveBeenLastCalledWith("2026-11-16", false);
+      expect(payrollApi.period).toHaveBeenLastCalledWith("2026-11-16", false, expect.any(AbortSignal));
       expect(await screen.findByText("2026-11-16 至 2026-12-15")).toBeVisible();
       expect(document.querySelector(".h5-record__toggle")).toBeVisible();
       expect(screen.getByRole("button", { name: "登记发放" })).toBeVisible();
@@ -270,7 +270,7 @@ describe("工资发放", () => {
       .mockResolvedValueOnce({ start: "2026-11-16", end: "2026-12-15" });
     await userEvent.click(screen.getByRole("button", { name: "本期" }));
     await act(async () => { window.dispatchEvent(new Event(connectionRestored)); });
-    await waitFor(() => expect(payrollApi.month).toHaveBeenLastCalledWith("2026-11-16", true));
+    await waitFor(() => expect(payrollApi.month).toHaveBeenLastCalledWith("2026-11-16", true, expect.any(AbortSignal)));
     expect(payrollApi.month).toHaveBeenCalledTimes(2);
     expect(payrollApi.period).toHaveBeenCalledTimes(3);
     expect(screen.getByRole("button", { name: "新增工资项目" })).toBeEnabled();
@@ -405,7 +405,7 @@ describe("工资发放", () => {
     expect(screen.getByRole("button", { name: "登记发放" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("2026-11-16 至 2026-12-15")).toBeInTheDocument();
-    expect(vi.mocked(payrollApi.period).mock.lastCall).toEqual(["2026-11-16", false]);
+    expect(payrollApi.period).toHaveBeenLastCalledWith("2026-11-16", false, expect.any(AbortSignal));
   });
 
   it("工资发放明细不提供撤销入口", async ({ onTestFinished }) => {
@@ -473,7 +473,7 @@ describe("工资发放", () => {
     expect(screen.getByRole("button", { name: "登记奖金/扣款" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("员工甲")).toBeVisible();
-    expect(payrollApi.month).toHaveBeenLastCalledWith("2026-10-16", true);
+    expect(payrollApi.month).toHaveBeenLastCalledWith("2026-10-16", true, expect.any(AbortSignal));
   });
 
   it("切换期次时不保留上一期可操作的工资行", async () => {
@@ -502,7 +502,7 @@ describe("工资发放", () => {
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("2026-10-16 至 2026-11-15")).toBeInTheDocument();
-    expect(payrollApi.month).toHaveBeenCalledWith("2026-10-16", true);
+    expect(payrollApi.month).toHaveBeenCalledWith("2026-10-16", true, expect.any(AbortSignal));
     await userEvent.click(await screen.findByText("查看 1 笔待处理订单"));
     expect(await screen.findByRole("link", { name: /HS0042/ })).toHaveAttribute("href", "#/business/ledger?allocation_order_id=42");
   });

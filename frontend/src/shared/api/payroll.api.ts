@@ -3,6 +3,7 @@ import { postWithConfirmation } from "./idempotency";
 import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 
+export type PayrollPeriod = { start: string; end: string };
 export type PayrollIssue = { order_id: number; order_no?: string; reason: string };
 export type PayrollItem = { id: number; name: string; kind: "BONUS" | "DEDUCTION"; amount: string; note: string | null };
 export type PayrollPayment = { id: number; cashflow_id: number; flow_no: string; gross_amount?: string;
@@ -26,16 +27,16 @@ export type PayrollProject = { id: number; name: string; kind: "BONUS" | "DEDUCT
 const fresh = { bypassCache: true } as CacheAwareRequestConfig;
 
 export const payrollApi = {
-  period: (on?: string, previous = false) => api.get<{ start: string; end: string }>("/payroll/period", { ...fresh, params: { on, previous } }).then(r => r.data),
-  month: (month: string, summaryOnly = false) => api.get<PayrollMonth>(`/payroll/periods/${month}`, {
-    ...fresh, params: summaryOnly ? { summary_only: true } : undefined,
+  period: (on?: string, previous = false, signal?: AbortSignal) => api.get<PayrollPeriod>("/payroll/period", { ...fresh, signal, params: { on, previous } }).then(r => r.data),
+  month: (month: string, summaryOnly = false, signal?: AbortSignal) => api.get<PayrollMonth>(`/payroll/periods/${month}`, {
+    ...fresh, signal, params: summaryOnly ? { summary_only: true } : undefined,
   }).then(r => r.data?.items && Array.isArray(r.data.items) ? {
     ...r.data,
     items: r.data.items.map(row => row?.detail_required ? { ...row, pending_orders: [], items: [], orders: [], payments: [] } : row),
   } : r.data),
   employee: (month: string, employee: number, signal?: AbortSignal) =>
     api.get<PayrollRow>(`/payroll/periods/${month}/employees/${employee}`, { ...fresh, signal }).then(r => r.data),
-  projects: () => api.get<PayrollProject[]>("/payroll/projects", fresh).then(r => r.data),
+  projects: (signal?: AbortSignal) => api.get<PayrollProject[]>("/payroll/projects", { ...fresh, signal }).then(r => r.data),
   saveSettings: (payday: number) => api.put("/payroll/settings", { payday }),
   createProject: (name: string, kind: string) => api.post("/payroll/projects", { name, kind }),
   updateProject: (id: number, name: string, active: boolean) => api.patch(`/payroll/projects/${id}`, { name, active }),

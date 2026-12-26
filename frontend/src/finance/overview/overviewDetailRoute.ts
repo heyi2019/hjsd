@@ -1,10 +1,5 @@
 import type { OverviewDetail } from "../cashflow/useCashflowResources";
-
-function validDay(value: string | null): value is string {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const day = new Date(value);
-  return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value;
-}
+import { validDay } from "../shared/validDay";
 
 export function readCashflowDetail(query: URLSearchParams): OverviewDetail | undefined {
   const asOf = query.get("as_of");

@@ -1,17 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { payrollApi, type PayrollMonth, type PayrollProject } from "@/shared/api/payroll.api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { payrollApi, type PayrollMonth, type PayrollPeriod, type PayrollProject } from "@/shared/api/payroll.api";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
+import { validDay } from "../shared/validDay";
 import { validatePayrollResources } from "./payrollResources";
 
 export function usePayrollPeriod() {
-  const [month, setMonth] = useState("");
+  const [period, setPeriod] = useState<PayrollPeriod>();
   const [remainingOnly, setRemainingOnly] = useState(false);
-  const monthRef = useRef("");
-  const [periodEnd, setPeriodEnd] = useState("");
+  const confirmedPeriod = useRef<PayrollPeriod | null>(null);
   const [periodChanging, setPeriodChanging] = useState(false);
   const periodChangingRef = useRef(false);
-  const lastPeriodSelection = useRef<{ on?: string; previous: boolean } | null>(null);
+  const lastPeriodSelection = useRef<{ on?: string; previous: boolean; token: number } | null>(null);
   const [periodLookupFailed, setPeriodLookupFailed] = useState(false);
   const [salary, setSalary] = useState<PayrollMonth | null>(null);
   const [projects, setProjects] = useState<PayrollProject[]>([]);
@@ -22,14 +22,16 @@ export function usePayrollPeriod() {
   const periodRequest = useRecoverableQuery(true);
 
   const reload = useCallback(async () => {
-    if (!month) return;
-    const token = request.start();
+    const selected = confirmedPeriod.current;
+    if (!selected) return;
+    const { start: month, end: periodEnd } = selected;
+    const { token, signal } = request.startRead();
     salaryNeedsReload.current = true;
     setLoading(true);
     setError(null);
     setPeriodLookupFailed(false);
     try {
-      const [salary, projectList] = await Promise.all([payrollApi.month(month, true), payrollApi.projects()]);
+      const [salary, projectList] = await Promise.all([payrollApi.month(month, true, signal), payrollApi.projects(signal)]);
       if (!request.isCurrent(token)) return;
       validatePayrollResources(salary, projectList);
       if (salary.month !== month || salary.period_start !== month || salary.period_end !== periodEnd) {
@@ -47,35 +49,37 @@ export function usePayrollPeriod() {
     } finally {
       if (request.isCurrent(token)) setLoading(false);
     }
-  }, [month, periodEnd, request]);
-  const reloadRef = useRef(reload);
-  useLayoutEffect(() => { reloadRef.current = reload; }, [reload]);
-  useEffect(() => { void reload(); return () => request.invalidate(); }, [reload, request]);
+  }, [request]);
+
   const selectPeriod = useCallback(async (on?: string, previous = false) => {
-    // 切换期次时撤销旧工资补读，同一期尚未读完则在期次确认后重查。
+    const last = lastPeriodSelection.current;
+    if (periodChangingRef.current && last && periodRequest.isCurrent(last.token)
+      && last.on === on && last.previous === previous) return;
+
     request.invalidate();
     setLoading(false);
-    const token = periodRequest.start();
-    lastPeriodSelection.current = { on, previous };
+    const { token, signal } = periodRequest.startRead();
+    lastPeriodSelection.current = { on, previous, token };
     periodChangingRef.current = true;
     setPeriodChanging(true);
     try {
-      const selected = await payrollApi.period(on, previous);
+      const selected = await payrollApi.period(on, previous, signal);
       if (!periodRequest.isCurrent(token)) return;
-      if (monthRef.current !== selected.start) {
-        setRemainingOnly(false);
-        request.invalidate();
-        salaryNeedsReload.current = false;
-        setSalary(null);
-        setLoading(true);
-        monthRef.current = selected.start;
-      } else if (salaryNeedsReload.current) {
-        void reloadRef.current();
+      if (!validDay(selected?.start) || !validDay(selected.end) || selected.start > selected.end) {
+        throw new Error("工资期次日期无效，请重新加载");
       }
-      setMonth(selected.start);
-      setPeriodEnd(selected.end);
+      const current = confirmedPeriod.current;
+      const changed = current?.start !== selected.start || current.end !== selected.end;
       setError(null);
       setPeriodLookupFailed(false);
+      if (changed) {
+        setRemainingOnly(false);
+        setSalary(null);
+        confirmedPeriod.current = selected;
+        setPeriod(selected);
+      }
+      // 切期和失败补读共用一个入口，期初相同也要核对系统配置的期末。
+      if (changed || salaryNeedsReload.current) void reload();
     } catch (err) {
       if (periodRequest.isCurrent(token)) {
         periodRequest.onFailure(token, err, () => void selectPeriod(on, previous));
@@ -88,17 +92,18 @@ export function usePayrollPeriod() {
         setPeriodChanging(false);
       }
     }
-  }, [periodRequest, request]);
+  }, [periodRequest, request, reload]);
   useEffect(() => { void selectPeriod(undefined, true); return () => periodRequest.invalidate(); }, [periodRequest, selectPeriod]);
 
   function retry() {
     const selection = lastPeriodSelection.current;
     if (periodLookupFailed && selection) return selectPeriod(selection.on, selection.previous);
-    return month ? reload() : selectPeriod(undefined, true);
+    return period ? reload() : selectPeriod(undefined, true);
   }
 
   return {
-    month, periodEnd, periodChanging, loading, error, salary, projects,
+    month: period?.start ?? "", periodEnd: period?.end ?? "",
+    periodChanging, loading, error, salary, projects,
     remainingOnly, setRemainingOnly, selectPeriod, retry, reload,
     isChanging: () => periodChangingRef.current,
   };

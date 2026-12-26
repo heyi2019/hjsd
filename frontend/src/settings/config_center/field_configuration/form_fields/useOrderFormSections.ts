@@ -9,6 +9,8 @@ import { useLatestRequest, useRequestSession } from "../../../../shared/hooks/us
 import { appMessage } from "../../../../shared/ui/appFeedback";
 import { DEFAULT_SECTION_ORDER, FIELD_SECTION_OPTIONS } from "./OrderFormFieldsPanel.fragments";
 
+const emptyLabels: Record<string, string> = {};
+const emptyLayouts: Record<string, SectionLayout> = {};
 const defaultLabels = new Map(FIELD_SECTION_OPTIONS.map(item => [item.value, item.label]));
 
 function isSectionLabels(value: unknown): value is Record<string, string> {
@@ -35,8 +37,8 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
   const sectionSaving = savingScopes.has(activeType);
   const sectionSession = useRequestSession(activeType);
   const [sectionError, setSectionError] = useState<{ message: string; code?: string } | null>(null);
-  const sectionLabels = sectionConfig?.scope === activeType ? sectionConfig.labels : {};
-  const layouts = sectionConfig?.scope === activeType ? sectionConfig.layouts : {};
+  const sectionLabels = sectionConfig?.scope === activeType ? sectionConfig.labels : emptyLabels;
+  const layouts = sectionConfig?.scope === activeType ? sectionConfig.layouts : emptyLayouts;
   const sectionReady = sectionConfig?.scope === activeType && !sectionLoading && !sectionSaving && !sectionError;
   const [editingSectionValue, setEditingSectionValue] = useState<string | null>(null);
   const [addingSection, setAddingSection] = useState(false);
@@ -44,13 +46,19 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
   const sectionKeyInputRef = useRef<InputRef>(null);
   const sectionLabelInputRef = useRef<InputRef>(null);
   const sectionFields = useMemo(() => groupSectionFields(rows), [rows]);
-  const orderedSectionOptions = useMemo(() => {
+  const labelsByKey = useMemo(() => {
     const extra = new Set([...Object.keys(sectionLabels), ...sectionFields.keys()]);
     for (const key of DEFAULT_SECTION_ORDER) extra.delete(key);
-    return [...DEFAULT_SECTION_ORDER, ...[...extra].sort()].map(value => ({
-      value, label: sectionLabels[value] ?? defaultLabels.get(value) ?? value,
-    }));
+    const labels = new Map<string, string>();
+    for (const key of [...DEFAULT_SECTION_ORDER, ...[...extra].sort()]) {
+      labels.set(key, sectionLabels[key] ?? defaultLabels.get(key) ?? key);
+    }
+    return labels;
   }, [sectionLabels, sectionFields]);
+  const orderedSectionOptions = useMemo(() =>
+    Array.from(labelsByKey, ([value, label]) => ({ value, label })), [labelsByKey]);
+  const sectionLabel = useCallback((key?: string) =>
+    labelsByKey.get(key ?? "EXTRA") ?? "其他补充信息", [labelsByKey]);
   const sectionManagementRows = useMemo(() => orderedSectionOptions.map((section, index) => ({
     ...section,
     layout: layouts[section.value],
@@ -60,13 +68,13 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
 
   const originalSections = useRef<typeof sectionConfig>(null);
   const editSection = (value: string) => {
-    const option = orderedSectionOptions.find((item) => item.value === value);
-    if (!option) return;
+    const label = labelsByKey.get(value);
+    if (label === undefined) return;
     setAddingSection(false);
     originalSections.current = sectionConfig;
     setLayoutDraft(layouts[value] ?? { columns: 2, collapsed: false });
     setEditingSectionValue(value);
-    setSectionDraft({ value, label: sectionLabels[value] ?? option.label });
+    setSectionDraft({ value, label });
   };
 
   const beginAddSection = () => {
@@ -88,7 +96,7 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
       appMessage.error("板块键需为大写字母、数字或下划线，且以字母开头");
       return;
     }
-    if (orderedSectionOptions.some((item) => item.value === key) && key !== editingSectionValue) {
+    if (labelsByKey.has(key) && key !== editingSectionValue) {
       appMessage.error("板块键已存在");
       return;
     }
@@ -186,6 +194,6 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
   return { layoutEnabled, layoutDraft, setLayoutDraft, sectionError, sectionLoading, sectionSaving, sectionReady,
     editingSectionValue, setEditingSectionValue, addingSection, setAddingSection,
     sectionDraft, setSectionDraft, sectionKeyInputRef, sectionLabelInputRef,
-    orderedSectionOptions, sectionManagementRows, sectionFields, editSection, beginAddSection,
+    orderedSectionOptions, sectionLabel, sectionManagementRows, sectionFields, editSection, beginAddSection,
     saveSection, loadSectionLabels, resetSection };
 }

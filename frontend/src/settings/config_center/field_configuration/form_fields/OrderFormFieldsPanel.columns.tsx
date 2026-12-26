@@ -16,7 +16,6 @@ import {
   describeCondition,
 } from "./OrderFormFieldsPanel.fragments";
 
-type LabelOption = { value: string; label: string };
 type ReferenceNames = { data: string[] | null; loading: boolean; error: unknown; reload: () => void | Promise<void> };
 
 function referenceNames(label: string, resource: ReferenceNames) {
@@ -26,7 +25,7 @@ function referenceNames(label: string, resource: ReferenceNames) {
 }
 
 export function buildOrderFormFieldColumns(params: {
-  orderedSectionOptions: LabelOption[];
+  sectionLabel: (key?: string) => string;
   pendingIds: Set<number>;
   toggleRequired: (row: OrderFormField, checked: boolean) => Promise<void>;
   activeType: string;
@@ -42,7 +41,7 @@ export function buildOrderFormFieldColumns(params: {
   startEditing: (row: OrderFormField) => void;
 }): ColumnsType<OrderFormField> {
   const {
-    orderedSectionOptions, pendingIds, toggleRequired, activeType, conditionFor, rowsReady, isRowsReady,
+    sectionLabel, pendingIds, toggleRequired, activeType, conditionFor, rowsReady, isRowsReady,
     gameTypeNames, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames,
     load, startEditing,
   } = params;
@@ -57,7 +56,7 @@ export function buildOrderFormFieldColumns(params: {
     {
       title: "归属板块",
       dataIndex: "section",
-      render: (value: OrderFormField["section"]) => orderedSectionOptions.find((item) => item.value === value)?.label ?? "其他补充信息",
+      render: sectionLabel,
     },
     { title: "排序", dataIndex: "sort_order", width: 72 },
     { title: "类型", dataIndex: "field_type", render: (v: string, row) => !row.is_custom && ["business_proof_images", "proof_images"].includes(row.field_key) ? "图片或视频" : !row.is_custom && row.field_key === "sale_customer_link" ? "关联检查" : isManagedOptionField(activeType, row.field_key) ? "联动选择" : configurableLabel("FIELD_TYPE", v, FIELD_TYPE_LABEL) },

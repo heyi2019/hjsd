@@ -293,3 +293,15 @@ it("板块统计包含全部字段，分端布局只排列启用的自定义字�
   expect(orderLayoutFields(extra.layoutFields).map(item => item.id)).toEqual([2, 6, 1]);
   expect(extra.layoutFields.map(item => item.id)).toEqual([1, 2, 6]);
 });
+
+it("缺失板块键的历史字段与显式 EXTRA 字段显示相同的自定义板块名称", async () => {
+  vi.mocked(orderFormFieldsApi).listSectionLabels.mockResolvedValue({ EXTRA: "资料补录" });
+  vi.mocked(orderFormFieldsApi).list.mockResolvedValue([
+    makeField({ id: 1, field_key: "old_note", label: "历史备注" }),
+    makeField({ id: 2, field_key: "new_note", label: "新增备注", section: "EXTRA" }),
+  ]);
+  renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+  const current = await screen.findByRole("row", { name: /新增备注/ });
+  expect(await within(current).findByText("资料补录")).toBeInTheDocument();
+  expect(within(screen.getByRole("row", { name: /历史备注/ })).getByText("资料补录")).toBeInTheDocument();
+});

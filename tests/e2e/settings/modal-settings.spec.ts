@@ -352,13 +352,15 @@ async function listPreferences(page: Page, request: APIRequestContext, info: Tes
 
 async function formConditions(page: Page, request: APIRequestContext, info: TestInfo) {
   const { settings, mobile, link, btn, click } = workflow(page, request, info);
+  await page.route("**/api/order-form-fields/section-labels?*", route =>
+    route.fulfill({ json: { EXTRA: "资料补录" } }));
   await page.route("**/api/order-form-fields?*", async route => {
     const response = await route.fetch();
     const [base] = await response.json();
     await route.fulfill({ response, json: [
       { ...base, field_key: "source", label: "来源类型", field_type: "SELECT",
         options: [{ value: "old", label: "历史来源", disabled: true }] },
-      { ...base, id: -2, field_key: "memo", label: "补充说明", required: false,
+      { ...base, id: -2, section: undefined, field_key: "memo", label: "补充说明", required: false,
         required_when: { field: "source", op: "eq", values: ["old"], join: "any",
           second: { field: "source", op: "eq", values: ["gone"] } } },
     ] });
@@ -369,6 +371,8 @@ async function formConditions(page: Page, request: APIRequestContext, info: Test
     await link("表单字段");
     await click(page.getByRole("row", { name: /编辑补充说明/ }).getByRole("button", { name: "更多字段" }));
   } else await btn("表单字段");
+  const memo = page.getByRole("row", { name: /编辑补充说明/ });
+  await expect(memo.getByText("资料补录", { exact: true })).toBeVisible();
   await expect(page.getByLabel("条件_memo")).toBeVisible();
   await expect(page.getByLabel("条件_memo")).toHaveText("条件必填：来源类型 等于 历史来源 或 来源类型 等于 gone");
 }

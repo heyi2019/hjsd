@@ -156,7 +156,7 @@ export function useOrderFormFieldsPanelController({
   const { layoutEnabled, layoutDraft, setLayoutDraft, sectionError, sectionLoading, sectionSaving, sectionReady: sectionConfigReady,
     editingSectionValue, setEditingSectionValue, addingSection, setAddingSection,
     sectionDraft, setSectionDraft, sectionKeyInputRef, sectionLabelInputRef,
-    orderedSectionOptions, sectionManagementRows, sectionFields, editSection, beginAddSection,
+    orderedSectionOptions, sectionLabel, sectionManagementRows, sectionFields, editSection, beginAddSection,
     saveSection, loadSectionLabels, resetSection } = useOrderFormSections({
       activeType, activeTypeRef, mountedRef, rows, setRows, setError, load,
     });
@@ -167,8 +167,8 @@ export function useOrderFormFieldsPanelController({
       value: row.field_key,
       fieldKey: row.field_key,
       label: row.label.trim() || row.field_key,
-      context: orderedSectionOptions.find(({ value }) => value === (row.section ?? "EXTRA"))?.label ?? "其他补充信息",
-    }))), [rows, editingField?.field_key, orderedSectionOptions]);
+      context: sectionLabel(row.section),
+    }))), [rows, editingField?.field_key, sectionLabel]);
 
   const { toggleRequired, pendingIds, invalidate: invalidateToggle } = useOrderFormFieldToggle(activeType, load, setError);
 
@@ -221,7 +221,7 @@ export function useOrderFormFieldsPanelController({
     editingId !== null ? `edit-${editingId}` : createOpen ? "create" : null, saving || rowsLoading, editorRef);
   const columns = buildOrderFormFieldColumns({
     triggerId,
-    orderedSectionOptions, pendingIds, toggleRequired, activeType, conditionFor,
+    sectionLabel, pendingIds, toggleRequired, activeType, conditionFor,
     rowsReady, isRowsReady: () => rowsReadyRef.current,
     gameTypeNames, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames,
     load, startEditing,

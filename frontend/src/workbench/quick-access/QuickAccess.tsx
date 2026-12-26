@@ -1,5 +1,9 @@
 import { ShortcutIcon } from "./ShortcutIcon";
 import { lazyForm } from "../../shared/ui/LazyForm";
+import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
+import { AiAcquisitionPage, ArtworkPage, WeiboPublisherPage } from "./shortcutPages";
+import { prefetchOnIntent } from "@/app/pagePrefetch";
+import { useShortcutWarmup } from "./useShortcutWarmup";
 import { useState } from "react";
 import type { BusinessOrderType } from "../../shared/api/types/orders";
 import type { BusinessCenterEntryTab } from "../../business/businessCenter";
@@ -7,29 +11,43 @@ import { shortcutGroups } from "../preferences/workbenchLayout";
 import { useSession } from "../../shared/state/session";
 import { EntryCard, EntryRow } from "../../shared/ui";
 
+function opening({ onClose }: { onClose: () => void }) {
+  return <FeatureModal presentation="notice" open title="正在打开表单…" footer={null} onCancel={onClose}>
+    <div role="status" className="quick-opening">正在加载…</div>
+  </FeatureModal>;
+}
+
 const AiFinderModal = lazyForm(() => import("./ai_finder/AiFinderModal")
-  .then(({ AiFinderModal }) => AiFinderModal));
+  .then(({ AiFinderModal }) => AiFinderModal), opening);
 
 const DepositQuickRegister = lazyForm(() => import("../../finance/deposits/DepositQuickRegister")
-  .then(({ DepositQuickRegister }) => DepositQuickRegister));
+  .then(({ DepositQuickRegister }) => DepositQuickRegister), opening);
 
 const StudioQuickRegister = lazyForm(() => import("../../finance/studio/StudioQuickRegister")
-  .then(({ StudioQuickRegister }) => StudioQuickRegister));
+  .then(({ StudioQuickRegister }) => StudioQuickRegister), opening);
 
 const CreateBusinessModal = lazyForm(() => import("../../business/shared/order-create/CreateBusinessModal")
-  .then(({ CreateBusinessModal }) => CreateBusinessModal));
+  .then(({ CreateBusinessModal }) => CreateBusinessModal), opening);
 
-export function QuickAccess({ onNavigate, onWorkbenchNavigate, onCreated, hidden = [], mobile = false }: {
+const shortcuts = {
+  HS: CreateBusinessModal, TH: CreateBusinessModal, DG: CreateBusinessModal,
+  studio: StudioQuickRegister, deposit: DepositQuickRegister, finder: AiFinderModal,
+  acquisition: AiAcquisitionPage, artwork: ArtworkPage, describe: ArtworkPage, weibo: WeiboPublisherPage,
+};
+
+export function QuickAccess({ active = true, onNavigate, onWorkbenchNavigate, onCreated, hidden = [], mobile = false }: {
+  active?: boolean;
   hidden?: string[];
   mobile?: boolean;
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
   onCreated?: () => void | Promise<void>;
   onWorkbenchNavigate?: (path: string) => void;
 }) {
-  const { can } = useSession();
+  const { can, dataOwnerKey } = useSession();
   const groups = shortcutGroups(can, mobile)
     .map(group => ({ ...group, items: group.items.filter(item => !hidden.includes(item.id)) }))
     .filter(group => group.items.length);
+  useShortcutWarmup(active ? groups.flatMap(group => group.items.map(item => item.id)).join(",") : "", dataOwnerKey, shortcuts);
   const [createOpen, setCreateOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const [depositOpen, setDepositOpen] = useState(false);
@@ -41,7 +59,10 @@ export function QuickAccess({ onNavigate, onWorkbenchNavigate, onCreated, hidden
   };
 
   const actions = {
-    sell: () => onNavigate?.("business", "inventory"),
+    sell: () => {
+      prefetchOnIntent("business", can);
+      onNavigate?.("business", "inventory");
+    },
     HS: () => openCreate("HS"),
     TH: () => openCreate("TH"),
     DG: () => openCreate("DG"),

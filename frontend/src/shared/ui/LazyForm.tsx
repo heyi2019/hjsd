@@ -1,14 +1,23 @@
-import { lazy, Suspense, useState, type ComponentType } from "react";
-import { isModuleLoadError, loadPageModule } from "../reload/moduleRecovery";
+import { lazy, Suspense, useState, type ReactNode, type ComponentType } from "react";
+import { isModuleLoadError, loadPageModule, sharedLoader } from "../reload/moduleRecovery";
 
 // 在表单内部隔离下载失败。每次重试重新创建 lazy 实例，避免复用失败的 Promise。
 export function lazyForm<P extends { onClose: () => void }>(
   load: () => Promise<ComponentType<P>>,
+  opening?: (props: P) => ReactNode,
 ) {
-  return function LazyForm(props: P) {
+  // 只缓存组件定义；每次打开仍创建独立的表单、草稿和请求会话。
+  let loaded: ComponentType<P> | undefined;
+  const shared = sharedLoader(async () => (loaded = await load()));
+  function LazyForm(props: P) {
+    const [Immediate] = useState(() => loaded);
+    if (Immediate) return <Immediate {...props} />;
+    return <Pending {...props} />;
+  }
+  function Pending(props: P) {
     const createForm = () => lazy(async () => {
       try {
-        const Loaded = await loadPageModule(load);
+        const Loaded = await loadPageModule(shared);
         return { default: ({ values }: { values: P }) => <Loaded {...values} /> };
       } catch (error) {
         if (!(error instanceof Error) || !isModuleLoadError(error)) throw error;
@@ -26,9 +35,10 @@ export function lazyForm<P extends { onClose: () => void }>(
       );
     }
     return (
-      <Suspense fallback={<div role="status">正在打开表单…<button type="button" onClick={props.onClose}>取消</button></div>}>
+      <Suspense fallback={opening?.(props) ?? <div role="status">正在打开表单…<button type="button" onClick={props.onClose}>取消</button></div>}>
         <Form values={props} />
       </Suspense>
     );
-  };
+  }
+  return Object.assign(LazyForm, { preload: () => shared().then(() => undefined, () => undefined) });
 }

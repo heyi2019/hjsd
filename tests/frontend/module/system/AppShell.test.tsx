@@ -369,19 +369,18 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     }
   });
 
-  it("进入工作台首屏后，建单资料等到点击建单时再加载", async () => {
+  it("工作台空闲时预取建单配置，点击建单时读取最新启用账户", async () => {
     await renderShell({ user: "admin", initialPath: "/customers" });
     await screen.findByRole("tab", { name: "客户档案" }, { timeout: 15_000 });
     expect(document.querySelector(".workbench-page")).toBeNull();
     await ui.click(within(screen.getByRole("navigation", { name: "主导航" })).getByRole("button", { name: "工作台" }));
     expect(await screen.findByRole("heading", { name: /^(凌晨好|上午好|中午好|下午好|晚上好)，.+$/ })).toBeVisible();
     await waitFor(() => expect(workbenchApi.summary).toHaveBeenCalled());
-    expect(poolsApi.list).not.toHaveBeenCalled();
-    // 库存消息会独立读取游戏名称；建单字段配置才应等到表单打开。
-    expect(vi.mocked(orderFormFieldsApi.list).mock.calls.some(([scope]) => scope === "HS")).toBe(false);
+    await waitFor(() => expect(orderFormFieldsApi.list).toHaveBeenCalledWith("HS", true), { timeout: 10000 });
+    expect(poolsApi.list).not.toHaveBeenCalledWith({ activeOnly: true });
     await ui.click(screen.getByRole("button", { name: /自营·回收/ }));
     expect(await screen.findByText("新建回收订单", {}, { timeout: 15_000 })).toBeVisible();
-    await waitFor(() => expect(poolsApi.list).toHaveBeenCalled());
+    await waitFor(() => expect(poolsApi.list).toHaveBeenCalledWith({ activeOnly: true }));
     await waitFor(() => expect(vi.mocked(orderFormFieldsApi.list).mock.calls.some(([scope]) => scope === "HS")).toBe(true));
   });
 

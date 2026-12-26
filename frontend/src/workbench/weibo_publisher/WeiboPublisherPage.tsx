@@ -85,8 +85,6 @@ function Publisher() {
     : item.key === "capture" ? ["weibo.collect", "weibo.edit", "weibo.publish", "weibo.settings"].some(code => can(code)) : true);
   const active = tabs.some(tab => tab.key === section) ? section : tabs[0].key;
 
-  if (loading && !state) return <Spin />;
-
   return <section className="ui-stack weibo-publisher" aria-label="微博铺货">
     <div className="weibo-publisher__bar">
       <ToolPageHeader title="微博铺货" parent="/workbench" parentLabel="工作台" />
@@ -111,6 +109,7 @@ function Publisher() {
       refreshPending={loading}
       error={error}
     />}
-    {!state && <Alert type="warning" showIcon message="工作台状态尚未加载，请重试。" />}
+    {loading && !state && <Spin aria-label="正在加载微博铺货" />}
+    {!state && !loading && <Alert type="warning" showIcon message="工作台状态尚未加载，请重试。" />}
   </section>;
 }

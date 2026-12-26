@@ -106,7 +106,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
         title={`${greeting}，${displayName?.trim() || username}`} actions={
         <WorkbenchLayoutEditor key={layoutKey} mobile={mobile} layout={layout} onSave={saveLayout} />
       } />
-      <QuickAccess hidden={layout.hidden} mobile={mobile} onNavigate={onNavigate} onWorkbenchNavigate={onWorkbenchNavigate} onCreated={() => void loadSummary()} />
+      <QuickAccess active={active} hidden={layout.hidden} mobile={mobile} onNavigate={onNavigate} onWorkbenchNavigate={onWorkbenchNavigate} onCreated={() => void loadSummary()} />
 
       <div className="workbench-summary">
         {mobile && messages}

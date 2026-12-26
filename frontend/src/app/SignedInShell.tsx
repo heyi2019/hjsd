@@ -27,9 +27,7 @@ import { useAppRoute } from "./useAppRoute";
 import { VersionUpdateNotice } from "./version_update/VersionUpdateNotice";
 import { themeOptions } from "./themeOptions";
 
-const AiAcquisitionPage = lazyPage(() => import("../customers/wechat/AiAcquisitionPage").then(module => ({ default: module.AiAcquisitionPage })));
-const ArtworkPage = lazyPage(() => import("../workbench/artwork/ArtworkPage").then(module => ({ default: module.ArtworkPage })));
-const WeiboPublisherPage = lazyPage(() => import("../workbench/weibo_publisher/WeiboPublisherPage").then(module => ({ default: module.WeiboPublisherPage })));
+import { AiAcquisitionPage, ArtworkPage, WeiboPublisherPage } from "../workbench/quick-access/shortcutPages";
 const UserCenterPage = lazyPage(() => import("../settings/auth/UserCenterPage").then(({ UserCenterPage }) => ({ default: UserCenterPage })));
 
 import { lazyPage } from "../shared/reload/moduleRecovery";

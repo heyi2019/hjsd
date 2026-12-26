@@ -117,7 +117,7 @@ describe("QuickAccess 快捷入口", () => {
     vi.mocked(aiFinderApi.search).mockResolvedValueOnce({ filters, items: [], scanned: 0, matched: 0, ai_parsed: true, notice: null }).mockRejectedValueOnce(new Error("网络错误"));
     renderLight(<QuickAccess />, { user: "employee" });
     fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", { name: /AI 找号/ });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.type(within(dialog).getByPlaceholderText("例如：王者荣耀 安卓QQ 3000以内 皮肤多"), "王者");
     await ui.click(within(dialog).getByRole("button", { name: "开始找号" }));
@@ -135,7 +135,7 @@ describe("QuickAccess 快捷入口", () => {
     vi.mocked(aiFinderApi.search).mockResolvedValue({ filters: initial, items: [], scanned: 0, matched: 0, ai_parsed: true, notice: null });
     renderLight(<QuickAccess />, { user: "employee" });
     fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", { name: /AI 找号/ });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.type(within(dialog).getByPlaceholderText("例如：王者荣耀 安卓QQ 3000以内 皮肤多"), "王者猴子");
     await ui.click(within(dialog).getByRole("button", { name: "开始找号" }));
@@ -159,7 +159,7 @@ describe("QuickAccess 快捷入口", () => {
     });
     renderLight(<QuickAccess />, { user: "employee" });
     fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", { name: /AI 找号/ });
     const input = within(dialog).getByPlaceholderText("例如：王者荣耀 安卓QQ 3000以内 皮肤多");
     expect(within(dialog).getByRole("button", { name: "开始找号" })).toBeDisabled();
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
@@ -186,7 +186,7 @@ describe("QuickAccess 快捷入口", () => {
     });
     renderLight(<QuickAccess />, { user: "employee" });
     fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
-    const dialog = within(await screen.findByRole("dialog"));
+    const dialog = within(await screen.findByRole("dialog", { name: /AI 找号/ }));
     fireEvent.change(dialog.getByRole("textbox"), { target: { value: "王者小乔和天鹅之梦" } });
     fireEvent.click(dialog.getByRole("button", { name: "开始找号" }));
     await dialog.findByText(/同条件最低价/);
@@ -214,7 +214,7 @@ describe("QuickAccess 快捷入口", () => {
     vi.mocked(aiFinderApi.search).mockResolvedValueOnce({ ...response, items: items.slice(0, 3) }).mockResolvedValueOnce(response);
     renderLight(<QuickAccess />, { user: "employee" });
     fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
-    const dialog = within(await screen.findByRole("dialog"));
+    const dialog = within(await screen.findByRole("dialog", { name: /AI 找号/ }));
     fireEvent.change(dialog.getByRole("textbox"), { target: { value: "王者必须小乔，最好天鹅之梦，最好有500个皮肤" } });
     fireEvent.click(dialog.getByRole("button", { name: "开始找号" }));
     expect(await dialog.findByText(/已放宽偏好：天鹅之梦$/)).toBeInTheDocument();
@@ -232,7 +232,7 @@ describe("QuickAccess 快捷入口", () => {
     });
     renderLight(<QuickAccess />, { user: "employee" });
     fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", { name: /AI 找号/ });
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     await ui.type(within(dialog).getByPlaceholderText("例如：王者荣耀 安卓QQ 3000以内 皮肤多"), "王者皮肤多 全英雄");
     await ui.click(within(dialog).getByRole("button", { name: "开始找号" }));
@@ -275,7 +275,7 @@ describe("QuickAccess 快捷入口", () => {
     });
     renderLight(<QuickAccess mobile />, { user: "employee" });
     fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
-    const dialog = within(await screen.findByRole("dialog"));
+    const dialog = within(await screen.findByRole("dialog", { name: /AI 找号/ }));
     fireEvent.change(dialog.getByPlaceholderText("例如：王者荣耀 安卓QQ 3000以内 皮肤多"), { target: { value: "全皮" } });
     fireEvent.click(dialog.getByRole("button", { name: "开始找号" }));
     fireEvent.click(await dialog.findByRole("button", { name: "查看详情（不用跳站）" }));
@@ -296,7 +296,7 @@ describe("QuickAccess 快捷入口", () => {
 
     renderLight(<QuickAccess />, { user: "employee" });
     fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", { name: /AI 找号/ });
     const input = within(dialog).getByPlaceholderText("例如：王者荣耀 安卓QQ 3000以内 皮肤多");
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
 

@@ -101,6 +101,8 @@ def create_order_form_field(
             "字段键必须为小写字母开头，仅含小写字母、数字与下划线",
             details={"field": "field_key", "value": field_key},
         )
+    if code == "LEAD" and key in {"followup_user_id", "next_followup_date"}:
+        raise Validation("该字段键已用于系统跟进字段，请更换字段键", details={"field_key": key})
     if key in REQUIRED_CORE_FIELDS.get(code, ()):
         raise Validation("系统必填字段由系统维护，不能重复创建", details={"field_key": key})
     if not isinstance(label, str) or not label.strip():

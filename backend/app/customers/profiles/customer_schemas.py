@@ -67,6 +67,7 @@ class CustomerOptionOut(BaseModel):
 
 class CustomerPickerOptionOut(CustomerOptionOut):
     contact_hint: str | None = None
+    revision: str | None = None
 
 
 class CustomerOut(BaseModel):
@@ -175,6 +176,8 @@ class CustomerDetailOut(BaseModel):
 
 
 class MergeRequest(RequestModel):
+    expected_source_revision: str = Field(min_length=1, max_length=64)
+    expected_target_revision: str = Field(min_length=1, max_length=64)
     target_customer_id: int
     reason: str = Field(min_length=1, max_length=500)
 

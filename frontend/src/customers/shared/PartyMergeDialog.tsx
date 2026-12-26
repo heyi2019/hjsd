@@ -7,6 +7,19 @@ import type { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import type { Permission } from "@/shared/state/session";
 import { BusinessRegistrationModal, BusinessRegistrationSection, CompactActions, ErrorBanner, InlineError, PermissionButton } from "@/shared/ui";
 
+type MergeChoice = { value: number; label: string; revision?: string; contactHint?: string | null };
+
+/** 固定选中当时看到的版本，继续搜索或刷新候选都不能替换这份确认。 */
+export function reviewedChoice(value: MergeChoice, option: { row: { revision?: string; contact_hint?: string | null } }) {
+  return { ...value, revision: option.row.revision, contactHint: option.row.contact_hint };
+}
+
+export function mergeSelection(sourceRevision: string | undefined, value: unknown) {
+  const target = value as MergeChoice;
+  if (!sourceRevision || !target?.revision) throw new Error("档案资料不完整，请刷新后重新核对。");
+  return { id: target.value, versions: { expected_source_revision: sourceRevision, expected_target_revision: target.revision } };
+}
+
 type Props = {
   title: string;
   sourceSummary?: { number: string; name: string };
@@ -18,17 +31,19 @@ type Props = {
   write: Pick<ReturnType<typeof useAsyncAction>, "pending" | "error" | "isPending">;
   candidates: { error: NormalizedError | null; loading: boolean; retry: () => void };
   onCancel: () => void;
+  onRefresh: () => void;
   onFinish: (values: Record<string, unknown>) => void;
   children: ReactNode;
 };
 
 /** 客户和合作方共用合并弹窗及候选加载提示。业务方提供权限、字段与提交操作。 */
-export function PartyMergeDialog({ title, sourceSummary, scope, permission, open, form, formClassName, write, candidates, onCancel, onFinish, children }: Props) {
+export function PartyMergeDialog({ title, sourceSummary, scope, permission, open, form, formClassName, write, candidates, onCancel, onRefresh, onFinish, children }: Props) {
   const mobile = useH5Viewport();
   const formId = useId();
+  const stale = write.error?.code === "VERSION_CONFLICT";
   const actions = <CompactActions divider={!mobile} cancelDisabled={write.pending}>
     <PermissionButton permission={permission} type="primary" danger className={mobile ? "h5-form-submit" : undefined}
-      htmlType="submit" form={formId} loading={write.pending}>
+      htmlType="submit" form={formId} loading={write.pending} disabled={stale}>
       确认合并
     </PermissionButton>
   </CompactActions>;
@@ -43,6 +58,7 @@ export function PartyMergeDialog({ title, sourceSummary, scope, permission, open
     formProps={{ id: formId, form, scope, disabled: write.pending, colon: false, className: formClassName, onFinish }}
     renderContent={content => <>
       <InlineError error={write.error} />
+      {stale && <PermissionButton permission={permission} onClick={onRefresh}>刷新档案并重新核对</PermissionButton>}
       <ErrorBanner error={candidates.error} retrying={candidates.loading} onRetry={candidates.retry} />
       {!mobile && sourceSummary && <div className="registration-design-summary">
         <div><span>来源编号</span><strong>{sourceSummary.number}</strong></div>

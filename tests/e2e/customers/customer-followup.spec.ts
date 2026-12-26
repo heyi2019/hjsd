@@ -1,8 +1,9 @@
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { installUiMock, uiContacts } from "../support/ui-mock";
+import { fillOrderAccount } from "../support/order-account";
 import { fundingAccount } from "../support/funding-account";
 import { defaultWorkspace } from "../support/default-workspace";
-import { api, workflow } from "../support/modal-workflows";
+import { api, button, workflow } from "../support/modal-workflows";
 import workspace from "../../fixtures/shared/ui/workspace.json";
 
 test.beforeEach(installUiMock);
@@ -69,6 +70,7 @@ for (const width of [1440]) {
     });
     await page.route(`**/api/leads/${lead.id}/claim`, route => {
       expect(route.request().method()).toBe("POST");
+      expect(route.request().postDataJSON()).toEqual({ expected_revision: "r1" });
       claims++;
       return route.fulfill({ json: { ...lead, followup_user_id: 1 } });
     });
@@ -128,6 +130,154 @@ async function signInWithPermissions({ page, request }: { page: Page; request: A
   await page.addInitScript(() => localStorage.setItem("hj.dev-user", "operator"));
   await page.route("**/api/**", route => route.continue({ headers: { ...route.request().headers(), ...headers } }));
   return headers;
+}
+
+for (const width of [1440, 390]) {
+  test.describe(`客户资料复核 ${width}`, () => {
+    test.use({ viewport: { width, height: 844 }, hasTouch: width === 390, isMobile: width === 390 });
+
+    test("建单命中拉黑同名合作方可明确另建，原档不复用", async ({ page, request }, info) => {
+      const { call, tag, btn, dialog, mobile } = workflow(page, request, info);
+      const name = tag + "同行";
+      const source = tag + "渠道";
+      const game = tag + "游戏";
+      const old = await call("/counterparties", { type: "PEER", display_name: name, source: "E2E" });
+      await call(`/counterparties/${old.id}/status?active=false`, undefined, "PATCH");
+      await call("/option-sets/SUPPLIER_SOURCE/items", { label: source });
+      await call("/game-types", { name: game, channel_regions: [{ label: "测试区" }] });
+      await page.goto("/");
+      await btn(/^提号/);
+      await fillOrderAccount(page, dialog, game, tag + "建单", mobile ? "tap" : "click");
+      await dialog.locator(".ant-select:has(#channel_region) .ant-select-selector").click();
+      await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "测试区" }).click();
+      const search = dialog.locator("#counterparty_id");
+      await search.click();
+      await search.fill(name);
+      await page.getByRole("button", { name: "新建合作方：" + name }).click();
+      await dialog.getByRole("combobox", { name: "合作方来源" }).click();
+      await page.getByTitle(source, { exact: true }).click();
+      await dialog.locator("#th_purchase_amount").fill("100");
+      await dialog.locator(".ant-select:has(#payment_pool_id) .ant-select-selector").click();
+      await page.locator("#payment_pool_id_list [role=option]").first().click();
+      const submit = async () => {
+        await expect(button(dialog, /创建订单$/)).not.toHaveClass(/\bant-btn-loading\b/);
+        const [response] = await Promise.all([
+          page.waitForResponse(r => r.url().endsWith("/api/orders") && r.request().method() === "POST"),
+          btn(/创建订单$/, dialog),
+        ]);
+        return response;
+      };
+      expect((await submit()).status()).toBe(409);
+      await expect(dialog.getByRole("radio", { name: new RegExp("使用档案 " + old.counterparty_no) })).toBeDisabled();
+      await dialog.getByRole("radio", { name: "另建同名档案" }).check();
+      const created = await submit();
+      expect(created.status(), await created.text()).toBe(201);
+      const found = await call("/counterparties/options?type=PEER&exact=true&keyword=" + encodeURIComponent(name));
+      expect(found).toHaveLength(1);
+      expect(found[0].id).not.toBe(old.id);
+      const detail = await call("/counterparties/" + found[0].id);
+      expect(detail.orders[0].order_no).toBe((await created.json()).order_no);
+      expect((await call("/counterparties/" + old.id)).orders).toHaveLength(0);
+    });
+
+    test("已转单后取消保留原单标记并排除新转单候选", async ({ page, request }, info) => {
+      const { call, tag, go, mobile } = workflow(page, request, info);
+      const customer = (await call("/customers", { display_name: tag + "卖家" })).customer;
+      const order = await call("/orders", {
+        order_type: "HS", trade_date: "2026-10-17",
+        customer_roles: [{ customer_id: customer.id, role: "SELLER" }],
+        account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: tag, game_type: "王者荣耀" },
+        form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
+      });
+      const create = (target: string) => call("/leads", { customer_id: customer.id, request_type: "FIND_ACCOUNT", target });
+      const other = await create(tag + "待转单");
+      const lead = await create(tag + "历史转单");
+      await call(`/leads/${lead.id}/convert`, { order_no: order.order_no, expected_revision: lead.revision, operator_user_ids: [1] });
+      await call(`/orders/${order.id}/cancel`, { reason: "客户撤回" });
+      const options = await call(`/leads/${other.id}/order-options?keyword=${order.order_no}`);
+      expect(options).not.toContain(order.order_no);
+      await go(mobile ? `customers/leads/${lead.id}` : "customers?tab=leads");
+      if (!mobile) await page.getByRole("row").filter({ hasText: lead.lead_no }).getByRole("button", { name: "展开行" }).click();
+      await expect(page.getByText(order.order_no, { exact: true }).first()).toBeVisible();
+      await expect(page.getByText("已取消", { exact: true }).first()).toBeVisible();
+    });
+
+    test("未分配需求换客户后拒绝旧认领并刷新列表", async ({ page, request }, info) => {
+      const { call, tag, click } = workflow(page, request, info);
+      await signInWithPermissions({ page, request }, info, ["lead.read", "lead.update", "customer.read"]);
+      const old = (await call("/customers", { display_name: tag + "甲客户" })).customer;
+      const next = (await call("/customers", { display_name: tag + "乙客户" })).customer;
+      const lead = await call("/leads", { customer_id: old.id, request_type: "FIND_ACCOUNT", target: tag + "初始目标" });
+      await page.goto("/#/customers?tab=leads");
+      // 等筛选结果实际到达后再由另一人换客户，避免把切换视图前的行当作已加载的待办。
+      const [listed] = await Promise.all([
+        page.waitForResponse(res => {
+          const url = new URL(res.url());
+          return url.pathname === "/api/leads/page" && url.searchParams.get("todo") === "UNASSIGNED";
+        }),
+        click(page.getByText("未分配待跟进", { exact: true })),
+      ]);
+      expect((await listed.json()).items).toContainEqual(expect.objectContaining({ id: lead.id, revision: lead.revision }));
+      const row = page.locator(width === 390 ? ".h5-party-row" : "tr").filter({ hasText: lead.lead_no }).first();
+      await expect(row).toContainText(old.display_name);
+      const claim = row.getByRole("button", { name: "我来跟进" });
+      await expect(claim).toBeEnabled();
+      await call("/leads/" + lead.id, { customer_id: next.id, expected_revision: lead.revision, target: tag + "新目标" }, "PATCH");
+      await expect(row).toContainText(old.display_name);
+      const submitted = page.waitForResponse(res => res.url().endsWith(`/leads/${lead.id}/claim`));
+      await click(claim);
+      const reply = await submitted;
+      expect(reply.request().postDataJSON()).toEqual({ expected_revision: lead.revision });
+      expect(reply.status()).toBe(409);
+      await expect(row).toContainText(next.display_name);
+      expect((await call("/leads/" + lead.id)).followup_user_id).toBeNull();
+    });
+
+    for (const partner of [false, true]) {
+      test(`${partner ? "合作方" : "客户"}合并拒绝已变更的目标资料`, async ({ page, request }, info) => {
+        const { mobile, tag, btn, dialog, tab, choose, call, go, click } = workflow(page, request, info);
+        const path = partner ? "/counterparties" : "/customers";
+        const create = async (display_name: string) => {
+          const data = await call(path, { display_name, phone: "13100001234", ...(partner ? { type: "PEER", source: "E2E" } : {}) });
+          return partner ? data : data.customer;
+        };
+        const target = await create(tag + "原目标");
+        const source = await create(tag + "来源");
+        await go("customers");
+        if (partner) await tab(/^合作方/);
+        if (mobile) {
+          await btn(new RegExp(source.display_name));
+          await btn("操作");
+          await click(page.getByRole("menuitem", { name: "合并", exact: true }));
+        } else {
+          const row = page.locator("tr").filter({ hasText: source.display_name }).first();
+          if (partner) await btn("合并", row);
+          else {
+            await btn("更多客户操作", row);
+            await click(button(page.locator(".ant-popover:visible"), "合并"));
+          }
+        }
+        await choose(target.display_name);
+        await dialog.getByLabel("合并原因").fill("核对手机号一致");
+        await call(path + "/" + target.id, { expected_revision: target.revision, display_name: tag + "另一人", phone: "13100005678" }, "PATCH");
+        await expect(dialog.getByRole("status")).toContainText(target.display_name);
+        const submitted = page.waitForResponse(res => res.url().endsWith(path + "/" + source.id + "/merge"));
+        await btn("确认合并", dialog);
+        const reply = await submitted;
+        expect(reply.request().postDataJSON()).toMatchObject({
+          expected_source_revision: source.revision, expected_target_revision: target.revision,
+        });
+        expect(reply.status()).toBe(409);
+        await expect(dialog.getByText(/目标.*资料已变化/)).toBeVisible();
+        const confirm = button(dialog, /确认合并$/);
+        await expect(confirm).toBeDisabled();
+        await expect(confirm).not.toHaveClass(/\bant-btn-loading\b/);
+        await btn("刷新档案并重新核对", dialog);
+        await expect(dialog).toBeHidden();
+        expect((await call(path + "/" + source.id)).status).toBe("ACTIVE");
+      });
+    }
+  });
 }
 
 test("手机无权查看数字详情时可通过底部导航返回工作台", async ({ page, request }, info) => {
@@ -243,6 +393,7 @@ for (const width of [1440, 390]) {
         await expect(modal.getByLabel("手机号", { exact: true })).toHaveValue(source.phone);
       };
       await edit(first);
+      await expect(modal).toHaveCSS("opacity", "1");
       await modal.locator(".ant-modal-close").click();
       await expect(modal).toBeHidden();
       if (mobile && !customer) await page.getByRole("button", { name: "返回合作方列表" }).click();

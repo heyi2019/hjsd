@@ -204,8 +204,10 @@ class TestCounterpartyGuards:
         )
         assert hints.status_code == 200, hints.text
         assert hints.json() == [
-            {**match.json()[0], "contact_hint": "微信 ····1234"},
-            {**match.json()[1], "contact_hint": None},
+            {**match.json()[0], "contact_hint": "微信 ····1234",
+             "revision": seeded_client.get(f"{COUNTERPARTIES}/{exact.id}", headers=headers).json()["revision"]},
+            {**match.json()[1], "contact_hint": None,
+             "revision": seeded_client.get(f"{COUNTERPARTIES}/{same_name.id}", headers=headers).json()["revision"]},
         ]
         literal = seeded_client.get(f"{COUNTERPARTIES}/options", params={"type": "PLATFORM", "keyword": "%"}, headers=headers)
         assert literal.json() == []
@@ -348,12 +350,12 @@ class TestPartiesApi:
         assert response.status_code == 200, response.text
         assert response.json()["status"] == CustomerStatus.DISABLED.value
 
-    def test_merge_customer_endpoint(self, seeded_client, seeded_db, headers):
+    def test_merge_customer_endpoint(self, seeded_client, seeded_db, headers, merge_payload):
         source = _customer(seeded_db, "源")
         target = _customer(seeded_db, "目标")
         response = seeded_client.post(
             f"{CUSTOMERS}/{source.id}/merge",
-            json={"target_customer_id": target.id, "reason": "同一微信"},
+            json=merge_payload(source.id, target.id, "同一微信"),
             headers=headers,
         )
         assert response.status_code == 200, response.text
@@ -405,7 +407,7 @@ class TestPartiesApi:
 
 
 class TestCounterpartyMerge:
-    def test_merge_preserves_deposits_and_deduplicates_order_roles(self, seeded_client, seeded_db, headers):
+    def test_merge_preserves_deposits_and_deduplicates_order_roles(self, seeded_client, seeded_db, headers, merge_payload):
         from app.domain.foundation import Pool
         from app.domain.trade_models.deposit_rebate import Deposit
         from app.customers.counterparty.counterparties import assert_counterparty_usable
@@ -422,7 +424,7 @@ class TestCounterpartyMerge:
                                   ledger_type=ledger, paid_on=date(2026, 10, 1), created_by="pytest"))
         seeded_db.commit()
         url = f"{COUNTERPARTIES}/{source.id}"
-        payload = {"target_counterparty_id": target.id, "reason": "同一同行重复建档"}
+        payload = merge_payload(source.id, target.id, "同一同行重复建档", counterparty=True)
         result = seeded_client.post(f"{url}/merge", headers=headers, json=payload)
         assert result.status_code == 200, result.text
         assert result.json()["id"] == target.id
@@ -444,13 +446,13 @@ class TestCounterpartyMerge:
         assert seeded_client.patch(f"{url}/status?active=true", headers=headers).status_code in (400, 409, 422)
         assert seeded_client.patch(url, headers=headers, json={"display_name": "误改"}).status_code in (400, 409, 422)
 
-    def test_reject_invalid_merge_targets_and_blank_reason(self, seeded_client, seeded_db, headers):
+    def test_reject_invalid_merge_targets_and_blank_reason(self, seeded_client, seeded_db, headers, merge_payload):
         source, target, other = [create_counterparty(seeded_db, display_name=name, type=kind, actor="pytest")
                                  for name, kind in (("甲", "PEER"), ("乙", "PEER"), ("丙", "SUPPLIER"))]
         seeded_db.commit()
         url = f"{COUNTERPARTIES}/{source.id}/merge"
         def merge(to, reason="重复"):
-            return seeded_client.post(url, headers=headers, json={"target_counterparty_id": to.id, "reason": reason})
+            return seeded_client.post(url, headers=headers, json=merge_payload(source.id, to.id, reason, counterparty=True))
         assert merge(source).status_code in (400, 422)
         assert merge(other).status_code in (400, 422)
         assert merge(target, "  ").status_code == 422

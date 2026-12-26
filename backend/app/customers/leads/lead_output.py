@@ -3,12 +3,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser, PERM_LEAD_CONVERT, PERM_ORDER_READ
 from app.customers.leads.lead_schemas import LeadOperationOperatorOut, LeadOut
-from app.domain.foundation import BusinessOperationOperator
+from app.domain.enums import OrderStatus
+from app.domain.foundation import AuditLog, BusinessOperationOperator
 from app.domain.trade_models.order import Order
 from app.domain.users import User
 from app.domain.parties import Customer, CustomerLead
@@ -17,15 +18,25 @@ from app.shared.scope import owner_scope_filter
 from app.shared.user_identity import actor_display_names
 
 
-def _visible_order_numbers(db: Session, items: Sequence[CustomerLead], user: CurrentUser | None) -> dict[int, str]:
+def _latest_followups(db: Session, items: Sequence[CustomerLead]) -> dict[str, int]:
+    """只记内容也改变需求版本。整页按需求一次取最新跟进编号，兼容同秒多次登记。"""
+    if not items:
+        return {}
+    return dict(db.execute(select(AuditLog.entity_id, func.max(AuditLog.id)).where(
+        AuditLog.entity_type == "lead_followup", AuditLog.action == "LEAD_FOLLOWUP",
+        AuditLog.entity_id.in_([str(item.id) for item in items]),
+    ).group_by(AuditLog.entity_id)).all())
+
+
+def _visible_orders(db: Session, items: Sequence[CustomerLead], user: CurrentUser | None) -> dict[int, tuple[str, bool]]:
     order_ids = {item.converted_order_id for item in items if item.converted_order_id is not None}
     if not order_ids or user is None or not user.has_any((PERM_ORDER_READ, PERM_LEAD_CONVERT)):
         return {}
-    stmt = select(Order.id, Order.order_no).where(Order.id.in_(order_ids))
+    stmt = select(Order.id, Order.order_no, Order.status == OrderStatus.CANCELLED.value).where(Order.id.in_(order_ids))
     scope = owner_scope_filter(Order.owner_id, user, db)
     if scope is not None:
         stmt = stmt.where(scope)
-    return dict(db.execute(stmt).all())
+    return {key: (number, cancelled) for key, number, cancelled in db.execute(stmt)}
 
 
 def _lead_output(
@@ -33,14 +44,18 @@ def _lead_output(
     item: CustomerLead,
     *,
     user: CurrentUser | None = None,
-    order_numbers: dict[int, str] | None = None,
+    visible_orders: dict[int, tuple[str, bool]] | None = None,
     customer_display_name: str | None = None,
     operation_operators: list[BusinessOperationOperator] | None = None,
     followup_names: dict[int, str] | None = None,
     creator_names: dict[str, str] | None = None,
+    latest_followups: dict[str, int] | None = None,
 ) -> LeadOut:
-    if order_numbers is None:
-        order_numbers = _visible_order_numbers(db, [item], user)
+    if latest_followups is None:
+        latest_followups = _latest_followups(db, [item])
+    if visible_orders is None:
+        visible_orders = _visible_orders(db, [item], user)
+    order_no, cancelled = visible_orders.get(item.converted_order_id, (None, None))
     if creator_names is None:
         creator_names = actor_display_names(db, [item.created_by] if item.created_by else [])
     if customer_display_name is None:
@@ -59,7 +74,9 @@ def _lead_output(
         followup_names = {employee.id: employee.display_name} if employee else {}
     output = LeadOut.model_validate({
         **item.__dict__,
-        "converted_order_no": order_numbers.get(item.converted_order_id),
+        "last_followup_id": latest_followups.get(str(item.id)),
+        "converted_order_no": order_no,
+        "converted_order_cancelled": cancelled,
         "followup_user_name": followup_names.get(item.followup_user_id),
         "creator_display_name": creator_names.get(item.created_by, item.created_by),
         "customer_display_name": customer_display_name,
@@ -73,7 +90,8 @@ def _lead_output(
 
 
 def _lead_outputs(db: Session, items: Sequence[CustomerLead], user: CurrentUser) -> list[LeadOut]:
-    order_numbers = _visible_order_numbers(db, items, user)
+    latest_followups = _latest_followups(db, items)
+    visible_orders = _visible_orders(db, items, user)
     creator_names = actor_display_names(db, [item.created_by for item in items if item.created_by])
     employee_ids = {item.followup_user_id for item in items if item.followup_user_id}
     followup_names = dict(db.execute(select(User.id, User.display_name).where(User.id.in_(employee_ids))).all()) if employee_ids else {}
@@ -92,10 +110,11 @@ def _lead_outputs(db: Session, items: Sequence[CustomerLead], user: CurrentUser)
         _lead_output(
             db,
             item,
-            order_numbers=order_numbers,
+            visible_orders=visible_orders,
             customer_display_name=customer_names.get(item.customer_id, ""),
             operation_operators=operators.get(item.lead_no, []),
             creator_names=creator_names,
+            latest_followups=latest_followups,
             followup_names=followup_names,
         )
         for item in items

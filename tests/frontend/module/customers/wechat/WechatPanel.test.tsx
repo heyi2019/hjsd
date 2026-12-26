@@ -294,17 +294,20 @@ it("跟进失败重试复用幂等键，修改草稿后使用新键", async () =
   fireEvent.click(within(panel).getByRole("button", { name: "刷新记录" }));
   await within(panel).findByText("跟进记录暂不可用");
   expect(note).toBeDisabled();
+  vi.mocked(wechatApi.followups).mockResolvedValueOnce({ items: [], total: 1, latest_id: 31,
+    current_status_code: null, current_status_label: null, limit: 50, offset: 0 });
   fireEvent.click(within(panel).getByRole("button", { name: "重新加载跟进记录" }));
   await waitFor(() => expect(note).toBeEnabled());
   expect(note).toHaveValue("约好明天回复");
   fireEvent.click(submit);
   await waitFor(() => expect(wechatApi.createFollowup).toHaveBeenCalledTimes(2));
   const key = vi.mocked(wechatApi.createFollowup).mock.calls[0][2];
-  expect(vi.mocked(wechatApi.createFollowup).mock.calls[1][2]).toBe(key);
+  expect(vi.mocked(wechatApi.createFollowup).mock.calls[1]).toEqual(vi.mocked(wechatApi.createFollowup).mock.calls[0]);
   fireEvent.change(note, { target: { value: "改为下周回复" } });
   fireEvent.click(submit);
   await waitFor(() => expect(wechatApi.createFollowup).toHaveBeenCalledTimes(3));
   expect(vi.mocked(wechatApi.createFollowup).mock.calls[2][2]).not.toBe(key);
+  expect(vi.mocked(wechatApi.createFollowup).mock.calls[2][1].expected_latest_id).toBe(31);
 });
 
 it("跟进提交中防止重复写入和关闭当前对话", async () => {

@@ -57,8 +57,8 @@ describe("CustomersPage：行内动作", () => {
   ] as unknown as import("@/shared/api/types/forms").OrderFormField[];
 
   const customers = [
-    { id: 1, customer_no: "CUS-0001", display_name: "张三", contact_name: "张", phone: "138", wechat: "z", qq: "1", status: "ACTIVE", note: "老客户", extra_values: { credit_level: "优质" } },
-    { id: 2, customer_no: "CUS-0002", display_name: "李四", contact_name: "李", phone: "139", wechat: "", qq: "2", status: "ACTIVE", note: "", extra_values: {} },
+    { id: 1, revision: "source", customer_no: "CUS-0001", display_name: "张三", contact_name: "张", phone: "138", wechat: "z", qq: "1", status: "ACTIVE", note: "老客户", extra_values: { credit_level: "优质" } },
+    { id: 2, revision: "target", customer_no: "CUS-0002", display_name: "李四", contact_name: "李", phone: "139", wechat: "", qq: "2", status: "ACTIVE", note: "", extra_values: {} },
     { id: 3, customer_no: "CUS-0003", display_name: "王五", contact_name: "", phone: "", wechat: "", qq: "", status: "DISABLED", note: "", extra_values: {} },
   ];
   const counterparties = [
@@ -388,7 +388,7 @@ describe("CustomersPage：行内动作", () => {
       await ui.type(within(modal).getByLabelText("合并原因"), "重复建档");
       await ui.click(within(modal).getByRole("button", { name: /确认合并/ }));
       try {
-        await waitFor(() => expect(customersApi.merge).toHaveBeenCalledWith(1, 2, "重复建档"));
+        await waitFor(() => expect(customersApi.merge).toHaveBeenCalledWith(1, 2, "重复建档", { expected_source_revision: "source", expected_target_revision: "target" }));
         expect(within(modal).getByLabelText("合并原因")).toBeDisabled();
         expect(within(modal).getByRole("button", { name: "取消" })).toBeDisabled();
         expect(modal.querySelector(".ant-modal-close")).toBeNull();

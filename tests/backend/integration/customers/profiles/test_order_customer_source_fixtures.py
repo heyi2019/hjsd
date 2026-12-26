@@ -123,6 +123,60 @@ def test_recovery_uses_exact_selected_customer_without_overwriting_profile(seede
     assert selected.phone == "13900000000"
 
 
+@pytest.mark.parametrize("kind", ["customer", "counterparty"])
+@pytest.mark.parametrize("other_active", [False, True])
+def test_order_disabled_name_needs_choice_before_creating_another_profile(
+    seeded_client, seeded_db, headers, kind, other_active,
+):
+    """唯一同名或手机唯一命中已拉黑档案时，须先核对，另建后只关联新档。"""
+    from app.core.database import get_db
+    from app.customers.counterparty.counterparties import set_counterparty_status
+    from app.customers.profiles.customer_ops.writes import set_customer_status
+    from app.domain.parties import OrderCustomerRole, OrderCounterpartyRole
+
+    fields = {"display_name": "同名旧档", "phone": "13800000001"}
+    if kind == "customer":
+        old = create_customer(seeded_db, **fields, actor="pytest")
+        set_customer_status(seeded_db, old.id, "DISABLED", actor="pytest")
+        if other_active:
+            create_customer(seeded_db, display_name=fields["display_name"], actor="pytest")
+        model, link = Customer, OrderCustomerRole
+        payload, draft = _base_payload("DG"), {**fields, "role": "CONSIGNOR"}
+    else:
+        old = create_counterparty(seeded_db, **fields, type="PEER", actor="pytest")
+        set_counterparty_status(seeded_db, old.id, False, actor="pytest")
+        if other_active:
+            create_counterparty(seeded_db, display_name=fields["display_name"], type="PEER", actor="pytest")
+        model, link = Counterparty, OrderCounterpartyRole
+        payload, draft = _base_payload("TH"), {**fields, "type": "PEER", "role": "PEER"}
+    payload[f"{kind}_input"] = draft
+    seeded_db.commit()
+
+    # 与正式接口一致，第一次返回核对提示时回滚事务，同一草稿继续使用原请求键。
+    def request_transaction():
+        with seeded_db.begin_nested():
+            yield seeded_db
+
+    seeded_client.app.dependency_overrides[get_db] = request_transaction
+    key = {**headers, "Idempotency-Key": uuid4().hex}
+    conflict = seeded_client.post("/api/orders", json=payload, headers=key)
+    assert conflict.status_code == 409, conflict.text
+    response = conflict.json()
+    assert response["code"] == "PARTICIPANT_CHOICE_REQUIRED"
+    assert response["details"]["kind"] == kind and response["details"]["allow_new"]
+    assert any(c["id"] == old.id and c["status"] == "DISABLED" for c in response["details"]["candidates"])
+    assert seeded_db.scalar(select(Order.id)) is None
+
+    draft["resolution"] = {"action": "NEW"}
+    saved = seeded_client.post("/api/orders", json=payload, headers=key)
+    assert saved.status_code == 201, saved.text
+    role = seeded_db.scalars(select(link).where(link.order_id == saved.json()["id"])).one()
+    current = seeded_db.get(model, getattr(role, f"{kind}_id"))
+    assert current.id != old.id and current.status == "ACTIVE" and current.phone == fields["phone"]
+    seeded_db.refresh(old)
+    assert old.status == "DISABLED"
+
+
 def test_recovery_selected_customer_supplies_profile_fields_for_required_order_validation(seeded_client, seeded_db, headers):
     from app.domain.trade_models.form_config import OrderFormField
 

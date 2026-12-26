@@ -71,13 +71,13 @@ def _limit_customer_access(user: CurrentUser, action: str, limit: int) -> None:
 
 
 def _customer_output(db: Session, customer: Customer, user: CurrentUser) -> dict:
-    names = actor_display_names(db, [customer.created_by] if customer.created_by else [])
+    row = _customer_rows(db, [customer], user)[0]
     uids = get_customer_wechat_uids(db, [customer.id], user)
-    return {**to_customer_out(customer, creator_names=names), "wechat_uids": uids.get(customer.id, [])}
+    return {**row, "wechat_uids": uids.get(customer.id, [])}
 
 
 def _customer_rows(db: Session, customers, user: CurrentUser) -> list[dict]:
-    activity = get_customer_activity_summary(db, [item.id for item in customers], user=user)
+    activity = get_customer_activity_summary(db, [item.id for item in customers], user=user) if user.has(PERM_CUSTOMER_READ) else {}
     names = actor_display_names(db, [item.created_by for item in customers if item.created_by])
     return [to_customer_out(item, activity_summary=activity.get(item.id), creator_names=names) for item in customers]
 
@@ -143,7 +143,8 @@ def customer_options(
     items = parties_list_customers(db, keyword=None if exact else name or None, exact_name=name if exact else None, status="ACTIVE", user=user, limit=20, sort_desc=True)
     return [
         CustomerPickerOptionOut.model_validate(item).model_copy(
-            update={"contact_hint": party_contact_hint(item.phone, item.wechat, item.qq)}
+            update={"contact_hint": party_contact_hint(item.phone, item.wechat, item.qq),
+                    "revision": CustomerOut.model_validate(to_customer_out(item)).revision}
         ) if include_contact_hint else CustomerPickerOptionOut.model_validate(item)
         for item in items
     ]
@@ -318,6 +319,7 @@ def merge_customer(
         db,
         source_customer_id=customer_id,
         target_customer_id=payload.target_customer_id,
+        expected_revisions=(payload.expected_source_revision, payload.expected_target_revision),
         reason=payload.reason,
         actor=_actor(user),
         user=user,

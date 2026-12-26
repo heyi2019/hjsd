@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.customers.list_profit import list_profits
-from app.customers.leads.lead_schemas import LeadListOut
+from app.customers.leads.lead_schemas import LeadClaim, LeadListOut
 from app.domain.parties import CustomerLead
 from app.domain.trade_models.order import Order
 
@@ -81,7 +81,7 @@ def list_leads_page(
     profits = list_profits(db, links, user)
     today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
     return PageOut(
-        items=[LeadListOut(**row.model_dump(), order_profit=profits.get(row.id),
+        items=[LeadListOut(**row.model_dump(), last_followup_id=row.last_followup_id, order_profit=profits.get(row.id),
                            overdue_days=max(0, (today - row.next_followup_date).days)
                            if row.status == "OPEN" and row.next_followup_date else 0) for row in _lead_outputs(db, items, user)],
         total=summary["total_count"],
@@ -240,5 +240,10 @@ def close_lead(
 
 
 @router.post("/leads/{lead_id}/claim", response_model=LeadOut)
-def claim(lead_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions("lead.read", PERM_LEAD_UPDATE)):
+def claim(lead_id: int, payload: LeadClaim, db: Session = Depends(get_db),
+          user: CurrentUser = require_permissions("lead.read", PERM_LEAD_UPDATE)):
+    lead = parties_get_lead(db, lead_id, user, for_update=True)
+    # 同人重复提交沿用已有认领，其他人抢先认领时沿用原冲突提示。
+    if lead.followup_user_id is None:
+        check_revision(payload.expected_revision, _lead_output(db, lead).revision, "需求资料")
     return _lead_output(db, claim_lead(db, lead_id, user), user=user)

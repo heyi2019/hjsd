@@ -282,6 +282,8 @@ SOURCE_FILES = {
     "frontend/src/customers/leads/LeadDetailFields.tsx": (*CUSTOMER_LIST_SPECS, CUSTOMER_FOLLOWUP_SPEC),
     "frontend/src/customers/counterparty/CounterpartyMergeModal.tsx": (CUSTOMER_FOLLOWUP_SPEC,),
     "frontend/src/customers/profiles/CustomerMergeModal.tsx": (CUSTOMER_FOLLOWUP_SPEC,),
+    "frontend/src/customers/shared/PartyMergeDialog.tsx": (CUSTOMER_FOLLOWUP_SPEC,),
+    "frontend/src/customers/leads/LeadFollowupModal.tsx": (CUSTOMER_FOLLOWUP_SPEC,),
     "frontend/H5/customers/shared/H5PartyList.tsx": (*CUSTOMER_LIST_SPECS, CUSTOMER_FOLLOWUP_SPEC),
     "frontend/H5/customers/leads/H5LeadDetail.tsx": CUSTOMER_LIST_SPECS,
     "frontend/src/workbench/WorkbenchPage.tsx": (*WECHAT_SPECS, QUICK_REGISTER_SPEC),

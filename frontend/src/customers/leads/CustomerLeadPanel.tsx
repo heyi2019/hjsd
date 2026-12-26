@@ -22,7 +22,7 @@ import { CustomerListSearch } from "../shared/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
 import { ListFilterResetButton } from "../../shared/ui/ListFilterResetButton";
-import { Descriptions, Segmented, Form, Input, Space } from "antd";
+import { Alert, Descriptions, Segmented, Form, Input, Space } from "antd";
 import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
 import type { ColumnsType } from "antd/es/table";
 import { useMemo, useState, type ReactNode } from "react";
@@ -36,7 +36,7 @@ import { useListViewColumns } from "../../shared/lib/listColumns";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { useCustomerLeadList } from "./useCustomerLeadList";
-import { LeadOrderConfirmation, LeadOrderField } from "./LeadOrderField";
+import { LeadOrderConfirmation, LeadOrderField, LeadOrderReference } from "./LeadOrderField";
 import { useCustomerLeadActions } from "./useCustomerLeadActions";
 import { LeadRegistrationModal } from "./LeadRegistrationModal";
 
@@ -94,7 +94,8 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
       loading={claim.pending && claimingId === row.id} disabled={loading || claim.pending} onClick={() => void claim.run(async () => {
         setClaimingId(row.id);
         try {
-          await leadsApi.claim(row.id);
+          if (!row.revision) throw new Error("需求资料版本缺失，请刷新后重新核对");
+          await leadsApi.claim(row.id, row.revision);
           appMessage.success("已认领，可在我的待办中查看");
         } finally {
           await load();
@@ -253,7 +254,7 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
               { key: "request_type", label: "需求类型", value: configurableLabel("LEAD_TYPE", row.request_type, REQUEST_TYPE_LABEL) },
               { key: "budget", label: "预算", value: row.budget ? <MoneyText value={row.budget} yuan /> : "—" },
               { key: "status", label: "状态", value: leadStatus(row) },
-              { key: "converted_order_no", label: "关联订单", value: row.converted_order_no },
+              { key: "converted_order_no", label: "关联订单", value: row.converted_order_no && <LeadOrderReference lead={row} /> },
               { key: "target", label: "目标", span: "full" as const, value: row.target },
             ].filter(field => visibleKeys.has(field.key === "converted_order_no" ? "status" : field.key) && field.value)}
           /><LeadFollowupHistory key={detailRevision} id={row.id} /></>,
@@ -326,6 +327,7 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
         id: convertFormId,
         scope: "LEADCONVERT",
         form: convertForm,
+        initialValues: { order_id: convertTarget.converted_order_no ?? undefined },
         onFinish: convertLead,
         onValuesChange: (changes) => {
           if ("order_id" in changes || "convert_customer_id" in changes) { write.clearError(); convertForm.setFieldValue("confirm_cross", false); }
@@ -337,6 +339,8 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
           {employeeBanner}
           <ErrorBanner error={convertCustomerSearch.error} onRetry={convertCustomerSearch.retry} retrying={convertCustomerSearch.loading} />
           <LeadActionSummary lead={convertTarget} />
+          {convertTarget.converted_order_no && convertTarget.converted_order_cancelled &&
+            <Alert type="warning" showIcon message={`原关联订单 ${convertTarget.converted_order_no} 已取消，请选择其他订单。`} />}
           <FieldConfigBoundary scope="LEADCONVERT" state={convertConfig} labels={convertLabels}>
             {registrationForm}
           </FieldConfigBoundary>

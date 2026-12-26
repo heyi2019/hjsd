@@ -1,9 +1,19 @@
 import { useEffect, useState } from "react";
-import { AutoComplete, Checkbox, Form, Typography } from "antd";
+import { AutoComplete, Checkbox, Form, Space, Typography } from "antd";
+import { CopyableValue } from "@/shared/ui/CopyableValue";
+import { StatusTag } from "@/shared/ui/StatusTag";
 import { leadsApi } from "../../shared/api/customers.api";
 import type { Lead } from "../../shared/api/types/customers";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
+
+export function LeadOrderReference({ lead }: { lead: Lead }) {
+  if (!lead.converted_order_no) return null;
+  return <Space size={4} wrap>
+    <CopyableValue inline label="订单编号" value={lead.converted_order_no} />
+    {lead.converted_order_cancelled && <StatusTag status="CANCELLED" label="已取消" />}
+  </Space>;
+}
 
 export function LeadOrderConfirmation({ lead, orderNo, customer }: { lead: Lead; orderNo: string; customer?: string }) {
   const previous = lead.customer_display_name || "待关联客户";

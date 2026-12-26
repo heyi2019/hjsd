@@ -170,7 +170,8 @@ def test_customer_options_filter_active_exact_name_and_contact_hint(seeded_clien
         "/api/customers/options", params={"keyword": "搜索目标", "include_contact_hint": True}, headers=headers,
     )
     assert hints.status_code == 200, hints.text
-    assert hints.json() == [{**response.json()[0], "contact_hint": "手机 ····1234"}]
+    assert hints.json() == [{**response.json()[0], "contact_hint": "手机 ····1234",
+                             "revision": seeded_client.get(f"{CUSTOMERS}/{customer.id}", headers=headers).json()["revision"]}]
 
     create_customer(seeded_db, display_name="搜索目标扩展", actor="pytest")
     exact = seeded_client.get("/api/customers/options", params={"keyword": "搜索目标", "exact": "true"}, headers=headers)
@@ -247,3 +248,33 @@ def test_party_retry_and_stale_patch(seeded_client, headers, endpoint, values):
     stale = seeded_client.patch(edit, headers=headers, json={**payload, "note": "另一终端"})
     assert stale.status_code == 409, stale.text
     assert stale.json()["code"] == "VERSION_CONFLICT"
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("counterparty", [False, True])
+@pytest.mark.parametrize("change_source", [False, True])
+def test_merge_requires_both_reviewed_profiles(seeded_client, seeded_db, headers, merge_payload,
+                                               counterparty, change_source):
+    """不可撤销的合并必须核对两侧档案，旧窗口不得在资料变更后迁移。"""
+    from app.customers.counterparty.counterparties import create_counterparty
+
+    path = COUNTERPARTIES if counterparty else CUSTOMERS
+    create = create_counterparty if counterparty else create_customer
+    source, target = [create(seeded_db, display_name=name, actor="pytest", **({"type": "PEER"} if counterparty else {}))
+                      for name in ("旧档", "新档")]
+    seeded_db.commit()
+    source_path = f"{path}/{source.id}"
+    url = f"{source_path}/merge"
+    original = merge_payload(source.id, target.id, "重复档案", counterparty=counterparty)
+    for key in ("expected_source_revision", "expected_target_revision"):
+        missing = {k: v for k, v in original.items() if k != key}
+        assert seeded_client.post(url, headers=headers, json=missing).status_code == 422
+    changed = seeded_client.patch(f"{path}/{source.id if change_source else target.id}", headers=headers,
+                                  json={"display_name": "变更姓名", "phone": "13800000008"})
+    assert changed.status_code == 200, changed.text
+    stale = seeded_client.post(url, headers=headers, json=original)
+    assert stale.status_code == 409 and stale.json()["code"] == "VERSION_CONFLICT", stale.text
+    assert seeded_client.get(source_path, headers=headers).json()["status"] == "ACTIVE"
+    fresh = merge_payload(source.id, target.id, "重新核对", counterparty=counterparty)
+    result = seeded_client.post(url, headers=headers, json=fresh)
+    assert result.status_code == 200 and result.json()["id"] == target.id, result.text

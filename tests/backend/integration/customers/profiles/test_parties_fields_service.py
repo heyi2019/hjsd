@@ -166,7 +166,7 @@ def test_customer_extra_fields_can_be_edited_via_api(seeded_client, seeded_db, h
     assert saved.json()["extra_values"]["remark"] == "新值"
 
 
-def test_customer_status_and_merge_responses_keep_extra_values(seeded_client, seeded_db, headers):
+def test_customer_status_and_merge_responses_keep_extra_values(seeded_client, seeded_db, headers, merge_payload):
     _add_field(seeded_db, "remark")
     source = create_customer(seeded_db, display_name="合并来源", actor="pytest", extra_values={"remark": "来源备注"})
     target = create_customer(seeded_db, display_name="合并目标", actor="pytest")
@@ -176,7 +176,7 @@ def test_customer_status_and_merge_responses_keep_extra_values(seeded_client, se
     restored = seeded_client.patch(f"/api/customers/{source.id}/status", headers=headers, json={"status": "ACTIVE"})
     assert restored.status_code == 200, restored.text
     merged = seeded_client.post(f"/api/customers/{source.id}/merge", headers=headers,
-                                json={"target_customer_id": target.id, "reason": "同一客户"})
+                                json=merge_payload(source.id, target.id, "同一客户"))
     assert merged.status_code == 200, merged.text
     assert merged.json()["extra_values"] == {"remark": "来源备注"}
 

@@ -38,6 +38,10 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
   const request = useRecoverableQuery(true);
   const action = useAsyncAction();
   const draft = useIdempotencyDraft();
+  // undefined 表示新草稿，null 表示首次提交时没有历史记录。
+  const [retryLatest, setRetryLatest] = useState<number | null | undefined>();
+  const resetDraft = () => { draft.reset(); setRetryLatest(undefined); };
+  const readOnly = historical || history?.customer_disabled || action.error?.code === "CUSTOMER_DISABLED";
   const targetOptions = useMemo(() => {
     if (!canReadCustomers || (!customerIds.length && !historical)) return [];
     const byId = new Map<number, CustomerOption>();
@@ -74,7 +78,7 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
     }
   }, [conversationId, customerId, pageSize, request, session]);
   useEffect(() => {
-    setHistory(null); setNote(""); setStatus(KEEP); action.clearError(); draft.reset();
+    setHistory(null); setNote(""); setStatus(KEEP); action.clearError(); resetDraft();
   }, [conversationId, customerId, action.clearError]);
   useEffect(() => {
     setPage(1);
@@ -97,21 +101,30 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
   const unavailableStatus = status !== KEEP && status !== CLEAR
     && !statuses?.some((item) => item.value === status && !item.disabled);
   const save = async () => {
-    if (!history || loading || historical || associationPending || unavailableStatus || !canManage || action.isPending()) return;
+    if (!history || loading || readOnly || associationPending || unavailableStatus || !canManage || action.isPending()) return;
     const trimmed = note.trim();
     const changeStatus = status !== KEEP;
     const nextStatus = status === CLEAR ? null : status;
-    if (!trimmed && (!changeStatus || nextStatus === history.current_status_code)) return;
+    if (retryLatest === undefined && !trimmed && (!changeStatus || nextStatus === history.current_status_code)) return;
     const token = session.current();
     onPendingChange(true);
     try {
       await action.run(async () => {
-        await wechatApi.createFollowup(conversationId, {
-          customer_id: customerId, expected_latest_id: history.latest_id, change_status: changeStatus,
-          ...(changeStatus ? { status_code: nextStatus } : {}), ...(trimmed ? { note: trimmed } : {}),
-        }, draft.get(history.latest_id ?? 0).key);
+        const expected = retryLatest === undefined ? history.latest_id : retryLatest;
+        try {
+          await wechatApi.createFollowup(conversationId, {
+            customer_id: customerId, expected_latest_id: expected, change_status: changeStatus,
+            ...(changeStatus ? { status_code: nextStatus } : {}), ...(trimmed ? { note: trimmed } : {}),
+          }, draft.get(expected ?? 0).key);
+        } catch (err) {
+          if (!session.isCurrent(token)) return;
+          // 回执丢失后，即使刷新到了新记录，也须原样重放；明确拒绝则允许核对后更新版本。
+          const { code } = normalizeError(err);
+          setRetryLatest(!code || code === "WRITE_RESULT_UNKNOWN" ? expected : undefined);
+          throw err;
+        }
         if (!session.isCurrent(token)) return;
-        draft.reset(); setNote(""); setStatus(KEEP); setPage(1);
+        resetDraft(); setNote(""); setStatus(KEEP); setPage(1);
         await load(1);
         if (session.isCurrent(token)) onSaved();
       });
@@ -119,7 +132,7 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
   };
   const currentStatus = history?.current_status_label ?? history?.current_status_code ?? "未设置";
   const changed = status !== KEEP && (status === CLEAR ? null : status) !== (history?.current_status_code ?? null);
-  const dirty = changed || note.trim().length > 0;
+  const dirty = !readOnly && (retryLatest !== undefined || changed || note.trim().length > 0);
   useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   return <section aria-label="人工跟进" className={mobile ? "ui-stack" : "ui-stack wechat-followup"}>
     <Space><HelpHint label="人工跟进" text={<Typography.Text strong>人工跟进</Typography.Text>}>人工记录与 AI 建议分开保存；群内各客户单独跟进。</HelpHint></Space>
@@ -131,16 +144,17 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
     {action.error && <ErrorBanner error={{ message: action.error.message }} retryPermission="wechat.read" retryText="刷新记录" onRetry={() => void load(page)} />}
     <Typography.Text>当前人工状态：{history ? currentStatus : error ? "暂不可用" : "加载中"}</Typography.Text>
     {historical && <Alert type="info" showIcon message="该客户已解除关联，历史跟进只读。切换跟进对象后可记录其他跟进。" />}
-    {canManage && !historical && <div className="ui-stack wechat-followup__editor">
+    {!historical && readOnly && <Alert type="info" showIcon message="该客户已拉黑或合并，历史跟进只读。切换跟进对象后可记录其他跟进。" />}
+    {canManage && !readOnly && <div className="ui-stack wechat-followup__editor">
       {!mobile && <label htmlFor={fieldId + "-status"}>更改状态</label>}
-      <Select id={fieldId + "-status"} aria-label="更改跟进状态" value={status} disabled={!history || !statuses || loading || associationPending || action.pending} onChange={(value) => { draft.reset(); setStatus(String(value)); }} options={[
+      <Select id={fieldId + "-status"} aria-label="更改跟进状态" value={status} disabled={!history || !statuses || loading || associationPending || action.pending} onChange={(value) => { resetDraft(); setStatus(String(value)); }} options={[
         { value: KEEP, label: "保持当前状态" }, { value: CLEAR, label: "清空状态" },
         ...(statuses ?? []).filter((item) => !item.disabled).map((item) => ({ value: item.value, label: item.label })),
       ]} />
       {unavailableStatus && statuses && <Alert type="warning" showIcon message="所选跟进状态已不可用，请重新选择" />}
       {!mobile && <label htmlFor={fieldId + "-note"}>跟进内容</label>}
-      <Input.TextArea id={fieldId + "-note"} aria-label="跟进内容" value={note} maxLength={2000} disabled={!history || loading || associationPending || action.pending} onChange={(event) => { draft.reset(); setNote(event.target.value); }} placeholder="记录沟通结果或下一步" />
-      <PermissionButton permission="wechat.followup" type="primary" loading={action.pending} disabled={!history || loading || associationPending || unavailableStatus || (!note.trim() && !changed)} onClick={() => void save()}>添加跟进</PermissionButton>
+      <Input.TextArea id={fieldId + "-note"} aria-label="跟进内容" value={note} maxLength={2000} disabled={!history || loading || associationPending || action.pending} onChange={(event) => { resetDraft(); setNote(event.target.value); }} placeholder="记录沟通结果或下一步" />
+      <PermissionButton permission="wechat.followup" type="primary" loading={action.pending} disabled={!history || loading || associationPending || unavailableStatus || !dirty} onClick={() => void save()}>添加跟进</PermissionButton>
     </div>}
     <DataTable<WechatFollowup> rowKey="id" rows={history?.items ?? []} loading={loading} page={page} pageSize={pageSize} total={history?.total ?? 0}
       onPageChange={(value, size) => {
@@ -148,12 +162,12 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
         if (size !== pageSize) { setPageSize(size); return; }
         setPage(value);
         void load(value);
-      }} controlledPaging h5Summary={["created_at", "status", "note"]} columns={[
+      }} controlledPaging h5Summary={["created_at", "status", "note", "customer"]} columns={[
         { title: "时间", dataIndex: "created_at", render: (value: string) => formatDateTimeMinute(value) },
         { title: "操作人", dataIndex: "created_by" },
         { title: "跟进状态", key: "status", render: (_, item) => item.status_label ?? item.status_code ?? "未设置" },
         { title: "跟进内容", dataIndex: "note", render: (value: string | null) => value || "—" },
-        { title: "历史归属", key: "customer", render: (_, item) => item.customer_id !== null && item.customer_id !== customerId ? `客户 #${item.customer_id}（历史关联）` : "—" },
+        { title: "历史归属", key: "customer", render: (_, item) => item.customer_id !== null && item.customer_id !== customerId ? `${item.source_customer_no || `客户 #${item.customer_id}`}（历史关联）` : "—" },
       ]} />
   </section>;
 }

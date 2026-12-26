@@ -95,8 +95,6 @@ def _deposit_counterparty_id(
                 definition.is_active and field_is_required(definition, context))
     if required and counterparty_id is None:
         raise Validation("工作室运营押金必须填写合作方", details={"field": "counterparty_id"})
-    if counterparty_id is not None:
-        assert_counterparty_usable(session, counterparty_id)
     return counterparty_id
 
 
@@ -104,7 +102,7 @@ def _deposit_customer_id(session: Session, draft: DepositCustomerInput, user: Cu
     if user is None:
         raise PermissionDenied("请登录后登记客户")
     _validate_party_source(session, "CUSTOMER_SOURCE", draft.source, "客户来源")
-    resolved = resolve_customer_role(session, draft, user, confirm_disabled_match=True)
+    resolved = resolve_customer_role(session, draft, user)
     assert resolved is not None
     assert_customer_usable(session, resolved[0], user=user)
     return resolved[0]
@@ -115,6 +113,7 @@ def _validate_deposit_input(
     counterparty_id: int | None, source_order_id: int | None, user: CurrentUser | None,
     counterparty_input: DepositCounterpartyInput | None,
     context: Mapping[str, Any],
+    current_counterparty_id: int | None = None,
 ) -> tuple[Decimal, str, Pool, int | None]:
     money = positive_amount(amount, field="amount")
     normalized_ledger_type = _normalize_ledger_type(
@@ -130,6 +129,9 @@ def _validate_deposit_input(
             raise _source_order_not_found(source_order_id) from exc
     pool = assert_pool_usable(session, pool_id)
     resolved_id = _deposit_counterparty_id(session, normalized_ledger_type, counterparty_id, counterparty_input, user, context)
+    # 历史关联可原样保留。改绑或提交新建资料时仍要校验最终引用的档案。
+    if resolved_id is not None and (resolved_id != current_counterparty_id or counterparty_input is not None):
+        assert_counterparty_usable(session, resolved_id)
     return money, normalized_ledger_type, pool, resolved_id
 
 
@@ -299,6 +301,7 @@ def update_deposit(
     money, normalized_ledger_type, pool, counterparty_id = _validate_deposit_input(
         session, pool_id=pool_id, amount=amount, ledger_type=ledger_type,
         counterparty_id=counterparty_id, counterparty_input=counterparty_input, source_order_id=source_order_id, user=user,
+        current_counterparty_id=deposit.counterparty_id,
         context={**(form_extra or {}), "pool_id": pool_id, "amount": amount, "paid_on": paid_on, "ledger_type": ledger_type,
                  "customer_id": effective_customer_id, "source_order_id": source_order_id, "expected_release_on": expected_release_on, "note": note,
                  "operator_user_ids": operator_user_ids},

@@ -2,8 +2,9 @@
 from datetime import date
 from fastapi import APIRouter, Depends, Header
 from pydantic import ConfigDict, Field, computed_field
-from sqlalchemy import String, cast, select
-from sqlalchemy.orm import Session
+from sqlalchemy import String, case, cast, func, literal, select
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Session, aliased
 
 from app.core.database import get_db
 from app.core.errors import Conflict
@@ -48,23 +49,47 @@ def followup_output(row):
             "next_followup_date": row.after_json["next_followup_date"]}
 
 
-def customer_followup_query(db, customer_id, user):
-    stmt = _records().join(CustomerLead, cast(CustomerLead.id, String) == AuditLog.entity_id).where(
-        CustomerLead.customer_id == customer_id)
+def _followup_customer_id():
+    """新记录只认登记快照。旧记录取最近一次客户写入，缺失时再取下一次变更前值。"""
+    change = aliased(AuditLog)
+    before = cast(change.before_json, JSONB)
+    after = cast(change.after_json, JSONB)
+    changes = (
+        change.entity_type == "lead", change.entity_id == CustomerLead.lead_no,
+        change.action.in_(["LEAD_CREATE", "LEAD_UPDATE", "LEAD_CONVERT"]),
+        before.has_key("customer_id") | after.has_key("customer_id") | after.has_key("filled_customer_id"),
+    )
+    # 0 区分「已知为空或变更前值缺失」和「从未变更」，前者仅留在原需求时间线。
+    previous = select(func.coalesce(after["customer_id"].as_integer(), after["filled_customer_id"].as_integer(), 0)).where(
+        *changes, change.id < AuditLog.id,
+    ).correlate(CustomerLead, AuditLog).order_by(change.id.desc()).limit(1).scalar_subquery()
+    following = select(func.coalesce(before["customer_id"].as_integer(), 0)).where(
+        *changes, change.id > AuditLog.id,
+    ).correlate(CustomerLead, AuditLog).order_by(change.id).limit(1).scalar_subquery()
+    snapshot = cast(AuditLog.after_json, JSONB)
+    return case((snapshot.has_key("customer_id"), snapshot["customer_id"].as_integer()),
+                else_=func.coalesce(previous, following, CustomerLead.customer_id))
+
+
+def customer_followup_query(db, customer_ids, user):
+    stmt = _records().join(CustomerLead, cast(CustomerLead.id, String) == AuditLog.entity_id)
     scope = owner_scope_filter(CustomerLead.owner_id, user, db)
     if scope is not None:
         stmt = stmt.where(scope)
-    return stmt
+    keys = stmt.with_only_columns(AuditLog.id.label("id"), AuditLog.occurred_at.label("at"),
+                                  literal(1).label("is_lead"), _followup_customer_id().label("source_id"),
+                                  maintain_column_froms=True).subquery()
+    return select(keys).where(keys.c.source_id.in_(customer_ids))
 
 
-@router.get("/leads/{lead_id}/followups", response_model=list[LeadFollowupOut])
+@router.get("/leads/{lead_id}/followups", response_model=list[LeadFollowupOut], response_model_exclude_unset=True)
 def history(lead_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions("lead.read")):
     get_lead(db, lead_id, user)
     return [followup_output(row) for row in db.scalars(_records().where(AuditLog.entity_id == str(lead_id))
                                                .order_by(AuditLog.occurred_at.desc(), AuditLog.id.desc()))]
 
 
-@router.post("/leads/{lead_id}/followups", status_code=201, response_model=LeadFollowupOut)
+@router.post("/leads/{lead_id}/followups", status_code=201, response_model=LeadFollowupOut, response_model_exclude_unset=True)
 def add_followup(lead_id: int, payload: LeadFollowupInput, db: Session = Depends(get_db),
                  user: CurrentUser = require_permissions("lead.update"),
                  key: str = Header(alias="Idempotency-Key", min_length=1, max_length=128)):
@@ -82,7 +107,7 @@ def add_followup(lead_id: int, payload: LeadFollowupInput, db: Session = Depends
     employee = actor_display_names(db, [user.username]).get(user.username) or user.username
     row = record_audit(db, action=ACTION, entity_type="lead_followup", entity_id=lead.id, actor=user.username,
                        before={"next_followup_date": previous.isoformat() if previous else None},
-                       after={"note": payload.note, "employee": employee, "user_id": user.id,
+                       after={"customer_id": lead.customer_id, "note": payload.note, "employee": employee, "user_id": user.id,
                               "next_followup_date": lead.next_followup_date.isoformat() if lead.next_followup_date else None})
     record.response = followup_output(row)
     return record.response

@@ -749,11 +749,13 @@ class TestDepositLedgerType:
         seeded_db.refresh(deposit)
         assert deposit.customer_id == target.id
 
-    def test_merge_conflicts_with_deposit_reassignment_and_rechecks_on_retry(self, v1_engine, concurrency_schema_template):
-        """改绑与合并交错时先退回合并，重试只迁移仍属于来源客户的押金。"""
+    @pytest.mark.parametrize("kind", ["customer", "counterparty"])
+    def test_merge_conflicts_with_deposit_reassignment_and_rechecks_on_retry(self, v1_engine, concurrency_schema_template, kind):
+        """改绑与合并交错时先退回合并，重试只迁移仍属于来源档案的押金。"""
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
         from app.core.errors import Conflict
+        from app.customers.counterparty.counterparty_merge import merge_counterparties
         from app.customers.profiles.customer_merge import merge_customers
         from app.customers.profiles.customer_ops.writes import create_customer
         from app.domain.foundation import AuditLog
@@ -773,34 +775,64 @@ class TestDepositLedgerType:
                 seed_foundation(db, actor="pytest", include_example_data=True)
                 db.add(User(username="pytest", display_name="经办人", password_hash="unused"))
                 db.flush()
-                source, target, other = [create_customer(db, display_name=name, actor="pytest").id
-                                         for name in ("来源客户", "合并目标", "改绑目标")]
-                moving = create_deposit(db, customer_id=source, **args).id
-                staying = create_deposit(db, customer_id=source, **args).id
+                names = ("来源档案", "合并目标", "改绑目标")
+                if kind == "customer":
+                    source, target, other = [create_customer(db, display_name=name, actor="pytest").id for name in names]
+                    model, action = Customer, "CUSTOMER_MERGE"
+                    merge, ids = merge_customers, dict(source_customer_id=source, target_customer_id=target)
+                else:
+                    source, target, other = [create_counterparty(db, display_name=name, type="PEER", actor="pytest").id
+                                             for name in names]
+                    model, action = Counterparty, "COUNTERPARTY_MERGE"
+                    merge, ids = merge_counterparties, dict(source_id=source, target_id=target)
+                key = f"{kind}_id"
+                moving = create_deposit(db, **{key: source}, **args).id
+                staying = create_deposit(db, **{key: source}, **args).id
                 db.commit()
-            merge_args = dict(source_customer_id=source, target_customer_id=target, reason="重复", actor="pytest")
+            merge_args = dict(**ids, reason="重复", actor="pytest")
             with factory() as editing, factory() as merging:
-                update_deposit(editing, moving, customer_id=other, **args)
+                update_deposit(editing, moving, **{key: other}, **args)
                 merging.connection().exec_driver_sql("SET LOCAL statement_timeout = '3s'")
                 with pytest.raises(Conflict, match="押金"):
-                    merge_customers(merging, **merge_args)
+                    merge(merging, **merge_args)
                 merging.rollback()
                 editing.commit()
             with factory() as db:
-                assert db.get(Customer, source).status == "ACTIVE"
-                assert db.get(Deposit, staying).customer_id == source
-                assert db.scalar(select(AuditLog.id).where(AuditLog.action == "CUSTOMER_MERGE")) is None
-                merge_customers(db, **merge_args)
+                assert db.get(model, source).status == "ACTIVE"
+                assert getattr(db.get(Deposit, staying), key) == source
+                assert db.scalar(select(AuditLog.id).where(AuditLog.action == action)) is None
+                merge(db, **merge_args)
                 db.commit()
-                assert db.get(Deposit, moving).customer_id == other
-                assert db.get(Deposit, staying).customer_id == target
-                audit = db.scalars(select(AuditLog).where(AuditLog.action == "CUSTOMER_MERGE")).one()
+                assert getattr(db.get(Deposit, moving), key) == other
+                assert getattr(db.get(Deposit, staying), key) == target
+                audit = db.scalars(select(AuditLog).where(AuditLog.action == action)).one()
                 assert audit.after_json["migrated_deposits"] == 1
         finally:
             engine.dispose()
             with admin.connect() as conn:
                 conn.exec_driver_sql(f'DROP DATABASE "{database}"')
             admin.dispose()
+
+    @pytest.mark.parametrize("ledger", ["BUSINESS", "STUDIO"])
+    def test_edit_keeps_disabled_counterparty_but_cannot_select_another(self, seeded_db, seeded_client, headers, ledger):
+        original, other = [create_counterparty(seeded_db, display_name=name, type="PEER", actor="pytest")
+                           for name in ("原合作方", "改绑候选")]
+        deposit = create_deposit(seeded_db, pool_id=1, amount="100", paid_on=TODAY, actor="pytest",
+                                 ledger_type=ledger, counterparty_id=original.id)
+        for party in (original, other):
+            set_counterparty_status(seeded_db, party.id, False, actor="pytest")
+        seeded_db.commit()
+        path = f"/api/deposits/{deposit.id}"
+        fields = {"ledger_type": ledger, "pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat(),
+                  "counterparty_id": original.id, "note": "补记备注", "operator_user_ids": [1]}
+        saved = seeded_client.put(path, json=fields, headers=headers)
+        assert saved.status_code == 200, saved.text
+        rejected = seeded_client.put(path, headers=headers, json={
+            **fields, "counterparty_id": other.id, "expected_revision": saved.json()["revision"],
+        })
+        assert rejected.status_code == 422 and rejected.json()["code"] == "COUNTERPARTY_DISABLED"
+        seeded_db.refresh(deposit)
+        assert deposit.counterparty_id == original.id and deposit.note == "补记备注"
 
     @pytest.mark.parametrize("kind", ["customer", "counterparty"])
     @pytest.mark.parametrize("selection", ["id", "match", "new"])

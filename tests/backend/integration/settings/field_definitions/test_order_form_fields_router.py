@@ -85,6 +85,17 @@ def test_router_update_required_and_active(seeded_client, headers):
     assert dis.status_code == 200
     assert dis.json()["is_active"] is False
 
+@pytest.mark.parametrize("key", ["followup_user_id", "next_followup_date"])
+def test_lead_custom_field_cannot_shadow_followup_schedule(seeded_client, headers, key):
+    """客户需求的自定义字段不能覆盖系统跟进人或下次跟进日期。"""
+    response = seeded_client.post("/api/order-form-fields", headers=headers, json={
+        "order_type_code": "LEAD", "field_key": key, "label": "回访说明", "field_type": "TEXT",
+    })
+    assert response.status_code == 422
+    assert "系统跟进字段" in response.json()["message"]
+    assert response.json()["details"]["field_key"] == key
+
+
 @pytest.mark.parametrize("scope", ["INSTCANCEL", "INVCANCEL"])
 @pytest.mark.parametrize(("field_key", "field_type"), [("refund_amount", "NUMBER"), ("refund_pool_id", "SELECT")])
 def test_installment_refund_fields_cannot_be_disabled(seeded_db, seeded_client, headers, scope, field_key, field_type):

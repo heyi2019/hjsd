@@ -38,7 +38,7 @@ from app.customers.counterparty.counterparty_queries import (
     list_counterparties as parties_list_counterparties,
 )
 from app.customers.counterparty.counterparty_detail import get_counterparty_detail as parties_get_counterparty_detail
-from .counterparty_output import _counterparty_output
+from .counterparty_output import _counterparty_output, to_counterparty_out
 from app.shared.user_identity import actor_display_names
 from .._filters import created_date_filter
 
@@ -94,7 +94,8 @@ def counterparty_options(
     )
     return [
         CounterpartyPickerOptionOut.model_validate(item).model_copy(
-            update={"contact_hint": party_contact_hint(item.phone, item.wechat, item.qq)}
+            update={"contact_hint": party_contact_hint(item.phone, item.wechat, item.qq),
+                    "revision": CounterpartyOut.model_validate(to_counterparty_out(item)).revision}
         ) if include_contact_hint else CounterpartyPickerOptionOut.model_validate(item)
         for item in items
     ]
@@ -183,8 +184,10 @@ def merge_counterparty(
     db: Session = Depends(get_db),
     user: CurrentUser = require_permissions(PERM_COUNTERPARTY_MERGE),
 ) -> CounterpartyOut:
-    target = merge_counterparties(db, counterparty_id, payload.target_counterparty_id,
-                                  reason=payload.reason, actor=_actor(user))
+    target = merge_counterparties(
+        db, counterparty_id, payload.target_counterparty_id, reason=payload.reason, actor=_actor(user),
+        expected_revisions=(payload.expected_source_revision, payload.expected_target_revision),
+    )
     return _counterparty_output(db, target)
 
 

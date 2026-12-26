@@ -30,10 +30,29 @@ vi.mock("@/customers/leads/CustomerLeadPanel", () => ({ CustomerLeadPanel: () =>
 
 
 describe("CustomersPage：客户档案", () => {
+  it("合作方成单明细区分尚未核算、无权查看和已核算的零利润", async () => {
+    const order = { order_type: "HS", trade_date: "2026-12-25", roles: ["SUPPLIER"], profit: "0.00" };
+    vi.mocked(counterpartiesApi.get).mockResolvedValue({
+      ...counterparties[0],
+      orders: [
+        { ...order, order_id: 1, order_no: "HS0001", status: "ACTIVE", profit_recognized: false },
+        { ...order, order_id: 2, order_no: "HS0002", status: "COMPLETED", profit_recognized: true },
+        { ...order, order_id: 3, order_no: "HS0003", status: "COMPLETED", profit_recognized: true, profit: null },
+      ],
+    });
+    renderLight(<CustomersPage focusCounterpartyId={11} />, { user: "admin" });
+    const drawer = within(await screen.findByRole("dialog"));
+    await drawer.findByText("HS0001");
+    const row = (number: string) => within(drawer.getByText(number).closest("tr")!);
+    expect(row("HS0001").getByText("—")).toBeVisible();
+    expect(row("HS0002").getByText("0.00")).toBeVisible();
+    expect(row("HS0003").getByText("—")).toBeVisible();
+  });
+
   it("合作方合并排除自身，提交后来源只显示已合并和详情", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    const source = counterparties[0];
-    const target = { ...source, id: 12, display_name: "同行乙", counterparty_no: "CP-0002", contact_hint: "尾号1234" };
+    const source = { ...counterparties[0], revision: "source" };
+    const target = { ...source, revision: "target", id: 12, display_name: "同行乙", counterparty_no: "CP-0002", contact_hint: "尾号1234" };
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([source]));
     vi.mocked(counterpartiesApi.options).mockResolvedValue([source, target]);
     vi.mocked(counterpartiesApi.merge).mockResolvedValue(target);
@@ -52,7 +71,7 @@ describe("CustomersPage：客户档案", () => {
     await user.type(within(dialog).getByLabelText("合并原因"), "重复建档");
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([{ ...source, status: "MERGED", merged_into_id: 12 }]));
     await user.click(within(dialog).getByRole("button", { name: "确认合并" }));
-    await waitFor(() => expect(counterpartiesApi.merge).toHaveBeenCalledWith(11, 12, "重复建档"));
+    await waitFor(() => expect(counterpartiesApi.merge).toHaveBeenCalledWith(11, 12, "重复建档", { expected_source_revision: "source", expected_target_revision: "target" }));
     const row = (await screen.findByText("已合并")).closest("tr")!;
     expect(within(row).getAllByRole("button")).toHaveLength(1);
     expect(within(row).getByRole("button", { name: /详\s*情/ })).toBeVisible();

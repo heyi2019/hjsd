@@ -4,12 +4,15 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy import or_, select
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.input_validation import required_text
+from app.core.write_revision import check_revision
+from app.customers._common import to_customer_out
+from app.customers.profiles.customer_schemas import CustomerOut
 from app.shared.audit import record_audit
-from app.core.errors import Conflict, ErrorCode, Validation
+from app.core.errors import ErrorCode, Validation
+from app.customers.merge_locks import lock_merge_roles, lock_merge_rows
 from app.core.security import CurrentUser
 from app.shared.scope import owner_scope_filter
 from app.domain.enums import AuditAction, CustomerStatus
@@ -87,6 +90,7 @@ def merge_customers(
     reason: str,
     actor: str,
     user: CurrentUser | None = None,
+    expected_revisions: tuple[str, str] | None = None,
 ) -> Customer:
     normalized_reason = required_text(
         reason,
@@ -104,6 +108,9 @@ def merge_customers(
     ).all()
     source = get_customer(session, source_customer_id, user)
     target = get_customer(session, target_customer_id, user)
+    if expected_revisions is not None:
+        for item, expected, label in zip((source, target), expected_revisions, ("来源客户资料", "目标客户资料"), strict=True):
+            check_revision(expected, CustomerOut.model_validate(to_customer_out(item)).revision, label)
     if target.status != CustomerStatus.ACTIVE.value:
         raise Validation(
             "目标客户必须为 ACTIVE",
@@ -117,34 +124,13 @@ def merge_customers(
             details={"source_customer_no": source.customer_no},
         )
 
-    # 改绑时先锁业务记录再校验客户。合并已持有客户锁，遇到反向锁时整笔退回；
-    # 跳过上锁记录会让需求或押金仍指向已合并的来源，沿用旧值则可能覆盖改绑。
-    locking = "需求"
-    try:
-        leads = session.scalars(
-            select(CustomerLead).where(CustomerLead.customer_id == source.id)
-            .order_by(CustomerLead.id).with_for_update(nowait=True).execution_options(populate_existing=True)
-        ).all()
-        locking = "押金"
-        deposits = session.scalars(
-            select(Deposit).where(Deposit.customer_id == source.id)
-            .order_by(Deposit.id).with_for_update(nowait=True).execution_options(populate_existing=True)
-        ).all()
-    except OperationalError as exc:
-        if getattr(exc.orig, "sqlstate", None) == "55P03":
-            raise Conflict(f"关联{locking}正在更新，请稍后重试合并") from exc
-        raise
-
-    # 迁移参与关系：目标已有同订单同角色则跳过（UNIQUE(order, customer, role)）
-    roles = session.scalars(
-        select(OrderCustomerRole).where(OrderCustomerRole.customer_id == source.id)
-    ).all()
-    existing_roles = set(session.execute(
-        select(OrderCustomerRole.order_id, OrderCustomerRole.role).where(
-            OrderCustomerRole.customer_id == target.id,
-            OrderCustomerRole.order_id.in_({role.order_id for role in roles}),
-        )
-    ).all()) if roles else set()
+    leads = lock_merge_rows(
+        session, select(CustomerLead).where(CustomerLead.customer_id == source.id).order_by(CustomerLead.id), "需求",
+    )
+    deposits = lock_merge_rows(
+        session, select(Deposit).where(Deposit.customer_id == source.id).order_by(Deposit.id), "押金",
+    )
+    roles, existing_roles = lock_merge_roles(session, OrderCustomerRole, source.id, target.id)
     migrated = 0
     for role in roles:
         if (role.order_id, role.role) in existing_roles:

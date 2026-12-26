@@ -32,7 +32,6 @@ def require_party_read(user: CurrentUser | None, *, customer: bool, counterparty
 def _choose[T: (Customer, Counterparty)](
     session: Session, model: type[T], draft: CustomerDraftInput | CounterpartyIdentityInput, *,
     user: CurrentUser, allow_new: bool, allow_update: bool, fill_contacts: bool,
-    confirm_disabled_match: bool = False,
 ) -> tuple[T | None, dict[str, str]]:
     kind = "customer" if model is Customer else "counterparty"
     lock_key = int.from_bytes(sha256(f"order-{kind}:{draft.display_name}".encode()).digest()[:8], "big", signed=True)
@@ -84,11 +83,12 @@ def _choose[T: (Customer, Counterparty)](
         )]
         if len(candidates) == 1:
             row = candidates[0]
-            if confirm_disabled_match and row.status != "ACTIVE":
-                require_choice()
         elif len(matches) == 1:
             row = matches[0]
         else:
+            require_choice()
+        # 同名或联系方式唯一命中已拉黑、已合并的档案时，允许核对后另建或改选。
+        if row.status != "ACTIVE" and (allow_new or any(item.status == "ACTIVE" for item in candidates)):
             require_choice()
         if any(getattr(row, key) and getattr(row, key) != value for key, value in supplied.items()):
             require_choice()
@@ -100,14 +100,14 @@ def _choose[T: (Customer, Counterparty)](
 
 def resolve_customer_role(
     session: Session, draft: CustomerDraftInput | None, user: CurrentUser, *, require_create_permission: bool = False,
-    update_existing: bool = False, confirm_disabled_match: bool = False,
+    update_existing: bool = False,
 ) -> tuple[int, str] | None:
     if draft is None:
         return None
     customer, changes = _choose(
         session, Customer, draft, user=user, allow_new=not require_create_permission or user.has(PERM_CUSTOMER_CREATE),
         allow_update=update_existing and user.has(PERM_CUSTOMER_UPDATE) and user.has(PERM_CUSTOMER_CONTACT_WRITE),
-        fill_contacts=update_existing, confirm_disabled_match=confirm_disabled_match,
+        fill_contacts=update_existing,
     )
     if customer is None:
         customer = create_customer(
@@ -125,7 +125,6 @@ def resolve_counterparty(
     counterparty, changes = _choose(
         session, Counterparty, draft, user=user, allow_new=True,
         allow_update=update_contacts and user.has(PERM_COUNTERPARTY_UPDATE), fill_contacts=update_contacts,
-        confirm_disabled_match=not update_contacts,
     )
     if counterparty is None:
         counterparty = create_counterparty(session, **draft.model_dump(exclude={"role", "resolution"}), actor=user.username)

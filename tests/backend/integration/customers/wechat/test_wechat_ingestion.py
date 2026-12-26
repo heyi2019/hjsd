@@ -334,7 +334,7 @@ def test_customer_links_reject_stale_expected_state(seeded_client, seeded_db, he
     assert next(x for x in current if x['id'] == cid)['customer_ids'] == [a.id]
 
 
-def test_customer_merge_migrates_wechat_links_without_duplicate_or_losing_history(seeded_client, seeded_db, headers, viewer_headers):
+def test_customer_merge_migrates_wechat_links_without_duplicate_or_losing_history(seeded_client, seeded_db, headers, viewer_headers, merge_payload):
     from app.domain.enums import AuditAction
     from app.domain.foundation import AuditLog
     from app.domain.wechat import WechatConversation, WechatConversationCustomer, WechatMessage
@@ -353,9 +353,9 @@ def test_customer_merge_migrates_wechat_links_without_duplicate_or_losing_histor
         cid = created.json()['id']; ids.append(cid)
         assert seeded_client.put(f'/api/wechat/conversations/{cid}/customers', json={'customer_ids':customers, 'expected_customer_ids':[]}, headers=headers).status_code == 200
 
-    denied = seeded_client.post(f'/api/customers/{source_id}/merge', json={'target_customer_id':target_id, 'reason':'重复'}, headers=viewer_headers)
+    denied = seeded_client.post(f'/api/customers/{source_id}/merge', json=merge_payload(source_id, target_id, '重复'), headers=viewer_headers)
     assert denied.status_code == 403
-    result = seeded_client.post(f'/api/customers/{source_id}/merge', json={'target_customer_id':target_id, 'reason':'重复'}, headers=headers)
+    result = seeded_client.post(f'/api/customers/{source_id}/merge', json=merge_payload(source_id, target_id, '重复'), headers=headers)
     assert result.status_code == 200, result.text
     seeded_db.expire_all()
     assert seeded_db.get(Customer, source_id).status == 'MERGED'
@@ -392,7 +392,7 @@ def test_customer_merge_migrates_wechat_links_without_duplicate_or_losing_histor
                                      evidence_ids=[mid], message_ids=[mid], created_by='pytest', updated_by='pytest'))
     seeded_db.commit()
     merged = seeded_client.post(f'/api/customers/{old}/merge',
-                                json={'target_customer_id': kept, 'reason': '同一人多个微信'}, headers=headers)
+                                json=merge_payload(old, kept, '同一人多个微信'), headers=headers)
     assert merged.status_code == 200, merged.text
     seeded_db.expire_all()
     for chat, key in zip(chats, ('wxid_alpha', 'wxid_beta')):

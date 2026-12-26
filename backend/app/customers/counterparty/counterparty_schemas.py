@@ -19,6 +19,7 @@ class CounterpartyOptionOut(BaseModel):
 
 class CounterpartyPickerOptionOut(CounterpartyOptionOut):
     contact_hint: str | None = None
+    revision: str | None = None
 
 
 class CounterpartyCreate(RequestModel):
@@ -53,6 +54,8 @@ class CounterpartyUpdate(RequestModel):
 class CounterpartyMergeRequest(RequestModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
+    expected_source_revision: str = Field(min_length=1, max_length=64)
+    expected_target_revision: str = Field(min_length=1, max_length=64)
     target_counterparty_id: int = Field(gt=0, strict=True)
     reason: str = Field(min_length=1, max_length=500)
 

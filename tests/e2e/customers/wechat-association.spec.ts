@@ -77,7 +77,7 @@ test("真实私信会话可查看并关联客户", async ({ page, request }) => 
   await expect(page.getByText("微信联测私信", { exact: true }).first()).toBeVisible();
 });
 
-test("群聊切换保留未放弃的草稿，解绑后两端从档案只读回看原客户", async ({ page, request }) => {
+async function groupWithHistory(request: APIRequestContext) {
   const key = randomUUID().slice(0, 8);
   const createCustomer = async (name: string) => {
     const response = await request.post(`${base}/customers`, { headers, data: { display_name: name + key } });
@@ -105,6 +105,67 @@ test("群聊切换保留未放弃的草稿，解绑后两端从档案只读回�
     data: { customer_id: first.id, expected_latest_id: null, change_status: false, note: "甲的历史沟通记录" },
   });
   expect(saved.status(), await saved.text()).toBe(201);
+  return { first, second, conversation, path, link, both, latestId: (await saved.json()).id };
+}
+
+for (const width of [1440, 390]) {
+  test.describe(`微信跟进回执与历史归属 ${width}`, () => {
+    test.use({ viewport: { width, height: 844 }, hasTouch: width === 390, isMobile: width === 390 });
+
+    test("刷新后重试不重复登记，合并显示原编号，拉黑后只读", async ({ page, request }) => {
+      const { first, second, conversation, path, latestId } = await groupWithHistory(request);
+      const open = async (id: number) => {
+        await page.goto("about:blank");
+        await page.goto(`/#/workbench/acquisition?customer_id=${id}&conversation_id=${conversation.id}`);
+        await expect(panel.getByText("甲的历史沟通记录", { exact: true })).toBeVisible();
+      };
+      const panel = page.getByRole("region", { name: "人工跟进" });
+      const note = panel.getByRole("textbox", { name: "跟进内容" });
+      const submit = panel.getByRole("button", { name: "添加跟进" });
+      await open(first.id);
+      const posts: { status: number; key: string; expected: number }[] = [];
+      await page.route("**/api/wechat/conversations/" + conversation.id + "/followups", async route => {
+        const req = route.request();
+        if (req.method() !== "POST") return route.continue();
+        const response = await route.fetch();
+        posts.push({ status: response.status(), key: req.headers()["idempotency-key"], expected: req.postDataJSON().expected_latest_id });
+        if (posts.length === 1) return route.abort("timedout");
+        return route.fulfill({ response });
+      });
+      const text = "同一条未变动的回访说明";
+      await note.fill(text);
+      await submit.click();
+      await panel.getByRole("button", { name: "刷新记录" }).click();
+      await expect(panel.getByText(text, { exact: true }).first()).toBeVisible();
+      await expect(note).toHaveValue(text);
+      await submit.click();
+      await expect(note).toHaveValue("");
+      expect(posts).toHaveLength(2);
+      expect(posts[0]).toMatchObject({ status: 201, expected: latestId, key: expect.any(String) });
+      expect(posts[1]).toEqual(posts[0]);
+      const history = await request.get(path + "/followups?customer_id=" + first.id, { headers });
+      expect((await history.json()).total).toBe(2);
+
+      const merged = await request.post(base + "/customers/" + first.id + "/merge", { headers, data: {
+        target_customer_id: second.id, expected_source_revision: first.revision, expected_target_revision: second.revision,
+        reason: "核对历史归属",
+      } });
+      expect(merged.status(), await merged.text()).toBe(200);
+      await open(second.id);
+      await expect(panel.getByText(first.customer_no + "（历史关联）", { exact: true }).first()).toBeVisible();
+      const disabled = await request.patch(base + "/customers/" + second.id + "/status", { headers, data: { status: "DISABLED" } });
+      expect(disabled.status()).toBe(200);
+      await open(second.id);
+      await expect(panel.getByText(/已拉黑.*只读/)).toBeVisible();
+      await expect(note).toHaveCount(0);
+      await expect(submit).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
+  });
+}
+
+test("群聊切换保留未放弃的草稿，解绑后两端从档案只读回看原客户", async ({ page, request }) => {
+  const { first, second, conversation, link, both } = await groupWithHistory(request);
   const panel = page.getByRole("region", { name: "人工跟进" });
   const note = panel.getByRole("textbox", { name: "跟进内容" });
   const history = panel.getByText("甲的历史沟通记录", { exact: true });

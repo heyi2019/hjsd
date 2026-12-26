@@ -118,9 +118,8 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
             ...(inline ? [{ title: "角色", dataIndex: "roles", render: (roles: string[]) => roles.map((role) => PARTY_ROLE_LABEL[role] ?? role).join("、") || "—" }] : []),
             { title: "状态", dataIndex: "status", render: (_value, row) => <StatusTag status={row.status} optionSet="ORDER_STATUS" /> },
             { title: "日期", dataIndex: "trade_date" },
-            { title: "利润", dataIndex: "profit", align: "right", render: (_value, row) => inline
-              ? <MoneyText value={row.profit_recognized === true ? row.profit : null} yuan emptyText="—" />
-              : <MoneyText value={row.profit} emptyText="—" /> },
+            { title: "利润", dataIndex: "profit", align: "right", render: (_value, row) =>
+              <MoneyText value={row.profit_recognized === true ? row.profit : null} yuan={inline} emptyText="—" /> },
           ]}
           rows={detailData.orders ?? []}
           pageSize={20} resetKey={detailData.id}

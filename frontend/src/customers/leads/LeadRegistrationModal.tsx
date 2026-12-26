@@ -12,7 +12,7 @@ import { useOptionSetWithHistory, type useOptionSetResource } from "@/shared/lib
 import { moneyRules } from "@/shared/lib/validators";
 import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError, MoneyInput, PermissionButton, Select } from "@/shared/ui";
 import type { Customer } from "@/shared/api/types/customers";
-import { LeadOrderConfirmation, LeadOrderField } from "./LeadOrderField";
+import { LeadOrderConfirmation, LeadOrderField, LeadOrderReference } from "./LeadOrderField";
 import type { useCustomerLeadActions } from "./useCustomerLeadActions";
 
 export function LeadRegistrationModal({ actions, employees, employeesReady, employeeBanner, leadTypes, customer, onDismiss }: {
@@ -88,16 +88,17 @@ export function LeadRegistrationModal({ actions, employees, employeesReady, empl
         : <Form.Item label="客户">{editTarget?.customer_display_name || (editTarget?.customer_id ? "已关联客户" : "无客户档案查看权限，无法选择客户")}</Form.Item>}
       <CfgItem name="request_type" label="需求类型" alwaysActive={Boolean(editTarget && !editTarget.request_type)} rules={[{ required: true, message: "请选择需求类型" }]}><Select options={typeOptions} loading={leadTypes.loading} disabled={!leadTypesReady || write.pending} /></CfgItem>
       <CfgItem name="budget" label="预算" rules={moneyRules("预算")}><MoneyInput /></CfgItem>
-      <CfgItem name="followup_user_id" label="跟进人">
+      {/* 跟进安排是系统字段，历史同名自定义字段仍在 form_extra 中独立编辑。 */}
+      <Form.Item name="followup_user_id" label="跟进人">
         <Select allowClear showSearch optionFilterProp="label" placeholder="选择跟进员工" options={[
           ...employees.map(employee => ({ value: employee.id, label: employee.display_name })),
           ...(editTarget?.followup_user_id && !employees.some(employee => employee.id === editTarget.followup_user_id)
             ? [{ value: editTarget.followup_user_id, label: editTarget.followup_user_name || "历史跟进人", disabled: true }] : []),
         ]} />
-      </CfgItem>
-      <CfgItem name="next_followup_date" label="下次跟进日期"><Input type="date" /></CfgItem>
+      </Form.Item>
+      <Form.Item name="next_followup_date" label="下次跟进日期"><Input type="date" /></Form.Item>
       <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
-      {editTarget?.converted_order_no && <Form.Item label="原关联订单">{editTarget.converted_order_no}</Form.Item>}
+      {editTarget?.converted_order_no && <Form.Item label="原关联订单"><LeadOrderReference lead={editTarget} /></Form.Item>}
       {canChangeOrder && editTarget && <LeadOrderField key={editTarget.id} lead={editTarget} optional />}
       {editConfirmationOrder && editTarget && <LeadOrderConfirmation lead={editTarget} orderNo={editConfirmationOrder}
         customer={createForm.getFieldValue("customer_mode") === "new" ? createForm.getFieldValue(["customer_input", "display_name"]) : createForm.getFieldValue("customer_selected_name")} />}

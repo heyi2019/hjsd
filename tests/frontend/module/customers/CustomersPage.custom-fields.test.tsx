@@ -1,19 +1,22 @@
 import { customerRows, customers } from "@fixtures/customers/customersPageSetup";
 import { CustomerEditModal } from "@/customers/profiles/CustomerEditModal";
 import { CustomerCreateModal } from "@/customers/profiles/CustomerCreateModal";
+import { useCustomerLeadActions } from "@/customers/leads/useCustomerLeadActions";
 import { Form } from "antd";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { CustomersPage } from "@/customers/CustomersPage";
 
-import { counterpartiesApi, customersApi } from "@/shared/api/customers.api";
+import { counterpartiesApi, customersApi, leadsApi } from "@/shared/api/customers.api";
+import { employeesApi } from "@/shared/api/org.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { resolveMockOnce } from "@fixtures/shared/api/mock-api";
 import { customerDetail, pageResponse } from "@fixtures/shared/api/api-responses";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");
+vi.mock("@/shared/api/wechat.api", () => ({ wechatApi: { latestCustomerFollowup: vi.fn().mockResolvedValue(null) } }));
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");
 vi.mock("@/shared/api/options.api");
@@ -27,7 +30,6 @@ vi.mock("@/shared/api/pools.api");
 vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");
-vi.mock("@/customers/leads/CustomerLeadPanel", () => ({ CustomerLeadPanel: () => <div /> }));
 
 
 describe("CustomersPage：扩展字段（BAS-04）", () => {
@@ -62,6 +64,90 @@ describe("CustomersPage：扩展字段（BAS-04）", () => {
   beforeEach(() => {
     ui = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue(liveFieldDefs);
+  });
+
+  describe("需求跟进字段", () => {
+    const lead = {
+      id: 6, lead_no: "REQ0006", status: "OPEN", customer_id: 1, customer_display_name: "张三",
+      request_type: "FIND_ACCOUNT", target: "找号", revision: "r1", followup_user_id: 1,
+      next_followup_date: "2027-01-01", extra_values: { followup_user_id: "旧编码", next_followup_date: "旧约定" },
+    };
+    beforeEach(() => {
+      vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([lead]));
+      vi.mocked(leadsApi.summary).mockResolvedValue({ total_count: 1, open_count: 1 });
+      vi.mocked(leadsApi.update).mockResolvedValue(lead);
+      vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }]);
+    });
+
+    async function open(action: string, active: boolean) {
+      vi.mocked(orderFormFieldsApi.list).mockImplementation(async scope => scope !== "LEAD" ? [] :
+        ["followup_user_id", "next_followup_date"].map((key, index) => ({
+          ...liveFieldDefs[2], id: index + 1, field_key: key, order_type_code: "LEAD",
+          label: index ? "原约定" : "原编号", is_active: active, section: "EXTRA" as const,
+        })));
+      renderLight(<CustomersPage />, { user: "admin" });
+      await ui.click(await screen.findByRole("tab", { name: "客户需求池" }));
+      await ui.click(await screen.findByRole("button", { name: action }));
+      return within(await screen.findByRole("dialog"));
+    }
+
+    it.each([true, false])("同名历史自定义字段启用状态为 %s 时，修改目标不改变系统跟进安排", async active => {
+      const dialog = await open("编辑", active);
+      const save = dialog.getByRole("button", { name: "保存资料" });
+      await waitFor(() => expect(save).toBeEnabled());
+      expect(dialog.getByLabelText("跟进人")).toBeVisible();
+      expect(dialog.getByLabelText("下次跟进日期")).toHaveValue(lead.next_followup_date);
+      if (active) {
+        expect(dialog.getByLabelText("原编号")).toHaveValue("旧编码");
+        expect(dialog.getByLabelText("原约定")).toHaveValue("旧约定");
+      } else expect(dialog.queryByLabelText("原约定")).toBeNull();
+      await ui.type(dialog.getByLabelText("需求目标"), "补充说明");
+      await ui.click(save);
+      await waitFor(() => expect(leadsApi.update).toHaveBeenCalledTimes(1));
+      const [, payload] = vi.mocked(leadsApi.update).mock.calls[0];
+      expect(payload.target).toBe("找号补充说明");
+      expect(payload).not.toHaveProperty("followup_user_id");
+      expect(payload).not.toHaveProperty("next_followup_date");
+      if (active) expect(payload.extra_values).toEqual(lead.extra_values);
+    });
+
+    it("记跟进时可修改下次跟进日期，不受已停用的同名扩展字段影响", async () => {
+      const dialog = await open("记跟进", false);
+      await ui.type(dialog.getByLabelText("跟进内容"), "约定回访");
+      fireEvent.change(dialog.getByLabelText("下次跟进日期"), { target: { value: "2027-01-05" } });
+      await ui.click(dialog.getByRole("button", { name: "保存跟进" }));
+      await waitFor(() => expect(leadsApi.followup).toHaveBeenCalledWith(6,
+        expect.objectContaining({ note: "约定回访", next_followup_date: "2027-01-05" }), expect.any(String)));
+    });
+
+    it("编辑需求主动清空跟进人和日期时解除跟进安排", async () => {
+      const dialog = await open("编辑", false);
+      const save = dialog.getByRole("button", { name: "保存资料" });
+      await waitFor(() => expect(save).toBeEnabled());
+      const select = dialog.getByLabelText("跟进人").closest(".ant-select")!;
+      await ui.click(select.querySelector(".ant-select-clear")!);
+      fireEvent.change(dialog.getByLabelText("下次跟进日期"), { target: { value: "" } });
+      await ui.click(save);
+      await waitFor(() => expect(leadsApi.update).toHaveBeenCalledWith(6,
+        expect.objectContaining({ followup_user_id: null, next_followup_date: null })));
+    });
+
+    it("需求更新跳过表单未渲染的跟进字段", async () => {
+      let actions: ReturnType<typeof useCustomerLeadActions>;
+      function Harness() {
+        actions = useCustomerLeadActions({
+          employeesReady: true, leadTypesReady: true, load: async () => {}, clearListError: vi.fn(),
+        });
+        return <Form form={actions.createForm} />;
+      }
+      renderLight(<Harness />, { user: "admin" });
+      act(() => actions.openEdit(lead));
+      await waitFor(() => expect(actions.configReady && !actions.customerSearch.loading).toBe(true));
+      await act(() => actions.createLead({ target: "补充说明" }));
+      const [, payload] = vi.mocked(leadsApi.update).mock.calls[0];
+      expect(payload).not.toHaveProperty("followup_user_id");
+      expect(payload).not.toHaveProperty("next_followup_date");
+    });
   });
 
   it("客户列表与详情展示同一信用评级并保留停用字段历史值", async () => {

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import NotFound, PermissionDenied, Validation
 from app.core.like_pattern import like_contains
 from app.core.security import CurrentUser, PERM_CUSTOMER_READ
-from app.domain.enums import LeadStatus
+from app.domain.enums import LeadStatus, OrderStatus
 from app.domain.parties import Customer, CustomerLead, OrderCustomerRole
 from app.domain.trade_models.order import Order
 from app.shared.scope import owner_scope_filter
@@ -42,7 +42,7 @@ def get_lead(
 
 def list_lead_order_options(session: Session, lead_id: int, user: CurrentUser, keyword: str) -> list[str]:
     lead = get_lead(session, lead_id, user)
-    stmt = select(Order.order_no)
+    stmt = select(Order.order_no).where(Order.status != OrderStatus.CANCELLED.value)
     if not keyword.strip():
         stmt = stmt.where(Order.id.in_(
             select(OrderCustomerRole.order_id).where(OrderCustomerRole.customer_id == lead.customer_id)

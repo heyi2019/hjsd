@@ -2,8 +2,6 @@ import { useId } from "react";
 import { Form, Input } from "antd";
 import { CommentOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { FieldConfigScope } from "@/shared/forms/configurable-field/context";
-import { CfgItem } from "@/shared/forms/configurable-field/items";
 import { leadsApi } from "@/shared/api/customers.api";
 import type { Lead } from "@/shared/api/types/customers";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
@@ -36,11 +34,13 @@ export function LeadFollowupModal({ lead, scheduleOnly = false, onClose, onSaved
           if (session.isCurrent(token)) onSaved();
         });
       } }}
-    renderContent={form => <><InlineError error={action.error} /><FieldConfigScope active scope="LEAD">{form}</FieldConfigScope></>}>
+    renderContent={form => <><InlineError error={action.error} />{form}</>}>
     <BusinessRegistrationSection title={lead.lead_no} h5Icon={<CommentOutlined />} h5Submit={submit}>
       {!scheduleOnly && <Form.Item label="跟进内容" name="note" className="business-registration-section__field--full"
         rules={[{ required: true, whitespace: true, message: "请输入跟进内容" }]}><Input.TextArea autoFocus rows={3} maxLength={2000} /></Form.Item>}
-      <CfgItem alwaysActive={scheduleOnly} alwaysRequired={scheduleOnly} rules={scheduleOnly ? [{ required: true, message: "请选择下次跟进日期" }] : undefined} label="下次跟进日期" name="next_followup_date"><Input type="date" /></CfgItem>
+      <Form.Item rules={scheduleOnly ? [{ required: true, message: "请选择下次跟进日期" }] : undefined} label="下次跟进日期" name="next_followup_date">
+        <Input type="date" />
+      </Form.Item>
     </BusinessRegistrationSection>
   </BusinessRegistrationModal>;
 }

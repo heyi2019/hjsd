@@ -258,13 +258,13 @@ class TestListAndGetCustomers:
         monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: limited)
         assert seeded_client.get(path, headers=mine).json()["wechat_uids"] == []
 
-    def test_customer_wechat_uids_follow_merge_and_unlink(self, seeded_client, seeded_db, headers):
+    def test_customer_wechat_uids_follow_merge_and_unlink(self, seeded_client, seeded_db, headers, merge_payload):
         """客户合并迁移 UID，解除会话关联后不留缓存或改写微信号。"""
         first = _customer(seeded_db, "归并前")
         target = _customer(seeded_db, "归并后", wechat="原微信号")
         chat = _link_wechat(seeded_db, first, "wxid_Customer")
         merged = seeded_client.post(f"{CUSTOMERS}/{first.id}/merge", headers=headers,
-                                    json={"target_customer_id": target.id, "reason": "合并重复客户"})
+                                    json=merge_payload(first.id, target.id, "合并重复客户"))
         assert merged.status_code == 200, merged.text
         assert merged.json().get("wechat_uids") == ["wxid_Customer"]
         assert seeded_client.get(f"{CUSTOMERS}/{first.id}", headers=headers).json()["wechat_uids"] == []
@@ -311,6 +311,28 @@ class TestListAndGetCustomers:
         assert summary[customer.id]["order_roles"] == ["BUYER", "SELLER"]
         assert summary[customer.id]["active_order_count"] == 1
         assert summary[customer.id]["last_interaction_at"] == order.created_at
+
+    def test_profile_activity_agrees_with_visible_list_and_detail(self, seeded_client, seeded_db):
+        """同一订单的两个角色只计一笔，并排除本人范围外的订单及互动。"""
+        customer = _customer(seeded_db, "档案汇总客户", owner_id=9)
+        visible = create_order(
+            seeded_db, order_type="HS", trade_date=date(2026, 10, 12), owner_id=9,
+            customer_roles=[(customer.id, "SELLER"), (customer.id, "BUYER")], actor="pytest",
+        )
+        create_order(
+            seeded_db, order_type="DG", trade_date=date(2026, 10, 13), owner_id=1,
+            customer_roles=[(customer.id, "CONSIGNOR")], actor="pytest",
+        )
+        mine = {"Authorization": f"Bearer {build_access_token(_scoped_user())}"}
+        path = f"{CUSTOMERS}/{customer.id}"
+        listing = seeded_client.get(CUSTOMERS, headers=mine).json()["items"]
+        record = seeded_client.get(path, headers=mine).json()
+        detail = seeded_client.get(path + "/detail", headers=mine).json()
+        assert detail["overview"]["active_order_count"] == 1
+        for row in (listing[0], record, detail["customer"]):
+            assert row["active_order_count"] == 1
+            assert row["order_roles"] == ["BUYER", "SELLER"]
+            assert row["last_interaction_at"] == visible.created_at.isoformat()
 
     def test_get_customer_notfound_and_scope_forbidden(self, seeded_db):
         with pytest.raises(NotFound):
@@ -857,6 +879,48 @@ class TestMergeGuards:
             )
         ).all()
         assert [r.customer_id for r in roles] == [target.id]
+
+    @pytest.mark.parametrize("removed", ["source", "target"])
+    def test_merge_conflicts_with_order_role_removal_and_rechecks_on_retry(self, concurrent_customer_factory, removed):
+        """订单编辑正在删除任一方的角色时，合并退回；重试按删除后的角色去重。"""
+        from app.business.orders.editing.parties import apply_party_edits
+        from app.business.orders.editing.schemas import ExecutionPartyEditItem
+        from app.domain.parties import Customer
+        from app.domain.trade_models.order import Order
+
+        factory = concurrent_customer_factory
+        with factory() as db:
+            source, target = [_customer(db, name).id for name in ("来源客户", "合并目标")]
+            order_id = create_order(
+                db, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest",
+                customer_roles=[(source, "SELLER"), (target, "SELLER")],
+                account_snapshot={"game_account": "role-merge"},
+            ).id
+            db.commit()
+        merge_args = dict(source_customer_id=source, target_customer_id=target, reason="重复", actor="pytest")
+        with factory() as editing, factory() as merging:
+            order = editing.get(Order, order_id)
+            change = ExecutionPartyEditItem(
+                order_id=order_id, entity_type="customer", role="SELLER", operation="remove",
+                entity_id=source if removed == "source" else target,
+            )
+            user = CurrentUser.build(id=1, username="pytest", roles=["ADMIN"], owner_scope="ALL")
+            apply_party_edits(editing, order.account_id, order, [change], user)
+            editing.flush()
+            merging.connection().exec_driver_sql("SET LOCAL statement_timeout = '3s'")
+            with pytest.raises(Conflict, match="订单"):
+                merge_customers(merging, **merge_args)
+            merging.rollback()
+            editing.commit()
+        with factory() as db:
+            assert db.get(Customer, source).status == "ACTIVE"
+            assert not _audit_actions(db, AuditAction.CUSTOMER_MERGE)
+            merge_customers(db, **merge_args)
+            db.commit()
+            roles = db.execute(select(OrderCustomerRole.customer_id, OrderCustomerRole.role)
+                               .where(OrderCustomerRole.order_id == order_id)).all()
+            assert roles == [(target, "SELLER")]
+            assert db.get(Customer, source).status == "MERGED"
 
     def test_merge_copies_missing_extra_values_to_target(self, seeded_db):
         seeded_db.add(

@@ -122,12 +122,12 @@ def test_followup_status_disable_preserves_history_and_rejects_new_assignments(f
     assert deleted.status_code == 422
 
 
-def test_followup_history_remains_traceable_after_customer_merge(followup_context):
+def test_followup_history_remains_traceable_after_customer_merge(followup_context, merge_payload):
     client, _db, headers, cid, source, target, _ = followup_context
     code = add_status(client, headers, '待联系')
     old = post_followup(client, headers, cid, 'old', customer_id=source, expected_latest_id=None,
                         change_status=True, status_code=code, note='来源历史').json()
-    merged = client.post(f'/api/customers/{source}/merge', headers=headers, json={'target_customer_id':target, 'reason':'重复'})
+    merged = client.post(f'/api/customers/{source}/merge', headers=headers, json=merge_payload(source, target, '重复'))
     assert merged.status_code == 200, merged.text
     result = client.get(f'/api/wechat/conversations/{cid}/followups', params={'customer_id':target}, headers=headers)
     assert result.status_code == 200
@@ -256,7 +256,7 @@ def test_followup_rejects_reserved_codes_even_if_legacy_data_contains_them(follo
     assert updated.status_code == 422
 
 
-def test_merged_customer_history_honors_source_customer_scope(followup_context):
+def test_merged_customer_history_honors_source_customer_scope(followup_context, merge_payload):
     from app.core.security import CurrentUser
     from app.core.tokens import build_access_token
     from app.domain.parties import Customer
@@ -272,7 +272,7 @@ def test_merged_customer_history_honors_source_customer_scope(followup_context):
     old = post_followup(client, headers, cid, 'private-source', customer_id=source, expected_latest_id=None,
                         change_status=False, note='来源客户范围外记录')
     assert old.status_code == 201
-    assert client.post(f'/api/customers/{source}/merge', headers=headers, json={'target_customer_id':target, 'reason':'重复'}).status_code == 200
+    assert client.post(f'/api/customers/{source}/merge', headers=headers, json=merge_payload(source, target, '重复')).status_code == 200
     auth = {'Authorization':'Bearer '+build_access_token(CurrentUser(id=owner.id,username=owner.username,roles=(role.code,)))}
     target_history = client.get(f'/api/wechat/conversations/{cid}/followups', params={'customer_id':target}, headers=auth)
     assert target_history.status_code == 200 and target_history.json()['items'] == []
@@ -565,3 +565,21 @@ def test_wechat_followup_audit_respects_both_scopes_in_rows_candidates_and_stats
         assert sorted(candidates["items"]) == sorted(expected)
         assert page["total"] == stats["items"][0]["count"] == len(expected)
     assert client.get(path, headers=admin, params=params).json()["total"] == 4
+
+
+def test_disabled_customer_history_read_only_with_idempotent_replay(followup_context):
+    client, _, headers, cid, customer, other, _ = followup_context
+    body = dict(customer_id=customer, expected_latest_id=None, change_status=False, note="历史记录")
+    first = post_followup(client, headers, cid, "saved", **body)
+    assert first.status_code == 201
+    disabled = client.patch(f"/api/customers/{customer}/status", headers=headers, json={"status": "DISABLED"})
+    assert disabled.status_code == 200
+    url = f"/api/wechat/conversations/{cid}/followups"
+    history = client.get(url, headers=headers, params={"customer_id": customer}).json()
+    assert history["customer_disabled"] and history["items"][0]["note"] == "历史记录"
+    assert post_followup(client, headers, cid, "saved", **body).json() == first.json()
+    refused = post_followup(client, headers, cid, "new", **body)
+    assert refused.status_code == 422 and refused.json()["code"] == "CUSTOMER_DISABLED"
+    assert "跟进" in refused.json()["message"] and "订单" not in refused.json()["message"]
+    assert not client.get(url, headers=headers, params={"customer_id": other}).json().get("customer_disabled")
+    assert post_followup(client, headers, cid, "other", **{**body, "customer_id": other}).status_code == 201

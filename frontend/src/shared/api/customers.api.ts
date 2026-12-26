@@ -1,5 +1,6 @@
 import { today } from "../lib/format";
-import { api } from "./client";
+import { isAxiosError } from "axios";
+import { api, clearApiCache } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { PageResponse } from "./types/common";
 import type { Counterparty, Customer, CustomerDetail, CustomerSummary, DuplicateCandidate, Lead, LeadTodo, LeadFollowup, LeadSummary } from "./types/customers";
@@ -7,8 +8,9 @@ import type { Counterparty, Customer, CustomerDetail, CustomerSummary, Duplicate
 type CreatedDateFilter = { created_from?: string; created_to?: string };
 type CustomerFilterParams = CreatedDateFilter & { keyword?: string; status?: string; created_by?: string[]; mine_orders?: boolean; trade_date_from?: string; trade_date_to?: string };
 type CustomerListParams = CustomerFilterParams & { limit?: number; offset?: number; sort_desc?: boolean };
-export type CustomerOption = Pick<Customer, "id" | "customer_no" | "display_name"> & { contact_hint?: string | null };
-export type CounterpartyOption = Pick<Counterparty, "id" | "counterparty_no" | "display_name"> & { contact_hint?: string | null };
+type MergeRevisions = { expected_source_revision: string; expected_target_revision: string };
+export type CustomerOption = Pick<Customer, "id" | "customer_no" | "display_name"> & { contact_hint?: string | null; revision?: string };
+export type CounterpartyOption = Pick<Counterparty, "id" | "counterparty_no" | "display_name"> & { contact_hint?: string | null; revision?: string };
 
 const customerPage = (params?: CustomerListParams) =>
   api.get<PageResponse<Customer>>("/customers", {
@@ -16,10 +18,16 @@ const customerPage = (params?: CustomerListParams) =>
     paramsSerializer: { indexes: null },
   }).then((r) => r.data);
 
+// 写入冲突意味着本地所见资料已过期。重新核对必须等服务端返回新数据。
+function recheckConflict(error: unknown): never {
+  if (isAxiosError(error) && error.response?.status === 409) clearApiCache();
+  throw error;
+}
+
 export const customersApi = {
   get: (id: number) => api.get<Customer>(`/customers/${id}`, { refreshCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   options: (keyword = "", exact = false, includeContactHint = false) => {
-    const config: CacheAwareRequestConfig = { params: { keyword, ...(exact ? { exact: true } : {}), ...(includeContactHint ? { include_contact_hint: true } : {}) }, ...(exact ? { refreshCache: true } : {}) };
+    const config: CacheAwareRequestConfig = { params: { keyword, ...(exact ? { exact: true } : {}), ...(includeContactHint ? { include_contact_hint: true } : {}) }, ...(exact || includeContactHint ? { refreshCache: true } : {}) };
     return api.get<CustomerOption[]>("/customers/options", config).then((r) => r.data);
   },
   optionsByIds: (ids: number[]) => api.get<CustomerOption[]>("/customers/options/by-ids", { params: { ids }, paramsSerializer: { indexes: null }, refreshCache: true } as CacheAwareRequestConfig).then((r) => r.data),
@@ -37,8 +45,8 @@ export const customersApi = {
     api.patch<Customer>(`/customers/${id}`, payload).then((r) => r.data),
   setStatus: (id: number, status: string) =>
     api.patch<Customer>(`/customers/${id}/status`, { status }).then((r) => r.data),
-  merge: (id: number, target_customer_id: number, reason: string) =>
-    api.post<Customer>(`/customers/${id}/merge`, { target_customer_id, reason }).then((r) => r.data),
+  merge: (id: number, target_customer_id: number, reason: string, versions: MergeRevisions) =>
+    api.post<Customer>(`/customers/${id}/merge`, { target_customer_id, reason, ...versions }).then((r) => r.data, recheckConflict),
   exportCsv: (params?: CustomerFilterParams & { sort_desc?: boolean }) =>
     api
       .get<Blob>("/customers/export.csv", {
@@ -51,7 +59,7 @@ export const customersApi = {
 
 export const counterpartiesApi = {
   options: (type?: string, keyword = "", exact = false, includeContactHint = false) => {
-    const config: CacheAwareRequestConfig = { params: { type, keyword, ...(exact ? { exact: true } : {}), ...(includeContactHint ? { include_contact_hint: true } : {}) }, ...(exact ? { bypassCache: true } : {}) };
+    const config: CacheAwareRequestConfig = { params: { type, keyword, ...(exact ? { exact: true } : {}), ...(includeContactHint ? { include_contact_hint: true } : {}) }, ...(exact || includeContactHint ? { bypassCache: true } : {}) };
     return api.get<CounterpartyOption[]>("/counterparties/options", config).then((r) => r.data);
   },
   page: (params?: CreatedDateFilter & { type?: string; status?: string; created_by?: string[]; keyword?: string; limit?: number; offset?: number; sort_desc?: boolean }) =>
@@ -67,8 +75,8 @@ export const counterpartiesApi = {
     api.patch<Counterparty>(`/counterparties/${id}`, payload).then((r) => r.data),
   setStatus: (id: number, active: boolean) =>
     api.patch<Counterparty>(`/counterparties/${id}/status`, null, { params: { active } }).then((r) => r.data),
-  merge: (id: number, targetId: number, reason: string) =>
-    api.post<Counterparty>(`/counterparties/${id}/merge`, { target_counterparty_id: targetId, reason }).then((r) => r.data),
+  merge: (id: number, targetId: number, reason: string, versions: MergeRevisions) =>
+    api.post<Counterparty>(`/counterparties/${id}/merge`, { target_counterparty_id: targetId, reason, ...versions }).then((r) => r.data, recheckConflict),
 };
 
 type LeadOperation = { extra_values?: Record<string, unknown>; operator_user_ids?: number[]; expected_revision?: string };
@@ -82,7 +90,7 @@ type LeadConversion = LeadOperation & {
 export const leadsApi = {
   schedule: (id: number, date: string, revision?: string) =>
     api.post<Lead>(`/leads/${id}/schedule`, { next_followup_date: date, expected_revision: revision }).then(r => r.data),
-  claim: (id: number) => api.post<Lead>(`/leads/${id}/claim`).then(r => r.data),
+  claim: (id: number, revision: string) => api.post<Lead>(`/leads/${id}/claim`, { expected_revision: revision }).then(r => r.data, recheckConflict),
   history: (id: number) => api.get<LeadFollowup[]>(`/leads/${id}/followups`).then(r => r.data),
   followup: (id: number, data: { note: string; expected_revision?: string; next_followup_date?: string | null }, key: string) =>
     api.post<LeadFollowup>(`/leads/${id}/followups`, data, { headers: { "Idempotency-Key": key } }).then(r => r.data),

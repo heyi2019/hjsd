@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
 from app.core.security import CurrentUser, PERM_LEAD_CONVERT
-from app.domain.enums import AuditAction, EntityType, LeadStatus
+from app.domain.enums import AuditAction, EntityType, LeadStatus, OrderStatus
 from app.domain.parties import CustomerLead, OrderCustomerRole
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.form_config import OrderFormField
@@ -38,6 +38,8 @@ def _conversion_order(session: Session, order_no: str, user: CurrentUser | None,
     order = next((item for item in orders if item.order_no == order_no), None)
     if order is None:
         raise NotFound("订单不存在", details={"order_no": order_no})
+    if order.status == OrderStatus.CANCELLED.value:
+        raise Conflict("订单已取消，请重新选择有效订单")
     return order
 
 
@@ -73,7 +75,7 @@ def reassign_lead_order(session: Session, lead: CustomerLead, *, order_no: str, 
     order = _conversion_order(session, normalized, user, expected_order_id=expected_order_id)
     cross_customer = _confirm_customer(session, lead.id, lead.customer_id, order, confirmed_order_no, confirmed_customer_id,
                                        customer_changed=lead.customer_id != previous_customer_id)
-    if order.id == lead.converted_order_id and lead.customer_id == previous_customer_id:
+    if not cross_customer and order.id == lead.converted_order_id and lead.customer_id == previous_customer_id:
         return
     lead.converted_order_id = order.id
     lead.updated_by = actor
@@ -115,7 +117,9 @@ def convert_lead(
         if lead.customer_id is None:
             filled_customer_id = assert_customer_usable(session, customer_id, user=user).id
     target_customer_id = lead.customer_id or filled_customer_id
-    order = _conversion_order(session, normalized_order_no, user) if normalized_order_no else None
+    order = _conversion_order(
+        session, normalized_order_no, user, expected_order_id=lead.converted_order_id,
+    ) if normalized_order_no else None
     cross_customer = False
     if order is not None and target_customer_id is not None:
         cross_customer = _confirm_customer(session, lead.id, target_customer_id, order,
@@ -123,6 +127,8 @@ def convert_lead(
                                            customer_changed=filled_customer_id is not None)
     before_extras = {key: (lead.form_extra or {}).get(key) for key in (extra_values or {})}
     audit_before: dict[str, Any] = {}
+    if order is not None and lead.converted_order_id is not None and lead.converted_order_id != order.id:
+        audit_before["converted_order_id"] = lead.converted_order_id
     if before_extras:
         audit_before["extra_values"] = before_extras
     if filled_customer_id is not None:

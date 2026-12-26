@@ -138,11 +138,17 @@ export async function verifyRequests(page: Page, f: Fixture, surfaces: Record<st
   await post("wechat.followup", chat + "/followups", { customer_id: customer.id, expected_latest_id: null, change_status: false, note: tag });
   const created = await post("customer.create", "/customers", { display_name: tag + "新增", source: "E2E" });
   const updated = await patch("customer.update", "/customers/" + customer.id, { note: tag, expected_revision: customer.revision });
-  await patch("customer.contact.write", "/customers/" + customer.id, { contact_name: tag, expected_revision: updated.revision || customer.revision });
-  await post("customer.merge", "/customers/" + (created.customer?.id ?? absent) + "/merge", { target_customer_id: customer.id, reason: tag });
+  const contacted = await patch("customer.contact.write", "/customers/" + customer.id, { contact_name: tag, expected_revision: updated.revision || customer.revision });
+  await post("customer.merge", "/customers/" + (created.customer?.id ?? absent) + "/merge", {
+    target_customer_id: customer.id, reason: tag, expected_source_revision: created.customer?.revision ?? "missing",
+    expected_target_revision: contacted.revision ?? updated.revision ?? customer.revision,
+  });
   const newParty = await post("counterparty.create", "/counterparties", { display_name: tag + "新增", type: "PEER", source: "E2E" });
-  await patch("counterparty.update", "/counterparties/" + party.id, { note: tag, expected_revision: party.revision });
-  await post("counterparty.merge", "/counterparties/" + (newParty.id ?? absent) + "/merge", { target_counterparty_id: party.id, reason: tag });
+  const updatedParty = await patch("counterparty.update", "/counterparties/" + party.id, { note: tag, expected_revision: party.revision });
+  await post("counterparty.merge", "/counterparties/" + (newParty.id ?? absent) + "/merge", {
+    target_counterparty_id: party.id, reason: tag, expected_source_revision: newParty.revision ?? "missing",
+    expected_target_revision: updatedParty.revision ?? party.revision,
+  });
   const lead = await post("lead.create", "/leads", { customer_id: customer.id, target: tag, request_type: "FIND_ACCOUNT", operator_user_ids });
   const leadPath = "/leads/" + (lead.id ?? absent);
   await patch("lead.update", leadPath, { target: tag + "改", expected_revision: lead.revision });

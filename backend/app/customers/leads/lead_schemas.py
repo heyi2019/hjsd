@@ -64,6 +64,10 @@ class LeadConvert(RequestModel):
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
 
 
+class LeadClaim(RequestModel):
+    expected_revision: str = Field(min_length=1)
+
+
 class LeadClose(RequestModel):
     expected_revision: str | None = None
     reason: str | None = Field(default=None, max_length=500)
@@ -86,12 +90,13 @@ class LeadOut(BaseModel):
         return write_revision(self.id, self.customer_id, self.request_type, self.budget, self.target, self.status,
                               self.owner_id, self.converted_order_id, self.followup_user_id, self.next_followup_date,
                               self.pending_conversion, self.closed_reason, self.note,
-                              self.extra_values, self.operation_operators)
+                              self.extra_values, self.operation_operators, self.last_followup_id)
 
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     lead_no: str
+    last_followup_id: int | None = Field(default=None, exclude=True)
     customer_id: int | None
     followup_user_id: int | None = None
     followup_user_name: str | None = None
@@ -104,6 +109,7 @@ class LeadOut(BaseModel):
     owner_id: int | None = None
     converted_order_id: int | None = None
     converted_order_no: str | None = None
+    converted_order_cancelled: bool | None = None
     pending_conversion: bool = False
     closed_reason: str | None = None
     note: str | None = None
@@ -131,6 +137,7 @@ class LeadListOut(LeadOut):
 class LeadFollowupOut(BaseModel):
     id: int
     lead_id: int
+    source_customer_no: str | None = None
     created_by: str
     created_at: str
     note: str

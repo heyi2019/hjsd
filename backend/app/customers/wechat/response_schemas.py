@@ -35,6 +35,7 @@ class FollowupOutput(Output):
 
 
 class FollowupList(Output):
+    customer_disabled: bool = False
     items: list[FollowupOutput]
     total: int
     latest_id: int | None

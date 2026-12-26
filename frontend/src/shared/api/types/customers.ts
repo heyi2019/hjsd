@@ -144,7 +144,7 @@ export interface CounterpartyOrder {
 }
 
 export type LeadTodo = "ALL" | "TODAY" | "OVERDUE" | "UNDATED" | "UNASSIGNED";
-export type LeadFollowup = { id: number; lead_id: number; created_by: string; created_at: string; note: string; next_followup_date: string | null };
+export type LeadFollowup = { id: number; lead_id: number; source_customer_no?: string; created_by: string; created_at: string; note: string; next_followup_date: string | null };
 
 export interface Lead {
   overdue_days?: number;
@@ -154,6 +154,7 @@ export interface Lead {
   revision?: string;
   converted_order_id?: number | null;
   converted_order_no?: string | null;
+  converted_order_cancelled?: boolean | null;
   pending_conversion?: boolean;
   note?: string | null;
   closed_reason?: string | null;

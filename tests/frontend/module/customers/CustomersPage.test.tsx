@@ -470,13 +470,15 @@ describe("CustomersPage：客户档案", () => {
     expect(document.querySelector(".customer-list-filters button button")).toBeNull();
   });
 
-  it("客户编号和合作方编号点击后打开详情", async () => {
+  it("客户编号和合作方编号点击后打开详情", async ({ onTestFinished }) => {
+    const latest = vi.spyOn(wechatApi, "latestCustomerFollowup").mockResolvedValueOnce(null);
+    onTestFinished(() => latest.mockRestore());
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
     vi.mocked(counterpartiesApi.get).mockResolvedValue({
       ...counterparties[0],
       overview: { order_count: 2, active_order_count: 1, completed_order_count: 1, cumulative_profit: "350.00" },
-      orders: [{ order_id: 10, order_no: "TH-2026-0010", order_type: "TH", status: "COMPLETED", trade_date: "2026-10-18", roles: ["PEER"], profit: "350.00" }],
+      orders: [{ order_id: 10, order_no: "TH-2026-0010", order_type: "TH", status: "COMPLETED", trade_date: "2026-10-18", roles: ["PEER"], profit_recognized: true, profit: "350.00" }],
     });
     renderLight(<CustomersPage />, { user: "admin" });
     await screen.findByText("CUS-0001");

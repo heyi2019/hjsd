@@ -67,11 +67,11 @@ def list_counterparty_options(
     include_contact_hint: bool = False,
 ):
     name = keyword.strip()
-    stmt = select(Counterparty.id, Counterparty.counterparty_no, Counterparty.display_name).where(
-        Counterparty.status == CounterpartyStatus.ACTIVE.value,
+    # 合并候选从同一份档案快照计算版本，普通选择器仍只查三列。
+    stmt = select(Counterparty) if include_contact_hint else select(
+        Counterparty.id, Counterparty.counterparty_no, Counterparty.display_name,
     )
-    if include_contact_hint:
-        stmt = stmt.add_columns(Counterparty.phone, Counterparty.wechat, Counterparty.qq)
+    stmt = stmt.where(Counterparty.status == CounterpartyStatus.ACTIVE.value)
     types = session.scalar(select(OptionSet).where(OptionSet.code == "COUNTERPARTY_TYPE"))
     if types is not None:
         enabled = [item["value"] for item in types.options or [] if isinstance(item, dict) and not item.get("disabled") and "value" in item]
@@ -85,7 +85,8 @@ def list_counterparty_options(
         stmt = stmt.where(or_(Counterparty.counterparty_no.ilike(pattern, escape=escape),
                               Counterparty.display_name.ilike(pattern, escape=escape)))
         stmt = stmt.order_by((func.lower(Counterparty.counterparty_no) == name.lower()).desc())
-    return session.execute(stmt.order_by(Counterparty.created_at, Counterparty.id).limit(20)).all()
+    result = session.execute(stmt.order_by(Counterparty.created_at, Counterparty.id).limit(20))
+    return result.scalars().all() if include_contact_hint else result.all()
 
 
 def counterparty_counts(

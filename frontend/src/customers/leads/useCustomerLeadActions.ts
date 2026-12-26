@@ -102,11 +102,14 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
       } else if (customerId !== (editTarget?.customer_id ?? null)) {
         payload.customer_id = customerId;
       }
-      if (values.followup_user_id != null || editTarget?.followup_user_id != null) {
-        payload.followup_user_id = values.followup_user_id ?? null;
+      // 表单未渲染的字段不参与更新，主动清空才发送 null。
+      const followupUser = values.followup_user_id ?? null;
+      if ("followup_user_id" in values && followupUser !== (editTarget?.followup_user_id ?? null)) {
+        payload.followup_user_id = followupUser;
       }
-      if (values.next_followup_date || editTarget?.next_followup_date) {
-        payload.next_followup_date = values.next_followup_date || null;
+      const followupDate = values.next_followup_date || null;
+      if ("next_followup_date" in values && followupDate !== (editTarget?.next_followup_date ?? null)) {
+        payload.next_followup_date = followupDate;
       }
       if (fixedCustomerId != null) payload.customer_id = fixedCustomerId;
       if ("form_extra" in values) payload.extra_values = values.form_extra;

@@ -60,9 +60,10 @@ describe("状态枚举标签：与后端枚举一一对应", () => {
 
   it("分期状态只展示对外业务状态", () => {
     expect(Object.keys(INSTALLMENT_STATUS_LABEL).sort()).toEqual(
-      ["ACTIVE", "CANCELLED", "CLOSED", "DEFAULTED", "DELIVERED", "OVERDUE", "SETTLED"].sort(),
+      ["ACTIVE", "CANCELLED", "CLOSED", "DEFAULTED", "DELIVERED", "OVERDUE", "RECOVERY_PENDING", "SETTLED"].sort(),
     );
     expect(INSTALLMENT_STATUS_LABEL.ACTIVE).toBe("还款中");
+    expect(INSTALLMENT_STATUS_LABEL.RECOVERY_PENDING).toBe("待确认结清");
     expect(INSTALLMENT_STATUS_LABEL.PENDING).toBeUndefined();
   });
 

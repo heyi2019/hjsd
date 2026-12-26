@@ -5,6 +5,7 @@ import type { Permission } from "@/shared/state/session";
 import type { ColumnsType } from "antd/es/table";
 import { normalizeError } from "@/shared/api/client";
 import type { StudioImportPreview } from "@/shared/api/studioImport.api";
+import type { PayrollImportPreview } from "@/shared/api/payrollImport.api";
 import { formatDateTimeMinute } from "@/shared/lib/format";
 import { downloadBlob } from "@/shared/api/download";
 import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
@@ -13,7 +14,11 @@ import { ListCard } from "@/shared/ui/ListCard";
 import { DataTable, MoneyText, PermissionButton } from "@/shared/ui";
 import "./OrderImportPanel.css";
 
-type Preview<Row> = { rows: Row[]; errors: { row: number; message: string }[]; duplicate?: StudioImportPreview["duplicate"] };
+type Preview<Row> = {
+  rows: Row[];
+  errors: { row: number; message: string }[];
+  duplicate?: StudioImportPreview["duplicate"] | PayrollImportPreview["duplicate"];
+};
 interface Props<Row> {
   title: string; subject: string; description: string; templateHelp?: string; permission: Permission; resultLabel: string;
   api: { template: () => Promise<Blob>; preview: (file: File) => Promise<Preview<Row>>; execute: (file: File, key: string, confirmation?: string) => Promise<{ count: number }> };
@@ -80,9 +85,12 @@ export function ExcelImportPanel<Row extends { row: number }>({ title, subject, 
       {error && <Alert type="error" showIcon message={error} />}
       {count !== null && <Alert type="success" showIcon message={`已导入 ${count} 笔${resultLabel}`} />}
       {preview && <>
-        {count === null && (previous ? <Alert type="warning" showIcon message="相同批次已导入，再次导入会重复记账" description={<>
+        {count === null && (previous ? <Alert type="warning" showIcon
+          message={"bonus" in previous ? "相同批次已导入，再次导入会重复计算工资" : "相同批次已导入，再次导入会重复记账"} description={<>
           <p>{previous.actor} 于 {formatDateTimeMinute(previous.imported_at)} 导入 {previous.count} 笔，
-            收入 <MoneyText value={previous.income} yuan />，支出 <MoneyText value={previous.expense} yuan />。</p>
+            {"bonus" in previous
+              ? <>奖金 <MoneyText value={previous.bonus} yuan />，扣款 <MoneyText value={previous.deduction} yuan /></>
+              : <>收入 <MoneyText value={previous.income} yuan />，支出 <MoneyText value={previous.expense} yuan /></>}。</p>
           <Checkbox checked={confirmed} disabled={!!pending} onChange={e => setConfirmed(e.target.checked)}>
             已核对原记录，确认是另一批业务
           </Checkbox>

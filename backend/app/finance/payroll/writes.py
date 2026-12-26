@@ -22,7 +22,7 @@ from app.shared.orders.profit_allocation import allocation_date_expression
 from app.core.write_revision import check_revision
 from .order_locks import lock_orders
 from .calculation import PAYROLL_START_DATE
-from .reading import period_commissions
+from .reading import _prior_carry, period_commissions
 from .periods import earlier_period_starts, period_bounds
 from .commission_orders import shares_by_period
 
@@ -107,6 +107,11 @@ def settle_nonpositive(db: Session, *, month: str, user_id: int, actor: str, exp
         raise Validation("存在未配置或待调整的分润，请先处理")
     if Decimal(row["payable"]) > 0:
         raise Validation("正数工资应登记发放")
+    if end <= PAYROLL_START_DATE and Decimal(row["next_carry"]) > 0 and db.scalar(
+        select(PayrollStatement.id).where(PayrollStatement.user_id == user_id, PayrollStatement.month > start,
+                                          PayrollStatement.locked_at.is_not(None)).limit(1)
+    ):
+        raise Validation("后续工资已锁定，无法结转这笔历史负工资，请核对后再结算")
     lock_orders(db, row["order_ids"], month=start, actor=actor,
                     deferred={item["order_id"]: item["deferred_from"] for item in row["orders"] if item.get("deferred_from")})
     if statement is None:
@@ -138,7 +143,7 @@ def _assert_earlier_statements_settled(db: Session, user_id: int, start: date) -
         .where(statement.user_id == user_id, statement.month.in_(starts))
     )}
     periods = shares_by_period(db, starts, start)
-    carry_due = False
+    carry_due = _prior_carry(db, starts[0], user_id).get(user_id, 0) > 0
     for current in starts:
         shares = periods[current]
         locked_at, carry = previous.get(current, (None, None))

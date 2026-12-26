@@ -140,6 +140,9 @@ def _studio_audit_values(flow: Cashflow) -> dict[str, Any]:
     }
 
 
+_NOTE_UNSET = object()
+
+
 def update_cashflow(
     session: Session,
     cashflow_id: int,
@@ -150,7 +153,7 @@ def update_cashflow(
     accounting_attribute: str | None = None,
     category: str,
     amount: Any,
-    note: str | None = None,
+    note: str | None | object = _NOTE_UNSET,
     operator_user_ids: list[int] | None = None,
     form_extra: Mapping[str, Any] | None = None,
     actor: str,
@@ -159,6 +162,8 @@ def update_cashflow(
 ) -> Cashflow:
     flow = _assert_editable_studio_cashflow(session, cashflow_id, user, action="编辑")
     check_revision(expected_revision, studio_revision(flow), "工作室收支")
+    if note is _NOTE_UNSET:
+        note = flow.note
     if user is not None and not user.can_see_pool(pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
     pool = assert_pool_usable(session, pool_id)

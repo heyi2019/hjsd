@@ -16,3 +16,26 @@ it("历史工资入口独立预检并导入工资明细", async () => {
   expect(payrollImportApi.execute).toHaveBeenCalledTimes(1);
 });
 vi.mock("@/shared/api/payrollImport.api", () => ({ payrollImportApi: { preview: vi.fn(), execute: vi.fn(), template: vi.fn() } }));
+
+it("历史工资重复导入展示奖金和扣款并提交确认", async () => {
+  const { PayrollImportPanel } = await import("@/settings/imports/PayrollImportPanel");
+  const { payrollImportApi } = await import("@/shared/api/payrollImport.api");
+  const duplicate = { actor: "经办人", imported_at: "2026-12-25T13:26:00", bonus: "100.25", deduction: "20.00", count: 2, confirmation: "confirm" };
+  vi.mocked(payrollImportApi.preview).mockResolvedValue({
+    rows: [{ row: 2, month: "2026-09-16", employee: "yy001 · 何一", project: "1 · 历史工资", amount: "100.25", note: null }],
+    errors: [], duplicate,
+  });
+  vi.mocked(payrollImportApi.execute).mockResolvedValue({ count: 2 });
+  renderLight(<PayrollImportPanel />, { user: "admin" });
+  const file = new File(["x"], "payroll.xlsx");
+  fireEvent.change(screen.getByLabelText("选择历史工资文件"), { target: { files: [file] } });
+  fireEvent.click(screen.getByRole("button", { name: "预检文件" }));
+  const warning = (await screen.findByText(/相同批次已导入/)).closest('[role="alert"]');
+  expect(warning).toHaveTextContent(/奖金.*100.25.*扣款.*20.00/);
+  const submit = screen.getByRole("button", { name: "确认导入" });
+  expect(submit).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: /确认是另一批业务/ }));
+  fireEvent.click(submit);
+  await screen.findByText("已导入 2 笔历史工资明细");
+  expect(payrollImportApi.execute).toHaveBeenLastCalledWith(file, expect.any(String), "confirm");
+});

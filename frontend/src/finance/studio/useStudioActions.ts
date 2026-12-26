@@ -60,7 +60,7 @@ export function useStudioActions({ pools, fundsReady, refreshLedger, refreshFund
         accounting_attribute: direction === "OUT" ? "OPERATING_EXPENSE" : "SELF_REVENUE",
         category: values.category as string,
         amount: values.amount as string,
-        note: (values.note as string) || null,
+        note: "note" in values ? (values.note as string) || null : editing?.note ?? null,
         operator_user_ids: values.operator_user_ids as number[] | undefined,
         form_extra: editing
           ? mergeFormExtra(values.form_extra, editing.form_extra)

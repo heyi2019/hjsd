@@ -47,6 +47,8 @@ def repair_transfer(
     if session.scalars(transfer_rows.limit(1).with_for_update()).first() is None:
         raise NotFound(f"划转 {transfer} 不存在", details={"transfer_id": transfer})
     rows = list(session.scalars(transfer_rows).all())
+    if any(row.deleted_at is not None for row in rows):
+        raise Validation("划转含已删除流水，请人工核查，不可补录", details={"transfer_id": transfer})
     if len(rows) == 2:
         raise Validation("该划转已完整，不能重复修复", details={"transfer_id": transfer})
     if len(rows) != 1:

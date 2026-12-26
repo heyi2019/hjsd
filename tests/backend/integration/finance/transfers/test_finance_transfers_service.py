@@ -492,3 +492,41 @@ def test_transfer_rollback_after_audit_allows_same_key_retry(seeded_client, seed
     ]
     assert [row.entity_id for row in audits - before[2]] == [transfer_id]
     assert len(keys) == 1
+
+
+@pytest.mark.parametrize("reason", ["amount", "date", "deleted"])
+def test_transfer_pair_anomaly_remains_visible_in_detail(seeded_client, seeded_db, headers, reason):
+    """自查异常不得显示为正常配对，已删除的对端须人工核查且不能再补录。"""
+    from datetime import timedelta
+    from app.core.time import now_second
+
+    a, b = _pools(seeded_db)
+    result = transfer_create.create_transfer(seeded_db, source_pool_id=a.id, target_pool_id=b.id,
+                                             occurred_on=date.today(), amount=Decimal("50"), actor="pytest")
+    source, target = result["cashflows"]
+    if reason == "amount":
+        target.amount = Decimal("51")
+    elif reason == "date":
+        target.occurred_on -= timedelta(days=1)
+    else:
+        target.deleted_at = now_second()
+    seeded_db.commit()
+    checks = seeded_client.get("/api/reconciliations/internal-check", headers=headers).json()["items"]
+    assert source.flow_no in next(row["invalid_transfer_flows"] for row in checks if row["pool_id"] == a.id)
+    row = seeded_client.get("/api/cashflows", params={"flow_no": source.flow_no}, headers=headers).json()["items"][0]
+    assert row["transfer_pair_state"] == "ambiguous" and row["transfer_peer"] is None
+    assert row["transfer_pair_issue"] == reason
+    from app.settings.auth.session import get_current_user
+    scoped = CurrentUser.build(id=3, username="finance", roles=["FINANCE"], pool_ids=frozenset({a.id}))
+    seeded_client.app.dependency_overrides[get_current_user] = lambda: scoped
+    try:
+        limited = seeded_client.get("/api/cashflows", params={"flow_no": source.flow_no}, headers=headers).json()["items"][0]
+        assert limited["transfer_pair_state"] == "restricted"
+        assert limited["transfer_pair_issue"] is None and limited["transfer_peer"] is None
+    finally:
+        seeded_client.app.dependency_overrides.pop(get_current_user, None)
+    if reason == "deleted":
+        response = seeded_client.post(f"/api/transfers/{result['transfer_id']}/repair", headers=headers,
+                                      json={"counterpart_pool_id": b.id, "reason": "补录"})
+        assert response.status_code == 422 and "人工核查" in response.text
+        assert len(seeded_db.scalars(select(Cashflow).where(Cashflow.source_id == result["transfer_id"])).all()) == 2

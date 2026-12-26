@@ -7,13 +7,26 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, Validation
-from app.core.money import to_money
+from app.core.money import ZERO, to_money
+from app.core.security import CurrentUser
+from app.core.write_revision import write_revision
 from app.domain.payroll import PayrollProject, PayrollStatement
 from app.domain.users import User
+from app.finance.import_history import PreviousImport, check_batch
+from app.shared.audit import record_audit
+from app.shared.business_period import payroll_calendar
 from .calculation import PAYROLL_START_DATE
 from .import_workbook import occurred_on, read_rows
-from .periods import payroll_period, period_bounds
+from .periods import period_bounds
 from .writes import add_item
+
+
+SCOPE = "payroll-imports"
+
+
+class PreviousPayroll(PreviousImport):
+    bonus: Decimal
+    deduction: Decimal
 
 
 class ImportRow(BaseModel):
@@ -33,6 +46,7 @@ class ImportIssue(BaseModel):
 class ImportPreview(BaseModel):
     rows: list[ImportRow]
     errors: list[ImportIssue]
+    duplicate: PreviousPayroll | None = None
 
 
 def references(db: Session):
@@ -41,15 +55,23 @@ def references(db: Session):
     projects = {f"{item.id} · {item.name}": item for item in db.scalars(select(PayrollProject).where(PayrollProject.active.is_(True)).order_by(PayrollProject.id))}
     periods = []
     end = PAYROLL_START_DATE - timedelta(days=1)
+    calendar = payroll_calendar(db)
     for _ in range(120):
-        start, last = payroll_period(db, end)
+        start, last = calendar(end)
         if last < PAYROLL_START_DATE:
             periods.append(start.isoformat())
         end = start - timedelta(days=1)
     return periods, employees, projects
 
 
-def prepare_import(db: Session, content: bytes):
+def _signature(entries: list[dict]) -> str:
+    return write_revision(SCOPE, sorted(
+        write_revision(row["month"], row["user_id"], row["project_id"], row["amount"], row["note"])
+        for row in entries
+    ))
+
+
+def prepare_import(db: Session, user: CurrentUser, content: bytes, *, for_update: bool = False):
     _, employees, projects = references(db)
     result = ImportPreview(rows=[], errors=[])
     entries = []
@@ -80,18 +102,35 @@ def prepare_import(db: Session, content: bytes):
             entries.append(dict(row=number, month=month, user_id=employee.id, project_id=project.id, amount=amount, note=note))
         except AppError as exc:
             result.errors.append(ImportIssue(row=number, message=exc.message))
+    if entries and not result.errors:
+        previous = check_batch(db, user, content, scope=SCOPE, entity_type="payroll_import",
+                               signature=_signature(entries), count=len(entries), for_update=for_update)
+        if previous:
+            kinds = {project.id: project.kind for project in projects.values()}
+            totals = {"BONUS": ZERO, "DEDUCTION": ZERO}
+            for entry in entries:
+                totals[kinds[entry["project_id"]]] += entry["amount"]
+            result.duplicate = PreviousPayroll(**previous.model_dump(), reference=previous.reference,
+                                               bonus=totals["BONUS"], deduction=totals["DEDUCTION"])
     return result, entries
 
 
-def write_import(db: Session, content: bytes, *, actor: str) -> int:
-    preview, entries = prepare_import(db, content)
+def write_import(db: Session, user: CurrentUser, content: bytes) -> int:
+    preview, entries = prepare_import(db, user, content, for_update=True)
     if preview.errors:
         first = preview.errors[0]
         raise Validation(f"第 {first.row} 行：{first.message}。整批未导入。")
+    item_ids = []
     for entry in sorted(entries, key=lambda item: (item["user_id"], item["month"])):
         number = entry.pop("row")
         try:
-            add_item(db, **entry, actor=actor)
+            item_ids.append(add_item(db, **entry, actor=user.username).id)
         except AppError as exc:
             raise Validation(f"第 {number} 行：{exc.message}。整批未导入。") from exc
+    record_audit(
+        db, action="PAYROLL_IMPORT", entity_type="payroll_import", entity_id=_signature(entries),
+        actor=user.username, reason="已核实为另一批工资，确认再次导入" if preview.duplicate else None,
+        after={"count": len(entries), "item_ids": item_ids,
+               "previous_import": preview.duplicate.reference if preview.duplicate else None},
+    )
     return len(entries)

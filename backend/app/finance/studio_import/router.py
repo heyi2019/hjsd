@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import Validation
 from app.core.security import CurrentUser, PERM_ORDER_CREATE, PERM_ORDER_IMPORT, PERM_STUDIO_CREATE
-from app.finance.studio_import.history import SCOPE, ImportDraft
+from app.finance.import_history import ImportDraft
+from app.finance.studio_import.history import SCOPE
 from app.finance.studio_import.service import ImportPreview, prepare_import, references, write_import
 from app.finance.studio_import.workbook import MAX_FILE_BYTES, template
 from app.settings.auth.session import require_permissions

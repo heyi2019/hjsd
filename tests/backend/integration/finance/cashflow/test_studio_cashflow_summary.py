@@ -994,3 +994,17 @@ def test_studio_comparison_configured_period_matches_details(seeded_client, seed
                        occurred_from="2026-02-28", occurred_to="2026-03-30")
     assert Decimal(details["expense"]) == Decimal(rent["current"])
     assert {r["flow_no"] for r in details["items"]} == {current.flow_no, reversal.flow_no}
+
+
+def test_studio_omitted_note_preserves_text_but_null_clears(seeded_client, seeded_db, headers):
+    """停用备注后改金额不丢原文，重新启用可主动清空。"""
+    flow = _flow(seeded_db, direction="OUT", attribute="OPERATING_EXPENSE", amount="25")
+    flow.note = "房租收据"
+    seeded_db.flush()
+    data = {"pool_id": flow.pool_id, "occurred_on": TODAY.isoformat(), "direction": "OUT",
+            "accounting_attribute": "OPERATING_EXPENSE", "category": "房租", "amount": "30"}
+    url = f"/api/cashflows/{flow.id}"
+    saved = seeded_client.put(url, headers=headers, json=data)
+    assert saved.status_code == 200 and saved.json()["note"] == "房租收据"
+    cleared = seeded_client.put(url, headers=headers, json={**data, "note": None})
+    assert cleared.status_code == 200 and cleared.json()["note"] is None

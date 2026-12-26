@@ -85,7 +85,12 @@ export function CashflowRecordModal({ number, poolId, poolName, close, presentat
         </div>)}
     </div>}
     {row?.transfer_pair_state && row.transfer_pair_state !== "paired" && <p>{{
-      missing: "缺少配对流水", restricted: "对方流水不在可见范围", ambiguous: "划转配对异常",
+      missing: "缺少配对流水", restricted: "对方流水不在可见范围",
+      ambiguous: row.transfer_pair_issue ? {
+        amount: "划转两侧金额不一致，请核对原始凭证",
+        date: "划转两侧日期不一致，请核对原始凭证",
+        deleted: "划转含已删除流水，请人工核查，不可补录",
+      }[row.transfer_pair_issue] : "划转配对异常",
     }[row.transfer_pair_state]}</p>}
     {row ? <Descriptions column={1} size="small" items={[
       { key: "flow_no", label: "流水号", children: <CopyableValue inline label="流水编号" value={row.flow_no} /> },

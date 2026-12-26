@@ -51,6 +51,16 @@ describe("资金流水详情操作", () => {
   const capital = { ...cashflows[0], ledger_type: "STUDIO", source_type: "MANUAL", order_no: undefined,
     accounting_attribute: "OPERATING_EXPENSE", category: "利润提取", revision: "r1", operator_user_ids: [1] };
 
+  it.each([["amount", "金额不一致"], ["date", "日期不一致"], ["deleted", "人工核查"]] as const)(
+    "划转异常显示原因并禁用补录 %s", async (issue, message) => {
+      vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([{ ...single,
+        transfer_pair_state: "ambiguous", transfer_pair_issue: issue }]));
+      renderLight(<CashflowRecordModal {...base} close={vi.fn()} onTransferRepaired={vi.fn()} />, { user: "admin" });
+      await screen.findByText(base.number);
+      expect(screen.getByRole("dialog")).toHaveTextContent(message);
+      expect(screen.queryByRole("button", { name: "补录对端流水" })).toBeNull();
+    });
+
   it("押金损失不显示为新增现金支出", async () => {
     vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([{ ...cashflows[0], is_reclassification: true }]));
     renderLight(<CashflowRecordModal {...base} close={vi.fn()} />, { user: "admin" });

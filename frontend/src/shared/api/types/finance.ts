@@ -126,6 +126,7 @@ export interface TransferResult {
 
 export interface Cashflow {
   transfer_pair_state?: "paired" | "restricted" | "missing" | "ambiguous" | null;
+  transfer_pair_issue?: "amount" | "date" | "deleted" | null;
   transfer_peer?: { flow_no: string; pool_id: number; pool_name: string; amount: string; direction: string } | null;
   revision?: string;
   is_reclassification?: boolean;

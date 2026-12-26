@@ -19,6 +19,7 @@ class TransferPeer(BaseModel):
 
 class CashflowOut(BaseModel):
     transfer_peer: TransferPeer | None = None
+    transfer_pair_issue: Literal["amount", "date", "deleted"] | None = None
     transfer_pair_state: Literal["paired", "missing", "restricted", "ambiguous"] | None = None
 
     @computed_field  # type: ignore[prop-decorator]

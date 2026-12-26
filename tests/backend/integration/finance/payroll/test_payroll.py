@@ -1074,3 +1074,81 @@ def test_historical_payroll_import_invalid_period_blocks_all(seeded_client, seed
         kwargs = {"headers": {"X-Dev-User": "viewer"}}
         denied = seeded_client.get(f"/api/payroll-imports/{path}", **kwargs) if path == "template" else seeded_client.post(f"/api/payroll-imports/{path}", files=files, **kwargs)
         assert denied.status_code == 403, denied.text
+
+
+def test_historical_payroll_carry_reaches_next_period_and_expires(seeded_client, headers):
+    """历史负工资逐期结转至分润起算期，结清后不重复扣减。"""
+    def add(month, kind, amount):
+        project = seeded_client.post("/api/payroll/projects", headers=headers,
+                                     json={"name": "项目" + month, "kind": kind}).json()
+        response = seeded_client.post(f"/api/payroll/periods/{month}/employees/1/items",
+                                      headers={**headers, "Idempotency-Key": uuid4().hex},
+                                      json={"project_id": project["id"], "amount": amount})
+        assert response.status_code == 201, response.text
+
+    def row(month):
+        rows = seeded_client.get(f"/api/payroll/periods/{month}", headers=headers).json()["items"]
+        return next(item for item in rows if item["user_id"] == 1)
+
+    add("2026-09-16", "DEDUCTION", "80")
+    add("2026-10-16", "BONUS", "30")
+    add("2026-11-16", "BONUS", "100")
+    for month, carry, remaining in [("2026-09-16", 0, 80), ("2026-10-16", 80, 50)]:
+        assert Decimal(row(month)["carry"]) == carry
+        settled = seeded_client.post(f"/api/payroll/periods/{month}/employees/1/settle", headers=headers)
+        assert settled.status_code == 200 and Decimal(settled.json()["next_carry"]) == remaining
+    assert Decimal(row("2026-11-16")["payable"]) == 50
+    paid = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/payments",
+                              headers={**headers, "Idempotency-Key": uuid4().hex},
+                              json={"pool_id": 1, "occurred_on": "2026-12-16", "amount": "50"})
+    assert paid.status_code == 201, paid.text
+    add("2026-12-16", "BONUS", "100")
+    assert Decimal(row("2026-12-16")["payable"]) == 100
+
+
+def test_historical_payroll_import_duplicate_needs_fresh_confirmation(seeded_client, headers):
+    """重新导入和另存调序需核对上批，确认只生效一次，网络重试不重复计薪。"""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    files = _historical_import_file(seeded_client, headers, [("2026-10-16", "90"), ("2026-10-16", "10.25")])
+
+    def submit(**options):
+        return seeded_client.post("/api/payroll-imports/execute", files=files,
+                                  headers={**headers, "Idempotency-Key": uuid4().hex, **options})
+
+    assert submit().status_code == 200
+    assert submit().status_code == 409
+    book = load_workbook(BytesIO(files["file"][1]))
+    sheet = book["历史工资"]
+    sheet["D2"].value, sheet["D3"].value = "10.25", "90.00"
+    output = BytesIO()
+    book.save(output)
+    files = {"file": ("resaved.xlsx", output.getvalue())}
+    previous = seeded_client.post("/api/payroll-imports/preview", headers=headers, files=files).json()["duplicate"]
+    assert (previous["count"], previous["bonus"], previous["deduction"]) == (2, "100.25", "0.00")
+    assert submit().status_code == 409
+    view = seeded_client.get("/api/payroll/periods/2026-10-16", headers=headers).json()
+    assert Decimal(view["summary"]["payable"]) == Decimal("100.25")
+    confirmation = {"X-Duplicate-Confirmation": previous["confirmation"]}
+    key = uuid4().hex
+    for _ in range(2):
+        assert submit(**confirmation, **{"Idempotency-Key": key}).status_code == 200
+    assert submit(**confirmation).status_code == 409
+    view = seeded_client.get("/api/payroll/periods/2026-10-16", headers=headers).json()
+    assert Decimal(view["summary"]["payable"]) == Decimal("200.50")
+
+
+def test_historical_negative_settlement_cannot_skip_locked_payroll(seeded_client, headers):
+    """历史负工资不能越过已锁工资结转，普通历史补发仍可处理。"""
+    project = seeded_client.post("/api/payroll/projects", headers=headers,
+                                 json={"name": "历史扣款", "kind": "DEDUCTION"}).json()
+    for period, expected in [("2026-10-16", 200), ("2026-09-16", 422)]:
+        url = f"/api/payroll/periods/{period}/employees/1"
+        result = seeded_client.post(url + "/items", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                    json={"project_id": project["id"], "amount": "50"})
+        assert result.status_code == 201
+        settled = seeded_client.post(url + "/settle", headers=headers)
+        assert settled.status_code == expected, settled.text
+    assert "结转" in settled.text
+    view = seeded_client.get("/api/payroll/periods/2026-11-16", headers=headers).json()
+    assert Decimal(view["items"][0]["carry"]) == 50

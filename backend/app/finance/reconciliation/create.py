@@ -98,10 +98,11 @@ def _system_balance_with_flow_ids(
     """取对账日系统余额；当日对账同时记录本秒纳入计算的流水范围供后续校准。"""
     if reconciled_on != date.today():
         return _system_balance_as_of(session, pool.id, reconciled_on), None
-    # 普通对账也保存登记时的范围，后续转校准时同秒新增流水仍保留。
+    # 只用同工作室当日有效 ID 固定登记时点，余额仍按当前账户汇总。
+    # 这样校准前的流水更正账户后仍由实盘覆盖，同秒新增流水也不会被吞掉。
     totals = account_totals_query([pool.id], as_of=reconciled_on).subquery()
     included = select(func.array_agg(Cashflow.id)).where(
-        Cashflow.pool_id == pool.id, Cashflow.occurred_on == reconciled_on,
+        Cashflow.team_id.is_not_distinct_from(pool.team_id), Cashflow.occurred_on == reconciled_on,
         Cashflow.deleted_at.is_(None), business_cashflow_filter(),
     ).scalar_subquery()
     balance, ids = session.execute(select(

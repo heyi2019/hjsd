@@ -180,7 +180,7 @@ def update_cashflow(
         accounting_attribute=payload.accounting_attribute.strip().upper() if payload.accounting_attribute else None,
         category=payload.category,
         amount=payload.amount,
-        note=payload.note,
+        **({"note": payload.note} if "note" in payload.model_fields_set else {}),
         operator_user_ids=payload.operator_user_ids,
         form_extra=payload.form_extra,
         expected_revision=payload.expected_revision,

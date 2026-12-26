@@ -759,3 +759,47 @@ def test_converting_already_balanced_difference_cannot_create_adjustment(seeded_
     assert response.status_code == 422 and "无需校准" in response.text
     assert seeded_client.post(url + "/resolve", headers=headers, json={"reason": "已补录"}).status_code == 200
     assert seeded_client.get("/api/finance/overview", headers=headers).json()["available"] == "100.00"
+
+
+@pytest.mark.parametrize("convert", [False, True])
+def test_calibration_pool_move_preserves_cutoff_and_later_income(seeded_client, seeded_db, headers, convert):
+    """校准前的旧收入换账户不增加可用余额，校准后新收款换账户仍应累加。"""
+    today = date.today()
+    a, b = (_pool(seeded_db, code).id for code in ("pool_01", "pool_02"))
+    data = dict(pool_id=a, occurred_on=today.isoformat(), ledger_type="STUDIO", direction="IN",
+                category="货款", accounting_attribute="SELF_REVENUE")
+
+    def register(amount):
+        result = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                    json={**data, "amount": amount})
+        assert result.status_code == 201, result.text
+        return result.json()
+
+    def move(flow, target):
+        result = seeded_client.put(f"/api/cashflows/{flow['id']}", headers=headers,
+                                   json={**data, "pool_id": target, "amount": flow["amount"],
+                                         "expected_revision": flow["revision"]})
+        assert result.status_code == 200, result.text
+        return result.json()
+
+    old = register("50")
+    create_reconciliation(seeded_db, pool_id=a, reconciled_on=today, actor="pytest", statement_balance=100,
+                          adjust_balance=True, expected_system_balance=Decimal("50"), reason="实盘")
+    target = create_reconciliation(seeded_db, pool_id=b, reconciled_on=today, actor="pytest", statement_balance=100,
+                                   adjust_balance=not convert, expected_system_balance=Decimal("0"), reason="实盘")
+    seeded_db.commit()
+    later = register("20")
+    moved = move(old, b)
+    if convert:
+        url = f"/api/reconciliations/{target.id}"
+        preview = seeded_client.get(url + "/calibration-preview", headers=headers).json()
+        assert preview["projected_balance"] == "100.00"
+        assert seeded_client.post(url + "/calibrate", headers=headers, json=preview).status_code == 200
+    for flow, destination in [(later, b), (moved, a)]:
+        check = seeded_client.get("/api/reconciliations/internal-check", headers=headers).json()["items"]
+        assert all(row["matched"] for row in check)
+        assert seeded_client.get("/api/finance/overview", headers=headers).json()["available"] == "220.00"
+        move(flow, destination)
+    assert seeded_client.get("/api/finance/overview", headers=headers).json()["available"] == "220.00"
+    assert target.system_balance == 0 and target.difference == 100
+    assert seeded_db.scalar(select(BalanceSnapshot.balance).where(BalanceSnapshot.reconciliation_id == target.id)) == 0

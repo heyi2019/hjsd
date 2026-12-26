@@ -21,6 +21,7 @@ import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/shared/seeds/optionSe
 let ui: ReturnType<typeof userEvent.setup>;
 
 vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/attachments.api", () => ({ attachmentsApi: { proofs: async () => [] } }));
 vi.mock("@/shared/api/studioExpenses.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
@@ -377,4 +378,26 @@ describe("StudioExpensePanel：工作室支出", () => {
   });
 
 
+});
+
+it("复核停用备注后的工作室编辑", async () => {
+  vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "STUDIOEXP" ? [{
+    id: 901, order_type_code: scope, field_key: "note", label: "备注", field_type: "TEXT", required: false,
+    is_active: false, sort_order: 5, locked: false, is_custom: false, section: "FINANCE",
+  }] : []);
+  const existing = { ...expenseFlows[0], note: "原始备注" };
+  vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([existing] as never));
+  resolveMockOnce(vi.mocked(cashflowsApi.update), existing);
+  renderLight(<TestStudioExpensePanel />, { user: "admin" });
+  const row = (await screen.findByText("CF-001", {}, { timeout: 20000 })).closest("tr") as HTMLElement;
+  await ui.click(within(row).getByRole("button", { name: "编辑" }));
+  expect(await screen.findByText("编辑工作室收支")).toBeInTheDocument();
+  expect(screen.queryByLabelText("备注")).toBeNull();
+  const field = screen.getByLabelText("金额");
+  await ui.clear(field);
+  await ui.type(field, "3200");
+  await ui.click(screen.getByRole("button", { name: "保存修改" }));
+  await waitFor(() => expect(cashflowsApi.update).toHaveBeenCalled());
+  expect(vi.mocked(cashflowsApi.update).mock.calls[0][1].note).toBe("原始备注");
+  expect(Number(vi.mocked(cashflowsApi.update).mock.calls[0][1].amount)).toBe(3200);
 });

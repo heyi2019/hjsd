@@ -1,4 +1,6 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5AnalysisTitle } from "@h5/operations/reports/H5AnalysisDetail";
+import { RightOutlined } from "@ant-design/icons";
 import { H5DetailTitle, H5PeriodSummary } from "@h5/operations/reports/data_center/H5ReportDetail";
 import "@h5/shared/ui/H5PeriodReport.css";
 import { formatHundredths, hundredths } from "@/shared/lib/money";
@@ -37,6 +39,9 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   const studioIncome = monthly && selection.metric === "studio_other_income";
   const cycle = "cycle" in selection && selection.cycle;
   const inventory = !monthly && !capital && (selection.dimension === "stock" || selection.dimension === "age");
+  const analysisKind = mobile && "dimension" in selection && !inventory && selection.customerId == null
+    ? cycle ? "cycle" : selection.customerOrders ? "orders" : "loss"
+    : undefined;
   const { data, error, loading, reload } = useReport(async () => {
     if (monthly) return reportsApi.monthlyDetails({ ...period, metric: selection.metric });
     if (capital) return reportsApi.investmentFlows({ ...period, direction: selection.direction });
@@ -64,9 +69,15 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
     ...(monthly ? [{ title: "来源", key: "source", dataIndex: "source", render: (value: string) => CASHFLOW_CATEGORY_LABEL[value] ?? value }] : []),
     { title: monthly ? "单据编号" : capital ? "流水号" : "订单号", key: "number", dataIndex: "number",
       render: (number, row) => can(recordPermission(row)) && (!capital || row.pool_id != null)
-        ? <PermissionButton type="link" className="report-value-link" permission={recordPermission(row)} onClick={() => setRecord(row)}>{number}</PermissionButton> : number },
+        ? <PermissionButton type="link" className="report-value-link" permission={recordPermission(row)} onClick={() => setRecord(row)}>
+          {number}{analysisKind && <RightOutlined aria-hidden />}
+        </PermissionButton> : number },
     { title: monthly ? "归期日期" : capital ? "收支日期" : inventory ? "入库日期" : "核算日期", key: "day", dataIndex: "day" },
-    ...(cycle ? [{ title: "交易日期", key: "trade_date", dataIndex: "trade_date" }, { title: "周期（天）", key: "days", dataIndex: "days" }] : monthly || capital ? [money("金额", "amount")] : inventory ? [
+    ...(cycle ? [
+      { title: "交易日期", key: "trade_date", dataIndex: "trade_date" },
+      { title: analysisKind ? "周期" : "周期（天）", key: "days", dataIndex: "days",
+        render: (days?: number) => analysisKind && days != null ? <>{days}<small>天</small></> : days },
+    ] : monthly || capital ? [money("金额", "amount")] : inventory ? [
       { title: "库龄（天）", key: "days", dataIndex: "days" }, money("在库占用", "cost"),
     ] : [money("收入", "income"), money("支出", "cost"), money("订单利润", "profit")]),
   ];
@@ -77,8 +88,11 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   const sources = !filterSources && sourceEntries.length > 0 && sourceEntries.map(([key, amount]) =>
     <span key={key}>{CASHFLOW_CATEGORY_LABEL[key] ?? key} <MoneyText value={amount} />　</span>);
   return <><BusinessActionModal open={!record || !can(permission)}
-    wrapClassName={showPeriodSummary ? `h5-report-detail${expense ? " h5-report-detail--expense" : studioIncome ? " h5-report-detail--studio-income" : ""}` : undefined}
-    title={showPeriodSummary ? <H5DetailTitle>{heading}</H5DetailTitle> : selection.title} onCancel={onClose} footer={null} width={840}>
+    wrapClassName={showPeriodSummary ? `h5-report-detail${expense ? " h5-report-detail--expense" : studioIncome ? " h5-report-detail--studio-income" : ""}`
+      : analysisKind ? "h5-analysis-detail" : undefined}
+    title={showPeriodSummary ? <H5DetailTitle>{heading}</H5DetailTitle>
+      : analysisKind ? <H5AnalysisTitle kind={analysisKind} title={selection.title} /> : selection.title}
+    onCancel={onClose} footer={null} width={840}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     {"dimension" in selection && selection.dimension === "risk" && (selection.day || selection.month) && data && <p>亏损单数 {data.items.length} 单　亏损金额 <MoneyText
       value={formatHundredths(data.items.reduce((total, row) => total + (hundredths(row.profit ?? "") ?? 0n), 0n))} /></p>}

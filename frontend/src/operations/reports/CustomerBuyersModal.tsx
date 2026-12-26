@@ -1,4 +1,7 @@
 import { useRef, useState } from "react";
+import { RightOutlined } from "@ant-design/icons";
+import { H5AnalysisTitle, H5BuyerLabel } from "@h5/operations/reports/H5AnalysisDetail";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useSession } from "@/shared/state/session";
@@ -31,24 +34,37 @@ export function CustomerBuyersModal({ group, period, onClose, onChanged }: {
     positions.forEach(({ element, top }) => { element.scrollTop = top; });
   };
   const rows = (data ?? []).map((row, index) => ({ ...row, key: index }));
-  return <><BusinessActionModal open={!showOrders} afterOpenChange={restoreBuyer} title={group === "成交买家" ? period.from + " 至 " + period.to + " · 成交买家" : group + " · 买家明细"} onCancel={onClose} footer={null} width={680}>
+  const isBuyerList = group === "成交买家";
+  const mobileBuyers = useH5Viewport() && isBuyerList;
+  const periodLabel = period.from + " 至 " + period.to;
+  const renderOrderCount = (count: number, row: CustomerBuyer) => {
+    const customerId = row.customer_id;
+    if (!customerId || !can("report.profit.read")) return count;
+    return <PermissionButton type="link" className="report-value-link" permission="report.profit.read"
+      data-buyer-orders={customerId} onClick={event => {
+        const positions: { element: HTMLElement; top: number }[] = [];
+        let element = event.currentTarget.parentElement;
+        while (element && element !== document.body) {
+          if (element.scrollTop > 0) positions.push({ element, top: element.scrollTop });
+          element = element.parentElement;
+        }
+        returnTo.current = { customerId, positions };
+        setSelection({
+          title: (row.name || row.customer_no) + " · 期内订单", dimension: "customer", group, customerOrders: true, customerId,
+        });
+      }}>{count}{mobileBuyers && <RightOutlined aria-hidden />}</PermissionButton>;
+  };
+  return <><BusinessActionModal open={!showOrders} afterOpenChange={restoreBuyer}
+    wrapClassName={mobileBuyers ? "h5-analysis-detail h5-analysis-detail--buyers" : undefined}
+    title={mobileBuyers ? <H5AnalysisTitle kind="buyers" title={group} period={periodLabel} />
+      : isBuyerList ? periodLabel + " · " + group : group + " · 买家明细"}
+    onCancel={onClose} footer={null} width={680}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     <div ref={list}><DataTable<CustomerBuyer & { key: number }> rows={rows.slice((page - 1) * pageSize, page * pageSize)} rowKey="key" controlledPaging page={page} pageSize={pageSize} total={rows.length} onPageChange={onPageChange} loading={loading} loadFailed={!!error}
       h5Summary={["name", "customer_no", "count"]} columns={[
-        { title: "买家", key: "name", dataIndex: "name", render: name => name ?? "受限客户" },
+        { title: mobileBuyers ? <H5BuyerLabel /> : "买家", key: "name", dataIndex: "name", render: name => name ?? "受限客户" },
         { title: "客户编号", key: "customer_no", dataIndex: "customer_no", render: number => number ?? "—" },
-        { title: "期内订单数", key: "count", dataIndex: "count", align: "right", render: (count, row) => row.customer_id && can("report.profit.read")
-          ? <PermissionButton type="link" className="report-value-link" permission="report.profit.read" data-buyer-orders={row.customer_id} onClick={event => {
-            const positions: { element: HTMLElement; top: number }[] = [];
-            let element = event.currentTarget.parentElement;
-            while (element && element !== document.body) {
-              if (element.scrollTop > 0) positions.push({ element, top: element.scrollTop });
-              element = element.parentElement;
-            }
-            returnTo.current = { customerId: row.customer_id!, positions };
-            setSelection({
-            title: (row.name || row.customer_no) + " · 期内订单", dimension: "customer", group, customerOrders: true, customerId: row.customer_id!,
-          }); }}>{count}</PermissionButton> : count },
+        { title: "期内订单数", key: "count", dataIndex: "count", align: "right", render: renderOrderCount },
       ]} emptyText="当前期间没有对应买家" /></div>
   </BusinessActionModal>{showOrders && selection && <ReportDetailModal selection={selection} period={period}
     onClose={() => setSelection(null)} onChanged={() => { reload(); onChanged(); }} />}</>;

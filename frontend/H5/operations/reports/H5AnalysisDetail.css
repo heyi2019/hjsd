@@ -1,0 +1,284 @@
+/* 每日经营和分析下钻共用弹窗外壳，字段仍由 DataTable 按权限及列配置渲染。 */
+:root[data-h5-period] .ant-modal-wrap.adaptive-business-modal.h5-analysis-detail {
+  --detail-panel: var(--color-antd-bg-container);
+  --detail-muted: color-mix(in srgb, var(--h5-brand-ink) 69%, var(--detail-panel));
+  --detail-line: color-mix(in srgb, var(--h5-brand-ink) 9%, transparent);
+  --detail-inset: var(--space-px14);
+  --detail-gutter: 26px;
+  --detail-label: var(--fs-footnote);
+  --detail-value: var(--fs-14);
+
+  & .ant-modal-content {
+    background: linear-gradient(color-mix(in srgb, var(--color-primary) 9%, var(--detail-panel)), var(--h5-mist) 150px) !important;
+  }
+  & .ant-modal-header {
+    min-height: var(--sz-48) !important;
+    padding-left: var(--space-1) !important;
+    background: none !important;
+  }
+  & .ant-modal-close {
+    top: max(var(--space-2-half), env(safe-area-inset-top)) !important;
+    color: var(--detail-muted);
+  }
+  & .ant-modal-title { width: 100%; }
+  & .h5-analysis-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--h5-brand-ink);
+    overflow-wrap: anywhere;
+    & strong { font: var(--font-card-title); font-weight: 650; }
+    & .metric-art {
+      flex: none;
+      width: 31px;
+      height: 31px;
+      color: var(--color-primary);
+      filter: drop-shadow(0 3px 4px color-mix(in srgb, var(--color-primary) 14%, transparent));
+      &[data-tint="orange"] { color: var(--chart-amber); }
+    }
+    & > span {
+      order: 1;
+      font: 500 var(--fs-caption-1)/var(--space-px20) var(--font-sans);
+      font-variant-numeric: tabular-nums;
+    }
+    &:has(.h5-analysis-period) { gap: var(--space-px9); }
+    & .h5-analysis-period { margin-left: auto; color: var(--detail-muted); }
+    & .h5-analysis-group {
+      color: var(--color-primary-text);
+      background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+      border-radius: var(--radius-2xs);
+      padding: var(--border-w) 7px;
+    }
+  }
+  & .ant-modal-body { padding: var(--space-1-half) var(--space-1) 0 !important; }
+  & .ui-datatable--records {
+    padding: 0 0 var(--space-half);
+    &, & :is(.ant-table, .ant-table-container, .ant-table-content) {
+      border: 0;
+      overflow: visible;
+      background: transparent !important;
+      box-shadow: none;
+    }
+    & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell:has(> .h5-record) {
+      padding: 0 !important;
+      background: transparent !important;
+      border: 0;
+    }
+    & .h5-record {
+      padding: var(--space-px9) var(--detail-inset) 11px;
+      border-radius: var(--radius-md);
+      background: var(--detail-panel);
+      box-shadow: 0 1px 3px color-mix(in srgb, var(--h5-brand-ink) 4%, transparent), 0 0 0 0.5px var(--detail-line);
+    }
+    & .ant-table-row + .ant-table-row .h5-record { margin-top: var(--space-2); }
+  }
+
+  & .h5-record > .h5-record__summary:first-child {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 var(--detail-gutter);
+    align-items: center;
+    & > div {
+      display: flex;
+      grid-column: auto;
+      align-items: center;
+      justify-content: space-between;
+      flex-flow: row nowrap;
+      gap: var(--space-1-half);
+      min-height: 26px;
+    }
+    & dt, & dd {
+      line-height: var(--space-px20);
+      font-variant-numeric: tabular-nums;
+      min-width: 0;
+    }
+    & dt {
+      flex: 0 1 auto;
+      max-width: none;
+      font-size: var(--detail-label);
+      color: var(--detail-muted);
+      text-align: start;
+      text-wrap: balance;
+    }
+    & dd {
+      flex: none;
+      /* 预留两个标签字宽，长金额优先压缩标签。 */
+      max-inline-size: calc(100% - 2 * var(--detail-label) - var(--space-2));
+      text-align: end;
+      font-size: var(--detail-value);
+      font-weight: 550;
+      color: var(--h5-brand-ink);
+    }
+    & dd .ui-money, & dd .ant-btn-link { font: inherit; font-variant-numeric: tabular-nums; }
+    & dd .ant-btn-link {
+      display: flex;
+      gap: var(--space-compact);
+      min-width: 0;
+      min-height: var(--ui-control-height);
+      height: auto;
+      padding: 0;
+      border: 0;
+      color: var(--color-primary);
+      font-weight: 600;
+      & .anticon-right { font-size: var(--space-2-half); }
+    }
+    & > [data-field-key="number"] {
+      justify-content: start;
+      gap: 7px;
+      & dd { font-size: var(--fs-14); }
+      & button { font-weight: 650; }
+    }
+    & > :is([data-field-key="profit"], [data-field-key="days"]) {
+      justify-content: end;
+      gap: var(--space-2);
+      & dd { font-size: var(--fs-callout); line-height: var(--space-px22); font-weight: 650; }
+      & .ui-money--plain { color: inherit; }
+      & small { font-size: var(--fs-footnote); font-weight: 500; margin-left: var(--space-compact); }
+    }
+
+    /* 收支各自成组，两端对齐。订单号和核算日期共用左列，利润在右列居中。 */
+    &:has([data-field-key="profit"]) {
+      grid-template-rows: minmax(25px, auto) minmax(23px, auto) auto;
+      & > [data-field-key="number"], & > [data-field-key="day"] { min-height: 0; }
+      /* 保留订单链接的触控高度，文字与下方日期按两行紧凑排列。 */
+      & > [data-field-key="number"] button { margin-block: calc((25px - var(--ui-control-height)) / 2); }
+      & > [data-field-key="profit"] { grid-area: 1 / 2 / 3; }
+      & > [data-field-key="day"] {
+        justify-content: start;
+        & dt, & dd { font-size: var(--fs-caption-1); color: var(--detail-muted); font-weight: 400; }
+      }
+      & > :is([data-field-key="income"], [data-field-key="cost"]) {
+        position: relative;
+        align-self: stretch;
+        gap: var(--space-2);
+        padding-top: var(--space-px9);
+        margin-top: 7px;
+        &::before { content: ""; position: absolute; top: 0; width: calc(100% + var(--detail-gutter) / 2); height: var(--border-w); background: var(--detail-line); }
+      }
+      & > [data-field-key="income"] { grid-area: 3 / 1; justify-content: start; &::before { left: 0; } }
+      & > [data-field-key="cost"] { grid-area: 3 / 2; justify-content: end; &::before { right: 0; } }
+    }
+    &:has([data-field-key="trade_date"]) > :is([data-field-key="day"], [data-field-key="trade_date"]) {
+      position: relative;
+      min-height: var(--space-px22);
+      & dt { font-size: var(--fs-caption-1); }
+      & dd { font-size: var(--fs-footnote); font-weight: 500; }
+    }
+    /* 仅右列字段生成中间的短分隔线。 */
+    & > div::after {
+      position: absolute;
+      left: calc(-0.5 * var(--detail-gutter));
+      height: var(--space-px14);
+      width: var(--border-w);
+      background: var(--detail-line);
+    }
+    & > [data-field-key="cost"]::after,
+    &:has([data-field-key="trade_date"]) > [data-field-key="day"]::after { content: ""; }
+  }
+
+  &.h5-analysis-detail--daily {
+    & .h5-analysis-period { font-size: var(--fs-footnote); }
+    & .h5-record { padding-block: var(--space-2-half) var(--space-2); }
+    & .h5-record > .h5-record__summary:first-child {
+      grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
+      & > div { position: relative; grid-column: 1; min-height: var(--sz-34); }
+      & > :is([data-field-key="inbound_occupied"], [data-field-key="recognized_order_count"],
+        [data-field-key="new_lead_count"], [data-field-key="recognized_expense"], [data-field-key="net_profit"]) {
+        grid-column: 2;
+        &::after { content: ""; }
+      }
+      & > [data-field-key="outbound_profit"] {
+        grid-column: 1 / -1;
+        padding-block: var(--space-1);
+        margin-block: var(--space-1) 7px;
+        border-block: var(--border-w) solid var(--detail-line);
+        & dt { display: flex; align-items: center; gap: var(--space-px5); }
+        & .anticon { color: var(--color-primary); font-size: var(--fs-subheadline); }
+        & dd { font-size: var(--fs-subheadline); }
+      }
+      & > :is([data-field-key="operating_profit"], [data-field-key="net_profit"]) {
+        margin-top: 7px;
+        min-height: var(--h5-overlay-close);
+        align-self: stretch;
+        isolation: isolate;
+        & dt { color: var(--h5-brand-ink); font-weight: 550; }
+        & dd { font-size: var(--fs-callout); font-weight: 650; }
+        & .ui-money--plain { color: inherit; }
+        &::before {
+          content: "";
+          position: absolute;
+          inset: 0 calc(-0.5 * var(--detail-gutter)) 0 calc(-1 * var(--space-1-half));
+          border-radius: var(--radius-xs) 0 0 var(--radius-xs);
+          background: color-mix(in srgb, var(--color-primary) 7%, var(--detail-panel));
+          z-index: -1;
+        }
+      }
+      & > [data-field-key="net_profit"]::before {
+        inset-inline: calc(-0.5 * var(--detail-gutter)) calc(-1 * var(--space-1-half));
+        border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+      }
+    }
+  }
+  &.h5-analysis-detail--buyers {
+    & .h5-record { padding-block: var(--space-2-half); }
+    & .h5-record > .h5-record__summary:first-child {
+      position: relative;
+      padding-left: calc(var(--ui-control-height) + var(--space-2-half));
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: var(--space-2-half);
+      & > [data-field-key="name"] {
+        justify-content: start;
+        min-height: var(--sz-24);
+        & dt {
+          position: absolute;
+          left: 0;
+          inset-block: 0;
+          margin-block: auto;
+          display: grid;
+          place-items: center;
+          overflow: hidden;
+          width: var(--ui-control-height);
+          height: var(--ui-control-height);
+          border-radius: 50%;
+          background: var(--h5-accent-soft);
+          color: var(--color-primary);
+          & svg { width: 19px; height: 19px; }
+          & > span:not(.anticon) { position: absolute; clip-path: inset(50%); }
+        }
+        & dd { max-inline-size: 100%; font-size: var(--fs-subheadline); font-weight: 650; text-align: start; }
+      }
+      & > [data-field-key="customer_no"] {
+        grid-area: 2 / 1;
+        justify-content: start;
+        min-height: var(--space-px22);
+        & dt, & dd { color: var(--detail-muted); font-size: var(--fs-caption-1); font-weight: 400; }
+      }
+      & > [data-field-key="count"] {
+        grid-area: 1 / 2 / 3;
+        gap: var(--space-2);
+        & dd { font-size: var(--fs-callout); font-weight: 650; }
+        & button { gap: var(--space-1-half); }
+      }
+    }
+  }
+  @media (max-width: 374px) {
+    --detail-inset: var(--space-2-half);
+    --detail-gutter: var(--space-4);
+    --detail-label: var(--fs-caption-1);
+    --detail-value: var(--fs-footnote);
+    & .h5-analysis-title .metric-art { width: 25px; height: 25px; }
+    &.h5-analysis-detail--buyers .h5-analysis-title { gap: var(--space-px5); }
+  }
+  @media (max-width: 350px) {
+    &.h5-analysis-detail--buyers .h5-analysis-title {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 0 7px;
+      & .metric-art { grid-row: 1 / 3; width: 31px; height: 31px; }
+      & .h5-analysis-period { grid-column: 2; margin-left: 0; }
+    }
+    & .h5-record > .h5-record__summary:first-child:has([data-field-key="trade_date"]) > div { gap: var(--space-compact); }
+    & .h5-record > .h5-record__summary:first-child > :is([data-field-key="profit"], [data-field-key="operating_profit"], [data-field-key="net_profit"]) dd {
+      font-size: var(--fs-subheadline);
+    }
+  }
+}

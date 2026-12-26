@@ -1,9 +1,10 @@
 import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import "@h5/shared/ui/H5PeriodReport.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5AnalysisTitle, H5RecognizedProfitLabel } from "@h5/operations/reports/H5AnalysisDetail";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import type { FilterFocusTarget } from "@/shared/ui/ListFilterResetButton";
-import { useListViewColumns } from "@/shared/lib/listColumns";
+import { columnKey, useListViewColumns } from "@/shared/lib/listColumns";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { validDaily } from "../reportValidation";
 /** 每日经营和选定日期的人员分润排行。 */
@@ -55,6 +56,8 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
     { title: "经营利润", dataIndex: "operating_profit", align: "right", render: (value: string) => <MoneyText value={value} /> },
     { title: "净利润", dataIndex: "net_profit", align: "right", render: (value: string) => <MoneyText value={value} tone="auto" /> },
   ];
+  const arrangedColumns = arrange(columns);
+  const detailTitle = teamName ? `每日经营明细 · ${teamName}` : "每日经营明细";
   const child = detailDay && canInspect && <OrderProfit onChanged={() => { reload(); trend.reload(); }} title={`已核算订单 · ${detailDay}`} teamId={teamId} teamName={teamName} range={{
     params: { from: detailDay, to: detailDay }, picker: null, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => {
       setDetailDay(null);
@@ -72,19 +75,28 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
     <DailyTrendChart periodEnd={range.params.to} trend={trend} changeEnd={setAnchor} inspect={setTrendDay} />
     <section className="daily-report__details" aria-label="每日经营明细">
       <h3><HelpHint label="每日经营明细" text="明细">入库资金占用为当日入库且当前在库订单的累计支出减收入，不含押金收支。出库订单按实际出库日统计，已核算订单按利润核算日统计，未结束的分期暂不计入。新增客户和需求按创建日期统计。经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。净利润 = 核算收入 − 核算支出，排除押金、内部划转和资本收支。点击日期查看当天分润排行榜。{teamId != null ? "按订单负责人当前所属团队统计；未关联订单的独立收支不计入。" : ""}</HelpHint></h3>
-      <DataTable<DailyPnlRow> loadFailed={Boolean(error)} className="daily-records h5-period-records" columns={arrange(columns)} rows={rows} loading={loading} rowKey="date"
+      <DataTable<DailyPnlRow> loadFailed={Boolean(error)} className="daily-records h5-period-records" columns={arrangedColumns} rows={rows} loading={loading} rowKey="date"
         h5Summary={["date", "outbound_profit", "inbound_order_count", "outbound_order_count"]}
         pageSize={view?.page_size ?? 10} resetKey={JSON.stringify([range.params, teamId])}
         emptyText={error ? "每日经营数据不可用，请重新加载" : <ReportEmpty message="所选区间无经营数据" range={range}
           teamFocus={teamFocus} clearTeam={teamId != null ? onClearTeam : undefined} />} />
     </section>
-  </ListPanelCard></div>{trendDay && <BusinessActionModal open={!child} title={trendDay + " · 每日经营明细" + (teamName ? " · " + teamName : "")}
+  </ListPanelCard></div>{trendDay && <BusinessActionModal open={!child}
+    wrapClassName={mobile ? "h5-analysis-detail h5-analysis-detail--daily" : undefined}
+    title={mobile ? <H5AnalysisTitle kind="daily" period={trendDay} title={detailTitle} /> : trendDay + " · " + detailTitle}
     onCancel={() => { setTrendDay(null); detailOrigin.current = null; }} afterOpenChange={open => {
       if (open && detailOrigin.current?.isConnected) detailOrigin.current.focus();
     }} footer={null} width={900}>
     <DataTable<DailyPnlRow> rowKey="date" rows={(trend.data?.items ?? []).filter(row => row.date === trendDay)}
-      columns={arrange(columns.map(column => "dataIndex" in column && column.dataIndex === "date" ? { ...column, render: undefined } : column))}
-      h5Summary={["date", ...columns.flatMap(column => "dataIndex" in column && column.dataIndex !== "date" ? [String(column.dataIndex)] : [])]}
+      columns={arrangedColumns.map(column => {
+        if (!("dataIndex" in column)) return column;
+        if (column.dataIndex === "date") return { ...column, render: undefined, hidden: mobile || column.hidden };
+        if (mobile && column.dataIndex === "outbound_profit" && typeof column.title === "string") {
+          return { ...column, title: <H5RecognizedProfitLabel>{column.title}</H5RecognizedProfitLabel> };
+        }
+        return column;
+      })}
+      h5Summary={columns.map(columnKey)}
       pagination={false} emptyText="当日无经营记录" />
   </BusinessActionModal>}</>;
 }

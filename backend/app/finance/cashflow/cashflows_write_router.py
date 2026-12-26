@@ -11,6 +11,7 @@ from app.core.security import (
     CAPITAL_PERMISSIONS, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST, PERM_STUDIO_CREATE,
     PERM_STUDIO_DELETE, PERM_STUDIO_UPDATE, CurrentUser,
 )
+from app.domain.cashflow_attributes import manual_order_cashflow_error, normalize_cashflow_category
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.attributes import STUDIO_CAPITAL
 from app.finance.cashflow.cashflow_schemas import CashflowCreate, CashflowOut, CashflowUpdate, StudioCashflowDelete
@@ -54,13 +55,18 @@ def _create_cashflow_result(
     if replay is not None:
         _assert_replay_access(db, replay, user)
         return CashflowOut.model_validate(replay)
+    direction = payload.direction.strip().upper()
+    attribute = payload.accounting_attribute.strip().upper() if payload.accounting_attribute else None
+    if order_id is not None:
+        if error := manual_order_cashflow_error(normalize_cashflow_category(payload.category), direction, attribute):
+            raise Validation(error)
     flow = finance_create_cashflow(
         db,
         pool_id=payload.pool_id,
         occurred_on=payload.occurred_on,
-        direction=payload.direction.strip().upper(),
+        direction=direction,
         ledger_type=payload.ledger_type.strip().upper(),
-        accounting_attribute=payload.accounting_attribute.strip().upper() if payload.accounting_attribute else None,
+        accounting_attribute=attribute,
         category=payload.category,
         amount=payload.amount,
         operator_user_ids=payload.operator_user_ids,

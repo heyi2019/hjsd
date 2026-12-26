@@ -416,7 +416,10 @@ async function verifyStockRole(page: Page, request: APIRequestContext, info: Tes
   await expect(dialog.getByLabel("退回金额")).toHaveValue(/^120(\.00)?$/);
   await dialog.getByLabel("退回金额").fill("20");
   // 仅有退款权限时原流水的账户不会回显，必须在授权选项中明确选择。
-  await click(dialog.getByRole("combobox", { name: /收款账户/ }));
+  await expect(dialog.locator(".fund-proof-upload")).toBeVisible();
+  const receiver = dialog.getByRole("combobox", { name: /收款账户/ });
+  await receiver.scrollIntoViewIfNeeded();
+  await click(receiver);
   const available = page.locator(".ant-select-dropdown:visible .ant-select-item-option");
   await expect(available).toHaveCount(1);
   await click(available.first());
@@ -644,9 +647,85 @@ async function verifyRecoveryOwner(page: Page, request: APIRequestContext, info:
   expect((await call("/orders/" + recovered)).owner_id).toBe(owner.id);
 }
 
+async function verifySaleBeforeListing(page: Page, request: APIRequestContext, info: TestInfo) {
+  const { call, mobile, go, click, btn } = workflow(page, request, info);
+  const pool_id = await fundingAccount(request, api);
+  const account = "listing-" + crypto.randomUUID().slice(0, 10);
+  const order = await call("/orders", {
+    order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-11-01",
+    account_snapshot: { game_account: account, game_password: "E2E-pass", channel_region: "测试区", game_type: "王者荣耀" },
+    initial_buy: { amount: "100", pool_id, occurred_on: "2026-11-01" },
+    form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
+  });
+  const path = "/orders/" + order.id;
+  await call(path + "/events", {
+    event_type: "OPERATE", operation_type: "CONSIGNMENT", occurred_on: "2026-11-08",
+    form_extra: { consignment_platforms: ["平台甲"], listed_at: "2026-11-08T11:00" },
+  });
+  // 售出日期取自设备。用真实弹窗提交到服务端，核对拦截后保留录入内容和在库状态。
+  await page.clock.setFixedTime(new Date("2026-11-05T12:00:00+08:00"));
+  await go("business/inventory");
+  await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(account);
+  if (mobile) {
+    await click(page.getByRole("button", { name: new RegExp(order.order_no) }).first());
+    await btn("操作", page.locator(".inventory-h5-detail"));
+    await click(page.getByRole("menuitem", { name: "售出", exact: true }));
+  } else await btn("售出", page.locator("tr.ant-table-row").filter({ hasText: account }));
+  const sale = page.getByRole("dialog", { name: /售出.*账号/ });
+  await selectParty(page, request, sale, "customer", "买家" + account);
+  await sale.getByLabel("售出金额").fill("150.25");
+  const posted = page.waitForResponse(r => r.url().endsWith(path + "/stock-sale") && r.request().method() === "POST");
+  await btn("确认售出", sale);
+  const result = await posted;
+  expect(result.status(), await result.text()).toBe(422);
+  await expect(sale.getByText("售出日期不能早于本轮上架日期", { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(sale.getByLabel("售出金额")).toHaveValue("150.25");
+  await page.screenshot({ path: info.outputPath("listing-sale.png"), animations: "disabled" });
+  expect(await call(path + "/ledger-row")).toMatchObject({ status: "ACTIVE", account_status: "WAITING" });
+  expect((await call("/cashflows?order_id=" + order.id)).items).toMatchObject([{ direction: "OUT", amount: "100.00" }]);
+}
+
+async function verifyIndependentCreate(page: Page, request: APIRequestContext, info: TestInfo) {
+  const { call, click, dialog, mobile, tag } = workflow(page, request, info);
+  const pool = await fundingAccount(request, api);
+  const game = "建单" + tag;
+  await call("/game-types", { name: game, channel_regions: [{ label: "测试区" }] });
+  const username = "create_" + crypto.randomUUID().slice(0, 8);
+  const token = await enterWithRole(page, request, info, username, pool,
+    ["inventory.read", "order.read", "order.create", "order.event.post", "customer.read"]);
+  const headers = { Authorization: "Bearer " + token };
+  expect((await request.get(api + "/pools", { headers })).status()).toBe(403);
+  await page.goto("/");
+  await click(page.getByRole("button", { name: /^自营·回收/ }).first());
+  await expect(dialog.locator("#payment_pool_id")).toBeAttached();
+  await click(dialog.locator(".ant-select:has(#payment_pool_id) .ant-select-selector"));
+  const options = page.locator(".ant-select-dropdown:visible .ant-select-item-option-content");
+  await expect(options).toHaveCount(1);
+  await expect(dialog.getByText("当前角色无权查看业务账户")).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("create-pool.png"), animations: "disabled" });
+  await click(options.first());
+  await fillOrderAccount(page, dialog, game, username, mobile ? "tap" : "click");
+  await click(dialog.locator(".ant-select:has(#channel_region) .ant-select-selector"));
+  await click(options.filter({ hasText: "测试区" }));
+  await click(dialog.getByLabel("有无二次"));
+  await click(options.getByText("无", { exact: true }));
+  await selectParty(page, request, dialog, "customer", "上家" + tag);
+  await dialog.locator("#recovery_price").fill("100.25");
+  const saved = page.waitForResponse(r => r.url().endsWith("/orders") && r.request().method() === "POST");
+  await click(dialog.getByRole("button", { name: "创建订单" }));
+  const response = await saved;
+  expect(response.status(), await response.text()).toBe(201);
+  await expect(dialog).toBeHidden();
+  const order = await response.json();
+  const flows = await call("/cashflows?order_id=" + order.id);
+  expect(flows.items).toMatchObject([{ direction: "OUT", amount: "100.25", pool_id: pool }]);
+}
+
 test.describe("PC 订单闭环", () => {
   test.use({ viewport: { width: 1440, height: 900 }, actionTimeout: 15000 });
   test("PC 分期回收复查原负责人权限并保留新单归属", ({ page, request }, info) => verifyRecoveryOwner(page, request, info));
+  test("PC 拦截上架前售出并保留在库状态及表单", ({ page, request }, info) => verifySaleBeforeListing(page, request, info));
+  test("PC 独立建单岗选择授权账户并核对付款", ({ page, request }, info) => verifyIndependentCreate(page, request, info));
   test("PC 最小权限普通编辑保存与回读", async ({ page, request }, info) =>
     verifyIndependentAction(page, request, info, "普通编辑"));
   test("PC 最小权限收支登记保存与回读", async ({ page, request }, info) =>
@@ -668,6 +747,8 @@ test.describe("PC 订单闭环", () => {
 test.describe("H5 订单闭环", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, actionTimeout: 15000 });
   test("H5 分期回收复查原负责人权限并保留新单归属", ({ page, request }, info) => verifyRecoveryOwner(page, request, info));
+  test("H5 拦截上架前售出并保留在库状态及表单", ({ page, request }, info) => verifySaleBeforeListing(page, request, info));
+  test("H5 独立建单岗选择授权账户并核对付款", ({ page, request }, info) => verifyIndependentCreate(page, request, info));
   test("H5 最小权限普通编辑保存与回读", async ({ page, request }, info) =>
     verifyIndependentAction(page, request, info, "普通编辑"));
   test("H5 最小权限收支登记保存与回读", async ({ page, request }, info) =>

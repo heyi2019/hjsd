@@ -4,11 +4,12 @@ from decimal import Decimal
 import json
 from typing import Any
 
+from app.business.shared.listing_state import validate_listing_stamp
 from app.core.errors import Validation
 from app.core.money import to_money
 
 from .date_values import parse_date_only, parse_optional_local_time
-from .event_codes import PORTION_CODES
+from .event_codes import OPERATION_CODES, PORTION_CODES
 
 
 def parse_event_values(event_type: str, row: dict[str, str]) -> tuple[Decimal, date, dict[str, Any]]:
@@ -19,6 +20,8 @@ def parse_event_values(event_type: str, row: dict[str, str]) -> tuple[Decimal, d
             raise ValueError
     except (TypeError, ValueError) as exc:
         raise Validation("运营时间或详情格式无效") from exc
+    if event_type == "OPERATE":
+        validate_listing_stamp(OPERATION_CODES.get(row.get("运营动作", "").strip().upper()), occurred, extra)
     value = row.get("金额", "").strip()
     if not value and event_type == "BUY":
         raise Validation("请填写实际买入金额；零成本时填写 0")

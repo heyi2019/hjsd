@@ -617,3 +617,147 @@ def test_inventory_refund_option_requires_scoped_role_and_current_purchase(seede
     assert seeded_client.get(choices).json() == []
     actor = replace(actor, permissions=frozenset({"order.event.post"}))
     assert seeded_client.get(choices).status_code == 403
+
+
+def _list_platform(submit, order, day="05"):
+    return submit(f"orders/{order.id}/execution-edit", method="PATCH", events=[], new_events=[{
+        "operation_type": "CONSIGNMENT", "occurred_at": f"2026-11-{day}T11:00",
+        "form_extra": {"consignment_platforms": ["平台甲"]},
+    }])
+
+
+def _move_event(db, submit, order, event, day):
+    from integration.shared.execution_snapshot import event_original
+    return submit(f"orders/{order.id}/execution-edit", method="PATCH", events=[{
+        "id": event.id, "amount": str(event.amount), "expected_amount": str(event.amount),
+        "occurred_at": f"2026-11-{day}T11:00", "expected": event_original(db, event.id, "occurred_at"),
+    }])
+
+
+@pytest.mark.parametrize("kind", ["HS", "TH", "DG"])
+def test_refund_edit_preserves_relisted_inventory(seeded_db, submit, kind):
+    """回库后已重新上架，不能通过更正实退额撤销该次回库。"""
+    order, _ = _stock(seeded_db, kind)
+    assert _refund(submit, _sell(seeded_db, order), 150).status_code == 201
+    assert _list_platform(submit, order).status_code == 200
+    before = _state(seeded_db, order)
+    flow = seeded_db.scalar(select(Cashflow).where(Cashflow.order_id == order.id, Cashflow.category == "CANCEL"))
+    r = submit(f"orders/{order.id}/execution-edit", method="PATCH", events=[], cashflows=[
+        {"flow_no": flow.flow_no, "amount": "110", "expected": {"amount": "150"}}])
+    assert r.status_code == 422 and "上架" in r.text, r.text
+    assert _state(seeded_db, order) == before
+    assert not any(row["order_id"] == order.id for row in order_profit_detail(seeded_db)["items"])
+
+
+@pytest.mark.parametrize("via", ["full", "installment", "edit_listing", "edit_sale"])
+def test_sale_cannot_precede_listing(seeded_db, submit, via):
+    """全款和分期不得倒签到本轮上架之前，允许同日售出，双方日期更正都受约束。"""
+    order, _ = _stock(seeded_db)
+    assert _list_platform(submit, order).status_code == 200
+    path = f"orders/{order.id}/stock-sale"
+    if via.startswith("edit"):
+        assert submit(path, amount="150", pool_id=1, occurred_on="2026-11-05").status_code == 201
+    before = _state(seeded_db, order)
+    if via == "full":
+        result = submit(path, amount="150", pool_id=1, occurred_on="2026-11-04")
+    elif via == "installment":
+        result = submit("installments/stock-sale", order_id=order.id, principal="150", down_payment="50",
+                        periods=1, per_period="100", first_due_on="2026-12-04", paid_on="2026-11-04", pool_id=1)
+    else:
+        event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id,
+                                 OrderEvent.event_type == ("SELL" if via == "edit_sale" else "OPERATE")))
+        result = _move_event(seeded_db, submit, order, event, "04" if via == "edit_sale" else "06")
+    assert result.status_code == 422 and "上架" in result.text, result.text
+    assert _state(seeded_db, order) == before
+    assert seeded_db.scalar(select(Installment).where(Installment.order_id == order.id)) is None
+
+
+@pytest.mark.parametrize("action", ["BUY", "CONSIGNMENT"])
+@pytest.mark.parametrize("legacy", [False, True])
+def test_stock_after_termination_checks_dates(seeded_db, submit, action, legacy):
+    """终止分期后买入和重新上架允许当日，新增或更正均不得提前至合约期间。"""
+    order, _ = _stock(seeded_db)
+    inst = _installment(seeded_db, submit, order)
+    assert submit(f"installments/{inst.id}/cancel", cancelled_on="2026-11-08", refund_amount="50",
+                  refund_pool_id=1, reason="终止分期").status_code == 200
+
+    def register(day):
+        if action == "BUY":
+            return submit(f"orders/{order.id}/events", event_type="BUY", amount="90", pool_id=1,
+                          occurred_on=f"2026-11-{day}")
+        return _list_platform(submit, order, day)
+
+    before = _state(seeded_db, order)
+    result = register("04")
+    assert result.status_code == 422 and "终止" in result.text, result.text
+    assert _state(seeded_db, order) == before
+    if legacy:
+        # 旧合约缺失对应分期售出，仅能依登记审计还原终止顺序。
+        sale = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "SELL"))
+        sale.is_posted = False
+        seeded_db.commit()
+    assert register("08").is_success
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id.desc()))
+    result = _move_event(seeded_db, submit, order, event, "04")
+    assert result.status_code == 422 and "终止" in result.text, result.text
+    assert event.occurred_on == date(2026, 11, 8)
+
+
+@pytest.mark.parametrize("kind", ["HS", "DG"])
+def test_exit_checks_closed_listing_time(seeded_db, submit, kind):
+    """已关闭的上架同样约束整单退出的日内时刻。"""
+    order, _ = _stock(seeded_db, kind)
+    path = f"orders/{order.id}"
+    assert _list_platform(submit, order).status_code == 200
+    listing = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "OPERATE"))
+    assert submit(path + "/execution-edit", method="PATCH", events=[], new_events=[{
+        "operation_type": "UNLIST", "occurred_at": "2026-11-05T15:00", "form_extra": {
+            "platform_unlist_scope": "PLATFORM", "consignment_event_id": listing.id, "consignment_platforms": ["平台甲"]},
+    }]).status_code == 200
+    before = _state(seeded_db, order)
+
+    def exit_at(hour):
+        return submit(path + "/inventory-offsale", reason="退出", occurred_on="2026-11-05",
+                      unlisted_at=f"2026-11-05T{hour}:00", amount="0")
+
+    result = exit_at("09")
+    assert result.status_code == 422 and "上架" in result.text, result.text
+    assert _state(seeded_db, order) == before
+    assert exit_at("16").status_code == 200
+
+
+@pytest.mark.parametrize("action", ["CONSIGNMENT", "UNLIST"])
+def test_operation_stamp_matches_business_day(seeded_db, submit, action):
+    """寄售上架和平台下架必须使用与业务日一致的本地时间。"""
+    order, _ = _stock(seeded_db)
+    extra = {"consignment_platforms": ["平台甲"]}
+    if action == "UNLIST":
+        assert _list_platform(submit, order).status_code == 200
+        listing = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "OPERATE"))
+        extra.update(platform_unlist_scope="PLATFORM", consignment_event_id=listing.id)
+    field = "listed_at" if action == "CONSIGNMENT" else "platform_unlisted_at"
+    before = _state(seeded_db, order)
+    for stamp in ("2026-11-07T15:00", "2026-11-06T15:00+08:00", "bad"):
+        result = submit(f"orders/{order.id}/events", event_type="OPERATE", operation_type=action,
+                        occurred_on="2026-11-06", reason="寄售", form_extra={**extra, field: stamp})
+        assert result.status_code == 422 and "时间" in result.text, result.text
+        assert _state(seeded_db, order) == before
+    result = submit(f"orders/{order.id}/execution-edit", method="PATCH", events=[], new_events=[{
+        "operation_type": action, "occurred_at": "2026-11-06T15:00", "form_extra": {**extra, field: "2026-11-07T15:00"},
+    }])
+    assert result.status_code == 422 and "时间" in result.text, result.text
+    assert _state(seeded_db, order) == before
+
+
+def test_dg_offsale_rejects_refund_fields(seeded_db, submit):
+    """代挂下架拒绝夹带退款，失败不退出库存，移除退款参数后正常下架。"""
+    order, _ = _stock(seeded_db, "DG")
+    before = _state(seeded_db, order)
+    payload = dict(reason="下架", occurred_on="2026-11-06", unlisted_at="2026-11-06T12:00")
+    path = f"orders/{order.id}/inventory-offsale"
+    for fields in (dict(amount="20", pool_id=1, offset_event_id=1), dict(pool_id=1), dict(offset_event_id=1)):
+        result = submit(path, **payload, **fields)
+        assert result.status_code == 422 and "退款" in result.text, result.text
+        assert _state(seeded_db, order) == before
+    assert submit(path, **payload).status_code == 200
+    assert _state(seeded_db, order)[-1] == []

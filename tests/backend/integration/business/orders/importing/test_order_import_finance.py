@@ -1696,3 +1696,32 @@ def test_imported_consignment_return_without_price_or_commission_can_exit(
     assert offsale.status_code == 200, offsale.text
     assert (order.status, account.status, account.inventory_status) == ("CANCELLED", "VOID", "OUT_OF_STOCK")
     assert [(row["order_id"], row["net_profit"]) for row in rows] == [(order.id, expected)]
+
+
+@pytest.mark.parametrize("action,field", [("寄售", "listed_at"), ("下架", "platform_unlisted_at")])
+def test_import_listing_dates_match_business_day(seeded_client, seeded_db, headers, action, field):
+    """上下架时间与业务日冲突时，完整导入预检和执行都拒绝且不落单。"""
+    from sqlalchemy import select
+    from app.domain.trade_models.order import Order
+
+    book = Workbook()
+    main = book.active
+    main.title = "主订单信息"
+    main.append(["订单号", "入库时间", "业务类型"])
+    main.append(["DG0970", "2026-10-17", "代挂"])
+    events = book.create_sheet("操作明细")
+    events.append(["订单号", "事件号", "事件顺序", "动作", "运营动作", "动作时间", "运营详情(JSON)"])
+    events.append(["DG0970", "DG0970-EV-OPERATE-01", "1", "运营", action, "2026-10-17",
+                   json.dumps({"consignment_platforms": ["千寻"], field: "2026-10-18T10:00"})])
+    output = BytesIO()
+    book.save(output)
+    for path in ("preview", "execute"):
+        result = seeded_client.post("/api/order-imports/" + path, headers=headers,
+                                    data={"existing": "skip", "sections": "events"},
+                                    files={"file": ("订单.xlsx", output.getvalue())})
+        if path == "preview":
+            assert result.status_code == 200
+            assert any("业务日期" in error["message"] for error in result.json()["detail_errors"]), result.text
+        else:
+            assert result.status_code == 422 and "业务日期" in result.text
+        assert seeded_db.scalar(select(Order.id).where(Order.order_no == "DG0970")) is None

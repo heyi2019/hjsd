@@ -20,6 +20,8 @@ WORKFLOWS = {
     "business/order-resale": {
         "verify": "退款回库再售及分润",
         "verifyHistoricalRefund": "历史订单导入与无库存退款对账",
+        "verifyIndependentCreate": "独立建单岗选择授权账户和付款回读",
+        "verifySaleBeforeListing": "拦截上架前售出并保留在库状态和表单",
         "verifyStockRole": "重新入库后独立授权寄售和退回",
         "verifyIndependentAction": "独立岗位编辑、收支登记和库存退款",
         "verifyIndependentRead": "独立库存查看与订单编辑的权限边界",

@@ -101,6 +101,10 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
   const formName = useId();
   const { username } = useSession();
   const open = Boolean(props.account);
+  const saleError = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open && mobile && error) saleError.current?.scrollIntoView?.({ block: "center", behavior: "instant" });
+  }, [error, mobile, open]);
   const saleScope = SALE_SCOPE_BY_INVENTORY_TYPE[resolvedType ?? ""];
   const { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan, resolvePeriodServiceFee } = useSaleInstallmentPlan(form, accountKey, mobile);
 
@@ -277,7 +281,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
       renderContent={(registrationForm) => (
         <>
           {missingSource && <Alert type="warning" showIcon message="该库存账号未关联到入库订单，无法登记售出" />}
-          <ErrorBanner error={error} />
+          {mobile && error ? <div ref={saleError}><ErrorBanner error={error} /></div> : <ErrorBanner error={error} />}
           <ErrorBanner error={lookupError} onRetry={() => void loadLookups()} retrying={lookupLoading} />
           <ParticipantChoice choice={choice} disabled={submitting} />
           <InventoryAccountSummary account={account} metric={mobile ? undefined : {

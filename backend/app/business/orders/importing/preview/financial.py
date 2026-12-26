@@ -91,13 +91,13 @@ def validate_financial_details(
                 event_type = EVENT_CODES.get(item.get("动作", "").strip().upper())
                 if event_type and not user.can_change_action(event_type):
                     detail_errors.append({"sheet": sheet, "row": row_number, "message": "无权登记该售出或退款动作"})
-                if event_type in {"BUY", "SELL", "CANCEL"}:
+                if event_type in {"BUY", "SELL", "CANCEL", "OPERATE"}:
                     try:
                         amount, _, _ = parse_event_values(event_type, item)
                         if event_type == "CANCEL" and amount == 0:
                             if code:
                                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "零退款取消不应填写资金账户"})
-                        elif not code:
+                        elif event_type != "OPERATE" and not code:
                             detail_errors.append({"sheet": sheet, "row": row_number, "message": "资金账户不存在或无权使用"})
                     except Validation as exc:
                         detail_errors.append({"sheet": sheet, "row": row_number, "message": exc.message})

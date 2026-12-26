@@ -59,7 +59,10 @@ def _inventory_history(db: Session, order_id: int):
         OrderEvent.form_extra["sale_mode"].as_string().label("mode"), OrderEvent.offset_event_id,
         OrderEvent.source_type, OrderEvent.form_extra["sale_cancel_finalized"].as_boolean().label("finalized"),
     ).where(OrderEvent.order_id == order_id, OrderEvent.is_posted.is_(True),
-            OrderEvent.event_type.in_(("BUY", "SELL", "CANCEL"))).order_by(OrderEvent.id)).all()
+            or_(OrderEvent.event_type.in_(("BUY", "SELL", "CANCEL")),
+                and_(OrderEvent.event_type == "OPERATE",
+                     OrderEvent.form_extra["operation_type"].as_string() == "CONSIGNMENT")),
+    ).order_by(OrderEvent.id)).all()
     latest_sale = returned = None
     before_sale = {}
     for event in events:
@@ -75,26 +78,35 @@ def _inventory_history(db: Session, order_id: int):
     return events, before_sale, returned
 
 
-def _check_incomplete_history(db: Session, contracts: Sequence[Installment],
-                              full_sales: dict[str, date], ended: dict[str, date]) -> None:
-    """缺少原分期售出事件时，用审计登记顺序找到终止后的全款售出，不倒推更早的历史交易。"""
-    if not ended or not full_sales:
+def _check_stock_day(kind: str, day: date, terminated: date | None) -> None:
+    if terminated and day < terminated:
+        label = "重新买入" if kind == "BUY" else "上架"
+        raise Validation(f"{label}日期不能早于上一份分期合约的终止日期")
+
+
+def _check_incomplete_history(db: Session, contracts: Sequence[Installment], full_sales: dict[str, date],
+                              stock_actions: dict[str, tuple[str, date]], ended: dict[str, date]) -> None:
+    """缺少分期售出事件时，按审计顺序识别终止后的全款、重新买入和上架。"""
+    if not ended or not (full_sales or stock_actions):
         return
     previous = None
     for action, number in db.execute(select(AuditLog.action, AuditLog.entity_id).where(
         AuditLog.team_id == contracts[0].team_id,
         or_(and_(AuditLog.entity_type == "installment", AuditLog.entity_id.in_(ended),
                  AuditLog.action.in_(("INSTALLMENT_CREATE", "INSTALLMENT_CANCEL"))),
-            and_(AuditLog.entity_type == "order_event", AuditLog.entity_id.in_(full_sales),
+            and_(AuditLog.entity_type == "order_event", AuditLog.entity_id.in_(full_sales.keys() | stock_actions.keys()),
                  AuditLog.action == "EVENT_POST")),
     ).order_by(AuditLog.id)):
-        if action == "EVENT_POST":
+        if action != "EVENT_POST":
+            previous = ended[number]
+        elif number in full_sales:
             _check_full_resale(full_sales[number], previous)
         else:
-            previous = ended[number]
+            kind, day = stock_actions[number]
+            _check_stock_day(kind, day, previous)
     # 未留业务审计时，仍可确定当前已完成的全款售出发生在末份终止合约之后。
     latest = contracts[-1]
-    if latest.status == "CANCELLED" and db.scalar(select(Order.status).where(Order.id == latest.order_id)) == "COMPLETED":
+    if full_sales and latest.status == "CANCELLED" and db.scalar(select(Order.status).where(Order.id == latest.order_id)) == "COMPLETED":
         _check_full_resale(next(reversed(full_sales.values())), ended.get(latest.inst_no))
 
 
@@ -128,9 +140,12 @@ def validate_installment_sale_dates(db: Session, order_id: int, contracts: Seque
     last_buy = max((row.id for row in events if row.event_type == "BUY"), default=0)
     bounds = []
     full_resales = []
+    stock_actions = []
     bought = None
     recovery = False
     for event in events:
+        if event.event_type in {"BUY", "OPERATE"}:
+            stock_actions.append((len(bounds) - 1, event.event_no, event.event_type, event.occurred_on))
         if event.event_type == "BUY":
             bought, recovery = event.occurred_on, event.source_type == "INSTALLMENT_RECOVERY"
         elif event.event_type == "SELL":
@@ -146,12 +161,17 @@ def validate_installment_sale_dates(db: Session, order_id: int, contracts: Seque
     if bounds and contracts[-1].status != "CANCELLED":
         checks[contracts[-1].id] = bounds[-1]
     ended = termination_days(db, contracts)
+    if len(contracts) == len(bounds):
+        for index, _, kind, day in stock_actions:
+            if index >= 0:
+                _check_stock_day(kind, day, ended.get(contracts[index].inst_no))
     for index, _, day, returned in full_resales:
         # 只用当时上一份分期约束全款售出，不套用后来才签订的合约。
         previous = ended.get(contracts[index].inst_no) if index >= 0 and len(contracts) == len(bounds) else None
         _check_full_resale(day, previous, returned)
     if len(contracts) != len(bounds):
-        _check_incomplete_history(db, contracts, {number: day for _, number, day, _ in full_resales}, ended)
+        _check_incomplete_history(db, contracts, {number: day for _, number, day, _ in full_resales},
+                                  {number: (kind, day) for _, number, kind, day in stock_actions}, ended)
     previous_end = None
     for item in contracts:
         sale = sold.get(item.id)

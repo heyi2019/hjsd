@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 
 from app.core.errors import Validation
 from app.core.money import to_money
-from app.domain.cashflow_attributes import normalize_cashflow_category
+from app.domain.cashflow_attributes import manual_order_cashflow_error, normalize_cashflow_category
 from app.domain.enums import AccountingAttribute
 from app.shared.numbering import CASHFLOW_NUMBER_PATTERN, match_sequence_number
 
@@ -38,10 +38,8 @@ def parse_cashflow_values(row: dict[str, str], source: str) -> tuple[str, str, D
         raise Validation("核算属性无效，请填写系统核算属性编码")
     if source == "MANUAL":
         direction = _DIRECTIONS.get(row.get("方向", "").strip().upper())
-        allowed = {"IN": {"OTHER_INCOME", "REFUND"}, "OUT": {"OTHER_EXPENSE", "REFUND"}}
-        if category in {"BUY", "SELL", "CANCEL", "REBATE", "DEPOSIT_HOLD", "DEPOSIT_RELEASE", "DEPOSIT_LOSS",
-                        "TRANSFER", "REVERSAL"} or (direction and attribute not in allowed[direction]):
-            raise Validation("手工流水的业务类别或核算属性无效，交易和返点必须关联来源凭证")
+        if error := manual_order_cashflow_error(category, direction, attribute):
+            raise Validation(error)
     try:
         amount = to_money(row.get("金额", ""))
     except (ValueError, InvalidOperation) as exc:

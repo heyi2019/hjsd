@@ -2,7 +2,7 @@
 from sqlalchemy.orm import Session
 
 from app.business.orders.event_processing.events import post_event
-from app.business.shared.listing_state import active_listings
+from app.business.shared.listing_state import active_listings, validate_listing_stamp
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 
@@ -18,8 +18,11 @@ def apply_operation_event_creates(
 ) -> None:
     """把编辑态补录的运营动作落为正式事件，并保留用户选择的时间。"""
     for item in items:
+        if item.operation_type in {"CONSIGNMENT", "UNLIST"} and item.occurred_at.tzinfo is not None:
+            raise Validation("上下架时间须为不带时区的本地时间")
         occurred_at = item.occurred_at.replace(tzinfo=None)
         form_extra = dict(item.form_extra or {})
+        validate_listing_stamp(item.operation_type, occurred_at.date(), form_extra)
         if item.operation_type == "CONSIGNMENT":
             form_extra["listed_at"] = occurred_at.isoformat()
             form_extra_scope = "CONSIGN"

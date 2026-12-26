@@ -19,7 +19,7 @@ from app.domain.users import User
 from app.shared.orders.order_access import get_order
 from app.business.orders.event_processing.delivery_validation import delivery_voucher
 from app.business.orders.option_status import validate_enabled_options
-from app.business.shared.listing_state import active_listings, validate_unique_platforms
+from app.business.shared.listing_state import active_listings, validate_listing_stamp, validate_unique_platforms
 from app.business.shared.order_detail.view.events import _event_occurrence
 
 from .expected import before_date_shift, check_expected
@@ -101,6 +101,11 @@ def _assert_event_fields_editable(
 ) -> list[OrderEvent]:
     """校验禁改字段、上架平台与操作人，并返回关联下架记录。"""
     original_extra = event.form_extra or {}
+    if event.event_type == "OPERATE" and original_extra.get("operation_type") in {"CONSIGNMENT", "UNLIST"}:
+        if item.occurred_at is not None and item.occurred_at.tzinfo is not None:
+            raise Validation("上下架时间须为不带时区的本地时间")
+        if item.occurred_at is None and item.form_extra is not None:
+            validate_listing_stamp(original_extra["operation_type"], event.occurred_on, item.form_extra)
     if event.event_type == "DELIVER" and "note" in item.model_fields_set:
         item.note = delivery_voucher(item.note)
     if (event.event_type == "DELIVER" and item.form_extra is not None

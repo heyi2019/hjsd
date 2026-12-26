@@ -9,11 +9,11 @@ import { useReferenceList } from "../../../../shared/hooks/useReferenceList";
 
 const listGames = () => gameTypesApi.list({ include_inactive: false });
 const freshGames = () => gameTypesApi.list({ include_inactive: false }, { fresh: true });
-const freshPools = () => poolsApi.list({ fresh: true });
+const listPools = () => poolsApi.list({ activeOnly: true });
 
 /** 各项资料独立跟踪错误和重连，避免单项失败导致整组重复请求。 */
 export function useCreateBusinessLookups(open: boolean) {
-  const poolList = useReferenceList("pools", poolsApi.list, false);
+  const poolList = useReferenceList("pools", listPools, false);
   const games = useReferenceList("gameTypes", listGames, false);
   const employees = useEmployeeOptions();
   const [loadError, setLoadError] = useState<{ message: string; code?: string } | null>(null);
@@ -29,13 +29,13 @@ export function useCreateBusinessLookups(open: boolean) {
     // 关闭时只做首次预加载，每次打开都取最新账户及游戏渠道。
     if (!open && initialized.current) return;
     initialized.current = true;
-    void reloadPools(open ? freshPools : undefined).catch(() => undefined);
+    void reloadPools().catch(() => undefined);
     void reloadGames(open ? freshGames : undefined).catch(() => undefined);
   }, [open, reloadPools, reloadGames]);
 
   const retryLookups = useCallback(async () => {
     await run(() => Promise.allSettled([
-      reloadPools(open ? freshPools : undefined),
+      reloadPools(),
       reloadGames(open ? freshGames : undefined),
       reloadEmployees(),
     ]));

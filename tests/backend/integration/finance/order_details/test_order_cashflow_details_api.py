@@ -470,7 +470,7 @@ class TestOrderCashflowApi:
                 "pool_id": 1,
                 "occurred_on": TODAY.isoformat(),
                 "direction": "IN",
-                "accounting_attribute": "SELF_REVENUE",
+                "accounting_attribute": "OTHER_INCOME",
                 "category": "OTHER",
                 "amount": "100.00",
                 "note": "补登记收入",
@@ -482,6 +482,7 @@ class TestOrderCashflowApi:
         assert flow["order_id"] == order_id
         assert flow["direction"] == "IN"
         assert flow["category"] == "OTHER"
+        assert flow["accounting_attribute"] == "OTHER_INCOME"
         assert seeded_db.scalar(
             select(Cashflow).where(Cashflow.id == flow["id"])
         ).source_type == CashflowSourceType.MANUAL.value
@@ -554,3 +555,34 @@ def test_order_cashflow_pool_edit_requires_snapshot_and_active_target(seeded_cli
         assert ("刷新" if snapshot is values else "停用") in response.json()["message"]
     seeded_db.refresh(flow)
     assert flow.pool_id == 1
+
+
+@pytest.mark.parametrize("endpoint", ["order", "finance"])
+def test_manual_order_cashflow_requires_business_source(seeded_client, seeded_db, headers, endpoint):
+    """订单和资金入口均拒绝无凭证的交易、返点、押金和划转，保留普通收支与真实退款。"""
+    order_id = _active_order(seeded_db)
+    post_event(seeded_db, order_id, pool_id=1, event_type="SELL", amount="650", occurred_on=TODAY, actor="pytest")
+    seeded_db.commit()
+    url = f"/api/orders/{order_id}/cashflows" if endpoint == "order" else "/api/cashflows"
+
+    def post(category, direction, attribute, amount="650"):
+        return seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+            "order_id": order_id, "pool_id": 1, "amount": amount, "occurred_on": TODAY.isoformat(),
+            "category": category, "direction": direction, "accounting_attribute": attribute,
+        })
+
+    for category, direction, attribute in [
+        ("sell", "IN", "SELF_REVENUE"), (" BUY ", "OUT", None), ("REBATE", "IN", "OTHER_INCOME"),
+        ("DEPOSIT_HOLD", "OUT", "DEPOSIT"), ("TRANSFER", "OUT", "INTERNAL_TRANSFER"),
+        ("DEPOSIT_CANCEL", "IN", None),
+        ("OTHER", "IN", "REBATE_INCOME"), ("OTHER", "OUT", "OTHER_INCOME"), ("OTHER", "IN", "SELF_REVENUE"),
+    ]:
+        result = post(category, direction, attribute)
+        assert result.status_code == 422, result.text
+    assert list(seeded_db.scalars(select(Cashflow.amount).where(
+        Cashflow.order_id == order_id).order_by(Cashflow.id))) == [Decimal("500"), Decimal("650")]
+    for direction, attribute, amount in [("IN", "OTHER_INCOME", "11"), ("OUT", "OTHER_EXPENSE", "12"),
+                                         ("OUT", "REFUND", "13")]:
+        result = post("OTHER", direction, attribute, amount)
+        assert result.status_code == 201, result.text
+        seeded_db.commit()

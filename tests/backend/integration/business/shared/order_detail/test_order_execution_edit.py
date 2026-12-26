@@ -44,11 +44,18 @@ def test_event_edit_resolves_team_scope_once_for_same_order(seeded_db):
     from app.business.orders.editing.schemas import ExecutionEditRequest
     from app.core.security import CurrentUser
     from app.domain.users import Team, User
+    from app.shared.team_scope import bind_team
+    from app.settings.field_definitions.seeds import seed_foundation
 
     team = Team(code="EVENT_SCOPE", name="事件编辑范围校验")
     seeded_db.add(team)
     seeded_db.flush()
-    owner = seeded_db.scalar(select(User).order_by(User.id))
+    owner = seeded_db.get(User, 2)
+    owner.role = "OPERATOR"
+    owner.team_ids = [team.id]
+    seeded_db.flush()
+    bind_team(seeded_db, team.id)
+    seed_foundation(seeded_db)
     account = create_account(seeded_db, game_account="event-batch-scope", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id, owner_id=owner.id)
     events = [OrderEvent(event_no=f"batch-event-{index}", order_id=order.id, event_type="OPERATE", amount=0,

@@ -28,6 +28,12 @@ def _sync_refund_state(db: Session, order: Order, account: Account, original: Or
         order.status = transition(ORDER_TRANSITIONS, order.status, action, entity="订单")
         account.status = transition(ACCOUNT_TRANSITIONS, account.status, "CANCEL_SELL" if sale else "VOID", entity="账号")
     elif sale and order.status in {"ACTIVE", "CANCELLED"} and account.status == "WAITING":
+        # 只有回库后新增的上架依赖这次退货，原售出之前的挂牌历史不受影响。
+        if db.scalar(select(OrderEvent.id).where(
+            OrderEvent.order_id == order.id, OrderEvent.is_posted.is_(True), OrderEvent.id > original.id,
+            OrderEvent.event_type == "OPERATE", OrderEvent.form_extra["operation_type"].as_string() == "CONSIGNMENT",
+        ).limit(1)) is not None:
+            raise Validation("回库后已有上架记录，不能通过更正退款撤销该次回库")
         order.status, account.status = "COMPLETED", "SOLD"
     elif not sale and order.status == "CANCELLED" and account.status == "VOID":
         check_inventory_return(db, account)

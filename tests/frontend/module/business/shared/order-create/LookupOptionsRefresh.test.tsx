@@ -192,7 +192,7 @@ describe("基础资料变更后的选项", () => {
     await user.click(screen.getByRole("button", { name: "打开建单" }));
     await waitFor(() => expect(screen.getByTestId("建单账户")).toHaveTextContent("新增账户"));
     expect(screen.getByTestId("建单游戏")).toHaveTextContent("新增游戏");
-    expect(poolsApi.list).toHaveBeenCalledWith({ fresh: true });
+    expect(poolsApi.list).toHaveBeenLastCalledWith({ activeOnly: true });
     expect(gameTypesApi.list).toHaveBeenCalledWith({ include_inactive: false }, { fresh: true });
   });
 

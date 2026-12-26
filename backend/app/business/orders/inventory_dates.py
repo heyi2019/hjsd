@@ -36,6 +36,7 @@ def _check_repurchase(day: date, previous_sale: date | None, returned: date | No
 
 def validate_inventory_dates(
     db: Session, order: Order, *, sale_on: date | None = None, exit_on: date | None = None,
+    exit_at: datetime | None = None, installment_sale: bool = False,
     events: Sequence[OrderEvent] | None = None, buy_on: date | None = None, listing_id: int | None = None,
 ) -> None:
     """登记时只核对新动作。编辑时以同一事务内最终日期核对前后交易，允许当日回库再售。"""
@@ -54,6 +55,7 @@ def validate_inventory_dates(
             entered = max(entered, explicit)
 
     current_sale = returned = purchase_refund = previous_sale = None
+    latest_listing = None
     originals = {}
     for event in events:
         if event.event_type in {"BUY", "SELL"}:
@@ -67,15 +69,20 @@ def validate_inventory_dates(
             # 连续追加买入也不能抹去既有回库边界。
             current_sale = purchase_refund = None
         elif event.event_type == "SELL":
+            if editing and latest_listing and event.occurred_on < latest_listing:
+                raise Validation("售出日期不能早于本轮上架日期")
+            latest_listing = None
             current_sale = event.id
             previous_sale = event.occurred_on
             # 分期终止前再售由共享的合约日期校验处理。
             if editing and (event.form_extra or {}).get("sale_mode") != "INSTALLMENT":
                 _check(event.occurred_on, "全款售出", entered, returned)
             returned = None
-        elif event.event_type == "OPERATE" and (editing or event.id == listing_id):
-            if (event.form_extra or {}).get("operation_type") == "CONSIGNMENT":
-                _check(event.occurred_on, "上架", entered, returned)
+        elif event.event_type == "OPERATE" and (event.form_extra or {}).get("operation_type") == "CONSIGNMENT":
+            latest_listing = max(latest_listing, event.occurred_on) if latest_listing else event.occurred_on
+            if editing or event.id == listing_id:
+                _check(event.occurred_on, "上架", entered, returned,
+                       latest_termination_day(db, order.id) if event.id == listing_id else None)
         elif event.event_type == "CANCEL":
             if editing and event.offset_event_id in originals and event.occurred_on < originals[event.offset_event_id]:
                 raise Validation("退款日期不能早于原交易")
@@ -89,19 +96,28 @@ def validate_inventory_dates(
 
     if buy_on is not None:
         _check_repurchase(buy_on, previous_sale, returned)
+        terminated = latest_termination_day(db, order.id)
+        if terminated and buy_on < terminated:
+            raise Validation("重新买入日期不能早于上一份分期合约的终止日期")
     if sale_on is not None:
-        _check(sale_on, "全款售出", entered, returned)
+        if latest_listing and sale_on < latest_listing:
+            raise Validation("售出日期不能早于本轮上架日期")
+        if not installment_sale:
+            _check(sale_on, "全款售出", entered, returned)
     if editing and order.status == "CANCELLED":
         stamp = (order.form_extra or {}).get("platform_unlisted_at")
         if stamp:
             try:
-                exit_on = datetime.fromisoformat(stamp).date()
+                exit_at = datetime.fromisoformat(stamp)
+                exit_on = exit_at.date()
+                if len(stamp) == 10:
+                    exit_at = None
             except (TypeError, ValueError) as exc:
                 raise Validation("库存退出日期无效，请先核对") from exc
         else:
             exit_on = purchase_refund
     if editing or listing_id is not None or exit_on is not None:
-        check_listing_intervals(events, exit_on)
+        check_listing_intervals(events, exit_on, exit_at)
     if exit_on is not None:
         action = "本系统下架" if order.order_type == "DG" else "取消入库"
         _check(exit_on, action, entered, returned, latest_termination_day(db, order.id))

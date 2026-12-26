@@ -51,6 +51,10 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
         raise Validation("下架时间须为本地时间且日期须与业务日期一致")
     if not payload.reason.strip():
         raise Validation("取消必须填写原因")
+    if order.order_type == CONSIGNMENT_ORDER_TYPE and (
+        payload.amount or payload.pool_id is not None or payload.offset_event_id is not None
+    ):
+        raise Validation("代挂本系统下架不办理退款，请移除退款金额、账户和原交易")
     form_scope = "INVOID" if order.order_type == CONSIGNMENT_ORDER_TYPE else "INVREFUND"
     field_context = {
         "reason": payload.reason, "amount": payload.amount, "pool_id": payload.pool_id,
@@ -92,7 +96,7 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
         account = db.scalar(select(Account).where(Account.id == order.account_id).with_for_update())
         if account is None or account.status != "WAITING":
             raise Validation("只有在库账号才能取消入库")
-    validate_inventory_dates(db, order, exit_on=payload.occurred_on,
+    validate_inventory_dates(db, order, exit_on=payload.occurred_on, exit_at=payload.unlisted_at,
                              events=[event for event in events if event.is_posted])
     active_listings = active_listings_from_events(events)
     extra_base = {**checked_extra, "platform_unlist_scope": "SYSTEM", "platform_unlisted_at": payload.unlisted_at.isoformat(timespec="minutes")}

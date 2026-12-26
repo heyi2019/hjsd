@@ -1,5 +1,5 @@
 """按上架事件和平台计算当前有效寄售记录。"""
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import date, datetime, time
 from typing import Any
 from sqlalchemy import select
@@ -78,6 +78,19 @@ def require_unlisted_inventory(db: Session, order_id: int) -> None:
         raise Validation("账号仍在上架，请先下架或通过取消入库一并处理")
 
 
+def validate_listing_stamp(action: str | None, day: date, extra: Mapping[str, Any]) -> None:
+    """业务日负责归期，明确填写的上下架时间不能另指一天。历史仅有日期的记录仍有效。"""
+    key = {"CONSIGNMENT": "listed_at", "UNLIST": "platform_unlisted_at"}.get(action or "")
+    if not key or extra.get(key) in (None, ""):
+        return
+    try:
+        stamp = datetime.fromisoformat(extra[key])
+    except (TypeError, ValueError) as exc:
+        raise Validation("上下架时间格式无效", details={"field": key}) from exc
+    if stamp.tzinfo is not None or stamp.date() != day:
+        raise Validation("上下架时间须为本地时间且日期须与业务日期一致", details={"field": key})
+
+
 def _explicit_time(value: object) -> time | None:
     if not isinstance(value, str) or len(value) <= 10:
         return None
@@ -111,7 +124,8 @@ def validate_edited_listing_times(db: Session, order_id: int, changed: set[int])
                 check_unlisting_time(listing, row.occurred_on, extra)
 
 
-def check_listing_intervals(events: Iterable[OrderEvent], exit_on: date | None) -> None:
+def check_listing_intervals(events: Iterable[OrderEvent], exit_on: date | None,
+                            exit_at: datetime | None = None) -> None:
     """按登记顺序逐平台核对再次上架，已结束的寄售也不能晚于整单退出。"""
     ends: dict[str, tuple[date, time | None]] = {}
     for event in events:
@@ -121,8 +135,11 @@ def check_listing_intervals(events: Iterable[OrderEvent], exit_on: date | None) 
         action = extra.get("operation_type")
         if action not in {"CONSIGNMENT", "UNLIST"}:
             continue
-        if action == "CONSIGNMENT" and exit_on and event.occurred_on > exit_on:
-            raise Validation("退出库存日期不能早于上架日期")
+        if action == "CONSIGNMENT" and exit_on:
+            if event.occurred_on > exit_on:
+                raise Validation("退出库存日期不能早于上架日期")
+            if exit_at is not None:
+                check_unlisting_time(event, exit_on, {"platform_unlisted_at": exit_at.isoformat()})
         for code in extra.get("consignment_platforms") or []:
             platform = code.strip()
             if action == "UNLIST":

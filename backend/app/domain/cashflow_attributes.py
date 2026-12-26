@@ -34,6 +34,16 @@ def normalize_cashflow_category(value: str) -> str:
     return value if re.fullmatch(r"[a-z][a-z0-9_]*_\d{2,}", value) else value.upper()
 
 
+def manual_order_cashflow_error(category: str, direction: str | None, attribute: str | None) -> str | None:
+    """手工挂单仅能记普通收支或真实退款，专用科目必须由来源单据生成。"""
+    reserved = {"BUY", "SELL", "CANCEL", "REBATE", "DEPOSIT_HOLD", "DEPOSIT_RELEASE", "DEPOSIT_LOSS",
+                "DEPOSIT_CANCEL", "TRANSFER", "REVERSAL"}
+    allowed = {"IN": {"OTHER_INCOME", "REFUND"}, "OUT": {"OTHER_EXPENSE", "REFUND"}}
+    if category in reserved or (attribute is not None and direction in allowed and attribute not in allowed[direction]):
+        return "手工流水的业务类别或核算属性无效，交易和返点必须关联来源凭证"
+    return None
+
+
 def accounting_attribute_for_order_event(
     order_type: str, event_type: str
 ) -> str:
@@ -47,4 +57,4 @@ def accounting_attribute_for_order_event(
     return attribute
 
 
-__all__ = ["normalize_cashflow_category", "COST_ATTRIBUTES_BY_ORDER_TYPE", "accounting_attribute_for_order_event"]
+__all__ = ["manual_order_cashflow_error", "normalize_cashflow_category", "COST_ATTRIBUTES_BY_ORDER_TYPE", "accounting_attribute_for_order_event"]

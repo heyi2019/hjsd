@@ -8,8 +8,8 @@ from typing import Any
 from app.shared.forms.payment_proof import validate_payment_proof
 from app.shared.audit import record_audit
 from app.core.security import CurrentUser
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, aliased
 from app.core.errors import (
     Conflict,
     ErrorCode,
@@ -28,12 +28,32 @@ from app.domain.enums import (
     AuditAction,
     InstallmentStatus,
 )
+from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 
 from app.settings.field_definitions.pools import require_pool_id
 from .pay import pay
 
 from .._shared import _merge_form_extra, configured_reason, get_installment, prepare_overdue_action
+
+
+def _validate_settlement_date(session: Session, installment: Installment, paid_on: date) -> None:
+    if paid_on > now_second().date():
+        raise Validation("结清日期不能晚于今天", details={"field": "paid_on"})
+    # 历史期次日期可能被补录覆盖，按合约核对未删除、未冲销的实际收款。
+    reversal = aliased(Cashflow)
+    reversed_flow = select(reversal.id).where(
+        reversal.source_type == "REVERSAL", reversal.source_id == Cashflow.flow_no,
+        reversal.deleted_at.is_(None),
+    ).exists()
+    latest = session.scalar(select(func.max(Cashflow.occurred_on)).where(
+        Cashflow.order_id == installment.order_id,
+        Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == installment.inst_no,
+        Cashflow.category == "INSTALLMENT_PAYMENT", Cashflow.direction == "IN",
+        Cashflow.deleted_at.is_(None), ~reversed_flow,
+    ))
+    if latest and paid_on < latest:
+        raise Validation("结清日期不能早于最后收款日期", details={"field": "paid_on", "last_paid_on": latest.isoformat()})
 
 
 def settle_early(
@@ -52,6 +72,7 @@ def settle_early(
 ) -> Installment:
     """提前收清剩余应收，逐期生成分期收入资金明细并关闭未来计划。"""
     installment = get_installment(session, installment_id, user, for_update=True)
+    _validate_settlement_date(session, installment, paid_on)
     if confirm_recovery:
         if proof_images:
             raise Validation("确认追偿结清没有新增收款流水")
@@ -64,8 +85,6 @@ def settle_early(
                 or any(p.received_amount + p.waived_amount != p.due_amount for p in schedules)
                 or sum(p.received_amount for p in schedules) != installment.paid_amount):
             raise Validation("违约合约仍有未收款项或期次金额不一致")
-        if any(p.received_on and p.received_on > paid_on for p in schedules):
-            raise Validation("结清日期不能早于最后收款日期")
         installment.status = transition(INSTALLMENT_TRANSITIONS, installment.status, "CONFIRM_RECOVERY", entity="分期合约")
         installment.updated_by = actor
     else:

@@ -1011,6 +1011,7 @@ def test_collection_followup_history_promise_and_reminder(seeded_client, seeded_
 
 
 def test_promise_fifo_deadline_and_single_missed_reminder(seeded_client, seeded_db, headers, monkeypatch):
+    from app.business.installments.repayments import pay as payments
     from app.business.installments.routers import followups_router
     from app.core.time import now_second
     from app.workbench.notifications import installments as reminders
@@ -1058,6 +1059,7 @@ def test_promise_fifo_deadline_and_single_missed_reminder(seeded_client, seeded_
     tomorrow = now + timedelta(days=1)
     monkeypatch.setattr(followups_router, "now_second", lambda: tomorrow)
     monkeypatch.setattr(reminders, "now_second", lambda: tomorrow)
+    monkeypatch.setattr(payments, "now_second", lambda: tomorrow)
     assert states()[second]["status"] == "已失约"
     assert len(inbox()) == len(inbox()) == 1
     assert "49.90" in inbox()[0]["message"]
@@ -1174,6 +1176,7 @@ def test_collectible_promises_follow_waiver_and_cancellation(seeded_db, seeded_c
 def test_reschedule_only_missed_balance_and_preserve_payment_order(seeded_client, seeded_db, headers, monkeypatch):
     from app.core.time import now_second
     from app.shared import audit
+    from app.business.installments.repayments import pay as payments
     from app.business.installments.routers import followups_router
     from app.workbench.notifications import installments as reminders
 
@@ -1186,7 +1189,7 @@ def test_reschedule_only_missed_balance_and_preserve_payment_order(seeded_client
 
     def advance(days):
         moment = now + timedelta(days=days)
-        for module in (audit, followups_router, reminders):
+        for module in (audit, followups_router, reminders, payments):
             monkeypatch.setattr(module, "now_second", lambda: moment)
         return moment.date()
 

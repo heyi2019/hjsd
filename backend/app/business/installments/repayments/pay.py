@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.money import to_money
+from app.core.time import now_second
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
@@ -46,6 +47,9 @@ def pay(
 ) -> tuple[Installment, InstallmentSchedule]:
     """收款：直接登记收入资金明细，不创建订单业务事件。"""
     installment = get_installment(session, installment_id, user, for_update=True)
+    today = now_second().date()
+    if paid_on > today:
+        raise Validation("收款日期不能晚于今天", details={"field": "paid_on"})
     order = session.get(Order, installment.order_id)
     if order is None:
         raise NotFound("分期合约所属订单不存在", details={"order_id": installment.order_id})
@@ -120,12 +124,12 @@ def pay(
     )
     attach_sale_proofs(session, flow, sale_proofs, user)
     schedule.received_amount = to_money(schedule.received_amount) + money
-    schedule.received_on = paid_on
+    schedule.received_on = max(schedule.received_on or paid_on, paid_on)
     was_overdue = schedule.status == ScheduleStatus.OVERDUE.value
     schedule.status = (
         ScheduleStatus.PAID.value
         if schedule.received_amount + schedule.waived_amount >= schedule.due_amount
-        else ScheduleStatus.OVERDUE.value if was_overdue and schedule.due_on < date.today()
+        else ScheduleStatus.OVERDUE.value if was_overdue and schedule.due_on < today
         else ScheduleStatus.PARTIAL.value
     )
     installment.paid_amount = to_money(installment.paid_amount) + money

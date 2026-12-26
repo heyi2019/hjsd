@@ -6,7 +6,9 @@ from integration.shared.installment_service_data import _order, _contract
 
 from uuid import uuid4
 
-from datetime import date
+from datetime import date, timedelta
+
+import pytest
 from sqlalchemy import select
 from app.core.security import CurrentUser
 from app.core.tokens import build_access_token
@@ -375,3 +377,46 @@ def test_extension_history_preserves_each_due_date_and_operator(seeded_client, s
     old, latest = history()
     assert old["historical_action"] and not old["operator_user_ids"] and old["note"] == "展期1"
     assert latest["operator_user_ids"] == [2] and latest["note"] == "展期2"
+
+
+@pytest.mark.parametrize("action", ["payments", "settle-early"])
+def test_future_payment_rejected_without_cashflow(seeded_db, seeded_client, headers, action):
+    item = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+    seeded_db.commit()
+    data = {"paid_on": (date.today() + timedelta(days=1)).isoformat(), "pool_id": 2}
+    if action == "payments":
+        data["amount"] = "100"
+    response = seeded_client.post(f"/api/installments/{item.id}/{action}", json=data,
+                                  headers={**headers, "Idempotency-Key": uuid4().hex})
+    assert response.status_code == 422 and "今天" in response.text
+    seeded_db.refresh(item)
+    assert item.paid_amount == 0 and item.status == "PENDING"
+    assert not seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_id == item.inst_no))
+
+
+@pytest.mark.parametrize("recovery", [False, True])
+def test_settlement_uses_latest_valid_receipt_after_backfill(seeded_db, seeded_client, headers, recovery):
+    today = date.today()
+    item = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100",
+                     first_due_on=today - timedelta(days=8))
+    if recovery:
+        from app.business.installments.repayments.settlement import mark_default
+        mark_default(seeded_db, item.id, actor="pytest", reason="逾期")
+    for amount, day in [("40", today), ("60" if recovery else "20", today - timedelta(days=3))]:
+        _, period = inst_pay(seeded_db, item.id, amount=amount, paid_on=day, actor="pytest", pool_id=2)
+    assert period.received_on == today
+    # 旧数据的期次日期可能已被补录覆盖，结清仍需核对真实流水。
+    period.received_on = today - timedelta(days=3)
+    seeded_db.commit()
+
+    def settle(day):
+        return seeded_client.post(f"/api/installments/{item.id}/settle-early",
+                                  headers={**headers, "Idempotency-Key": uuid4().hex},
+                                  json={"paid_on": day.isoformat(), "confirm_recovery": recovery,
+                                        "pool_id": None if recovery else 2})
+
+    early = settle(today - timedelta(days=1))
+    assert early.status_code == 422 and "最后收款日期" in early.text
+    assert settle(today + timedelta(days=1)).status_code == 422
+    valid = settle(today)
+    assert valid.status_code == 200 and valid.json()["status"] == "SETTLED"

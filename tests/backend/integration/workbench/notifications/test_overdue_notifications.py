@@ -279,3 +279,28 @@ def test_extension_retires_old_due_and_overdue_then_reminds_once_per_new_date(se
     assert len(rows) == 4
     for row in rows:
         assert str(TODAY if row.read_at else new_date) in row.message
+
+
+def test_cancelled_contract_retires_due_and_overdue_preserving_history(seeded_db):
+    from app.workbench.notifications.installments import sync_overdue_installment_notifications_for_user as sync
+    from app.business.installments.repayments.cancel import cancel_installment
+    from integration.shared.installment_service_data import _account, _buy, _contract, _order
+
+    db = seeded_db
+    order = _order(db, order_type="HS", owner_id=1, account_id=_account(db, "cancel-notices").id)
+    _buy(db, order.id, "70")
+    item = _contract(db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1,
+                     per_period="100", first_due_on=TODAY)
+    db.add(OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="提醒",
+                     options=[{"value": "installment_due_days", "label": "0"}]))
+    db.flush()
+    user = _user()
+    tomorrow = TODAY + timedelta(days=1)
+    assert sync(db, user, as_of=TODAY) == (1, 0)
+    assert sync(db, user, as_of=tomorrow) == (1, 0)
+    cancel_installment(db, item.id, cancelled_on=tomorrow, actor="pytest", reason="取消",
+                       refund_amount=Decimal("0"), refund_pool_id=None)
+    assert sync(db, user, as_of=tomorrow) == (0, 2)
+    assert sync(db, user, as_of=tomorrow) == (0, 0)
+    rows = db.scalars(select(Notification).where(Notification.entity_type == "installment_schedule")).all()
+    assert len(rows) == 2 and all(row.read_at and item.inst_no in row.message for row in rows)

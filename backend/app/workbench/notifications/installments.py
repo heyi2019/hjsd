@@ -12,7 +12,7 @@ from app.core.time import now_second
 from app.domain.foundation import AuditLog
 from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_INSTALLMENT_READ
-from app.domain.enums import InstallmentContractType
+from app.domain.enums import InstallmentContractType, InstallmentStatus
 from app.domain.notifications import Notification
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
@@ -48,7 +48,7 @@ def sync_overdue_installment_notifications_for_user(
                                          title="催收跟进提醒", entity_type="installment_followup", records=followups) if followups else 0
     missed_created, resolved = _sync_missed(db, user, today)
     created += missed_created
-    resolved += _resolve_extended_periods(db, user)
+    resolved += _resolve_obsolete_periods(db, user)
     if config["overdue_installments_enabled"]:
         created += _sync_periods(db, user, config["installment_owner_only"], today, None)
     if config["installment_due_days"] is not None:
@@ -80,7 +80,7 @@ def _same_due_date():
     return func.strpos(Notification.message, " · 到期日 " + func.to_char(InstallmentSchedule.due_on, "YYYY-MM-DD") + " · ") > 0
 
 
-def _resolve_extended_periods(db: Session, user: CurrentUser) -> int:
+def _resolve_obsolete_periods(db: Session, user: CurrentUser) -> int:
     stmt = (
         select(Notification.id)
         .join(InstallmentSchedule, Notification.entity_id == cast(InstallmentSchedule.id, String))
@@ -91,8 +91,8 @@ def _resolve_extended_periods(db: Session, user: CurrentUser) -> int:
             Notification.read_at.is_(None),
             Notification.notification_type.in_((INSTALLMENT_DUE, INSTALLMENT_OVERDUE)),
             Notification.entity_type == "installment_schedule",
-            Notification.message.contains(" · 到期日 "),
-            ~_same_due_date(),
+            (Installment.status == InstallmentStatus.CANCELLED.value)
+            | (Notification.message.contains(" · 到期日 ") & ~_same_due_date()),
         )
     )
     scope = owner_scope_filter(Order.owner_id, user, db)

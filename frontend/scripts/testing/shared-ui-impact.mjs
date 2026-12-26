@@ -181,6 +181,7 @@ export function sharedUiImpact(root, changes, sources = new Set(), strict = fals
   }
   if ([...suites].some(file => !existsSync(resolve(root, file)))) return null;
   for (const entry of entries) {
+    const rel = relative(resolve(root, "frontend"), entry).split(sep).join("/");
     const queue = new Set([entry]);
     let hasPageTest = false;
     let hasTest = false;
@@ -191,9 +192,14 @@ export function sharedUiImpact(root, changes, sources = new Set(), strict = fals
         hasTest = true;
         if (/^tests\/frontend\/module\/(business|customers|finance|operations|settings|workbench)\//.test(name)) hasPageTest = true;
       }
-      for (const parent of parents.get(file) ?? []) queue.add(parent);
+      for (const parent of parents.get(file) ?? []) {
+        // 本地列表组件沿真实页面引用追踪。预取器持有整站路由表，调用它并不代表渲染了每个页面。
+        if (!strict && listSources.has(rel) && name === "frontend/src/app/pageLoaders.ts"
+            && parent === resolve(root, "frontend/src/app/pagePrefetch.ts")) continue;
+        queue.add(parent);
+      }
     }
-    const rel = relative(resolve(root, "frontend"), entry).split(sep).join("/");
+
     if (!hasTest || ((changes.has(rel) || /\.css$|Page\.tsx$/.test(rel)) && !hasPageTest)) return null;
   }
   return suites;

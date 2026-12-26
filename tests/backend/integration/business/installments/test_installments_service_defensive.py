@@ -43,6 +43,27 @@ def test_recover_rejects_order_without_account(seeded_db):
             seeded_db, contract.id, occurred_on=TODAY, actor="pytest", note="回收", recovery_cost=0
         )  # 1062-1065
 
+def test_recover_rejects_inactive_original_owner(seeded_db):
+    """分期回收不得将新库存订单分配给已停用的原负责人。"""
+    from app.domain.users import User
+    from app.domain.trade_models.order import Order
+    from app.domain.trade_models.account import Account
+
+    order, contract = _pickup_overdue(seeded_db, "inactive-owner")
+    order.owner_id = 2
+    seeded_db.get(User, 2).is_active = False
+    seeded_db.flush()
+    orders = set(seeded_db.scalars(select(Order.id)))
+    accounts = set(seeded_db.scalars(select(Account.id)))
+    with pytest.raises(Validation, match="订单负责人"):
+        inst_recovery.recover_account(
+            seeded_db, contract.id, occurred_on=TODAY, actor="pytest", note="回收", recovery_cost=0,
+        )
+    assert set(seeded_db.scalars(select(Order.id))) == orders
+    assert set(seeded_db.scalars(select(Account.id))) == accounts
+    assert contract.status == InstallmentStatus.OVERDUE.value and order.owner_id == 2
+
+
 def test_recover_rejects_duplicate_recovery(seeded_db):
     order, contract = _pickup_overdue(seeded_db, "recover-dup-account")
     inst_recovery.recover_account(

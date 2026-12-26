@@ -46,6 +46,33 @@ def test_batch_update_reuses_locked_orders_and_resolved_operators(seeded_db):
     assert not single_order_queries
 
 
+def test_new_import_requires_current_owner_access_after_preview(seeded_db):
+    """导入人预检后失去订单查看权限，复检和写入均拒绝新增，不能将操作人当作负责人。"""
+    from sqlalchemy import select
+    from app.business.orders.importing.execute import execute_order_import
+    from app.business.orders.importing.preview.orders import preview_order_import
+    from app.core.errors import Validation
+    from app.core.security import CurrentUser, stored_grants
+    from app.domain.trade_models.order import Order
+    from app.domain.users import CustomRole, User
+
+    user = CurrentUser.build(id=2, username="seeduser2", roles=["OPERATOR"])
+    tables = parse_order_import("订单.csv", "订单号,业务类型,入库操作人\nDG0952,代挂,admin\n".encode())
+    def preview():
+        return preview_order_import(seeded_db, tables, existing="skip", sections=set(), user=user)["rows"][0]
+
+    assert preview()["action"] == "create"
+    role = CustomRole(code="CUSTOM_NO_READ", name="仅导入", permissions=stored_grants(["order.create", "order.import"]))
+    seeded_db.add(role)
+    seeded_db.get(User, 2).role = role.code
+    seeded_db.flush()
+    row = preview()
+    assert row["action"] == "error" and "订单负责人" in str(row["errors"])
+    with pytest.raises(Validation, match="预检未通过"):
+        execute_order_import(seeded_db, tables, existing="skip", sections=set(), user=user)
+    assert seeded_db.scalar(select(Order.id).where(Order.order_no == "DG0952")) is None
+
+
 def test_import_result_requires_inventory_count():
     from pydantic import ValidationError
     from app.business.orders.importing.schemas import ImportResultOut

@@ -215,6 +215,31 @@ def test_existing_inventory_attributes_drive_custom_field_conditions(seeded_db):
 
 class TestCreateOrderValidation:
 
+    def test_owner_must_access_actual_team_and_order_module(self, seeded_db):
+        """建单负责人须能进入订单所在工作室，且所有所属团队的授权交集允许查看订单。"""
+        from app.domain.users import Team
+        from app.shared.team_scope import bind_team
+        from app.business.orders.creation.create import _resolve_owner_id
+
+        first, second = Team(code="own_a", name="甲"), Team(code="own_b", name="乙")
+        seeded_db.add_all([first, second])
+        seeded_db.flush()
+        member = seeded_db.get(User, 2)
+        member.role = "OPERATOR"
+        member.team_ids = [second.id, first.id]
+        seeded_db.flush()
+        bind_team(seeded_db, second.id)
+        with pytest.raises(Validation, match="订单负责人"):
+            _resolve_owner_id(seeded_db, 2, None)
+        bind_team(seeded_db, first.id)
+        assert _resolve_owner_id(seeded_db, 2, None) == 2
+        bind_team(seeded_db, first.id, organization=True)
+        seeded_db.get(Team, second.id).enabled_modules = ["customers"]
+        seeded_db.flush()
+        bind_team(seeded_db, first.id)
+        with pytest.raises(Validation, match="订单负责人"):
+            _resolve_owner_id(seeded_db, 2, None)
+
     @pytest.mark.parametrize(
         ("owner_id", "message"), [(1, "订单负责人必须是启用用户"), (999999, "订单负责人不存在")],
     )

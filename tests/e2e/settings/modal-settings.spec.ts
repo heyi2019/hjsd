@@ -37,7 +37,7 @@ async function imported(page: Page, request: APIRequestContext, info: TestInfo) 
   expect(response.ok(), await response.text()).toBeTruthy();
   const list = await call("/orders?keyword=" + number);
   const order = list.items.find((r: { order_no: string }) => r.order_no === number);
-  expect((await call("/orders/" + order.id)).note).toBe(tag + "重检备注");
+  expect(await call("/orders/" + order.id)).toMatchObject({ note: tag + "重检备注", owner_id: user.id });
   const history = (await call("/order-imports/history")).find((r: { file_name: string }) => r.file_name === tag + ".xlsx");
   expect(history.created).toBe(1);
   await call("/order-imports/history/" + history.id + "/revert", {});
@@ -205,15 +205,23 @@ async function retainOrderOnDeactivation(page: Page, request: APIRequestContext,
     username: login, display_name: tag, password: "first-pass-1", role, owner_scope: "SELF", team_ids: [workspace.id],
   });
   const suffix = username.slice(-8);
-  await member("blocked_" + suffix, limited.code);
+  const blocked = await member("blocked_" + suffix, limited.code);
   const recipient = await member("allowed_" + suffix, "OPERATOR");
   const employee = await member(username, "OPERATOR");
-  const createOrder = (account: string, owner = employee.id) => call("/orders", {
+  const orderData = (account: string, owner: number) => ({
     order_type: "HS", ...orderParticipant("HS"), owner_id: owner, trade_date: "2026-10-17",
     account_snapshot: { game_type: "王者荣耀", channel_region: "测试区", game_account: account, game_password: "E2E-pass" },
     form_extra: { business_responsible_ids: [owner] },
   });
+  const createOrder = (account: string, owner = employee.id) => call("/orders", orderData(account, owner));
+  const denied = await request.post(api + "/orders", {
+    headers: { "X-Dev-User": "admin", "Idempotency-Key": crypto.randomUUID() },
+    data: { ...orderData(username, employee.id), owner_id: blocked.id },
+  });
+  expect(denied.status(), await denied.text()).toBe(422);
+  expect((await denied.json()).message).toContain("订单负责人");
   const order = await createOrder(username);
+  expect(order.owner_id).toBe(employee.id);
   await go(mobile ? "settings/organization/users" : "settings");
   if (!mobile) await tab("人员与团队");
   const row = page.locator(mobile ? ".h5-record" : "tr").filter({ hasText: username }).first();
@@ -315,5 +323,6 @@ test.describe("PC", () => {
 test.describe("H5", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   test("H5 自定义角色分项授权后会话中撤权拦截保存", ({ page, request }, info) => restricted(page, request, info));
+  test("H5 修改导入行并重新预检后入库和撤回", ({ page, request }, info) => imported(page, request, info));
   test("H5 停用有在途单的员工时填写保留说明并保持订单归属", ({ page, request }, info) => retainOrderOnDeactivation(page, request, info));
 });

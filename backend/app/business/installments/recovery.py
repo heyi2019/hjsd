@@ -40,6 +40,7 @@ from .reconciliation import reconcile_installment
 from app.shared.orders.installment_amounts import total_receivable
 from app.business.inventory.identity import check_inventory_return
 from app.business.inventory.account_create import create_account
+from app.settings.auth.order_ownership import require_order_owner
 from app.settings.field_definitions.order_types import require_order_type_by_code
 from app.settings.field_definitions.sequences import next_order_no
 from app.shared.business_numbering import event_no as next_event_no
@@ -102,6 +103,9 @@ def recover_account(
     if existing is not None:
         raise Conflict("该分期合约已登记回收")
     validate_recovery_overdue(session, installment, occurred_on)
+    if order.owner_id is not None:
+        # 已锁原单，遇到先锁人员的停用交接时直接重试，避免反向等待。
+        require_order_owner(session, order.owner_id, nowait=True)
     reconcile_installment(session, installment, locked_rows=locked_rows)
     # 原库存保留已售状态，回收形成独立的库存和订单，避免重售改写原账。
     transition(ACCOUNT_TRANSITIONS, account.status, "RECOVER", entity="账号")

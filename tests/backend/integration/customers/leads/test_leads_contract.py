@@ -143,13 +143,17 @@ def test_cancelled_orders_cannot_be_new_conversion_targets(seeded_client, seeded
 
 
 def test_changing_pending_order_requires_original_order_in_scope(seeded_client, seeded_db, headers):
+    from app.core.security import stored_grants
+
     lead, original = _lead_order_fixture(seeded_db)
-    employee, auth = _lead_employee(seeded_db, "lead.read", "lead.convert", "lead.close", "customer.read", scope="SELF")
+    employee, auth = _lead_employee(seeded_db, "lead.read", "lead.convert", "lead.close", "customer.read", "order.read", scope="SELF")
     lead.owner_id = employee.id
     lead.customer_id = None
     customer = create_customer(seeded_db, display_name="本人客户", actor="pytest", owner_id=employee.id)
     replacement = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 2), actor="pytest",
                                customer_roles=[(customer.id, "SELLER")], owner_id=employee.id)
+    # 先合法建单再撤权，保留旧单归属并复核需求换绑的可见范围。
+    seeded_db.get(CustomRole, employee.role).permissions = stored_grants(["lead.read", "lead.convert", "lead.close", "customer.read"])
     seeded_db.commit()
     url = f"/api/leads/{lead.id}"
     pending = _write_lead(seeded_client, headers, url + "/convert", {"order_no": original.order_no})
@@ -165,6 +169,8 @@ def test_changing_pending_order_requires_original_order_in_scope(seeded_client, 
     assert unchanged["customer_id"] is None and unchanged["converted_order_no"] == original.order_no
     accepted = seeded_client.post(url + "/convert", headers=headers, json=payload)
     assert accepted.status_code == 200 and accepted.json()["converted_order_no"] == replacement.order_no
+    seeded_db.refresh(replacement)
+    assert replacement.owner_id == employee.id
 
 
 def test_lead_editor_without_conversion_permission_cannot_reassign_order(seeded_client, seeded_db):

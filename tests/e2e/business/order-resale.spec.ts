@@ -599,8 +599,54 @@ async function verifyIndependentAction(page: Page, request: APIRequestContext, i
   expect(forbiddenRequests).toEqual([]);
 }
 
+async function verifyRecoveryOwner(page: Page, request: APIRequestContext, info: TestInfo) {
+  const { tag, call, go, mobile, btn, dialog } = workflow(page, request, info);
+  const team = await defaultWorkspace(request);
+  const restricted = await call("/roles", { name: "回收受限" + tag, permissions: ["release.read"] });
+  const owner = await call("/users", { username: "recover_" + crypto.randomUUID().slice(0, 8), display_name: tag,
+    password: "first-pass-1", role: "OPERATOR", owner_scope: "SELF", team_ids: [team.id] });
+  const day = "2026-10-17";
+  const order = await call("/orders", {
+    order_type: "HS", ...orderParticipant("HS"), owner_id: owner.id, trade_date: day,
+    account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: tag, game_type: "王者荣耀" },
+    form_extra: { business_responsible_ids: [owner.id], sell_delivery_responsible_ids: [owner.id] },
+  });
+  await call("/orders/" + order.id + "/events", { event_type: "BUY", amount: "100", occurred_on: day,
+    pool_id: await fundingAccount(request, api), operator_user_ids: [owner.id] });
+  const contract = await call("/installments/stock-sale", { order_id: order.id, principal: "200",
+    down_payment: "0", periods: 1, per_period: "200", first_due_on: day, paid_on: day });
+  await call("/users/" + owner.id, { role: restricted.code }, "PATCH");
+  await go("business/collections");
+  if (mobile) {
+    await btn(contract.inst_no);
+    await btn("操作", dialog);
+    await page.getByRole("menuitem", { name: "登记回收" }).tap();
+  } else {
+    await btn("更多", page.locator("tr.ant-table-row").filter({ hasText: contract.inst_no }));
+    await btn("登记回收", page.locator(".contract-menu"));
+  }
+  await dialog.getByPlaceholder("请输入回收成本").fill("80");
+  await dialog.getByLabel("回收说明").fill("核对回收订单归属");
+  const submit = async () => {
+    const result = page.waitForResponse(r => r.url().endsWith("/installments/" + contract.id + "/recover"));
+    await btn("确认回收", dialog);
+    return result;
+  };
+  const rejected = await submit();
+  expect(rejected.status(), await rejected.text()).toBe(422);
+  await expect(dialog).toContainText("订单负责人");
+  expect(await call("/installments/" + contract.id + "/dispositions")).toHaveLength(0);
+  await call("/users/" + owner.id, { role: "OPERATOR" }, "PATCH");
+  const accepted = await submit();
+  expect(accepted.status(), await accepted.text()).toBe(200);
+  const recovered = (await accepted.json()).related_order_id;
+  expect(recovered).not.toBe(order.id);
+  expect((await call("/orders/" + recovered)).owner_id).toBe(owner.id);
+}
+
 test.describe("PC 订单闭环", () => {
   test.use({ viewport: { width: 1440, height: 900 }, actionTimeout: 15000 });
+  test("PC 分期回收复查原负责人权限并保留新单归属", ({ page, request }, info) => verifyRecoveryOwner(page, request, info));
   test("PC 最小权限普通编辑保存与回读", async ({ page, request }, info) =>
     verifyIndependentAction(page, request, info, "普通编辑"));
   test("PC 最小权限收支登记保存与回读", async ({ page, request }, info) =>
@@ -621,6 +667,7 @@ test.describe("PC 订单闭环", () => {
 });
 test.describe("H5 订单闭环", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, actionTimeout: 15000 });
+  test("H5 分期回收复查原负责人权限并保留新单归属", ({ page, request }, info) => verifyRecoveryOwner(page, request, info));
   test("H5 最小权限普通编辑保存与回读", async ({ page, request }, info) =>
     verifyIndependentAction(page, request, info, "普通编辑"));
   test("H5 最小权限收支登记保存与回读", async ({ page, request }, info) =>

@@ -13,7 +13,7 @@ from app.shared.audit import record_audit
 from app.shared.games.game_references import game_reference_labels
 from app.shared.options.option_snapshots import option_label_maps, update_option_label_snapshot
 from app.core.security import CurrentUser
-from app.domain.users import User
+from app.settings.auth.order_ownership import require_order_owner
 from app.settings.field_definitions.order_types import get_order_type_by_code
 from app.settings.field_definitions.sequences import next_order_no
 from app.customers.counterparty.counterparties import assert_counterparty_usable
@@ -103,20 +103,7 @@ def _resolve_owner_id(session: Session, owner_id: int | None, user: CurrentUser 
         owner_id = user.id
     if owner_id is None:
         return None
-    if isinstance(owner_id, bool) or not isinstance(owner_id, int) or owner_id <= 0:
-        raise Validation(
-            "订单负责人 ID 必须为正整数", details={"field": "owner_id", "value": owner_id}
-        )
-    owner = session.get(User, owner_id, with_for_update={"read": True}, populate_existing=True)
-    if owner is None:
-        raise Validation(
-            "订单负责人不存在", details={"field": "owner_id", "owner_id": owner_id}
-        )
-    if not owner.is_active:
-        raise Validation(
-            "订单负责人必须是启用用户",
-            details={"field": "owner_id", "owner_id": owner_id},
-        )
+    require_order_owner(session, owner_id)
     return owner_id
 
 

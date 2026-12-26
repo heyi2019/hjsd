@@ -14,6 +14,7 @@ from app.core.security import CurrentUser, PERM_FINANCE_ORDER_EVENT_POST, PERM_O
 from app.domain.enums import CONSIGNMENT_ORDER_TYPE
 from app.shared.numbering import ORDER_NUMBER_PATTERN, match_sequence_number
 from app.shared.forms.form_field_rules import validate_business_responsible
+from app.settings.auth.order_ownership import require_order_owner
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from app.settings.lists.export_labels import COLUMN_VALUE_LABELS
 
@@ -350,6 +351,16 @@ def preview_order_import(
         _preview_single_row(ctx, source, record, number)
         for source, record, number in zip(main.rows, records, numbers)
     ]
+
+    # 新订单归导入人，表格里的入库操作人只记录业务参与。更新旧单不改归属。
+    new_rows = [row for row in results if row["action"] == "create"]
+    if new_rows:
+        try:
+            require_order_owner(session, user.id, lock=False)
+        except Validation as exc:
+            for row in new_rows:
+                row["errors"].append(exc.message)
+                row["action"] = "error"
 
     available, detail_errors, detail_values, actions = preview_details(
         session, tables, records, results, sections, frequency, user,

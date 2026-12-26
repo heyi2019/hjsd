@@ -21,6 +21,16 @@ from typing import Any, Protocol
 from app.core.money import to_money
 
 
+def period_balance(row):
+    """单期原始余额，适用于金额字段和 SQL 列。负数保留给核对逻辑。"""
+    return row.due_amount - row.received_amount - row.waived_amount
+
+
+def period_unpaid(row):
+    """只判断是否未收满，避免筛选时逐行计算余额。"""
+    return row.received_amount + row.waived_amount < row.due_amount
+
+
 class ReceivableLike(Protocol):
     """总应收公式依赖的最小字段集：ORM 实体与 Pydantic 输出模型都满足。"""
 
@@ -66,4 +76,4 @@ def remaining_receivable(installment: RemainingReceivableLike) -> Decimal:
 
 
 __all__ = ["ReceivableLike", "RemainingReceivableLike", "total_receivable", "remaining_receivable",
-           "receivable_amount", "unpaid_balance"]
+           "receivable_amount", "unpaid_balance", "period_balance", "period_unpaid"]

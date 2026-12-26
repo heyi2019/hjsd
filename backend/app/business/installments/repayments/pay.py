@@ -28,9 +28,9 @@ from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.business.shared.installment_dates import validate_sale_date
 from ..write_lock import lock_installment_for_write
-from .._shared import overdue_periods, restore_when_overdue_cleared
+from .._shared import overdue_periods, restore_when_overdue_cleared, schedule_due_key
 from ..reconciliation import reconcile_installment
-from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
+from app.shared.orders.installment_amounts import period_balance, period_unpaid, remaining_receivable, total_receivable
 
 
 def pay(
@@ -131,8 +131,8 @@ def _pick_schedule(rows: list[InstallmentSchedule], period_no: int | None) -> In
                 return row
         raise NotFound(f"期次 {period_no} 不存在", details={"period_no": period_no})
     # 延期后期号顺序可能和到期顺序不同。
-    outstanding = (row for row in rows if row.received_amount + row.waived_amount < row.due_amount)
-    schedule = min(outstanding, key=lambda row: (row.due_on, row.period_no), default=None)
+    outstanding = (row for row in rows if period_unpaid(row))
+    schedule = min(outstanding, key=schedule_due_key, default=None)
     if schedule is None:
         raise Validation("所有期次已收满", code=ErrorCode.PAYMENT_EXCEEDS_RECEIVABLE)
     return schedule
@@ -146,11 +146,7 @@ def post_schedule_payment(
     period_no: int | None = None, form_extra: Mapping[str, Any] | None = None,
 ) -> None:
     """对本事务已锁定并核对的期次入账，流水、凭证、操作人和审计逐笔保留。"""
-    outstanding = (
-        to_money(schedule.due_amount)
-        - to_money(schedule.received_amount)
-        - to_money(schedule.waived_amount)
-    )
+    outstanding = to_money(period_balance(schedule))
     if money > outstanding:
         raise Validation(
             f"第 {schedule.period_no} 期可登记金额 {outstanding}",
@@ -190,7 +186,7 @@ def post_schedule_payment(
     was_overdue = schedule.status == ScheduleStatus.OVERDUE.value
     schedule.status = (
         ScheduleStatus.PAID.value
-        if schedule.received_amount + schedule.waived_amount >= schedule.due_amount
+        if not period_unpaid(schedule)
         else ScheduleStatus.OVERDUE.value if was_overdue and schedule.due_on < now_second().date()
         else ScheduleStatus.PARTIAL.value
     )

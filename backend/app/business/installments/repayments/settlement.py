@@ -15,7 +15,7 @@ from app.core.errors import (
     Validation,
 )
 from app.core.money import to_money
-from app.shared.orders.installment_amounts import total_receivable
+from app.shared.orders.installment_amounts import period_balance, period_unpaid, total_receivable
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.core.time import now_second
 from app.shared.operation_operators import operator_validation_scope, upsert_operation_operators
@@ -96,7 +96,7 @@ def settle_early(
                     details={"inst_no": installment.inst_no, "status": installment.status},
                 )
             schedules = reconcile_installment(session, installment, locked_rows=locked_rows)
-            rows = [row for row in schedules if row.received_amount + row.waived_amount < row.due_amount]
+            rows = [row for row in schedules if period_unpaid(row)]
             if not rows:
                 raise Validation("合约没有剩余应收，不能重复提前结清")
             pool_id = require_pool_id(pool_id)
@@ -106,7 +106,7 @@ def settle_early(
                 for row in rows:
                     post_schedule_payment(
                         session, installment, order, row,
-                        money=to_money(row.due_amount - row.received_amount - row.waived_amount),
+                        money=to_money(period_balance(row)),
                         paid_on=paid_on, actor=actor, pool_id=pool_id, note=note,
                         operator_user_ids=operator_user_ids, proof_images=proof_images, user=user,
                         period_no=row.period_no, overdue=overdue,

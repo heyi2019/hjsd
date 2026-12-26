@@ -28,14 +28,15 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
       DUE_TODAY: { count: 0, amount: "0.00" }, DUE_SOON: { count: 0, amount: "0.00" },
       OVERDUE: { count: 0, amount: "0.00" },
     };
-    const rows = book.contracts.filter(({ e, data }) => (!q.order_id || e.id === Number(q.order_id))
+    const rows = book.contracts.map(({ e, data }) => ({ e, data })).filter(({ e, data }) => (!q.order_id || e.id === Number(q.order_id))
+      && (!q.inst_no || q.inst_no === data.inst_no)
       && (!q.contract_type || q.contract_type === data.contract_type)
       && e.date >= (q.trade_date_from || "") && e.date <= (q.trade_date_to || "9999-12-31")
       && (matches(e.no) || matches(data.inst_no))).filter(({ data }) => {
         const windows = new Set<string>();
         if (["ACTIVE", "PENDING", "OVERDUE"].includes(data.status)) {
           for (const row of data.schedules) {
-            const balance = hundredths(row.due_amount)! - hundredths(row.received_amount)! - hundredths(row.waived_amount)!;
+            const balance = hundredths(row.remaining_amount)!;
             if (balance <= 0n || row.due_on > last) continue;
             const key = row.due_on < today ? "OVERDUE" : row.due_on === today ? "DUE_TODAY" : "DUE_SOON";
             if (!windows.has(key)) reminders[key].count++;
@@ -43,7 +44,7 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
             reminders[key].amount = sumMoney([reminders[key].amount, money(balance)]);
           }
         }
-        return !q.status || (Object.prototype.hasOwnProperty.call(reminders, q.status) ? windows.has(q.status) : q.status === data.status);
+        return !q.status || (Object.prototype.hasOwnProperty.call(reminders, q.status) ? windows.has(q.status) : q.status === data.display_status);
       }).map(({ data, e }) => ({ ...data, order: order(e) }));
     return path === "installments" ? page(rows) : { reminders, total_count: rows.length, overdue_count: rows.filter(r => r.next_payment?.is_overdue).length,
       total_receivable: sumMoney(rows.map(r => r.total_receivable)), total_paid: sumMoney(rows.map(r => r.paid_amount)),

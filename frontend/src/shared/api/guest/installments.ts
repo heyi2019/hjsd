@@ -35,12 +35,32 @@ export function contract(e: Entry, principal: bigint, down: bigint, dates: strin
     per_period_service_fee: "0", total_receivable: money(total), paid_amount: money(down),
     remaining_receivable: money(total - down), status: "ACTIVE", display_status: "ACTIVE",
     schedules, dispositions: [], operation_operators: [], available_actions: ["pay"], last_payment_pool_id: 1,
-    next_payment: { period_no: 1, due_on: dates[0], remaining_amount: schedules[0].due_amount, is_overdue: false } as
-      { period_no: number; due_on: string; remaining_amount: string; is_overdue: boolean } | null,
   };
+  const rest = (s: typeof schedules[number]) =>
+    amount(s.due_amount) - amount(s.received_amount, true) - amount(s.waived_amount, true);
+  // 延期后按到期日收款，同日保留期号顺序。
+  const byDue = [...schedules].sort((a, b) => a.due_on.localeCompare(b.due_on) || a.period_no - b.period_no);
+  function snapshot() {
+    const asOf = new Date().toLocaleDateString("sv-SE");
+    const next = byDue.find(row => rest(row) > 0n);
+    const overdue = next != null && next.due_on < asOf;
+    let late = 0n;
+    const periods = schedules.map(row => {
+      const balance = rest(row);
+      const past = balance > 0n && row.due_on < asOf;
+      if (past) late += balance;
+      return { ...row, remaining_amount: money(balance), display_status: past ? "OVERDUE" : row.status };
+    });
+    return {
+      ...data, schedules: periods, display_status: overdue ? "OVERDUE" : data.status,
+      is_overdue: overdue, overdue_remaining: overdue ? money(late) : null,
+      overdue_days: overdue ? (Date.parse(asOf) - Date.parse(next.due_on)) / 86400000 : null,
+      next_payment: next ? { period_no: next.period_no, due_on: next.due_on,
+        remaining_amount: money(rest(next)), is_overdue: overdue } : null,
+    };
+  }
   function pay(value: bigint, date: string, period?: number) {
-    const rows = schedules.filter(s => !period || s.period_no === period);
-    const rest = (s: typeof schedules[number]) => amount(s.due_amount) - amount(s.received_amount, true);
+    const rows = byDue.filter(s => !period || s.period_no === period);
     if (period === 0 || value > rows.reduce((n, s) => n + rest(s), 0n)) throw new Error("请核对期次和剩余应收");
     let left = value;
     for (const row of rows) {
@@ -55,9 +75,7 @@ export function contract(e: Entry, principal: bigint, down: bigint, dates: strin
     data.paid_amount = money(e.sale);
     data.remaining_receivable = money(total - e.sale);
     data.revision = String(e.receipts.length);
-    const next = schedules.find(s => rest(s));
-    data.next_payment = next ? { period_no: next.period_no, due_on: next.due_on, remaining_amount: money(rest(next)), is_overdue: false } : null;
-    if (!next) {
+    if (!schedules.some(row => rest(row) > 0n)) {
       e.pending = false;
       e.soldOn = date;
       data.status = data.display_status = "SETTLED";
@@ -97,5 +115,5 @@ export function contract(e: Entry, principal: bigint, down: bigint, dates: strin
     const available = amount(data.remaining_receivable, true) - reserved;
     return available > 0n ? available : 0n;
   }
-  return { data, pay, e, followups, history, availablePromise };
+  return { get data() { return snapshot(); }, pay, e, followups, history, availablePromise };
 }

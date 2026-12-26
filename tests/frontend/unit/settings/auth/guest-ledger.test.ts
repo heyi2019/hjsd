@@ -160,3 +160,21 @@ it("游客按预计退回日和账户期间核对明细合计", async () => {
       open_difference: expected ? rec.data.difference.replace(/^-/, "") : "0.00" });
   }
 });
+
+it("游客按合约编号精确筛选，逾期提醒和下一期随收款更新", async () => {
+  const api = open();
+  const { data } = await api.post("/installments/plan", { sale_amount: "200", down_payment: "50", periods: 2 });
+  await api.post("/installments/stock-sale", { ...data, order_id: 1,
+    schedule: ["2001-01-01", "2099-01-01"].map((due_on, i) => ({ period_no: i + 1, due_on })) });
+  const get = async (path: string, inst_no: string, status?: string) =>
+    (await api.get(path, { params: { inst_no, status } })).data;
+  expect.soft((await get("/installments", "FQ0000")).total).toBe(0);
+  expect.soft(await get("/installments/totals", "FQ0000")).toMatchObject({ total_count: 0, reminders: { OVERDUE: { count: 0 } } });
+  expect.soft((await get("/installments", "FQ00001", "ACTIVE")).total).toBe(0);
+  expect.soft((await get("/installments", "FQ00001", "OVERDUE")).items[0]).toMatchObject({
+    display_status: "OVERDUE", next_payment: { is_overdue: true },
+  });
+  expect.soft(await get("/installments/totals", "FQ00001")).toMatchObject({ overdue_count: 1, reminders: { OVERDUE: { amount: "75.00" } } });
+  await api.post("/installments/1/payments", { amount: "75" });
+  expect((await get("/installments", "FQ00001", "ACTIVE")).items[0].next_payment).toMatchObject({ period_no: 2, is_overdue: false });
+});

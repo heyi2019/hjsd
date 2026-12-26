@@ -12,10 +12,15 @@ from app.domain.enums import InstallmentStatus
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
+from app.shared.orders.installment_amounts import period_unpaid
 from app.shared.orders.installment_customers import installment_payers
 from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, FOLLOWUP_STATUSES, overdue_contract_condition
 from app.shared.orders.party_search import order_party_keyword_conditions
 from app.shared.scope import owner_scope_filter
+
+
+def due_window_end(today: date) -> date:
+    return today + timedelta(days=3)
 
 
 def due_window(today: date):
@@ -23,12 +28,12 @@ def due_window(today: date):
     return case(
         (due < today, "OVERDUE"),
         (due == today, "DUE_TODAY"),
-        (due <= today + timedelta(days=3), "DUE_SOON"),
+        (due <= due_window_end(today), "DUE_SOON"),
     )
 
 
 def unpaid_period():
-    return InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount < InstallmentSchedule.due_amount
+    return period_unpaid(InstallmentSchedule)
 
 
 def apply_installment_filters(

@@ -26,6 +26,8 @@ import { DataTable, ErrorBanner, ExportButton, MoneyText, PermissionButton, Stat
 import { useContractTableController } from "./contracts/useContractTableController";
 import { ContractModals } from "./InstallmentsPanel.modals";
 
+const REMINDER_CARDS = [["DUE_TODAY", "今日应收", "due"], ["DUE_SOON", "未来3天到期", "remaining"], ["OVERDUE", "逾期合约", "late"]] as const;
+
 function ContractTable({
   contractType,
   reloadKey,
@@ -161,7 +163,7 @@ function ContractTable({
     }}>
       <ExportButton permission="installment.export" aria-label="导出分期与回款数据" loading={exporting} />
     </Dropdown> : null;
-  const dueLabel = status === "DUE_TODAY" ? "今日应收" : status === "DUE_SOON" ? "未来3天到期" : null;
+  const dueLabel = REMINDER_CARDS.find(([key]) => key !== "OVERDUE" && key === status)?.[1];
   const filterTag = <>{status ? <Space size={4}>
       <Typography.Text>{dueLabel ? `回款时间：${dueLabel}` : `合约状态：${configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)}`}</Typography.Text>
       <Typography.Link role="button" tabIndex={0} onClick={() => { setStatus(undefined); setPage(1); }} onKeyDown={(event) => {
@@ -174,7 +176,7 @@ function ContractTable({
         { label: "总应收", icon: <ContractMetricArt kind="due" />, amount: totalsLoading || totalsError ? null : totalReceivable },
         { label: "已收合计", icon: <ContractMetricArt kind="paid" />, amount: totalsLoading || totalsError ? null : totalPaid },
         { label: "剩余应收", icon: <ContractMetricArt kind="remaining" />, amount: totalsLoading || totalsError ? null : totalRemaining },
-        ...([["DUE_TODAY", "今日应收", "due"], ["DUE_SOON", "未来3天到期", "remaining"], ["OVERDUE", "逾期合约", "late"]] as const)
+        ...REMINDER_CARDS
           .map(([key, label, icon]) => {
             const reminder = totalsLoading || totalsError ? undefined : reminders?.[key];
             const fallback = key === "OVERDUE" && !totalsLoading && !totalsError ? overdueCount : null;

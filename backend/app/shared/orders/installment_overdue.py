@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app.domain.enums import InstallmentStatus
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
-from app.shared.orders.installment_amounts import RemainingReceivableLike, total_receivable
+from app.shared.orders.installment_amounts import RemainingReceivableLike, period_unpaid, total_receivable
 
 
 COLLECTIBLE_STATUSES = (
@@ -21,7 +21,7 @@ FOLLOWUP_STATUSES = (*COLLECTIBLE_STATUSES, InstallmentStatus.DEFAULTED.value)
 
 def period_is_overdue(schedule, as_of: date):
     """适用于单个期次及同字段的 SQL 表达式，到期当天仍可正常还款。"""
-    return (schedule.due_on < as_of) & (schedule.received_amount + schedule.waived_amount < schedule.due_amount)
+    return (schedule.due_on < as_of) & period_unpaid(schedule)
 
 
 def installment_display_status(item: RemainingReceivableLike, *, is_overdue: bool) -> str:

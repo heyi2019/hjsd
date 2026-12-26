@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import date
+from operator import attrgetter
 from typing import Any, Literal
 from app.core.security import CurrentUser
 from app.shared.orders.installment_overdue import period_is_overdue
@@ -28,6 +29,10 @@ SCHEDULE_CLOSED_STATUSES = frozenset({
     InstallmentStatus.SETTLED.value,
 })
 COMPLETED_SCHEDULE_STATUSES = frozenset({ScheduleStatus.PAID.value, ScheduleStatus.WAIVED.value})
+
+
+# 延期后按到期日优先，同日按期号。
+schedule_due_key = attrgetter("due_on", "period_no")
 
 
 def adjustable_schedule(

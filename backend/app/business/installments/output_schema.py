@@ -5,7 +5,8 @@ from decimal import Decimal
 from functools import cached_property
 from typing import Any, NamedTuple
 from pydantic import BaseModel, ConfigDict, Field, computed_field
-from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
+from app.shared.orders.installment_amounts import period_balance, period_unpaid, remaining_receivable, total_receivable
+from ._shared import schedule_due_key
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, installment_display_status
 
 
@@ -69,7 +70,7 @@ class ScheduleOut(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def remaining_amount(self) -> Decimal:
-        return max(Decimal("0.00"), self.due_amount - self.received_amount - self.waived_amount)
+        return max(Decimal("0.00"), period_balance(self))
 
 
 class DispositionOut(BaseModel):
@@ -172,13 +173,13 @@ class InstallmentOut(BaseModel):
                 first_due = row.due_on
             if not followup:
                 continue
-            key = (row.due_on, row.period_no)
+            key = schedule_due_key(row)
             late = row.display_status == "OVERDUE"
             if not late and earliest is not None and key >= earliest:
                 continue
             if late:
                 overdue += row.remaining_amount
-            if (earliest is None or key < earliest) and row.received_amount + row.waived_amount < row.due_amount:
+            if (earliest is None or key < earliest) and period_unpaid(row):
                 earliest = key
                 upcoming = row
         payment = None if upcoming is None else NextPaymentOut(

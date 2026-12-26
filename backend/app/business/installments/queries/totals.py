@@ -1,7 +1,7 @@
 """按合约汇总应收与实收，按期次汇总到期提醒。"""
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import case, func, select
@@ -12,24 +12,24 @@ from app.core.security import CurrentUser
 from app.domain.enums import InstallmentStatus
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
-from app.shared.orders.installment_amounts import receivable_amount, unpaid_balance
+from app.shared.orders.installment_amounts import period_balance, receivable_amount, unpaid_balance
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, overdue_contract_condition
 
-from .filters import apply_installment_filters, due_window, unpaid_period
+from .filters import apply_installment_filters, due_window, due_window_end, unpaid_period
 
 
 def collection_reminders(session: Session, *, status: str | None = None, **filters) -> dict:
     """快捷入口互相切换，保留客户、成交日期和权限范围，不叠加当前回款时间筛选。"""
     today = date.today()
     window = due_window(today)
-    balance = InstallmentSchedule.due_amount - InstallmentSchedule.received_amount - InstallmentSchedule.waived_amount
+    balance = period_balance(InstallmentSchedule)
     stmt = (
         select(window, func.count(Installment.id.distinct()), func.sum(balance))
         .select_from(Installment)
         .join(Order, Order.id == Installment.order_id)
         .join(InstallmentSchedule, InstallmentSchedule.installment_id == Installment.id)
         .where(Installment.status.in_(FOLLOWUP_STATUSES), unpaid_period(),
-               InstallmentSchedule.due_on <= today + timedelta(days=3))
+               InstallmentSchedule.due_on <= due_window_end(today))
         .group_by(window)
     )
     stmt = apply_installment_filters(stmt, session=session, **filters)

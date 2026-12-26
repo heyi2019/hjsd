@@ -14,7 +14,7 @@ from app.domain.enums import InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.installment import InstallmentSchedule
 from .adjustment import finish_adjustment, prepare_adjustment
 from ..reconciliation import reconcile_installment
-from app.shared.orders.installment_amounts import total_receivable
+from app.shared.orders.installment_amounts import period_balance, period_unpaid, total_receivable
 
 
 def waive_schedule(
@@ -38,7 +38,7 @@ def waive_schedule(
         action="减免", fields={"amount": amount, "waived_on": waived_on},
     )
     money = positive_amount(amount, field="amount")
-    outstanding = to_money(schedule.due_amount) - to_money(schedule.waived_amount)
+    outstanding = to_money(period_balance(schedule))
     if money > outstanding:
         raise Validation(
             "减免金额超过未收金额",
@@ -48,9 +48,7 @@ def waive_schedule(
     reconcile_installment(session, installment, locked_rows=locked_rows)
     before_waived = to_money(schedule.waived_amount)
     schedule.waived_amount = before_waived + money
-    if to_money(schedule.received_amount) + to_money(schedule.waived_amount) >= to_money(
-        schedule.due_amount
-    ):
+    if not period_unpaid(schedule):
         schedule.status = ScheduleStatus.WAIVED.value
     installment.waived_amount = to_money(installment.waived_amount) + money
     if (

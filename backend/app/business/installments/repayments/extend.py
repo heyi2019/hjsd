@@ -7,7 +7,7 @@ from typing import Any
 from app.core.security import CurrentUser
 from sqlalchemy.orm import Session
 from app.core.errors import Validation
-from app.core.money import to_money
+from app.shared.orders.installment_amounts import period_unpaid
 from app.domain.enums import ScheduleStatus
 from app.domain.trade_models.installment import InstallmentSchedule
 from .adjustment import finish_adjustment, prepare_adjustment
@@ -33,7 +33,7 @@ def extend_schedule(
         reason=reason, operator_user_ids=operator_user_ids, form_extra=form_extra,
         action="延期", fields={"new_due_on": new_due_on},
     )
-    if to_money(schedule.received_amount) + to_money(schedule.waived_amount) >= to_money(schedule.due_amount):
+    if not period_unpaid(schedule):
         raise Validation("该期没有剩余应收，不可延期", details={"period_no": period_no})
     if new_due_on <= schedule.due_on:
         raise Validation("延期后的到期日必须晚于原到期日", details={"field": "new_due_on"})

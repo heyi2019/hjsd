@@ -43,7 +43,6 @@
 }
 
 :root .desktop-form-dialog.order-create-modal.order-registration-modal {
-  &:is(:root:not([data-theme="dark"]) *) .order-create-upload { color: #60748e; }
   & .business-registration-section:has(.order-create-finance-actions) {
     padding-top: var(--space-2-half);
     row-gap: var(--space-2-half);
@@ -81,33 +80,6 @@
         overflow-wrap: anywhere;
       }
       & .ui-money::before { content: "¥"; font-size: var(--fs-subheadline); margin-right: var(--space-1); }
-    }
-  }
-  & .business-registration-form > .account-secondary-images {
-    margin: 0;
-    & .ant-form-item-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
-    & .ant-form-item-label { width: auto !important; padding: 0 !important; text-align: start; }
-    & .ant-form-item-label label { height: auto; font: var(--font-card-title) !important; color: var(--order-registration-ink) !important; }
-    & .ant-form-item-label label::after { display: none; }
-    & .ant-upload-select:has(.order-create-upload) {
-      width: 100%;
-      height: auto;
-      margin: 0;
-      background: color-mix(in srgb, var(--color-primary) 3%, var(--color-antd-bg-container));
-      border-color: color-mix(in srgb, var(--color-primary) 40%, transparent);
-      &:hover { border-color: var(--color-primary); }
-    }
-    & .order-create-upload {
-      display: flex;
-      align-items: center;
-      text-align: start;
-      min-height: 82px;
-      gap: var(--space-px14);
-      padding: var(--space-2);
-      color: var(--color-text-secondary);
-      font: var(--font-caption-2);
-      & .anticon { background: var(--order-registration-soft); color: var(--color-primary); padding: var(--space-2); border-radius: var(--radius-md); font-size: var(--fs-title-1); }
-      & strong { display: block; color: var(--color-primary-text); margin-bottom: var(--space-1-half); font-size: var(--fs-14); }
     }
   }
   /* 仅标准四列宽屏并排，展开联系方式和自定义分组仍使用全宽。 */

@@ -26,7 +26,7 @@ export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController["tran
   </CfgItem>;
   return (
     <FundsActionModal h5FormCards
-      proofField={<EvidenceImagesField name="proof_images" title="划转凭证" wideUpload ocrAmountField="amount" />}
+      proofField={<EvidenceImagesField name="proof_images" title="划转凭证" ocrAmountField="amount" />}
       title={mobile ? "划转" : "资金账户划转"} fieldCount={6}
       desktopPolish={{ hint: "划出与划入金额相同，资金总额不变。" }}
       afterOperator={!mobile && noteField}

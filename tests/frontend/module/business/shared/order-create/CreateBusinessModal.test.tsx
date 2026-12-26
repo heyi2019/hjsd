@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
+import { attachmentsApi } from "@/shared/api/attachments.api";
 import * as client from "@/shared/api/client";
 import { CreateBusinessModal } from "@/business/shared/order-create/CreateBusinessModal";
 import { DgOrderSection } from "@/business/shared/order-create/dg/DgOrderSection";
@@ -578,7 +579,7 @@ it("提号新建合作方后保留联系方式", async () => {
       vi.mocked(orderFormFieldsApi.list).mockResolvedValue(fields.map(field => field.field_key === "has_secondary"
         ? { ...field, options: [{ value: "Y", label: "有" }, { value: "N", label: "无" }] } : field));
       await openModal();
-      expect(screen.queryByText("图片或录屏")).not.toBeInTheDocument();
+      expect(screen.queryByText("添加凭证")).not.toBeInTheDocument();
       for (const [name, choice] of [["有无二次", "有"], ["钱包实名", "已注销"]]) {
         await ui.click(await screen.findByLabelText(name));
         await ui.click(await screen.findByText(choice, { selector: ".ant-select-item-option-content" }));
@@ -587,17 +588,20 @@ it("提号新建合作方后保留联系方式", async () => {
       const wallet = screen.getByRole("button", { name: "钱包凭证" });
       expect(secondary).toHaveAttribute("aria-expanded", "true");
       expect(wallet).toHaveAttribute("aria-expanded", "true");
-      expect(screen.getAllByText("图片或录屏")).toHaveLength(2);
-      expect(screen.getAllByText("最多 3 个文件")).toHaveLength(2);
-      expect(screen.getAllByText("单个视频不超过 14 MB")).toHaveLength(2);
+      expect(screen.getAllByText("添加凭证")).toHaveLength(2);
+      expect(screen.queryByText(/最多 3 个文件/)).toBeNull();
+      expect(screen.getByRole("button", { name: "钱包凭证说明" })).toBeVisible();
+      await ui.click(screen.getByRole("button", { name: "二次凭证说明" }));
+      expect(await screen.findByRole("tooltip")).toHaveTextContent("最多 3 个文件，支持 MP4、MOV、WebM，单个视频不超过 14 MB");
+      expect(secondary).toHaveAttribute("aria-expanded", "true");
       await ui.click(secondary);
       expect(secondary).toHaveAttribute("aria-expanded", "false");
-      expect(screen.getAllByText("图片或录屏")[0]).not.toBeVisible();
-      expect(screen.getAllByText("图片或录屏")[1]).toBeVisible();
+      expect(screen.getAllByText("添加凭证")[0]).not.toBeVisible();
+      expect(screen.getAllByText("添加凭证")[1]).toBeVisible();
       expect(screen.getByLabelText("游戏账号")).toBeVisible();
       await ui.click(screen.getByLabelText("有无二次"));
       await ui.click(await screen.findByText("无", { selector: ".ant-select-item-option-content" }));
-      expect(screen.getByText("图片或录屏")).toBeVisible();
+      expect(screen.getByText("添加凭证")).toBeVisible();
       expect(screen.queryByRole("button", { name: "二次凭证" })).not.toBeInTheDocument();
       expect(wallet).toHaveAttribute("aria-expanded", "true");
     } finally {
@@ -614,7 +618,7 @@ it("提号新建合作方后保留联系方式", async () => {
         field_type: "TEXT", options: [], required: true, section: "EXTRA",
       }]);
       await openModal();
-      await screen.findByText("图片或录屏");
+      await screen.findByText("添加凭证");
       const toggle = (name: string) => screen.getByRole("button", { name });
       for (const title of ["游戏账号信息", "资金明细", "交付信息", "客户信息", "业务凭证"]) {
         expect(toggle(title)).toHaveAttribute("aria-expanded", "true");
@@ -626,14 +630,19 @@ it("提号新建合作方后保留联系方式", async () => {
       await ui.click(toggle("资金明细"));
       expect(screen.getByPlaceholderText("请输入金额")).not.toBeVisible();
       await ui.click(toggle("业务凭证"));
-      expect(screen.getByText("图片或录屏")).not.toBeVisible();
+      expect(screen.getByText("添加凭证")).not.toBeVisible();
       await ui.click(toggle("游戏账号信息"));
       expect(screen.getByLabelText("游戏账号")).toHaveValue("test-123");
       expect(toggle("资金明细")).toHaveAttribute("aria-expanded", "false");
       await ui.click(toggle("创建订单"));
       await waitFor(() => expect(screen.getByPlaceholderText("请输入金额")).toBeVisible());
-      expect(screen.getByText("图片或录屏")).toBeVisible();
+      expect(screen.getByText("添加凭证")).toBeVisible();
       expect(ordersApi.create).not.toHaveBeenCalled();
+      const recognize = vi.spyOn(attachmentsApi, "recognizeAmount");
+      const proof = toggle("业务凭证").closest("section")!;
+      await ui.upload(proof.querySelector<HTMLInputElement>('input[type="file"]')!, new File(["test"], "业务.png", { type: "image/png" }));
+      expect(await within(proof).findByAltText("查看业务.png")).toBeVisible();
+      expect(recognize).not.toHaveBeenCalled();
     } finally {
       viewport.mockRestore();
     }
@@ -654,7 +663,7 @@ it("提号新建合作方后保留联系方式", async () => {
         return fields;
       });
       await openTypedModal(orderType);
-      await screen.findByText("图片或录屏");
+      await screen.findByText("添加凭证");
       const toggle = (name: string) => screen.getByRole("button", { name });
       for (const title of ["游戏账号信息", "交付信息", party, "业务凭证"]) {
         expect(toggle(title)).toHaveAttribute("aria-expanded", "true");
@@ -671,7 +680,7 @@ it("提号新建合作方后保留联系方式", async () => {
       expect(screen.getByLabelText("换绑手机号")).toBeVisible();
       expect(toggle("钱包凭证")).toBeVisible();
       await ui.click(toggle("钱包凭证"));
-      expect(screen.getByText("最多 3 个文件")).not.toBeVisible();
+      expect(screen.queryByText(/最多 3 个文件/)).toBeNull();
       await ui.click(screen.getByRole("button", { name: "业务凭证说明" }));
       expect(await screen.findByText("最多 3 个文件，支持 MP4、MOV、WebM，单个视频不超过 14 MB")).toBeVisible();
       expect(toggle("业务凭证")).toHaveAttribute("aria-expanded", "true");

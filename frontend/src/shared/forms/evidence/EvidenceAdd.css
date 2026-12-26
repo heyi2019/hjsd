@@ -1,0 +1,29 @@
+.fund-proof .fund-proof-upload .ant-upload-list > .ant-upload-select,
+.order-detail__evidence-add {
+  background: color-mix(in srgb, var(--color-primary) 4%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--color-primary) 52%, transparent);
+}
+
+.order-detail__evidence-add {
+  display: grid;
+  place-items: center;
+  position: relative;
+  box-sizing: border-box;
+  width: var(--proof-tile-size);
+  max-width: 100%;
+  aspect-ratio: 1;
+  border-radius: 11px;
+  cursor: pointer;
+  &:focus-within { outline: 2px solid var(--color-primary); }
+  @media (min-width: 641px) { width: 78px; }
+}
+
+.fund-proof-add {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
+  color: var(--color-primary);
+  font: var(--font-caption-2);
+  & .anticon { font-size: 1.6em; }
+}

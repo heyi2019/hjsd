@@ -4,7 +4,9 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useKeyedLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useFileReadSignal } from "../../../shared/hooks/useFileReadSignal";
 import { readImageDataUrl } from "../../../shared/lib/readImageDataUrl";
-import { evidenceAccept, isEvidenceVideo, readEvidence } from "@/shared/forms/evidence/accountEvidence";
+import { EvidenceAdd } from "@/shared/forms/evidence/EvidenceAdd";
+import { HelpHint } from "@/shared/ui/HelpHint";
+import { VIDEO_HINTS, evidenceAccept, isEvidenceVideo, readEvidence } from "@/shared/forms/evidence/accountEvidence";
 import { AccountEvidenceVideo } from "@/shared/forms/evidence/AccountEvidenceVideo";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { normalizeError } from "../../../shared/api/client";
@@ -146,6 +148,22 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
     }
   };
 
+  const upload = editing && images.length < limit ? (
+    <label className={allowVideo ? "order-detail__evidence-add" : "order-detail__image-upload"}>
+      {allowVideo ? <EvidenceAdd /> : <><PlusOutlined /><span>上传图片</span></>}
+      <input
+        className="order-detail__image-file-input"
+        type="file"
+        accept={allowVideo ? evidenceAccept : "image/*"}
+        multiple
+        aria-label={`上传${altPrefix}`}
+        onChange={(event) => {
+          void appendImages(event.currentTarget.files);
+          event.currentTarget.value = "";
+        }}
+      />
+    </label>
+  ) : null;
   return (
     <>
     {previewVisible && isEvidenceVideo(previewSource) &&
@@ -158,6 +176,8 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
       }}
     >
       <Space wrap className="order-detail__image-gallery">
+        {editing && allowVideo && <HelpHint label="凭证上传">{[`最多 ${limit} 个文件`, ...VIDEO_HINTS].join("，")}</HelpHint>}
+        {allowVideo && upload}
         {visibleImages.map((src, index) => (
           <span key={`${altPrefix}-${index}`} className="order-detail__image-card">
             {allowVideo && isEvidenceVideo(src)
@@ -207,24 +227,8 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
             </span>
           </span>
         ))}
-        {editing && images.length < limit ? (
-          <label className="order-detail__image-upload">
-            <PlusOutlined />
-            <span>{allowVideo ? "图片或录屏" : "上传图片"}</span>
-            <input
-              className="order-detail__image-file-input"
-              type="file"
-              accept={allowVideo ? evidenceAccept : "image/*"}
-              multiple
-              aria-label={`上传${altPrefix}`}
-              onChange={(event) => {
-                void appendImages(event.currentTarget.files);
-                event.currentTarget.value = "";
-              }}
-            />
-          </label>
-        ) : null}
-        {editing && !visibleImages.length ? <span className="order-detail__image-empty">{allowVideo ? "暂无凭证" : "暂无图片"}</span> : null}
+        {!allowVideo && upload}
+        {editing && !allowVideo && !visibleImages.length ? <span className="order-detail__image-empty">暂无图片</span> : null}
       </Space>
     </Image.PreviewGroup>
     {imageError ? <div role="alert"><Typography.Text type="danger">{imageError}</Typography.Text></div> : null}

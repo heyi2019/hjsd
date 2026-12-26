@@ -1,3 +1,4 @@
+import { attachmentsApi } from "@/shared/api/attachments.api";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -680,10 +681,11 @@ it("P1-剩①：回收建单把交付字段随订单写入 form_extra", async ()
     expect(ordersApi.create).not.toHaveBeenCalled();
     expect(await screen.findByText("支付凭证必填")).toBeVisible();
     expect(screen.queryByText("支出凭证")).not.toBeInTheDocument();
+    const recognize = vi.spyOn(attachmentsApi, "recognizeAmount").mockResolvedValue({ text: "", amounts: [] });
     const payment = screen.getByText("支付凭证", { selector: "label" }).closest(".ant-form-item")!.querySelector("input[type=file]") as HTMLInputElement;
     await ui.upload(payment, new File(["pay"], "payment.png", { type: "image/png" }));
     await waitFor(() => expect(screen.queryByText("支付凭证必填")).not.toBeInTheDocument());
-    const upload = screen.getByText("业务凭证").closest(".ant-form-item")!.querySelector("input[type=file]") as HTMLInputElement;
+    const upload = screen.getByText("业务凭证", { selector: "label" }).closest(".ant-form-item")!.querySelector("input[type=file]") as HTMLInputElement;
     await ui.upload(upload, [new File(["png"], "proof.png", { type: "image/png" }), new File(["x"], "proof.mp4", { type: "video/mp4" })]);
     await waitFor(() => expect(screen.queryByText("业务凭证必填")).not.toBeInTheDocument());
     await ui.click(screen.getByRole("button", { name: /创建订单/ }));
@@ -697,6 +699,7 @@ it("P1-剩①：回收建单把交付字段随订单写入 form_extra", async ()
     expect(payload.proof_images).toEqual(["data:image/png;base64,cGF5"]);
     expect(payload.initial_costs).toHaveLength(1);
     expect(payload).not.toHaveProperty("initial_costs.0.proof_images");
+    expect(recognize.mock.calls.map(([image]) => image)).toEqual(payload.proof_images);
     expect(payload.business_proof_images).toEqual(["data:image/png;base64,cG5n", "data:video/mp4;base64,eA=="]);
     const formExtra = (payload.form_extra ?? {}) as Record<string, unknown>;
     expect(formExtra.intermediary_platform).toBe("intermediary_platform_02");

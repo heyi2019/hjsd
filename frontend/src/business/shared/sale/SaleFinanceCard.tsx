@@ -39,13 +39,13 @@ export function SaleFinanceCard({
   const payment = config.proof_images;
   const business = config.business_proof_images;
   const businessProof = business?.is_active && !business.is_custom && (
-    <EvidenceImagesField name="business_proof_images" title="业务凭证" tileUpload wideUpload />
+    <EvidenceImagesField name="business_proof_images" title="业务凭证" inlineProof />
   );
   const full = paymentMethod === "FULL";
   const hasReceipt = full ? compareMoney(String(saleAmount ?? ""), "0") !== 0
     : compareMoney(String(downPayment ?? "0"), "0") === 1;
   const proof = payment?.is_active && !payment.is_custom && hasReceipt && (
-    <EvidenceImagesField key={paymentMethod} name="proof_images" title="支付凭证" wideUpload
+    <EvidenceImagesField key={paymentMethod} name="proof_images" title="支付凭证"
       ocrAmountField={full ? "amount" : "down_payment"} />
   );
   const recordLabel = fieldLabel(config, "sale_amount", "售出金额（仅记录）");

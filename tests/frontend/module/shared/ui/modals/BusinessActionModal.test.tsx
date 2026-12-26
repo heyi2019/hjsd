@@ -400,6 +400,17 @@ describe("BusinessActionModal", () => {
     await waitFor(() => expect(document.querySelector(".ant-select-open")).toBeNull());
     expect(onCancel).not.toHaveBeenCalled();
 
+    // 图片预览挂在弹窗外，Esc 只应交给预览层。
+    const preview = document.createElement("div");
+    preview.className = "ant-image-preview-wrap";
+    document.body.appendChild(preview);
+    try {
+      fireEvent.keyDown(document, { key: "Escape", keyCode: 27 });
+      expect(onCancel).not.toHaveBeenCalled();
+    } finally {
+      preview.remove();
+    }
+
     // 下拉已关、无浮层时再按 Esc：应触发弹窗 onCancel
     const selectInputAfter = document.querySelector<HTMLElement>(".ant-select-selection-search-input")!;
     fireEvent.keyDown(selectInputAfter, { key: "Escape", keyCode: 27, which: 27 });

@@ -202,7 +202,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
           <Input.TextArea aria-label="取消原因" rows={3} placeholder="请输入取消原因" />
         </CfgItem>
         {showPool && Number(refundAmount) > 0 && <EvidenceImagesField name="proof_images"
-          title={props.scope === "INVREFUND" ? "退回凭证" : "退款凭证"} wideUpload ocrAmountField="amount" />}
+          title={props.scope === "INVREFUND" ? "退回凭证" : "退款凭证"} ocrAmountField="amount" />}
         </CancellationFields>
       </FieldConfigBoundary>
     </BusinessRegistrationModal>

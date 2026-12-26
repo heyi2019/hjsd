@@ -33,7 +33,7 @@ export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController["depos
   const { returnTarget, setReturnTarget, returnForm, submitReturn, write, employees } = ctrl;
   return (
     <FundsActionModal h5FormCards
-      proofField={<EvidenceImagesField name="proof_images" title="释放凭证" wideUpload ocrAmountField="amount" />}
+      proofField={<EvidenceImagesField name="proof_images" title="释放凭证" ocrAmountField="amount" />}
       title="押金释放" fieldCount={4}
       open={Boolean(returnTarget)} onCancel={() => { setReturnTarget(null); returnForm.resetFields(); }}
       scope="FUNDRELEASE" form={returnForm} onFinish={submitReturn}
@@ -76,7 +76,7 @@ export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController["deposit"
   const { lossTarget, setLossTarget, lossForm, submitLoss, write, employees } = ctrl;
   return (
     <FundsActionModal h5FormCards
-      proofField={<EvidenceImagesField name="proof_images" title="损失凭证" wideUpload ocrAmountField="amount" />}
+      proofField={<EvidenceImagesField name="proof_images" title="损失凭证" ocrAmountField="amount" />}
       title="登记押金损失" fieldCount={6}
       open={Boolean(lossTarget)} onCancel={() => { setLossTarget(null); lossForm.resetFields(); }}
       scope="FUNDLOSS" form={lossForm} onFinish={submitLoss}

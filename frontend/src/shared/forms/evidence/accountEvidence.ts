@@ -1,5 +1,8 @@
 import { readImageDataUrl } from "@/shared/lib/readImageDataUrl";
 
+export const VIDEO_HINTS = ["支持 MP4、MOV、WebM", "单个视频不超过 14 MB"];
+export const EVIDENCE_HINTS = ["最多 3 个文件", ...VIDEO_HINTS];
+
 const videoTypes = new Map([["mp4", "video/mp4"], ["mov", "video/quicktime"], ["webm", "video/webm"]]);
 export const evidenceAccept = "image/*,video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm";
 export const isEvidenceVideo = (src: string) => /^data:video\/(mp4|quicktime|webm);base64,/i.test(src);

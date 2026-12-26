@@ -189,16 +189,6 @@
   & .business-registration-form .ant-form-item-label { flex-basis: 112px; max-width: 112px; padding-inline-end: var(--space-2); }
 }
 
-:root .desktop-form-dialog.registration-design:is(.contract-action, .reconciliation-modal, .registration-design--polished.deposit-modal, :has(.transfer-account-preview)) {
-  & .fund-proof-field .purchase-proof .fund-proof-upload .ant-upload-list {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 104px), 1fr));
-    & > :is(.ant-upload-select, .ant-upload-list-item-container) {
-      aspect-ratio: auto;
-      height: 88px !important;
-    }
-  }
-}
-
 .desktop-form-dialog.registration-design .registration-subheading {
   grid-column: 1 / -1;
   margin: 0;

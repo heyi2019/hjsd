@@ -286,6 +286,7 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
   const accountTypes = [{ id: 1, code: "HS", name: "回收", is_active: true }];
 
   beforeEach(() => {
+    vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     accountUi = userEvent.setup({ pointerEventsCheck: 0 });
     vi.clearAllMocks();
     seedOptionSets();
@@ -311,6 +312,7 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
     await screen.findByRole("button", { name: "保存修改" });
     expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
     expect(ordersApi.executionDetail).toHaveBeenCalledWith(1, { fresh: true });
+    expect(screen.getAllByRole("button", { name: "凭证上传说明" })).toHaveLength(2);
   });
 
   it("只读订单详情加载员工列表并回显交付操作人", async () => {

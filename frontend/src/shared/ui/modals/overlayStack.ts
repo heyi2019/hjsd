@@ -1,4 +1,6 @@
 const OPEN_POPUPS = [
+  ".ant-image-preview-wrap",
+  "dialog.account-evidence-video[open]",
   ".ant-select-open",
   ".ant-picker-open",
   ".ant-picker-dropdown:not(.ant-picker-dropdown-hidden)",

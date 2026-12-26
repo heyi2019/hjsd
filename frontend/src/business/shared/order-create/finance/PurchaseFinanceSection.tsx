@@ -34,7 +34,7 @@ export function PurchaseFinanceSection(props: {
   const resolvedAmountLabel = fieldLabel(config, props.amountName, props.amountLabel);
 
   const paymentProof = config.proof_images?.is_active && !config.proof_images.is_custom &&
-    <EvidenceImagesField key={props.amountName} name="proof_images" title="支付凭证" wideUpload ocrAmountField={props.amountName} />;
+    <EvidenceImagesField key={props.amountName} name="proof_images" title="支付凭证" ocrAmountField={props.amountName} />;
 
   return (
     <BusinessRegistrationSection title={sectionLabel("FINANCE", "资金明细")} h5Icon={<WalletOutlined />}

@@ -1,36 +1,32 @@
-import { CloseOutlined, CloudUploadOutlined, EyeOutlined, PlayCircleOutlined, PlusOutlined } from "@ant-design/icons";
+import { EvidenceAdd } from "./EvidenceAdd";
+import { CloseOutlined, EyeOutlined, PlayCircleOutlined } from "@ant-design/icons";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { ConfigProvider, Image, Typography, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
-import { useContext, useEffect, useState, type ReactNode } from "react";
-import { H5FormCardsContext } from "@/shared/ui/modals/BusinessRegistrationForm";
+import { useEffect, useState, type ReactNode } from "react";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useFileReadSignal } from "@/shared/hooks/useFileReadSignal";
 import { AccountEvidenceVideo } from "./AccountEvidenceVideo";
 import { evidenceAccept, isEvidenceVideo, readEvidence } from "./accountEvidence";
 
 /** 上传控件只输出已完成读取的文件，数量、说明和金额识别由表单提供。 */
-export function EvidenceUpload({ compactUpload, wideUpload, uploadHelp, value, onChange, namePrefix, onReadStatus, id, maxCount, showTiles, hints, renderSuggestions }: {
-  compactUpload?: boolean;
-  wideUpload?: boolean;
-  uploadHelp?: boolean;
+export function EvidenceUpload({ sectionHeading, value, onChange, namePrefix, onReadStatus, id, maxCount, hints, renderSuggestions }: {
+  sectionHeading: boolean;
   id?: string;
   namePrefix: string;
   value?: string[];
   onChange?: (next: string[]) => void;
   onReadStatus: (message: string) => void;
   maxCount?: number;
-  showTiles: boolean;
   hints: string[];
   renderSuggestions?: (images: string[] | undefined, reading: boolean) => ReactNode;
 }) {
-  const cards = useContext(H5FormCardsContext);
+  const mobile = useH5Viewport();
   const [preview, setPreview] = useState("");
   const [video, setVideo] = useState("");
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [readError, setReadError] = useState<{ message: string; retryable: boolean } | null>(null);
   const { componentDisabled } = ConfigProvider.useConfig();
-  const purchase = Boolean(showTiles && wideUpload && !cards);
-  const wide = !showTiles && wideUpload && !cards && !fileList.length;
   const beginRead = useFileReadSignal(null);
 
   useEffect(() => {
@@ -75,65 +71,49 @@ export function EvidenceUpload({ compactUpload, wideUpload, uploadHelp, value, o
     });
   };
   const canAdd = maxCount == null || fileList.length < maxCount;
-  const content = (
-    <>
-    {(showTiles || compactUpload) && <div className="fund-proof-heading">
-      <HelpHint label="凭证上传" text={<strong>{namePrefix}</strong>}>
-        {hints.join("，")}
-      </HelpHint>
-    </div>}
-    <Upload
-      id={id}
-      className={showTiles || compactUpload ? "fund-proof-upload" : undefined}
-      listType="picture-card"
-      onPreview={cards ? (file) => { if (file.url) setPreview(file.url); } : undefined}
-      showUploadList={cards ? {
-        showPreviewIcon: file => Boolean(file.url),
-        previewIcon: <EyeOutlined aria-label="放大查看凭证" />,
-        removeIcon: <span aria-label="移除凭证">移除</span>,
-      } : undefined}
-      accept={evidenceAccept}
-      multiple
-      itemRender={(node, file, _, actions) => showTiles || compactUpload ? (
-        <div className="fund-proof-tile">
-          <button type="button" className="fund-proof-preview" disabled={!file.url}
-            onClick={() => file.url && (isEvidenceVideo(file.url) ? setVideo(file.url) : setPreview(file.url))}>
-            {!file.url ? "读取中" : isEvidenceVideo(file.url) ? <><PlayCircleOutlined aria-hidden /> 播放视频</>
-              : <img src={file.url} alt={"查看" + file.name} />}
-            {purchase && file.url && !isEvidenceVideo(file.url) && <EyeOutlined className="purchase-preview-zoom" aria-hidden />}
-          </button>
-          <button type="button" className="fund-proof-remove" disabled={componentDisabled}
-            aria-label={"移除" + file.name} onClick={actions.remove}><CloseOutlined /></button>
-        </div>
-      ) : file.url && isEvidenceVideo(file.url)
-        ? <div><button type="button" onClick={() => setVideo(file.url!)}>播放视频</button>
-            <button type="button" onClick={actions.remove}>移除视频</button></div> : node}
-      maxCount={maxCount}
-      fileList={fileList}
-      beforeUpload={(file) => {
-        onReadStatus(file.type.startsWith("video/") ? "凭证正在读取，请稍后提交" : "图片正在读取，请稍后提交");
-        return false;
-      }}
-      onChange={handleChange}
-    >
-      {(showTiles || compactUpload) && canAdd ? <div className="fund-proof-add">{purchase || compactUpload ? <><CloudUploadOutlined />上传图片或视频</> : <><PlusOutlined />添加凭证</>}</div> : wide ? <div className="order-create-upload">
-        <CloudUploadOutlined aria-hidden />
-        <div><strong>上传图片或录屏</strong>{!uploadHelp && <div>{hints.join("，")}</div>}</div>
-      </div> : canAdd ? <div><span aria-hidden="true">＋</span>
-        <div>图片或录屏</div></div> : null}
-    </Upload>
-    {renderSuggestions?.(value, fileList.some(file => !file.url))}
-    {!uploadHelp && !compactUpload && !showTiles && !wide && (cards
-      ? <span className="h5-evidence-hints">{hints.map(text => <span key={text}>{text}</span>)}</span>
-      : <Typography.Text type="secondary">{hints.join("，")}</Typography.Text>)}
-    {(cards || showTiles || compactUpload) && preview && <span hidden><Image src={preview} alt="凭证图片"
-      preview={{ visible: true, onVisibleChange: (visible) => { if (!visible) setPreview(""); } }} /></span>}
-    {video && <AccountEvidenceVideo src={video} onClose={() => setVideo("")} />}
-    {readError ? <div role="alert" className={cards ? "h5-evidence-error" : undefined}>
-      <Typography.Text type="danger">{readError.message}</Typography.Text>
-      {cards && readError.retryable && <button type="button" className="ui-data-retry" onClick={() => handleChange({ fileList })}>重试读取</button>}
-    </div> : null}
-    </>
+  return (
+    <div className={mobile ? "fund-proof" : "fund-proof purchase-proof"}>
+      {!sectionHeading && <div className="fund-proof-heading">
+        <HelpHint label="凭证上传" text={<strong>{namePrefix}</strong>}>
+          {hints.join("，")}
+        </HelpHint>
+      </div>}
+      <Upload
+        id={id}
+        className="fund-proof-upload"
+        listType="picture-card"
+        accept={evidenceAccept}
+        multiple
+        itemRender={(_node, file, _, actions) => (
+          <div className="fund-proof-tile">
+            <button type="button" className="fund-proof-preview" disabled={!file.url}
+              onClick={() => file.url && (isEvidenceVideo(file.url) ? setVideo(file.url) : setPreview(file.url))}>
+              {!file.url ? "读取中" : isEvidenceVideo(file.url) ? <><PlayCircleOutlined aria-hidden /> 播放视频</>
+                : <img src={file.url} alt={"查看" + file.name} />}
+              {!mobile && file.url && !isEvidenceVideo(file.url) && <EyeOutlined className="purchase-preview-zoom" aria-hidden />}
+            </button>
+            <button type="button" className="fund-proof-remove" disabled={componentDisabled}
+              aria-label={"移除" + file.name} onClick={actions.remove}><CloseOutlined /></button>
+          </div>
+        )}
+        maxCount={maxCount}
+        fileList={fileList}
+        beforeUpload={(file) => {
+          onReadStatus(file.type.startsWith("video/") ? "凭证正在读取，请稍后提交" : "图片正在读取，请稍后提交");
+          return false;
+        }}
+        onChange={handleChange}
+      >
+        {canAdd && <EvidenceAdd />}
+      </Upload>
+      {renderSuggestions?.(value, fileList.some(file => !file.url))}
+      {preview && <span hidden><Image src={preview} alt="凭证图片"
+        preview={{ visible: true, onVisibleChange: (visible) => { if (!visible) setPreview(""); } }} /></span>}
+      {video && <AccountEvidenceVideo src={video} onClose={() => setVideo("")} />}
+      {readError ? <div role="alert" className={mobile ? "h5-evidence-error" : undefined}>
+        <Typography.Text type="danger">{readError.message}</Typography.Text>
+        {mobile && readError.retryable && <button type="button" className="ui-data-retry" onClick={() => handleChange({ fileList })}>重试读取</button>}
+      </div> : null}
+    </div>
   );
-  return showTiles || compactUpload ? <div className={purchase || compactUpload ? "fund-proof purchase-proof" : "fund-proof"}>{content}</div> : content;
 }

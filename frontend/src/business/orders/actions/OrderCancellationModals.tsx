@@ -195,7 +195,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
         </CfgItem>
         {Number(refund) > 0 && (cancelInstallmentTarget || hasEvents) &&
           <EvidenceImagesField name="proof_images" title={scope === "INVREFUND" ? "退回凭证" : "退款凭证"}
-            compactUpload={Boolean(cancelInstallmentTarget)} wideUpload={!cancelInstallmentTarget}
+            compactUpload={Boolean(cancelInstallmentTarget)}
             ocrAmountField={cancelInstallmentTarget ? undefined : amountKey} />}
         </CancellationFields>
         </FieldConfigBoundary>

@@ -42,7 +42,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
   const { labels } = useOrderFormSectionLabels(registerOpen ? "STUDIOEXP" : undefined);
   const customFieldCount = countCustomFields(fieldConfig.config);
   const operatorField = <ResponsibleEmployeeSelect key={registerVersion} name="operator_user_ids" label="操作人" employees={activeEmployees} />;
-  const proofField = !editTarget && <EvidenceImagesField name="proof_images" title="支付凭证" wideUpload ocrAmountField="amount" />;
+  const proofField = !editTarget && <EvidenceImagesField name="proof_images" title="支付凭证" ocrAmountField="amount" />;
   const separateOperator = Boolean(capital && customFieldCount);
   const submitButton = (
     <PermissionButton permission={editTarget ? "studio.update" : capital === "投资款" ? "studio.invest" : capital === "利润提取" ? "studio.withdraw" : "studio.create"} type="primary" htmlType="submit" form={formId}

@@ -65,7 +65,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController["depos
   </CfgItem>;
   return (
     <FundsActionModal h5FormCards
-      proofField={!depositEditTarget && <EvidenceImagesField name="proof_images" title="押金凭证" wideUpload ocrAmountField="amount" />}
+      proofField={!depositEditTarget && <EvidenceImagesField name="proof_images" title="押金凭证" ocrAmountField="amount" />}
       title={depositEditTarget ? "编辑押金占用" : "新增押金占用"} fieldCount={10 + requiredCustomerFields.length} wrapClassName="deposit-modal"
       desktopPolish={polished ? {} : undefined} afterOperator={polished && noteField}
       open={depositOpen} onCancel={closeDeposit}

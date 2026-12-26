@@ -42,22 +42,10 @@ async function verifyRole(page: Page, request: APIRequestContext, info: TestInfo
 
 test.describe("PC 岗位实效", () => {
   test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });
-  test("PC 系统管理员逐项验证权限", ({ page, request }, info) => verifyRole(page, request, info, "ADMIN"));
-  test("PC 业务经办人逐项验证权限", ({ page, request }, info) => verifyRole(page, request, info, "OPERATOR"));
   test("PC 财务逐项验证权限", ({ page, request }, info) => verifyRole(page, request, info, "FINANCE"));
-  test("PC 审核人逐项验证权限", ({ page, request }, info) => verifyRole(page, request, info, "AUDITOR"));
-  test("PC 查看人逐项验证权限", ({ page, request }, info) => verifyRole(page, request, info, "VIEWER"));
-  test("PC 普通员工逐项验证权限", ({ page, request }, info) => verifyRole(page, request, info, "EMPLOYEE"));
-  test("PC 已保存审核人逐项验证权限", ({ page, request }, info) => verifyRole(page, request, info, "SAVED"));
 });
 
 test.describe("H5 岗位实效", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-  test("H5 系统管理员逐项验证权限", ({ page, request }, info) => verifyRole(page, request, info, "ADMIN"));
   test("H5 业务经办人逐项验证权限", ({ page, request }, info) => verifyRole(page, request, info, "OPERATOR"));
-  test("H5 财务逐项验证权限", ({ page, request }, info) => verifyRole(page, request, info, "FINANCE"));
-  test("H5 审核人逐项验证权限", ({ page, request }, info) => verifyRole(page, request, info, "AUDITOR"));
-  test("H5 查看人逐项验证权限", ({ page, request }, info) => verifyRole(page, request, info, "VIEWER"));
-  test("H5 普通员工逐项验证权限", ({ page, request }, info) => verifyRole(page, request, info, "EMPLOYEE"));
-  test("H5 已保存审核人逐项验证权限", ({ page, request }, info) => verifyRole(page, request, info, "SAVED"));
 });

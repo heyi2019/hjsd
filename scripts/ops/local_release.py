@@ -366,19 +366,11 @@ _STYLE = re.compile(
     r"|(gap|padding|margin|border-radius):\s*\d{1,2}px);\s*"
 )
 _TITLE = re.compile(r"(\s*<h[1-6]>)[\u4e00-\u9fff ，。]{1,40}(</h[1-6]>\s*)")
-def browser_filter(paths: list[str], core: bool, visual_pages: list[str] | None = None,
-                   settings_actions: list[str] | None = None) -> str:
-    # Playwright matches project, relative filename, title and tags in one pass.
+def browser_filter(paths: list[str], core: bool) -> str:
+    """保留的规格都是核心流程，按完整文件选测，避免旧页面标签造成空跑。"""
     terms = ['@core'] if core else []
     for path in paths:
         spec = re.escape(str(PurePosixPath(path).relative_to('tests/e2e')))
-        # 仅过滤对应规格，未标记用例和独立 @core 分支继续执行。
-        if visual_pages and path == 'tests/e2e/system/visual.spec.ts':
-            pages = '|'.join(map(re.escape, visual_pages))
-            spec += rf'(?:(?!.* @v-)|.* @v-(?:{pages})(?=-|\s|$))'
-        if settings_actions and path == 'tests/e2e/settings/modal-settings.spec.ts':
-            actions = '|'.join(map(re.escape, settings_actions))
-            spec += rf'(?:(?!.* @s-)|.* @s-(?:{actions})(?=\s|$))'
         terms.append(spec)
     if not terms:
         raise ValueError('缺少浏览器选测范围')
@@ -662,20 +654,12 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
     if not e2e_paths and not core:
         return fallback('浏览器测试范围为空')
     e2e_mode = 'selected'
-    settings_actions = []
-    if module.MODAL_SETTINGS in e2e_paths:
-        settings_actions = module.settings_actions(material, ui_scope['consumers'])
-    visual_pages = []
-    if module.VISUAL_SPEC in e2e_paths:
-        visual_pages = module.visual_pages([p for p in material if p not in shared_ui] + ui_scope['consumers'])
     return {'mode': 'selected', 'severity': severity, 'base': base, 'paths': paths,
             'impact_scope': 'module',
             **({'ui_consumers': ui_scope['consumers']} if shared_ui else {}),
             'backend_paths': sorted(set(backend_paths)), 'frontend_paths': sorted(set(frontend_paths)),
             'e2e_mode': e2e_mode, 'e2e_paths': e2e_paths, 'e2e_core': core,
-            **({'visual_pages': visual_pages} if visual_pages else {}),
-            **({'settings_actions': settings_actions} if settings_actions else {}),
-            'e2e_grep': browser_filter(e2e_paths, core, visual_pages, settings_actions)}
+            'e2e_grep': browser_filter(e2e_paths, core)}
 
 
 def resume_context(production: dict) -> str:

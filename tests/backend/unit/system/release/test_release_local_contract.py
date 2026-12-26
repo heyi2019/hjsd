@@ -2134,74 +2134,29 @@ def test_shared_ui_import_graph_requires_coverage_for_each_consumer(tmp_path):
     assert scope() is None
 
 
-def test_visual_page_filter_preserves_cross_page_cases_and_full_fallback():
+def test_browser_filter_selects_complete_recovery_and_settings_specs():
     import re
     import runpy
     scope = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/e2e_test_scope.py'))
     release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
-    spec = scope['VISUAL_SPEC']
-    visual = 'chromium system/visual.spec.ts UI visual baseline '
-    paths = ['frontend/H5/settings/config_center/H5ConfigCenterPanel.tsx',
-             'frontend/src/business/inventory/InventoryPanel/useInventoryList.ts']
-    pages = scope['visual_pages'](paths)
-    assert pages == ['business-inventory', 'settings-config']
-    pattern = re.compile(release['browser_filter']([spec, scope['NAVIGATION_SPEC']], True, pages))
-    assert pattern.search(visual + '跨页面 @mock-ui @v-me @v-settings-config')
-    assert pattern.search(visual + '库存 @v-business-inventory @mock-ui')
-    assert pattern.search(visual + '未登记 @mock-ui')
-    assert pattern.search('chromium system/navigation-leaves.spec.ts 入口')
-    assert pattern.search('chromium cross/business-write.spec.ts 写入 @core')
-    assert not pattern.search(visual + '审计 @mock-ui @v-settings-audit')
-    assert not pattern.search(visual + '其他 @v-settings-configuration')
-    assert not pattern.search('chromium other.spec.ts @v-settings-config')
-    assert scope['visual_pages']([*paths, spec]) == []
-    assert scope['visual_pages']([*paths, 'backend/app/main.py']) == []
-    assert re.search(release['browser_filter']([spec], False, []), visual + '审计 @v-settings-audit')
-    assert re.search(release['browser_filter']([spec], False, ['settings']), visual + '审计 @v-settings-audit')
-    source = (PROJECT_ROOT / spec).read_text()
-    for domain, mapping in scope['VISUAL_PAGES'].items():
-        for folder, page in mapping.items():
-            tag = f'{domain}-{page}'
-            assert f'"@v-{tag}"' in source
-            assert scope['visual_pages']([f'frontend/src/{domain}/{folder}']) == [tag]
+    specs = [scope['VISUAL_SPEC'], scope['MODAL_SETTINGS']]
+    pattern = re.compile(release['browser_filter'](specs, False))
+    for spec in specs:
+        name = spec.removeprefix('tests/e2e/')
+        assert (PROJECT_ROOT / spec).is_file()
+        for tags in ('', ' @mock-ui', ' @core'):
+            assert pattern.search(f'chromium {name} 核心流程{tags}')
+        assert not pattern.search(f'chromium {name.replace(".", "_")} 核心流程')
+    assert not pattern.search('chromium cross/business-write.spec.ts 写入 @core')
+    assert re.search(release['browser_filter'](specs, True), 'chromium cross/business-write.spec.ts 写入 @core')
 
 
-def test_settings_modal_filter_tracks_entry_actions_without_reducing_permission_gates():
-    import re
+def test_settings_permissions_still_require_full_browser_gates():
     import runpy
     release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
-    scope = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/e2e_test_scope.py'))
-    spec = scope['MODAL_SETTINGS']
-    actions = scope['settings_actions']
     menu = 'frontend/H5/shared/ui/H5Menu.tsx'
-    fields = 'frontend/src/settings/config_center/field_configuration/list_columns/Columns.tsx'
-    pools = 'frontend/src/settings/config_center/business_categories/fund_accounts/PoolsPanel.tsx'
-    assert actions([fields, pools], []) == ['h5-columns', 'h5-dictionary', 'pc-columns', 'pc-dictionary']
-    assert actions([fields, spec], []) == []
-    assert actions([menu], ['frontend/H5/settings/Unknown.tsx']) == []
-    assert actions([menu], []) == []
-    assert actions(['frontend/H5/settings/config_center/H5ConfigCenterPanel.tsx'], []) == [
-        'h5-columns', 'h5-dictionary', 'h5-grants']
     for path in ['frontend/src/settings/users/RolesPanel.tsx', 'backend/app/settings/auth/session.py']:
         assert release['classify_test_paths']('b' * 40, None, [menu, path], browser_only=True)['mode'] == 'full'
-
-    source = (PROJECT_ROOT / spec).read_text()
-    tags = re.findall(r'"@s-([^"]+)"', source)
-    assert len(tags) == len(set(tags))
-    assert {tag[3:] for tag in tags if tag.startswith('pc-')} == {tag[3:] for tag in tags if tag.startswith('h5-')}
-    selected = actions([menu], ['frontend/H5/app/MyPage.tsx', 'frontend/H5/settings/H5Settings.tsx'])
-    assert set(selected) <= set(tags)
-    pattern = re.compile(release['browser_filter']([spec, scope['ROLE_PERMISSIONS_SPEC']], True,
-                                                  settings_actions=selected))
-    title = 'chromium settings/modal-settings.spec.ts '
-    assert pattern.search(title + '未标记')
-    assert pattern.search(title + '导入 @core @s-pc-import')
-    assert pattern.search(title + '列表 @h5-select @s-h5-columns')
-    assert pattern.search(title + '组织 @s-h5-organization')
-    assert pattern.search(title + '只读 @s-h5-grants')
-    assert pattern.search('chromium settings/auth/role-permissions.spec.ts 全部角色')
-    for label in ['pc-organization', 'h5-version', 'h5-matrix', 'h5-revocation', 'h5-columns-other']:
-        assert not pattern.search(title + '操作 @s-' + label)
 
 
 def test_h5_layout_release_scopes_profile_and_record_styles(monkeypatch):

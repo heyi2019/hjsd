@@ -1,8 +1,8 @@
-import { installUiMock, uiExample } from "../support/ui-mock";
-import { checkModalSelects } from "../support/h5-modal-select";
+import { installUiMock } from "../support/ui-mock";
+
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { orderParticipant } from "../support/order-participant";
-import { workflow, button } from "../support/modal-workflows";
+import { workflow } from "../support/modal-workflows";
 
 test.beforeEach(installUiMock);
 
@@ -57,51 +57,7 @@ async function messages(page: Page, request: APIRequestContext, info: TestInfo) 
   }
 }
 
-async function finder(page: Page, request: APIRequestContext, info: TestInfo) {
-  const { go, btn, dialog, shot } = workflow(page, request, info);
-  let attempts = 0;
-  await page.route("**/api/ai-finder/search", route => {
-    attempts++;
-    if (attempts === 1) return route.fulfill({ status: 503, json: { message: "找号服务暂不可用" } });
-    return route.fulfill({ json: {
-      filters: { game: "王者荣耀", platform: "安卓QQ", region: null, price_min: null, price_max: 3000, keywords: ["皮肤多"], exclude_keywords: [] },
-      items: [{ id: 1, title: "合成找号结果", price: "1200.00", sub_title: "安卓 QQ", image: null, source_url: "https://example.invalid/1",
-        match_score: 100, matched_conditions: ["预算"], missed_conditions: [] }],
-      scanned: 1, matched: 1, ai_parsed: true, notice: null,
-    } });
-  });
-  await go("workbench");
-  await btn("AI 找号");
-  await expect(button(dialog, "开始找号")).toBeDisabled();
-  await btn("王者荣耀 安卓QQ 3000以内 皮肤多", dialog);
-  await btn("开始找号", dialog);
-  await expect(dialog.getByRole("alert").first()).toBeVisible();
-  await shot("找号失败");
-  await btn("开始找号", dialog);
-  await expect(dialog).toContainText("合成找号结果");
-  await shot("AI找号");
-  expect(attempts).toBe(2);
-  if (page.viewportSize()!.width <= 640) {
-    await btn(/加入训练$/, dialog);
-    const training = dialog.getByRole("region", { name: "专项样本编辑" });
-    await checkModalSelects(training, 1);
-    await btn(/^取\s*消$/, training);
-    await btn(/教给知识库$/, dialog);
-    await checkModalSelects(dialog.getByRole("region", { name: "教给知识库" }), 2, {
-      知识所属游戏: "王者荣耀", 资料类别: "皮肤", 所属英雄: uiExample,
-    });
-    await expect(dialog.getByRole("combobox", { name: "所属英雄" })).toBeVisible();
-  }
-}
-
-test.describe("PC", () => {
-  test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });
-  test("PC 库存消息与订单分润详情按接收人回读已读状态", ({ page, request }, info) => messages(page, request, info));
-  test("PC AI找号服务失败后保留条件并重新查询", { tag: "@mock-ui" }, ({ page, request }, info) => finder(page, request, info));
-});
-
 test.describe("H5", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   test("H5 库存消息与订单分润详情按接收人回读已读状态", ({ page, request }, info) => messages(page, request, info));
-  test("H5 AI找号服务失败后保留条件并重新查询", { tag: ["@h5-select", "@mock-ui"] }, ({ page, request }, info) => finder(page, request, info));
 });

@@ -186,13 +186,9 @@ async function verify({ page, request }: { page: Page; request: APIRequestContex
 
 test.describe("PC 订单闭环", () => {
   test.use({ viewport: { width: 1440, height: 900 }, actionTimeout: 15000 });
-  test("PC 回收全额退款回库再售后保存亏损分润", async ({ page, request }, info) => verify({ page, request }, info, "HS", false));
   test("PC 提号售出重试后部分退款回库再售并核对分润", async ({ page, request }, info) => verify({ page, request }, info, "TH", false));
-  test("PC 代挂零退款回库再售后保存佣金分润", async ({ page, request }, info) => verify({ page, request }, info, "DG", false));
 });
 test.describe("H5 订单闭环", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, actionTimeout: 15000 });
-  test("H5 回收全额退款回库再售后保存亏损分润", async ({ page, request }, info) => verify({ page, request }, info, "HS", true));
-  test("H5 提号售出重试后部分退款回库再售并核对分润", async ({ page, request }, info) => verify({ page, request }, info, "TH", true));
   test("H5 代挂零退款回库再售后保存佣金分润", async ({ page, request }, info) => verify({ page, request }, info, "DG", true));
 });

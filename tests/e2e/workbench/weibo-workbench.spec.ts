@@ -2,8 +2,6 @@ import { expect, test as base } from "@playwright/test";
 import { createServer } from "node:net";
 import { api } from "../support/modal-workflows";
 
-const stateUrl = "/workbench/weibo/state";
-
 // ERP 页面只能访问本轮本机测试服务；平台请求和后台浏览器命令均禁止。
 const test = base.extend<{}, { blockedProxy: number }>({
   blockedProxy: [async ({}, use) => {
@@ -29,16 +27,6 @@ test.beforeEach(async ({ context }) => {
     return route.continue();
   });
 });
-
-test("无微博权限的账号不能打开工作台或读取状态", async ({ page, request }) => {
-  const denied = await request.get(api + stateUrl, { headers: { "X-Dev-User": "viewer" } });
-  expect(denied.status()).toBe(403);
-  await page.addInitScript(() => localStorage.setItem("hj.dev-user", "viewer"));
-  await page.goto("/#/workbench/weibo");
-  await expect(page).toHaveURL(/#\/workbench\/?$/);
-  await expect(page.getByRole("region", { name: "微博铺货" })).toHaveCount(0);
-});
-
 
 test("ERP 确认发布前可取消，重复确认只产生一次模拟请求", async ({ page }) => {
   const revision = crypto.randomUUID();

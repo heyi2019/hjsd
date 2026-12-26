@@ -174,9 +174,9 @@ def test_orders_full_export_converts_details_in_bounded_batches(seeded_client, h
     actual = orders_export.load_detail_batch
     batch_sizes = []
 
-    def collect_batch(db, orders, user):
+    def collect_batch(db, orders, user, **kwargs):
         batch_sizes.append(len(orders))
-        return actual(db, orders, user)
+        return actual(db, orders, user, **kwargs)
 
     monkeypatch.setattr(orders_export, "_DETAIL_BATCH_SIZE", 2, raising=False)
     monkeypatch.setattr(orders_export, "load_detail_batch", collect_batch)
@@ -309,3 +309,33 @@ def test_readable_order_workbook_splits_structured_details(seeded_client, header
         for row in sheet.values:
             for value in row:
                 assert not (isinstance(value, str) and (value.startswith('{"') or value in ("{}", "[]", "null")))
+
+
+def test_export_reuses_ledger_rules_operator_labels_and_pool_names(seeded_db):
+    """完整工作簿复用台账分润和员工字典，按流水账户显示名称与编码，无需扫描全部资金账户。"""
+    from integration.shared.query_counts import count_selects
+    from app.business.orders.exporting.workbook import build_order_workbook
+    from app.business.orders.router_outputs.list_payload import order_list_payload
+    from app.core.security import DEV_USERS
+    from app.domain.foundation import Pool
+    from app.finance.rebates.rebate_create import create_rebate
+
+    order = _seed_order(seeded_db, order_no="DG9978", order_type="DG")
+    admin = DEV_USERS["admin"]
+    first = seeded_db.get(User, 1)
+    first.display_name = seeded_db.get(User, 2).display_name = "同名员工"
+    pool = seeded_db.get(Pool, 1)
+    create_rebate(seeded_db, source_order_id=order.id, amount="25", collected_on=order.trade_date,
+                  actor="pytest", pool_id=pool.id, rebate_type="SELL", operator_user_ids=[1])
+    rows = order_list_payload(seeded_db, [order], user=admin)
+    with count_selects(seeded_db) as queries:
+        content, _ = build_order_workbook(seeded_db, [order], rows, admin, "full")
+    workbook = openpyxl.load_workbook(io.BytesIO(content))
+    headings, values = list(workbook["资金明细"].values)
+    flow = dict(zip(headings, values, strict=True))
+    assert (flow["资金账户"], flow["资金账户编码"]) == (pool.name, pool.code)
+    assert flow["操作人"] == f"同名员工（{first.username}）"
+    assert "分润规则" in next(workbook["主订单信息"].values)
+    reads = [sum(n for (sql, _), n in queries.items() if sql.startswith(prefix))
+             for prefix in ("SELECT users.id,", "SELECT profit_allocation_rules.", "SELECT pools.id,")]
+    assert reads == [1, 0, 1]

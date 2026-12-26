@@ -100,7 +100,7 @@ def _order_event_export_rows(order_no: str, detail: dict) -> list[dict[str, obje
 
 
 def _cashflow_export_rows(
-    order_no: str, detail: dict, pool_names: dict[int, str]
+    order_no: str, detail: dict
 ) -> list[dict[str, object]]:
     return [
         {
@@ -114,7 +114,7 @@ def _cashflow_export_rows(
             "created_at": flow.get("created_at") if flow.get("import_source_type") in {"MANUAL", "REVERSAL"} or flow.get("import_category") == "REBATE" else None,
             "reversal_reason": flow.get("reversal_reason"),
             "operator": flow.get("operator"),
-            "pool_name": pool_names.get(flow.get("pool_id")),
+            "pool_name": flow.get("pool_name"),
             "pool_code": flow.get("pool_code"),
             "accounting_attribute": flow.get("accounting_attribute"),
             "import_source_type": flow.get("import_source_type"),

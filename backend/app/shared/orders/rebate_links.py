@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import NamedTuple
 from sqlalchemy import select
@@ -51,25 +52,38 @@ def active_rebate_filter():
     ).correlate(RebateRecord).exists()
 
 
-def rebate_timestamps(session: Session, records: list[RebateRecord]) -> dict[str, datetime]:
-    """批量读取业务时间；历史无关联事件时保留原有日期与创建时间口径。"""
+def rebate_timestamps(
+    session: Session, records: Sequence[RebateRecord], *, order_events: Iterable[OrderEvent] | None = None,
+) -> dict[str, datetime]:
+    """可复用本批订单的完整事件集。历史缺失回指时仍按原批次核验创建审计。"""
     if not records:
         return {}
-    numbers = {record.rebate_no for record in records}
-    events: dict[str, list[OrderEvent]] = defaultdict(list)
-    for event in session.scalars(select(OrderEvent).where(
-        OrderEvent.source_type == "REBATE", OrderEvent.source_id.in_(numbers),
-        OrderEvent.event_type == "REBATE", OrderEvent.is_posted.is_(True),
-    )):
-        events[event.source_id].append(event)
-    # 历史记录的来源回指可能缺失，但创建审计能唯一确认事件与流水。
-    missing = {record.rebate_no: record.source_order_id for record in records
-               if not any(event.order_id == record.source_order_id for event in events[record.rebate_no])}
-    audited = rebate_audit_evidence(session, missing).verified
+    # 详情原先每 500 条核验一次。其他入口仍整批判断审计指向是否唯一。
+    batch_size = 500 if order_events is not None else len(records)
+    if order_events is None:
+        numbers = {record.rebate_no for record in records}
+        order_events = session.scalars(select(OrderEvent).where(
+            OrderEvent.source_type == "REBATE", OrderEvent.source_id.in_(numbers),
+            OrderEvent.event_type == "REBATE", OrderEvent.is_posted.is_(True),
+        ))
+
+    # 同一订单同一返点出现多个已过账事件时，不任选其中一个作为业务时间。
+    linked: dict[tuple[int, str], OrderEvent | None] = {}
+    for event in order_events:
+        if event.source_type == "REBATE" and event.source_id and event.event_type == "REBATE" and event.is_posted:
+            key = (event.order_id, event.source_id)
+            linked[key] = event if key not in linked else None
+    audited = {}
+    for start in range(0, len(records), batch_size):
+        missing = {r.rebate_no: r.source_order_id for r in records[start:start + batch_size]
+                   if (r.source_order_id, r.rebate_no) not in linked}
+        if missing:
+            audited.update(rebate_audit_evidence(session, missing).verified)
     result = {}
     for record in records:
-        linked = [event for event in events[record.rebate_no] if event.order_id == record.source_order_id]
-        event = linked[0] if len(linked) == 1 else audited.get(record.rebate_no, (None, None))[0]
+        event = linked.get((record.source_order_id, record.rebate_no))
+        if event is None and record.rebate_no in audited:
+            event = audited[record.rebate_no][0]
         timestamp = (event.posted_at or event.created_at) if event is not None else record.created_at
         result[record.rebate_no] = timestamp.replace(year=record.collected_on.year, month=record.collected_on.month, day=record.collected_on.day)
     return result

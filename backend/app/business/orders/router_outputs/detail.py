@@ -151,24 +151,11 @@ def _assemble_order_detail(
         output.installment_schedule = [
             OrderScheduleOut.model_validate(item) for item in schedules
         ]
-    attachment_refs = [("order", order.order_no)]
-    attachment_refs.extend(("order_event", event.event_no) for event in events
-                           if event.pool_id is None or (user.has(PERM_FINANCE_READ) and user.can_see_pool(event.pool_id)))
-    attachment_refs.extend(("installment", item.inst_no) for item in installments)
-    if user.has(PERM_FINANCE_READ) and user.has("finance.detail.read"):
-        attachment_refs.extend(
-            ("cashflow", item.flow_no) for item in cashflows
-            if item.pool_id is not None and user.can_see_pool(item.pool_id)
-        )
-    if attachment_refs:
-        attachments = sorted(
-            (item for ref in attachment_refs for item in data.attachments.get(ref, [])),
-            key=lambda item: (item.created_at, item.id),
-        )
-        output.attachments = [
-            AttachmentOut.model_validate(item)
-            for item in attachments
-        ]
+    attachments = sorted(
+        (item for ref in data.attachment_refs(order, user) for item in data.attachments.get(ref, ())),
+        key=lambda item: (item.created_at, item.id),
+    )
+    output.attachments = [AttachmentOut.model_validate(item) for item in attachments]
     if user.has(PERM_AUDIT_READ):
         audit_rows = data.audits.get(order.order_no, [])
         output.audit = [

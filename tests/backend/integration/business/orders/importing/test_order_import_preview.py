@@ -78,9 +78,9 @@ def test_detail_reference_converts_orders_in_bounded_batches(seeded_db, monkeypa
     actual = references.load_detail_batch
     batch_sizes = []
 
-    def collect_batch(session, batch, user):
+    def collect_batch(session, batch, user, **kwargs):
         batch_sizes.append(len(batch))
-        return actual(session, batch, user)
+        return actual(session, batch, user, **kwargs)
 
     monkeypatch.setattr(references, "_DETAIL_BATCH_SIZE", 2)
     monkeypatch.setattr(references, "load_detail_batch", collect_batch)

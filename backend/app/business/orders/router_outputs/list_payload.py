@@ -34,7 +34,7 @@ def _allocation_status(order: Order, batch: ListBatch, installment, block_reason
 def _operator_labels(order: Order, batch: ListBatch, events: list, sale_event) -> tuple[str | None, str | None]:
     """计算售卖操作人与运营操作人（含交付），优先取表单覆盖值。"""
     sale_operator = (
-        _form_responsible_label(order.form_extra, batch.sell_responsible_names, None, key="sell_responsible_ids")
+        _form_responsible_label(order.form_extra, batch.operator_names, None, key="sell_responsible_ids")
         or ((_selected_operator_label(sale_event, batch.operator_names) or None) if sale_event else None)
     )
     # 运营操作人 = 覆盖回写 operation_responsible_ids 优先，否则运营动作 + 交付合并。
@@ -42,7 +42,7 @@ def _operator_labels(order: Order, batch: ListBatch, events: list, sale_event) -
         "、".join(
             uid_name
             for uid in operation_operator_ids(events, order.form_extra)
-            if (uid_name := batch.operator_names.get(uid) or batch.operation_field_names.get(uid))
+            if (uid_name := batch.operator_names.get(uid))
         ) or None
     )
     return sale_operator, operation_operator
@@ -78,7 +78,7 @@ def _order_summary(order: Order, batch: ListBatch, *, show_installment: bool) ->
     sale_operator, operation_operator = _operator_labels(order, batch, events, sale_event)
     inventory_entry_at = account.inventory_entry_at if account else None
     classification = classification_for_order_type(order.order_type) or {}
-    business_operator = _form_responsible_label(order.form_extra, batch.inventory_operator_names, None)
+    business_operator = _form_responsible_label(order.form_extra, batch.operator_names, None)
     party = batch.parties.get(order.id)
     return {
         "id": order.id,

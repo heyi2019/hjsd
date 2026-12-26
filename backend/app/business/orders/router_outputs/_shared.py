@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from collections.abc import Sequence
+from collections.abc import Iterable
+from itertools import batched
 
 from sqlalchemy.orm import Session, object_session
 
@@ -37,9 +38,19 @@ def _order_output(order: Order) -> OrderOut:
     return _apply_common_output(output, order)
 
 
-def _operator_names(db: Session, events: Sequence[OrderEvent | Cashflow]) -> dict[int, str]:
-    ids = {user_id for event in events for user_id in (event.operator_user_ids or [])}
-    return employee_names_by_id(db, ids)
+def _operator_names(
+    db: Session, events: Iterable[OrderEvent | Cashflow], *, responsible_ids: Iterable[int] = (),
+) -> dict[int, str]:
+    """先合并表单、事件和流水中的人员，再按不同员工编号分批读取姓名。"""
+    ids = set(responsible_ids)
+    for event in events:
+        ids.update(event.operator_user_ids or ())
+    if len(ids) <= 500:
+        return employee_names_by_id(db, ids)
+    names = {}
+    for batch in batched(ids, 500):
+        names.update(employee_names_by_id(db, set(batch)))
+    return names
 
 
 def _event_output(

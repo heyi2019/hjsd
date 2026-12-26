@@ -1086,3 +1086,82 @@ class TestPostEventValidation:
                 seeded_db, order.id, event_type="BUY", amount="1.00",
                 occurred_on=D, actor="pytest", pool_id=999999,
             )
+
+
+def test_ledger_resolves_all_operators_in_one_read(seeded_db):
+    """台账批量翻译入库、售出覆盖、运营和交付人员，保持人员顺序和事件回退。"""
+    from app.business.orders.router_outputs.list_payload import order_list_payload
+
+    for uid, name in ((1, "甲"), (2, "乙")):
+        seeded_db.get(User, uid).display_name = name
+    first, second = _order(seeded_db), _order(seeded_db)
+    for order in (first, second):
+        post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D, actor="pytest", pool_id=1)
+        post_event(seeded_db, order.id, event_type="SELL", amount="150", occurred_on=D, actor="pytest",
+                   pool_id=1, operator_user_ids=[1])
+    first.form_extra = {"business_responsible_ids": [2, 1], "sell_responsible_ids": [2],
+                        "operation_responsible_ids": [1], "delivery_responsible_ids": [2]}
+    second.form_extra = {"delivery_responsible_ids": [2], "sell_delivery_responsible_ids": [2, 1]}
+    seeded_db.flush()
+    with count_selects(seeded_db) as queries:
+        rows = order_list_payload(seeded_db, [first, second])
+    assert rows[0]["inventory_operator"] == "乙、甲"
+    assert [row["sale_operator"] for row in rows] == ["乙", "甲"]
+    assert [row["operation_operator"] for row in rows] == ["甲", "乙、甲"]
+    assert sum(n for (sql, _), n in queries.items() if "FROM users " in sql) == 1
+
+
+def test_detail_reuses_loaded_rebate_events_and_operators(seeded_db):
+    """同一批订单详情共享事件和流水操作人，返点按本单已过账事件还原业务时刻。"""
+    from app.business.orders.router_outputs.detail import _order_details_output
+    from app.finance.rebates.rebate_create import create_rebate
+
+    order = _order(seeded_db, order_type="DG")
+    seeded_db.get(User, 1).display_name = "经办甲"
+    rebate = create_rebate(seeded_db, source_order_id=order.id, amount="12", collected_on=D, pool_id=1,
+                           actor="pytest", rebate_type="SELL", operator_user_ids=[1])
+    event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no))
+    event.posted_at = datetime(2026, 10, 6, 15, 31, 12)
+    rebate.created_at = datetime(2026, 10, 4, 11, 12, 13)
+    # 跨过原先每 500 条事件查询一次姓名的边界。
+    seeded_db.add_all([
+        OrderEvent(order_id=order.id, event_no=f"OP-BATCH-{i}", event_type="OPERATE", occurred_on=D,
+                   is_posted=True, operator_user_ids=[1], created_by="pytest", updated_by="pytest")
+        for i in range(500)
+    ])
+    seeded_db.flush()
+    with count_selects(seeded_db) as queries:
+        detail, = _order_details_output(seeded_db, [order], DEV_USERS["admin"])
+    assert detail.rebates[0].collected_at == datetime(2026, 10, 4, 15, 31, 12)
+    assert detail.events[0].operator == detail.cashflows[0].operator == "经办甲"
+    reads = [sum(n for (sql, _), n in queries.items() if sql.startswith(prefix))
+             for prefix in ("SELECT users.id,", "SELECT order_events.id,")]
+    assert reads == [1, 1]
+    # 两条已入账回指有歧义时沿用登记时刻。缺失回指时才回查创建审计。
+    duplicate = OrderEvent(order_id=order.id, event_no="REBATE-DUP", event_type="REBATE", occurred_on=D,
+                           source_type="REBATE", source_id=rebate.rebate_no, is_posted=True,
+                           created_by="pytest", updated_by="pytest")
+    seeded_db.add(duplicate)
+    seeded_db.flush()
+    assert _order_details_output(seeded_db, [order], DEV_USERS["admin"])[0].rebates[0].collected_at == rebate.created_at
+    duplicate.is_posted = False
+    event.source_id = None
+    seeded_db.flush()
+    recovered, = _order_details_output(seeded_db, [order], DEV_USERS["admin"])
+    assert recovered.rebates[0].collected_at == datetime(2026, 10, 4, 15, 31, 12)
+
+
+def test_detail_skips_unreadable_financial_and_installment_rows(seeded_db):
+    """仅能查看订单和资金概览时保留业务事件，不加载流水、返点、分期和账户资料。"""
+    from app.business.orders.router_outputs.detail import _order_details_output
+
+    order = _order(seeded_db)
+    post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D, actor="pytest", pool_id=1)
+    user = CurrentUser.build(id=2, username="reader", roles=["CUSTOM_READ"],
+                             custom_permissions=frozenset({"order.read", "finance.read"}), pool_ids=frozenset({1}))
+    with count_selects(seeded_db) as queries:
+        detail, = _order_details_output(seeded_db, [order], user)
+    assert detail.events[0].event_type == "BUY" and detail.events[0].pool_id == 1
+    assert not detail.cashflows and not detail.rebates and detail.installment is None
+    row_queries = ("SELECT cashflow.id,", "SELECT rebate_records.id,", "SELECT installments.id,", "SELECT pools.id,")
+    assert not [sql.split(",")[0] for sql, _ in queries if sql.startswith(row_queries)]

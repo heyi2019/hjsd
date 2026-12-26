@@ -18,7 +18,7 @@ from .fields import (
 )
 from .identity import import_identity_columns
 from .readable import READABLE_STRUCTURED_KEYS, prepare_readable_rows
-from .references import _detail_value_labels, _pool_name_map, iter_order_export_details, user_name_map
+from .references import _detail_value_labels, iter_order_export_details, user_name_map
 from .ledger_rows import prepare_ledger_export_rows
 from app.business.orders.router_outputs.output_labels import _form_responsible_label
 
@@ -39,7 +39,6 @@ def build_order_workbook(
     event_rows: list[dict[str, object]] = []
     cashflow_rows: list[dict[str, object]] = []
     rebate_rows: list[dict[str, object]] = []
-    pool_names = _pool_name_map(db)
     for row, (order, detail, profile) in zip(rows, iter_order_export_details(db, orders, user, names), strict=True):
         if row.get("inventory_operator"):
             row["inventory_operator"] = _form_responsible_label(order.form_extra, names, None)
@@ -48,7 +47,7 @@ def build_order_workbook(
             detail, value_labels, names, profile, include_separate_details=False,
         )})
         event_rows.extend(_order_event_export_rows(order_no, detail))
-        cashflow_rows.extend(_cashflow_export_rows(order_no, detail, pool_names))
+        cashflow_rows.extend(_cashflow_export_rows(order_no, detail))
         rebate_rows.extend(_rebate_export_rows(order_no, detail))
 
     config = configs.get_config(db, "LEDGER")

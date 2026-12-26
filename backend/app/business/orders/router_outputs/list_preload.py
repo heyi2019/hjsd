@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from itertools import chain
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
@@ -18,7 +19,6 @@ from app.domain.parties import Counterparty, Customer, OrderCounterpartyRole, Or
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
-from app.domain.users import User
 from app.shared.options.option_snapshots import option_label_maps
 from app.shared.orders.amount_scope import restricted_order_ids
 from app.shared.orders.installment_overdue import overdue_contract_condition
@@ -35,9 +35,6 @@ class ListBatch:
     events_by_order: dict[int, list] = field(default_factory=dict)
     recognition_dates: dict[int, date] = field(default_factory=dict)
     accounts_by_id: dict = field(default_factory=dict)
-    inventory_operator_names: dict[int, str] = field(default_factory=dict)
-    sell_responsible_names: dict[int, str] = field(default_factory=dict)
-    operation_field_names: dict[int, str] = field(default_factory=dict)
     parties: dict[int, tuple] = field(default_factory=dict)
     customers_by_order: dict[int, list] = field(default_factory=dict)
     counterparties_by_order: dict[int, list] = field(default_factory=dict)
@@ -47,19 +44,10 @@ class ListBatch:
     installments: dict = field(default_factory=dict)
 
 
-def _form_responsible_names(db: Session, orders: list[Order], keys: tuple[str, ...]) -> dict[int, str]:
-    """按 form_extra 中一类或多类负责字段批量翻译用户姓名。"""
-    ids = {
-        item
-        for order in orders
-        for key in keys
-        for item in ((order.form_extra or {}).get(key) or [])
-        if isinstance(item, int) and item > 0
-    }
-    return {
-        user.id: user.display_name or user.username
-        for user in db.scalars(select(User).where(User.id.in_(ids))).all()
-    } if ids else {}
+_RESPONSIBLE_KEYS = (
+    "business_responsible_ids", "sell_responsible_ids", "operation_responsible_ids",
+    "delivery_responsible_ids", "sell_delivery_responsible_ids",
+)
 
 
 def _load_parties(db: Session, order_ids: list[int], batch: ListBatch) -> None:
@@ -142,19 +130,15 @@ def load_list_batch(
         }
         if account_ids else {}
     )
-    batch.inventory_operator_names = _form_responsible_names(db, orders, ("business_responsible_ids",))
-    # 售出覆盖字段 sell_responsible_ids：台账「售卖操作人」优先显示分润售出收益人，
-    # 无覆盖值回退售出事件操作人（与入库「一起改」的对称口径）。
-    batch.sell_responsible_names = _form_responsible_names(db, orders, ("sell_responsible_ids",))
-    # 运营操作人（含交付）可能涉及的全部 user id，用于名字翻译；OPERATE 事件操作人
-    # 已包含在下方 operator_names 中，这里只补 form_extra 的三类负责字段。
-    batch.operation_field_names = _form_responsible_names(
-        db, orders, ("operation_responsible_ids", "delivery_responsible_ids", "sell_delivery_responsible_ids"),
+    responsible_ids = (
+        uid for order in orders for key in _RESPONSIBLE_KEYS
+        if isinstance(values := (order.form_extra or {}).get(key), list)
+        for uid in values if isinstance(uid, int) and uid > 0
+    )
+    batch.operator_names = _operator_names(
+        db, chain.from_iterable(batch.events_by_order.values()), responsible_ids=responsible_ids,
     )
     if order_ids:
         _load_parties(db, order_ids, batch)
-    batch.operator_names = _operator_names(
-        db, [event for events in batch.events_by_order.values() for event in events],
-    )
     batch.installments = _load_installments(db, order_ids)
     return batch

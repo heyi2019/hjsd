@@ -15,8 +15,9 @@ export function H5OrderSummary({ order, visible, compact }: {
   switch (order.status) {
     case "COMPLETED":
       return <>
-        {visible.has("sale_amount") && <H5CardAmount label={compact ? "售出" : "售出金额"} value={order.sale_amount} />}
+        {!compact && visible.has("sale_amount") && <H5CardAmount label="售出金额" value={order.sale_amount} />}
         {profitAmount}
+        {compact && visible.has("cost_amount") && <H5CardAmount label="成本" value={order.cost_amount} />}
       </>;
     case "INSTALLMENT":
       return <>

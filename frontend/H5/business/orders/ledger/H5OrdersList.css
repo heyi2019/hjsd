@@ -70,3 +70,10 @@
     & .h5-card-amount { font-size: var(--fs-caption-1); line-height: 1.45; }
   }
 }
+
+@media (max-width: 350px) {
+  .orders-h5-list .orders-h5-row:has(.orders-h5-row__amounts) {
+    --icon-offset: 0px;
+    & .game-icon { display: none; }
+  }
+}

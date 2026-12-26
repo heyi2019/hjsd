@@ -57,7 +57,7 @@ export function H5OrdersList({ columns, error, onOpen, emptyText = "暂无业务
       const compact = !secondaryStatus && (purchase || order.status === "COMPLETED");
       const entryDate = purchase && visible.has("inventory_entry_at") ? order.inventory_entry_at?.slice(0, 10) : null;
       const amounts = <H5OrderSummary order={order} visible={visible} compact={compact} />;
-      const showAmounts = purchase ? visible.has("cost_amount") : visible.has("sale_amount") || visible.has("profit_base");
+      const showAmounts = visible.has("cost_amount") || (!purchase && visible.has("profit_base"));
       return <H5AccountCard key={order.id} className="orders-h5-row" game={game} icon={customIcon(games, order.account_game_type || game || undefined)} account={account}
         fallback="订单详情" loading={list.loading} onOpen={() => onOpen(order)} footer={footer}
         status={visible.has("status") && <StatusTag status={order.status} optionSet="ORDER_STATUS" />}
@@ -69,7 +69,7 @@ export function H5OrdersList({ columns, error, onOpen, emptyText = "暂无业务
           {visible.has("order_no") && <span className="h5-card-number">{order.order_no}</span>}
           {compact ? <>
             {entryDate && <span>入库 {entryDate}</span>}
-            {saleDate && <span>售出 <time dateTime={saleDate} aria-label={`售出日期：${saleDate}`}>{saleDate}</time></span>}
+            {saleDate && <span>出库 <time dateTime={saleDate}>{saleDate}</time></span>}
           </> : amounts}
           {visible.has("customers") && order.order_type === "TH" && (order.supplier_linked === false ? <span>供货方待关联</span> : !order.counterparties?.length && order.supplier_name ? <span>{order.supplier_name}</span> : null)}
         </span>

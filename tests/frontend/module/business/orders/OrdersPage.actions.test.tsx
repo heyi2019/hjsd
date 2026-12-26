@@ -245,6 +245,17 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(card).toHaveTextContent(/利润 .*95.40/);
     expect(card).not.toHaveTextContent("售出金额");
   });
+  it("手机已完成订单紧凑卡片按利润、成本排列金额", async () => {
+    const row: Order = { ...order1, status: "COMPLETED", account_status: "SOLD",
+      profit_base: "1400.00", cost_amount: "7200.00", sale_amount: "8600.00", sale_at: "2026-12-26T15:28:30" };
+    renderLight(<H5OrdersList rows={[row]} columns={["order_no", "profit_base", "cost_amount", "sale_amount", "sale_at"].map(dataIndex => ({ dataIndex }))}
+      loading={false} error={false} page={1} pageSize={10} total={1} onPageChange={() => {}} onOpen={() => {}} />);
+    const card = await screen.findByRole("button", { name: /HS-2026-0001/ });
+    expect(card).toHaveTextContent(/利润 ¥1,400\.00\s*成本 ¥7,200\.00/);
+    expect(card).not.toHaveTextContent("¥8,600.00");
+    expect(card).toHaveTextContent(/HS-2026-0001\s*出库 2026-12-26/);
+    expect(card).not.toHaveTextContent("15:28");
+  });
   it("手机订单列表只显示已核算的代挂售出和系统下架利润", async () => {
     const rows: Order[] = [
       { ...order2, id: 31, order_no: "DG-0031", status: "CANCELLED", account_status: "VOID", profit_base: "80.00", consignment_profit_recognition_date: "2026-12-03" },

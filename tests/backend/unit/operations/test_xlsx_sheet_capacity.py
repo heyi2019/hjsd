@@ -108,3 +108,16 @@ def test_streaming_export_preserves_grouped_headers_and_continuation(monkeypatch
     xlsx.write_sheet(empty, title="空列", rows=[{"a": "值"}], columns=[("a", "列", False)])
     empty_sheet = load_workbook(BytesIO(xlsx.xlsx_bytes(empty)))["空列"]
     assert empty_sheet.max_row == 1 and empty_sheet["A1"].value == "（无可导出列）"
+
+
+@pytest.mark.parametrize("size", [0, 6, 7])
+def test_streamed_iterator_preserves_sheet_boundaries_and_filters(monkeypatch, size):
+    monkeypatch.setattr(xlsx, "EXCEL_SHEET_ROW_LIMIT", 4)
+    workbook = xlsx.new_workbook(write_only=True)
+    xlsx.write_sheet(workbook, title="期次", rows=({"n": i} for i in range(size)), columns=[("n", "序号", True)])
+    book = load_workbook(BytesIO(xlsx.xlsx_bytes(workbook)))
+    assert len(book.worksheets) == max(1, (size + 2) // 3)
+    for i, sheet in enumerate(book.worksheets):
+        values = list(range(i * 3, min(i * 3 + 3, size)))
+        assert list(sheet.values) == [("序号",), *((n,) for n in values)]
+        assert sheet.auto_filter.ref == (f"A1:A{1 + len(values)}" if values else None)

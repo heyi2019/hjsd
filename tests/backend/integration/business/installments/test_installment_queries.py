@@ -381,3 +381,65 @@ def test_list_shares_cancelled_audits_and_actor_names(seeded_db, seeded_client, 
     reads = [" ".join(sql.lower().split()) for (sql, _), n in queries.items() for _ in range(n)]
     assert (sum("audit_logs.entity_id in" in sql or "join audit_logs on" in sql for sql in reads),
             sum("union all" in sql and "users.display_name" in sql for sql in reads)) == (1, 1)
+
+
+def test_export_detail_labels_visibility_and_work_per_download(seeded_client, seeded_db, headers, monkeypatch):
+    """两种格式共用期次字典和关联订单范围，每次下载只读一次列字典。"""
+    import csv
+    import io
+    from unittest.mock import Mock
+    from openpyxl import load_workbook
+    from app.business.installments.routers import responses
+    from app.domain.trade_models.installment import InstallmentDisposition
+    from app.settings.lists.services import labels
+    from app.shared import scope
+
+    account = _account(seeded_db, "export-related", business_mode="DISTRIBUTION", inventory_type="PICKUP")
+    order = _order(seeded_db, account_id=account.id, owner_id=1)
+    related = _order(seeded_db)
+    contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="200",
+                         first_due_on=date.today() + timedelta(days=30))
+    seeded_db.add(InstallmentDisposition(installment_id=contract.id, account_id=account.id, action="RECOVER",
+                                         occurred_on=TODAY, related_order_id=related.id, note="回收备注",
+                                         created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    lookups = Mock(wraps=labels.get_value_labels)
+    monkeypatch.setattr(labels, "get_value_labels", lookups)
+    original = labels.option_labels_by_code
+
+    def options(db, codes):
+        result = original(db, codes)
+        if "SCHEDULE_STATUS" in codes:
+            result.setdefault("SCHEDULE_STATUS", {})["PENDING"] = "本期待收"
+        return result
+
+    monkeypatch.setattr(labels, "option_labels_by_code", options)
+    unused = []
+    for obj, name in [(responses, "installment_revision"), (responses.actions, "available_schedule_actions"),
+                      (responses.actions, "available_installment_actions")]:
+        spy = Mock(wraps=getattr(obj, name))
+        monkeypatch.setattr(obj, name, spy)
+        unused.append(spy)
+    for visible in (True, False):
+        if not visible:
+            monkeypatch.setattr(scope, "owner_scope_ids", lambda session, user: [1])
+        for fmt in ("csv", "xlsx"):
+            lookups.reset_mock()
+            response = seeded_client.get("/api/installments/export." + fmt, headers=headers)
+            assert response.status_code == 200
+            if fmt == "csv":
+                row = next(csv.DictReader(io.StringIO(response.text.lstrip("\ufeff"))))
+                assert "状态：本期待收" in row["期次明细"] and "本期未收：200.00" in row["期次明细"]
+                assert "_id" not in row["处置记录"] and "_" not in row["期次明细"]
+                assert "动作：回收" in row["处置记录"]
+                assert (related.order_no in row["处置记录"]) == visible
+            else:
+                book = load_workbook(io.BytesIO(response.content))
+                columns, *periods = book["期次明细"].values
+                period = next(row for row in periods if row[columns.index("期次")] == 1)
+                assert period[columns.index("状态")] == "本期待收" and period[columns.index("本期未收")] == 200
+                columns, record = list(book["处置记录"].values)
+                assert record[columns.index("关联订单号")] == (related.order_no if visible else None)
+            lookups.assert_called_once()
+            for spy in unused:
+                spy.assert_not_called()

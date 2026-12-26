@@ -27,7 +27,7 @@ from .operation_details import load_operation_audits, populate_operation_details
 from .operation_history import AUDIT_ONLY
 
 
-def schedule_output(row: InstallmentSchedule, contract_status: str, *, as_of: date | None = None) -> ScheduleOut:
+def schedule_output(row: InstallmentSchedule, contract_status: str, *, as_of: date | None = None, for_export: bool = False) -> ScheduleOut:
     display_status = row.status
     if contract_status in FOLLOWUP_STATUSES:
         if period_is_overdue(row, as_of or date.today()):
@@ -40,7 +40,7 @@ def schedule_output(row: InstallmentSchedule, contract_status: str, *, as_of: da
     return ScheduleOut.model_validate({
         "display_status": display_status,
         **row.__dict__,
-        "available_actions": actions.available_schedule_actions(
+        "available_actions": [] if for_export else actions.available_schedule_actions(
             row.status, contract_status, due_amount=row.due_amount,
             received_amount=row.received_amount, waived_amount=row.waived_amount,
         ),
@@ -71,6 +71,7 @@ def installment_outputs(
     *,
     user: CurrentUser | None = None,
     audits: dict[str, list[AuditLog]] | None = None,
+    for_export: bool = False,
 ) -> list[InstallmentOut]:
     if not items:
         return []
@@ -95,11 +96,11 @@ def installment_outputs(
     )
     outputs = []
     for item in items:
-        schedules = [schedule_output(row, item.status, as_of=today) for row in schedule_rows.get(item.id, ())]
+        schedules = [schedule_output(row, item.status, as_of=today, for_export=for_export) for row in schedule_rows.get(item.id, ())]
         context = order_context[item.id]
         output = InstallmentOut.model_validate({
             **item.__dict__,
-            "revision": installment_revision(item, schedules, order_context=context),
+            "revision": None if for_export else installment_revision(item, schedules, order_context=context),
             "operator": names.get(item.created_by, item.created_by),
             "order": context,
             "schedules": schedules,
@@ -112,12 +113,13 @@ def installment_outputs(
         output.is_overdue = summary.overdue_remaining is not None
         if output.is_overdue and summary.next_payment:
             output.overdue_days = (today - summary.next_payment.due_on).days
-        output.available_actions = actions.available_installment_actions(
-            "OVERDUE" if output.is_overdue and item.status != "DEFAULTED" else item.status,
-            [row.action for row in output.dispositions],
-            has_overdue_period=output.is_overdue,
-            fully_collected=item.paid_amount >= total_receivable(item),
-        )
+        if not for_export:
+            output.available_actions = actions.available_installment_actions(
+                "OVERDUE" if output.is_overdue and item.status != "DEFAULTED" else item.status,
+                [row.action for row in output.dispositions],
+                has_overdue_period=output.is_overdue,
+                fully_collected=item.paid_amount >= total_receivable(item),
+            )
         outputs.append(output)
     if audits is not None and user is not None:
         populate_operation_details(db, outputs, user, audits=audits, names=names)
@@ -125,10 +127,11 @@ def installment_outputs(
 
 
 def installment_details(db: Session, items: Sequence[Installment], user: CurrentUser, *,
-                        audits: dict[str, list[AuditLog]] | None = None) -> list[InstallmentOut]:
+                        audits: dict[str, list[AuditLog]] | None = None,
+                        for_export: bool = False) -> list[InstallmentOut]:
     if items and audits is None:
         audits = load_operation_audits(db, [item.inst_no for item in items], user)
-    return installment_outputs(db, items, user=user, audits=audits)
+    return installment_outputs(db, items, user=user, audits=audits, for_export=for_export)
 
 
 def installment_output(db: Session, item: Installment, user: CurrentUser, *,

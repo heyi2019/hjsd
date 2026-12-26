@@ -76,7 +76,7 @@ def build_list_csv(
 
 
 def list_csv_renderer(db: Session, scope_code: str, *, extra_columns=None, column_template=None,
-                      readable_values=False, include_row_type=True):
+                      readable_values=False, include_row_type=True, dynamic_value_labels=None):
     """同一次下载的所有批次共用相同的列顺序、可见性及字典。"""
     config = configs.get_config(db, scope_code)
     columns = [
@@ -88,7 +88,8 @@ def list_csv_renderer(db: Session, scope_code: str, *, extra_columns=None, colum
         columns = _template_columns(columns, column_template)
     if extra_columns:
         columns.extend(extra_columns)
-    dynamic_value_labels = list_labels.get_value_labels(db, scope_code)
+    if dynamic_value_labels is None:
+        dynamic_value_labels = list_labels.get_value_labels(db, scope_code)
     value_labels = export_values.merge_static_value_labels(dynamic_value_labels, scope_code=scope_code)
     # 自定义列已按每行的名称快照翻译；避免名称恰好等于另一选项编码时再次翻译。
     for column in config["columns"]:

@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import io
 import json
+from collections.abc import Iterable
+from itertools import chain, count, islice
 from copy import copy
 from datetime import date, datetime
 from decimal import Decimal
@@ -92,7 +94,7 @@ def write_sheet(
     workbook: Workbook,
     *,
     title: str,
-    rows: list[dict[str, Any]],
+    rows: Iterable[dict[str, Any]],
     columns: list[tuple[str, str, bool]],
     value_labels: dict[str, dict[str, str]] | None = None,
     header_groups: dict[str, str] | None = None,
@@ -104,11 +106,17 @@ def write_sheet(
     if capacity <= 0:
         raise ValueError("工作表容量不足以容纳表头")
     first_sheet: Worksheet | None = None
-    for index, start in enumerate(range(0, max(len(rows), 1), capacity), start=1):
+    source = iter(rows)
+    for index in count(1):
+        first = list(islice(source, 1))
+        if not first and first_sheet is not None:
+            break
+        page = chain(first, islice(source, capacity - 1))
         suffix = f"（{index}）" if index > 1 else ""
         sheet_title = f"{title[:31 - len(suffix)]}{suffix}"
-        sheet = _write_single_sheet(
-            workbook, title=sheet_title, rows=rows[start:start + capacity], columns=columns,
+        writer = _write_streaming_sheet if workbook.write_only else _write_single_sheet
+        sheet = writer(
+            workbook, title=sheet_title, rows=page if workbook.write_only else list(page), columns=columns,
             value_labels=value_labels, header_groups=header_groups,
             sub_header_groups=sub_header_groups,
         )
@@ -137,11 +145,6 @@ def _write_single_sheet(
     - `value_labels` 只翻译「字符串且命中字典」的值，与 CSV 同口径；
     - 冻结表头和首列。
     """
-    if workbook.write_only:
-        return _write_streaming_sheet(
-            workbook, title=title, rows=rows, columns=columns, value_labels=value_labels,
-            header_groups=header_groups, sub_header_groups=sub_header_groups,
-        )
     sheet = workbook.create_sheet(title=title)
     visible = [(key, label) for key, label, is_visible in columns if is_visible]
     if not visible:
@@ -199,7 +202,7 @@ def _write_single_sheet(
 
 
 def _write_streaming_sheet(
-    workbook: Workbook, *, title: str, rows: list[dict[str, Any]],
+    workbook: Workbook, *, title: str, rows: Iterable[dict[str, Any]],
     columns: list[tuple[str, str, bool]], value_labels: dict[str, dict[str, str]] | None,
     header_groups: dict[str, str] | None, sub_header_groups: dict[str, str] | None,
 ) -> Worksheet:
@@ -213,11 +216,11 @@ def _write_streaming_sheet(
     visible = [(key, label) for key, label, shown in columns if shown]
     header_count = 1 + bool(header_groups) + bool(header_groups and sub_header_groups) if visible else 1
     sheet.freeze_panes = layout.freeze_panes
-    _set_column_widths(sheet, visible, rows)
+    body = iter(rows)
+    sample = list(islice(body, 200))
+    _set_column_widths(sheet, visible, sample)
     for merged in layout.merged_cells.ranges:
         sheet.merged_cells.add(str(merged))
-    if visible and rows:
-        sheet.auto_filter.ref = f"A{header_count}:{get_column_letter(len(visible))}{header_count + len(rows)}"
     for cells in layout.iter_rows(min_row=1, max_row=header_count):
         header = []
         for source in cells:
@@ -230,9 +233,12 @@ def _write_streaming_sheet(
             header.append(cell)
         sheet.append(header)
     if not visible:
+        for _ in body:
+            pass
         return sheet
+    written = 0
     try:
-        for row in rows:
+        for written, row in enumerate(chain(sample, body), 1):
             cells = []
             for key, _label in visible:
                 value = _cell_value(row.get(key), value_labels.get(key) if value_labels else None)
@@ -245,6 +251,8 @@ def _write_streaming_sheet(
     except Exception:
         sheet.close()
         raise
+    if written:
+        sheet.auto_filter.ref = f"A{header_count}:{get_column_letter(len(visible))}{header_count + written}"
     return sheet
 
 

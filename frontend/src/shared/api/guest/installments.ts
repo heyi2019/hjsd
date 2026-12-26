@@ -85,5 +85,13 @@ export function contract(e: Entry, principal: bigint, down: bigint, dates: strin
       } };
     }).reverse();
   }
-  return { data, pay, e, followups, history };
+  function availablePromise() {
+    const reserved = history().reduce((sum, row) => {
+      const state = row.fulfillment as { remaining: string } | null;
+      return sum + (state ? amount(state.remaining, true) : 0n);
+    }, 0n);
+    const available = amount(data.remaining_receivable, true) - reserved;
+    return available > 0n ? available : 0n;
+  }
+  return { data, pay, e, followups, history, availablePromise };
 }

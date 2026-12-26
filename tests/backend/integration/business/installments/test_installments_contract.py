@@ -1065,3 +1065,63 @@ def test_promise_fifo_deadline_and_single_missed_reminder(seeded_client, seeded_
     assert states()[second] == {"status": "已履约", "paid": "60.00", "remaining": "0.00", "late": True}
     assert inbox(resolved=1)[0]["read_at"] is not None
     assert inbox()[0]["read_at"] is not None
+
+
+def test_collection_promises_do_not_exceed_outstanding_balance(seeded_client, seeded_db, headers):
+    from app.core.time import now_second
+
+    today = now_second().date()
+    order = _order(seeded_db, order_type="HS", account_id=_account(seeded_db, "promise-balance").id)
+    _buy(seeded_db, order.id, "70")
+    contract = _contract(seeded_db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1, per_period="100")
+    path = f"/api/installments/{contract.id}/followups"
+
+    def promise(key, amount, previous=None):
+        return seeded_client.post(path, headers={**headers, "Idempotency-Key": key}, json={
+            "result": "承诺还款", "promised_amount": amount, "promised_on": today.isoformat(),
+            "previous_id": previous, "note": "核对多笔承诺",
+        })
+
+    first = promise("first-promise", "80.10")
+    assert first.status_code == 201, first.text
+    previous = first.json()["id"]
+    assert promise("duplicate-balance", "80.10", previous).status_code == 422
+    inst_pay(seeded_db, contract.id, amount=Decimal("30.10"), paid_on=today, period_no=1, actor="pytest", pool_id=2)
+    seeded_db.commit()
+    assert promise("one-cent-over", "19.91", previous).status_code == 422
+    second = promise("exact-balance", "19.90", previous)
+    assert second.status_code == 201, second.text
+    inst_pay(seeded_db, contract.id, amount=Decimal("69.90"), paid_on=today, period_no=1, actor="pytest", pool_id=2)
+    seeded_db.commit()
+    rows = seeded_client.get(path, headers=headers).json()
+    assert len(rows) == 2
+    assert [row["fulfillment"]["status"] for row in rows] == ["已履约", "已履约"]
+    assert [row["fulfillment"]["paid"] for row in rows] == ["19.90", "80.10"]
+
+
+def test_followup_missed_amount_uses_all_collectors_but_notifies_only_author(seeded_db):
+    from app.business.installments.promises import missed_promises
+    from app.business.installments.routers.followups_router import FollowupIn, add_followup
+    from app.core.security import CurrentUser
+    from app.core.time import now_second
+
+    today = now_second().date()
+    tomorrow = today + timedelta(days=1)
+    contract = _contract(seeded_db, _order(seeded_db, owner_id=1).id, down_payment="0", periods=1, per_period="100")
+    users = [CurrentUser(id=i, username=f"collector-{i}", owner_scope="ALL",
+                         permissions=frozenset({"installment.read", "installment.pay"})) for i in (1, 2)]
+    previous = None
+    for user, amount in zip(users, ("60", "40"), strict=True):
+        payload = FollowupIn(result="承诺还款", note="分次还清", promised_amount=Decimal(amount),
+                             promised_on=today, previous_id=previous)
+        previous = add_followup(contract.id, payload, seeded_db, user, f"follow-{user.id}")["id"]
+    inst_pay(seeded_db, contract.id, amount=Decimal("70"), paid_on=today, period_no=1, actor="pytest", pool_id=2)
+    seeded_db.commit()
+    assert not missed_promises(seeded_db, users[0], tomorrow)
+    (row, _, state), = missed_promises(seeded_db, users[1], tomorrow)
+    assert row.id == previous
+    assert state["remaining"] == Decimal("30.00")
+    assert not missed_promises(seeded_db, CurrentUser(id=2, username="collector-2", owner_scope="SELF"), tomorrow)
+    inst_pay(seeded_db, contract.id, amount=Decimal("30"), paid_on=today, period_no=1, actor="pytest", pool_id=2)
+    seeded_db.commit()
+    assert not missed_promises(seeded_db, users[1], tomorrow)

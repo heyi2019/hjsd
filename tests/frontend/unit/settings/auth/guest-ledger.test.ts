@@ -96,9 +96,20 @@ it("模拟分期结清才计利润，返点在经营和资金明细各只计一�
   const before = await report();
   const row = (await api.get("/installments")).data.items[0];
   await api.post("/rebates", { source_order_id: row.order_id, rebate_type: "SELL", amount: "5.50" });
+  const followups = "/installments/" + row.id + "/followups";
+  const promise = (promised_amount: string) => api.post(followups, {
+    result: "承诺还款", promised_on: "2099-01-01", promised_amount, note: "测试多次承诺",
+  });
+  await promise("80.10");
   await api.post("/installments/" + row.id + "/payments", { amount: "50" });
+  await expect(promise("69.91")).rejects.toThrow();
+  await promise("69.90");
   expect((await report()).total).toEqual(before.total);
   await api.post("/installments/" + row.id + "/payments", { amount: "100" });
+  expect((await api.get(followups)).data).toMatchObject([
+    { fulfillment: { status: "已履约", paid: "69.90" } },
+    { fulfillment: { status: "已履约", paid: "80.10" } },
+  ]);
   expect((await report()).total.net_profit).toBe("99955.50");
   const flows = (await api.get("/cashflows", { params: { order_id: row.order_id } })).data;
   expect(flows).toMatchObject({ total_in: "205.50", total_out: "100.00", count_in: 4 });

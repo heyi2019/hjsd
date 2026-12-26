@@ -1,10 +1,10 @@
 """分期写入前锁定并复核当前合约、收款计划及交付资料。"""
 from __future__ import annotations
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.business.installments._shared import get_installment
+from app.business.shared.installment_payments import lock_schedule
 from app.business.shared.installment_reopen import last_reopened_id, retire_settlement_actions
 from app.business.installments.queries.order_context import installment_order_context
 from app.business.shared.installment_revision import installment_revision
@@ -20,20 +20,23 @@ def lock_installment_for_write(
     db: Session, installment_id: int, user: CurrentUser | None, *,
     expected_revision: str | None, reopen_actor: str | None = None, from_order: bool = False,
     delivery: dict[str, str | None] | None = None,
-) -> Installment:
+    require_plan: bool = False,
+) -> tuple[Installment, list[InstallmentSchedule] | None]:
     """先锁订单和合约，核对版本后才归档旧结清动作，写入沿用同一份锁定数据。"""
     item = get_installment(db, installment_id, user, for_update=True)
+    rows = lock_schedule(db, item) if require_plan or (expected_revision is not None and not from_order) else None
     if expected_revision is not None or delivery is not None:
-        _check_revision(db, item, user, expected_revision, from_order=from_order, delivery=delivery)
+        _check_revision(db, item, user, expected_revision, rows, from_order=from_order, delivery=delivery)
     if (reopen_actor and item.status in {"PENDING", "ACTIVE", "OVERDUE"}
             and last_reopened_id(db, item.inst_no)
             and retire_settlement_actions(db, item, reopen_actor)):
         item.status = "DEFAULTED"
-    return item
+    return item, rows
 
 
 def _check_revision(
-    db: Session, item: Installment, user: CurrentUser | None, expected: str | None, *,
+    db: Session, item: Installment, user: CurrentUser | None, expected: str | None,
+    rows: list[InstallmentSchedule] | None, *,
     from_order: bool, delivery: dict[str, str | None] | None,
 ) -> None:
     context = None
@@ -51,8 +54,5 @@ def _check_revision(
                 if value and context[key] and value != context[key]:
                     raise Conflict("换绑资料与当前记录不一致，请刷新后重新核对。", code=ErrorCode.VERSION_CONFLICT)
         return
-    rows = [] if from_order else db.scalars(select(InstallmentSchedule).where(
-        InstallmentSchedule.installment_id == item.id,
-    ).execution_options(populate_existing=True)).all()
-    check_revision(expected, installment_revision(item, rows, order_context=context),
+    check_revision(expected, installment_revision(item, rows or [], order_context=context),
                    "分期合约或换绑资料" if context else "分期合约或收款计划")

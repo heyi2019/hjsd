@@ -37,13 +37,21 @@ class RemainingReceivableLike(ReceivableLike, Protocol):
     status: str
 
 
+def receivable_amount(down_payment: Any, per_period: Any, periods: Any, adjustment: Any, waived: Any) -> Any:
+    """金额已归一化，参数可为 Decimal 或 SQL 列表达式。"""
+    return down_payment + per_period * periods + adjustment - waived
+
+
+def unpaid_balance(receivable: Any, paid: Any, bad_debt: Any) -> Any:
+    """扣除实收和坏账，调用方按运行环境处理取消状态和零下限。"""
+    return receivable - paid - bad_debt
+
+
 def total_receivable(installment: ReceivableLike) -> Decimal:
     """总应收 = 首付 + 每期 × 期数 + 末期调整 − 减免（全站唯一口径）。"""
-    return (
-        to_money(installment.down_payment)
-        + to_money(installment.per_period) * int(installment.periods)
-        + to_money(installment.final_period_adjustment or 0)
-        - to_money(installment.waived_amount)
+    return receivable_amount(
+        to_money(installment.down_payment), to_money(installment.per_period), int(installment.periods),
+        to_money(installment.final_period_adjustment or 0), to_money(installment.waived_amount),
     )
 
 
@@ -52,9 +60,10 @@ def remaining_receivable(installment: RemainingReceivableLike) -> Decimal:
     if installment.status == "CANCELLED":
         return Decimal("0.00")
     return max(
-        total_receivable(installment) - to_money(installment.paid_amount) - to_money(installment.bad_debt_amount or 0),
+        unpaid_balance(total_receivable(installment), to_money(installment.paid_amount), to_money(installment.bad_debt_amount or 0)),
         Decimal("0.00"),
     )
 
 
-__all__ = ["ReceivableLike", "RemainingReceivableLike", "total_receivable", "remaining_receivable"]
+__all__ = ["ReceivableLike", "RemainingReceivableLike", "total_receivable", "remaining_receivable",
+           "receivable_amount", "unpaid_balance"]

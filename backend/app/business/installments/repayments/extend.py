@@ -12,10 +12,8 @@ from app.core.money import to_money
 from app.shared.operation_operators import upsert_operation_operators
 from app.domain.enums import AuditAction, ScheduleStatus
 from app.domain.trade_models.installment import InstallmentSchedule
-from ..write_lock import lock_installment_for_write
-from .._shared import (
-    SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _restore_when_overdue_cleared, adjustable_schedule, configured_reason,
-)
+from .adjustment import prepare_adjustment
+from .._shared import _restore_when_overdue_cleared
 from ..reconciliation import reconcile_installment
 
 
@@ -33,24 +31,16 @@ def extend_schedule(
     expected_revision: str | None = None,
 ) -> InstallmentSchedule:
     """修改未收期次到期日，并通过审计保留原计划日期。"""
-    installment = lock_installment_for_write(
-        session, installment_id, user, expected_revision=expected_revision,
-        reopen_actor=actor,
+    installment, locked_rows, schedule, text_reason, checked = prepare_adjustment(
+        session, installment_id, user, actor=actor, expected_revision=expected_revision, period_no=period_no,
+        reason=reason, operator_user_ids=operator_user_ids, form_extra=form_extra,
+        action="延期", fields={"new_due_on": new_due_on},
     )
-    context = {"new_due_on": new_due_on, "reason": reason, "period_no": period_no, "operator_user_ids": operator_user_ids}
-    text_reason = configured_reason(session, "INSTEXTEND", reason, {**(form_extra or {}), **context}, "延期必须填写原因")
-    if installment.status in SCHEDULE_CLOSED_STATUSES:
-        raise Validation("已结束的分期合约不能延期")
-    checked = _merge_form_extra(
-        session, installment, scope="INSTEXTEND", values=form_extra,
-        context=context,
-    )
-    schedule = adjustable_schedule(session, installment.id, period_no, "延期")
     if to_money(schedule.received_amount) + to_money(schedule.waived_amount) >= to_money(schedule.due_amount):
         raise Validation("该期没有剩余应收，不可延期", details={"period_no": period_no})
     if new_due_on <= schedule.due_on:
         raise Validation("延期后的到期日必须晚于原到期日", details={"field": "new_due_on"})
-    reconcile_installment(session, installment)
+    reconcile_installment(session, installment, locked_rows=locked_rows)
     original_due_on = schedule.due_on
     schedule.due_on = new_due_on
     if schedule.period_no == 1:

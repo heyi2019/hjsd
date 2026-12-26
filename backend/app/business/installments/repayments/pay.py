@@ -52,7 +52,7 @@ def pay(
     expected_revision: str | None = None,
 ) -> tuple[Installment, InstallmentSchedule]:
     """收款：直接登记收入资金明细，不创建订单业务事件。"""
-    installment = lock_installment_for_write(
+    installment, locked_rows = lock_installment_for_write(
         session, installment_id, user, expected_revision=expected_revision,
         reopen_actor=actor if validate_form_fields else None,
     )
@@ -78,7 +78,7 @@ def pay(
         )
 
     if validate_form_fields:
-        schedules = reconcile_installment(session, installment)
+        schedules = reconcile_installment(session, installment, locked_rows=locked_rows)
     else:
         # 售出首付随新建计划同事务生成，此时没有历史流水可核对。
         stmt = select(InstallmentSchedule).where(InstallmentSchedule.installment_id == installment.id)

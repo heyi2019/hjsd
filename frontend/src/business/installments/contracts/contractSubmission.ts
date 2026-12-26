@@ -18,15 +18,15 @@ export function contractFields(values: Record<string, unknown>) {
 
 /** 成功后刷新当前筛选结果，只有原弹窗仍打开时才回写表单和回执。 */
 export async function runContractAction(
-  { modal: { actionSession, write, setError, close }, load }: ContractActionContext,
+  { modal: { actionSession, requestDraft, write, setError, close }, load }: ContractActionContext,
   target: string,
-  submit: (session: number) => Promise<{ message: string; onCurrent?: () => void }>,
+  submit: (requestKey: string) => Promise<{ message: string; onCurrent?: () => void }>,
 ) {
   const session = actionSession.current();
   await write.run(async () => {
     setError(null);
     try {
-      const { message, onCurrent } = await submit(session);
+      const { message, onCurrent } = await submit(requestDraft.get(session).key);
       appMessage.success(actionSession.isCurrent(session) ? message : `${target}：${message}`);
       if (actionSession.isCurrent(session)) {
         onCurrent?.();

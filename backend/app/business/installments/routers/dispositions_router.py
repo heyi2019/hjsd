@@ -20,11 +20,10 @@ from app.business.installments.operation_schema import DeliverIn, RecoverIn
 from app.business.installments.output_schema import DispositionOut, InstallmentOut
 from app.business.installments import delivery as inst_delivery, recovery as inst_recovery
 from app.core.actor import actor_name as _actor
-from app.business.installments._shared import get_installment
-from app.shared.idempotency import complete_idempotency, reserve_idempotency
+from app.shared.idempotency import complete_idempotency
 
 from ._access import read_access
-from .replay import visible_replay
+from .replay import reserve_installment_action, visible_replay
 from .responses import installment_output
 
 
@@ -44,10 +43,8 @@ def recover_installment_account(
     user: CurrentUser = require_permissions(PERM_INSTALLMENT_RECOVER),
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> DispositionOut:
-    get_installment(db, installment_id, user)
-    record, replay = reserve_idempotency(
-        db, user_id=user.id, scope=f"installments/{installment_id}/recover",
-        key=idempotency_key, payload=payload,
+    _, record, replay = reserve_installment_action(
+        db, installment_id, user, "recover", idempotency_key, payload,
     )
     if replay is not None:
         return DispositionOut.model_validate(replay)
@@ -91,10 +88,8 @@ def deliver_installment(
     user: CurrentUser = post_delivery,
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> InstallmentOut:
-    get_installment(db, installment_id, user)
-    record, replay = reserve_idempotency(
-        db, user_id=user.id, scope=f"installments/{installment_id}/deliver",
-        key=idempotency_key, payload=payload,
+    _, record, replay = reserve_installment_action(
+        db, installment_id, user, "deliver", idempotency_key, payload,
     )
     if replay is not None:
         return visible_replay(db, InstallmentOut.model_validate(replay), user)

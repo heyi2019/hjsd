@@ -12,10 +12,11 @@ from app.shared.orders.installment_amounts import total_receivable
 
 
 def reconcile_installment(
-    session: Session, item: Installment, *, require_collected: bool = False,
+    session: Session, item: Installment, *, locked_rows: list[InstallmentSchedule] | None,
+    require_collected: bool = False,
 ) -> list[InstallmentSchedule]:
     """只读核对，不根据旧快照补收、修账或重建缺失的计划。调用方先锁订单和合约。"""
-    rows = checked_schedule(session, item)
+    rows = checked_schedule(session, item, locked_rows=locked_rows)
     amounts = dict(session.execute(select(Cashflow.flow_no, Cashflow.amount).where(
         valid_payment_condition(), Cashflow.order_id == item.order_id, Cashflow.source_id == item.inst_no,
     )).all())

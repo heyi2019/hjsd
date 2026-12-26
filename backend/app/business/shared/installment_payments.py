@@ -28,11 +28,18 @@ def valid_payment_condition():
     )
 
 
-def checked_schedule(session: Session, item: Installment) -> list[InstallmentSchedule]:
-    """锁定并核对更正前的原始计划，回收结案的未收部分已转坏账。"""
-    rows = list(session.scalars(select(InstallmentSchedule).where(
+def lock_schedule(session: Session, item: Installment) -> list[InstallmentSchedule]:
+    """订单与合约已锁定后，按期次顺序读取最新计划。"""
+    return list(session.scalars(select(InstallmentSchedule).where(
         InstallmentSchedule.installment_id == item.id,
     ).order_by(InstallmentSchedule.period_no).with_for_update().execution_options(populate_existing=True)))
+
+
+def checked_schedule(
+    session: Session, item: Installment, *, locked_rows: list[InstallmentSchedule] | None = None,
+) -> list[InstallmentSchedule]:
+    """核对更正前的原始计划，复用本事务已锁定的期次。"""
+    rows = lock_schedule(session, item) if locked_rows is None else locked_rows
     # 旧单零首付时允许没有第 0 期，其余期号必须连续、金额符合合约（含末期尾差）。
     start = 0 if item.down_payment or (rows and rows[0].period_no == 0) else 1
     if not rows or item.periods < 1 or len(rows) != item.periods + 1 - start:
@@ -41,7 +48,7 @@ def checked_schedule(session: Session, item: Installment) -> list[InstallmentSch
         due = item.down_payment if number == 0 else item.per_period
         if number == item.periods:
             due += item.final_period_adjustment or Decimal("0")
-        if (row.period_no != number or row.due_amount != due
+        if (row.installment_id != item.id or row.period_no != number or row.due_amount != due
                 or row.received_amount + row.waived_amount > row.due_amount):
             raise Validation("分期计划与合约不一致，请先核对期号和应收金额")
     debt = total_receivable(item) - item.paid_amount if item.status == "CLOSED" else Decimal("0")

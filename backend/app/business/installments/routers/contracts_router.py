@@ -23,6 +23,7 @@ from app.settings.auth.session import (
     require_permissions,
 )
 from app.domain.trade_models.cashflow import Cashflow
+from app.business.installments._shared import get_installment
 from app.business.installments.creation.create_schema import InstallmentCreate, SaleInstallmentPlanIn, SaleInstallmentPlanOut, StockSaleIn
 from app.business.installments.output_schema import InstallmentOut, InstallmentTotalsOut
 from app.business.installments.creation import create as inst_create
@@ -95,6 +96,7 @@ def create_stock_sale(
         raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
     record, replay = reserve_idempotency(db, user_id=user.id, scope=f"orders/{payload.order_id}/installment-stock-sale", key=idempotency_key, payload=payload)
     if replay is not None:
+        get_installment(db, replay["id"], user)
         if payload.down_payment > 0:
             flow = db.scalar(select(Cashflow).where(
                 Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == replay["inst_no"],

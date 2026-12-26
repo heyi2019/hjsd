@@ -63,7 +63,7 @@ def settle_early(
     expected_revision: str | None = None,
 ) -> Installment:
     """提前收清剩余应收，逐期生成分期收入资金明细并关闭未来计划。"""
-    installment = lock_installment_for_write(
+    installment, locked_rows = lock_installment_for_write(
         session, installment_id, user, expected_revision=expected_revision,
         reopen_actor=actor,
     )
@@ -77,7 +77,7 @@ def settle_early(
             raise Validation("确认追偿结清没有新增收款流水")
         if installment.status != "DEFAULTED" or pool_id is not None:
             raise Validation("仅已收齐的违约合约可确认追偿结清")
-        reconcile_installment(session, installment, require_collected=True)
+        reconcile_installment(session, installment, locked_rows=locked_rows, require_collected=True)
         installment.status = transition(INSTALLMENT_TRANSITIONS, installment.status, "CONFIRM_RECOVERY", entity="分期合约")
         installment.updated_by = actor
     else:
@@ -94,7 +94,7 @@ def settle_early(
                 code=ErrorCode.ORDER_STATUS_CONFLICT,
                 details={"inst_no": installment.inst_no, "status": installment.status},
             )
-        schedules = reconcile_installment(session, installment)
+        schedules = reconcile_installment(session, installment, locked_rows=locked_rows)
         rows = [row for row in schedules if row.received_amount + row.waived_amount < row.due_amount]
         if not rows:
             raise Validation("合约没有剩余应收，不能重复提前结清")
@@ -152,7 +152,7 @@ def mark_default(
     expected_revision: str | None = None,
 ) -> Installment:
     """将逾期合约置为违约，保留未收计划供后续追偿。"""
-    installment = lock_installment_for_write(
+    installment, locked_rows = lock_installment_for_write(
         session, installment_id, user, expected_revision=expected_revision,
         reopen_actor=actor,
     )
@@ -169,7 +169,7 @@ def mark_default(
             code=ErrorCode.ORDER_STATUS_CONFLICT,
             details={"inst_no": installment.inst_no, "status": installment.status},
         )
-    reconcile_installment(session, installment)
+    reconcile_installment(session, installment, locked_rows=locked_rows)
     installment.status = transition(
         INSTALLMENT_TRANSITIONS,
         installment.status,

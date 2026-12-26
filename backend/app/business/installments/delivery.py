@@ -59,7 +59,7 @@ def deliver(
     """换绑交付：只能从 `SETTLED` 进入，生成无金额 `DELIVER`（A04 / A05）。"""
     # 附件与交付事件共用保存点，任一凭证无效时回滚整次交付。
     with session.begin_nested():
-        installment = lock_installment_for_write(
+        installment, locked_rows = lock_installment_for_write(
             session, installment_id, user, expected_revision=expected_revision,
             delivery={"bound_phone": bound_phone, "bound_phone_owner": bound_phone_owner},
         )
@@ -76,7 +76,7 @@ def deliver(
                 details={"inst_no": installment.inst_no, "status": installment.status},
             )
         validate_delivery_date(session, installment, delivered_on, now_second().date())
-        reconcile_installment(session, installment, require_collected=True)
+        reconcile_installment(session, installment, locked_rows=locked_rows, require_collected=True)
         if not note and not proof_files:
             raise Validation(
                 "交付必须记录换绑凭证", code=ErrorCode.DELIVERY_CONDITION_UNMET,

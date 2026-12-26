@@ -10,17 +10,13 @@ from app.core.security import CurrentUser
 from sqlalchemy.orm import Session
 from app.core.errors import Validation, ErrorCode
 from app.core.money import to_money
-from app.core.time import now_second
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.enums import AuditAction, InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.installment import InstallmentSchedule
-from app.business.shared.installment_dates import validate_sale_date
-from ..write_lock import lock_installment_for_write
-from .._shared import (
-    SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _restore_when_overdue_cleared, adjustable_schedule, configured_reason,
-)
+from .adjustment import prepare_adjustment
+from .._shared import _restore_when_overdue_cleared
 from ..reconciliation import reconcile_installment
 from app.shared.orders.installment_amounts import total_receivable
 
@@ -40,22 +36,11 @@ def waive_schedule(
     expected_revision: str | None = None,
 ) -> InstallmentSchedule:
     """登记经授权的期次减免，不改写原应收金额。"""
-    installment = lock_installment_for_write(
-        session, installment_id, user, expected_revision=expected_revision,
-        reopen_actor=actor,
+    installment, locked_rows, schedule, text_reason, checked = prepare_adjustment(
+        session, installment_id, user, actor=actor, expected_revision=expected_revision, period_no=period_no,
+        reason=reason, operator_user_ids=operator_user_ids, form_extra=form_extra,
+        action="减免", fields={"amount": amount, "waived_on": waived_on},
     )
-    context = {"amount": amount, "waived_on": waived_on, "reason": reason, "period_no": period_no, "operator_user_ids": operator_user_ids}
-    text_reason = configured_reason(session, "INSTWAIVE", reason, {**(form_extra or {}), **context}, "减免必须填写原因")
-    if installment.status in SCHEDULE_CLOSED_STATUSES:
-        raise Validation("已结束的分期合约不能减免")
-    if waived_on > now_second().date():
-        raise Validation("减免日期不能晚于今天", details={"field": "waived_on"})
-    validate_sale_date(session, installment, waived_on, "waived_on", "减免日期")
-    checked = _merge_form_extra(
-        session, installment, scope="INSTWAIVE", values=form_extra,
-        context=context,
-    )
-    schedule = adjustable_schedule(session, installment.id, period_no, "减免")
     money = positive_amount(amount, field="amount")
     outstanding = to_money(schedule.due_amount) - to_money(schedule.waived_amount)
     if money > outstanding:
@@ -64,7 +49,7 @@ def waive_schedule(
             code=ErrorCode.PAYMENT_EXCEEDS_RECEIVABLE,
             details={"period_no": period_no, "outstanding": str(outstanding)},
         )
-    reconcile_installment(session, installment)
+    reconcile_installment(session, installment, locked_rows=locked_rows)
     before_waived = to_money(schedule.waived_amount)
     schedule.waived_amount = before_waived + money
     if to_money(schedule.received_amount) + to_money(schedule.waived_amount) >= to_money(

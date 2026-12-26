@@ -62,7 +62,7 @@ def recover_account(
 ) -> InstallmentDisposition:
     """登记账号回收并关闭原分期，不改写原分期应收。"""
     try:
-        installment = lock_installment_for_write(
+        installment, locked_rows = lock_installment_for_write(
             session, installment_id, user, expected_revision=expected_revision,
             reopen_actor=actor,
         )
@@ -102,7 +102,7 @@ def recover_account(
     if existing is not None:
         raise Conflict("该分期合约已登记回收")
     validate_recovery_overdue(session, installment, occurred_on)
-    reconcile_installment(session, installment)
+    reconcile_installment(session, installment, locked_rows=locked_rows)
     # 原库存保留已售状态，回收形成独立的库存和订单，避免重售改写原账。
     transition(ACCOUNT_TRANSITIONS, account.status, "RECOVER", entity="账号")
     check_inventory_return(session, account)

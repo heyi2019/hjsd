@@ -12,6 +12,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import InstallmentStatus
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
+from app.shared.orders.installment_amounts import receivable_amount, unpaid_balance
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, overdue_contract_condition
 
 from .filters import apply_installment_filters, due_window, unpaid_period
@@ -53,17 +54,12 @@ def installment_totals(
 
     已取消合约保留列表历史，但不计入应收、已收和剩余汇总。
     """
-    receivable = (
-        Installment.down_payment
-        + Installment.per_period * Installment.periods
-        + func.coalesce(Installment.final_period_adjustment, 0)
-        - Installment.waived_amount
+    receivable = receivable_amount(
+        Installment.down_payment, Installment.per_period, Installment.periods,
+        func.coalesce(Installment.final_period_adjustment, 0), Installment.waived_amount,
     )
     remaining = func.greatest(
-        receivable
-        - Installment.paid_amount
-        - func.coalesce(Installment.bad_debt_amount, 0),
-        0,
+        unpaid_balance(receivable, Installment.paid_amount, func.coalesce(Installment.bad_debt_amount, 0)), 0,
     )
     effective = Installment.status != InstallmentStatus.CANCELLED.value
     stmt = apply_installment_filters(

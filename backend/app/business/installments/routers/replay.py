@@ -1,16 +1,34 @@
 """根据当前客户和资金账户权限过滤分期幂等回执。"""
 from __future__ import annotations
 
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.business.installments._shared import get_installment
 from app.business.installments.output_schema import InstallmentOut
 from app.business.installments.queries.order_context import visible_customer_condition
 from app.core.security import CurrentUser
+from app.domain.foundation import IdempotencyRecord
 from app.domain.parties import Customer
 from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.installment import Installment
+from app.shared.idempotency import reserve_idempotency
 
 from .operation_access import filter_replayed_settlements, without_mirrored_fields
+
+
+def reserve_installment_action(
+    db: Session, installment_id: int, user: CurrentUser, action: str, key: str, payload: BaseModel,
+) -> tuple[Installment, IdempotencyRecord | None, dict | None]:
+    """先校验可见性。重复请求可能等待首笔事务，回放前重查订单归属。"""
+    item = get_installment(db, installment_id, user)
+    record, replay = reserve_idempotency(
+        db, user_id=user.id, scope=f"installments/{installment_id}/{action}", key=key, payload=payload,
+    )
+    if replay is not None:
+        item = get_installment(db, installment_id, user)
+    return item, record, replay
 
 
 def visible_replay(db: Session, item: InstallmentOut, user: CurrentUser) -> InstallmentOut:

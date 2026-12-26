@@ -321,3 +321,22 @@ def test_pending_recovery_status_across_contract_order_and_customer(seeded_db, s
     check("DEFAULTED", "RECOVERY_PENDING")
     post(path + "settle-early", paid_on=day, confirm_recovery=True)
     check("SETTLED", "SETTLED")
+
+
+@pytest.mark.parametrize("action", ["extend", "waive"])
+def test_adjustment_reuses_locked_plan(seeded_client, seeded_db, headers, action):
+    """延期、减免的版本校验与对账只读取一次锁定的还款计划。"""
+    item = _contract(seeded_db, _order(seeded_db).id, down_payment="0")
+    snapshot = seeded_client.get("/api/installments", params={"order_id": item.order_id}, headers=headers).json()["items"][0]
+    fields = ({"amount": "10", "waived_on": TODAY.isoformat()} if action == "waive"
+              else {"new_due_on": (TODAY + timedelta(days=2)).isoformat()})
+    with count_selects(seeded_db) as queries:
+        response = seeded_client.post(
+            f"/api/installments/{item.id}/schedules/1/{action}",
+            headers={**headers, "Idempotency-Key": "adjust-once"},
+            json={**fields, "reason": "协商调整", "expected_revision": snapshot["revision"]},
+        )
+    assert response.status_code == 200, response.text
+    reads = [sql for (sql, _), n in queries.items() if "from installment_schedules " in " ".join(sql.lower().split())
+             for _ in range(n)]
+    assert len(reads) == 1 and "FOR UPDATE" in reads[0]

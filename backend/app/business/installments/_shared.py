@@ -31,15 +31,10 @@ COMPLETED_SCHEDULE_STATUSES = frozenset({ScheduleStatus.PAID.value, ScheduleStat
 
 
 def adjustable_schedule(
-    session: Session, installment_id: int, period_no: int, action: Literal["延期", "减免"],
+    rows: list[InstallmentSchedule], period_no: int, action: Literal["延期", "减免"],
 ) -> InstallmentSchedule:
-    """在已锁定的合约内读取期次，收过款或已完成的期次不能再调整。"""
-    schedule = session.scalar(
-        select(InstallmentSchedule).where(
-            InstallmentSchedule.installment_id == installment_id,
-            InstallmentSchedule.period_no == period_no,
-        ).execution_options(populate_existing=True)
-    )
+    """只允许调整锁定计划中未收款且未完成的期次。"""
+    schedule = next((row for row in rows if row.period_no == period_no), None)
     if schedule is None:
         raise NotFound(f"期次 {period_no} 不存在", details={"period_no": period_no})
     if to_money(schedule.received_amount) > 0:

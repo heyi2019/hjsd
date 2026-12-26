@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.shared.audit import record_audit
-from app.shared.idempotency import complete_idempotency, reserve_idempotency
+from app.shared.idempotency import complete_idempotency
 from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Validation
 from app.business.shared.order_detail.funding_access import can_change_funding
@@ -45,6 +45,7 @@ from app.shared.operation_operators import (
 
 from ._access import read_access
 from .operation_access import can_view_current_settlement
+from .replay import reserve_installment_action
 from .responses import installment_output, schedule_output
 
 
@@ -174,16 +175,14 @@ def _change_schedule(
     installment_id: int, period_no: int, payload: ScheduleWaiveIn | ScheduleExtendIn,
     db: Session, user: CurrentUser, idempotency_key: str,
 ) -> ScheduleOut:
-    installment = get_installment(db, installment_id, user)
     if isinstance(payload, ScheduleWaiveIn):
         action = "waive"
         apply_change = partial(inst_waive, amount=payload.amount, waived_on=payload.waived_on)
     else:
         action = "extend"
         apply_change = partial(inst_extend, new_due_on=payload.new_due_on)
-    record, replay = reserve_idempotency(
-        db, user_id=user.id, scope=f"installments/{installment_id}/schedules/{period_no}/{action}",
-        key=idempotency_key, payload=payload,
+    installment, record, replay = reserve_installment_action(
+        db, installment_id, user, f"schedules/{period_no}/{action}", idempotency_key, payload,
     )
     if replay is not None:
         return ScheduleOut.model_validate(replay)

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Header
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.shared.idempotency import confirmed_response, reserve_idempotency, complete_idempotency
+from app.shared.idempotency import confirmed_response, complete_idempotency
 from app.business.installments._shared import get_installment
 from app.core.errors import NotFound, PermissionDenied
 from app.core.database import get_db
@@ -34,7 +34,7 @@ from app.domain.enums import CashflowSourceType
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 
-from .replay import visible_replay
+from .replay import reserve_installment_action, visible_replay
 from .responses import installment_output, schedule_output
 
 
@@ -55,8 +55,9 @@ def pay_installment(
     user: CurrentUser = require_permissions(PERM_INSTALLMENT_PAY),
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> PaymentResult:
-    get_installment(db, installment_id, user)
-    record, replay = reserve_idempotency(db, user_id=user.id, scope=f"installments/{installment_id}/payments", key=idempotency_key, payload=payload)
+    _, record, replay = reserve_installment_action(
+        db, installment_id, user, "payments", idempotency_key, payload,
+    )
     if replay is not None:
         return _visible_pay_installment(db, installment_id, user, replay)
     installment, schedule = inst_pay(
@@ -82,10 +83,9 @@ def pay_installment(
     return result
 
 
-def _cancel_target(db: Session, installment_id: int, user: CurrentUser) -> Installment:
+def _require_cancel_permission(user: CurrentUser) -> None:
     if not user.has(PERM_INSTALLMENT_CANCEL):
         raise PermissionDenied("当前角色无权终止分期及退款")
-    return get_installment(db, installment_id, user)
 
 
 def _cancel_installment(
@@ -97,14 +97,12 @@ def _cancel_installment(
     idempotency_key: str,
     action: str,
 ) -> InstallmentCancelResult:
-    _cancel_target(db, installment_id, user)
-    record, replay = reserve_idempotency(
-        db, user_id=user.id, scope=f"installments/{installment_id}/{action}",
-        key=idempotency_key, payload=payload,
+    _require_cancel_permission(user)
+    installment, record, replay = reserve_installment_action(
+        db, installment_id, user, action, idempotency_key, payload,
     )
     if replay is not None:
-        # 重复提交可能等待首笔事务完成，回放前重新确认合约可见性。
-        return _visible_cancel_installment(db, get_installment(db, installment_id, user), user, replay)
+        return _visible_cancel_installment(db, installment, user, replay)
     result = inst_cancel(
         db,
         installment_id,
@@ -158,10 +156,8 @@ def settle_early_installment(
     user: CurrentUser = require_permissions(PERM_INSTALLMENT_SETTLE),
     *, idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
 ) -> InstallmentOut:
-    get_installment(db, installment_id, user)
-    record, replay = reserve_idempotency(
-        db, user_id=user.id, scope=f"installments/{installment_id}/settle-early",
-        key=idempotency_key, payload=payload,
+    _, record, replay = reserve_installment_action(
+        db, installment_id, user, "settle-early", idempotency_key, payload,
     )
     if replay is not None:
         return _visible_settle_early_installment(db, user, replay, payload)
@@ -244,7 +240,8 @@ def _visible_cancel_installment(db: Session, installment: Installment, user: Cur
 def _confirm_cancel(
     installment_id: int, payload: CancelIn, db: Session, user: CurrentUser, idempotency_key: str, action: str,
 ) -> InstallmentCancelResult | None:
-    installment = _cancel_target(db, installment_id, user)
+    _require_cancel_permission(user)
+    installment = get_installment(db, installment_id, user)
     replay = confirmed_response(
         db, user_id=user.id, scope=f"installments/{installment_id}/{action}",
         key=idempotency_key, payload=payload,

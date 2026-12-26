@@ -522,3 +522,32 @@ def test_two_collectors_rescheduling_same_promise_only_transfer_once(installment
         rows = history(contract_id, db, staff[0])
         assert [row.fulfillment.status for row in rows] == ["待履约", "已重新约期"]
         assert sum(row.fulfillment.remaining for row in rows) == Decimal("100.00")
+
+
+def test_schedule_replay_after_handover(seeded_db):
+    """重复延期等待回执期间订单已交接，原负责人不能再读取快照。"""
+    from app.business.installments.operation_schema import ScheduleExtendIn
+    from app.business.installments.routers.schedules_router import _change_schedule
+    from app.core.errors import NotFound
+    from app.core.security import CurrentUser
+
+    day = date(2026, 11, 1)
+    order = create_order(seeded_db, order_type="TH", trade_date=day, actor="pytest", owner_id=2)
+    item = create_installment(seeded_db, order_id=order.id, contract_type="PICKUP_SALE", principal="100",
+                              down_payment="0", periods=1, per_period="100", first_due_on=day, actor="pytest")
+    viewer = CurrentUser.build(id=2, username="seeduser2", roles=["OPERATOR"], owner_scope="SELF")
+    args = (item.id, 1, ScheduleExtendIn(new_due_on=date(2026, 11, 3), reason="协商延期"), seeded_db, viewer, "retry")
+    _change_schedule(*args)
+    seeded_db.flush()
+    connection = seeded_db.connection()
+
+    def handover(conn, _cursor, statement, _params, _ctx, _many):
+        if "insert into idempotency" in statement.lower():
+            conn.execute(text("UPDATE orders SET owner_id = 3 WHERE id = :id"), {"id": order.id})
+
+    event.listen(connection, "before_cursor_execute", handover)
+    try:
+        with pytest.raises(NotFound):
+            _change_schedule(*args)
+    finally:
+        event.remove(connection, "before_cursor_execute", handover)

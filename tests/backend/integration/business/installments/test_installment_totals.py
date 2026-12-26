@@ -13,6 +13,8 @@ from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
 
+import pytest
+
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.business.installments.creation import create as inst_create
@@ -198,3 +200,25 @@ def test_collection_windows_count_contracts_and_only_unpaid_periods(seeded_clien
     for status in ("DUE_TODAY", "DUE_SOON"):
         assert seeded_client.get("/api/installments", params={"status": status}, headers=headers).json()["total"] == 0
         assert seeded_client.get("/api/installments/totals", headers=headers).json()["reminders"][status]["count"] == 0
+
+
+@pytest.mark.parametrize("status", ["ACTIVE", "CLOSED", "CANCELLED"])
+def test_installment_amount_parity(seeded_db, status):
+    """有尾差、减免、坏账或已取消时，合计与合约金额口径一致。"""
+    from app.business.installments.queries.totals import installment_totals
+    from app.shared.orders.installment_amounts import remaining_receivable, total_receivable
+
+    item = _contract(seeded_db, trade_date=D1)
+    item.status = status
+    item.final_period_adjustment = Decimal("-0.03")
+    item.waived_amount = Decimal("10.17")
+    item.paid_amount = Decimal("120.01")
+    if status == "CLOSED":
+        item.bad_debt_amount = Decimal("1069.79")
+    seeded_db.flush()
+    assert total_receivable(item) == Decimal("1189.80")
+    assert remaining_receivable(item) == (Decimal("1069.79") if status == "ACTIVE" else 0)
+    totals = installment_totals(seeded_db, order_id=item.order_id)
+    assert totals["total_receivable"] == (0 if status == "CANCELLED" else total_receivable(item))
+    assert totals["total_paid"] == (0 if status == "CANCELLED" else item.paid_amount)
+    assert totals["total_remaining"] == remaining_receivable(item)

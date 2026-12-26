@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 import type { Installment, Schedule } from "@/shared/api/types/installments";
 import type { NormalizedError } from "@/shared/api/client";
 import { useKeyedAsyncAction } from "@/shared/hooks/useKeyedAsyncAction";
+import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 
 type ModalSelection =
@@ -26,6 +27,7 @@ export function useContractModalState(active: boolean) {
   });
   const [error, setError] = useState<NormalizedError | null>(null);
   // 重开同一目标也换会话，防止旧请求改写新表单。防重仍按操作和目标，跨会话生效。
+  const requestDraft = useIdempotencyDraft();
   const actionSession = useRequestSession(active && selection ? draft : null);
   const write = useKeyedAsyncAction("installment-action", JSON.stringify([selection?.action, selection?.target.id]));
 
@@ -43,7 +45,7 @@ export function useContractModalState(active: boolean) {
   };
 
   return {
-    forms, open, close, actionSession, write: { ...write, error, draft }, setError,
+    forms, open, close, actionSession, requestDraft, write: { ...write, error, draft }, setError,
     payTarget: selection?.action === "pay" ? selection.target : null,
     deliverTarget: selection?.action === "deliver" ? selection.target : null,
     recoverTarget: selection?.action === "recover" ? selection.target : null,

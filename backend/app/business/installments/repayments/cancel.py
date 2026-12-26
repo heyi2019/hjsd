@@ -69,7 +69,7 @@ def cancel_installment(
     from_order: bool = False,
 ) -> dict[str, Any]:
     """终止交付前分期并登记已收款的实际退款。"""
-    installment = lock_installment_for_write(
+    installment, _ = lock_installment_for_write(
         session, installment_id, user, expected_revision=expected_revision,
         reopen_actor=actor, from_order=from_order,
     )

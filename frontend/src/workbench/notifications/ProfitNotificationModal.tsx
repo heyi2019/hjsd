@@ -28,13 +28,14 @@ export function ProfitNotificationModal({ mobile, selected, summary, onClose, on
   const detail = result.id === selected.id ? result.detail : null;
   return (
     <>
-      <FeatureModal h5Sheet="adaptive" presentation="detail" open wrapClassName={mobile ? undefined : "desktop-notification-detail"} title={<OverlayTitle icon={<AccountBookOutlined />}>订单分润通知详情</OverlayTitle>} onCancel={onClose} footer={null} width={720} destroyOnHidden>
+      <FeatureModal h5Sheet="adaptive" presentation="detail" open centered={!mobile} wrapClassName={mobile ? undefined : "desktop-notification-detail profit-notice"} title={<OverlayTitle icon={<AccountBookOutlined />}>订单分润通知详情</OverlayTitle>} onCancel={onClose} footer={null} width={720} destroyOnHidden>
         {loading ? <div className="notifications-detail__loading"><Spin /></div> : !detail ? <div><Typography.Text type="warning">{result.error ? "订单详情暂时无法查看。" : summary?.allocation_block_reason ?? "订单详情暂时无法查看。"}</Typography.Text>{result.error && <Button type="link" onClick={() => setAttempt((n) => n + 1)}>重试</Button>}</div> : (
           <section className="notifications-detail" aria-label={`订单 ${detail.order_no}`}>
-            <Descriptions bordered size="small" column={mobile ? { xs: 1, sm: 2 } : 2}>
-              <Descriptions.Item label="订单号">{detail.order_no}</Descriptions.Item>
-              <Descriptions.Item label="可分配利润">{detail.allocation_unconfigured ? "未配置" : detail.needs_adjustment ? "待调整" : money(summary?.allocatable_profit)}</Descriptions.Item>
-              <Descriptions.Item label="可见人员分润合计">{detail.allocation_unconfigured ? "未配置" : detail.needs_adjustment ? "待调整" : money(detail.personnel_profit_base)}</Descriptions.Item>
+            <Descriptions bordered={!!mobile} size="small" column={mobile ? { xs: 1, sm: 2 } : 2}>
+              {mobile && <Descriptions.Item label="订单号">{detail.order_no}</Descriptions.Item>}
+              <Descriptions.Item className={mobile ? undefined : "profit-notice__amount"} label="可分配利润">{detail.allocation_unconfigured ? "未配置" : detail.needs_adjustment ? "待调整" : money(summary?.allocatable_profit)}</Descriptions.Item>
+              <Descriptions.Item className={mobile ? undefined : "profit-notice__amount"} label="可见人员分润合计">{detail.allocation_unconfigured ? "未配置" : detail.needs_adjustment ? "待调整" : money(detail.personnel_profit_base)}</Descriptions.Item>
+              {!mobile && <Descriptions.Item label="订单号">{detail.order_no}</Descriptions.Item>}
               <Descriptions.Item label="入库日期">{detail.inventory_date || "-"}</Descriptions.Item>
               <Descriptions.Item label="出库日期">{detail.outbound_date || "-"}</Descriptions.Item>
               {summary && <Descriptions.Item label="售出金额">{money(summary.sale_amount)}</Descriptions.Item>}

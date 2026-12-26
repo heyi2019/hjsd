@@ -1,3 +1,4 @@
+import "./ReportDetailModal.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5AnalysisTitle, H5AnalysisTotals, h5ReportCashflow } from "@h5/operations/reports/H5AnalysisDetail";
 import { RightOutlined } from "@ant-design/icons";
@@ -42,6 +43,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   const capital = "direction" in selection;
   const monthly = "metric" in selection;
   const mobile = useH5Viewport();
+  const studioExpense = !mobile && monthly && selection.metric === "studio_expense";
   const showPeriodSummary = mobile && monthly && amountLabel !== undefined;
   const showMonthlySummary = mobile && monthly && amountLabel === undefined && selection.metric !== "sold_cost";
   const expense = monthly && (selection.metric === "recognized_expense" || selection.metric === "studio_expense");
@@ -106,7 +108,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   const sources = !filterSources && sourceEntries.length > 0 && sourceEntries.map(([key, amount]) =>
     <span key={key}>{CASHFLOW_CATEGORY_LABEL[key] ?? key} <MoneyText value={amount} />{!showMonthlySummary && "　"}</span>);
   return <><BusinessActionModal h5Sheet="adaptive" open={!record || !can(permission)}
-    wrapClassName={showPeriodSummary ? `h5-report-detail${expense ? " h5-report-detail--expense" : studioIncome ? " h5-report-detail--studio-income" : ""}`
+    wrapClassName={studioExpense ? "studio-expense-detail" : showPeriodSummary ? `h5-report-detail${expense ? " h5-report-detail--expense" : studioIncome ? " h5-report-detail--studio-income" : ""}`
       : analysisKind ? `h5-analysis-detail h5-analysis-detail--${analysisLayout}` : undefined}
     title={showPeriodSummary ? <H5DetailTitle>{heading}</H5DetailTitle>
       : analysisKind ? <H5AnalysisTitle kind={analysisKind} title={separatePeriod ? heading : selection.title}
@@ -124,7 +126,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
         total={data.total} difference={differenceText}>{sources}</H5PeriodSummary> :
         showMonthlySummary ? <H5AnalysisTotals kind="monthly" amount={monthlyAmount} total={data.total}
           difference={differenceText} sources={sources} /> :
-        <p>{amountLabel ?? "月报金额"} <MoneyText value={monthlyAmount ?? "—"} />　明细合计 <MoneyText value={data.total} />{differenceText}</p>}
+        <p className={studioExpense ? "studio-expense-detail__totals" : undefined}>{amountLabel ?? "月报金额"} <MoneyText value={monthlyAmount ?? "—"} />　明细合计 <MoneyText value={data.total} />{differenceText}</p>}
       {filterSources ? <><Space wrap role="group" aria-label="按来源筛选"
         className={showMonthlySummary && sourceEntries.length > 2 ? "h5-monthly-filter-grid" : undefined}>
         <PermissionButton permission="cashflow.read" type={source === null ? "primary" : "default"} aria-pressed={source === null} onClick={() => chooseSource(null)}>全部来源</PermissionButton>
@@ -134,7 +136,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
       </Space>{source !== null && <p>当前来源合计 <MoneyText value={data.by_source[source] ?? "0.00"} /></p>}</> :
       !showPeriodSummary && !showMonthlySummary && sources}</div>}
     <DataTable<ReportDetailRow> h5HideSinglePage columns={columns} rows={rows} rowKey={row => row.number} pageSize={20}
-      pagination={filterSources ? { current: Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize))), pageSize, total: rows.length,
+      pagination={studioExpense && rows.length <= 20 ? false : filterSources ? { current: Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize))), pageSize, total: rows.length,
         showSizeChanger: true, onChange: (next, size) => { setPage(size === pageSize ? next : 1); setPageSize(size); } } : undefined}
       className="h5-paired-records" h5Summary={cycle ? ["number", "days", "trade_date", "day"] :
         monthly || capital ? ["number", "amount", "day", "source"] :

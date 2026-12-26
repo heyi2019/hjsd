@@ -214,3 +214,22 @@
     & .ant-tabs-ink-bar { background: var(--tech-cyan); }
   }
 }
+
+.dictionary-editor {
+  & .ant-tabs-nav-list { gap: var(--space-1); }
+  & .ant-tabs-tab {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+  }
+  & .ant-tabs-tab-active { background: color-mix(in srgb, var(--color-primary-text) 9%, transparent); }
+  & .ant-tabs-ink-bar { display: none; }
+  & .business-dictionary__editor {
+    gap: var(--space-4);
+    padding: var(--space-1) var(--space-3) var(--space-2) var(--space-1);
+  }
+  & .business-dictionary__editor-field {
+    grid-template-columns: minmax(0, min(198px, 32%)) minmax(0, 1fr);
+    column-gap: var(--space-4);
+  }
+}

@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { EditOutlined } from "@ant-design/icons";
@@ -21,6 +22,7 @@ interface Props {
 }
 
 export function OrderImportRowEditor({ index, row, values, choices, disabled, onApply }: Props) {
+  const compact = !useH5Viewport() && Object.keys(values).length <= 1;
   const label = typeof index === "number" ? "订单"
     : index.startsWith("cashflows:") ? "资金明细"
     : index.startsWith("rebates:") ? "返点明细"
@@ -40,7 +42,7 @@ export function OrderImportRowEditor({ index, row, values, choices, disabled, on
 
   return <>
     <PermissionButton permission="order.import.edit" type="link" size="small" disabled={disabled} onClick={() => { action.clearError(); setPatch({}); }}>{label === "订单" ? "编辑" : `编辑${label}`}</PermissionButton>
-    {patch && <FeatureModal h5Sheet="adaptive" presentation="editor" dirty={Object.keys(patch).length > 0} open rootClassName="settings-compact-dialog" title={<OverlayTitle icon={<EditOutlined />}>{`编辑${label} · 第 ${row.row} 行`}</OverlayTitle>} width={720}
+    {patch && <FeatureModal h5Sheet="adaptive" presentation="editor" dirty={Object.keys(patch).length > 0} open rootClassName="settings-compact-dialog" title={<OverlayTitle icon={<EditOutlined />}>{`编辑${label} · 第 ${row.row} 行`}</OverlayTitle>} centered={compact} width={compact ? 460 : 720}
       onCancel={() => { if (!action.isPending()) setPatch(null); }} okText="保存并重新预检" cancelText="取消"
       confirmLoading={action.pending} cancelButtonProps={{ disabled: action.pending }}
       closable={!action.pending} maskClosable={!action.pending} keyboard={!action.pending}

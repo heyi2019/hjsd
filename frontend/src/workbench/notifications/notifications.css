@@ -164,3 +164,28 @@
     &:is(:hover, :focus-visible) { --accent-grad: var(--tech-control-hover); }
   }
 }
+
+.stock-notice .stock-notice__message {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: color-mix(in srgb, var(--color-warning) 8%, transparent);
+  border-radius: var(--radius-control);
+  & strong {
+    color: var(--warning-ink);
+    font: 600 var(--fs-title-3)/1.3 var(--font-sans);
+  }
+}
+.stock-notice .muted { margin-bottom: 0; }
+.profit-notice .ant-descriptions {
+  background: color-mix(in srgb, var(--color-primary-text) 5%, transparent);
+  border-radius: var(--radius-control);
+  padding: var(--space-4);
+  & .ant-descriptions-item-container { align-items: center; }
+  & .ant-descriptions-item-content { font-variant-numeric: tabular-nums; }
+  & .profit-notice__amount .ant-descriptions-item-content {
+    font: 600 var(--fs-title-3)/1.4 var(--font-sans);
+    color: var(--color-primary-text);
+  }
+}
+.profit-notice .notifications-detail > h5 { margin-block: var(--space-4) var(--space-2); }

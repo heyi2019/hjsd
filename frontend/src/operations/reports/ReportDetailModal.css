@@ -1,0 +1,10 @@
+.desktop-form-dialog.studio-expense-detail {
+  & .ant-modal-title { font: var(--font-card-title); }
+  & .studio-expense-detail__totals {
+    margin: 0 0 var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--color-primary-text) 6%, transparent);
+    font-variant-numeric: tabular-nums;
+  }
+}

@@ -39,6 +39,9 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
   const expanded = !props.mobile || h5Open;
   const { ownerIsCurrent, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, preview: !expanded });
   const { can } = useSession();
+  const stockNotice = !props.mobile && selected?.notification_type === "INVENTORY_AGING";
+  const messageText = selected ? displayMessage(selected) : "";
+  const age = stockNotice && messageText.match(/已超过\s*\d+\s*天/);
   const contractNo = selected && ["INSTALLMENT_DUE", "INSTALLMENT_OVERDUE", "INSTALLMENT_FOLLOWUP", "INSTALLMENT_MISSED"].includes(selected.notification_type ?? "")
     ? selected.message.match(/合约\s+([^·\s]+)/)?.[1] : undefined;
   const pendingIds = useMemo(() => new Set(pendingDetails), [pendingDetails]);
@@ -100,9 +103,14 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
         onPartyNavigate={props.onPartyNavigate ? (path) => { setSelected(null); props.onPartyNavigate?.(path); } : undefined}
       />}
       {props.active !== false && ownerIsCurrent && selected && selected.notification_type !== "PROFIT_ALLOCATED" && <FeatureModal
-        h5Sheet="adaptive" presentation="detail" open wrapClassName={props.mobile ? undefined : "desktop-notification-detail"} title={<OverlayTitle icon={<BellOutlined />}>{selected.title}</OverlayTitle>} onCancel={() => setSelected(null)} footer={null}>
+        h5Sheet="adaptive" presentation={stockNotice ? "notice" : "detail"} open
+        centered={stockNotice} width={stockNotice ? 460 : undefined}
+        wrapClassName={props.mobile ? undefined : stockNotice ? "desktop-notification-detail stock-notice" : "desktop-notification-detail"} title={<OverlayTitle icon={<BellOutlined />}>{selected.title}</OverlayTitle>} onCancel={() => setSelected(null)} footer={null}>
         {!props.mobile && <div className="notification-meta">通知时间 {formatDateTimeMinute(selected.created_at)}</div>}
-        {displayMessage(selected)}
+        {age ? <div className="stock-notice__message">
+          <strong>{age[0]}</strong>
+          <div>{messageText.replace(age[0], "").trim()}</div>
+        </div> : messageText}
         {contractNo && can("installment.read") && props.onPartyNavigate && (
           <p><Typography.Link onClick={() => {
             setSelected(null);

@@ -6,7 +6,7 @@ import type { DesktopOrderDetailSummary } from "../../shared/order_detail/Deskto
 import type { OrderPartyLink } from "../../shared/order_detail/OrderDetail.shared";
 import { partyDetailPath } from "@/shared/lib/partyNavigation";
 import { ReferenceDataErrors } from "../../shared/order_detail/editing/ReferenceDataErrors";
-import { UnboundOrderDetail } from "../UnboundOrderDetail";
+import { UnboundOrderDetail } from "../../shared/order_detail/UnboundOrderDetail";
 import type { useLedgerInlineEdit } from "./useLedgerInlineEdit";
 import { OrderPartyLink as OrderPendingPartyLink } from "./OrderPartyLink";
 

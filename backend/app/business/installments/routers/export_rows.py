@@ -8,7 +8,7 @@ from app.domain.trade_models.order import Order
 from app.settings.lists.export_values import extra_field_value_labels, translate_details
 from app.shared.games.game_references import game_reference_labels
 from app.shared.scope import owner_scope_filter
-from .operation_access import without_mirrored_fields
+from ..queries.operation_access import without_mirrored_fields
 
 
 def related_orders(db, outputs, user):

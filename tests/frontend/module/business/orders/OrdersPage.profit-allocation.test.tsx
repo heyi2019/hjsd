@@ -114,7 +114,7 @@ vi.mock("rc-motion", async () => {
 function renderAllocationLink() {
   const view = (orderId?: number) => <OrdersPage initialTab="ledger" initialAllocationOrderId={orderId} />;
   const { rerender } = renderLight(view(order1.id), { user: "admin", syncDevUser: true });
-  return (orderId?: number) => rerender(view(orderId));
+  return (orderId?: number) => act(async () => { rerender(view(orderId)); });
 }
 
 describe("OrdersPage：订单分润", () => {
@@ -531,7 +531,7 @@ describe("OrdersPage：订单分润", () => {
     await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledTimes(1));
     fireEvent.keyDown(document, { key: "Escape" });
     expect(first).toBeVisible();
-    navigate(order2.id);
+    await navigate(order2.id);
     const second = await modalOf(/分润 · DG-2026-0002/);
     fireEvent.change(within(second).getAllByLabelText("金额")[0], { target: { value: "200.00" } });
     await act(async () => finishSave(profitAllocationResponse([])));
@@ -550,7 +550,7 @@ describe("OrdersPage：订单分润", () => {
     await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledTimes(1));
     fireEvent.keyDown(document, { key: "Escape" });
     expect(first).toBeVisible();
-    navigate(order2.id);
+    await navigate(order2.id);
     const second = await modalOf(/分润 · DG-2026-0002/);
     await act(async () => failSave(new Error("上一单保存失败")));
     expect(second).toBeVisible();
@@ -585,12 +585,12 @@ describe("OrdersPage：订单分润", () => {
     await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledTimes(1));
     try {
       expect(within(first).getAllByLabelText("金额")[0]).toBeDisabled();
-      navigate();
+      await navigate();
       await waitFor(() => expect(first).not.toBeVisible());
-      navigate(order1.id);
+      await navigate(order1.id);
       const reopened = await modalOf(/分润 · HS-2026-0001/);
       expect(within(reopened).getAllByLabelText("金额")[0]).toBeDisabled();
-      navigate(order2.id);
+      await navigate(order2.id);
       const second = await modalOf(/分润 · DG-2026-0002/);
       expect(within(second).getAllByLabelText("金额")[0]).toBeEnabled();
       await clickModalOk(second);

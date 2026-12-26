@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.business.orders.querying.filters import order_list_statement
 from app.business.inventory._common import INVENTORY_STATUSES
-from app.business.inventory.inventory import in_transit_cost_by_order_query
+from app.business.inventory.transit_cost import in_transit_cost_by_order_query
 from app.core.security import CurrentUser, PERM_CUSTOMER_READ
 from app.domain.parties import Customer, CustomerLead
 from app.domain.trade_models.account import Account

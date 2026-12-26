@@ -1,4 +1,4 @@
-import { readImageDataUrl } from "../../../shared/lib/readImageDataUrl";
+import { readImageDataUrl } from "@/shared/lib/readImageDataUrl";
 
 const videoTypes = new Map([["mp4", "video/mp4"], ["mov", "video/quicktime"], ["webm", "video/webm"]]);
 export const evidenceAccept = "image/*,video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm";

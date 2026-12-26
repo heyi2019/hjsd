@@ -7,7 +7,7 @@ import { normalizeError } from "../../../shared/api/client";
 import { validInstallmentPeriods } from "../../../shared/api/types/installments";
 import { compareMoney, sumMoney } from "../../../shared/lib/money";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
-import { resizeInstallmentSchedule } from "../forms/InstallmentScheduleFields";
+import { resizeInstallmentSchedule } from "./installmentSchedule";
 
 export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
   const session = useRequestSession(accountKey);

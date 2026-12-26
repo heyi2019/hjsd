@@ -112,7 +112,7 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
       testIdSuffix="installment-settle"
     >
       {!recovered && unpaid.length > 0 && (
-        <details key={settleTarget?.id}>
+        <details key={"periods-" + settleTarget?.id}>
           <summary>查看逐期收款明细</summary>
           <ul>{unpaid.map(row => <li key={row.period}>{periodLabel(row.period)} · <MoneyText yuan value={row.amount} /></li>)}</ul>
         </details>

@@ -431,6 +431,7 @@ FRONTEND_FILE_TO_FUNC: dict[str, str] = {
     "ProfitAllocation.test.ts":             "B10",
     "RecoveryFeeSection.test.tsx":         "B06",
     "findCancelable.test.ts":              "B06",
+    "installmentSchedule.test.ts":         "B08",
     "ThFeeSection.test.tsx":               "B07",
     "consignment-logic.test.ts":           "B07",
     "InstallmentsPanel.test.tsx":          "B08",

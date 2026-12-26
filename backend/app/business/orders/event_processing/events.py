@@ -14,8 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.business.profit_allocation.notifications import notify_seller_to_allocate
 from app.business.profit_allocation.rules import assign_sale_rule
-from app.business.shared.listing_state import check_unlisting_time, require_unlisted_inventory, validate_listing_stamp
-from app.business.shared.installment_sale_dates import validate_full_resale
+from app.business.shared.listing_state import require_unlisted_inventory
 from app.core.errors import PermissionDenied, Validation
 from app.core.security import (
     CurrentUser, PERM_INVENTORY_CANCEL, PERM_ORDER_CANCEL, PERM_ORDER_EVENT_POST, PERM_ORDER_SALE,
@@ -29,8 +28,9 @@ from app.shared.business_numbering import event_no as next_event_no
 from app.shared.orders.order_access import get_order
 from app.shared.orders.installment_customers import customer_snapshot
 
+from .event_dates import validate_listing_dates, validate_trade_dates
 from .delivery import post_delivery
-from .events_form import _build_event_form_context, _build_event_form_extra
+from .events_form import apply_historical_sale_fields, _build_event_form_context, _build_event_form_extra
 from .events_funding import post_event_cashflow, resolve_event_funding
 from .events_rules import _assert_event_allowed
 from .events_state import apply_event_state
@@ -140,16 +140,8 @@ def post_event(
         allow_unbound_import=historical_import and order.account_id is None,
     )
 
-    if event_type == EventType.BUY.value:
-        validate_inventory_dates(session, order, buy_on=occurred_on)
-    if inventory_refund and (offset is None or offset.event_type != EventType.BUY.value):
-        raise Validation("取消入库必须选择本订单的买入流水")
-    if event_type == EventType.SELL.value:
-        if not installment_sale:
-            validate_full_resale(session, order.id, occurred_on)
-        validate_inventory_dates(session, order, sale_on=occurred_on, installment_sale=installment_sale)
-    if offset is not None and occurred_on < offset.occurred_on:
-        raise Validation("退款日期不能早于原交易")
+    validate_trade_dates(session, order, event_type, occurred_on, offset,
+                         inventory_refund=inventory_refund, installment_sale=installment_sale)
     if event_type == EventType.DELIVER.value:
         return post_delivery(
             session,
@@ -199,21 +191,16 @@ def post_event(
         form_extra_context=field_context,
         actor=actor,
     )
-    validate_listing_stamp(operation_type, occurred_on, event_form_extra)
-    if operation_type == "UNLIST" and (listing_id := event_form_extra.get("consignment_event_id")) is not None:
-        listing = session.get(OrderEvent, listing_id)
-        if (listing is None or listing.order_id != order.id or not listing.is_posted
-                or (listing.form_extra or {}).get("operation_type") != "CONSIGNMENT"):
-            raise Validation("请选择本订单的上架记录")
-        check_unlisting_time(listing, occurred_on, event_form_extra)
+    validate_listing_dates(session, order, operation_type, occurred_on, event_form_extra)
     if finalize_sale_cancel:
         if offset is None or offset.event_type != EventType.SELL.value:
             raise Validation("售出取消必须关联售出事件")
         event_form_extra["sale_cancel_finalized"] = True
-    if historical_import and historical_cashflows_supplied and order.order_type == "DG" and event_type == "SELL" and amount is None:
-        event_form_extra["historical_sale_amount_missing"] = True
-    if historical_sale_at is not None:
-        event_form_extra["historical_sale_at"] = historical_sale_at.isoformat()
+    apply_historical_sale_fields(
+        event_form_extra, historical_sale_at=historical_sale_at,
+        missing_amount=(historical_import and historical_cashflows_supplied and order.order_type == "DG"
+                        and event_type == "SELL" and amount is None),
+    )
 
     event = OrderEvent(
         event_no=next_event_no(

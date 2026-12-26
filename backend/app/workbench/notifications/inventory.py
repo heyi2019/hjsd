@@ -48,7 +48,8 @@ def sync_inventory_notifications_for_user(db: Session, user: CurrentUser) -> int
     """为当前用户可见的超期库存生成提醒，未读或仍在已读间隔内时不重发。"""
     if not user.has(PERM_INVENTORY_READ):
         return 0
-    from app.business.inventory.inventory import inventory_aging_filter, inventory_ledger_query
+    from app.business.inventory.reminders import inventory_aging_filter
+    from app.business.inventory.stock_scope import inventory_ledger_query
     from app.shared.reminder_config import read_reminder_config
 
     # 与同用户同步/已读操作串行，同时允许通知插入时的外键 KEY SHARE，避免与编号锁死锁。

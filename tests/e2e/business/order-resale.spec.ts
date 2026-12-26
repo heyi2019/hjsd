@@ -560,9 +560,25 @@ async function verifyIndependentAction(page: Page, request: APIRequestContext, i
     return result.request().postDataJSON();
   };
   if (mode === "普通编辑") {
-    await openLedgerAction(page, order, mobile, "编辑");
-    await page.getByLabel("编辑账号备注", { exact: true }).fill(tag);
-    await submit(page.getByRole("button", { name: "保存修改", exact: true }), "/execution-edit");
+    // 让备注先于库存字段配置可编辑，验证慢响应时不会提交半就绪的表单。
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await page.route(url => url.pathname.endsWith("/order-form-fields")
+      && url.searchParams.get("order_type_code") === "INVEDIT", async route => {
+      await pending;
+      // 交回岗位登录处理器，让配置请求沿用当前员工凭据。
+      await route.fallback();
+    });
+    const save = page.getByRole("button", { name: "保存修改", exact: true });
+    try {
+      await openLedgerAction(page, order, mobile, "编辑");
+      await page.getByLabel("编辑账号备注", { exact: true }).fill(tag);
+      await expect(save).toBeDisabled();
+    } finally {
+      release();
+    }
+    await expect(save).toBeEnabled();
+    await submit(save, "/execution-edit");
     expect((await call(path + "/execution-detail")).account.note).toBe(tag);
   } else {
     const refund = mode === "独立退款";

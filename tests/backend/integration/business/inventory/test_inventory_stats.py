@@ -9,7 +9,8 @@ from integration.shared.deposit_test_data import deposit_counterparty
 from integration.shared.historical_reversal import historical_reversal
 
 from app.business.inventory.account_create import create_account
-from app.business.inventory.inventory import dashboard_inventory_summary, inventory_ledger
+from app.business.inventory.reminders import dashboard_inventory_summary
+from app.business.inventory.inventory import inventory_ledger
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.core.security import DEV_USERS

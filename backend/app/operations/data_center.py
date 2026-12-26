@@ -10,7 +10,7 @@ from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.finance.deposits.reads import deposit_held_total
 from app.business.orders.querying.query_summaries import order_status_counts
-from app.business.inventory.inventory import in_transit_cost_by_entry_date
+from app.business.inventory.transit_cost import in_transit_cost_by_entry_date
 
 from .reports.monthly_pnl import period_pnl
 from ._shared import _validate_date_range

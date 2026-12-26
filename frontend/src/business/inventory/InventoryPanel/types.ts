@@ -1,3 +1,4 @@
+import { inventoryTypeOfOrder } from "../../shared/inventory/inventory-logic";
 import type { Account } from "../../../shared/api/types/accounts";
 import type { Order } from "../../../shared/api/types/orders";
 
@@ -9,10 +10,6 @@ export type InventoryOrderRow = Order & {
 
 export function inventoryRowKey(orderId: number, accountId: number): string {
   return `${orderId}:${accountId}`;
-}
-
-export function inventoryTypeOfOrder(order: Pick<Order, "business_type">, account?: Pick<Account, "inventory_type"> | null) {
-  return account?.inventory_type ?? order.business_type ?? null;
 }
 
 export function mergeInventoryAccount(row: Order, account: Account): InventoryOrderRow {

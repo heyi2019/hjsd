@@ -370,7 +370,7 @@ def test_deposit_reminders_use_outstanding_balance_and_current_pool_access(seede
 
 
 def test_unset_inventory_reminder_does_not_generate_alerts(seeded_db):
-    from app.business.inventory.inventory import dashboard_inventory_summary
+    from app.business.inventory.reminders import dashboard_inventory_summary
     from app.domain.options import OptionSet
     from app.shared.options.fixed_option_codes import REMINDER_CODE
     from app.workbench.notifications.inventory import sync_inventory_notifications_for_user
@@ -392,7 +392,7 @@ def test_unset_inventory_reminder_does_not_generate_alerts(seeded_db):
 
 
 def test_inventory_type_days_and_repeat_after_read(seeded_db, monkeypatch):
-    from app.business.inventory.inventory import dashboard_inventory_summary
+    from app.business.inventory.reminders import dashboard_inventory_summary
     from app.domain.options import OptionSet
     from app.shared.options.fixed_option_codes import REMINDER_CODE
     from app.shared.reminder_config import read_reminder_config

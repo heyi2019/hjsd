@@ -1,4 +1,5 @@
-import { useBusinessSearch } from "@/business/shared/businessSearch";
+import { useContractFilters } from "./contracts/useContractFilters";
+import { recoveryPresentation } from "./contracts/RecoveryNotice";
 import { SearchInput } from "@/shared/ui/SearchInput";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
@@ -9,16 +10,15 @@ import { columnKey } from "../../shared/lib/listColumns";
 import { ContractMetricArt } from "./ContractMetricArt";
 import { ContractDetails } from "./contracts/ContractDetails";
 import { ContractProgress } from "./contracts/ContractProgress";
-import { H5Contracts, H5RecoveryOrderLink } from "@h5/business/installments/H5Contracts";
+import { H5Contracts } from "@h5/business/installments/H5Contracts";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "./InstallmentsPanel.css";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
-import { Alert, Button, Dropdown, Space, Typography } from "antd";
+import { Button, Dropdown, Space, Typography } from "antd";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
-import { useEffect, useMemo, useState } from "react";
-import type { Dayjs } from "dayjs";
+import { useMemo, useState } from "react";
 import type { Installment } from "../../shared/api/types/installments";
 import { INSTALLMENT_STATUS_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
@@ -40,41 +40,11 @@ function ContractTable({
   initialStatus?: string;
 }) {
   const mobile = useH5Viewport();
-  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
   const [detailContractId, setDetailContractId] = useState<number | null>(null);
-  const { keyword, setKeyword, shared, exactContract } = useBusinessSearch();
-  const instNo = exactContract ? keyword : undefined;
-  const [searchText, setSearchText] = useState(keyword);
-  useEffect(() => {
-    if (shared) setSearchText(keyword);
-  }, [keyword, shared]);
-  const [status, setStatus] = useState(initialStatus);
-  const [appliedStatus, setAppliedStatus] = useState(initialStatus);
-  const [appliedInstNo, setAppliedInstNo] = useState(instNo);
-  useEffect(() => {
-    setStatus(initialStatus);
-    if (initialStatus !== undefined) {
-      setDateRange(null);
-      if (!shared) {
-        setSearchText("");
-        setKeyword("");
-      }
-    }
-    setAppliedStatus(initialStatus);
-    setAppliedInstNo(instNo);
-  }, [initialStatus, instNo]);
-  const controller = useContractTableController({
-    // 消息深链使用 filters=all 和合约号，兼容历史提号、代挂合约。
-    contractType: initialStatus === "" && keyword ? undefined : contractType,
-    reloadKey,
-    // 工作台切入逾期合约时，等入口状态与日期同时就绪再查列表和合计。
-    active: active && appliedStatus === initialStatus && appliedInstNo === instNo,
-    status,
-    keyword: exactContract ? undefined : keyword,
-    instNo,
-    dateRange: dateRange ? [dateRange[0].format("YYYY-MM-DD"), dateRange[1].format("YYYY-MM-DD")] : null,
-  });
+  const { query, dateRange, setDateRange, status, setStatus, keyword, setKeyword, searchText, setSearchText, clearFilters } =
+    useContractFilters(initialStatus, contractType, active);
+  const controller = useContractTableController({ ...query, reloadKey });
   const {
     can,
     columns,
@@ -107,15 +77,7 @@ function ContractTable({
     reloadEmployees,
   } = controller;
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
-  const recoveryOrderLink = (orderId?: number | null) => {
-    if (!orderId || !Number.isSafeInteger(orderId) || orderId < 1 || !can("order.read")) return null;
-    return mobile ? <H5RecoveryOrderLink orderId={orderId} /> :
-      <PermissionButton permission="order.read" type="link" onClick={() => setDetailOrderId(orderId)}>查看新库存订单</PermissionButton>;
-  };
-  const receipt = controller.recoveryReceipt;
-  const recoveryNotice = receipt && can("order.read") ? { contractId: receipt.contractId, content:
-    <Alert key={receipt.orderId} type="success" message={`${receipt.contractNo} 已回收并结案`} action={recoveryOrderLink(receipt.orderId)}
-      closable onClose={() => controller.setRecoveryReceipt(null)} /> } : null;
+  const { recoveryNotice, recoveryOrderLink } = recoveryPresentation(controller, mobile, setDetailOrderId);
   const showContractNo = columns.some(column => !column.hidden && columnKey(column) === "inst_no");
   const renderDetails = (row: Installment) => (
     <ContractDetails row={row} mobile={mobile} controller={controller} showContractNo={showContractNo}
@@ -192,7 +154,7 @@ function ContractTable({
       ]}
     />;
   const emptyText = status || dateRange || keyword ? <FilteredListEmpty
-      shortHint={mobile} subject="分期合约" clearLabel="清空分期筛选条件" onClear={() => { setStatus(undefined); setDateRange(null); setSearchText(""); setKeyword(""); setPage(1); }} /> : "暂无分期合约";
+      shortHint={mobile} subject="分期合约" clearLabel="清空分期筛选条件" onClear={() => { clearFilters(); setPage(1); }} /> : "暂无分期合约";
   const detail = !mobile && detailContractId !== null ? rows.find(row => row.id === detailContractId) : undefined;
   const detailPay = detail && contractActions(detail).find(action => action.key === "pay");
   const table = mobile ? <H5Contracts recoveryNotice={recoveryNotice} emptyText={emptyText} rows={rows} columns={columns} showProgress={showProgress} contractActions={contractActions} loading={loading} error={Boolean(listError)}
@@ -267,4 +229,3 @@ function ContractTable({
 export function InstallmentsPanel({ refreshKey = 0, initialStatus, active = true }: { refreshKey?: number; initialStatus?: string; active?: boolean }) {
   return <ContractTable contractType="STOCK_SALE" reloadKey={refreshKey} initialStatus={initialStatus === "PENDING" ? "ACTIVE" : initialStatus} active={active} />;
 }
-

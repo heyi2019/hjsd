@@ -12,7 +12,7 @@ import type { InventoryController } from "./useInventoryController";
 import { inventoryRowKey, type InventoryOrderRow } from "./types";
 import { InventoryToolbar } from "./InventoryToolbar";
 import { InventoryMetricArt } from "./InventoryMetricArt";
-import { visibleInventoryIdentifiers } from "./inventoryIdentifiers";
+import { visibleInventoryIdentifiers } from "@/business/shared/inventory/inventoryIdentifiers";
 import { DesktopLedger } from "../../shared/DesktopLedger";
 import { visibleColumnKeys } from "@/shared/lib/listColumns";
 import "./InventoryLedger.css";

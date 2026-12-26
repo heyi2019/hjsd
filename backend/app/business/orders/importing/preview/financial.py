@@ -17,6 +17,7 @@ from app.business.orders.importing.parsing.event_amounts import parse_event_valu
 from app.business.orders.importing.parsing.event_funding import event_cashflow_totals
 from app.business.orders.importing.parsing.event_codes import EVENT_CODES
 from app.business.orders.importing.parsing.parser import ImportTable
+from ..parsing.rebate_values import parse_rebate_identity, parse_rebate_receipt
 from .details import SECTION_LABELS
 
 
@@ -71,20 +72,31 @@ def validate_financial_details(
                 old_column, current_column = CSV_DETAIL_FIELDS[name]
                 if item.get(old_column, "").strip():
                     detail_errors.append({"sheet": sheet, "row": row_number, "message": f"{old_column}不是此表的字段，请使用{current_column}"})
-            date_column = {"events": "动作时间", "cashflows": "时间", "rebates": "收到日期"}[name]
-            raw_date = item.get(date_column, "").strip()
+            if name == "rebates":
+                try:
+                    _, _, status = parse_rebate_identity(item, sheet, row_number)
+                    if status == "REVERSED":
+                        raise Validation("冲销已下线，请先移除已撤销返点及其关联流水")
+                except Validation as exc:
+                    detail_errors.append({"sheet": sheet, "row": row_number, "message": exc.message})
+                # 同一行的标识异常不能遮住日期和时间错误。
+                try:
+                    parse_rebate_receipt(item, sheet, row_number)
+                except Validation as exc:
+                    detail_errors.append({"sheet": sheet, "row": row_number, "message": exc.message})
+                continue
+            date_column = "动作时间" if name == "events" else "时间"
             parsed_date = None
             try:
-                parsed_date = parse_date_only(raw_date)
+                parsed_date = parse_date_only(item.get(date_column, ""))
             except ValueError:
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": f"{date_column}须填写有效日期，不能包含时间"})
             else:
-                time_column = {"cashflows": "创建时间", "rebates": "返点时间"}.get(name)
-                if time_column:
+                if name == "cashflows":
                     try:
-                        parse_optional_local_time(item.get(time_column, ""), parsed_date)
+                        parse_optional_local_time(item.get("创建时间", ""), parsed_date)
                     except ValueError:
-                        detail_errors.append({"sheet": sheet, "row": row_number, "message": f"{time_column}须与业务日期一致且不能包含时区"})
+                        detail_errors.append({"sheet": sheet, "row": row_number, "message": "创建时间须与业务日期一致且不能包含时区"})
             if name == "events" and item.get("动作", "").strip().upper() not in EVENT_CODES:
                 detail_errors.append({"sheet": sheet, "row": row_number, "message": "该操作类型须与对应来源凭证一起处理"})
             if name == "events":

@@ -1,6 +1,6 @@
 """订单事件表单及售出快照。"""
 from collections.abc import Mapping
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -148,3 +148,13 @@ def _build_event_form_extra(
         if snapshots:
             event_form_extra["consignment_platform_labels"] = snapshots
     return event_form_extra
+
+
+def apply_historical_sale_fields(
+    event_form_extra: dict, *, missing_amount: bool, historical_sale_at: datetime | None,
+) -> None:
+    """历史代挂缺失的售出额不可用佣金替代。"""
+    if missing_amount:
+        event_form_extra["historical_sale_amount_missing"] = True
+    if historical_sale_at is not None:
+        event_form_extra["historical_sale_at"] = historical_sale_at.isoformat()

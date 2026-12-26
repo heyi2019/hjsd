@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { INVENTORY_AGE_COLOR } from "@/business/shared/inventory/inventory-logic";
-import { inventoryTypeOfOrder } from "@/business/inventory/InventoryPanel/types";
+import { inventoryTypeOfOrder } from "@/business/shared/inventory/inventory-logic";
 import { applyOffsetEventSelection } from "@/business/shared/cancellation/InventoryCancellationDialog";
 
 describe("库存纯逻辑", () => {

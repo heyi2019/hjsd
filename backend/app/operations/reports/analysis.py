@@ -6,7 +6,7 @@ from typing import Literal
 
 from sqlalchemy import select
 
-from app.business.inventory.inventory import report_stock_order_ids, in_transit_cost_by_order_query
+from app.business.inventory.transit_cost import report_stock_order_ids, in_transit_cost_by_order_query
 from app.core.money import to_money
 from app.domain.foundation import OrderTypeDef
 from app.domain.parties import Customer, OrderCustomerRole

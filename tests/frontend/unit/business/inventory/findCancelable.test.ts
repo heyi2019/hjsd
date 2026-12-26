@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { buildInventoryRefund } from "@/business/shared/cancellation/inventoryRefund";
 import { describe, expect, it } from "vitest";
 import { findCancelableBuy } from "@/business/inventory/InventoryPanel/helpers";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
@@ -68,5 +69,15 @@ describe("查找可冲销买入", () => {
       { is_posted: true, id: 2, event_type: "SELL", cancellable_amount: "100.00", portion: 1 },
     ] }]);
     expect(findCancelableBuy(d)).toBeNull();
+  });
+});
+
+it("取消入库按所选日期提交，零退款不夹带账户、凭证和原交易", () => {
+  const form = { amount: "0.00", reason: " 更正 ", pool_id: 2, proof_images: ["proof"] };
+  const at = "2026-11-03T14:05";
+  const zero = buildInventoryRefund(form, at, 7);
+  expect(zero).toStrictEqual({ amount: "0.00", reason: "更正", occurred_on: "2026-11-03", unlisted_at: at });
+  expect(buildInventoryRefund({ ...form, amount: "0.01" }, at, 7)).toEqual({
+    ...zero, amount: "0.01", pool_id: 2, proof_images: ["proof"], offset_event_id: 7,
   });
 });

@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 
 from app.business.collaboration import create_rebate, update_rebate
 from app.core.errors import PermissionDenied, Validation
-from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
@@ -17,14 +16,11 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.shared.orders.rebate_links import active_rebate_filter
 
-from app.business.orders.importing.parsing.date_values import parse_date_only, parse_optional_local_time
+from app.business.orders.importing.parsing.rebate_values import parse_rebate_identity, parse_rebate_receipt
 from app.business.orders.importing.parsing.parser import ImportTable
 from app.business.orders.importing.parsing.detail_records import detail_records
 from app.business.orders.importing.references.operator_reference import resolve_operators
 from app.business.orders.importing.references.reference_codes import resolve_pool_code
-
-_TYPE = {"BUY": "BUY", "SELL": "SELL", "买号返点": "BUY", "卖号返点": "SELL"}
-_STATUS = {"": "ACTIVE", "ACTIVE": "ACTIVE", "有效": "ACTIVE", "REVERSED": "REVERSED", "已撤销": "REVERSED"}
 
 
 def import_rebates(
@@ -79,21 +75,10 @@ def import_rebates(
         order = orders.get(order_no)
         if order is None:
             raise Validation("返点的订单不存在或未导入", details={"sheet": sheet, "row": row_number})
-        number = row.get("返点单号", "").strip().upper()
-        prefix = f"{order_no}-RB"
-        suffix = number[len(prefix):] if number.startswith(prefix) else ""
-        # 与 r"^<order_no>-RB\d{2,}$" 等价，避免逐行构造正则（isdecimal 与 \d 均匹配 Unicode 十进制数字）。
-        if len(suffix) < 2 or not suffix.isdecimal():
-            raise Validation("返点单号须与订单号对应", details={"sheet": sheet, "row": row_number})
+        number, rebate_type, status = parse_rebate_identity(row, sheet, row_number)
         if number in seen:
             raise Validation("文件中返点单号重复", details={"sheet": sheet, "row": row_number})
         seen.add(number)
-        rebate_type = _TYPE.get(row.get("返点类型", "").strip().upper())
-        if rebate_type is None:
-            raise Validation("返点类型须为买号返点或卖号返点", details={"sheet": sheet, "row": row_number})
-        status = _STATUS.get(row.get("返点状态", "").strip().upper())
-        if status is None:
-            raise Validation("返点状态无效", details={"sheet": sheet, "row": row_number})
         if status == "REVERSED":
             event_info = source_events.get(number)
             if not include_events or not include_cashflows or event_info is None:
@@ -105,14 +90,7 @@ def import_rebates(
             if len(flows) != 1 or len(reversals) != 1:
                 raise Validation("已撤销返点缺少唯一的原收入及冲销流水", details={"sheet": sheet, "row": row_number})
             raise Validation("冲销已下线，请先移除已撤销返点及其关联流水", details={"sheet": sheet, "row": row_number})
-        try:
-            amount = to_money(row.get("返点金额", ""))
-            raw_date = row.get("收到日期", "").strip()
-            collected = parse_date_only(raw_date)
-            raw_time = row.get("返点时间", "").strip()
-            collected_at = parse_optional_local_time(raw_time, collected)
-        except ValueError as exc:
-            raise Validation("返点金额或收到日期无效", details={"sheet": sheet, "row": row_number}) from exc
+        amount, collected, collected_at = parse_rebate_receipt(row, sheet, row_number)
         code = row.get("资金账户编码", "").strip()
         if code not in pools_by_code:
             pools_by_code[code] = resolve_pool_code(session, code)

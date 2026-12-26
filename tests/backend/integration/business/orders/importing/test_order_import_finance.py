@@ -1725,3 +1725,35 @@ def test_import_listing_dates_match_business_day(seeded_client, seeded_db, heade
         else:
             assert result.status_code == 422 and "业务日期" in result.text
         assert seeded_db.scalar(select(Order.id).where(Order.order_no == "DG0970")) is None
+
+
+@pytest.mark.parametrize(("column", "bad", "expected"), [
+    ("返点单号", "DG0986-RB01", "返点单号"),
+    ("返点类型", "押金", "返点类型"),
+    ("返点状态", "错误", "返点状态"),
+    ("返点金额", "错误", "金额"),
+    ("收到日期", "2026-11-17 09:00", "收到日期须填写有效日期"),
+    ("返点时间", "2026-11-18T10:00", "返点时间须与业务日期一致"),
+    ("返点状态", "已撤销", "冲销已下线"),
+])
+def test_preview_rejects_invalid_rebate_fields_before_writing(seeded_client, headers, column, bad, expected):
+    """返点预检需在落库前定位单号、类型、状态、金额和时间错误的表格行。"""
+    book = Workbook()
+    main = book.active
+    main.title = "主订单信息"
+    main.append(["订单号", "业务类型"])
+    main.append(["DG0987", "代挂"])
+    detail = book.create_sheet("返点明细")
+    row = {"订单号": "DG0987", "返点单号": "DG0987-RB01", "返点类型": "卖号返点",
+           "返点状态": "有效", "收到日期": "2026-11-17", "返点金额": "5.00"}
+    row[column] = bad
+    detail.append(list(row))
+    detail.append(list(row.values()))
+    output = BytesIO()
+    book.save(output)
+    response = seeded_client.post("/api/order-imports/preview", headers=headers,
+                                  data={"existing": "skip", "sections": "rebates"},
+                                  files={"file": ("订单.xlsx", output.getvalue())})
+    assert response.status_code == 200, response.text
+    errors = response.json()["detail_errors"]
+    assert any(error.get("row") == 2 and expected in error["message"] for error in errors), errors

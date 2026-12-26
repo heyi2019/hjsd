@@ -10,7 +10,7 @@ import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { today } from "../../../shared/lib/format";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { sumMoney } from "../../../shared/lib/money";
-import { serializeInstallmentSchedule } from "../forms/InstallmentScheduleFields";
+import { serializeInstallmentSchedule } from "./installmentSchedule";
 import type { SaleCustomerInput } from "../../../shared/api/orders-api/orders";
 
 interface CollectPaymentInput {

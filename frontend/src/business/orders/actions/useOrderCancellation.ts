@@ -1,4 +1,5 @@
 import { latestPostedEvent } from "@/business/shared/cancellation/cancellationEvents";
+import { buildInventoryRefund } from "../../shared/cancellation/inventoryRefund";
 import { proofImagesPayload } from "@/shared/lib/proofImages";
 import { activeEmployeeList, activePoolList } from "@/shared/lib/referenceOptions";
 import { Form } from "antd";
@@ -190,15 +191,10 @@ export function useOrderCancellation(params: {
             const operatorUserIds = await resolveCancellationOperators(values.operator_user_ids, cancelEmployees, currentOperator, currentUser);
             if (!actionRequest.isCurrent(session)) return;
             const draft = idempotency.get(session);
+            const unlistedAt = values.cancelled_on + "T" + dayjs(draft.startedAt).format("HH:mm");
             await ordersApi.inventoryOffsale(order.id, {
-              amount,
-              ...(Number(amount) > 0 ? proofImagesPayload(values) : {}),
-              occurred_on: values.cancelled_on,
-              unlisted_at: `${values.cancelled_on}T${dayjs(draft.startedAt).format("HH:mm")}`,
-              ...(Number(amount) > 0 ? { pool_id: Number(values.pool_id), offset_event_id: selected?.event.id } : {}),
+              ...buildInventoryRefund({ ...values, amount }, unlistedAt, selected?.event.id),
               operator_user_ids: operatorUserIds,
-              reason: values.reason.trim(),
-              form_extra: formExtra,
             }, draft.key);
             success("交易已取消，账号已退出库存");
             complete();

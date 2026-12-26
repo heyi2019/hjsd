@@ -108,7 +108,7 @@ class TestInstallmentsApi:
             BusinessOperationOperator.operation_key == "CANCEL"))
         assert operation.occurred_at.date() == TODAY
         url = base + "/operation-operators/CANCEL"
-        from app.business.installments.routers.schedules_router import update_installment_operation_operators
+        from app.business.installments.routers.operation_operators_router import update_installment_operation_operators
         from app.core.errors import PermissionDenied
         from app.business.installments.operation_schema import OperationOperatorsUpdateIn
         import pytest

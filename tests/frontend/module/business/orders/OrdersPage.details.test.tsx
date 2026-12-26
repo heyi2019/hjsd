@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { OrdersPage } from "@/business/OrdersPage";
-import { UnboundOrderDetail } from "@/business/orders/UnboundOrderDetail";
+import { UnboundOrderDetail } from "@/business/shared/order_detail/UnboundOrderDetail";
 
 import { installmentsApi } from "@/shared/api/installments.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";

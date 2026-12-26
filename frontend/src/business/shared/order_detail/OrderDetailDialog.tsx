@@ -16,7 +16,7 @@ import type { EmployeeOption } from "../../../shared/api/types/org";
 import type { Order } from "../../../shared/api/types/orders";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { UnboundOrderDetail } from "../../orders/UnboundOrderDetail";
+import { UnboundOrderDetail } from "./UnboundOrderDetail";
 import { ErrorBanner } from "../../../shared/ui";
 
 export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged }: { orderId: number; onClose: () => void; onPartyNavigate?: (path: string) => void; onChanged?: () => void }) {

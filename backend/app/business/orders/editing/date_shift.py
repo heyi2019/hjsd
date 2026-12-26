@@ -5,19 +5,17 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from app.business.shared.installment_operation_keys import operation_action, payment_key
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.business.shared.order_detail.funding_access import can_change_funding
 from app.core.errors import Conflict, PermissionDenied
 from app.core.security import CurrentUser
-from app.domain.foundation import BusinessOperationOperator, Pool
+from app.domain.foundation import Pool
 from app.shared.orders.order_sale import latest_sale_event
-from app.business.shared.recovered_sale import reconcile_resale
-from .recovery_dates import shift_recovery_entry, shift_source_recovery
+from .linked_dates import shift_deposits, shift_installments, shift_operations, shift_rebates
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
-from app.domain.trade_models.deposit_rebate import Deposit, RebateRecord
-from app.domain.trade_models.installment import Installment, InstallmentDisposition, InstallmentSchedule
+from app.domain.trade_models.deposit_rebate import Deposit
+from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
 
 
@@ -93,51 +91,11 @@ def shift_accounting_dates(
     for flow in flows:
         flow.occurred_on = flow.occurred_on + shift
         flow.updated_by = actor
-    for deposit in deposits:
-        for field in ("paid_on", "expected_release_on", "released_on", "lost_on"):
-            value = getattr(deposit, field)
-            if value is not None:
-                setattr(deposit, field, value + shift)
-        deposit.updated_by = actor
-
+    shift_deposits(deposits, shift, actor)
     if contracts or deposits:
-        _shift_operations(session, contracts, deposits, flows, shift, actor)
-    for contract in contracts:
-        if contract.delivered_on is not None:
-            contract.delivered_on += shift
-            contract.updated_by = actor
-    if contracts:
-        schedules = session.scalars(select(InstallmentSchedule).where(
-            InstallmentSchedule.installment_id.in_([contract.id for contract in contracts]),
-            InstallmentSchedule.received_on.is_not(None),
-        ).with_for_update().execution_options(populate_existing=True)).all()
-        for schedule in schedules:
-            schedule.received_on += shift
-
-    # #6 分期坏账按回收处置日（InstallmentDisposition.occurred_on）归期；
-    # 只平移事件与流水会让坏账留在旧月份，跨期口径撕裂。
-    dispositions = session.scalars(
-        select(InstallmentDisposition)
-        .join(Installment, Installment.id == InstallmentDisposition.installment_id)
-        .where(Installment.order_id == order.id, InstallmentDisposition.action == "RECOVER")
-    ).all()
-    for disposition in dispositions:
-        if disposition.occurred_on is not None:
-            shift_recovery_entry(session, disposition, disposition.occurred_on + shift, actor, user)
-    recovered_buy = next((e for e in events if e.source_type == "INSTALLMENT_RECOVERY" and e.is_posted), None)
-    if recovered_buy is not None:
-        shift_source_recovery(session, order, recovered_buy.occurred_on, actor, user)
-        session.flush()
-        reconcile_resale(session, order, actor)
-
-    # 同步登记日期与上方已平移的返点事件、收入流水，保持三者归期一致。
-    rebates = session.scalars(
-        select(RebateRecord).where(RebateRecord.source_order_id == order.id)
-    ).all()
-    for rebate in rebates:
-        if rebate.collected_on is not None:
-            rebate.collected_on = rebate.collected_on + shift
-            rebate.updated_by = actor
+        shift_operations(session, contracts, deposits, flows, shift, actor)
+    shifted_bad_debts = shift_installments(session, order, contracts, events, shift, actor, user)
+    shifted_rebates = shift_rebates(session, order, shift, actor)
 
     # 买入日与入库时间跟随本单最后一次有效买入，保留相对成交日的偏移。
     # 只在「本单确有已过账 BUY 事件」时同步：同一账号的 SELL 单平移不应改动买入日期。
@@ -163,37 +121,6 @@ def shift_accounting_dates(
         "shifted_events": len(events),
         "shifted_cashflows": len(flows),
         "shifted_deposits": len(deposits),
-        "shifted_bad_debts": len(dispositions),
-        "shifted_rebates": len(rebates),
+        "shifted_bad_debts": shifted_bad_debts,
+        "shifted_rebates": shifted_rebates,
     }
-
-
-def _shift_operations(session: Session, contracts: list[Installment], deposits: list[Deposit],
-                      flows: list[Cashflow], shift: timedelta, actor: str) -> None:
-    """有流水的动作取已平移的业务日。保留原登记时分，展期、减免审计时间不变。"""
-    numbers = {item.inst_no for item in contracts}
-    deposit_ids = {str(item.id) for item in deposits}
-    rows = session.scalars(select(BusinessOperationOperator).where(
-        ((BusinessOperationOperator.entity_type == "installment") & BusinessOperationOperator.entity_id.in_(numbers))
-        | ((BusinessOperationOperator.entity_type == "deposit") & BusinessOperationOperator.entity_id.in_(deposit_ids))
-    ).with_for_update()).all()
-    payments = {}
-    days = {}
-    for flow in flows:
-        if flow.source_type == "INSTALLMENT":
-            if flow.category == "INSTALLMENT_PAYMENT":
-                payments[flow.source_id, flow.flow_no] = flow.occurred_on
-            elif flow.category == "REFUND":
-                days["installment", flow.source_id, "CANCEL"] = flow.occurred_on
-        elif flow.source_type == "DEPOSIT":
-            key = {"DEPOSIT_HOLD": "CREATE", "DEPOSIT_RELEASE": "RELEASE", "DEPOSIT_CANCEL": "CANCEL"}.get(flow.category, "LOSS")
-            days["deposit", flow.source_id, key] = flow.occurred_on
-    for row in rows:
-        action = operation_action(row.operation_key)
-        if action not in {"CREATE", "PAY", "CANCEL", "RELEASE", "LOSS", "DELIVER", "RECOVER", "SETTLE", "CONFIRM_RECOVERY"}:
-            continue
-        day = days.get((row.entity_type, row.entity_id, action))
-        if action == "PAY" and (flow_no := payment_key(row.operation_key).flow_no):
-            day = payments.get((row.entity_id, flow_no))
-        row.occurred_at = business_timestamp(day, row.occurred_at) if day else row.occurred_at + shift
-        row.updated_by = actor

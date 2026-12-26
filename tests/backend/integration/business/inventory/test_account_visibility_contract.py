@@ -10,7 +10,7 @@ from app.core.security import CurrentUser
 from app.core.tokens import build_access_token
 from app.domain.foundation import Pool
 from app.domain.trade_models.account import Account
-from app.business.inventory.inventory import inventory_ledger_query
+from app.business.inventory.stock_scope import inventory_ledger_query
 from app.business.inventory.visibility import account_visibility_filter
 from app.business.inventory.account_create import create_account
 from app.business.orders.creation.create import create_order

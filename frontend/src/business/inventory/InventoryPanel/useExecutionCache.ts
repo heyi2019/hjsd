@@ -1,3 +1,4 @@
+import { useDetailRequests } from "../../shared/order_detail/useDetailRequests";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
@@ -27,15 +28,16 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
 }) {
   const [executionDetails, setExecutionDetails] = useState<Record<number, AccountExecutionDetail>>({});
   const [executionLoading, setExecutionLoading] = useState<Record<number, boolean>>({});
-  const [orderExecutionDetails, setOrderExecutionDetails] = useState<Record<number, AccountExecutionDetail>>({});
-  const [orderExecutionLoading, setOrderExecutionLoading] = useState<Record<number, boolean>>({});
+  const {
+    details: orderExecutionDetails, setDetails: setOrderExecutionDetails,
+    loading: orderExecutionLoading, setLoading: setOrderExecutionLoading,
+    versions: orderVersions, orderAccountIds, clearLoading, forget, applySaved, clearAccount,
+  } = useDetailRequests();
   const { expandedOrderIds, expandTo, removeExpandedAccount } = useInventoryExpansion();
-  const orderVersions = useKeyedLatestRequest<number>();
   const accountVersions = useKeyedLatestRequest<number>();
   const accountLoadingTokens = useRef<Record<number, symbol>>({});
   const orderLoadingTokens = useRef<Record<number, symbol>>({});
   const accountLoadingByOrder = useRef<Record<number, number>>({});
-  const orderAccountIds = useRef<Record<number, number>>({});
   const recency = useRef(new Set<number>());
   function touchAccount(id: number) {
     recency.current.delete(id);
@@ -64,8 +66,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
     for (const [orderId, accountId] of Object.entries(orderAccountIds.current)) {
       if (!evicted.has(accountId)) continue;
       const id = Number(orderId);
-      delete orderAccountIds.current[id];
-      orderVersions.forget(id);
+      forget(id);
     }
     setExecutionDetails(current => Object.fromEntries(Object.entries(current).filter(([id]) => !evicted.has(Number(id)))));
     setOrderExecutionDetails(current => Object.fromEntries(Object.entries(current).filter(([, detail]) => !evicted.has(detail.account.id))));
@@ -80,7 +81,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
     }
     if (orderLoadingTokens.current[orderId]) {
       delete orderLoadingTokens.current[orderId];
-      setOrderExecutionLoading(current => withoutLoading(current, orderId));
+      clearLoading(orderId);
     }
     return orderVersions.start(orderId);
   };
@@ -141,7 +142,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
     } finally {
       if (orderLoadingTokens.current[orderId] === token) {
         delete orderLoadingTokens.current[orderId];
-        setOrderExecutionLoading(current => withoutLoading(current, orderId));
+        clearLoading(orderId);
       }
     }
   }
@@ -176,7 +177,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
       } finally {
         if (orderLoadingTokens.current[orderId] === token) {
           delete orderLoadingTokens.current[orderId];
-          setOrderExecutionLoading(current => withoutLoading(current, orderId));
+          clearLoading(orderId);
         }
       }
     }
@@ -220,7 +221,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
       }
       if (orderLoadingTokens.current[orderId] === token) {
         delete orderLoadingTokens.current[orderId];
-        setOrderExecutionLoading(current => withoutLoading(current, orderId));
+        clearLoading(orderId);
       }
     }
   }
@@ -240,7 +241,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
   function dropOrderExecutionCache(orderId: number) {
     startOrderRequest(orderId);
     delete orderLoadingTokens.current[orderId];
-    setOrderExecutionLoading(current => withoutLoading(current, orderId));
+    clearLoading(orderId);
     setOrderExecutionDetails((current) => {
       if (!(orderId in current)) return current;
       const next = { ...current };
@@ -252,12 +253,8 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
   function applySavedDetail(accountId: number, detail: AccountExecutionDetail) {
     dropExecutionCache(accountId);
     touchAccount(accountId);
-    detail.orders.forEach((order) => dropOrderExecutionCache(order.order_id));
+    applySaved(accountId, detail, dropOrderExecutionCache, true);
     setExecutionDetails((current) => ({ ...current, [accountId]: detail }));
-    setOrderExecutionDetails((current) => ({
-      ...Object.fromEntries(Object.entries(current).map(([orderId, cached]) => cached.account.id === accountId ? [orderId, detail] : [orderId, cached])),
-      ...Object.fromEntries(detail.orders.map((order) => [order.order_id, detail])),
-    }));
     setRows((current) => current.map((row) => row.account.id === accountId ? mergeInventoryAccount(row, detail.account) : row));
   }
 
@@ -265,8 +262,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
   function clearAccountDetails(accountId: number, orderId: number) {
     dropExecutionCache(accountId);
     dropOrderExecutionCache(orderId);
-    setExecutionDetails((current) => Object.fromEntries(Object.entries(current).filter(([id]) => Number(id) !== accountId)));
-    setOrderExecutionDetails((current) => Object.fromEntries(Object.entries(current).filter(([, detail]) => detail.account.id !== accountId)));
+    clearAccount(accountId);
   }
 
   /** 售出成功后先从当前视图移除，避免库存列表在异步重拉期间继续展示已售账号。 */

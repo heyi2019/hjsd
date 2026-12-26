@@ -1,3 +1,10 @@
+import type { Account } from "@/shared/api/types/accounts";
+import type { Order } from "@/shared/api/types/orders";
+
+export function inventoryTypeOfOrder(order: Pick<Order, "business_type">, account?: Pick<Account, "inventory_type"> | null) {
+  return account?.inventory_type ?? order.business_type ?? null;
+}
+
 const EDITABLE_ACCOUNT_TYPES = new Set(["RECOVERY", "PICKUP", "CONSIGNMENT"]);
 
 /** 可编辑/更多操作适用范围：三类业务类型。 */

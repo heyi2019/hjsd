@@ -1,4 +1,4 @@
-import { proofImagesPayload } from "@/shared/lib/proofImages";
+import { buildInventoryRefund } from "../../shared/cancellation/inventoryRefund";
 import { activePoolList } from "@/shared/lib/referenceOptions";
 import { Form } from "antd";
 import dayjs from "dayjs";
@@ -12,7 +12,6 @@ import type { Pool } from "../../../shared/api/types/finance";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import type { LatestRequest } from "../../../shared/hooks/useLatestRequest";
-import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import type { InventoryCancellationValues } from "../../shared/cancellation/InventoryCancellationDialog";
 import { useSession } from "@/shared/state/session";
@@ -97,16 +96,8 @@ export function useInventoryCancellation({
       try {
         const draft = idempotency.get(session);
         const unlistedAt = dayjs(draft.startedAt).format("YYYY-MM-DDTHH:mm");
-        const payload = {
-          amount: values.amount,
-          occurred_on: unlistedAt.slice(0, 10),
-          ...(Number(values.amount) > 0 ? { pool_id: Number(values.pool_id), ...proofImagesPayload(values) } : {}),
-          portion: target.portion,
-          ...(target.eventId != null && Number(values.amount) > 0 ? { offset_event_id: target.eventId } : {}),
-          reason: values.reason.trim(),
-          form_extra: formExtraOrUndefined(values.form_extra),
-        };
-        await ordersApi.inventoryOffsale(target.orderId, { ...payload, unlisted_at: unlistedAt }, draft.key);
+        const payload = buildInventoryRefund(values, unlistedAt, target.eventId);
+        await ordersApi.inventoryOffsale(target.orderId, { ...payload, portion: target.portion }, draft.key);
         const success = "入库已取消，账号已退出库存";
         appMessage.success(actionRequest.isCurrent(session) ? success : `${target.account.source_order_no ?? `账号 ${target.account.id}`}：${success}`);
         removeFromInventory(target.account.id);

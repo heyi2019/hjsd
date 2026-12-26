@@ -15,7 +15,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.shared.idempotency import reserve_idempotency
 
-from .operation_access import filter_settlement_access, settlement_logs, without_mirrored_fields
+from ..queries.operation_access import filter_settlement_access, settlement_logs, without_mirrored_fields
 
 
 def reserve_installment_action(

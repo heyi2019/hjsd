@@ -9,7 +9,7 @@ from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.errors import Conflict, ErrorCode, Validation
+from app.core.errors import Validation
 from app.core.money import to_money
 from app.shared.forms.form_field_rules import validate_form_extra
 from app.core.security import CurrentUser
@@ -21,6 +21,7 @@ from app.business.profit_allocation.schemas import ProfitAllocationItem
 
 from app.shared.orders.order_access import get_order
 from app.shared.orders.profit_allocation import order_allocation_block_reason
+from .form_input import allocation_form_values
 from .candidates import allocation_override_flags, resolve_action_actor_ids
 from .action import set_action_allocations
 from .action_rows import expand_action_form_rows
@@ -271,14 +272,5 @@ def prepare_form_allocations(
     # 与订单事件写入使用同一行锁，避免计算口径和保存期间利润并发变化。
     order = _lock_allocation_order(session, order_id, user)
     profit = order_profit_of(session, order)
-    if expected_order_profit is not None and expected_order_profit != profit:
-        raise Conflict("订单利润已变化，请重新打开分润配置", code=ErrorCode.VERSION_CONFLICT)
-    preserve_rates = ((profit == 0 or rates_changed) and not amounts_changed
-                      and any(Decimal(str(item.get("allocation_rate") or 0)) != 0 for item in items))
-    return [
-        {**item,
-         "allocation_rate": (item.get("allocation_rate") if str(item.get("allocation_type") or "").upper() == "COMPANY"
-                             else (item.get("allocation_rate") or Decimal("0")) if preserve_rates else None),
-         "allocation_amount": None if preserve_rates or str(item.get("allocation_type") or "").upper() == "COMPANY" else item.get("allocation_amount")}
-        for item in items
-    ]
+    return allocation_form_values(profit, items=items, amounts_changed=amounts_changed,
+                                  rates_changed=rates_changed, expected_order_profit=expected_order_profit)

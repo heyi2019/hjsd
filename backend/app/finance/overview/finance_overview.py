@@ -6,12 +6,8 @@ from functools import lru_cache
 from sqlalchemy import String, case, func, select, true
 from sqlalchemy.orm import Session
 
-from app.business.inventory.inventory import (
-    all_in_stock_order_ids_query,
-    in_stock_order_ids_query,
-    in_transit_cost_query,
-    in_transit_cost_by_order_query,
-)
+from app.business.inventory.stock_scope import all_in_stock_order_ids_query, in_stock_order_ids_query
+from app.business.inventory.transit_cost import in_transit_cost_query, in_transit_cost_by_order_query
 from app.core.money import to_money
 from app.core.security import CurrentUser
 from app.domain.enums import CashflowSourceType, Direction, InstallmentStatus, InventoryStatus, ReconciliationStatus

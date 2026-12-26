@@ -1,19 +1,19 @@
-import { OrderProofFiles } from "../shared/order_detail/OrderProofFiles";
-import { DesktopOrderDetail, type DesktopOrderDetailSummary } from "../shared/order_detail/DesktopOrderDetail";
-import { DesktopDetailFields, type DesktopDetailField } from "../../shared/ui/DesktopDetailFields";
+import { OrderProofFiles } from "./OrderProofFiles";
+import { DesktopOrderDetail, type DesktopOrderDetailSummary } from "./DesktopOrderDetail";
+import { DesktopDetailFields, type DesktopDetailField } from "@/shared/ui/DesktopDetailFields";
 import { Descriptions, Spin, Typography } from "antd";
 import { useEffect, useState } from "react";
-import { normalizeError, type NormalizedError } from "../../shared/api/client";
-import { ordersApi } from "../../shared/api/orders-api/orders";
-import type { Order, OrderCashflow, OrderRebate } from "../../shared/api/types/orders";
-import type { OrderEvent } from "../../shared/api/types/order-events";
-import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../shared/forms/configurable-field/display";
-import { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
-import { configurableLabel } from "../../shared/lib/optionSets";
-import { money } from "../../shared/lib/format";
-import { DataTable, ErrorBanner } from "../../shared/ui";
-import { useGameReferences } from "../../shared/hooks/useGameReferences";
-import { useRequestSession } from "../../shared/hooks/useLatestRequest";
+import { normalizeError, type NormalizedError } from "@/shared/api/client";
+import { ordersApi } from "@/shared/api/orders-api/orders";
+import type { Order, OrderCashflow, OrderRebate } from "@/shared/api/types/orders";
+import type { OrderEvent } from "@/shared/api/types/order-events";
+import { buildFormExtraDisplay, formatExtraDisplayValue } from "@/shared/forms/configurable-field/display";
+import { useOrderFormConfig } from "@/shared/forms/configurable-field/context";
+import { configurableLabel } from "@/shared/lib/optionSets";
+import { money } from "@/shared/lib/format";
+import { DataTable, ErrorBanner } from "@/shared/ui";
+import { useGameReferences } from "@/shared/hooks/useGameReferences";
+import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 
 /** 未关联库存的订单仍可查询自身的业务事实。 */
 export function UnboundOrderDetail({ orderId, initialOrder, ledgerRow, desktopSummary }: {

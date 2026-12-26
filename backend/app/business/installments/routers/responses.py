@@ -23,8 +23,8 @@ from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, period_is_o
 from app.shared.user_identity import actor_display_names
 
 from app.business.shared.installment_operation_keys import payment_key
-from .operation_details import load_operation_audits, populate_operation_details
-from .operation_history import AUDIT_ONLY
+from ..queries.operation_details import load_operation_audits, populate_operation_details
+from ..queries.operation_history import AUDIT_ONLY
 
 
 def schedule_output(row: InstallmentSchedule, contract_status: str, *, as_of: date | None = None, for_export: bool = False) -> ScheduleOut:

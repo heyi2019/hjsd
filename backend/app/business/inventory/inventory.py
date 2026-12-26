@@ -1,31 +1,22 @@
-"""库存中心查询与库存成本汇总。"""
+"""库存账号、台账分页筛选与当前列表统计。"""
 from __future__ import annotations
-
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
-
 from sqlalchemy import Date, case, cast, exists, func, literal, or_, select
 from sqlalchemy.orm import Session, defer
-
 from app.core.money import to_money
 from app.core.like_pattern import like_contains
-from app.core.security import PERM_FINANCE_READ, CurrentUser
+from app.core.security import CurrentUser
 from app.shared.orders.party_search import order_party_keyword_conditions
-from app.shared.orders.amount_scope import complete_amount_scope
-from app.shared.orders.order_amounts import non_deposit_cashflow_filter
-from app.shared.scope import visible_pool_ids
 from app.domain.trade_models.account import Account
-from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.amount_search import amount_keyword
 from app.shared.games.game_references import matching_game_references
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
-from ._common import (
-    AGE_WARNING_MAX_DAYS,
-    INVENTORY_STATUSES,
-)
 from .visibility import account_visibility_filter
+from .stock_scope import in_stock_orders, open_inventory_order
+from .transit_cost import cost_pool_ids, in_transit_cost_by_order_query, in_transit_cost_query
 
 
 def list_accounts(
@@ -45,27 +36,6 @@ def list_accounts(
     if limit is not None:
         stmt = stmt.limit(limit).offset(offset)
     return list(session.scalars(stmt).all())
-
-
-def _all_in_stock_orders():
-    return select(Account, Order).join(Order, Order.account_id == Account.id).where(
-        Account.inventory_status.in_(INVENTORY_STATUSES),
-    )
-
-
-def _in_stock_orders(session: Session, user: CurrentUser | None):
-    stmt = _all_in_stock_orders()
-    scope = account_visibility_filter(session, user)
-    return stmt.where(scope) if scope is not None else stmt
-
-
-def _open_inventory_order():
-    return (Account.status == "WAITING") & Order.status.in_(("ACTIVE", "INSTALLMENT"))
-
-
-def inventory_ledger_query(session: Session, user: CurrentUser | None):
-    """可见在库账号及其进行中订单，供台账与库存提醒共用。"""
-    return _in_stock_orders(session, user).where(_open_inventory_order())
 
 
 def inventory_ledger(
@@ -96,8 +66,8 @@ def inventory_ledger(
         func.date(func.coalesce(Account.inventory_entry_at, Order.trade_date, Account.created_at)),
         Date,
     )
-    base_scope = _in_stock_orders(session, user)
-    open_order = _open_inventory_order()
+    base_scope = in_stock_orders(session, user)
+    open_order = open_inventory_order()
     search_keyword = keyword.strip() if keyword else ""
     matching_games, matching_channels = (
         matching_game_references(session, search_keyword) if search_keyword else ([], [])
@@ -119,7 +89,7 @@ def inventory_ledger(
         if age_gt_days is not None:
             query = query.where(entry_day < date.today() - timedelta(days=age_gt_days))
         if nonzero_transit_cost:
-            costs = in_transit_cost_by_order_query(pool_ids=_cost_pools(user)).subquery()
+            costs = in_transit_cost_by_order_query(pool_ids=cost_pool_ids(user)).subquery()
             query = query.where(Order.id.in_(select(costs.c.order_id).where(costs.c.cost != 0)))
         if include_search_date:
             if search_keyword:
@@ -143,7 +113,7 @@ def inventory_ledger(
                     func.coalesce(Account.channel_region, Order.account_snapshot["channel_region"].as_string()).in_(matching_channels),
                 ]
                 if amount is not None:
-                    costs = in_transit_cost_by_order_query(pool_ids=_cost_pools(user)).subquery()
+                    costs = in_transit_cost_by_order_query(pool_ids=cost_pool_ids(user)).subquery()
                     conditions.append(Order.id.in_(select(costs.c.order_id).where(costs.c.cost == amount)))
                     conditions.append(Account.cost_amount == amount)
                     conditions.append(exists(select(OrderEvent.id).where(
@@ -198,72 +168,6 @@ def inventory_ledger(
     return result
 
 
-def all_in_stock_order_ids_query():
-    """供已确认拥有全量库存权限的查询使用。"""
-    return _all_in_stock_orders().with_only_columns(Order.id, maintain_column_froms=True)
-
-
-def in_stock_order_ids_query(
-    session: Session,
-    *,
-    date_from: date | None = None,
-    date_to: date | None = None,
-    user: CurrentUser | None = None,
-):
-    """按库存可见范围和入库日期选出当前在库订单。"""
-    stmt = _in_stock_orders(session, user).with_only_columns(Order.id, maintain_column_froms=True)
-    if date_from is not None:
-        stmt = stmt.where(
-            Account.inventory_entry_at >= datetime.combine(date_from, time.min)
-        )
-    if date_to is not None:
-        stmt = stmt.where(
-            Account.inventory_entry_at < datetime.combine(date_to + timedelta(days=1), time.min)
-        )
-    return stmt
-
-
-def _cost_pools(user: CurrentUser | None):
-    return [] if user and not user.is_admin and not user.has(PERM_FINANCE_READ) else visible_pool_ids(user)
-
-
-def _transit_cost_query(pool_ids):
-    """在库订单全部日期的有效支出减收入。押金独立统计，交付、退回、取消和损失均不进入在途成本。"""
-    signed_amount = case((Cashflow.direction == "OUT", Cashflow.amount), else_=-Cashflow.amount)
-    query = select(func.coalesce(func.sum(signed_amount), 0).label("cost")).where(
-        Cashflow.order_id.is_not(None),
-        Cashflow.deleted_at.is_(None),
-        non_deposit_cashflow_filter(),
-    )
-    return query.where(Cashflow.pool_id.in_(pool_ids)) if pool_ids is not None else query
-
-
-def in_transit_cost_query(order_ids, *, pool_ids=None):
-    return _transit_cost_query(pool_ids).where(Cashflow.order_id.in_(order_ids))
-
-
-def in_transit_cost_by_order_query(*, pool_ids=None):
-    """供在途明细和每日经营按各自的可见订单范围取数。"""
-    return _transit_cost_query(pool_ids).add_columns(Cashflow.order_id).group_by(Cashflow.order_id)
-
-
-def report_stock_order_ids(session, *, date_from, date_to, user):
-    ids = in_stock_order_ids_query(session, date_from=date_from, date_to=date_to, user=user)
-    return ids.where(complete_amount_scope(user)) if user is not None else ids
-
-
-def in_transit_cost_by_entry_date(
-    session: Session,
-    *,
-    date_from: date | None = None,
-    date_to: date | None = None,
-    user: CurrentUser | None = None,
-) -> Decimal:
-    """按入库日期汇总仍在库账号成本，不加载库存明细。"""
-    order_ids = report_stock_order_ids(session, date_from=date_from, date_to=date_to, user=user)
-    return to_money(session.scalar(in_transit_cost_query(order_ids, pool_ids=_cost_pools(user))) or 0)
-
-
 def _inventory_stats_for_filter(
     session: Session,
     filtered_orders: Any,
@@ -275,9 +179,9 @@ def _inventory_stats_for_filter(
     cutoff_30 = datetime.combine(reference - timedelta(days=30), time.min)
     stocks = filtered_orders.with_only_columns(
         Order.id.label("order_id"), Account.inventory_entry_at,
-        _open_inventory_order().label("on_ledger"), maintain_column_froms=True,
+        open_inventory_order().label("on_ledger"), maintain_column_froms=True,
     ).cte("filtered_stocks")
-    cost = in_transit_cost_query(select(stocks.c.order_id), pool_ids=_cost_pools(user)).scalar_subquery()
+    cost = in_transit_cost_query(select(stocks.c.order_id), pool_ids=cost_pool_ids(user)).scalar_subquery()
     stmt = select(
         func.count(), cost,
         func.count().filter(stocks.c.inventory_entry_at < cutoff_7),
@@ -290,60 +194,3 @@ def _inventory_stats_for_filter(
         "over_7d_count": int(over_7d or 0),
         "over_30d_count": int(over_30d or 0),
     }
-
-
-def inventory_aging_filter(reference: date, default_days: int | None, days_by_type: dict[str, int] | None):
-    """台账库存按订单业务类型匹配提醒天数，超过指定自然日才触发。"""
-    def expired(days: int):
-        return Account.inventory_entry_at < datetime.combine(reference - timedelta(days=days), time.min)
-
-    fallback = expired(default_days) if default_days is not None else literal(False)
-    if not days_by_type:
-        return fallback
-    return case({code: expired(days) for code, days in days_by_type.items()},
-                value=Order.order_type, else_=fallback)
-
-
-def dashboard_inventory_summary(
-    session: Session,
-    *,
-    reminder_days: int | None,
-    days_by_type: dict[str, int] | None = None,
-    today: date | None = None,
-    user: CurrentUser | None = None,
-    cost_limit: Decimal | None = None,
-) -> dict[str, Any]:
-    """工作台库存卡片和提醒与库存台账使用同一账号及订单范围。"""
-    reference = today or date.today()
-    aging = inventory_aging_filter(reference, reminder_days, days_by_type)
-    overdue_cutoff = datetime.combine(
-        reference - timedelta(days=AGE_WARNING_MAX_DAYS), time.min
-    )
-    # 成本涵盖全部在库记录，提醒仅统计仍在台账的订单。
-    stocks = _in_stock_orders(session, user).with_only_columns(
-        Order.id, _open_inventory_order().label("on_ledger"), aging.label("aging"),
-        Account.inventory_entry_at, maintain_column_froms=True,
-    ).cte("dashboard_stocks")
-    stmt = select(
-        func.count(), func.count().filter(stocks.c.aging),
-        func.count().filter(stocks.c.inventory_entry_at < overdue_cutoff),
-    ).select_from(stocks).where(stocks.c.on_ledger)
-    if cost_limit is not None:
-        stmt = stmt.add_columns(in_transit_cost_query(select(stocks.c.id), pool_ids=_cost_pools(user)).scalar_subquery())
-    row = session.execute(stmt).one()
-    summary = {"account_count": row[0], "aging_count": row[1], "overdue_count": row[2]}
-    if cost_limit is not None and row[3] > cost_limit:
-        summary["cost_alert"] = {"cost": to_money(row[3]), "limit": cost_limit}
-    return summary
-
-
-__all__ = [
-    "dashboard_inventory_summary",
-    "inventory_aging_filter",
-    "in_transit_cost_by_entry_date",
-    "in_transit_cost_by_order_query",
-    "in_stock_order_ids_query",
-    "in_transit_cost_query",
-    "inventory_ledger",
-    "list_accounts",
-]

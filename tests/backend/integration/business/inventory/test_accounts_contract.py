@@ -17,7 +17,8 @@ from app.core.errors import NotFound, Validation
 from app.domain.enums import AccountStatus, AuditAction
 from app.domain.foundation import AuditLog, Pool
 from app.domain.trade_models.account import Account
-from app.business.inventory.inventory import in_transit_cost_by_entry_date, list_accounts
+from app.business.inventory.transit_cost import in_transit_cost_by_entry_date
+from app.business.inventory.inventory import list_accounts
 from app.business.inventory.account_create import create_account
 from app.business.inventory.profile import get_account, update_account_profile
 from app.business.orders.creation.create import create_order

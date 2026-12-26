@@ -7,7 +7,7 @@ import { formatDateTimeMinute, money } from "../../../shared/lib/format";
 import { StatusTag } from "../../../shared/ui";
 import { actionColumnWidth } from "../../../shared/lib/actionColumnWidth";
 import { hasLedgerPrimary, renderLedgerRowActions, type LedgerActionContext } from "./OrdersLedgerRowActions";
-import { inventoryTypeOfOrder } from "../../inventory/InventoryPanel/types";
+import { inventoryTypeOfOrder } from "@/business/shared/inventory/inventory-logic";
 import { ACCOUNT_STATUS_LABEL, BUSINESS_MODE_LABEL, BUSINESS_TYPE_LABEL } from "../../../shared/lib/labels";
 import { ALLOCATION_STATUS_LABEL, formatOrderAmount, getLedgerProfit } from "../helpers";
 import { canActOnInventory, canViewOrderAllocation } from "@/shared/lib/inventoryPermissions";

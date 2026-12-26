@@ -1,3 +1,5 @@
+import { useConsignmentListings, type ListedPlatform } from "./useConsignmentListings";
+import { editListing, newListing, type ListingInput } from "./consignmentRequests";
 import { RegistrationActions, RegistrationHistory } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { useModalDiscard } from "@/shared/ui/modals/useModalDiscard";
 import { useScopedEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
@@ -8,11 +10,10 @@ import { TagOutlined } from "@ant-design/icons";
 import { appMessage } from "../../../shared/ui/appFeedback";
 /** 库存账号寄售：每次只登记一个中介平台及其实际上架时间。 */
 import { Form, Space } from "antd";
-import dayjs, { type Dayjs } from "dayjs";
+import dayjs from "dayjs";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import type { Account } from "../../../shared/api/types/accounts";
-import type { AccountExecutionEvent } from "../../../shared/api/types/account-execution";
 import { normalizeError } from "../../../shared/api/client";
 import { useOptionSetResource } from "../../../shared/lib/optionSets";
 import { BusinessRegistrationModal, BusinessRegistrationSection, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, Select } from "../../../shared/ui";
@@ -22,16 +23,14 @@ import { CustomFieldSections } from "../../../shared/forms/configurable-field/cu
 import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { EmployeeSelectControl, ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
-import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
+import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
-import { countCustomFields, formExtraOrUndefined } from "../../../shared/lib/formExtra";
-import { availableConsignmentPlatforms, editableConsignmentListings, type ConsignmentListing } from "./consignment-logic";
+import { countCustomFields } from "../../../shared/lib/formExtra";
+import { availableConsignmentPlatforms } from "./consignment-logic";
 import { OrderPlatformOffsaleModal } from "./offsale-modal";
 import "./consignment-modal.css";
 import "../../../shared/ui/AdaptiveFormGrid/MoneyInput.css";
-
-type ListedPlatform = ConsignmentListing & { operator: string; event?: AccountExecutionEvent };
 
 export function OrderConsignmentModal(props: {
   account: Account | null;
@@ -44,26 +43,21 @@ export function OrderConsignmentModal(props: {
   const write = useKeyedAsyncAction("consignment", actionKey);
   const idempotency = useIdempotencyDraft();
   const submitting = write.pending;
-  const [listed, setListed] = useState<ListedPlatform[]>([]);
   const [editTarget, setEditTarget] = useState<ListedPlatform | null>(null);
   const registrationChanged = useRef(false);
   const editChanged = useRef(false);
   const [editForm] = Form.useForm();
   const [offsaleTarget, setOffsaleTarget] = useState<{ listing: ListedPlatform; sessionToken: number } | null>(null);
-  const [listingReady, setListingReady] = useState(false);
-  const listingKey = useRef<string | null>(null);
   const initializedPlatformKey = useRef<string | null>(null);
-  const [listingLoading, setListingLoading] = useState(false);
   const mobile = useH5Viewport();
   const { can } = useSession();
   const editRegion = useRef<HTMLElement>(null);
-  const { triggerId } = useInlineEditorFocus(mobile, editTarget ? encodeURIComponent(editTarget.id) : null, submitting || listingLoading, editRegion);
-  const [listingError, setListingError] = useState<{ message: string; code?: string } | null>(null);
-  const requestGeneration = useLatestRequest();
   const session = useRequestSession(actionKey);
-  const [sourceOrderId, setSourceOrderId] = useState<number | null>(props.orderId ?? props.account?.source_order_id ?? null);
   const [form] = Form.useForm();
   const open = Boolean(props.account);
+  const { listed, listingReady, listingLoading, listingError, sourceOrderId, reloadListed } =
+    useConsignmentListings(actionKey, open, props.orderId ?? props.account?.source_order_id ?? null, form);
+  const { triggerId } = useInlineEditorFocus(mobile, editTarget ? encodeURIComponent(editTarget.id) : null, submitting || listingLoading, editRegion);
   const { data: employees, error: employeeError, loading: employeesLoading, retry: loadEmployees } =
     useScopedEmployeeOptions(open ? actionKey : undefined);
   const fieldConfig = useOrderFormConfig(open ? "CONSIGN" : undefined);
@@ -76,34 +70,8 @@ export function OrderConsignmentModal(props: {
 
   const canSelectPlatform = availablePlatforms.some(option => !option.disabled);
 
-  const refreshListed = async (orderId: number, generation: number) => {
-    const detail = await ordersApi.executionDetail(orderId, { fresh: true });
-    if (!requestGeneration.isCurrent(generation)) return;
-    const sourceOrder = detail.orders.find((order) => order.order_id === orderId);
-    setSourceOrderId(sourceOrder?.order_id ?? null);
-    const current = detail.account.status === "VOID" || !sourceOrder ? [] : editableConsignmentListings(sourceOrder);
-    setListed(current);
-    if (current.some((item) => item.platform === form.getFieldValue("platform_ids"))) form.setFieldValue("platform_ids", undefined);
-    listingKey.current = actionKey;
-    const canList = sourceOrder?.status === "ACTIVE" && !["SOLD", "VOID"].includes(detail.account.status);
-    setListingReady(canList);
-    setListingError(canList ? null : { message: "当前订单没有可寄售的在库账号，不能新增上架" });
-  };
-
-  const reloadListed = async (orderId: number): Promise<void> => {
-    const generation = requestGeneration.start();
-    setListingLoading(true);
-    try {
-      await refreshListed(orderId, generation);
-    } catch (cause) {
-      if (requestGeneration.isCurrent(generation)) setListingError(normalizeError(cause));
-    } finally {
-      if (requestGeneration.isCurrent(generation)) setListingLoading(false);
-    }
-  };
-
   useLayoutEffect(() => {
-    listingKey.current = null;
+    setError(null);
     initializedPlatformKey.current = null;
     registrationChanged.current = false;
     editChanged.current = false;
@@ -115,53 +83,28 @@ export function OrderConsignmentModal(props: {
   }, [actionKey, form, open]);
 
   useEffect(() => {
-    if (!open || !listingReady || listingKey.current !== actionKey || !platformResource.options || initializedPlatformKey.current === actionKey) return;
+    if (!open || !listingReady || !platformResource.options || initializedPlatformKey.current === actionKey) return;
     initializedPlatformKey.current = actionKey;
     const choice = availableConsignmentPlatforms(platformResource.options, listed).find((item) => item.is_default && !item.disabled);
     if (choice && !form.isFieldTouched("platform_ids") && form.getFieldValue("platform_ids") == null) form.setFieldValue("platform_ids", choice.value);
   }, [actionKey, form, listed, listingReady, open, platformResource.options]);
 
-  useEffect(() => {
-    if (!open) return;
-    setError(null);
-    setListingError(null);
-    setListed([]);
-    setListingReady(false);
-    setSourceOrderId(props.orderId ?? props.account?.source_order_id ?? null);
-    const orderId = props.orderId ?? props.account?.source_order_id;
-    if (orderId != null) void reloadListed(orderId);
-    return requestGeneration.invalidate;
-  }, [actionKey, form, open, requestGeneration, session]);
-
-  const submit = async (values: { platform_ids?: string; consignment_price?: string | null; listed_at?: Dayjs; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
+  const submit = async (values: ListingInput) => {
     const account = props.account;
-    if (!can("order.event.post") || !account || !configReady || platformResource.loading || platformResource.error || listingLoading || listingError || !listingReady || listingKey.current !== actionKey) return;
+    if (!can("order.event.post") || !account || !configReady || platformResource.loading || platformResource.error || listingLoading || listingError || !listingReady) return;
     if (!availablePlatforms.some(option => !option.disabled && option.value === values.platform_ids)) return;
     if (!sourceOrderId) {
       setError({ message: "当前账号没有可关联的来源订单，无法登记寄售" });
       return;
     }
-    const price = values.consignment_price ?? undefined;
     const orderId = sourceOrderId;
     const submittedSession = session.current();
     await write.run(async () => {
       setError(null);
       try {
         const draft = idempotency.get(submittedSession);
-        const listedAt = values.listed_at ?? dayjs(draft.startedAt);
         const platformLabel = platforms.find((item) => item.value === values.platform_ids)?.label ?? values.platform_ids;
-        await ordersApi.postEvent(orderId, {
-          event_type: "OPERATE",
-          operation_type: "CONSIGNMENT",
-          occurred_on: listedAt.format("YYYY-MM-DD"),
-          operator_user_ids: values.operator_user_ids,
-          form_extra: {
-            ...formExtraOrUndefined(values.form_extra),
-            consignment_platforms: [values.platform_ids],
-            ...(price === undefined ? {} : { consignment_price: price }),
-            listed_at: listedAt.format("YYYY-MM-DDTHH:mm"),
-          },
-        }, draft.key);
+        await ordersApi.postEvent(orderId, newListing(values, draft.startedAt), draft.key);
         appMessage.success(`${platformLabel} 已上架，账号仍保持在库`);
         if (session.isCurrent(submittedSession)) {
           close();
@@ -205,20 +148,7 @@ export function OrderConsignmentModal(props: {
       await write.run(async () => {
         setError(null);
         try {
-          const extra: Record<string, unknown> = { ...(event.form_extra ?? {}), consignment_platforms: [values.platform] };
-          if (values.price === "" || values.price == null) delete extra.consignment_price;
-          else extra.consignment_price = values.price;
-          const occurredAt = values.listedAt.format("YYYY-MM-DDTHH:mm:ss");
-          const oldTime = event.occurred_at ?? "";
-          const timeChanged = oldTime && dayjs(oldTime).format("YYYY-MM-DDTHH:mm") !== values.listedAt.format("YYYY-MM-DDTHH:mm");
-          if (timeChanged) extra.listed_at = occurredAt;
-          const operatorsChanged = JSON.stringify(values.operatorIds ?? []) !== JSON.stringify(event.operator_user_ids ?? []);
-          await ordersApi.updateExecution(row.orderId, { profile: {}, expected_profile: {}, events: [{
-            id: event.id, expected_amount: event.amount, amount: event.amount,
-            note: event.note ?? null,
-            expected: { note: event.note ?? null, form_extra: event.form_extra ?? {}, ...(timeChanged ? { occurred_at: oldTime } : {}), ...(operatorsChanged ? { operator_user_ids: event.operator_user_ids ?? [] } : {}) },
-            form_extra: extra, ...(timeChanged ? { occurred_at: occurredAt } : {}), ...(operatorsChanged ? { operator_user_ids: values.operatorIds } : {}),
-          }] });
+          await ordersApi.updateExecution(row.orderId, editListing(event, values));
           if (session.isCurrent(token)) {
             setEditTarget(null);
             await reloadListed(row.orderId);
@@ -239,7 +169,7 @@ export function OrderConsignmentModal(props: {
     <PermissionButton permission="order.event.post" type="primary" aria-label="确认上架" loading={submitting}
       className={mobile ? "h5-form-submit" : undefined} onClick={() => form.submit()}
       disabled={!canSelectPlatform || Boolean(editTarget) || !configReady || platformResource.loading || Boolean(platformResource.error)
-        || listingLoading || Boolean(listingError) || !listingReady || listingKey.current !== actionKey}>
+        || listingLoading || Boolean(listingError) || !listingReady}>
       确认上架
     </PermissionButton>
   );

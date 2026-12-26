@@ -13,7 +13,7 @@ import type { AccountExecutionDetail, AccountExecutionEvent } from "../../../sha
 import type { Account } from "../../../shared/api/types/accounts";
 import { BusinessRegistrationForm, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
-import { FieldConfigScope, FieldConfigStatus, useOrderFormConfig } from "../../../shared/forms/configurable-field/context";
+import { FieldConfigBoundary, FieldConfigStatus, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { OrderDetailDeliverySection } from "./OrderDetailDeliverySection";
 import { OrderDetailExecutionSection } from "./OrderDetailExecutionSection";
 import { OrderDetailFinanceSection } from "./OrderDetailFinanceSection";
@@ -116,6 +116,9 @@ export function OrderDetailView({
   );
   const creationType = detail?.orders.find((order) => order.order_no === meta.sourceOrderNo)?.order_type;
   const profileConfig = useOrderFormConfig(editing ? creationType : undefined);
+  const editScope = editing ? "INVEDIT" : undefined;
+  const editConfig = useOrderFormConfig(editScope);
+  const { labels: editLabels } = useOrderFormSectionLabels(editScope);
   const editRef = useH5OrderEditScroll(Boolean(mobile && editing && h5EditFooter), mobile && !saving ? saveError : null);
   const orderKey = mobile ? `${editing?.id ?? account?.id}:${cashflowOrderId ?? meta.orderId ?? meta.sourceOrderNo}` : undefined;
   const managed = Boolean((mobile && h5EditFooter) || (editing && onOrderEdit && onEventEdit));
@@ -124,7 +127,7 @@ export function OrderDetailView({
     const operationOrder = detail?.orders.find((order) => order.order_id === meta.orderId) ?? detail?.orders[0];
     const editOrder = managed ? detail?.orders.find(order => order.order_id === cashflowOrderId) : undefined;
     const actions = [
-      <PermissionButton key="save" permission="order.update" type="primary" loading={saving} disabled={saving || cashflowBusy} onClick={() => onSave?.()}>保存修改</PermissionButton>,
+      <PermissionButton key="save" permission="order.update" type="primary" loading={saving} disabled={saving || cashflowBusy || !profileConfig.ready || !editConfig.ready} onClick={() => onSave?.()}>保存修改</PermissionButton>,
       <PermissionButton key="cancel" permission="order.update" disabled={saving || cashflowBusy} onClick={() => onCancel?.()}>取消</PermissionButton>,
     ];
     const sections = (
@@ -135,11 +138,11 @@ export function OrderDetailView({
           labelCol={{ flex: "108px" }}
           wrapperCol={{ flex: "auto" }} scope="INVEDIT" form={extraForm}>
           <FieldConfigStatus scope="PROFILE" ready={profileConfig.ready} error={profileConfig.error} retry={profileConfig.retry} />
-          <FieldConfigScope scope="INVEDIT" active={Boolean(editing)}>
+          <FieldConfigBoundary scope="INVEDIT" state={editConfig} labels={editLabels} keepMounted>
             <OrderDetailDeliverySection meta={meta} detail={detail} account={editing} employees={employees} editing orderDrafts={orderDrafts} onOrderExtraChange={onOrderExtraChange} onOrderEdit={onOrderEdit} onProfileChange={onProfileChange} eventDrafts={eventDrafts} onEventEdit={onEventEdit} operatorUsername={operatorUsername} />
             <OrderDetailOperationSection meta={meta} editing account={editing} orderType={operationOrder?.order_type} orderStatus={operationOrder?.status} eventDrafts={eventDrafts} operationDrafts={operationDrafts} onEventEdit={onEventEdit} onOperationEdit={onOperationEdit} onAddOperationRow={onAddOperationRow} onRemoveOperationRow={onRemoveOperationRow} onProfileChange={onProfileChange} employees={employees} operationEvents={operationEvents} activeListings={activeListings} operatorUsername={operatorUsername} />
             <CustomFieldSections testIdSuffix="inventory-edit" className="ui-wrap-form-labels" />
-          </FieldConfigScope>
+          </FieldConfigBoundary>
         </BusinessRegistrationForm>
         <OrderDetailFinanceSection
           orderId={cashflowOrderId}

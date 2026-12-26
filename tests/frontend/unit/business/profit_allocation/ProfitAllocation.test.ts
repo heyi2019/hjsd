@@ -1,3 +1,4 @@
+import { allocationSubmission, configuredRecipients, markAllocationEdit, updateRecipients } from "@/business/profit_allocation/allocationDraft";
 import { describe, expect, it } from "vitest";
 import { buildAllocationOptionGroups, convertAllocationValue } from "@/business/profit_allocation/allocationHelpers";
 
@@ -28,4 +29,25 @@ describe("分润配置纯逻辑", () => {
     expect(groups.other).toHaveLength(200);
     expect(reads).toBeLessThanOrEqual(400);
   });
+});
+
+it("分润按最后仍在该动作内的人员分配余数，保留金额与比例编辑意图", () => {
+  const submitted = allocationSubmission([
+    { allocation_type: "BUY", employee_ids: [1, 2], allocation_amount: "-8" },
+    { allocation_type: "SELL", employee_ids: [2], allocation_rate: "10" },
+  ], { 0: "amount", 1: "rate" }, [
+    { allocation_type: "BUY", user_id: 1 }, { allocation_type: "SELL", user_id: 2 },
+    { allocation_type: "SELL", user_id: 1 },
+  ]);
+  expect(submitted).toMatchObject({ ratesChanged: true, amountsChanged: true, last: { allocation_type: "SELL", user_id: 2 } });
+  expect(submitted.payloadRows[0].allocation_amount).toBe("-8");
+  const buy = { allocation_type: "BUY" as const, employee_ids: [1, 2] };
+  const sale = { allocation_type: "SELL" as const, employee_ids: [2] };
+  const people = configuredRecipients([buy, sale]);
+  const removed = updateRecipients(people, buy, [1]);
+  const restored = updateRecipients(removed, { ...buy, employee_ids: [1] }, [1, 2]);
+  expect(restored[restored.length - 1]).toEqual({ allocation_type: "BUY", user_id: 2 });
+  const edit = markAllocationEdit(restored, { 1: "amount" }, sale, 1, "rate");
+  expect(edit.people).toEqual(people);
+  expect(edit.inputs).toEqual({ 1: "rate" });
 });

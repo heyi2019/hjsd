@@ -7,7 +7,7 @@ import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";
 import { H5LedgerSummary, renderLedgerActions } from "@h5/business/shared/order_detail/H5LedgerSummary";
 import { mergeInventoryAccount, type InventoryOrderRow } from "@/business/inventory/InventoryPanel/types";
 import type { InventoryController } from "@/business/inventory/InventoryPanel/useInventoryController";
-import { inventoryIdentifierValues } from "@/business/inventory/InventoryPanel/inventoryIdentifiers";
+import { inventoryIdentifierValues } from "@/business/shared/inventory/inventoryIdentifiers";
 
 function resolveInventoryRow(orderId: number, accountId: number, listedRow?: InventoryOrderRow, execution?: AccountExecutionDetail) {
   if (!execution) return listedRow;

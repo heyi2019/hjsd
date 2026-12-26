@@ -966,7 +966,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       await ui.click(within(modal).getByRole("button", { name: /确认收款/ }));
       await waitFor(() => expect(installmentsApi.pay).toHaveBeenCalled());
       expect(within(modal).getByRole("button", { name: "取消" })).toBeDisabled();
-      await setAntdDateRange(document.body, ui, "2026-10-01", "2026-10-31");
+      await act(async () => { await setAntdDateRange(document.body, ui, "2026-10-01", "2026-10-31"); });
       await waitFor(() => expect(installmentsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ trade_date_from: "2026-10-01", trade_date_to: "2026-10-31" })));
       await act(async () => finish({} as never));
       await waitFor(() => expect(installmentsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ trade_date_from: "2026-10-01", trade_date_to: "2026-10-31" })));

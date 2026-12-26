@@ -3,7 +3,7 @@ import { ConfigProvider, Form } from "antd";
 import { useLayoutEffect, useRef, useState } from "react";
 import { attachmentsApi } from "@/shared/api/attachments.api";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
-import { isEvidenceVideo } from "./accountEvidence";
+import { isEvidenceVideo } from "@/shared/forms/evidence/accountEvidence";
 
 import { compareMoney, sumMoney } from "@/shared/lib/money";
 

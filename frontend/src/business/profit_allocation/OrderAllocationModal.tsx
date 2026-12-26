@@ -27,6 +27,7 @@ import { countCustomFields, formExtraOrUndefined } from "../../shared/lib/formEx
 import type { Order } from "../../shared/api/types/orders";
 import type { RemainderRecipient } from "../../shared/api/types/profitAllocation";
 import type { useProfitAllocation } from "./useProfitAllocation";
+import { allocationSubmission, configuredRecipients, markAllocationEdit, updateRecipients } from "./allocationDraft";
 import { AllocationOverview } from "./AllocationOverview";
 import { AllocationFields } from "./AllocationFields";
 import {
@@ -90,12 +91,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
     editSnapshot.current = null;
     editedInputs.current = {};
     const rows = allocationForm.getFieldValue("allocations") as AllocationFormRow[] | undefined;
-    const people = (rows ?? []).flatMap((row): RemainderRecipient[] => {
-      const kind = row.allocation_type;
-      return kind && kind !== "COMPANY" ? (row.employee_ids ?? []).map((id) => ({ allocation_type: kind, user_id: id })) : [];
-    });
-    const saved = savedRemainderRecipient && people.find((person) => person.allocation_type === savedRemainderRecipient.allocation_type && person.user_id === savedRemainderRecipient.user_id);
-    configuredPeople.current = saved ? [...people.filter((person) => person !== saved), saved] : people;
+    configuredPeople.current = configuredRecipients(rows, savedRemainderRecipient);
   }, [allocationOpen, actionOrder?.id, allocationForm, savedRemainderRecipient, clearError]);
 
   const startEditing = () => {
@@ -112,36 +108,15 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
     setEditingSaved(false);
   };
 
-  const rememberPerson = (person: RemainderRecipient) => {
-    configuredPeople.current = [
-      ...configuredPeople.current.filter((item) => item.allocation_type !== person.allocation_type || item.user_id !== person.user_id),
-      person,
-    ];
-  };
   const handleEdited = (rowIndex: number, input: "rate" | "amount") => {
-    editedInputs.current[rowIndex] = input;
     const row = allocationForm.getFieldValue(["allocations", rowIndex]) as AllocationFormRow | undefined;
-    const lastId = row?.employee_ids?.[row.employee_ids.length - 1];
-    if (row?.allocation_type && row.allocation_type !== "COMPANY" && lastId != null) {
-      rememberPerson({ allocation_type: row.allocation_type, user_id: lastId });
-    }
+    const next = markAllocationEdit(configuredPeople.current, editedInputs.current, row, rowIndex, input);
+    editedInputs.current = next.inputs;
+    configuredPeople.current = next.people;
   };
   const handlePeopleChanged = (rowIndex: number, employeeIds: number[]) => {
     const row = watchedRows[rowIndex];
-    const kind = row?.allocation_type;
-    if (!kind || kind === "COMPANY") return;
-    const previous = new Set(row.employee_ids);
-    const selected = new Set(employeeIds);
-    // 重复编号沿用最后出现的位置，保留余数归属顺序。
-    const added = new Set<number>();
-    for (const id of employeeIds) {
-      if (previous.has(id)) continue;
-      added.delete(id);
-      added.add(id);
-    }
-    configuredPeople.current = configuredPeople.current.filter(item =>
-      item.allocation_type !== kind || (selected.has(item.user_id) && !added.has(item.user_id)));
-    for (const userId of added) configuredPeople.current.push({ allocation_type: kind, user_id: userId });
+    configuredPeople.current = updateRecipients(configuredPeople.current, row, employeeIds);
   };
 
   const submitAllocations = async (values: AllocationFormValues) => {
@@ -152,29 +127,8 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
       clearError();
       try {
         if (rows.length === 0) throw new Error("请先在员工花名册里选择分润对象");
-        const amountsChanged = Object.values(editedInputs.current).some((input) => input === "amount");
-        const ratesChanged = Object.values(editedInputs.current).some((input) => input === "rate");
-        const payloadRows = rows.map((item) => ({
-          allocation_type: item.allocation_type,
-          employee_ids: item.employee_ids ?? [],
-          role: item.role ?? "OWNER",
-          allocation_rate: item.allocation_rate?.trim() || null,
-          allocation_amount: item.allocation_amount?.trim() || null,
-        }));
-        const selected = new Map<AllocationFormRow["allocation_type"], Set<number>>();
-        for (const row of payloadRows) {
-          const ids = selected.get(row.allocation_type) ?? new Set<number>();
-          for (const id of row.employee_ids) ids.add(id);
-          selected.set(row.allocation_type, ids);
-        }
-        let last: RemainderRecipient | undefined;
-        for (let i = configuredPeople.current.length - 1; i >= 0; i--) {
-          const person = configuredPeople.current[i];
-          if (selected.get(person.allocation_type)?.has(person.user_id)) {
-            last = person;
-            break;
-          }
-        }
+        const { amountsChanged, ratesChanged, payloadRows, last } =
+          allocationSubmission(rows, editedInputs.current, configuredPeople.current);
         if (allocationRevision) {
           await profitAllocationApi.set(actionOrder.id, payloadRows, formExtraOrUndefined(values.form_extra), amountsChanged, allocationOrderProfit, ratesChanged, last, allocationRevision);
         } else if (last) {

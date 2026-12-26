@@ -94,7 +94,7 @@ def test_concurrent_installment_termination_refunds_only_once(installment_sessio
 
 
 def test_concurrent_operator_edits_record_the_serialized_previous_value(installment_sessions):
-    from app.business.installments.routers.schedules_router import update_installment_operation_operators
+    from app.business.installments.routers.operation_operators_router import update_installment_operation_operators
     from app.business.installments.operation_schema import OperationOperatorsUpdateIn
     from app.core.security import DEV_USERS
     from app.domain.foundation import AuditLog, BusinessOperationOperator

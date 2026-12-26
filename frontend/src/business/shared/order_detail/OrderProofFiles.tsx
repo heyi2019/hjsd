@@ -1,4 +1,4 @@
-import { AccountEvidenceVideo } from "../forms/AccountEvidenceVideo";
+import { AccountEvidenceVideo } from "@/shared/forms/evidence/AccountEvidenceVideo";
 import { Space } from "antd";
 import { FileTextOutlined } from "@ant-design/icons";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";

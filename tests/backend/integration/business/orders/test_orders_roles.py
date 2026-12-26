@@ -184,6 +184,14 @@ def test_concurrent_participant_add_is_idempotent(v1_engine, kind):
                 assert status_audits[-1].before_json == {"status": "ACTIVE"}
                 assert status_audits[-1].after_json == {"status": "DISABLED"}
             from app.customers.counterparty.counterparties import update_counterparty
+
+            # 上一轮并发以拉黑结束，先验证只读，再恢复可编辑状态测试并发更名。
+            with factory() as session:
+                with pytest.raises(Validation, match="已拉黑"):
+                    update_counterparty(session, party_id, display_name="禁止修改", actor="first")
+                session.rollback()
+                set_counterparty_status(session, party_id, True, actor="first")
+                session.commit()
             editing = Event()
 
             def restore_name():

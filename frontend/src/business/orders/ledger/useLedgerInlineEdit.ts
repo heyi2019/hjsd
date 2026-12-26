@@ -1,3 +1,4 @@
+import { useDetailRequests } from "../../shared/order_detail/useDetailRequests";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
@@ -5,7 +6,7 @@ import type { Order } from "../../../shared/api/types/orders";
 import { normalizeError } from "../../../shared/api/client";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { useOrderDetailEditor } from "../../shared/order_detail/editing/use-order-detail-editor";
-import { useKeyedLatestRequest, useLatestRequest } from "../../../shared/hooks/useLatestRequest";
+import { useLatestRequest } from "../../../shared/hooks/useLatestRequest";
 import type { LatestRequest } from "../../../shared/hooks/useLatestRequest";
 import { assertExecutionAccount } from "../../shared/order_detail/execution-account";
 
@@ -15,31 +16,25 @@ import { assertExecutionAccount } from "../../shared/order_detail/execution-acco
  */
 export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountExecutionDetail) => void; onRefreshFailed?: () => void; actionRequest?: LatestRequest } = {}) {
   const [expandedOrderIds, setExpandedOrderIds] = useState<string[]>([]);
-  const [ledgerOrderDetails, setLedgerOrderDetails] = useState<Record<number, AccountExecutionDetail>>({});
-  const [ledgerOrderDetailLoading, setLedgerOrderDetailLoading] = useState<Record<number, boolean>>({});
+  const {
+    details: ledgerOrderDetails, setDetails: setLedgerOrderDetails,
+    loading: ledgerOrderDetailLoading, setLoading: setLedgerOrderDetailLoading,
+    versions: detailVersions, orderAccountIds, clearLoading, invalidate, forget, applySaved, clearAccount,
+  } = useDetailRequests();
   const detailsRef = useRef(ledgerOrderDetails);
   const expandedRef = useRef(expandedOrderIds);
   detailsRef.current = ledgerOrderDetails;
   expandedRef.current = expandedOrderIds;
   const detailRequestsRef = useRef<Partial<Record<number, Promise<AccountExecutionDetail | null>>>>({});
-  const orderAccountIds = useRef<Partial<Record<number, number>>>({});
   const recentlyRead = useRef(new Set<number>());
   const markRead = (id: number) => {
     recentlyRead.current.delete(id);
     recentlyRead.current.add(id);
   };
-  const clearLoading = (id: number) => setLedgerOrderDetailLoading(current => {
-    if (!current[id]) return current;
-    const next = { ...current };
-    delete next[id];
-    return next;
-  });
-  const detailVersions = useKeyedLatestRequest<number>();
   const editIntent = useLatestRequest();
   const invalidateDetailRequest = (orderId: number) => {
-    detailVersions.invalidate(orderId);
+    invalidate(orderId);
     delete detailRequestsRef.current[orderId];
-    clearLoading(orderId);
   };
   const loadLedgerDetail = async (order: Pick<Order, "id" | "account_id">, force = false) => {
     if (order.account_id == null) return;
@@ -112,17 +107,12 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
   const orderDetailEditor = useOrderDetailEditor({
     getExecutionDetail: (id) => Object.values(ledgerOrderDetails).find((detail) => detail.account.id === id),
     onSaved: (id, detail) => {
-      detail.orders.forEach((order) => invalidateDetailRequest(order.order_id));
-      setLedgerOrderDetails((current) => Object.fromEntries(
-        Object.entries(current).map(([orderId, cached]) => cached.account.id === id ? [orderId, detail] : [orderId, cached]),
-      ));
+      applySaved(id, detail, invalidateDetailRequest);
       params.onDetailSaved?.(detail);
     },
     onRefreshFailed: (accountId, orderId) => {
       invalidateDetailRequest(orderId);
-      setLedgerOrderDetails((current) => Object.fromEntries(
-        Object.entries(current).filter(([, cached]) => cached.account.id !== accountId),
-      ));
+      clearAccount(accountId);
       setExpandedOrderIds([]);
       params.onRefreshFailed?.();
     },
@@ -143,8 +133,7 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
     if (!evicted.size) return;
     for (const id of evicted) {
       recentlyRead.current.delete(id);
-      delete orderAccountIds.current[id];
-      detailVersions.forget(id);
+      forget(id);
     }
     setLedgerOrderDetails(current => Object.fromEntries(Object.entries(current).filter(([id]) => !evicted.has(Number(id)))));
   }, [ledgerOrderDetails, expandedOrderIds, orderDetailEditor.inlineEditId, detailVersions]);

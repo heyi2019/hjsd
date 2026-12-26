@@ -383,6 +383,37 @@ def test_split_salary_prorates_deduction_with_exact_final_total(seeded_client, s
         ("IN", Decimal("50")), ("IN", Decimal("50")), ("OUT", Decimal("500")), ("OUT", Decimal("500"))]
 
 
+def test_salary_operating_period_keeps_actual_cashflow_dates(seeded_client, seeded_db, headers):
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.operations.reports.monthly_details import monthly_details
+    from app.operations.reports.monthly_pnl import monthly_pnl_report
+
+    base = "/api/payroll/periods/2026-11-16/employees/1"
+    for kind, amount in (("BONUS", "1000"), ("DEDUCTION", "100")):
+        project = seeded_client.post("/api/payroll/projects", headers=headers, json={"name": kind, "kind": kind}).json()
+        added = seeded_client.post(base + "/items", headers={**headers, "Idempotency-Key": str(uuid4())},
+                                   json={"project_id": project["id"], "amount": amount})
+        assert added.status_code == 201, added.text
+    for paid_on in (date(2026, 11, 15), date(2026, 12, 16)):
+        paid = seeded_client.post(base + "/payments", headers={**headers, "Idempotency-Key": str(uuid4())},
+                                  json={"pool_id": 1, "occurred_on": paid_on.isoformat(), "amount": "450"})
+        assert paid.status_code == 201, paid.text
+        assert seeded_db.get(Cashflow, paid.json()["cashflow_id"]).occurred_on == paid_on
+        actual = monthly_pnl_report(seeded_db, from_date=paid_on, to_date=paid_on)["total"]
+        assert actual["net_profit"] == -450
+        assert actual["operating_profit"] == 0
+        assert not monthly_details(seeded_db, "studio_expense", paid_on, paid_on, None)
+    start, end = date(2026, 11, 16), date(2026, 12, 15)
+    period = monthly_pnl_report(seeded_db, from_date=start, to_date=end)
+    assert period["total"]["operating_profit"] == -900
+    assert period["total"]["net_profit"] == 0
+    assert [row["operating_profit"] for row in period["items"]] == [-450, -450]
+    for metric, amount in (("studio_expense", 500), ("studio_other_income", 50)):
+        rows = monthly_details(seeded_db, metric, start, end, None)
+        assert [(row["day"], row["amount"]) for row in rows] == [(end, amount), (start, amount)]
+        assert period["total"][metric] == amount * 2
+
+
 def test_repay_with_historical_voids_does_not_create_deduction_refund(seeded_client, seeded_db, headers):
     from sqlalchemy import select
     from app.domain.trade_models.cashflow import Cashflow
@@ -431,9 +462,13 @@ def test_repay_with_historical_voids_does_not_create_deduction_refund(seeded_cli
     from app.finance.cashflow.reads.studio import studio_totals_by_date
     from app.operations.reports.monthly_pnl import monthly_pnl_report
     from app.finance.overview.balances import pool_balance
-    assert date(2026, 12, 1) in studio_totals_by_date(seeded_db)
+    assert date(2026, 11, 15) in studio_totals_by_date(seeded_db)
     total = monthly_pnl_report(seeded_db, from_date=date(2026, 12, 1), to_date=date(2026, 12, 1))["total"]
-    assert total["net_profit"] == total["operating_profit"] == Decimal("-0.05")
+    assert total["net_profit"] == Decimal("-0.05")
+    assert total["operating_profit"] == 0
+    prior = monthly_pnl_report(seeded_db, from_date=date(2026, 11, 15), to_date=date(2026, 11, 15))["total"]
+    assert prior["operating_profit"] == Decimal("-0.05")
+    assert prior["net_profit"] == 0
     assert pool_balance(seeded_db, 1)["cash_balance"] == Decimal("-0.05")
 
 

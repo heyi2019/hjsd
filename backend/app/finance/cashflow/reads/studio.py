@@ -8,6 +8,8 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, aliased
 from app.core.security import CurrentUser
 from app.domain.foundation import Pool
+from app.domain.payroll import PayrollPayment, PayrollStatement
+from app.finance.payroll.periods import payroll_calendar
 from app.domain.enums import (
     AccountingAttribute, CashflowLedgerType, CashflowSourceType, Direction,
 )
@@ -138,36 +140,72 @@ def _studio_operating_scope(*, include_payroll=False):
     return and_(_studio_scope(), ~excluded(Cashflow), ~distribution_reversal)
 
 
+def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=None):
+    """经营报表共用归期。按工资单关联发放和扣款，冲销沿用原笔归期。"""
+    calendar = payroll_calendar(session)
+    original = aliased(Cashflow)
+    payroll = select(PayrollPayment.cashflow_id.label("flow_id"), PayrollPayment.statement_id).union_all(
+        select(PayrollPayment.deduction_cashflow_id, PayrollPayment.statement_id)
+        .where(PayrollPayment.deduction_cashflow_id.is_not(None))
+    ).subquery()
+    direction, amount = _effective_studio_values()
+    period = PayrollStatement.month
+    actual = Cashflow.occurred_on
+    paid = case((period.is_not(None), func.coalesce(original.occurred_on, actual)), else_=actual)
+    if detail_direction is None:
+        stmt = select(paid, period, direction, func.sum(amount)).group_by(paid, period, direction)
+    else:
+        stmt = select(paid, period, Cashflow.id.label("id"), Cashflow.flow_no.label("number"),
+                      Cashflow.pool_id, Pool.name.label("pool_name"), Cashflow.category.label("source"),
+                      amount.label("amount")).where(direction == detail_direction)
+    stmt = (stmt.select_from(Cashflow)
+            .outerjoin(Order, Order.id == Cashflow.order_id)
+            .outerjoin(original, and_(Cashflow.source_type == CashflowSourceType.REVERSAL.value,
+                                      original.flow_no == Cashflow.source_id,
+                                      original.team_id.is_not_distinct_from(Cashflow.team_id)))
+            .outerjoin(payroll, payroll.c.flow_id == func.coalesce(original.id, Cashflow.id))
+            .outerjoin(PayrollStatement, PayrollStatement.id == payroll.c.statement_id)
+            .where(_studio_operating_scope(include_payroll=True)))
+    if detail_direction is not None:
+        stmt = stmt.join(Pool, Pool.id == Cashflow.pool_id)
+    stmt = _apply_cashflow_filters(stmt, session=session, user=user)
+    # 先按期次起点筛出可能命中的工资，再按经营日裁剪任意日区间。
+    if occurred_from is not None:
+        stmt = stmt.where(or_(period >= calendar(occurred_from)[0], and_(period.is_(None), actual >= occurred_from)))
+    if occurred_to is not None:
+        stmt = stmt.where(func.coalesce(period, actual) <= occurred_to)
+    bounds = {}
+    for row in session.execute(stmt):
+        day, start = row[:2]
+        if start is not None:
+            if start not in bounds:
+                bounds[start] = calendar(start)[1]
+            day = min(max(day, start), bounds[start])
+        if (occurred_from is None or day >= occurred_from) and (occurred_to is None or day <= occurred_to):
+            yield day, row
+
+
 def studio_operating_details(session, *, occurred_from, occurred_to, user, direction):
-    effective_direction, amount = _effective_studio_values()
-    stmt = select(Cashflow.id, Cashflow.flow_no.label("number"), Cashflow.occurred_on.label("day"),
-                  Cashflow.pool_id, Pool.name.label("pool_name"), Cashflow.category.label("source"),
-                  amount.label("amount")).join(Pool, Pool.id == Cashflow.pool_id).outerjoin(Order, Order.id == Cashflow.order_id)
-    stmt = _apply_cashflow_filters(stmt, session=session, occurred_from=occurred_from, occurred_to=occurred_to, user=user)
-    return session.execute(stmt.where(_studio_operating_scope(include_payroll=True), effective_direction == direction)
-                           .order_by(Cashflow.occurred_on.desc(), Cashflow.id.desc())).mappings().all()
+    rows = [dict(day=day, id=row.id, number=row.number, pool_id=row.pool_id, pool_name=row.pool_name,
+                 source=row.source, amount=row.amount)
+            for day, row in _operating_rows(session, occurred_from, occurred_to, user, direction)]
+    return sorted(rows, key=lambda row: (row["day"], row["id"]), reverse=True)
 
 
 def studio_totals_by_date(
     session: Session, *, occurred_from: date | None = None,
     occurred_to: date | None = None, user: CurrentUser | None = None,
 ) -> dict[date, tuple[Decimal, Decimal]]:
-    """Aggregate studio income and expense by actual flow date, without loading details."""
-    direction, amount = _effective_studio_values()
-    stmt = _apply_cashflow_filters(
-        select(Cashflow.occurred_on, direction, func.sum(amount)).outerjoin(
-            Order, Order.id == Cashflow.order_id
-        ),
-        session=session, occurred_from=occurred_from, occurred_to=occurred_to, user=user,
-    ).where(_studio_operating_scope(include_payroll=True)).group_by(Cashflow.occurred_on, direction)
+    """按经营日汇总工作室收支，资金流水及核算收支仍用实付日。"""
     totals: dict[date, tuple[Decimal, Decimal]] = {}
-    for occurred_on, kind, value in session.execute(stmt):
-        income, expense = totals.get(occurred_on, (Decimal("0.00"), Decimal("0.00")))
+    for day, row in _operating_rows(session, occurred_from, occurred_to, user):
+        kind, value = row[2:]
+        income, expense = totals.get(day, (Decimal("0.00"), Decimal("0.00")))
         if kind == Direction.IN.value:
             income += value
         elif kind == Direction.OUT.value:
             expense += value
-        totals[occurred_on] = (income, expense)
+        totals[day] = (income, expense)
     return totals
 
 

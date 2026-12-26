@@ -12,7 +12,7 @@ from app.core.errors import Validation
 from .calculation import PAYROLL_START_DATE
 
 
-def _calendar(session: Session) -> Callable[[date], tuple[date, date]]:
+def payroll_calendar(session: Session) -> Callable[[date], tuple[date, date]]:
     policies = list(session.scalars(select(PayrollPeriodPolicy).order_by(PayrollPeriodPolicy.effective_from)))
     if not policies:
         return partial(business_period, start_day=period_start_day(session))
@@ -21,7 +21,7 @@ def _calendar(session: Session) -> Callable[[date], tuple[date, date]]:
 
 
 def payroll_period(session: Session, day: date) -> tuple[date, date]:
-    return _calendar(session)(day)
+    return payroll_calendar(session)(day)
 
 
 def period_bounds(session: Session, key: str) -> tuple[date, date]:
@@ -36,7 +36,7 @@ def commission_period(session: Session, key: str) -> tuple[date, date, list[date
         day = date.fromisoformat(key)
     except ValueError as exc:
         raise Validation("工资期次日期无效") from exc
-    calendar = _calendar(session)
+    calendar = payroll_calendar(session)
     start, end = calendar(day)
     if start != day:
         raise Validation("请选择有效的工资期次起始日期")
@@ -45,7 +45,7 @@ def commission_period(session: Session, key: str) -> tuple[date, date, list[date
 
 def earlier_period_starts(session: Session, start: date) -> list[date]:
     """发薪事务已持有周期配置共享锁，沿生效日变更依次展开往期。"""
-    return _earlier_starts(_calendar(session), start)
+    return _earlier_starts(payroll_calendar(session), start)
 
 
 def _earlier_starts(calendar: Callable[[date], tuple[date, date]], start: date) -> list[date]:

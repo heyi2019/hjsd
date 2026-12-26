@@ -1,0 +1,53 @@
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import postcss from "postcss";
+import { PAGE_EXCLUSIONS } from "./guard_exceptions.mjs";
+
+export function loadSources() {
+  const sources = new Map();
+  const scripts = [];
+  function visit(directory) {
+    for (const item of readdirSync(directory, { withFileTypes: true })) {
+      const file = directory + "/" + item.name;
+      if (item.isDirectory()) visit(file);
+      else if (/\.(css|tsx?)$/.test(file)) {
+        sources.set(file, readFileSync(file, "utf8"));
+        if (!file.endsWith(".css")) scripts.push(file);
+      }
+    }
+  }
+  visit("src");
+  visit("H5");
+  const jsx = scripts.filter(file => file.endsWith(".tsx") && !file.endsWith(".test.tsx"));
+  return {
+    sources, scripts,
+    pages: jsx.filter(file => !PAGE_EXCLUSIONS.some(part => file.includes(part))),
+    views: jsx.filter(file => !file.includes("src/test")),
+    enums: readFileSync("../backend/app/domain/enums.py", "utf8"),
+  };
+}
+
+// 独立命令不使用缓存。发布和 CI 只在自己的批次目录内共享无提示的通过结果。
+export function guardReceipt({ sources, enums }) {
+  const dir = process.env.HEIJIN_UI_GUARD_DIR;
+  if (!dir) return;
+  const hash = createHash("sha256");
+  function add(name, text) {
+    hash.update(JSON.stringify([name, text.length])).update(text);
+  }
+  add(process.cwd(), process.version + "/" + postcss().version);
+  add("enums.py", enums);
+  for (const [file, text] of sources) add(file, text);
+  for (const name of readdirSync(import.meta.dirname).sort()) {
+    if (name.endsWith(".mjs") && name !== "ux-audit.mjs") {
+      add(name, readFileSync(join(import.meta.dirname, name), "utf8"));
+    }
+  }
+  const digest = hash.digest("hex");
+  const file = join(dir, "ui-guard.sha256");
+  return {
+    matches: () => existsSync(file) && readFileSync(file, "utf8") === digest,
+    save: () => writeFileSync(file, digest, { mode: 0o600 }),
+  };
+}

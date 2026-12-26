@@ -1490,9 +1490,14 @@ def test_stage_cache_reuses_each_passed_check_after_another_fails(tmp_path, monk
     monkeypatch.setattr(module, 'check_production_schema', drill)
     plan = {'mode':'static','severity':'P3','base':'b'*40,'paths':['docs/example.md']}
     commands = {tuple(args): name for name, _, args in module.gate_commands(plan)}
+    guard_dirs = []
     def execute(_cwd, args, _env):
         assert 'CODEX_TOOL_CALL_ID' not in _env
         title = commands[tuple(args)]
+        if title in {"前端类型检查", "前端生产构建"}:
+            guard_dirs.append(_env["HEIJIN_UI_GUARD_DIR"])
+        else:
+            assert "HEIJIN_UI_GUARD_DIR" not in _env
         calls[title] += 1
         if title == '后端静态检查' and fail_refresh:
             fail_refresh.pop()
@@ -1523,6 +1528,9 @@ def test_stage_cache_reuses_each_passed_check_after_another_fails(tmp_path, monk
         module.run_gates('a'*40, '1.2.3', plan, production_version='1.2.2')
     assert calls['后端静态检查'] == 1
     assert calls['前端类型检查'] == 2
+    # 首次类型检查失败，第二批类型检查与构建共用目录，第三批即使复用类型检查也必须隔离。
+    first, second, build, next_build = guard_dirs
+    assert second == build and len({first, second, next_build}) == 3
     assert calls['前端生产构建'] == calls['演练'] == 2
     assert plan['stage_cache']
     clean_plan = {k:v for k,v in plan.items() if k != 'stage_cache'}

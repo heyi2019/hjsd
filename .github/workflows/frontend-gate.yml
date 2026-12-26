@@ -101,6 +101,8 @@ jobs:
       - name: Check and test frontend
         run: |
           set -euo pipefail
+          HEIJIN_UI_GUARD_DIR="$(mktemp -d "$RUNNER_TEMP/ui-guard.XXXXXXXX")"
+          export HEIJIN_UI_GUARD_DIR
           npm run check
           if [[ "${TEST_FULL_SUITE:-true}" == "true" ]]; then
             echo "全量 CI 档（full_suite=true）"

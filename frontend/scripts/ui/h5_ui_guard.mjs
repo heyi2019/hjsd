@@ -1,5 +1,4 @@
 /** H5 独立样式和共享布局的静态检查。实际导航权限、触摸与溢出由界面测试覆盖。 */
-import postcss from "postcss";
 
 const compact = text => text.replace(/\s+/g, "");
 const twoColumns = "repeat(2,minmax(0,1fr))";
@@ -73,9 +72,8 @@ export function checkH5Css(files, fail) {
   for (const file of [responsive, workbench, records]) {
     if (!files.has(file)) fail("h5-layout", file + " → 缺少 H5 布局文件，迁移时须同步更新检查范围");
   }
-  for (const [file, source] of files) {
+  for (const [file, css] of files) {
     if (file !== responsive && !file.startsWith("H5/")) continue;
-    const css = postcss.parse(source, { from: file });
     if (file === responsive) {
       checkNavigation(css, file, fail);
       continue;

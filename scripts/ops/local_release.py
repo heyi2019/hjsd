@@ -678,7 +678,7 @@ def verify_resume_context(log: str, production: dict) -> None:
 def gate_environment(cache_module) -> dict:
     base_env = cache_module.execution_environment(dict(os.environ))
     for key in ("PYTHONPATH", "DATABASE_URL", "TEST_DATABASE_URL", "E2E_DATABASE_URL", "BASE_URL", "BASELINE_DB",
-                "HEIJIN_E2E_SHARDS", "TEST_CHANGED_PATHS", "TEST_CHANGED_PATHS_FILE"):
+                "HEIJIN_E2E_SHARDS", "TEST_CHANGED_PATHS", "TEST_CHANGED_PATHS_FILE", "HEIJIN_UI_GUARD_DIR"):
         base_env.pop(key, None)
     base_env["TEST_REDIS_URL"] = "redis://127.0.0.1:6389/0"
     return base_env
@@ -1448,10 +1448,15 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
         finally:
             durations[title] = max(0.0, time.time() - start)
 
+    def command_env(title: str) -> dict:
+        if title in {"前端类型检查", "前端选测", "前端生产构建"}:
+            return {**base_env, "HEIJIN_UI_GUARD_DIR": str(run_dir)}
+        return env if title in {"迁移基线", backend_test} else base_env
+
     def run_command(title: str) -> None:
         cwd, args = by_title[title]
         try:
-            test_locations[title] = run_serial_gate(cwd, args, env if title in {"迁移基线", backend_test} else base_env)
+            test_locations[title] = run_serial_gate(cwd, args, command_env(title))
         except subprocess.CalledProcessError as exc:
             test_locations[title] = getattr(exc, "safe_locations", [])
             raise
@@ -1490,7 +1495,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                     statuses[title] = "运行中"
                     start = time.time()
                     try:
-                        process = start_parallel_gate(cwd, args, env if title in {"迁移基线", backend_test} else base_env)
+                        process = start_parallel_gate(cwd, args, command_env(title))
                     except BaseException as exc:
                         statuses[title] = "中断" if isinstance(exc, KeyboardInterrupt) else "失败"
                         failures[title] = failure_detail(exc)

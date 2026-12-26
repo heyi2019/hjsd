@@ -9,6 +9,7 @@ import re
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.business.orders.event_processing.event_scenarios import HistoricalEvent, RefundMode
 from app.business.orders.event_processing.events import post_event
 from app.business.orders.event_processing.consignment import post_consignment_operation
 from app.core.errors import PermissionDenied, Validation
@@ -160,20 +161,23 @@ def _post_imported_event(
         # 同批资金在事件之后落库，先用文件明细的合计校验退款，落库前再逐笔核对。
         dg_sale = order.order_type == "DG" and event_type == "SELL"
         defer_flow = (amount > 0 and event_no in supplied_amounts) or (dg_sale and portion == "GROSS")
+        sale_at = None
         if event_type == "SELL" and "historical_sale_at" in extra:
-            kwargs["historical_sale_at"] = datetime.fromisoformat(extra["historical_sale_at"].strip())
+            sale_at = datetime.fromisoformat(extra["historical_sale_at"].strip())
         # 使用主表导入相同的缺售价入口，由事件服务生成零占位和审计标记。
         missing_sale = dg_sale and extra.get("historical_sale_amount_missing") is True
+        commission = None
         if event_type == "CANCEL" and offset.event_no in deferred and order.order_type == "DG":
-            kwargs["imported_commission"] = supplied_amounts.get(offset.event_no, Decimal("0"))
+            commission = supplied_amounts.get(offset.event_no, Decimal("0"))
         finalize_sale_cancel = event_type == "CANCEL" and (amount == 0 or finalized)
         if finalize_sale_cancel and (offset.id != latest_sales.get(order.id) or order.status != "COMPLETED"):
             raise Validation("售出取消必须关联当前售出事件", details=details)
         added, _ = post_event(session, order.id, event_type=event_type,
                               amount=None if missing_sale else amount, portion=portion, pool_id=pool.id if pool is not None else None, sale_mode=sale_mode,
                               offset_event_id=offset.id if offset is not None else None,
-                              historical_import=True, historical_cashflows_supplied=defer_flow,
-                              finalize_sale_cancel=finalize_sale_cancel, **kwargs)
+                              history=HistoricalEvent(cashflows_supplied=defer_flow, sale_at=sale_at, commission=commission),
+                              refund_mode=RefundMode.FINALIZE_SALE if finalize_sale_cancel else RefundMode.STANDARD,
+                              **kwargs)
         if defer_flow:
             deferred.add(event_no)
     else:

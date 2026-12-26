@@ -20,6 +20,7 @@ from app.business.installments.creation import create as inst_create
 from app.finance.rebates.rebate_create import create_rebate
 from app.finance.rebates.rebates import update_rebate
 from app.business.orders.creation.create import create_order
+from app.business.orders.event_processing.event_scenarios import HistoricalEvent
 from app.business.orders.event_processing.events import post_event
 from app.business.orders.router_outputs.detail import _order_details_output
 from app.domain.trade_models.account import Account
@@ -70,8 +71,7 @@ class TestOrdersApi:
         pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
         order = _order(seeded_db)
         event, flow = post_event(seeded_db, order.id, event_type="BUY", amount="100", occurred_on=D,
-                                 actor="pytest", pool_id=pool.id, historical_import=True,
-                                 historical_cashflows_supplied=True)
+                                 actor="pytest", pool_id=pool.id, history=HistoricalEvent(cashflows_supplied=True))
         assert flow is None
         admin = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
         restricted = CurrentUser.build(id=2, username="operator", roles=["OPERATOR"], owner_scope="SELF", pool_ids=frozenset())

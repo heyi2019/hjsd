@@ -1,5 +1,5 @@
 import { orderCashflowDetails } from "@fixtures/shared/api/api-responses";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import { useRef, useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -200,4 +200,23 @@ it("库存保留展开详情并回收早期收起记录和加载标记", async (
   expect(await screen.findByText("32 份订单详情")).toBeInTheDocument();
   expect(screen.getByText("第一单保留")).toBeInTheDocument();
   expect(screen.getByText("0 条加载标记")).toBeInTheDocument();
+});
+
+it("库存订单换绑后不复用原账号详情或编辑草稿", async () => {
+  const first = { ...accounts[0], id: 1, source_order_id: 21 } as Account;
+  const next = { ...first, id: 2 };
+  const detail = await ordersApi.executionDetail(21);
+  vi.mocked(ordersApi.executionDetail)
+    .mockResolvedValueOnce({ ...detail, account: first })
+    .mockResolvedValueOnce({ ...detail, account: next });
+  const { result } = renderHook(() => useExecutionCache({
+    setRows: vi.fn(), setError: vi.fn(), markLocallyRemoved: vi.fn(),
+  }));
+  await act(async () => { await result.current.loadOrderExecution(21, 1); });
+  await act(async () => { await result.current.loadOrderExecution(21, 2); });
+  expect(result.current.orderExecutionDetails[21]?.account.id).toBe(2);
+  await act(async () => {
+    expect((await result.current.loadEditorExecution(next, 21))?.account.id).toBe(2);
+  });
+  expect(result.current.executionDetails[2]?.account.id).toBe(2);
 });

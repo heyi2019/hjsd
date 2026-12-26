@@ -9,6 +9,7 @@ from decimal import Decimal
 import pytest
 from integration.shared.query_counts import count_selects
 
+from app.business.orders.event_processing.event_scenarios import HistoricalEvent
 from app.business.orders.event_processing import events
 from app.business.orders.creation.create import create_order
 from app.business.inventory.account_create import create_account
@@ -487,7 +488,7 @@ def test_historical_unbound_consignment_sale_keeps_profit_recognition(seeded_db,
                          bind_inventory=False, imported_order_no="DG0997")
     assert order.account_id is None
     events.post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="300", occurred_on=TODAY,
-                      actor="pytest", historical_import=True)
+                      actor="pytest", history=HistoricalEvent())
 
     detail = order_profit_detail(seeded_db, from_date=TODAY, to_date=TODAY)
     assert [(row["order_id"], row["net_profit"]) for row in detail["items"]] == [(order.id, Decimal("300"))]

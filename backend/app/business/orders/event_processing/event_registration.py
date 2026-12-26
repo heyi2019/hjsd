@@ -13,6 +13,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.orders.order_access import assert_orders_visible
 from app.business.orders.event_processing.event_schema import EventCreate
+from app.business.orders.event_processing.event_scenarios import RefundMode
 from app.business.orders.event_processing.events import post_event as orders_post_event
 from app.business.orders.event_processing.consignment import post_consignment_operation
 
@@ -83,7 +84,7 @@ def register_order_event(db: Session, order: Order, payload: EventCreate, user: 
             bound_phone_owner=payload.bound_phone_owner,
             form_extra_scope=form_scope,
             form_extra=payload.form_extra,
-            finalize_sale_cancel=payload.finalize_sale_cancel,
+            refund_mode=RefundMode.FINALIZE_SALE if payload.finalize_sale_cancel else RefundMode.STANDARD,
             user=user,
         )
     attach_order_payment(db, flow, payload.proof_images, user)

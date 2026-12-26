@@ -1,3 +1,4 @@
+import { detailOptions, matchesDetail, useDetailCache } from "../../shared/order_detail/useDetailCache";
 import { useDetailRequests } from "../../shared/order_detail/useDetailRequests";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
@@ -38,31 +39,15 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
   const accountLoadingTokens = useRef<Record<number, symbol>>({});
   const orderLoadingTokens = useRef<Record<number, symbol>>({});
   const accountLoadingByOrder = useRef<Record<number, number>>({});
-  const recency = useRef(new Set<number>());
-  function touchAccount(id: number) {
-    recency.current.delete(id);
-    recency.current.add(id);
-  }
+  const { touch: touchAccount, evict, forget: forgetAccount } = useDetailCache();
 
   useEffect(() => {
-    const limit = 32;
-    if (Object.keys(executionDetails).length <= limit) return;
     const protectedIds = new Set(expandedOrderIds.map(key => Number(String(key).split(":").pop())));
-    const retained = new Set(Object.keys(executionDetails).map(Number));
-    const oldestFirst = new Set([...retained].filter(id => !recency.current.has(id)).concat([...recency.current]));
-    const evicted = new Set<number>();
-    for (const id of oldestFirst) {
-      if (retained.size - evicted.size <= limit) break;
-      if (retained.has(id) && !protectedIds.has(id) && !executionLoading[id]
-          && !Object.keys(orderLoadingTokens.current).some(orderId => orderAccountIds.current[Number(orderId)] === id)) {
-        evicted.add(id);
-      }
-    }
+    for (const id of Object.keys(accountLoadingTokens.current)) protectedIds.add(Number(id));
+    for (const id of Object.keys(orderLoadingTokens.current)) protectedIds.add(orderAccountIds.current[Number(id)]);
+    const evicted = evict(executionDetails, protectedIds);
     if (!evicted.size) return;
-    for (const id of evicted) {
-      recency.current.delete(id);
-      accountVersions.forget(id);
-    }
+    for (const id of evicted) accountVersions.forget(id);
     for (const [orderId, accountId] of Object.entries(orderAccountIds.current)) {
       if (!evicted.has(accountId)) continue;
       const id = Number(orderId);
@@ -85,14 +70,25 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
     }
     return orderVersions.start(orderId);
   };
+  function bindOrder(orderId: number, accountId: number) {
+    const previous = orderAccountIds.current[orderId] ?? orderExecutionDetails[orderId]?.account.id;
+    const changed = previous !== undefined && previous !== accountId;
+    if (changed) {
+      dropOrderExecutionCache(orderId);
+      dropExecutionCache(previous);
+    }
+    orderAccountIds.current[orderId] = accountId;
+    return changed;
+  }
+
   async function loadExecution(row: Account, force = false) {
-    if (!force && (executionDetails[row.id] || executionLoading[row.id])) { touchAccount(row.id); return; }
     if (row.source_order_id == null) {
       setError({ message: "当前账号没有绑定来源订单，无法读取详情" });
       return;
     }
     const orderId = row.source_order_id;
-    orderAccountIds.current[orderId] = row.id;
+    const changed = bindOrder(orderId, row.id);
+    if (!force && !changed && (executionDetails[row.id] || executionLoading[row.id])) { touchAccount(row.id); return; }
     const version = startOrderRequest(orderId);
     const accountVersion = accountVersions.current(row.id);
     const token = Symbol();
@@ -100,7 +96,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
     accountLoadingByOrder.current[orderId] = row.id;
     setExecutionLoading((current) => ({ ...current, [row.id]: true }));
     try {
-      const detail = await ordersApi.executionDetail(orderId, { imagePreviews: true, ...(force ? { fresh: true } : {}) });
+      const detail = await ordersApi.executionDetail(orderId, detailOptions(false, force));
       if (!orderVersions.isCurrent(orderId, version) || !accountVersions.isCurrent(row.id, accountVersion)) return;
       assertExecutionAccount(detail, row.id, "库存");
       touchAccount(row.id);
@@ -117,10 +113,13 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
     }
   }
   async function loadOrderExecution(orderId: number, accountId: number, force = false): Promise<AccountExecutionDetail | null> {
-    orderAccountIds.current[orderId] = accountId;
-    if (!force && (orderExecutionDetails[orderId] || orderExecutionLoading[orderId])) {
-      touchAccount(accountId);
-      return orderExecutionDetails[orderId] ?? null;
+    const changed = bindOrder(orderId, accountId);
+    if (!force && !changed) {
+      if (matchesDetail(orderExecutionDetails[orderId], accountId)) {
+        touchAccount(accountId);
+        return orderExecutionDetails[orderId];
+      }
+      if (orderLoadingTokens.current[orderId]) return null;
     }
     const version = startOrderRequest(orderId);
     const accountVersion = accountVersions.current(accountId);
@@ -128,7 +127,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
     orderLoadingTokens.current[orderId] = token;
     setOrderExecutionLoading((current) => ({ ...current, [orderId]: true }));
     try {
-      const detail = await ordersApi.executionDetail(orderId, { imagePreviews: true, ...(force ? { fresh: true } : {}) });
+      const detail = await ordersApi.executionDetail(orderId, detailOptions(false, force));
       if (!orderVersions.isCurrent(orderId, version) || !accountVersions.isCurrent(accountId, accountVersion)) return null;
       assertExecutionAccount(detail, accountId, "库存");
       touchAccount(accountId);
@@ -152,7 +151,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
     const orderId = row.source_order_id;
     if (orderId == null) return null;
     while (isActive()) {
-      orderAccountIds.current[orderId] = row.id;
+      bindOrder(orderId, row.id);
       const version = startOrderRequest(orderId);
       const accountVersion = accountVersions.current(row.id);
       const isCurrent = () => isActive()
@@ -162,8 +161,8 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
       orderLoadingTokens.current[orderId] = token;
       setOrderExecutionLoading((current) => ({ ...current, [orderId]: true }));
       try {
-        const detail = options?.fresh ? await ordersApi.executionDetail(orderId, { fresh: true }) : await ordersApi.executionDetail(orderId);
-        if (!isActive()) return null;
+        const detail = options?.fresh ? await ordersApi.executionDetail(orderId, detailOptions(true)) : await ordersApi.executionDetail(orderId);
+        if (!isActive() || orderAccountIds.current[orderId] !== row.id) return null;
         if (!isCurrent()) continue;
         assertExecutionAccount(detail, row.id, "库存");
         touchAccount(row.id);
@@ -171,7 +170,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
         setOrderExecutionDetails((current) => isCurrent() ? { ...current, [orderId]: detail } : current);
         return { detail, isCurrent };
       } catch (err) {
-        if (!isActive()) return null;
+        if (!isActive() || orderAccountIds.current[orderId] !== row.id) return null;
         if (!isCurrent()) continue;
         throw err;
       } finally {
@@ -186,14 +185,14 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
 
   /** 编辑入口同时需要账号详情与当前订单详情，两者是同一份订单执行快照。 */
   async function loadEditorExecution(row: Account, orderId: number): Promise<AccountExecutionDetail | null> {
+    const changed = bindOrder(orderId, row.id);
     const cached = executionDetails[row.id] ?? orderExecutionDetails[orderId];
-    if (cached && !cached.image_previews) {
+    if (!changed && matchesDetail(cached, row.id, true)) {
       touchAccount(row.id);
       setExecutionDetails((current) => current[row.id] ? current : { ...current, [row.id]: cached });
       setOrderExecutionDetails((current) => current[orderId] ? current : { ...current, [orderId]: cached });
       return cached;
     }
-    orderAccountIds.current[orderId] = row.id;
     const version = startOrderRequest(orderId);
     const accountVersion = accountVersions.current(row.id);
     const token = Symbol();
@@ -203,7 +202,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
     setExecutionLoading((current) => ({ ...current, [row.id]: true }));
     setOrderExecutionLoading((current) => ({ ...current, [orderId]: true }));
     try {
-      const detail = await ordersApi.executionDetail(orderId, { fresh: true });
+      const detail = await ordersApi.executionDetail(orderId, detailOptions(true));
       if (!orderVersions.isCurrent(orderId, version) || !accountVersions.isCurrent(row.id, accountVersion)) return null;
       assertExecutionAccount(detail, row.id, "库存");
       touchAccount(row.id);
@@ -227,7 +226,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
   }
   /** 只丢弃详情缓存：用于账号已离开在库列表（售出/下架）的场景，重拉已无展示方，纯属浪费请求。 */
   function dropExecutionCache(accountId: number) {
-    recency.current.delete(accountId);
+    forgetAccount(accountId);
     accountVersions.invalidate(accountId);
     delete accountLoadingTokens.current[accountId];
     setExecutionLoading(current => withoutLoading(current, accountId));
@@ -278,7 +277,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
   /** 写操作后让详情缓存失效并立即重拉，避免展开区停在写之前的快照。
    *  必须 force：此时 useState 尚未提交，闭包里的 executionDetails 仍是旧值，不加 force 会被命中缓存直接 return。 */
   function refreshExecution(row: Account, orderId = row.source_order_id) {
-    if (orderId != null) orderAccountIds.current[orderId] = row.id;
+    if (orderId != null) bindOrder(orderId, row.id);
     dropExecutionCache(row.id);
     if (orderId != null) {
       dropOrderExecutionCache(orderId);

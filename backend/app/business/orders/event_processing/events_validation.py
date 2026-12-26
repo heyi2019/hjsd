@@ -1,6 +1,6 @@
 """订单事件入参与上下文校验。"""
 from collections.abc import Mapping
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 from sqlalchemy import select
@@ -16,6 +16,7 @@ from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
 from app.shared.operation_operators import validate_optional_operator_ids
 from app.business.orders.option_status import validate_enabled_options
+from .event_scenarios import HistoricalEvent
 from ...shared.listing_state import active_listings, validate_unique_platforms
 
 
@@ -123,20 +124,13 @@ def _normalize_event_input(
     allow_installment_delivery: bool,
     pool_id: int | None,
     occurred_on: date,
-    historical_import: bool,
-    historical_cashflows_supplied: bool,
-    historical_sale_at: datetime | None,
+    history: HistoricalEvent | None,
 ) -> tuple[str | None, str | None, str | None, bool, str, bool]:
     """在读订单前验证事件来源、业务日期和属性。"""
     if pool_id is not None and (isinstance(pool_id, bool) or not isinstance(pool_id, int) or not 0 < pool_id <= MAX_DATABASE_ID):
         raise Validation("pool_id 必须为正整数", details={"field": "pool_id"})
-    if historical_cashflows_supplied and (not historical_import or event_type not in {"BUY", "SELL", "CANCEL"}):
-        raise Validation("仅历史导入的资金事件可以使用独立流水明细")
-    if historical_sale_at is not None and (
-        not historical_import or event_type != "SELL" or historical_sale_at.tzinfo is not None
-        or historical_sale_at.date() != occurred_on
-    ):
-        raise Validation("历史售卖时间无效")
+    if history is not None:
+        history.validate(event_type, occurred_on)
 
     allow_installment_delivery = required_bool(
         allow_installment_delivery, field="allow_installment_delivery"

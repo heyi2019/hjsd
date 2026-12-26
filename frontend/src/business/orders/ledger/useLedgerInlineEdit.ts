@@ -1,3 +1,4 @@
+import { detailOptions, matchesDetail, useDetailCache } from "../../shared/order_detail/useDetailCache";
 import { useDetailRequests } from "../../shared/order_detail/useDetailRequests";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
@@ -26,11 +27,7 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
   detailsRef.current = ledgerOrderDetails;
   expandedRef.current = expandedOrderIds;
   const detailRequestsRef = useRef<Partial<Record<number, Promise<AccountExecutionDetail | null>>>>({});
-  const recentlyRead = useRef(new Set<number>());
-  const markRead = (id: number) => {
-    recentlyRead.current.delete(id);
-    recentlyRead.current.add(id);
-  };
+  const { touch: markRead, evict } = useDetailCache();
   const editIntent = useLatestRequest();
   const invalidateDetailRequest = (orderId: number) => {
     invalidate(orderId);
@@ -50,14 +47,14 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
       });
     }
     orderAccountIds.current[orderId] = accountId;
-    if (!force && ledgerOrderDetails[orderId]?.account.id === accountId) {
+    if (!force && matchesDetail(ledgerOrderDetails[orderId], accountId, full)) {
       markRead(orderId);
       return ledgerOrderDetails[orderId];
     }
     if (!force && detailRequestsRef.current[orderId]) return detailRequestsRef.current[orderId];
     const version = detailVersions.start(orderId);
     setLedgerOrderDetailLoading((current) => ({ ...current, [orderId]: true }));
-    const request = ordersApi.executionDetail(orderId, full ? { fresh: true } : { imagePreviews: true, ...(force ? { fresh: true } : {}) })
+    const request = ordersApi.executionDetail(orderId, detailOptions(full, force))
       .then(async (detail) => {
         if (!detailVersions.isCurrent(orderId, version)) return null;
         assertExecutionAccount(detail, accountId, "订单");
@@ -120,23 +117,19 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
 
   const editingOrder = useRef<{ id: number; intent: number }>();
   useEffect(() => {
-    const keys = Object.keys(ledgerOrderDetails).map(Number);
-    if (keys.length <= 32) return;
     const protectedIds = new Set(expandedOrderIds.map(Number));
     if (editingOrder.current != null) protectedIds.add(editingOrder.current.id);
-    const evicted = new Set<number>();
-    for (const id of recentlyRead.current) {
-      if (keys.length - evicted.size <= 32) break;
-      if (ledgerOrderDetails[id] && !protectedIds.has(id) && !detailRequestsRef.current[id]
-          && ledgerOrderDetails[id].account.id !== orderDetailEditor.inlineEditId) evicted.add(id);
+    for (const id of Object.keys(detailRequestsRef.current)) protectedIds.add(Number(id));
+    if (orderDetailEditor.inlineEditId != null) {
+      for (const [id, detail] of Object.entries(ledgerOrderDetails)) {
+        if (detail.account.id === orderDetailEditor.inlineEditId) protectedIds.add(Number(id));
+      }
     }
+    const evicted = evict(ledgerOrderDetails, protectedIds);
     if (!evicted.size) return;
-    for (const id of evicted) {
-      recentlyRead.current.delete(id);
-      forget(id);
-    }
+    for (const id of evicted) forget(id);
     setLedgerOrderDetails(current => Object.fromEntries(Object.entries(current).filter(([id]) => !evicted.has(Number(id)))));
-  }, [ledgerOrderDetails, expandedOrderIds, orderDetailEditor.inlineEditId, detailVersions]);
+  }, [ledgerOrderDetails, ledgerOrderDetailLoading, expandedOrderIds, orderDetailEditor.inlineEditId, detailVersions]);
 
   const openLedgerEditor = async (order: Order) => {
     let action: number | undefined;
@@ -159,12 +152,13 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
       orderDetailEditor.cancelPendingOpen();
       const prepared = orderDetailEditor.prepareEditor();
       let detail = await loadLedgerOrderDetail(order.id, accountId, false, !ledgerOrderDetails[order.id] && !detailRequestsRef.current[order.id]);
-      if (detail?.image_previews && editIntent.isCurrent(intent) && isCurrentAction()) {
+      if (detail && !matchesDetail(detail, accountId, true)) {
         while (editIntent.isCurrent(intent) && isCurrentAction()) {
+          if (orderAccountIds.current[order.id] !== accountId) return;
           invalidateDetailRequest(order.id);
           const version = detailVersions.current(order.id);
           try {
-            const fullDetail = await ordersApi.executionDetail(order.id, { fresh: true });
+            const fullDetail = await ordersApi.executionDetail(order.id, detailOptions(true));
             if (!editIntent.isCurrent(intent) || !isCurrentAction()) return;
             if (!detailVersions.isCurrent(order.id, version)) continue;
             assertExecutionAccount(fullDetail, accountId, "订单");

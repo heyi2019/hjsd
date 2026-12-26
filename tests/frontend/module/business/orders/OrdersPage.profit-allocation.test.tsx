@@ -255,6 +255,18 @@ describe("OrdersPage：订单分润", () => {
     await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
   });
 
+  it("同一分润消息离开页面后再次进入仍能打开目标订单", async () => {
+    const page = (active: boolean) => <OrdersPage initialTab="ledger" active={active}
+      initialAllocationOrderId={order1.id} initialAllocationNotificationId={12} />;
+    const { rerender } = renderLight(page(true), { user: "admin", syncDevUser: true });
+    const modal = await modalOf(/分润 · HS-2026-0001/);
+    rerender(page(false));
+    await waitFor(() => expect(modal).not.toBeInTheDocument());
+    rerender(page(true));
+    expect(await modalOf(/分润 · HS-2026-0001/)).toBeVisible();
+    expect(notificationsApi.markReadBatch).toHaveBeenCalledTimes(1);
+  });
+
   it("分润消息目标加载失败时保持未读", async () => {
     vi.mocked(ordersApi.ledgerRow).mockRejectedValueOnce(new Error("订单不可见"));
     renderLight(<OrdersPage initialTab="ledger" initialAllocationOrderId={order2.id} initialAllocationNotificationId={12} />, { user: "admin", syncDevUser: true });

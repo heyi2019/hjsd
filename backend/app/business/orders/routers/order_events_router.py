@@ -26,7 +26,7 @@ from app.business.orders.router_outputs.output_schema import OrderOut
 from app.business.orders.event_processing.event_schema import EventCreate, EventPostResult
 from app.business.orders.actions.stock_sale_schema import StockSaleIn
 from app.business.orders.event_processing.event_registration import register_order_event
-from app.business.orders.event_processing.events import require_order_action
+from app.business.orders.event_processing.event_scenarios import require_order_action
 from app.business.orders.actions.stock_sale import execute_stock_sale
 from app.shared.orders.order_access import get_order as orders_get_order
 from app.business.orders.creation.create_roles.roles import add_counterparty_role, add_customer_role

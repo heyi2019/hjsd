@@ -16,6 +16,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
 from app.shared.forms.form_field_rules import validate_form_extra
 from app.business.orders.actions.inventory_offsale_schema import InventoryOffsaleIn, InventoryRefundOption
+from app.business.orders.event_processing.event_scenarios import RefundMode
 from app.business.orders.event_processing.events import post_event as orders_post_event
 from app.business.shared.cancellation.cancellation_model import cancel_order as orders_cancel_order, cancellable_by_event
 from app.business.shared.cancellation.consignment_return_validation import can_offsale_after_returned_sales
@@ -141,7 +142,7 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
         before = {"order_status": order.status, "account_status": account.status}
         if payload.amount > 0:
             validate_payment_proof(db, form_scope, payload.proof_images)
-            _, flow = orders_post_event(db, order.id, event_type="CANCEL", inventory_refund=True, amount=payload.amount,
+            _, flow = orders_post_event(db, order.id, event_type="CANCEL", refund_mode=RefundMode.INVENTORY, amount=payload.amount,
                 occurred_on=payload.occurred_on, actor=_actor(user), pool_id=payload.pool_id,
                 portion=payload.portion, offset_event_id=payload.offset_event_id, reason=payload.reason,
                 operator_user_ids=payload.operator_user_ids,

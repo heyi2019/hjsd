@@ -4,6 +4,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.business.collaboration import create_cashflow, create_rebate, update_rebate
+from app.business.orders.event_processing.event_scenarios import HistoricalEvent
 from app.business.orders.event_processing.events import post_event
 from app.core.security import CurrentUser
 from app.domain.enums import AccountingAttribute, CashflowSourceType, CONSIGNMENT_ORDER_TYPE, Direction
@@ -24,7 +25,7 @@ def create_historical_finance(
             session, order.id, event_type="BUY", amount=finance.buy_amount,
             occurred_on=finance.buy_on, pool_id=pool_id, portion="PRINCIPAL",
             operator_user_ids=inventory_operators, actor=user.username, user=user,
-            historical_import=True,
+            history=HistoricalEvent(),
         )
         assert finance.entry_at is not None
         event.posted_at = finance.entry_at
@@ -39,9 +40,9 @@ def create_historical_finance(
             session, order.id, event_type="SELL", amount=finance.sale_amount,
             occurred_on=finance.sale_on, pool_id=pool_id, portion="GROSS", sale_mode="FULL",
             operator_user_ids=sale_operators, actor=user.username, user=user,
-            historical_import=True,
-            historical_cashflows_supplied=order.order_type == CONSIGNMENT_ORDER_TYPE,
-            historical_sale_at=finance.sale_at,
+            history=HistoricalEvent(
+                cashflows_supplied=order.order_type == CONSIGNMENT_ORDER_TYPE, sale_at=finance.sale_at,
+            ),
         )
         sale_event.posted_at = finance.sale_at
         if flow is not None:

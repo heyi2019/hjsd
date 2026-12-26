@@ -38,6 +38,7 @@ from app.finance.cashflow.writes.create import create_cashflow
 
 from app.business.orders.creation.create import create_order
 
+from app.business.orders.event_processing.event_scenarios import HistoricalEvent
 from app.business.orders.event_processing.events import post_event
 
 from app.business.profit_allocation import write as policy_allocations
@@ -200,7 +201,7 @@ def test_order_profit_custom_columns_use_order_and_current_account_fields(seeded
     assert (record["订单字段"], record["库存字段"]) == ("订单历史名称", "当前库存值")
     unbound = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", bind_inventory=False,
                            imported_order_no="DG0997")
-    post_event(seeded_db, unbound.id, pool_id=1, event_type="SELL", amount="30", occurred_on=D, actor="pytest", historical_import=True)
+    post_event(seeded_db, unbound.id, pool_id=1, event_type="SELL", amount="30", occurred_on=D, actor="pytest", history=HistoricalEvent())
     unbound.account_snapshot = {"game_account": "历史账号", "extra_values": {"shared_tag": "账号快照值"}}
     seeded_db.commit()
     response = seeded_client.get("/api/reports/order-profit", headers=headers)

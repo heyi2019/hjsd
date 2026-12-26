@@ -88,6 +88,11 @@ ORDER_RESALE_SOURCES = (
     "frontend/src/business/inventory/InventoryPanel/useInventoryList.ts",
     "backend/app/business/orders/creation/", "backend/app/business/orders/actions/stock_sale",
     "backend/app/business/orders/event_processing/events.py",
+    "backend/app/business/orders/event_processing/event_scenarios.py",
+    "backend/app/business/orders/event_processing/events_validation.py",
+    "frontend/src/business/shared/order_detail/useDetailCache.ts",
+    "frontend/src/business/orders/ledger/useLedgerInlineEdit.ts",
+    "frontend/src/business/inventory/InventoryPanel/useExecutionCache.ts",
 )
 ORDER_ACCESS_SOURCES = (
     "frontend/src/settings/users/roles/", "backend/app/settings/users/roles/",
@@ -95,6 +100,7 @@ ORDER_ACCESS_SOURCES = (
     "frontend/src/business/inventory/InventoryPanel/InventoryRowActions.tsx",
 )
 ORDER_ALLOCATION_SOURCES = (
+    "frontend/src/business/orders/ledger/useLedgerController.ts",
     "frontend/src/business/profit_allocation/", "frontend/H5/business/orders/H5AllocationModal",
     "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx",
     "backend/app/business/profit_allocation/", "backend/app/business/orders/routers/order_events_router.py",
@@ -118,6 +124,8 @@ BUSINESS_MODAL_SOURCES = (
     "frontend/src/business/shared/order_detail/OrderDetailDialog",
     "frontend/src/business/shared/rebate/",
     "frontend/src/business/shared/sale/SaleModal",
+    "frontend/src/business/shared/sale/useSaleInitialization.ts",
+    "frontend/src/business/shared/sale/useSaleSubmission.ts",
 )
 H5_SELECT_SOURCES = BUSINESS_MODAL_SOURCES + (
     "frontend/src/business/orders/ledger/LedgerExportTemplate", "frontend/src/settings/config_center/preferences/ExportPreferences",

@@ -20,6 +20,7 @@ from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import OrderEvent
 from app.business.installments import delivery as inst_delivery
 from app.business.orders.creation.create import create_order
+from app.business.orders.event_processing.event_scenarios import HistoricalEvent
 from app.business.orders.event_processing.events import post_event
 
 TODAY = date(2026, 10, 4)
@@ -521,7 +522,7 @@ def test_repurchase_obeys_previous_sale_and_refreshes_inventory(seeded_db, seede
 
     def buy(day):
         return post_event(seeded_db, order.id, event_type="BUY", pool_id=1, amount="80", actor="pytest",
-                          occurred_on=day, historical_import=historical)[0]
+                          occurred_on=day, history=HistoricalEvent() if historical else None)[0]
 
     with pytest.raises(Validation, match="上次售出"):
         buy(TODAY)

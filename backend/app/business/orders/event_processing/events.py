@@ -2,32 +2,28 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date, datetime
-from decimal import Decimal
-
+from datetime import date
 from typing import Any
 
 from sqlalchemy import select
-from app.business.orders.inventory_dates import validate_inventory_dates
-from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session
 
+from app.business.orders.inventory_dates import validate_inventory_dates
 from app.business.profit_allocation.notifications import notify_seller_to_allocate
 from app.business.profit_allocation.rules import assign_sale_rule
 from app.business.shared.listing_state import require_unlisted_inventory
-from app.core.errors import PermissionDenied, Validation
-from app.core.security import (
-    CurrentUser, PERM_INVENTORY_CANCEL, PERM_ORDER_CANCEL, PERM_ORDER_EVENT_POST, PERM_ORDER_SALE,
-)
+from app.core.errors import Validation
+from app.core.security import CurrentUser
 from app.core.time import now_second
 from app.domain.enums import AuditAction, EventType
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
 from app.shared.business_numbering import event_no as next_event_no
-from app.shared.orders.order_access import get_order
+from app.shared.orders.order_access import assert_orders_visible, get_order
 from app.shared.orders.installment_customers import customer_snapshot
 
+from .event_scenarios import HistoricalEvent, RefundMode, require_order_action
 from .event_dates import validate_listing_dates, validate_trade_dates
 from .delivery import post_delivery
 from .events_form import apply_historical_sale_fields, _build_event_form_context, _build_event_form_extra
@@ -35,14 +31,6 @@ from .events_funding import post_event_cashflow, resolve_event_funding
 from .events_rules import _assert_event_allowed
 from .events_state import apply_event_state
 from .events_validation import _assert_event_context, _normalize_event_input
-
-
-def require_order_action(user: CurrentUser, event_type: str) -> None:
-    """售出和取消需独立授权，覆盖直接登记、库存售出、台账追加及导入。"""
-    if event_type == EventType.SELL.value and not user.has(PERM_ORDER_SALE):
-        raise PermissionDenied("当前角色无权售出订单")
-    if event_type == EventType.CANCEL.value and not user.has(PERM_ORDER_CANCEL):
-        raise PermissionDenied("当前角色无权取消订单及退款")
 
 
 def post_event(
@@ -72,27 +60,22 @@ def post_event(
     source_id: str | None = None,
     user: CurrentUser | None = None,
     allow_installment_delivery: bool = False,
-    historical_import: bool = False,
-    historical_cashflows_supplied: bool = False,
-    imported_commission: Decimal | None = None,
-    historical_sale_at: datetime | None = None,
+    history: HistoricalEvent | None = None,
     allow_cancelled_system_unlist: bool = False,
-    finalize_sale_cancel: bool = False,
-    inventory_refund: bool = False,
+    refund_mode: RefundMode = RefundMode.STANDARD,
 ) -> tuple[OrderEvent, Cashflow | None]:
     """登记：状态校验 → 池路由 → 事件落库 → 现金流派生 → 账号/订单状态，同一事务。
 
     ``source_type``/``source_id`` 是可选的显式业务来源配对（如返点事件回指
     RebateRecord）；不传时事件无来源，行为与改造前一致。
     """
-    # 仅取消入库服务内部指定此路径；普通退款和导入仍按订单取消授权。
-    if inventory_refund:
-        if event_type != EventType.CANCEL.value or user is None or not (
-            user.has(PERM_INVENTORY_CANCEL) and user.has(PERM_ORDER_EVENT_POST)
-        ):
-            raise PermissionDenied("当前角色无权办理库存退款")
-    elif user is not None:
-        require_order_action(user, event_type)
+    require_order_action(user, event_type, refund_mode)
+    inventory_refund = refund_mode is RefundMode.INVENTORY
+    finalize_sale_cancel = refund_mode is RefundMode.FINALIZE_SALE
+    if inventory_refund and history is not None:
+        raise Validation("历史导入不能使用库存退款入口")
+    supplied_flows = history is not None and history.cashflows_supplied
+    historical_sale_at = history.sale_at if history else None
     (
         sale_mode,
         operation_type,
@@ -109,9 +92,7 @@ def post_event(
         allow_installment_delivery=allow_installment_delivery,
         pool_id=pool_id,
         occurred_on=occurred_on,
-        historical_import=historical_import,
-        historical_cashflows_supplied=historical_cashflows_supplied,
-        historical_sale_at=historical_sale_at,
+        history=history,
     )
 
     order = get_order(session, order_id, user)
@@ -137,7 +118,7 @@ def post_event(
         event_type,
         offset_event_id=offset_event_id,
         reason=reason,
-        allow_unbound_import=historical_import and order.account_id is None,
+        allow_unbound_import=history is not None and order.account_id is None,
     )
 
     validate_trade_dates(session, order, event_type, occurred_on, offset,
@@ -160,8 +141,8 @@ def post_event(
     funding = resolve_event_funding(
         session, order, event_type=event_type, offset=offset, pool_id=pool_id,
         amount=amount, installment_sale=installment_sale, allow_zero_sale_cancel=finalize_sale_cancel,
-        imported_commission=imported_commission if historical_import else None,
-        allow_missing_sale_amount=historical_import and historical_cashflows_supplied,
+        imported_commission=history.commission if history else None,
+        allow_missing_sale_amount=supplied_flows,
         portion=portion, user=user,
     )
 
@@ -198,7 +179,7 @@ def post_event(
         event_form_extra["sale_cancel_finalized"] = True
     apply_historical_sale_fields(
         event_form_extra, historical_sale_at=historical_sale_at,
-        missing_amount=(historical_import and historical_cashflows_supplied and order.order_type == "DG"
+        missing_amount=(supplied_flows and order.order_type == "DG"
                         and event_type == "SELL" and amount is None),
     )
 
@@ -230,11 +211,11 @@ def post_event(
     if event_type == "OPERATE" and (event.form_extra or {}).get("operation_type") == "CONSIGNMENT":
         validate_inventory_dates(session, order, listing_id=event.id)
 
-    flow = None if historical_cashflows_supplied else post_event_cashflow(session, event, funding)
+    flow = None if supplied_flows else post_event_cashflow(session, event, funding)
     apply_event_state(
         session, order, event, offset=offset, cancel_fully_consumed=funding.cancel_fully_consumed,
         can_reopen_for_buy=can_reopen_for_buy, installment_sale=installment_sale,
-        historical_import=historical_import, actor=actor,
+        historical_import=history is not None, actor=actor,
     )
     session.flush()
 
@@ -243,7 +224,7 @@ def post_event(
         session.flush()
 
     # 每次售出完成后提醒本次 SELL 执行人检查分润。
-    if event_type == EventType.SELL.value and not installment_sale and not historical_import:
+    if event_type == EventType.SELL.value and not installment_sale and history is None:
         notify_seller_to_allocate(session, order, event, actor=actor)
 
     record_audit(

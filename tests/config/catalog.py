@@ -227,6 +227,7 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
     "test_orders.py": "B01",
     "test_orders_common.py": "B01",
     "test_orders_flows.py": "B01",
+    "test_order_return_transitions.py": "B02",
     "test_orders_events.py": "B01",
     "test_orders_roles.py": "B01",
     "test_orders_contract.py": "B01",

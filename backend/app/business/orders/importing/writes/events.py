@@ -9,7 +9,6 @@ from typing import Any
 import json
 import re
 
-from app.business.shared.recovered_sale import reconcile_resale
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -18,11 +17,8 @@ from app.business.orders.event_processing.consignment import post_consignment_op
 from app.core.errors import PermissionDenied, Validation
 from app.core.money import to_money
 from app.core.security import CurrentUser, PERM_ORDER_EVENT_POST
-from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, transition
 from app.domain.foundation import Pool
-from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
-from app.shared.audit import record_audit
 
 from app.business.orders.importing.parsing.date_values import parse_date_only
 from app.business.orders.importing.parsing.event_amounts import parse_event_amount
@@ -179,27 +175,14 @@ def _post_imported_event(
         defer_flow = amount > 0 and (event_no in supplied_amounts or (dg_sale and portion == "GROSS"))
         if event_type == "CANCEL" and offset.event_no in deferred and order.order_type == "DG":
             kwargs["imported_commission"] = supplied_amounts[offset.event_no]
+        finalize_sale_cancel = event_type == "CANCEL" and (amount == 0 or finalized)
+        if finalize_sale_cancel and (offset.id != latest_sales.get(order.id) or order.status != "COMPLETED"):
+            raise Validation("售出取消必须关联当前售出事件", details=details)
         added, _ = post_event(session, order.id, event_type=event_type, amount=amount,
                               portion=portion, pool_id=pool.id if pool is not None else None, sale_mode=sale_mode,
                               offset_event_id=offset.id if offset is not None else None,
                               historical_import=True, historical_cashflows_supplied=defer_flow,
-                              allow_zero_sale_cancel=event_type == "CANCEL" and amount == 0, **kwargs)
-        if event_type == "CANCEL" and (amount == 0 or finalized):
-            latest_sale = latest_sales.get(order.id)
-            if offset.id != latest_sale or order.status not in {"COMPLETED", "ACTIVE"}:
-                raise Validation("售出取消必须关联当前售出事件", details=details)
-            account = session.get(Account, order.account_id) if order.account_id else None
-            if order.status == "COMPLETED":
-                before = {"order_status": order.status, "account_status": account.status if account else None}
-                order.status = transition(ORDER_TRANSITIONS, order.status, "CANCEL_SELL", entity="订单")
-                order.updated_by = user.username
-                if account is not None:
-                    account.status = transition(ACCOUNT_TRANSITIONS, account.status, "CANCEL_SELL", entity="账号")
-                    account.updated_by = user.username
-                reconcile_resale(session, order, user.username)
-                record_audit(session, action="ORDER_CANCEL", entity_type="sale_cancel", entity_id=order.order_no,
-                             actor=user.username, before=before,
-                             after={"order_status": order.status, "account_status": account.status if account else None}, reason=reason)
+                              finalize_sale_cancel=finalize_sale_cancel, **kwargs)
         if defer_flow:
             deferred.add(event_no)
     else:

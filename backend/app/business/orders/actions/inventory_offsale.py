@@ -72,6 +72,15 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
         account = db.scalar(select(Account).where(Account.id == order.account_id).with_for_update())
         if account is None or account.status != "WAITING":
             raise Validation("只有在库账号才能取消入库")
+        # 零退回没有退款事件，也须核对当前入库周期。重开时以最后登记的买入为准。
+        purchase = max((event for event in events if event.is_posted and event.event_type == EventType.BUY.value),
+                       key=lambda event: event.id, default=None)
+        entry_date = purchase.occurred_on if purchase else account.buy_date or order.trade_date
+        # 建单时的默认写入时间不代表历史业务日，单独登记的入库时间则必须满足。
+        if account.inventory_entry_at and account.inventory_entry_at != order.created_at.replace(microsecond=0):
+            entry_date = max(entry_date, account.inventory_entry_at.date())
+        if payload.occurred_on < entry_date:
+            raise Validation("取消入库日期不能早于本次入库日期", details={"field": "occurred_on"})
     active_listings = active_listings_from_events(events)
     extra_base = {**checked_extra, "platform_unlist_scope": "SYSTEM", "platform_unlisted_at": payload.unlisted_at.isoformat(timespec="minutes")}
     system_unlist_recorded = False

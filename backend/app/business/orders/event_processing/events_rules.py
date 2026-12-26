@@ -4,6 +4,7 @@ from __future__ import annotations
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.business.inventory.identity import check_inventory_identity
 from app.business.shared.cancellation.cancellation_model import get_cancellation_offset
 from app.core.errors import NotFound, Validation
 from app.core.input_validation import required_text
@@ -57,11 +58,14 @@ def _assert_sellable_order(session: Session, order: Order, *, allow_unbound_impo
     if last_sell_id is not None and (last_buy_id is None or last_buy_id < last_sell_id):
         _assert_resale_allowed(session, order, last_sell_id, allow_unbound_import=allow_unbound_import)
 
+    account = session.get(Account, order.account_id) if order.account_id is not None else None
+    if account is not None and account.status == AccountStatus.WAITING.value:
+        # 存量重复库存不能从任一入口再次售出，待业务核实后再处理。
+        check_inventory_identity(session, account.game_account, account.game_type, exclude_id=account.id)
     if order.order_type == OrderType.TH.value and last_buy_id is None:
         cancelled_installment = session.scalar(select(Installment.id).where(
             Installment.order_id == order.id, Installment.status == "CANCELLED",
         ).limit(1))
-        account = session.get(Account, order.account_id) if order.account_id is not None else None
         if cancelled_installment is None or account is None or account.status != AccountStatus.WAITING.value:
             raise Validation(
                 "TH 售出前必须在本订单登记已过账 BUY 事件",
@@ -82,7 +86,6 @@ def _assert_sellable_order(session: Session, order: Order, *, allow_unbound_impo
             details={"order_type": order.order_type, "account_id": None},
         )
 
-    account = session.get(Account, order.account_id)
     if account is None:
         raise NotFound(f"账号 {order.account_id} 不存在", details={"account_id": order.account_id})
     if account.status != AccountStatus.WAITING.value:
@@ -95,6 +98,15 @@ def _assert_sellable_order(session: Session, order: Order, *, allow_unbound_impo
             "本订单缺少采购入库记录，不能售出",
             details={"order_no": order.order_no, "account_id": account.id},
         )
+
+
+def _assert_purchase_allowed(session: Session, order: Order, *, refund: bool) -> None:
+    if order.status == OrderStatus.INSTALLMENT.value or session.scalar(select(Installment.id).where(
+        Installment.order_id == order.id, Installment.status != "CANCELLED",
+    ).limit(1)) is not None:
+        raise Validation("订单已建立分期合约，不能追加买入或退回买入款，请通过分期合约办理")
+    if refund and order.status == OrderStatus.COMPLETED.value:
+        raise Validation("订单已售出，请先取消售出再退回买入款")
 
 
 def _assert_event_allowed(
@@ -117,6 +129,7 @@ def _assert_event_allowed(
             raise Validation("回收订单 BUY 必须关联建单时绑定的库存账号")
         if order.order_type == OrderType.DG.value:
             raise Validation("代挂业务不允许 BUY 事件")
+        _assert_purchase_allowed(session, order, refund=False)
     elif event_type == EventType.SELL.value:
         _assert_sellable_order(session, order, allow_unbound_import=allow_unbound_import)
     elif event_type == EventType.CANCEL.value:
@@ -126,5 +139,8 @@ def _assert_event_allowed(
                 "事件型 CANCEL 必须指定 offset_event_id",
                 details={"field": "offset_event_id"},
             )
-        return get_cancellation_offset(session, offset_event_id, order_id=order.id)
+        offset = get_cancellation_offset(session, offset_event_id, order_id=order.id)
+        if offset.event_type == EventType.BUY.value:
+            _assert_purchase_allowed(session, order, refund=True)
+        return offset
     return None

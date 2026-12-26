@@ -72,7 +72,7 @@ def post_event(
     imported_commission: Decimal | None = None,
     historical_sale_at: datetime | None = None,
     allow_cancelled_system_unlist: bool = False,
-    allow_zero_sale_cancel: bool = False,
+    finalize_sale_cancel: bool = False,
 ) -> tuple[OrderEvent, Cashflow | None]:
     """登记：状态校验 → 池路由 → 事件落库 → 现金流派生 → 账号/订单状态，同一事务。
 
@@ -146,7 +146,7 @@ def post_event(
 
     funding = resolve_event_funding(
         session, order, event_type=event_type, offset=offset, pool_id=pool_id,
-        amount=amount, installment_sale=installment_sale, allow_zero_sale_cancel=allow_zero_sale_cancel,
+        amount=amount, installment_sale=installment_sale, allow_zero_sale_cancel=finalize_sale_cancel,
         imported_commission=imported_commission if historical_import else None,
         allow_missing_sale_amount=historical_import and historical_cashflows_supplied,
         portion=portion, user=user,
@@ -173,6 +173,10 @@ def post_event(
         form_extra_context=field_context,
         actor=actor,
     )
+    if finalize_sale_cancel:
+        if offset is None or offset.event_type != EventType.SELL.value:
+            raise Validation("售出取消必须关联售出事件")
+        event_form_extra["sale_cancel_finalized"] = True
     if historical_import and historical_cashflows_supplied and order.order_type == "DG" and event_type == "SELL" and amount is None:
         event_form_extra["historical_sale_amount_missing"] = True
     if historical_sale_at is not None:

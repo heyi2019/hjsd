@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ErrorCode, Validation
-from app.domain.enums import EventType
+from app.domain.enums import EventType, OrderStatus
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
 
@@ -80,4 +80,8 @@ def validate_delivery(
                 code=ErrorCode.DELIVERY_CONDITION_UNMET,
                 details={"delivery_direction": direction, "required_event": required_event},
             )
+        # 普通售出过账即完成，回库、分期终止或重开买入后，历史 SELL 不再可交付。
+        if direction == "SELL" and order.status != OrderStatus.COMPLETED.value:
+            raise Validation("当前没有有效售出，请重新售出后再登记卖号交付",
+                             code=ErrorCode.DELIVERY_CONDITION_UNMET)
     return direction, note

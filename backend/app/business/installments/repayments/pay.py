@@ -21,7 +21,8 @@ from app.business.shared.order_detail.timestamps import business_timestamp
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.settings.attachments.service import attach_sale_proofs
-from app.domain.enums import AuditAction, EventType, InstallmentStatus, ScheduleStatus
+from app.domain.enums import AccountStatus, AuditAction, EventType, InstallmentStatus, OrderStatus, ScheduleStatus
+from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.business.shared.installment_dates import validate_sale_date
@@ -70,6 +71,15 @@ def pay(
             details={"inst_no": installment.inst_no, "status": installment.status},
         )
 
+    # get_installment 已依次锁定并刷新订单、合约，异常历史单不得继续派生收款。
+    if order.status != OrderStatus.INSTALLMENT.value or (
+        order.account_id is not None and session.scalar(
+            select(Account.status).where(Account.id == order.account_id)
+        ) != AccountStatus.SOLD.value
+    ):
+        raise Conflict("分期合约与订单或库存状态不一致，请先核对后再收款",
+                       code=ErrorCode.ORDER_STATUS_CONFLICT,
+                       details={"inst_no": installment.inst_no, "order_status": order.status})
     money = positive_amount(amount, field="amount")
     # 剩余应收走 shared 权威口径（减坏账、CANCELLED 归零、min 0 兜底），
     # 不再手写 total_receivable - paid 的复制公式，避免口径漂移。

@@ -11,14 +11,16 @@ from app.business.shared.cancellation.cancellation_model import apply_cancellati
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.core.money import to_money
 from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, transition
-from app.domain.enums import EventType, SALE_RETURN_ORDER_TYPES
+from app.domain.enums import EventType, OrderStatus, SALE_RETURN_ORDER_TYPES
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
+from app.shared.audit import record_audit
 
 
 def _apply_account_effect(
     session: Session,
     order: Order,
+    account: Account | None,
     event_type: str,
     amount: Decimal,
     *,
@@ -29,9 +31,6 @@ def _apply_account_effect(
     actor: str | None = None,
 ) -> None:
     """账号状态与成本只由事件驱动（ACC-01-03/04）。"""
-    if order.account_id is None:
-        return
-    account = session.get(Account, order.account_id)
     if account is None:
         return
     if event_type == EventType.BUY.value:
@@ -83,7 +82,11 @@ def apply_event_state(
     if event.event_type not in {EventType.BUY.value, EventType.SELL.value, EventType.CANCEL.value}:
         return
     sale_refund = offset is not None and offset.event_type == EventType.SELL.value
+    # 显式退货和全额退款都只回库一次。回库或重开买入后，旧售出只允许补记资金。
+    finalized = sale_refund and (event.form_extra or {}).get("sale_cancel_finalized") is True
     if sale_refund:
+        if order.status == OrderStatus.ACTIVE.value:
+            return
         latest_sell_id = session.scalar(
             select(OrderEvent.id).where(
                 OrderEvent.order_id == order.id,
@@ -94,12 +97,17 @@ def apply_event_state(
         if latest_sell_id != offset.id:
             return
 
+    account = session.get(Account, order.account_id) if order.account_id is not None else None
+    before = None
+    if finalized and not cancel_fully_consumed:
+        before = {"order_status": order.status, "account_status": account.status if account else None}
+    close_transaction = cancel_fully_consumed or finalized
     _apply_account_effect(
-        session, order, event.event_type, event.amount,
+        session, order, account, event.event_type, event.amount,
         buy_at=business_timestamp(event.occurred_on, event.posted_at)
         if event.event_type == EventType.BUY.value and not historical_import else None,
         reopening=can_reopen_for_buy,
-        offset_event=offset, cancel_fully_consumed=cancel_fully_consumed, actor=actor,
+        offset_event=offset, cancel_fully_consumed=close_transaction, actor=actor,
     )
     if event.event_type == EventType.SELL.value and not installment_sale:
         # 分期售出由合约推进订单状态，全款直接完成。
@@ -107,7 +115,7 @@ def apply_event_state(
         link_recovered_sale(session, order, occurred_on=event.occurred_on, actor=actor, note=event.note)
     elif event.event_type == EventType.BUY.value and can_reopen_for_buy:
         order.status = transition(ORDER_TRANSITIONS, order.status, "BUY", entity="订单")
-    elif event.event_type == EventType.CANCEL.value and cancel_fully_consumed:
+    elif event.event_type == EventType.CANCEL.value and close_transaction:
         return_to_stock = (
             sale_refund and (order.account_id is not None or historical_import)
             and order.order_type in SALE_RETURN_ORDER_TYPES
@@ -116,3 +124,8 @@ def apply_event_state(
         order.status = transition(ORDER_TRANSITIONS, order.status, action, entity="订单")
         if sale_refund:
             reconcile_resale(session, order, actor)
+        if before is not None:
+            order.updated_by = actor
+            record_audit(session, action="ORDER_CANCEL", entity_type="sale_cancel", entity_id=order.order_no,
+                         actor=actor, before=before, reason=event.reason,
+                         after={"order_status": order.status, "account_status": account.status if account else None})

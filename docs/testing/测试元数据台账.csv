@@ -75,9 +75,9 @@ PROMISE,,,,,,,,INSTALLMENT-02,L0,后端,末期 final_period_adjustment 吸收尾
 PROMISE,,,,,,,,INSTALLMENT-03,L0,后端,分期收款与取消减免回收等并发操作保持一致,并发操作导致重复记账或合约状态错误,test_installment_payment_concurrency.py,已覆盖,,
 PROMISE,,,,,,,,IDEMPOTENCY-01,L0,后端,手工流水、订单关联流水和订单事件用同一提交键重试时只入账一次,重复扣款/重复入账,test_cashflow_totals.py;test_order_cashflow_details_api.py;test_orders_api.py,已覆盖,,覆盖重复请求、并发、回滚及不同提交键独立入账
 PROMISE,,,,,,,,NUMBER-01,L1,后端,单号唯一且分配后不可修改（HS/TH/DG+4、KU_+5、ZC/SR+5）,重号，对外凭证失效,test_numbering.py,已覆盖,,
-PROMISE,,,,,,,,INVENTORY-01,L1,后端,同 game_account + game_type 未售不得重复入库（422）,幽灵库存，资产虚增,test_stock_intake_contract.py;test_order_duplicate_account.py,已覆盖,,
+PROMISE,,,,,,,,INVENTORY-01,L1,后端,同 game_account + game_type 未售不得重复入库（422）,幽灵库存，资产虚增,test_stock_intake_contract.py;test_order_duplicate_account.py;test_order_return_transitions.py,已覆盖,,
 PROMISE,,,,,,,,INVENTORY-02,L1,后端,仅当无已过账资金事件时，取消订单才回收库存,库存与资金脱钩,test_cancel_inventory_release.py,已覆盖,,
-PROMISE,,,,,,,,STATE-01,L1,后端,非法状态流转必须拒绝，不得静默落库,脏状态，后续流程全乱,test_state_machine.py;test_order_status_contract.py,已覆盖,,
+PROMISE,,,,,,,,STATE-01,L1,后端,非法状态流转必须拒绝，不得静默落库,脏状态，后续流程全乱,test_state_machine.py;test_order_status_contract.py;test_order_return_transitions.py,已覆盖,,
 PROMISE,,,,,,,,EVENT-01,L1,后端,订单事件只追加，不可改不可删,业务事实被篡改,test_orders_events_service.py;test_orders_events.py,待核,,需确认无 update/delete 路径
 PROMISE,,,,,,,,ORDER-01,L1,后端,订单核心凭证不得物理删除，取消和冲销保留历史记录,订单及其关联数据丢失导致核算无法追溯,test_orders.py;test_orders_flows.py;test_orders_events.py;test_orders_roles.py,已覆盖,,现行口径见数据字典
 PROMISE,,,,,,,,AUTH-01,L2,双端,越权访问必须 403，不依赖前端隐藏按钮,跨客户数据越界,test_auth_contract.py;test_auth_users.py;test_auth_teams.py;tests/e2e/settings/auth/role-permissions.spec.ts,已覆盖,,2026-12-17 PC 与 H5 各验证六个预设及保存版审核人
@@ -112,7 +112,7 @@ PROMISE,,,,,,,,TESTING-04,L2,双端,测试内 vi.mock 的模块标识必须是 @
 PROMISE,,,,,,,,TESTING-05,L2,后端,"快速通道（pytest -m ""not db""）内不得出现任何连库用例；db 标记由 v1_engine 夹具依赖派生，自建连接的文件必须显式声明",快通道静默连库：慢、依赖外部服务，极端情况下连错库或污染数据,test_db_channel.py,已覆盖,,"判据来自死端口实验：DATABASE_URL 指向不可达端口后跑 -m ""not db""，曾暴露 test_migration 12 错误 + test_numbering 1 失败"
 PROMISE,,,,,,,,TESTING-06,L2,双端,测试文件必须能被对应运行器发现并归入正确的区域与执行层,测试文件搬走后扫描仍只认旧目录，用例整批从用例库与报告消失却不报错（已在 workspace 扫描、GROUPS 反查、record 落键三处各发生过一次）,test_manifest_parity.py;tests/frontend/unit/system/manifest-parity.test.ts,已覆盖,,文件集合按实际目录扫描，用例数量按运行器收集结果统计
 PROMISE,,,,,,,,INVENTORY-03,L1,双端,订单与库存核心凭证不得物理删除；取消及冲销保留历史单据和核算记录,关联单据被连带删除导致历史核算与对账不可逆失真,test_account_delete.py;test_orders_api.py;tests/frontend/module/business/inventory/InventoryPanel.write.test.tsx,已覆盖,,现行口径见数据字典
-PROMISE,,,,,,,,INVENTORY-04,L1,双端,库存下架及关联平台事件原子提交并防止并发重复操作,下架失败后留下部分事件或并发产生重复资金流水,test_inventory_offsale_atomic.py;test_inventory_offsale_concurrency.py;tests/frontend/module/business/shared/order_detail/OrderDetail.operations.test.tsx,已覆盖,,
+PROMISE,,,,,,,,INVENTORY-04,L1,双端,库存下架及关联平台事件原子提交并防止并发重复操作,下架失败后留下部分事件或并发产生重复资金流水,test_inventory_offsale_atomic.py;test_inventory_offsale_concurrency.py;test_order_return_transitions.py;tests/e2e/business/order-resale.spec.ts;tests/frontend/module/business/shared/order_detail/OrderDetail.operations.test.tsx,已覆盖,,
 PROMISE,,,,,,,,PROFIT-02,L0,后端,分润基数为单订单全部收入减全部支出；收入含返点和回收估值，支出含回收非现金成本；分期坏账不重复扣减利润，返点不得重复计入,利润虚高/虚低，分润与报表同源代码不同数，经营数据失真,test_profit_cashflow_basis.py,已覆盖,,唯一权威 app/shared/orders/order_amounts.py::order_cashflow_profit
 PROMISE,,,,,,,,NOTIFY-01,L2,后端,分润两段式通知闭环：售出完成通知本次SELL执行人去录分润；分润保存完成通知利润接收人，两次均须幂等去重,分润无人认领或重复提醒导致执行链断裂,test_profit_notifications.py,已覆盖,,2026-11-12 用户裁决
 PROMISE,,,,,,,,NOTIFY-02,L2,后端,逾期合约提醒遵守开关和数据权限并按期去重,产生不应查看或重复的消息,test_overdue_notifications.py;test_contract_message_visibility.py,已覆盖,,2026-11-22 工作台通知整理

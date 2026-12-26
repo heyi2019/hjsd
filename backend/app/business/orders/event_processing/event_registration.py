@@ -1,19 +1,16 @@
 """订单事件登记及取消售出的事务编排。"""
 from app.shared.forms.payment_proof import validate_payment_proof
 from app.settings.attachments.service import attach_order_payment
-from app.business.shared.recovered_sale import reconcile_resale
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.actor import actor_name as _actor
 from app.core.errors import Validation
 from app.core.security import CurrentUser
-from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, transition
 from app.domain.enums import SALE_RETURN_ORDER_TYPES
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
-from app.shared.audit import record_audit
 from app.shared.orders.order_access import assert_orders_visible
 from app.business.orders.event_processing.event_schema import EventCreate
 from app.business.orders.event_processing.events import post_event as orders_post_event
@@ -86,18 +83,8 @@ def register_order_event(db: Session, order: Order, payload: EventCreate, user: 
             bound_phone_owner=payload.bound_phone_owner,
             form_extra_scope=form_scope,
             form_extra=payload.form_extra,
-            allow_zero_sale_cancel=payload.finalize_sale_cancel,
+            finalize_sale_cancel=payload.finalize_sale_cancel,
             user=user,
         )
     attach_order_payment(db, flow, payload.proof_images, user)
-    if payload.finalize_sale_cancel:
-        event.form_extra = {**(event.form_extra or {}), "sale_cancel_finalized": True}
-    if payload.finalize_sale_cancel and order.status == "COMPLETED":
-        before = {"order_status": order.status, "account_status": account.status}
-        order.status = transition(ORDER_TRANSITIONS, order.status, "CANCEL_SELL", entity="订单")
-        account.status = transition(ACCOUNT_TRANSITIONS, account.status, "CANCEL_SELL", entity="账号")
-        order.updated_by = account.updated_by = _actor(user)
-        reconcile_resale(db, order, _actor(user))
-        record_audit(db, action="ORDER_CANCEL", entity_type="sale_cancel", entity_id=order.order_no,
-            actor=_actor(user), before=before, after={"order_status": order.status, "account_status": account.status}, reason=payload.reason)
     return event, flow

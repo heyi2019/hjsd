@@ -4,6 +4,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.business.inventory.identity import check_inventory_return
 from app.business.shared.cancellation.cancellation_model import (
     assert_original_funding_consistent, cancellation_direction_for_offset_type,
 )
@@ -18,15 +19,18 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.audit import record_audit
 
 
-def _sync_refund_state(order: Order, account: Account, original: OrderEvent, full: bool, actor: str) -> None:
+def _sync_refund_state(db: Session, order: Order, account: Account, original: OrderEvent, full: bool, actor: str) -> None:
     sale = original.event_type == "SELL"
     if full:
+        if sale:
+            check_inventory_return(db, account)
         action = "CANCEL_SELL" if sale and order.order_type in SALE_RETURN_ORDER_TYPES else "CANCEL"
         order.status = transition(ORDER_TRANSITIONS, order.status, action, entity="订单")
         account.status = transition(ACCOUNT_TRANSITIONS, account.status, "CANCEL_SELL" if sale else "VOID", entity="账号")
     elif sale and order.status in {"ACTIVE", "CANCELLED"} and account.status == "WAITING":
         order.status, account.status = "COMPLETED", "SOLD"
     elif not sale and order.status == "CANCELLED" and account.status == "VOID":
+        check_inventory_return(db, account)
         order.status, account.status = "ACTIVE", "WAITING"
     else:
         raise Validation("退款后订单状态已变化，无法恢复原交易")
@@ -101,7 +105,7 @@ def sync_refund_amounts(db: Session, order: Order, flows: list[Cashflow],
         if not user.can_change_action("CANCEL"):
             raise PermissionDenied("退款状态变更需要取消退款权限")
         before = {"order_status": order.status, "account_status": account.status}
-        _sync_refund_state(order, account, original, total == limit, actor)
+        _sync_refund_state(db, order, account, original, total == limit, actor)
         record_audit(db, action="ORDER_UPDATE", entity_type="order", entity_id=order.order_no, actor=actor,
                      before=before, after={"order_status": order.status, "account_status": account.status})
     return delta

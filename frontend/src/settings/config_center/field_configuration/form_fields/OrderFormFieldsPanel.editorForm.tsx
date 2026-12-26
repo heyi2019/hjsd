@@ -1,3 +1,4 @@
+import { fieldOptionRule, type FieldConfigurationActions } from "./fieldOptionRules";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { CfgGroup, CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { FieldConfigScope } from "../../../../shared/forms/configurable-field/context";
@@ -11,7 +12,7 @@ import type { OrderFormField } from "../../../../shared/api/types/forms";
 
 type LabelOption = { value: string; label: string };
 
-export function renderOrderFormFieldEditorForm(params: {
+export function renderOrderFormFieldEditorForm(params: FieldConfigurationActions & {
   form: FormInstance;
   editorFormId: string;
   mobile: boolean;
@@ -27,10 +28,6 @@ export function renderOrderFormFieldEditorForm(params: {
   fieldType?: string;
   needsOptions: boolean;
   managedOptionField: boolean;
-  onConfigureGameTypes?: () => void;
-  onConfigureIntermediaryPlatforms?: () => void;
-  onConfigurePools?: () => void;
-  onConfigureCustomerSource?: () => void;
   editingField: OrderFormField | null;
   secondField?: string;
   secondOp?: string;
@@ -46,10 +43,11 @@ export function renderOrderFormFieldEditorForm(params: {
     form, editorFormId, scope, submit, editingId, fixedLabelField, sectionReady, saving,
     editorFieldTypeOptions, orderedSectionOptions, editorSection,
     fieldType, needsOptions, managedOptionField,
-    onConfigureGameTypes, onConfigureIntermediaryPlatforms, onConfigurePools, onConfigureCustomerSource,
     secondField, secondOp, secondOptions, copyOptions,
     editingField, condFieldKey, dependencyOptions, triggerOptions, condOp, cancelEditing,
   } = params;
+  const rule = editingField && fieldOptionRule(scope, editingField.field_key);
+  const configure = rule?.action && params[rule.action];
   const customOrder = ["HS", "TH", "DG"].includes(scope) && (!editingField || editingField.is_custom);
   const editorDisabled = !sectionReady || saving;
   const saveButton = <PermissionButton permission="field-definition.manage" type="primary" htmlType="submit"
@@ -156,38 +154,11 @@ export function renderOrderFormFieldEditorForm(params: {
             </Form.List>
           </CfgGroup>
         )}
-        {editingField?.field_key === "game_type" && onConfigureGameTypes ? (
+        {configure && (
           <Form.Item>
-            <PermissionButton permission="field-definition.manage" onClick={onConfigureGameTypes}>配置游戏类型</PermissionButton>
+            <PermissionButton permission="field-definition.manage" onClick={configure}>{rule.button}</PermissionButton>
           </Form.Item>
-        ) : null}
-        {editingField?.field_key === "channel_region" && onConfigureGameTypes ? (
-          <Form.Item>
-            <PermissionButton permission="field-definition.manage" onClick={onConfigureGameTypes}>配置游戏类型渠道／区服</PermissionButton>
-          </Form.Item>
-        ) : null}
-        {editingField?.field_key === "intermediary_platform" && onConfigureIntermediaryPlatforms ? (
-          <Form.Item>
-            <PermissionButton permission="field-definition.manage" onClick={onConfigureIntermediaryPlatforms}>配置经手平台</PermissionButton>
-          </Form.Item>
-        ) : null}
-        {editingField && ["intermediary_type", "compensation_type"].includes(editingField.field_key) && onConfigureIntermediaryPlatforms ? (
-          <Form.Item>
-            <PermissionButton permission="field-definition.manage" onClick={onConfigureIntermediaryPlatforms}>配置中介业务</PermissionButton>
-          </Form.Item>
-        ) : null}
-        {(editingField?.field_key === "payment_pool_id" || (["INSTPAY", "INSTSETTLE"].includes(editingField?.order_type_code ?? "") && editingField?.field_key === "pool_id") || (["INSTCANCEL", "INVCANCEL"].includes(editingField?.order_type_code ?? "") && editingField?.field_key === "refund_pool_id")) && onConfigurePools ? (
-          <Form.Item>
-            <PermissionButton permission="field-definition.manage" onClick={onConfigurePools}>配置资金账户</PermissionButton>
-          </Form.Item>
-        ) : null}
-        {editingField && ["customer_source", "dg_customer_source"].includes(editingField.field_key) && onConfigureCustomerSource ? (
-          <Form.Item>
-            <PermissionButton permission="field-definition.manage" onClick={onConfigureCustomerSource}>
-              配置客户来源
-            </PermissionButton>
-          </Form.Item>
-        ) : null}
+        )}
         <CfgItem
           name="required"
           label="必填"

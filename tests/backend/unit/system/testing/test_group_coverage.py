@@ -345,13 +345,18 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
         "tests/e2e/business/order-resale.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts",
     ),
     ("frontend/H5/settings/MobileSettings.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts"),
-    ("frontend/src/settings/SettingsPage.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/settings/modal-settings.spec.ts"),
-    ("frontend/src/settings/configCatalog.ts", "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/settings/modal-settings.spec.ts"),
-    ("frontend/src/settings/panels/panelRegistry.tsx", "false", "selected", "tests/e2e/system/visual.spec.ts"),
-    ("frontend/src/settings/config_center/useConfigGroups.ts", "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/settings/modal-settings.spec.ts"),
-    *((path, "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/settings/modal-settings.spec.ts") for path in (
+    *((path, "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/settings/order-import.spec.ts,"
+       "tests/e2e/settings/organization-access.spec.ts,tests/e2e/settings/list-columns.spec.ts,tests/e2e/settings/form-fields.spec.ts")
+      for path in ("frontend/src/settings/SettingsPage.tsx", "frontend/src/settings/configCatalog.ts",
+                   "frontend/src/settings/panels/panelRegistry.tsx")),
+    ("frontend/src/settings/config_center/field_configuration/form_fields/useOrderFormFieldData.ts",
+     "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/settings/form-fields.spec.ts"),
+    ("backend/app/settings/lists/definitions/finance.py", "false", "selected", "tests/e2e/settings/list-columns.spec.ts"),
+    ("frontend/src/settings/shared/OptionDictionarySection.tsx", "false", "selected",
+     "tests/e2e/system/visual.spec.ts,tests/e2e/settings/model-and-catalog.spec.ts,tests/e2e/settings/list-columns.spec.ts,tests/e2e/settings/form-fields.spec.ts"),
+    *((path, "false", "selected", "tests/e2e/system/visual.spec.ts,tests/e2e/settings/list-columns.spec.ts,tests/e2e/settings/form-fields.spec.ts") for path in (
+        "frontend/src/settings/config_center/useConfigGroups.ts",
         "frontend/src/settings/config_center/ConfigCenterPanel.css",
-        "frontend/src/settings/config_center/shared/OptionDictionarySection.tsx",
         "frontend/src/settings/config_center/business_categories/fund_accounts/PoolsPanel.tsx",
         "frontend/src/settings/config_center/business_rules/reminders/BusinessReminderSettingsPanel.tsx",
         "frontend/src/settings/config_center/numbering/SequencesPanel.tsx",
@@ -567,11 +572,11 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     ),
     (
         "tests/e2e/settings/auth/auth-login.spec.ts,frontend/src/settings/auth/LoginPage.tsx",
-        "false", "selected", "tests/e2e/settings/auth/auth-login.spec.ts,tests/e2e/settings/auth/role-switch.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/settings/modal-settings.spec.ts",
+        "false", "selected", "tests/e2e/settings/auth/auth-login.spec.ts,tests/e2e/settings/auth/role-switch.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/settings/organization-access.spec.ts",
     ),
     (
         "backend/app/settings/auth/service.py", "false", "selected",
-        "tests/e2e/settings/auth/auth-login.spec.ts,tests/e2e/settings/auth/role-switch.spec.ts,tests/e2e/settings/modal-settings.spec.ts",
+        "tests/e2e/settings/auth/auth-login.spec.ts,tests/e2e/settings/auth/role-switch.spec.ts,tests/e2e/settings/organization-access.spec.ts",
     ),
     ("backend/requirements-dev.lock.txt", "false", "all", ""),
     ("frontend/src/workbench/preferences/workbenchLayout.ts,frontend/H5/workbench/H5Workbench.css",
@@ -583,18 +588,18 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
     ("frontend/src/business/profit_allocation/useProfitAllocation.ts", "false", "selected",
      "tests/e2e/business/modal-footer.spec.ts,tests/e2e/business/order-resale.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
     ("frontend/src/settings/users/roles/RolesPanel.tsx", "false", "selected",
-     "tests/e2e/finance/fund-actions.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
+     "tests/e2e/finance/fund-actions.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts,tests/e2e/settings/organization-access.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
     ("tests/e2e/support/h5-modal-select.ts", "false", "selected",
      "tests/e2e/cross/h5-modal-select.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/finance/fund-actions.spec.ts,"
-     "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/workbench/modal-messages.spec.ts,"
+     "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/settings/order-import.spec.ts,tests/e2e/workbench/modal-messages.spec.ts,"
      "tests/e2e/settings/auth/role-permissions.spec.ts"),
     ("tests/e2e/support/modal-workflows.ts", "false", "selected",
-     "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/workbench/modal-messages.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts,"
+     "tests/e2e/cross/modal-workflows.spec.ts,tests/e2e/settings/order-import.spec.ts,tests/e2e/settings/organization-access.spec.ts,tests/e2e/settings/list-columns.spec.ts,tests/e2e/settings/form-fields.spec.ts,tests/e2e/workbench/modal-messages.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts,"
      "tests/e2e/workbench/weibo-erp.spec.ts,tests/e2e/workbench/weibo-entry.spec.ts,tests/e2e/workbench/weibo-workbench.spec.ts,"
      "tests/e2e/workbench/weibo-chrome-reader.spec.ts,tests/e2e/workbench/weibo-publisher.spec.ts,"
      "tests/e2e/workbench/merchant-collection.spec.ts"),
     ("tests/e2e/support/import-workbook.ts", "false", "selected",
-     "tests/e2e/cross/business-write.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts"),
+     "tests/e2e/cross/business-write.spec.ts,tests/e2e/settings/order-import.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts"),
     ("tests/e2e/settings/auth/role-actions.ts,tests/e2e/settings/auth/role-pages.ts,tests/e2e/settings/auth/role-fixtures.ts",
      "false", "selected", "tests/e2e/settings/auth/role-permissions.spec.ts"),
     ("tests/e2e/finance/fund-checks.ts", "false", "selected", "tests/e2e/finance/fund-actions.spec.ts"),

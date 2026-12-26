@@ -462,7 +462,6 @@ const FORM_SCOPE_WHITELIST = new Map([
   ["src/settings/auth/ChangePasswordPage.tsx", "改密表单，非业务数据录入"],
   ["src/settings/auth/UserCenterPage.tsx", "用户中心，非业务数据录入"],
   ["src/settings/config_center/field_configuration/form_fields/OrderFormFieldsPanel.tsx", "表单字段配置界面本身（即守卫所保护的设置页）"],
-  ["src/settings/config_center/field_configuration/form_fields/useOrderFormFieldsPanelController.tsx", "同上：字段配置界面的编辑表单 JSX 拆分到 controller 后仍是同一界面，非业务录入"],
   ["src/field-definitions/panels/OrderTypeRoutesPanel.tsx", "配置管理界面本身"],
   ["src/policy/PolicyResolveModal.tsx", "政策试算弹窗，非业务数据录入"],
   ["src/policy/PolicyVersionEditorModal.tsx", "政策版本编辑，配置管理"],
@@ -471,7 +470,7 @@ const FORM_SCOPE_WHITELIST = new Map([
   ["src/settings/users/members/UserEditModal.tsx", "用户账号与授权，系统表单"],
   ["src/settings/users/members/PasswordResetModal.tsx", "账号密码重置，系统表单"],
   ["src/settings/users/roles/RolesPanel.tsx", "角色与权限管理，系统表单"],
-  ["src/customers/profiles/CustomerEditModal.tsx", "客户编辑弹窗，由 CustomerPanel.tsx 逐字拆出（原与新建弹窗共驻同一文件、搭 FieldConfigScope 顺风车）；扩展字段已通过 activeDefs（orderFormFieldsApi.list CUSTOMER）接入配置体系，基础字段维持裸 Form.Item 以直接回写已建档联系方式；FieldConfigScope/CfgItem 统一接线改造另案。类比 useOrderFormFieldsPanelController 拆分条目"],
+  ["src/customers/profiles/CustomerEditModal.tsx", "客户编辑弹窗，由 CustomerPanel.tsx 逐字拆出（原与新建弹窗共驻同一文件、搭 FieldConfigScope 顺风车）；扩展字段已通过 activeDefs（orderFormFieldsApi.list CUSTOMER）接入配置体系，基础字段维持裸 Form.Item 以直接回写已建档联系方式；FieldConfigScope/CfgItem 统一接线改造另案。"],
   ["src/customers/shared/PartyMergeDialog.tsx", "客户和合作方合并确认表单，目标档案实时搜索，合并原因只记审计日志，两项均不属于档案字段"],
 ]);
 let wiredCount = 0;

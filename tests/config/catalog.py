@@ -315,7 +315,10 @@ E2E_FILE_TO_FUNC: dict[str, str] = {
     "modal-workflows.spec.ts": "C01",          # 客户、合作方、需求、跟进与跨板块补关联
     "model-and-catalog.spec.ts": "F04",
     "audit-recovery.spec.ts": "SYS05",
-    "modal-settings.spec.ts": "SYS01",         # 配置、导入、账户管理与授权
+    "order-import.spec.ts": "SYS01",
+    "organization-access.spec.ts": "SYS01",
+    "list-columns.spec.ts": "SYS01",
+    "form-fields.spec.ts": "SYS01",
     "modal-messages.spec.ts": "A01",           # 工作台消息、分润明细和找号
     "customer-followup.spec.ts": "C01",
     "wechat-association.spec.ts": "C01",  # 微信会话关联客户及记录展示
@@ -348,7 +351,10 @@ E2E_CROSS_MODULE: dict[str, set[str]] = {
     "role-permissions.spec.ts": {"A", "B", "C", "D", "E", "F", "SYS"},
     "h5-modal-select.spec.ts": {"B", "C", "D", "F", "SYS"},
     "modal-workflows.spec.ts": {"B", "C", "D"},
-    "modal-settings.spec.ts": {"A", "B", "C", "SYS"},
+    "order-import.spec.ts": {"A", "B", "C", "SYS"},
+    "organization-access.spec.ts": {"A", "B", "C", "SYS"},
+    "list-columns.spec.ts": {"A", "B", "C", "SYS"},
+    "form-fields.spec.ts": {"A", "B", "C", "SYS"},
     "modal-messages.spec.ts": {"A", "B", "E"},
     # 五类业务写入 + 资金闭环 + 需求池 + 通知 + 报表导出 + 审计 + 数据范围
     "business-write.spec.ts": {"B", "C", "D", "E", "SYS"},

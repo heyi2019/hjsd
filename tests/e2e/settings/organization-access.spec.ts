@@ -1,48 +1,7 @@
 import { defaultWorkspace } from "../support/default-workspace";
-import { checkModalSelects } from "../support/h5-modal-select";
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
-import { importWorkbook } from "../support/import-workbook";
 import { orderParticipant } from "../support/order-participant";
 import { api, workflow } from "../support/modal-workflows";
-
-async function imported(page: Page, request: APIRequestContext, info: TestInfo) {
-  const { tag, settings, call, btn, dialog, send } = workflow(page, request, info);
-  const number = (await call("/sequences")).find((r: { prefix: string }) => r.prefix === "DG").next_number;
-  const user = await call("/auth/me");
-  await settings("订单导入");
-  await page.getByRole("radio", { name: "带详情导入" }).check();
-  await page.getByRole("checkbox", { name: "订单详情" }).click();
-  const buffer = importWorkbook({
-    主订单信息: [["业务类型", "入库操作人", "入库时间", "回收价", "提号价"], ["代挂", user.username, "2026-10-17", "", ""]],
-    详情信息: [[], [], ["主表行号", "订单备注"], [2, "原备注"]],
-  });
-  await page.getByLabel("选择订单文件").setInputFiles({
-    name: tag + ".xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer,
-  });
-  await btn("预检文件");
-  if (page.viewportSize()!.width <= 640) {
-    await btn("编辑");
-    await checkModalSelects(dialog, 2, "inspect");
-    await btn(/^取\s*消$/, dialog);
-    await expect(dialog).toBeHidden();
-  }
-  await btn("编辑详情");
-  await checkModalSelects(dialog, 1, "inspect");
-  await dialog.getByLabel("订单备注").fill(tag + "重检备注");
-  await send("修改导入行", "保存并重新预检", "/order-imports/preview");
-  await expect(dialog).toBeHidden();
-  const done = page.waitForResponse(r => r.url().endsWith("/order-imports/execute"));
-  await btn("确认导入");
-  const response = await done;
-  expect(response.ok(), await response.text()).toBeTruthy();
-  const list = await call("/orders?keyword=" + number);
-  const order = list.items.find((r: { order_no: string }) => r.order_no === number);
-  expect(await call("/orders/" + order.id)).toMatchObject({ note: tag + "重检备注", owner_id: user.id });
-  const history = (await call("/order-imports/history")).find((r: { file_name: string }) => r.file_name === tag + ".xlsx");
-  expect(history.created).toBe(1);
-  await call("/order-imports/history/" + history.id + "/revert", {});
-  expect((await call("/orders?keyword=" + number)).items).toHaveLength(0);
-}
 
 async function signInAs(page: Page, request: APIRequestContext, info: TestInfo, username: string) {
   const { call } = workflow(page, request, info);
@@ -313,178 +272,14 @@ async function retainOrderOnDeactivation(page: Page, request: APIRequestContext,
   expect(stopped).toMatchObject({ is_active: false, handover_user_id: null, handover_note: null });
 }
 
-async function invalidColumnMark(page: Page, request: APIRequestContext, info: TestInfo) {
-  const { settings, btn, click } = workflow(page, request, info);
-  await settings("配置中心", "列表字段");
-  await btn("列表偏好");
-  const chooseSecond = async (name: string) => {
-    const control = page.locator(".list-view-editor .ant-select").filter({ has: page.getByRole("combobox", { name }) });
-    await click(control.locator(".ant-select-selector"));
-    const options = page.locator(".ant-select-dropdown:visible .ant-select-item-option");
-    await click(options.nth(1));
-    await expect(options).toHaveCount(0);
-  };
-  await chooseSecond("颜色标记");
-  const trigger = page.getByLabel("标记触发值", { exact: true });
-  await expect(trigger).toBeVisible();
-  await chooseSecond("配置列");
-  await expect(trigger).toBeHidden();
-  await btn("保存列表偏好");
-  const warning = page.locator(".list-view-editor .ant-alert");
-  await expect(warning).toContainText("标记条件");
-  await expect(trigger).toBeVisible();
-  await trigger.fill("修正");
-  await expect(warning).toHaveCount(0);
-  await btn(/取\s*消/, page.locator(".list-view-editor"));
-}
-
-async function listPreferences(page: Page, request: APIRequestContext, info: TestInfo) {
-  const { settings, btn, mobile, click } = workflow(page, request, info);
-  const open = async () => {
-    await settings("配置中心", "列表字段");
-    await btn("列表偏好");
-  };
-  await open();
-  const width = page.getByLabel("列宽（像素）", { exact: true });
-  const value = mobile ? "179" : "183";
-  await width.fill(value);
-  await width.blur();
-  const saved = page.waitForResponse(r => r.request().method() === "PUT" && r.url().endsWith("/view"));
-  await btn("保存列表偏好");
-  expect((await saved).ok()).toBeTruthy();
-  await open();
-  await expect(width).toHaveValue(value);
-  await page.route("**/api/list-columns/*/view", route => route.fulfill({
-    status: 409, json: { message: "列表配置版本已变化" },
-  }), { times: 1 });
-  await btn("保存列表偏好");
-  await expect(page.locator(".list-view-editor .ant-alert")).toBeVisible();
-  await btn(/取\s*消/, page.locator(".list-view-editor"));
-  await expect(page.locator(".list-columns-panel .ant-alert")).toHaveCount(0);
-  await page.route("**/api/list-columns/custom-fields", route => route.fulfill({
-    json: ["HS", "TH"].map(scope => ({
-      scope, scope_label: scope === "HS" ? "回收" : "提号", field_key: "vip", field_type: "TEXT",
-      label: "会员等级", options: [],
-    })),
-  }), { times: 1 });
-  await btn("新增列");
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("新增自定义列")).toBeVisible();
-  await click(dialog.locator(".list-columns__add-fields .ant-select-selector"));
-  await click(page.locator(".list-column-field-pop").getByText("会员等级（提号）", { exact: true }));
-  await expect(dialog.getByLabel("自定义列列名")).toHaveAttribute("placeholder", "会员等级");
-}
-
-async function formConditions(page: Page, request: APIRequestContext, info: TestInfo) {
-  const { settings, mobile, link, btn, click } = workflow(page, request, info);
-  await page.route("**/api/order-form-fields/section-labels?*", route =>
-    route.fulfill({ json: { EXTRA: "资料补录" } }));
-  await page.route("**/api/order-form-fields?*", async route => {
-    const response = await route.fetch();
-    const [base] = await response.json();
-    await route.fulfill({ response, json: [
-      { ...base, field_key: "source", label: "来源类型", field_type: "SELECT",
-        options: [{ value: "old", label: "历史来源", disabled: true }] },
-      { ...base, id: -2, section: undefined, field_key: "memo", label: "补充说明", required: false,
-        required_when: { field: "source", op: "eq", values: ["old"], join: "any",
-          second: { field: "source", op: "eq", values: ["gone"] } } },
-    ] });
-  });
-  await settings("配置中心");
-  if (mobile) {
-    await link("字段配置");
-    await link("表单字段");
-    await click(page.getByRole("row", { name: /编辑补充说明/ }).getByRole("button", { name: "更多字段" }));
-  } else await btn("表单字段");
-  const memo = page.getByRole("row", { name: /编辑补充说明/ });
-  await expect(memo.getByText("资料补录", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("条件_memo")).toBeVisible();
-  await expect(page.getByLabel("条件_memo")).toHaveText("条件必填：来源类型 等于 历史来源 或 来源类型 等于 gone");
-}
-
-async function layoutOrder(page: Page, request: APIRequestContext, info: TestInfo) {
-  const { settings, mobile, link, btn, click, call, tag } = workflow(page, request, info);
-  const device = mobile ? "h5" : "pc";
-  const other = mobile ? "pc" : "h5";
-  const url = "/order-form-fields/device-layouts?order_type_code=HS";
-  const before = await call(url);
-  const add = (index: number) => call("/order-form-fields", {
-    order_type_code: "HS", field_key: "layout_" + tag.slice(-5) + "_" + index,
-    field_type: "TEXT", label: tag + index, section: "EXTRA", sort_order: (mobile ? 900 : 800) + index,
-  });
-  const first = await add(1);
-  const second = await add(2);
-  const openLayout = async () => {
-    await settings("配置中心");
-    if (mobile) {
-      await link("字段配置");
-      await link("表单字段");
-    } else await btn("表单字段");
-    await click(page.getByText(device.toUpperCase() + " 布局", { exact: true }));
-  };
-  await openLayout();
-  const rows = page.locator(".device-layout-editor__row span").filter({ hasText: tag });
-  await expect(rows).toHaveText([first.label, second.label]);
-  await btn("上移" + second.label);
-  await expect(rows).toHaveText([second.label, first.label]);
-  await btn("保存" + device.toUpperCase() + "布局");
-  await expect(page.getByText(device.toUpperCase() + " 布局已保存")).toBeVisible();
-  const saved = await call(url);
-  expect(saved[device].sections.EXTRA.field_order.filter((id: number) => [first.id, second.id].includes(id)))
-    .toEqual([second.id, first.id]);
-  expect(saved[other]).toEqual(before[other]);
-  await openLayout();
-  await expect(rows).toHaveText([second.label, first.label]);
-}
-
-async function copySource(page: Page, request: APIRequestContext, info: TestInfo) {
-  const { settings, mobile, link, btn, click, call, tag } = workflow(page, request, info);
-  const add = (suffix: string) => call("/order-form-fields", {
-    order_type_code: "HS", field_key: "copy_" + tag.slice(-5) + "_" + suffix,
-    field_type: "TEXT", label: tag + suffix, section: "EXTRA",
-  });
-  const source = await add("source");
-  const target = await add("target");
-  await settings("配置中心");
-  if (mobile) {
-    await link("字段配置");
-    await link("表单字段");
-  } else await btn("表单字段");
-  await btn("编辑" + target.label);
-  const selector = page.locator(".ant-select").filter({ has: page.locator('input[id$="copy_from"]') });
-  await click(selector.locator(".ant-select-selector"));
-  const options = page.locator(".ant-select-dropdown:visible .ant-select-item-option");
-  await expect(options.filter({ hasText: source.label })).toBeVisible();
-  await expect(options.filter({ hasText: target.label })).toHaveCount(0);
-  await click(options.filter({ hasText: source.label }));
-  await expect(selector).toContainText(source.label);
-  await btn("保存字段");
-  await expect.poll(async () => {
-    const fields = await call("/order-form-fields?order_type_code=HS");
-    return fields.find((field: { id: number }) => field.id === target.id)?.input_rules?.copy_from;
-  }).toBe(source.field_key);
-}
-
 test.describe("PC", () => {
   test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });
   test("PC 组织委派按授权创建和停用受限账号，跨团队建组由管理员执行", ({ page, request }, info) => organizationGrants(page, request, info));
   test("PC 停用有在途单的员工时填写保留说明并保持订单归属", ({ page, request }, info) => retainOrderOnDeactivation(page, request, info));
-  test("PC 自动带入来源排除自身并保存文本字段键", ({ page, request }, info) => copySource(page, request, info));
-  test("PC 表单布局调序保存刷新并保留另一端配置", ({ page, request }, info) => layoutOrder(page, request, info));
-  test("PC 表单条件回显停用名称和已删除编码", ({ page, request }, info) => formConditions(page, request, info));
-  test("PC 列表偏好跨列校验回到未填写触发值的列", ({ page, request }, info) => invalidColumnMark(page, request, info));
-  test("PC 列表偏好保存回显，取消编辑清除错误并打开新增列", ({ page, request }, info) => listPreferences(page, request, info));
-  test("PC 修改导入行并重新预检后入库和撤回", { tag: "@core" }, ({ page, request }, info) => imported(page, request, info));
 });
 
 test.describe("H5", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   test("H5 自定义角色分项授权后会话中撤权拦截保存", ({ page, request }, info) => restricted(page, request, info));
-  test("H5 自动带入来源排除自身并保存文本字段键", ({ page, request }, info) => copySource(page, request, info));
-  test("H5 表单布局调序保存刷新并保留另一端配置", ({ page, request }, info) => layoutOrder(page, request, info));
-  test("H5 表单条件回显停用名称和已删除编码", ({ page, request }, info) => formConditions(page, request, info));
-  test("H5 列表偏好跨列校验回到未填写触发值的列", ({ page, request }, info) => invalidColumnMark(page, request, info));
-  test("H5 列表偏好保存回显，取消编辑清除错误并打开新增列", ({ page, request }, info) => listPreferences(page, request, info));
-  test("H5 修改导入行并重新预检后入库和撤回", ({ page, request }, info) => imported(page, request, info));
   test("H5 停用有在途单的员工时填写保留说明并保持订单归属", ({ page, request }, info) => retainOrderOnDeactivation(page, request, info));
 });

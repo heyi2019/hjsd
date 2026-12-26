@@ -55,7 +55,11 @@ REPORT_TREND_DETAILS_SPEC = "tests/e2e/operations/report-trend-details.spec.ts"
 INVESTMENT_SPEC = "tests/e2e/operations/investment.spec.ts"
 FUND_ACTIONS_SPEC = "tests/e2e/finance/fund-actions.spec.ts"
 MODAL_WORKFLOWS = "tests/e2e/cross/modal-workflows.spec.ts"
-MODAL_SETTINGS = "tests/e2e/settings/modal-settings.spec.ts"
+ORDER_IMPORT = "tests/e2e/settings/order-import.spec.ts"
+ORGANIZATION_ACCESS = "tests/e2e/settings/organization-access.spec.ts"
+LIST_COLUMNS = "tests/e2e/settings/list-columns.spec.ts"
+FORM_FIELDS = "tests/e2e/settings/form-fields.spec.ts"
+SETTINGS_SPECS = (ORDER_IMPORT, ORGANIZATION_ACCESS, LIST_COLUMNS, FORM_FIELDS)
 MODAL_MESSAGES = "tests/e2e/workbench/modal-messages.spec.ts"
 MODAL_SOURCES = (
     (MODAL_WORKFLOWS, (
@@ -63,14 +67,13 @@ MODAL_SOURCES = (
         "frontend/src/business/orders/ledger/OrderPartyLink", "backend/app/business/orders/creation/create_roles/",
         "backend/app/business/orders/routers/order_events_router", "frontend/src/finance/deposits/", "frontend/H5/finance/deposits/", "backend/app/finance/deposits/",
     )),
-    (MODAL_SETTINGS, (
-        "frontend/H5/settings/H5Settings.",
-        "frontend/src/settings/SettingsPage", "frontend/src/settings/configCatalog", "frontend/src/settings/users/",
-        "frontend/src/settings/config_center/", "frontend/H5/settings/config_center/", "frontend/src/settings/imports/",
-        "frontend/src/settings/lists/", "frontend/src/settings/business_dictionary/", "frontend/src/settings/auth/",
+    (ORDER_IMPORT, ("frontend/src/settings/imports/", "frontend/H5/settings/imports/", "backend/app/business/orders/importing/")),
+    (ORGANIZATION_ACCESS, (
+        "frontend/src/settings/users/", "frontend/H5/settings/users/", "frontend/src/settings/auth/",
         "frontend/H5/settings/auth/", "backend/app/settings/users/", "backend/app/settings/auth/",
-        "backend/app/settings/lists/", "backend/app/settings/options/", "backend/app/business/orders/importing/",
     )),
+    (LIST_COLUMNS, ("frontend/src/settings/lists/", "backend/app/settings/lists/")),
+    (FORM_FIELDS, ("backend/app/settings/field_definitions/", "backend/app/shared/forms/")),
     (MODAL_MESSAGES, (
         "frontend/src/workbench/notifications/", "frontend/src/workbench/quick-access/ai_finder/",
         "backend/app/workbench/notifications/", "backend/app/workbench/ai_finder/",
@@ -151,7 +154,7 @@ CUSTOMER_FOLLOWUP_SPEC = "tests/e2e/customers/customer-followup.spec.ts"
 CUSTOMER_LIST_SPECS = (*WECHAT_SPECS, VISUAL_SPEC, NAVIGATION_SPEC)
 LEAD_API_SPECS = (*CUSTOMER_LIST_SPECS, CUSTOMER_FOLLOWUP_SPEC, MODAL_WORKFLOWS, H5_MODAL_SELECT,
                   ROLE_PERMISSIONS_SPEC, *ORDER_SPECS)
-PARTY_API_SPECS = (*LEAD_API_SPECS, *FINANCE_SPECS, FUND_ACTIONS_SPEC, MODAL_SETTINGS,
+PARTY_API_SPECS = (*LEAD_API_SPECS, *FINANCE_SPECS, FUND_ACTIONS_SPEC, *SETTINGS_SPECS,
                    "tests/e2e/business/ledger-entry-scope.spec.ts")
 CUSTOMER_API_FILES = {
     "frontend/src/shared/api/customers.api.ts": PARTY_API_SPECS,
@@ -398,13 +401,13 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
             specs = WEIBO_SPECS
         elif path == "tests/e2e/support/h5-modal-select.ts":
             specs = (H5_MODAL_SELECT, BUSINESS_MODAL_SPEC, FUND_ACTIONS_SPEC, MODAL_WORKFLOWS,
-                     MODAL_SETTINGS, MODAL_MESSAGES, ROLE_PERMISSIONS_SPEC)
+                     ORDER_IMPORT, MODAL_MESSAGES, ROLE_PERMISSIONS_SPEC)
         elif path == "tests/e2e/support/default-workspace.ts":
-            specs = (FUND_ACTIONS_SPEC, MODAL_SETTINGS, MODAL_MESSAGES, "tests/e2e/system/fallback.spec.ts")
+            specs = (FUND_ACTIONS_SPEC, ORGANIZATION_ACCESS, MODAL_MESSAGES, "tests/e2e/system/fallback.spec.ts")
         elif path == "tests/e2e/support/modal-workflows.ts":
-            specs = (MODAL_WORKFLOWS, MODAL_SETTINGS, MODAL_MESSAGES, ROLE_PERMISSIONS_SPEC, H5_MODAL_SELECT, *WEIBO_SPECS)
+            specs = (MODAL_WORKFLOWS, *SETTINGS_SPECS, MODAL_MESSAGES, ROLE_PERMISSIONS_SPEC, H5_MODAL_SELECT, *WEIBO_SPECS)
         elif path == "tests/e2e/support/import-workbook.ts":
-            specs = ("tests/e2e/cross/business-write.spec.ts", MODAL_SETTINGS, ROLE_PERMISSIONS_SPEC)
+            specs = ("tests/e2e/cross/business-write.spec.ts", ORDER_IMPORT, ROLE_PERMISSIONS_SPEC)
         elif path in {
             "tests/e2e/settings/auth/role-actions.ts", "tests/e2e/settings/auth/role-fixtures.ts",
             "tests/e2e/settings/auth/role-pages.ts",
@@ -429,6 +432,20 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
             if path.startswith(ORDER_ACCESS_SOURCES + ORDER_ALLOCATION_SOURCES):
                 specs = (*specs, PROFIT_ACCESS_SPEC)
             specs = (*specs, *(spec for spec, prefixes in MODAL_SOURCES if path.startswith(prefixes)))
+            if path.startswith(("frontend/src/settings/SettingsPage", "frontend/src/settings/configCatalog",
+                                "frontend/src/settings/panels/", "frontend/H5/settings/H5Settings.")):
+                specs = (*specs, *SETTINGS_SPECS)
+            elif path.startswith(("frontend/src/settings/config_center/field_configuration/form_fields/",
+                                  "frontend/H5/settings/config_center/field_configuration/H5Form")):
+                specs = (*specs, FORM_FIELDS)
+            elif path.startswith(("frontend/src/settings/config_center/field_configuration/list_columns/",
+                                  "frontend/H5/settings/config_center/field_configuration/H5List")):
+                specs = (*specs, LIST_COLUMNS)
+            elif path.startswith(("frontend/src/settings/config_center/", "frontend/H5/settings/config_center/",
+                                  "frontend/src/settings/business_dictionary/", "backend/app/settings/options/")):
+                specs = (*specs, LIST_COLUMNS, FORM_FIELDS)
+            elif path.startswith("frontend/src/settings/shared/OptionDictionarySection"):
+                specs = (*specs, VISUAL_SPEC, MODEL_CATALOG_SPEC, LIST_COLUMNS, FORM_FIELDS)
             if path.startswith(("frontend/src/settings/users/", "backend/app/settings/users/",
                                 "backend/app/settings/auth/session.py", "frontend/src/settings/auth/UserCenterPage")):
                 specs = (*specs, ROLE_PERMISSIONS_SPEC)

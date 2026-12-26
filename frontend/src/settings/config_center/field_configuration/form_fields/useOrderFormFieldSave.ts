@@ -6,7 +6,7 @@ import { normalizeError, type NormalizedError } from "../../../../shared/api/cli
 import { useAsyncAction } from "../../../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../../../shared/ui/appFeedback";
-import { normalizeOptionItems } from "./OrderFormFieldsPanel.fragments";
+import { normalizeOptionItems } from "./fieldOptionRules";
 
 type FieldSaveOptions = {
   scope: string;

@@ -1,3 +1,4 @@
+import { fieldOptionRule } from "./fieldOptionRules";
 import type { ConditionLookup } from "./conditionIndex";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 /** 字段配置表格列：从 useOrderFormFieldsPanelController 逐字提取（无 hooks、无副作用改动）。 */
@@ -11,8 +12,6 @@ import { configurableLabel } from "../../../../shared/lib/optionSets";
 import { ConfirmButton, PermissionButton, PermissionGate, StatusTag } from "../../../../shared/ui";
 import {
   FLOW_DIRECTION_OPTIONS,
-  isManagedOptionField,
-  managedOptionSource,
   describeCondition,
 } from "./OrderFormFieldsPanel.fragments";
 
@@ -45,6 +44,8 @@ export function buildOrderFormFieldColumns(params: {
     gameTypeNames, intermediaryPlatformNames, intermediaryTypeNames, compensationTypeNames,
     load, startEditing,
   } = params;
+  const references: Partial<Record<string, ReferenceNames>> = { game: gameTypeNames, platform: intermediaryPlatformNames,
+    intermediary: intermediaryTypeNames, compensation: compensationTypeNames };
   return [
     { title: "标签", dataIndex: "label" },
     {
@@ -59,7 +60,7 @@ export function buildOrderFormFieldColumns(params: {
       render: sectionLabel,
     },
     { title: "排序", dataIndex: "sort_order", width: 72 },
-    { title: "类型", dataIndex: "field_type", render: (v: string, row) => !row.is_custom && ["business_proof_images", "proof_images"].includes(row.field_key) ? "图片或视频" : !row.is_custom && row.field_key === "sale_customer_link" ? "关联检查" : isManagedOptionField(activeType, row.field_key) ? "联动选择" : configurableLabel("FIELD_TYPE", v, FIELD_TYPE_LABEL) },
+    { title: "类型", dataIndex: "field_type", render: (v: string, row) => !row.is_custom && ["business_proof_images", "proof_images"].includes(row.field_key) ? "图片或视频" : !row.is_custom && row.field_key === "sale_customer_link" ? "关联检查" : fieldOptionRule(activeType, row.field_key) ? "联动选择" : configurableLabel("FIELD_TYPE", v, FIELD_TYPE_LABEL) },
     { title: "资金流向性质", dataIndex: "flow_direction", render: (value: OrderFormField["flow_direction"]) => FLOW_DIRECTION_OPTIONS.find((item) => item.value === value)?.label ?? "-" },
     {
       title: "必填",
@@ -100,12 +101,12 @@ export function buildOrderFormFieldColumns(params: {
     {
       title: "选项",
       dataIndex: "options",
-      render: (value: Array<{ value: string; label: string }> | null | undefined, row) =>
-        row.field_key === "game_type" ? referenceNames("游戏类型主数据", gameTypeNames) :
-        row.field_key === "intermediary_platform" ? referenceNames("经手平台主数据", intermediaryPlatformNames) :
-        row.field_key === "intermediary_type" ? referenceNames("中介类型主数据", intermediaryTypeNames) :
-        row.field_key === "compensation_type" ? referenceNames("包赔类型主数据", compensationTypeNames) :
-        managedOptionSource(activeType, row.field_key) ?? (value?.length ? value.map((o) => o.label).join("、") : "-"),
+      render: (value: Array<{ value: string; label: string }> | null | undefined, row) => {
+        const rule = fieldOptionRule(activeType, row.field_key);
+        const reference = rule && references[rule.source];
+        if (reference && rule.label) return referenceNames(rule.label, reference);
+        return rule?.label ?? (value?.length ? value.map(o => o.label).join("、") : "-");
+      },
     },
     {
       title: "启用",

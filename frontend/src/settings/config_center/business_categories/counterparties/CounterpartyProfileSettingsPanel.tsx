@@ -1,5 +1,5 @@
 import { Tabs } from "antd";
-import { OptionDictionarySection } from "../../shared/OptionDictionarySection";
+import { OptionDictionarySection } from "@/settings/shared/OptionDictionarySection";
 
 export function CounterpartyProfileSettingsPanel() {
   return (

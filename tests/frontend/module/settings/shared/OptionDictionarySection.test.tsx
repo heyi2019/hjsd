@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
-import { OptionDictionarySection } from "@/settings/config_center/shared/OptionDictionarySection";
+import { OptionDictionarySection } from "@/settings/shared/OptionDictionarySection";
 import { SessionContext, useSession } from "@/shared/state/session";
 
 vi.mock("@/shared/api/cashflows.api");

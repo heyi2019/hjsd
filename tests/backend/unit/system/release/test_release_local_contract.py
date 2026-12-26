@@ -1570,7 +1570,7 @@ def test_release_import_risk_keeps_p0_without_global_regression(monkeypatch):
     assert 'frontend/src/settings/imports/' in plan['frontend_paths']
     assert not any(path.startswith('frontend/src/shared/') for path in plan['frontend_paths'])
     assert 'tests/e2e/finance/transfer-and-installment.spec.ts' in plan['e2e_paths']
-    assert 'tests/e2e/settings/modal-settings.spec.ts' in plan['e2e_paths']
+    assert 'tests/e2e/settings/order-import.spec.ts' in plan['e2e_paths']
     assert plan['e2e_core'] and '@core' in plan['e2e_grep']
     assert not any('wechat' in path or 'visual.spec' in path for path in plan['e2e_paths'])
     impact = module.release_impact_module()
@@ -2139,7 +2139,7 @@ def test_browser_filter_selects_complete_recovery_and_settings_specs():
     import runpy
     scope = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/e2e_test_scope.py'))
     release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
-    specs = [scope['VISUAL_SPEC'], scope['MODAL_SETTINGS']]
+    specs = [scope['VISUAL_SPEC'], *scope['SETTINGS_SPECS']]
     pattern = re.compile(release['browser_filter'](specs, False))
     for spec in specs:
         name = spec.removeprefix('tests/e2e/')
@@ -2182,7 +2182,7 @@ def test_h5_layout_release_scopes_profile_and_record_styles(monkeypatch):
     selected = plan(*old)
     assert selected['mode'] == 'selected' and selected['severity'] == 'P1' and selected['e2e_core']
     assert {'tests/e2e/system/smoke.spec.ts', 'tests/e2e/system/visual.spec.ts',
-            'tests/e2e/settings/auth/role-switch.spec.ts', 'tests/e2e/settings/modal-settings.spec.ts'} <= set(selected['e2e_paths'])
+            'tests/e2e/settings/auth/role-switch.spec.ts', 'tests/e2e/settings/list-columns.spec.ts'} <= set(selected['e2e_paths'])
     assert '后端选测' not in release['required_gates'](selected)
     assert plan(impact.RECORD_STYLE)['e2e_core'] is False
     assert plan(*old, 'backend/alembic/env.py')['mode'] == 'full'

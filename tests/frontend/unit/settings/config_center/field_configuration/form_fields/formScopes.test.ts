@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { buildGroupedScopeOptions } from "@/settings/config_center/field_configuration/form_fields/formScopes";
-import { normalizeOptionItems } from "@/settings/config_center/field_configuration/form_fields/OrderFormFieldsPanel.fragments";
+import { fieldOptionRule, normalizeOptionItems } from "@/settings/config_center/field_configuration/form_fields/fieldOptionRules";
 
 const scopes = [
   { code: "SALE", label: "售出", group: "INVENTORY" },
@@ -69,4 +69,15 @@ describe("表单作用域顺序", () => {
   });
 
 
+});
+
+it("联动字段按表单隔离来源和跳转入口，保留固定名称与普通字段", () => {
+  expect(fieldOptionRule("LEAD", "request_type")?.source).toBe("lead");
+  expect(fieldOptionRule("HS", "request_type")).toBeUndefined();
+  expect(fieldOptionRule("INSTCANCEL", "refund_pool_id")?.action).toBe("onConfigurePools");
+  expect(fieldOptionRule("HS", "refund_pool_id")).toBeUndefined();
+  expect(fieldOptionRule("HS", "payment_pool_id")?.fixedLabel).toBe(true);
+  expect(fieldOptionRule("HS", "channel_region")?.action).toBe("onConfigureGameTypes");
+  expect(fieldOptionRule("DG", "dg_customer_source")?.action).toBe("onConfigureCustomerSource");
+  expect(fieldOptionRule("TH", "intermediary_type")?.action).toBe("onConfigureIntermediaryPlatforms");
 });

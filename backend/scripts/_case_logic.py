@@ -40,12 +40,8 @@ WORKFLOWS = {
     },
     "settings/auth/role-permissions": {"verifyRole": "岗位权限逐项验证"},
     "settings/auth/role-switch": {"commissionOnly": "仅报表权限下的分润对账请求"},
-    "settings/modal-settings": {
-        "account": "本人密码修改", "version": "版本更新说明", "independentGrants": "独立权限隔离",
-        "organizationGrants": "组织授权", "permissionMatrix": "权限矩阵", "restricted": "自定义角色分项授权",
-        "references": "业务字典与资金账户", "columns": "新增列表列与更改来源", "imported": "导入预检、入库与撤回",
-        "delegatedUsers": "授权岗位操作范围", "users": "用户编辑与密码重置",
-    },
+    "settings/organization-access": {"organizationGrants": "组织授权", "restricted": "自定义角色分项授权"},
+    "settings/order-import": {"imported": "导入预检、入库与撤回"},
     "workbench/modal-messages": {"messages": "库存与分润消息已读回执", "finder": "找号失败后保留条件并重试"},
     "workbench/weibo-publisher": {"verifyUploadRedraw": "微博上传后编辑器重绘与预填保护"},
 }

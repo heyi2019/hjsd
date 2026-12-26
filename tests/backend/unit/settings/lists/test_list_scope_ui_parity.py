@@ -64,7 +64,7 @@ PANEL_SOURCES: dict[str, str | tuple[str, str]] = {
     "CONFIG_POOLS": "settings/config_center/business_categories/fund_accounts/PoolsPanel.tsx",
     "ORDER_TYPES": "settings/config_center/business_categories/order_types/OrderTypesPanel.tsx",
     "GAME_CATALOG": "settings/config_center/business_categories/games/GameCatalogPanel.tsx",
-    "OPTION_DICTIONARY": "settings/config_center/shared/OptionDictionarySection.tsx",
+    "OPTION_DICTIONARY": "settings/shared/OptionDictionarySection.tsx",
     "AUDIT_LOG": "settings/audit/useAuditColumns.tsx",
     # 报表视图已从 ReportsPage.tsx 拆到 ./reports/*.tsx（壳文件只剩 Tab 与批量导出），
     # 列定义在各子文件里，映射必须落到子文件，否则这条守卫对 7 张报表形同不存在。

@@ -11,7 +11,7 @@ import { WechatRecognitionSettings } from "../ai_acquisition/WechatRecognitionSe
 import { WechatAutoAnalysisSettings } from "../ai_acquisition/WechatAutoAnalysisSettings";
 import { WechatLeadRulesSettings } from "../ai_acquisition/WechatLeadRulesSettings";
 import { WechatAiUsagePanel } from "../ai_acquisition/WechatAiUsagePanel";
-import { OptionDictionarySection } from "../config_center/shared/OptionDictionarySection";
+import { OptionDictionarySection } from "@/settings/shared/OptionDictionarySection";
 import { AiConfigurationPanel } from "./AiConfigurationPanel";
 import { AiSearchConfigurationPanel } from "../ai_search_configuration/AiSearchConfigurationPanel";
 import "../ai_acquisition/WechatAcquisitionSettings.css";

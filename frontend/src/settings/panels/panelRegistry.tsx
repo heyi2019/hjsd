@@ -40,7 +40,7 @@ const AiSettingsPanel = preloadablePage(() => import("../ai_configuration/AiSett
 const VersionHistoryPanel = preloadablePage(() => import("../version_history/VersionHistoryPanel").then(module => ({ default: module.VersionHistoryPanel })));
 
 const OptionDictionarySection = preloadablePage(() =>
-  import("../config_center/shared/OptionDictionarySection").then(module => ({ default: module.OptionDictionarySection })),
+  import("@/settings/shared/OptionDictionarySection").then(module => ({ default: module.OptionDictionarySection })),
 );
 
 const OrderImportPanel = preloadablePage(() => import("../imports/OrderImportPanel").then(m => ({ default: m.OrderImportPanel })));

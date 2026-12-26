@@ -3,7 +3,7 @@ import { orderFormFieldsApi } from "../../../../shared/api/orders-api/order-form
 import { useReferenceRefresh } from "../../../../shared/hooks/useReferenceRefresh";
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
 import { ErrorBanner } from "../../../../shared/ui";
-import { OptionDictionarySection } from "../../shared/OptionDictionarySection";
+import { OptionDictionarySection } from "@/settings/shared/OptionDictionarySection";
 
 async function loadProfileFields() {
   const fields = await orderFormFieldsApi.list("CUSTOMER", true);

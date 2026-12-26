@@ -2,6 +2,7 @@ import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import "@h5/shared/ui/H5PeriodReport.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5AnalysisTitle, H5RecognizedProfitLabel } from "@h5/operations/reports/H5AnalysisDetail";
+import { H5ReportHint } from "@h5/operations/reports/H5ReportHint";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import type { FilterFocusTarget } from "@/shared/ui/ListFilterResetButton";
 import { columnKey, useListViewColumns } from "@/shared/lib/listColumns";
@@ -58,6 +59,7 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
   ];
   const arrangedColumns = arrange(columns);
   const detailTitle = teamName ? `每日经营明细 · ${teamName}` : "每日经营明细";
+  const teamRule = teamId != null ? "按订单负责人当前所属团队统计；未关联订单的独立收支不计入。" : "";
   const child = detailDay && canInspect && <OrderProfit onChanged={() => { reload(); trend.reload(); }} title={`已核算订单 · ${detailDay}`} teamId={teamId} teamName={teamName} range={{
     params: { from: detailDay, to: detailDay }, picker: null, toolbarAction: <PermissionButton permission="report.read" type="link" onClick={() => {
       setDetailDay(null);
@@ -74,7 +76,11 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
     </>}>
     <DailyTrendChart periodEnd={range.params.to} trend={trend} changeEnd={setAnchor} inspect={setTrendDay} />
     <section className="daily-report__details" aria-label="每日经营明细">
-      <h3><HelpHint label="每日经营明细" text="明细">入库资金占用为当日入库且当前在库订单的累计支出减收入，不含押金收支。出库订单按实际出库日统计，已核算订单按利润核算日统计，未结束的分期暂不计入。新增客户和需求按创建日期统计。经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。净利润 = 核算收入 − 核算支出，排除押金、内部划转和资本收支。点击日期查看当天分润排行榜。{teamId != null ? "按订单负责人当前所属团队统计；未关联订单的独立收支不计入。" : ""}</HelpHint></h3>
+      <h3><HelpHint label="每日经营明细" text="明细">
+        {mobile ? <H5ReportHint kind="daily" teamRule={teamRule} /> : <>
+          入库资金占用为当日入库且当前在库订单的累计支出减收入，不含押金收支。出库订单按实际出库日统计，已核算订单按利润核算日统计，未结束的分期暂不计入。新增客户和需求按创建日期统计。经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。净利润 = 核算收入 − 核算支出，排除押金、内部划转和资本收支。点击日期查看当天分润排行榜。{teamRule}
+        </>}
+      </HelpHint></h3>
       <DataTable<DailyPnlRow> loadFailed={Boolean(error)} className="daily-records h5-period-records" columns={arrangedColumns} rows={rows} loading={loading} rowKey="date"
         h5Summary={["date", "outbound_profit", "inbound_order_count", "outbound_order_count"]}
         pageSize={view?.page_size ?? 10} resetKey={JSON.stringify([range.params, teamId])}

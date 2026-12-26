@@ -1,0 +1,136 @@
+/* Tooltip 挂在页面外。把左右留白计入气泡宽度，沿用组件的箭头、翻转和防溢出定位。 */
+:root[data-h5-period] .ant-tooltip:has(.h5-report-hint) {
+  --hint-panel: var(--color-antd-bg-container);
+  --hint-muted: color-mix(in srgb, var(--h5-brand-ink) 71%, var(--hint-panel));
+  --hint-line: color-mix(in srgb, var(--color-primary) 10%, var(--hint-panel));
+  --hint-width: 332px;
+  width: calc(var(--hint-width) + 2 * var(--space-3));
+  max-width: 100vw;
+  padding-inline: var(--space-3);
+  pointer-events: none;
+
+  &:has([data-kind="period"]) { --hint-width: 348px; }
+  &:has([data-kind="daily"]) { --hint-width: 358px; }
+  & .ant-tooltip-arrow::before,
+  & .ant-tooltip-arrow::after { background: var(--hint-panel) !important; }
+  & .ant-tooltip-inner {
+    pointer-events: auto;
+    padding: 0;
+    border: var(--border-w) solid color-mix(in srgb, var(--color-primary) 17%, var(--hint-panel)) !important;
+    border-radius: var(--radius-15) !important;
+    background: linear-gradient(155deg, var(--h5-accent-soft), var(--hint-panel) 64%) 0 0 / 100% 60px no-repeat,
+      var(--hint-panel) !important;
+    color: var(--h5-brand-ink) !important;
+    box-shadow: 0 8px 25px color-mix(in srgb, var(--h5-brand-ink) 17%, transparent),
+      0 0 0 100vmax color-mix(in srgb, var(--h5-brand-ink) 13%, transparent) !important;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+:root[data-h5-period][data-theme="dark"] .ant-tooltip:has(.h5-report-hint) .ant-tooltip-inner {
+  box-shadow: var(--e2), 0 0 0 100vmax color-mix(in srgb, var(--paper) 40%, transparent) !important;
+}
+
+:root[data-h5-period] .h5-report-hint {
+  --hint-label: 60px;
+  --hint-pad: var(--space-1-half);
+  --hint-gap: var(--space-2);
+  --hint-size: var(--fs-14);
+  /* 短屏或增加团队范围时允许在浮层中滚动，给问号和箭头留出空间。 */
+  max-height: calc(50dvh - var(--space-px36));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 calc(var(--space-4) - var(--border-w)) var(--space-2);
+  font-family: var(--font-sans);
+  text-align: start;
+  overflow-wrap: anywhere;
+
+  & .h5-report-hint__title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1-half);
+    min-height: var(--sz-42);
+    padding-block: var(--space-2) var(--space-1-half);
+    font: 650 var(--fs-subheadline)/var(--space-px22) var(--font-sans);
+  }
+  & .metric-art {
+    width: 26px;
+    height: 26px;
+    margin-inline-start: var(--space-negative-half);
+    color: var(--color-primary);
+    filter: drop-shadow(0 2px 3px color-mix(in srgb, currentColor 17%, transparent));
+    &[data-tint="orange"] { color: var(--chart-amber); }
+  }
+  & dl, & dt, & dd { margin: 0; }
+  & dl > div {
+    display: grid;
+    grid-template-columns: var(--hint-label) minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--hint-gap);
+    padding-block: var(--hint-pad);
+    border-top: var(--border-w) solid var(--hint-line);
+  }
+  & dt {
+    color: var(--hint-muted);
+    font: 450 var(--fs-footnote)/var(--space-px20) var(--font-sans);
+  }
+  & dd {
+    font: 500 var(--hint-size)/calc(var(--fs-14) * 1.5) var(--font-sans);
+    text-wrap: pretty;
+  }
+  & b, & strong { font-weight: 650; color: var(--color-primary); }
+  & b { padding-inline: var(--space-px5); }
+  & small {
+    display: inline-block;
+    margin-inline-start: var(--space-px9);
+    color: var(--hint-muted);
+    font: 450 var(--fs-caption-1)/1.5 var(--font-sans);
+  }
+  & .h5-report-hint__note {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1-half);
+    margin: var(--space-compact) calc(-1 * var(--space-compact)) var(--space-half);
+    padding: var(--space-1-half) var(--space-px9);
+    border-radius: var(--radius-xs);
+    background: var(--h5-accent-soft);
+    color: var(--color-primary);
+    font: 500 var(--fs-footnote)/var(--space-px20) var(--font-sans);
+  }
+  &[data-kind="daily"], &[data-kind="period"] {
+    --hint-size: calc((var(--fs-14) + var(--fs-footnote)) / 2);
+  }
+  &[data-kind="daily"] {
+    --hint-label: 92px;
+    --hint-pad: var(--space-px5);
+    @media (max-height: 810px) {
+      --hint-pad: var(--space-1);
+    }
+    & dd { line-height: var(--space-px20); }
+    & small { display: block; margin: var(--space-half) 0 0; line-height: 1.6; }
+  }
+  @media (max-width: 370px) {
+    padding-inline: var(--space-3);
+    --hint-gap: var(--space-px5);
+    & dt { font-size: var(--fs-caption-1); }
+    & dd { font-size: var(--fs-footnote); }
+    &[data-kind="daily"] { --hint-label: 84px; }
+    &[data-kind="period"] dl > div:first-child {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-half) var(--space-px9);
+    }
+  }
+}
+
+:root[data-h5-period]:has(.ant-tooltip:not(.ant-tooltip-hidden) .h5-report-hint)
+  .h5-reports .ui-help-label > .ant-btn.ant-tooltip-open {
+  border-radius: var(--radius-pill);
+  color: var(--color-antd-bg-container);
+  background: var(--color-primary);
+  border-color: transparent;
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 var(--border-w) var(--h5-accent-soft), 0 0 0 var(--space-half) var(--h5-accent-soft);
+  & .anticon { color: inherit; font-size: var(--fs-subheadline); }
+}

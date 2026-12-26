@@ -2,6 +2,7 @@ import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 /** 数据中心：订单、三类成本与经营利润构成总览；资金明细仍归资金中心负责。 */
 import { ClockCircleOutlined, ProfileOutlined } from "@ant-design/icons";
 import "@h5/operations/reports/data_center/H5DataCenter.css";
+import { H5ReportHint } from "@h5/operations/reports/H5ReportHint";
 import { validOverview } from "./reportValidation";
 import { H5PeriodFilterBar } from "@h5/shared/ui/H5PeriodFilterBar";
 import { ListPanelCard } from "@/shared/ui/ListPanelCard";
@@ -121,7 +122,9 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
   const costCaption = <>售出成本 <MoneyText value={summary?.sold_cost} emptyText="—" /></>;
   const costEntry = <div><HelpHint label="售出成本" text={summary && canReadCosts
     ? <PermissionButton permission="report.profit.read" type="link" className="report-value-link" onClick={() => openDetail("sold_cost")}>{costCaption}</PermissionButton>
-    : costCaption}>按所选期间查售出账号成本，订单利润已包含相应支出。</HelpHint></div>;
+    : costCaption}>
+    {mobile ? <H5ReportHint kind="sold" /> : "按所选期间查售出账号成本，订单利润已包含相应支出。"}
+  </HelpHint></div>;
   const ProfitAmount = openPnl ? "button" : "div";
   const flows = [
     { label: "核算收入", amount: summary?.recognized_income ?? "—", onClick: summary && canReadRecognized ? () => openDetail("recognized_income") : undefined },
@@ -135,7 +138,9 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
 
       <section className="ui-stack" aria-label="期间经营"
         data-wide-net={mobile && money(summary?.operating_profit).length > 10 ? "" : undefined}>
-        <h3><HelpHint label="期间经营" text="期间经营">经营利润 = 订单利润 + 工作室收入 − 工作室支出。核算收入和核算支出按各自口径统计。</HelpHint></h3>
+        <h3><HelpHint label="期间经营" text="期间经营">
+          {mobile ? <H5ReportHint kind="period" /> : "经营利润 = 订单利润 + 工作室收入 − 工作室支出。核算收入和核算支出按各自口径统计。"}
+        </HelpHint></h3>
         {mobile ? <>
           <ProfitAmount className="h5-data-center__net" onClick={openPnl}>
             <span>经营利润</span>
@@ -156,8 +161,10 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
       <section className="ui-stack" aria-label="库存与押金">
         <h3>库存与押金</h3>
         <StatRow illustrations={mobile ? undefined : ["wallet", "shield"]} items={[
-          { label: "在库成本", onClick: summary && can("inventory.read") ? onOpenStock : undefined, amount: summary?.in_transit_cost ?? "—", hint: "所选期间入库且当前在库的订单，按累计支出减收入计算，不含押金收支" },
-          { label: "押金占用", onClick: summary && canReadDeposits ? () => setShowDeposits(true) : undefined, amount: canReadDeposits ? summary?.deposit_held ?? "—" : "—", hint: "当前可见账簿和资金账户截至今日的在押余额，不受报表期间影响" },
+          { label: "在库成本", onClick: summary && can("inventory.read") ? onOpenStock : undefined, amount: summary?.in_transit_cost ?? "—",
+            hint: mobile ? <H5ReportHint kind="stock" /> : "所选期间入库且当前在库的订单，按累计支出减收入计算，不含押金收支" },
+          { label: "押金占用", onClick: summary && canReadDeposits ? () => setShowDeposits(true) : undefined, amount: canReadDeposits ? summary?.deposit_held ?? "—" : "—",
+            hint: mobile ? <H5ReportHint kind="deposit" /> : "当前可见账簿和资金账户截至今日的在押余额，不受报表期间影响" },
         ]} />
       </section>
 

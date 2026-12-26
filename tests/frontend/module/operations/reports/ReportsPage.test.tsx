@@ -402,6 +402,31 @@ describe("ReportsPage：经营中心报表", () => {
     expect(await screen.findByText(emptyText)).toBeVisible();
   });
 
+  it("手机每日经营说明分列呈现指标，选择团队后补充归属范围", async () => {
+    const media = window.matchMedia("");
+    vi.mocked(window.matchMedia).mockImplementation(query => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    vi.mocked(reportsApi.dailyPnl).mockResolvedValue({ items: [] });
+    const daily = (teamId: number | null) => <DailyPnl range={{ params: {}, picker: null }}
+      teamId={teamId} teamFilter={null} onSelectDay={vi.fn()} />;
+    const { rerender } = renderLight(daily(null), { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "近30日趋势说明" }));
+    const trend = await screen.findByRole("tooltip");
+    expect(trend).toHaveTextContent("含截止日在内的连续 30 天");
+    expect(trend).toHaveTextContent("趋势随团队筛选同步更新");
+    await ui.click(document.body);
+    await ui.click(screen.getByRole("button", { name: "每日经营明细说明" }));
+    const details = await screen.findByRole("tooltip", { name: /每日经营明细/ });
+    expect(within(details).getAllByRole("term")).toHaveLength(7);
+    expect(details).toHaveTextContent("核算收入−核算支出");
+    expect(details).toHaveTextContent("不含押金、内部划转和资本收支");
+    expect(details).toHaveTextContent("点击日期，可查看当天的分润排行榜");
+    expect(details).not.toHaveTextContent("订单负责人当前所属团队");
+    rerender(daily(2));
+    expect(await screen.findByText(/按订单负责人当前所属团队统计/)).toBeVisible();
+  });
+
   it("每日经营清空团队筛选保留统计期间", async () => {
     const clearTeam = vi.fn();
     const showAll = vi.fn();

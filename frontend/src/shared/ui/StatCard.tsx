@@ -13,7 +13,7 @@ export function StatCard(props: {
   label: string;
   icon?: ReactNode;
   value: ReactNode;
-  hint?: string;
+  hint?: ReactNode;
   hintPersistent?: boolean;
   tone?: StatTone;
   onClick?: () => void;
@@ -58,7 +58,7 @@ export function StatRow(props: {
     /** count=计数（整数原样显示）；money=金额（千分位两位小数）。默认按 amount 推断。 */
     kind?: "count" | "money";
     yuan?: boolean;
-    hint?: string;
+    hint?: ReactNode;
     hintPersistent?: boolean;
     onClick?: () => void;
     testId?: string;

@@ -78,8 +78,9 @@ describe("DataCenterPanel：经营指标", () => {
     }));
     const ui = userEvent.setup();
     const onNavigate = vi.fn();
+    const onOpenStock = vi.fn();
     const range = { params: { from: "2026-11-16", to: "2026-12-15" }, picker: null };
-    renderLight(<DataCenterPanel range={range} onNavigate={onNavigate} />, { user: "admin" });
+    renderLight(<DataCenterPanel range={range} onNavigate={onNavigate} onOpenStock={onOpenStock} />, { user: "admin" });
 
     const period = screen.getByRole("region", { name: "期间经营" });
     await waitFor(() => expect(period).toHaveTextContent(/经营利润\s*50\.00/));
@@ -95,6 +96,24 @@ describe("DataCenterPanel：经营指标", () => {
     expect(composition).toHaveTextContent(/订单利润\s*60\.00/);
     expect(composition).toHaveTextContent(/工作室收入\s*20\.00/);
     expect(composition).toHaveTextContent(/利润\s*50\.00/);
+
+    for (const [name, field, rule] of [
+      ["期间经营", "经营利润", "订单利润+工作室收入−工作室支出"],
+      ["在库成本", "计算方式", "累计支出−累计收入不含押金收支"],
+      ["押金占用", "统计时点", "截至今天的在押余额"],
+      ["售出成本", "成本口径", "订单利润已包含相应支出"],
+    ]) {
+      const trigger = screen.getByRole("button", { name: name + "说明" });
+      await ui.click(trigger);
+      const tip = await screen.findByRole("tooltip", { name: new RegExp(name) });
+      expect(within(tip).getByText(name)).toBeVisible();
+      expect(within(tip).getByText(field).nextElementSibling).toHaveTextContent(rule);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await ui.click(document.body);
+      await waitFor(() => expect(trigger).not.toHaveClass("ant-tooltip-open"));
+    }
+    expect(onOpenStock).not.toHaveBeenCalled();
+    expect(onNavigate).not.toHaveBeenCalled();
 
     await ui.click(within(period).getByRole("button", { name: /订单总数.*2/ }));
     expect(onNavigate).toHaveBeenLastCalledWith("business/ledger?from_overview=1&filters=all&trade_date_from=2026-11-16&trade_date_to=2026-12-15");

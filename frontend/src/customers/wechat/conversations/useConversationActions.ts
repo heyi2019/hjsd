@@ -1,9 +1,9 @@
-import { downloadBlob } from "../../shared/api/download";
-import { wechatApi, type WechatConversation } from "../../shared/api/wechat.api";
-import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
-import { useModalErrorScroll } from "../../shared/hooks/useModalErrorScroll";
-import { useRequestSession } from "../../shared/hooks/useLatestRequest";
-import { collectorBridge } from "../../shared/api/wechatCollector.api";
+import { downloadBlob } from "@/shared/api/download";
+import { wechatApi, type WechatConversation } from "@/shared/api/wechat.api";
+import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
+import { useModalErrorScroll } from "@/shared/hooks/useModalErrorScroll";
+import { useRequestSession } from "@/shared/hooks/useLatestRequest";
+import { collectorBridge } from "@/shared/api/wechatCollector.api";
 
 import { useConversationDraft } from "./useConversationDraft";
 

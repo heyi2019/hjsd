@@ -1,8 +1,8 @@
 import { usePartyOptionSearch } from "@/shared/forms/party-input/usePartyOptionSearch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { customersApi, type CustomerOption } from "../../shared/api/customers.api";
-import { type WechatConversation } from "../../shared/api/wechat.api";
-import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
+import { customersApi, type CustomerOption } from "@/shared/api/customers.api";
+import { type WechatConversation } from "@/shared/api/wechat.api";
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 const loadCustomerOptions = (keyword: string) => customersApi.options(keyword);
 
 export function useConversationDraft(active: boolean, canReadCustomers: boolean, target: WechatConversation | null) {

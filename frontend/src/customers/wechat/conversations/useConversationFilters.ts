@@ -1,8 +1,8 @@
 import { usePartyOptionSearch } from "@/shared/forms/party-input/usePartyOptionSearch";
 import { useId, useMemo, useState } from "react";
-import { customersApi } from "../../shared/api/customers.api";
-import { type WechatBusinessType, type WechatIntention, type WechatFollowupState } from "../../shared/api/wechat.api";
-import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
+import { customersApi } from "@/shared/api/customers.api";
+import { type WechatBusinessType, type WechatIntention, type WechatFollowupState } from "@/shared/api/wechat.api";
+import { useEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
 const loadCustomerOptions = (keyword: string) => customersApi.options(keyword);
 
 export function useConversationFilters(active: boolean, canReadCustomers: boolean, initialCustomerId?: number) {

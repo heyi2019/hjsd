@@ -1,4 +1,4 @@
-import { WechatFollowupPanel } from "@/customers/wechat/WechatFollowupPanel";
+import { WechatFollowupPanel } from "@/customers/wechat/followups/WechatFollowupPanel";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";

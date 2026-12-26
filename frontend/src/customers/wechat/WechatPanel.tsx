@@ -9,34 +9,34 @@ import { SearchField } from "@/shared/ui/SearchInput";
 import { ListFilterToggle } from "@/shared/ui/ListFilterToggle";
 import { SearchOutlined, WechatOutlined } from "@ant-design/icons";
 import { BUSINESS_LABELS, INTENTION_LABELS, wechatConversationColumns } from "./conversations/WechatConversationColumns";
-import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
+import { useConversationList } from "./conversations/useConversationList";
 import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
 import { ErrorBanner, HelpHint, DataTable, PermissionButton, Select } from "@/shared/ui";
 import { Alert, Checkbox, type InputRef, Space, Tabs, Typography } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import dayjs from "dayjs";
 import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { customersApi } from "../../shared/api/customers.api";
-import { normalizeError, type NormalizedError } from "../../shared/api/client";
-import { wechatApi, type WechatBusinessType, type WechatIntention, type WechatConversation, type WechatFollowupState, type WechatMessage } from "../../shared/api/wechat.api";
+import { normalizeError } from "../../shared/api/client";
+import { type WechatBusinessType, type WechatIntention, type WechatConversation, type WechatFollowupState, type WechatMessage } from "../../shared/api/wechat.api";
 import { useSession } from "../../shared/state/session";
 import { WechatAnalysisPanel } from "./analysis/WechatAnalysisPanel";
 import { WechatMedia } from "./media/WechatMedia";
 import { WechatBatchAnalysis } from "./analysis/WechatBatchAnalysis";
 import { useConversationSelection } from "./conversations/useConversationSelection";
 import { WechatSyncHistory } from "./sync/WechatSyncHistory";
-import { WechatFollowupPanel } from "./WechatFollowupPanel";
+import { WechatFollowupPanel } from "./followups/WechatFollowupPanel";
 import { WechatCollectorControls } from "./sync/WechatCollectorControls";
 import { useWechatSenderNames } from "./conversations/useWechatSenderNames";
 import "@h5/customers/wechat/H5WechatRecords.css";
 import "./WechatPanel.css";
 
-import { useConversationFilters } from "./useConversationFilters";
+import { useConversationFilters } from "./conversations/useConversationFilters";
 import { useWechatSettings } from "./useWechatSettings";
 
-import { useConversationMessages } from "./useConversationMessages";
-import { useConversationActions } from "./useConversationActions";
+import { useConversationMessages } from "./conversations/useConversationMessages";
+import { useConversationActions } from "./conversations/useConversationActions";
 
 function ConversationSearch({ mobile, searchRef, reset, onSubmit }: {
   mobile: boolean; searchRef: React.RefObject<InputRef>; reset: number; onSubmit: (name: string, message: string) => void;
@@ -68,12 +68,8 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
     setBusinessType, intention, setIntention, followupState, setFollowupState, followupStatus,
     setFollowupStatus, page, setPage, filters, clearConversationFilters, submitSearch, moreFilterCount
   } = useConversationFilters(active, canReadCustomers, initialCustomerId);
-  const [rows, setRows] = useState<WechatConversation[]>([]);
-  const [total, setTotal] = useState(0);
-  const [selectedSize, setPageSize] = useState<number>();
-  const pageSize = selectedSize ?? listView?.page_size ?? 20;
-  const [error, setError] = useState<NormalizedError | null>(null);
-  const [loading, setLoading] = useState(false);
+  const { rows, total, pageSize, setPageSize, error, loading, load } =
+    useConversationList(active, filters, page, listView?.page_size);
   const [target, setTarget] = useState<WechatConversation | null>(null);
   const [chatFullscreen, setChatFullscreen] = useState(false);
   const {
@@ -86,20 +82,9 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
     setMessageSize, messageError, setMessageError, messageLoading, messageRequest, loadMessages
   } = useConversationMessages(active, target);
   const { senderLookup, setSenderNames, displaySender } = useWechatSenderNames(target, messages);
-  const listRequest = useRecoverableQuery(active);
   const { selectedConversations, setSelectedConversations, selectFiltered, pending: selectionPending, error: selectionError } =
     useConversationSelection(filters, active && view === "conversations");
   const [assistantSession, setAssistantSession] = useState("");
-  const load = useCallback(async () => {
-    const token = listRequest.start(); setLoading(true); setError(null);
-    try { const data = await wechatApi.list({ limit: pageSize, offset: (page - 1) * pageSize, ...filters }); if (listRequest.isCurrent(token)) { setRows(data.items); setTotal(data.total); } }
-    catch (err) {
-      listRequest.onFailure(token, err, load);
-      if (listRequest.isCurrent(token)) { setRows([]); setTotal(0); setError(normalizeError(err)); }
-    }
-    finally { if (listRequest.isCurrent(token)) setLoading(false); }
-  }, [listRequest, page, pageSize, filters]);
-  useEffect(() => { if (active) void load(); else listRequest.invalidate(); }, [active, load, listRequest]);
   const {
     followupDirty, setFollowupDirty, followupPendingRef, followupPending, setFollowupPending,
     customerSearch, options, knownCustomers, setKnownCustomers, customerIds, setCustomerIds,

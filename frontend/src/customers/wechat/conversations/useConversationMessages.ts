@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { normalizeError, type NormalizedError } from "../../shared/api/client";
-import { wechatApi, type WechatConversation, type WechatMessage } from "../../shared/api/wechat.api";
-import { useRequestSession } from "../../shared/hooks/useLatestRequest";
+import { normalizeError, type NormalizedError } from "@/shared/api/client";
+import { wechatApi, type WechatConversation, type WechatMessage } from "@/shared/api/wechat.api";
+import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 
 
 export function useConversationMessages(active: boolean, target: WechatConversation | null) {

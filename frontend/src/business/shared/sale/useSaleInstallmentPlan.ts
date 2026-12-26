@@ -3,74 +3,75 @@ import type { FormInstance } from "antd";
 import dayjs from "dayjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { installmentsApi, type SaleInstallmentPlan } from "../../../shared/api/installments.api";
-import { compareMoney } from "../../../shared/lib/money";
+import { normalizeError } from "../../../shared/api/client";
+import { validInstallmentPeriods } from "../../../shared/api/types/installments";
+import { compareMoney, sumMoney } from "../../../shared/lib/money";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { resizeInstallmentSchedule } from "../forms/InstallmentScheduleFields";
 
-export function useSaleInstallmentPlan(form: FormInstance, accountKey: string, refreshSuggestedAmount: boolean) {
+export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
   const session = useRequestSession(accountKey);
   const paymentMethod = Form.useWatch("payment_method", form) ?? "FULL";
   const saleAmount = Form.useWatch("amount", form);
   const downPayment = Form.useWatch("down_payment", form);
   const serviceFee = Form.useWatch("service_fee", form);
-  const periodServiceFee = Form.useWatch("per_period_service_fee", form);
   const perPeriod = Form.useWatch("per_period", form);
   const periods = Form.useWatch("periods", form);
-  const lastAutoPeriodFee = useRef<string | undefined>();
-  const lastAutoPeriodAmount = useRef<string | undefined>();
+  const manual = useRef({ amount: false, fee: false });
+  const cache = useRef<{ key: string; promise: Promise<SaleInstallmentPlan> }>();
   const [plan, setPlan] = useState<SaleInstallmentPlan | null>(null);
+  const [planError, setPlanError] = useState<ReturnType<typeof normalizeError> | null>(null);
+
+  // AntD 的程序回填不会触发 onValuesChange。
+  function markPlanEdits(changed: Record<string, unknown>) {
+    if ("per_period" in changed) manual.current.amount = Boolean(String(changed.per_period ?? ""));
+    if ("per_period_service_fee" in changed) manual.current.fee = Boolean(String(changed.per_period_service_fee ?? ""));
+  }
+  const manualAmount = manual.current.amount ? perPeriod : undefined;
+  const preview = useCallback((payload: Parameters<typeof installmentsApi.previewSalePlan>[0]) => {
+    const key = JSON.stringify([accountKey, payload.periods, sumMoney([payload.sale_amount]),
+      sumMoney([payload.down_payment]), sumMoney([payload.service_fee]),
+      payload.per_period == null ? null : sumMoney([payload.per_period])]);
+    if (cache.current?.key === key) return cache.current.promise;
+    const promise = installmentsApi.previewSalePlan(payload).catch((cause) => {
+      if (cache.current?.promise === promise) cache.current = undefined;
+      throw cause;
+    });
+    cache.current = { key, promise };
+    return promise;
+  }, [accountKey]);
 
   useEffect(() => {
     setPlan(null);
-    const count = Number(periods);
-    const sale = String(saleAmount ?? "");
-    const down = String(downPayment || "0");
-    const saleValid = compareMoney(sale, "0");
-    const downValid = compareMoney(down, sale);
-    const fee = Number(serviceFee ?? 0);
-    if (!Number.isInteger(count) || count <= 0 || saleValid === null
-      || downValid === null || downValid > 0 || !Number.isFinite(fee) || fee < 0) {
-      return;
-    }
+    setPlanError(null);
+    const payload = planInput(saleAmount, downPayment, serviceFee, periods, manualAmount);
+    if (paymentMethod !== "INSTALLMENT" || !validInstallmentPeriods(payload.periods)
+      || ![payload.sale_amount, payload.down_payment, payload.service_fee, payload.per_period ?? "0"]
+        .every(value => (compareMoney(value, "0") ?? -1) >= 0)
+      || compareMoney(payload.down_payment, payload.sale_amount) === 1
+      || sumMoney([payload.sale_amount, payload.service_fee]) === "0.00") return;
     let cancelled = false;
     const token = session.current();
     const timer = window.setTimeout(() => {
-      // 自动回填的旧金额不能作为手填约束，否则改期数后末期可能为零或负数。
-      const isAutoAmount = perPeriod === undefined || (lastAutoPeriodAmount.current !== undefined && compareMoney(String(perPeriod), lastAutoPeriodAmount.current) === 0);
-      void installmentsApi.previewSalePlan({
-        sale_amount: String(saleAmount),
-        down_payment: String(downPayment ?? 0),
-        service_fee: String(serviceFee ?? 0),
-        periods: count,
-        ...(perPeriod == null || perPeriod === "" || (refreshSuggestedAmount && isAutoAmount) ? {} : { per_period: String(perPeriod) }),
-      }).then((result) => {
+      void preview(payload).then((result) => {
         if (cancelled || !session.isCurrent(token)) return;
         setPlan(result);
-        const nextFee = result.per_period_service_fee;
-        const isAutoFee = periodServiceFee === undefined || (lastAutoPeriodFee.current !== undefined && compareMoney(String(periodServiceFee), lastAutoPeriodFee.current) === 0);
-        if (isAutoFee) {
-          form.setFieldValue("per_period_service_fee", nextFee);
-          lastAutoPeriodFee.current = nextFee;
-        }
-        const nextAmount = result.per_period;
-        if (isAutoAmount) {
-          form.setFieldValue("per_period", nextAmount);
-          lastAutoPeriodAmount.current = nextAmount;
-        }
-      }).catch(() => {
-        if (!cancelled && session.isCurrent(token)) setPlan(null);
+        if (!manual.current.fee) form.setFieldValue("per_period_service_fee", result.per_period_service_fee);
+        if (!manual.current.amount) form.setFieldValue("per_period", result.per_period);
+      }).catch((cause) => {
+        if (!cancelled && session.isCurrent(token)) setPlanError(normalizeError(cause));
       });
     }, 180);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [accountKey, downPayment, form, periodServiceFee, perPeriod, periods, refreshSuggestedAmount, saleAmount, serviceFee, session]);
+  }, [preview, downPayment, form, manualAmount, periods, saleAmount, serviceFee, session, paymentMethod]);
 
   useEffect(() => {
     if (paymentMethod !== "INSTALLMENT") return;
     const count = Number(periods);
-    if (!Number.isInteger(count) || count <= 0) return;
+    if (!validInstallmentPeriods(count)) return;
     const current = form.getFieldValue("installment_schedule") as Array<{ due_on?: unknown }> | undefined;
     const next = resizeInstallmentSchedule(current, count, (index) => ({ due_on: dayjs().add(index + 1, "month") })).map((item, index) => ({
       ...item,
@@ -80,23 +81,31 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string, r
   }, [form, paymentMethod, periods]);
 
   const resetPlan = useCallback(() => {
-    lastAutoPeriodFee.current = undefined;
-    lastAutoPeriodAmount.current = undefined;
+    manual.current = { amount: false, fee: false };
+    cache.current = undefined;
     setPlan(null);
+    setPlanError(null);
   }, []);
-  const resolvePeriodServiceFee = async (values: Record<string, unknown>) => {
-    const current = values.per_period_service_fee;
-    const manuallyEntered = current !== undefined && current !== null && current !== ""
-      && (lastAutoPeriodFee.current === undefined || compareMoney(String(current), lastAutoPeriodFee.current) !== 0);
-    if (manuallyEntered) return String(current);
-    const preview = await installmentsApi.previewSalePlan({
-      sale_amount: String(values.amount),
-      down_payment: String(values.down_payment ?? 0),
-      service_fee: String(values.service_fee ?? 0),
-      periods: Number(values.periods),
-      per_period: String(values.per_period),
-    });
-    return preview.per_period_service_fee;
+  async function resolvePlan(values: Record<string, unknown>) {
+    const { amount, fee } = manual.current;
+    if (amount && fee) return {};
+    const result = await preview(planInput(values.amount, values.down_payment, values.service_fee,
+      values.periods, amount ? values.per_period : undefined));
+    if (result.per_period_matches === false) throw new Error("每期金额与分期总额不匹配");
+    return {
+      per_period: amount ? values.per_period : result.per_period,
+      per_period_service_fee: fee ? values.per_period_service_fee : result.per_period_service_fee,
+    };
+  }
+  return { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan, markPlanEdits, resolvePlan, planError };
+}
+
+function planInput(sale: unknown, down: unknown, fee: unknown, count: unknown, manualAmount: unknown) {
+  return {
+    sale_amount: String(sale ?? ""),
+    down_payment: String(down || "0"),
+    service_fee: String(fee || "0"),
+    periods: Number(count),
+    ...(manualAmount == null ? {} : { per_period: String(manualAmount) }),
   };
-  return { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan, resolvePeriodServiceFee };
 }

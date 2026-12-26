@@ -1,3 +1,4 @@
+import { validInstallmentPeriods } from "../types/installments";
 import { today as localToday } from "../../lib/format";
 import { installmentFollowups } from "./installmentFollowups";
 import { formatHundredths as money } from "../../lib/money";
@@ -6,13 +7,15 @@ import { amount, type Entry } from "./ledger";
 export function plan(b: Record<string, string>) {
   const principal = amount(b.sale_amount ?? b.principal), down = amount(b.down_payment ?? "0", true);
   const fee = amount(b.service_fee ?? "0", true), periods = Number(b.periods);
-  if (!Number.isInteger(periods) || periods < 1 || periods > 120 || down >= principal) throw new Error("请核对分期期数和首付");
+  if (!validInstallmentPeriods(periods) || down >= principal) throw new Error("请核对分期期数和首付");
   const n = BigInt(periods), total = principal - down + fee;
   const part = b.per_period == null ? (total + n - 1n) / n : amount(b.per_period);
+  const last = total - part * (n - 1n);
+  if (last <= 0n) throw new Error("每期金额过高，最后一期金额必须大于 0");
   return { principal: money(principal), down_payment: money(down), service_fee: money(fee), periods,
     base_amount: money(principal - down), total_schedule_amount: money(total), per_period: money(part),
-    last_period: money(total - part * (n - 1n)), per_period_service_fee: money((fee + n / 2n) / n),
-    per_period_matches: b.per_period == null ? null : part * n >= principal - down && part * (n - 1n) <= total };
+    last_period: money(last), per_period_service_fee: money((fee + n / 2n) / n),
+    per_period_matches: b.per_period == null ? null : part * n >= principal - down };
 }
 
 export function contract(e: Entry, principal: bigint, down: bigint, dates: string[], today: string, fee = 0n, installment?: bigint) {

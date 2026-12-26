@@ -2,6 +2,12 @@
  * 按领域拆分的独立类型模块；从本文件路径直接导入。
  * 金额一律以字符串传输，前端不做浮点数计算。 */
 
+export const MAX_INSTALLMENT_PERIODS = 120;
+
+export function validInstallmentPeriods(count: number) {
+  return Number.isInteger(count) && count > 0 && count <= MAX_INSTALLMENT_PERIODS;
+}
+
 export interface Installment {
   revision?: string;
   id: number;

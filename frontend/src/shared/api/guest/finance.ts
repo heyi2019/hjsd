@@ -70,9 +70,12 @@ export function finance(entries: Entry[], today: string) {
       const e = entries.find(o => o.id === Number(b.order_id));
       if (!e || e.soldOn || e.type.is_zero_principal) throw new Error("请选择可分期的在库订单");
       const terms = plan(b);
-      const schedule = b.schedule as unknown as { due_on: string }[];
-      if (schedule?.length !== terms.periods) throw new Error("请核对分期计划");
-      const c = contract(e, amount(b.principal), amount(b.down_payment, true), schedule.map(s => s.due_on),
+      const schedule = b.schedule as unknown as { period_no: number; due_on: string }[];
+      if (schedule?.length !== terms.periods || terms.per_period_matches === false) throw new Error("请核对分期计划");
+      const ordered = [...schedule].sort((a, b) => a.period_no - b.period_no);
+      if (ordered.some((row, index) => row.period_no !== index + 1)) throw new Error("请核对分期计划期号");
+      if (b.first_due_on && b.first_due_on !== ordered[0].due_on) throw new Error("第 1 期到期日与首期到期日不一致");
+      const c = contract(e, amount(b.principal), amount(b.down_payment, true), ordered.map(s => s.due_on),
         b.paid_on || localToday(), amount(terms.service_fee, true), amount(terms.per_period));
       contracts.unshift(c);
       return c.data;

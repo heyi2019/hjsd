@@ -642,3 +642,32 @@ def test_delivery_retry_returns_original_without_duplicate_event(seeded_client, 
     with pytest.raises(NotFound):
         deliver_installment(contract.id, DeliverIn(**payload), seeded_db, revoked,
                             idempotency_key=request_headers["Idempotency-Key"])
+
+
+@pytest.mark.parametrize("periods, regular", [(121, "1"), (3, "60"), (3, "61")])
+def test_sale_plan_rejects_excess_periods_and_nonpositive_tail(seeded_client, headers, periods, regular):
+    """预览和分期建约均拒绝超出期数上限、末期为零或负数。"""
+    from app.business.installments.creation.create_details.plan import build_installment_plan
+    from app.core.errors import Validation
+
+    response = seeded_client.post("/api/installments/plan", headers=headers, json={
+        "sale_amount": "120", "periods": periods, "per_period": regular,
+    })
+    assert response.status_code == 422
+    with pytest.raises(Validation, match="120|最后一期"):
+        build_installment_plan(principal="120", down_payment=0, service_fee=0, periods=periods,
+                               per_period=regular, per_period_service_fee=0, first_due_on=date.today(),
+                               schedule=None, adjust_final_period=True)
+
+
+def test_sale_plan_period_limit_and_first_date(seeded_client, headers):
+    """120 期可预览，首期与计划日期冲突时拒绝建约。"""
+    from app.business.installments.creation.create_details.plan import build_installment_plan
+    from app.core.errors import Validation
+
+    result = seeded_client.post("/api/installments/plan", headers=headers, json={"sale_amount": "120", "periods": 120})
+    assert result.status_code == 200 and Decimal(result.json()["last_period"]) == 1
+    with pytest.raises(Validation, match="首期"):
+        build_installment_plan(principal="120", down_payment=0, service_fee=0, periods=2, per_period="60",
+                               per_period_service_fee=0, first_due_on=date.today(), adjust_final_period=True,
+                               schedule=[{"period_no": 1, "due_on": date.today() + timedelta(days=1)}])

@@ -10,10 +10,24 @@ from typing import Any
 
 from pydantic import ValidationError as PydanticValidationError
 
-from app.business.installments.creation.create_schema import ScheduleCreate
+from app.business.installments.creation.create_schema import MAX_INSTALLMENT_PERIODS, ScheduleCreate
 from app.core.errors import Validation
 from app.core.input_validation import non_negative_amount
 from app.core.money import ZERO
+
+
+def _check_periods(periods: int) -> None:
+    if periods <= 0:
+        raise Validation("期数必须大于 0", details={"field": "periods", "value": periods})
+    if periods > MAX_INSTALLMENT_PERIODS:
+        raise Validation(f"分期不能超过 {MAX_INSTALLMENT_PERIODS} 期", details={"field": "periods"})
+
+
+def _check_last(last: Decimal, total: Decimal) -> None:
+    if last == ZERO and total <= ZERO:
+        raise Validation("分期总应收必须大于 0", details={"field": "principal"})
+    if last <= ZERO:
+        raise Validation("每期金额过高，最后一期金额必须大于 0", details={"field": "per_period"})
 
 
 def _add_months(base: date, months: int) -> date:
@@ -40,8 +54,7 @@ def sale_installment_plan(
     sale = non_negative_amount(sale_amount, field="sale_amount")
     down = non_negative_amount(down_payment, field="down_payment")
     fee = non_negative_amount(service_fee, field="service_fee")
-    if periods <= 0:
-        raise Validation("期数必须大于 0", details={"field": "periods", "value": periods})
+    _check_periods(periods)
     if down > sale:
         raise Validation("首付不能超过售出金额", details={"field": "down_payment"})
     base = sale - down
@@ -50,6 +63,7 @@ def sale_installment_plan(
     supplied = None if per_period is None else non_negative_amount(per_period, field="per_period")
     effective = suggested if supplied is None else supplied
     last = total - effective * (periods - 1)
+    _check_last(last, sale + fee)
     return {
         "principal": sale,
         "down_payment": down,
@@ -63,7 +77,7 @@ def sale_installment_plan(
         "last_period": last,
         "per_period_service_fee": (fee / Decimal(periods)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
         "per_period_matches": None if supplied is None else (
-            supplied * periods >= base and supplied * (periods - 1) <= total
+            supplied * periods >= base
         ),
     }
 
@@ -98,7 +112,7 @@ def _assert_installment_amounts(
     per_period_amount: Decimal,
     adjust_final_period: bool,
 ) -> Decimal:
-    """分期金额三条守卫：首付≤本金≤分期总额、末期调整不为负。返回末期调整额。"""
+    """分期金额三条守卫：首付≤本金≤分期总额、末期应收为正。返回末期调整额。"""
     if down_payment_amount > principal_amount:
         raise Validation(
             "首付不能大于本金",
@@ -119,8 +133,7 @@ def _assert_installment_amounts(
         )
 
     adjustment = principal_amount + service_fee_amount - total_schedule_amount if adjust_final_period else Decimal("0")
-    if per_period_amount + adjustment < 0:
-        raise Validation("每期金额过高，最后一期金额不能为负数", details={"field": "per_period"})
+    _check_last(per_period_amount + adjustment, total_schedule_amount + adjustment)
     return adjustment
 
 
@@ -191,12 +204,13 @@ def build_installment_plan(
     schedule: list[dict[str, Any]] | None,
     adjust_final_period: bool,
 ) -> InstallmentPlan:
-    if periods <= 0:
-        raise Validation("期数必须大于 0", details={"field": "periods", "value": periods})
+    _check_periods(periods)
     custom_terms = {}
     for item in _normalize_schedule(schedule):
         if item.period_no > periods or item.period_no in custom_terms:
             raise Validation("分期计划期次必须从 1 开始且不能重复", details={"period_no": item.period_no})
+        if item.period_no == 1 and item.due_on != first_due_on:
+            raise Validation("第 1 期到期日与首期到期日不一致", details={"field": "first_due_on"})
         rate = non_negative_amount(item.service_fee_rate, field="service_fee_rate")
         custom_terms[item.period_no] = (item.due_on, rate)
 

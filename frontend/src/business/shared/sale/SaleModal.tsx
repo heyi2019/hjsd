@@ -24,7 +24,7 @@ import { CustomerSection } from "../forms/CustomerSection";
 import { ParticipantChoice, useParticipantChoice } from "../../../shared/forms/ParticipantChoice";
 import { DeliveryInfoSection } from "../forms/DeliveryInfoSection";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
-import { collectFullPayment, collectInstallmentPayment, installmentSaleError } from "./receiver";
+import { collectFullPayment, collectInstallmentPayment, installmentSaleError, saleSchedule } from "./receiver";
 import { ConfirmDialog } from "../../../shared/ui/modals/ConfirmDialog";
 import { SaleFinanceCard } from "./SaleFinanceCard";
 import { useSaleInstallmentPlan } from "./useSaleInstallmentPlan";
@@ -106,7 +106,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
     if (open && mobile && error) saleError.current?.scrollIntoView?.({ block: "center", behavior: "instant" });
   }, [error, mobile, open]);
   const saleScope = SALE_SCOPE_BY_INVENTORY_TYPE[resolvedType ?? ""];
-  const { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan, resolvePeriodServiceFee } = useSaleInstallmentPlan(form, accountKey, mobile);
+  const { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan, markPlanEdits, resolvePlan, planError } = useSaleInstallmentPlan(form, accountKey);
 
   const loadLookups = useCallback(async () => {
     const token = session.current();
@@ -202,14 +202,15 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
         const draft = idempotency.get(submittedSession);
         const draftDate = dayjs(draft.startedAt).format("YYYY-MM-DD");
         if (values.payment_method === "INSTALLMENT") {
-          const validationError = installmentSaleError(values, draftDate);
+          const schedule = saleSchedule(values, draftDate);
+          const validationError = installmentSaleError(values, draftDate, schedule);
           if (validationError) {
             setError({ message: validationError });
             return;
           }
-          const periodServiceFee = await resolvePeriodServiceFee(values);
+          const amounts = await resolvePlan(values);
           if (!session.isCurrent(submittedSession)) return;
-          await collectInstallmentPayment({ sourceOrderId, values: { ...values, per_period_service_fee: periodServiceFee }, customerInput, deliveryFormExtra, idempotencyKey: draft.key, draftDate });
+          await collectInstallmentPayment({ sourceOrderId, values: { ...values, ...amounts }, customerInput, deliveryFormExtra, idempotencyKey: draft.key, draftDate }, schedule);
           success("分期售出已创建，账号已进入分期中");
         } else {
           await collectFullPayment({ sourceOrderId, values, isConsignment, customerInput, deliveryFormExtra, idempotencyKey: draft.key, draftDate });
@@ -273,6 +274,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
         }),
         disabled: submitting,
         onValuesChange: (changed) => {
+          markPlanEdits(changed);
           if (Object.keys(changed).some((key) => key.startsWith("customer_"))) choice.clear();
           if ("bound_phone" in changed) phoneEdited.current = true;
           if ("payment_method" in changed) form.resetFields(["proof_images"]);
@@ -282,6 +284,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
         <>
           {missingSource && <Alert type="warning" showIcon message="该库存账号未关联到入库订单，无法登记售出" />}
           {mobile && error ? <div ref={saleError}><ErrorBanner error={error} /></div> : <ErrorBanner error={error} />}
+          {!error && <ErrorBanner error={planError} />}
           <ErrorBanner error={lookupError} onRetry={() => void loadLookups()} retrying={lookupLoading} />
           <ParticipantChoice choice={choice} disabled={submitting} />
           <InventoryAccountSummary account={account} metric={mobile ? undefined : {

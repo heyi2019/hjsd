@@ -116,6 +116,21 @@ it("模拟分期结清才计利润，返点在经营和资金明细各只计一�
   await expect(api.get("/reports/commission")).rejects.toThrow();
 });
 
+it("游客分期拒绝超期数、非正尾款和冲突首期且不改变库存", async () => {
+  const api = open();
+  const preview = (periods: number, per_period: string) =>
+    api.post("/installments/plan", { sale_amount: "120", periods, per_period });
+  await expect(preview(121, "1")).rejects.toThrow("期数");
+  for (const part of ["60", "61"]) await expect(preview(3, part)).rejects.toThrow("最后一期");
+  const { data } = await preview(2, "60");
+  const schedule = [1, 2].map(period_no => ({ period_no, due_on: "2027-01-01" }));
+  const before = (await api.get("/orders/1")).data.status;
+  await expect(api.post("/installments/stock-sale", {
+    ...data, order_id: 1, first_due_on: "2027-01-02", schedule,
+  })).rejects.toThrow("首期");
+  expect((await api.get("/orders/1")).data.status).toBe(before);
+});
+
 it("游客分期售出、结清、注资和提取利润按同一账本汇总", async () => {
   const api = open();
   const terms = { sale_amount: "200", down_payment: "50", periods: 3, service_fee: "0.01" };

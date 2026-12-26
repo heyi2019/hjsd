@@ -7,7 +7,7 @@ import { renderLight } from "@fixtures/shared/render";
 import { accounts, setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { RecoverySaleModal, PickupSaleModal, ConsignmentSaleModal } from "@/business/shared/sale/SaleModal";
-import { collectFullPayment, collectInstallmentPayment, installmentSaleError } from "@/business/shared/sale/receiver";
+import { collectFullPayment, collectInstallmentPayment, installmentSaleError, saleSchedule } from "@/business/shared/sale/receiver";
 import * as format from "@/shared/lib/format";
 import { OrderDetailProfileSection } from "@/business/shared/order_detail/OrderDetailProfileSection";
 import { appMessage } from "@/shared/ui/appFeedback";
@@ -261,7 +261,7 @@ it.each(["全款", "分期"])("%s售出跨日重试沿用草稿日期", async (k
     await collectFullPayment(input);
     expect(ordersApi.stockSale).toHaveBeenCalledWith(21, expect.objectContaining({ occurred_on: "2026-11-30" }), "draft-key");
   } else {
-    await collectInstallmentPayment(input);
+    await collectInstallmentPayment(input, saleSchedule(input.values, input.draftDate));
     expect(installmentsApi.stockSale).toHaveBeenCalledWith(expect.objectContaining({ paid_on: "2026-11-30", first_due_on: "2026-11-30" }), "draft-key");
   }
   todaySpy.mockRestore();
@@ -692,6 +692,34 @@ describe("库存售出三表单分支", () => {
     }
   });
 
+  it.each(["PC", "H5"])("%s 自动试算不重复请求，提交复用最新计划并限制期数", async (device) => {
+    const viewport = device === "H5" ? mockSaleMobileViewport() : undefined;
+    try {
+      const preview = vi.mocked(installmentsApi.previewSalePlan).mockReset().mockImplementation(async ({ periods, per_period }) => ({
+        principal: "120.00", down_payment: "0.00", service_fee: "0.00", periods, base_amount: "120.00",
+        total_schedule_amount: "120.00", per_period_service_fee: "0.00", per_period_matches: true,
+        per_period: per_period ?? (periods === 1 ? "120.00" : "60.00"), last_period: "60.00",
+      }));
+      vi.mocked(installmentsApi.stockSale).mockResolvedValue({} as never);
+      renderLight(<RecoverySaleModal account={accounts[0]} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+      fireEvent.change(await screen.findByLabelText("售出金额"), { target: { value: "120" } });
+      await ui.click(screen.getByText("分期付款"));
+      const count = screen.getByLabelText("分期期数");
+      await waitFor(() => expect(screen.getByLabelText("每期金额")).toHaveValue("120.00"));
+      fireEvent.change(count, { target: { value: "121" } });
+      expect(screen.queryByLabelText("第 121 期到期日")).toBeNull();
+      fireEvent.change(count, { target: { value: "2" } });
+      await waitFor(() => expect(screen.getByLabelText("每期金额")).toHaveValue("60.00"));
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
+      await ui.click(screen.getByRole("button", { name: /确认售出/ }));
+      await waitFor(() => expect(installmentsApi.stockSale).toHaveBeenCalledWith(
+        expect.objectContaining({ periods: 2, per_period: "60.00" }), expect.any(String)));
+      expect(preview).toHaveBeenCalledTimes(2);
+    } finally {
+      viewport?.mockRestore();
+    }
+  });
+
   it("手机回收售出分卡保留草稿，改期数重新试算并显示末期应收", async () => {
     const viewport = mockSaleMobileViewport();
     try {
@@ -812,9 +840,11 @@ describe("库存售出三表单分支", () => {
   it("逐期核对分期售出草稿日期，允许零首付零服务费和售出当天到期", () => {
     const due = { due_on: dayjs("2025-02-03") };
     const values = { amount: "100", down_payment: "0", service_fee: "0", installment_schedule: [due] };
-    expect(installmentSaleError(values, "2025-02-03")).toBeUndefined();
-    expect(installmentSaleError(values, "2999-01-01")).toBe("分期售出日期不能晚于今天");
-    expect(installmentSaleError({ ...values, installment_schedule: [due, { due_on: dayjs("2025-02-02") }] }, "2025-02-03"))
+    const validateSchedule = (draft: Record<string, unknown>, day: string) =>
+      installmentSaleError(draft, day, saleSchedule(draft, day));
+    expect(validateSchedule(values, "2025-02-03")).toBeUndefined();
+    expect(validateSchedule(values, "2999-01-01")).toBe("分期售出日期不能晚于今天");
+    expect(validateSchedule({ ...values, installment_schedule: [due, { due_on: dayjs("2025-02-02") }] }, "2025-02-03"))
       .toBe("第 2 期到期日不能早于售出日期");
   });
 

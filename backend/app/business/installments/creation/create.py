@@ -9,7 +9,6 @@ from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session
 
 from app.core.money import ZERO
-from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.core.state_machine import ACCOUNT_TRANSITIONS, ORDER_TRANSITIONS, transition
 from app.domain.enums import (
@@ -88,8 +87,6 @@ def create_installment(
         created_by=actor,
         updated_by=actor,
     )
-    if contract_type == InstallmentContractType.STOCK_SALE.value and total_receivable(installment) <= ZERO:
-        raise Validation("分期总应收必须大于 0", details={"field": "principal"})
     session.add(installment)
     session.flush()
     resale = False

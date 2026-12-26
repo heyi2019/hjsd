@@ -6,7 +6,7 @@ import { useFileReadSignal } from "../../../shared/hooks/useFileReadSignal";
 import { readImageDataUrl } from "../../../shared/lib/readImageDataUrl";
 import { EvidenceAdd } from "@/shared/forms/evidence/EvidenceAdd";
 import { HelpHint } from "@/shared/ui/HelpHint";
-import { VIDEO_HINTS, evidenceAccept, isEvidenceVideo, readEvidence } from "@/shared/forms/evidence/accountEvidence";
+import { evidenceAccept, evidenceFileLimit, evidenceHint, isEvidenceVideo, readEvidence } from "@/shared/forms/evidence/accountEvidence";
 import { AccountEvidenceVideo } from "@/shared/forms/evidence/AccountEvidenceVideo";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { normalizeError } from "../../../shared/api/client";
@@ -26,7 +26,7 @@ type OrderDetailImageGalleryProps = {
 type ImageEntry = { id: number; src: string };
 
 /** 详情只读图片统一展示：空值用短横线，有值展示缩略图并支持预览。 */
-export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing = false, onChange, ownerKey, field, loadOriginal }: OrderDetailImageGalleryProps) {
+export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFileLimit, editing = false, onChange, ownerKey, field, loadOriginal }: OrderDetailImageGalleryProps) {
   const allowVideo = field === "secondary_images" || field === "wallet_realname_images";
   const editKey = editing ? ownerKey ?? "editing" : null;
   const readSignal = useFileReadSignal(editKey, "parallel");
@@ -176,7 +176,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = 3, editing 
       }}
     >
       <Space wrap className="order-detail__image-gallery">
-        {editing && allowVideo && <HelpHint label="凭证上传">{[`最多 ${limit} 个文件`, ...VIDEO_HINTS].join("，")}</HelpHint>}
+        {editing && allowVideo && <HelpHint label="凭证上传">{evidenceHint(limit)}</HelpHint>}
         {allowVideo && upload}
         {visibleImages.map((src, index) => (
           <span key={`${altPrefix}-${index}`} className="order-detail__image-card">

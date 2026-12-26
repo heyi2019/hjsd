@@ -1,4 +1,4 @@
-import { VIDEO_HINTS, EVIDENCE_HINTS } from "@/shared/forms/evidence/accountEvidence";
+import { evidenceFileLimit, evidenceHint } from "@/shared/forms/evidence/accountEvidence";
 import { EvidenceUpload } from "@/shared/forms/evidence/EvidenceUpload";
 import { ProofAmountSuggestions } from "./ProofAmountSuggestions";
 import { useContext, useLayoutEffect, useRef, type ReactNode } from "react";
@@ -20,7 +20,8 @@ export function EvidenceImagesField({ name, title, inlineProof = false, compactU
   useLayoutEffect(() => () => { status.current = ""; }, [proofCard]);
   if (proofCard && !required && !isFieldActive(config, name)) return null;
   const sectionHeading = proofCard && !inlineProof && !ocrAmountField;
-  const hints = ocrAmountField && !compactUpload ? VIDEO_HINTS : EVIDENCE_HINTS;
+  const maxCount = ocrAmountField ? undefined : evidenceFileLimit;
+  const label = fieldLabel(config, name, title);
   const field = (
     <CfgItem name={name} label={title}
       alwaysActive={required} alwaysRequired={required}
@@ -30,16 +31,16 @@ export function EvidenceImagesField({ name, title, inlineProof = false, compactU
         { validator: async () => { if (status.current) throw new Error(status.current); } },
         ...(required ? [{ required: true, type: "array" as const, min: 1, message: `请上传${title}` }] : []),
       ]}>
-      <EvidenceUpload sectionHeading={sectionHeading} namePrefix={fieldLabel(config, name, title)}
-        maxCount={ocrAmountField ? undefined : 3} hints={hints}
+      <EvidenceUpload sectionHeading={sectionHeading} namePrefix={label}
+        maxCount={maxCount}
         renderSuggestions={ocrAmountField ? (images, reading) =>
           <ProofAmountSuggestions reading={reading} images={images} amountField={ocrAmountField} /> : undefined}
         onReadStatus={(message) => { status.current = message; }} />
     </CfgItem>
   );
   return sectionHeading ? (
-    <BusinessRegistrationSection className="h5-order-proof" title={fieldLabel(config, name, title)} h5Icon={<H5OrderProofIcon />} h5Submit={h5Submit}
-      description={hints.join("，")}>
+    <BusinessRegistrationSection className="h5-order-proof" title={label} h5Icon={<H5OrderProofIcon />} h5Submit={h5Submit}
+      description={evidenceHint(maxCount)}>
       {field}
     </BusinessRegistrationSection>
   ) : field;

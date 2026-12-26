@@ -683,7 +683,8 @@ it("P1-剩①：回收建单把交付字段随订单写入 form_extra", async ()
     expect(screen.queryByText("支出凭证")).not.toBeInTheDocument();
     const recognize = vi.spyOn(attachmentsApi, "recognizeAmount").mockResolvedValue({ text: "", amounts: [] });
     const payment = screen.getByText("支付凭证", { selector: "label" }).closest(".ant-form-item")!.querySelector("input[type=file]") as HTMLInputElement;
-    await ui.upload(payment, new File(["pay"], "payment.png", { type: "image/png" }));
+    await ui.upload(payment, ["pay", "next", "pay"].map((data, index) =>
+      new File([data], `payment-${index}.png`, { type: "image/png" })));
     await waitFor(() => expect(screen.queryByText("支付凭证必填")).not.toBeInTheDocument());
     const upload = screen.getByText("业务凭证", { selector: "label" }).closest(".ant-form-item")!.querySelector("input[type=file]") as HTMLInputElement;
     await ui.upload(upload, [new File(["png"], "proof.png", { type: "image/png" }), new File(["x"], "proof.mp4", { type: "video/mp4" })]);
@@ -696,10 +697,11 @@ it("P1-剩①：回收建单把交付字段随订单写入 form_extra", async ()
     await ui.click(await screen.findByRole("button", { name: "确认建单" }));
     await waitFor(() => expect(vi.mocked(ordersApi.create)).toHaveBeenCalled());
     const payload = vi.mocked(ordersApi.create).mock.calls[0][0] as Record<string, unknown>;
-    expect(payload.proof_images).toEqual(["data:image/png;base64,cGF5"]);
+    const uniquePayments = ["data:image/png;base64,cGF5", "data:image/png;base64,bmV4dA=="];
+    expect(payload.proof_images).toEqual([...uniquePayments, uniquePayments[0]]);
     expect(payload.initial_costs).toHaveLength(1);
     expect(payload).not.toHaveProperty("initial_costs.0.proof_images");
-    expect(recognize.mock.calls.map(([image]) => image)).toEqual(payload.proof_images);
+    expect(recognize.mock.calls.map(([image]) => image)).toEqual(uniquePayments);
     expect(payload.business_proof_images).toEqual(["data:image/png;base64,cG5n", "data:video/mp4;base64,eA=="]);
     const formExtra = (payload.form_extra ?? {}) as Record<string, unknown>;
     expect(formExtra.intermediary_platform).toBe("intermediary_platform_02");

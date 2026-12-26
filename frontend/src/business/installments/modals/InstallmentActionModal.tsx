@@ -1,3 +1,4 @@
+import { EvidenceImagesField } from "../../shared/forms/EvidenceImagesField";
 import "@/shared/ui/modals/RegistrationDesign.css";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import {
@@ -56,8 +57,7 @@ export interface InstallmentActionModalProps {
   intro?: ReactNode;
   outro?: ReactNode;
   /** 换绑凭证在手机上独立成卡，最后一个分区承接提交按钮。 */
-  desktopProof?: ReactNode;
-  h5Proof?: (submit: ReactNode) => ReactNode;
+  proof?: { name: string; title: string; required?: boolean; desktopInChildren?: boolean };
   testIdSuffix: string;
   contract?: import("../../../shared/api/types/installments").Installment | null;
   children?: ReactNode;
@@ -76,8 +76,7 @@ export function InstallmentActionModal({
   danger,
   intro,
   outro,
-  desktopProof,
-  h5Proof,
+  proof,
   testIdSuffix,
   children,
   contract,
@@ -106,7 +105,7 @@ export function InstallmentActionModal({
     </PermissionButton>
   );
   const inlineSubmit = mobile && submitButton;
-  const showProof = h5Proof && fieldConfig.config.proof_images?.is_active !== false;
+  const showProof = proof && (proof.required || fieldConfig.config[proof.name]?.is_active !== false);
   const sectionSubmit = !customFieldCount && inlineSubmit;
   return (
     <BusinessRegistrationModal
@@ -184,10 +183,10 @@ export function InstallmentActionModal({
         <BusinessRegistrationGroup key={write.draft}>
           {children}
           <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
-          {!mobile && desktopProof}
+          {!mobile && proof && !proof.desktopInChildren && <EvidenceImagesField {...proof} compactUpload />}
         </BusinessRegistrationGroup>
       </BusinessRegistrationSection>
-      {mobile && showProof && h5Proof?.(sectionSubmit)}
+      {mobile && showProof && <EvidenceImagesField {...proof} h5Submit={sectionSubmit} />}
       <CustomFieldSections testIdSuffix={testIdSuffix} afterFields={inlineSubmit} />
 
     </BusinessRegistrationModal>

@@ -1,11 +1,11 @@
 import { EvidenceAdd } from "./EvidenceAdd";
 import { CloseOutlined, EyeOutlined, PlayCircleOutlined } from "@ant-design/icons";
 import { HelpHint } from "@/shared/ui/HelpHint";
-import { ConfigProvider, Image, Typography, Upload } from "antd";
+import { ConfigProvider, Typography, Upload } from "antd";
 import { useEvidenceFiles, type EvidenceFilesOptions } from "./useEvidenceFiles";
 import { useState, type ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { AccountEvidenceVideo } from "./AccountEvidenceVideo";
+import { EvidencePreview } from "./EvidencePreview";
 import { evidenceAccept, evidenceHint, isEvidenceVideo } from "./accountEvidence";
 
 type EvidenceUploadProps = EvidenceFilesOptions & {
@@ -20,7 +20,6 @@ export function EvidenceUpload(props: EvidenceUploadProps) {
   const { componentDisabled } = ConfigProvider.useConfig();
   const { fileList, readError, handleChange, reading, canAdd, retry, beforeUpload } = useEvidenceFiles(props);
   const [preview, setPreview] = useState("");
-  const previewVideo = isEvidenceVideo(preview);
   return (
     <div className={mobile ? "fund-proof" : "fund-proof purchase-proof"}>
       {!sectionHeading && <div className="fund-proof-heading">
@@ -54,9 +53,7 @@ export function EvidenceUpload(props: EvidenceUploadProps) {
         {canAdd && <EvidenceAdd />}
       </Upload>
       {renderSuggestions?.(value, reading)}
-      {preview && !previewVideo && <span hidden><Image src={preview} alt="凭证图片"
-        preview={{ visible: true, onVisibleChange: (visible) => { if (!visible) setPreview(""); } }} /></span>}
-      {previewVideo && <AccountEvidenceVideo src={preview} onClose={() => setPreview("")} />}
+      <EvidencePreview source={preview} onClose={() => setPreview("")} />
       {readError ? <div role="alert" className={mobile ? "h5-evidence-error" : undefined}>
         <Typography.Text type="danger">{readError.message}</Typography.Text>
         {mobile && readError.retryable && <button type="button" className="ui-data-retry" onClick={retry}>重试读取</button>}

@@ -10,7 +10,7 @@ import type { FinancePageController } from "../../controller/useFinancePageContr
 import { FundsActionModal } from "../../shared/FundsActionModal";
 import { poolOptions } from "../../shared/poolOptions";
 import { useReconciliationPreview } from "../useReconciliationPreview";
-import { EvidenceImagesField } from "../../../business/shared/forms/EvidenceImagesField";
+import { FundEvidenceField } from "../../../business/shared/forms/EvidenceImagesField";
 import "../reconciliation.css";
 
 export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController["reconciliation"], "reconciliationOpen" | "setReconciliationOpen" | "reconciliationForm" | "existingReconciliation" | "submitReconciliation" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
@@ -47,7 +47,7 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
   const adjust = eligible && approved === key;
   return (
     <FundsActionModal h5FormCards
-      proofField={<EvidenceImagesField name="proof_images" title="对账凭证" ocrAmountField="statement_balance" />}
+      proofField={<FundEvidenceField title="对账凭证" amountField="statement_balance" />}
       title={canRecord ? "新增资金对账" : "校准余额"} fieldCount={8} wrapClassName="reconciliation-modal" compactActions
       open={reconciliationOpen} onCancel={() => { setReconciliationOpen(false); reconciliationForm.resetFields(); }}
       scope="FUNDRECON" form={reconciliationForm} onFinish={(values) => {

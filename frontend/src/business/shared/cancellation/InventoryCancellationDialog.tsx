@@ -1,4 +1,4 @@
-import { EvidenceImagesField } from "@/business/shared/forms/EvidenceImagesField";
+import { FundEvidenceField } from "@/business/shared/forms/EvidenceImagesField";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import { CreditCardOutlined, RollbackOutlined, StopOutlined } from "@ant-design/icons";
 import type { FormInstance } from "antd/es/form";
@@ -201,8 +201,8 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
         <CfgItem className="business-registration-section__field--full" alwaysActive name="reason" label="取消原因" fixedLabel="取消原因" rules={[{ required: true, whitespace: true, message: "请填写取消原因" }]}>
           <Input.TextArea aria-label="取消原因" rows={3} placeholder="请输入取消原因" />
         </CfgItem>
-        {showPool && Number(refundAmount) > 0 && <EvidenceImagesField name="proof_images"
-          title={props.scope === "INVREFUND" ? "退回凭证" : "退款凭证"} ocrAmountField="amount" />}
+        {showPool && Number(refundAmount) > 0 && <FundEvidenceField
+          title={props.scope === "INVREFUND" ? "退回凭证" : "退款凭证"} amountField="amount" />}
         </CancellationFields>
       </FieldConfigBoundary>
     </BusinessRegistrationModal>

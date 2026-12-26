@@ -1,5 +1,6 @@
+import { mapEvidence } from "./evidenceBatch";
 import type { UploadFile } from "antd/es/upload/interface";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFileReadSignal } from "@/shared/hooks/useFileReadSignal";
 import { isEvidenceVideo, readEvidence } from "./accountEvidence";
 
@@ -15,6 +16,7 @@ export interface EvidenceFilesOptions {
 export function useEvidenceFiles({ namePrefix, value, onChange, onReadStatus, maxCount }: EvidenceFilesOptions) {
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [readError, setReadError] = useState<{ message: string; retryable: boolean } | null>(null);
+  const completed = useRef(new WeakMap<File, string>());
   const beginRead = useFileReadSignal(null);
 
   useEffect(() => {
@@ -35,17 +37,26 @@ export function useEvidenceFiles({ namePrefix, value, onChange, onReadStatus, ma
     const readingLabel = files.some(file => file.type?.startsWith("video/") || (file.url && isEvidenceVideo(file.url))) ? "凭证" : "图片";
     onReadStatus(files.length ? `${readingLabel}正在读取，请稍后提交` : "");
     const prepare = async () => {
+      // antd 对同一次多选逐项触发 onChange，只读取本轮最后一份完整列表。
+      await Promise.resolve();
+      if (signal.aborted) return;
+      const sources = await mapEvidence(files, signal, async ({ url, originFileObj: file }) => {
+        if (url || !file) return url;
+        const cached = completed.current.get(file);
+        if (cached) return cached;
+        const result = await readEvidence(file, signal);
+        if (!signal.aborted) completed.current.set(file, result);
+        return result;
+      });
+      if (!sources || signal.aborted) return;
       const ready: UploadFile[] = [];
       const urls: string[] = [];
-      for (const file of files) {
-        if (signal.aborted) return;
-        const url = file.url ?? (file.originFileObj ? await readEvidence(file.originFileObj, signal) : undefined);
-        if (!url) continue;
+      sources.forEach((url, index) => {
+        if (!url) return;
+        const { uid, name, type } = files[index];
         urls.push(url);
-        // 编码完成后仅保留表单使用的数据，释放原始文件和旧预览引用。
-        ready.push({ uid: file.uid, name: file.name, type: file.type, status: "done", url });
-      }
-      if (signal.aborted) return;
+        ready.push({ uid, name, type, status: "done", url });
+      });
       onReadStatus("");
       setFileList(ready);
       onChange?.(urls);

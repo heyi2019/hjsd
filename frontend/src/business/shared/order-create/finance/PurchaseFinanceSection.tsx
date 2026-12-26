@@ -9,7 +9,7 @@ import { H5CreateContext } from "../../../../shared/ui/modals/BusinessRegistrati
 import { CfgItem } from "../../../../shared/forms/configurable-field/items";
 import { fieldLabel } from "../../../../shared/forms/configurable-field/rules";
 import { sectionLabel, useFieldConfig } from "../../../../shared/forms/configurable-field/context";
-import { EvidenceImagesField } from "../../forms/EvidenceImagesField";
+import { FundEvidenceField } from "../../forms/EvidenceImagesField";
 import { FinancePrimaryCard } from "./FinancePrimaryCard";
 import { FinanceTotal } from "./FinanceTotal";
 
@@ -34,7 +34,7 @@ export function PurchaseFinanceSection(props: {
   const resolvedAmountLabel = fieldLabel(config, props.amountName, props.amountLabel);
 
   const paymentProof = config.proof_images?.is_active && !config.proof_images.is_custom &&
-    <EvidenceImagesField key={props.amountName} name="proof_images" title="支付凭证" ocrAmountField={props.amountName} />;
+    <FundEvidenceField key={props.amountName} title="支付凭证" amountField={props.amountName} />;
 
   return (
     <BusinessRegistrationSection title={sectionLabel("FINANCE", "资金明细")} h5Icon={<WalletOutlined />}

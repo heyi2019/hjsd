@@ -1,4 +1,4 @@
-import { EvidenceImagesField } from "@/business/shared/forms/EvidenceImagesField";
+import { EvidenceImagesField, FundEvidenceField } from "@/business/shared/forms/EvidenceImagesField";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import { StopOutlined } from "@ant-design/icons";
 import { Form, Input, Typography } from "antd";
@@ -194,9 +194,9 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
           <Input.TextArea rows={3} placeholder="请输入退款及取消原因" />
         </CfgItem>
         {Number(refund) > 0 && (cancelInstallmentTarget || hasEvents) &&
-          <EvidenceImagesField name="proof_images" title={scope === "INVREFUND" ? "退回凭证" : "退款凭证"}
-            compactUpload={Boolean(cancelInstallmentTarget)}
-            ocrAmountField={cancelInstallmentTarget ? undefined : amountKey} />}
+          (cancelInstallmentTarget
+            ? <EvidenceImagesField name="proof_images" title={scope === "INVREFUND" ? "退回凭证" : "退款凭证"} compactUpload />
+            : <FundEvidenceField title={scope === "INVREFUND" ? "退回凭证" : "退款凭证"} amountField={amountKey} />)}
         </CancellationFields>
         </FieldConfigBoundary>
       </BusinessRegistrationModal>

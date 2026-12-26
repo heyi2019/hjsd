@@ -10,7 +10,7 @@ import { TransferAccountPreview } from "./TransferAccountPreview";
 import { useMemo } from "react";
 import { FundsActionModal } from "../shared/FundsActionModal";
 import { distinguishPools } from "../shared/poolOptions";
-import { EvidenceImagesField } from "../../business/shared/forms/EvidenceImagesField";
+import { FundEvidenceField } from "../../business/shared/forms/EvidenceImagesField";
 
 export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController["transfer"], "transferOpen" | "closeTransfer" | "transferForm" | "submitTransfer" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady" | "balances"> }) {
   const mobile = useH5Viewport();
@@ -26,7 +26,7 @@ export function TransferModal({ ctrl }: { ctrl: Pick<FinancePageController["tran
   </CfgItem>;
   return (
     <FundsActionModal h5FormCards
-      proofField={<EvidenceImagesField name="proof_images" title="划转凭证" ocrAmountField="amount" />}
+      proofField={<FundEvidenceField title="划转凭证" amountField="amount" />}
       title={mobile ? "划转" : "资金账户划转"} fieldCount={6}
       desktopPolish={{ hint: "划出与划入金额相同，资金总额不变。" }}
       afterOperator={!mobile && noteField}

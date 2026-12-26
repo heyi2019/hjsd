@@ -10,17 +10,34 @@ import { fieldLabel, isFieldActive } from "@/shared/forms/configurable-field/rul
 import { CfgItem } from "@/shared/forms/configurable-field/items";
 import "./EvidenceImagesField.css";
 
-export function EvidenceImagesField({ name, title, inlineProof = false, compactUpload, required = false, h5Submit, ocrAmountField }: {
-  name: string; title: string; inlineProof?: boolean; compactUpload?: boolean; required?: boolean; h5Submit?: ReactNode; ocrAmountField?: string;
-}) {
+type EvidenceProps = {
+  name: string;
+  title: string;
+  inlineProof?: boolean;
+  compactUpload?: boolean;
+  required?: boolean;
+  h5Submit?: ReactNode;
+};
+
+/** 普通凭证仅作附件保存，不能绑定金额字段。 */
+export function EvidenceImagesField(props: EvidenceProps) {
+  return <EvidenceField {...props} maxCount={evidenceFileLimit} />;
+}
+
+/** 资金凭证保留原有不限张数的规则，识别结果只供指定金额字段使用。 */
+export function FundEvidenceField({ title, amountField }: { title: string; amountField: string }) {
+  return <EvidenceField name="proof_images" title={title} inlineProof amountField={amountField} />;
+}
+
+function EvidenceField({ name, title, inlineProof, compactUpload, required = false, h5Submit, amountField, maxCount }:
+  EvidenceProps & { amountField?: string; maxCount?: number }) {
   const status = useRef("");
   const config = useFieldConfig();
   const proofCard = useContext(H5FormCardsContext);
   // 切换桌面和手机布局会卸载旧上传控件并取消读取，校验不能继续等待旧文件。
   useLayoutEffect(() => () => { status.current = ""; }, [proofCard]);
   if (proofCard && !required && !isFieldActive(config, name)) return null;
-  const sectionHeading = proofCard && !inlineProof && !ocrAmountField;
-  const maxCount = ocrAmountField ? undefined : evidenceFileLimit;
+  const sectionHeading = proofCard && !inlineProof;
   const label = fieldLabel(config, name, title);
   const field = (
     <CfgItem name={name} label={title}
@@ -33,8 +50,8 @@ export function EvidenceImagesField({ name, title, inlineProof = false, compactU
       ]}>
       <EvidenceUpload sectionHeading={sectionHeading} namePrefix={label}
         maxCount={maxCount}
-        renderSuggestions={ocrAmountField ? (images, reading) =>
-          <ProofAmountSuggestions reading={reading} images={images} amountField={ocrAmountField} /> : undefined}
+        renderSuggestions={amountField ? (images, reading) =>
+          <ProofAmountSuggestions reading={reading} images={images} amountField={amountField} /> : undefined}
         onReadStatus={(message) => { status.current = message; }} />
     </CfgItem>
   );

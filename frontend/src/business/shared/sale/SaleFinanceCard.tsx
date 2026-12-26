@@ -12,7 +12,7 @@ import { moneyRules } from "../../../shared/lib/validators";
 import { useFieldConfig } from "@/shared/forms/configurable-field/context";
 import { fieldLabel } from "@/shared/forms/configurable-field/rules";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
-import { EvidenceImagesField } from "../forms/EvidenceImagesField";
+import { EvidenceImagesField, FundEvidenceField } from "../forms/EvidenceImagesField";
 import { InstallmentScheduleFields } from "../forms/InstallmentScheduleFields";
 
 export function SaleFinanceCard({
@@ -45,8 +45,8 @@ export function SaleFinanceCard({
   const hasReceipt = full ? compareMoney(String(saleAmount ?? ""), "0") !== 0
     : compareMoney(String(downPayment ?? "0"), "0") === 1;
   const proof = payment?.is_active && !payment.is_custom && hasReceipt && (
-    <EvidenceImagesField key={paymentMethod} name="proof_images" title="支付凭证"
-      ocrAmountField={full ? "amount" : "down_payment"} />
+    <FundEvidenceField key={paymentMethod} title="支付凭证"
+      amountField={full ? "amount" : "down_payment"} />
   );
   const recordLabel = fieldLabel(config, "sale_amount", "售出金额（仅记录）");
   const compactRecordLabel = !cards && recordLabel === "售出金额（仅记录）";

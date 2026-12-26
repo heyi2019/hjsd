@@ -9,7 +9,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useModalDiscard } from "../../shared/ui/modals/useModalDiscard";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
-import { EvidenceImagesField } from "../../business/shared/forms/EvidenceImagesField";
+import { FundEvidenceField } from "../../business/shared/forms/EvidenceImagesField";
 import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
 import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmployeeSelect";
 import { normalizeError } from "../../shared/api/client";
@@ -157,7 +157,7 @@ export function CashflowModal({
           <CfgItem className="business-registration-section__field--full" name="note" label="收支备注" rules={[{ required: true, message: "请输入收支备注" }]}>
             <Input placeholder="请输入收支备注" />
           </CfgItem>
-          <EvidenceImagesField name="proof_images" title="支付凭证" ocrAmountField="amount" />
+          <FundEvidenceField title="支付凭证" amountField="amount" />
           {!customFieldCount && desktopActions}
         </BusinessRegistrationSection>
         <CustomFieldSection testIdSuffix={`cashflow-${scope.toLowerCase()}`} afterFields={mobile && submitButton} />

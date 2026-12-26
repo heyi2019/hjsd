@@ -1,3 +1,4 @@
+import { mapEvidence } from "@/shared/forms/evidence/evidenceBatch";
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined } from "@ant-design/icons";
 import { Image, Space, Typography } from "antd";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -7,7 +8,7 @@ import { readImageDataUrl } from "../../../shared/lib/readImageDataUrl";
 import { EvidenceAdd } from "@/shared/forms/evidence/EvidenceAdd";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { evidenceAccept, evidenceFileLimit, evidenceHint, isEvidenceVideo, readEvidence } from "@/shared/forms/evidence/accountEvidence";
-import { AccountEvidenceVideo } from "@/shared/forms/evidence/AccountEvidenceVideo";
+import { EvidencePreview } from "@/shared/forms/evidence/EvidencePreview";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { normalizeError } from "../../../shared/api/client";
 import { useImageOriginalLoader, type AccountImageField } from "./imageOriginalContext";
@@ -32,7 +33,6 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
   const readSignal = useFileReadSignal(editKey, "parallel");
   const readFile = (file: File) => (allowVideo ? readEvidence : readImageDataUrl)(file, readSignal());
   const visibleImages = images.slice(0, limit);
-  const [previewVisible, setPreviewVisible] = useState(false);
   const [previewSource, setPreviewSource] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
   const [imageError, setImageError] = useState("");
@@ -52,7 +52,6 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
         && previous.images.length === images.length && previous.images.every((src, index) => src === images[index])) return;
     previewSession.invalidate();
     setPreviewLoading(false);
-    setPreviewVisible(false);
     setPreviewSource("");
   }, [ownerKey, field, editing, images, previewSession]);
   useLayoutEffect(() => {
@@ -72,7 +71,6 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
       previewSession.invalidate();
       setPreviewLoading(false);
       setPreviewSource(visibleImages[index]);
-      setPreviewVisible(true);
       return;
     }
     const version = previewSession.start();
@@ -83,7 +81,6 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
           : visibleImages[index];
       if (!previewSession.isCurrent(version)) return;
       setPreviewSource(source);
-      setPreviewVisible(true);
     } catch (error) {
       if (previewSession.isCurrent(version)) setImageError(normalizeError(error).message || "原图加载失败，请重试");
     } finally {
@@ -99,15 +96,27 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
     let failed = 0;
     let attempted = 0;
     let firstError: unknown;
-    for (const file of Array.from(files)) {
-      if (!session.isCurrent(token)) return;
-      if (nextImages.length >= limit - (currentImages.current?.length ?? 0)) break;
-      attempted += 1;
-      try {
-        nextImages.push(await readFile(file));
-      } catch (error) {
-        failed += 1;
-        firstError ??= error;
+    const selected = Array.from(files);
+    const signal = readSignal();
+    while (attempted < selected.length && session.isCurrent(token)) {
+      const slots = limit - (currentImages.current?.length ?? 0) - nextImages.length;
+      if (slots <= 0) break;
+      const batch = selected.slice(attempted, attempted + slots);
+      const results = await mapEvidence(batch, signal, async file => {
+        try {
+          return { src: await readFile(file) };
+        } catch (error) {
+          return { error };
+        }
+      });
+      if (!results || !session.isCurrent(token)) return;
+      attempted += batch.length;
+      for (const result of results) {
+        if (result.src !== undefined) nextImages.push(result.src);
+        else {
+          failed += 1;
+          firstError ??= result.error;
+        }
       }
     }
     if (!session.isCurrent(token)) return;
@@ -166,15 +175,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
   ) : null;
   return (
     <>
-    {previewVisible && isEvidenceVideo(previewSource) &&
-      <AccountEvidenceVideo src={previewSource} onClose={() => { setPreviewVisible(false); setPreviewSource(""); }} />}
-    <Image.PreviewGroup
-      items={previewSource && !isEvidenceVideo(previewSource) ? [previewSource] : []}
-      preview={{
-        visible: previewVisible && !isEvidenceVideo(previewSource),
-        onVisibleChange: setPreviewVisible,
-      }}
-    >
+      <EvidencePreview source={previewSource} onClose={() => setPreviewSource("")} />
       <Space wrap className="order-detail__image-gallery">
         {editing && allowVideo && <HelpHint label="凭证上传">{evidenceHint(limit)}</HelpHint>}
         {allowVideo && upload}
@@ -230,8 +231,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
         {!allowVideo && upload}
         {editing && !allowVideo && !visibleImages.length ? <span className="order-detail__image-empty">暂无图片</span> : null}
       </Space>
-    </Image.PreviewGroup>
-    {imageError ? <div role="alert"><Typography.Text type="danger">{imageError}</Typography.Text></div> : null}
+      {imageError ? <div role="alert"><Typography.Text type="danger">{imageError}</Typography.Text></div> : null}
     </>
   );
 }

@@ -168,10 +168,10 @@ describe("OrderDetailImageGallery", () => {
     const onChange = vi.fn();
     renderLight(<OrderDetailImageGallery images={[]} altPrefix="图片" editing onChange={onChange} />);
     fireEvent.change(screen.getByLabelText("上传图片"), { target: { files: [new File(["1"], "1.png"), new File(["2"], "2.png")] } });
-    expect(readers).toHaveLength(1);
-    await act(async () => readers[0].onload?.(new ProgressEvent("load") as ProgressEvent<FileReader>));
     expect(readers).toHaveLength(2);
     await act(async () => readers[1].onerror?.(new ProgressEvent("error") as ProgressEvent<FileReader>));
+    expect(onChange).not.toHaveBeenCalled();
+    await act(async () => readers[0].onload?.(new ProgressEvent("load") as ProgressEvent<FileReader>));
     expect(onChange).toHaveBeenCalledWith(["data:image/png;base64,ok"]);
     expect(screen.getByRole("alert")).toHaveTextContent("1 张图片读取失败，请重新选择");
   });

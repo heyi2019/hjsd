@@ -1,6 +1,5 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 import type { Installment } from "@/shared/api/types/installments";
-import { EvidenceImagesField } from "../../shared/forms/EvidenceImagesField";
 import { PaymentPoolField } from "../../shared/PaymentPoolField";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { today } from "../../../shared/lib/format";
@@ -15,10 +14,7 @@ import { ActionDate, InstallmentActionModal } from "./InstallmentActionModal";
 
 function receiptFields(target: Installment | null) {
   return {
-    proof: target ? {
-      desktopProof: <EvidenceImagesField name="proof_images" title="支付凭证" compactUpload />,
-      h5Proof: (submit: ReactNode) => <EvidenceImagesField name="proof_images" title="支付凭证" h5Submit={submit} />,
-    } : {},
+    proof: target ? { name: "proof_images", title: "支付凭证" } : undefined,
     pool: target && <PaymentPoolField key={target.id} previous={target.last_payment_pool_id} />,
   };
 }
@@ -65,7 +61,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
       onFinish={submitPay}
       permission="installment.pay"
       submitLabel="确认收款"
-      {...receipt.proof}
+      proof={receipt.proof}
       testIdSuffix="installment-pay"
     >
       {mobile && payTarget && (
@@ -115,7 +111,7 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
           {recovered ? "追偿已收齐。确认后合约转为已结清，保留违约记录，不再生成收款。" : <>本次收款金额 ¥<MoneyText value={settleTarget?.remaining_receivable ?? "0.00"} />，共 {unpaid.length} 期，逐期记入所选账户。</>}
         </Typography.Paragraph>
       }
-      {...receipt.proof}
+      proof={receipt.proof}
       testIdSuffix="installment-settle"
     >
       {!recovered && unpaid.length > 0 && (

@@ -1,3 +1,4 @@
+import { mapEvidence } from "@/shared/forms/evidence/evidenceBatch";
 import { CheckOutlined } from "@ant-design/icons";
 import { ConfigProvider, Form } from "antd";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -39,23 +40,21 @@ export function ProofAmountSuggestions({ images = EMPTY, amountField, reading }:
     }
     const { token, signal } = session.startRead();
     const recognize = async () => {
-      const results: Picture[] = [];
-      for (const { image, index } of pictures) {
-        let candidates = cache.current.get(image);
-        if (!candidates) {
-          try {
-            const response = await attachmentsApi.recognizeAmount(image, signal);
-            if (!session.isCurrent(token)) return;
-            candidates = response.amounts;
-            cache.current.set(image, candidates);
-          } catch {
-            if (!session.isCurrent(token)) return;
-            candidates = [];
-          }
+      // 同一图片只请求一次，重复上传的位置仍分别参与金额合计。
+      const missing = [...active].filter(image => !cache.current.has(image));
+      await mapEvidence(missing, signal, async image => {
+        try {
+          const { amounts } = await attachmentsApi.recognizeAmount(image, signal);
+          if (session.isCurrent(token)) cache.current.set(image, amounts);
+        } catch {
+          // 单张失败不影响其他图片，失败项不写入缓存。
         }
-        results.push({ index, candidates, choice: candidates.length === 1 ? candidates[0] : undefined });
-      }
-      if (session.isCurrent(token)) setRows(results);
+      });
+      if (!session.isCurrent(token)) return;
+      setRows(pictures.map(({ image, index }) => {
+        const candidates = cache.current.get(image) ?? [];
+        return { index, candidates, choice: candidates.length === 1 ? candidates[0] : undefined };
+      }));
     };
     void recognize();
     return session.invalidate;

@@ -12,7 +12,7 @@ import { CustomFieldSections } from "../../../shared/forms/configurable-field/cu
 import { FieldConfigContext, FieldConfigStatus, SectionLabelsContext } from "../../../shared/forms/configurable-field/context";
 import type { useOrderFormConfig } from "../../../shared/forms/configurable-field/context";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
-import { EvidenceImagesField } from "../forms/EvidenceImagesField";
+import { FundEvidenceField } from "../forms/EvidenceImagesField";
 
 export type RebateKind = "BUY" | "SELL";
 export type RebateValues = {
@@ -93,7 +93,7 @@ export function RebateRegistrationForm({ submitButton, hasCustomFields, config, 
         <PaymentPoolField label="资金账户" />
         <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
       </div>
-      <EvidenceImagesField name="proof_images" title="返点凭证" ocrAmountField="amount" />
+      <FundEvidenceField title="返点凭证" amountField="amount" />
       </BusinessRegistrationSection>
       <SectionLabelsContext.Provider value={labels}><CustomFieldSections testIdSuffix="inventory-rebate" afterFields={submitButton} /></SectionLabelsContext.Provider>
     </BusinessRegistrationForm>

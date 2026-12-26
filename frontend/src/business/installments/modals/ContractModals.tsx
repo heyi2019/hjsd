@@ -61,7 +61,7 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
       permission="order.event.post"
       submitLabel="确认交付"
       testIdSuffix="installment-deliver-extra"
-      h5Proof={submit => <EvidenceImagesField {...proof} h5Submit={submit} />}
+      proof={{ ...proof, desktopInChildren: true }}
       outro={
         <Typography.Paragraph type="secondary">
           仅已结清合约可交付；交付不涉及金额，不生成现金流水，也不再确认收入。
@@ -109,8 +109,7 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
           {cancelRefundIntro(mobile)}
         </Typography.Paragraph>
       }
-      desktopProof={hasRefund && <EvidenceImagesField name="proof_images" title="支付凭证" compactUpload />}
-      h5Proof={hasRefund ? submit => <EvidenceImagesField name="proof_images" title="支付凭证" h5Submit={submit} /> : undefined}
+      proof={hasRefund ? { name: "proof_images", title: "支付凭证" } : undefined}
       testIdSuffix="installment-cancel"
     >
       {cancelTarget && <InstallmentRefundFields paidAmount={cancelTarget.paid_amount} />}

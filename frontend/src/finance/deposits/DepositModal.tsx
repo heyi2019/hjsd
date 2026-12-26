@@ -17,7 +17,7 @@ import { CounterpartyField } from "../../shared/forms/party-input/CounterpartyFi
 import { CustomerField } from "../../shared/forms/party-input/CustomerField";
 import { DepositSourceOrderField } from "./DepositSourceOrderField";
 import { ParticipantChoice, useParticipantChoice } from "../../shared/forms/ParticipantChoice";
-import { EvidenceImagesField } from "../../business/shared/forms/EvidenceImagesField";
+import { FundEvidenceField } from "../../business/shared/forms/EvidenceImagesField";
 
 export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController["deposit"], "depositOpen" | "depositEditTarget" | "closeDeposit" | "depositForm" | "submitDeposit" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
   const { depositOpen, depositEditTarget, closeDeposit, depositForm, submitDeposit, write, pools, employees } = ctrl;
@@ -65,7 +65,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController["depos
   </CfgItem>;
   return (
     <FundsActionModal h5FormCards
-      proofField={!depositEditTarget && <EvidenceImagesField name="proof_images" title="押金凭证" ocrAmountField="amount" />}
+      proofField={!depositEditTarget && <FundEvidenceField title="押金凭证" amountField="amount" />}
       title={depositEditTarget ? "编辑押金占用" : "新增押金占用"} fieldCount={10 + requiredCustomerFields.length} wrapClassName="deposit-modal"
       desktopPolish={polished ? {} : undefined} afterOperator={polished && noteField}
       open={depositOpen} onCancel={closeDeposit}

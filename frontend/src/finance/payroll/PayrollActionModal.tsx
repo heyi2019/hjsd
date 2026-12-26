@@ -1,7 +1,7 @@
 import { CalendarOutlined, DollarCircleOutlined, FormOutlined, WalletOutlined } from "@ant-design/icons";
 import { Alert, Form, Input, InputNumber, Typography } from "antd";
 import type { ReactNode } from "react";
-import { EvidenceImagesField } from "@/business/shared/forms/EvidenceImagesField";
+import { FundEvidenceField } from "@/business/shared/forms/EvidenceImagesField";
 import type { Pool, PoolBalance } from "@/shared/api/types/finance";
 import { FieldConfigScope } from "@/shared/forms/configurable-field/context";
 import { EmployeeSelectControl } from "@/shared/forms/ResponsibleEmployeeSelect";
@@ -112,7 +112,7 @@ export function PayrollActionModal({
       {["item", "payment"].includes(action ?? "") && <Form.Item name="amount" label={action === "payment" ? "员工实发金额" : "金额"} rules={requiredPositiveMoneyRules("金额", { maxIntegerDigits: 16 })}><MoneyInput /></Form.Item>}
       {(action === "item" || action === "payment") && <Form.Item name="note" label="备注"><Input.TextArea placeholder={desktopPayment ? "选填" : undefined} /></Form.Item>}
       {action === "payment" && <FieldConfigScope scope="FUNDPAYROLL" active>
-        <EvidenceImagesField name="proof_images" title="发放凭证" ocrAmountField="amount" />
+        <FundEvidenceField title="发放凭证" amountField="amount" />
       </FieldConfigScope>}
       {action === "project" && <><Form.Item name="name" label="项目名称" rules={[{ required: true }]}><Input /></Form.Item><Form.Item name="kind" label="类型" rules={[{ required: true }]}><Select disabled={Boolean(projectEdit)} options={[{ value: "BONUS", label: "奖金" }, { value: "DEDUCTION", label: "扣款" }]} /></Form.Item></>}
       {action === "settings" && <Form.Item name="payday" label="每月发薪日" rules={[{ required: true }]}><InputNumber min={1} max={31} precision={0} /></Form.Item>}

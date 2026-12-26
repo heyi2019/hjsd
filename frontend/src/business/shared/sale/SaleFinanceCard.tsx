@@ -38,6 +38,9 @@ export function SaleFinanceCard({
   const config = useFieldConfig();
   const payment = config.proof_images;
   const business = config.business_proof_images;
+  const businessProof = business?.is_active && !business.is_custom && (
+    <EvidenceImagesField name="business_proof_images" title="业务凭证" tileUpload wideUpload />
+  );
   const full = paymentMethod === "FULL";
   const hasReceipt = full ? compareMoney(String(saleAmount ?? ""), "0") !== 0
     : compareMoney(String(downPayment ?? "0"), "0") === 1;
@@ -106,8 +109,11 @@ export function SaleFinanceCard({
       </AdaptiveFormGrid>
       {cards && proof}
     </BusinessRegistrationSection>
-    {business?.is_active && !business.is_custom &&
-      <EvidenceImagesField name="business_proof_images" title="业务凭证" wideUpload={!cards} />}
+    {cards ? businessProof : businessProof && (
+      <section className="business-registration-section">
+        <AdaptiveFormGrid>{businessProof}</AdaptiveFormGrid>
+      </section>
+    )}
     {cards && paymentMethod === "INSTALLMENT" && <H5SalePlan plan={plan} />}
   </>;
 }

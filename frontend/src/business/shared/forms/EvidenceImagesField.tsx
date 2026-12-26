@@ -12,8 +12,8 @@ import "./EvidenceImagesField.css";
 const VIDEO_HINTS = ["支持 MP4、MOV、WebM", "单个视频不超过 14 MB"];
 const EVIDENCE_HINTS = ["最多 3 个文件", ...VIDEO_HINTS];
 
-export function EvidenceImagesField({ name, title, compactUpload, wideUpload, uploadHelp, required = false, h5Submit, ocrAmountField }: {
-  name: string; title: string; compactUpload?: boolean; wideUpload?: boolean; uploadHelp?: boolean; required?: boolean; h5Submit?: ReactNode; ocrAmountField?: string;
+export function EvidenceImagesField({ name, title, tileUpload = false, compactUpload, wideUpload, uploadHelp, required = false, h5Submit, ocrAmountField }: {
+  name: string; title: string; tileUpload?: boolean; compactUpload?: boolean; wideUpload?: boolean; uploadHelp?: boolean; required?: boolean; h5Submit?: ReactNode; ocrAmountField?: string;
 }) {
   const status = useRef("");
   const config = useFieldConfig();
@@ -22,12 +22,13 @@ export function EvidenceImagesField({ name, title, compactUpload, wideUpload, up
   useLayoutEffect(() => () => { status.current = ""; }, [proofCard]);
   if (proofCard && !required && !isFieldActive(config, name)) return null;
   // 业务凭证与资金凭证统一用紧凑标签样式（不带「选填」后缀、独立整行宽卡片）。
+  const showTiles = tileUpload || Boolean(ocrAmountField);
   const compactLabel = compactUpload || name === "business_proof_images" || name === "proof_images" || required;
   const field = (
     <CfgItem name={name} label={compactLabel ? title : title + "（选填）"}
       labelHelp={uploadHelp && !proofCard ? EVIDENCE_HINTS.join("，") : undefined}
       alwaysActive={required} alwaysRequired={required}
-      className={compactUpload ? "account-secondary-images fund-proof-field account-evidence-field" : name === "proof_images"
+      className={compactUpload ? "account-secondary-images fund-proof-field account-evidence-field" : tileUpload || name === "proof_images"
         ? "account-secondary-images business-registration-section__field--full fund-proof-field"
         : compactLabel ? "account-secondary-images" : "account-secondary-images ui-wrap-form-labels"}
       rules={[
@@ -35,14 +36,14 @@ export function EvidenceImagesField({ name, title, compactUpload, wideUpload, up
         ...(required ? [{ required: true, type: "array" as const, min: 1, message: `请上传${title}` }] : []),
       ]}>
       <EvidenceUpload compactUpload={compactUpload} wideUpload={wideUpload} uploadHelp={uploadHelp} namePrefix={fieldLabel(config, name, title)}
-        showTiles={Boolean(ocrAmountField)} maxCount={ocrAmountField ? undefined : 3}
+        showTiles={showTiles} maxCount={ocrAmountField ? undefined : 3}
         hints={ocrAmountField && !compactUpload ? VIDEO_HINTS : EVIDENCE_HINTS}
         renderSuggestions={ocrAmountField ? (images, reading) =>
           <ProofAmountSuggestions reading={reading} images={images} amountField={ocrAmountField} /> : undefined}
         onReadStatus={(message) => { status.current = message; }} />
     </CfgItem>
   );
-  return proofCard && !ocrAmountField ? (
+  return proofCard && !showTiles ? (
     <BusinessRegistrationSection className="h5-order-proof" title={fieldLabel(config, name, title)} h5Icon={<H5OrderProofIcon />} h5Submit={h5Submit}
       description={uploadHelp ? EVIDENCE_HINTS.join("，") : undefined}>
       {field}

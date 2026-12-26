@@ -974,7 +974,13 @@ describe("库存售出三表单分支", () => {
       expect(vi.mocked(orderFormFieldsApi.list).mock.calls.every(([code]) => code === scope)).toBe(true);
       expect(orderFormFieldsApi.listSectionLabels).toHaveBeenCalledWith(scope);
       expect((await screen.findAllByText("支付凭证")).length).toBeGreaterThan(0);
-      expect(await screen.findByText("业务凭证")).toBeVisible();
+      const heading = await screen.findByText("业务凭证", { selector: ".fund-proof-heading strong" });
+      const businessProof = heading.closest(".purchase-proof") as HTMLElement;
+      expect(businessProof).toBeVisible();
+      expect(within(businessProof).getByText("上传图片或视频")).toBeVisible();
+      expect(within(businessProof).queryByText(/最多 3 个文件/)).toBeNull();
+      await ui.hover(within(businessProof).getByRole("button", { name: "凭证上传说明" }));
+      expect(await screen.findByRole("tooltip")).toHaveTextContent("最多 3 个文件，支持 MP4、MOV、WebM，单个视频不超过 14 MB");
       if (scope === "SALEREC") {
         const file = new File(["image"], "收款.png", { type: "image/png" });
         const dialog = screen.getByRole("dialog");

@@ -1197,6 +1197,15 @@ describe("CustomerLeadPanel：客户需求池", () => {
     await waitFor(() => expect(message.success).toHaveBeenCalledWith("已保存，待关联"));
   });
 
+  it("客户和订单已齐全时显示待确认转单", async () => {
+    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([{
+      ...leads[0], pending_conversion: true, converted_order_id: 7, converted_order_no: "HS0007",
+    }]));
+    renderLight(<CustomerLeadPanel />, { user: "admin" });
+    expect(await screen.findByText("待确认转单")).toBeVisible();
+    expect(screen.queryByText("待关联订单")).not.toBeInTheDocument();
+  });
+
   it("待关联需求已保存订单时，补客户回显原订单供核对", async () => {
     vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([{
       ...leads[0], customer_id: null, customer_display_name: "", pending_conversion: true,

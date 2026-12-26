@@ -6,8 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, NotFound, PermissionDenied, Validation
-from app.core.security import CurrentUser, PERM_LEAD_CONVERT
-from app.domain.enums import AuditAction, EntityType, LeadStatus, OrderStatus
+from app.core.security import CurrentUser, PERM_LEAD_CONVERT, PERM_ORDER_READ
+from app.domain.enums import AuditAction, CustomerStatus, EntityType, LeadStatus, OrderStatus
 from app.domain.parties import CustomerLead, OrderCustomerRole
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.form_config import OrderFormField
@@ -17,8 +17,14 @@ from app.shared.operation_operators import upsert_operation_operators
 from app.shared.scope import owner_scope_filter
 from app.shared.forms.form_field_value import field_is_required, has_field_value
 
-from ..profiles.customer_merge import assert_customer_usable
+from ..profiles.customer_ops.queries import get_customer
 from .leads_queries import get_lead, require_lead_customer_access
+
+
+def _check_conversion_customer(session: Session, customer_id: int, user: CurrentUser | None) -> None:
+    customer = get_customer(session, customer_id, user, for_update=True)
+    if customer.status != CustomerStatus.ACTIVE.value:
+        raise Validation("客户已拉黑或合并，不可转单")
 
 
 def _conversion_order(session: Session, order_no: str, user: CurrentUser | None,
@@ -69,6 +75,7 @@ def reassign_lead_order(session: Session, lead: CustomerLead, *, order_no: str, 
         raise Conflict("转单状态或关联订单已变化，请重新加载")
     if lead.customer_id is None:
         raise Validation("请先补充需求客户")
+    _check_conversion_customer(session, lead.customer_id, user)
     normalized = order_no.strip().upper()
     if not normalized:
         raise Validation("请选择系统内的订单")
@@ -115,8 +122,10 @@ def convert_lead(
         if lead.customer_id is not None and lead.customer_id != customer_id:
             raise Conflict("需求客户已变化，请刷新后重新核对")
         if lead.customer_id is None:
-            filled_customer_id = assert_customer_usable(session, customer_id, user=user).id
+            filled_customer_id = customer_id
     target_customer_id = lead.customer_id or filled_customer_id
+    if target_customer_id is not None:
+        _check_conversion_customer(session, target_customer_id, user)
     order = _conversion_order(
         session, normalized_order_no, user, expected_order_id=lead.converted_order_id,
     ) if normalized_order_no else None
@@ -192,6 +201,18 @@ def close_lead(
     saved_extras = set_extra_values(session, entity_type=EntityType.LEAD.value, entity_id=lead.id,
                      values=(extra_values or {}).items(), require_all=True, scope="LEADCLOSE",
                      context={"reason": normalized})
+    before = {"extra_values": before_extras} if before_extras else {}
+    if lead.pending_conversion and lead.converted_order_id is not None:
+        if user is not None and not user.has_any((PERM_ORDER_READ, PERM_LEAD_CONVERT)):
+            raise PermissionDenied("关闭待关联需求前需要核对原订单")
+        stmt = select(Order.id).where(Order.id == lead.converted_order_id)
+        if user is not None:
+            scope = owner_scope_filter(Order.owner_id, user, session)
+            if scope is not None:
+                stmt = stmt.where(scope)
+        if session.scalar(stmt.with_for_update(read=True)) is None:
+            raise NotFound("原关联订单不可用，请重新核对")
+        before.update(converted_order_id=lead.converted_order_id, pending_conversion=True)
     lead.status = LeadStatus.CLOSED.value
     if lead.pending_conversion:
         lead.converted_order_id = None
@@ -205,7 +226,7 @@ def close_lead(
         entity_type="lead",
         entity_id=lead.lead_no,
         actor=actor,
-        before={"extra_values": before_extras} if before_extras else None,
+        before=before or None,
         after={"status": lead.status, **({"extra_values": saved_extras} if saved_extras else {})},
         reason=normalized,
     )

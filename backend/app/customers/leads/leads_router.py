@@ -17,7 +17,7 @@ from app.domain.trade_models.order import Order
 
 from app.core.actor import actor_name as _actor
 from app.core.database import get_db
-from app.core.errors import PermissionDenied
+from app.core.errors import Conflict, PermissionDenied
 from app.core.schemas import PageOut
 from app.core.security import (
     PERM_LEAD_CREATE, PERM_LEAD_UPDATE, PERM_LEAD_CLOSE, PERM_LEAD_CONVERT,
@@ -46,10 +46,9 @@ router.include_router(followup_router)
 read_leads = require_permissions("lead.read")
 
 
-def _check_lead_revision(db: Session, lead_id: int, user: CurrentUser, expected: str | None) -> None:
-    if expected is not None:
-        current = parties_get_lead(db, lead_id, user, for_update=True)
-        check_revision(expected, _lead_output(db, current).revision, "需求资料")
+def _check_lead_revision(db: Session, lead_id: int, user: CurrentUser, expected: str) -> None:
+    current = parties_get_lead(db, lead_id, user, for_update=True)
+    check_revision(expected, _lead_output(db, current).revision, "需求资料")
 
 
 @router.get("/leads/page", response_model=PageOut[LeadListOut])
@@ -81,7 +80,8 @@ def list_leads_page(
     profits = list_profits(db, links, user)
     today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
     return PageOut(
-        items=[LeadListOut(**row.model_dump(), last_followup_id=row.last_followup_id, order_profit=profits.get(row.id),
+        items=[LeadListOut(**row.model_dump(), last_followup_id=row.last_followup_id,
+                           revision_order_id=row.revision_order_id, order_profit=profits.get(row.id),
                            overdue_days=max(0, (today - row.next_followup_date).days)
                            if row.status == "OPEN" and row.next_followup_date else 0) for row in _lead_outputs(db, items, user)],
         total=summary["total_count"],
@@ -113,10 +113,14 @@ def get_lead_by_number(
 @router.get("/leads/{lead_id}", response_model=LeadOut)
 def get_lead(
     lead_id: int,
+    customer_id: int | None = Query(default=None, gt=0),
     db: Session = Depends(get_db),
     user: CurrentUser = read_leads,
 ) -> LeadOut:
-    return _lead_output(db, parties_get_lead(db, lead_id, user), user=user)
+    lead = parties_get_lead(db, lead_id, user)
+    if customer_id is not None and lead.customer_id != customer_id:
+        raise Conflict("需求已换绑，仅显示本客户的历史跟进")
+    return _lead_output(db, lead, user=user)
 
 
 @router.post("/leads", response_model=LeadOut, status_code=201)

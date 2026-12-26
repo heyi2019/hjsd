@@ -152,6 +152,7 @@ export interface Lead {
   followup_user_name?: string | null;
   next_followup_date?: string | null;
   revision?: string;
+  customer_disabled?: boolean;
   converted_order_id?: number | null;
   converted_order_no?: string | null;
   converted_order_cancelled?: boolean | null;

@@ -34,7 +34,7 @@ export function useCustomerLeadActions({ employeesReady, leadTypesReady, load, c
   const [createOpen, setCreateOpen] = useState(fixedCustomerId != null);
   const [editTarget, setEditTarget] = useState<Lead | null>(null);
   const { can } = useSession();
-  const canReassign = (lead: Lead) => lead.status === "CONVERTED" && can("lead.convert")
+  const canReassign = (lead: Lead) => lead.status === "CONVERTED" && !lead.customer_disabled && can("lead.convert")
     && Boolean(lead.converted_order_id && lead.converted_order_no);
   const canSelectCustomer = (lead: Lead | null) => can("customer.read") && (lead?.status !== "CONVERTED" || canReassign(lead));
   const canChangeOrder = editTarget !== null && canReassign(editTarget);

@@ -117,16 +117,16 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
     {todo === "UNDATED" && scheduleButton(row)}
     {row.status === "OPEN" && <>
       <PermissionButton permission="lead.update" size="small" onClick={() => openFollowup(row)}>记跟进</PermissionButton>
-      {(row.customer_id != null || can("customer.read")) && <PermissionButton permission="lead.convert" size="small" type={mobile ? "primary" : "default"}
+      {(row.customer_id != null || can("customer.read")) && <PermissionButton permission="lead.convert" size="small" disabled={row.customer_disabled} type={mobile ? "primary" : "default"}
         onClick={() => { write.clearError(); if (!row.customer_id) convertCustomerSearch.open(); setConvertTarget(row); }}>
-        {row.pending_conversion ? "补关联" : "转单"}
+        {row.customer_disabled ? "客户已拉黑，不可转单" : row.pending_conversion ? "补关联" : "转单"}
       </PermissionButton>}
       <PermissionButton permission="lead.close" size="small" onClick={() => { write.clearError(); setCloseTarget(row); }}>关闭</PermissionButton>
     </>}
   </Space>;
   // 转单中的关联进度优先，普通需求沿用业务字典。OPEN 在资金域有不同含义。
   const leadStatus = (row: Lead) => {
-    const pending = row.pending_conversion && (row.customer_id ? "待关联订单" : "待关联客户");
+    const pending = row.pending_conversion && (!row.customer_id ? "待关联客户" : row.converted_order_no ? "待确认转单" : "待关联订单");
     const label = pending || (row.status === "OPEN" ? openStatusLabel || "待跟进" : undefined);
     const color = pending ? "orange" : row.status === "OPEN" ? "blue" : row.status === "CONVERTED" ? "green" : undefined;
     return <StatusTag status={row.status} optionSet="LEAD_STATUS" label={label} color={mobile ? color : undefined} />;

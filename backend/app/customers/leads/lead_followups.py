@@ -7,9 +7,10 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, aliased
 
 from app.core.database import get_db
-from app.core.errors import Conflict
+from app.core.errors import Conflict, PermissionDenied
 from app.core.schemas import RequestModel
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, PERM_CUSTOMER_READ
+from app.customers.profiles.customer_ops.queries import get_customer
 from app.core.write_revision import check_revision
 from app.domain.foundation import AuditLog
 from app.domain.parties import CustomerLead
@@ -83,10 +84,17 @@ def customer_followup_query(db, customer_ids, user):
 
 
 @router.get("/leads/{lead_id}/followups", response_model=list[LeadFollowupOut], response_model_exclude_unset=True)
-def history(lead_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions("lead.read")):
+def history(lead_id: int, customer_id: int | None = None, db: Session = Depends(get_db),
+            user: CurrentUser = require_permissions("lead.read")):
     get_lead(db, lead_id, user)
-    return [followup_output(row) for row in db.scalars(_records().where(AuditLog.entity_id == str(lead_id))
-                                               .order_by(AuditLog.occurred_at.desc(), AuditLog.id.desc()))]
+    stmt = _records().where(AuditLog.entity_id == str(lead_id))
+    if customer_id is not None:
+        if not user.has(PERM_CUSTOMER_READ):
+            raise PermissionDenied("缺少客户查看权限")
+        get_customer(db, customer_id, user)
+        stmt = stmt.join(CustomerLead, cast(CustomerLead.id, String) == AuditLog.entity_id).where(
+            _followup_customer_id() == customer_id)
+    return [followup_output(row) for row in db.scalars(stmt.order_by(AuditLog.occurred_at.desc(), AuditLog.id.desc()))]
 
 
 @router.post("/leads/{lead_id}/followups", status_code=201, response_model=LeadFollowupOut, response_model_exclude_unset=True)

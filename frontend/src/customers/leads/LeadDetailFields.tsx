@@ -10,7 +10,7 @@ import { PartyExtraFields } from "@/customers/shared/PartyExtraFields";
 import { useOrderFormConfig } from "@/shared/forms/configurable-field/context";
 import type { ReactNode } from "react";
 
-export function LeadDetailFields({ row, status }: { row: Lead; status: (row: Lead) => ReactNode }) {
+export function LeadDetailFields({ row, status, customerId }: { customerId?: number; row: Lead; status: (row: Lead) => ReactNode }) {
   const hasExtra = row?.extra_values && Object.keys(row.extra_values).length > 0;
   const fields = useOrderFormConfig(hasExtra ? "LEAD" : undefined);
   return <>
@@ -28,7 +28,7 @@ export function LeadDetailFields({ row, status }: { row: Lead; status: (row: Lea
         <Descriptions.Item label="备注">{row.note || "—"}</Descriptions.Item>
         <Descriptions.Item label="关闭原因">{row.closed_reason || "—"}</Descriptions.Item>
       </Descriptions>
-      <LeadFollowupHistory id={row.id} />
+      <LeadFollowupHistory id={row.id} customerId={customerId} />
       {hasExtra && <PartyExtraFields scopeLabel="客户需求" values={row.extra_values} resource={fields}
         fieldDefs={Object.values(fields.config).filter(field => field.is_custom)} columns={1} inline />}
     </>;

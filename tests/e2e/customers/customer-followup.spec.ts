@@ -13,7 +13,7 @@ for (const width of [390]) {
     await page.setViewportSize({ width, height: 844 });
     if (width === 390) await page.addInitScript(() => localStorage.setItem("heijin-theme-mode", "dark"));
     const { customer } = uiContacts;
-    const lead = { ...uiContacts.lead, revision: "r1", next_followup_date: "2026-12-26" };
+    const lead = { ...uiContacts.lead, customer_id: customer.id, revision: "r1", next_followup_date: "2026-12-26" };
     const entry = { id: 41, lead_id: lead.id, note: "客户确认周一回访", created_at: "2026-12-26T12:00:00",
       created_by: "小林", next_followup_date: "2026-12-28" };
     let saved = false;
@@ -21,8 +21,8 @@ for (const width of [390]) {
       const unassigned = new URL(route.request().url()).searchParams.get("todo") === "UNASSIGNED";
       return route.fulfill({ json: { items: unassigned ? [] : [lead], total: unassigned ? 0 : 1 } });
     });
-    await page.route(`**/api/leads/${lead.id}`, route => route.fulfill({ json: lead }));
-    await page.route(`**/api/leads/${lead.id}/followups`, route => {
+    await page.route(`**/api/leads/${lead.id}*`, route => route.fulfill({ json: lead }));
+    await page.route(`**/api/leads/${lead.id}/followups*`, route => {
       if (route.request().method() === "GET") return route.fulfill({ json: saved ? [entry] : [] });
       expect(route.request().postDataJSON()).toEqual({ note: entry.note, next_followup_date: entry.next_followup_date, expected_revision: "r1" });
       expect(route.request().headers()["idempotency-key"]).toBeTruthy();
@@ -178,6 +178,51 @@ for (const width of [1440, 390]) {
       const detail = await call("/counterparties/" + found[0].id);
       expect(detail.orders[0].order_no).toBe((await created.json()).order_no);
       expect((await call("/counterparties/" + old.id)).orders).toHaveLength(0);
+    });
+
+    test("换绑后档案下钻不展示另一客户的需求和跟进", async ({ page, request }, info) => {
+      const { call, go, mobile, tag } = workflow(page, request, info);
+      const first = (await call("/customers", { display_name: tag + "甲" })).customer;
+      const next = (await call("/customers", { display_name: tag + "乙" })).customer;
+      const lead = await call("/leads", { customer_id: first.id, request_type: "FIND_ACCOUNT", target: tag });
+      const path = "/leads/" + lead.id;
+      await call(path + "/followups", { note: "仅甲可见", expected_revision: lead.revision });
+      const changed = await call(path, { customer_id: next.id, target: "乙的目标",
+        expected_revision: (await call(path)).revision }, "PATCH");
+      await call(path + "/followups", { note: "仅乙可见", expected_revision: changed.revision });
+      for (const customer of [first, next]) {
+        await go("customers");
+        if (mobile) await page.getByRole("button", { name: new RegExp(customer.customer_no) }).click();
+        else await page.getByRole("row").filter({ hasText: customer.customer_no }).getByRole("button", { name: "详情" }).click();
+        const latest = page.getByRole("region", { name: "最近一次人工跟进" });
+        await latest.getByRole("button", { name: "查看原需求" }).click();
+        if (customer === first) {
+          await expect(latest).toContainText("需求已换绑");
+          await expect(latest).not.toContainText("乙的目标");
+          await expect(latest).not.toContainText("仅乙可见");
+        } else {
+          const history = latest.getByRole("region", { name: "需求跟进记录" });
+          await expect(history).toContainText("仅乙可见");
+          await expect(history).not.toContainText("仅甲可见");
+        }
+      }
+    });
+
+    test("拉黑后不可转单，仍可关闭，解除后恢复", async ({ page, request }, info) => {
+      const { call, go, mobile, tag } = workflow(page, request, info);
+      const customer = (await call("/customers", { display_name: tag + "限制转单" })).customer;
+      const lead = await call("/leads", { customer_id: customer.id, request_type: "FIND_ACCOUNT", target: tag });
+      const row = mobile ? page : page.getByRole("row").filter({ hasText: lead.lead_no });
+      for (const status of ["DISABLED", "ACTIVE"]) {
+        await call("/customers/" + customer.id + "/status", { status }, "PATCH");
+        await go(mobile ? "customers/leads/" + lead.id : "customers?tab=leads");
+        if (status === "DISABLED") {
+          await expect(row.getByRole("button", { name: "客户已拉黑，不可转单" })).toBeDisabled();
+          await expect(row.getByRole("button", { name: "关闭", exact: true }).first()).toBeEnabled();
+        } else {
+          await expect(row.getByRole("button", { name: "转单", exact: true })).toBeEnabled();
+        }
+      }
     });
 
     test("已转单后取消保留原单标记并排除新转单候选", async ({ page, request }, info) => {

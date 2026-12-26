@@ -91,11 +91,13 @@ export const leadsApi = {
   schedule: (id: number, date: string, revision?: string) =>
     api.post<Lead>(`/leads/${id}/schedule`, { next_followup_date: date, expected_revision: revision }).then(r => r.data),
   claim: (id: number, revision: string) => api.post<Lead>(`/leads/${id}/claim`, { expected_revision: revision }).then(r => r.data, recheckConflict),
-  history: (id: number) => api.get<LeadFollowup[]>(`/leads/${id}/followups`).then(r => r.data),
+  history: (id: number, customerId?: number) => api.get<LeadFollowup[]>(`/leads/${id}/followups`,
+    customerId ? { params: { customer_id: customerId } } : undefined).then(r => r.data),
   followup: (id: number, data: { note: string; expected_revision?: string; next_followup_date?: string | null }, key: string) =>
     api.post<LeadFollowup>(`/leads/${id}/followups`, data, { headers: { "Idempotency-Key": key } }).then(r => r.data),
   getByNumber: (leadNo: string) => api.get<Lead>(`/leads/by-number/${encodeURIComponent(leadNo)}`).then(r => r.data),
-  get: (id: number) => api.get<Lead>(`/leads/${id}`).then((r) => r.data),
+  get: (id: number, customerId?: number) => api.get<Lead>(`/leads/${id}`,
+    customerId ? { params: { customer_id: customerId }, refreshCache: true } as CacheAwareRequestConfig : undefined).then(r => r.data),
   page: (params?: CreatedDateFilter & { limit?: number; offset?: number; status?: string; keyword?: string; todo?: LeadTodo; customer_id?: number; sort_desc?: boolean }) =>
     api.get<PageResponse<Lead>>("/leads/page", {
       params: { limit: 10, offset: 0, ...params },

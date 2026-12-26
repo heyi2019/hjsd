@@ -1,13 +1,14 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { Spin, Typography } from "antd";
 import { leadsApi } from "@/shared/api/customers.api";
 import { formatDateTimeMinute } from "@/shared/lib/format";
 import { ErrorBanner } from "@/shared/ui";
 import { usePartyDetail } from "../shared/usePartyDetail";
 
-export function LeadFollowupHistory({ id }: { id: number }) {
-  const selection = useMemo(() => ({ id }), [id]);
-  const { detailData, detailError, detailLoading, loadDetail } = usePartyDetail(selection, leadsApi.history);
+export function LeadFollowupHistory({ id, customerId }: { id: number; customerId?: number }) {
+  const selection = useMemo(() => ({ id, customerId }), [id, customerId]);
+  const fetchHistory = useCallback((key: number) => customerId ? leadsApi.history(key, customerId) : leadsApi.history(key), [customerId]);
+  const { detailData, detailError, detailLoading, loadDetail } = usePartyDetail(selection, fetchHistory);
   return <section aria-label="需求跟进记录">
     <h3 className="ui-title-spaced">跟进记录</h3>
     {detailError ? <ErrorBanner error={detailError} onRetry={loadDetail} /> : detailLoading ? <Spin size="small" /> :

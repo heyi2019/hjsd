@@ -151,9 +151,9 @@ export async function verifyRequests(page: Page, f: Fixture, surfaces: Record<st
   });
   const lead = await post("lead.create", "/leads", { customer_id: customer.id, target: tag, request_type: "FIND_ACCOUNT", operator_user_ids });
   const leadPath = "/leads/" + (lead.id ?? absent);
-  await patch("lead.update", leadPath, { target: tag + "改", expected_revision: lead.revision });
+  const updatedLead = await patch("lead.update", leadPath, { target: tag + "改", expected_revision: lead.revision });
   await send("lead.convert", leadPath + "/order-options");
-  await post("lead.close", leadPath + "/close", { reason: tag, operator_user_ids });
+  await post("lead.close", leadPath + "/close", { reason: tag, operator_user_ids, expected_revision: updatedLead.revision ?? lead.revision ?? "missing" });
   await post("finance.transfer", "/transfers", { source_pool_id: f.primary, target_pool_id: pool_id, occurred_on: day,
     operator_user_ids, amount: "20", note: tag });
   const studio = { ...money, ledger_type: "STUDIO", category: "OPERATING", note: tag };

@@ -37,7 +37,7 @@ class LeadConversionUpdate(RequestModel):
 
 
 class LeadUpdate(RequestModel):
-    expected_revision: str | None = None
+    expected_revision: str = Field(min_length=1)
     customer_id: int | None = Field(default=None, gt=0)
     followup_user_id: int | None = Field(default=None, gt=0)
     next_followup_date: date | None = None
@@ -55,7 +55,7 @@ class LeadUpdate(RequestModel):
 class LeadConvert(RequestModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    expected_revision: str | None = None
+    expected_revision: str = Field(min_length=1)
     order_no: str | None = Field(default=None, max_length=32)
     confirmed_order_no: str | None = Field(default=None, min_length=1, max_length=32)
     confirmed_customer_id: int | None = Field(default=None, gt=0)
@@ -69,7 +69,7 @@ class LeadClaim(RequestModel):
 
 
 class LeadClose(RequestModel):
-    expected_revision: str | None = None
+    expected_revision: str = Field(min_length=1)
     reason: str | None = Field(default=None, max_length=500)
     extra_values: dict[str, Any] | None = None
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
@@ -88,7 +88,7 @@ class LeadOut(BaseModel):
     @property
     def revision(self) -> str:
         return write_revision(self.id, self.customer_id, self.request_type, self.budget, self.target, self.status,
-                              self.owner_id, self.converted_order_id, self.followup_user_id, self.next_followup_date,
+                              self.owner_id, self.revision_order_id or self.converted_order_id, self.followup_user_id, self.next_followup_date,
                               self.pending_conversion, self.closed_reason, self.note,
                               self.extra_values, self.operation_operators, self.last_followup_id)
 
@@ -107,6 +107,8 @@ class LeadOut(BaseModel):
     target: str | None
     status: str
     owner_id: int | None = None
+    revision_order_id: int | None = Field(default=None, exclude=True)
+    customer_disabled: bool = False
     converted_order_id: int | None = None
     converted_order_no: str | None = None
     converted_order_cancelled: bool | None = None

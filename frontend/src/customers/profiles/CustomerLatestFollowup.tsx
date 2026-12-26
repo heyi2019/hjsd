@@ -27,17 +27,18 @@ export function CustomerLatestFollowup({ customerId, onOpen }: { customerId: num
     </Space>
     {active.detailLoading ? <Spin size="small" aria-label="正在加载跟进记录" /> : active.detailError
       ? <ErrorBanner error={active.detailError} onRetry={active.loadDetail} /> : rows?.length ? rows.map(row =>
-        <FollowupRecord key={`${"lead_id" in row ? "lead" : "wechat"}-${row.id}`} row={row} onOpen={onOpen} />)
+        <FollowupRecord key={`${"lead_id" in row ? "lead" : "wechat"}-${row.id}`} row={row} customerId={customerId} onOpen={onOpen} />)
       : <Typography.Text type="secondary">暂无人工跟进记录</Typography.Text>}
     {expanded && history.detailData && (page > 1 || history.detailData.total > pageSize) &&
       <Pagination size="small" current={page} pageSize={pageSize} total={history.detailData.total} showSizeChanger={false} onChange={setPage} />}
   </section>;
 }
 
-function FollowupRecord({ row, onOpen }: { row: CustomerFollowup; onOpen: (id: number) => void }) {
+function FollowupRecord({ row, customerId, onOpen }: { customerId: number; row: CustomerFollowup; onOpen: (id: number) => void }) {
   const mobile = useH5Viewport();
   const [original, setOriginal] = useState<{ id: number } | null>(null);
-  const source = usePartyDetail(original, leadsApi.get);
+  const fetchSource = useCallback((id: number) => leadsApi.get(id, customerId), [customerId]);
+  const source = usePartyDetail(original, fetchSource);
   return <article>
         <Descriptions size="small" bordered={!mobile} column={mobile ? 1 : 2} colon={false}>
           {"source_customer_no" in row && row.source_customer_no &&
@@ -50,7 +51,8 @@ function FollowupRecord({ row, onOpen }: { row: CustomerFollowup; onOpen: (id: n
         {"lead_id" in row ? <><PermissionButton permission="lead.read" type="link" onClick={() => setOriginal(original ? null : { id: row.lead_id })}>{original ? "收起原需求" : "查看原需求"}</PermissionButton>
           {source.detailLoading && <Spin size="small" />}
           <ErrorBanner error={source.detailError} onRetry={source.loadDetail} />
-          {source.detailData && <LeadDetailFields row={source.detailData} status={lead => <StatusTag optionSet="LEAD_STATUS" status={lead.status} />} />}
+          {source.detailData && (source.detailData.customer_id !== customerId ? <Typography.Text>需求已换绑，仅显示本客户的历史跟进。</Typography.Text> :
+            <LeadDetailFields customerId={customerId} row={source.detailData} status={lead => <StatusTag optionSet="LEAD_STATUS" status={lead.status} />} />)}
         </> : <PermissionButton permission="wechat.read" type="link" onClick={() => onOpen(row.conversation_id)}>查看原会话</PermissionButton>}
   </article>;
 }

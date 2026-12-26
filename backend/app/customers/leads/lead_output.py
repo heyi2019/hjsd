@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser, PERM_LEAD_CONVERT, PERM_ORDER_READ
 from app.customers.leads.lead_schemas import LeadOperationOperatorOut, LeadOut
-from app.domain.enums import OrderStatus
+from app.domain.enums import CustomerStatus, OrderStatus
 from app.domain.foundation import AuditLog, BusinessOperationOperator
 from app.domain.trade_models.order import Order
 from app.domain.users import User
@@ -46,6 +46,7 @@ def _lead_output(
     user: CurrentUser | None = None,
     visible_orders: dict[int, tuple[str, bool]] | None = None,
     customer_display_name: str | None = None,
+    customer_disabled: bool = False,
     operation_operators: list[BusinessOperationOperator] | None = None,
     followup_names: dict[int, str] | None = None,
     creator_names: dict[str, str] | None = None,
@@ -61,6 +62,7 @@ def _lead_output(
     if customer_display_name is None:
         customer = db.get(Customer, item.customer_id) if item.customer_id is not None else None
         customer_display_name = customer.display_name if customer else ""
+        customer_disabled = bool(customer and customer.status != CustomerStatus.ACTIVE.value)
     if operation_operators is None:
         operators = list_operation_operators_bulk(
             db,
@@ -75,6 +77,9 @@ def _lead_output(
     output = LeadOut.model_validate({
         **item.__dict__,
         "last_followup_id": latest_followups.get(str(item.id)),
+        "revision_order_id": item.converted_order_id,
+        "converted_order_id": item.converted_order_id if order_no else None,
+        "customer_disabled": customer_disabled,
         "converted_order_no": order_no,
         "converted_order_cancelled": cancelled,
         "followup_user_name": followup_names.get(item.followup_user_id),
@@ -96,11 +101,9 @@ def _lead_outputs(db: Session, items: Sequence[CustomerLead], user: CurrentUser)
     employee_ids = {item.followup_user_id for item in items if item.followup_user_id}
     followup_names = dict(db.execute(select(User.id, User.display_name).where(User.id.in_(employee_ids))).all()) if employee_ids else {}
     customer_ids = {item.customer_id for item in items}
-    customer_names = dict(
-        db.execute(
-            select(Customer.id, Customer.display_name).where(Customer.id.in_(customer_ids))
-        ).all()
-    ) if customer_ids else {}
+    customers = {key: (name, status != CustomerStatus.ACTIVE.value) for key, name, status in db.execute(
+        select(Customer.id, Customer.display_name, Customer.status).where(Customer.id.in_(customer_ids))
+    )} if customer_ids else {}
     operators = list_operation_operators_bulk(
         db,
         entity_type="lead",
@@ -111,7 +114,8 @@ def _lead_outputs(db: Session, items: Sequence[CustomerLead], user: CurrentUser)
             db,
             item,
             visible_orders=visible_orders,
-            customer_display_name=customer_names.get(item.customer_id, ""),
+            customer_display_name=customers.get(item.customer_id, ("", False))[0],
+            customer_disabled=customers.get(item.customer_id, ("", False))[1],
             operation_operators=operators.get(item.lead_no, []),
             creator_names=creator_names,
             latest_followups=latest_followups,

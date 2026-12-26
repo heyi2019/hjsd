@@ -567,7 +567,7 @@ def _ci_scope(repo: Path, **overrides: str) -> dict[str, str]:
      "tests/e2e/cross/upgrade-integration.spec.ts,tests/e2e/system/visual.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
     ("frontend/src/business/profit_allocation/useProfitAllocation.ts", "false", "selected",
      "tests/e2e/business/modal-footer.spec.ts,tests/e2e/business/order-resale.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
-    ("frontend/src/settings/users/RolesPanel.tsx", "false", "selected",
+    ("frontend/src/settings/users/roles/RolesPanel.tsx", "false", "selected",
      "tests/e2e/finance/fund-actions.spec.ts,tests/e2e/business/profit-allocation-access.spec.ts,tests/e2e/settings/modal-settings.spec.ts,tests/e2e/settings/auth/role-permissions.spec.ts,tests/e2e/cross/h5-modal-select.spec.ts"),
     ("tests/e2e/support/h5-modal-select.ts", "false", "selected",
      "tests/e2e/cross/h5-modal-select.spec.ts,tests/e2e/business/modal-footer.spec.ts,tests/e2e/finance/fund-actions.spec.ts,"

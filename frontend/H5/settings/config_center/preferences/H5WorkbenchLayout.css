@@ -1,0 +1,29 @@
+/* 手机偏好页已有返回栏标题，卡片只保留实际操作。 */
+.h5-settings [data-group="PREFERENCES"] > .ant-card > .ant-card-head:not(:has(.ant-card-extra)) {
+  display: none;
+}
+.h5-settings [data-group="PREFERENCES"] .ant-card-body > p + :is(.workbench-layout-button, .ant-btn) {
+  display: inline-flex;
+  gap: var(--space-2);
+  justify-content: center;
+  align-items: center;
+  margin-top: var(--space-3);
+  width: 100%;
+  background: var(--h5-accent-soft);
+  color: var(--color-primary-text);
+  border-color: var(--h5-line);
+}
+.h5-settings .workbench-layout-button[aria-haspopup="dialog"]::after { content: attr(aria-label); }
+
+.h5-settings .business-reminder-settings .ant-form-item-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--space-1);
+}
+
+.h5-settings .business-reminder-settings .ant-form-item-label {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  text-align: start;
+}

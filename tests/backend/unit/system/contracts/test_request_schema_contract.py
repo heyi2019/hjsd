@@ -8,10 +8,9 @@ from pydantic import BaseModel, ValidationError
 
 from app.business.inventory.schemas import AccountProfileUpdate
 from app.settings.auth.schemas import LoginRequest, PasswordChange
-from app.settings.users.schemas import (
+from app.settings.users.teams.schemas import TeamCreate, TeamUpdate
+from app.settings.users.members.schemas import (
     PasswordResetRequest,
-    TeamCreate,
-    TeamUpdate,
     UserCreate,
     UserUpdate,
 )

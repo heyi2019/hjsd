@@ -1,0 +1,4 @@
+.h5-settings .order-form-fields__toolbar > .ant-typography:has(+ .ant-segmented),
+.h5-settings .order-form-fields__toolbar > .ant-segmented {
+  grid-column: 1 / -1;
+}

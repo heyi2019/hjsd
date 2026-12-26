@@ -116,7 +116,8 @@ def test_ai_configuration_requires_permission_and_never_returns_key(client, head
     from sqlalchemy import select
     from app.domain.foundation import AuditLog
     from app.domain.options import OptionSet
-    from app.settings.ai_configuration import CODE, cipher
+    from app.settings.ai_configuration.deepseek import cipher
+    from app.settings.ai_configuration.model_selection import CODE
     url = "/api/ai-configuration"
     assert client.get(url, headers=viewer_headers).status_code == 403
     assert client.put(url, headers=viewer_headers, json={"api_key": "sk-test-secret"}).status_code == 403
@@ -142,7 +143,8 @@ def test_ai_configuration_requires_permission_and_never_returns_key(client, head
 def test_ai_configuration_model_can_change_without_reentering_saved_key(client, headers, db):
     from sqlalchemy import select
     from app.domain.options import OptionSet
-    from app.settings.ai_configuration import CODE, cipher
+    from app.settings.ai_configuration.deepseek import cipher
+    from app.settings.ai_configuration.model_selection import CODE
     url = "/api/ai-configuration"
     assert client.put(url, headers=headers, json={"model": "deepseek-flash"}).status_code == 422
     assert client.put(url, headers=headers, json={"api_key": "sk-test-secret"}).status_code == 200
@@ -157,7 +159,7 @@ def test_ai_connection_test_checks_permission_key_and_provider_result(client, he
     assert client.post(url, headers=viewer_headers).status_code == 403
     assert client.post(url, headers=headers).status_code == 422
     assert client.put("/api/ai-configuration", headers=headers, json={"api_key": "sk-test-secret", "model": "deepseek-chat"}).status_code == 200
-    with patch("app.settings.ai_configuration.urlopen") as send:
+    with patch("app.settings.ai_configuration.deepseek.urlopen") as send:
         send.return_value.__enter__.return_value.status = 200
         send.return_value.__enter__.return_value.read.return_value = b'{"choices":[{"message":{"role":"assistant","content":"ok"}}]}'
         response = client.post(url, headers=headers)

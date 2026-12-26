@@ -20,8 +20,8 @@ interface TabItem {
   render: () => React.ReactElement;
 }
 
-const UsersPanel = preloadablePage(() => import("@/settings/users/UsersPanel").then(module => ({ default: module.UsersPanel })));
-const TeamsPanel = preloadablePage(() => import("@/settings/users/TeamsPanel").then(module => ({ default: module.TeamsPanel })));
+const UsersPanel = preloadablePage(() => import("@/settings/users/members/UsersPanel").then(module => ({ default: module.UsersPanel })));
+const TeamsPanel = preloadablePage(() => import("@/settings/users/teams/TeamsPanel").then(module => ({ default: module.TeamsPanel })));
 
 const organizationPath = "/settings/organization";
 const pages = [

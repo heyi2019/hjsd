@@ -6,7 +6,7 @@ from threading import Event, Thread
 from app.shared.team_scope import bind_team, current_team
 from app.core.database import get_session_factory
 from app.domain.artwork import ArtworkAsset, ArtworkConfig
-from app.settings.ai_configuration import cipher
+from app.settings.ai_configuration.deepseek import cipher
 from app.shared.ai.openai_network import NetworkUnavailable, open_model
 from app.workbench.artwork import assets, dispatch, vision
 

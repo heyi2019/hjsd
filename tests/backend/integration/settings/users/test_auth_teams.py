@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.settings.users import teams as service
+from app.settings.users.teams import writes as service
 from app.core.errors import Validation
 from app.core.tokens import hash_password
 from app.core.security import CurrentUser
@@ -422,7 +422,10 @@ def test_team_isolation_live_customer_and_export(client: TestClient, db: Session
         assert "专属客户1" in response.text and "专属客户2" not in response.text
     wrong = f"/api/customers/{second[2]}"
     assert client.get(wrong, headers=auth).status_code in (403, 404)
-    assert client.patch(wrong, headers=auth, json={"display_name": "越界"}).status_code in (403, 404)
+    revision = client.get(wrong, headers=second[1]).json()["revision"]
+    assert client.patch(wrong, headers=auth, json={
+        "display_name": "越界", "expected_revision": revision,
+    }).status_code in (403, 404)
     assert client.get(wrong, headers={**auth, "X-Team-Id": str(second[0])}).status_code == 403
     assert client.get(wrong, headers=second[1]).json()["display_name"] == "专属客户2"
 

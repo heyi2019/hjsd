@@ -1,0 +1,21 @@
+.h5-settings .version-history {
+  & .version-history__version { padding: 0; }
+  & .version-history__record-title {
+    gap: var(--space-1) var(--space-2);
+    & time { font: var(--font-caption); font-variant-numeric: tabular-nums; }
+  }
+  & .version-history__version + .version-history__version {
+    padding-inline-start: var(--space-3);
+    border-inline-start: var(--border-w) solid var(--h5-line);
+  }
+}
+:root[data-h5-period][data-dark-surface="black"] .version-history__list {
+  --h5-disclosure-open-fill: transparent;
+  --h5-disclosure-open-edge: none;
+}
+.h5-settings :is(.version-history__details, .reminder-config-tools .h5-detail-panel > ul) {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}

@@ -131,7 +131,7 @@ describe("前端变更选测", () => {
   });
 
   it("登录和用户权限变更即使混合普通页面也要全量", async () => {
-    for (const path of ["src/settings/users/UsersPanel.tsx", "H5/settings/users/Team.tsx",
+    for (const path of ["src/settings/users/members/UsersPanel.tsx", "H5/settings/users/Team.tsx",
       "H5/settings/auth/Login.tsx", "src/shared/state/session.tsx", "src/settings/roles/Role.tsx"]) {
       expect(await selected("frontend/src/finance/FinancePage.tsx,frontend/" + path)).toContain("test:full:all");
     }
@@ -173,7 +173,7 @@ describe("共享列表本地选测", () => {
     expect(command).toContain("shared/ui/ui.atoms.test.tsx");
     expect(command).toContain("business/inventory/InventoryPanel.mobile-navigation.deep.test.tsx");
     expect(command).not.toContain("business/inventory/InventoryPanel.list.test.tsx");
-    expect(command).toContain("settings/users/TeamsPanel.test.tsx");
+    expect(command).toContain("settings/users/teams/TeamsPanel.test.tsx");
     expect(command).toContain("customers/CustomersPage.test.tsx");
     expect(command.match(/finance\/FinancePage\.test\.tsx/g)).toHaveLength(1);
     expect(command.match(/shared\/ui\/ListPanelCard\.test\.tsx/g)).toHaveLength(1);

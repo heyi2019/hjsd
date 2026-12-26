@@ -1,0 +1,28 @@
+.h5-settings .business-reminder-settings .ant-form-item-label > label {
+  height: auto;
+  min-height: 24px;
+}
+
+.h5-settings .business-reminder-settings .ant-form-item + .ant-form-item {
+  margin-top: var(--space-3);
+}
+.h5-settings .business-reminder-settings .ant-space:has(> .ant-space-item > .ant-form-item .ant-input-affix-wrapper) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+}
+
+.h5-settings .reminder-config-tools > .ant-space {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  @media (min-width: 500px) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  & > .ant-space-item:has(input[hidden]), & > .ant-space-item:empty { display: none; }
+  & .ant-btn { width: 100%; }
+}
+.h5-settings .reminder-config-tools > p {
+  margin-top: var(--space-2);
+  font: var(--font-caption);
+}
+.h5-settings .reminder-config-tools .h5-detail-panel > p { margin: 0; }

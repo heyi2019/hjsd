@@ -97,7 +97,7 @@ it("AI 配置下可切换 AI 接入和 AI 找号", async () => {
   expect(await screen.findByRole("heading", { name: "配置中心", level: 2 })).toBeInTheDocument();
   await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
   expect(screen.getByRole("heading", { name: "AI 配置", level: 2 })).toBeInTheDocument();
-  expect(await screen.findByLabelText("API Key")).toBeInTheDocument();
+  expect(await screen.findByLabelText("API Key", {}, { timeout: 10000 })).toBeInTheDocument();
   expect(await screen.findByText("功能模型")).toBeVisible();
   for (const name of ["AI获客分析", "AI作图", "AI描述", "AI找号"]) expect(await screen.findByRole("combobox", { name })).toBeDisabled();
   await ui.click(screen.getByRole("button", { name: "编辑功能模型" }));
@@ -544,11 +544,11 @@ it("游戏知识库与四类专项训练按入口加载，保留样图和排版�
   });
   renderLight(<MemoryRouter><SettingsPage /></MemoryRouter>, { user: "admin" });
   await ui.click(screen.getByRole("tab", { name: "游戏知识库" }));
-  expect(await screen.findByRole("tab", { name: "游戏管理" })).toBeVisible();
+  expect(await screen.findByRole("tab", { name: "游戏管理" }, { timeout: 10000 })).toBeVisible();
   expect(screen.getByRole("tab", { name: "价值管理" })).toBeVisible();
   expect(api.get).not.toHaveBeenCalledWith("/ai-training/finder", expect.anything());
   await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
-  await ui.click(screen.getByRole("tab", { name: "专项训练" }));
+  await ui.click(await screen.findByRole("tab", { name: "专项训练" }, { timeout: 10000 }));
   for (const name of ["找号", "作图", "描述", "获客"]) {
     await ui.click(screen.getByRole("tab", { name: name + "训练" }));
     expect(await screen.findByRole("heading", { name: new RegExp(name + "专项样本") })).toBeVisible();

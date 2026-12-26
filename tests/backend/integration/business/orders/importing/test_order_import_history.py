@@ -220,7 +220,7 @@ def test_import_revert_resolves_team_scope_once_for_batch(seeded_client, seeded_
                                   files={"file": ("订单.csv", content, "text/csv")})
     assert response.status_code == 200, response.text
     owner_id = seeded_db.scalar(select(Order.owner_id).where(Order.order_no == "DG0957"))
-    from app.settings.users.teams import create_team
+    from app.settings.users.teams.writes import create_team
     team = create_team(seeded_db, name="导入组", description=None, actor="admin")
     user = CurrentUser.build(id=owner_id, username="admin", roles=["OPERATOR"], owner_scope="TEAM", team_ids=[team.id])
     reads = []

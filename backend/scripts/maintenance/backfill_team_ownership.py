@@ -9,7 +9,7 @@ from app.core.database import get_engine
 from app.domain.base import Base
 from app.domain.enums import AuditAction
 from app.domain.users import Team, User
-from app.settings.users.users import update_user
+from app.settings.users.members.writes import update_user
 from app.shared.audit import record_audit
 from app.shared.team_scope import bind_team, reset_scope
 

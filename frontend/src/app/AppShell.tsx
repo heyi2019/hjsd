@@ -10,7 +10,7 @@ import { useDayPeriod } from "../shared/hooks/useDayPeriod";
 import { Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import { matchPath, Navigate, useLocation } from "react-router-dom";
 
-const InvitationDialog = lazyPage(() => import("../settings/users/GuestInvitation").then(module => ({ default: module.InvitationDialog })));
+const InvitationDialog = lazyPage(() => import("../settings/users/teams/GuestInvitation").then(module => ({ default: module.InvitationDialog })));
 const CollectorAuthorizePage = lazyPage(() => import("../settings/auth/CollectorAuthorizePage").then(module => ({ default: module.CollectorAuthorizePage })));
 const loadSignedInShell = () => import("./SignedInShell").then(module => ({ default: module.SignedInShell }));
 const SignedInShell = lazyPage(loadSignedInShell);

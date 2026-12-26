@@ -93,7 +93,7 @@ const BANNED = [
 ];
 // 精确豁免只读动作；后续在同一文件新增裸按钮仍会被守卫提示。
 const READ_ONLY_BUTTONS = new Map([
-  ["src/settings/users/GuestInvitation.tsx", [
+  ["src/settings/users/teams/GuestInvitation.tsx", [
     '<Button disabled={action.pending} onClick={close}>关闭</Button>',
   ]],
   ["src/business/shared/order_detail/DesktopOrderDetail.tsx", [
@@ -466,9 +466,11 @@ const FORM_SCOPE_WHITELIST = new Map([
   ["src/field-definitions/panels/OrderTypeRoutesPanel.tsx", "配置管理界面本身"],
   ["src/policy/PolicyResolveModal.tsx", "政策试算弹窗，非业务数据录入"],
   ["src/policy/PolicyVersionEditorModal.tsx", "政策版本编辑，配置管理"],
-  ["src/settings/users/TeamsPanel.tsx", "团队管理，系统表单"],
-  ["src/settings/users/UsersPanel.tsx", "用户管理，系统表单"],
-  ["src/settings/users/RolesPanel.tsx", "角色与权限管理，系统表单"],
+  ["src/settings/users/teams/TeamsPanel.tsx", "团队管理，系统表单"],
+  ["src/settings/users/members/UsersPanel.tsx", "新增用户，系统表单"],
+  ["src/settings/users/members/UserEditModal.tsx", "用户账号与授权，系统表单"],
+  ["src/settings/users/members/PasswordResetModal.tsx", "账号密码重置，系统表单"],
+  ["src/settings/users/roles/RolesPanel.tsx", "角色与权限管理，系统表单"],
   ["src/customers/profiles/CustomerEditModal.tsx", "客户编辑弹窗，由 CustomerPanel.tsx 逐字拆出（原与新建弹窗共驻同一文件、搭 FieldConfigScope 顺风车）；扩展字段已通过 activeDefs（orderFormFieldsApi.list CUSTOMER）接入配置体系，基础字段维持裸 Form.Item 以直接回写已建档联系方式；FieldConfigScope/CfgItem 统一接线改造另案。类比 useOrderFormFieldsPanelController 拆分条目"],
   ["src/customers/shared/PartyMergeDialog.tsx", "客户和合作方合并确认表单，目标档案实时搜索，合并原因只记审计日志，两项均不属于档案字段"],
 ]);

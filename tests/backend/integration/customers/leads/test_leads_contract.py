@@ -422,8 +422,8 @@ def test_followup_release_on_loss_of_role_permissions(seeded_client, seeded_db, 
 @pytest.mark.parametrize("change", ["leave_team", "disable_module", "owner_leaves"])
 def test_followup_release_preserves_team_boundary_after_access_change(seeded_db, change):
     from app.domain.users import Team
-    from app.settings.users.teams import update_team
-    from app.settings.users.users import update_user
+    from app.settings.users.teams.writes import update_team
+    from app.settings.users.members.writes import update_user
     from app.shared.team_scope import bind_team
 
     first = Team(code="first", name="一组", enabled_modules=["customers"])
@@ -532,7 +532,7 @@ def test_lead_assignment_cannot_race_employee_deactivation(concurrent_customer_f
 def test_claim_rechecks_employee_scope_after_authorization(seeded_db):
     from app.customers.leads.leads_writes import claim_lead
     from app.settings.auth.session import current_for_account
-    from app.settings.users.users import update_user
+    from app.settings.users.members.writes import update_user
 
     employee, _ = lead_employee(seeded_db, "lead.read", "lead.update")
     previous = current_for_account(employee, seeded_db)

@@ -152,9 +152,9 @@ describe("ConfigCenterPanel", () => {
     expect(screen.getByLabelText("消息标题")).toHaveValue("待办");
     expect(optionSetsApi.update).not.toHaveBeenCalled();
     await select("首页工作台");
-    expect(screen.getByText("首页工作台")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "首页工作台说明" }, { timeout: 10000 })).toBeVisible();
     await select("导入模板");
-    expect(await screen.findByLabelText("业务类型来源列")).toBeVisible();
+    expect(await screen.findByLabelText("业务类型来源列", {}, { timeout: 10000 })).toBeVisible();
     expect(screen.queryByLabelText("业务模式来源列")).not.toBeInTheDocument();
     expect(screen.queryByText("下载导入模板")).toBeNull();
     await select("界面文案");

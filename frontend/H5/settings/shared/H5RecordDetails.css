@@ -1,0 +1,14 @@
+.h5-settings :is(.order-form-fields-panel, .ui-admin-table, .audit-records, .order-import-panel, .pool-settings-records, .game-settings-records, .dictionary-section) .h5-record > .h5-record__fields:not(:first-child) > div {
+  flex-wrap: wrap;
+}
+.h5-settings .order-form-fields-panel .h5-record > .h5-record__fields:not(:first-child) > [data-field-key="options"] { grid-column: 1 / -1; }
+.h5-settings .audit-records .h5-record > .h5-record__fields:not(:first-child) > [data-field-key="entity_type"] {
+  grid-column: 1 / -1;
+}
+.h5-settings .audit-records .h5-record__summary {
+  & [data-field-key="occurred_at"] dd { font-variant-numeric: tabular-nums; }
+  & [data-field-key="entity_id"] dd { overflow-wrap: anywhere; }
+  & :is([data-field-key="entity_id"], [data-field-key="actor"]) dt { flex-shrink: 0; }
+}
+.h5-settings .order-import-panel .h5-record > .h5-record__fields:not(:first-child) > [data-field-key="result"] { grid-column: 1 / -1; }
+.h5-settings .game-settings-records .h5-record > .h5-record__fields:not(:first-child) > [data-field-key="channel_regions"] { grid-column: 1 / -1; }

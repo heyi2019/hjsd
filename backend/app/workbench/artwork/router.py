@@ -8,7 +8,7 @@ from pydantic import Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.settings.ai_model_selection import resolve
+from app.settings.ai_configuration.model_selection import resolve
 from app.core.database import get_db
 from app.core.errors import Conflict, NotFound
 from app.core.schemas import RequestModel

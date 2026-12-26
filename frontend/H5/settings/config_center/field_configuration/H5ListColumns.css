@@ -1,0 +1,47 @@
+/* 列表选择与批量操作分行，不让小尺寸按钮挤在勾选项两侧。 */
+.h5-settings .list-columns-panel {
+  & > .list-columns__toolbar {
+    gap: var(--space-2) var(--space-1);
+    & > .ant-typography { margin-inline-end: var(--space-1); }
+    & > .ant-select { flex: 1 1 calc(100% - 4em); }
+    & > .ant-select + .ant-btn, & > .ant-checkbox-wrapper { flex: 1 1 42%; }
+    & > .ant-checkbox-wrapper { justify-content: center; }
+    & > .ant-btn {
+      flex: 1 1 20%;
+      min-height: var(--ui-control-height);
+      height: auto;
+      padding-inline: var(--space-1);
+      font-size: var(--fs-footnote);
+      white-space: normal;
+    }
+    & > .ant-select + .ant-btn:not(:disabled) {
+      color: var(--color-primary-text);
+      background: var(--h5-accent-soft);
+      border-color: var(--h5-line);
+      font-weight: 600;
+    }
+  }
+  & section > .list-columns__toolbar:has(> label) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    & > label {
+      display: grid;
+      grid-template-columns: min(6em, 36%) minmax(0, 1fr);
+      align-items: center;
+      gap: var(--space-2);
+      text-align: end;
+    }
+    & :is(.ant-input-number, .ant-input) { width: 100%; min-width: 0; }
+    & :is(.ant-input-number, .ant-select) { text-align: start; }
+  }
+}
+.h5-settings .list-columns-panel .ui-datatable--records .ant-table-row > .ant-table-selection-column {
+  vertical-align: middle;
+}
+.h5-settings .list-columns-panel .h5-record > .h5-record__fields:not(:first-child) > div {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}

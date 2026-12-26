@@ -27,7 +27,7 @@ const CustomerProfileSettingsPanel = preloadablePage(() => import("../config_cen
 const PoolsPanel = preloadablePage(() => import("../config_center/business_categories/fund_accounts/PoolsPanel").then(module => ({ default: module.PoolsPanel })));
 const SequencesPanel = preloadablePage(() => import("../config_center/numbering/SequencesPanel").then(module => ({ default: module.SequencesPanel })));
 const OrganizationSettingsPanel = preloadablePage(() => import("../users/OrganizationSettingsPanel").then(module => ({ default: module.OrganizationSettingsPanel })));
-const RolesPanel = preloadablePage(() => import("../users/RolesPanel").then(module => ({ default: module.RolesPanel })));
+const RolesPanel = preloadablePage(() => import("../users/roles/RolesPanel").then(module => ({ default: module.RolesPanel })));
 const AppearancePanel = preloadablePage(() => import("../../app/AppearancePanel").then(module => ({ default: module.AppearancePanel })));
 const WorkbenchPreferences = preloadablePage(() => import("../config_center/preferences/WorkbenchPreferences").then(module => ({ default: module.WorkbenchPreferences })));
 const WorkbenchSchedulePanel = preloadablePage(() => import("../config_center/preferences/WorkbenchSchedulePanel").then(module => ({ default: module.WorkbenchSchedulePanel })));

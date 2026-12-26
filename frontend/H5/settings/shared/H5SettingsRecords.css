@@ -1,0 +1,85 @@
+.h5-settings :is(.master-data-records, .settings-summary-records) .ant-table-tbody > tr > td.ant-table-cell {
+  padding: var(--space-1) !important;
+}
+
+.h5-settings :is(.master-data-records, .settings-summary-records) .h5-record {
+  position: relative;
+  padding: 0;
+}
+
+.h5-settings .master-data-records .h5-record > dl:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding-inline-end: 24px;
+}
+
+.h5-settings .master-data-records .h5-record > dl:first-child > div:last-child {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+}
+
+.h5-settings .master-data-records [data-field-key="sort_order"] dd {
+  padding-inline: var(--space-1-half);
+  border-radius: var(--radius-2xs);
+  background: var(--h5-accent-soft);
+  color: var(--color-primary-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.h5-settings :is(.master-data-records, .settings-summary-records) .h5-record__toggle {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 48px;
+  justify-items: end;
+  padding-inline-end: 14px;
+}
+
+.h5-settings :is(.master-data-records, .settings-summary-records) .h5-record__toggle + dl {
+  padding-bottom: var(--space-2);
+}
+
+.h5-settings .settings-summary-records .h5-record > dl:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 2px var(--space-2);
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: var(--space-1) 36px var(--space-1) 0;
+}
+
+.h5-settings :is(.master-data-records, .settings-summary-records) .h5-record.h5-record--secondary-actions > dl:first-child {
+  padding-inline-end: 0;
+}
+
+.h5-settings .settings-summary-records dl:first-child > div:first-child {
+  flex-basis: 100%;
+}
+
+.h5-settings .settings-summary-records dl:first-child > div:not(:first-child) {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  max-width: 100%;
+  font: var(--font-caption-2);
+}
+
+.h5-settings .settings-summary-records .h5-record__toggle {
+  inset: 0 0 auto auto;
+  width: 36px;
+  height: 52px;
+  justify-items: center;
+  padding-inline-end: 0;
+}
+
+.h5-settings .order-form-fields-panel .h5-record--secondary-actions [data-field-key="section"] dt {
+  flex: none;
+  white-space: nowrap;
+}

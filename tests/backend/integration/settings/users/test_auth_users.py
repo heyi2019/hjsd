@@ -12,7 +12,7 @@ from datetime import date
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import select
-from app.settings.users import users as service
+from app.settings.users.members import writes as service
 from app.core.errors import Validation
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
@@ -973,7 +973,7 @@ def test_handover_rechecks_recipient_before_moving_orders(seeded_db):
     from sqlalchemy import update
     from app.core.errors import Validation
     from app.domain.users import User
-    from app.settings.users.users import update_user
+    from app.settings.users.members.writes import update_user
 
     cached = seeded_db.get(User, 3)
     assert cached.is_active

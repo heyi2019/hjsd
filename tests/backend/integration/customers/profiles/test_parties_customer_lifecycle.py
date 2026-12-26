@@ -342,7 +342,7 @@ class TestListAndGetCustomers:
         with pytest.raises(NotFound):
             get_customer(seeded_db, other.id, _scoped_user())
         mine = _customer(seeded_db, "团队客户", owner_id=9)
-        from app.settings.users.teams import create_team
+        from app.settings.users.teams.writes import create_team
         team = create_team(seeded_db, name="客户组", description=None, actor="admin")
         team_user = CurrentUser.build(id=9, username="operator", roles=["OPERATOR"], owner_scope="TEAM",
                                       team_ids=frozenset({team.id}), pool_ids=frozenset({1}))
@@ -597,7 +597,7 @@ class TestListAndGetCustomers:
         assert no_orders["orders"] == []
         assert no_orders["overview"]["cumulative_profit"] == 0
         member = seeded_db.get(User, 6)
-        from app.settings.users.teams import create_team
+        from app.settings.users.teams.writes import create_team
         team = create_team(seeded_db, name="客户组", description=None, actor="admin")
         team_user = CurrentUser.build(id=9, username="operator", roles=["OPERATOR"], owner_scope="TEAM",
                                       team_ids=frozenset({team.id}), pool_ids=frozenset({1}))

@@ -27,8 +27,8 @@ from app.settings.field_definitions.router import router as foundation_router
 from app.business.inventory_ledger.inventory_ledger_router import router as stocks_router
 from app.settings.audit.router import router as audit_router
 from app.business.profit_allocation.router import router as profit_allocation_router
-from app.settings.artwork_configuration import router as artwork_settings_router
-from app.settings.openai_network import assistant_router as openai_assistant_router
+from app.settings.ai_configuration.artwork import router as artwork_settings_router
+from app.settings.ai_configuration.openai_network import assistant_router as openai_assistant_router
 from app.workbench.artwork.executor_router import router as artwork_executor_router
 from app.workbench.artwork.skin_values import router as artwork_values_router
 from app.workbench.artwork.router import router as artwork_router
@@ -45,12 +45,12 @@ from app.settings.auth.router import router as auth_router
 from app.settings.auth.guest import router as guest_router
 from app.settings.auth.collector_settings import router as collector_settings_router
 from app.settings.auth.collector_handoff import router as collector_handoff_router
-from app.settings.users.router import router as users_router
-from app.settings.users.roles_router import router as roles_router
-from app.settings.users.teams_router import router as teams_router
+from app.settings.users.members.router import router as users_router
+from app.settings.users.roles.router import router as roles_router
+from app.settings.users.teams.router import router as teams_router
 from app.settings.attachments.router import router as attachments_router
 from app.settings.options.dictionary_router import router as dictionary_router
-from app.settings.ai_configuration import router as ai_configuration_router
+from app.settings.ai_configuration.deepseek import router as ai_configuration_router
 from app.settings.ai_training.router import router as ai_training_router
 from app.workbench.ai_finder.website_configuration import router as ai_search_configuration_router
 from app.settings.options.query_router import router as options_query_router

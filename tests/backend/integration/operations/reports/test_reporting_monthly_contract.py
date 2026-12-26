@@ -470,7 +470,7 @@ def test_period_net_profit_excludes_deposits_and_transfers_and_uses_sale_month(s
     from app.domain.trade_models.cashflow import Cashflow
     from app.domain.parties import Customer, CustomerLead
     from app.domain.users import User
-    from app.settings.users.teams import create_team
+    from app.settings.users.teams.writes import create_team
 
     order = _order(seeded_db)
     post_event(seeded_db, order.id, pool_id=1, event_type='BUY', amount='100', occurred_on=EARLY, actor='pytest')

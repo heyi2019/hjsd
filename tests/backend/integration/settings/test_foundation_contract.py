@@ -277,7 +277,7 @@ class TestFoundationApi:
     def test_sequences_endpoint_resolves_master_data_descriptions(self, seeded_client, seeded_db, headers):
         from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
         from app.domain.foundation import DocumentSequence
-        from app.settings.users.teams import create_team
+        from app.settings.users.teams.writes import create_team
 
         created = seeded_client.post(
             "/api/option-sets", json={"code": "MY_SOURCE", "label": "自定义来源"}, headers=headers,

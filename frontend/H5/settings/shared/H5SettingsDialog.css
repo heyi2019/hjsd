@@ -1,0 +1,9 @@
+:root[data-h5-period][data-dark-surface="black"] .settings-compact-dialog {
+  & .ant-modal-header { background: var(--tech-panel-light), var(--tech-panel); }
+  & .ant-modal-close:not(:disabled) { color: var(--tech-cyan); }
+  & .ant-modal-footer .ant-btn-primary:not(.ant-btn-dangerous, :disabled, .ant-btn-disabled, .ant-btn-loading) {
+    --accent-grad: var(--tech-control-fill);
+    --on-accent: var(--tech-cyan);
+    border-color: var(--tech-edge);
+  }
+}

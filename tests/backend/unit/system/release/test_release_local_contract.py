@@ -2155,7 +2155,7 @@ def test_settings_permissions_still_require_full_browser_gates():
     import runpy
     release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
     menu = 'frontend/H5/shared/ui/H5Menu.tsx'
-    for path in ['frontend/src/settings/users/RolesPanel.tsx', 'backend/app/settings/auth/session.py']:
+    for path in ['frontend/src/settings/users/roles/RolesPanel.tsx', 'backend/app/settings/auth/session.py']:
         assert release['classify_test_paths']('b' * 40, None, [menu, path], browser_only=True)['mode'] == 'full'
 
 

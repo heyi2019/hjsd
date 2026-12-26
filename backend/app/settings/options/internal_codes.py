@@ -1,6 +1,6 @@
 """只允许从专用接口访问的系统设置，通用字典列表、读写和创建均须隔离。"""
-from app.settings.ai_configuration import CODE as AI_CONFIGURATION_CODE
-from app.settings.ai_model_selection import SELECTION_CODE
+from app.settings.ai_configuration.model_selection import CODE as AI_CONFIGURATION_CODE
+from app.settings.ai_configuration.model_selection import SELECTION_CODE
 from app.shared.options.fixed_option_codes import (
     AI_FINDER_INTERNAL_CODES,
     AI_SEARCH_WEBSITE_CODE,

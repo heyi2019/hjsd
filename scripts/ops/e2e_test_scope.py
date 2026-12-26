@@ -79,7 +79,7 @@ MODAL_SOURCES = (
 FUND_ACTIONS_SOURCES = (
     "frontend/src/finance/", "frontend/H5/finance/", "backend/app/finance/",
     "frontend/src/workbench/quick-access/QuickAccess.tsx", "frontend/src/workbench/preferences/workbenchLayout.ts",
-    "frontend/src/settings/users/RolesPanel", "backend/app/settings/users/roles_router.py",
+    "frontend/src/settings/users/roles/", "backend/app/settings/users/roles/",
 )
 PROFIT_ACCESS_SPEC = "tests/e2e/business/profit-allocation-access.spec.ts"
 ORDER_RESALE_SOURCES = (
@@ -90,7 +90,7 @@ ORDER_RESALE_SOURCES = (
     "backend/app/business/orders/event_processing/events.py",
 )
 ORDER_ACCESS_SOURCES = (
-    "frontend/src/settings/users/RolesPanel", "backend/app/settings/users/roles_router.py",
+    "frontend/src/settings/users/roles/", "backend/app/settings/users/roles/",
     "frontend/src/business/orders/useOrdersPageController.tsx",
     "frontend/src/business/inventory/InventoryPanel/InventoryRowActions.tsx",
 )

@@ -144,7 +144,7 @@ def _pool1_user(seeded_db) -> CurrentUser:
     )
 
 def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seeded_client, headers):
-    from app.settings.users.teams import create_team
+    from app.settings.users.teams.writes import create_team
     orders = []
     for trade_day in (EARLY, D, D):
         order = _order(seeded_db, trade_date=trade_day)

@@ -96,7 +96,7 @@ def test_generation_review_versions_and_learning(client, db, picture, headers, m
     response = client.put("/api/artwork-settings/configuration", json=config, headers=headers)
     assert response.status_code == 200 and "private-test" not in response.text
     from app.customers.wechat.analysis.ai_common import analysis_settings
-    from app.settings.ai_model_selection import resolve
+    from app.settings.ai_configuration.model_selection import resolve
 
     assert client.put("/api/ai-configuration", headers=headers,
                       json={"model": "deepseek-flash", "api_key": "deep-test"}).status_code == 200

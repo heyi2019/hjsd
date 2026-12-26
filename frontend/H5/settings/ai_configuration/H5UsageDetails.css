@@ -1,0 +1,5 @@
+.h5-settings .wechat-ai-usage-details > div + div {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: var(--border-w) solid var(--h5-line);
+}

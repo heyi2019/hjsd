@@ -1,0 +1,16 @@
+/* 账户编码、时间和含待核对提示的费用需要足够宽度。 */
+.h5-settings .import-preview .h5-record > dl:not(:first-child) > :is([data-field-key="pool_code"], [data-field-key="date"]) {
+  grid-column: 1 / -1;
+}
+@media (max-width: 480px) {
+  .h5-settings .wechat-ai-usage .h5-record > dl:first-child {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 375px) {
+  .h5-settings .wechat-ai-usage .h5-record > dl:not(:first-child),
+  .h5-settings .import-preview .h5-record > dl:first-child:has([data-field-key="date"]) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-1);
+  }
+}

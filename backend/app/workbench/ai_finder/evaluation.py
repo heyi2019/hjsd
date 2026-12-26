@@ -15,7 +15,7 @@ from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import CurrentUser, PERM_AI_SETTINGS
 from app.domain.options import OptionSet
 from app.shared.ai.ai_usage import finder_usage
-from app.settings.ai_model_selection import CODE as AI_CONFIG_CODE, DEEPSEEK, resolve
+from app.settings.ai_configuration.model_selection import CODE as AI_CONFIG_CODE, DEEPSEEK, resolve
 from app.settings.auth.session import require_permissions
 from app.workbench.ai_finder import glossary, requirements, samples
 from app.workbench.ai_finder.schemas import FinderFilters

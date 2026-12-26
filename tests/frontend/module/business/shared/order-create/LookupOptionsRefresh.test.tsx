@@ -22,8 +22,8 @@ import type { Account } from "@/shared/api/types/accounts";
 import type { EmployeeOption } from "@/shared/api/types/org";
 import { clearOptionSetsCache, loadOptionSets, useOptionSet, useOptionSetResource } from "@/shared/lib/optionSets";
 import { useOrderFormConfig, useOrderFormSectionLabels } from "@/shared/forms/configurable-field/context";
-import { UsersPanel } from "@/settings/users/UsersPanel";
-import { TeamsPanel } from "@/settings/users/TeamsPanel";
+import { UsersPanel } from "@/settings/users/members/UsersPanel";
+import { TeamsPanel } from "@/settings/users/teams/TeamsPanel";
 
 const original: EmployeeOption = { id: 1, username: "admin", display_name: "管理员", is_active: true };
 const added: EmployeeOption = { id: 2, username: "new-user", display_name: "新员工", is_active: true };

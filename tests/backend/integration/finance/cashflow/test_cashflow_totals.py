@@ -38,7 +38,7 @@ TODAY = date(2026, 10, 4)
 
 
 def test_team_cashflow_empty_and_out_of_range_keep_totals(seeded_db, seeded_client, headers):
-    from app.settings.users.teams import create_team
+    from app.settings.users.teams.writes import create_team
     from app.finance.cashflow.writes.create import create_cashflow
     from app.shared.team_scope import bind_team
 

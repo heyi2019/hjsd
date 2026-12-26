@@ -11,7 +11,7 @@ from app.core.security import CurrentUser
 from app.core.time import now_second
 from app.domain.artwork import ArtworkAsset, ArtworkConfig, ArtworkDevice, ArtworkJob
 from app.domain.foundation import GameTypeOption
-from app.settings.ai_model_selection import resolve
+from app.settings.ai_configuration.model_selection import resolve
 from app.shared.audit import record_audit
 from app.workbench.artwork.description_training import KIND as DESCRIPTION_SAMPLE, apply_training
 from app.workbench.artwork.listing_sections import grouped_listing, with_details

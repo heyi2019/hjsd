@@ -142,7 +142,7 @@ for (const width of [1440, 390]) {
       const source = tag + "渠道";
       const game = tag + "游戏";
       const old = await call("/counterparties", { type: "PEER", display_name: name, source: "E2E" });
-      await call(`/counterparties/${old.id}/status?active=false`, undefined, "PATCH");
+      await call(`/counterparties/${old.id}/status?active=false`, { expected_revision: old.revision }, "PATCH");
       await call("/option-sets/SUPPLIER_SOURCE/items", { label: source });
       await call("/game-types", { name: game, channel_regions: [{ label: "测试区" }] });
       await page.goto("/");
@@ -465,6 +465,57 @@ for (const width of [1440, 390]) {
   });
 
   for (const kind of ["客户", "合作方"]) {
+    test(`${kind}建档回执丢失重试和拉黑只读恢复 ${width}`, async ({ page, request }, info) => {
+      await page.setViewportSize({ width, height: 844 });
+      const { call, tag, mobile, go } = workflow(page, request, info);
+      const customer = kind === "客户";
+      const path = customer ? "/customers" : "/counterparties";
+      const name = tag + "建档" + kind;
+      const attempts: { key: string; id: number }[] = [];
+      await page.route("**/api" + path, async route => {
+        if (route.request().method() !== "POST") return route.continue();
+        const response = await route.fetch();
+        if (response.status() !== 201) return route.fulfill({ response });
+        const result = await response.json();
+        attempts.push({ key: route.request().headers()["idempotency-key"], id: (customer ? result.customer : result).id });
+        if (attempts.length === 1) return route.abort("failed");
+        await route.fulfill({ response });
+      });
+      await go(customer ? "customers" : "customers?tab=counterparties");
+      await page.getByRole("button", { name: /新建/ }).click();
+      const modal = page.getByRole("dialog", { name: "新建" + kind });
+      await modal.getByLabel(customer ? "名字" : "名称", { exact: true }).fill(name);
+      const submit = modal.getByRole("button", { name: /建\s*档/ });
+      await submit.click();
+      await expect(modal).toContainText("提交结果待确认");
+      await submit.click();
+      await expect(modal).toBeHidden();
+      expect(attempts[0].key).toBeTruthy();
+      expect(attempts).toEqual([attempts[0], attempts[0]]);
+      const endpoint = path + "/" + attempts[0].id;
+      for (const block of [true, false]) {
+        const current = await call(endpoint);
+        let controls = page.locator("tr").filter({ hasText: name }).first();
+        if (mobile) {
+          await page.locator(".h5-party-row").filter({ hasText: name }).click();
+          await page.getByRole("button", { name: "操作", exact: true }).click();
+          controls = page.getByRole("menu");
+        } else if (customer) {
+          await controls.getByRole("button", { name: "更多客户操作" }).click();
+          controls = page.locator(".ant-popover:visible");
+        }
+        const role = mobile ? "menuitem" : "button";
+        if (!block) await expect(controls.getByRole(role, { name: /合\s*并/ })).toBeDisabled();
+        await controls.getByRole(role, { name: block ? /拉\s*黑/ : "解除拉黑" }).click();
+        const response = page.waitForResponse(r => new URL(r.url()).pathname === "/api" + endpoint + "/status");
+        await page.getByRole("button", { name: block ? "确认拉黑" : "确认解除拉黑" }).click();
+        const saved = await response;
+        expect(saved.status(), await saved.text()).toBe(200);
+        expect(saved.request().postDataJSON().expected_revision).toBe(current.revision);
+        expect((await call(endpoint)).status).toBe(block ? "DISABLED" : "ACTIVE");
+      }
+    });
+
     test(`${kind}连续编辑只更新第二份档案并回读联系方式与备注 ${width}`, async ({ page, request }, info) => {
       await page.setViewportSize({ width, height: 844 });
       const { call, tag, mobile, go } = workflow(page, request, info);

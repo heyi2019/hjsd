@@ -1,3 +1,4 @@
+import { usePartyCreateKey } from "@/shared/forms/party-input/usePartyCreateKey";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { PartyContactFields } from "../shared/PartyContactFields";
 import { partyContactsFromForm, partyContactInitialValues } from "../shared/partyContacts";
@@ -70,18 +71,20 @@ export function CounterpartyFormModals({
     return collectExtras(nestedValues, fieldDefs, { includeEmpty });
   };
 
+  const createKey = usePartyCreateKey();
   const submit = async (values: Record<string, unknown>) => {
     if (!fieldConfigReady) return;
     const token = session.current();
     await write.run(async () => {
-      await counterpartiesApi.create({
+      const payload = {
         display_name: values.display_name as string,
         type: values.type as string,
         ...partyContactsFromForm(values),
         source: (values.source as string) || null,
         note: (values.note as string) || null,
         extra_values: collectCounterpartyExtras(values),
-      });
+      };
+      await counterpartiesApi.create(payload, createKey(token, payload));
       if (!session.isCurrent(token)) return;
       appMessage.success("合作方已建档");
       onCloseCreate();

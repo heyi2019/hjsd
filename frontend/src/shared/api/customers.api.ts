@@ -35,10 +35,10 @@ export const customersApi = {
     api.get<CustomerSummary>("/customers/summary", { params, paramsSerializer: { indexes: null } }).then((r) => r.data),
   /** 返回一个后端分页窗口，默认只请求当前列表页。 */
   page: (params?: CustomerListParams) => customerPage(params),
-  create: (payload: Partial<Customer>) =>
+  create: (payload: Partial<Customer>, key: string) =>
     api.post<{ customer: Customer; duplicate_candidates: DuplicateCandidate[] }>(
       "/customers",
-      payload,
+      payload, { headers: { "Idempotency-Key": key } },
     ).then((r) => r.data),
   detail: (id: number) => api.get<CustomerDetail>(`/customers/${id}/detail`).then((r) => r.data),
   patch: (id: number, payload: Partial<Customer> & { expected_revision?: string }) =>
@@ -67,14 +67,14 @@ export const counterpartiesApi = {
       params: { today_date: today(), limit: 10, offset: 0, ...params },
       paramsSerializer: { indexes: null },
     }).then((r) => r.data),
-  create: (payload: Partial<Counterparty>) =>
-    api.post<Counterparty>("/counterparties", payload).then((r) => r.data),
+  create: (payload: Partial<Counterparty>, key: string) =>
+    api.post<Counterparty>("/counterparties", payload, { headers: { "Idempotency-Key": key } }).then((r) => r.data),
   getByNumber: (number: string) => api.get<Counterparty>(`/counterparties/by-number/${encodeURIComponent(number)}`).then(r => r.data),
   get: (id: number, fresh = false) => api.get<Counterparty>(`/counterparties/${id}`, fresh ? { refreshCache: true } as CacheAwareRequestConfig : undefined).then((r) => r.data),
   patch: (id: number, payload: Partial<Counterparty> & { expected_revision?: string }) =>
     api.patch<Counterparty>(`/counterparties/${id}`, payload).then((r) => r.data),
-  setStatus: (id: number, active: boolean) =>
-    api.patch<Counterparty>(`/counterparties/${id}/status`, null, { params: { active } }).then((r) => r.data),
+  setStatus: (id: number, active: boolean, revision: string) =>
+    api.patch<Counterparty>(`/counterparties/${id}/status`, { expected_revision: revision }, { params: { active } }).then((r) => r.data),
   merge: (id: number, targetId: number, reason: string, versions: MergeRevisions) =>
     api.post<Counterparty>(`/counterparties/${id}/merge`, { target_counterparty_id: targetId, reason, ...versions }).then((r) => r.data, recheckConflict),
 };

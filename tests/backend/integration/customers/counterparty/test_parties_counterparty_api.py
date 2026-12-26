@@ -334,7 +334,8 @@ class TestPartiesApi:
         customer = _customer(seeded_db, "阿甲")
         response = seeded_client.patch(
             f"{CUSTOMERS}/{customer.id}",
-            json={"display_name": "阿甲2", "note": "回头客"},
+            json={"expected_revision": seeded_client.get(f"{CUSTOMERS}/{customer.id}", headers=headers).json()["revision"],
+                  "display_name": "阿甲2", "note": "回头客"},
             headers=headers,
         )
         assert response.status_code == 200, response.text
@@ -390,7 +391,8 @@ class TestPartiesApi:
         seeded_db.add(relation)
         seeded_db.flush()
         response = seeded_client.patch(
-            f"{COUNTERPARTIES}/{peer.id}", json={"display_name": "同行A2", "note": "长期合作", "type": "SUPPLIER", "phone": None}, headers=headers
+            f"{COUNTERPARTIES}/{peer.id}", json={"expected_revision": seeded_client.get(f"{COUNTERPARTIES}/{peer.id}", headers=headers).json()["revision"],
+            "display_name": "同行A2", "note": "长期合作", "type": "SUPPLIER", "phone": None}, headers=headers
         )
         assert response.status_code == 200, response.text
         assert response.json()["display_name"] == "同行A2"
@@ -457,7 +459,8 @@ class TestCounterpartyMerge:
         assert merge(source).status_code in (400, 422)
         assert merge(other).status_code in (400, 422)
         assert merge(target, "  ").status_code == 422
-        disabled = seeded_client.patch(f"{COUNTERPARTIES}/{target.id}/status?active=false", headers=headers)
+        disabled = seeded_client.patch(f"{COUNTERPARTIES}/{target.id}/status?active=false", headers=headers,
+                                       json={"expected_revision": seeded_client.get(f"{COUNTERPARTIES}/{target.id}", headers=headers).json()["revision"]})
         assert disabled.json()["status"] == "DISABLED"
         assert merge(target).status_code in (400, 422)
         seeded_db.refresh(source)

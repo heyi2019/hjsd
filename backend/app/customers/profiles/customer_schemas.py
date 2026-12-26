@@ -27,7 +27,7 @@ class CustomerCreate(RequestModel):
 
 
 class CustomerUpdate(RequestModel):
-    expected_revision: str | None = None
+    expected_revision: str = Field(min_length=1, max_length=64)
     model_config = ConfigDict(str_strip_whitespace=True)
 
     display_name: str | None = Field(default=None, min_length=1, max_length=128)

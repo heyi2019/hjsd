@@ -161,7 +161,8 @@ def test_customer_extra_fields_can_be_edited_via_api(seeded_client, seeded_db, h
     _add_field(seeded_db, "remark")
     customer = create_customer(seeded_db, display_name="字段编辑客户", actor="pytest", extra_values={"remark": "旧值"})
     saved = seeded_client.patch(f"/api/customers/{customer.id}", headers=headers,
-                                json={"extra_values": {"remark": "新值"}})
+                                json={"extra_values": {"remark": "新值"}, "expected_revision": seeded_client.get(
+                                    f"/api/customers/{customer.id}", headers=headers).json()["revision"]})
     assert saved.status_code == 200, saved.text
     assert saved.json()["extra_values"]["remark"] == "新值"
 

@@ -650,7 +650,7 @@ describe("CustomersPage：客户档案", () => {
     await user.click(screen.getByRole("button", { name: "建档" }));
     await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledWith(expect.objectContaining({
       extra_values: { new_custom_field: "更新后的字段值" },
-    })));
+    }), expect.any(String)));
     await user.click(screen.getByRole("tab", { name: "客户档案" }));
     await user.click(screen.getByRole("button", { name: /新建客户$/ }));
     expect(await screen.findByLabelText("客户新字段")).toBeInTheDocument();

@@ -102,6 +102,8 @@ def update_customer(
     **fields: Any,
 ) -> Customer:
     customer = get_customer(session, customer_id, user, for_update=True)
+    if customer.status == CustomerStatus.DISABLED.value:
+        raise Validation("已拉黑客户只读，请先解除拉黑")
     if customer.status == CustomerStatus.MERGED.value:
         raise Conflict(
             "已合并客户不可修改",
@@ -215,6 +217,8 @@ def set_customer_status(
             details={"customer_no": customer.customer_no, "status": customer.status},
         )
     extras = _normalize_extra_values(extra_values)
+    if customer.status == CustomerStatus.DISABLED.value and extras:
+        raise Validation("解除拉黑时不可同时修改客户资料")
     if extras:
         _validate_required_extras(
             session, EntityType.CUSTOMER.value, extras, partial=True

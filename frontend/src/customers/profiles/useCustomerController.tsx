@@ -1,3 +1,5 @@
+import { useRequestSession } from "@/shared/hooks/useLatestRequest";
+import { usePartyCreateKey } from "@/shared/forms/party-input/usePartyCreateKey";
 import { partyContactsFromForm } from "../shared/partyContacts";
 import { Form } from "antd";
 import { useSession } from "../../shared/state/session";
@@ -43,17 +45,22 @@ export function useCustomerController({ active = true, focusId, load, onStatusCh
   const { can } = useSession();
 
   const activeDefs = fieldDefs.filter((def) => def.is_active);
+  const createKey = usePartyCreateKey();
+  const session = useRequestSession(createOpen ? "new" : editTarget?.id);
   const submitCreate = async (values: Record<string, unknown>) => {
     if (!fieldConfigResource.ready) return;
     await write.run(async () => {
       const extraValues = collectExtras(values, activeDefs);
-      const result = await customersApi.create({
+      const token = session.current();
+      const payload = {
         display_name: values.display_name as string,
         ...partyContactsFromForm(values),
         source: (values.source as string) || null,
         note: (values.note as string) || null,
         extra_values: Object.keys(extraValues).length > 0 ? extraValues : undefined,
-      });
+      };
+      const result = await customersApi.create(payload, createKey(token, payload));
+      if (!session.isCurrent(token)) return;
       if (result.duplicate_candidates.length > 0) {
         appMessage.warning(`已建档，检测到 ${result.duplicate_candidates.length} 条重复候选（未拦截）`);
       } else {
@@ -69,6 +76,7 @@ export function useCustomerController({ active = true, focusId, load, onStatusCh
     if (!editTarget || !fieldConfigResource.ready) return;
     await write.run(async () => {
       const extraValues = collectExtras(values, activeDefs, { includeEmpty: true });
+      const token = session.current();
       await customersApi.patch(editTarget.id, {
         expected_revision: editTarget.revision,
         display_name: values.display_name as string,
@@ -76,6 +84,7 @@ export function useCustomerController({ active = true, focusId, load, onStatusCh
         source: (values.source as string) || null,
         extra_values: extraValues,
       });
+      if (!session.isCurrent(token)) return;
       appMessage.success("客户已更新");
       setEditTarget(null);
       editForm.resetFields();

@@ -66,7 +66,8 @@ function CounterpartyPanelContent({ active = true, focusId, counterpartyNo, crea
 
   const { arrange: arrangeColumns } = useListViewColumns("COUNTERPARTY");
   const changeStatus = async (row: Counterparty) => {
-    await counterpartiesApi.setStatus(row.id, row.status !== "ACTIVE");
+    if (!row.revision) throw new Error("合作方版本缺失，请刷新后重试");
+    await counterpartiesApi.setStatus(row.id, row.status !== "ACTIVE", row.revision);
     appMessage.success(row.status === "ACTIVE" ? "合作方已拉黑，历史关系保留" : "合作方已解除拉黑");
     await load();
     returnToList();
@@ -111,7 +112,7 @@ function CounterpartyPanelContent({ active = true, focusId, counterpartyNo, crea
               onClick={() => setEditTarget(row)}>
               编辑
             </PermissionButton>
-            <PermissionButton permission="counterparty.merge" size="small" onClick={() => setMergeSource(row)}>
+            <PermissionButton permission="counterparty.merge" size="small" disabled={row.status !== "ACTIVE"} onClick={() => setMergeSource(row)}>
               合并
             </PermissionButton>
             <ConfirmButton dialog

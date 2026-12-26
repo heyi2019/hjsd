@@ -28,6 +28,8 @@ def merge_counterparties(
     if expected_revisions is not None:
         for item, expected, label in zip((source, target), expected_revisions, ("来源合作方资料", "目标合作方资料"), strict=True):
             check_revision(expected, CounterpartyOut.model_validate(to_counterparty_out(item)).revision, label)
+    if source.status == CounterpartyStatus.DISABLED.value:
+        raise Validation("已拉黑合作方不可合并，请先解除拉黑", code=ErrorCode.MERGE_TARGET_INVALID)
     if source.status == CounterpartyStatus.MERGED.value:
         raise Validation("来源合作方已合并", code=ErrorCode.MERGE_TARGET_INVALID)
     if target.status != CounterpartyStatus.ACTIVE.value:

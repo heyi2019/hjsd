@@ -129,7 +129,7 @@ describe("CustomersPage：客户档案", () => {
     await user.click(within(dialog).getByLabelText("合作方来源"));
     await user.click(await screen.findByText("朋友介绍", { selector: ".ant-select-item-option-content" }));
     await user.click(within(dialog).getByRole("button", { name: "建档" }));
-    await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledWith(expect.objectContaining({ source: "REF", phone: "13800000006" })));
+    await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledWith(expect.objectContaining({ source: "REF", phone: "13800000006" }), expect.any(String)));
   });
 
   it("合作方来源在详情显示名称并可修改", async () => {
@@ -188,7 +188,7 @@ describe("CustomersPage：客户档案", () => {
   it("合作方末页拉黑后回到仍有数据的页", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     let changed = false;
-    const last = { ...counterparties[0], id: 12, counterparty_no: "CP-LAST" };
+    const last = { ...counterparties[0], id: 12, revision: "last-revision", counterparty_no: "CP-LAST" };
     vi.mocked(counterpartiesApi.page).mockImplementation(async (params) => {
       const offset = params?.offset ?? 0;
       return pageResponse(offset ? (changed ? [] : [last]) : [counterparties[0]], { total: changed ? 10 : 11, offset, limit: 10 });
@@ -202,6 +202,7 @@ describe("CustomersPage：客户档案", () => {
     await user.click(within(row).getByRole("button", { name: /拉\s*黑/ }));
     await user.click(await screen.findByRole("button", { name: /确\s*定|确\s*认/ }));
     await waitFor(() => expect(counterpartiesApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 })));
+    expect(counterpartiesApi.setStatus).toHaveBeenCalledWith(12, false, "last-revision");
     expect(await screen.findByText("CP-0001")).toBeVisible();
   });
 
@@ -316,7 +317,7 @@ describe("CustomersPage：客户档案", () => {
     const dialog = await screen.findByRole("dialog", { name: "新建合作方" });
     await user.type(within(dialog).getByLabelText("名称"), "测试平台");
     await user.click(within(dialog).getByRole("button", { name: "建档" }));
-    await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledWith(expect.objectContaining({ type: "PLATFORM" })));
+    await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledWith(expect.objectContaining({ type: "PLATFORM" }), expect.any(String)));
   });
 
   it("打开合作方建档不重复加载字段配置", async () => {
@@ -366,7 +367,7 @@ describe("CustomersPage：客户档案", () => {
     await user.click(screen.getByRole("button", { name: "建档" }));
     await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledWith(expect.objectContaining({
       extra_values: { new_custom_field: "保留字段值" },
-    })));
+    }), expect.any(String)));
   });
 
   it("合作方详情按配置显示扩展选项名称并保留未知值", async () => {

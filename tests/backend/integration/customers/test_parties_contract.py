@@ -48,7 +48,7 @@ def test_customer_http_create_list_update_and_disable(seeded_client, headers):
     assert listing.status_code == 200
     assert any(item["id"] == customer_id and item["display_name"] == "接口闭环客户" for item in listing.json()["items"])
 
-    changed = seeded_client.patch(f"{CUSTOMERS}/{customer_id}", headers=headers, json={"display_name": "接口闭环客户_改"})
+    changed = seeded_client.patch(f"{CUSTOMERS}/{customer_id}", headers=headers, json={"display_name": "接口闭环客户_改", "expected_revision": customer["revision"]})
     assert changed.status_code == 200, changed.text
     assert changed.json()["display_name"] == "接口闭环客户_改"
     reread = seeded_client.get(f"{CUSTOMERS}/{customer_id}", headers=headers)
@@ -270,7 +270,8 @@ def test_merge_requires_both_reviewed_profiles(seeded_client, seeded_db, headers
         missing = {k: v for k, v in original.items() if k != key}
         assert seeded_client.post(url, headers=headers, json=missing).status_code == 422
     changed = seeded_client.patch(f"{path}/{source.id if change_source else target.id}", headers=headers,
-                                  json={"display_name": "变更姓名", "phone": "13800000008"})
+                                  json={"display_name": "变更姓名", "phone": "13800000008",
+                                        "expected_revision": original["expected_source_revision" if change_source else "expected_target_revision"]})
     assert changed.status_code == 200, changed.text
     stale = seeded_client.post(url, headers=headers, json=original)
     assert stale.status_code == 409 and stale.json()["code"] == "VERSION_CONFLICT", stale.text
@@ -278,3 +279,41 @@ def test_merge_requires_both_reviewed_profiles(seeded_client, seeded_db, headers
     fresh = merge_payload(source.id, target.id, "重新核对", counterparty=counterparty)
     result = seeded_client.post(url, headers=headers, json=fresh)
     assert result.status_code == 200 and result.json()["id"] == target.id, result.text
+
+
+
+@pytest.mark.parametrize("partner", [False, True])
+def test_disabled_party_blocks_edit_and_merge_until_restored(seeded_client, headers, partner):
+    path = COUNTERPARTIES if partner else CUSTOMERS
+
+    def create(name):
+        payload = {"display_name": name, **({"type": "PEER"} if partner else {})}
+        data = seeded_client.post(path, headers=headers, json=payload).json()
+        return data if partner else data["customer"]
+
+    source, target = create("误绑来源"), create("正常目标")
+    url = f"{path}/{source['id']}"
+
+    def patch(body, suffix=""):
+        return seeded_client.patch(url + suffix, headers=headers, json=body)
+
+    assert patch({"note": "无版本"}).status_code == 422
+    version = {"expected_revision": source["revision"]}
+    if partner:
+        assert patch(version, "/status").status_code == 422
+        assert patch({}, "/status?active=false").status_code == 422
+    suffix = "/status?active=false" if partner else "/status"
+    disabled = patch(version if partner else {**version, "status": "DISABLED"}, suffix)
+    assert disabled.status_code == 200, disabled.text
+    current = {"expected_revision": disabled.json()["revision"]}
+    assert patch({**current, "note": "不可改"}).status_code == 422
+    merge = {"target_counterparty_id" if partner else "target_customer_id": target["id"],
+             "expected_source_revision": current["expected_revision"], "expected_target_revision": target["revision"],
+             "reason": "禁止拉黑迁移"}
+    blocked = seeded_client.post(url + "/merge", headers=headers, json=merge)
+    assert blocked.status_code == 422, blocked.text
+    restore = "/status?active=true" if partner else "/status"
+    assert patch(version if partner else {**version, "status": "ACTIVE"}, restore).status_code == 409
+    restored = patch(current if partner else {**current, "status": "ACTIVE"}, restore)
+    assert restored.status_code == 200, restored.text
+    assert patch({"note": "恢复可改", "expected_revision": restored.json()["revision"]}).status_code == 200

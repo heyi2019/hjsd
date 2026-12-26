@@ -277,9 +277,8 @@ def update_customer(
     db: Session = Depends(get_db),
     user: CurrentUser = update_customers,
 ) -> CustomerOut:
-    if payload.expected_revision is not None:
-        current = parties_get_customer(db, customer_id, user, for_update=True)
-        check_revision(payload.expected_revision, CustomerOut.model_validate(_customer_output(db, current, user)).revision, "客户资料")
+    current = parties_get_customer(db, customer_id, user, for_update=True)
+    check_revision(payload.expected_revision, CustomerOut.model_validate(_customer_output(db, current, user)).revision, "客户资料")
     customer = parties_update_customer(
         db,
         customer_id,

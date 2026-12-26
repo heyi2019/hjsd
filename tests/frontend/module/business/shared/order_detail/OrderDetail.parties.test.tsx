@@ -213,6 +213,8 @@ describe("OrderDetail", () => {
     expect(screen.getByRole("combobox", { name: select })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: new RegExp(button) }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(create.mock.calls[0][1]).toBeTruthy();
+    expect(create.mock.calls[1][1]).toBe(create.mock.calls[0][1]);
     await waitFor(() => expect(screen.queryByText(fail)).not.toBeInTheDocument());
   });
 
@@ -429,7 +431,7 @@ describe("OrderDetail", () => {
     await waitFor(() => expect(select).toBeEnabled());
     await userEvent.type(select, "新卖家");
     await userEvent.click(screen.getByRole("button", { name: /新建卖家/ }));
-    await waitFor(() => expect(create).toHaveBeenCalledWith({ display_name: "新卖家" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith({ display_name: "新卖家" }, expect.any(String)));
     expect(onPartyEdit).toHaveBeenCalledWith(22, { entity_type: "customer", entity_id: 10, role: "SELLER", display_name: "新卖家" });
   });
 

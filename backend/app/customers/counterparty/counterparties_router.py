@@ -6,7 +6,7 @@ from datetime import date
 from app.customers._common import party_contact_hint
 from app.core.write_revision import check_revision
 from app.shared.idempotency import reserve_idempotency
-from fastapi import APIRouter, Header, Depends, Query
+from fastapi import APIRouter, Body, Header, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -168,9 +168,8 @@ def update_counterparty(
     db: Session = Depends(get_db),
     user: CurrentUser = require_permissions(PERM_COUNTERPARTY_UPDATE),
 ) -> CounterpartyOut:
-    if payload.expected_revision is not None:
-        current = parties_get_counterparty(db, counterparty_id, for_update=True)
-        check_revision(payload.expected_revision, _counterparty_output(db, current).revision, "合作方资料")
+    current = parties_get_counterparty(db, counterparty_id, for_update=True)
+    check_revision(payload.expected_revision, _counterparty_output(db, current).revision, "合作方资料")
     item = parties_update_counterparty(
         db, counterparty_id, actor=_actor(user), **payload.model_dump(exclude_unset=True, exclude={"expected_revision"})
     )
@@ -196,10 +195,13 @@ def merge_counterparty(
 )
 def update_counterparty_status(
     counterparty_id: int,
-    active: bool = Query(default=True),
+    active: bool = Query(...),
+    expected_revision: str = Body(..., embed=True, min_length=1, max_length=64),
     db: Session = Depends(get_db),
     user: CurrentUser = manage_counterparties,
 ) -> CounterpartyOut:
+    current = parties_get_counterparty(db, counterparty_id, for_update=True)
+    check_revision(expected_revision, _counterparty_output(db, current).revision, "合作方资料")
     item = set_counterparty_status(
         db, counterparty_id, active, actor=_actor(user)
     )

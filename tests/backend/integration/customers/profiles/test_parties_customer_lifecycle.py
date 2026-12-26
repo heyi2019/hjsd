@@ -246,9 +246,9 @@ class TestListAndGetCustomers:
         assert len(reads) == 1
         assert seeded_client.get(path, headers=mine).json()["wechat_uids"] == expected
         assert seeded_client.get(path + "/detail", headers=mine).json()["customer"]["wechat_uids"] == expected
-        editable = seeded_client.patch(path, json={"wechat": "新微信号"}, headers=headers).json()
+        editable = seeded_client.patch(path, json={"wechat": "新微信号", "expected_revision": by_id[customer.id]["revision"]}, headers=headers).json()
         assert editable["wechat"] == "新微信号" and editable["wechat_uids"] == expected
-        assert seeded_client.patch(path, json={"wechat_uids": ["wxid_Fake"]}, headers=headers).status_code == 422
+        assert seeded_client.patch(path, json={"wechat_uids": ["wxid_Fake"], "expected_revision": editable["revision"]}, headers=headers).status_code == 422
         assert "wxid_A1" not in seeded_client.get(CUSTOMERS + "/export.csv", headers=headers).text
         self_only = CurrentUser(id=9, username="self", owner_scope="SELF",
                                 permissions=frozenset({"customer.read", "wechat.read"}))
@@ -729,7 +729,8 @@ class TestUpdateCustomer:
         customer = _customer(seeded_db, "归属不可转移", owner_id=9)
         response = seeded_client.patch(
             f"{CUSTOMERS}/{customer.id}",
-            json={"owner_id": 1},
+            json={"owner_id": 1, "expected_revision": seeded_client.get(
+                f"{CUSTOMERS}/{customer.id}", headers={"X-Dev-User": "admin"}).json()["revision"]},
             headers={"Authorization": f"Bearer {build_access_token(_scoped_user())}"},
         )
         assert response.status_code == 200, response.text

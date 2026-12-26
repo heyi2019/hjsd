@@ -62,7 +62,7 @@ describe("CustomersPage：行内动作", () => {
     { id: 3, customer_no: "CUS-0003", display_name: "王五", contact_name: "", phone: "", wechat: "", qq: "", status: "DISABLED", note: "", extra_values: {} },
   ];
   const counterparties = [
-    { id: 11, counterparty_no: "CP-0001", display_name: "同行甲", type: "PEER", contact_name: "李经理", phone: "136", wechat: "peer_a", qq: "20001", status: "ACTIVE" },
+    { id: 11, revision: "party1", counterparty_no: "CP-0001", display_name: "同行甲", type: "PEER", contact_name: "李经理", phone: "136", wechat: "peer_a", qq: "20001", status: "ACTIVE" },
   ];
   const detail = {
     customer: customers[0],
@@ -231,7 +231,7 @@ describe("CustomersPage：行内动作", () => {
       expect(submit.closest("form")).toBe(within(modal).getByLabelText("名称").closest("form"));
       await ui.click(submit);
       await waitFor(() => expect(counterpartiesApi.create).toHaveBeenCalledWith(
-        expect.objectContaining({ display_name: "新建合作方草稿" }),
+        expect.objectContaining({ display_name: "新建合作方草稿" }), expect.any(String),
       ));
     });
 
@@ -469,7 +469,7 @@ describe("CustomersPage：行内动作", () => {
       await ui.click(within(panel).getByRole("button", { name: /拉\s*黑/ }));
       const confirm = await screen.findByRole("button", { name: /确\s*定|确\s*认/ });
       await ui.click(confirm);
-      await waitFor(() => expect(vi.mocked(counterpartiesApi.setStatus)).toHaveBeenCalledWith(11, false));
+      await waitFor(() => expect(vi.mocked(counterpartiesApi.setStatus)).toHaveBeenCalledWith(11, false, "party1"));
     });
   });
 

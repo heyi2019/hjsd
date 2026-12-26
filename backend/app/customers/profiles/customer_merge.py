@@ -121,6 +121,8 @@ def merge_customers(
             code=ErrorCode.MERGE_TARGET_INVALID,
             details={"target_customer_no": target.customer_no, "status": target.status},
         )
+    if source.status == CustomerStatus.DISABLED.value:
+        raise Validation("已拉黑客户不可合并，请先解除拉黑", code=ErrorCode.MERGE_TARGET_INVALID)
     if source.status == CustomerStatus.MERGED.value:
         raise Validation(
             "来源客户已合并",

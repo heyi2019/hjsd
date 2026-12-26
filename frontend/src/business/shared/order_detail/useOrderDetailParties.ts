@@ -1,3 +1,4 @@
+import { usePartyCreateKey } from "@/shared/forms/party-input/usePartyCreateKey";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PartyAddition } from "./editing/editor-types";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
@@ -96,6 +97,8 @@ export function useOrderDetailParties({ meta, detail, editing, partyDrafts, onPa
     setSelectedCounterpartyIds(counterpartyIds);
   }, [editing, order, partyDrafts]);
 
+  const customerKey = usePartyCreateKey();
+  const counterpartyKey = usePartyCreateKey();
   const addCustomer = async (role: string) => {
     const name = (newCustomerNames[role] ?? "").trim();
     const orderId = meta.orderId;
@@ -112,7 +115,7 @@ export function useOrderDetailParties({ meta, detail, editing, partyDrafts, onPa
         }
         const [existing] = candidates;
         const customer = existing
-          ?? (await customersApi.create({ display_name: name })).customer;
+          ?? (await customersApi.create({ display_name: name }, customerKey(submittedSession, { name, role }))).customer;
         if (!session.isCurrent(submittedSession)) {
           if (!existing) appMessage.warning("客户已创建，订单已切换，请重新选择");
           return;
@@ -155,7 +158,8 @@ export function useOrderDetailParties({ meta, detail, editing, partyDrafts, onPa
         const defaultType = availableTypes.find((item) => item.is_default) ?? availableTypes[0];
         if (!existing && !defaultType) throw new Error("没有可用的合作方类型，请先在配置中心设置");
         const counterparty = existing
-          ?? (await counterpartiesApi.create({ display_name: name, type: defaultType!.value }));
+          ?? (await counterpartiesApi.create({ display_name: name, type: defaultType!.value },
+            counterpartyKey(submittedSession, { name, type: defaultType!.value })));
         if (!session.isCurrent(submittedSession)) {
           if (!existing) appMessage.warning("合作方已创建，订单已切换，请重新选择");
           return;

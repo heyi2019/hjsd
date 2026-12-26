@@ -168,7 +168,7 @@ export async function verifyRequests(page: Page, f: Fixture, surfaces: Record<st
   const part = await post("deposit.release", dep + "/returns", { released_on: day, amount: "1", operator_user_ids, expected_revision: d.revision });
   await post("deposit.loss", dep + "/losses", { lost_on: day, amount: "2", operator_user_ids, expected_revision: part.revision, category: "OPERATING_COST", reason: tag });
   await patch("deposit.link", "/deposits/" + f.unlinked + "/counterparty", { counterparty_id: party.id });
-  await patch("counterparty.manage", "/counterparties/" + party.id + "/status?active=false", {});
+  await patch("counterparty.manage", "/counterparties/" + party.id + "/status?active=false", { expected_revision: updatedParty.revision ?? party.revision });
   await post("reconciliation.resolve", "/reconciliations/" + f.pending.id + "/resolve", { reason: tag, operator_user_ids });
   const rec = { pool_id, reconciled_on: "2026-11-13", statement_balance: "500", reason: tag, operator_user_ids };
   const statement = await post("reconciliation.create", "/reconciliations", rec);

@@ -25,7 +25,7 @@ export function H5PartyActions<T extends Customer | Counterparty>({ party, onEdi
   }
   actions.push(
     { key: "merge", label: "合并", permission: customer ? "customer.merge" : "counterparty.merge",
-      disabled: customer && !active, run: () => onMerge(party) },
+      disabled: !active, run: () => onMerge(party) },
     { key: "status", label: active ? "拉黑" : "解除拉黑", permission, danger: active, run: () => setConfirming(true) },
   );
 

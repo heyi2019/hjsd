@@ -122,6 +122,8 @@ def update_counterparty(
     item = get_counterparty(session, counterparty_id, for_update=True)
     if item.status == CounterpartyStatus.MERGED.value:
         raise Validation("已合并的合作方不能修改")
+    if item.status == CounterpartyStatus.DISABLED.value:
+        raise Validation("已拉黑合作方只读，请先解除拉黑")
     allowed_fields = {
         "display_name", "type", "contact_name", "phone", "wechat", "qq", "source", "note",
     }

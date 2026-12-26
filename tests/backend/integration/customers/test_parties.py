@@ -226,7 +226,8 @@ class TestPartiesApi:
         assert created.status_code == 201
         assert created.json()["counterparty_no"] == "CP0001"
         disabled = seeded_client.patch(
-            f"{COUNTERPARTIES}/{created.json()['id']}/status?active=false", headers=headers
+            f"{COUNTERPARTIES}/{created.json()['id']}/status?active=false", headers=headers,
+            json={"expected_revision": created.json()["revision"]}
         )
         assert disabled.json()["status"] == "DISABLED"
 
@@ -238,7 +239,7 @@ class TestPartiesApi:
         ).json()["customer"]
         customer_updated = seeded_client.patch(
             f"{CUSTOMERS}/{customer['id']}",
-            json={"phone": None, "wechat": None, "note": None},
+            json={"phone": None, "wechat": None, "note": None, "expected_revision": customer["revision"]},
             headers=headers,
         )
         assert customer_updated.status_code == 200, customer_updated.text
@@ -253,7 +254,7 @@ class TestPartiesApi:
         ).json()
         counterparty_updated = seeded_client.patch(
             f"{COUNTERPARTIES}/{counterparty['id']}",
-            json={"phone": None, "note": None},
+            json={"phone": None, "note": None, "expected_revision": counterparty["revision"]},
             headers=headers,
         )
         assert counterparty_updated.status_code == 200, counterparty_updated.text
@@ -393,7 +394,7 @@ def test_customer_update_honors_contact_permission(seeded_client):
     ).json()["customer"]
     resp = seeded_client.patch(
         f"{CUSTOMERS}/{created['id']}",
-        json={"note": "已更新"},
+        json={"note": "已更新", "expected_revision": created["revision"]},
         headers={"X-Dev-User": "admin"},
     )
     assert resp.status_code == 200, resp.text

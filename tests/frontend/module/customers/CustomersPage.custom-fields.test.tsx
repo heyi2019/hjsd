@@ -177,7 +177,7 @@ describe("CustomersPage：扩展字段（BAS-04）", () => {
     await ui.click(screen.getByRole("button", { name: /建\s*档/ }));
     await waitFor(() => expect(customersApi.create).toHaveBeenCalledWith(expect.objectContaining({
       extra_values: expect.objectContaining({ game_category: ["和平精英"], credit_level: "一般", referrer: "老王" }),
-    })));
+    }), expect.any(String)));
   });
 
   it("编辑客户时不把默认选项写入原本为空的字段", async () => {
@@ -251,7 +251,7 @@ describe("CustomersPage：扩展字段（BAS-04）", () => {
     expect(counterpartiesApi.create).toHaveBeenCalledWith(expect.objectContaining({
       display_name: "同行乙",
       extra_values: { settlement_note: "月结" },
-    }));
+    }), expect.any(String));
   });
 
   it("客户编辑时把日期扩展字段回填到日期控件", async () => {

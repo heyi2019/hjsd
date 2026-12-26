@@ -156,7 +156,7 @@ export function useOrderFormFieldsPanelController({
   const { layoutEnabled, layoutDraft, setLayoutDraft, sectionError, sectionLoading, sectionSaving, sectionReady: sectionConfigReady,
     editingSectionValue, setEditingSectionValue, addingSection, setAddingSection,
     sectionDraft, setSectionDraft, sectionKeyInputRef, sectionLabelInputRef,
-    orderedSectionOptions, sectionManagementRows, editSection, beginAddSection,
+    orderedSectionOptions, sectionManagementRows, sectionFields, editSection, beginAddSection,
     saveSection, loadSectionLabels, resetSection } = useOrderFormSections({
       activeType, activeTypeRef, mountedRef, rows, setRows, setError, load,
     });
@@ -240,7 +240,7 @@ export function useOrderFormFieldsPanelController({
 
   return {
     createOpen, setCreateOpen, triggerId,
-    rows, addPreset, configuredKeys: new Set(rows.map(row => row.field_key)),
+    sectionFields, addPreset, configuredKeys: new Set(rows.map(row => row.field_key)),
     layoutEnabled, layoutDraft, setLayoutDraft,
     groupedScopeOptions,
     activeType,

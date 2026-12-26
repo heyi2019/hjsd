@@ -1,8 +1,9 @@
+import { orderLayoutFields, type groupSectionFields } from "./sectionFields";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { InputNumber, Segmented, Typography } from "antd";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
-import type { DeviceLayout, DeviceSection, OrderFormField } from "@/shared/api/types/forms";
+import type { DeviceLayout, DeviceSection } from "@/shared/api/types/forms";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { useScopedReference } from "@/shared/reload/useScopedReference";
@@ -13,7 +14,7 @@ import type { SectionManagementRow } from "./OrderFormFieldsPanel.fragments";
 type Props = {
   scope: string;
   device: DeviceLayout["device"];
-  fields: OrderFormField[];
+  sectionFields: ReturnType<typeof groupSectionFields>;
   sections: SectionManagementRow[];
 };
 
@@ -24,7 +25,7 @@ const widths = [
 ];
 
 /** 每个表单、每端各自保存，切换布局页签时不提交另一端的草稿。 */
-export function DeviceLayoutEditor({ scope, device, fields, sections }: Props) {
+export function DeviceLayoutEditor({ scope, device, sectionFields, sections }: Props) {
   const resource = useScopedReference("formSections", scope, orderFormFieldsApi.deviceLayouts, undefined);
   const [drafts, setDrafts] = useState<Record<string, { value: DeviceLayout; original: DeviceLayout | null }>>({});
   const key = scope + ":" + device;
@@ -32,6 +33,13 @@ export function DeviceLayoutEditor({ scope, device, fields, sections }: Props) {
   const session = useRequestSession(scope);
   const write = useAsyncAction();
   const layout: DeviceLayout = draft?.value ?? resource.data?.[device] ?? { device, sections: {} };
+  const orderedFields = useMemo(() => {
+    const result = new Map<string, ReturnType<typeof orderLayoutFields>>();
+    for (const [key, { layoutFields }] of sectionFields) {
+      if (layoutFields.length) result.set(key, orderLayoutFields(layoutFields, layout.sections[key]?.field_order));
+    }
+    return result;
+  }, [sectionFields, layout.sections]);
   const disabled = write.pending || resource.loading || !!resource.error;
   const update = (value: DeviceLayout) => setDrafts(prev => ({
     ...prev, [key]: { value, original: prev[key] ? prev[key].original : resource.data?.[device] ?? null },
@@ -67,10 +75,8 @@ export function DeviceLayoutEditor({ scope, device, fields, sections }: Props) {
     <Typography.Text type="secondary">只调整当前端。<HelpHint label="分端表单布局" text="布局说明">窄屏自动降列。补充字段按板块排序，填入序号的板块移到末尾，数字小的在前。业务必填规则沿用通用配置。</HelpHint></Typography.Text>
     {sections.map(({ value, label }) => {
       const section = layout.sections[value];
-      const ranks = new Map(section?.field_order?.map((id, index) => [id, index]));
-      const items = fields.filter(field => field.is_custom && field.is_active && (field.section ?? "EXTRA") === value)
-        .sort((a, b) => (ranks.get(a.id) ?? Infinity) - (ranks.get(b.id) ?? Infinity) || a.sort_order - b.sort_order);
-      if (!items.length) return null;
+      const items = orderedFields.get(value);
+      if (!items) return null;
       const move = (index: number, step: number) => {
         const ids = items.map(item => item.id);
         ids.splice(index + step, 0, ...ids.splice(index, 1));

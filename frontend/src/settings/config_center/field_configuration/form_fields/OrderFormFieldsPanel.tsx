@@ -134,7 +134,7 @@ export function OrderFormFieldsPanel({
           disabled={saving || controller.sectionSaving || !!controller.editingSectionValue || controller.addingSection || editingId !== null || createOpen}
           onChange={value => setTab(value as typeof tab)} />}
         {!common && !rowsLoading && !rowsError && !sectionError &&
-          <DeviceLayoutEditor key={activeType} scope={activeType} device={tab} fields={controller.rows} sections={controller.sectionManagementRows} />}
+          <DeviceLayoutEditor key={activeType} scope={activeType} device={tab} sectionFields={controller.sectionFields} sections={controller.sectionManagementRows} />}
         {common && (!rowsError || visibleRows.length > 0) && <DataTable<OrderFormField>
           className="settings-summary-records"
           h5Summary={["label", "field_key", "section", "is_active"]}

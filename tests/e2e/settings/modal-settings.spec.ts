@@ -373,10 +373,46 @@ async function formConditions(page: Page, request: APIRequestContext, info: Test
   await expect(page.getByLabel("条件_memo")).toHaveText("条件必填：来源类型 等于 历史来源 或 来源类型 等于 gone");
 }
 
+async function layoutOrder(page: Page, request: APIRequestContext, info: TestInfo) {
+  const { settings, mobile, link, btn, click, call, tag } = workflow(page, request, info);
+  const device = mobile ? "h5" : "pc";
+  const other = mobile ? "pc" : "h5";
+  const url = "/order-form-fields/device-layouts?order_type_code=HS";
+  const before = await call(url);
+  const add = (index: number) => call("/order-form-fields", {
+    order_type_code: "HS", field_key: "layout_" + tag.slice(-5) + "_" + index,
+    field_type: "TEXT", label: tag + index, section: "EXTRA", sort_order: (mobile ? 900 : 800) + index,
+  });
+  const first = await add(1);
+  const second = await add(2);
+  const openLayout = async () => {
+    await settings("配置中心");
+    if (mobile) {
+      await link("字段配置");
+      await link("表单字段");
+    } else await btn("表单字段");
+    await click(page.getByText(device.toUpperCase() + " 布局", { exact: true }));
+  };
+  await openLayout();
+  const rows = page.locator(".device-layout-editor__row span").filter({ hasText: tag });
+  await expect(rows).toHaveText([first.label, second.label]);
+  await btn("上移" + second.label);
+  await expect(rows).toHaveText([second.label, first.label]);
+  await btn("保存" + device.toUpperCase() + "布局");
+  await expect(page.getByText(device.toUpperCase() + " 布局已保存")).toBeVisible();
+  const saved = await call(url);
+  expect(saved[device].sections.EXTRA.field_order.filter((id: number) => [first.id, second.id].includes(id)))
+    .toEqual([second.id, first.id]);
+  expect(saved[other]).toEqual(before[other]);
+  await openLayout();
+  await expect(rows).toHaveText([second.label, first.label]);
+}
+
 test.describe("PC", () => {
   test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });
   test("PC 组织委派按授权创建和停用受限账号，跨团队建组由管理员执行", ({ page, request }, info) => organizationGrants(page, request, info));
   test("PC 停用有在途单的员工时填写保留说明并保持订单归属", ({ page, request }, info) => retainOrderOnDeactivation(page, request, info));
+  test("PC 表单布局调序保存刷新并保留另一端配置", ({ page, request }, info) => layoutOrder(page, request, info));
   test("PC 表单条件回显停用名称和已删除编码", ({ page, request }, info) => formConditions(page, request, info));
   test("PC 列表偏好保存回显，取消编辑清除错误并打开新增列", ({ page, request }, info) => listPreferences(page, request, info));
   test("PC 修改导入行并重新预检后入库和撤回", { tag: "@core" }, ({ page, request }, info) => imported(page, request, info));
@@ -385,6 +421,7 @@ test.describe("PC", () => {
 test.describe("H5", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   test("H5 自定义角色分项授权后会话中撤权拦截保存", ({ page, request }, info) => restricted(page, request, info));
+  test("H5 表单布局调序保存刷新并保留另一端配置", ({ page, request }, info) => layoutOrder(page, request, info));
   test("H5 表单条件回显停用名称和已删除编码", ({ page, request }, info) => formConditions(page, request, info));
   test("H5 列表偏好保存回显，取消编辑清除错误并打开新增列", ({ page, request }, info) => listPreferences(page, request, info));
   test("H5 修改导入行并重新预检后入库和撤回", ({ page, request }, info) => imported(page, request, info));

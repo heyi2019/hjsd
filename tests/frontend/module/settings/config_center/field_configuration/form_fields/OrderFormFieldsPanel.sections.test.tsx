@@ -6,6 +6,7 @@ import { appMessage as message } from "@/shared/ui/appFeedback";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
+import { groupSectionFields, orderLayoutFields } from "@/settings/config_center/field_configuration/form_fields/sectionFields";
 import type { OrderFormField } from "@/shared/api/types/forms";
 import { optionSet } from "@fixtures/shared/api/api-responses";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
@@ -273,4 +274,22 @@ it("表单配置分别保存 PC 宽度和 H5 底部弹出，切换页签保留�
   await user.click(screen.getByText("PC 布局"));
   await user.click(screen.getByRole("button", { name: "保存PC布局" }));
   expect(orderFormFieldsApi.saveDeviceLayout).toHaveBeenLastCalledWith("HS", { device: "pc", width: 900, columns: 3, sections: {} }, { device: "pc", width: 900, sections: {} });
+});
+
+it("板块统计包含全部字段，分端布局只排列启用的自定义字段且不污染通用顺序", () => {
+  const groups = groupSectionFields([
+    makeField({ id: 1, sort_order: 3 }),
+    makeField({ id: 2, section: "EXTRA", sort_order: 1 }),
+    makeField({ id: 3, is_active: false }),
+    makeField({ id: 4, is_custom: false }),
+    makeField({ id: 5, section: "ARCHIVE", is_active: false }),
+    makeField({ id: 6, sort_order: 1 }),
+  ]);
+  const extra = groups.get("EXTRA")!;
+  expect(extra.count).toBe(5);
+  expect(groups.get("ARCHIVE")).toEqual({ count: 1, layoutFields: [] });
+  expect(orderLayoutFields(extra.layoutFields, [3, 99, 1]).map(item => item.id)).toEqual([1, 2, 6]);
+  expect(orderLayoutFields(extra.layoutFields, [6, 1, 6]).map(item => item.id)).toEqual([1, 6, 2]);
+  expect(orderLayoutFields(extra.layoutFields).map(item => item.id)).toEqual([2, 6, 1]);
+  expect(extra.layoutFields.map(item => item.id)).toEqual([1, 2, 6]);
 });

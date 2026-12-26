@@ -1,3 +1,4 @@
+import { groupSectionFields } from "./sectionFields";
 import type { InputRef } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
@@ -7,6 +8,8 @@ import { normalizeError, type NormalizedError } from "../../../../shared/api/cli
 import { useLatestRequest, useRequestSession } from "../../../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../../../shared/ui/appFeedback";
 import { DEFAULT_SECTION_ORDER, FIELD_SECTION_OPTIONS } from "./OrderFormFieldsPanel.fragments";
+
+const defaultLabels = new Map(FIELD_SECTION_OPTIONS.map(item => [item.value, item.label]));
 
 function isSectionLabels(value: unknown): value is Record<string, string> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value)
@@ -40,24 +43,20 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
   const [sectionDraft, setSectionDraft] = useState({ value: "", label: "" });
   const sectionKeyInputRef = useRef<InputRef>(null);
   const sectionLabelInputRef = useRef<InputRef>(null);
+  const sectionFields = useMemo(() => groupSectionFields(rows), [rows]);
   const orderedSectionOptions = useMemo(() => {
-    const known = new Set([
-      ...DEFAULT_SECTION_ORDER,
-      ...Object.keys(sectionLabels),
-      ...rows.map((row) => row.section ?? "EXTRA"),
-    ]);
-    const ordered = [...DEFAULT_SECTION_ORDER, ...[...known].filter((value) => !DEFAULT_SECTION_ORDER.includes(value)).sort()];
-    return ordered.map((value) => {
-      const option = FIELD_SECTION_OPTIONS.find((item) => item.value === value);
-      return { value, label: sectionLabels[value] ?? option?.label ?? value };
-    });
-  }, [sectionLabels, rows]);
-  const sectionManagementRows = orderedSectionOptions.map((section, index) => ({
+    const extra = new Set([...Object.keys(sectionLabels), ...sectionFields.keys()]);
+    for (const key of DEFAULT_SECTION_ORDER) extra.delete(key);
+    return [...DEFAULT_SECTION_ORDER, ...[...extra].sort()].map(value => ({
+      value, label: sectionLabels[value] ?? defaultLabels.get(value) ?? value,
+    }));
+  }, [sectionLabels, sectionFields]);
+  const sectionManagementRows = useMemo(() => orderedSectionOptions.map((section, index) => ({
     ...section,
     layout: layouts[section.value],
-    count: rows.filter((row) => (row.section ?? "EXTRA") === section.value).length,
+    count: sectionFields.get(section.value)?.count ?? 0,
     index,
-  }));
+  })), [orderedSectionOptions, layouts, sectionFields]);
 
   const originalSections = useRef<typeof sectionConfig>(null);
   const editSection = (value: string) => {
@@ -187,6 +186,6 @@ export function useOrderFormSections({ activeType, activeTypeRef, mountedRef, ro
   return { layoutEnabled, layoutDraft, setLayoutDraft, sectionError, sectionLoading, sectionSaving, sectionReady,
     editingSectionValue, setEditingSectionValue, addingSection, setAddingSection,
     sectionDraft, setSectionDraft, sectionKeyInputRef, sectionLabelInputRef,
-    orderedSectionOptions, sectionManagementRows, editSection, beginAddSection,
+    orderedSectionOptions, sectionManagementRows, sectionFields, editSection, beginAddSection,
     saveSection, loadSectionLabels, resetSection };
 }

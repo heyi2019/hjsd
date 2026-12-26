@@ -91,7 +91,7 @@ def _resolve_obsolete_periods(db: Session, user: CurrentUser) -> int:
             Notification.read_at.is_(None),
             Notification.notification_type.in_((INSTALLMENT_DUE, INSTALLMENT_OVERDUE)),
             Notification.entity_type == "installment_schedule",
-            (Installment.status == InstallmentStatus.CANCELLED.value)
+            Installment.status.in_((InstallmentStatus.CANCELLED.value, InstallmentStatus.CLOSED.value))
             | (Notification.message.contains(" · 到期日 ") & ~_same_due_date()),
         )
     )

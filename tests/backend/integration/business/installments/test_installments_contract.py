@@ -1345,3 +1345,61 @@ def test_delivery_date_follows_actual_settlement_and_today(seeded_db, seeded_cli
         db.refresh(item)
         assert item.status == "SETTLED" and item.delivered_on is None
     assert deliver(settled).status_code == 200
+
+
+@pytest.mark.parametrize("action,invalid", [
+    ("waive", "before_sale"), ("waive", "future"),
+    ("recover", "before_sale"), ("recover", "before_payment"), ("recover", "future"),
+])
+def test_waiver_and_recovery_date_limits_preserve_contract_and_stock(seeded_db, seeded_client, headers, action, invalid):
+    from uuid import uuid4
+    from app.domain.trade_models.order import Order
+    from app.domain.trade_models.account import Account
+
+    db = seeded_db
+    today = date.today()
+    sold = today - timedelta(days=8)
+    account = _account(db, f"date-{action}-{invalid}")
+    order = _order(db, order_type="HS", account_id=account.id, trade_date=sold - timedelta(days=1))
+    _buy(db, order.id, "70")
+    post_event(db, order.id, event_type="SELL", sale_mode="INSTALLMENT", amount=Decimal("100"),
+               occurred_on=sold, actor="pytest")
+    item = _contract(db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1,
+                     per_period="100", first_due_on=sold + timedelta(days=2))
+    if invalid == "before_payment":
+        inst_pay(db, item.id, amount="40", paid_on=today, pool_id=1, actor="pytest")
+    db.commit()
+    original = item.status, order.status, account.status
+    orders = set(db.scalars(select(Order.id)))
+    accounts = set(db.scalars(select(Account.id)))
+
+    def submit(day):
+        if action == "waive":
+            path = "schedules/1/waive"
+            data = {"amount": "100", "waived_on": day.isoformat(), "reason": "协商减免"}
+        else:
+            path = "recover"
+            data = {"recovery_cost": "30", "occurred_on": day.isoformat(), "note": "回收"}
+        return seeded_client.post(f"/api/installments/{item.id}/{path}", json=data,
+                                  headers={**headers, "Idempotency-Key": uuid4().hex})
+
+    day, reason = {
+        "before_sale": (sold - timedelta(days=1), "售出日期"),
+        "before_payment": (today - timedelta(days=1), "最后收款日期"),
+        "future": (today + timedelta(days=1), "今天"),
+    }[invalid]
+    rejected = submit(day)
+    assert rejected.status_code == 422 and reason in rejected.text
+    db.expire_all()
+    assert (item.status, order.status, account.status) == original
+    assert item.waived_amount == item.bad_debt_amount == 0
+    assert set(db.scalars(select(Order.id))) == orders
+    assert set(db.scalars(select(Account.id))) == accounts
+    accepted = submit(sold if action == "waive" else today)
+    assert accepted.status_code == 200, accepted.text
+    db.expire_all()
+    if action == "waive":
+        assert item.status == "SETTLED" and item.waived_amount == 100
+    else:
+        assert item.status == "CLOSED" and item.bad_debt_amount == (60 if invalid == "before_payment" else 100)
+        assert db.get(Order, accepted.json()["related_order_id"]).trade_date == today

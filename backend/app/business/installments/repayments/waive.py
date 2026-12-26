@@ -11,10 +11,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.errors import NotFound, Validation, ErrorCode
 from app.core.money import to_money
+from app.core.time import now_second
 from app.shared.operation_operators import upsert_operation_operators
 from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.enums import AuditAction, InstallmentStatus, ScheduleStatus
 from app.domain.trade_models.installment import InstallmentSchedule
+from ..transaction_dates import validate_sale_date
 from .._shared import SCHEDULE_CLOSED_STATUSES, _merge_form_extra, _restore_when_overdue_cleared, configured_reason, get_installment
 from app.shared.orders.installment_amounts import total_receivable
 
@@ -37,6 +39,9 @@ def waive_schedule(
     installment = get_installment(session, installment_id, user, for_update=True)
     if installment.status in SCHEDULE_CLOSED_STATUSES:
         raise Validation("已结束的分期合约不能减免")
+    if waived_on > now_second().date():
+        raise Validation("减免日期不能晚于今天", details={"field": "waived_on"})
+    validate_sale_date(session, installment, waived_on, "waived_on", "减免日期")
     _merge_form_extra(
         session, installment, scope="INSTWAIVE", values=form_extra,
         context={"amount": amount, "waived_on": waived_on, "reason": reason,

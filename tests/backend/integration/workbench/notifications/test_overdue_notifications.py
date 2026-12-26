@@ -304,3 +304,29 @@ def test_cancelled_contract_retires_due_and_overdue_preserving_history(seeded_db
     assert sync(db, user, as_of=tomorrow) == (0, 0)
     rows = db.scalars(select(Notification).where(Notification.entity_type == "installment_schedule")).all()
     assert len(rows) == 2 and all(row.read_at and item.inst_no in row.message for row in rows)
+
+
+def test_recovered_contract_retires_only_its_own_period_notices(seeded_db):
+    from app.business.installments.recovery import recover_account
+    from app.workbench.notifications.installments import sync_overdue_installment_notifications_for_user as sync
+    from integration.shared.installment_service_data import _account, _buy, _contract, _order
+
+    db = seeded_db
+    order = _order(db, order_type="HS", owner_id=1, account_id=_account(db, "recover-notices").id)
+    _buy(db, order.id, "70")
+    day = date.today() - timedelta(days=1)
+    item = _contract(db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1,
+                     per_period="100", first_due_on=day)
+    db.add(OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="提醒",
+                     options=[{"value": "installment_due_days", "label": "0"}]))
+    _, other = _schedule(db, 99, due=day)
+    user = _user()
+    assert sync(db, user, as_of=day) == (2, 0)
+    assert sync(db, user, as_of=date.today()) == (2, 0)
+    recover_account(db, item.id, occurred_on=date.today(), recovery_cost=Decimal("30"), actor="pytest", note="回收")
+    assert sync(db, user, as_of=date.today()) == (0, 2)
+    assert sync(db, user, as_of=date.today()) == (0, 0)
+    rows = db.scalars(select(Notification).where(Notification.entity_type == "installment_schedule")).all()
+    assert len(rows) == 4
+    for row in rows:
+        assert (row.read_at is None) == (row.entity_id == str(other.id))

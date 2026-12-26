@@ -52,7 +52,7 @@
       backdrop-filter: none;
       background: color-mix(in srgb, var(--color-antd-bg-container) 72%, transparent);
     }
-    & .ui-stat__label { font: 400 var(--fs-caption-1)/1.5 var(--font-sans); color: var(--funds-muted); }
+    & .ui-stat__label { font: 500 var(--fs-caption-1)/1.5 var(--font-sans); color: var(--funds-muted); }
     & .ui-stat__value {
       color: inherit;
       font-size: clamp(var(--fs-footnote), var(--deposit-sub-size, 4.7cqi), var(--fs-callout));
@@ -87,17 +87,17 @@
     & .metric-art {
       display: block;
       position: absolute;
-      inset: -2px 27px auto auto;
-      width: 79px;
-      height: 79px;
+      inset: var(--space-1) 32px auto auto;
+      width: 68px;
+      height: 68px;
       transform: rotate(-8deg);
       color: var(--chart-2);
       filter: drop-shadow(0 5px 4px color-mix(in srgb, currentColor 17%, transparent));
     }
     & [data-kind="coins"] {
-      width: var(--sz-42);
-      height: var(--sz-42);
-      inset: 31px var(--space-4) auto auto;
+      width: var(--space-px36);
+      height: var(--space-px36);
+      inset: 34px var(--space-px20) auto auto;
       transform: rotate(3deg);
       color: var(--chart-amber);
     }
@@ -137,7 +137,21 @@
     gap: 7px;
     color: var(--funds-muted);
     font-size: var(--fs-caption-1);
-    & h2 { color: var(--deposit-text); font-size: var(--fs-callout); font-weight: 600; }
+    & h2 {
+      display: flex;
+      align-items: center;
+      gap: var(--space-1-half);
+      color: var(--deposit-text);
+      font-size: var(--fs-callout);
+      font-weight: 650;
+      &::before {
+        content: "";
+        width: var(--sz-20);
+        height: var(--sz-20);
+        background: var(--deposit-blue);
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='2' y='2' width='20' height='20' rx='4'/%3E%3Cpath d='M7 8h.5M7 12h.5M7 16h.5M11 8h6M11 12h6M11 16h6'/%3E%3C/svg%3E") center / contain no-repeat;
+      }
+    }
   }
   & > .ui-datatable:has(.h5-record__toggle) {
     --arrow-inset: min(var(--space-3), var(--report-pad));
@@ -151,11 +165,11 @@
     border-color: color-mix(in srgb, var(--funds-muted) 12%, transparent);
   }
   & .h5-record > .h5-record__summary:first-child {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: fit-content(30%) minmax(0, 1fr) minmax(0, 49%);
     align-items: baseline;
-    gap: var(--space-half) var(--space-2);
+    gap: var(--space-1) var(--space-1-half);
     color: var(--deposit-text);
-    padding-block: var(--space-1-half);
+    padding-block: var(--space-2);
     & > div {
       grid-column: 1;
       align-items: baseline;
@@ -164,13 +178,26 @@
       overflow-wrap: anywhere;
     }
     & > div > :is(dt, dd) { font: 400 var(--fs-caption-1)/1.5 var(--font-sans); color: var(--funds-muted); }
-    & > [data-field-key="counterparty"] dd,
-    & > [data-field-key="ledger_type"] dd { font: 520 var(--fs-14)/1.57 var(--font-sans); color: inherit; }
-    & > :is([data-field-key="counterparty"], [data-field-key="remaining"]) { grid-row: 1; }
-    & > :is([data-field-key="ledger_type"], [data-field-key="status"]) { grid-row: 2; }
-    & > :is([data-field-key="customer"], [data-field-key="expected_release_on"]) { grid-row: 3; }
-    & > :is([data-field-key="remaining"], [data-field-key="status"], [data-field-key="expected_release_on"]) {
-      grid-column: 2;
+    & > [data-field-key="counterparty"] {
+      grid-area: 1 / 1 / 2 / 3;
+      & dd {
+        padding-inline: var(--space-1-half);
+        border-radius: var(--radius-2xs);
+        background: var(--h5-accent-soft);
+        color: var(--deposit-blue);
+        font: 600 var(--fs-footnote)/1.5 var(--font-sans);
+      }
+    }
+    & > [data-field-key="ledger_type"] {
+      grid-area: 2 / 1;
+      & dd { font: 600 var(--fs-14)/1.5 var(--font-sans); color: inherit; }
+    }
+    & > [data-field-key="status"] { grid-area: 2 / 2; }
+    & > [data-field-key="customer"] { grid-area: 3 / 1 / 4 / -1; }
+    & > [data-field-key="remaining"] { grid-row: 1; }
+    & > [data-field-key="expected_release_on"] { grid-row: 2; }
+    & > :is([data-field-key="remaining"], [data-field-key="expected_release_on"]) {
+      grid-column: 3;
       justify-content: end;
       text-align: end;
     }

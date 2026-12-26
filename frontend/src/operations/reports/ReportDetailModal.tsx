@@ -32,7 +32,9 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   const capital = "direction" in selection;
   const monthly = "metric" in selection;
   const mobile = useH5Viewport();
-  const showPeriodSummary = mobile && amountLabel !== undefined && monthly && (selection.metric === "recognized_income" || selection.metric === "sold_cost");
+  const showPeriodSummary = mobile && monthly && amountLabel !== undefined;
+  const expense = monthly && (selection.metric === "recognized_expense" || selection.metric === "studio_expense");
+  const studioIncome = monthly && selection.metric === "studio_other_income";
   const cycle = "cycle" in selection && selection.cycle;
   const inventory = !monthly && !capital && (selection.dimension === "stock" || selection.dimension === "age");
   const { data, error, loading, reload } = useReport(async () => {
@@ -74,7 +76,8 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   const sourceEntries = monthly && data ? Object.entries(data.by_source) : [];
   const sources = !filterSources && sourceEntries.length > 0 && sourceEntries.map(([key, amount]) =>
     <span key={key}>{CASHFLOW_CATEGORY_LABEL[key] ?? key} <MoneyText value={amount} />　</span>);
-  return <><BusinessActionModal open={!record || !can(permission)} wrapClassName={showPeriodSummary ? "h5-report-detail" : undefined}
+  return <><BusinessActionModal open={!record || !can(permission)}
+    wrapClassName={showPeriodSummary ? `h5-report-detail${expense ? " h5-report-detail--expense" : studioIncome ? " h5-report-detail--studio-income" : ""}` : undefined}
     title={showPeriodSummary ? <H5DetailTitle>{heading}</H5DetailTitle> : selection.title} onCancel={onClose} footer={null} width={840}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     {"dimension" in selection && selection.dimension === "risk" && (selection.day || selection.month) && data && <p>亏损单数 {data.items.length} 单　亏损金额 <MoneyText

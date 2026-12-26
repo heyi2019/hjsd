@@ -76,7 +76,8 @@
       }
     }
   }
-  &:has(.h5-detail-sources) [data-field-key="source"] dd {
+  &.h5-report-detail--studio-income .h5-detail-sources > span::before { background: var(--color-primary); }
+  &.h5-report-detail--expense .ui-datatable--records .h5-record__summary [data-field-key="source"] dd {
     background: color-mix(in srgb, var(--chart-5) 14%, var(--color-antd-bg-container));
     color: var(--warning-ink);
   }

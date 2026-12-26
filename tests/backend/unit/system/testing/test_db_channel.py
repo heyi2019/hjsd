@@ -150,6 +150,9 @@ DECLARED_DB_FILES = {
     "test_wechat_collector_bridge.py",
     "test_wechat_followups.py",
     "test_wechat_ingestion.py",
+    "test_wechat_customer_links.py",
+    "test_wechat_directory.py",
+    "test_wechat_messages.py",
     "test_wechat_lead_rules.py",
     "test_order_duplicate_account.py",  # 建单并发测试使用独立临时数据库
     "test_order_import_history.py",  # 导入并发测试使用独立临时数据库

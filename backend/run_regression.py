@@ -429,6 +429,9 @@ GROUPS = {
         "tests/backend/integration/customers/wechat/test_wechat_followups.py",
         "tests/backend/integration/customers/wechat/test_wechat_collector_bridge.py",
         "tests/backend/integration/customers/wechat/test_wechat_ingestion.py",
+        "tests/backend/integration/customers/wechat/test_wechat_customer_links.py",
+        "tests/backend/integration/customers/wechat/test_wechat_directory.py",
+        "tests/backend/integration/customers/wechat/test_wechat_messages.py",
         "tests/backend/integration/business/orders/test_orders_guard.py",
     ],
     "reporting": [

@@ -4,7 +4,7 @@ import { proofImagesPayload } from "@/shared/lib/proofImages";
 import { activeEmployeeList, activePoolList } from "@/shared/lib/referenceOptions";
 import { Form } from "antd";
 import dayjs from "dayjs";
-import { useEffect, useId, useRef, useState } from "react";
+import { useState } from "react";
 import { installmentsApi } from "../../../shared/api/installments.api";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { employeesApi } from "../../../shared/api/org.api";
@@ -56,20 +56,10 @@ export function useOrderCancellation(params: {
     return compareMoney(remaining, "0") === 1 || zeroCommissionSale ? [{ event, remaining }] : [];
   };
 
-  const loadingKey = useId();
-  const opening = useRef<{ orderId: number; token: number } | null>(null);
-  useEffect(() => () => {
-    if (opening.current) appMessage.destroy(loadingKey);
-  }, [loadingKey]);
-
   const openCancelTransaction = async (sourceOrder?: Order) => {
     const targetOrder = sourceOrder ?? selectedOrder;
     if (!targetOrder) return;
-    const pending = opening.current;
-    if (pending?.orderId === targetOrder.id && actionRequest.isCurrent(pending.token)) return;
     const request = actionRequest.start();
-    opening.current = { orderId: targetOrder.id, token: request };
-    appMessage.open({ key: loadingKey, type: "loading", content: `正在加载取消信息 · ${targetOrder.order_no}`, duration: 0 });
     setCancelError(null);
     try {
       const order = sourceOrder ? await ordersApi.get(sourceOrder.id) : selectedOrder;
@@ -137,11 +127,6 @@ export function useOrderCancellation(params: {
       }
     } catch (error) {
       if (actionRequest.isCurrent(request)) appMessage.error(normalizeError(error).message);
-    } finally {
-      if (opening.current?.token === request) {
-        opening.current = null;
-        appMessage.destroy(loadingKey);
-      }
     }
   };
 

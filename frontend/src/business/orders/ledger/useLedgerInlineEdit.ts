@@ -139,6 +139,7 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
   }, [ledgerOrderDetails, expandedOrderIds, orderDetailEditor.inlineEditId, detailVersions]);
 
   const openLedgerEditor = async (order: Order) => {
+    let action: number | undefined;
     let edit: { id: number; intent: number } | undefined;
     try {
       const accountId = order.account_id;
@@ -150,12 +151,13 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
         appMessage.warning("当前订单正在保存，请稍候");
         return;
       }
-      const action = params.actionRequest?.start();
+      action = params.actionRequest?.start();
       const isCurrentAction = () => action === undefined || Boolean(params.actionRequest?.isCurrent(action));
       const intent = editIntent.start();
       edit = { id: order.id, intent };
       editingOrder.current = edit;
       orderDetailEditor.cancelPendingOpen();
+      const prepared = orderDetailEditor.prepareEditor();
       let detail = await loadLedgerOrderDetail(order.id, accountId, false, !ledgerOrderDetails[order.id] && !detailRequestsRef.current[order.id]);
       if (detail?.image_previews && editIntent.isCurrent(intent) && isCurrentAction()) {
         while (editIntent.isCurrent(intent) && isCurrentAction()) {
@@ -178,10 +180,10 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
         }
       }
       if (!detail || !editIntent.isCurrent(intent) || !isCurrentAction()) return;
-      const opened = await orderDetailEditor.openEditor(detail.account, isCurrentAction);
+      const opened = await orderDetailEditor.openEditor(detail.account, isCurrentAction, prepared);
       if (opened && editIntent.isCurrent(intent) && isCurrentAction()) setExpandedOrderIds([String(order.id)]);
     } catch (error) {
-      appMessage.error(normalizeError(error).message);
+      if (action === undefined || params.actionRequest?.isCurrent(action)) appMessage.error(normalizeError(error).message);
     } finally {
       if (editingOrder.current === edit) editingOrder.current = undefined;
     }

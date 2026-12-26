@@ -71,7 +71,11 @@ export function useOrderDetailEditor(params: {
     invEditExtraForm.resetFields();
   }
 
-  async function openEditor(account: Account, isCurrent?: () => boolean): Promise<boolean> {
+  async function prepareEditor() {
+    await Promise.all([ensureEmployees(true), can("order.event.post") ? ensurePools() : undefined]);
+  }
+
+  async function openEditor(account: Account, isCurrent?: () => boolean, prepared?: Promise<void>): Promise<boolean> {
     if (saveAction.isPending()) {
       appMessage.warning("当前订单正在保存，请稍候");
       return false;
@@ -92,7 +96,7 @@ export function useOrderDetailEditor(params: {
     originalAccountExtras.current = { ...(account.extra_values ?? {}) };
     invEditExtraForm.setFieldsValue({ form_extra: account.extra_values ?? {} });
     // 只有能更正流水账户的角色需要下拉选项。普通资料编辑不请求资金账户。
-    await Promise.all([ensureEmployees(true), can("order.event.post") ? ensurePools() : undefined]);
+    await (prepared ?? prepareEditor());
     if (!openVersion.isCurrent(version)) return false;
     if (isCurrent && !isCurrent()) {
       openingEditor.current = false;
@@ -255,6 +259,7 @@ export function useOrderDetailEditor(params: {
     invEditExtraForm,
     savingAccount,
     saveError: saveAction.error,
+    prepareEditor,
     openEditor,
     cancelPendingOpen,
     isSaving: saveAction.isPending,

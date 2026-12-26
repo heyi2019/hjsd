@@ -1,3 +1,4 @@
+import { useActionOpening } from "@/business/shared/operations/useActionOpening";
 import { installmentListFixture, ui, order1, order2, order3, orders, openLedger, tableRow, openRowMenu, modalOf, clickModalOk } from "@fixtures/business/orders/ordersPageSetup";
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { Form } from "antd";
@@ -183,21 +184,24 @@ describe("OrdersPage：操作与筛选分支", () => {
 
   it("取消信息加载期间同单只读取一次，失败后可以重试", async () => {
     let fail!: (reason: Error) => void;
-    const request = createLatestRequest();
     const order = order1 as Order;
     vi.mocked(ordersApi.get).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; })).mockResolvedValueOnce(order);
-    const notice = vi.spyOn(message, "open");
-    const { result } = renderHook(() => useOrderCancellation({ selectedOrder: order, setSelectedOrder: vi.fn(), load: vi.fn(),
-      refreshCachedLedgerDetail: vi.fn(), actionRequest: request }));
+    const { result } = renderHook(() => {
+      const { request, track, feedback } = useActionOpening(true);
+      const cancellation = useOrderCancellation({ selectedOrder: order, setSelectedOrder: vi.fn(), load: vi.fn(),
+        refreshCachedLedgerDetail: vi.fn(), actionRequest: request });
+      return { ...cancellation, feedback, openCancelTransaction: track("取消交易", cancellation.openCancelTransaction) };
+    });
     renderLight(<Form form={result.current.cancelForm} />);
     let first!: Promise<void>;
     act(() => {
       first = result.current.openCancelTransaction(order);
-      void result.current.openCancelTransaction(order);
+      expect(result.current.openCancelTransaction(order)).toBe(first);
     });
-    expect(notice).toHaveBeenCalledWith(expect.objectContaining({ content: `正在加载取消信息 · ${order.order_no}` }));
+    await waitFor(() => expect(result.current.feedback).toBeTruthy());
     expect(ordersApi.get).toHaveBeenCalledTimes(1);
     await act(async () => { fail(new Error("读取失败")); await first; });
+    expect(result.current.feedback).toBeFalsy();
     expect(message.error).toHaveBeenCalledWith("读取失败");
     await act(async () => result.current.openCancelTransaction(order));
     expect(ordersApi.get).toHaveBeenCalledTimes(2);

@@ -4,11 +4,12 @@ import { InventoryModals } from "./InventoryModals";
 import type { InventoryController } from "./useInventoryController";
 import type { ReactNode } from "react";
 
-export function InventoryView({ list, detail, actions, createAction }: InventoryController & { createAction?: ReactNode }) {
+export function InventoryView({ list, detail, actions, feedback, createAction }: InventoryController & { createAction?: ReactNode }) {
   return (
     <section className="ui-stack">
       {!list.mobile && <ErrorBanner error={list.error} onRetry={() => void list.load()} />}
       <InventoryLedger list={list} detail={detail} actions={actions} createAction={createAction} />
+      {feedback}
       <InventoryModals list={list} detail={detail} actions={actions} />
     </section>
   );

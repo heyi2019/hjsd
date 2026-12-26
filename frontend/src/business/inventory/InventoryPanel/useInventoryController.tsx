@@ -45,7 +45,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
 
   const { editingAccount, inlineEditId, savingAccount } = editor;
   const actions = useInventoryActions({
-    load, setError, loadOrderExecution, loadActionExecution, loadEditorExecution,
+    active, prepareEditor: editor.prepareEditor, load, setError, loadOrderExecution, loadActionExecution, loadEditorExecution,
     removeFromInventory, expandTo, editorOpenEditor, editorCancelInlineEdit,
     editorCancelPendingOpen, editorIsSaving, editorSaveInline, inlineEditId, onNavigate,
   });
@@ -69,6 +69,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
   });
 
   return {
+    feedback: actions.feedback,
     list: {
       ...list, mobile, displayColumns,
       clearQuery: () => {

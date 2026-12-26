@@ -13,5 +13,5 @@ export function InventoryPanel({ refreshKey = 0, active = true, initialAgeGtDays
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
 }) {
   const controller = useInventoryController({ refreshKey, active, initialAgeGtDays, initialKeyword, onNavigate });
-  return <InventoryView list={controller.list} detail={controller.detail} actions={controller.actions} createAction={createAction} />;
+  return <InventoryView {...controller} createAction={createAction} />;
 }

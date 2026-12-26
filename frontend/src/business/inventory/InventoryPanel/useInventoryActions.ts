@@ -1,3 +1,4 @@
+import { useActionOpening } from "../../shared/operations/useActionOpening";
 import { activeEmployeeList, activePoolList } from "@/shared/lib/referenceOptions";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { useRef, useState, type Key, type Dispatch, type SetStateAction } from "react";
@@ -23,6 +24,8 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { partyDetailPath } from "@/shared/lib/partyNavigation";
 
 export function useInventoryActions(params: {
+  active?: boolean;
+  prepareEditor?: () => Promise<void>;
   // list 域注入
   load: () => Promise<void>;
   setError: Dispatch<SetStateAction<{ message: string; code?: string } | null>>;
@@ -33,7 +36,7 @@ export function useInventoryActions(params: {
   removeFromInventory: (accountId: number) => void;
   expandTo: (ids: Key[]) => void;
   // editor 域注入（本地 openEditor/cancelInlineEdit 会再包装一层）
-  editorOpenEditor: (account: Account, isCurrent?: () => boolean) => Promise<boolean>;
+  editorOpenEditor: (account: Account, isCurrent?: () => boolean, prepared?: Promise<void>) => Promise<boolean>;
   editorCancelInlineEdit: () => void;
   editorCancelPendingOpen: () => void;
   editorIsSaving: () => boolean;
@@ -54,14 +57,14 @@ export function useInventoryActions(params: {
   const [consignmentTarget, setConsignmentTarget] = useState<Account | null>(null);
   const [rebateTarget, setRebateTarget] = useState<Account | null>(null);
   const [cashflowTarget, setCashflowTarget] = useState<CashflowTarget | null>(null);
-  const actionRequest = useLatestRequest();
+  const { request: actionRequest, track, feedback } = useActionOpening(params.active ?? true);
   const [cashflowPools, setCashflowPools] = useState<Pool[]>([]);
   const [cashflowUsers, setCashflowUsers] = useState<EmployeeOption[]>([]);
   const [profileTarget, setProfileTarget] = useState<OrderProfileTarget | null>(null);
   const [platformOffsaleTarget, setPlatformOffsaleTarget] = useState<{ account: Account; records: ConsignmentListing[] } | null>(null);
   const editIntent = useLatestRequest();
   const editRequestsRef = useRef<Record<string, Promise<AccountExecutionDetail | null>>>({});
-  function openProfile(account: Account, mode: OrderProfileTarget["mode"]) {
+  async function openProfile(account: Account, mode: OrderProfileTarget["mode"]) {
     const request = actionRequest.start();
     if (mode !== "images") {
       setProfileTarget({ account, mode });
@@ -71,7 +74,7 @@ export function useInventoryActions(params: {
       appMessage.warning("当前账号没有绑定来源订单，无法读取图片");
       return;
     }
-    void withActionDetail(account, request, Promise.resolve(), (detail) => {
+    await withActionDetail(account, request, Promise.resolve(), (detail) => {
       if (detail.account.id !== account.id) {
         setError({ message: "账号详情与当前库存不一致，请刷新后重试" });
         return;
@@ -95,12 +98,13 @@ export function useInventoryActions(params: {
     const intent = editIntent.start();
     editorCancelPendingOpen();
     const key = inventoryRowKey(boundOrderId, account.id);
+    const prepared = params.prepareEditor?.();
     const request = editRequestsRef.current[key] ?? loadEditorExecution(account, boundOrderId);
     editRequestsRef.current[key] = request;
     try {
       const detail = await request;
       if (!detail || !editIntent.isCurrent(intent) || !actionRequest.isCurrent(action)) return;
-      const opened = await editorOpenEditor(detail.account, () => actionRequest.isCurrent(action));
+      const opened = await editorOpenEditor(detail.account, () => actionRequest.isCurrent(action), prepared);
       if (opened && editIntent.isCurrent(intent) && actionRequest.isCurrent(action)) expandTo([inventoryRowKey(boundOrderId, detail.account.id)]);
     } finally {
       if (editRequestsRef.current[key] === request) delete editRequestsRef.current[key];
@@ -130,7 +134,7 @@ export function useInventoryActions(params: {
     const isActive = () => actionRequest.isCurrent(request);
     let [result, values] = await Promise.all([loadActionExecution(account, isActive, options), dependencies]);
     while (result && isActive() && !result.isCurrent()) result = await loadActionExecution(account, isActive, options);
-    if (result?.isCurrent()) onReady(result.detail, values);
+    if (isActive() && result?.isCurrent()) onReady(result.detail, values);
   }
   const { voidTarget, voidPools, voidForm, voidError, voiding, openVoid, closeVoid, submitVoid } = useInventoryCancellation({
     actionRequest, removeFromInventory, load, setError, withActionDetail,
@@ -186,14 +190,14 @@ export function useInventoryActions(params: {
   }
   function handleInventoryAction(key: InventoryActionKey, row: Account) {
     if (key === "void") {
-      void openVoid(row);
+      void track("取消交易", openVoid)(row);
       return;
     }
     if (key === "description") {
       openProfile(row, "description");
       return;
     }
-    if (key === "images") openProfile(row, "images");
+    if (key === "images") void track("账号图片", openProfile)(row, "images");
   }
   async function handleExpand(expanded: boolean, row: InventoryOrderRow) {
     if (editorIsSaving()) {
@@ -235,15 +239,16 @@ export function useInventoryActions(params: {
     platformOffsaleTarget,
     setPlatformOffsaleTarget,
     openProfile,
-    openEditor,
+    feedback,
+    openEditor: track("编辑库存", openEditor),
     cancelInlineEdit,
     saveInline,
     openVoid,
-    openPlatformOffsale,
+    openPlatformOffsale: track("平台下架", openPlatformOffsale),
     handleInventoryAction,
     handleExpand,
     openPartyCard,
-    openCashflow,
+    openCashflow: track("资金收支", openCashflow),
     invalidatePendingActions: actionRequest.invalidate,
   };
 }

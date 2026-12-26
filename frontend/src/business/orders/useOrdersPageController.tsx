@@ -13,7 +13,7 @@ import { useLedgerInlineEdit } from "./ledger/useLedgerInlineEdit";
 import { mergeLedgerOrderWithDetail } from "./ledger/ledger-order-merge";
 import { canViewOrderAllocation } from "@/shared/lib/inventoryPermissions";
 import { useSession } from "../../shared/state/session";
-import { useRequestSession } from "../../shared/hooks/useLatestRequest";
+import { useActionOpening } from "../shared/operations/useActionOpening";
 import { notificationsApi } from "../../shared/api/notifications.api";
 import { appMessage } from "../../shared/ui/appFeedback";
 
@@ -47,7 +47,7 @@ export function useOrdersPageController(params: {
   const [createType, setCreateType] = useState<BusinessOrderType | undefined>();
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   // 弹窗挂在页签外，离开台账时应让尚未完成的打开请求失效。
-  const actionRequest = useRequestSession(active && activeTab === "ledger");
+  const { request: actionRequest, track, feedback } = useActionOpening(active && activeTab === "ledger");
 
   // —— 表格详情 / 账号内联编辑枢纽 ——
   const inlineEdit = useLedgerInlineEdit({
@@ -82,7 +82,7 @@ export function useOrdersPageController(params: {
     if (!initialAllocationOrderId || !canViewAllocation) { allocationDeepLinkOpened.current = null; return; }
     if (!active || activeTab !== "ledger" || allocationDeepLinkOpened.current === initialAllocationOrderId) return;
     allocationDeepLinkOpened.current = initialAllocationOrderId;
-    void openAllocations(initialAllocationOrderId);
+    void track("订单分润", openAllocations)(initialAllocationOrderId);
   }, [active, activeTab, canViewAllocation, initialAllocationOrderId, openAllocations]);
 
   const { closeAllocations } = actionModals;
@@ -113,21 +113,21 @@ export function useOrdersPageController(params: {
   const { triggerId, detailTriggerId, editorRegion, openFromRow, openFromDetail } = useOrderEditorFocus(
     useH5Viewport(), inlineEdit.inlineEditId != null
       && inlineEdit.ledgerOrderDetails[Number(expandedKey)]?.account.id === inlineEdit.inlineEditId ? expandedKey : null,
-    inlineEdit.savingAccount || list.loading, openLedgerEditor,
+    inlineEdit.savingAccount || list.loading, track("编辑订单", openLedgerEditor),
   );
   const ledgerColumns = useLedgerColumns({
     editTriggerId: triggerId,
     ledgerDetails: inlineEdit.ledgerDetails,
     loadLedgerDetail,
     openLedgerEditor: openFromRow,
-    openAllocations,
-    openRefund,
-    openOrderProfile,
-    openOrderRebate,
-    openOrderSale,
-    openOrderConsignment,
-    openCancelTransaction,
-    openOrderOffsale,
+    openAllocations: track("订单分润", openAllocations),
+    openRefund: track("资金收支", openRefund),
+    openOrderProfile: track("账号资料", openOrderProfile),
+    openOrderRebate: track("返点登记", openOrderRebate),
+    openOrderSale: track("售出登记", openOrderSale),
+    openOrderConsignment: track("寄售登记", openOrderConsignment),
+    openCancelTransaction: track("取消交易", openCancelTransaction),
+    openOrderOffsale: track("下架", openOrderOffsale),
   }, load, list.orders);
 
   const changeCreateType = (value: Parameters<typeof setCreateType>[0]) => {
@@ -146,6 +146,7 @@ export function useOrdersPageController(params: {
     setInventoryRefreshKey,
   };
   return {
+    feedback,
     activeTab,
     allowedTabs,
     inventoryRefreshKey,

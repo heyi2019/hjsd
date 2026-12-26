@@ -58,7 +58,8 @@ export interface OrderDetailEditor {
   invEditExtraForm: ReturnType<typeof Form.useForm>[0];
   savingAccount: boolean;
   saveError: NormalizedError | null;
-  openEditor: (account: Account, isCurrent?: () => boolean) => Promise<boolean>;
+  prepareEditor: () => Promise<void>;
+  openEditor: (account: Account, isCurrent?: () => boolean, prepared?: Promise<void>) => Promise<boolean>;
   cancelPendingOpen: () => void;
   isSaving: () => boolean;
   cancelInlineEdit: () => void;

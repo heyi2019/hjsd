@@ -9,51 +9,21 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
-from app.business.inventory.account_create import create_account
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.shared.operation_operators import list_operation_operators
-from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, Reconciliation
 from app.finance.reconciliation.create import create_reconciliation
 from app.finance.reconciliation.resolve import resolve_reconciliation
 from app.business.orders.creation.create import create_order
-from app.business.orders.event_processing.events import post_event
+from integration.finance.shared.finance_data import finance_pool
 
 TODAY = date(2026, 10, 4)
 
 
-def _pool(seeded_db, code: str) -> Pool:
-    pool = seeded_db.scalar(select(Pool).where(Pool.code == code))
-    assert pool is not None
-    return pool
-
-
-def _active_order(seeded_db) -> int:
-    account = create_account(
-        seeded_db,
-        game_account=f"finance-active-{uuid4().hex[:10]}",
-        business_mode="SELF",
-        inventory_type="RECOVERY",
-        actor="pytest",
-    )
-    order = create_order(
-        seeded_db,
-        order_type="HS",
-        trade_date=TODAY,
-        actor="pytest",
-        account_id=account.id,
-    )
-    post_event(
-        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("500"),
-        occurred_on=TODAY, actor="pytest",
-    )
-    return order.id
-
-
 def test_transferred_funds_are_included_in_reconciliation(seeded_client, seeded_db, headers):
     today = date.today()
-    source, target = _pool(seeded_db, "pool_01"), _pool(seeded_db, "pool_02")
+    source, target = finance_pool(seeded_db, "pool_01"), finance_pool(seeded_db, "pool_02")
     receipt = seeded_client.post(
         "/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex},
         json={"pool_id": source.id, "occurred_on": today.isoformat(), "direction": "IN",
@@ -145,8 +115,8 @@ def test_transferred_funds_are_included_in_reconciliation(seeded_client, seeded_
 
 def test_open_difference_sums_absolute_values_within_account_period(seeded_client, seeded_db, headers):
     today = date.today()
-    account = _pool(seeded_db, "pool_01")
-    other = _pool(seeded_db, "pool_02")
+    account = finance_pool(seeded_db, "pool_01")
+    other = finance_pool(seeded_db, "pool_02")
     receipt = seeded_client.post("/api/cashflows", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
         "pool_id": account.id, "occurred_on": (today - timedelta(days=3)).isoformat(),
         "direction": "IN", "category": "OTHER", "amount": "10.00",
@@ -181,7 +151,7 @@ class TestReconciliation:
     def test_reconciliation_rejects_invalid_unmatched_flow_ids(
         self, seeded_db, seeded_client, headers, raw_ids
     ):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
 
         with pytest.raises(Validation, match="正整数"):
             create_reconciliation(
@@ -208,7 +178,7 @@ class TestReconciliation:
 
 
     def test_matching_pool_balance_is_closed_on_creation(self, seeded_client, seeded_db, headers):
-        pool = _pool(seeded_db, "pool_01")
+        pool = finance_pool(seeded_db, "pool_01")
         payload = {"pool_id": pool.id, "reconciled_on": TODAY.isoformat(), "statement_balance": "0.00", "expected_system_balance": "0"}
         saved = seeded_client.post("/api/reconciliations", headers=headers, json=payload)
         assert saved.status_code == 201, saved.text
@@ -223,7 +193,7 @@ class TestReconciliation:
                                   json={"reason": "再次核销"}).status_code == 422
 
     def test_reconciliation_requires_reason_for_difference(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         with pytest.raises(Validation, match="差异原因"):
             create_reconciliation(
                 seeded_db,
@@ -234,7 +204,7 @@ class TestReconciliation:
             )
 
     def test_reconciliation_actions_persist_action_operators(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         item = create_reconciliation(
             seeded_db,
             pool_id=invest.id,
@@ -299,7 +269,7 @@ class TestReconciliationApi:
     def test_reconciliation_endpoints_snapshot_and_resolve(
         self, seeded_client, seeded_db, headers
     ):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         flow = Cashflow(
             flow_no="CF-RECON-API-1",
             pool_id=invest.id,
@@ -371,7 +341,7 @@ class TestReconciliationApi:
 
     def test_balance_snapshot_endpoint(self, seeded_client, seeded_db, headers):
         """FIN-01-05：对账后可从只读端点查到当日固化余额。"""
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         seeded_db.add(
             Cashflow(
                 flow_no="CF-SNAPSHOT-API-1",
@@ -411,7 +381,7 @@ class TestReconciliationApi:
 
 
 def test_account_adjustment_rebases_balance_without_cashflow(seeded_client, seeded_db, headers):
-    pool = _pool(seeded_db, "pool_01")
+    pool = finance_pool(seeded_db, "pool_01")
     today = date.today().isoformat()
     def deposit(amount):
         receipt = seeded_client.post(
@@ -452,7 +422,7 @@ def test_account_check_prior_adjustment_and_broken_transfer(seeded_db, seeded_cl
     from app.core.tokens import build_access_token
     from app.finance.overview.balances import pool_balance
     from app.finance.transfers.transfer_create import create_transfer
-    source, target = _pool(seeded_db, "pool_01"), _pool(seeded_db, "pool_02")
+    source, target = finance_pool(seeded_db, "pool_01"), finance_pool(seeded_db, "pool_02")
     create_reconciliation(seeded_db, pool_id=source.id, reconciled_on=date.today() - timedelta(days=40),
                           statement_balance="55", adjust_balance=True, expected_system_balance=Decimal(0),
                           reason="实盘", actor="pytest")
@@ -498,7 +468,7 @@ def test_calibration_absorbs_historical_corrections_but_keeps_new_receipts(seede
     from app.finance.overview.balances import pool_balance
     from app.finance.reconciliation.create import _system_balance_as_of
 
-    pool = _pool(seeded_db, "pool_01")
+    pool = finance_pool(seeded_db, "pool_01")
     today = date.today()
     yesterday = today - timedelta(days=1)
 
@@ -541,7 +511,7 @@ def test_latest_calibration_keeps_opening_and_period_adjustment_separate(seeded_
     from app.finance.reconciliation.create import _system_balance_as_of
     from app.shared.business_period import business_period, period_start_day
 
-    pool = _pool(seeded_db, "pool_01")
+    pool = finance_pool(seeded_db, "pool_01")
     today = date.today()
     start, _ = business_period(today, period_start_day(seeded_db))
     previous = start - timedelta(days=1)
@@ -582,7 +552,7 @@ def test_correct_calibration_preserves_cutoff_snapshot_and_audit(seeded_db, seed
     from app.domain.foundation import AuditLog
     from app.finance.overview.balances import pool_balance
 
-    pool = _pool(seeded_db, "pool_01")
+    pool = finance_pool(seeded_db, "pool_01")
     today = date.today()
     seeded_db.add(Cashflow(flow_no=uuid4().hex, pool_id=pool.id, occurred_on=today, direction="IN",
                            amount=Decimal("10000")))
@@ -626,7 +596,7 @@ def test_calibration_correction_scope_and_newer_calibration(seeded_db, seeded_cl
     from app.core.tokens import build_access_token
     from app.finance.reconciliation.create import _system_balance_as_of
 
-    pool = _pool(seeded_db, "pool_01")
+    pool = finance_pool(seeded_db, "pool_01")
     today = date.today()
     previous = today - timedelta(days=1)
     first = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=previous, actor="pytest",
@@ -642,7 +612,7 @@ def test_calibration_correction_scope_and_newer_calibration(seeded_db, seeded_cl
     denied = seeded_client.post(url, json=data, headers={"Authorization": f"Bearer {build_access_token(viewer)}"})
     assert denied.status_code == 403
     other = CurrentUser.build(id=99998, username="finance", roles=["FINANCE"], owner_scope="SELF",
-                              pool_ids=frozenset({_pool(seeded_db, "pool_02").id}))
+                              pool_ids=frozenset({finance_pool(seeded_db, "pool_02").id}))
     hidden = seeded_client.post(url, json=data, headers={"Authorization": f"Bearer {build_access_token(other)}"})
     assert hidden.status_code == 404
     assert seeded_client.post(f"/api/reconciliations/{ordinary.id}/corrections", headers=headers, json=data).status_code == 422
@@ -655,7 +625,7 @@ def test_convert_open_difference_preserves_later_cashflows_and_snapshot(seeded_d
     """转校准只处理原登记时点，预览过期、重复提交不得二次改变余额。"""
     from app.domain.foundation import AuditLog
 
-    pool = _pool(seeded_db, "pool_01")
+    pool = finance_pool(seeded_db, "pool_01")
     today = date.today()
     def receipt(amount):
         seeded_db.add(Cashflow(flow_no=uuid4().hex, pool_id=pool.id, occurred_on=today,
@@ -700,14 +670,14 @@ def test_convert_open_difference_preserves_later_cashflows_and_snapshot(seeded_d
 def test_convert_difference_rechecks_scope_status_and_later_calibrations(seeded_db, seeded_client, headers):
     from app.core.tokens import build_access_token
 
-    pool = _pool(seeded_db, "pool_01")
+    pool = finance_pool(seeded_db, "pool_01")
     today = date.today()
     old = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=today - timedelta(days=1),
                                 statement_balance=50, reason="盘点", actor="pytest")
     seeded_db.commit()
     url = f"/api/reconciliations/{old.id}"
     preview = seeded_client.get(url + "/calibration-preview", headers=headers).json()
-    for role, scope, status in [("VIEWER", pool.id, 403), ("FINANCE", _pool(seeded_db, "pool_02").id, 404)]:
+    for role, scope, status in [("VIEWER", pool.id, 403), ("FINANCE", finance_pool(seeded_db, "pool_02").id, 404)]:
         user = CurrentUser.build(id=99999, username="restricted", roles=[role], owner_scope="SELF", pool_ids=frozenset({scope}))
         auth = {"Authorization": f"Bearer {build_access_token(user)}"}
         assert seeded_client.get(url + "/calibration-preview", headers=auth).status_code == status
@@ -725,7 +695,7 @@ def test_convert_legacy_difference_requires_reproducible_registration_scope(seed
     """旧记录只有在能复原当日登记范围时才能转校准，后续收款照常计入。"""
     from datetime import datetime
 
-    pool = _pool(seeded_db, "pool_01")
+    pool = finance_pool(seeded_db, "pool_01")
     day = date.today() - timedelta(days=2)
     stamp = datetime.combine(day, datetime.min.time()) + timedelta(hours=12)
     receipt = Cashflow(flow_no=uuid4().hex, pool_id=pool.id, occurred_on=day, direction="IN",
@@ -751,7 +721,7 @@ def test_convert_legacy_difference_requires_reproducible_registration_scope(seed
 
 def test_converting_already_balanced_difference_cannot_create_adjustment(seeded_client, seeded_db, headers):
     """补录历史流水后原差异已消除，只允许核销。"""
-    pool = _pool(seeded_db, "pool_01")
+    pool = finance_pool(seeded_db, "pool_01")
     today = date.today()
     item = create_reconciliation(seeded_db, pool_id=pool.id, reconciled_on=today, actor="pytest",
                                  statement_balance=100, reason="待补录")
@@ -771,7 +741,7 @@ def test_converting_already_balanced_difference_cannot_create_adjustment(seeded_
 def test_calibration_pool_move_preserves_cutoff_and_later_income(seeded_client, seeded_db, headers, convert):
     """校准前的旧收入换账户不增加可用余额，校准后新收款换账户仍应累加。"""
     today = date.today()
-    a, b = (_pool(seeded_db, code).id for code in ("pool_01", "pool_02"))
+    a, b = (finance_pool(seeded_db, code).id for code in ("pool_01", "pool_02"))
     data = dict(pool_id=a, occurred_on=today.isoformat(), ledger_type="STUDIO", direction="IN",
                 category="货款", accounting_attribute="SELF_REVENUE")
 
@@ -822,7 +792,7 @@ def test_order_date_shift_onto_calibration_day_keeps_counted_expense(seeded_db, 
 
     today = date.today()
     yesterday = today - timedelta(days=1)
-    pool = _pool(seeded_db, "pool_01")
+    pool = finance_pool(seeded_db, "pool_01")
     order = create_order(seeded_db, order_type="HS", trade_date=yesterday, actor="pytest")
     create_cashflow(seeded_db, pool_id=pool.id, order_id=order.id, amount="50", occurred_on=yesterday,
                     direction="OUT", category="OTHER", actor="pytest")

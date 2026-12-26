@@ -256,7 +256,7 @@ def test_dg_platform_offsale_keeps_account_in_stock(seeded_db):
     """代挂「平台下架」只终止本系统订单，账号仍在平台挂出，不退出库存。"""
     from app.finance.cashflow.writes.create import create_cashflow
     from app.operations.data_center import data_center_summary
-    from app.operations.reports.finance_overview import finance_overview_summary
+    from app.finance.overview.finance_overview import finance_overview_summary
     from app.core.security import DEV_USERS
 
     order = create_order(

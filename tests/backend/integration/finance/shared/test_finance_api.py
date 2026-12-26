@@ -15,7 +15,6 @@ from app.business.inventory.account_create import create_account
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 from app.core.security import CurrentUser
 from app.core.tokens import build_access_token
-from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.form_config import OrderFormField
 from app.finance.cashflow.writes.create import create_cashflow
@@ -26,6 +25,7 @@ from app.finance.reconciliation.resolve import resolve_reconciliation
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.finance.overview.balances import pool_balance
+from integration.finance.shared.finance_data import finance_pool
 
 TODAY = date(2026, 10, 4)
 
@@ -106,7 +106,7 @@ def test_finance_lists_show_creator_display_name_without_changing_business_opera
 
 @pytest.mark.parametrize("kind", ["deposit", "reconciliation"])
 def test_finance_lists_batch_operation_operators(seeded_client, seeded_db, headers, kind):
-    pool = _pool(seeded_db, "pool_01")
+    pool = finance_pool(seeded_db, "pool_01")
     records = []
     for i in range(3):
         if kind == "deposit":
@@ -165,34 +165,6 @@ def test_finance_lists_batch_operation_operators(seeded_client, seeded_db, heade
         seeded_client.app.dependency_overrides.pop(dependency, None)
 
 
-def _pool(seeded_db, code: str) -> Pool:
-    pool = seeded_db.scalar(select(Pool).where(Pool.code == code))
-    assert pool is not None
-    return pool
-
-
-def _active_order(seeded_db) -> int:
-    account = create_account(
-        seeded_db,
-        game_account=f"finance-active-{uuid4().hex[:10]}",
-        business_mode="SELF",
-        inventory_type="RECOVERY",
-        actor="pytest",
-    )
-    order = create_order(
-        seeded_db,
-        order_type="HS",
-        trade_date=TODAY,
-        actor="pytest",
-        account_id=account.id,
-    )
-    post_event(
-        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("500"),
-        occurred_on=TODAY, actor="pytest",
-    )
-    return order.id
-
-
 class TestFinanceApi:
     @pytest.mark.parametrize(("action", "scope", "dependency"), [
         ("deposit", "FUNDDEPOSIT", "pool_id"),
@@ -206,9 +178,9 @@ class TestFinanceApi:
     def test_finance_conditional_custom_fields_follow_form_values(
         self, seeded_client, seeded_db, headers, action, scope, dependency,
     ):
-        pool = _pool(seeded_db, "pool_01")
+        pool = finance_pool(seeded_db, "pool_01")
         if action == "transfer":
-            target = _pool(seeded_db, "pool_02")
+            target = finance_pool(seeded_db, "pool_02")
             create_cashflow(seeded_db, pool_id=pool.id, occurred_on=TODAY, direction="IN",
                             category="OTHER", amount=Decimal("200"), actor="pytest")
             url = "/api/transfers"
@@ -282,7 +254,7 @@ class TestFinanceApi:
         ("return", "FUNDRELEASE"), ("resolve", "FUNDCLEAR"),
     ])
     def test_finance_action_requires_its_custom_fields(self, seeded_client, seeded_db, headers, action, scope):
-        pool = _pool(seeded_db, "pool_01")
+        pool = finance_pool(seeded_db, "pool_01")
         if action == "resolve":
             created = seeded_client.post("/api/reconciliations", headers=headers, json={
                 "pool_id": pool.id, "reconciled_on": TODAY.isoformat(), "statement_balance": "1", "expected_system_balance": "0", "reason": "差异",

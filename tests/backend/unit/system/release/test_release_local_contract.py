@@ -1569,7 +1569,7 @@ def test_release_import_risk_keeps_p0_without_global_regression(monkeypatch):
     assert 'frontend/src/shared/api/payrollImport.api.ts' not in observed
     assert 'frontend/src/settings/imports/' in plan['frontend_paths']
     assert not any(path.startswith('frontend/src/shared/') for path in plan['frontend_paths'])
-    assert 'tests/e2e/finance/other-integration.spec.ts' in plan['e2e_paths']
+    assert 'tests/e2e/finance/transfer-and-installment.spec.ts' in plan['e2e_paths']
     assert 'tests/e2e/settings/modal-settings.spec.ts' in plan['e2e_paths']
     assert plan['e2e_core'] and '@core' in plan['e2e_grep']
     assert not any('wechat' in path or 'visual.spec' in path for path in plan['e2e_paths'])

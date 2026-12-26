@@ -192,7 +192,7 @@ def test_finance_overview_respects_pool_and_inventory_scope(seeded_client, seede
 
     from dataclasses import replace
     from app.core.security import DEV_USERS
-    from app.operations.reports.finance_overview import finance_overview_summary
+    from app.finance.overview.finance_overview import finance_overview_summary
 
     authorized = replace(DEV_USERS["viewer"], pool_ids=frozenset({pool.id}))
     assert finance_overview_summary(seeded_db, user=authorized)["in_transit_cost"] == Decimal("50.25")
@@ -203,7 +203,7 @@ def test_finance_overview_respects_pool_and_inventory_scope(seeded_client, seede
     assert [r["amount"] for r in details["items"]] == ["90.75", "50.25"]
     assert details["total_amount"] == admin.json()["in_transit_cost"]
     assert seeded_client.get(path, headers=viewer_headers).json() == {"items": [], "total_amount": "0.00"}
-    from app.operations.reports.finance_overview import occupied_orders
+    from app.finance.overview.finance_overview import occupied_orders
     visible_orders = occupied_orders(seeded_db, "transit", user=authorized)
     assert [r.amount for r in visible_orders["items"]] == [Decimal("50.25")]
     assert seeded_client.get("/api/finance/overview", headers={"X-Dev-User": "employee"}).status_code == 403
@@ -453,7 +453,7 @@ def test_overview_configured_period_and_open_differences(seeded_client, seeded_d
     from app.domain.options import OptionSet
     from app.domain.trade_models.cashflow import Reconciliation
     from app.finance.transfers.transfer_create import create_transfer
-    from app.operations.reports import finance_overview
+    from app.finance.overview import finance_overview
 
     class FixedDate(date):
         @classmethod

@@ -1,114 +1,32 @@
 """工资发放接口。"""
-from fastapi import APIRouter, Depends, Header
-from sqlalchemy.orm import Session
 from datetime import date, timedelta
-from decimal import Decimal
-from pydantic import BaseModel, ConfigDict, Field
 
-from app.shared.forms.payment_proof import PaymentProofInput
+from fastapi import APIRouter, Depends, Header
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import PERM_PAYROLL_READ_ALL, PERM_PAYROLL_CONFIRM, PERM_PAYROLL_MANAGE, PERM_PAYROLL_PAY, PERM_PAYROLL_READ, CurrentUser
+from app.domain.payroll import PayrollItem, PayrollPayment, PayrollProject, PayrollSettings
+from app.domain.trade_models.cashflow import Cashflow
 from app.settings.auth.session import require_permissions
 from app.shared.idempotency import confirmed_response, complete_idempotency, reserve_idempotency
 
-from .reading import payroll_overview, period_commissions
 from .periods import payroll_period
+from .reading import payroll_overview, period_commissions
+from .schemas import (
+    ItemIn, ItemOut, PaymentIn, PaymentOut, PayrollMonthOut, PayrollRowOut, PeriodOut,
+    ProjectEdit, ProjectIn, ProjectOut, SettingsIn, SettingsOut, SettlementIn,
+)
+from .writes import add_item, delete_item, pay, save_payday, settle_nonpositive
 from .writes_projects import create_project, update_project
-from .writes import add_item, delete_item, pay, settle_nonpositive
-from app.domain.payroll import PayrollItem, PayrollPayment, PayrollProject, PayrollSettings
-from app.domain.trade_models.cashflow import Cashflow
-from app.shared.audit import record_audit
-from sqlalchemy import select
 
 router = APIRouter(tags=["工资发放"])
 payroll_read = require_permissions(PERM_PAYROLL_READ)
 payroll_manage = require_permissions(PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_MANAGE)
 payroll_confirm = require_permissions(PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_CONFIRM)
 payroll_pay = require_permissions(PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_PAY)
-
-
-class ProjectIn(BaseModel):
-    name: str = Field(min_length=1, max_length=100)
-    kind: str
-
-
-class ItemIn(BaseModel):
-    project_id: int
-    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
-    note: str | None = None
-
-
-class ItemOut(BaseModel):
-    id: int
-
-
-class ProjectEdit(BaseModel):
-    name: str = Field(min_length=1, max_length=100)
-    active: bool
-
-
-class SettlementIn(BaseModel):
-    expected_revision: str | None = None
-
-
-class PaymentIn(SettlementIn, PaymentProofInput):
-    pool_id: int
-    occurred_on: date
-    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
-    note: str | None = None
-
-
-class PaymentOut(BaseModel):
-    id: int
-    cashflow_id: int
-    remaining: str
-
-
-class SettingsIn(BaseModel):
-    payday: int = Field(ge=1, le=31)
-
-
-class PeriodOut(BaseModel):
-    start: str
-    end: str
-
-
-class SettingsOut(BaseModel):
-    payday: int | None
-
-
-class ProjectOut(BaseModel):
-    id: int
-    name: str
-    kind: str
-    active: bool | None = None
-
-
-class PayrollRowOut(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    user_id: int
-    user_name: str
-    result: str
-    payable: str
-
-
-class PayrollSummaryOut(BaseModel):
-    payable: Decimal
-    paid: Decimal
-    remaining: Decimal
-    payday: int | None
-    is_historical: bool
-    payment_due: bool
-
-
-class PayrollMonthOut(BaseModel):
-    month: str
-    period_start: str
-    period_end: str
-    summary: PayrollSummaryOut
-    items: list[PayrollRowOut]
-    unidentified_pending_orders: list[dict]
 
 
 @router.get("/payroll/period", response_model=PeriodOut)
@@ -145,16 +63,7 @@ def get_payroll_settings(db: Session = Depends(get_db), _user: CurrentUser = pay
 
 @router.put("/payroll/settings", response_model=SettingsOut)
 def set_payroll_settings(payload: SettingsIn, db: Session = Depends(get_db), user: CurrentUser = payroll_manage):
-    settings = db.get(PayrollSettings, 1, with_for_update=True)
-    before = {"payday": settings.payday} if settings else None
-    if settings is None:
-        settings = PayrollSettings(id=1, payday=payload.payday, created_by=user.username, updated_by=user.username)
-        db.add(settings)
-    else:
-        settings.payday, settings.updated_by = payload.payday, user.username
-    record_audit(db, action="PAYROLL_SETTINGS_UPDATE", entity_type="payroll_settings", entity_id=1,
-                 actor=user.username, before=before, after={"payday": payload.payday})
-    return {"payday": payload.payday}
+    return {"payday": save_payday(db, payday=payload.payday, actor=user.username)}
 
 
 @router.post("/payroll/projects", status_code=201, response_model=ProjectOut, response_model_exclude_unset=True)

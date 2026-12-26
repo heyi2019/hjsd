@@ -4,16 +4,13 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from uuid import uuid4
 
 import pytest
 from sqlalchemy import select
 
-from app.business.inventory.account_create import create_account
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.core.tokens import build_access_token
-from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.trade_models.order import OrderEvent
@@ -21,43 +18,15 @@ from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.rebates.rebate_access import list_rebates
 from app.finance.rebates.rebate_create import create_rebate
 from app.business.orders.creation.create import create_order
-from app.business.orders.event_processing.events import post_event
 from app.finance.overview.balances import pool_balance
+from integration.finance.shared.finance_data import create_active_order, finance_pool
 
 TODAY = date(2026, 10, 4)
 
 
-def _pool(seeded_db, code: str) -> Pool:
-    pool = seeded_db.scalar(select(Pool).where(Pool.code == code))
-    assert pool is not None
-    return pool
-
-
-def _active_order(seeded_db) -> int:
-    account = create_account(
-        seeded_db,
-        game_account=f"finance-active-{uuid4().hex[:10]}",
-        business_mode="SELF",
-        inventory_type="RECOVERY",
-        actor="pytest",
-    )
-    order = create_order(
-        seeded_db,
-        order_type="HS",
-        trade_date=TODAY,
-        actor="pytest",
-        account_id=account.id,
-    )
-    post_event(
-        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("500"),
-        occurred_on=TODAY, actor="pytest",
-    )
-    return order.id
-
-
 class TestRebateGuards:
     def test_rebate_type_is_required_and_closed(self, seeded_db):
-        order_id = _active_order(seeded_db)
+        order_id = create_active_order(seeded_db, TODAY)
 
         with pytest.raises(Validation, match="返点类型必须为"):
             create_rebate(
@@ -98,8 +67,8 @@ class TestRebateGuards:
 
 
     def test_list_rebates_filters_by_source_order(self, seeded_db):
-        first = _active_order(seeded_db)
-        second = _active_order(seeded_db)
+        first = create_active_order(seeded_db, TODAY)
+        second = create_active_order(seeded_db, TODAY)
         create_rebate(
             seeded_db, pool_id=1, source_order_id=first, rebate_type="BUY", amount=Decimal("100"),
             collected_on=TODAY, actor="pytest",
@@ -115,7 +84,7 @@ class TestRebateGuards:
 
 class TestCashflowLifecycle:
     def test_manual_cashflow_counts_into_balance_immediately(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         before = pool_balance(seeded_db, invest.id)
 
         flow = create_cashflow(
@@ -135,7 +104,7 @@ class TestCashflowLifecycle:
 
 
 def test_rebate_receipt_cannot_be_voided_through_generic_cashflow_reversal(seeded_client, seeded_db, headers):
-    order_id = _active_order(seeded_db)
+    order_id = create_active_order(seeded_db, TODAY)
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY",
                            amount="50", collected_on=TODAY, actor="pytest")
     from app.domain.trade_models.order import OrderEvent
@@ -179,7 +148,7 @@ class TestRebateApi:
 
 
     def test_list_rebates_endpoint(self, seeded_client, seeded_db, headers):
-        order_id = _active_order(seeded_db)
+        order_id = create_active_order(seeded_db, TODAY)
         create_rebate(
             seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount=Decimal("100"),
             collected_on=TODAY, actor="pytest", channel="买号返点",
@@ -198,7 +167,7 @@ class TestRebateApi:
     def test_rebate_operator_names_match_cashflow_for_multiple_employees(self, seeded_client, seeded_db, headers):
         from app.domain.users import User
 
-        order_id = _active_order(seeded_db)
+        order_id = create_active_order(seeded_db, TODAY)
         first, second = (seeded_db.get(User, uid) for uid in (1, 2))
         first.display_name, second.display_name = "小轩", "小红"
         rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="50",
@@ -216,7 +185,7 @@ class TestRebateApi:
             assert row["operator_user_ids"] == [2, 1]
 
     def test_create_rebate_endpoint(self, seeded_client, seeded_db, headers):
-        order_id = _active_order(seeded_db)
+        order_id = create_active_order(seeded_db, TODAY)
         missing = seeded_client.post("/api/rebates", headers={**headers, "Idempotency-Key": "missing-rebate-pool"},
             json={"source_order_id": order_id, "amount": "300", "collected_on": TODAY.isoformat(), "rebate_type": "BUY"})
         assert missing.status_code == 422 and "pool_id" in missing.text

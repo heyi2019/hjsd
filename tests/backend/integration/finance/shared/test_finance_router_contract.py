@@ -5,36 +5,50 @@
 """
 from __future__ import annotations
 
-from integration.shared.deposit_test_data import deposit_counterparty
-
 from datetime import date
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
 
-from app.domain.enums import CashflowSourceType
-from app.domain.trade_models.cashflow import Cashflow
-
 from app.business.inventory.account_create import create_account
-from app.core.errors import NotFound
-from app.core.security import CurrentUser, PERM_CASHFLOW_READ
-from app.finance.deposits.writes import create_deposit
-from app.finance.rebates.rebate_create import create_rebate
-from app.finance.deposits.deposit_schemas import DepositLoss, DepositReturn, DepositUpdate
-from app.finance.cashflow.cashflow_schemas import CashflowCreate, CashflowUpdate
-from app.finance.reconciliation.reconciliation_schemas import ReconciliationCreate
-from app.finance.transfers.transfer_schemas import TransferRepair
-from app.finance.rebates.rebate_schemas import RebateUpdate
-from app.finance.cashflow.cashflows_read_router import list_cashflows
-from app.finance.deposits.deposits_router import lose_deposit, return_deposit
-from app.finance.rebates.rebates_router import get_rebate
-from app.finance.reconciliation.reconciliation_router import (
-    create_reconciliation,
-    repair_transfer,
-)
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
+from app.core.errors import NotFound, Validation
+from app.core.security import CurrentUser, PERM_CASHFLOW_READ
+from app.domain.enums import CashflowLedgerType, CashflowSourceType
+from app.domain.trade_models.cashflow import Cashflow
+from app.domain.trade_models.deposit_rebate import Deposit
+from app.finance.cashflow.cashflow_schemas import CashflowCreate, CashflowUpdate
+from app.finance.cashflow.cashflows_read_router import list_cashflow_totals, list_cashflows
+from app.finance.cashflow.cashflows_write_router import (
+    create_order_cashflow,
+    update_cashflow as update_cashflow_endpoint,
+)
+from app.finance.cashflow.reads.studio import studio_summary
+from app.finance.cashflow.writes.create import create_cashflow
+from app.finance.deposits.deposit_schemas import DepositLoss, DepositReturn, DepositUpdate
+from app.finance.deposits.deposits_router import lose_deposit, return_deposit
+from app.finance.deposits.deposits_router import (
+    delete_deposit as delete_deposit_endpoint,
+    update_deposit as update_deposit_endpoint,
+)
+from app.finance.deposits.writes import create_deposit
+from app.finance.overview.balances import pool_balances
+from app.finance.rebates.rebate_create import create_rebate
+from app.finance.rebates.rebate_schemas import RebateUpdate
+from app.finance.rebates.rebates_router import get_rebate
+from app.finance.rebates.rebates_router import (
+    update_rebate as update_rebate_endpoint,
+)
+from app.finance.reconciliation.reconciliation_router import create_reconciliation
+from app.finance.reconciliation.reconciliation_schemas import ReconciliationCreate
+from app.finance.reconciliation.resolve import resolve_reconciliation
+from app.finance.transfers.transfer_router import repair_transfer
+from app.finance.transfers.transfer_schemas import TransferRepair
+
+from integration.finance.shared.finance_data import make_studio_flow
+from integration.shared.deposit_test_data import deposit_counterparty
 
 
 TODAY = date(2026, 10, 17)
@@ -184,17 +198,6 @@ def test_router_rebate_read_update_and_reread(seeded_db):
     assert reread.rebate_no == result.rebate_no
 
 
-# ----------------------------------------------------- cashflows_router 补口
-from app.core.errors import Validation  # noqa: E402
-from app.domain.enums import CashflowLedgerType  # noqa: E402
-from app.finance.cashflow.writes.create import create_cashflow
-from app.finance.cashflow.cashflows_read_router import list_cashflow_totals  # noqa: E402
-from app.finance.cashflow.cashflows_write_router import (  # noqa: E402
-    create_order_cashflow,
-    update_cashflow as update_cashflow_endpoint,
-)
-
-
 def _pool1_user() -> CurrentUser:
     return CurrentUser(
         id=888,
@@ -262,17 +265,8 @@ def test_router_create_order_cashflow_rejects_order_mismatch(seeded_db):
         )
 
 
-def _studio_flow(seeded_db, *, direction="OUT", category="房租", amount="20"):
-    return create_cashflow(
-        seeded_db, pool_id=1, occurred_on=TODAY,
-        direction=direction,
-        category=category, amount=Decimal(amount), actor="pytest",
-        ledger_type=CashflowLedgerType.STUDIO.value,
-    )
-
-
 def test_router_update_cashflow_endpoint(seeded_db):
-    flow = _studio_flow(seeded_db)
+    flow = make_studio_flow(seeded_db, TODAY)
     out = update_cashflow_endpoint(
         flow.id,
         CashflowUpdate(
@@ -286,7 +280,7 @@ def test_router_update_cashflow_endpoint(seeded_db):
 
 
 def test_router_delete_cashflow_endpoint(seeded_client, seeded_db, headers, viewer_headers):
-    flow = _studio_flow(seeded_db, direction="IN", category="货款")
+    flow = make_studio_flow(seeded_db, TODAY, direction="IN", category="货款")
     path = f"/api/cashflows/{flow.id}"
     from app.finance.write_revisions import studio_revision
     body = {"expected_revision": studio_revision(flow),
@@ -298,20 +292,6 @@ def test_router_delete_cashflow_endpoint(seeded_client, seeded_db, headers, view
         "reversed_on": TODAY.isoformat(), "reason": "重复处理",
     })
     assert response.status_code == 404
-
-
-# ----------------------------------------------------- 查询层与零头端点补口
-from app.domain.trade_models.deposit_rebate import Deposit
-from app.finance.overview.balances import pool_balances  # noqa: E402
-from app.finance.cashflow.reads.studio import studio_summary
-from app.finance.deposits.deposits_router import (  # noqa: E402
-    delete_deposit as delete_deposit_endpoint,
-    update_deposit as update_deposit_endpoint,
-)
-from app.finance.rebates.rebates_router import (  # noqa: E402
-    update_rebate as update_rebate_endpoint,
-)
-from app.finance.reconciliation.resolve import resolve_reconciliation  # noqa: E402
 
 
 def test_query_list_cashflows_rejects_bad_ledger_type(seeded_db):

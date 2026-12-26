@@ -11,63 +11,18 @@ from sqlalchemy import select
 
 from app.core.errors import NotFound, Validation
 from app.core.security import CurrentUser
-from app.domain.enums import CashflowLedgerType, CashflowSourceType
+from app.domain.enums import CashflowSourceType
 from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.cashflow.writes.create import create_cashflow
-from app.finance.cashflow.writes.studio import update_cashflow
 from app.finance.cashflow.reads.list import list_cashflows
 from app.finance.deposits.writes import create_deposit
 from app.finance.deposits.lifecycle import cancel_deposit, lose_deposit, return_deposit
 from app.finance.transfers import transfer_create
+from integration.finance.shared.finance_data import all_scope_user, make_flow, restricted_user
 
 
 TODAY = date(2026, 10, 17)
-
-def _restricted_user() -> CurrentUser:
-    return CurrentUser(
-        id=999,
-        username="restricted",
-        roles=(),
-        permissions=frozenset(),
-        pool_ids=frozenset(),
-        owner_scope="SELF",
-    )
-
-def _all_scope_user() -> CurrentUser:
-    return CurrentUser(
-        id=1,
-        username="allscope",
-        roles=(),
-        owner_scope="ALL",
-        pool_ids=frozenset(),
-    )
-
-def _make_flow(seeded_db, *, direction,
-               accounting_attribute="OPERATING_EXPENSE", category="OTHER", amount="10",
-               note="memo", order_id=None):
-    return create_cashflow(
-        seeded_db,
-        pool_id=1,
-        occurred_on=TODAY,
-        direction=direction,
-        accounting_attribute=accounting_attribute,
-        category=category,
-        amount=Decimal(amount),
-        actor="pytest",
-        note=note,
-        order_id=order_id,
-    )
-
-def _make_order(seeded_db, order_type):
-    from app.business.orders.creation.create import create_order
-
-    kwargs: dict = {"order_type": order_type, "trade_date": TODAY, "actor": "pytest"}
-    if order_type == "DG":
-        kwargs["account_snapshot"] = {
-            "game_account": "cost-guard-dg-001", "game_type": "王者荣耀",
-        }
-    return create_order(seeded_db, **kwargs)
 
 def _cashflow_row(**overrides):
     """列表路径的资金流水明细结构。"""
@@ -84,41 +39,6 @@ def _cashflow_row(**overrides):
     row.update(overrides)
     row["source"] = row["source_type"]
     return row
-
-def _order_with_buy_event(seeded_db):
-    from app.business.inventory.account_create import create_account
-    from app.business.orders.creation.create import create_order
-    from app.business.orders.event_processing.events import post_event
-
-    account = create_account(
-        seeded_db, game_account="cf-guard-account",
-        business_mode="SELF", inventory_type="RECOVERY", actor="pytest",
-    )
-    order = create_order(
-        seeded_db, order_type="HS", trade_date=TODAY, actor="pytest",
-        account_id=account.id,
-    )
-    event, _ = post_event(
-        seeded_db, order.id, event_type="BUY",
-        amount=Decimal("100"), occurred_on=TODAY, actor="pytest", pool_id=1,
-    )
-    return order, event
-
-def _studio_flow(seeded_db, *, direction="OUT", category="房租", amount="20"):
-    return create_cashflow(
-        seeded_db, pool_id=1, occurred_on=TODAY,
-        direction=direction,
-        category=category, amount=Decimal(amount), actor="pytest",
-        ledger_type=CashflowLedgerType.STUDIO.value,
-    )
-
-def _assert_update_fail(seeded_db, flow, **kwargs):
-    params = dict(
-        pool_id=1, occurred_on=TODAY, direction="OUT", category="房租",
-        amount=Decimal("30"), actor="pytest",
-    )
-    params.update(kwargs)
-    return update_cashflow(seeded_db, flow.id, **params)
 
 def _pool1_user() -> CurrentUser:
     """只授权池 1 的用户：看得见池 1 流水，改到池 2 时被拒。"""
@@ -144,27 +64,27 @@ def test_lose_deposit_rejects_system_category(seeded_db):
 
 def test_list_cashflows_user_filter(seeded_db):
     """有流水时校验账户过滤，无授权时指定或不指定账户都返回空页。"""
-    flow = _make_flow(seeded_db, direction="OUT")
+    flow = make_flow(seeded_db, TODAY, direction="OUT")
     rows, total = list_cashflows(seeded_db, pool_id=1)
     assert total >= 1 and all(row["pool_id"] == 1 for row in rows)
     assert any(row["id"] == flow.id for row in rows)
-    assert list_cashflows(seeded_db, pool_id=1, user=_all_scope_user()) == ([], 0)
+    assert list_cashflows(seeded_db, pool_id=1, user=all_scope_user()) == ([], 0)
     authorized, count = list_cashflows(seeded_db, pool_id=1, user=_pool1_user())
     assert count >= 1 and all(row["pool_id"] == 1 for row in authorized)
     for filters in ({"pool_id": 1}, {}):
-        assert list_cashflows(seeded_db, user=_restricted_user(), **filters) == ([], 0), filters
+        assert list_cashflows(seeded_db, user=restricted_user(), **filters) == ([], 0), filters
 
 def test_cashflow_keyword_matches_exact_amount_and_totals(seeded_db):
     from app.finance.cashflow.reads.totals import cashflow_totals
-    hit = _make_flow(seeded_db, direction="OUT", amount="5432.10")
-    _make_flow(seeded_db, direction="OUT", amount="54321.00")
+    hit = make_flow(seeded_db, TODAY, direction="OUT", amount="5432.10")
+    make_flow(seeded_db, TODAY, direction="OUT", amount="54321.00")
     rows, total = list_cashflows(seeded_db, keyword="5,432.10")
     assert total == 1
     assert [row["id"] for row in rows] == [hit.id]
     assert cashflow_totals(seeded_db, keyword="5,432.10") == (Decimal("0"), Decimal("5432.10"))
 
 def test_list_cashflows_filters(seeded_db):
-    flow = _make_flow(seeded_db, direction="OUT")
+    flow = make_flow(seeded_db, TODAY, direction="OUT")
 
     rows, total = list_cashflows(seeded_db, direction="OUT")
     assert total >= 1 and all(r["direction"] == "OUT" for r in rows)

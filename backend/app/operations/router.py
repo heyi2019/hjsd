@@ -6,7 +6,6 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
-from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -19,7 +18,6 @@ from app.core.security import (
     PERM_REPORT_READ,
     PERM_ORDER_CREATE,
     PERM_FINANCE_READ,
-    PERM_FINANCE_OVERVIEW_READ,
     CurrentUser,
 )
 from app.settings.auth.session import (
@@ -38,17 +36,15 @@ from app.operations.reports.profit import order_profit_detail
 from app.operations.reports.monthly_details import monthly_details
 from app.operations.reports.monthly_pnl import monthly_pnl_report, sold_cost_details
 from app.finance.cashflow.reads.studio import studio_capital_details
-from app.finance.overview.balance_trend import balance_trend
+from app.shared.report_snapshot import report_snapshot
 from app.operations._shared import _validate_date_range
 from app.operations.reports.investment import investment_report
 from app.operations.reports.daily_pnl import daily_pnl_report
 from app.operations.reports.commission import commission_reconciliation
 from app.operations.reports.business_pnl import business_pnl_report
 from app.operations.data_center import data_center_summary
-from app.operations.reports.finance_overview import finance_overview_summary, occupied_orders
 from app.operations.schemas import (
     CustomerBuyerRow, MonthlyDetailOut, ReportDetailRow, AnalysisRow, CustomerAnalysisPage, CycleAnalysisPage, LossAnalysisPage, PersonnelAnalysisPage, PerformanceOrdersPage,
-    BalanceTrendOut, FinanceOverviewOut, OccupiedOrdersOut,
     BusinessPnlOut,
     CommissionOut,
     DataCenterOut,
@@ -58,35 +54,8 @@ from app.operations.schemas import (
     OrderProfitOut,
 )
 
-
-def _report_snapshot(db: Annotated[Session, Depends(get_db)]) -> None:
-    """鉴权及报表各次读取共用同一事务快照，保留导出审计写入。"""
-    bind = db.get_bind()
-    # 调用方已经启动外部事务时沿用其隔离级别，禁止中途修改。
-    if not db.in_transaction() and not (isinstance(bind, Connection) and bind.in_transaction()):
-        db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
-
-
-router = APIRouter(tags=["reporting"], dependencies=[Depends(_report_snapshot)])
+router = APIRouter(tags=["reporting"], dependencies=[Depends(report_snapshot)])
 read_access = require_permissions(PERM_REPORT_READ, PERM_FINANCE_READ)
-
-
-@router.get("/finance/overview/occupied-orders", response_model=OccupiedOrdersOut)
-def finance_occupied_orders(kind: Literal["transit", "installment"], db: Annotated[Session, Depends(get_db)],
-                           user: CurrentUser = require_permissions(PERM_FINANCE_OVERVIEW_READ)):
-    return occupied_orders(db, kind, user=user)
-
-
-@router.get("/finance/overview/balance-trend", response_model=BalanceTrendOut)
-def finance_balance_trend(db: Annotated[Session, Depends(get_db)],
-                          user: CurrentUser = require_permissions(PERM_FINANCE_OVERVIEW_READ)):
-    return balance_trend(db, user=user)
-
-
-@router.get("/finance/overview", response_model=FinanceOverviewOut)
-def finance_overview(db: Annotated[Session, Depends(get_db)], user: CurrentUser = require_permissions(PERM_FINANCE_OVERVIEW_READ)):
-    """按用户可见账户和库存汇总资金总额。"""
-    return finance_overview_summary(db, user=user)
 
 
 @router.get("/reports/monthly-pnl", response_model=MonthlyPnlOut)

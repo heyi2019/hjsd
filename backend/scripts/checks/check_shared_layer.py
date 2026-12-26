@@ -71,6 +71,7 @@ REGISTRY: dict[str, str] = {
     "orders.rebate_postings": "已入账返点与凭证校验，由订单详情、利润核算和经营报表共用",
     "orders.rebate_links": "返点审计关联校验，由 finance 和订单金额口径跨域共用",
     "reminder_config": "业务提醒配置读写与校验，settings(选项字典)/workbench(通知与看板) 共用",
+    "report_snapshot": "资金总览与经营报表共用鉴权和多次读取的一致事务快照",
     "scope": "负责人和资金账户数据范围判定，六个业务域共用",
     "user_identity": "登录改名前后的历史操作人归属，供 business、customers、finance、settings、workbench 共用",
 }

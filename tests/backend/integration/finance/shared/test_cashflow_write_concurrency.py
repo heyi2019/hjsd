@@ -469,7 +469,7 @@ def test_finance_overview_reads_one_snapshot_during_concurrent_update(v1_engine,
     from sqlalchemy import text
     from app.business.orders.event_processing.events import post_event
     from app.core.security import DEV_USERS
-    from app.operations.reports.finance_overview import finance_overview_summary
+    from app.finance.overview.finance_overview import finance_overview_summary
 
     database = f"heijin_overview_race_test_{uuid4().hex}"
     admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")

@@ -24,6 +24,7 @@ from app.finance.deposits.reads import deposit_held_total, list_deposits
 from app.finance.write_revisions import studio_revision
 from app.finance.reconciliation.queries import list_reconciliations
 from app.finance.reconciliation.create import create_reconciliation
+from integration.finance.shared.finance_data import all_scope_user, make_flow, make_studio_flow, restricted_user
 
 
 TODAY = date(2026, 10, 17)
@@ -34,66 +35,6 @@ def test_retired_accounting_attributes_are_rejected_before_creating_cashflow(see
     with pytest.raises(Validation, match="核算属性"):
         create_cashflow(seeded_db, pool_id=1, occurred_on=TODAY, direction="IN", category="OTHER",
                         accounting_attribute=attribute, amount="10", actor="pytest")
-
-def _restricted_user() -> CurrentUser:
-    return CurrentUser(
-        id=999,
-        username="restricted",
-        roles=(),
-        permissions=frozenset(),
-        pool_ids=frozenset(),
-        owner_scope="SELF",
-    )
-
-def _all_scope_user() -> CurrentUser:
-    return CurrentUser(
-        id=1,
-        username="allscope",
-        roles=(),
-        owner_scope="ALL",
-        pool_ids=frozenset(),
-    )
-
-def _make_flow(seeded_db, *, direction,
-               accounting_attribute="OPERATING_EXPENSE", category="OTHER", amount="10",
-               note="memo", order_id=None):
-    return create_cashflow(
-        seeded_db,
-        pool_id=1,
-        occurred_on=TODAY,
-        direction=direction,
-        accounting_attribute=accounting_attribute,
-        category=category,
-        amount=Decimal(amount),
-        actor="pytest",
-        note=note,
-        order_id=order_id,
-    )
-
-def _make_order(seeded_db, order_type):
-    from app.business.orders.creation.create import create_order
-
-    kwargs: dict = {"order_type": order_type, "trade_date": TODAY, "actor": "pytest"}
-    if order_type == "DG":
-        kwargs["account_snapshot"] = {
-            "game_account": "cost-guard-dg-001", "game_type": "王者荣耀",
-        }
-    return create_order(seeded_db, **kwargs)
-
-def _cashflow_row(**overrides):
-    """列表路径的 row dict 形态（`_cashflow_out` 的 dict 分支入参）。"""
-    from datetime import datetime
-
-    row = dict(
-        id=1, flow_no="ZC00001", pool_id=1, occurred_on=TODAY,
-        occurred_at=datetime(2026, 10, 17, 9, 0), ledger_type="BUSINESS", accounting_attribute="SELF_REVENUE",
-        category="SALE", direction="IN", amount=Decimal("10"),
-        reviewed_by=None, reviewed_at=None, source_type="MANUAL", source_id=None,
-        order_id=None, order_no=None,
-        note=None, form_extra=None, operator="pytest", created_by="pytest",
-    )
-    row.update(overrides)
-    return row
 
 def _order_with_buy_event(seeded_db):
     from app.business.inventory.account_create import create_account
@@ -113,14 +54,6 @@ def _order_with_buy_event(seeded_db):
         amount=Decimal("100"), occurred_on=TODAY, actor="pytest", pool_id=1,
     )
     return order, event
-
-def _studio_flow(seeded_db, *, direction="OUT", category="房租", amount="20"):
-    return create_cashflow(
-        seeded_db, pool_id=1, occurred_on=TODAY,
-        direction=direction,
-        category=category, amount=Decimal(amount), actor="pytest",
-        ledger_type=CashflowLedgerType.STUDIO.value,
-    )
 
 def _assert_update_fail(seeded_db, flow, **kwargs):
     params = dict(
@@ -179,7 +112,7 @@ def test_create_cashflow_studio_ledger_requires_manual_without_order(seeded_db):
 
 
 def test_update_cashflow_rejects_reversed_studio_flow(seeded_db):
-    flow = _studio_flow(seeded_db)
+    flow = make_studio_flow(seeded_db, TODAY)
     from integration.shared.historical_reversal import historical_reversal
     historical_reversal(seeded_db, flow.id, reversed_on=TODAY, actor="pytest", reason="错录")
     with pytest.raises(Validation, match="已冲销的工作室收支不能编辑"):
@@ -196,7 +129,7 @@ def test_retired_reverse_endpoint_does_not_create_cashflow(seeded_client, seeded
         required=True, is_custom=True, is_active=True, created_by="pytest", updated_by="pytest",
     ))
     seeded_db.flush()
-    flow = _make_flow(seeded_db, direction="IN", amount="30")
+    flow = make_flow(seeded_db, TODAY, direction="IN", amount="30")
     flow.form_extra = {"historical": "保留"}
     seeded_db.flush()
     response = seeded_client.post(f"/api/cashflows/{flow.id}/reverse", headers=headers, json={
@@ -208,7 +141,7 @@ def test_retired_reverse_endpoint_does_not_create_cashflow(seeded_client, seeded
 
 
 def test_delete_studio_cashflow_requires_confirmation(seeded_client, seeded_db, headers):
-    flow = _studio_flow(seeded_db, direction="OUT", amount="20.00")
+    flow = make_studio_flow(seeded_db, TODAY, direction="OUT", amount="20.00")
     response = seeded_client.delete(f"/api/cashflows/{flow.id}", headers=headers)
     assert response.status_code == 422, response.text
     seeded_db.refresh(flow)
@@ -222,7 +155,7 @@ def test_delete_studio_cashflow_requires_confirmation(seeded_client, seeded_db, 
     ("pool_id", 2), ("occurred_on", "2026-10-16"), ("direction", "IN"), ("amount", "20.01"),
 ])
 def test_delete_studio_cashflow_rejects_stale_confirmation(seeded_client, seeded_db, headers, field, old_value):
-    flow = _studio_flow(seeded_db, direction="OUT", amount="20.00")
+    flow = make_studio_flow(seeded_db, TODAY, direction="OUT", amount="20.00")
     path = f"/api/cashflows/{flow.id}"
     current = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "OUT", "amount": "20.0"}
     stale = {**current, field: old_value}
@@ -270,7 +203,7 @@ def test_studio_actions_reject_business_ledger_cashflows(seeded_client, seeded_d
     ],
 )
 def test_studio_flow_rejects_invalid_direction_or_attribute(seeded_db, fields, message):
-    flow = _studio_flow(seeded_db)
+    flow = make_studio_flow(seeded_db, TODAY)
     with pytest.raises(Validation, match=message):
         _assert_update_fail(
             seeded_db,
@@ -280,7 +213,7 @@ def test_studio_flow_rejects_invalid_direction_or_attribute(seeded_db, fields, m
 
 @pytest.mark.parametrize("category", ["TRANSFER", "DEPOSIT_CANCEL"])
 def test_update_cashflow_rejects_excluded_category(seeded_db, category):
-    flow = _studio_flow(seeded_db)
+    flow = make_studio_flow(seeded_db, TODAY)
     with pytest.raises(Validation, match="该科目不属于工作室手工收支"):
         _assert_update_fail(
             seeded_db, flow, category=category,
@@ -288,7 +221,7 @@ def test_update_cashflow_rejects_excluded_category(seeded_db, category):
         )
 
 def test_update_cashflow_rejects_invisible_pool(seeded_db):
-    flow = _studio_flow(seeded_db)
+    flow = make_studio_flow(seeded_db, TODAY)
     with pytest.raises(NotFound, match="资金账户不存在"):
         update_cashflow(
             seeded_db, flow.id, pool_id=2, occurred_on=TODAY,
@@ -413,10 +346,10 @@ def test_deposit_and_reconciliation_scope_preserves_pagination_and_order(seeded_
         assert listing(seeded_db, user=user, limit=1, offset=1) == ([second], 2)
         assert listing(seeded_db, user=user, pool_id=2, limit=1) == ([], 0)
         assert listing(seeded_db, user=user, pool_id=1, limit=10) == ([first, second], 2)
-        assert listing(seeded_db, user=_restricted_user(), limit=1) == ([], 0)
+        assert listing(seeded_db, user=restricted_user(), limit=1) == ([], 0)
         from dataclasses import replace
-        assert listing(seeded_db, user=_all_scope_user(), pool_id=2, limit=10) == ([], 0)
-        authorized = replace(_all_scope_user(), pool_ids=frozenset({2}), permissions=user.permissions)
+        assert listing(seeded_db, user=all_scope_user(), pool_id=2, limit=10) == ([], 0)
+        authorized = replace(all_scope_user(), pool_ids=frozenset({2}), permissions=user.permissions)
         assert listing(seeded_db, user=authorized, pool_id=2, limit=10) == (
             [deposits[1] if listing is list_deposits else reconciliations[1]], 1
         )
@@ -453,14 +386,14 @@ def test_deposit_held_total_scoped_for_operator(seeded_db):
     # 只授权池 1 的用户：能看到本池在押合计
     assert deposit_held_total(seeded_db, user=_pool1_user()) == Decimal("100")
     # 无任何池授权的用户：合计为 0
-    assert deposit_held_total(seeded_db, user=_restricted_user()) == Decimal("0")
+    assert deposit_held_total(seeded_db, user=restricted_user()) == Decimal("0")
     # 指定不可见账户也不能绕过范围过滤。
-    assert deposit_held_total(seeded_db, pool_id=1, user=_restricted_user()) == Decimal("0")
+    assert deposit_held_total(seeded_db, pool_id=1, user=restricted_user()) == Decimal("0")
 
 
 def test_studio_delete_rechecks_revision_after_category_edit(seeded_client, seeded_db, headers):
     """金额未变时，科目、备注更正也使原删除确认失效。"""
-    flow = _studio_flow(seeded_db, amount="80")
+    flow = make_studio_flow(seeded_db, TODAY, amount="80")
     path = f"/api/cashflows/{flow.id}"
     old = studio_revision(flow)
     expected = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "OUT", "amount": "80"}

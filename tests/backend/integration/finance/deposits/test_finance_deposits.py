@@ -12,10 +12,8 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.business.inventory.account_create import create_account
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 from app.core.errors import NotFound, Validation
-from app.domain.foundation import Pool
 from app.domain.parties import Counterparty
 from app.domain.enums import CashflowSourceType
 from app.domain.trade_models.cashflow import Cashflow, Reconciliation
@@ -25,43 +23,15 @@ from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.deposits.writes import create_deposit, update_deposit
 from app.finance.deposits.lifecycle import cancel_deposit, lose_deposit, return_deposit
 from app.finance.deposits.reads import deposit_held_total, list_deposits
-from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
 from app.finance.overview.balances import pool_balance
 from app.customers.counterparty.counterparties import create_counterparty, set_counterparty_status
 from app.operations.reports.monthly_pnl import monthly_pnl_report
+from integration.finance.shared.finance_data import create_active_order, finance_pool
 
 pytestmark = pytest.mark.db
 
 TODAY = date(2026, 10, 4)
-
-
-def _pool(seeded_db, code: str) -> Pool:
-    pool = seeded_db.scalar(select(Pool).where(Pool.code == code))
-    assert pool is not None
-    return pool
-
-
-def _active_order(seeded_db) -> int:
-    account = create_account(
-        seeded_db,
-        game_account=f"finance-active-{uuid4().hex[:10]}",
-        business_mode="SELF",
-        inventory_type="RECOVERY",
-        actor="pytest",
-    )
-    order = create_order(
-        seeded_db,
-        order_type="HS",
-        trade_date=TODAY,
-        actor="pytest",
-        account_id=account.id,
-    )
-    post_event(
-        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("500"),
-        occurred_on=TODAY, actor="pytest",
-    )
-    return order.id
 
 
 def _source_option(seeded_db, code: str, value: str) -> None:
@@ -285,7 +255,7 @@ class TestDepositQueries:
         assert replay.status_code == 200 and replay.json() == edited.json()
 
     def test_deposit_returned_and_lost_amount_cannot_exceed_paid_amount(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("100"), paid_on=TODAY,
             actor="pytest",
@@ -296,7 +266,7 @@ class TestDepositQueries:
         seeded_db.rollback()
 
     def test_transfer_cashflow_requires_source_id(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         seeded_db.add(
             Cashflow(
                 flow_no="CF-TRANSFER-WITHOUT-SOURCE-ID",
@@ -315,7 +285,7 @@ class TestDepositQueries:
         seeded_db.rollback()
 
     def test_reconciliation_difference_matches_two_balances_in_database(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         seeded_db.add(
             Reconciliation(
                 pool_id=invest.id,
@@ -335,7 +305,7 @@ class TestDepositQueries:
         seeded_db.rollback()
 
     def test_deposit_source_order_must_exist(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
 
         with pytest.raises(NotFound, match="来源订单 999999 不存在"):
             create_deposit(
@@ -348,7 +318,7 @@ class TestDepositQueries:
             )
 
     def test_cashflow_list_filters_accounting_dimensions(self, seeded_client, seeded_db, headers):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         first = create_cashflow(
             seeded_db,
             pool_id=invest.id,
@@ -382,7 +352,7 @@ class TestDepositQueries:
         assert second.id not in [item["id"] for item in response.json()["items"]]
 
     def test_positive_amounts_are_business_errors_in_service(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         with pytest.raises(Validation, match="必须大于 0"):
             create_deposit(
                 seeded_db, counterparty_id=deposit_counterparty(seeded_db),
@@ -393,7 +363,7 @@ class TestDepositQueries:
             )
 
     def test_text_inputs_are_business_errors_in_service(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         with pytest.raises(Validation, match="category 必须为文本"):
             create_cashflow(
                 seeded_db,
@@ -421,7 +391,7 @@ class TestDepositQueries:
             )
 
     def test_deposit_counterparty_must_exist(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         with pytest.raises(NotFound, match="合作方"):
             create_deposit(
                 seeded_db,
@@ -451,7 +421,7 @@ class TestDepositQueries:
         assert [(row["id"], row["counterparty_no"]) for row in rows] == [(deposit_id, second.counterparty_no)]
 
     def test_deposit_rejects_disabled_counterparty(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         counterparty = create_counterparty(
             seeded_db,
             display_name="已拉黑押金合作方",
@@ -479,8 +449,8 @@ class TestDepositQueries:
             )
 
     def test_list_deposits_filters_by_pool(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
-        profit = _pool(seeded_db, "pool_02")
+        invest = finance_pool(seeded_db, "pool_01")
+        profit = finance_pool(seeded_db, "pool_02")
         create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY,
             actor="pytest",
@@ -494,8 +464,8 @@ class TestDepositQueries:
         assert len(list_deposits(seeded_db, limit=10)[0]) == 2
 
     def test_deposit_held_total_by_pool_and_overall(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
-        profit = _pool(seeded_db, "pool_02")
+        invest = finance_pool(seeded_db, "pool_01")
+        profit = finance_pool(seeded_db, "pool_02")
         first = create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY,
             actor="pytest",
@@ -520,7 +490,7 @@ class TestDepositQueries:
     def test_deposit_loss_reclassifies_holding_without_new_operating_expense(
         self, seeded_db
     ):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db),
             pool_id=invest.id,
@@ -566,7 +536,7 @@ class TestDepositQueries:
         assert pnl["total"]["operating_expense"] == Decimal("0.00")
 
     def test_deposit_loss_cannot_exceed_unreleased_balance(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
         )
@@ -593,8 +563,8 @@ class TestDepositLedgerType:
         from app.core.security import CurrentUser
         from app.finance.deposits.reads import deposit_summary
 
-        pool = _pool(seeded_db, "pool_01")
-        other = _pool(seeded_db, "pool_02")
+        pool = finance_pool(seeded_db, "pool_01")
+        other = finance_pool(seeded_db, "pool_02")
         user = CurrentUser(id=99, username="scoped", permissions=frozenset(permissions), pool_ids=frozenset({pool.id}))
         for p, kind, amount in [(pool, "BUSINESS", "100"), (pool, "BUSINESS", "50"), (pool, "STUDIO", "200"),
                                 (other, "BUSINESS", "900")]:
@@ -653,7 +623,7 @@ class TestDepositLedgerType:
     def test_deposit_edit_preserves_omitted_order_and_clears_only_explicitly(self, seeded_client, seeded_db, headers):
         from app.shared.orders.order_amounts import order_cashflow_profit
 
-        order_id = _active_order(seeded_db)
+        order_id = create_active_order(seeded_db, TODAY)
         deposit = create_deposit(seeded_db, pool_id=1, amount="500", paid_on=TODAY, source_order_id=order_id,
                                  expected_release_on=TODAY, actor="pytest")
         post_event(seeded_db, order_id, event_type="SELL", amount="1200", occurred_on=TODAY, pool_id=1, actor="pytest")
@@ -676,7 +646,7 @@ class TestDepositLedgerType:
         assert order_cashflow_profit(seeded_db, order_id) == Decimal("700.00")
 
     def test_switching_to_studio_removes_previous_source_order(self, seeded_client, seeded_db, headers):
-        order_id = _active_order(seeded_db)
+        order_id = create_active_order(seeded_db, TODAY)
         party_id = deposit_counterparty(seeded_db)
         deposit = create_deposit(seeded_db, pool_id=1, amount="50", paid_on=TODAY, source_order_id=order_id,
                                  counterparty_id=party_id, actor="pytest")
@@ -690,7 +660,7 @@ class TestDepositLedgerType:
 
     def test_party_requirement_follows_ledger_on_create_and_edit(self, seeded_client, seeded_db, headers):
         payload = {"pool_id": 1, "amount": "100", "paid_on": TODAY.isoformat()}
-        order_id = _active_order(seeded_db)
+        order_id = create_active_order(seeded_db, TODAY)
         business = seeded_client.post("/api/deposits", headers={**headers, "Idempotency-Key": uuid4().hex},
                                       json={**payload, "ledger_type": "BUSINESS", "source_order_id": order_id})
         assert business.status_code == 201, business.text
@@ -916,7 +886,7 @@ class TestDepositLedgerType:
         assert seeded_db.scalar(select(Deposit.id)) is None
 
     def test_business_deposit_allows_no_counterparty_or_order(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, pool_id=invest.id, amount=Decimal("100"), paid_on=TODAY,
             actor="pytest", ledger_type="BUSINESS",
@@ -924,7 +894,7 @@ class TestDepositLedgerType:
         assert deposit.counterparty_id is None and deposit.source_order_id is None
 
     def test_changing_business_deposit_to_studio_requires_counterparty(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, pool_id=invest.id, amount=Decimal("100"), paid_on=TODAY,
             actor="pytest", ledger_type="BUSINESS",
@@ -938,7 +908,7 @@ class TestDepositLedgerType:
 
 
     def test_business_deposit_defaults_to_business_ledger(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
         )
@@ -948,7 +918,7 @@ class TestDepositLedgerType:
         assert holds[0].note is None
 
     def test_studio_deposit_lands_in_studio_ledger(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, pool_id=invest.id, amount=Decimal("200"), paid_on=TODAY,
             actor="pytest", ledger_type="STUDIO", counterparty_id=deposit_counterparty(seeded_db),
@@ -959,7 +929,7 @@ class TestDepositLedgerType:
 
 
     def test_database_rejects_studio_deposit_with_source_order(self, seeded_db):
-        order_id = _active_order(seeded_db)
+        order_id = create_active_order(seeded_db, TODAY)
         deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount="100", paid_on=TODAY,
                                  actor="pytest", source_order_id=order_id)
         with pytest.raises(IntegrityError, match="studio_deposit_no_order"):
@@ -968,7 +938,7 @@ class TestDepositLedgerType:
                 seeded_db.flush()
 
     def test_invalid_ledger_type_rejected(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         with pytest.raises(Validation, match="押金账簿"):
             create_deposit(
                 seeded_db, pool_id=invest.id, amount=Decimal("100"), paid_on=TODAY,
@@ -976,7 +946,7 @@ class TestDepositLedgerType:
             )
 
     def test_studio_deposit_release_and_loss_flows_inherit_ledger(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, pool_id=invest.id, amount=Decimal("300"), paid_on=TODAY,
             actor="pytest", ledger_type="STUDIO", counterparty_id=deposit_counterparty(seeded_db),
@@ -997,7 +967,7 @@ class TestDepositLedgerType:
 
     def test_update_ledger_type_syncs_hold_flow(self, seeded_db):
         from app.finance.deposits.writes import update_deposit
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
         )
@@ -1012,7 +982,7 @@ class TestDepositLedgerType:
 
     # ---- 取消结清后的台账勾稽与重复入账防线（回归）----
     def test_cancel_is_no_longer_available(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         deposit = create_deposit(seeded_db, counterparty_id=deposit_counterparty(seeded_db),
                                  pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY, actor="pytest")
         before = pool_balance(seeded_db, invest.id)["cash_balance"]
@@ -1023,7 +993,7 @@ class TestDepositLedgerType:
 
     def test_cancel_blocks_further_return_and_loss(self, seeded_db):
         """已取消押金不可再退还或报损，余额不变且不新增流水。"""
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY, actor="pytest"
         )
@@ -1045,7 +1015,7 @@ class TestDepositLedgerType:
         assert len(self._flows(seeded_db, deposit.id, "OPERATING_COST")) == 0
 
     def test_returned_and_lost_are_terminal_for_return(self, seeded_db):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
         )
@@ -1072,7 +1042,7 @@ def test_disabled_pool_still_allows_historical_deposit_actions(seeded_db, ledger
     """停用账户不承接新登记，但历史押金仍可退回或登记损失。"""
     from app.settings.field_definitions.pools import set_pool_status
 
-    pool = _pool(seeded_db, "pool_02")
+    pool = finance_pool(seeded_db, "pool_02")
     party_id = deposit_counterparty(seeded_db) if ledger_type == "STUDIO" else None
     deposit = create_deposit(seeded_db, pool_id=pool.id, ledger_type=ledger_type,
                              counterparty_id=party_id, amount="100.00", paid_on=TODAY, actor="pytest")
@@ -1195,7 +1165,7 @@ class TestDepositApi:
         db.flush()
 
     def test_deposit_edit_preserves_existing_fields_and_validates_clear(self, seeded_client, seeded_db, headers):
-        pool = _pool(seeded_db, "pool_01")
+        pool = finance_pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest",
             form_extra={"receipt": "原始凭据", "past_action": "历史信息"},
@@ -1220,8 +1190,8 @@ class TestDepositApi:
         assert "条件凭据" in cleared.text
 
     def test_deposit_condition_is_optional_when_account_does_not_match(self, seeded_client, seeded_db, headers):
-        pool = _pool(seeded_db, "pool_01")
-        other = _pool(seeded_db, "pool_02")
+        pool = finance_pool(seeded_db, "pool_01")
+        other = finance_pool(seeded_db, "pool_02")
         self._seed_pool_field(seeded_db)
         create_order_form_field(
             seeded_db, order_type_code="FUNDDEPOSIT", field_key="receipt", label="条件凭据", actor="pytest",
@@ -1235,7 +1205,7 @@ class TestDepositApi:
         assert response.status_code == 201, response.text
 
     def test_deposit_edit_can_clear_optional_number(self, seeded_client, seeded_db, headers):
-        pool = _pool(seeded_db, "pool_01")
+        pool = finance_pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=pool.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest",
             form_extra={"optional_number": 17},
@@ -1251,8 +1221,8 @@ class TestDepositApi:
         assert saved.json()["form_extra"] is None
 
     def test_list_deposits_endpoint(self, seeded_client, seeded_db, headers):
-        invest = _pool(seeded_db, "pool_01")
-        order_id = _active_order(seeded_db)
+        invest = finance_pool(seeded_db, "pool_01")
+        order_id = create_active_order(seeded_db, TODAY)
         create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("1000"), paid_on=TODAY,
             actor="pytest", source_order_id=order_id,
@@ -1271,7 +1241,7 @@ class TestDepositApi:
     def test_deposit_loss_endpoint_returns_operating_cashflow(
         self, seeded_client, seeded_db, headers
     ):
-        invest = _pool(seeded_db, "pool_01")
+        invest = finance_pool(seeded_db, "pool_01")
         deposit = create_deposit(
             seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=invest.id, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
         )

@@ -9,7 +9,6 @@ from sqlalchemy import select
 
 from app.business.inventory.account_create import create_account
 from app.core.errors import NotFound, Validation
-from app.core.security import CurrentUser
 from app.core.tokens import hash_password
 from app.domain.users import User
 from app.finance.rebates import rebate_access, rebates
@@ -22,20 +21,10 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.deposit_rebate import RebateRecord
+from integration.finance.shared.finance_data import restricted_user
 
 
 TODAY = date(2026, 10, 17)
-
-
-def _restricted_user() -> CurrentUser:
-    return CurrentUser(
-        id=999,
-        username="restricted",
-        roles=(),
-        permissions=frozenset(),
-        pool_ids=frozenset(),
-        owner_scope="SELF",
-    )
 
 
 def test_list_rebate_without_event_keeps_business_date_and_recorded_time(seeded_db, seeded_client, headers):
@@ -49,16 +38,6 @@ def test_list_rebate_without_event_keeps_business_date_and_recorded_time(seeded_
     response = seeded_client.get("/api/rebates", params={"source_order_id": order_id}, headers=headers)
     assert response.status_code == 200
     assert response.json()[0]["collected_at"] == "2026-10-17T14:30:00"
-
-
-def _all_scope_user() -> CurrentUser:
-    return CurrentUser(
-        id=1,
-        username="allscope",
-        roles=(),
-        owner_scope="ALL",
-        pool_ids=frozenset(),
-    )
 
 
 _ACCOUNT_CONTEXT = {
@@ -343,7 +322,7 @@ def test_get_rebate_scope_hidden(seeded_db):
         collected_on=TODAY, actor="pytest",
     )
     with pytest.raises(NotFound):
-        rebate_access.get_rebate(seeded_db, record.id, user=_restricted_user())  # 574-585
+        rebate_access.get_rebate(seeded_db, record.id, user=restricted_user())  # 574-585
 
     assert rebate_access.get_rebate(seeded_db, record.id) is record
     with pytest.raises(NotFound):

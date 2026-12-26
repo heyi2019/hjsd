@@ -10,7 +10,6 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import event, select
 
-from app.business.inventory.account_create import create_account
 from app.business.shared.form_config.form_field_admin_ops.writes import create_order_form_field
 from app.domain.foundation import Pool
 from app.domain.enums import CashflowSourceType
@@ -18,49 +17,21 @@ from app.domain.trade_models.form_config import OrderFormField
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.rebates.rebate_create import create_rebate
-from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
+from integration.finance.shared.finance_data import create_active_order, finance_pool
 
 TODAY = date(2026, 10, 4)
 
 
-def _pool(seeded_db, code: str) -> Pool:
-    pool = seeded_db.scalar(select(Pool).where(Pool.code == code))
-    assert pool is not None
-    return pool
-
-
-def _active_order(seeded_db) -> int:
-    account = create_account(
-        seeded_db,
-        game_account=f"finance-active-{uuid4().hex[:10]}",
-        business_mode="SELF",
-        inventory_type="RECOVERY",
-        actor="pytest",
-    )
-    order = create_order(
-        seeded_db,
-        order_type="HS",
-        trade_date=TODAY,
-        actor="pytest",
-        account_id=account.id,
-    )
-    post_event(
-        seeded_db, order.id, pool_id=1, event_type="BUY", amount=Decimal("500"),
-        occurred_on=TODAY, actor="pytest",
-    )
-    return order.id
-
-
 def test_order_cashflow_details_requires_supported_scope(seeded_client, seeded_db, headers):
-    order_id = _active_order(seeded_db)
+    order_id = create_active_order(seeded_db, TODAY)
     for suffix in ("", "?scope=legacy"):
         response = seeded_client.get(f"/api/orders/{order_id}/cashflow-details{suffix}", headers=headers)
         assert response.status_code == 422
 
 
 def test_all_cashflow_details_reads_order_flows_once(seeded_client, seeded_db, headers):
-    order_id = _active_order(seeded_db)
+    order_id = create_active_order(seeded_db, TODAY)
     flow = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
                            direction="OUT", category="OTHER", amount="25", note="修图费", actor="pytest")
     seeded_db.commit()
@@ -85,7 +56,7 @@ def test_order_cashflow_details_show_employee_name_for_legacy_creator(seeded_cli
 
     user = seeded_db.get(User, 1)
     user.display_name = "小轩"
-    order_id = _active_order(seeded_db)
+    order_id = create_active_order(seeded_db, TODAY)
     legacy = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
                              direction="OUT", category="OTHER", amount="25", actor=user.username)
     selected = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
@@ -102,7 +73,7 @@ def test_order_cashflow_details_scopes_and_business_time(seeded_client, seeded_d
     from datetime import datetime
     from app.domain.trade_models.order import OrderEvent
 
-    order_id = _active_order(seeded_db)
+    order_id = create_active_order(seeded_db, TODAY)
     manual = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
                              direction="OUT", category="OTHER", amount="25", note="修图费", actor="pytest", operator_user_ids=[1])
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="50",
@@ -180,7 +151,7 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
     from app.domain.trade_models.deposit_rebate import RebateRecord
     from app.shared.orders.order_amounts import order_cashflow_profit
 
-    order_id = _active_order(seeded_db)
+    order_id = create_active_order(seeded_db, TODAY)
     if kind == "MANUAL":
         flow = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
                                direction="OUT", category="OTHER", amount="25", note="旧备注", actor="pytest", operator_user_ids=[1])
@@ -196,7 +167,7 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
     expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note")}
     assert row["pool_name"] == seeded_db.get(Pool, row["pool_id"]).name
     expected["pool_id"] = row["pool_id"]
-    target = _pool(seeded_db, "pool_02")
+    target = finance_pool(seeded_db, "pool_02")
     changed = {"pool_id": target.id, "amount": "35.50", "created_at": "2026-10-05T12:34:00", "operator_user_ids": [2], "expected": expected}
     if kind == "MANUAL":
         changed["note"] = "新备注"
@@ -243,13 +214,13 @@ def test_order_cashflow_details_edit_and_delete_are_auditable(seeded_client, see
 def test_inconsistent_rebate_links_visible_but_not_editable(seeded_client, seeded_db, headers, mismatch):
     from app.domain.trade_models.order import OrderEvent
 
-    order_id = _active_order(seeded_db)
+    order_id = create_active_order(seeded_db, TODAY)
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
     flow_id = flow.id
     if mismatch == "duplicate":
-        other_order_id = _active_order(seeded_db)
+        other_order_id = create_active_order(seeded_db, TODAY)
         seeded_db.add(Cashflow(
             flow_no="SR-OTHER-REBATE", pool_id=flow.pool_id, occurred_on=TODAY, order_id=other_order_id,
             direction="IN", category="REBATE", amount=Decimal("25"), source_type="ORDER_EVENT",
@@ -271,7 +242,7 @@ def test_inconsistent_rebate_links_visible_but_not_editable(seeded_client, seede
 def test_rebate_cashflow_edits_lock_rebate_once(seeded_client, seeded_db, headers):
     from app.domain.trade_models.order import OrderEvent
 
-    order_id = _active_order(seeded_db)
+    order_id = create_active_order(seeded_db, TODAY)
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
     action = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_type == "REBATE", OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_type == "ORDER_EVENT", Cashflow.source_id == action.event_no))
@@ -304,7 +275,7 @@ def test_order_cashflow_details_repair_legacy_rebate_links_from_audit(seeded_cli
     from datetime import datetime
     from app.domain.trade_models.order import OrderEvent
 
-    order_id = _active_order(seeded_db)
+    order_id = create_active_order(seeded_db, TODAY)
     rebate = create_rebate(seeded_db, pool_id=1, source_order_id=order_id, rebate_type="BUY", amount="25", collected_on=TODAY, actor="pytest")
     event = seeded_db.scalar(select(OrderEvent).where(OrderEvent.source_id == rebate.rebate_no))
     flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == event.event_no))
@@ -330,7 +301,7 @@ def test_order_cashflow_details_requires_finance_permission(seeded_client, seede
     from app.core.security import CurrentUser
     from app.settings.auth.session import get_current_user
 
-    order_id = _active_order(seeded_db)
+    order_id = create_active_order(seeded_db, TODAY)
     user = CurrentUser.build(id=6, username="employee", roles=["EMPLOYEE"], pool_ids=frozenset({1}))
     seeded_client.app.dependency_overrides[get_current_user] = lambda: user
     try:
@@ -346,14 +317,14 @@ def test_order_cashflow_scopes_honor_order_and_pool_permissions(seeded_client, s
     from app.domain.trade_models.order import Order
     from app.settings.auth.session import get_current_user
 
-    order_id = _active_order(seeded_db)
+    order_id = create_active_order(seeded_db, TODAY)
     seeded_db.get(Order, order_id).owner_id = 3
     visible = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
                               direction="IN", category="OTHER", amount="5", actor="pytest")
     hidden = create_cashflow(seeded_db, pool_id=2, order_id=order_id, occurred_on=TODAY,
                              direction="OUT", category="OTHER", amount="7", actor="pytest")
     visible.entry_source = hidden.entry_source = "ORDER_CASHFLOW"
-    other_order_id = _active_order(seeded_db)
+    other_order_id = create_active_order(seeded_db, TODAY)
     seeded_db.get(Order, other_order_id).owner_id = 4
     seeded_db.commit()
     user = CurrentUser.build(id=3, username="scoped-finance", roles=["FINANCE"], pool_ids=frozenset({1}))
@@ -378,7 +349,7 @@ def test_order_cashflow_details_preserve_unchanged_inactive_operator(seeded_clie
     from app.domain.users import User
     from app.domain.trade_models.order import OrderEvent
 
-    order_id = _active_order(seeded_db)
+    order_id = create_active_order(seeded_db, TODAY)
     if kind == "MANUAL":
         flow = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY, direction="OUT", category="OTHER", amount="25", note="备注", actor="pytest", operator_user_ids=[2])
     else:
@@ -398,13 +369,13 @@ def test_order_cashflow_details_preserve_unchanged_inactive_operator(seeded_clie
 
 
 def test_order_cashflow_details_detects_changed_pool_before_edit_or_delete(seeded_client, seeded_db, headers):
-    order_id = _active_order(seeded_db)
+    order_id = create_active_order(seeded_db, TODAY)
     flow = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
                            direction="OUT", category="OTHER", amount="25", note="备注", actor="pytest")
     seeded_db.commit()
     row = next(item for item in seeded_client.get(f"/api/orders/{order_id}/cashflow-details?scope=all", headers=headers).json() if item["id"] == flow.id)
     expected = {key: row[key] for key in ("amount", "created_at", "operator_user_ids", "note", "pool_id", "direction")}
-    flow.pool_id = _pool(seeded_db, "pool_02").id
+    flow.pool_id = finance_pool(seeded_db, "pool_02").id
     seeded_db.commit()
     url = f"/api/orders/{order_id}/cashflow-details/{flow.id}"
     updated = seeded_client.patch(url, headers=headers, json={"amount": "30", "created_at": row["created_at"], "operator_user_ids": [], "note": "备注", "expected": expected})
@@ -413,8 +384,8 @@ def test_order_cashflow_details_detects_changed_pool_before_edit_or_delete(seede
 
 
 def test_order_cashflow_details_cannot_change_another_orders_record(seeded_client, seeded_db, headers):
-    own_id = _active_order(seeded_db)
-    other_id = _active_order(seeded_db)
+    own_id = create_active_order(seeded_db, TODAY)
+    other_id = create_active_order(seeded_db, TODAY)
     flow = create_cashflow(seeded_db, pool_id=1, order_id=own_id, occurred_on=TODAY,
                            direction="OUT", category="OTHER", amount="25", note="备注", actor="pytest")
     seeded_db.commit()
@@ -432,7 +403,7 @@ def test_order_cashflow_details_amount_edit_preserves_unchanged_business_time(se
     from datetime import datetime
     from app.domain.trade_models.order import OrderEvent
 
-    order_id = _active_order(seeded_db)
+    order_id = create_active_order(seeded_db, TODAY)
     if kind == "MANUAL":
         flow = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
                                direction="OUT", category="OTHER", amount="25", note="备注", actor="pytest")
@@ -463,7 +434,7 @@ class TestOrderCashflowApi:
     def test_order_cashflow_endpoint_links_income_without_creating_event(
         self, seeded_client, seeded_db, headers
     ):
-        order_id = _active_order(seeded_db)
+        order_id = create_active_order(seeded_db, TODAY)
         created = seeded_client.post(
             f"/api/orders/{order_id}/cashflows",
             json={
@@ -488,7 +459,7 @@ class TestOrderCashflowApi:
         ).source_type == CashflowSourceType.MANUAL.value
 
     def test_order_cashflow_uses_order_cashflow_field_rules(self, seeded_client, seeded_db, headers):
-        order_id = _active_order(seeded_db)
+        order_id = create_active_order(seeded_db, TODAY)
         for scope, key, label in [
             ("REFUND", "receipt", "收支凭据"),
             ("FUNDFLOW", "business_note", "资金明细凭据"),
@@ -502,7 +473,7 @@ class TestOrderCashflowApi:
                                         required=True, actor="pytest")
         seeded_db.commit()
         payload = {
-            "pool_id": _pool(seeded_db, "pool_01").id,
+            "pool_id": finance_pool(seeded_db, "pool_01").id,
             "occurred_on": TODAY.isoformat(), "direction": "OUT",
             "category": "OTHER", "amount": "25.00",
         }
@@ -539,10 +510,10 @@ class TestOrderCashflowApi:
 
 
 def test_order_cashflow_pool_edit_requires_snapshot_and_active_target(seeded_client, seeded_db, headers):
-    order_id = _active_order(seeded_db)
+    order_id = create_active_order(seeded_db, TODAY)
     flow = create_cashflow(seeded_db, pool_id=1, order_id=order_id, occurred_on=TODAY,
                            direction="OUT", category="OTHER", amount="25", note="测试账户", actor="pytest")
-    target = _pool(seeded_db, "pool_02")
+    target = finance_pool(seeded_db, "pool_02")
     target.status = "DISABLED"
     seeded_db.commit()
     url = f"/api/orders/{order_id}/cashflow-details"
@@ -560,7 +531,7 @@ def test_order_cashflow_pool_edit_requires_snapshot_and_active_target(seeded_cli
 @pytest.mark.parametrize("endpoint", ["order", "finance"])
 def test_manual_order_cashflow_requires_business_source(seeded_client, seeded_db, headers, endpoint):
     """订单和资金入口均拒绝无凭证的交易、返点、押金和划转，保留普通收支与真实退款。"""
-    order_id = _active_order(seeded_db)
+    order_id = create_active_order(seeded_db, TODAY)
     post_event(seeded_db, order_id, pool_id=1, event_type="SELL", amount="650", occurred_on=TODAY, actor="pytest")
     seeded_db.commit()
     url = f"/api/orders/{order_id}/cashflows" if endpoint == "order" else "/api/cashflows"
@@ -591,7 +562,7 @@ def test_manual_order_cashflow_requires_business_source(seeded_client, seeded_db
 @pytest.mark.parametrize("with_order", [False, True])
 def test_manual_cashflow_rejects_special_business_sources(seeded_client, seeded_db, headers, with_order):
     """普通入口不得生成无配对划转、无来源押金、返点或历史冲销。"""
-    path = f"/api/orders/{_active_order(seeded_db)}/cashflows" if with_order else "/api/cashflows"
+    path = f"/api/orders/{create_active_order(seeded_db, TODAY)}/cashflows" if with_order else "/api/cashflows"
     base = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "OUT", "category": "OTHER", "amount": "50"}
     special = [{"category": value} for value in (
         "TRANSFER", "DEPOSIT_HOLD", "DEPOSIT_LOSS", "DEPOSIT_RELEASE", "DEPOSIT_CANCEL", "REBATE", "REVERSAL",

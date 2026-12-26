@@ -393,6 +393,9 @@ test.describe("PC 资金中心", () => {
 test.describe("H5 资金中心", () => {
   // WebKit 的 Service Worker 会绕过用于模拟资料加载失败和回执丢失的路由。
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+  test("H5 划转双向过账、工资负数结转、奖金扣款与实发核对流水和审计", async ({ page, request }, info) => {
+    await transferAndSalary(page, request, info);
+  });
   test("H5 投资明细更正及删除原利润提取流水", async ({ page, request }, info) => {
     await correctCapital(page, request, info, false);
   });

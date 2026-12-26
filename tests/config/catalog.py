@@ -275,6 +275,7 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
     "test_state_machine.py": "SYS04",
     "test_stock_intake_contract.py": "B04",
     "test_studio_cashflow_summary.py": "D05",
+    "test_studio_import.py": "D05",
     # 金额与财务口径功能测试归属（首字母须与所在区域目录一致）。
     "test_order_financial_date_shift.py": "B03",          # business — 冲销与成交日期联动
     "test_finance_direction_and_deposit.py": "D05",         # finance — 收支方向与押金报表
@@ -328,7 +329,7 @@ E2E_FILE_TO_FUNC: dict[str, str] = {
     "analysis-details.spec.ts": "E01",
     "report-trend-details.spec.ts": "E01",
     "fund-actions.spec.ts": "D02",             # 资金业务入账、校准、工资与授权
-    "other-integration.spec.ts": "D02",       # 划转派生流水、对账核销
+    "transfer-and-installment.spec.ts": "D02",       # 划转回执丢失与回收分期提前结清
     "integration.spec.ts": "SYS07",           # 真实接口 -> 页面渲染
     "smoke.spec.ts": "SYS07",                 # 外壳挂载与一级导航可达
     "navigation-leaves.spec.ts": "SYS07",     # 二级 Tab 叶子逐个走查
@@ -458,6 +459,8 @@ FRONTEND_FILE_TO_FUNC: dict[str, str] = {
     "CustomersPage.counterparty.test.tsx": "C01",
     "FinancePage.deep.test.tsx":             "D01",
     "FinancePage.test.tsx":                  "D01",
+    "useFinancePagination.test.ts":          "D01",
+    "formExtra.test.ts":                     "SYS12",
     "PayrollPanel.test.tsx":                "D02",
     "OverviewTransitCost.test.tsx":           "D01",
     "FinancePage.cashflow.test.tsx":         "D01",

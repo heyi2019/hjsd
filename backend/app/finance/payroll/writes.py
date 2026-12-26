@@ -9,7 +9,7 @@ from app.shared.forms.payment_proof import validate_payment_proof
 from app.core.errors import NotFound, Validation
 from app.core.money import to_money
 from app.core.time import now_second
-from app.domain.payroll import PayrollItem, PayrollOrderLock, PayrollPayment, PayrollProject, PayrollStatement
+from app.domain.payroll import PayrollItem, PayrollOrderLock, PayrollPayment, PayrollProject, PayrollSettings, PayrollStatement
 from app.settings.field_definitions.pools import assert_pool_usable
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import Cashflow
@@ -25,6 +25,19 @@ from .calculation import PAYROLL_START_DATE, calculate_payroll
 from .reading import _prior_carry, period_commissions
 from .periods import earlier_period_starts, period_bounds
 from .commission_orders import shares_by_period
+
+
+def save_payday(db: Session, *, payday: int, actor: str) -> int:
+    settings = db.get(PayrollSettings, 1, with_for_update=True)
+    before = {"payday": settings.payday} if settings else None
+    if settings is None:
+        settings = PayrollSettings(id=1, payday=payday, created_by=actor, updated_by=actor)
+        db.add(settings)
+    else:
+        settings.payday, settings.updated_by = payday, actor
+    record_audit(db, action="PAYROLL_SETTINGS_UPDATE", entity_type="payroll_settings", entity_id=1,
+                 actor=actor, before=before, after={"payday": payday})
+    return payday
 
 
 def _lock_employee_period(db: Session, user_id: int, period: str, *, allow_locked_payment: bool = False) -> None:

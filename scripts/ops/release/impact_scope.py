@@ -14,7 +14,7 @@ IMPORT_PREFIXES = ('backend/app/finance/studio_import/',)
 IMPORT_FILES = {'backend/app/finance/payroll/importing.py', 'backend/app/finance/payroll/import_router.py', 'backend/app/finance/payroll/import_workbook.py'}
 IMPORT_APIS = {'frontend/src/shared/api/studioImport.api.ts', 'frontend/src/shared/api/payrollImport.api.ts'}
 IMPORT_ROUTERS = {'app.finance.studio_import.router', 'app.finance.payroll.import_router'}
-IMPORT_SPECS = ('tests/e2e/settings/modal-settings.spec.ts', 'tests/e2e/finance/other-integration.spec.ts')
+IMPORT_SPECS = ('tests/e2e/settings/modal-settings.spec.ts', 'tests/e2e/finance/transfer-and-installment.spec.ts')
 
 
 PROFILE = 'frontend/H5/app/MyPage.tsx'

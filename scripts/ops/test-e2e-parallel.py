@@ -27,7 +27,7 @@ SPEC_SECONDS = {
     "cross/business-write.spec.ts": 77,
     "cross/upgrade-integration.spec.ts": 64,
     "business/order-resale.spec.ts": 52,
-    "finance/other-integration.spec.ts": 33,
+    "finance/transfer-and-installment.spec.ts": 33,
     "cross/h5-modal-select.spec.ts": 26,
     "settings/modal-settings.spec.ts": 25,
     "cross/inventory-rebate-nest.spec.ts": 22,

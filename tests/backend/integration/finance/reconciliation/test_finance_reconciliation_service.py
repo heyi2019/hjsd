@@ -18,17 +18,7 @@ from app.finance.deposits.writes import create_deposit
 from app.finance.reconciliation.queries import list_reconciliations
 from app.finance.reconciliation.create import create_reconciliation
 from app.finance.reconciliation.resolve import _get_reconciliation
-
-
-def _restricted_user() -> CurrentUser:
-    return CurrentUser(
-        id=999,
-        username="restricted",
-        roles=(),
-        permissions=frozenset(),
-        pool_ids=frozenset(),
-        owner_scope="SELF",
-    )
+from integration.finance.shared.finance_data import restricted_user
 
 
 def _seed_recon(seeded_db):
@@ -180,7 +170,7 @@ def test_create_reconciliation_rejects_user_not_visible(seeded_db):
             reconciled_on=date(2026, 10, 17),
             statement_balance=Decimal("0"),
             actor="pytest",
-            user=_restricted_user(),
+            user=restricted_user(),
         )
 
 
@@ -199,7 +189,7 @@ def test_reconciliation_scope_hides_list_and_detail(seeded_db):
         statement_balance=Decimal("70"),
         actor="pytest",
     )
-    user = _restricted_user()
+    user = restricted_user()
     # pool_id 指定但用户不可见 → 空
     assert list_reconciliations(seeded_db, pool_id=pool.id, user=user, limit=10) == ([], 0)
     # 仅传 user（非 admin，pool_ids 空）→ 空
@@ -332,5 +322,5 @@ def test_balance_snapshot_scope_filters_account_and_orders_by_date(seeded_db):
     rows = list_balance_snapshots(seeded_db, user=user)
     assert [(row.pool_id, row.snapshot_on.day) for row in rows] == [(1, 17), (1, 15)]
     assert list_balance_snapshots(seeded_db, user=user, pool_id=2) == []
-    assert list_balance_snapshots(seeded_db, user=_restricted_user()) == []
+    assert list_balance_snapshots(seeded_db, user=restricted_user()) == []
     assert len(list_balance_snapshots(seeded_db, pool_id=2)) == 1

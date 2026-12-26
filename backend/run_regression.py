@@ -252,7 +252,7 @@ GROUPS = {
         "tests/backend/integration/settings/field_definitions/test_foundation_order_types_service.py",
         "tests/backend/integration/settings/field_definitions/test_foundation_pools_service.py",
         "tests/backend/integration/settings/field_definitions/test_order_types_api.py",
-        "tests/backend/integration/finance/overview/test_pools_api.py",
+        "tests/backend/integration/settings/field_definitions/test_pools_api.py",
         "tests/backend/integration/settings/test_form_extra_scopes.py",
         "tests/backend/integration/settings/field_definitions/test_order_form_fields.py",
         "tests/backend/integration/settings/field_definitions/test_order_form_fields_router.py",
@@ -392,6 +392,7 @@ GROUPS = {
         "tests/backend/integration/finance/shared/test_order_finance_date_concurrency.py",
         "tests/backend/integration/finance/overview/test_pool_balances_batch.py",
         "tests/backend/integration/finance/cashflow/test_studio_cashflow_summary.py",
+        "tests/backend/integration/finance/studio_import/test_studio_import.py",
         # 2026-11-12 金额链路/裁决批次（资金两方向、金额大类口径）
         "tests/backend/integration/finance/shared/test_finance_direction_and_deposit.py",
         "tests/backend/unit/finance/shared/test_finance_boundaries.py",

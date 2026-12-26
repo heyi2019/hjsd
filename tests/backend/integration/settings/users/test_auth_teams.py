@@ -468,7 +468,7 @@ def test_team_isolation_cached_finance_summary(db: Session):
     """平台管理员复用资金聚合查询时，只能看到当前团队资金账户。"""
     from app.domain.foundation import Pool
     from app.domain.users import Team
-    from app.operations.reports.finance_overview import finance_overview_summary
+    from app.finance.overview.finance_overview import finance_overview_summary
     from app.shared.team_scope import bind_team
 
     teams = [Team(code=f"team_0{i}", name=f"工作室{i}") for i in (1, 2)]

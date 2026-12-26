@@ -42,7 +42,7 @@ SHARED_PREFIXES = (
 
 # 从关键业务源码选择现有的真实前后端联动规格。
 ORDER_SPECS = ("tests/e2e/cross/business-write.spec.ts", "tests/e2e/cross/orders-lifecycle.spec.ts")
-FINANCE_SPECS = ("tests/e2e/cross/finance-write-ui.spec.ts", "tests/e2e/finance/other-integration.spec.ts")
+FINANCE_SPECS = ("tests/e2e/cross/finance-write-ui.spec.ts", "tests/e2e/finance/transfer-and-installment.spec.ts")
 ROLE_PERMISSIONS_SPEC = "tests/e2e/settings/auth/role-permissions.spec.ts"
 AUTH_SPECS = ("tests/e2e/settings/auth/auth-login.spec.ts", "tests/e2e/settings/auth/role-switch.spec.ts")
 WECHAT_SPECS = ("tests/e2e/customers/wechat-association.spec.ts",)
@@ -99,7 +99,7 @@ ORDER_ALLOCATION_SOURCES = (
     "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx",
     "backend/app/business/profit_allocation/", "backend/app/business/orders/routers/order_events_router.py",
 )
-QUICK_REGISTER_SPEC = "tests/e2e/finance/other-integration.spec.ts"
+QUICK_REGISTER_SPEC = "tests/e2e/finance/transfer-and-installment.spec.ts"
 # 补充双端几何和退出保护检查，保留各入口原有的业务写入用例。
 BUSINESS_MODAL_SOURCES = (
     "frontend/H5/business/H5Business.css",
@@ -126,7 +126,7 @@ H5_SELECT_SOURCES = BUSINESS_MODAL_SOURCES + (
     "frontend/src/business/installments/contracts/", "frontend/src/business/profit_allocation/",
     "frontend/src/finance/cashflow/CashflowModal", "frontend/src/finance/cashflow/CashflowDetails",
     "frontend/src/finance/deposits/DepositModal", "frontend/src/finance/deposits/DepositSourceOrderField",
-    "frontend/src/finance/overview/TransferModal", "frontend/src/finance/payroll/PayrollPanel",
+    "frontend/src/finance/overview/TransferModal", "frontend/src/finance/payroll/",
     "frontend/src/finance/reconciliation/modals/", "frontend/src/finance/shared/FundsActionModal",
     "frontend/src/finance/studio/StudioRegisterModal", "frontend/src/customers/profiles/CustomerCreateModal",
     "frontend/src/customers/counterparty/CounterpartyFormModals", "frontend/src/customers/leads/CustomerLeadPanel",
@@ -193,6 +193,7 @@ SOURCE_PREFIXES = (
     ("frontend/H5/business/shared/", MOBILE_ORDER_LEDGER_SPECS),
     ("frontend/src/business/shared/order_detail/", (*ORDER_SPECS, "tests/e2e/cross/upgrade-integration.spec.ts")),
     ("backend/app/business/orders/", ORDER_SPECS),
+    ("frontend/src/finance/payroll/", (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC)),
     ("frontend/src/finance/", FINANCE_SPECS),
     ("backend/app/finance/", FINANCE_SPECS),
     ("frontend/src/settings/auth/", AUTH_SPECS),
@@ -218,7 +219,6 @@ SOURCE_FILES = {
     "frontend/src/finance/shared/AmountCountSummary.tsx": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "frontend/src/finance/shared/AmountCountSummary.css": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "frontend/src/finance/shared/CashflowListSummary.tsx": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
-    "frontend/src/finance/payroll/PayrollPanel.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/H5/finance/payroll/H5Payroll.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/H5/finance/payroll/H5Payroll.css": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
     "frontend/src/finance/deposits/DepositSection.tsx": (*FINANCE_SPECS, VISUAL_SPEC, NAVIGATION_SPEC),
@@ -237,7 +237,9 @@ SOURCE_FILES = {
     "backend/app/business/inventory/inventory.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "backend/app/finance/overview/balances.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "backend/app/operations/schemas.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
-    "backend/app/operations/reports/finance_overview.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
+    "backend/app/finance/overview/finance_overview.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
+    "backend/app/finance/overview/overview_router.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
+    "backend/app/finance/overview/overview_schemas.py": (*CASHFLOW_SPECS, NAVIGATION_SPEC),
     "backend/app/operations/reports/investment.py": (INVESTMENT_SPEC, ANALYSIS_DETAILS_SPEC),
     "frontend/src/operations/reports/profit/InvestmentReport.tsx": (REPORT_TREND_DETAILS_SPEC, INVESTMENT_SPEC, ANALYSIS_DETAILS_SPEC),
     "frontend/src/operations/reports/daily/DailyPnlReport.tsx": (*REPORT_SPECS, REPORT_TREND_DETAILS_SPEC),
@@ -321,7 +323,7 @@ SOURCE_FILES = {
     "frontend/src/operations/reports/charts/MonthlyAmountTrend.tsx": (REPORT_TREND_DETAILS_SPEC, ANALYSIS_DETAILS_SPEC),
     "frontend/src/operations/reports/commission/CommissionRankingReport.tsx": (ANALYSIS_DETAILS_SPEC, *REPORT_DETAIL_SPECS),
     "frontend/src/operations/reports/profit/OrderProfitReport.tsx": (ANALYSIS_DETAILS_SPEC,
-        *REPORT_DETAIL_SPECS, "tests/e2e/cross/business-write.spec.ts", "tests/e2e/finance/other-integration.spec.ts",
+        *REPORT_DETAIL_SPECS, "tests/e2e/cross/business-write.spec.ts", "tests/e2e/finance/transfer-and-installment.spec.ts",
     ),
     "frontend/src/operations/reports/commission/CommissionReport.tsx": (REPORT_TREND_DETAILS_SPEC, *REPORT_DETAIL_SPECS, "tests/e2e/cross/orders-lifecycle.spec.ts"),
     "frontend/src/settings/SettingsPage.tsx": (VISUAL_SPEC,),

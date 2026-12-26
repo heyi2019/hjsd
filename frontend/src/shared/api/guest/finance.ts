@@ -64,7 +64,9 @@ export function finance(entries: Entry[], today: string) {
       if (!c || !["ACTIVE", "OVERDUE"].includes(c.data.status)) throw new Error("合约当前无法跟进");
       if (b.result === "承诺还款" && (!b.promised_on || b.promised_on < today ||
           amount(b.promised_amount) > amount(c.data.remaining_receivable))) throw new Error("请核对承诺日期和金额");
-      const row = { ...b, id: c.followups.length + 1, employee: "演示员工", created_at: new Date().toISOString() };
+      const row = { ...b, receiptIndex: c.e.receipts.length,
+        fulfillment: b.promised_on ? { status: "待履约", paid: "0.00", remaining: b.promised_amount, late: false } : null,
+        id: c.followups.length + 1, employee: "演示员工", created_at: new Date().toISOString() };
       c.followups.unshift(row);
       return row;
     }

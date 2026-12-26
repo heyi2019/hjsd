@@ -120,6 +120,12 @@ export interface CollectionFollowupDraft {
 }
 
 export interface CollectionFollowup extends CollectionFollowupDraft {
+  fulfillment?: {
+    status: "待履约" | "部分履约" | "已履约" | "已失约";
+    paid: string;
+    remaining: string;
+    late: boolean;
+  } | null;
   id: number;
   employee: string;
   created_at: string;

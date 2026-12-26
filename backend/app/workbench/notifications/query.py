@@ -21,15 +21,16 @@ from app.business.profit_allocation.ledger_status import matching_allocation_ord
 from app.business.profit_allocation.notifications import PROFIT_ALLOCATED, PROFIT_PENDING, PROFIT_REMOVED
 from .deposits import visible_deposits
 from .schemas import NotificationOut
+from app.business.installments.promises import visible_promises
 from app.business.installments.followups import active_followups
 from app.domain.foundation import AuditLog
-from .service import INSTALLMENT_FOLLOWUP, DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INVENTORY_AGING, inbox_message
+from .service import INSTALLMENT_MISSED, INSTALLMENT_FOLLOWUP, DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INVENTORY_AGING, inbox_message
 
 
 def visibility_filter(session: Session, user: CurrentUser):
     """历史业务提醒始终遵守当前用户的权限及数据范围。"""
     profit_types = (PROFIT_PENDING, PROFIT_ALLOCATED, PROFIT_REMOVED)
-    other = Notification.notification_type.notin_((DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_FOLLOWUP, INVENTORY_AGING, INSTALLMENT_OVERDUE, *profit_types))
+    other = Notification.notification_type.notin_((DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED, INVENTORY_AGING, INSTALLMENT_OVERDUE, *profit_types))
     order_scope = owner_scope_filter(Order.owner_id, user, session)
     visible_orders = select(Order.order_no)
     if order_scope is not None:
@@ -62,6 +63,9 @@ def visibility_filter(session: Session, user: CurrentUser):
     return or_(other, profit_visible,
         and_(Notification.notification_type == DEPOSIT_OUTSTANDING, Notification.entity_type == "deposit", Notification.entity_id.in_(deposits)),
         and_(user.has(PERM_INVENTORY_READ), Notification.notification_type == INVENTORY_AGING, Notification.entity_type == "account", Notification.entity_id.in_(visible_accounts)),
+        and_(user.has(PERM_INSTALLMENT_READ), Notification.notification_type == INSTALLMENT_MISSED,
+             Notification.entity_type == "installment_followup",
+             Notification.entity_id.in_(visible_promises(session, user).with_only_columns(cast(AuditLog.id, String)))),
         and_(user.has(PERM_INSTALLMENT_READ), Notification.notification_type == INSTALLMENT_FOLLOWUP,
              Notification.entity_type == "installment_followup",
              Notification.entity_id.in_(active_followups(session, user).with_only_columns(cast(AuditLog.id, String)))),
@@ -78,7 +82,7 @@ def _notification_query(recipient_user_id: int, *, category: str):
     elif category == "deposit":
         stmt = stmt.where(Notification.notification_type == DEPOSIT_OUTSTANDING)
     elif category == "contract":
-        stmt = stmt.where(Notification.notification_type.in_((INSTALLMENT_OVERDUE, INSTALLMENT_DUE, INSTALLMENT_FOLLOWUP)))
+        stmt = stmt.where(Notification.notification_type.in_((INSTALLMENT_OVERDUE, INSTALLMENT_DUE, INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED)))
     return stmt
 
 
@@ -99,7 +103,7 @@ def _latest_phases(session: Session, base):
         "profit_allocated": (),
         "profit_modified": (PROFIT_REMOVED,),
         "inventory": (INVENTORY_AGING,),
-        "overdue": (INSTALLMENT_OVERDUE,),
+        "overdue": (INSTALLMENT_OVERDUE, INSTALLMENT_MISSED),
         "due": (INSTALLMENT_DUE, INSTALLMENT_FOLLOWUP),
         "deposit": (DEPOSIT_OUTSTANDING,),
     }

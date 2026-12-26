@@ -1008,3 +1008,58 @@ def test_collection_followup_history_promise_and_reminder(seeded_client, seeded_
     assert contract.paid_amount == 0
     assert seeded_db.scalar(select(InstallmentSchedule.due_on).where(InstallmentSchedule.installment_id == contract.id)) == due
     assert not seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == contract.order_id))
+
+
+def test_promise_fifo_deadline_and_single_missed_reminder(seeded_client, seeded_db, headers, monkeypatch):
+    from app.business.installments.routers import followups_router
+    from app.core.time import now_second
+    from app.workbench.notifications import installments as reminders
+
+    now = now_second()
+    contract = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="300")
+    path = f"/api/installments/{contract.id}/followups"
+
+    def pay(amount, day):
+        inst_pay(seeded_db, contract.id, amount=Decimal(amount), paid_on=day, period_no=1, actor="pytest", pool_id=2)
+        seeded_db.commit()
+
+    def promise(key, amount, previous=None):
+        result = seeded_client.post(path, headers={**headers, "Idempotency-Key": key}, json={
+            "result": "承诺还款", "promised_amount": amount, "promised_on": now.date().isoformat(),
+            "previous_id": previous, "note": "客户电话确认",
+        })
+        assert result.status_code == 201, result.text
+        assert result.json()["fulfillment"]["status"] == "待履约"
+        return result.json()["id"]
+
+    def states():
+        response = seeded_client.get(path, headers=headers)
+        assert response.status_code == 200, response.text
+        return {row["id"]: row["fulfillment"] for row in response.json()}
+
+    def inbox():
+        sync = seeded_client.post("/api/notifications/sync-reminders", headers=headers)
+        assert sync.status_code == 200, sync.text
+        messages = seeded_client.get("/api/notifications/inbox?category=contract", headers=headers)
+        assert messages.status_code == 200, messages.text
+        return [item for item in messages.json()["items"] if item["notification_type"] == "INSTALLMENT_MISSED"]
+
+    pay("10", now.date())
+    first = promise("promise-1", "80.10")
+    pay("20", now.date())
+    assert states()[first]["paid"] == "20.00"
+    second = promise("promise-2", "60", first)
+    pay("70.20", now.date())
+    current = states()
+    assert current[first] == {"status": "已履约", "paid": "80.10", "remaining": "0.00", "late": False}
+    assert current[second] == {"status": "部分履约", "paid": "10.10", "remaining": "49.90", "late": False}
+    assert not inbox()
+    tomorrow = now + timedelta(days=1)
+    monkeypatch.setattr(followups_router, "now_second", lambda: tomorrow)
+    monkeypatch.setattr(reminders, "now_second", lambda: tomorrow)
+    assert states()[second]["status"] == "已失约"
+    assert len(inbox()) == len(inbox()) == 1
+    assert "49.90" in inbox()[0]["message"]
+    pay("49.90", tomorrow.date())
+    assert states()[second] == {"status": "已履约", "paid": "60.00", "remaining": "0.00", "late": True}
+    assert inbox()[0]["read_at"] is not None

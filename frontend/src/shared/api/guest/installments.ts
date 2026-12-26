@@ -64,5 +64,26 @@ export function contract(e: Entry, principal: bigint, down: bigint, dates: strin
       data.available_actions = [];
     }
   }
-  return { data, pay, e, followups: [] as Record<string, unknown>[] };
+  const followups: Record<string, unknown>[] = [];
+  function history() {
+    const receipts = e.receipts.map(row => ({ ...row }));
+    return [...followups].reverse().map(row => {
+      if (!row.promised_on) return row;
+      const promised = amount(String(row.promised_amount));
+      let remaining = promised;
+      let late = false;
+      for (const receipt of receipts.slice(Number(row.receiptIndex))) {
+        if (!remaining || !receipt.value || receipt.date > today) continue;
+        const used = remaining < receipt.value ? remaining : receipt.value;
+        remaining -= used;
+        receipt.value -= used;
+        if (receipt.date > String(row.promised_on)) late = true;
+      }
+      return { ...row, fulfillment: {
+        status: !remaining ? "已履约" : today > String(row.promised_on) ? "已失约" : remaining < promised ? "部分履约" : "待履约",
+        paid: money(promised - remaining), remaining: money(remaining), late: !remaining && late,
+      } };
+    }).reverse();
+  }
+  return { data, pay, e, followups, history };
 }

@@ -18,7 +18,7 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
   if (path.startsWith("reports/")) return report(path, q, entries, book, ledger.customers);
   if (path === "rebates") return entries.filter(e => !q.source_order_id || e.id === Number(q.source_order_id)).flatMap(e => e.rebates);
   const followup = /^installments\/(\d+)\/followups$/.exec(path);
-  if (followup) return book.contracts.find(item => item.data.id === Number(followup[1]))?.followups ?? [];
+  if (followup) return book.contracts.find(item => item.data.id === Number(followup[1]))?.history() ?? [];
   if (path === "installments" || path === "installments/totals") {
     const now = new Date();
     const today = now.toLocaleDateString("sv-SE");

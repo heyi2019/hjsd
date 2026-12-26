@@ -133,6 +133,13 @@
   column-gap: var(--space-3);
 }
 .contract-followups__note { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; }
+.contract-followups__progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin-block: var(--space-1);
+}
 .contract-followups article {
   margin-top: var(--space-3);
   padding-top: var(--space-2);

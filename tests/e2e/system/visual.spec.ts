@@ -4031,7 +4031,8 @@ test.describe("UI visual baseline", () => {
         const input = route.request().postDataJSON();
         expect(route.request().headers()["idempotency-key"]).toBeTruthy();
         expect(input.previous_id).toBe(rows.length || null);
-        const row = { ...input, id: rows.length + 1, employee: "林清远", created_at: "2026-12-26T10:10:00" };
+        const row = { ...input, fulfillment: { status: "待履约", paid: "0.00", remaining: "99.80", late: false },
+          id: rows.length + 1, employee: "林清远", created_at: "2026-12-26T10:10:00" };
         rows.unshift(row);
         return route.fulfill({ status: 201, json: row });
       }
@@ -4060,6 +4061,8 @@ test.describe("UI visual baseline", () => {
       await expect(latest).toContainText("2030-12-29");
       await expect(latest).toContainText("99.80");
       await expect(latest).toContainText("2030-12-28");
+      await expect(latest).toContainText("待履约");
+      await expect(latest.locator(".contract-followups__progress")).toContainText("99.80");
       await page.goto("about:blank");
     }
   });
@@ -4080,7 +4083,7 @@ test.describe("UI visual baseline", () => {
         await request;
       }
       await page.route("**/api/notifications/inbox?*", route => route.fulfill({ json: {
-        items: [{ id: 31, notification_type: width === 390 ? "INSTALLMENT_DUE" : "INSTALLMENT_FOLLOWUP",
+        items: [{ id: 31, notification_type: width === 390 ? "INSTALLMENT_MISSED" : "INSTALLMENT_FOLLOWUP",
           title: "分期提醒", message: "订单 HS0011 · 合约 HS0011-FQ · 第 1 期 · 待还 200.00",
           entity_type: "installment_schedule", entity_id: "31", created_at: "2026-12-01T09:00:00", read_at: "2026-12-01T10:00:00" }],
         next_cursor: null,

@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from sqlalchemy import String, cast, exists, select
 from sqlalchemy.orm import Session
 
+from app.business.installments.promises import missed_promises, visible_promises
 from app.business.installments.followups import active_followups
 from app.core.time import now_second
 from app.domain.foundation import AuditLog
@@ -18,7 +19,7 @@ from app.domain.trade_models.order import Order
 from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES, period_is_overdue
 from app.shared.scope import owner_scope_filter
 from app.shared.reminder_config import read_reminder_config
-from app.workbench.notifications.service import INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INSTALLMENT_FOLLOWUP
+from app.workbench.notifications.service import INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED, mark_read_batch
 from ._writes import add_numbered_notifications, lock_recipient
 
 
@@ -32,7 +33,7 @@ def sync_overdue_installment_notifications_for_user(
     # 与同用户同步和已读操作串行，允许通知外键的 KEY SHARE 锁。
     lock_recipient(db, user.id)
     config = read_reminder_config(db)
-    today = as_of or date.today()
+    today = as_of or now_second().date()
     now = now_second()
     notified = exists(select(Notification.id).where(
         Notification.recipient_user_id == user.id, Notification.notification_type == INSTALLMENT_FOLLOWUP,
@@ -45,11 +46,30 @@ def sync_overdue_installment_notifications_for_user(
                  for row, number in db.execute(scheduled)]
     created = add_numbered_notifications(db, user_id=user.id, notification_type=INSTALLMENT_FOLLOWUP,
                                          title="催收跟进提醒", entity_type="installment_followup", records=followups) if followups else 0
+    created += _sync_missed(db, user, today)
     if config["overdue_installments_enabled"]:
         created += _sync_periods(db, user, config["installment_owner_only"], today, None)
     if config["installment_due_days"] is not None:
         created += _sync_periods(db, user, config["installment_owner_only"], today, config["installment_due_days"])
     return created
+
+
+def _sync_missed(db: Session, user: CurrentUser, today: date) -> int:
+    missed = missed_promises(db, user, today)
+    pending = {str(row.id) for row, _, _ in missed}
+    existing = db.scalars(select(Notification).where(
+        Notification.recipient_user_id == user.id, Notification.notification_type == INSTALLMENT_MISSED,
+        Notification.entity_id.in_(visible_promises(db, user).with_only_columns(cast(AuditLog.id, String))),
+    )).all()
+    resolved = [item.id for item in existing if item.read_at is None and item.entity_id not in pending]
+    if resolved:
+        mark_read_batch(db, resolved, recipient_user_id=user.id, actor="system")
+    sent = {item.entity_id for item in existing}
+    records = [(str(row.id), f"合约 {item.inst_no} · 承诺日 {row.after_json['promised_on']} · 尚欠 {state['remaining']}")
+               for row, item, state in missed if str(row.id) not in sent]
+    return add_numbered_notifications(db, user_id=user.id, notification_type=INSTALLMENT_MISSED,
+                                      title="承诺还款失约提醒", entity_type="installment_followup",
+                                      records=records) if records else 0
 
 
 def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date, lead: int | None) -> int:

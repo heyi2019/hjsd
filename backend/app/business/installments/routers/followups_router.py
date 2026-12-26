@@ -23,6 +23,7 @@ from app.shared.orders.installment_overdue import COLLECTIBLE_STATUSES
 from app.shared.user_identity import actor_display_names
 from .._shared import get_installment
 from ..followups import ACTION, ENTITY, records
+from ..promises import fulfillment
 from ._access import read_access
 
 router = APIRouter()
@@ -40,7 +41,15 @@ class FollowupIn(RequestModel):
     form_extra: dict | None = None
 
 
+class FulfillmentOut(BaseModel):
+    status: str
+    paid: Decimal
+    remaining: Decimal
+    late: bool
+
+
 class FollowupOut(BaseModel):
+    fulfillment: FulfillmentOut | None = None
     id: int
     created_at: datetime
     employee: str
@@ -56,14 +65,16 @@ def _history(installment_id):
     return records().where(AuditLog.entity_id == str(installment_id)).order_by(AuditLog.id.desc())
 
 
-def _output(row):
-    return FollowupOut(id=row.id, created_at=row.occurred_at, **row.after_json)
+def _output(row, state=None):
+    return FollowupOut(fulfillment=state, id=row.id, created_at=row.occurred_at, **row.after_json)
 
 
 @router.get("/installments/{installment_id}/followups", response_model=list[FollowupOut])
 def history(installment_id: int, db: Session = Depends(get_db), user: CurrentUser = read_access):
-    get_installment(db, installment_id, user)
-    return [_output(row) for row in db.scalars(_history(installment_id))]
+    item = get_installment(db, installment_id, user)
+    rows = db.scalars(_history(installment_id)).all()
+    states = fulfillment(db, [item], rows, now_second().date())
+    return [_output(row, states.get(row.id)) for row in rows]
 
 
 @router.post("/installments/{installment_id}/followups", status_code=201, response_model=FollowupOut)
@@ -99,5 +110,7 @@ def add_followup(installment_id: int, payload: FollowupIn, db: Session = Depends
         data["promised_amount"] = str(to_money(payload.promised_amount))
     row = record_audit(db, action=ACTION, entity_type=ENTITY, entity_id=item.id, actor=user.username,
                        after={**data, "employee": employee, "user_id": user.id, "inst_no": item.inst_no})
-    record.response = _output(row).model_dump(mode="json")
+    state = {"status": "待履约", "paid": Decimal("0.00"), "remaining": to_money(payload.promised_amount),
+             "late": False} if payload.promised_amount else None
+    record.response = _output(row, state).model_dump(mode="json")
     return record.response

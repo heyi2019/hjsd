@@ -22,6 +22,7 @@ const reminderIcons = new Map([
   ["INSTALLMENT_OVERDUE", ScheduleOutlined],
   ["INSTALLMENT_DUE", ScheduleOutlined],
   ["INSTALLMENT_FOLLOWUP", ScheduleOutlined],
+  ["INSTALLMENT_MISSED", ScheduleOutlined],
   ["DEPOSIT_OUTSTANDING", SafetyCertificateOutlined],
 ]);
 const historicalReminder = (kind?: string | null) => reminderIcons.has(kind ?? "");
@@ -38,7 +39,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
   const expanded = !props.mobile || h5Open;
   const { ownerIsCurrent, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, preview: !expanded });
   const { can } = useSession();
-  const contractNo = selected && ["INSTALLMENT_DUE", "INSTALLMENT_OVERDUE", "INSTALLMENT_FOLLOWUP"].includes(selected.notification_type ?? "")
+  const contractNo = selected && ["INSTALLMENT_DUE", "INSTALLMENT_OVERDUE", "INSTALLMENT_FOLLOWUP", "INSTALLMENT_MISSED"].includes(selected.notification_type ?? "")
     ? selected.message.match(/合约\s+([^·\s]+)/)?.[1] : undefined;
   const pendingIds = useMemo(() => new Set(pendingDetails), [pendingDetails]);
   const inbox = expanded && (

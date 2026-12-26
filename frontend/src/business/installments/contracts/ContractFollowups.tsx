@@ -15,13 +15,13 @@ import { formatDateTimeMinute } from "@/shared/lib/format";
 import { compareMoney } from "@/shared/lib/money";
 import { requiredPositiveMoneyRules } from "@/shared/lib/validators";
 import { useSession } from "@/shared/state/session";
-import { DateField, InlineError, MoneyInput, MoneyText, PermissionButton, Select, dateValueFromEvent, dateValueProps } from "@/shared/ui";
+import { DateField, InlineError, MoneyInput, MoneyText, PermissionButton, Select, StatusTag, dateValueFromEvent, dateValueProps } from "@/shared/ui";
 
 export function ContractFollowups({ contract }: { contract: Installment }) {
   const { dataOwnerKey } = useSession();
   return <Collapse className="contract-followups" items={[{
     key: "history", label: "催收跟进",
-    children: <FollowupHistory key={`${dataOwnerKey}/${contract.id}`} contract={contract} />,
+    children: <FollowupHistory key={`${dataOwnerKey}/${contract.id}/${contract.paid_amount}`} contract={contract} />,
   }]} />;
 }
 
@@ -80,7 +80,7 @@ function FollowupHistory({ contract }: { contract: Installment }) {
       </Form.Item>}
       {promise && <>
         <Form.Item label="承诺还款日期" name="promised_on" getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}
-          rules={[{ required: true, message: "请选择承诺还款日期" }]} extra="不改变原到期日和逾期状态"><DateField /></Form.Item>
+          rules={[{ required: true, message: "请选择承诺还款日期" }]} extra="不改变原到期日。回款按承诺登记顺序抵扣"><DateField /></Form.Item>
         <Form.Item label="承诺金额" name="promised_amount" rules={requiredPositiveMoneyRules("承诺金额")}><MoneyInput /></Form.Item>
       </>}
       <CfgItem alwaysActive alwaysRequired className="contract-followups__note" label="沟通备注" name="note" rules={[{ required: true, whitespace: true, message: "请填写沟通备注" }]}>
@@ -99,6 +99,13 @@ function FollowupHistory({ contract }: { contract: Installment }) {
       {buildFormExtraDisplay(row.form_extra, Object.values(config)).map(field =>
         <div key={field.key}>{field.label} {formatExtraDisplayValue(field.value, config[field.key]?.options)}</div>)}
       {row.promised_on && <div>承诺 {row.promised_on} 还款 <MoneyText yuan value={row.promised_amount} /></div>}
+      {row.fulfillment && <div className="contract-followups__progress">
+        <StatusTag status={row.fulfillment.status} label={row.fulfillment.status}
+          color={{ 已失约: "red", 已履约: "green", 部分履约: "orange", 待履约: "blue" }[row.fulfillment.status]} />
+        {row.fulfillment.late && <span>逾期补足</span>}
+        <span>已抵扣 <MoneyText yuan value={row.fulfillment.paid} /></span>
+        <span>还差 <MoneyText yuan value={row.fulfillment.remaining} /></span>
+      </div>}
       {row.next_at && <div>{index || !writable ? "当时安排" : "下次跟进"} {formatDateTimeMinute(row.next_at)}</div>}
     </article>)}
   </>;

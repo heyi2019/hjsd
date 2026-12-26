@@ -2,7 +2,7 @@
 from datetime import date
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
 from app.domain.enums import AuditAction, EventType, SaleMode
@@ -10,6 +10,8 @@ from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import OrderEvent
+
+from .queries import valid_payment_condition
 
 
 def validate_sale_date(session: Session, item: Installment, day: date, field: str, label: str) -> None:
@@ -36,16 +38,8 @@ def validate_closure_date(session: Session, item: Installment, day: date, field:
 
 def latest_payment_date(session: Session, installment: Installment) -> date | None:
     # 历史期次日期可能被补录覆盖，按合约核对未删除、未冲销的实际收款。
-    reversal = aliased(Cashflow)
-    reversed_flow = select(reversal.id).where(
-        reversal.source_type == "REVERSAL", reversal.source_id == Cashflow.flow_no,
-        reversal.deleted_at.is_(None),
-    ).exists()
     return session.scalar(select(func.max(Cashflow.occurred_on)).where(
-        Cashflow.order_id == installment.order_id,
-        Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == installment.inst_no,
-        Cashflow.category == "INSTALLMENT_PAYMENT", Cashflow.direction == "IN",
-        Cashflow.deleted_at.is_(None), ~reversed_flow,
+        valid_payment_condition(), Cashflow.order_id == installment.order_id, Cashflow.source_id == installment.inst_no,
     ))
 
 

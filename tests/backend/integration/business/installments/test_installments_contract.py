@@ -1729,3 +1729,86 @@ def test_reschedule_preserves_waiver_limits_and_receipt_order(seeded_db, seeded_
     assert seeded_client.post("/api/notifications/sync-reminders", headers=headers).status_code == 200
     inbox = seeded_client.get("/api/notifications/inbox?category=contract", headers=headers).json()["items"]
     assert not any(r["notification_type"] == "INSTALLMENT_MISSED" and not r["read_at"] for r in inbox)
+
+
+@pytest.mark.parametrize("valid_paid", [0, 20])
+def test_reversed_receipt_excluded_from_promises_reminders_and_pool(seeded_db, seeded_client, headers, monkeypatch, valid_paid):
+    from uuid import uuid4
+    from app.core.time import now_second
+    from app.shared import audit
+    from app.business.installments.routers import followups_router
+    from app.business.installments.transaction_dates import latest_payment_date
+
+    db = seeded_db
+    now = now_second()
+    yesterday = now - timedelta(days=1)
+    order = _order(db, order_type="HS", account_id=_account(db, "legacy-reversal").id)
+    _buy(db, order.id, "70")
+    item = _contract(db, order.id, contract_type="STOCK_SALE", down_payment="0", periods=1,
+                     per_period="100", first_due_on=now.date() - timedelta(days=5))
+    db.commit()
+    path = f"/api/installments/{item.id}/"
+
+    def post(action, **data):
+        result = seeded_client.post(path + action, headers={**headers, "Idempotency-Key": uuid4().hex}, json=data)
+        assert result.status_code in (200, 201), result.text
+        return result.json()
+
+    with monkeypatch.context() as clock:
+        for module in (audit, followups_router):
+            clock.setattr(module, "now_second", lambda: yesterday)
+        source = post("followups", result="承诺还款", promised_on=yesterday.date().isoformat(),
+                      promised_amount="60", previous_id=None, note="约定还款")["id"]
+    if valid_paid:
+        post("payments", amount=str(valid_paid), paid_on=yesterday.date().isoformat(), pool_id=1)
+    def missed_notices():
+        result = seeded_client.post("/api/notifications/sync-reminders", headers=headers)
+        assert result.status_code == 200, result.text
+        inbox = seeded_client.get("/api/notifications/inbox?category=contract", headers=headers).json()["items"]
+        return [n for n in inbox if n["notification_type"] == "INSTALLMENT_MISSED"]
+
+    if valid_paid:
+        original, = missed_notices()
+        assert not original["read_at"]
+    outstanding = str(60 - valid_paid)
+    post("payments", amount=outstanding, paid_on=now.date().isoformat(), pool_id=2)
+    if valid_paid:
+        resolved, = missed_notices()
+        assert resolved["read_at"]
+    db.expire_all()
+    # 模拟历史冲销后的合约及期次快照，原流水和操作审计均保留。
+    flow = db.scalar(select(Cashflow).where(Cashflow.source_id == item.inst_no, Cashflow.pool_id == 2))
+    db.add(Cashflow(flow_no="ZC88888", pool_id=2, occurred_on=now.date(), category="REVERSAL",
+                    direction="OUT", amount=flow.amount, source_type="REVERSAL", source_id=flow.flow_no,
+                    order_id=order.id, created_by="pytest", updated_by="pytest"))
+    period = db.scalar(select(InstallmentSchedule).where(InstallmentSchedule.installment_id == item.id,
+                                                        InstallmentSchedule.period_no == 1))
+    item.paid_amount = period.received_amount = valid_paid
+    item.status = "ACTIVE" if valid_paid else "PENDING"
+    period.status = "PARTIAL" if valid_paid else "PENDING"
+    period.received_on = yesterday.date() if valid_paid else None
+    db.commit()
+    row, = seeded_client.get("/api/installments", headers=headers, params={"order_id": order.id}).json()["items"]
+    assert row["last_payment_pool_id"] == (1 if valid_paid else None)
+    assert any(op["flow_no"] == flow.flow_no for op in row["operation_operators"])
+    assert latest_payment_date(db, item) == (yesterday.date() if valid_paid else None)
+    promise, = seeded_client.get(path + "followups", headers=headers).json()
+    assert promise["fulfillment"] == {"status": "已失约", "paid": f"{valid_paid}.00",
+                                      "remaining": f"{outstanding}.00", "late": False}
+    missed, = missed_notices()
+    assert not missed["read_at"]
+    if valid_paid:
+        assert missed["id"] == original["id"]
+    assert missed_notices() == [missed]
+    assert missed["message"].endswith(f"尚欠 {outstanding}.00")
+    read = seeded_client.post("/api/notifications/read", headers=headers,
+                              json={"ids": [missed["id"]], "category": "contract"})
+    assert read.status_code == 200 and read.json()["read_ids"] == [missed["id"]]
+    manual, = missed_notices()
+    assert manual["read_at"]
+    renewed = post("followups", result="承诺还款", promised_on=now.date().isoformat(), promised_amount=outstanding,
+                   previous_id=source, rescheduled_from=source, note="重新约期")
+    assert renewed["fulfillment"]["remaining"] == f"{outstanding}.00"
+    cancelled = post("cancel", cancelled_on=yesterday.date().isoformat(), reason="终止",
+                     refund_amount=str(valid_paid), refund_pool_id=1 if valid_paid else None)
+    assert cancelled["installment"]["status"] == "CANCELLED"

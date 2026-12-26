@@ -27,6 +27,7 @@ from app.business.shared.cancellation.installment_cancellation import (
 from app.domain.enums import AuditAction
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import Cashflow
+from ..queries import valid_payment_condition
 from ..transaction_dates import validate_closure_date
 from .._shared import _merge_form_extra, configured_reason, get_installment, validate_refund_pool
 
@@ -69,24 +70,13 @@ def cancel_installment(
             code=ErrorCode.ORDER_STATUS_CONFLICT,
             details={"order_no": order.order_no, "status": order.status},
         )
-    direct_cashflows = session.scalars(
-        select(Cashflow)
-        .where(
-            Cashflow.order_id == order.id,
-            Cashflow.category == "INSTALLMENT_PAYMENT",
-            Cashflow.source_type == CashflowSourceType.INSTALLMENT.value,
-            Cashflow.source_id == installment.inst_no,
-        )
-        .order_by(Cashflow.id)
-    ).all()
-    reversed_cashflow_nos = set(session.scalars(select(Cashflow.source_id).where(
-        Cashflow.source_type == CashflowSourceType.REVERSAL.value,
-        Cashflow.source_id.in_([flow.flow_no for flow in direct_cashflows]),
-    )).all()) if direct_cashflows else set()
-    paid = sum((to_money(flow.amount) for flow in direct_cashflows if flow.flow_no not in reversed_cashflow_nos), Decimal("0"))
+    direct_cashflows = session.scalars(select(Cashflow).where(
+        valid_payment_condition(), Cashflow.order_id == order.id, Cashflow.source_id == installment.inst_no,
+    )).all()
+    paid = sum((to_money(flow.amount) for flow in direct_cashflows), Decimal("0"))
     if paid != to_money(installment.paid_amount):
         raise Validation("分期收款记录与资金流水不一致，请先核对后再取消", details={"installment_id": installment.id})
-    if any(flow.occurred_on > cancelled_on for flow in direct_cashflows if flow.flow_no not in reversed_cashflow_nos):
+    if any(flow.occurred_on > cancelled_on for flow in direct_cashflows):
         raise Validation("终止日期不能早于已登记的收款日期")
     refund_amount = to_money(refund_amount)
     if refund_amount < 0 or refund_amount > paid:

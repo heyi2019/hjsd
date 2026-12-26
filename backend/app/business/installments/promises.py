@@ -14,6 +14,7 @@ from app.shared.orders.installment_amounts import remaining_receivable, total_re
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES
 from app.shared.scope import owner_scope_filter
 from .followups import records
+from .queries import valid_payment_condition
 
 
 def visible_promises(db, user):
@@ -80,9 +81,7 @@ def fulfillment(db, contracts, history, today: date):
     if not targets:
         return {}
     receipts = db.scalars(select(Cashflow).where(
-        Cashflow.source_type == "INSTALLMENT", Cashflow.source_id.in_(targets),
-        Cashflow.category == "INSTALLMENT_PAYMENT", Cashflow.direction == "IN",
-        Cashflow.deleted_at.is_(None), Cashflow.occurred_on <= today,
+        valid_payment_condition(), Cashflow.source_id.in_(targets), Cashflow.occurred_on <= today,
     ).order_by(Cashflow.id)).all()
     sequence, waivers, balances = _payment_and_waiver_history(db, targets, receipts)
     limits = {row.id: to_money(row.after_json["promised_amount"]) for rows in promises.values() for row in rows}

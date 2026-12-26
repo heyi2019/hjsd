@@ -9,9 +9,9 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Integer, Select, any_, case, cast, func, or_, select
+from sqlalchemy import Integer, and_, Select, any_, case, cast, func, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core.money import to_money
 from app.core.security import CurrentUser
@@ -112,13 +112,25 @@ def _apply_installment_filters(
     return stmt
 
 
+def valid_payment_condition():
+    """有效分期实收。历史冲销仅保留在流水和操作明细，不参与收款计算。"""
+    reversal = aliased(Cashflow)
+    reversed_flow = select(reversal.id).where(
+        reversal.source_type == "REVERSAL", reversal.source_id == Cashflow.flow_no,
+        reversal.deleted_at.is_(None),
+    ).exists()
+    return and_(
+        Cashflow.source_type == "INSTALLMENT", Cashflow.category == "INSTALLMENT_PAYMENT",
+        Cashflow.direction == "IN", Cashflow.deleted_at.is_(None), ~reversed_flow,
+    )
+
+
 def last_payment_pools(session: Session, contract_numbers: list[str]) -> dict[str, int]:
     """按登记顺序取各合约最近一笔实际分期收款账户，包含首付款。"""
     if not contract_numbers:
         return {}
     rows = session.execute(select(Cashflow.source_id, Cashflow.pool_id).where(
-        Cashflow.source_type == "INSTALLMENT", Cashflow.category == "INSTALLMENT_PAYMENT",
-        Cashflow.direction == "IN", Cashflow.deleted_at.is_(None), Cashflow.source_id.in_(contract_numbers),
+        valid_payment_condition(), Cashflow.source_id.in_(contract_numbers),
     ).ext(distinct_on(Cashflow.source_id)).order_by(Cashflow.source_id, Cashflow.id.desc()))
     return {number: pool_id for number, pool_id in rows}
 

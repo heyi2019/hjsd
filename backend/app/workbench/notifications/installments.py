@@ -72,8 +72,15 @@ def _sync_missed(db: Session, user: CurrentUser, today: date) -> tuple[int, int,
     sent = {item.entity_id for item in existing}
     updated = 0
     for notice in existing:
-        if notice.read_at is None and notice.entity_id in pending:
+        if notice.entity_id not in pending:
+            continue
+        if notice.read_at is None:
             updated += _refresh_message(notice, pending[notice.entity_id])
+        elif notice.updated_by == "system":
+            # 历史冲销纠正履约状态后，恢复系统自动关闭的原提醒，保留人工已读。
+            notice.read_at = None
+            _refresh_message(notice, pending[notice.entity_id])
+            updated += 1
     records = [(key, message) for key, message in pending.items() if key not in sent]
     created = add_numbered_notifications(db, user_id=user.id, notification_type=INSTALLMENT_MISSED,
                                       title="承诺还款失约提醒", entity_type="installment_followup",

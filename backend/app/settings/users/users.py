@@ -97,6 +97,11 @@ def create_user(
     return user
 
 
+def _validate_handover_choice(recipient: object, note: object) -> None:
+    if recipient is not None and note is not None:
+        raise Validation("交接人和保留说明只能填写一项")
+
+
 def update_user(
     session: Session,
     user_id: int,
@@ -113,11 +118,11 @@ def update_user(
         if changes.get("is_active") is not False or {"handover_user_id", "handover_note"} & changes.keys():
             raise Validation("分工作室交接只能在停用时单独提交")
         for item in handovers:
+            _validate_handover_choice(item.handover_user_id, item.handover_note)
             if item.handover_user_id is not None:
-                if item.handover_note is not None:
-                    raise Validation("交接人和保留说明只能填写一项")
                 ids.add(item.handover_user_id)
     recipient = changes.get("handover_user_id")
+    _validate_handover_choice(recipient, changes.get("handover_note"))
     if isinstance(recipient, int) and not isinstance(recipient, bool) and 0 < recipient <= 2147483647:
         ids.add(recipient)
     users = {row.id: row for row in session.scalars(

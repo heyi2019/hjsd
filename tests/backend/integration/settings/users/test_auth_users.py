@@ -689,6 +689,15 @@ def test_user_deactivation_handover_moves_active_orders_and_records_audit(seeded
     order = create_order(
         seeded_db, order_type="HS", trade_date=date.today(), owner_id=1, actor="pytest",
     )
+    before = set(seeded_db.scalars(select(AuditLog.id)))
+    with pytest.raises(Validation, match="交接人和保留说明只能填写一项"):
+        service.update_user(
+            seeded_db, 1, actor="admin",
+            changes={"is_active": False, "handover_user_id": 2, "handover_note": "保留原负责人"},
+        )
+    assert seeded_db.get(User, 1).is_active and order.owner_id == 1
+    assert set(seeded_db.scalars(select(AuditLog.id))) == before
+
     updated = service.update_user(
         seeded_db,
         1,

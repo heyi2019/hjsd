@@ -225,7 +225,13 @@ async function retainOrderOnDeactivation(page: Page, request: APIRequestContext,
     const options = page.locator(".ant-select-item-option-content:visible");
     await expect(options.filter({ hasText: "allowed_" + suffix })).toBeVisible();
     await expect(options.filter({ hasText: "blocked_" + suffix })).toHaveCount(0);
-    await dialog.getByLabel(/保留说明/).fill("保留历史订单归属");
+    const note = dialog.getByLabel(/保留说明/);
+    await options.filter({ hasText: "allowed_" + suffix }).click();
+    await expect(note).toBeDisabled();
+    await dialog.locator(".ant-select-clear").click();
+    await expect(note).toBeEnabled();
+    await note.fill("保留历史订单归属");
+    await expect(dialog.getByRole("combobox", { name: "交接人" })).toBeDisabled();
   };
   const confirmHandover = async () => {
     const updated = page.waitForResponse(r => r.url().endsWith("/users/" + employee.id) && r.request().method() === "PATCH");
@@ -233,6 +239,14 @@ async function retainOrderOnDeactivation(page: Page, request: APIRequestContext,
     return updated;
   };
   await openHandover(1);
+  // 模拟旧客户端绕过页面互斥，服务端也必须拒绝，原弹窗仍可继续办理。
+  const conflict = await request.patch(api + "/users/" + employee.id, {
+    headers: { "X-Dev-User": "admin", "Idempotency-Key": crypto.randomUUID() },
+    data: { is_active: false, handover_user_id: recipient.id, handover_note: "保留原负责人" },
+  });
+  expect(conflict.status()).toBe(422);
+  expect((await conflict.json()).message).toContain("交接人和保留说明只能填写一项");
+  expect((await call("/orders/" + order.id)).owner_id).toBe(employee.id);
   // 另一个操作人在管理员预览后为同一员工新增订单。旧方案不能覆盖未展示的订单。
   const incoming = await createOrder(username + "_new");
   const stale = await confirmHandover();

@@ -47,13 +47,42 @@ export function useCustomColumnDialog(activeScope: string, revision: string | un
     setFieldError(null);
   };
 
+  /** 候选字段按来源分组：表单作用域 + 「数据中已有值」（无字段定义的历史数据键）。 */
+  const { groupedFieldOptions, fieldsByValue } = useMemo(() => {
+    const eligible = fieldOptions.filter((item) => !bindingColumn || (
+      item.field_key === bindingColumn.source_key && (!bindingColumn.field_type || item.field_type === bindingColumn.field_type)
+    ));
+    const fieldsByValue = new Map<string, ListCustomFieldOption>();
+    const choices = distinguishFieldLabels(eligible.map((item) => {
+      const value = JSON.stringify([item.scope, item.field_key]);
+      if (!fieldsByValue.has(value)) fieldsByValue.set(value, item);
+      const name = item.label.trim() || item.field_key;
+      const origin = [item.source_label, `${item.row_count ?? 0} 行`].filter(Boolean).join(" ");
+      return {
+        value,
+        fieldKey: item.field_key,
+        label: item.data_only ? `${name}（${origin}）` : name,
+        context: item.scope_label,
+        groupKey: item.scope,
+        groupLabel: item.data_only ? "数据中已有值（按原值展示）" : item.scope_label,
+      };
+    }));
+    const groups = new Map<string, { label: string; options: Array<{ value: string; label: string }> }>();
+    for (const { value, label, groupKey, groupLabel } of choices) {
+      const group = groups.get(groupKey) ?? { label: groupLabel, options: [] };
+      group.options.push({ value, label });
+      groups.set(groupKey, group);
+    }
+    return { groupedFieldOptions: [...groups.values()], fieldsByValue };
+  }, [fieldOptions, bindingColumn]);
+  const selected = selectedField ? fieldsByValue.get(selectedField) : undefined;
+
   const submitAdd = async () => {
     if (!selectedField) {
       appMessage.info("请先选择一个字段");
       return;
     }
     const token = addSession.current();
-    const selected = fieldOptions.find((item) => JSON.stringify([item.scope, item.field_key]) === selectedField);
     if (!selected) {
       setAddError({ message: "字段来源已变化，请重新选择" });
       return;
@@ -72,36 +101,9 @@ export function useCustomColumnDialog(activeScope: string, revision: string | un
     }
   };
 
-  /** 候选字段按来源分组：表单作用域 + 「数据中已有值」（无字段定义的历史数据键）。 */
-  const groupedFieldOptions = useMemo(() => {
-    const eligible = fieldOptions.filter((item) => !bindingColumn || (
-      item.field_key === bindingColumn.source_key && (!bindingColumn.field_type || item.field_type === bindingColumn.field_type)
-    ));
-    const choices = distinguishFieldLabels(eligible.map((item) => {
-      const name = item.label.trim() || item.field_key;
-      const origin = [item.source_label, `${item.row_count ?? 0} 行`].filter(Boolean).join(" ");
-      return {
-        value: JSON.stringify([item.scope, item.field_key]),
-        fieldKey: item.field_key,
-        label: item.data_only ? `${name}（${origin}）` : name,
-        context: item.scope_label,
-        groupKey: item.scope,
-        groupLabel: item.data_only ? "数据中已有值（按原值展示）" : item.scope_label,
-      };
-    }));
-    const groups = new Map<string, { label: string; options: Array<{ value: string; label: string }> }>();
-    for (const { value, label, groupKey, groupLabel } of choices) {
-      const group = groups.get(groupKey) ?? { label: groupLabel, options: [] };
-      group.options.push({ value, label });
-      groups.set(groupKey, group);
-    }
-    return [...groups.values()];
-  }, [fieldOptions, bindingColumn]);
-  const selectedOptionLabel = fieldOptions.find((item) => JSON.stringify([item.scope, item.field_key]) === selectedField)?.label;
-
   return {
     addOpen, addError, fieldError, fieldsLoading, selectedField, customLabel, bindingColumn,
     setAddOpen, setSelectedField, setCustomLabel, openAdd, submitAdd, loadFields,
-    groupedFieldOptions, selectedOptionLabel,
+    groupedFieldOptions, selectedOptionLabel: selected?.label,
   };
 }

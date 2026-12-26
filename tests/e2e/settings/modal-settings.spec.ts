@@ -314,7 +314,7 @@ async function retainOrderOnDeactivation(page: Page, request: APIRequestContext,
 }
 
 async function listPreferences(page: Page, request: APIRequestContext, info: TestInfo) {
-  const { settings, btn, mobile } = workflow(page, request, info);
+  const { settings, btn, mobile, click } = workflow(page, request, info);
   const open = async () => {
     await settings("配置中心", "列表字段");
     await btn("列表偏好");
@@ -336,8 +336,18 @@ async function listPreferences(page: Page, request: APIRequestContext, info: Tes
   await expect(page.locator(".list-view-editor .ant-alert")).toBeVisible();
   await btn(/取\s*消/, page.locator(".list-view-editor"));
   await expect(page.locator(".list-columns-panel .ant-alert")).toHaveCount(0);
+  await page.route("**/api/list-columns/custom-fields", route => route.fulfill({
+    json: ["HS", "TH"].map(scope => ({
+      scope, scope_label: scope === "HS" ? "回收" : "提号", field_key: "vip", field_type: "TEXT",
+      label: "会员等级", options: [],
+    })),
+  }), { times: 1 });
   await btn("新增列");
-  await expect(page.getByRole("dialog").getByText("新增自定义列")).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("新增自定义列")).toBeVisible();
+  await click(dialog.locator(".list-columns__add-fields .ant-select-selector"));
+  await click(page.locator(".list-column-field-pop").getByText("会员等级（提号）", { exact: true }));
+  await expect(dialog.getByLabel("自定义列列名")).toHaveAttribute("placeholder", "会员等级");
 }
 
 test.describe("PC", () => {

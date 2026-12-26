@@ -20,7 +20,7 @@ import { actionColumnWidth } from "@/shared/lib/actionColumnWidth";
 import { Checkbox, Space, Typography } from "antd";
 import { useSession } from "@/shared/state/session";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import type { ColumnsType } from "antd/es/table";
 import type { ListColumnConfig } from "../../../../shared/api/types/forms";
@@ -51,7 +51,7 @@ export function ListColumnsPanel() {
   const [showFieldKeys, setShowFieldKeys] = useState(false);
   const controller = useListColumnsController(mobile);
   const {
-    scopes, activeScope, rows, loadError, saving,
+    scopes, activeScope, currentScope, rows, positions, loadError, saving,
     selectedRowKeys, setSelectedRowKeys, loading, startDrag, endDrag, dropOn,
     reloadPanel, switchScope, toggle, setFixed, move, showAll,
     batchSetVisible, resetAll, openAdd, removeCustom,
@@ -61,7 +61,10 @@ export function ListColumnsPanel() {
   const [editingView, setEditingView] = useState(false);
   const { triggerId } = useInlineEditorFocus(mobile, editingView ? "preferences" : null, loading || saving, preferences);
 
-  const currentScope = scopes.find(item => item.code === activeScope);
+  // 调序不重置未保存的偏好，字段集合或已保存配置变化时重建编辑器。
+  const fieldKeys = useMemo(() => rows.map(row => row.key).sort(), [rows]);
+  const editorKey = useMemo(() => JSON.stringify([activeScope, currentScope?.view, fieldKeys]),
+    [activeScope, currentScope?.view, fieldKeys]);
   const paginationOnly = currentScope?.columns.length === 0;
   const actionsDisabled = saving || loading || Boolean(loadError) || !currentScope;
   const detail = useListColumnTouchSort(mobile && !actionsDisabled && can("field-definition.manage"), activeScope, controller);
@@ -70,7 +73,7 @@ export function ListColumnsPanel() {
       title: mobile ? "排序" : "顺序",
       key: mobile ? "sort_order" : "position",
       width: 64,
-      render: (_v, row) => rows.findIndex((item) => item.key === row.key) + 1,
+      render: (_v, row) => (positions.get(row.key) ?? -1) + 1,
     },
     {
       title: "列名",
@@ -123,7 +126,7 @@ export function ListColumnsPanel() {
       key: "actions",
       width: mobile ? 280 : actionColumnWidth(rows, row => row.custom ? [44, 44, 44, 72, 44] : [44, 44, 44]),
       render: (_v, row) => {
-        const index = rows.findIndex((item) => item.key === row.key);
+        const index = positions.get(row.key) ?? -1;
         return (
           <Space size={2} wrap>
               <PermissionButton
@@ -256,7 +259,7 @@ export function ListColumnsPanel() {
       </div>
 
       {currentScope && <PermissionGate permission="field-definition.manage">
-        <div ref={preferences}><ListViewEditor key={JSON.stringify([activeScope, currentScope?.view, rows.map((row) => row.key).sort()])} scope={activeScope} columns={rows}
+        <div ref={preferences}><ListViewEditor key={editorKey} scope={activeScope} columns={rows}
           triggerId={triggerId("preferences")} onEditing={setEditingView}
           saved={currentScope?.view} disabled={actionsDisabled}
           saving={saving} onSave={controller.saveView} onReload={reloadPanel} /></div>

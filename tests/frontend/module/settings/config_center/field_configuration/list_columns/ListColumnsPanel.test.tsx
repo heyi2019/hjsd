@@ -257,6 +257,23 @@ describe("ListColumnsPanel", () => {
     expect(items.map((item) => item.sort_order)).toEqual([0, 10, 20]);
   });
 
+  it("调序失败后恢复行位置，再次移动保留偏好草稿", async () => {
+    const error = vi.spyOn(appMessage, "error").mockImplementation(() => undefined as never);
+    vi.mocked(listColumnsApi.save).mockRejectedValueOnce(new Error("调序失败"));
+    renderLight(<ListColumnsPanel />, { user: "admin" });
+    await userEvent.click(await screen.findByRole("button", { name: "列表偏好" }));
+    await userEvent.type(screen.getByLabelText("列宽（像素）"), "174");
+    const down = () => screen.getByRole("button", { name: "下移_party" });
+    await userEvent.click(down());
+    await waitFor(() => expect(error).toHaveBeenCalledWith("调序失败"));
+    error.mockRestore();
+    expect(down()).toBeEnabled();
+    await userEvent.click(down());
+    await waitFor(() => expect(down()).toBeDisabled());
+    expect(screen.getByRole("button", { name: "下移_actions" })).toBeEnabled();
+    expect(screen.getByLabelText("列宽（像素）")).toHaveDisplayValue("174");
+  });
+
   it("切换列表时清除上一列表的偏好保存错误", async () => {
     vi.mocked(listColumnsApi.saveView).mockRejectedValueOnce(new Error("订单偏好已变化"));
     renderLight(<ListColumnsPanel />, { user: "admin" });

@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listColumnsApi } from "../../../../shared/api/orders-api/list-columns";
 import type { ListColumnConfig, ListScopeConfig, ListViewSettings } from "../../../../shared/api/types/forms";
 import { normalizeError } from "../../../../shared/api/client";
 import { updateListColumnScope } from "../../../../shared/lib/listColumns";
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
 import { appMessage } from "../../../../shared/ui/appFeedback";
+import { columnPositions } from "./columnPositions";
 import { useCustomColumnDialog } from "./useCustomColumnDialog";
 
 export function useListColumnsController(mobile: boolean) {
   const [scopes, setScopes] = useState<ListScopeConfig[]>([]);
   const [activeScope, setActiveScope] = useState<string>("");
-  const current = scopes.find((item) => item.code === activeScope);
-  const rows = current?.columns ?? [];
+  const current = useMemo(() => scopes.find((item) => item.code === activeScope), [scopes, activeScope]);
+  const rows = useMemo(() => current?.columns ?? [], [current?.columns]);
+  const positions = useMemo(() => columnPositions(rows), [rows]);
   const revision = current?.revision;
   const [saving, setSaving] = useState(false);
   const saveInFlight = useRef(false);
@@ -128,8 +130,8 @@ export function useListColumnsController(mobile: boolean) {
     const from = dragKeyRef.current;
     endDrag();
     if (!from || from === key) return;
-    const fromIndex = rows.findIndex((column) => column.key === from);
-    const toIndex = rows.findIndex((column) => column.key === key);
+    const fromIndex = positions.get(from) ?? -1;
+    const toIndex = positions.get(key) ?? -1;
     moveTo(fromIndex, toIndex);
   };
 
@@ -183,7 +185,7 @@ export function useListColumnsController(mobile: boolean) {
   };
 
   return {
-    scopes, activeScope, rows, loadError, saving, custom,
+    scopes, activeScope, currentScope: current, rows, positions, loadError, saving, custom,
     selectedRowKeys, setSelectedRowKeys, loading, startDrag, endDrag, dropOn,
     reloadPanel: reload, switchScope, toggle, setFixed, move, showAll,
     batchSetVisible, saveView, resetAll, openAdd: custom.openAdd, removeCustom,

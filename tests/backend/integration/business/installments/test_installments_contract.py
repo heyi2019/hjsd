@@ -1237,3 +1237,26 @@ def test_reschedule_only_missed_balance_and_preserve_payment_order(seeded_client
     assert [row["fulfillment"]["paid"] for row in rows] == ["35.00", "5.00", "20.00", "40.00"]
     assert all(row["fulfillment"]["remaining"] == "0.00" for row in rows)
     assert seeded_db.scalar(select(InstallmentSchedule.due_on).where(InstallmentSchedule.installment_id == contract.id)) == due
+
+
+@pytest.mark.parametrize("kind", ["PICKUP_SALE", "CONSIGNMENT_SALE"])
+def test_historical_contract_notification_search_and_partial_payment(seeded_db, seeded_client, headers, kind):
+    from uuid import uuid4
+
+    order = _order(seeded_db)
+    contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="100")
+    # 历史合约直接还原存量类型，不开放新建入口。
+    contract.contract_type = kind
+    if kind == "CONSIGNMENT_SALE":
+        order.order_type = "DG"
+    seeded_db.commit()
+    params = {"keyword": contract.inst_no}
+    listing = seeded_client.get("/api/installments", params=params, headers=headers)
+    row, = listing.json()["items"]
+    assert row["id"] == contract.id and row["contract_type"] == kind
+    paid = seeded_client.post(f"/api/installments/{contract.id}/payments",
+                              headers={**headers, "Idempotency-Key": uuid4().hex},
+                              json={"amount": "20", "paid_on": TODAY.isoformat(), "pool_id": 2})
+    assert paid.status_code == 200, paid.text
+    updated, = seeded_client.get("/api/installments", params=params, headers=headers).json()["items"]
+    assert Decimal(updated["remaining_receivable"]) == Decimal("80")

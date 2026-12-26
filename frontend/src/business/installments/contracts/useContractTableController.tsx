@@ -17,7 +17,7 @@ import { useContractModalState } from "./useContractModalState";
 import { buildContractColumns } from "./contractColumns";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 
-export function useContractTableController(params: { contractType: string; reloadKey: number; active?: boolean; dateRange?: [string, string] | null; status?: string; keyword?: string }) {
+export function useContractTableController(params: { contractType?: string; reloadKey: number; active?: boolean; dateRange?: [string, string] | null; status?: string; keyword?: string }) {
   const { contractType, reloadKey, active = true, dateRange, status, keyword } = params;
   // 上层每次渲染都会新建 [from, to] 数组，直接当 useCallback 依赖会每次变化 →
   // load 变 → useEffect 触发 → 无限重拉。这里只依赖两个原始字符串。

@@ -255,3 +255,27 @@ def test_unmarked_overdue_matches_dashboard_list_and_reminder(seeded_client, see
     assert statuses[due_today.id] == ("PENDING", "ACTIVE")
     assert statuses[covered.id] == ("OVERDUE", "ACTIVE")
     assert statuses[cancelled.id] == ("CANCELLED", "CANCELLED")
+
+
+def test_extension_retires_old_due_and_overdue_then_reminds_once_per_new_date(seeded_db):
+    from app.business.installments.repayments.extend import extend_schedule
+    from app.workbench.notifications.installments import sync_overdue_installment_notifications_for_user as sync
+
+    db = seeded_db
+    db.add(OptionSet(code="BUSINESS_OVERVIEW_REMINDERS", label="提醒",
+                     options=[{"value": "installment_due_days", "label": "0"}]))
+    _, period = _schedule(db, 1, due=TODAY)
+    user = _user()
+    assert sync(db, user, as_of=TODAY) == (1, 0)
+    assert sync(db, user, as_of=TODAY + timedelta(days=1)) == (1, 0)
+    new_date = TODAY + timedelta(days=3)
+    extend_schedule(db, period.installment_id, period_no=1, new_due_on=new_date, actor="pytest", reason="延期")
+    assert sync(db, user, as_of=TODAY + timedelta(days=1)) == (0, 2)
+    assert sync(db, user, as_of=new_date) == (1, 0)
+    assert sync(db, user, as_of=new_date) == (0, 0)
+    assert sync(db, user, as_of=new_date + timedelta(days=1)) == (1, 0)
+    assert sync(db, user, as_of=new_date + timedelta(days=2)) == (0, 0)
+    rows = db.scalars(select(Notification).where(Notification.entity_type == "installment_schedule")).all()
+    assert len(rows) == 4
+    for row in rows:
+        assert str(TODAY if row.read_at else new_date) in row.message

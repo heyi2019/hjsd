@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from sqlalchemy import String, cast, exists, select
+from sqlalchemy import String, cast, exists, func, select
 from sqlalchemy.orm import Session
 
 from app.business.installments.promises import missed_promises, visible_promises
@@ -26,7 +26,7 @@ from ._writes import add_numbered_notifications, lock_recipient
 def sync_overdue_installment_notifications_for_user(
     db: Session, user: CurrentUser, *, as_of: date | None = None,
 ) -> tuple[int, int]:
-    """返回新增提醒数、已自动处理的失约提醒数，供工作台决定是否刷新。"""
+    """返回新增提醒数、已自动处理的提醒数，供工作台决定是否刷新。"""
     if not user.has(PERM_INSTALLMENT_READ):
         return 0, 0
 
@@ -48,6 +48,7 @@ def sync_overdue_installment_notifications_for_user(
                                          title="催收跟进提醒", entity_type="installment_followup", records=followups) if followups else 0
     missed_created, resolved = _sync_missed(db, user, today)
     created += missed_created
+    resolved += _resolve_extended_periods(db, user)
     if config["overdue_installments_enabled"]:
         created += _sync_periods(db, user, config["installment_owner_only"], today, None)
     if config["installment_due_days"] is not None:
@@ -74,6 +75,33 @@ def _sync_missed(db: Session, user: CurrentUser, today: date) -> tuple[int, int]
     return created, len(resolved)
 
 
+def _same_due_date():
+    # 兼容既有通知的到期日快照，保留 entity_id 供权限过滤和已还自动已读使用。
+    return func.strpos(Notification.message, " · 到期日 " + func.to_char(InstallmentSchedule.due_on, "YYYY-MM-DD") + " · ") > 0
+
+
+def _resolve_extended_periods(db: Session, user: CurrentUser) -> int:
+    stmt = (
+        select(Notification.id)
+        .join(InstallmentSchedule, Notification.entity_id == cast(InstallmentSchedule.id, String))
+        .join(Installment, Installment.id == InstallmentSchedule.installment_id)
+        .join(Order, Order.id == Installment.order_id)
+        .where(
+            Notification.recipient_user_id == user.id,
+            Notification.read_at.is_(None),
+            Notification.notification_type.in_((INSTALLMENT_DUE, INSTALLMENT_OVERDUE)),
+            Notification.entity_type == "installment_schedule",
+            Notification.message.contains(" · 到期日 "),
+            ~_same_due_date(),
+        )
+    )
+    scope = owner_scope_filter(Order.owner_id, user, db)
+    if scope is not None:
+        stmt = stmt.where(scope)
+    ids = list(db.scalars(stmt))
+    return len(mark_read_batch(db, ids, recipient_user_id=user.id, actor="system")) if ids else 0
+
+
 def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date, lead: int | None) -> int:
     kind = INSTALLMENT_OVERDUE if lead is None else INSTALLMENT_DUE
     timing = period_is_overdue(InstallmentSchedule, today) if lead is None else (
@@ -85,6 +113,7 @@ def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date,
         Notification.notification_type == kind,
         Notification.entity_type == "installment_schedule",
         Notification.entity_id == cast(InstallmentSchedule.id, String),
+        _same_due_date(),
     ))
     stmt = (
         select(InstallmentSchedule, Installment, Order)

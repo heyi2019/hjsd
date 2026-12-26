@@ -4148,6 +4148,7 @@ test.describe("UI visual baseline", () => {
       const filtered = page.waitForRequest(req => {
         const url = new URL(req.url());
         return url.pathname === "/api/installments" && url.searchParams.get("keyword") === "HS0011-FQ"
+          && !url.searchParams.has("contract_type")
           && !url.searchParams.has("status") && !url.searchParams.has("trade_date_from");
       });
       await page.getByText("查看分期合约", { exact: true }).click();

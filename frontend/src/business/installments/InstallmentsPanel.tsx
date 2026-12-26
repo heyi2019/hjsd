@@ -71,7 +71,8 @@ function ContractTable({
     setAppliedStatus(initialStatus);
   }, [initialStatus]);
   const controller = useContractTableController({
-    contractType,
+    // 消息深链使用 filters=all 和合约号，兼容历史提号、代挂合约。
+    contractType: initialStatus === "" && keyword ? undefined : contractType,
     reloadKey,
     // 工作台切入逾期合约时，等入口状态与日期同时就绪再查列表和合计。
     active: active && appliedStatus === initialStatus,

@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from sqlalchemy import String, cast, exists, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.business.installments.promises import missed_promises, visible_promises
 from app.business.installments.followups import active_followups
@@ -48,11 +48,11 @@ def sync_overdue_installment_notifications_for_user(
                                          title="催收跟进提醒", entity_type="installment_followup", records=followups) if followups else 0
     missed_created, resolved, updated = _sync_missed(db, user, today)
     created += missed_created
-    resolved += _resolve_obsolete_periods(db, user)
     if config["overdue_installments_enabled"]:
         created += _sync_periods(db, user, config["installment_owner_only"], today, None)
     if config["installment_due_days"] is not None:
         created += _sync_periods(db, user, config["installment_owner_only"], today, config["installment_due_days"])
+    resolved += _resolve_obsolete_periods(db, user)
     return created, resolved, updated + _refresh_period_amounts(db, user)
 
 
@@ -89,12 +89,23 @@ def _refresh_message(notice: Notification, message: str) -> int:
     return 1
 
 
-def _same_due_date():
+def _same_due_date(notice=Notification):
     # 兼容既有通知的到期日快照，保留 entity_id 供权限过滤和已还自动已读使用。
-    return func.strpos(Notification.message, " · 到期日 " + func.to_char(InstallmentSchedule.due_on, "YYYY-MM-DD") + " · ") > 0
+    return func.strpos(notice.message, " · 到期日 " + func.to_char(InstallmentSchedule.due_on, "YYYY-MM-DD") + " · ") > 0
 
 
 def _resolve_obsolete_periods(db: Session, user: CurrentUser) -> int:
+    # 只有同一接收人、同一期、同一到期日已经生成逾期提醒，才替代到期提醒。
+    overdue = aliased(Notification)
+    superseded = (Notification.notification_type == INSTALLMENT_DUE) & exists(
+        select(overdue.id).where(
+            overdue.recipient_user_id == Notification.recipient_user_id,
+            overdue.notification_type == INSTALLMENT_OVERDUE,
+            overdue.entity_type == Notification.entity_type,
+            overdue.entity_id == Notification.entity_id,
+            _same_due_date(overdue),
+        ).correlate(Notification, InstallmentSchedule)
+    )
     # 工作台可能在追偿收齐、确认结清和交付后才同步。普通结清仍按自动已读设置处理。
     was_defaulted = exists(select(AuditLog.id).where(
         AuditLog.entity_type == "installment", AuditLog.entity_id == Installment.inst_no,
@@ -114,6 +125,7 @@ def _resolve_obsolete_periods(db: Session, user: CurrentUser) -> int:
             Notification.notification_type.in_((INSTALLMENT_DUE, INSTALLMENT_OVERDUE)),
             Notification.entity_type == "installment_schedule",
             Installment.status.in_((InstallmentStatus.CANCELLED.value, InstallmentStatus.CLOSED.value))
+            | superseded
             | (recovered & (InstallmentSchedule.received_amount + InstallmentSchedule.waived_amount >= InstallmentSchedule.due_amount))
             | (Notification.message.contains(" · 到期日 ") & ~_same_due_date()),
         )

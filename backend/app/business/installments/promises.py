@@ -54,13 +54,16 @@ def _payment_and_waiver_history(db, targets, receipts):
     return sequence, waivers, balances
 
 
-def _apply_waiver_limits(rows, replacements, credited, limits, waiver_id, balance):
-    """减免时按当时的登记顺序分配可催余额，后续约期不能恢复已减免的份额。"""
+def _cap_collectible(rows, replacements, credited, limits, event_id, balance, event_time=None):
+    """减免或补录历史回款后，按当时的承诺顺序限定可催余额，重新约期不重分。"""
     for row in rows:
-        if row.id >= waiver_id:
+        if event_id is not None and row.id >= event_id:
             break
+        if event_id is None and row.occurred_at >= event_time:
+            continue
         replacement = replacements.get(row.id)
-        if replacement and replacement.id < waiver_id:
+        if replacement and (replacement.id < event_id if event_id is not None
+                            else replacement.occurred_at <= event_time):
             continue
         outstanding = min(limits[row.id] - credited[row.id], max(balance, Decimal("0.00")))
         limits[row.id] = credited[row.id] + outstanding
@@ -99,7 +102,7 @@ def fulfillment(db, contracts, history, today: date):
                 break
             pending.popleft()
             balances[item_id] -= amount
-            _apply_waiver_limits(promises[item_id], replacements, credited, limits, waiver_id, balances[item_id])
+            _cap_collectible(promises[item_id], replacements, credited, limits, waiver_id, balances[item_id])
 
     for flow in receipts:
         contract = targets[flow.source_id]
@@ -125,6 +128,10 @@ def fulfillment(db, contracts, history, today: date):
                 available -= used
                 if flow.occurred_on > date.fromisoformat(row.after_json["promised_on"]):
                     late.add(row.id)
+        # 早于承诺的收款不算履约，但会减少登记当时尚能催收的金额。
+        if available > 0:
+            _cap_collectible(promises[contract.id], replacements, credited, limits,
+                             event_id, balances[contract.id], flow.created_at)
     result = {}
     for item in targets.values():
         apply_waivers(item.id)

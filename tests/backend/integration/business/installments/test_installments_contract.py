@@ -1676,8 +1676,8 @@ def test_stale_overdue_flag_cannot_enable_default(seeded_db, seeded_client, head
     assert item.status != "DEFAULTED"
 
 
-@pytest.mark.parametrize("waivers", [("30",), ("20", "10")])
-def test_reschedule_preserves_waiver_limits_and_receipt_order(seeded_db, seeded_client, headers, monkeypatch, waivers):
+@pytest.mark.parametrize(("waivers", "backfill"), [(("30",), None), (("20", "10"), None), ((), "30"), (("10",), "20")])
+def test_reschedule_preserves_waiver_limits_and_receipt_order(seeded_db, seeded_client, headers, monkeypatch, waivers, backfill):
     from uuid import uuid4
     from app.core.time import now_second
     from app.shared import audit
@@ -1709,6 +1709,9 @@ def test_reschedule_preserves_waiver_limits_and_receipt_order(seeded_db, seeded_
     today = now.date().isoformat()
     for amount in waivers:
         post("schedules/1/waive", amount=amount, waived_on=today, reason="协商减免")
+    if backfill:
+        post("payments", amount=backfill, paid_on=(yesterday.date() - timedelta(days=1)).isoformat(), pool_id=1)
+        assert all(s["paid"] == "0.00" for s in states())
     assert [s["remaining"] for s in states()] == ["10.00", "60.00"]
     renewed = post("followups", result="承诺还款", promised_on=today, promised_amount="60",
                    previous_id=other["id"], rescheduled_from=first["id"], note="重新约期")
@@ -1723,3 +1726,6 @@ def test_reschedule_preserves_waiver_limits_and_receipt_order(seeded_db, seeded_
     current = states()
     assert [s["paid"] for s in current] == ["15.00", "10.00", "0.00"]
     assert [s["remaining"] for s in current] == ["45.00", "0.00", "0.00"]
+    assert seeded_client.post("/api/notifications/sync-reminders", headers=headers).status_code == 200
+    inbox = seeded_client.get("/api/notifications/inbox?category=contract", headers=headers).json()["items"]
+    assert not any(r["notification_type"] == "INSTALLMENT_MISSED" and not r["read_at"] for r in inbox)

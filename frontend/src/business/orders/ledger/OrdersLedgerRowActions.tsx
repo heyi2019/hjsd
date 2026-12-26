@@ -51,7 +51,7 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
     disabled: !saleAvailable(order),
     run: () => context.openOrderSale(order),
   }] : [];
-  const operationItems = (mobile && (!canOperate || order.account_status === "VOID") ? [] : authorizedOrderOperationItems(
+  const operationItems = (!canOperate || order.account_status === "VOID" ? [] : authorizedOrderOperationItems(
     orderOperationMenuItems({
       row: { status: canOperate ? order.account_status ?? "VOID" : "VOID", inventory_type: canOperate ? inventoryTypeOfOrder(order) : null },
       detail: order.account_id != null ? context.ledgerDetails[order.account_id] : undefined,
@@ -88,6 +88,7 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
   let cancelLabel = "查看取消选项";
   if (hasInstallment) cancelLabel = "终止分期";
   else if (needsInventoryRefund && order.status === "ACTIVE" && ["HS", "TH"].includes(order.order_type)) cancelLabel = "取消入库";
+  else if (!hasAccount && order.status === "COMPLETED") cancelLabel = "登记退款";
   else if (order.status === "COMPLETED" && order.account_status === "SOLD") cancelLabel = "取消售出";
   if (!systemOffsale && can(hasInstallment ? "installment.cancel" : needsInventoryRefund ? "inventory.cancel" : "order.cancel")) last.push({
     key: "cancel", label: cancelLabel, permission: hasInstallment && !can("order.event.post") ? "finance.order.event.post" : "order.event.post",

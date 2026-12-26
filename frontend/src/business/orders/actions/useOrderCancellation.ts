@@ -1,3 +1,4 @@
+import { latestPostedEvent } from "@/business/shared/cancellation/cancellationEvents";
 import { proofImagesPayload } from "@/shared/lib/proofImages";
 import { activeEmployeeList, activePoolList } from "@/shared/lib/referenceOptions";
 import { Form } from "antd";
@@ -44,24 +45,15 @@ export function useOrderCancellation(params: {
   const [cancelEmployees, setCancelEmployees] = useState<Array<{ id: number; username: string; display_name: string; is_active: boolean }>>([]);
   const [cancelForm] = Form.useForm();
 
-  /**
-   * 可冲销动作：已过账的 BUY/SELL，按「剩余可冲金额」过滤（后端支持部分冲销）。
-   * 余额由后端 `event.cancellable_amount` 下发，前端只负责挑哪一条、按什么顺序 -
-   * 不再自己遍历 CANCEL 事件做 `amount − Σcancel`（那是与库存页、提交校验并行的第三套）。
-   */
-  const reversibleEvents = (order: Order | null) => {
-    return (order?.events ?? [])
-      .filter((event) => event.is_posted && ["BUY", "SELL"].includes(event.event_type))
-      .map((event) => ({ event, remaining: event.cancellable_amount ?? "0.00" }))
-      .filter(({ event, remaining }) => Number(remaining) > 0
-        || (order?.order_type === "DG" && order.status === "COMPLETED" && event.event_type === "SELL"))
-      .sort((a, b) => b.event.id - a.event.id);
+  const cancelableEventsForScope = (order: Order | null, scope: CancelFormScope) => {
+    if (!order) return [];
+    const event = latestPostedEvent(order.events ?? [], scope === "INVREFUND" ? "BUY" : "SELL");
+    if (!event) return [];
+    const remaining = event.cancellable_amount ?? "0.00";
+    const zeroCommissionSale = order.order_type === "DG" && order.status === "COMPLETED"
+      && order.account_id != null && event.event_type === "SELL";
+    return compareMoney(remaining, "0") === 1 || zeroCommissionSale ? [{ event, remaining }] : [];
   };
-
-  const cancelableEventsForScope = (order: Order | null, scope: CancelFormScope) => reversibleEvents(order)
-    .filter(({ event }) => scope === "INVREFUND"
-      ? event.event_type === "BUY"
-      : event.event_type === "SELL");
 
   const loadingKey = useId();
   const opening = useRef<{ orderId: number; token: number } | null>(null);
@@ -100,10 +92,16 @@ export function useOrderCancellation(params: {
       } else {
         // 取消弹窗依赖资金账户和操作人主数据；先准备完整上下文，再打开弹窗，
         // 避免用户在下拉尚未加载时确认导致无请求、无结果的"假提交"。
-        const reversible = reversibleEvents(order);
         const unsoldInventory = order.status === "ACTIVE" && ["HS", "TH"].includes(order.order_type) && order.account_id != null;
-        const nextScope: CancelFormScope = unsoldInventory || reversible[0]?.event.event_type === "BUY" ? "INVREFUND" : "ORDERCANC";
-        const first = reversible.find(({ event }) => event.event_type === (nextScope === "INVREFUND" ? "BUY" : "SELL"));
+        const nextScope: CancelFormScope = unsoldInventory ? "INVREFUND" : "ORDERCANC";
+        const first = cancelableEventsForScope(order, nextScope)[0];
+        if (order.account_id == null && order.status === "COMPLETED") {
+          const buy = latestPostedEvent(order.events ?? [], "BUY");
+          if (!first || (buy && buy.id > first.event.id)) {
+            appMessage.error("当前订单没有可退款的售出流水");
+            return;
+          }
+        }
         const [poolList, employeeList] = await Promise.all([poolsApi.list(), employeesApi.list()]);
         if (!actionRequest.isCurrent(request)) return;
         const activeEmployees = activeEmployeeList(employeeList);
@@ -123,16 +121,17 @@ export function useOrderCancellation(params: {
           operator_user_ids: defaultEmployee ? [defaultEmployee.id] : undefined,
         });
         setCancelScope(nextScope);
-        // 订单详情不含台账的账号投影。只补同一账号的显示字段，退款和可取消事件仍取最新详情。
-        const row = sourceOrder && order.id === sourceOrder.id && order.account_id != null
-          && order.account_id === sourceOrder.account_id ? sourceOrder : undefined;
-        setCancelOrderTarget(row ? {
+        // 只从同一订单和账号补齐展示信息。未绑定库存的历史单以导入快照为准。
+        const row = sourceOrder && order.id === sourceOrder.id && order.account_id === sourceOrder.account_id
+          ? sourceOrder : undefined;
+        const snapshot = order.account_id == null ? order.account_snapshot : null;
+        setCancelOrderTarget({
           ...order,
-          account_game_type: order.account_game_type ?? row.account_game_type,
-          account_game_type_label: order.account_game_type_label ?? row.account_game_type_label,
-          account_game_account: order.account_game_account ?? row.account_game_account,
-          cost_amount: order.cost_amount ?? row.cost_amount,
-        } : order);
+          account_game_type: order.account_game_type ?? snapshot?.game_type ?? row?.account_game_type,
+          account_game_type_label: order.account_game_type_label ?? snapshot?.game_type_label ?? row?.account_game_type_label,
+          account_game_account: order.account_game_account ?? snapshot?.game_account ?? row?.account_game_account,
+          cost_amount: order.cost_amount ?? row?.cost_amount,
+        });
         setCancelInstallmentTarget(null);
       }
     } catch (error) {
@@ -213,11 +212,15 @@ export function useOrderCancellation(params: {
               return;
             }
             const amount = resolved.amount;
+            if (order.account_id == null && compareMoney(amount, "0") !== 1) {
+              setCancelError({ message: "请输入大于 0 的退款金额" });
+              return;
+            }
             const operatorUserIds = await resolveCancellationOperators(values.operator_user_ids, cancelEmployees, currentOperator, currentUser);
             if (!actionRequest.isCurrent(session)) return;
             const result = await ordersApi.postEvent(order.id, {
               event_type: "CANCEL",
-              finalize_sale_cancel: ["HS", "TH", "DG"].includes(order.order_type),
+              finalize_sale_cancel: order.account_id != null && ["HS", "TH", "DG"].includes(order.order_type),
               amount,
               ...(Number(amount) > 0 ? proofImagesPayload(values) : {}),
               occurred_on: values.cancelled_on,
@@ -227,7 +230,8 @@ export function useOrderCancellation(params: {
               reason: values.reason,
               form_extra: formExtra,
             }, idempotency.get(session).key);
-            success(compareMoney(amount, "0") === 0 ? "取消售出成功，未发生退款，账号已回库" : cancelScope === "INVREFUND"
+            success(order.account_id == null ? `退款已登记，已从所选账户退还客户 ¥${money(result.event.amount)}`
+              : compareMoney(amount, "0") === 0 ? "取消售出成功，未发生退款，账号已回库" : cancelScope === "INVREFUND"
               ? `取消已登记：入账 ¥${money(result.event.amount)}，已进入公司钱包`
               : `取消已登记：退款 ¥${money(result.event.amount)}，已从所选账户退还客户`);
           } else {

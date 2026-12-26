@@ -1,3 +1,5 @@
+import { latestPostedEvent } from "@/business/shared/cancellation/cancellationEvents";
+import { compareMoney } from "@/shared/lib/money";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
 import { orderOperationMenuItems } from "../../shared/operations/menu";
 import type { InventoryOrderRow } from "./types";
@@ -13,26 +15,17 @@ export function operationMenuItems(row: InventoryOrderRow, detail?: AccountExecu
   return orderOperationMenuItems({ row: row.account, detail });
 }
 
-/** 按登记顺序找最近一条仍可冲销的买入事件，金额使用后端下发的余额。 */
-export function findCancelableBuy(detail: AccountExecutionDetail) {
-  for (let i = detail.orders.length - 1; i >= 0; i -= 1) {
-    const order = detail.orders[i];
-    let latest: (typeof order.events)[number] | undefined;
-    for (const event of order.events) {
-      if (event.event_type !== "BUY") continue;
-      if (Number(event.cancellable_amount) <= 0) continue;
-      if (!latest || event.id > latest.id) latest = event;
-    }
-    if (latest) {
-      return {
-        orderId: order.order_id,
-        eventId: latest.id,
-        amount: latest.cancellable_amount,
-        portion: latest.portion,
-        poolId: latest.pool_id ?? undefined,
-      };
-    }
-  }
-  return null;
+export function findCancelableBuy(detail: AccountExecutionDetail, orderId = detail.account?.source_order_id) {
+  const order = detail.orders.find((item) => item.order_id === orderId);
+  if (!order) return null;
+  const latest = latestPostedEvent(order.events, "BUY");
+  if (!latest || compareMoney(latest.cancellable_amount, "0") !== 1) return null;
+  return {
+    orderId: order.order_id,
+    eventId: latest.id,
+    amount: latest.cancellable_amount,
+    portion: latest.portion,
+    poolId: latest.pool_id ?? undefined,
+  };
 }
 

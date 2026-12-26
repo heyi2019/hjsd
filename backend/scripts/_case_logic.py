@@ -17,7 +17,11 @@ WORKFLOWS = {
     "system/visual": {"expectOrderRecovery": "手机建单资源失效后重试并再次打开三类订单"},
     "finance/other-integration": {"verifyRecoveryInstallment": "回收分期收款、减免及提前结清后的流水与利润"},
     "business/modal-footer": {"inspectBusiness": "业务弹窗布局、草稿保护与库存详情"},
-    "business/order-resale": {"verify": "退款回库再售及分润"},
+    "business/order-resale": {
+        "verify": "退款回库再售及分润",
+        "verifyHistoricalRefund": "历史订单导入与无库存退款对账",
+        "verifyStockRole": "重新入库后独立授权寄售和退回",
+    },
     "business/profit-allocation-access": {"changeAccess": "分润授权与撤权", "verifyAccess": "分润只读权限",
                                           "verifyCancellation": "最终取消订单分润配置、保存和回读"},
     "cross/modal-workflows": {

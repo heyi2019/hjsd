@@ -136,6 +136,30 @@ describe("OrderDetail", () => {
     fireEvent.click(await screen.findByText(/平台甲.*2026-10-02.*事件 8/, { selector: ".ant-select-item-option-content" }));
     expect(onOperationEdit).toHaveBeenCalledWith("unlist", expect.objectContaining({ form_extra: expect.objectContaining({ consignment_event_id: 8, consignment_platforms: ["平台甲"], platform_unlist_scope: "PLATFORM" }) }));
   });
+  it("已取消代挂仍在库时保留下架指引，禁止新增上架", () => {
+    renderLight(<OrderDetailOperationSection meta={emptyMeta} account={account} editing orderType="DG" orderStatus="CANCELLED" />);
+    expect(screen.getByText("本系统下架请通过「下架」操作办理")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "+ 添加上架行" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "编辑上架平台" })).toBeNull();
+  });
+
+  it.each(["SOLD", "VOID"])("账号 %s 不能换上新平台，允许更正已关联下架的历史记录", (status) => {
+    const listing = (id: number) => ({
+      id, event_type: "OPERATE", operation_type: "CONSIGNMENT", is_posted: true,
+      form_extra: { consignment_platforms: ["平台" + id] },
+    }) as never;
+    const unlist = {
+      id: 9, event_type: "OPERATE", operation_type: "UNLIST", is_posted: true,
+      form_extra: { operation_type: "UNLIST", consignment_event_id: 8, consignment_platforms: ["平台8"] },
+    } as never;
+    renderLight(<OrderDetailOperationSection meta={emptyMeta} account={{ ...account, status }} editing
+      operationEvents={{ consignment: [listing(7), listing(8)], unlist: [unlist] }} />);
+    expect(screen.getByRole("combobox", { name: "编辑上架平台" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "编辑上架平台 2" })).not.toBeDisabled();
+    expect(screen.getByLabelText("编辑上架平台时间 2")).not.toBeDisabled();
+    expect(screen.queryByRole("button", { name: "+ 添加上架行" })).toBeNull();
+  });
+
   it("关联上架事件的历史下架记录锁定平台但仍可编辑时间", () => {
     const unlist = { id: 9, event_type: "OPERATE", operation_type: "UNLIST", amount: "0", occurred_at: "2026-10-02T11:00:00", form_extra: { operation_type: "UNLIST", consignment_event_id: 7, consignment_platforms: ["平台甲"], platform_unlist_scope: "PLATFORM" } } as never;
     renderLight(<OrderDetailOperationSection meta={emptyMeta} account={account} editing orderType="DG" operationEvents={{ unlist: [unlist] }} />);

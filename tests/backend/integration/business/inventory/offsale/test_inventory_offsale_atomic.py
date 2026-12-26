@@ -576,9 +576,9 @@ def test_fully_refunded_consignment_can_exit_inventory_without_changing_finance(
     if with_listing:
         register_consignment(seeded_db, order.id, occurred_on=date(2026, 11, 1), actor="pytest",
                              form_extra={"consignment_platforms": ["测试平台"]})
-    for sale_amount, refund_parts in cycles:
+    for day, (sale_amount, refund_parts) in enumerate(cycles, start=1):
         sale, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", sale_mode="FULL", amount=sale_amount,
-                             occurred_on=date(2026, 11, 1), actor="pytest")
+                             occurred_on=date(2026, 11, day), actor="pytest")
         for refund_amount in refund_parts:
             post_event(seeded_db, order.id, event_type="CANCEL", amount=refund_amount,
                        offset_event_id=sale.id, pool_id=sale.pool_id, reason="售出退款",

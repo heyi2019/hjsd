@@ -164,6 +164,23 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(await screen.findByRole("button", { name: /HS-2026-0001/ })).toHaveTextContent("供货方待关联");
   });
 
+  it.each(["BUY", "SELL"] as const)("历史订单当前 %s 无可退售出时不可误用早期交易", async (eventType) => {
+    const order = { ...order1, account_id: null, status: "COMPLETED", events: [
+      { id: 1, event_type: "BUY", is_posted: true, cancellable_amount: "90.00" },
+      { id: 2, event_type: "SELL", is_posted: true, cancellable_amount: "100.00" },
+      { id: 3, event_type: eventType, is_posted: true, cancellable_amount: "0.00" },
+    ] } as Order;
+    const actionRequest = createLatestRequest();
+    const { result } = renderHook(() => useOrderCancellation({ selectedOrder: order, setSelectedOrder: vi.fn(),
+      load: vi.fn(), refreshCachedLedgerDetail: vi.fn(), actionRequest }));
+    renderLight(<Form form={result.current.cancelForm} />);
+    await act(async () => result.current.openCancelTransaction());
+    expect(result.current.cancelOrderTarget).toBeNull();
+    expect(message.error).toHaveBeenCalledWith("当前订单没有可退款的售出流水");
+    expect(ordersApi.postEvent).not.toHaveBeenCalled();
+    expect(ordersApi.cancel).not.toHaveBeenCalled();
+  });
+
   it("取消信息加载期间同单只读取一次，失败后可以重试", async () => {
     let fail!: (reason: Error) => void;
     const request = createLatestRequest();
@@ -612,6 +629,25 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(summary).toHaveTextContent(order1.order_no);
     expect(summary).not.toHaveTextContent(/seller-001|原神|997\.00/);
     expect(within(modal).getByLabelText("退回金额")).toHaveValue("100.00");
+  });
+
+  it("零元重新入库后取消只退出本次库存，不退前一轮买入款", async () => {
+    vi.mocked(ordersApi.get).mockResolvedValue({ ...order1, events: [
+      { id: 103, event_type: "BUY", amount: "0.00", is_posted: true, cancellable_amount: "0.00" },
+      { id: 101, event_type: "BUY", amount: "100.00", is_posted: true, cancellable_amount: "100.00", pool_id: 7 },
+      { id: 102, event_type: "SELL", amount: "200.00", is_posted: true, cancellable_amount: "200.00" },
+    ] } as Order);
+    await openLedger();
+    await openRowMenu(order1.order_no, ordinaryCancelAction);
+    const modal = await modalOf(/取消 · HS-2026-0001/);
+    expect(within(modal).getByLabelText("退回金额")).toHaveValue("0.00");
+    await ui.type(within(modal).getByLabelText("取消原因"), "退出本轮库存");
+    await clickModalOk(modal);
+    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledTimes(1));
+    const payload = vi.mocked(ordersApi.inventoryOffsale).mock.calls[0][1];
+    expect(payload.amount).toBe("0.00");
+    expect(payload.offset_event_id).toBeUndefined();
+    expect(payload.pool_id).toBeUndefined();
   });
 
   it("重开买入业务日期较早时仍按售出前取消处理", async () => {

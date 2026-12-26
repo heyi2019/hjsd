@@ -85,7 +85,9 @@ export function OrderConsignmentModal(props: {
     setListed(current);
     if (current.some((item) => item.platform === form.getFieldValue("platform_ids"))) form.setFieldValue("platform_ids", undefined);
     listingKey.current = actionKey;
-    setListingReady(Boolean(sourceOrder) && detail.account.status !== "VOID");
+    const canList = sourceOrder?.status === "ACTIVE" && !["SOLD", "VOID"].includes(detail.account.status);
+    setListingReady(canList);
+    setListingError(canList ? null : { message: "当前订单没有可寄售的在库账号，不能新增上架" });
   };
 
   const reloadListed = async (orderId: number): Promise<void> => {
@@ -93,7 +95,6 @@ export function OrderConsignmentModal(props: {
     setListingLoading(true);
     try {
       await refreshListed(orderId, generation);
-      if (requestGeneration.isCurrent(generation)) setListingError(null);
     } catch (cause) {
       if (requestGeneration.isCurrent(generation)) setListingError(normalizeError(cause));
     } finally {
@@ -134,7 +135,7 @@ export function OrderConsignmentModal(props: {
 
   const submit = async (values: { platform_ids?: string; consignment_price?: string | null; listed_at?: Dayjs; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
     const account = props.account;
-    if (!account || !configReady || platformResource.loading || platformResource.error || listingLoading || listingError || !listingReady || listingKey.current !== actionKey) return;
+    if (!can("order.event.post") || !account || !configReady || platformResource.loading || platformResource.error || listingLoading || listingError || !listingReady || listingKey.current !== actionKey) return;
     if (!availablePlatforms.some(option => !option.disabled && option.value === values.platform_ids)) return;
     if (!sourceOrderId) {
       setError({ message: "当前账号没有可关联的来源订单，无法登记寄售" });
@@ -235,7 +236,7 @@ export function OrderConsignmentModal(props: {
   };
 
   const submitButton = (
-    <PermissionButton permission="order.create" type="primary" aria-label="确认上架" loading={submitting}
+    <PermissionButton permission="order.event.post" type="primary" aria-label="确认上架" loading={submitting}
       className={mobile ? "h5-form-submit" : undefined} onClick={() => form.submit()}
       disabled={!canSelectPlatform || Boolean(editTarget) || !configReady || platformResource.loading || Boolean(platformResource.error)
         || listingLoading || Boolean(listingError) || !listingReady || listingKey.current !== actionKey}>
@@ -325,7 +326,7 @@ export function OrderConsignmentModal(props: {
             scroll={listed.length > 5 ? { x: "max-content", y: 180 } : { x: "max-content" }}
             emptyText={listingError || !listingReady ? "上架记录不可用，请重新加载" : "暂无上架记录"}
             columns={[
-              { title: "上架平台", dataIndex: "platform", width: 140, render: (value: string, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="platform" rules={[{ required: true, message: "请选择平台" }]}><Select aria-label="编辑上架平台" options={[{ value: row.platform, label: row.platformLabel ?? row.platform }, ...availablePlatforms]} /></Form.Item> : row.platformLabel ?? value },
+              { title: "上架平台", dataIndex: "platform", width: 140, render: (value: string, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="platform" rules={[{ required: true, message: "请选择平台" }]}><Select aria-label="编辑上架平台" disabled={!listingReady} options={[{ value: row.platform, label: row.platformLabel ?? row.platform }, ...availablePlatforms]} /></Form.Item> : row.platformLabel ?? value },
               { title: "寄售价格", dataIndex: "price", width: 120, align: mobile ? "left" : "right", render: (value: number | string | null, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="price" rules={moneyRules("寄售价格")}><MoneyInput aria-label="编辑寄售价格" /></Form.Item> : value == null ? "-" : <MoneyText value={value} tone="plain" /> },
               { title: "上架时间", dataIndex: "listedAt", width: 210, render: (value: string, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="listedAt" rules={[{ required: true, message: "请选择时间" }]}><DateField aria-label="编辑上架时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" minuteStep={1} /></Form.Item> : value },
               { title: "操作人", dataIndex: "operator", width: 120, render: (value: string, row: ListedPlatform) => editTarget?.id === row.id ? <Form.Item name="operatorIds"><EmployeeSelectControl aria-label="编辑上架操作人" mode="multiple" employees={employees} /></Form.Item> : value },

@@ -115,6 +115,8 @@ def apply_event_state(
         link_recovered_sale(session, order, occurred_on=event.occurred_on, actor=actor, note=event.note)
     elif event.event_type == EventType.BUY.value and can_reopen_for_buy:
         order.status = transition(ORDER_TRANSITIONS, order.status, "BUY", entity="订单")
+        # 回收子单重开后已在库，旧转售仅留在审计中，下一次售出重新关联。
+        reconcile_resale(session, order, actor)
     elif event.event_type == EventType.CANCEL.value and close_transaction:
         return_to_stock = (
             sale_refund and (order.account_id is not None or historical_import)

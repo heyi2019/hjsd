@@ -1,0 +1,82 @@
+"""按登记顺序还原库存周期，核对全款售出和实际退出库存的业务日。"""
+from collections.abc import Sequence
+from datetime import date, datetime
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, load_only
+
+from app.business.shared.installment_sale_dates import latest_termination_day
+from app.core.errors import Validation
+from app.domain.trade_models.account import Account
+from app.domain.trade_models.order import Order, OrderEvent
+
+
+def inventory_events(db: Session, order_id: int) -> Sequence[OrderEvent]:
+    """同一次编辑共用按登记顺序排列的有效买入、售出、退款和交付事件。"""
+    return db.scalars(select(OrderEvent).options(load_only(
+        OrderEvent.id, OrderEvent.event_type, OrderEvent.occurred_on, OrderEvent.offset_event_id,
+        OrderEvent.is_posted, OrderEvent.form_extra,
+    )).where(OrderEvent.order_id == order_id, OrderEvent.is_posted.is_(True),
+             OrderEvent.event_type.in_(("BUY", "SELL", "CANCEL", "DELIVER"))).order_by(OrderEvent.id)).all()
+
+
+def _check(day: date, action: str, entered: date, returned: date | None, terminated: date | None = None) -> None:
+    for boundary, label in ((terminated, "上一份分期合约的终止日期"), (returned, "上次退款回库日期"), (entered, "入库日期")):
+        if boundary and day < boundary:
+            raise Validation(f"{action}日期不能早于{label}", details={"field": "occurred_on"})
+
+
+def validate_inventory_dates(
+    db: Session, order: Order, *, sale_on: date | None = None, exit_on: date | None = None,
+    events: Sequence[OrderEvent] | None = None,
+) -> None:
+    """登记时只核对新动作。编辑时以同一事务内最终日期核对前后交易，允许当日回库再售。"""
+    editing = sale_on is None and exit_on is None
+    if events is None:
+        events = inventory_events(db, order.id)
+    last_buy = next((item for item in reversed(events) if item.event_type == "BUY"), None)
+    account = db.get(Account, order.account_id) if order.account_id is not None else None
+    entry = account.inventory_entry_at if account else None
+    # 建单默认写入时间不能当作补录交易的业务日。明确登记的当前入库时间不约束历史轮次。
+    explicit = entry.date() if entry and entry != order.created_at.replace(microsecond=0) else None
+    entered = order.trade_date
+    if last_buy is None and account:
+        entered = account.buy_date or entered
+        if explicit:
+            entered = max(entered, explicit)
+
+    current_sale = returned = purchase_refund = None
+    for event in events:
+        if event.event_type == "BUY":
+            entered = event.occurred_on
+            if event is last_buy and explicit:
+                entered = max(entered, explicit)
+            current_sale = returned = purchase_refund = None
+        elif event.event_type == "SELL":
+            current_sale = event.id
+            # 分期终止前再售由共享的合约日期校验处理。
+            if editing and (event.form_extra or {}).get("sale_mode") != "INSTALLMENT":
+                _check(event.occurred_on, "全款售出", entered, returned)
+        elif event.event_type == "CANCEL":
+            if current_sale is not None and event.offset_event_id == current_sale:
+                returned = event.occurred_on
+                # 已确认退货后补退的只是差额。后续流水不得再次改变回库日期。
+                if (event.form_extra or {}).get("sale_cancel_finalized"):
+                    current_sale = None
+            elif last_buy and event.offset_event_id == last_buy.id:
+                purchase_refund = event.occurred_on
+
+    if sale_on is not None:
+        _check(sale_on, "全款售出", entered, returned)
+    if editing and order.status == "CANCELLED":
+        stamp = (order.form_extra or {}).get("platform_unlisted_at")
+        if stamp:
+            try:
+                exit_on = datetime.fromisoformat(stamp).date()
+            except (TypeError, ValueError) as exc:
+                raise Validation("库存退出日期无效，请先核对") from exc
+        else:
+            exit_on = purchase_refund
+    if exit_on is not None:
+        action = "本系统下架" if order.order_type == "DG" else "取消入库"
+        _check(exit_on, action, entered, returned, latest_termination_day(db, order.id))

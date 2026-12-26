@@ -361,10 +361,10 @@ describe("订单台账统一编辑入口（#15 需求1）", () => {
     expect(completed.getByRole("button", { name: "分润配置" })).toBeEnabled();
     await accountUi.click(completed.getByRole("button", { name: "更多" }));
     const menu = within(await screen.findByRole("menu"));
-    for (const label of ["运营", "资金收支", /取消|终止分期/]) {
+    for (const label of ["资金收支", "登记退款"]) {
       expect(menu.getByRole("menuitem", { name: label })).toBeInTheDocument();
     }
-    for (const label of ["编辑账号", "编辑", "分润配置"]) {
+    for (const label of ["运营", "编辑账号", "编辑", "分润配置"]) {
       expect(menu.queryByRole("menuitem", { name: label })).toBeNull();
     }
   });

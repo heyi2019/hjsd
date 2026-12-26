@@ -1,13 +1,15 @@
 """ORDER-01 tests/backend/test_orders：订单、事件、现金流派生（A01 / A02 / A03）。"""
 from __future__ import annotations
 
-from integration.business.orders.order_flow_test_data import _new_account, _customer, _settled_hs_installment
-
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import select
+
+from integration.business.orders.order_flow_test_data import _new_account, _customer, _settled_hs_installment
+from integration.shared.execution_snapshot import event_original
 
 from app.business.inventory.account_create import create_account
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
@@ -360,3 +362,128 @@ class TestEventRules:
             )
         assert exc.value.code == ErrorCode.DELIVERY_CONDITION_UNMET
         assert exc.value.details["field"] == "note"
+
+
+def _delivery_trade(db, direction):
+    account = _new_account(db, game_account="delivery-cycle")
+    order = create_order(db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
+    trade, _ = post_event(db, order.id, pool_id=1, event_type="BUY", amount="100", occurred_on=TODAY, actor="pytest")
+    if direction == "SELL":
+        trade, _ = post_event(db, order.id, pool_id=1, event_type="SELL", amount="150", occurred_on=TODAY2, actor="pytest")
+    return order, trade
+
+
+@pytest.mark.parametrize("direction", ["BUY", "SELL"])
+def test_delivery_registration_keeps_operator_and_rejects_earlier_date(seeded_db, seeded_client, headers, direction):
+    """买卖交付允许与本次交易同日，禁止倒挂，成功后响应及事件保留所选操作人。"""
+    order, trade = _delivery_trade(seeded_db, direction)
+    seeded_db.commit()
+
+    def record(day):
+        return seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                  json={"event_type": "DELIVER", "delivery_direction": direction,
+                                        "occurred_on": day.isoformat(), "operator_user_ids": [1], "note": "完成换绑"})
+
+    invalid = record(trade.occurred_on - timedelta(days=1))
+    assert invalid.status_code == 422 and "交付日期不能早于" in invalid.text, invalid.text
+    assert not seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "DELIVER"))
+    response = record(trade.occurred_on)
+    assert response.status_code == 201, response.text
+    event = response.json()["event"]
+    assert event["operator_user_ids"] == [1]
+    seeded_db.expire_all()
+    assert seeded_db.get(OrderEvent, event["id"]).operator_user_ids == [1]
+
+
+def test_reopened_buy_allows_one_new_delivery_per_purchase(seeded_db):
+    """重新买入后，可为本轮交易交付一次，旧交付不应影响本轮。"""
+    order, _ = _delivery_trade(seeded_db, "BUY")
+
+    def deliver(day):
+        return post_event(seeded_db, order.id, event_type="DELIVER", delivery_direction="BUY",
+                          occurred_on=day, actor="pytest", note="买入换绑")[0]
+
+    first = deliver(TODAY)
+    post_event(seeded_db, order.id, event_type="SELL", amount="150", pool_id=1, occurred_on=TODAY, actor="pytest")
+    post_event(seeded_db, order.id, event_type="BUY", amount="130", pool_id=1, occurred_on=TODAY2, actor="pytest")
+    with pytest.raises(Validation, match="交付日期不能早于"):
+        deliver(TODAY)
+    second = deliver(TODAY2)
+    assert first.id != second.id
+    with pytest.raises(Validation, match="已经登记"):
+        deliver(TODAY2)
+
+
+@pytest.mark.parametrize("extra", [{}, {"delivery_direction": None}, {"delivery_direction": "BUY"}])
+def test_delivery_direction_cannot_be_erased_or_changed_to_bypass_duplicate_check(seeded_db, seeded_client, headers, extra):
+    """执行明细改动不能清除或更换交付方向，拒绝后依然阻断重复交付。"""
+    order, _ = _delivery_trade(seeded_db, "SELL")
+    event, _ = post_event(seeded_db, order.id, event_type="DELIVER", occurred_on=TODAY2, actor="pytest", note="售出换绑")
+    seeded_db.commit()
+    result = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={"events": [{
+        "id": event.id, "expected_amount": "0", "amount": "0", "form_extra": extra,
+        "expected": event_original(seeded_db, event.id, "form_extra"),
+    }]})
+    assert result.status_code == 422 and "交付方向" in result.text, result.text
+    seeded_db.rollback()
+    assert event.form_extra["delivery_direction"] == "SELL"
+    with pytest.raises(Validation, match="已经登记"):
+        post_event(seeded_db, order.id, event_type="DELIVER", occurred_on=TODAY2, actor="pytest", note="售出换绑")
+
+
+@pytest.mark.parametrize("direction", ["BUY", "SELL"])
+@pytest.mark.parametrize("move_trade", [True, False])
+def test_edit_delivery_and_trade_dates_are_validated_together(seeded_db, seeded_client, headers, direction, move_trade):
+    """改交易或交付均不能导致日期倒挂，同次一起后移则按最终日期核对。"""
+    order, trade = _delivery_trade(seeded_db, direction)
+    day = trade.occurred_on
+    delivery, _ = post_event(seeded_db, order.id, event_type="DELIVER", delivery_direction=direction,
+                             occurred_on=day, actor="pytest", note="换绑")
+    seeded_db.commit()
+
+    def move(event, delta):
+        return {"id": event.id, "expected_amount": str(event.amount), "amount": str(event.amount),
+                "expected": event_original(seeded_db, event.id, "occurred_at"),
+                "occurred_at": f"{day + timedelta(days=delta)}T14:00:00"}
+
+    path = f"/api/orders/{order.id}/execution-edit"
+    invalid = move(trade, 1) if move_trade else move(delivery, -1)
+    result = seeded_client.patch(path, headers=headers, json={"events": [invalid]})
+    assert result.status_code == 422 and "交付日期不能早于" in result.text, result.text
+    seeded_db.rollback()
+    assert trade.occurred_on == delivery.occurred_on == day
+    result = seeded_client.patch(path, headers=headers, json={"events": [move(trade, 1), move(delivery, 1)]})
+    assert result.status_code == 200, result.text
+    seeded_db.expire_all()
+    assert trade.occurred_on == delivery.occurred_on == day + timedelta(days=1)
+
+
+def test_reopened_recovered_stock_replaces_current_resale_and_keeps_history(seeded_db):
+    """分期回收子单重新买入后清除当前转售，下一次售出换用新日期并保留历史审计。"""
+    from app.business.installments.creation.create import create_installment
+    from app.business.installments.recovery import recover_account
+    from app.domain.foundation import AuditLog
+    from app.domain.trade_models.installment import InstallmentDisposition
+
+    order, _ = _delivery_trade(seeded_db, "BUY")
+    contract = create_installment(seeded_db, order_id=order.id, contract_type="STOCK_SALE", principal="200",
+                                  down_payment="0", periods=1, per_period="200", first_due_on=TODAY, actor="pytest")
+    recovery = recover_account(seeded_db, contract.id, occurred_on=TODAY2, actor="pytest", note="逾期回收", recovery_cost="50")
+    resale = select(InstallmentDisposition).where(
+        InstallmentDisposition.installment_id == contract.id, InstallmentDisposition.action == "RESELL",
+    )
+
+    def post(kind, offset):
+        post_event(seeded_db, recovery.related_order_id, event_type=kind, amount="90", pool_id=1,
+                   occurred_on=TODAY2 + timedelta(days=offset), actor="pytest")
+
+    post("SELL", 1)
+    assert seeded_db.scalar(resale).occurred_on == TODAY2 + timedelta(days=1)
+    post("BUY", 2)
+    assert seeded_db.scalar(resale) is None
+    assert seeded_db.scalar(select(AuditLog.id).where(
+        AuditLog.entity_type == "installment", AuditLog.entity_id == contract.inst_no,
+        AuditLog.action == "INSTALLMENT_RESELL", AuditLog.after_json["action"].as_string() == "RESALE_RETURN",
+    )) is not None
+    post("SELL", 3)
+    assert seeded_db.scalars(resale).one().occurred_on == TODAY2 + timedelta(days=3)

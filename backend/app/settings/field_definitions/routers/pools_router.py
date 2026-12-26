@@ -5,7 +5,10 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import CurrentUser
+from app.core.errors import PermissionDenied
+from app.core.security import (
+    CurrentUser, PERM_INVENTORY_CANCEL, PERM_INVENTORY_READ, PERM_ORDER_CANCEL, PERM_ORDER_EVENT_POST, PERM_ORDER_READ,
+)
 from app.core.actor import actor_name as _actor
 from app.settings.field_definitions import schemas
 from app.settings.field_definitions.pools import (
@@ -20,10 +23,11 @@ from app.settings.auth.session import require_permissions
 from ._router_shared import manage_pools
 
 # 各独立页签只取已授权账户的选项，余额与总览另行鉴权。
-read_access = require_permissions(
+_POOL_READ_PERMISSIONS = (
     "pool.manage", "finance.read", "finance.overview.read", "finance.center",
-    "studio.invest", "studio.withdraw", "studio.read", "reconciliation.read", "payroll.pay", "inventory.sale", require_all=False,
+    "studio.invest", "studio.withdraw", "studio.read", "reconciliation.read", "payroll.pay", "inventory.sale",
 )
+read_access = require_permissions(*_POOL_READ_PERMISSIONS, PERM_INVENTORY_CANCEL, PERM_ORDER_CANCEL, require_all=False)
 
 router = APIRouter(tags=["BAS-02/03 业务与资金主数据"])
 
@@ -34,8 +38,19 @@ def list_pools(
     db: Session = Depends(get_db),
     _user: CurrentUser = read_access,
 ) -> list[schemas.PoolOut]:
-    pools = foundation_list_pools(db, include_disabled=include_disabled, user=_user)
-    return [schemas.PoolOut.model_validate(pool) for pool in pools]
+    # 单独授权的退款岗只取可选账户，不开放停用账户、备注、余额及管理权限。
+    refund_only = not _user.has_any(_POOL_READ_PERMISSIONS)
+    if refund_only:
+        inventory = _user.has(PERM_INVENTORY_CANCEL) and _user.has_any((PERM_INVENTORY_READ, PERM_ORDER_READ))
+        orders = _user.has(PERM_ORDER_CANCEL) and _user.has(PERM_ORDER_READ)
+        if not _user.has(PERM_ORDER_EVENT_POST) or not (inventory or orders):
+            raise PermissionDenied("当前角色无权查看退款账户")
+    pools = foundation_list_pools(db, include_disabled=include_disabled and not refund_only, user=_user)
+    options = [schemas.PoolOut.model_validate(pool) for pool in pools]
+    if refund_only:
+        for option in options:
+            option.note = None
+    return options
 
 
 @router.put("/pools/order", response_model=list[schemas.PoolOut])

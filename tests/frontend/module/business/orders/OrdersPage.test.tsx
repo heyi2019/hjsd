@@ -1,3 +1,5 @@
+import { renderLedgerRowActions, type LedgerActionContext } from "@/business/orders/ledger/OrdersLedgerRowActions";
+import type { Order } from "@/shared/api/types/orders";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -1016,6 +1018,65 @@ describe("OrdersPage：四类订单台账", () => {
     await waitFor(() => expect(vi.mocked(ordersApi.listPage)).toHaveBeenLastCalledWith(
       expect.objectContaining({ inventory_operator_ids: [2], sale_operator_ids: [2] }), expect.any(AbortSignal),
     ));
+  });
+
+  it.each([
+    { mobile: false, accountId: null }, { mobile: true, accountId: null },
+    { mobile: false, accountId: 99 }, { mobile: true, accountId: 99 },
+  ])("退出库存或未绑定账号时不显示运营入口，手机模式 $mobile，账号 $accountId", async ({ mobile, accountId }) => {
+    const row = { ...orders[0], account_id: accountId, account_status: accountId ? "VOID" : null,
+      status: accountId ? "CANCELLED" : "COMPLETED" };
+    const context = { ledgerDetails: {}, loadLedgerDetail: vi.fn() } as unknown as LedgerActionContext;
+    renderLight(renderLedgerRowActions(row, context, () => true, mobile)!, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: mobile ? "操作" : "更多" }));
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.queryByRole("menuitem", { name: /运营|寄售（上架）|作图|描述/ })).toBeNull();
+    if (!accountId) expect(menu.getByRole("menuitem", { name: "登记退款" })).toBeEnabled();
+  });
+
+  it.each([false, true])("已取消但仍在库的代挂仅保留运营下架动作，手机模式 %s", async (mobile) => {
+    const row = { ...orders[0], order_type: "DG", business_type: "CONSIGNMENT", account_id: 99, status: "CANCELLED" };
+    const context = { ledgerDetails: {}, loadLedgerDetail: vi.fn(), openOrderOffsale: vi.fn() } as unknown as LedgerActionContext;
+    renderLight(renderLedgerRowActions(row, context, () => true, mobile)!, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: mobile ? "操作" : "更多" }));
+    if (!mobile) await ui.click(await screen.findByRole("menuitem", { name: "运营" }));
+    const offsale = await screen.findByRole("menuitem", { name: "下架" });
+    expect(screen.queryByRole("menuitem", { name: /寄售（上架）|作图|描述/ })).toBeNull();
+    await ui.click(offsale);
+    expect(context.openOrderOffsale).toHaveBeenCalledWith(row);
+  });
+
+  it("未绑定库存的历史售出只退实付金额，不允许零元回库", async () => {
+    const order: Order = { ...orders[0], status: "COMPLETED", account_id: null, account_status: null,
+      account_game_account: null, account_snapshot: { game_account: "退款前核对历史账号" }, events: [
+      { id: 7, event_no: "BUY7", event_type: "BUY", amount: "30.00", is_posted: true, pool_id: 1, cancellable_amount: "30.00", order_id: 1, occurred_on: "2026-10-19" },
+      { id: 8, event_no: "SELL8", event_type: "SELL", amount: "60.00", is_posted: true, pool_id: 1, cancellable_amount: "60.00", order_id: 1, occurred_on: "2026-10-20" },
+    ] };
+    setupLedgerApi([order]);
+    vi.mocked(ordersApi.get).mockResolvedValue(order);
+    vi.mocked(ordersApi.postEvent).mockResolvedValue({ event: { amount: "10" } } as never);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 1, code: "AAA", name: "资金账户A", status: "ACTIVE" }] as never);
+    await openLedger("admin");
+    const menu = await openMore(screen.getByText(order.order_no).closest("tr")!);
+    await ui.click(menu.getByRole("menuitem", { name: "登记退款" }));
+    const modal = within(await screen.findByRole("dialog"));
+    expect(modal.getByLabelText("账号操作摘要")).toHaveTextContent("退款前核对历史账号");
+    expect(modal.queryByText(/回到库存|回库/)).toBeNull();
+    const input = modal.getByLabelText("退款金额");
+    const confirm = modal.getByRole("button", { name: "确认退款" });
+    await ui.type(modal.getByLabelText("取消原因"), "客户退款");
+    await ui.clear(input);
+    await ui.type(input, "0");
+    await ui.click(confirm);
+    expect(await modal.findByText("请输入大于 0 的退款金额")).toBeVisible();
+    expect(ordersApi.postEvent).not.toHaveBeenCalled();
+    await ui.clear(input);
+    await ui.type(input, "10");
+    await ui.click(confirm);
+    await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledWith(1, expect.objectContaining({
+      event_type: "CANCEL", finalize_sale_cancel: false, offset_event_id: 8, amount: "10", pool_id: 1,
+    }), expect.any(String)));
+    expect(ordersApi.inventoryOffsale).not.toHaveBeenCalled();
   });
 
   it("操作列提供统一编辑、分润配置、资金收支、取消入口", async () => {

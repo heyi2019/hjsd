@@ -121,12 +121,13 @@ export function resolveOperationEventContent(
 
 /** 运营信息展示四类动作；上架/下架允许同一账号拥有多条平台记录。 */
 export function OrderDetailOperationSection({
-  meta, editing, account, orderType, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onAddOperationRow, onRemoveOperationRow, onProfileChange, employees, operationEvents, activeListings, operatorUsername = currentDevUser(),
+  meta, editing, account, orderType, orderStatus, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onAddOperationRow, onRemoveOperationRow, onProfileChange, employees, operationEvents, activeListings, operatorUsername = currentDevUser(),
 }: {
   meta: OrderDetailMeta;
   editing?: boolean;
   account?: Account | null;
   orderType?: string | null;
+  orderStatus?: string;
   eventDrafts?: Record<number, OrderEventDraft>;
   operationDrafts?: Partial<Record<string, OrderOperationDraft>>;
   onEventEdit?: (event: AccountExecutionEvent, changes: { occurred_at?: string; form_extra?: Record<string, unknown>; operator_user_ids?: number[] }) => void;
@@ -156,13 +157,20 @@ export function OrderDetailOperationSection({
     [editing, activeListings, operationDrafts],
   );
   const { employeeOptions, defaultOperatorIds } = useOrderOperatorOptions(editing ? employees : undefined, operatorUsername);
+  const canAddListing = account?.status === "WAITING" && (orderStatus == null || orderStatus === "ACTIVE");
   const rows = useMemo<OrderOperationRow[]>(() => {
+    // 已出库账号只能联动更正有对应下架事件的历史平台。
+    const closedListingIds = new Set((operationEvents?.unlist ?? [])
+      .filter((event) => event.is_posted && event.form_extra?.consignment_event_id != null)
+      .map((event) => String(event.form_extra?.consignment_event_id)));
     const makeRows = (operationKey: OrderOperationKey, action: string, content: OrderOperationRow["content"], occurredAt: string, operator: string) => {
       const events = operationEvents?.[operationKey] ?? [];
       const editableEvents = operationKey === "consignment" || operationKey === "unlist" ? events : events.slice(0, 1);
+      if (editing && operationKey === "consignment" && !canAddListing && !editableEvents.length) return [];
       if (!editableEvents.length) return [{ key: operationKey, operationKey, action, content, occurredAt, operator }];
       return editableEvents.map((event, index) => ({
         key: `${operationKey}-${event.id}`, operationKey,
+        platformLocked: operationKey === "consignment" && !canAddListing && !closedListingIds.has(String(event.id)),
         action: operationKey === "unlist" && event.form_extra?.platform_unlist_scope === "SYSTEM" ? "本系统下架" : action,
         content: resolveOperationEventContent(operationKey, content, event),
         occurredAt: event.occurred_at ?? occurredAt,
@@ -184,10 +192,10 @@ export function OrderDetailOperationSection({
       ...makeRows("description", "描述", meta.accountDescription, meta.descriptionAt, meta.descriptionOperator), ...createdRows("description"),
       ...makeRows("images", "作图", <OrderDetailImageGallery images={account?.account_images ?? []} field="account_images" ownerKey={account?.id} altPrefix="作图" limit={9} />, meta.imagesAt, meta.imagesOperator), ...createdRows("images"),
     ];
-  }, [account, meta, operationDrafts, operationEvents]);
+  }, [account, canAddListing, editing, meta, operationDrafts, operationEvents]);
 
   const actions = editing ? [
-    <PermissionButton key="list" permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("CONSIGNMENT")}>+ 添加上架行</PermissionButton>,
+    canAddListing && <PermissionButton key="list" permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("CONSIGNMENT")}>+ 添加上架行</PermissionButton>,
     <PermissionButton key="unlist" permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("UNLIST")}>+ 添加下架行</PermissionButton>,
   ] : undefined;
   const columns = platformOptionValues && unlistingOptions && isPlatformTaken ? editableOperationColumns(
@@ -236,7 +244,7 @@ function editableOperationColumns(
           const choices = platformOptionValues(selectedPlatforms).filter((option) => {
             return !isPlatformTaken(option.value, row.event?.id, row.key);
           });
-          return <div className="order-operation-edit-fields"><Select aria-label={`编辑上架平台${row.ariaLabelSuffix ?? ""}`} allowClear value={selectedPlatforms[0]} options={choices} placeholder="选择上架平台" onChange={(next) => { const nextExtra = { ...extra }; if (next) nextExtra.consignment_platforms = [next]; else { delete nextExtra.consignment_platforms; delete nextExtra.consignment_price; } updateExtra(row, nextExtra); }} /><MoneyInput prefix={expanded ? "¥" : undefined} suffix={expanded ? false : undefined} htmlSize={currentPrice?.length || 1} aria-label={`编辑寄售价格${row.ariaLabelSuffix ?? ""}`} value={currentPrice || ""} placeholder="寄售价" onChange={(event) => { const next = event.target.value; if (next && !/^\d+(?:\.\d{0,2})?$/.test(next)) return; const nextExtra = { ...extra }; if (!next) delete nextExtra.consignment_price; else nextExtra.consignment_price = next; updateExtra(row, nextExtra); }} onBlur={(event) => { const next = event.target.value; if (next.endsWith(".")) updateExtra(row, { ...extra, consignment_price: next.slice(0, -1) }); }} /></div>;
+          return <div className="order-operation-edit-fields"><Select aria-label={`编辑上架平台${row.ariaLabelSuffix ?? ""}`} disabled={row.platformLocked} allowClear value={selectedPlatforms[0]} options={choices} placeholder="选择上架平台" onChange={(next) => { const nextExtra = { ...extra }; if (next) nextExtra.consignment_platforms = [next]; else { delete nextExtra.consignment_platforms; delete nextExtra.consignment_price; } updateExtra(row, nextExtra); }} /><MoneyInput prefix={expanded ? "¥" : undefined} suffix={expanded ? false : undefined} htmlSize={currentPrice?.length || 1} aria-label={`编辑寄售价格${row.ariaLabelSuffix ?? ""}`} value={currentPrice || ""} placeholder="寄售价" onChange={(event) => { const next = event.target.value; if (next && !/^\d+(?:\.\d{0,2})?$/.test(next)) return; const nextExtra = { ...extra }; if (!next) delete nextExtra.consignment_price; else nextExtra.consignment_price = next; updateExtra(row, nextExtra); }} onBlur={(event) => { const next = event.target.value; if (next.endsWith(".")) updateExtra(row, { ...extra, consignment_price: next.slice(0, -1) }); }} /></div>;
         }
         const currentPlatforms = platformValues(extra.consignment_platforms);
         if (!row.event) {

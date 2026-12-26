@@ -5,8 +5,10 @@
 import json
 from decimal import Decimal
 
+from app.business.orders.event_processing.delivery_validation import validate_edited_delivery_dates
 from app.business.shared.recovered_sale import reconcile_resale
 from sqlalchemy import select
+from app.business.orders.inventory_dates import inventory_events, validate_inventory_dates
 from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session
 
@@ -129,10 +131,16 @@ def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequ
         db.flush()
     cost_delta += apply_cashflow_edits(db, account.id, order, payload.cashflows, user, shifted_days, checked_flows=checked_flows,
                                        previous_amounts=previous_amounts)
-    if (shifted_days or any(item.occurred_at is not None for item in payload.cashflows)
+    if (system_offsale_change is not None or shifted_days or any(item.occurred_at is not None for item in payload.cashflows)
             or any(c.item.occurred_at is not None and c.event.event_type in {"BUY", "SELL", "CANCEL", "DELIVER"}
                    for c in event_changes)):
         validate_edited_installment_dates(db, order_id)
+        timeline = inventory_events(db, order_id)
+        validate_edited_delivery_dates(timeline, {
+            c.event.id for c in event_changes
+            if c.item.occurred_at is not None and c.event.event_type in {"BUY", "SELL", "DELIVER"}
+        })
+        validate_inventory_dates(db, order, events=timeline)
     if event_changes or payload.cashflows:
         from app.business.profit_allocation.rules import assign_sale_rule
         from app.shared.orders.profit_allocation import allocation_dates

@@ -852,3 +852,35 @@ def test_disabled_platform_can_be_unlisted_but_cannot_be_listed_again(seeded_db)
     with pytest.raises(Validation, match="已停用"):
         post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT",
                    occurred_on=date(2026, 10, 3), actor="pytest", form_extra={"consignment_platforms": ["platform_01"]})
+
+
+@pytest.mark.parametrize("entry", ["events", "detail", "edit", "unbound"])
+def test_sold_stock_cannot_add_active_consignment(seeded_client, seeded_db, headers, entry):
+    """已售出库后，登记事件和详情补录均不能新增有效上架，原历史不变。"""
+    from app.business.shared.listing_state import active_listings
+
+    day = date(2026, 11, 1)
+    order = create_order(seeded_db, order_type="DG", trade_date=day, actor="pytest",
+                         account_snapshot={"game_account": "sold-listing"})
+    first, _ = post_event(seeded_db, order.id, event_type="OPERATE", operation_type="CONSIGNMENT",
+                          occurred_on=day, actor="pytest", form_extra={"consignment_platforms": ["平台甲"]})
+    post_event(seeded_db, order.id, event_type="SELL", amount="100", pool_id=1, occurred_on=day, actor="pytest")
+    if entry == "unbound":
+        order.account_id = None  # 历史导入单没有库存绑定。
+    seeded_db.commit()
+    payload = {"operation_type": "CONSIGNMENT", "form_extra": {"consignment_platforms": ["平台乙"]}}
+    if entry == "edit":
+        result = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+            "events": [{"id": first.id, "expected_amount": "0", "amount": "0",
+                        "form_extra": {"operation_type": "CONSIGNMENT", "consignment_platforms": ["平台甲", "平台乙"]},
+                        "expected": event_original(seeded_db, first.id, "form_extra")}],
+        })
+    elif entry == "detail":
+        result = seeded_client.patch(f"/api/orders/{order.id}/execution-edit", headers=headers, json={
+            "events": [], "new_events": [{**payload, "occurred_at": "2026-11-02T09:00"}],
+        })
+    else:
+        result = seeded_client.post(f"/api/orders/{order.id}/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                    json={**payload, "event_type": "OPERATE", "occurred_on": "2026-11-02"})
+    assert result.status_code == 422 and "不能登记寄售上架" in result.text, result.text
+    assert active_listings(seeded_db, order.id) == {(first.id, "平台甲")}

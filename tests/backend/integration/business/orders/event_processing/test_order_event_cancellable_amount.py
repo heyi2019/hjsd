@@ -119,3 +119,82 @@ def test_full_refund_exhausts_balance_in_response_and_detail(seeded_client, seed
     rows = _detail_events(seeded_client, headers, order.id)
     for event_id in (buy.id, response.json()["event"]["id"]):
         assert Decimal(_by_id(rows, event_id)["cancellable_amount"]) == 0
+
+
+def test_previous_purchase_cannot_cancel_reopened_stock(seeded_client, seeded_db, headers):
+    """重新入库后，即使本次零成本，旧买入也不可再次抵退或作废新库存。"""
+    from app.domain.trade_models.account import Account
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.domain.trade_models.order import OrderEvent
+
+    order, old = _order_with_buy(seeded_db, amount="100")
+    post_event(seeded_db, order.id, event_type="SELL", amount="150", occurred_on=TODAY, actor="pytest", pool_id=old.pool_id)
+    new, _ = post_event(seeded_db, order.id, event_type="BUY", amount="0", occurred_on=TODAY, actor="pytest", pool_id=old.pool_id)
+    seeded_db.commit()
+    path = f"/api/orders/{order.id}"
+    for endpoint, fields in (("events", {"event_type": "CANCEL"}), ("inventory-offsale", {"unlisted_at": f"{TODAY}T11:00"})):
+        for amount in ("1", "100"):
+            result = seeded_client.post(f"{path}/{endpoint}", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+                **fields, "offset_event_id": old.id, "amount": amount, "occurred_on": TODAY.isoformat(),
+                "reason": "历史买入", "pool_id": old.pool_id,
+            })
+            assert result.status_code == 422 and "本次入库" in result.text, result.text
+    seeded_db.expire_all()
+    account = seeded_db.get(Account, order.account_id)
+    assert (order.status, account.status, account.inventory_status) == ("ACTIVE", "WAITING", "IN_STOCK")
+    assert not seeded_db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "CANCEL"))
+    assert not seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == order.id, Cashflow.category == "CANCEL"))
+    for events in (_detail_events(seeded_client, headers, order.id),
+                   seeded_client.get(path + "/execution-detail", headers=headers).json()["orders"][0]["events"]):
+        assert all(Decimal(_by_id(events, event.id)["cancellable_amount"]) == 0 for event in (old, new))
+
+
+def test_inventory_refund_uses_own_permission_and_posts_once(seeded_db, seeded_client, headers):
+    """取消入库可独立授权，正额退回只入账一次，普通退款及撤权后的请求仍受限。"""
+    from app.core.security import CurrentUser
+    from app.domain.trade_models.cashflow import Cashflow
+    from app.settings.auth.session import get_current_user
+
+    order, buy = _order_with_buy(seeded_db, amount="300")
+    seeded_db.commit()
+    path = f"/api/orders/{order.id}"
+    grants = {"inventory.read", "order.read", "order.event.post", "inventory.cancel"}
+
+    def current():
+        return CurrentUser.build(id=1, username="operator", roles=[], owner_scope="ALL",
+                                 custom_permissions=frozenset(grants), pool_ids=frozenset({buy.pool_id}))
+
+    seeded_client.app.dependency_overrides[get_current_user] = current
+    options = seeded_client.get("/api/pools", headers=headers)
+    assert options.status_code == 200, options.text
+    assert [(item["id"], item["status"], item["note"]) for item in options.json()] == [(buy.pool_id, "ACTIVE", None)]
+    assert seeded_client.get("/api/pools/balances", headers=headers).status_code == 403
+    assert seeded_client.post("/api/pools", headers=headers, json={"name": "无权创建"}).status_code == 403
+    body = {"amount": "50", "pool_id": buy.pool_id, "occurred_on": TODAY.isoformat(),
+            "offset_event_id": buy.id, "reason": "部分退回取消入库"}
+    result = seeded_client.post(path + "/events", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                json={**body, "event_type": "CANCEL"})
+    assert result.status_code == 403
+    key = uuid4().hex
+
+    def cancel():
+        return seeded_client.post(path + "/inventory-offsale", headers={**headers, "Idempotency-Key": key},
+                                  json={**body, "unlisted_at": f"{TODAY}T09:00"})
+
+    grants.remove("order.event.post")
+    assert seeded_client.get("/api/pools", headers=headers).status_code == 403
+    assert cancel().status_code == 403
+    grants.add("order.event.post")
+    assert cancel().status_code == 200
+    seeded_db.commit()
+    assert cancel().status_code == 200
+    grants.remove("inventory.cancel")
+    assert seeded_client.get("/api/pools", headers=headers).status_code == 403
+    assert cancel().status_code == 403
+    grants.add("order.cancel")
+    assert seeded_client.get("/api/pools", headers=headers).status_code == 200
+    assert cancel().status_code == 403
+    seeded_db.expire_all()
+    assert order.status == "CANCELLED"
+    assert seeded_db.execute(select(Cashflow.direction, Cashflow.amount).where(
+        Cashflow.order_id == order.id, Cashflow.category == "CANCEL")).all() == [("IN", Decimal("50"))]

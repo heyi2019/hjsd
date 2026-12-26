@@ -55,7 +55,11 @@ def test_dg_sale_refund_returns_inventory_and_resale_uses_latest_event(seeded_cl
     assert account.status == "WAITING"
     assert inventory_service.inventory_ledger(seeded_db, keyword="dg-refund-resale")["total"] == 1
     assert not [row for row in order_profit_detail(seeded_db)["items"] if row["order_id"] == order.id]
-    post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("300"), occurred_on=date(2026, 11, 1), actor="pytest")
+    second, flow = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("300"),
+                              occurred_on=date(2026, 11, 2), actor="pytest")
+    # 模拟早期存量数据的倒序日期。新登记不得早于回库，读取历史单仍按登记顺序确定最后售出。
+    second.occurred_on = flow.occurred_on = date(2026, 11, 1)
+    seeded_db.flush()
     listed = seeded_client.get("/api/orders", headers=headers, params={"keyword": order.order_no}).json()["items"][0]
     assert Decimal(str(listed["sale_amount"])) == Decimal("300")
     assert listed["sale_at"].startswith("2026-11-01")
@@ -317,7 +321,7 @@ def test_cancel_completed_sale_returns_account_to_inventory(seeded_db, order_typ
     assert order.form_extra["sell_delivery_responsible_ids"] is None
     second_delivery, flow = post_event(
         seeded_db, order.id, event_type="DELIVER", delivery_direction="SELL",
-        occurred_on=D, actor="pytest", note="再次售出的交付凭证", bound_phone="13900000003",
+        occurred_on=resold.occurred_on, actor="pytest", note="再次售出的交付凭证", bound_phone="13900000003",
     )
     assert flow is None
     assert first_delivery.id < resold.id < second_delivery.id
@@ -326,7 +330,7 @@ def test_cancel_completed_sale_returns_account_to_inventory(seeded_db, order_typ
     assert order.form_extra["bound_phone"] == "13700000001"
     assert order.form_extra["sell_bound_phone"] == "13900000003"
     with pytest.raises(Validation, match="已经登记过卖号交付"):
-        post_event(seeded_db, order.id, event_type="DELIVER", delivery_direction="SELL", occurred_on=D, actor="pytest", note="再次重复交付")
+        post_event(seeded_db, order.id, event_type="DELIVER", delivery_direction="SELL", occurred_on=resold.occurred_on, actor="pytest", note="再次重复交付")
     allocations = set_allocations(seeded_db, order.id, items=[{"user_id": 1, "role": "OWNER", "allocation_rate": "60"}], actor="pytest")
     assert order.profit_rule_id == cancellation_profit_rule.id
     assert {row["user_id"]: row["allocation_rate"] for row in allocations} == {1: "60.00", None: "40.00"}
@@ -354,7 +358,11 @@ def test_cancel_sale_with_partial_refund_returns_inventory(seeded_client, seeded
     assert seeded_db.get(Account, order.account_id).status == "WAITING"
     assert order.status == "ACTIVE"
     assert order_cashflow_profit_by_order(seeded_db, order_ids=[order.id])[order.id] == -50
-    resold, _ = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("220"), occurred_on=date(2026, 10, 31), actor="pytest", operator_user_ids=[operator.id])
+    resold, flow = post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount=Decimal("220"),
+                              occurred_on=D, actor="pytest", operator_user_ids=[operator.id])
+    # 保留历史倒签单的读取与分润断言，当前售出接口已禁止生成这类数据。
+    resold.occurred_on = flow.occurred_on = date(2026, 10, 31)
+    seeded_db.flush()
     assert resold.event_type == "SELL"
     response = seeded_client.get("/api/orders", headers=headers, params={"keyword": order.order_no})
     assert response.status_code == 200, response.text

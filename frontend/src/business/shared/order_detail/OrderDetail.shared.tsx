@@ -12,6 +12,7 @@ import { DetailSectionHeading } from "../../../shared/ui/DetailSectionHeading";
 export type OrderOperationRow = {
   key: string;
   operationKey?: OrderOperationKey;
+  platformLocked?: boolean;
   action: string;
   content: ReactNode;
   occurredAt: string;

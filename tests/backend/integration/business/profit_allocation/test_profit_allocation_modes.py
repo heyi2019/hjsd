@@ -54,6 +54,7 @@ def test_allocation_view_reads_stored_allocations_once(seeded_db):
 
 def _order_with_profit(seeded_db, *, buy: str = "1000", sell: str = "1500", sale_date: date = D) -> int:
     """造一单有已过账 BUY/SELL 的订单，利润 = sell - buy。"""
+    purchase_day = min(D, sale_date)
     account = create_account(
         seeded_db,
         game_account=f"alloc-{buy}-{sell}",
@@ -65,13 +66,13 @@ def _order_with_profit(seeded_db, *, buy: str = "1000", sell: str = "1500", sale
         seeded_db,
         order_type="HS",
         owner_id=1,
-        trade_date=D,
+        trade_date=purchase_day,
         actor="pytest",
         account_id=account.id,
     )
     post_event(
         seeded_db, order.id, event_type="BUY", amount=Decimal(buy),
-        occurred_on=D, actor="pytest", pool_id=1,
+        occurred_on=purchase_day, actor="pytest", pool_id=1,
     )
     post_event(
         seeded_db, order.id, event_type="SELL", amount=Decimal(sell),

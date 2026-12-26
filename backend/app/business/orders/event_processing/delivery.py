@@ -26,6 +26,7 @@ def post_delivery(
     occurred_on: date,
     actor: str,
     delivery_direction: str | None,
+    operator_user_ids: list[int] | None,
     note: str | None,
     bound_phone: str | None,
     bound_phone_owner: str | None,
@@ -34,7 +35,7 @@ def post_delivery(
 ) -> tuple[OrderEvent, None]:
     """`DELIVER`：无金额、无现金流，必须记录交付方向、凭证与账号绑定（A04 / A05）。"""
     direction, note = validate_delivery(
-        session, order, delivery_direction=delivery_direction, note=note,
+        session, order, delivery_direction=delivery_direction, occurred_on=occurred_on, note=note,
         allow_installment_delivery=allow_installment_delivery,
     )
     normalized_bound_phone = bound_phone.strip() if isinstance(bound_phone, str) and bound_phone.strip() else None
@@ -54,6 +55,7 @@ def post_delivery(
         is_posted=True,
         posted_at=now_second(),
         note=note,
+        operator_user_ids=operator_user_ids,
         form_extra={
             **(dict(form_extra) if form_extra else {}),
             "delivery_direction": direction,

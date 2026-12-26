@@ -50,12 +50,19 @@ def cancellable_by_event(events: list[OrderEvent], receipts: dict[int, Decimal])
     一次遍历累加 CANCEL 再逐事件相减，避免每个事件回查一遍。
     """
     cancelled: dict[int, Decimal] = {}
+    latest_buy: dict[int, int] = {}
     for item in events:
+        if not item.is_posted:
+            continue
+        if item.event_type == "BUY":
+            latest_buy[item.order_id] = max(item.id, latest_buy.get(item.order_id, 0))
         if item.event_type == "CANCEL" and item.offset_event_id is not None:
             cancelled[item.offset_event_id] = cancelled.get(item.offset_event_id, Decimal("0.00")) + to_money(item.amount)
     amounts: dict[int, Decimal] = {}
     for item in events:
-        if item.event_type == "CANCEL" or item.source_type == "INSTALLMENT_RECOVERY":
+        # 不能用上次买入的余额抵退本次库存；重开金额为零时也不能往前找。
+        if (not item.is_posted or item.event_type == "CANCEL" or item.source_type == "INSTALLMENT_RECOVERY"
+                or (item.event_type == "BUY" and item.id != latest_buy[item.order_id])):
             amounts[item.id] = Decimal("0.00")
             continue
         if (item.form_extra or {}).get("sale_mode") == "INSTALLMENT":
@@ -139,6 +146,11 @@ def get_cancellation_offset(
         )) is not None
     ):
         raise Validation("分期售出只能通过分期合约办理终止退款")
+    if offset.event_type == EventType.BUY.value and session.scalar(select(OrderEvent.id).where(
+        OrderEvent.order_id == offset.order_id, OrderEvent.event_type == EventType.BUY.value,
+        OrderEvent.is_posted.is_(True), OrderEvent.id > offset.id,
+    ).limit(1)) is not None:
+        raise Validation("只能退回本次入库的买入款，请刷新后重试")
     if offset.source_type == "INSTALLMENT_RECOVERY":
         raise Validation("分期回收成本不产生资金流水，不能作为退款来源")
     if offset.event_type not in _CANCELLABLE_EVENT_TYPES:

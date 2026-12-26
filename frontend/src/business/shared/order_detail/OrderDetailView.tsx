@@ -121,6 +121,7 @@ export function OrderDetailView({
   const managed = Boolean((mobile && h5EditFooter) || (editing && onOrderEdit && onEventEdit));
   if (editing) {
     const expanded = !mobile && desktopSummary;
+    const operationOrder = detail?.orders.find((order) => order.order_id === meta.orderId) ?? detail?.orders[0];
     const editOrder = managed ? detail?.orders.find(order => order.order_id === cashflowOrderId) : undefined;
     const actions = [
       <PermissionButton key="save" permission="order.update" type="primary" loading={saving} disabled={saving || cashflowBusy} onClick={() => onSave?.()}>保存修改</PermissionButton>,
@@ -136,7 +137,7 @@ export function OrderDetailView({
           <FieldConfigStatus scope="PROFILE" ready={profileConfig.ready} error={profileConfig.error} retry={profileConfig.retry} />
           <FieldConfigScope scope="INVEDIT" active={Boolean(editing)}>
             <OrderDetailDeliverySection meta={meta} detail={detail} account={editing} employees={employees} editing orderDrafts={orderDrafts} onOrderExtraChange={onOrderExtraChange} onOrderEdit={onOrderEdit} onProfileChange={onProfileChange} eventDrafts={eventDrafts} onEventEdit={onEventEdit} operatorUsername={operatorUsername} />
-            <OrderDetailOperationSection meta={meta} editing account={editing} orderType={detail?.orders.find((order) => order.order_id === meta.orderId)?.order_type ?? detail?.orders[0]?.order_type} eventDrafts={eventDrafts} operationDrafts={operationDrafts} onEventEdit={onEventEdit} onOperationEdit={onOperationEdit} onAddOperationRow={onAddOperationRow} onRemoveOperationRow={onRemoveOperationRow} onProfileChange={onProfileChange} employees={employees} operationEvents={operationEvents} activeListings={activeListings} operatorUsername={operatorUsername} />
+            <OrderDetailOperationSection meta={meta} editing account={editing} orderType={operationOrder?.order_type} orderStatus={operationOrder?.status} eventDrafts={eventDrafts} operationDrafts={operationDrafts} onEventEdit={onEventEdit} onOperationEdit={onOperationEdit} onAddOperationRow={onAddOperationRow} onRemoveOperationRow={onRemoveOperationRow} onProfileChange={onProfileChange} employees={employees} operationEvents={operationEvents} activeListings={activeListings} operatorUsername={operatorUsername} />
             <CustomFieldSections testIdSuffix="inventory-edit" className="ui-wrap-form-labels" />
           </FieldConfigScope>
         </BusinessRegistrationForm>

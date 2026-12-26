@@ -1,3 +1,4 @@
+import * as session from "@/shared/state/session";
 import { orderCashflowDetails } from "@fixtures/shared/api/api-responses";
 import { selectDifferentDay } from "@fixtures/shared/ui/selectDifferentDay";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
@@ -41,6 +42,54 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
+  it.each([false, true])("寄售上架只需事件过账权限，手机模式 %s", async (mobile) => {
+    const media = window.matchMedia("");
+    const viewport = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...media, media: query, matches: mobile && query.includes("max-width: 640px"),
+    }));
+    const useOriginalSession = session.useSession;
+    const role = vi.spyOn(session, "useSession").mockImplementation(() => {
+      const current = useOriginalSession();
+      return { ...current, can: permission => permission === "order.event.post" };
+    });
+    try {
+      vi.mocked(optionSetsApi.list).mockResolvedValue({ items: OPTION_SET_SEED.map((set) => set.code === "INTERMEDIARY_PLATFORM"
+        ? { ...set, options: [{ value: "default_platform", label: "默认平台", is_default: true }] } : set) } as never);
+      clearOptionSetsCache();
+      vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: accounts[0], orders: [
+        { order_id: 21, order_no: "HS0001", order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] },
+      ] } as never);
+      renderLight(<OrderConsignmentModal account={accounts[0] as Account} orderId={21} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+      const platform = await screen.findByRole("combobox", { name: "寄售平台" });
+      await waitFor(() => expect(platform.closest(".ant-select")).toHaveTextContent("默认平台"));
+      await ui.click(screen.getByRole("button", { name: "确认上架" }));
+      await waitFor(() => expect(ordersApi.postEvent).toHaveBeenCalledWith(21,
+        expect.objectContaining({ event_type: "OPERATE", operation_type: "CONSIGNMENT" }), expect.any(String)));
+    } finally {
+      role.mockRestore();
+      viewport.mockRestore();
+    }
+  });
+
+  it("待上架账号已售出时保留平台记录且禁止新增上架", async () => {
+    vi.mocked(optionSetsApi.list).mockResolvedValue({ items: OPTION_SET_SEED.map((set) => set.code === "INTERMEDIARY_PLATFORM"
+      ? { ...set, options: [{ value: "another", label: "可选平台", is_default: true }] } : set) } as never);
+    clearOptionSetsCache();
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
+      account: { ...accounts[0], status: "SOLD" }, orders: [{
+        order_id: 21, order_no: "HS0001", order_type: "HS", status: "COMPLETED",
+        events: [{ id: 1, event_type: "OPERATE", operation_type: "CONSIGNMENT", form_extra: { consignment_platforms: ["历史平台"] } }],
+        active_consignments: [{ event_id: 1, platform: "历史平台", price: null, listed_at: "2026-10-12T09:10:00" }],
+      }],
+    } as never);
+    renderLight(<OrderConsignmentModal account={accounts[0] as Account} orderId={21} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+    expect(await screen.findByText("历史平台")).toBeVisible();
+    expect(screen.getByRole("button", { name: "确认上架" })).toBeDisabled();
+    await ui.click(screen.getByRole("button", { name: "编辑" }));
+    expect(screen.getByRole("combobox", { name: "编辑上架平台" })).toBeDisabled();
+    expect(ordersApi.postEvent).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])("寄售平台默认项按已上架状态处理：已上架=%s", async (alreadyListed) => {
     vi.mocked(optionSetsApi.list).mockResolvedValue({ items: OPTION_SET_SEED.map((set) => set.code === "INTERMEDIARY_PLATFORM"
       ? { ...set, options: [{ value: "default_platform", label: "默认平台", is_default: true }] } : set) } as never);

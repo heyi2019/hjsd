@@ -25,11 +25,14 @@ def _assert_consignment_listing(
 ) -> None:
     if event_type != EventType.OPERATE.value or operation_type != "CONSIGNMENT":
         return
+    # 未绑库存的历史订单在售出前仍可按原顺序导入上架和下架。
+    if order.status != OrderStatus.ACTIVE.value:
+        raise Validation("仅在库账号可上架，当前订单不能登记寄售上架")
     if order.account_id is not None:
         account = session.execute(
             select(Account).where(Account.id == order.account_id).execution_options(populate_existing=True)
         ).scalar_one_or_none()
-        if account is not None and account.status == AccountStatus.VOID.value:
+        if account is not None and account.status in {AccountStatus.SOLD.value, AccountStatus.VOID.value}:
             raise Validation("账号已出库，不能登记寄售上架")
     platforms = (form_extra or {}).get("consignment_platforms") or []
     validate_unique_platforms(platforms)

@@ -50,13 +50,17 @@ def _check_full_resale(sale: date, terminated: date | None) -> None:
         raise Validation("全款再售日期不能早于上一份分期合约的终止日期")
 
 
-def validate_full_resale(db: Session, order_id: int, sale: date) -> None:
-    """新登记的全款售出在该订单所有已终止合约之后。"""
+def latest_termination_day(db: Session, order_id: int) -> date | None:
+    """全款再售和退出库存共用最近一份已终止合约的业务日。"""
     previous = db.scalar(select(Installment).where(
         Installment.order_id == order_id, Installment.status == "CANCELLED",
     ).order_by(Installment.id.desc()).limit(1))
-    if previous:
-        _check_full_resale(sale, _termination_days(db, [previous]).get(previous.inst_no))
+    return _termination_days(db, [previous]).get(previous.inst_no) if previous else None
+
+
+def validate_full_resale(db: Session, order_id: int, sale: date) -> None:
+    """新登记的全款售出在该订单所有已终止合约之后。"""
+    _check_full_resale(sale, latest_termination_day(db, order_id))
 
 
 def validate_installment_sale_dates(db: Session, order_id: int, contracts: Sequence[Installment],

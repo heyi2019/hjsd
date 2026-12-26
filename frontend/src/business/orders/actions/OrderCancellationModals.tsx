@@ -43,6 +43,8 @@ export function SharedCancellationDialog({ controller }: { controller: SharedCan
     submitCancelTransaction,
   } = controller;
   const saleRefund = cancelScope === "ORDERCANC";
+  const refundOnly = saleRefund && cancelOrderTarget?.account_id == null;
+  const actionLabel = refundOnly ? "登记退款" : "取消";
   const limitLabel = cancelOrderTarget?.order_type === "DG" ? "按实收佣金扣除已退款，可退" : "可退客户金额";
   return (
     <InventoryCancellationDialog
@@ -50,20 +52,22 @@ export function SharedCancellationDialog({ controller }: { controller: SharedCan
       saleRefundLabel={saleRefund ? limitLabel : undefined}
       summary={cancelOrderTarget ? <InventoryAccountSummary order={cancelOrderTarget} showYuan={saleRefund} /> : undefined}
       open={hasSharedCancellation}
-      title={cancelOrderTarget ? `取消 · ${cancelOrderTarget.order_no}` : "取消"}
+      title={cancelOrderTarget ? `${actionLabel} · ${cancelOrderTarget.order_no}` : actionLabel}
       amount={sharedCancellationEvent?.remaining ?? "0.00"}
-      allowZeroRefund
+      allowZeroRefund={!refundOnly}
       pools={cancelPools}
       form={cancelForm}
       scope={cancelScope}
       submitting={cancelSubmitting}
       error={cancelError}
-      okText="确认取消"
+      okText={refundOnly ? "确认退款" : "确认取消"}
       amountLabel={cancelScope === "INVREFUND" ? "退回金额" : "退款金额"}
       accountLabel={cancelScope === "INVREFUND" ? "收款账户" : "付款账户"}
       onCancel={closeCancelTransaction}
       onFinish={(values) => void submitCancelTransaction({ ...values, cancelled_on: cancelForm.getFieldValue("cancelled_on") })}
-      description={cancelScope === "INVREFUND"
+      description={refundOnly
+        ? <p className="muted">{limitLabel} ¥{money(sharedCancellationEvent?.remaining ?? "0.00")}，退款将从所选付款账户支出，不变更库存。</p>
+        : cancelScope === "INVREFUND"
         ? <p className="muted">按实际退回金额登记退款（剩余可退 ¥{money(sharedCancellationEvent?.remaining ?? "0.00")}）；取消后账号退出库存，原有资金收支仍计入利润。</p>
         : <p className="muted">{limitLabel} ¥{money(sharedCancellationEvent?.remaining ?? "0.00")}，退款金额将从所选付款账户支出；取消售出后账号回到库存，历史轨迹保留。</p>}
     />

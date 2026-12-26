@@ -62,7 +62,7 @@ export function useInventoryCancellation({
       await withActionDetail(account, request, poolsApi.list(), (detail, poolList) => {
         setVoidError(null);
         setVoidPools(activePoolList(poolList));
-        const buy = findCancelableBuy(detail);
+        const buy = findCancelableBuy(detail, orderId);
         setVoidTarget({ account, ...(buy ?? { orderId, amount: "0.00", portion: "PRINCIPAL" }) });
         voidForm.resetFields();
         voidForm.setFieldsValue({ amount: buy?.amount ?? "0.00", pool_id: activePoolList(poolList).find(pool => pool.id === buy?.poolId)?.id, reason: undefined });

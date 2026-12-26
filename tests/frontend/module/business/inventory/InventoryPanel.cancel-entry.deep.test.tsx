@@ -26,6 +26,31 @@ vi.mock("@/shared/api/stocks.api");
 
 
 describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
+  it("库存取消零元重新入库不引用前一次买入及其收款账户", async () => {
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
+      account: inStockRow,
+      orders: [{ active_consignments: [], order_id: 21, order_type: "HS", status: "ACTIVE", events: [
+        { id: 33, event_type: "BUY", amount: "0.00", cancellable_amount: "0.00", is_posted: true },
+        { id: 31, event_type: "BUY", amount: "100.00", cancellable_amount: "100.00", pool_id: 4, is_posted: true },
+        { id: 32, event_type: "SELL", amount: "140.00", cancellable_amount: "140.00", is_posted: true },
+      ] }],
+    } as unknown as AccountExecutionDetail);
+    vi.mocked(poolsApi.list).mockResolvedValue([{ id: 4, code: "B", name: "历史买入账户", status: "ACTIVE" }] as never);
+    await openPanel([inStockRow]);
+    await clickOperation(rowOf(1), "取消");
+    const modal = within(await screen.findByRole("dialog"));
+    expect(modal.getByLabelText("退回金额")).toHaveValue("0.00");
+    expect(modal.queryByLabelText("收款账户")).toBeNull();
+    await ui.type(modal.getByLabelText("取消原因"), "仅取消本次入库");
+    await ui.click(modal.getByRole("button", { name: /确认退款/ }));
+    await waitFor(() => expect(ordersApi.inventoryOffsale).toHaveBeenCalledOnce());
+    const [orderId, payload] = vi.mocked(ordersApi.inventoryOffsale).mock.calls[0];
+    expect(orderId).toBe(21);
+    expect(payload.amount).toBe("0.00");
+    expect(payload).not.toHaveProperty("offset_event_id");
+    expect(payload).not.toHaveProperty("pool_id");
+  });
+
   it("业务日期倒序时取消入库选最后登记的买入流水", async () => {
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({
       account: inStockRow,

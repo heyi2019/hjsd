@@ -812,18 +812,24 @@ def test_zero_refund_sale_cancellation_survives_full_export_and_import(seeded_cl
     assert order_cashflow_profit(seeded_db, original.id) == Decimal("500") - Decimal(refund)
 
 
-def test_exported_delivery_import_restores_recorded_phone_and_order_details(seeded_client, seeded_db, headers):
+@pytest.mark.parametrize("employee", ["unassigned", "active", "inactive"])
+def test_exported_delivery_import_restores_recorded_phone_and_order_details(seeded_client, seeded_db, headers, employee):
     from datetime import date
     from sqlalchemy import select
     from app.business.orders.creation.create import create_order
     from app.business.orders.event_processing.events import post_event
     from app.domain.trade_models.order import Order, OrderEvent
+    from app.domain.users import User
 
+    person = User(username="delivery-agent", display_name="交付经办员工", password_hash="unused", role="OPERATOR")
+    seeded_db.add(person)
+    seeded_db.flush()
+    operators = [person.id] if employee != "unassigned" else None
     original = create_order(seeded_db, order_type="DG", trade_date=date(2026, 10, 17), actor="pytest",
                             account_snapshot={"game_account": "delivery-source"})
     post_event(seeded_db, original.id, pool_id=1, event_type="SELL", sale_mode="FULL", portion="GROSS", amount="50",
                occurred_on=date(2026, 10, 18), actor="pytest")
-    post_event(seeded_db, original.id, event_type="DELIVER", delivery_direction="SELL", note="交接完成",
+    post_event(seeded_db, original.id, event_type="DELIVER", delivery_direction="SELL", note="交接完成", operator_user_ids=operators,
                bound_phone="13900000001", bound_phone_owner="张三", occurred_on=date(2026, 10, 19), actor="pytest")
     seeded_db.commit()
     export = seeded_client.get("/api/orders/export.xlsx", headers=headers, params={"mode": "full", **{"keyword": original.order_no}})
@@ -832,6 +838,8 @@ def test_exported_delivery_import_restores_recorded_phone_and_order_details(seed
     operation_rows = list(source["操作明细"].values)
     delivery_rows = [dict(zip(operation_rows[0], row)) for row in operation_rows[1:]]
     assert next(row for row in delivery_rows if row["交付方向"])["交付方向"] == "卖号"
+    if operators:
+        assert "交付经办员工" in next(row for row in delivery_rows if row["交付方向"])["操作人"]
     sale = next(row for row in delivery_rows if row["结算方式"])
     assert sale["结算方式"] == "全款"
     assert sale["金额归属"] == "总额"
@@ -844,12 +852,19 @@ def test_exported_delivery_import_restores_recorded_phone_and_order_details(seed
         events.append([cell.replace(original.order_no, "DG0984") if isinstance(cell, str) else cell for cell in cells])
     output = BytesIO()
     book.save(output)
+    if employee == "inactive":
+        person.is_active = False
+        seeded_db.commit()
     result = seeded_client.post("/api/order-imports/execute", headers=headers,
         data={"existing": "skip", "sections": "events"},
         files={"file": ("订单.xlsx", output.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    if employee == "inactive":
+        assert result.status_code == 422 and "在职员工" in result.text, result.text
+        return
     assert result.status_code == 200, result.text
     order = seeded_db.scalar(select(Order).where(Order.order_no == "DG0984"))
     delivery = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id, OrderEvent.event_type == "DELIVER"))
+    assert delivery.operator_user_ids == operators
     assert delivery.form_extra["delivery_direction"] == "SELL"
     assert order.form_extra["sell_bound_phone"] == "13900000001"
     assert order.account_snapshot["bound_phone_owner"] == "张三"

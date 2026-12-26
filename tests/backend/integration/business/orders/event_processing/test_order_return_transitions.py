@@ -263,3 +263,124 @@ def test_zero_refund_respects_latest_inventory_entry(seeded_db, submit, source):
                       occurred_on="2026-11-04", unlisted_at="2026-11-04T12:00")
     assert response.status_code == 422, response.text
     assert _state(seeded_db, order) == before
+
+
+@pytest.mark.parametrize("kind,source,action", [
+    ("HS", "entry", "sale"), ("TH", "entry", "event"), ("DG", "entry", "sale"), ("DG", "entry", "exit"),
+    ("HS", "explicit", "sale"), ("HS", "reopen", "sale"),
+    ("HS", "refund", "sale"), ("TH", "refund", "exit"), ("DG", "refund", "exit"),
+    ("HS", "refund", "cancel"), ("HS", "termination", "sale"), ("HS", "termination", "exit"),
+    ("HS", "termination", "cancel"),
+])
+def test_inventory_exit_obeys_business_day(seeded_db, submit, kind, source, action):
+    """全款售出、取消买入和代挂系统下架均按入库、退回与分期终止的业务日校验，可同日办理。"""
+    order, buy = _stock(seeded_db, kind)
+    path = f"orders/{order.id}"
+    if source == "explicit":
+        seeded_db.get(Account, order.account_id).inventory_entry_at = datetime(2026, 11, 3, 16)
+        seeded_db.commit()
+    elif source == "reopen":
+        _sell(seeded_db, order)
+        assert submit(path + "/events", event_type="BUY", amount="120", pool_id=1,
+                      occurred_on="2026-11-03").status_code == 201
+    elif source == "refund":
+        assert _refund(submit, _sell(seeded_db, order), 0, finalize=True).status_code == 201
+    elif source == "termination":
+        contract = _installment(seeded_db, submit, order)
+        cancelled = submit(f"installments/{contract.id}/cancel", cancelled_on="2026-11-03",
+                           refund_amount="0", reason="终止分期")
+        assert cancelled.status_code == 200, cancelled.text
+
+    def perform(day):
+        if action == "exit":
+            return submit(path + "/inventory-offsale", occurred_on=day, unlisted_at=f"{day}T12:00",
+                          reason="退出库存", **({} if kind == "DG" else {"amount": "0"}))
+        if action == "cancel":
+            return submit(path + "/events", event_type="CANCEL", amount="100", occurred_on=day, pool_id=1,
+                          offset_event_id=buy.id, reason="退买入款")
+        if action == "event":
+            return submit(path + "/events", event_type="SELL", amount="180", pool_id=1, occurred_on=day)
+        return submit(path + "/stock-sale", amount="180", pool_id=1, occurred_on=day)
+
+    early, valid = ("2026-10-31", "2026-11-01") if source == "entry" else ("2026-11-02", "2026-11-03")
+    before = _state(seeded_db, order)
+    result = perform(early)
+    assert result.status_code == 422 and "早于" in result.text, result.text
+    assert _state(seeded_db, order) == before
+    assert not [row for row in order_profit_detail(seeded_db)["items"] if row["order_id"] == order.id]
+    result = perform(valid)
+    assert result.status_code == (200 if action == "exit" else 201), result.text
+    assert _state(seeded_db, order)[2] == "OUT_OF_STOCK"
+
+
+@pytest.mark.parametrize("source", ["sale", "purchase", "refund", "system", "exit", "termination"])
+def test_edited_exit_obeys_business_day(seeded_db, submit, source):
+    """更正日期不得让全款售出或系统出库早于入库、退款回库或合约终止，失败时事件和流水一起回滚。"""
+    from integration.shared.execution_snapshot import event_original
+
+    order, buy = _stock(seeded_db, "DG" if source == "system" else "HS")
+    path = f"orders/{order.id}"
+    if source == "termination":
+        contract = _installment(seeded_db, submit, order)
+        assert submit(f"installments/{contract.id}/cancel", cancelled_on="2026-11-03",
+                      refund_amount="0", reason="终止分期").status_code == 200
+    else:
+        sale = _sell(seeded_db, order)
+        if source in {"refund", "system", "exit"}:
+            assert _refund(submit, sale, 150).status_code == 201
+    if source in {"refund", "termination"}:
+        result = submit(path + "/stock-sale", amount="180", pool_id=1, occurred_on="2026-11-05")
+        assert result.status_code == 201, result.text
+        sale = seeded_db.get(OrderEvent, result.json()["event"]["id"])
+    if source in {"system", "exit"}:
+        result = submit(path + "/inventory-offsale", occurred_on="2026-11-05", unlisted_at="2026-11-05T12:00",
+                        reason="退出库存", **({} if source == "system" else {"amount": "0"}))
+        assert result.status_code == 200, result.text
+    if source in {"refund", "exit"}:
+        target = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id,
+                                                          OrderEvent.event_type == "CANCEL"))
+    elif source == "system":
+        target = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order.id,
+                                                          OrderEvent.event_type == "OPERATE"))
+    else:
+        target = buy if source == "purchase" else sale
+    when = {"sale": "2026-10-31", "system": "2026-11-02", "termination": "2026-11-02"}.get(source, "2026-11-06")
+    before = target.occurred_on, (order.form_extra or {}).get("platform_unlisted_at")
+    if source == "system":
+        result = submit(path + "/execution-edit", method="PATCH", events=[{
+            "id": target.id, "expected_amount": "0", "amount": "0", "occurred_at": f"{when}T08:00:00",
+            "expected": event_original(seeded_db, target.id, "occurred_at"),
+        }])
+    else:
+        flow = seeded_db.scalar(select(Cashflow).where(Cashflow.source_id == target.event_no))
+        expected = {"amount": str(flow.amount), "pool_id": flow.pool_id, "note": flow.note or "",
+                    "occurred_at": business_timestamp(flow.occurred_on, flow.created_at).isoformat(),
+                    "operator_user_ids": flow.operator_user_ids or []}
+        result = submit(path + "/execution-edit", method="PATCH", events=[], cashflows=[{
+            "flow_no": flow.flow_no, "expected": expected, "occurred_at": f"{when}T08:00:00",
+        }])
+    assert result.status_code == 422 and "早于" in result.text, result.text
+    seeded_db.expire_all()
+    assert (target.occurred_on, (order.form_extra or {}).get("platform_unlisted_at")) == before
+    if source != "system":
+        assert flow.occurred_on == before[0]
+
+
+@pytest.mark.parametrize("action", ["sale", "exit"])
+def test_supplementary_refund_does_not_move_stock_return_day(seeded_db, submit, action):
+    """零退款回库后补退余款仅影响资金，回库当日仍能办理全款再售和取消入库。"""
+    order, _ = _stock(seeded_db)
+    sale = _sell(seeded_db, order)
+    assert _refund(submit, sale, 0, finalize=True).status_code == 201
+    path = f"orders/{order.id}"
+    extra = submit(path + "/events", event_type="CANCEL", amount="150", occurred_on="2026-12-06",
+                   offset_event_id=sale.id, pool_id=1, reason="历史补退")
+    assert extra.status_code == 201, extra.text
+    if action == "sale":
+        result = submit(path + "/stock-sale", amount="180", pool_id=1, occurred_on="2026-11-03")
+        assert result.status_code == 201, result.text
+    else:
+        result = submit(path + "/inventory-offsale", amount="0", reason="取消入库", occurred_on="2026-11-03",
+                        unlisted_at="2026-11-03T12:00")
+        assert result.status_code == 200, result.text
+    assert _state(seeded_db, order)[2] == "OUT_OF_STOCK"

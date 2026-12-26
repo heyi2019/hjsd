@@ -5,18 +5,20 @@ from collections.abc import Mapping
 from datetime import date, datetime
 from decimal import Decimal
 
-from app.core.errors import Validation
 from typing import Any
 
 from sqlalchemy import select
+from app.business.orders.inventory_dates import validate_inventory_dates
 from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session
 
 from app.business.profit_allocation.notifications import notify_seller_to_allocate
 from app.business.profit_allocation.rules import assign_sale_rule
 from app.business.shared.installment_sale_dates import validate_full_resale
-from app.core.errors import PermissionDenied
-from app.core.security import CurrentUser, PERM_ORDER_CANCEL, PERM_ORDER_SALE
+from app.core.errors import PermissionDenied, Validation
+from app.core.security import (
+    CurrentUser, PERM_INVENTORY_CANCEL, PERM_ORDER_CANCEL, PERM_ORDER_EVENT_POST, PERM_ORDER_SALE,
+)
 from app.core.time import now_second
 from app.domain.enums import AuditAction, EventType
 from app.domain.trade_models.cashflow import Cashflow
@@ -74,13 +76,20 @@ def post_event(
     historical_sale_at: datetime | None = None,
     allow_cancelled_system_unlist: bool = False,
     finalize_sale_cancel: bool = False,
+    inventory_refund: bool = False,
 ) -> tuple[OrderEvent, Cashflow | None]:
     """登记：状态校验 → 池路由 → 事件落库 → 现金流派生 → 账号/订单状态，同一事务。
 
     ``source_type``/``source_id`` 是可选的显式业务来源配对（如返点事件回指
     RebateRecord）；不传时事件无来源，行为与改造前一致。
     """
-    if user is not None:
+    # 仅取消入库服务内部指定此路径；普通退款和导入仍按订单取消授权。
+    if inventory_refund:
+        if event_type != EventType.CANCEL.value or user is None or not (
+            user.has(PERM_INVENTORY_CANCEL) and user.has(PERM_ORDER_EVENT_POST)
+        ):
+            raise PermissionDenied("当前角色无权办理库存退款")
+    elif user is not None:
         require_order_action(user, event_type)
     (
         sale_mode,
@@ -129,8 +138,11 @@ def post_event(
         allow_unbound_import=historical_import and order.account_id is None,
     )
 
+    if inventory_refund and (offset is None or offset.event_type != EventType.BUY.value):
+        raise Validation("取消入库必须选择本订单的买入流水")
     if event_type == EventType.SELL.value and not installment_sale:
         validate_full_resale(session, order.id, occurred_on)
+        validate_inventory_dates(session, order, sale_on=occurred_on)
     if offset is not None and occurred_on < offset.occurred_on:
         raise Validation("退款日期不能早于原交易")
     if event_type == EventType.DELIVER.value:
@@ -140,6 +152,7 @@ def post_event(
             occurred_on=occurred_on,
             actor=actor,
             delivery_direction=delivery_direction,
+            operator_user_ids=operator_user_ids,
             note=note,
             bound_phone=bound_phone,
             bound_phone_owner=bound_phone_owner,
@@ -154,6 +167,10 @@ def post_event(
         allow_missing_sale_amount=historical_import and historical_cashflows_supplied,
         portion=portion, user=user,
     )
+
+    if (not inventory_refund and offset is not None and offset.event_type == EventType.BUY.value
+            and funding.cancel_fully_consumed):
+        validate_inventory_dates(session, order, exit_on=occurred_on)
 
     field_context = _build_event_form_context(
         order_id=order.id, event_type=event_type, operation_type=operation_type,

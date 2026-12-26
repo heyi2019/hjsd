@@ -141,8 +141,6 @@ def _resolve_event_extra_and_operators(
         delivery_direction = {"BUY": "BUY", "买入": "BUY", "买号": "BUY", "SELL": "SELL", "售出": "SELL", "卖号": "SELL"}.get(direction)
         if not delivery_direction or (extra.get("delivery_direction") and extra["delivery_direction"] != delivery_direction):
             raise Validation("交付方向与详情不一致或未填写", details=details)
-        if operators is not None:
-            raise Validation("交付事件的操作人资料不能安全恢复，请核对来源", details=details)
     return extra, operators, delivery_direction
 
 

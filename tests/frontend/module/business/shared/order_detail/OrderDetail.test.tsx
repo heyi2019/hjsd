@@ -679,6 +679,15 @@ describe("OrderDetail", () => {
     expect(onAddOperationRow).toHaveBeenCalledWith("CONSIGNMENT");
   });
 
+  it("已售出账号编辑运营时不可添加上架行，也不能借空白首行上架", async () => {
+    renderLight(<OrderDetailOperationSection meta={emptyMeta} account={{ ...account, status: "SOLD" }} editing />);
+    await settleFieldConfig();
+    expect(screen.queryByRole("button", { name: "+ 添加上架行" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "编辑上架平台" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("编辑上架平台时间")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+ 添加下架行" })).toBeInTheDocument();
+  });
+
   it("新增上架行按动作分组插入，并且可以删除新增行", async () => {
     const onRemoveOperationRow = vi.fn();
     const detail = {

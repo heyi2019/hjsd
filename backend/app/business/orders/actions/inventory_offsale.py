@@ -2,6 +2,7 @@
 from sqlalchemy import select
 from app.shared.forms.payment_proof import validate_payment_proof
 from app.settings.attachments.service import attach_order_payment
+from app.business.orders.inventory_dates import validate_inventory_dates
 from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session
 
@@ -45,7 +46,7 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
     checked_extra = validate_form_extra(
         db, order_type_code=form_scope, values=payload.form_extra, context=field_context,
     )
-    events = list(db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id)).all())
+    events = list(db.scalars(select(OrderEvent).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)).all())
     cancelled_consignment = order.order_type == CONSIGNMENT_ORDER_TYPE and order.status == OrderStatus.CANCELLED.value
     if order.order_type == CONSIGNMENT_ORDER_TYPE:
         account = db.scalar(select(Account).where(Account.id == order.account_id).with_for_update())
@@ -66,21 +67,16 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
         if payload.amount > 0:
             if payload.pool_id is None or payload.offset_event_id is None:
                 raise Validation("有退款时必须选择资金账户和买入流水")
-            offset = next((event for event in events if event.is_posted and event.id == payload.offset_event_id and event.event_type == "BUY"), None)
+            offset = next((event for event in reversed(events) if event.is_posted and event.event_type == "BUY"), None)
             if offset is None:
                 raise Validation("取消入库必须选择本订单的买入流水")
+            if offset.id != payload.offset_event_id:
+                raise Validation("只能退回本次入库的买入款，请刷新后重试")
         account = db.scalar(select(Account).where(Account.id == order.account_id).with_for_update())
         if account is None or account.status != "WAITING":
             raise Validation("只有在库账号才能取消入库")
-        # 零退回没有退款事件，也须核对当前入库周期。重开时以最后登记的买入为准。
-        purchase = max((event for event in events if event.is_posted and event.event_type == EventType.BUY.value),
-                       key=lambda event: event.id, default=None)
-        entry_date = purchase.occurred_on if purchase else account.buy_date or order.trade_date
-        # 建单时的默认写入时间不代表历史业务日，单独登记的入库时间则必须满足。
-        if account.inventory_entry_at and account.inventory_entry_at != order.created_at.replace(microsecond=0):
-            entry_date = max(entry_date, account.inventory_entry_at.date())
-        if payload.occurred_on < entry_date:
-            raise Validation("取消入库日期不能早于本次入库日期", details={"field": "occurred_on"})
+    validate_inventory_dates(db, order, exit_on=payload.occurred_on,
+                             events=[event for event in events if event.is_posted])
     active_listings = active_listings_from_events(events)
     extra_base = {**checked_extra, "platform_unlist_scope": "SYSTEM", "platform_unlisted_at": payload.unlisted_at.isoformat(timespec="minutes")}
     system_unlist_recorded = False
@@ -124,7 +120,7 @@ def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsa
         before = {"order_status": order.status, "account_status": account.status}
         if payload.amount > 0:
             validate_payment_proof(db, form_scope, payload.proof_images)
-            _, flow = orders_post_event(db, order.id, event_type="CANCEL", amount=payload.amount,
+            _, flow = orders_post_event(db, order.id, event_type="CANCEL", inventory_refund=True, amount=payload.amount,
                 occurred_on=payload.occurred_on, actor=_actor(user), pool_id=payload.pool_id,
                 portion=payload.portion, offset_event_id=payload.offset_event_id, reason=payload.reason,
                 operator_user_ids=payload.operator_user_ids,

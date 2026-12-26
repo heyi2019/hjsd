@@ -2,7 +2,10 @@ import { expect, test, type APIRequestContext, type Locator, type Page, type Tes
 import { fundingAccount } from "../support/funding-account";
 import { orderParticipant } from "../support/order-participant";
 import { fillOrderAccount } from "../support/order-account";
-import { chooseLedgerAction } from "../support/order-ledger";
+import { importWorkbook } from "../support/import-workbook";
+import { defaultWorkspace } from "../support/default-workspace";
+import { api, workflow } from "../support/modal-workflows";
+import { chooseLedgerAction, openLedgerMenu } from "../support/order-ledger";
 import { selectParty } from "../support/party-selection";
 import { orderChecks, type Order, type Payment } from "./order-resale-checks";
 
@@ -24,7 +27,7 @@ async function openLedgerAction(page: Page, order: Order, mobile: boolean, label
   } else {
     await page.goto("/#/business/ledger?keyword=" + order.order_no);
     const row = page.locator("tr.ant-table-row").filter({ hasText: order.order_no });
-    if (label === "取消售出") await chooseLedgerAction(row, label);
+    if (label !== "分润配置") await chooseLedgerAction(row, label);
     else await row.getByRole("button", { name: label, exact: true }).click();
   }
 }
@@ -265,11 +268,16 @@ async function verifyReturnGuards(page: Page, request: APIRequestContext, info: 
   expect(await read(path + "/ledger-row")).toMatchObject({ status: "ACTIVE", account_status: "WAITING" });
 
   // 没有独立按钮的通用事件直接走真实接口，随后重新加载台账核对结果。
+  const saleBody = { event_type: "SELL", amount: "150", pool_id, operator_user_ids: [1] };
+  await post(path + "/events", { ...saleBody, occurred_on: "2026-10-31" }, 422);
   const sale = await sell(current);
+  await post(path + "/events", { event_type: "OPERATE", operation_type: "CONSIGNMENT", occurred_on: "2026-11-02",
+    form_extra: { consignment_platforms: ["千寻"] } }, 422);
   const refund = { event_type: "CANCEL", reason: "售出退款", occurred_on: "2026-11-03", pool_id,
     offset_event_id: sale.event.id };
   await post(path + "/events", { ...refund, amount: "50", finalize_sale_cancel: true });
   await post(path + "/events", { ...refund, amount: "100" });
+  await post(path + "/events", { ...saleBody, occurred_on: "2026-11-02" }, 422);
   await post(path + "/events", { event_type: "DELIVER", delivery_direction: "SELL", note: "旧售出交付",
     occurred_on: "2026-11-04" }, 422);
   expect(await read(stockPath)).toMatchObject({ total: 1, items: [{ order: { id: current.id } }] });
@@ -285,14 +293,160 @@ async function verifyReturnGuards(page: Page, request: APIRequestContext, info: 
   await expect(ledger).toContainText("分期");
 }
 
+async function verifyHistoricalRefund(page: Page, request: APIRequestContext, info: TestInfo, mobile: boolean) {
+  const base = process.env.ERP_E2E_API_BASE!;
+  const headers = { "X-Dev-User": "admin" };
+  const action = mobile ? "tap" : "click";
+  const read = async (path: string) => {
+    const res = await request.get(base + path, { headers });
+    expect(res.status(), await res.text()).toBe(200);
+    return res.json();
+  };
+  const poolId = await fundingAccount(request, base);
+  const pool = (await read("/pools")).find((item: { id: number }) => item.id === poolId);
+  const number = (await read("/sequences")).find((row: { prefix: string }) => row.prefix === "HS").next_number;
+  const operator = (await read("/auth/me")).username;
+  const buffer = importWorkbook({
+    主订单信息: [["订单号", "入库时间", "业务类型", "游戏账号/产品", "入库操作人"], [number, "2026-10-17", "回收", "历史-" + number, operator]],
+    操作明细: [
+      ["订单号", "事件号", "事件顺序", "动作", "动作时间", "金额", "金额归属", "资金账户编码", "已过账"],
+      [number, number + "-EV-BUY-01", "1", "买入", "2026-10-17", "100", "PRINCIPAL", pool.code, "是"],
+      [number, number + "-EV-SELL-01", "2", "售出", "2026-10-18", "150", "GROSS", pool.code, "是"],
+    ],
+  });
+  const uploaded = await request.post(base + "/order-imports/execute", { headers, multipart: {
+    existing: "skip", sections: "events", file: { name: number + ".xlsx", buffer,
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+  } });
+  expect(uploaded.status(), await uploaded.text()).toBe(200);
+  expect((await uploaded.json()).created).toBe(1);
+  const order: Order = (await read("/orders?keyword=" + number)).items.find((row: Order) => row.order_no === number);
+  const path = "/orders/" + order.id;
+  expect(await read(path)).toMatchObject({ status: "COMPLETED", account_id: null });
+  await openLedgerAction(page, order, mobile, "登记退款");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("账号操作摘要")).toContainText("历史-" + number);
+  await expect(dialog).not.toContainText("回库");
+  await dialog.getByLabel("取消原因").fill("历史售出部分退款");
+  const amount = dialog.getByLabel("退款金额");
+  const button = dialog.getByRole("button", { name: "确认退款" });
+  await amount.fill("0");
+  await button[action]();
+  await expect(dialog).toContainText("请输入大于 0 的退款金额");
+  await amount.fill("10");
+  await captureDialog(dialog, button, info.outputPath("unbound.png"));
+  const posted = page.waitForResponse(r => r.url().endsWith(path + "/events") && r.request().method() === "POST");
+  await button[action]();
+  const response = await posted;
+  expect(response.status(), await response.text()).toBe(201);
+  expect(response.request().postDataJSON()).toMatchObject({ event_type: "CANCEL", finalize_sale_cancel: false });
+  await expect(dialog).toBeHidden();
+  const detail = await read(path);
+  expect(detail).toMatchObject({ status: "COMPLETED", account_id: null });
+  expect(detail.events.find((event: { event_type: string }) => event.event_type === "SELL").cancellable_amount).toBe("140.00");
+  const flows = await read("/cashflows?order_id=" + order.id);
+  expect(flows.items.filter((flow: { category: string }) => flow.category === "CANCEL"))
+    .toMatchObject([{ direction: "OUT", amount: "10.00", pool_id: poolId }]);
+}
+
+async function verifyStockRole(page: Page, request: APIRequestContext, info: TestInfo) {
+  test.setTimeout(100000);
+  const { call, mobile, go, btn, click, dialog, tag, send } = workflow(page, request, info);
+  const team = await defaultWorkspace(request);
+  const pool_id = await fundingAccount(request, api);
+  const username = "stock_" + crypto.randomUUID().slice(0, 8);
+  const order: Order = await call("/orders", {
+    order_type: "HS", ...orderParticipant("HS"), trade_date: "2026-11-01",
+    account_snapshot: { game_account: username, game_password: "E2E-pass", channel_region: "测试区", game_type: "王者荣耀" },
+    initial_buy: { amount: "100", pool_id, occurred_on: "2026-11-01" },
+    form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
+  });
+  const path = "/orders/" + order.id;
+  const deliver = { event_type: "DELIVER", delivery_direction: "BUY", operator_user_ids: [1], note: "买号交付" };
+  await call(path + "/events", { ...deliver, occurred_on: "2026-11-01" });
+  await call(path + "/events", { event_type: "SELL", amount: "150", pool_id, occurred_on: "2026-11-02", operator_user_ids: [1] });
+  const purchase = await call(path + "/events", { event_type: "BUY", amount: "120", pool_id, occurred_on: "2026-11-03" });
+  const delivery = await call(path + "/events", { ...deliver, occurred_on: "2026-11-03" });
+  expect(delivery.event.operator_user_ids).toEqual([1]);
+  const buys = (await call(path)).events.filter((row: { event_type: string }) => row.event_type === "BUY");
+  expect(buys.find((row: { id: number }) => row.id !== purchase.event.id).cancellable_amount).toBe("0.00");
+
+  // 真实岗位，允许寄售和取消入库，不能建单或走普通订单退款。
+  const permissions = ["order.read", "inventory.read", "order.event.post", "inventory.cancel", "order.update"];
+  const role = await call("/roles", { name: tag + "库存操作", permissions });
+  const password = crypto.randomUUID();
+  await call("/users", { username, display_name: username, password, role: role.code,
+    owner_scope: "ALL", team_ids: [team.id], pool_ids: [pool_id] });
+  const login = await call("/auth/login", { username, password });
+  const change = await request.post(api + "/auth/change-password", { headers: { Authorization: "Bearer " + login.access_token },
+    data: { old_password: password, new_password: crypto.randomUUID() } });
+  expect(change.status(), await change.text()).toBe(200);
+  const token = (await change.json()).access_token;
+  await page.addInitScript(() => localStorage.setItem("hj.dev-user", "operator"));
+  await page.route("**/api/**", route => {
+    const headers = { ...route.request().headers() };
+    delete headers["x-dev-user"];
+    return route.continue({ headers: { ...headers, Authorization: "Bearer " + token } });
+  });
+  const me = page.waitForResponse(r => r.url().endsWith("/auth/me"));
+  await go("business/inventory");
+  const user = await (await me).json();
+  expect(user.username).toBe(username);
+  expect([...user.permissions].sort()).toEqual(permissions.sort());
+  await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(username);
+  if (mobile) {
+    await click(page.getByRole("button", { name: new RegExp(order.order_no) }).first());
+    await btn("操作", page.locator(".inventory-h5-detail"));
+  } else await btn("运营", page.locator("tr.ant-table-row").filter({ hasText: username }));
+  await click(page.getByRole("menuitem", { name: "寄售（上架）" }));
+  await expect(dialog.getByText("暂无上架记录")).toBeVisible();
+  await click(dialog.getByRole("combobox", { name: "寄售平台" }));
+  await click(page.locator(".ant-select-dropdown:visible .ant-select-item-option:not(.ant-select-item-option-disabled)").first());
+  await send("独立授权上架", "确认上架", path + "/events");
+  await expect(dialog).toBeHidden();
+  await openLedgerAction(page, order, mobile, "取消入库");
+  await dialog.getByLabel("取消原因").fill("库存退回");
+  await expect(dialog.getByLabel("退回金额")).toHaveValue(/^120(\.00)?$/);
+  await dialog.getByLabel("退回金额").fill("20");
+  // 仅有退款权限时原流水的账户不会回显，必须在授权选项中明确选择。
+  await click(dialog.getByRole("combobox", { name: /收款账户/ }));
+  const available = page.locator(".ant-select-dropdown:visible .ant-select-item-option");
+  await expect(available).toHaveCount(1);
+  await click(available.first());
+  const posted = page.waitForRequest(r => r.url().endsWith(path + "/inventory-offsale"));
+  await send("独立授权退回", "确认取消", path + "/inventory-offsale");
+  expect((await posted).postDataJSON()).toMatchObject({ offset_event_id: purchase.event.id, pool_id });
+  await expect(dialog).toBeHidden();
+  expect(await call(path + "/ledger-row")).toMatchObject({ status: "CANCELLED", account_status: "VOID" });
+  expect((await call("/cashflows?order_id=" + order.id)).items.filter((row: { category: string }) => row.category === "CANCEL"))
+    .toMatchObject([{ direction: "IN", amount: "20.00" }]);
+  if (mobile) {
+    await go("business/ledger/" + order.id);
+    await btn("操作", page.locator(".orders-ledger-h5-detail"));
+  } else {
+    await go("business/ledger?keyword=" + order.order_no);
+    await openLedgerMenu(page.locator("tr.ant-table-row").filter({ hasText: order.order_no }));
+  }
+  await expect(page.getByRole("menuitem", { name: "编辑", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /运营|寄售（上架）|作图|描述/ })).toHaveCount(0);
+}
+
 test.describe("PC 订单闭环", () => {
   test.use({ viewport: { width: 1440, height: 900 }, actionTimeout: 15000 });
+  test("PC 重新入库后独立授权寄售、退回与已出库菜单", async ({ page, request }, info) =>
+    verifyStockRole(page, request, info));
+  test("PC 历史订单导入后登记退款，拦截零元并核对资金与余额", async ({ page, request }, info) =>
+    verifyHistoricalRefund(page, request, info, false));
   test("PC 复购回库与跨月零退回拦截后核对补退、交付和分期再售", async ({ page, request }, info) =>
     verifyReturnGuards(page, request, info, false));
   test("PC 提号售出重试后部分退款回库再售并核对分润", async ({ page, request }, info) => verify({ page, request }, info, "TH", false));
 });
 test.describe("H5 订单闭环", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, actionTimeout: 15000 });
+  test("H5 重新入库后独立授权寄售、退回与已出库菜单", async ({ page, request }, info) =>
+    verifyStockRole(page, request, info));
+  test("H5 历史订单导入后登记退款，拦截零元并核对资金与余额", async ({ page, request }, info) =>
+    verifyHistoricalRefund(page, request, info, true));
   test("H5 复购回库与跨月零退回拦截后核对补退、交付和分期再售", async ({ page, request }, info) =>
     verifyReturnGuards(page, request, info, true));
   test("H5 代挂零退款回库再售后保存佣金分润", async ({ page, request }, info) => verify({ page, request }, info, "DG", true));

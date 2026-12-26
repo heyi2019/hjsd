@@ -96,10 +96,13 @@ def _load_event_edit_context(
 
 def _assert_event_fields_editable(
     db: Session, ctx: _EventEditContext, event: OrderEvent,
-    item: ExecutionEditItem, order_id: int,
+    item: ExecutionEditItem, order_id: int, account: Account,
 ) -> list[OrderEvent]:
     """校验禁改字段、上架平台与操作人，并返回关联下架记录。"""
     original_extra = event.form_extra or {}
+    if (event.event_type == "DELIVER" and item.form_extra is not None
+            and item.form_extra.get("delivery_direction") != original_extra.get("delivery_direction")):
+        raise Validation("交付方向不能通过编辑执行记录修改或清空")
     if (event.event_type == "SELL" and item.form_extra is not None and "sale_mode" in item.form_extra
             and item.form_extra["sale_mode"] != original_extra.get("sale_mode")):
         raise Validation("售出方式不能通过编辑执行记录修改")
@@ -144,6 +147,10 @@ def _assert_event_fields_editable(
             if ctx.unlisting_snapshot is None:
                 ctx.unlisting_snapshot = _linked_unlistings(db, order_id)
             linked = ctx.unlisting_snapshot.get(str(event.id), [])
+            # 已关联下架的历史行可联动更正。未下架的行更换或追加平台会产生新上架。
+            if (not linked and account.status != "WAITING" and isinstance(new_platforms, list)
+                    and any(isinstance(value, str) and value.strip() not in previous for value in new_platforms)):
+                raise Validation("账号已出库，不能登记寄售上架")
             if linked and (len(old_platforms) != 1 or len(new_platforms) != 1):
                 raise Validation("已有下架记录的多平台上架不能直接修改平台，请先核对历史记录")
             if linked and any(item.id in ctx.requested_event_ids for item in linked):
@@ -242,7 +249,7 @@ def validate_event_edits(
             continue
         if Decimal(str(event.amount)) != item.expected_amount:
             raise Conflict("执行记录已被修改，请刷新后重试")
-        linked = _assert_event_fields_editable(db, ctx, event, item, order_id)
+        linked = _assert_event_fields_editable(db, ctx, event, item, order_id, account)
         flows = db.scalars(select(Cashflow).where(
             Cashflow.source_type == CashflowSourceType.ORDER_EVENT.value,
             Cashflow.source_id == event.event_no,

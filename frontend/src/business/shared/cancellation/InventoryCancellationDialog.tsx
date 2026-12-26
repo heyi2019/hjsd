@@ -101,7 +101,9 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   const showPool = !props.allowZeroRefund || Number(refundAmount) > 0;
   const mobile = useH5Viewport();
   const desktopRefund = !mobile && (props.inventoryRefundDesign || Boolean(props.saleRefundLabel));
-  const refundHint = props.saleRefundLabel
+  const refundHint = props.saleRefundLabel && !props.allowZeroRefund
+    ? "退款将从所选账户支出，不变更库存。"
+    : props.saleRefundLabel
     ? showPool ? "确认后，账号将回到库存，退款将从所选账户支出。" : "确认后，账号将回到库存。"
     : "取消后账号退出库存，原有资金收支仍计入利润。系统将同步关闭仍在上架的平台记录。";
   const customFieldCount = countCustomFields(fieldConfig.config);

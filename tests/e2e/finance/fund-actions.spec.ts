@@ -106,6 +106,15 @@ async function reconciliation(page: Page, request: APIRequestContext, info: Test
     const flows = await get("/cashflows?pool_id=" + pool.id);
     expect(flows.items).toHaveLength(1);
     await audit(entry.id, "RECONCILIATION_CREATE", "RECONCILIATION_RESOLVE", "CALIBRATION_CORRECT");
+    const trend = (await tab(page, "总览")).locator(".daily-funds-trend-card");
+    await trend.getByText("可用余额", { exact: true }).click();
+    await trend.getByRole("combobox", { name: "余额趋势账户" }).click();
+    await page.getByRole("option", { name, exact: true }).click();
+    await expect(trend).toContainText("期末余额 59.00 元");
+    await trend.getByRole("combobox", { name: "查看余额明细日期" }).click();
+    await page.getByRole("option", { name: entry.reconciled_on + " · 余额校准", exact: true }).click();
+    await expect(dialog).toContainText(name);
+    await expect(dialog).toContainText("59.00");
   }
 }
 

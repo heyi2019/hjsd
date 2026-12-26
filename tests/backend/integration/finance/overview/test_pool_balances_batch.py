@@ -54,6 +54,85 @@ def test_period_calibrations_share_one_cashflow_scan(seeded_db):
     assert scans == 1
 
 
+def test_balance_trend_batches_calibrations_and_matches_daily_balances(seeded_db, monkeypatch):
+    """多日实盘共用本期流水，最新更正、同日补录和零实盘逐日与账户余额一致。"""
+    from dataclasses import replace
+    from app.core.security import DEV_USERS
+    from app.domain.trade_models.cashflow import CalibrationCorrection
+    from app.finance.overview import balance_trend
+
+    class FixedDate(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 11, 20)
+
+    monkeypatch.setattr(balance_trend, "date", FixedDate)
+    user = replace(DEV_USERS["viewer"], pool_ids=frozenset({1}))
+
+    def flow(day, direction, amount, **fields):
+        entry = Cashflow(flow_no=f"trend-{day}-{amount}", pool_id=1, occurred_on=date(2026, 11, day),
+                         direction=direction, amount=Decimal(amount), created_by="pytest", updated_by="pytest", **fields)
+        seeded_db.add(entry)
+        seeded_db.flush()
+        return entry.id
+
+    def calibrate(day, amount, ids=None, pool=1):
+        entry = Reconciliation(
+            pool_id=pool, reconciled_on=date(2026, 11, day), account_label=f"实盘{amount}",
+            statement_balance=amount, system_balance=0, difference=amount, calibration_flow_ids=ids,
+            adjust_balance=True, status="RESOLVED", created_by="pytest", updated_by="pytest",
+        )
+        seeded_db.add(entry)
+        seeded_db.flush()
+        return entry.id
+
+    flow(15, "IN", "40")
+    calibrate(15, 100)
+    flow(16, "IN", "10")
+    covered = flow(17, "OUT", "5")
+    flow(17, "IN", "7", source_type="TRANSFER", source_id="1", entry_source="TRANSFER_REPAIR_COUNTED")
+    flow(17, "OUT", "3")
+    flow(19, "IN", "12")
+    flow(20, "OUT", "1.01")
+    flow(20, "OUT", "9", accounting_attribute="DEPOSIT", category="DEPOSIT_LOSS")
+    with count_selects(seeded_db) as before:
+        uncalibrated = balance_trend.balance_trend(seeded_db, user=user)["days"]
+    assert uncalibrated[-1]["balance"] == Decimal("119.99")
+
+    calibrate(17, 300)
+    latest = calibrate(17, 110, [covered])
+    for amount in (130, 120):
+        seeded_db.add(CalibrationCorrection(reconciliation_id=latest, statement_balance=amount,
+                                            reason="更正", created_by="pytest", updated_by="pytest"))
+    calibrate(18, 0, [])
+    calibrate(19, 80)
+    calibrate(19, 500, pool=2)
+    with count_selects(seeded_db) as after:
+        days = balance_trend.balance_trend(seeded_db, user=user)["days"]
+    assert [day["balance"] for day in days] == [110, 117, 0, 80, Decimal("78.99")]
+    for day in days:
+        row = seeded_db.execute(account_totals_query([1], as_of=day["day"])).one()
+        assert day["accounts"] == [{
+            "pool_id": 1, "balance": row.income - row.expense + row.adjustment,
+            "adjustment": row.adjustment, "calibrated": day["day"].day in {17, 18, 19},
+        }]
+    assert after.total() == before.total() <= 3
+
+
+def test_balance_trend_skips_cashflows_without_visible_pools(seeded_db):
+    """无账户授权时只读业务周期，保留逐日零余额且不查询流水和校准。"""
+    from app.core.security import DEV_USERS
+    from app.finance.overview.balance_trend import balance_trend
+    from app.shared.business_period import business_period, period_start_day
+
+    start, _ = business_period(date.today(), period_start_day(seeded_db))
+    with count_selects(seeded_db) as queries:
+        days = balance_trend(seeded_db, user=DEV_USERS["viewer"])["days"]
+    assert days[0]["day"] == start and days[-1]["day"] == date.today()
+    assert all(day["accounts"] == [] and day["balance"] == Decimal("0.00") for day in days)
+    assert queries.total() == 1
+
+
 def test_balance_summary_reads_accounts_and_amounts_once(seeded_db):
     """一次查询返回有流水和零余额账户，按账户编号排序。"""
     ids = list(seeded_db.scalars(select(Pool.id).order_by(Pool.id)))

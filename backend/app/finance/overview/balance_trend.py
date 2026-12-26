@@ -1,60 +1,72 @@
 """系统业务期间内的可见账户日末余额。"""
-from collections import defaultdict
 from datetime import date, timedelta
-from decimal import Decimal
 
-from sqlalchemy import case, func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.orm import Session
 
-from app.core.money import to_money
+from app.core.money import ZERO, to_money
 from app.core.security import CurrentUser
-from app.domain.enums import Direction, ReconciliationStatus
-from app.domain.trade_models.cashflow import Cashflow, Reconciliation
-from app.finance.overview.balances import account_totals_query
+from app.domain.enums import Direction
+from app.domain.trade_models.cashflow import Cashflow
+from app.finance.overview.balances import account_totals_query, covered_by_count, latest_calibration_query
 from app.shared.business_period import business_period, period_start_day
 from app.shared.orders.order_amounts import business_cashflow_filter
 from app.shared.scope import visible_pool_ids
+
+
+def _daily_changes(pool_ids, start: date, cutoff: date):
+    """两侧先按可见账户过滤，保留只有流水或只有实盘的日期。"""
+    flows = select(
+        Cashflow.pool_id, Cashflow.occurred_on, Cashflow.id, Cashflow.source_type, Cashflow.entry_source,
+        case((Cashflow.direction == Direction.IN.value, Cashflow.amount), else_=-Cashflow.amount).label("net"),
+    ).where(
+        Cashflow.pool_id.in_(pool_ids), Cashflow.occurred_on.between(start, cutoff),
+        Cashflow.deleted_at.is_(None), business_cashflow_filter(),
+    ).subquery()
+    counts = latest_calibration_query(pool_ids, cutoff, daily_since=start).subquery()
+    flow, count = flows.c, counts.c
+    day = func.coalesce(flow.occurred_on, count.reconciled_on)
+    pool = func.coalesce(flow.pool_id, count.pool_id)
+    covered = covered_by_count(count.reconciled_on, count.calibration_flow_ids, flow=flow)
+    return select(
+        day.label("day"), pool.label("pool_id"), count.statement_balance,
+        func.coalesce(func.sum(flow.net), 0).label("net"),
+        func.coalesce(func.sum(flow.net).filter(covered), 0).label("covered"),
+    ).select_from(flows.join(counts, and_(
+        flow.pool_id == count.pool_id, flow.occurred_on == count.reconciled_on,
+    ), full=True)).group_by(day, pool, count.statement_balance)
 
 
 def balance_trend(session: Session, *, user: CurrentUser) -> dict:
     cutoff = date.today()
     start, _ = business_period(cutoff, period_start_day(session))
     visible = visible_pool_ids(user)
-    opening = session.execute(account_totals_query(visible, as_of=start - timedelta(days=1))).all()
+    opening = [] if visible == [] else session.execute(
+        account_totals_query(visible, as_of=start - timedelta(days=1))
+    ).all()
     running = {row.pool_id: row.income - row.expense for row in opening}
     adjustments = {row.pool_id: row.adjustment for row in opening}
-    signed = case((Cashflow.direction == Direction.IN.value, Cashflow.amount), else_=-Cashflow.amount)
-    movements = defaultdict(list)
-    for day, pool, amount in session.execute(
-        select(Cashflow.occurred_on, Cashflow.pool_id, func.sum(signed))
-        .where(Cashflow.pool_id.in_(running), Cashflow.occurred_on.between(start, cutoff),
-               Cashflow.deleted_at.is_(None), business_cashflow_filter())
-        .group_by(Cashflow.occurred_on, Cashflow.pool_id)
-    ):
-        movements[day].append((pool, amount))
-    calibrations = defaultdict(set)
-    for day, pool in session.execute(
-        select(Reconciliation.reconciled_on, Reconciliation.pool_id).distinct()
-        .where(Reconciliation.pool_id.in_(running), Reconciliation.reconciled_on.between(start, cutoff),
-               Reconciliation.adjust_balance.is_(True), Reconciliation.status == ReconciliationStatus.RESOLVED.value)
-    ):
-        calibrations[day].add(pool)
+    pools = sorted(running)
+    changes = {}
+    if pools:
+        changes = {(row.day, row.pool_id): row for row in session.execute(_daily_changes(pools, start, cutoff))}
 
     days = []
     for offset in range((cutoff - start).days + 1):
         day = start + timedelta(days=offset)
-        for pool, amount in movements.get(day, ()):
-            running[pool] += amount
-        calibrated = calibrations.get(day, set())
-        # 仅在有实盘的日期重算校准，沿用同日流水覆盖及历史更正口径。
-        if calibrated:
-            for row in session.execute(account_totals_query(sorted(calibrated), as_of=day)):
-                adjustments[row.pool_id] = row.adjustment
-        accounts = [
-            {"pool_id": pool, "balance": to_money(net + adjustments[pool]),
-             "adjustment": to_money(adjustments[pool]), "calibrated": pool in calibrated}
-            for pool, net in sorted(running.items())
-        ]
+        accounts = []
+        for pool in pools:
+            change = changes.get((day, pool))
+            calibrated = change is not None and change.statement_balance is not None
+            if calibrated:
+                # 实盘覆盖此前全部净流水和当天已纳入的部分，替换旧校准额，保留实盘后收支。
+                adjustments[pool] = change.statement_balance - running[pool] - change.covered
+            if change is not None:
+                running[pool] += change.net
+            accounts.append({
+                "pool_id": pool, "balance": to_money(running[pool] + adjustments[pool]),
+                "adjustment": to_money(adjustments[pool]), "calibrated": calibrated,
+            })
         days.append({"day": day, "accounts": accounts,
-                     "balance": to_money(sum((row["balance"] for row in accounts), Decimal("0")))})
+                     "balance": to_money(sum((row["balance"] for row in accounts), ZERO))})
     return {"days": days}

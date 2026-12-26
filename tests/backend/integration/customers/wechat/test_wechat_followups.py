@@ -620,3 +620,43 @@ def test_customer_history_counts_visible_sources_once_and_recovers_empty_pages(f
         assert len(statements) == 1
     finally:
         event.remove(engine, 'before_cursor_execute', track)
+
+
+def test_conversation_followup_page_reuses_latest_without_inheriting_merged_status(followup_context, merge_payload):
+    client, db, headers, cid, source, target, _ = followup_context
+    path = f'/api/wechat/conversations/{cid}/followups'
+
+    def history(offset=0, limit=1):
+        return client.get(path, headers=headers, params={
+            'customer_id': target, 'offset': offset, 'limit': limit,
+        }).json()
+
+    own = post_followup(client, headers, cid, 'own', customer_id=target, expected_latest_id=None,
+                        change_status=False, note='目标记录').json()
+    reads = []
+
+    def track(_conn, _cursor, statement, *_args):
+        if 'FROM wechat_followups' in statement:
+            reads.append(statement)
+
+    engine = db.get_bind().engine
+    event.listen(engine, 'before_cursor_execute', track)
+    try:
+        first = history()
+        assert first['total'] == 1 and first['latest_id'] == own['id']
+        assert len(reads) == 1
+    finally:
+        event.remove(engine, 'before_cursor_execute', track)
+
+    code = add_status(client, headers, '来源待联系')
+    latest = None
+    for key in ('older', 'newer'):
+        latest = post_followup(client, headers, cid, key, customer_id=source, expected_latest_id=latest,
+                               change_status=True, status_code=code, note=key).json()['id']
+    merged = client.post(f'/api/customers/{source}/merge', headers=headers, json=merge_payload(source, target, '重复'))
+    assert merged.status_code == 200, merged.text
+    for offset, limit, expected in [(0, 1, ['newer']), (0, 3, ['newer', 'older', '目标记录']),
+                                    (1, 1, ['older']), (4, 1, [])]:
+        page = history(offset, limit)
+        assert page['total'] == 3 and [row['note'] for row in page['items']] == expected
+        assert page['latest_id'] == own['id'] and page['current_status_code'] is None

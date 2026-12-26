@@ -1,7 +1,7 @@
 from app.customers.wechat.response_schemas import FollowupCreated, FollowupList
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -18,8 +18,8 @@ from app.settings.auth.session import require_permissions
 from app.shared.audit import record_audit
 from app.shared.options.fixed_option_codes import WECHAT_FOLLOWUP_RESERVED_CODES, WECHAT_FOLLOWUP_STATUS_CODE
 from app.shared.idempotency import reserve_idempotency
-from app.customers.shared.merged_sources import visible_merged_customers, mark_merged_sources
-from .followup_queries import wechat_output
+from app.customers.shared.merged_sources import mark_merged_sources
+from .followup_queries import conversation_followup_page, latest_followup, wechat_output
 
 router = APIRouter(tags=['微信人工跟进'])
 
@@ -64,11 +64,6 @@ def _customer_access(db: Session, customer_id: int, user: CurrentUser) -> Custom
     return get_customer(db, customer_id, user)
 
 
-def _latest(db: Session, conversation_id: int, customer_id: int | None) -> WechatFollowup | None:
-    return db.scalar(select(WechatFollowup).where(WechatFollowup.conversation_id == conversation_id,
-        WechatFollowup.customer_id == customer_id).order_by(WechatFollowup.id.desc()).limit(1))
-
-
 def _status_options(db: Session, *, lock: bool = False) -> list[dict]:
     stmt = select(OptionSet).where(OptionSet.code == WECHAT_FOLLOWUP_STATUS_CODE)
     if lock:
@@ -85,14 +80,7 @@ def list_followups(conversation_id: int, customer_id: int | None = Query(default
     disabled = False
     if customer_id is not None:
         disabled = _customer_access(db, customer_id, user).status != CustomerStatus.ACTIVE.value
-        customer_ids = visible_merged_customers(db, customer_id, user)
-        target = WechatFollowup.customer_id.in_(customer_ids)
-    else:
-        target = WechatFollowup.customer_id.is_(None)
-    filters = [WechatFollowup.conversation_id == conversation_id, target]
-    total = db.scalar(select(func.count()).select_from(WechatFollowup).where(*filters)) or 0
-    rows = db.scalars(select(WechatFollowup).where(*filters).order_by(WechatFollowup.id.desc()).limit(limit).offset(offset)).all()
-    latest = _latest(db, conversation_id, customer_id)
+    rows, total, latest = conversation_followup_page(db, conversation_id, customer_id, user, offset, limit)
     label = None
     if latest and latest.status_code:
         label = next((item.get('label') for item in _status_options(db) if item.get('value') == latest.status_code), latest.status_label_snapshot)
@@ -126,7 +114,7 @@ def create_followup(conversation_id: int, payload: FollowupInput, db: Session = 
         WechatConversationCustomer.conversation_id == conversation_id,
         WechatConversationCustomer.customer_id == payload.customer_id)):
         raise Validation('客户尚未关联此会话')
-    latest = _latest(db, conversation_id, payload.customer_id)
+    latest = latest_followup(db, conversation_id, payload.customer_id)
     if (latest.id if latest else None) != payload.expected_latest_id:
         raise Conflict('跟进记录已变化，请刷新后重试')
     previous_code = latest.status_code if latest else None

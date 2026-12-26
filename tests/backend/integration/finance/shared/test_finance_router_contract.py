@@ -114,7 +114,7 @@ def test_router_create_reconciliation_pool_not_visible(seeded_db):
             payload=ReconciliationCreate(
                 pool_id=1,
                 reconciled_on=TODAY,
-                statement_balance=Decimal("0"),
+                statement_balance=Decimal("0"), expected_system_balance=Decimal("0"),
             ),
             db=seeded_db,
             user=_restricted_user(),
@@ -288,7 +288,9 @@ def test_router_update_cashflow_endpoint(seeded_db):
 def test_router_delete_cashflow_endpoint(seeded_client, seeded_db, headers, viewer_headers):
     flow = _studio_flow(seeded_db, direction="IN", category="货款")
     path = f"/api/cashflows/{flow.id}"
-    body = {"expected": {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "IN", "amount": "20"}}
+    from app.finance.write_revisions import studio_revision
+    body = {"expected_revision": studio_revision(flow),
+            "expected": {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "IN", "amount": "20"}}
     assert seeded_client.request("DELETE", path, headers=viewer_headers, json=body).status_code == 403
     assert seeded_client.request("DELETE", path, headers=headers, json=body).status_code == 204
     assert seeded_client.request("DELETE", path, headers=headers, json=body).status_code == 404
@@ -350,7 +352,7 @@ def test_resolve_reconciliation_with_form_extra(seeded_db):
     item = create_reconciliation(
         payload=ReconciliationCreate(
             pool_id=1, reconciled_on=TODAY,
-            statement_balance=Decimal("100"),
+            statement_balance=Decimal("100"), expected_system_balance=Decimal("0"),
             reason="对账差异待核销", operator_user_ids=[1],
         ),
         db=seeded_db, user=_all_scope_user(),

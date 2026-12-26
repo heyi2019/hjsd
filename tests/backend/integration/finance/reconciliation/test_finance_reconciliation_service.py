@@ -216,7 +216,7 @@ def test_reconciliation_scope_hides_list_and_detail(seeded_db):
 def test_create_reconciliation_rejects_retired_account_label_and_duplicate_date(seeded_client, seeded_db, headers):
     """旧请求字段不再接受；名称快照仍来自选中的资金账户。"""
     pool = _seed_recon(seeded_db)
-    payload = {"pool_id": pool.id, "reconciled_on": "2026-10-17", "statement_balance": "70"}
+    payload = {"pool_id": pool.id, "reconciled_on": "2026-10-17", "statement_balance": "70", "expected_system_balance": "70"}
     invalid = seeded_client.post("/api/reconciliations", headers=headers, json={**payload, "account_label": "旧名称"})
     assert invalid.status_code == 422, invalid.text
     created = seeded_client.post("/api/reconciliations", headers=headers, json=payload)
@@ -302,7 +302,7 @@ def test_balance_snapshot_excludes_deposit_loss(seeded_db, seeded_client, header
     ).order_by(Cashflow.id)).all()
     assert len(cash_ids) == 4
 
-    data = {"pool_id": pool.id, "reconciled_on": day.isoformat(), "statement_balance": "900", "reason": "银行未达"}
+    data = {"pool_id": pool.id, "reconciled_on": day.isoformat(), "statement_balance": "900", "expected_system_balance": "910", "reason": "银行未达"}
     audit_query = select(AuditLog).where(AuditLog.action == "RECONCILIATION_CREATE")
     response = seeded_client.post("/api/reconciliations", headers=headers, json={
         **data, "unmatched_flow_ids": [*cash_ids, loss.id],

@@ -13,7 +13,7 @@ class ReconciliationCreate(RequestModel):
     reconciled_on: date
     statement_balance: Decimal = Field(max_digits=18, decimal_places=2)
     adjust_balance: bool = Field(default=False, strict=True)
-    expected_system_balance: Decimal | None = Field(default=None, max_digits=18, decimal_places=2)
+    expected_system_balance: Decimal = Field(max_digits=18, decimal_places=2)
     operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
     unmatched_flow_ids: list[DatabaseId] = Field(default_factory=list)
     reason: str | None = None

@@ -151,7 +151,7 @@ describe("资金流水详情操作", () => {
     expect(cashflowsApi.remove).not.toHaveBeenCalled();
     await ui.click(await screen.findByRole("button", { name: "确认删除" }));
     await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
-    expect(cashflowsApi.remove).toHaveBeenCalledWith(1, { expected: {
+    expect(cashflowsApi.remove).toHaveBeenCalledWith(1, { expected_revision: "r1", expected: {
       pool_id: 1, occurred_on: "2026-10-17", direction: "IN", amount: "500.00",
     } });
   });

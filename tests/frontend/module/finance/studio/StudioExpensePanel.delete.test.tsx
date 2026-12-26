@@ -19,6 +19,7 @@ import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 let ui: ReturnType<typeof userEvent.setup>;
 
 vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/attachments.api", () => ({ attachmentsApi: { proofs: async () => [] } }));
 vi.mock("@/shared/api/studioExpenses.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
@@ -51,7 +52,7 @@ function TestStudioExpensePanel() {
 
 const expenseFlows = [
   {
-    id: 51, flow_no: "CF-001", pool_id: 1, occurred_on: "2026-10-20", category: "房租", direction: "OUT", amount: "3000.00", source: "OTHER", source_type: "MANUAL", is_reversed: false, status: "APPROVED",
+    id: 51, flow_no: "CF-001", revision: "rent-v1", note: "十月租金", pool_id: 1, occurred_on: "2026-10-20", category: "房租", direction: "OUT", amount: "3000.00", source: "OTHER", source_type: "MANUAL", is_reversed: false, status: "APPROVED",
     accounting_attribute: "OPERATING_EXPENSE",
   },
   {
@@ -107,6 +108,8 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(modal).toHaveTextContent("3,000.00");
     expect(modal).toHaveTextContent("经营主池");
     expect(modal).toHaveTextContent("2026-10-20");
+    expect(modal).toHaveTextContent("房租");
+    expect(modal).toHaveTextContent("十月租金");
     await ui.click(within(modal).getByRole("button", { name: "取消" }));
     expect(cashflowsApi.remove).not.toHaveBeenCalled();
     expect(row).toBeVisible();
@@ -115,7 +118,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     modal = await screen.findByRole("dialog", { name: "删除工作室收支" });
     const confirm = within(modal).getByRole("button", { name: "确认删除" });
     await ui.dblClick(confirm);
-    expect(cashflowsApi.remove).toHaveBeenCalledExactlyOnceWith(51, { expected: { pool_id: 1, occurred_on: "2026-10-20", direction: "OUT", amount: "3000.00" } });
+    expect(cashflowsApi.remove).toHaveBeenCalledExactlyOnceWith(51, { expected_revision: "rent-v1", expected: { pool_id: 1, occurred_on: "2026-10-20", direction: "OUT", amount: "3000.00" } });
     await ui.keyboard("{Escape}");
     expect(modal).toBeVisible();
     const callsBeforeRefresh = summary.mock.calls.length;
@@ -124,6 +127,18 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(summary).toHaveBeenCalledTimes(callsBeforeRefresh + 1);
     expect(summary).toHaveBeenLastCalledWith(expect.objectContaining({ category: "房租" }));
     expect(screen.queryByRole("cell", { name: "CF-001" })).toBeNull();
+  });
+
+  it("删除确认沿用明细中的科目名称", async () => {
+    const income = { ...expenseFlows[0], direction: "IN", accounting_attribute: "SELF_REVENUE", category: "studio_income_item_01" };
+    vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([income] as never));
+    renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
+    await within(row).findByText("货款");
+    await ui.click(within(row).getByRole("button", { name: "删除" }));
+    const modal = await screen.findByRole("dialog", { name: "删除工作室收支" });
+    expect(modal).toHaveTextContent("货款");
+    expect(modal).not.toHaveTextContent("studio_income_item_01");
   });
 
   it("确认删除后卸载工作室页面，旧流水完成时不向新页面提示成功", async () => {
@@ -157,7 +172,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(row).toBeInTheDocument();
     await ui.click(confirm);
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "删除工作室收支" })).toBeNull());
-    expect(cashflowsApi.remove).toHaveBeenLastCalledWith(51, { expected: { pool_id: 1, occurred_on: "2026-10-20", direction: "OUT", amount: "3000.00" } });
+    expect(cashflowsApi.remove).toHaveBeenLastCalledWith(51, { expected_revision: "rent-v1", expected: { pool_id: 1, occurred_on: "2026-10-20", direction: "OUT", amount: "3000.00" } });
   });
 
   it.each([

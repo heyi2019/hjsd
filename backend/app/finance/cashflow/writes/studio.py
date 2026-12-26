@@ -221,10 +221,12 @@ def delete_cashflow(
     cashflow_id: int,
     *,
     expected: StudioCashflowDeleteExpected,
+    expected_revision: str | None = None,
     actor: str,
     user: CurrentUser | None = None,
 ) -> None:
     flow = _assert_editable_studio_cashflow(session, cashflow_id, user, action="删除")
+    check_revision(expected_revision, studio_revision(flow), "工作室收支")
     if (
         flow.pool_id != expected.pool_id
         or flow.occurred_on != expected.occurred_on

@@ -34,7 +34,7 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
   const existingReconciliation = (poolId?: number, date?: string) =>
     reconciliations.find(row => row.pool_id === poolId && row.reconciled_on === date);
 
-  const submitReconciliation = async (values: Record<string, unknown>, onReasonError: () => void) => {
+  const submitReconciliation = async (values: Record<string, unknown>, onReasonError: (balanceChanged: boolean) => void) => {
     const poolId = Number(values.pool_id);
     const reconciledOn = values.reconciled_on as string;
     if (existingReconciliation(poolId, reconciledOn)) return;
@@ -46,9 +46,8 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
         pool_id: poolId,
         reconciled_on: reconciledOn,
         statement_balance: values.statement_balance as string,
-        ...(values.adjust_balance === true ? {
-          adjust_balance: true, expected_system_balance: values.expected_system_balance,
-        } : {}),
+        expected_system_balance: values.expected_system_balance,
+        ...(values.adjust_balance === true ? { adjust_balance: true } : {}),
         reason: values.reason as string,
         note: values.note as string,
         ...(Object.keys(formExtra).length ? { form_extra: formExtra } : {}),
@@ -56,7 +55,10 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
         ...proofImagesPayload(values),
       }).catch((error: unknown) => {
         const { code, details } = normalizeError(error);
-        if (submitReconciliationSession.isCurrent(token) && code === "VALIDATION_ERROR" && (details?.field === "reason" || details?.field === "expected_system_balance")) onReasonError();
+        if (submitReconciliationSession.isCurrent(token) && code === "VALIDATION_ERROR"
+            && (details?.field === "reason" || details?.field === "expected_system_balance")) {
+          onReasonError(details.field === "expected_system_balance");
+        }
         throw error;
       });
       if (!submitReconciliationSession.isCurrent(token)) return;

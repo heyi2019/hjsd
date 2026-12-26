@@ -200,7 +200,9 @@ with Session(create_engine(url)) as db:
   await call(settlement + "/items", { project_id: deduction.id, amount: "10" });
   const existing = await call("/cashflows", { ledger_type: "STUDIO", direction: "IN", pool_id: pool, occurred_on: day,
     amount: "48", category: "OPERATING", operator_user_ids: [seed.id] });
+  const preview = await call("/reconciliations/preview?pool_id=" + pool + "&reconciled_on=" + day);
   const pending = await call("/reconciliations", { pool_id: pool, reconciled_on: day, statement_balance: "399",
+    expected_system_balance: preview.system_balance,
     reason: tag, operator_user_ids: [seed.id] });
   return { ...seed, workspaceName: workspace.name as string, settlement, th, sale, stock, contract, orderType, rule, primary, existing, pending, employee, period, deposits, pool, day, mobile, tag, role, order: order.id as number, customer, party,
     start: (await call("/profit-allocation/start-date")).start_date,

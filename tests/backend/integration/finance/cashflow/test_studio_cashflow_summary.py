@@ -426,7 +426,7 @@ def test_studio_deletion_removes_amount_from_original_period(seeded_client, seed
 def test_deleted_studio_income_preserves_existing_reconciliation(seeded_client, seeded_db, headers):
     income = _flow(seeded_db, direction="IN", attribute="SELF_REVENUE", amount="90")
     data = {"pool_id": income.pool_id, "reconciled_on": TODAY.isoformat(), "statement_balance": "90",
-            "unmatched_flow_ids": [income.id]}
+            "expected_system_balance": "90", "unmatched_flow_ids": [income.id]}
     original = seeded_client.post("/api/reconciliations", headers=headers, json=data)
     assert original.status_code == 201, original.text
     income.deleted_at = datetime(2026, 11, 1)
@@ -456,7 +456,7 @@ def test_replaying_creation_of_deleted_studio_flow_does_not_return_a_live_entry(
     assert created.status_code == 201, created.text
     confirmation = {key: data[key] for key in ("pool_id", "occurred_on", "direction", "amount")}
     removed = seeded_client.request("DELETE", f"/api/cashflows/{created.json()['id']}",
-                                    headers=headers, json={"expected": confirmation})
+                                    headers=headers, json={"expected": confirmation, "expected_revision": created.json()["revision"]})
     assert removed.status_code == 204, removed.text
     replay = seeded_client.post("/api/cashflows", headers=request_headers, json=data)
     assert replay.status_code == 404, replay.text

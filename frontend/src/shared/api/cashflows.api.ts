@@ -5,7 +5,7 @@ import type { Cashflow } from "./types/finance";
 export const cashflowsApi = {
   create: (data: Record<string, unknown>, key: string) => postWithConfirmation<Cashflow>("/cashflows", data, key),
   update: (id: number, data: Record<string, unknown>) => api.put<Cashflow>(`/cashflows/${id}`, data).then(r => r.data),
-  remove: (id: number, data: { expected: Pick<Cashflow, "pool_id" | "occurred_on" | "direction" | "amount"> }) =>
+  remove: (id: number, data: { expected_revision: string; expected: Pick<Cashflow, "pool_id" | "occurred_on" | "direction" | "amount"> }) =>
     api.delete<void>(`/cashflows/${id}`, { data }).then(() => undefined),
   list: (params?: {
     flow_no?: string;

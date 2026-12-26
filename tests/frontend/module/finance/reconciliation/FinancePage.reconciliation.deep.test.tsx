@@ -247,6 +247,7 @@ describe("FinancePage：资金对账深覆盖", () => {
     await pickSelect(modal, 0, /经营主池/);
     await ui.type(within(modal).getByLabelText("账面余额"), "25");
     expect(await within(modal).findByText("系统余额加载失败")).toBeVisible();
+    expect(within(modal).getByRole("button", { name: /提交对账/ })).toBeDisabled();
     expect(within(modal).queryByText("无效余额")).not.toBeInTheDocument();
     expect(modal.querySelector(".reconciliation-modal__difference strong")).toHaveTextContent("—");
     vi.mocked(reconciliationsApi.preview).mockResolvedValue({ system_balance: "20.00" });
@@ -283,6 +284,37 @@ describe("FinancePage：资金对账深覆盖", () => {
     expect(within(modal).queryByText("存在差异时必须填写差异原因")).toBeNull();
   });
 
+  it("普通对账差异反向时清空旧原因并使用最新预览重新确认", async () => {
+    vi.mocked(reconciliationsApi.preview)
+      .mockResolvedValueOnce({ system_balance: "100.00" })
+      .mockResolvedValueOnce({ system_balance: "80.00" });
+    const create = vi.mocked(reconciliationsApi.create).mockRejectedValueOnce({
+      isAxiosError: true, response: { status: 422, data: {
+        code: "VALIDATION_ERROR", message: "系统余额已变化", details: { field: "expected_system_balance" },
+      } },
+    }).mockResolvedValueOnce({ auto_matched: false } as never);
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "对账" }));
+    await ui.click(await screen.findByRole("button", { name: /新增对账/ }));
+    const modal = modalContent();
+    await pickSelect(modal, 0, /经营主池/);
+    const form = within(modal);
+    await ui.type(form.getByLabelText("账面余额"), "90");
+    expect(await form.findByText("-10.00")).toBeVisible();
+    await ui.type(form.getByLabelText("差异原因"), "实盘少10元");
+    await ui.click(form.getByRole("button", { name: /提交对账/ }));
+    expect(await form.findByText("系统余额已变化")).toBeVisible();
+    expect(await form.findByText("10.00")).toBeVisible();
+    expect(form.getByLabelText("差异原因")).toHaveValue("");
+    expect(create).toHaveBeenCalledTimes(1);
+    await ui.type(form.getByLabelText("差异原因"), "再核实实盘多10元");
+    await ui.click(form.getByRole("button", { name: /提交对账/ }));
+    await waitFor(() => expect(create).toHaveBeenLastCalledWith(expect.objectContaining({
+      expected_system_balance: "80.00", reason: "再核实实盘多10元",
+    })));
+  });
+
   it("新增对账提交配置的自定义字段", async () => {
     customReceipt("FUNDRECON");
     const preview = vi.mocked(reconciliationsApi.preview)
@@ -308,11 +340,12 @@ describe("FinancePage：资金对账深覆盖", () => {
     expect(within(modal).getByText("820.00")).toBeInTheDocument();
     expect(preview).toHaveBeenLastCalledWith(1, today());
     expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ expected_system_balance: "800.00" }));
     await ui.type(within(modal).getByLabelText("差异原因"), "刚补记收入");
     await ui.click(within(modal).getByRole("button", { name: /提交对账/ }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
     expect(create).toHaveBeenLastCalledWith(expect.objectContaining({
-      pool_id: 1, reconciled_on: today(), statement_balance: "800", reason: "刚补记收入",
+      pool_id: 1, reconciled_on: today(), statement_balance: "800", reason: "刚补记收入", expected_system_balance: "820.00",
       form_extra: { receipt: "对账凭据" },
     }));
   });
@@ -357,6 +390,7 @@ describe("FinancePage：资金对账深覆盖", () => {
 
 
   it("新增对账预检：命中唯一约束（池+日期）时阻断提交并提示调整", async () => {
+    vi.mocked(reconciliationsApi.preview).mockResolvedValue({ system_balance: "800.00" });
     // 初始加载即带入一条「同池+同日期」记录，模拟重复对账场景。
     vi.mocked(reconciliationRows).mockResolvedValueOnce([
       { id: 30, pool_id: 1, reconciled_on: today(), account_label: "经营账户", system_balance: "800.00", statement_balance: "900.00", difference: "100.00", status: "OPEN" },
@@ -377,7 +411,7 @@ describe("FinancePage：资金对账深覆盖", () => {
     expect(vi.mocked(reconciliationsApi.create)).not.toHaveBeenCalled();
     await pickSelect(modal, 0, /押金池/);
     await waitFor(() => expect(within(modal).queryByText("该资金账户在此日期已有对账记录")).toBeNull());
-    expect(within(modal).getByRole("button", { name: "提交对账" })).toBeEnabled();
+    await waitFor(() => expect(within(modal).getByRole("button", { name: "提交对账" })).toBeEnabled());
   });
 
 });

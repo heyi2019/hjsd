@@ -221,8 +221,8 @@ def create_reconciliation(
     )
     system_balance, calibration_flow_ids = _system_balance_with_flow_ids(session, pool, reconciled_on)
     difference = to_money(statement - system_balance)
-    if adjust_balance and expected_system_balance != system_balance:
-        raise Validation("系统余额已变化，请重新核对并确认校准", details={"field": "expected_system_balance"})
+    if (adjust_balance or expected_system_balance is not None) and expected_system_balance != system_balance:
+        raise Validation("系统余额已变化，请重新核对账面余额和差异原因", details={"field": "expected_system_balance"})
     if adjust_balance and not difference:
         raise Validation("余额一致，无需校准")
     text_reason = _text(

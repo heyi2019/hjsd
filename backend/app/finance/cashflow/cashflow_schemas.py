@@ -153,6 +153,7 @@ class StudioCashflowDeleteExpected(RequestModel):
 
 
 class StudioCashflowDelete(RequestModel):
+    expected_revision: str = Field(min_length=1)
     expected: StudioCashflowDeleteExpected
 
 

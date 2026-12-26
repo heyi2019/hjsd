@@ -159,8 +159,9 @@ export async function verifyRequests(page: Page, f: Fixture, surfaces: Record<st
   const studio = { ...money, ledger_type: "STUDIO", category: "OPERATING", note: tag };
   await post("studio.create", "/cashflows", studio);
   const editPath = "/cashflows/" + f.existing.id;
-  await put("studio.update", editPath, { ...studio, amount: "49", expected_revision: f.existing.revision });
-  await send("studio.delete", editPath, "DELETE", { expected: { pool_id, occurred_on: day, direction: "IN", amount: "49" } });
+  const editedStudio = await put("studio.update", editPath, { ...studio, amount: "49", expected_revision: f.existing.revision });
+  await send("studio.delete", editPath, "DELETE", { expected_revision: editedStudio.revision ?? f.existing.revision,
+    expected: { pool_id, occurred_on: day, direction: "IN", amount: editedStudio.amount ?? f.existing.amount } });
   const deposit = { paid_on: day, amount: String(id + 300), pool_id, operator_user_ids, counterparty_id: party.id };
   await post("deposit.post", "/deposits", deposit);
   const dep = "/deposits/" + f.deposits[0].id;
@@ -170,7 +171,13 @@ export async function verifyRequests(page: Page, f: Fixture, surfaces: Record<st
   await patch("deposit.link", "/deposits/" + f.unlinked + "/counterparty", { counterparty_id: party.id });
   await patch("counterparty.manage", "/counterparties/" + party.id + "/status?active=false", { expected_revision: updatedParty.revision ?? party.revision });
   await post("reconciliation.resolve", "/reconciliations/" + f.pending.id + "/resolve", { reason: tag, operator_user_ids });
-  const rec = { pool_id, reconciled_on: "2026-11-13", statement_balance: "500", reason: tag, operator_user_ids };
+  const reconciled_on = "2026-11-13";
+  const expected_system_balance = expected("reconciliation.create") ? await page.evaluate(async params => {
+    const response = await fetch("/api/reconciliations/preview?" + new URLSearchParams(params));
+    if (!response.ok) throw new Error("对账预览失败 " + response.status);
+    return (await response.json()).system_balance;
+  }, { pool_id: String(pool_id), reconciled_on }) : "0";
+  const rec = { pool_id, reconciled_on, statement_balance: "500", reason: tag, operator_user_ids, expected_system_balance };
   const statement = await post("reconciliation.create", "/reconciliations", rec);
   const calibrated = await post("reconciliation.calibrate", "/reconciliations", { ...rec, reconciled_on: "2026-11-14", adjust_balance: true, expected_system_balance: statement.system_balance });
   await post("reconciliation.correct", "/reconciliations/" + (calibrated.id ?? absent) + "/corrections",

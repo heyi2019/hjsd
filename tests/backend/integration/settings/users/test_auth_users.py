@@ -163,7 +163,7 @@ def test_finance_action_permissions_apply_to_existing_session(seeded_client: Tes
     assert resolved.status_code == 200, resolved.text
     configure("studio.delete")
     snapshot = {key: cash[key] for key in ("amount", "pool_id", "direction", "occurred_on")}
-    deleted = client.request("DELETE", path, headers=auth, json={"expected": snapshot})
+    deleted = client.request("DELETE", path, headers=auth, json={"expected": snapshot, "expected_revision": edited.json()["revision"]})
     assert deleted.status_code == 204, deleted.text
 
     configure("deposit.post")

@@ -1183,3 +1183,34 @@ def test_backfill_does_not_reuse_carry_consumed_by_later_salary(seeded_client, s
     pay("2026-10-16", "100")
     pay("2026-11-16", "30")
     assert pool_balance(seeded_db, 1)["available"] == -150
+
+
+def test_unsettled_historical_deduction_blocks_later_lock(seeded_client, seeded_db, headers):
+    """历史负工资未结算时不能先锁后期，按序结算后只扣一次。"""
+    from app.finance.overview.balances import pool_balance
+
+    def add(period, kind, amount):
+        project = seeded_client.post("/api/payroll/projects", headers=headers,
+                                     json={"name": period + kind, "kind": kind}).json()
+        result = seeded_client.post(f"/api/payroll/periods/{period}/employees/1/items",
+                                    headers={**headers, "Idempotency-Key": uuid4().hex},
+                                    json={"project_id": project["id"], "amount": amount})
+        assert result.status_code == 201, result.text
+
+    add("2026-10-16", "DEDUCTION", "50")
+    add("2026-11-16", "BONUS", "100")
+    root = "/api/payroll/periods/"
+    blocked = seeded_client.post(root + "2026-11-16/employees/1/settle", headers=headers)
+    assert blocked.status_code == 422 and "2026-10" in blocked.text
+
+    def pay(amount):
+        return seeded_client.post(root + "2026-11-16/employees/1/payments",
+                                  headers={**headers, "Idempotency-Key": uuid4().hex},
+                                  json={"pool_id": 1, "amount": amount, "occurred_on": date.today().isoformat()})
+
+    blocked = pay("100")
+    assert blocked.status_code == 422 and "2026-10" in blocked.text
+    assert pool_balance(seeded_db, 1)["available"] == 0
+    assert seeded_client.post(root + "2026-10-16/employees/1/settle", headers=headers).status_code == 200
+    assert pay("50").json()["remaining"] == "0.00"
+    assert pool_balance(seeded_db, 1)["available"] == -50

@@ -109,7 +109,7 @@ describe("FinancePage：资金对账", () => {
     let task!: Promise<void>;
     act(() => {
       task = action === "对账"
-        ? result.current.submitReconciliation({ pool_id: 1, reconciled_on: "2026-12-01", statement_balance: "10" }, vi.fn())
+        ? result.current.submitReconciliation({ pool_id: 1, reconciled_on: "2026-12-01", statement_balance: "10", expected_system_balance: "10" }, vi.fn())
         : result.current.resolveReconciliation({ reason: "已核对" });
     });
     expect(action === "对账" ? reconciliationsApi.create : reconciliationsApi.resolve).toHaveBeenCalledTimes(1);

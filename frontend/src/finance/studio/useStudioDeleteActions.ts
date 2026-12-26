@@ -18,9 +18,10 @@ export function useStudioDeleteActions({ write, refreshAfterWrite }: {
     if (!deleteTarget) return;
     const token = deleteSession.current();
     await write.run(async () => {
-      const { id, pool_id, occurred_on, direction, amount, flow_no } = deleteTarget;
+      const { id, pool_id, occurred_on, direction, amount, flow_no, revision } = deleteTarget;
+      if (!revision) throw new Error("缺少流水版本，请刷新后重新核对");
       try {
-        await cashflowsApi.remove(id, { expected: { pool_id, occurred_on, direction, amount } });
+        await cashflowsApi.remove(id, { expected_revision: revision, expected: { pool_id, occurred_on, direction, amount } });
         if (!deleteSession.isCurrent(token)) return;
         appMessage.success("工作室收支已删除");
       } catch (error) {

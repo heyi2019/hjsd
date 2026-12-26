@@ -435,7 +435,7 @@ describe("FinancePage：资金总览", () => {
     if (kind === "核销") act(() => result.current.reconciliation.setResolveTarget({ id: 7 } as never));
     await act(async () => {
       if (kind === "划转") await result.current.transfer.submitTransfer({ source_pool_id: 1, target_pool_id: 2, amount: "10", occurred_on: "2026-12-01" });
-      else if (kind === "对账") await result.current.reconciliation.submitReconciliation({ pool_id: 1, reconciled_on: "2026-12-01", statement_balance: "10" }, () => undefined);
+      else if (kind === "对账") await result.current.reconciliation.submitReconciliation({ pool_id: 1, reconciled_on: "2026-12-01", statement_balance: "10", expected_system_balance: "10" }, () => undefined);
       else await result.current.reconciliation.resolveReconciliation({ reason: "已核对" });
     });
     const api = kind === "划转" ? transfersApi.create : kind === "对账" ? reconciliationsApi.create : reconciliationsApi.resolve;
@@ -604,6 +604,11 @@ describe("FinancePage：资金总览", () => {
     if (tab !== "总览") await ui.click(screen.getByRole("tab", { name: tab }));
     await ui.click(await screen.findByRole("button", { name: open }));
     const modal = await screen.findByRole("dialog", { name: dialog });
+    if (tab === "对账") {
+      vi.mocked(reconciliationsApi.preview).mockResolvedValue({ system_balance: "100.00" });
+      await pickSelect(modal, 0, /经营主池/);
+      await waitFor(() => expect(within(modal).getByRole("button", { name: submit })).toBeEnabled());
+    }
     let finish!: (value: Awaited<ReturnType<typeof poolsApi.overview>>) => void;
     const pending = new Promise<Awaited<ReturnType<typeof poolsApi.overview>>>((resolve) => { finish = resolve; });
     vi.mocked(poolsApi.overview).mockReturnValueOnce(pending);
@@ -828,7 +833,7 @@ describe("FinancePage：资金总览", () => {
   it.each(["新增", "编辑", "删除"])("工作室收支%s后刷新资金明细和账户余额", async (action) => {
     let changed = false;
     vi.mocked(optionSetsApi.get).mockImplementation(async (code) => ({ code, options: code === "STUDIO_EXPENSE_ITEM" ? [{ value: "房租", label: "房租" }] : code === "BUSINESS_PERIOD" ? [{ value: "start_day", label: "16" }] : [] }) as never);
-    const studioFlow = { id: 51, flow_no: "STUDIO-51", pool_id: 1, occurred_on: "2026-10-20", category: "房租", direction: "OUT", amount: "100.00", source_type: "MANUAL", source: "MANUAL", ledger_type: "STUDIO", accounting_attribute: "OPERATING_EXPENSE", is_reversed: false };
+    const studioFlow = { id: 51, revision: "studio-v1", flow_no: "STUDIO-51", pool_id: 1, occurred_on: "2026-10-20", category: "房租", direction: "OUT", amount: "100.00", source_type: "MANUAL", source: "MANUAL", ledger_type: "STUDIO", accounting_attribute: "OPERATING_EXPENSE", is_reversed: false };
     vi.mocked(studioExpensesApi.summary).mockImplementation(async () => studioExpenseSummary(changed ? [] : [studioFlow] as never));
     const balanceAfterWrite = action === "删除" ? "1700.00" : "1500.00";
     vi.mocked(cashflowsApi.list).mockImplementation(async () => {

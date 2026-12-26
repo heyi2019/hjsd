@@ -355,8 +355,9 @@ def test_pool_disable_and_order_cashflow_edit_do_not_deadlock(v1_engine, concurr
 
 
 
-@pytest.mark.parametrize("kind", ["manual", "deposit"])
+@pytest.mark.parametrize("kind", ["manual", "deposit", "internal"])
 def test_order_write_and_pool_disable_keep_consistent_lock_order(v1_engine, concurrency_schema_template, kind):
+    from app.core.security import CurrentUser
     from app.domain.trade_models.order import Order
     from app.settings.field_definitions.pools import assert_pool_usable, set_pool_status
 
@@ -396,7 +397,9 @@ def test_order_write_and_pool_disable_keep_consistent_lock_order(v1_engine, conc
             with factory() as session:
                 def before(_conn, _cursor, statement, _parameters, _context, _many):
                     sql = statement.lower()
-                    if "pg_advisory_xact_lock_shared" in sql or ("from orders" in sql and "for update" in sql):
+                    # 押金只引用订单，使用 FOR SHARE，手工流水登记使用 FOR UPDATE。
+                    order_lock = "from orders" in sql and ("for update" in sql or "for share" in sql)
+                    if "pg_advisory_xact_lock_shared" in sql or order_lock:
                         writer_started.set()
                 def after(_conn, _cursor, statement, _parameters, _context, _many):
                     if "pg_advisory_xact_lock_shared" in statement.lower():
@@ -404,9 +407,12 @@ def test_order_write_and_pool_disable_keep_consistent_lock_order(v1_engine, conc
                 event.listen(session.connection(), "before_cursor_execute", before)
                 event.listen(session.connection(), "after_cursor_execute", after)
                 try:
-                    if kind == "manual":
+                    if kind in ("manual", "internal"):
+                        # 手工接口带当前用户，内部服务调用保留原有无用户场景。
+                        user = CurrentUser(id=1, username="pytest", pool_ids=frozenset({pool_id}), owner_scope="ALL")
                         create_cashflow(session, pool_id=pool_id, order_id=order_id, amount="10", occurred_on=day,
-                                        direction="OUT", category="OTHER", actor="pytest")
+                                        direction="OUT", category="OTHER", actor="pytest",
+                                        user=user if kind == "manual" else None)
                     else:
                         create_deposit(session, counterparty_id=deposit_counterparty(session), pool_id=pool_id, source_order_id=order_id, amount="10", paid_on=day, actor="pytest")
                     session.commit()
@@ -430,7 +436,9 @@ def test_order_write_and_pool_disable_keep_consistent_lock_order(v1_engine, conc
                 assert order_locked.wait(10), "订单编辑未取得订单锁"
                 write_future = executor.submit(write)
                 assert writer_started.wait(10), "关联流水登记未开始加锁"
-                writer_has_pool.wait(0.5)
+                pool_locked = writer_has_pool.wait(0.5)
+                if kind != "internal":
+                    assert not pool_locked, "订单锁等待期间不应先占用资金账户锁"
                 disable_future = executor.submit(disable)
                 assert disable_started.wait(10), "账户停用未开始加锁"
                 try:

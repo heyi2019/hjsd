@@ -11,9 +11,10 @@ from app.core.security import (
     CAPITAL_PERMISSIONS, PERM_FINANCE_ORDER_EVENT_POST, PERM_ORDER_EVENT_POST, PERM_STUDIO_CREATE,
     PERM_STUDIO_DELETE, PERM_STUDIO_UPDATE, CurrentUser,
 )
+from app.domain.enums import AccountingAttribute
 from app.domain.cashflow_attributes import manual_order_cashflow_error, normalize_cashflow_category
 from app.domain.trade_models.cashflow import Cashflow
-from app.finance.attributes import STUDIO_CAPITAL
+from app.finance.attributes import MANUAL_EXCLUDED_CATEGORIES, STUDIO_CAPITAL
 from app.finance.cashflow.cashflow_schemas import CashflowCreate, CashflowOut, CashflowUpdate, StudioCashflowDelete
 from app.finance.cashflow.output import cashflow_model_out
 from app.finance.cashflow.writes.create import create_cashflow as finance_create_cashflow
@@ -56,16 +57,25 @@ def _create_cashflow_result(
         _assert_replay_access(db, replay, user)
         return CashflowOut.model_validate(replay)
     direction = payload.direction.strip().upper()
+    ledger = payload.ledger_type.strip().upper()
+    category = normalize_cashflow_category(payload.category)
     attribute = payload.accounting_attribute.strip().upper() if payload.accounting_attribute else None
     if order_id is not None:
-        if error := manual_order_cashflow_error(normalize_cashflow_category(payload.category), direction, attribute):
+        if error := manual_order_cashflow_error(category, direction, attribute):
             raise Validation(error)
+    elif ledger == "BUSINESS":
+        # 无订单的手工收支也不能代替专项单据，普通收支仍可沿用自身核算属性。
+        if category in (*MANUAL_EXCLUDED_CATEGORIES, "DEPOSIT_CANCEL", "REVERSAL") or attribute in {
+            AccountingAttribute.DEPOSIT, AccountingAttribute.INTERNAL_TRANSFER,
+            AccountingAttribute.REBATE_INCOME, AccountingAttribute.REVERSAL,
+        }:
+            raise Validation("手工收支不能登记划转、押金、返点或冲销流水")
     flow = finance_create_cashflow(
         db,
         pool_id=payload.pool_id,
         occurred_on=payload.occurred_on,
         direction=direction,
-        ledger_type=payload.ledger_type.strip().upper(),
+        ledger_type=ledger,
         accounting_attribute=attribute,
         category=payload.category,
         amount=payload.amount,
@@ -203,4 +213,5 @@ def delete_cashflow(
     db: Session = Depends(get_db),
     user: CurrentUser = delete_studio,
 ) -> None:
-    finance_delete_cashflow(db, cashflow_id, expected=payload.expected, actor=_actor(user), user=user)
+    finance_delete_cashflow(db, cashflow_id, expected=payload.expected, expected_revision=payload.expected_revision,
+                            actor=_actor(user), user=user)

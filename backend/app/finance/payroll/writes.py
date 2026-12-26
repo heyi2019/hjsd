@@ -2,7 +2,7 @@
 from decimal import Decimal, localcontext
 from datetime import date
 
-from sqlalchemy import or_, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.shared.forms.payment_proof import validate_payment_proof
@@ -21,7 +21,7 @@ from app.shared.orders.profit_allocation import allocation_date_expression
 
 from app.core.write_revision import check_revision
 from .order_locks import lock_orders
-from .calculation import PAYROLL_START_DATE
+from .calculation import PAYROLL_START_DATE, calculate_payroll
 from .reading import _prior_carry, period_commissions
 from .periods import earlier_period_starts, period_bounds
 from .commission_orders import shares_by_period
@@ -133,8 +133,37 @@ def _lock_month_orders(db: Session, start: date, end: date) -> None:
                     .order_by(Order.id).with_for_update()))
 
 
+def _assert_historical_carry_settled(db: Session, user_id: int, before: date) -> None:
+    """首次锁定后期前，检查仍可结转的历史草稿。历史正工资允许倒序补发。"""
+    statement, item = PayrollStatement, PayrollItem
+    drafts = db.execute(
+        select(statement.month, func.sum(item.amount).filter(item.kind == "BONUS"),
+               func.sum(item.amount).filter(item.kind == "DEDUCTION"))
+        .join(item, item.statement_id == statement.id)
+        .where(statement.user_id == user_id, statement.month < before,
+               statement.locked_at.is_(None), item.deleted_at.is_(None))
+        .group_by(statement.month).order_by(statement.month)
+    ).all()
+    if not drafts:
+        return
+    latest = db.execute(
+        select(statement.month, statement.snapshot["next_carry"].as_string())
+        .where(statement.user_id == user_id, statement.locked_at.is_not(None))
+        .order_by(statement.month.desc()).limit(1)
+    ).first()
+    carry = Decimal(latest[1] or "0") if latest else Decimal(0)
+    for month, bonus, deduction in drafts:
+        if latest and month < latest[0]:
+            continue
+        amounts = calculate_payroll(profit=Decimal(0), bonus=bonus or Decimal(0),
+                                    deduction=deduction or Decimal(0), carry=carry)
+        if amounts.next_carry > 0:
+            raise Validation(f"请先结算 {month.isoformat()} 起的历史负工资，再办理后期工资")
+
+
 def _assert_earlier_statements_settled(db: Session, user_id: int, start: date) -> None:
     starts = earlier_period_starts(db, start)
+    _assert_historical_carry_settled(db, user_id, starts[0] if starts else start)
     if not starts:
         return
     statement = PayrollStatement

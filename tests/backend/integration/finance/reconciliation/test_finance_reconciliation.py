@@ -110,7 +110,7 @@ def test_transferred_funds_are_included_in_reconciliation(seeded_client, seeded_
     created = seeded_client.post(
         "/api/reconciliations", headers=headers,
         json={"pool_id": target.id, "reconciled_on": today.isoformat(),
-              "statement_balance": "0.00", "reason": "核对划转"},
+              "statement_balance": "0.00", "expected_system_balance": "1", "reason": "核对划转"},
     )
     assert created.status_code == 201, created.text
     item = created.json()
@@ -157,6 +157,7 @@ def test_open_difference_sums_absolute_values_within_account_period(seeded_clien
         day = today - timedelta(days=days)
         response = seeded_client.post("/api/reconciliations", headers=headers, json={
             "pool_id": pool.id, "reconciled_on": day.isoformat(), "statement_balance": statement, "reason": "范围核对",
+            "expected_system_balance": "10" if pool.id == account.id else "0",
         })
         assert response.status_code == 201, response.text
         if pool.id == account.id and days == 1:
@@ -200,7 +201,7 @@ class TestReconciliation:
         seeded_db.flush()
         response = seeded_client.post("/api/reconciliations", headers=headers, json={
             "pool_id": invest.id, "reconciled_on": TODAY.isoformat(),
-            "statement_balance": "100.00", "unmatched_flow_ids": raw_ids,
+            "statement_balance": "100.00", "expected_system_balance": "100", "unmatched_flow_ids": raw_ids,
         })
         assert response.status_code == 422, response.text
         assert response.json()["code"] == "VALIDATION_ERROR"
@@ -208,7 +209,7 @@ class TestReconciliation:
 
     def test_matching_pool_balance_is_closed_on_creation(self, seeded_client, seeded_db, headers):
         pool = _pool(seeded_db, "pool_01")
-        payload = {"pool_id": pool.id, "reconciled_on": TODAY.isoformat(), "statement_balance": "0.00"}
+        payload = {"pool_id": pool.id, "reconciled_on": TODAY.isoformat(), "statement_balance": "0.00", "expected_system_balance": "0"}
         saved = seeded_client.post("/api/reconciliations", headers=headers, json=payload)
         assert saved.status_code == 201, saved.text
         item = saved.json()
@@ -317,7 +318,7 @@ class TestReconciliationApi:
             json={
                 "pool_id": 1,
                 "reconciled_on": TODAY.isoformat(),
-                "statement_balance": "90.00",
+                "statement_balance": "90.00", "expected_system_balance": "100",
                 "unmatched_flow_ids": [flow.id],
                 "reason": "手续费未入账",
             },
@@ -389,7 +390,7 @@ class TestReconciliationApi:
             json={
                 "pool_id": invest.id,
                 "reconciled_on": TODAY.isoformat(),
-                "statement_balance": "500.00",
+                "statement_balance": "500.00", "expected_system_balance": "500",
             },
             headers=headers,
         )
@@ -844,3 +845,24 @@ def test_order_date_shift_onto_calibration_day_keeps_counted_expense(seeded_db, 
     update_order(seeded_db, order.id, trade_date=yesterday, actor="pytest")
     assert pool_balance(seeded_db, pool.id)["available"] == 120
     assert item.calibration_flow_ids == original and item.difference == 150
+
+
+def test_ordinary_reconciliation_requires_current_preview(seeded_client, headers, seeded_db):
+    """普通对账差异反向时拒绝旧实盘，重新核实后才保存。"""
+    from app.finance.cashflow.writes.create import create_cashflow
+
+    scope = {"pool_id": 1, "reconciled_on": TODAY.isoformat()}
+    for direction, amount in (("IN", "100"), ("OUT", "20")):
+        create_cashflow(seeded_db, pool_id=1, occurred_on=TODAY, direction=direction,
+                        category="OTHER", amount=amount, actor="pytest")
+    data = {**scope, "statement_balance": "90", "reason": "实盘少10元"}
+    for extra in ({"expected_system_balance": "100"}, {}):
+        rejected = seeded_client.post("/api/reconciliations", headers=headers, json={**data, **extra})
+        assert rejected.status_code == 422 and "expected_system_balance" in rejected.text
+        assert seeded_db.scalar(select(Reconciliation.id)) is None
+        assert seeded_db.scalar(select(BalanceSnapshot.id)) is None
+    saved = seeded_client.post("/api/reconciliations", headers=headers, json={
+        **data, "expected_system_balance": "80", "statement_balance": "70",
+    })
+    assert saved.status_code == 201, saved.text
+    assert Decimal(saved.json()["difference"]) == -10

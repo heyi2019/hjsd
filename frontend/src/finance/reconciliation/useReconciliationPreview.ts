@@ -42,10 +42,12 @@ export function useReconciliationPreview({ open, poolId, date, statement, clearE
   const loadingMessage = !key ? "请选择资金账户和日期" : preview.error && preview.key === key ? "加载失败" : "加载中…";
   const hasError = Boolean(preview.error && preview.key === key);
   const retry = () => refreshPreview(preview.reasonRequested);
-  const onSubmitReasonError = () => {
+  const onSubmitReasonError = (clearReason: () => void) => {
     const token = session.current();
-    return () => {
-      if (session.isCurrent(token)) refreshPreview(true);
+    return (balanceChanged: boolean) => {
+      if (!session.isCurrent(token)) return;
+      if (balanceChanged) clearReason();
+      refreshPreview(true);
     };
   };
   return { balance, difference, showReason, loadingMessage, hasError, retry, onSubmitReasonError };

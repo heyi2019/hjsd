@@ -51,13 +51,14 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
       title={canRecord ? "新增资金对账" : "校准余额"} fieldCount={8} wrapClassName="reconciliation-modal" compactActions
       open={reconciliationOpen} onCancel={() => { setReconciliationOpen(false); reconciliationForm.resetFields(); }}
       scope="FUNDRECON" form={reconciliationForm} onFinish={(values) => {
-        if (!canRecord && !adjust) return;
-        void submitReconciliation(adjust ? { ...values, adjust_balance: true, expected_system_balance: balance } : values, onSubmitReasonError());
+        if (balance === undefined || (!canRecord && !adjust)) return;
+        void submitReconciliation({ ...values, adjust_balance: adjust, expected_system_balance: balance },
+          onSubmitReasonError(() => reconciliationForm.setFieldValue("reason", "")));
       }}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["pool_id"] }}
       initialValues={{ reconciled_on: today() }}
       write={write} permission={adjust || !canRecord ? "reconciliation.calibrate" : "reconciliation.create"}
-      submitDisabled={Boolean(existing) || (!canRecord && !adjust)} submitLabel={adjust || !canRecord ? "确认校准余额" : "提交对账"} employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
+      submitDisabled={balance === undefined || Boolean(existing) || (!canRecord && !adjust)} submitLabel={adjust || !canRecord ? "确认校准余额" : "提交对账"} employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
       intro={existing && <Alert type="warning" showIcon role="alert" message="该资金账户在此日期已有对账记录"
         description={<details key={existing.id}><summary>查看已有对账记录</summary>
           {existing.reconciled_on} · 账面余额 {money(existing.effective_balance ?? existing.statement_balance)} 元 · 差异 {money(existing.effective_difference ?? existing.difference)} 元

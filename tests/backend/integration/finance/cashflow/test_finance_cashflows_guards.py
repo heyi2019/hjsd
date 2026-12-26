@@ -21,6 +21,7 @@ from app.finance.cashflow.writes.studio import update_cashflow
 from app.finance.deposits.writes import create_deposit, delete_deposit, update_deposit
 from app.finance.deposits.lifecycle import cancel_deposit, return_deposit
 from app.finance.deposits.reads import deposit_held_total, list_deposits
+from app.finance.write_revisions import studio_revision
 from app.finance.reconciliation.queries import list_reconciliations
 from app.finance.reconciliation.create import create_reconciliation
 
@@ -226,7 +227,7 @@ def test_delete_studio_cashflow_rejects_stale_confirmation(seeded_client, seeded
     current = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "OUT", "amount": "20.0"}
     stale = {**current, field: old_value}
 
-    response = seeded_client.request("DELETE", path, headers=headers, json={"expected": stale})
+    response = seeded_client.request("DELETE", path, headers=headers, json={"expected": stale, "expected_revision": studio_revision(flow)})
     assert response.status_code == 409, response.text
     assert response.json()["code"] == "VERSION_CONFLICT"
     seeded_db.refresh(flow)
@@ -235,7 +236,7 @@ def test_delete_studio_cashflow_rejects_stale_confirmation(seeded_client, seeded
         AuditLog.entity_id == flow.flow_no, AuditLog.action == "CASHFLOW_DELETE",
     )) is None
 
-    response = seeded_client.request("DELETE", path, headers=headers, json={"expected": current})
+    response = seeded_client.request("DELETE", path, headers=headers, json={"expected": current, "expected_revision": studio_revision(flow)})
     assert response.status_code == 204, response.text
 
 
@@ -251,7 +252,7 @@ def test_studio_actions_reject_business_ledger_cashflows(seeded_client, seeded_d
     response = seeded_client.put(f"/api/cashflows/{flow.id}", headers=headers, json=payload)
     assert response.status_code == 422, response.text
     confirmation = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": direction, "amount": "50"}
-    response = seeded_client.request("DELETE", f"/api/cashflows/{flow.id}", headers=headers, json={"expected": confirmation})
+    response = seeded_client.request("DELETE", f"/api/cashflows/{flow.id}", headers=headers, json={"expected": confirmation, "expected_revision": studio_revision(flow)})
     assert response.status_code == 422, response.text
     assert "仅工作室手工收支可删除" in response.text
     seeded_db.expire_all()
@@ -455,3 +456,22 @@ def test_deposit_held_total_scoped_for_operator(seeded_db):
     assert deposit_held_total(seeded_db, user=_restricted_user()) == Decimal("0")
     # 指定不可见账户也不能绕过范围过滤。
     assert deposit_held_total(seeded_db, pool_id=1, user=_restricted_user()) == Decimal("0")
+
+
+def test_studio_delete_rechecks_revision_after_category_edit(seeded_client, seeded_db, headers):
+    """金额未变时，科目、备注更正也使原删除确认失效。"""
+    flow = _studio_flow(seeded_db, amount="80")
+    path = f"/api/cashflows/{flow.id}"
+    old = studio_revision(flow)
+    expected = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "OUT", "amount": "80"}
+    edited = seeded_client.put(path, headers=headers, json={
+        **expected, "category": "电费", "note": "核实后有效", "expected_revision": old,
+    })
+    assert edited.status_code == 200, edited.text
+    stale = seeded_client.request("DELETE", path, headers=headers, json={"expected": expected, "expected_revision": old})
+    assert stale.status_code == 409 and stale.json()["code"] == "VERSION_CONFLICT"
+    assert seeded_client.request("DELETE", path, headers=headers, json={"expected": expected}).status_code == 422
+    seeded_db.refresh(flow)
+    assert flow.deleted_at is None and flow.category == "电费"
+    current = {"expected": expected, "expected_revision": edited.json()["revision"]}
+    assert seeded_client.request("DELETE", path, headers=headers, json=current).status_code == 204

@@ -586,3 +586,21 @@ def test_manual_order_cashflow_requires_business_source(seeded_client, seeded_db
         result = post("OTHER", direction, attribute, amount)
         assert result.status_code == 201, result.text
         seeded_db.commit()
+
+
+@pytest.mark.parametrize("with_order", [False, True])
+def test_manual_cashflow_rejects_special_business_sources(seeded_client, seeded_db, headers, with_order):
+    """普通入口不得生成无配对划转、无来源押金、返点或历史冲销。"""
+    path = f"/api/orders/{_active_order(seeded_db)}/cashflows" if with_order else "/api/cashflows"
+    base = {"pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "OUT", "category": "OTHER", "amount": "50"}
+    special = [{"category": value} for value in (
+        "TRANSFER", "DEPOSIT_HOLD", "DEPOSIT_LOSS", "DEPOSIT_RELEASE", "DEPOSIT_CANCEL", "REBATE", "REVERSAL",
+    )]
+    special.extend({"accounting_attribute": value} for value in ("INTERNAL_TRANSFER", "DEPOSIT", "REBATE_INCOME"))
+    special.append({"category": " rebate ", "direction": "IN", "accounting_attribute": "OTHER_INCOME"})
+    for fields in special:
+        result = seeded_client.post(path, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**base, **fields})
+        assert result.status_code == 422, (fields, result.text)
+    assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.source_type == "MANUAL")) is None
+    saved = seeded_client.post(path, headers={**headers, "Idempotency-Key": uuid4().hex}, json=base)
+    assert saved.status_code == 201, saved.text

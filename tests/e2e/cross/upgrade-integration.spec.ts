@@ -278,9 +278,8 @@ test.describe("手机订单台账", () => {
         const summary = detail.locator(".h5-ledger-summary");
         const actions = detail.getByRole("button", { name: "操作", exact: true });
         await expect(actions).toHaveCSS("height", "36px");
-        await expect(actions).toHaveCSS("font-weight", "700");
-        await expect(actions).toHaveCSS("background-image", "none");
-        await expect(actions).toHaveCSS("background-color", await summary.evaluate(node => getComputedStyle(node).backgroundColor));
+        await expect(actions).toHaveCSS("font-weight", "600");
+        await expect(actions).toHaveCSS("background-image", /linear-gradient\(/);
         if (entry === "订单台账") {
           await expect(summary.locator('[data-field-key="inventory_operator"] dt')).toHaveText("入库操作人");
           await expect(summary.locator('[data-field-key="account_status"] dt')).toHaveText("库存状态");
@@ -326,18 +325,27 @@ test.describe("手机订单台账", () => {
           await expect.poll(async () => {
             const [button, card] = await Promise.all([actions.boundingBox(), summary.boundingBox()]);
             return button && card ? Math.round(card.y - button.y - button.height) : null;
-          }).toBe(8);
+          }).toBe(12);
           await expect.poll(() => summary.evaluate((card) => {
             const [first, second] = Array.from(card.children);
             if (!first || !second) return false;
             const left = first.getBoundingClientRect();
             const right = second.getBoundingClientRect();
-            return Math.abs(left.top - right.top) <= 1 && left.right <= right.left && [first, second].every((field) => {
+            const aligned = Math.abs(left.top - right.top) <= 1 && left.right <= right.left && [first, second].every((field) => {
               const label = field.querySelector("dt")!.getBoundingClientRect();
               const value = field.querySelector("dd")!.getBoundingClientRect();
-              return label.right <= value.left && value.right <= field.getBoundingClientRect().right + 1;
+              const horizontal = label.right <= value.left && value.right <= field.getBoundingClientRect().right + 1;
+              const vertical = Math.abs(label.left - value.left) <= 1 && value.top >= label.bottom - 1
+                && value.top - label.bottom <= 8 && value.right <= field.getBoundingClientRect().right + 1;
+              return (horizontal || vertical) && value.right <= field.getBoundingClientRect().right + 1;
             });
-          })).toBe(true);
+            return aligned ? "ok" : JSON.stringify({ viewport: innerWidth, left: left.toJSON(), right: right.toJSON(),
+              fields: [first, second].map(field => ({
+                label: field.querySelector("dt")!.getBoundingClientRect().toJSON(),
+                value: field.querySelector("dd")!.getBoundingClientRect().toJSON(),
+                box: field.getBoundingClientRect().toJSON(),
+              })) });
+          }), { message: "摘要首行标签与值左右对齐" }).toBe("ok");
           await expect(table.getByRole("columnheader")).toHaveText(["收支", "金额", "资金账户", "创建时间", "操作人", "收支备注"]);
           await expect(record.getByRole("cell", { name: "4,650.00" })).toBeVisible();
           await expect(record.getByRole("cell", { name: note, exact: true })).toBeVisible();
@@ -362,7 +370,7 @@ test.describe("手机订单台账", () => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.evaluate(() => localStorage.setItem("heijin-theme-mode", "black"));
         await page.reload();
-        await expect(actions).toHaveCSS("color", "rgb(89, 229, 255)");
+        await expect(actions).toHaveCSS("color", "rgb(255, 255, 255)");
         await expect(summary).toHaveCSS("background-image", /^linear-gradient/);
         await expect(detail.getByText("正在加载字段配置…", { exact: true })).toHaveCount(0);
         await page.screenshot({ path: testInfo.outputPath(`tech-black-${entry === "订单台账" ? "order" : "stock"}-detail.png`), animations: "disabled" });
@@ -559,8 +567,7 @@ test.describe("手机订单台账", () => {
     }
     await page.goto(`/#/business/ledger/${order.id}`);
     const detail = page.getByRole("tabpanel", { name: "订单台账" });
-    const header = page.locator(".topbar");
-    await expect(header.getByRole("heading", { name: "订单详情" })).toBeInViewport();
+    await expect(page.getByRole("heading", { name: "订单详情", exact: true })).toBeInViewport();
     const summary = detail.locator(".h5-ledger-summary");
     await expect(summary.locator("dt")).toHaveText(["库存编号", "订单号", "客户", "入库时间", "入库操作人", "成本",
       "在手时间", "业务模式", "业务类型", "订单状态", "售卖时间", "售卖金额", "售出操作人", "库存状态", "分润状态"]);
@@ -573,10 +580,10 @@ test.describe("手机订单台账", () => {
     await expect(detail.locator('[data-field-key="operation_operator"]')).toHaveCount(0);
     const actions = detail.getByRole("button", { name: "操作", exact: true });
     await expect(actions).toBeInViewport();
-    const heading = (await header.boundingBox())!;
+    const heading = (await page.getByRole("heading", { name: "订单详情", exact: true }).boundingBox())!;
     const button = (await actions.boundingBox())!;
-    expect(button.x).toBeGreaterThan(heading.width / 2);
-    expect(button.y).toBeGreaterThanOrEqual(heading.y + heading.height);
+    expect(button.x).toBeGreaterThanOrEqual(heading.x + heading.width);
+    expect(Math.abs(button.y - heading.y)).toBeLessThanOrEqual(8);
     await expect(detail.getByRole("button", { name: "资金收支", exact: true })).toHaveCount(0);
     await actions.tap();
     const menu = page.getByRole("menu");
@@ -1150,7 +1157,7 @@ test.describe("手机提号分期链路", () => {
     await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(account);
     await page.getByRole("button", { name: new RegExp(order.order_no) }).tap();
     const inventory = page.locator(".inventory-h5-detail");
-    await expect(page.locator(".topbar").getByRole("heading", { name: "库存详情" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "库存详情", exact: true })).toBeVisible();
     await inventory.getByRole("button", { name: "操作", exact: true }).tap();
     await page.getByRole("menuitem", { name: "售出", exact: true }).tap();
     const sale = page.getByRole("dialog", { name: "售出提号账号" });

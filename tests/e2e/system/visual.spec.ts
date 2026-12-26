@@ -3608,7 +3608,7 @@ test.describe("UI visual baseline", () => {
       expect(Math.abs(before - atToolbar)).toBeGreaterThan(20);
       await summary.tap();
       await expect(page).toHaveURL(/#\/business\/ledger\/218(?:\?|$)/);
-      await expect(page.locator(".topbar").getByRole("heading", { name: "订单详情" })).toBeInViewport();
+      await expect(page.getByRole("heading", { name: "订单详情", exact: true })).toBeInViewport();
       await expect(nav).toBeHidden();
       await expect(page.getByText("历史订单备注", { exact: true })).toBeVisible();
       await page.goBack();

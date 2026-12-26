@@ -33,14 +33,16 @@ from app.core.actor import actor_name as _actor
 from app.domain.enums import CashflowSourceType
 from app.domain.trade_models.cashflow import Cashflow
 
+from .replay import visible_replay
+from .responses import installment_output, schedule_output
+from .revision import check_installment_revision
+
 
 router = APIRouter(tags=["HS-01 分期合约"])
 
 post_payment = require_permissions(
     PERM_ORDER_EVENT_POST, PERM_FINANCE_ORDER_EVENT_POST, require_all=False
 )
-
-from ._router_shared import check_installment_revision, visible_replay, _installment_output, _schedule_output
 
 
 @router.post(
@@ -73,8 +75,8 @@ def pay_installment(
         user=user,
     )
     result = PaymentResult(
-        installment=_installment_output(db, installment, user),
-        schedule=_schedule_output(schedule, installment.status),
+        installment=installment_output(db, installment, user),
+        schedule=schedule_output(schedule, installment.status),
     )
     complete_idempotency(record, result)
     return result
@@ -114,7 +116,7 @@ def _cancel_installment(
         user=user,
     )
     output = InstallmentCancelResult(
-        installment=_installment_output(db, result["installment"], user),
+        installment=installment_output(db, result["installment"], user),
         order_status=result["order_status"],
         account_status=result["account_status"],
         refund_amount=result["refund_amount"],
@@ -171,7 +173,7 @@ def settle_early_installment(
         actor=_actor(user),
         user=user,
     )
-    output = _installment_output(db, item, user)
+    output = installment_output(db, item, user)
     complete_idempotency(record, output)
     return output
 
@@ -194,7 +196,7 @@ def default_installment(
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )
-    return _installment_output(db, item, user)
+    return installment_output(db, item, user)
 
 __all__ = ["router"]
 

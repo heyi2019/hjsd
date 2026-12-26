@@ -1,6 +1,7 @@
 """分期建档的纯计算与金额守卫：计划/费率/期次/金额，不含任何 session 写入。"""
 from __future__ import annotations
 
+from calendar import monthrange
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
@@ -9,11 +10,22 @@ from typing import Any
 
 from pydantic import ValidationError as PydanticValidationError
 
-from app.business.installments._shared import _add_months
 from app.business.installments.creation.create_schema import ScheduleCreate
 from app.core.errors import Validation
 from app.core.input_validation import non_negative_amount
 from app.core.money import ZERO
+
+
+def _add_months(base: date, months: int) -> date:
+    """按月推进到期日：`base + months` 个月，超出目标月天数时截断到月末。
+
+    例：2026-01-31 + 1 个月 = 2026-02-28（闰年 29）。走标准库 calendar，
+    不自己维护闰年与月末表，避免两者不一致导致到期日漂移。
+    """
+    total = base.month - 1 + months
+    year = base.year + total // 12
+    month = total % 12 + 1
+    return date(year, month, min(base.day, monthrange(year, month)[1]))
 
 
 def sale_installment_plan(

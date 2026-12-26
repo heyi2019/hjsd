@@ -43,14 +43,16 @@ from app.shared.operation_operators import (
     upsert_operation_operators,
 )
 
+from ._access import read_access
+from .operation_access import can_view_current_settlement
+from .responses import installment_output, schedule_output
+from .revision import check_installment_revision
+
 
 router = APIRouter(tags=["HS-01 分期合约"])
 
 default_manage = require_permissions(PERM_ORDER_UPDATE, PERM_INSTALLMENT_READ)
 
-from ._access import read_access
-from .operation_access import can_view_current_settlement
-from ._router_shared import check_installment_revision, _installment_output, _schedule_output
 
 def _operation_flow(db: Session, item: Installment, key: str, user: CurrentUser) -> Cashflow | None:
     if key != "CANCEL" and not key.startswith("PAY:"):
@@ -152,7 +154,7 @@ def update_installment_operation_operators(
         before=before,
         after={**snapshot, "operator_user_ids": payload.operator_user_ids},
     )
-    return _installment_output(db, item, user)
+    return installment_output(db, item, user)
 
 @router.get("/installments/{installment_id}/schedules", response_model=list[ScheduleOut])
 def list_schedules(
@@ -166,7 +168,7 @@ def list_schedules(
         .where(InstallmentSchedule.installment_id == installment_id)
         .order_by(InstallmentSchedule.period_no)
     ).all()
-    return [_schedule_output(row, installment.status) for row in rows]
+    return [schedule_output(row, installment.status) for row in rows]
 
 @router.post(
     "/installments/{installment_id}/schedules/{period_no}/waive",
@@ -201,7 +203,7 @@ def waive_schedule(
         user=user,
     )
     installment = inst__shared.get_installment(db, installment_id, user)
-    output = _schedule_output(item, installment.status)
+    output = schedule_output(item, installment.status)
     complete_idempotency(record, output)
     return output
 
@@ -237,7 +239,7 @@ def extend_schedule(
         user=user,
     )
     installment = inst__shared.get_installment(db, installment_id, user)
-    output = _schedule_output(item, installment.status)
+    output = schedule_output(item, installment.status)
     complete_idempotency(record, output)
     return output
 

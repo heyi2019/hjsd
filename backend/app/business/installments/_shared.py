@@ -1,9 +1,7 @@
-"""installments._shared：分期服务共用的表单合并、期间推进与合约读取。
-"""
+"""分期表单校验、逾期状态复核与合约读取。"""
 
 from __future__ import annotations
 
-from calendar import monthrange
 from collections.abc import Mapping
 from datetime import date
 from typing import Any
@@ -21,7 +19,6 @@ from app.core.state_machine import INSTALLMENT_TRANSITIONS, transition
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.domain.enums import InstallmentStatus
-from app.domain.foundation import Pool
 from app.domain.trade_models.form_config import OrderFormField
 from app.shared.forms.form_field_value import field_is_required, has_field_value
 
@@ -39,20 +36,6 @@ def configured_reason(session: Session, scope: str, reason: str | None, context:
     if (reason is not None and not isinstance(reason, str)) or (required and not has_field_value(reason)):
         raise Validation(message, details={"field": "reason"})
     return reason.strip() if reason and reason.strip() else None
-
-
-def validate_refund_pool(session: Session, pool_id: int | None, user: CurrentUser | None,
-                         scope: str, context: Mapping[str, Any]) -> None:
-    if pool_id is None:
-        field = session.scalar(select(OrderFormField).where(
-            OrderFormField.order_type_code == scope, OrderFormField.field_key == "refund_pool_id",
-        ))
-        if context["refund_amount"] > 0 or (field and field.is_active and field_is_required(field, context)):
-            raise Validation("请选择退款账户", details={"field": "refund_pool_id"})
-        return
-    pool = session.get(Pool, pool_id)
-    if pool is None or pool.status != "ACTIVE" or (user is not None and not user.can_see_pool(pool_id)):
-        raise NotFound("退款账户不存在")
 
 
 def _restore_when_overdue_cleared(session: Session, installment: Installment) -> None:
@@ -102,18 +85,6 @@ def _merge_form_extra(
     if checked:
         installment.form_extra = {**(installment.form_extra or {}), **checked}
     return checked
-
-
-def _add_months(base: date, months: int) -> date:
-    """按月推进到期日：`base + months` 个月，超出目标月天数时截断到月末。
-
-    例：2026-01-31 + 1 个月 = 2026-02-28（闰年 29）。走标准库 calendar，
-    不自己维护闰年与月末表，避免两者不一致导致到期日漂移。
-    """
-    total = base.month - 1 + months
-    year = base.year + total // 12
-    month = total % 12 + 1
-    return date(year, month, min(base.day, monthrange(year, month)[1]))
 
 
 class MissingInstallmentOrder(NotFound):

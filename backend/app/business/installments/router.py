@@ -1,12 +1,6 @@
-"""installments 路由聚合入口（HS-01-06 分期合约）。
+"""按既有顺序挂载分期合约、催收、导出、期次、收付款与处置接口。
 
-合约、期次、收付款、处置交付四组端点分别定义在 routers/ 下的
-contracts_router / export_router / schedules_router / payments_router /
-dispositions_router；此处只做聚合挂载，与 finance/router.py 的模式一致。
-API URL 与挂载点不变。
-
-注意 include 顺序：与原 router.py 中的路由注册顺序一致，避免路径参数
-路由（/installments/{installment_id}/...）与静态路由的匹配次序变化。
+保持静态路径与包含合约 ID 的动态路径的匹配顺序。
 """
 from fastapi import APIRouter
 

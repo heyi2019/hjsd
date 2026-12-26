@@ -1,4 +1,4 @@
-"""分期取消与冲销。"""
+"""分期终止、实际退款与库存状态恢复。"""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -26,11 +26,29 @@ from app.business.shared.cancellation.installment_cancellation import (
     CANCELLABLE_INSTALLMENT_STATUSES, CANCELLABLE_ORDER_STATUSES,
 )
 from app.domain.enums import AuditAction
+from app.domain.foundation import Pool
+from app.domain.trade_models.form_config import OrderFormField
+from app.shared.forms.form_field_value import field_is_required
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import Cashflow
 from app.business.shared.installment_payments import valid_payment_condition
 from app.business.shared.installment_dates import validate_closure_date
-from .._shared import _merge_form_extra, configured_reason, get_installment, validate_refund_pool
+from .._shared import _merge_form_extra, configured_reason, get_installment
+
+
+def validate_refund_pool(session: Session, pool_id: int | None, user: CurrentUser | None,
+                         scope: str, context: Mapping[str, Any]) -> None:
+    if pool_id is None:
+        field = session.scalar(select(OrderFormField).where(
+            OrderFormField.order_type_code == scope, OrderFormField.field_key == "refund_pool_id",
+        ))
+        if context["refund_amount"] > 0 or (field and field.is_active and field_is_required(field, context)):
+            raise Validation("请选择退款账户", details={"field": "refund_pool_id"})
+        return
+    pool = session.get(Pool, pool_id)
+    if pool is None or pool.status != "ACTIVE" or (user is not None and not user.can_see_pool(pool_id)):
+        raise NotFound("退款账户不存在")
+
 
 def cancel_installment(
     session: Session,

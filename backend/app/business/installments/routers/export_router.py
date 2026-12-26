@@ -14,7 +14,7 @@ from app.core.security import CurrentUser, PERM_INSTALLMENT_EXPORT
 from app.settings.auth.session import require_permissions
 from app.domain.enums import AuditAction, OrderType
 from app.domain.trade_models.order import Order
-from app.business.installments import queries as inst_queries
+from app.business.installments.queries.contracts import list_installments
 from app.settings.lists.services import configs, labels as list_labels
 from app.settings.lists.export import build_list_csv
 from app.settings.lists.export_values import detail_json, extra_field_value_labels, inject_custom_columns, readable_details, readable_value
@@ -28,7 +28,16 @@ from ._access import read_access
 from ._filters import installment_filters
 from .operation_details import populate_operation_details
 from .operation_access import without_mirrored_fields
-from ._router_shared import _installment_outputs, INSTALLMENT_DETAIL_EXPORT_COLUMNS
+from .responses import installment_outputs
+
+INSTALLMENT_DETAIL_EXPORT_COLUMNS = [
+    ("installment_note", "备注", True),
+    ("installment_delivered_on", "交付时间", True),
+    ("installment_first_due_on", "首期到期日", True),
+    ("installment_form_extra", "操作扩展字段", True),
+    ("installment_schedule", "期次明细", True),
+    ("installment_dispositions", "处置记录", True),
+]
 
 router = APIRouter(tags=["HS-01 分期合约"])
 
@@ -44,14 +53,14 @@ def export_installments_csv(
     _exporter: CurrentUser = require_permissions(PERM_INSTALLMENT_EXPORT),
 ) -> Response:
     """分期与回款按可见列导出 CSV：同 /installments 口径，天然全量。"""
-    items = inst_queries.list_installments(
+    items = list_installments(
         db,
         **filters,
         sort_desc=sort_desc,
         user=_user,
     )
     is_workbook = request.url.path.endswith(".xlsx")
-    outputs = _installment_outputs(db, items, include_details=True, user=_user)
+    outputs = installment_outputs(db, items, include_details=True, user=_user)
     populate_operation_details(db, outputs, _user)
     rows = [output.model_dump(mode="python") for output in outputs]
     value_labels = list_labels.get_value_labels(db, "INSTALLMENT")

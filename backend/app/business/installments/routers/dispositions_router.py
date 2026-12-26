@@ -23,13 +23,16 @@ from app.core.actor import actor_name as _actor
 from app.business.installments._shared import get_installment
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
 
+from ._access import read_access
+from .replay import visible_replay
+from .responses import installment_output
+from .revision import check_installment_revision
+
 
 router = APIRouter(tags=["HS-01 分期合约"])
 
 post_delivery = require_permissions(PERM_ORDER_EVENT_POST, PERM_INSTALLMENT_READ)
 
-from ._access import read_access
-from ._router_shared import check_installment_revision, visible_replay, _installment_output
 
 @router.post(
     "/installments/{installment_id}/recover",
@@ -110,7 +113,7 @@ def deliver_installment(
         operator_user_ids=payload.operator_user_ids,
         user=user,
     )
-    output = _installment_output(db, item, user)
+    output = installment_output(db, item, user)
     complete_idempotency(record, output)
     return output
 

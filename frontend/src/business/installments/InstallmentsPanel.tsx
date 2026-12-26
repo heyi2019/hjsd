@@ -1,52 +1,30 @@
 import { useBusinessSearch } from "@/business/shared/businessSearch";
-import { buildFormExtraDisplay, formatExtraDisplayValue } from "@/shared/forms/configurable-field/display";
-import { useOrderFormConfig } from "@/shared/forms/configurable-field/context";
-import { periodLabel } from "./contracts/schedule";
 import { SearchInput } from "@/shared/ui/SearchInput";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
 import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { DesktopToolbar } from "../../shared/ui/toolbar/DesktopToolbar";
-import { CalendarOutlined, SwapOutlined } from "@ant-design/icons";
-import { ExpandedDetailSection } from "../../shared/ui/ExpandedDetailSection";
 import { DesktopLedger } from "../shared/DesktopLedger";
 import { columnKey } from "../../shared/lib/listColumns";
 import { ContractMetricArt } from "./ContractMetricArt";
-import { ContractFollowups } from "./contracts/ContractFollowups";
+import { ContractDetails } from "./contracts/ContractDetails";
 import { ContractProgress } from "./contracts/ContractProgress";
-import { H5OrderDisclosure } from "@h5/business/shared/order_detail/H5OrderDisclosure";
 import { H5Contracts, H5RecoveryOrderLink } from "@h5/business/installments/H5Contracts";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { H5DetailTable } from "@h5/shared/ui/H5Detail/H5DetailTable";
 import "./InstallmentsPanel.css";
 import { ListPanelCard } from "../../shared/ui/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
-/** 分期：按业务合约类型分列，展示库存分期出售的收款、交付和风险处理。
- * 收款必须选择首付或期次；未结清不可换绑交付。 */
 import { Alert, Button, Dropdown, Space, Typography } from "antd";
-import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
 import { useEffect, useMemo, useState } from "react";
 import type { Dayjs } from "dayjs";
-import type { Installment, InstallmentOperationOperator, Schedule } from "../../shared/api/types/installments";
-import { formatDateTimeMinute } from "../../shared/lib/format";
-import { INSTALLMENT_STATUS_LABEL, INSTALLMENT_DISPOSITION_LABEL, INSTALLMENT_OPERATION_LABEL } from "../../shared/lib/labels";
+import type { Installment } from "../../shared/api/types/installments";
+import { INSTALLMENT_STATUS_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";
-import { DataTable, ErrorBanner, ExportButton, MoneyText, PermissionButton, Select, StatRow } from "../../shared/ui";
+import { DataTable, ErrorBanner, ExportButton, MoneyText, PermissionButton, StatRow } from "../../shared/ui";
 import { useContractTableController } from "./contracts/useContractTableController";
 import { ContractModals } from "./InstallmentsPanel.modals";
-
-const operationScopes: Record<string, string> = {
-  PAY: "INSTPAY", SETTLE: "INSTSETTLE", CONFIRM_RECOVERY: "INSTSETTLE", WAIVE: "INSTWAIVE", EXTEND: "INSTEXTEND",
-  DEFAULT: "INSTDEFAULT", RECOVER: "INSTRECOVER", CANCEL: "INSTCANCEL", DELIVER: "INSTDELIVER",
-};
-
-function OperationExtra({ operation }: { operation: InstallmentOperationOperator }) {
-  const { config } = useOrderFormConfig(operation.form_extra_scope ?? operationScopes[operation.operation_key.split(":")[0]]);
-  return <>{buildFormExtraDisplay(operation.form_extra, Object.values(config)).map(field =>
-    <div key={field.key}>{field.label} {formatExtraDisplayValue(field.value, config[field.key]?.options)}</div>)}</>;
-}
 
 function ContractTable({
   contractType,
@@ -111,7 +89,6 @@ function ContractTable({
     pageSize,
     pageTotal,
     rows,
-    scheduleColumns,
     setPage,
     setPageSize,
     setSortDesc,
@@ -122,33 +99,10 @@ function ContractTable({
     totalCount,
     overdueCount, reminders,
     allEmployees,
-    canEditOperators,
-    employees,
     employeeError,
-    employeesSettled,
-    employeesLoading,
     reloadEmployees,
-    isOperatorUpdating,
-    updateOperationOperators,
-    operatorError,
   } = controller;
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
-  const operationLabel = (operation: InstallmentOperationOperator, withDetails = true) => {
-    const [action, period] = operation.operation_key.split(":");
-    if (operation.historical_action && (action === "SETTLE" || action === "CONFIRM_RECOVERY")) {
-      return `${INSTALLMENT_OPERATION_LABEL[action]}（历史）`;
-    }
-    if (!withDetails) return action === "CANCEL" && operation.direction === "OUT" ? "终止退款" : INSTALLMENT_OPERATION_LABEL[action] ?? action;
-    if (action === "PAY") {
-      const details = [
-        operation.period_no == null ? null : periodLabel(operation.period_no),
-        operation.flow_no ?? (operation.historical_summary ? "历史汇总" : null),
-      ].filter(Boolean);
-      return details.length ? `收款（${details.join("，")}）` : "收款";
-    }
-    const suffix = operation.new_due_on ? `，到期日${operation.new_due_on}` : "";
-    return (action === "WAIVE" || action === "EXTEND") && /^\d+$/.test(period) ? `${INSTALLMENT_OPERATION_LABEL[action] ?? action}（${periodLabel(Number(period))}${suffix}）` : INSTALLMENT_OPERATION_LABEL[action] ?? action;
-  };
   const recoveryOrderLink = (orderId?: number | null) => {
     if (!orderId || !Number.isSafeInteger(orderId) || orderId < 1 || !can("order.read")) return null;
     return mobile ? <H5RecoveryOrderLink orderId={orderId} /> :
@@ -158,102 +112,11 @@ function ContractTable({
   const recoveryNotice = receipt && can("order.read") ? { contractId: receipt.contractId, content:
     <Alert key={receipt.orderId} type="success" message={`${receipt.contractNo} 已回收并结案`} action={recoveryOrderLink(receipt.orderId)}
       closable onClose={() => controller.setRecoveryReceipt(null)} /> } : null;
-  const renderDetails = (row: Installment) => {
-    const operationOperators = row.operation_operators ?? [];
-    const schedules = <DataTable<Schedule>
-      className="h5-contract-schedule"
-      desktopDetail
-      h5Summary={["period_no", "due_on", "status", "due_amount", "received_amount", "remaining_amount", "actions"]}
-      rows={row.schedules.map(period => ({ ...period, contract_revision: row.revision }))}
-      pagination={mobile || row.schedules.length <= 20 ? false : undefined}
-      pageSize={20}
-      emptyText="暂无期次"
-      columns={scheduleColumns.filter((column) => column.key !== "actions" || can("installment.waive") || can("installment.extend"))}
-    />;
-    const operations = operationOperators.length > 0 ? <H5DetailTable compact className="h5-contract-operations"
-      ariaLabel="动作明细"
-      rows={operationOperators}
-      rowKey="operation_key"
-      scroll={{ x: 1130 }}
-      columns={[
-        { title: "动作", dataIndex: "operation_key", key: "operation_key", width: mobile ? 100 : 94, className: "h5-contract-operation", render: (_value: string, operation) => operationLabel(operation, false) },
-        { title: "期次", key: "period_no", width: mobile ? 82 : 76, render: (_, op) => op.period_no == null ? "—" : periodLabel(op.period_no) },
-        { title: "收支方向", key: "direction", width: mobile ? 88 : 80, render: (_, op) => op.is_reversed ? "已冲销" : op.direction === "IN" ? "收入" : op.direction === "OUT" ? "支出" : "—" },
-        { title: "动作金额", key: "amount", width: mobile ? 115 : 104, align: "right", render: (_, op) => op.amount == null ? "—" : <MoneyText value={op.amount} /> },
-        { title: "资金账户", key: "pool_name", width: mobile ? 120 : 106, render: (_, op) => op.pool_name || "—" },
-        { title: "流水编号", key: "flow_no", width: 110, render: (_, op) => op.historical_summary ? "历史汇总"
-          : op.flow_no ? <CopyableValue inline label="流水编号" value={op.flow_no} /> : "—" },
-        { title: "备注／原因", key: "note", width: mobile ? undefined : 152, className: "ui-table-note", render: (_, op) => <>
-          {(op.old_due_on || op.new_due_on) && <div>原到期日 {op.old_due_on ?? "—"}<br />新到期日 {op.new_due_on ?? "—"}</div>}
-          {op.note || (!op.old_due_on && !op.new_due_on && !op.form_extra ? "—" : null)}
-          {op.form_extra && <OperationExtra operation={op} />}
-        </> },
-        {
-          title: "操作人",
-          width: 210,
-          dataIndex: "operator_user_ids",
-          key: "operator_user_ids",
-          render: (ids: number[], operation) => {
-            const cancel = operation.operation_key === "CANCEL";
-            const readOnly = operation.is_reversed || operation.historical_action || operation.historical_summary || !canEditOperators
-              || (cancel && !can("installment.cancel"))
-              || ((operation.flow_no || cancel) && !can("order.event.post") && !can("finance.order.event.post"));
-            if (readOnly) {
-              const names = ids.map(id => employeeNames.get(id) ?? `#${id}`).join("、");
-              return <span>{names || (operation.audit_actor ? `登记人：${operation.audit_actor}` : operation.historical_action ? "历史未记录" : "—")}
-                {operation.historical_summary && <small className="muted">（历史汇总无法确定对应的单笔流水）</small>}
-              </span>;
-            }
-            return (
-              <div>
-                <ErrorBanner error={operatorError(row.id, operation.operation_key)} />
-                <Select
-                  mode="multiple"
-                  showSearch
-                  optionFilterProp="label"
-                  aria-label={`编辑${operationLabel(operation)}操作人`}
-                  value={ids}
-                  labelRender={({ label, value }) => employeeNames.get(Number(value)) ?? label ?? `#${value}`}
-                  loading={employeesLoading}
-                  disabled={!employeesSettled || employeesLoading || Boolean(employeeError) || isOperatorUpdating(row.id, operation.operation_key)}
-                  options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))}
-                  onChange={(next) => { if (next.length && !employeesLoading && employeesSettled && !employeeError) void updateOperationOperators(row.id, operation.operation_key, next as number[], ids); }}
-                />
-              </div>
-            );
-          },
-        },
-        { title: "动作时间", width: 164, dataIndex: "occurred_at", key: "occurred_at", className: "ui-table-date", render: formatDateTimeMinute },
-      ]}
-    /> : null;
-    return (
-      <div className={mobile ? "installment-detail-stack" : "installment-detail-stack ui-desktop-detail-sections"}>
-        {mobile ? schedules : (
-          <ExpandedDetailSection title="分期明细" icon={<CalendarOutlined />} count={`${row.periods} 期`}
-            identifier={row.inst_no && columns.some(column => !column.hidden && columnKey(column) === "inst_no")
-              ? { label: "合约编号", value: row.inst_no } : undefined}>
-            {schedules}
-          </ExpandedDetailSection>
-        )}
-        {operations && (mobile
-          ? <H5OrderDisclosure key={row.id} title="动作明细">{operations}</H5OrderDisclosure>
-          : <ExpandedDetailSection className="installment-detail__operators" title="动作明细"
-              icon={<SwapOutlined />} count={`${operationOperators.length} 笔`}>
-              {operations}
-            </ExpandedDetailSection>)}
-        <ContractFollowups key={`followups-${row.id}`} contract={row} />
-        {row.dispositions.length > 0 && (
-          <Typography.Paragraph className="installment-detail__dispositions">
-            处置记录：{row.dispositions.map((item, index) => <span key={item.id}>
-              {index > 0 && "、"}{configurableLabel("INSTALLMENT_DISPOSITION", item.action, INSTALLMENT_DISPOSITION_LABEL)}（{item.occurred_on}）
-              {item.action === "RECOVER" && recoveryOrderLink(item.related_order_id)}
-            </span>)}
-          </Typography.Paragraph>
-        )}
-      </div>
-    );
-  };
   const showContractNo = columns.some(column => !column.hidden && columnKey(column) === "inst_no");
+  const renderDetails = (row: Installment) => (
+    <ContractDetails row={row} mobile={mobile} controller={controller} showContractNo={showContractNo}
+      employeeNames={employeeNames} recoveryOrderLink={recoveryOrderLink} />
+  );
   const desktopColumns: typeof columns = columns.map(column => {
     if (mobile || column.hidden) return column;
     if (columnKey(column) === "inst_no") return { ...column, render: (_: unknown, row: Installment) =>
@@ -401,6 +264,8 @@ function ContractTable({
   );
 }
 
+/** 分期：按业务合约类型分列，展示库存分期出售的收款、交付和风险处理。
+ * 收款必须选择首付或期次；未结清不可换绑交付。 */
 export function InstallmentsPanel({ refreshKey = 0, initialStatus, active = true }: { refreshKey?: number; initialStatus?: string; active?: boolean }) {
   return <ContractTable contractType="STOCK_SALE" reloadKey={refreshKey} initialStatus={initialStatus === "PENDING" ? "ACTIVE" : initialStatus} active={active} />;
 }

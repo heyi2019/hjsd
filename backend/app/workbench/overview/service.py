@@ -18,7 +18,7 @@ from app.shared.reminder_config import read_reminder_config
 from app.business.orders.querying.query_summaries import personal_order_customer_count, workbench_order_counts
 from app.operations.reports.commission import personal_commission_total
 from app.business.inventory.inventory import dashboard_inventory_summary
-from app.business.installments import queries as installment_queries
+from app.business.installments.queries.totals import installment_totals as query_installment_totals
 from app.shared.business_period import business_period, period_start_day
 from app.core.errors import Validation
 
@@ -61,7 +61,7 @@ def workbench_summary(session: Session, *, user: CurrentUser, from_date: date | 
             cost_limit=reminders["inventory_cost_limit"] if user.has(PERM_FINANCE_READ) else None,
         )
     if user.has(PERM_INSTALLMENT_READ):
-        installment_totals = installment_queries.installment_totals(
+        installment_totals = query_installment_totals(
             session, user=user, contract_type=InstallmentContractType.STOCK_SALE.value,
         )
         installments = {

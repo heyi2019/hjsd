@@ -28,17 +28,20 @@ from app.business.installments.output_schema import InstallmentOut, InstallmentT
 from app.business.installments.creation import create as inst_create
 from app.business.installments.stock_sale import execute_stock_sale
 from app.business.installments.creation.create_details.plan import sale_installment_plan
-from app.business.installments import queries as inst_queries
+from app.business.installments.queries.contracts import count_installments, list_installments
+from app.business.installments.queries.totals import collection_reminders, installment_totals as query_installment_totals
 from app.core.actor import actor_name as _actor
+
+from ._access import read_access
+from ._filters import installment_filters
+from .replay import visible_replay
+from .responses import installment_details, installment_output
 
 
 router = APIRouter(tags=["HS-01 分期合约"])
 
 manage = require_permissions(PERM_ORDER_CREATE)
 
-from ._access import read_access
-from ._filters import installment_filters
-from ._router_shared import visible_replay, _installment_output, installment_details
 
 @router.get("/installments", response_model=PageOut[InstallmentOut])
 def list_installments_page(
@@ -49,10 +52,10 @@ def list_installments_page(
     db: Session = Depends(get_db),
     _user: CurrentUser = read_access,
 ) -> PageOut[InstallmentOut]:
-    items = inst_queries.list_installments(db, **filters, user=_user, limit=limit, offset=offset, sort_desc=sort_desc)
+    items = list_installments(db, **filters, user=_user, limit=limit, offset=offset, sort_desc=sort_desc)
     rows = installment_details(db, items, _user)
     return PageOut(items=rows,
-                   total=inst_queries.count_installments(db, **filters, user=_user), limit=limit, offset=offset)
+                   total=count_installments(db, **filters, user=_user), limit=limit, offset=offset)
 
 @router.get("/installments/totals", response_model=InstallmentTotalsOut)
 def installment_totals(
@@ -62,8 +65,8 @@ def installment_totals(
 ) -> InstallmentTotalsOut:
     """分期台合计：与 `/installments` 同一套筛选条件（含 contract_type），Decimal 聚合，前端不再 reduce。"""
     return InstallmentTotalsOut.model_validate({
-        **inst_queries.installment_totals(db, **filters, user=_user),
-        "reminders": inst_queries.collection_reminders(db, **filters, user=_user),
+        **query_installment_totals(db, **filters, user=_user),
+        "reminders": collection_reminders(db, **filters, user=_user),
     })
 
 
@@ -101,7 +104,7 @@ def create_stock_sale(
                 raise NotFound("资金流水不存在")
         return visible_replay(db, InstallmentOut.model_validate(replay), user)
     item = execute_stock_sale(db, payload, user)
-    result = _installment_output(db, item, user)
+    result = installment_output(db, item, user)
     complete_idempotency(record, result)
     return result
 
@@ -132,6 +135,6 @@ def create_installment(
         schedule=[item.model_dump() for item in payload.schedule] if payload.schedule else None,
         operator_user_ids=payload.operator_user_ids,
     )
-    return _installment_output(db, item, user)
+    return installment_output(db, item, user)
 
 __all__ = ["router"]

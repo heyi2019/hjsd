@@ -1,6 +1,7 @@
 import { AnalysisReport } from "@/operations/reports/AnalysisReport";
 import { ReportExportButton } from "@/operations/reports/ReportExportButton";
 import { DailyPnl } from "@/operations/reports/daily/DailyPnlReport";
+import { DailyCenter } from "@/operations/reports/daily/DailyCenter";
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
@@ -524,6 +525,49 @@ describe("ReportsPage：经营中心报表", () => {
     expectEnd("2026-12-26");
     expect(query).toHaveBeenCalledTimes(3);
     expect(query.mock.calls.filter(([params]) => params?.from === range.params.from)).toHaveLength(1);
+  });
+
+  it.each([false, true])("单日业绩排行无记录时查看全部时间，同时取消单日和期间限制，手机模式 %s", async mobile => {
+    const media = window.matchMedia("");
+    vi.mocked(window.matchMedia).mockImplementation(query => ({
+      ...media, media: query, matches: mobile && query.includes("(max-width: 640px)"),
+    }));
+    const date = currentReportPeriod().from;
+    vi.mocked(reportsApi.dailyPnl).mockResolvedValue({ items: [{ date, order_count: 1, recognized_order_count: 1,
+      inbound_order_count: 1, inbound_occupied: "50", outbound_order_count: 1, outbound_profit: "50",
+      recognized_income: "100", recognized_expense: "50", net_profit: "50" }] });
+    function Daily() {
+      const state = useBusinessPeriod();
+      return state.ready ? <DailyCenter range={{ params: state.period ?? {}, picker: null, showAll: state.useAllPeriods }} /> : null;
+    }
+    renderLight(<Daily />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: date }));
+    await ui.click(screen.getByRole("tab", { name: "业绩排行榜" }));
+    await ui.click(await screen.findByRole("button", { name: "查看全部时间" }));
+    expect(screen.getByLabelText("当前排行范围")).toHaveTextContent("全部期间");
+    expect(reportsApi.analysis).toHaveBeenLastCalledWith("ranking", { limit: 20, offset: 0 });
+    await ui.click(screen.getByRole("tab", { name: "分润排行榜" }));
+    expect(reportsApi.commission).toHaveBeenLastCalledWith({ all_people: true, limit: 1, offset: 0 });
+  });
+
+  it("每日明细隐藏期间切换统计周期，返回后退出旧日期的已核算订单", async () => {
+    const date = "2026-11-20";
+    vi.mocked(reportsApi.dailyPnl).mockResolvedValue({ items: [{ date, order_count: 1, recognized_order_count: 1,
+      inbound_order_count: 1, inbound_occupied: "50", outbound_order_count: 1, outbound_profit: "50",
+      recognized_income: "100", recognized_expense: "50", net_profit: "50" }] });
+    const daily = (day: string) => <DailyCenter range={{ params: { from: day, to: day }, picker: null }} />;
+    const view = renderLight(daily(date), { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "50.00" }));
+    await screen.findByRole("button", { name: "返回每日明细" });
+    await ui.click(screen.getByRole("tab", { name: "分润排行榜" }));
+    await ui.click(screen.getByRole("tab", { name: "每日明细" }));
+    expect(screen.getByRole("button", { name: "返回每日明细" })).toBeVisible();
+    await ui.click(screen.getByRole("tab", { name: "分润排行榜" }));
+    vi.mocked(reportsApi.dailyPnl).mockResolvedValue({ items: [] });
+    view.rerender(daily("2026-12-20"));
+    await ui.click(screen.getByRole("tab", { name: "每日明细" }));
+    expect(screen.queryByRole("button", { name: "返回每日明细" })).toBeNull();
+    expect(await screen.findByText("所选区间无经营数据")).toBeVisible();
   });
 
   it("每日经营清空团队筛选保留统计期间", async () => {

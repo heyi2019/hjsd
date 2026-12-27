@@ -37,6 +37,14 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
   const rows = data?.items ?? [];
   const detailOrigin = useRef<HTMLElement | null>(null);
   const [detailDay, setDetailDay] = useState<string | null>(null);
+  // 排行页也能切换期间和团队。渲染子报表前清除旧范围的下钻，保留趋势窗口。
+  const scope = JSON.stringify([range.params.from, range.params.to, teamId]);
+  const [detailScope, setDetailScope] = useState(scope);
+  if (detailScope !== scope) {
+    setDetailScope(scope);
+    setDetailDay(null);
+    setTrendDay(null);
+  }
   const canInspect = can("report.profit.read") && can("finance.read");
   const inspect = (row: DailyPnlRow, content: ReactNode) => canInspect && row.recognized_order_count > 0
     ? <PermissionButton permission="report.profit.read" type="link" onClick={event => { detailOrigin.current = event.currentTarget; setDetailDay(row.date); }}>{content}</PermissionButton> : content;
@@ -84,7 +92,7 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
       </HelpHint></h3>
       <DataTable<DailyPnlRow> loadFailed={Boolean(error)} className="daily-records h5-period-records" columns={arrangedColumns} rows={rows} loading={loading} rowKey="date"
         h5Summary={["date", "outbound_profit", "inbound_order_count", "outbound_order_count"]}
-        pageSize={view?.page_size ?? 10} resetKey={JSON.stringify([range.params, teamId])}
+        pageSize={view?.page_size ?? 10} resetKey={scope}
         emptyText={error ? "每日经营数据不可用，请重新加载" : <ReportEmpty message="所选区间无经营数据" range={range}
           teamFocus={teamFocus} clearTeam={teamId != null ? onClearTeam : undefined} />} />
     </section>

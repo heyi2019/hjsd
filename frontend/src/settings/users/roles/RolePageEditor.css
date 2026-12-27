@@ -1,6 +1,7 @@
 .role-page-editor { display: grid; gap: var(--space-3); min-width: 0; }
 .role-page-editor > .ant-segmented { justify-self: start; }
 .role-page-editor__layout { display: grid; grid-template-columns: minmax(155px, 19%) minmax(0, 1fr); gap: var(--space-3); }
+.role-page-editor__layout h3 { font: var(--h5-title-font, var(--font-card-title)); }
 .role-page-editor__layout nav { max-height: 420px; overflow: auto; }
 .role-page-editor__layout section { min-width: 0; }
 .role-page-editor__matrix { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.5fr); border: 1px solid var(--color-border); border-radius: var(--radius-card); overflow: hidden; }

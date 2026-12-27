@@ -1,4 +1,8 @@
 :root[data-h5-period] {
+  & .h5-drilldown-page .ant-alert-with-description {
+    & .ant-alert-message { font: var(--h5-title-font); }
+    & .ant-alert-description { font: var(--font-caption); }
+  }
   & .h5-modal-confirm .ant-modal-content {
     padding: var(--space-4);
     border-radius: var(--radius-lg);

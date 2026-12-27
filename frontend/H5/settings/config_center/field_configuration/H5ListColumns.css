@@ -1,3 +1,7 @@
+:root[data-h5-period] .ant-modal-body:has(.list-columns__add-fields) .ant-typography-secondary {
+  font-size: var(--fs-footnote);
+}
+
 /* 列表选择与批量操作分行，不让小尺寸按钮挤在勾选项两侧。 */
 .h5-settings .list-columns-panel {
   & > .list-columns__toolbar {

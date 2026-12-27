@@ -1,3 +1,10 @@
+:root[data-h5-period] .h5-settings {
+  & .ant-card-head-title { font: var(--h5-title-font); }
+  & :is(.ant-typography-secondary, .ant-form-item-extra, .ant-form-item-explain, .version-history__h5, .version-history__latest, small) {
+    font-size: var(--fs-footnote);
+  }
+}
+
 .h5-settings .settings-editor .ant-form-item {
   min-width: 0;
   margin: 0;

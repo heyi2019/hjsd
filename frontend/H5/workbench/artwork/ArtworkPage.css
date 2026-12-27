@@ -1,6 +1,7 @@
 :root[data-h5-period] .art-page {
   padding: 0;
   gap: var(--space-3);
+  & .ant-card-head-title { font: var(--h5-title-font); }
   & .ant-card-body { padding: var(--space-3) !important; }
   & .ant-card .ui-stack { gap: var(--space-3); }
   & .ant-card-body > p + .ui-stack:has(.art-training-pair) { margin-top: var(--space-3); }

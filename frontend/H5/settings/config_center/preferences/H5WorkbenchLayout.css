@@ -1,3 +1,7 @@
+.h5-settings [data-group="PREFERENCES"] .ant-card-body > p {
+  font: var(--font-caption);
+}
+
 /* 手机偏好页已有返回栏标题，卡片只保留实际操作。 */
 .h5-settings [data-group="PREFERENCES"] > .ant-card > .ant-card-head:not(:has(.ant-card-extra)) {
   display: none;

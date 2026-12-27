@@ -117,7 +117,7 @@
 .business-registration-modal:not(.compact-form-modal) .business-registration-form .ant-form-item-explain {
   margin-top: var(--space-1);
   color: var(--color-text-tertiary);
-  font-size: var(--desktop-caption-size, var(--fs-14));
+  font-size: var(--fs-footnote);
   line-height: 1.45;
 }
 

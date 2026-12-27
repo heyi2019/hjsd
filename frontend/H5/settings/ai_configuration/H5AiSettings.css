@@ -12,7 +12,7 @@
   & .ai-feature__default {
     color: var(--color-primary-text);
     background: var(--h5-accent-soft);
-    font: var(--font-caption-2);
+    font: var(--font-caption);
     padding: var(--space-half) var(--space-1-half);
     border-radius: var(--radius-2xs);
   }

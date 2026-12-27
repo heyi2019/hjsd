@@ -15,8 +15,8 @@
   font: var(--font-body-s);
 }
 .settings-desktop .settings-tabs :is(strong, .ant-descriptions-item-label) { font-weight: 600; }
-.settings-desktop .settings-tabs :is(small, .business-dictionary__category-desc, .version-history__record-title time, .version-history__h5, .version-history__latest, .ant-slider-mark-text) {
-  font: var(--font-caption-2);
+.settings-desktop .settings-tabs :is(small, .business-dictionary__category-desc, .version-history__h5, .version-history__latest, .ant-slider-mark-text) {
+  font: var(--font-caption);
 }
 .settings-desktop .settings-tabs :is(.business-dictionary, .order-import-panel) .ant-typography:not(.ui-section-heading) {
   font-size: var(--fs-subheadline);
@@ -217,7 +217,7 @@
 /* 弹窗与抽屉挂载在页面容器之外，仅桌面设置浮层使用。 */
 .settings-overlay .ant-modal-content .ant-modal-title,
 .settings-overlay .ant-drawer-content .ant-drawer-title {
-  font: 600 var(--fs-title-3)/1.4 var(--font-sans);
+  font: 600 var(--fs-18)/1.4 var(--font-sans);
 }
 .settings-overlay .business-registration-section__title { font: var(--font-card-title); }
 .settings-overlay .ant-modal-content .ant-modal-footer .ant-btn,
@@ -236,7 +236,7 @@
   font-size: var(--field-font-size, var(--fs-subheadline));
 }
 .settings-overlay .ant-modal-content .business-registration-form .ant-form-item .ant-form-item-extra,
-.settings-overlay .ant-drawer-body small { font: var(--font-caption-2); }
+.settings-overlay .ant-drawer-body small { font: var(--font-caption); }
 
 /* 无单独标题组件的配置卡也沿用中心标题样式。 */
 .settings-desktop :is(.ant-card-head-title:not(:has(.ui-card-heading, .ui-section-heading)), .settings-list-header > .ant-typography:first-child)::before {

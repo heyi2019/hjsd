@@ -546,7 +546,7 @@
  * 首版零特异性方案实测 h3 仍为 24px，故改用 !important（与本文件既有约定一致）。 */
 :where(h1.ant-typography, .ant-typography h1) { font: var(--font-h1) !important; }
 :where(h2.ant-typography, .ant-typography h2) { font: var(--font-section) !important; }
-:where(h3.ant-typography, .ant-typography h3) { font: var(--font-card-title) !important; }
+:where(h3.ant-typography, .ant-typography h3) { font: var(--h5-title-font, var(--font-card-title)) !important; }
 :where(h4.ant-typography, .ant-typography h4),
 :where(h5.ant-typography, .ant-typography h5) { font: var(--font-body-s) !important; }
 

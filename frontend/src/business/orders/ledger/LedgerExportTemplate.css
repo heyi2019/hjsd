@@ -4,7 +4,7 @@
   & .ui-card-heading small {
     margin-inline-start: var(--space-2);
     color: var(--color-text-secondary);
-    font: var(--font-caption-2);
+    font: var(--font-caption);
   }
   & .ledger-export__fields,
   & .ledger-export__columns {

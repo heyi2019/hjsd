@@ -231,7 +231,7 @@
 .wechat-task-history .ant-table-thead > tr > th { font: var(--font-table-header); }
 .wechat-task-history .ant-table-tbody > tr > td,
 .wechat-task-history .ant-table-cell .ant-typography { font: var(--font-caption); }
-.wechat-task-history > .ant-typography-secondary,
+.wechat-task-history > .ant-typography-secondary { font: var(--font-caption); }
 .wechat-task-history .ant-table-cell .ant-typography-secondary,
 .wechat-task-history .wechat-sync-history__detail { font: var(--font-caption-2); }
 .wechat-task-history,

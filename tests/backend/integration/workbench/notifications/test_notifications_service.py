@@ -360,6 +360,9 @@ def test_inventory_reminder_respects_calendar_threshold_and_changes(seeded_db, m
 
 
 def test_deposit_reminders_use_outstanding_balance_and_current_pool_access(seeded_db):
+    """押金仅提醒登记人时识别改名前后的记录，仍按当前账户权限和在押余额提醒。"""
+    from app.domain.enums import AuditAction
+    from app.shared.audit import record_audit
     from app.domain.options import OptionSet
     from app.domain.foundation import Pool
     from app.domain.trade_models.deposit_rebate import Deposit
@@ -370,12 +373,15 @@ def test_deposit_reminders_use_outstanding_balance_and_current_pool_access(seede
     pool = Pool(code="DEPOSIT_TEST", name="押金测试")
     seeded_db.add(pool)
     seeded_db.flush()
-    user = CurrentUser.build(id=1, username="one", roles=["OPERATOR"], pool_ids=frozenset({pool.id}))
+    username = seeded_db.get(User, 1).username
+    record_audit(seeded_db, action=AuditAction.USER_UPDATE, entity_type="user", entity_id=1,
+                 actor="former-login", before={"username": "former-login"}, after={"username": username})
+    user = CurrentUser.build(id=1, username=username, roles=["OPERATOR"], pool_ids=frozenset({pool.id}))
     def add(**changes):
         values = dict(pool_id=pool.id, paid_amount=100, paid_on=today - timedelta(days=10),
-                      expected_release_on=today - timedelta(days=1), created_by="one")
+                      expected_release_on=today - timedelta(days=1), created_by=username)
         seeded_db.add(Deposit(**{**values, **changes}))
-    add(returned_amount=20, lost_amount=10, status="PARTIALLY_LOST")
+    add(created_by="former-login", returned_amount=20, lost_amount=10, status="PARTIALLY_LOST")
     add(expected_release_on=None)
     add(status="CANCELLED")
     add(returned_amount=100, status="RETURNED")
@@ -387,7 +393,7 @@ def test_deposit_reminders_use_outstanding_balance_and_current_pool_access(seede
         {"value": "deposit_overdue_days", "label": "1"}, {"value": "deposit_holding_days", "label": "10"},
         {"value": "deposit_creator_only", "label": "1"}, {"value": "deposit_latest_pinned", "label": "1"}]))
     seeded_db.flush()
-    denied = CurrentUser.build(id=1, username="one", roles=["OPERATOR"])
+    denied = CurrentUser.build(id=1, username=username, roles=["OPERATOR"])
     assert sync_deposit_notifications_for_user(seeded_db, denied, as_of=today) == 0
     assert sync_deposit_notifications_for_user(seeded_db, user, as_of=today) == 2
     assert sync_deposit_notifications_for_user(seeded_db, user, as_of=today) == 0
@@ -403,6 +409,7 @@ def test_deposit_reminders_use_outstanding_balance_and_current_pool_access(seede
     config.options = [*config.options, {"value": "auto_read_deposit", "label": "1"}]
     deposit = seeded_db.scalar(select(Deposit).where(Deposit.status == "PARTIALLY_LOST", Deposit.pool_id == pool.id))
     seeded_db.flush()
+    assert deposit.created_by == "former-login"
     assert resolve_completed_reminders(seeded_db, user) == 0
     from app.workbench.notifications.router import sync_reminders
 

@@ -10,6 +10,7 @@ from app.domain.notifications import Notification
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.shared.deposit_amounts import outstanding_deposit_amount
 from app.shared.scope import visible_pool_ids
+from app.shared.user_identity import actor_names
 from app.shared.reminder_config import read_reminder_config
 from ._writes import add_numbered_notifications, lock_recipient
 from .service import DEPOSIT_OUTSTANDING
@@ -72,7 +73,7 @@ def sync_deposit_notifications_for_user(db: Session, user: CurrentUser, *, as_of
         or_(*triggers), ~notified,
     ).order_by(Deposit.id)
     if config["deposit_creator_only"]:
-        stmt = stmt.where(Deposit.created_by == user.username)
+        stmt = stmt.where(Deposit.created_by.in_(actor_names(db, [user.username])))
     records = [(str(row.id), _deposit_message(row)) for row in db.scalars(stmt)]
     return add_numbered_notifications(db, user_id=user.id, notification_type=DEPOSIT_OUTSTANDING,
                                       title="押金未退提醒", entity_type="deposit", records=records)

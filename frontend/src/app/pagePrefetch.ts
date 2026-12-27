@@ -28,9 +28,19 @@ function prepareList(scope: string) {
   }).catch(() => undefined);
 }
 
+const loadInventoryDataModule = () => import("../shared/prefetch/businessData");
+const inventoryEntry = /^\/business(?:\/inventory)?\/?$/;
+
+/** 只预载库存请求模块，配置和台账仍由权限检查后的入口读取。 */
+export function warmInventoryEntry(pathname: string) {
+  if (!inventoryEntry.test(pathname)) return false;
+  void warm(loadInventoryDataModule);
+  return true;
+}
+
 function prepareInventory() {
   const current = captureApiSession();
-  void import("../shared/prefetch/businessData").then(module => {
+  void loadInventoryDataModule().then(module => {
     if (current()) return module.prefetchBusinessData(current);
   }).catch(() => undefined);
 }
@@ -62,10 +72,13 @@ export function prefetchEntry(pathname: string, search: string, can: Can, mobile
       InstallmentsPanel.preload();
       prepareList("INSTALLMENT");
     } else if ((!tab || tab === "inventory") && can("inventory.read")) {
-      void warm(pageLoaders.business);
-      InventoryPanel.preload();
-      if (!search && /^\/business(?:\/inventory)?\/?$/.test(pathname)) prepareInventory();
+      if (!search && inventoryEntry.test(pathname)) prepareInventory();
       else prepareList("INVENTORY");
+      // 列表配置决定首屏分页和排序。让请求先发出，页面自身挂载无需等待预载。
+      requestAnimationFrame(() => {
+        void warm(pageLoaders.business);
+        void InventoryPanel.preload();
+      });
     }
   }
 }

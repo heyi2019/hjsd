@@ -1,6 +1,7 @@
+import { searchLedger } from "../support/order-ledger";
 import { fundingAccount } from "../support/funding-account";
 import { orderParticipant } from "../support/order-participant";
-import { test, expect } from "@playwright/test";
+import { test, expect, type APIRequestContext } from "@playwright/test";
 
 /**
  * orders 包功能流 E2E（真实后端联调）。
@@ -17,7 +18,7 @@ const apiBase = () => process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8123/api
 const ADMIN = { "X-Dev-User": "admin" };
 const TRADE_DATE = "2026-10-17";
 
-test("手机按库存编号查订单并进入详情，桌面仍可展开同一笔订单", { tag: "@core" }, async ({ page, request }) => {
+async function createStock(request: APIRequestContext) {
   const base = apiBase();
   const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
     order_type: "HS", ...orderParticipant("HS"), trade_date: TRADE_DATE,
@@ -29,22 +30,25 @@ test("手机按库存编号查订单并进入详情，桌面仍可展开同一�
   const ledger = await request.get(`${base}/orders`, { headers: ADMIN, params: { keyword: order.order_no } });
   const stockNo = (await ledger.json()).items[0].stock_no;
   expect(stockNo).toMatch(/^KU_\d+$/);
+  return { stockNo, order };
+}
+
+test("手机按库存编号查订单并进入详情，桌面仍可展开同一笔订单", { tag: "@core" }, async ({ page, request }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/#/business/ledger");
-  const search = page.getByRole("searchbox", { name: "搜索订单" });
-  await search.fill(stockNo);
-  await page.getByRole("button", { name: "执行订单搜索" }).click();
+  const [{ stockNo, order }] = await Promise.all([createStock(request), page.goto("/#/business/ledger")]);
+  const search = await searchLedger(page, stockNo, "button");
   const summary = page.getByLabel("订单列表").getByRole("button", { name: new RegExp(order.order_no) });
   await expect(summary).toBeVisible();
   await summary.click();
-  await expect(page.getByRole("heading", { name: "订单详情" })).toBeVisible();
-  await expect(page.getByText(stockNo, { exact: true }).first()).toBeVisible();
+  await Promise.all([
+    expect(page.getByRole("heading", { name: "订单详情" })).toBeVisible(),
+    expect(page.getByText(stockNo, { exact: true }).first()).toBeVisible(),
+  ]);
   await page.getByRole("button", { name: "返回订单列表" }).click();
   await expect(search).toHaveValue(stockNo);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.reload();
-  await search.fill(stockNo);
-  await page.getByRole("button", { name: "执行订单搜索" }).click();
+  await searchLedger(page, stockNo, "button");
   const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: order.order_no, exact: true }) });
   const expand = row.locator(".ant-table-row-expand-icon");
   await expect(expand).toHaveAttribute("aria-expanded", "false");
@@ -75,14 +79,13 @@ test("手机按库存编号查订单并进入详情，桌面仍可展开同一�
 
 test("分润比例即时换算并按最新利润保存", { tag: "@core" }, async ({ page, request }) => {
   const base = apiBase();
-  const created = await request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
+  const [created, pool_id] = await Promise.all([request.post(`${base}/orders`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
     order_type: "HS", ...orderParticipant("HS"), trade_date: TRADE_DATE,
     account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `e2e-allocation-${Date.now()}`, game_type: "王者荣耀" },
     form_extra: { business_responsible_ids: [1], sell_delivery_responsible_ids: [1] },
-  } });
+  } }), fundingAccount(request, base), page.goto("/#/business/ledger")]);
   expect(created.status()).toBe(201);
   const order = await created.json();
-  const pool_id = await fundingAccount(request, base);
   for (const [eventType, amount] of [["BUY", "100.00"], ["SELL", "600.00"]]) {
     const response = await request.post(`${base}/orders/${order.id}/events`, { headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() }, data: {
       event_type: eventType, amount, pool_id, occurred_on: TRADE_DATE, operator_user_ids: [1],
@@ -105,8 +108,7 @@ test("分润比例即时换算并按最新利润保存", { tag: "@core" }, async
   } });
   expect(seeded.status(), await seeded.text()).toBe(200);
 
-  await page.goto("/#/business/ledger");
-  await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
+  await searchLedger(page, order.order_no, "enter");
   const row = page.getByRole("row").filter({ hasText: order.order_no });
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "分润配置" }).click();

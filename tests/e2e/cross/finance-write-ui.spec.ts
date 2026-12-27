@@ -1,7 +1,7 @@
 import { fundingAccount } from "../support/funding-account";
 import { fillOrderAccount } from "../support/order-account";
 import { uploadDeliveryProof } from "../support/delivery-proof";
-import { chooseLedgerAction, openLedgerMenu } from "../support/order-ledger";
+import { chooseLedgerAction, openLedgerMenu, searchLedger } from "../support/order-ledger";
 import { submitWithoutReceipt } from "../support/write-confirmation";
 import { orderParticipant } from "../support/order-participant";
 import { test, expect, type Locator } from "@playwright/test";
@@ -248,22 +248,20 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     page.on("pageerror", (e) => errors.push(e.message));
 
     // 买号返点关联 HS 订单；用唯一账号快照建单，避免依赖共享库存夹具。
-    const order = await request.post(`${API_BASE}/orders`, {
+    const [order, pool_id] = await Promise.all([request.post(`${API_BASE}/orders`, {
       headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
       data: { order_type: "HS", ...orderParticipant("HS"), account_snapshot: { game_password: "E2E-pass", channel_region: "测试区", game_account: `e2e-rebate-${Date.now()}`, game_type: "王者荣耀" }, trade_date: "2026-10-21", form_extra: { business_responsible_ids: [1] } },
-    });
+    }), fundingAccount(request, API_BASE), page.goto("/#/business/ledger")]);
     expect(order.status(), await order.text()).toBe(201);
     const orderBody = (await order.json()) as { id: number; order_no: string };
     const orderNo = orderBody.order_no;
     const evt = await request.post(`${API_BASE}/orders/${orderBody.id}/events`, {
       headers: { ...ADMIN, "Idempotency-Key": crypto.randomUUID() },
-      data: { event_type: "BUY", pool_id: await fundingAccount(request, API_BASE), amount: "100.00", occurred_on: "2026-10-21" },
+      data: { event_type: "BUY", pool_id, amount: "100.00", occurred_on: "2026-10-21" },
     });
     expect(evt.status()).toBe(201);
 
-    await page.goto("/#/business/ledger");
-    await page.getByLabel("搜索订单").fill(orderNo);
-    await page.getByLabel("搜索订单").press("Enter");
+    await searchLedger(page, orderNo, "enter");
     const orderRow = page.getByRole("row").filter({ hasText: orderNo }).first();
     await chooseLedgerAction(orderRow, "返点");
     const dialog = page.getByRole("dialog", { name: "登记返点" });

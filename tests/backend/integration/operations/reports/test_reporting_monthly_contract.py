@@ -573,6 +573,7 @@ def test_investment_report_combines_capital_only_months_and_operating_profit(see
     user = CurrentUser.build(id=1, username="capital", roles=[ROLE_SUPER_ADMIN])
     later = date(2026, 11, 2)
     for day, direction, category, amount in [
+        (date(2026, 9, 1), "IN", "OTHER", "27.31"),
         (D, "IN", "投资款", "123.45"), (later, "OUT", "利润提取", "20.01"),
         (later, "OUT", "RENT", "7.30"),
     ]:
@@ -599,3 +600,30 @@ def test_investment_report_combines_capital_only_months_and_operating_profit(see
         assert reconciliation.status_code == 200, reconciliation.text
         assert reconciliation.json()["items"] == [flow]
         assert Decimal(reconciliation.json()["total"]) == Decimal(expected)
+
+
+def test_withdrawal_uses_recognized_order_profit_and_releases_deleted_amount(seeded_db):
+    from app.core.security import ROLE_SUPER_ADMIN
+    from app.finance.cashflow.cashflow_schemas import StudioCashflowDeleteExpected
+    from app.finance.cashflow.writes.studio import delete_cashflow
+    from app.finance.write_revisions import studio_revision
+
+    user = CurrentUser.build(id=1, username="capital", roles=[ROLE_SUPER_ADMIN])
+    order = _order(seeded_db)
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="1000", occurred_on=D, actor="pytest")
+    _direct_cost(seeded_db, order.id, "200", EARLY)
+    post_event(seeded_db, order.id, pool_id=1, event_type="SELL", amount="1300", occurred_on=D, actor="pytest")
+    fields = dict(pool_id=1, ledger_type="STUDIO", actor=user.username, user=user, occurred_on=D)
+    create_cashflow(seeded_db, direction="IN", category="投资款", amount="500", **fields)
+    create_cashflow(seeded_db, direction="OUT", category="房租", amount="20.01", **fields)
+    profit = monthly_pnl_report(seeded_db)["total"]["operating_profit"]
+    assert profit == Decimal("79.99")
+    with pytest.raises(Validation, match="累计未提取利润"):
+        create_cashflow(seeded_db, direction="OUT", category="利润提取", amount="80", **fields)
+    flow = create_cashflow(seeded_db, direction="OUT", category="利润提取", amount=profit, **fields)
+    with pytest.raises(Validation, match="累计未提取利润"):
+        create_cashflow(seeded_db, direction="OUT", category="利润提取", amount="0.01", **fields)
+    delete_cashflow(seeded_db, flow.id, actor=user.username, user=user, expected_revision=studio_revision(flow),
+                    expected=StudioCashflowDeleteExpected(pool_id=1, occurred_on=D, direction="OUT", amount=profit))
+    create_cashflow(seeded_db, direction="OUT", category="利润提取", amount=profit, **fields)
+    assert monthly_pnl_report(seeded_db)["total"]["operating_profit"] == profit

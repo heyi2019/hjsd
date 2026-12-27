@@ -663,6 +663,114 @@ def test_deleted_studio_category_rejects_new_flows_but_keeps_history(seeded_db, 
     assert updated.amount == Decimal("15")
 
 
+def _prior_profit(db, amount):
+    return create_cashflow(db, pool_id=_pool(db).id, occurred_on=TODAY - timedelta(days=60),
+                           direction="IN", category="OTHER", amount=amount, ledger_type="STUDIO", actor="pytest")
+
+
+def test_withdrawal_rejects_capital_only_and_counts_losses_across_pools(seeded_db):
+    from app.core.errors import Validation
+    from app.core.security import CurrentUser, ROLE_SUPER_ADMIN
+
+    user = CurrentUser.build(id=1, username="admin", roles=[ROLE_SUPER_ADMIN])
+    primary = _pool(seeded_db)
+    other = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE", Pool.id != primary.id))
+    def post(pool, category, value, day=TODAY):
+        return create_cashflow(seeded_db, pool_id=pool.id, occurred_on=day, direction="IN" if category == "投资款" else "OUT",
+                               category=category, amount=value, ledger_type="STUDIO", actor=user.username, user=user)
+
+    post(other, "投资款", "1000")
+    with pytest.raises(Validation, match="累计未提取利润"):
+        post(other, "利润提取", "0.01")
+    _prior_profit(seeded_db, "150")
+    post(primary, "房租", "20")
+    post(primary, "利润提取", "30")
+    post(other, "利润提取", "20", date.today() + timedelta(days=1))
+    with pytest.raises(Validation, match="累计未提取利润"):
+        post(other, "利润提取", "80.01")
+    post(other, "利润提取", "80")
+    assert pool_balance(seeded_db, other.id)["available"] == Decimal("920")
+    assert monthly_pnl_report(seeded_db)["total"]["operating_profit"] == Decimal("130")
+
+
+def test_withdrawal_edit_excludes_original_only_and_rechecks_destination(seeded_db):
+    from app.core.errors import Validation
+    from app.core.security import CurrentUser, ROLE_SUPER_ADMIN
+    from app.finance.cashflow.writes.studio import update_cashflow
+    from app.finance.write_revisions import studio_revision
+
+    user = CurrentUser.build(id=1, username="admin", roles=[ROLE_SUPER_ADMIN])
+    first = _pool(seeded_db)
+    other = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE", Pool.id != first.id))
+    _prior_profit(seeded_db, "100")
+    create_cashflow(seeded_db, pool_id=first.id, occurred_on=TODAY, direction="IN",
+                    category="投资款", amount="200", ledger_type="STUDIO", actor=user.username, user=user)
+    fields = dict(occurred_on=TODAY, direction="OUT", category="利润提取", actor=user.username, user=user)
+    flow = create_cashflow(seeded_db, pool_id=first.id, ledger_type="STUDIO", amount="80", **fields)
+    def change(pool, value):
+        update_cashflow(seeded_db, flow.id, pool_id=pool.id, amount=value, expected_revision=studio_revision(flow), **fields)
+    change(first, "100")
+    with pytest.raises(Validation, match="账户可用余额"):
+        change(other, "1")
+    with pytest.raises(Validation, match="累计未提取利润"):
+        change(first, "100.01")
+    assert (flow.pool_id, flow.amount) == (first.id, Decimal("100"))
+    change(first, "75")
+    create_cashflow(seeded_db, pool_id=first.id, ledger_type="STUDIO", amount="25", **fields)
+    assert pool_balance(seeded_db, first.id)["available"] == Decimal("200")
+
+
+def test_withdrawal_api_checks_workshop_profit_despite_limited_pool_access(seeded_db, seeded_client, app):
+    from app.core.security import CurrentUser, ROLE_SUPER_ADMIN
+    from app.settings.auth.session import get_current_user
+
+    primary = _pool(seeded_db)
+    other = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE", Pool.id != primary.id))
+    root = CurrentUser.build(id=1, username="admin", roles=[ROLE_SUPER_ADMIN])
+    _prior_profit(seeded_db, "100")
+    create_cashflow(seeded_db, pool_id=primary.id, occurred_on=TODAY, direction="OUT", category="利润提取",
+                    ledger_type="STUDIO", amount="60", actor=root.username, user=root)
+    create_cashflow(seeded_db, pool_id=other.id, occurred_on=TODAY, direction="IN", category="投资款",
+                    ledger_type="STUDIO", amount="500", actor=root.username, user=root)
+    user = CurrentUser(id=1, username="operator", permissions=frozenset({"studio.withdraw"}), pool_ids=frozenset({other.id}))
+    app.dependency_overrides[get_current_user] = lambda: user
+    body = {"pool_id": other.id, "occurred_on": TODAY.isoformat(), "ledger_type": "STUDIO",
+            "direction": "OUT", "category": "利润提取"}
+    key = {"Idempotency-Key": uuid4().hex}
+    blocked = seeded_client.post("/api/cashflows", headers=key, json={**body, "amount": "40.01"})
+    assert blocked.status_code == 422 and "累计未提取利润" in blocked.text
+    assert pool_balance(seeded_db, other.id)["available"] == Decimal("500")
+    key = {"Idempotency-Key": uuid4().hex}
+    for _ in range(2):
+        accepted = seeded_client.post("/api/cashflows", headers=key, json={**body, "amount": "40"})
+        assert accepted.status_code == 201, accepted.text
+    assert pool_balance(seeded_db, other.id)["available"] == Decimal("460")
+
+
+def test_withdrawal_edit_does_not_add_back_amount_covered_by_calibration(seeded_db):
+    from app.core.errors import Validation
+    from app.core.security import CurrentUser, ROLE_SUPER_ADMIN
+    from app.domain.trade_models.cashflow import Reconciliation
+    from app.finance.cashflow.writes.studio import update_cashflow
+    from app.finance.write_revisions import studio_revision
+
+    user = CurrentUser.build(id=1, username="admin", roles=[ROLE_SUPER_ADMIN])
+    pool = _pool(seeded_db)
+    _prior_profit(seeded_db, "200")
+    fields = dict(pool_id=pool.id, occurred_on=TODAY, direction="OUT", category="利润提取", actor=user.username, user=user)
+    flow = create_cashflow(seeded_db, ledger_type="STUDIO", amount="20", **fields)
+    seeded_db.add(Reconciliation(
+        pool_id=pool.id, reconciled_on=TODAY, account_label=pool.name, statement_balance=30, system_balance=180,
+        difference=-150, calibration_flow_ids=[flow.id], adjust_balance=True, status="RESOLVED",
+        created_by="pytest", updated_by="pytest",
+    ))
+    seeded_db.flush()
+    assert pool_balance(seeded_db, pool.id)["available"] == Decimal("30")
+    with pytest.raises(Validation, match="账户可用余额"):
+        update_cashflow(seeded_db, flow.id, amount="30.01", expected_revision=studio_revision(flow), **fields)
+    assert flow.amount == Decimal("20")
+
+
 def test_studio_investment_increases_cash_without_operating_income(seeded_db):
     from app.core.security import CurrentUser
     from app.finance.cashflow.reads.studio import studio_summary
@@ -675,13 +783,14 @@ def test_studio_investment_increases_cash_without_operating_income(seeded_db):
                     actor=user.username, user=user)
     seeded_db.flush()
     assert pool_balance(seeded_db, pool.id)["cash_balance"] == Decimal("100000")
+    _prior_profit(seeded_db, "1200")
     create_cashflow(seeded_db, pool_id=pool.id, occurred_on=TODAY, direction="OUT",
                     category="利润提取", amount="1200", ledger_type="STUDIO", actor=user.username, user=user)
     for category in (None, "投资款", "利润提取"):
-        summary = studio_summary(seeded_db, category=category)
+        summary = studio_summary(seeded_db, category=category, occurred_from=TODAY)
         assert summary["items"] == []
         assert all(Decimal(summary[key]) == 0 for key in ("income", "expense", "net", "count", "count_in", "count_out"))
-    assert pool_balance(seeded_db, pool.id)["cash_balance"] == Decimal("98800")
+    assert pool_balance(seeded_db, pool.id)["cash_balance"] == Decimal("100000")
     from app.operations.reports.investment import investment_report
     report = investment_report(seeded_db, from_date=TODAY, to_date=TODAY, user=user)
     assert report["total"] == {"investment": Decimal("100000"), "withdrawal": Decimal("1200"), "operating_profit": 0, "net_profit": 0}
@@ -701,6 +810,7 @@ def test_capital_permissions_are_separate_and_protected(seeded_db):
     with pytest.raises(PermissionDenied):
         protect_capital_account(seeded_db, admin, role=ROLE_SUPER_ADMIN)
     pool = _pool(seeded_db)
+    _prior_profit(seeded_db, "123")
     for category, direction, permission in [("投资款", "IN", "studio.invest"), ("利润提取", "OUT", "studio.withdraw")]:
         assert [role for role, grants in ROLE_PERMISSIONS.items() if permission in grants] == [ROLE_SUPER_ADMIN]
         assert category not in references(seeded_db, admin).categories[direction]
@@ -718,16 +828,23 @@ def test_capital_permissions_are_separate_and_protected(seeded_db):
 
 
 def test_profit_withdrawal_debits_selected_account_only_without_profit_change(seeded_db):
+    from app.core.errors import Validation
     from app.core.security import CurrentUser, ROLE_SUPER_ADMIN
 
     user = CurrentUser.build(id=1, username="admin", roles=[ROLE_SUPER_ADMIN])
     pools = list(seeded_db.scalars(select(Pool).where(Pool.status == "ACTIVE").order_by(Pool.id)))[:2]
     assert len(pools) == 2
+    _prior_profit(seeded_db, "200")
+    with pytest.raises(Validation, match="账户可用余额"):
+        create_cashflow(seeded_db, pool_id=pools[1].id, occurred_on=TODAY, direction="OUT",
+                        category="利润提取", amount="0.01", ledger_type="STUDIO", actor=user.username, user=user)
+    create_cashflow(seeded_db, pool_id=pools[1].id, occurred_on=TODAY, direction="IN",
+                    category="投资款", amount="123.45", ledger_type="STUDIO", actor=user.username, user=user)
     before = monthly_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY)
     create_cashflow(seeded_db, pool_id=pools[1].id, occurred_on=TODAY, direction="OUT",
                     category="利润提取", amount="123.45", ledger_type="STUDIO", actor=user.username, user=user)
     seeded_db.flush()
-    assert [pool_balance(seeded_db, p.id)["cash_balance"] for p in pools] == [0, Decimal("-123.45")]
+    assert [pool_balance(seeded_db, p.id)["cash_balance"] for p in pools] == [Decimal("200"), 0]
     assert monthly_pnl_report(seeded_db, from_date=TODAY, to_date=TODAY) == before
 
 
@@ -738,6 +855,7 @@ def test_investment_permissions_are_independent(seeded_db, seeded_client, app, g
     from app.settings.auth.session import get_current_user
 
     pool = _pool(seeded_db)
+    _prior_profit(seeded_db, "10")
     user = CurrentUser(id=1, username="capital-operator", permissions=frozenset({grant}),
                        pool_ids=frozenset({pool.id}))
     app.dependency_overrides[get_current_user] = lambda: user

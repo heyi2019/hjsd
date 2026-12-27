@@ -144,7 +144,6 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   </BusinessActionModal>
     {record && can(permission) && (record.pool_id != null
       ? <CashflowRecordModal number={record.number} poolId={record.pool_id} poolName={record.pool_name ?? "—"}
-        onCapitalChanged={capital ? () => { reload(); onChanged?.(); } : undefined}
         presentation={mobile ? h5ReportCashflow : undefined} close={() => setRecord(null)} />
       : <OrderDetailDialog orderId={record.id} onClose={() => setRecord(null)} onChanged={() => { reload(); onChanged?.(); }} />)}
   </>;

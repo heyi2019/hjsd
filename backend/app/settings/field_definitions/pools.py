@@ -231,16 +231,17 @@ def pool_validation_batch(session: Session):
             session.info[_POOL_BATCH] = previous
 
 
-def assert_pool_usable(session: Session, pool_id: int) -> Pool:
+def assert_pool_usable(session: Session, pool_id: int, *, exclusive: bool = False) -> Pool:
     """新业务登记前的池校验：存在且启用。"""
     _validate_pool_id(pool_id)
     batch = session.info.get(_POOL_BATCH)
     transaction = session.get_nested_transaction() or session.get_transaction()
     key = (transaction, pool_id)
-    pool = batch.get(key) if batch is not None else None
+    pool = batch.get(key) if batch is not None and not exclusive else None
     if pool is None:
-        # 同一账户的多个写入可以并行；状态切换须等所有写入事务结束。
-        session.execute(select(func.pg_advisory_xact_lock_shared(1212831573, pool_id)))
+        # 依赖可用余额的提取直接获取排他锁，避免两个共享锁同时升级。
+        lock = func.pg_advisory_xact_lock if exclusive else func.pg_advisory_xact_lock_shared
+        session.execute(select(lock(1212831573, pool_id)))
         pool = session.get(Pool, pool_id, populate_existing=True)
         if batch is not None and transaction is not None and pool is not None:
             batch[key] = pool

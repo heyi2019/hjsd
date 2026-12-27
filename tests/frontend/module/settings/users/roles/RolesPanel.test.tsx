@@ -117,6 +117,11 @@ describe("RolesPanel：角色与权限维护", () => {
     const count = within(dialog).getByRole("status");
     expect(count).toHaveTextContent(`已选择 0/${ALL_PERMISSIONS.length} 项权限`);
     expect(within(dialog).getAllByRole("checkbox")).toHaveLength(ALL_PERMISSIONS.length);
+    const funds = within(dialog).getByRole("group", { name: "资金中心" });
+    const operations = within(dialog).getByRole("group", { name: "经营中心" });
+    expect(permissionBox(within(funds), "注资")).not.toBeChecked();
+    expect(permissionBox(within(funds), "提取利润")).not.toBeChecked();
+    expect(permissionBox(within(operations), "查看投资与收益")).not.toBeChecked();
     for (const name of ["查看投资与收益", "注资", "提取利润", "编辑合作方", "关闭需求", "需求转单", "重置用户密码", "修改导入行", "查看分润通知", "使用 AI 找号", "进入用户中心", "补关联押金合作方"]) {
       expect(permissionBox(within(dialog), name)).not.toBeChecked();
     }
@@ -284,7 +289,7 @@ describe("RolesPanel：角色与权限维护", () => {
     await ui.click(screen.getByText("全部权限"));
     const count = editor.getByRole("status");
     expect(count).toHaveTextContent(`已选择 2/${ALL_PERMISSIONS.length} 项权限`);
-    expect(editor.getByRole("group", { name: "资金中心" })).toHaveTextContent("1/36");
+    expect(editor.getByRole("group", { name: "资金中心" })).toHaveTextContent("1/38");
     for (const name of ["新增工作室收支", "编辑工作室收支", "删除工作室收支", "登记押金", "编辑押金", "释放押金", "登记押金损失",
       "登记对账", "核销差异", "校准余额", "更正校准", "资金划转", "查看本人工资", "查看全员工资", "编辑工资", "确认工资结算", "发放工资"]) {
       expect(permissionBox(editor, name)).not.toBeChecked();
@@ -296,7 +301,7 @@ describe("RolesPanel：角色与权限维护", () => {
     expect(editor.getByRole("group", { name: "客户中心" })).toHaveTextContent("0/22");
     await ui.click(permissionBox(editor, "查看报表"));
     expect(count).toHaveTextContent(`已选择 2/${ALL_PERMISSIONS.length} 项权限`);
-    expect(editor.getByRole("group", { name: "经营中心" })).toHaveTextContent("1/11");
+    expect(editor.getByRole("group", { name: "经营中心" })).toHaveTextContent("1/9");
     await ui.click(editor.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(vi.mocked(client.api).put).toHaveBeenCalledWith("/roles/CUSTOM_EDIT", { name: "现有角色", permissions: expect.arrayContaining(["finance.read", "report.read"]) }));
     await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toHaveFocus());

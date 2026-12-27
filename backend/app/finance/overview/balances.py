@@ -21,7 +21,8 @@ from .calibrations import covered_amount, latest_calibration_query
 from .deposit_amounts import deposit_totals_query
 
 
-def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = None, include_details: bool = False):
+def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = None, include_details: bool = False,
+                         exclude_flow_id: int | None = None):
     """期初、期末校准与收支共用有效流水，期间只计累计校准额的变化。"""
     # 先按账户合并两个时点的实盘，避免每笔流水分别联接两份校准记录。
     details = (Pool.code, Pool.name, Pool.status, Pool.is_default, Pool.note) if include_details else ()
@@ -55,6 +56,7 @@ def account_totals_query(pool_ids, *, as_of: date, period_start: date | None = N
         .join(Cashflow, and_(
             Cashflow.pool_id == scope.c.pool_id, Cashflow.deleted_at.is_(None),
             Cashflow.occurred_on <= as_of, business_cashflow_filter(),
+            Cashflow.id != exclude_flow_id if exclude_flow_id is not None else True,
         ))
         .group_by(*dimensions)
         .subquery()
@@ -124,12 +126,12 @@ def pool_balance_from_row(row: Any) -> dict[str, Any]:
     }
 
 
-def _balance_rows(session: Session, visible_ids: list[int] | None):
+def _balance_rows(session: Session, visible_ids: list[int] | None, *, exclude_flow_id: int | None = None):
     # account_totals_query 从账户表出发，零流水账户也有一行。
     if visible_ids == []:
         return []
     cutoff = date.today()
-    flows = account_totals_query(visible_ids, as_of=cutoff).subquery()
+    flows = account_totals_query(visible_ids, as_of=cutoff, exclude_flow_id=exclude_flow_id).subquery()
     deposits = deposit_totals_query(visible_ids, as_of=cutoff).subquery()
     stmt = (
         select(Pool.id, Pool.code, Pool.name, flows.c.income, flows.c.expense,
@@ -139,6 +141,12 @@ def _balance_rows(session: Session, visible_ids: list[int] | None):
         .order_by(Pool.id)
     )
     return session.execute(stmt)
+
+
+def withdrawal_balance(session: Session, pool_id: int, *, exclude_flow_id: int | None) -> Decimal:
+    """编辑时在收支和实盘覆盖额中同时排除原流水，不能直接将原金额加回余额。"""
+    row = _balance_rows(session, [pool_id], exclude_flow_id=exclude_flow_id).one()
+    return pool_balance_from_row(row)["available"]
 
 
 def pool_balances(

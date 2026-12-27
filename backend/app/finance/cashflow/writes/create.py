@@ -34,6 +34,7 @@ from app.settings.attachments.service import create_attachment
 from app.shared.orders.order_access import get_order
 from app.shared.forms.form_field_rules import validate_form_extra
 from app.finance._common import _text
+from app.finance.cashflow.writes.withdrawal import validate_withdrawal
 from app.finance.cashflow.writes.studio_validation import normalize_studio_cashflow_fields, validate_studio_category_enabled
 from app.shared.operation_operators import validate_optional_operator_ids as _validate_operator_user_ids
 
@@ -71,7 +72,7 @@ def _validate_cashflow_basics(
         order = get_order(session, order_id, user, for_update=user is not None)
         # 成本科目白名单：回收成本只归 HS、提号成本只归 TH，DG 两者皆禁（其余科目不设限）。
         assert_order_cost_attribute(order.order_type, accounting_attribute)
-    pool = assert_pool_usable(session, pool_id)
+    pool = assert_pool_usable(session, pool_id, exclusive=label == "利润提取")
     return direction, label, accounting_attribute, requested_accounting_attribute, pool
 
 
@@ -224,6 +225,8 @@ def create_cashflow(
         amount=amount, note=note, imported_flow_no=imported_flow_no,
         entry_source=entry_source, proof_images=proof_images,
     )
+    if label == "利润提取":
+        validate_withdrawal(session, pool_id=pool.id, amount=money)
     flow = Cashflow(
         flow_no=imported_flow_no or allocate_flow_no(session, direction),
         pool_id=pool.id,

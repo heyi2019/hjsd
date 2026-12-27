@@ -206,6 +206,20 @@ it("游客分期售出、结清、注资和提取利润按同一账本汇总", a
   expect((await api.get("/cashflows/studio-summary")).data.count).toBe(0);
 });
 
+it("游客注资不增加可提利润，余额或累计利润不足时不写入模拟流水", async () => {
+  const api = open();
+  const post = (direction: string, category: string, amount: string) =>
+    api.post("/cashflows", { ledger_type: "STUDIO", direction, category, amount });
+  await post("IN", "投资款", "500");
+  await expect(post("OUT", "利润提取", "0.01")).rejects.toThrow("累计未提取利润");
+  await post("IN", "INCOME", "100");
+  await post("OUT", "OFFICE", "10.50");
+  await expect(post("OUT", "利润提取", "2000000")).rejects.toThrow("账户可用余额");
+  await post("OUT", "利润提取", "89.50");
+  await expect(post("OUT", "利润提取", "0.01")).rejects.toThrow("累计未提取利润");
+  expect((await api.get("/reports/investment")).data.total.withdrawal).toBe("89.50");
+});
+
 it("游客按预计退回日和账户期间核对明细合计", async () => {
   const api = open();
   const day = (offset: number) => {

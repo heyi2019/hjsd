@@ -1,7 +1,9 @@
+import { canAccessOperations, visibleFundsTabs } from "@/app/navigation";
+import { reportsApi } from "@/shared/api/reports.api";
 import { setupFinancePage, cashflows, PeriodReadyProbe, pickSelect, pools, ui } from "@fixtures/finance/financePageSetup";
 import { verifyFileExport } from "@fixtures/shared/fileExport";
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { cashflowPage } from "@fixtures/shared/api/api-responses";
@@ -13,6 +15,7 @@ import { FinancePage } from "@/finance/FinancePage";
 import { useFinanceResources } from "@/finance/controller/useFinanceResources";
 import { useCashflowResources } from "@/finance/cashflow/useCashflowResources";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
+import { useListConfigStatus } from "@/shared/lib/listColumns";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
@@ -55,6 +58,67 @@ describe("资金流水详情操作", () => {
     accounting_attribute: "INTERNAL_TRANSFER", transfer_pair_state: "missing" as const };
   const capital = { ...cashflows[0], ledger_type: "STUDIO", source_type: "MANUAL", order_no: undefined,
     accounting_attribute: "OPERATING_EXPENSE", category: "利润提取", revision: "r1", operator_user_ids: [1] };
+
+  it.each([["studio.invest", "注资", "提取利润", "IN", "投资款"], ["studio.withdraw", "提取利润", "注资", "OUT", "利润提取"]] as const)(
+    "仅有 %s 时可在资金中心独立登记且不请求看板及资本流水", async (grant, label, other, direction, category) => {
+      const session = sessions.useSession;
+      const can = (key: string) => key === grant;
+      const access = vi.spyOn(sessions, "useSession").mockImplementation(() => ({ ...session(), can }));
+      onTestFinished(() => access.mockRestore());
+      expect(visibleFundsTabs(can)).toEqual(["capital"]);
+      expect(canAccessOperations(can)).toBe(false);
+      renderLight(<FinancePage />, { user: "admin" });
+      expect(screen.getByRole("tab", { name: "资本收支" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: other })).toBeNull();
+      await ui.click(screen.getByRole("button", { name: label }));
+      const submit = await screen.findByRole("button", { name: "登记入账" });
+      const modal = screen.getByRole("dialog");
+      await pickSelect(modal, 0, /经营主池/);
+      await ui.type(modal.querySelector("#amount")!, "300.00");
+      await ui.click(submit);
+      await waitFor(() => expect(cashflowsApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({ category, direction, ledger_type: "STUDIO", pool_id: 1 }), expect.any(String)));
+      expect(reportsApi.investmentFlows).not.toHaveBeenCalled();
+      expect(reportsApi.investment).not.toHaveBeenCalled();
+    });
+
+  it.each(["PC", "H5"])("%s 资本收支汇合两类流水并从流水号打开更正入口", async device => {
+    if (device === "H5") mockMobileLayout();
+    vi.mocked(reportsApi.investmentFlows).mockImplementation(async ({ direction }) => ({
+      items: [{ id: 1, number: direction === "OUT" ? base.number : "SR00001", amount: "50.00",
+        pool_id: 1, pool_name: base.poolName, day: "2026-12-25" }], total: "50.00", by_source: {},
+    }));
+    vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([capital]));
+    renderLight(<MemoryRouter initialEntries={["/funds?tab=capital"]}><FinancePage /></MemoryRouter>, { user: "admin" });
+    expect(await screen.findByText("投资款")).toBeVisible();
+    expect(screen.getByText("利润提取")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: base.number }));
+    expect(await screen.findByRole("button", { name: "编辑利润提取" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "删除利润提取" })).toBeVisible();
+  });
+
+  it.each(["PC", "H5"])("%s 资本收支沿用资金流水列配置，隐藏流水号和账户后不提供明细入口", async device => {
+    if (device === "H5") mockMobileLayout();
+    const { result } = renderHook(useListConfigStatus);
+    const reloadColumns = result.current.retry;
+    onTestFinished(async () => {
+      vi.mocked(listColumnsApi.all).mockResolvedValue([]);
+      await reloadColumns();
+    });
+    vi.mocked(listColumnsApi.all).mockResolvedValue([{
+      code: "CASHFLOW", label: "资金流水",
+      columns: ["flow_no", "pool_name"].map((key, sort_order) =>
+        ({ key, label: key, locked: false, is_visible: false, sort_order })),
+    }]);
+    vi.mocked(reportsApi.investmentFlows).mockImplementation(async ({ direction }) => ({
+      items: direction === "IN" ? [] : [{ id: 1, number: base.number, amount: "50.00",
+        pool_id: 1, pool_name: base.poolName, day: "2026-12-25" }], total: direction === "IN" ? "0.00" : "50.00", by_source: {},
+    }));
+    renderLight(<MemoryRouter initialEntries={["/funds?tab=capital"]}><FinancePage /></MemoryRouter>, { user: "admin" });
+    expect(await screen.findByText("利润提取")).toBeVisible();
+    expect(screen.queryByText(base.number)).toBeNull();
+    expect(screen.queryByText(base.poolName)).toBeNull();
+  });
 
   it.each([["amount", "金额不一致"], ["date", "日期不一致"], ["deleted", "人工核查"]] as const)(
     "划转异常显示原因并禁用补录 %s", async (issue, message) => {
@@ -163,7 +227,8 @@ describe("资金流水详情操作", () => {
 
   it("缺少提取权限时不能凭工作室编辑删除权限更正利润提取", async () => {
     const session = sessions.useSession;
-    vi.spyOn(sessions, "useSession").mockImplementation(() => ({ ...session(), can: key => key !== "studio.withdraw" }));
+    const access = vi.spyOn(sessions, "useSession").mockImplementation(() => ({ ...session(), can: key => key !== "studio.withdraw" }));
+    onTestFinished(() => access.mockRestore());
     vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([capital]));
     renderLight(<CashflowRecordModal {...base} close={vi.fn()} onCapitalChanged={vi.fn()} />, { user: "admin" });
     await screen.findByText(base.number);

@@ -39,6 +39,19 @@ def studio_capital_by_date(session: Session, *, occurred_from, occurred_to, user
     return session.execute(select(rows.day, rows.direction, func.sum(rows.amount)).group_by(rows.day, rows.direction))
 
 
+def withdrawal_totals(session: Session, pool_id: int, *, today: date, exclude_flow_id: int | None) -> tuple[Decimal, Decimal]:
+    """全工作室累计已提和所选账户预登记的未来支出。未来冲销尚未释放额度。"""
+    rows = _studio_capital_rows(session, occurred_from=None, occurred_to=None, user=None).c
+    reserved = and_(rows.pool_id == pool_id, rows.day > today)
+    stmt = select(func.sum(rows.amount), func.sum(rows.amount).filter(reserved)).where(
+        rows.direction == Direction.OUT.value, or_(rows.day <= today, rows.amount > 0),
+    )
+    if exclude_flow_id is not None:
+        stmt = stmt.where(rows.id != exclude_flow_id)
+    total, future = session.execute(stmt).one()
+    return total or Decimal(0), future or Decimal(0)
+
+
 def studio_capital_details(session: Session, *, occurred_from, occurred_to, user, direction):
     rows = _studio_capital_rows(session, occurred_from=occurred_from, occurred_to=occurred_to, user=user).c
     return session.execute(select(rows.id, rows.number, rows.day, rows.amount, rows.pool_id, Pool.name.label("pool_name"))
@@ -46,7 +59,7 @@ def studio_capital_details(session: Session, *, occurred_from, occurred_to, user
                            .order_by(rows.day.desc(), rows.id.desc())).mappings().all()
 
 
-def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=None):
+def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=None, *, exclude_flow_id=None):
     """经营报表共用归期。按工资单关联发放和扣款，冲销沿用原笔归期。"""
     calendar = payroll_calendar(session)
     original = aliased(Cashflow)
@@ -72,6 +85,8 @@ def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=
             .outerjoin(payroll, payroll.c.flow_id == func.coalesce(original.id, Cashflow.id))
             .outerjoin(PayrollStatement, PayrollStatement.id == payroll.c.statement_id)
             .where(studio_operating_scope(include_payroll=True)))
+    if exclude_flow_id is not None:
+        stmt = stmt.where(Cashflow.id != exclude_flow_id)
     if detail_direction is not None:
         stmt = stmt.join(Pool, Pool.id == Cashflow.pool_id)
     stmt = _apply_cashflow_filters(stmt, session=session, user=user)
@@ -100,11 +115,11 @@ def studio_operating_details(session, *, occurred_from, occurred_to, user, direc
 
 def studio_totals_by_date(
     session: Session, *, occurred_from: date | None = None,
-    occurred_to: date | None = None, user: CurrentUser | None = None,
+    occurred_to: date | None = None, user: CurrentUser | None = None, exclude_flow_id: int | None = None,
 ) -> dict[date, tuple[Decimal, Decimal]]:
     """按经营日汇总工作室收支，资金流水及核算收支仍用实付日。"""
     totals: dict[date, tuple[Decimal, Decimal]] = {}
-    for day, row in _operating_rows(session, occurred_from, occurred_to, user):
+    for day, row in _operating_rows(session, occurred_from, occurred_to, user, exclude_flow_id=exclude_flow_id):
         kind, value = row[2:]
         income, expense = totals.get(day, (Decimal("0.00"), Decimal("0.00")))
         if kind == Direction.IN.value:

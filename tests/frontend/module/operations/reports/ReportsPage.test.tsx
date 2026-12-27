@@ -143,6 +143,16 @@ async function gotoTab(label: string) {
 }
 
 describe("ReportsPage：经营中心报表", () => {
+  it("投资与收益只展示看板，具备办理权限也不显示注资和提取入口", async () => {
+    const total = { investment: "500.00", operating_profit: "200.00", withdrawal: "100.00", net_profit: "150.00" };
+    vi.mocked(reportsApi.investment).mockResolvedValue({ total, items: [] });
+    renderLight(<ReportsPage />, { user: "admin" });
+    await gotoTab("投资与收益");
+    expect(await screen.findByText("月度投资与收益")).toBeInTheDocument();
+    await waitFor(() => expect(reportsApi.investment).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: /注资|提取利润/ })).toBeNull();
+  });
+
   it("只有报表权限时只展示独立分润对账，不加载金额报表", async () => {
     const original = sessionState.useSession;
     const access = vi.spyOn(sessionState, "useSession").mockImplementation(() => ({

@@ -17,17 +17,19 @@ export function visibleFundsTabs(can: (code: string) => boolean) {
   if (can("finance.overview.read")) tabs.push("overview");
   if (can("finance.center") && (can("cashflow.read") || can("cashflow.read.studio"))) tabs.push("cashflows");
   if (can("studio.read")) tabs.push("studio-operations");
+  if (can("studio.invest") || can("studio.withdraw") || canReadCapitalFlows(can)) tabs.push("capital");
   if (can("payroll.read")) tabs.push("payroll");
   if (can("finance.center") && (can("deposit.read") || can("deposit.read.studio"))) tabs.push("deposits");
   if (can("reconciliation.read")) tabs.push("reconciliations");
   return tabs;
 }
-export function canAccessInvestment(can: (code: string) => boolean) {
-  return ["investment.read", "studio.invest", "studio.withdraw"].some(code => can(code));
+
+export function canReadCapitalFlows(can: (code: string) => boolean) {
+  return can("investment.read") && can("cashflow.read.studio");
 }
 
 export function canAccessOperations(can: (code: string) => boolean) {
-  return can("report.read") || canAccessInvestment(can) || (can("finance.read") &&
+  return can("report.read") || can("investment.read") || (can("finance.read") &&
     ["report.pnl.read", "report.profit.read", "report.performance.read"].some(code => can(code)));
 }
 

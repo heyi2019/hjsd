@@ -46,6 +46,20 @@ export function finance({ entries, registerBuyer }: ReturnType<typeof createLedg
     const balance = 100000000n + incoming - outgoing + adjustment;
     return { incoming, outgoing, occupied, held, deposit, balance, adjustment };
   }
+  function checkWithdrawal(value: bigint) {
+    const { balance } = totals();
+    let remaining = entries.reduce((sum, entry) => entry.soldOn && entry.soldOn <= today && !entry.pending
+      ? sum + income(entry) - entry.buy : sum, 0n);
+    for (const row of movements) {
+      if (row.source_type === "MANUAL" && row.occurred_on <= today) {
+        remaining += row.direction === "IN" ? amount(row.amount) : -amount(row.amount);
+      } else if (row.source_type === "CAPITAL" && row.direction === "OUT") {
+        remaining -= amount(row.amount);
+      }
+    }
+    if (value > balance) throw new Error("提取金额超过所选账户可用余额");
+    if (value > remaining) throw new Error("提取金额超过累计未提取利润");
+  }
   function updateRebate(path: string, b: Input) {
     const row = entries.flatMap(e => e.rebates).find(r => path === "rebates/" + r.id);
     if (!row) return undefined;
@@ -97,6 +111,7 @@ export function finance({ entries, registerBuyer }: ReturnType<typeof createLedg
     if (path === "cashflows" && b.ledger_type === "STUDIO") {
       const value = amount(b.amount);
       if (!["IN","OUT"].includes(b.direction) || !(b.direction === "IN" ? ["INCOME", "投资款"] : ["OFFICE", "利润提取"]).includes(b.category)) throw new Error("请选择模拟收支科目");
+      if (b.category === "利润提取") checkWithdrawal(value);
       const row = movement(b.category, b.direction === "IN" ? value : -value, b.occurred_on || today, "STUDIO", 0);
       if (["投资款", "利润提取"].includes(row.category)) row.source_type = "CAPITAL";
       row.note = b.note || "";

@@ -1,6 +1,5 @@
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { preloadLabel } from "@/shared/ui/preloadLabel";
-import { canAccessInvestment } from "@/app/navigation";
 import { useSession } from "@/shared/state/session";
 /** 经营中心：经营损益 / 分润对账 / 数据中心（RPT-01）。
  * 各报表视图拆到 ./reports/*.tsx（导出按钮在各自页内），本文件只留 Tab 壳。
@@ -102,7 +101,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   const groups = allGroups.map(group => ({
     ...group,
     tabs: group.tabs.filter(tab => {
-      if (tab.key === "investment") return canAccessInvestment(can);
+      if (tab.key === "investment") return can("investment.read");
       if (group.key === "people" && import.meta.env.MODE === "guest") return false;
       if (tab.key === "commission") return can("report.read");
       const required = tab.key === "pnl" ? "report.pnl.read" : tab.key === "profit" ? "report.profit.read"

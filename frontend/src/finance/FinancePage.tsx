@@ -4,7 +4,7 @@ import { useInRouterContext, useLocation, useNavigate } from "react-router-dom";
 import { readCashflowDetail, writeCashflowDetail } from "./overview/overviewDetailRoute";
 import type { CashflowDrilldown, OverviewDetail } from "./cashflow/useCashflowResources";
 import { preloadLabel } from "@/shared/ui/preloadLabel";
-/** 资金中心：总览 / 资金明细 / 工作室运营 / 工资发放 / 押金 / 对账。
+/** 资金中心：总览 / 资金明细 / 工作室运营 / 资本收支 / 工资发放 / 押金 / 对账。
  *  逻辑层见 useFinancePageController；视图和弹窗按所属功能分目录。 */
 import "@h5/shared/ui/H5ReportLayout.css";
 import "@h5/finance/H5Finance.css";
@@ -14,6 +14,7 @@ import { Tabs } from "antd";
 import { Suspense, useEffect, useState } from "react";
 import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/DataTable";
+import { CapitalPanel } from "./studio/CapitalPanel";
 import { StudioExpensePanel } from "./studio/StudioExpensePanel";
 import { useFinanceBaseResources } from "./controller/useFinanceResources";
 import { useFinancePageController } from "./controller/useFinancePageController";
@@ -168,6 +169,7 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
             children: <CashflowTab periodDrilldown={detail?.kind === "inflow" || detail?.kind === "outflow"} detailTitle={detailTitle} onLeaveDetail={() => navigate("cashflows")} ctrl={cashflow} periodState={cashflow.cashflowPeriodState} />,
           },
           { key: "studio-operations", label: "工作室运营", children: <StudioExpensePanel pools={funds.pools} ctrl={studio} periodState={periodState} /> },
+          { key: "capital", label: "资本收支", children: <CapitalPanel active={active && activeTab === "capital"} periodState={periodState} refreshFunds={funds.reloadFunds} /> },
           ...(can("payroll.read") ? [{ key: "payroll", label: preloadLabel("工资发放", PayrollPanel.preload), children: <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
             <PayrollPanel pools={funds.pools} balances={funds.balances} fundsReady={funds.fundsReady} reloadFunds={funds.reloadFunds} />
           </Suspense> }] : []),

@@ -115,7 +115,8 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
             placeholder="请选择科目"
           />
         </CfgItem>
-        <CfgItem name="amount" label="金额" rules={requiredPositiveMoneyRules("金额")}>
+        <CfgItem name="amount" label="金额" rules={requiredPositiveMoneyRules("金额")}
+          extra={fixedCategory === "利润提取" ? "提取金额不能超过所选账户可用余额和工作室累计未提取利润中的较小值。" : undefined}>
           <MoneyInput placeholder="0.00" />
         </CfgItem>
         <CfgItem name="note" label="备注">

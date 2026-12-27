@@ -23,6 +23,7 @@ from app.shared.operation_operators import validate_optional_operator_ids
 from app.finance.cashflow.writes._shared import _get_cashflow
 from app.finance.cashflow.cashflow_schemas import StudioCashflowDeleteExpected
 
+from .withdrawal import validate_withdrawal
 from .studio_validation import check_capital, normalize_studio_cashflow_fields, validate_studio_category_enabled
 
 
@@ -97,7 +98,6 @@ def update_cashflow(
         note = flow.note
     if user is not None and not user.can_see_pool(pool_id):
         raise NotFound("资金账户不存在", details={"pool_id": pool_id})
-    pool = assert_pool_usable(session, pool_id)
     (
         normalized_direction,
         normalized_accounting_attribute,
@@ -109,6 +109,7 @@ def update_cashflow(
         category=category,
         amount=amount,
     )
+    pool = assert_pool_usable(session, pool_id, exclusive=label == "利润提取")
     if normalized_direction != flow.direction or label != flow.category:
         validate_studio_category_enabled(session, normalized_direction, label, user)
     operator_ids = validate_optional_operator_ids(session, operator_user_ids)
@@ -122,6 +123,8 @@ def update_cashflow(
                  "category": category, "amount": amount, "note": note,
                  "operator_user_ids": operator_user_ids},
     )
+    if label == "利润提取":
+        validate_withdrawal(session, pool_id=pool.id, amount=money, exclude_flow_id=flow.id)
     before = _studio_audit_values(flow)
     flow.pool_id = pool.id
     flow.occurred_on = occurred_on

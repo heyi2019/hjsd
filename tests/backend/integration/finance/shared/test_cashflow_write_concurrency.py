@@ -638,3 +638,51 @@ def test_inventory_import_and_normal_order_cannot_create_duplicate_unsold_accoun
         with admin.connect() as connection:
             connection.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
         admin.dispose()
+
+
+@pytest.mark.parametrize("same_pool", [True, False])
+def test_concurrent_withdrawals_share_one_profit_limit(v1_engine, concurrency_schema_template, same_pool):
+    """两笔各自足额，合计超额。等待第一笔提交后，第二笔必须按新余额和剩余利润重算。"""
+    from app.core.security import CurrentUser, ROLE_SUPER_ADMIN
+
+    database = f"heijin_withdrawal_test_{uuid4().hex}"
+    admin = create_engine(v1_engine.url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f'CREATE DATABASE "{database}" TEMPLATE "{concurrency_schema_template}"')
+    engine = create_engine(v1_engine.url.set(database=database), pool_size=3)
+    try:
+        factory = sessionmaker(bind=engine, autoflush=False)
+        user = CurrentUser.build(id=1, username="pytest", roles=[ROLE_SUPER_ADMIN])
+        fields = dict(ledger_type="STUDIO", occurred_on=date.today(), actor=user.username, user=user)
+        with factory.begin() as db:
+            seed_foundation(db, actor="pytest", include_example_data=True)
+            db.flush()
+            first, second = db.scalars(select(Pool.id).where(Pool.status == "ACTIVE").order_by(Pool.id).limit(2))
+            create_cashflow(db, pool_id=first, direction="IN", category="OTHER", amount="100", **fields)
+            create_cashflow(db, pool_id=second, direction="IN", category="投资款", amount="100", **fields)
+
+        started = Event()
+
+        def withdraw():
+            with factory.begin() as db:
+                db.connection()
+                started.set()
+                create_cashflow(db, pool_id=first if same_pool else second, direction="OUT",
+                                category="利润提取", amount="60", **fields)
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            with factory.begin() as db:
+                create_cashflow(db, pool_id=first, direction="OUT", category="利润提取", amount="60", **fields)
+                pending = executor.submit(withdraw)
+                assert started.wait(5)
+                with pytest.raises(FutureTimeout):
+                    pending.result(timeout=0.2)
+            with pytest.raises(Validation, match="账户可用余额" if same_pool else "累计未提取利润"):
+                pending.result(timeout=10)
+        with factory() as db:
+            assert len(db.scalars(select(Cashflow.id).where(Cashflow.category == "利润提取")).all()) == 1
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE "{database}"')
+        admin.dispose()

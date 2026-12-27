@@ -1,0 +1,103 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import type { ColumnsType } from "antd/es/table";
+import { canReadCapitalFlows } from "@/app/navigation";
+import { normalizeError, type NormalizedError } from "@/shared/api/client";
+import { reportsApi } from "@/shared/api/reports.api";
+import type { ReportDetailRow } from "@/shared/api/types/reporting";
+import { useListDefaults, useListViewColumns } from "@/shared/lib/listColumns";
+import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
+import type { PeriodState } from "@/shared/state/businessPeriod";
+import { useSession } from "@/shared/state/session";
+import { DataTable, ErrorBanner, MoneyText } from "@/shared/ui";
+import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
+import { ListCard } from "@/shared/ui/ListCard";
+import { ListPanelCard } from "@/shared/ui/ListPanelCard";
+import { TimeOrderControl } from "@/shared/ui/TimeOrderControl";
+import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
+import { CashflowRecordModal } from "../cashflow/CashflowRecordLink";
+import { StudioQuickRegister } from "./StudioQuickRegister";
+
+type CapitalType = "投资款" | "利润提取";
+type CapitalFlow = ReportDetailRow & { category: CapitalType };
+type PanelProps = { active: boolean; periodState: PeriodState; refreshFunds: () => Promise<void> };
+
+export function CapitalPanel({ active, periodState, refreshFunds }: PanelProps) {
+  const { can } = useSession();
+  const [capital, setCapital] = useState<CapitalType>();
+  const [revision, setRevision] = useState(0);
+  function refresh() {
+    setRevision(value => value + 1);
+    void refreshFunds();
+  }
+  const actions = <>
+    <ListActionButton permission="studio.invest" onClick={() => setCapital("投资款")}>注资</ListActionButton>
+    <ListActionButton permission="studio.withdraw" onClick={() => setCapital("利润提取")}>提取利润</ListActionButton>
+  </>;
+  return <>
+    {canReadCapitalFlows(can)
+      ? <CapitalLedger active={active} periodState={periodState} actions={actions} revision={revision} refresh={refresh} />
+      : <ListCard title="资本收支" extra={actions}>按实际收支登记，金额计入所选资金账户，不计入经营利润。</ListCard>}
+    {active && capital && can(capital === "投资款" ? "studio.invest" : "studio.withdraw") &&
+      <StudioQuickRegister capital={capital} onClose={() => setCapital(undefined)} onCreated={refresh} />}
+  </>;
+}
+
+function CapitalLedger({ active, periodState, actions, revision, refresh }: Pick<PanelProps, "active" | "periodState"> & {
+  actions: ReactNode; revision: number; refresh: () => void;
+}) {
+  const { arrange } = useListViewColumns("CASHFLOW");
+  const { sortDesc, setSortDesc, pageSize } = useListDefaults("CASHFLOW");
+  const [record, setRecord] = useState<CapitalFlow>();
+  const [rows, setRows] = useState<CapitalFlow[]>([]);
+  const [error, setError] = useState<NormalizedError>();
+  const [loading, setLoading] = useState(true);
+  const { from, to } = periodState.period ?? {};
+  const enabled = active && periodState.ready;
+  const query = useRecoverableQuery(enabled);
+  const load = useCallback(async () => {
+    const token = query.start();
+    setLoading(true);
+    setError(undefined);
+    setRows([]);
+    try {
+      const read = async (direction: "IN" | "OUT", category: CapitalType) => {
+        const result = await reportsApi.investmentFlows({ from, to, direction });
+        return result.items.map(row => ({ ...row, category }));
+      };
+      const groups = await Promise.all([read("IN", "投资款"), read("OUT", "利润提取")]);
+      if (query.isCurrent(token)) setRows(groups.flat().sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id));
+    } catch (cause) {
+      if (!query.isCurrent(token)) return;
+      query.onFailure(token, cause, load);
+      setError(normalizeError(cause));
+    } finally {
+      if (query.isCurrent(token)) setLoading(false);
+    }
+  }, [from, to, query]);
+  useEffect(() => {
+    if (enabled) void load();
+    return () => query.invalidate();
+  }, [enabled, load, query, revision]);
+
+  const columns: ColumnsType<CapitalFlow> = [
+    { key: "flow_no", title: "流水号", dataIndex: "number", render: (number, row) => row.pool_id == null ? number :
+      <button type="button" className="funds-detail-link" onClick={() => setRecord(row)}>{number}</button> },
+    { key: "occurred_on", title: "日期", dataIndex: "day" },
+    { title: "资金账户", dataIndex: "pool_name" },
+    { title: "类别", dataIndex: "category" },
+    { title: "金额", dataIndex: "amount", align: "right", render: amount => <MoneyText value={amount} /> },
+  ];
+  return <>
+    <ListPanelCard title="资本收支" showH5Title createAction={actions}
+      periodControl={<BusinessPeriodPicker label="资本收支日期区间" state={periodState} />}
+      sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
+      notices={<ErrorBanner error={error} onRetry={load} retrying={loading} />}>
+      <DataTable<CapitalFlow> columns={arrange(columns)} rows={sortDesc ? rows : [...rows].reverse()}
+        rowKey="number" pageSize={pageSize} resetKey={JSON.stringify([from, to, sortDesc])}
+        h5Summary={["category", "amount", "occurred_on", "pool_name", "flow_no"]}
+        loading={loading && !periodState.error} loadFailed={!!error || !!periodState.error} />
+    </ListPanelCard>
+    {active && record?.pool_id != null && <CashflowRecordModal number={record.number} poolId={record.pool_id}
+      poolName={record.pool_name ?? "—"} close={() => setRecord(undefined)} onCapitalChanged={refresh} />}
+  </>;
+}

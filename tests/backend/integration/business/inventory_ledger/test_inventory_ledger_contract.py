@@ -191,6 +191,7 @@ class TestCreateAccountGuards:
         source_queries = []
         extra_queries = []
         cost_queries = []
+        allocation_queries = []
 
         def record_sql(_conn, _cursor, statement, _params, _context, _many):
             sql = " ".join(statement.lower().split())
@@ -200,6 +201,10 @@ class TestCreateAccountGuards:
                 extra_queries.append(sql)
             if "from cashflow " in sql and "as cost" in sql:
                 cost_queries.append(sql)
+            if any(f"from {table} " in sql for table in (
+                "profit_allocation_rules", "payroll_order_locks", "order_profit_allocations",
+            )):
+                allocation_queries.append(sql)
 
         engine = seeded_db.get_bind()
         event.listen(engine, "after_cursor_execute", record_sql)
@@ -216,6 +221,9 @@ class TestCreateAccountGuards:
         assert source_queries == []
         assert extra_queries == []
         assert len(cost_queries) == 1
+        assert allocation_queries == []
+        assert row["order"]["allocation_status"] is None
+        assert row["order"]["outbound_at"] is None
         assert Decimal(row["account"]["actual_cost"]) == Decimal("123.45")
 
         from app.business.inventory.router_output import _account_outputs

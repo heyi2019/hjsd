@@ -48,8 +48,6 @@ class LedgerAllocations:
         ids = [order.id for order in missing]
         profits = order_cashflow_profit_by_order(db, order_ids=ids)
         self.profits.update((oid, profits.get(oid, ZERO)) for oid in ids)
-        if self.available_rules is None:
-            self.available_rules = list_rules(db)
         if self.sale_dates is None:
             # 仅最终取消判定需要关联库存，普通台账复用已加载的订单状态。
             if any(order.status == OrderStatus.CANCELLED.value for order in missing):
@@ -62,6 +60,11 @@ class LedgerAllocations:
         dates = {
             oid: self.sale_dates[oid] for oid in ids if oid in self.sale_dates
         }
+        # 没有有效归期且未绑定历史规则时，无需读取规则表和工资锁定快照。
+        if not dates and all(order.profit_rule_id is None for order in missing):
+            return
+        if self.available_rules is None:
+            self.available_rules = list_rules(db)
         self.rules.update(rules_for_orders(
             db, missing, profits=self.profits, sale_dates=dates, available_rules=self.available_rules,
         ))

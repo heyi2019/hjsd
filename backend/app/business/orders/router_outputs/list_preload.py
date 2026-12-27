@@ -14,7 +14,7 @@ from app.business.orders.querying.amount_summaries import order_amount_summaries
 from app.business.orders.querying.outbound_time import outbound_time_expression
 from app.business.orders.router_outputs._shared import _operator_names
 from app.business.profit_allocation.ledger_status import LedgerAllocations, confirmed_allocation_ids
-from app.domain.enums import InstallmentStatus
+from app.domain.enums import InstallmentStatus, OrderStatus
 from app.domain.parties import Counterparty, Customer, OrderCounterpartyRole, OrderCustomerRole
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
@@ -102,13 +102,19 @@ def load_list_batch(
     batch = ListBatch()
     batch.restricted = restricted_order_ids(db, orders, user)
     order_ids = [item.id for item in orders]
-    batch.outbound_times = dict(db.execute(select(Order.id, outbound_time_expression())
-        .outerjoin(Account, Account.id == Order.account_id).where(Order.id.in_(order_ids))).all())
+    # 进行中订单尚无出库时间，分润状态也必定被阻断。利润和历史绑定规则仍需展示。
+    candidates = [order for order in orders if order.status != OrderStatus.ACTIVE.value]
+    if candidates:
+        batch.outbound_times = dict(db.execute(
+            select(Order.id, outbound_time_expression())
+            .outerjoin(Account, Account.id == Order.account_id)
+            .where(Order.id.in_([order.id for order in candidates]))
+        ).all())
     # 分润筛选后只补本页缺失的依据。工资锁定单也按当前收支显示利润，人员分润沿用快照。
     basis = allocations if allocations is not None else LedgerAllocations()
     basis.load_basis(db, orders)
-    if allocations is None:
-        basis.confirmed = confirmed_allocation_ids(db, orders, basis=basis)
+    if allocations is None and candidates:
+        basis.confirmed = confirmed_allocation_ids(db, candidates, basis=basis)
         basis.profit_start = read_reminder_config(db)["profit_start_date"]
     batch.basis = basis
     batch.amount_summaries, batch.events_by_order = order_amount_summaries(db, orders, profits=basis.profits)

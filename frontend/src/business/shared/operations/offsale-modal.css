@@ -17,24 +17,7 @@
   & .ant-modal-header { height: 60px; display: flex; align-items: center; background: linear-gradient(105deg, #e9f2ff, #f6faff 72%, #fff); }
   & .desktop-overlay-icon { background: #d8e9ff; }
   & .business-action-modal__content { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
-  & .inventory-account-summary {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0;
-    margin: 0;
-    padding: var(--space-4) 0;
-    background: linear-gradient(110deg, #fff, #f8fbff);
-    border: 1px solid var(--order-registration-edge);
-    border-radius: var(--radius-md);
-    & > div { display: grid; align-content: start; gap: var(--space-1); padding-inline: var(--space-5); }
-    & > div + div { border-inline-start: 1px solid var(--order-registration-edge); }
-    & span { color: var(--order-registration-hint); font-size: var(--fs-footnote); }
-    & strong { color: var(--order-registration-ink); font: var(--font-card-title); }
-    & > div:last-child strong { color: var(--color-primary); }
-  }
   & .offsale-history-card { padding: var(--space-px14) var(--space-px18); border: 1px solid var(--order-registration-edge); border-radius: var(--radius-md); background: var(--color-antd-bg-container); }
-  & .offsale-history-heading { display: flex; gap: var(--space-2); align-items: center; font: var(--font-card-title); color: var(--order-registration-ink); }
-  & .offsale-history-heading span { font: var(--font-caption); color: var(--order-registration-hint); }
   & .offsale-platforms {
     margin-block-start: var(--space-3);
     border: 1px solid var(--order-registration-edge);
@@ -62,6 +45,6 @@
   --order-registration-ink: var(--color-text-primary);
   --order-registration-label: var(--color-text-secondary);
   --order-registration-hint: var(--color-text-tertiary);
-  & .ant-modal-header, & .inventory-account-summary { background: var(--color-antd-bg-container); }
+  & .ant-modal-header { background: var(--color-antd-bg-container); }
   & :is(.offsale-design-fields, .offsale-platforms) { background: var(--color-antd-bg-container); }
 }

@@ -153,3 +153,100 @@
   }
   & .ant-modal-body { flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto; }
 }
+
+/* PC 登记与设置编辑沿用建单的标题、分区与操作层级。简单表单保留单层底色。 */
+:root .ant-modal-wrap:is(.desktop-form-dialog, .pc-modal-standard):not(.order-create-modal) {
+  --dialog-panel: var(--color-antd-bg-container);
+  --dialog-edge: color-mix(in srgb, var(--color-primary) 10%, var(--color-border));
+  --registration-tint: color-mix(in srgb, var(--color-primary) 9%, var(--dialog-panel));
+  --focus-glow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 16%, transparent);
+  --desktop-overlay-heading-fill: linear-gradient(108deg, var(--brand-surface-1), var(--dialog-panel));
+
+  & .ant-modal-content > .ant-modal-header {
+    background: var(--desktop-overlay-heading-fill);
+    border-bottom: 1px solid var(--dialog-edge);
+  }
+  & .ant-modal-title { font: 600 var(--fs-18)/1.4 var(--font-sans); }
+  & .desktop-overlay-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--color-primary) 12%, var(--dialog-panel));
+  }
+  & .ant-modal-content > .ant-modal-body:has(.business-registration-section, .business-registration-form > .business-registration-group) {
+    background: linear-gradient(150deg, var(--dialog-panel), var(--brand-surface-1));
+    padding: var(--space-4) var(--space-5);
+    scrollbar-width: thin;
+  }
+  & .business-registration-form { row-gap: var(--space-3); }
+  & :is(.business-registration-section, .business-registration-form > .business-registration-group) {
+    border: 1px solid var(--dialog-edge);
+    border-radius: var(--radius-md);
+    background: var(--dialog-panel);
+    padding: var(--space-px14) var(--space-px18) var(--space-4);
+    row-gap: var(--space-3);
+  }
+  & .business-registration-section__header {
+    border-bottom: 1px solid var(--dialog-edge);
+    padding-bottom: var(--space-2-half);
+  }
+  & .business-registration-section__title {
+    color: var(--color-text-primary);
+    font: var(--font-card-title);
+  }
+  & :is(.business-registration-section__fields, .business-registration-group__fields) {
+    row-gap: var(--space-3);
+  }
+  & .ant-form-item-label > label { color: var(--color-text-secondary); }
+  & .money-input .ant-input { font-variant-numeric: tabular-nums; font-weight: 600; }
+  & .money-input .ant-input:placeholder-shown { text-align: start; font-weight: 400; }
+  & .ant-modal-content > .ant-modal-footer {
+    border-top: 1px solid var(--dialog-edge);
+    background: var(--dialog-panel);
+  }
+  & .ant-modal-footer .ant-btn:not(.ant-btn-link, .ant-btn-text, .ant-btn-icon-only) {
+    min-width: 84px;
+    font-weight: 600;
+    &.ant-btn-primary { min-width: 108px; }
+  }
+
+  & .business-action-modal__content:has(> .registration-summary) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    & > .ui-form-spaced { margin-block-start: 0; }
+  }
+  & .business-registration-section__title:not(:has(> .anticon, > svg, > .ui-help-label > .anticon))::before {
+    content: "";
+    display: inline-block;
+    flex: none;
+    width: 1.15em;
+    height: 1.15em;
+    vertical-align: -0.2em;
+    margin-inline-end: var(--space-2);
+    border-radius: 0;
+    background: var(--color-primary);
+    mask: var(--section-icon, url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 8h10M7 12h10M7 16h5"/></svg>')) center / contain no-repeat;
+  }
+  & .ant-select-multiple .ant-select-selection-item {
+    border-color: transparent;
+    background: var(--registration-tint);
+  }
+  & .registration-actions { padding-top: 0; border-top: 0; }
+  & :where(.registration-history-title) {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    margin: 0;
+    color: var(--color-text-primary);
+    font: var(--font-card-title);
+    & .anticon { color: var(--color-primary); font-size: var(--fs-18); }
+    & small { color: var(--color-text-secondary); font: var(--font-caption); }
+  }
+  & :is(section, div):has(> .registration-history-title) .ant-table-thead > tr > th {
+    background: var(--registration-tint) !important;
+    font: 600 var(--fs-footnote)/1.4 var(--font-sans);
+  }
+}

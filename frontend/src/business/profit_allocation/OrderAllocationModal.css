@@ -56,28 +56,6 @@
     font: var(--font-body-s);
     gap: 0;
   }
-  & .inventory-account-summary {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    background: none;
-    padding: 0;
-    gap: var(--space-2) var(--space-5);
-    margin-bottom: var(--space-4);
-  }
-  & .inventory-account-summary > div {
-    display: flex;
-    gap: var(--space-2-half);
-    font: var(--font-body-s);
-  }
-  & .inventory-account-summary > div:first-child { display: none; }
-  & .inventory-account-summary > div + div + div {
-    border-inline-start: 1px solid var(--color-border);
-    padding-inline-start: var(--space-5);
-  }
-  & .inventory-account-summary > div > span { font-size: var(--fs-subheadline); }
-  & .inventory-account-summary strong { font-weight: 500; }
-  & .inventory-account-summary .ui-money::before { content: "¥"; }
   & .allocation-overview strong { font-weight: 600; }
   & .allocation-overview {
     display: grid;

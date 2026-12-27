@@ -63,7 +63,7 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
       <ErrorBanner error={error} />
       <ErrorBanner error={detailsError} />
       <ErrorBanner error={employeesError} onRetry={retryEmployees} retrying={employeesLoading} />
-      <InventoryAccountSummary account={props.account} />
+      <InventoryAccountSummary orderInTitle={Boolean(props.account?.source_order_no)} account={props.account} />
       {!mobile && summary && <RebateOverview summary={summary} />}
       {detailsError ? <Button onClick={retryDetails}>重试加载</Button> : loading ? <Spin size="small" /> : (
         <RebateRegistrationForm

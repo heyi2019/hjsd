@@ -1,9 +1,10 @@
-# ERP UI 设计规范 V2.41
+# ERP UI 设计规范 V2.42
 
 ## 版本记录
 
 | 版本 | 日期 | 变更说明 |
 | --- | --- | --- |
+| V2.42 | 2026-12-27 | PC 登记弹窗统一摘要、分区、操作区和历史表头，成本与其他摘要值左对齐 |
 | V2.41 | 2026-12-26 | 统一 H5 周期报表的紧凑摘要和无变动趋势提示 |
 | V2.40 | 2026-12-20 | 统一 PC 列表标题右侧操作组的留白与换行 |
 | V2.39 | 2026-12-18 | H5 选择器、凭证与状态反馈统一 |
@@ -162,6 +163,13 @@
 | PC | 确认框 420px，简易表单 520px，标准表单 720 或 900px，复杂表单 1080 或 1200px。功能窗口按内容定宽。登记弹窗可拖动与缩放，复杂表单及详情可最大化并还原，AI 找号与微信保留专用全屏按钮。 | [桌面模板](../frontend/src/shared/ui/modals/desktop/DesktopModal.tsx)、[桌面布局](../frontend/src/shared/ui/modals/desktop/DesktopModal.css) |
 | H5 | 确认居中，简易操作从底部弹出，常规登记使用全屏表单，详情与工具使用全屏功能窗口。沿用安全区、软键盘避让与右滑关闭。 | [手机模板](../frontend/H5/shared/ui/modals/H5Modal.ts)、[手机布局](../frontend/H5/shared/ui/modals/H5Modal.css)、[手机浮层](../frontend/H5/shared/ui/H5Overlay.css) |
 | Shared | 端别判断沿用 §0.2。共用表单实例、权限、字段定义、校验、提交、错误与草稿判断。跨端不能复制写入路径。登记表单手动修改后退出须确认放弃，建单沿用原有草稿比对。 | [登记表单](../frontend/src/shared/ui/modals/BusinessRegistrationForm.tsx)、[放弃确认](../frontend/src/shared/ui/modals/useModalDiscard.tsx) |
+
+**PC 登记弹窗（P0）**　建单保留原有长表单布局。其他登记以「登记寄售」为参考，使用 [桌面模板](../frontend/src/shared/ui/modals/desktop/DesktopModal.css) 提供的浅色或深色背景、标题和操作区。简单表单可省略摘要和分区。设置编辑沿用同一标题与按钮层级，确认框、工作区及 H5 保留原交互。
+
+- 有对象摘要时使用 [RegistrationSummary](../frontend/src/shared/ui/modals/desktop/RegistrationSummary.tsx)，传入当前用户可见的字段、图标和展示值。订单标题已包含编号时可省略重复编号。摘要的标签在上，值在下，值与图标左边缘对齐。金额使用 MoneyText 一次性显示货币符号，输入框和表格保持原金额对齐规则。窄窗换行，长账号、备注和金额不截断。
+- 录入分区使用 BusinessRegistrationSection，保留说明按钮和字段配置。已有业务图标时仅显示一个图标。短表单用弹窗页脚，带历史记录的表单通过 [RegistrationActions](../frontend/src/shared/ui/modals/BusinessRegistrationForm.tsx) 在录入区末尾放置取消和主操作。
+- 历史明细沿用 RegistrationHistory、RegistrationHistoryTitle 和 DataTable，汇总、权限和行内编辑由业务维护。表头浅色，编辑用主色，下架用警示色。禁止页面手写共用摘要、历史标题、分区标题及操作区样式类，`registration-template` 随 `npm run guard` 阻断。
+- 回归覆盖库存和订单台账两个入口，PC 核对四项摘要内容起点、货币符号、宽窄窗及深色模式，H5 核对原卡片、折叠和触屏操作。切换后台列数后，表单字段遵循配置，摘要仍按可用宽度响应。
 
 **自适应弹窗**　[公共弹窗](../frontend/src/shared/ui/modals/BusinessActionModal.tsx)和基于它的登记表单通过 `h5Sheet="adaptive"` 启用。按悬浮宽度试排，弹窗高度低于可视区域三分之一时居中悬浮，达到三分之一时贴底。高度随字段、提示和校验结果变化。内容较多时最高铺满可视区域，超出后只滚动正文。软键盘弹出时以键盘上方的可用高度为准。普通 `h5Sheet` 保留顶部间距，后台指定全屏时优先使用全屏。
 

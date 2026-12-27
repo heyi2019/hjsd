@@ -51,7 +51,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController["depos
     .sort((a, b) => a.sort_order - b.sort_order);
   const choice = useParticipantChoice(depositOpen ? JSON.stringify([depositEditTarget?.id, mode, draft?.display_name, draft?.type, draft?.source]) : null);
   const customerChoice = useParticipantChoice(depositOpen ? JSON.stringify([depositEditTarget?.id, customerMode, customerDraft?.display_name, customerDraft?.source]) : null);
-  const polished = !mobile && !depositEditTarget;
+  const polished = !mobile;
   const expectedReleaseField = <CfgItem name="expected_release_on" label="预计释放日期"
     rules={[{ validator: async (_, value?: string) => {
       const paidOn = depositForm.getFieldValue("paid_on");

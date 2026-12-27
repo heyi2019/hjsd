@@ -1,3 +1,4 @@
+import { RegistrationSummary } from "@/shared/ui/modals/desktop/RegistrationSummary";
 import { MergeOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { FormInstance } from "antd";
@@ -60,10 +61,10 @@ export function PartyMergeDialog({ title, sourceSummary, scope, permission, open
       <InlineError error={write.error} />
       {stale && <PermissionButton permission={permission} onClick={onRefresh}>刷新档案并重新核对</PermissionButton>}
       <ErrorBanner error={candidates.error} retrying={candidates.loading} onRetry={candidates.retry} />
-      {!mobile && sourceSummary && <div className="registration-design-summary">
-        <div><span>来源编号</span><strong>{sourceSummary.number}</strong></div>
-        <div><span>来源名称</span><strong>{sourceSummary.name}</strong></div>
-      </div>}
+      {!mobile && sourceSummary && <RegistrationSummary label="合并来源" items={[
+        { label: "来源编号", icon: "number", value: sourceSummary.number },
+        { label: "来源名称", icon: "name", value: sourceSummary.name },
+      ]} />}
       {content}
     </>}
   >

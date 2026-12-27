@@ -1,3 +1,5 @@
+import { RegistrationSummary } from "@/shared/ui/modals/desktop/RegistrationSummary";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useContext } from "react";
 import { BusinessRegistrationSection, H5FormCardsContext } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { H5GameAccountIcon } from "@h5/business/shared/H5OrderIcons";
@@ -9,16 +11,30 @@ import { MoneyText } from "../../../shared/ui";
 import "./InventoryAccountSummary.css";
 
 /** 库存账号操作弹窗共用的左侧紧凑业务摘要。 */
-export function InventoryAccountSummary(props: { account?: Account | null; order?: Order | null; orderNo?: string; showYuan?: boolean; metric?: { label: string; value: string | null } }) {
+export function InventoryAccountSummary(props: { account?: Account | null; order?: Order | null; orderNo?: string; showYuan?: boolean; orderInTitle?: boolean; metric?: { label: string; value: string | null } }) {
   const cards = useContext(H5FormCardsContext);
   const { gameLabel } = useGameReferences();
   const gameType = props.order?.account_game_type ?? props.account?.game_type;
+  const mobile = useH5Viewport();
+  const orderNo = props.orderNo ?? props.order?.order_no ?? props.account?.source_order_no ?? "提交后生成";
+  const game = gameType ? gameLabel(gameType) : props.order?.account_game_type_label ?? "未填写";
+  const account = props.order?.account_game_account ?? props.account?.game_account ?? "未填写";
+  const cost = <MoneyText yuan={!mobile || cards || props.showYuan || Boolean(props.metric)}
+    value={props.order ? props.order.cost_amount ?? null : props.account?.cost_amount ?? null} />;
+  const metric = props.metric && <MoneyText yuan value={props.metric.value} emptyText="—" />;
+  if (!mobile) return <RegistrationSummary label="账号操作摘要" items={[
+    !props.orderInTitle && { label: "订单编号", icon: "number", value: orderNo },
+    { label: "游戏类型", icon: <H5GameAccountIcon />, value: game },
+    { label: "游戏账号", icon: "person", value: account },
+    { label: "成本", icon: "cost", value: cost },
+    !!props.metric && { label: props.metric.label, icon: "balance", value: metric, emphasis: true },
+  ]} />;
   const summary = <div className="inventory-account-summary inventory-account-summary--with-cost" aria-label="账号操作摘要">
-    <div><span>订单编号</span><strong>{props.orderNo ?? props.order?.order_no ?? props.account?.source_order_no ?? "提交后生成"}</strong></div>
-    <div><span>游戏类型</span><strong>{gameType ? gameLabel(gameType) : props.order?.account_game_type_label ?? "未填写"}</strong></div>
-    <div><span>游戏账号</span><strong>{props.order?.account_game_account ?? props.account?.game_account ?? "未填写"}</strong></div>
-    <div><span>成本</span><strong><MoneyText yuan={cards || props.showYuan || Boolean(props.metric)} value={props.order ? props.order.cost_amount ?? null : props.account?.cost_amount ?? null} /></strong></div>
-    {props.metric && <div><span>{props.metric.label}</span><strong><MoneyText yuan value={props.metric.value} emptyText="—" /></strong></div>}
+    <div><span>订单编号</span><strong>{orderNo}</strong></div>
+    <div><span>游戏类型</span><strong>{game}</strong></div>
+    <div><span>游戏账号</span><strong>{account}</strong></div>
+    <div><span>成本</span><strong>{cost}</strong></div>
+    {props.metric && <div><span>{props.metric.label}</span><strong>{metric}</strong></div>}
   </div>;
   return cards ? <BusinessRegistrationSection title="账号摘要" h5Icon={<H5GameAccountIcon />} className="h5-inventory-summary">
     {summary}

@@ -1,5 +1,4 @@
-import { H5FormCardsContext, RegistrationHistory } from "@/shared/ui/modals/BusinessRegistrationForm";
-import { CalendarOutlined } from "@ant-design/icons";
+import { H5FormCardsContext, RegistrationHistory, RegistrationHistoryTitle } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { Form, Input, Popover, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
@@ -241,12 +240,11 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
   return <RegistrationHistory title="历史明细">
     <section className="ui-form-spaced cashflow-details" aria-label="资金明细">
       {showTitle && !cards && !desktopEntry && (mobile ? <Typography.Text strong>{title}</Typography.Text> : <DetailSectionHeading title={title} />)}
-      {desktopEntry && showTitle ? <h3 className="cashflow-history-title">
-        <CalendarOutlined aria-hidden /><span>{title}</span>
+      {desktopEntry && showTitle ? <RegistrationHistoryTitle title={title}>
         {totals && <Popover content={totals} trigger={["hover", "focus", "click"]}>
           <button type="button" className="cashflow-count">{summaryStatus === "ready" ? `共 ${rows.length} 笔` : summaryStatus === "loading" ? "加载中…" : "汇总不可用"}</button>
         </Popover>}
-      </h3> : totals}
+      </RegistrationHistoryTitle> : totals}
       {!canRead ? <Typography.Text type="secondary">无权查看资金明细</Typography.Text> : null}
       <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
       {target && poolError ? <Typography.Text type="danger" role="alert">资金账户加载失败，请取消后重试</Typography.Text> : null}

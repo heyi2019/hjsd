@@ -1,4 +1,4 @@
-import { RegistrationHistory } from "@/shared/ui/modals/BusinessRegistrationForm";
+import { RegistrationHistory, RegistrationHistoryTitle } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { Form, Space } from "antd";
 import type { FormInstance } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -80,7 +80,7 @@ export function RebateDetails({ mobile, summary, rebates, employees, editTarget,
       <span className="h5-rebate-total">累计返点 <MoneyText value={summary.total} yuan strong /></span>
     }>
       <section ref={editRegion} className="inventory-rebate-details ui-stack" aria-label="返点明细">
-        {!mobile && <h2 className="business-registration-section__title">返点明细{summary && <small>共 {rebates.length} 笔</small>}</h2>}
+        {!mobile && <RegistrationHistoryTitle title="返点明细">{summary && <small>共 {rebates.length} 笔</small>}</RegistrationHistoryTitle>}
         {mobile && summary && (
           <dl className="h5-rebate-stats" aria-label="返点汇总">
             <div><dt>买号返点</dt><dd>{summary.buy.count} 笔</dd><dd><MoneyText yuan strong value={summary.buy.amount} /></dd></div>

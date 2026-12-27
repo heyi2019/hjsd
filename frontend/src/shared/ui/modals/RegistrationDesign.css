@@ -31,19 +31,6 @@
     border: 0;
     background: transparent;
   }
-  & .registration-design-summary {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    padding: var(--space-4) 0;
-    border: 1px solid var(--registration-edge);
-    border-radius: var(--radius-md);
-    background: var(--registration-panel);
-  }
-  & .registration-design-summary > div { padding-inline: var(--space-px18); min-width: 0; }
-  & .registration-design-summary > div + div { border-inline-start: 1px solid var(--registration-edge); }
-  & .registration-design-summary span { display: block; color: var(--color-text-secondary); font-size: var(--fs-footnote); }
-  & .registration-design-summary strong { display: block; margin-top: var(--space-1); font: var(--font-card-title); overflow-wrap: anywhere; }
-  & .registration-design-summary > div:last-child strong { color: var(--color-primary); }
   & .registration-design-fields .business-registration-group__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-px20); }
   & .registration-design-fields .ant-form-item:has(textarea),
   & .registration-design-fields .business-registration-section { grid-column: 1 / -1; }
@@ -54,7 +41,6 @@
   & .registration-design-fields .ant-form-item-control { flex: 1; max-width: none; min-width: 0; }
   @container (max-width: 520px) {
     & .registration-design-fields .business-registration-group__fields { grid-template-columns: minmax(0, 1fr); }
-    & .registration-design-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
   }
 }
 
@@ -134,26 +120,6 @@
   & .desktop-form-dialog__hint { gap: var(--space-2); }
   & .desktop-form-dialog__hint > .anticon { color: var(--color-primary); }
 
-  & .registration-design-summary {
-    padding: var(--space-3) var(--space-px14);
-    align-items: stretch;
-  }
-  & .registration-design-summary > div {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    min-height: 62px;
-  }
-  & .registration-design-summary > .registration-design-summary__emphasis {
-    border: 0;
-    border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--color-primary) 9%, var(--registration-panel));
-  }
-  & .registration-design-summary__emphasis strong,
-  & .registration-design-summary__emphasis strong .ui-money {
-    color: var(--color-primary);
-    font: 650 var(--fs-title-3)/1.3 var(--font-sans);
-  }
 }
 
 /* 紧凑版短表单的字段仍保持左标签、右控件。宽度由弹窗入口管理。 */
@@ -161,8 +127,6 @@
   &:has([data-form-scope="FUNDRELEASE"], [data-form-scope="LEADCONVERT"], [data-form-scope="FUNDCLEAR"]),
   &.compact-party-link {
     & :is(.business-registration-section__fields, .business-registration-group__fields) { grid-template-columns: minmax(0, 1fr); }
-    & .registration-design-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-    & .registration-design-summary > div:nth-child(odd) { border-inline-start: 0; }
   }
   & .ant-form-item-label { flex-shrink: 0; }
   & .ant-form-item-label > label { white-space: nowrap; }
@@ -183,8 +147,6 @@
   & .ant-modal-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); }
   & .ant-modal-footer .desktop-form-dialog__hint { order: -1; flex: 1 0 100%; margin: 0 0 var(--space-2); }
   & .ant-modal-footer .ant-btn { margin-inline-start: 0; min-width: 86px; }
-  & .registration-design-summary > div:last-child { border-radius: var(--radius-control); background: var(--brand-soft); }
-  & .registration-design-summary > div:last-child strong { color: var(--color-primary); }
   & .business-registration-form .ant-form-item > .ant-form-item-row { grid-template-columns: 112px minmax(0, 1fr); }
   & .business-registration-form .ant-form-item-label { flex-basis: 112px; max-width: 112px; padding-inline-end: var(--space-2); }
 }

@@ -35,6 +35,23 @@ async function verifyConsignment(page: Page, mobile: boolean) {
         const start = Date.now();
         await click(entry);
         await page.locator(listing ? ".consignment-fields:visible" : ".offsale-design-fields:visible").first().waitFor();
+        if (action === "上架") {
+          const summary = page.getByLabel("账号操作摘要").filter({ visible: true }).first();
+          await expect(summary).toBeVisible();
+          if (mobile) {
+            await expect(summary).not.toHaveClass(/registration-summary/);
+          } else {
+            await expect(summary).toHaveClass(/registration-summary/);
+            await expect(summary.locator("svg")).toHaveCount(4);
+            await expect(summary.locator(".ui-money")).toHaveText(/^¥[^¥]+$/);
+            // 对比文字起点，避免只对齐外层网格而成本仍靠右。
+            await expect.poll(() => summary.locator(":scope > div").evaluateAll(items => items.map(item => {
+              const range = document.createRange();
+              range.selectNodeContents(item.querySelector("strong")!);
+              return Math.round(range.getBoundingClientRect().left - item.querySelector("span")!.getBoundingClientRect().left);
+            }))).toEqual([0, 0, 0, 0]);
+          }
+        }
         if (listing) await page.getByRole("region", { name: "已上架记录" }).getByText("千寻").first().waitFor();
         console.log(mobile ? "H5" : "PC", section, action, Date.now() - start, "ms", reads - before, "reads");
         if (ledger && listing) expect(reads - before).toBeLessThanOrEqual(1);

@@ -1,3 +1,4 @@
+import { RegistrationSummary } from "@/shared/ui/modals/desktop/RegistrationSummary";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { PartyContactFields } from "../shared/PartyContactFields";
@@ -80,12 +81,12 @@ export function CustomerEditModal({
         }}
         renderContent={(registrationForm) => (
           <>
-            {!mobile && editTarget && <div className="registration-design-summary" aria-label="客户摘要">
-              <div><span>客户编号</span><strong>{editTarget.customer_no}</strong></div>
-              <div><span>名字</span><strong>{editTarget.display_name}</strong></div>
-              <div><span>手机号</span><strong>{editTarget.phone || "—"}</strong></div>
-              <div><span>客户备注</span><strong>{editTarget.note || "—"}</strong></div>
-            </div>}
+            {!mobile && editTarget && <RegistrationSummary label="客户摘要" items={[
+              { label: "客户编号", icon: "number", value: editTarget.customer_no },
+              { label: "名字", icon: "person", value: editTarget.display_name },
+              { label: "手机号", icon: "phone", value: editTarget.phone || "—" },
+              { label: "客户备注", icon: "note", value: editTarget.note || "—" },
+            ]} />}
             <InlineError error={error} />
             <ErrorBanner error={fieldConfigResource.error} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} />
             {registrationForm}

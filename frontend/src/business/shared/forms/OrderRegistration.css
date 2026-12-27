@@ -119,28 +119,6 @@
     gap: var(--space-3);
   }
   & .business-registration-form { margin: 0; }
-  & .inventory-account-summary {
-    grid-template-columns: var(--summary-columns, 1.05fr 1fr 1.15fr 1fr 1fr);
-    gap: 0;
-    padding: var(--space-4) 0;
-    border: 1px solid var(--order-registration-edge);
-    border-radius: var(--radius-md);
-    background: linear-gradient(110deg, var(--color-antd-bg-container), color-mix(in srgb, var(--color-primary) 3%, var(--color-antd-bg-container)));
-    & > div {
-      padding-inline: var(--space-5);
-      gap: var(--space-2);
-      text-align: start;
-      color: var(--order-registration-label);
-    }
-    & > div + div { border-inline-start: 1px solid var(--order-registration-edge); }
-    & strong { font: var(--font-card-title); color: var(--order-registration-ink); }
-    & > div:last-child strong { color: var(--color-primary); font-size: var(--fs-18); }
-    @container (max-width: 850px) {
-      grid-template-columns: repeat(var(--summary-compact-columns, 3), minmax(0, 1fr));
-      row-gap: var(--space-3);
-      & > div { padding-inline: var(--space-3); }
-    }
-  }
   & :is(.sale-payment-choice, .cashflow-direction) {
     &.ant-radio-group, & .ant-radio-group {
       display: flex;

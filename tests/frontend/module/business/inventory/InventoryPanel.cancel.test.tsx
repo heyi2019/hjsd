@@ -140,6 +140,7 @@ describe("InventoryPanel：写入与长路径", () => {
     await screen.findByText("acc-1");
     await ui.click(within(screen.getByText("acc-1").closest("tr")!).getByRole("button", { name: "取消" }));
     await ui.click(within(screen.getByText("acc-2").closest("tr")!).getByRole("button", { name: "售出" }));
+    expect(screen.queryByText("正在读取资料…")).toBeNull();
     expect(await screen.findByRole("dialog", { name: "售出提号账号" })).toBeInTheDocument();
     await act(async () => finishFirst({ account: accounts[0], orders: [{ active_consignments: [], order_id: 21, events: [] }] } as never));
     expect(screen.queryByRole("dialog", { name: /取消入库登记/ })).toBeNull();

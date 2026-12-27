@@ -155,3 +155,9 @@
 }
 
 :root .desktop-form-dialog.order-create-modal .account-evidence-field { grid-column: auto; }
+
+/* 桌面凭证区与同组金额输入对齐，预览使用本行余下空间。 */
+:root .desktop-form-dialog.registration-design--polished .fund-proof-field:has(.purchase-proof) {
+  grid-column: 1 / -1;
+  & .purchase-proof { grid-template-columns: minmax(0, min(128px, 42%)) minmax(0, 1fr); }
+}

@@ -234,7 +234,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
       renderContent={(registrationForm) => (
         <>
           <ErrorBanner error={writeError} />
-          {actionOrder ? <InventoryAccountSummary order={actionOrder} /> : null}
+          {actionOrder ? <InventoryAccountSummary orderInTitle order={actionOrder} /> : null}
           {registrationForm}
         </>
       )}

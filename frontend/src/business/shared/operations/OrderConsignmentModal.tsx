@@ -1,7 +1,7 @@
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import { useConsignmentListings, type ListedPlatform } from "./useConsignmentListings";
 import { editListing, newListing, type ListingInput } from "./consignmentRequests";
-import { RegistrationActions, RegistrationHistory } from "@/shared/ui/modals/BusinessRegistrationForm";
+import { RegistrationActions, RegistrationHistory, RegistrationHistoryTitle } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { useModalDiscard } from "@/shared/ui/modals/useModalDiscard";
 import { useScopedEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -177,7 +177,7 @@ export function OrderConsignmentModal(props: {
   );
   return (<>
     <BusinessRegistrationModal
-      wrapClassName="inventory-operation-modal"
+      wrapClassName={mobile ? "inventory-operation-modal" : "inventory-operation-modal consignment-modal"}
       fieldCount={4 + customFieldCount}
       desktopMinWidth={900}
       h5FormCards
@@ -246,7 +246,8 @@ export function OrderConsignmentModal(props: {
       <CustomFieldSections testIdSuffix="inventory-consignment" afterFields={mobile && submitButton} />
       {!mobile && <RegistrationActions busy={submitting}>{submitButton}</RegistrationActions>}
       <RegistrationHistory title="已上架平台">
-        <section ref={editRegion} aria-label="已上架记录">
+        <section ref={editRegion} className="consignment-history" aria-label="已上架记录">
+          {!mobile && <RegistrationHistoryTitle title="已上架平台" />}
           <Form form={editForm} component={false} disabled={submitting} onValuesChange={() => { editChanged.current = true; }}>
           <DataTable<ListedPlatform> loadFailed={Boolean(listingError)}
             className="inventory-consignment-records-table"
@@ -272,7 +273,7 @@ export function OrderConsignmentModal(props: {
                 ) : (
                   <Space className="consignment-record-actions" size={8}>
                     <PermissionButton id={triggerId(encodeURIComponent(row.id))} permission="order.update" type="link" size="small" disabled={!row.event || Boolean(editTarget) || submitting} onClick={() => startEdit(row)}>编辑</PermissionButton>
-                    <PermissionButton permission="order.update" type="link" size="small" disabled={Boolean(editTarget) || submitting} onClick={() => setOffsaleTarget({ listing: row, sessionToken: session.current() })}>下架</PermissionButton>
+                    <PermissionButton className="consignment-offsale" permission="order.update" type="link" size="small" disabled={Boolean(editTarget) || submitting} onClick={() => setOffsaleTarget({ listing: row, sessionToken: session.current() })}>下架</PermissionButton>
                   </Space>
                 ),
               }] : []),

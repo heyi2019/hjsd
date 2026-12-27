@@ -27,6 +27,10 @@ export function checkComponents({ sources, pages, views, scripts }, fail) {
   for (const file of scripts) {
     if (!file.endsWith(".tsx") || file.endsWith(".test.tsx") || MODAL_OWNERS.has(file)) continue;
     const code = sources.get(file).replace(/\/\*[\s\S]*?\*\//g, "");
+    if (file.startsWith("src/") && !file.startsWith("src/shared/ui/modals/")
+      && /className\s*=\s*["'][^"']*\b(?:registration-design-summary|registration-summary|registration-history-title|registration-actions|business-registration-section__title)\b/.test(code)) {
+      fail("registration-template", file + " → 使用 RegistrationSummary、RegistrationHistoryTitle、RegistrationActions 或 BusinessRegistrationSection");
+    }
     if (/import\s*\{[^}]*\bModal\b[^}]*\}\s*from\s*["']antd["']/.test(code)) {
       fail("shared-modal", file + " → 使用 BusinessRegistrationModal、BusinessActionModal、FeatureModal 或 ConfirmDialog");
     }

@@ -1,6 +1,6 @@
 import "../forms/OrderRegistration.css";
 import { useScopedEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
-import { RegistrationHistory } from "@/shared/ui/modals/BusinessRegistrationForm";
+import { RegistrationHistory, RegistrationHistoryTitle } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ExportOutlined, InfoCircleOutlined, StopOutlined } from "@ant-design/icons";
 import { Form, Input, type FormInstance } from "antd";
@@ -164,7 +164,7 @@ export function OrderPlatformOffsaleModal(props: {
     : props.records;
   const platformHistory = (
     <RegistrationHistory title="已上架平台">
-      {!mobile && <div className="offsale-history-heading">已上架平台 <span>共 {rows.length} 条</span></div>}
+      {!mobile && <RegistrationHistoryTitle title="已上架平台"><small>共 {rows.length} 条</small></RegistrationHistoryTitle>}
       <DataTable
         className="offsale-platforms"
         size="small"

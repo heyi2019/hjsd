@@ -591,7 +591,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     const summary = within(within(modal).getByLabelText("账号操作摘要"));
     expect(summary.getByText("seller-001")).toBeInTheDocument();
     expect(summary.getByText("原神")).toBeInTheDocument();
-    expect(summary.getByText("997.00")).toBeInTheDocument();
+    expect(summary.getByText("¥997.00")).toBeInTheDocument();
     expect(within(modal).getByLabelText("退回金额")).toBeInTheDocument();
     await ui.type(screen.getByLabelText("取消原因"), "重复登记");
     await clickModalOk(modal);

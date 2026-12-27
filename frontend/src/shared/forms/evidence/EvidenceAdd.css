@@ -27,3 +27,7 @@
   font: var(--font-caption-2);
   & .anticon { font-size: 1.6em; }
 }
+
+.desktop-form-dialog:not(.order-create-modal) .fund-proof-add {
+  text-wrap: balance;
+}

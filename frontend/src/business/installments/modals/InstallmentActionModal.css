@@ -1,17 +1,4 @@
 :root .desktop-form-dialog.registration-design.contract-action {
-  & .registration-design-summary {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
-    row-gap: var(--space-2);
-  }
-  & .registration-design-summary > div { padding-inline: var(--space-3); }
-  & .registration-design-summary__emphasis {
-    border-radius: var(--radius-control);
-    background: var(--brand-soft);
-  }
-  & .registration-design-summary__emphasis .ui-money {
-    color: var(--color-primary-text);
-    font: var(--font-card-title);
-  }
   & .ant-modal-footer {
     display: flex;
     align-items: center;

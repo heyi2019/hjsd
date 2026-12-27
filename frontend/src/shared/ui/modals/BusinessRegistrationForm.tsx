@@ -1,5 +1,5 @@
 import { CompactActions } from "../CompactActions";
-import { HistoryOutlined, InfoCircleOutlined } from "@ant-design/icons";
+import { HistoryOutlined, InfoCircleOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { Form, type FormProps } from "antd";
 import { createContext, useContext, type ReactNode } from "react";
 import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
@@ -128,6 +128,11 @@ export function RegistrationActions({ hint, busy, children }: { hint?: string; b
     {hint && <span><InfoCircleOutlined aria-hidden /> {hint}</span>}
     <CompactActions cancelDisabled={busy} divider={false}>{children}</CompactActions>
   </div>;
+}
+
+/** 桌面历史区共用标题；笔数、汇总浮层和编辑状态由业务维护。 */
+export function RegistrationHistoryTitle({ title, children }: { title: string; children?: ReactNode }) {
+  return <h2 className="registration-history-title"><UnorderedListOutlined aria-hidden />{title}{children}</h2>;
 }
 
 /** 明细沿用原来的表单实例和编辑权限，仅在手机分卡时添加折叠标题。 */

@@ -1,3 +1,4 @@
+import { RegistrationSummary } from "@/shared/ui/modals/desktop/RegistrationSummary";
 import { depositPermission } from "./depositPermission";
 import { Input, Typography } from "antd";
 import { DateField, MoneyInput, MoneyText, dateValueFromEvent, dateValueProps } from "../../shared/ui";
@@ -39,12 +40,12 @@ export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController["depos
       scope="FUNDRELEASE" form={returnForm} onFinish={submitReturn}
       write={write} permission={depositPermission("release", returnTarget?.ledger_type)} submitLabel="确认释放"
       employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
-      desktopSummary={returnTarget && <div className="registration-design-summary" aria-label="押金摘要">
-        <div><span>合作方编号</span><strong>{returnTarget.counterparty_no || "—"}</strong></div>
-        <div><span>客户</span><strong>{returnTarget.customer_name || "—"}</strong></div>
-        <div><span>占用金额</span><strong><MoneyText value={returnTarget.paid_amount} yuan /></strong></div>
-        <div><span>剩余占用</span><strong><MoneyText value={returnTarget.remaining_amount} yuan /></strong></div>
-      </div>}
+      desktopSummary={returnTarget && <RegistrationSummary label="押金摘要" items={[
+        { label: "合作方编号", icon: "number", value: returnTarget.counterparty_no || "—" },
+        { label: "客户", icon: "person", value: returnTarget.customer_name || "—" },
+        { label: "占用金额", icon: "cost", value: <MoneyText value={returnTarget.paid_amount} yuan /> },
+        { label: "剩余占用", icon: "balance", value: <MoneyText value={returnTarget.remaining_amount} yuan />, emphasis: true },
+      ]} />}
       intro={
         <>
           {returnTarget ? (

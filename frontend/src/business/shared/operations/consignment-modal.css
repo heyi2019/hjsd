@@ -63,3 +63,18 @@
 .inventory-consignment-records-table .ant-table-thead > tr > th {
   font-size: var(--fs-caption-1);
 }
+
+:root .desktop-form-dialog.consignment-modal {
+  & .business-registration-form.consignment-compact-form { row-gap: var(--space-4); }
+  & .consignment-history {
+    grid-column: 1 / -1;
+    min-width: 0;
+    & .registration-history-title { margin-bottom: var(--space-3); }
+    & .ant-table-content > table { min-width: 100% !important; }
+    & :is(.ant-table-thead, .ant-table-tbody) > tr > :is(th, td) {
+      padding-block: var(--space-2-half);
+      padding-inline: var(--space-4) !important;
+    }
+    & .consignment-offsale:not(:disabled) { color: var(--color-warning); }
+  }
+}

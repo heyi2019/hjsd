@@ -105,14 +105,14 @@ it("模拟分期结清才计利润，返点在经营和资金明细各只计一�
   await expect(promise("69.91", 1)).rejects.toThrow();
   await promise("69.90", 1);
   expect((await report()).total).toEqual(before.total);
-  await api.post("/installments/" + row.id + "/payments", { amount: "100" });
+  for (const period_no of [2, 3]) await api.post("/installments/" + row.id + "/payments", { amount: "50", period_no });
   expect((await api.get(followups)).data).toMatchObject([
     { fulfillment: { status: "已履约", paid: "69.90" } },
     { fulfillment: { status: "已履约", paid: "80.10" } },
   ]);
   expect((await report()).total.net_profit).toBe("99955.50");
   const flows = (await api.get("/cashflows", { params: { order_id: row.order_id } })).data;
-  expect(flows).toMatchObject({ total_in: "205.50", total_out: "100.00", count_in: 4 });
+  expect(flows).toMatchObject({ total_in: "205.50", total_out: "100.00", count_in: 5 });
   await expect(api.get("/reports/commission")).rejects.toThrow();
 });
 
@@ -150,7 +150,16 @@ it("游客分期售出、结清、注资和提取利润按同一账本汇总", a
     schedule: [1, 2, 3].map(period_no => ({ period_no, due_on: "2027-0" + period_no + "-01" })) });
   expect((await api.get("/finance/overview")).data).toMatchObject({ installment_occupied: "70.00", in_transit_cost: "0.00" });
   expect((await api.get("/orders/1")).data.status).toBe("INSTALLMENT");
-  await api.post("/installments/1/payments", { amount: "150.01" });
+  const pay = (amount: string) => api.post("/installments/1/payments", { amount });
+  await expect(pay("50.02")).rejects.toThrow("剩余应收");
+  const partial = await pay("20.00");
+  expect(partial.data.installment).toMatchObject({
+    paid_amount: "70.00", remaining_receivable: "130.01", revision: "2",
+    next_payment: { period_no: 1, remaining_amount: "30.01" },
+  });
+  expect(partial.data.installment.schedules[1]).toMatchObject({ status: "PARTIAL", received_amount: "20.00" });
+  await expect(pay("30.02")).rejects.toThrow("剩余应收");
+  for (const amount of ["30.01", "50.01", "49.99"]) await pay(amount);
   for (const [direction, category, amount] of [["IN", "投资款", "500"], ["OUT", "利润提取", "30"]]) {
     await api.post("/cashflows", { ledger_type: "STUDIO", direction, category, amount });
   }
@@ -199,6 +208,9 @@ it("游客按合约编号精确筛选，逾期提醒和下一期随收款更新"
   ]);
   expect(sale.data).toMatchObject({ paid_amount: "50.00", remaining_receivable: "150.00", first_due_on: "2001-01-01" });
   await expect(api.post("/installments/1/payments", { amount: "1", period_no: true })).rejects.toThrow("期次");
+  for (const paid_on of ["2000-11-30", "2999-01-01", "2001-02-29", ""]) {
+    await expect(api.post("/installments/1/payments", { amount: "1", paid_on })).rejects.toThrow("收款日期");
+  }
   const buyer = async () => (await api.get("/customers/2/detail")).data;
   expect(await buyer()).toMatchObject({
     customer: { display_name: "分期买家" }, overview: { overdue_period_count: 1, installment_paid_total: "50.00" },
@@ -216,6 +228,9 @@ it("游客按合约编号精确筛选，逾期提醒和下一期随收款更新"
   await api.post("/installments/1/payments", { amount: "75" });
   expect((await buyer()).overview).toMatchObject({ overdue_period_count: 0, installment_paid_total: "125.00" });
   expect((await get("/installments", "FQ00001", "ACTIVE")).items[0].next_payment).toMatchObject({ period_no: 2, is_overdue: false });
+  await api.post("/installments/1/payments", { amount: "75" });
+  const report = await api.get("/reports/order-profit", { params: { from: "2000-12-01", to: "2000-12-31" } });
+  expect(report.data).toMatchObject({ count: 1, items: [{ sale_date: "2000-12-01" }], total: { net_profit: "80.00" } });
 });
 
 async function collectionDemo() {

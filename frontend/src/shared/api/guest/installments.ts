@@ -75,16 +75,17 @@ export function contract(e: Entry, principal: bigint, down: bigint, dates: strin
     };
   }
   function pay(value: bigint, date: string, period?: number) {
-    const rows = byDue.filter(s => !period || s.period_no === period);
-    if (period === 0 || value > rows.reduce((n, s) => n + rest(s), 0n)) throw new Error("请核对期次和剩余应收");
-    let left = value;
-    for (const row of rows) {
-      const take = rest(row) < left ? rest(row) : left;
-      row.received_amount = money(amount(row.received_amount, true) + take);
-      left -= take;
-      if (!rest(row)) row.status = row.display_status = "PAID";
-      if (!left) break;
+    const timestamp = Date.parse(date);
+    if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== date) {
+      throw new Error("请核对收款日期");
     }
+    if (date < e.soldOn) throw new Error("收款日期不能早于分期售出日期");
+    if (date > localToday()) throw new Error("收款日期不能晚于今天");
+    // 单笔收款只核销一期，未指定时与下一期提醒使用相同的到期顺序。
+    const row = byDue.find(s => period == null ? rest(s) > 0n : s.period_no === period);
+    if (!row || value > rest(row)) throw new Error("请核对期次和剩余应收");
+    row.received_amount = money(amount(row.received_amount, true) + value);
+    row.status = row.display_status = rest(row) > 0n ? "PARTIAL" : "PAID";
     e.sale += value;
     e.receipts.push({ value, date });
     data.paid_amount = money(e.sale);
@@ -92,7 +93,6 @@ export function contract(e: Entry, principal: bigint, down: bigint, dates: strin
     data.revision = String(e.receipts.length);
     if (!schedules.some(row => rest(row) > 0n)) {
       e.pending = false;
-      e.soldOn = date;
       data.status = data.display_status = "SETTLED";
       data.available_actions = [];
     }

@@ -139,7 +139,7 @@ export function finance({ entries, registerBuyer }: ReturnType<typeof createLedg
       if (!c || b.expected_revision && b.expected_revision !== c.data.revision) throw new Error("请刷新合约");
       const period: unknown = b.period_no;
       if (period != null && (typeof period !== "number" || !Number.isInteger(period))) throw new Error("请核对期次");
-      c.pay(amount(b.amount), b.paid_on || localToday(), period ?? undefined);
+      c.pay(amount(b.amount), b.paid_on ?? localToday(), period ?? undefined);
       return { installment: c.data };
     }
     if (path === "reconciliations") {

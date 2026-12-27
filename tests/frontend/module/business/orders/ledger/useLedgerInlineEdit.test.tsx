@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useLedgerInlineEdit } from "@/business/orders/ledger/useLedgerInlineEdit";
 import { ordersApi } from "@/shared/api/orders-api/orders";
+import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { employeesApi } from "@/shared/api/org.api";
 import type { Order } from "@/shared/api/types/orders";
 import { appMessage as message } from "@/shared/ui/appFeedback";
@@ -23,6 +24,7 @@ const order1: Order = { id: 1, order_no: "HS-2026-0001", order_type: "HS", trade
 let ui: ReturnType<typeof userEvent.setup>;
 beforeEach(() => {
   seedOrderFormFields();
+  vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
   ui = userEvent.setup({ pointerEventsCheck: 0 });
   vi.mocked(employeesApi.list).mockResolvedValue([]);
   vi.spyOn(message, "error").mockImplementation((() => undefined) as never);

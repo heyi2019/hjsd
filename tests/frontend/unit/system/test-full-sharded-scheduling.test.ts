@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -72,7 +73,7 @@ describe("全量回归层调度", () => {
           writeFileSync(join(root, file), "");
         }
         const npm = join(bin, "npm");
-        writeFileSync(npm, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$JOB_LOG"\ncase "$*" in *"$FAILED_JOB"*) exit 1;; esac\n');
+        writeFileSync(npm, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$JOB_LOG"\ncase "$*" in *"$FAILED_JOB"*) exit 1;; esac\nprintf "Test Files  1 passed (1)\\n Tests  2 passed (2)\\n"\n');
         chmodSync(npm, 0o755);
         const log = join(root, "jobs.log");
         const result = spawnSync(process.execPath, [join(scripts, "test-full-sharded.mjs"), "--all"], {
@@ -89,6 +90,38 @@ describe("全量回归层调度", () => {
         else expect(jobs).toContain("test:react");
         expect(jobs).not.toContain("test:react-deep");
         expect(result.stderr).toContain("跳过");
+        if (failedJob === "test:react") {
+          expect(result.stdout).toContain("==> 前端分层 fast files=1 tests=2");
+          expect(result.stdout).not.toContain("==> 前端分层 react ");
+          const head = "a".repeat(40);
+          const git = join(bin, "git");
+          writeFileSync(git, `#!/bin/sh\necho ${head}\n`);
+          chmodSync(git, 0o755);
+          const report = join(root, "report.md");
+          const output = join(root, "gate.log");
+          const evidence = join(root, "layers.json");
+          const sha = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
+          writeFileSync(report, "| 前端分层 fast | 通过 |");
+          writeFileSync(output, result.stdout);
+          writeFileSync(evidence, JSON.stringify({ fast: {
+            stage: "前端分层 fast", context: { commit: head }, report, log: output,
+            log_sha256: sha(output), report_sha256: sha(report),
+          } }));
+          const resume = () => spawnSync(process.execPath, [
+            join(scripts, "test-full-sharded.mjs"), "--all", "--layer-evidence=" + evidence,
+          ], {
+            cwd: join(root, "frontend"), encoding: "utf8", timeout: 10_000,
+            env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}`, JOB_LOG: log, FAILED_JOB: "none" },
+          });
+          writeFileSync(log, "");
+          expect(resume().status).toBe(0);
+          const resumed = readFileSync(log, "utf8");
+          expect(resumed).not.toContain("test:fast");
+          expect(resumed).toContain("test:quick");
+          expect(resumed).toContain("test:react-deep");
+          writeFileSync(output, "changed");
+          expect(resume().stderr).toContain("分层证据已变化");
+        }
       } finally {
         rmSync(root, { recursive: true, force: true });
       }

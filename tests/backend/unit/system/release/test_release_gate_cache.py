@@ -191,7 +191,7 @@ def test_browser_resume_rechecks_original_cached_full_stages(tmp_path, monkeypat
     monkeypatch.setattr(release, 'git', lambda op, *_: commit if op == 'rev-parse' else '')
     monkeypatch.setattr(release, 'release_test_plan', lambda *_: plan.copy())
     monkeypatch.setattr(release, 'check_locks', lambda *_: None)
-    monkeypatch.setattr(release, 'preflight_images', lambda *_: None)
+    monkeypatch.setattr(release, 'preflight_images', lambda *_: pytest.fail('测试失败不预构建镜像'))
     failed = 'tests/e2e/system/smoke.spec.ts'
     (tmp_path / failed).parent.mkdir(parents=True)
     (tmp_path / failed).touch()
@@ -294,3 +294,102 @@ def test_daily_tree_and_commit_share_only_equivalent_stage_inputs(tmp_path, monk
     assert '前端选测' not in hits(second)
     (root/'package-lock.json').write_text('{}')
     assert not hits(commit('package-lock.json'))
+
+
+def test_full_stage_reuse_tracks_ui_contracts_scripts_and_base(tmp_path):
+    """P0 跨候选复用只适用于已核实的独立输入，保留原报告并能撤销。"""
+    import subprocess
+
+    module = cache_module()
+
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                                        *args], cwd=tmp_path, text=True).strip()
+
+    git('init', '-q')
+    panel = 'frontend/src/business/columns.tsx'
+    view = 'frontend/src/business/modal.tsx'
+    runner = 'frontend/scripts/testing/test-full-sharded.mjs'
+    api = 'frontend/src/shared/api/orders.ts'
+    backend = 'backend/app/business/orders.py'
+    server_tests = 'tests/backend/unit/business/test_orders.py'
+    for path in (panel, view, runner, api, backend, server_tests, module._PANEL_TEST):
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text('PANEL_SOURCES = {"ORDER": "business/columns.tsx"}' if path == module._PANEL_TEST else 'initial')
+        git('add', '--', path)
+    git('commit', '-qm', 'base')
+    base = git('rev-parse', 'HEAD')
+
+    def candidate(path, value):
+        (tmp_path / path).write_text(value)
+        git('commit', '-qm', 'change', '--', path)
+        plan = dict(mode='full', severity='P0', base=base, paths=[path])
+        return module.GateCache(tmp_path, git('rev-parse', 'HEAD'), '1.2.3', plan, {}, tmp_path / 'run')
+
+    first = candidate(view, 'a')
+    commands = {'后端全量': ['pytest'], '前端全量': ['vitest'], '浏览器 E2E': ['playwright'], '前端类型检查': ['tsc']}
+    for title, args in commands.items():
+        assert first.record(title, tmp_path, args, *evidence(tmp_path, first, title, batch=title))
+
+    def hits(cache):
+        return {title for title, args in commands.items() if cache.lookup(title, tmp_path, args)}
+
+    second = candidate(view, 'b')
+    assert hits(second) == {'后端全量'}
+    assert hits(candidate(panel, 'changed')) == set()
+    candidate(panel, 'initial')
+    assert hits(candidate(api, 'changed')) == set()
+    candidate(api, 'initial')
+    assert hits(candidate(backend, 'changed')) == set()
+    candidate(backend, 'initial')
+    candidate(view, 'a')
+    assert hits(candidate(server_tests, 'changed')) == {'前端全量', '前端类型检查', '浏览器 E2E'}
+    candidate(server_tests, 'initial')
+    third = candidate(runner, 'changed')
+    assert hits(third) == {'后端全量', '浏览器 E2E', '前端类型检查'}
+    assert third.lookup('后端全量', tmp_path, ['pytest'])['context'] == first.context
+    changed_base = module.GateCache(tmp_path, third.context['commit'], '1.2.3',
+                                    dict(third.plan, base=first.context['commit']), {}, tmp_path / 'run')
+    assert not hits(changed_base)
+    third.invalidate('后端全量', tmp_path, ['pytest'])
+    assert '后端全量' not in hits(first)
+
+
+def test_frontend_resume_only_completed_layers(tmp_path, monkeypatch):
+    """前端中断后只复用通过层，强制重测时不传旧记录。"""
+    spec = importlib.util.spec_from_file_location('resume_release', _repo.REPO_ROOT / 'scripts/ops/local_release.py')
+    release = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(release)
+    commit, version = 'a' * 40, '1.2.3'
+    production = {'version': '1.2.2', 'commit': 'b' * 40, 'backend_image': 'first'}
+    plan = {'mode': 'full', 'severity': 'P0', 'base': production['commit'], 'paths': ['scripts/example.py']}
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '0')
+    monkeypatch.setattr(release, 'ROOT', tmp_path)
+    monkeypatch.setattr(release, 'git', lambda op, *_: commit if op == 'rev-parse' else '')
+    monkeypatch.setattr(release, 'release_test_plan', lambda *_: plan.copy())
+    monkeypatch.setattr(release, 'check_locks', lambda *_: None)
+    monkeypatch.setattr(release, 'preflight_images', lambda *_: pytest.fail('测试失败不预构建镜像'))
+
+
+    command = next(args for title, _, args in release.gate_commands(plan, selection_dir=tmp_path) if title == '前端全量')
+    attempts = []
+
+    def run(_cwd, args, _env):
+        if args[:len(command)] == command:
+            attempts.append(args)
+            if len(attempts) == 2:
+                assert args[-1].startswith('--layer-evidence=')
+                evidence = json.loads(release.Path(args[-1].split('=', 1)[1]).read_text())
+                assert list(evidence) == ['fast']
+            else:
+                assert args == command
+                print('==> 前端分层 fast files=38 tests=261')
+            raise release.subprocess.CalledProcessError(1, args)
+        return []
+
+    monkeypatch.setattr(release, 'run_serial_gate', run)
+    for fresh in (False, False, True):
+        with pytest.raises(release.subprocess.CalledProcessError):
+            release.run_gates(commit, version, dict(plan, fresh_checks=fresh), production_version='1.2.2', production=production)
+    assert len(attempts) == 3

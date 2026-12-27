@@ -326,9 +326,13 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await selectParty(page, request, sale, "customer", buyer);
   await sale.getByLabel("售出金额").fill("200");
   await sale.getByText("分期付款").click();
-  await expect(sale.locator(".fund-proof-heading")).toHaveCount(0);
+  const proofTitles = sale.locator(".fund-proof-heading strong");
+  await expect(proofTitles).toHaveText(["业务凭证"]);
+  await expect(proofTitles).toBeVisible();
   await sale.getByLabel("首付金额").fill("50");
-  await expect(sale.locator(".fund-proof-heading strong")).toHaveText("支付凭证");
+  await expect(proofTitles).toHaveCount(2);
+  await expect(proofTitles.filter({ hasText: /^支付凭证$/ })).toBeVisible();
+  await expect(proofTitles.filter({ hasText: /^业务凭证$/ })).toBeVisible();
   await expect(sale.getByLabel("资金账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]")).toContainText("投资款荷包");
   await sale.getByLabel("分期期数").fill("1");
   await sale.getByLabel("每期金额").fill("150");

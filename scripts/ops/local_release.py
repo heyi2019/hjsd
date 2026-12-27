@@ -963,6 +963,8 @@ def validate_stage_cache(plan: dict, commit: str, version: str | None) -> None:
     cache = gate_cache_module()
     commands = {title: cache.command_descriptor(ROOT, ROOT / '<RUN>', cwd, args)
                 for title, cwd, args in gate_commands(plan, selection_dir=ROOT / '<RUN>')}
+    if '前端全量' in commands and '前端全量' not in proofs:
+        commands.update(dict.fromkeys(cache.WEB_LAYERS, commands['前端全量']))
     for title, proof in proofs.items():
         cache.validate_evidence(proof, ROOT, commit, version, plan)
         if title != proof['stage'] or title not in commands or proof['command'] != commands[title]:
@@ -1462,10 +1464,32 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             return {**base_env, "HEIJIN_UI_GUARD_DIR": str(run_dir)}
         return env if title in {"迁移基线", backend_test} else base_env
 
+    # 分层证明只在同一候选、同一计划下复用。命令行由本次核验结果构造，绝不读取外部跳过清单。
+    layer_hits = set()
+
+    def stage_args(title, cwd, args):
+        if title != '前端全量' or not cache_enabled or mode != 'full':
+            return args
+        for layer, name in cache_module.WEB_LAYERS.items():
+            proof = None if plan.get('fresh_checks') else cache.lookup(layer, cwd, args)
+            if proof is not None:
+                plan.setdefault('stage_cache', {})[layer] = proof
+                layer_hits.add(name)
+            else:
+                cache.invalidate(layer, cwd, args)
+        if not layer_hits:
+            return args
+        evidence = run_dir / 'frontend-layers.json'
+        cache_module.atomic_json(evidence, {
+            name: plan['stage_cache'][layer] for layer, name in cache_module.WEB_LAYERS.items()
+            if name in layer_hits
+        })
+        return [*args, '--', f'--layer-evidence={evidence}']
+
     def run_command(title: str) -> None:
         cwd, args = by_title[title]
         try:
-            test_locations[title] = run_serial_gate(cwd, args, command_env(title))
+            test_locations[title] = run_serial_gate(cwd, stage_args(title, cwd, args), command_env(title))
         except subprocess.CalledProcessError as exc:
             test_locations[title] = getattr(exc, "safe_locations", [])
             raise
@@ -1504,7 +1528,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                     statuses[title] = "运行中"
                     start = time.time()
                     try:
-                        process = start_parallel_gate(cwd, args, command_env(title))
+                        process = start_parallel_gate(cwd, stage_args(title, cwd, args), command_env(title))
                     except BaseException as exc:
                         statuses[title] = "中断" if isinstance(exc, KeyboardInterrupt) else "失败"
                         failures[title] = failure_detail(exc)
@@ -1569,21 +1593,16 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             raise RuntimeError("发布门禁与执行计划不匹配")
         run_step(gates[0], lambda: check_locks(base_env))
         run_step("测试依赖", lambda: run_command("测试依赖"))
-        early_drill = preflight and plan and (not plan.get("paths") or any(
-            path.startswith(("backend/alembic/", "backend/app/domain/", "deploy/", "scripts/ops/production_drill"))
-            for path in plan["paths"]))
-        if preflight and plan:
-            preflight_images(commit, plan)
-        if early_drill:
-            schema_digest = run_step("线上结构恢复演练", lambda: check_production_schema(env))
         if parallel:
             run_parallel()
         else:
             for title, _, _ in commands[1:-1]:
                 run_step(title, lambda title=title: run_command(title))
         run_step("前端生产构建", lambda: run_command("前端生产构建"))
-        if not early_drill:
-            schema_digest = run_step("线上结构恢复演练", lambda: check_production_schema(env))
+        # 测试失败不触碰生产快照。每个成功候选仍用当时的真实数据验证一次。
+        if preflight and plan:
+            preflight_images(commit, plan)
+        schema_digest = run_step("线上结构恢复演练", lambda: check_production_schema(env))
         succeeded = True
         return [gate for gate in gates if statuses[gate] in {"通过", "复用通过"}], schema_digest
     finally:
@@ -1651,11 +1670,22 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             result = ROOT / 'frontend/test-results/playwright-report.json'
             if result.is_file() and result.stat().st_mtime >= started.timestamp():
                 shutil.copyfile(result, run_dir / 'browser.json')
+        layers = set()
+        if cache_enabled and statuses.get('前端全量') in {'通过', '失败', '中断'}:
+            sys.stdout.flush()
+            layers = cache_module.passed_layers((run_dir / 'gate.log').read_text())
+            layers = {t for t in layers if cache_module.WEB_LAYERS[t] not in layer_hits}
+            if layers:
+                report += ['', '| 前端分层 | 结果 |', '| --- | --- |', *(f'| {t} | 通过 |' for t in sorted(layers))]
         path.write_text("\n".join(report) + "\n", encoding="utf-8")
         print(f"\n全量测试报告：{path}", flush=True)
         if cache_enabled and git('rev-parse', 'HEAD') == commit and not git('status', '--porcelain', '--untracked-files=normal'):
             sys.stdout.flush()
+            for layer in layers:
+                cache.record(layer, *by_title['前端全量'], path, run_dir / 'gate.log')
             for title, cwd, args in commands:
+                if title == '前端全量' and layer_hits:
+                    continue  # 混合来源逐层保留，不写成一次完整实跑。
                 if statuses[title] == '通过' and not (title == '浏览器 E2E' and plan.get('resume')):
                     cache.record(title, cwd, args, path, run_dir / 'gate.log')
 

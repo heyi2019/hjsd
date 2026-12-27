@@ -1,8 +1,10 @@
 /** 分层全量回归脚本：轻量层并行，重型层依次执行，平衡速度与资源占用。 */
-import { existsSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { stripVTControlCharacters } from "node:util";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { fastTests, quickTests, matchesAny } from "./test-layers.mjs";
 import { runParallelJobs, watchTestProgress } from "./test-full-sharded-scheduling.mjs";
 
@@ -46,7 +48,9 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 const rawArgs = process.argv.slice(2);
 const mode = rawArgs.includes("--deep-only") ? "deep-only" : rawArgs.includes("--all") ? "all" : "default";
 // 模式标志不传给 vitest，其余参数（如 --reporter）原样透传。
-const extraArgs = rawArgs.filter((arg) => arg !== "--deep-only" && arg !== "--all");
+const evidenceFlag = "--layer-evidence=";
+const layerFile = rawArgs.find(arg => arg.startsWith(evidenceFlag));
+const extraArgs = rawArgs.filter((arg) => arg !== "--deep-only" && arg !== "--all" && arg !== layerFile);
 
 // fast/quick 彼此独立，使用缓冲输出并行；react/deep 保持串行，避免重型 jsdom 层争抢资源。
 
@@ -98,6 +102,32 @@ if (existsSync(TEST_ROOTS[0].directory) && !allTestFiles.some((file) => file.sta
   process.exit(1);
 }
 
+const layerFiles = new Map([
+  ["fast", fastFiles], ["quick", quickFiles], ["react", reactFiles], ["react-deep", deepFiles],
+]);
+
+// 发布脚本已核对环境、命令与失效代次，启动时再查原件和当前收集数。
+const verified = new Set();
+if (layerFile) {
+  if (mode !== "all" || rawArgs.length !== 2 || extraArgs.length) throw new Error("分层续跑仅接受原始全量命令");
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  const evidence = JSON.parse(readFileSync(layerFile.slice(evidenceFlag.length), "utf8"));
+  for (const [id, proof] of Object.entries(evidence)) {
+    const title = "前端分层 " + id;
+    if (!layerFiles.has(id) || proof.stage !== title || proof.context.commit !== head) throw new Error("分层候选不匹配");
+    const read = (key) => {
+      const bytes = readFileSync(proof[key]);
+      if (createHash("sha256").update(bytes).digest("hex") !== proof[key + "_sha256"]) throw new Error("分层证据已变化");
+      return bytes.toString("utf8").split("\n");
+    };
+    const prefix = "==> " + title + " files=" + layerFiles.get(id).length + " tests=";
+    const rows = read("log").filter(line => line.startsWith(prefix));
+    if (!read("report").includes("| " + title + " | 通过 |") || rows.length !== 1 ||
+        !/^[1-9]\d*$/.test(rows[0].slice(prefix.length))) throw new Error("分层通过记录或文件数不匹配");
+    verified.add(id);
+  }
+}
+
 // 单 job 超时保护：jsdom+antd 测试中偶发「waitFor 永远等不到元素」会让 worker 进程卡死，
 // 若不保护会冻结整个脚本（2026-10-27 实测 test:full 卡 9 分钟无退出）。
 // 用 Node 内部 setTimeout 兜底，超时时终止本层整个进程组。
@@ -108,6 +138,12 @@ const run = (name, args, timeoutMs = 0, { buffered = false } = {}) => new Promis
     reject(new Error(`${name} 因 ${interruptedBy} 中断`));
     return;
   }
+  const id = args[1].slice("test:".length);
+  if (verified.has(id)) {
+    console.log("复用通过：" + name);
+    resolve();
+    return;
+  }
   const child = spawn(npm, args, {
     stdio: ["ignore", "pipe", buffered ? "pipe" : "inherit"],
     env: process.env,
@@ -115,6 +151,7 @@ const run = (name, args, timeoutMs = 0, { buffered = false } = {}) => new Promis
   });
   activeChildren.add(child);
   let captured = "";
+  let summary = "";
   const startedAt = performance.now();
   let timedOut = "";
   const timer = timeoutMs > 0 && watchTestProgress(timeoutMs, (reason, ms) => {
@@ -124,6 +161,7 @@ const run = (name, args, timeoutMs = 0, { buffered = false } = {}) => new Promis
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", (text) => {
     if (timer) timer.output(text);
+    summary = (summary + text).slice(-4096);
     if (buffered) captured += text;
   });
   if (buffered) {
@@ -149,6 +187,12 @@ const run = (name, args, timeoutMs = 0, { buffered = false } = {}) => new Promis
     } else if (interruptedBy) {
       reject(new Error(`${name} 因 ${interruptedBy} 中断`));
     } else if (code === 0) {
+      const output = stripVTControlCharacters(summary);
+      const files = output.match(/^[ \t]*Test Files\s+(\d+) passed \(\1\)\s*$/m);
+      const tests = output.match(/^[ \t]*Tests\s+([1-9]\d*) passed \(\1\)\s*$/m);
+      if (mode === "all" && !extraArgs.length && tests && files && Number(files[1]) === layerFiles.get(id)?.length) {
+        console.log(`==> 前端分层 ${id} files=${files[1]} tests=${tests[1]}`);
+      }
       console.log(`✓ ${name} 完成 (${elapsed}s)`);
       resolve();
     } else {

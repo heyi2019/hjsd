@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 from datetime import datetime
+from functools import lru_cache
+import csv
+import io
 import hashlib
 import json
 import os
@@ -19,8 +22,9 @@ STATIC_SCRIPT = Path(__file__).resolve().parents[3] / "backend/scripts/checks/st
 STATIC_TITLES = tuple(runpy.run_path(str(STATIC_SCRIPT))["STATIC_GATES"])
 
 SCHEMA = 2
+WEB_LAYERS = {f"前端分层 {name}": name for name in ("fast", "quick", "react", "react-deep")}
 CACHEABLE = frozenset({
-    *STATIC_TITLES, '迁移基线', '后端全量', '后端选测', '后端单元测试',
+    *WEB_LAYERS, *STATIC_TITLES, '迁移基线', '后端全量', '后端选测', '后端单元测试',
     '前端类型检查', '前端全量', '前端选测', '前端单元测试', '浏览器 E2E',
 })
 EXECUTION_FIELDS = {'resume', 'stage_cache', 'fresh_checks'}
@@ -90,7 +94,7 @@ def environment_digest(root: Path, environment: dict) -> str:
                    'python': sys.version, 'platform': sys.platform, 'cpu_count': os.cpu_count(), 'day': datetime.now().astimezone().date().isoformat(), 'timezone': time.tzname})
 
 
-# 仅对显式工具专项启用内容绑定。默认包含整棵树，按已核实的依赖排除无关测试。
+# 工具专项仍按实际选测路径分别绑定。
 _STAGE_EXCLUDES = {
     '后端选测': (),
     '前端类型检查': ('tests/backend/', 'tests/e2e/'),
@@ -99,7 +103,79 @@ _STAGE_EXCLUDES = {
 }
 
 
+# 全量阶段只排除已核实无关的内容。保留文件名和模式，新增、删除、改名仍重验。
+_BACKEND = frozenset((*STATIC_TITLES, '迁移基线', '后端全量'))
+_RUNNERS = {
+    'frontend/scripts/testing/test-full-sharded.mjs',
+    'frontend/scripts/testing/test-full-sharded-scheduling.mjs',
+    'frontend/scripts/testing/test-full-sharded-scheduling.d.mts',
+}
+_PANEL_TEST = 'tests/backend/unit/settings/lists/test_list_scope_ui_parity.py'
+
+
+@lru_cache(maxsize=8)
+def full_inputs(root: Path, commit: str) -> dict[str, str]:
+    """只缓存不可变 Git 对象的计算结果，不缓存通过状态、环境或报告校验。"""
+    if not (root / '.git').exists():
+        return {}
+
+    def read(*args):
+        return subprocess.check_output(['git', *args], cwd=root, timeout=30, stderr=subprocess.DEVNULL)
+
+    try:
+        rows = read('ls-tree', '-rz', commit).split(b'\0')
+        files = {}
+        for row in rows:
+            if row:
+                meta, path = row.split(b'\t', 1)
+                files[path.decode()] = meta
+        if not files:
+            return {}
+        # 服务器的列表列一致性测试会读取桌面面板，标签、导入模板等也属于跨端契约。
+        panels = read('show', f'{commit}:{_PANEL_TEST}').decode() if _PANEL_TEST in files else None
+        server, browser, web, types = (hashlib.sha256() for _ in range(4))
+        for path, meta in files.items():
+            name = path.encode() + b'\0'
+            complete = name + meta + b'\0'
+            if not meta.startswith(b'100644 blob '):
+                for stage in (server, browser, web, types):
+                    stage.update(complete)
+                continue
+            runner = path in _RUNNERS
+            unit = path.startswith('tests/frontend/unit/') and path.endswith(('.test.ts', '.test.tsx'))
+            view = path.startswith(('frontend/src/', 'frontend/H5/')) and path.endswith(('.tsx', '.css'))
+            independent = (view and panels and "PANEL_SOURCES" in panels and path.removeprefix('frontend/src/') not in panels
+                           and not path.startswith(('frontend/src/shared/', 'frontend/src/settings/imports/')))
+            if path == 'docs/testing/测试用例库.csv':
+                # 后端记录器依赖后端编号，不能忽略后端行或列结构。
+                data = io.StringIO(read('show', f'{commit}:{path}').decode('utf-8-sig'), newline='')
+                table = csv.reader(data, strict=True)
+                header = next(table)
+                index = header.index('自动化测试文件及函数')
+                records = [row for row in table if not row[index].startswith('tests/frontend/')]
+                server.update(name + digest([header, records]).encode())
+            else:
+                server.update(name if runner or unit or independent or path == 'docs/testing/测试用例库.md' else complete)
+            generated = path in {'docs/testing/测试用例库.md', 'docs/testing/测试用例库.csv'}
+            browser.update(name if generated or runner or unit or path.startswith('tests/backend/unit/') else complete)
+            web.update(name if path.startswith('tests/backend/unit/') else complete)
+            types.update(name if generated or (runner and path.endswith(".mjs")) or
+                         path.startswith(('tests/backend/', 'tests/e2e/')) else complete)
+        return {**dict.fromkeys(_BACKEND, server.hexdigest()), '前端全量': web.hexdigest(),
+                '前端类型检查': types.hexdigest(), '浏览器 E2E': browser.hexdigest()}
+    except (OSError, subprocess.SubprocessError, UnicodeError, ValueError, IndexError, StopIteration, csv.Error):
+        return {}  # 输入不明时仅允许原候选原计划命中。
+
+
 def stage_inputs(root: Path, commit: str, plan: dict | None, title: str) -> str | None:
+    if (plan and plan.get('mode') == 'full' and plan.get('severity') == 'P0'
+            and re.fullmatch('[0-9a-f]{40}', plan.get('base') or '')
+            and re.fullmatch('[0-9a-f]{40}', commit) and title in CACHEABLE):
+        tree = full_inputs(root, commit).get(title)
+        if tree:
+            scope = {k: v for k, v in plan.items() if k not in EXECUTION_FIELDS | {'paths', 'reason'}}
+            return digest({'full_tree': tree, 'scope': scope, 'stage': title})
+        return None
     if (not plan or plan.get('tooling_only') is not True or plan.get('mode') != 'selected'
             or plan.get('severity') != 'P2' or title not in _STAGE_EXCLUDES
             or not re.fullmatch('[0-9a-f]{40}', plan.get('base') or '')
@@ -173,12 +249,20 @@ def validate_evidence(proof: dict, root: Path, commit: str, version: str, plan: 
                     f'| 阶段缓存计划 SHA256 | `{context["plan"]}` |', f'| {title} | 通过 |'):
             if text.splitlines().count(row) != 1:
                 raise ValueError('阶段证据缺少唯一的通过记录')
+        if title in WEB_LAYERS and title not in passed_layers(output):
+            raise ValueError('缺少完整的前端分层计数')
         label = '日常专项报告' if inputs and text.startswith('# 日常专项检查（非发布包）') else '全量测试报告'
         if (f'候选版本: {version}；提交: {commit}' not in output or f'==> {title}' not in output
                 or f'{label}：{source_report}' not in output):
             raise ValueError('阶段日志与报告不是同一批次')
     except (KeyError, TypeError, OSError, UnicodeError) as exc:
         raise ValueError('阶段证据缺失或无效') from exc
+
+
+def passed_layers(output: str) -> set[str]:
+    """只有运行器确认进程成功且文件、用例完整通过时才会生成这一行。"""
+    return {title for title in WEB_LAYERS if len(re.findall(
+        rf'^==> {re.escape(title)} files=[1-9]\d* tests=[1-9]\d*$', output, re.M)) == 1}
 
 
 class GateCache:

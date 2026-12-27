@@ -137,9 +137,10 @@ test("提号建单选择已有合作方，回执丢失后重试只扣一次款",
   const viewport = page.viewportSize()!;
   for (const size of [{ width: 390, height: 844 }, viewport]) {
     await page.setViewportSize(size);
-    await expect(sale.locator(".fund-proof-heading strong")).toHaveText("支付凭证");
-    await expect(sale.locator(".fund-proof-heading")).toBeVisible();
-    await expect(sale.getByText("业务凭证", { exact: true }).first()).toBeVisible();
+    const proofTitles = sale.locator(".fund-proof-heading strong");
+    await expect(proofTitles).toHaveCount(2);
+    await expect(proofTitles.filter({ hasText: /^支付凭证$/ })).toBeVisible();
+    await expect(proofTitles.filter({ hasText: /^业务凭证$/ })).toBeVisible();
     await expect(sale.locator('input[type="file"]')).toHaveCount(2);
   }
   await sale.getByRole("combobox", { name: /客户/ }).click();

@@ -42,14 +42,14 @@ export function contract(e: Entry, principal: bigint, down: bigint, dates: strin
   e.soldOn = today;
   e.sale = down;
   e.price = principal;
-  e.receipts = [{ value: down, date: today }];
+  e.receipts = down > 0n ? [{ value: down, date: today }] : [];
   const data = {
     id: e.id, inst_no: "FQ" + String(e.id).padStart(5, "0"), order_id: e.id, revision: "1",
     contract_type: "STOCK_SALE", principal: money(principal),
     down_payment: money(down), service_fee: money(fee), periods: dates.length, per_period: money(part),
     per_period_service_fee: money(perPeriodFee), total_receivable: money(total), paid_amount: money(down),
-    remaining_receivable: money(total - down), status: "ACTIVE", display_status: "ACTIVE",
-    first_due_on: dates[0], schedules, dispositions: [], operation_operators: [], available_actions: ["pay"], last_payment_pool_id: 1,
+    remaining_receivable: money(total - down), status: down > 0n ? "ACTIVE" : "PENDING",
+    first_due_on: dates[0], schedules, dispositions: [], operation_operators: [], available_actions: ["pay"],
   };
   const rest = (s: typeof schedules[number]) =>
     amount(s.due_amount) - amount(s.received_amount, true) - amount(s.waived_amount, true);
@@ -67,7 +67,8 @@ export function contract(e: Entry, principal: bigint, down: bigint, dates: strin
       return { ...row, remaining_amount: money(balance), display_status: past ? "OVERDUE" : row.status };
     });
     return {
-      ...data, schedules: periods, display_status: overdue ? "OVERDUE" : data.status,
+      ...data, schedules: periods, display_status: overdue ? "OVERDUE" : data.status === "PENDING" ? "ACTIVE" : data.status,
+      last_payment_pool_id: e.receipts.length ? 1 : null,
       is_overdue: overdue, overdue_remaining: overdue ? money(late) : null,
       overdue_days: overdue ? (Date.parse(asOf) - Date.parse(next.due_on)) / 86400000 : null,
       next_payment: next ? { period_no: next.period_no, due_on: next.due_on,
@@ -90,10 +91,11 @@ export function contract(e: Entry, principal: bigint, down: bigint, dates: strin
     e.receipts.push({ value, date });
     data.paid_amount = money(e.sale);
     data.remaining_receivable = money(total - e.sale);
-    data.revision = String(e.receipts.length);
+    data.revision = String(Number(data.revision) + 1);
+    data.status = "ACTIVE";
     if (!schedules.some(row => rest(row) > 0n)) {
       e.pending = false;
-      data.status = data.display_status = "SETTLED";
+      data.status = "SETTLED";
       data.available_actions = [];
     }
   }

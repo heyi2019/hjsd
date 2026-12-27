@@ -27,6 +27,10 @@ function entry(id: number, no: string, game: string, login: string, party: strin
 }
 export type Entry = ReturnType<typeof entry>;
 
+// 未结清合约可能还没有首笔实收，结清后仍需按分期展示售出和收款。
+const isInstallment = (e: Entry) => e.pending || e.receipts.length > 0;
+const saleEventAmount = (e: Entry) => isInstallment(e) ? e.price ?? e.sale : e.sale;
+
 export const rebateTotal = (e: Entry) => e.rebates.reduce((n, r) => n + amount(r.amount), 0n);
 export const income = (e: Entry) => e.sale + rebateTotal(e);
 
@@ -71,7 +75,7 @@ export function createLedger(seed: DemoOrder[]) {
       supplier_name: e.supplier, supplier_linked: Boolean(e.supplier),
       party_name: e.name || e.supplier, party_type: code === "TH" ? "counterparty" : "customer", party_role: code === "TH" ? "PEER" : role, business_operator: operator, inventory_operator: operator,
       cost_amount: money(e.buy), profit_base: e.pending ? null : money(income(e) - e.buy), last_event_type: e.soldOn ? "SELL" : "BUY",
-      last_event_amount: money(e.sale || e.buy), last_event_on: e.soldOn || e.date, sale_amount: e.price === null ? null : money(e.price),
+      last_event_amount: money(e.soldOn ? saleEventAmount(e) : e.buy), last_event_on: e.soldOn || e.date, sale_amount: e.price === null ? null : money(e.price),
       consignment_profit_recognition_date: code === "DG" && e.soldOn || null,
       sale_operator: e.soldOn ? operator : null, outbound_at: e.soldOn ? e.soldOn + "T15:00:00" : null,
       sale_at: e.soldOn ? e.soldOn + "T15:00:00" : null, extra_values: { business_responsible_ids: [1] }, option_label_snapshot: {},
@@ -130,9 +134,10 @@ export function execution(e: Entry, order: ReturnType<ReturnType<typeof createLe
   const items = [
     { action: e.type.name + "入库", kind: e.type.is_zero_principal ? "INBOUND" : "BUY", value: e.principal },
     ...e.costs.map(value => ({ action: "附加成本", kind: "COST", value })),
+    ...(isInstallment(e) ? [{ action: "分期售出", kind: "SELL", value: saleEventAmount(e) }] : []),
     ...e.receipts.map(r => ({ action: "分期收款", kind: "PAYMENT", value: r.value, date: r.date })),
     ...e.rebates.map(r => ({ action: "返点", kind: "REBATE", value: amount(r.amount), date: r.collected_on })),
-    ...(e.soldOn && !e.receipts.length ? [{ action: e.type.is_zero_principal ? "代挂佣金" : "售出", kind: "SELL", value: e.sale }] : []),
+    ...(e.soldOn && !isInstallment(e) ? [{ action: e.type.is_zero_principal ? "代挂佣金" : "售出", kind: "SELL", value: e.sale }] : []),
   ];
   const events = items.map(({ kind, value }, i) => ({
     id: e.id + 10000 * i, event_type: kind, amount: money(value),
@@ -140,7 +145,10 @@ export function execution(e: Entry, order: ReturnType<ReturnType<typeof createLe
   }));
   const execution_rows = events.map((event, i) => ({ ...event, key: String(event.id), order_id: e.id, event_id: event.id,
     category: ["SELL", "REBATE", "PAYMENT"].includes(event.event_type) ? "OUTBOUND" : "INBOUND", action: items[i].action }));
-  const finance_rows = execution_rows.filter((_, i) => items[i].value > 0n).map(row => ({
+  // 分期售出仅记录成交金额，资金明细按首付和后续实收逐笔入账。
+  const finance_rows = execution_rows.filter((row, i) =>
+    items[i].value > 0n && !(row.event_type === "SELL" && isInstallment(e)),
+  ).map(row => ({
     ...row, type: row.action, direction: row.category === "INBOUND" ? "支出" : "收入",
     pool_id: 1, pool_name: pool.name, flow_no: row.category === "INBOUND"
       ? "ZC" + String(row.id).padStart(5, "0") : "SR" + String(row.id).padStart(5, "0"),

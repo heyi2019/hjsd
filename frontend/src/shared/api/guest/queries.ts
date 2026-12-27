@@ -44,6 +44,7 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
             reminders[key].amount = sumMoney([reminders[key].amount, money(balance)]);
           }
         }
+        if (q.status === "PENDING") return data.status === "PENDING";
         return !q.status || (Object.prototype.hasOwnProperty.call(reminders, q.status) ? windows.has(q.status) : q.status === data.display_status);
       }).map(({ data, e }) => ({ ...data, order: order(e) }));
     return path === "installments" ? page(rows) : { reminders, total_count: rows.length, overdue_count: rows.filter(r => r.next_payment?.is_overdue).length,

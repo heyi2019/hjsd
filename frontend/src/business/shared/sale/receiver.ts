@@ -9,7 +9,7 @@ import { installmentsApi } from "../../../shared/api/installments.api";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { today } from "../../../shared/lib/format";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
-import { sumMoney } from "../../../shared/lib/money";
+import { compareMoney, sumMoney } from "../../../shared/lib/money";
 import { serializeInstallmentSchedule } from "./installmentSchedule";
 import type { SaleCustomerInput } from "../../../shared/api/orders-api/orders";
 
@@ -26,31 +26,33 @@ interface CollectPaymentInput {
   draftDate: string;
 }
 
-function saleProofs(values: Record<string, unknown>, received: unknown) {
+type CommonPayment = Omit<CollectPaymentInput, "isConsignment">;
+
+function paymentFields({ values, customerInput, deliveryFormExtra }: CommonPayment, received: unknown) {
   const payment = values.proof_images;
   const business = values.business_proof_images;
   return {
-    ...(Number(received) > 0 && Array.isArray(payment) && payment.length ? { proof_images: payment as string[] } : {}),
+    pool_id: values.pool_id as number,
+    operator_user_ids: values.operator_user_ids as number[] | undefined,
+    customer_input: customerInput,
+    delivery_form_extra: deliveryFormExtra,
+    form_extra: formExtraOrUndefined(values.form_extra),
+    ...(compareMoney(String(received ?? ""), "0") === 1 && Array.isArray(payment) && payment.length ? { proof_images: payment as string[] } : {}),
     ...(Array.isArray(business) && business.length ? { business_proof_images: business as string[] } : {}),
   };
 }
 
 /** 全款收款：登记 SELL 事件，金额作为 PROFIT 份额入账。 */
 export async function collectFullPayment(input: CollectPaymentInput): Promise<void> {
-  const { sourceOrderId, values, isConsignment, customerInput, deliveryFormExtra, idempotencyKey, draftDate } = input;
+  const { sourceOrderId, values, isConsignment, idempotencyKey, draftDate } = input;
   await ordersApi.stockSale(sourceOrderId, {
-    ...saleProofs(values, values.amount),
+    ...paymentFields(input, values.amount),
     amount: values.amount as string,
     occurred_on: draftDate,
-    pool_id: values.pool_id as number,
-    operator_user_ids: values.operator_user_ids as number[] | undefined,
     note: values.cashflow_note as string | undefined,
     bound_phone: values.bound_phone as string | undefined,
     bound_phone_owner: values.bound_phone_owner as string | undefined,
     ...(isConsignment && values.sale_amount != null && String(values.sale_amount) !== "" ? { sale_amount: String(values.sale_amount) } : {}),
-    customer_input: customerInput,
-    delivery_form_extra: deliveryFormExtra,
-    form_extra: formExtraOrUndefined(values.form_extra),
   }, idempotencyKey);
 }
 
@@ -71,11 +73,11 @@ export function installmentSaleError(values: Record<string, unknown>, draftDate:
 }
 
 /** 分期收款：建立库存分期出售合同（STOCK_SALE），并在确立时收首付（期次 0）。 */
-export async function collectInstallmentPayment(input: Omit<CollectPaymentInput, "isConsignment">, schedule: ReturnType<typeof saleSchedule>): Promise<void> {
-  const { sourceOrderId, values, customerInput, deliveryFormExtra, idempotencyKey, draftDate } = input;
+export async function collectInstallmentPayment(input: CommonPayment, schedule: ReturnType<typeof saleSchedule>): Promise<void> {
+  const { sourceOrderId, values, idempotencyKey, draftDate } = input;
   const firstDueOn = schedule[0]?.due_on ?? draftDate;
   await installmentsApi.stockSale({
-    ...saleProofs(values, values.down_payment),
+    ...paymentFields(input, values.down_payment),
     order_id: sourceOrderId,
     adjust_final_period: true,
     // 提号账号进入库存后，分期售出统一按库存分期出售处理（代挂售出仅全款，不在本表单分期）。
@@ -88,12 +90,7 @@ export async function collectInstallmentPayment(input: Omit<CollectPaymentInput,
     per_period: sumMoney([values.per_period ?? 0]),
     first_due_on: firstDueOn,
     paid_on: draftDate,
-    pool_id: values.pool_id as number | undefined,
     schedule,
     note: values.note as string | undefined,
-    operator_user_ids: values.operator_user_ids as number[] | undefined,
-    customer_input: customerInput,
-    delivery_form_extra: deliveryFormExtra,
-    form_extra: formExtraOrUndefined(values.form_extra),
   }, idempotencyKey);
 }

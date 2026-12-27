@@ -10,18 +10,17 @@ import { useLatestRequest, useRequestSession } from "@/shared/hooks/useLatestReq
 import { activePoolList } from "@/shared/lib/referenceOptions";
 import { useSaleInstallmentPlan } from "./useSaleInstallmentPlan";
 
-export function useSaleInitialization(form: FormInstance, account: Account | null) {
-  const open = Boolean(account);
+export function useSaleInitialization(form: FormInstance, account: Account) {
   const [pools, setPools] = useState<Pool[]>([]);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [lookupError, setLookupError] = useState<{ message: string; code?: string } | null>(null);
   const [lookupLoading, setLookupLoading] = useState(false);
-  const accountKey = `${account?.id ?? "closed"}:${account?.source_order_id ?? "none"}`;
+  const accountKey = `${account.id}:${account.source_order_id ?? "none"}`;
   const [requestedMethod, setRequestedMethod] = useState<string | null>(null);
   const phoneEdited = useRef(false);
   const session = useRequestSession(accountKey);
   const lookupRequest = useLatestRequest();
-  const { resetPlan, ...installment } = useSaleInstallmentPlan(form, accountKey);
+  const installment = useSaleInstallmentPlan(form, accountKey);
 
   const loadLookups = useCallback(async () => {
     const token = session.current();
@@ -43,25 +42,12 @@ export function useSaleInitialization(form: FormInstance, account: Account | nul
   }, [form, lookupRequest, session]);
 
   useEffect(() => {
-    if (!open) return;
-    setPools([]);
-    setEmployees([]);
-    setLookupError(null);
     void loadLookups();
-  }, [accountKey, open, loadLookups]);
+  }, [loadLookups]);
 
   useEffect(() => {
-    if (!account) return;
-    form.resetFields();
-    phoneEdited.current = false;
-    setRequestedMethod(null);
-    resetPlan();
-  }, [form, open, account?.id, account?.source_order_id, resetPlan]);
-
-  useEffect(() => {
-    if (!account) return;
     if (!phoneEdited.current) form.setFieldValue("bound_phone", account.bound_phone ?? undefined);
-  }, [form, open, accountKey, account?.bound_phone]);
+  }, [form, account.bound_phone]);
 
   return {
     accountKey, session, employees, pools, lookupError, lookupLoading, loadLookups,

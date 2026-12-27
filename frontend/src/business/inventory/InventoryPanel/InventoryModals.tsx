@@ -9,7 +9,7 @@ import { OrderProfileModal } from "../../shared/operations/profile-modal";
 import { InventoryRebateModal } from "../../shared/rebate/RebateModal";
 import { CashflowModal } from "../../../finance/cashflow/CashflowModal";
 import { InventoryAccountSummary } from "../../shared/inventory/InventoryAccountSummary";
-import { ConsignmentSaleModal, PickupSaleModal, RecoverySaleModal } from "../../shared/sale/SaleModal";
+import { SaleModal } from "../../shared/sale/SaleModal";
 import type { InventoryController } from "./useInventoryController";
 import { mergeInventoryAccount } from "./types";
 
@@ -55,16 +55,11 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
 
   return (
     <>
-      {saleTarget ? (() => {
-        const onCreated = async (account: NonNullable<typeof saleTarget>) => {
+      <SaleModal account={saleTarget} onClose={() => setSaleTarget(null)}
+        onCreated={async (account) => {
           removeFromInventory(account.id);
           await load();
-        };
-        const common = { account: saleTarget, onClose: () => setSaleTarget(null), onCreated };
-        if (saleTarget.inventory_type === "CONSIGNMENT") return <ConsignmentSaleModal {...common} />;
-        if (saleTarget.inventory_type === "PICKUP") return <PickupSaleModal {...common} />;
-        return <RecoverySaleModal {...common} />;
-      })() : null}
+        }} />
       <OrderConsignmentModal
         account={consignmentTarget}
         onClose={() => setConsignmentTarget(null)}

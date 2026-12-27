@@ -21,14 +21,12 @@ import { useSaleInitialization } from "./useSaleInitialization";
 import { useSaleSubmission } from "./useSaleSubmission";
 import "./SaleModal.css";
 
-type SaleInventoryType = "RECOVERY" | "PICKUP" | "CONSIGNMENT" | (string & {});
-
-/** 三类售出各自独立的表单作用域：改一份的字段/必填/板块标题不影响另外两份。 */
-const SALE_SCOPE_BY_INVENTORY_TYPE: Record<string, string> = {
-  RECOVERY: "SALEREC",
-  PICKUP: "SALETH",
-  CONSIGNMENT: "SALEDG",
-};
+const saleTypes = {
+  RECOVERY: { scope: "SALEREC", title: "售出回收账号" },
+  PICKUP: { scope: "SALETH", title: "售出提号账号" },
+  CONSIGNMENT: { scope: "SALEDG", title: "售出代挂账号" },
+} as const;
+type SaleInventoryType = keyof typeof saleTypes;
 
 function SaleCustomerNotice({ consignment }: { consignment: boolean }) {
   const config = useFieldConfig();
@@ -44,42 +42,50 @@ interface InventorySaleModalProps {
   account: Account | null;
   onClose: () => void;
   onCreated: (account: Account) => void | Promise<void>;
-  /** 固定货源类型（RECOVERY/PICKUP/CONSIGNMENT），由三个业务入口显式注入。 */
-  inventoryType: SaleInventoryType;
-  /** 弹窗标题，按货源类型差异化。 */
-  title?: string;
-  /** 买家信息区标题，按货源类型差异化（代挂为委托方信息）。 */
-  buyerInfoTitle?: string;
 }
 
-type SaleWrapperProps = Pick<InventorySaleModalProps, "account" | "onClose" | "onCreated">;
+// 每个账号和来源订单独立持有草稿。刷新同一账号时保留输入，换单时重新初始化。
+function saleVariant(inventoryType: SaleInventoryType) {
+  return function SaleVariant(props: InventorySaleModalProps) {
+    const { account } = props;
+    if (!account) return null;
+    return <SaleForm key={`${account.id}:${account.source_order_id}`}
+      {...props} account={account} inventoryType={inventoryType} />;
+  };
+}
 
-/**
- * 库存售出表单的共享实现。回收 / 提号 / 代挂三种货源共用同一套字段、校验与提交逻辑，
- * 仅通过 inventoryType 注入的标题、买家信息标题与买家角色产生差异。
- */
-function InventorySaleModalBase(props: InventorySaleModalProps) {
-  const { account, inventoryType, title = "售出账号", buyerInfoTitle = "买家信息" } = props;
+export const RecoverySaleModal = saleVariant("RECOVERY");
+export const PickupSaleModal = saleVariant("PICKUP");
+export const ConsignmentSaleModal = saleVariant("CONSIGNMENT");
+
+export function SaleModal(props: InventorySaleModalProps) {
+  const type = props.account?.inventory_type;
+  const Modal = type === "CONSIGNMENT" ? ConsignmentSaleModal : type === "PICKUP" ? PickupSaleModal : RecoverySaleModal;
+  return <Modal {...props} />;
+}
+
+function SaleForm(props: InventorySaleModalProps & { account: Account; inventoryType: SaleInventoryType }) {
+  const { account, inventoryType } = props;
+  const { title, scope: saleScope } = saleTypes[inventoryType];
+  const buyerInfoTitle = inventoryType === "CONSIGNMENT" ? "委托方信息" : "买家信息";
   const mobile = useH5Viewport();
   const isConsignment = inventoryType === "CONSIGNMENT";
-  const open = Boolean(account);
-  const missingSource = Boolean(account && account.source_order_id == null);
+  const missingSource = account.source_order_id == null;
   const [form] = Form.useForm();
   const formName = useId();
-  const saleScope = SALE_SCOPE_BY_INVENTORY_TYPE[inventoryType];
   const {
     accountKey, session, employees, pools, lookupError, lookupLoading, loadLookups,
     phoneEdited, requestedMethod, setRequestedMethod, paymentMethod, saleAmount,
     downPayment, perPeriod, plan, markPlanEdits, resolvePlan, planError,
   } = useSaleInitialization(form, account);
   const { submit, close, error, choice, submitting } = useSaleSubmission({
-    account, form, isConsignment, onCreated: props.onCreated, onClose: props.onClose,
+    account, isConsignment, onCreated: props.onCreated, onClose: props.onClose,
     accountKey, session, employees, resolvePlan,
   });
   const saleError = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (open && mobile && error) saleError.current?.scrollIntoView?.({ block: "center", behavior: "instant" });
-  }, [error, mobile, open]);
+    if (mobile && error) saleError.current?.scrollIntoView?.({ block: "center", behavior: "instant" });
+  }, [error, mobile]);
 
   return (
     <>
@@ -88,7 +94,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
       title={title}
       desktopPresentation={{ icon: mobile ? <H5SaleCartIcon /> : <ShoppingCartOutlined aria-hidden />, hint: "售出前请核对账号与收款信息", addCancel: true }}
       fieldCount={21}
-      open={open}
+      open
       className="inventory-sale-modal"
       wrapClassName="order-registration-modal order-sale-modal"
       destroyOnHidden
@@ -102,7 +108,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
       }
       formProps={{
         name: formName,
-        scope: saleScope ?? "",
+        scope: saleScope,
         form,
         onFinish: submit,
         ...(mobile && {
@@ -136,7 +142,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
             label: isConsignment ? "代挂利润" : paymentMethod === "INSTALLMENT" ? "首付金额" : "售出金额",
             value: (paymentMethod === "INSTALLMENT" ? downPayment : saleAmount) ?? null,
           }} />
-          <FieldConfigScope scope={saleScope ?? ""} active={open && Boolean(saleScope)}>
+          <FieldConfigScope scope={saleScope} active>
             {registrationForm}
           </FieldConfigScope>
         </>
@@ -144,7 +150,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
     >
       <SaleCustomerNotice consignment={isConsignment} />
       <CustomerSection desktopCreate={!mobile} key={accountKey} createPermission="customer.create" title={buyerInfoTitle} customerOptional onPartyInteraction={choice.clear} />
-      <DeliveryInfoSection standalone={mobile} showIntermediary employees={employees} sale active={open} />
+      <DeliveryInfoSection standalone={mobile} showIntermediary employees={employees} sale active />
       <SaleFinanceCard
         resolvePaymentChange={(next) => {
           if (next !== paymentMethod && form.getFieldValue("proof_images")?.length) {
@@ -163,7 +169,7 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
       />
       <CustomFieldSections testIdSuffix="inventory-sale" />
     </BusinessRegistrationModal>
-    <ConfirmDialog open={open && requestedMethod !== null} title="切换付款方式？"
+    <ConfirmDialog open={requestedMethod !== null} title="切换付款方式？"
       description="切换后需重新上传支付凭证。" okText="确认切换" cancelText="保留当前方式" danger
       onCancel={() => setRequestedMethod(null)}
       onConfirm={async () => {
@@ -175,19 +181,4 @@ function InventorySaleModalBase(props: InventorySaleModalProps) {
       }} />
     </>
   );
-}
-
-/** 回收账号售出（RECOVERY）。 */
-export function RecoverySaleModal(props: SaleWrapperProps) {
-  return <InventorySaleModalBase {...props} inventoryType="RECOVERY" title="售出回收账号" buyerInfoTitle="买家信息" />;
-}
-
-/** 提号账号售出（PICKUP）。 */
-export function PickupSaleModal(props: SaleWrapperProps) {
-  return <InventorySaleModalBase {...props} inventoryType="PICKUP" title="售出提号账号" buyerInfoTitle="买家信息" />;
-}
-
-/** 代挂账号售出（CONSIGNMENT），买家为委托方。 */
-export function ConsignmentSaleModal(props: SaleWrapperProps) {
-  return <InventorySaleModalBase {...props} inventoryType="CONSIGNMENT" title="售出代挂账号" buyerInfoTitle="委托方信息" />;
 }

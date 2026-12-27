@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { installmentsApi, type SaleInstallmentPlan } from "../../../shared/api/installments.api";
 import { normalizeError } from "../../../shared/api/client";
 import { validInstallmentPeriods } from "../../../shared/api/types/installments";
-import { compareMoney, sumMoney } from "../../../shared/lib/money";
+import { compareMoney, isMoneyString, sumMoney } from "../../../shared/lib/money";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { resizeInstallmentSchedule } from "./installmentSchedule";
 
@@ -47,25 +47,20 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
     const payload = planInput(saleAmount, downPayment, serviceFee, periods, manualAmount);
     if (paymentMethod !== "INSTALLMENT" || !validInstallmentPeriods(payload.periods)
       || ![payload.sale_amount, payload.down_payment, payload.service_fee, payload.per_period ?? "0"]
-        .every(value => (compareMoney(value, "0") ?? -1) >= 0)
+        .every(value => isMoneyString(value) && !value.startsWith("-"))
       || compareMoney(payload.down_payment, payload.sale_amount) === 1
       || sumMoney([payload.sale_amount, payload.service_fee]) === "0.00") return;
     let cancelled = false;
     const token = session.current();
-    const timer = window.setTimeout(() => {
-      void preview(payload).then((result) => {
-        if (cancelled || !session.isCurrent(token)) return;
-        setPlan(result);
-        if (!manual.current.fee) form.setFieldValue("per_period_service_fee", result.per_period_service_fee);
-        if (!manual.current.amount) form.setFieldValue("per_period", result.per_period);
-      }).catch((cause) => {
-        if (!cancelled && session.isCurrent(token)) setPlanError(normalizeError(cause));
-      });
-    }, 180);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
+    void preview(payload).then((result) => {
+      if (cancelled || !session.isCurrent(token)) return;
+      setPlan(result);
+      if (!manual.current.fee) form.setFieldValue("per_period_service_fee", result.per_period_service_fee);
+      if (!manual.current.amount) form.setFieldValue("per_period", result.per_period);
+    }).catch((cause) => {
+      if (!cancelled && session.isCurrent(token)) setPlanError(normalizeError(cause));
+    });
+    return () => { cancelled = true; };
   }, [preview, downPayment, form, manualAmount, periods, saleAmount, serviceFee, session, paymentMethod]);
 
   useEffect(() => {
@@ -73,19 +68,13 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
     const count = Number(periods);
     if (!validInstallmentPeriods(count)) return;
     const current = form.getFieldValue("installment_schedule") as Array<{ due_on?: unknown }> | undefined;
-    const next = resizeInstallmentSchedule(current, count, (index) => ({ due_on: dayjs().add(index + 1, "month") })).map((item, index) => ({
-      ...item,
-      due_on: item.due_on ?? dayjs().add(index + 1, "month"),
-    }));
-    if (current?.length !== next.length || current.some((item) => !item?.due_on)) form.setFieldValue("installment_schedule", next);
+    if (current?.length === count && current.every(item => item?.due_on)) return;
+    const base = dayjs();
+    const next = resizeInstallmentSchedule(current, count).map((item, index) =>
+      item?.due_on ? item : { ...item, due_on: base.add(index + 1, "month") });
+    form.setFieldValue("installment_schedule", next);
   }, [form, paymentMethod, periods]);
 
-  const resetPlan = useCallback(() => {
-    manual.current = { amount: false, fee: false };
-    cache.current = undefined;
-    setPlan(null);
-    setPlanError(null);
-  }, []);
   async function resolvePlan(values: Record<string, unknown>) {
     const { amount, fee } = manual.current;
     if (amount && fee) return {};
@@ -97,7 +86,7 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
       per_period_service_fee: fee ? values.per_period_service_fee : result.per_period_service_fee,
     };
   }
-  return { paymentMethod, saleAmount, downPayment, perPeriod, plan, resetPlan, markPlanEdits, resolvePlan, planError };
+  return { paymentMethod, saleAmount, downPayment, perPeriod, plan, markPlanEdits, resolvePlan, planError };
 }
 
 function planInput(sale: unknown, down: unknown, fee: unknown, count: unknown, manualAmount: unknown) {

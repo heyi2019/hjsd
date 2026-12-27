@@ -1,6 +1,5 @@
 import dayjs from "dayjs";
-import { useEffect, useState } from "react";
-import type { FormInstance } from "antd";
+import { useState } from "react";
 import { currentDevUser, normalizeError } from "@/shared/api/client";
 import { employeesApi } from "@/shared/api/org.api";
 import type { Account } from "@/shared/api/types/accounts";
@@ -16,10 +15,9 @@ import { collectFullPayment, collectInstallmentPayment, installmentSaleError, sa
 import type { useSaleInitialization } from "./useSaleInitialization";
 
 export function useSaleSubmission({
-  account, form, isConsignment, onCreated, onClose, accountKey, session, employees, resolvePlan,
+  account, isConsignment, onCreated, onClose, accountKey, session, employees, resolvePlan,
 }: Pick<ReturnType<typeof useSaleInitialization>, "accountKey" | "session" | "employees" | "resolvePlan"> & {
-  account: Account | null;
-  form: FormInstance;
+  account: Account;
   isConsignment: boolean;
   onCreated: (account: Account) => void | Promise<void>;
   onClose: () => void;
@@ -29,12 +27,11 @@ export function useSaleSubmission({
   const write = useKeyedAsyncAction("sale", accountKey);
   const idempotency = useIdempotencyDraft();
   const [error, setError] = useState<ReturnType<typeof normalizeError> | null>(null);
-  useEffect(() => { setError(null); }, [accountKey]);
 
   const submit = async (input: Record<string, unknown>) => {
     const values = { ...input };
     const submittedAccount = account;
-    if (!submittedAccount || choice.needsChoice) return;
+    if (choice.needsChoice) return;
     const sourceOrderId = submittedAccount.source_order_id;
     if (sourceOrderId == null) {
       setError({ message: "该库存账号未关联到入库订单，无法在其上登记售出" });
@@ -84,7 +81,8 @@ export function useSaleSubmission({
         if (deliveryResponsibleIds.length > 0) deliveryFormExtra.delivery_responsible_ids = deliveryResponsibleIds;
         const draft = idempotency.get(submittedSession);
         const draftDate = dayjs(draft.startedAt).format("YYYY-MM-DD");
-        if (values.payment_method === "INSTALLMENT") {
+        const payment = { sourceOrderId, customerInput, deliveryFormExtra, idempotencyKey: draft.key, draftDate };
+        if (!isConsignment && values.payment_method === "INSTALLMENT") {
           const schedule = saleSchedule(values, draftDate);
           const validationError = installmentSaleError(values, draftDate, schedule);
           if (validationError) {
@@ -93,16 +91,13 @@ export function useSaleSubmission({
           }
           const amounts = await resolvePlan(values);
           if (!session.isCurrent(submittedSession)) return;
-          await collectInstallmentPayment({ sourceOrderId, values: { ...values, ...amounts }, customerInput, deliveryFormExtra, idempotencyKey: draft.key, draftDate }, schedule);
+          await collectInstallmentPayment({ ...payment, values: { ...values, ...amounts } }, schedule);
           success("分期售出已创建，账号已进入分期中");
         } else {
-          await collectFullPayment({ sourceOrderId, values, isConsignment, customerInput, deliveryFormExtra, idempotencyKey: draft.key, draftDate });
+          await collectFullPayment({ ...payment, values, isConsignment });
           success("账号已售出");
         }
-        if (session.isCurrent(submittedSession)) {
-          form.resetFields();
-          close();
-        }
+        if (session.isCurrent(submittedSession)) close();
         void Promise.resolve().then(() => onCreated(submittedAccount))
           .catch(() => appMessage.warning("售出已保存，但刷新失败，请手动刷新"));
       } catch (cause) {

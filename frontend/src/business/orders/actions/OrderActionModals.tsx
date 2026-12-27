@@ -1,6 +1,6 @@
 import { lazyForm } from "../../../shared/ui/LazyForm";
 import { OrderConsignmentModal } from "../../shared/operations/OrderConsignmentModal";
-import { ConsignmentSaleModal, PickupSaleModal, RecoverySaleModal } from "../../shared/sale/SaleModal";
+import { SaleModal } from "../../shared/sale/SaleModal";
 import { type OrdersPageModalsController } from "../useOrdersPageController";
 
 const CreateBusinessModal = lazyForm(() => import("../../shared/order-create/CreateBusinessModal")
@@ -58,19 +58,11 @@ export async function refreshAccountOrder(
 
 export function OrderAccountActionModals({ controller }: { controller: OrderAccountActionModalsController }) {
   const sale = controller.orderSaleTarget;
-  const saleCommon = {
-    account: sale,
-    onClose: controller.closeOrderSale,
-    onCreated: (account: NonNullable<typeof sale>) => refreshAccountOrder(controller, account),
-  };
   const consignment = controller.orderConsignmentTarget;
   return (
     <>
-      {sale?.inventory_type === "CONSIGNMENT"
-        ? <ConsignmentSaleModal {...saleCommon} />
-        : sale?.inventory_type === "PICKUP"
-          ? <PickupSaleModal {...saleCommon} />
-          : <RecoverySaleModal {...saleCommon} />}
+      <SaleModal account={sale} onClose={controller.closeOrderSale}
+        onCreated={(account) => refreshAccountOrder(controller, account)} />
       <OrderConsignmentModal
         account={consignment?.detail.account ?? null}
         initialDetail={consignment?.detail}

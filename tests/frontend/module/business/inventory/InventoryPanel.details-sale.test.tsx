@@ -860,6 +860,22 @@ describe("库存售出三表单分支", () => {
     expect(installmentsApi.stockSale).not.toHaveBeenCalled();
   });
 
+  it("分期试算立即发起，修改期数后旧响应不能覆盖新计划", async () => {
+    let finish!: (value: never) => void;
+    const preview = vi.mocked(installmentsApi.previewSalePlan).mockReset()
+      .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValue({ per_period: "60.00", per_period_service_fee: "0.00", last_period: "60.00" } as never);
+    renderLight(<RecoverySaleModal account={accounts[0]} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+    fireEvent.change(await screen.findByLabelText("售出金额"), { target: { value: "120" } });
+    await ui.click(screen.getByText("分期付款"));
+    expect(preview).toHaveBeenCalledTimes(1);
+    fireEvent.change(screen.getByLabelText("分期期数"), { target: { value: "2" } });
+    expect(preview).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.getByLabelText("每期金额")).toHaveValue("60.00"));
+    await act(async () => finish({ per_period: "120.00", per_period_service_fee: "0.00", last_period: "120.00" } as never));
+    expect(screen.getByLabelText("每期金额")).toHaveValue("60.00");
+  });
+
   it("切换账号后不应用旧账号的分期预览", async () => {
     let resolvePreview!: (value: never) => void;
     vi.mocked(installmentsApi.previewSalePlan).mockReset().mockReturnValue(new Promise((resolve) => { resolvePreview = resolve; }));
@@ -868,7 +884,8 @@ describe("库存售出三表单分支", () => {
     await ui.click(screen.getByText("分期付款"));
     await waitFor(() => expect(installmentsApi.previewSalePlan).toHaveBeenCalled());
     rerender(<RecoverySaleModal account={accounts[1] as Account} onClose={vi.fn()} onCreated={vi.fn()} />);
-    await ui.click(screen.getByText("分期付款"));
+    await ui.click(await screen.findByText("分期付款"));
+    expect(screen.getByLabelText("售出金额")).toHaveValue("");
     await act(async () => resolvePreview({ per_period: "50.00", per_period_service_fee: "0.00", last_period: "49.99" } as never));
     expect(screen.queryByText("最后一期：49.99 元")).not.toBeInTheDocument();
     expect(screen.getByLabelText("每期金额")).not.toHaveValue("50.00");

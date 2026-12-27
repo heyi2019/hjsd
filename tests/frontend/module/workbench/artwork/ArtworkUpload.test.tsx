@@ -1,8 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { artworkWrite, uploadImage } from "@/shared/api/artwork.api";
 import { ArtworkUpload } from "@/workbench/artwork/ArtworkUpload";
 import { stitchScreenshots } from "@/workbench/artwork/stitchScreenshots";
 
+vi.mock("@/shared/api/artwork.api", async importOriginal => ({
+  ...await importOriginal<typeof import("@/shared/api/artwork.api")>(),
+  artworkWrite: vi.fn(), uploadImage: vi.fn(),
+}));
 vi.mock("@/shared/state/session", () => ({ useSession: () => ({ can: () => true }) }));
 vi.mock("@/workbench/artwork/stitchScreenshots", () => ({ stitchScreenshots: vi.fn() }));
 
@@ -86,4 +91,45 @@ it("拼图异步生成中清空，过期结果不能覆盖新一组图片", asyn
   expect(order()).toEqual(["c.png", "d.png"]);
   expect(screen.queryByAltText("拼接后的长图")).toBeNull();
   expect(screen.getByRole("button", { name: "拼图" })).toBeEnabled();
+});
+
+it("AI 上传失败保留本地拼图和撤销历史，重试只上传失败图片", async () => {
+  const { choose, click } = setup();
+  vi.mocked(uploadImage).mockResolvedValueOnce(7).mockRejectedValueOnce(new Error("上传中断")).mockResolvedValueOnce(8);
+  vi.mocked(artworkWrite).mockResolvedValueOnce(9);
+  choose("a.png", "b.png");
+  click("拼图");
+  await screen.findByAltText("拼接后的长图");
+  click("AI 一键作图");
+  await screen.findByText("上传中断");
+  expect(screen.getByAltText("拼接后的长图")).toBeInTheDocument();
+  click("撤销上一步");
+  expect(screen.queryByAltText("拼接后的长图")).toBeNull();
+  click("重做");
+  await screen.findByAltText("拼接后的长图");
+  click("AI 一键作图");
+  await waitFor(() => expect(artworkWrite).toHaveBeenCalledWith("jobs", { asset_ids: [7, 8], instructions: "" }, expect.any(String)));
+  expect(vi.mocked(uploadImage).mock.calls.map(([file]) => file.name)).toEqual(["a.png", "b.png", "b.png"]);
+  expect(screen.queryByAltText("拼接后的长图")).toBeNull();
+  expect(screen.getByRole("button", { name: "撤销上一步" })).toBeDisabled();
+});
+
+it("浏览器缺少位图解码时使用图片元素，损坏图片报错并释放预览地址", async () => {
+  const { stitchScreenshots: join } = await vi.importActual<typeof import("@/workbench/artwork/stitchScreenshots")>("@/workbench/artwork/stitchScreenshots");
+  const revoke = vi.fn();
+  vi.stubGlobal("createImageBitmap", undefined);
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = (file: File) => file.name;
+    static revokeObjectURL = revoke;
+  });
+  vi.stubGlobal("Image", class {
+    naturalWidth = 40;
+    naturalHeight = 60;
+    onload!: () => void;
+    onerror!: () => void;
+    set src(value: string) { if (value === "bad.png") this.onerror(); else this.onload(); }
+    removeAttribute() {}
+  });
+  await expect(join([new File([], "a.png"), new File([], "bad.png")], () => true)).rejects.toThrow("bad.png");
+  expect(revoke.mock.calls).toEqual([["a.png"], ["bad.png"]]);
 });

@@ -46,12 +46,11 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
     if (editor.pending) return;
     void action.run(async () => {
       const token = session.start();
-      editor.reset(items);
       const auth = captureApiSession();
       const current = () => session.isCurrent(token) && auth();
       const batch = items.filter(x => !x.saved).map(item => ({ ...item }));
       const completed = items.filter(x => x.saved);
-      const display = () => editor.reset([...completed, ...batch.map(item => ({ ...item }))]);
+      const display = () => editor.updateUploads([...completed, ...batch.map(item => ({ ...item }))]);
       const keep = supplement?.keep ?? [];
       const signature = JSON.stringify([keep, batch.map(x => x.key), note]);
       if (!draft.current.startsWith(signature + ":")) draft.current = signature + ":" + requestKey();
@@ -83,7 +82,7 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
             ? await artworkWrite("samples", { reference_asset_id: ids[0], paired_asset_ids: ids.slice(1) }, key)
             : await artworkWrite(describe ? "descriptions" : "jobs", { asset_ids: ids, instructions: note }, key);
         if (!current()) return;
-        editor.reset([]);
+        editor.reset();
         onSaved(id);
       } finally {
         if (current()) setProgress("");

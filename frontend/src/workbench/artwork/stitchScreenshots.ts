@@ -1,25 +1,48 @@
-/** 按选择顺序等宽拼接。分两次逐张解码，避免同时保留全部原图位图。 */
-export async function stitchScreenshots(files: File[], current: () => boolean) {
-  async function bitmap(file: File) {
+/** 部分浏览器能显示图片，却没有可用的 createImageBitmap。 */
+async function readScreenshot(file: File) {
+  if (typeof createImageBitmap === "function") {
     try {
-      return await createImageBitmap(file);
+      const image = await createImageBitmap(file);
+      return { image, width: image.width, height: image.height, close: () => image.close?.() };
     } catch {
-      throw new Error(`无法读取「${file.name}」，请换用 JPG、PNG 或 WebP 图片`);
+      // 使用原生图片元素再尝试一次。
     }
   }
+  const image = new Image();
+  const url = URL.createObjectURL(file);
+  const close = () => {
+    image.removeAttribute("src");
+    URL.revokeObjectURL(url);
+  };
+  try {
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = reject;
+      image.src = url;
+    });
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error();
+    return { image, width: image.naturalWidth, height: image.naturalHeight, close };
+  } catch {
+    close();
+    throw new Error(`无法读取「${file.name}」，请换用 JPG、PNG 或 WebP 图片`);
+  }
+}
 
+/** 按选择顺序等宽拼接。分两次逐张解码，避免同时保留全部原图位图。 */
+export async function stitchScreenshots(files: File[], current: () => boolean) {
   let widest = 0;
   let ratio = 0;
   const ratios: number[] = [];
   for (const file of files) {
     if (!current()) return;
-    const image = await bitmap(file);
-    widest = Math.max(widest, image.width);
-    ratios.push(image.height / image.width);
-    ratio += image.height / image.width;
-    image.close();
+    const decoded = await readScreenshot(file);
+    widest = Math.max(widest, decoded.width);
+    ratios.push(decoded.height / decoded.width);
+    ratio += decoded.height / decoded.width;
+    decoded.close();
   }
 
+  if (!current()) return;
   // 为手机浏览器限制画布总像素与单边长度，超长图片整体等比缩小。
   const width = Math.floor(Math.min(widest, 16384, 16384 / ratio, Math.sqrt(16_000_000 / ratio)));
   let offset = 0;
@@ -40,11 +63,12 @@ export async function stitchScreenshots(files: File[], current: () => boolean) {
     let top = 0;
     for (const [index, file] of files.entries()) {
       if (!current()) return;
-      const image = await bitmap(file);
+      const decoded = await readScreenshot(file);
       try {
-        context.drawImage(image, 0, top, width, heights[index]);
+        if (!current()) return;
+        context.drawImage(decoded.image, 0, top, width, heights[index]);
       } finally {
-        image.close();
+        decoded.close();
       }
       top += heights[index];
     }

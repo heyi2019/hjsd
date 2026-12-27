@@ -10,6 +10,7 @@ const MAX_UNDO = 20;
 
 export function useScreenshotEditor(enabled: boolean, locked: () => boolean, onEdit: () => void) {
   const [frames, setFrames] = useState<Frame[]>([{ items: [], preview: false }]);
+  const [uploads, setUploads] = useState(new Map<string, Pick<ArtworkPick, "id" | "error">>());
   const [index, setIndex] = useState(0);
   const frame = frames[index];
   const { items, preview } = frame;
@@ -62,16 +63,30 @@ export function useScreenshotEditor(enabled: boolean, locked: () => boolean, onE
     edit(next);
   }
 
-  // 上传开始后不允许回退到旧的上传状态或已提交的批次。
-  function reset(next: ArtworkPick[]) {
-    setFrames([{ items: next, preview: false }]);
+  // 上传状态按图片键保存，撤销排序时仍复用已上传的资源，失败也不丢失本地成品。
+  function updateUploads(next: ArtworkPick[]) {
+    if (!enabled) {
+      setFrames([{ items: next, preview: false }]);
+      setIndex(0);
+      return;
+    }
+    const retained = new Set(frames.flatMap(entry => entry.items.map(item => item.key)));
+    const statuses = new Map([...uploads].filter(([key]) => retained.has(key)));
+    for (const { key, id, error } of next) statuses.set(key, { id, error });
+    setUploads(statuses);
+  }
+
+  function reset() {
+    setUploads(new Map());
+    setFrames([{ items: [], preview: false }]);
     setIndex(0);
     setCache(undefined);
     setError("");
   }
 
   return {
-    items, enabled, edit, move, reset, error, result,
+    items: uploads.size ? items.map(item => ({ ...item, ...uploads.get(item.key) })) : items,
+    enabled, edit, move, reset, updateUploads, error, result,
     pending: preview && !result && !error,
     undo: index > 0 ? () => seek(index - 1) : undefined,
     redo: index + 1 < frames.length ? () => seek(index + 1) : undefined,

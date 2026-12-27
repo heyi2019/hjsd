@@ -8,7 +8,7 @@ import type { useLedgerList } from "./useLedgerList";
 
 type LedgerTableList = Pick<ReturnType<typeof useLedgerList>,
   "orders" | "loadError" | "loading" | "page" | "pageSize" | "pageTotal" | "setPage" | "setPageSize"
-  | "keyword" | "dateRange" | "orderStatusFilter" | "orderTypeFilter" | "businessModeFilter"
+  | "keyword" | "dateRange" | "singleDateLabel" | "orderStatusFilter" | "orderTypeFilter" | "businessModeFilter"
   | "gameTypeFilter" | "allocationStatus" | "inventoryStatusFilter" | "inventoryOperatorIds" | "saleOperatorIds"
   | "setKeyword" | "setDateRange" | "setOrderStatusFilter" | "setOrderTypeFilter" | "setBusinessModeFilter"
   | "setGameTypeFilter" | "setAllocationStatus" | "setInventoryStatusFilter" | "setInventoryOperatorIds" | "setSaleOperatorIds" | "mineOrders" | "setMineOrders"
@@ -51,7 +51,7 @@ export function OrdersLedgerTable({ list, editor, columns, renderExpandedRow }: 
 }
 
 export function OrdersLedgerEmpty({ list, mobile = false }: { list: LedgerTableList; mobile?: boolean }) {
-  const filtered = Boolean(list.mineOrders || list.keyword.trim() || list.dateRange || list.orderStatusFilter !== "all" || list.orderTypeFilter !== "all"
+  const filtered = Boolean(list.mineOrders || list.keyword.trim() || list.dateRange || list.singleDateLabel || list.orderStatusFilter !== "all" || list.orderTypeFilter !== "all"
     || list.businessModeFilter !== "all" || list.gameTypeFilter !== "all" || list.allocationStatus !== "all"
     || list.inventoryStatusFilter !== "all" || list.inventoryOperatorIds.length || list.saleOperatorIds.length);
   return filtered ? <FilteredListEmpty

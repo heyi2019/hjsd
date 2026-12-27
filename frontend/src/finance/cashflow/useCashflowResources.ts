@@ -186,7 +186,9 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     await exportAction.run(async () => {
       try {
         const file = await cashflowsApi.exportCsv(filtersRef.current);
-        if (mounted.current && isCurrent()) downloadBlob(file, `资金流水-${today()}.csv`);
+        if (!mounted.current || !isCurrent()) return;
+        if (!file?.size) throw new Error("导出文件为空，请重试");
+        downloadBlob(file, `资金流水-${today()}.csv`);
       } catch (err) {
         if (mounted.current && isCurrent()) appMessage.error(normalizeError(err).message);
       }

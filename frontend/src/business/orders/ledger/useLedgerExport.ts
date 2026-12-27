@@ -1,26 +1,10 @@
-import { normalizeError } from "../../../shared/api/client";
-import { downloadBlob } from "../../../shared/api/download";
+import { useFileExport } from "@/shared/hooks/useFileExport";
 import { ordersApi, type OrderListParams } from "../../../shared/api/orders-api/orders";
-import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { today } from "../../../shared/lib/format";
-import { appMessage } from "../../../shared/ui/appFeedback";
 
 /** 导出使用当前筛选，所有格式共享同一个请求生命周期。 */
 export function useLedgerExport(filters: OrderListParams, sortDesc: boolean) {
-  const action = useAsyncAction();
-
-  async function downloadExport(request: () => Promise<Blob>, filename: () => string, inline = false) {
-    if (action.isPending()) return "正在导出，请稍候";
-    return action.run(async () => {
-      try {
-        downloadBlob(await request(), filename());
-      } catch (error) {
-        const message = normalizeError(error).message;
-        if (inline) return message;
-        appMessage.error(message);
-      }
-    });
-  }
+  const { downloadExport, exporting: ledgerExporting } = useFileExport();
 
   function exportLedger(mode: "full" | "visible", template?: { fields: { key: string; label: string }[]; filename: string }) {
     return downloadExport(
@@ -37,5 +21,5 @@ export function useLedgerExport(filters: OrderListParams, sortDesc: boolean) {
     );
   }
 
-  return { ledgerExporting: action.pending, exportLedger, exportLedgerXlsx };
+  return { ledgerExporting, exportLedger, exportLedgerXlsx };
 }

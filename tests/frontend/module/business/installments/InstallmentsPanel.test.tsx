@@ -1,4 +1,6 @@
 import { installmentListFixture, installments, withBackendActions } from "@fixtures/business/installments/installmentsPanelSetup";
+import { verifyFileExport } from "@fixtures/shared/fileExport";
+import { useContractActions } from "@/business/installments/hooks/useContractActions";
 import { useListConfigStatus } from "@/shared/lib/listColumns";
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -513,6 +515,14 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(screen.getByText("总应收", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("-");
     await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(screen.getByText("总应收", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("500.00"));
+  });
+
+  it("分期导出忽略切换账号前的响应，空文件提示失败并允许重试", async () => {
+    const { result } = renderHook(() => useContractActions({ reloadOperators: async () => {}, filters: {} }));
+    await verifyFileExport(() => result.current.exportFile("xlsx"), response => {
+      vi.mocked(installmentsApi.exportFile).mockReturnValueOnce(response);
+    });
+    expect(result.current.exporting).toBe(false);
   });
 
   it("分期导出同一帧多次触发只发送一次请求", async () => {

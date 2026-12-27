@@ -1,5 +1,6 @@
 import type { Account } from "@/shared/api/types/accounts";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { verifyFileExport } from "@fixtures/shared/fileExport";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { Form } from "antd";
 import { MemoryRouter } from "react-router-dom";
 import { useState, type Key } from "react";
@@ -54,6 +55,14 @@ describe("InventoryPanel：写入与长路径", () => {
     }]) as never);
     renderLight(<MemoryRouter><InventoryPanel /></MemoryRouter>, { user: "admin" });
     expect(await screen.findByRole("link", { name: "库存客户" })).toHaveAttribute("href", "/customers?customer_id=17");
+  });
+
+  it("库存导出忽略切换账号前的响应，空文件提示失败并允许重试", async () => {
+    const { result } = renderHook(() => useInventoryExport({}));
+    await verifyFileExport(() => result.current.handleExport("full"), response => {
+      vi.mocked(stocksApi.inventoryLedgerExport).mockReturnValueOnce(response.then(blob => ({ blob, failedDetailCount: 0 })));
+    });
+    expect(result.current.exporting).toBe(false);
   });
 
   it("导出进行时连续触发只发出一次请求", () => {

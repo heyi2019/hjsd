@@ -175,6 +175,8 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     } else setInitializedQueryKey(null);
   }, [active, initialMine, initialStatus, initialTradeDateFrom, initialTradeDateTo, initialKeyword, myOperatorId, initialQueryKey]);
 
+  // 其他业务页签也能改共享搜索词，仅在条件未变时恢复原页。
+  const lastActiveKeyword = useRef(queryFilters.keyword);
   // keep-alive 重新激活、筛选变更、翻页或排序变更时均由后端返回当前页。
   useEffect(() => {
     if (!active || !defaultsReady || initializedQueryKey !== initialQueryKey) {
@@ -182,6 +184,13 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       return requestSequence.invalidate;
     }
     const { keyword: searchKeyword, ...otherFilters } = queryFilters;
+    if (lastActiveKeyword.current !== searchKeyword) {
+      lastActiveKeyword.current = searchKeyword;
+      if (page !== 1) {
+        setPage(1);
+        return requestSequence.invalidate;
+      }
+    }
     const filters = JSON.stringify(otherFilters);
     const previous = previousListQuery.current;
     const debounceSearch = previous !== null && previous.revision === searchRevision && previous.filters === filters && previous.keyword !== searchKeyword;
@@ -193,7 +202,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       if (timer !== undefined) window.clearTimeout(timer);
       requestSequence.invalidate();
     };
-  }, [defaultsReady, active, initializedQueryKey, initialQueryKey, loadList, queryFilters, requestSequence, searchRevision]);
+  }, [defaultsReady, active, initializedQueryKey, initialQueryKey, page, loadList, queryFilters, requestSequence, searchRevision]);
 
   const gameTypeOptions = useMemo(
     () => [{ value: "all", label: "全部游戏类型" }, ...gameTypes.map((value) => ({ value, label: gameLabel(value) }))],

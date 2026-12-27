@@ -1,12 +1,15 @@
 import { ui, setupOrderLedger, openLedger, installmentListFixture } from "@fixtures/business/orders/orderLedgerSetup";
+import { verifyFileExport } from "@fixtures/shared/fileExport";
+import { useLedgerExport } from "@/business/orders/ledger/useLedgerExport";
 import { renderLedgerRowActions, type LedgerActionContext } from "@/business/orders/ledger/OrdersLedgerRowActions";
 import type { Order } from "@/shared/api/types/orders";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { renderLight } from "@fixtures/shared/render";
 import { OrdersPage } from "@/business/OrdersPage";
 import { updateListColumnScope } from "@/shared/lib/listColumns";
+import { BusinessSearch } from "@/business/shared/businessSearch";
 import { useLedgerList } from "@/business/orders/ledger/useLedgerList";
 import { installmentsApi } from "@/shared/api/installments.api";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
@@ -406,6 +409,44 @@ describe("OrdersPage：四类订单台账", () => {
     expect(installmentsApi.totals).toHaveBeenCalledTimes(2);
   });
 
+  it("其他业务页签换了搜索词后回到订单台账，首次查询从第一页开始", async () => {
+    setupLedgerApi(Array.from({ length: 22 }, (_, i) => ({ ...orders[0], id: i + 1, order_no: `HS-MATCH-${i + 1}` })));
+    function Probe({ active }: { active: boolean }) {
+      const ledger = useLedgerList({ active, initialMine: false });
+      return <><button onClick={() => ledger.setPage(2)}>翻页</button><span>{ledger.orders[0]?.order_no}</span></>;
+    }
+    const panel = (active: boolean, keyword: string) => <BusinessSearch.Provider value={{ keyword, setKeyword: vi.fn() }}>
+      <Probe active={active} />
+    </BusinessSearch.Provider>;
+    const view = renderLight(panel(true, ""), { user: "admin" });
+    await screen.findByText("HS-MATCH-1");
+    await ui.click(screen.getByText("翻页"));
+    await screen.findByText("HS-MATCH-11");
+    view.rerender(panel(false, "MATCH"));
+    vi.mocked(ordersApi.listPage).mockClear();
+    view.rerender(panel(true, "MATCH"));
+    await waitFor(() => expect(ordersApi.listPage).toHaveBeenCalled());
+    expect(vi.mocked(ordersApi.listPage).mock.calls[0][0]).toMatchObject({ keyword: "MATCH", offset: 0 });
+    expect(await screen.findByText("HS-MATCH-1")).toBeVisible();
+  });
+
+  it.each([false, true])("只带起始日或截止日时订单空列表提供清除筛选入口，手机模式 %s", async mobile => {
+    if (mobile) {
+      const media = window.matchMedia("");
+      vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: query.includes("max-width: 640px") }));
+    }
+    const date = mobile ? { tradeDateTo: "2020-01-01" } : { tradeDateFrom: "2030-01-01" };
+    vi.mocked(ordersApi.listPage).mockResolvedValueOnce(pageResponse([]));
+    renderLight(<OrdersPage initialTab="ledger" initialLedgerFilters={date} />, { user: "admin" });
+    const clear = await screen.findByRole("button", { name: "清空订单筛选条件" });
+    expect(screen.queryByText("暂无业务订单")).toBeNull();
+    await ui.click(clear);
+    expect(await screen.findByText("HS-2026-0001")).toBeVisible();
+    expect(vi.mocked(ordersApi.listPage).mock.calls.at(-1)?.[0]).toMatchObject({
+      trade_date_from: undefined, trade_date_to: undefined, offset: 0,
+    });
+  });
+
   it("订单台账翻页时请求并展示后端第二页", async () => {
     const rows = Array.from({ length: 11 }, (_, index) => ({
       ...orders[0], id: index + 1, order_no: index === 10 ? "HS-PAGE2" : `HS-PAGE1-${index}`,
@@ -545,6 +586,14 @@ describe("OrdersPage：四类订单台账", () => {
     // 旧实现用原始 orders 计数，关键词筛选后仍显示「全部 2」，与订单总量 1 自相矛盾。
     expect(screen.getByRole("radio", { name: "全部 1" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "回收 0" })).toBeInTheDocument();
+  });
+
+  it("订单台账导出忽略切换账号前的响应，空文件提示失败并允许重试", async () => {
+    const { result } = renderHook(() => useLedgerExport({}, true));
+    await verifyFileExport(() => result.current.exportLedger("full"), response => {
+      vi.mocked(ordersApi.exportCsv).mockReturnValueOnce(response);
+    });
+    expect(result.current.ledgerExporting).toBe(false);
   });
 
   it("订单导出进行中阻止其他格式重复请求，结束后可再次导出", async () => {

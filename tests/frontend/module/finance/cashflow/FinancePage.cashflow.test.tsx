@@ -1,4 +1,5 @@
 import { setupFinancePage, cashflows, PeriodReadyProbe, pickSelect, pools, ui } from "@fixtures/finance/financePageSetup";
+import { verifyFileExport } from "@fixtures/shared/fileExport";
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
@@ -492,6 +493,14 @@ describe("FinancePage：资金流水", () => {
       click.mockRestore();
       url.mockRestore();
     }
+  });
+
+  it("资金流水导出忽略切换账号前的响应，空文件提示失败并允许重试", async () => {
+    const { result } = renderHook(() => useCashflowResources(false, { period: null } as never));
+    await verifyFileExport(() => result.current.exportCashflows(), response => {
+      vi.mocked(cashflowsApi.exportCsv).mockReturnValueOnce(response);
+    });
+    expect(result.current.cashflowExporting).toBe(false);
   });
 
   it("资金流水导出同帧触发只发送一次请求", async () => {

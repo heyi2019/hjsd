@@ -47,7 +47,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const mounted = useMountedRef();
   const [page, setPage] = useState(1);
   // 已出库订单按出库时间排序，未出库订单在后按入库时间倒序。
-  const { ready: defaultsReady, sortDesc: ledgerSortDesc, setSortDesc: setLedgerSortDesc, pageSize, setPageSize } = useListDefaults("LEDGER");
+  const { ready: defaultsReady, sortDesc: ledgerSortDesc, setSortDesc: setLedgerSortDesc, pageSize, setPageSize } = useListDefaults("LEDGER", 10, active);
   const [orderTypeFilter, setOrderTypeFilter] = useState<BusinessFilterKey>("all");
   const [orderStatusFilter, setOrderStatusFilter] = useState(initialStatus ?? "all");
   const [businessModeFilter, setBusinessModeFilter] = useState<BusinessModeFilterKey>("all");

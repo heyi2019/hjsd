@@ -29,10 +29,13 @@ manage_list_columns = require_permissions(PERM_FIELD_DEFINITION_MANAGE)
 
 @router.get("/list-columns", response_model=list[schemas.ListScopeOut])
 def list_column_configs(
+    scope: str | None = None,
     db: Session = Depends(get_db),
     _user: CurrentUser = Depends(get_current_user),
 ) -> list[schemas.ListScopeOut]:
-    """全部列表的列清单与当前显示配置（列名以服务端注册表为准）。"""
+    """指定或全部列表的列清单与当前显示配置（列名以服务端注册表为准）。"""
+    if scope is not None:
+        return [schemas.ListScopeOut.model_validate(configs.get_config(db, scope))]
     return [schemas.ListScopeOut.model_validate(item) for item in configs.list_configs(db)]
 
 

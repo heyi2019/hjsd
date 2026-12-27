@@ -41,20 +41,33 @@ export function useListConfigStatus() {
 
 let defaultsSettled = false;
 
-function fetchAll(): Promise<void> {
-  if (inflight) return inflight;
+let inventoryPending = false;
+let inventorySettled = false;
+
+function fetchAll() {
+  return fetchConfigs();
+}
+
+function fetchConfigs(scope?: string): Promise<void> {
+  const inventoryOnly = scope === "INVENTORY";
+  if (inflight) {
+    // 全量可以满足库存读取，单页结果不能替代其他列表的配置。
+    if (inventoryPending && !inventoryOnly) return inflight.then(fetchAll);
+    return inflight;
+  }
+  inventoryPending = inventoryOnly;
   const startedAt = revision;
   const fieldsAtStart = fieldRevision;
   // 用 Promise.resolve 包一层：接口缺失（测试里整体 mock 掉 catalog）或同步抛错时
   // 也只会走到 catch，不会把异常抛进渲染流程把列表打白。
   inflight = Promise.resolve()
-    .then(() => listColumnsApi?.all?.())
+    .then(() => inventoryOnly ? listColumnsApi?.all?.("INVENTORY") : listColumnsApi?.all?.())
     .then((scopes) => {
       if (fieldsAtStart !== fieldRevision) return;
       loadFailed = false;
       const received = new Set((scopes ?? []).map((scope) => scope.code));
       for (const code of scopeCache.keys()) {
-        if (!received.has(code) && (scopeRevisions.get(code) ?? 0) <= startedAt) {
+        if (!inventoryOnly && !received.has(code) && (scopeRevisions.get(code) ?? 0) <= startedAt) {
           scopeCache.delete(code);
           scopeRevisions.delete(code);
         }
@@ -70,7 +83,8 @@ function fetchAll(): Promise<void> {
     .finally(() => {
       inflight = null;
       if (fieldsAtStart !== fieldRevision) return fetchAll();
-      defaultsSettled = true;
+      if (inventoryOnly) inventorySettled = true;
+      else defaultsSettled = true;
       publishScopes();
     });
   return inflight;
@@ -120,7 +134,7 @@ export interface ListViewColumns {
 export function useListViewColumns(scope: string, enabled = true): ListViewColumns {
   const config = useSyncExternalStore(subscribe, () => enabled ? scopeCache.get(scope) : undefined);
   useEffect(() => {
-    if (enabled && !scopeCache.has(scope)) void fetchAll();
+    if (enabled && !scopeCache.has(scope)) void fetchConfigs(scope);
   }, [scope, enabled]);
 
   // 配置变更时才重建索引。业务列及其渲染回调仍使用本次传入的值。
@@ -138,7 +152,7 @@ export function useListViewColumns(scope: string, enabled = true): ListViewColum
 
 /** 导航意图预取使用与实际列表一致的后台默认条数和排序。 */
 export async function readListDefaults(scope: string, fallbackSize = 10) {
-  if (!scopeCache.has(scope)) await fetchAll();
+  if (!scopeCache.has(scope)) await fetchConfigs(scope);
   return resolveListDefaults(scopeCache.get(scope)?.view, fallbackSize);
 }
 
@@ -147,9 +161,9 @@ function resolveListDefaults(view: ListViewColumns["view"], fallbackSize: number
 }
 
 /** 个人在本次页面内的选择优先于异步返回的列表默认值。 */
-export function useListDefaults(scope: string, fallbackSize = 10) {
-  const ready = useSyncExternalStore(subscribe, () => scopeCache.has(scope) || defaultsSettled);
-  const { view } = useListViewColumns(scope);
+export function useListDefaults(scope: string, fallbackSize = 10, enabled = true) {
+  const ready = useSyncExternalStore(subscribe, () => scopeCache.has(scope) || defaultsSettled || (scope === "INVENTORY" && inventorySettled));
+  const { view } = useListViewColumns(scope, enabled);
   const [size, setPageSize] = useState<number>();
   const [desc, setSortDesc] = useState<boolean>();
   const defaults = resolveListDefaults(view, fallbackSize);

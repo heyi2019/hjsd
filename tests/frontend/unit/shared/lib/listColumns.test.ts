@@ -6,7 +6,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { actionColumnWidth, actionGroupWidth } from "@/shared/lib/actionColumnWidth";
-import { applyColumnConfig, columnKey, formatCustomValue, readCustomValue, updateListColumnScope, useListViewColumns } from "@/shared/lib/listColumns";
+import { applyColumnConfig, columnKey, formatCustomValue, readCustomValue, readListDefaults, updateListColumnScope, useListViewColumns } from "@/shared/lib/listColumns";
 import type { ListScopeConfig } from "@/shared/api/types/forms";
 
 const config: ListScopeConfig = {
@@ -197,4 +197,20 @@ describe("applyColumnConfig", () => {
     expect(formatCustomValue("")).toBe("-");
     expect(formatCustomValue({ x: 1 })).toBe('{"x":1}');
   });
+});
+
+it("库存单页配置合并在途请求，保留其他台账缓存并按需补全其他列表", async () => {
+  const inventory = { ...config, code: "INVENTORY" };
+  const all = vi.spyOn(listColumnsApi, "all").mockResolvedValueOnce([inventory]).mockResolvedValue([inventory, config]);
+  try {
+    updateListColumnScope(config);
+    await Promise.all([readListDefaults("INVENTORY"), readListDefaults("INVENTORY")]);
+    await readListDefaults("LEDGER");
+    expect(all).toHaveBeenCalledTimes(1);
+    expect(all).toHaveBeenCalledWith("INVENTORY");
+    await readListDefaults("INSTALLMENT");
+    expect(all).toHaveBeenLastCalledWith();
+  } finally {
+    all.mockRestore();
+  }
 });

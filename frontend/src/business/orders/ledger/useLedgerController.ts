@@ -72,7 +72,7 @@ export function useLedgerController({
     openOrderConsignment: track("寄售登记", openOrderConsignment),
     openCancelTransaction: track("取消交易", openCancelTransaction),
     openOrderOffsale: track("下架", openOrderOffsale),
-  }, load, list.orders);
+  }, load, list.orders, active);
 
   return {
     actionRequest,

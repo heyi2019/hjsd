@@ -20,11 +20,11 @@ import { LedgerOrderStatus } from "./LedgerOrderStatus";
  * 库存与订单字段按台账配置显示；桌面表格、手机摘要和详情使用同一组可见列。
  * 弹窗动作由调用方传入，本模块负责列展示与点击转发。
  */
-export function useLedgerColumns(actions: LedgerActionContext, reloadOrders: () => Promise<void>, orders: Order[]) {
+export function useLedgerColumns(actions: LedgerActionContext, reloadOrders: () => Promise<void>, orders: Order[], active: boolean) {
   const { can } = useSession();
   const { gameLabel } = useGameReferences();
   const mobile = useH5Viewport();
-  const { arrange: arrangeLedgerColumns } = useListViewColumns("LEDGER");
+  const { arrange: arrangeLedgerColumns } = useListViewColumns("LEDGER", active);
   const ledgerColumns: ColumnsType<Order> = [
     { title: "订单号", dataIndex: "order_no", width: "var(--col-w-80)", ellipsis: true },
     { title: "客户", key: "customers", width: "var(--ledger-parties-width, 156px)", className: "ledger-parties", render: (_value, row) => {

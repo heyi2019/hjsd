@@ -6,7 +6,7 @@ function precondition(revision?: string) {
 }
 
 export const listColumnsApi = {
-  all: () => api.get<ListScopeConfig[]>("/list-columns").then((r) => r.data),
+  all: (scope?: string) => api.get<ListScopeConfig[]>("/list-columns", { params: { scope } }).then((r) => r.data),
   saveView: (scope: string, view: ListViewSettings, revision?: string) =>
     api.put<ListScopeConfig>(`/list-columns/${scope}/view`, view, precondition(revision)).then((r) => r.data),
   save: (

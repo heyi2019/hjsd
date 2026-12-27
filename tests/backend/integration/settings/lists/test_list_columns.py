@@ -84,6 +84,10 @@ def test_list_scopes_match_registry(seeded_client, headers, seeded_db):
     assert response.status_code == 200, response.text
     payload = response.json()
     assert {item["code"] for item in payload} == {scope.code for scope in LIST_SCOPES}
+    inventory = next(item for item in payload if item["code"] == "INVENTORY")
+    scoped = seeded_client.get("/api/list-columns?scope=INVENTORY", headers=headers)
+    assert scoped.json() == [inventory]
+    assert seeded_client.get("/api/list-columns?scope=UNKNOWN", headers=headers).status_code == 404
     ledger = next(item for item in payload if item["code"] == "LEDGER")
     assert [column["key"] for column in ledger["columns"][:10]] == [
         "order_no", "customers", "account_game_type", "inventory_entry_at", "cost_amount",

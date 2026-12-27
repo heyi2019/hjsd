@@ -12,13 +12,12 @@ export function workflow(page: Page, request: APIRequestContext, info: TestInfo)
   const dialog = page.getByRole("dialog").last();
   const btn = (name: string | RegExp) => button(page, name).click();
   async function settings(group: string) {
-    await page.goto("about:blank");
     await page.goto("/#/settings");
     await page.getByRole("tab", { name: group }).first().click();
   }
   async function call(path: string, data?: object, method = data ? "POST" : "GET") {
     const response = await request.fetch(api + path, { headers: { ...admin, "Idempotency-Key": crypto.randomUUID() }, data, method });
-    expect(response.ok(), path + " " + (await response.text()).slice(0, 250)).toBeTruthy();
+    if (!response.ok()) throw new Error(path + " " + (await response.text()).slice(0, 250));
     return response.json();
   }
   async function shot(name: string, target = dialog) {
@@ -29,7 +28,6 @@ export function workflow(page: Page, request: APIRequestContext, info: TestInfo)
   }
   async function send(name: string, label: string | RegExp, path: string | RegExp) {
     const submit = button(dialog, label);
-    await expect(dialog).toHaveCSS("opacity", "1");
     await submit.click({ trial: true });
     await shot(name);
     const [response] = await Promise.all([

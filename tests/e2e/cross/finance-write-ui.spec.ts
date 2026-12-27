@@ -63,9 +63,11 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const incomeItem = `工作室收入测试-${Date.now()}`;
-    expect((await request.post(`${API_BASE}/option-sets/STUDIO_INCOME_ITEM/items`, { headers: ADMIN, data: { label: incomeItem } })).status()).toBe(201);
-
-    await page.goto("/");
+    const [item] = await Promise.all([
+      request.post(`${API_BASE}/option-sets/STUDIO_INCOME_ITEM/items`, { headers: ADMIN, data: { label: incomeItem } }),
+      page.goto("/"),
+    ]);
+    expect(item.status()).toBe(201);
     await navItem(page, "资金中心").click();
     await page.getByRole("tab", { name: "工作室运营" }).click();
     await page.getByRole("button", { name: "记一笔" }).click();
@@ -283,6 +285,11 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   const headers = { "X-Dev-User": "admin" };
   const suffix = Date.now();
   const gameAccount = `recovery-cancel-${suffix}`;
+  async function searchStock() {
+    const input = page.getByRole("searchbox", { name: "搜索库存账号" });
+    await input.fill(gameAccount);
+    await input.press("Enter");
+  }
   const game = `回收分期-${suffix}`;
   const buyer = `分期买家-${suffix}`;
   const [beforeMonthly, beforeDataCenter, pools] = await Promise.all([
@@ -319,7 +326,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   const order = await orderResponse.json();
 
   await page.goto("/#/business/inventory");
-  await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
+  await searchStock();
   const stock = page.getByRole("row").filter({ has: page.getByText(gameAccount, { exact: true }) });
   await stock.getByRole("button", { name: "售出" }).click();
   const sale = page.getByRole("dialog", { name: "售出回收账号" });
@@ -394,9 +401,13 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   expect(cancelResponse.request().postDataJSON().proof_images).toHaveLength(1);
   expect(Number((await cancelResponse.json()).refund_amount)).toBe(50);
   await expect(cancel).toBeHidden();
-  const afterMenu = await openLedgerMenu(beforeCancel);
+  const [afterMenu, cancelledResponse] = await Promise.all([
+    openLedgerMenu(beforeCancel),
+    request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } }),
+  ]);
   await expect(afterMenu.getByRole("menuitem", { name: "分润配置" })).toBeDisabled();
-  const cancelledFlows = await (await request.get(`${base}/cashflows`, { headers, params: { order_id: order.id } })).json();
+  expect(cancelledResponse.ok()).toBeTruthy();
+  const cancelledFlows = await cancelledResponse.json();
   const paymentAndRefunds = cancelledFlows.items
     .filter((flow: { category: string }) => ["INSTALLMENT_PAYMENT", "REFUND"].includes(flow.category))
     .map((flow: { direction: string; pool_id: number; amount: string }) => `${flow.direction}:${flow.pool_id}:${flow.amount}`)
@@ -406,7 +417,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
     `OUT:${paymentPool!.id}:50.00`,
   ].sort());
   await page.goto("/#/business/inventory");
-  await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
+  await searchStock();
   await expect(stock).toBeVisible();
   // 回库时支出 100 + 退款 50，减去首付与实收各 50。
   await expect(stock.getByRole("cell", { name: "50.00", exact: true })).toBeVisible();
@@ -417,7 +428,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await expect(page.getByRole("row").filter({ hasText: order.order_no })).toHaveCount(0);
 
   await page.goto("/#/business/inventory");
-  await page.getByRole("searchbox", { name: "搜索库存账号" }).fill(gameAccount);
+  await searchStock();
   await stock.getByRole("button", { name: "售出" }).click();
   const resale = page.getByRole("dialog", { name: "售出回收账号" });
   await selectParty(page, request, resale, "customer", buyer);
@@ -453,9 +464,12 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await page.getByRole("searchbox", { name: "搜索订单" }).fill(order.order_no);
   await page.getByRole("button", { name: "执行订单搜索" }).click();
   const ledger = page.getByRole("row").filter({ hasText: order.order_no }).first();
-  await ledger.getByRole("button", { name: "分润配置" }).click();
+  const [viewResponse] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === "GET"
+      && new URL(r.url()).pathname === `/api/orders/${order.id}/profit-allocations`),
+    ledger.getByRole("button", { name: "分润配置" }).click(),
+  ]);
   const allocation = page.getByRole("dialog", { name: `分润 · ${order.order_no}` });
-  const viewResponse = await request.get(`${base}/orders/${order.id}/profit-allocations`, { headers });
   expect(viewResponse.status()).toBe(200);
   const allocationView = await viewResponse.json();
   expect(allocationView.allocation_allowed).toBe(true);

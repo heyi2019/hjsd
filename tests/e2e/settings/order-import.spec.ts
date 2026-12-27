@@ -4,9 +4,8 @@ import { workflow } from "../support/modal-workflows";
 
 async function imported(page: Page, request: APIRequestContext, info: TestInfo) {
   const { tag, settings, call, btn, dialog, send } = workflow(page, request, info);
-  const number = (await call("/sequences")).find((r: { prefix: string }) => r.prefix === "DG").next_number;
-  const user = await call("/auth/me");
-  await settings("订单导入");
+  const [sequences, user] = await Promise.all([call("/sequences"), call("/auth/me"), settings("订单导入")]);
+  const number = sequences.find((r: { prefix: string }) => r.prefix === "DG").next_number;
   await page.getByRole("radio", { name: "带详情导入" }).check();
   await page.getByRole("checkbox", { name: "订单详情" }).click();
   const buffer = importWorkbook({
@@ -25,10 +24,10 @@ async function imported(page: Page, request: APIRequestContext, info: TestInfo) 
   await btn("确认导入");
   const response = await done;
   expect(response.ok(), await response.text()).toBeTruthy();
-  const list = await call("/orders?keyword=" + number);
+  const [list, histories] = await Promise.all([call("/orders?keyword=" + number), call("/order-imports/history")]);
   const order = list.items.find((r: { order_no: string }) => r.order_no === number);
   expect(await call("/orders/" + order.id)).toMatchObject({ note: tag + "重检备注", owner_id: user.id });
-  const history = (await call("/order-imports/history")).find((r: { file_name: string }) => r.file_name === tag + ".xlsx");
+  const history = histories.find((r: { file_name: string }) => r.file_name === tag + ".xlsx");
   expect(history.created).toBe(1);
   await call("/order-imports/history/" + history.id + "/revert", {});
   expect((await call("/orders?keyword=" + number)).items).toHaveLength(0);

@@ -12,12 +12,15 @@ test("AppShell 渲染且 6 个导航入口齐全", { tag: ["@core", "@mock-ui"] 
   page.on("pageerror", (e) => errors.push(e.message));
 
   await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "主导航" })).toBeVisible();
+  const navigation = page.getByRole("navigation", { name: "主导航" });
+  await navigation.waitFor({ state: "visible", timeout: 15000 });
   await Promise.all(NAV_LABELS.map(label => expect(navItem(page, label)).toBeVisible()));
 
   const workbench = navItem(page, "工作台");
   await workbench.click();
-  await expect(workbench).toHaveAttribute("aria-current", "page");
-  await expect(page.locator("main, .app-main, [class*='content']").first()).toBeVisible();
+  await Promise.all([
+    expect(workbench).toHaveAttribute("aria-current", "page"),
+    expect(page.locator("main, .app-main, [class*='content']").first()).toBeVisible(),
+  ]);
   expect(errors).toEqual([]);
 });

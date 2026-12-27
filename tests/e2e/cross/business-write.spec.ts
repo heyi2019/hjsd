@@ -27,8 +27,9 @@ test("订单预览直接编辑账号和回收价后确认入库", { tag: "@core"
   const apiBase = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
   const headers = { "X-Dev-User": "admin" };
   const account = `00${Date.now()}`;
-  await openOrderImport(page);
-  const pools = await (await request.get(`${apiBase}/pools`, { headers })).json();
+  const [poolResponse] = await Promise.all([request.get(`${apiBase}/pools`, { headers }), openOrderImport(page)]);
+  expect(poolResponse.ok()).toBeTruthy();
+  const pools = await poolResponse.json();
   const chosen = pools.find((pool: { name: string }) => pool.name === "利润荷包");
   const accountSelect = page.locator(".ant-select").filter({ has: page.getByRole("combobox", { name: "主表资金账户" }) });
   await expect(accountSelect).toContainText("投资款荷包");

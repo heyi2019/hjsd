@@ -302,6 +302,22 @@ def test_router_form_config_readable_by_operator(seeded_client, headers, operato
     assert labels.status_code == 200, labels.text
     assert labels.json().get("FINANCE") == "资金明细（经办可见）"
 
+    # 快捷预取与单独打开必须返回同一份字段（含停用项、版本）和自定义标题。
+    url = "/api/order-form-fields/shortcuts"
+    codes = ["HS", "TH", "DG", "STUDIOEXP", "FUNDDEPOSIT"]
+    batch = seeded_client.get(url, headers=operator_headers, params={"scopes": codes})
+    assert batch.status_code == 200, batch.text
+    assert set(batch.json()) == set(codes)
+    assert batch.json()["HS"] == {"fields": fields.json(), "labels": labels.json()}
+    for code in codes[1:]:
+        params = {"order_type_code": code}
+        for key, path in (("fields", "/api/order-form-fields"), ("labels", "/api/order-form-fields/section-labels")):
+            single = seeded_client.get(path, headers=operator_headers, params=params)
+            assert single.status_code == 200
+            assert batch.json()[code][key] == single.json()
+    assert seeded_client.get(url, params={"scopes": "HS"}).status_code == 401
+    assert seeded_client.get(url, headers=headers, params={"scopes": "SYSPOOL"}).status_code in (400, 422)
+
     # 3) 经办人读得到作用域注册表
     scopes = seeded_client.get("/api/order-form-fields/scopes", headers=operator_headers)
     assert scopes.status_code == 200, scopes.text

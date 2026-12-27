@@ -118,6 +118,11 @@ class OrderFormFieldOut(BaseModel):
         return write_revision(self.model_dump(mode="json", exclude={"revision"}))
 
 
+class ShortcutForm(BaseModel):
+    fields: list[OrderFormFieldOut]
+    labels: dict[str, str]
+
+
 class FormScopeOut(BaseModel):
     """表单作用域（设置页「表单」下拉清单，来自 form_scopes 注册表）。"""
 

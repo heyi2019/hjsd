@@ -1,4 +1,5 @@
-import { api } from "../client";
+import { api, capturePrefetch } from "../client";
+import type { CacheAwareRequestConfig } from "../getCache";
 import { notifyReferenceDataChanged } from "../../state/referenceDataEvents";
 import type { DeviceLayout, DeviceLayouts, FormScope, OrderFormField, SectionLayout } from "../types/forms";
 
@@ -17,6 +18,21 @@ type SectionSnapshot = {
 };
 
 export const orderFormFieldsApi = {
+  async preloadShortcuts(scopes: string[]) {
+    const fill = capturePrefetch();
+    const params = new URLSearchParams();
+    for (const code of scopes) params.append("scopes", code);
+    type Form = { fields: OrderFormField[]; labels: Record<string, string> };
+    const { data } = await api.get<Record<string, Form>>("/order-form-fields/shortcuts", {
+      params, bypassCache: true,
+    } as CacheAwareRequestConfig);
+    for (const code of scopes) {
+      const form = data?.[code];
+      if (!Array.isArray(form?.fields) || !form.labels) continue;
+      fill("/order-form-fields", { order_type_code: code, include_inactive: true }, form.fields);
+      fill("/order-form-fields/section-labels", { order_type_code: code }, form.labels);
+    }
+  },
   /** 表单作用域注册表（后端单一事实源）。 */
   scopes: () => api.get<FormScope[]>("/order-form-fields/scopes").then((r) => r.data),
   list: (orderTypeCode: string, includeInactive = true) =>

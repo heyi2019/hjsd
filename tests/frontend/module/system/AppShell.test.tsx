@@ -382,7 +382,10 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     await ui.click(within(screen.getByRole("navigation", { name: "主导航" })).getByRole("button", { name: "工作台" }));
     expect(await screen.findByRole("heading", { name: /^(凌晨好|上午好|中午好|下午好|晚上好)，.+$/ })).toBeVisible();
     await waitFor(() => expect(workbenchApi.summary).toHaveBeenCalled());
-    await waitFor(() => expect(orderFormFieldsApi.list).toHaveBeenCalledWith("HS", true), { timeout: 10000 });
+    await waitFor(() => expect(orderFormFieldsApi.preloadShortcuts).toHaveBeenCalledWith(
+      ["HS", "TH", "DG", "FUNDDEPOSIT", "STUDIOEXP"],
+    ), { timeout: 10000 });
+    expect(orderFormFieldsApi.list).not.toHaveBeenCalledWith("HS", true);
     expect(poolsApi.list).not.toHaveBeenCalledWith({ activeOnly: true });
     await ui.click(screen.getByRole("button", { name: /自营·回收/ }));
     expect(await screen.findByText("新建回收订单", {}, { timeout: 15_000 })).toBeVisible();

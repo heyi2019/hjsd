@@ -65,7 +65,8 @@ vi.mock("axios", async (importOriginal) => {
 });
 
 import axios from "axios";
-import { ACCESS_TOKEN_KEY, checkBackendHealth, clearApiCache, setDevUser } from "@/shared/api/client";
+import { loadTeamScope, resetTeamScope } from "@/shared/api/teamSelection";
+import { capturePrefetch, ACCESS_TOKEN_KEY, checkBackendHealth, clearApiCache, setDevUser } from "@/shared/api/client";
 import { startPageLoadTiming } from "@/shared/lib/pageLoadTiming";
 import { reportsApi } from "@/shared/api/reports.api";
 import { workbenchApi } from "@/shared/api/workbench.api";
@@ -83,6 +84,30 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     clearApiCache();
     localStorage.removeItem("hj.dev-user");
     (axios as any).__resetCalls();
+  });
+
+  it("批量预取只填空缺，写入和切换团队后旧响应不能回填", async () => {
+    const client = apiInstance();
+    const params = { order_type_code: "HS" };
+    const read = () => client.get("/order-form-fields/section-labels", { params }).then((r: any) => r.data);
+    const fill = capturePrefetch();
+    const url = "/order-form-fields/section-labels";
+    fill(url, params, { FINANCE: "已预取" });
+    expect(await read()).toEqual({ FINANCE: "已预取" });
+    clearApiCache();
+    fill(url, params, "旧响应");
+    const latest = await read();
+    expect(latest).toMatch(/^NET-/);
+    const next = capturePrefetch();
+    next(url, params, "迟到的预取");
+    expect(await read()).toBe(latest);
+    try {
+      loadTeamScope({ id: 1, team_choices: [{ id: 12, name: "新团队" }] });
+      next(url, params, "其他团队");
+      expect(await read()).toMatch(/^NET-/);
+    } finally {
+      resetTeamScope();
+    }
   });
 
   it("同一读取取消一个调用方时保留其他调用方，最后一个取消时中止传输", async () => {
@@ -119,10 +144,22 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     expect((axios as any).__getCallCount()).toBe(1);
     await client.request({ method: "post", url: "/order-imports/preview", readOnlyPost: true });
     expect((await client.get("/cached-before-preview")).data).toBe(first.data);
+    const sync = (data: object) => client.request({
+      method: "post", url: "/notifications/sync-reminders",
+      adapter: async (config: object) => ({ config, data, status: 200, headers: {} }),
+    });
+    await sync({ created: 0 });
+    expect((await client.get("/cached-before-preview")).data).toBe(first.data);
+    for (const change of [{ created: 1 }, { created: 0, updated: 1 }, { created: 0, resolved: 1 }, {}]) {
+      const before = await client.get("/cached-before-preview");
+      await sync(change);
+      expect((await client.get("/cached-before-preview")).data).not.toBe(before.data);
+    }
+    const beforeWrite = await client.get("/cached-before-preview");
     const written = await client.request({ method: "post", url: "/order-imports/execute" });
     expect(written.status).toBe(200);
     const afterWrite = await client.get("/cached-before-preview");
-    expect(afterWrite.data).not.toBe(first.data);
+    expect(afterWrite.data).not.toBe(beforeWrite.data);
     expect(afterWrite.data).toMatch(/^NET-\d+$/);
   });
 

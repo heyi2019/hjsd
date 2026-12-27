@@ -12,9 +12,7 @@ export async function prepareShortcutReferences(ids: ReadonlySet<string>, valid:
   if (!scopes.length) return;
   const tasks: Array<() => Promise<unknown>> = [employeesApi.list, loadOptionSets];
   if (ids.has("studio") || ids.has("deposit")) tasks.push(poolsApi.list);
-  for (const scope of scopes) {
-    tasks.push(() => orderFormFieldsApi.list(scope, true), () => orderFormFieldsApi.listSectionLabels(scope));
-  }
+  tasks.push(() => orderFormFieldsApi.preloadShortcuts(scopes));
 
   // 给实际点击和首屏查询留出连接，慢请求不阻塞其他资料。
   async function worker() {

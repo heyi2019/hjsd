@@ -32,11 +32,18 @@ def _section_scope(order_type_code: str) -> str:
     return code
 
 
-def _sections(code: str):
+def _sections(*codes: str):
     return select(OrderFormSectionLabel).where(
-        OrderFormSectionLabel.order_type_code == code,
+        OrderFormSectionLabel.order_type_code.in_(codes),
         OrderFormSectionLabel.section_key.not_in(LAYOUT_KEYS.values()),
     ).execution_options(populate_existing=True)
+
+
+def get_section_labels_by_scope(session: Session, scopes: list[str]) -> dict[str, dict[str, str]]:
+    result: dict[str, dict[str, str]] = {_section_scope(code): {} for code in scopes}
+    for row in session.scalars(_sections(*result)):
+        result[row.order_type_code][row.section_key] = row.label
+    return result
 
 
 def get_section_labels(session: Session, *, order_type_code: str) -> dict[str, str]:
@@ -46,8 +53,7 @@ def get_section_labels(session: Session, *, order_type_code: str) -> dict[str, s
     与字段标签 ``fieldLabel`` 的配置驱动机制保持一致。
     """
     code = _section_scope(order_type_code)
-    rows = session.scalars(_sections(code))
-    return {row.section_key: row.label for row in rows}
+    return get_section_labels_by_scope(session, [code])[code]
 
 
 def get_section_layouts(session: Session, *, order_type_code: str) -> dict[str, dict]:

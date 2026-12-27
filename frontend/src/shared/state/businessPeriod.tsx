@@ -27,7 +27,9 @@ export function announceBusinessPeriodChange(startDay: number) {
   window.dispatchEvent(new CustomEvent(PERIOD_CHANGED, { detail: startDay }));
 }
 
-function usePeriodState(): PeriodState {
+type InitialOptions = () => Promise<import("../lib/optionSetsStore").OptionSetMap> | undefined;
+
+function usePeriodState(initialOptions?: InitialOptions): PeriodState {
   const [startDay, setStartDay] = useState(16);
   const [selection, setSelection] = useState<ReportPeriod | null | undefined>(undefined);
   const [ready, setReady] = useState(false);
@@ -41,6 +43,7 @@ function usePeriodState(): PeriodState {
     const recovery = createReferenceRecovery();
     let pending = false;
     let restoredDuringLoad = false;
+    let initial = retryCount === 0 ? initialOptions : undefined;
     const load = async () => {
       if (cancelled || pending) return;
       recovery.cancel();
@@ -48,7 +51,11 @@ function usePeriodState(): PeriodState {
       restoredDuringLoad = false;
       const request = ++version.current;
       try {
-        const config = await optionSetsApi.get(BUSINESS_PERIOD_CODE);
+        const preload = initial?.();
+        initial = undefined;
+        const options = preload && (await preload.catch(() => undefined))?.[BUSINESS_PERIOD_CODE];
+        if (cancelled || request !== version.current) return;
+        const config = options ? { options } : await optionSetsApi.get(BUSINESS_PERIOD_CODE);
         if (cancelled || request !== version.current) return;
         const value = parseBusinessPeriodOptions(config?.options);
         recovery.reset();
@@ -101,7 +108,7 @@ function usePeriodState(): PeriodState {
       window.removeEventListener(connectionRestored, onFocus);
       window.clearInterval(timer);
     };
-  }, [retryCount]);
+  }, [retryCount, initialOptions]);
   // 稳定 state 对象与 action 引用：Provider value 在无关渲染时保持同一引用，
   // 避免 4 个页面级消费者（含 keep-alive 隐藏页）连同子树整棵重渲染。
   // 周期切换 / 配置回填 / 跨天滚动时依赖变化，行为与改造前完全一致。
@@ -131,8 +138,8 @@ function usePeriodState(): PeriodState {
   }), [period, startDay, ready, error, retry, setPeriod, useCurrentPeriod, usePreviousPeriod, useAllPeriods]);
 }
 
-export function BusinessPeriodProvider({ children }: { children: ReactNode }) {
-  const state = usePeriodState();
+export function BusinessPeriodProvider({ children, initialOptions }: { children: ReactNode; initialOptions?: InitialOptions }) {
+  const state = usePeriodState(initialOptions);
   return <PeriodContext.Provider value={state}>{children}</PeriodContext.Provider>;
 }
 

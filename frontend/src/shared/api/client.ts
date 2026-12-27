@@ -59,8 +59,8 @@ api.interceptors.request.use((config) => {
   }
 });
 
-const { clearApiCache } = installGetCache(api, API_BASE, ACCESS_TOKEN_KEY, currentDevUser);
-export { clearApiCache };
+const { clearApiCache, capturePrefetch } = installGetCache(api, API_BASE, ACCESS_TOKEN_KEY, currentDevUser);
+export { clearApiCache, capturePrefetch };
 
 export type SessionUser = {
   id: number;
@@ -174,7 +174,12 @@ api.interceptors.response.use(
     const isRead = method === "GET" || (method === "POST" && config.readOnlyPost);
     if (!config?.readOnlyPost || response.data) finishWrite(response.config);
     if (!isRead && response.status >= 200 && response.status < 300) {
-      clearApiCache();
+      // 工作台同步明确没有任何变更时，保留并行加载的表单和人员。异常回包仍按写入处理。
+      const unchanged = method === "POST" && config.url === "/notifications/sync-reminders"
+        && response.data?.created === 0
+        && (response.data.updated === undefined || response.data.updated === 0)
+        && (response.data.resolved === undefined || response.data.resolved === 0);
+      if (!unchanged) clearApiCache();
     }
     return response;
   },

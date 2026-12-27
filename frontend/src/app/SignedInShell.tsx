@@ -15,7 +15,7 @@ import { canAccessOperations, desktopNavigation, mobileNavigation, navigation, v
 import { useTheme } from "../shared/state/theme";
 import { BusinessPeriodProvider } from "../shared/state/businessPeriod";
 import { ListConfigNotice } from "../shared/ui/ListConfigNotice";
-import { loadOptionSets } from "../shared/lib/optionSets";
+import { getOptionSetsCache, loadOptionSets } from "../shared/lib/optionSetsStore";
 import { startPageLoadTiming } from "../shared/lib/pageLoadTiming";
 import { WorkbenchPage } from "../workbench/WorkbenchPage";
 import { INVENTORY_DETAIL_PATH, ORDER_LEDGER_DETAIL_PATH, type BusinessCenterEntryTab } from "../business/businessCenter";
@@ -36,6 +36,11 @@ const UserCenterPage = lazyPage(() => import("../settings/auth/UserCenterPage").
 import { lazyPage } from "../shared/reload/moduleRecovery";
 import { useSession } from "../shared/state/session";
 
+// 初次加载共享词典请求；已有内存快照时仍单独读取最新当期。
+function initialOptions() {
+  return getOptionSetsCache() ? undefined : loadOptionSets();
+}
+
 function workbenchTool(pathname: string) {
   if (matchPath("/workbench/acquisition", pathname)) return { title: "AI获客分析", Page: AiAcquisitionPage };
   if (matchPath("/workbench/weibo", pathname)) {
@@ -49,11 +54,6 @@ function workbenchTool(pathname: string) {
 export function SignedInShell({ mobile }: { mobile: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
-  // 选项词典预加载：让表格展示（StatusTag / labels.ts 映射）在首屏就能读到配置文案，
-  // 而不是等某个筛选器组件首次 useOptionSet 时才拉取。
-  useEffect(() => {
-    void loadOptionSets().catch(() => undefined);
-  }, []);
   const {
     active, businessTab, businessMine, initialLedgerFilters, initialAllocationOrderId,
     initialAllocationNotificationId, initialInventoryAgeGtDays, initialInventoryKeyword, initialInstallmentStatus,
@@ -224,7 +224,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
         </header>
         {username && can("release.read") && <VersionUpdateNotice key={JSON.stringify([dataOwnerKey, mobile])} platform={mobile ? "h5" : "pc"}
           currentVersion={projectVersion} onRefresh={() => window.location.reload()} />}
-        <BusinessPeriodProvider key={dataOwnerKey}><main
+        <BusinessPeriodProvider key={dataOwnerKey} initialOptions={initialOptions}><main
           ref={timingRootRef}
           id="main-content"
           tabIndex={-1}

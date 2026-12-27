@@ -314,5 +314,17 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
     earliestExpiry = Infinity;
   }
 
-  return { clearApiCache };
+  /** 批量预取只填空缺，不能覆盖实际打开时的请求或跨过一次写入、账号或团队切换。 */
+  function capturePrefetch() {
+    const generation = cacheGeneration;
+    const identity = currentIdentity();
+    return (url: string, params: Record<string, string | boolean>, data: unknown) => {
+      if (generation !== cacheGeneration || identity !== currentIdentity()) return;
+      const key = buildCacheKey({ url, params });
+      if (pending.has(key) || responseCache.has(key)) return;
+      cacheResponse(key, { data, status: 200, headers: {}, expireAt: Date.now() + GET_CACHE_TTL_MS });
+    };
+  }
+
+  return { clearApiCache, capturePrefetch };
 }

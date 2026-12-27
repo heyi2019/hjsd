@@ -7,7 +7,9 @@
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Header
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy import select, func
 from app.core.write_revision import check_revision, write_revision
 from app.domain.trade_models.form_config import OrderFormField
@@ -88,6 +90,25 @@ def list_order_form_fields(
             db, order_type_code=order_type_code, include_inactive=include_inactive
         )
     ]
+
+
+@router.get("/order-form-fields/shortcuts")
+def shortcut_forms(
+    scopes: list[Literal["HS", "TH", "DG", "FUNDDEPOSIT", "STUDIOEXP"]] = Query(max_length=5, min_length=1),
+    db: Session = Depends(get_db),
+    _user: CurrentUser = read_form_config,
+) -> dict[str, schemas.ShortcutForm]:
+    """一次读取可见快捷表单的全部字段和自定义标题，保持与单表单查询相同的顺序。"""
+    from .section_labels import get_section_labels_by_scope
+
+    labels = get_section_labels_by_scope(db, scopes)
+    result = {code: schemas.ShortcutForm(fields=[], labels=labels[code]) for code in scopes}
+    fields = select(OrderFormField).where(OrderFormField.order_type_code.in_(scopes)).order_by(
+        OrderFormField.sort_order, OrderFormField.id
+    )
+    for field in db.scalars(fields):
+        result[field.order_type_code].fields.append(schemas.OrderFormFieldOut.model_validate(field))
+    return result
 
 
 @router.get("/order-form-fields/device-layouts", response_model=dict[str, schemas.DeviceLayout],

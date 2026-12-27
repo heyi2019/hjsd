@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -198,7 +199,7 @@ def selected_cases(args: list[str], available: list[str]) -> dict[str, list[str]
 
 
 def split_finance_flows(groups: dict[str, list[str]], weights: dict[str, float], expected: dict) -> None:
-    """仅拆已核实互不依赖的资金整文件专项。共享 describe 的场景仍在同一库执行。"""
+    """仅拆已核实互不依赖的资金整文件流程。共享 describe 的场景仍在同一库执行。"""
     path = "cross/finance-write-ui.spec.ts"
     if groups.get(path) != [path]:
         return
@@ -243,6 +244,16 @@ def verify_selection(groups: dict[str, list[str]], report: Path) -> None:
         raise ValueError(f'专项报告缺少用例：{sorted(pending)}')
 
 
+def verify_full_run(expected: dict, actual: dict) -> None:
+    """全量保留 Playwright 的重试策略，最终必须逐项通过且清单完全一致。"""
+    if expected.keys() != actual.keys() or any(actual[key][0] != row[0] for key, row in expected.items()):
+        raise ValueError("浏览器全量报告与收集清单不一致")
+    for location, test in actual.values():
+        results = test["results"]
+        if test["expectedStatus"] != "passed" or not results or results[-1]["status"] != "passed":
+            raise ValueError(f"全量用例未通过：{location[-1]}")
+
+
 def main() -> int:
     test_root = ROOT / "tests/e2e"
     specs = sorted(path.relative_to(test_root).as_posix() for path in test_root.rglob("*.spec.ts"))
@@ -279,17 +290,26 @@ def main() -> int:
         results_dir = FRONTEND / "test-results"
         results_dir.mkdir(parents=True, exist_ok=True)
         blobs = Path(tempfile.mkdtemp(prefix="e2e-merged-", dir=results_dir))
-        if groups:
+        full = len(sys.argv) == 1
+        if full or groups:
             evidence = runpy.run_path(str(ROOT / 'scripts/ops/release/browser_evidence.py'))
-            expected = evidence['collect'](sys.argv[2:], blobs / 'planned.json')
+            if full:
+                groups = {path: [path] for path in specs}
+                weights = weights.copy()
+            # 清单收集不启动浏览器或预览服务，可以与唯一一次构建并行。
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                planned = pool.submit(evidence['collect'], sys.argv[2:], blobs / 'planned.json')
+                build_shared(work)
+                expected = planned.result()
             verify_selection(groups, blobs / 'planned.json')
             if count > 1:
                 split_finance_flows(groups, weights, expected)
                 specs = sorted(groups)
-            print(f"专项清单：{len(expected)} 条，证据目录：{blobs}", flush=True)
+            print(f"{'全量' if full else '专项'}清单：{len(expected)} 条，证据目录：{blobs}", flush=True)
+        else:
+            build_shared(work)
         print(f"E2E 并发上限：{limit}，总分片：{count}（{reason}）", flush=True)
         shards = [specs] if count == 1 else schedule_specs(specs, weights, count, limit)
-        build_shared(work)
         processes = []
         try:
             for index in range(count):
@@ -332,13 +352,16 @@ def main() -> int:
         for index, shard_reports in enumerate(reports):
             shutil.copy2(shard_reports[0], blobs / f"shard-{index + 1}.zip")
         env = os.environ.copy()
-        report = (blobs if groups else results_dir) / "playwright-report.json"
+        report = (blobs if groups and not full else results_dir) / "playwright-report.json"
         env["PLAYWRIGHT_JSON_OUTPUT_FILE"] = str(report)
         merged = subprocess.run(
             ["npx", "playwright", "merge-reports", "--reporter=list,json", str(blobs)],
             cwd=FRONTEND, env=env, check=False,
         )
-        if groups and not merged.returncode:
+        if full and not merged.returncode and not any(results):
+            verify_full_run(expected, evidence['cases'](json.loads(report.read_text())))
+            print(f"全量核对：计划 {len(expected)}，全部通过", flush=True)
+        elif groups and not full and not merged.returncode:
             return evidence['finish'](expected, report, work, results, ports[:2])
         return 1 if any(results) or merged.returncode else 0
 

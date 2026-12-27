@@ -2681,3 +2681,20 @@ def test_browser_finance_split_preserves_groups_and_line_selection():
     groups = {path: [f'{path}:9']}
     split(groups, {}, expected)
     assert groups == {path: [f'{path}:9']}
+
+
+def test_browser_full_run_requires_exact_manifest_and_final_pass():
+    import runpy
+    verify = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/test-e2e-parallel.py'))['verify_full_run']
+    location = ('a.spec.ts', 4, 1, 'case')
+    expected = {'a': (location, {})}
+    passed = {'expectedStatus': 'passed', 'results': [{'status': 'passed'}]}
+    verify(expected, {'a': (location, passed)})
+    verify(expected, {'a': (location, dict(passed, results=[{'status': 'failed'}, {'status': 'passed'}]))})
+    for actual in ({}, {'b': (location, passed)}, {'a': (location, passed), 'b': (location, passed)},
+                   {'a': (('a.spec.ts', 4, 1, 'changed'), passed)}):
+        with pytest.raises(ValueError, match='清单不一致'):
+            verify(expected, actual)
+    for results in ([], [{'status': 'skipped'}], [{'status': 'failed'}], [{'status': 'interrupted'}]):
+        with pytest.raises(ValueError, match='未通过'):
+            verify(expected, {'a': (location, dict(passed, results=results))})

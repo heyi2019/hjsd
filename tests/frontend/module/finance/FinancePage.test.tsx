@@ -1,3 +1,4 @@
+import { setupFinancePage, depositRows, reconciliationRows, ui, pools, balance, deposits, cashflows, pickSelect } from "@fixtures/finance/financePageSetup";
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -27,7 +28,8 @@ import { overviewMetrics, cashflowPage, poolBalancesResponse, studioExpenseSumma
 import { optionSetsApi } from "@/shared/api/options.api";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { previousReportPeriod } from "@/shared/lib/reportPeriod";
-import { depositRows, reconciliationRows, ui, pools, balance, deposits, cashflows, pickSelect } from "@fixtures/finance/financePageSetup";
+
+setupFinancePage("standard");
 
 vi.mock("@/shared/api/attachments.api", () => ({ attachmentsApi: { proofs: async () => [] } }));
 vi.mock("@/shared/api/cashflows.api");

@@ -1,13 +1,15 @@
+import { setupFinancePage, customReceipt, modalContent, pickSelect, reconciliationRows, ui } from "@fixtures/finance/financePageSetup";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import * as sessionState from "@/shared/state/session";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
-import { customReceipt, modalContent, pickSelect, reconciliationRows, ui } from "@fixtures/finance/financePageDeepSetup";
 import { FinancePage } from "@/finance/FinancePage";
 import { reconciliationsApi } from "@/shared/api/reconciliations.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { today } from "@/shared/lib/format";
+
+setupFinancePage("deep");
 
 vi.mock("@/shared/api/attachments.api", () => ({ attachmentsApi: { proofs: async () => [] } }));
 vi.mock("@/shared/api/cashflows.api");

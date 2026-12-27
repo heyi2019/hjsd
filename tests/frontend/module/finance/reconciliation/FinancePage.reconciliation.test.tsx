@@ -1,3 +1,4 @@
+import { setupFinancePage, pools, reconciliationRows, ui } from "@fixtures/finance/financePageSetup";
 import { Form } from "antd";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useReconciliationActions } from "@/finance/reconciliation/useReconciliationActions";
@@ -5,10 +6,11 @@ import { reconciliationsApi } from "@/shared/api/reconciliations.api";
 import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
-import { pools, reconciliationRows, ui } from "@fixtures/finance/financePageSetup";
 import { FinancePage } from "@/finance/FinancePage";
 import { poolsApi } from "@/shared/api/pools.api";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
+
+setupFinancePage("standard");
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");

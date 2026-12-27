@@ -1,7 +1,7 @@
+import { setupFinancePage, depositRows, deposits, pickSelect, ui, pools } from "@fixtures/finance/financePageSetup";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { onTestFinished, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
-import { depositRows, deposits, pickSelect, ui } from "@fixtures/finance/financePageSetup";
 import { resolveMockOnce } from "@fixtures/shared/api/mock-api";
 import { FinancePage } from "@/finance/FinancePage";
 import { Form } from "antd";
@@ -21,11 +21,12 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { poolsApi } from "@/shared/api/pools.api";
-import { pools } from "@fixtures/finance/financePageSetup";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { clearOptionSetsCache } from "@/shared/lib/optionSets";
 import { optionSet } from "@fixtures/shared/api/api-responses";
 import { OPTION_SET_SEED } from "@fixtures/shared/seeds/optionSetsSeed";
+
+setupFinancePage("standard");
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/counterparties.api");

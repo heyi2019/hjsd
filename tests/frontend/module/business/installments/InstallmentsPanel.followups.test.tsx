@@ -2,7 +2,6 @@ import { installments, withBackendActions } from "@fixtures/business/installment
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/shared/render";
 import { ContractFollowups } from "@/business/installments/components/ContractFollowups";
 import type { CollectionFollowup } from "@/shared/api/types/installments";

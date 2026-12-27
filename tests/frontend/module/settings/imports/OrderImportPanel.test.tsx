@@ -5,7 +5,6 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import { pageResponse } from "@fixtures/shared/api/api-responses";
 import { renderLight } from "@fixtures/shared/render";
-import { SettingsPage } from "@/settings/SettingsPage";
 import { OrderImportPanel } from "@/settings/imports/OrderImportPanel";
 import { useOrderImport } from "@/settings/imports/useOrderImport";
 import * as downloads from "@/shared/api/download";

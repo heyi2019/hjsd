@@ -35,13 +35,13 @@ export function CounterpartyPanel(props: CounterpartyPanelProps) {
 function CounterpartyPanelContent({ active = true, focusId, counterpartyNo, createdPeriod, onClearCreatedPeriod, createdPicker }: CounterpartyPanelProps) {
   const controller = useCounterpartyController(active, focusId, counterpartyNo, createdPeriod);
   const {
-    mobile, openH5, parent, returnToList, auditSelection, sourceParent, closeAudit, h5Selection,
+    mobile, openH5, returnToList, auditSelection, sourceParent, closeAudit, h5Selection,
     statusFilter, setStatusFilter, searchInput, setSearchInput, keyword, setKeyword, creatorFilter,
     setCreatorFilter, rows, total, counts, countsError, loading, error, sortDesc, setSortDesc, page,
     setPage, pageSize, setPageSize, load, open, setOpen, mergeSource, setMergeSource, editTarget,
     setEditTarget, detailSelection, closeDetail, changeStatus
   } = controller;
-  const { columns, visibleKeys, desktopColumns } = useCounterpartyColumns(controller);
+  const { visibleKeys, desktopColumns } = useCounterpartyColumns(controller);
   const counterpartyTypeOptions = useOptionSet("COUNTERPARTY_TYPE");
   const counterpartyStatusOptions = useOptionSet("COUNTERPARTY_STATUS") ?? PARTY_STATUS_FALLBACK;
   const { creatorOptions, creatorLabels } = useCreatorOptions();

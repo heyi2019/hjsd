@@ -1,3 +1,4 @@
+import type { Account } from "@/shared/api/types/accounts";
 import { soldAccount, waitingAccount } from "@fixtures/business/inventory/inventoryAccounts";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
@@ -104,4 +105,10 @@ export function setupInventoryWrite() {
   } as never);
   vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员", is_active: true }, { id: 2, username: "bob", display_name: "小红", is_active: true }]);
   return userEvent.setup({ pointerEventsCheck: 0 });
+}
+
+export async function loadStandaloneActionExecution(account: Account, isActive: () => boolean) {
+  if (account.source_order_id == null) return null;
+  const detail = await ordersApi.executionDetail(account.source_order_id);
+  return isActive() ? { detail, isCurrent: isActive } : null;
 }

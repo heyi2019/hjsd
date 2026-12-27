@@ -1,3 +1,4 @@
+import type { Account } from "@/shared/api/types/accounts";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Form } from "antd";
 import { MemoryRouter } from "react-router-dom";
@@ -5,7 +6,7 @@ import { useState, type Key } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
-import { accounts, setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
+import { accounts, loadStandaloneActionExecution, setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { useInventoryExport } from "@/business/inventory/InventoryPanel/useInventoryExport";
 import { useInventoryController } from "@/business/inventory/InventoryPanel/useInventoryController";
@@ -13,7 +14,6 @@ import { useInventoryActions } from "@/business/inventory/InventoryPanel/useInve
 import { FieldConfigScope } from "@/shared/forms/configurable-field/context";
 import { BusinessRegistrationForm } from "@/shared/ui";
 
-import type { Account } from "@/shared/api/types/accounts";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
@@ -39,12 +39,6 @@ vi.mock("@/shared/api/pools.api");
 vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");
-
-async function loadStandaloneActionExecution(account: Account, isActive: () => boolean) {
-  if (account.source_order_id == null) return null;
-  const detail = await ordersApi.executionDetail(account.source_order_id);
-  return isActive() ? { detail, isCurrent: isActive } : null;
-}
 
 let ui: ReturnType<typeof userEvent.setup>;
 

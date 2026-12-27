@@ -2,7 +2,7 @@ import { HelpHint } from "@/shared/ui/HelpHint";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { ArrowDownOutlined, ArrowUpOutlined, ExportOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { Alert, Checkbox, Drawer, Input, Space, Typography } from "antd";
+import { Alert, Checkbox, Drawer, Input, Space } from "antd";
 import { useMemo, useRef, useState } from "react";
 import { NamedTemplatePicker } from "../../../shared/forms/NamedTemplatePicker";
 import { useSession } from "../../../shared/state/session";

@@ -1,5 +1,5 @@
 import { installmentListFixture, withBackendActions } from "@fixtures/business/installments/installmentsPanelSetup";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";

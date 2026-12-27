@@ -4,7 +4,7 @@ import { useState, type Key } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
-import { accounts, setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
+import { accounts, loadStandaloneActionExecution, setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
 import { orderCashflowDetails, inventoryLedgerResponse } from "@fixtures/shared/api/api-responses";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { useInventoryActions } from "@/business/inventory/InventoryPanel/useInventoryActions";
@@ -30,12 +30,6 @@ vi.mock("@/shared/api/pools.api");
 vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");
-
-async function loadStandaloneActionExecution(account: Account, isActive: () => boolean) {
-  if (account.source_order_id == null) return null;
-  const detail = await ordersApi.executionDetail(account.source_order_id);
-  return isActive() ? { detail, isCurrent: isActive } : null;
-}
 
 let ui: ReturnType<typeof userEvent.setup>;
 

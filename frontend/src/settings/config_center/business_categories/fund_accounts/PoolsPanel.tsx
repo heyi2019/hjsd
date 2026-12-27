@@ -19,7 +19,7 @@ import { normalizeError, type NormalizedError } from "../../../../shared/api/cli
 import { POOL_STATUS_LABEL } from "../../../../shared/lib/labels";
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
 import { useReferenceRefresh } from "../../../../shared/hooks/useReferenceRefresh";
-import { BusinessRegistrationModal, BusinessRegistrationForm, BusinessRegistrationSection, Select } from "../../../../shared/ui";
+import { BusinessRegistrationModal, BusinessRegistrationForm, BusinessRegistrationSection } from "../../../../shared/ui";
 
 import { ConfirmButton, DataTable, ErrorBanner, InlineError, PermissionButton, PermissionGate, StatusTag } from "../../../../shared/ui";
 

@@ -28,7 +28,7 @@ function Configuration({ onChanged, deepseekModel }: ModelSettingsProps) {
   const state = useArtworkConfiguration(onChanged);
   const {
     settings, setSettings, devices, mode, setMode, editing, setEditing, changing, testing, setTesting,
-    name, setCode, message, setMessage, pending, error, toggleModel, update
+    setCode, message, setMessage, pending, error, toggleModel, update
   } = state;
   const { mobile, editorRef: editor, focusEditor } = useH5EditorFocus<HTMLDivElement>();
   const {

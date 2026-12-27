@@ -2,7 +2,7 @@ import { HelpHint } from "@/shared/ui/HelpHint";
 import { useId, useLayoutEffect, useMemo, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
-import { Alert, Input, InputNumber, Typography } from "antd";
+import { Alert, Input, InputNumber } from "antd";
 import type { ColumnMark, ListColumnConfig, ListViewSettings } from "../../../../shared/api/types/forms";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { ErrorBanner, PermissionButton, Select } from "../../../../shared/ui";

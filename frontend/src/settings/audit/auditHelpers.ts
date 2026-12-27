@@ -1,7 +1,6 @@
 /** 审计面板的静态选项与纯函数（拆分自 AuditPanel，保持展示与跳转口径单一来源）。 */
-import { Popover, Typography } from "antd";
 import {
-  auditConfigName, isActiveAuditAction, isActiveAuditEntityType,
+  auditConfigName, isActiveAuditEntityType,
 } from "./auditLabels";
 import { AUDIT_ACTION_LABEL, ENTITY_TYPE_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "../../shared/lib/optionSets";

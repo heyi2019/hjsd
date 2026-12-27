@@ -48,12 +48,6 @@ beforeEach(() => {
   vi.spyOn(counterpartiesApi, "options").mockResolvedValue([]);
 });
 
-async function settleFieldConfig() {
-  await act(async () => {
-    await Promise.resolve();
-  });
-}
-
 async function changeAndFlushPartySearch(input: HTMLElement, value: string, clearFirst = false) {
   vi.useFakeTimers();
   try {

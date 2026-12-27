@@ -5,7 +5,7 @@ import { Form } from "antd";
 import { ParticipantChoice, useParticipantChoice } from "../../../shared/forms/ParticipantChoice";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import { useCallback, useRef, useState } from "react";
-import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigContext, SectionLabelsContext, FieldConfigStatus, type FieldConfigMap } from "../../../shared/forms/configurable-field/context";
+import { useOrderFormConfig, useOrderFormSectionLabels, FieldConfigContext, SectionLabelsContext, FieldConfigStatus } from "../../../shared/forms/configurable-field/context";
 import { CustomFieldSection, CustomFieldSections, CustomFieldSectionsProvider } from "../../../shared/forms/configurable-field/custom-fields";
 import { orderFormFieldsApi } from "../../../shared/api/orders-api/order-form-fields";
 import { useScopedReference } from "../../../shared/reload/useScopedReference";

@@ -974,6 +974,8 @@ def test_zero_profit_settlement_locks_order_without_payment(seeded_client, seede
     result = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/settle", headers=headers)
     assert result.status_code == 200, result.text
     assert Decimal(result.json()["payable"]) == 0
+    assert result.json()["status"] == "SETTLED"
+    assert result.json() == seeded_client.get("/api/payroll/periods/2026-11-16/employees/1", headers=headers).json()
     with pytest.raises(Validation, match="锁定"):
         set_allocations(seeded_db, order.id, items=allocations, actor="pytest")
 
@@ -992,6 +994,8 @@ def test_negative_salary_settlement_carries_forward_without_cashflow(seeded_clie
     settled = seeded_client.post("/api/payroll/periods/2026-11-16/employees/1/settle", headers=headers)
     assert settled.status_code == 200, settled.text
     assert Decimal(settled.json()["next_carry"]) == Decimal("200.00")
+    assert settled.json()["status"] == "SETTLED"
+    assert settled.json() == seeded_client.get("/api/payroll/periods/2026-11-16/employees/1", headers=headers).json()
     assert settled.json()["locked_at"] is not None
     assert seeded_db.scalar(select(func.count(Cashflow.id))) == before
     following = seeded_client.get("/api/payroll/periods/2026-12-16", headers=headers)
@@ -1408,3 +1412,62 @@ def test_unsettled_historical_deduction_blocks_later_lock(seeded_client, seeded_
     assert seeded_client.post(root + "2026-10-16/employees/1/settle", headers=headers).status_code == 200
     assert pay("50").json()["remaining"] == "0.00"
     assert pool_balance(seeded_db, 1)["available"] == -50
+
+
+def test_payroll_period_alias_retries_use_one_item_and_payment(seeded_client, seeded_db, headers):
+    """同一期次不同日期写法重试时，奖金和工资发放只入账一次，确认接口返回同一笔付款。"""
+    from app.finance.overview.balances import pool_balance
+
+    root = "/api/payroll/periods/2026-11-16/employees/1"
+    compact = root.replace("2026-11-16", "20261116")
+    project = seeded_client.post("/api/payroll/projects", headers=headers, json={"name": "跨期奖金", "kind": "BONUS"}).json()
+    item_headers = {**headers, "Idempotency-Key": uuid4().hex}
+    item = {"project_id": project["id"], "amount": "100"}
+    first = seeded_client.post(root + "/items", headers=item_headers, json=item)
+    assert first.status_code == 201, first.text
+    retry = seeded_client.post(compact + "/items", headers=item_headers, json=item)
+    assert retry.status_code == 201 and retry.json() == first.json()
+    revision = seeded_client.get(root, headers=headers).json()["revision"]
+    assert seeded_client.get(compact, headers=headers).json()["revision"] == revision
+    week = root.replace("2026-11-16", "2026-W47-1")
+    assert seeded_client.post(week + "/items", headers=item_headers, json=item).json() == first.json()
+
+    before = pool_balance(seeded_db, 1)["available"]
+    pay_headers = {**headers, "Idempotency-Key": uuid4().hex}
+    payment = {"pool_id": 1, "amount": "30", "occurred_on": date.today().isoformat()}
+    saved = seeded_client.post(compact + "/payments", headers=pay_headers, json=payment)
+    assert saved.status_code == 201, saved.text
+    seeded_db.commit()
+    confirmed = seeded_client.post(root + "/payments/confirmation", headers=pay_headers, json=payment)
+    assert confirmed.status_code == 200 and confirmed.json() == saved.json()
+    repeated = seeded_client.post(root + "/payments", headers=pay_headers, json=payment)
+    assert repeated.status_code == 201 and repeated.json() == saved.json()
+    assert pool_balance(seeded_db, 1)["available"] == before - 30
+    row = seeded_client.get(root, headers=headers).json()
+    assert Decimal(row["remaining"]) == 70 and len(row["payments"]) == 1
+
+
+def test_payroll_retry_recognizes_existing_compact_period_receipt(seeded_client, seeded_db, headers):
+    """旧版紧凑日期付款回执仍可核单，重试不可再次扣减资金余额。"""
+    from sqlalchemy import select
+    from app.domain.foundation import IdempotencyRecord
+    from app.finance.overview.balances import pool_balance
+
+    root = "/api/payroll/periods/2026-11-16/employees/1"
+    project = seeded_client.post("/api/payroll/projects", headers=headers, json={"name": "历史奖金", "kind": "BONUS"}).json()
+    added = seeded_client.post(root + "/items", headers={**headers, "Idempotency-Key": uuid4().hex},
+                               json={"project_id": project["id"], "amount": "100"})
+    assert added.status_code == 201, added.text
+    key = uuid4().hex
+    auth = {**headers, "Idempotency-Key": key}
+    data = {"pool_id": 1, "amount": "20", "occurred_on": date.today().isoformat()}
+    first = seeded_client.post(root + "/payments", headers=auth, json=data)
+    assert first.status_code == 201, first.text
+    receipt = seeded_db.scalar(select(IdempotencyRecord).where(IdempotencyRecord.key == key))
+    receipt.scope = "payroll/20261116/1"
+    seeded_db.commit()
+    balance = pool_balance(seeded_db, 1)["available"]
+    confirmation = seeded_client.post(root + "/payments/confirmation", headers=auth, json=data)
+    retry = seeded_client.post(root + "/payments", headers=auth, json=data)
+    assert pool_balance(seeded_db, 1)["available"] == balance
+    assert confirmation.json() == retry.json() == first.json()

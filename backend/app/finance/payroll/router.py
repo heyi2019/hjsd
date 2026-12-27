@@ -8,12 +8,13 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import Conflict, ErrorCode, NotFound, Validation
 from app.core.security import PERM_PAYROLL_READ_ALL, PERM_PAYROLL_CONFIRM, PERM_PAYROLL_MANAGE, PERM_PAYROLL_PAY, PERM_PAYROLL_READ, CurrentUser
+from app.domain.foundation import IdempotencyRecord
 from app.domain.payroll import PayrollItem, PayrollPayment, PayrollProject, PayrollSettings
 from app.domain.trade_models.cashflow import Cashflow
 from app.settings.auth.session import require_permissions
 from app.shared.idempotency import confirmed_response, complete_idempotency, reserve_idempotency
 
-from .periods import payroll_period
+from .periods import payroll_period, period_day
 from .reading import payroll_overview, period_commissions
 from .schemas import (
     ItemIn, ItemOut, PaymentIn, PaymentOut, PayrollMonthOut, PayrollRowOut, PeriodOut,
@@ -88,25 +89,41 @@ def remove_item(item_id: int, db: Session = Depends(get_db), user: CurrentUser =
     delete_item(db, item_id=item_id, actor=user.username)
 
 
+def _request_scope(db: Session, action: str, month: str, employee_id: int, actor_id: int, key: str) -> str:
+    """新请求统一使用自然日期，旧版紧凑日期和 ISO 周日期回执仍按原键回放。"""
+    day = period_day(month)
+    year, week, weekday = day.isocalendar()
+    week_key = f"{year:04d}-W{week:02d}"
+    dates = [day.isoformat(), f"{week_key}-{weekday}"]
+    if weekday == 1:
+        dates.append(week_key)
+    dates.extend([value.replace("-", "") for value in dates])
+    scopes = [f"{action}/{value}/{employee_id}" for value in dates]
+    saved = db.scalars(select(IdempotencyRecord.scope).where(
+        IdempotencyRecord.user_id == actor_id, IdempotencyRecord.key == key,
+        IdempotencyRecord.scope.in_(scopes),
+    )).all()
+    if len(saved) > 1:
+        raise Conflict("同一工资期次存在多份请求回执，请先核对工资明细")
+    return saved[0] if saved else scopes[0]
+
+
 @router.post("/payroll/periods/{month}/employees/{user_id}/items", status_code=201, response_model=ItemOut)
 def add_payroll_item(month: str, user_id: int, payload: ItemIn,
                      idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
                      db: Session = Depends(get_db), user: CurrentUser = payroll_manage):
     if idempotency_key is None:
         raise Validation("登记工资项目需要请求标识，请刷新页面后重试")
-    record = None
-    if idempotency_key is not None:
-        record, replay = reserve_idempotency(db, user_id=user.id, scope=f"payroll-item/{month}/{user_id}",
-                                             key=idempotency_key, payload=payload)
-        if replay is not None:
-            existing = db.get(PayrollItem, replay["id"], populate_existing=True)
-            if existing is None or existing.deleted_at is not None:
-                raise Conflict("工资项目已删除，请重新登记", code=ErrorCode.VERSION_CONFLICT)
-            return ItemOut.model_validate(replay)
+    scope = _request_scope(db, "payroll-item", month, user_id, user.id, idempotency_key)
+    record, replay = reserve_idempotency(db, user_id=user.id, scope=scope, key=idempotency_key, payload=payload)
+    if replay is not None:
+        existing = db.get(PayrollItem, replay["id"], populate_existing=True)
+        if existing is None or existing.deleted_at is not None:
+            raise Conflict("工资项目已删除，请重新登记", code=ErrorCode.VERSION_CONFLICT)
+        return ItemOut.model_validate(replay)
     item = add_item(db, month=month, user_id=user_id, **payload.model_dump(), actor=user.username)
     result = ItemOut(id=item.id)
-    if record is not None:
-        complete_idempotency(record, result)
+    complete_idempotency(record, result)
     return result
 
 
@@ -121,7 +138,8 @@ def settle_payroll(month: str, user_id: int, db: Session = Depends(get_db),
 def pay_salary(month: str, user_id: int, payload: PaymentIn,
                idempotency_key: str = Header(alias="Idempotency-Key"),
                db: Session = Depends(get_db), user: CurrentUser = payroll_pay):
-    record, replay = reserve_idempotency(db, user_id=user.id, scope=f"payroll/{month}/{user_id}",
+    scope = _request_scope(db, "payroll", month, user_id, user.id, idempotency_key)
+    record, replay = reserve_idempotency(db, user_id=user.id, scope=scope,
                                          key=idempotency_key, payload=payload)
     if replay is not None:
         return _visible_payment(db, replay, user)
@@ -145,6 +163,7 @@ def _visible_payment(db: Session, replay: dict, user: CurrentUser) -> PaymentOut
 def confirm_salary(month: str, user_id: int, payload: PaymentIn,
                    idempotency_key: str = Header(alias="Idempotency-Key"),
                    db: Session = Depends(get_db), user: CurrentUser = payroll_pay):
-    replay = confirmed_response(db, user_id=user.id, scope=f"payroll/{month}/{user_id}",
+    scope = _request_scope(db, "payroll", month, user_id, user.id, idempotency_key)
+    replay = confirmed_response(db, user_id=user.id, scope=scope,
                                 key=idempotency_key, payload=payload)
     return _visible_payment(db, replay, user) if replay else None

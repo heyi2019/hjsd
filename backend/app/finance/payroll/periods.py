@@ -42,14 +42,18 @@ def period_bounds(session: Session, key: str) -> tuple[date, date]:
     return period.start, period.end
 
 
-def commission_period(session: Session, key: str) -> CommissionPeriod:
-    session.execute(text("SELECT pg_advisory_xact_lock_shared(:key)"), {"key": PAYROLL_PERIOD_LOCK})
+def period_day(key: str) -> date:
     try:
-        day = date.fromisoformat(key)
+        return date.fromisoformat(key)
     except ValueError as exc:
         raise Validation("工资期次日期无效") from exc
+
+
+def commission_period(session: Session, key: str) -> CommissionPeriod:
+    session.execute(text("SELECT pg_advisory_xact_lock_shared(:key)"), {"key": PAYROLL_PERIOD_LOCK})
+    day = period_day(key)
     calendar = payroll_calendar(session)
     start, end = calendar(day)
     if start != day:
         raise Validation("请选择有效的工资期次起始日期")
-    return CommissionPeriod(key, start, end + timedelta(days=1), calendar)
+    return CommissionPeriod(start.isoformat(), start, end + timedelta(days=1), calendar)

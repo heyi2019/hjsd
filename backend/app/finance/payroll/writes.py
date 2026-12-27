@@ -23,7 +23,7 @@ from .order_locks import lock_orders
 from .calculation import PAYROLL_START_DATE, calculate_payroll
 from .payments import payment_totals
 from .reading import period_commissions
-from .snapshots import locked_payment_revision, prior_carry
+from .snapshots import apply_revision, locked_payment_revision, locked_row, prior_carry
 from .periods import CommissionPeriod, commission_period
 from .commission_orders import shares_by_period
 
@@ -110,7 +110,9 @@ def settle_nonpositive(db: Session, *, month: str, user_id: int, actor: str, exp
     statement = _lock_draft(db, period, user_id, actor, expected_revision, for_payment=False)
     record_audit(db, action="PAYROLL_SETTLE", entity_type="payroll_statement", entity_id=statement.id,
                  actor=actor, after=statement.snapshot)
-    return statement.snapshot
+    row = locked_row(statement.snapshot, ZERO)
+    apply_revision(period.key, row, {})
+    return row
 
 
 def _lock_draft(db: Session, period: CommissionPeriod, user_id: int, actor: str,
@@ -146,6 +148,8 @@ def _lock_draft(db: Session, period: CommissionPeriod, user_id: int, actor: str,
         db.flush()
     if for_payment:
         row["deduction_income_policy"] = "proportional"
+    else:
+        row["status"] = "SETTLED"
     statement.locked_at = now_second()
     statement.snapshot = {**row, "locked_at": statement.locked_at.isoformat()}
     statement.updated_by = actor

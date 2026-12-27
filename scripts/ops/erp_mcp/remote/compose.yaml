@@ -1,0 +1,24 @@
+services:
+  gateway:
+    image: yiyouxuan-mcp:1.0.0
+    container_name: yiyouxuan-mcp
+    command: ["python", "-S", "/srv/gateway.py"]
+    working_dir: /srv
+    environment:
+      PYTHONPATH: /srv/lib
+      PYTHONDONTWRITEBYTECODE: "1"
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 0.75
+    pids_limit: 48
+    restart: unless-stopped
+    volumes:
+      - ./private:/run/erp:ro
+    networks: [erp]
+networks:
+  erp:
+    external: true
+    name: deploy_default

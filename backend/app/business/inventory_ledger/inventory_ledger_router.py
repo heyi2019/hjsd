@@ -98,7 +98,8 @@ def inventory_ledger(
     accounts = [account for account, _order in pairs]
     orders = [order for _account, order in pairs]
     account_outputs = _account_outputs(
-        db, accounts, user, loaded_orders=orders, page_costs=result["page_costs"], include_images=include_images,
+        db, accounts, user, loaded_orders=orders, page_costs=result["page_costs"],
+        age_options=result["age_options"], include_images=include_images,
     )
     order_outputs = order_list_payload(db, orders, accounts=accounts, user=user)
     return InventoryLedgerOut(
@@ -139,7 +140,7 @@ def _export_inventory_ledger(
     pairs = result["items"]
     accounts = _account_outputs(
         db, [account for account, _order in pairs], user, page_costs=result["page_costs"],
-        loaded_orders=[order for _account, order in pairs], include_images=mode == "full",
+        age_options=result["age_options"], loaded_orders=[order for _account, order in pairs], include_images=mode == "full",
     )
     if is_workbook:
         content, failed_details = build_inventory_workbook(pairs, accounts, db=db, user=user)

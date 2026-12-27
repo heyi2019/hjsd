@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money, to_money_or_zero
@@ -50,26 +50,32 @@ def order_amount_summaries(
         return {}, {}
     if profits is None:
         profits = order_cashflow_profit_by_order(db, order_ids=ids)
-    events_by_order: dict[int, list[OrderEvent]] = {}
-    for event in db.scalars(
-        select(OrderEvent)
-        .where(OrderEvent.order_id.in_(ids), OrderEvent.is_posted.is_(True))
+    # 费用先按订单汇总。以订单为主表，只有费用、没有已记账事件的订单仍能取到成本。
+    costs = (
+        select(Cashflow.order_id, func.sum(Cashflow.amount).label("direct_cost"))
+        .where(
+            Cashflow.order_id.in_(ids),
+            Cashflow.source_type != CashflowSourceType.ORDER_EVENT.value,
+            Cashflow.direction == Direction.OUT.value,
+            Cashflow.accounting_attribute.in_((AccountingAttribute.SELF_DIRECT_COST.value, AccountingAttribute.TH_DIRECT_COST.value)),
+        )
+        .group_by(Cashflow.order_id).subquery()
+    )
+    rows = (
+        select(Order.id, OrderEvent, costs.c.direct_cost)
+        .select_from(Order)
+        .outerjoin(OrderEvent, and_(OrderEvent.order_id == Order.id, OrderEvent.is_posted.is_(True)))
+        .outerjoin(costs, costs.c.order_id == Order.id)
+        .where(Order.id.in_(ids))
         .order_by(OrderEvent.occurred_on.desc(), OrderEvent.id.desc())
-    ).all():
-        events_by_order.setdefault(event.order_id, []).append(event)
-    unlinked_costs = {
-        order_id: to_money(total or 0)
-        for order_id, total in db.execute(
-            select(Cashflow.order_id, func.coalesce(func.sum(Cashflow.amount), 0))
-            .where(
-                Cashflow.order_id.in_(ids),
-                Cashflow.source_type != CashflowSourceType.ORDER_EVENT.value,
-                Cashflow.direction == Direction.OUT.value,
-                Cashflow.accounting_attribute.in_((AccountingAttribute.SELF_DIRECT_COST.value, AccountingAttribute.TH_DIRECT_COST.value)),
-            )
-            .group_by(Cashflow.order_id)
-        ).all()
-    }
+    )
+    events_by_order: dict[int, list[OrderEvent]] = {}
+    unlinked_costs = {}
+    for order_id, event, cost in db.execute(rows):
+        if event is not None:
+            events_by_order.setdefault(order_id, []).append(event)
+        if cost is not None and order_id not in unlinked_costs:
+            unlinked_costs[order_id] = to_money(cost)
     result = {}
     for order in orders:
         events = events_by_order.get(order.id, [])

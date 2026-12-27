@@ -39,11 +39,19 @@ def resolve_team_id(db: Session, user: CurrentUser, requested: str | None, *, or
     elif len(user.team_ids) == 1:
         key = next(iter(user.team_ids))
     elif user.is_admin or development_alias:
-        key = db.scalar(select(Team.id).where(Team.code == "team_01"))
-        if key is None:
-            if db.scalar(select(Team.id).limit(1)) is None:
-                return None
+        # 同一快照区分空库、缺少主工作室和主工作室停用，绝不回退到其他工作室。
+        primary = Team.code == "team_01"
+        team = db.execute(
+            select(Team.id, Team.is_active, primary.label("is_primary"))
+            .order_by(primary.desc().nulls_last()).limit(1)
+        ).one_or_none()
+        if team is None:
+            return None
+        if not team.is_primary:
             raise PermissionDenied("请明确选择工作室")
+        if not team.is_active and not (organization and user.is_admin):
+            raise PermissionDenied("工作室不存在或已停用")
+        return team.id
     elif user.team_ids:
         raise PermissionDenied("请先选择一个所属工作室")
     elif db.scalar(select(Team.id).limit(1)) is None:

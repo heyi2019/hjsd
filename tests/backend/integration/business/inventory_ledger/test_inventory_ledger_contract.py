@@ -297,8 +297,8 @@ class TestCreateAccountGuards:
         assert result["facet_total"] == 3
         assert result["type_counts"] == {"RECOVERY": 2}
         assert result["total"] == result["stats"]["account_count"]
-        assert len(statements) == 5
-        assert sum(" from option_sets " in f" {' '.join(sql.lower().split())} " for sql in statements) == 1
+        assert len(statements) == 4
+        assert sum(" from option_sets " in f" {' '.join(sql.lower().split())} " for sql in statements) == 2
         assert sum(" from game_type_options " in f" {' '.join(sql.lower().split())} " for sql in statements) == 1
         date_filtered = inventory_ledger(seeded_db, date_from=date.today() + timedelta(days=1))
         assert date_filtered["total"] == 0
@@ -351,6 +351,8 @@ class TestCreateAccountGuards:
 
         assert actual == expected
         assert not any(" from stocks " in sql for sql in statements)
+        assert sum("order_customer_roles" in sql or "order_counterparty_roles" in sql for sql in statements) == 1
+        assert sum("order_events" in sql and "direct_cost" in sql for sql in statements) == 1
 
 
     def test_inventory_ledger_filters_by_inventory_operator(self, seeded_db):

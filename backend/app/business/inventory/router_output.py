@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
-from app.shared.reminder_config import read_inventory_age_limits
+from app.shared.reminder_config import inventory_age_limits, inventory_age_options_query
 from app.shared.orders.amount_scope import restricted_order_ids
 from app.shared.scope import owner_scope_filter, owner_scope_ids
 from app.core.errors import Validation
@@ -82,6 +82,7 @@ def _account_outputs(
     *,
     loaded_orders: list[Order] | None = None,
     page_costs: dict[int, Decimal] | None = None,
+    age_options: list[dict] | None = None,
     include_images: bool = True,
     responsible_names_by_id: dict[int, str] | None = None,
 ) -> list[AccountOut]:
@@ -108,7 +109,9 @@ def _account_outputs(
         item.id: item.display_name or item.username
         for item in db.scalars(select(User).where(User.id.in_(responsible_ids))).all()
     } if responsible_ids else {})
-    age_limits = read_inventory_age_limits(db) if accounts else None
+    if accounts and age_options is None:
+        age_options = db.scalar(inventory_age_options_query())
+    age_limits = inventory_age_limits(age_options)
     restricted = restricted_order_ids(db, list(source_orders.values()), user)
     outputs = [
         _account_output(

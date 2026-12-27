@@ -72,8 +72,11 @@ def _age_limits(levels: dict[str, str]) -> tuple[int, int] | None:
     return (green, yellow) if 0 <= green < yellow <= 36500 else None
 
 
-def read_inventory_age_limits(session: Session) -> tuple[int, int] | None:
-    options = session.scalar(select(OptionSet.options).where(OptionSet.code == REMINDER_CODE))
+def inventory_age_options_query():
+    return select(OptionSet.options).where(OptionSet.code == REMINDER_CODE)
+
+
+def inventory_age_limits(options: list[dict] | None) -> tuple[int, int] | None:
     return _age_limits({item["value"]: item.get("label") for item in options or []
                         if item.get("value") in INVENTORY_AGE_LEVEL_KEYS})
 

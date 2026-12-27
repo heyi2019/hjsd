@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from itertools import chain
 
-from sqlalchemy import select
+from sqlalchemy import literal, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
@@ -52,25 +52,28 @@ _RESPONSIBLE_KEYS = (
 
 def _load_parties(db: Session, order_ids: list[int], batch: ListBatch) -> None:
     """载入客户与合作方参与关系，并确定每单的主体展示与来源字典。"""
-    for order_id, role, name, source, created_by, created_at, participant_id in db.execute(
+    # 客户优先，同类按关系登记顺序展示。两类关联独立查询后合并，避免多对多相乘。
+    customers = (
         select(OrderCustomerRole.order_id, OrderCustomerRole.role, Customer.display_name,
-               Customer.source, Customer.created_by, Customer.created_at, Customer.id)
+               Customer.source, Customer.created_by, Customer.created_at, Customer.id,
+               literal(0).label("kind"), OrderCustomerRole.id.label("link_id"))
         .join(Customer, Customer.id == OrderCustomerRole.customer_id)
         .where(OrderCustomerRole.order_id.in_(order_ids))
-        .order_by(OrderCustomerRole.id)
-    ).all():
-        batch.parties.setdefault(order_id, (name, role, source, created_by, created_at, "customer", participant_id))
-        batch.customers_by_order.setdefault(order_id, []).append({"id": participant_id, "name": name, "role": role})
-    for order_id, role, name, source, created_by, created_at, participant_id in db.execute(
+    )
+    counterparties = (
         select(OrderCounterpartyRole.order_id, OrderCounterpartyRole.role, Counterparty.display_name,
-               Counterparty.source, Counterparty.created_by, Counterparty.created_at, Counterparty.id)
+               Counterparty.source, Counterparty.created_by, Counterparty.created_at, Counterparty.id,
+               literal(1), OrderCounterpartyRole.id)
         .join(Counterparty, Counterparty.id == OrderCounterpartyRole.counterparty_id)
         .where(OrderCounterpartyRole.order_id.in_(order_ids))
-        .order_by(OrderCounterpartyRole.id)
-    ).all():
-        batch.parties.setdefault(order_id, (name, role, source, created_by, created_at, "counterparty", participant_id))
-        batch.counterparties_by_order.setdefault(order_id, []).append({"id": participant_id, "name": name, "role": role})
-        if role == "PEER":
+    )
+    rows = customers.union_all(counterparties).order_by("kind", "link_id")
+    for order_id, role, name, source, created_by, created_at, participant_id, kind, _ in db.execute(rows):
+        party_type = "counterparty" if kind else "customer"
+        relations = batch.counterparties_by_order if kind else batch.customers_by_order
+        batch.parties.setdefault(order_id, (name, role, source, created_by, created_at, party_type, participant_id))
+        relations.setdefault(order_id, []).append({"id": participant_id, "name": name, "role": role})
+        if kind and role == "PEER":
             batch.supplier_names.setdefault(order_id, name)
     batch.source_labels = option_label_maps(db, {"CUSTOMER_SOURCE", "SUPPLIER_SOURCE"}) if batch.parties else {}
 

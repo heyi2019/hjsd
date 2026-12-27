@@ -1,7 +1,8 @@
 // vitest 入口会同时注册 matchers 并扩展 expect 的类型（jest-dom v7 提供 vitest.d.ts）
 import "@testing-library/jest-dom/vitest";
-import { afterEach, vi } from "vitest";
+import { afterAll, afterEach, vi } from "vitest";
 import { act, cleanup } from "@testing-library/react";
+import { installStyleReads } from "@fixtures/shared/ui/computed-style";
 import { resetTestBrowserState } from "@fixtures/shared/browser-state";
 
 // jsdom 不加载浏览器默认表单样式；rc-textarea 计算自动高度时需要可解析的像素值。
@@ -18,21 +19,26 @@ console.error = (...args: unknown[]) => {
   originalConsoleError(...args);
 };
 
+// 两端保留定时器边界，中间四轮让出事件循环处理 MessageChannel，避免逐轮等待定时器。
+async function flushUiTasks() {
+  await new Promise<void>(resolve => setTimeout(resolve, 0));
+  for (let i = 0; i < 4; i++) await new Promise<void>(resolve => setImmediate(resolve));
+  await new Promise<void>(resolve => setTimeout(resolve, 0));
+}
+
 afterEach(async () => {
-  // 静态消息和通知不随测试容器卸载，先关闭以清除自动关闭定时器。
-  await act(async () => {
-    // 静态提示可能仍在异步队列中，先让其挂载再清理。
-    for (let i = 0; i < 6; i++) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    }
-    const hasMessages = Boolean(document.querySelector(".ant-message-notice"));
-    const hasNotifications = Boolean(document.querySelector(".ant-notification-notice"));
-    if (hasMessages || hasNotifications) {
-      const { message, notification } = await import("antd");
+  // 必须先退出 act，让静态提示提交到 DOM，再检查并关闭。直接移除 portal
+  // 会留下 rc-notification 自动关闭计时器，文件结束后仍可能触发更新。
+  await act(async () => { await new Promise<void>(resolve => setTimeout(resolve, 0)); });
+  const hasMessages = document.querySelector(".ant-message");
+  const hasNotifications = document.querySelector(".ant-notification");
+  if (hasMessages || hasNotifications) {
+    const { message, notification } = await import("antd");
+    await act(async () => {
       if (hasMessages) message.destroy();
       if (hasNotifications) notification.destroy();
-    }
-  });
+    });
+  }
   // 先卸载组件，避免卸载过程中的异步清理读到已重置的 API mock。
   cleanup();
   // 清空所有 mock 的调用记录与一次性返回值队列（mockResolvedValueOnce 等），
@@ -68,9 +74,7 @@ afterEach(async () => {
   // 在 jsdom 存活期内 flush 的机会：单 tick 在高负载下挡不住（第四轮 CI 仍是别的文件偶发），
   // 多轮 tick 把绝大多数残留 commit 挡在拆除之前。
   await act(async () => {
-    for (let i = 0; i < 6; i++) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    }
+    await flushUiTasks();
   });
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
 });
@@ -84,13 +88,15 @@ afterEach(async () => {
 // 由 Vitest 自行处理，挂它反而干扰。
 const TEARDOWN_ARTIFACT = /window is not defined|document is not defined/i;
 if (process.env.VITEST) {
-  process.on("uncaughtException", (err) => {
+  const reportUncaught = (err: unknown) => {
     const msg = err instanceof Error ? err.message : String(err);
     if (TEARDOWN_ARTIFACT.test(msg)) return; // 吞掉 jsdom 拆除期残留
     // 真实异常：仅记录，不 re-throw（re-throw 会冲垮 worker、级联误伤后续用例）。
     // eslint-disable-next-line no-console
     console.error("[uncaughtException]", msg);
-  });
+  };
+  process.on("uncaughtException", reportUncaught);
+  afterAll(() => { process.off("uncaughtException", reportUncaught); });
 }
 
 // jsdom polyfills for APIs antd v5 touches during render/unmount.
@@ -126,20 +132,7 @@ class ResizeObserverStub {
 }
 global.ResizeObserver = global.ResizeObserver || ResizeObserverStub;
 
-// getComputedStyle pseudo-element handling (some antd measurement code paths)
-if (typeof window.getComputedStyle === "function") {
-  const original = window.getComputedStyle.bind(window);
-  // 固定长度签名：变长 `...args: any[]` 在 tsconfig types 缺失时会触发 TS2556。
-  window.getComputedStyle = ((elt: Element, _pseudoElt?: string | null) => {
-    // jsdom 26 intentionally throws for pseudo-elements; antd only needs the
-    // computed style object for measurements in these tests.
-    const style = original(elt);
-    if (style && typeof (style as any).getPropertyValue !== "function") {
-      (style as any).getPropertyValue = () => "";
-    }
-    return style;
-  }) as typeof window.getComputedStyle;
-}
+installStyleReads();
 
 // 测试性能优化（2026-10-19）：禁用 @ant-design/cssinjs 的样式注入与哈希计算。
 // 背景：antd v5 每次 renderLight 都会把整页样式以 <style> 注入 jsdom head，

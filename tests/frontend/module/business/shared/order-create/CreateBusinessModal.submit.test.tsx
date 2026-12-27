@@ -193,7 +193,7 @@ it("回收建单新建客户时提交客户来源", async () => {
   await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
   await pickMainPool();
   await ui.click(screen.getByRole("button", { name: /创建订单/ }));
-  expect(await screen.findByText("请选择客户来源")).toBeInTheDocument();
+  expect(await screen.findByText("请选择客户来源", { selector: ".ant-form-item-explain-error" })).toBeVisible();
   expect(ordersApi.create).not.toHaveBeenCalled();
   await ui.click(screen.getByLabelText("客户来源"));
   await ui.click(await screen.findByRole("option", { name: "微博" }));
@@ -360,7 +360,7 @@ it("FE-023：未售出的相同游戏账号由后端拒绝并保留表单", asyn
     await ui.type(amounts[0], "1000");
     await pickMainPool();
     await ui.click(screen.getByRole("button", { name: /创建订单/ }));
-    await waitFor(() => expect(screen.getByText(/请先售出后再建单/)).toBeInTheDocument());
+    expect(await screen.findByText(/请先售出后再建单/, { selector: ".ant-alert-message" })).toBeVisible();
     expect(screen.getByLabelText("游戏账号")).toHaveValue("pickup-account");
     // 未售出属硬阻止：只出错误提示，不应弹复购确认框（ConfirmDialog）。
     expect(screen.queryByText("检测到重复游戏账号")).not.toBeInTheDocument();

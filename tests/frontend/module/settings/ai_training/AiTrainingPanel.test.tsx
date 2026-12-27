@@ -130,7 +130,9 @@ it("专项 JSONL 导出使用游戏名，导回需本人确认，重复项显示
   expect(row.game).toBe("王者荣耀");
   expect(row.id).toBeUndefined();
   fireEvent.change(screen.getByLabelText("找号样本文件"), { target: { files: [{ name: "样本.jsonl", text: async () => text }] } });
+  // 解析完成时草稿已显示，异步操作仍可能处于 pending，等按钮可用后再确认。
   const confirm = await screen.findByRole("button", { name: "确认导入" });
+  await waitFor(() => expect(confirm).toBeEnabled());
   expect(post).not.toHaveBeenCalled();
   fireEvent.click(confirm);
   expect(await screen.findByText("新增 0 条，跳过 1 条")).toBeVisible();

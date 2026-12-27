@@ -23,6 +23,32 @@ describe("测试夹具隔离", () => {
     expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 
+  it("同步样式读取只在 DOM 未变时复用，样式、焦点及微任务切换后重新读取", async () => {
+    const parent = document.createElement("div");
+    const input = document.createElement("input");
+    parent.append(input);
+    document.body.append(parent);
+    const read = () => window.getComputedStyle(input);
+    const initial = read();
+    expect(read()).toBe(initial);
+    parent.style.visibility = "hidden";
+    expect(read().visibility).toBe("hidden");
+    parent.style.visibility = "visible";
+    expect(read().visibility).toBe("visible");
+    input.style.display = "none";
+    expect(read().display).toBe("none");
+    input.style.display = "block";
+    const shown = read();
+    expect(shown.display).toBe("block");
+    input.focus();
+    expect(read()).not.toBe(shown);
+    const focused = read();
+    await Promise.resolve();
+    expect(read()).not.toBe(focused);
+    input.remove();
+    expect(read()).not.toBe(read());
+  });
+
   it("表单字段种子重复读取时保持稳定且编号唯一", () => {
     const first = allFormFields();
     const second = allFormFields();

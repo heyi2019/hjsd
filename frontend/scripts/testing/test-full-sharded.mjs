@@ -1,4 +1,5 @@
 /** 分层全量回归脚本：轻量层并行，重型层依次执行，平衡速度与资源占用。 */
+import * as nodeModule from "node:module";
 import { createHash } from "node:crypto";
 import { stripVTControlCharacters } from "node:util";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -9,6 +10,8 @@ import { fastTests, quickTests, matchesAny } from "./test-layers.mjs";
 import { runParallelJobs, watchTestProgress } from "./test-full-sharded-scheduling.mjs";
 
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+// 让分层子进程共享 Node 编译产物，不共享模块实例或测试结果。旧版 Node 沿用默认行为。
+const compileCache = nodeModule.enableCompileCache?.().directory;
 const activeChildren = new Set();
 const stopTimers = new Map();
 let interruptedBy = "";
@@ -146,7 +149,7 @@ const run = (name, args, timeoutMs = 0, { buffered = false } = {}) => new Promis
   }
   const child = spawn(npm, args, {
     stdio: ["ignore", "pipe", buffered ? "pipe" : "inherit"],
-    env: process.env,
+    env: compileCache ? { ...process.env, NODE_COMPILE_CACHE: compileCache } : process.env,
     detached: process.platform !== "win32",
   });
   activeChildren.add(child);

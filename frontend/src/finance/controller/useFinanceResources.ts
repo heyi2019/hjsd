@@ -5,7 +5,7 @@ import { useDepositResources } from "../deposits/useDepositResources";
 import { usePoolResources } from "../overview/usePoolResources";
 import { useReconciliationResources } from "../reconciliation/useReconciliationResources";
 import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
-import type { OverviewDetail } from "../cashflow/useCashflowResources";
+import type { OverviewDetail, PendingCashflows } from "../cashflow/useCashflowResources";
 import type { PeriodState } from "../../shared/state/businessPeriod";
 
 /** 账户和员工跟随资金中心的激活周期，明细筛选切换不应重载这些资料。 */
@@ -21,7 +21,9 @@ export function useFinanceBaseResources(active: boolean, can: (code: string) => 
   const { employees: allEmployees, activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions(active && needEmployees);
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   useReloadOnActive(active, poolResources.loadPools);
+  const pendingCashflows: PendingCashflows = useRef(null);
   return {
+    pendingCashflows,
     funds: poolResources,
     staff: { employees, allEmployees, employeesReady, employeeError, reloadEmployees },
   };
@@ -29,14 +31,14 @@ export function useFinanceBaseResources(active: boolean, can: (code: string) => 
 
 export function useFinanceResources(
   active: boolean, periodState: PeriodState, activeTab: string, loadPools: () => Promise<void>,
-  initialCashflowKeyword?: string, detail?: OverviewDetail,
+  initialCashflowKeyword?: string, detail?: OverviewDetail, pending?: PendingCashflows,
 ) {
   const depositsActive = active && activeTab === "deposits";
   const reconciliationsActive = active && activeTab === "reconciliations";
   const depositResources = useDepositResources(depositsActive, detail?.kind === "deposits", detail?.kind === "deposits" ? detail.pool : undefined);
   const reconciliationResources = useReconciliationResources(reconciliationsActive, detail?.kind === "pending" ? detail.asOf : undefined);
   const cashflowEnabled = active && activeTab === "cashflows" && periodState.ready;
-  const cashflow = useCashflowResources(cashflowEnabled, periodState, initialCashflowKeyword, detail);
+  const cashflow = useCashflowResources(cashflowEnabled, periodState, initialCashflowKeyword, detail, pending);
 
   // 写入期间可能切页签或更换筛选条件。完成时只刷新当前已提交渲染中的列表。
   const reloaders = useRef<Array<() => Promise<void>>>([]);

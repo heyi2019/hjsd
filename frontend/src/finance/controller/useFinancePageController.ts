@@ -7,12 +7,12 @@ import type { PeriodState } from "../../shared/state/businessPeriod";
 /** 资金中心逻辑层总入口：组合查询与写入领域。 */
 export function useFinancePageController(
   active: boolean, periodState: PeriodState, activeTab: string,
-  { funds, staff }: ReturnType<typeof useFinanceBaseResources>,
+  { funds, staff, pendingCashflows }: ReturnType<typeof useFinanceBaseResources>,
   initialCashflowKeyword?: string, detail?: OverviewDetail,
 ) {
   const write = useAsyncAction();
   const { deposit, reconciliation, cashflow, load } = useFinanceResources(
-    active, periodState, activeTab, funds.loadPools, initialCashflowKeyword, detail,
+    active, periodState, activeTab, funds.loadPools, initialCashflowKeyword, detail, pendingCashflows,
   );
   const actions = useFinanceFormActions({ load, reconciliations: reconciliation.reconciliations, write });
   const { loadPools: reloadFunds, ...overview } = funds;

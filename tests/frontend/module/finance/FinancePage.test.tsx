@@ -69,10 +69,19 @@ describe("FinancePage：资金总览", () => {
     if (platform === "H5") mobileOverview();
     const view = renderLight(<FinancePage />, { user: "admin" });
     const account = () => screen.findByRole("button", { name: "查看经营主池账户明细" });
-    await ui.click(await account());
+    const trigger = await account();
+    const list = vi.mocked(cashflowsApi.list).getMockImplementation()!;
+    let startedOnOverview = false;
+    vi.mocked(cashflowsApi.list).mockImplementationOnce(params => {
+      startedOnOverview = trigger.isConnected;
+      return list(params);
+    });
+    await ui.click(trigger);
     await waitFor(() => expect(cashflowsApi.list).toHaveBeenCalledWith(
       expect.objectContaining({ pool_id: 1, balance_flows: true, offset: 0 }),
     ));
+    expect(startedOnOverview).toBe(true);
+    expect(cashflowsApi.list).toHaveBeenCalledTimes(1);
     await ui.click(screen.getByRole("button", { name: "返回总览" }));
     await account();
     expect(poolsApi.overview).toHaveBeenCalledTimes(1);

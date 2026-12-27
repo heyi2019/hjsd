@@ -2,7 +2,7 @@ import { useListDefaults } from "@/shared/lib/listColumns";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { assertPageResponse } from "@/shared/lib/pageResponse";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { cashflowsApi } from "../../shared/api/cashflows.api";
 import type { Cashflow } from "../../shared/api/types/finance";
@@ -23,8 +23,26 @@ const FLOW_DIRECTION_OPTIONS = [
 
 export type OverviewDetail = { kind: "account"; pool: number; asOf: string } | { kind: "outflow" | "inflow"; start: string; asOf: string } | { kind: "deposits"; pool?: number; asOf: string } | { kind: "pending"; asOf: string };
 
+export type CashflowDrilldown = Extract<OverviewDetail, { kind: "account" | "inflow" | "outflow" }>;
+export type PendingCashflows = MutableRefObject<{
+  key: string;
+  currentSession: () => boolean;
+  response: ReturnType<typeof cashflowsApi.list>;
+} | null>;
+
+function detailFilters(detail?: OverviewDetail) {
+  return {
+    occurred_from: detail && "start" in detail ? detail.start : undefined,
+    occurred_to: detail?.asOf,
+    pool_id: detail?.kind === "account" ? detail.pool : undefined,
+    balance_flows: detail ? true : undefined,
+    exclude_transfers: (detail && "start" in detail) || undefined,
+    direction: detail?.kind === "inflow" ? "IN" : detail?.kind === "outflow" ? "OUT" : undefined,
+  };
+}
+
 /** 资金流水查询域：筛选、服务端汇总、导出和列表状态集中在这里。 */
-export function useCashflowResources(active: boolean, periodState: PeriodState, initialKeyword?: string, detail?: OverviewDetail) {
+export function useCashflowResources(active: boolean, periodState: PeriodState, initialKeyword?: string, detail?: OverviewDetail, pending?: PendingCashflows) {
   const { sortDesc: cashflowSortDesc, setSortDesc: setCashflowSortDesc, pageSize: defaultPageSize } = useListDefaults("CASHFLOW");
   const [cashflows, setCashflows] = useState<Cashflow[]>([]);
   const [cashflowTotal, setCashflowTotal] = useState(0);
@@ -32,7 +50,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     income: string; expense: string; incomeCount?: number; expenseCount?: number;
   }>({ income: "0.00", expense: "0.00" });
   const [cashflowsReady, setCashflowsReady] = useState(false);
-  const [cashflowLoading, setCashflowLoading] = useState(false);
+  const [cashflowLoading, setCashflowLoading] = useState(active);
   const [cashflowError, setCashflowError] = useState<{ message: string; code?: string } | null>(null);
   const [cashflowKeyword, setCashflowKeyword] = useState(initialKeyword ?? "");
   const [searchRevision, setSearchRevision] = useState(0);
@@ -77,13 +95,22 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   }, [initialKeyword, appliedKeyword, setPaging]);
   const pagingRef = useRef({ filterKey, page: cashflowPage, pageSize: cashflowPageSize });
   pagingRef.current = { filterKey, page: cashflowPage, pageSize: cashflowPageSize };
+  // 点击即发起首屏查询，跨明细重挂只交接一次。错误仍由列表统一处理。
+  function prepareCashflows(target: CashflowDrilldown) {
+    if (!pending || !periodState.ready) return;
+    const params = { ...detailFilters(target), sort_desc: cashflowSortDesc, limit: defaultPageSize, offset: 0 };
+    const currentSession = captureApiSession();
+    const response = cashflowsApi.list(params);
+    void response.catch(() => undefined);
+    pending.current = { key: JSON.stringify(params), currentSession, response };
+  }
+  const scope = detailFilters(detail);
   const filters = {
+    ...scope,
     occurred_from: cashflowFrom || undefined,
     occurred_to: cashflowTo || undefined,
-    pool_id: detail?.kind === "account" ? detail.pool : cashflowPoolId,
-    balance_flows: detail ? true : undefined,
-    exclude_transfers: (detail && "start" in detail) || undefined,
-    direction: detail?.kind === "inflow" ? "IN" : detail?.kind === "outflow" ? "OUT" : cashflowDirection || undefined,
+    pool_id: scope.pool_id ?? cashflowPoolId,
+    direction: scope.direction ?? (cashflowDirection || undefined),
     ledger_type: cashflowLedgerType || undefined,
     accounting_attribute: cashflowAttribute || undefined,
     category: cashflowCategory.trim() || undefined,
@@ -103,11 +130,15 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     const listRequestId = cashflowListRequestRef.start();
     const requestedPage = pagingRef.current;
     try {
-      const result = await cashflowsApi.list({
+      const params = {
         ...filtersRef.current,
         limit: requestedPage.pageSize,
         offset: (requestedPage.page - 1) * requestedPage.pageSize,
-      });
+      };
+      const first = pending?.current;
+      if (pending) pending.current = null;
+      const result = await (first?.currentSession() && first.key === JSON.stringify(params)
+        ? first.response : cashflowsApi.list(params));
       if (!mounted.current || !cashflowListRequestRef.isCurrent(listRequestId)) return;
       assertPageResponse(result, "资金流水数据不完整，请重新加载");
       if (!isDecimalString(result.total_in) || !isDecimalString(result.total_out)) {
@@ -135,7 +166,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     } finally {
       if (mounted.current && cashflowListRequestRef.isCurrent(listRequestId)) setCashflowLoading(false);
     }
-  }, [mounted]);
+  }, [mounted, pending]);
 
   const lastFilterRef = useRef<{ base: string; keyword: string; revision: number } | null>(null);
   useEffect(() => {
@@ -196,6 +227,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   };
 
   return {
+    prepareCashflows,
     cashflowPeriodState,
     cashflowSortDesc, setCashflowSortDesc,
     cashflows,

@@ -2,7 +2,7 @@ import { readH5Parent } from "@h5/shared/ui/h5NavigationState";
 import { FinanceRecordScope } from "./shared/financeRecordScope";
 import { useInRouterContext, useLocation, useNavigate } from "react-router-dom";
 import { readCashflowDetail, writeCashflowDetail } from "./overview/overviewDetailRoute";
-import type { OverviewDetail } from "./cashflow/useCashflowResources";
+import type { CashflowDrilldown, OverviewDetail } from "./cashflow/useCashflowResources";
 import { preloadLabel } from "@/shared/ui/preloadLabel";
 /** 资金中心：总览 / 资金明细 / 工作室运营 / 工资发放 / 押金 / 对账。
  *  逻辑层见 useFinancePageController；视图和弹窗按所属功能分目录。 */
@@ -101,6 +101,10 @@ function FinanceNavigation(props: FinancePageProps & {
   const activeTab = allowed.includes(requestedTab) ? requestedTab : allowed[0] ?? "";
   const active = (props.active ?? true) && Boolean(activeTab);
   const resources = useFinanceBaseResources(active, can);
+  useEffect(() => {
+    // 子列表未接收的请求（例如权限变化）不得留给下一次导航。
+    resources.pendingCashflows.current = null;
+  });
   return <FinanceContent key={current ? JSON.stringify(current) : "tabs"}
     active={active} activeTab={activeTab} requestedTab={requestedTab} allowed={allowed}
     resources={resources} initialCashflowKeyword={props.initialCashflowKeyword} detail={current} navigate={navigate} />;
@@ -115,6 +119,10 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
   const { can } = useSession();
   const periodState = useBusinessPeriod();
   const { funds, cashflow, studio, deposit, reconciliation, transfer } = useFinancePageController(active, periodState, activeTab, resources, detail ? undefined : initialCashflowKeyword, detail);
+  function openCashflows(target: CashflowDrilldown) {
+    if (active) cashflow.prepareCashflows(target);
+    navigate("cashflows", target);
+  }
   const period = (funds.overview ?? (activeTab === "overview" ? funds.refreshingOverview : null))?.period;
   const account = detail?.kind === "account" && detail.asOf === period?.as_of ? funds.balances[detail.pool] : undefined;
   const detailTitle = detail?.kind === "account" ? "账户明细" : detail?.kind === "outflow" ? "本期流出流水" : detail?.kind === "inflow" ? "本期流入流水" : undefined;
@@ -147,10 +155,10 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
             }}>
             <OverviewTab ctrl={funds}
               onDeposit={period && allowed.includes("deposits") && can("deposit.read") && can("deposit.read.studio") ? pool => navigate("deposits", { kind: "deposits", pool, asOf: period.as_of }) : undefined}
-              onAccount={period && allowed.includes("cashflows") ? (pool, day) => navigate("cashflows", { kind: "account", pool, asOf: day ?? period.as_of }) : undefined}
-              onDay={allowed.includes("cashflows") ? (day, kind) => navigate("cashflows", { kind, start: day, asOf: day }) : undefined}
-              onInflow={period && allowed.includes("cashflows") ? () => navigate("cashflows", { kind: "inflow", start: period.start, asOf: period.as_of }) : undefined}
-              onOutflow={period && allowed.includes("cashflows") ? () => navigate("cashflows", { kind: "outflow", start: period.start, asOf: period.as_of }) : undefined}
+              onAccount={period && allowed.includes("cashflows") ? (pool, day) => openCashflows({ kind: "account", pool, asOf: day ?? period.as_of }) : undefined}
+              onDay={allowed.includes("cashflows") ? (day, kind) => openCashflows({ kind, start: day, asOf: day }) : undefined}
+              onInflow={period && allowed.includes("cashflows") ? () => openCashflows({ kind: "inflow", start: period.start, asOf: period.as_of }) : undefined}
+              onOutflow={period && allowed.includes("cashflows") ? () => openCashflows({ kind: "outflow", start: period.start, asOf: period.as_of }) : undefined}
               onPending={period && allowed.includes("reconciliations") ? () => navigate("reconciliations", { kind: "pending", asOf: period.as_of }) : undefined} />
             </div>,
           },
@@ -167,12 +175,14 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
           { key: "reconciliations", label: "对账", children: <ReconciliationTab pendingOnly={detail?.kind === "pending"} ctrl={reconciliation} active={active && activeTab === "reconciliations" && !funds.fundsLoading} /> },
         ].filter(item => allowed.includes(item.key))}
       />
-      <DepositModal ctrl={deposit} />
-      <TransferModal ctrl={transfer} />
-      <ReconciliationModal ctrl={reconciliation} />
-      <ResolveReconciliationModal ctrl={reconciliation} />
-      <ReleaseModal ctrl={deposit} />
-      <LossModal ctrl={deposit} />
+      {(activeTab !== "cashflows" || !detailTitle) && <>
+        <DepositModal ctrl={deposit} />
+        <TransferModal ctrl={transfer} />
+        <ReconciliationModal ctrl={reconciliation} />
+        <ResolveReconciliationModal ctrl={reconciliation} />
+        <ReleaseModal ctrl={deposit} />
+        <LossModal ctrl={deposit} />
+      </>}
     </section>
     </DataTableLoadingProvider>
   );

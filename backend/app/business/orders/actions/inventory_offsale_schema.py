@@ -13,12 +13,12 @@ class InventoryOffsaleIn(PaymentProofInput):
     reason: str = Field(min_length=1, max_length=500)
     occurred_on: date
     unlisted_at: datetime
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    operator_user_ids: list[DatabaseId] | None = Field(default=None, min_length=1, max_length=30)
     form_extra: dict[str, object] | None = None
     amount: Decimal | None = Field(default=None, ge=0)
     pool_id: DatabaseId | None = None
     portion: str = "PRINCIPAL"
-    offset_event_id: int | None = Field(default=None, gt=0)
+    offset_event_id: DatabaseId | None = None
 
 class InventoryOffsaleOut(BaseModel):
     ok: bool

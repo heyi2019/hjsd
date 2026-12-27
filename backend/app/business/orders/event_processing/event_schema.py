@@ -11,7 +11,7 @@ class EventCreate(PaymentProofInput):
     model_config = ConfigDict(extra="forbid")
 
     event_type: str
-    finalize_sale_cancel: bool = False
+    finalize_sale_cancel: bool = Field(default=False, strict=True)
     sale_mode: str | None = Field(
         default=None, description="SELL 的售出方式：FULL / INSTALLMENT"
     )
@@ -23,9 +23,9 @@ class EventCreate(PaymentProofInput):
     pool_id: DatabaseId | None = Field(default=None, description="买入和全款售出须指定资金账户，退款默认原交易账户，可指定实际账户")
     portion: str = "PRINCIPAL"
     delivery_direction: str | None = None
-    offset_event_id: int | None = None
+    offset_event_id: DatabaseId | None = None
     reason: str | None = None
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    operator_user_ids: list[DatabaseId] | None = Field(default=None, min_length=1, max_length=30)
     note: str | None = None
     bound_phone: str | None = Field(default=None, max_length=64)
     bound_phone_owner: str | None = Field(default=None, max_length=128)

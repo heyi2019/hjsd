@@ -761,3 +761,72 @@ def test_dg_offsale_rejects_refund_fields(seeded_db, submit):
         assert _state(seeded_db, order) == before
     assert submit(path, **payload).status_code == 200
     assert _state(seeded_db, order)[-1] == []
+
+
+@pytest.mark.parametrize("mode,field", [
+    ("full", "operator_user_ids"), ("full", "pool_id"),
+    ("installment", "operator_user_ids"), ("installment", "order_id"), ("installment", "pool_id"),
+])
+def test_sale_rejects_invalid_reference(seeded_db, submit, mode, field):
+    """全款和分期售出拒绝非法关联编号，不改变库存、合约或收款流水。"""
+    order, _ = _stock(seeded_db)
+    if mode == "full":
+        path = f"orders/{order.id}/stock-sale"
+        payload = dict(amount="150", pool_id=1, occurred_on="2026-11-02")
+    else:
+        path = "installments/stock-sale"
+        payload = dict(order_id=order.id, principal="150", down_payment="50", periods=1,
+                       per_period="100", first_due_on="2026-12-04", paid_on="2026-11-02", pool_id=1)
+    payload["operator_user_ids"] = [1]
+    before = _state(seeded_db, order)
+    for invalid in (True, "1", 1.0, 2147483648):
+        value = [invalid] if field == "operator_user_ids" else invalid
+        rejected = submit(path, **{**payload, field: value})
+        assert rejected.status_code == 422, rejected.text
+    assert _state(seeded_db, order) == before
+    assert seeded_db.scalar(select(Installment.id)) is None
+    saved = submit(path, **payload)
+    assert saved.status_code == 201, saved.text
+
+
+@pytest.mark.parametrize("mode,field", [
+    ("installment", "refund_pool_id"), ("installment", "operator_user_ids"),
+    ("offsale", "offset_event_id"), ("offsale", "operator_user_ids"),
+    ("event", "offset_event_id"), ("event", "operator_user_ids"),
+])
+def test_refund_rejects_invalid_reference(seeded_db, submit, mode, field):
+    """分期取消、取消入库和订单退款不得误认退款账户、原事件或操作人。"""
+    order, buy = _stock(seeded_db)
+    if mode == "installment":
+        contract = _installment(seeded_db, submit, order)
+        path = f"installments/{contract.id}/cancel"
+        payload = dict(cancelled_on="2026-11-03", refund_amount="50", refund_pool_id=1, reason="终止分期")
+    else:
+        path = f"orders/{order.id}/" + ("inventory-offsale" if mode == "offsale" else "events")
+        payload = dict(occurred_on="2026-11-03", amount="50", pool_id=1, offset_event_id=buy.id, reason="买入退款")
+        if mode == "offsale":
+            payload["unlisted_at"] = "2026-11-03T12:00"
+        else:
+            payload["event_type"] = "CANCEL"
+    payload["operator_user_ids"] = [1]
+    before = _state(seeded_db, order)
+    for invalid in (True, "1", 1.0, 2147483648):
+        value = [invalid] if field == "operator_user_ids" else invalid
+        rejected = submit(path, **{**payload, field: value})
+        assert rejected.status_code == 422, rejected.text
+    assert _state(seeded_db, order) == before
+    saved = submit(path, **payload)
+    assert saved.status_code == (201 if mode == "event" else 200), saved.text
+
+
+def test_refund_requires_boolean_return_confirmation(seeded_db, submit):
+    """部分退款不能把字符串或数字当作确认回库。"""
+    order, _ = _stock(seeded_db)
+    sale = _sell(seeded_db, order)
+    before = _state(seeded_db, order)
+    for invalid in ("yes", "true", 1):
+        rejected = _refund(submit, sale, 50, finalize=invalid)
+        assert rejected.status_code == 422, rejected.text
+    assert _state(seeded_db, order) == before
+    assert _refund(submit, sale, 50, finalize=True).status_code == 201
+    assert _state(seeded_db, order)[2] == "IN_STOCK"

@@ -40,7 +40,7 @@ class SaleInstallmentPlanOut(BaseModel):
 
 
 class InstallmentCreate(RequestModel):
-    order_id: int
+    order_id: DatabaseId
     contract_type: str = Field(
         description="新分期请通过分期售出入口办理；PICKUP_SALE 和 CONSIGNMENT_SALE 仅供历史读取"
     )
@@ -55,7 +55,7 @@ class InstallmentCreate(RequestModel):
     first_due_on: date
     note: str | None = None
     schedule: list[ScheduleCreate] | None = Field(default=None, max_length=MAX_INSTALLMENT_PERIODS)
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    operator_user_ids: list[DatabaseId] | None = Field(default=None, min_length=1, max_length=30)
 
 
 class StockSaleIn(InstallmentCreate, SaleProofInput):

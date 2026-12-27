@@ -90,7 +90,7 @@ function FollowupHistory({ contract, scope, expanded }: { contract: Installment;
     {error && <PermissionButton permission="installment.read" onClick={reload}>重新加载跟进记录</PermissionButton>}
     {loading && "正在加载跟进记录…"}
     {loaded && writable && !editor && <PermissionButton permission="installment.pay" disabled={!ready} onClick={() => setEditor({ source: null, previousId })}>登记跟进</PermissionButton>}
-    {loaded && writable && editor && <FieldConfigScope scope="INSTFOLLOW" active><Form form={form} layout="vertical" disabled={action.pending} preserve={false}
+    {loaded && writable && editor && <FieldConfigScope scope="INSTFOLLOW" active><Form form={form} layout="vertical" disabled={action.pending} preserve={false} clearOnDestroy
       initialValues={source ? { result: "承诺还款", promised_amount: source.fulfillment?.remaining } : {}}
       className="contract-followups__form" onValuesChange={draft.reset} onFinish={save}>
       {source && <div className="contract-followups__note" ref={revealReschedule}>

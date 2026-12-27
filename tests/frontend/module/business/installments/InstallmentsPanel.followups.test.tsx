@@ -127,6 +127,39 @@ describe("分期合约催收跟进", () => {
     expect(add).not.toHaveBeenCalled();
   });
 
+  it("手机切换失约记录按当前金额重新约期，保存后普通跟进不继承旧承诺", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: query.includes("max-width: 640px") }));
+    const overdue = (id: number, remaining: string): CollectionFollowup => ({
+      ...first, id, result: "承诺还款", promised_on: "2026-10-02", promised_amount: remaining,
+      fulfillment: { status: "已失约", remaining, paid: "0.00", late: false },
+    });
+    const rows = [overdue(102, "80.00"), overdue(101, "30.00")];
+    const saved: CollectionFollowup = { ...first, id: 103, result: "承诺还款", rescheduled_from: 101,
+      promised_amount: "30.00", promised_on: "2099-01-01", note: "第二笔约期" };
+    history.mockResolvedValueOnce(rows).mockResolvedValueOnce([saved, rows[0]]);
+    add.mockResolvedValueOnce(saved);
+    renderLight(<ContractFollowups contract={contract} />, { user: "admin" });
+    await ui.click(screen.getByText("催收跟进"));
+    await ui.click((await screen.findAllByRole("button", { name: "重新约期" }))[0]);
+    await ui.type(screen.getByLabelText("沟通备注"), "第一笔约期");
+    await ui.click(screen.getByRole("button", { name: "取消" }));
+    await ui.click(screen.getAllByRole("button", { name: "重新约期" })[1]);
+    expect(screen.getByLabelText("承诺金额")).toHaveValue("30.00");
+    expect(screen.getByLabelText("沟通备注")).toHaveValue("");
+    await ui.type(screen.getByLabelText("新承诺日期"), "2099-01-01{Enter}");
+    await ui.type(screen.getByLabelText("沟通备注"), "第二笔约期");
+    await ui.click(screen.getByRole("button", { name: "确认重新约期" }));
+    expect(await screen.findByText("第二笔约期", { selector: "div.contract-followups__note" })).toBeVisible();
+    expect(add).toHaveBeenCalledWith(contract.id, expect.objectContaining({
+      rescheduled_from: 101, previous_id: 102, promised_amount: "30.00", promised_on: "2099-01-01", note: "第二笔约期",
+    }), expect.any(String));
+    await ui.click(screen.getByRole("button", { name: "登记跟进" }));
+    expect(screen.getByLabelText("沟通备注")).toHaveValue("");
+    expect(screen.queryByLabelText("承诺金额")).toBeNull();
+    expect(screen.queryByLabelText("承诺还款日期")).toBeNull();
+  });
+
   it("重新展开时跟进金额变化需先核对，原承诺已处理时禁止再次约期", async () => {
     const source: CollectionFollowup = {
       ...first, result: "承诺还款", promised_on: "2026-10-02", promised_amount: "80.00",
@@ -139,6 +172,15 @@ describe("分期合约催收跟进", () => {
     const toggle = screen.getByText("催收跟进");
     await ui.click(toggle);
     await ui.click(await screen.findByRole("button", { name: "重新约期" }));
+    await ui.type(screen.getByLabelText("沟通备注"), "客户约期");
+    await ui.click(screen.getByRole("button", { name: "取消" }));
+    await ui.click(screen.getByRole("button", { name: "登记跟进" }));
+    expect(screen.getByLabelText("沟通备注")).toHaveValue("");
+    expect(screen.queryByLabelText("承诺金额")).toBeNull();
+    expect(screen.queryByLabelText("承诺还款日期")).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "取消" }));
+    await ui.click(screen.getByRole("button", { name: "重新约期" }));
+    expect(screen.getByLabelText("承诺金额")).toHaveValue("80.00");
     await ui.type(screen.getByLabelText("沟通备注"), "客户约期");
     const save = screen.getByRole("button", { name: "确认重新约期" });
     await ui.click(toggle);

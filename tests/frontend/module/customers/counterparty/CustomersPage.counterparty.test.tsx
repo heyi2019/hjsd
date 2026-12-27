@@ -41,7 +41,10 @@ describe("CustomersPage：客户档案", () => {
         { ...order, order_id: 3, order_no: "HS0003", status: "COMPLETED", profit_recognized: true, profit: null },
       ],
     });
-    renderLight(<CustomersPage focusCounterpartyId={11} />, { user: "admin" });
+    await act(async () => {
+      renderLight(<CustomersPage focusCounterpartyId={11} />, { user: "admin" });
+    });
+    await waitFor(() => expect(counterpartiesApi.get).toHaveBeenCalledWith(11));
     const drawer = within(await screen.findByRole("dialog"));
     await drawer.findByText("HS0001");
     const row = (number: string) => within(drawer.getByText(number).closest("tr")!);

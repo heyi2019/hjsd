@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
+import { optionSet } from "@fixtures/shared/api/api-responses";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { BusinessPeriodSettingsPanel } from "@/settings/config_center/business_rules/business_period/BusinessPeriodSettingsPanel";
@@ -83,15 +84,25 @@ describe("BusinessPeriodSettingsPanel", () => {
     await waitFor(() => expect(input).toBeEnabled());
   });
   it("周期配置格式异常时禁止保存并可重新加载", async () => {
-    vi.mocked(optionSetsApi.get).mockResolvedValueOnce({ options: [{ value: "start_day", label: "1e1" }] } as never)
-      .mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
+    const valid = optionSet({ options: [{ value: "start_day", label: "16" }] });
+    let finishReload!: (value: typeof valid) => void;
+    const reload = new Promise<typeof valid>(resolve => { finishReload = resolve; });
+    vi.mocked(optionSetsApi.get)
+      .mockResolvedValueOnce(optionSet({ options: [{ value: "start_day", label: "1e1" }] }))
+      .mockReturnValueOnce(reload);
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
     vi.mocked(orderFormFieldsApi.listSectionLabels).mockResolvedValue({});
     renderLight(<BusinessPeriodSettingsPanel />, { user: "admin" });
     expect(await screen.findByText("当期起始日配置无效")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "编辑" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: /重新加载/ }));
-    await waitFor(() => expect(screen.getByRole("spinbutton", { name: /每月起始日/ })).toHaveValue("16"));
+    expect(screen.getByRole("button", { name: "编辑" })).toBeDisabled();
+    await act(async () => {
+      finishReload(valid);
+      await reload;
+    });
+    expect(screen.queryByText("当期起始日配置无效")).not.toBeInTheDocument();
+    expect(screen.getByRole("spinbutton", { name: /每月起始日/ })).toHaveValue("16");
     expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled();
   });
   it("保存当期设置时显示进度并阻止重复提交", async () => {

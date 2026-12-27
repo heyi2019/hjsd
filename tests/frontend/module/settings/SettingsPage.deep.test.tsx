@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -145,6 +145,8 @@ describe("SettingsPage.deep", () => {
     expect(screen.queryByRole("tab", { name: "业务类型" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "游戏与渠道" })).toBeNull();
     await ui.click(screen.getByRole("tab", { name: "审计记录" }));
+    await act(async () => { await vi.dynamicImportSettled(); });
+    expect(screen.getByRole("tab", { name: "审计记录", selected: true })).toBeVisible();
     expect(await screen.findByRole("combobox", { name: "审计配置项" })).toBeInTheDocument();
     expect(document.querySelector(".audit-config-item-select")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "对象编号" })).toBeDisabled();

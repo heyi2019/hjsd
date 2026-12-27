@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { gameTypesApi, sequencesApi } from "@/shared/api/misc.api";
@@ -137,7 +137,12 @@ describe("ConfigCenterPanel", () => {
     const ui = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<ConfigCenterPanel />, { user: "admin" });
     const nav = within(screen.getByRole("navigation", { name: "配置中心导航" }));
-    const select = (name: string) => ui.click(nav.getByRole("button", { name }));
+    const select = async (name: string) => {
+      const button = nav.getByRole("button", { name });
+      await ui.click(button);
+      await act(async () => { await vi.dynamicImportSettled(); });
+      expect(button).toHaveAttribute("aria-pressed", "true");
+    };
     for (const label of ["消息通知", "库存预警", "首页工作台", "导入模板", "导出模板", "自动化规则", "界面文案", "操作日志"]) {
       expect(nav.getByRole("button", { name: label })).toBeVisible();
     }

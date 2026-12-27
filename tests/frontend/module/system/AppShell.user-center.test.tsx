@@ -22,7 +22,12 @@ it("FE-207：修改密码请求未返回时仍可关闭真实用户中心弹窗"
     { user: "admin" },
   );
 
-  fireEvent.click(await screen.findByRole("button", { name: "用户中心" }));
+  // 外壳和弹窗分两次懒加载，等待模块挂载时保留尚未返回的接口。
+  await act(async () => { await vi.dynamicImportSettled(); });
+  const open = await screen.findByRole("button", { name: "用户中心" });
+  fireEvent.click(open);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(open).toHaveAttribute("data-user-center-open", "true");
   const dialog = await screen.findByRole("dialog");
   const submit = await within(dialog).findByRole("button", { name: /修改密码/ });
   const form = within(submit.closest("form")!);

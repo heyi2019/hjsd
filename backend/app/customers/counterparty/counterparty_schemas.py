@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any
 from app.core.write_revision import write_revision
 from pydantic import computed_field, BaseModel, ConfigDict, Field
-from app.core.schemas import PageOut, RequestModel
+from app.core.schemas import DatabaseId, PageOut, RequestModel
 
 
 class CounterpartyOptionOut(BaseModel):
@@ -56,7 +56,7 @@ class CounterpartyMergeRequest(RequestModel):
 
     expected_source_revision: str = Field(min_length=1, max_length=64)
     expected_target_revision: str = Field(min_length=1, max_length=64)
-    target_counterparty_id: int = Field(gt=0, strict=True)
+    target_counterparty_id: DatabaseId
     reason: str = Field(min_length=1, max_length=500)
 
 

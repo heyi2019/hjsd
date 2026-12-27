@@ -410,6 +410,19 @@ class TestPartiesApi:
 
 
 class TestCounterpartyMerge:
+    def test_counterparty_merge_rejects_oversized_target(self, seeded_client, seeded_db, headers, merge_payload):
+        """越界的合作方合并目标编号须在查询前拒绝，档案和审计保持不变。"""
+        source, target = [create_counterparty(seeded_db, display_name=name, type="PEER", actor="pytest")
+                          for name in ("来源同行", "目标同行")]
+        body = merge_payload(source.id, target.id, "重复同行", counterparty=True)
+        url = f"{COUNTERPARTIES}/{source.id}/merge"
+        rejected = seeded_client.post(url, headers=headers, json={**body, "target_counterparty_id": 2147483648})
+        assert rejected.status_code == 422, rejected.text
+        seeded_db.refresh(source)
+        assert source.status == "ACTIVE" and source.merged_into_id is None
+        assert not _audit_actions(seeded_db, AuditAction.COUNTERPARTY_MERGE)
+        assert seeded_client.post(url, headers=headers, json=body).status_code == 200
+
     def test_merge_preserves_deposits_and_deduplicates_order_roles(self, seeded_client, seeded_db, headers, merge_payload):
         from app.domain.foundation import Pool
         from app.domain.trade_models.deposit_rebate import Deposit

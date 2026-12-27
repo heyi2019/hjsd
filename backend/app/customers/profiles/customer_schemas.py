@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any
 from app.core.write_revision import write_revision
 from pydantic import computed_field, BaseModel, ConfigDict, Field
-from app.core.schemas import RequestModel
+from app.core.schemas import DatabaseId, RequestModel
 from app.domain.enums import CustomerStatus
 
 
@@ -18,7 +18,7 @@ class CustomerCreate(RequestModel):
     wechat: str | None = Field(default=None, max_length=128)
     qq: str | None = Field(default=None, max_length=64)
     source: str | None = Field(default=None, max_length=64)
-    owner_id: int | None = None
+    owner_id: DatabaseId | None = None
     tags: list[str] | None = None
     note: str | None = None
     extra_values: dict[str, Any] | None = Field(
@@ -36,7 +36,7 @@ class CustomerUpdate(RequestModel):
     wechat: str | None = None
     qq: str | None = None
     source: str | None = None
-    owner_id: int | None = None
+    owner_id: DatabaseId | None = None
     tags: list[str] | None = None
     note: str | None = None
     extra_values: dict[str, Any] | None = None
@@ -181,7 +181,7 @@ class CustomerDetailOut(BaseModel):
 class MergeRequest(RequestModel):
     expected_source_revision: str = Field(min_length=1, max_length=64)
     expected_target_revision: str = Field(min_length=1, max_length=64)
-    target_customer_id: int
+    target_customer_id: DatabaseId
     reason: str = Field(min_length=1, max_length=500)
 
 

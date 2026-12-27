@@ -130,7 +130,8 @@ def update_customer(
         if name not in allowed_fields:
             raise Validation("客户更新字段不受支持", details={"field": name})
     if "owner_id" in fields and user is not None and not user.is_admin and user.owner_scope != "ALL":
-        fields["owner_id"] = user.id
+        # 团队可编辑同事的客户，回传负责人字段不能把客户转到编辑人名下。
+        del fields["owner_id"]
     if "owner_id" in fields:
         _validate_owner_id(session, fields["owner_id"])
     if "source" in fields and fields["source"] != customer.source:

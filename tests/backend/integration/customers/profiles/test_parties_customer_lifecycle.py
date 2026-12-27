@@ -768,6 +768,42 @@ class TestUpdateCustomer:
         assert response.status_code == 200, response.text
         assert response.json()["owner_id"] == 9
 
+    def test_team_customer_edit_preserves_existing_owner(self, seeded_db):
+        """团队员工编辑同事的客户时，回传负责人或清空字段都不能转移归属。"""
+        from app.domain.users import Team
+
+        team = Team(code="customer_team", name="客户团队")
+        seeded_db.add(team)
+        seeded_db.flush()
+        for employee_id in (1, 2):
+            seeded_db.get(User, employee_id).team_ids = [team.id]
+        editor = CurrentUser.build(id=2, username="editor", roles=["OPERATOR"], owner_scope="TEAM",
+                                   team_ids=frozenset({team.id}))
+        customer = _customer(seeded_db, "同事的客户", owner_id=1)
+        for submitted in (1, None, 2):
+            saved = update_customer(seeded_db, customer.id, actor=editor.username, user=editor,
+                                    display_name="更正后的名称", owner_id=submitted)
+            seeded_db.refresh(saved)
+            assert saved.owner_id == 1 and saved.display_name == "更正后的名称"
+
+    @pytest.mark.parametrize("action", ["create", "update"])
+    def test_customer_owner_requires_integer_id(self, seeded_client, seeded_db, headers, action):
+        """客户建档与编辑不得将非法负责人编号转换为真实员工。"""
+        path = CUSTOMERS
+        payload = {"display_name": "负责人校验"}
+        if action == "update":
+            customer = _customer(seeded_db, "原客户", owner_id=2)
+            path += f"/{customer.id}"
+            payload["expected_revision"] = seeded_client.get(path, headers=headers).json()["revision"]
+        send = seeded_client.post if action == "create" else seeded_client.patch
+        for invalid in (True, "1", 1.0, 2147483648):
+            rejected = send(path, headers=headers, json={**payload, "owner_id": invalid})
+            assert rejected.status_code == 422, rejected.text
+        assert [row.owner_id for row in list_customers(seeded_db)] == ([] if action == "create" else [2])
+        saved = send(path, headers=headers, json={**payload, "owner_id": 1})
+        assert saved.status_code == (201 if action == "create" else 200), saved.text
+        assert [row.owner_id for row in list_customers(seeded_db)] == [1]
+
     def test_merged_customer_cannot_be_updated(self, seeded_db):
         source = _customer(seeded_db, "源")
         target = _customer(seeded_db, "目标")
@@ -825,6 +861,20 @@ class TestUpdateCustomer:
         assert "客户状态无效" in str(exc.value)
 
 class TestMergeGuards:
+    def test_customer_merge_requires_integer_target(self, seeded_client, seeded_db, headers, merge_payload):
+        """即使双方版本正确，非法目标编号也不能合并客户。"""
+        target = _customer(seeded_db, "目标档案")
+        source = _customer(seeded_db, "来源档案")
+        body = merge_payload(source.id, target.id, "重复客户")
+        url = f"{CUSTOMERS}/{source.id}/merge"
+        for invalid in (True, str(target.id), float(target.id), 2147483648):
+            rejected = seeded_client.post(url, headers=headers, json={**body, "target_customer_id": invalid})
+            assert rejected.status_code == 422, rejected.text
+        seeded_db.refresh(source)
+        assert source.status == "ACTIVE" and source.merged_into_id is None
+        assert not _audit_actions(seeded_db, AuditAction.CUSTOMER_MERGE)
+        assert seeded_client.post(url, headers=headers, json=body).status_code == 200
+
     def test_merge_requires_non_blank_reason(self, seeded_db):
         source = _customer(seeded_db, "源")
         target = _customer(seeded_db, "目标")

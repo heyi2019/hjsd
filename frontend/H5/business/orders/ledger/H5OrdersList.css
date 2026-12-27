@@ -5,6 +5,10 @@
   & .h5-card-amount + .h5-card-amount { flex-basis: 100%; }
   & .orders-h5-row__loss .ui-money { color: var(--color-error); }
   & .h5-card-button__secondary { gap: var(--space-1); }
+  & .h5-card-button__secondary:has(.orders-h5-row__secondary-status + .orders-h5-row__sale-date) {
+    align-self: end;
+    & .orders-h5-row__secondary-status { gap: var(--space-half); }
+  }
 
   /* 日期比状态标签宽，标签保留自身宽度，三行共用右边缘。 */
   & .h5-card-button__status,
@@ -33,7 +37,7 @@
       align-self: stretch;
       grid-template-rows: subgrid;
       row-gap: inherit;
-      & .orders-h5-row__secondary-status { align-self: start; }
+      & .orders-h5-row__secondary-status { grid-row: 1 / -2; align-self: end; }
       & .orders-h5-row__sale-date {
         grid-row: -2 / -1;
         align-self: baseline;

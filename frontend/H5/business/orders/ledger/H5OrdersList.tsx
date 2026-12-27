@@ -44,7 +44,9 @@ export function H5OrdersList({ columns, error, onOpen, emptyText = "暂无业务
       const footer = parties ? <div className="orders-h5-row__customers">
         <OrderPartyLinks customers={order.customers} counterparties={order.counterparties} mobile />
       </div> : null;
+      const status = visible.has("status") && <StatusTag status={order.status} optionSet="ORDER_STATUS" />;
       const secondaryStatus = (contractLabel || allocation) && <span className="orders-h5-row__secondary-status">
+        {saleDate && status}
         {contractStatus && contractLabel && <span aria-label={`合约状态：${contractLabel}`}>
           <StatusTag status={contractStatus} label={contractLabel} />
         </span>}
@@ -60,7 +62,7 @@ export function H5OrdersList({ columns, error, onOpen, emptyText = "暂无业务
       const showAmounts = visible.has("cost_amount") || (!purchase && visible.has("profit_base"));
       return <H5AccountCard key={order.id} className="orders-h5-row" game={game} icon={customIcon(games, order.account_game_type || game || undefined)} account={account}
         fallback="订单详情" loading={list.loading} onOpen={() => onOpen(order)} footer={footer}
-        status={visible.has("status") && <StatusTag status={order.status} optionSet="ORDER_STATUS" />}
+        status={saleDate && secondaryStatus ? null : status}
         secondaryStatus={compact ? (showAmounts && <span className="orders-h5-row__amounts">{amounts}</span>) : saleDate ? <>
           {secondaryStatus}
           <time className="orders-h5-row__sale-date" dateTime={saleDate} aria-label={`售出日期：${saleDate}`}>{saleDate}</time>

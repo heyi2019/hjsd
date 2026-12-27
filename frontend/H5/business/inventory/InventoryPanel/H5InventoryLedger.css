@@ -9,7 +9,7 @@
     & .ui-status-tag { width: auto; min-width: var(--h5-card-status-width); }
     &:has(.ui-status-tag + .h5-card-amount) {
       align-self: stretch;
-      align-content: space-between;
+      align-content: end;
     }
   }
   & .h5-card-amount { display: flex; flex-wrap: wrap; justify-content: end; gap: 0 var(--space-1); }

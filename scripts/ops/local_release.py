@@ -23,7 +23,7 @@ import time
 import threading
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
@@ -684,6 +684,9 @@ def verify_resume_context(log: str, production: dict) -> None:
 
 def gate_environment(cache_module) -> dict:
     base_env = cache_module.execution_environment(dict(os.environ))
+    # 生产 SSH 路由不传给本机测试，提交预检与发布使用同一组真实进程变量。
+    for key in ("HEIJIN_RELEASE_USE_TUN", "HEIJIN_RELEASE_SSH_BIND_IP"):
+        base_env.pop(key, None)
     for key in ("PYTHONPATH", "DATABASE_URL", "TEST_DATABASE_URL", "E2E_DATABASE_URL", "BASE_URL", "BASELINE_DB",
                 "HEIJIN_E2E_SHARDS", "TEST_CHANGED_PATHS", "TEST_CHANGED_PATHS_FILE", "HEIJIN_UI_GUARD_DIR"):
         base_env.pop(key, None)
@@ -1303,8 +1306,27 @@ def run_serial_gate(cwd: Path, args: list[str], env: dict[str, str]) -> list[str
     return locations
 
 
+@contextmanager
+def candidate_lock(commit: str):
+    """正式准备和同一提交的本地预检共享锁，等待后重新读取阶段证据。"""
+    import fcntl
+    if not re.fullmatch('[a-f0-9]{40}', commit):
+        raise ValueError('候选提交不完整')
+    directory = ROOT / 'outputs/local-release/warm'
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (directory / (commit + '.lock')).open('a') as stream:
+        try:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print('同一提交正在验证，等待完成后核对证据', flush=True)
+            fcntl.flock(stream, fcntl.LOCK_EX)
+        yield
+
+
 def run_gates(commit: str, version: str, plan: dict | None = None, versions: dict | None = None,
-              production_version: str | None = None, production: dict | None = None) -> tuple[list[str], str]:
+              production_version: str | None = None, production: dict | None = None, *, warm=False) -> tuple[list[str], str]:
+    if warm and (not production_version or not plan):
+        raise ValueError("提交预检须提供已知基准和测试计划")
     started = datetime.now(timezone.utc)
     reports = ROOT / "outputs" / "local-release" / "reports"
     reports.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -1330,7 +1352,7 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
             if production is not None:
                 evidence.write(f"续跑环境 SHA256: {resume_context(production)}\n")
             evidence.write(f"线上版本: {production_version}；候选版本: {version}；提交: {commit}\n")
-            return execute_gates(commit, version, plan, versions, started, run_dir)
+            return execute_gates(commit, version, plan, versions, started, run_dir, warm=warm)
 
 
 def stage_rows(statuses: dict[str, str], durations: dict[str, float]) -> list[str]:
@@ -1344,7 +1366,7 @@ def stage_rows(statuses: dict[str, str], durations: dict[str, float]) -> list[st
 
 
 def execute_gates(commit: str, version: str, plan: dict | None, versions: dict | None,
-                  started: datetime, run_dir: Path) -> tuple[list[str], str]:
+                  started: datetime, run_dir: Path, *, warm=False) -> tuple[list[str], str]:
     cache_module = gate_cache_module()
     base_env = gate_environment(cache_module)
     env = dict(base_env)
@@ -1442,7 +1464,9 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             durations[title] = max(0.0, time.time() - start)
 
     def command_env(title: str) -> dict:
-        if title in {"前端类型检查", "前端选测", "前端生产构建"}:
+        if title == "前端生产构建":
+            return {**base_env, "HEIJIN_UI_GUARD_DIR": str(run_dir), "VITE_API_BASE": "/api"}
+        if title in {"前端类型检查", "前端选测"}:
             return {**base_env, "HEIJIN_UI_GUARD_DIR": str(run_dir)}
         return env if title in {"迁移基线", backend_test} else base_env
 
@@ -1575,7 +1599,8 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
         scheduled = ["测试依赖", *backend_titles, *frontend_titles, "前端生产构建"]
         if len(commands) != len(scheduled) or set(by_title) != set(scheduled):
             raise RuntimeError("发布门禁与执行计划不匹配")
-        run_step(gates[0], lambda: check_locks(base_env))
+        if not warm:
+            run_step(gates[0], lambda: check_locks(base_env))
         run_step("测试依赖", lambda: run_command("测试依赖"))
         if parallel:
             run_parallel()
@@ -1584,16 +1609,16 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                 run_step(title, lambda title=title: run_command(title))
         run_step("前端生产构建", lambda: run_command("前端生产构建"))
         # 测试失败不触碰生产快照。每个成功候选仍用当时的真实数据验证一次。
-        schema_digest = run_step("线上结构恢复演练", lambda: check_production_schema(env))
+        schema_digest = "" if warm else run_step("线上结构恢复演练", lambda: check_production_schema(env))
         succeeded = True
         return [gate for gate in gates if statuses[gate] in {"通过", "复用通过"}], schema_digest
     finally:
         finished = datetime.now(timezone.utc)
-        result = "通过" if succeeded else "失败"
+        result = ("预检通过" if warm else "通过") if succeeded else "失败"
         path_escapes = str.maketrans({'|': '&#124;', '\n': '&#10;', '\r': '&#13;'})
         changed_paths = ', '.join(item.translate(path_escapes) for item in plan.get('paths', [])) if plan else ''
         report = [
-            "# ERP 发布前测试报告",
+            "# ERP 提交预检（不含生产演练，不可部署）" if warm else "# ERP 发布前测试报告",
             "",
             "| 项目 | 内容 |",
             "| --- | --- |",
@@ -1680,11 +1705,14 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def build_images(source: Path, tags: list[str]) -> None:
+def build_images(source: Path, tags: list[str], *, cache_only=False) -> None:
     """同一份提交归档只构建一次，任一平台检查失败均禁止导出。"""
     def build(part, tag):
-        call(["docker", "buildx", "build", "--platform", "linux/amd64", "--load", "-t", tag,
+        output = ["--output=type=cacheonly"] if cache_only else ["--load", "-t", tag]
+        call(["docker", "buildx", "build", "--platform", "linux/amd64", *output,
               "-f", str(source / part / "Dockerfile"), str(source)])
+        if cache_only:
+            return
         arch = call(["docker", "image", "inspect", "--format", "{{.Architecture}}", tag], capture=True)
         if arch != "amd64":
             raise RuntimeError(f"{tag} 架构不是 amd64")
@@ -1868,6 +1896,12 @@ def deploy_package(directory: Path, manifest: dict, production: dict[str, str]) 
         call([*ssh_command(), "-o", "BatchMode=yes", SSH_TARGET, "python3", "-c", shlex.quote(cleanup)])
     except subprocess.CalledProcessError:
         print(f"警告：发布已完成，临时目录未清理：{stage}", file=sys.stderr)
+    baseline = ROOT / 'outputs/local-release/warm/base'
+    if baseline.is_file():
+        try:
+            baseline.write_text(commit)
+        except OSError:
+            print("提交预检基准未更新，请重新安装提交钩子", flush=True)
     print("本地发布记录已更新；请提交并同步版本记录。", flush=True)
 
 
@@ -1937,6 +1971,10 @@ def gate_preview(candidate: dict, production: dict) -> dict:
     dirty = bool(git('status', '--porcelain', '--untracked-files=normal'))
     reusable = []
     version = candidate.get('suggested_patch_version')
+    static = (not dirty and GATE_PREVIEW['static_scope'](plan)
+              and git('show', f'{commit}:VERSION') == production['version'])
+    if static:
+        version = production['version']
     if not dirty and version:
         module = gate_cache_module()
         directory = ROOT / '<RUN>'
@@ -1945,7 +1983,11 @@ def gate_preview(candidate: dict, production: dict) -> dict:
             if cache.lookup(title, cwd, args) is not None:
                 reusable.append(title)
     result = GATE_PREVIEW['estimate'](ROOT, plan, required_gates(plan), reusable)
+    result['candidate_version'] = version
+    if static:
+        result['static_inspect'] = 'scripts/ops/incremental_release.py static --inspect'
     result['cache_check'] = ('工作区有未提交修改，不计复用' if dirty else
+                             '同版本静态候选，仅预估常规流程，静态产物和线上基准需单独核对' if static else
                              '按建议版本核对阶段缓存，准备时重新校验' if version else '无建议版本，不计复用')
     return result
 
@@ -2031,7 +2073,8 @@ def main() -> int:
         plan['resume']['browser'] = browser
         plan['resume']['e2e_paths'] = browser['e2e_paths']
     versions = release_versions(commit, version, production)
-    gates, schema_digest = run_gates(commit, version, plan, versions, production["version"], production)
+    with candidate_lock(commit):
+        gates, schema_digest = run_gates(commit, version, plan, versions, production["version"], production)
     if remote_state() != production:
         raise RuntimeError("线上状态在检查期间发生变化，已中止")
     if candidate_state(production) != (commit, version):

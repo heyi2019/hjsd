@@ -2565,3 +2565,58 @@ def test_release_parallel_limits_and_image_architecture(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match='front'):
         build(tmp_path, ['back', 'front'])
     assert sorted(builds) == ['back', 'front']
+
+
+def test_static_increment_uses_verified_artifact_and_requires_fresh_inspect(tmp_path, monkeypatch, capsys):
+    """只读检查不写生产，旧摘要不能部署，静态文件变更后阻断。"""
+    import argparse
+    import json
+    monkeypatch.syspath_prepend(str(PROJECT_ROOT / 'scripts/ops'))
+    import incremental_release as cli
+    import release_warmup as warm
+
+    head = warm.release.git('rev-parse', 'HEAD')
+    base = 'b'*40
+    production = dict(version='1.2.3', commit=base, frontend_image='sha256:'+'d'*64,
+                      increments=dict(base='1.2.3', commits=[]))
+    plan = dict(mode='selected', severity='P1', base=base, paths=['frontend/src/customers/page.css'],
+                e2e_paths=['tests/e2e/system/smoke.spec.ts'])
+    dist = tmp_path / 'dist'
+    (dist / 'assets').mkdir(parents=True)
+    (dist / 'index.html').write_text('<script src="/assets/app.js"></script>')
+    asset = dist / 'assets/app.js'
+    asset.write_text('app')
+    hashes = warm.asset_hashes(dist)
+    monkeypatch.setattr(warm, 'checked_batch', lambda *_: (tmp_path, hashes))
+    monkeypatch.setattr(warm.release, 'git', lambda op, *_: {
+        'rev-parse': head, 'status': '', 'branch': 'dev', 'rev-list': head, 'show': '1.2.3'}[op])
+    monkeypatch.setattr(warm.release, 'select_production_route', lambda *_: production)
+    monkeypatch.setattr(warm.release, 'remote_state', lambda: production)
+    monkeypatch.setattr(warm.release, 'release_test_plan', lambda *_: plan)
+    monkeypatch.setattr(warm.release, 'ssh_command', lambda: ['ssh'])
+    original = subprocess.check_output
+    actions = []
+    previous = dict.fromkeys(hashes)
+
+    def remote(command, **kwargs):
+        if command[0] == 'git':
+            return original(command, **kwargs)
+        assert command[0] == 'ssh'
+        actions.append(command[-1].split()[-1])
+        return json.dumps(dict(previous=previous, changed=list(previous))).encode()
+
+    monkeypatch.setattr(subprocess, 'check_output', remote)
+    args = argparse.Namespace(host='heijin-prod', apply=None)
+    assert cli.static_release(args) == 0
+    args.apply = json.loads(capsys.readouterr().out)['fingerprint']
+    assert actions == ['inspect']
+    assert cli.static_release(args) == 0
+    assert actions[-2:] == ['inspect', 'apply']
+    previous['index.html'] = 'a'*64
+    with pytest.raises(ValueError, match='基准'):
+        cli.static_release(args)
+    assert actions[-1] == 'inspect'
+    asset.write_text('changed')
+    with pytest.raises(ValueError, match='产物'):
+        cli.static_release(args)
+    assert actions.count('apply') == 1

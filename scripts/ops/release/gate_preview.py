@@ -9,6 +9,14 @@ import re
 from statistics import median
 
 
+def static_scope(plan: dict) -> bool:
+    paths = [p for p in plan['paths'] if p != 'docs/版本管理.md']
+    return (plan.get('mode') == 'selected' and plan.get('severity') in {'P1', 'P2', 'P3'}
+            and bool(plan.get('e2e_paths') or plan.get('e2e_core'))
+            and bool(paths) and all(p.startswith(('frontend/src/', 'frontend/H5/'))
+                                   and p.endswith(('.tsx', '.ts', '.css')) for p in paths))
+
+
 def overlap_full_suites() -> bool:
     """共享预估与执行策略，保留显式串并行开关。"""
     if 'HEIJIN_RELEASE_PARALLEL' in os.environ:

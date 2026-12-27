@@ -74,9 +74,76 @@ def package(args):
     return json.dumps(config, sort_keys=True, separators=(",", ":")).encode()
 
 
+def static_config(commit, state, plan):
+    import release_warmup as warm
+
+    base = state.get("commit")
+    if (not base or plan.get("base") != base or not warm.static_scope(plan)
+            or warm.release.git("show", f"{commit}:VERSION") != state["version"]):
+        raise ValueError("非同版本员工端局部更新，请走常规发布")
+    inventory = state.get("increments") or {}
+    if inventory.get("base") != state["version"] or not isinstance(inventory.get("commits"), list):
+        raise ValueError("缺少线上增量清单")
+    for prior in inventory["commits"]:
+        warm.release.git("merge-base", "--is-ancestor", prior, commit)
+    sources = warm.release.git("rev-list", "--reverse", base + ".." + commit, "--",
+                               "frontend/src", "frontend/H5").splitlines()
+    if not sources:
+        raise ValueError("无员工端源码变更")
+    return {"project": "/opt/heijin/deploy", "service": "frontend",
+            "mount": "/usr/share/nginx/html/__increment", "image": state["frontend_image"],
+            "probe": "https://jr1y.work/", "source_commits": sources}
+
+
+def static_release(args):
+    """只允许使用经过同批检查的同版本员工入口，复用现有文件发布的锁、备份和回滚。"""
+    import release_warmup as warm
+
+    release = warm.release
+    commit = release.git("rev-parse", "HEAD")
+    if release.git("status", "--porcelain") or release.git("branch", "--show-current") != "dev":
+        raise ValueError("需在干净的 dev 提交上检查静态增量")
+    state = release.select_production_route("auto", None)
+    plan = release.release_test_plan(commit, state)
+    config = static_config(commit, state, plan)
+    batch, expected = warm.checked_batch(commit, state["version"], plan)
+    manifest = batch / "manifest.json"
+    runner = APPLIER.read_text()
+    ssh = [*release.ssh_command(), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", args.host]
+
+    def prepare():
+        warm.CACHE.atomic_json(manifest, config)
+        raw = package(argparse.Namespace(manifest=manifest, static_dir=batch / "dist"))
+        parsed = json.loads(raw)
+        hashes = {name: item["sha256"] for name, item in parsed["files"].items()}
+        if (parsed["runner"] != digest(runner.encode()) or parsed["commit"] != commit
+                or hashes != expected):
+            raise ValueError("预检期间提交、执行器或产物已变化")
+        return raw
+
+    def remote(raw, action):
+        command = shlex.join(["python3", "-c", runner, digest(raw), action])
+        return subprocess.check_output([*ssh, command], input=raw)
+
+    raw = prepare()
+    observed = json.loads(remote(raw, "inspect"))
+    config["previous"] = observed["previous"]
+    if set(config["previous"]) != set(json.loads(raw)["files"]):
+        raise ValueError("服务器未完整核对静态文件")
+    raw = prepare()
+    fingerprint = digest(args.host.encode() + b"\0" + raw)
+    print(json.dumps(dict(commit=commit, changed=len(observed["changed"]), fingerprint=fingerprint)))
+    if args.apply:
+        if args.apply != fingerprint or release.remote_state() != state:
+            raise ValueError("静态文件、提交或线上基准已变化，须重新预检")
+        warm.checked_batch(commit, state["version"], plan)
+        print(remote(raw, "apply").decode())
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["plan", "check", "prepare", "deploy", "files"], nargs="?", default="plan")
+    parser.add_argument("action", choices=["plan", "check", "prepare", "deploy", "files", "static"], nargs="?", default="plan")
     parser.add_argument("bundle", nargs="?")
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--static-dir", type=Path, help="从已验收的员工前端产物固化首页和 assets")
@@ -84,6 +151,11 @@ def main():
     parser.add_argument("--apply", metavar="SHA256")
     parser.add_argument("--inspect", action="store_true", help="只读核对服务器上的真实文件和镜像")
     args, rest = parser.parse_known_args()
+    if args.action == "static":
+        if (rest or args.bundle or args.manifest or args.static_dir or args.host != "heijin-prod"
+                or bool(args.inspect) == bool(args.apply)):
+            parser.error("static --inspect 或 static --apply <预检摘要>")
+        return static_release(args)
     if args.action != "files":
         if args.manifest or args.static_dir or args.apply or args.inspect or args.host != "heijin-prod":
             parser.error("文件模式参数只能用于 files")

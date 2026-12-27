@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""本地 dev 提交后排队。只运行隔离测试和本机构建，不推送、不部署。"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+
+import local_release as release
+
+ROOT = release.ROOT
+STATE = ROOT / 'outputs/local-release/warm'
+CACHE = release.gate_cache_module()
+ENTRY = Path(__file__).resolve()
+static_scope = release.GATE_PREVIEW['static_scope']
+
+
+def asset_hashes(dist: Path) -> dict:
+    files = [dist / 'index.html', *(dist / 'assets').rglob('*')]
+    if (dist.is_symlink() or (dist / 'assets').is_symlink() or any(p.is_symlink() for p in files)
+            or not files[0].is_file() or len(files) < 2):
+        raise ValueError('静态产物缺失或包含链接')
+    return {p.relative_to(dist).as_posix(): release.sha256(p) for p in files if p.is_file()}
+
+
+def cache_for(commit, version, plan):
+    return CACHE.GateCache(ROOT, commit, version, plan, release.gate_environment(CACHE), ROOT / '<RUN>')
+
+
+def static_evidence(commit, version, plan):
+    cache = cache_for(commit, version, plan)
+    proofs = {}
+    for title, cwd, args in release.gate_commands(plan, selection_dir=cache.run_dir):
+        if title not in CACHE.CACHEABLE:
+            continue
+        proof = cache.lookup(title, cwd, args)
+        if not proof:
+            raise ValueError(f'{title} 缺少有效通过记录，请重新运行提交预检')
+        proofs[title] = proof['generation']
+    if not {'前端类型检查', '前端选测', '浏览器 E2E'} <= proofs.keys():
+        raise ValueError('员工端专项验证不完整')
+    return dict(context=cache.context, proofs=proofs)
+
+
+def static_receipt(commit):
+    return CACHE.shared_directory() / 'warm-static' / (commit + '.json')
+
+
+def checked_batch(commit, version, plan):
+    marker = json.loads((STATE / (commit + '.json')).read_text())
+    if (marker['base'] != plan.get('base') or not static_scope(plan)
+            or not re.fullmatch(commit[:12] + '-[a-z0-9_]+', marker['batch'])):
+        raise ValueError('提交预检基准或范围不匹配')
+    batch = STATE / marker['batch']
+    saved = json.loads((batch / 'static.json').read_text())
+    current = dict(static_evidence(commit, version, plan), files=asset_hashes(batch / 'dist'))
+    if (saved != current or json.loads(static_receipt(commit).read_text()) != CACHE.digest(current)
+            or json.loads((batch / 'passed.json').read_text()) != current['context']):
+        raise ValueError('预检证据或产物发生变化，请重新预检')
+    return batch, current['files']
+
+
+def snapshot(base, commit, output):
+    if release.git('rev-parse', 'HEAD') != commit or release.git('status', '--porcelain'):
+        raise ValueError('预检快照不一致')
+    version = release.git('show', f'{commit}:VERSION').strip()
+    previous = release.git('show', f'{base}:VERSION').strip()
+    plan = release.release_test_plan(commit, {'commit': base})
+    if plan.get('base') != base or not plan.get('paths'):
+        raise ValueError('请刷新线上基准')
+    static = version == previous and static_scope(plan)
+    print(f"{commit} {plan['severity']} {plan['mode']}，静态增量：{static}", flush=True)
+    context = cache_for(commit, version, plan).context
+    gates, _ = release.run_gates(commit, version, plan, production_version=previous, warm=True)
+    if '前端生产构建' not in gates or context != cache_for(commit, version, plan).context:
+        raise ValueError('构建未通过或依赖发生变化')
+    if static:
+        evidence = static_evidence(commit, version, plan)
+        dist = output / 'dist'
+        shutil.copytree(ROOT / 'frontend/dist/assets', dist / 'assets', symlinks=True)
+        shutil.copyfile(ROOT / 'frontend/dist/index.html', dist / 'index.html')
+        saved = dict(evidence, files=asset_hashes(dist))
+        CACHE.atomic_json(output / 'static.json', saved)
+        CACHE.atomic_json(static_receipt(commit), CACHE.digest(saved))
+    elif version != previous:
+        # 不把本机依赖、测试结果或配置交给 Docker。
+        import tarfile
+        with tempfile.TemporaryDirectory() as folder:
+            with tempfile.TemporaryFile() as archive:
+                subprocess.run(['git', 'archive', commit], stdout=archive, cwd=ROOT, check=True)
+                archive.seek(0)
+                with tarfile.open(fileobj=archive) as data:
+                    data.extractall(folder, filter='data')
+            release.build_images(Path(folder), ['', ''], cache_only=True)
+    CACHE.atomic_json(output / 'passed.json', context)
+
+
+def checkout(source, root, commit):
+    subprocess.run(['git', 'clone', '-q', '--shared', '--no-checkout', str(source), str(root)], check=True)
+    subprocess.run(['git', 'checkout', '-q', '--detach', commit], cwd=root, check=True)
+    with (root / '.git/info/exclude').open('a') as excludes:
+        for item in ('backend/.venv', 'dependencies/python313-runtime', 'node_modules', '.env', '.env.test', 'backend/.env'):
+            target = root / item
+            if not (source / item).exists():
+                continue
+            if target.parent.resolve() != target.parent:
+                raise ValueError('依赖目录不可经过链接')
+            target.parent.mkdir(exist_ok=True)
+            target.symlink_to((source / item).resolve())
+            print('/' + item, file=excludes)
+
+
+def worker(commit):
+    with (STATE / 'worker.lock').open('a') as stream, release.candidate_lock(commit):
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        if release.git('rev-parse', 'HEAD') != commit or release.git('branch', '--show-current') != 'dev':
+            print('已有更新提交，跳过排队任务')
+            return
+        base = (STATE / 'base').read_text().strip()
+        if not re.fullmatch('[a-f0-9]{40}', base):
+            raise ValueError('无效基准')
+        paths = release.release_diff_paths(base, commit)
+        if not paths or paths == ['docs/版本管理.md']:
+            print('无差异或基准不明确，不生成凭据')
+            return
+        (STATE / (commit + '.json')).unlink(missing_ok=True)
+        output = Path(tempfile.mkdtemp(prefix=commit[:12] + '-', dir=STATE))
+        with tempfile.TemporaryDirectory(prefix='heijin-check-') as temp:
+            root = Path(temp).resolve() / 'source'
+            checkout(ROOT, root, commit)
+            subprocess.run([sys.executable, '-u', 'scripts/ops/release_warmup.py', 'snapshot',
+                            base, commit, str(output)], cwd=root, check=True)
+        CACHE.atomic_json(STATE / (commit + '.json'), {'batch': output.name, 'base': base})
+        print(f'提交预检通过 {output.name}')
+
+
+def hook_path():
+    return Path(release.git('rev-parse', '--path-format=absolute', '--git-path', 'hooks/post-commit'))
+
+
+def install(base):
+    path = hook_path()
+    script = '#!/bin/sh\n# heijin release warmup\n' + shlex.join([release.PY313, str(ENTRY), 'enqueue']) + '\n'
+    if path.is_symlink() or (path.exists() and path.read_text() != script):
+        raise ValueError('已有其他提交钩子，保留原文件')
+    if subprocess.run(['git', 'config', '--get', 'core.hooksPath'], cwd=ROOT, stdout=subprocess.DEVNULL).returncode != 1:
+        raise ValueError('已配置自定义 hooks 路径，不能覆盖')
+    if not re.fullmatch('[0-9a-f]{40}', base):
+        raise ValueError('需要已核对的线上提交')
+    release.git('merge-base', '--is-ancestor', base, 'HEAD')
+    (STATE / 'base').write_text(base)
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(script)
+    path.chmod(0o755)
+    print(f'提交预检已启用，基准 {base}')
+
+
+def hook_environment():
+    """只在提交钩子内撤回 Apple Git 启动器注入的目录，所有其他环境继续参与校验。"""
+    env = os.environ.copy()
+    prefix = env.get('GIT_EXEC_PATH', '') + os.pathsep
+    if prefix != os.pathsep and env.get('PATH', '').startswith(prefix):
+        env['PATH'] = env['PATH'][len(prefix):]
+    if sys.platform == 'darwin' and env.get('GIT_EXEC_PATH', '').endswith('/usr/libexec/git-core'):
+        sdk = '/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk'
+        for name, value in [('SDKROOT', sdk), ('LIBRARY_PATH', '/usr/local/lib'), ('CPATH', '/usr/local/include')]:
+            if env.get(name) == value:
+                env.pop(name)
+        if env.get('MANPATH', '').startswith(sdk + '/usr/share/man:'):
+            env.pop('MANPATH')
+    for key in (*release.git('rev-parse', '--local-env-vars').splitlines(), 'GIT_PREFIX', 'GIT_EXEC_PATH',
+                'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_AUTHOR_DATE', 'GIT_EDITOR'):
+        # 配置计数与继承的 KEY/VALUE 必须成组保留，不能关闭调用者配置。
+        if key != 'GIT_CONFIG_COUNT':
+            env.pop(key, None)
+    return env
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=['install', 'enqueue', 'run', 'status', 'snapshot'])
+    parser.add_argument('args', nargs='*')
+    args = parser.parse_args()
+    if args.action == 'snapshot':
+        base, commit, output = args.args
+        snapshot(base, commit, Path(output))
+        return
+    STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if args.action == 'install':
+        install(args.args[0] if args.args else release.select_production_route('auto', None)['commit'])
+        return
+    commit = release.git('rev-parse', 'HEAD')
+    log = STATE / (commit + '.log')
+    if args.action == 'status':
+        print(log)
+        print(log.read_text()[-1200:] if log.exists() else '无后台日志')
+    elif args.action == 'enqueue':
+        if (Path.cwd().resolve() != ROOT or release.git('branch', '--show-current') != 'dev'
+                or os.environ.get('HEIJIN_SKIP_WARMUP') == '1'):
+            return
+        env = hook_environment()
+        print('提交预检已排队：' + str(log), flush=True)
+        with log.open('a') as stream:
+            subprocess.Popen([sys.executable, '-u', str(ENTRY), 'run', commit], cwd=ROOT, env=env,
+                             start_new_session=True, stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT)
+    else:
+        worker(args.args[0] if args.args else commit)
+
+
+if __name__ == '__main__':
+    main()

@@ -393,3 +393,99 @@ def test_frontend_resume_only_completed_layers(tmp_path, monkeypatch):
         with pytest.raises(release.subprocess.CalledProcessError):
             release.run_gates(commit, version, dict(plan, fresh_checks=fresh), production_version='1.2.2', production=production)
     assert len(attempts) == 3
+
+
+def test_commit_warmup_reuses_checks_without_production_or_release_pass(tmp_path, monkeypatch):
+    """提交后验证与发布共用阶段证据，预检单独不能授权发布。"""
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import release_warmup as warm
+    release = warm.release
+    commit = 'a' * 40
+    plan = dict(mode='static', severity='P3', base='b' * 40, paths=['docs/example.md'])
+    monkeypatch.setattr(release, 'ROOT', tmp_path)
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '0')
+    monkeypatch.setattr(release, 'git', lambda op, *_: commit if op == 'rev-parse' else '')
+    monkeypatch.setattr(release, 'check_locks', lambda *_: pytest.fail('提交预检不联网重算依赖锁'))
+    monkeypatch.setattr(release, 'check_production_schema', lambda *_: pytest.fail('提交预检不得接触生产'))
+    calls = []
+
+    def run(cwd, args, env):
+        calls.append(args)
+        if args[-1] == 'build':
+            assert env['VITE_API_BASE'] == '/api'
+        return []
+
+    monkeypatch.setattr(release, 'run_serial_gate', run)
+    passed, schema = release.run_gates(commit, '1.2.3', plan.copy(), production_version='1.2.2', warm=True)
+    assert schema == '' and '线上结构恢复演练' not in passed
+    report = next((tmp_path / 'outputs/local-release/reports').glob('*/release-test-report.md'))
+    assert '| 结果 | 预检通过 |' in report.read_text()
+    monkeypatch.setenv('HEIJIN_RELEASE_USE_TUN', '1')
+    monkeypatch.setattr(release, 'check_locks', lambda *_: None)
+    monkeypatch.setattr(release, 'check_production_schema', lambda *_: 'd' * 64)
+    calls.clear()
+    _, schema = release.run_gates(commit, '1.2.3', plan, production_version='1.2.2')
+    assert schema == 'd' * 64
+    assert set(plan['stage_cache']) == set(passed) - {'测试依赖', '前端生产构建'}
+    assert len(calls) == 2
+
+
+def test_commit_static_artifact_rejects_drift_and_unknown_scope(tmp_path, monkeypatch):
+    """静态增量必须有同一提交、环境、阶段代次与文件内容的证明。"""
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import release_warmup as warm
+    monkeypatch.setattr(warm, 'STATE', tmp_path)
+    commit = 'a' * 40
+    plan = dict(mode='selected', severity='P1', paths=['frontend/src/customers/CustomersPage.css'],
+                e2e_paths=['tests/e2e/system/smoke.spec.ts'], base='b' * 40)
+    assert warm.static_scope(plan)
+    for path in ['frontend/nginx.conf', 'backend/app/main.py', 'VERSION', 'frontend/public/index.html']:
+        assert not warm.static_scope(dict(plan, paths=plan['paths'] + [path]))
+    assert not warm.static_scope(dict(plan, severity='P0'))
+    assert not warm.static_scope(dict(plan, e2e_paths=[]))
+    batch = tmp_path / (commit[:12] + '-one')
+    dist = batch / 'dist'
+    (dist / 'assets').mkdir(parents=True)
+    (dist / 'index.html').write_text('<script src="/assets/app.js"></script>')
+    asset = dist / 'assets/app.js'
+    asset.write_text('one')
+    evidence = dict(context={'commit': commit}, proofs={'前端选测': 'first'})
+    monkeypatch.setattr(warm, 'static_evidence', lambda *_: evidence)
+    saved = dict(evidence, files=warm.asset_hashes(dist))
+    write = warm.CACHE.atomic_json
+    write(batch / 'static.json', saved)
+    write(batch / 'passed.json', evidence['context'])
+    write(warm.static_receipt(commit), warm.CACHE.digest(saved))
+    write(tmp_path / (commit + '.json'), dict(base=plan['base'], batch=batch.name))
+    assert warm.checked_batch(commit, '1.2.3', plan)[0] == batch
+    asset.write_text('two')
+    with pytest.raises(ValueError):
+        warm.checked_batch(commit, '1.2.3', plan)
+    asset.write_text('one')
+    evidence['proofs']['前端选测'] = 'second'
+    with pytest.raises(ValueError):
+        warm.checked_batch(commit, '1.2.3', plan)
+
+
+def test_commit_hook_preserves_existing_hook_and_isolates_git_variables(tmp_path, monkeypatch):
+    """不接管其他钩子，不将临时索引或 Git 启动器路径带进测试。"""
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import release_warmup as warm
+    path = tmp_path / 'post-commit'
+    path.write_text('echo existing')
+    monkeypatch.setattr(warm, 'hook_path', lambda: path)
+    with pytest.raises(ValueError, match='其他提交钩子'):
+        warm.install('a'*40)
+    assert path.read_text() == 'echo existing'
+    monkeypatch.setattr(warm.release, 'git', lambda *_: 'GIT_INDEX_FILE\nGIT_CONFIG_COUNT')
+    monkeypatch.setattr(warm.sys, 'platform', 'darwin')
+    monkeypatch.setenv('GIT_INDEX_FILE', 'other')
+    monkeypatch.setenv('GIT_CONFIG_COUNT', '1')
+    monkeypatch.setenv('GIT_EXEC_PATH', '/test/usr/libexec/git-core')
+    monkeypatch.setenv('PATH', '/test/usr/libexec/git-core:/bin')
+    monkeypatch.setenv('CPATH', '/opt/private/custom')
+    monkeypatch.setenv('LIBRARY_PATH', '/usr/local/lib')
+    env = warm.hook_environment()
+    assert 'GIT_INDEX_FILE' not in env and 'GIT_EXEC_PATH' not in env
+    assert env['PATH'] == '/bin' and 'LIBRARY_PATH' not in env
+    assert env['CPATH'] == '/opt/private/custom' and env['GIT_CONFIG_COUNT'] == '1'

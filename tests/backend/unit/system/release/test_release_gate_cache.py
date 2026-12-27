@@ -403,13 +403,19 @@ def test_commit_warmup_reuses_checks_without_production_or_release_pass(tmp_path
     commit = 'a' * 40
     plan = dict(mode='static', severity='P3', base='b' * 40, paths=['docs/example.md'])
     monkeypatch.setattr(release, 'ROOT', tmp_path)
-    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '0')
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '1')
+    monkeypatch.delenv('HEIJIN_COMMIT_WARMUP', raising=False)
+    monkeypatch.setattr(release, 'start_parallel_gate', lambda *_: pytest.fail('预检不能叠加并发阶段'))
     monkeypatch.setattr(release, 'git', lambda op, *_: commit if op == 'rev-parse' else '')
     monkeypatch.setattr(release, 'check_locks', lambda *_: pytest.fail('提交预检不联网重算依赖锁'))
     monkeypatch.setattr(release, 'check_production_schema', lambda *_: pytest.fail('提交预检不得接触生产'))
     calls = []
+    warming = True
 
     def run(cwd, args, env):
+        assert (env.get('HEIJIN_COMMIT_WARMUP') == '1') == warming
+        if warming:
+            assert env['GOMAXPROCS'] == env['RAYON_NUM_THREADS'] == '4'
         calls.append(args)
         if args[-1] == 'build':
             assert env['VITE_API_BASE'] == '/api'
@@ -423,6 +429,7 @@ def test_commit_warmup_reuses_checks_without_production_or_release_pass(tmp_path
     monkeypatch.setenv('HEIJIN_RELEASE_USE_TUN', '1')
     monkeypatch.setattr(release, 'check_locks', lambda *_: None)
     monkeypatch.setattr(release, 'check_production_schema', lambda *_: 'd' * 64)
+    warming = False
     calls.clear()
     _, schema = release.run_gates(commit, '1.2.3', plan, production_version='1.2.2')
     assert schema == 'd' * 64

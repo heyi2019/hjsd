@@ -318,7 +318,7 @@ elif role == 'build':
 """
     roles = {"后端全量": "backend", "浏览器 E2E": "browser", "前端生产构建": "build"}
     monkeypatch.setattr(module, "ROOT", tmp_path)
-    monkeypatch.delenv("HEIJIN_RELEASE_PARALLEL", raising=False)
+    monkeypatch.setenv("HEIJIN_RELEASE_PARALLEL", "1")
     monkeypatch.setattr(module, "gate_commands", lambda: [
         (title, tmp_path, [sys.executable, "-c", script, str(tmp_path), roles.get(title, "other")])
         for title, _, _ in original_commands

@@ -1500,7 +1500,11 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
     def run_command(title: str) -> None:
         cwd, args = by_title[title]
         try:
-            test_locations[title] = run_serial_gate(cwd, stage_args(title, cwd, args), command_env(title))
+            child_env = command_env(title)
+            if warm:
+                # 仅约束预检子进程，保留正式发布的调度和缓存身份。
+                child_env = {**child_env, "HEIJIN_COMMIT_WARMUP": "1", "GOMAXPROCS": "4", "RAYON_NUM_THREADS": "4"}
+            test_locations[title] = run_serial_gate(cwd, stage_args(title, cwd, args), child_env)
         except subprocess.CalledProcessError as exc:
             test_locations[title] = getattr(exc, "safe_locations", [])
             raise
@@ -1596,7 +1600,8 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                 signal.signal(sig, handler)
 
     stagger_full = mode == "full" and not GATE_PREVIEW["overlap_full_suites"]()
-    parallel = os.environ.get("HEIJIN_RELEASE_PARALLEL", "1") == "1" and not (plan and plan.get('resume'))
+    # 后端 xdist 已占用 4 个 worker，后台预检不再叠加前端或浏览器任务。
+    parallel = not warm and os.environ.get("HEIJIN_RELEASE_PARALLEL", "1") == "1" and not (plan and plan.get('resume'))
     succeeded = False
     try:
         if parallel and mode == "full":

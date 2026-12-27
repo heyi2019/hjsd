@@ -25,6 +25,8 @@ const SRC = here("./src");
 
 // React 包含替换 window.location 等需要原生全局对象的测试，保留独立线程。
 // deep 复用线程，在独立 VM 上下文执行各文件。两层仍按顺序执行。
+// 后台预检的 fast 与 quick 同时运行，各分配两个 worker。
+const warmup = process.env.HEIJIN_COMMIT_WARMUP === "1";
 const localParallel = !process.env.CI && os.availableParallelism() >= 8;
 const deepPattern = "tests/frontend/**/*.deep.test.{ts,tsx}";
 const componentPool = {
@@ -38,7 +40,7 @@ const heavyLayers = [
     sequence: { groupOrder: 3 },
     include: ["tests/frontend/**/*.{test,spec}.{ts,tsx}"],
     exclude: ["**/node_modules/**", "**/dist/**", ...fastTests, ...quickTests, deepPattern],
-    maxWorkers: localParallel ? 6 : 4,
+    maxWorkers: localParallel && !warmup ? 6 : 4,
   },
   {
     name: "react-deep",
@@ -126,7 +128,7 @@ export default defineConfig({
           environment: "node",
           setupFiles: ["tests/config/setup-fast.ts"],
           pool: "forks",
-          maxWorkers: 3,
+          maxWorkers: warmup ? 2 : 3,
           minWorkers: 1,
           retry: 0,
         },
@@ -139,7 +141,7 @@ export default defineConfig({
           include: quickTests,
           ...componentPool,
           pool: "vmThreads",
-          maxWorkers: localParallel ? 4 : 2,
+          maxWorkers: localParallel && !warmup ? 4 : 2,
           retry: 0,
         },
       },

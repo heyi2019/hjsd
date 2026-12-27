@@ -259,7 +259,7 @@
 }
 
 .h5-profile .user-center__card {
-  & .ant-form-item-extra { font-size: var(--fs-footnote); }
+  & :is(.ant-form-item-extra, .ant-form-item-explain) { font-size: var(--fs-footnote); }
   min-width: 0;
   background: var(--color-antd-bg-container);
   border-color: var(--h5-line);

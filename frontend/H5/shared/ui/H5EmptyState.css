@@ -5,7 +5,7 @@
   padding-block: var(--space-2);
   text-align: center;
   overflow-wrap: anywhere;
-  font: var(--font-body-s);
+  font: var(--font-caption);
 
   & > .anticon {
     display: grid;

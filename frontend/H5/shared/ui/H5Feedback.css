@@ -25,6 +25,7 @@
   }
   & .h5-pop-confirm {
     max-width: calc(100vw - var(--space-4));
+    & .ant-popconfirm-title { font: var(--h5-title-font); }
     & .ant-popconfirm-message-text { overflow-wrap: anywhere; }
     & .ant-popconfirm-buttons .ant-btn { min-height: var(--ui-control-height); }
   }

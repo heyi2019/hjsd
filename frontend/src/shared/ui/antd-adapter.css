@@ -297,8 +297,8 @@
   color: var(--color-text-secondary) !important;
 }
 
-:where(.ant-empty-description) {
-  font: var(--font-body-s) !important;
+:where(.ant-empty-description, .ant-select-item-empty) {
+  font: var(--font-caption) !important;
 }
 
 :where(.ant-table-thead > tr > th:not(:last-child, .ant-table-selection-column, .ant-table-row-expand-icon-cell)::before) {

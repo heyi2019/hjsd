@@ -13,6 +13,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 import csv
+import re
 import pytest
 from io import BytesIO
 from openpyxl import load_workbook
@@ -105,9 +106,18 @@ def test_installment_creation_rejects_removed_extra_values(seeded_client, seeded
     _assert_invalid_field(stock_sale, "extra_values")
 
 
-def test_export_rows_include_remaining_receivable(seeded_client, seeded_db, headers):
-    """导出走同一份 schema：剩余字段不能只在页面有、导出没有。"""
-    contract = _contract(seeded_db)
+@pytest.mark.parametrize(
+    "down_payment, per_period, expected_amounts",
+    [
+        pytest.param("200.00", "500.00", [200, 500, 500], id="down-payment-first"),
+        pytest.param("0.00", "600.00", [600, 600], id="no-down-payment"),
+    ],
+)
+def test_export_rows_include_remaining_receivable(
+    seeded_client, seeded_db, headers, down_payment, per_period, expected_amounts,
+):
+    """CSV 和 Excel 将首付或无首付时的首笔余款列为第 1 期，保留剩余应收与逾期状态。"""
+    contract = _contract(seeded_db, down_payment=down_payment, per_period=per_period)
     period = seeded_db.scalar(select(InstallmentSchedule).where(InstallmentSchedule.installment_id == contract.id,
                                                                   InstallmentSchedule.period_no == 1))
     period.due_on = date.today() - timedelta(days=1)
@@ -136,6 +146,9 @@ def test_export_rows_include_remaining_receivable(seeded_client, seeded_db, head
     assert "人工录入" in row["操作扩展字段"]
     assert not row["操作扩展字段"].startswith("{")
     assert not row["期次明细"].startswith("[")
+    expected_periods = list(range(1, len(expected_amounts) + 1))
+    assert [int(n) for n in re.findall(r"期次：(\d+)", row["期次明细"])] == expected_periods
+    assert [Decimal(n) for n in re.findall(r"应收金额：([\d.]+)", row["期次明细"])] == expected_amounts
     workbook_response = seeded_client.get("/api/installments/export.xlsx", headers=headers)
     assert workbook_response.status_code == 200
     workbook = load_workbook(BytesIO(workbook_response.content), data_only=True)
@@ -143,12 +156,12 @@ def test_export_rows_include_remaining_receivable(seeded_client, seeded_db, head
     supplement = list(workbook["补充明细"].values)
     assert any(row[0] == contract.inst_no and row[2] == "备注来源" and row[3] == "人工录入" for row in supplement[1:])
     assert any(row[0] == contract.inst_no and row[2] == "核验次数" and row[3] == 0 for row in supplement[1:])
-    rows = list(workbook["期次明细"].values)
-    assert "合约号" in rows[0] and "期次" in rows[0] and len(rows) == 4
-    assert [row[1] for row in rows[1:]] == [0, 1, 2]
-    assert Decimal(str(rows[2][3])) == Decimal("500.00")
-    assert rows[2][rows[0].index("状态")] == "逾期"
-    assert all(row[0] == contract.inst_no for row in rows[1:])
+    columns, *terms = workbook["期次明细"].values
+    assert [term[columns.index("期次")] for term in terms] == expected_periods
+    assert [term[columns.index("应收金额")] for term in terms] == expected_amounts
+    first_balance = terms[1 if Decimal(down_payment) else 0]
+    assert first_balance[columns.index("状态")] == "逾期"
+    assert all(term[columns.index("合约号")] == contract.inst_no for term in terms)
 
 
 def test_installment_export_uses_same_status_type_and_date_filters_as_list(seeded_client, seeded_db, headers):

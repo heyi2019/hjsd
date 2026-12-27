@@ -155,7 +155,13 @@ it("业务首屏预取复用库存与游戏数据请求，重复调用不重复�
   const current = () => true;
   await prefetchBusinessData(() => false);
   expect(stocksApi.inventoryLedger).not.toHaveBeenCalled();
-  await Promise.all([prefetchBusinessData(current), prefetchBusinessData(current)]);
+  expect(gameTypesApi.list).not.toHaveBeenCalled();
+  const first = prefetchBusinessData(current);
+  await Promise.resolve();
+  expect(gameTypesApi.list).toHaveBeenCalledTimes(1);
+  expect(stocksApi.inventoryLedger).not.toHaveBeenCalled();
+  expect(prefetchBusinessData(current)).toBe(first);
+  await first;
   expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(1);
   expect(stocksApi.inventoryLedger).toHaveBeenCalledWith({ sort_desc: true, limit: 10, offset: 0 });
   expect(gameTypesApi.list).toHaveBeenCalledTimes(1);

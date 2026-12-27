@@ -3,7 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime
-from app.core.schemas import RequestModel
+from app.core.schemas import DatabaseId, RequestModel
 
 
 class FollowupIn(RequestModel):
@@ -13,8 +13,8 @@ class FollowupIn(RequestModel):
     promised_on: date | None = None
     promised_amount: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
     next_at: NaiveDatetime | None = None
-    previous_id: int | None = Field(gt=0)
-    rescheduled_from: int | None = Field(default=None, gt=0)
+    previous_id: DatabaseId | None
+    rescheduled_from: DatabaseId | None = None
     form_extra: dict | None = None
 
 

@@ -53,6 +53,12 @@ def test_collection_followup_history_promise_and_reminder(seeded_client, seeded_
     assert not notifications()
     monkeypatch.setattr(reminders, "now_second", lambda: now + timedelta(hours=2))
     assert len(notifications()) == len(notifications()) == 1
+    for invalid in (str(first.json()["id"]), float(first.json()["id"]), True, 0, -1, 2147483648):
+        rejected = save("second-followup", previous_id=invalid, result="未接通",
+                        promised_amount=None, promised_on=None, next_at=None)
+        assert rejected.status_code == 422 and "previous_id" in rejected.text, rejected.text
+    assert seeded_client.get(path, headers=headers).json() == [first.json()]
+    assert len(notifications()) == 1
     second = save("second-followup", previous_id=first.json()["id"], result="未接通",
                   promised_amount=None, promised_on=None, next_at=None)
     assert second.status_code == 201
@@ -317,6 +323,10 @@ def test_reschedule_only_missed_balance_and_preserve_payment_order(seeded_client
     pay("10", tomorrow)
     assert save("old-amount", tomorrow, "50", other, first).status_code == 409
     assert save("partial", tomorrow, "39.99", other, first).status_code == 409
+    for invalid in (str(first), float(first), True, 0, -1, 2147483648):
+        rejected = save("renew", tomorrow, "40", other, invalid)
+        assert rejected.status_code == 422 and "rescheduled_from" in rejected.text, rejected.text
+    assert unread() == [str(first)]
     renewed = save("renew", tomorrow, "40", other, first)
     assert renewed.status_code == 201, renewed.text
     assert save("renew", tomorrow, "40", other, first).json() == renewed.json()

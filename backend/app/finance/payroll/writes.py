@@ -1,5 +1,5 @@
 """工资明细、结算和发放写入。"""
-from decimal import Decimal, localcontext
+from decimal import Decimal
 from datetime import date
 
 from sqlalchemy import func, or_, select, text
@@ -20,9 +20,9 @@ from app.shared.orders.profit_allocation import allocation_date_expression
 
 from app.core.write_revision import check_revision
 from .order_locks import lock_orders
-from .calculation import PAYROLL_START_DATE, calculate_payroll
+from .calculation import PAYROLL_START_DATE, calculate_payroll, payment_deduction
 from .payments import payment_totals
-from .reading import period_commissions
+from .reading import draft_for_settlement
 from .snapshots import apply_revision, locked_payment_revision, locked_row, prior_carry
 from .periods import CommissionPeriod, commission_period
 from .commission_orders import shares_by_period
@@ -126,7 +126,7 @@ def _lock_draft(db: Session, period: CommissionPeriod, user_id: int, actor: str,
     ).with_for_update().execution_options(populate_existing=True))
     if statement and statement.locked_at:
         raise Validation("工资已结算")
-    view = period_commissions(db, period, employee_id=user_id)
+    view = draft_for_settlement(db, period, user_id, statement)
     if not view["items"]:
         raise Validation("没有可发放的工资" if for_payment else "没有可结算的工资")
     row, = view["items"]
@@ -243,13 +243,7 @@ def pay(db: Session, *, month: str, user_id: int, pool_id: int, occurred_on: dat
     assert_pool_usable(db, pool_id)
     if occurred_on > date.today():
         raise Validation("发放日期不能晚于今天")
-    deduction = ZERO
-    if statement.snapshot.get("deduction_income_policy") == "proportional":
-        total_deduction = max(-payable, Decimal(statement.snapshot["deduction"]) - Decimal(statement.snapshot.get("deduction_adjustment", "0")))
-        with localcontext() as context:
-            context.prec = 50
-            deduction = to_money(total_deduction * (paid + money) / payable) - credited
-        deduction = max(Decimal("0.00") if total_deduction >= 0 else -money, deduction)
+    deduction = payment_deduction(statement.snapshot, paid=paid, credited=credited, amount=money)
     # 与划转一致，先分配支出流水号，后分配收入流水号。
     gross_amount = money + deduction
     flow = create_cashflow(db, pool_id=pool_id, occurred_on=occurred_on, direction="OUT",

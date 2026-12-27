@@ -3,7 +3,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from app.core.security import PERM_PAYROLL_READ_ALL, CurrentUser
@@ -11,10 +11,10 @@ from app.domain.payroll import PayrollItem, PayrollSettings, PayrollStatement
 from app.domain.users import User
 
 from .calculation import calculate_payroll, payroll_summary
-from .commission_orders import shares_by_period
+from .commission_orders import PeriodShares, shares_by_period
 from .payments import statement_payments
 from .periods import CommissionPeriod, commission_period
-from .snapshots import apply_revision, locked_row, prior_carry
+from .snapshots import apply_revision, locked_directions, locked_row, prior_carry
 
 
 def payroll_overview(session: Session, period: str, *, summary_only: bool = False, viewer: CurrentUser | None = None) -> dict:
@@ -29,18 +29,49 @@ def payroll_overview(session: Session, period: str, *, summary_only: bool = Fals
 
 def period_commissions(session: Session, period: str | CommissionPeriod, *, employee_id: int | None = None,
                        viewer: CurrentUser | None = None, summary_only: bool = False) -> dict:
-    personal = viewer is not None and not viewer.has(PERM_PAYROLL_READ_ALL)
-    if personal:
+    if viewer is not None and not viewer.has(PERM_PAYROLL_READ_ALL):
         employee_id = viewer.id
     if isinstance(period, str):
         period = commission_period(session, period)
+    names = None
+    if employee_id is None:
+        statements = select(PayrollStatement).where(PayrollStatement.month == period.start)
+        current = {row.user_id: row for row in session.scalars(statements)}
+    else:
+        # 从员工侧左联，未创建工资单时仍能展示分润或上期结转。
+        employee = session.execute(
+            select(User.display_name, User.username, PayrollStatement)
+            .select_from(User)
+            .outerjoin(PayrollStatement, and_(PayrollStatement.user_id == User.id,
+                                             PayrollStatement.month == period.start))
+            .where(User.id == employee_id)
+        ).one_or_none()
+        names = {employee_id: employee.display_name or employee.username} if employee else {}
+        current = {employee_id: employee.PayrollStatement} if employee and employee.PayrollStatement else {}
+    return _assemble_period(session, period, current, employee_id=employee_id, viewer=viewer,
+                            summary_only=summary_only, names=names)
+
+
+def draft_for_settlement(session: Session, period: CommissionPeriod, employee_id: int,
+                         statement: PayrollStatement | None) -> dict:
+    """工资单已由发放或结算方加锁，保留未归属分润校验，不重复读取工资单。"""
+    current = {employee_id: statement} if statement is not None else {}
+    return _assemble_period(session, period, current, employee_id=employee_id)
+
+
+def _assemble_period(session: Session, period: CommissionPeriod, current: dict[int, PayrollStatement], *,
+                     employee_id: int | None, viewer: CurrentUser | None = None, summary_only: bool = False,
+                     names: dict[int, str] | None = None) -> dict:
+    """读取与首次锁薪使用相同的核算过程；写入方传入已加行锁的工资单。"""
     start, end = period.start, period.end
-    shares = shares_by_period(session, [*period.earlier, start], end, last_only=True)[start]
-    statement_query = select(PayrollStatement).where(PayrollStatement.month == start)
-    if employee_id is not None:
-        statement_query = statement_query.where(PayrollStatement.user_id == employee_id)
-    current = {row.user_id: row for row in session.scalars(statement_query)}
-    prior = prior_carry(session, start, employee_id)
+    statement = current.get(employee_id) if employee_id is not None else None
+    # 个人或单人明细只需已锁工资及其订单方向。全员和发放校验仍须识别未归属分润。
+    if viewer is not None and statement is not None and statement.locked_at:
+        shares = PeriodShares(directions=locked_directions(session, period, statement.snapshot))
+        prior = {}
+    else:
+        shares = shares_by_period(session, [*period.earlier, start], end, last_only=True)[start]
+        prior = prior_carry(session, start, employee_id)
     items_by_statement = defaultdict(list)
     draft_ids = [row.id for row in current.values() if not row.locked_at]
     locked_ids = [row.id for row in current.values() if row.locked_at]
@@ -55,11 +86,15 @@ def period_commissions(session: Session, period: str | CommissionPeriod, *, empl
     }
     if employee_id is not None:
         user_ids.intersection_update({employee_id})
-    users = session.execute(select(User.id, User.display_name, User.username)
-                            .where(User.id.in_(user_ids)).order_by(User.id))
+    if names is None:
+        names = {uid: display or username for uid, display, username in session.execute(
+            select(User.id, User.display_name, User.username).where(User.id.in_(user_ids)).order_by(User.id)
+        )} if user_ids else {}
     items = []
-    for user in users:
-        statement = current.get(user.id)
+    for uid, name in names.items():
+        if uid not in user_ids:
+            continue
+        statement = current.get(uid)
         if statement and statement.locked_at:
             row = locked_row(statement.snapshot, paid_by_statement[statement.id])
             row["payments"] = vouchers[statement.id]
@@ -68,20 +103,20 @@ def period_commissions(session: Session, period: str | CommissionPeriod, *, empl
         entries = items_by_statement[statement.id] if statement else []
         bonus = sum((item.amount for item in entries if item.kind == "BONUS"), Decimal("0.00"))
         deduction = sum((item.amount for item in entries if item.kind == "DEDUCTION"), Decimal("0.00"))
-        carry = prior.get(user.id, Decimal("0"))
-        profit = shares.amounts[user.id]
+        carry = prior.get(uid, Decimal("0"))
+        profit = shares.amounts[uid]
         result = calculate_payroll(profit=profit, bonus=bonus, deduction=deduction,
                                    carry=carry)
-        items.append({"user_id": user.id, "user_name": user.display_name or user.username,
+        items.append({"user_id": uid, "user_name": name,
                       "period_start": start.isoformat(), "period_end": (end - timedelta(days=1)).isoformat(),
                       "profit": str(profit), "bonus": str(bonus), "deduction": str(deduction),
                       "carry": str(carry), "gross": str(max(Decimal("0.00"), result.result + deduction)), "payable": str(result.payable), "result": str(result.result),
                       "next_carry": str(result.next_carry), "locked_at": None,
-                      "order_ids": [detail["order_id"] for detail in shares.details[user.id]],
-                      "orders": shares.details[user.id],
+                      "order_ids": [detail["order_id"] for detail in shares.details[uid]],
+                      "orders": shares.details[uid],
                       "items": [{"id": entry.id, "name": entry.project_name, "kind": entry.kind,
                                  "amount": str(entry.amount), "note": entry.note} for entry in entries],
-                      "pending_orders": shares.pending[user.id], "paid": "0.00", "remaining": str(result.payable),
+                      "pending_orders": shares.pending[uid], "paid": "0.00", "remaining": str(result.payable),
                       "status": "DRAFT", "payments": []})
     for item in items:
         apply_revision(period.key, item, shares.directions)
@@ -90,4 +125,9 @@ def period_commissions(session: Session, period: str | CommissionPeriod, *, empl
             item["pending_order_count"] = len(item.get("pending_orders", []))
             for key in ("order_ids", "orders", "pending_orders", "items", "payments"):
                 item.pop(key, None)
-    return {"month": period.key, "period_start": start.isoformat(), "period_end": (end - timedelta(days=1)).isoformat(), "items": items, "unidentified_pending_orders": [] if personal else shares.unidentified}
+    personal = viewer is not None and not viewer.has(PERM_PAYROLL_READ_ALL)
+    return {
+        "month": period.key, "period_start": start.isoformat(),
+        "period_end": (end - timedelta(days=1)).isoformat(), "items": items,
+        "unidentified_pending_orders": [] if personal else shares.unidentified,
+    }

@@ -11,6 +11,7 @@ from app.core.write_revision import write_revision
 from app.domain.payroll import PayrollOrderLock, PayrollStatement
 from app.shared.orders.order_filters import order_id_in
 
+from .calculation import snapshot_deduction
 from .periods import CommissionPeriod
 
 
@@ -29,7 +30,7 @@ def locked_row(snapshot: dict, paid: Decimal) -> dict:
     payable = Decimal(snapshot["payable"])
     remaining = payable - paid
     status = "SETTLED" if payable == 0 else "PAID" if remaining == 0 else "PARTIAL" if paid else "UNPAID"
-    gross = Decimal(snapshot["result"]) + Decimal(snapshot["deduction"]) - Decimal(snapshot.get("deduction_adjustment", "0"))
+    gross = Decimal(snapshot["result"]) + snapshot_deduction(snapshot)
     saved = {key: value for key, value in snapshot.items()
              if key not in {"adjustment", "deduction_adjustment", "adjustments", "pending_adjustments"}}
     return {**saved, "gross": str(max(ZERO, gross)), "paid": str(paid), "remaining": str(remaining), "status": status}
@@ -45,15 +46,19 @@ def apply_revision(period: str, row: dict, directions: dict[int, str]) -> None:
                                               if key not in {"payments", "revision", "user_name"}})
 
 
+def locked_directions(session: Session, period: CommissionPeriod, snapshot: dict) -> dict[int, str]:
+    """详情与续发均以锁薪当时的整单利润确定方向，兼容未存方向的旧快照。"""
+    ids = [detail["order_id"] for detail in snapshot.get("orders", [])]
+    if not ids:
+        return {}
+    lock = PayrollOrderLock
+    return {oid: "LOSS" if Decimal(profit) < 0 else "PROFIT" for oid, profit in session.execute(
+        select(lock.order_id, lock.snapshot["profit"].as_string())
+        .where(lock.month == period.start, order_id_in(lock.order_id, ids))
+    )}
+
+
 def locked_payment_revision(session: Session, period: CommissionPeriod, snapshot: dict, paid: Decimal) -> str:
     row = locked_row(snapshot, paid)
-    ids = [detail["order_id"] for detail in row.get("orders", [])]
-    directions = {}
-    if ids:
-        lock = PayrollOrderLock
-        directions = {oid: "LOSS" if Decimal(profit) < 0 else "PROFIT" for oid, profit in session.execute(
-            select(lock.order_id, lock.snapshot["profit"].as_string())
-            .where(lock.month == period.start, order_id_in(lock.order_id, ids))
-        )}
-    apply_revision(period.key, row, directions)
+    apply_revision(period.key, row, locked_directions(session, period, snapshot))
     return row["revision"]

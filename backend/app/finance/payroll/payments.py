@@ -32,7 +32,7 @@ def statement_payments(session: Session, locked_ids: list[int], viewer: CurrentU
     vouchers = defaultdict(list)
     if not locked_ids:
         return paid, vouchers
-    if summary_only:
+    if summary_only or (viewer is not None and not viewer.has(PERM_FINANCE_READ)):
         paid.update(session.execute(
             select(PayrollPayment.statement_id, func.sum(PayrollPayment.amount))
             .where(PayrollPayment.statement_id.in_(locked_ids), PayrollPayment.voided_at.is_(None))
@@ -51,7 +51,7 @@ def statement_payments(session: Session, locked_ids: list[int], viewer: CurrentU
         if payment.voided_at is None:
             paid[payment.statement_id] += payment.amount
         if viewer is not None and not (
-            viewer.has(PERM_FINANCE_READ) and viewer.can_see_pool(flow.pool_id)
+            viewer.can_see_pool(flow.pool_id)
             and (deduction is None or viewer.can_see_pool(deduction.pool_id))
         ):
             continue

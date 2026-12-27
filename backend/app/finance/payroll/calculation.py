@@ -2,7 +2,7 @@
 from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 from app.core.money import ZERO, to_money
 
@@ -46,3 +46,20 @@ def calculate_payroll(*, profit: Decimal, bonus: Decimal, deduction: Decimal,
     result = to_money(to_money(profit) + bonus - deduction - carry)
     zero = Decimal("0.00")
     return PayrollAmounts(result=result, payable=max(result, zero), next_carry=max(-result, zero))
+
+
+def snapshot_deduction(snapshot: dict) -> Decimal:
+    """历史调整额抵减扣款，读取与续发按同一净额计算。"""
+    return Decimal(snapshot["deduction"]) - Decimal(snapshot.get("deduction_adjustment", "0"))
+
+
+def payment_deduction(snapshot: dict, *, paid: Decimal, credited: Decimal, amount: Decimal) -> Decimal:
+    """按累计实发分摊扣款，再扣除已入账部分，避免分次取整产生尾差。"""
+    if snapshot.get("deduction_income_policy") != "proportional":
+        return ZERO
+    payable = Decimal(snapshot["payable"])
+    total = max(-payable, snapshot_deduction(snapshot))
+    with localcontext() as context:
+        context.prec = 50
+        deduction = to_money(total * (paid + amount) / payable) - credited
+    return max(ZERO if total >= 0 else -amount, deduction)

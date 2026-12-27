@@ -56,7 +56,9 @@ def test_payroll_summary_totals_active_payments_without_loading_vouchers(seeded_
     reads = [sql for sql, _ in queries if "payroll_payments" in sql]
     assert len(reads) == 1 and "JOIN cashflow" not in reads[0]
     viewer = CurrentUser(id=1, username="employee", permissions=frozenset({PERM_PAYROLL_READ}))
-    personal, = payroll_overview(seeded_db, period, viewer=viewer)["items"]
+    with count_selects(seeded_db) as personal_queries:
+        personal, = payroll_overview(seeded_db, period, viewer=viewer)["items"]
+    assert not any("JOIN cashflow" in sql or "order_events" in sql for sql, _ in personal_queries)
     assert personal["payments"] == [] and personal["paid"] == "50.03"
     assert personal["revision"] == row["revision"]
 
@@ -516,7 +518,12 @@ def test_locked_salary_payment_batches_deductions_and_reuses_order_snapshot(seed
     add_item(seeded_db, month=month, user_id=1, project_id=project.id, amount=Decimal("10"), note=None, actor="pytest")
     counts = []
     for index in range(5):
-        row, = period_commissions(seeded_db, month, employee_id=1)["items"]
+        with count_selects(seeded_db) as reads:
+            row, = period_commissions(seeded_db, month, employee_id=1, viewer=user)["items"]
+        if index:
+            assert not any("order_events" in sql or "order_profit_allocations" in sql for sql, _ in reads)
+            assert row["orders"][0]["direction"] == "PROFIT"
+            assert row["revision"] == period_commissions(seeded_db, month)["items"][0]["revision"]
         seeded_db.expunge_all()
         with count_selects(seeded_db) as queries:
             result = pay(seeded_db, month=month, user_id=1, pool_id=1, occurred_on=day, amount=Decimal("10"),

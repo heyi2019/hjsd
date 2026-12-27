@@ -3,9 +3,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
+from functools import cache
 
-from sqlalchemy import and_, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, bindparam, func, select
+from sqlalchemy.orm import Session, load_only
 
 from app.core.money import to_money, to_money_or_zero
 from app.domain.enums import AccountingAttribute, CashflowSourceType, Direction
@@ -41,15 +42,9 @@ class OrderAmountSummary:
     profit_base: Decimal
 
 
-def order_amount_summaries(
-    db: Session, orders: list[Order], *, profits: dict[int, Decimal] | None = None,
-) -> tuple[dict[int, OrderAmountSummary], dict[int, list[OrderEvent]]]:
-    """按订单批量汇总，返回金额和已记账事件，避免逐单查询。"""
-    ids = [order.id for order in orders]
-    if not ids:
-        return {}, {}
-    if profits is None:
-        profits = order_cashflow_profit_by_order(db, order_ids=ids)
+@cache
+def _event_cost_query():
+    ids = bindparam("page_ids", expanding=True)
     # 费用先按订单汇总。以订单为主表，只有费用、没有已记账事件的订单仍能取到成本。
     costs = (
         select(Cashflow.order_id, func.sum(Cashflow.amount).label("direct_cost"))
@@ -61,17 +56,34 @@ def order_amount_summaries(
         )
         .group_by(Cashflow.order_id).subquery()
     )
-    rows = (
+    return (
         select(Order.id, OrderEvent, costs.c.direct_cost)
+        # 只装配金额、时间与操作人摘要，保留取消冲抵和历史售出所需字段。
+        .options(load_only(
+            OrderEvent.id, OrderEvent.order_id, OrderEvent.event_type, OrderEvent.amount,
+            OrderEvent.is_posted, OrderEvent.offset_event_id, OrderEvent.operator_user_ids,
+            OrderEvent.occurred_on, OrderEvent.posted_at, OrderEvent.created_at, OrderEvent.form_extra,
+        ))
         .select_from(Order)
         .outerjoin(OrderEvent, and_(OrderEvent.order_id == Order.id, OrderEvent.is_posted.is_(True)))
         .outerjoin(costs, costs.c.order_id == Order.id)
         .where(Order.id.in_(ids))
         .order_by(OrderEvent.occurred_on.desc(), OrderEvent.id.desc())
     )
+
+
+def order_amount_summaries(
+    db: Session, orders: list[Order], *, profits: dict[int, Decimal] | None = None,
+) -> tuple[dict[int, OrderAmountSummary], dict[int, list[OrderEvent]]]:
+    """按订单批量汇总，返回金额和已记账事件，避免逐单查询。"""
+    ids = [order.id for order in orders]
+    if not ids:
+        return {}, {}
+    if profits is None:
+        profits = order_cashflow_profit_by_order(db, order_ids=ids)
     events_by_order: dict[int, list[OrderEvent]] = {}
     unlinked_costs = {}
-    for order_id, event, cost in db.execute(rows):
+    for order_id, event, cost in db.execute(_event_cost_query(), {"page_ids": ids}):
         if event is not None:
             events_by_order.setdefault(order_id, []).append(event)
         if cost is not None and order_id not in unlinked_costs:

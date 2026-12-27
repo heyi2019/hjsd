@@ -352,7 +352,11 @@ class TestCreateAccountGuards:
         assert actual == expected
         assert not any(" from stocks " in sql for sql in statements)
         assert sum("order_customer_roles" in sql or "order_counterparty_roles" in sql for sql in statements) == 1
-        assert sum("order_events" in sql and "direct_cost" in sql for sql in statements) == 1
+        assert sum("from installments" in sql and "order_customer_roles" in sql for sql in statements) == 1
+        event_queries = [sql for sql in statements if "order_events.operator_user_ids" in sql]
+        assert len(event_queries) == 1
+        assert "direct_cost" in event_queries[0]
+        assert "order_events.reason" not in event_queries[0]
 
 
     def test_inventory_ledger_filters_by_inventory_operator(self, seeded_db):

@@ -3,11 +3,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from functools import cache
 from itertools import chain
 
-from sqlalchemy import literal, select
+from sqlalchemy import Date, bindparam, literal, select
 from sqlalchemy.dialects.postgresql import distinct_on
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Bundle, Session
 
 from app.core.security import CurrentUser
 from app.business.orders.querying.amount_summaries import order_amount_summaries
@@ -50,25 +51,61 @@ _RESPONSIBLE_KEYS = (
 )
 
 
-def _load_parties(db: Session, order_ids: list[int], batch: ListBatch) -> None:
-    """载入客户与合作方参与关系，并确定每单的主体展示与来源字典。"""
-    # 客户优先，同类按关系登记顺序展示。两类关联独立查询后合并，避免多对多相乘。
+def _party_rows():
+    """合并客户与合作方，保留角色及原始登记顺序。"""
+    # 客户优先，同类按关系登记顺序展示。两类关联纵向合并，避免多对多相乘。
     customers = (
         select(OrderCustomerRole.order_id, OrderCustomerRole.role, Customer.display_name,
                Customer.source, Customer.created_by, Customer.created_at, Customer.id,
                literal(0).label("kind"), OrderCustomerRole.id.label("link_id"))
         .join(Customer, Customer.id == OrderCustomerRole.customer_id)
-        .where(OrderCustomerRole.order_id.in_(order_ids))
+        .where(OrderCustomerRole.order_id.in_(bindparam("page_ids", expanding=True)))
     )
     counterparties = (
         select(OrderCounterpartyRole.order_id, OrderCounterpartyRole.role, Counterparty.display_name,
                Counterparty.source, Counterparty.created_by, Counterparty.created_at, Counterparty.id,
                literal(1), OrderCounterpartyRole.id)
         .join(Counterparty, Counterparty.id == OrderCounterpartyRole.counterparty_id)
-        .where(OrderCounterpartyRole.order_id.in_(order_ids))
+        .where(OrderCounterpartyRole.order_id.in_(bindparam("page_ids", expanding=True)))
     )
-    rows = customers.union_all(counterparties).order_by("kind", "link_id")
-    for order_id, role, name, source, created_by, created_at, participant_id, kind, _ in db.execute(rows):
+    return customers.union_all(counterparties).subquery()
+
+
+def _contract_rows():
+    """每单取一份分期合约：优先未取消，仅剩取消时取最近一次。"""
+    return (
+        select(Installment.order_id, Installment.principal, Installment.paid_amount,
+               Installment.down_payment, Installment.per_period, Installment.final_period_adjustment,
+               Installment.waived_amount,
+               Installment.periods, Installment.status, Installment.created_at, Installment.inst_no,
+               overdue_contract_condition(bindparam("as_of", type_=Date)).label("is_overdue"))
+        .where(Installment.order_id.in_(bindparam("page_ids", expanding=True)))
+        .ext(distinct_on(Installment.order_id))
+        .order_by(Installment.order_id, Installment.status == InstallmentStatus.CANCELLED.value, Installment.id.desc())
+    ).subquery()
+
+
+@cache
+def _relation_query():
+    """只复用语句结构，日期和订单按请求绑定，团队条件由 Session 注入。"""
+    parties = _party_rows()
+    contracts = _contract_rows()
+    # 两侧都可能缺失。合约已按订单去重，不会将同一参与关系重复装配。
+    return (
+        select(Bundle("party", *parties.c), Bundle("contract", *contracts.c))
+        .select_from(parties.join(contracts, parties.c.order_id == contracts.c.order_id, full=True))
+        .order_by(parties.c.kind, parties.c.link_id)
+    )
+
+
+def _load_relations(db: Session, order_ids: list[int], batch: ListBatch) -> None:
+    params = {"page_ids": order_ids, "as_of": date.today()}
+    for party, contract in db.execute(_relation_query(), params):
+        if contract.order_id is not None:
+            batch.installments.setdefault(contract.order_id, contract)
+        if party.order_id is None:
+            continue
+        order_id, role, name, source, created_by, created_at, participant_id, kind, _ = party
         party_type = "counterparty" if kind else "customer"
         relations = batch.counterparties_by_order if kind else batch.customers_by_order
         batch.parties.setdefault(order_id, (name, role, source, created_by, created_at, party_type, participant_id))
@@ -76,25 +113,6 @@ def _load_parties(db: Session, order_ids: list[int], batch: ListBatch) -> None:
         if kind and role == "PEER":
             batch.supplier_names.setdefault(order_id, name)
     batch.source_labels = option_label_maps(db, {"CUSTOMER_SOURCE", "SUPPLIER_SOURCE"}) if batch.parties else {}
-
-
-def _load_installments(db: Session, order_ids: list[int]) -> dict:
-    """每单取一份分期合约：优先未取消，仅剩取消时取最近一次。"""
-    if not order_ids:
-        return {}
-    return {
-        item.order_id: item
-        for item in db.execute(
-            select(Installment.order_id, Installment.principal, Installment.paid_amount,
-                   Installment.down_payment, Installment.per_period, Installment.final_period_adjustment,
-                   Installment.waived_amount,
-                   Installment.periods, Installment.status, Installment.created_at, Installment.inst_no,
-                   overdue_contract_condition(date.today()).label("is_overdue"))
-            .where(Installment.order_id.in_(order_ids))
-            .ext(distinct_on(Installment.order_id))
-            .order_by(Installment.order_id, Installment.status == InstallmentStatus.CANCELLED.value, Installment.id.desc())
-        ).all()
-    }
 
 
 def load_list_batch(
@@ -148,6 +166,5 @@ def load_list_batch(
         db, chain.from_iterable(batch.events_by_order.values()), responsible_ids=responsible_ids,
     )
     if order_ids:
-        _load_parties(db, order_ids, batch)
-    batch.installments = _load_installments(db, order_ids)
+        _load_relations(db, order_ids, batch)
     return batch

@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 194 158" fill="none">
+  <defs>
+    <linearGradient id="top" x2=".8" y2="1">
+      <stop stop-color="#86bbff"/>
+      <stop offset=".63" stop-color="#c1e2ff"/>
+      <stop offset="1" stop-color="#58a8ff"/>
+    </linearGradient>
+    <linearGradient id="front" x2=".9" y2="1">
+      <stop stop-color="#c7e9ff"/>
+      <stop offset=".28" stop-color="#6bacff"/>
+      <stop offset=".7" stop-color="#318cff"/>
+      <stop offset="1" stop-color="#78caff"/>
+    </linearGradient>
+    <linearGradient id="side" x2=".2" y2="1">
+      <stop stop-color="#1674f6"/>
+      <stop offset=".48" stop-color="#439fff"/>
+      <stop offset="1" stop-color="#a9edff"/>
+    </linearGradient>
+    <linearGradient id="glass" x2="0" y2="1">
+      <stop stop-color="#0a64f1" stop-opacity=".46"/>
+      <stop offset="1" stop-color="#beefff"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".6" y2="1">
+      <stop stop-color="#ffe7a9"/>
+      <stop offset=".45" stop-color="#ffab18"/>
+      <stop offset=".7" stop-color="#ffc961"/>
+      <stop offset="1" stop-color="#ed8813"/>
+    </linearGradient>
+    <radialGradient id="face">
+      <stop stop-color="white"/>
+      <stop offset=".85" stop-color="#fff8ea"/>
+      <stop offset="1" stop-color="#ffe0a5"/>
+    </radialGradient>
+    <filter id="blur" x="-.4" y="-2" width="1.8" height="5">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+    <g id="box" stroke-linejoin="round" stroke-width=".85">
+      <path d="M0 22 50 0 100 22 49 45Z" fill="url(#top)" stroke="#84bcff"/>
+      <path d="M0 22 49 45V110L0 86Z" fill="url(#front)" stroke="#449eff"/>
+      <path d="M49 45 100 22V86L49 110Z" fill="url(#side)" stroke="#1984ff"/>
+      <path d="M0 86 51 65 100 86 49 110Z" fill="url(#glass)" opacity=".65"/>
+      <path d="M17 14.5 25 11 75 33 67 37Z" fill="#f4fcff" stroke="#fff" opacity=".93"/>
+      <path d="M67 37 75 33V58L67 62Z" fill="#599fff" opacity=".32"/>
+      <path d="M0 22 49 45 100 22M49 45V110" stroke="#fff" stroke-width="1.2"/>
+      <path d="M1 86 49 109 99 86" stroke="#6de0ff"/>
+    </g>
+  </defs>
+  <g filter="url(#blur)">
+    <ellipse cx="103" cy="110" rx="55" ry="13" fill="#276cdf" opacity=".25"/>
+    <ellipse cx="54" cy="134" rx="45" ry="10" fill="#2189ff" opacity=".26"/>
+    <ellipse cx="144" cy="137" rx="37" ry="6" fill="#945525" opacity=".37"/>
+  </g>
+  <use href="#box" transform="translate(53 5)"/>
+  <use href="#box" transform="translate(8 59) scale(.76 .72)"/>
+  <g transform="translate(141 104)">
+    <circle r="36" fill="url(#gold)" stroke="#f69200"/>
+    <circle r="34.8" stroke="#fff2cc"/>
+    <circle r="29.6" fill="url(#face)" stroke="#ffa82a"/>
+    <circle r="28" stroke="white"/>
+    <path d="M0-19V0l15 2" stroke="#8c3709" stroke-width="3" stroke-linecap="round"/>
+    <circle r="2.8" fill="#ff9719" stroke="#9e4508"/>
+  </g>
+</svg>

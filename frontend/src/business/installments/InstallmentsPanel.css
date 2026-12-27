@@ -46,10 +46,18 @@
 .contract-menu .ant-btn {
   font: 500 var(--fs-subheadline)/1.45 var(--font-sans);
 }
-@container (min-width: 811px) {
-  .desktop-ledger .ledger-metrics.contract-metrics { grid-template-columns: repeat(12, minmax(0, 1fr)); }
-  .desktop-ledger .contract-metrics > .ui-stat { grid-column: span 3; }
-  .desktop-ledger .contract-metrics > .ui-stat--interactive { grid-column: span 4; }
+/* 四项合约汇总后固定为三项回款提醒，加载中或没有可点击数据时保持等宽。 */
+.desktop-ledger .ledger-metrics.contract-metrics {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  & > .ui-stat {
+    grid-column: span 4;
+    @container (width < 538px) { grid-column: 1 / -1; }
+  }
+  & > .ui-stat:nth-child(-n+4) {
+    grid-column: span 3;
+    @container (width < 822px) { grid-column: span 6; }
+    @container (width < 404px) { grid-column: 1 / -1; }
+  }
 }
 .contract-metrics .ui-stat:has([data-kind="due"]) {
   --ledger-tint: #ffaf3626;

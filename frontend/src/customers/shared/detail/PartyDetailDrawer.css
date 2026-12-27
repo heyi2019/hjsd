@@ -4,12 +4,12 @@
   --profile-muted: color-mix(in srgb, var(--color-text-secondary) 84%, var(--color-antd-bg-container));
   --profile-line: color-mix(in srgb, var(--color-primary) 5%, var(--detail-line));
 
+  & .ant-drawer-content-wrapper {
+    inset-block-start: var(--overlay-topbar, 0px);
+    border-radius: var(--radius-md) 0 0 var(--radius-md);
+    & .ant-drawer-content { border-radius: inherit; }
+  }
   & .ant-drawer-header {
-    --desktop-overlay-heading-fill:
-      radial-gradient(ellipse 60% 230% at 16% -125%, transparent 99%, var(--color-antd-bg-container) 99.5%, transparent 100%),
-      radial-gradient(ellipse 56% 220% at 76% -125%, transparent 99%, var(--color-antd-bg-container) 99.5%, transparent 100%),
-      radial-gradient(ellipse 42% 190% at 78% 193%, var(--brand-soft) 60%, transparent 95%),
-      linear-gradient(108deg, color-mix(in srgb, var(--color-primary) 13%, var(--color-antd-bg-container)), var(--color-antd-bg-container) 85%);
     gap: var(--space-4);
   }
   & .ant-drawer-header .ant-drawer-title { gap: var(--space-4); }
@@ -20,9 +20,10 @@
   }
 
   & .ant-drawer-close { margin: 0; }
-  & .ant-drawer-body {
+  & .ant-drawer-content > .ant-drawer-body {
     container-type: inline-size;
     background: var(--color-antd-bg-container);
+    padding-block: var(--space-4);
   }
 
   & .ant-drawer-body > [role="status"] {
@@ -98,7 +99,7 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     margin-block-start: 0;
     gap: var(--space-4) 0;
-    padding-block: var(--space-4);
+    padding-block: var(--space-3);
     border-radius: var(--radius-md);
     background: linear-gradient(105deg, var(--detail-fill), color-mix(in srgb, var(--chart-3) 5%, transparent));
   }
@@ -144,6 +145,22 @@
     & > section + section {
       padding-inline: var(--space-5) 0;
       border-inline-start: var(--border-w) solid var(--profile-line);
+      display: flex;
+      flex-direction: column;
+      & > .ant-typography-secondary:only-of-type:last-child {
+        margin: auto 0;
+        text-align: center;
+        &::before {
+          content: "";
+          display: block;
+          width: 64px;
+          height: 52px;
+          margin: 0 auto var(--space-2);
+          background: linear-gradient(130deg, var(--brand-soft), transparent) padding-box,
+            color-mix(in srgb, var(--color-primary) 18%, transparent);
+          clip-path: path("M3 9Q3 4 8 4H23L30 10H55Q60 10 60 15H14Q8 15 7 21L3 43Z M3 46L9 22Q10 17 15 17H59Q65 17 64 23L59 45Q58 50 53 50H8Q3 50 3 46");
+        }
+      }
     }
     & .customer-detail__section-title { margin-block-start: 0; }
   }
@@ -156,7 +173,7 @@
   & .ant-descriptions .ant-descriptions-view table { table-layout: fixed; }
   & .ant-descriptions .ant-descriptions-row { border: 0; }
   & .ant-descriptions .ant-descriptions-row > :is(.ant-descriptions-item-label, .ant-descriptions-item-content) {
-    padding: var(--space-1-half) var(--space-2) var(--space-1-half) 0;
+    padding: var(--space-1) var(--space-2) var(--space-1) 0;
     border: 0;
     vertical-align: top;
     overflow-wrap: anywhere;

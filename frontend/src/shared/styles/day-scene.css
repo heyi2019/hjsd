@@ -34,6 +34,10 @@
 :root[data-day-period]:not([data-h5-period]) .app-shell .topbar.view-head {
   background: var(--day-scene-glow), var(--day-scene-surface);
 }
+:root[data-day-period]:not([data-h5-period], [data-theme="dark"]) {
+  --day-scene-surface: var(--color-antd-bg-container);
+  & .app-shell .topbar.view-head { background: var(--day-scene-surface); }
+}
 :root[data-day-period]:not([data-h5-period]) .topbar-actions { order: 1; }
 :root[data-day-period]:not([data-h5-period]) .topbar.view-head::after {
   position: static;
@@ -49,4 +53,8 @@
     linear-gradient(var(--day-scene-shade), var(--day-scene-shade)),
     var(--day-scene-image) center 65% / cover no-repeat;
   mask-image: var(--day-scene-center-mask);
+  @media (min-width: 961px) {
+    margin-block: calc(-1 * var(--space-2-half));
+    max-width: min(36vw, 400px);
+  }
 }

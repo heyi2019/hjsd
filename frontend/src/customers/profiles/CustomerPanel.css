@@ -4,6 +4,7 @@
 .profile-count { color: var(--color-text-secondary); font: var(--font-caption); }
 /* 1440px 默认侧栏下为时序与导出留出一组的空间。多选和窄窗沿用工具栏自然换行。 */
 .profile-list .customer-list-filters {
+  --toolbar-search: 204px;
   --toolbar-period: 238px;
   --toolbar-select: 120px;
 }

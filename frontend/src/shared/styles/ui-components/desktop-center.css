@@ -1,7 +1,7 @@
 .page-content--desktop, .settings-overlay { --desk-list-heading-gap: var(--space-2); }
 
 /* 只在桌面业务面板内提供台账与图表样式。 */
-.desktop-center, .desktop-ledger {
+.page-content--desktop, .desktop-center, .desktop-ledger {
   --desk-card-radius: var(--radius-lg);
   --desk-cell-padding-y: var(--space-2-half);
   --desk-compact-cell-padding-y: 5px;
@@ -9,9 +9,9 @@
   --desk-metric-min-height: 110px;
   --desk-metric-min-width: 195px;
   --desk-line: color-mix(in srgb, var(--color-border) 55%, transparent);
-  --desk-fill: color-mix(in srgb, var(--color-primary) 7%, var(--color-antd-bg-container));
-  --desk-shadow: 0 3px 16px rgb(25 61 125 / 6%);
-  --desk-blue: #166cf0;
+  --desk-fill: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container));
+  --desk-shadow: 0 2px 4px rgb(25 61 125 / 3%), 0 5px 14px rgb(25 61 125 / 5%);
+  --desk-blue: var(--color-primary);
   --desk-mint: #069f91;
   --desk-amber: #dc800d;
   --desk-accent: #805de3;
@@ -83,7 +83,7 @@
 }
 
 .desktop-center .ui-filter-bar { gap: var(--desk-filter-gap) !important; flex-wrap: wrap; }
-.desktop-center .ui-filter-bar :is(.ant-btn:not(.ant-btn-sm),.ant-picker,.ant-select-selector) { border-radius: var(--radius-xs); }
+.desktop-center .ui-filter-bar :is(.ant-btn:not(.ant-btn-sm),.ant-picker,.ant-select-selector) { border-radius: var(--radius-sm); }
 .desktop-center .ant-input-affix-wrapper input.ant-input:focus { box-shadow: none !important; outline: none !important; }
 .desktop-center .ui-datatable .ant-table { font: 400 var(--fs-subheadline)/1.5 var(--font-sans); font-variant-numeric: tabular-nums; }
 .desktop-center .ui-datatable .ant-table-thead > tr > th {
@@ -281,7 +281,7 @@
 }
 
 /* 科技黑用冷黑承托数据，蓝青反光集中在卡边和图形。 */
-:root[data-dark-surface="black"] :is(.desktop-center, .desktop-ledger) {
+:root[data-dark-surface="black"] :is(.page-content--desktop, .desktop-center, .desktop-ledger) {
   --desk-line: var(--tech-line);
   --desk-blue: var(--tech-blue);
   --desk-shadow: inset 0 var(--border-w) var(--tech-line), var(--e1);

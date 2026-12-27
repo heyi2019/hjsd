@@ -37,19 +37,20 @@
   grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
   grid-template-rows: auto auto;
   align-content: center;
-  min-height: clamp(106px, 10cqi, 128px);
-  padding: 14px clamp(14px, 1.6cqi, 24px);
-  gap: 6px;
+  min-height: clamp(106px, 10.2cqi, 128px);
+  padding: var(--space-px14) clamp(var(--space-px14), 1.6cqi, var(--space-5));
+  gap: var(--layout-icon-gap);
   border-radius: var(--desk-card-radius);
   border-color: var(--desk-line);
   box-shadow: var(--desk-shadow);
-  background-image: radial-gradient(ellipse at 94% 77%, var(--ledger-tint), transparent 64%);
+  background-image: radial-gradient(ellipse 48% 58% at 82% 74%,
+    color-mix(in srgb, var(--ledger-tint, transparent) 38%, transparent), transparent);
 }
 .ledger-metrics svg[data-kind] {
   grid-area: 1 / 2 / 3 / 3;
   align-self: center;
   justify-self: end;
-  width: min(100%, 7.4cqi, 104px);
+  width: min(100%, 7.8cqi, 104px);
   height: auto;
   pointer-events: none;
 }
@@ -66,10 +67,7 @@
 }
 .desktop-ledger .ledger-metrics .ui-stat:has(:is([data-kind="stock"], [data-kind="total"])) {
   --ledger-ink: white;
-  background-image:
-    radial-gradient(ellipse 100% 83% at 98% 125%, #ffffff17 70%, #ffffff60 71%, transparent 72%),
-    radial-gradient(ellipse 115% 62% at 66% 123%, #66dfff24 78%, #a0dfff70 79%, transparent 80%),
-    linear-gradient(120deg, #0977f5, #1257ec 65%, #228aff);
+  background-image: linear-gradient(125deg, #2988ff, #0863ef 68%, #2186ff);
   border-color: transparent;
   box-shadow: 0 5px 16px #1769e522;
 }
@@ -179,7 +177,7 @@
   white-space: normal;
   vertical-align: middle;
 }
-.ledger-metrics .ui-money::before { content: "¥"; }
+.ledger-metrics .ui-money:not(.ui-money--yuan)::before { content: "¥"; }
 /* 只调整台账主表的单元格，展开后的订单明细沿用各自密度。 */
 .desktop-ledger .inventory-table :is(.ant-table-thead > tr, .ant-table-row):not(.ant-table-expanded-row *) > .ant-table-cell {
   padding-inline: var(--ledger-cell-padding, clamp(8px, calc(10cqi - 92px), 21px)) !important;
@@ -214,15 +212,15 @@
   }
 }
 
-@container (max-width: 967px) {
-  .desktop-ledger .ledger-metrics { gap: 10px; }
-}
 /* 极窄 PC 下让业务模式与操作组同行，分类计数增多时仍能自然换行。 */
 @container (max-width: 635px) {
   .desktop-ledger .inventory-type-filter--desktop { flex-basis: 100%; }
 }
-@container (max-width: 810px) {
+@container (width < 822px) {
   .ledger-categories .ant-segmented-item-label { padding-inline: 5px; }
   .desktop-ledger .ledger-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ledger-metrics svg[data-kind] { width: min(100%, 76px); }
+}
+@container (width < 404px) {
+  .desktop-ledger .ledger-metrics { grid-template-columns: minmax(0, 1fr); }
 }

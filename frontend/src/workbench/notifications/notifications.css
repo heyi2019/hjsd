@@ -52,10 +52,10 @@
 .workbench-inbox .notifications__scroll { scrollbar-gutter: stable; }
 .workbench-inbox .notifications__scroll .ant-list-item { padding: 0; }
 .workbench-inbox .notification__message {
-  grid-template-columns: 36px minmax(0,1fr) auto;
+  grid-template-columns: 40px minmax(0,1fr) auto;
   gap: 4px 12px;
   border-radius: var(--radius-md);
-  padding: 11px 8px;
+  padding: 10px 4px;
   font: var(--font-body-s);
 }
 .workbench-inbox .notification__message:is(:hover, :focus-visible) {
@@ -68,15 +68,16 @@
   grid-row: 1 / 3;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  font-size: var(--fs-18);
+  width: 40px;
+  height: 40px;
+  font-size: var(--fs-title-3);
   color: var(--message-color);
-  background: color-mix(in srgb, var(--message-color) 12%, transparent);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--message-color) 9%, transparent),
+    color-mix(in srgb, var(--message-color) 15%, transparent));
   border-radius: 11px;
 }
 .workbench-inbox .message-icon[data-kind="INVENTORY_AGING"] { --message-color: #cd7108; }
-.workbench-inbox .message-icon[data-kind^="INSTALLMENT_"] { --message-color: #8050e2; }
+.workbench-inbox .message-icon[data-kind^="INSTALLMENT_"] { --message-color: #6048ef; }
 .workbench-inbox .message-icon[data-kind="DEPOSIT_OUTSTANDING"] { --message-color: #008b79; }
 .workbench-inbox .notification__title { color: var(--color-text-primary); }
 .workbench-inbox .notification__title strong {
@@ -90,12 +91,13 @@
 .workbench-inbox .notification__message:has(.notification__read) .notification__title { font-weight: 500; }
 .workbench-inbox .notification__unread {
   padding: 1px 8px;
+  font: 600 var(--fs-footnote)/1.5 var(--font-sans);
   border-radius: var(--radius-pill);
   color: var(--color-primary-text);
   background: var(--brand-soft);
 }
 .workbench-inbox .notification__details { font: var(--font-caption); }
-.workbench-inbox .notification__time { font-variant-numeric: tabular-nums; }
+.workbench-inbox .notification__time { font: var(--font-caption-2); font-variant-numeric: tabular-nums; }
 .workbench-inbox .notification-empty {
   display: grid;
   gap: 10px;

@@ -22,6 +22,28 @@
   -webkit-overflow-scrolling: touch;
 }
 
+/* 初始位置避开宽屏导航。拖拽、拉伸与全屏继续使用桌面窗口自己的坐标。 */
+@media (width > 960px) and (height > 640px) {
+  :root .desktop-form-dialog:not(.pc-modal-expanded) .ant-modal:not([style*="position: fixed"]) {
+    --dialog-inset: calc(var(--overlay-topbar, 0px) + var(--space-5));
+    --dialog-room: calc(100vw - var(--overlay-sidebar, 0px));
+    top: var(--dialog-inset);
+    padding-bottom: 0;
+    max-width: min(calc(100vw - 48px), max(1136px, calc(var(--dialog-room) - 64px)));
+    /* 允许四列大表单在小桌面占用侧栏的一部分。 */
+    margin-inline-end: max(var(--space-5), calc((var(--dialog-room) - min(var(--resizable-modal-width), 1136px)) / 2));
+    margin-inline-start: auto;
+    /* Ant Design 的居中弹窗是行内块，外边距也会计入居中宽度。 */
+    &:is(.ant-modal-centered *) {
+      top: 0;
+      margin-inline: clamp(0px, 100vw - var(--resizable-modal-width) - 48px, var(--overlay-sidebar, 0px)) 0;
+    }
+    & .ant-modal-content {
+      max-height: min(var(--resizable-modal-height), calc(100dvh - var(--dialog-inset) - var(--space-5)));
+    }
+  }
+}
+
 /* 桌面业务操作共用标题层级，字段字号仍由所在分区决定。 */
 .business-registration-modal.desktop-business-modal:is(
   .order-create-modal, .inventory-rebate-modal, .inventory-operation-modal,
@@ -244,5 +266,28 @@
   & :is(section, div):has(> .registration-history-title) .ant-table-thead > tr > th {
     background: var(--registration-tint) !important;
     font: 600 var(--fs-footnote)/1.4 var(--font-sans);
+  }
+}
+
+:root[data-theme="light"] .desktop-form-dialog.business-registration-modal {
+  & .ant-modal-content > .ant-modal-body:has(.business-registration-section, .business-registration-group) {
+    background: linear-gradient(var(--color-antd-bg-container), color-mix(in srgb, var(--color-primary) 3%, var(--color-antd-bg-container)));
+  }
+  & .business-registration-form > :is(.business-registration-section, .delivery-info-section, .account-secondary-images) {
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--scrim-modal) 10%, transparent);
+  }
+  & .ant-modal-content > .ant-modal-footer {
+    background: var(--color-antd-bg-container);
+    gap: var(--layout-field-gap);
+    & .ant-btn:not(.ant-btn-link, .ant-btn-text, .ant-btn-icon-only) {
+      min-width: 92px;
+      &.ant-btn-primary { min-width: 116px; }
+    }
+  }
+  &.order-registration-modal .ant-modal-header { min-height: 64px; }
+  &.order-sale-modal .registration-summary { padding: var(--space-4) var(--space-px20); }
+  &.order-create-modal .ant-modal-header .desktop-overlay-icon {
+    background: transparent;
+    font-size: var(--desktop-title-size);
   }
 }

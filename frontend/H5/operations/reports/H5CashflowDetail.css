@@ -94,7 +94,8 @@
       color: var(--white);
       cursor: pointer;
       text-decoration: none;
-      :root[data-theme="dark"] & { background: var(--accent-deep); }
     }
   }
 }
+
+:root[data-theme="dark"][data-h5-period] .ant-modal-wrap.adaptive-business-modal.h5-analysis-detail.h5-analysis-detail--cashflow .ant-modal-footer .funds-detail-link { background: var(--accent-deep); }

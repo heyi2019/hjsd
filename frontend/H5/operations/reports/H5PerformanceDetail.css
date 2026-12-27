@@ -5,7 +5,6 @@
   --performance-value: calc(var(--fs-headline) * 13 / 17);
   --performance-number: calc(var(--fs-headline) * 14 / 17);
   --commission-tint: #eff6ff;
-  :root[data-theme="dark"] & { --commission-tint: var(--h5-mist); }
 
   & .business-action-modal__content {
     gap: var(--space-2);
@@ -199,3 +198,5 @@
     }
   }
 }
+
+:root[data-theme="dark"][data-h5-period] .ant-modal-wrap.adaptive-business-modal.h5-analysis-detail.h5-performance-detail { --commission-tint: var(--h5-mist); }

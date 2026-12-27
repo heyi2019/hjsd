@@ -12,14 +12,6 @@
     --source-tint: #fff2df;
     --source-dot: #eea13a;
   }
-  :root[data-theme="dark"] & {
-    --monthly-tint: var(--h5-mist);
-    --source-tint: var(--h5-accent-soft);
-    &.h5-analysis-detail--expense {
-      --source-text: var(--color-warning);
-      --source-tint: color-mix(in srgb, var(--color-warning) 14%, var(--detail-panel));
-    }
-  }
 
   & .h5-analysis-title .h5-analysis-period {
     font-size: var(--monthly-caption);
@@ -168,5 +160,14 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       & > .ant-space-item:first-child { grid-column: 1 / -1; }
     }
+  }
+}
+
+:root[data-theme="dark"][data-h5-period] .ant-modal-wrap.adaptive-business-modal.h5-analysis-detail:is(.h5-analysis-detail--income, .h5-analysis-detail--expense) {
+  --monthly-tint: var(--h5-mist);
+  --source-tint: var(--h5-accent-soft);
+  &.h5-analysis-detail--expense {
+    --source-text: var(--color-warning);
+    --source-tint: color-mix(in srgb, var(--color-warning) 14%, var(--detail-panel));
   }
 }

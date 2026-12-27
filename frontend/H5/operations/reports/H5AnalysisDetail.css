@@ -10,11 +10,6 @@
   --detail-totals-shadow: rgb(24 63 120 / 2.35%);
   --detail-totals-divider: rgb(16 59 125 / 10.2%);
   --detail-aged: #b66207;
-  :root[data-theme="dark"] & {
-    --detail-totals-shadow: transparent;
-    --detail-totals-divider: var(--h5-line);
-    --detail-aged: var(--color-warning);
-  }
 
   & .ant-modal-content {
     background: linear-gradient(color-mix(in srgb, var(--color-primary) 9%, var(--detail-panel)), var(--h5-mist) 150px) !important;
@@ -400,4 +395,10 @@
       font-size: var(--fs-subheadline);
     }
   }
+}
+
+:root[data-theme="dark"][data-h5-period] .ant-modal-wrap.adaptive-business-modal.h5-analysis-detail {
+  --detail-totals-shadow: transparent;
+  --detail-totals-divider: var(--h5-line);
+  --detail-aged: var(--color-warning);
 }

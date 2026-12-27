@@ -506,7 +506,12 @@ describe("AppShell：角色展示与退出", () => {
     expect(screen.getByRole("button", { name: "上期" }).closest(".counterparty-filter-bar")).not.toBeNull();
     await waitFor(() => expect(counterpartiesApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ created_from: "2026-01-02", created_to: "2026-02-03" })));
     await ui.click(screen.getByRole("tab", { name: "客户需求池" }));
-    await waitFor(() => expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ created_from: "2026-01-02", created_to: "2026-02-03" })));
+    await waitFor(() => expect(leadsApi.page).toHaveBeenCalled());
+    const initialLeadQuery = vi.mocked(leadsApi.page).mock.lastCall?.[0];
+    expect(initialLeadQuery).not.toHaveProperty("created_from");
+    expect(initialLeadQuery).not.toHaveProperty("created_to");
+    await ui.click(screen.getByRole("button", { name: "上期" }));
+    await waitFor(() => expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ created_from: previous.from, created_to: previous.to })));
     await ui.click(screen.getByRole("button", { name: "全部" }));
     await waitFor(() => expect(vi.mocked(leadsApi.page).mock.lastCall?.[0]).not.toHaveProperty("created_from"));
   });

@@ -1,5 +1,6 @@
 import { AiAcquisitionPage, ArtworkPage, WeiboPublisherPage } from "../workbench/quick-access/shortcutPages";
 import { captureApiSession } from "../shared/api/client";
+import { poolsApi } from "../shared/api/pools.api";
 import { InventoryPanel, OrdersLedgerPanel, InstallmentsPanel } from "../business/businessPanels";
 import { ReportCommission } from "../operations/reportEntry";
 import { SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "../settings/configCatalog";
@@ -142,7 +143,7 @@ function prepareCenterList(key: string, can: Can, tab?: string) {
 function prepareFundsOverview() {
   const current = captureApiSession();
   // 总览保留强制刷新语义，只在直达时并行发起并复用在途请求。
-  void import("../shared/api/pools.api").then(({ poolsApi }) => {
+  void Promise.resolve().then(() => {
     if (current()) return poolsApi.overview();
   }).catch(() => undefined);
 }

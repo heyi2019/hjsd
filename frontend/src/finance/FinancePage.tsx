@@ -15,6 +15,7 @@ import { Suspense, useEffect, useState } from "react";
 import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/DataTable";
 import { StudioExpensePanel } from "./studio/StudioExpensePanel";
+import { useFinanceBaseResources } from "./controller/useFinanceResources";
 import { useFinancePageController } from "./controller/useFinancePageController";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { OverviewTab } from "./overview/OverviewTab";
@@ -94,19 +95,26 @@ function FinanceNavigation(props: FinancePageProps & {
   }
   const current = props.routeTab === undefined ? detail : props.routeDetail;
   const tab = props.routeTab ?? selected;
-  return <FinanceContent key={current ? JSON.stringify(current) : "tabs"} {...props} selected={tab} detail={current} navigate={navigate} />;
+  const { can } = useSession();
+  const allowed = visibleFundsTabs(can);
+  const requestedTab = tab ?? props.initialFundsTab ?? "overview";
+  const activeTab = allowed.includes(requestedTab) ? requestedTab : allowed[0] ?? "";
+  const active = (props.active ?? true) && Boolean(activeTab);
+  const resources = useFinanceBaseResources(active, can);
+  return <FinanceContent key={current ? JSON.stringify(current) : "tabs"}
+    active={active} activeTab={activeTab} requestedTab={requestedTab} allowed={allowed}
+    resources={resources} initialCashflowKeyword={props.initialCashflowKeyword} detail={current} navigate={navigate} />;
 }
 
-function FinanceContent({ active = true, initialFundsTab, initialCashflowKeyword, selected, detail, navigate }: FinancePageProps & {
-  selected?: string; detail?: OverviewDetail; navigate: (tab: string, detail?: OverviewDetail) => void;
+function FinanceContent({ active, activeTab, requestedTab, allowed, resources, initialCashflowKeyword, detail, navigate }: {
+  active: boolean; activeTab: string; requestedTab: string; allowed: string[];
+  resources: ReturnType<typeof useFinanceBaseResources>; initialCashflowKeyword?: string;
+  detail?: OverviewDetail; navigate: (tab: string, detail?: OverviewDetail) => void;
 }) {
   const mobile = useH5Viewport();
   const { can } = useSession();
   const periodState = useBusinessPeriod();
-  const allowed = visibleFundsTabs(can);
-  const requestedTab = selected ?? initialFundsTab ?? "overview";
-  const activeTab = allowed.includes(requestedTab) ? requestedTab : allowed[0] ?? "";
-  const { funds, cashflow, studio, deposit, reconciliation, transfer } = useFinancePageController(active && Boolean(activeTab), periodState, activeTab, detail ? undefined : initialCashflowKeyword, detail);
+  const { funds, cashflow, studio, deposit, reconciliation, transfer } = useFinancePageController(active, periodState, activeTab, resources, detail ? undefined : initialCashflowKeyword, detail);
   const period = (funds.overview ?? (activeTab === "overview" ? funds.refreshingOverview : null))?.period;
   const account = detail?.kind === "account" && detail.asOf === period?.as_of ? funds.balances[detail.pool] : undefined;
   const detailTitle = detail?.kind === "account" ? "账户明细" : detail?.kind === "outflow" ? "本期流出流水" : detail?.kind === "inflow" ? "本期流入流水" : undefined;

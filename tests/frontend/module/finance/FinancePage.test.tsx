@@ -65,6 +65,22 @@ describe("FinancePage：资金总览", () => {
     }));
   }
 
+  it.each(["PC", "H5"])("%s 总览下钻与返回复用账户，重新激活资金中心刷新一次", async platform => {
+    if (platform === "H5") mobileOverview();
+    const view = renderLight(<FinancePage />, { user: "admin" });
+    const account = () => screen.findByRole("button", { name: "查看经营主池账户明细" });
+    await ui.click(await account());
+    await waitFor(() => expect(cashflowsApi.list).toHaveBeenCalledWith(
+      expect.objectContaining({ pool_id: 1, balance_flows: true, offset: 0 }),
+    ));
+    await ui.click(screen.getByRole("button", { name: "返回总览" }));
+    await account();
+    expect(poolsApi.overview).toHaveBeenCalledTimes(1);
+    view.rerender(<FinancePage active={false} />);
+    view.rerender(<FinancePage active />);
+    await waitFor(() => expect(poolsApi.overview).toHaveBeenCalledTimes(2));
+  });
+
   it.each(["PC", "H5"])("%s 可从资金构成打开可用余额明细", async platform => {
     if (platform === "H5") mobileOverview();
     renderLight(<FinancePage />, { user: "admin" });

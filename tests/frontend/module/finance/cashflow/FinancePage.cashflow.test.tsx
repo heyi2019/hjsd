@@ -352,8 +352,9 @@ describe("FinancePage：资金流水", () => {
   };
 
   it("写入期间打开明细，完成后仍刷新当前流水", async () => {
+    const loadPools = vi.fn(async () => undefined);
     const { result, rerender } = renderHook(
-      ({ visible }) => useFinanceResources(true, period, visible ? "cashflows" : "overview"),
+      ({ visible }) => useFinanceResources(true, period, visible ? "cashflows" : "overview", loadPools),
       { initialProps: { visible: false } },
     );
     const refreshAfterWrite = result.current.load;
@@ -362,6 +363,7 @@ describe("FinancePage：资金流水", () => {
     vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([{ ...cashflows[1], flow_no: "AFTER-WRITE" }]));
 
     await act(async () => { await refreshAfterWrite(); });
+    expect(loadPools).toHaveBeenCalledTimes(1);
     expect(result.current.cashflow.cashflows[0]?.flow_no).toBe("AFTER-WRITE");
   });
 

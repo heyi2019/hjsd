@@ -1,16 +1,18 @@
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
-import { useFinanceResources } from "./useFinanceResources";
+import { type useFinanceBaseResources, useFinanceResources } from "./useFinanceResources";
 import { useFinanceFormActions } from "./useFinanceFormActions";
-import { useSession } from "../../shared/state/session";
 import type { OverviewDetail } from "../cashflow/useCashflowResources";
 import type { PeriodState } from "../../shared/state/businessPeriod";
 
 /** 资金中心逻辑层总入口：组合查询与写入领域。 */
-export function useFinancePageController(active: boolean, periodState: PeriodState, activeTab: string, initialCashflowKeyword?: string, detail?: OverviewDetail) {
+export function useFinancePageController(
+  active: boolean, periodState: PeriodState, activeTab: string,
+  { funds, staff }: ReturnType<typeof useFinanceBaseResources>,
+  initialCashflowKeyword?: string, detail?: OverviewDetail,
+) {
   const write = useAsyncAction();
-  const { can } = useSession();
-  const { funds, staff, deposit, reconciliation, cashflow, load } = useFinanceResources(
-    active, periodState, activeTab, initialCashflowKeyword, can, detail,
+  const { deposit, reconciliation, cashflow, load } = useFinanceResources(
+    active, periodState, activeTab, funds.loadPools, initialCashflowKeyword, detail,
   );
   const actions = useFinanceFormActions({ load, reconciliations: reconciliation.reconciliations, write });
   const { loadPools: reloadFunds, ...overview } = funds;

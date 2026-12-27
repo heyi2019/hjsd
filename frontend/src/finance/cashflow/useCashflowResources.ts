@@ -147,13 +147,16 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     const previous = lastFilterRef.current;
     const keywordOnly = previous !== null && previous.revision === searchRevision && previous.base === base && previous.keyword !== cashflowKeyword;
     lastFilterRef.current = { base, keyword: cashflowKeyword, revision: searchRevision };
+    // 仅连续输入搜索词需要防抖。进入页面、翻页和显式搜索直接发起查询。
+    if (!keywordOnly) {
+      void fetchCashflows();
+      return () => cashflowListRequestRef.invalidate();
+    }
     cashflowListRequestRef.invalidate();
     setCashflowsReady(false);
     setCashflowLoading(true);
     setCashflowError(null);
-    const timer = window.setTimeout(() => {
-      void fetchCashflows();
-    }, keywordOnly ? 180 : 0);
+    const timer = window.setTimeout(() => void fetchCashflows(), 180);
     return () => {
       window.clearTimeout(timer);
       cashflowListRequestRef.invalidate();

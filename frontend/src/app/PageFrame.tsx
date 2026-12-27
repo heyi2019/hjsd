@@ -2,15 +2,13 @@ import { pageLoaders } from "./pageLoaders";
 import { lazyPage } from "../shared/reload/moduleRecovery";
 import { memo } from "react";
 import type { ComponentType } from "react";
-import { WorkbenchPage } from "../workbench/WorkbenchPage";
 import { ErrorBoundary } from "../shared/ui/ErrorBoundary";
 import { DataTableLoadingProvider } from "../shared/ui/DataTable";
 import type { BusinessCenterEntryTab } from "../business/businessCenter";
 import type { InitialLedgerFilters } from "../business/orders/ledger/useLedgerList";
 
-// 注：workbench 不入此映射——工作台是纯动作入口（无跳转需求），由下方三元单独渲染；
-// 其余页面统一收 onNavigate（ReportsPage 的数据中心入口卡跳业务中心用），无跳转需求的页面忽略该 prop。
 export type PageProps = {
+  onWorkbenchNavigate?: (path: string) => void;
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
   initialTab?: BusinessCenterEntryTab;
   initialMine?: boolean;
@@ -37,6 +35,7 @@ export type PageProps = {
 };
 
 export const PAGES: Record<string, ComponentType<PageProps>> = {
+  workbench: lazyPage(pageLoaders.workbench),
   business: lazyPage(pageLoaders.business),
   customers: lazyPage(pageLoaders.customers),
   funds: lazyPage(pageLoaders.funds),
@@ -115,33 +114,30 @@ export const PageSlot = memo(function PageSlot({
           当前页底部（2026-11-03 实测库存/订单/分期/资金/报表/设置六处全现）。 */}
       <ErrorBoundary name={slotKey}>
         <DataTableLoadingProvider enabled={["business", "customers", "funds", "operations"].includes(slotKey)}>
-          {slotKey === "workbench" ? (
-            <WorkbenchPage active={isActive} onNavigate={onNavigate} onWorkbenchNavigate={onWorkbenchNavigate} />
-          ) : (
-            <PageComponent
-              onNavigate={onNavigate}
-              initialTab={initialTab}
-              initialMine={initialMine}
-              initialLedgerFilters={initialLedgerFilters}
-              onAllocationExit={onAllocationExit}
-              initialAllocationOrderId={initialAllocationOrderId}
-              initialAllocationNotificationId={initialAllocationNotificationId}
-              initialInventoryAgeGtDays={initialInventoryAgeGtDays}
-              initialInventoryKeyword={initialInventoryKeyword}
-              initialInstallmentStatus={initialInstallmentStatus}
-              initialReportTab={initialReportTab}
-              initialReportFrom={initialReportFrom}
-              initialReportTo={initialReportTo}
-              initialReportAll={initialReportAll}
-              initialFundsTab={initialFundsTab}
-              initialCashflowKeyword={initialCashflowKeyword}
-              active={isActive}
-              focusCustomerId={focusCustomerId}
-              customerOrderFilter={customerOrderFilter}
-              onClearCustomerOrderFilter={slotKey === "customers" ? clearCustomerOrderFilter : undefined}
-              focusCounterpartyId={focusCounterpartyId}
-            />
-          )}
+          <PageComponent
+            onNavigate={onNavigate}
+            onWorkbenchNavigate={slotKey === "workbench" ? onWorkbenchNavigate : undefined}
+            initialTab={initialTab}
+            initialMine={initialMine}
+            initialLedgerFilters={initialLedgerFilters}
+            onAllocationExit={onAllocationExit}
+            initialAllocationOrderId={initialAllocationOrderId}
+            initialAllocationNotificationId={initialAllocationNotificationId}
+            initialInventoryAgeGtDays={initialInventoryAgeGtDays}
+            initialInventoryKeyword={initialInventoryKeyword}
+            initialInstallmentStatus={initialInstallmentStatus}
+            initialReportTab={initialReportTab}
+            initialReportFrom={initialReportFrom}
+            initialReportTo={initialReportTo}
+            initialReportAll={initialReportAll}
+            initialFundsTab={initialFundsTab}
+            initialCashflowKeyword={initialCashflowKeyword}
+            active={isActive}
+            focusCustomerId={focusCustomerId}
+            customerOrderFilter={customerOrderFilter}
+            onClearCustomerOrderFilter={slotKey === "customers" ? clearCustomerOrderFilter : undefined}
+            focusCounterpartyId={focusCounterpartyId}
+          />
         </DataTableLoadingProvider>
       </ErrorBoundary>
     </div>

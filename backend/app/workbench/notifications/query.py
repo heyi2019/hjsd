@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import json
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import String, and_, cast, false, func, or_, select
 from sqlalchemy.orm import Session
@@ -29,7 +30,7 @@ from app.domain.foundation import AuditLog
 from .service import INSTALLMENT_MISSED, INSTALLMENT_FOLLOWUP, DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INVENTORY_AGING, inbox_message
 
 
-def visibility_filter(session: Session, user: CurrentUser):
+def visibility_filter(session: Session, user: CurrentUser, *, config: dict[str, Any] | None = None):
     """历史业务提醒始终遵守当前用户的权限及数据范围。"""
     profit_types = (PROFIT_PENDING, PROFIT_ALLOCATED, PROFIT_REMOVED)
     other = Notification.notification_type.notin_((DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED, INVENTORY_AGING, INSTALLMENT_OVERDUE, *profit_types))
@@ -37,7 +38,7 @@ def visibility_filter(session: Session, user: CurrentUser):
     visible_orders = select(Order.order_no)
     if order_scope is not None:
         visible_orders = visible_orders.where(order_scope)
-    cutoff = read_reminder_config(session)["profit_start_date"]
+    cutoff = (config if config is not None else read_reminder_config(session))["profit_start_date"]
     pending_orders = visible_orders
     if cutoff is not None:
         allocation_day = allocation_date_expression()
@@ -97,8 +98,7 @@ def read_position(session: Session, *, user: CurrentUser, category: str, notific
     return item.read_at, next_id
 
 
-def _latest_phases(session: Session, base):
-    config = read_reminder_config(session)
+def _latest_phases(session: Session, base, config: dict[str, Any]):
     categories = {
         "profit_pending": (PROFIT_PENDING,),
         "profit_allocated": (),
@@ -164,10 +164,11 @@ def inbox_page(session: Session, *, recipient_user_id: int, category: str, curso
         except (ValueError, KeyError, TypeError, UnicodeError, json.JSONDecodeError) as exc:
             raise Validation("通知分页游标无效") from exc
     base = _notification_query(recipient_user_id, category=category)
+    config = read_reminder_config(session) if category == "latest" else None
     if user is not None:
-        base = base.where(visibility_filter(session, user))
-    if category == "latest":
-        base, phases = _latest_phases(session, base)
+        base = base.where(visibility_filter(session, user, config=config))
+    if config is not None:
+        base, phases = _latest_phases(session, base, config)
     else:
         phases = {"unread": or_(Notification.read_at.is_(None), Notification.read_at > snapshot),
                   "read": Notification.read_at <= snapshot}

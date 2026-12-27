@@ -17,7 +17,7 @@ from app.shared.orders.amount_scope import complete_amount_scope
 from app.shared.scope import owner_scope_filter
 from app.workbench.notifications import service
 from .schemas import NotificationOut
-from ._writes import add_numbered_notifications, lock_recipient
+from ._writes import ReminderSync, add_numbered_notifications
 
 
 def _cost_scope(db: Session, user: CurrentUser):
@@ -44,17 +44,15 @@ def mask_inventory_costs(db: Session, user: CurrentUser | None, items: list[Noti
             item.message = re.sub(r"成本[^·]*", "成本 — ", item.message).rstrip()
 
 
-def sync_inventory_notifications_for_user(db: Session, user: CurrentUser) -> tuple[int, int]:
+def sync_inventory_notifications_for_user(db: Session, user: CurrentUser, *, sync: ReminderSync | None = None) -> tuple[int, int]:
     """返回新增和更新的提醒数。已读间隔内不重发，已读正文保留原值。"""
     if not user.has(PERM_INVENTORY_READ):
         return 0, 0
     from app.business.inventory.reminders import inventory_aging_filter
     from app.business.inventory.stock_scope import inventory_ledger_query
-    from app.shared.reminder_config import read_reminder_config
 
     # 与同用户同步/已读操作串行，同时允许通知插入时的外键 KEY SHARE，避免与编号锁死锁。
-    lock_recipient(db, user.id)
-    config = read_reminder_config(db)
+    config = (sync or ReminderSync()).rules(db, user.id)
     days = config["inventory_aging_days"]
     overrides = config["inventory_days_by_type"]
     if days is None and not overrides:

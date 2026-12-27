@@ -11,8 +11,7 @@ from app.domain.trade_models.deposit_rebate import Deposit
 from app.shared.deposit_amounts import outstanding_deposit_amount
 from app.shared.scope import visible_pool_ids
 from app.shared.user_identity import actor_names
-from app.shared.reminder_config import read_reminder_config
-from ._writes import add_numbered_notifications, lock_recipient
+from ._writes import ReminderSync, add_numbered_notifications
 from .service import DEPOSIT_OUTSTANDING
 
 
@@ -50,10 +49,10 @@ def refresh_unread_deposit_amounts(db: Session, user: CurrentUser) -> int:
     return updated
 
 
-def sync_deposit_notifications_for_user(db: Session, user: CurrentUser, *, as_of: date | None = None) -> int:
+def sync_deposit_notifications_for_user(db: Session, user: CurrentUser, *, as_of: date | None = None, sync: ReminderSync | None = None) -> int:
     if not user.has_any((PERM_DEPOSIT_READ, "deposit.read.studio")):
         return 0
-    config = read_reminder_config(db)
+    config = (sync or ReminderSync()).rules(db, user.id)
     today = as_of or date.today()
     triggers = []
     if days := config["deposit_overdue_days"]:
@@ -62,7 +61,6 @@ def sync_deposit_notifications_for_user(db: Session, user: CurrentUser, *, as_of
         triggers.append(Deposit.expected_release_on.is_(None) & (Deposit.paid_on <= today - timedelta(days=days)))
     if not triggers:
         return 0
-    lock_recipient(db, user.id)
     notified = exists(select(Notification.id).where(
         Notification.recipient_user_id == user.id, Notification.notification_type == DEPOSIT_OUTSTANDING,
         Notification.entity_type == "deposit", Notification.entity_id == cast(Deposit.id, String),

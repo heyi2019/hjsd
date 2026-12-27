@@ -19,21 +19,19 @@ from app.domain.trade_models.order import Order
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, period_is_overdue
 from app.shared.scope import owner_scope_filter
 from app.shared.orders.installment_amounts import display_period, period_balance, period_unpaid
-from app.shared.reminder_config import read_reminder_config
 from app.workbench.notifications.service import INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED, mark_read_batch
-from ._writes import add_numbered_notifications, lock_recipient
+from ._writes import ReminderSync, add_numbered_notifications
 
 
 def sync_overdue_installment_notifications_for_user(
-    db: Session, user: CurrentUser, *, as_of: date | None = None,
+    db: Session, user: CurrentUser, *, as_of: date | None = None, sync: ReminderSync | None = None,
 ) -> tuple[int, int, int]:
     """返回新增、自动已读和金额更新的提醒数，供工作台决定是否刷新。"""
     if not user.has(PERM_INSTALLMENT_READ):
         return 0, 0, 0
 
     # 与同用户同步和已读操作串行，允许通知外键的 KEY SHARE 锁。
-    lock_recipient(db, user.id)
-    config = read_reminder_config(db)
+    config = (sync or ReminderSync()).rules(db, user.id)
     now = now_second()
     today = as_of or now.date()
     notified = exists(select(Notification.id).where(

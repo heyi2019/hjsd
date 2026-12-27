@@ -196,7 +196,14 @@ def test_pending_profit_target_uses_exact_order_and_owner_scope(seeded_client, s
     account = seeded_db.get(Account, visible.account_id)
     account.inventory_entry_at = datetime(2020, 1, 1)
     seeded_db.flush()
-    sync = seeded_client.post("/api/notifications/sync-reminders", headers=auth)
+    from unittest.mock import patch
+    from app.workbench.notifications import _writes
+
+    with patch.object(_writes, "lock_recipient", wraps=_writes.lock_recipient) as lock, \
+            patch.object(_writes, "read_reminder_config", wraps=_writes.read_reminder_config) as rules:
+        sync = seeded_client.post("/api/notifications/sync-reminders", headers=auth)
+        lock.assert_called_once()
+        rules.assert_called_once()
     assert sync.status_code == 200, sync.text
     rows = seeded_client.get("/api/notifications/inbox", params={"category": "inventory"}, headers=auth).json()["items"]
     item = next(row for row in rows if row["entity_id"] == str(account.id))
@@ -767,7 +774,8 @@ def test_platform_reminder_sync_only_allows_self_in_selected_team(seeded_db, see
     seeded_db.get(User, 1).team_ids = []
     seeded_db.flush()
 
-    def pending(db, user):
+    def pending(db, user, *, sync):
+        sync.rules(db, user.id)
         return add_numbered_notifications(db, user_id=user.id, notification_type="INVENTORY_AGING",
                                           title="库存提醒", entity_type="account", records=[("1", "超期")]), 0
 

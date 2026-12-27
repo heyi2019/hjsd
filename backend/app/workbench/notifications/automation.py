@@ -10,16 +10,15 @@ from app.domain.trade_models.deposit_rebate import Deposit
 from app.domain.trade_models.installment import InstallmentSchedule
 from app.shared.audit import record_audit
 from app.shared.orders.installment_amounts import period_unpaid
-from app.shared.reminder_config import read_reminder_config
-from ._writes import lock_recipient
+from ._writes import ReminderSync
 from .query import visibility_filter
 from .service import DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INVENTORY_AGING, mark_read_batch
 
 
-def resolve_completed_reminders(db: Session, user: CurrentUser) -> int:
+def resolve_completed_reminders(db: Session, user: CurrentUser, *, sync: ReminderSync | None = None) -> int:
     if not user.has_any((PERM_INVENTORY_READ, PERM_DEPOSIT_READ, "deposit.read.studio", PERM_INSTALLMENT_READ)):
         return 0
-    rules = read_reminder_config(db)
+    rules = (sync or ReminderSync()).rules(db, user.id)
     matches = []
     if rules["auto_read_inventory"]:
         departed = select(cast(Account.id, String)).where(
@@ -42,10 +41,9 @@ def resolve_completed_reminders(db: Session, user: CurrentUser) -> int:
     if not matches:
         return 0
 
-    lock_recipient(db, user.id)
     rows = db.execute(select(Notification.id, Notification.notification_no, Notification.notification_type).where(
         Notification.recipient_user_id == user.id, Notification.read_at.is_(None),
-        or_(*matches), visibility_filter(db, user),
+        or_(*matches), visibility_filter(db, user, config=rules),
     ).order_by(Notification.id)).all()
     if not rows:
         return 0

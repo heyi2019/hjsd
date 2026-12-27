@@ -1,3 +1,4 @@
+import { AiAcquisitionPage, ArtworkPage, WeiboPublisherPage } from "../workbench/quick-access/shortcutPages";
 import { captureApiSession } from "../shared/api/client";
 import { InventoryPanel, OrdersLedgerPanel, InstallmentsPanel } from "../business/businessPanels";
 import { ReportCommission } from "../operations/reportEntry";
@@ -31,11 +32,23 @@ function prepareList(scope: string) {
 const loadInventoryDataModule = () => import("../shared/prefetch/businessData");
 const inventoryEntry = /^\/business(?:\/inventory)?\/?$/;
 
-/** 只预载库存请求模块，配置和台账仍由权限检查后的入口读取。 */
-export function warmInventoryEntry(pathname: string) {
-  if (!inventoryEntry.test(pathname)) return false;
-  void warm(loadInventoryDataModule);
-  return true;
+/** 权限请求在途时仅预热当前路径的代码，不发业务请求。库存入口优先加载取数模块。 */
+export function warmEntryModules(pathname: string, mobile: boolean) {
+  if (inventoryEntry.test(pathname)) {
+    void warm(loadInventoryDataModule);
+    return true;
+  }
+  const [page, tab] = pathname.split("/").filter(Boolean);
+  if (page === "workbench" && tab === "acquisition") void AiAcquisitionPage.preload();
+  else if (page === "workbench" && tab === "artwork") void ArtworkPage.preload();
+  else if (page === "workbench" && tab === "weibo") void WeiboPublisherPage.preload();
+  else if (page && Object.prototype.hasOwnProperty.call(pageLoaders, page)) {
+    void warm(pageLoaders[page as keyof typeof pageLoaders]);
+    if (mobile && page === "settings" && tab === "config-center") {
+      void warm(() => import("@h5/settings/config_center/H5ConfigCenterPanel"));
+    }
+  }
+  return false;
 }
 
 function prepareInventory() {
@@ -49,7 +62,9 @@ function prepareInventory() {
 export function prefetchEntry(pathname: string, search: string, can: Can, mobile: boolean) {
   const [page, tab] = pathname.split("/").filter(Boolean);
   const query = new URLSearchParams(search);
-  if (page === "settings") {
+  if (page === "workbench" && !tab) {
+    void warm(pageLoaders.workbench);
+  } else if (page === "settings") {
     void warm(pageLoaders.settings);
     prepareSettings(pathname, can, mobile);
   } else if (page === "operations") {

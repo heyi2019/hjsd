@@ -1,4 +1,6 @@
-import { prefetchEntry, warmInventoryEntry } from "./pagePrefetch";
+import { BusinessPeriodProvider } from "../shared/state/businessPeriod";
+import { getOptionSetsCache, loadOptionSets } from "../shared/lib/optionSetsStore";
+import { prefetchEntry, warmEntryModules } from "./pagePrefetch";
 import { lazyPage } from "../shared/reload/moduleRecovery";
 import { useSession } from "../shared/state/session";
 import { DayScheduleContext, useSystemDaySchedule } from "../shared/state/daySchedule";
@@ -15,6 +17,11 @@ const CollectorAuthorizePage = lazyPage(() => import("../settings/auth/Collector
 const loadSignedInShell = () => import("./SignedInShell").then(module => ({ default: module.SignedInShell }));
 const SignedInShell = lazyPage(loadSignedInShell);
 
+// 初次加载共享词典请求；已有内存快照时仍单独读取最新当期。
+function initialOptions() {
+  return getOptionSetsCache() ? undefined : loadOptionSets();
+}
+
 export function AppShell() {
   const { authenticated, mustChangePassword, dataOwnerKey, permissionsReady, sessionError, can } = useSession();
   const { pathname, search } = useLocation();
@@ -25,12 +32,12 @@ export function AppShell() {
   useEffect(() => {
     if (authenticated && !mustChangePassword && !collector && permissionsReady === false && !sessionError) {
       const warmShell = () => { void loadSignedInShell().catch(() => undefined); };
-      if (!warmInventoryEntry(pathname)) return warmShell();
+      if (!warmEntryModules(pathname, mobile)) return warmShell();
       // 让会话请求先进入浏览器队列，避免外壳的并行分包占满连接。
       const frame = requestAnimationFrame(warmShell);
       return () => cancelAnimationFrame(frame);
     }
-  }, [authenticated, mustChangePassword, collector, permissionsReady, sessionError, pathname]);
+  }, [authenticated, mustChangePassword, collector, permissionsReady, sessionError, pathname, mobile]);
   const firstPage = useRef(true);
   // 直达页面时并行加载目标模块和列表配置。带筛选条件时不预取默认库存数据。
   useEffect(() => {
@@ -70,9 +77,15 @@ export function AppShell() {
     <InvitationDialog close={() => window.location.replace("#/workbench")} />
   </Suspense>;
   if (matchPath("/customers/wechat", pathname)) return <Navigate to={"/workbench/acquisition" + search} replace />;
-  return <DayScheduleContext.Provider value={schedule}>
+  const content = (
     <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
       {collector ? <CollectorAuthorizePage /> : <SignedInShell mobile={mobile} />}
     </Suspense>
+  );
+  // 权限就绪后并行加载词典和页面代码，授权页不读取业务配置。
+  return <DayScheduleContext.Provider value={schedule}>
+    {collector ? content : <BusinessPeriodProvider key={dataOwnerKey} initialOptions={initialOptions}>
+      {content}
+    </BusinessPeriodProvider>}
   </DayScheduleContext.Provider>;
 }

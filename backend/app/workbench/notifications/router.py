@@ -22,6 +22,7 @@ from app.shared.scope import owner_scope_filter
 from app.shared.user_identity import actor_display_names
 from app.workbench.notifications.profit_details import profit_details_for_notifications
 from app.workbench.notifications import query, schemas, service
+from app.workbench.notifications._writes import ReminderSync
 from app.workbench.notifications.automation import resolve_completed_reminders
 from app.workbench.notifications.deposits import refresh_unread_deposit_amounts, sync_deposit_notifications_for_user
 from app.workbench.notifications.inventory import sync_inventory_notifications_for_user
@@ -35,12 +36,13 @@ def sync_reminders(
     db: Session = Depends(get_db),
     user: CurrentUser = require_permissions(PERM_NOTIFICATION_READ),
 ) -> dict[str, int]:
-    created, inventory_updated = sync_inventory_notifications_for_user(db, user)
-    installment_created, resolved, updated = sync_overdue_installment_notifications_for_user(db, user)
+    sync = ReminderSync()
+    created, inventory_updated = sync_inventory_notifications_for_user(db, user, sync=sync)
+    installment_created, resolved, updated = sync_overdue_installment_notifications_for_user(db, user, sync=sync)
     updated += inventory_updated
     created += installment_created
-    created += sync_deposit_notifications_for_user(db, user)
-    resolved += resolve_completed_reminders(db, user)
+    created += sync_deposit_notifications_for_user(db, user, sync=sync)
+    resolved += resolve_completed_reminders(db, user, sync=sync)
     updated += refresh_unread_deposit_amounts(db, user)
     return {"created": created, **({"resolved": resolved} if resolved else {}), **({"updated": updated} if updated else {})}
 

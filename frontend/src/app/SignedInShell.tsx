@@ -13,11 +13,8 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { matchPath, useLocation, useNavigate } from "react-router-dom";
 import { canAccessOperations, desktopNavigation, mobileNavigation, navigation, visibleFundsTabs } from "./navigation";
 import { useTheme } from "../shared/state/theme";
-import { BusinessPeriodProvider } from "../shared/state/businessPeriod";
 import { ListConfigNotice } from "../shared/ui/ListConfigNotice";
-import { getOptionSetsCache, loadOptionSets } from "../shared/lib/optionSetsStore";
 import { startPageLoadTiming } from "../shared/lib/pageLoadTiming";
-import { WorkbenchPage } from "../workbench/WorkbenchPage";
 import { INVENTORY_DETAIL_PATH, ORDER_LEDGER_DETAIL_PATH, type BusinessCenterEntryTab } from "../business/businessCenter";
 import { H5PageHeader, H5TopbarContext } from "@h5/shared/ui/H5Navigation";
 import { H5NavIcon } from "@h5/shared/ui/H5NavIcon";
@@ -35,11 +32,6 @@ const UserCenterPage = lazyPage(() => import("../settings/auth/UserCenterPage").
 
 import { lazyPage } from "../shared/reload/moduleRecovery";
 import { useSession } from "../shared/state/session";
-
-// 初次加载共享词典请求；已有内存快照时仍单独读取最新当期。
-function initialOptions() {
-  return getOptionSetsCache() ? undefined : loadOptionSets();
-}
 
 function workbenchTool(pathname: string) {
   if (matchPath("/workbench/acquisition", pathname)) return { title: "AI获客分析", Page: AiAcquisitionPage };
@@ -224,7 +216,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
         </header>
         {username && can("release.read") && <VersionUpdateNotice key={JSON.stringify([dataOwnerKey, mobile])} platform={mobile ? "h5" : "pc"}
           currentVersion={projectVersion} onRefresh={() => window.location.reload()} />}
-        <BusinessPeriodProvider key={dataOwnerKey} initialOptions={initialOptions}><main
+        <main
           ref={timingRootRef}
           id="main-content"
           tabIndex={-1}
@@ -241,7 +233,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
               3) PageSlot 激活时从隐藏态切换为 page-enter，自然触发入场动画。 */}
           {[...visited, active].filter((k, i, a) => a.indexOf(k) === i).map((key) => {
             const isActive = key === active;
-            const PageComponent = key === "workbench" ? WorkbenchPage : PAGES[key];
+            const PageComponent = PAGES[key];
             if (!PageComponent) return null;
             const topbar = isActive && hideH5Nav ? topbarSlot : null;
             const page = isActive && tool ? (
@@ -284,7 +276,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
               </H5TopbarContext.Provider>
             );
           })}
-        </main></BusinessPeriodProvider>
+        </main>
       </div>
       <FeatureModal presentation="detail"
         open={can("account.self") && userCenterOpen}

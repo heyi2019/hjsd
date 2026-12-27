@@ -142,6 +142,7 @@ export default defineConfig({
           sequence: { groupOrder: 2 },
           include: quickTests,
           ...componentPool,
+          pool: "vmThreads",
           maxWorkers: localParallel ? 4 : 2,
           retry: 0,
         },

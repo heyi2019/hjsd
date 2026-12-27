@@ -1,3 +1,4 @@
+import { enterCredentials } from "@fixtures/business/shared/order_create/enterCredentials";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -443,8 +444,7 @@ it("回收订单渲染已启用的其他补充字段", async () => {
 
 it("代挂必填客户昵称不能仅由空格组成", async () => {
   await openTypedModal("DG");
-  await ui.type(screen.getByLabelText("游戏账号"), "account-test");
-  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await enterCredentials(ui, "account-test");
   await pickChannel();
   await ui.type(screen.getByLabelText("客户"), "   ");
   await ui.click(screen.getByRole("button", { name: /创建订单/ }));
@@ -462,8 +462,7 @@ it.each(["必填", "条件必填"])("提号供货方昵称配置为%s时不能�
   ]);
   await openTypedModal("TH");
   expect(screen.getByLabelText("合作方")).toBeInTheDocument();
-  await ui.type(screen.getByLabelText("游戏账号"), "account-test");
-  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await enterCredentials(ui, "account-test");
   await pickChannel();
   await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
   await pickMainPool();
@@ -539,8 +538,7 @@ it("提号新建合作方后保留联系方式", async () => {
   await ui.click(await screen.findByRole("option", { name: "推荐" }));
   fireEvent.change(document.getElementById("supplier_phone")!, { target: { value: "13800008888" } });
   await pickGame();
-  await ui.type(screen.getByLabelText("游戏账号"), "account-test");
-  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await enterCredentials(ui, "account-test");
   await pickChannel();
   await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
   await pickMainPool();

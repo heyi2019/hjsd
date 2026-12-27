@@ -496,3 +496,82 @@ def test_commit_hook_preserves_existing_hook_and_isolates_git_variables(tmp_path
     assert 'GIT_INDEX_FILE' not in env and 'GIT_EXEC_PATH' not in env
     assert env['PATH'] == '/bin' and 'LIBRARY_PATH' not in env
     assert env['CPATH'] == '/opt/private/custom' and env['GIT_CONFIG_COUNT'] == '1'
+
+
+def test_finder_delta_limits_reuse_to_verified_private_finder_changes():
+    """找号补测需覆盖正式候选与完整验证之间的每笔增量，禁止遗漏及夹带跨域改动。"""
+    import runpy
+
+    delta = runpy.run_path(str(_repo.REPO_ROOT / "scripts/ops/release/finder_delta.py"))
+    source, one, two = "a" * 40, "b" * 40, "c" * 40
+    first = "backend/app/workbench/ai_finder/requirements.py"
+    last = "backend/app/workbench/ai_finder/detail_review.py"
+    paths = [first, last, "docs/testing/测试用例库.csv"]
+    receipts = [source, one, two]
+    diff = {(source, one): [first], (one, two): [last]}
+    check = delta["verified_changes"]
+    assert check(source, paths, receipts, lambda a, b: diff[a, b]) == [one, two]
+    for extra in ("backend/app/workbench/ai_finder/router.py", "backend/app/core/settings.py",
+                  "frontend/src/app/App.tsx", "backend/alembic/versions/0024.py", "tests/e2e/smoke.spec.ts"):
+        with pytest.raises(ValueError):
+            check(source, [*paths, extra], receipts, lambda a, b: diff[a, b])
+    for incomplete in ([], [source], [source, one]):
+        with pytest.raises(ValueError):
+            check(source, paths, incomplete, lambda a, b: diff[a, b])
+    with pytest.raises(ValueError):
+        check(source, paths, receipts, lambda a, b: None)
+
+
+def test_finder_delta_rechecks_all_full_suite_evidence(tmp_path):
+    """完整证据必须来自同一份成功报告，不能接受缺层、失败、错误候选或已失效缓存。"""
+    import runpy
+
+    verify = runpy.run_path(str(_repo.REPO_ROOT / "scripts/ops/release/finder_delta.py"))["full_proof"]
+    module = cache_module()
+    source = "a" * 40
+    plan = {"mode": "full", "severity": "P0", "base": "b" * 40, "paths": ["frontend/src/app/App.tsx"]}
+    cache = module.GateCache(tmp_path, source, "1.2.3", plan, {}, tmp_path/"run")
+    titles = ("后端全量", "前端全量", "浏览器 E2E")
+    commands = [(t, tmp_path, [t]) for t in titles]
+    report, log = evidence(tmp_path, cache, title=titles[0])
+    report.write_text(report.read_text() + "| 结果 | 预检通过 |\n" + "".join(f"| {t} | 通过 |\n" for t in titles[1:]))
+    log.write_text(log.read_text() + "==> 前端全量\n==> 浏览器 E2E\n50 passed in 2.3s\n"
+                   + "".join(f"==> {label} files=1 tests=5\n" for label in module.WEB_LAYERS)
+                   + "全量核对：计划 16，全部通过\n")
+    for title, cwd, args in commands:
+        assert cache.record(title, cwd, args, report, log)
+    assert verify(module, cache, commands)["commit"] == source
+    original = log.read_text()
+    log.write_text(original.replace("全部通过", "未通过"))
+    with pytest.raises(ValueError):
+        verify(module, cache, commands)
+    log.write_text(original)
+    cache.invalidate(*commands[1])
+    with pytest.raises(ValueError):
+        verify(module, cache, commands)
+
+
+def test_finder_delta_rejects_unverified_tail_and_preserves_build_and_drill(monkeypatch):
+    """最后一笔线上增量之后的新源码不得借用旧全量，补测仍须构建、恢复演练和镜像检查。"""
+    spec = importlib.util.spec_from_file_location('finder_release', _repo.REPO_ROOT / 'scripts/ops/local_release.py')
+    release = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(release)
+    source, verified, pending = 'a' * 40, 'b' * 40, 'c' * 40
+    logic = 'backend/app/workbench/ai_finder/matching.py'
+    production = {'increments': {'commits': [source, verified]}}
+    full = {'base': 'd' * 40, 'mode': 'full', 'severity': 'P0', 'paths': [logic]}
+    monkeypatch.setattr(release, 'release_test_plan', lambda *_: full)
+    monkeypatch.setattr(release, 'release_diff_paths', lambda *_: [logic])
+    with pytest.raises(ValueError, match='其他改动'):
+        release.finder_test_plan(source, pending, '1.2.3', production)
+    tests = ['tests/backend/integration/workbench/ai_finder/test_ai_finder_training.py']
+    selected = dict(full, mode='selected', backend_paths=tests, frontend_paths=tests,
+                    e2e_mode='none', finder_delta={'commit': source})
+    monkeypatch.setattr(release, 'finder_test_plan', lambda *_: selected)
+    release.validate_test_plan(selected, verified, production, '1.2.3')
+    for key, value in [('backend_paths', []), ('finder_delta', {'commit': source, 'stages': {}})]:
+        with pytest.raises(ValueError):
+            release.validate_test_plan({**selected, key: value}, verified, production, '1.2.3')
+    gates = set(release.required_gates(selected))
+    assert {'后端选测', '前端生产构建', '线上结构恢复演练', '迁移基线', '镜像架构和内容'} <= gates
+    assert not gates.intersection({'后端全量', '前端全量', '浏览器 E2E'})

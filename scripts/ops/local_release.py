@@ -980,9 +980,41 @@ def validate_stage_cache(plan: dict, commit: str, version: str | None) -> None:
             raise ValueError('阶段缓存命令与当前测试计划不一致')
 
 
+def finder_test_plan(source: str, commit: str, version: str, production: dict) -> dict:
+    """保留线上至候选的完整差异，仅用同基准 P0 证据抵扣已覆盖部分。"""
+    if not isinstance(source, str) or not re.fullmatch('[0-9a-f]{40}', source):
+        raise ValueError('找号复用需要完整的全量验证提交号')
+    delta = runpy.run_path(str(ROOT / 'scripts/ops/release/finder_delta.py'))
+    original = release_test_plan(source, production)
+    current = release_test_plan(commit, production)
+    if any(p.get('mode') != 'full' or p.get('severity') != 'P0' or not p.get('base') or not p.get('paths')
+           for p in (original, current)):
+        raise ValueError('找号补测需要同一线上基准及完整 P0 范围')
+    paths = release_diff_paths(source, commit)
+    receipts = production.get('increments', {}).get('commits', [])
+    extra = delta['verified_changes'](source, paths, receipts, release_diff_paths)
+    if extra[-1] != commit:
+        tail = release_diff_paths(extra[-1], commit)
+        if not tail or set(tail) - delta['TOOLING']:
+            raise ValueError('最后一笔已验收增量之后存在其他改动')
+    module = gate_cache_module()
+    cache = module.GateCache(ROOT, source, version, original, gate_environment(module), ROOT / '<RUN>')
+    proof = delta['full_proof'](module, cache, gate_commands(original))
+    tests = delta['selected_tests'](ROOT, PY313)
+    return dict(current, mode='selected', impact_scope='找号增量、配置、核心冒烟及发布规则',
+                finder_delta=dict(proof, increments=extra, paths=paths), reason='已核验 P0 全量，补测后续找号增量',
+                backend_paths=tests, frontend_paths=tests, e2e_mode='none', e2e_paths=[])
+
+
 def validate_test_plan(plan: dict, commit: str, production: dict, version: str | None = None) -> None:
     base_plan = {key: value for key, value in plan.items() if key not in {'resume', 'stage_cache', 'fresh_checks'}}
-    if base_plan != release_test_plan(commit, production):
+    if 'finder_delta' in base_plan:
+        if not version or not isinstance(base_plan['finder_delta'], dict) or 'resume' in plan or 'fresh_checks' in plan:
+            raise ValueError('找号复用计划格式无效')
+        expected = finder_test_plan(base_plan['finder_delta'].get('commit'), commit, version, production)
+    else:
+        expected = release_test_plan(commit, production)
+    if base_plan != expected:
         raise ValueError('发布包测试计划与线上提交及完整差异不一致')
     validate_stage_cache(plan, commit, version)
     if 'resume' in plan:
@@ -1662,6 +1694,14 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             f"| 结果 | {result} |",
             *stage_rows(statuses, durations),
         ]
+        if plan and 'finder_delta' in plan:
+            delta = plan['finder_delta']
+            report += ['', '### 已验证全量与后续找号增量', '',
+                       f"- 全量来源 `{delta['commit']}`，包含前后端和浏览器",
+                       f"- 原始报告 SHA256 `{delta['report_sha256']}`",
+                       f"- 原始日志 SHA256 `{delta['log_sha256']}`",
+                       "- 后续增量 " + "、".join(delta['increments']),
+                       "- 本次选测 " + "、".join(plan['backend_paths'])]
         if cache_misses:
             report += ['', '| 未复用阶段 | 原因 |', '| --- | --- |']
             for title, reason in cache_misses.items():
@@ -2009,6 +2049,7 @@ def main() -> int:
     parser.add_argument("bundle", nargs="?", type=Path, help="deploy 时指定 prepare 生成的目录")
     parser.add_argument("--ssh-route", choices=("auto", "tun", "direct"), default="auto", help="auto 先 TUN 后直连；tun 使用 TUN；direct 使用物理网卡直连")
     parser.add_argument("--ssh-interface", default="en0", help="direct 模式的物理网卡，默认 en0")
+    parser.add_argument("--finder-baseline", help="已完成 P0 全量的线上找号增量来源提交，仅 prepare")
     parser.add_argument("--no-resume", action="store_true", help="强制重新执行检查，不复用阶段证据")
     parser.add_argument("--resume-report", type=Path, help="复用的完整发布报告")
     parser.add_argument("--resume-log", type=Path, help="报告对应的完整执行日志")
@@ -2016,6 +2057,11 @@ def main() -> int:
     parser.add_argument("--browser-resume-log", type=Path, help="上一轮浏览器续跑的日志")
     parser.add_argument("--browser-resume-json", type=Path, help="上一轮 Playwright 结构化报告")
     args = parser.parse_args()
+    if args.finder_baseline is not None and (
+        args.action != 'prepare' or args.no_resume or args.resume_report or args.resume_log
+        or args.browser_resume_report or args.browser_resume_log or args.browser_resume_json
+    ):
+        parser.error("找号补测仅用于 prepare，不与其他复用参数混用")
     if args.source_commit is not None and args.action != "plan":
         parser.error("--source-commit 仅用于 plan")
     if args.action == "plan" and (args.bundle is not None or args.no_resume or args.resume_report or args.resume_log
@@ -2055,7 +2101,11 @@ def main() -> int:
         return 0
     form_digest = audit_production_form_cleanup(production["revision"]) if crosses_form_cleanup(production["revision"]) else None
     validate_form_review(production["revision"], form_digest)
-    plan = release_test_plan(commit, production)
+    if args.finder_baseline is not None:
+        plan = finder_test_plan(args.finder_baseline, commit, version, production)
+        print(f"已核验全量基准 {args.finder_baseline}，找号补测 {len(plan['backend_paths'])} 个文件", flush=True)
+    else:
+        plan = release_test_plan(commit, production)
     if args.no_resume:
         plan['fresh_checks'] = True
     if args.no_resume and (args.resume_report or args.resume_log):

@@ -25,16 +25,21 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
   const mobile = useH5Viewport();
   const { can } = useSession();
   const { arrange, view } = useListViewColumns("RPT_DAILY_PNL");
-  const { data, loading, error, reload } = useReport<{ items: DailyPnlRow[] }>(
-    () => reportsApi.dailyPnl({ ...range.params, ...(teamId != null ? { team_id: teamId } : {}) }), [range.params.from, range.params.to, teamId],
-    validDaily,
-  );
   const [anchor, setAnchor] = useState<string>();
+  const trend = useDailyTrend(teamId, anchor, range.params);
+  const details = useReport<{ items: DailyPnlRow[] }>(
+    () => reportsApi.dailyPnl({ ...range.params, ...(teamId != null ? { team_id: teamId } : {}) }), [range.params.from, range.params.to, teamId],
+    validDaily, !trend.sharedPeriod,
+  );
+  const { data, loading, error } = trend.sharedPeriod ? trend : details;
+  const reload = details.reload;
   const [trendDay, setTrendDay] = useState<string | null>(null);
-  const trend = useDailyTrend(teamId, anchor);
   const trendRow = trendDay ? trend.byDay.get(trendDay) : undefined;
   const sameFailure = error && trend.error && error.code === trend.error.code && error.message === trend.error.message;
-  const rows = data?.items ?? [];
+  const { from, to } = range.params;
+  const rows = trend.sharedPeriod && from && to
+    ? data?.items.filter(row => row.date >= from && row.date <= to) ?? []
+    : data?.items ?? [];
   const detailOrigin = useRef<HTMLElement | null>(null);
   const [detailDay, setDetailDay] = useState<string | null>(null);
   // 排行页也能切换期间和团队。渲染子报表前清除旧范围的下钻，保留趋势窗口。

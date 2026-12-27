@@ -15,7 +15,7 @@ import type { DailyPnlRow } from "../../../shared/api/types/reporting";
 import { useSession } from "../../../shared/state/session";
 import { ErrorBanner, HelpHint } from "../../../shared/ui";
 import { ToolbarSelect } from "../../../shared/ui/toolbar/ToolbarSelect";
-import { useReport } from "../shared";
+import { useReport, type ReportRange } from "../shared";
 
 const metrics = [
   { key: "outbound_profit", label: "已核算订单利润", money: true },
@@ -35,12 +35,17 @@ function loadTrend(start: string, end: string, teamId: number | null) {
   return reportsApi.dailyPnl({ from: start, to: end, ...(teamId != null ? { team_id: teamId } : {}) });
 }
 
-export function useDailyTrend(teamId: number | null, anchor?: string) {
+export function useDailyTrend(teamId: number | null, anchor: string | undefined, period: ReportRange["params"]) {
   const mobile = useH5Viewport();
   const end = !mobile && anchor ? anchor : dayjs().format("YYYY-MM-DD");
   const days = mobile ? HISTORY_DAYS : TREND_DAYS;
   const start = dayjs(end).subtract(days - 1, "day").format("YYYY-MM-DD");
-  const query = useReport(() => loadTrend(start, end, teamId), [start, end, teamId], validDaily);
+  // 当前月度期间与趋势按天同源。一次取足两者，未来日期只供明细使用。
+  const { from, to } = period;
+  const sharedPeriod = mobile && !!from && !!to && from >= start && from <= end && to >= end
+    && to <= dayjs(end).add(31, "day").format("YYYY-MM-DD");
+  const queryEnd = sharedPeriod ? to : end;
+  const query = useReport(() => loadTrend(start, queryEnd, teamId), [start, queryEnd, teamId], validDaily);
   // 折线和明细共用日期索引。切换团队或重新取数后，旧批次不再参与查询。
   const first = useMemo<TrendBatch>(() => ({
     byDay: new Map(query.data?.items.map(row => [row.date, row])),
@@ -53,7 +58,7 @@ export function useDailyTrend(teamId: number | null, anchor?: string) {
     for (const row of items) byDay.set(row.date, row);
     setHistory({ first, byDay, loadedDays: current.loadedDays + HISTORY_DAYS });
   }, [first, current]);
-  return { end, teamId, mobile, byDay: current.byDay, limit: current.loadedDays - TREND_DAYS, append, ...query };
+  return { end, teamId, mobile, sharedPeriod, byDay: current.byDay, limit: current.loadedDays - TREND_DAYS, append, ...query };
 }
 
 /** 接近历史边缘再读取上一段。请求期间保留已有折线和当前手势。 */

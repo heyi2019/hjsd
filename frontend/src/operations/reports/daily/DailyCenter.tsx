@@ -2,7 +2,7 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { Tabs } from "antd";
-import { useRef, useState, type ElementRef } from "react";
+import { Suspense, useRef, useState, type ElementRef } from "react";
 import { teamsApi } from "../../../shared/api/org.api";
 import { normalizeError } from "../../../shared/api/client";
 import { useReferenceList } from "../../../shared/hooks/useReferenceList";
@@ -12,7 +12,7 @@ import { ErrorBanner } from "../../../shared/ui";
 import { BusinessPeriodPicker } from "../../../shared/ui/BusinessPeriodPicker";
 import { ToolbarSelect } from "../../../shared/ui/toolbar/ToolbarSelect";
 import { CommissionRanking } from "../commission/CommissionRankingReport";
-import { AnalysisReport } from "../AnalysisReport";
+import { AnalysisReport } from "../../reportEntry";
 import { DailyPnl } from "./DailyPnlReport";
 import type { ReportRange } from "../shared";
 
@@ -51,9 +51,13 @@ function TeamDailyCenter({ range }: { range: ReportRange }) {
     teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter(true)} teamFocus={teamFocus} onClearTeam={clearTeam} onSelectDay={(value) => { setRankingDay(value); setActiveTab("ranking"); }} />;
   const ranking = activeTab === "ranking" && <CommissionRanking range={rankingRange}
     teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter(false)} teamFocus={teamFocus} clearTeam={clearTeam} day={day} clearDay={() => setRankingDay(null)} />;
-  const performance = activeTab === "performance" && showPerformance && <div className="ui-stack"><AnalysisReport dimension="ranking"
-    titleOverride={day ? `业绩排行榜 · ${day}` : "业绩排行榜"} range={rankingRange}
-    teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter(false)} /></div>;
+  const performance = activeTab === "performance" && showPerformance && <div className="ui-stack">
+    <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
+      <AnalysisReport dimension="ranking"
+        titleOverride={day ? `业绩排行榜 · ${day}` : "业绩排行榜"} range={rankingRange}
+        teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter(false)} />
+    </Suspense>
+  </div>;
   return <div className="ui-stack">
     <ErrorBanner error={teams.error ? normalizeError(teams.error) : null} onRetry={() => { void teams.reload().catch(() => undefined); }} retrying={teams.loading} />
     {activeTab !== "daily" && <div aria-label="当前排行范围">

@@ -20,13 +20,12 @@ import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/DataTable";
 import { type ReportRange, ReportsActiveContext } from "./reports/shared";
 import { preloadablePage } from "../shared/reload/moduleRecovery";
-import { ReportCommission as Commission } from "./reportEntry";
+import { AnalysisReport, ReportCommission as Commission } from "./reportEntry";
 
 const Investment = preloadablePage(() => import("./reports/profit/InvestmentReport"));
 const OrderProfit = preloadablePage(() => import("./reports/profit/OrderProfitReport").then(module => ({ default: module.OrderProfit })));
 const OperatingPnl = preloadablePage(() => import("./reports/profit/OperatingPnlReport").then(module => ({ default: module.OperatingPnl })));
 const BusinessPnl = preloadablePage(() => import("./reports/profit/BusinessPnlReport").then(module => ({ default: module.BusinessPnl })));
-const AnalysisReport = preloadablePage(() => import("./reports/AnalysisReport").then(module => ({ default: module.AnalysisReport })));
 const DailyCenter = preloadablePage(() => import("./reports/daily/DailyCenter").then(module => ({ default: module.DailyCenter })));
 
 export function ReportsPage({ onNavigate, active = true, initialReportTab, initialReportFrom, initialReportTo, initialReportAll = false }: { onNavigate?: (key: string) => void; active?: boolean; initialReportTab?: "commission" | "my-earnings"; initialReportFrom?: string; initialReportTo?: string; initialReportAll?: boolean }) {
@@ -37,6 +36,13 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   const [stockFromOverview, setStockFromOverview] = useState(false);
   const [requestedTab, setRequestedTab] = useState(initialReportTab === "commission" || myEarnings ? "commission" : "data-center");
   const periodState = useBusinessPeriod();
+  // H5 没有鼠标悬停。概况首屏就绪后只预取相邻页签代码，不提前查询经营数据。
+  const warmDaily = active && mobile && requestedTab === "data-center" && periodState.ready && financial && can("report.read");
+  useEffect(() => {
+    if (!warmDaily) return;
+    const timer = window.setTimeout(() => { void DailyCenter.preload(); }, 200);
+    return () => window.clearTimeout(timer);
+  }, [warmDaily]);
   const setActiveTab = (key: string) => {
     setStockFromOverview(false);
     setRequestedTab(key);

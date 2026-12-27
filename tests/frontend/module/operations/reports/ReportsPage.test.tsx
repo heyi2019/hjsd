@@ -449,6 +449,30 @@ describe("ReportsPage：经营中心报表", () => {
     expect(await screen.findByText(/按订单负责人当前所属团队统计/)).toBeVisible();
   });
 
+  it("手机每日经营本期首开合并查询，明细按期间截取且趋势截至今天", async ({ onTestFinished }) => {
+    vi.setSystemTime(new Date(2026, 11, 27, 12));
+    onTestFinished(() => { vi.useRealTimers(); });
+    const media = window.matchMedia("");
+    vi.mocked(window.matchMedia).mockImplementation(query => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    const query = vi.mocked(reportsApi.dailyPnl).mockResolvedValue({
+      items: ["2027-01-15", "2026-12-27", "2026-12-16", "2026-12-15"].map(date => ({
+        date, order_count: 1, recognized_order_count: 1, inbound_order_count: 1, outbound_order_count: 1,
+        inbound_occupied: "10", outbound_profit: "9", recognized_income: "19", recognized_expense: "10", net_profit: "9",
+      })),
+    });
+    const range = { params: { from: "2026-12-16", to: "2027-01-15" }, picker: null };
+    renderLight(<DailyPnl range={range} teamId={2} teamFilter={null} />, { user: "admin" });
+    expect(await screen.findByRole("button", { name: "查看 2026-12-27 当日明细" })).toBeVisible();
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query).toHaveBeenCalledWith({ from: "2026-10-29", to: "2027-01-15", team_id: 2 });
+    const rows = screen.getByRole("region", { name: "每日经营明细" });
+    expect(rows).toHaveTextContent("2027-01-15");
+    expect(rows).toHaveTextContent("2026-12-16");
+    expect(rows).not.toHaveTextContent("2026-12-15");
+  });
+
   it("手机每日经营拖动折线时逐日移动，跨区间接续且不改变团队和明细期间", async ({ onTestFinished }) => {
     vi.setSystemTime(new Date(2026, 11, 27, 12));
     onTestFinished(() => { vi.useRealTimers(); });

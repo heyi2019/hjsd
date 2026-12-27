@@ -46,8 +46,8 @@ export function ReportEmpty({ message, range, clearPerson, clearTeam, personFocu
 export const ReportsActiveContext = createContext(true);
 
 /** 所有报表共用的取数/错误态壳：避免每个报表各写一遍 try/catch。 */
-export function useReport<T>(load: () => Promise<T>, deps: readonly unknown[], validate?: (data: T) => boolean) {
-  const pageActive = useContext(ReportsActiveContext);
+export function useReport<T>(load: () => Promise<T>, deps: readonly unknown[], validate?: (data: T) => boolean, enabled = true) {
+  const pageActive = useContext(ReportsActiveContext) && enabled;
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);

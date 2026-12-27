@@ -2,7 +2,7 @@ import { installmentListFixture, installments, withBackendActions } from "@fixtu
 import { verifyFileExport } from "@fixtures/shared/fileExport";
 import { useContractActions } from "@/business/installments/hooks/useContractActions";
 import { useListConfigStatus } from "@/shared/lib/listColumns";
-import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useLocation } from "react-router-dom";
@@ -21,6 +21,56 @@ import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { setAntdDateRange } from "@fixtures/shared/ui/antdRange";
 
 describe("InstallmentsPanel：分期合约", () => {
+  it("手机下拉刷新合约时同步更新已收合计和剩余应收", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: query.includes("max-width: 640px") }));
+    renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
+    const list = (await screen.findByText("HS0001-INS01")).closest(".h5-ptr")!;
+    vi.mocked(installmentsApi.totals).mockResolvedValueOnce(installmentTotals({
+      total_count: 2, total_paid: "400.00", total_remaining: "100.00", total_receivable: "500.00",
+    }));
+    fireEvent.touchStart(list, { touches: [{ clientX: 30, clientY: 80 }] });
+    fireEvent.touchMove(list, { touches: [{ clientX: 30, clientY: 220 }] });
+    fireEvent.touchEnd(list, { changedTouches: [{ clientX: 30, clientY: 220 }] });
+    await waitFor(() => expect(installmentsApi.page).toHaveBeenCalledTimes(2));
+    expect(installmentsApi.totals).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.getByText("已收合计").closest(".ui-stat")).toHaveTextContent("400.00"));
+    expect(screen.getByText("剩余应收", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("100.00");
+  });
+
+  it("手机分期筛选数量包含日期区间，清除日期保留状态", async () => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: query.includes("max-width: 640px") }));
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    renderLight(<MemoryRouter><InstallmentsPanel initialStatus="OVERDUE" /></MemoryRouter>, { user: "admin" });
+    await user.click(await screen.findByRole("button", { name: "筛选 · 1" }));
+    await setAntdDateRange(document.body, user, "2026-10-01", "2026-10-31");
+    expect(screen.getByRole("button", { name: "筛选 · 2" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "全部" }));
+    expect(screen.getByRole("button", { name: "筛选 · 1" })).toBeVisible();
+    expect(installmentsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ status: "OVERDUE", trade_date_from: undefined }));
+  });
+
+  it("从通知精确定位分期后手动搜索，列表合计和导出保留另选的日期及状态", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const viewFor = (exactContract: boolean) =>
+      <BusinessSearch.Provider value={{ keyword: exactContract ? "HS0001-FQ" : "HS0001", exactContract, setKeyword: vi.fn() }}>
+        <InstallmentsPanel initialStatus="" />
+      </BusinessSearch.Provider>;
+    const view = renderLight(viewFor(true), { user: "admin" });
+    await user.click(await screen.findByRole("button", { name: /逾期合约/ }));
+    await setAntdDateRange(document.body, user, "2026-10-01", "2026-10-31");
+    const filters = { status: "OVERDUE", trade_date_from: "2026-10-01", trade_date_to: "2026-10-31" };
+    expect(installmentsApi.page).toHaveBeenLastCalledWith(expect.objectContaining(filters));
+    view.rerender(viewFor(false));
+    vi.mocked(installmentsApi.exportFile).mockResolvedValueOnce(new Blob(["csv"]));
+    await user.click(screen.getByRole("button", { name: "导出分期与回款数据" }));
+    await user.click(await screen.findByRole("menuitem", { name: "导出完整表格（CSV）" }));
+    for (const query of [installmentsApi.page, installmentsApi.totals, installmentsApi.exportFile]) {
+      expect(query).toHaveBeenLastCalledWith(expect.objectContaining({ ...filters, keyword: "HS0001", inst_no: undefined }));
+    }
+  });
+
   it("手机回款进度按实际已收计算，差一分不显示收齐，零应收不显示进度", async () => {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation(query => ({

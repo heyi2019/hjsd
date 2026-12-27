@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { connectionRestored } from "@/shared/reload/recoveryPolicy";
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -231,6 +232,23 @@ describe("客户中心工具栏搜索", () => {
     await ui.click(screen.getByRole("button", { name: "清空需求筛选条件" }));
     expect(await screen.findByText("LD-1")).toBeVisible();
   });
+  it.each([false, true])("待办无结果时清空需求筛选不重新带入隐藏的创建日期，手机模式 %s", async mobile => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: mobile && query.includes("max-width: 640px") }));
+    vi.mocked(leadsApi.page).mockImplementation(async params => pageResponse(params?.todo || params?.created_from ? [] : leads));
+    function Panel() {
+      const [period, setPeriod] = useState<{ from: string; to: string } | null>({ from: "2026-10-01", to: "2026-10-31" });
+      return <CustomerLeadPanel createdPeriod={period} onClearCreatedPeriod={() => setPeriod(null)} />;
+    }
+    renderLight(<Panel />, { user: "admin" });
+    await ui.click(await screen.findByText("我的待办"));
+    await screen.findByText("未排期");
+    await ui.click(await screen.findByRole("button", { name: "清空需求筛选条件" }));
+    expect(vi.mocked(leadsApi.page).mock.lastCall?.[0]).not.toHaveProperty("created_from");
+    expect(vi.mocked(leadsApi.summary).mock.lastCall?.[0]).not.toHaveProperty("created_from");
+    expect(await screen.findByText("LD-1")).toBeVisible();
+  });
+
   it("点击待跟进并清除时保留关键词和建档日期", async () => {
     const period = { from: "2026-12-01", to: "2026-12-25" };
     renderLight(<CustomerLeadPanel createdPeriod={period} />, { user: "admin" });

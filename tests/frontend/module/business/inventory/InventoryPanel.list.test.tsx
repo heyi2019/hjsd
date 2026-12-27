@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { accounts, setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
+import { BusinessSearch } from "@/business/shared/businessSearch";
 import { useInventoryList } from "@/business/inventory/InventoryPanel/useInventoryList";
 import { mergeInventoryAccount } from "@/business/inventory/InventoryPanel/types";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
@@ -232,6 +233,27 @@ describe("InventoryPanel：写入与长路径", () => {
     await ui.click(screen.getByRole("button", { name: "写入完成" }));
     await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.objectContaining({ sort_desc: false }), expect.objectContaining({ signal: expect.any(AbortSignal) })));
     expect(screen.getByText("库存:acc-2")).toBeInTheDocument();
+  });
+
+  it("库存重新激活时共享搜索词改变回到第一页，搜索词未变保留原页", async () => {
+    const api = vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([], { total: 31 }));
+    function Probe({ active }: { active: boolean }) {
+      const list = useInventoryList({ active });
+      return <button onClick={() => list.setPage(2)}>第二页</button>;
+    }
+    const panel = (active: boolean, keyword: string) =>
+      <BusinessSearch.Provider value={{ keyword, setKeyword: vi.fn() }}><Probe active={active} /></BusinessSearch.Provider>;
+    const view = renderLight(panel(true, "旧账号"), { user: "admin" });
+    await waitFor(() => expect(api).toHaveBeenCalled());
+    await ui.click(screen.getByRole("button", { name: "第二页" }));
+    await waitFor(() => expect(api.mock.lastCall?.[0]?.offset).toBe(10));
+    for (const [keyword, offset] of [["旧账号", 10], ["新账号", 0]] as const) {
+      view.rerender(panel(false, ""));
+      api.mockClear();
+      view.rerender(panel(true, keyword));
+      await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+      expect(api.mock.calls[0][0]).toMatchObject({ keyword, offset });
+    }
   });
 
   it("重新进入库存时先恢复第一页和默认库龄，再发一次请求", async () => {

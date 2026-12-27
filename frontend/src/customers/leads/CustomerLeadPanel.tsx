@@ -117,7 +117,7 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
       setOpenOnly(false);
       setSearchInput("");
       setKeyword("");
-      if (!todo) onClearCreatedPeriod?.();
+      if (createdPeriod) onClearCreatedPeriod?.();
       setPage(1);
     } : undefined}
   />;

@@ -14,6 +14,10 @@ export function useContractFilters(initialStatus: string | undefined, contractTy
   const [appliedStatus, setAppliedStatus] = useState(initialStatus);
   const [appliedInstNo, setAppliedInstNo] = useState(instNo);
   useEffect(() => {
+    if (appliedStatus === initialStatus && appliedInstNo === instNo) return;
+    setAppliedInstNo(instNo);
+    // 用户从精确定位改为普通搜索时，只取消合约号精确匹配。
+    if (appliedStatus === initialStatus && instNo === undefined) return;
     setStatus(initialStatus);
     if (initialStatus !== undefined) {
       setDateRange(null);
@@ -23,8 +27,7 @@ export function useContractFilters(initialStatus: string | undefined, contractTy
       }
     }
     setAppliedStatus(initialStatus);
-    setAppliedInstNo(instNo);
-  }, [initialStatus, instNo]);
+  }, [initialStatus, instNo, appliedStatus, appliedInstNo]);
   function clearFilters() {
     setStatus(undefined);
     setDateRange(null);

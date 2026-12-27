@@ -147,6 +147,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const wasActiveRef = useRef(false);
   const previousInitialAgeRef = useRef(initialAgeGtDays);
   const previousInitialKeywordRef = useRef(initialKeyword);
+  const lastActiveKeyword = useRef(filters.keyword);
   const previousSearchRef = useRef<{ keyword: string | undefined; filters: string; refreshKey: number; revision: number } | null>(null);
   useEffect(() => {
     if (!active) {
@@ -173,6 +174,14 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     // 列配置只延迟查询。进入页面时立即消费导航参数，避免配置返回后清空用户已输入的账号。
     if (!defaultsReady) return;
     const { keyword: searchKeyword, ...otherFilters } = filters;
+    // 导航更新共享搜索词时不会触发库存输入框的翻页重置。
+    if (lastActiveKeyword.current !== searchKeyword) {
+      lastActiveKeyword.current = searchKeyword;
+      if (page !== 1) {
+        setPage(1);
+        return loadSequence.invalidate;
+      }
+    }
     const filterKey = JSON.stringify(otherFilters);
     const previous = previousSearchRef.current;
     const debounceSearch = previous !== null && previous.revision === searchRevision && previous.filters === filterKey

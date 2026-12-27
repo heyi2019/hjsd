@@ -159,7 +159,7 @@ function ContractTable({
   const detailPay = detail && contractActions(detail).find(action => action.key === "pay");
   const table = mobile ? <H5Contracts recoveryNotice={recoveryNotice} emptyText={emptyText} rows={rows} columns={columns} showProgress={showProgress} contractActions={contractActions} loading={loading} error={Boolean(listError)}
     page={page} pageSize={pageSize} total={pageTotal} renderDetails={renderDetails}
-    onReload={loadList}
+    onReload={load}
     onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} /> : <DataTable<Installment>
     className="installment-contract-table inventory-table"
     columns={desktopColumns}
@@ -185,7 +185,7 @@ function ContractTable({
       <ErrorBanner error={totalsError ? { ...totalsError, message: `合计加载失败：${totalsError.message}` } : null} onRetry={() => void loadTotals()} />
 
       {mobile ? <ListPanelCard title="分期与回款"
-        activeFilterCount={Number(Boolean(status))} filterClassName="business-ledger-filters"
+        activeFilterCount={[status, dateRange].filter(Boolean).length} filterClassName="business-ledger-filters"
         primaryControl={search} periodControl={datePicker} sortAction={sort}
         exportAction={exportAction} stats={<>{filterTag}{stats}</>}>{table}</ListPanelCard>
         : <DesktopLedger title="分期合约" className="contract-list" total={loading || listError ? undefined : pageTotal}

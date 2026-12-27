@@ -27,7 +27,9 @@ import { ReportExportButton } from "../ReportExportButton";
 import { OrderDetailDialog } from "../../../business/shared/order_detail/OrderDetailDialog";
 
 export function OrderProfit(props: OrderProfitProps) {
-  return <OrderProfitList key={JSON.stringify([props.game, props.channel, props.range.params])} {...props} />;
+  // 主报表换期只重置分页。独立下钻的本地日期和月份选择随来源重新初始化。
+  const sourcePeriod = props.isolatePeriod || props.game || props.channel ? props.range.params : undefined;
+  return <OrderProfitList key={JSON.stringify([props.game, props.channel, sourcePeriod])} {...props} />;
 }
 
 type OrderProfitProps = { isolatePeriod?: boolean; range: ReportRange; teamId?: number | null; teamName?: string; orderType?: string; game?: string; channel?: string; title?: string; filterLabel?: string; onChanged?: () => void };

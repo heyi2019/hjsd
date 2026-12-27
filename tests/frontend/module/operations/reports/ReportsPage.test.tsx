@@ -251,6 +251,26 @@ describe("ReportsPage：经营中心报表", () => {
     await waitFor(() => expect(reportsApi.orderProfit).toHaveBeenLastCalledWith({ ...firstReportPage, ...scope }));
   });
 
+  it.each([false, true])("订单利润切换日期保留已搜索的订单号和时序，列表和导出一致，手机模式 %s", async mobile => {
+    const media = window.matchMedia("");
+    vi.mocked(window.matchMedia).mockImplementation(query => ({
+      ...media, media: query, matches: mobile && query.includes("(max-width: 640px)"),
+    }));
+    const period = { from: "2026-11-01", to: "2026-11-30" };
+    const view = renderLight(<OrderProfit range={{ params: {}, picker: null }} />, { user: "admin" });
+    if (mobile) await ui.click(screen.getByRole("button", { name: "筛选" }));
+    await ui.click(screen.getByRole("button", { name: "最旧在前" }));
+    await ui.type(screen.getByRole("searchbox", { name: "订单号搜索" }), "HS0042{Enter}");
+    expect(reportsApi.orderProfit).toHaveBeenLastCalledWith({ ...firstReportPage, keyword: "HS0042", sort_desc: false });
+    vi.mocked(reportsApi.orderProfit).mockClear();
+    await act(async () => { view.rerender(<OrderProfit range={{ params: period, picker: null }} />); });
+    const filters = { ...period, keyword: "HS0042", sort_desc: false };
+    expect(reportsApi.orderProfit).toHaveBeenCalledTimes(1);
+    expect(reportsApi.orderProfit).toHaveBeenLastCalledWith({ ...firstReportPage, ...filters });
+    await ui.click(screen.getByRole("button", { name: "导出" }));
+    expect(reportsApi.exportCsv).toHaveBeenLastCalledWith("order-profit", filters);
+  });
+
   it("导出文件名包含团队名和人员名并保留实际筛选编号", async () => {
     const download = vi.spyOn(downloads, "downloadBlob").mockImplementation(() => undefined);
     renderLight(<ReportExportButton name="commission" params={{ team_id: 3, user_id: 5 }} teamName="华东/组" personName="小轩" />, { user: "admin" });
@@ -1077,6 +1097,7 @@ describe("ReportsPage：经营中心报表", () => {
     renderLight(<ReportsPage />, { user: "admin" });
     await gotoTab("订单利润");
     // 报表统计周期 picker：激活 Tab 面板内的合并区间选择器（父级提升、无独立 label）
+    await screen.findByRole("searchbox", { name: "订单号搜索" }, { timeout: 10_000 });
     const pane = document.querySelector(".ant-tabs-tabpane-active") as HTMLElement;
     await setAntdDateRange(pane, ui, "2026-01-01", "2026-01-31");
     await ui.click(screen.getByRole("button", { name: "导出" }));

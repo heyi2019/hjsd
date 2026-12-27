@@ -36,12 +36,11 @@
   & .business-registration-group__title {
     font: 600 var(--fs-subheadline)/1.4 var(--font-sans);
   }
-  & .ant-modal-body :is(.muted, .business-registration-section__description) {
+  & .ant-modal-body .muted {
     font: var(--font-caption);
   }
   & .ant-modal-footer .ant-btn,
-  & .business-registration-form > .ant-btn[type="submit"],
-  & .funds-modal-actions--compact .ant-btn {
+  & .business-registration-form > .ant-btn[type="submit"] {
     font-size: var(--fs-subheadline);
     font-weight: 600;
   }

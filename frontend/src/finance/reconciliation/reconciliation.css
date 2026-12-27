@@ -74,8 +74,7 @@
 
 .reconciliation-modal .business-registration-group__fields > .reconciliation-modal__difference,
 .reconciliation-modal .business-registration-group__fields > .reconciliation-modal__message,
-.reconciliation-modal .business-registration-group__fields > .reconciliation-modal__reason,
-.reconciliation-modal .business-registration-form > .funds-modal-actions--compact {
+.reconciliation-modal .business-registration-group__fields > .reconciliation-modal__reason {
   grid-column: 1 / -1;
 }
 
@@ -97,12 +96,6 @@
   margin-left: 12px;
   color: var(--color-text-secondary);
   font-size: var(--fs-caption-1);
-}
-
-.reconciliation-modal .funds-modal-actions--compact {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 
 @media (max-width: 640px) {

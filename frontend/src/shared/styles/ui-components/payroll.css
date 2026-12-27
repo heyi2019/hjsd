@@ -66,17 +66,10 @@
   & .payroll-detail__entry .ui-money { white-space: normal; }
   & .payroll-detail__entry .ant-btn { flex: none; }
   & .payroll-detail__entry small,
-  & .payroll-detail__empty,
   & .payroll-detail__locked {
     display: block;
     color: var(--color-text-secondary);
     font: var(--font-caption);
-  }
-  & .payroll-detail__empty {
-    padding: var(--space-3);
-    background: var(--desk-fill);
-    border-radius: var(--radius-sm);
-    text-align: center;
   }
   & .payroll-detail__entry:last-child { padding-bottom: 0; }
   & .payroll-detail__payment {

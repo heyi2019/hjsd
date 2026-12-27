@@ -153,10 +153,3 @@ export const weiboWorkbenchApi = {
     return (await api.post<WeiboCommand>(`${COMMANDS}/${id}/cancel`, {}, { signal })).data;
   },
 };
-
-export const emptyState: WeiboState = {
-  revision: "00000000-0000-0000-0000-000000000000",
-  jobs: [], archives: [], captures: [], assets: [],
-  settings: { interval: "60", daily: "10", topics: "", nextCode: "YYW001",
-    markup: null, collectionPlan: null, collectionReport: "" },
-};

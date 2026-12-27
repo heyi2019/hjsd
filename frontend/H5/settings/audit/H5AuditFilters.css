@@ -3,14 +3,10 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
 }
 
-.h5-settings .audit-filter-bar :is(.audit-filter-select, .audit-filter-field, .audit-filter-date) {
+.h5-settings .audit-filter-bar :is(.audit-filter-select, .audit-filter-date) {
   min-width: 0;
   max-width: none;
   width: 100%;
-}
-
-.h5-settings .audit-filter-field .audit-filter-input {
-  min-width: 0;
 }
 
 :root[data-h5-period][data-dark-surface="black"] .h5-settings .audit-filter-bar {

@@ -12,7 +12,10 @@ from integration.shared.query_counts import count_selects
 
 
 def test_previous_payroll_period_reads_one_calendar_across_policy_change(seeded_db):
-    """变更生效日切回上期，应复用同一份工资日历。"""
+    """跨配置变更查询上期复用工资日历，无法组成完整期次时返回日期校验提示。"""
+    import pytest
+    from sqlalchemy import select
+    from app.core.errors import Validation
     from app.domain.payroll import PayrollPeriodPolicy
     from app.finance.payroll.router import get_payroll_period
 
@@ -24,6 +27,15 @@ def test_previous_payroll_period_reads_one_calendar_across_policy_change(seeded_
         previous = get_payroll_period(date(2027, 2, 10), previous=True, db=seeded_db)
     assert previous == {"start": "2027-01-16", "end": "2027-01-31"}
     assert sum(n for (sql, _), n in queries.items() if "payroll_period_policies" in sql) == 1
+    for day in (date.min, date.max):
+        with pytest.raises(Validation, match="日期范围"):
+            get_payroll_period(day, db=seeded_db)
+    assert get_payroll_period(date(9999, 11, 30), db=seeded_db)["end"] == "9999-11-30"
+    baseline = seeded_db.scalar(select(PayrollPeriodPolicy).where(PayrollPeriodPolicy.effective_from == date.min))
+    baseline.start_day = 1
+    seeded_db.flush()
+    with pytest.raises(Validation, match="日期范围"):
+        get_payroll_period(date.min, previous=True, db=seeded_db)
 
 
 def test_payroll_summary_totals_active_payments_without_loading_vouchers(seeded_client, seeded_db, headers):

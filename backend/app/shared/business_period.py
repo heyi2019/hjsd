@@ -32,8 +32,12 @@ def business_period(today: date, start_day: int) -> tuple[date, date]:
 
     start_this_month = start(today.year, today.month)
     if today < start_this_month:
+        if today.replace(day=1) == date.min:
+            raise Validation("业务期次起点超出日期范围，请调整查询日期")
         previous = today.replace(day=1) - timedelta(days=1)
         return start(previous.year, previous.month), start_this_month - timedelta(days=1)
+    if today.year == date.max.year and today.month == 12:
+        raise Validation("下一期起点超出日期范围，请调整查询日期")
     next_month = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
     return start_this_month, start(next_month.year, next_month.month) - timedelta(days=1)
 

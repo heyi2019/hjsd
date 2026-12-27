@@ -58,6 +58,7 @@ def test_payroll_reminder_uses_month_end_and_only_finished_periods_with_outstand
                        "payday": 31, "is_historical": False, "payment_due": True}
     assert not payroll_summary(items, end, payday=31, today=date(2027, 2, 27))["payment_due"]
     assert not payroll_summary(items, last_day, payday=1, today=last_day)["payment_due"]
+    assert not payroll_summary(items, date(9999, 12, 15), payday=1, today=last_day)["payment_due"]
     assert not payroll_summary(items[1:], end, payday=31, today=last_day)["payment_due"]
 
 

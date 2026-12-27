@@ -24,7 +24,7 @@ def payroll_summary(items: list[dict], period_end: date, *, payday: int | None, 
     totals = {field: sum((to_money(row[field]) for row in items), ZERO)
               for field in ("payable", "paid", "remaining")}
     due = (
-        payday is not None
+        payday is not None and today > period_end
         and today >= _first_payday_after(period_end, payday)
         and any(row["status"] not in {"PAID", "SETTLED"} for row in items)
     )

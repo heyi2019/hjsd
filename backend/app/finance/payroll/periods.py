@@ -15,7 +15,11 @@ from .calculation import PAYROLL_START_DATE
 def payroll_period(session: Session, day: date, *, previous: bool = False) -> tuple[date, date]:
     calendar = payroll_calendar(session)
     start, end = calendar(day)
-    return calendar(start - timedelta(days=1)) if previous else (start, end)
+    if not previous:
+        return start, end
+    if start == date.min:
+        raise Validation("上一工资期次超出日期范围，请调整查询日期")
+    return calendar(start - timedelta(days=1))
 
 
 @dataclass(frozen=True)

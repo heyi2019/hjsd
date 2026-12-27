@@ -21,6 +21,7 @@ from app.settings.auth.session import require_permissions
 from app.shared.audit import record_audit
 
 router = APIRouter(tags=['微信媒体'])
+_MediaModel = type[WechatVoice] | type[WechatImage]
 
 
 def _lock_recognition(db: Session, model, message_id: int):
@@ -58,6 +59,78 @@ async def _read_media_upload(request: Request, *, limit_error: str) -> bytes:
     return bytes(data)
 
 
+def _accessible_message(db: Session, message_id: int, user: CurrentUser, *, require_owner: bool) -> WechatMessage:
+    message = db.get(WechatMessage, message_id)
+    if message is None:
+        raise NotFound('消息不存在')
+    conversation = get_conversation(db, message.conversation_id, user)
+    if require_owner:
+        _owner(conversation, user)
+    return message
+
+
+def _read_media(db: Session, message_id: int, user: CurrentUser, model: _MediaModel, *, download: bool) -> Response:
+    message = _accessible_message(db, message_id, user, require_owner=False)
+    item = db.scalar(select(model).where(model.message_id == message_id))
+    voice = model is WechatVoice
+    if item is None:
+        raise NotFound('语音未上传' if voice else '图片未上传')
+    headers = {'Cache-Control': 'no-store'}
+    content, mime = (item.audio_wav, 'audio/wav') if voice else (item.image_data, item.mime)
+    if download or not voice:
+        headers['X-Content-Type-Options'] = 'nosniff'
+    if download:
+        filename = 'voice.wav'
+        if not voice:
+            suffix = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp'}[mime]
+            filename = f'image.{suffix}'
+        headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+        mime = 'application/octet-stream'
+    record_audit(db, action=AuditAction.WECHAT_EXPORT if download else AuditAction.WECHAT_READ,
+                 entity_type='wechat_conversation', entity_id=message.conversation_id,
+                 actor=user.username, after={'message_id': message_id})
+    return Response(content=content, headers=headers, media_type=mime)
+
+
+def _recognize_media(db: Session, message_id: int, user: CurrentUser, model: _MediaModel):
+    message = _accessible_message(db, message_id, user, require_owner=True)
+    item = _lock_recognition(db, model, message_id)
+    voice = model is WechatVoice
+    if item is None:
+        raise NotFound('语音未上传' if voice else '图片未上传')
+    if not _recognition_settings(db)['voice_enabled' if voice else 'image_enabled']:
+        raise Validation('语音转写已关闭' if voice else '图片识别已关闭')
+    if item.status == 'COMPLETE':
+        return {'message_id': message_id, 'status': item.status,
+                'text': item.transcript if voice else item.recognition_text}
+
+    action = AuditAction.WECHAT_TRANSCRIBE if voice else AuditAction.WECHAT_IMAGE_RECOGNIZE
+    try:
+        key, _ = _settings(db)
+        with record_usage(db, actor_id=user.id, operation='VOICE' if voice else 'IMAGE',
+                          model='asr' if voice else 'deepseek-flash', conversation_id=message.conversation_id):
+            result = transcribe_wav(key, item.audio_wav) if voice else recognize_image(key, item.image_data)
+    except (AnalysisError, Validation):
+        item.status = 'FAILED'
+        item.updated_by = user.username
+        record_audit(db, action=action, entity_type='wechat_conversation', entity_id=message.conversation_id,
+                     actor=user.username, after={'message_id': message_id, 'status': 'FAILED'})
+        return JSONResponse(status_code=502, content={
+            'code': 'WECHAT_TRANSCRIPTION_FAILED' if voice else 'WECHAT_IMAGE_RECOGNITION_FAILED',
+            'message': '语音转写失败，请检查配置后重试' if voice else '图片识别失败，请检查配置后重试',
+            'details': {'message_id': message_id},
+        })
+    if voice:
+        item.transcript = result['text']
+    else:
+        item.recognition_text = result['text']
+    item.status = 'COMPLETE'
+    item.updated_by = user.username
+    record_audit(db, action=action, entity_type='wechat_conversation', entity_id=message.conversation_id,
+                 actor=user.username, after={'message_id': message_id})
+    return {'message_id': message_id, 'status': item.status, 'text': result['text']}
+
+
 @router.put('/wechat/messages/{message_id}/voice', response_model=MediaStatus, response_model_exclude_unset=True)
 async def save_voice(message_id: int, request: Request, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
     message = _lock_media_upload_message(db, message_id, user, kind='voice', kind_error='消息不是语音')
@@ -76,35 +149,13 @@ async def save_voice(message_id: int, request: Request, db: Session = Depends(ge
 
 @router.get('/wechat/messages/{message_id}/voice')
 def get_voice(message_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ)):
-    message = db.get(WechatMessage, message_id)
-    if message is None: raise NotFound('消息不存在')
-    get_conversation(db, message.conversation_id, user)
-    voice = db.scalar(select(WechatVoice).where(WechatVoice.message_id == message_id))
-    if voice is None: raise NotFound('语音未上传')
-    record_audit(db, action=AuditAction.WECHAT_READ, entity_type='wechat_conversation', entity_id=message.conversation_id, actor=user.username, after={'message_id':message_id})
-    return Response(content=voice.audio_wav, media_type='audio/wav', headers={'Cache-Control':'no-store'})
+    return _read_media(db, message_id, user, WechatVoice, download=False)
+
 
 @router.post('/wechat/messages/{message_id}/transcriptions', response_model=MediaRecognition, response_model_exclude_unset=True)
 def transcribe(message_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
-    message = db.get(WechatMessage, message_id)
-    if message is None: raise NotFound('消息不存在')
-    _owner(get_conversation(db, message.conversation_id, user), user)
-    voice = _lock_recognition(db, WechatVoice, message_id)
-    if voice is None: raise NotFound('语音未上传')
-    if not _recognition_settings(db)['voice_enabled']: raise Validation('语音转写已关闭')
-    if voice.status == 'COMPLETE':
-        return {'message_id':message_id, 'status':voice.status, 'text':voice.transcript}
-    try:
-        key, _ = _settings(db)
-        with record_usage(db, actor_id=user.id, operation='VOICE', model='asr', conversation_id=message.conversation_id):
-            result = transcribe_wav(key, voice.audio_wav)
-    except (AnalysisError, Validation):
-        voice.status = 'FAILED'; voice.updated_by = user.username
-        record_audit(db, action=AuditAction.WECHAT_TRANSCRIBE, entity_type='wechat_conversation', entity_id=message.conversation_id, actor=user.username, after={'message_id':message_id, 'status':'FAILED'})
-        return JSONResponse(status_code=502, content={'code':'WECHAT_TRANSCRIPTION_FAILED', 'message':'语音转写失败，请检查配置后重试', 'details':{'message_id':message_id}})
-    voice.transcript = result['text']; voice.status = 'COMPLETE'; voice.updated_by = user.username
-    record_audit(db, action=AuditAction.WECHAT_TRANSCRIBE, entity_type='wechat_conversation', entity_id=message.conversation_id, actor=user.username, after={'message_id':message_id})
-    return {'message_id':message_id, 'status':voice.status, 'text':voice.transcript}
+    return _recognize_media(db, message_id, user, WechatVoice)
+
 
 @router.put('/wechat/messages/{message_id}/image', response_model=MediaStatus, response_model_exclude_unset=True)
 async def save_image(message_id: int, request: Request, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
@@ -123,35 +174,13 @@ async def save_image(message_id: int, request: Request, db: Session = Depends(ge
 
 @router.get('/wechat/messages/{message_id}/image')
 def get_image(message_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ)):
-    message = db.get(WechatMessage, message_id)
-    if message is None: raise NotFound('消息不存在')
-    get_conversation(db, message.conversation_id, user)
-    image = db.scalar(select(WechatImage).where(WechatImage.message_id == message_id))
-    if image is None: raise NotFound('图片未上传')
-    record_audit(db, action=AuditAction.WECHAT_READ, entity_type='wechat_conversation', entity_id=message.conversation_id, actor=user.username, after={'message_id':message_id})
-    return Response(content=image.image_data, media_type=image.mime, headers={'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff'})
+    return _read_media(db, message_id, user, WechatImage, download=False)
+
 
 @router.post('/wechat/messages/{message_id}/image-recognitions', response_model=MediaRecognition, response_model_exclude_unset=True)
 def process_image(message_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
-    message = db.get(WechatMessage, message_id)
-    if message is None: raise NotFound('消息不存在')
-    _owner(get_conversation(db, message.conversation_id, user), user)
-    image = _lock_recognition(db, WechatImage, message_id)
-    if image is None: raise NotFound('图片未上传')
-    if not _recognition_settings(db)['image_enabled']: raise Validation('图片识别已关闭')
-    if image.status == 'COMPLETE':
-        return {'message_id':message_id, 'status':image.status, 'text':image.recognition_text}
-    try:
-        key, _ = _settings(db)
-        with record_usage(db, actor_id=user.id, operation='IMAGE', model='deepseek-flash', conversation_id=message.conversation_id):
-            result = recognize_image(key, image.image_data)
-    except (AnalysisError, Validation):
-        image.status = 'FAILED'; image.updated_by = user.username
-        record_audit(db, action=AuditAction.WECHAT_IMAGE_RECOGNIZE, entity_type='wechat_conversation', entity_id=message.conversation_id, actor=user.username, after={'message_id':message_id, 'status':'FAILED'})
-        return JSONResponse(status_code=502, content={'code':'WECHAT_IMAGE_RECOGNITION_FAILED', 'message':'图片识别失败，请检查配置后重试', 'details':{'message_id':message_id}})
-    image.recognition_text = result['text']; image.status = 'COMPLETE'; image.updated_by = user.username
-    record_audit(db, action=AuditAction.WECHAT_IMAGE_RECOGNIZE, entity_type='wechat_conversation', entity_id=message.conversation_id, actor=user.username, after={'message_id':message_id})
-    return {'message_id':message_id, 'status':image.status, 'text':image.recognition_text}
+    return _recognize_media(db, message_id, user, WechatImage)
+
 
 @router.get('/wechat/messages/{message_id}/recognition', response_model=RecognitionResult, response_model_exclude_unset=True)
 def get_recognition(message_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ)):
@@ -166,28 +195,14 @@ def get_recognition(message_id: int, db: Session = Depends(get_db), user: Curren
 @router.put('/wechat/messages/{message_id}/attachments', response_model=AttachmentResult, response_model_exclude_unset=True)
 async def upload_attachment(message_id: int, request: Request, filename: str = Query(min_length=1, max_length=255), identity_confirmed: bool = Query(), db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_MANAGE)):
     # 旧助手会先上传原件再处理语音或图片；直接丢弃，避免影响后续转换。
-    message = db.get(WechatMessage, message_id)
-    if message is None: raise NotFound('消息不存在')
-    _owner(get_conversation(db, message.conversation_id, user), user)
+    _accessible_message(db, message_id, user, require_owner=True)
     return {'stored': False}
 
 @router.get('/wechat/messages/{message_id}/voice/download')
 def export_voice(message_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_EXPORT)):
-    message = db.get(WechatMessage, message_id)
-    if message is None: raise NotFound('消息不存在')
-    get_conversation(db, message.conversation_id, user)
-    voice = db.scalar(select(WechatVoice).where(WechatVoice.message_id == message_id))
-    if voice is None: raise NotFound('语音未上传')
-    record_audit(db, action=AuditAction.WECHAT_EXPORT, entity_type='wechat_conversation', entity_id=message.conversation_id, actor=user.username, after={'message_id':message_id})
-    return Response(content=voice.audio_wav, media_type='application/octet-stream', headers={'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff', 'Content-Disposition':'attachment; filename="voice.wav"'})
+    return _read_media(db, message_id, user, WechatVoice, download=True)
+
 
 @router.get('/wechat/messages/{message_id}/image/download')
 def export_image(message_id: int, db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_WECHAT_READ, PERM_WECHAT_EXPORT)):
-    message = db.get(WechatMessage, message_id)
-    if message is None: raise NotFound('消息不存在')
-    get_conversation(db, message.conversation_id, user)
-    image = db.scalar(select(WechatImage).where(WechatImage.message_id == message_id))
-    if image is None: raise NotFound('图片未上传')
-    suffix={'image/png':'png','image/jpeg':'jpg','image/gif':'gif','image/webp':'webp'}[image.mime]
-    record_audit(db, action=AuditAction.WECHAT_EXPORT, entity_type='wechat_conversation', entity_id=message.conversation_id, actor=user.username, after={'message_id':message_id})
-    return Response(content=image.image_data, media_type='application/octet-stream', headers={'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff', 'Content-Disposition':f'attachment; filename="image.{suffix}"'})
+    return _read_media(db, message_id, user, WechatImage, download=True)

@@ -10,7 +10,10 @@ import { useSession, type Permission } from "../../shared/state/session";
 import { ErrorBanner, PermissionButton } from "../../shared/ui";
 import "./ProofGallery.css";
 
+type ProofFile = Pick<OrderAttachment, "id" | "file_name">;
+
 type GalleryProps = {
+  files?: ProofFile[] | null;
   entityType: "cashflow" | "reconciliation";
   entityId: string;
   permission: Permission;
@@ -20,6 +23,7 @@ type GalleryProps = {
 export function ProofGallery(props: GalleryProps) {
   const { can } = useSession();
   if (!can(props.permission)) return null;
+  if (props.files) return <ProofTiles files={props.files} label={props.label} />;
   return <ProofList key={props.entityType + ":" + props.entityId} {...props} />;
 }
 
@@ -36,13 +40,17 @@ function ProofList({ entityType, entityId, permission, label = "凭证" }: Galle
   }, [entityType, entityId, attempt, session]);
   if (failed) return <PermissionButton permission={permission} type="link" size="small" icon={<ReloadOutlined />}
     onClick={event => { event.stopPropagation(); setFailed(false); setAttempt(value => value + 1); }}>重试</PermissionButton>;
+  return <ProofTiles files={files} label={label} />;
+}
+
+function ProofTiles({ files, label = "凭证" }: { files: ProofFile[]; label?: string }) {
   if (!files.length) return null;
   return <span className="proof-gallery" onClick={event => event.stopPropagation()}>
     {files.map((file, index) => <ProofTile key={file.id} file={file} label={label + (index + 1)} />)}
   </span>;
 }
 
-function ProofTile({ file, label }: { file: OrderAttachment; label: string }) {
+function ProofTile({ file, label }: { file: ProofFile; label: string }) {
   const video = /\.(mp4|mov|webm)$/i.test(file.file_name);
   const tile = useRef<HTMLSpanElement>(null);
   const [thumb, setThumb] = useState<string>();

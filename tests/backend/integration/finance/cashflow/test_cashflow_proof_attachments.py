@@ -12,7 +12,6 @@ from sqlalchemy import select
 
 from app.core.security import CurrentUser
 from app.domain.attachments import Attachment
-from app.domain.trade_models.cashflow import Cashflow
 from app.finance.cashflow.writes.create import create_cashflow
 
 
@@ -36,7 +35,7 @@ def _png_data_url() -> str:
     return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
-def test_create_cashflow_writes_proofs_to_flow(seeded_db):
+def test_create_cashflow_writes_proofs_to_flow(seeded_db, seeded_client):
     flow = create_cashflow(
         seeded_db,
         pool_id=1,
@@ -60,7 +59,7 @@ def test_create_cashflow_writes_proofs_to_flow(seeded_db):
     from dataclasses import replace
     from app.settings.attachments.reads import list_proofs, proof_thumbnail
 
-    from app.finance.cashflow.reads.page import cashflow_page
+    from app.settings.auth.session import get_current_user
 
     assert len(rows) == 2
     viewer = replace(_user(), permissions=ALL_PERMS | {"cashflow.read"})
@@ -72,18 +71,24 @@ def test_create_cashflow_writes_proofs_to_flow(seeded_db):
     assert Image.open(io.BytesIO(proof_thumbnail(proofs[0]))).size == (40, 40)
     assert all("支付凭证" in row.file_name for row in rows)
 
-    def page(user):
-        return cashflow_page(seeded_db, sort_desc=True, limit=1, offset=0, user=user,
-                             conditions=(Cashflow.id == flow.id,), include_proof_hint=True)
+    def page(user, **params):
+        seeded_client.app.dependency_overrides[get_current_user] = lambda: user
+        response = seeded_client.get("/api/cashflows", params={"flow_no": flow.flow_no, "limit": 1, **params})
+        assert response.status_code == 200, response.text
+        return response.json()
 
-    result = page(viewer)
-    assert result["count"] == 1 and result["expense"] == Decimal("12.50")
-    assert result["items"][0]["has_proof"] is True
-    assert not page(replace(viewer, pool_ids=frozenset({2})))["items"]
+    result = page(viewer, include_proof_files=True)
+    assert result["total"] == 1 and Decimal(result["total_out"]) == Decimal("12.50")
+    assert result["items"][0]["proof_files"] == [{"id": item.id, "file_name": item.file_name} for item in proofs]
+    assert page(viewer, include_proof_hint=True)["items"][0]["has_proof"] is True
+    assert page(viewer)["items"][0]["proof_files"] is None
+    restricted = replace(viewer, permissions=frozenset({"cashflow.read"}))
+    assert page(restricted, include_proof_files=True)["items"][0]["proof_files"] is None
+    assert not page(replace(viewer, pool_ids=frozenset({2})), include_proof_files=True)["items"]
     for row in rows:
         row.deleted_at = row.created_at
     seeded_db.flush()
-    assert page(viewer)["items"][0]["has_proof"] is False
+    assert page(viewer, include_proof_files=True)["items"][0]["proof_files"] == []
 
 
 def test_create_cashflow_without_user_rejects_proofs(seeded_db):

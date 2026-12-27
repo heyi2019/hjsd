@@ -120,6 +120,7 @@ def studio_summary(
 @router.get("/cashflows", response_model=CashflowListOut)
 def list_cashflows(
     include_proof_hint: bool = False,
+    include_proof_files: bool = False,
     flow_no: str | None = Query(default=None, min_length=1, max_length=32),
     pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     order_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
@@ -148,9 +149,11 @@ def list_cashflows(
 
     conditions = (Cashflow.flow_no == flow_no,) if flow_no is not None else ()
     # 账户、订单归属及账簿已由列表统一限制，附件还要求资金读取权限。
+    can_read_proofs = user.has(PERM_FINANCE_READ)
     page = cashflow_page(
         db, conditions=conditions, sort_desc=sort_desc, limit=limit, offset=offset,
-        include_proof_hint=include_proof_hint and user.has(PERM_FINANCE_READ), **filters,
+        include_proof_hint=include_proof_hint and can_read_proofs,
+        include_proof_files=include_proof_files and can_read_proofs, **filters,
     )
     items = _cashflow_outputs(db, page["items"], user=user)
     if flow_no and len(items) == 1:

@@ -213,7 +213,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
       render: (v: string, row) => <span className="cashflow-flow-no-cell">
         {row.source_type === "TRANSFER" ? <CashflowRecordLink number={v} poolId={row.pool_id} poolName={poolLabel(row)}
           onTransferRepaired={ctrl.load} copyLabel={mobile ? "流水号" : undefined} /> : <span>{v}</span>}
-        {row.has_proof !== false && <ProofGallery entityType="cashflow" entityId={row.flow_no} permission={row.ledger_type === "STUDIO" ? "cashflow.read.studio" : "cashflow.read"} />}
+        {row.has_proof !== false && <ProofGallery files={row.proof_files} entityType="cashflow" entityId={row.flow_no} permission={row.ledger_type === "STUDIO" ? "cashflow.read.studio" : "cashflow.read"} />}
       </span> },
     { title: "日期", dataIndex: "occurred_on" },
     { title: "建立时间", dataIndex: "occurred_at",
@@ -271,6 +271,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
   };
   const table = (
     <DataTable<Cashflow>
+      showHeaderWhileLoading={false}
       {...(mobile ? h5CashflowLayout(columns) : { columns })}
       h5DefaultOpen={row => row.source_type === "TRANSFER"
         && /^TRF-[0-9A-F]{20}$/i.test(cashflowKeyword.trim())

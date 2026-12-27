@@ -112,7 +112,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   };
   // 普通页签保留当前筛选和页码，总览下钻按目标的首屏查询。
   const pageParams = {
-    ...filters, include_proof_hint: mobile ? undefined : true,
+    ...filters, include_proof_files: mobile ? undefined : true,
     limit: cashflowPageSize, offset: (cashflowPage - 1) * cashflowPageSize,
   };
   const pageParamsRef = useRef(pageParams);
@@ -120,7 +120,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   function prepareCashflows(target?: CashflowDrilldown) {
     if (!pending || !periodState.ready || appliedKeyword !== initialKeyword) return;
     const params = target ? {
-      ...detailFilters(target), sort_desc: cashflowSortDesc, include_proof_hint: pageParams.include_proof_hint,
+      ...detailFilters(target), sort_desc: cashflowSortDesc, include_proof_files: pageParams.include_proof_files,
       limit: defaultPageSize, offset: 0,
     } : pageParams;
     const currentSession = captureApiSession();

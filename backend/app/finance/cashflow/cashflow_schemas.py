@@ -17,6 +17,11 @@ class TransferPeer(BaseModel):
     direction: str
 
 
+class CashflowProof(BaseModel):
+    id: int
+    file_name: str
+
+
 class CashflowOut(BaseModel):
     transfer_peer: TransferPeer | None = None
     transfer_pair_issue: Literal["amount", "date", "deleted"] | None = None
@@ -45,6 +50,7 @@ class CashflowOut(BaseModel):
     source_id: str | None = None
     is_reversed: bool
     has_proof: bool | None = None
+    proof_files: list[CashflowProof] | None = None
     is_reclassification: bool = False
     reviewed_by: str | None = None
     reviewed_at: datetime | None = None

@@ -1,13 +1,40 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runParallelJobs } from "../../../../frontend/scripts/testing/test-full-sharded-scheduling.mjs";
+import { runParallelJobs, watchTestProgress } from "../../../../frontend/scripts/testing/test-full-sharded-scheduling.mjs";
 import { fastTests, quickTests } from "../../../../frontend/scripts/testing/test-layers.mjs";
 
 describe("全量回归层调度", () => {
+  it("仅用例进展能续期，静默、持续输出和正常退出均有边界", () => {
+    vi.useFakeTimers();
+    try {
+      const expire = vi.fn();
+      const idle = watchTestProgress(100, expire);
+      vi.advanceTimersByTime(90);
+      idle.output("··");
+      vi.advanceTimersByTime(90);
+      idle.output("普通·日志");
+      expect(expire).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(10);
+      expect(expire).toHaveBeenCalledWith("无进展", 100);
+      const busy = watchTestProgress(100, expire);
+      for (let i = 0; i < 3; i++) {
+        vi.advanceTimersByTime(90);
+        busy.output("·");
+      }
+      vi.advanceTimersByTime(30);
+      expect(expire).toHaveBeenLastCalledWith("总时长", 300);
+      watchTestProgress(100, expire).stop();
+      vi.advanceTimersByTime(500);
+      expect(expire).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("fast 与 quick 同时启动，并保留各层完成结果", async () => {
     const events: string[] = [];
     const run = async (name: string, _args: string[], _timeout: number, options: { buffered?: boolean }) => {

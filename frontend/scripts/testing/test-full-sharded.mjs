@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { spawn } from "node:child_process";
 import { fastTests, quickTests, matchesAny } from "./test-layers.mjs";
-import { runParallelJobs } from "./test-full-sharded-scheduling.mjs";
+import { runParallelJobs, watchTestProgress } from "./test-full-sharded-scheduling.mjs";
 
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const activeChildren = new Set();
@@ -109,28 +109,32 @@ const run = (name, args, timeoutMs = 0, { buffered = false } = {}) => new Promis
     return;
   }
   const child = spawn(npm, args, {
-    stdio: buffered ? ["ignore", "pipe", "pipe"] : "inherit",
+    stdio: ["ignore", "pipe", buffered ? "pipe" : "inherit"],
     env: process.env,
     detached: process.platform !== "win32",
   });
   activeChildren.add(child);
   let captured = "";
-  if (buffered) {
-    child.stdout.on("data", (chunk) => { captured += chunk; });
-    child.stderr.on("data", (chunk) => { captured += chunk; });
-  }
   const startedAt = performance.now();
-  let timer;
-  let timedOut = false;
-  if (timeoutMs > 0) {
-    timer = setTimeout(() => {
-      timedOut = true;
-      stopChild(child);
-    }, timeoutMs);
+  let timedOut = "";
+  const timer = timeoutMs > 0 && watchTestProgress(timeoutMs, (reason, ms) => {
+    timedOut = reason + "超时（" + ms / 1000 + "s）";
+    stopChild(child);
+  });
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", (text) => {
+    if (timer) timer.output(text);
+    if (buffered) captured += text;
+  });
+  if (buffered) {
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (text) => { captured += text; });
+  } else {
+    child.stdout.pipe(process.stdout, { end: false });
   }
   child.on("error", reject);
   child.on("close", async (code, signal) => {
-    if (timer) clearTimeout(timer);
+    if (timer) timer.stop();
     if (timedOut || interruptedBy) await waitForGroupExit(child);
     if (stopTimers.has(child)) clearTimeout(stopTimers.get(child));
     stopTimers.delete(child);
@@ -141,7 +145,7 @@ const run = (name, args, timeoutMs = 0, { buffered = false } = {}) => new Promis
       process.stdout.write(`┌── ${name} ──\n${captured.replace(/^/gm, "│ ")}\n└── ${name} ──\n`);
     }
     if (timedOut) {
-      reject(new Error(`${name} 超时（${Math.round(timeoutMs / 1000)}s），已终止进程组`));
+      reject(new Error(`${name} ${timedOut}，已终止进程组`));
     } else if (interruptedBy) {
       reject(new Error(`${name} 因 ${interruptedBy} 中断`));
     } else if (code === 0) {
@@ -153,8 +157,7 @@ const run = (name, args, timeoutMs = 0, { buffered = false } = {}) => new Promis
   });
 });
 
-// 各层超时阈值（秒）：fast/quick 轻量；react/deep 单进程跑全部文件，单文件最重约 60s，
-// 整层余量充足，600s 既能容纳重型用例也不至于无限卡死。
+// 各层无用例进展时限。单项测试仍受 Vitest 自身超时保护。
 const TIMEOUT = { fast: 60_000, quick: 150_000, react: 600_000, deep: 600_000 };
 
 // 日常层（default / all）含 fast + quick + 常规 react；deep-only 仅 react-deep；all 再加 react-deep。

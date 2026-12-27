@@ -10,3 +10,8 @@ export declare const runParallelJobs: (
   jobs: TestJob[],
   run: TestRunner,
 ) => Promise<Array<{ name: string; error: unknown }>>;
+
+export declare function watchTestProgress(
+  idleMs: number,
+  expire: (reason: string, ms: number) => void,
+): { output(text: string): void; stop(): void };

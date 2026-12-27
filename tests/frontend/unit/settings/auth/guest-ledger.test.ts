@@ -130,13 +130,31 @@ it("游客分期拒绝超期数、非正尾款和冲突首期且不改变库存"
   await expect(api.post("/installments/stock-sale", {
     ...data, order_id: 1, first_due_on: "2099-01-02", schedule,
   })).rejects.toThrow("首期");
+  await expect(api.post("/installments/stock-sale", {
+    ...data, order_id: 1, first_due_on: "", schedule,
+  })).rejects.toThrow("首期");
+  const sell = (paid_on: string, first: string, second: unknown, down_payment = "20") =>
+    api.post("/installments/stock-sale", { ...data, order_id: 1, paid_on, down_payment, first_due_on: first,
+      schedule: [{ period_no: 2, due_on: second }, { period_no: 1, due_on: first }] });
+  for (const day of ["", "2025-02-29", "2999-01-01"]) {
+    await expect(sell(day, "2999-02-01", "2999-03-01")).rejects.toThrow("售出日期");
+  }
+  await expect(sell("2024-02-29", "2024-02-28", "2024-03-01", "0")).rejects.toThrow("第 1 期到期日不能早于售出日期");
+  await expect(sell("2024-02-29", "2024-02-29", "2024-02-28")).rejects.toThrow("第 3 期到期日不能早于售出日期");
+  for (const due of ["2024-02-30", "2024-3-1", null, 20240301, "0000-01-01"]) {
+    await expect(sell("2024-02-29", "2024-02-29", due)).rejects.toThrow("第 3 期到期日");
+  }
+  expect((await api.get("/installments")).data.total).toBe(0);
+  expect((await api.get("/orders/1/cashflow-details")).data.summary.count_in).toBe(0);
   expect((await api.get("/orders/1")).data.status).toBe(before);
   const terms = { sale_amount: "120", service_fee: "10", periods: 2 };
   const plan = await api.post("/installments/plan", terms);
   await expect(api.post("/installments/stock-sale", {
     ...plan.data, order_id: 1, schedule, per_period_service_fee: "10",
   })).rejects.toThrow("每期服务费与总额不一致");
-  const sale = await api.post("/installments/stock-sale", { ...plan.data, order_id: 1, schedule });
+  const sale = await api.post("/installments/stock-sale", {
+    ...plan.data, down_payment: undefined, order_id: 1, paid_on: "2024-02-29", schedule,
+  });
   expect(sale.data.per_period_service_fee).toBe("5.00");
   expect(sale.data.schedules.map((row: { period_no: number }) => row.period_no)).toEqual([1, 2]);
   expect(sale.data).toMatchObject({ status: "PENDING", display_status: "ACTIVE", last_payment_pool_id: null });
@@ -165,7 +183,7 @@ it("游客分期售出、结清、注资和提取利润按同一账本汇总", a
   const { data } = await api.post("/installments/plan", terms);
   expect(data).toMatchObject({ per_period: "50.01", last_period: "49.99" });
   await api.post("/installments/stock-sale", { ...data, order_id: 1,
-    schedule: [1, 2, 3].map(period_no => ({ period_no, due_on: "2027-0" + period_no + "-01" })) });
+    paid_on: "2024-02-29", schedule: [1, 2, 3].map(period_no => ({ period_no, due_on: "2027-0" + period_no + "-01" })) });
   expect((await api.get("/finance/overview")).data).toMatchObject({ installment_occupied: "70.00", in_transit_cost: "0.00" });
   expect((await api.get("/orders/1")).data.status).toBe("INSTALLMENT");
   const pay = (amount: string) => api.post("/installments/1/payments", { amount });

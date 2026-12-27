@@ -74,9 +74,9 @@ export function finance({ entries, registerBuyer }: ReturnType<typeof createLedg
       if (schedule?.length !== terms.periods || terms.per_period_matches === false) throw new Error("请核对分期计划");
       const ordered = [...schedule].sort((a, b) => a.period_no - b.period_no);
       if (ordered.some((row, index) => row.period_no !== index + 1)) throw new Error("请核对分期计划期号");
-      if (b.first_due_on && b.first_due_on !== ordered[0].due_on) throw new Error("余款首期到期日与还款计划的起始日期不一致");
-      const c = contract(e, amount(b.principal), amount(b.down_payment, true), ordered.map(s => s.due_on),
-        b.paid_on || localToday(), amount(terms.service_fee, true), amount(terms.per_period),
+      if (b.first_due_on !== undefined && b.first_due_on !== ordered[0].due_on) throw new Error("余款首期到期日与还款计划的起始日期不一致");
+      const c = contract(e, amount(b.principal), amount(terms.down_payment, true), ordered.map(s => s.due_on),
+        b.paid_on === undefined ? localToday() : b.paid_on, amount(terms.service_fee, true), amount(terms.per_period),
         amount(b.per_period_service_fee ?? terms.per_period_service_fee, true));
       registerBuyer(e, b.customer_input as unknown as Parameters<typeof registerBuyer>[1]);
       contracts.unshift(c);

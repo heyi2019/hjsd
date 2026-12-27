@@ -4,10 +4,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../frontend");
 const execFileAsync = promisify(execFile);
+
+// 子进程仍逐次读取变更与源码，只在本文件运行期间共享 Node 编译缓存。
+let compileCache: string;
+beforeAll(() => { compileCache = mkdtempSync(path.join(tmpdir(), "test-changed-compile-")); });
+afterAll(() => { if (compileCache) rmSync(compileCache, { recursive: true, force: true }); });
 
 async function selected(paths: string, ...args: string[]): Promise<string> {
   const envCI = args.includes("CI=true");
@@ -15,7 +20,7 @@ async function selected(paths: string, ...args: string[]): Promise<string> {
   const { stdout } = await execFileAsync(process.execPath, command, {
     cwd: frontend,
     encoding: "utf8",
-    env: { ...process.env, CI: String(envCI), TEST_CHANGED_PATHS: paths },
+    env: { ...process.env, NODE_COMPILE_CACHE: compileCache, CI: String(envCI), TEST_CHANGED_PATHS: paths },
   });
   return stdout;
 }
@@ -32,7 +37,7 @@ describe("前端变更选测", () => {
       const { stdout } = await execFileAsync(process.execPath, ["scripts/testing/test-changed.mjs", "--list"], {
         cwd: frontend,
         encoding: "utf8",
-        env: { ...process.env, CI: "true", TEST_CHANGED_PATHS: undefined, TEST_CHANGED_PATHS_FILE: file },
+        env: { ...process.env, NODE_COMPILE_CACHE: compileCache, CI: "true", TEST_CHANGED_PATHS: undefined, TEST_CHANGED_PATHS_FILE: file },
       });
       expect(stdout).toContain("tests/frontend/module/customers");
       expect(stdout).not.toContain("npm run test:full:all");

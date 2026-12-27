@@ -38,3 +38,28 @@ describe("开发服务器 API 转发", () => {
     }
   });
 });
+
+describe("Vitest 图标按需加载", () => {
+  it("保留真实图标与别名，只改写静态导入语句", async () => {
+    const { directIconImports } = await import("../../../../frontend/scripts/testing/iconImportsPlugin");
+    const source = `import { PlusOutlined as Add, StarFilled, HeartTwoTone } from "@ant-design/icons";
+const example = 'import { OtherOutlined } from "@ant-design/icons"';`;
+    const result = directIconImports(source);
+    expect(result?.code).toBe(`import Add from "@ant-design/icons/es/icons/PlusOutlined";
+import StarFilled from "@ant-design/icons/es/icons/StarFilled";
+import HeartTwoTone from "@ant-design/icons/es/icons/HeartTwoTone";
+const example = 'import { OtherOutlined } from "@ant-design/icons"';`);
+    expect(result?.map.mappings).toBeTruthy();
+  });
+
+  it("混合导入、动态加载和非图标模块保留原样", async () => {
+    const { directIconImports } = await import("../../../../frontend/scripts/testing/iconImportsPlugin");
+    for (const code of [
+      'import Icon, { PlusOutlined } from "@ant-design/icons";',
+      'import { PlusOutlined, createFromIconfontCN } from "@ant-design/icons";',
+      'import * as icons from "@ant-design/icons";',
+      'import("@ant-design/icons");',
+      'import { PlusOutlined } from "./other";',
+    ]) expect(directIconImports(code)).toBeUndefined();
+  });
+});

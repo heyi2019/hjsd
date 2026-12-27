@@ -73,6 +73,11 @@ function mockMobileViewport() {
   onTestFinished(() => { media.mockRestore(); });
 }
 
+async function enterDepositAmount(input: HTMLElement, amount: string) {
+  await ui.click(input);
+  await ui.paste(amount);
+}
+
 describe("FinancePage：押金占用", () => {
   describe("手机押金明细", () => {
     beforeEach(mockMobileViewport);
@@ -316,7 +321,7 @@ describe("FinancePage：押金占用", () => {
     await ui.click(await screen.findByRole("button", { name: /新增占用/ }));
     const modal = (await screen.findByText("新增押金占用")).closest(".ant-modal-content") as HTMLElement;
     await pickSelect(modal, 0, /经营主池/);
-    await ui.type(within(modal).getByLabelText("占用金额"), "500.00");
+    await enterDepositAmount(within(modal).getByLabelText("占用金额"), "500.00");
     await pickSelect(modal, 1, /工作室运营押金/);
     expect(within(modal).queryByLabelText("来源订单编号")).not.toBeInTheDocument();
     await ui.click(within(modal).getByRole("button", { name: "确认占用" }));
@@ -452,7 +457,7 @@ describe("FinancePage：押金操作", () => {
     const dialog = await screen.findByRole("dialog");
     const modal = within(dialog);
     await pickSelect(dialog, 0, /经营主池/);
-    await ui.type(modal.getByLabelText("占用金额"), "100");
+    await enterDepositAmount(modal.getByLabelText("占用金额"), "100");
     await ui.type(modal.getByRole("combobox", { name: "客户" }), "新客户");
     await ui.click(await screen.findByRole("button", { name: "新建客户：新客户" }));
     const submit = modal.getByRole("button", { name: /确认占用|提\s*交/ });
@@ -482,7 +487,7 @@ describe("FinancePage：押金操作", () => {
     const dialog = await screen.findByRole("dialog");
     const modal = within(dialog);
     await pickSelect(dialog, 0, /经营主池/);
-    await ui.type(modal.getByLabelText("占用金额"), "100");
+    await enterDepositAmount(modal.getByLabelText("占用金额"), "100");
     await ui.type(modal.getByRole("combobox", { name: "客户" }), "新客户甲");
     await ui.click(await screen.findByRole("button", { name: "新建客户：新客户甲" }));
     expect(modal.getByLabelText("客户名称")).toHaveValue("新客户甲");
@@ -512,7 +517,7 @@ describe("FinancePage：押金操作", () => {
     const dialog = await screen.findByRole("dialog");
     const modal = within(dialog);
     await pickSelect(dialog, 0, /经营主池/);
-    await ui.type(modal.getByLabelText("占用金额"), "100");
+    await enterDepositAmount(modal.getByLabelText("占用金额"), "100");
     await ui.type(modal.getByRole("combobox", { name: "客户" }), "同名客户");
     await ui.click(await screen.findByRole("button", { name: "新建客户：同名客户" }));
     await ui.click(modal.getByRole("combobox", { name: "客户来源" }));
@@ -540,7 +545,7 @@ describe("FinancePage：押金操作", () => {
     const dialog = await screen.findByRole("dialog");
     const modal = within(dialog);
     await pickSelect(dialog, 0, /经营主池/);
-    await ui.type(modal.getByLabelText("占用金额"), "100");
+    await enterDepositAmount(modal.getByLabelText("占用金额"), "100");
     await ui.type(modal.getByRole("combobox", { name: "合作方" }), "平台甲");
     await ui.click(await screen.findByRole("button", { name: "新建合作方：平台甲" }));
     expect(modal.getByLabelText("占用金额")).toHaveValue("100");
@@ -589,7 +594,7 @@ describe("FinancePage：押金操作", () => {
     const dialog = screen.getByRole("dialog");
     modal = within(dialog);
     await pickSelect(dialog, 0, /经营主池/);
-    await ui.type(modal.getByLabelText("占用金额"), "100");
+    await enterDepositAmount(modal.getByLabelText("占用金额"), "100");
     await ui.type(modal.getByRole("combobox", { name: "合作方" }), "新租赁平台");
     await ui.click(await screen.findByRole("button", { name: "新建合作方：新租赁平台" }));
     expect(modal.getByLabelText("合作方名称")).toHaveValue("新租赁平台");
@@ -643,7 +648,7 @@ describe("FinancePage：押金操作", () => {
     const modal = document.querySelector(".ant-modal-content") as HTMLElement;
     expect(within(modal).getByText("操作人")).toBeInTheDocument();
     await pickSelect(modal, 0, /经营主池/);
-    await ui.type(within(modal).getByLabelText("占用金额"), "500.00");
+    await enterDepositAmount(within(modal).getByLabelText("占用金额"), "500.00");
     const partner = within(modal).getByRole("combobox", { name: "合作方" });
     await ui.click(partner);
     await changeAndFlushPartySearch(partner, "CP0016");
@@ -670,7 +675,7 @@ describe("FinancePage：押金操作", () => {
     const modal = await screen.findByText("新增押金占用");
     const content = modal.closest(".ant-modal-content") as HTMLElement;
     await pickSelect(content, 0, /经营主池/);
-    await ui.type(within(content).getByLabelText("占用金额"), "500.00");
+    await enterDepositAmount(within(content).getByLabelText("占用金额"), "500.00");
     await pickSelect(content, 1, /工作室运营押金/);
     const partner = within(content).getByRole("combobox", { name: "合作方" });
     await ui.click(partner);

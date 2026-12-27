@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { iconImportsPlugin } from "./scripts/testing/iconImportsPlugin";
 import { versionHistoryPlugin } from "./scripts/versionHistoryPlugin";
 
 // ESM 项目（package.json 带 "type": "module"）下 __dirname 未定义 —— 这是最常见的
@@ -45,7 +46,7 @@ import { fastTests, quickTests } from "./scripts/testing/test-layers.mjs";
 
 export default defineConfig({
   root: REPO,
-  plugins: [versionHistoryPlugin(here("../docs/版本管理.md"), here("../VERSION")), react()],
+  plugins: [versionHistoryPlugin(here("../docs/版本管理.md"), here("../VERSION")), react(), iconImportsPlugin()],
   // Never inherit a developer machine's .env.local API address in jsdom.
   define: { "import.meta.env.VITE_API_BASE": JSON.stringify("http://127.0.0.1:8123/api") },
   resolve: {
@@ -126,12 +127,9 @@ export default defineConfig({
           sequence: { groupOrder: 2 },
           include: quickTests,
           setupFiles: ["tests/config/setup.ts"],
-          // [2026-11-04 实测] forks → threads：8 文件 / 88 例 27.20s → 19.28s（-29%）。
-          // quick 层只有 8 个文件，forks 每个文件起一个进程，Node+jsdom 冷启动成本占大头；
-          // threads 复用同一进程池，本层用例之间没有跨文件模块状态依赖。
-          // worker 数再往上（4）几乎无收益（19.73s）：单个 14.8s 的重文件就是下界。
+          // quick 与 fast 同时启动。8 核以上的本地机器各用 3 个 worker，CI 和小机器保持原上限。
           pool: "threads",
-          maxWorkers: 2,
+          maxWorkers: !process.env.CI && os.availableParallelism() >= 8 ? 3 : 2,
           minWorkers: 1,
           retry: 0,
         },

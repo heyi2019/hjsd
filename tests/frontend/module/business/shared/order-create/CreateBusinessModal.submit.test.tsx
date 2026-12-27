@@ -26,6 +26,14 @@ import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 
 let ui: ReturnType<typeof userEvent.setup>;
 
+// 提交用例一次粘贴预设账号和密码，保留真实的焦点、输入事件及受控字段更新。
+async function enterCredentials(account: string) {
+  await ui.click(screen.getByLabelText("游戏账号"));
+  await ui.paste(account);
+  await ui.click(screen.getByLabelText("账号密码"));
+  await ui.paste("secret");
+}
+
 beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });
 });
@@ -153,8 +161,7 @@ it("回收建单使用搜索选中的已有客户", async () => {
   await ui.click(await screen.findByText("KH0023 · 客户甲", { selector: ".ant-select-item-option-content" }));
   await waitFor(() => expect(customersApi.get).toHaveBeenCalledWith(23));
   await pickGame();
-  await ui.type(screen.getByLabelText("游戏账号"), "recovery-selected");
-  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await enterCredentials("recovery-selected");
   await pickChannel();
   await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
   await pickMainPool();
@@ -181,8 +188,7 @@ it("回收建单新建客户时提交客户来源", async () => {
   await ui.type(screen.getByLabelText("客户"), "客户乙");
   await ui.click(await screen.findByRole("button", { name: "新建客户：客户乙" }));
   await pickGame();
-  await ui.type(screen.getByLabelText("游戏账号"), "recovery-new");
-  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await enterCredentials("recovery-new");
   await pickChannel();
   await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
   await pickMainPool();
@@ -231,8 +237,7 @@ it("代挂建单把选中客户作为委托方", async () => {
   await openTypedModal("DG");
   await chooseRecoveryCustomer();
   await pickGame();
-  await ui.type(screen.getByLabelText("游戏账号"), "consignment-selected");
-  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await enterCredentials("consignment-selected");
   await pickChannel();
   await ui.click(screen.getByRole("button", { name: /创建订单/ }));
   await waitFor(() => expect(ordersApi.create).toHaveBeenCalledWith(expect.objectContaining({
@@ -251,8 +256,7 @@ it("提号建单只搜索同行并关联选中的合作方", async () => {
   // 合作方选项由 CounterpartyField 按关键字搜索，不再按订单类型预过滤。
   expect(counterpartiesApi.options).toHaveBeenCalledWith(undefined, expect.any(String));
   await pickGame();
-  await ui.type(screen.getByLabelText("游戏账号"), "pickup-selected");
-  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await enterCredentials("pickup-selected");
   await pickChannel();
   await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
   await pickMainPool();
@@ -271,8 +275,7 @@ it("同名核对后重新搜索合作方会清除旧选择", async () => {
   await openTypedModal("TH");
   await chooseSupplier();
   await pickGame();
-  await ui.type(screen.getByLabelText("游戏账号"), "pickup-choice-change");
-  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await enterCredentials("pickup-choice-change");
   await pickChannel();
   await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
   await pickMainPool();
@@ -296,8 +299,7 @@ it("同名供货方先核对再建单，回执丢失时保留选择和请求键"
   await createSupplier();
   await pickGame();
   fireEvent.change(document.getElementById("supplier_phone")!, { target: { value: "222" } });
-  await ui.type(screen.getByLabelText("游戏账号"), "test-choice");
-  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await enterCredentials("test-choice");
   await pickChannel();
   await ui.type(screen.getByPlaceholderText("请输入金额"), "100");
   await pickMainPool();
@@ -324,8 +326,7 @@ it("建单失败时错误落到弹窗内 ErrorBanner（不静默）", async () =
     await openTypedModal("TH");
     await chooseSupplier();
     await pickGame();
-    await ui.type(screen.getByLabelText("游戏账号"), "pickup-account");
-    await ui.type(screen.getByLabelText("账号密码"), "secret");
+    await enterCredentials("pickup-account");
     await pickChannel();
     const amounts = screen.getAllByPlaceholderText("请输入金额");
     await ui.type(amounts[0], "1000");
@@ -353,8 +354,7 @@ it("FE-023：未售出的相同游戏账号由后端拒绝并保留表单", asyn
     await openTypedModal("TH");
     await chooseSupplier();
     await pickGame();
-    await ui.type(screen.getByLabelText("游戏账号"), "pickup-account");
-    await ui.type(screen.getByLabelText("账号密码"), "secret");
+    await enterCredentials("pickup-account");
     await pickChannel();
     const amounts = screen.getAllByPlaceholderText("请输入金额");
     await ui.type(amounts[0], "1000");
@@ -384,8 +384,7 @@ it("父组件关闭后重开建单不复用旧复购确认", async () => {
   const { rerender } = renderLight(<CreateBusinessModal open onClose={onClose} onCreated={onCreated} initialOrderType="TH" />, { user: "admin" });
   await chooseSupplier();
   await pickGame();
-  await ui.type(screen.getByLabelText("游戏账号"), "old-account");
-  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await enterCredentials("old-account");
   await pickChannel();
   await ui.type(screen.getAllByPlaceholderText("请输入金额")[0], "1000");
   await pickMainPool();
@@ -415,8 +414,7 @@ it("复购确认期间字典刷新仍沿用首次提交的交付内容", async (
   vi.mocked(ordersApi.create).mockRejectedValueOnce({ isAxiosError: true, response: { data: { code: "REPURCHASE_CONFIRM_REQUIRED", message: "请确认复购" } }, message: "failed" }).mockResolvedValueOnce({ id: 1 } as never);
   await openTypedModal("HS", "admin");
   await pickGame();
-  await ui.type(screen.getByLabelText("游戏账号"), "recovery-account");
-  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await enterCredentials("recovery-account");
   await pickChannel();
   await chooseRecoveryCustomer();
   await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
@@ -441,8 +439,7 @@ it("复购确认时字段配置重载不会静默关闭确认框", async () => {
   await openTypedModal("TH");
   await chooseSupplier();
   await pickGame();
-  await ui.type(screen.getByLabelText("游戏账号"), "pickup-account");
-  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await enterCredentials("pickup-account");
   await pickChannel();
   await ui.type(screen.getAllByPlaceholderText("请输入金额")[0], "1000");
   await pickMainPool();
@@ -468,8 +465,7 @@ it("复购确认前配置新增必填项时返回草稿补填", async () => {
   await openTypedModal("TH");
   await chooseSupplier();
   await pickGame();
-  await ui.type(screen.getByLabelText("游戏账号"), "pickup-account");
-  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await enterCredentials("pickup-account");
   await pickChannel();
   await ui.type(screen.getAllByPlaceholderText("请输入金额")[0], "1000");
   await pickMainPool();
@@ -492,8 +488,7 @@ it("复购确认后提交失败，再换游戏类型时不能沿用旧确认", a
     .mockRejectedValueOnce({ isAxiosError: true, response: { data: { code: "OTHER", message: "提交失败" } }, message: "failed" })
     .mockRejectedValueOnce({ isAxiosError: true, response: { data: { code: "REPURCHASE_CONFIRM_REQUIRED", message: "请确认复购" } }, message: "failed" });
   await openTypedModal("TH");
-  await ui.type(screen.getByLabelText("游戏账号"), "same-account");
-  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await enterCredentials("same-account");
   await pickChannel();
   await ui.type(screen.getByPlaceholderText("请输入金额"), "1000");
   await pickMainPool();
@@ -517,8 +512,7 @@ it.each(["HS", "TH", "DG"])("%s 建单等待时显示进度且重复提交只发
     vi.mocked(ordersApi.create).mockReturnValueOnce(pending);
     const { container } = await openTypedModal(orderType);
     await pickGame();
-    await ui.type(screen.getByLabelText("游戏账号"), `account-${orderType}`);
-    await ui.type(screen.getByLabelText("账号密码"), "secret");
+    await enterCredentials(`account-${orderType}`);
     await pickChannel();
     if (orderType === "TH") await chooseSupplier();
     if (orderType === "HS") await chooseRecoveryCustomer();
@@ -553,8 +547,7 @@ it("订单已创建后不等待列表刷新，提交按钮立即结束 loading",
     );
     await screen.findByLabelText("供货方昵称");
     await pickGame();
-    await ui.type(screen.getByLabelText("游戏账号"), "pickup-account");
-    await ui.type(screen.getByLabelText("账号密码"), "secret");
+    await enterCredentials("pickup-account");
     await pickChannel();
     await chooseSupplier();
     const amounts = screen.getAllByPlaceholderText("请输入金额");
@@ -575,8 +568,7 @@ it("上一张建单完成后不关闭或清空新表单", async () => {
     const onCreated = vi.fn();
     const { rerender } = renderLight(<CreateBusinessModal open onClose={onClose} onCreated={onCreated} initialOrderType="TH" />, { user: "admin" });
     await pickGame();
-    await ui.type(screen.getByLabelText("游戏账号"), "first-account");
-    await ui.type(screen.getByLabelText("账号密码"), "secret");
+    await enterCredentials("first-account");
     await pickChannel();
     await chooseSupplier();
     await ui.type(screen.getAllByPlaceholderText("请输入金额")[0], "1000");
@@ -600,8 +592,7 @@ it("工作台旧建单完成后刷新数据但不关闭新表单", async () => {
   const workbench = renderLight(<QuickAccess onCreated={onCreated} />, { user: "admin" });
   await ui.click(screen.getByRole("button", { name: "提号" }));
   await pickGame();
-  await ui.type(screen.getByLabelText("游戏账号"), "first-account");
-  await ui.type(screen.getByLabelText("账号密码"), "secret");
+  await enterCredentials("first-account");
   await pickChannel();
   await chooseSupplier();
   await ui.type(screen.getAllByPlaceholderText("请输入金额")[0], "1000");
@@ -658,8 +649,7 @@ it("P1-剩①：回收建单把交付字段随订单写入 form_extra", async ()
     resolveMockOnce(vi.mocked(ordersApi.create), { id: 31, order_no: "HS-2026-0031", status: "ACTIVE" });
     await openTypedModal("HS", "admin");
     await pickGame();
-    await ui.type(screen.getByLabelText("游戏账号"), "recovery-account");
-    await ui.type(screen.getByLabelText("账号密码"), "secret");
+    await enterCredentials("recovery-account");
     await pickChannel();
     await chooseRecoveryCustomer();
     await ui.type(await screen.findByLabelText("自定义凭据"), "凭据A");

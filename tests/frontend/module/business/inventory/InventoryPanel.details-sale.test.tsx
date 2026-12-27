@@ -46,6 +46,11 @@ let ui: ReturnType<typeof userEvent.setup>;
 
 beforeEach(() => { ui = setupInventoryWrite(); });
 
+async function enterSaleAmount() {
+  await ui.click(await screen.findByLabelText("售出金额"));
+  await ui.paste("350");
+}
+
 async function chooseBuyer(user: ReturnType<typeof userEvent.setup>, optionName: string | RegExp = "C0007 · 买家A") {
   resolveMock(vi.mocked(customersApi.get), { id: 7, display_name: "买家A", source: "微博" });
   await user.click(screen.getByLabelText("客户"));
@@ -272,7 +277,7 @@ it("同一账号对象刷新不影响进行中的售出收尾", async () => {
   vi.mocked(ordersApi.stockSale).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
   const onClose = vi.fn();
   const { rerender } = renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={onClose} onCreated={vi.fn()} />, { user: "admin" });
-  await ui.type(await screen.findByLabelText("售出金额"), "350");
+  await enterSaleAmount();
   await ui.click(screen.getByLabelText("资金账户"));
   await ui.click(await screen.findByText(/利润池/));
   await ui.click(screen.getByRole("button", { name: /确认售出/ }));
@@ -287,7 +292,7 @@ it("售出进行中关闭并重新打开同一账号仍防止重复提交", asyn
   const pending = new Promise<Awaited<ReturnType<typeof ordersApi.stockSale>>>((resolve) => { finish = resolve; });
   vi.mocked(ordersApi.stockSale).mockReturnValueOnce(pending);
   const first = renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
-  await ui.type(await screen.findByLabelText("售出金额"), "350");
+  await enterSaleAmount();
   await ui.click(screen.getByLabelText("资金账户"));
   await ui.click(await screen.findByText(/利润池/));
   await ui.click(screen.getByRole("button", { name: /确认售出/ }));
@@ -306,7 +311,7 @@ it("上一单售出完成后，不清空或关闭新订单的表单", async () =
   const onClose = vi.fn();
   const onCreated = vi.fn();
   const { rerender } = renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={onClose} onCreated={onCreated} />, { user: "admin" });
-  await ui.type(await screen.findByLabelText("售出金额"), "350");
+  await enterSaleAmount();
   await ui.click(screen.getByLabelText("资金账户"));
   await ui.click(await screen.findByText(/利润池/));
   await ui.click(screen.getByRole("button", { name: /确认售出/ }));
@@ -333,7 +338,7 @@ it("上一单分期售出完成后提示原订单并保留新表单", async () =
   vi.mocked(installmentsApi.stockSale).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
   const onClose = vi.fn();
   const { rerender } = renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={onClose} onCreated={vi.fn()} />, { user: "admin" });
-  await ui.type(await screen.findByLabelText("售出金额"), "350");
+  await enterSaleAmount();
   await ui.click(screen.getByText("分期付款"));
   await ui.clear(screen.getByLabelText("首付金额"));
   await ui.type(screen.getByLabelText("首付金额"), "50");
@@ -381,7 +386,7 @@ it("切换账号后旧售出人员重查失败不污染新表单", async () => {
   let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
   vi.mocked(employeesApi.list).mockReset().mockResolvedValueOnce([]).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; })).mockResolvedValue([]);
   const { rerender } = renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
-  await ui.type(await screen.findByLabelText("售出金额"), "350");
+  await enterSaleAmount();
   await ui.click(screen.getByLabelText("资金账户"));
   await ui.click(await screen.findByText(/利润池/));
   await ui.click(screen.getByRole("button", { name: /确认售出/ }));
@@ -405,7 +410,7 @@ it.each(["切换账号", "关闭弹窗"])("售出补查操作人期间%s不会�
   vi.mocked(employeesApi.list).mockReset().mockResolvedValueOnce([])
     .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; })).mockResolvedValue([]);
   const { rerender } = renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
-  await ui.type(await screen.findByLabelText("售出金额"), "350");
+  await enterSaleAmount();
   await ui.click(screen.getByLabelText("资金账户"));
   await ui.click(await screen.findByText(/利润池/));
   await ui.click(screen.getByRole("button", { name: /确认售出/ }));
@@ -423,7 +428,7 @@ it("售出等待操作人时字典刷新不改变已提交的其他平台", asyn
   let finish!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
   vi.mocked(employeesApi.list).mockReset().mockResolvedValueOnce([]).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
   renderLight(<RecoverySaleModal account={accounts[0] as Account} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
-  await ui.type(await screen.findByLabelText("售出金额"), "350");
+  await enterSaleAmount();
   await ui.click(screen.getByLabelText("资金账户"));
   await ui.click(await screen.findByText(/利润池/));
   await ui.click(screen.getByLabelText("交易平台"));

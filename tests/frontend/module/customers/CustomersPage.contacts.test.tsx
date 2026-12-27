@@ -13,6 +13,8 @@ import { updateListColumnScope } from "@/shared/lib/listColumns";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/customers.api");
+vi.mock("@/shared/api/leads.api", () => ({ leadsApi: { page: async () => pageResponse([]) } }));
+vi.mock("@/shared/api/wechat.api", () => ({ wechatApi: { latestCustomerFollowup: async () => null } }));
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");
 vi.mock("@/shared/api/options.api");

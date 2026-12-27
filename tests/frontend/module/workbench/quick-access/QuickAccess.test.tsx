@@ -10,6 +10,7 @@ import { AiFinderConditions } from "@/workbench/quick-access/ai_finder/AiFinderC
 import { poolsApi } from "@/shared/api/pools.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
+import { counterpartiesApi } from "@/shared/api/counterparties.api";
 import { depositsApi } from "@/shared/api/deposits.api";
 import { gameLearningApi } from "@/shared/api/gameLearning.api";
 import { aiTrainingApi } from "@/shared/api/aiTraining.api";
@@ -24,6 +25,7 @@ import * as depositModal from "@/finance/deposits/DepositModal";
 import * as studioModal from "@/finance/studio/StudioRegisterModal";
 
 vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/deposits.api");
 vi.mock("@/shared/api/aiFinder.api");
 vi.mock("@/shared/api/aiTraining.api");
@@ -45,6 +47,7 @@ vi.mock("@/shared/api/stocks.api");
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(counterpartiesApi.options).mockResolvedValue([]);
   seedOrderFormFields();
 });
 
@@ -220,7 +223,9 @@ describe("QuickAccess 快捷入口", () => {
     expect(await dialog.findByText(/已放宽偏好：天鹅之梦$/)).toBeInTheDocument();
     expect(dialog.getAllByText(/已放宽偏好/)).toHaveLength(1);
     expect(dialog.getAllByText(/^候选/)[0]).toHaveTextContent("候选1");
-    fireEvent.click(dialog.getByRole("button", { name: "开始找号" }));
+    const searchAgain = await dialog.findByRole("button", { name: "开始找号" });
+    expect(searchAgain).toBeEnabled();
+    fireEvent.click(searchAgain);
     await dialog.findByText("候选3");
     expect(dialog.queryByText(/已放宽偏好/)).toBeNull();
   });
@@ -438,10 +443,13 @@ describe("QuickAccess 快捷入口", () => {
   });
 
   it("点击提号卡直接打开提号登记弹窗（不跳转页面）", async () => {
+    vi.mocked(counterpartiesApi.options).mockResolvedValue([{ id: 8, counterparty_no: "CP0008", display_name: "测试同行" }]);
     renderLight(<QuickAccess />, { user: "admin" });
     fireEvent.click(await screen.findByRole("button", { name: "提号" }));
     const modal = await screen.findByText("新建提号订单", {}, { timeout: 10_000 });
     expect(modal.closest(".ant-modal-content")).toBeTruthy();
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(await screen.findByLabelText("合作方"));
+    expect(await screen.findByRole("option", { name: "CP0008 · 测试同行" })).toBeVisible();
   });
 
   it("点「代挂」卡打开代挂登记弹窗", async () => {

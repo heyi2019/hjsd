@@ -27,6 +27,9 @@ import { resolveMock } from "@fixtures/shared/api/mock-api";
 import { allFormFields, seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { inventoryLedgerResponse } from "@fixtures/shared/api/api-responses";
 vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/attachments.api", () => ({
+  attachmentsApi: { recognizeAmount: async () => ({ text: "", amounts: [] }) },
+}));
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");

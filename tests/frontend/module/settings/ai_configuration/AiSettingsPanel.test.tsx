@@ -15,6 +15,21 @@ vi.mock("@/shared/api/wechat.api");
 vi.mock("@/shared/api/misc.api");
 vi.mock("@/shared/api/aiConfiguration.api");
 vi.mock("@/shared/api/aiSearchConfiguration.api");
+vi.mock("@/shared/api/artwork.api", () => ({
+  artworkSettings: async (path: string) => {
+    if (path === "devices") return [];
+    if (path === "configuration") return { revision: 0, mode: "CLOUD", providers: {}, models: [] };
+    if (path === "model-selection") return {
+      revision: "1", default_model: "未配置", choices: [],
+      values: { acquisition: "", artwork: "", description: "", finder: "" },
+    };
+    throw new Error(`未配置的作图设置请求：${path}`);
+  },
+}));
+vi.mock("@/shared/api/orders-api/list-columns", () => ({ listColumnsApi: { all: async () => [] } }));
+vi.mock("@/shared/api/orders-api/order-form-fields", () => ({
+  orderFormFieldsApi: { list: async () => [], listSectionLabels: async () => ({}) },
+}));
 vi.mock("@/shared/api/options.api");
 vi.mock("@/shared/api/download");
 vi.mock("@/shared/api/aiTraining.api", () => ({ aiTrainingApi: { list: async () => null } }));

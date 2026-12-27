@@ -17,6 +17,7 @@ import { employeesApi, teamsApi, usersApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { rolesApi } from "@/shared/api/roles.api";
 import { optionSetsApi } from "@/shared/api/options.api";
+import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import type { Account } from "@/shared/api/types/accounts";
 import type { EmployeeOption } from "@/shared/api/types/org";
@@ -72,6 +73,8 @@ function FormConfigProbe() {
 
 beforeEach(() => {
   employees = [original];
+  vi.spyOn(listColumnsApi, "all").mockResolvedValue([]);
+  vi.spyOn(optionSetsApi, "list").mockResolvedValue({ items: [] });
   vi.spyOn(employeesApi, "list").mockImplementation(async () => [...employees]);
   vi.spyOn(poolsApi, "list").mockResolvedValue([]);
   vi.spyOn(rolesApi, "list").mockResolvedValue([{ code: "ADMIN", name: "管理员", permissions: [], system: true }]);

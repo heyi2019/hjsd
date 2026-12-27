@@ -20,6 +20,7 @@ vi.mock("@/shared/api/orders-api/order-types");
 vi.mock("@/shared/api/orders-api/order-form-fields");
 vi.mock("@/shared/api/orders-api/list-columns");
 vi.mock("@/shared/api/org.api");
+vi.mock("@/shared/api/misc.api", () => ({ gameTypesApi: { list: async () => [] } }));
 vi.mock("@/shared/api/options.api");
 
 beforeEach(() => {

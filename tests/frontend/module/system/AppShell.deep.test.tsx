@@ -60,6 +60,9 @@ const __allApi = { workbenchApi, cashflowsApi, orderCashflowsApi, counterparties
 
 beforeEach(() => {
   ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.spyOn(authClient, "getBackendVersion").mockResolvedValue("");
+  vi.spyOn(authClient, "checkBackendHealth").mockResolvedValue(undefined);
+  vi.spyOn(authClient, "logout").mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -252,18 +255,18 @@ describe("AppShell：「我的」账户与导航", () => {
 
   it("从「我的」取消退出可继续操作，确认退出再登录后进入工作台", async () => {
     vi.spyOn(authClient, "login").mockResolvedValueOnce({ id: 6, username: "employee", role: "EMPLOYEE", display_name: "员工" });
-    vi.spyOn(authClient, "logout").mockResolvedValueOnce(undefined);
-    vi.spyOn(authClient, "checkBackendHealth").mockResolvedValueOnce(undefined);
     await renderShell({ user: "employee" });
     await ui.click(screen.getByRole("button", { name: "我的" }));
     const profile = within(screen.getByRole("main"));
     const logout = await profile.findByRole("button", { name: "退出登录" });
     await ui.click(logout);
     await ui.click(await screen.findByRole("button", { name: /取\s*消/ }));
+    expect(authClient.logout).not.toHaveBeenCalled();
     expect(profile.getByRole("link", { name: "用户中心" })).toBeVisible();
     await ui.click(logout);
     await ui.click(await screen.findByRole("button", { name: /^退\s*出$/ }));
     expect(await screen.findByText("登录工作台")).toBeInTheDocument();
+    expect(authClient.logout).toHaveBeenCalledTimes(1);
     await ui.type(screen.getByLabelText("用户名", { exact: true }), "employee");
     await ui.type(screen.getByLabelText("密码", { exact: true }), "test-password");
     await ui.click(screen.getByRole("button", { name: "登录" }));
@@ -280,7 +283,6 @@ describe("AppShell：退出登录", () => {
     const bookmark = "#/business/ledger?status=COMPLETED&keyword=HS0022";
     try {
       window.history.replaceState(null, "", bookmark);
-      vi.spyOn(authClient, "checkBackendHealth").mockResolvedValueOnce(undefined);
       vi.spyOn(authClient, "login").mockResolvedValueOnce({
         id: 1, username: "admin", role: "ADMIN", display_name: "管理员", must_change_password: true,
       });

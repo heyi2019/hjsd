@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { SessionContext, useSession } from "@/shared/state/session";
 import { wechatApi } from "@/shared/api/wechat.api";
+import { leadsApi } from "@/shared/api/leads.api";
 import { CustomersPage } from "@/customers/CustomersPage";
 
 import { counterpartiesApi } from "@/shared/api/counterparties.api";
@@ -20,6 +21,8 @@ import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/customers.api");
+vi.mock("@/shared/api/leads.api");
+vi.mock("@/shared/api/wechat.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");
 vi.mock("@/shared/api/options.api");
@@ -84,6 +87,8 @@ const counterparties = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([]));
+  vi.mocked(wechatApi.latestCustomerFollowup).mockResolvedValue(null);
   vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
   seedOptionSets();
   vi.mocked(customerRows).mockResolvedValue(customers);
@@ -333,6 +338,8 @@ describe("CustomersPage：客户档案", () => {
     expect(screen.queryByText("客户数据不可用，请点击重新加载")).not.toBeInTheDocument();
     await user.click(within(drawer).getByRole("button", { name: "重新加载" }));
     expect(await within(drawer).findByText("13800008888")).toBeVisible();
+    expect(await within(drawer).findByText("暂无待跟进需求")).toBeVisible();
+    expect(await within(drawer).findByText("暂无人工跟进记录")).toBeVisible();
   });
 
   it("客户详情数据缺失时在抽屉提示并可重试", async () => {
@@ -472,9 +479,7 @@ describe("CustomersPage：客户档案", () => {
     expect(document.querySelector(".customer-list-filters button button")).toBeNull();
   });
 
-  it("客户编号和合作方编号点击后打开详情", async ({ onTestFinished }) => {
-    const latest = vi.spyOn(wechatApi, "latestCustomerFollowup").mockResolvedValueOnce(null);
-    onTestFinished(() => latest.mockRestore());
+  it("客户编号和合作方编号点击后打开详情", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
     vi.mocked(counterpartiesApi.get).mockResolvedValue({
@@ -885,22 +890,18 @@ describe("CustomersPage：权限门控与写操作", () => {
   });
 
   it("客户档案标明微信跟进来自合并前客户", async () => {
-    const latest = vi.spyOn(wechatApi, "latestCustomerFollowup").mockResolvedValueOnce({
+    vi.mocked(wechatApi.latestCustomerFollowup).mockResolvedValueOnce({
       id: 1, conversation_id: 100, customer_id: 2, source_customer_no: "CUS-0022", status_code: null, status_label: null,
       note: "旧客户会话记录", created_at: "2026-10-18T09:00:00", created_by: "admin",
     });
-    try {
-      renderLight(<CustomersPage />, { user: "admin" });
-      await screen.findByText("CUS-0001");
-      await ui.click(screen.getAllByRole("button", { name: /详情/ })[0]);
-      const drawer = within(await screen.findByRole("dialog"));
-      expect(await drawer.findByText("旧客户会话记录")).toBeVisible();
-      expect(drawer.getByText("合并前客户")).toBeVisible();
-      expect(drawer.getByText("CUS-0022")).toBeVisible();
-      expect(drawer.getByRole("button", { name: "查看原会话" })).toBeVisible();
-    } finally {
-      latest.mockRestore();
-    }
+    renderLight(<CustomersPage />, { user: "admin" });
+    await screen.findByText("CUS-0001");
+    await ui.click(screen.getAllByRole("button", { name: /详情/ })[0]);
+    const drawer = within(await screen.findByRole("dialog"));
+    expect(await drawer.findByText("旧客户会话记录")).toBeVisible();
+    expect(drawer.getByText("合并前客户")).toBeVisible();
+    expect(drawer.getByText("CUS-0022")).toBeVisible();
+    expect(drawer.getByRole("button", { name: "查看原会话" })).toBeVisible();
   });
 
   it("从档案保存订单后同步刷新客户详情和列表", async () => {

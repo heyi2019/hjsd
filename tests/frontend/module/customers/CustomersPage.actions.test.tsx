@@ -9,6 +9,7 @@ import { CustomersPage } from "@/customers/CustomersPage";
 import * as sessionApi from "@/shared/api/client";
 import { counterpartiesApi } from "@/shared/api/counterparties.api";
 import { customersApi } from "@/shared/api/customers.api";
+import { leadsApi } from "@/shared/api/leads.api";
 import { wechatApi } from "@/shared/api/wechat.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
@@ -26,6 +27,7 @@ async function changeAndFlushMergeSearch(input: HTMLElement, value: string) {
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/customers.api");
+vi.mock("@/shared/api/leads.api");
 vi.mock("@/shared/api/wechat.api");
 vi.mock("@/shared/api/installments.api");
 vi.mock("@/shared/api/misc.api");
@@ -86,6 +88,7 @@ describe("CustomersPage：行内动作", () => {
     vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse(counterparties));
     vi.mocked(orderFormFieldsApi.list).mockResolvedValue(fieldDefs as unknown as never);
     vi.mocked(customersApi.detail).mockResolvedValue(detail as unknown as never);
+    vi.mocked(leadsApi.page).mockResolvedValue(pageResponse([]));
     vi.mocked(wechatApi.latestCustomerFollowup).mockResolvedValue(null);
     vi.mocked(counterpartiesApi.get).mockResolvedValue(counterparties[0] as unknown as never);
   });

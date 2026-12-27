@@ -15,6 +15,7 @@ import { OPTION_SET_SEED } from "@fixtures/shared/seeds/optionSetsSeed";
 /** StudioExpensePanel：工作室支出登记。 */
 
 vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/attachments.api", () => ({ attachmentsApi: { proofs: async () => [] } }));
 vi.mock("@/shared/api/studioExpenses.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");

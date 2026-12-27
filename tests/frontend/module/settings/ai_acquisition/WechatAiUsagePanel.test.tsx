@@ -5,6 +5,7 @@ import { WechatAiUsagePanel } from "@/settings/ai_acquisition/WechatAiUsagePanel
 import { wechatApi } from "@/shared/api/wechat.api";
 
 vi.mock("@/shared/api/wechat.api", () => ({ wechatApi: { aiUsage: vi.fn() } }));
+vi.mock("@/shared/api/orders-api/list-columns", () => ({ listColumnsApi: { all: async () => [] } }));
 vi.mock("@/shared/ui/PermissionButton", () => ({ PermissionButton: ({ children, onClick, "aria-label": label }: { children: React.ReactNode; onClick: () => void; "aria-label"?: string }) => <button aria-label={label} onClick={onClick}>{children}</button> }));
 
 beforeEach(() => { vi.clearAllMocks(); });

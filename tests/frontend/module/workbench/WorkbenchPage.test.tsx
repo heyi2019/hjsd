@@ -44,6 +44,11 @@ beforeEach(() => {
   vi.mocked(notificationsApi.markReadBatch).mockImplementation(async (ids) => ({ read_ids: ids, read_at: "2026-11-21T10:00:00", next_read_id: null }));
 });
 
+async function saveLayout() {
+  fireEvent.click(screen.getByRole("button", { name: "保存布局" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+}
+
 describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
   it("本机电脑仅获微博铺货权限可进入工具，并能在个人布局中隐藏和恢复", async ({ onTestFinished }) => {
     const url = location.href;
@@ -64,13 +69,13 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     expect(navigate).toHaveBeenCalledWith("/workbench/weibo");
     click("自定义工作台");
     fireEvent.click(await screen.findByRole("checkbox", { name: "微博铺货" }));
-    click("保存布局");
+    await saveLayout();
     first.unmount();
     mount();
     expect(screen.queryByRole("button", { name: "微博铺货" })).toBeNull();
     click("自定义工作台");
     fireEvent.click(await screen.findByRole("checkbox", { name: "微博铺货" }));
-    click("保存布局");
+    await saveLayout();
     expect(screen.getByRole("button", { name: "微博铺货" })).toBeVisible();
   });
 
@@ -113,7 +118,7 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
       expect(option).not.toBeChecked();
       fireEvent.click(option);
     }
-    click("保存布局");
+    await saveLayout();
     first.unmount();
     mount();
     expect(screen.getByRole("button", { name: "工作室收支" })).toBeVisible();
@@ -121,7 +126,7 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     expect(screen.queryByRole("button", { name: "提号" })).toBeNull();
     click("自定义工作台");
     click("恢复默认");
-    click("保存布局");
+    await saveLayout();
     expect(screen.queryByRole("button", { name: "押金" })).toBeNull();
     expect(screen.getByRole("button", { name: "提号" })).toBeVisible();
   });
@@ -135,7 +140,7 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: "提号" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "在库账号" }));
     click("上移我的收益");
-    click("保存布局");
+    await saveLayout();
     first.unmount();
     const next = mount();
     try {
@@ -150,7 +155,7 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
       expect(screen.queryByTestId("workbench-inventory")).toBeNull();
       open();
       click("恢复默认");
-      click("保存布局");
+      await saveLayout();
       expect(screen.getByTestId("workbench-inventory")).toBeVisible();
       expect(screen.getByRole("button", { name: "提号" })).toBeVisible();
     } finally {
@@ -175,7 +180,7 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual(layout);
     fireEvent.click(screen.getByRole("button", { name: "自定义工作台" }));
     expect(screen.queryByText(/欢迎语与/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "保存布局" }));
+    await saveLayout();
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual(layout);
   });
 
@@ -186,7 +191,9 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
     }));
-    vi.spyOn(sessionApi, "currentUser").mockResolvedValueOnce({ id: 1, username: "admin", display_name: "何一", role: "ADMIN", team_ids: [2] } as never);
+    vi.spyOn(sessionApi, "currentUser").mockImplementation(async () => sessionApi.currentDevUser() === "viewer"
+      ? { id: 2, username: "viewer", display_name: "何二", role: "VIEWER", team_ids: [] }
+      : { id: 1, username: "admin", display_name: "何一", role: "ADMIN", team_ids: [2] });
     vi.mocked(teamsApi.list).mockResolvedValue([{ id: 2, code: "T2", name: "运营团队", description: null, is_active: true }]);
     function Screen() {
       const { switchUser } = useSession();
@@ -196,12 +203,14 @@ describe("WorkbenchPage：动作入口（数据已迁数据中心）", () => {
     expect(await screen.findByText(/何一/)).toBeVisible();
     expect(screen.getByText("12月15日 星期二")).toBeVisible();
     vi.setSystemTime(new Date(2026, 11, 16, 0, 1));
-    fireEvent(window, new Event("focus"));
+    await act(async () => { fireEvent(window, new Event("focus")); });
     expect(screen.getByText("12月16日 星期三")).toBeVisible();
     expect(screen.getByRole("heading", { name: "凌晨好，何一" })).toBeVisible();
     expect(screen.queryByText("运营团队")).not.toBeInTheDocument();
     expect(teamsApi.list).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "切换账号" })); });
+    expect(await screen.findByRole("heading", { name: "凌晨好，何二" })).toBeVisible();
+    expect(screen.queryByText(/何一/)).not.toBeInTheDocument();
     expect(screen.queryByText("运营团队")).not.toBeInTheDocument();
   });
 

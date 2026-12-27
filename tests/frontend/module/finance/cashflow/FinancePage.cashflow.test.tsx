@@ -22,6 +22,7 @@ import { previousReportPeriod } from "@/shared/lib/reportPeriod";
 setupFinancePage("standard");
 
 vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/attachments.api", () => ({ attachmentsApi: { proofs: async () => [] } }));
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/deposits.api");

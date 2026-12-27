@@ -27,11 +27,20 @@ import { ordersApi } from "@/shared/api/orders-api/orders";
 import { reportsApi } from "@/shared/api/reports.api";
 import { workbenchApi } from "@/shared/api/workbench.api";
 import { defaultDaySchedule } from "@/shared/lib/daySchedule";
-// 导航计时只等待当前页面的数据，不向开发库发起后台版本探测。
-vi.mock("@/shared/api/client", async (original) => ({
-  ...await original<typeof import("@/shared/api/client")>(),
-  getBackendVersion: async () => "",
-}));
+// 设置页直接读取业务字典，导航计时不应等待开发服务。
+vi.mock("@/shared/api/client", async (original) => {
+  const client = await original<typeof import("@/shared/api/client")>();
+  return {
+    ...client,
+    getBackendVersion: async () => "",
+    api: {
+      ...client.api,
+      get: (path: string, config?: Parameters<typeof client.api.get>[1]) => path === "/business-dictionary"
+        ? Promise.resolve({ data: { overrides: {}, revision: "v1" } })
+        : client.api.get(path, config),
+    },
+  };
+});
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/workbench.api");
 vi.mock("@/shared/api/orderCashflows.api");

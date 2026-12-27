@@ -10,6 +10,7 @@ import { optionSetsApi } from "@/shared/api/options.api";
 import { collectorBridge } from "@/shared/api/wechatCollector.api";
 
 vi.mock("@/shared/api/aiTraining.api");
+vi.mock("@/shared/api/orders-api/list-columns", () => ({ listColumnsApi: { all: async () => [] } }));
 vi.mock("@/shared/hooks/useGameReferences", () => ({ useGameReferences: () => ({ data: [], loading: false }) }));
 const access = vi.hoisted(() => ({ canReadCustomers: true }));
 vi.mock("@/shared/hooks/useEmployeeOptions", () => ({ useEmployeeOptions: () => ({ employees: [{ id: 7, username: "u7", display_name: "员工甲", is_active: true }], error: null, loading: false }) }));

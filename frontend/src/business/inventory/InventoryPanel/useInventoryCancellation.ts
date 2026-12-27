@@ -63,10 +63,11 @@ export function useInventoryCancellation({
       const show = (buy: ReturnType<typeof findCancelableBuy>, poolList: Pool[]) => {
         if (!actionRequest.isCurrent(request)) return;
         setVoidError(null);
-        setVoidPools(activePoolList(poolList));
+        const activePools = activePoolList(poolList);
+        setVoidPools(activePools);
         setVoidTarget({ account, ...(buy ?? { orderId, amount: "0.00", portion: "PRINCIPAL" }) });
         voidForm.resetFields();
-        voidForm.setFieldsValue({ amount: buy?.amount ?? "0.00", pool_id: activePoolList(poolList).find(pool => pool.id === buy?.poolId)?.id, reason: undefined });
+        voidForm.setFieldsValue({ amount: buy?.amount ?? "0.00", pool_id: activePools.find(pool => pool.id === buy?.poolId)?.id, reason: undefined });
       };
       if (can("order.read")) {
         await withActionDetail(account, request, poolsApi.list(), (detail, pools) => show(findCancelableBuy(detail, orderId), pools));
@@ -87,7 +88,7 @@ export function useInventoryCancellation({
     voidForm.resetFields();
   }
 
-  async function submitVoid(values: { proof_images?: string[]; amount: string; pool_id: number; reason: string; form_extra?: Record<string, unknown> }) {
+  async function submitVoid(values: InventoryCancellationValues) {
     const target = voidTarget;
     if (!target) return;
     const session = actionRequest.current();

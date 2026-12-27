@@ -1,6 +1,6 @@
+import { refundIssue } from "../shared/cancellation/refundRules";
 import type { Order } from "../../shared/api/types/orders";
 import { money } from "../../shared/lib/format";
-import { compareMoney } from "../../shared/lib/money";
 
 export async function resolveCancellationOperators(
   selected: number[] | undefined,
@@ -36,15 +36,6 @@ export const BUSINESS_CREATE_ITEMS = [
 
 export type CancelFormScope = "ORDERCANC" | "INVREFUND";
 
-/** 从后端下发的可冲销动作里挑一条：显式选择优先，否则取按登记顺序最新的一条。
- *  offsetEventId 来自表单，可能是 undefined / 字符串，统一 Number() 后比较。 */
-export function pickCancelableEvent<T extends { event: { id: number }; remaining: string }>(
-  reversible: T[],
-  offsetEventId: unknown,
-): T | undefined {
-  return reversible.find((item) => item.event.id === Number(offsetEventId)) ?? reversible[0];
-}
-
 const CANCEL_AMOUNT_FIELD: Record<CancelFormScope, "cancel_amount" | "refund_amount"> = {
   ORDERCANC: "cancel_amount",
   INVREFUND: "refund_amount",
@@ -64,12 +55,11 @@ export function resolveCancelAmount(params: {
   const field = CANCEL_AMOUNT_FIELD[scope];
   const raw = values[field] ?? values.amount;
   const amount = (raw ?? "").trim() || remaining;
-  const positive = compareMoney(amount, "0");
-  const comparison = compareMoney(amount, remaining);
-  if (positive === null || positive < 0 || comparison === null) {
+  const issue = refundIssue(amount, remaining, true);
+  if (issue === "invalid") {
     return { ok: false, error: "请输入有效的退款金额" };
   }
-  if (comparison > 0) {
+  if (issue === "excess") {
     return { ok: false, error: `退款金额不能超过该动作剩余可退金额 ¥${remaining}` };
   }
   return { ok: true, amount };

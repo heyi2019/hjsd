@@ -1,4 +1,4 @@
-import { EvidenceImagesField, FundEvidenceField } from "@/business/shared/forms/EvidenceImagesField";
+import { EvidenceImagesField } from "@/business/shared/forms/EvidenceImagesField";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import { StopOutlined } from "@ant-design/icons";
 import { Form, Input, Typography } from "antd";
@@ -6,12 +6,11 @@ import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CancellationFields } from "@/business/shared/cancellation/CancellationFields";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
-import { DateField, MoneyInput, Select, BusinessRegistrationModal, ErrorBanner, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
-import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
-import { executionActionLabel, money } from "../../../shared/lib/format";
+import { DateField, BusinessRegistrationModal, ErrorBanner, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
+import { money } from "../../../shared/lib/format";
 import { cancelRefundIntro, installmentCancelLabel } from "@/business/shared/cancellation/cancellationCopy";
 import { InstallmentRefundFields } from "@/business/shared/cancellation/InstallmentRefundFields";
-import { requiredMoneyRules } from "../../../shared/lib/validators";
+import { hasRefund } from "../../shared/cancellation/refundRules";
 import { InventoryCancellationDialog } from "../../shared/cancellation/InventoryCancellationDialog";
 import { InventoryAccountSummary } from "../../shared/inventory/InventoryAccountSummary";
 import { type OrdersPageModalsController } from "../useOrdersPageController";
@@ -74,16 +73,14 @@ export function SharedCancellationDialog({ controller }: { controller: SharedCan
   );
 }
 
+/** 有可退流水的普通订单由 SharedCancellationDialog 处理，此处只处理分期和无流水取消。 */
 type CancelTransactionModalController = Pick<OrdersPageModalsController,
-  "cancelEmployees"
-  | "cancelError"
+  "cancelError"
   | "cancelForm"
   | "cancelInstallmentTarget"
   | "cancelOrderTarget"
-  | "cancelPools"
   | "cancelScope"
   | "cancelSubmitting"
-  | "cancelableEventsForScope"
   | "closeCancelTransaction"
   | "hasSharedCancellation"
   | "submitCancelTransaction"
@@ -91,15 +88,12 @@ type CancelTransactionModalController = Pick<OrdersPageModalsController,
 
 export function CancelTransactionModal({ controller }: { controller: CancelTransactionModalController }) {
   const {
-    cancelEmployees,
     cancelError,
     cancelForm,
     cancelInstallmentTarget,
     cancelOrderTarget,
-    cancelPools,
     cancelScope,
     cancelSubmitting,
-    cancelableEventsForScope,
     closeCancelTransaction,
     hasSharedCancellation,
     submitCancelTransaction,
@@ -108,10 +102,8 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
   const open = Boolean(cancelInstallmentTarget || (cancelOrderTarget && !hasSharedCancellation));
   const fieldConfig = useOrderFormConfig(open ? scope : undefined);
   const { labels } = useOrderFormSectionLabels(open ? scope : undefined);
-  const amountKey = cancelInstallmentTarget || scope === "INVREFUND" ? "refund_amount" : "cancel_amount";
-  const refund = Form.useWatch(amountKey, cancelForm);
+  const refund = Form.useWatch("refund_amount", cancelForm);
   const submitLabel = cancelInstallmentTarget ? installmentCancelLabel(refund) : "确认取消";
-  const hasEvents = Boolean(cancelOrderTarget && cancelableEventsForScope(cancelOrderTarget, cancelScope).length);
   const mobile = useH5Viewport();
   const customFieldCount = countCustomFields(fieldConfig.config);
   return (
@@ -120,7 +112,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
         h5FormCards h5Sheet="adaptive" footer={mobile ? null : undefined}
         desktopPresentation={{ icon: <StopOutlined aria-hidden /> }}
         title={cancelInstallmentTarget ? `取消 · ${cancelInstallmentTarget.inst_no}` : cancelOrderTarget ? `取消 · ${cancelOrderTarget.order_no}` : "取消"}
-        fieldCount={2 + (cancelInstallmentTarget ? 2 : hasEvents ? 4 : 0) + customFieldCount}
+        fieldCount={2 + (cancelInstallmentTarget ? 2 : 0) + customFieldCount}
         open={open}
         confirmLoading={cancelSubmitting}
         onCancel={closeCancelTransaction}
@@ -128,7 +120,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
         okButtonProps={{ danger: true }}
         onOk={() => void cancelForm.submit()}
         formProps={{
-          scope: cancelInstallmentTarget ? "INVCANCEL" : cancelScope,
+          scope,
           form: cancelForm,
           onFinish: submitCancelTransaction,
           disabled: cancelSubmitting,
@@ -153,50 +145,14 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
           permission={cancelInstallmentTarget ? "installment.cancel" : cancelScope === "INVREFUND" ? "inventory.cancel" : "order.cancel"}
           submitText={submitLabel} pending={cancelSubmitting}>
         {cancelInstallmentTarget && <InstallmentRefundFields paidAmount={cancelInstallmentTarget.paid_amount} />}
-        {cancelOrderTarget && cancelableEventsForScope(cancelOrderTarget, cancelScope).length > 0 ? (
-          <div className="order-cancel-meta">
-            <CfgItem
-              name="offset_event_id"
-              label={cancelScope === "INVREFUND" ? "入库流水" : "售出流水"}
-              fixedLabel={cancelScope === "INVREFUND" ? "入库流水" : "售出流水"}
-              rules={[{ required: true, message: cancelScope === "INVREFUND" ? "请选择入库流水" : "请选择售出流水" }]}
-            >
-              <Select
-                placeholder={cancelScope === "INVREFUND" ? "请选择入库流水" : "请选择退款对应的动作"}
-                options={cancelableEventsForScope(cancelOrderTarget, cancelScope).map(({ event, remaining }) => ({
-                  value: event.id,
-                  label: `${executionActionLabel(event.event_type, cancelOrderTarget.order_type)} · ${event.event_no} · ¥${money(event.amount)}（剩余可冲 ¥${money(remaining)}）`,
-                }))}
-                onChange={(value: number) => {
-                  const target = cancelableEventsForScope(cancelOrderTarget, cancelScope).find((item) => item.event.id === value);
-                  if (target) cancelForm.setFieldsValue({
-                    [cancelScope === "INVREFUND" ? "refund_amount" : "cancel_amount"]: target.remaining,
-                    pool_id: target.event.pool_id ?? undefined,
-                    // 切换冲销流水后操作人不沿用上一笔：清空交给写路径按当前会话兜底解析（#19）。
-                    operator_user_ids: undefined,
-                  });
-                }}
-              />
-            </CfgItem>
-            <CfgItem name={cancelScope === "INVREFUND" ? "refund_amount" : "cancel_amount"} label={cancelScope === "INVREFUND" ? "入账金额" : "退款金额"} rules={requiredMoneyRules(cancelScope === "INVREFUND" ? "入账金额" : "退款金额")} labelHelp="填写剩余可退金额为全额退款；小于剩余金额即为部分退款">
-              <MoneyInput aria-label={cancelScope === "INVREFUND" ? "入账金额" : "退款金额"} placeholder={cancelScope === "INVREFUND" ? "请输入入账金额" : "请输入退款金额"} />
-            </CfgItem>
-            <CfgItem alwaysActive name="pool_id" label={cancelScope === "INVREFUND" ? "入账账户" : "收款账户"} rules={[{ required: true, message: cancelScope === "INVREFUND" ? "请选择入账账户" : "请选择收款账户" }]}>
-              <Select placeholder={cancelScope === "INVREFUND" ? "请选择入账账户" : "请选择收款账户"} options={cancelPools.map((pool) => ({ value: pool.id, label: pool.name }))} notFoundContent="暂无可用资金账户" />
-            </CfgItem>
-            <ResponsibleEmployeeSelect name="operator_user_ids" label={cancelScope === "INVREFUND" ? "入账操作人" : "退款操作人"} employees={cancelEmployees} className="order-cancel-employee" />
-          </div>
-        ) : null}
         <CfgItem hidden name="cancelled_on" label="取消日期" rules={[{ required: true, message: "请输入取消日期" }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
           <DateField />
         </CfgItem>
         <CfgItem name="reason" label="取消原因" rules={[{ required: true, message: "请输入取消原因" }]}>
           <Input.TextArea rows={3} placeholder="请输入退款及取消原因" />
         </CfgItem>
-        {Number(refund) > 0 && (cancelInstallmentTarget || hasEvents) &&
-          (cancelInstallmentTarget
-            ? <EvidenceImagesField name="proof_images" title={scope === "INVREFUND" ? "退回凭证" : "退款凭证"} compactUpload />
-            : <FundEvidenceField title={scope === "INVREFUND" ? "退回凭证" : "退款凭证"} amountField={amountKey} />)}
+        {cancelInstallmentTarget && hasRefund(refund) &&
+          <EvidenceImagesField name="proof_images" title="退款凭证" compactUpload />}
         </CancellationFields>
         </FieldConfigBoundary>
       </BusinessRegistrationModal>

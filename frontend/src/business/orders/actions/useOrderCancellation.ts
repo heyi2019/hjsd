@@ -1,6 +1,6 @@
 import { latestPostedEvent } from "@/business/shared/cancellation/cancellationEvents";
 import { buildInventoryRefund } from "../../shared/cancellation/inventoryRefund";
-import { proofImagesPayload } from "@/shared/lib/proofImages";
+import { hasRefund, installmentCancellation, refundFunds } from "../../shared/cancellation/refundRules";
 import { activeEmployeeList, activePoolList } from "@/shared/lib/referenceOptions";
 import { Form } from "antd";
 import dayjs from "dayjs";
@@ -12,15 +12,15 @@ import { poolsApi } from "../../../shared/api/pools.api";
 import type { Pool } from "../../../shared/api/types/finance";
 import type { Order } from "../../../shared/api/types/orders";
 import { currentDevUser, currentUser, normalizeError } from "../../../shared/api/client";
-import { money, today } from "../../../shared/lib/format";
+import { today } from "../../../shared/lib/format";
 import { compareMoney, isMoneyString } from "../../../shared/lib/money";
-import { cancelRefundSuccess } from "@/business/shared/cancellation/cancellationCopy";
+import { cancelRefundSuccess, saleRefundSuccess } from "@/business/shared/cancellation/cancellationCopy";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { appMessage } from "../../../shared/ui/appFeedback";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { useIdempotencyDraft } from "../../../shared/hooks/useIdempotencyDraft";
 import type { LatestRequest } from "../../../shared/hooks/useLatestRequest";
-import { pickCancelableEvent, resolveCancelAmount, resolveCancellationOperators, type CancelFormScope } from "../helpers";
+import { resolveCancelAmount, resolveCancellationOperators, type CancelFormScope } from "../helpers";
 
 async function cancellationReferences() {
   try {
@@ -30,6 +30,16 @@ async function cancellationReferences() {
     // 订单可能先失败或被取消，预取错误只在确认需要普通退款资料时展示。
     return { error };
   }
+}
+
+function cancellationEvent(order: Order | null, scope: CancelFormScope) {
+  if (!order) return undefined;
+  const event = latestPostedEvent(order.events ?? [], scope === "INVREFUND" ? "BUY" : "SELL");
+  if (!event) return undefined;
+  const remaining = event.cancellable_amount ?? "0.00";
+  const zeroCommissionSale = order.order_type === "DG" && order.status === "COMPLETED"
+    && order.account_id != null && event.event_type === "SELL";
+  return compareMoney(remaining, "0") === 1 || zeroCommissionSale ? { event, remaining } : undefined;
 }
 
 /**
@@ -56,15 +66,8 @@ export function useOrderCancellation(params: {
   const [cancelEmployees, setCancelEmployees] = useState<Array<{ id: number; username: string; display_name: string; is_active: boolean }>>([]);
   const [cancelForm] = Form.useForm();
 
-  const cancelableEventsForScope = (order: Order | null, scope: CancelFormScope) => {
-    if (!order) return [];
-    const event = latestPostedEvent(order.events ?? [], scope === "INVREFUND" ? "BUY" : "SELL");
-    if (!event) return [];
-    const remaining = event.cancellable_amount ?? "0.00";
-    const zeroCommissionSale = order.order_type === "DG" && order.status === "COMPLETED"
-      && order.account_id != null && event.event_type === "SELL";
-    return compareMoney(remaining, "0") === 1 || zeroCommissionSale ? [{ event, remaining }] : [];
-  };
+  const sharedCancellationEvent = cancellationEvent(cancelOrderTarget, cancelScope);
+  const hasSharedCancellation = Boolean(sharedCancellationEvent || (cancelOrderTarget && cancelScope === "INVREFUND" && cancelOrderTarget.account_id != null));
 
   const openCancelTransaction = async (sourceOrder?: Order) => {
     const targetOrder = sourceOrder ?? selectedOrder;
@@ -98,7 +101,7 @@ export function useOrderCancellation(params: {
         // 避免用户在下拉尚未加载时确认导致无请求、无结果的"假提交"。
         const unsoldInventory = order.status === "ACTIVE" && ["HS", "TH"].includes(order.order_type) && order.account_id != null;
         const nextScope: CancelFormScope = unsoldInventory ? "INVREFUND" : "ORDERCANC";
-        const first = cancelableEventsForScope(order, nextScope)[0];
+        const first = cancellationEvent(order, nextScope);
         if (order.account_id == null && order.status === "COMPLETED") {
           const buy = latestPostedEvent(order.events ?? [], "BUY");
           if (!first || (buy && buy.id > first.event.id)) {
@@ -119,8 +122,6 @@ export function useOrderCancellation(params: {
         cancelForm.resetFields();
         cancelForm.setFieldsValue({
           cancelled_on: today(),
-          offset_event_id: first?.event.id,
-          [nextScope === "INVREFUND" ? "refund_amount" : "cancel_amount"]: first?.remaining,
           amount: first?.remaining ?? "0.00",
           pool_id: pools.find(pool => pool.id === first?.event.pool_id)?.id,
           operator_user_ids: defaultEmployee ? [defaultEmployee.id] : undefined,
@@ -153,13 +154,23 @@ export function useOrderCancellation(params: {
     cancelForm.resetFields();
   };
 
-  const submitCancelTransaction = async (values: { proof_images?: string[]; cancelled_on: string; reason: string; offset_event_id?: number; amount?: string; cancel_amount?: string; refund_amount?: string; refund_pool_id?: number; pool_id?: number; operator_user_ids?: number[]; form_extra?: Record<string, unknown> }) => {
+  const submitCancelTransaction = async (values: {
+    cancelled_on: string;
+    reason: string;
+    amount?: string;
+    cancel_amount?: string;
+    refund_amount?: string;
+    refund_pool_id?: number;
+    pool_id?: number;
+    proof_images?: string[];
+    operator_user_ids?: number[];
+    form_extra?: Record<string, unknown>;
+  }) => {
     if (cancelWrite.isPending()) return;
     const installment = cancelInstallmentTarget;
     const order = cancelOrderTarget;
     if (!installment && !order) return;
     setCancelError(null);
-    const formExtra = formExtraOrUndefined(values.form_extra);
     const session = actionRequest.current();
     const targetNo = order?.order_no ?? installment?.inst_no ?? "订单";
     const success = (text: string) => appMessage.success(actionRequest.isCurrent(session) ? text : `${targetNo}：${text}`);
@@ -174,67 +185,46 @@ export function useOrderCancellation(params: {
     };
     await cancelWrite.run(async () => {
       try {
+        const selected = sharedCancellationEvent;
         if (installment) {
-          if (!values.refund_amount) throw new Error("请填写实际退款金额");
-          const { proof_images, refund_pool_id, ...refund } = values;
-          const result = await installmentsApi.cancel(installment.id, { ...refund,
-            ...(Number(values.refund_amount) > 0 ? { ...proofImagesPayload({ proof_images }), refund_pool_id } : {}), expected_revision: installment.revision, refund_amount: values.refund_amount, form_extra: formExtra }, idempotency.get(session).key, "ORDER");
+          const result = await installmentsApi.cancel(installment.id, installmentCancellation(installment, values),
+            idempotency.get(session).key, "ORDER");
           success(cancelRefundSuccess(result.refund_amount, result.account_status));
-          complete();
-        } else {
-          if (!order) return;
-          const reversible = cancelableEventsForScope(order, cancelScope);
-          const selected = pickCancelableEvent(reversible, values.offset_event_id);
-          if (cancelScope === "INVREFUND" && order.account_id != null) {
-            const amount = values.amount ?? selected?.remaining ?? "0.00";
-            const operatorUserIds = await resolveCancellationOperators(values.operator_user_ids, cancelEmployees, currentOperator, currentUser);
-            if (!actionRequest.isCurrent(session)) return;
-            const draft = idempotency.get(session);
+        } else if (order && hasSharedCancellation) {
+          const resolved = resolveCancelAmount({ scope: cancelScope, values, remaining: selected?.remaining ?? "0.00" });
+          if (!resolved.ok) throw new Error(resolved.error);
+          const { amount } = resolved;
+          if (order.account_id == null && !hasRefund(amount)) throw new Error("请输入大于 0 的退款金额");
+          const operatorUserIds = await resolveCancellationOperators(values.operator_user_ids, cancelEmployees, currentOperator, currentUser);
+          if (!actionRequest.isCurrent(session)) return;
+          const draft = idempotency.get(session);
+          if (cancelScope === "INVREFUND") {
             const unlistedAt = values.cancelled_on + "T" + dayjs(draft.startedAt).format("HH:mm");
             await ordersApi.inventoryOffsale(order.id, {
               ...buildInventoryRefund({ ...values, amount }, unlistedAt, selected?.event.id),
               operator_user_ids: operatorUserIds,
             }, draft.key);
             success("交易已取消，账号已退出库存");
-            complete();
-            return;
-          }
-          if (selected) {
-            const resolved = resolveCancelAmount({ scope: cancelScope, values, remaining: selected.remaining });
-            if (!resolved.ok) {
-              if (actionRequest.isCurrent(session)) setCancelError({ message: resolved.error });
-              else appMessage.error(`${targetNo}：${resolved.error}`);
-              return;
-            }
-            const amount = resolved.amount;
-            if (order.account_id == null && compareMoney(amount, "0") !== 1) {
-              setCancelError({ message: "请输入大于 0 的退款金额" });
-              return;
-            }
-            const operatorUserIds = await resolveCancellationOperators(values.operator_user_ids, cancelEmployees, currentOperator, currentUser);
-            if (!actionRequest.isCurrent(session)) return;
+          } else {
+            if (!selected) throw new Error("当前订单没有可退款的售出流水");
             const result = await ordersApi.postEvent(order.id, {
               event_type: "CANCEL",
               finalize_sale_cancel: order.account_id != null && ["HS", "TH", "DG"].includes(order.order_type),
               amount,
-              ...(Number(amount) > 0 ? proofImagesPayload(values) : {}),
+              ...refundFunds(amount, values),
               occurred_on: values.cancelled_on,
               offset_event_id: selected.event.id,
-              pool_id: compareMoney(amount, "0") === 0 ? undefined : Number(values.pool_id),
               operator_user_ids: operatorUserIds,
               reason: values.reason,
-              form_extra: formExtra,
-            }, idempotency.get(session).key);
-            success(order.account_id == null ? `退款已登记，已从所选账户退还客户 ¥${money(result.event.amount)}`
-              : compareMoney(amount, "0") === 0 ? "取消售出成功，未发生退款，账号已回库" : cancelScope === "INVREFUND"
-              ? `取消已登记：入账 ¥${money(result.event.amount)}，已进入公司钱包`
-              : `取消已登记：退款 ¥${money(result.event.amount)}，已从所选账户退还客户`);
-          } else {
-            await ordersApi.cancel(order.id, { reason: values.reason, form_extra: formExtra });
-            success("交易已取消，无已登记款项需要退款");
+              form_extra: formExtraOrUndefined(values.form_extra),
+            }, draft.key);
+            success(saleRefundSuccess(order.account_id == null, amount, result.event.amount));
           }
-          complete();
+        } else if (order) {
+          await ordersApi.cancel(order.id, { reason: values.reason, form_extra: formExtraOrUndefined(values.form_extra) });
+          success("交易已取消，无已登记款项需要退款");
         }
+        complete();
       } catch (error) {
         const normalized = normalizeError(error);
         if (actionRequest.isCurrent(session)) setCancelError(normalized);
@@ -243,13 +233,7 @@ export function useOrderCancellation(params: {
     });
   };
 
-  const sharedCancellationEvent = cancelOrderTarget
-    ? cancelableEventsForScope(cancelOrderTarget, cancelScope)[0]
-    : undefined;
-  const hasSharedCancellation = Boolean(sharedCancellationEvent || (cancelOrderTarget && cancelScope === "INVREFUND" && cancelOrderTarget.account_id != null));
-
   return {
-    cancelEmployees,
     cancelError,
     cancelForm,
     cancelInstallmentTarget,
@@ -257,7 +241,6 @@ export function useOrderCancellation(params: {
     cancelPools,
     cancelScope,
     cancelSubmitting,
-    cancelableEventsForScope,
     closeCancelTransaction,
     openCancelTransaction,
     submitCancelTransaction,

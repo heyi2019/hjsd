@@ -1,4 +1,4 @@
-import { proofImagesPayload } from "@/shared/lib/proofImages";
+import { hasRefund, refundFunds } from "./refundRules";
 import { formExtraOrUndefined } from "@/shared/lib/formExtra";
 
 type RefundFields = {
@@ -18,10 +18,7 @@ export function buildInventoryRefund(values: RefundFields, unlistedAt: string, e
     unlisted_at: unlistedAt,
     reason: values.reason.trim(),
     ...(extra && { form_extra: extra }),
-    ...(Number(values.amount) > 0 && {
-      pool_id: Number(values.pool_id),
-      ...proofImagesPayload(values),
-      ...(eventId != null && { offset_event_id: eventId }),
-    }),
+    ...refundFunds(values.amount, values),
+    ...(hasRefund(values.amount) && eventId != null && { offset_event_id: eventId }),
   };
 }

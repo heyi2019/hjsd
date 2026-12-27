@@ -1290,8 +1290,10 @@ describe("OrdersPage：四类订单台账", () => {
     expect(await screen.findByRole("menuitem", { name: "描述" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "下架" })).toBeNull();
     fireEvent.click(menu.getByRole("menuitem", { name: "取消售出" }));
-    const modal = await screen.findByRole("dialog");
-    expect(within(modal).getByText("取消 · DG-2026-0004")).toBeInTheDocument();
+    // 异步读取时先显示加载弹窗，等待目标订单表单挂载。
+    const title = await screen.findByText("取消 · DG-2026-0004");
+    const modal = title.closest<HTMLElement>('[role="dialog"]')!;
+    expect(modal).toBeVisible();
     expect(within(modal).getByLabelText("退款金额")).toBeInTheDocument();
     expect(within(modal).getByLabelText("付款账户")).toBeInTheDocument();
     expect(within(modal).getByLabelText("取消原因")).toBeInTheDocument();

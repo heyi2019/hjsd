@@ -1,4 +1,4 @@
-/** 分期售出取消后，回收和提号账号均回到库存。 */
+import { hasRefund } from "./refundRules";
 import { money } from "@/shared/lib/format";
 import { compareMoney } from "@/shared/lib/money";
 
@@ -20,5 +20,11 @@ export function cancelRefundIntro(mobile = false): string {
 
 export function installmentCancelLabel(amount: unknown): string {
   const value = String(amount ?? "");
-  return compareMoney(value, "0") === 1 ? `确认退款 ¥${money(value)} 并终止分期` : "确认终止分期";
+  return hasRefund(value) ? `确认退款 ¥${money(value)} 并终止分期` : "确认终止分期";
+}
+
+export function saleRefundSuccess(refundOnly: boolean, amount: string, postedAmount: string) {
+  if (refundOnly) return `退款已登记，已从所选账户退还客户 ¥${money(postedAmount)}`;
+  return hasRefund(amount) ? `取消已登记：退款 ¥${money(postedAmount)}，已从所选账户退还客户`
+    : "取消售出成功，未发生退款，账号已回库";
 }

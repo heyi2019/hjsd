@@ -1,3 +1,4 @@
+import { hasRefund } from "@/business/shared/cancellation/refundRules";
 import { compareMoney, sumMoney } from "@/shared/lib/money";
 import { Form, Input, Typography } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -91,7 +92,6 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
   const mobile = useH5Viewport();
   const { submitCancel, modal: { cancelTarget, forms } } = controller;
   const refund = Form.useWatch("refund_amount", forms.cancel);
-  const hasRefund = compareMoney(String(refund ?? ""), "0") === 1;
   return (
     <InstallmentActionModal
       title={cancelTarget ? `退款登记 · ${cancelTarget.inst_no}` : "退款登记"}
@@ -109,7 +109,7 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
           {cancelRefundIntro(mobile)}
         </Typography.Paragraph>
       }
-      proof={hasRefund ? { name: "proof_images", title: "支付凭证" } : undefined}
+      proof={hasRefund(refund) ? { name: "proof_images", title: "支付凭证" } : undefined}
       testIdSuffix="installment-cancel"
     >
       {cancelTarget && <InstallmentRefundFields paidAmount={cancelTarget.paid_amount} />}

@@ -19,7 +19,7 @@ import { CancellationFields } from "@/business/shared/cancellation/CancellationF
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { money } from "../../../shared/lib/format";
-import { compareMoney } from "../../../shared/lib/money";
+import { hasRefund, refundIssue } from "./refundRules";
 import { moneyRules } from "../../../shared/lib/validators";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
 import "./InventoryCancellationDialog.css";
@@ -98,7 +98,8 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   const operatorLabel = props.scope === "INVREFUND" ? "入账操作人" : "退款操作人";
   const fieldConfig = useOrderFormConfig(props.open ? props.scope : undefined);
   const { labels } = useOrderFormSectionLabels(props.open ? props.scope : undefined);
-  const showPool = !props.allowZeroRefund || Number(refundAmount) > 0;
+  const positive = hasRefund(refundAmount);
+  const showPool = !props.allowZeroRefund || positive;
   const mobile = useH5Viewport();
   const desktopRefund = !mobile && (props.inventoryRefundDesign || Boolean(props.saleRefundLabel));
   const refundHint = props.saleRefundLabel && !props.allowZeroRefund
@@ -181,10 +182,9 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
                   ...moneyRules(amountLabel),
                   { validator: async (_, value) => {
                     const amount = String(value ?? "");
-                    const positive = compareMoney(amount, "0");
-                    const comparison = compareMoney(amount, props.amount);
-                    if (positive === null || (props.allowZeroRefund ? positive < 0 : positive <= 0) || comparison === null) throw new Error(`请输入${props.allowZeroRefund ? "不小于" : "大于"} 0 的${amountLabel}`);
-                    if (comparison > 0) throw new Error(`${amountLabel}不能超过 ¥${money(props.amount)}`);
+                    const issue = refundIssue(amount, props.amount, Boolean(props.allowZeroRefund));
+                    if (issue === "invalid") throw new Error(`请输入${props.allowZeroRefund ? "不小于" : "大于"} 0 的${amountLabel}`);
+                    if (issue === "excess") throw new Error(`${amountLabel}不能超过 ¥${money(props.amount)}`);
                   } },
                 ]}
               >
@@ -201,7 +201,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
         <CfgItem className="business-registration-section__field--full" alwaysActive name="reason" label="取消原因" fixedLabel="取消原因" rules={[{ required: true, whitespace: true, message: "请填写取消原因" }]}>
           <Input.TextArea aria-label="取消原因" rows={3} placeholder="请输入取消原因" />
         </CfgItem>
-        {showPool && Number(refundAmount) > 0 && <FundEvidenceField
+        {positive && <FundEvidenceField
           title={props.scope === "INVREFUND" ? "退回凭证" : "退款凭证"} amountField="amount" />}
         </CancellationFields>
       </FieldConfigBoundary>

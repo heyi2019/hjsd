@@ -209,7 +209,7 @@ IT-B01-2378,8b106387dded43fa096b,P1,取消原因必须为有效文本，属于�
 IT-B01-2379,753c26f4403b273813c8,P0,取消事件的资金方向及对应冲抵来源必须正确；核对：TestCancelOffsetDirection::test_cancel_requires_reason_and_th_offset
 IT-B01-2383,36141b5f49f77878f542,P0,订单取消前已过账约束或本人的订单归属边界；核对：TestGetAndListOrders::test_order_cancel_requires_no_posted_events
 IT-B01-2390,24b81a70e4778e6d9446,P0,账户加载后退款仍指向原买入流水
-IT-B01-2401,8bc4def615282538b08b,P1,已售代挂提供取消而非下架操作
+IT-B01-2401,2c7a2e1bc215c1d4d899,P1,已售代挂提供取消而非下架操作
 IT-B01-2402,5eda0a73d6aa280e53ac,P1,待售代挂提供下架并隐藏取消
 IT-B01-2407,e0ca1a2e2d788521ee46,P0,订单事件、历史导入、金额精度或资金来源与归属的实际完整性校验；核对：test_historical_preview_reports_missing_price_and_missing_default_pool
 IT-B01-2409,4b10488bf3c3c376cccc,P1,订单导入预检与字段映射
@@ -1132,7 +1132,6 @@ IT-SYS12-2024,4eb0610681367749c0c3,P1,基础资料与业务表单
 IT-SYS12-2025,ed5f7968b081e4a8b6be,P1,基础资料与业务表单
 IT-SYS12-2027,507867c546904aa7fb87,P1,操作目标与数据一致性
 IT-SYS12-2028,25a83dbb0acd72fc58a8,P0,实际核对付款账户、资金展示、身份/数据范围、敏感原文隔离或发布门禁证据完整性；核对：test_weibo_command_lease_protection_and_cancel
-IT-SYS12-2030,d4e5c42700ced8f86d1e,P1,操作目标与数据一致性
 IT-SYS12-2036,511d25851cb9537b219d,P1,基础资料与业务表单
 IT-SYS12-2037,84d9b88ec59340f75022,P1,基础资料与业务表单
 IT-SYS12-2045,4a6ea56b31f128e590fc,P2,辅助展示与配置交互

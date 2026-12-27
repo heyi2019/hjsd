@@ -1,5 +1,7 @@
+import { latestPostedEvent } from "@/business/shared/cancellation/cancellationEvents";
+import { installmentCancellation, refundFunds } from "@/business/shared/cancellation/refundRules";
 import { describe, expect, it } from "vitest";
-import { pickCancelableEvent, resolveCancelAmount, resolveCancellationOperators } from "@/business/orders/helpers";
+import { resolveCancelAmount, resolveCancellationOperators } from "@/business/orders/helpers";
 import { indexEmployeeNames } from "@/shared/lib/operatorDisplay";
 
 describe("订单台账冲销 helpers", () => {
@@ -60,15 +62,29 @@ describe("订单台账冲销 helpers", () => {
       .toEqual({ ok: true, amount: "120" });
   });
 
-  it("pickCancelableEvent 优先显式选择，否则取第一条", () => {
-    const list = [
-      { event: { id: 102 }, remaining: "500.00" },
-      { event: { id: 101 }, remaining: "1000.00" },
+  it("取消只按最新已入账流水判断，不回退到旧的可退余额", () => {
+    const events = [
+      { id: 101, event_type: "SELL", is_posted: true, cancellable_amount: "10" },
+      { id: 103, event_type: "SELL", is_posted: false, cancellable_amount: "20" },
+      { id: 102, event_type: "SELL", is_posted: true, cancellable_amount: "0" },
     ];
-    expect(pickCancelableEvent(list, 101)?.event.id).toBe(101);
-    expect(pickCancelableEvent(list, undefined)?.event.id).toBe(102);
-    expect(pickCancelableEvent(list, "101")?.event.id).toBe(101);
-    expect(pickCancelableEvent(list, 999)?.event.id).toBe(102);
-    expect(pickCancelableEvent([], 101)).toBeUndefined();
+    expect(latestPostedEvent(events, "SELL")?.id).toBe(102);
+    expect(latestPostedEvent(events, "BUY")).toBeUndefined();
+  });
+
+  it("退款改为零后不提交残留账户和凭证，正额保留分期版本和凭证", () => {
+    const target = { revision: "v2", paid_amount: "20.00" };
+    const values = { refund_amount: "0.00", pool_id: 5, refund_pool_id: 7, proof_images: ["image"],
+      cancelled_on: "2026-12-01", reason: "退回", operator_user_ids: [3] };
+    expect(() => refundFunds("1", {})).toThrow("请选择可用的资金账户");
+    expect(refundFunds("0", values)).toEqual({});
+    expect(refundFunds("0.01", values)).toEqual({ pool_id: 5, proof_images: ["image"] });
+    const zero = installmentCancellation(target, values);
+    expect(zero).not.toHaveProperty("refund_pool_id");
+    expect(zero).not.toHaveProperty("proof_images");
+    expect(installmentCancellation(target, { ...values, refund_amount: "20" })).toMatchObject({
+      refund_pool_id: 7, proof_images: ["image"], expected_revision: "v2", operator_user_ids: [3],
+    });
+    expect(() => installmentCancellation(target, { ...values, refund_amount: "20.01" })).toThrow("不能超过已收款金额");
   });
 });

@@ -1,3 +1,4 @@
+import { hasRefund, refundIssue } from "./refundRules";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useFieldConfig } from "@/shared/forms/configurable-field/context";
 import { fieldLabel } from "@/shared/forms/configurable-field/rules";
@@ -5,7 +6,7 @@ import { activePoolList } from "@/shared/lib/referenceOptions";
 import { Form, Typography } from "antd";
 import { poolsApi } from "@/shared/api/pools.api";
 import { useReferenceList } from "@/shared/hooks/useReferenceList";
-import { compareMoney, hundredths, formatHundredths } from "@/shared/lib/money";
+import { hundredths, formatHundredths } from "@/shared/lib/money";
 import { MoneyInput, Select } from "@/shared/ui";
 import { CfgItem } from "@/shared/forms/configurable-field/items";
 
@@ -17,7 +18,7 @@ export function InstallmentRefundFields({ paidAmount }: { paidAmount: string }) 
   const { items, loading, error, settled, reload } = useReferenceList("pools", poolsApi.list);
   const active = activePoolList(items);
   const amount = Form.useWatch("refund_amount", Form.useFormInstance());
-  const positive = compareMoney(String(amount ?? ""), "0") === 1;
+  const positive = hasRefund(amount);
   const paid = hundredths(paidAmount);
   const refund = hundredths(String(amount ?? ""));
   const summary = paid !== null && refund !== null && refund >= 0n && refund <= paid
@@ -28,7 +29,7 @@ export function InstallmentRefundFields({ paidAmount }: { paidAmount: string }) 
       { required: true, message: mobile ? `请填写${label}` : "请填写实际退款金额" },
       { pattern: /^\d+(?:\.\d{1,2})?$/, message: "请输入非负金额，最多两位小数" },
       { validator: async (_, value) => {
-        if (value && /^\d+(?:\.\d{1,2})?$/.test(value) && compareMoney(value, paidAmount) === 1) throw new Error("退款金额不能超过已收款金额");
+        if (value && /^\d+(?:\.\d{1,2})?$/.test(value) && refundIssue(value, paidAmount, true) === "excess") throw new Error("退款金额不能超过已收款金额");
       } },
     ]} extra={summary}>
       <MoneyInput placeholder="无退款请填 0" />

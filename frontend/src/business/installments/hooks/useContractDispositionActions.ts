@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { cancelRefundSuccess } from "@/business/shared/cancellation/cancellationCopy";
-import { compareMoney } from "@/shared/lib/money";
+import { installmentCancellation } from "@/business/shared/cancellation/refundRules";
 import { installmentsApi } from "@/shared/api/installments.api";
-import { proofImagesPayload } from "@/shared/lib/proofImages";
 import { contractFields, runContractAction, type ContractActionContext } from "../logic/contractSubmission";
 
 export function useContractDispositionActions(context: ContractActionContext) {
@@ -49,15 +48,7 @@ export function useContractDispositionActions(context: ContractActionContext) {
   const submitCancel = async (values: Record<string, unknown>) => {
     if (!cancelTarget) return;
     await runContractAction(context, cancelTarget.inst_no, async (requestKey) => {
-      const result = await installmentsApi.cancel(cancelTarget.id, {
-        expected_revision: cancelTarget.revision,
-        ...(compareMoney(String(values.refund_amount ?? ""), "0") === 1
-          ? { refund_pool_id: values.refund_pool_id as number, ...proofImagesPayload(values) } : {}),
-        cancelled_on: values.cancelled_on as string,
-        reason: values.reason as string,
-        refund_amount: values.refund_amount as string,
-        ...contractFields(values),
-      }, requestKey);
+      const result = await installmentsApi.cancel(cancelTarget.id, installmentCancellation(cancelTarget, values), requestKey);
       return { message: cancelRefundSuccess(result.refund_amount, result.account_status) };
     });
   };

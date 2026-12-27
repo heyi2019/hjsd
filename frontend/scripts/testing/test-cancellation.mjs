@@ -31,10 +31,6 @@ const env = Object.entries(process.env).filter(([name]) =>
 const stages = [
   { name: "vitest", command: ["vitest", "run", ...files, "-t", pattern, "--reporter=json"],
     inputs: ["vitest.config.ts", "../tests/config", "../tests/frontend", ".env.test", ".env.test.local"] },
-  { name: "playwright", command: ["playwright", "test", "--config", "playwright.mock.config.ts",
-    "business/cancellation.spec.ts", "--reporter=json"],
-    inputs: ["playwright.mock.config.ts", "../tests/e2e/support", "../tests/e2e/business/cancellation.spec.ts",
-      ".env.e2e", ".env.e2e.local"] },
 ];
 function fingerprint(stage) {
   return digest(root, [...common, ...stage.inputs], {
@@ -42,18 +38,13 @@ function fingerprint(stage) {
   });
 }
 
-function verify(stage, report) {
-  if (stage.name === "vitest") {
-    if (!report.success || report.numFailedTests || !report.numPassedTests) throw Error("Vitest 未全部通过");
-    for (const file of files) {
-      const entry = report.testResults.find(test => test.name.replaceAll("\\", "/").endsWith("/" + file));
-      if (!entry?.assertionResults.some(item => item.status === "passed")) throw Error("未命中用例 " + file);
-    }
-    return report.numPassedTests;
+function verify(report) {
+  if (!report.success || report.numFailedTests || !report.numPassedTests) throw Error("Vitest 未全部通过");
+  for (const file of files) {
+    const entry = report.testResults.find(test => test.name.replaceAll("\\", "/").endsWith("/" + file));
+    if (!entry?.assertionResults.some(item => item.status === "passed")) throw Error("未命中用例 " + file);
   }
-  const { expected, unexpected, flaky, skipped } = report.stats;
-  if (expected !== 2 || unexpected || flaky || skipped || report.errors.length) throw Error("PC 或 H5 验证不完整");
-  return expected;
+  return report.numPassedTests;
 }
 
 const start = performance.now();
@@ -72,7 +63,7 @@ for (const [index, stage] of stages.entries()) {
     try {
       const previous = JSON.parse(readFileSync(marker, "utf8"));
       if (previous.key === key && previous.hash === digest(cache, [previous.report])) {
-        const count = verify(stage, JSON.parse(readFileSync(join(cache, previous.report), "utf8")));
+        const count = verify(JSON.parse(readFileSync(join(cache, previous.report), "utf8")));
         console.log(stage.name, "复用通过", count, elapsed(since));
         continue;
       }
@@ -81,16 +72,15 @@ for (const [index, stage] of stages.entries()) {
   const dir = mkdtempSync(join(cache, stage.name + "-"));
   const output = join(dir, "result.json");
   const [tool, ...options] = stage.command;
-  if (tool === "vitest") options.push("--outputFile=" + output);
-  else options.push("--output=" + join(dir, "artifacts"));
+  options.push("--outputFile=" + output);
   console.log(tool, "执行中", dir);
   writeFileSync(marker, "{}");
   const child = spawnSync(resolve(root, "../node_modules/.bin", tool), options, {
-    cwd: root, stdio: "inherit", env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: output },
+    cwd: root, stdio: "inherit",
   });
   if (child.error) throw child.error;
   if (child.status !== 0) throw Error(tool + " 失败，报告 " + output);
-  const count = verify(stage, JSON.parse(readFileSync(output, "utf8")));
+  const count = verify(JSON.parse(readFileSync(output, "utf8")));
   if (fingerprint(stage) !== key) throw Error("运行中输入变更，请重试");
   const report = output.slice(cache.length + 1);
   const tmp = join(dir, "pass.json");

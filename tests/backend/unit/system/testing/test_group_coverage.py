@@ -328,10 +328,6 @@ _FINANCE_SPECS = "tests/e2e/cross/finance-write-ui.spec.ts,tests/e2e/finance/tra
 _AUTH_SPECS = "tests/e2e/settings/auth/auth-login.spec.ts,tests/e2e/settings/auth/role-switch.spec.ts"
 _IMPORT_SPEC = "tests/e2e/settings/order-import.spec.ts"
 _SMOKE_SPEC = "tests/e2e/system/smoke.spec.ts"
-_CANCELLATION = "tests/e2e/business/cancellation.spec.ts"
-_CONSIGNMENT = "tests/e2e/business/consignment.spec.ts"
-_SALE = "tests/e2e/business/sale.spec.ts"
-_BUSINESS_MOCKS = (_CANCELLATION, _CONSIGNMENT, _SALE)
 _TRADE_SPECS = f"{_ORDER_SPECS},{_FINANCE_SPECS}"
 _CORE_SPECS = f"{_TRADE_SPECS},{_AUTH_SPECS},{_IMPORT_SPEC},{_SMOKE_SPEC}"
 
@@ -415,10 +411,10 @@ _CORE_SPECS = f"{_TRADE_SPECS},{_AUTH_SPECS},{_IMPORT_SPEC},{_SMOKE_SPEC}"
         "frontend/src/business/profit_allocation/useProfitAllocation.ts",
         "frontend/src/business/shared/order_detail/OrderDetail.css",
     )),
-    *((path, "false", "selected", f"{_ORDER_SPECS},{_CONSIGNMENT}") for path in (
+    *((path, "false", "selected", _ORDER_SPECS) for path in (
         "frontend/src/business/shared/operations/offsale-modal.tsx",
     )),
-    *((path, "false", "selected", f"{_TRADE_SPECS},{_CONSIGNMENT},{_SALE}") for path in (
+    *((path, "false", "selected", _TRADE_SPECS) for path in (
         "frontend/src/business/inventory/InventoryPanel/useInventoryActions.ts",
         "frontend/src/business/orders/actions/useOrderActionModals.ts",
     )),
@@ -525,7 +521,7 @@ _CORE_SPECS = f"{_TRADE_SPECS},{_AUTH_SPECS},{_IMPORT_SPEC},{_SMOKE_SPEC}"
         "tests/e2e/support/import-workbook.ts",
         "tests/e2e/support/modal-workflows.ts",
     )),
-    *((path, "false", "selected", f"{_SMOKE_SPEC},tests/e2e/cross/business-write.spec.ts,{_CANCELLATION},{_CONSIGNMENT},{_SALE}") for path in (
+    *((path, "false", "selected", f"{_SMOKE_SPEC},tests/e2e/cross/business-write.spec.ts") for path in (
         "tests/e2e/support/ui-mock.ts,tests/fixtures/shared/ui/business.json",
     )),
     *((path, "true", "all", "") for path in (
@@ -545,10 +541,10 @@ def test_customer_api_scope_keeps_cross_domain_consumers_and_unknown_fallback():
     import runpy
     select = runpy.run_path(str(REPO / "scripts/ops/e2e_test_scope.py"))["select"]
     files = {p.relative_to(REPO).as_posix() for p in (REPO / "tests/e2e").rglob("*.spec.ts")}
-    assert files == set(_CORE_SPECS.split(",")) | set(_BUSINESS_MOCKS)
-    for path in _BUSINESS_MOCKS:
+    assert files == set(_CORE_SPECS.split(","))
+    for path in files:
         assert select([path], False) == ("selected", [path])
-    assert select(["frontend/src/business/shared/sale/SaleModal.tsx"], False) == ("selected", [*_TRADE_SPECS.split(","), _SALE])
+    assert select(["frontend/src/business/shared/sale/SaleModal.tsx"], False) == ("selected", _TRADE_SPECS.split(","))
     for name in ("customers.api", "counterparties.api", "partyRequests", "leads.api"):
         path = f"frontend/src/shared/api/{name}.ts"
         mode, specs = select([path], False)

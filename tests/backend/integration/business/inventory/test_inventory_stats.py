@@ -33,12 +33,19 @@ def _account(seeded_db, game_account: str, *, cost: str = "0", entry_days_ago: i
 
 
 def test_ledger_stats_cover_all_filtered_rows_not_only_page(seeded_db):
-    _account(seeded_db, "stats-decimal-1", cost="0.10")
+    first = _account(seeded_db, "stats-decimal-1", cost="0.10", entry_days_ago=2)
+    assert inventory_ledger(seeded_db, limit=1)["page_costs"] == {first.id: Decimal("0.10")}
     order = _account(seeded_db, "stats-decimal-2", cost="0.20")
     create_rebate(seeded_db, pool_id=1, source_order_id=order.id, amount="0.45", collected_on=date.today(),
                   rebate_type="BUY", actor="pytest")
     _account(seeded_db, "stats-decimal-3", cost="0.00")
-    _account(seeded_db, "other-account", cost="900.00")
+    last = _account(seeded_db, "other-account", cost="900.00")
+    # 连续使用同一查询结构时，分页金额、空页和新流水仍按当前请求计算。
+    assert inventory_ledger(seeded_db, limit=1)["page_costs"] == {last.id: Decimal("900.00")}
+    assert inventory_ledger(seeded_db, limit=1, sort_desc=False)["page_costs"] == {first.id: Decimal("0.10")}
+    empty = inventory_ledger(seeded_db, offset=4)
+    assert empty["page_costs"] == {}
+    assert empty["stats"]["in_transit_cost"] == Decimal("899.85")
 
     result = inventory_ledger(seeded_db, keyword="stats-decimal", limit=1)
 

@@ -2,13 +2,14 @@
 from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from functools import lru_cache
 from typing import Any
-from sqlalchemy import Date, String, case, cast, exists, func, or_, select
+from sqlalchemy import Date, Integer, String, any_, bindparam, case, cast, exists, func, or_, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session, defer
 from app.core.money import to_money
 from app.core.like_pattern import like_contains
 from app.core.security import CurrentUser
-from app.shared.orders.order_filters import order_id_in
 from app.shared.reminder_config import inventory_age_options_query
 from app.domain.trade_models.cashflow import Cashflow
 from app.shared.orders.party_search import order_party_keyword_conditions
@@ -18,7 +19,7 @@ from app.shared.amount_search import amount_keyword
 from app.shared.games.game_references import matching_game_references
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from .visibility import account_visibility_filter
-from .stock_scope import in_stock_orders, open_inventory_order
+from .stock_scope import all_in_stock_orders, in_stock_orders, open_inventory_order
 from .transit_cost import cost_pool_ids, in_transit_cost_by_order_query
 
 
@@ -53,32 +54,26 @@ def inventory_ledger(
     include_images: bool = True,
 ) -> dict[str, Any]:
     """服务端筛选、排序、分页库存台账，并返回分页所需统计。"""
-    type_expr = func.coalesce(
-        Account.inventory_type,
-        case({code: item["business_type"] for code, item in BUSINESS_CLASSIFICATION.items()},
-             value=Order.order_type, else_=None),
-    )
-    game_type_expr = func.coalesce(Account.game_type, Order.account_snapshot["game_type"].as_string())
-    business_mode_expr = func.coalesce(
-        case({code: item["business_mode"] for code, item in BUSINESS_CLASSIFICATION.items()},
-             value=Order.order_type, else_=None),
-        Account.business_mode,
-        Order.account_snapshot["business_mode"].as_string(),
-    )
-    entry_day = cast(
-        func.date(func.coalesce(Account.inventory_entry_at, Order.trade_date, Account.created_at)),
-        Date,
-    )
+    types = tuple((code, item["business_type"]) for code, item in BUSINESS_CLASSIFICATION.items())
+    type_expr, game_type_expr = _classification_columns(types)
     base_scope = in_stock_orders(session, user)
-    open_order = open_inventory_order()
     search_keyword = keyword.strip() if keyword else ""
     matching_games, matching_channels = (
         matching_game_references(session, search_keyword) if search_keyword else ([], [])
     )
 
+    if age_gt_days is not None or date_from or date_to:
+        entry_day = cast(func.date(func.coalesce(Account.inventory_entry_at, Order.trade_date, Account.created_at)), Date)
+
     def stmt(*, include_type: bool = True, include_search_date: bool = True):
         query = base_scope
         if business_mode:
+            business_mode_expr = func.coalesce(
+                case({code: item["business_mode"] for code, item in BUSINESS_CLASSIFICATION.items()},
+                     value=Order.order_type, else_=None),
+                Account.business_mode,
+                Order.account_snapshot["business_mode"].as_string(),
+            )
             query = query.where(business_mode_expr == business_mode)
         if game_type:
             query = query.where(game_type_expr == game_type)
@@ -131,34 +126,26 @@ def inventory_ledger(
         return query
 
     matching_stock = stmt()
-    filtered = matching_stock.where(open_order)
-    ordering = (Account.inventory_entry_at.desc(), Order.id.desc()) if sort_desc else (Account.inventory_entry_at.asc(), Order.id.asc())
-    item_query = filtered.order_by(*ordering).limit(limit).offset(offset)
-    if offset:
-        page_ids = item_query.with_only_columns(Order.id, maintain_column_froms=True).subquery()
-        item_query = (select(Account, Order).join(Order, Order.account_id == Account.id)
-                      .join(page_ids, page_ids.c.id == Order.id).order_by(*ordering))
-    if not include_images:
-        item_query = item_query.options(
-            defer(Account.secondary_images), defer(Account.wallet_realname_images), defer(Account.account_images),
-        )
-    items = list(session.execute(item_query).all())
-    facet_query = stmt(include_type=False, include_search_date=False).where(open_order).with_only_columns(
-        type_expr, func.count(Account.id), maintain_column_froms=True,
-    ).group_by(type_expr)
-    # 游戏选项只受可见范围限制，类型分面保留业务筛选。两者合为一次往返。
-    game_type_query = base_scope.where(open_order, game_type_expr.is_not(None)).with_only_columns(
-        game_type_expr, maintain_column_froms=True,
-    ).distinct()
-    facets = facet_query.subquery()
-    games = game_type_query.subquery()
-    # 子查询各自聚合，空页仍返回筛选项和统计，不让分面与游戏选项相乘。
-    summary = _inventory_stats_query(matching_stock, [order.id for _, order in items], user).add_columns(
-        select(func.json_agg(func.json_build_array(facets.c[0], facets.c[1]))).scalar_subquery(),
-        select(func.array_agg(games.c[0]).aggregate_order_by(games.c[0])).scalar_subquery(),
-        inventory_age_options_query().scalar_subquery(),
-    )
-    count, cost, over_7d, over_30d, amounts, counts, game_types, age_options = session.execute(summary).one()
+    if matching_stock is all_in_stock_orders() and offset == 0 and limit is not None:
+        page = _first_page(sort_desc, include_images)
+        items = list(session.execute(page, {"page_size": limit}).all())
+    else:
+        page = _page_query(matching_stock, sort_desc, include_images, limit, offset)
+        items = list(session.execute(page).all())
+    pool_ids = cost_pool_ids(user)
+    # 只复用未附加负责人、筛选和账户限制的语句。团队条件始终由当前 Session 注入。
+    if matching_stock is all_in_stock_orders() and pool_ids is None:
+        summary = _default_summary(types)
+    else:
+        facet_scope = stmt(include_type=False, include_search_date=False)
+        summary = _summary_query(base_scope, matching_stock, facet_scope, pool_ids, types)
+    today = date.today()
+    params = {
+        "page_ids": [order.id for _, order in items],
+        "cutoff_7": datetime.combine(today - timedelta(days=7), time.min),
+        "cutoff_30": datetime.combine(today - timedelta(days=30), time.min),
+    }
+    count, cost, over_7d, over_30d, amounts, counts, game_types, age_options = session.execute(summary, params).one()
     stats = {
         "account_count": count,
         "in_transit_cost": to_money(cost or Decimal("0")),
@@ -175,29 +162,76 @@ def inventory_ledger(
     }
 
 
-def _inventory_stats_query(
-    filtered_orders: Any,
-    page_ids: list[int],
-    user: CurrentUser | None,
-):
+@lru_cache(maxsize=4)
+def _first_page(sort_desc: bool, include_images: bool):
+    return _page_query(all_in_stock_orders(), sort_desc, include_images, bindparam("page_size", type_=Integer), 0)
+
+
+def _page_query(matching_stock, sort_desc, include_images, limit, offset):
+    filtered = matching_stock.where(open_inventory_order())
+    ordering = (Account.inventory_entry_at.desc(), Order.id.desc()) if sort_desc else (Account.inventory_entry_at.asc(), Order.id.asc())
+    item_query = filtered.order_by(*ordering).limit(limit).offset(offset)
+    if offset:
+        page_ids = item_query.with_only_columns(Order.id, maintain_column_froms=True).subquery()
+        item_query = (select(Account, Order).join(Order, Order.account_id == Account.id)
+                      .join(page_ids, page_ids.c.id == Order.id).order_by(*ordering))
+    if not include_images:
+        item_query = item_query.options(
+            defer(Account.secondary_images), defer(Account.wallet_realname_images), defer(Account.account_images),
+        )
+    return item_query
+
+
+@lru_cache(maxsize=1)
+def _classification_columns(types):
+    return (
+        func.coalesce(Account.inventory_type, case(dict(types), value=Order.order_type)),
+        func.coalesce(Account.game_type, Order.account_snapshot["game_type"].as_string()),
+    )
+
+
+@lru_cache(maxsize=1)
+def _default_summary(types):
+    scope = all_in_stock_orders()
+    return _summary_query(scope, scope, scope, None, types)
+
+
+def _summary_query(base_scope, matching_stock, facet_scope, pool_ids, types):
+    open_order = open_inventory_order()
+    type_expr, game_type_expr = _classification_columns(types)
+    facet_query = facet_scope.where(open_order).with_only_columns(
+        type_expr, func.count(Account.id), maintain_column_froms=True,
+    ).group_by(type_expr)
+    # 游戏选项只受可见范围限制，类型分面保留业务筛选。两者合为一次往返。
+    game_type_query = base_scope.where(open_order, game_type_expr.is_not(None)).with_only_columns(
+        game_type_expr, maintain_column_froms=True,
+    ).distinct()
+    facets = facet_query.subquery()
+    games = game_type_query.subquery()
+    # 子查询各自聚合，空页仍返回筛选项和统计，不让分面与游戏选项相乘。
+    return _inventory_stats_query(matching_stock, pool_ids).add_columns(
+        select(func.json_agg(func.json_build_array(facets.c[0], facets.c[1]))).scalar_subquery(),
+        select(func.array_agg(games.c[0]).aggregate_order_by(games.c[0])).scalar_subquery(),
+        inventory_age_options_query().scalar_subquery(),
+    )
+
+
+def _inventory_stats_query(filtered_orders, pool_ids):
     """按同一筛选范围汇总全部在库订单的收支、账号数与库龄。"""
-    reference = date.today()
-    cutoff_7 = datetime.combine(reference - timedelta(days=7), time.min)
-    cutoff_30 = datetime.combine(reference - timedelta(days=30), time.min)
     stocks = filtered_orders.with_only_columns(
         Order.id.label("order_id"), Account.inventory_entry_at,
         open_inventory_order().label("on_ledger"), maintain_column_froms=True,
     ).cte("filtered_stocks")
-    costs = in_transit_cost_by_order_query(pool_ids=cost_pool_ids(user)).where(
+    costs = in_transit_cost_by_order_query(pool_ids=pool_ids).where(
         Cashflow.order_id.in_(select(stocks.c.order_id)),
     ).subquery()
     # 全部匹配库存参与成本合计，仅台账内订单计入库龄。当前页金额以文本传递，避免 JSON 浮点误差。
     return select(
         func.count().filter(stocks.c.on_ledger),
         func.sum(costs.c.cost),
-        func.count().filter(stocks.c.on_ledger, stocks.c.inventory_entry_at < cutoff_7),
-        func.count().filter(stocks.c.on_ledger, stocks.c.inventory_entry_at < cutoff_30),
+        func.count().filter(stocks.c.on_ledger, stocks.c.inventory_entry_at < bindparam("cutoff_7")),
+        func.count().filter(stocks.c.on_ledger, stocks.c.inventory_entry_at < bindparam("cutoff_30")),
         func.json_object_agg(costs.c.order_id, cast(costs.c.cost, String)).filter(
-            order_id_in(costs.c.order_id, page_ids),
+            costs.c.order_id == any_(bindparam("page_ids", type_=ARRAY(Integer))),
         ),
     ).select_from(stocks.outerjoin(costs, costs.c.order_id == stocks.c.order_id))

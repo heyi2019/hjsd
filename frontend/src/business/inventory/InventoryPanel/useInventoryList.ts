@@ -31,7 +31,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const { ready: defaultsReady, sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("INVENTORY");
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
-  const [listLoading, setListLoading] = useState(false);
+  const [listLoading, setListLoading] = useState(active);
   const [listError, setListError] = useState(false);
   const [page, setPage] = useState(1);
   const [serverGameTypes, setServerGameTypes] = useState<string[]>([]);

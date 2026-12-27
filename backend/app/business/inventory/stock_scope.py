@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
+from functools import cache
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,14 +15,16 @@ from ._common import INVENTORY_STATUSES
 from .visibility import account_visibility_filter
 
 
-def _all_in_stock_orders():
+@cache
+def all_in_stock_orders():
+    """无负责人过滤的基础语句。添加可见范围时 SQLAlchemy 返回新语句。"""
     return select(Account, Order).join(Order, Order.account_id == Account.id).where(
         Account.inventory_status.in_(INVENTORY_STATUSES),
     )
 
 
 def in_stock_orders(session: Session, user: CurrentUser | None):
-    stmt = _all_in_stock_orders()
+    stmt = all_in_stock_orders()
     scope = account_visibility_filter(session, user)
     return stmt.where(scope) if scope is not None else stmt
 
@@ -37,7 +40,7 @@ def inventory_ledger_query(session: Session, user: CurrentUser | None):
 
 def all_in_stock_order_ids_query():
     """供已确认拥有全量库存权限的查询使用。"""
-    return _all_in_stock_orders().with_only_columns(Order.id, maintain_column_froms=True)
+    return all_in_stock_orders().with_only_columns(Order.id, maintain_column_froms=True)
 
 
 def in_stock_order_ids_query(

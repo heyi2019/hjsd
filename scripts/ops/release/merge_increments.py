@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,10 @@ def reconcile(root, state, candidate="HEAD", *, stage=False):
                 raise ValueError(f"增量 {commit} 在候选中疑似已撤销，请核对后再发布")
             if ancestor or not patch or not git("apply", "--cached", "--reverse", "--check", data=patch,
                                     isolated=True, check=False).returncode:
+                included.append(commit)
+                continue
+            if runpy.run_path(str(Path(__file__).with_name("finder_delta.py")))["equivalent_replay"](
+                    git, parents[1].decode(), commit, head):
                 included.append(commit)
                 continue
             result = git("apply", "--cached", "--3way", data=patch, isolated=True, check=False)

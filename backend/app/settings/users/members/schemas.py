@@ -1,6 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.schemas import RequestModel
+from app.core.schemas import DatabaseId, RequestModel
 
 
 class EmployeeOption(BaseModel):
@@ -34,7 +34,7 @@ class TeamHandover(RequestModel):
     team_id: int | None = Field(gt=0, strict=True)
     # 锁定订单后统一拒绝缺失、失效的版本，并返回新的分组供重新确认。
     expected_revision: str | None = None
-    handover_user_id: int | None = Field(default=None, gt=0, le=2147483647, strict=True)
+    handover_user_id: DatabaseId | None = None
     handover_note: str | None = None
 
 
@@ -48,6 +48,6 @@ class UserUpdate(RequestModel):
     phone: str | None = None
     note: str | None = None
     is_active: bool | None = None
-    handover_user_id: int | None = None
+    handover_user_id: DatabaseId | None = None
     handover_note: str | None = None
     handovers: list[TeamHandover] | None = None

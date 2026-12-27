@@ -1159,3 +1159,21 @@ def test_installment_action_grants_do_not_reauthorize_sibling_operations(client:
         for code, (path, body) in actions.items():
             result = client.post(f"/api/installments/2000000000/{path}", headers=actor, json=body)
             assert result.status_code == (404 if code == grant else 403), (grant, code, result.text)
+
+
+def test_deactivation_requires_integer_employee_id(seeded_client, seeded_db, headers):
+    """单工作室交接不能把布尔值当作编号 1 的接手人，拒绝时保留账号与订单。"""
+    from app.business.orders.creation.create import create_order
+
+    order = create_order(seeded_db, order_type="HS", trade_date=date.today(), owner_id=2, actor="pytest")
+    seeded_db.commit()
+    for invalid in (True, 1.0, "1", 2147483648):
+        response = seeded_client.patch("/api/users/2", headers=headers,
+                                       json={"is_active": False, "handover_user_id": invalid})
+        assert response.status_code == 422, response.text
+        seeded_db.refresh(order)
+        assert order.owner_id == 2 and seeded_db.get(User, 2).is_active
+    saved = seeded_client.patch("/api/users/2", headers=headers, json={"is_active": False, "handover_user_id": 1})
+    assert saved.status_code == 200, saved.text
+    seeded_db.refresh(order)
+    assert order.owner_id == 1 and not seeded_db.get(User, 2).is_active

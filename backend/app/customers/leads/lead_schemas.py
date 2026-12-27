@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any
 from app.core.write_revision import write_revision
 from pydantic import computed_field, BaseModel, ConfigDict, Field
-from app.core.schemas import RequestModel
+from app.core.schemas import DatabaseId, RequestModel
 
 
 class LeadCustomerInput(RequestModel):
@@ -15,16 +15,16 @@ class LeadCustomerInput(RequestModel):
 
 class LeadCreate(RequestModel):
     customer_id: int | None = Field(default=None, gt=0)
-    followup_user_id: int | None = Field(default=None, gt=0)
+    followup_user_id: DatabaseId | None = None
     next_followup_date: date | None = None
     customer_input: LeadCustomerInput | None = None
     request_type: str | None = Field(default=None, min_length=1, max_length=32)
     budget: Decimal | None = Field(default=None, ge=0)
     target: str | None = Field(default=None, min_length=1, max_length=2000)
-    owner_id: int | None = Field(default=None, gt=0)
+    owner_id: DatabaseId | None = None
     note: str | None = Field(default=None, max_length=2000)
     extra_values: dict[str, Any] | None = None
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    operator_user_ids: list[DatabaseId] | None = Field(default=None, min_length=1, max_length=30)
 
 
 class LeadConversionUpdate(RequestModel):
@@ -40,17 +40,17 @@ class LeadUpdate(RequestModel):
     correction_reason: str | None = Field(default=None, max_length=500)
     expected_revision: str = Field(min_length=1)
     customer_id: int | None = Field(default=None, gt=0)
-    followup_user_id: int | None = Field(default=None, gt=0)
+    followup_user_id: DatabaseId | None = None
     next_followup_date: date | None = None
     customer_input: LeadCustomerInput | None = None
     conversion: LeadConversionUpdate | None = None
     request_type: str | None = Field(default=None, min_length=1, max_length=32)
     budget: Decimal | None = Field(default=None, ge=0)
     target: str | None = Field(default=None, min_length=1, max_length=2000)
-    owner_id: int | None = Field(default=None, gt=0)
+    owner_id: DatabaseId | None = None
     note: str | None = Field(default=None, max_length=2000)
     extra_values: dict[str, Any] | None = None
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    operator_user_ids: list[DatabaseId] | None = Field(default=None, min_length=1, max_length=30)
 
 
 class LeadConvert(RequestModel):
@@ -62,7 +62,7 @@ class LeadConvert(RequestModel):
     confirmed_customer_id: int | None = Field(default=None, gt=0)
     customer_id: int | None = Field(default=None, gt=0)
     extra_values: dict[str, Any] | None = None
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    operator_user_ids: list[DatabaseId] | None = Field(default=None, min_length=1, max_length=30)
 
 
 class LeadClaim(RequestModel):
@@ -73,7 +73,7 @@ class LeadClose(RequestModel):
     expected_revision: str = Field(min_length=1)
     reason: str | None = Field(default=None, max_length=500)
     extra_values: dict[str, Any] | None = None
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    operator_user_ids: list[DatabaseId] | None = Field(default=None, min_length=1, max_length=30)
 
 
 class LeadOperationOperatorOut(BaseModel):

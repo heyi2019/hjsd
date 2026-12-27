@@ -240,3 +240,30 @@ def test_legacy_followups_track_customer_at_each_merge(seeded_client, seeded_db,
     profile = seeded_client.get(f"/api/wechat/customers/{last.id}/followups", headers=auth).json()
     assert [row["note"] for row in profile["items"]] == ["二次合并", "一次合并"]
     assert profile["items"][1]["source_customer_no"] == middle.customer_no
+
+
+def test_lead_assignment_requires_integer_employee_id(seeded_client, seeded_db, headers):
+    """新建和编辑需求时，布尔值不能把待办分派给编号 1 的员工。"""
+    customer = create_customer(seeded_db, display_name="分派校验", actor="pytest")
+    payload = {"customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "分派校验"}
+    url = "/api/leads"
+    invalid_fields = [
+        {"followup_user_id": True}, {"followup_user_id": 1.0}, {"followup_user_id": 2147483648},
+        {"followup_user_id": "1"}, {"owner_id": True}, {"operator_user_ids": [True]},
+    ]
+    for fields in invalid_fields:
+        response = seeded_client.post(url, headers=headers, json={**payload, **fields})
+        assert response.status_code == 422, response.text
+    assert seeded_db.scalar(select(CustomerLead.id)) is None
+    created = seeded_client.post(url, headers=headers, json=payload).json()
+    path = f"{url}/{created['id']}"
+    for fields in invalid_fields:
+        response = seeded_client.patch(path, headers=headers, json={"expected_revision": created["revision"], **fields})
+        assert response.status_code == 422, response.text
+    for action, extra in (("close", {"reason": "取消需求"}), ("convert", {"order_no": "HS0001"})):
+        response = seeded_client.post(f"{path}/{action}", headers=headers, json={
+            "expected_revision": created["revision"], "operator_user_ids": [True], **extra,
+        })
+        assert response.status_code == 422, response.text
+    assert seeded_client.get(path, headers=headers).json()["revision"] == created["revision"]
+    assert write_lead(seeded_client, headers, path, {"followup_user_id": 1}).status_code == 200

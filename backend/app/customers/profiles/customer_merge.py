@@ -196,6 +196,7 @@ def merge_customers(
         migrated_extras += 1
     if migrated_extras:
         target.form_extra = merged_extras
+        target.updated_by = actor
 
     before = {"status": source.status, "merged_into_id": source.merged_into_id}
     source.status = CustomerStatus.MERGED.value

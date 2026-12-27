@@ -986,8 +986,22 @@ class TestMergeGuards:
 
         seeded_db.refresh(target)
         assert target.form_extra == {"preferred_platform": "王者荣耀"}
+        assert target.updated_by == "admin"
         seeded_db.refresh(source)
         assert source.form_extra == {"preferred_platform": "王者荣耀"}
+
+        other = _customer(seeded_db, "另一个来源")
+        set_extra_values(
+            seeded_db, entity_type="customer", entity_id=other.id,
+            values=[(definition.field_key, "其他平台")],
+        )
+        merge_customers(
+            seeded_db, source_customer_id=other.id, target_customer_id=target.id,
+            reason="目标已有平台", actor="other_admin",
+        )
+        seeded_db.refresh(target)
+        assert target.form_extra == {"preferred_platform": "王者荣耀"}
+        assert target.updated_by == "admin"
 
 
 class TestCustomerDetailRemaining:

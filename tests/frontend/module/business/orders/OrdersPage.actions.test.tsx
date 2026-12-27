@@ -520,7 +520,8 @@ describe("OrdersPage：操作与筛选分支", () => {
     vi.mocked(ordersApi.get).mockResolvedValue(order2);
     await openLedger();
     await openRowMenu("HS-2026-0001", "售出");
-    await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledWith(1, { imagePreviews: true }));
+    expect(orderFormFieldsApi.list).toHaveBeenCalledWith("SALEREC", true);
     await openRowMenu("DG-2026-0002", "资金收支");
     const modal = await modalOf(/资金收支 · DG-2026-0002/);
     fireEvent.change(within(modal).getByLabelText("金额"), { target: { value: "200" } });

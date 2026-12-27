@@ -42,7 +42,7 @@ type OrderAccountActionModalsController = Pick<OrdersPageModalsController,
   | "closeOrderSale"
   | "load"
   | "orderConsignmentTarget"
-  | "orderSaleTarget"
+  | "orderSaleRef"
   | "refreshCachedLedgerDetail"
 >;
 
@@ -57,11 +57,10 @@ export async function refreshAccountOrder(
 }
 
 export function OrderAccountActionModals({ controller }: { controller: OrderAccountActionModalsController }) {
-  const sale = controller.orderSaleTarget;
   const consignment = controller.orderConsignmentTarget;
   return (
     <>
-      <SaleModal account={sale} onClose={controller.closeOrderSale}
+      <SaleModal openRef={controller.orderSaleRef} onClose={controller.closeOrderSale}
         onCreated={(account) => refreshAccountOrder(controller, account)} />
       <OrderConsignmentModal
         account={consignment?.detail.account ?? null}

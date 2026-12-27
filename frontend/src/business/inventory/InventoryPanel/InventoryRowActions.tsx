@@ -18,7 +18,7 @@ export type InventoryActionContext = {
   editingAccount: Account | null;
   executionDetails: Record<number, AccountExecutionDetail>;
   loadExecution: (row: Account, force?: boolean) => Promise<void>;
-  setSaleTarget: Dispatch<SetStateAction<Account | null>>;
+  setSaleTarget: (account: Account) => void;
   setConsignmentTarget: Dispatch<SetStateAction<Account | null>>;
   setRebateTarget: Dispatch<SetStateAction<Account | null>>;
   openCashflow: (account: Account) => Promise<void>;

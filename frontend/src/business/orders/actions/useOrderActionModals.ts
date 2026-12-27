@@ -1,7 +1,7 @@
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { activeEmployeeList, activePoolList } from "@/shared/lib/referenceOptions";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { normalizeError } from "../../../shared/api/client";
 import type { CashflowTarget } from "../../../finance/cashflow/types";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
@@ -15,10 +15,11 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 import type { LatestRequest } from "../../../shared/hooks/useLatestRequest";
 import type { OrderProfileTarget } from "../../shared/operations/profile-modal";
 import { useProfitAllocation } from "../../profit_allocation/useProfitAllocation";
+import { preloadSaleFields } from "../../shared/sale/SaleModal";
 import { useOrderOffsale } from "./useOrderOffsale";
 import { assertExecutionAccount } from "../../shared/order_detail/execution-account";
 
-type AccountReadMode = "preview" | "originals" | "consignment";
+type AccountReadMode = "sale" | "preview" | "originals" | "consignment";
 
 /** 由主 controller 注入的跨域共享枢纽；子 hook 不自行持有这些状态。 */
 interface OrderActionModalsDeps {
@@ -39,7 +40,7 @@ export function useOrderActionModals({
 }: OrderActionModalsDeps) {
   const mobile = useH5Viewport();
   const [orderRebateTarget, setOrderRebateTarget] = useState<Account | null>(null);
-  const [orderSaleTarget, setOrderSaleTarget] = useState<Account | null>(null);
+  const orderSaleRef = useRef<((account: Account) => void) | null>(null);
   const [orderConsignmentTarget, setOrderConsignmentTarget] = useState<{ detail: AccountExecutionDetail; orderId: number } | null>(null);
   const [cashflowTarget, setCashflowTarget] = useState<CashflowTarget | null>(null);
   const [cashflowPools, setCashflowPools] = useState<Pool[]>([]);
@@ -82,8 +83,9 @@ export function useOrderActionModals({
       appMessage.warning("该订单未关联库存账号，无法执行账号动作");
       return null;
     }
-    // 手机从详情页进入，复用同规格的预览请求及其缓存。作图必须读取原图。
-    const preview = mobile && mode !== "originals";
+    // 售出只需账号摘要，复用详情预览。作图必须读取原图。
+    if (mode === "sale") preloadSaleFields(sourceOrder.order_type);
+    const preview = mode === "sale" || (mobile && mode !== "originals");
     const options = { ...(preview && { imagePreviews: true }), ...(mode === "consignment" && { fresh: true }) };
     const detail = preview || mode === "consignment"
       ? await ordersApi.executionDetail(sourceOrder.id, options)
@@ -103,13 +105,13 @@ export function useOrderActionModals({
   };
 
   const openOrderRebate = (sourceOrder: Order) => openAccountAction(sourceOrder, ({ account }) => setOrderRebateTarget(account));
-  const openOrderSale = (sourceOrder: Order) => openAccountAction(sourceOrder, ({ account }) => setOrderSaleTarget(account));
+  const openOrderSale = (sourceOrder: Order) => openAccountAction(sourceOrder, ({ account }) => orderSaleRef.current?.(account), "sale");
 
   const openOrderConsignment = (sourceOrder: Order) => openAccountAction(
     sourceOrder, (detail) => setOrderConsignmentTarget({ detail, orderId: sourceOrder.id }), "consignment",
   );
 
-  const closeOrderSale = () => { actionRequest.invalidate(); setOrderSaleTarget(null); };
+  const closeOrderSale = actionRequest.invalidate;
   const closeOrderConsignment = () => { actionRequest.invalidate(); setOrderConsignmentTarget(null); };
   const closeOrderRebate = () => { actionRequest.invalidate(); setOrderRebateTarget(null); };
   const closeOrderProfile = () => { actionRequest.invalidate(); setProfileTarget(null); };
@@ -135,7 +137,7 @@ export function useOrderActionModals({
     closeOrderConsignment,
     orderRebateTarget,
     closeOrderRebate,
-    orderSaleTarget,
+    orderSaleRef,
     closeOrderSale,
     profileTarget,
     closeOrderProfile,

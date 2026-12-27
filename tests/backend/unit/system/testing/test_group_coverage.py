@@ -416,8 +416,11 @@ _CORE_SPECS = f"{_TRADE_SPECS},{_AUTH_SPECS},{_IMPORT_SPEC},{_SMOKE_SPEC}"
         "frontend/src/business/shared/order_detail/OrderDetail.css",
     )),
     *((path, "false", "selected", f"{_ORDER_SPECS},{_CONSIGNMENT}") for path in (
-        "frontend/src/business/inventory/InventoryPanel/useInventoryActions.ts",
         "frontend/src/business/shared/operations/offsale-modal.tsx",
+    )),
+    *((path, "false", "selected", f"{_TRADE_SPECS},{_CONSIGNMENT},{_SALE}") for path in (
+        "frontend/src/business/inventory/InventoryPanel/useInventoryActions.ts",
+        "frontend/src/business/orders/actions/useOrderActionModals.ts",
     )),
     *((path, "false", "selected", _CORE_SPECS) for path in (
         "backend/app/settings/lists/definitions/finance.py",

@@ -53,7 +53,7 @@ export function useInventoryActions(params: {
     editorOpenEditor, editorCancelInlineEdit, editorCancelPendingOpen, editorIsSaving, editorSaveInline, inlineEditId,
     onNavigate,
   } = params;
-  const [saleTarget, setSaleTarget] = useState<Account | null>(null);
+  const saleRef = useRef<((account: Account) => void) | null>(null);
   const [consignmentTarget, setConsignmentTarget] = useState<Account | null>(null);
   const [rebateTarget, setRebateTarget] = useState<Account | null>(null);
   const [cashflowTarget, setCashflowTarget] = useState<CashflowTarget | null>(null);
@@ -216,8 +216,7 @@ export function useInventoryActions(params: {
   }
 
   return {
-    saleTarget,
-    setSaleTarget,
+    saleRef,
     consignmentTarget,
     setConsignmentTarget,
     rebateTarget,

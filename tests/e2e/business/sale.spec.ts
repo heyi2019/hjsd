@@ -6,7 +6,7 @@ test.beforeEach(installUiMock);
 
 async function verifySale(page: Page, mobile: boolean) {
   test.setTimeout(140_000);
-  page.setDefaultTimeout(9000);
+  page.setDefaultTimeout(15_000);
   const click = (item: Locator) => mobile ? item.tap() : item.click();
   const inventory = business["stocks/inventory/ledger"];
   const hs = inventory.items.find(item => item.account.source_order_id === 11)!;
@@ -53,16 +53,32 @@ async function verifySale(page: Page, mobile: boolean) {
           const entry = mobile ? page.getByText("售出", { exact: true }).filter({ visible: true }).first()
             : page.locator("tr").filter({ hasText: row.order_no }).first().getByRole("button", { name: "售出", exact: true });
           await entry.waitFor();
-          await entry.evaluate(el => el.addEventListener("click", () => performance.mark("sale-click"), { once: true }));
+          // 在浏览器内计时，避免自动化进程在点击后被调度的等待计入打开耗时。
+          const selector = 'input[id="amount"],input[id$="_amount"]:not([id$="sale_amount"])';
+          await entry.evaluate((el, selector) => el.addEventListener("click", () => {
+            performance.clearMarks("sale-visible");
+            performance.clearMarks("sale-shell");
+            performance.mark("sale-click");
+            const check = () => {
+              if (!performance.getEntriesByName("sale-shell").length && document.querySelector(".inventory-sale-modal")) {
+                performance.mark("sale-shell");
+              }
+              if (document.querySelector<HTMLInputElement>(selector)?.offsetWidth) performance.mark("sale-visible");
+              else requestAnimationFrame(check);
+            };
+            requestAnimationFrame(check);
+          }, { once: true }), selector);
           await click(entry);
           const field = (name: string) => page.locator('input[id$="' + name + '"]:visible').first();
-          const amount = page.locator('input[id="amount"]:visible,input[id$="_amount"]:visible:not([id$="sale_amount"])').first();
-          const opened = await page.waitForFunction(() => {
-            const input = document.querySelector<HTMLInputElement>('input[id="amount"],input[id$="_amount"]:not([id$="sale_amount"])');
-            const click = performance.getEntriesByName("sale-click").at(-1);
-            return input?.offsetWidth && click ? Math.round(performance.now() - click.startTime) : false;
-          }).then(result => result.jsonValue());
-          console.log(label, "打开", opened);
+          const amount = page.locator(selector).filter({ visible: true }).first();
+          await page.waitForFunction(() => performance.getEntriesByName("sale-visible").length > 0);
+          const timing = await page.evaluate(() => {
+            const start = performance.getEntriesByName("sale-click").at(-1)!.startTime;
+            const end = performance.getEntriesByName("sale-visible").at(-1)!.startTime;
+            const shell = performance.getEntriesByName("sale-shell").at(-1);
+            return { open: Math.round(end - start), shell: shell ? Math.round(shell.startTime - start) : null };
+          });
+          console.log(label, "打开", timing.open, "弹窗", timing.shell);
           const method = page.getByText("分期付款", { exact: true });
           if (dg) {
             await expect(method).toHaveCount(0);

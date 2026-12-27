@@ -32,13 +32,12 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
     cashflowPools,
     cashflowTarget,
     cashflowUsers,
-    saleTarget,
+    saleRef,
     setConsignmentTarget,
     closePlatformOffsale,
     setProfileTarget,
     setRebateTarget,
     closeCashflow,
-    setSaleTarget,
     submitVoid,
     voidForm,
     voidPools,
@@ -55,7 +54,7 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
 
   return (
     <>
-      <SaleModal account={saleTarget} onClose={() => setSaleTarget(null)}
+      <SaleModal openRef={saleRef}
         onCreated={async (account) => {
           removeFromInventory(account.id);
           await load();

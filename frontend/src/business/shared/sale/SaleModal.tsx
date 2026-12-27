@@ -4,12 +4,13 @@ import "@h5/business/shared/sale/H5SaleModal.css";
 import { ShoppingCartOutlined } from "@ant-design/icons";
 /** 库存账号售出：回收 / 提号 / 代挂账号从库存中心售出，按货源类型映射订单类型与买家角色。 */
 import { Alert, Form } from "antd";
-import { useEffect, useId, useRef } from "react";
+import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
+import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { Account } from "../../../shared/api/types/accounts";
 import { BusinessRegistrationModal, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { isConditionActive, useConditionValues } from "../../../shared/forms/configurable-field/rules";
-import { FieldConfigScope, useFieldConfig } from "../../../shared/forms/configurable-field/context";
+import { FieldConfigBoundary, useFieldConfig, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
 import { CustomerSection } from "../forms/CustomerSection";
 import { ParticipantChoice } from "../../../shared/forms/ParticipantChoice";
 import { DeliveryInfoSection } from "../forms/DeliveryInfoSection";
@@ -27,6 +28,14 @@ const saleTypes = {
   CONSIGNMENT: { scope: "SALEDG", title: "售出代挂账号" },
 } as const;
 type SaleInventoryType = keyof typeof saleTypes;
+
+// 台账点击时并行读取表单配置。类型只用于预读，实际表单仍以核验后的库存账号为准。
+// GET 层复用在途请求，失败时由正式表单显示错误和重试入口。
+export function preloadSaleFields(orderType: string) {
+  const type = orderType === "DG" ? "CONSIGNMENT" : orderType === "TH" ? "PICKUP" : "RECOVERY";
+  const { scope } = saleTypes[type];
+  void Promise.allSettled([orderFormFieldsApi.list(scope, true), orderFormFieldsApi.listSectionLabels(scope)]);
+}
 
 function SaleCustomerNotice({ consignment }: { consignment: boolean }) {
   const config = useFieldConfig();
@@ -58,10 +67,21 @@ export const RecoverySaleModal = saleVariant("RECOVERY");
 export const PickupSaleModal = saleVariant("PICKUP");
 export const ConsignmentSaleModal = saleVariant("CONSIGNMENT");
 
-export function SaleModal(props: InventorySaleModalProps) {
-  const type = props.account?.inventory_type;
+// 打开、关闭只更新售出弹窗，避免重绘整张库存或订单台账。
+export function SaleModal({ openRef, onClose, onCreated }: {
+  openRef: Ref<(account: Account) => void>;
+  onClose?: () => void;
+  onCreated: InventorySaleModalProps["onCreated"];
+}) {
+  const [account, setAccount] = useState<Account | null>(null);
+  useImperativeHandle(openRef, () => setAccount, []);
+  if (!account) return null;
+  const type = account.inventory_type;
   const Modal = type === "CONSIGNMENT" ? ConsignmentSaleModal : type === "PICKUP" ? PickupSaleModal : RecoverySaleModal;
-  return <Modal {...props} />;
+  return <Modal account={account} onCreated={onCreated} onClose={() => {
+    setAccount(null);
+    onClose?.();
+  }} />;
 }
 
 function SaleForm(props: InventorySaleModalProps & { account: Account; inventoryType: SaleInventoryType }) {
@@ -73,6 +93,9 @@ function SaleForm(props: InventorySaleModalProps & { account: Account; inventory
   const missingSource = account.source_order_id == null;
   const [form] = Form.useForm();
   const formName = useId();
+  // 配置与资金账户、员工并行加载，不等弹窗内容挂载后再请求。
+  const fields = useOrderFormConfig(saleScope);
+  const { labels } = useOrderFormSectionLabels(saleScope);
   const {
     accountKey, session, employees, pools, lookupError, lookupLoading, loadLookups,
     phoneEdited, requestedMethod, setRequestedMethod, paymentMethod, saleAmount,
@@ -142,9 +165,9 @@ function SaleForm(props: InventorySaleModalProps & { account: Account; inventory
             label: isConsignment ? "代挂利润" : paymentMethod === "INSTALLMENT" ? "首付金额" : "售出金额",
             value: (paymentMethod === "INSTALLMENT" ? downPayment : saleAmount) ?? null,
           }} />
-          <FieldConfigScope scope={saleScope} active>
+          <FieldConfigBoundary scope={saleScope} state={fields} labels={labels}>
             {registrationForm}
-          </FieldConfigScope>
+          </FieldConfigBoundary>
         </>
       )}
     >

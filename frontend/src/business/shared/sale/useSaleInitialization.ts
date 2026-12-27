@@ -14,7 +14,7 @@ export function useSaleInitialization(form: FormInstance, account: Account) {
   const [pools, setPools] = useState<Pool[]>([]);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [lookupError, setLookupError] = useState<{ message: string; code?: string } | null>(null);
-  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupLoading, setLookupLoading] = useState(true);
   const accountKey = `${account.id}:${account.source_order_id ?? "none"}`;
   const [requestedMethod, setRequestedMethod] = useState<string | null>(null);
   const phoneEdited = useRef(false);

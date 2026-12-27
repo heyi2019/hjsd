@@ -62,7 +62,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
   const displayColumns = useInventoryColumns({
     editTriggerId: triggerId,
     mobile, editingAccount, executionDetails, loadExecution,
-    setSaleTarget: (value) => { invalidatePendingActions(); actions.setSaleTarget(value); },
+    setSaleTarget: (value) => { invalidatePendingActions(); actions.saleRef.current?.(value); },
     setConsignmentTarget: (value) => { invalidatePendingActions(); actions.setConsignmentTarget(value); },
     setRebateTarget: (value) => { invalidatePendingActions(); actions.setRebateTarget(value); },
     openCashflow, openPlatformOffsale, openEditor: openFromRow, handleInventoryAction,
@@ -87,7 +87,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
       platformOffsaleTarget: actions.platformOffsaleTarget, closePlatformOffsale: actions.closePlatformOffsale,
       profileTarget: actions.profileTarget, setProfileTarget: actions.setProfileTarget,
       rebateTarget: actions.rebateTarget, setRebateTarget: actions.setRebateTarget,
-      saleTarget: actions.saleTarget, setSaleTarget: actions.setSaleTarget,
+      saleRef: actions.saleRef,
       closeVoid: actions.closeVoid, submitVoid: actions.submitVoid, voidForm: actions.voidForm,
       voidPools: actions.voidPools, voidTarget: actions.voidTarget, voidError: actions.voidError,
       voiding: actions.voiding, handleExpand: actions.handleExpand, openPartyCard: actions.openPartyCard,

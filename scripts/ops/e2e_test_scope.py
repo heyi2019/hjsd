@@ -167,11 +167,12 @@ SOURCE_FILES = {
     "frontend/src/business/installments/InstallmentsPanel.tsx": FINANCE_SPECS,
     "frontend/src/business/inventory/InventoryPanel.tsx": ORDER_SPECS,
     "frontend/src/business/shared/businessSearch.ts": ORDER_SPECS,
-    "frontend/src/business/inventory/InventoryPanel/InventoryModals.tsx": (*TRADE_SPECS, CONSIGNMENT, SALE),
-    "frontend/src/business/orders/actions/OrderActionModals.tsx": (*TRADE_SPECS, CONSIGNMENT, SALE),
+    **{f"frontend/src/business/{file}": (*TRADE_SPECS, CONSIGNMENT, SALE) for file in (
+        "inventory/InventoryPanel/InventoryModals.tsx", "inventory/InventoryPanel/InventoryRowActions.tsx",
+        "inventory/InventoryPanel/useInventoryActions.ts", "inventory/InventoryPanel/useInventoryController.tsx",
+        "orders/actions/OrderActionModals.tsx", "orders/actions/useOrderActionModals.ts",
+    )},
     **{f"frontend/src/business/{file}": (*ORDER_SPECS, CONSIGNMENT) for file in (
-        "inventory/InventoryPanel/useInventoryActions.ts",
-        "inventory/InventoryPanel/useInventoryController.tsx", "orders/actions/useOrderActionModals.ts",
         "orders/actions/useOrderOffsale.ts",
         "shared/operations/OrderConsignmentModal.tsx", "shared/operations/consignment-logic.ts",
         "shared/operations/consignmentRequests.ts", "shared/operations/useConsignmentListings.ts",

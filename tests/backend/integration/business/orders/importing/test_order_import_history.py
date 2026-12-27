@@ -79,7 +79,19 @@ def test_import_history_without_paging_returns_all_visible_batches(seeded_client
     assert last == {"items": history[-1:], "total": 501, "limit": 10, "offset": 500}
 
 
-def test_import_history_is_paged_after_user_filtering(seeded_client, headers):
+def test_import_history_is_paged_after_user_filtering(seeded_client, seeded_db, headers):
+    """批次按本人身份分页，改名后仍能查审计和撤回本人批次，不能操作他人批次。"""
+    from sqlalchemy import select
+    from app.business.orders.importing.history.batches import list_imports
+    from app.business.orders.importing.history.revert import revert_import
+    from app.core.errors import PermissionDenied
+    from app.core.security import CurrentUser
+    from app.domain.enums import AuditAction
+    from app.domain.foundation import AuditLog
+    from app.domain.users import User
+    from app.settings.audit.visibility import visible_audit
+    from app.shared.audit import record_audit
+
     def upload(number, actor):
         content = f"订单号,业务类型,入库时间\nDG{number},代挂,2026-07-30\n".encode()
         result = seeded_client.post("/api/order-imports/execute", headers=actor, data={"existing": "skip"},
@@ -109,6 +121,30 @@ def test_import_history_is_paged_after_user_filtering(seeded_client, headers):
     }
     for params in ({"offset": -1}, {"limit": 0}, {"limit": 501}):
         assert seeded_client.get(url, headers=headers, params=params).status_code == 422
+
+    account = seeded_db.get(User, 2)
+    account.username = "renamed-operator"
+    record_audit(seeded_db, actor="operator", entity_type="user", entity_id=account.id,
+                 action=AuditAction.USER_UPDATE, before={"username": "operator"}, after={"username": account.username})
+    seeded_db.flush()
+    renamed = CurrentUser.build(id=account.id, username=account.username, roles=["OPERATOR"])
+    page, total = list_imports(seeded_db, renamed, limit=1, offset=0)
+    assert total == 2 and page[0]["id"] == second and page[0]["actor"] == "operator"
+    stmt = select(AuditLog.id).where(AuditLog.id.in_([hidden, first, second, third]))
+    assert set(seeded_db.scalars(visible_audit(seeded_db, stmt, renamed))) == {first, second}
+    with pytest.raises(PermissionDenied):
+        revert_import(seeded_db, hidden, renamed)
+    assert revert_import(seeded_db, second, renamed)["status"] == "reverted"
+    assert seeded_db.get(AuditLog, second).actor == "operator"
+
+    # 历史数据若出现同一旧登录名关联多个账号，不据此放开批次权限。
+    record_audit(seeded_db, actor="operator", entity_type="user", entity_id=1,
+                 action=AuditAction.USER_UPDATE, before={"username": "operator"}, after={"username": "admin"})
+    seeded_db.flush()
+    assert list_imports(seeded_db, renamed, limit=None, offset=0) == ([], 0)
+    assert not seeded_db.scalars(visible_audit(seeded_db, stmt, renamed)).all()
+    with pytest.raises(PermissionDenied):
+        revert_import(seeded_db, first, renamed)
 
 
 def test_sale_import_rechecks_access_before_reverting_stock_and_cashflows(seeded_client, seeded_db, headers):

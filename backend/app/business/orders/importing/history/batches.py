@@ -10,7 +10,7 @@ from app.core.security import CurrentUser
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
 from app.shared.audit import record_audit
-from app.shared.user_identity import actor_display_names
+from app.shared.user_identity import actor_display_names, own_actor_names
 from .snapshot import SNAPSHOT_TABLES, snapshot_digest, snapshot_orders
 
 _ENTITY = "order_import_batch"
@@ -71,7 +71,7 @@ def _view(entry: AuditLog | Row, reverted: bool) -> dict:
 def list_imports(session: Session, user: CurrentUser, *, limit: int | None, offset: int) -> tuple[list[dict], int]:
     filters = [AuditLog.entity_type == _ENTITY, AuditLog.action == _CREATE]
     if not user.is_admin:
-        filters.append(AuditLog.actor == user.username)
+        filters.append(AuditLog.actor.in_(own_actor_names(session, user)))
     # 撤回所需的订单快照、哈希和变更明细仅在实际撤回时读取。
     fields = ("file_name", "created", "updated", "skipped", "inventories_created", "reversible", "reason")
     # 直接按批次关联撤回记录，全量读取时也无需拼接所有批次编号。

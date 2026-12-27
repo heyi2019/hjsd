@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from sqlalchemy import String, cast, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.security import CurrentUser
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
 from app.domain.users import User
@@ -73,6 +74,16 @@ def former_active_user_ids(session: Session, usernames: Sequence[str]) -> dict[s
     for username, user_id in rows:
         result.setdefault(username, set()).add(user_id)
     return result
+
+
+def own_actor_names(session: Session, user: CurrentUser) -> set[str]:
+    """本人操作权限按账号 ID 追溯曾用名，归属有冲突的历史名称不授权。"""
+    former = _former_usernames().cte()
+    key = str(user.id)
+    mine = select(former.c.username).where(former.c.user_key == key)
+    others = select(former.c.username).where(former.c.user_key != key)
+    current = select(User.username).where(User.id != user.id)
+    return {user.username, *session.scalars(mine.except_(others, current))}
 
 
 def actor_names(session: Session, usernames: Sequence[str]) -> list[str]:

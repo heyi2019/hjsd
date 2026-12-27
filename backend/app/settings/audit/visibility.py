@@ -16,6 +16,7 @@ from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.orders.rebate_links import rebate_pool_filter
 from app.shared.scope import owner_scope_ids, visible_customer_ids, wechat_owner_ids
+from app.shared.user_identity import own_actor_names
 from app.domain.wechat import WechatConversation, WechatFollowup
 
 
@@ -113,7 +114,7 @@ def visible_audit(db: Session, stmt, user: CurrentUser):
         restrict(("installment_followup",), select(cast(Installment.id, String)).where(Installment.order_id.in_(orders))),
         restrict(("installment", "installment_operation_operators"),
                  select(Installment.inst_no).where(Installment.order_id.in_(orders)), func.split_part(key, ":", 1)),
-        or_(entity != "order_import_batch", AuditLog.actor == user.username),
+        or_(entity != "order_import_batch", AuditLog.actor.in_(own_actor_names(db, user))),
     )
     if not user.can_view_order_allocation():
         stmt = stmt.where(AuditLog.action != AuditAction.PROFIT_ALLOCATION_SET.value)

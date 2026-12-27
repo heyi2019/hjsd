@@ -21,7 +21,7 @@ from app.domain.trade_models.cashflow import BalanceSnapshot, Cashflow, OrderPro
 from app.domain.trade_models.order import Order
 from app.shared.audit import record_audit
 from app.shared.orders.order_access import assert_orders_visible
-from app.shared.user_identity import actor_display_names
+from app.shared.user_identity import actor_display_names, own_actor_names
 from .batches import _CREATE, _ENTITY, _REVERT, _view
 from app.shared.team_scope import team_filter
 from .snapshot import SNAPSHOT_TABLES, snapshot_digest, snapshot_orders
@@ -99,7 +99,7 @@ def revert_import(session: Session, batch_id: int, user: CurrentUser) -> dict:
         ).with_for_update())
         if entry is None:
             raise NotFound("导入记录不存在")
-        if not user.is_admin and entry.actor != user.username:
+        if not user.is_admin and entry.actor not in own_actor_names(session, user):
             raise PermissionDenied("只能撤回本人导入的记录")
         if session.scalar(select(AuditLog.id).where(
             AuditLog.entity_type == _ENTITY, AuditLog.action == _REVERT, AuditLog.entity_id == str(batch_id),

@@ -38,8 +38,10 @@ export function OrderModals({ controller, onNavigate, onAllocationExit }: { onAl
   return (
     <>
       <H5ActionFooterContext.Provider value>
-        <SharedCancellationDialog controller={controller} />
-        <CancelTransactionModal controller={controller} />
+        {/* 两个入口共用 cancelForm，隐藏的表单不能继续参与另一入口的校验。 */}
+        {controller.hasSharedCancellation
+          ? <SharedCancellationDialog controller={controller} />
+          : <CancelTransactionModal controller={controller} />}
         <AllocationModal onExit={onAllocationExit} controller={controller} onNavigate={onNavigate} />
         <CashflowModal
           target={controller.cashflowTarget}

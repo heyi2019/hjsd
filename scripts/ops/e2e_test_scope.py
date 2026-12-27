@@ -43,6 +43,7 @@ SHARED_PREFIXES = (
 # 从关键业务源码选择现有的真实前后端联动规格。
 BUSINESS_WRITE = "tests/e2e/cross/business-write.spec.ts"
 ORDER_DETAIL = "tests/e2e/cross/orders-lifecycle.spec.ts"
+CANCELLATION = "tests/e2e/business/cancellation.spec.ts"
 ORDER_SPECS = (BUSINESS_WRITE, ORDER_DETAIL)
 FINANCE_WRITE = "tests/e2e/cross/finance-write-ui.spec.ts"
 TRANSFER = "tests/e2e/finance/transfer-and-installment.spec.ts"
@@ -163,6 +164,7 @@ SOURCE_FILES = {
     "frontend/src/business/installments/InstallmentsPanel.tsx": FINANCE_SPECS,
     "frontend/src/business/inventory/InventoryPanel.tsx": ORDER_SPECS,
     "frontend/src/business/shared/businessSearch.ts": ORDER_SPECS,
+    "frontend/src/business/orders/actions/OrderModals.tsx": (*ORDER_SPECS, CANCELLATION),
     "frontend/src/workbench/WorkbenchPage.tsx": (SMOKE_SPEC, TRANSFER),
 }
 MOCK_SOURCES = {
@@ -186,7 +188,7 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
         elif path in SOURCE_FILES:
             specs = SOURCE_FILES[path]
         elif path.startswith("tests/e2e/"):
-            if path not in CORE_SPECS:
+            if path not in (*CORE_SPECS, CANCELLATION):
                 return "all", []
             specs = (path,)
         else:

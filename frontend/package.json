@@ -8,6 +8,7 @@
     "check": "npm run guard && node scripts/testing/typecheck.mjs check",
     "test": "node scripts/testing/test-changed.mjs --daily",
     "test:unit": "vitest run --project=fast",
+    "test:cancellation": "node scripts/testing/test-cancellation.mjs",
     "test:panel": "node scripts/testing/test-panel.mjs",
     "audit:ux": "node scripts/ui/ux-audit.mjs",
     "test:changed": "node scripts/testing/test-changed.mjs",

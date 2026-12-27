@@ -40,6 +40,8 @@ def _add_months(base: date, months: int) -> date:
     total = base.month - 1 + months
     year = base.year + total // 12
     month = total % 12 + 1
+    if year > date.max.year:
+        raise Validation("分期计划超出日期范围，请调整余款首次到期日或期数", details={"field": "first_due_on"})
     return date(year, month, min(base.day, monthrange(year, month)[1]))
 
 

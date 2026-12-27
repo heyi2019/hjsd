@@ -6,7 +6,7 @@
     text-align: end;
   }
   & .h5-rebate-total {
-    font: var(--font-caption-2);
+    font: var(--font-caption);
     color: var(--color-text-secondary);
     & .ui-money { color: var(--brand-soft-ink); font-size: var(--fs-subheadline); white-space: normal; overflow-wrap: anywhere; }
   }
@@ -38,7 +38,6 @@
     }
     & > div:last-child dt::before { background: var(--color-success); }
     & dd { margin: 0; }
-    & dd:first-of-type { font-size: var(--fs-caption-1); }
     & dd:last-child { grid-column: 1 / -1; font: 600 var(--fs-callout)/1.2 var(--font-sans); color: var(--color-text-primary); }
     & .ui-money { white-space: normal; overflow-wrap: anywhere; }
   }

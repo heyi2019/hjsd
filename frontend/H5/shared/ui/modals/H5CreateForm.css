@@ -81,7 +81,7 @@
     & :is(.ant-form-item-extra, .ant-form-item-explain) {
       margin-block-start: var(--space-1);
       min-height: 0;
-      font: var(--font-caption-2);
+      font: var(--font-caption);
       overflow-wrap: anywhere;
     }
     & .ant-form-item-extra { color: var(--h5-form-hint); }

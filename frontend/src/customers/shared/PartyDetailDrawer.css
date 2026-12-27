@@ -48,7 +48,6 @@
     box-shadow: 0 0 0 var(--space-1) var(--color-antd-bg-container), 0 var(--space-1) var(--space-3) var(--detail-line);
   }
 
-  & .customer-detail__name { font-size: var(--desktop-title-size); }
   & .customer-detail__name strong {
     max-height: 2.8em;
     overflow: auto;
@@ -72,7 +71,7 @@
   }
   & .customer-detail__identifier {
     gap: var(--space-1);
-    font: var(--font-body-s);
+    font: 500 var(--fs-footnote)/1.5 var(--font-sans);
     color: var(--color-text-secondary);
     font-variant-numeric: tabular-nums;
   }

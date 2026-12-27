@@ -23,7 +23,7 @@
     display: flex;
     align-items: center;
     margin: 0;
-    font: 650 var(--fs-headline)/1.35 var(--font-sans);
+    font: var(--h5-title-font);
   }
   & .ant-btn-icon-only {
     color: var(--color-text-secondary);

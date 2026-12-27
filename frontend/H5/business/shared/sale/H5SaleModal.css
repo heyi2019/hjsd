@@ -12,7 +12,7 @@
       border-radius: var(--radius-xs);
       background: var(--h5-accent-soft);
       color: var(--brand-soft-ink);
-      font-size: var(--fs-caption-1);
+      font-size: var(--fs-footnote);
       font-weight: 500;
     }
     & .h5-sale-commission :is(.ant-form-item-label > label, input:not(:placeholder-shown)) {
@@ -63,7 +63,7 @@
     }
     & .h5-sale-plan__labels {
       color: var(--color-text-secondary);
-      font-size: var(--fs-caption-1);
+      font-size: var(--fs-footnote);
       line-height: 18px;
       & > :nth-child(2) { text-align: center; }
       & [aria-hidden] { color: var(--color-error); }

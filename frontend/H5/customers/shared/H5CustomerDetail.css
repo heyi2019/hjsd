@@ -219,6 +219,6 @@
 
 .h5-customer-detail {
   & .ui-title-spaced { font-size: var(--fs-subheadline); }
-  & :is(.customer-followup-note, .ant-typography-secondary:has(time)) { font-size: var(--fs-footnote); }
+  & :is(.customer-followup-note, .ant-typography-secondary) { font-size: var(--fs-footnote); }
   & time { font-size: var(--fs-caption-1); }
 }

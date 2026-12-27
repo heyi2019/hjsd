@@ -866,3 +866,60 @@ def test_zero_refund_termination_audit_limits_payment_date(seeded_db, seeded_cli
     assert accepted.status_code == 200, accepted.text
     db.expire_all()
     assert flow.occurred_on == day(8)
+
+
+@pytest.mark.parametrize("action", ["上架", "取消入库"])
+def test_parent_shift_respects_recovered_inventory_timeline(seeded_db, seeded_client, headers, action):
+    """原合约改期不能把回收入库移到子单上架或零退款退出之后，允许同日。"""
+    db = seeded_db
+    order, item, day, post = _installment_date_case(db, seeded_client, headers)
+    recovery = post(f"{item.id}/recover", occurred_on=day(9).isoformat(), recovery_cost="30", note="回收")
+    child = db.get(Order, recovery["related_order_id"])
+    if action == "上架":
+        post_event(db, child.id, event_type="OPERATE", operation_type="CONSIGNMENT", occurred_on=day(10),
+                   actor="pytest", form_extra={"consignment_platforms": ["平台甲"]})
+    else:
+        response = seeded_client.post(f"/api/orders/{child.id}/inventory-offsale",
+            headers={**headers, "Idempotency-Key": uuid4().hex},
+            json={"reason": "零退回", "amount": "0", "occurred_on": day(10).isoformat(),
+                  "unlisted_at": f"{day(10)}T12:00"})
+        assert response.status_code == 200, response.text
+    db.commit()
+
+    result = _shift_edit(seeded_client, headers, order, day(2))
+    assert result.status_code == 422 and action in result.text, result.text
+    db.rollback()
+    assert order.trade_date == day(0) and child.trade_date == day(9)
+    assert db.get(InstallmentDisposition, recovery["id"]).occurred_on == day(9)
+    assert db.get(Account, child.account_id).buy_date == day(9)
+
+    result = _shift_edit(seeded_client, headers, order, day(1))
+    assert result.status_code == 200, result.text
+    db.expire_all()
+    assert child.trade_date == db.get(InstallmentDisposition, recovery["id"]).occurred_on == day(10)
+    assert db.get(Account, child.account_id).buy_date == day(10)
+    assert item.bad_debt_amount == Decimal("100")
+    assert not db.scalar(select(Cashflow.id).where(Cashflow.order_id == child.id))
+
+
+def test_recovery_shift_preserves_repurchase_inventory_date(seeded_db, seeded_client, headers):
+    """回收账号转售后再次买入，更正原合约只移动历史回收记录，不重置当前库龄。"""
+    db = seeded_db
+    order, item, day, post = _installment_date_case(db, seeded_client, headers)
+    recovery = post(f"{item.id}/recover", occurred_on=day(8).isoformat(), recovery_cost="30", note="回收")
+    child = db.get(Order, recovery["related_order_id"])
+    post_event(db, child.id, pool_id=1, event_type="SELL", amount=Decimal("50"), occurred_on=day(10), actor="pytest")
+    post_event(db, child.id, pool_id=1, event_type="BUY", amount=Decimal("40"), occurred_on=day(11), actor="pytest")
+    db.commit()
+    stock = db.get(Account, child.account_id)
+    current_entry = stock.inventory_entry_at
+    assert stock.buy_date == current_entry.date() == day(11)
+
+    result = _shift_edit(seeded_client, headers, order, day(1))
+    assert result.status_code == 200, result.text
+    db.expire_all()
+    assert child.trade_date == db.get(InstallmentDisposition, recovery["id"]).occurred_on == day(9)
+    assert db.scalar(select(OrderEvent.occurred_on).where(
+        OrderEvent.order_id == child.id, OrderEvent.source_type == "INSTALLMENT_RECOVERY",
+    )) == day(9)
+    assert stock.buy_date == day(11) and stock.inventory_entry_at == current_entry

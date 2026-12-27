@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from app.business.orders.inventory_dates import inventory_events, validate_inventory_dates
 from app.business.shared.installment_dates import validate_recovery_date, validate_recovery_overdue
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.core.errors import Conflict, Validation
@@ -44,15 +45,20 @@ def shift_recovery_entry(db: Session, row: InstallmentDisposition, day: date, ac
         contract = db.get(Installment, row.installment_id)
         if purchase is None or stock is None or contract is None or purchase.source_id != contract.inst_no:
             raise Validation("回收订单缺少对应的入库记录")
-        if db.scalar(select(OrderEvent.id).where(OrderEvent.order_id == child.id,
-                     OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True), OrderEvent.occurred_on < day)):
+        events = inventory_events(db, child.id)
+        if any(event.event_type == "SELL" and event.occurred_on < day for event in events):
             raise Validation("回收日期不能晚于转售日期")
         record_audit(db, action="ORDER_UPDATE", entity_type="order", entity_id=child.order_no, actor=actor,
                      before={"trade_date": child.trade_date.isoformat(), "recovery_id": row.id},
                      after={"trade_date": day.isoformat(), "recovery_id": row.id})
-        child.trade_date = stock.buy_date = purchase.occurred_on = day
-        stock.inventory_entry_at = business_timestamp(day, purchase.posted_at or purchase.created_at)
-        child.updated_by = stock.updated_by = purchase.updated_by = actor
+        child.trade_date = purchase.occurred_on = day
+        child.updated_by = purchase.updated_by = actor
+        # 转售后再次买入的账号，其当前库龄由最后一次有效买入决定。
+        if not any(event.event_type == "BUY" and event.id > purchase.id for event in events):
+            stock.buy_date = day
+            stock.inventory_entry_at = business_timestamp(day, purchase.posted_at or purchase.created_at)
+            stock.updated_by = actor
+        validate_inventory_dates(db, child, events=events)
     row.occurred_on, row.updated_by = day, actor
 
 

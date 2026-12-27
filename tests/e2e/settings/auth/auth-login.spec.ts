@@ -33,13 +33,15 @@ test.describe("real-backend account login", () => {
     expect(body.user.is_active).toBe(true);
 
     const headers = { Authorization: `Bearer ${body.access_token}` };
-    const me = await request.get(`${API_BASE}/auth/me`, { headers });
+    const [me, users] = await Promise.all([
+      request.get(`${API_BASE}/auth/me`, { headers }),
+      request.get(`${API_BASE}/users`, { headers }),
+    ]);
     expect(me.status()).toBe(200);
     const meBody = await me.json();
     expect(meBody.username).toBe(ADMIN_USER);
     expect(meBody.role).toBe("ADMIN");
 
-    const users = await request.get(`${API_BASE}/users`, { headers });
     expect(users.status()).toBe(200);
     const list = await users.json();
     expect(Array.isArray(list)).toBe(true);

@@ -58,6 +58,8 @@ export default defineConfig({
   use: {
     baseURL: E2E_FRONTEND_BASE,
     headless: true,
+    // 功能回归走系统减弱动效偏好，允许单独验证默认动效。
+    reducedMotion: process.env.ERP_E2E_FULL_MOTION === "1" ? "no-preference" : "reduce",
     trace: "on-first-retry",
   },
   metadata: {

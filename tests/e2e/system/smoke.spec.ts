@@ -13,10 +13,7 @@ test("AppShell 渲染且 6 个导航入口齐全", { tag: ["@core", "@mock-ui"] 
 
   await page.goto("/");
   await expect(page.getByRole("navigation", { name: "主导航" })).toBeVisible();
-
-  for (const label of NAV_LABELS) {
-    await expect(navItem(page, label)).toBeVisible();
-  }
+  await Promise.all(NAV_LABELS.map(label => expect(navItem(page, label)).toBeVisible()));
 
   const workbench = navItem(page, "工作台");
   await workbench.click();

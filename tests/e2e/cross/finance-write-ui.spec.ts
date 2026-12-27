@@ -287,10 +287,12 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   const gameAccount = `recovery-cancel-${suffix}`;
   const game = `回收分期-${suffix}`;
   const buyer = `分期买家-${suffix}`;
-  const beforeMonthly = await (await request.get(`${base}/reports/monthly-pnl`, { headers })).json();
-  const beforeDataCenter = await (await request.get(`${base}/reports/data-center`, { headers })).json();
+  const [beforeMonthly, beforeDataCenter, pools] = await Promise.all([
+    request.get(`${base}/reports/monthly-pnl`, { headers }).then(r => r.json()),
+    request.get(`${base}/reports/data-center`, { headers }).then(r => r.json()),
+    request.get(`${base}/pools`, { headers }).then(r => r.json() as Promise<Array<{ id: number; name: string }>>),
+  ]);
   const money = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const pools = await (await request.get(`${base}/pools`, { headers })).json() as Array<{ id: number; name: string }>;
   const downPaymentPool = pools.find(pool => pool.name === "投资款荷包");
   const paymentPool = pools.find(pool => pool.name === "利润荷包");
   expect(downPaymentPool).toBeTruthy();
@@ -569,17 +571,20 @@ test("回收入库登记买号返点后售出，在途成本与利润按流水�
   for (const amount of ["20.00", "90.00", "130.00", "220.00"]) await expect(profit.getByRole("cell", { name: amount, exact: true })).toBeVisible();
 });
 
-test("提号分期自动逾期并延期后收款交付，资金和利润按实收核算", { tag: "@core" }, async ({ page, browser, request }) => {
+test("提号分期自动逾期并延期后收款交付，资金和利润按实收核算", { tag: "@core" }, async ({ page, browser, request, reducedMotion }) => {
   const base = process.env.ERP_E2E_API_BASE ?? "http://127.0.0.1:8124/api";
   const headers = { "X-Dev-User": "admin" };
   const suffix = Date.now();
   const account = `pickup-extend-${suffix}`;
   const game = `提号延期-${suffix}`;
   const buyer = `延期买家-${suffix}`;
-  expect((await request.post(`${base}/game-types`, { headers, data: { name: game, channel_regions: [{ label: "测试区" }] } })).status()).toBe(201);
-  const buyerResponse = await request.post(`${base}/customers`, { headers, data: { display_name: buyer } });
+  const [gameResponse, buyerResponse, supplierResponse] = await Promise.all([
+    request.post(`${base}/game-types`, { headers, data: { name: game, channel_regions: [{ label: "测试区" }] } }),
+    request.post(`${base}/customers`, { headers, data: { display_name: buyer } }),
+    request.post(`${base}/counterparties`, { headers, data: { type: "PEER", display_name: `延期供货方-${suffix}`, source: "E2E" } }),
+  ]);
+  expect(gameResponse.status()).toBe(201);
   expect(buyerResponse.status()).toBe(201);
-  const supplierResponse = await request.post(`${base}/counterparties`, { headers, data: { type: "PEER", display_name: `延期供货方-${suffix}`, source: "E2E" } });
   expect(supplierResponse.status()).toBe(201);
   const supplierRecord = await supplierResponse.json();
   // 浏览器在历史业务日建单和售出，服务端始终使用真实日期判定逾期。
@@ -624,13 +629,17 @@ test("提号分期自动逾期并延期后收款交付，资金和利润按实�
   expect(saleResponse.status()).toBe(201);
   const installment = await saleResponse.json();
   await page.clock.setFixedTime(new Date());
-  await page.goto("/#/business/collections?filters=all");
+  const collections = "/#/business/collections?filters=all";
   const row = page.locator(".ant-table-row").filter({ hasText: installment.inst_no });
-  await expect(row).toContainText("逾期");
-  await expect(page.getByRole("button", { name: /标记逾期/ })).toHaveCount(0);
-  const phone = await browser.newPage({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
+  const phone = await browser.newPage({
+    isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 },
+    reducedMotion,
+  });
   try {
-    await phone.goto(page.url());
+    // 两端同时读取售出后的逾期状态，核对完毕后才允许延期。
+    await Promise.all([page.goto(collections), phone.goto(new URL(collections, page.url()).href)]);
+    await expect(row).toContainText("逾期");
+    await expect(page.getByRole("button", { name: /标记逾期/ })).toHaveCount(0);
     const metric = phone.getByRole("button", { name: /逾期合约/ });
     await expect(metric).toBeVisible();
     await expect(phone.getByRole("button", { name: /标记逾期/ })).toHaveCount(0);

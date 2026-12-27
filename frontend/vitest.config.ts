@@ -89,10 +89,6 @@ export default defineConfig({
     testTimeout: 60000,
     // 重试 1 次：消除重型用例在机器负载波动下的偶发超时（重跑即过），真失败两次仍暴露。
     retry: 1,
-    // Vitest 5 已移除 poolOptions；单 worker 避免 jsdom + antd 用例互相争抢资源。
-    pool: "forks",
-    maxWorkers: 1,
-    minWorkers: 1,
     server: {
       fs: {
         // 测试文件在包外（仓库根 tests/），必须显式放开，否则 /@fs/... 被白名单拦。

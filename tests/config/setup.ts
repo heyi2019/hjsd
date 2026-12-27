@@ -1,6 +1,6 @@
 // vitest 入口会同时注册 matchers 并扩展 expect 的类型（jest-dom v7 提供 vitest.d.ts）
 import "@testing-library/jest-dom/vitest";
-import { afterAll, afterEach, vi } from "vitest";
+import { afterEach, vi } from "vitest";
 import { act, cleanup } from "@testing-library/react";
 import { installStyleReads } from "@fixtures/shared/ui/computed-style";
 import { resetTestBrowserState } from "@fixtures/shared/browser-state";
@@ -41,29 +41,11 @@ afterEach(async () => {
   }
   // 先卸载组件，避免卸载过程中的异步清理读到已重置的 API mock。
   cleanup();
-  // 清空所有 mock 的调用记录与一次性返回值队列（mockResolvedValueOnce 等），
-  // 为后续启用 isolate:false 复用模块图扫清 mock 共享泄漏；配合各文件 beforeEach 重新设定返回值。
   vi.resetAllMocks();
-  // resetAllMocks 会清掉下面 setup 里 window.matchMedia 这个 vi.fn() 桩，必须重建，
-  // 否则 antd responsiveObserver 调用 matchMedia(...).matches 直接崩溃。
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: vi.fn(),
-    removeListener: vi.fn(),
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-  }));
+  installMatchMedia();
   resetTestBrowserState();
-  // antd 浮动层（Select/Modal/message/notification/Drawer/Popover/Tooltip/DatePicker 等）
-  // 渲染到 document.body 而非 RTL container，cleanup() 只卸 RTL 容器；isolate:false 下
-  // jsdom 跨文件复用时这些残留节点会干扰后续用例（如弹窗下拉选项查询超时）。此处兜底
-  // 清空 body 全部子节点——等价于 isolate:true 每次重建 document 的效果，对所有 portal 类型通用。
-  while (document.body.firstElementChild) {
-    document.body.removeChild(document.body.firstElementChild);
-  }
+  // 清除不属于 RTL 容器的浮层及残留文本。
+  document.body.replaceChildren();
   // antd Table/rc-overflow 以及用例里未 await 的异步 setState 会在卸载后通过 React
   // 调度器的 MessageChannel（端口消息宏任务）排期一次 commit。jsdom 一拆除，commit
   // 阶段访问 window/document 就抛 `window is not defined` / `document ... is not defined
@@ -79,26 +61,6 @@ afterEach(async () => {
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
 });
 
-// 兜底（仅在测试环境）：React 调度器若仍有极个别残留 commit 在 jsdom 拆除后才 fire，
-// 会抛 `window is not defined` / `document is not defined`。这条误差不影响任何用例断言
-// （测试此时已全部结束），但若漏到 Vitest 统计里就会让 CI exit 1。这里只吞掉这一条
-// teardown 残留；其余未处理异常一律原样记录（不 re-throw，避免冲垮 Vitest worker 导致
-// 级联误伤其它用例，如 CustomersPage），真实用例断言失败仍由测试运行器正常报错。
-// 注意：只挂 uncaughtException 通道——unhandledRejection 由 ErrorBoundary 等用例故意触发、
-// 由 Vitest 自行处理，挂它反而干扰。
-const TEARDOWN_ARTIFACT = /window is not defined|document is not defined/i;
-if (process.env.VITEST) {
-  const reportUncaught = (err: unknown) => {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (TEARDOWN_ARTIFACT.test(msg)) return; // 吞掉 jsdom 拆除期残留
-    // 真实异常：仅记录，不 re-throw（re-throw 会冲垮 worker、级联误伤后续用例）。
-    // eslint-disable-next-line no-console
-    console.error("[uncaughtException]", msg);
-  };
-  process.on("uncaughtException", reportUncaught);
-  afterAll(() => { process.off("uncaughtException", reportUncaught); });
-}
-
 // jsdom polyfills for APIs antd v5 touches during render/unmount.
 
 // antd Upload 的图片预览会在 jsdom 中创建 canvas。jsdom 本身不实现 2D
@@ -110,19 +72,21 @@ if (typeof HTMLCanvasElement !== "undefined") {
   HTMLCanvasElement.prototype.toDataURL = (() => "data:image/png;base64,test-preview") as typeof HTMLCanvasElement.prototype.toDataURL;
 }
 
-// matchMedia (antd Grid / responsive hooks call this)
-if (!window.matchMedia) {
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+// 保留可覆盖的视口查询。每次查询返回独立对象，监听方法无需逐次创建 mock。
+function noop() {}
+function installMatchMedia() {
+  window.matchMedia = vi.fn((query: string): MediaQueryList => ({
     matches: false,
     media: query,
     onchange: null,
-    addListener: vi.fn(),
-    removeListener: vi.fn(),
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    dispatchEvent: vi.fn(),
+    addListener: noop,
+    removeListener: noop,
+    addEventListener: noop,
+    removeEventListener: noop,
+    dispatchEvent: () => true,
   }));
 }
+if (!window.matchMedia) installMatchMedia();
 
 // ResizeObserver global (rc-resize-observer via rc-table)
 class ResizeObserverStub {

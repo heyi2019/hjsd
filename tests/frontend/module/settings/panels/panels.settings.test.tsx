@@ -6,7 +6,7 @@
  */
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
@@ -62,8 +62,6 @@ beforeEach(() => {
     { id: 2, value: "game_02", name: "原神", sort_order: 20, is_active: true, is_default: false },
   ]);
 });
-
-afterEach(cleanup);
 
 describe("设置面板：资金账户", () => {
   it("缺少字段配置时新增账户名称仍有可见标签", async () => {

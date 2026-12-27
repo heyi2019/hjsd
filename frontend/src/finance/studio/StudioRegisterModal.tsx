@@ -17,6 +17,7 @@ import { ResponsibleEmployeeSelect } from "../../shared/forms/ResponsibleEmploye
 import { FundEvidenceField } from "../../business/shared/forms/EvidenceImagesField";
 import { EmployeeDirectoryError } from "../shared/EmployeeDirectoryError";
 import type { useStudioActions } from "./useStudioActions";
+import { WithdrawalSummary } from "./WithdrawalSummary";
 import "./StudioExpensePanel.css";
 
 /** 收支两项固定：支出 / 收入属于资金流水的语义约束，不交给表单字段配置改写。 */
@@ -42,7 +43,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
   const { labels } = useOrderFormSectionLabels(registerOpen ? "STUDIOEXP" : undefined);
   const customFieldCount = countCustomFields(fieldConfig.config);
   const operatorField = <ResponsibleEmployeeSelect key={registerVersion} name="operator_user_ids" label="操作人" employees={activeEmployees} />;
-  const proofField = !editTarget && <FundEvidenceField title="支付凭证" amountField="amount" />;
+  const proofField = !editTarget && <FundEvidenceField title="支付凭证" amountField="amount" useFormLabel />;
   const separateOperator = Boolean(capital && customFieldCount);
   const submitButton = (
     <PermissionButton permission={editTarget ? "studio.update" : capital === "投资款" ? "studio.invest" : capital === "利润提取" ? "studio.withdraw" : "studio.create"} type="primary" htmlType="submit" form={formId}
@@ -82,6 +83,9 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
           <>
             <InlineError error={write.error} />
             <EmployeeDirectoryError error={employeeError} reload={reloadEmployees} />
+            {registerOpen && fixedCategory === "利润提取" && (
+              <WithdrawalSummary form={registerForm} flowId={editTarget?.id} writeError={write.error} />
+            )}
             {registrationForm}
           </>
         )}
@@ -115,8 +119,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
             placeholder="请选择科目"
           />
         </CfgItem>
-        <CfgItem name="amount" label="金额" rules={requiredPositiveMoneyRules("金额")}
-          extra={fixedCategory === "利润提取" ? "提取金额不能超过所选账户可用余额和工作室累计未提取利润中的较小值。" : undefined}>
+        <CfgItem name="amount" label="金额" rules={requiredPositiveMoneyRules("金额")}>
           <MoneyInput placeholder="0.00" />
         </CfgItem>
         <CfgItem name="note" label="备注">

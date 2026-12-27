@@ -9,6 +9,12 @@ from app.core.schemas import DatabaseId, RequestModel
 from app.domain.enums import CashflowLedgerType
 
 
+class WithdrawalLimitsOut(BaseModel):
+    available: Decimal
+    unwithdrawn_profit: Decimal
+    max_amount: Decimal
+
+
 class TransferPeer(BaseModel):
     flow_no: str
     pool_id: int

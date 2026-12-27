@@ -16,7 +16,7 @@ from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import PERM_CASHFLOW_EXPORT, PERM_CASHFLOW_READ, PERM_CASHFLOW_READ_STUDIO, PERM_FINANCE_READ, PERM_STUDIO_READ, CurrentUser
 from app.domain.enums import AuditAction
 from app.domain.trade_models.cashflow import Cashflow
-from app.finance.cashflow.cashflow_schemas import CashflowListOut, CashflowTotalsOut, StudioComparisonOut, StudioSummaryOut
+from app.finance.cashflow.cashflow_schemas import CashflowListOut, CashflowTotalsOut, StudioComparisonOut, StudioSummaryOut, WithdrawalLimitsOut
 from app.finance.attributes import normalize_cashflow_category
 from app.shared.team_scope import inherit_team
 from app.shared.scope import visible_pool_ids
@@ -28,6 +28,7 @@ from app.finance.cashflow.reads.studio import studio_summary as finance_studio_s
 from app.finance.cashflow.reads.studio_comparison import studio_comparison
 from app.finance.cashflow.reads.transfer_pair import attach_transfer_peer
 from app.finance.cashflow.reads.totals import cashflow_totals
+from app.finance.cashflow.reads.withdrawal import preview_withdrawal
 from app.settings.auth.session import require_permissions
 from app.settings.lists.export import build_list_csv
 from app.settings.lists.file_response import CSV_MEDIA_TYPE
@@ -55,6 +56,18 @@ def _cashflow_filters(values: dict) -> dict:
     if filters["category"]:
         filters["category"] = normalize_cashflow_category(filters["category"])
     return filters
+
+
+@router.get("/cashflows/withdrawal-limits", response_model=WithdrawalLimitsOut)
+def get_withdrawal_limits(
+    response: Response,
+    pool_id: int = Query(..., ge=1, le=MAX_DATABASE_ID),
+    cashflow_id: int | None = Query(None, ge=1, le=MAX_DATABASE_ID),
+    db: Session = Depends(get_db),
+    user: CurrentUser = require_permissions("studio.withdraw"),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return preview_withdrawal(db, user, pool_id, cashflow_id)
 
 
 @router.get("/cashflows/studio-comparison", response_model=StudioComparisonOut)

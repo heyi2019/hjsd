@@ -62,6 +62,7 @@ describe("资金流水详情操作", () => {
   it.each([["studio.invest", "注资", "提取利润", "IN", "投资款"], ["studio.withdraw", "提取利润", "注资", "OUT", "利润提取"]] as const)(
     "仅有 %s 时可在资金中心独立登记且不请求看板及资本流水", async (grant, label, other, direction, category) => {
       const session = sessions.useSession;
+      vi.mocked(cashflowsApi.withdrawalLimits).mockResolvedValue({ available: "900.00", unwithdrawn_profit: "420.75", max_amount: "420.75" });
       const can = (key: string) => key === grant;
       const access = vi.spyOn(sessions, "useSession").mockImplementation(() => ({ ...session(), can }));
       onTestFinished(() => access.mockRestore());
@@ -74,6 +75,13 @@ describe("资金流水详情操作", () => {
       const submit = await screen.findByRole("button", { name: "登记入账" });
       const modal = screen.getByRole("dialog");
       await pickSelect(modal, 0, /经营主池/);
+      if (grant === "studio.withdraw") {
+        expect(await within(modal).findByText("¥900.00")).toBeVisible();
+        expect(within(modal).getAllByText("¥420.75")).toHaveLength(2);
+        for (const label of ["账户可用余额", "累计未提取利润", "本次最大可提金额"]) {
+          expect(within(modal).getByText(label)).toBeVisible();
+        }
+      } else expect(cashflowsApi.withdrawalLimits).not.toHaveBeenCalled();
       await ui.type(modal.querySelector("#amount")!, "300.00");
       await ui.click(submit);
       await waitFor(() => expect(cashflowsApi.create).toHaveBeenCalledWith(
@@ -197,13 +205,21 @@ describe("资金流水详情操作", () => {
   it.each(["PC", "H5"])("%s 投资明细可编辑原流水且账户同名时显示编号", async device => {
     if (device === "H5") mockMobileLayout();
     const changed = vi.fn();
+    vi.mocked(cashflowsApi.withdrawalLimits).mockImplementation(async poolId => ({
+      available: poolId === 1 ? "88.25" : "800.00", unwithdrawn_profit: "550.00", max_amount: poolId === 1 ? "88.25" : "550.00",
+    }));
     vi.mocked(poolsApi.list).mockResolvedValue(pools.map(pool => ({ ...pool, name: "同名账户" })));
     vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([capital]));
     renderLight(<CashflowRecordModal {...base} close={vi.fn()} onCapitalChanged={changed} />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "编辑利润提取" }));
     const modal = await screen.findByRole("dialog", { name: "编辑利润提取" });
     await within(modal).findByText("同名账户（POOL-A）");
+    expect(await within(modal).findAllByText("¥88.25")).toHaveLength(2);
     await pickSelect(modal, 0, /同名账户（POOL-B）/);
+    expect(await within(modal).findByText("¥800.00")).toBeVisible();
+    expect(within(modal).getAllByText("¥550.00")).toHaveLength(2);
+    expect(within(modal).queryByText("¥88.25")).toBeNull();
+    expect(cashflowsApi.withdrawalLimits).toHaveBeenLastCalledWith(2, 1, expect.anything());
     await ui.click(await within(modal).findByRole("button", { name: "保存修改" }));
     await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
     expect(cashflowsApi.update).toHaveBeenCalledWith(1, expect.objectContaining({

@@ -358,3 +358,67 @@
 .studio-chart-line { display: grid; grid-template-columns: auto minmax(24px,1fr) auto; align-items: center; gap: var(--space-2); }
 .studio-chart-track { width: 100%; height: 9px; fill: var(--color-primary); }
 .studio-chart-line:last-child .studio-chart-track { fill: #30a896; }
+
+.studio-ledger-modal .withdrawal-summary {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
+  color: var(--color-text-secondary);
+}
+.studio-ledger-modal .withdrawal-summary dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+.studio-ledger-modal .withdrawal-summary dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+.studio-ledger-modal .withdrawal-summary dd { margin: 0; color: var(--color-text-primary); }
+.studio-ledger-modal .withdrawal-summary dl > div:last-child {
+  font-weight: 600;
+  color: var(--color-primary);
+}
+.studio-ledger-modal .withdrawal-summary dl > div:last-child .ui-money { color: var(--color-primary); }
+@media (min-width: 641px) {
+  .studio-ledger-modal .withdrawal-summary dl > div {
+    flex-direction: column;
+    align-items: center;
+  }
+  .studio-ledger-modal .withdrawal-summary dl > div + div {
+    border-inline-start: 1px solid var(--color-border);
+  }
+}
+
+/* 使用与资金账户相同的表单标签及必填标记，上传控件仅显示图片和说明入口。 */
+.studio-ledger-modal .form-label-proof {
+  grid-column: 1 / -1;
+  --studio-proof-size: 78px;
+  & .ant-form-item-label {
+    align-self: start;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: var(--studio-proof-size);
+  }
+  & .fund-proof {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    padding: 0;
+    border: 0;
+  }
+  & .fund-proof-heading { grid-area: 1 / 2; }
+  & .fund-proof-heading strong { display: none; }
+  & .fund-proof-upload .ant-upload-list {
+    grid-template-columns: repeat(auto-fill, min(100%, var(--studio-proof-size)));
+    margin: 0;
+  }
+  & .ant-upload-select { grid-area: 1 / 1; }
+  & .fund-proof > :is(.fund-proof-result, [role="alert"]) { grid-column: 1 / -1; }
+}

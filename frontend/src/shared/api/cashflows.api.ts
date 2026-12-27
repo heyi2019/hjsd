@@ -2,7 +2,13 @@ import { api } from "./client";
 import { postWithConfirmation } from "./idempotency";
 import type { Cashflow } from "./types/finance";
 
+export type WithdrawalLimits = { available: string; unwithdrawn_profit: string; max_amount: string };
+
 export const cashflowsApi = {
+  withdrawalLimits: (poolId: number, cashflowId?: number, signal?: AbortSignal) =>
+    api.get<WithdrawalLimits>("/cashflows/withdrawal-limits", {
+      params: { pool_id: poolId, cashflow_id: cashflowId }, signal,
+    }).then(r => r.data),
   create: (data: Record<string, unknown>, key: string) => postWithConfirmation<Cashflow>("/cashflows", data, key),
   update: (id: number, data: Record<string, unknown>) => api.put<Cashflow>(`/cashflows/${id}`, data).then(r => r.data),
   remove: (id: number, data: { expected_revision: string; expected: Pick<Cashflow, "pool_id" | "occurred_on" | "direction" | "amount"> }) =>

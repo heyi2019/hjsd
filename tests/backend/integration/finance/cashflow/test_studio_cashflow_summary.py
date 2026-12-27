@@ -693,7 +693,7 @@ def test_withdrawal_rejects_capital_only_and_counts_losses_across_pools(seeded_d
     assert monthly_pnl_report(seeded_db)["total"]["operating_profit"] == Decimal("130")
 
 
-def test_withdrawal_edit_excludes_original_only_and_rechecks_destination(seeded_db):
+def test_withdrawal_edit_excludes_original_only_and_rechecks_destination(seeded_db, seeded_client, headers):
     from app.core.errors import Validation
     from app.core.security import CurrentUser, ROLE_SUPER_ADMIN
     from app.finance.cashflow.writes.studio import update_cashflow
@@ -707,6 +707,15 @@ def test_withdrawal_edit_excludes_original_only_and_rechecks_destination(seeded_
                     category="投资款", amount="200", ledger_type="STUDIO", actor=user.username, user=user)
     fields = dict(occurred_on=TODAY, direction="OUT", category="利润提取", actor=user.username, user=user)
     flow = create_cashflow(seeded_db, pool_id=first.id, ledger_type="STUDIO", amount="80", **fields)
+    def preview(pool):
+        result = seeded_client.get("/api/cashflows/withdrawal-limits", headers=headers,
+                                   params={"pool_id": pool.id, "cashflow_id": flow.id})
+        assert result.status_code == 200, result.text
+        return {key: Decimal(value) for key, value in result.json().items()}
+
+    assert preview(first) == {"available": 300, "unwithdrawn_profit": 100, "max_amount": 100}
+    assert preview(other) == {"available": 0, "unwithdrawn_profit": 100, "max_amount": 0}
+
     def change(pool, value):
         update_cashflow(seeded_db, flow.id, pool_id=pool.id, amount=value, expected_revision=studio_revision(flow), **fields)
     change(first, "100")
@@ -728,12 +737,18 @@ def test_withdrawal_api_checks_workshop_profit_despite_limited_pool_access(seede
     other = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE", Pool.id != primary.id))
     root = CurrentUser.build(id=1, username="admin", roles=[ROLE_SUPER_ADMIN])
     _prior_profit(seeded_db, "100")
-    create_cashflow(seeded_db, pool_id=primary.id, occurred_on=TODAY, direction="OUT", category="利润提取",
+    original = create_cashflow(seeded_db, pool_id=primary.id, occurred_on=TODAY, direction="OUT", category="利润提取",
                     ledger_type="STUDIO", amount="60", actor=root.username, user=root)
     create_cashflow(seeded_db, pool_id=other.id, occurred_on=TODAY, direction="IN", category="投资款",
                     ledger_type="STUDIO", amount="500", actor=root.username, user=root)
     user = CurrentUser(id=1, username="operator", permissions=frozenset({"studio.withdraw"}), pool_ids=frozenset({other.id}))
     app.dependency_overrides[get_current_user] = lambda: user
+    path = "/api/cashflows/withdrawal-limits"
+    result = seeded_client.get(path, params={"pool_id": other.id})
+    assert result.status_code == 200, result.text
+    assert {k: Decimal(v) for k, v in result.json().items()} == {"available": 500, "unwithdrawn_profit": 40, "max_amount": 40}
+    assert seeded_client.get(path, params={"pool_id": primary.id}).status_code == 404
+    assert seeded_client.get(path, params={"pool_id": other.id, "cashflow_id": original.id}).status_code == 403
     body = {"pool_id": other.id, "occurred_on": TODAY.isoformat(), "ledger_type": "STUDIO",
             "direction": "OUT", "category": "利润提取"}
     key = {"Idempotency-Key": uuid4().hex}
@@ -745,6 +760,7 @@ def test_withdrawal_api_checks_workshop_profit_despite_limited_pool_access(seede
         accepted = seeded_client.post("/api/cashflows", headers=key, json={**body, "amount": "40"})
         assert accepted.status_code == 201, accepted.text
     assert pool_balance(seeded_db, other.id)["available"] == Decimal("460")
+    assert Decimal(seeded_client.get(path, params={"pool_id": other.id}).json()["max_amount"]) == 0
 
 
 def test_withdrawal_edit_does_not_add_back_amount_covered_by_calibration(seeded_db):
@@ -861,6 +877,8 @@ def test_investment_permissions_are_independent(seeded_db, seeded_client, app, g
     app.dependency_overrides[get_current_user] = lambda: user
     report = seeded_client.get("/api/reports/investment")
     assert report.status_code == (200 if grant == "investment.read" else 403)
+    preview = seeded_client.get("/api/cashflows/withdrawal-limits", params={"pool_id": pool.id})
+    assert preview.status_code == (200 if grant == "studio.withdraw" else 403)
     for category, direction, permission in [("投资款", "IN", "studio.invest"), ("利润提取", "OUT", "studio.withdraw"),
                                             ("OTHER", "IN", "studio.create")]:
         body = {"pool_id": pool.id, "occurred_on": TODAY.isoformat(), "direction": direction,

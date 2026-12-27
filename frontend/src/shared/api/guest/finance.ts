@@ -46,7 +46,7 @@ export function finance({ entries, registerBuyer }: ReturnType<typeof createLedg
     const balance = 100000000n + incoming - outgoing + adjustment;
     return { incoming, outgoing, occupied, held, deposit, balance, adjustment };
   }
-  function checkWithdrawal(value: bigint) {
+  function withdrawalLimits() {
     const { balance } = totals();
     let remaining = entries.reduce((sum, entry) => entry.soldOn && entry.soldOn <= today && !entry.pending
       ? sum + income(entry) - entry.buy : sum, 0n);
@@ -57,6 +57,11 @@ export function finance({ entries, registerBuyer }: ReturnType<typeof createLedg
         remaining -= amount(row.amount);
       }
     }
+    const limit = balance < remaining ? balance : remaining;
+    return { balance, remaining, maximum: limit > 0n ? limit : 0n };
+  }
+  function checkWithdrawal(value: bigint) {
+    const { balance, remaining } = withdrawalLimits();
     if (value > balance) throw new Error("提取金额超过所选账户可用余额");
     if (value > remaining) throw new Error("提取金额超过累计未提取利润");
   }
@@ -210,7 +215,7 @@ export function finance({ entries, registerBuyer }: ReturnType<typeof createLedg
     movements.push(movement("OFFICE", -30000n, today, "STUDIO", 4));
 
   }
-  return { today, heldToday, contracts, checks, deposits, movements, totals, write, updateRebate };
+  return { today, heldToday, contracts, checks, deposits, movements, totals, withdrawalLimits, write, updateRebate };
 }
 
 export const depositTotals = (rows: Deposit[]) => ({

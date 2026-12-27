@@ -218,6 +218,10 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
   }
   const operatingMovements = () => book.movements.filter(m => m.source_type === "MANUAL"
     && !(m.direction === "IN" && m.category === "投资款") && !(m.direction === "OUT" && m.category === "利润提取"));
+  if (path === "cashflows/withdrawal-limits") {
+    const { balance, remaining, maximum } = book.withdrawalLimits();
+    return { available: money(balance), unwithdrawn_profit: money(remaining), max_amount: money(maximum) };
+  }
   if (path === "cashflows/studio-comparison") {
     const current = currentReportPeriod(), previous = previousReportPeriod();
     const grouped = new Map<string, { category: string; direction: string; current: bigint; previous: bigint }>();

@@ -14,6 +14,7 @@ type EvidenceProps = {
   name: string;
   title: string;
   inlineProof?: boolean;
+  useFormLabel?: boolean;
   compactUpload?: boolean;
   required?: boolean;
   h5Submit?: ReactNode;
@@ -25,11 +26,11 @@ export function EvidenceImagesField(props: EvidenceProps) {
 }
 
 /** 资金凭证保留原有不限张数的规则，识别结果只供指定金额字段使用。 */
-export function FundEvidenceField({ title, amountField }: { title: string; amountField: string }) {
-  return <EvidenceField name="proof_images" title={title} inlineProof amountField={amountField} />;
+export function FundEvidenceField({ title, amountField, useFormLabel }: { title: string; amountField: string; useFormLabel?: boolean }) {
+  return <EvidenceField name="proof_images" title={title} inlineProof amountField={amountField} useFormLabel={useFormLabel} />;
 }
 
-function EvidenceField({ name, title, inlineProof, compactUpload, required = false, h5Submit, amountField, maxCount }:
+function EvidenceField({ name, title, inlineProof, useFormLabel, compactUpload, required = false, h5Submit, amountField, maxCount }:
   EvidenceProps & { amountField?: string; maxCount?: number }) {
   const status = useRef("");
   const config = useFieldConfig();
@@ -42,7 +43,8 @@ function EvidenceField({ name, title, inlineProof, compactUpload, required = fal
   const field = (
     <CfgItem name={name} label={title}
       alwaysActive={required} alwaysRequired={required}
-      className={compactUpload ? "account-secondary-images fund-proof-field account-evidence-field"
+      className={useFormLabel ? "business-registration-section__field--full form-label-proof"
+        : compactUpload ? "account-secondary-images fund-proof-field account-evidence-field"
         : "account-secondary-images business-registration-section__field--full fund-proof-field"}
       rules={[
         { validator: async () => { if (status.current) throw new Error(status.current); } },

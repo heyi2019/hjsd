@@ -215,7 +215,10 @@ it("游客注资不增加可提利润，余额或累计利润不足时不写入�
   await post("IN", "INCOME", "100");
   await post("OUT", "OFFICE", "10.50");
   await expect(post("OUT", "利润提取", "2000000")).rejects.toThrow("账户可用余额");
+  const limits = async () => (await api.get("/cashflows/withdrawal-limits", { params: { pool_id: 1 } })).data;
+  expect(await limits()).toEqual({ available: "1000469.50", unwithdrawn_profit: "89.50", max_amount: "89.50" });
   await post("OUT", "利润提取", "89.50");
+  expect((await limits()).max_amount).toBe("0.00");
   await expect(post("OUT", "利润提取", "0.01")).rejects.toThrow("累计未提取利润");
   expect((await api.get("/reports/investment")).data.total.withdrawal).toBe("89.50");
 });

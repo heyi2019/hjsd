@@ -8,6 +8,7 @@ import { artworkWrite, requestKey, uploadImage, type UploadPurpose } from "@/sha
 import { captureApiSession, normalizeError } from "@/shared/api/client";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
+import { useScreenshotDrag } from "./useScreenshotDrag";
 import { ScreenshotOrder } from "./ScreenshotOrder";
 import { stitchScreenshots } from "./stitchScreenshots";
 
@@ -15,7 +16,8 @@ type Pick = { file: File; key: string; purpose: UploadPurpose; id?: number; erro
 type Props = { describe?: boolean; learning?: boolean; disabled?: boolean; supplement?: { id: number; revision: number; keep: number[] }; onSaved: (id: number) => void };
 
 /** 每个选图独立持有预览地址，移除、提交清空或退出时随之释放。 */
-function UploadPreview({ file }: { file: File }) {
+function UploadPreview({ file, onMove }: { file: File; onMove?: (target: number) => void }) {
+  const drag = useScreenshotDrag(onMove);
   const [url, setUrl] = useState("");
   useEffect(() => {
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) return;
@@ -23,8 +25,8 @@ function UploadPreview({ file }: { file: File }) {
     setUrl(src);
     return () => URL.revokeObjectURL(src);
   }, [file]);
-  return url ? <a href={url} target="_blank" rel="noreferrer">
-    <img src={url} alt={file.name} loading="lazy" decoding="async" />
+  return url ? <a {...drag} draggable={onMove ? false : undefined} href={url} target="_blank" rel="noreferrer">
+    <img draggable={onMove ? false : undefined} src={url} alt={file.name} loading="lazy" decoding="async" />
   </a> : null;
 }
 
@@ -40,14 +42,26 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
 
   const stitch = useAsyncAction();
   const busy = action.pending || stitch.pending;
+  const canStitch = !describe && !learning && !supplement;
+  const [result, setResult] = useState<Blob>();
+  const [previous, setPrevious] = useState<{ items: Pick[]; result?: Blob }>();
   const [download, setDownload] = useState("");
-  useEffect(() => () => {
-    if (download) URL.revokeObjectURL(download);
-  }, [download]);
+  useEffect(() => {
+    if (!result) return;
+    const url = URL.createObjectURL(result);
+    setDownload(url);
+    return () => URL.revokeObjectURL(url);
+  }, [result]);
 
-  function resetStitch() {
-    setDownload("");
+  function editImages(next: Pick[], preview?: Blob, undo = false) {
+    if (action.isPending() || stitch.isPending()) return;
+    if (canStitch) setPrevious(undo ? undefined : { items, result });
+    draft.current = "";
     stitch.clearError();
+    action.clearError();
+    setItems(next);
+    setResult(preview);
+    setDownload("");
   }
 
   function joinImages() {
@@ -56,7 +70,8 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
       const token = session.start();
       const blob = await stitchScreenshots(items.map(item => item.file), () => session.isCurrent(token));
       if (!blob || !session.isCurrent(token)) return;
-      setDownload(URL.createObjectURL(blob));
+      setPrevious({ items, result });
+      setResult(blob);
     });
   }
 
@@ -70,9 +85,7 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
           const selected = Array.from(event.target.files ?? []);
           event.target.value = "";
           const picks = selected.map(file => ({ file, key: requestKey(), purpose }));
-          resetStitch();
-          draft.current = "";
-          setItems(current => [...current, ...picks]);
+          if (picks.length) editImages([...items, ...picks]);
         }} />
     </label>;
   }
@@ -81,6 +94,7 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
     if (stitch.isPending()) return;
     void action.run(async () => {
       const token = session.start();
+      setPrevious(undefined);
       const auth = captureApiSession();
       const current = () => session.isCurrent(token) && auth();
       const batch = items.filter(x => !x.saved).map(item => ({ ...item }));
@@ -118,6 +132,8 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
             : await artworkWrite(describe ? "descriptions" : "jobs", { asset_ids: ids, instructions: note }, key);
         if (!current()) return;
         setItems([]);
+        setResult(undefined);
+        setDownload("");
         onSaved(id);
       } finally {
         if (current()) setProgress("");
@@ -125,16 +141,13 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
     });
   }
 
-  const canStitch = !describe && !learning && !supplement;
   const sortable = canStitch && items.length > 1;
   function move(from: number, to: number) {
     if (action.isPending() || stitch.isPending() || to < 0 || to >= items.length || from === to) return;
     const next = [...items];
     const [item] = next.splice(from, 1);
     next.splice(to, 0, item);
-    draft.current = "";
-    resetStitch();
-    setItems(next);
+    editImages(next);
   }
 
   const waiting = items.filter(x => !x.saved);
@@ -147,9 +160,15 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
     {(!paired || !items.length) && choose(learning ? "REFERENCE" : "ACCOUNT", learning ? "＋ 选择学习样图" : "＋ 选择账号截图")}
     {paired && !!items.length && choose("PAIRED", "＋ 添加对应原图")}
     {canStitch && <>
-      <PermissionButton permission="artwork.use" aria-label="拼图" onClick={joinImages} loading={stitch.pending}
-        disabled={action.pending || items.length < 2} title="至少选择两张图片，按顺序在本机拼成长图">拼图</PermissionButton>
-      {sortable && <small>拖动序号或点击左右箭头调整顺序</small>}
+      <div className="art-stitch-tools">
+        <PermissionButton permission="artwork.use" aria-label="拼图" onClick={joinImages} loading={stitch.pending}
+          disabled={action.pending || items.length < 2} title="至少选择两张图片，按顺序在本机拼成长图">拼图</PermissionButton>
+        <PermissionButton permission="artwork.use" disabled={busy || !previous}
+          onClick={() => previous && editImages(previous.items, previous.result, true)}>撤销上一步</PermissionButton>
+        <PermissionButton permission="artwork.use" disabled={busy || !items.length}
+          onClick={() => editImages([])}>清空图片</PermissionButton>
+      </div>
+      {sortable && <small>拖动图片或序号调整顺序，也可以点击左右箭头</small>}
       {stitch.error && <Alert type="error" message={stitch.error.message} />}
       {download && <section key={download} className="art-stitch-preview" aria-label="拼图预览">
         <div className="art-stitch-actions">
@@ -163,12 +182,9 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
     </>}
     <div className="art-picks">{items.map((item, i) => <div key={item.key} data-art-order={sortable ? i : undefined}>
       {sortable && <ScreenshotOrder index={i} count={items.length} disabled={busy} onMove={to => move(i, to)} />}
-      <UploadPreview file={item.file} />
+      <UploadPreview file={item.file} onMove={sortable && !busy ? to => move(i, to) : undefined} />
       <small>{item.saved ? "已保存" : item.error ?? (item.id ? "已上传" : paired && !i ? "参考成品" : item.file.name)}</small>
-      {(!paired || i || items.length === 1) ? <PermissionButton permission="artwork.use" size="small" disabled={busy} onClick={() => {
-        resetStitch();
-        setItems(items.filter(x => x !== item));
-      }}>{item.saved ? "收起" : "移除"}</PermissionButton> : null}
+      {(!paired || i || items.length === 1) ? <PermissionButton permission="artwork.use" size="small" disabled={busy} onClick={() => editImages(items.filter(x => x !== item))}>{item.saved ? "收起" : "移除"}</PermissionButton> : null}
     </div>)}</div>
     </div>
     <div className="ui-stack">

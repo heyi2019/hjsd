@@ -238,3 +238,8 @@
 .art-stitch-actions > .ant-btn { margin-inline-start: auto; }
 .art-stitch-scroll { max-height: 50vh; overflow: auto; border-radius: var(--space-2); }
 .art-stitch-scroll .ant-image { display: block; }
+
+.art-stitch-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.art-stitch-tools > .ant-btn { flex: 1 0 auto; padding-inline: var(--space-2); }
+.art-picks a[draggable="false"] { touch-action: none; user-select: none; cursor: grab; }
+.art-picks a[draggable="false"]:active { cursor: grabbing; opacity: .65; }

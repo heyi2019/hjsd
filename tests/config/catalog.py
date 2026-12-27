@@ -344,6 +344,7 @@ FRONTEND_FILE_TO_FUNC: dict[str, str] = {
     "SharedProducts.test.tsx":             "A03",
     "WeiboPublisherPage.test.tsx":         "A03",
     "AccountDescription.test.tsx":          "A01",
+    "ArtworkUpload.test.tsx":               "A01",
     "QuickAccess.test.tsx":                 "A01",
     "AiTrainingPanel.test.tsx":             "A01",
     "AiSettingsPanel.test.tsx":             "A01",

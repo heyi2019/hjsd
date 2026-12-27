@@ -248,6 +248,8 @@
   box-shadow: var(--shadow-soft);
 }
 .art-stitch-preview {
+  --preview-height: 76px;
+  min-height: calc(var(--preview-height) + 2 * var(--space-2));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -256,7 +258,7 @@
   border-radius: var(--space-2);
   background: var(--brand-soft);
 }
-.art-stitch-preview .ant-image img { width: 64px; height: 76px; object-fit: contain; }
+.art-stitch-preview .ant-image img { width: 64px; height: var(--preview-height); object-fit: contain; }
 .art-stitch-preview small { display: block; }
 .art-stitch-preview > .ant-btn { margin-inline-start: auto; }
 .art-stitch-tools { display: grid; grid-template-columns: repeat(4, auto); gap: var(--space-1); }

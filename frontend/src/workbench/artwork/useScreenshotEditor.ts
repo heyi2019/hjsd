@@ -5,15 +5,16 @@ import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { stitchScreenshots } from "./stitchScreenshots";
 
 export type ArtworkPick = { file: File; key: string; purpose: UploadPurpose; id?: number; error?: string; saved?: boolean };
-type Frame = { items: ArtworkPick[]; preview: boolean };
+type Frame = { items: ArtworkPick[]; autoPreview: boolean };
 const MAX_UNDO = 20;
 
 export function useScreenshotEditor(enabled: boolean, locked: () => boolean, onEdit: () => void) {
-  const [frames, setFrames] = useState<Frame[]>([{ items: [], preview: false }]);
+  const [frames, setFrames] = useState<Frame[]>([{ items: [], autoPreview: false }]);
   const [uploads, setUploads] = useState(new Map<string, Pick<ArtworkPick, "id" | "error">>());
   const [index, setIndex] = useState(0);
   const frame = frames[index];
-  const { items, preview } = frame;
+  const { items, autoPreview } = frame;
+  const preview = autoPreview && items.length > 1;
   // 历史只保留文件引用与顺序，长图只缓存最近一次的结果。
   const [cache, setCache] = useState<{ items: ArtworkPick[]; blob: Blob }>();
   const [error, setError] = useState("");
@@ -38,12 +39,12 @@ export function useScreenshotEditor(enabled: boolean, locked: () => boolean, onE
     };
   }, [frame, items, preview, result, session]);
 
-  function edit(next: ArtworkPick[], show = preview && next.length > 1) {
+  function edit(next: ArtworkPick[], show = autoPreview && next.length > 0) {
     if (locked()) return;
     if (next !== items) onEdit();
     setError("");
     const past = enabled ? frames.slice(Math.max(0, index + 1 - MAX_UNDO), index + 1) : [];
-    setFrames([...past, { items: next, preview: enabled && show }]);
+    setFrames([...past, { items: next, autoPreview: enabled && show }]);
     setIndex(past.length);
     if (!items.length) setCache(undefined);
   }
@@ -66,7 +67,7 @@ export function useScreenshotEditor(enabled: boolean, locked: () => boolean, onE
   // 上传状态按图片键保存，撤销排序时仍复用已上传的资源，失败也不丢失本地成品。
   function updateUploads(next: ArtworkPick[]) {
     if (!enabled) {
-      setFrames([{ items: next, preview: false }]);
+      setFrames([{ items: next, autoPreview: false }]);
       setIndex(0);
       return;
     }
@@ -78,7 +79,7 @@ export function useScreenshotEditor(enabled: boolean, locked: () => boolean, onE
 
   function reset() {
     setUploads(new Map());
-    setFrames([{ items: [], preview: false }]);
+    setFrames([{ items: [], autoPreview: false }]);
     setIndex(0);
     setCache(undefined);
     setError("");

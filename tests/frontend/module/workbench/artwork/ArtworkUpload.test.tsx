@@ -133,3 +133,35 @@ it("浏览器缺少位图解码时使用图片元素，损坏图片报错并释�
   await expect(join([new File([], "a.png"), new File([], "bad.png")], () => true)).rejects.toThrow("bad.png");
   expect(revoke.mock.calls).toEqual([["a.png"], ["bad.png"]]);
 });
+
+it("缺失文件类型或标为通用二进制的截图仍按图片扩展名显示缩略图", () => {
+  setup();
+  const files = [
+    new File(["a"], "a.PNG"),
+    new File(["b"], "b.jpeg", { type: "application/octet-stream" }),
+    new File(["c"], "c.webp", { type: "text/html" }),
+  ];
+  fireEvent.change(screen.getByLabelText("＋ 选择账号截图"), { target: { files } });
+  expect(screen.getByAltText("a.PNG")).toBeInTheDocument();
+  expect(screen.getByAltText("b.jpeg")).toBeInTheDocument();
+  expect(screen.queryByAltText("c.webp")).toBeNull();
+});
+
+it("拼图替换到只剩一张时保留自动预览，补图恢复生成，清空换组后仍需手动拼图", async () => {
+  const { choose, click } = setup();
+  choose("a.png", "b.png");
+  click("拼图");
+  await screen.findByAltText("拼接后的长图");
+  fireEvent.click(screen.getAllByRole("button", { name: "移除" })[0]);
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.queryByText("下载长图")).toBeNull();
+  choose("c.png");
+  expect(screen.getByRole("status")).toHaveTextContent("正在生成拼图");
+  expect(screen.queryByText("下载长图")).toBeNull();
+  await screen.findByAltText("拼接后的长图");
+  expect(vi.mocked(stitchScreenshots).mock.calls.at(-1)?.[0].map(file => file.name)).toEqual(["b.png", "c.png"]);
+  click("清空图片");
+  choose("d.png", "e.png");
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.getByRole("button", { name: "拼图" })).toBeEnabled();
+});

@@ -5,13 +5,23 @@ import { ScreenshotOrder } from "./ScreenshotOrder";
 import { useScreenshotDrag } from "./useScreenshotDrag";
 import type { useScreenshotEditor } from "./useScreenshotEditor";
 
+function thumbnailSource(file: File) {
+  if (["image/png", "image/jpeg", "image/webp"].includes(file.type)) return file;
+  if (file.type && file.type !== "application/octet-stream") return;
+  const extension = /\.(png|jpe?g|webp)$/i.exec(file.name)?.[1].toLowerCase();
+  if (!extension) return;
+  // 只给本地缩略图补齐类型，上传仍使用原文件。
+  return file.slice(0, file.size, "image/" + (extension === "jpg" ? "jpeg" : extension));
+}
+
 /** 每个选图独立持有预览地址，移除、提交清空或退出时随之释放。 */
 function UploadPreview({ file, onMove }: { file: File; onMove?: (target: number) => void }) {
   const drag = useScreenshotDrag(onMove);
   const [url, setUrl] = useState("");
   useEffect(() => {
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) return;
-    const src = URL.createObjectURL(file);
+    const source = thumbnailSource(file);
+    if (!source) return;
+    const src = URL.createObjectURL(source);
     setUrl(src);
     return () => URL.revokeObjectURL(src);
   }, [file]);
@@ -49,7 +59,7 @@ export function ScreenshotEditor({ editor, busy, paired }: Props) {
         <PermissionButton permission="artwork.use" disabled={busy || !items.length} onClick={() => edit([])}>清空图片</PermissionButton>
       </div>
       {sortable && <small>拖动图片、序号或点击箭头排序。拼图后调整顺序会自动更新预览。</small>}
-      {pending && <small role="status">正在生成拼图…</small>}
+      {pending && <div className="art-stitch-preview" role="status"><small>正在生成拼图…</small></div>}
       {error && <Alert type="error" message={error} />}
       {result && <StitchPreview result={result} />}
     </>}

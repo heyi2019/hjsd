@@ -10,6 +10,8 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import select
 
+from integration.shared.query_counts import count_selects
+
 from app.domain.enums import AuditAction
 from app.domain.foundation import AuditLog
 from app.settings.lists.scopes import LIST_SCOPES, get_scope
@@ -75,8 +77,10 @@ def test_finder_training_page_size(seeded_client, headers):
     assert seeded_client.delete(url, headers=headers).json()["view"] is None
 
 
-def test_list_scopes_match_registry(seeded_client, headers):
-    response = seeded_client.get("/api/list-columns", headers=headers)
+def test_list_scopes_match_registry(seeded_client, headers, seeded_db):
+    with count_selects(seeded_db) as queries:
+        response = seeded_client.get("/api/list-columns", headers=headers)
+    assert sum(n for (sql, _), n in queries.items() if "from list_column_configs" in sql.lower()) == 1
     assert response.status_code == 200, response.text
     payload = response.json()
     assert {item["code"] for item in payload} == {scope.code for scope in LIST_SCOPES}

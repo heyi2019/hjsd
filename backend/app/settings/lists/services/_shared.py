@@ -38,9 +38,9 @@ def _custom_rows_for_scope(session: Session, scope: str) -> dict[str, ListCustom
     return {row.column_key: row for row in rows}
 
 
-def _all_custom_rows(session: Session) -> dict[str, dict[str, ListCustomColumn]]:
-    grouped: dict[str, dict[str, ListCustomColumn]] = {}
-    for row in session.scalars(select(ListCustomColumn)).all():
+def _group_columns[T: (ListColumnConfig, ListCustomColumn)](rows: Iterable[T]) -> dict[str, dict[str, T]]:
+    grouped: dict[str, dict[str, T]] = {}
+    for row in rows:
         grouped.setdefault(row.scope, {})[row.column_key] = row
     return grouped
 

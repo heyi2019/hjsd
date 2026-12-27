@@ -11,14 +11,14 @@ from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
 from app.core.errors import NotFound, Validation
 from app.domain.enums import AuditAction
-from app.domain.lists import ListColumnConfig, ListViewPreference
+from app.domain.lists import ListColumnConfig, ListCustomColumn, ListViewPreference
 from app.settings.lists.scopes import LIST_SCOPES, get_scope
 from app.settings.lists.services._shared import (
     _AUDIT_ENTITY_TYPE,
-    _all_custom_rows,
     _config_snapshot,
     _current_field_option_labels,
     _custom_rows_for_scope,
+    _group_columns,
     _merge,
     _rows_for_scope,
 )
@@ -26,11 +26,15 @@ from app.settings.lists.services._shared import (
 
 def list_configs(session: Session) -> list[dict[str, Any]]:
     """列出全部列表作用域及其列配置（设置页与各列表页共用）。"""
-    grouped = _all_custom_rows(session)
+    grouped = _group_columns(session.scalars(select(ListCustomColumn)))
+    configs = _group_columns(session.scalars(
+        select(ListColumnConfig).where(ListColumnConfig.scope.in_([scope.code for scope in LIST_SCOPES]))
+        .execution_options(populate_existing=True)
+    ))
     current_labels = _current_field_option_labels(session, (item for rows in grouped.values() for item in rows.values()))
     views = {row.scope: row.settings for row in session.scalars(select(ListViewPreference))}
     return [
-        {**_merge(scope, _rows_for_scope(session, scope.code), grouped.get(scope.code, {}), current_labels),
+        {**_merge(scope, configs.get(scope.code, {}), grouped.get(scope.code, {}), current_labels),
          "view": views.get(scope.code)}
         for scope in LIST_SCOPES
     ]

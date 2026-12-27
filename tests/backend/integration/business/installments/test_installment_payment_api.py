@@ -552,3 +552,54 @@ def test_misaligned_payment_period_blocks_collection_and_recovery(seeded_db, see
     assert (first.received_amount, second.received_amount, item.paid_amount, item.bad_debt_amount) == (0, 50, 50, 0)
     assert (set(db.scalars(select(Cashflow.id))), set(db.scalars(select(Order.id)))) == before
     assert not db.scalar(select(InstallmentDisposition.id).where(InstallmentDisposition.installment_id == item.id))
+
+
+@pytest.mark.parametrize("action,field", [
+    ("payments", "period_no"), ("payments", "operator_user_ids"), ("settle-early", "operator_user_ids"),
+])
+def test_installment_receipt_rejects_coerced_numbers(seeded_db, seeded_client, headers, action, field):
+    """收款及提前结清拒绝错误期次或操作人，修正后重复提交只记一笔账。"""
+    item = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100")
+    seeded_db.commit()
+    url = f"/api/installments/{item.id}/{action}"
+    auth = {**headers, "Idempotency-Key": uuid4().hex}
+    body = {"pool_id": 2, "paid_on": TODAY.isoformat(), "operator_user_ids": [1]}
+    if action == "payments":
+        body.update(amount="100", period_no=1)
+    flows = select(Cashflow).where(Cashflow.source_type == "INSTALLMENT", Cashflow.source_id == item.inst_no)
+    for invalid in (True, False, "1", 1.0, 2147483648):
+        value = [invalid] if field == "operator_user_ids" else invalid
+        rejected = seeded_client.post(url, headers=auth, json={**body, field: value})
+        assert rejected.status_code == 422, rejected.text
+    seeded_db.refresh(item)
+    assert item.paid_amount == 0 and item.status == "PENDING"
+    assert seeded_db.scalar(flows) is None
+    for _ in range(2):
+        saved = seeded_client.post(url, headers=auth, json=body)
+        assert saved.status_code == 200, saved.text
+    flow, = seeded_db.scalars(flows).all()
+    assert flow.amount == 100 and flow.pool_id == 2 and flow.operator_user_ids == [1]
+
+
+def test_recovery_settlement_requires_boolean_confirmation(seeded_db, seeded_client, headers):
+    """追偿收齐后仍须明确确认结清，不因数字或文字结清，不重复生成流水。"""
+    from app.business.installments.dispositions.default import mark_default
+
+    today = date.today()
+    item = _contract(seeded_db, _order(seeded_db).id, down_payment="0", periods=1, per_period="100",
+                     first_due_on=today - timedelta(days=8))
+    mark_default(seeded_db, item.id, actor="pytest", reason="逾期")
+    inst_pay(seeded_db, item.id, amount="100", paid_on=today, actor="pytest", pool_id=2)
+    seeded_db.commit()
+    before = item.status
+    url = f"/api/installments/{item.id}/settle-early"
+    auth = {**headers, "Idempotency-Key": uuid4().hex}
+    for invalid in ("yes", "true", 1):
+        result = seeded_client.post(url, headers=auth, json={"paid_on": today.isoformat(), "confirm_recovery": invalid})
+        assert result.status_code == 422, result.text
+    seeded_db.refresh(item)
+    assert item.status == before
+    for _ in range(2):
+        saved = seeded_client.post(url, headers=auth, json={"paid_on": today.isoformat(), "confirm_recovery": True})
+        assert saved.status_code == 200 and saved.json()["status"] == "SETTLED"
+    assert seeded_db.scalars(select(Cashflow.amount).where(Cashflow.source_id == item.inst_no)).all() == [100]

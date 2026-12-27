@@ -27,21 +27,21 @@ class PaymentIn(InstallmentProofIn):
     expected_revision: str | None = Field(default=None, max_length=64)
     amount: Decimal
     paid_on: date
-    period_no: int | None = None
+    period_no: int | None = Field(default=None, ge=0, le=2147483647, strict=True)
     pool_id: DatabaseId
     note: str | None = None
     form_extra: dict[str, Any] | None = None
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    operator_user_ids: list[DatabaseId] | None = Field(default=None, min_length=1, max_length=30)
 
 
 class EarlySettlementIn(InstallmentProofIn):
     expected_revision: str | None = Field(default=None, max_length=64)
     paid_on: date
     pool_id: DatabaseId | None = None
-    confirm_recovery: bool = False
+    confirm_recovery: bool = Field(default=False, strict=True)
     note: str | None = None
     form_extra: dict[str, Any] | None = None
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    operator_user_ids: list[DatabaseId] | None = Field(default=None, min_length=1, max_length=30)
 
 
     @model_validator(mode="after")

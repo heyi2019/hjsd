@@ -1,6 +1,6 @@
 import { Descriptions, Typography } from "antd";
 import { createContext, useContext, useRef, type ReactNode } from "react";
-import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
+import { H5DictionaryChapter } from "@h5/settings/business_dictionary/H5BusinessDictionary";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { BusinessDictionaryId } from "./businessDictionaryData";
 
@@ -259,14 +259,14 @@ export function BusinessDictionaryView({ text }: { text: Record<string, string> 
   const chapters = ["基础信息", ...sections.map(section => section.label)];
   return (
     <DictionaryTextContext.Provider value={text}>
-      <Typography.Paragraph type="secondary"><DictionaryText id="intro" /></Typography.Paragraph>
+      {!mobile && <Typography.Paragraph type="secondary"><DictionaryText id="intro" /></Typography.Paragraph>}
       {mobile ? <div className="business-dictionary__descriptions--vertical">
-        <H5Disclosure summary={chapters[0]}>
+        <H5DictionaryChapter label={chapters[0]}>
           <Descriptions bordered size="small" column={1} layout="vertical" items={basics} />
-        </H5Disclosure>
-        {sections.map(section => <H5Disclosure key={section.key} summary={section.label}>
+        </H5DictionaryChapter>
+        {sections.map(section => <H5DictionaryChapter key={section.key} label={section.label}>
           <div className="business-dictionary__chapter">{section.children}</div>
-        </H5Disclosure>)}
+        </H5DictionaryChapter>)}
       </div> : <div className="dictionary-layout">
         <nav aria-label="业务字典目录">{chapters.map((chapter, index) =>
           <button type="button" key={chapter} onClick={() => {

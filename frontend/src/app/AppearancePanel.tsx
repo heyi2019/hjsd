@@ -3,6 +3,8 @@
  * 单一系数驱动全站玻璃，实时预览，无需刷新。
  */
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5AppearanceGlass } from "@h5/settings/config_center/preferences/H5AppearanceGlass";
+import { H5GlassIcon, H5ThemeIcon, H5ThemePreview } from "@h5/settings/config_center/preferences/H5AppearancePreview";
 import { Card, Radio, Slider, Typography } from "antd";
 import {
   GLASS_DEFAULT,
@@ -20,22 +22,24 @@ export function AppearancePanel() {
   const { mode, setMode } = useTheme();
 
   return (
-    <div className="ui-stack">
+    <div className={mobile ? "ui-stack h5-appearance" : "ui-stack"}>
       <h2 className="ui-card-heading">外观</h2>
-      <Card className="glass settings-record-card" title={<h3 className="ui-card-heading">界面主题</h3>}>
+      <Card className="glass settings-record-card" title={<h3 className="ui-card-heading">{mobile && <H5ThemeIcon />}界面主题</h3>}>
         <div className="theme-options-frame" role="radiogroup" aria-label="界面主题">
           <Radio.Group className="theme-options" value={mode} onChange={(event) => setMode(event.target.value)}>
             {themeOptions.map(({ value, label }) => (
               <Radio key={value} value={value}>
-                <span aria-hidden className={`theme-preview theme-preview--${value}`} />{label}
+                {mobile
+                  ? <><H5ThemePreview mode={value} /><span className="h5-theme-label">{label}</span></>
+                  : <><span aria-hidden className={`theme-preview theme-preview--${value}`} />{label}</>}
               </Radio>
             ))}
           </Radio.Group>
         </div>
       </Card>
-      <Card className="glass settings-record-card" title={<h3 className="ui-card-heading">玻璃材质透明度</h3>}>
+      <Card className="glass settings-record-card" title={<h3 className="ui-card-heading">{mobile && <H5GlassIcon />}玻璃材质透明度</h3>}>
         <div className="ui-stack">
-          <Slider
+          {mobile ? <H5AppearanceGlass /> : <Slider
             min={GLASS_MIN}
             max={GLASS_MAX}
             step={GLASS_STEP}
@@ -43,7 +47,7 @@ export function AppearancePanel() {
             onChange={setAlpha}
             ariaLabelForHandle="玻璃材质透明度"
             marks={{ [GLASS_MIN]: "清透", [GLASS_DEFAULT]: "默认", [GLASS_MAX]: "厚实" }}
-          />
+          />}
           {!mobile && <div className="glass-sample"><div className="glass">透明度预览 · {Math.round(alpha * 100)}%</div></div>}
           {reduced ? (
             <Typography.Text type="warning">

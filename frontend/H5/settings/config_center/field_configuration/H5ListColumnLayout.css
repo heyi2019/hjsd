@@ -1,16 +1,120 @@
-.h5-settings .list-columns-panel {
-  & .master-data-records .h5-record > .h5-record__summary:first-child {
+/* 勾选列与记录共用整行中线。展开详情或查看字段键时允许自然增高。 */
+.h5-settings .list-columns-panel .list-columns__detail {
+  & .ui-datatable--records {
+    margin: 0;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    & .ant-table-wrapper {
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+  }
+  & .ant-table-content > table col.ant-table-selection-col { width: 41px !important; }
+  & .ant-table-thead > tr > th.ant-table-cell {
+    height: 40px;
+    padding: 0 !important;
+    border: 0;
+    font: var(--h5-title-font);
+    background: linear-gradient(90deg, var(--brand-50), var(--h5-accent-soft));
+    color: var(--color-text-primary);
+    text-align: start;
+    &::before { display: none; }
+  }
+  & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
+    padding: 0 !important;
+    &:not(.ant-table-selection-column) {
+      padding: var(--space-4) var(--space-1-half) var(--space-4) 0 !important;
+    }
+    border: 0;
+    vertical-align: middle;
+  }
+  & .ant-table-tbody > tr.ant-table-row + tr > td.ant-table-cell::after {
+    position: absolute;
+    inset: 0 var(--space-3) auto 0;
+    height: var(--border-w);
+    background: var(--settings-line);
+    content: "";
+    pointer-events: none;
+  }
+  & .ant-table-tbody > tr.ant-table-row + tr > td.ant-table-selection-column::after {
+    inset-inline: var(--space-3) 0;
+  }
+  & .ant-table :is(th, td).ant-table-cell.ant-table-selection-column {
+    text-align: center;
+    vertical-align: middle;
+    & .ant-table-selection, & .ant-checkbox-wrapper {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    & .ant-checkbox-wrapper {
+      width: 100%;
+      min-height: var(--ui-control-height);
+    }
+  }
+  & .ant-checkbox-inner { width: 17px; height: 17px; }
+
+  /* 操作、排序和箭头与两行摘要共用一套网格，不依赖表格列序号。 */
+  & .h5-record.h5-record--secondary-actions {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding-inline-end: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(64px, .65fr) 28px;
+    grid-template-rows: repeat(2, minmax(var(--ui-control-height-sm), auto));
+    row-gap: var(--space-2);
+    column-gap: 0;
+    align-items: center;
+    & > .h5-record__summary:first-child, & > .h5-record__controls,
+    & > .h5-record__controls > .h5-record__fields,
+    & .h5-record__actions, & .h5-record__actions > dd, & .h5-record__actions .h5-column-actions {
+      display: contents;
+    }
+    & [data-field-key="label"] {
+      grid-area: 1 / 1;
+      padding-inline-end: var(--space-1);
+      & .ant-space { display: flex; flex-wrap: wrap; }
+      & dd { font: var(--h5-title-font); color: var(--color-text-primary); }
+    }
+    & [data-field-key="sort_order"] {
+      grid-area: 1 / 3 / 3 / 4;
+      justify-self: end;
+      margin-inline-end: var(--space-1);
+      align-items: center;
+      gap: var(--space-2);
+      & dt { color: var(--settings-muted); }
+      & dd {
+        color: var(--brand-ink);
+        background: var(--brand-50);
+        min-width: var(--sz-24);
+        line-height: var(--sz-24);
+        font-size: var(--fs-footnote);
+        font-weight: 600;
+        text-align: center;
+      }
+    }
+    & .h5-record__controls > .h5-record__toggle {
+      position: static;
+      grid-area: 1 / 4 / 3 / 5;
+      width: var(--ui-control-height);
+      justify-self: center;
+      justify-items: center;
+      padding: 0;
+      &::after { border-width: 0 1.5px 1.5px 0; }
+    }
+    & .h5-column-actions > button {
+      width: min(96px, calc(100% - var(--space-2)));
+      &.h5-column-up { grid-area: 1 / 2; }
+      &.h5-column-down { grid-area: 2 / 2; }
+      &.h5-column-visibility { grid-area: 2 / 1; }
+    }
     & [data-field-key="key"] {
-      grid-area: 2 / 1 / 3 / -1;
+      grid-column: 1 / -1;
+      min-width: 0;
       display: flex;
       align-items: center;
       gap: var(--space-1);
       & dt { position: static; width: auto; height: auto; clip-path: none; flex: none; }
     }
-    & [data-field-key="sort_order"] { grid-area: 1 / 2; }
   }
   & :is([data-field-key="label"], [data-field-key="sort_order"]) {
     -webkit-touch-callout: none;
@@ -18,5 +122,4 @@
   }
   & .is-sorting .h5-record { opacity: .6; }
   & .is-sort-target .h5-record { outline: 2px solid var(--color-primary-text); }
-  & > .list-columns__toolbar > * { scroll-margin-top: calc(var(--ui-control-height) + var(--space-3) + env(safe-area-inset-top)); }
 }

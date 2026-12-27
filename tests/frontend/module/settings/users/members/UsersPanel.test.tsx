@@ -46,6 +46,23 @@ beforeEach(() => {
 });
 
 describe("UsersPanel：用户管理动作", () => {
+  it("手机人员卡片显示姓氏、实际角色和用户名，详情与编辑仍可用", async () => {
+    const base = window.matchMedia("");
+    vi.mocked(window.matchMedia).mockImplementation(query => ({ ...base, media: query, matches: query.includes("max-width: 640px") }));
+    vi.mocked(client.api).get.mockImplementation(async (url) => ({ data: url === "/users"
+      ? [{ ...user, display_name: "张三", role: "CUSTOM_OPERATOR", phone: "13900002222" }]
+      : url === "/roles" ? [{ code: "CUSTOM_OPERATOR", name: "高级经办", permissions: [], system: false, is_active: true }] : [] }) as never);
+    renderLight(<UsersPanel />, { user: "admin" });
+    const card = within((await screen.findByText("张三")).closest("tr")!);
+    expect(card.getByText("张")).toHaveAttribute("aria-hidden", "true");
+    expect(card.getByText("高级经办")).toBeVisible();
+    expect(card.getByText("operator01")).toBeVisible();
+    expect(card.queryByText("13900002222")).toBeNull();
+    await ui.click(card.getByRole("button", { name: "更多字段" }));
+    expect(card.getByText("13900002222")).toBeVisible();
+    await ui.click(card.getByRole("button", { name: "编辑" }));
+    expect(within(await screen.findByRole("dialog")).getByLabelText("姓名")).toHaveValue("张三");
+  });
   it("角色管理列表中的系统角色即使旧词典缺项也可分配", async () => {
     const optionSpy = vi.spyOn(optionSets, "useOptionSet").mockImplementation((code) => code === "USER_ROLE" ? [{ value: "ADMIN", label: "系统管理员" }] : null);
     vi.mocked(client.api).get.mockImplementation(async (url) => ({ data: url === "/users" ? [user] : url === "/roles" ? [

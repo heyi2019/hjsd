@@ -3,6 +3,8 @@ import { focusFirstModalField } from "@/shared/ui/modals/focusFirstModalField";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { BookOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5BusinessDictionary } from "@h5/settings/business_dictionary/H5BusinessDictionary";
+import { H5SettingsIcon } from "@h5/settings/shared/H5SettingsIcon";
 import { Alert, Button, Card, Input, Tabs, Typography } from "antd";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { api, normalizeError } from "../../shared/api/client";
@@ -75,17 +77,29 @@ export function BusinessDictionaryPanel() {
     setOpen(false);
   });
 
+  const edit = <PermissionButton permission="dictionary.update" disabled={!documentState} onClick={openEditor}
+    icon={mobile ? <H5SettingsIcon name="pencil" /> : undefined}>编辑</PermissionButton>;
+  const content = <>
+    {loadError && <Alert type="error" showIcon message={`业务字典加载失败：${loadError}`} action={<Button size="small" onClick={() => setLoadVersion((value) => value + 1)}>重试</Button>} />}
+    {documentState ? <BusinessDictionaryView text={currentText} /> : !loadError ? <div role="status">正在加载业务字典…</div> : null}
+  </>;
   return (
-    <Card className="glass business-dictionary settings-record-card" title={<h2 className="ui-card-heading">业务分类口径</h2>}
-      extra={<PermissionButton permission="dictionary.update" disabled={!documentState} onClick={openEditor}>编辑</PermissionButton>}>
-      {loadError && <Alert type="error" showIcon message={`业务字典加载失败：${loadError}`} action={<Button size="small" onClick={() => setLoadVersion((value) => value + 1)}>重试</Button>} />}
-      {documentState ? <BusinessDictionaryView text={currentText} /> : !loadError ? <div role="status">正在加载业务字典…</div> : null}
+    <>
+      {mobile ? (
+        <H5BusinessDictionary intro={documentState ? currentText.intro : undefined} custom={overrides.intro != null} edit={edit}>
+          {content}
+        </H5BusinessDictionary>
+      ) : (
+        <Card className="glass business-dictionary settings-record-card" title={<h2 className="ui-card-heading">业务分类口径</h2>} extra={edit}>
+          {content}
+        </Card>
+      )}
       <FeatureModal presentation="editor" dirty={open && Object.keys(currentText).some(key => currentText[key] !== draft[key])} rootClassName="settings-compact-dialog" wrapClassName={mobile ? undefined : "settings-overlay dictionary-editor"} title={<OverlayTitle icon={<BookOutlined />}>编辑业务字典说明</OverlayTitle>} open={open} onCancel={() => { if (!write.pending) setOpen(false); }} onOk={save} okText="保存" cancelText="取消" confirmLoading={write.pending} width={mobile ? 720 : 900} destroyOnHidden
         afterOpenChange={visible => { if (visible && !mobile) focusFirstModalField(editorRef.current); }}>
         {write.error && <Alert ref={saveErrorRef} type="error" showIcon message={write.error.message} action={<Button size="small" onClick={() => { setOpen(false); setDocumentState(null); setLoadVersion((value) => value + 1); }}>放弃修改并重新加载</Button>} />}
         <Typography.Paragraph type="secondary">修改说明文字，保存后所有用户可见。</Typography.Paragraph>
         <div ref={editorRef}><Tabs activeKey={editorTab} onChange={setEditorTab} items={EDITOR_GROUPS.map((group) => ({ key: group, label: group, children: <div className="business-dictionary__editor">{BUSINESS_DICTIONARY_ENTRIES.filter((entry) => editorGroup(entry) === group).map((entry) => <label key={entry.id} className="business-dictionary__editor-field"><span>{entry.label}</span><Input.TextArea value={draft[entry.id] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [entry.id]: event.target.value }))} disabled={write.pending} autoSize={{ minRows: 2, maxRows: 5 }} maxLength={2000} /></label>)}</div> }))} /></div>
       </FeatureModal>
-    </Card>
+    </>
   );
 }

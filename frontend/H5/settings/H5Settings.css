@@ -12,7 +12,9 @@
 @import "./ai_configuration/H5UsageDetails.css";
 @import "./config_center/business_rules/H5CompanyProfit.css";
 @import "./audit/H5AuditFilters.css";
+@import "./audit/H5AuditTimeline.css";
 @import "./shared/H5SettingsRecords.css";
+@import "./shared/H5SettingsCards.css";
 @import "./config_center/field_configuration/H5ListColumns.css";
 @import "./imports/H5ImportRecords.css";
 @import "./shared/H5RecordDetails.css";
@@ -24,3 +26,43 @@
 @import "./config_center/preferences/H5WorkbenchLayout.css";
 @import "./config_center/business_rules/H5Reminders.css";
 @import "./config_center/field_configuration/H5ListColumnLayout.css";
+
+.h5-settings-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+:root[data-h5-period] .app-shell:has(.h5-settings :is(
+  .h5-config-index, .business-dictionary, .h5-settings-cards, .h5-order-import,
+  .h5-audit-timeline, .h5-appearance, .list-columns-panel
+)) {
+  -webkit-font-smoothing: antialiased;
+  & .topbar:has(.topbar__page:not(:empty)) {
+    min-height: calc(env(safe-area-inset-top) + var(--sz-52));
+    padding-block: calc(env(safe-area-inset-top) + var(--space-2)) var(--space-2);
+    padding-inline: var(--space-px14);
+    & .h5-drilldown-page__back {
+      color: var(--color-primary-text);
+      font-size: var(--fs-subheadline);
+      margin-inline-end: calc(-1 * var(--space-1-half));
+    }
+  }
+  & .h5-settings {
+    --settings-muted: var(--color-text-secondary);
+    --settings-fill: var(--color-antd-bg-container);
+    --settings-line: var(--h5-line);
+  }
+  :root:not([data-theme="dark"]) & {
+    --color-text-primary: #18243a;
+    background: linear-gradient(color-mix(in srgb, var(--h5-sky) 60%, white) var(--sz-52), var(--h5-mist) 400px);
+    & .h5-settings {
+      --settings-muted: #52647d;
+      --settings-line: #e4ebf4;
+    }
+    & .topbar :is(.ui-page-header__title, .topbar__brand) { color: var(--h5-brand-ink); }
+  }
+}
+:root[data-h5-period][data-dark-surface="black"] .main .h5-settings {
+  --settings-fill: var(--tech-panel-light), var(--tech-panel);
+}

@@ -8,6 +8,8 @@ import { SETTINGS_ITEMS } from "@/settings/configCatalog";
 import { PANEL_REGISTRY, settingsPanelPreload } from "@/settings/panels/panelRegistry";
 import { filterConfigGroups, useConfigGroups } from "@/settings/config_center/useConfigGroups";
 import { H5Menu, H5NavLink } from "@h5/shared/ui/H5Menu";
+import { H5SettingsIcon } from "../shared/H5SettingsIcon";
+import { H5SettingsIllustration } from "../shared/H5SettingsIllustration";
 import "@/settings/config_center/ConfigCenterPanel.css";
 import "./H5ConfigCenterPanel.css";
 
@@ -64,14 +66,22 @@ export function H5ConfigCenterPanel() {
   }
   if (!slug) {
     return (
-      <H5DrilldownPage title="配置中心" parent="/settings" parentLabel="设置">
-        <SearchField aria-label="搜索配置" placeholder="搜索配置名称或用途" value={query} onChange={event => setQuery(event.target.value)} />
+      <H5DrilldownPage className="ui-stack h5-config-index" title="配置中心" parent="/settings" parentLabel="设置">
+        <SearchField aria-label="搜索配置" prefix={<H5SettingsIcon name="search" size={17} />}
+          placeholder="搜索配置名称或用途" value={query} onChange={event => setQuery(event.target.value)} />
         {!matches.length && <span role="status">未找到匹配的配置</span>}
         <H5Menu label="配置分组">
           {query.trim() ? matches.flatMap(group => group.items.map(item => (
             <H5NavLink key={item.key} code={item.key} preload={settingsPanelPreload(item.key)} to={`${configPath}/${group.code.toLowerCase()}/${item.key}`}>{item.navLabel ?? item.label}</H5NavLink>
           ))) : groups.map((group) => (
-            <H5NavLink key={group.code} code={group.code} to={`${configPath}/${group.code.toLowerCase()}`}>{group.label}</H5NavLink>
+            <H5NavLink key={group.code} code={group.code} to={`${configPath}/${group.code.toLowerCase()}`}
+              arrow={<H5SettingsIcon name="right" className="h5-menu-arrow" />}
+              icon={<span className="h5-config-icon" data-group={group.code}><H5SettingsIllustration code={group.code} /></span>}>
+              <span>{group.label}</span>
+              <span aria-hidden="true" className="h5-config-hint">
+                {group.items.slice(0, 3).map(item => item.navLabel ?? item.label).join("、")}
+              </span>
+            </H5NavLink>
           ))}
         </H5Menu>
       </H5DrilldownPage>

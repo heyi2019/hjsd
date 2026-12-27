@@ -9,6 +9,7 @@ import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { useAuditNavigation } from "./useAuditNavigation";
 import { useAuditQuery } from "./useAuditQuery";
 import { useAuditColumns } from "./useAuditColumns";
+import { H5AuditDay } from "@h5/settings/audit/H5AuditTimeline";
 import dayjs from "dayjs";
 import "./AuditPanel.css";
 
@@ -20,7 +21,7 @@ export function AuditPanel() {
 function AuditPanelContent() {
   const { resume, mobile, recoveryLink } = useAuditNavigation();
   const query = useAuditQuery(resume);
-  const { columns, summaryKey } = useAuditColumns(query, recoveryLink);
+  const { columns, summaryKey, day } = useAuditColumns(query, recoveryLink, mobile);
   const {
     rows, page, setPage, pageSize, setPageSize, total, loading, configItem, setConfigItem, entityType,
     setEntityType, entityId, setEntityId, setEntityKeyword, entityIds, setEntityIds, entityIdsLoading,
@@ -36,11 +37,12 @@ function AuditPanelContent() {
     onChange={(value) => { setFromDate(value?.[0].format("YYYY-MM-DD") ?? ""); setToDate(value?.[1].format("YYYY-MM-DD") ?? ""); }}
   />;
   return (
-    <section className="ui-stack">
+    <section className={mobile ? "ui-stack h5-audit-timeline" : "ui-stack"}>
       <ErrorBanner error={error} onRetry={invalidDateRange ? undefined : () => void load()} retrying={loading} />
       <ErrorBanner error={actorOptionsError} onRetry={() => setActorOptionsAttempt((value) => value + 1)} />
       <ErrorBanner error={entityIdsError} onRetry={() => setEntityIdsAttempt((value) => value + 1)} />
-      <ListPanelCard desktopLayout="summary" title={display.get("audit_title") || "审计记录"} className="audit-panel" filterLayout="flex" filterClassName="audit-filter-bar" primaryControl={!mobile && dateFilter}
+      <ListPanelCard desktopLayout="summary" title={display.get("audit_title") || "审计记录"} className="audit-panel" filterLayout="flex" filterClassName="audit-filter-bar"
+        h5ToolbarAboveTitle primaryControl={mobile ? day && <H5AuditDay date={day} /> : dateFilter}
         activeFilterCount={[configItem, entityType, entityId, action, actor, fromDate, toDate].filter(Boolean).length}
         filters={<>
           <Select

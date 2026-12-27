@@ -9,8 +9,9 @@ import { formatDateTimeMinute } from "../../shared/lib/format";
 import { configItemLabel } from "../configCatalog";
 import type { AuditNavigation } from "./useAuditNavigation";
 import type { AuditQuery } from "./useAuditQuery";
+import { H5AuditIcon, H5AuditTime, sharedAuditDay } from "@h5/settings/audit/H5AuditTimeline";
 
-export function useAuditColumns(query: AuditQuery, recoveryLink: AuditNavigation["recoveryLink"]) {
+export function useAuditColumns(query: AuditQuery, recoveryLink: AuditNavigation["recoveryLink"], mobile: boolean) {
   const {
     page, pageSize, configItem, entityType, entityId, action, actor, fromDate, toDate, objectNames,
     display, entityTypeLabel
@@ -20,12 +21,17 @@ export function useAuditColumns(query: AuditQuery, recoveryLink: AuditNavigation
   const { arrange: arrangeColumns, isVisible } = useListViewColumns("AUDIT_LOG");
   // 未展示时间时，用仍可见的对象区分同一操作人的连续记录。
   const summaryKey = isVisible("occurred_at") ? "occurred_at" : isVisible("entity_id") ? "entity_id" : "entity_type";
+  const day = mobile && !query.error && summaryKey === "occurred_at" ? sharedAuditDay(query.rows) : undefined;
   const columns: ColumnsType<AuditLogRow> = [
     { title: "时间", dataIndex: "occurred_at",
-      shouldCellUpdate: (row, previous) => row.occurred_at !== previous.occurred_at, width: 120, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
+      shouldCellUpdate: mobile ? undefined : (row, previous) => row.occurred_at !== previous.occurred_at,
+      width: 120, render: (v: string | null | undefined) => mobile ? <H5AuditTime value={v} day={day} /> : formatDateTimeMinute(v) },
     { title: "操作人", key: "actor", dataIndex: "actor_display_name", width: 84, render: (name) => auditActorName(operatorDisplayName(name)) },
     { title: "配置项", key: "config_item", width: 120, render: (_v, row) => auditConfigName(configItemLabel(row.entity_type, row.entity_id, row.before, row.after)) },
-    { title: "动作", dataIndex: "action", width: 180, className: "audit-nowrap", ellipsis: true, render: (_value, row) => <span className="audit-action" data-action={row.action}>{withCode("audit_action_code", auditActionLabel(row), row.action)}</span> },
+    { title: "动作", dataIndex: "action", width: 180, className: "audit-nowrap", ellipsis: true,
+      render: (_value, row) => <span className="audit-action" data-action={row.action}>
+        {mobile && <H5AuditIcon action={row.action} />}{withCode("audit_action_code", auditActionLabel(row), row.action)}
+      </span> },
     { title: "对象类型", dataIndex: "entity_type", width: 180, className: "audit-nowrap", ellipsis: true, render: (v: string | null | undefined) => v ? withCode("audit_entity_code", entityTypeLabel(v), v) : "-" },
     { title: "对象编号", dataIndex: "entity_id", width: 180,
       render: (_, row) => {
@@ -75,5 +81,5 @@ export function useAuditColumns(query: AuditQuery, recoveryLink: AuditNavigation
       render: (_v, row) => recoveryLink(row, { page, pageSize, configItem, entityType, entityId, action, actor, fromDate, toDate }),
     },
   ];
-  return { columns: arrangeColumns(columns), summaryKey };
+  return { columns: arrangeColumns(columns), summaryKey, day };
 }

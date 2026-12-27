@@ -3,6 +3,7 @@ import { ListPagination } from "@/shared/ui/lists/ListPagination";
 import { useMemo, useState } from "react";
 import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5SettingsIcon } from "@h5/settings/shared/H5SettingsIcon";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import type { ColumnsType } from "antd/es/table";
 import { formatDateTimeMinute } from "@/shared/lib/format";
@@ -88,17 +89,18 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
     }
     return (sheet: string, row: number) => sheets.get(sheet)?.get(row) ?? [];
   }, [preview?.detail_errors]);
-  const templateControls = <div className="ui-stack">
-        <Space wrap>
-          <span>导入范围：</span>
+  const mobileSetup = mobile && !templateOnly;
+  const templateControls = <div className="ui-stack order-import-options">
+        <Space wrap className="order-import-scope">
+          <span>{mobileSetup ? "导入范围" : "导入范围："}</span>
           <Radio.Group value={mode} disabled={executing || existing === "inventory"} onChange={(event) => changeMode(event.target.value)}>
             <Radio value="ledger">订单关键信息</Radio>
             <Radio value="details">带详情导入</Radio>
           </Radio.Group>
         </Space>
         {mode === "details" && <Checkbox.Group options={SECTION_OPTIONS} value={sections} disabled={executing} onChange={(values) => changeSections(values as ImportSection[])} />}
-        <Space wrap>
-          <span>已有订单：</span>
+        <Space wrap className="order-import-existing">
+          <span>{mobileSetup ? "已有订单" : "已有订单："}</span>
           <Radio.Group value={existing} disabled={executing} onChange={(event) => changeExisting(event.target.value)}>
             <Radio value="skip">跳过已有订单</Radio>
             <Radio value="update">更新已有订单</Radio>
@@ -109,10 +111,17 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
           disabled={executing || revertingId !== null} />
   </div>;
   if (templateOnly) return <ListCard className="order-import-panel settings-record-card" title={mobile ? undefined : "导入模板"}>{templateControls}</ListCard>;
+  const historyContent = <>
+    <ErrorBanner error={historyError ? { message: historyError } : null} onRetry={historyUnavailable ? () => void refreshHistory() : undefined} retrying={historyLoading} />
+    <DataTable<ImportHistory> loadFailed={historyUnavailable} className="settings-summary-records" h5Summary={["file_name", "imported_at", "status"]}
+      size="small" rowKey={(row) => String(row.id)} rows={history} loading={historyLoading}
+      controlledPaging page={historyPage} pageSize={historyPageSize} total={historyTotal} onPageChange={changeHistoryPage}
+      emptyText={historyUnavailable ? "导入记录不可用，请重新加载" : "暂无导入记录"} scroll={mobile ? { x: 820 } : undefined} columns={arrange(columns)} />
+  </>;
   const currentStep = !file ? 0 : blocked && !result ? 1 : 2;
   const instructions = <div>回收价仅回收可填，提号价仅提号可填，代挂利润仅代挂可填，其他业务类型对应列必须留空。已售订单填写售卖时间、售卖操作人；回收和提号须填售出金额，代挂售出金额选填、代挂利润必填（可为 0）。收入、支出用于登记订单台账的资金收支，不重复填写主表买卖收支和返点；买号返点、卖号返点单独填写。四项金额空白或 0 不入账，使用主表资金账户。有金额时须填写对应的收入时间、支出时间、买号返点时间或卖号返点时间，支持 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss，仅填日期时按当天 00:00 入账并预览；无金额时对应时间留空。收入操作人、支出操作人、买号返点操作人、卖号返点操作人可分别下拉选择姓名，留空沿用入库操作人。{mode === "details" && "主表按基础信息、入库、出库、资金收支、返点分组；新版从第 3 行填写，明细表的主表行号按实际 Excel 行号填写。"}</div>;
-  return (
-    <ListCard className="order-import-panel settings-record-card" headingLevel={2} title={<><HelpHint label="订单导入" text="订单导入">支持 CSV 和 XLSX；主表含库存列时会创建并关联库存，状态按售出信息自动判断。已有订单可选择补库存，预检通过后再导入。代挂订单填写代挂利润；回收、提号利润根据订单收入和支出自动计算，不填写代挂利润。订单号和库存编号在预检时自动生成。</HelpHint></>}>
+  return <>
+    <ListCard className={mobile ? "order-import-panel settings-record-card h5-order-import" : "order-import-panel settings-record-card"} headingLevel={2} title={<><HelpHint label="订单导入" text="订单导入">支持 CSV 和 XLSX；主表含库存列时会创建并关联库存，状态按售出信息自动判断。已有订单可选择补库存，预检通过后再导入。代挂订单填写代挂利润；回收、提号利润根据订单收入和支出自动计算，不填写代挂利润。订单号和库存编号在预检时自动生成。</HelpHint></>}>
       <div className="ui-stack">
         {mobile ? <>
           <ol className="order-import-steps" aria-label="导入进度">
@@ -122,30 +131,36 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
                 <span aria-hidden>{index < currentStep || result ? "✓" : index + 1}</span>{label}
               </li>)}
           </ol>
-          <H5Disclosure summary="文件填写说明" className="order-import-guide">{instructions}</H5Disclosure>
+          <H5Disclosure summary={<><H5SettingsIcon name="note" size={17} />文件填写说明</>} className="order-import-guide">{instructions}</H5Disclosure>
         </> : instructions}
         <div className="import-layout">
         <div className="ui-stack import-setup">
         {templateControls}
-        <div className="ui-stack">
-          <span>主表资金账户（生成收支时必选）</span>
-          <Select aria-label="主表资金账户" placeholder="请选择资金账户" allowClear
+        <div className="ui-stack order-import-account">
+          <span>{mobile ? <>主表资金账户<span>（生成收支时必选）</span></> : "主表资金账户（生成收支时必选）"}</span>
+          <Select prefix={mobile ? <H5SettingsIcon name="wallet" size={19} /> : undefined}
+            aria-label="主表资金账户" placeholder="请选择资金账户" allowClear
             disabled={executing || pools.loading} loading={pools.loading} value={poolId} onChange={changePool}
             options={pools.items.filter(pool => pool.status === "ACTIVE").map(pool => ({ value: pool.id, label: pool.name }))} />
           {Boolean(pools.error) && <Typography.Link onClick={() => void pools.reload().catch(() => undefined)}>账户加载失败，重新加载</Typography.Link>}
         </div>
         <Space wrap className="order-import-actions">
-          <PermissionButton permission="order.import" onClick={download} loading={downloading} disabled={executing}>下载导入模板</PermissionButton>
+          <PermissionButton permission="order.import" icon={mobile && <H5SettingsIcon name="download" size={16} />}
+            onClick={download} loading={downloading} disabled={executing}>下载导入模板</PermissionButton>
           <label>
             <span className="order-import-file ui-file-picker">
-              <span className="order-import-file__button" aria-hidden="true">选择文件</span>
+              <span className="order-import-file__button" aria-hidden="true">
+                {mobile && <H5SettingsIcon name="upload" size={16} />}选择文件
+              </span>
               {!mobile && <span className="order-import-file__name" aria-hidden="true">{file?.name ?? "尚未选择"}</span>}
               <input aria-label="选择订单文件" type="file" accept=".csv,.xlsx" disabled={executing} onChange={(event) => changeFile(event.target.files?.[0] ?? null)} />
             </span>
           </label>
           {mobile && file && <span className="order-import-file__name">{file.name}</span>}
-          <PermissionButton permission="order.import" onClick={check} loading={previewing} disabled={!file || pools.loading || executing || revertingId !== null}>预检文件</PermissionButton>
-          <PermissionButton permission="order.import" type="primary" onClick={execute} loading={executing} disabled={blocked || previewing || revertingId !== null}>确认导入</PermissionButton>
+          <PermissionButton permission="order.import" icon={mobile && <H5SettingsIcon name="inspect" size={16} />}
+            onClick={check} loading={previewing} disabled={!file || pools.loading || executing || revertingId !== null}>预检文件</PermissionButton>
+          <PermissionButton permission="order.import" type="primary" icon={mobile && <H5SettingsIcon name="check" size={16} />}
+            onClick={execute} loading={executing} disabled={blocked || previewing || revertingId !== null}>确认导入</PermissionButton>
         </Space>
         {error && <Alert type="error" showIcon message={error} />}
         </div>
@@ -210,13 +225,15 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
         </>}
         </div></div>
         {result && <Alert type="success" showIcon message={`导入完成：新建 ${result.created}，更新 ${result.updated}，跳过 ${result.skipped}`} description={<span>库存新增 {result.inventories_created}；操作新增 {result.events_created}、匹配 {result.events_matched}；资金新增 {result.cashflows_created}、匹配 {result.cashflows_matched}；返点新增 {result.rebates_created}、更新 {result.rebates_updated}。{result.cashflows_renumbered.length > 0 && <> 流水编号对应：{result.cashflows_renumbered.map((item) => `${item.source} → ${item.current}`).join("、")}。</>}</span>} />}
-        <Typography.Title level={3} className="ui-section-heading">导入记录</Typography.Title>
-        <ErrorBanner error={historyError ? { message: historyError } : null} onRetry={historyUnavailable ? () => void refreshHistory() : undefined} retrying={historyLoading} />
-        <DataTable<ImportHistory> loadFailed={historyUnavailable} className="settings-summary-records" h5Summary={["file_name", "imported_at", "status"]}
-          size="small" rowKey={(row) => String(row.id)} rows={history} loading={historyLoading}
-          controlledPaging page={historyPage} pageSize={historyPageSize} total={historyTotal} onPageChange={changeHistoryPage}
-          emptyText={historyUnavailable ? "导入记录不可用，请重新加载" : "暂无导入记录"} scroll={mobile ? { x: 820 } : undefined} columns={arrange(columns)} />
+        {!mobile && <>
+          <Typography.Title level={3} className="ui-section-heading">导入记录</Typography.Title>
+          {historyContent}
+        </>}
       </div>
     </ListCard>
-  );
+    {mobile && <ListCard className="order-import-panel settings-record-card h5-order-history" headingLevel={3}
+      title="导入记录" role="region" aria-label="导入记录">
+      {historyContent}
+    </ListCard>}
+  </>;
 }

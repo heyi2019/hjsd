@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 120" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="aqua" x1="0" y1="0" x2=".83" y2="1"><stop stop-color="#77E7C8"/><stop offset="1" stop-color="#26C4C0"/></linearGradient>
+    <linearGradient id="cover" x1="0" y1="0" x2=".3" y2="1">
+      <stop stop-color="#BADFFF"/><stop offset=".65" stop-color="#6DB4FF"/><stop offset="1" stop-color="#2886FF"/>
+    </linearGradient>
+    <linearGradient id="left" x1=".18" y1=".12" x2=".78" y2="1">
+      <stop stop-color="#FCFEFF"/><stop offset=".62" stop-color="#EAF5FF"/><stop offset="1" stop-color="#C1E0FF"/>
+    </linearGradient>
+    <linearGradient id="right" x1=".1" y1=".4" x2="1" y2=".7">
+      <stop stop-color="#C7E6FF"/><stop offset=".49" stop-color="#F2FAFF"/><stop offset="1" stop-color="#E2F0FF"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" x2="1" y1=".1" y2=".5">
+      <stop stop-color="#CCE7FF"/><stop offset=".46" stop-color="#95CAFF"/><stop offset=".63" stop-color="#B6D9FF"/><stop offset="1" stop-color="#97C9FF"/>
+    </linearGradient>
+    <radialGradient id="shade"><stop stop-color="#3789F7" stop-opacity=".35"/><stop offset="1" stop-color="#419AFF" stop-opacity="0"/></radialGradient>
+  </defs>
+  <ellipse cx="94" cy="104" rx="90" ry="13" fill="url(#shade)"/>
+  <path d="M5 97 31 34Q76 25 100 46q43-21 83-13 6 1 4 7l-15 60q-1 5-7 4-36-6-73 4c-3 5-14 5-17 1Q54 101 9 104q-7 0-4-7Z" fill="#2988FC"/>
+  <path d="m5 95 26-63q43-9 70 13 43-20 81-15 6 0 4 6l-16 60q-2 5-7 4-35-5-72 5-9 4-16 1-24-9-66-6-6 0-4-5Z" fill="url(#cover)"/>
+  <path d="M13 85 34 28Q77 19 103 39q32-19 76-16l-15 66q-1 5-6 4-39-6-74 10-26-14-68-10-5 0-3-8Z" fill="#72B5FF"/>
+  <path d="m14 81 21-56Q75 13 104 36q31-19 73-16l-16 67q-1 4-6 3-36-6-71 13-28-16-67-11-6 1-3-11Z" fill="url(#edge)"/>
+  <path d="M13 83 35 22q42-14 69 13l-20 68Q56 77 15 84Z" fill="url(#left)"/>
+  <path d="M104 35q31-26 67-18l-16 64q-40-9-71 22Z" fill="url(#right)"/>
+  <path d="M43 32q27-3 44 10M37 46q24-4 44 7M31 60q25-5 42 5M115 39q18-11 39-9M109 53q17-11 40-10M103 67q18-11 41-8" stroke="#B4D9FF" stroke-width="4.6" opacity=".48"/>
+  <path d="m127 53 11-40q1-4 5-4h15l-12 44-8-7Z" fill="#75B8DF" opacity=".2"/>
+  <path d="M140 16q1-5 5-5h9q4 0 5 5Z" fill="#1EA697"/>
+  <path d="m126 49 10-36q1-4 5-4h14q-3 0-4 4l-9 36-6-6Z" fill="url(#aqua)"/>
+</svg>

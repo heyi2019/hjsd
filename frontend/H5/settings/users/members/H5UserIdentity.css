@@ -1,0 +1,69 @@
+:root[data-h5-period] .h5-settings .h5-settings-cards .settings-summary-records {
+  --settings-summary-height: 114.5px;
+}
+
+:root[data-h5-period] .h5-settings .h5-settings-cards .settings-summary-records .h5-record > .h5-record__summary {
+  --role-ink: var(--brand-soft-ink);
+  --role-fill: var(--brand-50);
+  position: relative;
+  align-items: center;
+  min-height: var(--settings-avatar-size);
+  padding: 0 0 0 calc(var(--settings-avatar-size) + var(--space-2-half));
+  gap: var(--space-1) var(--space-2);
+
+  &:has(.h5-user-role[data-icon="person"]) {
+    --role-ink: var(--color-success);
+    --role-fill: color-mix(in srgb, var(--chart-3) 16%, var(--color-antd-bg-container));
+  }
+  &:has(.h5-user-role[data-icon="money"]) {
+    --role-ink: var(--warning-ink);
+    --role-fill: color-mix(in srgb, var(--chart-amber) 15%, var(--color-antd-bg-container));
+  }
+  &:has(.h5-user-role[data-icon="review"]) {
+    --role-ink: color-mix(in oklch, var(--brand-ink) 67%, var(--color-error));
+    --role-fill: color-mix(in srgb, var(--role-ink) 11%, var(--color-antd-bg-container));
+  }
+  & .h5-user-avatar, & .h5-user-role {
+    color: var(--role-ink);
+    background: var(--role-fill);
+  }
+  & > [data-field-key="display_name"] {
+    flex-basis: auto;
+    max-width: 100%;
+    font: var(--h5-title-font);
+  }
+  & .h5-user-avatar {
+    position: absolute;
+    inset-inline-start: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: var(--settings-avatar-size);
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+  }
+  & [data-field-key="role"] dt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  & .h5-user-role {
+    display: flex;
+    align-items: center;
+    gap: var(--layout-icon-gap);
+    min-height: var(--ui-control-height-chip);
+    padding-inline: var(--space-1-half);
+    border-radius: var(--radius-xs);
+    font: var(--font-nav-secondary);
+    & svg { flex: none; }
+  }
+  & > [data-field-key="username"] {
+    flex-basis: 100%;
+    gap: var(--space-1-half);
+    & :is(dt, dd) { color: var(--settings-muted); font: var(--font-caption); }
+    & dt { flex: none; }
+  }
+}

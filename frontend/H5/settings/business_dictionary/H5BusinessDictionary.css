@@ -1,12 +1,118 @@
-/* 字典已有外卡和逐节标题，业务动作下的各组沿正文边线展开。 */
-.h5-settings .business-dictionary__descriptions--vertical {
-  & > details + details { border-top: var(--border-w) solid var(--h5-line); }
-  & > details > .h5-detail-trigger {
-    min-height: var(--sz-48);
-    color: var(--color-text-primary);
-    font: 600 var(--fs-subheadline)/1.5 var(--font-sans);
+.h5-settings .business-dictionary {
+  --dictionary-chevron: #627792;
+  & > .h5-dictionary-intro, & > .business-dictionary__descriptions--vertical {
+    min-width: 0;
+    padding-inline: var(--space-4);
+    border-radius: var(--radius-md);
+    box-shadow: var(--h5-panel-shadow), 0 0 0 .5px #21436f06;
   }
-  & > details[open] > .h5-detail-trigger { color: var(--color-primary-text); }
+  & > .business-dictionary__descriptions--vertical { background: var(--settings-fill); }
+}
+
+.h5-dictionary-intro {
+  --book-width: 105px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 122px;
+  padding-block: var(--space-2-half) var(--space-4);
+  background-image: linear-gradient(140deg, var(--color-antd-bg-container) 9%, #e8f4ff 77%, #d6edff);
+  & .h5-dictionary-wave {
+    position: absolute;
+    inset: auto 0 0;
+    width: 100%;
+    height: 30%;
+    max-height: var(--sz-48);
+    z-index: -2;
+    pointer-events: none;
+  }
+  &::before {
+    content: "";
+    position: absolute;
+    inset: auto var(--space-4) var(--space-2) auto;
+    width: var(--book-width);
+    height: 64px;
+    background: url("./DictionaryBook.svg") center / 100% 100% no-repeat;
+    z-index: -1;
+    pointer-events: none;
+  }
+  & p {
+    margin: var(--space-2) calc(var(--book-width) + var(--space-2)) 0 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: var(--font-caption);
+    line-height: 1.7;
+    color: #405c80;
+  }
+}
+
+.h5-dictionary-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--ui-control-height);
+  & h2 { margin: 0; font: var(--h5-title-font); color: var(--color-text-primary); }
+  & .ant-btn {
+    min-width: 72px;
+    padding-inline: var(--space-2);
+    gap: var(--layout-icon-gap);
+    font: var(--font-nav-secondary);
+    height: var(--ui-control-height);
+    border-radius: var(--radius-compact);
+    box-shadow: none;
+    &:enabled {
+      background: #dcecff;
+      border-color: transparent;
+      color: var(--brand-ink);
+      &:is(:active, :focus-visible) { border-color: currentColor; }
+    }
+  }
+}
+
+@media (max-width: 370px) {
+  .h5-dictionary-intro { --book-width: 94px; }
+}
+
+:root[data-theme="dark"] .h5-settings .business-dictionary {
+  --dictionary-chevron: var(--color-text-secondary);
+  & .h5-dictionary-intro {
+    background-image: linear-gradient(140deg, var(--color-antd-bg-container), var(--h5-accent-soft));
+    & p { color: var(--color-text-secondary); }
+    & .h5-dictionary-wave { opacity: .1; }
+    & .ant-btn:enabled { background: var(--h5-accent-soft); }
+  }
+  & .h5-detail-trigger > svg:first-child { background: var(--h5-accent-soft); }
+}
+
+.h5-settings .business-dictionary__descriptions--vertical {
+  & > details + details {
+    border-top: var(--border-w) solid var(--settings-line);
+    & > .h5-detail-trigger { min-height: calc(54px - var(--border-w)); }
+  }
+  & > details > .h5-detail-trigger {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    min-height: 54px;
+    padding: 0;
+    gap: var(--space-2);
+    color: var(--color-text-primary);
+    font: var(--h5-title-font);
+    &::after { content: none; }
+    & > svg:first-child {
+      width: var(--sz-34);
+      height: var(--sz-34);
+      border-radius: var(--radius-compact);
+      padding: var(--space-1);
+      background: linear-gradient(140deg, #eaf3ff, #f5fbff);
+      pointer-events: none;
+    }
+    & > [data-icon="fold"] { margin-inline-start: auto; color: var(--dictionary-chevron); }
+  }
+  & > details[open] > .h5-detail-trigger {
+    color: var(--color-primary-text);
+    & > [data-icon="fold"] { transform: rotate(180deg); color: inherit; }
+  }
   & .business-dictionary__chapter {
     line-height: 1.65;
     padding-bottom: var(--space-2);
@@ -36,9 +142,6 @@
 :root[data-h5-period] .ant-modal-content:has(.business-dictionary__editor) {
   padding-inline: var(--space-2);
 }
-
-
-
 
 :root[data-h5-period] .business-dictionary__editor-field {
   grid-template-columns: minmax(0, min(7.5em, 34%)) minmax(0, 1fr);

@@ -8,6 +8,8 @@ import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, Permis
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { ListCard } from "@/shared/ui/lists/ListCard";
 import { StatRow } from "@/shared/ui/statistics/StatCard";
+import { H5SettingsIcon } from "@h5/settings/shared/H5SettingsIcon";
+import { H5UserName, H5UserRole } from "@h5/settings/users/members/H5UserIdentity";
 import { PasswordResetModal } from "./PasswordResetModal";
 import { UserEditModal } from "./UserEditModal";
 import { UserHandoverModal } from "./UserHandoverModal";
@@ -16,7 +18,7 @@ import { useUserActions } from "./useUserActions";
 import { useUserOptions } from "./useUserOptions";
 import "./UsersPanel.css";
 
-const USER_SUMMARY = ["display_name", "username", "role"] as const;
+const USER_SUMMARY = ["display_name", "role", "username"] as const;
 
 export function UsersPanel() {
   const options = useUserOptions();
@@ -31,15 +33,23 @@ export function UsersPanel() {
     const definitions: ColumnsType<User> = [
       { title: "员工代码", dataIndex: "employee_code", render: (value?: string) => value || "-" },
       { title: "用户名", dataIndex: "username" },
-      { title: "姓名", dataIndex: "display_name", render: (name: string) => mobile ? name : <span className="party-name"><span aria-hidden>{Array.from(name || "员")[0]}</span><strong>{name}</strong></span> },
+      { title: "姓名", dataIndex: "display_name", render: (name: string) => mobile ? <H5UserName name={name} /> : <span className="party-name"><span aria-hidden>{Array.from(name || "员")[0]}</span><strong>{name}</strong></span> },
       { title: "手机号", dataIndex: "phone", render: (v?: string) => v || "-" },
-      { title: "角色", dataIndex: "role", render: (v: string) => { const role = loaded?.roleByCode.get(v); return role && role.name !== role.code ? role.name : USER_ROLE_LABEL[v] ?? v; } },
+      { title: "角色", dataIndex: "role", render: (code: string) => {
+        const role = loaded?.roleByCode.get(code);
+        const label = role && role.name !== role.code ? role.name : USER_ROLE_LABEL[code] ?? code;
+        return mobile ? <H5UserRole code={code} label={label} /> : label;
+      } },
       { title: "数据范围", dataIndex: "owner_scope", render: (v: string) => OWNER_SCOPE_LABEL[v] ?? v },
       { title: "团队", key: "team_ids", render: (_: unknown, user: User) => (user.team_ids ?? []).map((id) => loaded?.teamById.get(id)?.name ?? id).join("、") || "-" },
       { title: "资金账户", key: "pool_ids", render: (_: unknown, user: User) => ["ADMIN", "CUSTOM_SUPER_ADMIN"].includes(user.role) ? "全部" : (user.pool_ids ?? []).map((id) => loaded?.poolById.get(id)?.name ?? id).join("、") || "-" },
       { title: "状态", dataIndex: "is_active", render: (v: boolean) => <StatusTag status={v ? "ACTIVE" : "DISABLED"} label={v ? "启用" : "停用"} /> },
-      { title: "操作", key: "actions", render: (_: unknown, user: User) => role !== "custom_super_admin" && user.role === "CUSTOM_SUPER_ADMIN" ? null : <Space size={2}><PermissionButton permission="user.update" size="small" disabled={loading || Boolean(loadError)} onClick={() => { clearEditError(); setEditing(user); editForm.setFieldsValue(editableFields(user)); }}>编辑</PermissionButton>{(admin || user.can_change_status) && <ConfirmButton
+      { title: "操作", key: "actions", render: (_: unknown, user: User) => role !== "custom_super_admin" && user.role === "CUSTOM_SUPER_ADMIN" ? null : <Space size={2}>
+          <PermissionButton permission="user.update" size="small" icon={mobile && <H5SettingsIcon name="pencil" size={15} />}
+            disabled={loading || Boolean(loadError)} onClick={() => { clearEditError(); setEditing(user); editForm.setFieldsValue(editableFields(user)); }}>编辑</PermissionButton>
+          {(admin || user.can_change_status) && <ConfirmButton
             permission="user.status"
+            icon={mobile && <H5SettingsIcon name={user.is_active ? "ban" : "check"} size={15} />}
             size="small"
             disabled={loading || Boolean(loadError)}
             title={user.is_active ? "停用该用户" : "启用该用户"}
@@ -51,7 +61,11 @@ export function UsersPanel() {
             onConfirm={() => toggleUser(user)}
           >
             {user.is_active ? "停用" : "启用"}
-          </ConfirmButton>}{(admin || user.can_reset_password) && <PermissionButton permission="user.reset-password" size="small" disabled={loading || Boolean(loadError)} onClick={() => { clearResetError(); resetForm.resetFields(); setResetting(user); }}>重置密码</PermissionButton>}</Space> },
+          </ConfirmButton>}
+          {(admin || user.can_reset_password) && <PermissionButton permission="user.reset-password" size="small"
+            icon={mobile && <H5SettingsIcon name="key" size={15} />} disabled={loading || Boolean(loadError)}
+            onClick={() => { clearResetError(); resetForm.resetFields(); setResetting(user); }}>重置密码</PermissionButton>}
+        </Space> },
     ];
     return arrange(admin ? definitions : definitions.filter(col => col.key === "actions" || ("dataIndex" in col && ["username", "display_name", "role"].includes(String(col.dataIndex)))));
   }, [admin, arrange, clearEditError, clearResetError, editForm, loadError, loaded, loading, mobile, resetForm, role, toggleUser]);
@@ -61,7 +75,8 @@ export function UsersPanel() {
       { label: "启用人员", kind: "count", amount: rows.filter(user => user.is_active).length },
       { label: "团队数量", kind: "count", amount: loaded.teamCount },
     ]} />}
-    <ListCard className="organization-panel settings-record-card" headingLevel={3} title="已配置人员" extra={createButton}>
+    <ListCard className="organization-panel settings-record-card h5-settings-cards" headingLevel={3}
+      title={<>{mobile && <H5SettingsIcon name="team" size={21} />}已配置人员</>} extra={createButton}>
     <ErrorBanner error={loadError} onRetry={() => void reload()} retrying={loading} />
     <DataTable<User> loadFailed={Boolean(loadError)}
       h5Summary={USER_SUMMARY}

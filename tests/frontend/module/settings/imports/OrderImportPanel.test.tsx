@@ -230,6 +230,29 @@ it("导入历史保留手动页大小，导入新批次后刷新第一页且忽�
   expect(result.current.history[0]?.id).toBe(27);
 });
 
+it("手机订单导入分开显示预检步骤与历史记录，选择文件后仅开放预检", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const media = window.matchMedia("");
+  const mock = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+    ...media, media: query, matches: query.includes("max-width: 640px"),
+  }));
+  try {
+    renderLight(<OrderImportPanel />, { user: "admin" });
+    const history = screen.getByRole("region", { name: "导入记录" });
+    expect(await within(history).findByText("暂无导入记录")).toBeVisible();
+    const progress = screen.getByRole("list", { name: "导入进度" });
+    expect(history).not.toContainElement(progress);
+    expect(within(progress).getByText("选择文件")).toHaveAttribute("aria-current", "step");
+    const preview = screen.getByRole("button", { name: "预检文件" });
+    expect(preview).toBeDisabled();
+    await ui.upload(screen.getByLabelText("选择订单文件"), new File(["订单号"], "新订单.csv", { type: "text/csv" }));
+    expect(within(progress).getByText("预检文件")).toHaveAttribute("aria-current", "step");
+    expect(preview).toBeEnabled();
+    expect(screen.getByRole("button", { name: "确认导入" })).toBeDisabled();
+    expect(screen.getByText("新订单.csv")).toBeVisible();
+  } finally { mock.mockRestore(); }
+});
+
 it("手机导入记录可展开查看操作人，并在摘要中发起撤回", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   setImportActions(null, false);

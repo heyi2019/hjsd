@@ -76,6 +76,32 @@ function UncachedColumnProbe() {
 }
 
 describe("ListColumnsPanel", () => {
+  it("手机列表字段按列名勾选，可在同一行分别上移和下移", async () => {
+    const base = window.matchMedia("");
+    const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...base, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    try {
+      vi.mocked(listColumnsApi.all).mockResolvedValue([ledgerWithCustom]);
+      renderLight(<ListColumnsPanel />, { user: "admin" });
+      const customRow = within((await screen.findByText("VIP 标签")).closest("tr")!);
+      const custom = within(customRow.getByRole("group", { name: "VIP 标签的列操作" }));
+      expect(custom.getByText("指定来源")).toBeVisible();
+      expect(custom.getByText("删除")).toBeVisible();
+      const row = within(screen.getByText("对方 / 来源").closest("tr")!);
+      const choice = row.getByRole("checkbox", { name: "选择列 对方 / 来源" });
+      expect(row.getByText("排序")).toBeVisible();
+      expect(row.getByRole("button", { name: "上移_party" })).toBeEnabled();
+      await userEvent.click(choice);
+      expect(screen.getByRole("button", { name: "隐藏所选列" })).toBeEnabled();
+      await userEvent.click(row.getByRole("button", { name: "下移_party" }));
+      await waitFor(() => expect(listColumnsApi.save).toHaveBeenCalled());
+      expect(vi.mocked(listColumnsApi.save).mock.lastCall![1].map(item => item.key)).toEqual(["order_no", "actions", "party", customColumn.key]);
+    } finally {
+      media.mockRestore();
+    }
+  });
+
   it.each([
     ["REBATE_DETAIL", "返点明细", "rebate_type", "返点类型", "返点类型"],
     ["RPT_COMMISSION", "分润对账", "user_id", "人员 ID", "人员 ID（仅导出）"],

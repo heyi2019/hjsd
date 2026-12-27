@@ -1,3 +1,68 @@
+:root[data-h5-period] .h5-settings .h5-config-index {
+  & > .ui-search-field.ant-input-affix-wrapper {
+    --search-ink: #60738f;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-compact);
+    &:not(:focus-within) {
+      border-color: #d6e2f5;
+      background: color-mix(in srgb, var(--color-antd-bg-container) 88%, transparent);
+    }
+    & .ant-input-prefix { width: 21px; justify-content: flex-end; color: var(--search-ink); }
+    & input::placeholder { font: var(--font-caption); color: var(--search-ink); }
+  }
+
+  /* 只有分组入口使用独立卡片，搜索结果保留原来的紧凑导航。 */
+  & > .h5-page-menu:has(.h5-config-icon) {
+    gap: var(--layout-section-gap);
+    grid-template-columns: minmax(0, 1fr);
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    & .h5-page-menu__link {
+      grid-template-columns: 50px minmax(0, 1fr) 18px;
+      min-height: 74px;
+      gap: var(--space-2);
+      padding: var(--space-2) var(--space-px14);
+      border-radius: var(--radius-md);
+      background: var(--settings-fill);
+      color: var(--color-text-primary);
+      box-shadow: var(--h5-panel-shadow), 0 0 0 .5px #21436f06;
+      &:is(:active, :focus-visible) { background: var(--h5-accent-soft); color: var(--color-primary-text); }
+      &::before { content: none; }
+      & .h5-menu-label { display: grid; gap: var(--space-1); font: var(--h5-title-font); }
+      & .h5-config-hint { font: var(--font-caption); color: var(--settings-muted); }
+      & .h5-menu-arrow { justify-self: end; color: #899ab3; }
+      @media (max-width: 370px) {
+        grid-template-columns: 46px minmax(0, 1fr) 18px;
+      }
+    }
+  }
+}
+
+.h5-config-icon {
+  display: grid;
+  justify-self: start;
+  padding: var(--space-1-half);
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #e1efff, #ebf4ff);
+  pointer-events: none;
+  &[data-group="MASTER"] { background: linear-gradient(135deg, #def8f2, #eaf9f8); }
+  &[data-group="BUSINESS"] { background: linear-gradient(135deg, #e3ecff, #edf2ff); }
+  &[data-group="SEQUENCE"] { background: linear-gradient(135deg, #ffefd4, #fff7ea); }
+  & svg { width: var(--sz-34); height: var(--sz-34); }
+}
+
+:root[data-h5-period][data-theme="dark"] .h5-settings .h5-config-index {
+  & > .ui-search-field.ant-input-affix-wrapper {
+    --search-ink: var(--color-text-secondary);
+    &:not(:focus-within) { border-color: var(--h5-line); }
+  }
+  & > .h5-page-menu:has(.h5-config-icon) .h5-page-menu__link {
+    & .h5-menu-arrow { color: var(--color-text-secondary); }
+    & .h5-config-icon { background: var(--h5-accent-soft); }
+  }
+}
+
 :root[data-h5-period][data-dark-surface="black"] .config-center__content {
   & .dictionary-tabs > .ant-tabs-nav {
     background: var(--tech-panel);

@@ -85,6 +85,35 @@ function renderEmployeeSettings(path: string) {
 }
 
 describe("SettingsPage.deep", () => {
+  it("手机配置分组摘要只列出当前员工有权打开的条目", async () => {
+    renderEmployeeSettings("/settings/config-center");
+    const fields = await screen.findByRole("link", { name: "字段配置" }, { timeout: 4000 });
+    expect(fields).toHaveTextContent("列表字段");
+    expect(fields).not.toHaveTextContent("表单字段");
+    expect(fields.querySelector('[data-icon="right"]')).toHaveAttribute("viewBox", "0 0 24 24");
+    const preferences = screen.getByRole("link", { name: "工作台与偏好" });
+    expect(preferences).toHaveTextContent("首页工作台");
+    expect(preferences).not.toHaveTextContent("消息通知");
+  });
+
+  it("手机业务字典保留工作室自定义说明，员工可展开和收起章节但不能编辑", async () => {
+    const intro = "工作室说明；以保存内容为准。";
+    vi.mocked(client.api).get.mockResolvedValue({
+      data: { revision: "v1", overrides: { intro, "business_mode.self": "自定义自营口径" } },
+    });
+    renderEmployeeSettings("/settings/business-dictionary");
+    const summary = await screen.findByRole("region", { name: "业务分类口径" }, { timeout: 4000 });
+    expect(await screen.findByText(intro)).toBeVisible();
+    expect(summary).toHaveTextContent(intro);
+    expect(screen.queryByRole("button", { name: "编辑" })).toBeNull();
+    const chapter = screen.getByText("基础信息");
+    expect(screen.getByText("自定义自营口径")).not.toBeVisible();
+    await ui.click(chapter);
+    expect(screen.getByText("自定义自营口径")).toBeVisible();
+    await ui.click(chapter);
+    expect(screen.getByText("自定义自营口径")).not.toBeVisible();
+  });
+
   it("手机配置中心从搜索进入后保留搜索词，按分组进入则返回分组", async () => {
     renderEmployeeSettings("/settings/config-center");
     const search = await screen.findByRole("textbox", { name: "搜索配置" });

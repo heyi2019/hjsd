@@ -58,6 +58,35 @@ async function selectEntityId(value: string, label = value) {
 }
 
 describe("AuditPanel：审计记录", () => {
+  it.each([true, false])("手机审计时间线仅合并同一天的日期，保留详情入口（同日 %s）", async (sameDay) => {
+    const base = window.matchMedia("");
+    const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...base, media: query, matches: query.includes("max-width: 640px"),
+    }));
+    try {
+      const day = sameDay ? "2026-10-01" : "2026-09-30";
+      vi.mocked(auditApi.list).mockResolvedValue(listResponse([
+        { ...rows[0], occurred_at: "2026-10-01T10:15:23", reason: "核对原始订单" },
+        { ...rows[0], id: 2, occurred_at: `${day}T09:30:00` },
+      ]));
+      renderLight(<AuditPanel />, { user: "admin" });
+      const time = await screen.findByText(sameDay ? "10:15" : "2026-10-01 10:15");
+      expect(screen.getByText(sameDay ? "09:30" : "2026-09-30 09:30")).toBeVisible();
+      expect(screen.queryAllByText("2026年10月01日")).toHaveLength(sameDay ? 1 : 0);
+      await ui.click(within(time.closest("tr")!).getByRole("button", { name: "更多字段" }));
+      expect(screen.getByText("核对原始订单")).toBeVisible();
+      act(() => updateListColumnScope({ code: "AUDIT_LOG", label: "审计记录", columns: [
+        { key: "occurred_at", label: "时间", is_visible: false, locked: false, sort_order: 0 },
+      ] }));
+      expect(screen.queryByText("2026年10月01日")).toBeNull();
+      expect(screen.queryByText(/10:15/)).toBeNull();
+      expect(screen.getAllByText("对象编号")).toHaveLength(2);
+    } finally {
+      act(() => updateListColumnScope({ code: "AUDIT_LOG", label: "审计记录", columns: [] }));
+      media.mockRestore();
+    }
+  });
+
   it("空数据：展示 emptyText「暂无审计记录」", async () => {
     vi.mocked(auditApi.list).mockResolvedValue(listResponse([]));
     renderLight(<AuditPanel />, { user: "admin" });

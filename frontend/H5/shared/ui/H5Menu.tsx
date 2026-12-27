@@ -69,7 +69,16 @@ export function H5MenuIcon({ code }: { code: string }) {
   return <Icon aria-hidden className="h5-menu-icon" data-tint={tint} />;
 }
 
-export function H5NavLink({ to, code, icon, children, preload }: { icon?: ReactNode; preload?: () => void; to: string; code: string; children: ReactNode }) {
+type NavLinkProps = {
+  to: string;
+  code: string;
+  children: ReactNode;
+  icon?: ReactNode;
+  arrow?: ReactNode;
+  preload?: () => void;
+};
+
+export function H5NavLink({ to, code, icon, arrow, children, preload }: NavLinkProps) {
   const { pathname } = useLocation();
   const link = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
@@ -90,6 +99,6 @@ export function H5NavLink({ to, code, icon, children, preload }: { icon?: ReactN
   return <Link ref={link} className="h5-page-menu__link" to={to} onMouseEnter={preload} onPointerDown={preload} onFocus={preload} state={h5ParentState(pathname)}>
     {icon ?? <H5MenuIcon code={code} />}
     <span className="h5-menu-label">{children}</span>
-    <RightOutlined className="h5-menu-arrow" aria-hidden />
+    {arrow ?? <RightOutlined className="h5-menu-arrow" aria-hidden />}
   </Link>;
 }

@@ -1,0 +1,125 @@
+.h5-settings .h5-audit-timeline {
+  & .ui-h5-list-toolbar { margin: 0; }
+  & .ui-h5-list-query {
+    margin: 0;
+    align-items: center;
+    padding-inline: var(--space-2);
+  }
+  & .h5-audit-day {
+    font: var(--font-caption-2);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--settings-muted);
+  }
+  & .ui-filter-toggle.ant-btn { font: var(--font-nav-secondary); min-width: 64px; }
+  & .audit-panel.ant-card {
+    border: 0;
+    border-radius: var(--radius-md) !important;
+    & > .ant-card-body { padding: 0 var(--space-2) !important; }
+  }
+  & .audit-records {
+    margin: 0;
+    color: var(--settings-muted);
+    & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
+      padding: 0 !important;
+      border: 0;
+    }
+    & .ant-table-tbody > tr + tr .h5-record > dl:first-child::after {
+      content: "";
+      position: absolute;
+      inset: 0 var(--space-1) auto 70px;
+      height: var(--border-w);
+      background: var(--settings-line);
+    }
+    & .h5-record > dl.h5-record__summary:first-child {
+      position: relative;
+      min-height: 68px;
+      padding: var(--space-2) var(--ui-control-height) var(--space-2) var(--space-5);
+      gap: var(--space-1) var(--space-2);
+      color: var(--settings-muted);
+      &:has(.h5-audit-icon) { padding-inline-start: 70px; }
+      & > [data-field-key="action"] dd {
+        font: var(--h5-title-font);
+        color: var(--color-text-primary);
+      }
+      & > [data-field-key="occurred_at"] {
+        & dt {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          clip-path: inset(50%);
+        }
+        & time {
+          display: flex;
+          align-items: center;
+          gap: var(--space-1);
+          font-variant-numeric: tabular-nums;
+        }
+        & + [data-field-key="actor"]::before {
+          content: "";
+          align-self: center;
+          height: 11px;
+          width: var(--border-w);
+          background: var(--color-border);
+          margin-inline-end: var(--space-1);
+        }
+      }
+      & > [data-field-key="actor"] dt { color: inherit; }
+    }
+    & .h5-record > .h5-record__toggle {
+      height: 68px;
+      width: var(--ui-control-height);
+      &::after { border-width: 0 1.5px 1.5px 0; }
+    }
+    & .h5-record > .h5-record__fields:not(:first-child) {
+      margin-inline-start: var(--space-4);
+      margin-block-end: var(--space-2);
+    }
+    & .h5-audit-icon {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      left: 20px;
+      width: 38px;
+      height: 38px;
+      padding: var(--space-2);
+      border-radius: 50%;
+      color: var(--color-primary);
+      background: color-mix(in srgb, currentColor 10%, var(--color-antd-bg-container));
+      &[data-icon="game"] { color: var(--color-success); }
+      &[data-icon="money"] { color: var(--color-warning); }
+    }
+    & tr.ant-table-row .h5-record::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 8px;
+      width: 1px;
+      background: color-mix(in srgb, var(--color-primary) 26%, var(--color-antd-bg-container));
+    }
+    & tr.ant-table-row:first-child .h5-record::before { top: 34px; }
+    & tr.ant-table-row:last-child .h5-record::before { bottom: auto; height: 34px; }
+    & tr.ant-table-row:only-child .h5-record::before { display: none; }
+    & .h5-record > .h5-record__summary::before {
+      position: absolute;
+      top: 50%;
+      left: 8.5px;
+      transform: translate(-50%, -50%);
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--color-primary) 56%, var(--color-antd-bg-container));
+      box-shadow: 0 0 0 2px var(--h5-accent-soft);
+    }
+    & .ant-pagination.ant-table-pagination {
+      border-top: var(--border-w) solid var(--settings-line);
+      min-height: 54px;
+      margin: 0 !important;
+      gap: var(--space-1-half);
+      padding-inline: var(--space-1);
+      align-items: center;
+      & .ant-pagination-total-text { color: var(--settings-muted); }
+      & .ant-select-selection-item { font-size: var(--fs-footnote); }
+    }
+  }
+}

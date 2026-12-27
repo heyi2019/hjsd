@@ -403,6 +403,22 @@ describe("设置面板：游戏类型", () => {
     }));
   });
 
+  it("手机游戏卡片展示六个图文操作并按当前顺序下移", async () => {
+    const base = window.matchMedia("");
+    vi.mocked(window.matchMedia).mockImplementation(query => ({ ...base, media: query, matches: query.includes("max-width: 640px") }));
+    vi.mocked(gameTypesApi.reorder).mockResolvedValue([] as never);
+    renderLight(<GameTypeSettingsPanel />, { user: "admin" });
+    const card = within((await screen.findByText("王者荣耀")).closest("tr")!);
+    const names = ["王者荣耀资料库", "上移王者荣耀", "下移王者荣耀", "编辑王者荣耀", "停用", "删除"];
+    for (const name of names) {
+      expect(card.getByRole("button", { name }).querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    }
+    expect(card.getByRole("button", { name: "上移王者荣耀" })).toBeDisabled();
+    expect(card.getByRole("button", { name: "停用" })).toBeDisabled();
+    await ui.click(card.getByRole("button", { name: "下移王者荣耀" }));
+    await waitFor(() => expect(gameTypesApi.reorder).toHaveBeenCalledWith([2, 1], [1, 2]));
+  });
+
   it("手机只读员工展开和收起游戏类型详情", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

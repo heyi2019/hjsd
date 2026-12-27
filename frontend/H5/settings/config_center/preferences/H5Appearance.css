@@ -1,29 +1,193 @@
-/* 外观沿用返回栏标题，主题选项双列保留单选控件和键盘焦点。 */
-.h5-settings > .ui-stack:has(.theme-options) > h2.ui-card-heading { display: none; }
-.h5-settings .theme-options {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+/* H5 沿用返回栏标题，保留原生单选、方向键切换及滑块交互。 */
+:root[data-h5-period] .h5-settings .h5-appearance {
   gap: var(--space-2);
-  --preview-gap: var(--space-2);
-  --preview-height: 68px;
-  --preview-shadow: inset 0 0 0 var(--border-w) var(--h5-line);
-
-  & .ant-radio-wrapper {
-    position: relative;
-    padding: var(--space-2);
-    & > .ant-radio {
-      position: absolute;
-      inset-inline-start: var(--space-3);
-      bottom: var(--space-3);
+  & > h2 { display: none; }
+  & .settings-record-card.ant-card {
+    --card-heading-min-height: 46px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--settings-fill);
+    & > .ant-card-head {
+      margin: 0;
+      padding-inline: var(--space-px14) !important;
+      border-block-end-color: var(--settings-line);
     }
-    & > span:last-child {
-      width: 100%;
-      text-align: center;
-      padding-inline: 0;
+    & .ant-card-head-title { padding: 0; }
+    & h3.ui-card-heading {
+      display: flex;
+      align-items: center;
+      gap: var(--layout-icon-gap);
+      margin: 0;
+      font: var(--h5-title-font);
+      color: var(--color-text-primary);
+      & svg { color: var(--color-primary); flex: none; }
+    }
+    & > .ant-card-body { padding: var(--space-2) !important; }
+  }
+  & .theme-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    & .ant-radio-wrapper {
+      position: relative;
+      padding: var(--space-px5) var(--space-px5) 0;
+      border: 0;
+      border-radius: var(--radius-md);
+      font-size: var(--fs-footnote);
+      color: var(--color-text-primary);
+      background: linear-gradient(120deg, color-mix(in srgb, var(--color-primary) 3%, var(--color-antd-bg-container)), var(--h5-mist));
+      &.ant-radio-wrapper-checked:not(.ant-radio-wrapper-disabled) {
+        color: var(--color-primary-text);
+        background: var(--brand-50);
+        box-shadow: inset 0 0 0 1.5px var(--color-primary);
+      }
+      & > .ant-radio {
+        position: absolute;
+        inset-inline-start: calc(var(--space-px5) + var(--space-1));
+        bottom: var(--space-2-half);
+      }
+      &:not(:hover) .ant-radio:not(.ant-radio-checked) .ant-radio-inner {
+        border-color: color-mix(in srgb, var(--settings-muted) 48%, var(--color-antd-bg-container));
+      }
+      & > span:last-child { width: 100%; padding-inline: 0; }
+    }
+    & .h5-theme-label {
+      display: flex;
+      align-items: center;
+      min-height: var(--ui-control-height);
+      padding-inline-start: var(--ui-control-height);
+    }
+  }
+  & .ant-slider:has(.ant-slider-mark) {
+    --slider-fill: color-mix(in srgb, var(--color-primary) 48%, var(--color-antd-bg-container));
+    :root[data-theme="dark"] & { --slider-fill: var(--color-primary); }
+    margin: var(--space-1-half) 23px 34px;
+    & .ant-slider-mark { margin-block-start: var(--space-1-half); }
+    & .ant-slider-mark-text { font-size: var(--fs-footnote); color: var(--settings-muted); }
+    & .ant-slider-rail { background: var(--brand-50); }
+    & .ant-slider-track { background: var(--slider-fill); }
+    & .ant-slider-dot { border-color: var(--color-border); }
+    & .ant-slider-dot:not(:first-child, :last-child) { display: none; }
+    & .ant-slider-dot-active { border-color: var(--slider-fill); }
+    & .ant-slider-handle:not(:hover, :focus, :active)::after {
+      width: var(--space-3);
+      height: var(--space-3);
+      inset: -1px;
+      box-shadow: 0 0 0 2px var(--slider-fill);
     }
   }
 }
-/* 透明度滑条首末两项刻度各占半个标签宽度。 */
-.h5-settings .ant-card-body .ant-slider:has(.ant-slider-mark) {
-  margin-inline: var(--space-4);
+
+/* 固定预览各主题对应的湖景与配色，切换当前主题不改变对照样本。 */
+.h5-theme-preview {
+  position: relative;
+  display: block;
+  height: 102px;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+}
+.h5-theme-scene {
+  position: absolute;
+  inset: 0;
+  --window: rgb(250 254 255 / 80%);
+  --stroke: rgb(255 255 255 / 52%);
+  --nav: rgb(32 118 220 / 48%);
+  --main: #80b7ff;
+  --side: #fff;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--day-scene-image) 77% 33% / auto 123% no-repeat;
+    filter: brightness(1.12) saturate(.8);
+  }
+  & + & { clip-path: inset(0 0 0 50%); }
+  & i { display: block; background: currentColor; height: 3.5px; border-radius: 4px; }
+}
+.h5-theme-scene--dark {
+  --window: rgb(39 84 150 / 64%);
+  --stroke: rgb(219 236 255 / 32%);
+  --nav: rgb(7 25 79 / 66%);
+  --main: #72d4ff;
+  --side: #a8d7ff;
+  &::before { filter: brightness(1.13) saturate(1.17); }
+}
+.h5-theme-scene--black {
+  --window: rgb(3 16 29 / 78%);
+  --stroke: rgb(195 230 247 / 26%);
+  --nav: rgb(2 11 21 / 79%);
+  --main: #57e8fc;
+  --side: var(--main);
+  &::before { background-position: 77% 5%; background-size: auto 113%; filter: brightness(.7) saturate(.65); }
+}
+.h5-theme-nav, .h5-theme-panel {
+  position: absolute;
+  border-radius: var(--radius-2xs);
+  display: flex;
+  justify-content: space-between;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 2px 6px rgb(9 36 64 / 7%), inset 0 0 0 var(--border-w) var(--stroke);
+}
+.h5-theme-nav {
+  left: 6%;
+  top: 21%;
+  width: 15%;
+  height: 52%;
+  padding: 5% 3.5%;
+  flex-direction: column;
+  background: var(--nav);
+  color: var(--side);
+  & i:not(:first-child) { opacity: .45; }
+}
+.h5-theme-panel {
+  left: 25%;
+  right: 8%;
+  top: 27%;
+  height: 39%;
+  padding: clamp(var(--space-1-half), 2vw, var(--space-2)) 4%;
+  align-items: center;
+  background: var(--window);
+  color: var(--main);
+}
+.h5-theme-lines {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 90%;
+  width: 50%;
+  & i { opacity: .48; width: 62%; }
+  & i:first-child { opacity: 1; }
+  & i:nth-child(2) { width: 100%; opacity: .7; }
+}
+.h5-theme-bars {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  width: 30%;
+  height: 90%;
+  & i { width: 16%; height: 36%; }
+  & i:nth-child(2) { height: 58%; }
+  & i:nth-child(3) { height: 77%; }
+  & i:nth-child(4) { height: 100%; }
+}
+.h5-glass-comparison {
+  height: 124px;
+  border-radius: var(--radius-compact);
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-content: start;
+  padding: 27px 7% 0;
+  gap: 5%;
+  background: linear-gradient(rgb(230 244 255 / 20%), rgb(218 237 255 / 9%)),
+    var(--day-scene-image) 95% 68% / max(100%, 435px) auto no-repeat;
+  & i {
+    height: 62px;
+    border-radius: var(--radius-control);
+    box-shadow: 0 2px 6px #1937681a, inset 0 0 0 var(--border-w) #ffffffc9;
+    background: #f8fcff30;
+    backdrop-filter: blur(1px);
+  }
+  & i:nth-child(2) { background: #f8fcff70; backdrop-filter: blur(5px); }
+  & i:nth-child(3) { background: #f8fcffb0; backdrop-filter: blur(13px); }
 }

@@ -1,4 +1,5 @@
 import { useListColumnTouchSort } from "@h5/settings/config_center/useListColumnTouchSort";
+import { H5SettingsIcon } from "@h5/settings/shared/H5SettingsIcon";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { actionColumnWidth } from "@/shared/lib/lists/actionColumnWidth";
 /** 列表字段配置（设置页）：决定各列表**显示哪些列**、**列的先后顺序**与**固定列**，
@@ -127,59 +128,66 @@ export function ListColumnsPanel() {
       width: mobile ? 280 : actionColumnWidth(rows, row => row.custom ? [44, 44, 44, 72, 44] : [44, 44, 44]),
       render: (_v, row) => {
         const index = positions.get(row.key) ?? -1;
-        return (
-          <Space size={2} wrap>
-              <PermissionButton
-                permission="field-definition.manage"
-                size="small"
-                aria-label={`显示_${row.key}`}
-                disabled={actionsDisabled}
-                onClick={() => void toggle(row.key, !row.is_visible)}
-              >
-                {row.is_visible ? "隐藏" : "显示"}
-              </PermissionButton>
-              <PermissionButton
-                permission="field-definition.manage"
-                size="small"
-                aria-label={`上移_${row.key}`}
-                disabled={index <= 0 || actionsDisabled}
-                onClick={() => move(index, -1)}
-              >
-                上移
-              </PermissionButton>
-              <PermissionButton
-                permission="field-definition.manage"
-                size="small"
-                aria-label={`下移_${row.key}`}
-                disabled={index < 0 || index >= rows.length - 1 || actionsDisabled}
-                onClick={() => move(index, 1)}
-              >
-                下移
-              </PermissionButton>
-              {row.custom ? (
-                  <PermissionButton permission="list-column.source" size="small" disabled={actionsDisabled}
-                    aria-label={`指定来源_${row.key}`} onClick={() => openAdd(row)}>
-                    {row.source_scope == null ? "指定来源" : "更改来源"}
-                  </PermissionButton>
-              ) : null}
-              {row.custom ? (
-                <ConfirmButton
-                  key={activeScope}
-                  permission="field-definition.manage"
-                  size="small"
-                  danger
-                  title={`删除自定义列「${row.label}」`}
-                  description="删除后该列从所有列表页消失；行数据里的字段值仍保留。"
-                  okText="确认删除"
-                  aria-label={`删除_${row.key}`}
-                  disabled={actionsDisabled}
-                  onConfirm={() => removeCustom(row.key)}
-                >
-                  删除
-                </ConfirmButton>
-              ) : null}
-          </Space>
-        );
+        const buttons = <>
+          <PermissionButton
+            permission="field-definition.manage"
+            size="small"
+            className={mobile ? "h5-column-visibility" : undefined}
+            icon={mobile && <H5SettingsIcon name={row.is_visible ? "hide" : "show"} size={14} />}
+            aria-label={`显示_${row.key}`}
+            disabled={actionsDisabled}
+            onClick={() => void toggle(row.key, !row.is_visible)}
+          >
+            {row.is_visible ? "隐藏" : "显示"}
+          </PermissionButton>
+          <PermissionButton
+            permission="field-definition.manage"
+            size="small"
+            className={mobile ? "h5-column-up" : undefined}
+            icon={mobile && <H5SettingsIcon name="up" size={14} />}
+            aria-label={`上移_${row.key}`}
+            disabled={index <= 0 || actionsDisabled}
+            onClick={() => move(index, -1)}
+          >
+            上移
+          </PermissionButton>
+          <PermissionButton
+            permission="field-definition.manage"
+            size="small"
+            className={mobile ? "h5-column-down" : undefined}
+            icon={mobile && <H5SettingsIcon name="down" size={14} />}
+            aria-label={`下移_${row.key}`}
+            disabled={index < 0 || index >= rows.length - 1 || actionsDisabled}
+            onClick={() => move(index, 1)}
+          >
+            下移
+          </PermissionButton>
+          {row.custom ? (
+            <PermissionButton permission="list-column.source" size="small" disabled={actionsDisabled}
+              aria-label={`指定来源_${row.key}`} onClick={() => openAdd(row)}>
+              {row.source_scope == null ? "指定来源" : "更改来源"}
+            </PermissionButton>
+          ) : null}
+          {row.custom ? (
+            <ConfirmButton
+              key={activeScope}
+              permission="field-definition.manage"
+              size="small"
+              danger
+              title={`删除自定义列「${row.label}」`}
+              description="删除后该列从所有列表页消失；行数据里的字段值仍保留。"
+              okText="确认删除"
+              aria-label={`删除_${row.key}`}
+              disabled={actionsDisabled}
+              onConfirm={() => removeCustom(row.key)}
+            >
+              删除
+            </ConfirmButton>
+          ) : null}
+        </>;
+        return mobile
+          ? <div className="h5-column-actions" role="group" aria-label={`${row.label}的列操作`}>{buttons}</div>
+          : <Space size={2} wrap>{buttons}</Space>;
       },
     },
   ];
@@ -227,43 +235,48 @@ export function ListColumnsPanel() {
     </ConfirmButton>
   </>;
 
+  const controls = <>
+    <div className="list-columns__toolbar" data-testid="list-columns-master">
+      <Typography.Text strong>列表</Typography.Text>
+      <Select
+        aria-label="选择列表"
+        prefix={mobile && <H5SettingsIcon name="list" size={18} />}
+        className="ui-control-width-260"
+        value={activeScope || undefined}
+        onChange={switchScope}
+        options={scopes.map((item) => ({ value: item.code, label: item.label }))}
+        placeholder="选择列表"
+      />
+      {!paginationOnly && <>
+        <PermissionButton
+          permission="list-column.create"
+          type={mobile ? "primary" : "default"}
+          icon={mobile && <H5SettingsIcon name="plus" />}
+          aria-label="新增列"
+          disabled={actionsDisabled}
+          onClick={() => void openAdd()}
+        >
+          新增列
+        </PermissionButton>
+        <Checkbox checked={showFieldKeys} onChange={(event) => setShowFieldKeys(event.target.checked)}>
+          查看字段键
+        </Checkbox>
+        <div className="list-columns__batch">{batchActions}</div>
+      </>}
+    </div>
+
+    {currentScope && <PermissionGate permission="field-definition.manage">
+      <div ref={preferences}><ListViewEditor key={editorKey} scope={activeScope} columns={rows} positions={positions}
+        triggerId={triggerId("preferences")} onEditing={setEditingView}
+        saved={currentScope?.view} disabled={actionsDisabled}
+        saving={saving} onSave={controller.saveView} onReload={reloadPanel} /></div>
+    </PermissionGate>}
+  </>;
+
   return (
     <section className="ui-stack ui-stack--compact-heading list-columns-panel">
       <ErrorBanner error={loadError} onRetry={() => void reloadPanel()} retrying={loading} />
-
-      <div className="list-columns__toolbar" data-testid="list-columns-master">
-        <Typography.Text strong>列表</Typography.Text>
-        <Select
-          aria-label="选择列表"
-          className="ui-control-width-260"
-          value={activeScope || undefined}
-          onChange={switchScope}
-          options={scopes.map((item) => ({ value: item.code, label: item.label }))}
-          placeholder="选择列表"
-        />
-        {!paginationOnly && <>
-          <PermissionButton
-            permission="list-column.create"
-            size={mobile ? "small" : "middle"}
-            aria-label="新增列"
-            disabled={actionsDisabled}
-            onClick={() => void openAdd()}
-          >
-            新增列
-          </PermissionButton>
-          <Checkbox checked={showFieldKeys} onChange={(event) => setShowFieldKeys(event.target.checked)}>
-            查看字段键
-          </Checkbox>
-          {mobile ? batchActions : <div className="list-columns__batch">{batchActions}</div>}
-        </>}
-      </div>
-
-      {currentScope && <PermissionGate permission="field-definition.manage">
-        <div ref={preferences}><ListViewEditor key={editorKey} scope={activeScope} columns={rows} positions={positions}
-          triggerId={triggerId("preferences")} onEditing={setEditingView}
-          saved={currentScope?.view} disabled={actionsDisabled}
-          saving={saving} onSave={controller.saveView} onReload={reloadPanel} /></div>
-      </PermissionGate>}
+      {mobile ? <div className="h5-list-column-tools">{controls}</div> : controls}
       {(loadError && !rows.length) || paginationOnly ? null : <div ref={detail} className="list-columns__detail" data-testid="list-columns-detail">
         <DataTable<ListColumnConfig>
           className="master-data-records"
@@ -279,7 +292,10 @@ export function ListColumnsPanel() {
             selectedRowKeys,
             onChange: (keys) => setSelectedRowKeys(keys),
             // 所有列（含身份列/操作列）均可勾选批量切换显示，与单行隐藏按钮同口径（#15）。
-            getCheckboxProps: () => ({ disabled: actionsDisabled }),
+            getCheckboxProps: (row) => ({
+              disabled: actionsDisabled,
+              "aria-label": mobile ? `选择列 ${row.label}` : undefined,
+            }),
           }}
           /** 整行拖拽排序：拖起记录来源键，drop 到目标行位置后整表重排提交。 */
           onRow={!showControls || actionsDisabled ? undefined : (row) => ({

@@ -120,7 +120,6 @@
 
 /* 配置列表在摘要右列展示可用、可见及启用状态。 */
 .h5-settings .order-form-fields-panel .h5-record--secondary-actions > .h5-record__fields:first-child,
-.h5-settings .list-columns-panel .h5-record--secondary-actions > .h5-record__fields:first-child,
 .h5-settings .ui-admin-table .h5-record--secondary-actions > .h5-record__fields:first-child:has(> [data-field-key="status"]) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -128,12 +127,10 @@
   gap: var(--space-1);
 }
 .h5-settings .order-form-fields-panel .h5-record--secondary-actions > .h5-record__fields:first-child > :not([data-field-key="is_active"]),
-.h5-settings .list-columns-panel .h5-record--secondary-actions > .h5-record__fields:first-child > :not([data-field-key="is_visible"]),
 .h5-settings .ui-admin-table .h5-record--secondary-actions > .h5-record__fields:first-child:has(> [data-field-key="status"]) > :not([data-field-key="status"]) {
   grid-column: 1;
 }
 .h5-settings .order-form-fields-panel .h5-record--secondary-actions [data-field-key="is_active"],
-.h5-settings .list-columns-panel .h5-record--secondary-actions [data-field-key="is_visible"],
 .h5-settings .ui-admin-table .h5-record--secondary-actions > .h5-record__fields:first-child > [data-field-key="status"] {
   grid-area: 1 / 2 / span 3 / 3;
   align-self: center;

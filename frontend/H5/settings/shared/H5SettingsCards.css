@@ -1,0 +1,97 @@
+/* 人员与游戏沿用 DataTable 的权限、详情和操作分行，表头及每条记录单独成卡。 */
+:root[data-h5-period] .page-content .h5-settings .ant-card.h5-settings-cards {
+  --settings-avatar-size: 44px;
+  border: 0;
+  background: transparent !important;
+  box-shadow: none;
+  overflow: visible;
+
+  & > .ant-card-head, & .h5-record,
+  & :is(.organization-create-editor, .game-type-settings__editor):not([hidden]) {
+    color: var(--color-text-primary);
+    background: var(--settings-fill);
+    box-shadow: var(--h5-panel-shadow);
+    border-radius: var(--radius-md);
+    padding: var(--space-2);
+    min-width: 0;
+  }
+  & > .ant-card-head {
+    min-height: var(--sz-52);
+    margin: 0 0 var(--layout-section-gap);
+    border: 0;
+    padding-inline: var(--space-2) !important;
+    background: var(--settings-fill) !important;
+    & :is(.ant-card-head-title, .ant-card-extra) { padding: 0; }
+    & .ui-card-heading {
+      display: flex;
+      align-items: center;
+      gap: var(--layout-icon-gap);
+      margin: 0;
+      font: var(--h5-title-font);
+      & svg { color: var(--color-primary); }
+    }
+    & .ant-btn-primary {
+      min-height: var(--ui-control-height);
+      min-width: 72px;
+      gap: var(--layout-icon-gap);
+      padding-inline: var(--space-2);
+      font: var(--font-nav-secondary);
+      border-radius: var(--radius-compact);
+      box-shadow: none;
+      &:not(:disabled, .ant-btn-disabled) {
+        --accent-grad: inherit;
+        --on-accent: inherit;
+      }
+      & .ant-btn-icon {
+        display: grid;
+        place-items: center;
+        width: 1em;
+        height: 1em;
+        font-size: var(--fs-callout);
+        color: inherit;
+        background: transparent;
+      }
+    }
+  }
+  & > .ant-card-body { padding: 0 !important; }
+  & :is(.organization-create-editor, .game-type-settings__editor):not([hidden]) {
+    margin-block-start: var(--layout-section-gap);
+  }
+  & :is(.ui-table-wrap, .ant-table-wrapper, .ant-table-container, .ant-table-content) { overflow: visible; }
+  & .ui-table-wrap :is(.ant-table, tr.ant-table-row) { background: transparent !important; }
+  & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
+    position: static;
+    background: transparent !important;
+    border: 0;
+    padding: 0 !important;
+  }
+  & .ant-table-tbody > tr.ant-table-row + tr.ant-table-row > td.ant-table-cell {
+    padding-block-start: var(--layout-section-gap) !important;
+  }
+  & .h5-record {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    align-content: center;
+    gap: var(--space-2-half) 0;
+    /* 仅多操作摘要保留设计稿首屏高度，长名称和详情按内容增高。 */
+    &:has(.ant-space > :nth-child(2 of .ant-space-item:not(:empty, [hidden]))) {
+      min-height: var(--settings-summary-height);
+    }
+    & > .h5-record__fields:not(:first-child) { grid-column: 1 / -1; }
+    & .h5-record__toggle {
+      position: static;
+      grid-area: 1 / 2;
+      justify-items: center;
+      width: var(--ui-control-height);
+      height: var(--settings-avatar-size);
+      margin-inline-end: var(--space-negative-2);
+      padding: 0;
+      color: var(--h5-disclosure-arrow, var(--settings-muted));
+      &::after { border-width: 0 1.5px 1.5px 0; }
+    }
+    & .h5-record__controls > .h5-record__fields:has(.ant-space > :nth-child(2 of .ant-space-item:not(:empty, [hidden]))) {
+      border-block-start: var(--border-w) solid var(--settings-line);
+      padding-block-start: var(--space-2);
+    }
+  }
+}

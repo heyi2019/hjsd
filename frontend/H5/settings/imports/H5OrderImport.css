@@ -59,3 +59,156 @@
     & .order-import-file__name { display: block; text-align: center; font: var(--font-caption); }
   }
 }
+
+/* 三个页签按文案分配宽度，缺少运营或工资权限时自动平分腾出的空间。 */
+:root[data-h5-period] .page-content .h5-settings > .ant-tabs:has(.h5-order-import) > .ant-tabs-nav {
+  & .ant-tabs-tab {
+    flex: 1 0 0;
+    padding: 0;
+    font: 500 var(--fs-footnote)/1.4 var(--font-sans);
+    &:not(.ant-tabs-tab-disabled) { color: var(--color-text-primary); }
+    &[data-node-key="studio"] { flex-grow: 1.35; }
+    &[data-node-key="payroll"] { flex-grow: 1.25; }
+  }
+}
+
+/* 单独限定订单页签与记录卡，模板管理、运营及工资导入保持原有布局。 */
+:root[data-h5-period] .h5-settings .order-import-panel.ant-card:is(.h5-order-import, .h5-order-history) {
+  --card-heading-min-height: 46px;
+  padding-inline: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--settings-fill);
+  color: var(--color-text-primary);
+  font: var(--font-caption);
+  & > .ant-card-head {
+    padding-inline: 0 !important;
+    background: transparent !important;
+    margin: 0;
+    border-radius: 0;
+    border-block-end-color: var(--settings-line);
+    & .ant-card-head-title { padding: 0; }
+    & .ui-card-heading { margin: 0; font: var(--h5-title-font); color: var(--color-text-primary); }
+    & .ui-help-label > .ant-btn {
+      width: var(--sz-24);
+      height: var(--ui-control-height);
+      color: var(--settings-muted);
+      & .anticon { font-size: var(--fs-subheadline); }
+    }
+  }
+  & > .ant-card-body { padding: 0 !important; }
+  @media (max-width: 370px) { padding-inline: var(--space-2-half); }
+}
+
+:root[data-h5-period] .h5-settings .h5-order-import {
+  & > .ant-card-body > .ui-stack, & .import-setup, & .order-import-options { gap: 0; }
+  & .order-import-steps {
+    padding-block: var(--space-4);
+    color: var(--settings-muted);
+    & li + li::before { border-color: var(--settings-line); }
+    & span { flex: none; font-weight: 500; }
+    & li:not([aria-current], [data-complete="true"]) span { color: var(--color-text-primary); }
+  }
+  & .order-import-guide {
+    background: var(--h5-accent-soft);
+    & .h5-detail-trigger { gap: var(--space-2); padding-inline: 0; font-weight: 500; }
+  }
+  & .order-import-guide svg, & .ant-select-prefix { color: var(--color-primary); }
+  & .order-import-options {
+    padding-block-start: var(--space-2);
+    & > .ant-space > .ant-space-item:first-child { font-weight: 500; }
+    & .ant-radio-wrapper, & .ant-checkbox-wrapper {
+      margin: 0;
+      font: var(--font-caption);
+      & > span:last-child { padding-inline: var(--space-2) 0; }
+    }
+    & .ant-radio-wrapper:not(:hover, .ant-radio-wrapper-disabled) {
+      color: var(--color-text-primary);
+      & .ant-radio:not(.ant-radio-checked) .ant-radio-inner {
+        border-color: color-mix(in srgb, var(--settings-muted) 40%, var(--color-antd-bg-container));
+      }
+    }
+    & .ant-checkbox-group, & .order-import-existing .ant-radio-group {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0 var(--space-2);
+    }
+    & > details {
+      margin-top: var(--space-2);
+      border-block: var(--border-w) solid var(--settings-line);
+      & > .h5-detail-trigger {
+        padding-inline: 0;
+        min-height: calc(var(--sz-40) - 2 * var(--border-w));
+      }
+    }
+  }
+  & .order-import-scope {
+    display: flex;
+    min-height: var(--sz-40);
+    column-gap: var(--space-4);
+    & .ant-radio-group { display: flex; flex-wrap: wrap; column-gap: inherit; }
+    & .ant-space-item { column-gap: inherit; }
+    @media (max-width: 370px) { column-gap: var(--space-2); }
+  }
+  & .order-import-existing {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+    & .ant-space-item:first-child { display: flex; align-items: center; min-height: var(--sz-28); }
+  }
+  & .order-import-account {
+    padding-block-start: var(--space-2-half);
+    & > span { font-weight: 500; }
+    & > span > span { font-weight: 400; color: var(--settings-muted); }
+    & .ant-select { font-size: var(--fs-footnote); }
+    & .ant-select-selector { padding-inline: var(--space-2); border-radius: var(--radius-compact); }
+    & .ant-select:not(.ant-select-disabled, .ant-select-focused, :hover) .ant-select-selector {
+      color: var(--color-text-primary);
+      border-color: color-mix(in srgb, var(--settings-muted) 23%, var(--color-antd-bg-container));
+    }
+    & .ant-select-prefix { display: flex; margin-inline-end: var(--space-2); }
+    & .ant-select-clear {
+      opacity: 1;
+      color: color-mix(in srgb, var(--settings-muted) 62%, var(--color-antd-bg-container));
+      width: var(--fs-subheadline);
+      height: var(--fs-subheadline);
+      margin-top: calc(var(--fs-subheadline) / -2);
+      font-size: var(--fs-subheadline);
+    }
+    & .ant-select:has(.ant-select-clear) .ant-select-arrow { display: none; }
+  }
+  & .order-import-actions {
+    padding-block: var(--space-4);
+    gap: var(--space-2);
+    & .ant-btn, & .order-import-file__button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--layout-icon-gap);
+      min-height: var(--ui-control-height);
+      padding-inline: var(--space-2);
+      border-radius: var(--radius-compact);
+      font: 500 var(--fs-footnote)/1.4 var(--font-sans);
+    }
+    & .ant-btn-icon { display: flex; }
+    & .ant-btn:disabled {
+      color: color-mix(in srgb, var(--settings-muted) 60%, var(--color-antd-bg-container));
+      background: color-mix(in srgb, var(--color-primary) 4%, var(--color-antd-bg-container));
+      border-color: var(--h5-line);
+    }
+    & .ant-btn-default:enabled {
+      color: var(--color-primary-text);
+      border-color: color-mix(in srgb, var(--color-primary) 48%, var(--color-antd-bg-container));
+    }
+    & .order-import-file:has(input:enabled) .order-import-file__button {
+      font-weight: 600;
+      color: var(--on-accent);
+      background: var(--accent-grad);
+      border-color: var(--color-primary);
+    }
+    & .order-import-file:active .order-import-file__button { opacity: .8; }
+  }
+  & :is(.import-setup, .import-preview, .ant-card-body > .ui-stack) > .ant-alert {
+    margin-block-end: var(--space-2);
+  }
+}

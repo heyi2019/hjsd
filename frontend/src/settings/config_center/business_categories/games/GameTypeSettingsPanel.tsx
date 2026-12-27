@@ -20,8 +20,10 @@ import { useSettingsResource } from "../../../../shared/state/useSettingsResourc
 import { useReferenceRefresh } from "../../../../shared/hooks/useReferenceRefresh";
 import { useSession } from "../../../../shared/state/session";
 import { useH5EditorFocus } from "@h5/shared/hooks/useH5EditorFocus";
+import { H5SettingsIcon } from "@h5/settings/shared/H5SettingsIcon";
 import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, PermissionButton, PermissionGate, StatusTag } from "../../../../shared/ui";
 import "./GameTypeSettingsPanel.css";
+import "@h5/settings/config_center/business_categories/games/H5GameTypeSettings.css";
 
 function FocusLoadedEditor({ onReady }: { onReady: () => void }) {
   useEffect(() => { onReady(); }, [onReady]);
@@ -184,11 +186,15 @@ const GameTypeList = memo(function GameTypeList({ openCatalog }: { openCatalog: 
       render: (_value, row) => (
         <PermissionGate permission="order-type.manage">
           <Space size={2}>
-            <PermissionButton permission="order-type.manage" size="small" disabled={busy || unavailable} aria-label={row.name + "资料库"} onClick={() => openCatalog(row, mobile)}>资料库</PermissionButton>
-            <PermissionButton permission="order-type.manage" size="small" aria-label={`上移${row.name}`} disabled={busy || unavailable || rows[0]?.id === row.id} onClick={() => move(row, -1)}>上移</PermissionButton>
-            <PermissionButton permission="order-type.manage" size="small" aria-label={`下移${row.name}`} disabled={busy || unavailable || rows[rows.length - 1]?.id === row.id} onClick={() => move(row, 1)}>下移</PermissionButton>
+            <PermissionButton permission="order-type.manage" size="small" icon={mobile && <H5SettingsIcon name="book" size={15} />}
+              disabled={busy || unavailable} aria-label={row.name + "资料库"} onClick={() => openCatalog(row, mobile)}>资料库</PermissionButton>
+            <PermissionButton permission="order-type.manage" size="small" icon={mobile && <H5SettingsIcon name="up" size={15} />}
+              aria-label={`上移${row.name}`} disabled={busy || unavailable || rows[0]?.id === row.id} onClick={() => move(row, -1)}>上移</PermissionButton>
+            <PermissionButton permission="order-type.manage" size="small" icon={mobile && <H5SettingsIcon name="down" size={15} />}
+              aria-label={`下移${row.name}`} disabled={busy || unavailable || rows[rows.length - 1]?.id === row.id} onClick={() => move(row, 1)}>下移</PermissionButton>
             <PermissionButton
               permission="order-type.manage"
+              icon={mobile && <H5SettingsIcon name="pencil" size={15} />}
               size="small"
               id={triggerId(`edit-${row.id}`)} aria-label={`编辑${row.name}`}
               disabled={busy || unavailable}
@@ -198,6 +204,7 @@ const GameTypeList = memo(function GameTypeList({ openCatalog }: { openCatalog: 
             </PermissionButton>
             <ConfirmButton
               permission="order-type.manage"
+              icon={mobile && <H5SettingsIcon name={row.is_active ? "ban" : "check"} size={15} />}
               size="small"
               disabled={row.is_default || busy || unavailable}
               title={row.is_active ? `停用游戏类型「${row.name}」` : `启用游戏类型「${row.name}」`}
@@ -211,6 +218,7 @@ const GameTypeList = memo(function GameTypeList({ openCatalog }: { openCatalog: 
             </ConfirmButton>
             <ConfirmButton
               permission="order-type.manage"
+              icon={mobile && <H5SettingsIcon name="bin" size={15} />}
               size="small"
               danger
               disabled={busy || unavailable || (editorOpen && editingId === row.id)}
@@ -233,9 +241,11 @@ const GameTypeList = memo(function GameTypeList({ openCatalog }: { openCatalog: 
   return (
     <section className="game-type-settings-panel">
       <ErrorBanner error={error} onRetry={() => { setMutationError(null); void reload(); }} retrying={loading} />
-      <ListCard className="game-type-settings__container" headingLevel={3} title="已配置游戏类型" extra={
+      <ListCard className="game-type-settings__container h5-settings-cards" headingLevel={3}
+        title={<>{mobile && <H5SettingsIcon name="game" size={21} />}已配置游戏类型</>} extra={
           !editorOpen && <PermissionGate permission="order-type.manage">
             <PermissionButton permission="order-type.manage" type="primary" htmlType="button" disabled={busy || unavailable}
+              icon={mobile && <H5SettingsIcon name="plus" size={16} />}
               id={triggerId("create")} aria-label="新增游戏类型" onClick={() => { setMutationError(null); setEditingId(null); setEditingSnapshot(null); form.resetFields(); setEditorOpen(true); focusEditor(); }}>
               新增
             </PermissionButton>

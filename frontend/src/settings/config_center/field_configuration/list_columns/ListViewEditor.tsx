@@ -1,6 +1,7 @@
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { useId, useLayoutEffect, useMemo, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5SettingsIcon } from "@h5/settings/shared/H5SettingsIcon";
 import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
 import { Alert, Input, InputNumber } from "antd";
 import type { ColumnMark, ListColumnConfig, ListViewSettings } from "../../../../shared/api/types/forms";
@@ -43,9 +44,12 @@ export function ListViewEditor({ scope, saved, columns, positions, disabled, sav
   const editable = paginationOnly || !!key;
   const editing = !!draft && editable;
   useLayoutEffect(() => { if (!mobile) onEditing(editing); }, [editing, mobile, onEditing]);
-  if (!draft || !editable) return <div><PermissionButton permission="field-definition.manage" id={triggerId} disabled={disabled || !editable} onClick={() => {
+  if (!draft || !editable) return <div><PermissionButton permission="field-definition.manage" id={triggerId}
+    className={mobile ? "h5-list-preferences" : undefined}
+    icon={mobile && <H5SettingsIcon name="sliders" size={18} />}
+    disabled={disabled || !editable} onClick={() => {
     setInvalidField(undefined); setSaveError(null); setDraft(saved ?? emptyView);
-  }}>列表偏好</PermissionButton></div>;
+  }}>列表偏好{mobile && <H5SettingsIcon name="right" />}</PermissionButton></div>;
   const invalidIndex = invalidField === undefined ? undefined : positions.get(invalidField);
   const mark = draft.marks[key];
   const updateMark = (change?: Partial<ColumnMark>) => {

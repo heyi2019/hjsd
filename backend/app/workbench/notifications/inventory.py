@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 
-from sqlalchemy import String, and_, cast, or_, select
+from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
@@ -64,6 +64,8 @@ def sync_inventory_notifications_for_user(db: Session, user: CurrentUser) -> tup
         Notification.notification_type == service.INVENTORY_AGING,
         Notification.entity_type == "account",
         Notification.entity_id == cast(Account.id, String),
+        # 换单后库存 ID 不变，旧单已读间隔和未读消息都不能阻止现单提醒。
+        func.starts_with(Notification.message, "订单 " + Order.order_no + " · "),
     )
     if interval := config["inventory_repeat_days"]:
         previous = and_(previous, or_(
@@ -79,8 +81,6 @@ def sync_inventory_notifications_for_user(db: Session, user: CurrentUser) -> tup
     pending = {}
     updated = 0
     for account, order, show_cost, notice in pairs:
-        if notice is not None and not notice.message.startswith(f"订单 {order.order_no} · "):
-            continue
         threshold = overrides.get(order.order_type, days)
         key = str(account.id)
         game_type = account.game_type or (order.account_snapshot or {}).get("game_type") or "未设置游戏类型"

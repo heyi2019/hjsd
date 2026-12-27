@@ -240,7 +240,7 @@ def test_inventory_reminder_omits_cost_without_amount_access(seeded_db):
 
 
 def test_inventory_reminder_rechecks_historical_amount_scope(seeded_db):
-    """历史正文保留，完整授权、部分授权、撤权及库存换单按读取时的范围展示。"""
+    """按读取权限展示历史成本，库存换单保留旧消息且现单独立提醒。"""
     from app.domain.foundation import Pool
     from app.finance.cashflow.writes.create import create_cashflow
 
@@ -278,6 +278,27 @@ def test_inventory_reminder_rechecks_historical_amount_scope(seeded_db):
     notice.message = original.replace(order.order_no, "HS9999")
     seeded_db.flush()
     assert all("321.45" not in message for message in read(full))
+
+    # 换单前的同库存提醒，无论已读还是未读，都不能挡住现单首次提醒。
+    from app.workbench.notifications.inventory import sync_inventory_notifications_for_user
+
+    old_message = notice.message
+    previous = _make_unread(seeded_db, recipient_user_id=2, notification_type="INVENTORY_AGING",
+                            entity_type="account", entity_id=str(order.account_id),
+                            message=original.replace(order.order_no, "HS9998"))
+    previous.read_at = datetime(2020, 1, 2)
+    seeded_db.get(Account, order.account_id).inventory_entry_at = datetime(2020, 1, 1)
+    seeded_db.flush()
+    user = CurrentUser.build(id=2, username="seeduser2", roles=["ADMIN"], owner_scope="ALL")
+    assert sync_inventory_notifications_for_user(seeded_db, user) == (1, 0)
+    assert sync_inventory_notifications_for_user(seeded_db, user) == (0, 0)
+    assert notice.message == old_message and notice.read_at is None
+    assert previous.message.startswith("订单 HS9998 · ") and previous.read_at is not None
+    current = seeded_db.scalars(select(Notification).where(
+        Notification.recipient_user_id == user.id, Notification.notification_type == "INVENTORY_AGING",
+        Notification.entity_id == str(order.account_id), Notification.id.notin_([notice.id, previous.id]),
+    )).one()
+    assert current.message.startswith(f"订单 {order.order_no} · ") and current.read_at is None
 
 
 def test_inventory_reminder_respects_calendar_threshold_and_changes(seeded_db, monkeypatch):

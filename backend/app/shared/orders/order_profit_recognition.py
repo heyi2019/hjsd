@@ -68,7 +68,7 @@ def recognized_profit_date_expression(*, include_unfinished_installments: bool =
         Account.id == Order.account_id,
         Account.status == AccountStatus.VOID.value,
         Account.inventory_status == InventoryStatus.OUT_OF_STOCK.value,
-        Account.inventory_type == InventoryType.CONSIGNMENT.value,
+        or_(Order.order_type != CONSIGNMENT_ORDER_TYPE, Account.inventory_type == InventoryType.CONSIGNMENT.value),
     ).correlate(Order))
     is_system_offsale = and_(
         Order.order_type == CONSIGNMENT_ORDER_TYPE,
@@ -81,11 +81,11 @@ def recognized_profit_date_expression(*, include_unfinished_installments: bool =
         func.pg_input_is_valid(offsale_at, "timestamp without time zone"),
         func.pg_input_is_valid(offsale_date, "date"),
     )
-    # 已绑定库存的代挂订单，账号实际退出库存后才算最终取消。
+    # 退款回库的历史订单可能仍标记为已取消，关联账号实际作废出库后才结转利润。
     final_cancellation = and_(
         Order.status == OrderStatus.CANCELLED.value,
         Order.form_extra["platform_unlist_scope"].as_string().is_(None),
-        or_(Order.order_type != CONSIGNMENT_ORDER_TYPE, Order.account_id.is_(None), retired_account),
+        or_(Order.account_id.is_(None), retired_account),
     )
     inconsistent_sale_account = and_(
         Order.order_type == CONSIGNMENT_ORDER_TYPE,

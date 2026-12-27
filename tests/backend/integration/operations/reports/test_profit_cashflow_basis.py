@@ -694,3 +694,29 @@ def test_final_cancellation_of_recovered_inventory_recognizes_noncash_loss(seede
     shares = shares_by_period(db, [before, current], date(2027, 1, 16))
     assert child.id not in shares[before].directions
     assert shares[current].directions[child.id] == "LOSS" and shares[current].amounts[1] == Decimal("-15")
+
+
+def test_returned_stock_with_legacy_cancel_status_defers_profit(seeded_db):
+    """历史退款回库单状态为已取消时，仍在库的成本不得同时计入经营亏损。"""
+    from app.business.inventory.transit_cost import in_transit_cost_by_entry_date
+    from app.finance.overview.balances import pool_balance
+    from app.operations.data_center import data_center_summary
+    from app.shared.orders.profit_allocation import allocation_dates
+
+    opening = pool_balance(seeded_db, 1)["cash_balance"]
+    order_id = _order_with_events(seeded_db)
+    sale = seeded_db.scalar(select(OrderEvent).where(OrderEvent.order_id == order_id, OrderEvent.event_type == "SELL"))
+    post_event(seeded_db, order_id, event_type="CANCEL", amount="1500", occurred_on=D,
+               actor="pytest", offset_event_id=sale.id, reason="售出退款回库")
+    # 模拟旧数据中订单已取消、账号仍在库的组合。
+    seeded_db.get(Order, order_id).status = "CANCELLED"
+    seeded_db.flush()
+    assert pool_balance(seeded_db, 1)["cash_balance"] == opening - Decimal("1000")
+    assert in_transit_cost_by_entry_date(seeded_db) == Decimal("1000")
+    assert not allocation_dates(seeded_db, [order_id])
+    assert not order_profit_detail(seeded_db)["items"]
+    assert monthly_pnl_report(seeded_db)["total"]["operating_profit"] == 0
+    assert business_pnl_report(seeded_db)["total"]["main_profit"] == 0
+    summary = data_center_summary(seeded_db)
+    assert summary["account_sale_profit"] == 0
+    assert summary["in_transit_cost"] == Decimal("1000")

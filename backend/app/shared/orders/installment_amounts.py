@@ -9,7 +9,7 @@
 2. 自身不属于任何单一域——它是「分期应收怎么算」的纯公式；
 3. 只依赖 core（to_money）与标准库，不依赖任何业务域。
 
-**口径红线**：总应收 = 首付 + 每期 × 期数 + 末期调整 − 减免。
+**口径红线**：总应收 = 首付 + 每期 × 余款期数 + 末期调整 − 减免。
 调用方既可以是 `Installment` ORM 实体，也可以是 `InstallmentOut` 输出模型；
 两侧不得再各自复制公式，否则口径漂移。
 """
@@ -19,6 +19,11 @@ from decimal import Decimal
 from typing import Any, Protocol
 
 from app.core.money import to_money
+
+
+def display_period(period_no: int, down_payment: Decimal) -> int:
+    """合约内部首付键仍为 0，有首付时业务期号整体加一。"""
+    return period_no + int(down_payment > 0)
 
 
 def period_balance(row):
@@ -58,7 +63,7 @@ def unpaid_balance(receivable: Any, paid: Any, bad_debt: Any) -> Any:
 
 
 def total_receivable(installment: ReceivableLike) -> Decimal:
-    """总应收 = 首付 + 每期 × 期数 + 末期调整 − 减免（全站唯一口径）。"""
+    """总应收 = 首付 + 每期 × 余款期数 + 末期调整 − 减免（全站唯一口径）。"""
     return receivable_amount(
         to_money(installment.down_payment), to_money(installment.per_period), int(installment.periods),
         to_money(installment.final_period_adjustment or 0), to_money(installment.waived_amount),

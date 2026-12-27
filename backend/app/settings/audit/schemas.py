@@ -14,6 +14,7 @@ class AuditLogOut(BaseModel):
     action: str
     entity_type: str
     entity_id: str
+    installment_display_period: int | None = None
     actor: str
     actor_display_name: str | None = None
     before: dict[str, Any] | None = None

@@ -7,6 +7,7 @@ from app.domain.enums import OrderType
 from app.domain.trade_models.order import Order
 from app.settings.lists.export_values import extra_field_value_labels, translate_details
 from app.shared.games.game_references import game_reference_labels
+from app.shared.orders.installment_amounts import display_period
 from app.shared.scope import owner_scope_filter
 from ..queries.operation_access import without_mirrored_fields
 
@@ -31,6 +32,7 @@ def contract_rows(db, outputs, value_labels, status_options):
     contract_status = {"ACTIVE": "还款中", "PENDING": "还款中", "OVERDUE": "逾期", "SETTLED": "已结清", "DELIVERED": "已交付", "DEFAULTED": "违约", "CLOSED": "已关闭", "CANCELLED": "已取消", **status_options.get("INSTALLMENT_STATUS", {})}
     for row, output in zip(rows, outputs, strict=True):
         order = output.order
+        row["periods"] = display_period(output.periods, output.down_payment)
         row["order"] = order.order_no
         row["business"] = {"SELF": "自营", "DISTRIBUTION": "分销"}.get(order.account_business_mode, order.account_business_mode or "-")
         row["order_type"] = {
@@ -47,7 +49,7 @@ def contract_rows(db, outputs, value_labels, status_options):
         row["remaining"] = row["remaining_receivable"]
         row["installment_note"] = row.get("note")
         row["installment_delivered_on"] = row.get("delivered_on")
-        row["installment_first_due_on"] = row.get("first_due_on")
+        row["installment_first_due_on"] = next((term.due_on for term in output.schedules if term.period_no == 0 and output.down_payment > 0), output.first_due_on)
         snapshot = output.form_extra
         extras = {}
         for index, operation in enumerate(output.operation_operators, 1):
@@ -79,8 +81,10 @@ DISPOSITION_COLUMNS = [
 
 def schedule_rows(output, statuses):
     for row in output.schedules:
+        if row.period_no == 0 and output.down_payment == 0:
+            continue
         yield {
-            "period_no": row.period_no, "due_on": row.due_on, "due_amount": row.due_amount,
+            "period_no": display_period(row.period_no, output.down_payment), "due_on": row.due_on, "due_amount": row.due_amount,
             "received_amount": row.received_amount, "waived_amount": row.waived_amount,
             "status": statuses.get(row.display_status, row.display_status),
             "remaining_amount": row.remaining_amount, "service_fee_rate": f"{row.service_fee_rate}%",

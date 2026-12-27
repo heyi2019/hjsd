@@ -9,6 +9,7 @@ export interface AuditLogRow {
   action?: string | null;
   entity_type?: string | null;
   entity_id?: string | null;
+  installment_display_period?: number | null;
   reason?: string | null;
   before?: unknown;
   after?: unknown;

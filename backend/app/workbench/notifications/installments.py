@@ -18,7 +18,7 @@ from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, period_is_overdue
 from app.shared.scope import owner_scope_filter
-from app.shared.orders.installment_amounts import period_balance, period_unpaid
+from app.shared.orders.installment_amounts import display_period, period_balance, period_unpaid
 from app.shared.reminder_config import read_reminder_config
 from app.workbench.notifications.service import INSTALLMENT_DUE, INSTALLMENT_OVERDUE, INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED, mark_read_batch
 from ._writes import add_numbered_notifications, lock_recipient
@@ -148,15 +148,15 @@ def _resolve_obsolete_periods(db: Session, user: CurrentUser) -> int:
     return len(mark_read_batch(db, ids, recipient_user_id=user.id, actor="system")) if ids else 0
 
 
-def _period_message(schedule: InstallmentSchedule, inst_no: str, order_no: str) -> str:
+def _period_message(schedule: InstallmentSchedule, inst_no: str, order_no: str, down_payment) -> str:
     remaining = to_money(period_balance(schedule))
-    return (f"订单 {order_no} · 合约 {inst_no} · 第 {schedule.period_no} 期"
+    return (f"订单 {order_no} · 合约 {inst_no} · 第 {display_period(schedule.period_no, down_payment)} 期"
             f" · 到期日 {schedule.due_on} · 待还 {remaining}")
 
 
 def _refresh_period_amounts(db: Session, user: CurrentUser) -> int:
     stmt = (
-        select(Notification, InstallmentSchedule, Installment.inst_no, Order.order_no)
+        select(Notification, InstallmentSchedule, Installment.inst_no, Order.order_no, Installment.down_payment)
         .join(InstallmentSchedule, Notification.entity_id == cast(InstallmentSchedule.id, String))
         .join(Installment, Installment.id == InstallmentSchedule.installment_id)
         .join(Order, Order.id == Installment.order_id)
@@ -170,8 +170,8 @@ def _refresh_period_amounts(db: Session, user: CurrentUser) -> int:
     scope = owner_scope_filter(Order.owner_id, user, db)
     if scope is not None:
         stmt = stmt.where(scope)
-    return sum(_refresh_message(notice, _period_message(schedule, inst_no, order_no))
-               for notice, schedule, inst_no, order_no in db.execute(stmt))
+    return sum(_refresh_message(notice, _period_message(schedule, inst_no, order_no, down_payment))
+               for notice, schedule, inst_no, order_no, down_payment in db.execute(stmt))
 
 
 def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date, lead: int | None) -> tuple[int, int]:
@@ -188,7 +188,7 @@ def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date,
         _same_due_date(),
     )
     stmt = (
-        select(InstallmentSchedule, Installment.inst_no, Order.order_no, Notification)
+        select(InstallmentSchedule, Installment.inst_no, Order.order_no, Installment.down_payment, Notification)
         .select_from(InstallmentSchedule)
         .join(Installment, Installment.id == InstallmentSchedule.installment_id)
         .join(Order, Order.id == Installment.order_id)
@@ -208,8 +208,8 @@ def _sync_periods(db: Session, user: CurrentUser, owner_only: bool, today: date,
         stmt = stmt.where(Order.owner_id == user.id)
     records = []
     reopened = 0
-    for schedule, inst_no, order_no, notice in db.execute(stmt):
-        message = _period_message(schedule, inst_no, order_no)
+    for schedule, inst_no, order_no, down_payment, notice in db.execute(stmt):
+        message = _period_message(schedule, inst_no, order_no, down_payment)
         if notice is None:
             records.append((str(schedule.id), message))
         else:

@@ -146,7 +146,7 @@ describe("InstallmentsPanel：动作与减免", () => {
     renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "viewer" });
     await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
     const drawer = await screen.findByRole("dialog", { name: "合约详情" });
-    expect(within(drawer).getByText("第 1 期")).toBeInTheDocument();
+    expect(within(drawer).getByText("第 2 期")).toBeInTheDocument();
     expect(within(drawer).queryByRole("button", { name: "操作" })).not.toBeInTheDocument();
     expect(within(drawer).queryByText("操作")).not.toBeInTheDocument();
     expect(within(drawer).queryByRole("button", { name: "减免" })).not.toBeInTheDocument();
@@ -310,14 +310,14 @@ describe("InstallmentsPanel：动作与减免", () => {
       renderLight(<InstallmentsPanel />, { user: "admin" });
       await ui.click(await screen.findByRole("button", { name: "登记收款" }));
       const modal = within(await screen.findByRole("dialog", { name: /分期收款/ }));
-      expect(await modal.findByText("本次收第 2 期，最多可收 ¥19.99")).toBeVisible();
+      expect(await modal.findByText("本次收第 3 期，最多可收 ¥19.99")).toBeVisible();
       const amount = modal.getByLabelText("本次实收");
       await ui.type(amount, "20");
       expect(await modal.findByText("本次实收不能超过 ¥19.99")).toBeVisible();
       await ui.click(modal.getByRole("combobox", { name: /期次/ }));
-      expect(screen.queryByText(/^首付 · /)).toBeNull();
-      await ui.click(await screen.findByText("第 1 期 · 2026-12-02 · 剩余 ¥100.00"));
-      expect(await modal.findByText("本次收第 1 期，最多可收 ¥70.25")).toBeVisible();
+      expect(screen.queryByText(/^第 1 期（首付） · /)).toBeNull();
+      await ui.click(await screen.findByText("第 2 期 · 2026-12-02 · 剩余 ¥100.00"));
+      expect(await modal.findByText("本次收第 2 期，最多可收 ¥70.25")).toBeVisible();
       await waitFor(() => expect(modal.queryByText("本次实收不能超过 ¥19.99")).toBeNull());
       await ui.clear(amount);
       await ui.type(amount, "70.26");

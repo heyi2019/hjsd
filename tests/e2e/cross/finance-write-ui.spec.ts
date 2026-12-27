@@ -341,7 +341,7 @@ test("回收分期部分收款后退款回库，再售按实际流水核算", { 
   await expect(proofTitles.filter({ hasText: /^支付凭证$/ })).toBeVisible();
   await expect(proofTitles.filter({ hasText: /^业务凭证$/ })).toBeVisible();
   await expect(sale.getByLabel("资金账户").locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]")).toContainText("投资款荷包");
-  await sale.getByLabel("分期期数").fill("1");
+  await sale.getByLabel("分期期数").fill("2");
   await sale.getByLabel("每期金额").fill("150");
   const sold = page.waitForResponse(r => r.url().endsWith("/installments/stock-sale") && r.request().method() === "POST");
   await sale.getByRole("button", { name: "确认售出" }).click();
@@ -631,10 +631,10 @@ test("提号分期自动逾期并延期后收款交付，资金和利润按实�
   await sale.getByLabel("售出金额").fill("200");
   await sale.getByText("分期付款").click();
   await sale.getByLabel("首付金额").fill("50");
-  await sale.getByLabel("分期期数").fill("1");
+  await sale.getByLabel("分期期数").fill("2");
   await sale.getByLabel("每期金额").fill("150");
-  await sale.getByLabel("第 1 期到期日").fill(due);
-  await sale.getByLabel("第 1 期到期日").press("Tab");
+  await sale.getByLabel("第 2 期到期日").fill(due);
+  await sale.getByLabel("第 2 期到期日").press("Tab");
   const sold = page.waitForResponse(r => r.url().endsWith("/installments/stock-sale") && r.request().method() === "POST");
   await sale.getByRole("button", { name: "确认售出" }).click();
   const saleResponse = await sold;
@@ -661,15 +661,20 @@ test("提号分期自动逾期并延期后收款交付，资金和利润按实�
     });
     await metric.tap();
     expect((await filtered).status()).toBe(200);
-    await expect(phone.getByRole("button", { name: new RegExp(installment.inst_no) })).toBeVisible();
+    const card = phone.getByRole("button", { name: new RegExp(installment.inst_no) });
+    await expect(phone.locator(".contract-h5-row").filter({ has: card })).toContainText("第2期逾期未收");
+    await card.tap();
+    const schedule = phone.locator(".h5-contract-drawer .h5-contract-schedule");
+    await expect(schedule.getByText("第 1 期（首付）", { exact: true })).toBeVisible();
+    await expect(schedule.getByText("第 2 期", { exact: true })).toBeVisible();
     expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally {
     await phone.close();
   }
   await row.locator(".ant-table-row-expand-icon").click();
-  const period = page.locator(".ant-table-expanded-row tr.ant-table-row").filter({ has: page.getByText("第 1 期", { exact: true }) });
+  const period = page.locator(".ant-table-expanded-row tr.ant-table-row").filter({ has: page.getByText("第 2 期", { exact: true }) });
   await period.getByRole("button", { name: "延期" }).click();
-  const extend = page.getByRole("dialog", { name: "延期 · 第 1 期" });
+  const extend = page.getByRole("dialog", { name: "延期 · 第 2 期" });
   await extend.getByLabel(/(?:延期|展期)原因/).fill("客户申请调整还款日");
   await extend.getByLabel("新到期日").fill(due);
   await extend.getByLabel("新到期日").press("Tab");

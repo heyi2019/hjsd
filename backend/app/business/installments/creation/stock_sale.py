@@ -11,6 +11,7 @@ from app.business.installments.creation import create as inst_create
 from app.business.installments.schemas.creation import StockSaleIn
 from app.business.installments.repayments.pay import pay as inst_pay
 from app.business.orders.event_processing.events import post_event as orders_post_event
+from app.shared.orders.installment_amounts import display_period
 from app.business.orders.actions.sale_details import apply_sale_details, sale_form_context
 
 
@@ -19,10 +20,10 @@ def execute_stock_sale(db: Session, payload: StockSaleIn, user: CurrentUser) -> 
     if payload.paid_on > now_second().date():
         raise Validation("分期售出日期不能晚于今天", details={"field": "paid_on"})
     if payload.first_due_on < payload.paid_on:
-        raise Validation("首期到期日不能早于售出日期", details={"field": "first_due_on"})
+        raise Validation(f"第 {display_period(1, payload.down_payment)} 期到期日不能早于售出日期", details={"field": "first_due_on"})
     for term in payload.schedule or ():
         if term.due_on < payload.paid_on:
-            raise Validation(f"第 {term.period_no} 期到期日不能早于售出日期",
+            raise Validation(f"第 {display_period(term.period_no, payload.down_payment)} 期到期日不能早于售出日期",
                              details={"field": "schedule", "period_no": term.period_no})
     if payload.down_payment > 0 and payload.pool_id is None:
         raise Validation("请选择首付收款资金账户", details={"field": "pool_id"})

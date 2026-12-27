@@ -104,6 +104,7 @@ export interface InstallmentScheduleInput {
 export interface Schedule {
   /** 打开期次操作时保留的合约版本。 */
   contract_revision?: string;
+  contract_down_payment?: string;
   id: number;
   installment_id: number;
   period_no: number;

@@ -7,7 +7,7 @@ import { normalizeError } from "../../../shared/api/client";
 import { validInstallmentPeriods } from "../../../shared/api/types/installments";
 import { compareMoney, isMoneyString, sumMoney } from "../../../shared/lib/money";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
-import { resizeInstallmentSchedule } from "./installmentSchedule";
+import { repaymentPeriods, resizeInstallmentSchedule } from "./installmentSchedule";
 
 export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
   const session = useRequestSession(accountKey);
@@ -45,7 +45,7 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
     setPlan(null);
     setPlanError(null);
     const payload = planInput(saleAmount, downPayment, serviceFee, periods, manualAmount);
-    if (paymentMethod !== "INSTALLMENT" || !validInstallmentPeriods(payload.periods)
+    if (paymentMethod !== "INSTALLMENT" || !validInstallmentPeriods(Number(periods)) || !validInstallmentPeriods(payload.periods)
       || ![payload.sale_amount, payload.down_payment, payload.service_fee, payload.per_period ?? "0"]
         .every(value => isMoneyString(value) && !value.startsWith("-"))
       || compareMoney(payload.down_payment, payload.sale_amount) === 1
@@ -65,7 +65,12 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
 
   useEffect(() => {
     if (paymentMethod !== "INSTALLMENT") return;
-    const count = Number(periods);
+    const count = repaymentPeriods(periods, downPayment);
+    if (!validInstallmentPeriods(Number(periods))) return;
+    if (count === 0) {
+      form.setFieldValue("installment_schedule", []);
+      return;
+    }
     if (!validInstallmentPeriods(count)) return;
     const current = form.getFieldValue("installment_schedule") as Array<{ due_on?: unknown }> | undefined;
     if (current?.length === count && current.every(item => item?.due_on)) return;
@@ -73,7 +78,7 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
     const next = resizeInstallmentSchedule(current, count).map((item, index) =>
       item?.due_on ? item : { ...item, due_on: base.add(index + 1, "month") });
     form.setFieldValue("installment_schedule", next);
-  }, [form, paymentMethod, periods]);
+  }, [form, paymentMethod, periods, downPayment]);
 
   async function resolvePlan(values: Record<string, unknown>) {
     const { amount, fee } = manual.current;
@@ -94,7 +99,7 @@ function planInput(sale: unknown, down: unknown, fee: unknown, count: unknown, m
     sale_amount: String(sale ?? ""),
     down_payment: String(down || "0"),
     service_fee: String(fee || "0"),
-    periods: Number(count),
+    periods: repaymentPeriods(count, down),
     ...(manualAmount == null ? {} : { per_period: String(manualAmount) }),
   };
 }

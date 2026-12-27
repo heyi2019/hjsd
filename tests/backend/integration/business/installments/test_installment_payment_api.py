@@ -26,7 +26,7 @@ PAST = date(2026, 9, 1)
 class TestInstallmentsApi:
     def test_partial_payments_keep_individual_operators_and_match_cashflows(self, seeded_client, seeded_db, headers):
         order = _order(seeded_db)
-        contract = _contract(seeded_db, order.id, down_payment="0", periods=1, per_period="300")
+        contract = _contract(seeded_db, order.id, down_payment="50", periods=1, per_period="300")
         for amount, operators in (("100", [1]), ("50", [2])):
             inst_pay(seeded_db, contract.id, pool_id=1, amount=amount, paid_on=TODAY, period_no=1,
                      actor="pytest", note="回款备注", operator_user_ids=operators)
@@ -56,6 +56,9 @@ class TestInstallmentsApi:
         ).all()}
         assert flows[payments[0]["flow_no"]].operator_user_ids == [1, 2]
         assert flows[payments[1]["flow_no"]].operator_user_ids == [2]
+        key = f"{contract.inst_no}:{payments[0]['operation_key']}"
+        log, = seeded_client.get("/api/audit-logs", headers=headers, params={"entity_id": key}).json()["items"]
+        assert log["entity_id"] == key and log["installment_display_period"] == 2
 
     def test_legacy_payment_operator_shows_period_number_as_historical_summary(self, seeded_client, seeded_db, headers):
         from app.shared.operation_operators import upsert_operation_operators

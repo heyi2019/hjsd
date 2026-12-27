@@ -31,7 +31,7 @@ export function useAuditColumns(query: AuditQuery, recoveryLink: AuditNavigation
       render: (_, row) => {
         const type = row.entity_type ?? "";
         const id = row.entity_id ?? "";
-        const name = auditObjectName(objectNames, type, id, entityTypeLabel(type) || "对象", row.after, row.before);
+        const name = auditObjectName(objectNames, type, id, entityTypeLabel(type) || "对象", row.after, row.before, row.installment_display_period);
         if (!id || name === id || name.endsWith(` #${id}`)) return name;
         return <Popover trigger="click" title="完整对象编号" content={
           <Typography.Text className="audit-object-number" copyable={{ text: id, tooltips: ["复制编号", "已复制"] }}>{id}</Typography.Text>

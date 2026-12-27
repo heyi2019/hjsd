@@ -66,7 +66,10 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext)
   await sale.getByText("分期付款").click();
   await sale.getByLabel("首付金额").fill("50");
   await sale.getByLabel("服务费总额").fill("20");
-  await sale.getByLabel("分期期数").fill("2");
+  await sale.getByLabel("分期期数").fill("3");
+  await expect(sale.getByLabel("第 1 期到期日")).toHaveCount(0);
+  await expect(sale.getByLabel("第 2 期到期日")).toBeVisible();
+  await expect(sale.getByLabel("第 3 期到期日")).toBeVisible();
   await sale.getByLabel("每期金额").fill("85");
   const sold = page.waitForResponse(r => r.url().endsWith("/installments/stock-sale") && r.request().method() === "POST");
   await sale.getByRole("button", { name: "确认售出" }).click();
@@ -110,7 +113,7 @@ async function verifyRecoveryInstallment(page: Page, request: APIRequestContext)
     const beforeInvalid = await (await request.get(`${base}/cashflows?order_id=${order.id}`, { headers })).json();
     await row.getByRole("button", { name: "登记收款" }).click();
     await dialog.getByRole("combobox", { name: "期次" }).click();
-    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText(/^第 2 期/).click();
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText(/^第 3 期/).click();
     await waitForPaymentAccount(dialog);
     await dialog.getByLabel("本次实收").fill("90");
     await dialog.getByRole("button", { name: "确认收款" }).click();

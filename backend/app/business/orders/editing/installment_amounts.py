@@ -16,7 +16,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentDisposition
 from app.domain.trade_models.order import Order
 from app.shared.audit import record_audit
-from app.shared.orders.installment_amounts import total_receivable
+from app.shared.orders.installment_amounts import display_period, total_receivable
 from app.shared.orders.installment_overdue import period_is_overdue
 
 
@@ -76,7 +76,7 @@ def sync_installment_amounts(db: Session, order: Order, number: str, flows: list
             continue
         received = period.received_amount + deltas[period.period_no]
         if received <= 0 or received + period.waived_amount > period.due_amount:
-            raise Validation(f"第 {period.period_no} 期实收不合法或超过本期可收金额")
+            raise Validation(f"第 {display_period(period.period_no, contract.down_payment)} 期实收不合法或超过本期可收金额")
         period.received_amount = received
         if received + period.waived_amount == period.due_amount:
             period.status = "PAID"

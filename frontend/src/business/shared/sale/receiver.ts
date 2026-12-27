@@ -10,7 +10,7 @@ import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { today } from "../../../shared/lib/format";
 import { formExtraOrUndefined } from "../../../shared/lib/formExtra";
 import { compareMoney, sumMoney } from "../../../shared/lib/money";
-import { serializeInstallmentSchedule } from "./installmentSchedule";
+import { downPaymentPeriods, repaymentPeriods, serializeInstallmentSchedule } from "./installmentSchedule";
 import type { SaleCustomerInput } from "../../../shared/api/orders-api/orders";
 
 interface CollectPaymentInput {
@@ -68,8 +68,11 @@ export function saleSchedule(values: Record<string, unknown>, draftDate: string)
 export function installmentSaleError(values: Record<string, unknown>, draftDate: string, schedule: ReturnType<typeof saleSchedule>) {
   if (draftDate > today()) return "分期售出日期不能晚于今天";
   if (sumMoney([values.amount, values.service_fee]) === "0.00") return "分期总应收必须大于 0";
+  if (values.periods != null && schedule.length !== repaymentPeriods(values.periods, values.down_payment)) {
+    return "分期计划与期数不一致，请核对到期日";
+  }
   const early = schedule.find((term) => term.due_on < draftDate);
-  if (early) return `第 ${early.period_no} 期到期日不能早于售出日期`;
+  if (early) return `第 ${early.period_no + downPaymentPeriods(values.down_payment)} 期到期日不能早于售出日期`;
 }
 
 /** 分期收款：建立库存分期出售合同（STOCK_SALE），并在确立时收首付（期次 0）。 */
@@ -85,7 +88,7 @@ export async function collectInstallmentPayment(input: CommonPayment, schedule: 
     principal: sumMoney([values.amount ?? 0]),
     down_payment: sumMoney([values.down_payment ?? 0]),
     service_fee: sumMoney([values.service_fee ?? 0]),
-    periods: Number(values.periods ?? 1),
+    periods: repaymentPeriods(values.periods ?? 1, values.down_payment),
     per_period_service_fee: sumMoney([values.per_period_service_fee ?? 0]),
     per_period: sumMoney([values.per_period ?? 0]),
     first_due_on: firstDueOn,

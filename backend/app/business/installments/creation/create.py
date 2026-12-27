@@ -107,7 +107,7 @@ def create_installment(
         session.add(InstallmentSchedule(
             installment_id=installment.id,
             period_no=period_no,
-            due_on=due_on,
+            due_on=sold_on if period_no == 0 and due_amount > 0 and sold_on else due_on,
             service_fee_rate=fee_rate,
             due_amount=due_amount,
             received_amount=ZERO,

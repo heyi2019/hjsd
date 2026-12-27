@@ -94,6 +94,7 @@ def test_installment_export_reuses_detail_queries_and_preserves_schedule_content
     assert row["业务类型"] == "提号"
     assert "export-installment-account" in row["产品"]
     assert Decimal(row["总应收"]) == Decimal("200.00")
+    assert "期次：0" not in row["期次明细"]
     assert "期次：1" in row["期次明细"]
     assert "应收金额：200.00" in row["期次明细"]
     assert "available_actions" not in row["期次明细"]

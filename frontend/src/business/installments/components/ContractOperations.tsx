@@ -30,7 +30,7 @@ function OperationExtra({ operation }: { operation: InstallmentOperationOperator
     <div key={field.key}>{field.label} {formatExtraDisplayValue(field.value, config[field.key]?.options)}</div>)}</>;
 }
 
-function operationLabel(operation: InstallmentOperationOperator, withDetails = true) {
+function operationLabel(operation: InstallmentOperationOperator, down: string, withDetails = true) {
   const { action, period } = operationParts(operation);
   if (operation.historical_action && (action === "SETTLE" || action === "CONFIRM_RECOVERY")) {
     return `${INSTALLMENT_OPERATION_LABEL[action]}（历史）`;
@@ -38,13 +38,13 @@ function operationLabel(operation: InstallmentOperationOperator, withDetails = t
   if (!withDetails) return action === "CANCEL" && operation.direction === "OUT" ? "终止退款" : INSTALLMENT_OPERATION_LABEL[action] ?? action;
   if (action === "PAY") {
     const details = [
-      operation.period_no == null ? null : periodLabel(operation.period_no),
+      operation.period_no == null ? null : periodLabel(operation.period_no, down),
       operation.flow_no ?? (operation.historical_summary ? "历史汇总" : null),
     ].filter(Boolean);
     return details.length ? `收款（${details.join("，")}）` : "收款";
   }
   const suffix = operation.new_due_on ? `，到期日${operation.new_due_on}` : "";
-  return (action === "WAIVE" || action === "EXTEND") && period != null ? `${INSTALLMENT_OPERATION_LABEL[action] ?? action}（${periodLabel(period)}${suffix}）` : INSTALLMENT_OPERATION_LABEL[action] ?? action;
+  return (action === "WAIVE" || action === "EXTEND") && period != null ? `${INSTALLMENT_OPERATION_LABEL[action] ?? action}（${periodLabel(period, down)}${suffix}）` : INSTALLMENT_OPERATION_LABEL[action] ?? action;
 }
 
 interface ContractOperationsProps {
@@ -70,7 +70,7 @@ function OperatorEditor({ row, operation, controller, employeeNames, mobile }: C
         tagRender={mobile ? ({ value, label }) => (
           <span>{value === ids[0] ? "" : "、"}{employeeNames.get(Number(value)) ?? label ?? `#${value}`}</span>
         ) : undefined}
-        aria-label={`编辑${operationLabel(operation)}操作人`}
+        aria-label={`编辑${operationLabel(operation, row.down_payment)}操作人`}
         value={ids}
         labelRender={({ label, value }) => employeeNames.get(Number(value)) ?? label ?? `#${value}`}
         loading={employeesLoading || pending}
@@ -92,8 +92,8 @@ export function ContractOperations({ row, mobile, controller, employeeNames }: C
     rowKey="operation_key"
     scroll={{ x: 1130 }}
     columns={[
-      { title: "动作", dataIndex: "operation_key", key: "operation_key", width: mobile ? 100 : 94, className: "h5-contract-operation", render: (_value: string, operation) => operationLabel(operation, false) },
-      { title: "期次", key: "period_no", width: mobile ? 82 : 76, render: (_, op) => op.period_no == null ? "—" : periodLabel(op.period_no) },
+      { title: "动作", dataIndex: "operation_key", key: "operation_key", width: mobile ? 100 : 94, className: "h5-contract-operation", render: (_value: string, operation) => operationLabel(operation, row.down_payment, false) },
+      { title: "期次", key: "period_no", width: mobile ? 82 : 76, render: (_, op) => op.period_no == null ? "—" : periodLabel(op.period_no, row.down_payment) },
       { title: "收支方向", key: "direction", width: mobile ? 88 : 80, render: (_, op) => op.is_reversed ? "已冲销" : op.direction === "IN" ? "收入" : op.direction === "OUT" ? "支出" : "—" },
       { title: "动作金额", key: "amount", width: mobile ? 115 : 104, align: "right", render: (_, op) => op.amount == null ? "—" : <MoneyText value={op.amount} /> },
       { title: "资金账户", key: "pool_name", width: mobile ? 120 : 106, render: (_, op) => op.pool_name || "—" },

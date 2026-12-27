@@ -137,18 +137,18 @@ describe("InstallmentsPanel：分期合约", () => {
       })),
     }]));
     const panel = renderLight(view(0), { user: "admin" });
-    expect((await screen.findByText("第1期逾期未收")).parentElement).toHaveTextContent("50.00");
+    expect((await screen.findByText("第2期逾期未收")).parentElement).toHaveTextContent("50.00");
     expect(screen.getByText("累计逾期未收").parentElement).toHaveTextContent("69.70");
     expect(screen.getByText("逾期天数").parentElement).toHaveTextContent("35 天");
     await userEvent.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
     const drawer = await screen.findByRole("dialog", { name: "合约详情" });
     expect(within(drawer).getByRole("heading", { name: "合约详情" })).toBeVisible();
     expect(within(drawer).getByRole("button", { name: "返回分期与回款" })).toBeVisible();
-    expect(within(drawer).getByText("首付", { selector: "dd" })).toBeVisible();
-    expect(within(drawer).getByText("第 20 期")).toBeVisible();
-    const secondPeriod = within(drawer).getByText("第 2 期").closest(".h5-record")!;
+    expect(within(drawer).getByText("第 1 期（首付）", { selector: "dd" })).toBeVisible();
+    expect(within(drawer).getByText("第 21 期")).toBeVisible();
+    const secondPeriod = within(drawer).getByText("第 3 期").closest(".h5-record")!;
     expect(secondPeriod.querySelector('[data-field-key="remaining_amount"]')).toHaveTextContent("本期未收19.70");
-    expect(within(drawer).getByText("第1期逾期未收").parentElement).toHaveTextContent("50.00");
+    expect(within(drawer).getByText("第2期逾期未收").parentElement).toHaveTextContent("50.00");
     expect(within(drawer).queryByRole("button", { name: "下一页" })).toBeNull();
     installmentListFixture.mockRejectedValueOnce(new Error("刷新失败"));
     panel.rerender(view(1));
@@ -350,14 +350,14 @@ describe("InstallmentsPanel：分期合约", () => {
     renderLight(<InstallmentsPanel />, { user: "admin" });
     const row = (await screen.findByText("HS0001-INS01")).closest("tr") as HTMLElement;
     await userEvent.click(row.querySelector(".ant-table-row-expand-icon") as HTMLElement);
-    expect(await screen.findByRole("combobox", { name: "编辑减免（首付）操作人" })).toBeEnabled();
+    expect(await screen.findByRole("combobox", { name: "编辑减免（第 1 期（首付））操作人" })).toBeEnabled();
     const receipt = within((await screen.findByText("SR00002")).closest("tr")!);
-    for (const value of ["首付", "收款", "收入", "123.45", "回款账户", "首笔收款"]) {
+    for (const value of ["第 1 期（首付）", "收款", "收入", "123.45", "回款账户", "首笔收款"]) {
       expect(receipt.getByText(value)).toBeVisible();
     }
     expect(within(screen.getByText("转售").closest("tr")!).getByText("登记人：王一")).toBeVisible();
     expect(screen.getByText("2026-10-01 09:30")).toBeVisible();
-    expect(within(screen.getByText("SR00001").closest("tr")!).getByText("第 1 期")).toBeVisible();
+    expect(within(screen.getByText("SR00001").closest("tr")!).getByText("第 2 期")).toBeVisible();
     const reversed = within(screen.getByText("SR00003").closest("tr")!);
     expect(reversed.getByText("已冲销")).toBeVisible();
     expect(reversed.queryByText("收入")).toBeNull();
@@ -367,7 +367,7 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(oldSettlement.queryByRole("combobox")).toBeNull();
     expect(oldSettlement.getByText(/首次结清凭据/)).toBeVisible();
     expect(within(screen.getByText("登记违约", { selector: "td" }).closest("tr")!).getByText(/原违约凭据/)).toBeVisible();
-    expect(within(screen.getByText("历史汇总").closest("tr")!).getByText("第 2 期")).toBeVisible();
+    expect(within(screen.getByText("历史汇总").closest("tr")!).getByText("第 3 期")).toBeVisible();
     expect(within(screen.getByText("历史汇总").closest("tr")!).queryByRole("combobox")).toBeNull();
     expect(screen.getByText(/历史汇总无法确定对应的单笔流水/)).toBeVisible();
     expect(screen.getByText("原经办人")).toBeVisible();

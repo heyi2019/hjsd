@@ -98,12 +98,20 @@ class TestInstallmentsApi:
         seeded_db.commit()
         pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
         response = seeded_client.post("/api/installments/stock-sale", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
-            "order_id": order.id, "principal": "200", "down_payment": "50", "periods": 1,
-            "per_period": "150", "first_due_on": TODAY.isoformat(), "paid_on": TODAY.isoformat(),
+            "order_id": order.id, "principal": "200", "down_payment": "50", "periods": 2,
+            "per_period": "75", "first_due_on": (TODAY + timedelta(days=30)).isoformat(), "paid_on": TODAY.isoformat(),
             "pool_id": pool.id, "operator_user_ids": [1],
         })
         assert response.status_code == 201, response.text
         assert Decimal(response.json()["paid_amount"]) == Decimal("50")
+        first, second, third = response.json()["schedules"]
+        assert first["due_on"] == TODAY.isoformat() and first["received_amount"] == "50.00"
+        assert second["due_on"] == (TODAY + timedelta(days=30)).isoformat()
+        assert second["due_amount"] == third["due_amount"] == "75.00"
+        exported = seeded_client.get("/api/installments/export.csv", headers=headers, params={"order_id": order.id})
+        assert exported.status_code == 200
+        assert "期次：0" not in exported.text
+        assert all(f"期次：{n}" in exported.text for n in (1, 2, 3))
 
     @pytest.mark.parametrize(("order_type", "scope", "installment"), [
         ("HS", "SALEREC", False), ("TH", "SALETH", False), ("DG", "SALEDG", False),

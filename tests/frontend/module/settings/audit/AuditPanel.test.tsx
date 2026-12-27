@@ -108,14 +108,14 @@ describe("AuditPanel：审计记录", () => {
   it("报表名随列配置加载，分期动作保留期次与流水编号，历史动作兼容小写", async () => {
     vi.mocked(auditApi.list).mockResolvedValue(listResponse([
       { ...rows[0], action: "REPORT_EXPORT", entity_type: "report_export", entity_id: "order-profit" },
-      { ...rows[0], id: 2, action: "ORDER_UPDATE", entity_type: "installment_operation_operators", entity_id: "HS0052-FQ:PAY:2:SR00123" },
+      { ...rows[0], id: 2, action: "ORDER_UPDATE", entity_type: "installment_operation_operators", entity_id: "HS0052-FQ:PAY:2:SR00123", installment_display_period: 3 },
       { ...rows[0], id: 3, action: "import_correction", entity_type: "order_import_batch", entity_id: "91" },
     ]));
     renderLight(<AuditPanel />, { user: "admin" });
     await screen.findByText("导出报表");
     act(() => updateListColumnScope({ code: "RPT_ORDER_PROFIT", label: "报表·订单利润明细", columns: [] }));
     expect(await screen.findByText("订单利润明细")).toBeVisible();
-    expect(screen.getByText("HS0052-FQ · 第2期收款 · SR00123")).toBeVisible();
+    expect(screen.getByText("HS0052-FQ · 第3期收款 · SR00123")).toBeVisible();
     expect(screen.getByText("更正导入批次")).toBeVisible();
   });
 

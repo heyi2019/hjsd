@@ -1,3 +1,4 @@
+import { downPaymentPeriods } from "./installmentSchedule";
 import { MAX_INSTALLMENT_PERIODS, validInstallmentPeriods } from "../../../shared/api/types/installments";
 import { useContext } from "react";
 import { WalletOutlined } from "@ant-design/icons";
@@ -41,6 +42,7 @@ export function SaleFinanceCard({
   const businessProof = business?.is_active && !business.is_custom && (
     <EvidenceImagesField name="business_proof_images" title="业务凭证" inlineProof />
   );
+  const offset = downPaymentPeriods(downPayment);
   const full = paymentMethod === "FULL";
   const hasReceipt = full ? compareMoney(String(saleAmount ?? ""), "0") !== 0
     : compareMoney(String(downPayment ?? "0"), "0") === 1;
@@ -94,14 +96,22 @@ export function SaleFinanceCard({
               <Select placeholder="首付收款资金账户" options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} notFoundContent="暂无可用资金账户" />
             </CfgItem>
             <CfgItem name="service_fee" fixedLabel="服务费总额" initialValue="0" rules={moneyRules("服务费总额")}><MoneyInput placeholder="可选填" /></CfgItem>
-            <CfgItem name="periods" label="分期期数" initialValue={1} rules={[{ validator: async (_, value) => { if (!validInstallmentPeriods(Number(value))) throw new Error(`分期期数必须为 1 至 ${MAX_INSTALLMENT_PERIODS} 的整数`); } }]}><Input suffix="期" inputMode="numeric" /></CfgItem>
-            <CfgItem name="per_period_service_fee" label="每期服务费" rules={moneyRules("每期服务费")}><MoneyInput placeholder="按服务费总额/期数计算" /></CfgItem>
+            <CfgItem name="periods" label="分期期数" initialValue={1} dependencies={["down_payment"]}
+              extra={offset ? "第 1 期为首付，余款从第 2 期开始" : undefined}
+              rules={[{ validator: async (_, value) => {
+                if (!validInstallmentPeriods(Number(value)) || Number(value) <= offset) {
+                  throw new Error(`分期期数必须为 ${1 + offset} 至 ${MAX_INSTALLMENT_PERIODS} 的整数`);
+                }
+              } }]}>
+              <Input suffix="期" inputMode="numeric" />
+            </CfgItem>
+            <CfgItem name="per_period_service_fee" label="每期服务费" rules={moneyRules("每期服务费")}><MoneyInput placeholder="按服务费总额/余款期数计算" /></CfgItem>
             <CfgItem name="per_period" label="每期金额" rules={[{ required: true, message: "请输入每期金额" }, ...moneyRules("每期金额"), { validator: async () => { if (plan?.per_period_matches === false) throw new Error("每期金额与分期总额不匹配"); } }]} extra={lastPeriodHint}><MoneyInput /></CfgItem>
             {!cards && <BusinessRegistrationGroup title="分期计划" className="inventory-sale-plan"
               action={displayPlan && <span className="sale-plan-totals">
-                共 {displayPlan.periods} 期 · 每期 <MoneyText yuan value={displayPlan.per_period} /> · 待收合计 <MoneyText yuan value={displayPlan.total_schedule_amount} />
+                共 {displayPlan.periods + offset} 期 · {offset ? "余款每期" : "每期"} <MoneyText yuan value={displayPlan.per_period} /> · 待收合计 <MoneyText yuan value={displayPlan.total_schedule_amount} />
               </span>}>
-              <InstallmentScheduleFields name="installment_schedule" />
+              <InstallmentScheduleFields offset={offset} name="installment_schedule" />
             </BusinessRegistrationGroup>}
           </div>
         )}
@@ -114,6 +124,6 @@ export function SaleFinanceCard({
         <AdaptiveFormGrid>{businessProof}</AdaptiveFormGrid>
       </section>
     )}
-    {cards && paymentMethod === "INSTALLMENT" && <H5SalePlan plan={plan} />}
+    {cards && paymentMethod === "INSTALLMENT" && <H5SalePlan offset={offset} plan={plan} />}
   </>;
 }

@@ -31,7 +31,7 @@ from app.business.shared.installment_dates import validate_sale_date
 from ..write_lock import lock_installment_for_write
 from app.business.installments.schedule_rules import overdue_periods, restore_when_overdue_cleared, schedule_due_key
 from ..reconciliation import reconcile_installment
-from app.shared.orders.installment_amounts import period_balance, period_unpaid, remaining_receivable, total_receivable
+from app.shared.orders.installment_amounts import display_period, period_balance, period_unpaid, remaining_receivable, total_receivable
 
 
 def pay(
@@ -152,7 +152,7 @@ def post_schedule_payment(
     outstanding = to_money(period_balance(schedule))
     if money > outstanding:
         raise Validation(
-            f"第 {schedule.period_no} 期可登记金额 {outstanding}",
+            f"第 {display_period(schedule.period_no, installment.down_payment)} 期可登记金额 {outstanding}",
             code=ErrorCode.PAYMENT_EXCEEDS_RECEIVABLE,
             details={"period_no": schedule.period_no, "outstanding": str(outstanding)},
         )

@@ -4,7 +4,7 @@ import { InstallmentDueDate } from "@/business/shared/forms/InstallmentScheduleF
 import type { SaleInstallmentPlan } from "@/shared/api/installments.api";
 import { BusinessRegistrationSection, MoneyText } from "@/shared/ui";
 
-export function H5SalePlan({ plan }: { plan: SaleInstallmentPlan | null }) {
+export function H5SalePlan({ plan, offset }: { offset: number; plan: SaleInstallmentPlan | null }) {
   return (
     <BusinessRegistrationSection title="分期计划" className="h5-sale-plan" h5Icon={<H5PlanCalendarIcon />}
       action={plan && <span>分期应收 <MoneyText yuan value={plan.total_schedule_amount} /></span>}>
@@ -16,8 +16,8 @@ export function H5SalePlan({ plan }: { plan: SaleInstallmentPlan | null }) {
             </div>
             {fields.map(({ key, name }) => (
               <div className="h5-sale-plan__row" key={key}>
-                <span>第 {name + 1} 期</span>
-                <InstallmentDueDate index={name} suffixIcon={<H5PlanCalendarIcon size={16} />} />
+                <span>第 {name + offset + 1} 期</span>
+                <InstallmentDueDate index={name} offset={offset} suffixIcon={<H5PlanCalendarIcon size={16} />} />
                 <MoneyText yuan value={plan && plan.periods === fields.length
                   ? (name === fields.length - 1 ? plan.last_period : plan.per_period)
                   : null} />

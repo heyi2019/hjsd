@@ -20,7 +20,9 @@ from app.settings.auth.session import (
 )
 from app.domain.foundation import AuditLog
 from app.settings.audit.visibility import audit_snapshot, visible_audit, visible_link_customers
+from app.domain.trade_models.installment import Installment
 from app.domain.users import User
+from app.shared.orders.installment_amounts import display_period
 from app.shared.user_identity import actor_display_names, actor_names
 from app.settings.audit import schemas
 
@@ -55,6 +57,27 @@ _RETIRED_ACTIONS = {
     "DEV_LABEL_NORMALIZE",
     "IMPORT_CORRECTION",
 }
+
+
+def _installment_periods(db: Session, rows) -> dict[int, int]:
+    """只对本页可见的分期操作批量换算，保留原始审计键供查询。"""
+    periods = {}
+    for row in rows:
+        if row.entity_type != "installment_operation_operators":
+            continue
+        parts = row.entity_id.split(":")
+        # 旧 PAY:<计划行ID> 仅为历史汇总，不能把行 ID 当成期号。
+        if len(parts) == 3 and parts[1] == "PAY":
+            continue
+        if len(parts) >= 3 and parts[1] in {"PAY", "EXTEND", "WAIVE"} and parts[2].isdecimal():
+            periods[row.id] = (parts[0], int(parts[2]))
+    if not periods:
+        return {}
+    numbers = {number for number, _ in periods.values()}
+    down = dict(db.execute(select(Installment.inst_no, Installment.down_payment)
+                           .where(Installment.inst_no.in_(numbers))).all())
+    return {key: display_period(period, down[number]) for key, (number, period) in periods.items()
+            if number in down}
 
 
 @router.get("/audit-logs", response_model=schemas.AuditLogListOut)
@@ -114,6 +137,7 @@ def list_audit_logs(
     rows = db.scalars(stmt.order_by(AuditLog.id.desc()).limit(limit).offset(offset)).all()
     actor_labels = actor_display_names(db, [row.actor for row in rows if row.actor])
     link_customers = visible_link_customers(db, user, rows)
+    periods = _installment_periods(db, rows)
     return schemas.AuditLogListOut(
         items=[
             schemas.AuditLogOut(
@@ -121,6 +145,7 @@ def list_audit_logs(
                 action=row.action,
                 entity_type=row.entity_type,
                 entity_id=row.entity_id,
+                installment_display_period=periods.get(row.id),
                 actor=row.actor,
                 actor_display_name=actor_labels.get(row.actor, row.actor),
                 before=audit_snapshot(user, row, row.before_json, link_customers),

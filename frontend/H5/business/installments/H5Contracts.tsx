@@ -1,3 +1,4 @@
+import { periodLabel } from "@/business/installments/logic/schedule";
 import { Drawer } from "antd";
 import type { ColumnsType, ColumnType } from "antd/es/table";
 import { useEffect, useId, useRef, type ReactNode } from "react";
@@ -20,9 +21,9 @@ import { H5CardButton, H5CardList, type H5CardListProps } from "@h5/shared/ui/H5
 import { H5ActionMenu } from "@h5/shared/ui/H5Actions";
 import "./H5Contracts.css";
 
-function overdueLabel(period: number) {
+function overdueLabel(period: number, down: string) {
   if (!Number.isInteger(period) || period < 0) return "最早逾期一期未收";
-  return period === 0 ? "首付逾期未收" : `第${period}期逾期未收`;
+  return `${periodLabel(period, down).replace(/ /g, "")}逾期未收`;
 }
 
 export function H5RecoveryOrderLink({ orderId }: { orderId: number }) {
@@ -57,8 +58,8 @@ export function H5Contracts({ rows, columns, showProgress, contractActions: getC
   const amounts = summaryFields(summary, ["remaining"]).map(field => ({
     ...field, render: (_value: unknown, row: Installment) => <MoneyText value={row.remaining_receivable} yuan emptyText="—" />,
   }));
-  const overdueAmount = (period: number): ColumnType<Installment> => ({
-    key: "overdue_remaining", title: overdueLabel(period), render: (_value, row) => <MoneyText value={row.next_payment?.remaining_amount} yuan emptyText="—" />,
+  const overdueAmount = (period: number, down: string): ColumnType<Installment> => ({
+    key: "overdue_remaining", title: overdueLabel(period, down), render: (_value, row) => <MoneyText value={row.next_payment?.remaining_amount} yuan emptyText="—" />,
   });
   const overdueFields = (row: Installment): ColumnType<Installment>[] =>
     row.overdue_days == null || row.overdue_remaining == null ? [] : [
@@ -87,10 +88,10 @@ export function H5Contracts({ rows, columns, showProgress, contractActions: getC
     }
   });
   const next = details?.next_payment;
-  if (next && amounts.length) {
+  if (details && next && amounts.length) {
     detailFields.push(
       { key: "next_due_on", title: next.is_overdue ? "逾期到期日" : "到期日", render: () => next.due_on },
-      { key: "next_remaining", title: next.is_overdue ? overdueLabel(next.period_no) : "本期未收", render: () => <MoneyText value={next.remaining_amount} yuan emptyText="—" /> },
+      { key: "next_remaining", title: next.is_overdue ? overdueLabel(next.period_no, details.down_payment) : "本期未收", render: () => <MoneyText value={next.remaining_amount} yuan emptyText="—" /> },
     );
   }
   if (details && amounts.length) detailFields.push(...overdueFields(details));
@@ -115,7 +116,7 @@ export function H5Contracts({ rows, columns, showProgress, contractActions: getC
         heading={identity.length > 0 && <RecordFields fields={identity} row={row} index={index} />}
         status={statuses.length > 0 && <RecordFields fields={statuses} row={row} index={index} />}>
         {amounts.length > 0 ? <RecordFields className="h5-card-meta" row={row} index={index}
-          fields={row.next_payment?.is_overdue ? [...amounts, overdueAmount(row.next_payment.period_no), ...overdueFields(row)] : amounts} /> : !identity.length && "合约详情"}
+          fields={row.next_payment?.is_overdue ? [...amounts, overdueAmount(row.next_payment.period_no, row.down_payment), ...overdueFields(row)] : amounts} /> : !identity.length && "合约详情"}
         {showProgress && <ContractProgress contract={row} emptyText={null} />}
       </H5CardButton>}
     </H5CardList>

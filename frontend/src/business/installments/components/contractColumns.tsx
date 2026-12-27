@@ -153,7 +153,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
   ];
 
   const scheduleColumns: ColumnsType<Schedule> = [
-    { title: "期次", dataIndex: "period_no", render: (_v, s) => periodLabel(s.period_no) },
+    { title: "期次", dataIndex: "period_no", render: (_v, s) => periodLabel(s.period_no, s.contract_down_payment) },
     { title: "到期日", dataIndex: "due_on", className: "ui-table-date" },
     {
       title: "应收",

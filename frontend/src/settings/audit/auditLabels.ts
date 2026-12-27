@@ -158,7 +158,7 @@ function snapshotText(snapshot: unknown, key: string) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-export function auditObjectName(names: ReadonlyMap<string, string>, type: string, id: string, label: string, after?: unknown, before?: unknown) {
+export function auditObjectName(names: ReadonlyMap<string, string>, type: string, id: string, label: string, after?: unknown, before?: unknown, displayPeriod?: number | null) {
   if (!id) return "-";
   if (type === "release_acknowledgement") {
     const match = /^(\d+):(pc|h5):(.+)$/.exec(id);
@@ -168,7 +168,9 @@ export function auditObjectName(names: ReadonlyMap<string, string>, type: string
     const [contract, action, period, reference] = id.split(":");
     const operation = INSTALLMENT_OPERATION_LABEL[action];
     if (operation) {
-      const prefix = period === "history" ? "历史" : period === "0" ? "首付" : period ? `第${period}期` : "";
+      const prefix = period === "history" || (action === "PAY" && !reference) ? "历史"
+        : period === "0" ? "第1期（首付）"
+        : displayPeriod != null ? `第${displayPeriod}期` : period ? `余款计划第${period}笔` : "";
       return [contract, prefix + operation, reference].filter(Boolean).join(" · ");
     }
   }

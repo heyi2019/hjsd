@@ -163,7 +163,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       expect(within(modal).getByText(/本次收款金额/)).toHaveTextContent(/100.00.*共 2 期/);
       await ui.click(within(modal).getByText("查看逐期收款明细"));
       const entries = within(modal).getAllByRole("listitem");
-      expect(entries.map(entry => entry.textContent)).toEqual(["首付 · ¥30.00", "第 2 期 · ¥70.00"]);
+      expect(entries.map(entry => entry.textContent)).toEqual(["第 1 期（首付） · ¥30.00", "第 3 期 · ¥70.00"]);
       expect(await within(modal).findByText("收款账户乙")).toBeVisible();
       await ui.click(within(modal).getByRole("combobox", { name: "本次收款账户" }));
       await ui.click(await screen.findByText("默认账户", { selector: ".ant-select-item-option-content" }));
@@ -209,7 +209,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       const waiveBtn = await screen.findByRole("button", { name: /减免/ });
       await ui.click(waiveBtn);
       const modal = openModal("期次减免");
-      expect(within(modal).getByText("期次减免 · 首付")).toBeVisible();
+      expect(within(modal).getByText("期次减免 · 第 1 期（首付）")).toBeVisible();
       const amount = within(modal).getByLabelText("减免金额");
       await ui.type(amount, "100.01");
       expect(await within(modal).findByText("减免金额不能超过 ¥100.00")).toBeVisible();
@@ -242,7 +242,7 @@ describe("InstallmentsPanel：剩余动作流加深", () => {
       const extendBtn = await screen.findByRole("button", { name: /延期/ });
       await ui.click(extendBtn);
       const modal = openModal("延期");
-      expect(within(modal).getByText("延期 · 首付")).toBeVisible();
+      expect(within(modal).getByText("延期 · 第 1 期（首付）")).toBeVisible();
       await ui.clear(within(modal).getByLabelText("新到期日"));
       await ui.type(within(modal).getByLabelText("新到期日"), "2026-11-30");
       await ui.type(within(modal).getByLabelText("延期原因"), "客户申请");

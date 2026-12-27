@@ -213,7 +213,7 @@ def build_installment_plan(
         if item.period_no > periods or item.period_no in custom_terms:
             raise Validation("分期计划期次必须从 1 开始且不能重复", details={"period_no": item.period_no})
         if item.period_no == 1 and item.due_on != first_due_on:
-            raise Validation("第 1 期到期日与首期到期日不一致", details={"field": "first_due_on"})
+            raise Validation("还款计划的起始日期与约定到期日不一致", details={"field": "first_due_on"})
         rate = non_negative_amount(item.service_fee_rate, field="service_fee_rate")
         custom_terms[item.period_no] = (item.due_on, rate)
 

@@ -1,3 +1,14 @@
+import { compareMoney } from "../../../shared/lib/money";
+
+export function downPaymentPeriods(down: unknown) {
+  return compareMoney(String(down ?? "0"), "0") === 1 ? 1 : 0;
+}
+
+// 表单填总期数，预览与建约接口沿用余款期数。
+export function repaymentPeriods(total: unknown, down: unknown) {
+  return Number(total) - downPaymentPeriods(down);
+}
+
 export type InstallmentScheduleItem = { due_on?: unknown };
 
 /** 唯一的期数→计划行同步规则；两种分期业务不可各自实现。 */

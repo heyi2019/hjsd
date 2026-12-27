@@ -29,9 +29,9 @@ export function PayModal({ controller }: { controller: ContractModalController }
     const periods = unpaidPeriods(payTarget)
       .sort((a, b) => a.due.localeCompare(b.due) || a.period - b.period)
       .map(({ period, due, amount }) => ({
-        value: period, name: periodLabel(period),
+        value: period, name: periodLabel(period, payTarget?.down_payment),
         maximum: compareMoney(amount, balance) === 1 ? balance : amount,
-        label: `${periodLabel(period)} · ${due} · 剩余 ¥${amount}`,
+        label: `${periodLabel(period, payTarget?.down_payment)} · ${due} · 剩余 ¥${amount}`,
       }));
     return { periods, byPeriod: new Map(periods.map(item => [item.value, item])) };
   }, [payTarget]);
@@ -73,7 +73,7 @@ export function PayModal({ controller }: { controller: ContractModalController }
       )}
       {amountField}
       {receipt.pool}
-      <CfgItem name="period_no" label="期次" labelHelp="0 为首付">
+      <CfgItem name="period_no" label="期次">
         <Select
           allowClear
           placeholder="留空按到期顺序收款"
@@ -117,7 +117,7 @@ export function SettleModal({ controller }: { controller: ContractModalControlle
       {!recovered && unpaid.length > 0 && (
         <details key={"periods-" + settleTarget?.id}>
           <summary>查看逐期收款明细</summary>
-          <ul>{unpaid.map(row => <li key={row.period}>{periodLabel(row.period)} · <MoneyText yuan value={row.amount} /></li>)}</ul>
+          <ul>{unpaid.map(row => <li key={row.period}>{periodLabel(row.period, settleTarget?.down_payment)} · <MoneyText yuan value={row.amount} /></li>)}</ul>
         </details>
       )}
       {receipt.pool}
@@ -142,7 +142,7 @@ export function WaiveModal({ controller }: { controller: ContractModalController
     ? formatHundredths(available - entered) : null;
   return (
     <InstallmentActionModal
-      title={waiveTarget ? `期次减免 · ${periodLabel(waiveTarget.period_no)}` : "期次减免"}
+      title={waiveTarget ? `期次减免 · ${periodLabel(waiveTarget.period_no, waiveTarget.contract_down_payment)}` : "期次减免"}
       open={Boolean(waiveTarget)}
       controller={controller}
       contract={controller.rows.find(row => row.id === waiveTarget?.installment_id)}
@@ -187,7 +187,7 @@ export function ExtendModal({ controller }: { controller: ContractModalControlle
     <InstallmentActionModal
       title={
         extendTarget
-          ? `延期 · ${periodLabel(extendTarget.period_no)}`
+          ? `延期 · ${periodLabel(extendTarget.period_no, extendTarget.contract_down_payment)}`
           : "延期"
       }
       open={Boolean(extendTarget)}

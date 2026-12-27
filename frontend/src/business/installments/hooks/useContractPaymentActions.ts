@@ -9,7 +9,7 @@ export function useContractPaymentActions(context: ContractActionContext, rows: 
 
   const scheduleLabel = (target: Schedule) => {
     const contract = rows.find(row => row.id === target.installment_id)?.inst_no ?? `合约 #${target.installment_id}`;
-    return `${contract} ${periodLabel(target.period_no)}`;
+    return `${contract} ${periodLabel(target.period_no, target.contract_down_payment)}`;
   };
 
   const submitPay = async (values: Record<string, unknown>) => {

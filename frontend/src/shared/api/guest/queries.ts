@@ -318,14 +318,16 @@ export function read(ledger: ReturnType<typeof createLedger> & { book: ReturnTyp
         roles: order(e).customers.filter(c => c.id === customer.id).map(c => c.role), profit: e.soldOn && !e.pending ? money(income(e) - e.buy) : null }));
       const completed = related.filter(e => e.soldOn && !e.pending).length;
       const installments = book.contracts.filter(c => c.e.buyer === customer.display_name).map(({ e, data }) => ({
-        ...data, order_no: e.no, remaining_amount: data.remaining_receivable, overdue_periods: 0, first_due_on: data.schedules[0].due_on,
+        ...data, order_no: e.no, remaining_amount: data.remaining_receivable,
+        overdue_periods: data.schedules.filter(row => row.display_status === "OVERDUE").length,
       }));
       return { customer, business, installments, audit: [], overview: {
         order_count: related.length, completed_order_count: completed, active_order_count: related.length - completed,
         cancelled_order_count: 0, cumulative_profit: customer.cumulative_profit, last_trade_date: related[0]?.date,
         installment_paid_total: sumMoney(installments.map(i => i.paid_amount)),
         installment_receivable_total: sumMoney(installments.map(i => i.total_receivable)),
-        installment_remaining_total: sumMoney(installments.map(i => i.remaining_amount)), overdue_period_count: 0,
+        installment_remaining_total: sumMoney(installments.map(i => i.remaining_amount)),
+        overdue_period_count: installments.reduce((total, row) => total + row.overdue_periods, 0),
       } };
     }
     if (customer && path === "customers/" + customer.id) return customer;

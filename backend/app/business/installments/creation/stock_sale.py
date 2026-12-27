@@ -35,7 +35,7 @@ def execute_stock_sale(db: Session, payload: StockSaleIn, user: CurrentUser) -> 
         "business_proof_images": len(payload.business_proof_images or []) or None,
         "proof_images": len(payload.proof_images or []) or None,
         "pool_id": payload.pool_id, "down_payment": payload.down_payment, "service_fee": payload.service_fee,
-        "periods": payload.periods, "per_period_service_fee": payload.per_period_service_fee,
+        "periods": display_period(payload.periods, payload.down_payment), "per_period_service_fee": payload.per_period_service_fee,
         "per_period": payload.per_period, "note": payload.note,
     })
     sale, _ = orders_post_event(

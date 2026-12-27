@@ -51,6 +51,11 @@ export function createLedger(seed: DemoOrder[]) {
     for (const e of entries) if (e.soldOn) e.buyer = names[e.id % names.length];
   }
 
+  function registerBuyer(e: Entry, buyer: Draft["customer_input"]) {
+    e.buyer = buyer?.display_name ?? buyer?.nickname ?? "";
+    if (e.buyer && !customers.has(e.buyer)) customers.set(e.buyer, customers.size + 1);
+  }
+
   function order(e: Entry) {
     const { code, business_mode, business_type } = e.type;
     const role = code === "DG" ? "CONSIGNOR" : "SELLER";
@@ -101,15 +106,14 @@ export function createLedger(seed: DemoOrder[]) {
       const price = e.type.is_zero_principal ? (body.sale_amount ? amount(body.sale_amount, true) : null) : income;
       e.price = price;
       e.sale = income;
-      e.buyer = body.customer_input?.display_name ?? body.customer_input?.nickname ?? "";
-      if (e.buyer && !customers.has(e.buyer)) customers.set(e.buyer, customers.size + 1);
+      registerBuyer(e, body.customer_input);
       e.soldOn = body.occurred_on || today;
       return { event: { id: e.id * 2, event_type: "SELL", order_id: e.id, amount: money(e.sale), occurred_on: e.soldOn },
         cashflow_no: e.sale ? "SR" + String(e.id).padStart(5, "0") : null };
     }
     throw new Error("此操作未开放体验，未保存任何数据");
   }
-  return { entries, customers, suppliers, order, write };
+  return { entries, customers, suppliers, order, write, registerBuyer };
 }
 
 export function inventory(e: Entry, order: ReturnType<ReturnType<typeof createLedger>["order"]>) {

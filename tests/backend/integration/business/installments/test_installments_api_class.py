@@ -667,6 +667,12 @@ def test_sale_plan_period_limit_and_first_date(seeded_client, headers):
 
     result = seeded_client.post("/api/installments/plan", headers=headers, json={"sale_amount": "120", "periods": 120})
     assert result.status_code == 200 and Decimal(result.json()["last_period"]) == 1
+    terms = {"sale_amount": "120", "down_payment": "1"}
+    maximum = seeded_client.post("/api/installments/plan", headers=headers, json={**terms, "periods": 119})
+    assert maximum.status_code == 200 and Decimal(maximum.json()["last_period"]) == 1
+    for value in (120, True, "2", 2.0):
+        rejected = seeded_client.post("/api/installments/plan", headers=headers, json={**terms, "sale_amount": "121", "periods": value})
+        assert rejected.status_code == 422, rejected.text
     with pytest.raises(Validation, match="首期"):
         build_installment_plan(principal="120", down_payment=0, service_fee=0, periods=2, per_period="60",
                                per_period_service_fee=0, first_due_on=date.today(), adjust_final_period=True,

@@ -9,7 +9,7 @@ import { read } from "./queries";
 // 唯一出口为本页账本。未知请求直接拒绝，不尝试 HTTP。
 export function createGuestAdapter(seed: DemoOrder[]): AxiosAdapter {
   const base = createLedger(seed);
-  const book = finance(base.entries, localToday());
+  const book = finance(base, localToday());
   const ledger = { ...base, book };
   return async config => {
     const path = (config.url ?? "").replace(/^\//, "");

@@ -287,7 +287,9 @@ class TestInstallmentsApi:
             core.is_custom = False
             seeded_db.flush()
         create_order_form_field(seeded_db, order_type_code=scope, field_key="receipt", label="售出凭据",
-                                required_when={"field": dependency, "op": "filled"}, actor="pytest")
+                                required_when=({"field": "periods", "op": "eq", "values": ["3"]}
+                                               if dependency == "periods" else {"field": dependency, "op": "filled"}),
+                                actor="pytest")
         pool = seeded_db.scalar(select(Pool).where(Pool.status == "ACTIVE"))
         if installment:
             url = "/api/installments/stock-sale"
@@ -651,7 +653,8 @@ class TestInstallmentsApi:
         assert seeded_db.scalar(select(Installment.id).where(Installment.order_id == order.id))
         assert seeded_db.scalar(select(Cashflow.id).where(Cashflow.order_id == order.id, Cashflow.category == "INSTALLMENT_PAYMENT")) is None
 
-    @pytest.mark.parametrize("case", ["zero", "adjusted_zero", "future", "first_due", "custom_due"])
+    @pytest.mark.parametrize("case", ["zero", "adjusted_zero", "future", "first_due", "custom_due",
+                                      "period_limit", "period_bool", "schedule_bool", "adjust_string"])
     def test_invalid_installment_sale_keeps_stock_and_order(self, seeded_client, seeded_db, headers, case):
         account = _account(seeded_db, "invalid-installment-" + case)
         order = _order(seeded_db, order_type="HS", account_id=account.id)
@@ -668,6 +671,10 @@ class TestInstallmentsApi:
             "adjusted_zero": (dict(principal="0", periods=1, adjust_final_period=True), "总应收"),
             "future": (dict(paid_on=tomorrow), "今天"),
             "first_due": (dict(first_due_on=yesterday), "早于售出"),
+            "period_limit": (dict(principal="121", down_payment="1", periods=120, per_period="1", pool_id=1), "120"),
+            "period_bool": (dict(periods=True, per_period="100"), "periods"),
+            "schedule_bool": (dict(schedule=[{"period_no": True, "due_on": tomorrow}]), "period_no"),
+            "adjust_string": (dict(adjust_final_period="yes"), "adjust_final_period"),
             "custom_due": (dict(schedule=[{"period_no": 2, "due_on": yesterday}]), "早于售出"),
         }[case]
         result = seeded_client.post("/api/installments/stock-sale", json={**data, **changes},

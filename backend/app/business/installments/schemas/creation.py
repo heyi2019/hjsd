@@ -13,7 +13,7 @@ MAX_INSTALLMENT_PERIODS = 120
 
 
 class ScheduleCreate(RequestModel):
-    period_no: int = Field(ge=1)
+    period_no: int = Field(ge=1, strict=True)
     due_on: date
     service_fee_rate: Decimal = Decimal("0")
 
@@ -22,7 +22,7 @@ class SaleInstallmentPlanIn(RequestModel):
     sale_amount: Decimal = Field(ge=0)
     down_payment: Decimal = Field(default=Decimal("0"), ge=0)
     service_fee: Decimal = Field(default=Decimal("0"), ge=0)
-    periods: int = Field(gt=0, le=MAX_INSTALLMENT_PERIODS)
+    periods: int = Field(gt=0, le=MAX_INSTALLMENT_PERIODS, strict=True)
     per_period: Decimal | None = Field(default=None, ge=0)
 
 
@@ -48,10 +48,10 @@ class InstallmentCreate(RequestModel):
     down_payment: Decimal = Decimal("0")
     # 省略或传 0 均表示不收服务费。
     service_fee: Decimal | None = None
-    periods: int = Field(gt=0, le=MAX_INSTALLMENT_PERIODS)
+    periods: int = Field(gt=0, le=MAX_INSTALLMENT_PERIODS, strict=True)
     per_period_service_fee: Decimal = Decimal("0")
     per_period: Decimal = Decimal("0")
-    adjust_final_period: bool = False
+    adjust_final_period: bool = Field(default=False, strict=True)
     first_due_on: date
     note: str | None = None
     schedule: list[ScheduleCreate] | None = Field(default=None, max_length=MAX_INSTALLMENT_PERIODS)

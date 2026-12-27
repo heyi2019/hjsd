@@ -6,8 +6,10 @@ import { amount, type Entry } from "./ledger";
 
 export function plan(b: Record<string, string>) {
   const principal = amount(b.sale_amount ?? b.principal), down = amount(b.down_payment ?? "0", true);
-  const fee = amount(b.service_fee ?? "0", true), periods = Number(b.periods);
-  if (!validInstallmentPeriods(periods) || down >= principal) throw new Error("请核对分期期数和首付");
+  const fee = amount(b.service_fee ?? "0", true);
+  const periods: unknown = b.periods;
+  if (typeof periods !== "number" || !validInstallmentPeriods(periods)
+    || !validInstallmentPeriods(periods + Number(down > 0n)) || down >= principal) throw new Error("请核对分期期数和首付");
   const n = BigInt(periods), total = principal - down + fee;
   const part = b.per_period == null ? (total + n - 1n) / n : amount(b.per_period);
   const last = total - part * (n - 1n);
@@ -18,16 +20,24 @@ export function plan(b: Record<string, string>) {
     per_period_matches: b.per_period == null ? null : part * n >= principal - down };
 }
 
-export function contract(e: Entry, principal: bigint, down: bigint, dates: string[], today: string, fee = 0n, installment?: bigint) {
+export function contract(e: Entry, principal: bigint, down: bigint, dates: string[], today: string, fee = 0n, installment?: bigint, perPeriodFee = 0n) {
   if (principal <= down || !dates.length || dates.some(d => !d)) throw new Error("请核对首付和分期计划");
+  const n = BigInt(dates.length);
+  const feeDelta = perPeriodFee * n - fee;
+  if (perPeriodFee > 0n && (feeDelta > n || feeDelta < -n)) throw new Error("每期服务费与总额不一致");
   const total = principal + fee;
-  const part = installment ?? (total - down) / BigInt(dates.length);
+  const part = installment ?? (total - down) / n;
   if (part <= 0n || total - down <= part * BigInt(dates.length - 1)) throw new Error("请核对每期金额");
   const schedules = dates.map((due_on, i) => ({
-    id: e.id * 100 + i, installment_id: e.id, period_no: i + 1, due_on, service_fee_rate: "0",
+    id: e.id * 1000 + i + 1, installment_id: e.id, period_no: i + 1, due_on, service_fee_rate: "0",
     due_amount: money(i === dates.length - 1 ? total - down - part * BigInt(i) : part),
     received_amount: "0.00", waived_amount: "0.00", status: "PENDING", display_status: "PENDING", available_actions: [],
   }));
+  if (down > 0n) schedules.unshift({
+    id: e.id * 1000, installment_id: e.id, period_no: 0, due_on: today, service_fee_rate: "0",
+    due_amount: money(down), received_amount: money(down), waived_amount: "0.00",
+    status: "PAID", display_status: "PAID", available_actions: [],
+  });
   e.pending = true;
   e.soldOn = today;
   e.sale = down;
@@ -37,9 +47,9 @@ export function contract(e: Entry, principal: bigint, down: bigint, dates: strin
     id: e.id, inst_no: "FQ" + String(e.id).padStart(5, "0"), order_id: e.id, revision: "1",
     contract_type: "STOCK_SALE", principal: money(principal),
     down_payment: money(down), service_fee: money(fee), periods: dates.length, per_period: money(part),
-    per_period_service_fee: "0", total_receivable: money(total), paid_amount: money(down),
+    per_period_service_fee: money(perPeriodFee), total_receivable: money(total), paid_amount: money(down),
     remaining_receivable: money(total - down), status: "ACTIVE", display_status: "ACTIVE",
-    schedules, dispositions: [], operation_operators: [], available_actions: ["pay"], last_payment_pool_id: 1,
+    first_due_on: dates[0], schedules, dispositions: [], operation_operators: [], available_actions: ["pay"], last_payment_pool_id: 1,
   };
   const rest = (s: typeof schedules[number]) =>
     amount(s.due_amount) - amount(s.received_amount, true) - amount(s.waived_amount, true);

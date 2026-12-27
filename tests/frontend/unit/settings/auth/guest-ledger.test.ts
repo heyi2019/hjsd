@@ -121,6 +121,8 @@ it("游客分期拒绝超期数、非正尾款和冲突首期且不改变库存"
   const preview = (periods: number, per_period: string) =>
     api.post("/installments/plan", { sale_amount: "120", periods, per_period });
   await expect(preview(121, "1")).rejects.toThrow("期数");
+  await expect(api.post("/installments/plan", { sale_amount: "121", down_payment: "1", periods: 120 }))
+    .rejects.toThrow("期数");
   for (const part of ["60", "61"]) await expect(preview(3, part)).rejects.toThrow("最后一期");
   const { data } = await preview(2, "60");
   const schedule = [1, 2].map(period_no => ({ period_no, due_on: "2027-01-01" }));
@@ -129,6 +131,14 @@ it("游客分期拒绝超期数、非正尾款和冲突首期且不改变库存"
     ...data, order_id: 1, first_due_on: "2027-01-02", schedule,
   })).rejects.toThrow("首期");
   expect((await api.get("/orders/1")).data.status).toBe(before);
+  const terms = { sale_amount: "120", service_fee: "10", periods: 2 };
+  const plan = await api.post("/installments/plan", terms);
+  await expect(api.post("/installments/stock-sale", {
+    ...plan.data, order_id: 1, schedule, per_period_service_fee: "10",
+  })).rejects.toThrow("每期服务费与总额不一致");
+  const sale = await api.post("/installments/stock-sale", { ...plan.data, order_id: 1, schedule });
+  expect(sale.data.per_period_service_fee).toBe("5.00");
+  expect(sale.data.schedules.map((row: { period_no: number }) => row.period_no)).toEqual([1, 2]);
 });
 
 it("游客分期售出、结清、注资和提取利润按同一账本汇总", async () => {
@@ -179,8 +189,21 @@ it("游客按预计退回日和账户期间核对明细合计", async () => {
 it("游客按合约编号精确筛选，逾期提醒和下一期随收款更新", async () => {
   const api = open();
   const { data } = await api.post("/installments/plan", { sale_amount: "200", down_payment: "50", periods: 2 });
-  await api.post("/installments/stock-sale", { ...data, order_id: 1,
+  const sale = await api.post("/installments/stock-sale", { ...data, order_id: 1, paid_on: "2000-12-01",
+    customer_input: { role: "BUYER", display_name: "分期买家" },
     schedule: ["2001-01-01", "2099-01-01"].map((due_on, i) => ({ period_no: i + 1, due_on })) });
+  expect(sale.data.schedules).toMatchObject([
+    { period_no: 0, due_on: "2000-12-01", due_amount: "50.00", received_amount: "50.00", remaining_amount: "0.00", status: "PAID" },
+    { period_no: 1, due_amount: "75.00" },
+    { period_no: 2, due_amount: "75.00" },
+  ]);
+  expect(sale.data).toMatchObject({ paid_amount: "50.00", remaining_receivable: "150.00", first_due_on: "2001-01-01" });
+  await expect(api.post("/installments/1/payments", { amount: "1", period_no: true })).rejects.toThrow("期次");
+  const buyer = async () => (await api.get("/customers/2/detail")).data;
+  expect(await buyer()).toMatchObject({
+    customer: { display_name: "分期买家" }, overview: { overdue_period_count: 1, installment_paid_total: "50.00" },
+    installments: [{ first_due_on: "2001-01-01", overdue_periods: 1 }],
+  });
   const get = async (path: string, inst_no: string, status?: string) =>
     (await api.get(path, { params: { inst_no, status } })).data;
   expect.soft((await get("/installments", "FQ0000")).total).toBe(0);
@@ -191,6 +214,7 @@ it("游客按合约编号精确筛选，逾期提醒和下一期随收款更新"
   });
   expect.soft(await get("/installments/totals", "FQ00001")).toMatchObject({ overdue_count: 1, reminders: { OVERDUE: { amount: "75.00" } } });
   await api.post("/installments/1/payments", { amount: "75" });
+  expect((await buyer()).overview).toMatchObject({ overdue_period_count: 0, installment_paid_total: "125.00" });
   expect((await get("/installments", "FQ00001", "ACTIVE")).items[0].next_payment).toMatchObject({ period_no: 2, is_overdue: false });
 });
 

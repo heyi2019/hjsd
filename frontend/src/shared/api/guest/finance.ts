@@ -1,12 +1,12 @@
 import { today as localToday } from "../../lib/format";
 import { formatHundredths as money, hundredths, sumMoney } from "../../lib/money";
 import type { Deposit, Reconciliation } from "../types/finance";
-import { amount, income, type Entry } from "./ledger";
+import { amount, income, type createLedger, type Entry } from "./ledger";
 import { contract, plan } from "./installments";
 import { pool } from "./references";
 
 type Input = Record<string, string>;
-export function finance(entries: Entry[], today: string) {
+export function finance({ entries, registerBuyer }: ReturnType<typeof createLedger>, today: string) {
   const deposits: Deposit[] = [];
   const checks: Reconciliation[] = [];
   const contracts: ReturnType<typeof contract>[] = [];
@@ -74,9 +74,11 @@ export function finance(entries: Entry[], today: string) {
       if (schedule?.length !== terms.periods || terms.per_period_matches === false) throw new Error("请核对分期计划");
       const ordered = [...schedule].sort((a, b) => a.period_no - b.period_no);
       if (ordered.some((row, index) => row.period_no !== index + 1)) throw new Error("请核对分期计划期号");
-      if (b.first_due_on && b.first_due_on !== ordered[0].due_on) throw new Error("第 1 期到期日与首期到期日不一致");
+      if (b.first_due_on && b.first_due_on !== ordered[0].due_on) throw new Error("余款首期到期日与还款计划的起始日期不一致");
       const c = contract(e, amount(b.principal), amount(b.down_payment, true), ordered.map(s => s.due_on),
-        b.paid_on || localToday(), amount(terms.service_fee, true), amount(terms.per_period));
+        b.paid_on || localToday(), amount(terms.service_fee, true), amount(terms.per_period),
+        amount(b.per_period_service_fee ?? terms.per_period_service_fee, true));
+      registerBuyer(e, b.customer_input as unknown as Parameters<typeof registerBuyer>[1]);
       contracts.unshift(c);
       return c.data;
     }
@@ -135,7 +137,9 @@ export function finance(entries: Entry[], today: string) {
     if (payment) {
       const c = contracts.find(item => item.e.id === Number(payment[1]));
       if (!c || b.expected_revision && b.expected_revision !== c.data.revision) throw new Error("请刷新合约");
-      c.pay(amount(b.amount), b.paid_on || localToday(), b.period_no == null ? undefined : Number(b.period_no));
+      const period: unknown = b.period_no;
+      if (period != null && (typeof period !== "number" || !Number.isInteger(period))) throw new Error("请核对期次");
+      c.pay(amount(b.amount), b.paid_on || localToday(), period ?? undefined);
       return { installment: c.data };
     }
     if (path === "reconciliations") {

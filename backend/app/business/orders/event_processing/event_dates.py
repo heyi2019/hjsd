@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.business.orders.inventory_dates import validate_inventory_dates
-from app.business.shared.installment_sale_dates import validate_full_resale
+from app.business.shared.installments.sale_dates import validate_full_resale
 from app.business.shared.listing_state import check_unlisting_time, validate_listing_stamp
 from app.core.errors import Validation
 from app.domain.enums import EventType

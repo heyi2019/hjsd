@@ -32,7 +32,7 @@ export const fastTests = [
   "tests/frontend/unit/business/profit_allocation/ProfitAllocation.test.ts",
   "tests/frontend/unit/business/shared/order_detail/OrderDetailEditPayload.test.ts",
   "tests/frontend/unit/business/inventory/StocksApiRoutes.test.ts",
-  "tests/frontend/unit/business/shared/operations/consignment-logic.test.ts",
+  "tests/frontend/unit/business/shared/operations/consignment/consignment-logic.test.ts",
   "tests/frontend/unit/business/inventory/findCancelable.test.ts",
   "tests/frontend/unit/business/shared/sale/installmentSchedule.test.ts",
   "tests/frontend/unit/business/orders/helpers.test.ts",

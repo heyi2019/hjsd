@@ -6,7 +6,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
-from app.business.shared.installment_reopen import is_settlement_reopen
+from app.business.shared.installments.reopen import is_settlement_reopen
 from app.core.security import CurrentUser
 from app.shared.operator_display import OperatorDisplay
 from app.domain.foundation import AuditLog

@@ -5,7 +5,7 @@ from app.core.money import to_money
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
 from app.shared.orders.installment_amounts import total_receivable
-from app.business.shared.installment_payments import valid_payment_condition
+from app.business.shared.installments.payments import valid_payment_condition
 
 
 def payment_and_waiver_history(db, targets, today):

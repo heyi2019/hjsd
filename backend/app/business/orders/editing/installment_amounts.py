@@ -6,10 +6,10 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.business.shared.installment_dates import validate_recovery_overdue
-from app.business.shared.installment_payments import checked_payment_links, checked_schedule
-from app.business.shared.installment_reopen import last_reopened_id, retire_settlement_actions
-from app.business.shared.installment_sale_dates import termination_days
+from app.business.shared.installments.dates import validate_recovery_overdue
+from app.business.shared.installments.payments import checked_payment_links, checked_schedule
+from app.business.shared.installments.reopen import last_reopened_id, retire_settlement_actions
+from app.business.shared.installments.sale_dates import termination_days
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.core.errors import Validation
 from app.domain.trade_models.cashflow import Cashflow

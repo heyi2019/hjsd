@@ -5,7 +5,7 @@ from openpyxl import Workbook
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
 
-from app.finance.import_workbook import MAX_ROWS, read_template_rows
+from app.finance.shared.importing.workbook import MAX_ROWS, read_template_rows
 
 SHEET = "工作室运营"
 HEADERS = ("发生日期", "收支方向", "资金账户编码", "科目", "金额", "备注")

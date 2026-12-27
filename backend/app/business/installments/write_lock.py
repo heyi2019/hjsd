@@ -5,10 +5,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.business.installments.queries.contract_access import get_installment
-from app.business.shared.installment_payments import lock_schedule
-from app.business.shared.installment_reopen import last_reopened_id, retire_settlement_actions
+from app.business.shared.installments.payments import lock_schedule
+from app.business.shared.installments.reopen import last_reopened_id, retire_settlement_actions
 from app.business.installments.queries.order_context import binding_context
-from app.business.shared.installment_revision import installment_revision
+from app.business.shared.installments.revision import installment_revision
 from app.core.errors import Conflict, ErrorCode
 from app.core.security import CurrentUser
 from app.core.write_revision import check_revision

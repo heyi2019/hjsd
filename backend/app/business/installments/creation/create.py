@@ -26,7 +26,7 @@ from app.shared.orders.order_access import lock_visible_order
 from app.shared.user_identity import user_id_for_actor
 
 from app.business.shared.recovered_sale import link_recovered_sale
-from app.business.shared.installment_sale_dates import validate_installment_sale_dates
+from app.business.shared.installments.sale_dates import validate_installment_sale_dates
 from .plan import ScheduleInput, build_installment_plan
 from .validation import validate_contract_input, validate_contract_order
 

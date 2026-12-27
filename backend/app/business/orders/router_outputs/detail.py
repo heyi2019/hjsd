@@ -7,7 +7,7 @@ import json
 
 from sqlalchemy.orm import Session
 
-from app.business.shared.installment_revision import installment_revision
+from app.business.shared.installments.revision import installment_revision
 
 from app.core.security import CurrentUser, PERM_AUDIT_READ, PERM_FINANCE_READ
 from app.shared.orders.rebate_links import REBATE_CORRECTION_REASON

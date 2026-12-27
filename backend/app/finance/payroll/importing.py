@@ -12,11 +12,11 @@ from app.core.security import CurrentUser
 from app.core.write_revision import write_revision
 from app.domain.payroll import PayrollProject, PayrollStatement
 from app.domain.users import User
-from app.finance.import_history import PreviousImport, check_batch
+from app.finance.shared.importing.history import PreviousImport, check_batch
 from app.shared.audit import record_audit
 from app.shared.business_period import payroll_calendar
 from .calculation import PAYROLL_START_DATE
-from app.finance.import_workbook import occurred_on
+from app.finance.shared.importing.workbook import occurred_on
 from .import_workbook import read_rows
 from .periods import period_bounds
 from .writes import add_item

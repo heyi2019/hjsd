@@ -1,5 +1,5 @@
-import { consignmentOperation } from "./consignment";
-import { offsaleOperation } from "./offsale";
+import { consignmentOperation } from "./consignment/consignment";
+import { offsaleOperation } from "./offsale/offsale";
 import type { OrderOperationContext, OrderOperationItem } from "./types";
 
 const DESCRIPTION_OPERATION: OrderOperationItem = { key: "description", label: "描述" };

@@ -15,7 +15,7 @@ import { ErrorBanner } from "../../../shared/ui";
 import { useSession } from "../../../shared/state/session";
 import { OrderDetailView } from "./OrderDetailView";
 import type { DesktopOrderDetailSummary } from "./DesktopOrderDetail";
-import { ImageOriginalContext } from "./imageOriginalContext";
+import { ImageOriginalContext } from "./images/imageOriginalContext";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import {
   type OrderEventDraft,

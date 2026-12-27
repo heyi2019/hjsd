@@ -1,5 +1,5 @@
 import { lazyForm } from "../../../shared/ui/LazyForm";
-import { OrderConsignmentModal } from "../../shared/operations/OrderConsignmentModal";
+import { OrderConsignmentModal } from "../../shared/operations/consignment/OrderConsignmentModal";
 import { SaleModal } from "../../shared/sale/SaleModal";
 import { type OrdersPageModalsController } from "../useOrdersPageController";
 

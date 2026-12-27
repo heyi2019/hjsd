@@ -14,13 +14,13 @@ import type { Account } from "../../../shared/api/types/accounts";
 import { BusinessRegistrationForm, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigBoundary, FieldConfigStatus, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
-import { OrderDetailDeliverySection } from "./OrderDetailDeliverySection";
+import { OrderDetailDeliverySection } from "./delivery/OrderDetailDeliverySection";
 import { OrderDetailExecutionSection } from "./OrderDetailExecutionSection";
 import { OrderDetailFinanceSection } from "./OrderDetailFinanceSection";
 import { OrderDetailOperationSection } from "./OrderDetailOperationSection";
-import { activeConsignmentListings } from "../operations/consignment-logic";
-import { OrderDetailProfileSection } from "./OrderDetailProfileSection";
-import { OrderDetailPartySection } from "./OrderDetailPartySection";
+import { activeConsignmentListings } from "../operations/consignment/consignment-logic";
+import { OrderDetailProfileSection } from "./profile/OrderDetailProfileSection";
+import { OrderDetailPartySection } from "./parties/OrderDetailPartySection";
 import type {
   OrderDetailMeta,
   OrderEmployeeOption,

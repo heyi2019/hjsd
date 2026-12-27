@@ -2,7 +2,7 @@
 from sqlalchemy import Integer, any_, cast, select
 from sqlalchemy.dialects.postgresql import ARRAY
 
-from app.business.shared.installment_operation_keys import operation_action
+from app.business.shared.installments.operation_keys import operation_action
 from app.domain.enums import OrderType
 from app.domain.trade_models.order import Order
 from app.settings.lists.export_values import extra_field_value_labels, translate_details

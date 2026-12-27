@@ -13,7 +13,7 @@ from ..timestamps import business_timestamp, sale_timestamp
 
 from app.domain.enums import CashflowSourceType, EventType
 from app.domain.foundation import BusinessOperationOperator, Pool
-from app.business.shared.installment_payments import reversed_cashflow_condition
+from app.business.shared.installments.payments import reversed_cashflow_condition
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
 from app.domain.trade_models.installment import Installment

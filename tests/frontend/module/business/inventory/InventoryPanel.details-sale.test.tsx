@@ -9,7 +9,7 @@ import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { RecoverySaleModal, PickupSaleModal, ConsignmentSaleModal } from "@/business/shared/sale/SaleModal";
 import { collectFullPayment, collectInstallmentPayment, installmentSaleError, saleSchedule } from "@/business/shared/sale/receiver";
 import * as format from "@/shared/lib/format";
-import { OrderDetailProfileSection } from "@/business/shared/order_detail/OrderDetailProfileSection";
+import { OrderDetailProfileSection } from "@/business/shared/order_detail/profile/OrderDetailProfileSection";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { useKeyedAsyncAction } from "@/shared/hooks/useKeyedAsyncAction";
 

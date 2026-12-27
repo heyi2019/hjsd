@@ -31,7 +31,7 @@ from app.domain.trade_models.form_config import OrderFormField
 from app.shared.forms.form_field_value import field_is_required
 from app.domain.trade_models.order import Order
 from ..reconciliation import reconcile_installment
-from app.business.shared.installment_dates import validate_closure_date
+from app.business.shared.installments.dates import validate_closure_date
 from ..write_lock import lock_installment_for_write
 from app.business.installments.form_fields import merge_form_extra, configured_reason
 

@@ -7,7 +7,7 @@ from app.core.actor import actor_name
 from app.core.money import ZERO
 from app.core.security import CurrentUser
 from app.core.write_revision import write_revision
-from app.finance.import_history import PreviousImport as ImportHistory, check_batch as check_history
+from app.finance.shared.importing.history import PreviousImport as ImportHistory, check_batch as check_history
 from app.shared.audit import record_audit
 
 SCOPE = "studio-imports"

@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 from app.business.installments.queries.contract_access import get_installment
 from app.business.installments.dispositions.delivery import delivery_event_for_update
 from app.business.installments.schemas.operations import OperationOperatorsUpdateIn
-from app.business.shared.installment_operation_keys import is_history_key, operation_action, payment_key
-from app.business.shared.installment_payments import reversed_cashflow_condition
+from app.business.shared.installments.operation_keys import is_history_key, operation_action, payment_key
+from app.business.shared.installments.payments import reversed_cashflow_condition
 from app.business.shared.order_detail.funding_access import can_change_funding
 from app.core.actor import actor_name as _actor
 from app.core.errors import Conflict, ErrorCode, NotFound, PermissionDenied, Validation

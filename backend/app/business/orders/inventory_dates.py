@@ -5,7 +5,7 @@ from datetime import date, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session, load_only
 
-from app.business.shared.installment_sale_dates import latest_termination_day
+from app.business.shared.installments.sale_dates import latest_termination_day
 from app.business.shared.listing_state import check_listing_intervals
 from app.core.errors import Validation
 from app.domain.trade_models.account import Account

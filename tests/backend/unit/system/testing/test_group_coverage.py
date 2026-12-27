@@ -333,6 +333,7 @@ _CORE_SPECS = f"{_TRADE_SPECS},{_AUTH_SPECS},{_IMPORT_SPEC},{_SMOKE_SPEC}"
 
 
 @pytest.mark.parametrize(("paths", "full", "mode", "expected"), [
+    ("tests/e2e/support/order-ledger.ts", "false", "selected", f"{_ORDER_SPECS},tests/e2e/cross/finance-write-ui.spec.ts"),
     *((path, "false", "none", "") for path in (
         "docs/研发流程.md",
     )),
@@ -412,7 +413,7 @@ _CORE_SPECS = f"{_TRADE_SPECS},{_AUTH_SPECS},{_IMPORT_SPEC},{_SMOKE_SPEC}"
         "frontend/src/business/shared/order_detail/OrderDetail.css",
     )),
     *((path, "false", "selected", _ORDER_SPECS) for path in (
-        "frontend/src/business/shared/operations/offsale-modal.tsx",
+        "frontend/src/business/shared/operations/offsale/offsale-modal.tsx",
     )),
     *((path, "false", "selected", _TRADE_SPECS) for path in (
         "frontend/src/business/inventory/InventoryPanel/useInventoryActions.ts",
@@ -495,7 +496,7 @@ _CORE_SPECS = f"{_TRADE_SPECS},{_AUTH_SPECS},{_IMPORT_SPEC},{_SMOKE_SPEC}"
     *((path, "false", "selected", f"{_SMOKE_SPEC},tests/e2e/finance/transfer-and-installment.spec.ts") for path in (
         "frontend/src/workbench/preferences/workbenchLayout.ts,frontend/H5/workbench/H5Workbench.css",
         "frontend/src/workbench/quick-access/QuickAccess.tsx",
-        "frontend/src/workbench/quick-access/ai_finder/AiFinderModal.tsx",
+        "frontend/src/workbench/ai_finder/AiFinderModal.tsx",
     )),
     *((path, "false", "selected", _AUTH_SPECS) for path in (
         "backend/app/settings/auth/service.py",

@@ -6,7 +6,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.business.orders.inventory_dates import inventory_events, validate_inventory_dates
-from app.business.shared.installment_dates import validate_recovery_date, validate_recovery_overdue
+from app.business.shared.installments.dates import validate_recovery_date, validate_recovery_overdue
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.core.errors import Conflict, Validation
 from app.core.security import CurrentUser

@@ -5,7 +5,7 @@ from openpyxl import Workbook
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
 
-from app.finance.import_workbook import MAX_ROWS, read_template_rows
+from app.finance.shared.importing.workbook import MAX_ROWS, read_template_rows
 
 SHEET = "历史工资"
 HEADERS = ("工资期次起始日期", "员工", "工资项目", "金额", "备注")

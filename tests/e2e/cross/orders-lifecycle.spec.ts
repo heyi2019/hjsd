@@ -1,4 +1,4 @@
-import { searchLedger } from "../support/order-ledger";
+import { searchLedger, waitForLedgerSearch } from "../support/order-ledger";
 import { fundingAccount } from "../support/funding-account";
 import { orderParticipant } from "../support/order-participant";
 import { test, expect, type APIRequestContext } from "@playwright/test";
@@ -47,8 +47,10 @@ test("手机按库存编号查订单并进入详情，桌面仍可展开同一�
   await page.getByRole("button", { name: "返回订单列表" }).click();
   await expect(search).toHaveValue(stockNo);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.reload();
-  await searchLedger(page, stockNo, "button");
+  // 关键词保存在路由里，刷新时就会发起查询。
+  const [restored] = await Promise.all([waitForLedgerSearch(page, stockNo), page.reload()]);
+  expect(restored.status()).toBe(200);
+  await expect(search).toHaveValue(stockNo);
   const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: order.order_no, exact: true }) });
   const expand = row.locator(".ant-table-row-expand-icon");
   await expect(expand).toHaveAttribute("aria-expanded", "false");

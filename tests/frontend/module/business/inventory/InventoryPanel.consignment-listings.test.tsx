@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
-import { OrderConsignmentModal } from "@/business/shared/operations/OrderConsignmentModal";
+import { OrderConsignmentModal } from "@/business/shared/operations/consignment/OrderConsignmentModal";
 
 import type { Account } from "@/shared/api/types/accounts";
 import { ordersApi } from "@/shared/api/orders-api/orders";

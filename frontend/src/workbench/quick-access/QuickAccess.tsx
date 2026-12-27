@@ -17,7 +17,7 @@ function opening({ onClose }: { onClose: () => void }) {
   </FeatureModal>;
 }
 
-const AiFinderModal = lazyForm(() => import("./ai_finder/AiFinderModal")
+const AiFinderModal = lazyForm(() => import("../ai_finder/AiFinderModal")
   .then(({ AiFinderModal }) => AiFinderModal), opening);
 
 const DepositQuickRegister = lazyForm(() => import("../../finance/deposits/DepositQuickRegister")

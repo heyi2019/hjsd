@@ -525,7 +525,7 @@ def test_reversed_receipt_excluded_from_promises_reminders_and_pool(seeded_db, s
     from app.core.time import now_second
     from app.shared import audit
     from app.business.installments.collections import registration
-    from app.business.shared.installment_dates import latest_payment_date
+    from app.business.shared.installments.dates import latest_payment_date
 
     db = seeded_db
     now = now_second()

@@ -11,7 +11,7 @@ import type { AccountExecutionEvent } from "../../../shared/api/types/account-ex
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import type { Account } from "../../../shared/api/types/accounts";
 import type { OrderEventDraft, OrderOperationDraft, OrderOperationKey, OrderOperationRow } from "./OrderDetail.shared";
-import { OrderDetailImageGallery } from "./OrderDetailImageGallery";
+import { OrderDetailImageGallery } from "./images/OrderDetailImageGallery";
 import { useOptionSet } from "../../../shared/lib/optionSets";
 import { formatDateTimeMinute, money } from "../../../shared/lib/format";
 import { OrderDetailSection, OPERATION_KEY_BY_TYPE, OPERATION_TYPE_BY_KEY, type OrderDetailMeta } from "./OrderDetail.shared";
@@ -19,7 +19,7 @@ import { useOrderOperatorOptions } from "./useOrderOperatorOptions";
 import { hasOperationEventInput } from "./editing/execution-edit-payload";
 import { useSession } from "@/shared/state/session";
 import { currentDevUser } from "../../../shared/api/client";
-import type { ConsignmentListing } from "../operations/consignment-logic";
+import type { ConsignmentListing } from "../operations/consignment/consignment-logic";
 import "../../../shared/ui/AdaptiveFormGrid/MoneyInput.css";
 import "@h5/business/shared/order_detail/H5OrderEditTables.css";
 

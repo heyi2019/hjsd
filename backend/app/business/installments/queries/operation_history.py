@@ -3,11 +3,11 @@ from datetime import date
 from decimal import Decimal
 
 from app.business.installments.schemas.outputs import DispositionOut, InstallmentOut, OperationOperatorOut
-from app.business.shared.installment_reopen import is_settlement_reopen
+from app.business.shared.installments.reopen import is_settlement_reopen
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.domain.foundation import AuditLog
 
-from app.business.shared.installment_operation_keys import is_history_key
+from app.business.shared.installments.operation_keys import is_history_key
 
 AUDIT_ONLY = {
     "INSTALLMENT_RESELL": "RESELL",

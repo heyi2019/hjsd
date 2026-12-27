@@ -3,14 +3,14 @@ import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-li
 import { describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/shared/render";
-import { OrderConsignmentModal } from "@/business/shared/operations/OrderConsignmentModal";
+import { OrderConsignmentModal } from "@/business/shared/operations/consignment/OrderConsignmentModal";
 import * as session from "@/shared/state/session";
 import * as download from "@/shared/api/download";
 import { today } from "@/shared/lib/format";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
 import { useExecutionCache } from "@/business/inventory/InventoryPanel/useExecutionCache";
-import { consignmentListings } from "@/business/shared/operations/consignment-logic";
-import { OrderPlatformOffsaleModal } from "@/business/shared/operations/offsale-modal";
+import { consignmentListings } from "@/business/shared/operations/consignment/consignment-logic";
+import { OrderPlatformOffsaleModal } from "@/business/shared/operations/offsale/offsale-modal";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";

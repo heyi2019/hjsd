@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from sqlalchemy.orm import Session
 
-from app.business.shared.installment_dates import validate_sale_date
+from app.business.shared.installments.dates import validate_sale_date
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.domain.enums import AuditAction
 from app.shared.audit import record_audit

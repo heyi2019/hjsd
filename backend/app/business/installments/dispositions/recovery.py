@@ -24,7 +24,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment, InstallmentDisposition, InstallmentSchedule
 from app.domain.trade_models.order import Order
 
-from app.business.shared.installment_dates import validate_recovery_date, validate_recovery_overdue
+from app.business.shared.installments.dates import validate_recovery_date, validate_recovery_overdue
 from .recovered_stock import create_recovered_stock
 from ..write_lock import lock_installment_for_write
 from app.business.installments.queries.contract_access import MissingInstallmentOrder, get_installment

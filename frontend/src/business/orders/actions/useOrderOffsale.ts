@@ -3,8 +3,8 @@ import { ordersApi } from "../../../shared/api/orders-api/orders";
 import type { Order } from "../../../shared/api/types/orders";
 import type { LatestRequest } from "../../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../../shared/ui/appFeedback";
-import { useOffsaleTarget, submitSystemOffsale } from "../../shared/operations/useOffsaleTarget";
-import type { SystemOffsaleInput } from "../../shared/operations/system-offsale";
+import { useOffsaleTarget, submitSystemOffsale } from "../../shared/operations/offsale/useOffsaleTarget";
+import type { SystemOffsaleInput } from "../../shared/operations/offsale/system-offsale";
 import { assertExecutionAccount } from "../../shared/order_detail/execution-account";
 
 export function useOrderOffsale(

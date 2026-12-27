@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import CurrentUser, PERM_ORDER_CREATE, PERM_ORDER_IMPORT, PERM_STUDIO_CREATE
-from app.finance.import_requests import ImportReceipt, execute_once, read_upload
+from app.finance.shared.importing.requests import ImportReceipt, execute_once, read_upload
 from app.finance.studio_import.history import SCOPE
 from app.finance.studio_import.service import ImportPreview, prepare_import, references, write_import
 from app.finance.studio_import.workbook import template

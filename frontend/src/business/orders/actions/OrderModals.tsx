@@ -4,7 +4,7 @@ import { CashflowModal } from "../../../finance/cashflow/CashflowModal";
 import { InventoryRebateModal } from "../../shared/rebate/RebateModal";
 import { InventoryAccountSummary } from "../../shared/inventory/InventoryAccountSummary";
 import { OrderProfileModal } from "../../shared/operations/profile-modal";
-import { OrderPlatformOffsaleModal } from "../../shared/operations/offsale-modal";
+import { OrderPlatformOffsaleModal } from "../../shared/operations/offsale/offsale-modal";
 import { type OrdersPageModalsController } from "../useOrdersPageController";
 import { SharedCancellationDialog, CancelTransactionModal } from "./OrderCancellationModals";
 import { AllocationModal } from "../../profit_allocation/OrderAllocationModal";

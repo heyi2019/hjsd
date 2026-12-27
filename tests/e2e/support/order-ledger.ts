@@ -13,16 +13,20 @@ export async function chooseLedgerAction(row: Locator, name: string) {
   await menu.getByRole("menuitem", { name, exact: true }).click();
 }
 
+export function waitForLedgerSearch(page: Page, keyword: string) {
+  return page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return response.request().method() === "GET" && url.pathname === "/api/orders"
+      && url.searchParams.get("keyword") === keyword;
+  });
+}
+
 /** 等待本次关键词查询，避免直接命中台账首屏的同一笔订单。 */
 export async function searchLedger(page: Page, keyword: string, submit: "button" | "enter") {
   const search = page.getByRole("searchbox", { name: "搜索订单" });
   await search.fill(keyword);
   const [result] = await Promise.all([
-    page.waitForResponse(response => {
-      const url = new URL(response.url());
-      return response.request().method() === "GET" && url.pathname === "/api/orders"
-        && url.searchParams.get("keyword") === keyword;
-    }),
+    waitForLedgerSearch(page, keyword),
     submit === "enter" ? search.press("Enter") : page.getByRole("button", { name: "执行订单搜索" }).click(),
   ]);
   expect(result.status()).toBe(200);

@@ -19,7 +19,7 @@ from app.domain.trade_models.installment import Installment
 from app.settings.field_definitions.pools import pool_validation_batch, require_pool_id
 from .pay import payment_order, post_schedule_payment
 from ..reconciliation import reconcile_installment
-from app.business.shared.installment_dates import validate_final_date
+from app.business.shared.installments.dates import validate_final_date
 from ..write_lock import lock_installment_for_write
 from app.business.installments.form_fields import merge_form_extra
 from app.business.installments.schedule_rules import overdue_periods

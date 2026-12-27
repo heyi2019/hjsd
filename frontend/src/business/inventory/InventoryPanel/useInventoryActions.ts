@@ -8,7 +8,7 @@ import type { AccountExecutionDetail } from "../../../shared/api/types/account-e
 import type { Account } from "../../../shared/api/types/accounts";
 import type { Pool } from "../../../shared/api/types/finance";
 import { normalizeError } from "../../../shared/api/client";
-import { useOffsaleTarget } from "../../shared/operations/useOffsaleTarget";
+import { useOffsaleTarget } from "../../shared/operations/offsale/useOffsaleTarget";
 import { type OrderPartyLink } from "../../shared/order_detail/OrderDetail.shared";
 import type { OrderProfileTarget } from "../../shared/operations/profile-modal";
 import { type BusinessCenterEntryTab } from "../../businessCenter";

@@ -27,7 +27,7 @@ from app.domain.foundation import BusinessOperationOperator
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
-from app.business.shared.installment_dates import validate_sale_date
+from app.business.shared.installments.dates import validate_sale_date
 from ..write_lock import lock_installment_for_write
 from app.business.installments.schedule_rules import overdue_periods, restore_when_overdue_cleared, schedule_due_key
 from ..reconciliation import reconcile_installment

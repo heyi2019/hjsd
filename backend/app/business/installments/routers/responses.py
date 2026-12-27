@@ -12,7 +12,7 @@ from app.business.installments import action_availability as actions
 from app.business.installments.schemas.outputs import DispositionOut, InstallmentOut, OperationOperatorOut, ScheduleOut
 from app.business.installments.queries.details import list_installment_details
 from app.business.installments.queries.order_context import installment_order_context
-from app.business.shared.installment_revision import installment_revision
+from app.business.shared.installments.revision import installment_revision
 from app.core.security import CurrentUser
 from app.domain.foundation import AuditLog, BusinessOperationOperator
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
@@ -22,7 +22,7 @@ from app.shared.orders.installment_amounts import period_unpaid, total_receivabl
 from app.shared.orders.installment_overdue import FOLLOWUP_STATUSES, period_is_overdue
 from app.shared.user_identity import actor_display_names
 
-from app.business.shared.installment_operation_keys import payment_key
+from app.business.shared.installments.operation_keys import payment_key
 from ..queries.operation_details import load_operation_audits, populate_operation_details
 from ..queries.operation_history import AUDIT_ONLY
 

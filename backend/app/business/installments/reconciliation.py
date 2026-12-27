@@ -5,7 +5,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.business.shared.installment_payments import checked_payment_links, checked_schedule, valid_payment_condition
+from app.business.shared.installments.payments import checked_payment_links, checked_schedule, valid_payment_condition
 from app.core.errors import Validation
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment, InstallmentSchedule

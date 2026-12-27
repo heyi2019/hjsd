@@ -8,8 +8,8 @@ import { groupOperationEvents, OrderDetail } from "@/business/shared/order_detai
 import { OrderDetailOperationSection } from "@/business/shared/order_detail/OrderDetailOperationSection";
 import { OrderDetailExecutionSection } from "@/business/shared/order_detail/OrderDetailExecutionSection";
 import { OrderDetailMoneyInput } from "@/business/shared/order_detail/OrderDetailMoneyInput";
-import { findCurrentSaleEvent } from "@/business/shared/order_detail/OrderDetailDeliverySection";
-import { buildCustomerOptions, getPartySelectionDelta, groupCustomerIdsByRole, mergePartySearch } from "@/business/shared/order_detail/party-selection";
+import { findCurrentSaleEvent } from "@/business/shared/order_detail/delivery/OrderDetailDeliverySection";
+import { buildCustomerOptions, getPartySelectionDelta, groupCustomerIdsByRole, mergePartySearch } from "@/business/shared/order_detail/parties/party-selection";
 import type { OrderDetailMeta } from "@/business/shared/order_detail/OrderDetail.shared";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
@@ -22,9 +22,9 @@ import { orderCashflowDetails, optionSetList } from "@fixtures/shared/api/api-re
 import { renderApp, renderLight } from "@fixtures/shared/render";
 import { Descriptions } from "antd";
 import { OrderDetailDescriptions } from "@/business/shared/order_detail/OrderDetailDescriptions";
-import { EditableProfileField } from "@/business/shared/order_detail/OrderDetailProfileInput";
-import { OrderDetailProfileSection } from "@/business/shared/order_detail/OrderDetailProfileSection";
-import { DeliverySubSection } from "@/business/shared/order_detail/OrderDetailDeliveryFields";
+import { EditableProfileField } from "@/business/shared/order_detail/profile/OrderDetailProfileInput";
+import { OrderDetailProfileSection } from "@/business/shared/order_detail/profile/OrderDetailProfileSection";
+import { DeliverySubSection } from "@/business/shared/order_detail/delivery/OrderDetailDeliveryFields";
 
 const account = {
   id: 1,

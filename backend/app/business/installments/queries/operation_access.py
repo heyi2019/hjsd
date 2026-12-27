@@ -10,7 +10,7 @@ from app.core.security import CurrentUser
 from app.domain.foundation import AuditLog
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
-from app.business.shared.installment_operation_keys import operation_action
+from app.business.shared.installments.operation_keys import operation_action
 
 
 def without_mirrored_fields(snapshot: dict | None, fields: dict | None) -> dict | None:

@@ -307,7 +307,7 @@ def test_order_detail_only_targets_the_cancellable_contract(seeded_client, seede
     seeded_db.commit()
     url = f"/api/orders/{order.id}"
     detail = seeded_client.get(url, headers=headers).json()
-    from app.business.shared.installment_revision import installment_revision
+    from app.business.shared.installments.revision import installment_revision
     assert detail["installment_cancel_target"] == {
         "revision": installment_revision(contract),
         "id": contract.id, "order_id": order.id, "inst_no": contract.inst_no, "paid_amount": "30.00",

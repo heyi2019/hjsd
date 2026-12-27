@@ -17,7 +17,7 @@ from app.finance.cashflow.writes.create import create_cashflow
 from app.finance.attributes import STUDIO_CAPITAL
 from app.finance.cashflow.writes.studio_validation import normalize_studio_cashflow_fields
 from app.finance.studio_import.history import PreviousImport, check_batch, record_batch
-from app.finance.import_workbook import occurred_on
+from app.finance.shared.importing.workbook import occurred_on
 from app.finance.studio_import.workbook import DIRECTIONS, read_rows
 from app.shared.forms.form_field_rules import validate_form_extra
 

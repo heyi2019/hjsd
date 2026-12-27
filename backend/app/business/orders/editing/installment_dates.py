@@ -4,12 +4,12 @@ from datetime import date, datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.business.shared.installment_dates import (
+from app.business.shared.installments.dates import (
     validate_delivery_date, validate_recovery_date, validate_recovery_overdue,
 )
-from app.business.shared.installment_payments import valid_payment_condition
-from app.business.shared.installment_reopen import settlement_superseded
-from app.business.shared.installment_sale_dates import validate_installment_sale_dates
+from app.business.shared.installments.payments import valid_payment_condition
+from app.business.shared.installments.reopen import settlement_superseded
+from app.business.shared.installments.sale_dates import validate_installment_sale_dates
 from app.core.errors import Validation
 from app.core.time import now_second
 from app.domain.foundation import AuditLog, BusinessOperationOperator

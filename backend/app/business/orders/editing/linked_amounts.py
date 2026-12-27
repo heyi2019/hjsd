@@ -5,7 +5,7 @@ from decimal import Decimal
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from app.business.shared.installment_payments import reversed_cashflow_condition
+from app.business.shared.installments.payments import reversed_cashflow_condition
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import Cashflow

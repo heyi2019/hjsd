@@ -4,7 +4,7 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.business.shared.installment_operation_keys import operation_action, payment_key
+from app.business.shared.installments.operation_keys import operation_action, payment_key
 from app.business.shared.order_detail.timestamps import business_timestamp
 from app.business.shared.recovered_sale import reconcile_resale
 from app.core.security import CurrentUser

@@ -73,8 +73,8 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
 
   const { customerSearch, convertCustomerSearch, openEdit, setCloseTarget, setConvertTarget, write, openCreate } = actions;
   const { arrange: arrangeColumns } = useListViewColumns("LEAD");
-  const dueDate = (row: Lead) => todo === "OVERDUE" && row.overdue_days
-    ? `${row.next_followup_date} · 逾期 ${row.overdue_days} 天` : row.next_followup_date;
+  const overdueLabel = (row: Lead) => todo === "OVERDUE" && row.overdue_days
+    ? ` · 逾期 ${row.overdue_days} 天` : "";
   const dueLabel = (label: string, count?: number) => <span><span>{label}</span> {summaryLoading || summaryError || count == null ? "—" : count}</span>;
   const leadActions = (row: Lead) => !canActOnLead ? null : <Space size={2} wrap>
     <PermissionButton permission="lead.update" size="small" onClick={() => openEdit(row)}>{row.status === "OPEN" && (!row.customer_id || !row.request_type || !row.target) ? "补资料" : "编辑"}</PermissionButton>
@@ -104,7 +104,7 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
     { title: "目标", dataIndex: "target", className: "customer-lead-target" },
     { title: "状态", dataIndex: "status", render: (_, row) => leadStatus(row) },
     { title: "跟进人", dataIndex: "followup_user_name", render: value => value || "未指定" },
-    { title: "下次跟进日期", dataIndex: "next_followup_date", render: (_, row) => dueDate(row) || "未安排" },
+    { title: "下次跟进日期", dataIndex: "next_followup_date", render: (_, row) => row.next_followup_date ? row.next_followup_date + overdueLabel(row) : "未安排" },
     { title: "创建操作人", key: "created_by", dataIndex: "creator_display_name", render: operatorDisplayName },
     { title: "操作", key: "actions", render: (_v, row) => leadActions(row) },
   ];
@@ -181,7 +181,9 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
           <PermissionButton permission="lead.update" className="lead-followup-action" size="small" disabled={loading} onClick={() => openFollowup(row)}>记跟进</PermissionButton></> : undefined}
         followup={row => <>
           {visibleKeys.has("followup_user_name") && row.followup_user_name && <span>跟进人 {row.followup_user_name}</span>}
-          {visibleKeys.has("next_followup_date") && row.next_followup_date && <span>下次跟进 {dueDate(row)}</span>}
+          {visibleKeys.has("next_followup_date") && row.next_followup_date && <span>
+            下次跟进 <time dateTime={row.next_followup_date}>{row.next_followup_date}</time>{overdueLabel(row)}
+          </span>}
         </>}
         budget={row => visibleKeys.has("budget") ? row.budget : null}
         hideMissingProfit profit={row => visibleKeys.has("status") && row.status === "CONVERTED" ? row.order_profit : null} profitLabel="订单利润" loading={loading}

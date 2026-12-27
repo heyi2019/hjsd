@@ -120,6 +120,7 @@ button.h5-card-button:enabled:active, .h5-card-button--linked:has(> .h5-card-tri
   outline-offset: -2px;
 }
 
+.h5-card-button time { font-size: var(--fs-caption-1); }
 .h5-card-meta {
   display: flex;
   flex-wrap: wrap;
@@ -127,7 +128,7 @@ button.h5-card-button:enabled:active, .h5-card-button--linked:has(> .h5-card-tri
   gap: var(--space-half) var(--space-2);
   min-width: 0;
   color: var(--color-text-secondary);
-  font: 400 var(--fs-14)/1.5 var(--font-sans);
+  font: 400 var(--fs-footnote)/1.5 var(--font-sans);
   font-variant-numeric: tabular-nums;
   & > * { max-width: 100%; }
 }
@@ -136,7 +137,7 @@ button.h5-card-button:enabled:active, .h5-card-button--linked:has(> .h5-card-tri
   border-radius: var(--radius-2xs);
   color: var(--color-primary-text);
   background: var(--h5-accent-soft);
-  font: 500 var(--fs-14)/1.5 var(--font-sans);
+  font: 500 var(--fs-footnote)/1.5 var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 .h5-card-amount {
@@ -156,10 +157,8 @@ button.h5-card-button:enabled:active, .h5-card-button--linked:has(> .h5-card-tri
   column-gap: var(--space-1);
   & .h5-card-number {
     padding-inline: var(--space-half);
-    font-size: var(--fs-footnote);
     letter-spacing: -0.02em;
   }
-  & .h5-card-amount { font-size: var(--fs-caption-1); }
   & .h5-card-amount .ui-money { font-size: var(--fs-14); }
 }
 :root[data-h5-period][data-dark-surface="black"] .h5-card-list {

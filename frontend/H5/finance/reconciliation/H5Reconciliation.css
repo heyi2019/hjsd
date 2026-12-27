@@ -14,7 +14,6 @@
   }
   & :is(.h5-check-summary, .h5-record__summary) .ui-status-tag {
     min-height: 22px;
-    font-size: var(--fs-caption-1);
     font-weight: 500;
     line-height: var(--sz-20);
   }
@@ -80,7 +79,7 @@
     }
     & > [data-field-key="pool"] {
       flex-basis: calc(100% - 72px);
-      & dd { font: 600 var(--fs-14)/1.57 var(--font-sans); text-wrap: balance; }
+      & dd { text-wrap: balance; }
     }
     & > [data-field-key="status"] .ui-status-tag { width: 60px; }
     &:not(:has(> [data-field-key="pool"])) > [data-field-key="status"],
@@ -96,7 +95,7 @@
       min-width: 0;
       justify-content: flex-end;
       color: var(--funds-muted);
-      & dt { color: inherit; font-size: var(--fs-caption-1); }
+      & dt { color: inherit; font-size: var(--fs-footnote); }
       & .h5-difference { font: 500 var(--fs-14)/1.3 var(--font-sans); }
       & .ui-money { font: inherit; color: inherit; }
     }

@@ -1,6 +1,5 @@
 .inventory-h5-row {
   --h5-card-status-width: 6em;
-  & .h5-card-button__fields { container-type: inline-size; }
 
   & .h5-card-button__status {
     justify-items: end;
@@ -14,16 +13,12 @@
   }
   & .h5-card-amount { display: flex; flex-wrap: wrap; justify-content: end; gap: 0 var(--space-1); }
   & .h5-card-amount .ui-money { font-size: var(--fs-14); }
-  @container (min-width: 230px) {
-    & .h5-card-number { font-size: var(--fs-14); }
-  }
 }
 
 @media (max-width: 360px) {
   .inventory-h5-list .inventory-h5-row:has(.h5-card-button),
   .inventory-h5-list .inventory-h5-row__main {
     column-gap: var(--space-1);
-    & .h5-card-number { font-size: var(--fs-caption-1); }
   }
 }
 

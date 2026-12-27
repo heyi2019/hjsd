@@ -26,7 +26,7 @@
     padding: 0;
     height: auto;
     min-height: var(--sz-28);
-    font-size: var(--fs-subheadline);
+    font-size: var(--fs-footnote);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
@@ -76,7 +76,7 @@
       min-height: var(--ui-control-height);
       height: auto;
       padding: 0;
-      font-size: var(--fs-subheadline);
+      font-size: var(--fs-caption-1);
       font-weight: 650;
     }
     & :is([data-field-key="inbound_occupied"], [data-field-key="outbound_profit"]) {

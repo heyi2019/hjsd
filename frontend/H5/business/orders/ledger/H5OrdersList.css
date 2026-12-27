@@ -24,7 +24,7 @@
 
 .orders-h5-row__sale-date {
   color: color-mix(in srgb, var(--color-text-secondary) 80%, var(--color-primary-text));
-  font: var(--font-caption);
+  font: var(--font-caption-2);
   font-variant-numeric: tabular-nums;
   text-align: end;
 }
@@ -47,7 +47,6 @@
 }
 
 @media (max-width: 350px) {
-  .orders-h5-row__sale-date { font: var(--font-caption-2); }
   .orders-h5-list :is(.orders-h5-row, .orders-h5-row__main, .h5-card-meta) {
     column-gap: var(--space-1);
   }
@@ -59,8 +58,7 @@
   & .h5-card-meta {
     gap: 0 var(--space-1);
     font: var(--font-caption);
-    font-size: var(--fs-caption-1);
-    & .h5-card-number { font-size: var(--fs-caption-1); padding-inline: var(--space-half); }
+    & .h5-card-number { padding-inline: var(--space-half); }
   }
   & .orders-h5-row__main .h5-card-button__secondary {
     min-width: 0;
@@ -71,7 +69,7 @@
     justify-items: end;
     text-align: end;
     gap: 1px;
-    & .h5-card-amount { font-size: var(--fs-caption-1); line-height: 1.45; }
+    & .h5-card-amount { line-height: 1.45; }
   }
 }
 

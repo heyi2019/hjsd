@@ -1,4 +1,4 @@
-.h5-party-row .h5-card-button__heading { font-size: var(--fs-callout); }
+.h5-party-row :is(.h5-card-button__heading, .h5-party-row__description) { font-size: var(--fs-footnote); }
 .customer-lead-shell .h5-party-row { --h5-card-status-width: 6.25em; }
 .h5-customers:has(.h5-customer-detail) .ui-center-tabs > .ant-tabs-nav { display: none; }
 .h5-party-row__description { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -28,7 +28,7 @@
     align-items: center;
     gap: var(--space-half) var(--space-1-half);
     & strong { min-width: 0; }
-    & .h5-card-number { font-size: var(--fs-footnote); font-weight: 600; }
+    & .h5-card-number { font-weight: 600; }
   }
   & .h5-card-meta:empty { display: none; }
 }

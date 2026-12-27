@@ -19,12 +19,12 @@
   }
   & [data-field-key="inst_no"] {
     color: var(--color-text-secondary);
-    font-size: var(--fs-callout);
+    font-size: var(--fs-footnote);
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
   & [data-field-key="party"] {
-    font-size: var(--fs-headline);
+    font-size: var(--fs-footnote);
     & a { color: var(--color-primary-text); }
   }
   & .h5-card-meta { column-gap: var(--space-3); }

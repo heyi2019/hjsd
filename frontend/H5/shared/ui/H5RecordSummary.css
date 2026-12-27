@@ -20,6 +20,17 @@
   line-height: 1.5;
 }
 
+/* 按字段语义统一列表字号，保留金额、按钮和详情区的独立样式。 */
+:root[data-h5-period] .h5-record > .h5-record__summary {
+  & > div > dt { font-size: var(--fs-footnote); }
+  & > :is([data-field-key$="_no"], [data-field-key="pool_code"], [data-field-key="customer_display_name"], [data-field-key="customer_name"]) dd {
+    font-size: var(--fs-footnote);
+  }
+  & time, & > :is([data-field-key="date"], [data-field-key$="_date"], [data-field-key$="_at"], [data-field-key$="_on"]) dd {
+    font-size: var(--fs-caption-1);
+  }
+}
+
 /* 金额和日期使用等宽数字，资金与经营记录沿用字段内的紧凑间距。 */
 :is(.h5-finance, .h5-reports, .h5-customers) .h5-record__summary {
   & > :is([data-field-key="date"], [data-field-key="month"], [data-field-key="order_no"], [data-field-key="flow_no"]) > dd {
@@ -92,7 +103,7 @@
 .inventory-h5-row__customer,
 .orders-h5-row__customers {
   min-width: 0;
-  font-size: var(--fs-14);
+  font-size: var(--fs-footnote);
   line-height: 1.5;
   color: var(--color-text-secondary);
   word-break: keep-all;

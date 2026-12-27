@@ -94,14 +94,12 @@
         justify-content: end;
         flex-wrap: wrap;
         gap: 0 1px;
-        font-size: var(--fs-caption-1);
       }
     }
     padding-block: var(--space-2);
     &, & > .h5-card-button { gap: 1px var(--space-1); }
     & .h5-account-card__identity { font: 600 var(--fs-subheadline)/1.3 var(--font-sans); }
     & .h5-account-card__identity > span { font-size: var(--fs-footnote); color: var(--color-text-secondary); }
-    & :is(.orders-h5-row__customers, .inventory-h5-row__customer) { font-size: var(--fs-footnote); }
     & .h5-card-amount .ui-money { font-size: var(--fs-14); font-weight: 650; }
   }
 }

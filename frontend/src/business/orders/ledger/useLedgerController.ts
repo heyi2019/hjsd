@@ -10,7 +10,6 @@ import { useLedgerInlineEdit } from "./useLedgerInlineEdit";
 import { mergeLedgerOrderWithDetail } from "./ledger-order-merge";
 import { useSession } from "@/shared/state/session";
 import { useActionOpening } from "../../shared/operations/useActionOpening";
-import { useAllocationNotification } from "../../profit_allocation/useAllocationNotification";
 
 export function useLedgerController({
   active, initialMine, initialFilters, initialAllocationOrderId, initialAllocationNotificationId,
@@ -54,16 +53,6 @@ export function useLedgerController({
     openOrderRebate, openOrderSale, openOrderConsignment, openOrderOffsale,
   } = actionModals;
 
-  const showAllocation = track("订单分润", openAllocations);
-  useAllocationNotification({
-    active,
-    orderId: initialAllocationOrderId,
-    notificationId: initialAllocationNotificationId,
-    openedOrderId: actionModals.allocationOpen ? actionModals.actionOrder?.id : undefined,
-    open: showAllocation,
-    close: actionModals.closeAllocations,
-  });
-
   const expandedKey = inlineEdit.expandedOrderIds[0];
   const { triggerId, detailTriggerId, editorRegion, openFromRow, openFromDetail } = useOrderEditorFocus(
     useH5Viewport(), inlineEdit.inlineEditId != null
@@ -75,7 +64,7 @@ export function useLedgerController({
     ledgerDetails: inlineEdit.ledgerDetails,
     loadLedgerDetail,
     openLedgerEditor: openFromRow,
-    openAllocations: showAllocation,
+    openAllocations,
     openRefund: track("资金收支", openRefund),
     openOrderProfile: track("账号资料", openOrderProfile),
     openOrderRebate: track("返点登记", openOrderRebate),
@@ -96,6 +85,7 @@ export function useLedgerController({
     },
     modals: {
       ...exposedActionModals,
+      allocationLink: { active, orderId: initialAllocationOrderId, notificationId: initialAllocationNotificationId },
       ...cancellation,
       load,
       loadLedgerDetail,

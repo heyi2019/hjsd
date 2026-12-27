@@ -141,7 +141,7 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
         ].filter(item => allowedTabs.some(key => key === item.key))}
       />
       {controller.feedback}
-      <OrderModals onAllocationExit={modals.actionOrder?.id === initialAllocationOrderId ? onAllocationExit : undefined} controller={modals} onNavigate={onNavigate} />
+      <OrderModals onAllocationExit={onAllocationExit} controller={modals} onNavigate={onNavigate} />
     </section>
   );
 }

@@ -1,8 +1,8 @@
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ArrowUpOutlined, FundOutlined, PartitionOutlined } from "@ant-design/icons";
-import { Alert, Button, Form } from "antd";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, Button, Form, Skeleton } from "antd";
+import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { OrderDetailDialog } from "../shared/order_detail/OrderDetailDialog";
 import { InventoryAccountSummary } from "../shared/inventory/InventoryAccountSummary";
 import "./OrderAllocationModal.css";
@@ -26,7 +26,9 @@ import { useSession } from "@/shared/state/session";
 import { countCustomFields, formExtraOrUndefined } from "../../shared/lib/formExtra";
 import type { Order } from "../../shared/api/types/orders";
 import type { RemainderRecipient } from "../../shared/api/types/profitAllocation";
-import type { useProfitAllocation } from "./useProfitAllocation";
+import { hundredths } from "@/shared/lib/money";
+import { useAllocationNotification } from "./useAllocationNotification";
+import type { AllocationDraft, useProfitAllocation } from "./useProfitAllocation";
 import { allocationSubmission, configuredRecipients, markAllocationEdit, updateRecipients } from "./allocationDraft";
 import { AllocationOverview } from "./AllocationOverview";
 import { AllocationFields } from "./AllocationFields";
@@ -35,6 +37,7 @@ import {
 } from "./allocationHelpers";
 
 type AllocationController = ReturnType<typeof useProfitAllocation> & {
+  allocationLink: { active: boolean; orderId?: number; notificationId?: number };
   load: () => Promise<void>;
   loadLedgerDetail: (order: Pick<Order, "id" | "account_id">, force?: boolean) => Promise<void>;
 };
@@ -44,55 +47,55 @@ type AllocationFormValues = {
   form_extra?: Record<string, unknown>;
 };
 
-export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: () => void; controller: AllocationController; onNavigate?: (key: string) => void }) {
-  const {
-    actionOrder,
-    allocationCandidates,
-    allocationForm,
-    allocationIsLoss,
-    allocationOpen,
-    allocationSaved,
-    allocationProfit,
-    allocationOrderProfit,
-    allocationRevision,
-    companyRateEditable,
-    companyRateConfigured,
-    ruleConfigured,
-    needsAdjustment,
-    allocationBlockReason,
-    savedRemainderRecipient,
-    employeeOptions,
-    allocationOverrideFlags,
-    load,
-    loadLedgerDetail,
-    closeAllocations,
-    getAllocationSession,
-  } = controller;
+type AllocationProps = { onExit?: () => void; controller: AllocationController; onNavigate?: (key: string) => void };
+
+export function AllocationModal(props: AllocationProps) {
+  const [draft, show] = useState<AllocationDraft | null>(null);
+  useImperativeHandle(props.controller.allocationDisplay, () => show, []);
+  const { allocationLink, getAllocationSession, openAllocations, closeAllocations } = props.controller;
+  const current = allocationLink.active && draft?.session === getAllocationSession();
+  useAllocationNotification({
+    ...allocationLink,
+    openedOrderId: current && draft.fromLink ? draft.data?.order.id : undefined,
+    open: openAllocations,
+    close: closeAllocations,
+  });
+  if (!current) return null;
+  return <AllocationEditor key={draft.session} {...props} draft={draft} />;
+}
+
+function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationProps & { draft: AllocationDraft }) {
+  const { load, loadLedgerDetail, closeAllocations, getAllocationSession } = controller;
+  const [allocationForm] = Form.useForm();
+  const { order: actionOrder, result, employeeOptions, missingRate } = draft.data ?? {};
+  const allocationSaved = Boolean(result?.items.length);
+  const allocationProfit = result?.allocatable_profit ?? "0";
+  const allocationOrderProfit = result?.order_profit ?? "0";
+  const allocationIsLoss = (hundredths(allocationOrderProfit) ?? 0n) < 0n;
+  const companyRateEditable = result?.company_rate_editable ?? false;
+  const allocationBlockReason = result && !result.allocation_allowed
+    ? result.allocation_block_reason ?? "当前订单不能配置分润" : null;
+  const ruleConfigured = result?.rule_configured;
+  const needsAdjustment = result?.needs_adjustment;
   const { can } = useSession();
   const readOnly = !can("order.allocation.manage") || !can("order.allocation.read");
   const finishAllocation = () => {
     closeAllocations();
-    onExit?.();
+    if (draft.fromLink) onExit?.();
   };
-  const watchedRows = Form.useWatch<AllocationFormRow[]>("allocations", { form: allocationForm, preserve: true }) ?? [];
+  const watchedRows = Form.useWatch<AllocationFormRow[]>("allocations", { form: allocationForm, preserve: true }) ?? result?.form_rows ?? [];
   const write = useKeyedAsyncAction("profit-allocation", String(actionOrder?.id ?? "closed"));
   const [writeError, setWriteError] = useState<NormalizedError | null>(null);
-  const clearError = useCallback(() => setWriteError(null), []);
+  const clearError = () => setWriteError(null);
   const [showOrderDetail, setShowOrderDetail] = useState(false);
   const [editingSaved, setEditingSaved] = useState(false);
   const editSnapshot = useRef<Record<string, unknown> | null>(null);
   const peopleSnapshot = useRef<RemainderRecipient[]>([]);
   const editedInputs = useRef<Record<number, "rate" | "amount">>({});
   const configuredPeople = useRef<RemainderRecipient[]>([]);
-  useEffect(() => {
-    clearError();
-    setShowOrderDetail(false);
-    setEditingSaved(false);
-    editSnapshot.current = null;
-    editedInputs.current = {};
-    const rows = allocationForm.getFieldValue("allocations") as AllocationFormRow[] | undefined;
-    configuredPeople.current = configuredRecipients(rows, savedRemainderRecipient);
-  }, [allocationOpen, actionOrder?.id, allocationForm, savedRemainderRecipient, clearError]);
+  useLayoutEffect(() => {
+    if (result) configuredPeople.current = configuredRecipients(result.form_rows, result.remainder_recipient);
+  }, [result]);
 
   const startEditing = () => {
     editSnapshot.current = allocationForm.getFieldsValue(true) as Record<string, unknown>;
@@ -120,7 +123,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
   };
 
   const submitAllocations = async (values: AllocationFormValues) => {
-    if (readOnly || !actionOrder) return;
+    if (readOnly || !actionOrder || !result || !showFields || viewingSaved || !config.ready || getAllocationSession() !== draft.session) return;
     const rows = values.allocations ?? [];
     const session = getAllocationSession();
     await write.run(async () => {
@@ -129,13 +132,8 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
         if (rows.length === 0) throw new Error("请先在员工花名册里选择分润对象");
         const { amountsChanged, ratesChanged, payloadRows, last } =
           allocationSubmission(rows, editedInputs.current, configuredPeople.current);
-        if (allocationRevision) {
-          await profitAllocationApi.set(actionOrder.id, payloadRows, formExtraOrUndefined(values.form_extra), amountsChanged, allocationOrderProfit, ratesChanged, last, allocationRevision);
-        } else if (last) {
-          await profitAllocationApi.set(actionOrder.id, payloadRows, formExtraOrUndefined(values.form_extra), amountsChanged, allocationOrderProfit, ratesChanged, last);
-        } else {
-          await profitAllocationApi.set(actionOrder.id, payloadRows, formExtraOrUndefined(values.form_extra), amountsChanged, allocationOrderProfit, ratesChanged);
-        }
+        await profitAllocationApi.set(actionOrder.id, payloadRows, formExtraOrUndefined(values.form_extra),
+          amountsChanged, allocationOrderProfit, ratesChanged, last, result.revision);
         appMessage.success("分润已保存");
         const savedOrder = actionOrder;
         if (getAllocationSession() === session) finishAllocation();
@@ -157,15 +155,15 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
   );
   const ruleDateLabel = allocationIsLoss ? "入库日期" : actionOrder?.status === "CANCELLED" ? "取消日期" : "出库日期";
   const mobile = useH5Viewport();
-  const config = useOrderFormConfig(allocationOpen ? "ALLOCATION" : undefined);
-  const { labels } = useOrderFormSectionLabels(allocationOpen ? "ALLOCATION" : undefined);
+  const config = useOrderFormConfig("ALLOCATION");
+  const { labels } = useOrderFormSectionLabels("ALLOCATION");
   const hasExtra = countCustomFields(config.config) > 0;
-  const showFields = ruleConfigured && !allocationBlockReason;
+  const showFields = !!ruleConfigured && !allocationBlockReason;
   const viewingSaved = allocationSaved && !editingSaved;
   const actionText = allocationSaved ? editingSaved ? "保存" : "编辑" : "确定";
   const onConfirm = readOnly ? undefined : viewingSaved ? startEditing : () => allocationForm.submit();
   const primary = mobile && !readOnly && <PermissionButton permission="order.allocation.manage" className="h5-form-submit"
-    type="primary" disabled={!showFields || write.pending} loading={write.pending} onClick={onConfirm}>
+    type="primary" disabled={!showFields || !config.ready || write.pending} loading={write.pending} onClick={onConfirm}>
     {actionText}
   </PermissionButton>;
   const actions = mobile && (readOnly || editingSaved
@@ -174,7 +172,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
     : primary);
   const title = actionOrder ? `分润 · ${actionOrder.order_no}` : "分润";
   const companyMissing = companyRateEditable && (mobile
-    ? !companyRateConfigured
+    ? missingRate
     : !watchedRows.find(row => row.allocation_type === "COMPANY")?.allocation_rate);
   const ruleHint = companyRateEditable ? "公司比例按本单填写" : `公司比例按${ruleDateLabel}匹配`;
   const showOrderProfit = companyRateEditable || !showFields;
@@ -203,7 +201,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
     <>
     <BusinessRegistrationModal
       h5FormCards h5Sheet="adaptive"
-      title={mobile ? title : <span className="allocation-title">{title}
+      title={!result ? "订单分润" : mobile ? title : <span className="allocation-title">{title}
         {showFields && <span className="allocation-rule">{ruleName}</span>}
         <span className="allocation-details" onMouseDown={e => e.stopPropagation()}>
           {detailButton}<ArrowUpOutlined rotate={45} aria-hidden />
@@ -214,11 +212,11 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
       cancelButtonProps={{ disabled: write.pending }}
       fieldCount={8}
       desktopMinWidth={900}
-      open={allocationOpen}
+      open
       confirmLoading={write.pending}
       okText={!mobile && !allocationSaved ? "确认分润" : actionText}
-      okButtonProps={{ disabled: !showFields, "aria-label": actionText }}
-      footer={mobile ? null : (_, { OkBtn, CancelBtn }) => readOnly ? <CancelBtn /> : <>
+      okButtonProps={{ disabled: !showFields || !config.ready, "aria-label": actionText }}
+      footer={mobile || !result ? null : (_, { OkBtn, CancelBtn }) => readOnly ? <CancelBtn /> : <>
         {allocationSaved && editingSaved ? <Button disabled={write.pending} onClick={cancelEditing}>取消</Button> : null}
         <OkBtn />
       </>}
@@ -228,10 +226,11 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
       formProps={{
         scope: "ALLOCATION",
         form: allocationForm,
+        initialValues: { allocations: result?.form_rows },
         disabled: readOnly || write.pending || viewingSaved,
         onFinish: (values) => void submitAllocations(values as AllocationFormValues),
       }}
-      renderContent={(registrationForm) => (
+      renderContent={(registrationForm) => !result ? <div role="status">正在读取分润资料…<Skeleton title={false} paragraph={{ rows: 3 }} /></div> : (
         <>
           <ErrorBanner error={writeError} />
           {actionOrder ? <InventoryAccountSummary orderInTitle order={actionOrder} /> : null}
@@ -248,19 +247,19 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
         {notice && <Alert type={readOnly && showFields && !needsAdjustment ? "info" : "warning"} showIcon message={notice} />}
         {allocationIsLoss && showFields && !readOnly && <Alert type="warning" showIcon message="亏损订单的分润金额请填负数，表示该人分担的亏损额。" />}
       </>}
-      {showFields ? <BusinessRegistrationSection title={mobile ? ruleName : "人员分润"}
+      {showFields && result && employeeOptions ? <BusinessRegistrationSection title={mobile ? ruleName : "人员分润"}
         className="allocation-people"
         description={mobile ? undefined : `${ruleHint}。按订单利润计算，比例与金额自动换算。`}
         h5Icon={<PartitionOutlined />}
         h5Submit={!hasExtra && actions}>
         <AllocationFields
-          allocationCandidates={allocationCandidates}
+          allocationCandidates={result.action_candidates}
           allocationForm={allocationForm}
           companyRateEditable={companyRateEditable}
           companyInOverview={!mobile}
           employeeOptions={employeeOptions}
           operationOperator={actionOrder?.operation_operator}
-          overrideFlags={allocationOverrideFlags}
+          overrideFlags={result.override_flags ?? { BUY: true, SELL: true, OPERATION: false }}
           orderProfit={allocationOrderProfit}
           onEdited={handleEdited}
           onPeopleChanged={handlePeopleChanged}
@@ -271,7 +270,7 @@ export function AllocationModal({ controller, onNavigate, onExit }: { onExit?: (
         <CustomFieldSections testIdSuffix="order-allocation" afterFields={actions} />
       </FieldConfigBoundary>
     </BusinessRegistrationModal>
-    {allocationOpen && actionOrder && showOrderDetail && <OrderDetailDialog orderId={actionOrder.id} onClose={() => setShowOrderDetail(false)} onPartyNavigate={onNavigate ? (path) => { closeAllocations(); onNavigate(path.replace(/^\//, "")); } : undefined} />}
+    {actionOrder && showOrderDetail && <OrderDetailDialog orderId={actionOrder.id} onClose={() => setShowOrderDetail(false)} onPartyNavigate={onNavigate ? (path) => { closeAllocations(); onNavigate(path.replace(/^\//, "")); } : undefined} />}
     </>
   );
 }

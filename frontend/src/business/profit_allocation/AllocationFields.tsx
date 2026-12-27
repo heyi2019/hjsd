@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Form, Input, type FormInstance } from "antd";
 import { AdaptiveFormGrid, MoneyInput } from "../../shared/ui";
 import { EmployeeSelectControl } from "../../shared/forms/ResponsibleEmployeeSelect";
@@ -32,7 +33,8 @@ export function AllocationFields({
   onPeopleChanged: (row: number, employeeIds: number[]) => void;
   watchedRows: AllocationFormRow[];
 }) {
-  const optionGroups = buildAllocationOptionGroups(allocationCandidates, employeeOptions);
+  const optionGroups = useMemo(() => buildAllocationOptionGroups(allocationCandidates, employeeOptions),
+    [allocationCandidates, employeeOptions]);
   const convertValue = (row: number, direction: "RATE_TO_AMOUNT" | "AMOUNT_TO_RATE", value: string, target: "allocation_rate" | "allocation_amount") => {
     allocationForm.setFieldValue(["allocations", row, target], convertAllocationValue(orderProfit, direction, value) ?? "");
   };

@@ -234,6 +234,8 @@ describe("OrdersPage：订单分润", () => {
     vi.mocked(ordersApi.ledgerRow).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     renderLight(<OrdersPage initialTab="ledger" initialAllocationOrderId={order2.id} initialAllocationNotificationId={12} />, { user: "admin", syncDevUser: true });
     await waitFor(() => expect(ordersApi.ledgerRow).toHaveBeenCalledWith(order2.id));
+    expect(await screen.findByText("正在读取分润资料…")).toBeVisible();
+    expect(screen.queryByLabelText("金额")).not.toBeInTheDocument();
     expect(notificationsApi.markReadBatch).not.toHaveBeenCalled();
     await act(async () => { finish(order2); });
     await modalOf(/分润 · DG-2026-0002/);
@@ -326,7 +328,7 @@ describe("OrdersPage：订单分润", () => {
     await clickModalOk(modal);
     await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledWith(1, expect.arrayContaining([
       expect.objectContaining({ allocation_type: "COMPANY", allocation_rate: "30" }),
-    ]), undefined, false, "500.00", true, { allocation_type: "SELL", user_id: 9 }));
+    ]), undefined, false, "500.00", true, { allocation_type: "SELL", user_id: 9 }, undefined));
   });
 
   it("规则 1 未配置公司比例时显示未配置并要求手动填写", async () => {
@@ -383,7 +385,7 @@ describe("OrdersPage：订单分润", () => {
     await clickModalOk(modal);
     await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledWith(1, expect.arrayContaining([
       expect.objectContaining({ allocation_type: "BUY", allocation_rate: "55", allocation_amount: "0.00" }),
-    ]), undefined, false, "0.00", true, { allocation_type: "SELL", user_id: 9 }));
+    ]), undefined, false, "0.00", true, { allocation_type: "SELL", user_id: 9 }, undefined));
   });
 
   it("公司比例为 100% 但订单有利润时，仍按金额提交", async () => {
@@ -396,7 +398,7 @@ describe("OrdersPage：订单分润", () => {
     await clickModalOk(await modalOf(/分润 · HS-2026-0001/));
     await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledWith(1, expect.arrayContaining([
       expect.objectContaining({ allocation_type: "BUY", allocation_rate: "0.00", allocation_amount: "0.00" }),
-    ]), undefined, false, "500.00", false, { allocation_type: "SELL", user_id: 9 }));
+    ]), undefined, false, "500.00", false, { allocation_type: "SELL", user_id: 9 }, undefined));
   });
 
   it("分润比例和金额按后端总利润即时双向换算，不请求换算接口", async () => {
@@ -419,7 +421,7 @@ describe("OrdersPage：订单分润", () => {
   });
 
   it("利润变化导致保存冲突时保留分润草稿", async () => {
-    vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([], { order_profit: "500.00" }));
+    vi.mocked(profitAllocationApi.allocations).mockResolvedValue({ ...profitAllocationResponse([], { order_profit: "500.00" }), revision: "allocation-v1" });
     vi.mocked(profitAllocationApi.set).mockRejectedValueOnce(new Error("订单利润已变化，请重新打开分润配置"));
     await openLedger();
     await openRowMenu("HS-2026-0001", "分润配置");
@@ -427,6 +429,9 @@ describe("OrdersPage：订单分润", () => {
     fireEvent.change(within(modal).getAllByLabelText("比例")[0], { target: { value: "20" } });
     await clickModalOk(modal);
     expect(await within(modal).findByText(/订单利润已变化，请重新打开分润配置/)).toBeVisible();
+    const call = vi.mocked(profitAllocationApi.set).mock.calls[0];
+    expect(call[4]).toBe("500.00");
+    expect(call[7]).toBe("allocation-v1");
     expect(modal).toBeVisible();
     expect(within(modal).getAllByLabelText("金额")[0]).toHaveValue("100.00");
   });
@@ -440,6 +445,9 @@ describe("OrdersPage：订单分润", () => {
     await openLedger();
     await openRowMenu("HS-2026-0001", "分润配置");
     await waitFor(() => expect(profitAllocationApi.allocations).toHaveBeenCalledWith(1));
+    expect(await screen.findByText("正在读取分润资料…")).toBeVisible();
+    await openRowMenu("HS-2026-0001", "分润配置");
+    expect(profitAllocationApi.allocations).toHaveBeenCalledTimes(1);
     await openRowMenu("DG-2026-0002", "分润配置");
     const modal = await modalOf(/分润 · DG-2026-0002/);
     await act(async () => finishFirst(profitAllocationResponse([], {
@@ -460,6 +468,7 @@ describe("OrdersPage：订单分润", () => {
   type Allocation = ReturnType<typeof profitAllocationResponse>;
   const invalidAllocations: [string, (data: Allocation) => unknown][] = [
     ["空响应", () => null],
+    ["缺少已保存明细", data => ({ ...data, items: undefined })],
     ["缺少公司比例", (data) => ({ ...data, company_rate: undefined })],
     ["公司比例非数字", (data) => ({ ...data, company_rate: "not-a-rate" })],
     ["公司比例超过百分百", (data) => ({ ...data, company_rate: "101.00" })],

@@ -240,6 +240,24 @@ def test_native_ambiguous_skin_and_unknown_region_never_guess_ids(website):
     assert json.loads(calls[0]["property"])[0]["v_uid"] == ["pifu-a"]
 
 
+def test_native_finder_uses_site_order_for_known_decoration_and_rank_aliases(website):
+    """原站天幕和段位的选项顺序、简称与知识库不同，必须传到对应的筛选组。"""
+    data, calls = website
+    data["filter"] = [
+        {"uniqueId": "24#0", "display": "TABS", "groups": [
+            {"title": "限定天幕", "type": "ASSETS_PROPERTY",
+             "options": [{"title": "四时如故天幕", "vuids": "sky"}]}]},
+        {"uniqueId": "17#0", "title": "段位", "display": "RADIO", "method": "RADIO",
+         "type": "NORMAL_PROPERTY", "options": [{"title": "星耀", "vuids": "rank"}]},
+    ]
+    terms = [dict(game="王者荣耀", type="item", alias="四时如故天幕", canonical="天幕-四时如故"),
+             dict(game="王者荣耀", type="term", alias="星耀", canonical="至尊星耀")]
+    with patch.object(service.glossary, "search_entries", return_value=terms):
+        search(FinderFilters(game="王者荣耀", keywords=["必须:天幕-四时如故", "必须:至尊星耀"]))
+    assert {a["p_uid"]: a["v_uid"] for a in json.loads(calls[0]["property"])} == {
+        "24#0": ["sky"], "17#0": ["rank"]}
+
+
 def test_native_account_level_and_face_cover_use_exact_choices(website):
     """贵族等级与人脸包赔按原站单选匹配，二次人脸不映射到二次实名。"""
     data, calls = website

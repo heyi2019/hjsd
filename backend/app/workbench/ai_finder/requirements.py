@@ -22,10 +22,60 @@ FILTER_SYSTEM_PROMPT = """你是游戏账号选号助手。把用户的找号要
 
 _OPTIONAL_COLLECTION = r"(?:不要求|不用|无需|不需要|不必|接近|差一点)"
 _COLLECTION_WORD = r"(?:全(?:部)?英雄|英雄全齐|英雄齐全|全皮(?:肤)?|全部皮肤)"
+_SKIN_CATEGORY = r"(?:珍品传说|传说|无双|(?:荣耀)?典藏)"
+
+
+def _king_attribute(word: str) -> str:
+    """按选号站属性名归一明确等级和下限；不把裸数量、上限或区间推成下限。"""
+    prefix = "必须:" if word.startswith("必须:") else ""
+    term = re.sub(r"\s+", "", word.removeprefix(prefix))
+    level = re.fullmatch(r"贵族(?:等级)?([0-9]{1,2})级?", term)
+    if level and int(level[1]) <= 10:
+        return f"{prefix}贵族等级{int(level[1])}"
+    category = re.match(rf"({_SKIN_CATEGORY})(?:皮肤)?(?:数量|数)?", term)
+    if category:
+        title = category[1].removeprefix("荣耀") + "皮肤数"
+        unit = "[款个]"
+        amount = term[category.end():]
+    elif term.startswith("总场次"):
+        title, unit, amount = "总场次", "场", term.removeprefix("总场次")
+    elif term.startswith("农场"):
+        title, unit, amount = "农场等级", "级", term.removeprefix("农场").removeprefix("等级")
+    else:
+        return word
+    minimum = re.fullmatch(rf"(?:至少|不少于|不低于|≥)(?:有|要)?([0-9]{{1,8}}){unit}?", amount)
+    if not minimum:
+        minimum = re.fullmatch(rf"([0-9]{{1,8}}){unit}?(?:及)?以上", amount)
+    return f"{prefix}{title}至少{int(minimum[1])}" if minimum else word
+
+
+def _normalize_hero_skins(result: FinderFilters, heroes: dict[str, str]) -> None:
+    """同一英雄的多种满皮写法只保留一项，必选优先，包含与排除分开。"""
+    for words in (result.keywords, result.exclude_keywords):
+        merged = []
+        positions = {}
+        for word in words:
+            match = re.fullmatch(r"(必须:)?(.+?)(?:满皮|全皮肤?)", word)
+            if not match or match[2] not in heroes:
+                merged.append(word)
+                continue
+            key = heroes[match[2]] + "全皮"
+            if key not in positions:
+                positions[key] = len(merged)
+                merged.append(key)
+            if match[1]:
+                merged[positions[key]] = "必须:" + key
+        words[:] = merged
 
 
 def _preserve_collection_intent(result: FinderFilters, requirement: str, entries: list[dict] | None) -> None:
     is_king = result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME]
+    hero_names = {name: item["canonical"] for item in entries or []
+                  if is_king and item.get("game") == honor_of_kings_prompt.GAME
+                  and item.get("type") == "hero" and item.get("canonical")
+                  for name in (item["canonical"], item.get("alias")) if name}
+    if hero_names:
+        _normalize_hero_skins(result, hero_names)
     mentions = list(re.finditer(r"全(?:部)?英雄|英雄全齐|英雄齐全", requirement))
     heroes = mentions[-1 if is_king else 0] if mentions else None
     full = None
@@ -58,6 +108,12 @@ def _preserve_collection_intent(result: FinderFilters, requirement: str, entries
         )
         if condition == "全皮肤" and "皮肤多" not in requirement:
             aliases.add("皮肤多")
+        if condition == "全皮肤" and hero_names:
+            # 指定英雄取代原先的整号要求，不能连带取消全英雄等其他条件。
+            revision = re.match(r"[\s，,；;。]*(?:现在只要求|现在只要|改为只要|改成只要)"
+                                r"\s*([^，,；;。\s]+?)(?:满皮|全皮肤?)", requirement[found.end():])
+            if revision and revision[1] in hero_names:
+                optional = True
         aliases.update(combined)
         for words in (result.keywords, result.exclude_keywords):
             words[:] = [word for word in words if word.removeprefix("必须:").removesuffix("号") not in aliases]
@@ -65,6 +121,8 @@ def _preserve_collection_intent(result: FinderFilters, requirement: str, entries
             target = result.exclude_keywords if negative else result.keywords
             target.append(condition)
     if is_king:
+        # “典藏的皮肤至少5个”只约束典藏，不触发下方的整号数量补全。
+        requirement = re.sub(rf"{_SKIN_CATEGORY}\s*(?:品质|这一档)?的?\s*皮肤", "分类", requirement)
         if re.search(r"(?:不要求|不用|无需|不需要|不必)\s*皮肤多|皮肤多\s*(?:无所谓|不限|不要求)", requirement):
             for words in (result.keywords, result.exclude_keywords):
                 words[:] = [word for word in words if word.removeprefix("必须:") != "皮肤多"]
@@ -184,6 +242,12 @@ def explicit_preferences(filters: FinderFilters, text: str, entries: list[dict])
 
 def _preserve_face_intent(result: FinderFilters, requirement: str) -> None:
     parts = re.split(r"[，,；;。]", requirement)
+    if result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME] and any(
+        part.strip() == "不要刷脸" for part in parts
+    ):
+        result.exclude_keywords = list(dict.fromkeys(
+            "二次人脸" if word in ("人脸", "刷脸") else word for word in result.exclude_keywords
+        ))
     relaxed = r"\s*(?:(?:可以|能接受)\s*二次(?:人脸(?:验证)?)?|二次(?:人脸(?:验证)?)?\s*无所谓)\s*"
     has_relaxed = any(re.fullmatch(relaxed, part) for part in parts)
     other_face_condition = any('二次' in part and '二次实名' not in part and not re.fullmatch(relaxed, part)
@@ -279,6 +343,10 @@ def preserve_intent(result: FinderFilters, requirement: str, entries: list[dict]
     _preserve_face_intent(result, requirement)
     _preserve_required_intent(result, requirement, entries)
     _preserve_hero_and_skin(result, requirement, entries or [])
+    if result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME]:
+        preferences = explicit_preferences(result, requirement, entries or []) if re.search(
+            r"最好|优先|尽量|希望|偏好", requirement) else ()
+        result.keywords = [word if word in preferences else _king_attribute(word) for word in result.keywords]
 
 
 _PLATFORM = re.compile(r"(安卓|苹果)\s*(QQ|微信|Q(?![a-z]))", re.IGNORECASE)

@@ -286,6 +286,86 @@ def test_honor_of_kings_hero_skin_scope_survives_search_and_listing_wording():
     assert not matches(item, single, [dict(t, game="其他游戏") for t in terms])
 
 
+def test_king_replacing_all_skins_with_one_hero_preserves_other_requirements():
+    """从整号全皮改为单英雄满皮时移除旧条件，保留英雄、实名、平台与预算。"""
+    terms = [dict(game="王者荣耀", type="hero", alias="小乔", canonical="小乔")]
+    query = "找王者，苹果Q的，原本想要全皮肤，现在只要求小乔满皮，英雄齐全，最高8700，实名必须可改。"
+    guess = FinderFilters(game="王者荣耀", keywords=["全皮肤", "小乔全皮", "实名可改"], price_max=8700)
+    with patch.object(model_client, "call_json", return_value=guess):
+        result = requirements.parse_with_ai(None, query, terms)
+    assert sorted(result.keywords) == sorted(["小乔全皮", "全英雄", "必须:实名可改"])
+    assert result.platform == "苹果QQ" and result.price_max == 8700
+    for other in ("现在只要求实名可改", "现在还要小乔满皮"):
+        result = FinderFilters(game="王者荣耀", keywords=["全皮肤"])
+        requirements.preserve_intent(result, "王者，想要全皮肤，" + other, terms)
+        assert "全皮肤" in result.keywords
+
+
+def test_king_hero_skin_variants_merge_within_each_direction():
+    """已知英雄的满皮和全皮肤归并为全皮，保留必选或排除，不改写其他游戏和未知词。"""
+    terms = [dict(game="王者荣耀", type="hero", canonical="瑶", alias="瑶瑶"),
+             dict(game="王者荣耀", type="hero", canonical="小乔", alias="小乔")]
+    result = FinderFilters(game="王者荣耀", keywords=["瑶满皮", "必须:瑶瑶全皮肤", "瑶全皮", "未知满皮"],
+                           exclude_keywords=["小乔满皮", "小乔全皮肤"])
+    requirements.preserve_intent(result, "王者，必须瑶瑶全皮肤，不要小乔满皮", terms)
+    assert result.keywords == ["必须:瑶全皮", "未知满皮"]
+    assert result.exclude_keywords == ["小乔全皮"]
+    other = FinderFilters(game="光遇", keywords=["瑶满皮"])
+    requirements.preserve_intent(other, "光遇，瑶满皮", terms)
+    assert other.keywords == ["瑶满皮"]
+
+
+def test_king_standalone_face_exclusion_does_not_change_warranty_or_identity():
+    """王者单独说不要刷脸时仅纠正人脸排除项，人脸包赔和二次实名仍独立。"""
+    result = FinderFilters(game="王者荣耀", keywords=["人脸包赔"], exclude_keywords=["人脸", "二次实名"])
+    requirements.preserve_intent(result, "王者，需要人脸包赔，不要刷脸，不要二次实名", [])
+    assert result.keywords == ["人脸包赔"] and result.exclude_keywords == ["二次人脸", "二次实名"]
+    for game, query in (("光遇", "光遇，不要刷脸"), ("王者荣耀", "王者，不要刷脸包赔")):
+        other = FinderFilters(game=game, exclude_keywords=["人脸"])
+        requirements.preserve_intent(other, query, [])
+        assert other.exclude_keywords == ["人脸"]
+
+
+def test_king_category_counts_preserve_units_and_native_filter_meaning():
+    """王者各类皮肤数量、总场次与农场下限可用于对应属性，贵族只认明确等级。"""
+    from app.workbench.ai_finder import native_filters
+
+    for word, category, count in (
+        ("传说皮肤至少12款", "传说皮肤数", 12),
+        ("无双皮肤至少3款", "无双皮肤数", 3),
+        ("荣耀典藏至少6个", "典藏皮肤数", 6),
+        ("珍品传说至少2款", "珍品传说皮肤数", 2),
+        ("总场次至少3500场", "总场次", 3500),
+        ("农场至少25级", "农场等级", 25),
+        ("农场等级不低于18级", "农场等级", 18),
+        ("典藏皮肤8款以上", "典藏皮肤数", 8),
+    ):
+        result = FinderFilters(game="王者荣耀", keywords=[word])
+        requirements.preserve_intent(result, "王者荣耀，" + word, [])
+        assert result.keywords == [f"{category}至少{count}"]
+        prop = dict(display="INPUT", method="NUMBER", title=category, puid="category", type="NUMBER")
+        attr = native_filters._attribute(result.keywords[0], [prop], result.game, [])
+        assert attr["p_uid"] == "category" and attr["v_uid"] == f"{count}-"
+    result = FinderFilters(game="王者荣耀", keywords=["贵族9级", "必须:农场至少16级"])
+    requirements.preserve_intent(result, "王者贵族九级，农场必须至少16级", [])
+    assert result.keywords == ["贵族等级9", "必须:农场等级至少16"]
+
+
+def test_king_subcategory_counts_do_not_imply_total_or_override_preferences():
+    """分类数量与整号皮肤下限独立，排除、偏好和不明确的边界不变。"""
+    for total in ("", "，皮肤至少300个"):
+        result = FinderFilters(game="王者荣耀", keywords=["荣耀典藏至少5个"])
+        requirements.preserve_intent(result, "王者，典藏的皮肤至少5个" + total, [])
+        assert result.keywords == ["典藏皮肤数至少5"] + (["皮肤至少300个"] if total else [])
+    words = ["贵族至少9级", "总场次3000场", "农场最多20级", "传说皮肤偏好9款", "无双皮肤至少5款"]
+    result = FinderFilters(game="王者荣耀", keywords=words, exclude_keywords=["典藏至少3个"])
+    requirements.preserve_intent(result, "王者，最好无双皮肤至少5款，不要典藏至少3个", [])
+    assert result.keywords == words and result.exclude_keywords == ["典藏至少3个"]
+    other = FinderFilters(game="光遇", keywords=["农场至少20级"])
+    requirements.preserve_intent(other, "光遇，农场至少20级", [])
+    assert other.keywords == ["农场至少20级"]
+
+
 def test_finder_training_bulk_import_preserves_samples_and_audits(db):
     """在已有三百条时追加七百条，按原话去重，逐条审计，超出总容量整批撤回。"""
     import pytest

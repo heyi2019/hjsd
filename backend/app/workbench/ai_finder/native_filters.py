@@ -43,6 +43,10 @@ def _named(rows: list[dict], name: str | None) -> dict | None:
 def _names(word: str, entries: list[dict]) -> set[str]:
     names = {_key(word)}
     for entry in entries:
+        if (entry.get("game") == "王者荣耀" and entry.get("type") in ("item", "term")
+                and entry.get("alias") and _key(entry.get("canonical") or "") == _key(word)):
+            # 资料库的标准词和原站选项名可能不同，仍由下游对候选属性 ID 去重判歧。
+            names.add(_key(entry["alias"]))
         if _key(str(entry.get("alias", ""))) == _key(word) and entry.get("canonical"):
             names.add(_key(entry["canonical"]))
             if entry.get("type") == "skin" and entry.get("hero"):

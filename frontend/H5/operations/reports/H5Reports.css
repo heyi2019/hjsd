@@ -96,7 +96,7 @@
 .h5-reports .order-profit-records .h5-record > .h5-record__summary {
   align-items: center;
   & [data-field-key="order_no"] { grid-area: 1 / 1; }
-  & [data-field-key="status"] { grid-area: 1 / 2; justify-self: end; }
+  & [data-field-key="status"] { grid-area: 1 / 2; place-self: end; }
   & [data-field-key="net_profit"] { grid-area: 2 / 1; }
   & [data-field-key="trade_date"] { grid-area: 2 / 2; justify-self: end; }
 }

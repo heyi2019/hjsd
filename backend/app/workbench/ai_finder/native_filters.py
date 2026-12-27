@@ -83,8 +83,16 @@ def _attribute(keyword: str, properties: list[dict], game: str, entries: list[di
         if level and int(level.group(1)) <= 10:
             names.add(f"v{int(level.group(1))}")
     choices = {}
+    heroes = {}
+    star = matching.star_name(word) if game == "王者荣耀" else None
+    if star:
+        names.add(_key(star))
+    is_hero = game == "王者荣耀" and any(
+        e.get("type") == "hero" and word in (e.get("alias"), e.get("canonical")) for e in entries)
     rule = matching.number_filter(word, game)
     for parent in properties:
+        if star and parent.get("title") != "星元皮肤":
+            continue
         display = parent.get("display")
         if display == "INPUT" and parent.get("method") == "NUMBER":
             heading = str(parent.get("title") or "")
@@ -111,8 +119,14 @@ def _attribute(keyword: str, properties: list[dict], game: str, entries: list[di
                     continue
                 if names.isdisjoint(_labels(group, title, game)):
                     continue
-                choices.setdefault(value, dict(p_uid=parent["uniqueId"], v_uid=[value],
-                                               method=parent.get("method"), type=group["type"]))
+                query = dict(p_uid=parent["uniqueId"], v_uid=[value], method=parent.get("method"), type=group["type"])
+                choices.setdefault(value, query)
+                # 部分稀有英雄选项误用国标标识。明确要解锁英雄时，优先使用英雄目录。
+                if (is_hero and parent.get("title") == "英雄" and group.get("puid") == "yingxiong"
+                        and value.startswith("yingxiong-")):
+                    heroes[value] = query
+    if heroes:
+        choices = heroes
     # 同名不同标识无法唯一定位，不猜归属。热门榜与英雄页中相同的标识只用一次。
     return next(iter(choices.values())) if len(choices) == 1 else None
 
@@ -131,9 +145,12 @@ def _queries(base: dict, filters: FinderFilters, properties: list[dict], entries
         else:
             alternatives[word] = attr
 
-    # 站点同组多选取交集。普通关键词允许任选，轮流取页；存在硬条件时保留仅满足硬条件的候选。
+    # 站点同组多选取交集。数量只限制范围，不能用仅满足数量的账号替代已定位的具体要求。
     branches = [{word: attr} for word, attr in alternatives.items() if attr]
-    if not branches or len(branches) < len(alternatives) or required or preferences.intersection(alternatives):
+    only_numbers = (filters.game == "王者荣耀" and bool(required)
+                    and all(attr["method"] == "NUMBER" for attr in required.values()))
+    if (not branches or len(branches) < len(alternatives) or (required and not only_numbers)
+            or preferences.intersection(alternatives)):
         branches.append({})
     queries = []
     for branch in branches:

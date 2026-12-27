@@ -242,6 +242,13 @@ def explicit_preferences(filters: FinderFilters, text: str, entries: list[dict])
 
 def _preserve_face_intent(result: FinderFilters, requirement: str) -> None:
     parts = re.split(r"[，,；;。]", requirement)
+    if (result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME]
+            and re.search(r"还(?:有|剩|可以|能)(?:一次|1次)?二次实名", requirement)
+            and not re.search(r"不用|不必|不要|不需要|无所谓|不限|不要求|(?<!有)没有|不能|不可", requirement)):
+        result.keywords = list(dict.fromkeys(
+            word.replace("二次实名", "实名可改") if word.removeprefix("必须:") == "二次实名" else word
+            for word in result.keywords
+        ))
     if result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME] and any(
         part.strip() == "不要刷脸" for part in parts
     ):
@@ -344,9 +351,28 @@ def preserve_intent(result: FinderFilters, requirement: str, entries: list[dict]
     _preserve_required_intent(result, requirement, entries)
     _preserve_hero_and_skin(result, requirement, entries or [])
     if result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME]:
+        if any(word.removeprefix("必须:") == "稀有英雄" for word in result.keywords):
+            named = {w.removeprefix("必须:") for w in result.keywords}
+            if any(e.get("type") == "hero" and e.get("game") == "王者荣耀"
+                   and (e.get("alias") in named or e.get("canonical") in named) for e in entries or []):
+                result.keywords = [w for w in result.keywords if w.removeprefix("必须:") != "稀有英雄"]
         preferences = explicit_preferences(result, requirement, entries or []) if re.search(
             r"最好|优先|尽量|希望|偏好", requirement) else ()
         result.keywords = [word if word in preferences else _king_attribute(word) for word in result.keywords]
+
+
+def joint_requirements(filters: FinderFilters, text: str) -> bool:
+    """只在自然语言有并列要求时收紧任选条件，不改变员工手动勾选的含义。"""
+    if filters.game != "王者荣耀" or len(filters.keywords) < 2:
+        return False
+    if re.search(r"或|任选|任一|随便一个|二选一|都行|都可以|也行|最好|希望|尽量|偏好|优先|无所谓|不限", text):
+        return False
+    if re.search(r"还得|还要|同时|缺一不可|都(?:要|得|在|有|带|需要|必须)|一起有|两[个款]都|这俩英雄", text):
+        return True
+    # 实名和包赔是独立的安全要求，不能用其他资产替代。
+    security = {"实名可改", "实名不可改", "可二次实名", "不可二次实名", "人脸包赔"}
+    return (any(w.removeprefix("必须:") in security for w in filters.keywords)
+            and bool(re.search(r"实名|包赔", text)) and "要" in text)
 
 
 _PLATFORM = re.compile(r"(安卓|苹果)\s*(QQ|微信|Q(?![a-z]))", re.IGNORECASE)

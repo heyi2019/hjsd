@@ -288,3 +288,22 @@ def test_king_quantity_preference_keeps_alternative_when_detail_is_below_thresho
                            requirement="王者，最好无双皮肤至少5款")
     assert len(items) == 1
     assert items[0].missed_conditions == items[0].preferences == ["无双皮肤至少5款"]
+
+
+def test_full_series_and_reversed_star_names_check_same_album_and_hero():
+    """系列按自己的拥有数核实，星元名称倒序也要与英雄完全相符。"""
+    data = product(1)
+    group = data["propertyDetail"]["propertiesInfo"]["fps"][0]
+    group["sps"].extend([
+        {"title": "系列", "pvs": [{"title": "五虎上将", "hasNum": 5, "total": 5}]},
+        {"title": "品质", "id": 35, "pvs": [{"title": "星元皮", "id": 9}]}])
+    group["ups"] = [{"title": "HelloKitty-公孙离", "relations": [{"spId": 35, "pvId": 9}]}]
+    filters = FinderFilters(game="王者荣耀", keywords=["五虎上将全套", "公孙离Hello Kitty星元"])
+    items, *_ = run_search({1: data}, filters, title="五虎上将全套")
+    assert items[0].match_score == 100
+    group["ups"][0]["title"] = "HelloKitty-小乔"
+    items, *_ = run_search({1: data}, filters, title="五虎上将全套 公孙离Hello Kitty星元")
+    assert items[0].unverified_conditions == ["公孙离Hello Kitty星元"]
+    group["sps"][1]["pvs"][0]["hasNum"] = 4
+    items, *_ = run_search({1: data}, filters, title="五虎上将全套")
+    assert items[0].missed_conditions == ["五虎上将全套"]

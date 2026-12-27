@@ -102,6 +102,24 @@ def _skin_names(entries: list[dict]) -> dict[str, set[tuple[str, str]]]:
     return index
 
 
+def _star_owned(group: dict, name: str) -> bool | None:
+    """星元图鉴有时只有品质关系，例如“款式-英雄”，不能只按款式匹配。"""
+    types = {(str(s["id"]), str(v["id"])) for s in client.dict_rows(group.get("sps"))
+             if s.get("title") == "品质" and s.get("id") is not None
+             for v in client.dict_rows(s.get("pvs")) if v.get("title") in ("星元皮", "星元皮肤")
+             and v.get("id") is not None}
+    target = re.sub(r"[\s·-]", "", name).casefold()
+    for item in client.dict_rows(group.get("ups")):
+        if not any((str(r.get("spId")), str(r.get("pvId"))) in types
+                   for r in client.dict_rows(item.get("relations"))):
+            continue
+        title = str(item.get("title") or "")
+        for label in (title, "".join(reversed(title.rsplit("-", 1)))):
+            if re.sub(r"[\s·-]", "", label).casefold() == target:
+                return True
+    return None
+
+
 def _skin_owned(group: dict, owners: list[dict], hero: str, skin: str) -> bool | None:
     """同名皮肤按当前图鉴内的关系 ID 归属，缺少归属或清单不完整时不推断缺失。"""
     links = {(str(owner["id"]), str(pair["id"])) for owner in owners if owner.get("id") is not None
@@ -155,6 +173,8 @@ def verify(detail: FinderDetailOut, groups: list[dict], conditions: FinderVerifi
     by_hero = [p for s in owners for p in client.dict_rows(s.get("pvs"))]
     counts = _counts(detail)
     skin_names = _skin_names(entries)
+    stars = {re.sub(r"\s+", "", e["canonical"]).casefold() for e in entries if e.get("type") == "item" and e.get("canonical")
+             and str(e.get("alias") or "").startswith("星元-")}
     hero_names = {label: e["canonical"] for e in entries if e.get("type") == "hero" and e.get("canonical")
                   for label in (e.get("alias"), e["canonical"]) if label}
     assets = set(matching.COLLECTION_TERMS)
@@ -169,10 +189,19 @@ def verify(detail: FinderDetailOut, groups: list[dict], conditions: FinderVerifi
         hero = re.fullmatch(r"(.+?)(?:满皮|全皮肤?)", word)
         rule = matching.number_filter(word)
         badge = re.fullmatch(r"([大小]国标)(.+)", word)
+        series = re.fullmatch(r"(.+?)(?:全套|整套)", word)
+        star = matching.star_name(word) or (word if re.sub(r"\s+", "", word).casefold() in stars else None)
         preferred = re.fullmatch(r"皮肤偏好\s*(\d+)\s*个?", word)
-        if hero:
+        if star:
             assets.add(word)
-            rows = [p for p in by_hero if p.get("title") == hero[1]]
+            evidence[word] = _star_owned(group, star)
+        elif series or hero:
+            assets.add(word)
+            if series:
+                rows = [p for s in client.dict_rows(group.get("sps")) if s.get("title") == "系列"
+                        for p in client.dict_rows(s.get("pvs")) if p.get("title") == series[1]]
+            else:
+                rows = [p for p in by_hero if p.get("title") == hero[1]]
             evidence[word] = None
             if len(rows) == 1:
                 owned, total = _number(rows[0].get("hasNum")), _number(rows[0].get("total"))

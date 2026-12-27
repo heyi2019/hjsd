@@ -310,3 +310,78 @@ def test_empty_native_result_explains_scope_without_dropping_filter(website):
     data["items"] = [{"id": 3, "title": "不支持人脸包赔"}]
     _, items, scanned, _, _, notice = search(FinderFilters(game="王者荣耀", keywords=["人脸包赔"]))
     assert not items and scanned == 1 and "未返回商品" not in (notice or "")
+
+
+def test_king_real_name_opportunity_has_positive_meaning_only_in_context(website):
+    """买家询问剩余的二次实名机会时按可改筛选，裸词、否定和单纯接受时不推断。"""
+    _, calls = website
+    for text in ("王者还剩一次二次实名机会", "王者，有没有还可以二次实名的？"):
+        result = FinderFilters(game="王者荣耀", keywords=["二次实名"])
+        service.requirements.preserve_intent(result, text, [])
+        search(result)
+        assert json.loads(calls[-1]["property"])[0]["v_uid"] == ["shiming-kxg"]
+    for text in ("王者二次实名", "王者，不要二次实名", "王者，可以二次实名", "王者，已经没有二次实名机会"):
+        result = FinderFilters(game="王者荣耀", keywords=["二次实名"])
+        service.requirements.preserve_intent(result, text, [])
+        assert result.keywords == ["二次实名"]
+
+
+def test_natural_combination_uses_intersection_but_not_for_optional_or_manual(website):
+    """客户同时要两个条件时取交集，保留任选、偏好和手工条件的原有语义。"""
+    data, calls = website
+    data["filter"] = [*PROPERTIES, dict(PROPERTIES[1], title="贵族等级", uniqueId="2#3",
+                                       type="NORMAL_PROPERTY", options=[{"title": "V8", "vuids": "vip8"}])]
+    filters = FinderFilters(game="王者荣耀", keywords=["实名可改", "V8"])
+    for text in ("王者，实名还能改，贵族要八级", "王者，要实名可改还得有V8"):
+        calls.clear()
+        search(filters, text=text, ai=True)
+        assert len(calls) == 1
+        assert {a["p_uid"] for a in json.loads(calls[0]["property"])} == {"4#26", "2#3"}
+    for text, ai in [("王者，实名可改或者V8，两个任选", True), ("王者，实名可改，最好有V8", True),
+                     ("王者，实名可改和V8都要", False)]:
+        calls.clear()
+        search(filters, text=text, ai=ai)
+        assert any(len(json.loads(r.get("property", "[]"))) == 1 for r in calls)
+
+
+def test_king_hero_uses_hero_id_instead_of_badge_alias_and_omits_category(website, monkeypatch):
+    """解锁英雄时优先英雄页的英雄标识，稀有英雄类别文字不能成为第二项硬条件。"""
+    data, calls = website
+    terms = [dict(type="hero", game="王者荣耀", canonical="夏洛特", alias="夏洛特")]
+    monkeypatch.setattr(service.glossary, "search_entries", lambda db: terms)
+    data["filter"] = [
+        dict(uniqueId="20#22", title="稀有英雄", display="CHECKBOX", method="MULTI",
+             type="MULTIPLE_PROPERTY_VALUE", options=[dict(title="夏洛特", vuids="guobiao1-xlt")]),
+        dict(uniqueId="23#0", title="英雄", display="TABS", groups=[
+            dict(title="稀有", puid="yingxiong", type="RELATION_PROPERTY",
+                 options=[dict(title="夏洛特", vuids="yingxiong-xlt")])])]
+    filters = FinderFilters(game="王者荣耀", keywords=["必须:稀有英雄", "必须:夏洛特"])
+    service.requirements.preserve_intent(filters, "王者我就要稀有英雄夏洛特", terms)
+    assert filters.keywords == ["必须:夏洛特"]
+    search(filters)
+    assert json.loads(calls[0]["property"])[0]["v_uid"] == ["yingxiong-xlt"]
+
+
+def test_king_rank_with_game_count_cannot_use_count_only_page(website):
+    """原站已有段位和场次的交集，不能混入只有场次而没有指定段位的候选。"""
+    data, calls = website
+    data["filter"] = [
+        dict(PROPERTIES[0], title="总场次", puid="zcc"),
+        dict(PROPERTIES[1], title="段位", uniqueId="17#1911",
+             type="NORMAL_PROPERTY", options=[dict(title="传奇王者", vuids="duanwei-cqwz")])]
+    search(FinderFilters(game="王者荣耀", keywords=["传奇王者", "总场次至少5000"]),
+           text="王者的号，排位传奇王者，至少打了五千场", ai=True)
+    assert len(calls) == 1 and len(json.loads(calls[0]["property"])) == 2
+
+
+def test_king_star_variant_uses_star_category_even_if_regular_skin_has_same_name(website):
+    """星元后缀和英文空格不能使条件错进同名普通皮肤或退回全量查询。"""
+    data, calls = website
+    data["filter"] = [
+        dict(PROPERTIES[2], groups=[dict(title="公孙离", puid="pifu", type="RELATION_PROPERTY",
+                                        options=[dict(title="公孙离HelloKitty", vuids="base")])]),
+        dict(PROPERTIES[2], title="星元皮肤", uniqueId="18#0", groups=[
+            dict(title="射手", puid="pifu", type="ASSETS_PROPERTY",
+                 options=[dict(title="公孙离HelloKitty", vuids="star")])])]
+    search(FinderFilters(game="王者荣耀", keywords=["公孙离Hello Kitty星元"]))
+    assert json.loads(calls[0]["property"])[0]["v_uid"] == ["star"]

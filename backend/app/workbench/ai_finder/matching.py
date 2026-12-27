@@ -106,6 +106,12 @@ class NumberFilter:
         return f"{self.low if self.low is not None else ''}-{self.high if self.high is not None else ''}"
 
 
+def star_name(word: str) -> str | None:
+    """识别星元前后缀，保留具体英雄和款式，避免误认星元宝等泛称。"""
+    match = re.fullmatch(r"(.+?)星元(?:皮肤)?|星元[-·](.+)", word)
+    return (match[1] or match[2]).strip() if match else None
+
+
 def number_filter(keyword: str, game: str | None = "王者荣耀") -> NumberFilter | None:
     """原站查询、列表和详情共用同一种数量边界。裸数字和偏好不作为硬门槛。"""
     word = keyword.removeprefix("必须:").strip()

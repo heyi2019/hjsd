@@ -90,6 +90,11 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
         requirements.preserve_intent(filters, requirement, all_entries)
     match_filters = filters.model_copy(update={"game": canonical_game or filters.game})
     entries = glossary.scope_entries(all_entries, match_filters.game)
+    if confirmed_filters is None and requirements.joint_requirements(match_filters, requirement):
+        words = [w if w.startswith(("必须:", "皮肤偏好")) or matching.number_filter(w)
+                 or w in matching.COLLECTION_TERMS else "必须:" + w for w in filters.keywords]
+        filters = filters.model_copy(update={"keywords": words})
+        match_filters = match_filters.model_copy(update={"keywords": words})
 
     context = {"account_id": account_id}
     if game_id is not None:

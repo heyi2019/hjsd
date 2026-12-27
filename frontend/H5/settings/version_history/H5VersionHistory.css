@@ -5,7 +5,7 @@
     & time { font: var(--font-caption-2); font-variant-numeric: tabular-nums; }
   }
   & .version-history__version + .version-history__version {
-    padding-inline-start: var(--space-3);
+    padding-inline-start: var(--space-2);
     border-inline-start: var(--border-w) solid var(--h5-line);
   }
 }

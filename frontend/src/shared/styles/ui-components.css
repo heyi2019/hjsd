@@ -44,7 +44,7 @@
 .ui-stat-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-  gap: var(--space-3);
+  gap: var(--layout-stat-gap);
 }
 @media (min-width: 961px) {
   /* 业务总览第二行也沿用首行的四列宽度，避免两张提醒卡被拉宽。 */

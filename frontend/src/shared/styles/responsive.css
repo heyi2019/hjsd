@@ -31,9 +31,9 @@
   .sidebar-foot { display: none; }
   .main { width: 100%; min-width: 0; }
   .page-content {
-    padding: var(--space-3) max(var(--space-3), env(safe-area-inset-right))
+    padding: var(--layout-field-gap) max(var(--layout-field-gap), env(safe-area-inset-right))
       max(var(--space-5), env(safe-area-inset-bottom))
-      max(var(--space-3), env(safe-area-inset-left));
+      max(var(--layout-field-gap), env(safe-area-inset-left));
   }
   .topbar-action { min-height: var(--ui-control-height); }
   /* 主题分段按钮保持紧凑档 24px（与桌面一致），不随 .topbar-action 抬到 36px。 */
@@ -104,8 +104,8 @@
     z-index: 15;
     gap: var(--space-1) var(--space-2);
     padding: calc(var(--space-2) + env(safe-area-inset-top))
-      max(var(--space-3), env(safe-area-inset-right)) var(--space-2)
-      max(var(--space-3), env(safe-area-inset-left));
+      max(var(--space-2), env(safe-area-inset-right)) var(--space-2)
+      max(var(--space-2), env(safe-area-inset-left));
     overflow: clip;
     background: var(--glass-tint);
     backdrop-filter: var(--glass-blur);
@@ -192,6 +192,6 @@
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
   }
-  .user-center-modal .ant-modal-header { margin-bottom: var(--space-3); }
+  .user-center-modal .ant-modal-header { margin-bottom: var(--layout-section-gap); }
 }
 

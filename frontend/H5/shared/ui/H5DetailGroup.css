@@ -15,7 +15,7 @@
 
 .h5-detail-group,
 .h5-contract-drawer .installment-detail-stack {
-  padding: var(--space-3);
+  padding: var(--space-2);
 }
 
 .h5-detail-flow {

@@ -3,7 +3,7 @@
   &:has(.payroll-payment-summary) {
     --h5-label-track: minmax(0, min(94px, var(--h5-label-limit, 45%)));
   }
-  & > .ant-typography { margin: 0; padding-inline: var(--space-3); overflow-wrap: anywhere; }
+  & > .ant-typography { margin: 0; padding-inline: var(--space-2); overflow-wrap: anywhere; }
   & .ant-input-number { width: 100%; }
   & .ant-alert { grid-column: 1 / -1; }
   @container (max-width: 260px) {
@@ -15,7 +15,7 @@
 .payroll-modal.adaptive-business-modal .payroll-payment-summary {
   display: grid;
   gap: var(--space-1);
-  padding: var(--space-3);
+  padding: var(--space-2);
   border-radius: var(--radius-lg);
   background: var(--color-antd-bg-container);
   box-shadow: var(--h5-panel-shadow);
@@ -32,7 +32,7 @@
   align-items: start;
   gap: var(--space-1);
   container-type: inline-size;
-  padding: var(--space-3) var(--space-px14);
+  padding: var(--space-2) var(--space-px14);
   box-shadow: var(--h5-panel-shadow);
   border: var(--border-w) solid var(--color-antd-bg-container);
   border-radius: var(--radius-md);
@@ -49,7 +49,7 @@
     overflow: clip;
     align-items: baseline;
     flex-wrap: wrap;
-    gap: var(--space-1-half) var(--space-5);
+    gap: var(--layout-stat-gap);
     border: 0;
     padding: 0;
   }
@@ -69,7 +69,7 @@
       &::before {
         content: "";
         position: absolute;
-        inset: 0 auto 0 calc(-1 * var(--space-3));
+        inset: 0 auto 0 calc(-0.5 * var(--layout-stat-gap));
         border-left: var(--border-w) solid var(--color-border);
       }
     }
@@ -213,7 +213,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    & > .h5-inline-actions { display: flex; flex: none; gap: var(--space-3); }
+    & > .h5-inline-actions { display: flex; flex: none; gap: var(--space-2); }
   }
 }
 
@@ -256,7 +256,7 @@
 }
 
 :root[data-h5-period] .page-content .h5-finance .ant-card.payroll-panel.ui-list-card--h5 > .ant-card-body {
-  padding: var(--space-2) var(--space-3) var(--space-3) !important;
+  padding: var(--space-2) var(--space-2) var(--space-2) !important;
   & .payroll-reminder {
     display: flex;
     align-items: center;
@@ -274,12 +274,12 @@
   margin-top: var(--space-2-half);
   color: var(--funds-ink);
   & > section {
-    padding: 0 var(--space-3) var(--space-2);
+    padding: 0 var(--space-2) var(--space-2);
     background: var(--color-antd-bg-container);
     box-shadow: var(--h5-panel-shadow);
     border-radius: var(--radius-lg);
   }
-  & > .payroll-projects { padding-top: var(--space-3); }
+  & > .payroll-projects { padding-top: var(--space-2); }
   & .h5-finance-heading { color: var(--funds-muted); }
   & .h5-finance-heading h2 {
     display: flex;

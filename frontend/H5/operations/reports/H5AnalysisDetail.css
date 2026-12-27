@@ -260,7 +260,7 @@
     & dt, & dd { font-size: var(--fs-caption-1); color: var(--detail-muted); font-weight: 400; }
   }
   &:is(.h5-analysis-detail--stock, .h5-analysis-detail--capital) .h5-record > .h5-record__summary:first-child {
-    gap: 0 var(--space-3);
+    gap: 0 var(--space-2);
     grid-template-rows: minmax(26px, auto) minmax(23px, auto);
     & > div { min-height: 0; }
     & > [data-field-key="number"] button { margin-block: calc((26px - var(--ui-control-height)) / 2); }

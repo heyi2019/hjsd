@@ -1,6 +1,7 @@
 /* 业务表单的分区、金额和操作说明。浮层外观统一由 OverlayTitle 提供。 */
 :root .desktop-form-dialog {
   & .ant-modal-body { max-height: none; }
+  & .business-action-modal__content > :is(p, .ant-typography) { margin-block: 0; }
   & .business-action-modal__content > .ui-form-spaced:first-child { margin-block-start: 0; }
 
   & :is(.business-registration-section, .business-registration-form > .business-registration-group) {

@@ -16,7 +16,7 @@
   }
   & .ant-modal-header { height: 60px; display: flex; align-items: center; background: linear-gradient(105deg, #e9f2ff, #f6faff 72%, #fff); }
   & .desktop-overlay-icon { background: #d8e9ff; }
-  & .business-action-modal__content { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  & .business-action-modal__content { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--layout-section-gap); }
   & .offsale-history-card { padding: var(--space-px14) var(--space-px18); border: 1px solid var(--order-registration-edge); border-radius: var(--radius-md); background: var(--color-antd-bg-container); }
   & .offsale-platforms {
     margin-block-start: var(--space-3);

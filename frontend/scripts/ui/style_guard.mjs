@@ -9,24 +9,55 @@ const animationKeywords = new Set([
   "alternate", "alternate-reverse", "paused", "running",
 ]);
 
-// .ui-stack 已提供 gap，直接子元素再加外边距会造成双倍间距。
-function checkStack(css, fail) {
-  if (!css) {
-    fail("stack-gap", "缺少 src/shared/styles/ui-components.css，无法检查堆叠间距");
-    return;
+// H5 与 PC 共用布局组件，变量挂在根节点以覆盖挂载到 body 的弹窗。
+const spacingTokens = {
+  section: ["4", "2"],
+  stat: ["px14", "2"],
+  filter: ["2-half", "2"],
+  field: ["3", "2"],
+  icon: ["1-half", "1"],
+};
+
+function checkSpacing(styles, fail) {
+  for (const [index, file] of ["src/shared/styles/tokens.css", "H5/shared/ui/H5Panels.css"].entries()) {
+    const selector = index ? ":root[data-h5-period]" : ":root";
+    for (const [name, sizes] of Object.entries(spacingTokens)) {
+      const prop = "--layout-" + name + "-gap";
+      const expected = "var(--space-" + sizes[index] + ")";
+      let found = false;
+      styles.get(file)?.walkDecls(prop, decl => {
+        if (decl.parent.selector !== selector) return;
+        found = true;
+        if (decl.value !== expected) fail("layout-gap", file + " → " + prop + " 应使用 " + expected);
+      });
+      if (!found) fail("layout-gap", file + " → 缺少 " + selector + " 的 " + prop);
+    }
   }
+  const components = styles.get("src/shared/styles/ui-components.css");
   for (const selector of [".ui-page-header", ".ui-stat-row"]) {
-    let found = false;
-    css.walkRules(rule => {
-      if (!rule.selectors.includes(selector)) return;
-      found = true;
-      for (const decl of rule.nodes) {
-        if (decl.prop === "margin-block-end" && /^(var\(--space-\d|[\d.]+px)/.test(decl.value)) {
-          fail("stack-gap", `ui-components.css → ${selector} 带 margin-block-end，会与 .ui-stack 的 gap 叠加成双倍间距`);
-        }
+    if (!components?.nodes.some(node => node.type === "rule" && node.selectors.includes(selector))) {
+      fail("stack-gap", "ui-components.css 缺少 " + selector + " 的基础样式");
+    }
+  }
+  for (const [file, css] of styles) {
+    const mobile = file.startsWith("H5/");
+    css.walkDecls(decl => {
+      const { prop, value } = decl;
+      const location = file + ":" + decl.source.start.line;
+      if (mobile && /^(?:(?:row-|column-)?gap|(?:margin|padding)(?:-.*)?)$/.test(prop)
+        && /(?:^|[^\w.-])12px\b|var\(\s*--space-3\s*[,)]/.test(value)) {
+        fail("h5-spacing", location + " → 手机 12px 间距应改用 var(--space-2)");
+      }
+      if (!/^margin(?:-block(?:-start|-end)?|-top|-bottom)?$/.test(prop)) return;
+      const selectors = decl.parent.selectors ?? [];
+      if (!selectors.some(s => /^\.(?:ui-stat-row|ui-page-header|ui-amount-count-summary)$/.test(s)
+        || /\.ui-stack\s*>\s*\.(?:ui-stat-row|ui-page-header|ui-amount-count-summary|ant-card)$/.test(s))) return;
+      const parts = value.trim().split(/\s+/);
+      const vertical = prop === "margin" ? [parts[0], parts[2] ?? parts[0]] : parts;
+      if (vertical.some(part => !/^(?:0(?:px)?|auto|unset|initial)$/.test(part))) {
+        fail("stack-gap", location + " → 纵向留白由 .ui-stack 的 gap 提供，移除重复外边距");
       }
     });
-    if (!found) fail("stack-gap", `ui-components.css 未找到 ${selector} 声明块，规则 8 覆盖不完整`);
   }
 }
 
@@ -63,7 +94,7 @@ export function checkStyles(input, fail) {
     css.walkDecls(/^--/, decl => variables.add(decl.prop));
     css.walkAtRules("keyframes", rule => keyframes.add(rule.params.trim()));
   }
-  checkStack(styles.get("src/shared/styles/ui-components.css"), fail);
+  checkSpacing(styles, fail);
   checkH5Css(styles, fail);
   const viewport = sources.get("H5/shared/hooks/useH5ModalViewport.ts");
   let legacyAlias = false;

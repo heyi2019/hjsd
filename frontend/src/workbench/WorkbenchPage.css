@@ -2,7 +2,7 @@
   font: var(--font-body-s);
   --panel-line: color-mix(in srgb, var(--color-border) 60%, transparent);
   --panel-shadow: 0 3px 14px #16396109;
-  gap: 18px;
+  gap: var(--layout-section-gap);
   min-width: 0;
   container-type: inline-size;
 }
@@ -74,12 +74,11 @@
   .workbench-dock button:is(:hover, :focus-visible) .dock-icon { transform: translateY(-3px); }
   .workbench-dock button:active .dock-icon { transform: scale(.94); }
 }
-.workbench-page:not(.h5-workbench) .workbench-summary { gap: 18px; grid-template-columns: minmax(0, 1fr); }
+.workbench-page:not(.h5-workbench) .workbench-summary { gap: var(--layout-section-gap); grid-template-columns: minmax(0, 1fr); }
 .workbench-page:not(.h5-workbench) .ant-card .ant-card-head { border: none; }
 .workbench-page:not(.h5-workbench) .ui-stat-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20%), 1fr));
-  gap: 12px;
 }
 .workbench-page:not(.h5-workbench) .ui-stat-row .ui-stat {
   min-width: 0;
@@ -120,7 +119,7 @@
   border-radius: 0;
 }
 .workbench-page:not(.h5-workbench) .workbench-secondary.ui-stat-row .ui-stat + .ui-stat { border-left: 1px solid var(--panel-line); }
-.workbench-inbox { display: grid; gap: 18px; grid-template-columns: minmax(0,1fr); }
+.workbench-inbox { display: grid; gap: var(--layout-section-gap); grid-template-columns: minmax(0,1fr); }
 .workbench-inbox:has(.workbench-tasks) { grid-template-columns: minmax(0,1.65fr) minmax(0,1fr); }
 .workbench-inbox .notifications--expanded { min-width: 0; }
 .workbench-inbox .ant-tabs-tab .ant-tabs-tab-btn { font: 500 var(--fs-subheadline)/1.5 var(--font-sans); }
@@ -165,7 +164,7 @@
     & .workbench-dock { padding: 12px 4px; row-gap: 10px; }
     & .workbench-dock button { flex-basis: 20%; gap: 5px; }
     & .dock-icon { width: 40px; height: 40px; border-radius: 12px; }
-    & .ui-stat-row { gap: 8px; grid-auto-rows: auto; }
+    & .ui-stat-row { grid-auto-rows: auto; }
     & .ui-stat-row .ui-stat { min-height: 84px; padding: 12px; }
   }
   .workbench-inbox:has(.workbench-tasks) { grid-template-columns: minmax(0,1fr); }

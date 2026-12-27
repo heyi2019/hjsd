@@ -1,10 +1,10 @@
 .h5-settings .business-period-settings__content {
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 .h5-settings .business-period-settings__preview {
   margin-top: 0;
-  padding: var(--space-3) 0 0;
+  padding: var(--space-2) 0 0;
   border: 0;
   border-top: var(--border-w) solid var(--h5-line);
   border-radius: 0;

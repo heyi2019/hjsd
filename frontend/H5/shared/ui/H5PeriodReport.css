@@ -1,6 +1,6 @@
 .h5-period-empty {
   margin: 0;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--h5-accent-soft);
   color: var(--color-text-secondary);

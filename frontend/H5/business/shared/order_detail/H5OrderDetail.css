@@ -8,7 +8,7 @@
   min-width: 0;
   overflow: visible;
   scrollbar-gutter: auto;
-  padding: var(--space-3);
+  padding: var(--space-2);
 }
 .h5-order-detail :is(.order-detail--read, .order-detail--editing) {
   margin: 0;
@@ -16,14 +16,14 @@
   border: 0;
   background: transparent;
   box-shadow: none;
-  gap: var(--space-3);
+  gap: var(--space-2);
   & :is(.order-detail__section, details, .h5-order-sections) {
     min-width: 0;
     grid-template-columns: minmax(0, 1fr);
   }
   & .order-detail__section--profile {
     gap: 0;
-    padding: var(--space-2) var(--space-3) var(--space-1);
+    padding: var(--space-2) var(--space-2) var(--space-1);
   }
   & .h5-order-profile-header {
     display: flex;
@@ -84,7 +84,7 @@
     }
   }
   & .h5-order-sections {
-    padding: 0 var(--space-3);
+    padding: 0 var(--space-2);
     & :is(.order-detail__section, .business-registration-form) + .order-detail__section { border-top: var(--h5-detail-divider); }
     & details[open] { padding-bottom: var(--space-2); }
     & .order-detail__delivery-empty {
@@ -99,7 +99,7 @@
       border-inline-start: var(--h5-detail-divider);
     }
     & .cashflow-details { margin-block-start: var(--space-1); }
-    & .ui-amount-count-summary__separate { row-gap: 0; margin-bottom: var(--space-3); }
+    & .ui-amount-count-summary__separate { row-gap: 0; margin-bottom: var(--space-2); }
     & .ui-amount-count-summary__metric {
       display: flex;
       flex-wrap: wrap;
@@ -240,8 +240,8 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
-  margin-block-end: var(--space-3);
-  padding: var(--space-3);
+  margin-block-end: var(--space-2);
+  padding: var(--space-2);
   border-radius: var(--radius-14);
   background: var(--color-antd-bg-container);
 
@@ -322,7 +322,7 @@
   --ledger-shadow: 0 4px 12px color-mix(in srgb, var(--color-primary) 13%, transparent);
   --ledger-line: color-mix(in srgb, var(--h5-brand-ink) 13%, transparent);
   --ledger-label: color-mix(in srgb, var(--color-text-secondary) 80%, var(--h5-brand-ink));
-  gap: var(--space-3);
+  gap: var(--space-2);
 
   & .h5-detail-group {
     border-radius: var(--radius-lg);
@@ -331,7 +331,7 @@
   & > .h5-ledger-summary, & :where(.order-detail--read .order-detail__section--profile) .h5-detail-fields {
     align-items: stretch;
     row-gap: 0;
-    column-gap: var(--space-3);
+    column-gap: var(--space-2);
     overflow: hidden;
     & > div {
       position: relative;
@@ -398,13 +398,13 @@
       padding: 0;
       box-shadow: none;
       & > .order-detail__section {
-        padding-inline: var(--space-3);
+        padding-inline: var(--space-2);
         background: var(--color-antd-bg-container);
         border: var(--h5-detail-divider);
         border-radius: var(--radius-lg);
         box-shadow: var(--ledger-shadow);
       }
-      & > .order-detail__section + .order-detail__section { margin-block-start: var(--space-3); }
+      & > .order-detail__section + .order-detail__section { margin-block-start: var(--space-2); }
       & .order-detail__section--delivery .h5-order-section-icon { color: #cf6500; }
       & .order-detail__section--operation .h5-order-section-icon { color: #078538; }
     }

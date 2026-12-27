@@ -72,7 +72,7 @@
 
     /* 同宽分区共用列宽，末行留空。只有备注输入可跨满普通字段网格。 */
     grid-template-columns: repeat(min(var(--pc-column-limit, 4), var(--available-columns)), minmax(0, 1fr));
-    column-gap: var(--space-3);
+    column-gap: var(--layout-field-gap);
     /* 四列时为密码框和金额后缀保留可用宽度。 */
     @container (width >= 1040px) { column-gap: var(--space-2); }
     & > .ant-form-item:has(input:not([type=checkbox], [type=radio], [type=file], [type=hidden]), textarea) { grid-column: auto; }
@@ -113,8 +113,7 @@
     & > .ant-modal-header { border-radius: var(--radius-md) var(--radius-md) 0 0; }
     & > .ant-modal-body { padding: var(--space-5) var(--space-px20); }
   }
-  & .business-registration-form { row-gap: var(--space-5); }
-  & .business-registration-section__fields { row-gap: var(--space-4); }
+  & .business-registration-form:has(> :is(.business-registration-section, .business-registration-group)) { row-gap: var(--layout-section-gap); }
   & .business-registration-section__title { font: var(--font-card-title); }
 }
 
@@ -178,13 +177,12 @@
     padding: var(--space-4) var(--space-5);
     scrollbar-width: thin;
   }
-  & .business-registration-form { row-gap: var(--space-3); }
   & :is(.business-registration-section, .business-registration-form > .business-registration-group) {
     border: 1px solid var(--dialog-edge);
     border-radius: var(--radius-md);
     background: var(--dialog-panel);
     padding: var(--space-px14) var(--space-px18) var(--space-4);
-    row-gap: var(--space-3);
+    row-gap: var(--layout-field-gap);
   }
   & .business-registration-section__header {
     border-bottom: 1px solid var(--dialog-edge);
@@ -195,7 +193,7 @@
     font: var(--font-card-title);
   }
   & :is(.business-registration-section__fields, .business-registration-group__fields) {
-    row-gap: var(--space-3);
+    row-gap: var(--layout-field-gap);
   }
   & .ant-form-item-label > label { color: var(--color-text-secondary); }
   & .money-input .ant-input { font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -213,7 +211,7 @@
   & .business-action-modal__content:has(> .registration-summary) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
+    gap: var(--layout-section-gap);
     & > .ui-form-spaced { margin-block-start: 0; }
   }
   & .business-registration-section__title:not(:has(> .anticon, > svg, > .ui-help-label > .anticon))::before {

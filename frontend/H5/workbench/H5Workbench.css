@@ -33,14 +33,14 @@
 
 .h5-workbench.workbench-page,
 .h5-workbench .workbench-summary {
-  gap: var(--space-2-half);
+  gap: var(--layout-section-gap);
 }
 
 .h5-workbench.workbench-page .ui-page-header {
   flex-wrap: nowrap;
   align-items: flex-end;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-1);
+  padding: var(--space-2) var(--space-1);
 }
 
 .h5-workbench.workbench-page .ui-page-header__title {
@@ -94,7 +94,7 @@
   min-width: 0;
   min-height: 44px;
   border-color: var(--glass-border);
-  padding: var(--space-1-half) var(--space-px20) var(--space-1-half) var(--space-3);
+  padding: var(--space-1-half) var(--space-px20) var(--space-1-half) var(--space-2);
   border-radius: var(--radius-md);
   background: linear-gradient(115deg, var(--color-antd-bg-container) 42%, var(--h5-accent-soft));
   box-shadow: var(--card-top-hi), 0 3px 8px color-mix(in srgb, var(--color-primary) 12%, transparent);
@@ -235,11 +235,11 @@
 /* 快捷入口分组对齐到同一列，不随可选项多少左右跳动。 */
 :root[data-h5-period] .ant-drawer-body:has(.workbench-layout-line) {
   & h5.ant-typography {
-    margin: var(--space-3) 0 var(--space-1);
+    margin: var(--space-2) 0 var(--space-1);
     font: var(--font-card-title);
   }
   & .workbench-layout-line + h5.ant-typography {
-    padding-top: var(--space-3);
+    padding-top: var(--space-2);
     border-top: var(--border-w) solid var(--h5-line);
   }
   & .workbench-layout-line:has(> .ant-typography) {

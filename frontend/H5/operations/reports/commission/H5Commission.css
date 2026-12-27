@@ -51,7 +51,7 @@
   margin: var(--space-2) 0 0;
   & li {
     position: relative;
-    padding: var(--space-3) 0 var(--space-3) calc(var(--sz-24) + var(--space-2));
+    padding: var(--space-2) 0 var(--space-2) calc(var(--sz-24) + var(--space-2));
     list-style: none;
     &:not(:last-child) { border-bottom: var(--border-w) solid var(--h5-line); }
     & > .analysis-rank { position: absolute; left: 0; top: var(--space-3); }

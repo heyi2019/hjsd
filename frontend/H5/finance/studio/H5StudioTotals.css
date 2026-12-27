@@ -6,7 +6,7 @@
       border-bottom: var(--report-line);
       & > .ui-stat {
         min-height: var(--space-px36);
-        padding: var(--space-2) var(--space-3);
+        padding: var(--space-2);
         border: 0;
         box-shadow: none;
         gap: var(--space-half);

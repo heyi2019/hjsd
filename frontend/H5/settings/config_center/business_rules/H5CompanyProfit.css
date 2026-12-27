@@ -1,5 +1,5 @@
-.h5-settings .company-profit-settings__start-date { margin-bottom: var(--space-3); }
-.h5-settings .company-profit-settings__fields { gap: var(--space-3); }
+.h5-settings .company-profit-settings__start-date { margin-bottom: var(--space-2); }
+.h5-settings .company-profit-settings__fields { gap: var(--space-2); }
 .h5-settings .company-profit-settings__start-date .ant-form-inline {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

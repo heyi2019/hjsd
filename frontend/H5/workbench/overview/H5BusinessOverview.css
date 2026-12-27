@@ -11,7 +11,7 @@
 /* 仅这张卡覆盖 antd-adapter 的固定内边距，与消息卡对齐。 */
 .h5-workbench .workbench-overview .ant-card-head {
   min-height: 44px !important;
-  padding-inline: var(--space-3) !important;
+  padding-inline: var(--space-2) !important;
   border-color: var(--h5-line);
 }
 
@@ -27,7 +27,7 @@
 }
 
 .h5-workbench .workbench-overview .ant-card-body {
-  padding: var(--space-3) var(--space-3) var(--space-1) !important;
+  padding: var(--space-2) var(--space-2) var(--space-1) !important;
 }
 
 .h5-workbench .workbench-overview .ui-h5-list-query {
@@ -39,7 +39,6 @@
 }
 
 .h5-workbench .workbench-overview .ui-filter-bar { margin-block-end: var(--space-2); }
-.h5-workbench .workbench-overview .ui-stack { gap: var(--space-1); }
 .h5-workbench .workbench-overview .ui-toolbar-period {
   width: 100%;
   --period-date-width: 206px;

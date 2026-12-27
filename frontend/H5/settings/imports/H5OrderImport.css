@@ -47,7 +47,7 @@
   }
 }
 .h5-settings .order-import-panel {
-  & .import-setup, & .import-setup .ui-stack { gap: var(--space-2); }
+  & .import-setup { gap: var(--space-2); }
   & .order-import-actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -1,6 +1,6 @@
 /* 只有配置后的首行仍是编号组合时，才给编号多分配空间。其余字段维持等宽双列。 */
 .h5-detail-fields.h5-ledger-summary {
-  --ledger-inset: var(--space-3);
+  --ledger-inset: var(--space-2);
   --ledger-split: calc(50% + var(--space-1-half));
   padding-inline: var(--ledger-inset);
   align-items: center;
@@ -63,7 +63,7 @@
   & .ui-money { font-weight: 600; }
   @media (max-width: 360px) {
     --ledger-inset: var(--space-2);
-    --ledger-split: calc(50% + var(--space-3));
+    --ledger-split: calc(50% + var(--ledger-inset));
     & dt { font: var(--font-caption-2); }
     & .ui-copyable-value { gap: 0; }
   }

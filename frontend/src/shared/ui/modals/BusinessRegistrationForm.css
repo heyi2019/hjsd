@@ -151,7 +151,7 @@
 /* 押金说明和操作按钮跨满表单，其余字段沿用公共横向标签布局。 */
 .deposit-modal .business-registration-form {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-4) var(--space-5);
+  gap: var(--layout-field-gap);
 }
 .deposit-modal .business-registration-form > .deposit-modal__note,
 .deposit-modal .business-registration-form > .ant-btn[type="submit"] {
@@ -165,7 +165,7 @@
 /* 建单表格的 1/2/3/4 列字段容器标准。 */
 :is(.business-form-layout-1x5, .business-form-layout-2x5, .business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .business-registration-form {
   display: grid;
-  gap: var(--space-4) var(--space-5);
+  gap: var(--layout-field-gap);
 }
 :is(.business-form-layout-1x5, .business-form-layout-2x5, .business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .business-registration-form .ant-form-item .ant-form-item-row {
   display: grid;
@@ -284,7 +284,7 @@
 }
 .business-registration-section {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--layout-section-gap);
   padding: var(--space-5);
   border-radius: var(--radius-md);
 }
@@ -303,7 +303,7 @@
 }
 .business-registration-group {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--layout-field-gap);
   padding: var(--space-4);
   border-radius: var(--radius-sm);
 }
@@ -329,7 +329,7 @@
 }
 .business-registration-section__fields {
   display: grid;
-  gap: var(--space-4) var(--space-5);
+  gap: var(--layout-field-gap);
   min-width: 0;
 }
 .business-registration-section__fields > .ant-form-item,
@@ -349,7 +349,7 @@
 }
 .business-registration-group__fields {
   display: grid;
-  gap: var(--space-3) var(--space-4);
+  gap: var(--layout-field-gap);
   min-width: 0;
 }
 

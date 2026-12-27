@@ -201,7 +201,7 @@
 .h5-finance .daily-funds-trend-card .ant-card-body > .daily-funds-trend {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1-half);
-  padding: 0 var(--space-3) var(--space-2);
+  padding: 0 var(--space-2) var(--space-2);
   border-radius: var(--space-2-half);
   background: var(--color-antd-bg-container);
   box-shadow: var(--h5-panel-shadow);

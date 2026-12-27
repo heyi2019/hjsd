@@ -246,12 +246,17 @@ it("公共组件、共享接口和样式规则同时命中时分别报告提示�
     appendFileSync(path.join(frontend, "src/main.tsx"), '\nimport "./responsive-overrides.css";');
     appendFileSync(path.join(frontend, "src/shared/styles/ui-components.css"),
       "\n.ui-page-header { margin-block-end: 16px; color: violet; }");
+    appendFileSync(path.join(frontend, "H5/shared/ui/H5Panels.css"),
+      "\n:root[data-h5-period] { --layout-field-gap: var(--space-3); } .probe { gap: 12px; font-size: 12px; }");
     const result = run();
     expect(result.status).toBe(1);
     const [warnings, errors] = result.stderr.split("UI 构建守卫未通过");
     for (const rule of ["no-antd-statistic", "no-raw-table", "no-antd-tag", "no-raw-button", "no-raw-select",
-      "normalize-error", "form-scope", "no-inline-style", "stack-gap", "style-alias", "responsive-fallback"]) {
+      "normalize-error", "form-scope", "no-inline-style", "style-alias", "responsive-fallback"]) {
       expect(warnings).toContain("[" + rule + "]");
+    }
+    for (const rule of ["stack-gap", "h5-spacing", "layout-gap"]) {
+      expect(errors).toContain("[" + rule + "]");
     }
     for (const rule of ["shared-date", "shared-registration", "shared-pool"]) {
       expect(errors).toContain("[" + rule + "] src/GuardProbe.tsx");

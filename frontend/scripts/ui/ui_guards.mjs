@@ -9,7 +9,7 @@ import { checkStyles } from "./style_guard.mjs";
 // 只有这里登记的规则可降为提示。新增或拼写未知的规则默认阻断。
 const advisoryRules = new Set([
   "no-antd-statistic", "no-antd-tag", "no-raw-button", "no-raw-table", "no-raw-select",
-  "normalize-error", "stack-gap", "no-inline-style", "style-alias", "responsive-fallback", "form-scope",
+  "normalize-error", "no-inline-style", "style-alias", "responsive-fallback", "form-scope",
 ]);
 
 function main() {

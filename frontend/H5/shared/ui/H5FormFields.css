@@ -2,7 +2,7 @@
 .h5-action-card:is(.customer-form-modal, .h5-installment-action) .business-registration-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin: 0;
 }
 

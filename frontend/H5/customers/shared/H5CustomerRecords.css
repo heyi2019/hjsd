@@ -49,7 +49,7 @@
 
 .h5-customers .h5-customer-detail .ui-datatable--records {
   & .ant-table-tbody > tr > td.ant-table-cell {
-    padding: var(--space-2) var(--space-3) !important;
+    padding: var(--space-2) !important;
   }
   & .h5-record__summary > div > dd {
     min-width: 0;

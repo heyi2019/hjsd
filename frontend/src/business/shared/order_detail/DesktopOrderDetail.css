@@ -51,8 +51,8 @@
 .desktop-order-detail__proof { margin-inline-start: auto; }
 
 .desktop-ledger .ui-table-expanded-content .order-detail.order-detail--desktop-expanded.ui-desktop-detail-sections {
-  --detail-group-gap: 10px;
-  --detail-section-gap: 12px;
+  --detail-group-gap: var(--layout-section-gap);
+  --detail-section-gap: var(--layout-field-gap);
   --panel-line: var(--desk-line, var(--color-border));
   --panel-bg: var(--color-antd-bg-container);
   padding: 0 12px;
@@ -119,7 +119,7 @@
   }
   .ui-desktop-detail-fields__grid {
     --detail-field-columns: 1;
-    gap: 10px 16px;
+    gap: var(--layout-field-gap);
   }
   .ui-desktop-detail-fields__item {
     grid-template-columns: 88px minmax(0, 1fr);
@@ -142,7 +142,7 @@
     background: var(--soft);
     border-radius: 8px;
   }
-  .order-detail__party-editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 10px 16px; }
+  .order-detail__party-editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: var(--layout-field-gap); }
   .order-detail__party-editor > .ant-space-item:empty { display: none; }
   .order-detail__party-row { gap: 9px; }
   .order-detail__party-label { flex-basis: 88px; white-space: nowrap; }
@@ -181,8 +181,7 @@
 }
 
 .desktop-ledger .ui-table-expanded-content .order-detail.order-detail--desktop-expanded {
-  .order-detail--editing { --detail-group-gap: 10px; }
-  .order-detail__editable, .order-detail__editable > .business-registration-form { gap: 10px; }
+  .order-detail__editable, .order-detail__editable > .business-registration-form { gap: var(--layout-section-gap); }
   .order-detail__delivery-responsible.ant-select { min-width: 0; }
   .order-detail__section--delivery .order-detail__meta-group + .ui-desktop-detail-fields { margin-top: 10px; }
   .desktop-order-detail__category, .desktop-order-detail__editing {

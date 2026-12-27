@@ -72,7 +72,7 @@
     background: var(--refund-fill);
   }
 
-  & .business-action-modal__content { display: grid; gap: var(--space-px14); }
+  & .business-action-modal__content { display: grid; gap: var(--layout-section-gap); }
   & .business-registration-section {
     border: 1px solid var(--refund-border);
     border-radius: var(--radius-md);

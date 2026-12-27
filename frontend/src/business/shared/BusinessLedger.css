@@ -21,7 +21,7 @@
   container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  gap: var(--layout-section-gap);
   --ledger-amber: #ad5200;
   --ledger-red: #cd351e;
 }
@@ -31,7 +31,6 @@
 }
 .desktop-ledger .ledger-metrics {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
 }
 .desktop-ledger .ledger-metrics .ui-stat {
   display: grid;

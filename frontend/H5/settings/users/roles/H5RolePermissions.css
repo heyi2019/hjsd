@@ -3,7 +3,7 @@
   & > .ant-form-item { width: 100%; }
 }
 .h5-settings .roles-permission-group {
-  padding: var(--space-3) 0 0;
+  padding: var(--space-2) 0 0;
   border: 0;
   border-top: var(--border-w) solid var(--h5-line);
   border-radius: 0;

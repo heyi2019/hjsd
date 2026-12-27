@@ -6,7 +6,7 @@
   background: transparent;
   & :is(.ant-table-container, .ant-table-content, .ant-table) { overflow: visible; background: transparent !important; }
   & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
-    padding: 0 0 var(--space-3) !important;
+    padding: 0 0 var(--space-2) !important;
     border: 0;
     background: transparent !important;
   }
@@ -51,7 +51,7 @@
     }
     & > :is([data-field-key="cost"], [data-field-key="average"], [data-field-key="rate"], [data-field-key="overdue"]) {
       grid-column: 2 / -1;
-      padding-inline-start: var(--space-3);
+      padding-inline-start: var(--space-2);
       justify-content: end;
       text-align: end;
     }
@@ -85,7 +85,7 @@
     }
     & > :is([data-field-key="days"], [data-field-key="overdue"]) {
       grid-column: 2 / -1;
-      padding-inline: var(--space-3) 0;
+      padding-inline: var(--space-2) 0;
       justify-content: end;
       text-align: end;
       & dd { font-size: var(--fs-14); }

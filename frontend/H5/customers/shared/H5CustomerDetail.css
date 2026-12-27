@@ -42,7 +42,7 @@
 
 /* 客户与合作方是两列资料，需求保留单列。表格表面和分组标题由 H5DetailGroup 统一。 */
 :root[data-h5-period] .h5-customer-detail {
-  --detail-inset: clamp(var(--space-3), 4vw, var(--space-4));
+  --detail-inset: clamp(var(--space-2), 4vw, var(--space-4));
   & > .ant-descriptions { margin-block-start: var(--space-2); }
   & > .ant-descriptions .ant-descriptions-view {
     overflow: hidden;
@@ -166,7 +166,7 @@
   & .h5-drilldown-page__header .ant-btn {
     min-height: var(--ui-control-height);
     min-width: var(--sz-52);
-    padding-inline: var(--space-3);
+    padding-inline: var(--space-2);
     border-radius: var(--radius-control);
     font-size: var(--fs-14);
     box-shadow: none;
@@ -191,7 +191,7 @@
     width: 100%;
     min-height: var(--sz-40);
     margin-block-start: var(--space-5);
-    padding-inline: var(--space-3);
+    padding-inline: var(--space-2);
     border: var(--h5-detail-divider);
     border-radius: var(--radius-md);
     background: var(--color-antd-bg-container);

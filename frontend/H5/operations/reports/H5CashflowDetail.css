@@ -2,8 +2,8 @@
 :root[data-h5-period] .ant-modal-wrap.adaptive-business-modal.h5-analysis-detail.h5-analysis-detail--cashflow {
   & .ant-modal-content {
     border-radius: var(--radius-20) var(--radius-20) 0 0;
-    padding: max(var(--space-2), env(safe-area-inset-top)) max(var(--space-3), env(safe-area-inset-right))
-      max(var(--space-3), env(safe-area-inset-bottom)) max(var(--space-3), env(safe-area-inset-left));
+    padding: max(var(--space-2), env(safe-area-inset-top)) max(var(--space-2), env(safe-area-inset-right))
+      max(var(--space-2), env(safe-area-inset-bottom)) max(var(--space-2), env(safe-area-inset-left));
   }
   & .ant-modal-header {
     height: var(--sz-52);
@@ -24,7 +24,7 @@
   & .ant-descriptions-item-container {
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3);
+    gap: var(--space-2);
     min-height: 39px;
     padding-block: var(--space-1);
     &:has(.ui-money) { min-height: 43px; }
@@ -76,7 +76,7 @@
   }
   & .cashflow-record__note .ant-descriptions-item-content { font-size: var(--fs-footnote); font-weight: 450; }
   & .ant-modal-footer {
-    padding: var(--space-3) 0 0;
+    padding: var(--space-2) 0 0;
     margin: 0;
     border: 0;
     background: none;

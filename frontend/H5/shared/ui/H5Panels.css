@@ -1,3 +1,11 @@
+:root[data-h5-period] {
+  --layout-section-gap: var(--space-2);
+  --layout-stat-gap: var(--space-2);
+  --layout-filter-gap: var(--space-2);
+  --layout-field-gap: var(--space-2);
+  --layout-icon-gap: var(--space-1);
+}
+
 /* 业务列表、报表、工具与个人设置的内容表面。保留页签滚动、字段显隐与各域列数。 */
 :root[data-h5-period] {
   & :is(.ant-modal, .ant-drawer) .ant-btn[type="submit"] {
@@ -72,7 +80,7 @@
     align-items: center;
     width: fit-content;
     min-height: var(--ui-control-height);
-    padding-inline: var(--space-3);
+    padding-inline: var(--space-2);
     background: var(--color-antd-bg-container);
     color: var(--color-primary-text);
     border-radius: var(--radius-pill);

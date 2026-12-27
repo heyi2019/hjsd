@@ -48,7 +48,7 @@
   & .business-action-modal__content {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-px14);
+    gap: var(--layout-section-gap);
   }
 
 

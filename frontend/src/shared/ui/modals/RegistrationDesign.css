@@ -14,7 +14,7 @@
     background: color-mix(in srgb, var(--color-primary) 15%, var(--registration-panel));
   }
   & .ant-modal-content > .ant-modal-body { background: var(--registration-fill); padding: var(--space-px14) var(--space-px20); }
-  & .business-action-modal__content { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  & .business-action-modal__content { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--layout-section-gap); }
   & .business-registration-form { margin: 0; }
   & .business-registration-section {
     background: var(--registration-panel);
@@ -22,7 +22,7 @@
     border-radius: var(--radius-md);
     padding: var(--space-4) var(--space-px18);
   }
-  & .business-registration-section__title { display: flex; align-items: center; gap: var(--space-2); }
+  & .business-registration-section__title { display: flex; align-items: center; gap: var(--layout-icon-gap); }
   & .business-registration-section__title::before { content: none; }
   & .business-registration-section__title .anticon { color: var(--color-primary); }
   & .business-registration-section__fields > .business-registration-group {
@@ -31,7 +31,7 @@
     border: 0;
     background: transparent;
   }
-  & .registration-design-fields .business-registration-group__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-px20); }
+  & .registration-design-fields .business-registration-group__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--layout-field-gap); }
   & .registration-design-fields .ant-form-item:has(textarea),
   & .registration-design-fields .business-registration-section { grid-column: 1 / -1; }
   & .registration-design-fields .ant-form-item { margin-bottom: 0; }
@@ -45,7 +45,7 @@
 }
 
 :root .desktop-form-dialog.registration-design {
-  & .business-registration-section__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-px20); }
+  & .business-registration-section__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--layout-field-gap); }
   & .business-registration-section__fields > :is(p, .ant-alert, .ant-space, .ant-typography, .ui-grid-full),
   & .business-registration-section__fields > .ant-form-item:has(textarea) { grid-column: 1 / -1; }
   & .business-registration-section__fields .ant-form-item-row { flex-flow: row nowrap; }
@@ -68,7 +68,7 @@
 }
 
 :root .desktop-form-dialog.registration-design {
-  & .business-registration-group__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-px20); }
+  & .business-registration-group__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--layout-field-gap); }
   & .business-registration-group__fields > .ant-form-item:has(textarea) { grid-column: 1 / -1; }
   &.pc-modal-columns-1 :is(.business-registration-section__fields, .business-registration-group__fields) { grid-template-columns: minmax(0, 1fr); }
   @container (max-width: 520px) {
@@ -95,7 +95,6 @@
   & .ant-modal-content > .ant-modal-footer { padding-inline: var(--space-px22); }
   & .ant-modal-footer .ant-btn { min-width: 76px; }
   & .ant-modal-footer .ant-btn-primary { min-width: 98px; }
-  & .business-registration-group__fields { gap: var(--space-3) var(--space-5); }
   & .business-registration-form .ant-form-item > .ant-form-item-row {
     grid-template-columns: 128px minmax(0, 1fr);
     column-gap: var(--space-2);
@@ -135,7 +134,7 @@
 :root .desktop-form-dialog.studio-delete-modal .studio-delete-details {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-3) var(--space-4);
+  gap: var(--layout-field-gap);
   padding: var(--space-4);
   margin: 0;
   border-radius: var(--radius-control);

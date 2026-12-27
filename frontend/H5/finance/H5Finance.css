@@ -17,7 +17,7 @@
 /* 释放和损失的金额、风险提示直接使用卡片间距，避免段落外边距叠加。 */
 .funds-action-modal.h5-form-cards .business-action-modal__content > .ant-typography {
   margin: 0;
-  padding-inline: var(--space-3);
+  padding-inline: var(--space-2);
   font: var(--font-caption);
 }
 
@@ -29,7 +29,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-1);
-    padding-bottom: var(--space-3);
+    padding-bottom: var(--space-2);
     border-bottom: var(--border-w) solid var(--h5-line);
     font: var(--font-card-title);
     & .ui-money {
@@ -42,8 +42,8 @@
   & .studio-delete-details {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
-    gap: var(--space-2) var(--space-3);
-    margin: var(--space-3) 0;
+    gap: var(--space-2);
+    margin: var(--space-2) 0;
     font: var(--font-body-s);
     & dt { color: var(--color-text-secondary); }
     & dd { margin: 0; text-align: end; overflow-wrap: anywhere; }

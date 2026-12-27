@@ -9,7 +9,7 @@
 .settings-desktop :is(.ai-model-editor, .ai-model-form) { gap: var(--space-3); }
 .settings-desktop .ai-model-fields {
   align-items: center;
-  gap: var(--space-3) var(--space-5);
+  gap: var(--layout-field-gap);
 }
 .settings-desktop .ai-model-field {
   display: grid;

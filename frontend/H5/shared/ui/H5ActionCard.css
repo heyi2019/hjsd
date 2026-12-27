@@ -22,7 +22,7 @@
   display: block;
   box-sizing: border-box;
   min-width: 0;
-  padding: var(--space-3);
+  padding: var(--space-2);
   border: var(--border-w) solid var(--h5-line);
   border-radius: var(--radius-14);
   background: var(--color-antd-bg-container);

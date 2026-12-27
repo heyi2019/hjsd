@@ -1,5 +1,5 @@
 .page-content:not(.page-content--desktop) .ai-acquisition-page {
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 .page-content:not(.page-content--desktop) .ai-acquisition-page > a {
   align-self: start;
@@ -12,7 +12,7 @@
   border-color: var(--h5-line);
   border-radius: var(--radius-lg);
   box-shadow: var(--h5-panel-shadow);
-  padding: var(--space-3);
+  padding: var(--space-2);
 }
 .page-content:not(.page-content--desktop) .ai-acquisition-page .wechat-directory-title {
   gap: var(--space-2);
@@ -107,7 +107,7 @@
 
 /* 发送人和正文是一条消息。仅首屏摘要按行显示，详情仍可展开勾选和查看时间。 */
 :root[data-h5-period] .wechat-chat-dialog {
-  & .ant-modal-content { padding-inline: var(--space-3); }
+  & .ant-modal-content { padding-inline: var(--space-2); }
   & .wechat-chat-dialog__title { padding-inline-end: 0; }
   & .wechat-chat-dialog__fullscreen { display: none; }
   & .wechat-chat-dialog__title > span {
@@ -146,7 +146,7 @@
     }
   }
   & .wechat-analysis-card {
-    padding: var(--space-3) 0;
+    padding: var(--space-2) 0;
     border: 0;
     border-top: var(--border-w) solid var(--h5-line);
     border-radius: 0;

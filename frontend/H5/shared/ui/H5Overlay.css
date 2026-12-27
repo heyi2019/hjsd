@@ -1,6 +1,6 @@
 /* 弹层挂载在 body，按 H5 外壳标记隔离桌面端。 */
 :root[data-h5-period] {
-  --h5-overlay-gap: var(--space-3);
+  --h5-overlay-gap: var(--space-2);
   --h5-overlay-close: 44px;
 
   & :is(.ant-drawer-header, .ant-modal-header) {

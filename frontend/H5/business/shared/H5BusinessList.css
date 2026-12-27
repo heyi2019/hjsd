@@ -8,11 +8,9 @@
     }
     & .ui-stat-row {
       margin: 0;
-      padding-block: var(--space-2) var(--space-4);
-      gap: var(--space-2-half);
+      padding-block: var(--layout-section-gap);
       @media (orientation: landscape) and (max-height: 500px) {
         padding-block: var(--space-1);
-        gap: var(--space-1);
       }
     }
     & .h5-card-list {
@@ -23,7 +21,6 @@
   }
 
   & .ui-h5-list-query {
-    gap: var(--space-3);
     --period-preset-width: clamp(var(--sz-40), 18vw, 72px);
     & .ui-toolbar-presets .ui-period-shortcut {
       font-size: var(--fs-14);
@@ -32,7 +29,6 @@
         box-shadow: var(--h5-panel-shadow);
       }
     }
-    @media (max-width: 350px) { gap: var(--space-1); }
   }
 }
 
@@ -41,7 +37,7 @@
   :root[data-h5-period] .page-content .h5-business .ui-list-card--h5 .ui-stat-row > .ui-stat {
     grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
     column-gap: 0;
-    padding-inline: var(--space-3);
+    padding-inline: var(--space-2);
     border: 0;
     --stat-base-tint: 2%;
     & > svg[data-kind] {
@@ -86,7 +82,7 @@
     & .ui-stat__value { font-size: var(--fs-18); }
   }
   & .h5-card-list > .h5-card-row {
-    --ledger-pad: var(--space-3);
+    --ledger-pad: var(--space-2);
     @media (max-width: 380px) { --ledger-pad: var(--space-2); }
     @media (max-width: 350px) {
       & .h5-card-amount {

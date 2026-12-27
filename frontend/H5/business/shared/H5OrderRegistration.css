@@ -1,12 +1,12 @@
 :root[data-h5-period] .h5-form-cards.h5-create-form {
   & .delivery-info-section .adaptive-form-grid { grid-column: 1 / -1; }
-  & .rebate-core-fields { row-gap: var(--space-3); }
+  & .rebate-core-fields { row-gap: var(--space-2); }
   & .inventory-consignment-records-table { margin-top: 0; }
   & .h5-inventory-summary .inventory-account-summary {
     grid-column: 1 / -1;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 13px var(--space-2-half);
+    gap: var(--layout-field-gap);
     padding-block: 1px 2px;
     margin: 0;
     font-size: var(--fs-footnote);

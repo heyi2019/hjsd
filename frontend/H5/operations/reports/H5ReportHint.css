@@ -6,7 +6,7 @@
   --hint-width: 332px;
   width: calc(var(--hint-width) + 2 * var(--space-3));
   max-width: 100vw;
-  padding-inline: var(--space-3);
+  padding-inline: var(--space-2);
   pointer-events: none;
 
   &:has([data-kind="period"]) { --hint-width: 348px; }
@@ -111,7 +111,7 @@
     & small { display: block; margin: var(--space-half) 0 0; line-height: 1.6; }
   }
   @media (max-width: 370px) {
-    padding-inline: var(--space-3);
+    padding-inline: var(--space-2);
     --hint-gap: var(--space-px5);
     & dt { font-size: var(--fs-caption-1); }
     & dd { font-size: var(--fs-footnote); }

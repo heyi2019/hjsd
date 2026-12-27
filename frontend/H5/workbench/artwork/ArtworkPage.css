@@ -1,10 +1,9 @@
 :root[data-h5-period] .art-page {
   padding: 0;
-  gap: var(--space-3);
+  gap: var(--space-2);
   & .ant-card-head-title { font: var(--h5-title-font); }
-  & .ant-card-body { padding: var(--space-3) !important; }
-  & .ant-card .ui-stack { gap: var(--space-3); }
-  & .ant-card-body > p + .ui-stack:has(.art-training-pair) { margin-top: var(--space-3); }
+  & .ant-card-body { padding: var(--space-2) !important; }
+  & .ant-card-body > p + .ui-stack:has(.art-training-pair) { margin-top: var(--space-2); }
   & .art-training-row {
     position: relative;
     padding-block: 0;
@@ -57,6 +56,6 @@
 
 @media (max-width: 640px) {
   .art-gallery, .art-picks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-  .art-page .art-compose { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .art-page .art-compose { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
   .art-training-pair { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 }

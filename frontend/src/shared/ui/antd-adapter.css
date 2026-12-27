@@ -449,7 +449,7 @@
 
 :where(.ant-form) {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--layout-field-gap);
 }
 
 :where(.ant-form-item) {

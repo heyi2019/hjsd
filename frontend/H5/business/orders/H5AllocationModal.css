@@ -1,7 +1,7 @@
 .h5-action-card.allocation-modal .ant-alert:has(.allocation-profit-summary) {
   grid-column: 1 / -1;
   margin-block: 0;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2);
   border: 0;
   & .ant-alert-icon {
     margin: var(--space-2) var(--space-2) 0 0;
@@ -23,10 +23,10 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-column: 1 / -1;
-  gap: var(--space-3);
+  gap: var(--space-2);
   & + .orders-allocation-row {
     border-top: var(--border-w) solid var(--h5-line);
-    padding-block-start: var(--space-3);
+    padding-block-start: var(--space-2);
   }
 }
 

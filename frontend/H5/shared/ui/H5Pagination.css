@@ -1,10 +1,11 @@
 /* 按分页器自身可用宽度收起非当前页，兼容窄抽屉和横屏分栏。 */
+:root[data-h5-period] .ui-stack > .ant-pagination { margin-block: 0 !important; }
 :root[data-h5-period] .ant-pagination {
   container: h5-pagination / inline-size;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  margin-block: var(--space-3) var(--space-1) !important;
+  margin-block: var(--space-2) var(--space-1) !important;
   gap: var(--space-1);
   justify-content: flex-end;
   font: var(--font-caption);

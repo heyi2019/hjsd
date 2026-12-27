@@ -11,7 +11,7 @@
       --field-font-size: var(--fs-callout);
     }
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
+    gap: var(--space-2);
     & :is(.h5-order-disclosure > .h5-detail-trigger, .ant-descriptions-item-label, .ant-descriptions-item-content, .order-detail__party-label,
       .order-detail__party .ant-typography, .order-detail__image-upload, .order-detail__meta-group-title,
       .ant-select-selection-item, .ant-select-selection-placeholder, .ant-input-suffix,

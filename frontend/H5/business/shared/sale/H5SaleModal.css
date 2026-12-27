@@ -20,7 +20,7 @@
       font-weight: 600;
     }
     & .adaptive-form-grid { grid-column: 1 / -1; }
-    & .inventory-sale-installment-fields--grid { row-gap: var(--space-3); }
+    & .inventory-sale-installment-fields--grid { row-gap: var(--space-2); }
     & input[inputmode]:not(:placeholder-shown) { text-align: end; }
   }
 

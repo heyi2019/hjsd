@@ -1,6 +1,6 @@
 /* 人员业绩和分润沿用分析弹窗外壳，只在弹窗内调整趋势、汇总与订单字段。 */
 :root[data-h5-period] .ant-modal-wrap.adaptive-business-modal.h5-analysis-detail.h5-performance-detail {
-  --detail-gutter: var(--space-3);
+  --detail-gutter: var(--space-2);
   /* 数字按 17px 基准精确缩放，避免小数 rem 使同排数值的字形错位。 */
   --performance-value: calc(var(--fs-headline) * 13 / 17);
   --performance-number: calc(var(--fs-headline) * 14 / 17);
@@ -15,7 +15,7 @@
   & .ui-datatable--records { margin: 0; }
   & .daily-trend, & .h5-commission-summary {
     margin: 0 0 var(--space-2);
-    padding: var(--space-3) var(--detail-inset) var(--space-2-half);
+    padding: var(--space-2) var(--detail-inset) var(--space-2-half);
     border: 0;
     border-radius: var(--radius-md);
     background: var(--detail-panel);

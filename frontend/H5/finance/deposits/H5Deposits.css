@@ -114,7 +114,7 @@
     & .h5-deposit-art { display: none; }
     & .ui-stat-row {
       grid-template-columns: minmax(0, 1fr);
-      & > .ui-stat { padding-inline: var(--space-3); }
+      & > .ui-stat { padding-inline: var(--space-2); }
       & > .ui-stat:not(:first-child) {
         flex-flow: row wrap;
         align-items: center;
@@ -154,7 +154,7 @@
     }
   }
   & > .ui-datatable:has(.h5-record__toggle) {
-    --arrow-inset: min(var(--space-3), var(--report-pad));
+    --arrow-inset: min(var(--space-2), var(--report-pad));
     max-width: none;
     margin-inline-end: calc(-1 * var(--arrow-inset));
     & .ant-pagination { margin-inline-end: var(--arrow-inset); }
@@ -228,7 +228,7 @@
   }
   & .h5-record > .h5-detail-panel.h5-record__fields {
     margin: 0 var(--arrow-inset, 0px) var(--space-2-half) 0;
-    padding: var(--space-2-half) var(--space-3);
+    padding: var(--space-2-half) var(--space-2);
     background: var(--h5-record-detail-fill, color-mix(in srgb, var(--color-primary) 4%, var(--color-antd-bg-container)));
     border-radius: var(--radius-preview);
     row-gap: 7px;

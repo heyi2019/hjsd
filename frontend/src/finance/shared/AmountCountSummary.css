@@ -5,7 +5,7 @@
 .ui-amount-count-summary__cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--col-w-220)), 1fr));
-  gap: var(--space-px14);
+  gap: var(--layout-stat-gap);
 }
 
 .ui-amount-count-summary__cards:has(> :nth-child(3):last-child) {

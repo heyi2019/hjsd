@@ -1,5 +1,5 @@
 :root[data-h5-period] .h5-reports .investment-report-stack {
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 :root[data-h5-period] .h5-reports .investment-report > .ant-card-head {
@@ -101,7 +101,7 @@
   & [data-field-key="trade_date"] { grid-area: 2 / 2; justify-self: end; }
 }
 .h5-reports .business-pnl-records .h5-record > .h5-record__summary:first-child {
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-2);
   & > div > dt { max-width: 100%; }
   & > :is([data-field-key="order_type"], [data-field-key="order_count"], [data-field-key="cost"]) {
     justify-self: stretch;
@@ -145,10 +145,6 @@
   text-align: inherit;
   font-variant-numeric: tabular-nums;
   & .ui-money { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-}
-
-:root[data-h5-period] .page-content .h5-reports .ant-card.ui-list-card--h5 > .ant-card-body:has(> .analysis-records--ranking) {
-  row-gap: var(--space-4);
 }
 
 .h5-reports .h5-order-profit-keyword { overflow-wrap: anywhere; min-width: 0; }

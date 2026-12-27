@@ -15,19 +15,19 @@
 }
 
 .h5-form-cards [data-collapsed] > .compact-form-actions {
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
 }
 
 /* 表单外的摘要与历史明细保持独立，避免多套表单嵌套。 */
 :root[data-h5-period] .ant-modal-wrap.h5-form-cards.h5-action-card.h5-create-form {
   & .ant-modal-body {
-    padding-block: var(--space-2-half) var(--space-3);
+    padding-block: var(--space-2-half) var(--space-2);
     background: var(--h5-form-canvas);
   }
   & .business-action-modal__content {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2-half);
+    gap: var(--layout-section-gap);
     padding: 0;
     border: 0;
     border-radius: 0;
@@ -37,19 +37,19 @@
   & .business-action-modal__content > :is(.business-registration-form, .business-registration-section) { margin: 0; }
   & .business-registration-form {
     grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--space-2-half);
+    row-gap: var(--layout-section-gap);
   }
   & .business-action-modal__content > .business-registration-section,
   & .business-registration-form > :is(.business-registration-section, .custom-field-section) {
     min-width: 0;
     border: 0;
-    row-gap: var(--space-3);
-    padding: 0 calc(var(--space-3) + var(--border-w)) var(--space-px14);
+    row-gap: var(--space-2);
+    padding: 0 calc(var(--space-2) + var(--border-w)) var(--space-px14);
     border-radius: var(--radius-14);
     background: var(--color-antd-bg-container);
     box-shadow: var(--h5-form-shadow);
     @container (max-width: 260px) { padding-inline: var(--space-1); }
-    &:is(.custom-field-section) { padding-top: var(--space-3); }
+    &:is(.custom-field-section) { padding-top: var(--space-2); }
     &[data-collapsed] {
       padding-bottom: 0;
       & .business-registration-section__header { border: 0; }
@@ -67,7 +67,7 @@
     --accent-grad: var(--h5-create-submit);
   }
   & :is(.business-registration-section, .custom-field-section)[data-collapsed]:has(> .h5-form-submit) {
-    padding-bottom: var(--space-3);
+    padding-bottom: var(--space-2);
     row-gap: 0;
   }
   & .business-registration-section__header {
@@ -78,7 +78,7 @@
     min-height: 46px;
     padding: 0;
     border-color: var(--h5-form-divider);
-    & .business-registration-section__title { gap: var(--space-2); }
+    & .business-registration-section__title { gap: var(--layout-icon-gap); }
     & .h5-create-form__icon { width: var(--sz-20); color: var(--h5-form-icon); }
     /* 标题区可整行点击，说明和增加支出保留各自的操作。 */
     & .h5-form-card-toggle {

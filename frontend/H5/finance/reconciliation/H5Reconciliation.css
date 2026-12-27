@@ -237,7 +237,7 @@
 }
 
 .h5-form-cards .business-registration-section__fields:has(> .calibration-preview) {
-  row-gap: var(--space-3);
+  row-gap: var(--space-2);
 }
 
 .h5-form-cards .calibration-preview {
@@ -278,7 +278,7 @@
 :root[data-h5-period] .page-content .h5-finance .ant-card.ui-list-card--h5.reconciliation-panel:has(.h5-reconciliation-stats) > .ant-card-body {
   gap: var(--space-2-half);
   color: var(--funds-ink);
-  & > .h5-reconciliation-list { padding: 0 var(--space-3) var(--space-2); }
+  & > .h5-reconciliation-list { padding: 0 var(--space-2) var(--space-2); }
   & > .h5-reconciliation-stats {
     padding: var(--space-2);
     & .ui-stat-row {

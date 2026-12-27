@@ -43,7 +43,7 @@
 
 /* 客户和合作方档案的标题与操作同行，需求详情仍使用顶栏。 */
 :root[data-h5-period] :is(.h5-customer-profile, .h5-counterparty-profile) {
-  --profile-gap: var(--space-3);
+  --profile-gap: var(--space-2);
   & > .h5-drilldown-page__header {
     min-height: var(--ui-control-height);
     gap: var(--space-1);
@@ -82,7 +82,7 @@
 :root[data-h5-period] .h5-customer-profile {
   & > :is(.h5-customer-profile__extra, section.ui-stack, .customer-detail__section-title:has(+ .h5-customer-detail__overview)) {
     margin: var(--profile-gap) 0 0;
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-2);
     background: var(--color-antd-bg-container);
     border-radius: var(--radius-md);
     box-shadow: var(--h5-panel-shadow);
@@ -115,7 +115,7 @@
     & .ant-descriptions-view { box-shadow: none; }
   }
   & > .customer-detail__section-title:has(+ .h5-customer-detail__overview) {
-    padding-block: var(--space-3) var(--space-1);
+    padding-block: var(--space-2) var(--space-1);
     border-end-start-radius: 0;
     border-end-end-radius: 0;
   }
@@ -124,7 +124,7 @@
   margin: 0;
   border: 0;
   border-radius: 0 0 var(--radius-md) var(--radius-md);
-  padding: 0 var(--space-3) var(--space-2);
+  padding: 0 var(--space-2) var(--space-2);
   & > .ui-stat {
     padding-block: var(--space-1-half);
     &:nth-child(even) {
@@ -146,13 +146,13 @@
   box-shadow: var(--h5-panel-shadow);
   & > .customer-detail__section-title {
     margin: 0;
-    padding: var(--space-2-half) var(--space-3);
+    padding: var(--space-2-half) var(--space-2);
   }
   & .h5-counterparty-empty {
     display: grid;
     justify-items: center;
     gap: var(--space-2);
-    padding: var(--space-2) var(--space-3) var(--space-4);
+    padding: var(--space-2) var(--space-2) var(--space-4);
     color: var(--color-text-secondary);
     font: var(--font-caption);
     & .anticon {

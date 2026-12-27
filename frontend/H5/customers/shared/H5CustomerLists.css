@@ -3,8 +3,7 @@
   & > .ant-card-body > .ui-h5-list-query {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-auto-flow: column;
-    gap: var(--space-px14);
-    padding-block: var(--space-3);
+    padding-block: var(--space-2);
     & .ui-filter-search .ant-input-group {
       --ledger-search-ink: color-mix(in srgb, var(--h5-brand-ink) 62%, var(--color-antd-bg-container));
       &:not(:focus-within) { box-shadow: none; }

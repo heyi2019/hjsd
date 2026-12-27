@@ -8,8 +8,9 @@
 .ui-stack {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--layout-section-gap);
 }
+.ui-stack > :is(.ant-empty, .ant-typography.ui-section-heading, .ui-list-pagination) { margin-block: 0; }
 .ui-grid-full { grid-column: 1 / -1; }
 
 /* 长字段标签在表单网格内换行，避免挤压输入控件。 */
@@ -46,7 +47,7 @@
   --custom-columns: 2;
   grid-template-columns: repeat(var(--custom-columns), minmax(0, 1fr));
   align-items: center;
-  gap: var(--space-3) var(--space-6);
+  gap: var(--layout-field-gap);
   min-width: 0;
   width: 100%;
 }
@@ -140,11 +141,10 @@
 .ui-filter-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--layout-filter-gap);
 }
 
 .studio-expense-filters {
-  gap: var(--space-3);
   align-items: center;
 }
 .studio-expense-filters > .ant-space {
@@ -219,9 +219,9 @@
 .ui-admin-table .ant-table-wrapper { margin-block: 0; }
 
 /* Shared form geometry: page files choose semantic widths, never inline pixels. */
-.ui-form-spaced { margin-block-start: var(--space-4); }
+.ui-form-spaced { margin-block-start: var(--layout-section-gap); }
 
-.ui-filter-bar--spaced { margin-block-end: var(--space-4); }
+.ui-filter-bar--spaced { margin-block-end: var(--layout-section-gap); }
 .ui-control-full { width: 100%; }
 .ui-ledger-search { width: var(--col-w-280); }
 
@@ -249,7 +249,7 @@
 .ui-control-width-200 { width: var(--col-w-200); }
 .ui-control-width-260 { width: var(--col-w-260); }
 .ui-control-min-180 { min-width: var(--col-w-180); }
-.ui-title-spaced { margin-block-start: var(--space-4); }
+.ui-title-spaced { margin-block-start: var(--layout-section-gap); }
 
 /* 容器内错误提示（Modal / Drawer 内部）下边距：原用内联 style 控制，迁移到此处（ui_guards 规则 11）。 */
-.inline-error { margin-block-end: var(--space-3); }
+.inline-error { margin-block-end: var(--layout-field-gap); }

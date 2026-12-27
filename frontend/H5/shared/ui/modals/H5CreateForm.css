@@ -43,7 +43,7 @@
   & .business-registration-form {
     &, & :is(.business-registration-section, .business-registration-section__fields,
       .business-registration-group__fields, .adaptive-form-grid, .custom-field-section) {
-      row-gap: var(--space-3);
+      row-gap: var(--space-2);
     }
 
     & :is(.ant-form-item-label > label, .business-registration-field__label, .form-field__label) {

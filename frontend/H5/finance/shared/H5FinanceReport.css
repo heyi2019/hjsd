@@ -69,7 +69,7 @@
   }
   /* 让整张列表借用卡片的右留白。展开按钮仍有完整热区，聚焦时不横滚表格。 */
   & .h5-finance-list > .ui-datatable:has(.h5-record__toggle) {
-    --arrow-inset: min(var(--space-3), var(--report-pad));
+    --arrow-inset: min(var(--space-2), var(--report-pad));
     max-width: none;
     margin-inline-end: calc(-1 * var(--arrow-inset));
     & .h5-record__toggle { color: var(--h5-disclosure-arrow, var(--funds-muted)); }

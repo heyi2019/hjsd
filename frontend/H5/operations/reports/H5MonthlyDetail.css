@@ -1,6 +1,6 @@
 /* 月度经营损益的四个收支明细，经营概况的期间明细沿用独立样式。 */
 :root[data-h5-period] .ant-modal-wrap.adaptive-business-modal.h5-analysis-detail:is(.h5-analysis-detail--income, .h5-analysis-detail--expense) {
-  --detail-gutter: var(--space-3);
+  --detail-gutter: var(--space-2);
   --monthly-caption: calc(var(--fs-headline) * 12 / 17);
   --monthly-value: calc(var(--fs-headline) * 13 / 17);
   --monthly-tint: #eff6ff;
@@ -27,7 +27,7 @@
   }
   & .h5-analysis-totals {
     margin-bottom: var(--space-px9);
-    padding-block: var(--space-3);
+    padding-block: var(--space-2);
     min-height: 56px;
     background: linear-gradient(110deg, var(--detail-panel) 12%, var(--monthly-tint));
     & > div { gap: var(--space-px5); }

@@ -15,12 +15,12 @@
   background: var(--color-surface);
   box-shadow: var(--shadow-soft);
   display: grid;
-  gap: var(--detail-group-gap, var(--space-4));
+  gap: var(--detail-group-gap, var(--layout-section-gap));
   align-content: start;
 }
 .order-detail__editable {
   display: grid;
-  gap: var(--detail-group-gap, var(--space-4));
+  gap: var(--detail-group-gap, var(--layout-section-gap));
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -156,7 +156,7 @@
 }
 .order-detail--editing .inventory-execution-list, .order-detail--editing .order-finance-list { margin-top: var(--space-4); }
 .inventory-edit-operator { min-width: var(--col-w-190); }
-.order-detail__section { display: grid; gap: var(--detail-section-gap, var(--space-3)); margin-top: 0; }
+.order-detail__section { display: grid; gap: var(--detail-section-gap, var(--layout-field-gap)); margin-top: 0; }
 
 :root[data-dark-surface="black"]:not([data-h5-period]) .order-detail {
   background: var(--tech-panel-light), var(--tech-panel);
@@ -343,7 +343,7 @@
   }
   .order-detail__editable > .business-registration-form {
     display: grid;
-    gap: var(--detail-group-gap, var(--space-4));
+    gap: var(--detail-group-gap, var(--layout-section-gap));
   }
   .order-detail__editable > :is(.business-registration-form, .inventory-execution-list, .order-finance-list),
   .order-detail__footer,

@@ -1,19 +1,19 @@
 /* 筛选条与三张概况卡共用外边距，明细报表仍沿用原列表壳。 */
 :root[data-h5-period] .h5-reports .h5-data-center {
-  --overview-pad: clamp(var(--space-3), 4.1vw, var(--space-px20));
+  --overview-pad: clamp(var(--space-2), 4.1vw, var(--space-px20));
   --overview-line: var(--border-w) solid var(--h5-line);
-  gap: var(--space-3);
+  gap: var(--space-2);
   color: var(--color-text-primary);
 
   & .ui-h5-list-query {
-    margin-block-end: var(--space-negative-1);
+    margin-block-end: 0;
   }
   & .ui-filter-bar { margin: 0; }
 
   & > section {
     min-width: 0;
     gap: var(--space-2);
-    padding: var(--space-3) var(--overview-pad);
+    padding: var(--space-2) var(--overview-pad);
     border-radius: var(--radius-lg);
     background: var(--color-antd-bg-container);
     box-shadow: var(--h5-panel-shadow);
@@ -96,7 +96,6 @@
     }
   }
   & .h5-data-center__flows {
-    margin-block: var(--space-1);
     & .ui-stat__label { display: flex; align-items: center; gap: var(--space-1-half); }
     & .ui-stat__label::before {
       content: "";
@@ -109,7 +108,7 @@
     & .ui-stat__value { font-size: clamp(var(--fs-headline), 6.5cqi, var(--fs-title-2)); }
   }
   & .ui-entry-row {
-    gap: var(--space-4);
+    gap: var(--layout-stat-gap);
     border-top: var(--overview-line);
   }
   & .ui-entry-card {

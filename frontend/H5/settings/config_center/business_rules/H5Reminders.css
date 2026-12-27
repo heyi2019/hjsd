@@ -4,7 +4,7 @@
 }
 
 .h5-settings .business-reminder-settings .ant-form-item + .ant-form-item {
-  margin-top: var(--space-3);
+  margin-top: var(--space-2);
 }
 .h5-settings .business-reminder-settings .ant-space:has(> .ant-space-item > .ant-form-item .ant-input-affix-wrapper) {
   display: grid;

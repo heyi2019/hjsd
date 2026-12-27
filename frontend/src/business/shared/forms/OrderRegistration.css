@@ -7,7 +7,7 @@
 
   & .business-registration-form {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-5);
+    gap: var(--layout-section-gap);
   }
 
   & .business-registration-form > :is(.account-secondary-images, .custom-field-section) {
@@ -65,7 +65,6 @@
   & .ant-modal-footer .ant-btn { min-width: 84px; }
   & .ant-modal-footer .ant-btn-primary { min-width: 108px; }
   & .business-registration-form {
-    gap: var(--space-3);
     & > :is(.business-registration-section, .delivery-info-section, .account-secondary-images) {
       padding: var(--space-px14) var(--space-px18) var(--space-4);
       border: 1px solid var(--order-registration-edge);
@@ -116,7 +115,7 @@
   & .business-action-modal__content {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
+    gap: var(--layout-section-gap);
   }
   & .business-registration-form { margin: 0; }
   & :is(.sale-payment-choice, .cashflow-direction) {

@@ -22,7 +22,7 @@
   & .h5-detail-totals {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-2) var(--space-4);
     gap: var(--space-2) 0;
     border-radius: var(--radius-md);
     background: linear-gradient(115deg, var(--color-antd-bg-container), color-mix(in srgb, var(--chart-2) 14%, var(--color-antd-bg-container)));
@@ -62,9 +62,9 @@
     border-radius: 50%;
     background: var(--chart-5);
   }
-  & [aria-label="按来源筛选"] { margin-top: var(--space-3); }
+  & [aria-label="按来源筛选"] { margin-top: var(--space-2); }
   & .ui-datatable--records {
-    margin-top: var(--space-3);
+    margin-top: var(--space-2);
     & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell:has(> .h5-record) { padding-block: var(--space-2) !important; }
     & .h5-record__summary {
       & [data-field-key="amount"] .ui-money { color: var(--h5-brand-ink); font-weight: 650; }
@@ -84,7 +84,7 @@
 }
 
 :root[data-h5-period] .ant-modal-wrap.adaptive-business-modal.h5-analysis-detail.h5-held-detail {
-  --detail-gutter: var(--space-3);
+  --detail-gutter: var(--space-2);
   --held-toggle-inset: 27px;
 
   & .h5-held-total {
@@ -154,7 +154,7 @@
     background: transparent;
     border-radius: 0;
     border-top: var(--border-w) solid var(--detail-line);
-    gap: var(--space-px5) var(--space-3);
+    gap: var(--space-px5) var(--space-2);
     & > div { display: flex; align-items: center; gap: var(--space-2); min-height: 25px; }
     & dt { flex: none; color: var(--detail-muted); }
     & dd { color: var(--h5-brand-ink); }

@@ -121,6 +121,12 @@
 
   /* 间距：统一使用 --space-* 规范名。 */
   --space-half: 2px;
+  /* 页面、弹窗与浮层共用，手机在 H5 根节点切换。 */
+  --layout-section-gap: var(--space-4);
+  --layout-stat-gap: var(--space-px14);
+  --layout-filter-gap: var(--space-2-half);
+  --layout-field-gap: var(--space-3);
+  --layout-icon-gap: var(--space-1-half);
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;

@@ -88,7 +88,7 @@
     font: var(--font-card-title);
     color: var(--color-text-primary);
   }
-  & .customer-detail__section-title.ui-title-spaced { margin-block-start: var(--space-px20); }
+  & .customer-detail__section-title.ui-title-spaced { margin-block-start: var(--layout-section-gap); }
   & .customer-detail__section-title .anticon {
     color: var(--color-primary);
     font-size: var(--fs-18);
@@ -136,7 +136,7 @@
   & .customer-detail__facts {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin-block-start: var(--space-px20);
+    margin-block-start: var(--layout-section-gap);
     padding-bottom: var(--space-3);
     border-bottom: var(--border-w) solid var(--profile-line);
 

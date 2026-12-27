@@ -1,5 +1,5 @@
 /* 共享表格外壳：基础滚动与排版归页面布局层，业务表格只补领域差异。 */
-* + .ui-table-wrap { margin-block-start: var(--space-4); }
+* + .ui-table-wrap { margin-block-start: var(--layout-section-gap); }
 .ui-stack > .ui-table-wrap { margin-block-start: 0; }
 .ui-table-wrap { overflow: auto; }
 .ui-table-wrap table { font: var(--font-body-s); white-space: nowrap; }
@@ -92,8 +92,7 @@
 .user-center__form > .ant-btn-primary { grid-column: 1 / -1; margin-block-start: var(--space-2); }
 
 /* 弹窗短字段表单两列布局（如新建客户） ─────────────────── */
-/* 行距沿用 antd Form.Item 自带 margin-bottom，仅控制列距。 */
-.form-cols-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-3); }
+.form-cols-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--layout-field-gap); }
 
 /* 竖排表单标签：清除 antd 残留的冒号/尾部空格（::after 注入的字符 + 右外边距），
    否则「名字」右侧会凭空多一段空白。必填星号（::before）保留。 */

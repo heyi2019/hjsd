@@ -167,7 +167,6 @@
   .page-content--desktop .art-page .art-compose { grid-template-columns: minmax(0, 1fr); }
 }
 .art-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; }
-.art-input-panel > .art-runtime + small { margin-top: -4px; }
 .page-content--desktop .art-page > .ant-empty {
   margin: 0;
   padding: 60px 20px;

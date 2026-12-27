@@ -18,7 +18,7 @@
 :root[data-h5-period] .login-shell .login-card.ant-card::before { content: none; }
 :root[data-h5-period] main.ui-page {
   min-height: 100dvh;
-  padding: max(var(--space-4), env(safe-area-inset-top)) var(--space-3);
+  padding: max(var(--space-4), env(safe-area-inset-top)) var(--space-2);
   background: linear-gradient(var(--h5-sky), var(--h5-mist) 220px);
 }
 

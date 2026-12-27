@@ -1,3 +1,4 @@
+import { useDeviceDay } from "@/shared/hooks/useDayPeriod";
 import { useListDefaults } from "@/shared/lib/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -39,6 +40,8 @@ export type ContractDataParams = { contractType?: string; reloadKey: number; act
 
 export function useContractData(params: ContractDataParams) {
   const { contractType, reloadKey, active = true, dateRange, status, keyword, instNo } = params;
+  // 跨日重查到期窗口及合计，保留用户当前的筛选、排序和页码。
+  const day = useDeviceDay(active);
   // 上层每次渲染都会新建 [from, to] 数组，直接当 useCallback 依赖会每次变化 →
   // load 变 → useEffect 触发 → 无限重拉。这里只依赖两个原始字符串。
   const dateFrom = dateRange?.[0] ?? "";
@@ -125,12 +128,12 @@ export function useContractData(params: ContractDataParams) {
     }
     void loadList();
     return invalidateList;
-  }, [active, invalidateList, loadList, page, reloadKey, resetKey]);
+  }, [active, day, invalidateList, loadList, page, reloadKey, resetKey]);
   useEffect(() => {
     if (!active) return;
     void loadTotals();
     return invalidateTotals;
-  }, [active, invalidateTotals, loadTotals, reloadKey]);
+  }, [active, day, invalidateTotals, loadTotals, reloadKey]);
 
   // 总应收 / 剩余应收都只采用后端下发值（含「不小于 0」的 clamp），前端不再自行推导。
   const totalReceivable = totals?.total_receivable ?? null;

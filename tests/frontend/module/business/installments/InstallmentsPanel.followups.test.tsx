@@ -1,5 +1,5 @@
 import { installments, withBackendActions } from "@fixtures/business/installments/installmentsPanelSetup";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
@@ -95,10 +95,15 @@ describe("分期合约催收跟进", () => {
     expect(add.mock.calls[2][2]).toBe(add.mock.calls[1][2]);
   });
 
-  it("新增承诺扣除其他人的未履约余额，超额时不提交", async () => {
-    history.mockResolvedValueOnce([{ ...first, result: "承诺还款", is_mine: false,
+  it("新增承诺扣除其他人的未履约余额，超额时不提交", async ({ onTestFinished }) => {
+    vi.setSystemTime(new Date(2026, 9, 2, 23, 59));
+    onTestFinished(() => { vi.useRealTimers(); });
+    const promise: CollectionFollowup = { ...first, result: "承诺还款", is_mine: false,
       promised_on: "2026-10-02", promised_amount: "80.00",
-      fulfillment: { status: "已失约", remaining: "50.01", paid: "29.99", late: false },
+      fulfillment: { status: "部分履约", remaining: "50.01", paid: "29.99", late: false },
+    };
+    history.mockResolvedValueOnce([promise]).mockResolvedValueOnce([{
+      ...promise, fulfillment: { ...promise.fulfillment!, status: "已失约" },
     }]);
     renderLight(<ContractFollowups contract={{ ...contract, remaining_receivable: "100.00" }} />, { user: "admin" });
     await ui.click(screen.getByText("催收跟进"));
@@ -113,6 +118,13 @@ describe("分期合约催收跟进", () => {
     await ui.clear(field);
     await ui.type(field, "49.99");
     await waitFor(() => expect(screen.queryByText("承诺金额不能超过 ¥49.99")).toBeNull());
+    expect(screen.getByText("部分履约")).toBeVisible();
+    vi.setSystemTime(new Date(2026, 9, 3, 0, 1));
+    fireEvent(window, new Event("focus"));
+    expect(await screen.findByText("已失约")).toBeVisible();
+    expect(screen.getByLabelText("承诺金额")).toHaveValue("49.99");
+    expect(screen.getByText("可承诺金额 ¥49.99")).toBeVisible();
+    expect(add).not.toHaveBeenCalled();
   });
 
   it("重新展开时跟进金额变化需先核对，原承诺已处理时禁止再次约期", async () => {

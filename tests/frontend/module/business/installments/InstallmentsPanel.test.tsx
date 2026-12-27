@@ -21,7 +21,9 @@ import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { setAntdDateRange } from "@fixtures/shared/ui/antdRange";
 
 describe("InstallmentsPanel：分期合约", () => {
-  it("手机下拉刷新合约时同步更新已收合计和剩余应收", async () => {
+  it("手机下拉刷新合约时同步更新已收合计和剩余应收", async ({ onTestFinished }) => {
+    vi.setSystemTime(new Date(2027, 0, 31, 23, 59));
+    onTestFinished(() => { vi.useRealTimers(); });
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: query.includes("max-width: 640px") }));
     renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
@@ -36,6 +38,14 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(installmentsApi.totals).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(screen.getByText("已收合计").closest(".ui-stat")).toHaveTextContent("400.00"));
     expect(screen.getByText("剩余应收", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("100.00");
+    vi.mocked(installmentsApi.totals).mockResolvedValueOnce(installmentTotals({
+      total_count: 2, total_paid: "420.00", total_remaining: "80.00", total_receivable: "500.00",
+    }));
+    vi.setSystemTime(new Date(2027, 1, 1, 0, 1));
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(screen.getByText("已收合计").closest(".ui-stat")).toHaveTextContent("420.00"));
+    expect(installmentsApi.page).toHaveBeenCalledTimes(3);
+    expect(installmentsApi.totals).toHaveBeenCalledTimes(3);
   });
 
   it("手机分期筛选数量包含日期区间，清除日期保留状态", async () => {
@@ -495,7 +505,9 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(vi.mocked(installmentsApi.totals)).toHaveBeenCalledTimes(calls);
   });
 
-  it("分期合约按页加载并可切换第二页", async () => {
+  it("分期合约按页加载并可切换第二页", async ({ onTestFinished }) => {
+    vi.setSystemTime(new Date(2027, 0, 31, 23, 59));
+    onTestFinished(() => { vi.useRealTimers(); });
     const rows = Array.from({ length: 11 }, (_, index) => ({
       ...installments[0], id: index + 1, inst_no: `INS-${index + 1}`,
     }));
@@ -512,6 +524,12 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(installmentsApi.totals).toHaveBeenCalledTimes(1);
     await act(async () => { finishTotals(installmentTotals({ total_count: 11 })); await pendingTotals; });
     expect(screen.getByText("合约数").closest(".ui-stat")).toHaveTextContent("11");
+    vi.setSystemTime(new Date(2027, 1, 1, 0, 1));
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(installmentsApi.totals).toHaveBeenCalledTimes(2));
+    fireEvent(window, new Event("focus"));
+    expect(installmentsApi.page).toHaveBeenCalledTimes(3);
+    expect(installmentsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 10, sort_desc: true }));
     await userEvent.click(screen.getByRole("button", { name: "最旧在前" }));
     await waitFor(() => expect(installmentsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0, sort_desc: false })));
     expect(await screen.findByText("INS-1")).toBeVisible();

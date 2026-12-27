@@ -623,10 +623,19 @@ def test_offline_mode_rejects_ambient_options(overrides):
     assert _offline_mode("-m", "not db", env_overrides=overrides).returncode == 1
 
 
-def test_offline_channel_blocks_database_urls_and_preserves_selection(tmp_path):
-    """离线入口使用不可达数据库地址，并原样传递选测参数。"""
+def test_offline_channel_blocks_database_urls_and_preserves_selection(tmp_path, pytestconfig, monkeypatch):
+    """离线入口保留选测参数，pytest 启动时不连接数据库抢锁或建库。"""
     from sqlalchemy.engine import make_url
 
+    plugin = pytestconfig.pluginmanager.get_plugin(str((BE_TESTS / "conftest.py").resolve()))
+    assert plugin is not None
+    monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
+    monkeypatch.setattr(pytestconfig.option, "dist", "no", raising=False)
+
+    def unexpected_connection(*args, **kwargs):
+        pytest.fail("离线测试启动时不应连接 PostgreSQL")
+
+    monkeypatch.setattr(plugin.psycopg, "connect", unexpected_connection)
     for index, args in enumerate((
         ("-q", "tests/example.py", "-m", "not db"),
         ("--collect-only", "-q", "tests/example.py"),
@@ -639,6 +648,9 @@ def test_offline_channel_blocks_database_urls_and_preserves_selection(tmp_path):
             assert url.database == database
             assert url.query.get("host") == "/dev/null"
         assert lines[2:] == ["-m", "pytest", *args]
+        monkeypatch.setenv("DATABASE_URL", lines[0])
+        monkeypatch.setenv("TEST_DATABASE_URL", lines[1])
+        plugin.pytest_configure(pytestconfig)
 
 
 def test_expired_e2e_cleanup_tolerates_other_process_dropping_database(tmp_path, monkeypatch):

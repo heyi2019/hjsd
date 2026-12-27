@@ -225,7 +225,8 @@ def _drop_isolated_db() -> None:
 def pytest_configure(config: pytest.Config) -> None:
     settings = get_settings()
     base_url = os.environ.get("TEST_DATABASE_URL") or settings.test_database_url
-    if not base_url:
+    # test-local.sh 的离线通道用 /dev/null 禁止连接。此时无需抢锁或创建独立库。
+    if not base_url or make_url(base_url).query.get("host") == "/dev/null":
         return
     worker = os.environ.get("PYTEST_XDIST_WORKER")
     if worker:

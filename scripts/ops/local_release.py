@@ -22,6 +22,7 @@ import tempfile
 import time
 import threading
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -33,6 +34,7 @@ STATIC_COMMANDS = runpy.run_path(str(ROOT / "backend/scripts/checks/static_gates
 IMAGE_LAYERS = runpy.run_path(str(ROOT / "scripts/ops/release/image_layers.py"))
 
 
+GATE_PREVIEW = runpy.run_path(str(ROOT / "scripts/ops/release/gate_preview.py"))
 INVENTORY = ROOT / "scripts/ops/release/increment_inventory.py"
 RECONCILE = runpy.run_path(str(ROOT / "scripts/ops/release/merge_increments.py"))["reconcile"]
 
@@ -251,8 +253,8 @@ PY
     return {"increments": increments, "version": lines[0], "backend_image": lines[1], "frontend_image": lines[2], "revision": lines[3], "commit": lines[4] if lines[4] != '-' else ''}
 
 
-def crosses_form_cleanup(revision: str) -> bool:
-    """只在当前线上版本到候选 head 实际跨越 0006 时要求现场审核。
+def migration_scripts():
+    """加载候选迁移链，用于判定现场审核和恢复演练范围。
 
     本机发布必须用 dependencies/python313-runtime 的锁定依赖；CI 没有该本机专用目录，
     但其解释器已按 requirements.lock.txt 装好同版本 alembic/sqlalchemy，故退回当前环境。
@@ -265,7 +267,6 @@ def crosses_form_cleanup(revision: str) -> bool:
     import sqlalchemy
     from alembic.config import Config
     from alembic.script import ScriptDirectory
-    from alembic.util.exc import CommandError
 
     if using_runtime and not all(
         Path(package.__file__).resolve().is_relative_to(runtime) for package in (alembic, sqlalchemy)
@@ -276,7 +277,12 @@ def crosses_form_cleanup(revision: str) -> bool:
     config.set_main_option("script_location", str(ROOT / "backend/alembic"))
     config.set_main_option("version_locations", str(ROOT / "backend/alembic/squashed_versions"))
     config.set_main_option("path_separator", "os")
-    scripts = ScriptDirectory.from_config(config)
+    return ScriptDirectory.from_config(config)
+
+
+def crosses_form_cleanup(revision: str) -> bool:
+    scripts = migration_scripts()
+    from alembic.util.exc import CommandError
     current = scripts.get_revision(scripts.get_current_head())
     try:
         start = scripts.get_revision(revision)
@@ -1297,29 +1303,6 @@ def run_serial_gate(cwd: Path, args: list[str], env: dict[str, str]) -> list[str
     return locations
 
 
-def preflight_images(commit: str, plan: dict) -> None:
-    """提前验证打包上下文，缓存构建层，不加载、标记或导出镜像。"""
-    paths = plan.get("paths", [])
-    common = not paths or ".dockerignore" in paths
-    parts = []
-    if common or any(path.startswith(("frontend/", "desktop/", "patches/", "package")) for path in paths):
-        parts.append("frontend")
-    if common or any(path.startswith(("backend/Dockerfile", "backend/requirements", "backend/scripts/")) for path in paths):
-        parts.append("backend")
-    if not parts:
-        return
-    with tempfile.TemporaryDirectory(prefix="heijin-image-check-") as temp:
-        archive = Path(temp) / "source.tar"
-        with archive.open("wb") as stream:
-            subprocess.run(["git", "archive", "--format=tar", commit], cwd=ROOT, stdout=stream, check=True)
-        for part in parts:
-            print(f"==> {part} 镜像构建预检", flush=True)
-            with archive.open("rb") as stream:
-                subprocess.run(["docker", "buildx", "build", "--platform", "linux/amd64",
-                                "--output=type=cacheonly", "-f", f"{part}/Dockerfile", "-"],
-                               cwd=ROOT, stdin=stream, check=True)
-
-
 def run_gates(commit: str, version: str, plan: dict | None = None, versions: dict | None = None,
               production_version: str | None = None, production: dict | None = None) -> tuple[list[str], str]:
     started = datetime.now(timezone.utc)
@@ -1347,8 +1330,7 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
             if production is not None:
                 evidence.write(f"续跑环境 SHA256: {resume_context(production)}\n")
             evidence.write(f"线上版本: {production_version}；候选版本: {version}；提交: {commit}\n")
-            return execute_gates(commit, version, plan, versions, started, run_dir,
-                                 preflight=bool(production and "backend_image" in production))
+            return execute_gates(commit, version, plan, versions, started, run_dir)
 
 
 def stage_rows(statuses: dict[str, str], durations: dict[str, float]) -> list[str]:
@@ -1362,7 +1344,7 @@ def stage_rows(statuses: dict[str, str], durations: dict[str, float]) -> list[st
 
 
 def execute_gates(commit: str, version: str, plan: dict | None, versions: dict | None,
-                  started: datetime, run_dir: Path, *, preflight: bool = False) -> tuple[list[str], str]:
+                  started: datetime, run_dir: Path) -> tuple[list[str], str]:
     cache_module = gate_cache_module()
     base_env = gate_environment(cache_module)
     env = dict(base_env)
@@ -1514,7 +1496,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                         raise SystemExit(128 + interrupted)
                     if lane in running or not titles:
                         continue
-                    # 全量发布默认错开 pytest 与 Vitest，两边的静态检查仍可并行。
+                    # 低配或繁忙机器只重叠静态检查。
                     if stagger_full and titles[0] == "前端全量" and (lanes[0] or 0 in running):
                         continue
                     title = titles.popleft()
@@ -1584,10 +1566,12 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             for sig, handler in previous_signals.items():
                 signal.signal(sig, handler)
 
-    stagger_full = preflight and mode == "full" and "HEIJIN_RELEASE_PARALLEL" not in os.environ
+    stagger_full = mode == "full" and not GATE_PREVIEW["overlap_full_suites"]()
     parallel = os.environ.get("HEIJIN_RELEASE_PARALLEL", "1") == "1" and not (plan and plan.get('resume'))
     succeeded = False
     try:
+        if parallel and mode == "full":
+            print("全量套件调度：" + ("错峰" if stagger_full else "并行"), flush=True)
         scheduled = ["测试依赖", *backend_titles, *frontend_titles, "前端生产构建"]
         if len(commands) != len(scheduled) or set(by_title) != set(scheduled):
             raise RuntimeError("发布门禁与执行计划不匹配")
@@ -1600,8 +1584,6 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                 run_step(title, lambda title=title: run_command(title))
         run_step("前端生产构建", lambda: run_command("前端生产构建"))
         # 测试失败不触碰生产快照。每个成功候选仍用当时的真实数据验证一次。
-        if preflight and plan:
-            preflight_images(commit, plan)
         schema_digest = run_step("线上结构恢复演练", lambda: check_production_schema(env))
         succeeded = True
         return [gate for gate in gates if statuses[gate] in {"通过", "复用通过"}], schema_digest
@@ -1698,7 +1680,72 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def build_images(source: Path, tags: list[str]) -> None:
+    """同一份提交归档只构建一次，任一平台检查失败均禁止导出。"""
+    def build(part, tag):
+        call(["docker", "buildx", "build", "--platform", "linux/amd64", "--load", "-t", tag,
+              "-f", str(source / part / "Dockerfile"), str(source)])
+        arch = call(["docker", "image", "inspect", "--format", "{{.Architecture}}", tag], capture=True)
+        if arch != "amd64":
+            raise RuntimeError(f"{tag} 架构不是 amd64")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(build, ("backend", "frontend"), tags))
+
+
+def bundle_receipt(manifest: dict) -> Path:
+    cache = gate_cache_module()
+    return cache.shared_directory() / "packages" / (cache.digest(manifest) + ".json")
+
+
+def verified_bundle_context(manifest: dict) -> bool:
+    try:
+        receipt = json.loads(bundle_receipt(manifest).read_text())
+        return receipt == {"context": resume_context(manifest["production"])}
+    except (OSError, ValueError):
+        return False
+
+
+def recent_drill(manifest: dict) -> bool:
+    """仅代码和文档等不涉及生产数据的发布允许短时复核，未知范围重新演练。"""
+    production = manifest["production"]
+    base = production.get("commit")
+    plan = manifest.get("test_plan", {})
+    if (not base or plan.get("base") != base or plan.get("fresh_checks")
+            or not production.get("revision") or not manifest.get("drill_completed_at")):
+        return False
+    try:
+        age = time.time() - float(manifest["drill_completed_at"])
+    except (TypeError, ValueError, OverflowError):
+        return False
+    if not 0 <= age <= 900 or not verified_bundle_context(manifest):
+        return False
+    paths = release_diff_paths(base, manifest["commit"])
+    if not paths or not all(path == "VERSION" or path.startswith(("frontend/", "tests/", "docs/"))
+                            for path in paths):
+        return False
+    return migration_scripts().get_current_head() == production["revision"]
+
+
+def reusable_images(root: Path, commit: str, version: str, production: dict, plan: dict | None) -> tuple[Path, dict] | None:
+    """只复用已验包的同一提交产物。新一轮测试、结构演练和发布清单仍独立生成。"""
+    if not plan or plan.get("fresh_checks") or not production.get("backend_image"):
+        return None
+    candidates = sorted(root.glob(f"{version}-{commit[:12]}-*/manifest.json"),
+                        key=lambda f: f.stat().st_mtime_ns, reverse=True)
+    for path in candidates[:3]:
+        try:
+            old = validate_bundle(path.parent)
+            if (old["commit"] == commit and old["version"] == version and old["production"] == production
+                    and old.get("image_member_sizes") and verified_bundle_context(old)):
+                return path.parent, old
+        except (ValueError, OSError, RuntimeError, subprocess.SubprocessError, tarfile.TarError):
+            continue
+    return None
+
+
 def build_package(commit: str, version: str, production: dict[str, str], gates: list[str], schema_digest: str, form_digest: str | None, plan: dict | None = None, versions: dict | None = None) -> Path:
+    drill_completed_at = time.time()
     out_root = ROOT / "outputs" / "local-release"
     out_root.mkdir(parents=True, exist_ok=True, mode=0o700)
     output = out_root / f"{version}-{commit[:12]}-{secrets.token_hex(4)}"
@@ -1712,24 +1759,29 @@ def build_package(commit: str, version: str, production: dict[str, str], gates: 
         with tarfile.open(archive) as data:
             data.extractall(source, filter="data")
         tags = [f"heijin-local-{part}:{version}-{commit[:12]}" for part in ("backend", "frontend")]
-        for part, tag in zip(("backend", "frontend"), tags):
-            call(["docker", "buildx", "build", "--platform", "linux/amd64", "--load", "-t", tag,
-                  "-f", str(source / part / "Dockerfile"), str(source)])
-            arch = call(["docker", "image", "inspect", "--format", "{{.Architecture}}", tag], capture=True)
-            if arch != "amd64":
-                raise RuntimeError(f"{tag} 架构不是 amd64")
-        inspect_script = r'''set -eu
+        prior = reusable_images(out_root, commit, version, production, plan)
+        if prior:
+            prior, previous = prior
+            print(f"复用已验包镜像：{prior.name}", flush=True)
+            images = output / "images.tar.gz"
+            shutil.copyfile(prior / images.name, images)
+            if sha256(images) != previous["sha256"][images.name]:
+                raise ValueError("复用镜像在复制期间发生变化")
+            layer_sizes = previous["image_member_sizes"]
+        else:
+            build_images(source, tags)
+            inspect_script = r'''set -eu
 sp="$(python3 -c 'import site; print(site.getsitepackages()[0])')"
 test -d "$sp"
 test "$(find "$sp" -name '*.pyc' | wc -l | tr -d ' ')" -eq 0
 test "$(find "$sp" -maxdepth 1 \( -iname 'uvloop*' -o -iname 'httptools*' -o -iname 'watchfiles*' \) | wc -l | tr -d ' ')" -eq 0
 ! command -v strip >/dev/null 2>&1
 '''
-        call(["docker", "run", "--rm", "--network", "none", "--entrypoint", "sh", tags[0], "-c", inspect_script])
-        images = output / "images.tar.gz"
-        with tempfile.TemporaryFile() as raw:
-            subprocess.run(["docker", "save", *tags], stdout=raw, check=True)
-            layer_sizes = IMAGE_LAYERS["pack"](raw, images)
+            call(["docker", "run", "--rm", "--network", "none", "--entrypoint", "sh", tags[0], "-c", inspect_script])
+            images = output / "images.tar.gz"
+            with tempfile.TemporaryFile() as raw:
+                subprocess.run(["docker", "save", *tags], stdout=raw, check=True)
+                layer_sizes = IMAGE_LAYERS["pack"](raw, images)
         deployment = output / "deployment.tar.gz"
         with tarfile.open(deployment, "w:gz") as data:
             for name in ("VERSION", "deploy/docker-compose.yml", "deploy/scripts", "frontend/nginx.conf"):
@@ -1744,6 +1796,7 @@ test "$(find "$sp" -maxdepth 1 \( -iname 'uvloop*' -o -iname 'httptools*' -o -in
             "version": version, "commit": commit, "production": production,
             "created_at": datetime.now(timezone.utc).isoformat(), "gates": [*gates, "镜像架构和内容"],
             "image_member_sizes": layer_sizes,
+            "drill_completed_at": drill_completed_at,
             "images": tags, "schema_sha256": schema_digest, "form_config_sha256": form_digest,
             "sha256": {images.name: sha256(images), deployment.name: sha256(deployment)},
         }
@@ -1752,6 +1805,10 @@ test "$(find "$sp" -maxdepth 1 \( -iname 'uvloop*' -o -iname 'httptools*' -o -in
         if versions is not None:
             manifest['versions'] = versions
         (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+        try:
+            gate_cache_module().atomic_json(bundle_receipt(manifest), {"context": resume_context(production)})
+        except OSError:
+            print("无法保存本机发布包凭据，后续重新构建和演练", flush=True)
     return output
 
 
@@ -1763,8 +1820,12 @@ def deploy_package(directory: Path, manifest: dict, production: dict[str, str]) 
     for key in ("PYTHONPATH", "DATABASE_URL", "TEST_DATABASE_URL", "E2E_DATABASE_URL", "BASE_URL"):
         env.pop(key, None)
     env["PYTHONPATH"] = os.pathsep.join((str(ROOT / "dependencies/python313-runtime"), str(ROOT / "backend")))
-    print("==> 再次执行线上结构恢复演练", flush=True)
-    schema_digest = check_production_schema(env)
+    if recent_drill(manifest):
+        print("==> 复核本次准备期间已通过的恢复演练及实时结构摘要", flush=True)
+        schema_digest = production_schema_digest()
+    else:
+        print("==> 再次执行线上结构恢复演练", flush=True)
+        schema_digest = check_production_schema(env)
     if schema_digest != manifest["schema_sha256"]:
         raise ValueError("线上数据库结构已变化，请重新运行本地门禁")
     if candidate_state(production) != (commit, version) or remote_state() != production:
@@ -1883,8 +1944,7 @@ def gate_preview(candidate: dict, production: dict) -> dict:
         for title, cwd, args in gate_commands(plan, selection_dir=directory):
             if cache.lookup(title, cwd, args) is not None:
                 reusable.append(title)
-    preview = runpy.run_path(str(ROOT / 'scripts/ops/release/gate_preview.py'))
-    result = preview['estimate'](ROOT, plan, required_gates(plan), reusable)
+    result = GATE_PREVIEW['estimate'](ROOT, plan, required_gates(plan), reusable)
     result['cache_check'] = ('工作区有未提交修改，不计复用' if dirty else
                              '按建议版本核对阶段缓存，准备时重新校验' if version else '无建议版本，不计复用')
     return result

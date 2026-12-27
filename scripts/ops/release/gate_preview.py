@@ -9,6 +9,17 @@ import re
 from statistics import median
 
 
+def overlap_full_suites() -> bool:
+    """共享预估与执行策略，保留显式串并行开关。"""
+    if 'HEIJIN_RELEASE_PARALLEL' in os.environ:
+        return os.environ['HEIJIN_RELEASE_PARALLEL'] == '1'
+    cores = os.cpu_count() or 1
+    try:
+        return cores >= 8 and os.getloadavg()[0] < 2 * cores
+    except (AttributeError, OSError):
+        return False
+
+
 def browser_history(root: Path, locations: dict) -> tuple[int, float] | None:
     wanted = {(path.removeprefix('tests/e2e/'), line) for path, lines in locations.items() for line in lines}
     if not wanted:
@@ -78,7 +89,7 @@ def estimate(root: Path, plan: dict, gates: list[str], reused: list[str]) -> dic
     backend = set(active) - front - serial
     if os.environ.get('HEIJIN_RELEASE_PARALLEL', '1') != '1':
         seconds = total(active)
-    elif plan['mode'] == 'full' and 'HEIJIN_RELEASE_PARALLEL' not in os.environ:
+    elif plan['mode'] == 'full' and not overlap_full_suites():
         seconds = total(serial) + max(total(backend), total({'前端类型检查'})) + total(front - {'前端类型检查'})
     else:
         seconds = total(serial) + max(total(backend), total(front))

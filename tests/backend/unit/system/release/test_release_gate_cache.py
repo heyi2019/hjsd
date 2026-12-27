@@ -191,7 +191,7 @@ def test_browser_resume_rechecks_original_cached_full_stages(tmp_path, monkeypat
     monkeypatch.setattr(release, 'git', lambda op, *_: commit if op == 'rev-parse' else '')
     monkeypatch.setattr(release, 'release_test_plan', lambda *_: plan.copy())
     monkeypatch.setattr(release, 'check_locks', lambda *_: None)
-    monkeypatch.setattr(release, 'preflight_images', lambda *_: pytest.fail('测试失败不预构建镜像'))
+    monkeypatch.setattr(release, 'check_production_schema', lambda *_: pytest.fail('测试失败不执行生产恢复演练'))
     failed = 'tests/e2e/system/smoke.spec.ts'
     (tmp_path / failed).parent.mkdir(parents=True)
     (tmp_path / failed).touch()
@@ -369,7 +369,7 @@ def test_frontend_resume_only_completed_layers(tmp_path, monkeypatch):
     monkeypatch.setattr(release, 'git', lambda op, *_: commit if op == 'rev-parse' else '')
     monkeypatch.setattr(release, 'release_test_plan', lambda *_: plan.copy())
     monkeypatch.setattr(release, 'check_locks', lambda *_: None)
-    monkeypatch.setattr(release, 'preflight_images', lambda *_: pytest.fail('测试失败不预构建镜像'))
+    monkeypatch.setattr(release, 'check_production_schema', lambda *_: pytest.fail('测试失败不执行生产恢复演练'))
 
 
     command = next(args for title, _, args in release.gate_commands(plan, selection_dir=tmp_path) if title == '前端全量')

@@ -569,6 +569,25 @@ def test_local_cd_accepts_intact_bundle_then_rejects_tampering(tmp_path, monkeyp
     manifest['gates'] = module.required_gates(selected)
     (tmp_path / 'manifest.json').write_text(json.dumps(manifest))
     assert module.validate_bundle(tmp_path)['test_plan'] == selected
+
+    # 同一份已验包镜像必须有独立的本机凭据，且原包未被修改。
+    import shutil
+    monkeypatch.setenv('HEIJIN_RELEASE_GATE_CACHE_DIR', str(tmp_path / 'local-cache'))
+    folder = tmp_path / '1.0.1-aaaaaaaaaaaa-first'
+    folder.mkdir()
+    for artifact in (images, source):
+        shutil.copyfile(artifact, folder / artifact.name)
+    bound = dict(manifest, image_member_sizes=[images.stat().st_size], drill_completed_at=module.time.time())
+    (folder / 'manifest.json').write_text(json.dumps(bound))
+    lookup = (tmp_path, bound['commit'], bound['version'], bound['production'])
+    assert module.reusable_images(*lookup, selected) is None
+    cache = module.gate_cache_module()
+    cache.atomic_json(module.bundle_receipt(bound), {'context': module.resume_context(bound['production'])})
+    assert module.reusable_images(*lookup, selected) == (folder, bound)
+    assert module.reusable_images(*lookup, dict(selected, fresh_checks=True)) is None
+    assert module.reusable_images(*lookup[:-1], dict(bound['production'], revision='0008'), selected) is None
+    (folder / images.name).write_bytes(b'changed')
+    assert module.reusable_images(*lookup, selected) is None
     manifest['test_plan'] = {**selected, 'paths': []}
     (tmp_path / 'manifest.json').write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match='测试计划'):
@@ -2484,3 +2503,65 @@ def test_daily_parallel_checks_join_before_browser_and_stop_on_error(tmp_path, m
         assert '后端启动' not in events and durations['后端选测'] == 0
         assert '| 后端选测 | 复用通过 |' in release.stage_rows(statuses, durations)
         assert statuses['后端选测'] != '通过'
+
+def test_release_drill_reuse_requires_recent_local_receipt_and_no_migration(tmp_path, monkeypatch):
+    import runpy
+    from types import SimpleNamespace
+
+    release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
+    recent = release['recent_drill']
+    monkeypatch.setenv('HEIJIN_RELEASE_GATE_CACHE_DIR', str(tmp_path / 'cache'))
+    production = {'commit': 'b'*40, 'revision': '0023'}
+    package = dict(production=production, commit='a'*40, test_plan={'base': production['commit']},
+                   drill_completed_at=1000)
+    clock = [1010]
+    paths = ['VERSION', 'frontend/src/example.tsx']
+    monkeypatch.setitem(recent.__globals__, 'time', SimpleNamespace(time=lambda: clock[0]))
+    monkeypatch.setitem(recent.__globals__, 'release_diff_paths', lambda *_: paths)
+    monkeypatch.setitem(recent.__globals__, 'migration_scripts', lambda: SimpleNamespace(get_current_head=lambda: '0023'))
+    assert not recent(package)
+    cache = release['gate_cache_module']()
+    cache.atomic_json(release['bundle_receipt'](package), {'context': release['resume_context'](production)})
+    assert recent(package)
+    assert not recent(dict(package, schema_sha256='f'*64))
+    for clock[0] in (999, 1901):
+        assert not recent(package)
+    clock[0] = 1100
+    paths.append('backend/alembic/squashed_versions/0024_test.py')
+    assert not recent(package)
+    paths.pop()
+    monkeypatch.setitem(recent.__globals__, 'migration_scripts', lambda: SimpleNamespace(get_current_head=lambda: '0024'))
+    assert not recent(package)
+
+
+def test_release_parallel_limits_and_image_architecture(tmp_path, monkeypatch):
+    import runpy
+    from threading import Barrier
+
+    release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
+    policy = release['GATE_PREVIEW']['overlap_full_suites']
+    monkeypatch.delenv('HEIJIN_RELEASE_PARALLEL', raising=False)
+    monkeypatch.setattr(os, 'cpu_count', lambda: 8)
+    monkeypatch.setattr(os, 'getloadavg', lambda: (8, 8, 8), raising=False)
+    assert policy()
+    monkeypatch.setattr(os, 'getloadavg', lambda: (16, 8, 8))
+    assert not policy()
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '1')
+    assert policy()
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '0')
+    assert not policy()
+    barrier = Barrier(2)
+    builds = []
+
+    def docker(command, **kwargs):
+        if 'buildx' in command:
+            builds.append(command[command.index('-t') + 1])
+            barrier.wait(timeout=5)
+        else:
+            return 'arm64' if command[-1] == 'front' else 'amd64'
+
+    build = release['build_images']
+    monkeypatch.setitem(build.__globals__, 'call', docker)
+    with pytest.raises(RuntimeError, match='front'):
+        build(tmp_path, ['back', 'front'])
+    assert sorted(builds) == ['back', 'front']

@@ -197,6 +197,37 @@ def selected_cases(args: list[str], available: list[str]) -> dict[str, list[str]
     return groups
 
 
+def split_finance_flows(groups: dict[str, list[str]], weights: dict[str, float], expected: dict) -> None:
+    """仅拆已核实互不依赖的资金整文件专项。共享 describe 的场景仍在同一库执行。"""
+    path = "cross/finance-write-ui.spec.ts"
+    if groups.get(path) != [path]:
+        return
+    flows = {}
+    for location, _ in expected.values():
+        if location[0] == path:
+            line = location[1]
+            group = location[3] if len(location) > 4 else line
+            flows.setdefault(group, set()).add(line)
+    if len(flows) < 2:
+        return
+    seconds = weights.pop(path) / len(flows)
+    del groups[path]
+    for lines in flows.values():
+        key = f"{path}:{min(lines)}"
+        groups[key] = [f"{path}:{line}" for line in sorted(lines)]
+        weights[key] = seconds
+
+
+def build_shared(work: Path) -> None:
+    started = time.monotonic()
+    env = dict(os.environ, ERP_E2E_SHARED_BUILD=str(work / "shared"), VITE_API_BASE="/api")
+    for key in ("VITE_BACKEND_PORT", "VITE_E2E_WECHAT_PORT", "ERP_E2E_BACKEND_PORT", "ERP_E2E_BUILD_DIR"):
+        env.pop(key, None)
+    subprocess.run(["node", "scripts/testing/e2e-build.mjs", "build"], cwd=FRONTEND,
+                   env=env, check=True, timeout=180)
+    print(f"E2E 共享构建耗时 {time.monotonic() - started:.2f}s", flush=True)
+
+
 def verify_selection(groups: dict[str, list[str]], report: Path) -> None:
     """某一声明行失效时，即使同分片其他用例通过也不接受部分结果。"""
     pending = {arg for group in groups.values() for arg in group}
@@ -227,7 +258,6 @@ def main() -> int:
         weights = {p: len(rows) * DEFAULT_SPEC_SECONDS if ':' in rows[0] else SPEC_SECONDS.get(p, DEFAULT_SPEC_SECONDS)
                    for p, rows in groups.items()}
     limit, reason = capacity(count)
-    shards = [specs] if count == 1 else schedule_specs(specs, weights, count, limit)
     print(f"E2E 调度：{count} 个独立分片；耗时来源：{'专项估算' if groups else '历史完整报告' if weights is not SPEC_SECONDS else '内置估算'}", flush=True)
     def stop(_signal, _frame):
         raise KeyboardInterrupt
@@ -253,8 +283,13 @@ def main() -> int:
             evidence = runpy.run_path(str(ROOT / 'scripts/ops/release/browser_evidence.py'))
             expected = evidence['collect'](sys.argv[2:], blobs / 'planned.json')
             verify_selection(groups, blobs / 'planned.json')
+            if count > 1:
+                split_finance_flows(groups, weights, expected)
+                specs = sorted(groups)
             print(f"专项清单：{len(expected)} 条，证据目录：{blobs}", flush=True)
         print(f"E2E 并发上限：{limit}，总分片：{count}（{reason}）", flush=True)
+        shards = [specs] if count == 1 else schedule_specs(specs, weights, count, limit)
+        build_shared(work)
         processes = []
         try:
             for index in range(count):
@@ -266,6 +301,7 @@ def main() -> int:
                 env.update({
                     "ERP_E2E_BACKEND_PORT": ports[index * 2],
                     "ERP_E2E_FRONTEND_PORT": ports[index * 2 + 1],
+                    "ERP_E2E_SHARED_BUILD": str(work / "shared"),
                     "ERP_E2E_BUILD_DIR": str(work / f"build-{index}"),
                     "PLAYWRIGHT_BLOB_OUTPUT_DIR": str(work / f"blob-{index}"),
                 })

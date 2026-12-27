@@ -94,6 +94,7 @@ def finish(expected: dict, report: Path, work: Path, codes: list[int], ports: li
         retry = report.with_name('retry.json')
         env = dict(os.environ, PLAYWRIGHT_JSON_OUTPUT_FILE=str(retry),
                    ERP_E2E_BACKEND_PORT=ports[0], ERP_E2E_FRONTEND_PORT=ports[1],
+                   ERP_E2E_SHARED_BUILD=str(work / 'shared'),
                    ERP_E2E_BUILD_DIR=str(work / 'retry-build'))
         env.pop('VITE_BACKEND_PORT', None)
         subprocess.run(['bash', 'scripts/ops/test-e2e.sh', '--reporter=list,json', '--workers=1',

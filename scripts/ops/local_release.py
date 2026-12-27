@@ -1079,6 +1079,11 @@ def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) 
             commands.append(('浏览器 E2E', frontend, ['npm', 'run', 'test:e2e', '--', *specs]))
         elif e2e_mode == 'all':
             commands.append(('浏览器 E2E', frontend, ['npm', 'run', 'test:e2e:parallel']))
+        elif (e2e_mode == 'selected' and not plan.get('e2e_core') and len(plan.get('e2e_paths', [])) >= 2
+              and plan.get('e2e_grep') == browser_filter(plan['e2e_paths'], False)):
+            specs = [str(PurePosixPath(path).relative_to('tests/e2e')) for path in plan['e2e_paths']]
+            commands.append(('浏览器 E2E', frontend, ['python3', '../scripts/ops/test-e2e-parallel.py',
+                                                  '--selected-cases', *specs]))
         elif e2e_mode == 'selected' and plan.get('e2e_grep'):
             commands.append(('浏览器 E2E', frontend, ['npm', 'run', 'test:e2e', '--', '--grep', plan['e2e_grep']]))
         elif e2e_mode == 'selected':

@@ -2620,3 +2620,64 @@ def test_static_increment_uses_verified_artifact_and_requires_fresh_inspect(tmp_
     with pytest.raises(ValueError, match='产物'):
         cli.static_release(args)
     assert actions.count('apply') == 1
+
+
+def test_browser_batch_stages_isolated_ports_and_rejects_stale_outputs(tmp_path):
+    work = tmp_path / 'heijin-e2e-shards-test'
+    shared = work / 'shared'
+    shared.mkdir(parents=True)
+    for name in ('index.html', 'guest.html'):
+        (shared / name).write_text('<head></head>')
+    (shared / 'app.js').write_text('original')
+
+    def stage(target, port):
+        env = dict(os.environ, ERP_E2E_SHARED_BUILD=str(shared), ERP_E2E_BUILD_DIR=str(target),
+                   VITE_E2E_WECHAT_PORT=str(port), ERP_E2E_BACKEND_PORT='8124', ERP_E2E_FRONTEND_PORT='5181')
+        return subprocess.run(['node', 'frontend/scripts/testing/e2e-build.mjs', 'stage'],
+                              cwd=PROJECT_ROOT, env=env, capture_output=True).returncode
+
+    for index, name in enumerate(('build-0', 'build-1', 'retry-build')):
+        target = work / name
+        port = 35000 + index
+        assert stage(target, port) == 0
+        for entry in ('index.html', 'guest.html'):
+            assert f'globalThis.__ERP_E2E_WECHAT_PORT__={port};' in (target / entry).read_text()
+            assert (shared / entry).read_text() == '<head></head>'
+        assert (target / 'app.js').read_text() == 'original'
+        (target / 'app.js').write_text('changed')
+        assert stage(target, port) != 0
+    for invalid in ('', 28761, 8124, 5181, 65536):
+        assert stage(work / 'build-3', invalid) != 0
+    assert stage(tmp_path / 'build-4', 35004) != 0
+
+
+def test_browser_parallel_selection_preserves_core_and_custom_filters():
+    import runpy
+    release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
+    paths = ['tests/e2e/cross/business-write.spec.ts', 'tests/e2e/cross/orders-lifecycle.spec.ts']
+
+    def command(files, grep):
+        plan = dict(mode='selected', paths=files, e2e_paths=files, e2e_mode='selected', e2e_grep=grep)
+        return next(cmd for name, _, cmd in release['gate_commands'](plan) if name == '浏览器 E2E')
+
+    pattern = release['browser_filter']
+    assert command(paths, pattern(paths, False))[-3:] == [
+        '--selected-cases', 'cross/business-write.spec.ts', 'cross/orders-lifecycle.spec.ts']
+    for files, grep in [(paths, pattern(paths, True)), (paths, 'custom'), (paths[:1], pattern(paths[:1], False))]:
+        assert command(files, grep)[-2:] == ['--grep', grep]
+
+
+def test_browser_finance_split_preserves_groups_and_line_selection():
+    import runpy
+    split = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/test-e2e-parallel.py'))['split_finance_flows']
+    path = 'cross/finance-write-ui.spec.ts'
+    expected = {1: ((path, 4, 1, 'group', 'a'), {}), 2: ((path, 9, 1, 'group', 'b'), {}),
+                3: ((path, 15, 1, 'c'), {})}
+    groups = {path: [path]}
+    weights = {path: 58}
+    split(groups, weights, expected)
+    assert list(groups.values()) == [[f'{path}:4', f'{path}:9'], [f'{path}:15']]
+    assert set(groups) == set(weights) and sum(weights.values()) == 58
+    groups = {path: [f'{path}:9']}
+    split(groups, {}, expected)
+    assert groups == {path: [f'{path}:9']}

@@ -44,9 +44,10 @@
       min-width: 0;
     }
   }
+  & .h5-order-disclosure > .ant-typography-secondary { font: var(--font-caption); }
   & .order-detail__optional {
     display: block;
-    font: var(--font-caption-2);
+    font: var(--font-caption);
     color: var(--color-text-tertiary);
     white-space: nowrap;
   }

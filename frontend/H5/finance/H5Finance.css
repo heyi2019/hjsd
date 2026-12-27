@@ -18,6 +18,7 @@
 .funds-action-modal.h5-form-cards .business-action-modal__content > .ant-typography {
   margin: 0;
   padding-inline: var(--space-3);
+  font: var(--font-caption);
 }
 
 /* 删除前逐项核对所选流水，长账户名只在值列内换行。 */

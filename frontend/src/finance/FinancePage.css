@@ -9,9 +9,6 @@
 .desktop-business-modal.funds-action-modal .ant-form-item-control-input-content {
   font-size: var(--field-font-size, var(--fs-subheadline));
 }
-.desktop-business-modal.funds-action-modal .business-registration-form .ant-form-item .ant-form-item-extra {
-  font: var(--font-caption-2);
-}
 .desktop-business-modal:is(.funds-action-modal, .payroll-modal, .studio-delete-modal) .business-action-modal__content :is(p, .ant-typography) {
   font: var(--font-caption);
 }

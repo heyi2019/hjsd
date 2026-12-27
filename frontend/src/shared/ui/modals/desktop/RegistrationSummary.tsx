@@ -20,7 +20,7 @@ export function RegistrationSummary({ label, items }: { label: string; items: (S
     {items.map(item => {
       if (!item) return null;
       const Icon = typeof item.icon === "string" ? icons[item.icon] : null;
-      return <div key={item.label} className={item.emphasis || item.icon === "number" ? "registration-summary__emphasis" : undefined}>
+      return <div key={item.label} data-kind={typeof item.icon === "string" ? item.icon : undefined} className={item.emphasis || item.icon === "number" ? "registration-summary__emphasis" : undefined}>
         <span>{Icon ? <Icon aria-hidden /> : item.icon}{item.label}</span>
         <strong>{item.value}</strong>
       </div>;

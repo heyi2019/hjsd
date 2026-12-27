@@ -28,6 +28,11 @@
   & :is(.anticon, svg) { flex: none; color: var(--color-primary); }
   & .anticon { font-size: var(--fs-18); }
   & strong, & strong .ui-money { font: var(--font-card-title); white-space: normal; }
+  & [data-kind="number"] > strong { font: 500 var(--fs-footnote)/1.5 var(--font-sans); }
+  & :is([data-kind="person"], [data-kind="phone"], [data-kind="name"]) > strong {
+    font: 500 var(--fs-subheadline)/1.5 var(--font-sans);
+  }
+  & [data-kind="note"] > strong { font: var(--font-caption); }
   & .registration-summary__emphasis :is(strong, .ui-money) { color: var(--color-primary); }
 
   @container (max-width: 760px) {

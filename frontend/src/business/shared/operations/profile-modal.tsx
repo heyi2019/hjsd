@@ -10,6 +10,7 @@ import { normalizeError } from "../../../shared/api/client";
 import type { Account } from "../../../shared/api/types/accounts";
 import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton } from "../../../shared/ui";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";
+import { useSession } from "../../../shared/state/session";
 import { useKeyedAsyncAction } from "../../../shared/hooks/useKeyedAsyncAction";
 import { useModalDiscard } from "../../../shared/ui/modals/useModalDiscard";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
@@ -53,9 +54,13 @@ export function OrderProfileModal({
   const initialProfile = useRef<{ description: string | null; images: string[] | null }>({ description: null, images: null });
   const [validationError, setValidationError] = useState<{ message: string } | null>(null);
   const { activeEmployees: employees, error: employeeError, settled, loading: employeesLoading, reloadFresh } = useEmployeeOptions(Boolean(target));
-  const employeesReady = settled && !employeesLoading && !employeeError;
-  const employeesReadyRef = useRef(employeesReady);
-  employeesReadyRef.current = employeesReady;
+  const { can } = useSession();
+  const authorized = can("order.update") && can("order.event.post");
+  // 客户端按完整请求体找回未确认的请求键，原样重试不能重新生成运营时间。
+  const operationTime = useRef<string | null>(null);
+  const readyToSave = authorized && settled && !employeesLoading && !employeeError;
+  const readyToSaveRef = useRef(readyToSave);
+  readyToSaveRef.current = readyToSave;
   const [form] = Form.useForm();
   const operators: number[] = Form.useWatch("operator_user_ids", form) ?? [];
   const initialOperators = useRef<number[] | undefined>(undefined);
@@ -73,6 +78,7 @@ export function OrderProfileModal({
 
   useLayoutEffect(() => {
     if (!target) return;
+    operationTime.current = null;
     initialOperators.current = undefined;
     const { account } = target;
     const existing = target.mode === "images" ? Boolean(account.account_images?.length) : Boolean(account.account_description?.trim());
@@ -94,6 +100,7 @@ export function OrderProfileModal({
   }, [form, targetKey]);
 
   function cancelEdit() {
+    operationTime.current = null;
     initialOperators.current = undefined;
     setDescription(initialProfile.current.description ?? "");
     setImages((initialProfile.current.images ?? []).slice(0, 9).map((url, index) => ({
@@ -114,15 +121,15 @@ export function OrderProfileModal({
 
   async function save() {
     const submittedTarget = target;
-    if (!canSave || !submittedTarget || !employeesReadyRef.current) return;
+    if (!canSave || !submittedTarget || !readyToSaveRef.current) return;
     const submittedSession = session.current();
     await write.run(async () => {
       setValidationError(null);
       try {
         const values = await form.validateFields();
-        if (!session.isCurrent(submittedSession) || !employeesReadyRef.current) return;
+        if (!session.isCurrent(submittedSession) || !readyToSaveRef.current) return;
         const imagePayload = submittedTarget.mode === "images" ? await imageValues() : null;
-        if (!session.isCurrent(submittedSession) || !employeesReadyRef.current) return;
+        if (!session.isCurrent(submittedSession) || !readyToSaveRef.current) return;
         if (submittedTarget.mode === "images" && !imagePayload?.length) {
           if (session.isCurrent(submittedSession)) setValidationError({ message: "请至少添加一张图片" });
           return;
@@ -138,13 +145,14 @@ export function OrderProfileModal({
           if (session.isCurrent(submittedSession)) setValidationError({ message: "当前账号没有来源订单，无法保存运营资料" });
           return;
         }
+        operationTime.current ??= dayjs().format("YYYY-MM-DDTHH:mm:ss");
         await ordersApi.updateExecution(orderId, {
           profile: payload,
           expected_profile: expectedProfile,
           events: [],
           new_events: [{
             operation_type: submittedTarget.mode === "images" ? "IMAGE" : "DESCRIPTION",
-            occurred_at: dayjs().format("YYYY-MM-DDTHH:mm:ss"),
+            occurred_at: operationTime.current,
             operator_user_ids: values.operator_user_ids ?? [],
             form_extra: { operation_source: operationSource },
           }],
@@ -174,7 +182,7 @@ export function OrderProfileModal({
   const title = isImages ? "作图" : "描述";
   const orderNo = target.account.source_order_no;
   const actionLabel = viewOnly ? "编辑" : mobile ? "保存" : isImages ? "保存图片" : "保存描述";
-  const actionDisabled = saving || (editing && (!employeesReady || !canSave));
+  const actionDisabled = saving || !authorized || (editing && (!readyToSave || !canSave));
   const handleAction = () => { if (viewOnly) setEditing(true); else void save(); };
   const cancelButton = hasExisting && editing ? <Button disabled={saving} onClick={cancelEditing.requestClose}>取消</Button> : null;
   const submitButton = mobile && (
@@ -208,11 +216,12 @@ export function OrderProfileModal({
       onOk={handleAction}
       formProps={{
         form,
-        onValuesChange: () => { initialOperators.current ??= [...operators]; },
+        onValuesChange: () => { operationTime.current = null; initialOperators.current ??= [...operators]; },
         disabled: saving || !editing,
       }}
       renderContent={(registrationForm) => (
         <>
+          {!authorized && <InlineError error={{ message: "当前没有保存运营资料的权限" }} />}
           {!mobile && <InlineError error={validationError} />}
           {employeeError ? <ErrorBanner error={{ ...normalizeError(employeeError), message: `员工目录加载失败：${normalizeError(employeeError).message}` }} retrying={employeesLoading} onRetry={() => { void reloadFresh().catch(() => undefined); }} /> : null}
           <InventoryAccountSummary account={target.account} showYuan={!mobile} />
@@ -241,7 +250,7 @@ export function OrderProfileModal({
               maxCount={9}
               fileList={images}
               beforeUpload={() => false}
-              onChange={({ fileList }) => setImages(fileList.slice(0, 9))}
+              onChange={({ fileList }) => { operationTime.current = null; setImages(fileList.slice(0, 9)); }}
             >
               {editing && (mobile || images.length < 9) && <>
                 {mobile ? <span aria-hidden="true">＋</span> : <PlusOutlined aria-hidden />}
@@ -264,7 +273,7 @@ export function OrderProfileModal({
                 showCount
                 value={description}
                 placeholder="补充账号等级、资源、限制等信息"
-                onChange={(event) => setDescription(event.target.value)}
+                onChange={(event) => { operationTime.current = null; setDescription(event.target.value); }}
               />
             </div>
           </Space>

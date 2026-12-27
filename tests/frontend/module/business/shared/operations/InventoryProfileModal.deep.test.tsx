@@ -1,11 +1,12 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Form } from "antd";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { OrderProfileModal, type OrderProfileTarget } from "@/business/shared/operations/profile-modal";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
+import * as session from "@/shared/state/session";
 import type { Account } from "@/shared/api/types/accounts";
 
 vi.mock("@/shared/api/cashflows.api");
@@ -72,6 +73,57 @@ beforeEach(() => {
 });
 
 describe("OrderProfileModal：描述与图片读取", () => {
+  it.each(["description", "images"] as const)("%s 超时跨秒重试保持相同请求内容，修改草稿后使用新时间", async (mode) => {
+    onTestFinished(() => { vi.useRealTimers(); });
+    vi.setSystemTime(new Date(2026, 10, 20, 10, 0, 0));
+    const update = vi.mocked(ordersApi.updateExecution).mockRejectedValueOnce(new Error("首次超时"))
+      .mockRejectedValueOnce(new Error("再次超时"));
+    renderModal({ account: { ...account, account_description: "" }, mode });
+    const edit = async (text: string) => {
+      if (mode === "images") await attachImage(text, text + ".png");
+      else fireEvent.change(screen.getByLabelText("账号描述"), { target: { value: text } });
+    };
+    await edit("first");
+    const save = screen.getByRole("button", { name: /保存/ });
+    await waitFor(() => expect(save).toBeEnabled());
+    await ui.click(save);
+    await screen.findByText("首次超时");
+    vi.setSystemTime(new Date(2026, 10, 20, 10, 1, 0));
+    await ui.click(save);
+    await screen.findByText("再次超时");
+    expect(update.mock.calls[1]).toEqual(update.mock.calls[0]);
+    await edit("changed");
+    await ui.click(save);
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(update.mock.calls[2][1].new_events?.[0].occurred_at).not.toBe(update.mock.calls[0][1].new_events?.[0].occurred_at);
+  });
+
+  it.each([false, true])("编辑中失去运营登记权限后阻止保存，恢复权限保留草稿，手机模式 %s", async mobile => {
+    const media = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: mobile && query.includes("max-width: 640px") }));
+    const original = session.useSession;
+    let allowed = true;
+    vi.spyOn(session, "useSession").mockImplementation(() => {
+      const current = original();
+      return { ...current, can: permission => permission === "order.event.post" ? allowed : current.can(permission) };
+    });
+    const target = { account, mode: "description" } as const;
+    const view = renderModal(target);
+    await ui.click(screen.getByRole("button", { name: "编辑" }));
+    fireEvent.change(screen.getByLabelText("账号描述"), { target: { value: "保留草稿" } });
+    const save = screen.getByRole("button", { name: /保存/ });
+    await waitFor(() => expect(save).toBeEnabled());
+    allowed = false;
+    view.rerender(<OrderProfileModal target={target} onClose={onClose} onSaved={onSaved} />);
+    expect(save).toBeDisabled();
+    await ui.click(save);
+    expect(ordersApi.updateExecution).not.toHaveBeenCalled();
+    allowed = true;
+    view.rerender(<OrderProfileModal target={target} onClose={onClose} onSaved={onSaved} />);
+    expect(screen.getByLabelText("账号描述")).toHaveValue("保留草稿");
+    expect(save).toBeEnabled();
+  });
+
   it("已有描述先只读，取消编辑恢复内容且不生成运营记录", async () => {
     renderModal({ account, mode: "description" });
     const area = await screen.findByLabelText("账号描述");

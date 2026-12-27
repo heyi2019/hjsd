@@ -36,6 +36,17 @@ type CustomersPageProps = {
   onClearCustomerOrderFilter?: () => void;
 };
 
+function useCreatedFilter(orderEntry: string | null = null) {
+  const [selection, setSelection] = useState<{ entry: string | null; range: [Dayjs, Dayjs] } | null>(null);
+  useEffect(() => { setSelection(null); }, [orderEntry]);
+  const range = selection?.entry === orderEntry ? selection.range : null;
+  const createdPeriod = range && { from: range[0].format("YYYY-MM-DD"), to: range[1].format("YYYY-MM-DD") };
+  const clearCreatedPeriod = () => setSelection(null);
+  const createdPicker = <BusinessPeriodPicker label="客户中心创建日期区间" value={range}
+    onChange={next => setSelection(next && { entry: orderEntry, range: next })} />;
+  return { createdPeriod, onClearCreatedPeriod: clearCreatedPeriod, createdPicker };
+}
+
 function CustomersPageContent({
   active = true,
   focusCustomerId,
@@ -56,13 +67,8 @@ function CustomersPageContent({
   const focusedCounterpartyId = focusCounterpartyId;
   const periodState = useBusinessPeriod();
   const orderEntry = customerOrderFilter ? JSON.stringify([customerOrderFilter.from, customerOrderFilter.to]) : null;
-  const [selection, setSelection] = useState<{ entry: string | null; range: [Dayjs, Dayjs] } | null>(null);
-  useEffect(() => { setSelection(null); }, [orderEntry]);
-  const range = selection?.entry === orderEntry ? selection.range : null;
-  const createdPeriod = range && { from: range[0].format("YYYY-MM-DD"), to: range[1].format("YYYY-MM-DD") };
-  const clearCreatedPeriod = () => setSelection(null);
-  const createdPicker = <BusinessPeriodPicker label="客户中心创建日期区间" value={range}
-    onChange={next => setSelection(next && { entry: orderEntry, range: next })} />;
+  const directoryFilter = useCreatedFilter(orderEntry);
+  const leadFilter = useCreatedFilter();
   const { can } = useSession();
   const allowed = ["customers", "counterparties", "leads"].filter(key => can(key === "counterparties" ? "counterparty.read" : key === "leads" ? "lead.read" : "customer.read"));
   const [requestedTab, setActiveTab] = useState((leadByNumber || leadListEntry || mobile && leadDetail) ? "leads" : mobile && counterpartyDetail || focusedCounterpartyId || counterpartyByNumber || entryTab === "counterparties" ? "counterparties" : "customers");
@@ -90,9 +96,9 @@ function CustomersPageContent({
         activeKey={activeTab}
         onChange={setActiveTab}
         items={[
-          { key: "customers", label: customerTabLabel("客户档案", "CUSTOMER"), children: <CustomerPanel active={active && periodState.ready && activeTab === "customers"} waitingForPeriod={waitingForPeriod && activeTab === "customers"} focusId={focusedCustomerId} orderFilter={customerOrderFilter} onClearOrderFilter={onClearCustomerOrderFilter} createdPeriod={createdPeriod} onClearCreatedPeriod={clearCreatedPeriod} createdPicker={createdPicker} /> },
-          { key: "counterparties", label: customerTabLabel(mobile ? "合作方" : "合作方（同行/供货方/平台）", "COUNTERPARTY"), children: <CounterpartyPanel counterpartyNo={active ? counterpartyByNumber : undefined} active={active && periodState.ready && activeTab === "counterparties"} focusId={focusedCounterpartyId} createdPeriod={createdPeriod} onClearCreatedPeriod={clearCreatedPeriod} createdPicker={createdPicker} /> },
-          { key: "leads", label: customerTabLabel("客户需求池", "LEAD"), children: <CustomerLeadPanel leadNo={active ? leadByNumber : undefined} active={active && periodState.ready && activeTab === "leads"} createdPeriod={periodState.period} onClearCreatedPeriod={periodState.useAllPeriods} createdPicker={<BusinessPeriodPicker label="客户中心创建日期区间" state={periodState} />} /> },
+          { key: "customers", label: customerTabLabel("客户档案", "CUSTOMER"), children: <CustomerPanel active={active && periodState.ready && activeTab === "customers"} waitingForPeriod={waitingForPeriod && activeTab === "customers"} focusId={focusedCustomerId} orderFilter={customerOrderFilter} onClearOrderFilter={onClearCustomerOrderFilter} {...directoryFilter} /> },
+          { key: "counterparties", label: customerTabLabel(mobile ? "合作方" : "合作方（同行/供货方/平台）", "COUNTERPARTY"), children: <CounterpartyPanel counterpartyNo={active ? counterpartyByNumber : undefined} active={active && periodState.ready && activeTab === "counterparties"} focusId={focusedCounterpartyId} {...directoryFilter} /> },
+          { key: "leads", label: customerTabLabel("客户需求池", "LEAD"), children: <CustomerLeadPanel leadNo={active ? leadByNumber : undefined} active={active && periodState.ready && activeTab === "leads"} {...leadFilter} /> },
         ].filter(item => allowed.includes(item.key))}
       />
     </section>

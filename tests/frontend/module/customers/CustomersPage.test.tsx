@@ -35,7 +35,6 @@ vi.mock("@/shared/api/pools.api");
 vi.mock("@/shared/api/rebates.api");
 vi.mock("@/shared/api/reports.api");
 vi.mock("@/shared/api/stocks.api");
-vi.mock("@/customers/leads/CustomerLeadPanel", () => ({ CustomerLeadPanel: () => <div /> }));
 
 vi.mock("@/business/shared/order_detail/OrderDetailDialog", () => ({
   OrderDetailDialog: ({ onChanged, onClose }: { onChanged: () => void; onClose: () => void }) =>
@@ -263,6 +262,26 @@ describe("CustomersPage：客户档案", () => {
       expect(params).not.toHaveProperty("created_from");
       expect(params).not.toHaveProperty("created_to");
     }
+  });
+
+  it("客户需求池默认全部，不继承客户档案的创建日期，列表与统计同步切换", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    renderLight(<CustomersPage />, { user: "admin" });
+    await screen.findByText("CUS-0001");
+    await user.click(screen.getByRole("button", { name: "上期" }));
+    await user.click(screen.getByRole("tab", { name: "客户需求池" }));
+    await waitFor(() => expect(leadsApi.summary).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "全部" })).toHaveAttribute("aria-pressed", "true");
+    for (const api of [leadsApi.page, leadsApi.summary]) {
+      const params = vi.mocked(api).mock.calls[0][0];
+      for (const key of ["created_from", "created_to", "todo", "status"]) expect(params).not.toHaveProperty(key);
+    }
+    await user.click(screen.getByRole("button", { name: "本期" }));
+    await waitFor(() => {
+      for (const api of [leadsApi.page, leadsApi.summary]) {
+        expect(api).toHaveBeenLastCalledWith(expect.objectContaining({ created_from: expect.any(String), created_to: expect.any(String) }));
+      }
+    });
   });
 
   it("切换创建日期只刷新当前客户页签", async () => {

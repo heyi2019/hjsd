@@ -512,6 +512,8 @@ describe("AppShell：角色展示与退出", () => {
 
   it("工作台个人卡片提供我的当期订单和我的当期收益入口，并进入对应业务视图", async () => {
     await renderShell({ user: "admin" });
+    // 单独运行时登录后的页面模块尚未加载，先等工作台入口挂载。
+    await screen.findByTestId("workbench-personal-orders", {}, { timeout: 10_000 });
     const topbar = document.querySelector(".topbar") as HTMLElement;
     const workbench = document.querySelector(".workbench-page") as HTMLElement;
 

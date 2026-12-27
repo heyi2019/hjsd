@@ -1,3 +1,6 @@
+import { pageLoaders } from "@/app/pageLoaders";
+import { OrdersLedgerPanel } from "@/business/businessPanels";
+import { canViewOrderAllocation } from "@/shared/lib/inventoryPermissions";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { notificationsApi, type NotificationCategory } from "../../shared/api/notifications.api";
@@ -9,6 +12,10 @@ import { appMessage } from "../../shared/ui/appFeedback";
 
 const PAGE_SIZE = 10;
 export const LATEST_PREVIEW_SIZE = 3;
+
+function isPendingAllocation(item: NotificationItem) {
+  return item.notification_type === "PROFIT_PENDING" && item.entity_type === "order";
+}
 
 export function isProfitNotification(item: NotificationItem) {
   return item.entity_type === "order" && (item.notification_type === "PROFIT_PENDING" || item.notification_type === "PROFIT_ALLOCATED");
@@ -26,6 +33,14 @@ export function useNotifications({
   const [dataOwner, setDataOwner] = useState(dataOwnerKey);
   const [selected, setSelected] = useState<NotificationItem | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const hasAllocationEntry = active && dataOwner === dataOwnerKey && !!onPendingProfitNotificationsClick
+    && canViewOrderAllocation(can) && notifications.some(isPendingAllocation);
+  useEffect(() => {
+    // 消息可见时只准备代码，点击并确认目标订单后才读取分润。
+    if (!hasAllocationEntry) return;
+    void pageLoaders.business().catch(() => undefined);
+    void OrdersLedgerPanel.preload();
+  }, [hasAllocationEntry]);
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const [notificationLoading, setNotificationLoading] = useState(true);
   const [requestedCategory, setCategory] = useState<NotificationCategory>("latest");
@@ -136,7 +151,7 @@ export function useNotifications({
     const generation = cursor.current.generation;
     let optimisticRead = false;
     try {
-      if (item.notification_type === "PROFIT_PENDING" && item.entity_type === "order") {
+      if (isPendingAllocation(item)) {
         // 目标页实际打开分润后再标记；查询失败或无权查看时消息仍保留未读。
         await onPendingProfitNotificationsClick?.(item.id);
         return;

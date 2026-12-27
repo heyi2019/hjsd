@@ -1,26 +1,10 @@
-import { activeEmployeeList } from "@/shared/lib/referenceOptions";
-import { useCallback, useRef } from "react";
+import { startTransition, useCallback, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import { normalizeError } from "../../shared/api/client";
-import { ordersApi } from "../../shared/api/orders-api/orders";
-import { employeesApi } from "../../shared/api/org.api";
-import { profitAllocationApi } from "../../shared/api/profitAllocation.api";
 import type { Order } from "../../shared/api/types/orders";
 import type { LatestRequest } from "../../shared/hooks/useLatestRequest";
 import { appMessage } from "../../shared/ui/appFeedback";
-import { unconfiguredCompanyRate } from "./allocationResponse";
-
-async function loadAllocation(target: Order | number, refreshOrder: boolean) {
-  const id = typeof target === "number" ? target : target.id;
-  const [order, result, employees] = await Promise.all([
-    typeof target === "number" || refreshOrder ? ordersApi.ledgerRow(id) : target,
-    profitAllocationApi.allocations(id),
-    employeesApi.list({ fresh: true }),
-  ]);
-  const missingRate = unconfiguredCompanyRate(result);
-  if (order?.id !== id || missingRate === null) throw new Error("分润数据不完整，请刷新后重试");
-  const employeeOptions = activeEmployeeList(employees).map(({ id, display_name }) => ({ value: id, label: display_name }));
-  return { order, result, employeeOptions, missingRate };
-}
+import { loadAllocation, takeAllocation } from "./allocationLoad";
 
 export type AllocationDraft = {
   session: number;
@@ -29,6 +13,7 @@ export type AllocationDraft = {
 };
 
 export function useProfitAllocation(selectedOrder: Order | null, actionRequest: LatestRequest) {
+  const { state } = useLocation();
   const allocationDisplay = useRef<((draft: AllocationDraft | null) => void) | null>(null);
   const pending = useRef<{ id: number; session: number }>();
 
@@ -47,9 +32,13 @@ export function useProfitAllocation(selectedOrder: Order | null, actionRequest: 
     const session = actionRequest.current();
     const fromLink = typeof target === "number";
     pending.current = { id, session };
-    allocationDisplay.current?.({ session, fromLink });
     try {
-      const data = await loadAllocation(target, sourceOrder != null);
+      const prepared = fromLink ? takeAllocation(id, state?.allocationKey) : undefined;
+      const request = prepared ?? loadAllocation(target, sourceOrder != null);
+      const showLoading = () => allocationDisplay.current?.({ session, fromLink });
+      if (prepared) startTransition(showLoading);
+      else showLoading();
+      const data = await request;
       if (!actionRequest.isCurrent(session)) return;
       allocationDisplay.current?.({ session, fromLink, data });
     } catch (error) {

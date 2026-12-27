@@ -1,3 +1,5 @@
+import { prepareAllocation, takeAllocation } from "@/business/profit_allocation/allocationLoad";
+import * as client from "@/shared/api/client";
 import { ui, order1, order2, order3, actionAllocationRows, openLedger, tableRow, openRowMenu, modalOf, clickModalOk } from "@fixtures/business/orders/ordersPageSetup";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -120,6 +122,25 @@ function renderAllocationLink() {
 describe("OrdersPage：订单分润", () => {
   beforeEach(() => {
     vi.mocked(ordersApi.ledgerRow).mockImplementation(async id => id === order2.id ? order2 : order1);
+  });
+
+  it("工作台分润预取仅同一会话、订单和导航可领取一次", async () => {
+    const current = vi.fn(() => true);
+    const session = vi.spyOn(client, "captureApiSession").mockReturnValue(current);
+    try {
+      vi.mocked(profitAllocationApi.allocations).mockResolvedValue(profitAllocationResponse([]));
+      const key = prepareAllocation(order1.id);
+      expect(takeAllocation(order2.id, key)).toBeUndefined();
+      expect(takeAllocation(order1.id, key + 1)).toBeUndefined();
+      await expect(takeAllocation(order1.id, key)).resolves.toMatchObject({ order: { id: order1.id } });
+      expect(takeAllocation(order1.id, key)).toBeUndefined();
+      expect(profitAllocationApi.allocations).toHaveBeenCalledTimes(1);
+      const next = prepareAllocation(order2.id);
+      current.mockReturnValue(false);
+      expect(takeAllocation(order2.id, next)).toBeUndefined();
+    } finally {
+      session.mockRestore();
+    }
   });
 
   it("运营人员缺少在职选项时按单人台账姓名回显", async () => {

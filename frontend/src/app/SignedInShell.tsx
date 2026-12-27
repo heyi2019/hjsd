@@ -1,3 +1,6 @@
+import { prepareAllocation } from "../business/profit_allocation/allocationLoad";
+import { canViewOrderAllocation } from "../shared/lib/inventoryPermissions";
+import { prefetchEntry } from "./pagePrefetch";
 import { TeamSwitcher } from "@/shared/ui/TeamSwitcher";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { h5ParentState, readH5Parent } from "@h5/shared/ui/h5NavigationState";
@@ -98,7 +101,17 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
     navigate(`/${key}${tab ? `/${tab}` : ""}`, h5PartyDetail ? { state: h5ParentState(location.pathname, location.search) } : undefined);
   }, [navigate, mobile, location.pathname, location.search]);
   const returnToWorkbench = useCallback(() => navigate(-1), [navigate]);
-  const navigateToWorkbenchPath = useCallback((path: string) => navigate(path, { state: h5ParentState("/workbench") }), [navigate]);
+  const navigateToWorkbenchPath = useCallback((path: string) => {
+    const [pathname, search] = path.split("?");
+    const id = Number(new URLSearchParams(search).get("allocation_order_id"));
+    const state = h5ParentState("/workbench");
+    if (pathname === "/business/ledger" && Number.isSafeInteger(id) && id > 0 && canViewOrderAllocation(can)) {
+      prefetchEntry(pathname, search, can, mobile);
+      navigate(path, { state: { ...state, allocationKey: prepareAllocation(id) } });
+      return;
+    }
+    navigate(path, { state });
+  }, [navigate, can, mobile]);
   const clearCustomerOrderFilter = useCallback(() => navigate("/customers", { replace: true }), [navigate]);
   // keep-alive：访问过的页面持续挂载，仅非激活态隐藏（display:none），避免切导航重挂载丢状态。
   const [visited, setVisited] = useState<Set<string>>(() => new Set([active]));

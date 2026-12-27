@@ -55,10 +55,9 @@ def report_for_export(
         commission = commission_reconciliation(
             session, from_date=from_date, to_date=to_date, user=user,
             mine=mine, all_people=all_people, user_id=user_id, team_id=team_id, allocation_status=allocation_status,
+            sort_desc=sort_desc is not False,
         )
         groups = commission["order_groups"]
-        if sort_desc is not None:
-            groups.sort(key=lambda row: (str(row["outbound_date"] or row["inventory_date"] or ""), row["order_id"]), reverse=sort_desc)
         return {
             "items": [
                 ({**detail, "allocation_status": "未配置", "profit_base": "未配置", "rate": None}
@@ -72,10 +71,9 @@ def report_for_export(
         }
     if name == "business-pnl":
         return business_pnl_report(session, from_date=from_date, to_date=to_date, user=user)
-    report = order_profit_detail(session, from_date=from_date, to_date=to_date, user=user, team_id=team_id)
-    if sort_desc is not None:
-        report["items"].sort(key=lambda row: (row["sale_date"], row["order_id"]), reverse=sort_desc)
-    return report
+    return order_profit_detail(
+        session, from_date=from_date, to_date=to_date, user=user, team_id=team_id, sort_desc=sort_desc is not False,
+    )
 
 
 def profit_csv_file(session: Session, *, from_date, to_date, user, sort_desc, team_id=None, order_type=None, game=None, channel=None, keyword=None):

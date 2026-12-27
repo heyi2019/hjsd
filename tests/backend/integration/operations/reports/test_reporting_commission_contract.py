@@ -160,6 +160,18 @@ def test_commission_pages_keep_filtered_totals_people_and_export(seeded_db, seed
     result = page.json()
     assert [group["order_id"] for group in result["order_groups"]] == [orders[1].id]
     assert result["total"] == {"order_count": 3, "profit_base": "54.00"}
+    scope = {"all_people": "true", "user_id": 7}
+    for sort, expected in (({}, orders[::-1]), ({"sort_desc": False}, orders)):
+        query = {**scope, **sort}
+        full = seeded_client.get("/api/reports/commission", params=query, headers=headers).json()
+        assert [group["order_id"] for group in full["order_groups"]] == [order.id for order in expected]
+        tail = seeded_client.get("/api/reports/commission", params={**query, "offset": 1}, headers=headers).json()
+        assert tail["order_groups"] == full["order_groups"][1:]
+        assert tail["total"] == full["total"] == result["total"]
+        assert tail["people_summary"] == result["people_summary"]
+        csv_file = seeded_client.get("/api/reports/commission/export.csv", params=query, headers=headers)
+        details = [row for row in csv.DictReader(io.StringIO(csv_file.text.lstrip("\ufeff"))) if row["行类型"] == "明细"]
+        assert [row["订单号"] for row in details] == [order.order_no for order in expected]
     assert [(person["user_id"], person["order_count"], person["profit_base"]) for person in result["people_summary"]] == [(7, 3, "54.00")]
     for status, expected in (("confirmed", 3), ("pending", 0), ("unconfigured", 0)):
         query = {**params, "allocation_status": status}

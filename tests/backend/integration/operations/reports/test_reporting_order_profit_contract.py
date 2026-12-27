@@ -157,6 +157,16 @@ def test_order_profit_pages_keep_full_totals_and_export(seeded_db, seeded_client
     assert [row["order_id"] for row in ascending.json()["items"]] == [orders[0].id, orders[1].id]
     empty = seeded_client.get("/api/reports/order-profit", params={"limit": 1, "offset": 20}, headers=headers).json()
     assert empty["items"] == [] and empty["count"] == 3 and empty["total"] == data["total"]
+    for sort, expected in (({}, orders[::-1]), ({"sort_desc": False}, orders)):
+        full = seeded_client.get("/api/reports/order-profit", params=sort, headers=headers).json()
+        assert [row["order_id"] for row in full["items"]] == [order.id for order in expected]
+        tail = seeded_client.get("/api/reports/order-profit", params={**sort, "offset": 1}, headers=headers).json()
+        assert tail["items"] == full["items"][1:]
+        assert tail["total"] == full["total"] == data["total"]
+        assert tail["count"] == full["count"] == 3
+        csv_file = seeded_client.get("/api/reports/order-profit/export.csv", params=sort, headers=headers)
+        details = [row for row in csv.DictReader(io.StringIO(csv_file.text.lstrip("\ufeff"))) if row["行类型"] == "明细"]
+        assert [row["订单号"] for row in details] == [order.order_no for order in expected]
     exported = seeded_client.get("/api/reports/order-profit/export.csv", params={"sort_desc": "true"}, headers=headers)
     rows = [row for row in csv.DictReader(io.StringIO(exported.text.lstrip("\ufeff"))) if row["行类型"] == "明细"]
     assert [row["订单号"] for row in rows] == [order.order_no for order in reversed(orders)]

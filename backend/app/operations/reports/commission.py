@@ -206,13 +206,10 @@ def commission_reconciliation(
 
     # 全期统计只保留编号和金额，明细字典仅为当前页构造。
     ids = {order.id for _, order in rows}
-    if limit is None:
-        page_ids = sorted(ids)
-    else:
-        page_ids = sorted(
-            ids, key=lambda oid: (str(result.sale_dates.get(oid) or result.entry_dates.get(oid) or ""), oid),
-            reverse=sort_desc,
-        )[offset:offset + limit]
+    page_ids = sorted(
+        ids, key=lambda oid: (str(result.sale_dates.get(oid) or result.entry_dates.get(oid) or ""), oid),
+        reverse=sort_desc,
+    )[offset:None if limit is None else offset + limit]
     visible = set(page_ids)
     person_totals: dict[int, dict[str, Any]] = {}
     total_profit_base = ZERO

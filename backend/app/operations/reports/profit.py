@@ -60,15 +60,14 @@ def order_profit_detail(
     period = _order_period(
         session, from_date=from_date, to_date=to_date, user=user, team_id=team_id, order_type=order_type, game=game, channel=channel, keyword=keyword,
     )
-    details = _profit_details()
     income_total = cost_total = ZERO
     months = {}
     dated = (game is not None or channel is not None) and not keyword
     if limit is None:
-        period = period.subquery()
-        orders = session.execute(details.join(period, period.c.id == Order.id).add_columns(period.c.sale_date)).all()
+        orders = session.execute(_ordered_profit_details(period, sort_desc)).all()
         order_ids = [row.id for row in orders]
-        dated_orders = ((row, row.sale_date) for row in orders)
+        # 未指定上限时也支持跳过明细，汇总和趋势仍覆盖整个筛选区间。
+        dated_orders = ((row, row.sale_date) for row in orders[offset:])
         count = len(order_ids)
         cashflow_by_order = cashflow_totals_by_order(session, order_ids=order_ids)
         if dated:
@@ -104,7 +103,7 @@ def order_profit_detail(
                 cashflow_by_order[group.detail_id] = income, expense, ZERO
         by_id = {}
         if page_dates:
-            page_stmt = _apply_order_scope(details.where(Order.id.in_(page_dates)), user, session)
+            page_stmt = _apply_order_scope(_profit_details().where(Order.id.in_(page_dates)), user, session)
             by_id = {row.id: row for row in session.execute(page_stmt)}
         dated_orders = ((by_id[key], sold_on) for key, sold_on in page_dates.items() if key in by_id)
     # 返点收益列 = 该订单返点记录金额合计，与收入列里的返点部分是同一笔钱。
@@ -130,6 +129,13 @@ def _profit_details():
         Order.account_snapshot["extra_values"].label("snapshot_extra"),
         Account.form_extra.label("account_extra"),
     ).outerjoin(Account, Account.id == Order.account_id)
+
+
+def _ordered_profit_details(period, sort_desc):
+    period = period.subquery()
+    stmt = _profit_details().join(period, period.c.id == Order.id).add_columns(period.c.sale_date)
+    keys = (period.c.sale_date, period.c.id)
+    return stmt.order_by(*(key.asc() if sort_desc is False else key.desc() for key in keys))
 
 
 def _profit_items(dated_orders, cashflow_by_order, rebate_by_order):
@@ -167,11 +173,8 @@ def profit_export_batches(session: Session, *, from_date, to_date, user, sort_de
     _validate_date_range(from_date, to_date)
     period = _order_period(
         session, from_date=from_date, to_date=to_date, user=user, team_id=team_id, order_type=order_type, game=game, channel=channel, keyword=keyword,
-    ).subquery()
-    stmt = _profit_details().join(period, period.c.id == Order.id).add_columns(period.c.sale_date)
-    if sort_desc is not None:
-        keys = (period.c.sale_date, period.c.id)
-        stmt = stmt.order_by(*(key.desc() if sort_desc else key.asc() for key in keys))
+    )
+    stmt = _ordered_profit_details(period, sort_desc)
     with session.execute(stmt.execution_options(yield_per=batch_size)) as result:
         for orders in result.partitions(batch_size):
             ids = [order.id for order in orders]

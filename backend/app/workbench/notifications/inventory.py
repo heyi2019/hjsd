@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 
-from sqlalchemy import String, cast, exists, or_, select
+from sqlalchemy import String, and_, cast, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.money import to_money
@@ -44,10 +44,10 @@ def mask_inventory_costs(db: Session, user: CurrentUser | None, items: list[Noti
             item.message = re.sub(r"成本[^·]*", "成本 — ", item.message).rstrip()
 
 
-def sync_inventory_notifications_for_user(db: Session, user: CurrentUser) -> int:
-    """为当前用户可见的超期库存生成提醒，未读或仍在已读间隔内时不重发。"""
+def sync_inventory_notifications_for_user(db: Session, user: CurrentUser) -> tuple[int, int]:
+    """返回新增和更新的提醒数。已读间隔内不重发，已读正文保留原值。"""
     if not user.has(PERM_INVENTORY_READ):
-        return 0
+        return 0, 0
     from app.business.inventory.reminders import inventory_aging_filter
     from app.business.inventory.stock_scope import inventory_ledger_query
     from app.shared.reminder_config import read_reminder_config
@@ -58,33 +58,43 @@ def sync_inventory_notifications_for_user(db: Session, user: CurrentUser) -> int
     days = config["inventory_aging_days"]
     overrides = config["inventory_days_by_type"]
     if days is None and not overrides:
-        return 0
-    previous = select(Notification.id).where(
+        return 0, 0
+    previous = and_(
         Notification.recipient_user_id == user.id,
         Notification.notification_type == service.INVENTORY_AGING,
         Notification.entity_type == "account",
         Notification.entity_id == cast(Account.id, String),
     )
     if interval := config["inventory_repeat_days"]:
-        previous = previous.where(or_(
+        previous = and_(previous, or_(
             Notification.read_at.is_(None), Notification.read_at > now_second() - timedelta(days=interval),
         ))
     stmt = inventory_ledger_query(db, user).add_columns(_cost_scope(db, user))
     if config["inventory_owner_only"]:
         stmt = stmt.where(Order.owner_id == user.id)
-    pairs = db.execute(stmt.where(
-        inventory_aging_filter(date.today(), days, overrides), ~exists(previous),
-    ).order_by(Account.id, Order.id)).all()
-    # 同一库存可能关联多条在途订单；仍按库存账号只生成一条。
+    pairs = db.execute(stmt.add_columns(Notification).outerjoin_from(Account, Notification, previous).where(
+        inventory_aging_filter(date.today(), days, overrides), Notification.read_at.is_(None),
+    ).order_by(Account.id, Order.id))
+    # 同一库存可能关联多条在途订单。新提醒只选首单，旧提醒只刷新原单。
     pending = {}
-    for account, order, show_cost in pairs:
-        pending.setdefault(account.id, (account, order, show_cost))
-    records = []
-    for account, order, show_cost in pending.values():
+    updated = 0
+    for account, order, show_cost, notice in pairs:
+        if notice is not None and not notice.message.startswith(f"订单 {order.order_no} · "):
+            continue
         threshold = overrides.get(order.order_type, days)
         key = str(account.id)
         game_type = account.game_type or (order.account_snapshot or {}).get("game_type") or "未设置游戏类型"
         cost = to_money(account.cost_amount) if show_cost else "—"
-        records.append((key, f"订单 {order.order_no} · {game_type} · 成本 {cost} · 库存 {account.stock_no or key} 已超过 {threshold} 天"))
-    return add_numbered_notifications(db, user_id=user.id, notification_type=service.INVENTORY_AGING,
-                                      title="库存超期提醒", entity_type="account", records=records)
+        message = f"订单 {order.order_no} · {game_type} · 成本 {cost} · 库存 {account.stock_no or key} 已超过 {threshold} 天"
+        if notice is not None and not show_cost:
+            # 无金额权限时只更新天数，不把当前成本写入消息，也不抹去原有快照。
+            message = re.sub(r"已超过 [0-9]+ 天$", f"已超过 {threshold} 天", notice.message)
+        if notice is None:
+            pending.setdefault(key, message)
+        elif notice.message != message:
+            notice.message = message
+            notice.updated_by = "system"
+            updated += 1
+    created = add_numbered_notifications(db, user_id=user.id, notification_type=service.INVENTORY_AGING,
+                                         title="库存超期提醒", entity_type="account", records=list(pending.items()))
+    return created, updated

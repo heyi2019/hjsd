@@ -17,10 +17,10 @@ IT-A01-2058,d84fde69940daab8844b,P1,作图与上架资料生成
 IT-A01-2059,39b58d89513a2a9167f5,P1,作图与上架资料生成
 IT-A01-2060,b64f18cdb84271c05ba9,P1,作图与上架资料生成
 IT-A01-2061,aab1ea2f95b56648769c,P1,作图与上架资料生成
-IT-A01-2062,36c79fe7dd2d5e92ff76,P1,库存提醒阈值、库存类型及读后重复提醒的业务行为；核对：test_inventory_reminder_respects_calendar_threshold_and_changes
+IT-A01-2062,4160a2b538a42b10d16e,P1,库存提醒按自然日判断，未读同步成本及阈值，已读保留快照；核对：test_inventory_reminder_respects_calendar_threshold_and_changes
 IT-A01-2063,6903accfb8b2c18b510e,P1,提醒与工作台统计
-IT-A01-2066,5190a3eb80918fd3e285,P1,库存提醒按业务类型和已读间隔再次生成
-IT-A01-2067,e383ddae04ca6277f562,P1,未配置天数时不生成库存提醒及汇总
+IT-A01-2066,5e02114fa738ba961e1f,P1,库存提醒按业务类型和已读间隔再次生成
+IT-A01-2067,d2ef28fc85aa1f1a0ca7,P1,未配置天数时不生成库存提醒及汇总
 IT-A01-2068,2ee95df47fe4f8995cec,P0,实际核对库存成本阈值或工作台业务金额指标，错误会误导资金判断；核对：test_inventory_cost_alert_only_above_limit
 IT-A01-2073,13b72f665a391746d6a4,P1,提醒与工作台统计
 IT-A01-2074,d885add47df3a1f47b5d,P1,提醒与工作台统计

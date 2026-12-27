@@ -225,12 +225,18 @@ def test_inventory_reminder_omits_cost_without_amount_access(seeded_db):
     account.inventory_entry_at = datetime(2020, 1, 1)
     seeded_db.flush()
     user = CurrentUser(id=2, username="seeduser2", permissions=frozenset({"notification.read", "inventory.read"}))
-    assert sync_inventory_notifications_for_user(seeded_db, user) == 1
+    assert sync_inventory_notifications_for_user(seeded_db, user) == (1, 0)
     notice = seeded_db.scalars(select(Notification).where(
         Notification.notification_type == "INVENTORY_AGING", Notification.recipient_user_id == user.id,
     )).one()
     assert order.order_no in notice.message and "超过 7 天" in notice.message
     assert "500" not in notice.message
+    notice.message = notice.message.replace("超过 7 天", "超过 10 天")
+    account.cost_amount = Decimal("425.75")
+    seeded_db.flush()
+    assert sync_inventory_notifications_for_user(seeded_db, user) == (0, 1)
+    assert "成本 —" in notice.message and "超过 7 天" in notice.message
+    assert "425.75" not in notice.message
 
 
 def test_inventory_reminder_rechecks_historical_amount_scope(seeded_db):
@@ -299,22 +305,37 @@ def test_inventory_reminder_respects_calendar_threshold_and_changes(seeded_db, m
         entries.append(str(account.id))
     seeded_db.flush()
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")
-    assert inventory.sync_inventory_notifications_for_user(seeded_db, user) == 1
+    assert inventory.sync_inventory_notifications_for_user(seeded_db, user) == (1, 0)
     def notified():
         return {item.entity_id for item in seeded_db.scalars(select(Notification).where(Notification.recipient_user_id == 1, Notification.notification_type == "INVENTORY_AGING")).all()}
     assert notified() == {entries[0]}
+    from app.workbench.notifications.router import sync_reminders
+
+    notice = seeded_db.scalars(select(Notification).where(
+        Notification.recipient_user_id == user.id, Notification.notification_type == "INVENTORY_AGING",
+        Notification.entity_id == entries[0],
+    )).one()
+    account = seeded_db.get(Account, int(entries[0]))
+    account.cost_amount = Decimal("425.75")
     setting.options = [{"value": "inventory_aging_days", "label": "6"}]
     seeded_db.flush()
-    assert inventory.sync_inventory_notifications_for_user(seeded_db, user) == 2
+    assert sync_reminders(seeded_db, user) == {"created": 2, "updated": 1}
+    assert "成本 425.75" in notice.message and "已超过 6 天" in notice.message
+    assert sync_reminders(seeded_db, user) == {"created": 0}
+    notice.read_at = datetime(2026, 11, 22, 10)
+    account.cost_amount = Decimal("500.00")
+    seeded_db.flush()
+    assert sync_reminders(seeded_db, user) == {"created": 0}
+    assert "成本 425.75" in notice.message
     assert notified() == {entries[0], entries[1], entries[2]}
-    assert inventory.sync_inventory_notifications_for_user(seeded_db, user) == 0
+    assert inventory.sync_inventory_notifications_for_user(seeded_db, user) == (0, 0)
     order.owner_id = 2
     setting.options = [{"value": "inventory_aging_days", "label": "5"}, {"value": "inventory_owner_only", "label": "1"}]
     seeded_db.flush()
-    assert inventory.sync_inventory_notifications_for_user(seeded_db, user) == 0
+    assert inventory.sync_inventory_notifications_for_user(seeded_db, user) == (0, 2)
     setting.options = setting.options[:1]
     seeded_db.flush()
-    assert inventory.sync_inventory_notifications_for_user(seeded_db, user) == 1
+    assert inventory.sync_inventory_notifications_for_user(seeded_db, user) == (1, 0)
 
 
 def test_deposit_reminders_use_outstanding_balance_and_current_pool_access(seeded_db):
@@ -416,7 +437,7 @@ def test_unset_inventory_reminder_does_not_generate_alerts(seeded_db):
     account.inventory_entry_at = datetime(2020, 1, 1)
     seeded_db.flush()
     user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")
-    assert sync_inventory_notifications_for_user(seeded_db, user) == 0
+    assert sync_inventory_notifications_for_user(seeded_db, user) == (0, 0)
     summary = dashboard_inventory_summary(seeded_db, reminder_days=None, user=user)
     assert summary["account_count"] >= 1
     assert summary["aging_count"] == 0
@@ -454,7 +475,7 @@ def test_inventory_type_days_and_repeat_after_read(seeded_db, monkeypatch):
                                           days_by_type=config["inventory_days_by_type"], user=user)
     assert summary["aging_count"] == 2
     sync = inventory.sync_inventory_notifications_for_user
-    assert sync(seeded_db, user) == 2
+    assert sync(seeded_db, user) == (2, 0)
     messages = {m.entity_id: m for m in seeded_db.scalars(select(Notification).where(
         Notification.notification_type == "INVENTORY_AGING", Notification.recipient_user_id == user.id))}
     assert set(messages) == {ids["TH"], ids["DG"]}
@@ -462,11 +483,11 @@ def test_inventory_type_days_and_repeat_after_read(seeded_db, monkeypatch):
     assert "超过 7 天" in messages[ids["DG"]].message
     messages[ids["TH"]].read_at = now - timedelta(days=2) + timedelta(seconds=1)
     seeded_db.flush()
-    assert sync(seeded_db, user) == 0
+    assert sync(seeded_db, user) == (0, 0)
     messages[ids["TH"]].read_at = now - timedelta(days=2)
     seeded_db.flush()
-    assert sync(seeded_db, user) == 1
-    assert sync(seeded_db, user) == 0
+    assert sync(seeded_db, user) == (1, 0)
+    assert sync(seeded_db, user) == (0, 0)
 
 
 def test_inventory_sync_batches_numbers_and_is_idempotent(seeded_db):
@@ -484,8 +505,8 @@ def test_inventory_sync_batches_numbers_and_is_idempotent(seeded_db):
     event.listen(connection, "before_cursor_execute", record_sql)
     try:
         user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")
-        assert sync_inventory_notifications_for_user(seeded_db, user) == 4
-        assert sync_inventory_notifications_for_user(seeded_db, user) == 0
+        assert sync_inventory_notifications_for_user(seeded_db, user) == (4, 0)
+        assert sync_inventory_notifications_for_user(seeded_db, user) == (0, 0)
     finally:
         event.remove(connection, "before_cursor_execute", record_sql)
     rows = seeded_db.scalars(select(Notification).where(Notification.recipient_user_id == 1, Notification.notification_type == "INVENTORY_AGING")).all()
@@ -566,9 +587,9 @@ def test_inventory_sync_and_profit_notice_do_not_deadlock(v1_engine):
             inventory = pool.submit(inventory_sync)
             profit = pool.submit(profit_notice)
             assert profit.result(timeout=10)
-            assert inventory.result(timeout=10) == 1
+            assert inventory.result(timeout=10) == (1, 0)
         with Session(engine) as session:
-            assert sync_inventory_notifications_for_user(session, user) == 0
+            assert sync_inventory_notifications_for_user(session, user) == (0, 0)
             order = create_order(session, order_type="HS", trade_date=date(2026, 10, 4), actor="pytest", owner_id=1, account_snapshot={"game_account": "aging-second"})
             _buy(session, order)
             session.get(Account, order.account_id).inventory_entry_at = datetime(2020, 1, 1)
@@ -580,7 +601,7 @@ def test_inventory_sync_and_profit_notice_do_not_deadlock(v1_engine):
                 return result
         with ThreadPoolExecutor(max_workers=2) as pool:
             futures = [pool.submit(concurrent_sync) for _ in range(2)]
-            assert sorted(future.result(timeout=10) for future in futures) == [0, 1]
+            assert sorted(future.result(timeout=10) for future in futures) == [(0, 0), (1, 0)]
     finally:
         engine.dispose()
         with v1_engine.begin() as connection:
@@ -720,7 +741,7 @@ def test_platform_reminder_sync_only_allows_self_in_selected_team(seeded_db, see
 
     def pending(db, user):
         return add_numbered_notifications(db, user_id=user.id, notification_type="INVENTORY_AGING",
-                                          title="库存提醒", entity_type="account", records=[("1", "超期")])
+                                          title="库存提醒", entity_type="account", records=[("1", "超期")]), 0
 
     monkeypatch.setattr(router, "sync_inventory_notifications_for_user", pending)
     result = seeded_client.post("/api/notifications/sync-reminders", headers={**headers, "X-Team-Id": str(key)})

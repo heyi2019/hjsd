@@ -35,8 +35,9 @@ def sync_reminders(
     db: Session = Depends(get_db),
     user: CurrentUser = require_permissions(PERM_NOTIFICATION_READ),
 ) -> dict[str, int]:
-    created = sync_inventory_notifications_for_user(db, user)
+    created, inventory_updated = sync_inventory_notifications_for_user(db, user)
     installment_created, resolved, updated = sync_overdue_installment_notifications_for_user(db, user)
+    updated += inventory_updated
     created += installment_created
     created += sync_deposit_notifications_for_user(db, user)
     resolved += resolve_completed_reminders(db, user)

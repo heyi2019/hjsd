@@ -206,3 +206,37 @@ def test_merged_lead_history_checks_source_and_lead_scope_and_marks_original_num
     lead.owner_id = None
     seeded_db.commit()
     assert seeded_client.get(profile + "/followups", headers=auth).json()["total"] == 0
+
+
+def test_legacy_followups_track_customer_at_each_merge(seeded_client, seeded_db, headers):
+    """旧跟进按登记前的合并还原客户，后续合并和换绑不改写归属。"""
+    from app.shared.audit import record_audit
+
+    employee, auth = lead_employee(seeded_db, "customer.read", "lead.read", scope="SELF")
+    first, middle, last, other = [
+        create_customer(seeded_db, display_name=name, actor="pytest", owner_id=employee.id)
+        for name in ("原档案", "一次合并", "二次合并", "换绑客户")
+    ]
+    lead = create_lead(seeded_db, customer_id=first.id, request_type="FIND_ACCOUNT",
+                       target="合并后跟进", actor="pytest", owner_id=employee.id)
+    for origin, destination in ((first, middle), (middle, last)):
+        merge_customers(seeded_db, source_customer_id=origin.id, target_customer_id=destination.id,
+                        reason="重复档案", actor="pytest")
+        record_audit(seeded_db, action="LEAD_FOLLOWUP", entity_type="lead_followup", entity_id=lead.id,
+                     actor="pytest", after={"note": destination.display_name, "employee": "员工",
+                                            "next_followup_date": None})
+    seeded_db.commit()
+    url = f"/api/leads/{lead.id}"
+    changed = write_lead(seeded_client, headers, url, {"customer_id": other.id})
+    assert changed.status_code == 200, changed.text
+    for customer, notes in ((first, []), (middle, ["一次合并"]), (last, ["二次合并"]), (other, [])):
+        history = seeded_client.get(url + "/followups", params={"customer_id": customer.id}, headers=headers)
+        assert [row["note"] for row in history.json()] == notes
+
+    first.owner_id = None
+    seeded_db.commit()
+    hidden = seeded_client.get(url + "/followups", params={"customer_id": first.id}, headers=auth)
+    assert hidden.status_code == 404
+    profile = seeded_client.get(f"/api/wechat/customers/{last.id}/followups", headers=auth).json()
+    assert [row["note"] for row in profile["items"]] == ["二次合并", "一次合并"]
+    assert profile["items"][1]["source_customer_no"] == middle.customer_no

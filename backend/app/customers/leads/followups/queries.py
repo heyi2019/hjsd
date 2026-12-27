@@ -1,32 +1,16 @@
-from datetime import date
-from pydantic import ConfigDict, Field, computed_field
 from sqlalchemy import String, case, cast, func, literal, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, aliased
 
 from app.core.errors import PermissionDenied
-from app.core.schemas import RequestModel
 from app.core.security import CurrentUser, PERM_CUSTOMER_READ
 from app.customers.profiles.customer_ops.queries import get_customer
 from app.domain.foundation import AuditLog
-from app.domain.parties import CustomerLead
+from app.domain.parties import Customer, CustomerLead
 from app.shared.scope import owner_scope_filter
 from ..leads_queries import get_lead
 
 ACTION = "LEAD_FOLLOWUP"
-
-
-class LeadFollowupInput(RequestModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
-    note: str = Field(min_length=1, max_length=2000, pattern=r"^[^\x00]+$")
-    next_followup_date: date | None = None
-    expected_revision: str
-
-
-    @computed_field
-    @property
-    def changes_date(self) -> bool:
-        return "next_followup_date" in self.model_fields_set
 
 
 def _records():
@@ -37,6 +21,22 @@ def followup_output(row):
     return {"id": row.id, "lead_id": int(row.entity_id), "created_by": row.after_json["employee"],
             "created_at": row.occurred_at.isoformat(), "note": row.after_json["note"],
             "next_followup_date": row.after_json["next_followup_date"]}
+
+
+def _customer_after_merges(previous):
+    """只沿登记前已发生的合并追溯，按审计编号区分同秒操作。"""
+    merge = aliased(AuditLog)
+    chain = select(previous.label("customer_id"), literal(0).label("merge_id")).cte(recursive=True, nesting=True)
+    chain = chain.union_all(
+        select(Customer.merged_into_id, merge.id)
+        .join_from(Customer, chain, Customer.id == chain.c.customer_id)
+        .join(merge, merge.entity_id == Customer.customer_no)
+        .where(Customer.merged_into_id.is_not(None), merge.entity_type == "customer",
+               merge.action == "CUSTOMER_MERGE", merge.team_id.is_not_distinct_from(Customer.team_id),
+               merge.id > chain.c.merge_id, merge.id < AuditLog.id)
+        .correlate(AuditLog)
+    )
+    return select(chain.c.customer_id).order_by(chain.c.merge_id.desc()).limit(1).scalar_subquery()
 
 
 def _followup_customer_id():
@@ -58,7 +58,7 @@ def _followup_customer_id():
     ).correlate(CustomerLead, AuditLog).order_by(change.id).limit(1).scalar_subquery()
     snapshot = cast(AuditLog.after_json, JSONB)
     return case((snapshot.has_key("customer_id"), snapshot["customer_id"].as_integer()),
-                else_=func.coalesce(previous, following, CustomerLead.customer_id))
+                else_=func.coalesce(_customer_after_merges(previous), following, CustomerLead.customer_id))
 
 
 def customer_followup_query(db, customer_ids, user):

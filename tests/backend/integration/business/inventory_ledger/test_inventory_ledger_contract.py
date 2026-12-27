@@ -388,6 +388,8 @@ class TestCreateAccountGuards:
         ledger = seeded_client.get("/api/stocks/inventory/ledger", headers=headers).json()
         overdue = seeded_client.get("/api/stocks/inventory/ledger", params={"age_gt_days": 30}, headers=headers).json()
         aging = seeded_client.get("/api/stocks/inventory/ledger", params={"age_gt_days": 7}, headers=headers).json()
+        invalid = seeded_client.get("/api/stocks/inventory/ledger", params={"age_gt_days": 1000000}, headers=headers)
+        assert invalid.status_code == 422 and "age_gt_days" in invalid.text
         assert dashboard["account_count"] == ledger["total"] == 3
         assert dashboard["overdue_count"] == overdue["total"] == 1
         assert dashboard["aging_count"] == aging["total"] == 3

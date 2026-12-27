@@ -50,7 +50,7 @@ function FollowupRecord({ row, customerId, onOpen }: { customerId: number; row: 
         <Descriptions size="small" bordered={!mobile} column={mobile ? 1 : 2} colon={false}>
           {"source_customer_no" in row && row.source_customer_no &&
             <Descriptions.Item label="合并前客户" span="filled">{row.source_customer_no}</Descriptions.Item>}
-          <Descriptions.Item label="跟进时间">{formatDateTimeMinute(row.created_at)}</Descriptions.Item>
+          <Descriptions.Item label="跟进时间"><time dateTime={row.created_at}>{formatDateTimeMinute(row.created_at)}</time></Descriptions.Item>
           <Descriptions.Item label="操作人">{row.created_by}</Descriptions.Item>
           <Descriptions.Item label="跟进内容" span="filled"><span className="customer-followup-note">{row.note ||
             ("status_code" in row && row.status_code ? `状态更新为${row.status_label || row.status_code}` : "已清除跟进状态")}</span></Descriptions.Item>

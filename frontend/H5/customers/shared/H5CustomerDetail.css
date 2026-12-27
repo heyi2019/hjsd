@@ -61,7 +61,7 @@
     }
     & .ant-descriptions-item-content {
       color: var(--color-text-primary);
-      font: 400 var(--fs-14)/1.5 var(--font-sans);
+      font: var(--font-caption);
       font-variant-numeric: tabular-nums;
       & .ant-typography { font: inherit; }
     }
@@ -69,6 +69,7 @@
   /* 一格容纳一组标签和值，末尾未配对的字段由 Descriptions 补足整行。 */
   & .h5-customer-detail__basic .ant-descriptions-view {
     --pair-inset: var(--space-2-half);
+    & :is(.ant-descriptions-item-label, .ant-descriptions-item-content) { font-size: var(--fs-footnote); }
     padding-inline: var(--pair-inset);
     border-radius: var(--radius-md);
     & .ant-descriptions-row + .ant-descriptions-row { border-top: var(--h5-detail-divider); }
@@ -128,15 +129,8 @@
       margin-inline-end: var(--space-1);
       background: currentColor;
     }
-    @media (max-width: 409px) {
-      & .ant-descriptions-item-content { font-size: var(--fs-footnote); }
-    }
     @media (max-width: 389px) {
       --pair-inset: var(--space-1-half);
-      & .ant-descriptions-item-label { font-size: var(--fs-caption-1); }
-    }
-    @media (max-width: 350px) {
-      & .ant-descriptions-item-content { font-size: var(--fs-caption-1); }
     }
   }
   & > .h5-customer-detail__basic:has(+ section > .counterparty-detail-stats) .ant-descriptions-item {
@@ -146,7 +140,7 @@
   & > .ant-descriptions:not(.h5-customer-detail__basic) .ant-descriptions-view {
     & .ant-descriptions-row:has(.ui-copyable-value) {
       background: var(--h5-accent-soft);
-      & .ant-descriptions-item-content { font: 600 var(--fs-callout)/1.5 var(--font-sans); }
+      & .ant-descriptions-item-content { font: 600 var(--fs-footnote)/1.5 var(--font-sans); }
       & .ui-copyable-value { color: var(--color-primary-text); }
     }
     & .ant-descriptions-row > :is(.ant-descriptions-item-label, .ant-descriptions-item-content) {
@@ -221,4 +215,10 @@
       padding-block: var(--space-1) !important;
     }
   }
+}
+
+.h5-customer-detail {
+  & .ui-title-spaced { font-size: var(--fs-subheadline); }
+  & :is(.customer-followup-note, .ant-typography-secondary:has(time)) { font-size: var(--fs-footnote); }
+  & time { font-size: var(--fs-caption-1); }
 }

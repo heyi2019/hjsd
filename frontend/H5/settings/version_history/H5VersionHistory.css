@@ -2,7 +2,7 @@
   & .version-history__version { padding: 0; }
   & .version-history__record-title {
     gap: var(--space-1) var(--space-2);
-    & time { font: var(--font-caption); font-variant-numeric: tabular-nums; }
+    & time { font: var(--font-caption-2); font-variant-numeric: tabular-nums; }
   }
   & .version-history__version + .version-history__version {
     padding-inline-start: var(--space-3);

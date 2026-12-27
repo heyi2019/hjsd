@@ -9,7 +9,7 @@
 :root[data-h5-period] .page-content .h5-reports .ant-card.ui-list-card--h5 {
   & :is(.daily-trend__header, section) > h3 {
     margin: 0;
-    font: var(--font-card-title);
+    font: var(--h5-title-font);
     overflow-wrap: anywhere;
   }
   & .daily-trend__header:not(.report-trend-controls) {

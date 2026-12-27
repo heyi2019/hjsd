@@ -13,7 +13,7 @@ export function LeadFollowupHistory({ id, customerId }: { id: number; customerId
     <h3 className="ui-title-spaced">跟进记录</h3>
     {detailError ? <ErrorBanner error={detailError} onRetry={loadDetail} /> : detailLoading ? <Spin size="small" /> :
       detailData?.length ? detailData.map(row => <article key={row.id}>
-        <Typography.Text type="secondary">{formatDateTimeMinute(row.created_at)} · {row.created_by}</Typography.Text>
+        <Typography.Text type="secondary"><time dateTime={row.created_at}>{formatDateTimeMinute(row.created_at)}</time> · {row.created_by}</Typography.Text>
         <p className="customer-followup-note">{row.note}</p>
       </article>) : <Typography.Text type="secondary">暂无需求跟进记录</Typography.Text>}
   </section>;

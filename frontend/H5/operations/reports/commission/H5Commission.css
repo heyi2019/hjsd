@@ -36,7 +36,7 @@
   justify-content: space-between;
   gap: var(--space-1);
 
-  & h3 { margin: 0; font: var(--font-card-title); }
+  & h3 { margin: 0; font: var(--h5-title-font); }
   & .ant-btn-link {
     flex: none;
     padding-inline: 0;

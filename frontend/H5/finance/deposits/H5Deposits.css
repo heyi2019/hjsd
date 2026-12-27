@@ -193,7 +193,10 @@
       & dd { font: 600 var(--fs-14)/1.5 var(--font-sans); color: inherit; }
     }
     & > [data-field-key="status"] { grid-area: 2 / 2; }
-    & > [data-field-key="customer"] { grid-area: 3 / 1 / 4 / -1; }
+    & > [data-field-key="customer"] {
+      grid-area: 3 / 1 / 4 / -1;
+      & dd { font-size: var(--fs-footnote); }
+    }
     & > [data-field-key="remaining"] { grid-row: 1; }
     & > [data-field-key="expected_release_on"] { grid-row: 2; }
     & > :is([data-field-key="remaining"], [data-field-key="expected_release_on"]) {
@@ -206,7 +209,7 @@
     & .ui-status-tag {
       min-height: var(--sz-20);
       padding-inline: 7px;
-      font: 480 var(--fs-caption-1)/1.5 var(--font-sans);
+      font: 480 var(--fs-footnote)/1.5 var(--font-sans);
       border-radius: var(--radius-2xs);
     }
     & > [data-field-key="remaining"] .ui-money {

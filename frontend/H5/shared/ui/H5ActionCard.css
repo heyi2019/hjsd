@@ -12,7 +12,7 @@
     padding-bottom: var(--space-2);
   }
   & .business-registration-section__title {
-    font: var(--font-card-title);
+    font: var(--h5-title-font);
     color: var(--color-primary-text);
   }
   & .business-registration-group__title { font-size: var(--fs-subheadline); }

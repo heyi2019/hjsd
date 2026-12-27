@@ -10,7 +10,7 @@
   & :is(.ant-drawer-header, .ant-modal-header) :is(.ant-drawer-title, .ant-modal-title) {
     min-width: 0;
     color: var(--color-text-primary);
-    font: var(--font-card-title);
+    font: var(--h5-title-font);
     overflow-wrap: anywhere;
   }
   & :is(.ant-drawer-close, .ant-modal-close) {

@@ -59,12 +59,22 @@
   }
 }
 
+/* 详情只调整标识、人员和时间，金额仍由业务组件决定。 */
+:root[data-h5-period] .h5-detail-fields.h5-record__fields {
+  & > :is([data-field-key$="_no"], [data-field-key="party"], [data-field-key="customer_name"]) dd {
+    font-size: var(--fs-footnote);
+  }
+  & time, & > :is([data-field-key$="_date"], [data-field-key$="_at"], [data-field-key$="_on"]) dd {
+    font-size: var(--fs-caption-1);
+  }
+}
+
 .h5-detail-group__title,
 .h5-customer-detail > .customer-detail__section-title {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font: var(--font-card-title);
+  font: var(--h5-title-font);
 }
 
 .h5-detail-group__title { margin: 0 0 var(--space-2); }
@@ -80,7 +90,7 @@
     border-block-end: var(--h5-detail-divider);
   }
   & > .h5-detail-field--wide { grid-column: 1 / -1; }
-  & dt { max-width: 6em; font: var(--font-caption-2); }
+  & dt { max-width: 6em; font: var(--font-caption); }
   & dd { font-size: var(--fs-footnote); font-weight: 600; white-space: pre-wrap; }
   & .ui-copyable-value--inline {
     gap: 0;

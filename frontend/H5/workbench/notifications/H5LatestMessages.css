@@ -83,7 +83,7 @@
   gap: var(--space-2);
   margin: 0;
   color: var(--color-text-primary);
-  font: var(--font-card-title);
+  font: var(--h5-title-font);
   overflow-wrap: anywhere;
 }
 
@@ -171,7 +171,7 @@
 
 .h5-latest-messages__order {
   color: var(--color-primary);
-  font-size: var(--fs-14);
+  font-size: var(--fs-footnote);
   font-weight: 600;
 }
 

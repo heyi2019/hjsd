@@ -88,7 +88,7 @@
   border-bottom: var(--report-line);
   font: var(--fs-14)/1.4 var(--font-sans);
   color: var(--color-text-secondary);
-  & h2 { margin: 0; font: var(--font-card-title); color: var(--color-text-primary); }
+  & h2 { margin: 0; font: var(--h5-title-font); color: var(--color-text-primary); }
   & .ui-time-order {
     margin-inline-start: auto;
     min-height: var(--ui-control-height);

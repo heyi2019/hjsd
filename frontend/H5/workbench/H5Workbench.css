@@ -54,7 +54,7 @@
 }
 .h5-workbench .ui-page-header__desc {
   margin: var(--space-half) 0 0;
-  font-size: var(--fs-14);
+  font-size: var(--fs-caption-1);
   color: var(--color-text-secondary);
 }
 .h5-workbench .ui-page-header__actions { width: auto; }

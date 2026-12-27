@@ -23,7 +23,7 @@ from app.shared.user_identity import actor_display_names
 from app.workbench.notifications.profit_details import profit_details_for_notifications
 from app.workbench.notifications import query, schemas, service
 from app.workbench.notifications.automation import resolve_completed_reminders
-from app.workbench.notifications.deposits import sync_deposit_notifications_for_user
+from app.workbench.notifications.deposits import refresh_unread_deposit_amounts, sync_deposit_notifications_for_user
 from app.workbench.notifications.inventory import sync_inventory_notifications_for_user
 from app.workbench.notifications.installments import sync_overdue_installment_notifications_for_user
 
@@ -40,6 +40,7 @@ def sync_reminders(
     created += installment_created
     created += sync_deposit_notifications_for_user(db, user)
     resolved += resolve_completed_reminders(db, user)
+    updated += refresh_unread_deposit_amounts(db, user)
     return {"created": created, **({"resolved": resolved} if resolved else {}), **({"updated": updated} if updated else {})}
 
 @router.get("/notifications/pending-order", response_model=schemas.PendingProfitOrderOut, response_model_exclude_unset=True)

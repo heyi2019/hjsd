@@ -324,7 +324,7 @@ def test_deposit_reminders_use_outstanding_balance_and_current_pool_access(seede
     from app.workbench.notifications.deposits import sync_deposit_notifications_for_user
     from app.workbench.notifications.query import inbox_page
 
-    today = date(2026, 12, 14)
+    today = date.today()
     pool = Pool(code="DEPOSIT_TEST", name="押金测试")
     seeded_db.add(pool)
     seeded_db.flush()
@@ -362,11 +362,42 @@ def test_deposit_reminders_use_outstanding_balance_and_current_pool_access(seede
     deposit = seeded_db.scalar(select(Deposit).where(Deposit.status == "PARTIALLY_LOST", Deposit.pool_id == pool.id))
     seeded_db.flush()
     assert resolve_completed_reminders(seeded_db, user) == 0
-    deposit.returned_amount = Decimal("90")
+    from app.workbench.notifications.router import sync_reminders
+
+    notice = seeded_db.scalar(select(Notification).where(
+        Notification.notification_type == "DEPOSIT_OUTSTANDING", Notification.entity_id == str(deposit.id),
+        Notification.recipient_user_id == user.id,
+    ))
+    manual = seeded_db.scalar(select(Notification).where(
+        Notification.notification_type == "DEPOSIT_OUTSTANDING", Notification.id != notice.id,
+        Notification.recipient_user_id == user.id,
+    ))
+    notification_service.mark_read_batch(seeded_db, [manual.id], recipient_user_id=user.id, actor=user.username)
+    held = seeded_db.get(Deposit, int(manual.entity_id))
+    held.returned_amount = Decimal("15.00")
+    held.status = "PARTIALLY_RETURNED"
+    number = notice.notification_no
+    deposit.returned_amount = Decimal("35.25")
+    seeded_db.flush()
+    assert sync_reminders(seeded_db, denied).get("updated", 0) == 0
+    assert notice.message.endswith("仍在押 70.00")
+    assert sync_reminders(seeded_db, user).get("updated") == 1
+    assert manual.read_at is not None and manual.message.endswith("仍在押 100.00")
+    assert notice.message.endswith("仍在押 54.75")
+    assert notice.notification_no == number and notice.read_at is None
+    assert sync_reminders(seeded_db, user).get("updated", 0) == 0
+    deposit.lost_amount = Decimal("20.50")
+    seeded_db.flush()
+    assert sync_reminders(seeded_db, user).get("updated") == 1
+    assert notice.message.endswith("仍在押 44.25")
+    assert len(inbox(user, "deposit")) == 2
+    deposit.returned_amount = Decimal("79.50")
     seeded_db.flush()
     assert resolve_completed_reminders(seeded_db, denied) == 0
     assert resolve_completed_reminders(seeded_db, user) == 1
     assert resolve_completed_reminders(seeded_db, user) == 0
+    assert sync_reminders(seeded_db, user).get("updated", 0) == 0
+    assert notice.read_at is not None and notice.message.endswith("仍在押 44.25")
 
 
 def test_unset_inventory_reminder_does_not_generate_alerts(seeded_db):

@@ -15,6 +15,7 @@ installments 四个域直接引用。放在 orders 下导致 policy 反向依赖
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import TypeGuard
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -41,9 +42,20 @@ def get_order(session: Session, order_id: int, user: CurrentUser | None = None, 
     return order
 
 
+def _needs_owner_check(user: CurrentUser | None) -> TypeGuard[CurrentUser]:
+    return user is not None and user.owner_scope != "ALL" and not user.is_admin
+
+
+def lock_visible_order(session: Session, order_id: int, user: CurrentUser | None) -> Order:
+    """受限用户先验权，避免锁住不可见订单。等待行锁后按最新归属再验权。"""
+    if _needs_owner_check(user):
+        get_order(session, order_id, user)
+    return get_order(session, order_id, user, for_update=True)
+
+
 def assert_orders_visible(session: Session, orders: Sequence[Order], user: CurrentUser | None) -> None:
     """对已读取的订单统一校验范围，批量场景只解析一次团队成员。"""
-    if not orders or user is None or user.owner_scope == "ALL" or user.is_admin:
+    if not orders or not _needs_owner_check(user):
         return
     visible_ids = owner_scope_ids(session, user) or set()
     for order in orders:
@@ -63,4 +75,4 @@ def lock_order_reference(session: Session, order_id: int, user: CurrentUser | No
     assert_orders_visible(session, [order], user)
 
 
-__all__ = ["get_order", "assert_orders_visible", "lock_order_reference"]
+__all__ = ["get_order", "lock_visible_order", "assert_orders_visible", "lock_order_reference"]

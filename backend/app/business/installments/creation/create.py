@@ -5,7 +5,6 @@ from datetime import date
 from typing import Any
 
 from sqlalchemy import select
-from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session
 
 from app.core.money import ZERO
@@ -18,13 +17,12 @@ from app.domain.payroll import PayrollOrderLock
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
-from app.domain.trade_models.order import Order
 from app.shared.audit import record_audit
 from app.shared.business_numbering import installment_no as order_installment_no
 from app.shared.orders.installment_amounts import total_receivable
 from app.shared.orders.installment_customers import REPAYMENT_ROLES, customer_snapshot, repeated_sale_condition
 from app.shared.operation_operators import upsert_operation_operators
-from app.shared.orders.order_access import get_order
+from app.shared.orders.order_access import lock_visible_order
 from app.shared.user_identity import user_id_for_actor
 
 from app.business.shared.recovered_sale import link_recovered_sale
@@ -55,11 +53,7 @@ def create_installment(
     operator_user_ids: list[int] | None = None,
 ) -> Installment:
     validate_contract_input(contract_type, first_due_on)
-    order = get_order(session, order_id, user)
-    order = session.execute(
-        select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True)
-    ).scalar_one()
-    assert_orders_visible(session, [order], user)
+    order = lock_visible_order(session, order_id, user)
     account = validate_contract_order(session, order, contract_type)
 
     plan = build_installment_plan(

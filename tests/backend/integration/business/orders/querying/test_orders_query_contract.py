@@ -22,7 +22,7 @@ from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import OrderEvent
 from app.domain.users import User
-from app.shared.orders.order_access import get_order
+from app.shared.orders.order_access import get_order, lock_visible_order
 from app.business.shared.cancellation.cancellation_model import cancel_order
 from app.business.orders.creation.create import create_order
 from app.business.orders.event_processing.events import post_event
@@ -786,6 +786,30 @@ class TestGetAndListOrders:
 
         assert cancelled.status == OrderStatus.CANCELLED.value
         assert account.status == AccountStatus.VOID.value
+
+    def test_order_write_lock_rechecks_owner_and_skips_redundant_admin_read(self, seeded_db):
+        from sqlalchemy import update
+        from app.domain.trade_models.order import Order
+
+        user = _scoped_user()
+        order = _order(seeded_db, owner_id=user.id)
+        order_id = order.id
+        # 模拟交接后会话仍持有旧负责人。锁后必须刷新，不能沿用首次可见性。
+        seeded_db.execute(update(Order).where(Order.id == order_id).values(owner_id=1)
+                          .execution_options(synchronize_session=False))
+        assert order.owner_id == user.id
+        with pytest.raises(NotFound):
+            lock_visible_order(seeded_db, order_id, user)
+        assert order.owner_id == 1
+        with count_selects(seeded_db) as denied, pytest.raises(NotFound):
+            lock_visible_order(seeded_db, order_id, user)
+        assert not any("FOR UPDATE" in sql for sql, _ in denied)
+
+        seeded_db.expunge(order)
+        with count_selects(seeded_db) as queries:
+            assert lock_visible_order(seeded_db, order_id, DEV_USERS["admin"]).owner_id == 1
+        assert sum(queries.values()) == 1
+        assert "FOR UPDATE" in next(iter(queries))[0]
 
     def test_owner_scope_hides_foreign_orders_even_with_pool_access(self, seeded_db):
         user = CurrentUser.build(

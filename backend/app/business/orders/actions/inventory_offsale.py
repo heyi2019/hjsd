@@ -3,7 +3,7 @@ from sqlalchemy import select
 from app.shared.forms.payment_proof import validate_payment_proof
 from app.settings.attachments.proofs import attach_order_payment
 from app.business.orders.inventory_dates import validate_inventory_dates
-from app.shared.orders.order_access import assert_orders_visible
+from app.shared.orders.order_access import get_order
 from sqlalchemy.orm import Session
 
 from app.core.actor import actor_name as _actor
@@ -42,10 +42,7 @@ def inventory_refund_option(db: Session, order: Order) -> InventoryRefundOption 
 
 def execute_inventory_offsale(db: Session, order: Order, payload: InventoryOffsaleIn, user: CurrentUser) -> None:
     """在调用方事务中执行出库；不提交，以便与幂等记录一起回滚。"""
-    order = db.execute(
-        select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True)
-    ).scalar_one()
-    assert_orders_visible(db, [order], user)
+    order = get_order(db, order.id, user, for_update=True)
     if order.account_id is None:
         raise Validation("订单未关联库存账号")
     if payload.unlisted_at.tzinfo is not None or payload.unlisted_at.date() != payload.occurred_on:

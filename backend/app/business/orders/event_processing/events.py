@@ -5,7 +5,6 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.business.orders.inventory_dates import validate_inventory_dates
@@ -17,10 +16,10 @@ from app.core.security import CurrentUser
 from app.core.time import now_second
 from app.domain.enums import AuditAction, EventType
 from app.domain.trade_models.cashflow import Cashflow
-from app.domain.trade_models.order import Order, OrderEvent
+from app.domain.trade_models.order import OrderEvent
 from app.shared.audit import record_audit
 from app.shared.business_numbering import event_no as next_event_no
-from app.shared.orders.order_access import assert_orders_visible, get_order
+from app.shared.orders.order_access import lock_visible_order
 from app.shared.orders.installment_customers import customer_snapshot
 
 from .event_scenarios import HistoricalEvent, RefundMode, require_order_action
@@ -95,11 +94,7 @@ def post_event(
         history=history,
     )
 
-    order = get_order(session, order_id, user)
-    order = session.execute(
-        select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True)
-    ).scalar_one()
-    assert_orders_visible(session, [order], user)
+    order = lock_visible_order(session, order_id, user)
     can_reopen_for_buy = _assert_event_context(
         session,
         order,

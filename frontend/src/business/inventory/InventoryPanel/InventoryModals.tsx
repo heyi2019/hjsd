@@ -1,10 +1,10 @@
+import type { Account } from "@/shared/api/types/accounts";
 import { useSession } from "../../../shared/state/session";
 import { money } from "../../../shared/lib/format";
-import { appMessage } from "../../../shared/ui/appFeedback";
 import { InventoryCancellationDialog } from "../../shared/cancellation/InventoryCancellationDialog";
 import { OrderConsignmentModal } from "../../shared/operations/OrderConsignmentModal";
 import { OrderPlatformOffsaleModal } from "../../shared/operations/offsale-modal";
-import { postSystemOffsale } from "../../shared/operations/system-offsale";
+import { submitSystemOffsale } from "../../shared/operations/useOffsaleTarget";
 import { OrderProfileModal } from "../../shared/operations/profile-modal";
 import { InventoryRebateModal } from "../../shared/rebate/RebateModal";
 import { CashflowModal } from "../../../finance/cashflow/CashflowModal";
@@ -34,7 +34,7 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
     cashflowUsers,
     saleTarget,
     setConsignmentTarget,
-    setPlatformOffsaleTarget,
+    closePlatformOffsale,
     setProfileTarget,
     setRebateTarget,
     closeCashflow,
@@ -47,6 +47,11 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
     voiding,
     closeVoid,
   } = actions;
+
+  const refreshConsignment = async (account: Account) => {
+    refreshExecution(account);
+    await load();
+  };
 
   return (
     <>
@@ -63,10 +68,7 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
       <OrderConsignmentModal
         account={consignmentTarget}
         onClose={() => setConsignmentTarget(null)}
-        onCreated={async (account) => {
-          await load();
-          refreshExecution(account);
-        }}
+        onCreated={refreshConsignment}
       />
       <InventoryRebateModal
         account={rebateTarget}
@@ -113,26 +115,15 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
       <OrderPlatformOffsaleModal
         account={platformOffsaleTarget?.account ?? null}
         records={platformOffsaleTarget?.records ?? []}
-        onClose={() => setPlatformOffsaleTarget(null)}
-        onSystemOffsale={async (payload) => {
-          const target = platformOffsaleTarget;
-          if (!target?.account.source_order_id) throw new Error("当前账号没有可出库的来源订单");
-          try {
-            await postSystemOffsale(target.account.source_order_id, payload);
-            appMessage.success("寄售记录已下架，账号已出库");
-            removeFromInventory(target.account.id);
-            void load();
-          } catch (cause) {
-            void load();
-            throw cause;
-          }
-        }}
-        onChanged={async () => {
-          const account = platformOffsaleTarget?.account;
-          if (!account?.source_order_id) return;
-          refreshExecution(account);
+        onClose={closePlatformOffsale}
+        onSystemOffsale={(payload) => submitSystemOffsale(platformOffsaleTarget, payload, async ({ account }) => {
+          removeFromInventory(account.id);
           await load();
-        }}
+        }).catch(error => {
+          void load();
+          throw error;
+        })}
+        onChanged={() => platformOffsaleTarget ? refreshConsignment(platformOffsaleTarget.account) : undefined}
       />
       <OrderProfileModal
         target={profileTarget}

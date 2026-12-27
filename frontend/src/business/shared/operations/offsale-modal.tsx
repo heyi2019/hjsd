@@ -41,9 +41,8 @@ export function OrderPlatformOffsaleModal(props: {
   account: Account | null;
   records: ConsignmentListing[];
   initialListingId?: string;
-  platformOnly?: boolean;
   onClose: () => void;
-  onSystemOffsale: (payload: SystemOffsaleInput) => void | Promise<void>;
+  onSystemOffsale?: (payload: SystemOffsaleInput) => void | Promise<void>;
   onChanged: () => void | Promise<void>;
 }) {
   const mobile = useH5Viewport();
@@ -57,7 +56,7 @@ export function OrderPlatformOffsaleModal(props: {
   const open = Boolean(props.account);
   const { data: employees, error: employeeError, loading: employeesLoading, retry: loadEmployees } =
     useScopedEmployeeOptions(open ? accountKey : undefined);
-  const canSystemOffsale = !props.platformOnly && props.account?.inventory_type === "CONSIGNMENT";
+  const canSystemOffsale = Boolean(props.onSystemOffsale) && props.account?.inventory_type === "CONSIGNMENT";
   const initialSelection = useRef<{ key: string; explicit?: string; id?: string } | null>(null);
   if (initialSelection.current?.key !== accountKey || initialSelection.current.explicit !== props.initialListingId) {
     initialSelection.current = {
@@ -82,12 +81,13 @@ export function OrderPlatformOffsaleModal(props: {
     if (!account || !configReady) return;
     const submittedSession = session.current();
     if (values.listing_id === "SYSTEM") {
-      if (!canSystemOffsale) return;
+      const submitSystem = props.onSystemOffsale;
+      if (!canSystemOffsale || !submitSystem) return;
       await write.run(async () => {
         setError(null);
         try {
           const draft = idempotency.get(submittedSession);
-          await props.onSystemOffsale({ reason: values.reason.trim(), unlisted_at: (values.unlisted_at ?? dayjs(draft.startedAt)).format("YYYY-MM-DDTHH:mm"), operator_user_ids: values.operator_user_ids, form_extra: formExtraOrUndefined(values.form_extra), idempotencyKey: draft.key });
+          await submitSystem({ reason: values.reason.trim(), unlisted_at: (values.unlisted_at ?? dayjs(draft.startedAt)).format("YYYY-MM-DDTHH:mm"), operator_user_ids: values.operator_user_ids, form_extra: formExtraOrUndefined(values.form_extra), idempotencyKey: draft.key });
           if (session.isCurrent(submittedSession)) {
             form.resetFields();
             close();

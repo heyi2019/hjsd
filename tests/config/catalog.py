@@ -300,6 +300,7 @@ E2E_FILE_TO_FUNC: dict[str, str] = {
     "order-import.spec.ts": "SYS01",
     "business-write.spec.ts": "B01",
     "cancellation.spec.ts": "B03",
+    "consignment.spec.ts": "B07",
     "orders-lifecycle.spec.ts": "SYS12",
     "finance-write-ui.spec.ts": "D02",
     "transfer-and-installment.spec.ts": "D02",

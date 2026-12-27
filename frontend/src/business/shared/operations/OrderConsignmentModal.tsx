@@ -1,3 +1,4 @@
+import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import { useConsignmentListings, type ListedPlatform } from "./useConsignmentListings";
 import { editListing, newListing, type ListingInput } from "./consignmentRequests";
 import { RegistrationActions, RegistrationHistory } from "@/shared/ui/modals/BusinessRegistrationForm";
@@ -35,6 +36,7 @@ import "../../../shared/ui/AdaptiveFormGrid/MoneyInput.css";
 export function OrderConsignmentModal(props: {
   account: Account | null;
   orderId?: number | null;
+  initialDetail?: AccountExecutionDetail;
   onClose: () => void;
   onCreated: (account: Account, orderId: number) => void | Promise<void>;
 }) {
@@ -56,7 +58,7 @@ export function OrderConsignmentModal(props: {
   const [form] = Form.useForm();
   const open = Boolean(props.account);
   const { listed, listingReady, listingLoading, listingError, sourceOrderId, reloadListed } =
-    useConsignmentListings(actionKey, open, props.orderId ?? props.account?.source_order_id ?? null, form);
+    useConsignmentListings(actionKey, open, props.orderId ?? props.account?.source_order_id ?? null, form, props.initialDetail);
   const { triggerId } = useInlineEditorFocus(mobile, editTarget ? encodeURIComponent(editTarget.id) : null, submitting || listingLoading, editRegion);
   const { data: employees, error: employeeError, loading: employeesLoading, retry: loadEmployees } =
     useScopedEmployeeOptions(open ? actionKey : undefined);
@@ -286,9 +288,7 @@ export function OrderConsignmentModal(props: {
       account={offsaleTarget ? props.account : null}
       records={offsaleTarget ? [offsaleTarget.listing] : []}
       initialListingId={offsaleTarget?.listing.id}
-      platformOnly
       onClose={() => setOffsaleTarget(null)}
-      onSystemOffsale={() => { throw new Error("此入口仅支持平台下架"); }}
       onChanged={async () => {
         const account = props.account;
         const orderId = sourceOrderId;

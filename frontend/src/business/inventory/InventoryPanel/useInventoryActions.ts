@@ -8,7 +8,7 @@ import type { AccountExecutionDetail } from "../../../shared/api/types/account-e
 import type { Account } from "../../../shared/api/types/accounts";
 import type { Pool } from "../../../shared/api/types/finance";
 import { normalizeError } from "../../../shared/api/client";
-import { consignmentListings, type ConsignmentListing } from "../../shared/operations/consignment-logic";
+import { useOffsaleTarget } from "../../shared/operations/useOffsaleTarget";
 import { type OrderPartyLink } from "../../shared/order_detail/OrderDetail.shared";
 import type { OrderProfileTarget } from "../../shared/operations/profile-modal";
 import { type BusinessCenterEntryTab } from "../../businessCenter";
@@ -61,7 +61,7 @@ export function useInventoryActions(params: {
   const [cashflowPools, setCashflowPools] = useState<Pool[]>([]);
   const [cashflowUsers, setCashflowUsers] = useState<EmployeeOption[]>([]);
   const [profileTarget, setProfileTarget] = useState<OrderProfileTarget | null>(null);
-  const [platformOffsaleTarget, setPlatformOffsaleTarget] = useState<{ account: Account; records: ConsignmentListing[] } | null>(null);
+  const { target: platformOffsaleTarget, prepare: prepareOffsale, close: closePlatformOffsale } = useOffsaleTarget(actionRequest);
   const editIntent = useLatestRequest();
   const editRequestsRef = useRef<Record<string, Promise<AccountExecutionDetail | null>>>({});
   async function openProfile(account: Account, mode: OrderProfileTarget["mode"]) {
@@ -171,19 +171,18 @@ export function useInventoryActions(params: {
   }
   async function openPlatformOffsale(account: Account) {
     const request = actionRequest.start();
-    if (account.source_order_id == null) {
+    const orderId = account.source_order_id;
+    if (orderId == null) {
       appMessage.warning("当前账号没有绑定来源订单，无法下架寄售记录");
       return;
     }
     try {
       await withActionDetail(account, request, Promise.resolve(), (detail) => {
-        const records = consignmentListings(detail.orders);
-        if (!records.length && account.inventory_type !== "CONSIGNMENT") {
-          appMessage.warning("当前账号没有仍在平台上的寄售记录");
-          return;
+        if (detail.account.source_order_id != null && detail.account.source_order_id !== orderId) {
+          throw new Error("来源订单已变化，请刷新库存后重试");
         }
-        setPlatformOffsaleTarget({ account, records });
-      });
+        prepareOffsale({ ...detail.account, source_order_id: orderId }, detail.orders, orderId);
+      }, { fresh: true });
     } catch (cause) {
       if (actionRequest.isCurrent(request)) setError(normalizeError(cause));
     }
@@ -237,7 +236,7 @@ export function useInventoryActions(params: {
     voiding,
     submitVoid,
     platformOffsaleTarget,
-    setPlatformOffsaleTarget,
+    closePlatformOffsale,
     openProfile,
     feedback,
     openEditor: track("编辑库存", openEditor),

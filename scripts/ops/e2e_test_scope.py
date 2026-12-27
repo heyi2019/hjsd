@@ -44,6 +44,7 @@ SHARED_PREFIXES = (
 BUSINESS_WRITE = "tests/e2e/cross/business-write.spec.ts"
 ORDER_DETAIL = "tests/e2e/cross/orders-lifecycle.spec.ts"
 CANCELLATION = "tests/e2e/business/cancellation.spec.ts"
+CONSIGNMENT = "tests/e2e/business/consignment.spec.ts"
 ORDER_SPECS = (BUSINESS_WRITE, ORDER_DETAIL)
 FINANCE_WRITE = "tests/e2e/cross/finance-write-ui.spec.ts"
 TRANSFER = "tests/e2e/finance/transfer-and-installment.spec.ts"
@@ -164,6 +165,14 @@ SOURCE_FILES = {
     "frontend/src/business/installments/InstallmentsPanel.tsx": FINANCE_SPECS,
     "frontend/src/business/inventory/InventoryPanel.tsx": ORDER_SPECS,
     "frontend/src/business/shared/businessSearch.ts": ORDER_SPECS,
+    **{f"frontend/src/business/{file}": (*ORDER_SPECS, CONSIGNMENT) for file in (
+        "inventory/InventoryPanel/InventoryModals.tsx", "inventory/InventoryPanel/useInventoryActions.ts",
+        "inventory/InventoryPanel/useInventoryController.tsx", "orders/actions/useOrderActionModals.ts",
+        "orders/actions/useOrderOffsale.ts", "orders/actions/OrderActionModals.tsx",
+        "shared/operations/OrderConsignmentModal.tsx", "shared/operations/consignment-logic.ts",
+        "shared/operations/consignmentRequests.ts", "shared/operations/useConsignmentListings.ts",
+        "shared/operations/useOffsaleTarget.ts", "shared/operations/offsale-modal.tsx", "shared/operations/system-offsale.ts",
+    )},
     "frontend/src/business/orders/actions/OrderModals.tsx": (*ORDER_SPECS, CANCELLATION),
     "frontend/src/workbench/WorkbenchPage.tsx": (SMOKE_SPEC, TRANSFER),
 }
@@ -184,11 +193,11 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
         if path in SHARED or (path.startswith(SHARED_PREFIXES) and path not in CUSTOMER_API_FILES):
             return "all", []
         if path in MOCK_SOURCES or (path.startswith("tests/fixtures/shared/ui/") and path.endswith(".json")):
-            specs = (SMOKE_SPEC, BUSINESS_WRITE)
+            specs = (SMOKE_SPEC, BUSINESS_WRITE, CANCELLATION, CONSIGNMENT)
         elif path in SOURCE_FILES:
             specs = SOURCE_FILES[path]
         elif path.startswith("tests/e2e/"):
-            if path not in (*CORE_SPECS, CANCELLATION):
+            if path not in (*CORE_SPECS, CANCELLATION, CONSIGNMENT):
                 return "all", []
             specs = (path,)
         else:

@@ -72,7 +72,8 @@ export function OrderAccountActionModals({ controller }: { controller: OrderAcco
           ? <PickupSaleModal {...saleCommon} />
           : <RecoverySaleModal {...saleCommon} />}
       <OrderConsignmentModal
-        account={consignment?.account ?? null}
+        account={consignment?.detail.account ?? null}
+        initialDetail={consignment?.detail}
         orderId={consignment?.orderId}
         onClose={controller.closeOrderConsignment}
         onCreated={async (account, orderId) => {

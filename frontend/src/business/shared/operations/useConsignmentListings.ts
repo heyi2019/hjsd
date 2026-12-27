@@ -1,3 +1,4 @@
+import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { FormInstance } from "antd";
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
@@ -8,7 +9,7 @@ import { editableConsignmentListings, type ConsignmentListing } from "./consignm
 
 export type ListedPlatform = ConsignmentListing & { operator: string; event?: AccountExecutionEvent };
 
-export function useConsignmentListings(actionKey: string, open: boolean, orderId: number | null, form: FormInstance) {
+export function useConsignmentListings(actionKey: string, open: boolean, orderId: number | null, form: FormInstance, initialDetail?: AccountExecutionDetail) {
   const [listed, setListed] = useState<ListedPlatform[]>([]);
   const [listingReady, setListingReady] = useState(false);
   const listingKey = useRef<string | null>(null);
@@ -17,9 +18,7 @@ export function useConsignmentListings(actionKey: string, open: boolean, orderId
   const requestGeneration = useLatestRequest();
   const [sourceOrderId, setSourceOrderId] = useState(orderId);
 
-  const refreshListed = async (orderId: number, generation: number) => {
-    const detail = await ordersApi.executionDetail(orderId, { fresh: true });
-    if (!requestGeneration.isCurrent(generation)) return;
+  const applyDetail = (orderId: number, detail: AccountExecutionDetail) => {
     const sourceOrder = detail.orders.find((order) => order.order_id === orderId);
     setSourceOrderId(sourceOrder?.order_id ?? null);
     const current = detail.account.status === "VOID" || !sourceOrder ? [] : editableConsignmentListings(sourceOrder);
@@ -35,7 +34,8 @@ export function useConsignmentListings(actionKey: string, open: boolean, orderId
     const generation = requestGeneration.start();
     setListingLoading(true);
     try {
-      await refreshListed(orderId, generation);
+      const detail = await ordersApi.executionDetail(orderId, { fresh: true });
+      if (requestGeneration.isCurrent(generation)) applyDetail(orderId, detail);
     } catch (cause) {
       if (requestGeneration.isCurrent(generation)) setListingError(normalizeError(cause));
     } finally {
@@ -50,9 +50,13 @@ export function useConsignmentListings(actionKey: string, open: boolean, orderId
     setListed([]);
     setListingReady(false);
     setSourceOrderId(orderId);
-    if (open && orderId != null) void reloadListed(orderId);
+    if (open && orderId != null) {
+      // 订单入口已在本次点击时强制刷新，后续编辑和下架仍需重新读取。
+      if (initialDetail) applyDetail(orderId, initialDetail);
+      else void reloadListed(orderId);
+    }
     return requestGeneration.invalidate;
-  }, [actionKey, form, open, orderId, requestGeneration]);
+  }, [actionKey, form, initialDetail, open, orderId, requestGeneration]);
 
   return { listed, listingReady: listingReady && listingKey.current === actionKey,
     sourceOrderId, listingError, listingLoading, reloadListed };

@@ -84,7 +84,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
       cashflowPools: actions.cashflowPools, cashflowUsers: actions.cashflowUsers,
       cashflowTarget: actions.cashflowTarget, closeCashflow: actions.closeCashflow,
       consignmentTarget: actions.consignmentTarget, setConsignmentTarget: actions.setConsignmentTarget,
-      platformOffsaleTarget: actions.platformOffsaleTarget, setPlatformOffsaleTarget: actions.setPlatformOffsaleTarget,
+      platformOffsaleTarget: actions.platformOffsaleTarget, closePlatformOffsale: actions.closePlatformOffsale,
       profileTarget: actions.profileTarget, setProfileTarget: actions.setProfileTarget,
       rebateTarget: actions.rebateTarget, setRebateTarget: actions.setRebateTarget,
       saleTarget: actions.saleTarget, setSaleTarget: actions.setSaleTarget,

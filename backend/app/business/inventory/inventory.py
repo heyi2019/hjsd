@@ -3,11 +3,13 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
-from sqlalchemy import Date, case, cast, exists, func, literal, or_, select
+from sqlalchemy import Date, String, case, cast, exists, func, literal, or_, select
 from sqlalchemy.orm import Session, defer
 from app.core.money import to_money
 from app.core.like_pattern import like_contains
 from app.core.security import CurrentUser
+from app.shared.orders.order_filters import order_id_in
+from app.domain.trade_models.cashflow import Cashflow
 from app.shared.orders.party_search import order_party_keyword_conditions
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
@@ -16,7 +18,7 @@ from app.shared.games.game_references import matching_game_references
 from app.settings.field_definitions.classification import BUSINESS_CLASSIFICATION
 from .visibility import account_visibility_filter
 from .stock_scope import in_stock_orders, open_inventory_order
-from .transit_cost import cost_pool_ids, in_transit_cost_by_order_query, in_transit_cost_query
+from .transit_cost import cost_pool_ids, in_transit_cost_by_order_query
 
 
 def list_accounts(
@@ -162,17 +164,18 @@ def inventory_ledger(
             facet_total += count
             if value:
                 type_counts[value] = count
-    stats = _inventory_stats_for_filter(session, matching_stock, user)
+    stats, page_costs = _inventory_stats_for_filter(session, matching_stock, [order.id for _, order in items], user)
     result = {"items": items, "total": stats["account_count"], "facet_total": facet_total, "type_counts": type_counts,
-              "game_types": game_types, "stats": stats}
+              "game_types": game_types, "stats": stats, "page_costs": page_costs}
     return result
 
 
 def _inventory_stats_for_filter(
     session: Session,
     filtered_orders: Any,
+    page_ids: list[int],
     user: CurrentUser | None = None,
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], dict[int, Decimal]]:
     """按同一筛选范围汇总全部在库订单的收支、账号数与库龄。"""
     reference = date.today()
     cutoff_7 = datetime.combine(reference - timedelta(days=7), time.min)
@@ -181,16 +184,24 @@ def _inventory_stats_for_filter(
         Order.id.label("order_id"), Account.inventory_entry_at,
         open_inventory_order().label("on_ledger"), maintain_column_froms=True,
     ).cte("filtered_stocks")
-    cost = in_transit_cost_query(select(stocks.c.order_id), pool_ids=cost_pool_ids(user)).scalar_subquery()
+    costs = in_transit_cost_by_order_query(pool_ids=cost_pool_ids(user)).where(
+        Cashflow.order_id.in_(select(stocks.c.order_id)),
+    ).subquery()
+    # 全部匹配库存参与成本合计，仅台账内订单计入库龄。当前页金额以文本传递，避免 JSON 浮点误差。
     stmt = select(
-        func.count(), cost,
-        func.count().filter(stocks.c.inventory_entry_at < cutoff_7),
-        func.count().filter(stocks.c.inventory_entry_at < cutoff_30),
-    ).select_from(stocks).where(stocks.c.on_ledger)
-    account_count, in_transit_cost, over_7d, over_30d = session.execute(stmt).one()
+        func.count().filter(stocks.c.on_ledger),
+        func.sum(costs.c.cost),
+        func.count().filter(stocks.c.on_ledger, stocks.c.inventory_entry_at < cutoff_7),
+        func.count().filter(stocks.c.on_ledger, stocks.c.inventory_entry_at < cutoff_30),
+        func.json_object_agg(costs.c.order_id, cast(costs.c.cost, String)).filter(
+            order_id_in(costs.c.order_id, page_ids),
+        ),
+    ).select_from(stocks.outerjoin(costs, costs.c.order_id == stocks.c.order_id))
+    account_count, in_transit_cost, over_7d, over_30d, amounts = session.execute(stmt).one()
+    page_costs = {int(key): Decimal(value) for key, value in (amounts or {}).items()}
     return {
         "account_count": int(account_count or 0),
         "in_transit_cost": to_money(in_transit_cost or Decimal("0")),
         "over_7d_count": int(over_7d or 0),
         "over_30d_count": int(over_30d or 0),
-    }
+    }, page_costs

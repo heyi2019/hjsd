@@ -81,6 +81,7 @@ def _account_outputs(
     user: CurrentUser | None = None,
     *,
     loaded_orders: list[Order] | None = None,
+    page_costs: dict[int, Decimal] | None = None,
     include_images: bool = True,
     responsible_names_by_id: dict[int, str] | None = None,
 ) -> list[AccountOut]:
@@ -126,9 +127,9 @@ def _account_outputs(
         )
         for account in accounts
     ]
-    costs: dict[int, Decimal] = {}
+    costs = page_costs or {}
     ids = {order.id for order in source_orders.values()} - restricted
-    if ids:
+    if page_costs is None and ids:
         totals = in_transit_cost_by_order_query(pool_ids=cost_pool_ids(user)).subquery()
         costs = dict(db.execute(select(totals.c.order_id, totals.c.cost).where(totals.c.order_id.in_(ids))).all())
     for row in outputs:

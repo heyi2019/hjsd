@@ -185,9 +185,12 @@ class TestCreateAccountGuards:
         account = _account(seeded_db, "source-order-reuse")
         account.form_extra = {"account_tag": "当前库存值"}
         order = create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id)
+        post_event(seeded_db, order.id, event_type="BUY", amount="123.45", occurred_on=TODAY,
+                   actor="pytest", pool_id=1)
         seeded_db.flush()
         source_queries = []
         extra_queries = []
+        cost_queries = []
 
         def record_sql(_conn, _cursor, statement, _params, _context, _many):
             sql = " ".join(statement.lower().split())
@@ -195,6 +198,8 @@ class TestCreateAccountGuards:
                 source_queries.append(sql)
             if sql.startswith("select stocks.id, stocks.form_extra"):
                 extra_queries.append(sql)
+            if "from cashflow " in sql and "as cost" in sql:
+                cost_queries.append(sql)
 
         engine = seeded_db.get_bind()
         event.listen(engine, "after_cursor_execute", record_sql)
@@ -210,6 +215,8 @@ class TestCreateAccountGuards:
         assert row["account"]["extra_values"] == {"account_tag": "当前库存值"}
         assert source_queries == []
         assert extra_queries == []
+        assert len(cost_queries) == 1
+        assert Decimal(row["account"]["actual_cost"]) == Decimal("123.45")
 
         from app.business.inventory.router_output import _account_outputs
         admin = CurrentUser.build(id=1, username="admin", roles=["ADMIN"], owner_scope="ALL")
@@ -218,7 +225,10 @@ class TestCreateAccountGuards:
         assert reused.model_dump() == normal.model_dump()
         restricted = CurrentUser.build(id=999999, username="limited", roles=["VIEWER"], owner_scope="SELF")
         assert order.owner_id != restricted.id
-        limited = _account_outputs(seeded_db, [account], restricted, loaded_orders=[order])[0]
+        limited = _account_outputs(
+            seeded_db, [account], restricted, loaded_orders=[order], page_costs={order.id: Decimal("123.45")},
+        )[0]
+        assert limited.actual_cost is None
         assert limited.source_order_id is None
         assert limited.source_order_no is None
 

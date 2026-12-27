@@ -1,19 +1,18 @@
 """库存与分期占用，按相同的授权范围查询汇总与订单明细。"""
 from datetime import date
 
-from sqlalchemy import case, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.business.inventory.stock_scope import in_stock_order_ids_query
 from app.business.inventory.transit_cost import in_transit_cost_query, in_transit_cost_by_order_query
 from app.core.money import to_money
 from app.core.security import CurrentUser
-from app.domain.enums import CashflowSourceType, Direction, InstallmentStatus, InventoryStatus
+from app.domain.enums import CashflowSourceType, InstallmentStatus, InventoryStatus
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
-from app.shared.orders.order_amounts import non_deposit_cashflow_filter
 from app.shared.scope import owner_scope_filter, visible_pool_ids
 
 
@@ -21,32 +20,28 @@ def _installment_orders_query(
     permitted_pools: list[int] | None, cutoff: date, order_scope,
 ):
     """未结束分期按单计算尚未收回的现金投入，已回本订单不抵减其他订单。"""
-    net_paid = case((Cashflow.direction == Direction.OUT.value, Cashflow.amount), else_=-Cashflow.amount)
+    active_contract = select(Installment.id).where(
+        Installment.order_id == Order.id,
+        Installment.status.in_((
+            InstallmentStatus.PENDING.value, InstallmentStatus.ACTIVE.value,
+            InstallmentStatus.OVERDUE.value, InstallmentStatus.DEFAULTED.value,
+        )),
+    ).exists()
     per_order = (
-        select(Order.id.label("order_id"), func.greatest(func.sum(net_paid), 0).label("occupied"))
-        .select_from(Order)
-        .join(Installment, Installment.order_id == Order.id)
+        in_transit_cost_by_order_query(pool_ids=permitted_pools)
+        .join_from(Cashflow, Order, Order.id == Cashflow.order_id)
         .outerjoin(Account, Account.id == Order.account_id)
-        .join(Cashflow, Cashflow.order_id == Order.id)
         .where(
-            Installment.status.in_((
-                InstallmentStatus.PENDING.value, InstallmentStatus.ACTIVE.value,
-                InstallmentStatus.OVERDUE.value, InstallmentStatus.DEFAULTED.value,
-            )),
+            active_contract,
             Account.inventory_status.is_distinct_from(InventoryStatus.IN_STOCK.value),
-            Cashflow.deleted_at.is_(None),
             Cashflow.occurred_on <= cutoff,
             Cashflow.source_type != CashflowSourceType.TRANSFER.value,
-            non_deposit_cashflow_filter(),
         )
-        .group_by(Order.id)
     )
-    # 流水已通过外键归属账户，有账户权限限制时直接过滤流水。
-    if permitted_pools is not None:
-        per_order = per_order.where(Cashflow.pool_id.in_(permitted_pools))
     if order_scope is not None:
         per_order = per_order.where(order_scope)
-    return per_order
+    costs = per_order.subquery()
+    return select(costs.c.order_id, func.greatest(costs.c.cost, 0).label("occupied"))
 
 
 def occupied_totals(permitted_pools, cutoff: date, stock_ids, order_scope):

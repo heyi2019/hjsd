@@ -97,7 +97,9 @@ def inventory_ledger(
     pairs = result["items"]
     accounts = [account for account, _order in pairs]
     orders = [order for _account, order in pairs]
-    account_outputs = _account_outputs(db, accounts, user, loaded_orders=orders, include_images=include_images)
+    account_outputs = _account_outputs(
+        db, accounts, user, loaded_orders=orders, page_costs=result["page_costs"], include_images=include_images,
+    )
     order_outputs = order_list_payload(db, orders, accounts=accounts, user=user)
     return InventoryLedgerOut(
         items=[{"account": account, "order": order}
@@ -135,8 +137,10 @@ def _export_inventory_ledger(
     """按库存中心当前筛选口径导出并记录审计。"""
     result = query_inventory_ledger(db, **filters, limit=None, offset=0, user=user)
     pairs = result["items"]
-    accounts = _account_outputs(db, [account for account, _order in pairs], user,
-                                loaded_orders=[order for _account, order in pairs], include_images=mode == "full")
+    accounts = _account_outputs(
+        db, [account for account, _order in pairs], user, page_costs=result["page_costs"],
+        loaded_orders=[order for _account, order in pairs], include_images=mode == "full",
+    )
     if is_workbook:
         content, failed_details = build_inventory_workbook(pairs, accounts, db=db, user=user)
     elif mode == "visible":

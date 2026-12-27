@@ -551,7 +551,7 @@ describe("FinancePage：资金流水", () => {
     expect(screen.getByText("总支出").parentElement).toHaveTextContent("87,654.32");
     expect(screen.getByText("总收入").parentElement).toHaveTextContent("3200 笔");
     expect(screen.getByText("总支出").parentElement).toHaveTextContent("1800 笔");
-    expect(screen.getByText("当前结果").parentElement).toHaveTextContent("5000");
+    expect(screen.getByText("笔数").closest(".ui-amount-count-summary__card")).toHaveTextContent("5000");
     await ui.type(screen.getByLabelText("流水搜索"), "SELL");
     await waitFor(() => expect(vi.mocked(cashflowsApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "SELL" })));
     // 本地已收窄到只剩 SELL 一条，但合计不得跟着塌成这一条的 800.00。

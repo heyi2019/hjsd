@@ -179,7 +179,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
         />}
         stats={mobile
           ? <H5StudioTotals status={summaryStatus} items={summaryItems} net={summary?.net ?? "0.00"} />
-          : <AmountCountSummary status={summaryStatus} items={summaryItems} details={[
+          : <AmountCountSummary status={summaryStatus} items={summaryItems} extraCards={[
               { label: "净额", value: <MoneyText value={summary?.net ?? "0.00"} /> },
               { label: "笔数", value: flowCount },
             ]} />}

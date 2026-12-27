@@ -8,6 +8,39 @@
   gap: var(--space-px14);
 }
 
+.ui-amount-count-summary__cards:has(> :nth-child(3):last-child) {
+  container: amount-three / inline-size;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@container amount-three (width < 538px) {
+  .ui-amount-count-summary__card { grid-column: 1 / -1; }
+}
+
+.ui-amount-count-summary__cards:has(> :nth-child(4):last-child) {
+  container: amount-four / inline-size;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@container amount-four (width < 822px) {
+  .ui-amount-count-summary__card { grid-column: span 2; }
+}
+
+@container amount-four (width < 404px) {
+  .ui-amount-count-summary__card { grid-column: 1 / -1; }
+}
+
+.ui-amount-count-summary__card:not([data-direction]) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "label" "amount";
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ui-amount-count-summary__card:not([data-direction]) .ui-amount-count-summary__label::before {
+  background: var(--color-primary);
+}
+
 .ui-amount-count-summary__card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -106,27 +139,4 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: normal;
-}
-
-.ui-amount-count-summary__details {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--space-4);
-  row-gap: var(--space-1);
-  margin: var(--space-2) 0 0;
-  color: var(--color-text-secondary);
-  font: var(--font-caption);
-}
-
-.ui-amount-count-summary__details > div {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-1-half);
-}
-
-.ui-amount-count-summary__details dd {
-  margin: 0;
-  color: var(--color-text-primary);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }

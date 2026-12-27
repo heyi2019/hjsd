@@ -337,7 +337,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
       stats={mobile
         ? <>{filterSummary}<H5CashflowTotals status={summaryStatus} items={summaryItems} /></>
         : <AmountCountSummary status={summaryStatus} items={summaryItems}
-            details={[{ label: "当前结果", value: cashflowTotal }]} />}
+            extraCards={[{ label: "笔数", value: cashflowTotal }]} />}
     >
       {!mobile && filterSummary}
       {mobile ? <H5CashflowList title={detailTitle ? "资金流水" : undefined} count={summaryStatus === "ready" ? cashflowTotal : null}

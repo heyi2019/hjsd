@@ -21,12 +21,12 @@ function formatCount(count: AmountCountItem["count"]) {
   return `${count != null && Number.isSafeInteger(count) && count >= 0 ? count : "—"} 笔`;
 }
 
-export function AmountCountSummary({ items, status, separateCounts = false, details, yuan }: {
+export function AmountCountSummary({ items, status, separateCounts = false, extraCards, yuan }: {
   items: readonly AmountCountItem[];
   status: AmountCountSummaryStatus;
   separateCounts?: boolean;
   yuan?: boolean;
-  details?: readonly { label: string; value: ReactNode }[];
+  extraCards?: readonly { label: string; value: ReactNode }[];
 }) {
   const ready = status === "ready";
   const placeholder = status === "loading" ? AMOUNT_COUNT_PLACEHOLDER.loading : AMOUNT_COUNT_PLACEHOLDER.unavailable;
@@ -53,9 +53,14 @@ export function AmountCountSummary({ items, status, separateCounts = false, deta
           <span className="ui-amount-count-summary__count">{formatCount(count)}</span>
         </div>
       ))}
+      {extraCards?.map(({ label, value }) => (
+        <div className="ui-amount-count-summary__card" key={label}>
+          <span className="ui-amount-count-summary__label">{label}</span>
+          <div className="ui-amount-count-summary__amount">
+            {ready ? value : <span className="ui-amount-count-summary__unavailable">{placeholder}</span>}
+          </div>
+        </div>
+      ))}
     </div>}
-    {details?.length ? <dl className="ui-amount-count-summary__details">
-      {details.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{ready ? value : placeholder}</dd></div>)}
-    </dl> : null}
   </div>;
 }

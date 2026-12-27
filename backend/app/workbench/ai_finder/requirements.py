@@ -393,7 +393,8 @@ def joint_requirements(filters: FinderFilters, text: str) -> bool:
         return False
     if re.search(r"或|任选|任一|随便一个|二选一|都行|都可以|也行|最好|希望|尽量|偏好|优先|无所谓|不限", text):
         return False
-    if re.search(r"还得|还要|同时|缺一不可|都(?:要|得|在|有|带|需要|必须)|一起有|两[个款]都|这俩英雄|一块儿?带", text):
+    if re.search(r"既[^。；;]+(?:又|也)|还得|还要|同时|缺一(?:不可|不行)|一个都不能少|"
+                 r"都(?:要|得|在|有|带|需要|必须|满足|符合)|一起有|两[个款]都|这俩英雄|一块儿?带", text):
         return True
     # 实名和包赔是独立的安全要求，不能用其他资产替代。
     security = {"实名可改", "实名不可改", "可二次实名", "不可二次实名", "人脸包赔"}

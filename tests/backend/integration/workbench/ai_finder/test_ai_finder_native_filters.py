@@ -418,3 +418,27 @@ def test_king_collaboration_series_is_the_catalog_set_not_account_full_skins():
     result = FinderFilters(game="王者荣耀", keywords=["名侦探柯南联动全皮"])
     service.requirements.preserve_intent(result, "王者，名侦探柯南联动全皮", terms)
     assert result.keywords == ["名侦探柯南全套"]
+
+
+def test_king_parallel_face_guarantee_does_not_return_hero_only_list(website):
+    """既要包赔又要指定英雄时不放宽为其中一项，明确任选时仍可返回仅有英雄的号。"""
+    data, calls = website
+    data["filter"] = [
+        dict(PROPERTIES[1], title="人脸包赔", uniqueId="6#31", options=[dict(title="支持", vuids="yes")]),
+        dict(PROPERTIES[2], title="英雄", uniqueId="23#0", groups=[
+            dict(title="稀有", puid="yingxiong", type="RELATION_PROPERTY",
+                 options=[dict(title="韩信", vuids="yingxiong-hanxin")])])]
+
+    def available(params):
+        if params["page"] > 1 or "yes" in params.get("property", ""):
+            return []
+        return [{"id": 1, "title": "韩信", "price": 800}]
+
+    data["items"] = available
+    filters = FinderFilters(game="王者荣耀", keywords=["人脸包赔", "韩信"])
+    for text in ("王者既保人脸包赔又解锁韩信", "王者人脸包赔和韩信缺一不行", "王者人脸包赔加韩信，两项都满足"):
+        calls.clear()
+        _, items, scanned, _, _, _ = search(filters, text=text, ai=True)
+        assert not items and not scanned and len(calls) == 1
+        assert len(json.loads(calls[0]["property"])) == 2
+    assert search(filters, text="王者，人脸包赔或韩信二选一", ai=True)[1]

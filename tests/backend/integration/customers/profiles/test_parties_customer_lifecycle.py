@@ -672,6 +672,37 @@ class TestUpdateCustomer:
             "display_name": "新名称", "phone": "13800002222", "source": "新来源", "extra_values": {"audit_note": "新值"},
         }
 
+    def test_customer_revision_and_single_write_lock(self, seeded_db, seeded_client, headers):
+        """编辑和拉黑共用一次行锁，过期版本不能覆盖新状态。"""
+        customer = _customer(seeded_db, "版本校验客户", owner_id=1)
+        path = f"{CUSTOMERS}/{customer.id}"
+        revision = seeded_client.get(path, headers=headers).json()["revision"]
+        locks = []
+
+        def record_lock(_conn, _cursor, statement, *_args):
+            if "FROM customers " in statement and "FOR UPDATE" in statement:
+                locks.append(statement)
+
+        bind = seeded_db.get_bind()
+        event.listen(bind, "before_cursor_execute", record_lock)
+        try:
+            edited = seeded_client.patch(path, headers=headers, json={
+                "display_name": "修改后客户", "expected_revision": revision,
+            })
+            assert edited.status_code == 200, edited.text
+            status = seeded_client.patch(path + "/status", headers=headers, json={
+                "status": "DISABLED", "expected_revision": edited.json()["revision"],
+            })
+            assert status.status_code == 200, status.text
+        finally:
+            event.remove(bind, "before_cursor_execute", record_lock)
+        assert len(locks) == 2
+        stale = seeded_client.patch(path + "/status", headers=headers, json={
+            "status": "ACTIVE", "expected_revision": edited.json()["revision"],
+        })
+        assert stale.status_code == 409
+        assert seeded_client.get(path, headers=headers).json()["status"] == "DISABLED"
+
     def test_customer_update_validates_all_fields_before_mutating(self, seeded_db):
         customer = _customer(seeded_db, "原客户")
 

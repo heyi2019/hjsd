@@ -23,19 +23,41 @@ from app.settings.lists.file_response import CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, fi
 from app.business.orders.querying.queries import list_orders as orders_list_orders
 from app.business.orders.querying.query_params import order_list_filters
 from .ledger_rows import prepare_ledger_export_rows
-from app.business.orders.router_outputs.output_labels import _form_responsible_label
 from app.business.orders.router_outputs.list_payload import order_list_payload
 from app.business.shared.customer_display import format_order_customers
 from .columns import ORDER_DETAIL_EXPORT_COLUMNS
 from .fields import _order_detail_export_fields
 from .identity import import_identity_columns
-from .references import _detail_value_labels, iter_order_export_details, user_name_map
+from .references import _detail_value_labels, iter_ledger_details, user_name_map
 from .workbook import build_order_workbook
 
 
 export_router = APIRouter(tags=["ORD-01/02 订单与事件"])
 read_orders = require_permissions(PERM_ORDER_READ)
 export_access = require_permissions(PERM_ORDER_EXPORT)
+
+
+def _export_rows(db: Session, filters: dict, user: CurrentUser):
+    page = orders_list_orders(db, **filters, limit=None, offset=0, user=user)
+    orders = page.orders
+    rows = order_list_payload(db, orders, allocations=page.allocations, user=user)
+    return orders, rows
+
+
+def _export_response(
+    db: Session, user: CurrentUser, content: str | bytes, extension: Literal["csv", "xlsx"],
+    row_count: int, metadata: dict,
+) -> Response:
+    record_audit(
+        db,
+        action=AuditAction.LIST_EXPORT,
+        entity_type="list_export",
+        entity_id="LEDGER",
+        actor=user.username,
+        after={"rows": row_count, **metadata},
+    )
+    media_type = CSV_MEDIA_TYPE if extension == "csv" else XLSX_MEDIA_TYPE
+    return file_response(content, f"订单台账-{date.today().isoformat()}.{extension}", media_type)
 
 
 @export_router.get("/orders/export.csv")
@@ -51,38 +73,31 @@ def export_orders_csv(
     mine=true 时与「我的订单」视图一致，只导出我负责/我执行的订单。"""
     if column_template is not None and mode != "visible":
         raise Validation("完整回流文件不能使用自定义导出列")
-    page = orders_list_orders(db, **filters, limit=None, offset=0, user=_user)
-    orders = page.orders
-    rows = order_list_payload(db, orders, allocations=page.allocations, user=_user)
+    orders, rows = _export_rows(db, filters, _user)
     if mode == "full":
         value_labels = {**list_labels.get_value_labels(db, "LEDGER"), **_detail_value_labels(db)}
         names = user_name_map(db)
-        for row, (order, detail, profile) in zip(rows, iter_order_export_details(db, orders, _user, names), strict=True):
-            if row.get("inventory_operator"):
-                row["inventory_operator"] = _form_responsible_label(order.form_extra, names, None)
+        for row, detail, profile in iter_ledger_details(db, orders, rows, _user, names):
             row.update(_order_detail_export_fields(detail, value_labels, names, profile))
     prepare_ledger_export_rows(rows)
     if mode == "visible":
         rows = [{**row, "customers": format_order_customers(row.get("customers")) or "-"} for row in rows]
-    config = configs.get_config(db, "LEDGER")
+    extra_columns = None
+    if mode == "full":
+        config = configs.get_config(db, "LEDGER")
+        extra_columns = [*import_identity_columns(config, include_profit_rule=True), *ORDER_DETAIL_EXPORT_COLUMNS]
     csv_text, meta = build_list_csv(
         db,
         "LEDGER",
         rows,
-        extra_columns=[*import_identity_columns(config, include_profit_rule=True), *ORDER_DETAIL_EXPORT_COLUMNS] if mode == "full" else None,
+        extra_columns=extra_columns,
         include_row_type=mode == "full",
         readable_values=mode == "visible", column_template=column_template,
     )
-    record_audit(
-        db,
-        action=AuditAction.LIST_EXPORT,
-        entity_type="list_export",
-        entity_id="LEDGER",
-        actor=_user.username,
-        after={"rows": len(rows), "column_count": meta["column_count"], "mode": mode,
-               **({"column_template": column_template} if column_template else {})},
-    )
-    return file_response(csv_text, f"订单台账-{date.today().isoformat()}.csv", CSV_MEDIA_TYPE)
+    metadata = {"column_count": meta["column_count"], "mode": mode}
+    if column_template:
+        metadata["column_template"] = column_template
+    return _export_response(db, _user, csv_text, "csv", len(rows), metadata)
 
 
 @export_router.get("/orders/export.xlsx")
@@ -98,18 +113,6 @@ def export_orders_xlsx(
     完整回流包含主订单、详情、操作、资金和返点五张表；日常查看另含补充明细。
     明细以订单号关联，详情表使用分组表头。
     """
-    page = orders_list_orders(db, **filters, limit=None, offset=0, user=_user)
-    orders = page.orders
-    rows = order_list_payload(db, orders, allocations=page.allocations, user=_user)
+    orders, rows = _export_rows(db, filters, _user)
     content, workbook_meta = build_order_workbook(db, orders, rows, _user, mode)
-    record_audit(
-        db,
-        action=AuditAction.LIST_EXPORT,
-        entity_type="list_export",
-        entity_id="LEDGER",
-        actor=_user.username,
-        after={"rows": len(rows), **workbook_meta},
-    )
-    return file_response(content, f"订单台账-{date.today().isoformat()}.xlsx", XLSX_MEDIA_TYPE)
-
-
+    return _export_response(db, _user, content, "xlsx", len(rows), workbook_meta)

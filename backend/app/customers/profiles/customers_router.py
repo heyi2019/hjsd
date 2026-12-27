@@ -6,9 +6,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from app.core.write_revision import check_revision
 from fastapi import APIRouter, Header, Depends, Query, Response
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.customers.profiles.customer_schemas import CustomerListOut
@@ -31,10 +29,10 @@ from app.settings.auth.session import require_permissions
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
 from app.customers.profiles.customer_schemas import CustomerCreate, CustomerDetailOut, CustomerOptionOut, CustomerOut, CustomerPickerOptionOut, CustomerStatusUpdate, CustomerSummaryOut, CustomerUpdate, CustomerWithCandidates, MergeRequest
 from app.customers.shared.party_fields import party_contact_hint, to_customer_out
-from app.shared.scope import owner_scope_filter
 from app.customers.shared.list_filters import customer_filters
 from app.customers.profiles.customer_merge import merge_customers as parties_merge_customers
 from app.customers.profiles.customer_ops.queries import (
+    visible_customers,
     count_customers,
     get_customer as parties_get_customer,
     get_customer_wechat_uids,
@@ -123,10 +121,7 @@ def customer_options_by_ids(
     limit_customer_access(user, "options", 120)
     if any(customer_id <= 0 for customer_id in ids):
         raise Validation("客户标识必须为正整数")
-    statement = select(Customer).where(Customer.id.in_(ids))
-    scope = owner_scope_filter(Customer.owner_id, user, db)
-    if scope is not None:
-        statement = statement.where(scope)
+    statement = visible_customers(db, user).where(Customer.id.in_(ids))
     return [CustomerOptionOut.model_validate(item) for item in db.scalars(statement.order_by(Customer.id)).all()]
 
 
@@ -187,13 +182,12 @@ def update_customer(
     db: Session = Depends(get_db),
     user: CurrentUser = update_customers,
 ) -> CustomerOut:
-    current = parties_get_customer(db, customer_id, user, for_update=True)
-    check_revision(payload.expected_revision, CustomerOut.model_validate(customer_output(db, current, user)).revision, "客户资料")
     customer = parties_update_customer(
         db,
         customer_id,
         actor=_actor(user),
         user=user,
+        expected_revision=payload.expected_revision,
         **payload.model_dump(exclude_unset=True, exclude={"expected_revision"}),
     )
     return customer_output(db, customer, user)
@@ -206,12 +200,11 @@ def update_customer_status(
     db: Session = Depends(get_db),
     user: CurrentUser = update_customers,
 ) -> CustomerOut:
-    current = parties_get_customer(db, customer_id, user, for_update=True)
-    check_revision(payload.expected_revision, CustomerOut.model_validate(to_customer_out(current)).revision, "客户资料")
     customer = set_customer_status(
         db,
         customer_id,
         payload.status.value,
+        expected_revision=payload.expected_revision,
         actor=_actor(user),
         user=user,
         extra_values=payload.extra_values,

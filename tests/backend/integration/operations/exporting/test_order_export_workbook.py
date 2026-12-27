@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import csv
+import json
 
 import io
 
@@ -146,6 +147,13 @@ def test_orders_export_xlsx_has_five_sheets(seeded_client, headers, seeded_db):
     assert rebate_sheet.cell(row=2, column=rebate_headers["返点单号"]).value == "HS9805-REB01"
     assert rebate_sheet.cell(row=2, column=rebate_headers["返点类型"]).value in ("BUY", "买号返点")
     assert Decimal(str(rebate_sheet.cell(row=2, column=rebate_headers["返点金额"]).value)) == Decimal("26.50")
+
+    csv_response = seeded_client.get("/api/orders/export.csv", headers=headers, params={"mode": "full"})
+    assert csv_response.status_code == 200, csv_response.text
+    csv_rows = csv.DictReader(io.StringIO(csv_response.content.decode("utf-8-sig")))
+    csv_order = next(row for row in csv_rows if row["订单号"] == "HS9805")
+    rebate, = json.loads(csv_order["返点明细"])
+    assert Decimal(str(rebate["金额"])) == Decimal(str(rebate_sheet.cell(row=2, column=rebate_headers["返点金额"]).value))
 
     main_sheet = workbook["主订单信息"]
     main_headers = [cell.value for cell in main_sheet[1]]

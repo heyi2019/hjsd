@@ -3,14 +3,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 from sqlalchemy.orm import Session
-from app.shared.audit import record_audit
 from app.core.errors import ErrorCode, Validation
 from app.core.security import CurrentUser
 from app.domain.enums import AuditAction, CustomerStatus, EntityType
 from app.domain.parties import Customer
 from app.customers.shared.party_fields import _normalize_extra_values
-from app.shared.forms.form_values import _validate_extra_values, _validate_required_extras, set_extra_values
-from .queries import get_customer
+from app.shared.forms.form_values import _validate_extra_values, _validate_required_extras
+from .changes import lock_customer_for_change, save_customer_change
 
 
 def set_customer_status(
@@ -21,8 +20,9 @@ def set_customer_status(
     actor: str,
     extra_values: Mapping[str, Any] | None = None,
     user: CurrentUser | None = None,
+    expected_revision: str | None = None,
 ) -> Customer:
-    customer = get_customer(session, customer_id, user, for_update=True)
+    customer = lock_customer_for_change(session, customer_id, user, expected_revision)
     if status not in CustomerStatus.values():
         raise Validation(
             f"客户状态无效，必须为 {CustomerStatus.values()}",
@@ -52,30 +52,9 @@ def set_customer_status(
             values=extras.items(),
         )
 
-    before = customer.status
+    before = {"status": customer.status}
     customer.status = status
-    customer.updated_by = actor
-    session.flush()
-
-    saved_extras: dict[str, Any] = {}
-    if extras:
-        saved_extras = set_extra_values(
-            session,
-            entity_type=EntityType.CUSTOMER.value,
-            entity_id=customer.id,
-            values=extras.items(),
-        )
-
-    record_audit(
-        session,
-        action=AuditAction.CUSTOMER_UPDATE,
-        entity_type="customer",
-        entity_id=customer.customer_no,
-        actor=actor,
-        before={"status": before},
-        after={
-            "status": status,
-            **({"extra_values": saved_extras} if saved_extras else {}),
-        },
+    action = AuditAction.CUSTOMER_UPDATE
+    return save_customer_change(
+        session, customer, actor=actor, action=action, before=before, extras=extras,
     )
-    return customer

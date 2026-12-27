@@ -18,9 +18,8 @@ from .fields import (
 )
 from .identity import import_identity_columns
 from .readable import READABLE_STRUCTURED_KEYS, prepare_readable_rows
-from .references import _detail_value_labels, iter_order_export_details, user_name_map
+from .references import _detail_value_labels, iter_ledger_details, user_name_map
 from .ledger_rows import prepare_ledger_export_rows
-from app.business.orders.router_outputs.output_labels import _form_responsible_label
 
 
 def build_order_workbook(
@@ -39,9 +38,7 @@ def build_order_workbook(
     event_rows: list[dict[str, object]] = []
     cashflow_rows: list[dict[str, object]] = []
     rebate_rows: list[dict[str, object]] = []
-    for row, (order, detail, profile) in zip(rows, iter_order_export_details(db, orders, user, names), strict=True):
-        if row.get("inventory_operator"):
-            row["inventory_operator"] = _form_responsible_label(order.form_extra, names, None)
+    for row, detail, profile in iter_ledger_details(db, orders, rows, user, names):
         order_no = row.get("order_no")
         detail_rows.append({"order_no": order_no, **_order_detail_export_fields(
             detail, value_labels, names, profile, include_separate_details=False,

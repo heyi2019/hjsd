@@ -42,13 +42,22 @@ def get_customer_wechat_uids(
     return {customer_id: sorted(uids) for customer_id, uids in grouped.items()}
 
 
+def visible_customers(session: Session, user: CurrentUser | None):
+    stmt = select(Customer)
+    if user is not None:
+        scope = owner_scope_filter(Customer.owner_id, user, session)
+        if scope is not None:
+            stmt = stmt.where(scope)
+    return stmt
+
+
 def _customer_list_stmt(
     *, keyword: str | None, status: str | None, created_by: Sequence[str] | None,
     user: CurrentUser | None, session: Session, mine_orders: bool = False,
     trade_date_from: date | None = None, trade_date_to: date | None = None,
     created_from: date | None = None, created_to: date | None = None,
 ):
-    stmt = apply_created_range(select(Customer), Customer.created_at, created_from, created_to)
+    stmt = apply_created_range(visible_customers(session, user), Customer.created_at, created_from, created_to)
     if mine_orders:
         if user is None:
             raise ValueError("我的订单筛选需要当前用户")
@@ -70,10 +79,6 @@ def _customer_list_stmt(
                 Customer.qq.like(pattern, escape=escape),
             )
         )
-    if user is not None:
-        scope = owner_scope_filter(Customer.owner_id, user, session)
-        if scope is not None:
-            stmt = stmt.where(scope)
     return stmt
 
 
@@ -137,10 +142,7 @@ def summarize_customers(
 
 def get_customer(session: Session, customer_id: int, user: CurrentUser | None = None, *, for_update: bool = False, key_share: bool = False) -> Customer:
     if for_update or key_share:
-        stmt = select(Customer).where(Customer.id == customer_id)
-        scope = owner_scope_filter(Customer.owner_id, user, session) if user is not None else None
-        if scope is not None:
-            stmt = stmt.where(scope)
+        stmt = visible_customers(session, user).where(Customer.id == customer_id)
         customer = session.scalar(
             stmt.with_for_update(read=key_share, key_share=key_share).execution_options(populate_existing=True)
         )

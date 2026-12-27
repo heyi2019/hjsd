@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
+from app.business.orders.router_outputs.output_labels import _form_responsible_label
 from app.core.security import CurrentUser
 from app.business.orders.router_outputs.detail import _assemble_order_detail
 from app.business.orders.router_outputs.detail_preload import load_detail_batch
@@ -75,3 +76,14 @@ def user_name_map(db: Session, *, disambiguate: bool = True) -> dict[int, str]:
         if disambiguate and user.display_name and counts[user.display_name] > 1 else user.display_name or user.username
         for user in users
     }
+
+
+def iter_ledger_details(
+    db: Session, orders: Sequence[Order], rows: Sequence[dict], user: CurrentUser, names: dict[int, str],
+) -> Iterator[tuple[dict, dict[str, Any], dict[str, object] | None]]:
+    """按主表顺序匹配明细，统一消除库存经办人重名。"""
+    details = iter_order_export_details(db, orders, user, names)
+    for row, (order, detail, profile) in zip(rows, details, strict=True):
+        if row.get("inventory_operator"):
+            row["inventory_operator"] = _form_responsible_label(order.form_extra, names, None)
+        yield row, detail, profile

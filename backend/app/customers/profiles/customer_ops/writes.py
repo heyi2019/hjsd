@@ -13,7 +13,7 @@ from app.domain.parties import Customer
 from app.shared.options.option_status import reject_disabled_options
 from app.customers.shared.party_fields import CONTACT_FIELDS, _normalize_extra_values, _validate_owner_id
 from app.shared.forms.form_values import _validate_extra_values, _validate_required_extras, set_extra_values
-from .queries import get_customer
+from .changes import lock_customer_for_change, save_customer_change
 
 
 def _validate_customer_source(session: Session, source: str | None) -> None:
@@ -100,9 +100,10 @@ def update_customer(
     actor: str,
     extra_values: Mapping[str, Any] | None = None,
     user: CurrentUser | None = None,
+    expected_revision: str | None = None,
     **fields: Any,
 ) -> Customer:
-    customer = get_customer(session, customer_id, user, for_update=True)
+    customer = lock_customer_for_change(session, customer_id, user, expected_revision)
     if customer.status == CustomerStatus.DISABLED.value:
         raise Validation("已拉黑客户只读，请先解除拉黑")
     if customer.status == CustomerStatus.MERGED.value:
@@ -164,29 +165,7 @@ def update_customer(
             setattr(customer, name, value)
             if name in CONTACT_FIELDS:
                 changed_contacts = True
-    customer.updated_by = actor
-    session.flush()
-
-    saved_extras: dict[str, Any] = {}
-    if extras:
-        saved_extras = set_extra_values(
-            session,
-            entity_type=EntityType.CUSTOMER.value,
-            entity_id=customer.id,
-            values=extras.items(),
-        )
-
     action = AuditAction.CONTACT_WRITE if changed_contacts else AuditAction.CUSTOMER_UPDATE
-    record_audit(
-        session,
-        action=action,
-        entity_type="customer",
-        entity_id=customer.customer_no,
-        actor=actor,
-        before=before,
-        after={
-            **{name: getattr(customer, name) for name in set(CONTACT_FIELDS) | normalized_fields.keys()},
-            **({"extra_values": saved_extras} if saved_extras else {}),
-        },
+    return save_customer_change(
+        session, customer, actor=actor, action=action, before=before, extras=extras,
     )
-    return customer

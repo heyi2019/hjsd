@@ -200,7 +200,7 @@ function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationP
   return (
     <>
     <BusinessRegistrationModal
-      h5FormCards h5Sheet="adaptive"
+      h5FormCards
       title={!result ? "订单分润" : mobile ? title : <span className="allocation-title">{title}
         {showFields && <span className="allocation-rule">{ruleName}</span>}
         <span className="allocation-details" onMouseDown={e => e.stopPropagation()}>

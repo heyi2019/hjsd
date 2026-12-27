@@ -1,5 +1,7 @@
 import "./ConfirmationDesign.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useH5AdaptiveSheet } from "@h5/shared/hooks/useH5AdaptiveSheet";
+import { h5SheetClasses } from "@h5/shared/ui/modals/H5Modal";
 import { OverlayTitle } from "./OverlayTitle";
 import { ExclamationCircleOutlined, QuestionCircleOutlined } from "@ant-design/icons";
 import { appMessage } from "../appFeedback";
@@ -37,6 +39,8 @@ export function ConfirmDialog(props: {
 }) {
   const { open, title, description, details, okText, cancelText, danger, onConfirm, onCancel, className } = props;
   const mobile = useH5Viewport();
+  const root = useRef<HTMLDivElement>(null);
+  useH5AdaptiveSheet(root, mobile && open);
   const inFlight = useRef(false);
   const [pending, setPending] = useState(false);
   // 关闭时复位 pending，避免下次打开残留 loading。
@@ -59,9 +63,10 @@ export function ConfirmDialog(props: {
   return (
     <Modal
       open={open}
-      centered
-      width={mobile ? "min(360px, calc(100vw - 32px))" : 480}
-      wrapClassName={mobile ? "h5-modal-confirm" : "pc-modal-confirm"}
+      centered={!mobile}
+      width={mobile ? "100%" : 480}
+      wrapClassName={mobile ? ["h5-modal-confirm", ...h5SheetClasses].join(" ") : "pc-modal-confirm"}
+      modalRender={content => <div ref={root}>{content}</div>}
       title={<OverlayTitle icon={danger ? <ExclamationCircleOutlined className="confirm-dialog__warning" /> : <QuestionCircleOutlined />}>{title}</OverlayTitle>}
       onCancel={() => {
         if (!pending) onCancel();

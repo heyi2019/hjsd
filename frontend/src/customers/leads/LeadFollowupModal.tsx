@@ -19,7 +19,7 @@ export function LeadFollowupModal({ lead, scheduleOnly = false, onClose, onSaved
   const draft = useIdempotencyDraft();
   const submit = <PermissionButton permission="lead.update" type="primary" htmlType="submit" form={id}
     className={mobile ? "h5-form-submit" : undefined} loading={action.pending}>{scheduleOnly ? "保存日期" : "保存跟进"}</PermissionButton>;
-  return <BusinessRegistrationModal<{ note: string; next_followup_date?: string | null }> open title={scheduleOnly ? "约日期" : "记跟进"} fieldCount={scheduleOnly ? 1 : 2} h5FormCards h5Sheet="adaptive"
+  return <BusinessRegistrationModal<{ note: string; next_followup_date?: string | null }> open title={scheduleOnly ? "约日期" : "记跟进"} fieldCount={scheduleOnly ? 1 : 2} h5FormCards
     centered={!mobile} width={mobile || scheduleOnly ? undefined : 600}
     wrapClassName={mobile ? undefined : "lead-action-modal customer-form-modal registration-design"}
     desktopPresentation={{ icon: <CommentOutlined />, addCancel: true }}

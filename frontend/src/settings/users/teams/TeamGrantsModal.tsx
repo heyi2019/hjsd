@@ -46,7 +46,7 @@ export function TeamGrantsModal({ team, close, reload }: Props) {
     close();
     await reload();
   });
-  return <BusinessActionModal h5Sheet="adaptive" open title={team.name + " · 功能授权"} width={720} okText="保存授权"
+  return <BusinessActionModal open title={team.name + " · 功能授权"} width={720} okText="保存授权"
     onCancel={() => { if (!action.isPending()) close(); }} onOk={save}
     confirmLoading={action.pending} okButtonProps={{ disabled: unavailable || action.pending }}>
     <div className="team-grants">

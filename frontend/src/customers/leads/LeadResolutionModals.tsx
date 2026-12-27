@@ -40,7 +40,7 @@ export function LeadResolutionModals({ actions, mobile, employees, employeesRead
     {closeTarget ? <BusinessRegistrationModal
       centered={!mobile} width={mobile || closeExtraCount ? undefined : 600}
       desktopMinWidth={900}
-      h5FormCards h5Sheet="adaptive"
+      h5FormCards
       desktopPresentation={{ icon: <CloseCircleOutlined aria-hidden /> }}
       wrapClassName={mobile ? "customer-form-modal registration-design" : "customer-form-modal registration-design lead-action-modal"}
       cancelButtonProps={{ disabled: write.pending }}
@@ -74,7 +74,7 @@ export function LeadResolutionModals({ actions, mobile, employees, employeesRead
     </BusinessRegistrationModal> : null}
     {convertTarget ? <BusinessRegistrationModal
       centered={!mobile} desktopMinWidth={900}
-      h5FormCards h5Sheet="adaptive"
+      h5FormCards
       desktopPresentation={{ icon: <SwapOutlined aria-hidden /> }}
       wrapClassName={mobile ? "customer-form-modal registration-design" : "customer-form-modal registration-design lead-action-modal"}
       cancelButtonProps={{ disabled: write.pending }}

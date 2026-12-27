@@ -34,7 +34,7 @@ function FundsComposition({ overview, mobile = false, onDeposit, onAccount, onOc
   const help = transitHint + "押金占用为当前在押余额。" + installmentHint;
   const Capital = mobile ? H5FundsCapital : DesktopFundsCapital;
   return <><Capital overview={overview} items={items} help={help} />
-    {balanceOpen && <BusinessActionModal open title="可用余额明细" h5Sheet="adaptive" onCancel={() => setBalanceOpen(false)}
+    {balanceOpen && <BusinessActionModal open title="可用余额明细" onCancel={() => setBalanceOpen(false)}
       footer={<button type="button" className="funds-detail-link" onClick={() => setBalanceOpen(false)}>返回总览</button>}>
       <p>可用余额合计 <MoneyText value={available} yuan strong /></p>
       <DataTable rows={overview.items} rowKey="pool_id" pagination={false} h5Summary={["account", "balance"]}

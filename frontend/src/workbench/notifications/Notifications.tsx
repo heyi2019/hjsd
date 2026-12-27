@@ -103,7 +103,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
         onPartyNavigate={props.onPartyNavigate ? (path) => { setSelected(null); props.onPartyNavigate?.(path); } : undefined}
       />}
       {props.active !== false && ownerIsCurrent && selected && selected.notification_type !== "PROFIT_ALLOCATED" && <FeatureModal
-        h5Sheet="adaptive" presentation={stockNotice ? "notice" : "detail"} open
+        presentation={stockNotice ? "notice" : "detail"} open
         centered={stockNotice} width={stockNotice ? 460 : undefined}
         wrapClassName={props.mobile ? undefined : stockNotice ? "desktop-notification-detail stock-notice" : "desktop-notification-detail"} title={<OverlayTitle icon={<BellOutlined />}>{selected.title}</OverlayTitle>} onCancel={() => setSelected(null)} footer={null}>
         {!props.mobile && <div className="notification-meta">通知时间 {formatDateTimeMinute(selected.created_at)}</div>}

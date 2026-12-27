@@ -51,7 +51,7 @@ function ReconciliationAgeDetails({ age, scope, close }: { age: number; scope?: 
       .catch(cause => { if (current) setError(normalizeError(cause)); });
     return () => { current = false; };
   }, [age, page, scope, recordId, revision]);
-  return <BusinessActionModal open title={labels[age] + "未核销记录"} h5Sheet="adaptive" onCancel={close}
+  return <BusinessActionModal open title={labels[age] + "未核销记录"} onCancel={close}
     footer={<button type="button" className="funds-detail-link" onClick={close}>返回对账</button>}>
     <ErrorBanner error={error} onRetry={() => setRevision(value => value + 1)} />
     {result && <p>共 {result.total} 笔 · 逐笔差异绝对值合计 <MoneyText value={result.aging?.find(bucket => bucket.age === age)?.amount} yuan strong /></p>}

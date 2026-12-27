@@ -115,7 +115,7 @@ export function FundsActionModal({
     ? <CompactActions divider={false} cancelDisabled={write.pending}>{submitButton}</CompactActions>
     : submitButton);
   return (
-    <BusinessRegistrationModal h5Card h5FormCards={h5FormCards} h5Sheet={h5FormCards && "adaptive"}
+    <BusinessRegistrationModal h5Card h5FormCards={h5FormCards}
       desktopMinWidth={fieldCount > 2 ? 900 : 720}
       title={title} fieldCount={fieldCount + customFieldCount}
       wrapClassName={["funds-action-modal registration-design", polished && "registration-design--polished", wrapClassName].filter(Boolean).join(" ")} open={open}

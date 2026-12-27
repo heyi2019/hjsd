@@ -54,7 +54,7 @@ export function PayrollActionModal({
   }[action];
   return (
   <BusinessRegistrationModal desktopMinWidth={action === "item" || action === "payment" ? 900 : undefined} fieldCount={4} title={{ item: isHistorical ? "登记历史工资" : "登记奖金/扣款", payment: "登记工资发放", project: projectEdit ? "编辑工资项目" : "新增工资项目", settings: "设置发薪日" }[action ?? "item"]}
-      h5FormCards h5Sheet="adaptive" footer={mobile ? null : undefined}
+      h5FormCards footer={mobile ? null : undefined}
       desktopPresentation={{
         icon: actionIcon,
         hint: desktopPayment ? "仅登记发放，不自动转账" : undefined,

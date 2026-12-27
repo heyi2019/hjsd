@@ -28,7 +28,7 @@ export function OccupiedOrdersModal({ kind, close, reloadFunds }: { kind: Occupa
   }, [kind, session]);
   useEffect(() => { void read(); }, [read]);
   const title = kind === "transit" ? "在途成本" : "分期资金占用";
-  return <><BusinessActionModal open={order === null} title={title + "明细"} h5Sheet="adaptive" onCancel={close}
+  return <><BusinessActionModal open={order === null} title={title + "明细"} onCancel={close}
     footer={<button className="funds-detail-link" type="button" onClick={close}>返回总览</button>}>
     <ErrorBanner error={error} onRetry={read} />
     {result && <p>共 {result.items.length} 笔订单 · 占用合计 <MoneyText value={result.total_amount} yuan strong /></p>}

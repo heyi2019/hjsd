@@ -198,7 +198,6 @@ export function OrderProfileModal({
       fieldCount={target.mode === "images" ? 1 : 2}
       desktopMinWidth={isImages ? 900 : 720} layoutScope="INVEDIT"
       h5FormCards
-      h5Sheet="adaptive"
       open={Boolean(target)}
       title={!mobile && orderNo ? `${title} · ${orderNo}` : title}
       desktopPresentation={{

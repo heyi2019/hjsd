@@ -107,7 +107,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   const sourceEntries = monthly && data ? Object.entries(data.by_source) : [];
   const sources = !filterSources && sourceEntries.length > 0 && sourceEntries.map(([key, amount]) =>
     <span key={key}>{CASHFLOW_CATEGORY_LABEL[key] ?? key} <MoneyText value={amount} />{!showMonthlySummary && "　"}</span>);
-  return <><BusinessActionModal h5Sheet="adaptive" open={!record || !can(permission)}
+  return <><BusinessActionModal open={!record || !can(permission)}
     wrapClassName={studioExpense ? "studio-expense-detail" : showPeriodSummary ? `h5-report-detail${expense ? " h5-report-detail--expense" : studioIncome ? " h5-report-detail--studio-income" : ""}`
       : analysisKind ? `h5-analysis-detail h5-analysis-detail--${analysisLayout}` : undefined}
     title={showPeriodSummary ? <H5DetailTitle>{heading}</H5DetailTitle>

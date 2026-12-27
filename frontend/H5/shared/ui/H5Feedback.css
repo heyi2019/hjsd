@@ -4,10 +4,8 @@
     & .ant-alert-description { font: var(--font-caption); }
   }
   & .h5-modal-confirm .ant-modal-content {
-    padding: var(--space-4);
-    border-radius: var(--radius-lg);
-    max-height: calc(100dvh - var(--space-6));
-    overflow-y: auto;
+    padding: max(var(--space-4), env(safe-area-inset-top)) max(var(--space-4), env(safe-area-inset-right))
+      max(var(--space-4), env(safe-area-inset-bottom)) max(var(--space-4), env(safe-area-inset-left));
   }
   & .h5-modal-confirm .ant-modal-header { background: var(--color-antd-bg-container) !important; }
   & .h5-confirm-danger .confirm-dialog__warning { color: var(--color-error); }

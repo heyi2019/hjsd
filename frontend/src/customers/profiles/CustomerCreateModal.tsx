@@ -57,7 +57,7 @@ export function CustomerCreateModal({
   return (
       <BusinessRegistrationModal
         desktopMinWidth={900}
-        h5FormCards h5Sheet="adaptive"
+        h5FormCards
         desktopPresentation={{ icon: <UserAddOutlined aria-hidden />, addCancel: true }}
         cancelButtonProps={{ disabled: pending }}
         title="新建客户"

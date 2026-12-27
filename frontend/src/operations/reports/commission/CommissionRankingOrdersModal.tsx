@@ -30,7 +30,7 @@ export function CommissionRankingOrdersModal({ person, from, to, teamId, teamNam
   const title = person.name + " · 已确认分润订单";
   const period = from && from === to ? from : from || to ? `${from ?? "最早"} 至 ${to ?? "今天"}` : "全部期间";
   const team = teamId == null ? "全部团队" : teamName ?? `团队 ${teamId}`;
-  return <><BusinessActionModal h5Sheet="adaptive" open={!showOrder}
+  return <><BusinessActionModal open={!showOrder}
     wrapClassName={mobile ? "h5-analysis-detail h5-performance-detail" : undefined}
     title={mobile ? <H5AnalysisTitle kind="commission" title={title} /> : title}
     onCancel={onClose} footer={null} width={680}>

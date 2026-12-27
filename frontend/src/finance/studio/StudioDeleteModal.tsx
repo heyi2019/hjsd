@@ -27,7 +27,7 @@ export function StudioDeleteModal({ pools, actions, write, label }: {
   return (
     <>
       {deleteTarget && <BusinessActionModal
-        size="compact" h5Card h5Sheet="adaptive"
+        size="compact" h5Card
         desktopPresentation={{ icon: <DeleteOutlined aria-hidden /> }}
         wrapClassName={mobile ? "studio-delete-modal" : "studio-delete-modal registration-design desktop-form-dialog"}
         title={deleteTarget.category === "投资款" || deleteTarget.category === "利润提取" ? `删除${deleteTarget.category}` : "删除工作室收支"}

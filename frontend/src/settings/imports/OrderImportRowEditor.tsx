@@ -42,7 +42,7 @@ export function OrderImportRowEditor({ index, row, values, choices, disabled, on
 
   return <>
     <PermissionButton permission="order.import.edit" type="link" size="small" disabled={disabled} onClick={() => { action.clearError(); setPatch({}); }}>{label === "订单" ? "编辑" : `编辑${label}`}</PermissionButton>
-    {patch && <FeatureModal h5Sheet="adaptive" presentation="editor" dirty={Object.keys(patch).length > 0} open rootClassName="settings-compact-dialog" title={<OverlayTitle icon={<EditOutlined />}>{`编辑${label} · 第 ${row.row} 行`}</OverlayTitle>} centered={compact} width={compact ? 460 : 720}
+    {patch && <FeatureModal presentation="editor" dirty={Object.keys(patch).length > 0} open rootClassName="settings-compact-dialog" title={<OverlayTitle icon={<EditOutlined />}>{`编辑${label} · 第 ${row.row} 行`}</OverlayTitle>} centered={compact} width={compact ? 460 : 720}
       onCancel={() => { if (!action.isPending()) setPatch(null); }} okText="保存并重新预检" cancelText="取消"
       confirmLoading={action.pending} cancelButtonProps={{ disabled: action.pending }}
       closable={!action.pending} maskClosable={!action.pending} keyboard={!action.pending}

@@ -66,7 +66,7 @@ export function CashflowRecordModal({ number, poolId, poolName, close, presentat
       onChanged={() => { close(); onCapitalChanged(); }} />;
   }
   return <BusinessActionModal open title={presentation?.title ?? "流水详情"} wrapClassName={presentation?.wrapClassName}
-    size="compact" h5Sheet="adaptive" onCancel={close}
+    size="compact" onCancel={close}
     footer={<Space wrap>
       <button type="button" className="funds-detail-link" onClick={close}>{presentation?.backIcon}返回原记录</button>
       {repairable && <PermissionButton permission="finance.transfer" type="primary" onClick={() => setAction("repair")}>补录对端流水</PermissionButton>}

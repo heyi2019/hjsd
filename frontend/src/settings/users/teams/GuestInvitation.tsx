@@ -72,7 +72,7 @@ export function InvitationDialog({ close }: { close: () => void }) {
   const invitation = result?.code && expires
     ? "欢迎体验宜游轩 ERP\n" + url + "\n邀请码 " + result.code + "\n有效至 " + expires
     : "";
-  return <BusinessActionModal h5Sheet="adaptive" open title="公网游客邀请" width={520}
+  return <BusinessActionModal open title="公网游客邀请" width={520}
     footer={null} onCancel={() => { if (!action.isPending()) close(); }}>
     <Flex vertical gap="middle">
       {(role !== "admin" && role !== "custom_super_admin") || window.location.origin !== origin ?

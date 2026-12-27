@@ -48,7 +48,7 @@ function DepositAgeDetails({ age, poolId, close }: { age: number; poolId?: numbe
       .catch(cause => { if (current) setError(normalizeError(cause)); });
     return () => { current = false; };
   }, [age, page, poolId, revision]);
-  return <BusinessActionModal open title={labels[age] + "押金明细"} h5Sheet="adaptive" onCancel={close}
+  return <BusinessActionModal open title={labels[age] + "押金明细"} onCancel={close}
     footer={<button type="button" className="funds-detail-link" onClick={close}>返回押金页</button>}>
     <ErrorBanner error={error} onRetry={() => setRevision(value => value + 1)} />
     {result && <p>共 {result.total} 笔 · 剩余合计 <MoneyText value={result.totals?.matched_held} yuan strong /></p>}

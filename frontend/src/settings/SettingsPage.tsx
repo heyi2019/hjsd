@@ -9,11 +9,12 @@
  * 注：账期锁定（period-locks）已由 dev 彻底移除（面板与注册表项均删除），
  * 故 SETTINGS_TAB_ORDER 不含该项。 */
 import { Tabs } from "antd";
-import { Suspense, useState } from "react";
+import { Suspense, useLayoutEffect, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../shared/state/session";
 import { SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "./configCatalog";
 import { preloadLabel } from "../shared/ui/preloadLabel";
+import { topOverlay } from "@/shared/ui/modals/overlayStack";
 import { PANEL_REGISTRY, settingsPanelPreload } from "./panels/panelRegistry";
 import { H5Settings, preloadH5ConfigCenter } from "@h5/settings/H5Settings";
 import { preloadablePage } from "../shared/reload/moduleRecovery";
@@ -21,10 +22,34 @@ import "./SettingsPage.css";
 
 const ConfigCenterPanel = preloadablePage(() => import("./config_center/ConfigCenterPanel").then(module => ({ default: module.ConfigCenterPanel })));
 
+/** 弹窗自行适配新尺寸。切换路由和页签会卸载表单，等最后一层弹窗关闭再切换。 */
+function useSettingsLayout(active: boolean) {
+  const mobile = useH5Viewport();
+  const [layout, setLayout] = useState(mobile);
+  useLayoutEffect(() => {
+    if (layout === mobile) return;
+    const observer = new MutationObserver(sync);
+    function sync() {
+      observer.disconnect();
+      const overlay = active && topOverlay();
+      if (!overlay) {
+        setLayout(mobile);
+        return;
+      }
+      // antd 关闭时可能隐藏容器，也可能直接移除 Portal。
+      observer.observe(overlay, { attributes: true, attributeFilter: ["class", "style", "aria-hidden"] });
+      observer.observe(document.body, { childList: true });
+    }
+    sync();
+    return () => observer.disconnect();
+  }, [active, layout, mobile]);
+  return layout;
+}
+
 /** 设置页顶部页签顺序（不含容器类「配置中心」）；标签 / 权限 / 只读取自 configCatalog。 */
 export function SettingsPage({ active = true }: { active?: boolean } = {}) {
   const { can } = useSession();
-  const mobile = useH5Viewport();
+  const mobile = useSettingsLayout(active);
   const [activeTab, setActiveTab] = useState("business-dictionary");
 
   const renderTab = (key: string): React.ReactElement => {

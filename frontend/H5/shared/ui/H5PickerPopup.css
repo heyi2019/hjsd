@@ -1,6 +1,18 @@
 :root[data-h5-period] .h5-date-sheet {
-  & .ant-drawer-content-wrapper { max-height: 96dvh; }
+  top: var(--h5-modal-top, 0px);
+  height: var(--h5-modal-height, 100dvh);
+  bottom: auto;
+  & .ant-drawer-content-wrapper { max-height: 100%; }
   & .ant-drawer-content { border-radius: var(--space-4) var(--space-4) 0 0; }
+  &[data-centered] {
+    & .ant-drawer-content-wrapper {
+      bottom: 50%;
+      translate: 0 50%;
+      margin-inline: auto;
+    }
+    &:not([data-centered="wide"]) .ant-drawer-content-wrapper { width: min(344px, calc(100% - 32px)); }
+    & .ant-drawer-content { border-radius: var(--radius-lg); }
+  }
   & button, & select {
     min-height: 40px;
     min-width: 0;

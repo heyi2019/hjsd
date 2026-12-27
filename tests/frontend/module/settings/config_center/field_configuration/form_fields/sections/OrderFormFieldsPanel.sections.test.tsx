@@ -256,7 +256,7 @@ describe("OrderFormFieldsPanel", () => {
 
 });
 
-it("表单配置分别保存 PC 宽度和 H5 底部弹出，切换页签保留未保存的布局", async () => {
+it("表单配置独立保存 PC 宽度和 H5 列数，弹窗位置自动调整且切换页签保留草稿", async () => {
   const user = userEvent.setup();
   vi.mocked(orderFormFieldsApi.deviceLayouts).mockResolvedValue({
     pc: { device: "pc", width: 900, sections: {} },
@@ -268,9 +268,11 @@ it("表单配置分别保存 PC 宽度和 H5 底部弹出，切换页签保留�
   expect(await screen.findByText("标准 · 900px")).toBeInTheDocument();
   await user.click(screen.getByText("3"));
   await user.click(screen.getByText("H5 布局"));
-  await user.click(screen.getByText("底部弹出"));
+  expect(screen.queryByLabelText("H5 弹窗模板")).not.toBeInTheDocument();
+  expect(screen.getByText(/低于.*1\/3.*居中.*达到或超过.*贴底/)).toBeInTheDocument();
+  await user.click(within(screen.getByLabelText("每行最多列数")).getByText("2"));
   await user.click(screen.getByRole("button", { name: "保存H5布局" }));
-  expect(orderFormFieldsApi.saveDeviceLayout).toHaveBeenCalledWith("HS", { device: "h5", mode: "sheet", sections: {} }, { device: "h5", mode: "full", sections: {} });
+  expect(orderFormFieldsApi.saveDeviceLayout).toHaveBeenCalledWith("HS", { device: "h5", mode: "full", columns: 2, sections: {} }, { device: "h5", mode: "full", sections: {} });
   await user.click(screen.getByText("PC 布局"));
   await user.click(screen.getByRole("button", { name: "保存PC布局" }));
   expect(orderFormFieldsApi.saveDeviceLayout).toHaveBeenLastCalledWith("HS", { device: "pc", width: 900, columns: 3, sections: {} }, { device: "pc", width: 900, sections: {} });

@@ -48,7 +48,7 @@ export function CustomerEditModal({
   return (
       <BusinessRegistrationModal
         desktopMinWidth={900}
-        h5FormCards h5Sheet="adaptive"
+        h5FormCards
         desktopPresentation={{ icon: <IdcardOutlined aria-hidden />, addCancel: true }}
         cancelButtonProps={{ disabled: pending }}
         wrapClassName="customer-form-modal registration-design"

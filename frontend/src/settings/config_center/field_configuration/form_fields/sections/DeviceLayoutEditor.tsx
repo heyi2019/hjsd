@@ -58,13 +58,9 @@ export function DeviceLayoutEditor({ scope, device, sectionFields, sections }: P
     <ErrorBanner error={resource.error} onRetry={resource.retry} retrying={resource.loading} />
     <ErrorBanner error={write.error} />
     <div className="device-layout-editor__row">
-      {layout.device === "pc" ? <label>PC 模板与初始宽度
+      {layout.device === "pc" && <label>PC 模板与初始宽度
         <Select aria-label="PC 模板与初始宽度" allowClear placeholder="按表单自动选择" options={widths}
           disabled={disabled} value={layout.width} onChange={width => update({ ...layout, width })} />
-      </label> : <label>H5 弹窗模板
-        <Segmented aria-label="H5 弹窗模板" disabled={disabled} value={layout.mode ?? "auto"}
-          options={[{ label: "自动", value: "auto" }, { label: "底部弹出", value: "sheet" }, { label: "全屏", value: "full" }]}
-          onChange={mode => update({ ...layout, mode: mode === "auto" ? undefined : mode as "full" | "sheet" })} />
       </label>}
       <label>每行最多列数
         <Segmented aria-label="每行最多列数" disabled={disabled} value={layout.columns ?? 0}
@@ -72,7 +68,10 @@ export function DeviceLayoutEditor({ scope, device, sectionFields, sections }: P
           onChange={value => update({ ...layout, columns: Number(value) || undefined })} />
       </label>
     </div>
-    <Typography.Text type="secondary">只调整当前端。<HelpHint label="分端表单布局" text="布局说明">窄屏自动降列。补充字段按板块排序，填入序号的板块移到末尾，数字小的在前。业务必填规则沿用通用配置。</HelpHint></Typography.Text>
+    <Typography.Text type="secondary">
+      {layout.device === "h5" && "弹窗高度低于可视区域的 1/3 时居中，达到或超过 1/3 时贴底。"}
+      只调整当前端。<HelpHint label="分端表单布局" text="布局说明">窄屏自动降列。补充字段按板块排序，填入序号的板块移到末尾，数字小的在前。业务必填规则沿用通用配置。</HelpHint>
+    </Typography.Text>
     {sections.map(({ value, label }) => {
       const section = layout.sections[value];
       const items = orderedFields.get(value);

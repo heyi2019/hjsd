@@ -50,7 +50,7 @@ export function LeadRegistrationModal({ actions, employees, employeesReady, empl
 
   return <BusinessRegistrationModal
         desktopMinWidth={900}
-      h5FormCards h5Sheet="adaptive"
+      h5FormCards
       desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <FileAddOutlined aria-hidden />, addCancel: true }}
       cancelButtonProps={{ disabled: write.pending }}
       wrapClassName={mobile || editTarget ? "customer-form-modal registration-design" : "customer-form-modal registration-design lead-create-modal"}

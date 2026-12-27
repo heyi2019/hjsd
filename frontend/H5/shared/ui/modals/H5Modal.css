@@ -1,26 +1,48 @@
-:root[data-h5-period] .ant-modal-wrap:is(.adaptive-business-modal.business-registration-modal, .h5-modal-feature).h5-modal-sheet {
+:root[data-h5-period] .ant-modal-wrap.h5-modal-sheet.h5-sheet-adaptive {
   display: flex;
   flex-direction: column;
   justify-content: end;
+  top: var(--h5-modal-top, 0px);
   height: var(--h5-modal-height, 100dvh);
   bottom: auto;
-  &.h5-sheet-adaptive { --h5-sheet-top-gap: 0px; }
-  & .ant-modal, & .ant-modal-content {
-    height: auto;
-    min-height: 0;
-    max-height: calc(var(--h5-modal-height, 100dvh) - var(--h5-sheet-top-gap, var(--space-4)));
+  & .ant-modal {
+    inset: 0;
+    width: 100% !important;
+    max-width: none;
+    margin: 0;
+    padding: 0;
   }
-  & .ant-modal-content { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
-  &.h5-sheet-adaptive[data-centered] {
+  & .ant-modal-content {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    max-height: var(--h5-modal-height, 100dvh);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+  & :is(.ant-modal-header, .ant-modal-footer) { flex: none; }
+  & .ant-modal-body { min-height: 0; max-height: none; overflow-y: auto; }
+  &[data-centered] {
     justify-content: center;
     align-items: center;
-    & .ant-modal { max-width: min(344px, calc(100% - 32px)); }
+    &:not([data-centered="wide"]) .ant-modal { max-width: min(344px, calc(100% - 32px)); }
     & .ant-modal-content { border-radius: var(--radius-lg); }
   }
-  & .ant-modal-body { overflow-y: auto; }
 }
 
-:root[data-h5-period] .adaptive-business-modal:is(.h5-modal-full, .h5-modal-sheet) {
+:root[data-h5-period] dialog.h5-sheet-adaptive {
+  top: var(--h5-modal-top, 0px);
+  bottom: calc(100% - var(--h5-modal-height, 100dvh) - var(--h5-modal-top, 0px));
+  width: 100%;
+  max-width: 100%;
+  max-height: var(--h5-modal-height, 100dvh);
+  margin: auto auto 0;
+  padding: var(--h5-modal-insets);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  &[data-centered] { margin-bottom: auto; border-radius: var(--radius-lg); }
+  &[data-centered=""] { max-width: min(344px, calc(100% - 32px)); }
+}
+
+:root[data-h5-period] .adaptive-business-modal.h5-modal-sheet {
   &.h5-modal-columns-1 { --h5-column-limit: 1; }
   &.h5-modal-columns-2 { --h5-column-limit: 2; }
   & .ant-modal-content, & .ant-modal-body { container-type: inline-size; }

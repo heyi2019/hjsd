@@ -101,7 +101,7 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
         emptyText={error ? "每日经营数据不可用，请重新加载" : <ReportEmpty message="所选区间无经营数据" range={range}
           teamFocus={teamFocus} clearTeam={teamId != null ? onClearTeam : undefined} />} />
     </section>
-  </ListPanelCard></div>{trendDay && <BusinessActionModal h5Sheet="adaptive" open={!child}
+  </ListPanelCard></div>{trendDay && <BusinessActionModal open={!child}
     wrapClassName={mobile ? "h5-analysis-detail h5-analysis-detail--daily" : undefined}
     title={mobile ? <H5AnalysisTitle kind="daily" period={trendDay} title={detailTitle} /> : trendDay + " · " + detailTitle}
     onCancel={() => { setTrendDay(null); detailOrigin.current = null; }} afterOpenChange={open => {

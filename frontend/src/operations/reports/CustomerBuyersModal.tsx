@@ -55,7 +55,7 @@ export function CustomerBuyersModal({ group, period, onClose, onChanged }: {
         });
       }}>{count}{mobile && <RightOutlined aria-hidden />}</PermissionButton>;
   };
-  return <><BusinessActionModal h5Sheet="adaptive" open={!showOrders} afterOpenChange={restoreBuyer}
+  return <><BusinessActionModal open={!showOrders} afterOpenChange={restoreBuyer}
     wrapClassName={mobile ? "h5-analysis-detail h5-analysis-detail--buyers" : undefined}
     title={mobile ? <H5AnalysisTitle kind="buyers" title={isBuyerList ? group : title} period={isBuyerList ? periodLabel : undefined} /> : title}
     onCancel={onClose} footer={null} width={680}>

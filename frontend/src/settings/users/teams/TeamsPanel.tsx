@@ -119,7 +119,7 @@ export function TeamsPanel() {
     </BusinessRegistrationForm></div>
     {admin && grantTeam && <TeamGrantsModal key={grantTeam.id} team={grantTeam}
       close={() => setGrantTeam(null)} reload={reload} />}
-    <BusinessRegistrationModal h5Sheet="adaptive" title="编辑团队" open={Boolean(editing) && admin} fieldCount={6}
+    <BusinessRegistrationModal title="编辑团队" open={Boolean(editing) && admin} fieldCount={6}
       wrapClassName={mobile ? undefined : "settings-overlay"} destroyOnHidden
       afterOpenChange={visible => { if (visible && !mobile) editForm.focusField("name"); }}
       onCancel={() => { if (!edit.isPending()) setEditing(null); }}

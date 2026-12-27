@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { adaptiveConfirm } from "@h5/shared/ui/modals/H5ConfirmPanel";
 import { registerDuplicatePrompt } from "../api/writeDraft";
 import { App } from "antd";
 import { message as staticMessage } from "antd";
@@ -43,14 +44,13 @@ export const appMessage: MsgFacade = {
 /** 项目标准命令式确认框，复用 App 上下文的 locale/theme；业务代码勿直接用 Modal.confirm。 */
 export function appConfirm(options: Parameters<NonNullable<typeof ctx>["modal"]["confirm"]>[0]): Promise<boolean> {
   if (!ctx) return Promise.resolve(false);
-  return Promise.resolve(ctx.modal.confirm(options));
+  return Promise.resolve(ctx.modal.confirm(adaptiveConfirm(options)));
 }
 
 
 /** 只有主动确认另一笔，才能用原草稿继续本次提交。 */
 async function confirmDuplicatePayment(message: string): Promise<boolean> {
-  if (!ctx) return false;
-  return await ctx.modal.confirm({
+  return appConfirm({
     title: "可能重复登记",
     content: message,
     okText: "确认是另一笔",

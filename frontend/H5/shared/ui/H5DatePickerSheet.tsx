@@ -1,6 +1,7 @@
 import { Drawer, type DatePickerProps } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useH5AdaptiveSheet } from "../hooks/useH5AdaptiveSheet";
 
 type Props = { onClose: () => void } & (
   | { range: true; value: [Dayjs, Dayjs] | null; onPick: (dates: [Dayjs, Dayjs]) => void }
@@ -11,6 +12,8 @@ const weekdays = ["一", "二", "三", "四", "五", "六", "日"];
 const dateKey = "YYYY-MM-DD";
 
 export function H5DatePickerSheet(props: Props) {
+  const calendar = useRef<HTMLDivElement>(null);
+  useH5AdaptiveSheet(calendar, true);
   const today = dayjs();
   const initial = props.range ? props.value?.[0] : props.value;
   const [month, setMonth] = useState(() => (initial ?? today).startOf("month"));
@@ -38,9 +41,9 @@ export function H5DatePickerSheet(props: Props) {
     }
   }
 
-  return <Drawer open placement="bottom" height="auto" push={false} rootClassName="h5-date-sheet"
+  return <Drawer open placement="bottom" height="auto" push={false} rootClassName="h5-date-sheet h5-sheet-adaptive"
     onClose={props.onClose} title={title} extra={<button type="button" onClick={props.onClose}>取消</button>} closable={false}>
-    <div className="h5-calendar">
+    <div className="h5-calendar" ref={calendar}>
       {props.range && <div className="h5-calendar__summary" aria-live="polite">
         <button type="button" onClick={() => { setDraft(undefined); if (start) setMonth(start.startOf("month")); }}>
           {start?.format(dateKey) ?? "开始日期"}

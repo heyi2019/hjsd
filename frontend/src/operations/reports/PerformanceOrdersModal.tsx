@@ -58,7 +58,7 @@ export function PerformanceOrdersModal({ selection, period, teamId, onClose, onC
   } else {
     columns.push({ key: "reason", title: "原因", dataIndex: "reason" });
   }
-  return <><BusinessActionModal h5Sheet="adaptive" open={!showOrder}
+  return <><BusinessActionModal open={!showOrder}
     wrapClassName={mobile ? "h5-analysis-detail h5-performance-detail" : undefined}
     title={mobile
       ? <H5AnalysisTitle kind={personal ? "performance" : view} title={selection.title} period={month || undefined} />

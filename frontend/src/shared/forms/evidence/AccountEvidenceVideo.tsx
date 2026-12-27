@@ -1,18 +1,20 @@
 import { VideoCameraOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useH5AdaptiveSheet } from "@h5/shared/hooks/useH5AdaptiveSheet";
 import { useEffect, useRef } from "react";
 import "./AccountEvidenceVideo.css";
 
 export function AccountEvidenceVideo({ src, onClose }: { src: string; onClose: () => void }) {
   const mobile = useH5Viewport();
   const dialog = useRef<HTMLDialogElement>(null);
+  useH5AdaptiveSheet(dialog, mobile);
   useEffect(() => {
     const node = dialog.current!;
     node.showModal();
     return () => node.close();
   }, []);
   return (
-    <dialog className="account-evidence-video" ref={dialog} aria-label="凭证视频" onCancel={onClose}>
+    <dialog className="account-evidence-video h5-sheet-adaptive" ref={dialog} aria-label="凭证视频" onCancel={onClose}>
       {!mobile && <header><VideoCameraOutlined aria-hidden />凭证视频</header>}
       <video controls playsInline src={src} aria-label="播放凭证视频" />
       <div>

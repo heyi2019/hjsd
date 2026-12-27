@@ -188,7 +188,6 @@ export function OrderPlatformOffsaleModal(props: {
     <BusinessRegistrationModal
       wrapClassName="inventory-operation-modal offsale-design-modal order-registration-modal"
       h5FormCards
-      h5Sheet="adaptive"
       fieldCount={4 + customFieldCount} desktopMinWidth={1200}
       title={!mobile && props.account?.source_order_no ? `${title} · ${props.account.source_order_no}` : title}
       desktopPresentation={{ icon, addCancel: true, hint: system ? "出库后账号将退出库存，订单利润按出库日期核算。" : `仅下架${selectedRecord?.platformLabel ?? selectedRecord?.platform ?? "所选平台"}，账号仍在库存中，不结算利润。` }}

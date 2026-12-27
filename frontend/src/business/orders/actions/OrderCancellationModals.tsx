@@ -109,7 +109,7 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
   return (
       <BusinessRegistrationModal
         wrapClassName="order-cancellation-modal registration-design"
-        h5FormCards h5Sheet="adaptive" footer={mobile ? null : undefined}
+        h5FormCards footer={mobile ? null : undefined}
         desktopPresentation={{ icon: <StopOutlined aria-hidden /> }}
         title={cancelInstallmentTarget ? `取消 · ${cancelInstallmentTarget.inst_no}` : cancelOrderTarget ? `取消 · ${cancelOrderTarget.order_no}` : "取消"}
         fieldCount={2 + (cancelInstallmentTarget ? 2 : 0) + customFieldCount}

@@ -6,6 +6,8 @@ import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { CompactActions } from "@/shared/ui/CompactActions";
 import { Select } from "@/shared/ui/Select";
 import { H5DrawerHeader } from "@h5/shared/ui/H5Navigation";
+import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
+import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
 import { h5Modal } from "@h5/shared/ui/modals/H5Modal";
 import { useH5ModalSwipe } from "@h5/shared/hooks/useH5ModalSwipe";
 import { DatePicker } from "antd";
@@ -55,14 +57,56 @@ vi.mock("rc-motion", async () => {
 });
 
 describe("BusinessActionModal", () => {
-  it("自适应底部弹窗可增高至全屏，普通弹窗与后台全屏模板保持原布局", () => {
-    const adaptive = h5Modal(undefined, "adaptive", true, false);
-    expect(adaptive).toContain("h5-modal-sheet");
-    expect(adaptive).toContain("h5-sheet-adaptive");
-    expect(h5Modal(undefined, true, true, false)).not.toContain("h5-sheet-adaptive");
-    const full = h5Modal({ device: "h5", mode: "full", sections: {} }, "adaptive", true, false);
-    expect(full).toContain("h5-modal-full");
-    expect(full).not.toContain("h5-sheet-adaptive");
+  it("H5 旧全屏与底部配置都按高度定位，保留表单列数", () => {
+    for (const mode of ["full", "sheet"] as const) {
+      const classes = h5Modal({ device: "h5", mode, columns: 2, sections: {} }, true, false);
+      expect(classes).toContain("h5-sheet-adaptive");
+      expect(classes).toContain("h5-modal-columns-2");
+      expect(classes).not.toContain("h5-modal-full");
+    }
+  });
+
+  it("H5 普通表单、紧凑表单、功能窗与确认框低于可视高度三分之一居中，达到时贴底", async () => {
+    const media = vi.spyOn(window, "matchMedia").mockReturnValue({ ...window.matchMedia(""), matches: true });
+    let available = 900;
+    let height = 299;
+    const viewport = vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(available);
+    const panel = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+    const resize = new Set<() => void>();
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private callback: () => void) {}
+      observe() { resize.add(this.callback); }
+      unobserve() {}
+      disconnect() { resize.delete(this.callback); }
+    });
+    try {
+      renderLight(<>
+        <BusinessActionModal open title="常规表单" />
+        <BusinessActionModal open title="重置密码" size="compact" />
+        <FeatureModal open presentation="notice" centered title="通知" />
+        <FeatureModal open presentation="editor" title="编辑" />
+        <FeatureModal open presentation="detail" title="详情" />
+        <FeatureModal open presentation="workspace" title="工具" />
+        <ConfirmDialog open title="二次确认" onCancel={vi.fn()} onConfirm={vi.fn()} />
+      </>);
+      const wraps = screen.getAllByRole("dialog").map(dialog => dialog.closest(".ant-modal-wrap"));
+      expect(wraps).toHaveLength(7);
+      const positions = () => wraps.map(wrap => wrap?.hasAttribute("data-centered"));
+      await waitFor(() => expect(positions()).toEqual(Array(7).fill(true)));
+      for (const [content, visible, centered] of [[300, 900, false], [301, 900, false],
+        [150, 900, true], [150, 420, false], [150, 900, true]] as const) {
+        height = content;
+        available = visible;
+        viewport.mockReturnValue(available);
+        resize.forEach(update => update());
+        expect(positions()).toEqual(Array(7).fill(centered));
+      }
+    } finally {
+      media.mockRestore();
+      viewport.mockRestore();
+      panel.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("菜单打开的弹窗每次关闭后都将焦点归还当次入口", async () => {

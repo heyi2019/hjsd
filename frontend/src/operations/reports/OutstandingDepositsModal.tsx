@@ -48,7 +48,7 @@ export function OutstandingDepositsModal({ onClose, onChanged }: { onClose: () =
     outstanding_only: true, by_amount: true, limit: size, offset: (page - 1) * size,
   }), [page, size]);
   const correcting = usePageCorrection(page, size, data?.total, setPage, { includeMobile: true });
-  return <><BusinessActionModal h5Sheet="adaptive" open={!showOrder && !showFlow} wrapClassName={mobile ? "h5-analysis-detail h5-held-detail" : undefined}
+  return <><BusinessActionModal open={!showOrder && !showFlow} wrapClassName={mobile ? "h5-analysis-detail h5-held-detail" : undefined}
     title={mobile ? <H5AnalysisTitle kind="held" title="今日在押明细" /> : "今日在押明细"} onCancel={onClose} footer={null} width={760}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     {data?.totals && (mobile ? <H5HeldSummary amount={data.totals.held} /> :

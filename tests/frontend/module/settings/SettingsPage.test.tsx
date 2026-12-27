@@ -44,6 +44,39 @@ it("人员与团队、角色与权限页提供二级标题", async () => {
   expect(screen.getByRole("heading", { name: "角色与权限", level: 2 })).toBeInTheDocument();
 });
 
+it("设置表单跨手机和电脑宽度时保留弹窗和草稿，关闭后切换页面布局", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const viewport = new EventTarget();
+  const base = window.matchMedia("");
+  let narrow = true;
+  const media = vi.spyOn(window, "matchMedia").mockImplementation(query => query.includes("max-width: 640px") ? {
+    ...base, media: query, get matches() { return narrow; },
+    addEventListener: viewport.addEventListener.bind(viewport),
+    removeEventListener: viewport.removeEventListener.bind(viewport),
+  } : base);
+  const change = (mobile: boolean) => act(() => {
+    narrow = mobile;
+    viewport.dispatchEvent(new Event("change"));
+  });
+  vi.mocked(api.get).mockImplementation(async path => ({ data: path === "/users"
+    ? [{ id: 7, username: "member", display_name: "同事", role: "OPERATOR", is_active: true }]
+    : path === "/business-dictionary" ? { overrides: {}, revision: "v1" } : [] }) as never);
+  try {
+    renderLight(<MemoryRouter initialEntries={["/settings/organization/users"]}><SettingsPage /></MemoryRouter>, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "重置密码" }, { timeout: 10000 }));
+    const draft = await screen.findByPlaceholderText("新密码（至少 8 位）");
+    await ui.type(draft, "draft");
+    for (const mobile of [false, true, false]) {
+      change(mobile);
+      expect(screen.getByRole("dialog")).toContainElement(draft);
+      expect(draft).toHaveValue("draft");
+    }
+    await ui.click(within(screen.getByRole("dialog")).getByRole("button", { name: /取消|Cancel/ }));
+    await ui.click(await screen.findByRole("button", { name: "放弃修改" }));
+    expect(await screen.findByRole("tab", { name: "人员与团队" })).toBeInTheDocument();
+  } finally { media.mockRestore(); }
+});
+
 it("未授予版本更新权限时设置里不出现版本记录", () => {
   renderLight(<SettingsPage />, { user: "restricted" });
   expect(screen.getByRole("tab", { name: "配置中心" })).toBeInTheDocument();

@@ -26,7 +26,7 @@ export function AddColumnDialog({
     root.querySelector<HTMLInputElement>("input:not(:disabled):not([type=hidden])")?.focus();
   }, [addOpen, awaitingFocus, fieldsLoading, mobile]);
   return (
-      <FeatureModal h5Sheet="adaptive" presentation="editor" dirty={Boolean(selectedField || customLabel)}
+      <FeatureModal presentation="editor" dirty={Boolean(selectedField || customLabel)}
         wrapClassName={mobile ? undefined : "settings-overlay"}
         title={<OverlayTitle icon={<TableOutlined />}>{bindingColumn ? "指定字段来源" : "新增自定义列"}</OverlayTitle>}
         open={addOpen}

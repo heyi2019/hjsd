@@ -35,7 +35,7 @@ export function UserHandoverModal({ user, groups, employees, teams, mobile, clos
     close();
     await reload();
   });
-  return <BusinessRegistrationModal<Draft> h5Sheet="adaptive" open title={`停用用户：${user.display_name}`}
+  return <BusinessRegistrationModal<Draft> open title={`停用用户：${user.display_name}`}
     wrapClassName={mobile ? undefined : "settings-overlay"} fieldCount={2}
     okText="确认停用" okButtonProps={{ danger: true, disabled: action.pending }}
     confirmLoading={action.pending} onOk={() => form.submit()}

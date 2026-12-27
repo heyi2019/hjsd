@@ -32,7 +32,7 @@ export function StudioComparisonDetails({ selection, poolNames, onClose }: {
     { title: "科目计入金额", key: "amount", align: "right", render: (_, row) =>
       <MoneyText value={row.source_type === "REVERSAL" ? "-" + row.amount : row.amount} yuan /> },
   ];
-  return <><BusinessActionModal open={!record} title={selection.title + "流水"} h5Sheet="adaptive" width={840} onCancel={onClose}
+  return <><BusinessActionModal open={!record} title={selection.title + "流水"} width={840} onCancel={onClose}
     footer={<button type="button" className="funds-detail-link studio-comparison-back" onClick={onClose}>返回科目对比</button>}>
     <p className="muted">{range.from_date} 至 {range.to_date}</p>
     {both && <p className="finance-detail-context">本期小计 <MoneyText value={selection.amounts.current} yuan /> − 上期小计 <MoneyText value={selection.amounts.previous} yuan /> = <HelpHint label="差额" text="差额">差额按本期减上期计算。</HelpHint> <MoneyText value={selection.amounts.change} yuan strong /></p>}

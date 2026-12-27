@@ -50,7 +50,7 @@ export function PartyMergeDialog({ title, sourceSummary, scope, permission, open
   </CompactActions>;
   return <BusinessRegistrationModal
         desktopMinWidth={900}
-    h5FormCards h5Sheet="adaptive" open={open} title={title} wrapClassName="customer-form-modal customer-merge-modal registration-design"
+    h5FormCards open={open} title={title} wrapClassName="customer-form-modal customer-merge-modal registration-design"
     desktopPresentation={{ icon: <MergeOutlined aria-hidden /> }}
     fieldCount={mobile ? undefined : 2}
     closable={!write.pending} maskClosable={!write.pending}

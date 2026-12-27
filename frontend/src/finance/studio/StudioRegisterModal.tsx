@@ -58,7 +58,6 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         desktopMinWidth={900}
         h5FormCards
         desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <AccountBookOutlined aria-hidden />, addCancel: true }}
-        h5Sheet="adaptive"
         fieldCount={8 + customFieldCount}
         wrapClassName="studio-ledger-modal registration-design"
         title={editTarget ? `编辑${fixedCategory ?? "工作室收支"}` : capital === "投资款" ? "注资" : capital ?? "工作室收支登记"}

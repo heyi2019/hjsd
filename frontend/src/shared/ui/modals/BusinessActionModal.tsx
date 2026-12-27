@@ -2,7 +2,7 @@ import { useH5AdaptiveSheet } from "@h5/shared/hooks/useH5AdaptiveSheet";
 import { focusFirstModalField } from "./focusFirstModalField";
 import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
 import { H5CreateContext, H5FormCardsContext } from "./BusinessRegistrationForm";
-import { h5Modal, type H5SheetMode } from "@h5/shared/ui/modals/H5Modal";
+import { h5Modal } from "@h5/shared/ui/modals/H5Modal";
 import { DesktopMaximize, desktopFooter, desktopModal, type DesktopPresentation, type DesktopWidth } from "./desktop/DesktopModal";
 import { DeviceLayoutContext } from "../../forms/configurable-field/deviceLayout";
 import { orderFormFieldsApi } from "../../api/orders-api/order-form-fields";
@@ -43,7 +43,6 @@ export type BusinessActionModalProps = ModalProps & {
   size?: "full" | "compact";
   layoutScope?: string;
   desktopMinWidth?: DesktopWidth;
-  h5Sheet?: H5SheetMode;
   fieldCount?: number;
   h5FooterAction?: ReactNode;
   h5Card?: boolean;
@@ -67,7 +66,6 @@ export function BusinessActionModal({
   fieldCount,
   desktopMinWidth,
   layoutScope,
-  h5Sheet,
   width,
   wrapClassName,
   modalRender,
@@ -106,7 +104,7 @@ export function BusinessActionModal({
     "adaptive-business-modal", "business-registration-modal", instanceClass, wrapClassName,
     !mobile && compactWidth != null && "compact-registration-design",
     create && "h5-create-form", cards && "h5-form-cards",
-    ...(mobile ? h5Modal(layouts?.h5, h5Sheet ?? size === "compact", h5Card || cards, hasH5Footer) : pc.classes),
+    ...(mobile ? h5Modal(layouts?.h5, h5Card || cards, hasH5Footer) : pc.classes),
     expandable && maximized && "pc-modal-expanded",
   ].filter(Boolean).join(" ");
   const resolvedWidth = mobile ? "100%" : pc.width;
@@ -120,7 +118,7 @@ export function BusinessActionModal({
 
   const restoreFocus = useOverlayFocusReturn(Boolean(open));
   const contentRoot = useRef<HTMLDivElement | null>(null);
-  useH5AdaptiveSheet(contentRoot, !!open && mergedWrapClassName.includes("h5-sheet-adaptive"));
+  useH5AdaptiveSheet(contentRoot, mobile && !!open);
   const resetLayout = useCallback((content: HTMLDivElement | null) => {
     const modal = content?.closest<HTMLElement>(".ant-modal");
     if (!modal) return;
@@ -186,6 +184,7 @@ export function BusinessActionModal({
     <ModalCancelContext.Provider value={onCancel as (() => void) | undefined}>
       <Modal
         {...restProps}
+        centered={!mobile && restProps.centered}
         afterClose={() => {
           restProps.afterClose?.();
           restoreFocus();

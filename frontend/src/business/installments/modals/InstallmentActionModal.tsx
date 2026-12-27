@@ -116,7 +116,6 @@ export function InstallmentActionModal({
       title={title}
       desktopMinWidth={compactDefault ? 520 : 900}
       centered={compactDefault}
-      h5Sheet={scope === "INSTDELIVER" ? false : "adaptive"}
       desktopPresentation={{
         icon: action.icon,
         addCancel: true,

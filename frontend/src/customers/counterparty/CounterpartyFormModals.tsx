@@ -72,7 +72,7 @@ export function CounterpartyFormModals({
     <>
       <BusinessRegistrationModal
         desktopMinWidth={900}
-        h5FormCards h5Sheet="adaptive"
+        h5FormCards
         wrapClassName="customer-form-modal registration-design"
         desktopPresentation={{ icon: <TeamOutlined aria-hidden />, addCancel: true }}
         cancelButtonProps={{ disabled: write.pending }}
@@ -107,7 +107,7 @@ export function CounterpartyFormModals({
 
       <BusinessRegistrationModal
         desktopMinWidth={900}
-        h5FormCards h5Sheet="adaptive"
+        h5FormCards
         wrapClassName="customer-form-modal registration-design"
         title={editTarget ? `编辑合作方 · ${editTarget.counterparty_no}` : "编辑合作方"}
         fieldCount={8 + activeExtraCount}

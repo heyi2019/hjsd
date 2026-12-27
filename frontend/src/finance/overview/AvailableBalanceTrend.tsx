@@ -54,7 +54,7 @@ export function AvailableBalanceTrend({ overview, onAccount }: {
           onChange={day => setDetail(days?.find(row => row.day === day))} />
       </div>
     </>}
-    {detail && <BusinessActionModal open title={`${detail.day} 账户明细`} h5Sheet="adaptive" onCancel={() => setDetail(undefined)}
+    {detail && <BusinessActionModal open title={`${detail.day} 账户明细`} onCancel={() => setDetail(undefined)}
       footer={<button type="button" className="funds-detail-link" onClick={() => setDetail(undefined)}>返回走势</button>}>
       <p>期末余额 <MoneyText value={pool === undefined ? detail.balance : detail.accounts.find(row => row.pool_id === pool)?.balance} yuan strong /></p>
       <DataTable rows={detail.accounts.filter(row => pool === undefined || row.pool_id === pool)} rowKey="pool_id" pagination={false}

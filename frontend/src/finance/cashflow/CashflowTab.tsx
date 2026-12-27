@@ -213,7 +213,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
       render: (v: string, row) => <span className="cashflow-flow-no-cell">
         {row.source_type === "TRANSFER" ? <CashflowRecordLink number={v} poolId={row.pool_id} poolName={poolLabel(row)}
           onTransferRepaired={ctrl.load} copyLabel={mobile ? "流水号" : undefined} /> : <span>{v}</span>}
-        <ProofGallery entityType="cashflow" entityId={row.flow_no} permission={row.ledger_type === "STUDIO" ? "cashflow.read.studio" : "cashflow.read"} />
+        {row.has_proof !== false && <ProofGallery entityType="cashflow" entityId={row.flow_no} permission={row.ledger_type === "STUDIO" ? "cashflow.read.studio" : "cashflow.read"} />}
       </span> },
     { title: "日期", dataIndex: "occurred_on" },
     { title: "建立时间", dataIndex: "occurred_at",

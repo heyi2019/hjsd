@@ -1,3 +1,4 @@
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useListDefaults } from "@/shared/lib/listColumns";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
@@ -95,15 +96,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   }, [initialKeyword, appliedKeyword, setPaging]);
   const pagingRef = useRef({ filterKey, page: cashflowPage, pageSize: cashflowPageSize });
   pagingRef.current = { filterKey, page: cashflowPage, pageSize: cashflowPageSize };
-  // 点击即发起首屏查询，跨明细重挂只交接一次。错误仍由列表统一处理。
-  function prepareCashflows(target: CashflowDrilldown) {
-    if (!pending || !periodState.ready) return;
-    const params = { ...detailFilters(target), sort_desc: cashflowSortDesc, limit: defaultPageSize, offset: 0 };
-    const currentSession = captureApiSession();
-    const response = cashflowsApi.list(params);
-    void response.catch(() => undefined);
-    pending.current = { key: JSON.stringify(params), currentSession, response };
-  }
+  const mobile = useH5Viewport();
   const scope = detailFilters(detail);
   const filters = {
     ...scope,
@@ -117,8 +110,28 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     keyword: cashflowKeyword.trim() || undefined,
     sort_desc: cashflowSortDesc,
   };
-  const filtersRef = useRef(filters);
-  filtersRef.current = filters;
+  // 普通页签保留当前筛选和页码，总览下钻按目标的首屏查询。
+  const pageParams = {
+    ...filters, include_proof_hint: mobile ? undefined : true,
+    limit: cashflowPageSize, offset: (cashflowPage - 1) * cashflowPageSize,
+  };
+  const pageParamsRef = useRef(pageParams);
+  pageParamsRef.current = pageParams;
+  function prepareCashflows(target?: CashflowDrilldown) {
+    if (!pending || !periodState.ready || appliedKeyword !== initialKeyword) return;
+    const params = target ? {
+      ...detailFilters(target), sort_desc: cashflowSortDesc, include_proof_hint: pageParams.include_proof_hint,
+      limit: defaultPageSize, offset: 0,
+    } : pageParams;
+    const currentSession = captureApiSession();
+    const response = cashflowsApi.list(params);
+    void response.catch(() => undefined);
+    pending.current = { key: JSON.stringify(params), currentSession, response };
+    if (!target) {
+      setCashflowLoading(true);
+      setCashflowsReady(false);
+    }
+  }
   const cashflowListRequestRef = useRecoverableQuery(active);
   const mounted = useMountedRef();
 
@@ -130,11 +143,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     const listRequestId = cashflowListRequestRef.start();
     const requestedPage = pagingRef.current;
     try {
-      const params = {
-        ...filtersRef.current,
-        limit: requestedPage.pageSize,
-        offset: (requestedPage.page - 1) * requestedPage.pageSize,
-      };
+      const params = pageParamsRef.current;
       const first = pending?.current;
       if (pending) pending.current = null;
       const result = await (first?.currentSession() && first.key === JSON.stringify(params)
@@ -216,7 +225,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     const isCurrent = captureApiSession();
     await exportAction.run(async () => {
       try {
-        const file = await cashflowsApi.exportCsv(filtersRef.current);
+        const file = await cashflowsApi.exportCsv(filters);
         if (!mounted.current || !isCurrent()) return;
         if (!file?.size) throw new Error("导出文件为空，请重试");
         downloadBlob(file, `资金流水-${today()}.csv`);

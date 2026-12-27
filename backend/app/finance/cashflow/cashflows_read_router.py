@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import PermissionDenied, Validation
 from app.core.schemas import MAX_DATABASE_ID
-from app.core.security import PERM_CASHFLOW_EXPORT, PERM_CASHFLOW_READ, PERM_CASHFLOW_READ_STUDIO, PERM_STUDIO_READ, CurrentUser
+from app.core.security import PERM_CASHFLOW_EXPORT, PERM_CASHFLOW_READ, PERM_CASHFLOW_READ_STUDIO, PERM_FINANCE_READ, PERM_STUDIO_READ, CurrentUser
 from app.domain.enums import AuditAction
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.cashflow.cashflow_schemas import CashflowListOut, CashflowTotalsOut, StudioComparisonOut, StudioSummaryOut
@@ -119,6 +119,7 @@ def studio_summary(
 
 @router.get("/cashflows", response_model=CashflowListOut)
 def list_cashflows(
+    include_proof_hint: bool = False,
     flow_no: str | None = Query(default=None, min_length=1, max_length=32),
     pool_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
     order_id: int | None = Query(default=None, gt=0, le=MAX_DATABASE_ID),
@@ -146,7 +147,11 @@ def list_cashflows(
         return empty
 
     conditions = (Cashflow.flow_no == flow_no,) if flow_no is not None else ()
-    page = cashflow_page(db, conditions=conditions, sort_desc=sort_desc, limit=limit, offset=offset, **filters)
+    # 账户、订单归属及账簿已由列表统一限制，附件还要求资金读取权限。
+    page = cashflow_page(
+        db, conditions=conditions, sort_desc=sort_desc, limit=limit, offset=offset,
+        include_proof_hint=include_proof_hint and user.has(PERM_FINANCE_READ), **filters,
+    )
     items = _cashflow_outputs(db, page["items"], user=user)
     if flow_no and len(items) == 1:
         attach_transfer_peer(db, items[0], user)

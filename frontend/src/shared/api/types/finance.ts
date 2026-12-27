@@ -147,6 +147,7 @@ export interface Cashflow {
   payroll_user_name?: string | null;
   source_id?: string | null;
   is_reversed: boolean;
+  has_proof?: boolean | null;
   order_id?: number | null;
   order_no?: string | null;
   source: string;

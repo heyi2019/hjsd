@@ -119,7 +119,7 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
   const { can } = useSession();
   const periodState = useBusinessPeriod();
   const { funds, cashflow, studio, deposit, reconciliation, transfer } = useFinancePageController(active, periodState, activeTab, resources, detail ? undefined : initialCashflowKeyword, detail);
-  function openCashflows(target: CashflowDrilldown) {
+  function openCashflows(target?: CashflowDrilldown) {
     if (active) cashflow.prepareCashflows(target);
     navigate("cashflows", target);
   }
@@ -144,7 +144,7 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
       <Tabs
         className="ui-center-tabs"
         activeKey={activeTab}
-        onChange={tab => navigate(tab)}
+        onChange={tab => tab === "cashflows" && !detail ? openCashflows() : navigate(tab)}
         destroyOnHidden
         items={[
           {
@@ -175,7 +175,7 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
           { key: "reconciliations", label: "对账", children: <ReconciliationTab pendingOnly={detail?.kind === "pending"} ctrl={reconciliation} active={active && activeTab === "reconciliations" && !funds.fundsLoading} /> },
         ].filter(item => allowed.includes(item.key))}
       />
-      {(activeTab !== "cashflows" || !detailTitle) && <>
+      {activeTab !== "cashflows" && <>
         <DepositModal ctrl={deposit} />
         <TransferModal ctrl={transfer} />
         <ReconciliationModal ctrl={reconciliation} />

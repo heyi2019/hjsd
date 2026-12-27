@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.money import to_money_or_zero
+from app.domain.attachments import Attachment
 from app.domain.enums import Direction
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
@@ -18,6 +19,7 @@ from ._shared import _apply_cashflow_filters, ledger_total_amount, reversal_exis
 def cashflow_page(
     session: Session, *, sort_desc: bool, limit: int, offset: int,
     conditions: Sequence[ColumnElement[bool]] = (),
+    include_proof_hint: bool = False,
     sum_direction=Cashflow.direction, sum_amount=None, **filters: Any,
 ) -> dict[str, Any]:
     if sum_amount is None:
@@ -55,9 +57,17 @@ def cashflow_page(
         .order_by(order(Cashflow.occurred_on), order(Cashflow.id))
         .execution_options(populate_existing=True)
     )
+    if include_proof_hint:
+        # 只对分页后的流水按附件实体索引探测，避免多张凭证放大金额和笔数。
+        has_proof = select(Attachment.id).where(
+            Attachment.entity_type == "cashflow", Attachment.entity_id == Cashflow.flow_no,
+            Attachment.deleted_at.is_(None),
+        ).exists()
+        stmt = stmt.add_columns(has_proof.label("has_proof"))
     rows = session.execute(stmt).all()
     items = [
-        {**flow_row(row.Cashflow, row.order_no), "is_reversed": row.is_reversed}
+        {**flow_row(row.Cashflow, row.order_no), "is_reversed": row.is_reversed,
+         **({"has_proof": row.has_proof} if include_proof_hint else {})}
         for row in rows if row.Cashflow is not None
     ]
     summary = rows[0]

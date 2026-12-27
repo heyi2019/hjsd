@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from app.core.security import CurrentUser
 from app.domain.attachments import Attachment
+from app.domain.trade_models.cashflow import Cashflow
 from app.finance.cashflow.writes.create import create_cashflow
 
 
@@ -59,6 +60,8 @@ def test_create_cashflow_writes_proofs_to_flow(seeded_db):
     from dataclasses import replace
     from app.settings.attachments.reads import list_proofs, proof_thumbnail
 
+    from app.finance.cashflow.reads.page import cashflow_page
+
     assert len(rows) == 2
     viewer = replace(_user(), permissions=ALL_PERMS | {"cashflow.read"})
     keys = [flow.flow_no, "NOT_FOUND"]
@@ -68,6 +71,19 @@ def test_create_cashflow_writes_proofs_to_flow(seeded_db):
     assert list_proofs(seeded_db, "cashflow", keys, replace(viewer, pool_ids=frozenset({2}))) == []
     assert Image.open(io.BytesIO(proof_thumbnail(proofs[0]))).size == (40, 40)
     assert all("支付凭证" in row.file_name for row in rows)
+
+    def page(user):
+        return cashflow_page(seeded_db, sort_desc=True, limit=1, offset=0, user=user,
+                             conditions=(Cashflow.id == flow.id,), include_proof_hint=True)
+
+    result = page(viewer)
+    assert result["count"] == 1 and result["expense"] == Decimal("12.50")
+    assert result["items"][0]["has_proof"] is True
+    assert not page(replace(viewer, pool_ids=frozenset({2})))["items"]
+    for row in rows:
+        row.deleted_at = row.created_at
+    seeded_db.flush()
+    assert page(viewer)["items"][0]["has_proof"] is False
 
 
 def test_create_cashflow_without_user_rejects_proofs(seeded_db):

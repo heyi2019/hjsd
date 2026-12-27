@@ -41,9 +41,18 @@ class TestInstallmentsApi:
         assert [row["operator_user_ids"] for row in payments] == [[1], [2]]
         assert all(row["flow_no"] and row["occurred_at"].startswith(TODAY.isoformat()) for row in payments)
 
+        url = f"/api/installments/{contract.id}/operation-operators/{payments[0]['operation_key']}"
+        for invalid in (True, "1", 1.0, 0, -1, 2147483648):
+            for field in ("expected_operator_user_ids", "operator_user_ids"):
+                body = {"expected_operator_user_ids": [1], "operator_user_ids": [2]}
+                body[field] = [invalid]
+                rejected = seeded_client.put(url, json=body, headers=headers)
+                assert rejected.status_code == 422 and field in rejected.text, rejected.text
+        seeded_db.expire_all()
+        assert seeded_db.scalar(select(Cashflow.operator_user_ids).where(
+            Cashflow.flow_no == payments[0]["flow_no"])) == [1]
         changed = seeded_client.put(
-            f"/api/installments/{contract.id}/operation-operators/{payments[0]['operation_key']}",
-            json={"operator_user_ids": [1, 2]}, headers=headers,
+            url, json={"expected_operator_user_ids": [1], "operator_user_ids": [1, 2]}, headers=headers,
         )
         assert changed.status_code == 200, changed.text
         refreshed = next(row for row in seeded_client.get("/api/installments", headers=headers).json()["items"]

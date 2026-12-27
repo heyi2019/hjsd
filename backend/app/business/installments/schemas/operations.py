@@ -8,8 +8,8 @@ from app.core.schemas import DatabaseId, RequestModel
 
 
 class OperationOperatorsUpdateIn(RequestModel):
-    expected_operator_user_ids: list[int] | None = Field(default=None, max_length=30)
-    operator_user_ids: list[int] = Field(min_length=1, max_length=30)
+    expected_operator_user_ids: list[DatabaseId] | None = Field(default=None, max_length=30)
+    operator_user_ids: list[DatabaseId] = Field(min_length=1, max_length=30)
 
 
 class InstallmentProofIn(RequestModel):
@@ -57,7 +57,7 @@ class DefaultIn(RequestModel):
     expected_revision: str | None = Field(default=None, max_length=64)
     reason: str | None = None
     form_extra: dict[str, Any] | None = None
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    operator_user_ids: list[DatabaseId] | None = Field(default=None, min_length=1, max_length=30)
 
 
 class CancelIn(InstallmentProofIn):
@@ -75,7 +75,7 @@ class DispositionIn(RequestModel):
     occurred_on: date
     note: str = Field(min_length=1)
     form_extra: dict[str, Any] | None = None
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    operator_user_ids: list[DatabaseId] | None = Field(default=None, min_length=1, max_length=30)
 
 
 class RecoverIn(DispositionIn):
@@ -89,7 +89,7 @@ class ScheduleWaiveIn(RequestModel):
     waived_on: date
     reason: str | None = None
     form_extra: dict[str, Any] | None = None
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    operator_user_ids: list[DatabaseId] | None = Field(default=None, min_length=1, max_length=30)
 
 
 class ScheduleExtendIn(RequestModel):
@@ -97,7 +97,7 @@ class ScheduleExtendIn(RequestModel):
     new_due_on: date
     reason: str | None = None
     form_extra: dict[str, Any] | None = None
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    operator_user_ids: list[DatabaseId] | None = Field(default=None, min_length=1, max_length=30)
 
 
 class DeliverIn(RequestModel):
@@ -108,7 +108,7 @@ class DeliverIn(RequestModel):
     bound_phone: str | None = Field(default=None, max_length=64)
     bound_phone_owner: str | None = Field(default=None, max_length=128)
     form_extra: dict[str, Any] | None = None
-    operator_user_ids: list[int] | None = Field(default=None, min_length=1, max_length=30)
+    operator_user_ids: list[DatabaseId] | None = Field(default=None, min_length=1, max_length=30)
 
     @model_serializer(mode="wrap")
     def serialize_delivery(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:

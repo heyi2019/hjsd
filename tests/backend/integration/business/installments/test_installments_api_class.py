@@ -135,7 +135,12 @@ class TestInstallmentsApi:
         spoofed = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {dependency: ""}})
         assert spoofed.status_code == 422, spoofed.text
         assert "条件凭据" in spoofed.text
-        saved = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json={**payload, "form_extra": {"receipt": "凭据A"}})
+        auth = {**headers, "Idempotency-Key": uuid4().hex}
+        valid = {**payload, "form_extra": {"receipt": "凭据A"}}
+        for invalid in (True, "1", 1.0, 0, -1, 2147483648):
+            rejected = seeded_client.post(url, headers=auth, json={**valid, "operator_user_ids": [invalid]})
+            assert rejected.status_code == 422 and "operator_user_ids" in rejected.text, rejected.text
+        saved = seeded_client.post(url, headers=auth, json=valid)
         assert saved.status_code == 200, saved.text
         seeded_db.refresh(contract)
         assert contract.form_extra["receipt"] == "凭据A"

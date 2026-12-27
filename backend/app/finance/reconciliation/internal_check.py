@@ -25,14 +25,17 @@ def internal_check(session: Session, user: CurrentUser) -> InternalCheck:
     valid = (Cashflow.deleted_at.is_(None), business_cashflow_filter())
     # 核对另一侧时允许跨权限范围，仅输出可见侧的异常流水号。
     sources = select(Cashflow.source_id).where(
-        *valid, transfer, Cashflow.occurred_on.between(start, today), Cashflow.source_id.is_not(None),
+        *valid, transfer, Cashflow.occurred_on.between(start, today),
+        Cashflow.source_id.op("!~")(r"^$|^[[:space:]]|[[:space:]]$"),
     )
     if visible is not None:
         sources = sources.where(Cashflow.pool_id.in_(visible))
+    # 与查账详情一致，按原编号核对全部候选。已删除的额外记录影响配对，不计入余额。
     pairs = select(Cashflow.source_id).where(
-        *valid, transfer, Cashflow.source_id.in_(sources),
+        transfer, Cashflow.source_id.in_(sources),
     ).group_by(Cashflow.source_id).having(
-        func.count() == 2, func.count(Cashflow.pool_id.distinct()) == 2,
+        func.count() == 2, func.count().filter(*valid) == 2,
+        func.count(Cashflow.pool_id.distinct()) == 2,
         func.count(Cashflow.direction.distinct()) == 2,
         func.min(Cashflow.amount) == func.max(Cashflow.amount),
         func.min(Cashflow.occurred_on) == func.max(Cashflow.occurred_on),

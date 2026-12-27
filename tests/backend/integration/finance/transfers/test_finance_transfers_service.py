@@ -571,3 +571,55 @@ def test_repair_requires_same_day_count_confirmation(seeded_client, seeded_db, h
     overview = seeded_client.get("/api/finance/overview", headers=headers).json()
     assert Decimal(overview["available"]) == expected + (50 if convert else -50)
     assert item.calibration_flow_ids == original
+
+
+@pytest.mark.parametrize("anomaly", ["empty", "spaces", "extra_deleted"])
+def test_transfer_check_requires_unambiguous_source(seeded_client, seeded_db, headers, anomaly):
+    """无有效划转编号或同编号另有已删除流水时，自查和详情均应提示异常，余额只计有效收支。"""
+    from app.core.time import now_second
+
+    source, target = _pools(seeded_db)
+    result = transfer_create.create_transfer(
+        seeded_db, source_pool_id=source.id, target_pool_id=target.id,
+        occurred_on=date.today(), amount=Decimal("50"), actor="pytest",
+    )
+    outgoing, incoming = result["cashflows"]
+    if anomaly == "extra_deleted":
+        seeded_db.add(Cashflow(
+            flow_no="SR99999", pool_id=target.id, occurred_on=date.today(), direction="IN",
+            source_type="TRANSFER", source_id=result["transfer_id"], accounting_attribute="INTERNAL_TRANSFER",
+            category="TRANSFER", amount=Decimal("50"), deleted_at=now_second(), created_by="pytest", updated_by="pytest",
+        ))
+    else:
+        outgoing.source_id = incoming.source_id = "" if anomaly == "empty" else "   "
+    seeded_db.commit()
+
+    checks = seeded_client.get("/api/reconciliations/internal-check", headers=headers).json()["items"]
+    for flow, expected in ((outgoing, -50), (incoming, 50)):
+        account = next(row for row in checks if row["pool_id"] == flow.pool_id)
+        assert Decimal(account["system_balance"]) == Decimal(account["calculated_balance"]) == expected
+        assert not account["matched"] and account["invalid_transfer_flows"] == [flow.flow_no]
+        detail = seeded_client.get("/api/cashflows", params={"flow_no": flow.flow_no}, headers=headers).json()["items"][0]
+        assert detail["transfer_pair_state"] == ("ambiguous" if anomaly == "extra_deleted" else "missing")
+        assert detail["transfer_peer"] is None
+
+
+def test_repair_transfer_never_trims_into_another_transfer(seeded_client, seeded_db, headers):
+    """单边划转编号含首尾空白时不能去掉空白后补录到另一笔划转，两个账户余额均保持不变。"""
+    source, target = _pools(seeded_db)
+    number = _make_single_side(seeded_db, source=source, target=target)
+    padded = Cashflow(
+        flow_no="ZC99999", pool_id=source.id, occurred_on=date.today(), direction="OUT",
+        source_type="TRANSFER", source_id=f" {number}", accounting_attribute="INTERNAL_TRANSFER",
+        category="TRANSFER", amount=Decimal("80"), created_by="pytest", updated_by="pytest",
+    )
+    seeded_db.add(padded)
+    seeded_db.commit()
+    before = [pool_balance(seeded_db, pool.id)["available"] for pool in (source, target)]
+    response = seeded_client.post(f"/api/transfers/%20{number}/repair", headers=headers,
+                                  json={"counterpart_pool_id": target.id, "reason": "核对历史单边划转"})
+    assert response.status_code == 422, response.text
+    seeded_db.expire_all()
+    assert [pool_balance(seeded_db, pool.id)["available"] for pool in (source, target)] == before
+    detail = seeded_client.get("/api/cashflows", params={"flow_no": padded.flow_no}, headers=headers).json()["items"][0]
+    assert detail["transfer_pair_state"] == "ambiguous" and detail["transfer_peer"] is None

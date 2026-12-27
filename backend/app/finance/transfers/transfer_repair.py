@@ -42,6 +42,8 @@ def repair_transfer(
         message="transfer_id 不能为空",
         type_message="transfer_id 必须为文本",
     )
+    if transfer != transfer_id:
+        raise Validation("划转编号首尾含空白，请人工核对，不能自动补录", details={"field": "transfer_id"})
     transfer_rows = select(Cashflow).where(
         Cashflow.source_type == CashflowSourceType.TRANSFER.value,
         Cashflow.source_id == transfer,

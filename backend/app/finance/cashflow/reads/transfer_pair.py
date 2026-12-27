@@ -13,8 +13,11 @@ from ._shared import _apply_cashflow_filters
 def attach_transfer_peer(db: Session, row: CashflowOut, user: CurrentUser) -> None:
     if row.source_type != "TRANSFER":
         return
-    if not row.source_id:
+    if not row.source_id or not row.source_id.strip():
         row.transfer_pair_state = "missing"
+        return
+    if row.source_id != row.source_id.strip():
+        row.transfer_pair_state = "ambiguous"
         return
     others = (Cashflow.source_type == "TRANSFER", Cashflow.source_id == row.source_id,
               Cashflow.id != row.id)

@@ -17,8 +17,8 @@ from app.domain.trade_models.order import Order
 from app.domain.enums import AuditAction
 from app.business.orders.editing.system_offsale_metadata import SYSTEM_OFFSALE_METADATA_KEYS, validate_system_offsale_metadata_edit
 
-from app.business.orders.editing.date_shift import shift_accounting_dates
-from .installment_dates import validate_edited_installment_dates
+from app.business.orders.editing.dates.shift import shift_accounting_dates
+from .dates.installment import validate_edited_installment_dates
 
 _UNSET = object()
 

@@ -19,9 +19,9 @@ from app.domain.users import User
 
 from app.core.errors import PermissionDenied
 from app.core.money import to_money_or_zero
-from app.business.profit_allocation.rule_distribution import distribution_for_rule
+from app.business.profit_allocation.rules.distribution import distribution_for_rule
 from app.business.profit_allocation.terms import AllocationCandidate, AllocationLine, company_rate_for_order
-from app.business.profit_allocation.rules import rules_for_orders
+from app.business.profit_allocation.rules.matching import rules_for_orders
 from app.shared.orders.profit_allocation import allocation_block_reason, allocation_date_expression
 from app.shared.orders.amount_scope import complete_amount_scope
 from app.shared.scope import owner_scope_filter, team_member_ids

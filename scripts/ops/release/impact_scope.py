@@ -11,9 +11,10 @@ from pathlib import Path
 
 # 高风险用例仍为 P0；这里只描述实现和依赖的可验证边界。
 IMPORT_PREFIXES = ('backend/app/finance/studio_import/',)
-IMPORT_FILES = {'backend/app/finance/payroll/importing.py', 'backend/app/finance/payroll/import_router.py', 'backend/app/finance/payroll/import_workbook.py'}
+IMPORT_FILES = {f'backend/app/finance/payroll/importing/{name}.py'
+                for name in ('__init__', 'router', 'service', 'workbook')}
 IMPORT_APIS = {'frontend/src/shared/api/studioImport.api.ts', 'frontend/src/shared/api/payrollImport.api.ts'}
-IMPORT_ROUTERS = {'app.finance.studio_import.router', 'app.finance.payroll.import_router'}
+IMPORT_ROUTERS = {'app.finance.studio_import.router', 'app.finance.payroll.importing.router'}
 IMPORT_SPECS = ('tests/e2e/settings/order-import.spec.ts', 'tests/e2e/finance/transfer-and-installment.spec.ts')
 
 

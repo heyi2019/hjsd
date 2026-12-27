@@ -21,7 +21,7 @@ from app.business.shared.cancellation.refund_basis import commission_receipts
 from app.business.shared.cancellation.cancellation_model import assert_original_funding_consistent
 from app.business.shared.order_detail.timestamps import business_timestamp
 from .events import EventEdit
-from .linked_amounts import sync_linked_amounts
+from .amounts.linked import sync_linked_amounts
 from .expected import before_date_shift, check_expected
 from .schemas import ExecutionCashflowEditItem, ExecutionEditRequest
 

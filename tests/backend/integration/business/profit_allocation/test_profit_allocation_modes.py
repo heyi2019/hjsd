@@ -99,7 +99,7 @@ def test_installment_profit_allocation_requires_finished_contract(seeded_client,
     ledger = seeded_client.get("/api/orders", params={"keyword": order.order_no}, headers=headers)
     assert ledger.status_code == 200, ledger.text
     assert ledger.json()["items"][0]["profit_allocation_allowed"] is allowed
-    from app.business.profit_allocation.rule_impact import affected_orders
+    from app.business.profit_allocation.rules.impact import affected_orders
     impact = affected_orders(seeded_db, None, "profit_allocation_rule_02", D, D, direction="PROFIT")
     assert (order_id in impact.unmatched_ids) is allowed
     response = seeded_client.put(f"/api/orders/{order_id}/profit-allocations", headers=headers, json={
@@ -324,8 +324,8 @@ def test_small_fixed_amount_that_fits_rounded_pool_is_not_pending(seeded_db):
 
 def test_remainder_preserves_earlier_rates_when_profit_turns_into_loss(seeded_db):
     """盈亏公司比例相同时，盈利转亏损保留人员分润比例和末位余数。"""
-    from app.business.profit_allocation.rule_write import save_rule
-    from app.business.profit_allocation.rules import list_rules
+    from app.business.profit_allocation.rules.save import save_rule
+    from app.business.profit_allocation.rules.matching import list_rules
     from app.finance.cashflow.writes.create import create_cashflow
 
     rule = next(r for r in list_rules(seeded_db) if r.rule_type.endswith("02"))

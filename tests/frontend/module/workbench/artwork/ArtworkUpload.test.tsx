@@ -2,14 +2,14 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest";
 import { artworkWrite, uploadImage } from "@/shared/api/artwork.api";
 import { ArtworkUpload } from "@/workbench/artwork/ArtworkUpload";
-import { stitchScreenshots } from "@/workbench/artwork/stitchScreenshots";
+import { stitchScreenshots } from "@/workbench/artwork/screenshots/stitchScreenshots";
 
 vi.mock("@/shared/api/artwork.api", async importOriginal => ({
   ...await importOriginal<typeof import("@/shared/api/artwork.api")>(),
   artworkWrite: vi.fn(), uploadImage: vi.fn(),
 }));
 vi.mock("@/shared/state/session", () => ({ useSession: () => ({ can: () => true }) }));
-vi.mock("@/workbench/artwork/stitchScreenshots", () => ({ stitchScreenshots: vi.fn() }));
+vi.mock("@/workbench/artwork/screenshots/stitchScreenshots", () => ({ stitchScreenshots: vi.fn() }));
 
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
@@ -115,7 +115,7 @@ it("AI 上传失败保留本地拼图和撤销历史，重试只上传失败图�
 });
 
 it("浏览器缺少位图解码时使用图片元素，损坏图片报错并释放预览地址", async () => {
-  const { stitchScreenshots: join } = await vi.importActual<typeof import("@/workbench/artwork/stitchScreenshots")>("@/workbench/artwork/stitchScreenshots");
+  const { stitchScreenshots: join } = await vi.importActual<typeof import("@/workbench/artwork/screenshots/stitchScreenshots")>("@/workbench/artwork/screenshots/stitchScreenshots");
   const revoke = vi.fn();
   vi.stubGlobal("createImageBitmap", undefined);
   vi.stubGlobal("URL", class extends URL {

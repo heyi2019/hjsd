@@ -10,7 +10,7 @@ from app.domain.trade_models.order import OrderEvent
 from app.shared.audit import record_audit
 from app.shared.options.option_snapshots import option_label_maps
 from .events import EventEdit
-from .installment_dates import sync_delivery_action
+from .dates.installment import sync_delivery_action
 from .schemas import ExecutionEditItem
 
 

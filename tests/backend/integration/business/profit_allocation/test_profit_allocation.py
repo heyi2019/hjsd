@@ -87,7 +87,7 @@ class TestProfitAllocation:
             policy_allocations.set_allocations(seeded_db, order.id, items=items)
 
     def test_action_allocation_checks_duplicates_after_resolving_actor(self, seeded_db):
-        from app.business.profit_allocation.action import set_action_allocations
+        from app.business.profit_allocation.writes.action import set_action_allocations
 
         order = self._sold_order(seeded_db)
         order.form_extra = {**(order.form_extra or {}), "business_responsible_ids": [1]}

@@ -8,7 +8,7 @@ import { useFieldConditionOptions } from "./useFieldConditionOptions";
 import { useOrderFormFieldData } from "./useOrderFormFieldData";
 import { useOrderFormFieldEditor } from "./useOrderFormFieldEditor";
 import { useOrderFormFieldToggle } from "./useOrderFormFieldToggle";
-import { useOrderFormSections } from "./useOrderFormSections";
+import { useOrderFormSections } from "./sections/useOrderFormSections";
 
 /** 组合字段列表、编辑器和板块配置。 */
 export function useOrderFormFieldsPanelController({ initialScope, ...actions }: OrderFormFieldsPanelProps = {}) {

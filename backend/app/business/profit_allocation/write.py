@@ -22,17 +22,17 @@ from app.business.profit_allocation.schemas import ProfitAllocationItem
 from app.shared.orders.order_access import get_order
 from app.shared.orders.order_amounts import order_cashflow_profit
 from app.shared.orders.profit_allocation import order_allocation_block_reason
-from .form_input import allocation_form_values
+from .writes.form_input import allocation_form_values
 from .candidates import allocation_override_flags, resolve_action_actor_ids
-from .action import set_action_allocations
-from .action_rows import expand_action_form_rows
+from .writes.action import set_action_allocations
+from .writes.action_rows import expand_action_form_rows
 from .listing import collect_allocations
 from .notifications import notify_profit_recipients
-from .person import set_person_allocations
-from .remainder import complete_allocations
+from .writes.person import set_person_allocations
+from .writes.remainder import complete_allocations
 from .view import build_allocations_view
 from app.core.write_revision import check_revision, write_revision
-from .rules import lock_rules, order_rule_context
+from .rules.matching import lock_rules, order_rule_context
 from .terms import company_rate_for_order
 
 

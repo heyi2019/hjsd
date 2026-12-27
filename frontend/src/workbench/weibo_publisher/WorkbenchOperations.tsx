@@ -2,10 +2,10 @@ import { HelpHint } from "@/shared/ui/HelpHint";
 // 单件预览只读采集快照。AI 描述与入队分别由用户发起。
 import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
 import { collage as compose } from "../../../../desktop/workbench/weibo_publisher/collage.js";
-import { localChrome } from "./chromeReader";
+import { localChrome } from "./collection/chromeReader";
 import type { ReviewFilter } from "./CommandStatus";
-import type { CollectionForm } from "./CollectionSettings";
-import { assistedCopy, checkEditedCopy, listingCopy, previewCode, previewFacts, previewPricing } from "./listingPreview";
+import type { CollectionForm } from "./collection/collectionPlan";
+import { assistedCopy, checkEditedCopy, listingCopy, previewCode, previewFacts, previewPricing } from "./review/listingPreview";
 import { Alert, Popconfirm, Input, Space, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
@@ -16,8 +16,8 @@ import { DataTable } from "@/shared/ui/DataTable";
 import { ListPanelCard } from "@/shared/ui/ListPanelCard";
 import { StatusTag } from "@/shared/ui/StatusTag";
 import { weiboWorkbenchApi, type WeiboState, type WeiboCapture, type WeiboAction } from "@/shared/api/weiboWorkbench.api";
-import { autoApproveDrafts, BatchReview, reviewDrafts } from "./BatchReview";
-import { WeiboPostPreview } from "./WeiboPostPreview";
+import { autoApproveDrafts, BatchReview, reviewDrafts } from "./review/BatchReview";
+import { WeiboPostPreview } from "./review/WeiboPostPreview";
 import "./WorkbenchOperations.css";
 
 type Props = {

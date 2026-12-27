@@ -97,7 +97,7 @@ def load_detail_batch(
     ids = [order.id for order in orders]
     # 回流和导出只取明细列，主表单独给出分润规则，操作人使用导出时的同名消歧字典。
     if not for_export:
-        from app.business.profit_allocation.rules import rules_for_orders
+        from app.business.profit_allocation.rules.matching import rules_for_orders
         data.profit_rules = rules_for_orders(db, orders)
     events = db.scalars(select(OrderEvent).where(OrderEvent.order_id.in_(ids)).order_by(OrderEvent.occurred_on, OrderEvent.id)).all()
     consignment_ids = {order.id for order in orders if order.order_type == "DG"}

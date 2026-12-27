@@ -5,8 +5,8 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session, load_only
 
-from app.business.profit_allocation.rule_distribution import distribution_for_rule
-from app.business.profit_allocation.rules import rules_for_orders
+from app.business.profit_allocation.rules.distribution import distribution_for_rule
+from app.business.profit_allocation.rules.matching import rules_for_orders
 from app.business.profit_allocation.terms import AllocationLine, company_rate_for_order
 from app.core.errors import Validation
 from app.domain.payroll import PayrollOrderLock

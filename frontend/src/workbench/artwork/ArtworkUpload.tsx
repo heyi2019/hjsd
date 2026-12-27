@@ -7,8 +7,8 @@ import { artworkWrite, requestKey, uploadImage, type UploadPurpose } from "@/sha
 import { captureApiSession, normalizeError } from "@/shared/api/client";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
-import { ScreenshotEditor } from "./ScreenshotEditor";
-import { useScreenshotEditor } from "./useScreenshotEditor";
+import { ScreenshotEditor } from "./screenshots/ScreenshotEditor";
+import { useScreenshotEditor } from "./screenshots/useScreenshotEditor";
 
 type Props = { describe?: boolean; learning?: boolean; disabled?: boolean; supplement?: { id: number; revision: number; keep: number[] }; onSaved: (id: number) => void };
 

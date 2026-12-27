@@ -495,8 +495,8 @@ def test_rule_two_restores_weights_after_full_company_share(seeded_client, seede
 
 def test_loss_entry_rule_and_outbound_payroll_period(seeded_client, seeded_db, headers):
     """跨期亏损按入库日匹配和重算，利润报表、分润对账和工资按出库日归期。"""
-    from app.business.profit_allocation.rule_write import save_rule
-    from app.business.profit_allocation.rules import list_rules
+    from app.business.profit_allocation.rules.save import save_rule
+    from app.business.profit_allocation.rules.matching import list_rules
 
     early = next(r for r in list_rules(seeded_db) if r.rule_type.endswith("02"))
     close = date(2026, 10, 31)
@@ -559,8 +559,8 @@ def test_profit_sign_switches_rule_without_moving_sale_date(seeded_db):
 
 def test_loss_in_entry_gap_waits_for_entry_rule(seeded_client, seeded_db, headers):
     """入库日断档时亏损订单不能套用出库规则，补齐后按入库日匹配。"""
-    from app.business.profit_allocation.rules import list_rules
-    from app.business.profit_allocation.rule_write import save_rule
+    from app.business.profit_allocation.rules.matching import list_rules
+    from app.business.profit_allocation.rules.save import save_rule
     from app.core.errors import Validation
 
     current = next(r for r in list_rules(seeded_db) if r.rule_type.endswith("02"))
@@ -587,7 +587,7 @@ def test_loss_in_entry_gap_waits_for_entry_rule(seeded_client, seeded_db, header
 
 def test_settled_loss_keeps_rule_when_entry_date_changes(seeded_db):
     """工资锁定后修改入库日期，已结算亏损单保留结算时的规则和比例。"""
-    from app.business.profit_allocation.rules import assign_sale_rule
+    from app.business.profit_allocation.rules.matching import assign_sale_rule
     from app.domain.trade_models.account import Account
     from app.finance.payroll.order_locks import lock_orders
 
@@ -607,8 +607,8 @@ def test_settled_loss_keeps_rule_when_entry_date_changes(seeded_db):
 
 def _historical_loss(seeded_db, entry_rate, items, *, sell="600"):
     """按出库期保存历史分润，再还原跨期的实际入库时间。"""
-    from app.business.profit_allocation.rule_write import save_rule
-    from app.business.profit_allocation.rules import list_rules
+    from app.business.profit_allocation.rules.save import save_rule
+    from app.business.profit_allocation.rules.matching import list_rules
     from app.domain.trade_models.account import Account
 
     early = next(r for r in list_rules(seeded_db) if r.rule_type.endswith("02"))
@@ -634,7 +634,7 @@ def _historical_loss(seeded_db, entry_rate, items, *, sell="600"):
 def test_historical_loss_rescales_on_entry_rule_match(seeded_db, field, first, last, entry_rate, expected):
     """历史亏损跨期切换规则二时，按原人员权重重算分润、对账及出库期工资，锁定后不变。"""
     from app.business.profit_allocation.ledger_status import confirmed_allocation_ids
-    from app.business.profit_allocation.rule_write import save_rule
+    from app.business.profit_allocation.rules.save import save_rule
     from app.finance.payroll.order_locks import lock_orders
     from app.finance.payroll.reading import period_commissions
 
@@ -671,7 +671,7 @@ def test_historical_loss_rescales_on_entry_rule_match(seeded_db, field, first, l
 
 def test_cross_period_loss_locks_rescaled_action_amounts(seeded_db):
     """跨期亏损按动作分配到分，直接结算工资后保留人员金额和公司尾差。"""
-    from app.business.profit_allocation.rule_write import save_rule
+    from app.business.profit_allocation.rules.save import save_rule
     from app.domain.payroll import PayrollOrderLock
     from app.finance.payroll.order_locks import lock_orders
 
@@ -714,8 +714,8 @@ def test_cross_period_loss_keeps_invalid_fixed_allocation_pending(seeded_db):
 def test_loss_to_profit_preserves_staff_weights_across_rules(seeded_db, field, first, last):
     """规则一亏损转规则二盈利后按原权重分配利润，反复切换、改比例和工资锁定均不丢失人员份额。"""
     from app.business.profit_allocation.ledger_status import confirmed_allocation_ids
-    from app.business.profit_allocation.rule_write import save_rule
-    from app.business.profit_allocation.rules import list_rules
+    from app.business.profit_allocation.rules.save import save_rule
+    from app.business.profit_allocation.rules.matching import list_rules
     from app.finance.cashflow.writes.create import create_cashflow
     from app.finance.payroll.order_locks import lock_orders
     from app.finance.payroll.reading import period_commissions
@@ -866,7 +866,7 @@ def test_independent_profit_rule_preserves_loss_and_locked_orders(seeded_client,
 
 def test_preloaded_locked_rules_skip_live_queries(seeded_db):
     """分润规则和工资快照已预载时，锁定订单不再查实时售出日、利润或入库日。"""
-    from app.business.profit_allocation.rules import list_rules, rules_for_orders
+    from app.business.profit_allocation.rules.matching import list_rules, rules_for_orders
 
     oid = _order_with_profit(seeded_db, sell="800")
     order = seeded_db.get(Order, oid)
@@ -891,7 +891,7 @@ def test_preloaded_locked_rules_skip_live_queries(seeded_db):
 
 def test_batch_rule_matching_by_direction_and_day(seeded_db):
     """批量匹配分润不逐单遍历规则，按盈亏和日期区分边界、空档与实际命中的重叠。"""
-    from app.business.profit_allocation.rules import rules_for_orders
+    from app.business.profit_allocation.rules.matching import rules_for_orders
     from app.business.profit_allocation.terms import AllocationCandidate
     from app.core.errors import Validation
     from app.domain.trade_models.profit_rule import ProfitAllocationRule

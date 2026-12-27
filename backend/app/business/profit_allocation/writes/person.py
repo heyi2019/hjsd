@@ -1,0 +1,144 @@
+"""按人分润写路径：姓名（user_id，空=公司归属）+ 比例或金额。"""
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.errors import Validation
+from app.core.money import to_money
+from app.domain.enums import AllocationRole
+from app.domain.trade_models.order import Order
+from app.domain.trade_models.cashflow import OrderProfitAllocation
+from app.domain.users import User
+
+from .persistence import replace_allocations
+from ..terms import validate_amount_directions
+
+
+def set_person_allocations(
+    session: Session,
+    order: Order,
+    *,
+    items: list[dict[str, Any]],
+    actor: str,
+    profit: Decimal,
+    company_rate_override: Decimal | None = None,
+) -> list[dict[str, Any]]:
+    """按人分润：姓名 + 比例或金额（二者都选填，同一行不可同时填）。"""
+    if not items:
+        raise Validation("分润不能为空", details={"field": "items"})
+    # 公司比例恒来自规则/配置，不信任客户端在公司行提交的 rate。
+    if company_rate_override is None:
+        raise Validation("分润规则公司比例未配置")
+    company_rate = company_rate_override
+
+    total_rate = Decimal("0")
+    total_amount = Decimal("0")
+    user_ids: set[int] = set()
+    person_roles: set[tuple[int, str]] = set()
+    company_rows = 0
+    for item in items:
+        rate = to_money(item.get("allocation_rate") or 0)
+        amount = to_money(item.get("allocation_amount") or 0)
+        role = str(item.get("role") or "OWNER").upper()
+        if role not in AllocationRole.values():
+            raise Validation(
+                f"分配角色必须为 {AllocationRole.values()}",
+                details={"field": "role", "value": item.get("role")},
+            )
+        if rate != 0 and amount != 0:
+            raise Validation(
+                "同一分润行不能同时填比例和金额，二者只能选一个",
+                details={"field": "items"},
+            )
+        user_id = item.get("user_id")
+        if user_id is None:
+            company_rows += 1
+            if company_rows > 1:
+                raise Validation("公司归属只能有一行", details={"field": "items"})
+            # 公司比例恒来自配置（company_rate），公司行提交的 rate 填值不参与人员比例合计。
+        else:
+            # 去重键与 DB 唯一约束 uq_order_profit_alloc(order_id, allocation_type, user_id, role) 对齐：
+            # 同一人可担任多个角色（如既做销售又做服务），但不能在同一角色下拿两份。
+            if (int(user_id), role) in person_roles:
+                raise Validation(
+                    "同一人员在同一角色下不可重复分润",
+                    details={"field": "items.user_id", "role": role},
+                )
+            person_roles.add((int(user_id), role))
+            user_ids.add(int(user_id))
+            total_rate += rate
+        total_amount += amount
+
+    existing_user_ids = {
+        user_id
+        for user_id in session.scalars(select(User.id).where(User.id.in_(user_ids))).all()
+    }
+    missing_user_ids = sorted(user_ids - existing_user_ids)
+    if missing_user_ids:
+        raise Validation(
+            "分润人员不存在",
+            details={"field": "items.user_id", "missing": missing_user_ids},
+        )
+
+    amounts = [to_money(item.get("allocation_amount") or 0) for item in items]
+    if any(amount != 0 for amount in amounts):
+        validate_amount_directions(amounts, profit)
+        if profit == 0:
+            raise Validation(
+                "该单利润为 0，按金额分润只能填 0；请改用比例分润",
+                details={"total_amount": str(total_amount)},
+            )
+        # 以绝对值为界：亏损单的「不超过利润」= 不得超额分担亏损（profit=-1000 时下限 -1000）。
+        if abs(total_amount) > abs(profit):
+            raise Validation(
+                f"分润金额合计 {total_amount} 超过订单利润 {profit}",
+                details={"total_amount": str(total_amount), "profit": str(profit)},
+            )
+        if total_rate > Decimal("100"):
+            raise Validation(
+                "存在按金额分润时，比例合计不能超过 100%",
+                details={"total_rate": str(total_rate)},
+            )
+        # 与分润对账一致，先合计比例的精确金额，再统一舍入到分。
+        rate_amount = sum(
+            (profit * to_money(item.get("allocation_rate") or 0) / Decimal("100") for item in items),
+            Decimal("0"),
+        )
+        if abs((total_amount + rate_amount).quantize(Decimal("0.01"))) > abs(profit):
+            raise Validation(
+                "固定金额与比例换算后的分润合计不能超过订单利润",
+                details={"total_amount": str(total_amount + rate_amount), "profit": str(profit)},
+            )
+    elif total_rate + company_rate != Decimal("100.00"):
+        raise Validation(
+            "有效分配比例合计必须为 100%（人员比例 + 公司比例）",
+            details={"total": str(total_rate + company_rate), "items": len(items)},
+        )
+
+    created = []
+    for item in items:
+        row = OrderProfitAllocation(
+            order_id=order.id,
+            user_id=int(item["user_id"]) if item.get("user_id") is not None else None,
+            role=str(item.get("role") or "OWNER").upper(),
+            allocation_type=None,
+            allocation_rate=to_money(item.get("allocation_rate") or 0),
+            allocation_amount=to_money(item.get("allocation_amount") or 0),
+        )
+        created.append(row)
+    # 按人录入也保存当时的公司比例，供以后调整比例时保留原分配口径。
+    # company_rate 已在函数开头确定（恒来自配置），公司行落库即用该配置值。
+    company = next((row for row in created if row.user_id is None), None)
+    if company is None:
+        company = OrderProfitAllocation(order_id=order.id, user_id=None, role="OWNER", allocation_type=None)
+        created.append(company)
+    company.allocation_rate = company_rate
+    company.allocation_amount = Decimal("0")
+    return replace_allocations(session, order, created, actor=actor)
+
+
+__all__ = ["set_person_allocations"]

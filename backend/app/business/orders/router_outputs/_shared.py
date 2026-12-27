@@ -31,7 +31,7 @@ def _order_output(order: Order) -> OrderOut:
     output = OrderOut.model_validate(order)
     db = object_session(order)
     if db is not None:
-        from app.business.profit_allocation.rules import rules_for_orders
+        from app.business.profit_allocation.rules.matching import rules_for_orders
         rule = rules_for_orders(db, [order]).get(order.id)
         output.profit_rule_id = rule.id if rule else None
         output.profit_rule = rule.rule_type if rule else None

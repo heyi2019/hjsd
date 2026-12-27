@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.business.orders.inventory_dates import validate_inventory_dates
 from app.business.profit_allocation.notifications import notify_seller_to_allocate
-from app.business.profit_allocation.rules import assign_sale_rule
+from app.business.profit_allocation.rules.matching import assign_sale_rule
 from app.business.shared.listing_state import require_unlisted_inventory
 from app.core.errors import Validation
 from app.core.security import CurrentUser

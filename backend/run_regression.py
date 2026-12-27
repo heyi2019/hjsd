@@ -567,11 +567,9 @@ def _groups_for_source_path(path: str) -> set[str]:
         selected.add("finance")
     # 订单日期、事件与详情资金编辑会改同一批资金凭证；资金写入也影响订单和经营报表。
     if (path in (
-            "backend/app/business/orders/editing/mutations.py", "backend/app/business/orders/editing/date_shift.py",
             "backend/app/business/orders/creation/initial_costs.py",
             "backend/app/business/shared/cancellation/cancellation_model.py",
             "backend/app/business/shared/cancellation/consignment_return_validation.py",
-            "backend/app/business/orders/editing/system_offsale_metadata.py",
         )
         or path.startswith("backend/app/business/orders/actions/")
         or path.startswith("backend/app/business/orders/event_processing/")
@@ -621,7 +619,7 @@ def _groups_for_source_path(path: str) -> set[str]:
         selected.add("parties")
     if "report" in path:
         selected.add("reporting")
-    if "profit-allocation" in path:
+    if path.startswith("backend/app/business/profit_allocation/") or "profit-allocation" in path:
         selected.add("profit-allocation")
     if any(t in path for t in ("notifications", "attachments", "audit")):
         selected.add("governance")

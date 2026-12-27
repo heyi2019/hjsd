@@ -7,7 +7,7 @@ import { weiboProductsApi } from "@/shared/api/weiboProducts.api";
 import { weiboWorkbenchApi, type WeiboState } from "@/shared/api/weiboWorkbench.api";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { WeiboPublisherPage } from "@/workbench/weibo_publisher/WeiboPublisherPage";
-import { collectionPlan } from "@/workbench/weibo_publisher/CollectionSettings";
+import { collectionPlan } from "@/workbench/weibo_publisher/collection/collectionPlan";
 
 it("ERP 采集设置保留折后价范围与每日多个时刻，拒绝倒置范围", () => {
   const form = {minCost:"20.01",maxCost:"100",system:"aq",within:"all",from:"",until:"",pages:"2",
@@ -334,8 +334,8 @@ it("单件预览按折后提货价计价并跳过已用编号，不入队不写�
 });
 
 it("单件预览拒绝内部资料并校验 AI 描述，只提交公开属性", async () => {
-  const { assistedCopy, previewFacts, previewPricing } = await import("@/workbench/weibo_publisher/listingPreview");
-  const { collectionDefaults } = await import("@/workbench/weibo_publisher/CollectionSettings");
+  const { assistedCopy, previewFacts, previewPricing } = await import("@/workbench/weibo_publisher/review/listingPreview");
+  const { collectionDefaults } = await import("@/workbench/weibo_publisher/collection/collectionPlan");
   const api = await import("@/shared/api/artwork.api");
   const item = {goods:"123456", syncedAt:1, payload:{cost:"120.01",warehouse:true,discounted:true,facts:"商品 123456"}};
   expect(previewFacts(item)).toBe("");
@@ -354,7 +354,7 @@ it("单件预览拒绝内部资料并校验 AI 描述，只提交公开属性", 
 });
 
 it("微博商品预览区分皮肤简写与碎片余额，不从碎片推算英雄数", async () => {
-  const { previewFacts } = await import("@/workbench/weibo_publisher/listingPreview");
+  const { previewFacts } = await import("@/workbench/weibo_publisher/review/listingPreview");
   const facts = (head: string) => previewFacts({goods:"7654321", syncedAt:1,
     payload:{game:"王者荣耀/苹果微信",title:head + "【英雄全皮】：影全皮"}});
   const result = facts("苹果WX311皮V8 3典藏7传说 2129英雄碎片 1585皮肤碎片 有社交场景限制");
@@ -460,7 +460,7 @@ it("批量审核恢复账号草稿与位置，保存只传图片下标，版本�
 });
 
 it("自动通过默认关闭，仅在账号开启且货源、文案和截图有效时通过，保留人工决定", async () => {
-  const { collectionDefaults } = await import("@/workbench/weibo_publisher/CollectionSettings");
+  const { collectionDefaults } = await import("@/workbench/weibo_publisher/collection/collectionPlan");
   expect(collectionPlan(collectionDefaults).autoApprove).toBe(false);
   const plan = collectionPlan({...collectionDefaults, autoApprove:true});
   const goods = ["800001","800002","800003","800004"];
@@ -520,7 +520,7 @@ it("最近任务按当次异常筛选采集结果，提示已移除商品并可�
 });
 
 it("复检只提交对应任务与原因，沿用已保存的自动通过开关并显示最新结果", async () => {
-  const { collectionDefaults } = await import("@/workbench/weibo_publisher/CollectionSettings");
+  const { collectionDefaults } = await import("@/workbench/weibo_publisher/collection/collectionPlan");
   const plan = collectionPlan({ ...collectionDefaults, autoApprove: true, enabled: false });
   const original = {
     id: 92, action: "collect", status: "SUCCEEDED", payload: {}, progress: null, error: "", attempt: 1,

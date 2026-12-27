@@ -800,6 +800,14 @@ def test_changed_frontend_test_does_not_expand_backend_business_groups(monkeypat
     assert "跳过后端" in selected[0]
 
 
+def test_profit_allocation_changes_select_rules_and_cashflow_regressions():
+    for module in ("rules/matching", "writes/person", "write"):
+        groups = rr.groups_for_changes([f"backend/app/business/profit_allocation/{module}.py"])
+        selected = {Path(path).name for group in groups for path in rr.GROUPS[group]}
+        assert {"test_profit_allocation.py", "test_profit_allocation_rule_report.py",
+                "test_profit_cashflow_basis.py"} <= selected, module
+
+
 def test_finder_changes_select_model_configuration_and_search_regressions():
     for name in ("model_client", "requirements", "service"):
         groups = rr.groups_for_changes([f"backend/app/workbench/ai_finder/{name}.py"])
@@ -809,7 +817,7 @@ def test_finder_changes_select_model_configuration_and_search_regressions():
 
 
 @pytest.mark.parametrize("path", [
-    "backend/app/business/orders/editing/date_shift.py",
+    "backend/app/business/orders/editing/dates/shift.py",
     "backend/app/business/orders/event_processing/delivery.py",
     "backend/app/business/orders/creation/initial_costs.py",
     "backend/app/business/orders/actions/stock_sale.py",
@@ -819,6 +827,7 @@ def test_finder_changes_select_model_configuration_and_search_regressions():
     "backend/app/business/orders/event_processing/events_form.py",
     "backend/app/business/orders/importing/writes/cashflows.py",
     "backend/app/business/orders/editing/cashflows.py",
+    "backend/app/business/orders/editing/amounts/linked.py",
     "backend/app/business/shared/cancellation/cancellation_model.py",
 ])
 def test_order_financial_changes_select_order_and_funds_regressions(path):

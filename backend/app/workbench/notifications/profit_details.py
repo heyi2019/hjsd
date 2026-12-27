@@ -11,8 +11,8 @@ from app.domain.notifications import Notification
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.business.profit_allocation.terms import allocatable_profit_for, company_rate_for_order
-from app.business.profit_allocation.rules import rules_for_orders
-from app.business.profit_allocation.rule_distribution import distribution_for_rule
+from app.business.profit_allocation.rules.matching import rules_for_orders
+from app.business.profit_allocation.rules.distribution import distribution_for_rule
 from app.shared.orders.profit_allocation import allocation_block_reasons, allocation_dates
 from app.shared.scope import owner_scope_filter
 from .schemas import ProfitNotificationDetailOut

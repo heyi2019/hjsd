@@ -13,8 +13,8 @@ import { DataTable, ErrorBanner, PermissionButton, PermissionGate, Select } from
 import "../../shared/SettingsSubpanel.css";
 import "./OrderFormFieldsPanel.css";
 import { useOrderFormFieldsPanelController } from "./useOrderFormFieldsPanelController";
-import { DeviceLayoutEditor } from "./DeviceLayoutEditor";
-import { SectionManagementCard } from "./OrderFormFieldsPanel.sections";
+import { DeviceLayoutEditor } from "./sections/DeviceLayoutEditor";
+import { SectionManagementCard } from "./sections/OrderFormFieldsPanel.sections";
 import { operationPresets, ORDER_SCOPE_CODES, ORDER_SCOPE_OPTIONS, type OrderFormFieldsPanelProps } from "./OrderFormFieldsPanel.fragments";
 export type { OrderFormFieldsPanelProps };
 

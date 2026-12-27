@@ -1574,7 +1574,7 @@ def test_release_import_risk_keeps_p0_without_global_regression(monkeypatch):
     spec = importlib.util.spec_from_file_location('release_import_impact', PROJECT_ROOT / 'scripts/ops/local_release.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    paths = ['backend/app/finance/payroll/importing.py', 'backend/app/finance/studio_import/service.py',
+    paths = ['backend/app/finance/payroll/importing/service.py', 'backend/app/finance/studio_import/service.py',
              'frontend/src/shared/api/payrollImport.api.ts', 'frontend/src/settings/imports/PayrollImportPanel.tsx']
     monkeypatch.setattr(module, 'release_diff_paths', lambda *_: paths)
     observed = []
@@ -1591,6 +1591,11 @@ def test_release_import_risk_keeps_p0_without_global_regression(monkeypatch):
     assert plan['e2e_core'] and '@core' in plan['e2e_grep']
     assert not any('wechat' in path or 'visual.spec' in path for path in plan['e2e_paths'])
     impact = module.release_impact_module()
+    for name in ("__init__", "router", "workbook", "service"):
+        source = f"backend/app/finance/payroll/importing/{name}.py"
+        assert impact.import_source(source)
+        assert impact.dependency_paths([source]) == ["backend/app/finance/payroll/"]
+    assert not impact.import_source("backend/app/finance/payroll/importing/unknown.py")
     monkeypatch.setattr(impact, 'registry_only', lambda *args: args[-1] == 'tests/config/catalog.py')
     monkeypatch.setattr(module, 'release_impact_module', lambda: impact)
     paths.append('tests/config/catalog.py')
@@ -1619,7 +1624,7 @@ def test_release_registry_scope_requires_actual_ast_proof(tmp_path):
         subprocess.run(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'fixture'], cwd=tmp_path, check=True)
         return subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=tmp_path, text=True).strip()
     old = commit(baseline)
-    registered = baseline + 'from app.finance.payroll.import_router import router as payroll_import_router\nrouter.include_router(payroll_import_router)\n'
+    registered = baseline + 'from app.finance.payroll.importing.router import router as payroll_import_router\nrouter.include_router(payroll_import_router)\n'
     new = commit(registered)
     assert module.registry_only(tmp_path, old, new, 'backend/app/finance/router.py')
     unsafe = commit(registered.replace('APIRouter()', 'APIRouter(dependencies=[])'))

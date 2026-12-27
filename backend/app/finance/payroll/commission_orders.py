@@ -9,8 +9,8 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, load_only
 
 from app.business.profit_allocation.candidates import allocation_candidates_by_order
-from app.business.profit_allocation.rule_distribution import distribution_for_rule
-from app.business.profit_allocation.rules import rules_for_orders
+from app.business.profit_allocation.rules.distribution import distribution_for_rule
+from app.business.profit_allocation.rules.matching import rules_for_orders
 from app.business.profit_allocation.terms import AllocationCandidate, AllocationLine, company_rate_for_order
 from app.core.money import ZERO
 from app.domain.enums import InstallmentStatus

@@ -22,8 +22,8 @@ from app.shared.orders.order_filters import order_id_in
 from app.shared.orders.order_sale import latest_posted_sale, order_sale_dates
 from app.shared.orders.profit_allocation import allocation_block_reason, allocation_date_expression, allocation_dates
 from app.shared.reminder_config import read_reminder_config
-from .rule_distribution import distribution_for_rule
-from .rules import list_rules, rules_for_orders
+from .rules.distribution import distribution_for_rule
+from .rules.matching import list_rules, rules_for_orders
 from .terms import AllocationCandidate, AllocationLine, MatchedRule, company_rate_for_order
 
 AllocationStatus = Literal["pending", "allocated"]

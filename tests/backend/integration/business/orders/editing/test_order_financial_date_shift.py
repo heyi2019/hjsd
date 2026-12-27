@@ -454,7 +454,7 @@ def test_refund_correction_cannot_change_stock_after_cancel_grant_removed(seeded
     assert (order.status, account.status) == original and refund.amount == Decimal("50")
 
     from dataclasses import replace
-    from app.business.orders.editing.linked_amounts import sync_linked_amounts
+    from app.business.orders.editing.amounts.linked import sync_linked_amounts
 
     seller = replace(actor, permissions=actor.permissions | {"order.sale"})
     sale.amount = Decimal("50")

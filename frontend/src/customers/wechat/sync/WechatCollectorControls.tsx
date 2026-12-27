@@ -1,3 +1,4 @@
+import { StringDateField } from "@/shared/ui/DateField";
 import dayjs from "dayjs";
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { HelpHint, PermissionButton, PermissionGate } from "@/shared/ui";
@@ -117,7 +118,7 @@ export function WechatCollectorControls({ onComplete, onSenderNamesChange, sende
               <div>私聊 {chosen.length - groups} 个　群聊 {groups} 个{unknown > 0 && `　未读取 ${unknown} 个`}</div>
             </div>
             <label>首次同步起始日期
-              <input aria-label="同步起始日期" type="date" value={since} disabled={locked} onChange={(event) => setSince(event.target.value)} />
+              <StringDateField aria-label="同步起始日期" value={since} disabled={locked} onChange={setSince} />
             </label>
             <Checkbox checked={incremental} disabled={locked} onChange={(event) => setIncremental(event.target.checked)}>从上次进度续传</Checkbox>
           </>}

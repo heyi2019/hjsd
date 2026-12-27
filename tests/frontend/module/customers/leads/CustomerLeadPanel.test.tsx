@@ -638,7 +638,10 @@ describe("CustomerLeadPanel：客户需求池", () => {
     const detail = within(await screen.findByRole("region", { name: "需求详情" }));
     await ui.click(await detail.findByRole("button", { name: "约日期" }));
     const dialog = within(await screen.findByRole("dialog"));
-    fireEvent.change(dialog.getByLabelText("下次跟进日期"), { target: { value: "2027-01-10" } });
+    await ui.click(dialog.getByLabelText("下次跟进日期"));
+    await ui.selectOptions(await screen.findByLabelText("年份"), "2027");
+    await ui.selectOptions(screen.getByLabelText("月份"), "0");
+    await ui.click(screen.getByLabelText("2027-01-10"));
     await ui.click(dialog.getByRole("button", { name: "保存日期" }));
     await screen.findByText("2027-01-10");
     const refreshed = within(screen.getByRole("region", { name: "需求详情" }));

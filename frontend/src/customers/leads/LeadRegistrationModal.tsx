@@ -1,3 +1,4 @@
+import { StringDateField } from "@/shared/ui/DateField";
 import { EditOutlined, FileAddOutlined, ProfileOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
 import { useEffect, type ReactNode } from "react";
@@ -99,7 +100,7 @@ export function LeadRegistrationModal({ actions, employees, employeesReady, empl
             ? [{ value: editTarget.followup_user_id, label: editTarget.followup_user_name || "历史跟进人", disabled: true }] : []),
         ]} />
       </Form.Item>
-      <Form.Item name="next_followup_date" label="下次跟进日期"><Input type="date" /></Form.Item>
+      <Form.Item name="next_followup_date" label="下次跟进日期"><StringDateField /></Form.Item>
       <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
       {editTarget?.converted_order_no && <Form.Item label="原关联订单"><LeadOrderReference lead={editTarget} /></Form.Item>}
       {canChangeOrder && editTarget && <LeadOrderField key={editTarget.id} lead={editTarget} optional />}

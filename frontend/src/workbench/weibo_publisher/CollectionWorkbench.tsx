@@ -1,3 +1,4 @@
+import { StringDateField } from "@/shared/ui/DateField";
 import { Checkbox, Input, Typography } from "antd";
 import { useEffect, useState } from "react";
 import {
@@ -155,8 +156,8 @@ export function CollectionWorkbench({ commandKey, state, onSave, onSubmit, actin
           { value: "168", label: "近 7 天" }, { value: "custom", label: "自定义时段" },
         ]} /></label>
         {form.within === "custom" && <>
-          <label>上架时间从<Input type="datetime-local" value={form.from} onChange={e => set("from", e.target.value)} /></label>
-          <label>上架时间至<Input type="datetime-local" value={form.until} onChange={e => set("until", e.target.value)} /></label>
+          <label>上架时间从<StringDateField withTime value={form.from} onChange={value => set("from", value)} /></label>
+          <label>上架时间至<StringDateField withTime value={form.until} onChange={value => set("until", value)} /></label>
         </>}
         <label>采集页数<Input type="number" min={1} max={10} value={form.pages} onChange={e => set("pages", e.target.value)} /></label>
         <label>微博定价<Select value={form.mode} onChange={v => set("mode", v)} options={[

@@ -147,7 +147,10 @@ describe("分期合约催收跟进", () => {
     await ui.click(screen.getAllByRole("button", { name: "重新约期" })[1]);
     expect(screen.getByLabelText("承诺金额")).toHaveValue("30.00");
     expect(screen.getByLabelText("沟通备注")).toHaveValue("");
-    await ui.type(screen.getByLabelText("新承诺日期"), "2099-01-01{Enter}");
+    await ui.click(screen.getByLabelText("新承诺日期"));
+    await ui.selectOptions(await screen.findByLabelText("年份"), "2099");
+    await ui.selectOptions(screen.getByLabelText("月份"), "0");
+    await ui.click(screen.getByLabelText("2099-01-01"));
     await ui.type(screen.getByLabelText("沟通备注"), "第二笔约期");
     await ui.click(screen.getByRole("button", { name: "确认重新约期" }));
     expect(await screen.findByText("第二笔约期", { selector: "div.contract-followups__note" })).toBeVisible();

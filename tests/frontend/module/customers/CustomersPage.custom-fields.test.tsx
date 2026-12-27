@@ -3,7 +3,7 @@ import { CustomerEditModal } from "@/customers/profiles/CustomerEditModal";
 import { CustomerCreateModal } from "@/customers/profiles/CustomerCreateModal";
 import { useCustomerLeadActions } from "@/customers/leads/useCustomerLeadActions";
 import { Form } from "antd";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
@@ -118,7 +118,9 @@ describe("CustomersPage：扩展字段（BAS-04）", () => {
     it("记跟进时可修改下次跟进日期，不受已停用的同名扩展字段影响", async () => {
       const dialog = await open("记跟进", false);
       await ui.type(dialog.getByLabelText("跟进内容"), "约定回访");
-      fireEvent.change(dialog.getByLabelText("下次跟进日期"), { target: { value: "2027-01-05" } });
+      const date = dialog.getByLabelText("下次跟进日期");
+      await ui.clear(date);
+      await ui.type(date, "2027-01-05{Enter}");
       await ui.click(dialog.getByRole("button", { name: "保存跟进" }));
       await waitFor(() => expect(leadsApi.followup).toHaveBeenCalledWith(6,
         expect.objectContaining({ note: "约定回访", next_followup_date: "2027-01-05" }), expect.any(String)));
@@ -130,7 +132,7 @@ describe("CustomersPage：扩展字段（BAS-04）", () => {
       await waitFor(() => expect(save).toBeEnabled());
       const select = dialog.getByLabelText("跟进人").closest(".ant-select")!;
       await ui.click(select.querySelector(".ant-select-clear")!);
-      fireEvent.change(dialog.getByLabelText("下次跟进日期"), { target: { value: "" } });
+      await ui.click(dialog.getByLabelText("下次跟进日期").closest(".ant-picker")!.querySelector(".ant-picker-clear")!);
       await ui.click(save);
       await waitFor(() => expect(leadsApi.update).toHaveBeenCalledWith(6,
         expect.objectContaining({ followup_user_id: null, next_followup_date: null })));

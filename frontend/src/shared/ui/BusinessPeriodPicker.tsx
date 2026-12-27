@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { H5DatePickerSheet } from "@h5/shared/ui/H5DatePickerSheet";
 import { useListFilterFocus } from "./ListFilterFocus";
 import { DatePicker, Space } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
@@ -39,6 +41,19 @@ export function BusinessPeriodPicker(props: BusinessPeriodPickerProps) {
   const previous = startDay === null ? null : previousReportPeriod(today, startDay);
   const disabled = shared && !props.state.ready;
 
+  const [open, setOpen] = useState(false);
+  const value = shared ? toRange(period) : props.value;
+
+  function apply(range: Range | null) {
+    setOpen(false);
+    if (!shared) return props.onChange(range);
+    const selected = toPeriod(range);
+    if (selected) {
+      props.onSelect?.();
+      props.state.setPeriod(selected);
+    }
+  }
+
   function choose(preset: "current" | "previous" | "all") {
     if (!shared) {
       props.onChange(toRange(preset === "current" ? current : preset === "previous" ? previous : null));
@@ -55,18 +70,13 @@ export function BusinessPeriodPicker(props: BusinessPeriodPickerProps) {
       aria-label={props.label ?? "当期日期区间"} className={props.className}
       placeholder={props.placeholder ?? ["开始日期", "结束日期"]} format="YYYY-MM-DD"
       separator={mobile ? "至" : undefined}
-      size="small" placement="bottomLeft" classNames={{ popup: { root: mobile ? "compact-date-range-picker h5-date-picker-popup" : "compact-date-range-picker" } }}
-      value={shared ? toRange(period) : props.value} allowClear={!shared} allowEmpty={shared ? [true, true] : undefined} disabled={disabled}
-      onChange={next => {
-        const range: Range | null = next?.[0] && next[1] ? [next[0], next[1]] : null;
-        if (!shared) return props.onChange(range);
-        const selected = toPeriod(range);
-        if (selected) {
-          props.onSelect?.();
-          props.state.setPeriod(selected);
-        }
-      }}
+      size="small" placement="bottomLeft" classNames={{ popup: { root: "compact-date-range-picker" } }}
+      value={value} allowClear={!shared} allowEmpty={shared ? [true, true] : undefined} disabled={disabled}
+      inputReadOnly={mobile} open={mobile ? false : undefined}
+      onOpenChange={next => { if (mobile && next) setOpen(true); }}
+      onChange={next => apply(next?.[0] && next[1] ? [next[0], next[1]] : null)}
     />}
+    {mobile && open && !disabled && <H5DatePickerSheet range value={value} onClose={() => setOpen(false)} onPick={apply} />}
     {props.part !== "range" && <Space className="ui-toolbar-presets" size="small">
       <button type="button" className="ui-period-shortcut" disabled={!current} aria-pressed={!!current && samePeriod(period, current)} onClick={() => choose("current")}>本期</button>
       <button type="button" className="ui-period-shortcut" disabled={!previous} aria-pressed={!!previous && samePeriod(period, previous)} onClick={() => choose("previous")}>上期</button>

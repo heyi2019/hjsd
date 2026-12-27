@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within, fireEvent } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -137,7 +137,7 @@ describe("TeamsPanel：团队管理", () => {
     await ui.click(await screen.findByRole("button", { name: "编辑" }));
     const modal = within(await screen.findByRole("dialog"));
     await ui.type(modal.getByPlaceholderText("负责人姓名"), "张经理");
-    fireEvent.change(modal.getByLabelText(/有效期至/), { target: { value: "2030-12-31" } });
+    await ui.type(modal.getByLabelText(/有效期至/), "2030-12-31{Enter}");
     await ui.click(screen.getByRole("button", { name: /确\s*定|^OK$/ }));
     await waitFor(() => expect(vi.mocked(client.api).patch).toHaveBeenCalledWith("/teams/1",
       expect.objectContaining({ contact_name: "张经理", expires_on: "2030-12-31", expected_revision: "r1" })));

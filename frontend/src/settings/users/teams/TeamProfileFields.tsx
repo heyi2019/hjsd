@@ -1,3 +1,4 @@
+import { StringDateField } from "@/shared/ui/DateField";
 import { Form, Input, InputNumber } from "antd";
 import { Select } from "@/shared/ui";
 
@@ -18,7 +19,7 @@ export function TeamProfileFields() {
       <InputNumber min={1} max={1000000} precision={0} placeholder="不限" className="ui-control-width-100" />
     </Form.Item>
     <Form.Item name="expires_on" label="有效期至" extra="留空永久有效，仅登记期限">
-      <Input type="date" />
+      <StringDateField />
     </Form.Item>
   </>;
 }

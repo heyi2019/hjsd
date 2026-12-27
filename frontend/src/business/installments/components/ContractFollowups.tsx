@@ -1,3 +1,4 @@
+import { StringDateField } from "@/shared/ui/DateField";
 import { useMemo, useState } from "react";
 import { Collapse, Form, Input, Space, Typography } from "antd";
 import { isAxiosError } from "axios";
@@ -106,7 +107,7 @@ function FollowupHistory({ contract, scope, expanded }: { contract: Installment;
         <Select disabled={Boolean(source) || action.pending} options={["已联系", "未接通", "承诺还款", "拒绝还款"].map(value => ({ value, label: value }))} />
       </CfgItem>
       {can("notification.read") && <Form.Item label="下次跟进时间" name="next_at" extra="到时在工作台提醒你，留空取消我上次的安排，不影响其他员工">
-        <Input type="datetime-local" />
+        <StringDateField withTime />
       </Form.Item>}
       {promise && <>
         <Form.Item label={source ? "新承诺日期" : "承诺还款日期"} name="promised_on" getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}

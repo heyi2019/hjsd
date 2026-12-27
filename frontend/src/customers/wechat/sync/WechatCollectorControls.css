@@ -32,7 +32,7 @@
 .wc-workspace:not([hidden]) { display: grid; gap: 16px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .wc-layout { display: grid; grid-template-columns: minmax(0, 1fr) 292px; gap: 16px; }
 .wc-account label { max-width: 100%; }
-.wc-account select, .wc-settings input:not([type=checkbox]) {
+.wc-account select, .wc-settings input[type=number] {
   box-sizing: border-box;
   height: 36px;
   max-width: 100%;
@@ -46,16 +46,17 @@
 }
 .wc-account select { max-width: min(230px, 100%); }
 .wc-limit, .wc-fold, .wc-tools button { margin-left: auto; }
-.wc-settings input:not([type=checkbox]) { display: block; margin-top: 6px; width: 100%; }
-.wc-account select:disabled, .wc-settings input:not([type=checkbox]):disabled {
+.wc-settings input[type=number] { display: block; margin-top: 6px; width: 100%; }
+.wc-settings .ant-picker { margin-top: 6px; }
+.wc-account select:disabled, .wc-settings input[type=number]:disabled {
   background: var(--wc-fill);
   color: var(--color-text-secondary);
   cursor: not-allowed;
 }
-.wc-account select:enabled:hover, .wc-settings input:not([type=checkbox]):enabled:hover {
+.wc-account select:enabled:hover, .wc-settings input[type=number]:enabled:hover {
   border-color: var(--color-primary);
 }
-.wc-collector :is(.wc-fold, .wc-tabs > button, .wc-tools > button, select, input[type=date], input[type=number]):focus-visible {
+.wc-collector :is(.wc-fold, .wc-tabs > button, .wc-tools > button, select, input[type=number]):focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }

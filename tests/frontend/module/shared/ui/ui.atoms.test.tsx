@@ -25,7 +25,7 @@ import { SearchInput } from "@/shared/ui/SearchInput";
 import { ListFilterBar } from "@/shared/ui/toolbar/ListFilterBar";
 import { H5Actions, H5ActionMenu } from "@h5/shared/ui/H5Actions";
 import { Select } from "@/shared/ui/Select";
-import { dateValueFromEvent, dateValueProps } from "@/shared/ui/DateField";
+import { StringDateField, dateValueFromEvent, dateValueProps } from "@/shared/ui/DateField";
 import { ConfirmButton } from "@/shared/ui/ConfirmButton";
 
 let ui: ReturnType<typeof userEvent.setup>;
@@ -377,6 +377,22 @@ describe("Select：L270 关闭虚拟列表", () => {
 });
 
 describe("DateField value mapping", () => {
+  it("H5 日期时间选择到分钟自动回填本地时间", async ({ onTestFinished }) => {
+    const media = window.matchMedia("");
+    const spy = vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...media, media: query, matches: query.includes("max-width: 640px") }));
+    onTestFinished(() => spy.mockRestore());
+    const user = userEvent.setup();
+    const change = vi.fn();
+    renderLight(<StringDateField withTime value="2027-02-01T08:20" onChange={change} />);
+    await user.click(screen.getByDisplayValue("2027-02-01 08:20"));
+    await user.click(await screen.findByLabelText("2027-02-03"));
+    await user.click(screen.getByText("09"));
+    expect(change).not.toHaveBeenCalled();
+    await user.click(screen.getByText("35"));
+    expect(change).toHaveBeenCalledExactlyOnceWith("2027-02-03T09:35");
+    expect(screen.queryByText("选择分钟")).toBeNull();
+  });
+
   it("日期在接口和控件间往返且支持清空", () => {
     const { value } = dateValueProps("2026-11-02");
     expect(value?.format("YYYY-MM-DD")).toBe("2026-11-02");

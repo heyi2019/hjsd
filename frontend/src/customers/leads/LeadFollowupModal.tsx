@@ -1,3 +1,4 @@
+import { StringDateField } from "@/shared/ui/DateField";
 import { LeadActionSummary } from "./LeadActionSummary";
 import { useId } from "react";
 import { Form, Input } from "antd";
@@ -42,7 +43,7 @@ export function LeadFollowupModal({ lead, scheduleOnly = false, onClose, onSaved
       {!scheduleOnly && <Form.Item label="跟进内容" name="note" className="business-registration-section__field--full"
         rules={[{ required: true, whitespace: true, message: "请输入跟进内容" }]}><Input.TextArea autoFocus rows={mobile ? 3 : 5} maxLength={2000} /></Form.Item>}
       <Form.Item rules={scheduleOnly ? [{ required: true, message: "请选择下次跟进日期" }] : undefined} label="下次跟进日期" name="next_followup_date">
-        <Input type="date" />
+        <StringDateField />
       </Form.Item>
     </BusinessRegistrationSection>
   </BusinessRegistrationModal>;

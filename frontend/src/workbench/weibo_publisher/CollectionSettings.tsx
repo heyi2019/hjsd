@@ -1,3 +1,4 @@
+import { StringDateField } from "@/shared/ui/DateField";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { Input } from "antd";
 import { useEffect, useState } from "react";
@@ -92,7 +93,10 @@ export function CollectionSettings({settings,onSave,close}:Props) {
       {input("minCost","最低折后提货价（元）")}{input("maxCost","最高折后提货价（元）")}
       {select("system","系统",[["","全部"],["iq","苹果 QQ"],["aq","安卓 QQ"],["iv","苹果微信"],["av","安卓微信"]])}
       {select("within","上架时间（北京）",[["all","不限"],["24","近 24 小时"],["72","近 3 天"],["168","近 7 天"],["custom","自定义"]])}
-      {form.within==="custom" && <>{input("from","开始","datetime-local")}{input("until","结束","datetime-local")}</>}
+      {form.within==="custom" && <>
+        <label>开始<StringDateField withTime disabled={action.pending} value={form.from} onChange={value => setForm({ ...form, from: value })} /></label>
+        <label>结束<StringDateField withTime disabled={action.pending} value={form.until} onChange={value => setForm({ ...form, until: value })} /></label>
+      </>}
       {input("pages","页数（1 至 10）","number")}
       {select("mode","微博定价",[["percent","比例加价"],["fixed","固定加价"],["tiers","分段加价"]])}
       {form.mode==="tiers" ? <label>每行填写起点金额和加价百分比<Input.TextArea value={form.tiers}

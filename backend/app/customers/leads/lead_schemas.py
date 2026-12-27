@@ -14,7 +14,7 @@ class LeadCustomerInput(RequestModel):
 
 
 class LeadCreate(RequestModel):
-    customer_id: int | None = Field(default=None, gt=0)
+    customer_id: DatabaseId | None = None
     followup_user_id: DatabaseId | None = None
     next_followup_date: date | None = None
     customer_input: LeadCustomerInput | None = None
@@ -30,16 +30,16 @@ class LeadCreate(RequestModel):
 class LeadConversionUpdate(RequestModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     order_no: str = Field(min_length=1, max_length=32)
-    expected_order_id: int = Field(gt=0)
+    expected_order_id: DatabaseId
     confirmed_order_no: str | None = Field(default=None, min_length=1, max_length=32)
-    confirmed_customer_id: int | None = Field(default=None, gt=0)
+    confirmed_customer_id: DatabaseId | None = None
     confirmed_customer_input: LeadCustomerInput | None = None
 
 
 class LeadUpdate(RequestModel):
     correction_reason: str | None = Field(default=None, max_length=500)
     expected_revision: str = Field(min_length=1)
-    customer_id: int | None = Field(default=None, gt=0)
+    customer_id: DatabaseId | None = None
     followup_user_id: DatabaseId | None = None
     next_followup_date: date | None = None
     customer_input: LeadCustomerInput | None = None
@@ -59,8 +59,8 @@ class LeadConvert(RequestModel):
     expected_revision: str = Field(min_length=1)
     order_no: str | None = Field(default=None, max_length=32)
     confirmed_order_no: str | None = Field(default=None, min_length=1, max_length=32)
-    confirmed_customer_id: int | None = Field(default=None, gt=0)
-    customer_id: int | None = Field(default=None, gt=0)
+    confirmed_customer_id: DatabaseId | None = None
+    customer_id: DatabaseId | None = None
     extra_values: dict[str, Any] | None = None
     operator_user_ids: list[DatabaseId] | None = Field(default=None, min_length=1, max_length=30)
 

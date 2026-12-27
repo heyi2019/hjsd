@@ -1500,3 +1500,62 @@ def test_customer_status_requires_current_revision(seeded_client, seeded_db, hea
     assert saved.status_code == 200, saved.text
     body["status"] = "ACTIVE"
     assert seeded_client.patch(url + "/status", headers=headers, json=body).status_code == 409
+
+
+@pytest.mark.parametrize("action", ["create", "edit"])
+def test_lead_customer_binding_requires_integer_id(seeded_client, seeded_db, headers, action):
+    """需求登记与换绑拒绝非整数或越界客户编号，保留原关联。"""
+    first = create_customer(seeded_db, display_name="可选客户", actor="pytest")
+    other = create_customer(seeded_db, display_name="原关联客户", actor="pytest")
+    seeded_db.commit()
+    url = "/api/leads"
+    payload = {"request_type": "FIND_ACCOUNT", "target": "客户关联校验"}
+    if action == "edit":
+        current = seeded_client.post(url, headers=headers, json={**payload, "customer_id": other.id}).json()
+        url += f"/{current['id']}"
+        payload = {"expected_revision": current["revision"]}
+    send = seeded_client.post if action == "create" else seeded_client.patch
+    for invalid in (True, str(first.id), float(first.id), 2147483648):
+        rejected = send(url, headers=headers, json={**payload, "customer_id": invalid})
+        assert rejected.status_code == 422, rejected.text
+    assert seeded_db.scalars(select(CustomerLead.customer_id)).all() == ([] if action == "create" else [other.id])
+    saved = send(url, headers=headers, json={**payload, "customer_id": first.id})
+    assert saved.json()["customer_id"] == first.id
+
+
+@pytest.mark.parametrize("field", ["customer_id", "confirmed_customer_id"])
+def test_lead_conversion_requires_integer_customer_ids(seeded_client, seeded_db, headers, field):
+    """转单补录与跨客户确认须使用有效整数编号，拒绝时保留待关联需求。"""
+    customer = create_customer(seeded_db, display_name="待补录客户", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest")
+    lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="转单核对", actor="pytest")
+    lead.customer_id = None
+    seeded_db.commit()
+    url = f"/api/leads/{lead.id}/convert"
+    body = {"customer_id": customer.id, "confirmed_customer_id": customer.id,
+            "order_no": order.order_no, "confirmed_order_no": order.order_no}
+    for invalid in (True, str(customer.id), float(customer.id), 2147483648):
+        rejected = write_lead(seeded_client, headers, url, {**body, field: invalid})
+        assert rejected.status_code == 422, rejected.text
+    seeded_db.refresh(lead)
+    assert lead.customer_id is None and lead.converted_order_id is None and lead.status == "OPEN"
+    saved = write_lead(seeded_client, headers, url, body)
+    assert saved.status_code == 200 and saved.json()["converted_order_id"] == order.id
+
+
+@pytest.mark.parametrize("field", ["expected_order_id", "confirmed_customer_id"])
+def test_lead_order_change_requires_integer_review_ids(seeded_client, seeded_db, headers, field):
+    """更换已转单需求的订单时，错误的原订单或客户编号不能通过核对。"""
+    lead, original = _converted_lead(seeded_db)
+    target = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 18), actor="pytest")
+    seeded_db.commit()
+    url = f"/api/leads/{lead.id}"
+    review = {"order_no": target.order_no, "expected_order_id": original.id,
+              "confirmed_order_no": target.order_no, "confirmed_customer_id": lead.customer_id}
+    for invalid in (True, str(review[field]), float(review[field]), 2147483648):
+        rejected = write_lead(seeded_client, headers, url, {"conversion": {**review, field: invalid}})
+        assert rejected.status_code == 422, rejected.text
+    seeded_db.refresh(lead)
+    assert lead.converted_order_id == original.id
+    saved = write_lead(seeded_client, headers, url, {"conversion": review})
+    assert saved.status_code == 200 and saved.json()["converted_order_id"] == target.id

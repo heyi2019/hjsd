@@ -16,7 +16,6 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 import { resolveMockOnce } from "@fixtures/shared/api/mock-api";
 import { customerDetail, customerSummary, pageResponse } from "@fixtures/shared/api/api-responses";
-import { currentReportPeriod } from "@/shared/lib/reportPeriod";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/counterparties.api");
@@ -167,6 +166,14 @@ describe("CustomersPage：客户档案", () => {
     vi.mocked(customerRows).mockImplementation(async params => params?.created_from ? [] : customers);
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<CustomersPage />, { user: "admin" });
+    expect(await screen.findByRole("button", { name: /张三/ })).toBeVisible();
+    expect(vi.mocked(customersApi.page).mock.lastCall?.[0]).not.toHaveProperty("created_from");
+    await user.click(screen.getByRole("tab", { name: "合作方" }));
+    expect(await screen.findByText("暂无合作方")).toBeVisible();
+    expect(vi.mocked(counterpartiesApi.page).mock.lastCall?.[0]).not.toHaveProperty("created_from");
+    await user.click(screen.getByRole("tab", { name: "客户档案" }));
+    await user.click(screen.getByRole("button", { name: /筛选/ }));
+    await user.click(await screen.findByRole("button", { name: "本期" }));
     expect(await screen.findByText("没有符合条件的客户档案，请调整筛选条件")).toBeVisible();
     expect(screen.queryByText("暂无客户档案")).toBeNull();
     await user.click(screen.getByRole("tab", { name: "合作方" }));
@@ -196,7 +203,8 @@ describe("CustomersPage：客户档案", () => {
     await userEvent.click(await screen.findByRole("tab", { name: /合作方/ }));
     expect(await screen.findByText("同行甲")).toBeVisible();
     expect(within(screen.getByRole("tabpanel", { name: /合作方/ })).getByText("总数", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("35");
-    expect(periodStat(/合作方/)).toHaveTextContent("23");
+    await userEvent.click(screen.getByRole("button", { name: "本期" }));
+    await waitFor(() => expect(periodStat(/合作方/)).toHaveTextContent("23"));
     expect(todayStat(/合作方/)).toHaveTextContent("2");
   });
   it("桌面客户列表在状态下显示服务端累计利润", async () => {
@@ -370,6 +378,7 @@ describe("CustomersPage：客户档案", () => {
     ));
     renderLight(<CustomersPage />, { user: "admin" });
     await screen.findByText("CUS-0001");
+    await user.click(screen.getByRole("button", { name: "本期" }));
     await waitFor(() => expect(periodStat()).toHaveTextContent("11"));
     let finish!: (value: ReturnType<typeof pageResponse>) => void;
     const pending = new Promise<ReturnType<typeof pageResponse>>((resolve) => { finish = resolve; });
@@ -399,7 +408,7 @@ describe("CustomersPage：客户档案", () => {
     await screen.findByText("CUS-0001");
     const stat = within(screen.getByRole("tabpanel", { name: "客户档案" })).getByText("总数", { selector: ".ui-stat__label" }).closest(".ui-stat") as HTMLElement;
     expect(stat).toHaveTextContent("27");
-    expect(periodStat()).toHaveTextContent("2");
+    expect(periodStat()).toHaveTextContent("-");
     await user.click(screen.getByRole("button", { name: "上期" }));
     await waitFor(() => expect(customersApi.page).toHaveBeenCalledTimes(2));
     expect(periodStat()).toHaveTextContent("-");
@@ -537,8 +546,6 @@ describe("CustomersPage：客户档案", () => {
     await user.click((await screen.findAllByText("小雅", { selector: ".ant-select-item-option-content" }))[0]);
     await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith({
       created_by: ["alice"],
-      created_from: currentReportPeriod().from,
-      created_to: currentReportPeriod().to,
       limit: 10,
       offset: 0,
     }));
@@ -551,8 +558,6 @@ describe("CustomersPage：客户档案", () => {
     await user.click(creatorOptions[creatorOptions.length - 1]);
     await waitFor(() => expect(counterpartiesApi.page).toHaveBeenLastCalledWith({
       created_by: ["alice"],
-      created_from: currentReportPeriod().from,
-      created_to: currentReportPeriod().to,
       limit: 10,
       offset: 0,
     }));
@@ -675,7 +680,8 @@ describe("CustomersPage：客户档案", () => {
     expect(within(stats as HTMLElement).getByText("总数")).toBeInTheDocument();
     expect(within(stats as HTMLElement).getByText("本期新增")).toBeInTheDocument();
     expect(within(stats as HTMLElement).getByText("今日新增")).toBeInTheDocument();
-    expect(periodStat()).toHaveTextContent("2");
+    await userEvent.click(screen.getByRole("button", { name: "本期" }));
+    await waitFor(() => expect(periodStat()).toHaveTextContent("2"));
     expect(todayStat()).toHaveTextContent("1");
     await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByRole("button", { name: "全部" }));
     await waitFor(() => expect(periodStat()).toHaveTextContent("-"));
@@ -959,7 +965,7 @@ describe("CustomersPage：权限门控与写操作", () => {
     await screen.findByText("CUS-0001");
     await ui.type(screen.getByRole("searchbox", { name: "搜索客户" }), "张三");
     await ui.click(screen.getByRole("button", { name: "搜索客户" }));
-    await waitFor(() => expect(vi.mocked(customersApi.page)).toHaveBeenCalledWith({ keyword: "张三", created_from: currentReportPeriod().from, created_to: currentReportPeriod().to, limit: 10, offset: 0 }));
+    await waitFor(() => expect(vi.mocked(customersApi.page)).toHaveBeenCalledWith({ keyword: "张三", limit: 10, offset: 0 }));
   });
 
 });

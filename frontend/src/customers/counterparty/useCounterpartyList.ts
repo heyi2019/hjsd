@@ -1,8 +1,3 @@
-import dayjs from "dayjs";
-import { loadOptionSets } from "@/shared/lib/optionSetsStore";
-import { parseBusinessPeriodOptions } from "@/shared/lib/businessPeriodConfig";
-import { currentReportPeriod } from "@/shared/lib/reportPeriod";
-import { BUSINESS_PERIOD_CODE } from "@/shared/state/businessPeriod";
 import { readListDefaults, useListDefaults } from "@/shared/lib/listColumns";
 import { useCustomerListRefresh } from "../shared/useCustomerListRefresh";
 import { useCallback, useState } from "react";
@@ -13,14 +8,12 @@ import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { assertPageResponse } from "../../shared/lib/pageResponse";
 
-/** 仅直达无筛选的合作方首页时使用，沿用登录期词典和列表默认值。 */
+/** 仅直达无筛选的合作方首页时使用，沿用列表默认值。 */
 export async function prefetchCounterparties(current: () => boolean) {
   if (!current()) return;
-  const [sets, defaults] = await Promise.all([loadOptionSets(), readListDefaults("COUNTERPARTY")]);
+  const defaults = await readListDefaults("COUNTERPARTY");
   if (!current()) return;
-  const period = currentReportPeriod(dayjs(), parseBusinessPeriodOptions(sets[BUSINESS_PERIOD_CODE]));
   await counterpartiesApi.page({
-    created_from: period.from, created_to: period.to,
     ...(defaults.sortDesc ? {} : { sort_desc: false }),
     limit: defaults.pageSize, offset: 0,
   });

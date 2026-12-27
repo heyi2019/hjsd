@@ -1,14 +1,12 @@
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { BellOutlined, CheckCircleFilled, ReloadOutlined } from "@ant-design/icons";
-import { Alert, Segmented } from "antd";
+import { Alert } from "antd";
 import { useState } from "react";
-import { releaseLines, type PublishedVersionRecord } from "../../settings/version_history/versionHistory";
-import type { ReleasePlatform } from "../../shared/api/versionHistory.api";
+import type { PublishedVersionRecord } from "../../settings/version_history/versionHistory";
 import type { ReleasePrompt } from "./useVersionUpdate";
 
 interface DialogProps {
-  platform: ReleasePlatform;
   release: ReleasePrompt;
   history: PublishedVersionRecord[];
   pending: boolean;
@@ -16,14 +14,11 @@ interface DialogProps {
   onConfirm: () => void;
 }
 
-export function VersionUpdateDialog({ release, history, pending, error, onConfirm, platform }: DialogProps) {
+export function VersionUpdateDialog({ release, history, pending, error, onConfirm }: DialogProps) {
   const [expanded, setExpanded] = useState(false);
-  const [selected, setSelected] = useState(platform);
   const { version, installed, h5Version, date, time, highlights } = release;
-  const h5 = selected === "h5" && !!h5Version;
-  const previous = history.filter(row => row.version !== version && (!h5 || row.h5Version));
+  const previous = history.filter(row => row.version !== version);
   const showHistory = installed && previous.length > 0;
-  const updates = h5Version ? releaseLines(highlights, h5) : highlights;
   const confirmLabel = installed ? "我知道了" : "立即刷新";
   return <FeatureModal presentation="notice" open centered width={512} closable={false} maskClosable={false} keyboard={false}
     zIndex={2100} wrapClassName="release-prompt"
@@ -43,18 +38,17 @@ export function VersionUpdateDialog({ release, history, pending, error, onConfir
     </span>}>
     <div className="release-prompt__content">
       <div className="release-prompt__meta">
-        {installed && h5Version ? <Segmented aria-label="切换更新说明" value={selected}
-          options={[{ value: "pc", label: version }, { value: "h5", label: "H5 " + h5Version }]}
-          onChange={setSelected} /> : <strong>{version}</strong>}
+        <strong>{version}</strong>
+        {installed && h5Version && <strong>H5 {h5Version}</strong>}
         <time>{date} {time.slice(0, 5)}</time>
       </div>
       {installed ? <>
-        <h3 aria-live="polite">{h5 ? "H5 本次更新" : "本次更新"}</h3>
-        <ul>{updates.map((line, i) => <li key={i}>{line}</li>)}</ul>
+        <h3>本次更新</h3>
+        <ul>{highlights.map((line, i) => <li key={i}>{line}</li>)}</ul>
         {expanded && showHistory && <section aria-label="历史版本">
           {previous.map(row => <H5Disclosure key={row.version}
-            summary={<>{h5 ? "H5 " + row.h5Version + " · " : ""}{row.version}　{row.date}</>}>
-            <ul>{releaseLines(row.highlights, h5).map((line, i) => <li key={i}>{line}</li>)}</ul>
+            summary={<>{row.h5Version ? "H5 " + row.h5Version + " · " : ""}{row.version}　{row.date}</>}>
+            <ul>{row.highlights.map((line, i) => <li key={i}>{line}</li>)}</ul>
           </H5Disclosure>)}
         </section>}
       </> : <p>新版本已发布。刷新后将加载最新页面，并显示本次更新说明。</p>}

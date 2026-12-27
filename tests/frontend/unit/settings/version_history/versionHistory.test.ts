@@ -6,6 +6,25 @@ import { versionHistoryPlugin } from "@/../scripts/versionHistoryPlugin";
 import { confirmPublishedCandidate, parseCurrentVersionCandidate, parsePublishedVersionHistory } from "@/settings/version_history/versionHistory";
 
 describe("已发布版本记录", () => {
+  it("版本更新按端展示独立内容并在两端保留共用说明", () => {
+    const record = parseCurrentVersionCandidate(`## 版本发布记录
+### V1.7.18
+**版本号：** V1.7.18
+**H5 版本：** V1.5.14
+**发布日期：** 待发布
+**发布时间：** 待发布
+**发布状态：** 待发布
+#### 本次更新内容
+**两端共用**
+- 统一凭证
+**PC**
+- 优化 H5 预览
+**H5 更新内容**
+- 【H5】与 PC 同步
+`, "1.7.18");
+    expect(record?.highlights).toEqual(["【双端共用】统一凭证", "【PC】优化 H5 预览", "【H5】与 PC 同步"]);
+  });
+
   it("只提取已确认发布的版本和业务更新，保留 H5 独立版本", () => {
     const text = `# 版本管理
 

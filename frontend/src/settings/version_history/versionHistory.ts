@@ -23,9 +23,15 @@ function versionSections(document: string) {
     const rawH5Version = field("H5 版本");
     const h5Version = rawH5Version && /^V\d+\.\d+\.\d+$/.test(rawH5Version) ? rawH5Version : null;
     const details = section.split(/^#### 本次更新内容[ \t]*$/m)[1]?.split(/^#{2,4}\s+|^<!-- release-commits:start -->/m)[0] ?? "";
+    let scope = "";
     const highlights = details.split("\n").flatMap((line) => {
+      const title = line.trim().match(/^\*\*(PC|H5|两端共用|双端共用)(?: 更新内容)?\*\*$/);
+      if (title) scope = title[1] === "两端共用" ? "双端共用" : title[1];
+      else if (line.startsWith("**")) scope = "";
       const item = line.match(/^-\s+(.+?)\s*$/);
-      return item ? [item[1]] : [];
+      if (!item) return [];
+      const content = item[1];
+      return [scope && !/^【(?:PC|H5|双端共用)】/.test(content) ? `【${scope}】${content}` : content];
     });
     return { version, h5Version, highlights, field };
   });
@@ -64,12 +70,4 @@ export function confirmPublishedCandidate(candidate: CurrentVersionCandidate, re
   if (!Number.isFinite(timestamp)) return null;
   const beijing = new Date(timestamp + 8 * 60 * 60 * 1000).toISOString();
   return { ...candidate, date: beijing.slice(0, 10), time: beijing.slice(11, 19) };
-}
-
-/** 独立手机端条目沿用发布说明的 H5、手机端前缀。双端条目在两边均展示。 */
-export function releaseLines(lines: string[], h5: boolean) {
-  const mobileOnly = /^(?:【H5】|H5(?![a-z0-9])|手机端|移动端)/i;
-  const relevant = lines.filter(line => h5 ? /H5|手机端|移动端|双端/i.test(line)
-    : !mobileOnly.test(line) || /PC|电脑端|双端/i.test(line));
-  return relevant.length ? relevant : [h5 ? "本次未单独列出手机端变更，可切换到 ERP 版本查看。" : "本次未单独列出电脑端变更。"];
 }

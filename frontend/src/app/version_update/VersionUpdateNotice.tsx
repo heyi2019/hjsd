@@ -22,7 +22,7 @@ export function VersionUpdateNotice({ currentVersion, platform, onRefresh }: Not
   </div>;
 
   return <VersionUpdateDialog
-    key={prompt.version} release={prompt} platform={platform} history={versionHistory.publishedVersions}
+    key={prompt.version} release={prompt} history={versionHistory.publishedVersions}
     pending={prompt.installed && pending} error={prompt.installed ? error : undefined}
     onConfirm={prompt.installed ? acknowledge : onRefresh}
   />;

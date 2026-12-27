@@ -42,17 +42,23 @@ describe("系统版本更新提示", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("电脑端直接显示电脑和手机的全部更新说明", async () => {
+    vi.mocked(getReleaseReceipt).mockResolvedValue({ version: "1.4.2", published_at: "2026-12-10T18:00:00+08:00" });
+    render(<VersionUpdateNotice platform="pc" currentVersion="1.4.2" onRefresh={refresh} />);
+    expect(await screen.findByText("优化订单显示。")).toBeVisible();
+    expect(screen.getByText("手机端支持点按查看资金构成。")).toBeVisible();
+    expect(screen.queryByLabelText("切换更新说明")).toBeNull();
+  });
+
   it("每人确认本端更新，不能通过遮罩、退出键或查看历史跳过，失败可重试", async () => {
     vi.mocked(getReleaseReceipt).mockResolvedValue({ version: "1.4.2", published_at: "2026-12-10T18:00:00+08:00" });
     vi.mocked(acknowledgeRelease).mockRejectedValueOnce(new Error("确认失败"));
     render(<VersionUpdateNotice platform="h5" currentVersion="1.4.2" onRefresh={refresh} />);
     await screen.findByText("手机端支持点按查看资金构成。");
-    expect(screen.queryByText("优化订单显示。")).toBeNull();
-    fireEvent.click(screen.getByText("V1.4.2"));
     expect(screen.getByText("优化订单显示。")).toBeVisible();
-    expect(screen.queryByText("手机端支持点按查看资金构成。")).toBeNull();
-    fireEvent.click(screen.getByText("H5 V1.1.2"));
-    expect(screen.getByText("手机端支持点按查看资金构成。")).toBeVisible();
+    expect(screen.getByText("V1.4.2")).toBeVisible();
+    expect(screen.getByText("H5 V1.1.2")).toBeVisible();
+    expect(screen.queryByLabelText("切换更新说明")).toBeNull();
     expect(hasAcknowledgedRelease).toHaveBeenCalledWith("1.4.2", "h5", expect.any(AbortSignal));
     fireEvent.click(screen.getByText("查看完整更新记录"));
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape", keyCode: 27 });

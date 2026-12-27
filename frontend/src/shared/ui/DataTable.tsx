@@ -31,6 +31,15 @@ type TablePaging =
   | { controlledPaging: true; page: number; pageSize: number; total: number; onPageChange: PageChange }
   | { controlledPaging?: false; page?: number; pageSize?: number; total?: number; onPageChange?: PageChange };
 
+// 仅标记有明确语义的列，列顺序和后台显隐配置不参与判定。
+function desktopCellClass<T>(column: ColumnsType<T>[number]) {
+  if (column.key === "actions") return "ui-table-actions";
+  const field = column.key ?? ("dataIndex" in column ? column.dataIndex : undefined);
+  if (typeof field !== "string") return;
+  if (/^(?:date|time|.+_(?:at|date|on|time))$/.test(field)) return "ui-cell-date";
+  if (/^(?:order|stock|flow|inst|customer|lead|counterparty|contract|deposit|transfer|source_order|related_order)_no$/.test(field)) return "ui-cell-number";
+}
+
 function desktopDetailColumns<T>(columns: ColumnsType<T>): ColumnsType<T> {
   return columns.map(column => {
     if ("children" in column) return { ...column, children: desktopDetailColumns(column.children) };
@@ -152,9 +161,9 @@ function DataTableView<T>(props: {
     }
     const source = desktopDetail ? desktopDetailColumns(props.columns) : props.columns;
     return source.map(column => {
-      if (mobile ? !isActionColumn(column) : column.key !== "actions") return column;
-      const actionClass = mobile ? "h5-table-actions" : "ui-table-actions";
-      return { ...column, className: [column.className, actionClass].filter(Boolean).join(" ") };
+      const cellClass = mobile ? isActionColumn(column) && "h5-table-actions" : desktopCellClass(column);
+      if (!cellClass) return column;
+      return { ...column, className: [column.className, cellClass].filter(Boolean).join(" ") };
     });
   }, [props.columns, props.h5Details, props.h5DefaultOpen, recordLayout, rightExpand, desktopDetail, mobile]);
 

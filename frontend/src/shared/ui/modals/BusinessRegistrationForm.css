@@ -59,17 +59,15 @@
   margin-bottom: 0;
 }
 
-/* 字段字号三级递进：一级分区(15) > 二级分组(13) > 三级字段行(12)。
-   通过容器级 CSS 变量 --field-font-size 向下继承，label / 输入文字 / 占位符统一取该变量，
-   同层级内三者字号一致，跨层级按容器逐级递减。 */
+/* PC 标签、输入和占位符同为 14px。H5 保留各容器原有字号。 */
 .business-registration-modal:not(.compact-form-modal) .business-registration-form .business-registration-section__fields {
   --field-font-size: var(--fs-subheadline);
 }
 .business-registration-modal:not(.compact-form-modal) .business-registration-form .business-registration-group__fields {
-  --field-font-size: var(--fs-footnote);
+  --field-font-size: var(--desktop-field-size, var(--fs-footnote));
 }
 .business-registration-modal:not(.compact-form-modal) .business-registration-form .business-registration-field {
-  --field-font-size: var(--fs-caption-1);
+  --field-font-size: var(--desktop-field-size, var(--fs-caption-1));
 }
 
 .business-registration-modal:not(.compact-form-modal) .business-registration-form .ant-form-item-label > label {
@@ -83,13 +81,13 @@
 .business-registration-modal:not(.compact-form-modal) .business-registration-form :is(.ant-input:not(.ant-input-affix-wrapper > .ant-input), .ant-input-affix-wrapper, .ant-input-number, .ant-select, .ant-select-selector, .ant-picker, textarea.ant-input) {
   min-height: var(--ui-control-height-lg);
   border-radius: var(--radius-sm);
-  font-size: var(--field-font-size, var(--fs-caption-1));
+  font-size: var(--field-font-size, var(--desktop-field-size, var(--fs-caption-1)));
 }
 
 .business-registration-modal:not(.compact-form-modal) .business-registration-form :is(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-select, .ant-picker, textarea.ant-input)::placeholder,
 .business-registration-modal:not(.compact-form-modal) .business-registration-form .ant-select-selection-placeholder {
   color: var(--color-text-secondary);
-  font-size: var(--field-font-size, var(--fs-caption-1));
+  font-size: var(--field-font-size, var(--desktop-field-size, var(--fs-caption-1)));
   opacity: 1;
 }
 
@@ -119,7 +117,7 @@
 .business-registration-modal:not(.compact-form-modal) .business-registration-form .ant-form-item-explain {
   margin-top: var(--space-1);
   color: var(--color-text-tertiary);
-  font-size: var(--fs-14);
+  font-size: var(--desktop-caption-size, var(--fs-14));
   line-height: 1.45;
 }
 
@@ -375,7 +373,7 @@
   /* 常规宽度与一级/二级字段的 108px 标签列对齐；窄容器缩小标签列，保留输入空间。 */
   width: min(108px, 45%);
   color: var(--color-text-secondary);
-  font-size: var(--field-font-size, var(--fs-caption-1));
+  font-size: var(--field-font-size, var(--desktop-field-size, var(--fs-caption-1)));
   font-weight: 400;
   line-height: 1.5;
   text-align: end;

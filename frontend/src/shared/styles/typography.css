@@ -62,7 +62,7 @@ th,
     --desktop-title-size: var(--fs-title-3);
     --fs-title-2: var(--desktop-title-size);
     --desktop-heading-size: var(--fs-callout);
-    --desktop-caption-size: var(--fs-caption-2);
+    --desktop-caption-size: var(--fs-footnote);
     --fs-headline: var(--desktop-heading-size);
     --desktop-field-size: var(--fs-14);
     --fs-subheadline: var(--desktop-field-size);
@@ -85,8 +85,39 @@ th,
     --fs-title-3: var(--fs-18);
     font: 600 var(--fs-18)/1.4 var(--font-sans);
   }
-  .ant-statistic .ant-statistic-content,
-  .desktop-center .ui-stat__value {
-    --fs-title-1: var(--fs-title-2);
+  /* 弹窗挂在 body 下，桌面规则不依赖页面外壳。 */
+  :root:not([data-h5-period]) {
+    & :is(.ui-stat__value, .ant-statistic-content) {
+      --fs-title-1: var(--desktop-title-size);
+      font-size: var(--desktop-title-size);
+      font-weight: 600;
+    }
+    & .ui-stat .ui-stat__label { font-size: var(--desktop-field-size); }
+    & :is(.ant-form-item-extra, .ant-form-item-explain, .ant-typography-secondary):not(.ui-stat__label, .ui-money, .ui-stat__value) {
+      font-size: var(--desktop-caption-size) !important;
+    }
+    & :is(.ant-form-item-label > label, .ant-input, .ant-input-number-input, .ant-picker-input input,
+           .ant-select-selection-item, .ant-select-selection-placeholder, .ant-descriptions-item-label, .ant-descriptions-item-content) {
+      font-size: var(--desktop-field-size);
+    }
+    & .ant-btn:not(.ant-btn-icon-only, .ant-btn-circle) {
+      font-size: var(--desktop-field-size);
+      font-weight: 500;
+    }
+    & .ant-table-thead > tr > th.ant-table-cell { font: var(--font-table-header); }
+    & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
+      font-size: var(--desktop-field-size);
+      & .ui-money { font-size: var(--desktop-field-size); font-weight: 500; }
+      &.ui-cell-number { font-size: var(--fs-footnote); font-weight: 500; }
+      &.ui-cell-date { font-size: var(--fs-caption-1); }
+      &:is(.ui-cell-date, .ui-cell-number) :is(a, .ant-btn-link) { font-size: inherit; }
+    }
+    & :is(.ant-tag.ui-status-tag, .inventory-age, .ui-copyable-value[data-identifier]) {
+      font-size: var(--fs-footnote);
+      font-weight: 500;
+    }
+    & :is(time, .ui-desktop-detail-fields__item:is([data-field-key$="_at"], [data-field-key$="_on"], [data-field-key$="_date"]) > dd) {
+      font-size: var(--fs-caption-1);
+    }
   }
 }

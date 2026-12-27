@@ -54,7 +54,11 @@ describe("InstallmentsPanel：分期合约", () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderLight(<MemoryRouter><InstallmentsPanel initialStatus="OVERDUE" /></MemoryRouter>, { user: "admin" });
     await user.click(await screen.findByRole("button", { name: "筛选 · 1" }));
-    await setAntdDateRange(document.body, user, "2026-10-01", "2026-10-31");
+    await user.click(screen.getByPlaceholderText("开始日期"));
+    await user.selectOptions(await screen.findByLabelText("年份"), "2026");
+    await user.selectOptions(screen.getByLabelText("月份"), "9");
+    await user.click(screen.getByLabelText("2026-10-01"));
+    await user.click(screen.getByLabelText("2026-10-31"));
     expect(screen.getByRole("button", { name: "筛选 · 2" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "全部" }));
     expect(screen.getByRole("button", { name: "筛选 · 1" })).toBeVisible();

@@ -77,7 +77,6 @@
     background: var(--color-primary);
     border-radius: 10px;
   }
-  .desktop-order-detail__identifier .ui-copyable-value { font: var(--font-card-title); }
   .desktop-order-detail__proof { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .order-detail--editing {
     width: 100%;

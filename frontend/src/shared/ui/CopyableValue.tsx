@@ -23,7 +23,7 @@ export function CopyableValue({ label, value, inline = false, maskable = false, 
   };
 
   return (
-    <span className={inline ? "ui-copyable-value ui-copyable-value--inline" : "ui-copyable-value"}>
+    <span data-identifier={/编号|单号|流水号|合约号/.test(label) || undefined} className={inline ? "ui-copyable-value ui-copyable-value--inline" : "ui-copyable-value"}>
       {!buttonOnly && <span className={protectedValue && !revealed ? "ui-copyable-value__mask" : undefined}>{protectedValue && !revealed ? "••••••" : value}</span>}
       {protectedValue && (
         <button type="button" className="ui-copyable-value__button ui-copyable-value__visibility" aria-label={`${revealed ? "隐藏" : "显示"}${label}`}

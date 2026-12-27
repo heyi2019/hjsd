@@ -15,7 +15,7 @@ export function DesktopDetailFields({ fields }: { fields: DesktopDetailField[] }
   return <div className="ui-desktop-detail-fields">
     <dl className="ui-desktop-detail-fields__grid">
       {fields.map(({ key, label, value, span, className }) => (
-        <div key={key} className={`ui-desktop-detail-fields__item${className ? ` ${className}` : ""}`} data-span={span}>
+        <div key={key} className={`ui-desktop-detail-fields__item${className ? ` ${className}` : ""}`} data-span={span} data-field-key={key}>
           <dt>{label}</dt>
           <dd>{value == null || value === "" || value === "-" ? <span className="ui-desktop-detail-empty">—</span> : value}</dd>
         </div>

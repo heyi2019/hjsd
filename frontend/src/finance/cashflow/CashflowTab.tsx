@@ -271,7 +271,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
   };
   const table = (
     <DataTable<Cashflow>
-      showHeaderWhileLoading={false}
+      showHeaderWhileLoading={!mobile && !periodState.ready && !detailTitle}
       {...(mobile ? h5CashflowLayout(columns) : { columns })}
       h5DefaultOpen={row => row.source_type === "TRANSFER"
         && /^TRF-[0-9A-F]{20}$/i.test(cashflowKeyword.trim())

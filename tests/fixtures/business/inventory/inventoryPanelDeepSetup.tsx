@@ -1,3 +1,4 @@
+import { soldAccount, waitingAccount } from "@fixtures/business/inventory/inventoryAccounts";
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
@@ -20,15 +21,11 @@ import type { Account } from "@/shared/api/types/accounts";
 export let ui: ReturnType<typeof userEvent.setup>;
 
 export const inStockRow = {
-  id: 1, source_order_id: 21, source_order_no: "HS-2026-0001", game_account: "acc-1", platform: "安卓",
-  status: "WAITING", inventory_status: "IN_STOCK", inventory_type: "RECOVERY", cost_amount: "100.00", buy_date: "2026-10-01",
-  created_by: "admin", created_at: "2026-10-01T09:30:00", account_description: "初始描述",
+  ...waitingAccount, platform: "安卓", inventory_status: "IN_STOCK", account_description: "初始描述",
 } as unknown as Account;
 
 export const soldRow = {
-  id: 2, source_order_no: "HS-2026-0002", game_account: "acc-2", platform: "安卓",
-  status: "SOLD", inventory_type: "RECOVERY", cost_amount: "200.00", buy_date: "2026-10-02",
-  created_by: "admin", created_at: "2026-10-02T09:30:00",
+  ...soldAccount, source_order_no: "HS-2026-0002", platform: "安卓", inventory_type: "RECOVERY",
 } as unknown as Account;
 
 export const sellDetail = {

@@ -111,11 +111,6 @@
   font: var(--font-nav-secondary);
 }
 
-.h5-detail-divider {
-  padding-bottom: var(--space-2);
-  border-bottom: var(--h5-detail-divider);
-}
-
 :root[data-h5-period][data-dark-surface="black"] {
   & .h5-detail-flow > .h5-detail-fields.h5-detail-group {
     background:

@@ -149,7 +149,7 @@ export function useFieldCondition(condition?: RequiredWhen | null, nested?: Nest
 }
 
 /** 同一条记录的组合条件共用一次订阅。切换依赖时同步使用最新字段名和嵌套路径。 */
-export function useConditionDependencies(field?: string, second?: string, nested?: NestedFormRecord) {
+function useConditionDependencies(field?: string, second?: string, nested?: NestedFormRecord) {
   const form = Form.useFormInstance();
   const source = { field, second, recordKey: nested?.field, extraKey: nested?.extras ?? "form_extra" };
   const sourceRef = useRef(source);

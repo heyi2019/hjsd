@@ -64,7 +64,6 @@
     .inventory-sale-installment-fields--grid,
     .installment-schedule-list,
     .custom-field-section,
-    .order-cancel-meta,
     .rebate-core-fields
   ) {
     --available-columns: 1;

@@ -280,12 +280,6 @@
   margin-left: 4px;
 }
 
-.ai-finder__hint {
-  color: var(--color-text-secondary);
-  font-size: var(--fs-caption-2);
-  margin-left: 6px;
-}
-
 .ai-finder__score {
   flex-shrink: 0;
   padding: 1px 8px;

@@ -2,7 +2,6 @@
 
 /* 取消与退款共用表单标签列和风险提示样式。 */
 :root[data-h5-period] :is(.order-cancellation-modal, .inventory-void-modal).business-registration-modal {
-  & .order-cancel-meta { display: contents; }
   & .business-registration-form > .ant-typography { margin-block-end: 0; }
   @container (max-width: 300px) {
     & .business-registration-section { padding-inline: var(--space-1); }

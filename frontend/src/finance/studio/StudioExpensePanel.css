@@ -26,62 +26,17 @@
   --resizable-modal-height: min(740px, calc(100dvh - 40px));
 }
 
-/* ② 头部：图标砖 + 主标题 + 副标题。antd 默认 header 自带下边框与 20px 标题，此处全部改写。 */
+/* ② 弹窗标题区间距和分段控件高度。 */
 .studio-ledger-modal:not(.desktop-form-dialog) .ant-modal-header {
   margin-bottom: 10px;
   padding-bottom: 0;
   border-bottom: 0;
 }
-.studio-ledger-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  cursor: grab;
-}
-.studio-ledger-head:active {
-  cursor: grabbing;
-}
-.studio-ledger-head__icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-md);
-  color: #fff;
-  background: linear-gradient(135deg, var(--color-info), var(--color-primary));
-  box-shadow:
-    0 6px 16px -4px color-mix(in srgb, var(--color-primary) 60%, transparent),
-    inset 0 1px 0 rgb(255 255 255 / 0.5);
-}
-.studio-ledger-head__icon svg {
-  width: 21px;
-  height: 21px;
-}
-.studio-ledger-modal.desktop-form-dialog .studio-ledger-head__icon { display: none; }
 .studio-ledger-modal.desktop-form-dialog .ant-segmented {
   min-height: var(--ui-control-height);
   display: flex;
   align-items: center;
 }
-.studio-ledger-head__text {
-  display: grid;
-  gap: var(--space-compact);
-  min-width: 0;
-}
-/* 桌面标题继承业务弹窗规范，移动端沿用原有标题。 */
-.studio-ledger-modal:not(.desktop-business-modal) .ant-modal-title .studio-ledger-head__title {
-  font-size: var(--fs-19);
-  font-weight: 650;
-  letter-spacing: 0.1px;
-  line-height: 1.25;
-}
-.studio-ledger-head__sub {
-  font-size: var(--fs-footnote);
-  font-weight: 400;
-  color: var(--color-text-secondary);
-}
-
 /* ③ 字段行：左标签 / 右填写，行距压到 10px（视觉稿把 13px 减半后的值）。
    margin 必须写 margin-block-end + !important：antd-adapter.css 用
    `:where(.ant-form-item){ margin-block-end: 0 !important }` 全局清零行距，

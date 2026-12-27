@@ -13,7 +13,7 @@ function warm(load: Loader) {
   return load().catch(() => undefined);
 }
 
-export function prefetchPage(key: string) {
+function prefetchPage(key: string) {
   if (!Object.prototype.hasOwnProperty.call(pageLoaders, key)) return Promise.resolve();
   const page = warm(pageLoaders[key as keyof typeof pageLoaders]);
   if (key !== "business") return page;

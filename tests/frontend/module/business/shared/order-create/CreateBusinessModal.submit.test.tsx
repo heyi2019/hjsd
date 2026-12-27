@@ -524,6 +524,7 @@ it("工作台旧建单完成后刷新数据但不关闭新表单", async () => {
   const onCreated = vi.fn();
   const workbench = renderLight(<QuickAccess onCreated={onCreated} />, { user: "admin" });
   await ui.click(screen.getByRole("button", { name: "提号" }));
+  await act(async () => { await vi.dynamicImportSettled(); });
   await pickGame();
   await enterCredentials(ui, "first-account");
   await pickChannel();

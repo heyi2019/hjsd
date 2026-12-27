@@ -438,11 +438,12 @@ describe("OrdersPage：四类订单台账", () => {
     const date = mobile ? { tradeDateTo: "2020-01-01" } : { tradeDateFrom: "2030-01-01" };
     vi.mocked(ordersApi.listPage).mockResolvedValueOnce(pageResponse([]));
     renderLight(<OrdersPage initialTab="ledger" initialLedgerFilters={date} />, { user: "admin" });
+    await act(async () => { await vi.dynamicImportSettled(); });
     const clear = await screen.findByRole("button", { name: "清空订单筛选条件" });
     expect(screen.queryByText("暂无业务订单")).toBeNull();
     await ui.click(clear);
     expect(await screen.findByText("HS-2026-0001")).toBeVisible();
-    expect(vi.mocked(ordersApi.listPage).mock.calls.at(-1)?.[0]).toMatchObject({
+    expect(vi.mocked(ordersApi.listPage).mock.lastCall?.[0]).toMatchObject({
       trade_date_from: undefined, trade_date_to: undefined, offset: 0,
     });
   });

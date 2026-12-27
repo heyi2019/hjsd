@@ -64,7 +64,7 @@ it("拼图多步撤销与重做恢复排序及自动预览，分支编辑后丢�
   expect(screen.queryByText("下载长图")).toBeNull();
   click("第2张后移");
   await screen.findByAltText("拼接后的长图");
-  expect(vi.mocked(stitchScreenshots).mock.calls.at(-1)?.[0].map(file => file.name)).toEqual(["b.png", "c.png", "a.png"]);
+  expect(vi.mocked(stitchScreenshots).mock.lastCall?.[0].map(file => file.name)).toEqual(["b.png", "c.png", "a.png"]);
   click("撤销上一步");
   click("撤销上一步");
   expect(order()).toEqual(["a.png", "b.png", "c.png"]);
@@ -159,7 +159,7 @@ it("拼图替换到只剩一张时保留自动预览，补图恢复生成，清�
   expect(screen.getByRole("status")).toHaveTextContent("正在生成拼图");
   expect(screen.queryByText("下载长图")).toBeNull();
   await screen.findByAltText("拼接后的长图");
-  expect(vi.mocked(stitchScreenshots).mock.calls.at(-1)?.[0].map(file => file.name)).toEqual(["b.png", "c.png"]);
+  expect(vi.mocked(stitchScreenshots).mock.lastCall?.[0].map(file => file.name)).toEqual(["b.png", "c.png"]);
   click("清空图片");
   choose("d.png", "e.png");
   expect(screen.queryByRole("status")).toBeNull();

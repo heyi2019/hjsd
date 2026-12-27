@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <linearGradient id="light" x2="0" y2="1">
+      <stop stop-color="#fff8d5"/>
+      <stop offset="1" stop-color="#ffdf85"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#ffb82a" stop-opacity=".36"/>
+      <stop offset="1" stop-color="#ffd056" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="24" cy="35" rx="23" ry="8" fill="url(#glow)"/>
+  <g stroke="#ffab08" stroke-width="2.8" stroke-linecap="round">
+    <path d="M11 29a13 13 0 0 1 26 0" fill="url(#light)"/>
+    <path d="M2.5 33h43M24 5v6M8 12l4 4m24 0 4-4M2 24l5 1m34 0 5-1"/>
+  </g>
+</svg>

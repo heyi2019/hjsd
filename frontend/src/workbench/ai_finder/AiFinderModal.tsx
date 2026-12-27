@@ -3,7 +3,7 @@ import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
 import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
-import { FileSearchOutlined } from "@ant-design/icons";
+import { ArrowRightOutlined } from "@ant-design/icons";
 import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
 import { Alert, Empty, Input, Spin, Typography } from "antd";
 import { useCallback, useEffect, useId, useState } from "react";
@@ -17,6 +17,17 @@ import { AiFinderConditions } from "./AiFinderConditions";
 import "./AiFinderModal.css";
 
 const EXAMPLES = ["王者荣耀 安卓QQ 3000以内 皮肤多", "和平精英 苹果微信 段位高", "光遇 1000以内"];
+
+function FinderIcon() {
+  const paint = useId();
+  return <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32">
+    <defs><linearGradient id={paint} x2=".6" y2="1">
+      <stop stopColor="var(--chart-2)" /><stop offset="1" stopColor="var(--color-primary)" />
+    </linearGradient></defs>
+    <path fill={`url(#${paint})`} fillRule="evenodd"
+      d="M23.9 20.5 31 27.6 27.6 31l-7.1-7.1a13 13 0 1 1 3.4-3.4ZM14 5l-2.8 5.6L5 11.5l4.5 4.4L8.4 22l5.6-2.9 5.6 2.9-1.1-6.1 4.5-4.4-6.2-.9Z" />
+  </svg>;
+}
 
 function summarize(filters?: AiFinderFilters) {
   return filters
@@ -85,7 +96,7 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
     <FeatureModal presentation="workspace"
       wrapClassName={mobile ? undefined : "desktop-ai-finder"}
       title={
-        <OverlayTitle icon={<FileSearchOutlined />}>
+        <OverlayTitle icon={<FinderIcon />}>
           <div className="ai-finder__title">
             <span><HelpHint label="AI 找号" text="AI 找号">AI 会自动筛选选号站的账号。</HelpHint></span>
             <button
@@ -111,7 +122,7 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
       open={open}
       onCancel={onClose}
       footer={null}
-      width={fullscreen ? "100vw" : 760}
+      width={fullscreen ? "100vw" : mobile ? 760 : 844}
       style={fullscreen ? { top: 0, height: "100vh", maxWidth: "100vw" } : undefined}
       styles={fullscreen ? { body: { height: "calc(100vh - 55px)", overflow: "hidden" } } : undefined}
       destroyOnHidden
@@ -145,7 +156,7 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
             disabled={!requirement.trim()}
             onClick={() => void search()}
           >
-            开始找号
+            开始找号{!mobile && <ArrowRightOutlined aria-hidden />}
           </PermissionButton>
         </div>
         <div className="ai-finder__examples">

@@ -314,9 +314,43 @@
   margin-bottom: 2px;
 }
 
-.desktop-ai-finder .ant-modal-content {
-  --glass: var(--color-antd-bg-container);
-  background: var(--color-antd-bg-container);
+:root .pc-modal-feature.desktop-ai-finder {
+  & .ant-modal:has(.ai-finder:not(.ai-finder--fullscreen)) {
+    --overlay-inset: clamp(var(--space-3), 17dvh, 170px);
+    margin-inline-end: max(var(--space-4), calc((100vw - 844px - var(--overlay-sidebar, 0px) / 2) / 2));
+    & .ant-modal-content { max-height: calc(100dvh - var(--overlay-inset) - var(--space-5)); }
+    & .ant-modal-body { padding: var(--space-5); }
+    & .ai-finder { max-height: none; overflow: visible; }
+    @media (height < 640px) { --overlay-inset: var(--space-3); }
+  }
+  & .ant-modal-content > .ant-modal-header { padding-block: var(--space-px18); }
+  & .ant-modal-close { top: var(--space-px18); right: var(--space-5); }
+  & .ai-finder__fullscreen { height: 68px; right: 70px; }
+  & .ai-finder { gap: var(--layout-section-gap); }
+  & .ai-finder__input {
+    align-items: center;
+    gap: var(--layout-field-gap);
+    & textarea.ant-input {
+      border-radius: var(--radius-control);
+      padding-inline: var(--space-4);
+      border-color: var(--color-primary);
+    }
+    & .ant-btn {
+      min-height: var(--ui-control-height-lg);
+      min-width: 128px;
+      border-radius: var(--radius-control);
+    }
+    & .ant-btn:disabled {
+      color: color-mix(in srgb, var(--color-text-secondary) 65%, var(--color-antd-bg-container));
+      border-color: transparent;
+      background: var(--brand-soft);
+    }
+  }
+  & .ai-finder__examples {
+    gap: var(--layout-filter-gap);
+    color: var(--color-text-primary);
+    font: var(--font-body-s);
+  }
 }
 
 .desktop-ai-finder .ai-finder__prompt {
@@ -327,13 +361,13 @@
   font: var(--font-caption);
 }
 .desktop-ai-finder .ai-finder__prompt label { font: var(--font-card-title); }
-.desktop-ai-finder .ai-finder__input { align-items: center; }
 .desktop-ai-finder .ai-finder__example {
-  min-height: var(--ui-control-height-compact);
-  padding: var(--space-1) var(--space-3);
-  background: var(--soft);
-  border-radius: var(--radius-xs);
-  font: var(--font-caption);
+  min-height: var(--ui-control-height);
+  padding: var(--space-1) var(--space-4);
+  background: var(--brand-soft);
+  border-color: transparent;
+  border-radius: var(--radius-md);
+  font: var(--font-body-s);
 }
 .desktop-ai-finder .ai-finder__example:is(:hover,:focus-visible):not(:disabled) {
   background: var(--brand-soft);

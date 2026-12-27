@@ -1,4 +1,57 @@
+/* 遮罩上缘跟随可见的顶栏，页面滚过顶栏后覆盖整个内容区。 */
+@keyframes desktop-mask-top {
+  from { top: var(--overlay-topbar); }
+  to { top: 0; }
+}
+
 /* 业务表单、独立弹窗和抽屉共享同一层标题。仅桌面有此标记，不影响移动端浮层。 */
+:root[data-day-period]:not([data-h5-period]) {
+  /* Portal 位于应用外，保留全屏遮罩拦截。仅将可见的虚化层限定在工作区。 */
+  @media (width > 960px) {
+    --overlay-sidebar: var(--sidebar-width);
+    --overlay-topbar: var(--desktop-topbar-height, 60px);
+  }
+  &:not([data-theme="dark"]) {
+    --overlay-shade: color-mix(in srgb, var(--scrim-modal) 36%, var(--brand-soft) 30%);
+    & :is(.ant-modal-content, .ant-drawer-content) {
+      --desktop-overlay-heading-fill: var(--color-antd-bg-container);
+      --glass: var(--color-antd-bg-container);
+    }
+    & .ant-modal-content {
+      box-shadow: 0 18px 40px color-mix(in srgb, var(--scrim-modal) 48%, transparent),
+        0 4px 12px color-mix(in srgb, var(--scrim-modal) 18%, transparent);
+    }
+  }
+  & :is(.ant-modal-mask, .ant-drawer-mask) {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: var(--overlay-topbar, 0px) 0 0 var(--overlay-sidebar, 0px);
+      pointer-events: none;
+      background: var(--overlay-shade, var(--scrim-modal));
+      @media (width > 960px) {
+        @supports (animation-timeline: scroll(root)) and (animation-range: 0px 60px) {
+          animation: desktop-mask-top linear both;
+          animation-timeline: scroll(root);
+          animation-range: 0px var(--overlay-topbar);
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        -webkit-backdrop-filter: var(--scrim-blur);
+        backdrop-filter: var(--scrim-blur);
+      }
+    }
+  }
+  & .ant-modal-wrap:not(.pc-modal-expanded) .ant-modal-content:not(:has(.ai-finder--fullscreen), .wechat-chat-dialog--fullscreen *) {
+    border-radius: var(--radius-glass);
+    & > .ant-modal-header { border-radius: var(--radius-glass) var(--radius-glass) 0 0; }
+    & > .ant-modal-footer { border-radius: 0 0 var(--radius-glass) var(--radius-glass); }
+  }
+}
+
 .desktop-overlay-icon {
   display: inline-flex;
   flex: none;

@@ -163,7 +163,11 @@
   height: 2px;
   border-radius: var(--radius-pill);
 }
-.page-content .page-enter > .ui-stack > .ant-tabs .ant-card {
+/* 桌面仅调整主导航的指示条。卡片沿用统一的桌面层级。 */
+.page-content--desktop .page-enter > .ui-stack > .ant-tabs > .ant-tabs-nav .ant-tabs-ink-bar {
+  height: 3px;
+}
+.page-content:where(:not(.page-content--desktop)) .page-enter > .ui-stack > .ant-tabs .ant-card {
   border-radius: var(--radius-20);
   box-shadow: var(--shadow-soft);
 }

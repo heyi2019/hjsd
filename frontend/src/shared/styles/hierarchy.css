@@ -43,6 +43,9 @@
   padding: var(--space-4);
   min-width: 0;
 }
+@media (min-width: 961px) {
+  .page-content--desktop { padding: var(--space-5); }
+}
 /* 页面切换转场（Apple 流体）：导航切换时 AppShell 用 key={active} 重挂载 .page-enter 容器，
    重放弹簧入场。位移/缩放仅在「减弱动效」未开启时生效（开启者只看到瞬时显隐）。 */
 .page-enter {
@@ -138,7 +141,7 @@
     -webkit-backdrop-filter: var(--glass-blur);
   }
 
-/* 桌面数据工作面使用不透明内容表面；导航和门户浮层继续使用玻璃材质。
+/* 桌面数据工作面使用不透明内容表面。
    桌面标记复用 AppShell 的手机判定，包含横屏手机例外，避免误改 H5。 */
 :root .page-content--desktop .ant-card:not(.login-card),
 :root .page-content--desktop .ant-collapse,
@@ -150,7 +153,9 @@
 }
 :root .page-content--desktop .ant-card:not(.login-card),
 :root .page-content--desktop .ant-collapse {
-  border-color: var(--color-border);
+  border-color: var(--desk-line);
+  border-radius: var(--desk-card-radius);
+  box-shadow: var(--desk-shadow);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -167,7 +172,11 @@
   background: color-mix(in srgb, var(--color-primary) 8%, var(--color-antd-bg-container));
 }
 :root .page-content--desktop .ant-table-wrapper .ant-table-thead > tr > th {
-  background: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container)) !important;
+  background: var(--desk-fill) !important;
+  border-bottom-color: var(--desk-line);
+  &::before { display: none; }
+  &:first-child { border-start-start-radius: var(--radius-sm); border-end-start-radius: var(--radius-sm); }
+  &:last-child { border-start-end-radius: var(--radius-sm); border-end-end-radius: var(--radius-sm); }
 }
 /* 弹层（Modal/Drawer/Popover）比卡片「更浮」，用 --e2 抬一档；
    Popover/Tooltip 类小气泡不叠玻璃，避免多层 backdrop 相互加重模糊。 */

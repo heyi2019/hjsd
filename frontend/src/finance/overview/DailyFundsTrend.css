@@ -15,3 +15,11 @@
 .daily-funds-bars line { stroke: currentColor; vector-effect: non-scaling-stroke; }
 .daily-funds-values { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .daily-funds-values button { min-height: var(--ui-control-height); }
+
+.finance-desktop .daily-funds-bars {
+  & button { border-radius: var(--radius-control); }
+  & button[aria-pressed=true] { background: var(--desk-fill); }
+  & small { font: var(--font-caption); font-variant-numeric: tabular-nums; }
+  & line { stroke: var(--color-text-secondary); }
+  & rect:nth-of-type(2) { fill: var(--chart-3); }
+}

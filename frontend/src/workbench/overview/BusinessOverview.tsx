@@ -1,5 +1,5 @@
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
-import { ContainerOutlined, DatabaseOutlined, TeamOutlined, FileTextOutlined } from "@ant-design/icons";
+import { TeamOutlined, FileTextOutlined } from "@ant-design/icons";
 import type { ComponentProps } from "react";
 import { defaultLayout, orderedMetrics, type WorkbenchLayout } from "../preferences/workbenchLayout";
 import { MetricArt } from "@/shared/ui/statistics/MetricArt";
@@ -10,6 +10,16 @@ import coins from "@h5/workbench/overview/EarningsCoins.svg";
 import "@h5/workbench/overview/H5BusinessOverview.css";
 
 type StatItem = ComponentProps<typeof StatRow>["items"][number];
+
+function OverviewIcon({ kind }: { kind: "stock" | "earnings" }) {
+  return <svg aria-hidden="true" className={`metric-icon metric-icon--${kind}`} viewBox="0 0 28 28"
+    fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinejoin="round">
+    {kind === "stock"
+      ? <path d="M2 7.5 14 1.8 26 7.5V21L14 26.5 2 21ZM2 7.5 14 13 26 7.5M14 13V26.5" />
+      : <><ellipse cx="14" cy="6" rx="11" ry="4.3" />
+        <path d="M3 6v16c0 5.8 22 5.8 22 0V6M3 11.3c0 5.8 22 5.8 22 0M3 16.6c0 5.8 22 5.8 22 0" /></>}
+  </svg>;
+}
 
 export function BusinessOverview({
   layout = defaultLayout,
@@ -80,14 +90,14 @@ export function BusinessOverview({
     icon: mobile
       ? <img className="desktop-metric-icon h5-overview-art" data-tint="teal" src={coins} alt=""
           data-compact={personalEarningsPending || money(personalEarnings).length > 8} />
-      : <DatabaseOutlined aria-hidden className="metric-icon" />,
+      : <OverviewIcon kind="earnings" />,
     testId: "workbench-personal-earnings",
   };
   const customerStat: StatItem = { label: "我的客户数", kind: "count", amount: loading || personalCustomers === null ? null : String(personalCustomers), onClick: loading || personalCustomers === null ? undefined : onPersonalCustomersClick, icon: mobile ? <MetricArt illustration={["team", "purple"]} /> : <TeamOutlined aria-hidden className="metric-icon" />, testId: "workbench-personal-customers" };
   const items: StatItem[] = [
     orderStat,
     earningsStat,
-    { label: "在库账号", kind: "count", amount: amount(inventoryCount), onClick: whenAvailable(inventoryCount, onInventoryClick), icon: mobile ? <MetricArt illustration={["box", "blue"]} /> : <ContainerOutlined aria-hidden className="metric-icon" />, testId: "workbench-inventory" },
+    { label: "在库账号", kind: "count", amount: amount(inventoryCount), onClick: whenAvailable(inventoryCount, onInventoryClick), icon: mobile ? <MetricArt illustration={["box", "blue"]} /> : <OverviewIcon kind="stock" />, testId: "workbench-inventory" },
     { label: "订单总量", kind: "count", amount: amount(orderCount), onClick: loading || orderCount === null ? undefined : onOrdersClick, icon: mobile && <MetricArt illustration={["list", "blue"]} />, testId: "workbench-orders" },
     customerStat,
     { label: "分期合约", kind: "count", amount: amount(installmentCount), onClick: whenAvailable(installmentCount, onInstallmentsClick), icon: mobile && <MetricArt illustration={["calendar", "purple"]} />, testId: "workbench-installments" },

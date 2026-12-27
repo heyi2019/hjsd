@@ -1,6 +1,6 @@
 import { moveAdjacent } from "@/shared/lib/moveAdjacent";
-import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
-import { useListViewColumns } from "@/shared/lib/listColumns";
+import { actionGroupWidth } from "@/shared/lib/lists/actionColumnWidth";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { ArrowDownOutlined, ArrowUpOutlined, InboxOutlined, LinkOutlined, ProductOutlined, InfoCircleOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "./OrderTypesPanel.css";
@@ -10,7 +10,7 @@ import { FieldConfigScope } from "../../../../shared/forms/configurable-field/co
 import "../../shared/SettingsEditModal.css";
 import { appMessage } from "../../../../shared/ui/appFeedback";
 import { Form, Input, Space, Switch, Typography } from "antd";
-import { ListCard } from "@/shared/ui/ListCard";
+import { ListCard } from "@/shared/ui/lists/ListCard";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useState } from "react";
 import { orderTypesApi } from "../../../../shared/api/orders-api/order-types";

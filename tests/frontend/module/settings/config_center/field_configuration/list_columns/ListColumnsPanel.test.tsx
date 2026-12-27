@@ -6,8 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import type { ListColumnConfig, ListScopeConfig } from "@/shared/api/types/forms";
 import { appMessage } from "@/shared/ui/appFeedback";
-import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
-import { updateListColumnScope, useListViewColumns, useListDefaults } from "@/shared/lib/listColumns";
+import { ListKeywordFilters } from "@/shared/ui/filters/ListKeywordFilters";
+import { updateListColumnScope, useListViewColumns, useListDefaults } from "@/shared/lib/lists/listColumns";
 
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/customers.api");

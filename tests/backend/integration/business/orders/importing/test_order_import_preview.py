@@ -429,7 +429,7 @@ def test_operator_lookup_does_not_load_unrelated_employees(seeded_db):
 def test_preview_reuses_repeated_reference_checks_and_refreshes_between_requests(seeded_client, seeded_db, headers):
     from sqlalchemy import event, select
     from app.domain.users import User
-    from app.settings.field_definitions.game_types import create_game_type
+    from app.settings.field_definitions.games.game_types import create_game_type
 
     game = create_game_type(seeded_db, name="批量导入游戏", channel_regions=[], actor="pytest")
     username = seeded_db.scalar(select(User.username).where(User.username == "admin"))
@@ -477,7 +477,7 @@ def test_preview_reuses_repeated_reference_checks_and_refreshes_between_requests
 
 def test_inventory_preview_reuses_game_lookup_and_refreshes_between_requests(seeded_client, seeded_db, headers):
     from sqlalchemy import event
-    from app.settings.field_definitions.game_types import create_game_type
+    from app.settings.field_definitions.games.game_types import create_game_type
 
     game = create_game_type(seeded_db, name="库存批量游戏", channel_regions=[], actor="pytest")
     seeded_db.commit()

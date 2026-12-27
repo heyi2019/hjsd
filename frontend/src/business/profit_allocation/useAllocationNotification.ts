@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { notificationsApi } from "@/shared/api/notifications.api";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
-import { canViewOrderAllocation } from "@/shared/lib/inventoryPermissions";
+import { canViewOrderAllocation } from "@/shared/lib/inventory/inventoryPermissions";
 import { useSession } from "@/shared/state/session";
 import { appMessage } from "@/shared/ui/appFeedback";
 

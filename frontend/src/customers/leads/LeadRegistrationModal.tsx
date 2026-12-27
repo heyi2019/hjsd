@@ -9,7 +9,7 @@ import { CfgItem } from "@/shared/forms/configurable-field/items";
 import { CustomFieldSection } from "@/shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, FieldConfigStatus } from "@/shared/forms/configurable-field/context";
 import type { useEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
-import { useOptionSetWithHistory, type useOptionSetResource } from "@/shared/lib/optionSets";
+import { useOptionSetWithHistory, type useOptionSetResource } from "@/shared/lib/options/optionSets";
 import { moneyRules } from "@/shared/lib/validators";
 import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError, MoneyInput, PermissionButton, Select } from "@/shared/ui";
 import type { Customer } from "@/shared/api/types/customers";

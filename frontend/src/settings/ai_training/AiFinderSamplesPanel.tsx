@@ -4,7 +4,7 @@ import { AiTrainingPanel } from "./AiTrainingPanel";
 import { useTrainingPagination } from "./useTrainingPagination";
 import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
 import { Alert, Card, Form, Input, Popconfirm, Space, Tabs, Empty } from "antd";
-import { ListCard } from "@/shared/ui/ListCard";
+import { ListCard } from "@/shared/ui/lists/ListCard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";

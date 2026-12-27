@@ -8,7 +8,7 @@ import { ContractProgress } from "@/business/installments/components/ContractPro
 import { ORDER_LEDGER_DETAIL_PATH } from "@/business/businessCenter";
 import { generatePath, Link, useLocation, useNavigate } from "react-router-dom";
 import type { Installment } from "@/shared/api/types/installments";
-import { columnKey } from "@/shared/lib/listColumns";
+import { columnKey } from "@/shared/lib/lists/listColumns";
 import { MoneyText } from "@/shared/ui/MoneyText";
 import { useSession } from "@/shared/state/session";
 import { H5LedgerSummary } from "@h5/business/shared/order_detail/H5LedgerSummary";

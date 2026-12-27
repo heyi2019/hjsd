@@ -1,6 +1,6 @@
 """MASTER-01 游戏类型标准主数据：Service 与 HTTP 契约测试。
 
-补齐 `app/field_definitions/game_types.py`（原 app/foundation/game_types.py，
+补齐 `app/settings/field_definitions/games/game_types.py`（原 app/foundation/game_types.py，
 64%→100%）与对应 router 中 game-types 一整段未被 HTTP 层覆盖的端点。既有 `test_game_types.py` 只调 service，
 本文件补两端点契约 + service 的更新/停用/默认值/404 分支。
 """
@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 
 from app.core.errors import NotFound, Validation
-from app.settings.field_definitions.game_types import (
+from app.settings.field_definitions.games.game_types import (
     create_game_type,
     list_game_types,
     set_game_type_active,
@@ -207,7 +207,7 @@ class TestGameTypeApi:
 
 
 def test_reorder_game_types_rejects_stale_order(seeded_client, seeded_db, headers):
-    from app.settings.field_definitions.game_types import create_game_type
+    from app.settings.field_definitions.games.game_types import create_game_type
     create_game_type(seeded_db, name="排序游戏甲", actor="pytest")
     create_game_type(seeded_db, name="排序游戏乙", actor="pytest")
     original = [row["id"] for row in seeded_client.get("/api/game-types", headers=headers).json()]
@@ -308,8 +308,8 @@ def test_catalog_learning_rolls_back_partial_writes_and_allows_same_key_retry(se
     from sqlalchemy import select
     from app.core.security import CurrentUser, PERM_ARTWORK_USE
     from app.domain.foundation import AuditLog
-    from app.settings.field_definitions import catalog_learning
-    from app.settings.field_definitions.game_catalog import list_entries
+    from app.settings.field_definitions.games import catalog_learning
+    from app.settings.field_definitions.games.game_catalog import list_entries
 
     game = list_game_types(seeded_db)[0]
     user = CurrentUser(id=2, username="art", permissions=frozenset((PERM_ARTWORK_USE,)))
@@ -336,7 +336,7 @@ def test_catalog_learning_rolls_back_partial_writes_and_allows_same_key_retry(se
 
 
 def test_catalog_import_resolves_heroes_and_rolls_back(seeded_client, seeded_db, headers, viewer_headers):
-    from app.settings.field_definitions.game_types import list_game_types
+    from app.settings.field_definitions.games.game_types import list_game_types
     game = list_game_types(seeded_db)[0]
     base = f"/api/game-types/{game.id}/catalog"
     hero = dict(game=game.name, name="李白", kind="hero", aliases=["太白"])

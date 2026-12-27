@@ -12,8 +12,8 @@ import { BalanceBar, DesktopFundsCapital, DesktopFundsPeriod, DesktopPoolName } 
 import type { ColumnsType } from "antd/es/table";
 import { DataTable, MoneyText, PermissionGate, StatRow, StatusTag } from "../../shared/ui";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
-import { ListPanelCard } from "../../shared/ui/ListPanelCard";
-import { useListViewColumns } from "../../shared/lib/listColumns";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import { POOL_STATUS_LABEL } from "../../shared/lib/labels";
 import { money } from "../../shared/lib/format";

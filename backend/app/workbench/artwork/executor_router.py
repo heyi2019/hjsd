@@ -17,7 +17,8 @@ from app.core.schemas import RequestModel
 from app.core.time import now_second
 from app.domain.artwork import ArtworkAsset, ArtworkConfig, ArtworkDevice, ArtworkJob
 from app.shared.audit import record_audit
-from app.workbench.artwork import assets, dispatch
+from app.workbench.artwork import assets
+from app.workbench.artwork.execution import dispatch
 
 router = APIRouter(prefix="/artwork-executor", tags=["本地作图执行端"])
 DB = Annotated[Session, Depends(get_db)]

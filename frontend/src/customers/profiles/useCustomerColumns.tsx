@@ -4,11 +4,11 @@ import { partyStatusConfirmation } from "../shared/partyStatus";
 import { useSession } from "../../shared/state/session";
 import { Popover, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { usePartyExtraDisplay } from "../shared/usePartyExtraDisplay";
+import { usePartyExtraDisplay } from "../shared/fields/usePartyExtraDisplay";
 import { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import type { Customer } from "../../shared/api/types/customers";
 import { formatDateTimeMinute } from "../../shared/lib/format";
-import { columnKey, useListViewColumns } from "../../shared/lib/listColumns";
+import { columnKey, useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { MoneyText, ConfirmButton, PermissionButton, StatusTag } from "../../shared/ui";
 

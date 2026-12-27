@@ -1,7 +1,7 @@
 import { Space } from "antd";
 import { cloneElement, useId, type ReactElement, type ReactNode } from "react";
 import type { BusinessPeriodPickerProps } from "../BusinessPeriodPicker";
-import { ListFilterToggle } from "../ListFilterToggle";
+import { ListFilterToggle } from "../filters/ListFilterToggle";
 import { DesktopToolbar } from "./DesktopToolbar";
 
 export type ListFilterOptions = {

@@ -2,7 +2,7 @@ import { useCallback, useMemo } from "react";
 import { gameTypesApi } from "../api/misc.api";
 import { normalizeError } from "../api/client";
 import { useReferenceList } from "./useReferenceList";
-import { useOptionSet } from "../lib/optionSets";
+import { useOptionSet } from "../lib/options/optionSets";
 
 const loadGameTypes = async () => {
   const items = await gameTypesApi.list({ include_inactive: true });

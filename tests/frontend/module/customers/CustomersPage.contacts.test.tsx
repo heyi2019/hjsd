@@ -9,7 +9,7 @@ import { counterpartiesApi } from "@/shared/api/counterparties.api";
 import { customersApi } from "@/shared/api/customers.api";
 import { pageResponse } from "@fixtures/shared/api/api-responses";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
-import { updateListColumnScope } from "@/shared/lib/listColumns";
+import { updateListColumnScope } from "@/shared/lib/lists/listColumns";
 vi.mock("@/shared/api/cashflows.api");
 vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/customers.api");

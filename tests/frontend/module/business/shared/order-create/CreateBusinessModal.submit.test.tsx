@@ -17,7 +17,7 @@ import { customersApi } from "@/shared/api/customers.api";
 import { resolveMock, resolveMockOnce } from "@fixtures/shared/api/mock-api";
 import { allFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { OPTION_SET_SEED } from "@fixtures/shared/seeds/optionSetsSeed";
-import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/options/optionSets";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 
 // 自动 mock：所有导出（含嵌套 ordersApi / orderTypesApi / ...）均为 vi.fn()，

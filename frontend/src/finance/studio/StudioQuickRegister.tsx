@@ -4,7 +4,7 @@ import dayjs from "dayjs";
 import { poolsApi } from "../../shared/api/pools.api";
 import { normalizeError } from "../../shared/api/client";
 import { useReferenceList } from "../../shared/hooks/useReferenceList";
-import { useOptionSetResource } from "../../shared/lib/optionSets";
+import { useOptionSetResource } from "@/shared/lib/options/optionSets";
 import { STUDIO_EXPENSE_ITEM_SET, STUDIO_INCOME_ITEM_SET } from "../../shared/lib/labels";
 import { today } from "../../shared/lib/format";
 import { BusinessActionModal, ErrorBanner } from "../../shared/ui";

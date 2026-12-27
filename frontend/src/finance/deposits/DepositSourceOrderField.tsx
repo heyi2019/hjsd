@@ -4,7 +4,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ordersApi } from "../../shared/api/orders-api/orders";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
-import { assertPageResponse } from "../../shared/lib/pageResponse";
+import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
 import { ErrorBanner, Select } from "../../shared/ui";
 import { usePartyOptionSearch } from "../../shared/forms/party-input/usePartyOptionSearch";
 

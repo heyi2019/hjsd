@@ -1,5 +1,5 @@
 import { useDeviceDay } from "@/shared/hooks/useDayPeriod";
-import { useListDefaults } from "@/shared/lib/listColumns";
+import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { installmentsApi } from "../../../shared/api/installments.api";
@@ -7,7 +7,7 @@ import type { Installment, InstallmentTotals } from "../../../shared/api/types/i
 import { normalizeError } from "../../../shared/api/client";
 import { useMountedRef } from "../../../shared/hooks/useMountedRef";
 import { isMoneyString } from "../../../shared/lib/money";
-import { assertPageResponse } from "../../../shared/lib/pageResponse";
+import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
 
 /** 列表与合计分别持有请求序号，断线后只补读失败的一项。 */
 function useContractQuery(active: boolean, initiallyLoading = false) {

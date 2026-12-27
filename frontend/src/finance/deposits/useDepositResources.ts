@@ -1,7 +1,7 @@
 import { FinanceRecordScope } from "../shared/financeRecordScope";
 import { useCallback, useContext, useState } from "react";
 import { depositsApi } from "../../shared/api/deposits.api";
-import { useListDefaults } from "@/shared/lib/listColumns";
+import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useFinancePagination } from "../shared/useFinancePagination";
 
 /** 押金读取域：押金占用列表。 */

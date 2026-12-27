@@ -3,7 +3,7 @@ import type { ColumnsType } from "antd/es/table";
 import type { Order } from "@/shared/api/types/orders";
 import { customIcon } from "@/shared/ui/game_icon/GameIcon";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
-import { useOptionSetWithHistory } from "@/shared/lib/optionSets";
+import { useOptionSetWithHistory } from "@/shared/lib/options/optionSets";
 import { INSTALLMENT_STATUS_LABEL } from "@/shared/lib/labels";
 import { StatusTag } from "@/shared/ui";
 import { ALLOCATION_STATUS_LABEL } from "@/business/orders/helpers";

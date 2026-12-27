@@ -1,5 +1,5 @@
 import { prepareAllocation } from "../business/profit_allocation/allocationLoad";
-import { canViewOrderAllocation } from "../shared/lib/inventoryPermissions";
+import { canViewOrderAllocation } from "../shared/lib/inventory/inventoryPermissions";
 import { prefetchEntry } from "./pagePrefetch";
 import { TeamSwitcher } from "@/shared/ui/TeamSwitcher";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
@@ -13,7 +13,7 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { matchPath, useLocation, useNavigate } from "react-router-dom";
 import { canAccessOperations, desktopNavigation, mobileNavigation, navigation, visibleFundsTabs } from "./navigation";
 import { useTheme } from "../shared/state/theme";
-import { ListConfigNotice } from "../shared/ui/ListConfigNotice";
+import { ListConfigNotice } from "../shared/ui/lists/ListConfigNotice";
 import { startPageLoadTiming } from "../shared/lib/pageLoadTiming";
 import { INVENTORY_DETAIL_PATH, ORDER_LEDGER_DETAIL_PATH, type BusinessCenterEntryTab } from "../business/businessCenter";
 import { H5PageHeader, H5TopbarContext } from "@h5/shared/ui/H5Navigation";

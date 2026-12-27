@@ -1,4 +1,4 @@
-import { ListFilterFocusScope } from "@/shared/ui/ListFilterFocus";
+import { ListFilterFocusScope } from "@/shared/ui/filters/ListFilterFocus";
 import { ListFilterBar, type ListFilterOptions } from "@/shared/ui/toolbar/ListFilterBar";
 import { useListFilterExpansion } from "@/shared/ui/toolbar/useListFilterExpansion";
 

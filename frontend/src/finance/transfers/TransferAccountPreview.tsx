@@ -1,6 +1,6 @@
 import { ArrowRightOutlined, BankOutlined, WalletOutlined } from "@ant-design/icons";
 import type { Pool, PoolBalance } from "@/shared/api/types/finance";
-import { useListViewColumns } from "@/shared/lib/listColumns";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { MoneyText } from "@/shared/ui/MoneyText";
 import "./TransferAccountPreview.css";
 

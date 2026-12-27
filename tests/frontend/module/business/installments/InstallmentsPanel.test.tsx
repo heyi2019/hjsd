@@ -1,7 +1,7 @@
 import { installmentListFixture, installments, withBackendActions } from "@fixtures/business/installments/installmentsPanelSetup";
 import { verifyFileExport } from "@fixtures/shared/fileExport";
 import { useContractActions } from "@/business/installments/hooks/useContractActions";
-import { useListConfigStatus } from "@/shared/lib/listColumns";
+import { useListConfigStatus } from "@/shared/lib/lists/listColumns";
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";

@@ -1,10 +1,10 @@
-import { ListPagination } from "@/shared/ui/ListPagination";
+import { ListPagination } from "@/shared/ui/lists/ListPagination";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { useState } from "react";
 import { Alert, Card, Input, Skeleton } from "antd";
-import { ListCard } from "@/shared/ui/ListCard";
+import { ListCard } from "@/shared/ui/lists/ListCard";
 import { HelpHint, PermissionButton, StatusTag } from "@/shared/ui";
 import { artworkWrite, type DescriptionSample } from "@/shared/api/artwork.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";

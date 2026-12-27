@@ -24,7 +24,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useWorkbenchSummary } from "./overview/useWorkbenchSummary";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { currentReportPeriod, samePeriod } from "../shared/lib/reportPeriod";
-import { canViewOrderAllocation } from "@/shared/lib/inventoryPermissions";
+import { canViewOrderAllocation } from "@/shared/lib/inventory/inventoryPermissions";
 import { useSession } from "../shared/state/session";
 import { H5PeriodFilterBar } from "@h5/shared/ui/H5PeriodFilterBar";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";

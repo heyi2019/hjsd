@@ -15,8 +15,8 @@ import { CounterpartyPanel } from "./counterparty/CounterpartyPanel";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
 import { ErrorBanner } from "../shared/ui";
-import { DataTableLoadingProvider } from "../shared/ui/DataTable";
-import { readListDefaults } from "../shared/lib/listColumns";
+import { DataTableLoadingProvider } from "../shared/ui/lists/DataTable";
+import { readListDefaults } from "../shared/lib/lists/listColumns";
 import { preloadLabel } from "../shared/ui/preloadLabel";
 
 function customerTabLabel(label: string, scope: string) {

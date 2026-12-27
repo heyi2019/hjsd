@@ -6,11 +6,11 @@ import { useCallback, useEffect, useState } from "react";
 import type { ColumnsType } from "antd/es/table";
 import { studioExpensesApi, type StudioCategoryAmounts, type StudioComparison, type StudioRange } from "@/shared/api/studioExpenses.api";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
-import { useListViewColumns } from "@/shared/lib/listColumns";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { isDecimalString } from "@/shared/lib/money";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { DataTable, ErrorBanner, MoneyText } from "@/shared/ui";
-import { ListPanelCard } from "@/shared/ui/ListPanelCard";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { StudioComparisonDetails } from "./StudioComparisonDetails";
 
 const periods = { current: "本期", previous: "上期", change: "差额" } as const;

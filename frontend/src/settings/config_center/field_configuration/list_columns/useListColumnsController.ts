@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listColumnsApi } from "../../../../shared/api/orders-api/list-columns";
 import type { ListColumnConfig, ListScopeConfig, ListViewSettings } from "../../../../shared/api/types/forms";
 import { normalizeError } from "../../../../shared/api/client";
-import { updateListColumnScope } from "../../../../shared/lib/listColumns";
+import { updateListColumnScope } from "@/shared/lib/lists/listColumns";
 import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
 import { appMessage } from "../../../../shared/ui/appFeedback";
 import { columnPositions } from "./columnPositions";

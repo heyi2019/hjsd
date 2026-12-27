@@ -3,7 +3,7 @@ import dayjs from "dayjs";
 import { useEffect, useId, useRef, useState } from "react";
 import { useSession } from "../../../shared/state/session";
 import { appMessage } from "../../../shared/ui/appFeedback";
-import { configurableLabel } from "../../../shared/lib/optionSets";
+import { configurableLabel } from "@/shared/lib/options/optionSets";
 import { employeesApi } from "../../../shared/api/org.api";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { rebatesApi } from "../../../shared/api/rebates.api";

@@ -2,7 +2,7 @@ import { saveHistoryEntryState } from "@/shared/lib/historyEntryState";
 import { CashflowRecordLink } from "./CashflowRecordLink";
 import { distinguishPools } from "../shared/poolOptions";
 import { CalendarOutlined, CloseOutlined, SwapOutlined } from "@ant-design/icons";
-import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
+import { ExpandedDetailSection } from "@/shared/ui/details/ExpandedDetailSection";
 import { useSession } from "../../shared/state/session";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -10,14 +10,14 @@ import { usePoolIndex } from "../shared/usePoolIndex";
 import { h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
 import { H5CashflowList, h5CashflowLayout } from "@h5/finance/cashflow/H5Cashflow";
 import { h5ParentState } from "@h5/shared/ui/h5NavigationState";
-import { FilteredListEmpty } from "../../shared/ui/FilteredListEmpty";
+import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
 import { studioCategories } from "../shared/studioCategories";
-import { ListPanelCard } from "../../shared/ui/ListPanelCard";
-import { SearchInput } from "../../shared/ui/SearchInput";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
+import { SearchInput } from "@/shared/ui/filters/SearchInput";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/toolbar/ToolbarSelect";
 /** 资金明细 Tab：资金流水列表与筛选。 */
-import { ListFilterResetButton } from "../../shared/ui/ListFilterResetButton";
+import { ListFilterResetButton } from "@/shared/ui/filters/ListFilterResetButton";
 import { Typography } from "antd";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import type { ColumnsType } from "antd/es/table";
@@ -26,10 +26,10 @@ import { DataTable, ErrorBanner, ExportButton, MoneyText, PermissionButton } fro
 import { H5CashflowTotals } from "@h5/finance/shared/H5CashflowTotals";
 import { AmountCountSummary, type AmountCountItem } from "../shared/AmountCountSummary";
 import { ProofGallery } from "../shared/ProofGallery";
-import { visibleColumnKeys, useListViewColumns } from "../../shared/lib/listColumns";
+import { visibleColumnKeys, useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { CopyableValue } from "../../shared/ui/CopyableValue";
 import { formatDateTimeMinute } from "../../shared/lib/format";
-import { configurableLabel, useOptionSetWithHistory } from "../../shared/lib/optionSets";
+import { configurableLabel, useOptionSetWithHistory } from "@/shared/lib/options/optionSets";
 import "./CashflowTab.css";
 import {
   ACCOUNTING_ATTRIBUTE_LABEL,

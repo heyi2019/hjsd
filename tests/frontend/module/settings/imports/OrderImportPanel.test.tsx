@@ -9,7 +9,7 @@ import { OrderImportPanel } from "@/settings/imports/OrderImportPanel";
 import { useOrderImport } from "@/settings/imports/useOrderImport";
 import * as downloads from "@/shared/api/download";
 import { api } from "@/shared/api/client";
-import { updateListColumnScope } from "@/shared/lib/listColumns";
+import { updateListColumnScope } from "@/shared/lib/lists/listColumns";
 import type { ListScopeConfig } from "@/shared/api/types/forms";
 
 // 历史记录的网络重试用例按顺序模拟 api.get，列配置使用独立的接口替身。

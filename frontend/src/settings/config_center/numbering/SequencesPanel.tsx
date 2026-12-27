@@ -1,12 +1,12 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 /** 编号序列只读面板：展示实际序列和按订单派生的编号规则。 */
 import { Descriptions, Typography } from "antd";
-import { ListCard } from "@/shared/ui/ListCard";
+import { ListCard } from "@/shared/ui/lists/ListCard";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback } from "react";
 import { sequencesApi } from "../../../shared/api/misc.api";
 import type { DocumentSequence } from "../../../shared/api/types/common";
-import { configurableLabel } from "../../../shared/lib/optionSets";
+import { configurableLabel } from "@/shared/lib/options/optionSets";
 import { useSettingsResource } from "../../../shared/state/useSettingsResource";
 import { DataTable, ErrorBanner, HelpHint } from "../../../shared/ui";
 import { SETTINGS_ITEMS } from "../../configCatalog";

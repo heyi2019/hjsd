@@ -1,5 +1,5 @@
 import { FormOutlined, AppstoreOutlined, SafetyCertificateOutlined, OrderedListOutlined, SettingOutlined } from "@ant-design/icons";
-import { SearchField } from "@/shared/ui/SearchInput";
+import { SearchField } from "@/shared/ui/filters/SearchInput";
 import { StatusTag } from "@/shared/ui";
 import { useSession } from "../../shared/state/session";
 import { Suspense, useState } from "react";

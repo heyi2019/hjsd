@@ -1,9 +1,9 @@
-import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
+import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
 import { useOverlayFocusReturn } from "@/shared/hooks/useOverlayFocusReturn";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
-import { useListViewColumns } from "@/shared/lib/listColumns";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import type { ColumnsType } from "antd/es/table";
-import { SearchField } from "@/shared/ui/SearchInput";
+import { SearchField } from "@/shared/ui/filters/SearchInput";
 import { ReadOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";

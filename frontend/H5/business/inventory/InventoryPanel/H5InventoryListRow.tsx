@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { H5AccountCard } from "@h5/business/shared/H5AccountCard";
 import type { InventoryOrderRow } from "@/business/inventory/InventoryPanel/types";
 import { OrderPartyLinks } from "@/business/shared/order_detail/OrderPartyLinks";
-import { inventoryAgeLevel, type InventoryAgeLevels } from "@/shared/lib/inventoryAgeLevels";
+import { inventoryAgeLevel, type InventoryAgeLevels } from "@/shared/lib/inventory/inventoryAgeLevels";
 import { StatusTag } from "@/shared/ui/StatusTag";
 import { H5CardAmount } from "@h5/shared/ui/H5CardList";
 import { INVENTORY_AGE_COLOR } from "@/business/shared/inventory/inventory-logic";

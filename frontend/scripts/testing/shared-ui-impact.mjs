@@ -5,12 +5,12 @@ import { fileURLToPath } from "node:url";
 import postcss from "postcss";
 import ts from "typescript";
 
-const cardSuite = "tests/frontend/module/shared/ui/ListPanelCard.test.tsx";
+const cardSuite = "tests/frontend/module/shared/ui/lists/ListPanelCard.test.tsx";
 const atomSuite = "tests/frontend/module/shared/ui/ui.atoms.test.tsx";
 const listSources = new Set([
-  "src/shared/ui/ListCard.tsx",
-  "src/shared/ui/ListPanelCard.tsx",
-  "src/shared/ui/ListFilterToggle.tsx",
+  "src/shared/ui/lists/ListCard.tsx",
+  "src/shared/ui/lists/ListPanelCard.tsx",
+  "src/shared/ui/filters/ListFilterToggle.tsx",
   "src/shared/ui/toolbar/ListFilterBar.tsx",
   "src/shared/ui/toolbar/useListFilterExpansion.ts",
   "src/shared/ui/toolbar/DesktopToolbar.tsx",

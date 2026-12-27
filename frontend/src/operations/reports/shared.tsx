@@ -1,11 +1,11 @@
 import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
-import { useListFilterFocus } from "@/shared/ui/ListFilterFocus";
+import { useListFilterFocus } from "@/shared/ui/filters/ListFilterFocus";
 import dayjs from "dayjs";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 /** 经营中心各报表共用的取数壳、激活态上下文、统计周期类型与说明块。
  * 从 ReportsPage.tsx 拆出：报表本身分文件，壳留在这里避免每个报表重复 try/catch。 */
 
-import { ListFilterResetButton, type FilterFocusTarget } from "@/shared/ui/ListFilterResetButton";
+import { ListFilterResetButton, type FilterFocusTarget } from "@/shared/ui/filters/ListFilterResetButton";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";

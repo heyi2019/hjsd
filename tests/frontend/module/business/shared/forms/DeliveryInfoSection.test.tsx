@@ -8,8 +8,8 @@ import { Button, Form } from "antd";
 import { DeliveryInfoSection } from "@/business/shared/forms/DeliveryInfoSection";
 import { renderLight } from "@fixtures/shared/render";
 
-vi.mock("@/shared/lib/optionSets", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@/shared/lib/optionSets")>(),
+vi.mock("@/shared/lib/options/optionSets", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/shared/lib/options/optionSets")>(),
   useOptionSetResource: () => ({ options: [{ value: "intermediary_platform_01", label: "淘宝" }, { value: "intermediary_platform_02", label: "其他", behavior: "OTHER" }], loading: false, error: null, retry: vi.fn() }),
   useOptionSet: (code: string) =>
     code === "INTERMEDIARY_PLATFORM"

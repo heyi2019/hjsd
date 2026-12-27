@@ -5,11 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { accounts, setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
 import { BusinessSearch } from "@/business/shared/businessSearch";
-import { useInventoryList } from "@/business/inventory/InventoryPanel/useInventoryList";
+import { useInventoryList } from "@/business/inventory/InventoryPanel/list/useInventoryList";
 import { mergeInventoryAccount } from "@/business/inventory/InventoryPanel/types";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { stocksApi } from "@/shared/api/stocks.api";
-import * as listColumns from "@/shared/lib/listColumns";
+import * as listColumns from "@/shared/lib/lists/listColumns";
 import { orderCashflowDetails, inventoryLedgerResponse } from "@fixtures/shared/api/api-responses";
 
 vi.mock("@/shared/api/cashflows.api");

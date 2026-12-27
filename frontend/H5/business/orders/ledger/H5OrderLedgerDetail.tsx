@@ -10,8 +10,8 @@ import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";
 import { H5LedgerSummary, renderLedgerActions } from "@h5/business/shared/order_detail/H5LedgerSummary";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { fieldsOf, isActionColumn, RecordFields, summaryFields } from "@h5/shared/ui/H5TableRecord";
-import { columnKey } from "@/shared/lib/listColumns";
-import type { useLedgerInlineEdit } from "@/business/orders/ledger/useLedgerInlineEdit";
+import { columnKey } from "@/shared/lib/lists/listColumns";
+import type { useLedgerInlineEdit } from "@/business/orders/ledger/actions/useLedgerInlineEdit";
 import "./H5OrderLedgerDetail.css";
 
 const SUMMARY_FIELDS = [

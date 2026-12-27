@@ -23,7 +23,7 @@ import { poolsApi } from "@/shared/api/pools.api";
 import { resolveMock, resolveMockOnce } from "@fixtures/shared/api/mock-api";
 import { allFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { OPTION_SET_SEED } from "@fixtures/shared/seeds/optionSetsSeed";
-import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 import { useH5ModalSwipe } from "@h5/shared/hooks/useH5ModalSwipe";
 
 function GameSelectionValues() {

@@ -12,7 +12,7 @@ import type { EmployeeOption } from "../../../shared/api/types/org";
 import type { Account } from "../../../shared/api/types/accounts";
 import type { OrderEventDraft, OrderOperationDraft, OrderOperationKey, OrderOperationRow } from "./OrderDetail.shared";
 import { OrderDetailImageGallery } from "./images/OrderDetailImageGallery";
-import { useOptionSet } from "../../../shared/lib/optionSets";
+import { useOptionSet } from "@/shared/lib/options/optionSets";
 import { formatDateTimeMinute, money } from "../../../shared/lib/format";
 import { OrderDetailSection, OPERATION_KEY_BY_TYPE, OPERATION_TYPE_BY_KEY, type OrderDetailMeta } from "./OrderDetail.shared";
 import { useOrderOperatorOptions } from "./useOrderOperatorOptions";

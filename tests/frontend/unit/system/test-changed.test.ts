@@ -176,7 +176,7 @@ describe("共享列表本地选测", () => {
   it("手机期间入口沿依赖选中经营与工作台，保留额外指定的用例", async () => {
     const extra = "tests/frontend/module/finance/FinancePage.test.tsx";
     const output = await selected(`frontend/H5/shared/ui/H5PeriodFilterBar.tsx,${extra}`);
-    expect(output).toContain("shared/ui/ListPanelCard.test.tsx");
+    expect(output).toContain("shared/ui/lists/ListPanelCard.test.tsx");
     expect(output).toContain("operations/reports/DataCenterPanel.test.tsx");
     expect(output).toContain("workbench/WorkbenchPage.test.tsx");
     expect(output).toContain(extra);
@@ -185,7 +185,7 @@ describe("共享列表本地选测", () => {
   }, 30000);
 
   it("列表基础卡片与筛选同时变更时跨域追踪并按文件去重", async () => {
-    const output = await selected("frontend/src/shared/ui/ListCard.tsx,frontend/src/shared/ui/toolbar/ListFilterBar.tsx");
+    const output = await selected("frontend/src/shared/ui/lists/ListCard.tsx,frontend/src/shared/ui/toolbar/ListFilterBar.tsx");
     const command = output.split("将执行：").pop()!;
     expect(command).toContain("shared/ui/ui.atoms.test.tsx");
     expect(command).toContain("business/inventory/InventoryPanel.mobile-navigation.deep.test.tsx");
@@ -193,7 +193,7 @@ describe("共享列表本地选测", () => {
     expect(command).toContain("settings/users/teams/TeamsPanel.test.tsx");
     expect(command).toContain("customers/CustomersPage.test.tsx");
     expect(command.match(/finance\/FinancePage\.test\.tsx/g)).toHaveLength(1);
-    expect(command.match(/shared\/ui\/ListPanelCard\.test\.tsx/g)).toHaveLength(1);
+    expect(command.match(/shared\/ui\/lists\/ListPanelCard\.test\.tsx/g)).toHaveLength(1);
     expect(command).not.toContain("test:full:all");
   }, 30000);
 
@@ -205,11 +205,11 @@ describe("共享列表本地选测", () => {
   }, 15000);
 
   it("CI、全局样式、未登记组件和选测规则变更仍跑全量", async () => {
-    const card = "frontend/src/shared/ui/ListCard.tsx";
+    const card = "frontend/src/shared/ui/lists/ListCard.tsx";
     expect(await selected(card, "--ci")).toContain("npm run test:full:all");
     expect(await selected(card, "CI=true")).toContain("npm run test:full:all");
     for (const path of [
-      "frontend/src/shared/ui/ListPanelCard.css",
+      "frontend/src/shared/ui/lists/ListPanelCard.css",
       "frontend/src/shared/ui/antd-adapter.css", "frontend/src/shared/ui/UnknownCard.tsx",
       "frontend/scripts/testing/shared-ui-impact.mjs",
     ]) {

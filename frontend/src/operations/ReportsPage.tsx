@@ -16,7 +16,7 @@ import { DataCenterPanel } from "./reports/DataCenterPanel";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
 import { ErrorBanner } from "../shared/ui";
-import { DataTableLoadingProvider } from "../shared/ui/DataTable";
+import { DataTableLoadingProvider } from "../shared/ui/lists/DataTable";
 import { type ReportRange, ReportsActiveContext } from "./reports/shared";
 import { preloadablePage } from "../shared/reload/moduleRecovery";
 import { AnalysisReport, ReportCommission as Commission } from "./reportEntry";

@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { AdaptiveFormGrid, BusinessRegistrationGroup, BusinessRegistrationSection, ErrorBanner, Select } from "../../../shared/ui";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { sectionLabel, useFieldConfig } from "../../../shared/forms/configurable-field/context";
-import { hasOptionBehavior, useOptionSetResource } from "../../../shared/lib/optionSets";
+import { hasOptionBehavior, useOptionSetResource } from "@/shared/lib/options/optionSets";
 import type { OptionItem } from "../../../shared/api/types/common";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { ResponsibleEmployeeSelect } from "../../../shared/forms/ResponsibleEmployeeSelect";

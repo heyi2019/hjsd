@@ -29,3 +29,5 @@ export function mergeInventoryAccount(row: Order, account: Account): InventoryOr
     inventory_type: inventoryTypeOfOrder(row, account),
   };
 }
+
+export type InventoryActionKey = "void" | "description" | "images";

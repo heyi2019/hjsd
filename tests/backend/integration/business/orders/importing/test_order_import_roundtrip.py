@@ -317,7 +317,7 @@ def test_exported_profit_rule_is_readonly_when_importing_existing_order(seeded_c
 def test_exported_dictionary_labels_can_round_trip_into_existing_order(seeded_client, seeded_db, headers, extension):
     from datetime import date
     from app.business.orders.creation.create import create_order
-    from app.settings.field_definitions.game_types import create_game_type, update_game_type
+    from app.settings.field_definitions.games.game_types import create_game_type, update_game_type
 
     game = create_game_type(seeded_db, name="原游戏", channel_regions=[{"label": "原渠道"}], actor="pytest")
     channel = game.channel_regions[0]["value"]
@@ -393,7 +393,7 @@ def test_selected_order_details_imports_snapshot_and_note_without_binding_stock(
     from sqlalchemy import select
     from app.domain.trade_models.account import Account
     from app.domain.trade_models.order import Order
-    from app.settings.field_definitions.game_types import create_game_type
+    from app.settings.field_definitions.games.game_types import create_game_type
     game = create_game_type(seeded_db, name="手游", channel_regions=[{"label": "一区"}], actor="pytest")
     book = Workbook()
     main = book.active

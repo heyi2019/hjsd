@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import type { Pool } from "@/shared/api/types/finance";
-import { columnKey } from "@/shared/lib/listColumns";
-import { DataTable } from "@/shared/ui/DataTable";
+import { columnKey } from "@/shared/lib/lists/listColumns";
+import { DataTable } from "@/shared/ui/lists/DataTable";
 import { H5FinanceList } from "../shared/H5FinanceReport";
 import { H5FundsWallet } from "./H5FundsWallet";
 import "./H5FundsAccounts.css";

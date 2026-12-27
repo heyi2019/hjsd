@@ -1,7 +1,7 @@
 import { Popover, Typography } from "antd";
 import { auditFundFields, auditActorName, auditConfigName, auditObjectName, auditReason } from "./auditLabels";
 import { auditActionLabel } from "./auditHelpers";
-import { useListViewColumns } from "@/shared/lib/listColumns";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import type { ColumnsType } from "antd/es/table";
 import type { AuditLogRow } from "../../shared/api/types/ops";

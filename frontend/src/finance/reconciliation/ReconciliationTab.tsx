@@ -11,15 +11,15 @@ import { H5ReconciliationDifference, H5ReconciliationHistory } from "@h5/finance
 import { visibleFieldKeys } from "@h5/shared/ui/H5TableRecord";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { useSession } from "../../shared/state/session";
-import { ListPanelCard } from "../../shared/ui/ListPanelCard";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { useContext, useMemo, useState } from "react";
 import { indexEmployeeNames, operatorNamesById } from "../../shared/lib/operatorDisplay";
 /** 资金对账 Tab：对账记录列表、创建与处理。 */
 import { Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { StatRow, DataTable, ErrorBanner, MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
-import { useListViewColumns } from "../../shared/lib/listColumns";
-import { configurableLabel } from "../../shared/lib/optionSets";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
+import { configurableLabel } from "@/shared/lib/options/optionSets";
 import { RECONCILIATION_STATUS_LABEL } from "../../shared/lib/labels";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import type { Reconciliation } from "../../shared/api/types/finance";

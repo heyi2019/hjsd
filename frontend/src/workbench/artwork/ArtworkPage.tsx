@@ -1,11 +1,11 @@
-import { ListPagination } from "@/shared/ui/ListPagination";
+import { ListPagination } from "@/shared/ui/lists/ListPagination";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ToolPageHeader } from "@/shared/ui/ToolPageHeader";
 import { PictureOutlined, FileTextOutlined, BookOutlined, AppstoreOutlined, CloudOutlined, DesktopOutlined } from "@ant-design/icons";
 import { ErrorBanner, HelpHint, Select } from "@/shared/ui";
 import { type ElementRef, useRef, useState } from "react";
-import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
+import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
 import { Alert, Card, Empty, Segmented, Skeleton, Spin, Tabs } from "antd";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useSession } from "@/shared/state/session";

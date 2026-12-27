@@ -1,6 +1,6 @@
 import { CalendarOutlined, FileTextOutlined } from "@ant-design/icons";
 import type { ReactNode } from "react";
-import { MetricArt } from "@/shared/ui/MetricArt";
+import { MetricArt } from "@/shared/ui/statistics/MetricArt";
 import { MoneyText } from "@/shared/ui/MoneyText";
 import shield from "./DepositShield.svg";
 import "./H5ReportDetail.css";

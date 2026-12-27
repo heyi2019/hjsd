@@ -5,8 +5,8 @@ import { ErrorBanner } from "@/shared/ui/ErrorBanner";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { ExportButton } from "@/shared/ui/ExportButton";
 import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
-import { DataTable } from "@/shared/ui/DataTable";
-import { ListPanelCard } from "@/shared/ui/ListPanelCard";
+import { DataTable } from "@/shared/ui/lists/DataTable";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { StatusTag } from "@/shared/ui/StatusTag";
 import { weiboWorkbenchApi, type WeiboJob } from "@/shared/api/weiboWorkbench.api";
 

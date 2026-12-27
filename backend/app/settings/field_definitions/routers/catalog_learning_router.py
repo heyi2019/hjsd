@@ -11,7 +11,7 @@ from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import CurrentUser, PERM_ORDER_TYPE_MANAGE
 from app.settings.ai_training.access import can_contribute
 from app.settings.auth.session import get_current_user
-from app.settings.field_definitions import catalog_learning
+from app.settings.field_definitions.games import catalog_learning
 from app.shared.options.fixed_option_codes import AI_TRAINING_CODES
 
 router = APIRouter(prefix="/game-types/{game_id}/catalog", tags=["游戏知识学习"])

@@ -4,7 +4,7 @@
 export const MODAL_OWNERS = new Set(["BusinessActionModal", "FeatureModal", "ConfirmDialog"]
   .map(name => "src/shared/ui/modals/" + name + ".tsx"));
 export const SELECT_OWNER = "src/shared/ui/Select.tsx";
-export const SEARCH_OWNER = "src/shared/ui/SearchInput.tsx";
+export const SEARCH_OWNER = "src/shared/ui/filters/SearchInput.tsx";
 export const POOL_OWNER = "src/shared/lib/referenceOptions.ts";
 export const DATE_OWNER = "src/shared/ui/DateField.tsx";
 export const REGISTRATION_OWNER = "src/shared/ui/modals/BusinessRegistrationModal.tsx";
@@ -25,13 +25,13 @@ export const READ_ONLY_BUTTONS = new Map([
     '<Button type="link" onClick={() => setDetailContractId(row.id)}>查看</Button>',
     '<Button onClick={() => setDetailContractId(null)}>关闭</Button>',
   ]],
-  ["src/business/orders/ledger/OrdersLedgerExpandedRow.tsx", [
+  ["src/business/orders/ledger/table/OrdersLedgerExpandedRow.tsx", [
     '<Button size="small" onClick={(event) => { event.stopPropagation(); void editor.loadLedgerDetail(order); }}>重新加载订单详情</Button>',
   ]],
   ["src/finance/reconciliation/modals/ReconciliationModal.tsx", [
     '<Button size="small" onClick={retry}>重试</Button>',
   ]],
-  ["src/business/inventory/InventoryPanel/InventoryLedger.tsx", [
+  ["src/business/inventory/InventoryPanel/list/InventoryLedger.tsx", [
     '<Button size="small" onClick={() => { list.setNonzeroTransitCost(false); list.setPage(1); }}>清除在途成本筛选</Button>',
   ]],
   ["src/settings/config_center/field_configuration/form_fields/OrderFormFieldsPanel.columns.tsx", [

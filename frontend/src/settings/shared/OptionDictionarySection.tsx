@@ -1,14 +1,14 @@
 import { moveAdjacent } from "@/shared/lib/moveAdjacent";
-import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
+import { actionGroupWidth } from "@/shared/lib/lists/actionColumnWidth";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
-import { useListViewColumns } from "@/shared/lib/listColumns";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { useSession } from "@/shared/state/session";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { CfgItem } from "@/shared/forms/configurable-field/items";
 import { FieldConfigScope } from "@/shared/forms/configurable-field/context";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { Alert, Checkbox, Form, Input, Space, Switch } from "antd";
-import { ListCard } from "@/shared/ui/ListCard";
+import { ListCard } from "@/shared/ui/lists/ListCard";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useRef, useState } from "react";
 import { optionSetsApi } from "@/shared/api/options.api";

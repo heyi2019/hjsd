@@ -1,8 +1,8 @@
 /** AI 找号训练目录（样本、批量评估、相似样本、学习库）的主面板。 */
-import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
+import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { useTrainingPagination } from "./useTrainingPagination";
-import { SearchField } from "@/shared/ui/SearchInput";
+import { SearchField } from "@/shared/ui/filters/SearchInput";
 import "./AiTrainingPanel.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { DesktopToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
@@ -11,7 +11,7 @@ import { useCallback, useRef, useState } from "react";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { TrainingLearningLibrary } from "./TrainingLearningLibrary";
 import { Card, Empty, type InputRef, Space, Tabs, Typography } from "antd";
-import { ListCard } from "@/shared/ui/ListCard";
+import { ListCard } from "@/shared/ui/lists/ListCard";
 import { aiTrainingApi, type TrainingFeature, type TrainingLibrary as LibraryData, type TrainingSample, type TrainingStats } from "@/shared/api/aiTraining.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";

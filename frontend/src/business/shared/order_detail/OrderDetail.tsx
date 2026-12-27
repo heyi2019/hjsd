@@ -10,7 +10,7 @@ import type { Account } from "../../../shared/api/types/accounts";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { formatDateTimeMinute } from "../../../shared/lib/format";
 import { currentDevUser, type NormalizedError } from "../../../shared/api/client";
-import { useOptionSetResource } from "../../../shared/lib/optionSets";
+import { useOptionSetResource } from "@/shared/lib/options/optionSets";
 import { ErrorBanner } from "../../../shared/ui";
 import { useSession } from "../../../shared/state/session";
 import { OrderDetailView } from "./OrderDetailView";

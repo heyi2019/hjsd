@@ -506,8 +506,8 @@ def test_acquisition_uses_public_terms_and_only_reviewed_suggestions(seeded_clie
     import json
     from app.customers.wechat.analysis import analysis_router
     from app.customers.wechat.analysis import deepseek
-    from app.settings.field_definitions.game_types import list_game_types
-    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
+    from app.settings.field_definitions.games.game_types import list_game_types
+    from app.settings.field_definitions.games.game_catalog import CatalogDraft, save_entry
 
     game = list_game_types(seeded_db)[0]
     save_entry(seeded_db, game.id, CatalogDraft(kind="term", name="全皮肤", aliases=["满图鉴"]), "admin")

@@ -1,8 +1,8 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { useListDefaults } from "@/shared/lib/listColumns";
+import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
-import { assertPageResponse } from "@/shared/lib/pageResponse";
+import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { cashflowsApi } from "../../shared/api/cashflows.api";

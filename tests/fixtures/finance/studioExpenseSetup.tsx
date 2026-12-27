@@ -5,7 +5,7 @@ import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { employeesApi } from "@/shared/api/org.api";
 import { StudioExpensePanel } from "@/finance/studio/StudioExpensePanel";
-import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 import { BusinessPeriodProvider, useBusinessPeriod } from "@/shared/state/businessPeriod";
 import { studioExpenseSummary } from "@fixtures/shared/api/api-responses";
 import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";

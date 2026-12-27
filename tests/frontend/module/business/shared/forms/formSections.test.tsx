@@ -14,7 +14,7 @@ import { counterpartiesApi } from "@/shared/api/counterparties.api";
 import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { FinanceExpenseItems } from "@/business/shared/order-create/finance/FinanceExpenseItems";
 import { InstallmentScheduleFields } from "@/business/shared/forms/InstallmentScheduleFields";
-import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 import { optionSetsApi } from "@/shared/api/options.api";
 
 vi.mock("@/shared/api/options.api");

@@ -16,7 +16,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import type { Account } from "@/shared/api/types/accounts";
 import { normalizeError } from "@/shared/api/client";
-import { useOptionSetResource } from "@/shared/lib/optionSets";
+import { useOptionSetResource } from "@/shared/lib/options/optionSets";
 import { BusinessRegistrationModal, BusinessRegistrationSection, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, Select } from "@/shared/ui";
 import { moneyRules } from "@/shared/lib/validators";
 import { CfgItem } from "@/shared/forms/configurable-field/items";

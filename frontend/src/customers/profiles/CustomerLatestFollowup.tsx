@@ -1,4 +1,4 @@
-import { assertPageResponse } from "@/shared/lib/pageResponse";
+import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { CommentOutlined } from "@ant-design/icons";
 import { Descriptions, Pagination, Space, Spin, Typography } from "antd";
@@ -10,7 +10,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { wechatApi, type CustomerFollowup } from "@/shared/api/wechat.api";
 import { formatDateTimeMinute } from "@/shared/lib/format";
 import { ErrorBanner, PermissionButton } from "@/shared/ui";
-import { usePartyDetail } from "../shared/usePartyDetail";
+import { usePartyDetail } from "../shared/detail/usePartyDetail";
 
 export function CustomerLatestFollowup({ customerId, onOpen }: { customerId: number; onOpen: (id: number) => void }) {
   const [expanded, setExpanded] = useState(false);

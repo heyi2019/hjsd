@@ -1,13 +1,13 @@
 import { ApartmentOutlined } from "@ant-design/icons";
-import { ExpandedDetailSection } from "../../../shared/ui/ExpandedDetailSection";
+import { ExpandedDetailSection } from "@/shared/ui/details/ExpandedDetailSection";
 import "@h5/operations/reports/commission/H5Commission.css";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
-import { useListDefaults, useListViewColumns } from "@/shared/lib/listColumns";
+import { useListDefaults, useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { validCommission } from "../reportValidation";
-import { ListPanelCard } from "../../../shared/ui/ListPanelCard";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { TimeOrderControl, TimeOrderIndicator } from "../../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../../shared/ui/toolbar/ToolbarSelect";
 /** Commission：从 ReportsPage.tsx 拆出的单个报表视图。 */

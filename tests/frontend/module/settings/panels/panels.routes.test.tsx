@@ -6,7 +6,7 @@ import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
-import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 import { poolsApi } from "@/shared/api/pools.api";
 import { PoolsPanel } from "@/settings/config_center/business_categories/fund_accounts/PoolsPanel";
 import { CONFIG_CENTER_GROUP_ORDER, SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "@/settings/configCatalog";

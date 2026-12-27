@@ -1,13 +1,13 @@
 import { auditObjectNames, auditObjectQuery, auditObjectSearchCodes, isSelectableAuditEntityType } from "./auditLabels";
 import { AUDIT_CONFIG_ITEMS, ENTITY_TYPE_VALUES } from "./auditHelpers";
-import { useCachedListScopes, useListDefaults } from "@/shared/lib/listColumns";
+import { useCachedListScopes, useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { auditApi } from "../../shared/api/reports.api";
 import type { AuditLogRow } from "../../shared/api/types/ops";
 import { normalizeError } from "../../shared/api/client";
 import { AUDIT_ACTION_LABEL, ENTITY_TYPE_LABEL } from "../../shared/lib/labels";
-import { useOptionSet, useOptionSetWithHistory } from "../../shared/lib/optionSets";
+import { useOptionSet, useOptionSetWithHistory } from "@/shared/lib/options/optionSets";
 import { useFormScopes } from "../config_center/field_configuration/form_fields/formScopes";
 import { CONFIG_ENTITY_TYPE_LABEL, POOL_AUDIT_ENTITY_TYPES } from "../configCatalog";
 import type { AuditNavigation } from "./useAuditNavigation";

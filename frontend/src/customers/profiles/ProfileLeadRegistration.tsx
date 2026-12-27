@@ -1,6 +1,6 @@
 import type { Customer } from "@/shared/api/types/customers";
 import { useEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
-import { useOptionSetResource } from "@/shared/lib/optionSets";
+import { useOptionSetResource } from "@/shared/lib/options/optionSets";
 import { ErrorBanner } from "@/shared/ui";
 import { LeadRegistrationModal } from "../leads/LeadRegistrationModal";
 import { useCustomerLeadActions } from "../leads/useCustomerLeadActions";

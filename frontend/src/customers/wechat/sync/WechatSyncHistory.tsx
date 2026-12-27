@@ -1,9 +1,9 @@
 import { SyncOutlined } from "@ant-design/icons";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
-import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
+import { ExpandedDetailSection } from "@/shared/ui/details/ExpandedDetailSection";
 import { formatWechatTime } from "../wechat-time";
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
-import { ListPageSteps } from "@/shared/ui/ListPagination";
+import { ListPageSteps } from "@/shared/ui/lists/ListPagination";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ErrorBanner, DataTable, HelpHint, PermissionButton, PermissionGate, StatusTag } from "@/shared/ui";
 import { Space, Typography } from "antd";

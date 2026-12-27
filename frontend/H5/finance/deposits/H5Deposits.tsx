@@ -1,8 +1,8 @@
 import { money } from "@/shared/lib/format";
 import { compareMoney } from "@/shared/lib/money";
-import { MetricArt } from "@/shared/ui/MetricArt";
+import { MetricArt } from "@/shared/ui/statistics/MetricArt";
 import { MoneyText } from "@/shared/ui/MoneyText";
-import { StatRow } from "@/shared/ui/StatCard";
+import { StatRow } from "@/shared/ui/statistics/StatCard";
 import { H5DetailTable } from "../../shared/ui/H5Detail/H5DetailTable";
 import "./H5Deposits.css";
 

@@ -8,7 +8,7 @@ import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import type { OrderFormField } from "@/shared/api/types/forms";
 import { optionSet, optionSetList } from "@fixtures/shared/api/api-responses";
-import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 vi.mock("@/shared/api/cashflows.api");

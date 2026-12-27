@@ -1,11 +1,11 @@
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
 import { auditActorOption, auditObjectName, isActiveAuditAction } from "./auditLabels";
 import { CONFIG_ITEM_OPTIONS, actionFilterLabel } from "./auditHelpers";
-import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
+import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
 import type { AuditLogRow } from "../../shared/api/types/ops";
 import { DataTable, ErrorBanner, Select } from "../../shared/ui";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
-import { ListPanelCard } from "../../shared/ui/ListPanelCard";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { useAuditNavigation } from "./useAuditNavigation";
 import { useAuditQuery } from "./useAuditQuery";
 import { useAuditColumns } from "./useAuditColumns";

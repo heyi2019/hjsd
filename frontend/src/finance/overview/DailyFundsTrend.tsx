@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { FinanceOverview } from "@/shared/api/types/finance";
 import { compareMoney } from "@/shared/lib/money";
 import { money } from "@/shared/lib/format";
-import { ListPanelCard } from "@/shared/ui/ListPanelCard";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import "./DailyFundsTrend.css";
 
 export function DailyFundsTrend({ overview, onOpen, onAccount }: {

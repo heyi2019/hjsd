@@ -2,7 +2,7 @@ import { buildCustomerDraft } from "../../forms/customerDraft";
 import { today } from "../../../../shared/lib/format";
 import { isConditionActive } from "../../../../shared/forms/configurable-field/rules";
 import type { FieldConfigMap } from "../../../../shared/forms/configurable-field/context";
-import { optionHasBehavior } from "../../../../shared/lib/optionSets";
+import { optionHasBehavior } from "@/shared/lib/options/optionSets";
 import type { BusinessOrderType } from "../../../../shared/api/types/orders";
 import type { ordersApi } from "../../../../shared/api/orders-api/orders";
 

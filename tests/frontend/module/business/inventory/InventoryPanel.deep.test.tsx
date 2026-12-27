@@ -8,7 +8,7 @@ import * as session from "@/shared/state/session";
 import * as download from "@/shared/api/download";
 import { today } from "@/shared/lib/format";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
-import { useExecutionCache } from "@/business/inventory/InventoryPanel/useExecutionCache";
+import { useExecutionCache } from "@/business/inventory/InventoryPanel/detail/useExecutionCache";
 import { consignmentListings } from "@/business/shared/operations/consignment/consignment-logic";
 import { OrderPlatformOffsaleModal } from "@/business/shared/operations/offsale/offsale-modal";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";

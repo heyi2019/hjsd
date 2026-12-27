@@ -8,8 +8,9 @@ from app.core.database import get_db
 from app.core.security import CurrentUser
 from app.settings.auth.session import get_current_user
 from app.core.actor import actor_name as _actor
-from app.settings.field_definitions import catalog_import, game_catalog, schemas
-from app.settings.field_definitions.game_types import (
+from app.settings.field_definitions import schemas
+from app.settings.field_definitions.games import catalog_import, game_catalog
+from app.settings.field_definitions.games.game_types import (
     create_game_type as foundation_create_game_type,
     delete_game_type as foundation_delete_game_type,
     list_game_types as foundation_list_game_types,
@@ -19,7 +20,7 @@ from app.settings.field_definitions.game_types import (
     update_game_type as foundation_update_game_type,
 )
 from app.domain.foundation import GameTypeOption
-from ..game_icons import icons
+from ..games.game_icons import icons
 from ._router_shared import manage_game_types
 
 router = APIRouter(tags=["BAS-02/03 业务与资金主数据"])

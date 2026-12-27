@@ -15,10 +15,10 @@ import { FinancePage } from "@/finance/FinancePage";
 import { useFinanceResources } from "@/finance/controller/useFinanceResources";
 import { useCashflowResources } from "@/finance/cashflow/useCashflowResources";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
-import { useListConfigStatus } from "@/shared/lib/listColumns";
+import { useListConfigStatus } from "@/shared/lib/lists/listColumns";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { optionSetsApi } from "@/shared/api/options.api";
-import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 import { OPTION_SET_SEED } from "@fixtures/shared/seeds/optionSetsSeed";
 import { previousReportPeriod } from "@/shared/lib/reportPeriod";
 

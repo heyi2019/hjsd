@@ -2,7 +2,7 @@ import { HelpHint } from "@/shared/ui/HelpHint";
 import type { ReactNode } from "react";
 import { money } from "@/shared/lib/format";
 import type { ColumnsType } from "antd/es/table";
-import { columnKey } from "@/shared/lib/listColumns";
+import { columnKey } from "@/shared/lib/lists/listColumns";
 import { fieldsOf, isActionColumn, RecordFields, summaryFields } from "../../shared/ui/H5TableRecord";
 import "./H5FinanceReport.css";
 

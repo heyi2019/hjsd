@@ -3,7 +3,7 @@ import { Card } from "antd";
 import { useSession } from "@/shared/state/session";
 import { useState } from "react";
 import { PermissionButton } from "@/shared/ui";
-import { LedgerExportTemplate } from "@/business/orders/ledger/LedgerExportTemplate";
+import { LedgerExportTemplate } from "@/business/orders/ledger/exporting/LedgerExportTemplate";
 
 export function ExportPreferences() {
   const [open, setOpen] = useState(false);

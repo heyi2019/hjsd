@@ -22,7 +22,7 @@ import { ordersApi } from "@/shared/api/orders-api/orders";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
-import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 import { optionSet } from "@fixtures/shared/api/api-responses";
 import { OPTION_SET_SEED } from "@fixtures/shared/seeds/optionSetsSeed";
 

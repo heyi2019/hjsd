@@ -11,7 +11,7 @@ import { notificationsApi } from "@/shared/api/notifications.api";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { reportsApi } from "@/shared/api/reports.api";
-import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/options/optionSets";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { appMessage } from "@/shared/ui/appFeedback";

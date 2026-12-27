@@ -34,7 +34,7 @@ def _pool(seeded_db, code: str, **kwargs):
 
 
 def test_master_data_names_reject_null_characters_before_writing(seeded_db):
-    from app.settings.field_definitions.game_types import create_game_type
+    from app.settings.field_definitions.games.game_types import create_game_type
 
     operations = (
         lambda: create_pool(seeded_db, name="账户\x00名称", actor="pytest"),

@@ -1,6 +1,6 @@
 import { ErrorBanner } from "../../../shared/ui";
-import { InventoryLedger } from "./InventoryLedger";
-import { InventoryModals } from "./InventoryModals";
+import { InventoryLedger } from "./list/InventoryLedger";
+import { InventoryModals } from "./modals/InventoryModals";
 import type { InventoryController } from "./useInventoryController";
 import type { ReactNode } from "react";
 

@@ -6,7 +6,7 @@ import { studioExpensesApi } from "../../shared/api/studioExpenses.api";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { STUDIO_EXPENSE_ITEM_SET, STUDIO_INCOME_ITEM_SET } from "../../shared/lib/labels";
 import { isDecimalString } from "../../shared/lib/money";
-import { useOptionSetResource } from "../../shared/lib/optionSets";
+import { useOptionSetResource } from "@/shared/lib/options/optionSets";
 import type { PeriodState } from "../../shared/state/businessPeriod";
 import { useActiveReload } from "../../shared/reload/useActiveReload";
 

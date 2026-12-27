@@ -24,7 +24,7 @@ function prefetchPage(key: string) {
 
 function prepareList(scope: string) {
   const current = captureApiSession();
-  void import("../shared/lib/listColumns").then(module => {
+  void import("../shared/lib/lists/listColumns").then(module => {
     if (current()) return module.readListDefaults(scope);
   }).catch(() => undefined);
 }

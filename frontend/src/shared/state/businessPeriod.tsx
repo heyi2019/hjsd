@@ -27,7 +27,7 @@ export function announceBusinessPeriodChange(startDay: number) {
   window.dispatchEvent(new CustomEvent(PERIOD_CHANGED, { detail: startDay }));
 }
 
-type InitialOptions = () => Promise<import("../lib/optionSetsStore").OptionSetMap> | undefined;
+type InitialOptions = () => Promise<import("../lib/options/optionSetsStore").OptionSetMap> | undefined;
 
 function usePeriodState(initialOptions?: InitialOptions): PeriodState {
   const [startDay, setStartDay] = useState(16);

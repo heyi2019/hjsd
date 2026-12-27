@@ -659,7 +659,7 @@ def test_existing_order_import_checks_current_account_instead_of_old_snapshot(se
     from datetime import date
     from app.business.orders.creation.create import create_order
     from app.domain.trade_models.account import Account
-    from app.settings.field_definitions.game_types import create_game_type
+    from app.settings.field_definitions.games.game_types import create_game_type
 
     game = create_game_type(seeded_db, name="历史游戏", actor="pytest")
     order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 17), actor="pytest",
@@ -682,7 +682,7 @@ def test_existing_order_import_checks_current_account_instead_of_old_snapshot(se
 def test_new_order_import_resolves_game_and_channel_labels_to_codes(seeded_client, seeded_db, headers):
     from sqlalchemy import select
     from app.domain.trade_models.order import Order
-    from app.settings.field_definitions.game_types import create_game_type
+    from app.settings.field_definitions.games.game_types import create_game_type
 
     game = create_game_type(seeded_db, name="导入游戏", channel_regions=[{"label": "安卓一区"}], actor="pytest")
     content = ("订单号,入库时间,业务类型,游戏账号/产品,游戏/产品类型,渠道 / 区服\n"
@@ -704,7 +704,7 @@ def test_execute_creates_unbound_orders_reserves_numbers_and_is_idempotent_on_sk
     from app.business.orders.creation.create import create_order
     from app.domain.trade_models.account import Account
     from app.domain.trade_models.order import Order
-    from app.settings.field_definitions.game_types import create_game_type
+    from app.settings.field_definitions.games.game_types import create_game_type
 
     game = create_game_type(seeded_db, name="手游", actor="pytest")
     content = ("订单号,入库时间,业务类型,游戏账号/产品,游戏/产品类型,订单备注\n"
@@ -732,7 +732,7 @@ def test_import_without_game_account_preserves_game_type(seeded_client, seeded_d
     from sqlalchemy import func, select
     from app.domain.trade_models.account import Account
     from app.domain.trade_models.order import Order
-    from app.settings.field_definitions.game_types import create_game_type
+    from app.settings.field_definitions.games.game_types import create_game_type
 
     game = create_game_type(seeded_db, name="缺少账号的历史游戏", actor="pytest")
     seeded_db.commit()

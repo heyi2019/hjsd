@@ -1,6 +1,6 @@
 import { AMOUNT_COUNT_PLACEHOLDER, type AmountCountItem, type AmountCountSummaryStatus } from "@/finance/shared/AmountCountSummary";
 import { MoneyText } from "@/shared/ui/MoneyText";
-import { MetricArt } from "@/shared/ui/MetricArt";
+import { MetricArt } from "@/shared/ui/statistics/MetricArt";
 import { H5CashflowTotals } from "../shared/H5CashflowTotals";
 import "./H5StudioTotals.css";
 

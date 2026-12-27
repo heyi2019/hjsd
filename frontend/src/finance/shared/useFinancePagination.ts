@@ -2,7 +2,7 @@ import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
-import { assertPageResponse } from "../../shared/lib/pageResponse";
+import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
 
 type PageRequest = { limit: number; offset: number };
 type PageResult<T, S> = { items: T[]; total: number; totals?: S };

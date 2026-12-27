@@ -10,7 +10,7 @@ import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import type { OrderFormField } from "@/shared/api/types/forms";
 import { optionSet } from "@fixtures/shared/api/api-responses";
-import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 import { renderLight } from "@fixtures/shared/render";
 import { OrderFormFieldsPanel } from "@/settings/config_center/field_configuration/form_fields/OrderFormFieldsPanel";

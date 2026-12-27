@@ -7,7 +7,7 @@ import { renderLight } from "@fixtures/shared/render";
 import { accounts, loadStandaloneActionExecution, setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
 import { orderCashflowDetails, inventoryLedgerResponse } from "@fixtures/shared/api/api-responses";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
-import { useInventoryActions } from "@/business/inventory/InventoryPanel/useInventoryActions";
+import { useInventoryActions } from "@/business/inventory/InventoryPanel/actions/useInventoryActions";
 import { appMessage } from "@/shared/ui/appFeedback";
 import type { Account } from "@/shared/api/types/accounts";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";

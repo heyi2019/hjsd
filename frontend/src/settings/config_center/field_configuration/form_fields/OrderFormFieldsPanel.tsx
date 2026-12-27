@@ -1,6 +1,6 @@
 import { FormOutlined } from "@ant-design/icons";
-import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
-import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
+import { ExpandedDetailSection } from "@/shared/ui/details/ExpandedDetailSection";
+import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
 
 /** 表单字段配置面板：按表单作用域（33 个业务表单）配置字段的
  *  新增、删除、必填态（必填/条件必填/选填）、停用/启用。字段可配置必填态与启用态；

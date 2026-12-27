@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { AnalysisDimension } from "@/shared/api/types/reporting";
-import { MetricArt, type MetricIllustration } from "@/shared/ui/MetricArt";
+import { MetricArt, type MetricIllustration } from "@/shared/ui/statistics/MetricArt";
 import "./H5Analysis.css";
 
 const illustrations: Partial<Record<AnalysisDimension, MetricIllustration>> = {

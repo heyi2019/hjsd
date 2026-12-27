@@ -1,4 +1,4 @@
-import { ListCard } from "@/shared/ui/ListCard";
+import { ListCard } from "@/shared/ui/lists/ListCard";
 import { ArrowRightOutlined } from "@ant-design/icons";
 
 export function PendingTasks({ inventory, contracts, onInventory, onContracts }: {

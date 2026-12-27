@@ -1,10 +1,10 @@
 import { groupPermissions } from "../../shared/permissionGroups";
-import { actionColumnWidth } from "@/shared/lib/actionColumnWidth";
+import { actionColumnWidth } from "@/shared/lib/lists/actionColumnWidth";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Alert, Checkbox, Form, Input, Space } from "antd";
 import { useOrganizationCreateTrigger } from "../shared/useOrganizationCreateEditor";
-import { ListCard } from "@/shared/ui/ListCard";
+import { ListCard } from "@/shared/ui/lists/ListCard";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { useCallback, useEffect, useState } from "react";
 import { rolesApi, type ManagedRole } from "@/shared/api/roles.api";

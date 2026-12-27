@@ -21,7 +21,7 @@ import {
 } from "./OrderDetail.shared";
 import { useOrderOperatorOptions } from "./useOrderOperatorOptions";
 import { currentDevUser } from "../../../shared/api/client";
-import { useOptionSetWithHistory } from "../../../shared/lib/optionSets";
+import { useOptionSetWithHistory } from "@/shared/lib/options/optionSets";
 
 /** 无事件的入库行可编辑订单，其他派生记录只读。 */
 function historyOnly(item: OrderExecutionRow) {

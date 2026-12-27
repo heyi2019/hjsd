@@ -25,7 +25,7 @@ import { useCreateBusinessLookups } from "./create/useCreateBusinessLookups";
 import { useCreateDraftBaseline } from "./create/useCreateDraftBaseline";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
-import { optionHasBehavior } from "../../../shared/lib/optionSets";
+import { optionHasBehavior } from "@/shared/lib/options/optionSets";
 import { useCreateFormDefaults } from "./create/useCreateFormDefaults";
 import { useCreateOrderSubmit, type RepurchaseState, type ReviewState } from "./create/useCreateOrderSubmit";
 import { CreateConfirmDialogs } from "./create/CreateConfirmDialogs";

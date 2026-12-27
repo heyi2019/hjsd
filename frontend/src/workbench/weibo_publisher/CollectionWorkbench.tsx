@@ -9,7 +9,7 @@ import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { ErrorBanner } from "@/shared/ui/ErrorBanner";
 import { collectionPlan, collectionDefaults, type CollectionForm } from "./collection/collectionPlan";
-import { ListPanelCard } from "@/shared/ui/ListPanelCard";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { localChrome, recollectGroup } from "./collection/chromeReader";
 import { ChromeCollection } from "./collection/ChromeCollection";

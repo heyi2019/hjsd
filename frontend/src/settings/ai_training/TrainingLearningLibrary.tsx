@@ -1,7 +1,7 @@
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { Card, Empty, Skeleton, Space, Typography } from "antd";
-import { ListCard } from "@/shared/ui/ListCard";
-import { FilteredListEmpty } from "@/shared/ui/FilteredListEmpty";
+import { ListCard } from "@/shared/ui/lists/ListCard";
+import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { type ElementRef, useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";

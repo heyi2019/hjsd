@@ -1,6 +1,6 @@
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { usePartyCreateKey } from "@/shared/forms/party-input/usePartyCreateKey";
-import { partyContactsFromForm } from "../shared/partyContacts";
+import { partyContactsFromForm } from "../shared/contacts/partyContacts";
 import { Form } from "antd";
 import { useSession } from "../../shared/state/session";
 import { useCustomerColumns } from "./useCustomerColumns";
@@ -8,13 +8,13 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useMemo, useState } from "react";
 import { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { customersApi } from "../../shared/api/customers.api";
-import { useCreatorOptions } from "../shared/useCreatorOptions";
+import { useCreatorOptions } from "../shared/list/useCreatorOptions";
 import type { Customer } from "../../shared/api/types/customers";
-import { useOptionSet } from "../../shared/lib/optionSets";
+import { useOptionSet } from "@/shared/lib/options/optionSets";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
-import { collectExtras } from "../shared/customer-form-extra";
-import { usePartyDetailSelection } from "../shared/usePartyDetailSelection";
+import { collectExtras } from "../shared/fields/customer-form-extra";
+import { usePartyDetailSelection } from "../shared/detail/usePartyDetailSelection";
 
 // 加载期静态兜底：与后端 CustomerStatus 枚举及 PARTY_LABELS 一致。
 const CUSTOMER_STATUS_FALLBACK = [

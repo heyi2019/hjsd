@@ -14,7 +14,7 @@ import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { optionSetsApi } from "@/shared/api/options.api";
-import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 import { OPTION_SET_SEED } from "@fixtures/shared/seeds/optionSetsSeed";
 
 vi.mock("@/shared/api/cashflows.api");

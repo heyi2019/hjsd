@@ -1,6 +1,6 @@
 import { customersApi } from "../../shared/api/customers.api";
 import { today } from "../../shared/lib/format";
-import { readListDefaults } from "../../shared/lib/listColumns";
+import { readListDefaults } from "@/shared/lib/lists/listColumns";
 
 /** 只在新会话直达默认客户档案时预取，按全部创建日期和列表默认分页预取。 */
 export async function prefetchCustomerHome(isCurrent: () => boolean) {

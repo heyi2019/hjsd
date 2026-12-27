@@ -1,5 +1,5 @@
-import { useListDefaults } from "@/shared/lib/listColumns";
-import { useCustomerListRefresh } from "../shared/useCustomerListRefresh";
+import { useListDefaults } from "@/shared/lib/lists/listColumns";
+import { useCustomerListRefresh } from "../shared/list/useCustomerListRefresh";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useMemo, useState } from "react";
 import { customersApi } from "../../shared/api/customers.api";
@@ -7,7 +7,7 @@ import { captureApiSession, normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
 import type { Customer, CustomerSummary } from "../../shared/api/types/customers";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
-import { assertPageResponse } from "../../shared/lib/pageResponse";
+import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { today } from "../../shared/lib/format";
 import { appMessage } from "../../shared/ui/appFeedback";

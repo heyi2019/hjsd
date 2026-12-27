@@ -12,7 +12,7 @@ import { poolsApi } from "@/shared/api/pools.api";
 import { resolveMock } from "@fixtures/shared/api/mock-api";
 import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
-import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 
 export let ui: ReturnType<typeof userEvent.setup>;
 

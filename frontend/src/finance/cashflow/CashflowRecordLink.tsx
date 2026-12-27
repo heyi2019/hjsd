@@ -5,7 +5,7 @@ import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import type { Cashflow } from "@/shared/api/types/finance";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { CASHFLOW_CATEGORY_LABEL } from "@/shared/lib/labels";
-import { useListViewColumns } from "@/shared/lib/listColumns";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { useSession } from "@/shared/state/session";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { ErrorBanner, MoneyText, PermissionButton } from "@/shared/ui";

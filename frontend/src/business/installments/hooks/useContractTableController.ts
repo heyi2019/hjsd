@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef } from "react";
 import { normalizeError } from "../../../shared/api/client";
 import { useEmployeeOptions } from "../../../shared/hooks/useEmployeeOptions";
-import { useListViewColumns } from "../../../shared/lib/listColumns";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../../shared/state/session";
 import type { Permission } from "../../../shared/state/session";

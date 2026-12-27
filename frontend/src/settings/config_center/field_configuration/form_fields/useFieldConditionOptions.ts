@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { OrderFormField } from "@/shared/api/types/forms";
-import { useOptionSet } from "@/shared/lib/optionSets";
+import { useOptionSet } from "@/shared/lib/options/optionSets";
 import { createConditionIndex } from "./conditionIndex";
 import { fieldOptionRule, normalizeOptionItems } from "./fieldOptionRules";
 import { useFieldReferenceNames } from "./useFieldReferenceNames";

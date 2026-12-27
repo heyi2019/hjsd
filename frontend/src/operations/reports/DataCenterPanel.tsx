@@ -5,7 +5,7 @@ import "@h5/operations/reports/data_center/H5DataCenter.css";
 import { H5ReportHint } from "@h5/operations/reports/H5ReportHint";
 import { validOverview } from "./reportValidation";
 import { H5PeriodFilterBar } from "@h5/shared/ui/H5PeriodFilterBar";
-import { ListPanelCard } from "@/shared/ui/ListPanelCard";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { OutstandingDepositsModal } from "./OutstandingDepositsModal";
 import { useSession } from "@/shared/state/session";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";

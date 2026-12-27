@@ -1,6 +1,6 @@
-import { DataTable } from "@/shared/ui/DataTable";
+import { DataTable } from "@/shared/ui/lists/DataTable";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import "@/shared/ui/DetailTable.css";
+import "@/shared/ui/details/DetailTable.css";
 import "./H5DetailTable.css";
 
 type H5DetailTableProps<T> = Pick<Parameters<typeof DataTable<T>>[0],

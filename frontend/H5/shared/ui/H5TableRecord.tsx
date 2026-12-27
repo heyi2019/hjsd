@@ -1,6 +1,6 @@
 import type { ColumnType, ColumnsType } from "antd/es/table";
 import { isValidElement, useState, type ReactNode } from "react";
-import { columnKey } from "@/shared/lib/listColumns";
+import { columnKey } from "@/shared/lib/lists/listColumns";
 import "./H5TableRecord.css";
 import "./H5RecordSummary.css";
 import { H5DisclosureButton } from "./H5Disclosure";

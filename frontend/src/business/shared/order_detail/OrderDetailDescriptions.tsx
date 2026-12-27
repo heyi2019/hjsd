@@ -1,6 +1,6 @@
 import { Descriptions } from "antd";
 import { Children, isValidElement, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { DesktopDetailFields, type DesktopDetailField } from "@/shared/ui/DesktopDetailFields";
+import { DesktopDetailFields, type DesktopDetailField } from "@/shared/ui/details/DesktopDetailFields";
 import { DesktopOrderDetailContext } from "./DesktopOrderDetail";
 
 /** 根据详情卡片本身的宽度调整字段列数，兼容表格展开行和可缩放弹窗。 */

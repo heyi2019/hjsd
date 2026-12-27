@@ -4,7 +4,7 @@ import { buildEventEdits, buildOperationEventCreates, buildOrderEdits, buildProf
 import type { Account } from "@/shared/api/types/accounts";
 import { propagateSharedOrderExtra, sharedOrderIdsForEdit } from "@/business/shared/order_detail/editing/editor-utils";
 import { resolveExecutionPlatform } from "@/business/shared/order_detail/OrderDetail.shared";
-import { mergeLedgerOrderWithDetail } from "@/business/orders/ledger/ledger-order-merge";
+import { mergeLedgerOrderWithDetail } from "@/business/orders/ledger/query/ledger-order-merge";
 import { buildManualCashflowEdits } from "@/business/shared/order_detail/editing/cashflow-drafts";
 
 describe("详情编辑保存载荷", () => {

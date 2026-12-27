@@ -4,7 +4,7 @@ import { renderLight } from "@fixtures/shared/render";
 import { api, currentDevUser, setDevUser } from "@/shared/api/client";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { weiboProductsApi, type WeiboProduct } from "@/shared/api/weiboProducts.api";
-import { updateListColumnScope } from "@/shared/lib/listColumns";
+import { updateListColumnScope } from "@/shared/lib/lists/listColumns";
 import { SharedProducts } from "@/workbench/weibo_publisher/products/SharedProducts";
 import { suggestedPrice } from "@/workbench/weibo_publisher/products/ProductEditor";
 

@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useH5EditorFocus } from "@h5/shared/hooks/useH5EditorFocus";
 import type { OrderFormField } from "@/shared/api/types/forms";
-import { useOptionSet } from "@/shared/lib/optionSets";
+import { useOptionSet } from "@/shared/lib/options/optionSets";
 import { fieldOptionRule, normalizeOptionItems, OPTION_FIELD_TYPES } from "./fieldOptionRules";
 import type { FieldData } from "./useOrderFormFieldData";
 import { useOrderFormFieldSave } from "./useOrderFormFieldSave";

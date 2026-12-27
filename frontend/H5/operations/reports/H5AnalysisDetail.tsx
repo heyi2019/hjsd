@@ -1,7 +1,7 @@
 import { ArrowLeftOutlined, BarChartOutlined, CalendarOutlined, UserOutlined } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import type { CommissionReport } from "@/shared/api/types/reporting";
-import { MetricArt, type MetricIllustration } from "@/shared/ui/MetricArt";
+import { MetricArt, type MetricIllustration } from "@/shared/ui/statistics/MetricArt";
 import { MoneyText } from "@/shared/ui/MoneyText";
 import "./H5AnalysisDetail.css";
 import "./H5CashflowDetail.css";

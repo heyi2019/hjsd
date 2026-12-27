@@ -10,7 +10,7 @@ import { formatDateTimeMinute } from "@/shared/lib/format";
 import { downloadBlob } from "@/shared/api/download";
 import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
-import { ListCard } from "@/shared/ui/ListCard";
+import { ListCard } from "@/shared/ui/lists/ListCard";
 import { DataTable, MoneyText, PermissionButton } from "@/shared/ui";
 import "./OrderImportPanel.css";
 

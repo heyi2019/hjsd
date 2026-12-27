@@ -3,7 +3,7 @@ import {
   auditConfigName, isActiveAuditEntityType,
 } from "./auditLabels";
 import { AUDIT_ACTION_LABEL, ENTITY_TYPE_LABEL } from "../../shared/lib/labels";
-import { configurableLabel } from "../../shared/lib/optionSets";
+import { configurableLabel } from "@/shared/lib/options/optionSets";
 import { CONFIG_CENTER_GROUP_ORDER, CONFIG_ENTITY_TYPE_LABEL, CONFIG_GROUP_LABEL, SETTINGS_ITEMS } from "../configCatalog";
 import type { AuditLogRow } from "../../shared/api/types/ops";
 

@@ -1,5 +1,5 @@
 import { BusinessPeriodProvider } from "../shared/state/businessPeriod";
-import { getOptionSetsCache, loadOptionSets } from "../shared/lib/optionSetsStore";
+import { getOptionSetsCache, loadOptionSets } from "../shared/lib/options/optionSetsStore";
 import { prefetchEntry, warmEntryModules } from "./pagePrefetch";
 import { lazyPage } from "../shared/reload/moduleRecovery";
 import { useSession } from "../shared/state/session";

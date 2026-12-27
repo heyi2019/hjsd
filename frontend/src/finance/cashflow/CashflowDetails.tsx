@@ -17,7 +17,7 @@ import { poolOptions } from "../shared/poolOptions";
 import { useReferenceList } from "../../shared/hooks/useReferenceList";
 import { Select, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, StatusTag, dateValueProps } from "../../shared/ui";
 import { AmountCountSummary } from "@/finance/shared/AmountCountSummary";
-import { DetailSectionHeading } from "../../shared/ui/DetailSectionHeading";
+import { DetailSectionHeading } from "@/shared/ui/details/DetailSectionHeading";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useSession } from "../../shared/state/session";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";

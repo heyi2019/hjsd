@@ -1,6 +1,6 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { partyContactFields } from "../shared/partyContacts";
-import { PartyContactFields } from "../shared/PartyContactFields";
+import { partyContactFields } from "../shared/contacts/partyContacts";
+import { PartyContactFields } from "../shared/contacts/PartyContactFields";
 import { IdcardOutlined, UserAddOutlined } from "@ant-design/icons";
 import { Input } from "antd";
 import type { FormInstance } from "antd";
@@ -9,7 +9,7 @@ import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { FlatCustomFields } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, type useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import type { OrderFormField } from "../../shared/api/types/forms";
-import { useOptionSetResource } from "../../shared/lib/optionSets";
+import { useOptionSetResource } from "@/shared/lib/options/optionSets";
 import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
 
 const CUSTOMER_CREATE_FORM_ID = "customer-create-form";

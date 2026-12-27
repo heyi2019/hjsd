@@ -1,4 +1,4 @@
-import { useOptionSetResource } from "../../../../shared/lib/optionSets";
+import { useOptionSetResource } from "@/shared/lib/options/optionSets";
 import { useGameReferences } from "../../../../shared/hooks/useGameReferences";
 
 function useDictionaryNames(code: string) {

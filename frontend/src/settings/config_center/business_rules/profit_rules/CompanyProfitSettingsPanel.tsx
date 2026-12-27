@@ -1,5 +1,5 @@
 import { Alert, Form, InputNumber, List, Segmented, Space } from "antd";
-import { ListCard } from "@/shared/ui/ListCard";
+import { ListCard } from "@/shared/ui/lists/ListCard";
 import { useCallback, useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";

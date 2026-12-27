@@ -8,7 +8,7 @@ import { useMemo } from "react";
 import { Spin } from "antd";
 import { ErrorBanner } from "@/shared/ui";
 import { wechatApi } from "@/shared/api/wechat.api";
-import { usePartyDetail } from "../shared/usePartyDetail";
+import { usePartyDetail } from "../shared/detail/usePartyDetail";
 
 async function fetchConversation(id: number) {
   const data = await wechatApi.list({ conversation_id: id, offset: 0, limit: 1 });

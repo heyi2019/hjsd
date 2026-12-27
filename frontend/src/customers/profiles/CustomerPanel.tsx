@@ -1,16 +1,16 @@
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
-import { ListKeywordFilters } from "@/shared/ui/ListKeywordFilters";
+import { ListKeywordFilters } from "@/shared/ui/filters/ListKeywordFilters";
 import { useMemo } from "react";
 import { H5PartyList } from "@h5/customers/shared/H5PartyList";
 import { visibleFieldKeys } from "@h5/shared/ui/H5TableRecord";
 import { partyDetailPath } from "../../shared/lib/partyNavigation";
 
 import { useH5CustomerNavigation } from "@h5/customers/shared/useH5CustomerNavigation";
-import { ListPanelCard } from "../../shared/ui/ListPanelCard";
-import { CustomerListEmpty } from "../shared/CustomerListEmpty";
-import { CustomerListSearch } from "../shared/CustomerListSearch";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
+import { CustomerListEmpty } from "../shared/list/CustomerListEmpty";
+import { CustomerListSearch } from "../shared/list/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
-import { CustomerStatusFilter } from "../shared/CustomerStatusFilter";
+import { CustomerStatusFilter } from "../shared/list/CustomerStatusFilter";
 import "./CustomerPanel.css";
 import { SearchOutlined } from "@ant-design/icons";
 import type { Customer } from "../../shared/api/types/customers";

@@ -23,7 +23,7 @@ import { H5OrderProfile } from "@h5/business/shared/order_detail/H5OrderProfile"
 import type { H5DetailField } from "@h5/shared/ui/H5Detail/H5DetailFields";
 import { ErrorBanner } from "@/shared/ui";
 import { indexEmployeeNames, operatorNamesById } from "@/shared/lib/operatorDisplay";
-import { DesktopDetailFields, type DesktopDetailField } from "@/shared/ui/DesktopDetailFields";
+import { DesktopDetailFields, type DesktopDetailField } from "@/shared/ui/details/DesktopDetailFields";
 import { DesktopOrderDetailContext } from "../DesktopOrderDetail";
 
 type AccountProfileField = {

@@ -624,7 +624,7 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
                 return fallback(f'缺少浏览器影响映射：{path}')
     e2e_mode, e2e_paths = module.select(browser_material, False)
     e2e_paths.extend(ui_specs)
-    customer_search = {'backend/app/customers/shared/list_filters.py', 'frontend/src/customers/shared/CustomerListSearch.tsx',
+    customer_search = {'backend/app/customers/shared/list_filters.py', 'frontend/src/customers/shared/list/CustomerListSearch.tsx',
                        'frontend/src/customers/leads/useLeadCustomerSearch.ts'}
     if customer_search.intersection(material):
         e2e_paths.extend(module.TRADE_SPECS)

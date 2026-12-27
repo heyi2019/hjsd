@@ -1,6 +1,6 @@
 import { OrderProofFiles } from "./OrderProofFiles";
 import { DesktopOrderDetail, type DesktopOrderDetailSummary } from "./DesktopOrderDetail";
-import { DesktopDetailFields, type DesktopDetailField } from "@/shared/ui/DesktopDetailFields";
+import { DesktopDetailFields, type DesktopDetailField } from "@/shared/ui/details/DesktopDetailFields";
 import { Descriptions, Spin, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
@@ -9,7 +9,7 @@ import type { Order, OrderCashflow, OrderRebate } from "@/shared/api/types/order
 import type { OrderEvent } from "@/shared/api/types/order-events";
 import { buildFormExtraDisplay, formatExtraDisplayValue } from "@/shared/forms/configurable-field/display";
 import { useOrderFormConfig } from "@/shared/forms/configurable-field/context";
-import { configurableLabel } from "@/shared/lib/optionSets";
+import { configurableLabel } from "@/shared/lib/options/optionSets";
 import { money } from "@/shared/lib/format";
 import { DataTable, ErrorBanner } from "@/shared/ui";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";

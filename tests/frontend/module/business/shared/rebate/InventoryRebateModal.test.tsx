@@ -12,7 +12,7 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { poolsApi } from "@/shared/api/pools.api";
 import { rebatesApi } from "@/shared/api/rebates.api";
-import { updateListColumnScope } from "@/shared/lib/listColumns";
+import { updateListColumnScope } from "@/shared/lib/lists/listColumns";
 import { resolveMock } from "@fixtures/shared/api/mock-api";
 import { allFormFields, seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import * as session from "@/shared/state/session";

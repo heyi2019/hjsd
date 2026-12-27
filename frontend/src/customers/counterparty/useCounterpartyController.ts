@@ -5,7 +5,7 @@ import { counterpartiesApi } from "../../shared/api/counterparties.api";
 import type { Counterparty } from "../../shared/api/types/customers";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { useCounterpartyList } from "./useCounterpartyList";
-import { usePartyDetailSelection } from "../shared/usePartyDetailSelection";
+import { usePartyDetailSelection } from "../shared/detail/usePartyDetailSelection";
 
 export function useCounterpartyController(active: boolean, focusId?: number, counterpartyNo?: string, createdPeriod?: { from: string; to: string } | null) {
   const { mobile, openH5, h5Id, parent, returnToList } = useH5CustomerNavigation("counterparties");

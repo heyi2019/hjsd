@@ -3,10 +3,10 @@ import { LeadOrderReference } from "./LeadOrderField";
 import { Descriptions } from "antd";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import type { Lead } from "@/shared/api/types/customers";
-import { configurableLabel } from "@/shared/lib/optionSets";
+import { configurableLabel } from "@/shared/lib/options/optionSets";
 import { operatorDisplayName } from "@/shared/lib/operatorDisplay";
 import { MoneyText } from "@/shared/ui";
-import { PartyExtraFields } from "@/customers/shared/PartyExtraFields";
+import { PartyExtraFields } from "@/customers/shared/fields/PartyExtraFields";
 import { useOrderFormConfig } from "@/shared/forms/configurable-field/context";
 import type { ReactNode } from "react";
 

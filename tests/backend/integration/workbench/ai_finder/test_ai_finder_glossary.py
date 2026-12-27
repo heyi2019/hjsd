@@ -127,8 +127,8 @@ def test_game_resolution_prefers_exact_names_and_rejects_ambiguous_abbreviations
 
 
 def _add_entry(db, game_name, kind, name, aliases, **kwargs):
-    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
-    from app.settings.field_definitions.game_types import create_game_type, list_game_types
+    from app.settings.field_definitions.games.game_catalog import CatalogDraft, save_entry
+    from app.settings.field_definitions.games.game_types import create_game_type, list_game_types
 
     game = next((row for row in list_game_types(db) if row.name == game_name), None)
     if game is None:
@@ -821,8 +821,8 @@ def test_search_expands_synonym_and_respects_game_scope(client, headers, db):
 
 def test_catalog_search_tracks_aliases_without_overwriting_glossary(seeded_db):
     from app.domain.options import OptionSet
-    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
-    from app.settings.field_definitions.game_types import list_game_types
+    from app.settings.field_definitions.games.game_catalog import CatalogDraft, save_entry
+    from app.settings.field_definitions.games.game_types import list_game_types
     from app.workbench.ai_finder import glossary, matching
 
     db = seeded_db
@@ -864,8 +864,8 @@ def test_catalog_search_tracks_aliases_without_overwriting_glossary(seeded_db):
 
 def test_catalog_suggestions_are_scoped_and_only_selected_entries_learned(seeded_client, seeded_db, headers, viewer_headers):
     """AI 预览不落库，按英雄保存后直接参与检索，旧简称入口保持下线。"""
-    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
-    from app.settings.field_definitions.game_types import list_game_types
+    from app.settings.field_definitions.games.game_catalog import CatalogDraft, save_entry
+    from app.settings.field_definitions.games.game_types import list_game_types
     from app.workbench.ai_finder import glossary
 
     game, other = list_game_types(seeded_db)

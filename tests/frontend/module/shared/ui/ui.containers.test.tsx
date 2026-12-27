@@ -14,7 +14,7 @@ import {
 } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
 import { appMessage } from "@/shared/ui/appFeedback";
-import { DataTable } from "@/shared/ui/DataTable";
+import { DataTable } from "@/shared/ui/lists/DataTable";
 import { H5DetailContent } from "@h5/shared/ui/H5DetailPage";
 import { H5CardList, H5CardButton } from "@h5/shared/ui/H5CardList";
 import { H5PageSteps } from "@h5/shared/ui/H5Pagination";

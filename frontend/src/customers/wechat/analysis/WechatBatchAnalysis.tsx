@@ -1,4 +1,4 @@
-import { ListPagination } from "@/shared/ui/ListPagination";
+import { ListPagination } from "@/shared/ui/lists/ListPagination";
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { DataTable, HelpHint, PermissionButton, PermissionGate } from "@/shared/ui";
 import { Alert, Space, Typography } from "antd";

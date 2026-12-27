@@ -1,6 +1,6 @@
 import { CalendarOutlined, InfoCircleOutlined } from "@ant-design/icons";
 import type { ReactNode } from "react";
-import { MetricArt, type MetricIllustration } from "@/shared/ui/MetricArt";
+import { MetricArt, type MetricIllustration } from "@/shared/ui/statistics/MetricArt";
 import "./H5ReportHint.css";
 
 type ReportHint = {

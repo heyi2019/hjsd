@@ -6,8 +6,8 @@ import { AuditPanel } from "@/settings/audit/AuditPanel";
 import { auditApi } from "@/shared/api/reports.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { optionSetsApi } from "@/shared/api/options.api";
-import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/optionSets";
-import { updateListColumnScope } from "@/shared/lib/listColumns";
+import { clearOptionSetsCache, loadOptionSets } from "@/shared/lib/options/optionSets";
+import { updateListColumnScope } from "@/shared/lib/lists/listColumns";
 import type { AuditLogRow } from "@/shared/api/types/ops";
 import { listResponse } from "@fixtures/shared/api/api-responses";
 

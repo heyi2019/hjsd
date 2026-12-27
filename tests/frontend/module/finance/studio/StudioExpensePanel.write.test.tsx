@@ -10,7 +10,7 @@ import { optionSetsApi } from "@/shared/api/options.api";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { employeesApi } from "@/shared/api/org.api";
 import { useStudioActions } from "@/finance/studio/useStudioActions";
-import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { studioExpenseSummary } from "@fixtures/shared/api/api-responses";
 import { OPTION_SET_SEED } from "@fixtures/shared/seeds/optionSetsSeed";

@@ -17,7 +17,7 @@ import { aiTrainingApi } from "@/shared/api/aiTraining.api";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { aiFinderApi } from "@/shared/api/aiFinder.api";
 import { appMessage } from "@/shared/ui/appFeedback";
-import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 import { today } from "@/shared/lib/format";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { OPTION_SET_SEED, seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";

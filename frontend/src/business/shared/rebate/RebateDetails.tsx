@@ -9,7 +9,7 @@ import type { Rebate } from "../../../shared/api/types/finance";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
 import { useSession } from "@/shared/state/session";
-import { useListViewColumns } from "../../../shared/lib/listColumns";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { StatusTag, DataTable, DateField, ErrorBanner, MoneyInput, MoneyText, PermissionButton, dateValueProps } from "../../../shared/ui";
 import { EmployeeSelectControl } from "../../../shared/forms/ResponsibleEmployeeSelect";

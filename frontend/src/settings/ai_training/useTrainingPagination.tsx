@@ -1,8 +1,8 @@
 import { paginationTotal } from "@h5/shared/ui/H5Pagination";
 import type { TrainingFeature } from "@/shared/api/aiTraining.api";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { useListViewColumns } from "@/shared/lib/listColumns";
-import { ListPagination } from "@/shared/ui/ListPagination";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
+import { ListPagination } from "@/shared/ui/lists/ListPagination";
 import { useState } from "react";
 import "./AiTrainingPanel.css";
 

@@ -2,9 +2,9 @@
 import { Tag } from "antd";
 import { statusColor } from "../lib/format";
 import { INSTALLMENT_STATUS_LABEL } from "../lib/labels";
-import { lookupOptionLabel } from "../lib/option-label-index";
+import { lookupOptionLabel } from "../lib/options/option-label-index";
 import { useSyncExternalStore } from "react";
-import { getOptionSetsCache, subscribeOptionLabels } from "../lib/optionSetsStore";
+import { getOptionSetsCache, subscribeOptionLabels } from "../lib/options/optionSetsStore";
 
 const PARTY_LABELS: Record<string, string> = { ACTIVE: "正常", DISABLED: "已拉黑", MERGED: "已合并" };
 

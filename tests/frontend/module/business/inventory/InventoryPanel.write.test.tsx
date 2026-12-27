@@ -9,9 +9,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { accounts, loadStandaloneActionExecution, setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
-import { useInventoryExport } from "@/business/inventory/InventoryPanel/useInventoryExport";
+import { useInventoryExport } from "@/business/inventory/InventoryPanel/list/useInventoryExport";
 import { useInventoryController } from "@/business/inventory/InventoryPanel/useInventoryController";
-import { useInventoryActions } from "@/business/inventory/InventoryPanel/useInventoryActions";
+import { useInventoryActions } from "@/business/inventory/InventoryPanel/actions/useInventoryActions";
 import { FieldConfigScope } from "@/shared/forms/configurable-field/context";
 import { BusinessRegistrationForm } from "@/shared/ui";
 

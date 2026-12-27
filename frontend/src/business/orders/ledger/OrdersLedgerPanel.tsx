@@ -1,13 +1,13 @@
-import type { useLedgerInlineEdit } from "./useLedgerInlineEdit";
+import type { useLedgerInlineEdit } from "./actions/useLedgerInlineEdit";
 import { Switch } from "antd";
 import { useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import type { Order } from "../../../shared/api/types/orders";
-import { OrdersLedgerExpandedRow } from "./OrdersLedgerExpandedRow";
+import { OrdersLedgerExpandedRow } from "./table/OrdersLedgerExpandedRow";
 import { OrdersLedgerCard } from "./OrdersLedgerCard";
-import { OrdersLedgerTable } from "./OrdersLedgerTable";
+import { OrdersLedgerTable } from "./table/OrdersLedgerTable";
 import { H5OrdersLedger } from "@h5/business/orders/ledger/H5OrdersLedger";
-import { columnKey, visibleColumnKeys } from "../../../shared/lib/listColumns";
-import { LedgerOrderStatus } from "./LedgerOrderStatus";
+import { columnKey, visibleColumnKeys } from "@/shared/lib/lists/listColumns";
+import { LedgerOrderStatus } from "./table/LedgerOrderStatus";
 import "./OrdersLedgerPanel.css";
 
 type CardProps = ComponentProps<typeof OrdersLedgerCard>;

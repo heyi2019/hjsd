@@ -920,7 +920,7 @@ def test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_di
     assert '浏览器 E2E' not in gates and not any('单元测试' in gate for gate in gates)
     monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['tests/backend/unit/customers/test_search.py'])
     assert module.release_test_plan(candidate, {'commit': base})['mode'] == 'unit'
-    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['frontend/src/customers/shared/CustomerListSearch.tsx'])
+    monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['frontend/src/customers/shared/list/CustomerListSearch.tsx'])
     plan = module.release_test_plan(candidate, {'commit': base})
     assert plan['mode'] == 'selected' and plan['severity'] == 'P2'
     assert set(plan['e2e_paths']) == {
@@ -1845,7 +1845,7 @@ def test_release_selected_skips_only_unaffected_side_tests_and_keeps_gates(chang
 
 
 @pytest.mark.parametrize('path,expected', [
-    ('frontend/src/customers/shared/CustomerListSearch.tsx', {'前端选测'}),
+    ('frontend/src/customers/shared/list/CustomerListSearch.tsx', {'前端选测'}),
     ('backend/app/customers/shared/list_filters.py', {'后端选测'}),
     ('backend/app/shared/orders/order_amounts.py', {'前端全量', '后端全量'}),
 ])
@@ -2097,7 +2097,7 @@ def test_shared_ui_release_selects_cross_platform_consumers_and_keeps_critical_g
     gates = release['required_gates'](selected)
     assert {'前端选测', '浏览器 E2E', '迁移基线'} <= set(gates)
     assert not {'后端全量', '后端选测'}.intersection(gates)
-    search = 'frontend/src/customers/shared/CustomerListSearch.tsx'
+    search = 'frontend/src/customers/shared/list/CustomerListSearch.tsx'
     mixed = plan(search)
     assert mixed['backend_paths'] == [search]
     assert set(selected['frontend_paths']) | {search} == set(mixed['frontend_paths'])

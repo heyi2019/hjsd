@@ -1,9 +1,9 @@
-import { actionGroupWidth } from "@/shared/lib/actionColumnWidth";
+import { actionGroupWidth } from "@/shared/lib/lists/actionColumnWidth";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useRef } from "react";
 import { Checkbox, Input, InputNumber, Space, Typography } from "antd";
-import { ListCard } from "@/shared/ui/ListCard";
+import { ListCard } from "@/shared/ui/lists/ListCard";
 import { DataTable, PermissionButton, PermissionGate } from "@/shared/ui";
 import type { SectionManagementRow } from "../OrderFormFieldsPanel.fragments";
 import type { OrderFormFieldsPanelController } from "../useOrderFormFieldsPanelController";

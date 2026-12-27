@@ -1,7 +1,7 @@
 import type { ColumnsType } from "antd/es/table";
 import type { ReactNode } from "react";
 import { fieldsOf, isActionColumn, RecordFields } from "@h5/shared/ui/H5TableRecord";
-import { columnKey } from "@/shared/lib/listColumns";
+import { columnKey } from "@/shared/lib/lists/listColumns";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import "./H5LedgerSummary.css";
 

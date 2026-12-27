@@ -7,7 +7,7 @@ import { FieldConfigStatus, useFieldConfig, useOrderFormConfig } from "../config
 import { isFieldActive, resolveRules, useConditionValues } from "../configurable-field/rules";
 import { CustomFormField } from "../configurable-field/custom-fields";
 import { CfgItem } from "../configurable-field/items";
-import { useOptionSetResource } from "../../lib/optionSets";
+import { useOptionSetResource } from "@/shared/lib/options/optionSets";
 import { ErrorBanner, PermissionButton, Select } from "../../ui";
 import { usePartyPicker } from "./usePartyPicker";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";

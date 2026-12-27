@@ -87,7 +87,7 @@ def test_inventory_export_uses_latest_sale_after_resale_and_cancellation(seeded_
 
 def test_inventory_search_and_export_use_game_and_channel_labels(seeded_client, headers, seeded_db):
     from app.domain.foundation import GameTypeOption
-    from app.settings.field_definitions.game_types import update_game_type
+    from app.settings.field_definitions.games.game_types import update_game_type
     from sqlalchemy import select
 
     game = seeded_db.scalar(select(GameTypeOption).where(GameTypeOption.name == "原神"))

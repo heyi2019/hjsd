@@ -6,7 +6,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import * as session from "@/shared/state/session";
 import { renderLight } from "@fixtures/shared/render";
 import { InventoryPanel } from "@/business/inventory/InventoryPanel";
-import { updateListColumnScope } from "@/shared/lib/listColumns";
+import { updateListColumnScope } from "@/shared/lib/lists/listColumns";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { poolsApi } from "@/shared/api/pools.api";
 import { stocksApi } from "@/shared/api/stocks.api";

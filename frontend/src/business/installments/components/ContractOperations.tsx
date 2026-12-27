@@ -10,7 +10,7 @@ import { formatDateTimeMinute } from "@/shared/lib/format";
 import { INSTALLMENT_OPERATION_LABEL } from "@/shared/lib/labels";
 import { ErrorBanner, MoneyText, Select } from "@/shared/ui";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
-import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
+import { ExpandedDetailSection } from "@/shared/ui/details/ExpandedDetailSection";
 import { periodLabel } from "../logic/schedule";
 import type { ContractTableController } from "../hooks/useContractTableController";
 

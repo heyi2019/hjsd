@@ -165,8 +165,8 @@ SOURCE_FILES = {
     "frontend/src/business/inventory/InventoryPanel.tsx": ORDER_SPECS,
     "frontend/src/business/shared/businessSearch.ts": ORDER_SPECS,
     **{f"frontend/src/business/{file}": TRADE_SPECS for file in (
-        "inventory/InventoryPanel/InventoryModals.tsx", "inventory/InventoryPanel/InventoryRowActions.tsx",
-        "inventory/InventoryPanel/useInventoryActions.ts", "inventory/InventoryPanel/useInventoryController.tsx",
+        "inventory/InventoryPanel/modals/InventoryModals.tsx", "inventory/InventoryPanel/actions/InventoryRowActions.tsx",
+        "inventory/InventoryPanel/actions/useInventoryActions.ts", "inventory/InventoryPanel/useInventoryController.tsx",
         "orders/actions/OrderActionModals.tsx", "orders/actions/useOrderActionModals.ts",
     )},
     **{f"frontend/src/business/{file}": ORDER_SPECS for file in (

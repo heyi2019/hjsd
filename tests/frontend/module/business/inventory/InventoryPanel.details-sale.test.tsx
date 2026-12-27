@@ -21,7 +21,7 @@ import { ordersApi } from "@/shared/api/orders-api/orders";
 import { employeesApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { optionSetsApi } from "@/shared/api/options.api";
-import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 import { stocksApi } from "@/shared/api/stocks.api";
 import { resolveMock } from "@fixtures/shared/api/mock-api";
 import { allFormFields, seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";

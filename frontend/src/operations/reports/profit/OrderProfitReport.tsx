@@ -1,14 +1,14 @@
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import dayjs from "dayjs";
 import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
-import { ListFilterResetButton } from "@/shared/ui/ListFilterResetButton";
-import { SearchInput } from "@/shared/ui/SearchInput";
+import { ListFilterResetButton } from "@/shared/ui/filters/ListFilterResetButton";
+import { SearchInput } from "@/shared/ui/filters/SearchInput";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { useListDefaults } from "@/shared/lib/listColumns";
+import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { validOrderProfit } from "../reportValidation";
-import { ListPanelCard } from "../../../shared/ui/ListPanelCard";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { useState } from "react";
 import { TimeOrderControl, TimeOrderIndicator } from "../../../shared/ui/TimeOrderControl";
 /** OrderProfit：从 ReportsPage.tsx 拆出的单个报表视图。 */
@@ -19,7 +19,7 @@ import type { ColumnsType } from "antd/es/table";
 import { reportsApi } from "../../../shared/api/reports.api";
 import type { OrderProfitReport, OrderProfitRow } from "../../../shared/api/types/reporting";
 import { ORDER_TYPE_LABEL } from "../../../shared/lib/labels";
-import { useListViewColumns } from "../../../shared/lib/listColumns";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow, StatusTag } from "../../../shared/ui";
 import { MonthlyAmountTrend } from "../charts/MonthlyAmountTrend";
 import { reportMonthPeriod, ReportEmpty, type ReportRange, useReport } from "../shared";

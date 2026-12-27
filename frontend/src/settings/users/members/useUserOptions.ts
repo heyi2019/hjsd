@@ -6,7 +6,7 @@ import { rolesApi } from "@/shared/api/roles.api";
 import { useKeyedLatestRequest } from "@/shared/hooks/useLatestRequest";
 import { useReferenceRefresh } from "@/shared/hooks/useReferenceRefresh";
 import { OWNER_SCOPE_LABEL, USER_ROLE_LABEL } from "@/shared/lib/labels";
-import { useOptionSet } from "@/shared/lib/optionSets";
+import { useOptionSet } from "@/shared/lib/options/optionSets";
 import { activePoolList } from "@/shared/lib/referenceOptions";
 import { useSession } from "@/shared/state/session";
 import { useSettingsResource } from "@/shared/state/useSettingsResource";

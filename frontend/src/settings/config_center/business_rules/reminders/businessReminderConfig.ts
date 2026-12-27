@@ -1,5 +1,5 @@
 import type { OptionItem } from "../../../../shared/api/types/common";
-import { DEFAULT_INVENTORY_AGE_LEVELS, INVENTORY_AGE_LEVEL_KEYS, parseInventoryAgeLevels } from "../../../../shared/lib/inventoryAgeLevels";
+import { DEFAULT_INVENTORY_AGE_LEVELS, INVENTORY_AGE_LEVEL_KEYS, parseInventoryAgeLevels } from "@/shared/lib/inventory/inventoryAgeLevels";
 
 export const BUSINESS_REMINDER_CONFIG_CODE = "BUSINESS_OVERVIEW_REMINDERS";
 const UNSET_INVENTORY_AGING_DAYS = "UNSET";

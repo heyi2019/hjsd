@@ -5,7 +5,7 @@ import { ArtworkUsage } from "./artwork/ArtworkUsage";
 import { ArtworkSettings } from "./artwork/ArtworkSettings";
 import { useSession } from "@/shared/state/session";
 import { Card, Tabs } from "antd";
-import { ListCard } from "@/shared/ui/ListCard";
+import { ListCard } from "@/shared/ui/lists/ListCard";
 import { WechatCollectorSessionSettings } from "../ai_acquisition/WechatCollectorSessionSettings";
 import { WechatRecognitionSettings } from "../ai_acquisition/WechatRecognitionSettings";
 import { WechatAutoAnalysisSettings } from "../ai_acquisition/WechatAutoAnalysisSettings";

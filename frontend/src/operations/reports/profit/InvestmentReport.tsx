@@ -10,10 +10,10 @@ import { useRef, useState } from "react";
 import type { ColumnsType } from "antd/es/table";
 import { reportsApi } from "@/shared/api/reports.api";
 import type { InvestmentRow } from "@/shared/api/types/reporting";
-import { useListDefaults, useListViewColumns } from "@/shared/lib/listColumns";
+import { useListDefaults, useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { useSession } from "@/shared/state/session";
 import { DataTable, ErrorBanner, MoneyText, StatRow } from "@/shared/ui";
-import { ListPanelCard } from "@/shared/ui/ListPanelCard";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { TimeOrderControl, TimeOrderIndicator } from "@/shared/ui/TimeOrderControl";
 import { reportMonthPeriod, ReportEmpty, type ReportRange, useReport } from "../shared";
 

@@ -5,8 +5,8 @@ import {
   type WeiboCommand,
 } from "@/shared/api/weiboWorkbench.api";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
-import { DataTable } from "@/shared/ui/DataTable";
-import { ListPanelCard } from "@/shared/ui/ListPanelCard";
+import { DataTable } from "@/shared/ui/lists/DataTable";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { StatusTag } from "@/shared/ui/StatusTag";
 import "./CommandStatus.css";
 

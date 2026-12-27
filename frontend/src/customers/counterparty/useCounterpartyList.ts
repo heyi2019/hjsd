@@ -1,12 +1,12 @@
-import { readListDefaults, useListDefaults } from "@/shared/lib/listColumns";
-import { useCustomerListRefresh } from "../shared/useCustomerListRefresh";
+import { readListDefaults, useListDefaults } from "@/shared/lib/lists/listColumns";
+import { useCustomerListRefresh } from "../shared/list/useCustomerListRefresh";
 import { useCallback, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { counterpartiesApi } from "../../shared/api/counterparties.api";
 import type { Counterparty } from "../../shared/api/types/customers";
 import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
-import { assertPageResponse } from "../../shared/lib/pageResponse";
+import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
 
 /** 仅直达无筛选的合作方首页时使用，沿用列表默认值。 */
 export async function prefetchCounterparties(current: () => boolean) {

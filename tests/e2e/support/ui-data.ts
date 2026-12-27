@@ -34,6 +34,12 @@ const responses: Record<string, unknown> = {
   users: [workspace["auth/me"]], teams: [], roles: [],
 };
 
+function formFields(scope: string | null) {
+  return fields
+    .map((field, id) => ({ id: id + 1, is_active: true, sort_order: id, options: [], ...field }))
+    .filter(field => field.order_type_code === scope);
+}
+
 export function uiResponse(path: string, query: URLSearchParams) {
   if (/^wechat\/customers\/\d+\/latest-followup$/.test(path)) return null;
   const keyword = query.get("keyword")?.trim().toLowerCase();
@@ -48,9 +54,10 @@ export function uiResponse(path: string, query: URLSearchParams) {
     return { ...ledger, items, total: items.length, facet_total: items.length };
   }
   if (path === "reports/analysis") return query.has("limit") ? page() : [];
-  if (path === "order-form-fields") return fields
-    .map((field, id) => ({ id: id + 1, is_active: true, sort_order: id, options: [], ...field }))
-    .filter(field => field.order_type_code === query.get("order_type_code"));
+  if (path === "order-form-fields") return formFields(query.get("order_type_code"));
+  if (path === "order-form-fields/shortcuts") {
+    return Object.fromEntries(query.getAll("scopes").map(scope => [scope, { fields: formFields(scope), labels: {} }]));
+  }
   if (path === "game-types/1/catalog/heroes") return [{ id: hero.id, name: hero.name }];
   if (path === "game-types/1/catalog") {
     const kind = query.get("kind");

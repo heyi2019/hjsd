@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { accounts, setupInventoryWrite } from "@fixtures/business/inventory/inventoryWriteSetup";
-import { useExecutionCache } from "@/business/inventory/InventoryPanel/useExecutionCache";
+import { useExecutionCache } from "@/business/inventory/InventoryPanel/detail/useExecutionCache";
 import type { InventoryOrderRow } from "@/business/inventory/InventoryPanel/types";
 import type { Account } from "@/shared/api/types/accounts";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";

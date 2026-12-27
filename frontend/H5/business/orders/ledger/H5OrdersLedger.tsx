@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "re
 import { useMatch } from "react-router-dom";
 import { ORDER_LEDGER_DETAIL_PATH } from "@/business/businessCenter";
 import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
-import type { useLedgerInlineEdit } from "@/business/orders/ledger/useLedgerInlineEdit";
-import { OrdersLedgerEmpty, type OrdersLedgerTable } from "@/business/orders/ledger/OrdersLedgerTable";
+import type { useLedgerInlineEdit } from "@/business/orders/ledger/actions/useLedgerInlineEdit";
+import { OrdersLedgerEmpty, type OrdersLedgerTable } from "@/business/orders/ledger/table/OrdersLedgerTable";
 import { H5OrderLedgerDetail } from "./H5OrderLedgerDetail";
 import { H5OrdersList } from "./H5OrdersList";
 

@@ -1,7 +1,7 @@
 import type { ColumnType, ColumnsType } from "antd/es/table";
 import type { ReactNode } from "react";
 import type { Cashflow } from "@/shared/api/types/finance";
-import { columnKey } from "@/shared/lib/listColumns";
+import { columnKey } from "@/shared/lib/lists/listColumns";
 import { ProofGallery } from "@/finance/shared/ProofGallery";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { MoneyText } from "@/shared/ui/MoneyText";

@@ -214,8 +214,8 @@ def test_catalog_binary_upload_checks_permissions_and_deduplicates(seeded_client
     from io import BytesIO
 
     from PIL import Image
-    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
-    from app.settings.field_definitions.game_types import list_game_types
+    from app.settings.field_definitions.games.game_catalog import CatalogDraft, save_entry
+    from app.settings.field_definitions.games.game_types import list_game_types
 
     game = list_game_types(seeded_db)[0]
     entry = save_entry(seeded_db, game.id, CatalogDraft(kind="item", name="测试参考图"), "pytest")

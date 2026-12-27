@@ -15,7 +15,7 @@ from app.domain.foundation import GameTypeOption
 from app.settings.auth.session import require_permissions
 from app.shared.audit import record_audit
 from app.shared.games.game_knowledge import latest_skin_values
-from app.workbench.artwork.jobs import game_id as default_game
+from app.workbench.artwork.execution.jobs import game_id as default_game
 
 router = APIRouter(prefix="/artwork/skin-values", tags=["AI作图皮肤价值"])
 DB = Annotated[Session, Depends(get_db)]

@@ -1,12 +1,12 @@
-import { useListDefaults } from "@/shared/lib/listColumns";
-import { useCustomerListRefresh } from "../shared/useCustomerListRefresh";
+import { useListDefaults } from "@/shared/lib/lists/listColumns";
+import { useCustomerListRefresh } from "../shared/list/useCustomerListRefresh";
 import { useCallback, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { leadsApi } from "../../shared/api/leads.api";
 import type { Lead, LeadTodo, LeadSummary } from "../../shared/api/types/customers";
 import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
-import { assertPageResponse } from "../../shared/lib/pageResponse";
+import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
 
 export function useCustomerLeadList(active: boolean, createdPeriod?: { from: string; to: string } | null) {
   const [rows, setRows] = useState<Lead[]>([]);

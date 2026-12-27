@@ -1,7 +1,7 @@
 import { ALLOCATION_TYPE_LABEL } from "../../../business/profit_allocation/allocationHelpers";
 import type { ColumnsType } from "antd/es/table";
 import type { CommissionOrderGroup, CommissionRow } from "../../../shared/api/types/reporting";
-import { useListViewColumns } from "../../../shared/lib/listColumns";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { DataTable, MoneyText } from "../../../shared/ui";
 import "./CommissionReport.css";
 

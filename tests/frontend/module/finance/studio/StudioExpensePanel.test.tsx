@@ -7,7 +7,7 @@ import { optionSetsApi } from "@/shared/api/options.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { StudioExpensePanel } from "@/finance/studio/StudioExpensePanel";
 import { useStudioLedger } from "@/finance/studio/useStudioLedger";
-import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { studioExpenseSummary } from "@fixtures/shared/api/api-responses";
 import { OPTION_SET_SEED } from "@fixtures/shared/seeds/optionSetsSeed";

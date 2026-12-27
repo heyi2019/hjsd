@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { BusinessOrderType } from "@/shared/api/types/orders";
 import { useSession } from "@/shared/state/session";
 import { DEFAULT_BUSINESS_CENTER_TAB, type BusinessCenterEntryTab, type BusinessCenterTab } from "../businessCenter";
-import type { InitialLedgerFilters } from "./ledger/useLedgerList";
+import type { InitialLedgerFilters } from "./ledger/query/useLedgerList";
 import { useLedgerController } from "./ledger/useLedgerController";
 
 export function useOrdersPageController(params: {

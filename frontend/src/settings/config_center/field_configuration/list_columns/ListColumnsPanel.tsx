@@ -1,6 +1,6 @@
 import { useListColumnTouchSort } from "@h5/settings/config_center/useListColumnTouchSort";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
-import { actionColumnWidth } from "@/shared/lib/actionColumnWidth";
+import { actionColumnWidth } from "@/shared/lib/lists/actionColumnWidth";
 /** 列表字段配置（设置页）：决定各列表**显示哪些列**、**列的先后顺序**与**固定列**，
  *  并可**新增自定义列**（绑定表单自定义字段，值从行数据扩展字段取）。
  *

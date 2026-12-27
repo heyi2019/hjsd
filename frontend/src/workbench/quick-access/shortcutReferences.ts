@@ -1,7 +1,7 @@
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { employeesApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
-import { loadOptionSets } from "@/shared/lib/optionSets";
+import { loadOptionSets } from "@/shared/lib/options/optionSets";
 
 // 使用现有会话缓存与变更失效机制。建单的游戏和启用账户仍按打开时的最新数据读取。
 export async function prepareShortcutReferences(ids: ReadonlySet<string>, valid: () => boolean) {

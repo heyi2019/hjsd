@@ -8,7 +8,9 @@ import pytest
 from app.core.security import CurrentUser
 from app.domain.artwork import ArtworkJob
 from app.settings.auth.session import get_current_user
-from app.workbench.artwork import assets, dispatch, vision
+from app.workbench.artwork import assets
+from app.workbench.artwork.execution import dispatch
+from app.workbench.artwork.recognition import vision
 
 
 @pytest.fixture()
@@ -206,7 +208,7 @@ def test_generation_review_versions_and_learning(client, db, picture, headers, m
 
 
 def test_artwork_conflicts_and_priority(picture, monkeypatch):
-    from app.workbench.artwork.composer import verified_items
+    from app.workbench.artwork.rendering.composer import verified_items
     task = {"kind": "GENERATE", "config": {}, "instructions": ""}
     monkeypatch.setattr(vision, "vision", lambda *args: {"conflicts": ["图2账号不同"]})
     result, output = vision.execute(task, [vision.opened(picture)], "", None, None)
@@ -222,7 +224,7 @@ def test_artwork_conflicts_and_priority(picture, monkeypatch):
 
 
 def test_artwork_usage_does_not_mix_unknown_with_free():
-    from app.workbench.artwork.usage import metrics
+    from app.workbench.artwork.execution.usage import metrics
     assert metrics({"total_tokens": 20}) == {"total_tokens": 20}
     assert metrics({"cost": "0", "currency": "CNY"}) == {"cost": "0", "currency": "CNY", "source": "实际"}
     assert metrics({"cost": "NaN", "currency": "USD"}) == {}
@@ -310,7 +312,7 @@ def test_landscape_cover_uses_only_selected_evidence(count, picture, monkeypatch
 
 
 def test_grid_aligns_owned_cards_and_uses_catalog_quality(monkeypatch):
-    from app.workbench.artwork.skin_grid import skin_grid
+    from app.workbench.artwork.recognition.skin_grid import skin_grid
 
     image = Image.new("RGB", (500, 300), "#142033")
     for x in range(10, 500, 100):
@@ -333,7 +335,7 @@ def test_grid_aligns_owned_cards_and_uses_catalog_quality(monkeypatch):
 
 
 def test_grid_keeps_double_card_and_ignores_square_icons():
-    from app.workbench.artwork.skin_grid import skin_grid
+    from app.workbench.artwork.recognition.skin_grid import skin_grid
 
     image = Image.new("RGB", (800, 300), "#142033")
     for x in range(210, 800, 100):
@@ -503,7 +505,7 @@ def test_listing_images_merge_correct_and_keep_source(client, db, picture, heade
 
 
 def test_listing_images_require_readable_sources():
-    from app.workbench.artwork.listing_images import image_listing
+    from app.workbench.artwork.listing.listing_images import image_listing
 
     page = dict(index=0, clear=True, text="苹果QQ，满皮瑶差无双")
     assert image_listing([dict(page, clear=False)], 1) is None
@@ -559,11 +561,11 @@ def test_description_training_changes_new_work_without_copying_assets(client, he
 
 def test_catalog_shared_by_images_and_listing(seeded_db, picture, monkeypatch):
     from app.domain.artwork import ArtworkValue
-    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
-    from app.settings.field_definitions.game_types import list_game_types
+    from app.settings.field_definitions.games.game_catalog import CatalogDraft, save_entry
+    from app.settings.field_definitions.games.game_types import list_game_types
     from app.workbench.artwork.catalog import catalog_index
-    from app.workbench.artwork.listing_images import image_listing
-    from app.workbench.artwork.listing_text import format_listing
+    from app.workbench.artwork.listing.listing_images import image_listing
+    from app.workbench.artwork.listing.listing_text import format_listing
 
     game, other = list_game_types(seeded_db)
 
@@ -621,7 +623,7 @@ def test_description_specialty_layout_scope_review_and_legacy_tiebreak(client, d
     """无模型时专项只学排版。撤回后按同分优先级回到原排版库或通用样本，不回改作品。"""
     from app.domain.foundation import GameTypeOption
     from app.shared.ai.ai_training import training_hint
-    from app.workbench.artwork.jobs import game_id
+    from app.workbench.artwork.execution.jobs import game_id
 
     game = game_id(db)
     if game is None:
@@ -681,8 +683,8 @@ def test_description_specialty_layout_scope_review_and_legacy_tiebreak(client, d
 def test_visual_task_passes_only_its_reviewed_reference(client, db, headers, picture, monkeypatch, feature):
     """模拟双端共享的任务领取与视觉调用，不能把训练资料当成账号拥有证据。"""
     from app.domain.foundation import GameTypeOption
-    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
-    from app.workbench.artwork import jobs
+    from app.settings.field_definitions.games.game_catalog import CatalogDraft, save_entry
+    from app.workbench.artwork.execution import jobs
 
     game = jobs.game_id(db)
     if not game:
@@ -720,7 +722,7 @@ def test_visual_task_passes_only_its_reviewed_reference(client, db, headers, pic
 def test_skin_grid_on_real_account_screenshots():
     """真实账号皮肤墙截图（选号网测试集）驱动 skin_grid：竖版长图应识别出成规模卡墙。"""
     from pathlib import Path
-    from app.workbench.artwork.skin_grid import skin_grid
+    from app.workbench.artwork.recognition.skin_grid import skin_grid
 
     fixture_dir = Path(__file__).resolve().parents[5] / "tests" / "fixtures" / "artwork" / "accounts"
     files = sorted(fixture_dir.glob("account_*/shot_*.jpg"))

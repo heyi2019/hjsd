@@ -1,6 +1,6 @@
 import { HelpHint } from "@/shared/ui/HelpHint";
 import "./CatalogImages.css";
-import { ListPagination } from "@/shared/ui/ListPagination";
+import { ListPagination } from "@/shared/ui/lists/ListPagination";
 import { PictureOutlined } from "@ant-design/icons";
 import { Image, Space } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";

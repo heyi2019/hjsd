@@ -4,10 +4,10 @@ import { useSession } from "../../../shared/state/session";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { type BusinessCenterEntryTab } from "../../businessCenter";
 import { useOrderDetailEditor } from "../../shared/order_detail/editing/use-order-detail-editor";
-import { useInventoryList } from "./useInventoryList";
-import { useExecutionCache } from "./useExecutionCache";
-import { useInventoryActions } from "./useInventoryActions";
-import { useInventoryColumns } from "./useInventoryColumns";
+import { useInventoryList } from "./list/useInventoryList";
+import { useExecutionCache } from "./detail/useExecutionCache";
+import { useInventoryActions } from "./actions/useInventoryActions";
+import { useInventoryColumns } from "./list/useInventoryColumns";
 
 export function useInventoryController({ refreshKey = 0, active = true, initialAgeGtDays, initialKeyword, onNavigate }: { refreshKey?: number; active?: boolean; initialAgeGtDays?: number; initialKeyword?: string; onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void }) {
   const { username, can } = useSession();

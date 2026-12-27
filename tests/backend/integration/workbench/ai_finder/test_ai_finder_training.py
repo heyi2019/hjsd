@@ -69,8 +69,8 @@ def test_similar_phrase_scope_and_conflicting_meanings():
 
 def test_employee_correction_reused_until_withdrawal_without_leaking_to_evaluation(client, headers, db):
     """员工纠正随保存和撤回生效，普通搜索可参考，辅助填写和独立评测不引用。"""
-    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
-    from app.settings.field_definitions.game_types import create_game_type
+    from app.settings.field_definitions.games.game_catalog import CatalogDraft, save_entry
+    from app.settings.field_definitions.games.game_types import create_game_type
     from app.workbench.ai_finder import glossary
 
     game = create_game_type(db, name="示例游戏", actor="pytest")
@@ -283,7 +283,7 @@ def test_finder_release_training_merges_once_and_respects_withdrawal(db):
     from app.domain.foundation import AuditLog
     from app.settings.ai_training import samples as feedback
     from app.settings.ai_training.schemas import ReviewSample
-    from app.settings.field_definitions.game_types import create_game_type
+    from app.settings.field_definitions.games.game_types import create_game_type
     from app.shared.ai.ai_training import load_training
     from app.workbench.ai_finder import release_training as release, samples
 
@@ -326,7 +326,7 @@ def test_finder_release_training_blocks_conflicts_and_rolls_back(db, monkeypatch
 
     from app.domain.foundation import AuditLog
     from app.settings.ai_training import samples as feedback
-    from app.settings.field_definitions.game_types import create_game_type
+    from app.settings.field_definitions.games.game_types import create_game_type
     from app.workbench.ai_finder import release_training as release, samples
 
     create_game_type(db, name="王者荣耀", actor="pytest")

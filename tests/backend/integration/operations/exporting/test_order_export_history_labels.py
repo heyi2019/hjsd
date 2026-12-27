@@ -80,7 +80,7 @@ def _headers(text: str) -> list[str]:
 
 def test_order_keeps_original_game_and_channel_labels_after_rename(seeded_client, headers, seeded_db):
     from app.business.orders.creation.create import create_order
-    from app.settings.field_definitions.game_types import create_game_type, update_game_type
+    from app.settings.field_definitions.games.game_types import create_game_type, update_game_type
 
     game = create_game_type(seeded_db, name="历史游戏", actor="pytest", channel_regions=[{"label": "历史渠道"}])
     channel = game.channel_regions[0]["value"]
@@ -104,7 +104,7 @@ def test_order_keeps_original_game_and_channel_labels_after_rename(seeded_client
 def test_order_linked_to_existing_inventory_keeps_original_names(seeded_client, headers, seeded_db):
     from app.business.inventory.account_create import create_account
     from app.business.orders.creation.create import create_order
-    from app.settings.field_definitions.game_types import create_game_type, update_game_type
+    from app.settings.field_definitions.games.game_types import create_game_type, update_game_type
 
     game = create_game_type(seeded_db, name="原游戏名", actor="pytest", channel_regions=[{"label": "原渠道名"}])
     channel = game.channel_regions[0]["value"]

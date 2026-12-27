@@ -20,7 +20,7 @@ import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import type { Customer, Lead } from "@/shared/api/types/customers";
 import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { optionSetsApi } from "@/shared/api/options.api";
-import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 import { optionSet, pageResponse } from "@fixtures/shared/api/api-responses";
 

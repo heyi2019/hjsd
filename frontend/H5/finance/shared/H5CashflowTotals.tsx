@@ -1,5 +1,5 @@
 import { AMOUNT_COUNT_PLACEHOLDER, type AmountCountItem, type AmountCountSummaryStatus } from "@/finance/shared/AmountCountSummary";
-import { StatRow } from "@/shared/ui/StatCard";
+import { StatRow } from "@/shared/ui/statistics/StatCard";
 import { h5FinanceTotalsClass } from "./H5FinanceReport";
 
 export function H5CashflowTotals({ status, items }: {

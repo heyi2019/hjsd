@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.foundation import Pool
 
-from app.settings.field_definitions.game_types import create_game_type, list_game_types
+from app.settings.field_definitions.games.game_types import create_game_type, list_game_types
 from app.settings.field_definitions.pools import create_pool
 
 

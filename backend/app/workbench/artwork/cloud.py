@@ -8,7 +8,9 @@ from app.core.database import get_session_factory
 from app.domain.artwork import ArtworkAsset, ArtworkConfig
 from app.settings.ai_configuration.credentials import cipher
 from app.shared.ai.openai_network import NetworkUnavailable, open_model
-from app.workbench.artwork import assets, dispatch, vision
+from app.workbench.artwork import assets
+from app.workbench.artwork.execution import dispatch
+from app.workbench.artwork.recognition import vision
 
 log = logging.getLogger(__name__)
 

@@ -15,7 +15,8 @@ from app.core.schemas import RequestModel
 from app.core.security import CurrentUser, PERM_ARTWORK_USE
 from app.domain.artwork import ArtworkAsset, ArtworkConfig, ArtworkJob
 from app.settings.auth.session import require_permissions
-from app.workbench.artwork import assets, description_training, jobs
+from app.workbench.artwork import assets, description_training
+from app.workbench.artwork.execution import jobs
 
 router = APIRouter(prefix="/artwork", tags=["AI作图"])
 DB = Annotated[Session, Depends(get_db)]

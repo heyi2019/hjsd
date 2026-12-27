@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { OrderProfit } from "./OrderProfitReport";
 import { BusinessCharts } from "./BusinessCharts";
-import { useListDefaults } from "@/shared/lib/listColumns";
+import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { validTotals } from "../reportValidation";
 /** BusinessPnl：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
@@ -15,10 +15,10 @@ import type { ColumnsType } from "antd/es/table";
 import { reportsApi } from "../../../shared/api/reports.api";
 import type { BusinessPnlReport, BusinessPnlRow } from "../../../shared/api/types/reporting";
 import { BUSINESS_MODE_LABEL, BUSINESS_TYPE_LABEL, ORDER_TYPE_LABEL } from "../../../shared/lib/labels";
-import { useListViewColumns } from "../../../shared/lib/listColumns";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { useSession } from "../../../shared/state/session";
 import { DataTable, ErrorBanner, MoneyText, StatRow } from "../../../shared/ui";
-import { ListPanelCard } from "../../../shared/ui/ListPanelCard";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { ReportEmpty, type ReportRange, useReport } from "../shared";
 import { ReportExportButton } from "../ReportExportButton";
 

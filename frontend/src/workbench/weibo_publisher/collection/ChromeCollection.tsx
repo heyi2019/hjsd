@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { collectionPlan, collectionDefaults, type CollectionForm } from "./collectionPlan";
 import { weiboWorkbenchApi } from "@/shared/api/weiboWorkbench.api";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
-import { ListPanelCard } from "@/shared/ui/ListPanelCard";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { useSession } from "@/shared/state/session";
 import { StatusTag } from "@/shared/ui/StatusTag";

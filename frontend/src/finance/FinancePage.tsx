@@ -13,7 +13,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Tabs } from "antd";
 import { Suspense, useEffect, useState } from "react";
 import { ErrorBanner } from "../shared/ui";
-import { DataTableLoadingProvider } from "../shared/ui/DataTable";
+import { DataTableLoadingProvider } from "../shared/ui/lists/DataTable";
 import { CapitalPanel } from "./studio/CapitalPanel";
 import { StudioExpensePanel } from "./studio/StudioExpensePanel";
 import { useFinanceBaseResources } from "./controller/useFinanceResources";

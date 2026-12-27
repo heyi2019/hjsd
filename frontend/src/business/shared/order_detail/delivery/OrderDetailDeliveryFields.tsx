@@ -15,7 +15,7 @@ import { Select } from "@/shared/ui";
 import { buildFormExtraDisplay, formatExtraDisplayValue } from "@/shared/forms/configurable-field/display";
 import { fieldLabel, isFieldActive } from "@/shared/forms/configurable-field/rules";
 import { useOrderFormConfig, FieldConfigStatus } from "@/shared/forms/configurable-field/context";
-import { hasOptionBehavior, useOptionSetWithHistory } from "@/shared/lib/optionSets";
+import { hasOptionBehavior, useOptionSetWithHistory } from "@/shared/lib/options/optionSets";
 import type { OrderDraft } from "../editing/editor-types";
 import { useOrderOperatorOptions } from "../useOrderOperatorOptions";
 import { OrderDetailCustomFieldInput } from "../OrderDetailCustomFieldInput";

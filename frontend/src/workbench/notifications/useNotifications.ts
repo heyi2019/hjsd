@@ -1,6 +1,6 @@
 import { pageLoaders } from "@/app/pageLoaders";
 import { OrdersLedgerPanel } from "@/business/businessPanels";
-import { canViewOrderAllocation } from "@/shared/lib/inventoryPermissions";
+import { canViewOrderAllocation } from "@/shared/lib/inventory/inventoryPermissions";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { notificationsApi, type NotificationCategory } from "../../shared/api/notifications.api";

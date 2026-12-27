@@ -1,6 +1,6 @@
 import { stocksApi } from "../api/stocks.api";
 import { gameTypesApi } from "../api/misc.api";
-import { readListDefaults } from "../lib/listColumns";
+import { readListDefaults } from "../lib/lists/listColumns";
 
 let pending: { task: Promise<void>; current: () => boolean } | undefined;
 

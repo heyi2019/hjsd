@@ -21,7 +21,7 @@ import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import type { Account } from "@/shared/api/types/accounts";
 import type { EmployeeOption } from "@/shared/api/types/org";
-import { clearOptionSetsCache, loadOptionSets, useOptionSet, useOptionSetResource } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache, loadOptionSets, useOptionSet, useOptionSetResource } from "@/shared/lib/options/optionSets";
 import { useOrderFormConfig, useOrderFormSectionLabels } from "@/shared/forms/configurable-field/context";
 import { UsersPanel } from "@/settings/users/members/UsersPanel";
 import { TeamsPanel } from "@/settings/users/teams/TeamsPanel";

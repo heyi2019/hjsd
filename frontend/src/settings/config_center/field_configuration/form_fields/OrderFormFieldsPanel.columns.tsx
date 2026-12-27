@@ -8,7 +8,7 @@ import { appMessage } from "../../../../shared/ui/appFeedback";
 import { orderFormFieldsApi } from "../../../../shared/api/orders-api/order-form-fields";
 import type { OrderFormField } from "../../../../shared/api/types/forms";
 import { FIELD_TYPE_LABEL } from "../../../../shared/lib/labels";
-import { configurableLabel } from "../../../../shared/lib/optionSets";
+import { configurableLabel } from "@/shared/lib/options/optionSets";
 import { ConfirmButton, PermissionButton, PermissionGate, StatusTag } from "../../../../shared/ui";
 import {
   FLOW_DIRECTION_OPTIONS,

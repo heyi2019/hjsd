@@ -1,5 +1,5 @@
 import { usePartyCreateKey } from "@/shared/forms/party-input/usePartyCreateKey";
-import { partyContactsFromForm } from "../shared/partyContacts";
+import { partyContactsFromForm } from "../shared/contacts/partyContacts";
 import { Form } from "antd";
 import { useEffect, useRef } from "react";
 import { counterpartiesApi } from "../../shared/api/counterparties.api";
@@ -7,9 +7,9 @@ import type { Counterparty } from "../../shared/api/types/customers";
 import { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
-import { useOptionSet } from "../../shared/lib/optionSets";
+import { useOptionSet } from "@/shared/lib/options/optionSets";
 import { appMessage } from "../../shared/ui/appFeedback";
-import { collectExtras } from "../shared/customer-form-extra";
+import { collectExtras } from "../shared/fields/customer-form-extra";
 
 export function useCounterpartyForm({ open, editTarget, counterpartyTypeOptions, fieldConfigResource, onCloseCreate, onCloseEdit, onSaved }: {
   open: boolean;

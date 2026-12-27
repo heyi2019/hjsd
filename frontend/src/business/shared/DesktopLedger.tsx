@@ -1,5 +1,5 @@
-import { ListFilterFocusScope } from "@/shared/ui/ListFilterFocus";
-import { ListCard } from "@/shared/ui/ListCard";
+import { ListFilterFocusScope } from "@/shared/ui/filters/ListFilterFocus";
+import { ListCard } from "@/shared/ui/lists/ListCard";
 import type { ReactNode } from "react";
 import "./BusinessLedger.css";
 

@@ -8,7 +8,7 @@ import { profitRuleLabel } from "@/shared/lib/labels";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { ConfirmButton, MoneyText, StatusTag } from "../../shared/ui";
 import { CopyableValue } from "../../shared/ui/CopyableValue";
-import { ExpandedDetailSection } from "../../shared/ui/ExpandedDetailSection";
+import { ExpandedDetailSection } from "@/shared/ui/details/ExpandedDetailSection";
 import type { PayrollRow } from "../../shared/api/payroll.api";
 
 function PayrollDetailGroup({ title, icon, mobile, children }: { title: string; icon: ReactNode; mobile: boolean; children: ReactNode[] }) {

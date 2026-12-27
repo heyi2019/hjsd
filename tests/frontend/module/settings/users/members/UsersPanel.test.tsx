@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { UsersPanel } from "@/settings/users/members/UsersPanel";
-import * as optionSets from "@/shared/lib/optionSets";
+import * as optionSets from "@/shared/lib/options/optionSets";
 
 let ui: ReturnType<typeof userEvent.setup>;
 

@@ -612,6 +612,13 @@ def _groups_for_source_path(path: str) -> set[str]:
         selected.add("governance")  # 桌面转发同时覆盖共享 TLS 链路
     if path.startswith(("backend/app/workbench/weibo_publisher/", "tests/backend/integration/workbench/weibo_publisher/")) or path == "backend/app/domain/weibo.py":
         selected.add("governance")
+    # 仅限有作图回归覆盖的文案解析文件，执行器、任务调度及未知模块保留全量兜底。
+    if path in {
+        "backend/app/workbench/artwork/listing/listing_images.py",
+        "backend/app/workbench/artwork/listing/listing_sections.py",
+        "backend/app/workbench/artwork/listing/listing_text.py",
+    }:
+        selected.add("governance")
     if path.startswith("backend/app/workbench/ai_finder/"):
         # 找号解析、搜索、评测与模型设置及样本训练共用配置。
         selected.update(("foundation", "governance"))

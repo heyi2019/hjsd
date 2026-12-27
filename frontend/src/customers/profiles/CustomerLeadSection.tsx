@@ -4,13 +4,13 @@ import { Collapse, Empty, Pagination, Segmented, Space, Spin } from "antd";
 import { useCallback, useMemo, useState } from "react";
 import { leadsApi } from "@/shared/api/leads.api";
 import type { Customer, Lead } from "@/shared/api/types/customers";
-import { assertPageResponse } from "@/shared/lib/pageResponse";
-import { useOptionSet } from "@/shared/lib/optionSets";
+import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
+import { useOptionSet } from "@/shared/lib/options/optionSets";
 import { ErrorBanner, MoneyText, StatusTag } from "@/shared/ui";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { ProfileLeadRegistration } from "./ProfileLeadRegistration";
 import { LeadDetailFields, pendingLeadLabel } from "../leads/LeadDetailFields";
-import { usePartyDetail } from "../shared/usePartyDetail";
+import { usePartyDetail } from "../shared/detail/usePartyDetail";
 
 const pageSize = 5;
 export function CustomerLeadSection({ customer, inline }: { customer: Customer; inline?: boolean }) {

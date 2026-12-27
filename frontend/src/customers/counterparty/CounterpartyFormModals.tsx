@@ -1,14 +1,14 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { PartyContactFields } from "../shared/PartyContactFields";
-import { partyContactInitialValues } from "../shared/partyContacts";
+import { PartyContactFields } from "../shared/contacts/PartyContactFields";
+import { partyContactInitialValues } from "../shared/contacts/partyContacts";
 import { ContactsOutlined, EditOutlined, TeamOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import type { Counterparty } from "../../shared/api/types/customers";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { CustomFieldSection } from "../../shared/forms/configurable-field/custom-fields";
 import { FieldConfigContext, SectionLabelsContext, useOrderFormConfig, useOrderFormSectionLabels } from "../../shared/forms/configurable-field/context";
-import { useOptionSet, useOptionSetResource, useOptionSetWithHistory } from "../../shared/lib/optionSets";
+import { useOptionSet, useOptionSetResource, useOptionSetWithHistory } from "@/shared/lib/options/optionSets";
 import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
 
 import { useCounterpartyForm } from "./useCounterpartyForm";
@@ -45,6 +45,18 @@ export function CounterpartyFormModals({
   const { write, form, editForm, submit, submitEdit } = useCounterpartyForm({
     open, editTarget, counterpartyTypeOptions, fieldConfigResource, onCloseCreate, onCloseEdit, onSaved,
   });
+  function renderForm(registrationForm: ReactNode) {
+    return (
+      <>
+        <InlineError error={write.error} />
+        <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
+        <FieldConfigContext.Provider value={fieldConfig}>
+          <SectionLabelsContext.Provider value={labels}>{registrationForm}</SectionLabelsContext.Provider>
+        </FieldConfigContext.Provider>
+      </>
+    );
+  }
+
   const createAction = (
     <PermissionButton permission="counterparty.create" type="primary" className={mobile ? "h5-form-submit" : undefined} htmlType="submit" form={createFormId} loading={write.pending} disabled={listError || !counterpartyTypeOptions || !fieldConfigReady}>
       建档
@@ -76,15 +88,7 @@ export function CounterpartyFormModals({
           className: "form-no-colon",
           onFinish: submit,
         }}
-        renderContent={(registrationForm) => (
-          <>
-            <InlineError error={write.error} />
-            <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
-            <FieldConfigContext.Provider value={fieldConfig}><SectionLabelsContext.Provider value={labels}>
-            {registrationForm}
-            </SectionLabelsContext.Provider></FieldConfigContext.Provider>
-          </>
-        )}
+        renderContent={renderForm}
       >
         <BusinessRegistrationSection title="合作方信息" h5Icon={<ContactsOutlined />} h5Submit={!activeExtraCount && createAction}>
         <CfgItem name="display_name" label="名称" rules={[{ required: true }]}>
@@ -140,15 +144,7 @@ export function CounterpartyFormModals({
                 }
               : undefined,
         }}
-        renderContent={(registrationForm) => (
-          <>
-            <InlineError error={write.error} />
-            <ErrorBanner error={fieldConfigError} onRetry={retryFieldConfig} />
-            <FieldConfigContext.Provider value={fieldConfig}><SectionLabelsContext.Provider value={labels}>
-            {registrationForm}
-            </SectionLabelsContext.Provider></FieldConfigContext.Provider>
-          </>
-        )}
+        renderContent={renderForm}
       >
         <BusinessRegistrationSection title="合作方信息" h5Icon={<ContactsOutlined />} h5Submit={!activeExtraCount && saveAction}>
         <Form.Item name="display_name" label="名称" rules={[{ required: true }]}>

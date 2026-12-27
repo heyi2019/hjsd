@@ -4,7 +4,7 @@ import { H5AccountHeading, H5AccountSummary } from "@h5/finance/reconciliation/H
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ReloadOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { Descriptions, Empty, Flex, Skeleton } from "antd";
-import { ListCard } from "@/shared/ui/ListCard";
+import { ListCard } from "@/shared/ui/lists/ListCard";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { reconciliationsApi } from "../../shared/api/reconciliations.api";
@@ -12,7 +12,7 @@ import type { AccountCheckResult } from "../../shared/api/types/finance";
 import { isDecimalString } from "../../shared/lib/money";
 import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
 import { ErrorBanner, HelpHint, MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
-import { ListPanelCard } from "../../shared/ui/ListPanelCard";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 
 const fields = [
   ["opening", "期初余额"], ["inflow", "流入"], ["outflow", "流出"],

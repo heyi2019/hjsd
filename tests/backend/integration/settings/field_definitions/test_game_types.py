@@ -13,7 +13,7 @@ import _repo
 from app.core.errors import Validation
 from app.domain.foundation import AuditLog, GameTypeOption
 from app.domain.base import Base
-from app.settings.field_definitions.game_types import (
+from app.settings.field_definitions.games.game_types import (
     create_game_type,
     delete_game_type,
     list_game_types,
@@ -348,7 +348,7 @@ def test_competing_game_type_creation_returns_duplicate_error(concurrent_game_en
 
 def test_game_catalog_ownership_and_revision(seeded_db):
     from app.core.errors import Conflict
-    from app.settings.field_definitions.game_catalog import CatalogDraft, list_entries, save_entry
+    from app.settings.field_definitions.games.game_catalog import CatalogDraft, list_entries, save_entry
 
     game, other = list_game_types(seeded_db)
     def save(kind, name, **fields):
@@ -371,7 +371,7 @@ def test_game_catalog_ownership_and_revision(seeded_db):
     assert save("hero", "吕布", id=a["id"], revision=1, aliases=["奉先"])["revision"] == 2
     assert len(list_entries(seeded_db, game.id)) == 5
     assert not list_entries(seeded_db, other.id)
-    from app.settings.field_definitions.game_catalog import catalog_page
+    from app.settings.field_definitions.games.game_catalog import catalog_page
 
     result = catalog_page(seeded_db, game.id, "skin", limit=1, offset=1, keyword="末日")
     assert result["total"] == result["counts"]["skin"] == 2
@@ -382,7 +382,7 @@ def test_game_catalog_ownership_and_revision(seeded_db):
 def test_game_knowledge_scopes_attributes_owner_and_skin_values(seeded_db):
     from app.core.errors import Conflict
     from app.core.security import CurrentUser
-    from app.settings.field_definitions.game_catalog import CatalogDraft, list_entries, save_entry
+    from app.settings.field_definitions.games.game_catalog import CatalogDraft, list_entries, save_entry
     from app.shared.games.game_knowledge import active_entries
     from app.workbench.artwork import skin_values
 
@@ -428,7 +428,7 @@ def test_game_knowledge_scopes_attributes_owner_and_skin_values(seeded_db):
 
 def test_industry_terms_isolate_games_and_prevent_stale_overwrite(seeded_db):
     from app.core.errors import Conflict
-    from app.settings.field_definitions.game_catalog import CatalogDraft, list_entries, save_entry
+    from app.settings.field_definitions.games.game_catalog import CatalogDraft, list_entries, save_entry
     from app.shared.games.game_knowledge import active_entries
 
     game, other = list_game_types(seeded_db)

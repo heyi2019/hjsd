@@ -68,7 +68,7 @@ export function checkComponents({ sources, pages, views, scripts }, fail) {
     const text = sources.get(file);
     if (file.startsWith("src/") && file !== SEARCH_OWNER
       && /<Input\.Search[\s/>]/.test(text.replace(/\/\*[\s\S]*?\*\//g, ""))) {
-      fail("pc-toolbar-search", `${file} → 列表搜索须复用 shared/ui/SearchInput，见 UI 设计规范 §0`);
+      fail("pc-toolbar-search", `${file} → 列表搜索须复用 shared/ui/filters/SearchInput，见 UI 设计规范 §0`);
     }
     if (rawAntdSelectRe.test(text)) {
       fail("no-raw-select", `${file} → 请从 shared/ui 引用 Select，不要直接引用 antd Select`);

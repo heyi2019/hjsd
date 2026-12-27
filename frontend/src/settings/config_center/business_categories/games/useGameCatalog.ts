@@ -1,6 +1,6 @@
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
-import { assertPageResponse, isValidFacetCounts } from "@/shared/lib/pageResponse";
+import { assertPageResponse, isValidFacetCounts } from "@/shared/lib/lists/pageResponse";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { gameCatalogApi, type CatalogEntry, type CatalogKind, type CatalogPage } from "../../../../shared/api/gameCatalog.api";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";

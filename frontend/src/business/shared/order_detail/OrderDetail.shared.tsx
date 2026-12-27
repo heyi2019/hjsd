@@ -7,7 +7,7 @@ import { H5OrderDisclosure, type OrderSectionTitle } from "@h5/business/shared/o
 import type { AccountExecutionEvent, AccountExecutionOrder, OrderDetailExecutionRow } from "../../../shared/api/types/account-execution";
 import type { EmployeeOption } from "../../../shared/api/types/org";
 import { HelpHint } from "@/shared/ui/HelpHint";
-import { DetailSectionHeading } from "../../../shared/ui/DetailSectionHeading";
+import { DetailSectionHeading } from "@/shared/ui/details/DetailSectionHeading";
 
 export type OrderOperationRow = {
   key: string;

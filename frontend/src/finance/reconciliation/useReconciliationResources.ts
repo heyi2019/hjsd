@@ -1,7 +1,7 @@
 import { FinanceRecordScope } from "../shared/financeRecordScope";
 import { useCallback, useContext, useState } from "react";
 import { reconciliationsApi, type CheckState } from "../../shared/api/reconciliations.api";
-import { useListDefaults } from "@/shared/lib/listColumns";
+import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useFinancePagination } from "../shared/useFinancePagination";
 
 /** 资金对账读取域：对账记录列表。 */

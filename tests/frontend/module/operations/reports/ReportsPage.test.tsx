@@ -21,7 +21,7 @@ import { appMessage } from "@/shared/ui/appFeedback";
 import { commissionResponse, dataCenterSummary, orderLedgerSummary, poolBalancesResponse, reportResponse } from "@fixtures/shared/api/api-responses";
 
 import { ordersApi } from "@/shared/api/orders-api/orders";
-import { updateListColumnScope } from "@/shared/lib/listColumns";
+import { updateListColumnScope } from "@/shared/lib/lists/listColumns";
 import { employeesApi, teamsApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
 import { reportsApi } from "@/shared/api/reports.api";

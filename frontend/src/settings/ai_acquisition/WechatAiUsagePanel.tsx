@@ -1,7 +1,7 @@
 import "@h5/shared/ui/H5PeriodReport.css";
 import { ApiOutlined } from "@ant-design/icons";
-import { ExpandedDetailSection } from "@/shared/ui/ExpandedDetailSection";
-import { useListViewColumns } from "@/shared/lib/listColumns";
+import { ExpandedDetailSection } from "@/shared/ui/details/ExpandedDetailSection";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { ColumnsType } from "antd/es/table";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";

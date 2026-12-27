@@ -407,8 +407,8 @@ _CORE_SPECS = f"{_TRADE_SPECS},{_AUTH_SPECS},{_IMPORT_SPEC},{_SMOKE_SPEC}"
         "frontend/H5/business/orders/ledger/H5OrdersList.tsx",
         "frontend/H5/business/shared/H5AccountCard.tsx",
         "frontend/H5/business/shared/order-create/MobileCreateBusinessModal.css",
-        "frontend/src/business/inventory/InventoryPanel/InventoryLedger.tsx",
-        "frontend/src/business/orders/ledger/OrdersLedgerRowActions.tsx",
+        "frontend/src/business/inventory/InventoryPanel/list/InventoryLedger.tsx",
+        "frontend/src/business/orders/ledger/actions/OrdersLedgerRowActions.tsx",
         "frontend/src/business/profit_allocation/useProfitAllocation.ts",
         "frontend/src/business/shared/order_detail/OrderDetail.css",
     )),
@@ -416,7 +416,7 @@ _CORE_SPECS = f"{_TRADE_SPECS},{_AUTH_SPECS},{_IMPORT_SPEC},{_SMOKE_SPEC}"
         "frontend/src/business/shared/operations/offsale/offsale-modal.tsx",
     )),
     *((path, "false", "selected", _TRADE_SPECS) for path in (
-        "frontend/src/business/inventory/InventoryPanel/useInventoryActions.ts",
+        "frontend/src/business/inventory/InventoryPanel/actions/useInventoryActions.ts",
         "frontend/src/business/orders/actions/useOrderActionModals.ts",
     )),
     *((path, "false", "selected", _CORE_SPECS) for path in (
@@ -472,7 +472,7 @@ _CORE_SPECS = f"{_TRADE_SPECS},{_AUTH_SPECS},{_IMPORT_SPEC},{_SMOKE_SPEC}"
         "frontend/src/customers/profiles/CustomerDetailDrawer.tsx",
         "frontend/src/customers/profiles/CustomerEditModal.tsx",
         "frontend/src/customers/profiles/CustomerPanel.tsx",
-        "frontend/src/customers/shared/PartyExtraFields.tsx",
+        "frontend/src/customers/shared/fields/PartyExtraFields.tsx",
         "frontend/src/customers/shared/PartyMergeDialog.tsx",
         "frontend/src/operations/ReportsPage.tsx",
         "frontend/src/operations/reports/AnalysisReport.tsx",
@@ -806,6 +806,16 @@ def test_profit_allocation_changes_select_rules_and_cashflow_regressions():
         selected = {Path(path).name for group in groups for path in rr.GROUPS[group]}
         assert {"test_profit_allocation.py", "test_profit_allocation_rule_report.py",
                 "test_profit_cashflow_basis.py"} <= selected, module
+
+
+def test_artwork_listing_changes_select_artwork_and_keep_unknown_full():
+    for name in ("listing_images", "listing_text", "listing_sections"):
+        paths = [f"backend/app/workbench/artwork/listing/{name}.py"]
+        groups = rr.groups_for_changes(paths)
+        assert any("tests/backend/integration/workbench/artwork/test_artwork.py" in rr.GROUPS[g] for g in groups)
+        assert not rr.is_structural_change(paths)
+    assert rr.is_structural_change(["backend/app/workbench/artwork/listing/unknown.py"])
+    assert rr.is_structural_change(["backend/app/workbench/artwork/executor_router.py"])
 
 
 def test_finder_changes_select_model_configuration_and_search_regressions():

@@ -2,8 +2,8 @@
 
 export { PageHeader } from "./PageHeader";
 export { Select } from "./Select";
-export { DataTable } from "./DataTable";
-export { StatCard, StatRow } from "./StatCard";
+export { DataTable } from "./lists/DataTable";
+export { StatCard, StatRow } from "./statistics/StatCard";
 export { HelpHint } from "./HelpHint";
 export { EntryCard, EntryRow } from "./EntryCard";
 export { MoneyText } from "./MoneyText";

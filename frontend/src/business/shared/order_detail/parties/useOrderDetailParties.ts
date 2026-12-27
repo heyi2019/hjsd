@@ -8,7 +8,7 @@ import { appMessage } from "@/shared/ui/appFeedback";
 import { normalizeError } from "@/shared/api/client";
 import { useKeyedAsyncAction } from "@/shared/hooks/useKeyedAsyncAction";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
-import { useOptionSet } from "@/shared/lib/optionSets";
+import { useOptionSet } from "@/shared/lib/options/optionSets";
 import { useSession } from "@/shared/state/session";
 import { usePartyOptions } from "./usePartyOptions";
 import { buildCustomerOptions, resolvePartySelection } from "./party-selection";

@@ -1,7 +1,7 @@
 import { readReminderBackup, reminderBackup } from "@/settings/config_center/business_rules/reminders/reminderBackup";
 import { describe, expect, it } from "vitest";
 import { buildBusinessReminderOptions, DEFAULT_BUSINESS_REMINDER_CONFIG, parseBusinessReminderConfig } from "@/settings/config_center/business_rules/reminders/businessReminderConfig";
-import { inventoryAgeLevel, parseInventoryAgeLevels } from "@/shared/lib/inventoryAgeLevels";
+import { inventoryAgeLevel, parseInventoryAgeLevels } from "@/shared/lib/inventory/inventoryAgeLevels";
 
 describe("业务提醒配置", () => {
   it("共享配置完整往返并拒绝重复、缺失、未知字段及无效值", () => {

@@ -1,7 +1,7 @@
 import { today as localToday } from "../../lib/format";
 import { formatHundredths as money, hundredths, sumMoney } from "../../lib/money";
 import type { Deposit, Reconciliation } from "../types/finance";
-import { amount, income, type createLedger, type Entry } from "./ledger";
+import { amount, income, type createLedger } from "./ledger";
 import { contract, plan } from "./installments";
 import { pool } from "./references";
 

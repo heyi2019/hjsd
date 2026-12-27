@@ -6,7 +6,7 @@ import { Tooltip } from "antd";
 import type { FinanceOverview } from "../../shared/api/types/finance";
 import { money } from "../../shared/lib/format";
 import { MoneyText, StatCard, StatRow } from "../../shared/ui";
-import { MetricArt } from "../../shared/ui/MetricArt";
+import { MetricArt } from "@/shared/ui/statistics/MetricArt";
 import { fundsComposition } from "./fundsComposition";
 import "./DesktopFundsOverview.css";
 

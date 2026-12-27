@@ -14,7 +14,7 @@ import { resolveMock } from "@fixtures/shared/api/mock-api";
 import { seedOptionSets } from "@fixtures/shared/seeds/optionSetsSeed";
 import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { inventoryLedgerResponse } from "@fixtures/shared/api/api-responses";
-import { clearOptionSetsCache } from "@/shared/lib/optionSets";
+import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
 
 export const accounts = [
   {

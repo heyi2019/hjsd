@@ -33,7 +33,7 @@ export const fastTests = [
   "tests/frontend/unit/business/shared/order_detail/OrderDetailEditPayload.test.ts",
   "tests/frontend/unit/business/inventory/StocksApiRoutes.test.ts",
   "tests/frontend/unit/business/shared/operations/consignment/consignment-logic.test.ts",
-  "tests/frontend/unit/business/inventory/findCancelable.test.ts",
+  "tests/frontend/unit/business/inventory/actions/findCancelable.test.ts",
   "tests/frontend/unit/business/shared/sale/installmentSchedule.test.ts",
   "tests/frontend/unit/business/orders/helpers.test.ts",
   "tests/frontend/unit/business/orders/order-operations.test.ts",
@@ -56,7 +56,7 @@ export const fastTests = [
   "tests/frontend/unit/finance/payroll/usePayrollPeriod.test.ts",
   "tests/frontend/unit/shared/lib/format.test.ts",
   "tests/frontend/unit/shared/hooks/latestRequest.test.ts",
-  "tests/frontend/unit/shared/lib/listColumns.test.ts",
+  "tests/frontend/unit/shared/lib/lists/listColumns.test.ts",
   "tests/frontend/unit/shared/lib/money.test.ts",
 ];
 

@@ -2,7 +2,7 @@ import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { ContainerOutlined, DatabaseOutlined, TeamOutlined, FileTextOutlined } from "@ant-design/icons";
 import type { ComponentProps } from "react";
 import { defaultLayout, orderedMetrics, type WorkbenchLayout } from "../preferences/workbenchLayout";
-import { MetricArt } from "../../shared/ui/MetricArt";
+import { MetricArt } from "@/shared/ui/statistics/MetricArt";
 import { StatRow } from "../../shared/ui";
 import { money } from "../../shared/lib/format";
 import receipt from "@h5/workbench/overview/OrderReceipt.svg";

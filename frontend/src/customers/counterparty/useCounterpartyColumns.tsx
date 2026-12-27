@@ -1,11 +1,11 @@
 import { visibleFieldKeys } from "@h5/shared/ui/H5TableRecord";
-import { columnKey } from "../../shared/lib/listColumns";
+import { columnKey } from "@/shared/lib/lists/listColumns";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { Space, Typography } from "antd";
 import { ColumnsType } from "antd/es/table";
 import type { Counterparty } from "../../shared/api/types/customers";
-import { configurableLabel } from "../../shared/lib/optionSets";
-import { useListViewColumns } from "../../shared/lib/listColumns";
+import { configurableLabel } from "@/shared/lib/options/optionSets";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { MoneyText, ConfirmButton, PermissionButton, StatusTag } from "../../shared/ui";
 import { partyStatusConfirmation } from "../shared/partyStatus";
 import type { useCounterpartyController } from "./useCounterpartyController";

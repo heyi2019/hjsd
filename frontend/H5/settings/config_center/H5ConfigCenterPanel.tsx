@@ -1,5 +1,5 @@
 import { readH5Parent } from "@h5/shared/ui/h5NavigationState";
-import { SearchField } from "@/shared/ui/SearchInput";
+import { SearchField } from "@/shared/ui/filters/SearchInput";
 import { Suspense, useState } from "react";
 import { StatusTag } from "@/shared/ui";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";

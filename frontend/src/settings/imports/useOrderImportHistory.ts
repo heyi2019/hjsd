@@ -4,7 +4,7 @@ import { orderImportApi, type ImportHistory } from "../../shared/api/orderImport
 import { useFilterPagination } from "../../shared/hooks/useFilterPagination";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
-import { assertPageResponse } from "../../shared/lib/pageResponse";
+import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
 
 /** 导入后回到最新批次，撤回后保留当前页。翻页与写入后刷新共用同一请求序列。 */
 export function useOrderImportHistory(enabled: boolean, defaultSize: number) {

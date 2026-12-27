@@ -1,7 +1,7 @@
 import { H5DisclosureGroup } from "@h5/shared/ui/H5Disclosure";
 import { DesktopOutlined, MobileOutlined } from "@ant-design/icons";
 import { Typography } from "antd";
-import { ListCard } from "@/shared/ui/ListCard";
+import { ListCard } from "@/shared/ui/lists/ListCard";
 import { useEffect, useState } from "react";
 import projectVersion from "../../../../VERSION?raw";
 import h5Version from "@h5/VERSION?raw";

@@ -1,7 +1,7 @@
 # AI 作图真实测试集素材
 
 来源：选号网（`file.hswlkj.com`）账号详情接口的 **游戏内截图 `gameImage.screenshots`**，
-即玩家皮肤墙的真实游戏截图。用途：`app.workbench.artwork.skin_grid` 皮肤墙卡框识别的真实图测试素材，
+即玩家皮肤墙的真实游戏截图。用途：`app.workbench.artwork.recognition.skin_grid` 皮肤墙卡框识别的真实图测试素材，
 补充现有 `test_artwork.py` 只用 PIL 合成规则卡墙的缺口。
 
 ## 组织结构

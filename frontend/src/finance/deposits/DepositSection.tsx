@@ -10,20 +10,20 @@ import { H5DepositHistory, H5DepositRemaining, H5DepositTotals } from "@h5/finan
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
-import { ListPanelCard } from "../../shared/ui/ListPanelCard";
+import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { useContext, useMemo, useState } from "react";
 import { indexEmployeeNames, operatorNamesById } from "../../shared/lib/operatorDisplay";
 /** 押金占用区块：押金明细与占用/释放/没收操作。 */
 import { Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { StatRow, DataTable, ErrorBanner, MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
-import { useListViewColumns } from "../../shared/lib/listColumns";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { buildFormExtraDisplay, formatExtraDisplayValue } from "../../shared/forms/configurable-field/display";
 import type { FinancePageController } from "../controller/useFinancePageController";
 import type { Deposit } from "../../shared/api/types/finance";
 import { PartyLinkModal } from "../../shared/forms/party-input/PartyLinkModal";
-import { actionColumnWidth } from "../../shared/lib/actionColumnWidth";
+import { actionColumnWidth } from "@/shared/lib/lists/actionColumnWidth";
 import { depositsApi } from "../../shared/api/deposits.api";
 
 const ACTION_LABEL = { HOLD: "占用", RETURN: "释放", LOSS: "损失登记（原支出重分类）", CANCEL: "取消" } as const;

@@ -3,7 +3,7 @@ import { Spin, Typography } from "antd";
 import { leadsApi } from "@/shared/api/leads.api";
 import { formatDateTimeMinute } from "@/shared/lib/format";
 import { ErrorBanner } from "@/shared/ui";
-import { usePartyDetail } from "../shared/usePartyDetail";
+import { usePartyDetail } from "../shared/detail/usePartyDetail";
 
 export function LeadFollowupHistory({ id, customerId }: { id: number; customerId?: number }) {
   const selection = useMemo(() => ({ id, customerId }), [id, customerId]);

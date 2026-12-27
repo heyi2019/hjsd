@@ -6,7 +6,7 @@ import type { Account } from "@/shared/api/types/accounts";
 import { useParticipantChoice } from "@/shared/forms/ParticipantChoice";
 import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
 import { useKeyedAsyncAction } from "@/shared/hooks/useKeyedAsyncAction";
-import { optionHasBehavior } from "@/shared/lib/optionSets";
+import { optionHasBehavior } from "@/shared/lib/options/optionSets";
 import { currentActiveEmployeeId } from "@/shared/lib/referenceOptions";
 import { useSession } from "@/shared/state/session";
 import { appMessage } from "@/shared/ui/appFeedback";

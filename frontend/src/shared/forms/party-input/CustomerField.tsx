@@ -7,7 +7,7 @@ import { customersApi } from "../../api/customers.api";
 import { CfgItem } from "../configurable-field/items";
 import { useFieldConfig } from "../configurable-field/context";
 import { isFieldActive, resolveRules, useConditionValues } from "../configurable-field/rules";
-import { useOptionSetResource } from "../../lib/optionSets";
+import { useOptionSetResource } from "@/shared/lib/options/optionSets";
 import { ErrorBanner, PermissionButton, Select } from "../../ui";
 import { usePartyPicker } from "./usePartyPicker";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";

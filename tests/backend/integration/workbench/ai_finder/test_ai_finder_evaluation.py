@@ -211,8 +211,8 @@ def test_evaluation_endpoint_uses_saved_sample_without_contacting_website(client
 
 def test_approved_finder_feedback_used_for_search_but_excluded_from_evaluation(client, headers, db):
     """同一句话的专项纠正只给业务解析，评测与生成待核对建议均不引用答案。"""
-    from app.settings.field_definitions.game_catalog import CatalogDraft, save_entry
-    from app.settings.field_definitions.game_types import create_game_type
+    from app.settings.field_definitions.games.game_catalog import CatalogDraft, save_entry
+    from app.settings.field_definitions.games.game_types import create_game_type
     from app.workbench.ai_finder import glossary, model_client, requirements
 
     game = create_game_type(db, name="示例游戏", actor="pytest")

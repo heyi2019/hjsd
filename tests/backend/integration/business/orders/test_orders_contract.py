@@ -266,7 +266,7 @@ def test_order_responsible_condition_uses_account_data(seeded_client, seeded_db,
 @pytest.mark.parametrize("order_type", ["HS", "TH", "DG"])
 @pytest.mark.parametrize("field_key", ["game_type", "channel_region", "game_password"])
 def test_order_inventory_profile_follows_config_and_can_be_filled_later(seeded_client, seeded_db, headers, order_type, field_key):
-    from app.settings.field_definitions.game_types import create_game_type
+    from app.settings.field_definitions.games.game_types import create_game_type
     label, field_type, value = "账号密码", "TEXT", "补录密码"
     snapshot = {}
     if field_key != "game_password":

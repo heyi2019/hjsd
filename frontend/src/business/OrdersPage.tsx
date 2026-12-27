@@ -13,7 +13,7 @@ import type { BusinessOrderType } from "../shared/api/types/orders";
 import { BUSINESS_CREATE_ITEMS } from "./orders/helpers";
 import { OrderModals } from "./orders/actions/OrderModals";
 import { useOrdersPageController } from "./orders/useOrdersPageController";
-import type { InitialLedgerFilters } from "./orders/ledger/useLedgerList";
+import type { InitialLedgerFilters } from "./orders/ledger/query/useLedgerList";
 import type { BusinessCenterEntryTab, BusinessCenterTab } from "./businessCenter";
 
 const loadingTab = <div className="page-loading" role="status" aria-busy="true">正在打开…</div>;

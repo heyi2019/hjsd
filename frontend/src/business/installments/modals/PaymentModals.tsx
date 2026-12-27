@@ -9,7 +9,7 @@ import { Form, Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { MoneyInput, MoneyText, Select } from "../../../shared/ui";
 import { requiredPositiveMoneyRules } from "../../../shared/lib/validators";
-import type { ContractTableController } from "../hooks/useContractTableController";
+import type { ContractModalController } from "./InstallmentModals";
 import { ActionDate, InstallmentActionModal } from "./InstallmentActionModal";
 
 function receiptFields(target: Installment | null) {
@@ -19,10 +19,10 @@ function receiptFields(target: Installment | null) {
   };
 }
 
-export function PayModal({ controller }: { controller: ContractTableController }) {
-  const { submitPay, modal: { payTarget, forms } } = controller;
+export function PayModal({ controller }: { controller: ContractModalController }) {
+  const { submitPay, modal: { payTarget, form } } = controller;
   const mobile = useH5Viewport();
-  const period = Form.useWatch("period_no", forms.pay);
+  const period = Form.useWatch("period_no", form);
   const receipt = receiptFields(payTarget);
   const { periods, byPeriod } = useMemo(() => {
     const balance = payTarget?.remaining_receivable ?? "0.00";
@@ -57,7 +57,7 @@ export function PayModal({ controller }: { controller: ContractTableController }
       controller={controller}
       contract={payTarget}
       scope="INSTPAY"
-      form={forms.pay}
+      form={form}
       onFinish={submitPay}
       permission="installment.pay"
       submitLabel="确认收款"
@@ -90,8 +90,8 @@ export function PayModal({ controller }: { controller: ContractTableController }
   );
 }
 
-export function SettleModal({ controller }: { controller: ContractTableController }) {
-  const { submitSettleEarly, modal: { settleTarget, forms } } = controller;
+export function SettleModal({ controller }: { controller: ContractModalController }) {
+  const { submitSettleEarly, modal: { settleTarget, form } } = controller;
   const recovered = settleTarget?.status === "DEFAULTED";
   const receipt = receiptFields(recovered ? null : settleTarget);
   const unpaid = useMemo(() => unpaidPeriods(settleTarget).sort((a, b) => a.period - b.period), [settleTarget]);
@@ -102,7 +102,7 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
       controller={controller}
       contract={settleTarget}
       scope="INSTSETTLE"
-      form={forms.settle}
+      form={form}
       onFinish={submitSettleEarly}
       permission="installment.settle"
       submitLabel={recovered ? "确认追偿结清" : "确认提前结清"}
@@ -133,10 +133,10 @@ export function SettleModal({ controller }: { controller: ContractTableControlle
   );
 }
 
-export function WaiveModal({ controller }: { controller: ContractTableController }) {
-  const { submitWaive, modal: { waiveTarget, forms } } = controller;
+export function WaiveModal({ controller }: { controller: ContractModalController }) {
+  const { submitWaive, modal: { waiveTarget, form } } = controller;
   const maximum = waiveTarget ? scheduleRemaining(waiveTarget) : "0.00";
-  const entered = hundredths(String(Form.useWatch("amount", forms.waive) ?? ""));
+  const entered = hundredths(String(Form.useWatch("amount", form) ?? ""));
   const available = hundredths(maximum);
   const after = entered !== null && available !== null && entered > 0n && entered <= available
     ? formatHundredths(available - entered) : null;
@@ -147,7 +147,7 @@ export function WaiveModal({ controller }: { controller: ContractTableController
       controller={controller}
       contract={controller.rows.find(row => row.id === waiveTarget?.installment_id)}
       scope="INSTWAIVE"
-      form={forms.waive}
+      form={form}
       onFinish={submitWaive}
       permission="installment.waive"
       submitLabel="确认减免"
@@ -179,9 +179,9 @@ export function WaiveModal({ controller }: { controller: ContractTableController
   );
 }
 
-export function ExtendModal({ controller }: { controller: ContractTableController }) {
-  const { submitExtend, modal: { extendTarget, forms } } = controller;
-  const newDue = Form.useWatch("new_due_on", forms.extend);
+export function ExtendModal({ controller }: { controller: ContractModalController }) {
+  const { submitExtend, modal: { extendTarget, form } } = controller;
+  const newDue = Form.useWatch("new_due_on", form);
   const originalDue = extendTarget?.due_on;
   return (
     <InstallmentActionModal
@@ -194,7 +194,7 @@ export function ExtendModal({ controller }: { controller: ContractTableControlle
       controller={controller}
       contract={controller.rows.find(row => row.id === extendTarget?.installment_id)}
       scope="INSTEXTEND"
-      form={forms.extend}
+      form={form}
       onFinish={submitExtend}
       permission="installment.extend"
       submitLabel="确认延期"

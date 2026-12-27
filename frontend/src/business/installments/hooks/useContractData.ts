@@ -101,11 +101,15 @@ export function useContractData(params: ContractDataParams) {
   const load = useCallback(async () => {
     await Promise.all([loadList(), loadTotals()]);
   }, [loadList, loadTotals]);
-  const latestLoadRef = useRef({ active, load, loadList });
-  latestLoadRef.current = { active, load, loadList };
-  const reloadAfterAction = useCallback(async (listOnly = false) => {
+  const latestLoadRef = useRef({ active, load, loadList, status, keyword, totalsError });
+  latestLoadRef.current = { active, load, loadList, status, keyword, totalsError };
+  const reloadAfterAction = useCallback(async (change: "operators" | "deliver" | "balance" = "balance") => {
     const current = latestLoadRef.current;
-    if (current.active) await (listOnly ? current.loadList() : current.load());
+    if (!current.active) return;
+    // 已结清转为已交付不改变金额或逾期数，但最新筛选可能改变合约归属。
+    const listOnly = change === "operators" ||
+      (change === "deliver" && !current.status && !current.keyword && !current.totalsError);
+    await (listOnly ? current.loadList() : current.load());
   }, []);
 
   const resetKey = JSON.stringify([rangeParams, sortDesc]);

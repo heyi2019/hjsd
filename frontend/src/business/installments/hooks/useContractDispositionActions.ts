@@ -1,12 +1,11 @@
-import { useState } from "react";
+import type { RecoveryReceipt } from "./useContractActions";
 import { cancelRefundSuccess } from "@/business/shared/cancellation/cancellationCopy";
 import { installmentCancellation } from "@/business/shared/cancellation/refundRules";
 import { installmentsApi } from "@/shared/api/installments.api";
 import { contractFields, runContractAction, type ContractActionContext } from "../logic/contractSubmission";
 
-export function useContractDispositionActions(context: ContractActionContext) {
+export function useContractDispositionActions(context: ContractActionContext, setRecoveryReceipt: (receipt: RecoveryReceipt | null) => void) {
   const { deliverTarget, recoverTarget, cancelTarget, defaultTarget } = context.modal;
-  const [recoveryReceipt, setRecoveryReceipt] = useState<{ contractId: number; contractNo: string; orderId: number } | null>(null);
 
   const submitDeliver = async (values: Record<string, unknown>) => {
     if (!deliverTarget) return;
@@ -67,6 +66,5 @@ export function useContractDispositionActions(context: ContractActionContext) {
 
   return {
     submitDeliver, submitRecover, submitCancel, submitDefault,
-    recoveryReceipt, setRecoveryReceipt,
   };
 }

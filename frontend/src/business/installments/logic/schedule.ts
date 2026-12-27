@@ -14,7 +14,17 @@ export function scheduleRemaining(schedule: Schedule) {
 
 export function unpaidPeriods(contract: Installment | null) {
   if (!contract || compareMoney(contract.remaining_receivable, "0") !== 1) return [];
-  return contract.schedules.map(row => ({
-    period: row.period_no, due: row.due_on, amount: scheduleRemaining(row),
-  })).filter(row => compareMoney(row.amount, "0") === 1);
+  const periods = [];
+  for (const row of contract.schedules) {
+    const amount = scheduleRemaining(row);
+    if (compareMoney(amount, "0") === 1) periods.push({ period: row.period_no, due: row.due_on, amount });
+  }
+  return periods;
+}
+
+// 回收时重算全部坏账，不能再扣旧坏账或库存回收成本。
+export function recoveryBadDebt(contract: Installment | null) {
+  if (!contract) return "0.00";
+  const unpaid = sumMoney([contract.total_receivable, `-${contract.paid_amount}`]);
+  return compareMoney(unpaid, "0") === 1 ? unpaid : "0.00";
 }

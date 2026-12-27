@@ -1174,6 +1174,7 @@ def test_installment_legacy_party_audit_bounds(seeded_client, seeded_db, headers
 @pytest.mark.parametrize("cycle", ["missing_sale", "full_refund", "supplemental_refund"])
 def test_full_resale_must_follow_actual_return_after_installment(seeded_db, seeded_client, headers, cycle):
     """分期终止后全款再售与改单均受实际回库日限制，旧约缺事件及后补退款不得改变边界。"""
+    from app.business.orders.event_processing.event_scenarios import RefundMode
     from app.business.orders.event_processing.events import post_event
 
     db, client = seeded_db, seeded_client
@@ -1200,7 +1201,7 @@ def test_full_resale_must_follow_actual_return_after_installment(seeded_db, seed
         partial = cycle == "supplemental_refund"
         post_event(db, order.id, event_type="CANCEL", amount=Decimal("100" if partial else "150"),
                    occurred_on=boundary, offset_event_id=source.id, pool_id=1, actor="pytest",
-                   finalize_sale_cancel=partial, reason="退货回库")
+                   refund_mode=RefundMode.FINALIZE_SALE if partial else RefundMode.STANDARD, reason="退货回库")
         if partial:
             post_event(db, order.id, event_type="CANCEL", amount=Decimal("50"), occurred_on=boundary + timedelta(days=2),
                        offset_event_id=source.id, pool_id=1, actor="pytest", reason="补退款")

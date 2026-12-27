@@ -1,5 +1,5 @@
 import { hasRefund } from "@/business/shared/cancellation/refundRules";
-import { compareMoney, sumMoney } from "@/shared/lib/money";
+import { recoveryBadDebt } from "../logic/schedule";
 import { Form, Input, Typography } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
@@ -7,12 +7,11 @@ import { InstallmentRefundFields } from "@/business/shared/cancellation/Installm
 import { EvidenceImagesField } from "../../shared/forms/EvidenceImagesField";
 import { MoneyInput, MoneyText } from "../../../shared/ui";
 import { cancelRefundIntro, installmentCancelLabel } from "@/business/shared/cancellation/cancellationCopy";
-import type { ContractTableController } from "../hooks/useContractTableController";
+import type { ContractModalController } from "./InstallmentModals";
 import { ActionDate, InstallmentActionModal } from "./InstallmentActionModal";
 
-export function RecoverModal({ controller }: { controller: ContractTableController }) {
-  const { submitRecover, modal: { recoverTarget, forms } } = controller;
-  const unpaid = recoverTarget ? sumMoney([recoverTarget.total_receivable, `-${recoverTarget.paid_amount}`]) : "0.00";
+export function RecoverModal({ controller }: { controller: ContractModalController }) {
+  const { submitRecover, modal: { recoverTarget, form } } = controller;
   return (
     <InstallmentActionModal
       title={recoverTarget ? `逾期回收 · ${recoverTarget.inst_no}` : "逾期回收"}
@@ -20,7 +19,7 @@ export function RecoverModal({ controller }: { controller: ContractTableControll
       controller={controller}
       contract={recoverTarget}
       scope="INSTRECOVER"
-      form={forms.recover}
+      form={form}
       onFinish={submitRecover}
       permission="installment.recover"
       submitLabel="确认回收"
@@ -36,7 +35,7 @@ export function RecoverModal({ controller }: { controller: ContractTableControll
         label="回收日期"
         rules={[{ required: true }]}
       />
-      <CfgItem name="recovery_cost" label="回收成本" extra={<span className="recovery-estimate">预计登记坏账 <MoneyText yuan strong value={compareMoney(unpaid, "0") === 1 ? unpaid : "0.00"} /></span>} alwaysActive rules={[{ required: true, message: "请填写回收成本" }, { pattern: /^\d+(?:\.\d{1,2})?$/, message: "请输入非负金额，最多两位小数" }]}>
+      <CfgItem name="recovery_cost" label="回收成本" extra={<span className="recovery-estimate">预计登记坏账 <MoneyText yuan strong value={recoveryBadDebt(recoverTarget)} /></span>} alwaysActive rules={[{ required: true, message: "请填写回收成本" }, { pattern: /^\d+(?:\.\d{1,2})?$/, message: "请输入非负金额，最多两位小数" }]}>
         <MoneyInput placeholder="请输入回收成本" />
       </CfgItem>
       <CfgItem name="note" label="回收说明" alwaysActive alwaysRequired rules={[{ required: true, whitespace: true, message: "请填写回收说明" }]}>
@@ -46,10 +45,10 @@ export function RecoverModal({ controller }: { controller: ContractTableControll
   );
 }
 
-export function DeliverModal({ controller }: { controller: ContractTableController }) {
+export function DeliverModal({ controller }: { controller: ContractModalController }) {
   const mobile = useH5Viewport();
   const proof = { name: "proof_files", title: "换绑凭证", required: true };
-  const { submitDeliver, modal: { deliverTarget, forms } } = controller;
+  const { submitDeliver, modal: { deliverTarget, form } } = controller;
   return (
     <InstallmentActionModal
       title={deliverTarget ? `换绑交付 · ${deliverTarget.inst_no}` : "换绑交付"}
@@ -57,7 +56,7 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
       controller={controller}
       contract={deliverTarget}
       scope="INSTDELIVER"
-      form={forms.deliver}
+      form={form}
       onFinish={submitDeliver}
       permission="order.event.post"
       submitLabel="确认交付"
@@ -88,10 +87,10 @@ export function DeliverModal({ controller }: { controller: ContractTableControll
   );
 }
 
-export function CancelModal({ controller }: { controller: ContractTableController }) {
+export function CancelModal({ controller }: { controller: ContractModalController }) {
   const mobile = useH5Viewport();
-  const { submitCancel, modal: { cancelTarget, forms } } = controller;
-  const refund = Form.useWatch("refund_amount", forms.cancel);
+  const { submitCancel, modal: { cancelTarget, form } } = controller;
+  const refund = Form.useWatch("refund_amount", form);
   return (
     <InstallmentActionModal
       title={cancelTarget ? `退款登记 · ${cancelTarget.inst_no}` : "退款登记"}
@@ -99,7 +98,7 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
       controller={controller}
       contract={cancelTarget}
       scope="INSTCANCEL"
-      form={forms.cancel}
+      form={form}
       onFinish={submitCancel}
       permission={controller.refundPostingPermission}
       danger
@@ -125,8 +124,8 @@ export function CancelModal({ controller }: { controller: ContractTableControlle
   );
 }
 
-export function DefaultModal({ controller }: { controller: ContractTableController }) {
-  const { submitDefault, modal: { defaultTarget, forms } } = controller;
+export function DefaultModal({ controller }: { controller: ContractModalController }) {
+  const { submitDefault, modal: { defaultTarget, form } } = controller;
   return (
     <InstallmentActionModal
       title={defaultTarget ? `登记违约 · ${defaultTarget.inst_no}` : "登记违约"}
@@ -134,7 +133,7 @@ export function DefaultModal({ controller }: { controller: ContractTableControll
       controller={controller}
       contract={defaultTarget}
       scope="INSTDEFAULT"
-      form={forms.default}
+      form={form}
       onFinish={submitDefault}
       permission="installment.default"
       danger

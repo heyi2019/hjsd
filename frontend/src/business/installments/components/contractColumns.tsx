@@ -2,7 +2,7 @@ import { periodLabel, scheduleRemaining } from "../logic/schedule";
 import { WalletOutlined } from "@ant-design/icons";
 /** 分期合约表及期次表的列定义。 */
 import { ContractRowActions, type ContractAction } from "./ContractRowActions";
-import type { useContractModalState } from "../hooks/useContractModalState";
+import type { OpenContract } from "../hooks/useContractModalState";
 import { Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { Installment, Schedule } from "../../../shared/api/types/installments";
@@ -21,7 +21,7 @@ const can = (row: { available_actions: string[] }, key: string) =>
 
 export type ContractColumnsDeps = {
   gameLabel: (value: string) => string;
-  open: ReturnType<typeof useContractModalState>["open"];
+  open: OpenContract;
   refundPostingPermission: Permission;
   canCancel: boolean;
 };

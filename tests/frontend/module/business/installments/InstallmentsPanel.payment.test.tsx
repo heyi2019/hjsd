@@ -270,7 +270,11 @@ describe("InstallmentsPanel：动作与减免", () => {
       expect(modal.closest(".business-form-layout-2x5")).not.toBeNull();
       expect(within(modal).getAllByLabelText("交付补充")).toHaveLength(1);
       await ui.type(within(modal).getByLabelText("交付财务说明"), "已核对");
+      const pages = vi.mocked(installmentsApi.page).mock.calls.length;
+      const totals = vi.mocked(installmentsApi.totals).mock.calls.length;
       await ui.click(within(modal).getByRole("button", { name: /确认交付/ }));
+      await waitFor(() => expect(installmentsApi.page).toHaveBeenCalledTimes(pages + 1));
+      expect(installmentsApi.totals).toHaveBeenCalledTimes(totals);
       await waitFor(() => expect(vi.mocked(installmentsApi.deliver)).toHaveBeenCalledWith(1,
         expect.objectContaining({ expected_revision: "binding-v1", operator_user_ids: [1, 2], note: "交付完成",
           proof_files: [expect.stringMatching(/^data:image\/png;base64,/), expect.stringMatching(/^data:video\/mp4;base64,/)],

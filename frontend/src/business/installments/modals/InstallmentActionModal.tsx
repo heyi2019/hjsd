@@ -20,7 +20,7 @@ import type { FormInstance } from "antd";
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import type { Permission } from "../../../shared/state/session";
-import type { ContractTableController } from "../hooks/useContractTableController";
+import type { ContractModalController } from "./InstallmentModals";
 
 export const Modal = BusinessActionModal;
 
@@ -48,7 +48,7 @@ export function ActionDate({ disabledDate, ...props }: ActionDateProps) {
 export interface InstallmentActionModalProps {
   title: string;
   open: boolean;
-  controller: ContractTableController;
+  controller: ContractModalController;
   scope: keyof typeof contractActions;
   form: FormInstance;
   onFinish: (values: Record<string, unknown>) => void;
@@ -140,6 +140,7 @@ export function InstallmentActionModal({
         name: formId,
         scope,
         form,
+        initialValues: controller.initial,
         disabled: write.pending,
         onFinish: values => {
           const operationDates: Partial<Record<InstallmentActionModalProps["scope"], string>> = {
@@ -180,7 +181,7 @@ export function InstallmentActionModal({
       <BusinessRegistrationSection className="registration-design-fields" title={mobile ? action.section : <>{action.icon}{action.section}</>} h5Icon={action.icon}
         h5Submit={!showProof && sectionSubmit}>
         {/* 重新发起同一合约的操作也要重新带出默认收款账户和操作人。 */}
-        <BusinessRegistrationGroup key={write.draft}>
+        <BusinessRegistrationGroup>
           {children}
           <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
           {!mobile && proof && !proof.desktopInChildren && <EvidenceImagesField {...proof} compactUpload />}

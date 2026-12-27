@@ -24,6 +24,7 @@ export function SaleFinanceCard({
   perPeriod,
   plan,
   pools,
+  finishPlanEdit,
   resolvePaymentChange,
 }: {
   isConsignment: boolean;
@@ -33,6 +34,7 @@ export function SaleFinanceCard({
   perPeriod: unknown;
   plan: SaleInstallmentPlan | null;
   pools: Pool[];
+  finishPlanEdit: (field: "per_period" | "per_period_service_fee") => void;
   resolvePaymentChange: (next: string) => string;
 }) {
   const cards = useContext(H5FormCardsContext);
@@ -53,8 +55,8 @@ export function SaleFinanceCard({
   const recordLabel = fieldLabel(config, "sale_amount", "售出金额（仅记录）");
   const compactRecordLabel = !cards && recordLabel === "售出金额（仅记录）";
   const showCommission = cards && isConsignment;
-  const displayPlan = !cards && plan?.per_period_matches !== false ? plan : null;
-  const lastPeriodHint = displayPlan && perPeriod != null && compareMoney(String(perPeriod), String(displayPlan.last_period)) !== 0
+  const displayPlan = plan?.per_period_matches === false ? null : plan;
+  const lastPeriodHint = !cards && displayPlan && perPeriod != null && compareMoney(String(perPeriod), String(displayPlan.last_period)) !== 0
     ? `最后一期：${displayPlan.last_period} 元`
     : undefined;
   const paymentChoice = !isConsignment && (
@@ -105,8 +107,12 @@ export function SaleFinanceCard({
               } }]}>
               <Input suffix="期" inputMode="numeric" />
             </CfgItem>
-            <CfgItem name="per_period_service_fee" label="每期服务费" rules={moneyRules("每期服务费")}><MoneyInput placeholder="按服务费总额/余款期数计算" /></CfgItem>
-            <CfgItem name="per_period" label="每期金额" rules={[{ required: true, message: "请输入每期金额" }, ...moneyRules("每期金额"), { validator: async () => { if (plan?.per_period_matches === false) throw new Error("每期金额与分期总额不匹配"); } }]} extra={lastPeriodHint}><MoneyInput /></CfgItem>
+            <CfgItem name="per_period_service_fee" label="每期服务费" rules={moneyRules("每期服务费")}>
+              <MoneyInput placeholder="按服务费总额/余款期数计算" onBlur={() => finishPlanEdit("per_period_service_fee")} />
+            </CfgItem>
+            <CfgItem name="per_period" label="每期金额" rules={[{ required: true, message: "请输入每期金额" }, ...moneyRules("每期金额"), { validator: async () => { if (plan?.per_period_matches === false) throw new Error("每期金额与分期总额不匹配"); } }]} extra={lastPeriodHint}>
+              <MoneyInput onBlur={() => finishPlanEdit("per_period")} />
+            </CfgItem>
             {!cards && <BusinessRegistrationGroup title="分期计划" className="inventory-sale-plan"
               action={displayPlan && <span className="sale-plan-totals">
                 共 {displayPlan.periods + offset} 期 · {offset ? "余款每期" : "每期"} <MoneyText yuan value={displayPlan.per_period} /> · 待收合计 <MoneyText yuan value={displayPlan.total_schedule_amount} />
@@ -124,6 +130,6 @@ export function SaleFinanceCard({
         <AdaptiveFormGrid>{businessProof}</AdaptiveFormGrid>
       </section>
     )}
-    {cards && paymentMethod === "INSTALLMENT" && <H5SalePlan offset={offset} plan={plan} />}
+    {cards && paymentMethod === "INSTALLMENT" && <H5SalePlan offset={offset} plan={displayPlan} />}
   </>;
 }

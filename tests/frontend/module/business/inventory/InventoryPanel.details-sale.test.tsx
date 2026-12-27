@@ -719,11 +719,59 @@ describe("库存售出三表单分支", () => {
       expect(screen.queryByLabelText("第 121 期到期日")).toBeNull();
       fireEvent.change(count, { target: { value: "2" } });
       await waitFor(() => expect(screen.getByLabelText("每期金额")).toHaveValue("60.00"));
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
+      const fee = screen.getByLabelText("每期服务费");
+      fireEvent.change(fee, { target: { value: "9" } });
+      fireEvent.change(fee, { target: { value: "" } });
+      expect(fee).toHaveValue("");
+      fireEvent.blur(fee);
+      await waitFor(() => expect(fee).toHaveValue("0.00"));
       await ui.click(screen.getByRole("button", { name: /确认售出/ }));
       await waitFor(() => expect(installmentsApi.stockSale).toHaveBeenCalledWith(
         expect.objectContaining({ periods: 2, per_period: "60.00" }), expect.any(String)));
       expect(preview).toHaveBeenCalledTimes(2);
+    } finally {
+      viewport?.mockRestore();
+    }
+  });
+
+  it.each(["PC", "H5"])("%s 分期手填金额和服务费仍须通过最新试算才能售出", async device => {
+    const viewport = device === "H5" ? mockSaleMobileViewport() : undefined;
+    try {
+      let finish!: (value: Awaited<ReturnType<typeof installmentsApi.previewSalePlan>>) => void;
+      const preview = vi.mocked(installmentsApi.previewSalePlan).mockReset()
+        .mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+      vi.mocked(installmentsApi.stockSale).mockResolvedValue({} as never);
+      renderLight(<RecoverySaleModal account={accounts[0]} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+      fireEvent.change(await screen.findByLabelText("售出金额"), { target: { value: "120" } });
+      await ui.click(screen.getByText("分期付款"));
+      fireEvent.change(screen.getByLabelText("分期期数"), { target: { value: "2" } });
+      fireEvent.change(screen.getByLabelText("每期服务费"), { target: { value: "0" } });
+      fireEvent.change(screen.getByLabelText("每期金额"), { target: { value: "40" } });
+      expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ periods: 2, per_period: "40" }));
+      const calls = preview.mock.calls.length;
+      await ui.click(screen.getByRole("button", { name: /确认售出/ }));
+      expect(installmentsApi.stockSale).not.toHaveBeenCalled();
+      await act(async () => finish({
+        principal: "120.00", down_payment: "0.00", service_fee: "0.00", periods: 2, base_amount: "120.00",
+        total_schedule_amount: "120.00", per_period_service_fee: "0.00", per_period_matches: false,
+        per_period: "40.00", last_period: "80.00",
+      }));
+      expect(await screen.findByText("每期金额与分期总额不匹配")).toBeVisible();
+      expect(screen.queryByText("¥80.00")).toBeNull();
+      expect(preview).toHaveBeenCalledTimes(calls);
+      expect(installmentsApi.stockSale).not.toHaveBeenCalled();
+      preview.mockImplementation(async ({ per_period }) => ({
+        principal: "120.00", down_payment: "0.00", service_fee: "0.00", periods: 2, base_amount: "120.00",
+        total_schedule_amount: "120.00", per_period_service_fee: "0.00", per_period_matches: true,
+        per_period: per_period ?? "60.00", last_period: "55.00",
+      }));
+      const amount = screen.getByLabelText("每期金额");
+      await ui.clear(amount);
+      await ui.type(amount, "65");
+      expect(amount).toHaveValue("65");
+      await ui.click(screen.getByRole("button", { name: /确认售出/ }));
+      await waitFor(() => expect(installmentsApi.stockSale).toHaveBeenCalledWith(
+        expect.objectContaining({ per_period: "65.00", per_period_service_fee: "0.00" }), expect.any(String)));
     } finally {
       viewport?.mockRestore();
     }
@@ -828,6 +876,7 @@ describe("库存售出三表单分支", () => {
     vi.mocked(installmentsApi.previewSalePlan).mockReturnValue(new Promise(() => {}));
     fireEvent.change(screen.getByLabelText("售出金额"), { target: { value: "120" } });
     await waitFor(() => expect(screen.queryByText("最后一期：49.99 元")).not.toBeInTheDocument());
+    expect(screen.getByLabelText("每期金额")).toHaveValue("");
   });
 
   it.each(["PC", "H5"])("%s 分期售出总应收为零时在弹窗拦截", async (device) => {
@@ -879,8 +928,14 @@ describe("库存售出三表单分支", () => {
     await ui.click(screen.getByText("分期付款"));
     expect(preview).toHaveBeenCalledTimes(1);
     fireEvent.change(screen.getByLabelText("分期期数"), { target: { value: "2" } });
+    const fee = screen.getByLabelText("每期服务费");
+    fireEvent.change(fee, { target: { value: "5" } });
+    fireEvent.change(fee, { target: { value: "" } });
     expect(preview).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(screen.getByLabelText("每期金额")).toHaveValue("60.00"));
+    expect(fee).toHaveValue("");
+    fireEvent.blur(fee);
+    expect(fee).toHaveValue("0.00");
     await act(async () => finish({ per_period: "120.00", per_period_service_fee: "0.00", last_period: "120.00" } as never));
     expect(screen.getByLabelText("每期金额")).toHaveValue("60.00");
   });

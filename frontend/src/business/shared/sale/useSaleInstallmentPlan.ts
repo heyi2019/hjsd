@@ -17,17 +17,27 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
   const serviceFee = Form.useWatch("service_fee", form);
   const perPeriod = Form.useWatch("per_period", form);
   const periods = Form.useWatch("periods", form);
-  const manual = useRef({ amount: false, fee: false });
+  const [manualAmount, setManualAmount] = useState<string>();
+  const manualFee = useRef(false);
   const cache = useRef<{ key: string; promise: Promise<SaleInstallmentPlan> }>();
   const [plan, setPlan] = useState<SaleInstallmentPlan | null>(null);
   const [planError, setPlanError] = useState<ReturnType<typeof normalizeError> | null>(null);
 
   // AntD 的程序回填不会触发 onValuesChange。
   function markPlanEdits(changed: Record<string, unknown>) {
-    if ("per_period" in changed) manual.current.amount = Boolean(String(changed.per_period ?? ""));
-    if ("per_period_service_fee" in changed) manual.current.fee = Boolean(String(changed.per_period_service_fee ?? ""));
+    // 清空后输入新金额的间隙不能用自动金额抢占输入框；失焦时才恢复自动试算。
+    if ("per_period" in changed) setManualAmount(String(changed.per_period ?? ""));
+    if ("per_period_service_fee" in changed) manualFee.current = true;
   }
-  const manualAmount = manual.current.amount ? perPeriod : undefined;
+  function finishPlanEdit(field: "per_period" | "per_period_service_fee") {
+    if (form.getFieldValue(field) !== "") return;
+    if (field === "per_period") setManualAmount(undefined);
+    else {
+      manualFee.current = false;
+      if (plan) form.setFieldValue(field, plan.per_period_service_fee);
+    }
+  }
+
   const preview = useCallback((payload: Parameters<typeof installmentsApi.previewSalePlan>[0]) => {
     const key = JSON.stringify([accountKey, payload.periods, sumMoney([payload.sale_amount]),
       sumMoney([payload.down_payment]), sumMoney([payload.service_fee]),
@@ -44,8 +54,12 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
   useEffect(() => {
     setPlan(null);
     setPlanError(null);
+    if (paymentMethod !== "INSTALLMENT") return;
+    // 旧计划失效后移除自动回填的数值，保留手填项。
+    if (manualAmount === undefined && form.getFieldValue("per_period")) form.setFieldValue("per_period", "");
+    if (!manualFee.current && form.getFieldValue("per_period_service_fee")) form.setFieldValue("per_period_service_fee", "");
     const payload = planInput(saleAmount, downPayment, serviceFee, periods, manualAmount);
-    if (paymentMethod !== "INSTALLMENT" || !validInstallmentPeriods(Number(periods)) || !validInstallmentPeriods(payload.periods)
+    if (!validInstallmentPeriods(Number(periods)) || !validInstallmentPeriods(payload.periods)
       || ![payload.sale_amount, payload.down_payment, payload.service_fee, payload.per_period ?? "0"]
         .every(value => isMoneyString(value) && !value.startsWith("-"))
       || compareMoney(payload.down_payment, payload.sale_amount) === 1
@@ -55,8 +69,8 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
     void preview(payload).then((result) => {
       if (cancelled || !session.isCurrent(token)) return;
       setPlan(result);
-      if (!manual.current.fee) form.setFieldValue("per_period_service_fee", result.per_period_service_fee);
-      if (!manual.current.amount) form.setFieldValue("per_period", result.per_period);
+      if (!manualFee.current) form.setFieldValue("per_period_service_fee", result.per_period_service_fee);
+      if (manualAmount === undefined) form.setFieldValue("per_period", result.per_period);
     }).catch((cause) => {
       if (!cancelled && session.isCurrent(token)) setPlanError(normalizeError(cause));
     });
@@ -81,8 +95,9 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
   }, [form, paymentMethod, periods, downPayment]);
 
   async function resolvePlan(values: Record<string, unknown>) {
-    const { amount, fee } = manual.current;
-    if (amount && fee) return {};
+    const amount = manualAmount !== undefined;
+    const fee = manualFee.current && values.per_period_service_fee !== "";
+    // 手填两项也要复用并等待当前草稿的试算，校验通过后才能登记售出。
     const result = await preview(planInput(values.amount, values.down_payment, values.service_fee,
       values.periods, amount ? values.per_period : undefined));
     if (result.per_period_matches === false) throw new Error("每期金额与分期总额不匹配");
@@ -91,7 +106,7 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
       per_period_service_fee: fee ? values.per_period_service_fee : result.per_period_service_fee,
     };
   }
-  return { paymentMethod, saleAmount, downPayment, perPeriod, plan, markPlanEdits, resolvePlan, planError };
+  return { paymentMethod, saleAmount, downPayment, perPeriod, plan, markPlanEdits, finishPlanEdit, resolvePlan, planError };
 }
 
 function planInput(sale: unknown, down: unknown, fee: unknown, count: unknown, manualAmount: unknown) {

@@ -287,3 +287,26 @@ def test_native_budget_preserves_explicit_bounds_and_clears_equal_opposite_guess
     service.requirements._preserve_constraints(parsed, text)
     search(parsed)
     assert {k: v for k, v in calls[0].items() if k.startswith("price_")} == expected
+
+
+def test_numeric_bounds_are_combined_and_not_sent_as_optional_alternatives(website):
+    """王者各类数量的下限、上限和区间要在同一次查询生效，不扩到任意一个即可。"""
+    data, calls = website
+    data["filter"] = [dict(PROPERTIES[0], title=title, puid=uid)
+                      for title, uid in [("总场次", "zcc"), ("传说皮肤数", "cspfs"), ("皮肤数", "pfs")]]
+    search(FinderFilters(game="王者荣耀", keywords=["总场次至少1800", "传说皮肤数最多8", "皮肤150到240个"]))
+    assert len(calls) == 1
+    assert {v["p_uid"]: v["v_uid"] for v in json.loads(calls[0]["property"])} == {
+        "zcc": "1800-", "cspfs": "-8", "pfs": "150-240"}
+
+
+def test_empty_native_result_explains_scope_without_dropping_filter(website):
+    """明确区分原站空列表与本地剔除，原站没有返回时不取消条件重搜。"""
+    data, calls = website
+    data["filter"] = [dict(PROPERTIES[1], title="人脸包赔", options=[{"title": "支持", "vuids": "yes"}])]
+    _, items, scanned, _, _, notice = search(FinderFilters(game="王者荣耀", keywords=["人脸包赔"]))
+    assert not items and scanned == 0 and len(calls) == 1
+    assert "选号站" in (notice or "") and "未返回商品" in notice
+    data["items"] = [{"id": 3, "title": "不支持人脸包赔"}]
+    _, items, scanned, _, _, notice = search(FinderFilters(game="王者荣耀", keywords=["人脸包赔"]))
+    assert not items and scanned == 1 and "未返回商品" not in (notice or "")

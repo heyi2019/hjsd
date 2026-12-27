@@ -133,6 +133,8 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
 
     if degraded:
         notice = "；".join(filter(None, [notice, "选号站部分筛选不可用，已改用本地核对，可能遗漏商品"]))
+    elif not scanned and queries and all(query.keywords for query in queries):
+        notice = "；".join(filter(None, [notice, "选号站按本次筛选条件未返回商品，可修改条件后重试"]))
     raw_items = [(item, evidence) for item, evidence in candidates.values()
                  if matching.matches(item, required, entries, native=evidence)]
     raw_items.sort(key=lambda pair: matching.rank_key(
@@ -163,6 +165,9 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
             items, limit, required.keywords, lambda item: get_verified_detail(item.id, website_url, item, entries), entries,
         )
         notice = "；".join(filter(None, [notice, report]))
+        if any(word.removeprefix("必须:").startswith("总场次")
+               for item in items for word in item.unverified_conditions):
+            notice += "；部分商品缺少一致的总场次数据，场次待核实"
     return filters, items, scanned, len(raw_items) - removed, ai_parsed, notice
 
 

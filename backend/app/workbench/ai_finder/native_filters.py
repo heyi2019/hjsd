@@ -83,27 +83,22 @@ def _attribute(keyword: str, properties: list[dict], game: str, entries: list[di
         if level and int(level.group(1)) <= 10:
             names.add(f"v{int(level.group(1))}")
     choices = {}
+    rule = matching.number_filter(word, game)
     for parent in properties:
         display = parent.get("display")
         if display == "INPUT" and parent.get("method") == "NUMBER":
             heading = str(parent.get("title") or "")
-            minimum = matching.skin_minimum(word) if heading == "皮肤数" else None
-            bounds = matching.skin_range(word) if heading == "皮肤数" else None
-            if heading:
+            if rule:
+                if rule.title == heading and parent.get("puid") and parent.get("type"):
+                    return dict(p_uid=parent["puid"], v_uid=rule.site_value(), method="NUMBER", type=parent["type"])
+                continue
+            if heading and parent.get("puid") and parent.get("type"):
                 stem = re.escape(heading.removesuffix("数"))
-                if minimum is None:
-                    match = re.fullmatch(stem + r"数?\s*(?:至少|不少于|≥)\s*([0-9]{1,8})个?", word)
-                    if match:
-                        minimum = int(match[1])
-                if bounds is None:
-                    match = re.fullmatch(stem + r"数?\s*([0-9]{1,8})\s*(?:到|至|[-~～])\s*([0-9]{1,8})个?", word)
-                    if match:
-                        low, high = int(match[1]), int(match[2])
-                        bounds = (low, high) if low <= high else None
-            if bounds is not None and parent.get("puid") and parent.get("type"):
-                return dict(p_uid=parent["puid"], v_uid=f"{bounds[0]}-{bounds[1]}", method="NUMBER", type=parent["type"])
-            if minimum is not None and parent.get("puid") and parent.get("type"):
-                return dict(p_uid=parent["puid"], v_uid=f"{minimum}-", method="NUMBER", type=parent["type"])
+                lower = re.fullmatch(stem + r"数?\s*(?:至少|不少于|≥)\s*([0-9]{1,8})个?", word)
+                span = re.fullmatch(stem + r"数?\s*([0-9]{1,8})\s*(?:到|至|[-~～])\s*([0-9]{1,8})个?", word)
+                if lower or (span and int(span[1]) <= int(span[2])):
+                    value = f"{int(lower[1])}-" if lower else f"{int(span[1])}-{int(span[2])}"
+                    return dict(p_uid=parent["puid"], v_uid=value, method="NUMBER", type=parent["type"])
             continue
         if display not in ("RADIO", "CHECKBOX", "TABS") or not isinstance(parent.get("uniqueId"), str):
             continue
@@ -130,7 +125,7 @@ def _queries(base: dict, filters: FinderFilters, properties: list[dict], entries
         if word.removeprefix("必须:") in matching.COLLECTION_TERMS or word.startswith("皮肤偏好"):
             continue
         attr = _attribute(word, properties, filters.game or "", entries)
-        if word.startswith("必须:") or matching.skin_minimum(word) is not None or matching.skin_range(word) is not None:
+        if word.startswith("必须:") or (word not in preferences and matching.number_filter(word, filters.game)):
             if attr:
                 required[word] = attr
         else:

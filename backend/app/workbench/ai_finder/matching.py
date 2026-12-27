@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
 from app.workbench.ai_finder import glossary
@@ -69,7 +70,8 @@ def keyword_forms(keyword: str, entries: list[dict] | None = None) -> list[str]:
 
 def skin_count(haystack: str) -> int | None:
     counts = {int(match.group(1)) for pattern in (
-        r"皮肤(?:数量|总数|数)\s*[:：]?\s*(\d+)", r"(?<![\d.])(\d+)\s*(?:个)?皮肤(?!数|碎片)",
+        r"(?<!传说)(?<!无双)(?<!典藏)(?<!史诗)(?<!勇者)皮肤(?:数量|总数|数)\s*[:：]?\s*(\d+)",
+        r"(?<![\d.])(\d+)\s*(?:个)?皮肤(?!数|碎片)",
     ) for match in re.finditer(pattern, haystack)
         if not re.search(r"(?:没有|不包含|不含|不带|未拥有|无|没)\s*$", haystack[max(0, match.start() - 6):match.start()])}
     return next(iter(counts)) if len(counts) == 1 else None
@@ -89,6 +91,52 @@ def skin_range(keyword: str) -> tuple[int, int] | None:
         return None
     low, high = int(match.group(1)), int(match.group(2))
     return (low, high) if low <= high else None
+
+
+@dataclass(frozen=True)
+class NumberFilter:
+    title: str
+    low: int | None
+    high: int | None
+
+    def accepts(self, n: int) -> bool:
+        return (self.low is None or n >= self.low) and (self.high is None or n <= self.high)
+
+    def site_value(self) -> str:
+        return f"{self.low if self.low is not None else ''}-{self.high if self.high is not None else ''}"
+
+
+def number_filter(keyword: str, game: str | None = "王者荣耀") -> NumberFilter | None:
+    """原站查询、列表和详情共用同一种数量边界。裸数字和偏好不作为硬门槛。"""
+    word = keyword.removeprefix("必须:").strip()
+    minimum = skin_minimum(word)
+    if minimum is not None:
+        return NumberFilter("皮肤数", minimum, None)
+    bounds = skin_range(word)
+    if bounds:
+        return NumberFilter("皮肤数", *bounds)
+    if game != "王者荣耀":
+        return None
+    group = re.match(r"(?:(珍品传说|传说|无双|(?:荣耀)?典藏)(?:皮肤)?(?:数量|数)?|"
+                     r"皮肤(?:数量|总数|数)?|总场次|农场(?:等级)?)", word)
+    if not group:
+        return None
+    title = (group[1].removeprefix("荣耀") + "皮肤数" if group[1] else
+             "农场等级" if group[0].startswith("农场") else "总场次" if group[0] == "总场次" else "皮肤数")
+    unit = {"总场次": "场", "农场等级": "级"}.get(title, "[个款]")
+    value = re.sub(r"\s+", "", word[group.end():])
+    amount = rf"([0-9]{{1,8}}){unit}?"
+    lower = re.fullmatch(r"(?:至少|不少于|不低于|≥)" + amount, value) or re.fullmatch(amount + r"(?:及)?以上", value)
+    if lower:
+        return NumberFilter(title, int(lower[1]), None)
+    upper = (re.fullmatch(r"(?:最多|不超过|不高于|至多|≤)" + amount, value)
+             or re.fullmatch(amount + r"(?:(?:及)?以下|以内)", value))
+    if upper:
+        return NumberFilter(title, None, int(upper[1]))
+    interval = re.fullmatch(amount + r"(?:到|至|[-~～])" + amount, value)
+    if interval and int(interval[1]) <= int(interval[2]):
+        return NumberFilter(title, int(interval[1]), int(interval[2]))
+    return None
 
 
 def _face_status(haystack: str) -> bool | None:
@@ -138,7 +186,7 @@ def _collection_status(text: str, keyword: str, entries: list[dict] | None) -> b
 
 
 def _keyword_present(haystack: str, keyword: str, entries: list[dict] | None = None,
-                     *, native: bool = False) -> bool | None:
+                     *, native: bool = False, game: str | None = None) -> bool | None:
     """判断可核实条件；模糊要求或缺少数量时返回 None。"""
     keyword = keyword.removeprefix('必须:')
     if keyword.strip() in COLLECTION_TERMS:
@@ -154,14 +202,14 @@ def _keyword_present(haystack: str, keyword: str, entries: list[dict] | None = N
     if re.fullmatch(r"(?:皮肤|段位|装备|英雄)(?:要|比较|较)?(?:多|高|丰富|好)", keyword.strip()):
         return None
     preference = re.fullmatch(r"皮肤偏好\s*(\d+)\s*个?", keyword.strip())
-    minimum = int(preference.group(1)) if preference else skin_minimum(keyword)
-    if minimum is not None:
+    rule = NumberFilter("皮肤数", int(preference[1]), None) if preference else number_filter(keyword, game)
+    if rule:
+        if rule.title != "皮肤数":
+            return None  # 品质、场次和农场需读详情，不能靠列表文字猜测。
         count = skin_count(haystack)
-        return count >= minimum if count is not None else None
-    bounds = skin_range(keyword)
-    if bounds is not None:
-        count = skin_count(haystack)
-        return bounds[0] <= count <= bounds[1] if count is not None else None
+        return rule.accepts(count) if count is not None else None
+    if game == "王者荣耀" and re.fullmatch(r"[大小]国标.+", keyword):
+        return None if native or keyword in haystack else False
     mentioned = False
     for form in keyword_forms(keyword, entries):
         for match in re.finditer(re.escape(form), haystack):
@@ -213,9 +261,10 @@ def matches(item: dict, filters: FinderFilters,
     if filters.keywords:
         # 期望关键词按「任一命中」：用户说"皮肤多"时描述里是"皮肤数: 780"，
         # 要求全部字面命中会误杀。命中数在排序阶段进一步拉开差距。
-        hits = [_keyword_present(haystack, keyword, entries, native=keyword in native) for keyword in filters.keywords]
+        hits = [_keyword_present(haystack, keyword, entries, native=keyword in native, game=filters.game)
+                for keyword in filters.keywords]
         if any((keyword.startswith('必须:') or keyword in COLLECTION_TERMS
-                or skin_minimum(keyword) is not None or skin_range(keyword) is not None) and hit is False
+                or number_filter(keyword, filters.game)) and hit is False
                for keyword, hit in zip(filters.keywords, hits)):
             return False
         required_hits = [hit for keyword, hit in zip(filters.keywords, hits)
@@ -298,7 +347,7 @@ def requirement_match(item: dict, filters: FinderFilters, game_resolved: bool,
         (matched if amount is not None and amount <= Decimal(str(filters.price_max)) else missed).append(label)
 
     for keyword in filters.keywords:
-        hit = _keyword_present(haystack, keyword, entries, native=keyword in native)
+        hit = _keyword_present(haystack, keyword, entries, native=keyword in native, game=filters.game)
         (unverified if hit is None else matched if hit else missed).append(keyword)
     for keyword in filters.exclude_keywords:
         hit = _keyword_present(haystack, keyword, entries)

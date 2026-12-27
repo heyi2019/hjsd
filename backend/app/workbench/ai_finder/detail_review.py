@@ -35,10 +35,58 @@ def _consensus(values: set[bool]) -> bool | None:
 
 
 def _counts(detail: FinderDetailOut) -> set[int]:
-    values = [p.value for p in detail.properties if p.name in ("皮肤数", "皮肤总数", "皮肤数量")]
-    values.extend(g.owned for g in detail.collections if g.name == "皮肤")
-    values.append(matching.skin_count(detail.description))
-    return {n for value in values if (n := _number(value)) is not None}
+    reported = {n for p in detail.properties if p.name in ("皮肤数", "皮肤总数", "皮肤数量")
+                and (n := _number(p.value)) is not None}
+    album = {g.owned for g in detail.collections if g.name == "皮肤"}
+    summary = matching.skin_count(detail.description)
+    # 图鉴可能只展示部分皮肤。仅在摘要和基础属性明确一致、图鉴记录更少时采用商品总数。
+    # 该规则不确认全收集，也不能根据部分图鉴断言某一皮肤未拥有。
+    if summary is not None and reported == {summary} and all(n <= summary for n in album):
+        return reported
+    return reported | album | ({summary} if summary is not None else set())
+
+
+def _numeric_evidence(detail: FinderDetailOut, rule: matching.NumberFilter, counts: set[int]) -> bool | None:
+    if rule.title == "皮肤数":
+        values = counts
+    else:
+        values = {n for p in detail.properties if p.name.strip() == rule.title
+                  and (n := _number(p.value.strip())) is not None}
+        if rule.title in ("农场等级", "总场次"):
+            # 不把排位场次、战力、积分或招募要求当作商品属性。
+            pattern = rf"(?<![\u3400-\u9fff]){rule.title}\s*[:：]?\s*([0-9]{{1,8}})(?![\d.])"
+            values.update(int(n) for n in re.findall(pattern, detail.description))
+    return _consensus({rule.accepts(n) for n in values})
+
+
+def _badge_owned(groups: list[dict], hero: str, kind: str) -> bool | None:
+    albums = [g for g in groups if g.get("title") == "国标"]
+    if len(albums) != 1:
+        return None
+    album = albums[0]
+    types = [s for s in client.dict_rows(album.get("sps")) if s.get("title") == "国标类型"]
+    if len(types) != 1 or types[0].get("id") is None:
+        return None
+    categories = {}
+    for choice in client.dict_rows(types[0].get("pvs")):
+        key = str(choice.get("id"))
+        if choice.get("id") is None or key in categories or choice.get("title") not in ("大国标", "小国标"):
+            return None
+        categories[key] = choice["title"]
+    rows = client.dict_rows(album.get("ups"))
+    hits = [row for row in rows if row.get("title") == hero]
+    if len(hits) != 1:
+        return None
+    links = [categories.get(str(r.get("pvId"))) for r in client.dict_rows(hits[0].get("relations"))
+             if str(r.get("spId")) == str(types[0]["id"])]
+    if len(links) != 1 or not links[0]:
+        return None
+    if links[0] == kind:
+        return True
+    if (album.get("countType") == "ALL" and len(rows) == _number(album.get("hasNum"))
+            and len(rows) <= (_number(album.get("total")) or 0)):
+        return False
+    return None
 
 
 def _skin_names(entries: list[dict]) -> dict[str, set[tuple[str, str]]]:
@@ -119,9 +167,9 @@ def verify(detail: FinderDetailOut, groups: list[dict], conditions: FinderVerifi
             evidence.setdefault(word, None)
             continue
         hero = re.fullmatch(r"(.+?)(?:满皮|全皮肤?)", word)
-        lower = matching.skin_minimum(word)
+        rule = matching.number_filter(word)
+        badge = re.fullmatch(r"([大小]国标)(.+)", word)
         preferred = re.fullmatch(r"皮肤偏好\s*(\d+)\s*个?", word)
-        bounds = matching.skin_range(word)
         if hero:
             assets.add(word)
             rows = [p for p in by_hero if p.get("title") == hero[1]]
@@ -132,10 +180,11 @@ def verify(detail: FinderDetailOut, groups: list[dict], conditions: FinderVerifi
                     evidence[word] = owned == total
         elif preferred:
             evidence[word] = _consensus({n >= int(preferred[1]) for n in counts})
-        elif lower is not None:
-            evidence[word] = _consensus({n >= lower for n in counts})
-        elif bounds:
-            evidence[word] = _consensus({bounds[0] <= n <= bounds[1] for n in counts})
+        elif rule:
+            evidence[word] = _numeric_evidence(detail, rule, counts)
+        elif badge:
+            assets.add(word)
+            evidence[word] = _badge_owned(groups, hero_names.get(badge[2], badge[2]), badge[1])
         elif word in ("实名可改", "实名可修改", "可二次实名", "实名不可改", "实名不可修改", "不可二次实名"):
             evidence[word] = _consensus({("不可" in value) == ("不可" in word) for value in identity
                                          if value in ("可二次实名", "不可二次实名", "可修改", "不可修改")})
@@ -156,7 +205,8 @@ def verify(detail: FinderDetailOut, groups: list[dict], conditions: FinderVerifi
             assets.add(word)
             known = skin_names[word]
             evidence[word] = _skin_owned(group, owners, *next(iter(known))) if len(known) == 1 else None
-            if evidence[word] is False and len(counts) > 1:
+            if evidence[word] is False and (len(counts) > 1 or any(
+                    c.name == "皮肤" and c.complete is None for c in detail.collections)):
                 evidence[word] = None
     verified = matching.verify_conditions(conditions, evidence)
     # 组内只比较客户点名的资产。列表文字、缺失实名或不确定的条件不能单独作为比价依据。
@@ -180,8 +230,7 @@ def _reject(detail: FinderVerifiedDetailOut, keywords: list[str]) -> bool:
         return True
     for label in detail.verification.missed_conditions:
         if (label.startswith(("必须:", "排除:", "平台:", "区服:", "价格≥", "价格≤"))
-                or label in matching.COLLECTION_TERMS or matching.skin_minimum(label) is not None
-                or matching.skin_range(label) is not None):
+                or label in matching.COLLECTION_TERMS or (label in keywords and matching.number_filter(label))):
             return True
     # 复核后仍按列表的任选规则，全部实质要求均被证伪时不保留。
     terms = [word for word in keywords if not word.startswith("皮肤偏好")]

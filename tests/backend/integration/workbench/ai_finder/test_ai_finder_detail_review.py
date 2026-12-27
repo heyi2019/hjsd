@@ -221,3 +221,70 @@ def test_reopening_after_timeout_restores_game_and_rechecks_hero_skin(client, he
          patch.object(service.glossary, "search_entries", return_value=entries):
         check = client.post("/api/ai-finder/detail/55/verify", headers=headers, json=conditions).json()["verification"]
     assert check["match_score"] == 100 and check["matched_conditions"] == conditions["unverified_conditions"]
+
+
+def test_partial_album_is_not_the_total_when_listing_and_property_agree():
+    """商品信息和摘要均为390皮，部分图鉴只列出257款，仍能判断数量，不能由此证明齐全。"""
+    data = product(1, count=390)
+    data["sub_title"] = "安卓Q-132英雄-390皮肤-13传说/典藏皮肤数量1"
+    data["propertyDetail"]["propertiesInfo"]["fps"][0]["hasNum"] = 257
+    items, *_ = run_search({1: data}, FinderFilters(game="王者荣耀", keywords=["皮肤至少380个", "全皮肤"]),
+                           title="390皮肤")
+    assert items[0].skin_count == 390
+    assert "皮肤至少380个" in items[0].matched_conditions
+    assert items[0].unverified_conditions == ["全皮肤"]
+
+
+def test_detail_checks_specific_quality_counts_and_removes_below_minimum():
+    """珍品传说不等同于传说。任一数值硬要求不满足时不能因其他词命中而保留。"""
+    products = {i: product(i) for i in (1, 2, 3)}
+    for i, data in products.items():
+        pairs = data["propertyDetail"]["basePropertyPairs"]
+        pairs.extend([{"name": "无双皮肤数", "value": 3}, {"name": "典藏皮肤数", "value": "6"},
+                      {"name": "珍品传说皮肤数", "value": 2}])
+        if i != 3:
+            pairs.append({"name": "传说皮肤数", "value": 13 - i})
+    words = ["传说皮肤数至少12", "无双皮肤数3到4", "典藏皮肤数最多6", "珍品传说皮肤数至少2"]
+    items, *_ = run_search(products, FinderFilters(game="王者荣耀", keywords=words), title="安卓QQ")
+    assert [x.id for x in items] == [1, 3]
+    assert items[0].match_score == 100
+    assert items[1].unverified_conditions == ["传说皮肤数至少12"]
+
+
+def test_farm_and_game_count_use_explicit_values_only():
+    """农场和总场次使用独立数值。缺少场次或明确冲突不得把原站筛选直接算满分。"""
+    products = {i: product(i) for i in (1, 2, 3)}
+    for i, data in products.items():
+        data["sub_title"] = "皮肤数量225 农场等级25 贵族积分24756 " + (
+            "总场次：3500场" if i != 2 else "排位场次4500场")
+    products[3]["propertyDetail"]["basePropertyPairs"].append({"name": "总场次", "value": 200})
+    words = ["农场等级至少25", "总场次至少3500"]
+    items, *_ = run_search(products, FinderFilters(game="王者荣耀", keywords=words), title="安卓QQ")
+    assert items[0].id == 1 and items[0].match_score == 100
+    assert [x.unverified_conditions for x in items[1:]] == [["总场次至少3500"]] * 2
+
+
+def test_badge_binds_hero_to_type_in_same_album_not_other_hero_or_summary():
+    """国标按同一英雄关系核对大小，缺关系保持待核实，拒绝只有小标的商品。"""
+    products = {i: product(i) for i in (1, 2, 3)}
+    for i, data in products.items():
+        data["propertyDetail"]["propertiesInfo"]["fps"].append({
+            "title": "国标", "countType": "ALL", "total": 133, "hasNum": 2,
+            "sps": [{"id": 61, "title": "国标类型", "pvs": [
+                {"id": 7, "title": "大国标"}, {"id": 8, "title": "小国标"}]}],
+            "ups": [{"title": "韩信", "relations": [{"spId": 61, "pvId": 7}]},
+                    {"title": "李白", "relations": [{"spId": 61 if i != 3 else 62, "pvId": 6 + i}]}]})
+    items, *_ = run_search(products, FinderFilters(game="王者荣耀", keywords=["必须:大国标李白"]),
+                           title="大国标李白")
+    assert [x.id for x in items] == [1, 3]
+    assert items[0].match_score == 100 and items[1].unverified_conditions == ["必须:大国标李白"]
+
+
+def test_king_quantity_preference_keeps_alternative_when_detail_is_below_threshold():
+    """用户明确只偏好无双数量时，详情可以列出未达到该偏好的候选。"""
+    data = product(1)
+    data["propertyDetail"]["basePropertyPairs"].append({"name": "无双皮肤数", "value": "2"})
+    items, *_ = run_search({1: data}, FinderFilters(game="王者荣耀", keywords=["无双皮肤至少5款"]),
+                           requirement="王者，最好无双皮肤至少5款")
+    assert len(items) == 1
+    assert items[0].missed_conditions == items[0].preferences == ["无双皮肤至少5款"]

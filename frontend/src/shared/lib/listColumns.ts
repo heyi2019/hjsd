@@ -41,33 +41,33 @@ export function useListConfigStatus() {
 
 let defaultsSettled = false;
 
-let inventoryPending = false;
-let inventorySettled = false;
+let pendingScope: string | undefined;
+const settledScopes = new Set<string>();
 
 function fetchAll() {
   return fetchConfigs();
 }
 
 function fetchConfigs(scope?: string): Promise<void> {
-  const inventoryOnly = scope === "INVENTORY";
+  const singleScope = scope === "INVENTORY" || scope === "COUNTERPARTY" ? scope : undefined;
   if (inflight) {
-    // 全量可以满足库存读取，单页结果不能替代其他列表的配置。
-    if (inventoryPending && !inventoryOnly) return inflight.then(fetchAll);
+    // 全量可满足任意列表。不同列表同时进入时，前一项完成后再按实际范围取数。
+    if (pendingScope && pendingScope !== singleScope) return inflight.then(() => fetchConfigs(scope));
     return inflight;
   }
-  inventoryPending = inventoryOnly;
+  pendingScope = singleScope;
   const startedAt = revision;
   const fieldsAtStart = fieldRevision;
   // 用 Promise.resolve 包一层：接口缺失（测试里整体 mock 掉 catalog）或同步抛错时
   // 也只会走到 catch，不会把异常抛进渲染流程把列表打白。
   inflight = Promise.resolve()
-    .then(() => inventoryOnly ? listColumnsApi?.all?.("INVENTORY") : listColumnsApi?.all?.())
+    .then(() => singleScope ? listColumnsApi?.all?.(singleScope) : listColumnsApi?.all?.())
     .then((scopes) => {
       if (fieldsAtStart !== fieldRevision) return;
       loadFailed = false;
       const received = new Set((scopes ?? []).map((scope) => scope.code));
       for (const code of scopeCache.keys()) {
-        if (!inventoryOnly && !received.has(code) && (scopeRevisions.get(code) ?? 0) <= startedAt) {
+        if (!singleScope && !received.has(code) && (scopeRevisions.get(code) ?? 0) <= startedAt) {
           scopeCache.delete(code);
           scopeRevisions.delete(code);
         }
@@ -83,7 +83,7 @@ function fetchConfigs(scope?: string): Promise<void> {
     .finally(() => {
       inflight = null;
       if (fieldsAtStart !== fieldRevision) return fetchAll();
-      if (inventoryOnly) inventorySettled = true;
+      if (singleScope) settledScopes.add(singleScope);
       else defaultsSettled = true;
       publishScopes();
     });
@@ -162,7 +162,7 @@ function resolveListDefaults(view: ListViewColumns["view"], fallbackSize: number
 
 /** 个人在本次页面内的选择优先于异步返回的列表默认值。 */
 export function useListDefaults(scope: string, fallbackSize = 10, enabled = true) {
-  const ready = useSyncExternalStore(subscribe, () => scopeCache.has(scope) || defaultsSettled || (scope === "INVENTORY" && inventorySettled));
+  const ready = useSyncExternalStore(subscribe, () => scopeCache.has(scope) || defaultsSettled || settledScopes.has(scope));
   const { view } = useListViewColumns(scope, enabled);
   const [size, setPageSize] = useState<number>();
   const [desc, setSortDesc] = useState<boolean>();

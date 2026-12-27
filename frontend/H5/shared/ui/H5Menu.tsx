@@ -6,7 +6,7 @@ import {
   PictureOutlined, RightOutlined, RobotOutlined, SafetyCertificateOutlined, SettingOutlined, ShopOutlined, SkinOutlined,
   SolutionOutlined, TableOutlined, TeamOutlined, UserOutlined, WalletOutlined, WarningOutlined,
 } from "@ant-design/icons";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import "./H5Menu.css";
 
@@ -71,7 +71,23 @@ export function H5MenuIcon({ code }: { code: string }) {
 
 export function H5NavLink({ to, code, icon, children, preload }: { icon?: ReactNode; preload?: () => void; to: string; code: string; children: ReactNode }) {
   const { pathname } = useLocation();
-  return <Link className="h5-page-menu__link" to={to} onMouseEnter={preload} onPointerDown={preload} onFocus={preload} state={h5ParentState(pathname)}>
+  const link = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    // 仅预载可见的设置入口代码，表单、权限和业务数据仍在打开时读取。
+    const node = link.current;
+    if (!node || !preload || !to.startsWith("/settings") || typeof IntersectionObserver === "undefined") return;
+    const network = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (network?.saveData || network?.effectiveType?.includes("2g")) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        preload();
+      }
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [preload, to]);
+  return <Link ref={link} className="h5-page-menu__link" to={to} onMouseEnter={preload} onPointerDown={preload} onFocus={preload} state={h5ParentState(pathname)}>
     {icon ?? <H5MenuIcon code={code} />}
     <span className="h5-menu-label">{children}</span>
     <RightOutlined className="h5-menu-arrow" aria-hidden />

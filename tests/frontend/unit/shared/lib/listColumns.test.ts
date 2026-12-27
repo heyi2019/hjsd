@@ -208,6 +208,14 @@ it("库存单页配置合并在途请求，保留其他台账缓存并按需补�
     await readListDefaults("LEDGER");
     expect(all).toHaveBeenCalledTimes(1);
     expect(all).toHaveBeenCalledWith("INVENTORY");
+    const partner = { ...config, code: "COUNTERPARTY", view: { keywords: [], widths: {}, marks: {}, page_size: 25, sort_desc: false } };
+    all.mockResolvedValueOnce([partner]);
+    const defaults = await Promise.all([readListDefaults("COUNTERPARTY"), readListDefaults("COUNTERPARTY")]);
+    expect(all).toHaveBeenCalledTimes(2);
+    expect(all).toHaveBeenLastCalledWith("COUNTERPARTY");
+    expect(defaults[0]).toEqual({ pageSize: 25, sortDesc: false });
+    await readListDefaults("INVENTORY");
+    expect(all).toHaveBeenCalledTimes(2);
     await readListDefaults("INSTALLMENT");
     expect(all).toHaveBeenLastCalledWith();
   } finally {

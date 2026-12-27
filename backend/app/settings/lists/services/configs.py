@@ -4,7 +4,7 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import literal, select
 
 from sqlalchemy.orm import Session
 
@@ -45,9 +45,19 @@ def get_config(session: Session, scope_code: str) -> dict[str, Any]:
     if scope is None:
         raise NotFound(f"列表 {scope_code} 不存在", details={"scope": scope_code})
     customs = _custom_rows_for_scope(session, scope_code)
-    result = _merge(scope, _rows_for_scope(session, scope_code), customs,
-                    _current_field_option_labels(session, customs.values()))
-    view = session.get(ListViewPreference, scope_code, populate_existing=True)
+    # 保留一行作用域，即使尚未设置列顺序，也能一次读取分页偏好和列配置。
+    target = select(literal(scope_code).label("scope")).subquery()
+    stmt = (
+        select(ListColumnConfig, ListViewPreference)
+        .select_from(target)
+        .outerjoin(ListColumnConfig, ListColumnConfig.scope == target.c.scope)
+        .outerjoin(ListViewPreference, ListViewPreference.scope == target.c.scope)
+        .execution_options(populate_existing=True)
+    )
+    rows = session.execute(stmt).all()
+    columns = {column.column_key: column for column, _ in rows if column is not None}
+    result = _merge(scope, columns, customs, _current_field_option_labels(session, customs.values()))
+    view = rows[0][1] if rows else None
     result["view"] = view.settings if view else None
     return result
 

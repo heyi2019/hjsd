@@ -36,6 +36,7 @@ const inventoryEntry = /^\/business(?:\/inventory)?\/?$/;
 export function warmEntryModules(pathname: string, mobile: boolean) {
   if (inventoryEntry.test(pathname)) {
     void warm(loadInventoryDataModule);
+    void warm(pageLoaders.business);
     return true;
   }
   const [page, tab] = pathname.split("/").filter(Boolean);
@@ -44,9 +45,7 @@ export function warmEntryModules(pathname: string, mobile: boolean) {
   else if (page === "workbench" && tab === "weibo") void WeiboPublisherPage.preload();
   else if (page && Object.prototype.hasOwnProperty.call(pageLoaders, page)) {
     void warm(pageLoaders[page as keyof typeof pageLoaders]);
-    if (mobile && page === "settings" && tab === "config-center") {
-      void warm(() => import("@h5/settings/config_center/H5ConfigCenterPanel"));
-    }
+    if (mobile && page === "settings") warmSettingsCode(pathname, mobile);
   }
   return false;
 }
@@ -66,7 +65,7 @@ export function prefetchEntry(pathname: string, search: string, can: Can, mobile
     void warm(pageLoaders.workbench);
   } else if (page === "settings") {
     void warm(pageLoaders.settings);
-    prepareSettings(pathname, can, mobile);
+    warmSettingsCode(pathname, mobile, can);
   } else if (page === "operations") {
     void warm(pageLoaders.operations);
     if (can("report.read") && ["commission", "my-earnings"].includes(query.get("tab") ?? "")) {
@@ -74,9 +73,14 @@ export function prefetchEntry(pathname: string, search: string, can: Can, mobile
     }
   } else if (page === "funds" || page === "customers") {
     void prefetchPage(page);
-    prepareCenterList(page, can, page === "funds" ? query.get("tab") ?? undefined : tab);
+    prepareCenterList(page, can, query.get("tab") ?? tab);
     if (page === "funds" && can("finance.overview.read")) prepareFundsOverview();
     if (page === "customers" && !tab && !search && can("customer.read")) prepareCustomerHome();
+    if (page === "customers" && !tab && search === "?tab=counterparties" && can("counterparty.read")) {
+      const current = captureApiSession();
+      void import("../customers/counterparty/useCounterpartyList").then(module => module.prefetchCounterparties(current))
+        .catch(() => undefined);
+    }
   } else if (page === "business") {
     if (tab === "ledger" && can("order.read")) {
       void warm(pageLoaders.business);
@@ -98,8 +102,8 @@ export function prefetchEntry(pathname: string, search: string, can: Can, mobile
   }
 }
 
-// 只读取列表配置，沿用共享配置缓存，不猜测筛选条件或提前查询业务明细。
-function prepareSettings(pathname: string, can: Can, mobile: boolean) {
+// 与外壳同时下载目标面板代码。权限尚未返回时只预热公开导航项，不触发设置读取。
+function warmSettingsCode(pathname: string, mobile: boolean, can?: Can) {
   const [, tab, group, itemKey, extra] = pathname.split("/").filter(Boolean);
   const config = mobile && tab === "config-center";
   if (config) void warm(() => import("@h5/settings/config_center/H5ConfigCenterPanel"));
@@ -108,7 +112,7 @@ function prepareSettings(pathname: string, can: Can, mobile: boolean) {
   if (!key || extra || (!config && group)) return;
   const item = SETTINGS_ITEMS.find(entry => entry.key === key);
   if (!item || (config ? item.group.toLowerCase() !== group : !SETTINGS_TAB_ORDER.some(entry => entry === key))) return;
-  if ((item.permission && !can(item.permission)) || (item.anyPermission && !item.anyPermission.some(can))) return;
+  if ((item.permission && !can?.(item.permission)) || (item.anyPermission && (!can || !item.anyPermission.some(can)))) return;
   void import("../settings/panels/panelRegistry").then(({ settingsPanelPreload }) => settingsPanelPreload(key)?.())
     .catch(() => undefined);
 }

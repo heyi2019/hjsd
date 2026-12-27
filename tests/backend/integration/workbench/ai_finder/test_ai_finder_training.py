@@ -105,6 +105,49 @@ def test_employee_correction_reused_until_withdrawal_without_leaking_to_evaluati
     assert not evaluation.json()["fields"]["keywords"] and suggestion.json()["filters"]["keywords"] == ["月盒"]
 
 
+def test_revised_collection_respects_cancellation_and_trailing_indifference():
+    """客户撤回全收集或明确不限时，保留未取消的独立条件。"""
+    for text, expected in (
+        ("最初要全英雄全皮，现在不用全英雄也不用全皮了，要白虎志", ["白虎志"]),
+        ("要全英雄，整号全皮无所谓，最好有白虎志", ["白虎志", "全英雄"]),
+        ("全英雄不限，想找白虎志", ["白虎志"]),
+        ("不要求全英雄，现在改成要全英雄，白虎志", ["白虎志", "全英雄"]),
+        ("全英雄，区服不限，白虎志", ["白虎志", "全英雄"]),
+    ):
+        filters = FinderFilters(game="王者荣耀", keywords=["全英雄", "全皮肤", "白虎志"] if "全皮" in text
+                                else ["白虎志", "全英雄"])
+        requirements.preserve_intent(filters, text, [])
+        assert sorted(filters.keywords) == sorted(expected) and not filters.exclude_keywords
+
+
+def test_indifferent_skin_volume_is_not_a_search_constraint():
+    """不要求皮肤多不代表必须皮肤多，也不代表排除皮肤多的账号。"""
+    for phrase in ("不要求皮肤多", "皮肤多无所谓", "不用皮肤多"):
+        filters = FinderFilters(game="王者荣耀", keywords=["天鹅之梦", "皮肤多"], exclude_keywords=["皮肤多"])
+        requirements.preserve_intent(filters, f"王者，{phrase}，想要天鹅之梦", [])
+        assert filters.keywords == ["天鹅之梦"] and not filters.exclude_keywords
+    negative = FinderFilters(game="王者荣耀", exclude_keywords=["皮肤多"])
+    requirements.preserve_intent(negative, "排除皮肤多的", [])
+    assert negative.exclude_keywords == ["皮肤多"] and not negative.keywords
+
+
+def test_cancelled_skin_minimum_is_replaced_without_dropping_preferences():
+    """取消旧下限时只移除原数量要求，独立的偏好和皮肤名继续生效。"""
+    filters = FinderFilters(game="王者荣耀", keywords=["皮肤至少480个", "白虎志", "皮肤偏好400个"])
+    requirements.preserve_intent(filters, "皮肤至少480个这个条件取消，改成至少320个，最好400个，白虎志", [])
+    assert set(filters.keywords) == {"皮肤至少320个", "白虎志", "皮肤偏好400个"}
+
+
+def test_new_explicit_price_range_supersedes_old_quote():
+    """报价范围改口时更新两端，不能把皮肤数量或区服当成新报价。"""
+    for suffix, expected in (("现在只看3000到4000元", (3000, 4000)),
+                             ("现在只看300到400个皮肤", (2500, 4500)),
+                             ("现在只看30到40区", (2500, 4500))):
+        with patch.object(model_client, "call_json", return_value=FinderFilters(game="王者荣耀")):
+            filters = requirements.parse_with_ai(None, "王者，原本报价范围是2500至4500元，" + suffix)
+        assert (filters.price_min, filters.price_max) == expected
+
+
 def test_current_budget_and_platform_survive_incomplete_or_conflicting_model_output():
     """明确单一平台和价格上限优先，排除平台、多个可选平台和数量不能变成硬条件。"""
     for guess in ({}, {"price_max": 8847, "platform": "苹果微信"}):

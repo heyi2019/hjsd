@@ -25,15 +25,19 @@ _COLLECTION_WORD = r"(?:全(?:部)?英雄|英雄全齐|英雄齐全|全皮(?:肤
 
 
 def _preserve_collection_intent(result: FinderFilters, requirement: str, entries: list[dict] | None) -> None:
-    heroes = re.search(r"全(?:部)?英雄|英雄全齐|英雄齐全", requirement)
-    full = re.search(r"(?<!安)全皮(?:肤)?|全部皮肤", requirement)
-    if full:
-        before = requirement[:full.start()].rstrip()
-        if result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME]:
+    is_king = result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME]
+    mentions = list(re.finditer(r"全(?:部)?英雄|英雄全齐|英雄齐全", requirement))
+    heroes = mentions[-1 if is_king else 0] if mentions else None
+    full = None
+    for match in re.finditer(r"(?<!安)全皮(?:肤)?|全部皮肤", requirement):
+        before = requirement[:match.start()].rstrip()
+        if is_king:
             # “李白和韩信都要全皮”不能额外要求整号全皮肤。
             before = re.sub(r"(?:都\s*)?(?:需要|要求|必须|得|要)$", "", before).rstrip()
-        if matching.hero_before_full_skin(before, entries):
-            full = None
+        if not matching.hero_before_full_skin(before, entries):
+            full = match
+        if not is_king:
+            break
     combined = set()
     if heroes and full:
         for hero in matching.FULL_HERO_TERMS:
@@ -49,7 +53,9 @@ def _preserve_collection_intent(result: FinderFilters, requirement: str, entries
         # 并列条件沿用前面的限定词，出现新的“要/不要”时独立判断。
         prefix = re.sub(rf"{_COLLECTION_WORD}\s*(?:和|以及|、)?$", "", prefix).rstrip()
         negative = re.search(r"(?:不要|排除|非|不是)$", prefix)
-        optional = re.search(rf"{_OPTIONAL_COLLECTION}$", prefix)
+        optional = re.search(rf"{_OPTIONAL_COLLECTION}$", prefix) or (
+            is_king and re.match(r"\s*(?:无所谓|不限|不要求|不限制|取消)", requirement[found.end():])
+        )
         if condition == "全皮肤" and "皮肤多" not in requirement:
             aliases.add("皮肤多")
         aliases.update(combined)
@@ -58,6 +64,20 @@ def _preserve_collection_intent(result: FinderFilters, requirement: str, entries
         if not optional:
             target = result.exclude_keywords if negative else result.keywords
             target.append(condition)
+    if is_king:
+        if re.search(r"(?:不要求|不用|无需|不需要|不必)\s*皮肤多|皮肤多\s*(?:无所谓|不限|不要求)", requirement):
+            for words in (result.keywords, result.exclude_keywords):
+                words[:] = [word for word in words if word.removeprefix("必须:") != "皮肤多"]
+            requirement = requirement.replace("皮肤多", "")
+        # 先移除明确撤回的旧下限，保留后文新门槛和独立偏好。
+        change = re.search(
+            r"皮肤(?:数量|总数|数)?\s*(?:至少|不少于|不低于)\s*(\d+)\s*个?\s*(?:这个条件)?取消"
+            r"[\s，,、；;]*(?:改成|改为|换成)\s*(?:皮肤)?(?:至少|不少于|不低于)\s*(\d+)\s*个?"
+            r"(?=$|[\s，,、；;。])", requirement)
+        if change:
+            old, new = change.groups()
+            result.keywords = [k for k in result.keywords if k.removeprefix("必须:") != f"皮肤至少{old}个"]
+            requirement = requirement[:change.start()] + f"皮肤至少{new}个" + requirement[change.end():]
     flexible = re.search(
         r"皮肤(?:数量|总数|数)?\s*(?:至少|不少于|不低于)\s*(\d+)\s*个?"
         r"\s*[，,、;；]\s*(也可以|也接受|最好)\s*(?:皮肤)?\s*(\d+)\s*个?\s*(?:以上|及以上)",
@@ -280,6 +300,13 @@ def _preserve_constraints(result: FinderFilters, text: str) -> None:
     platforms = list(_PLATFORM.finditer(text))
     if len(platforms) == 1 and _unqualified(platforms[0]):
         result.platform = _platform_name(platforms[0])
+    if result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME]:
+        # 只接受有金额单位的明确改价，避免把后面的皮肤数量或区号当作预算。
+        revision = re.search(
+            r"(?:现在只看|改成|改为|改看)\s*(?:价格|预算)?\s*\d+(?:\.\d+)?(?:万|元|块)?"
+            r"\s*(?:至|到|[-~～])\s*\d+(?:\.\d+)?(?:万元?|元|块)", text)
+        if revision and _budget(text[:revision.start()])[2]:
+            text = text[revision.start():]
     low, high, amount = _budget(text)
     if not amount or not _unqualified(amount):
         return

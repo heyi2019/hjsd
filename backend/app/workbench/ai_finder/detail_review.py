@@ -8,7 +8,7 @@ from typing import Callable
 
 from pydantic import ValidationError
 
-from app.workbench.ai_finder import client, matching
+from app.workbench.ai_finder import client, glossary, matching
 from app.workbench.ai_finder.schemas import (
     FinderDetailOut, FinderItem, FinderPriceBasis, FinderVerificationIn, FinderVerifiedDetailOut,
 )
@@ -57,6 +57,24 @@ def _numeric_evidence(detail: FinderDetailOut, rule: matching.NumberFilter, coun
             pattern = rf"(?<![\u3400-\u9fff]){rule.title}\s*[:：]?\s*([0-9]{{1,8}})(?![\d.])"
             values.update(int(n) for n in re.findall(pattern, detail.description))
     return _consensus({rule.accepts(n) for n in values})
+
+
+def _level_evidence(detail: FinderDetailOut, word: str, entries: list[dict]) -> set[bool]:
+    """只核验当前段位和贵族档位，不从最高段位、皮肤名称等文本推断。"""
+    forms = set(glossary.expand_term(word, entries))
+    vip = re.fullmatch(r"(?:贵族(?:等级)?|[vV])(\d{1,2})级?", word)
+    if vip:
+        forms.add(f"v{int(vip[1])}")
+    ranks = {"传奇王者", "荣耀王者", "至圣王者", "绝世王者", "无双王者", "非凡王者",
+             "星耀", "钻石", "铂金", "黄金", "白银", "青铜"}
+    if vip or forms & {"荣耀贵族", "无双贵族"}:
+        field = "贵族等级"
+    elif forms & ranks:
+        field = "段位"
+    else:
+        return set()
+    return {p.value.strip().casefold() in forms for p in detail.properties
+            if p.name == field and p.value.strip() not in ("", "-", "未知")}
 
 
 def _badge_owned(groups: list[dict], hero: str, kind: str) -> bool | None:
@@ -237,6 +255,8 @@ def verify(detail: FinderDetailOut, groups: list[dict], conditions: FinderVerifi
             if evidence[word] is False and (len(counts) > 1 or any(
                     c.name == "皮肤" and c.complete is None for c in detail.collections)):
                 evidence[word] = None
+        elif levels := _level_evidence(detail, word, entries):
+            evidence[word] = _consensus(levels)
     verified = matching.verify_conditions(conditions, evidence)
     # 组内只比较客户点名的资产。列表文字、缺失实名或不确定的条件不能单独作为比价依据。
     terms = {label.removeprefix("必须:").strip() for label in verified.matched_conditions

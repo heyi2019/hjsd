@@ -307,3 +307,22 @@ def test_full_series_and_reversed_star_names_check_same_album_and_hero():
     group["sps"][1]["pvs"][0]["hasNum"] = 4
     items, *_ = run_search({1: data}, filters, title="五虎上将全套")
     assert items[0].missed_conditions == ["五虎上将全套"]
+
+
+def test_rank_and_vip_use_the_actual_detail_field_not_a_title_substring(monkeypatch):
+    """摘要未列出的段位和贵族等级按详情复核，不能把荣耀王者与传奇王者混用。"""
+    terms = [dict(type="term", game="王者荣耀", canonical="至尊星耀", alias="星耀")]
+    monkeypatch.setattr(service.glossary, "search_entries", lambda _: terms)
+    data = product(1)
+    data["propertyDetail"]["basePropertyPairs"].extend([
+        {"name": "段位", "value": "荣耀王者"}, {"name": "贵族等级", "value": "V10"}])
+    filters = FinderFilters(game="王者荣耀", keywords=["总场次至少1000", "荣耀王者", "贵族等级10"])
+    items, *_ = run_search({1: data}, filters, title="王者荣耀")
+    assert items[0].unverified_conditions == ["总场次至少1000"]
+    assert set(items[0].matched_conditions) == {"游戏:王者荣耀", "荣耀王者", "贵族等级10"}
+    wrong = FinderFilters(game="王者荣耀", keywords=["必须:传奇王者"])
+    assert not run_search({1: data}, wrong, title="传奇王者")[0]
+    data["propertyDetail"]["basePropertyPairs"][1]["value"] = "星耀"
+    items, *_ = run_search({1: data}, FinderFilters(game="王者荣耀", keywords=["至尊星耀", "总场次至少50"]),
+                           title="王者荣耀")
+    assert "至尊星耀" in items[0].matched_conditions

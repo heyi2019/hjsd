@@ -76,6 +76,9 @@ def _preserve_collection_intent(result: FinderFilters, requirement: str, entries
                   for name in (item["canonical"], item.get("alias")) if name}
     if hero_names:
         _normalize_hero_skins(result, hero_names)
+    series = {e["canonical"][:-2] for e in entries or [] if is_king and e.get("game") == "王者荣耀"
+              and e.get("type") == "term" and str(e.get("canonical") or "").endswith("全套")
+              and len(e["canonical"]) > 2}
     mentions = list(re.finditer(r"全(?:部)?英雄|英雄全齐|英雄齐全", requirement))
     heroes = mentions[-1 if is_king else 0] if mentions else None
     full = None
@@ -84,6 +87,9 @@ def _preserve_collection_intent(result: FinderFilters, requirement: str, entries
         if is_king:
             # “李白和韩信都要全皮”不能额外要求整号全皮肤。
             before = re.sub(r"(?:都\s*)?(?:需要|要求|必须|得|要)$", "", before).rstrip()
+            stem = re.sub(r"(?:联动|系列|套系)?的?$", "", before)
+            if any(stem.endswith(name) for name in series):
+                continue
         if not matching.hero_before_full_skin(before, entries):
             full = match
         if not is_king:
@@ -344,6 +350,30 @@ def _preserve_hero_and_skin(result: FinderFilters, text: str, entries: list[dict
         result.keywords.extend("必须:" + w for w in requested)
 
 
+def _catalog_conditions(words: list[str], entries: list[dict]) -> list[str]:
+    """按现有王者资料区分系列全套和单英雄全皮，忽略模型补上的游戏名。"""
+    labels: dict[str, set[str]] = {}
+    for e in entries:
+        if e.get("game") == "王者荣耀" and e.get("canonical") and e.get("type") in {"hero", "skin", "term"}:
+            labels.setdefault(e.get("type"), set()).update((e["canonical"], e.get("alias") or ""))
+    terms, heroes, skins = (labels.get(key, set()) for key in ("term", "hero", "skin"))
+    values = []
+    for raw in words:
+        word = raw.removeprefix("必须:")
+        name = re.sub(r"[（(]王者荣耀[）)]$", "", word)
+        if name in heroes or name in skins:
+            word = name
+        full = re.fullmatch(r"(.+?)(?:联动|系列|套系)?(?:全皮肤?|满皮|整套|全套)", word)
+        if full and full[1] not in heroes and full[1] + "全套" in terms:
+            word = full[1] + "全套"
+        values.append(("必须:" if raw.startswith("必须:") else "") + word)
+    named = {w.removeprefix("必须:") for w in values}
+    categories = {"稀有英雄"} if named & heroes else set()
+    if named & skins:
+        categories.update(("法师", "辅助", "射手", "刺客", "战士", "坦克", "游走", "热门皮肤", "稀有皮肤"))
+    return list(dict.fromkeys(w for w in values if w.removeprefix("必须:") not in categories))
+
+
 def preserve_intent(result: FinderFilters, requirement: str, entries: list[dict] | None) -> None:
     """保留明确表达的关键条件，模型解析和游戏确认后的降级搜索共用。"""
     _preserve_collection_intent(result, requirement, entries)
@@ -351,11 +381,7 @@ def preserve_intent(result: FinderFilters, requirement: str, entries: list[dict]
     _preserve_required_intent(result, requirement, entries)
     _preserve_hero_and_skin(result, requirement, entries or [])
     if result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME]:
-        if any(word.removeprefix("必须:") == "稀有英雄" for word in result.keywords):
-            named = {w.removeprefix("必须:") for w in result.keywords}
-            if any(e.get("type") == "hero" and e.get("game") == "王者荣耀"
-                   and (e.get("alias") in named or e.get("canonical") in named) for e in entries or []):
-                result.keywords = [w for w in result.keywords if w.removeprefix("必须:") != "稀有英雄"]
+        result.keywords = _catalog_conditions(result.keywords, entries or [])
         preferences = explicit_preferences(result, requirement, entries or []) if re.search(
             r"最好|优先|尽量|希望|偏好", requirement) else ()
         result.keywords = [word if word in preferences else _king_attribute(word) for word in result.keywords]
@@ -367,7 +393,7 @@ def joint_requirements(filters: FinderFilters, text: str) -> bool:
         return False
     if re.search(r"或|任选|任一|随便一个|二选一|都行|都可以|也行|最好|希望|尽量|偏好|优先|无所谓|不限", text):
         return False
-    if re.search(r"还得|还要|同时|缺一不可|都(?:要|得|在|有|带|需要|必须)|一起有|两[个款]都|这俩英雄", text):
+    if re.search(r"还得|还要|同时|缺一不可|都(?:要|得|在|有|带|需要|必须)|一起有|两[个款]都|这俩英雄|一块儿?带", text):
         return True
     # 实名和包赔是独立的安全要求，不能用其他资产替代。
     security = {"实名可改", "实名不可改", "可二次实名", "不可二次实名", "人脸包赔"}

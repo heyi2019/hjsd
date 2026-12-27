@@ -385,3 +385,36 @@ def test_king_star_variant_uses_star_category_even_if_regular_skin_has_same_name
                  options=[dict(title="公孙离HelloKitty", vuids="star")])])]
     search(FinderFilters(game="王者荣耀", keywords=["公孙离Hello Kitty星元"]))
     assert json.loads(calls[0]["property"])[0]["v_uid"] == ["star"]
+
+
+def test_king_series_full_skin_is_not_a_hero_or_an_account_collection():
+    """有完整套系词条时将系列全皮指向该套系，英雄的全皮、未知名称保持原义。"""
+    terms = [dict(type="term", game="王者荣耀", canonical="五虎上将全套", alias="五虎上将整套"),
+             dict(type="hero", game="王者荣耀", canonical="韩信", alias="韩跳跳")]
+    for word in ["五虎上将全皮", "五虎上将系列全皮肤", "五虎上将满皮"]:
+        result = FinderFilters(game="王者荣耀", keywords=["必须:" + word, "韩信全皮", "未知全皮"])
+        service.requirements.preserve_intent(result, "王者，五虎上将系列一套不缺", terms)
+        assert result.keywords == ["必须:五虎上将全套", "韩信全皮", "未知全皮"]
+    other = FinderFilters(game="王者荣耀", keywords=["韩信（王者荣耀）", "未知（王者荣耀）"])
+    service.requirements.preserve_intent(other, "王者荣耀，想要韩信", terms)
+    assert other.keywords == ["韩信", "未知（王者荣耀）"]
+
+
+def test_king_roles_do_not_turn_play_style_into_an_extra_required_asset():
+    """买家说自己玩游走时，指定的两款辅助皮肤要同时查，角色分类不再作为必备资产。"""
+    terms = [dict(type="skin", game="王者荣耀", canonical=name, alias=name)
+             for name in ("鸣野蒿", "五谷丰年")]
+    result = FinderFilters(game="王者荣耀", keywords=["辅助", "鸣野蒿", "五谷丰年"])
+    service.requirements.preserve_intent(result, "王者我平时玩游走，鸣野蒿和五谷丰年都要", terms)
+    assert result.keywords == ["鸣野蒿", "五谷丰年"]
+    single = FinderFilters(game="王者荣耀", keywords=["辅助"])
+    service.requirements.preserve_intent(single, "王者想找个辅助号", terms)
+    assert single.keywords == ["辅助"]
+
+
+def test_king_collaboration_series_is_the_catalog_set_not_account_full_skins():
+    """联动修饰词不改变套系，用户点名的联动全皮不能扩大到整号。"""
+    terms = [dict(type="term", game="王者荣耀", canonical="名侦探柯南全套", alias="名侦探柯南整套")]
+    result = FinderFilters(game="王者荣耀", keywords=["名侦探柯南联动全皮"])
+    service.requirements.preserve_intent(result, "王者，名侦探柯南联动全皮", terms)
+    assert result.keywords == ["名侦探柯南全套"]

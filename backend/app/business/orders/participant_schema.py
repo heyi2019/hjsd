@@ -10,14 +10,14 @@ from app.core.schemas import DatabaseId
 class CustomerRoleInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    customer_id: int = Field(gt=0)
+    customer_id: DatabaseId
     role: str = Field(min_length=1, max_length=64)
 
 
 class CounterpartyRoleInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    counterparty_id: int = Field(gt=0)
+    counterparty_id: DatabaseId
     role: str = Field(min_length=1, max_length=64)
 
 

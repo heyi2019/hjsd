@@ -596,3 +596,63 @@ def test_raw_customer_note_preserves_legacy_request_digest():
     assert "customer_note" not in payload.model_dump(mode="json")
     payload.customer_note = ""
     assert payload.model_dump(mode="json")["customer_note"] == ""
+
+
+@pytest.mark.parametrize("kind", ["customer", "counterparty"])
+@pytest.mark.parametrize("later", [False, True])
+def test_order_party_requires_integer_id(seeded_client, seeded_db, headers, kind, later):
+    """建单及补关联拒绝错误客户和供货方编号，不能误挂到首条档案。"""
+    from app.domain.parties import OrderCounterpartyRole, OrderCustomerRole
+
+    if kind == "customer":
+        party = create_customer(seeded_db, display_name="卖号客户", actor="pytest")
+        order_type, role, model = "HS", "SELLER", OrderCustomerRole
+    else:
+        party = create_counterparty(seeded_db, display_name="提号供货方", type="PEER", actor="pytest")
+        order_type, role, model = "TH", "PEER", OrderCounterpartyRole
+    order = create_order(seeded_db, order_type=order_type, trade_date=D, actor="pytest") if later else None
+    seeded_db.commit()
+    path = f"/api/orders/{order.id}/{kind}-roles" if later else "/api/orders"
+    auth = {**headers, "Idempotency-Key": uuid4().hex}
+
+    def submit(value):
+        link = {f"{kind}_id": value, "role": role}
+        body = link if later else {"order_type": order_type, "trade_date": D.isoformat(), f"{kind}_roles": [link]}
+        return seeded_client.post(path, json=body, headers=auth)
+
+    for invalid in (True, str(party.id), float(party.id), 2147483648):
+        rejected = submit(invalid)
+        assert rejected.status_code == 422, rejected.text
+    assert seeded_db.scalar(select(model.id)) is None
+    if not later:
+        assert seeded_db.scalar(select(Order.id)) is None
+    saved = submit(party.id)
+    assert saved.status_code == (200 if later else 201), saved.text
+    assert seeded_db.scalars(select(getattr(model, f"{kind}_id"))).all() == [party.id]
+
+
+@pytest.mark.parametrize("field", ["account_id", "owner_id", "pool_id"])
+def test_order_creation_requires_integer_inventory_owner_and_pool_ids(seeded_client, seeded_db, headers, field):
+    """库存账号、负责人和付款账户编号无效时，不建单也不扣款，修正后可用原请求键提交。"""
+    from app.domain.trade_models.cashflow import Cashflow
+
+    account = create_account(seeded_db, game_account="建单关联检查", business_mode="SELF",
+                             inventory_type="RECOVERY", actor="pytest")
+    seeded_db.commit()
+    payload = {"order_type": "HS", "trade_date": D.isoformat(), "account_id": account.id, "owner_id": 1,
+               "initial_buy": {"pool_id": 1, "amount": "100.00", "occurred_on": D.isoformat()}}
+    auth = {**headers, "Idempotency-Key": uuid4().hex}
+    target = payload["initial_buy"] if field == "pool_id" else payload
+    valid = target[field]
+    for invalid in (True, str(valid), float(valid), 2147483648):
+        target[field] = invalid
+        rejected = seeded_client.post("/api/orders", json=payload, headers=auth)
+        assert rejected.status_code == 422, rejected.text
+    assert seeded_db.scalar(select(Order.id)) is None
+    assert seeded_db.scalar(select(Cashflow.id)) is None
+    target[field] = valid
+    for _ in range(2):
+        saved = seeded_client.post("/api/orders", json=payload, headers=auth)
+        assert saved.status_code == 201, saved.text
+    assert seeded_db.execute(select(Order.account_id, Order.owner_id)).all() == [(account.id, 1)]
+    assert seeded_db.scalars(select(Cashflow.pool_id)).all() == [1]

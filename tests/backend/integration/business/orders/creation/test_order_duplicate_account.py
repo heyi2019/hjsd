@@ -163,3 +163,25 @@ def test_import_typed_stock_detects_untyped_existing_inventory(seeded_db):
     ], lambda name, _channel: (name, None))
     assert row["action"] == "error"
     assert row["errors"]
+
+
+def test_repurchase_requires_boolean_confirmation(seeded_client, seeded_db, headers):
+    """历史账号复购必须显式提交布尔确认，文本和数字不能代替确认。"""
+    from uuid import uuid4
+
+    game_account = "confirmed-repurchase"
+    _sell(seeded_db, _create(seeded_db, game_account))
+    seeded_db.commit()
+    payload = {"order_type": "HS", "trade_date": D.isoformat(), "account_snapshot": _snapshot(game_account)}
+    auth = {**headers, "Idempotency-Key": uuid4().hex}
+    for value in ("yes", "true", 1):
+        response = seeded_client.post("/api/orders", json={**payload, "confirm_repurchase": value}, headers=auth)
+        assert response.status_code == 422, response.text
+    blocked = seeded_client.post("/api/orders", json=payload, headers=auth)
+    assert blocked.json()["code"] == ErrorCode.REPURCHASE_CONFIRM_REQUIRED
+    # seeded_client 共用会话，手动模拟 get_db 在未确认请求失败后的事务回滚。
+    seeded_db.rollback()
+    saved = seeded_client.post("/api/orders", json={**payload, "confirm_repurchase": True}, headers=auth)
+    assert saved.status_code == 201, saved.text
+    replay = seeded_client.post("/api/orders", json={**payload, "confirm_repurchase": True}, headers=auth)
+    assert replay.status_code == 201 and replay.json()["id"] == saved.json()["id"]

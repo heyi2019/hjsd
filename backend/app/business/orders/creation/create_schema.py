@@ -33,14 +33,14 @@ class OrderCreate(BaseModel):
     account_snapshot: OrderAccountSnapshot | None = None
     proof_images: list[str] | None = None
     business_proof_images: list[str] | None = Field(default=None, max_length=3)
-    account_id: int | None = None
+    account_id: DatabaseId | None = None
     # 建单判重：同一游戏账号+游戏类型已有「已售出」记录时，后端返回
     # REPURCHASE_CONFIRM_REQUIRED；用户确认复购回流后带此标记重提即放行。
     # 已有「未售出」记录则无条件拒绝（INVENTORY_ACCOUNT_IN_STOCK），该标记不生效。
     confirm_repurchase: bool = Field(
-        default=False, description="确认复购回流：仅对已售出的历史同账号生效"
+        default=False, strict=True, description="确认复购回流：仅对已售出的历史同账号生效"
     )
-    owner_id: int | None = None
+    owner_id: DatabaseId | None = None
     note: str | None = None
     # 建单表单自定义字段值（由 OrderFormField 配置驱动），独立存储于订单 form_extra。
     form_extra: dict[str, object] | None = None

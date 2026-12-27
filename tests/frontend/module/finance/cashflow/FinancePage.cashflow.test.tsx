@@ -345,12 +345,13 @@ describe("FinancePage：资金流水", () => {
     expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ direction: "IN" }));
   });
 
+  const period = {
+    period: null, startDay: 16, ready: true, error: null,
+    retry: () => undefined, setPeriod: () => undefined, useCurrentPeriod: () => undefined,
+    usePreviousPeriod: () => undefined, useAllPeriods: () => undefined,
+  };
+
   it("写入期间打开明细，完成后仍刷新当前流水", async () => {
-    const period = {
-      period: null, startDay: 16, ready: true, error: null,
-      retry: () => undefined, setPeriod: () => undefined, useCurrentPeriod: () => undefined,
-      usePreviousPeriod: () => undefined, useAllPeriods: () => undefined,
-    };
     const { result, rerender } = renderHook(
       ({ visible }) => useFinanceResources(true, period, visible ? "cashflows" : "overview"),
       { initialProps: { visible: false } },
@@ -388,6 +389,22 @@ describe("FinancePage：资金流水", () => {
     await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
       keyword: "ZC00001", occurred_from: previousReportPeriod().from,
     })));
+  });
+
+  it("退出审计定位后清除旧编号，保留用户改写的搜索词", async () => {
+    const { result, rerender } = renderHook(
+      ({ keyword }: { keyword: string | undefined }) => useCashflowResources(true, period, keyword),
+      { initialProps: { keyword: "ZC00001" as string | undefined } },
+    );
+    await waitFor(() => expect(result.current.cashflowsReady).toBe(true));
+    vi.mocked(cashflowsApi.list).mockClear();
+    rerender({ keyword: undefined });
+    await waitFor(() => expect(cashflowsApi.list).toHaveBeenCalledTimes(1));
+    expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: undefined, offset: 0 }));
+    rerender({ keyword: "SR00002" });
+    act(() => result.current.setCashflowKeyword("手工搜索"));
+    rerender({ keyword: undefined });
+    expect(result.current.cashflowKeyword).toBe("手工搜索");
   });
 
   it("资金明细按页读取全部流水，筛选变化后回到第一页", async () => {

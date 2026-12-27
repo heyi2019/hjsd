@@ -59,8 +59,13 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   const filterKey = JSON.stringify([cashflowFrom, cashflowTo, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, cashflowCategory, cashflowKeyword, cashflowSortDesc]);
   const { page: cashflowPage, pageSize: cashflowPageSize, onPageChange: setCashflowPage, setPaging } = useFilterPagination(filterKey, defaultPageSize);
   useEffect(() => {
+    if (appliedKeyword === initialKeyword) return;
     setAppliedKeyword(initialKeyword);
-    if (!initialKeyword) return;
+    if (!initialKeyword) {
+      // 只清除审计带入的编号，不覆盖用户在查账后手动改写的搜索词。
+      setCashflowKeyword(current => current === appliedKeyword ? "" : current);
+      return;
+    }
     setLookupAllPeriods(true);
     setCashflowKeyword(initialKeyword);
     setCashflowPoolId(undefined);
@@ -69,7 +74,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     setCashflowAttribute("");
     setCashflowCategory("");
     setPaging(current => current.page === 1 ? current : { ...current, page: 1 });
-  }, [initialKeyword]);
+  }, [initialKeyword, appliedKeyword, setPaging]);
   const pagingRef = useRef({ filterKey, page: cashflowPage, pageSize: cashflowPageSize });
   pagingRef.current = { filterKey, page: cashflowPage, pageSize: cashflowPageSize };
   const filters = {

@@ -482,9 +482,13 @@ def test_export_has_no_row_cap_and_respects_date_range(committed_finance_client,
         _create(seeded_client, headers, direction="IN", amount=str(10 + index), note=f"导出测试{index}\n第二行")
     _create(seeded_client, headers, direction="IN", amount="10", note="范围外流水", occurred_on=date(2026, 10, 5))
     totals_queries = []
+    batch_counts = []
 
     def record_totals(_conn, _cursor, statement, _params, _context, _many):
-        if "sum(cashflow.amount)" in statement.lower():
+        sql = statement.lower()
+        if "count(*) over ()" in sql and "from cashflow" in sql:
+            batch_counts.append(sql)
+        if "from cashflow" in sql and ("sum(" in sql or ("count(" in sql and " over (" not in sql)):
             totals_queries.append(statement)
 
     event.listen(engine, "before_cursor_execute", record_totals)
@@ -494,6 +498,7 @@ def test_export_has_no_row_cap_and_respects_date_range(committed_finance_client,
         event.remove(engine, "before_cursor_execute", record_totals)
     assert response.status_code == 200, response.text
     assert totals_queries == []
+    assert len(batch_counts) == 1
     assert all(f"导出测试{index}" in response.text for index in range(3))
     assert "范围外流水" in response.text
     ascending = seeded_client.get("/api/cashflows/export.csv", headers=headers, params={"sort_desc": False})
@@ -827,3 +832,42 @@ class TestCashflowListScope:
         assert [row["flow_no"] for row in own.json()["items"]] == ["CF-SCOPE-OWN"]
         assert foreign.status_code == 200, foreign.text
         assert foreign.json()["items"] == []
+
+
+def test_cashflow_export_matches_visible_ledger_and_pool(committed_finance_client, headers):
+    """列表、合计和导出同时遵守账户及账簿权限，指定不可见账户不扩大范围。"""
+    from app.finance.cashflow.writes.create import create_cashflow
+    from app.settings.auth.session import get_current_user
+
+    client, engine = committed_finance_client
+    with Session(engine) as db:
+        other = Pool(code="OTHER_POOL", name="其他账户", created_by="pytest", updated_by="pytest")
+        db.add(other)
+        db.flush()
+        other_id = other.id
+        for pool_id, ledger, amount in ((1, "BUSINESS", "12.34"), (1, "STUDIO", "56.78"),
+                                        (other_id, "BUSINESS", "90.12")):
+            create_cashflow(db, pool_id=pool_id, ledger_type=ledger, direction="IN", amount=amount,
+                            category="其他", occurred_on=TODAY, actor="pytest")
+        db.commit()
+
+    user = CurrentUser.build(id=1, username="seeduser1", roles=[], pool_ids=frozenset({1}),
+                             custom_permissions=frozenset({"cashflow.read", "cashflow.export"}))
+    client.app.dependency_overrides[get_current_user] = lambda: user
+    try:
+        for filters, expected in (({}, Decimal("12.34")), ({"pool_id": other_id}, Decimal("0"))):
+            income, expense, page = _totals(client, headers, **filters)
+            assert (income, expense) == (expected, 0)
+            totals = client.get("/api/cashflows/totals", headers=headers, params=filters).json()
+            assert (Decimal(totals["total_in"]), Decimal(totals["total_out"])) == (expected, 0)
+            export = client.get("/api/cashflows/export.csv", headers=headers, params=filters)
+            assert export.status_code == 200, export.text
+            rows = list(csv.DictReader(io.StringIO(export.text.lstrip("\ufeff"))))
+            assert len(rows) == page["total"] == int(bool(expected))
+            assert [row["流水号"] for row in rows] == [row["flow_no"] for row in page["items"]]
+            assert sum(Decimal(row["金额"]) for row in rows) == expected
+        for endpoint in ("", "/totals", "/export.csv"):
+            denied = client.get("/api/cashflows" + endpoint, headers=headers, params={"ledger_type": "STUDIO"})
+            assert denied.status_code == 403
+    finally:
+        client.app.dependency_overrides.pop(get_current_user, None)

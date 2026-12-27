@@ -7,7 +7,6 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Response
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
@@ -16,13 +15,13 @@ from app.core.errors import PermissionDenied, Validation
 from app.core.schemas import MAX_DATABASE_ID
 from app.core.security import PERM_CASHFLOW_EXPORT, PERM_CASHFLOW_READ, PERM_CASHFLOW_READ_STUDIO, PERM_STUDIO_READ, CurrentUser
 from app.domain.enums import AuditAction
-from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.cashflow.cashflow_schemas import CashflowListOut, CashflowTotalsOut, StudioComparisonOut, StudioSummaryOut
 from app.finance.attributes import normalize_cashflow_category
 from app.shared.team_scope import inherit_team
 from app.shared.scope import visible_pool_ids
 from app.finance.cashflow.output import _cashflow_outputs
+from app.finance.cashflow.reads._shared import CashflowFilters
 from app.finance.cashflow.reads.list import list_cashflows as finance_list_cashflows
 from app.finance.cashflow.reads.page import cashflow_page
 from app.finance.cashflow.reads.studio import studio_summary as finance_studio_summary
@@ -41,9 +40,7 @@ CASHFLOW_EXPORT_BATCH_SIZE = 2000
 
 def _cashflow_filters(values: dict) -> dict:
     """列表、合计和导出使用同一套过滤字段及标准化规则。"""
-    keys = ("pool_id", "order_id", "direction", "balance_flows", "exclude_transfers", "occurred_from", "occurred_to",
-            "ledger_type", "accounting_attribute", "category", "created_by", "keyword", "user")
-    filters = {key: values[key] for key in keys}
+    filters = {key: values[key] for key in CashflowFilters.__annotations__}
     for key in ("ledger_type", "accounting_attribute"):
         value = filters[key]
         filters[key] = value.strip().upper() if value else None
@@ -208,6 +205,7 @@ def export_cashflows_csv(
     filters = _cashflow_filters(locals())
     output = SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b")
     offset = 0
+    total = None
     try:
         # 鉴权已经使用请求事务，不能在其中途更改隔离级别；独立只读事务固定导出快照。
         bind = db.get_bind()
@@ -217,18 +215,14 @@ def export_cashflows_csv(
                 inherit_team(db, snapshot)
                 while True:
                     items, total = finance_list_cashflows(
-                        snapshot, limit=CASHFLOW_EXPORT_BATCH_SIZE, offset=offset, sort_desc=sort_desc, **filters,
+                        snapshot, limit=CASHFLOW_EXPORT_BATCH_SIZE, offset=offset, sort_desc=sort_desc,
+                        snapshot_total=total, **filters,
                     ) if can_read else ([], 0)
                     rows = [item.model_dump() for item in _cashflow_outputs(snapshot, items, user=user)]
-                    pool_ids = {row["pool_id"] for row in rows}
-                    pool_names = (
-                        dict(snapshot.execute(select(Pool.id, Pool.name).where(Pool.id.in_(pool_ids))).all())
-                        if pool_ids else {}
-                    )
-                    for row in rows:
+                    for row, item in zip(rows, items, strict=True):
+                        row["pool_name"] = item["pool_name"] or f"账户 {row['pool_id']}"
                         if row.get("is_reclassification"):
                             row["note"] = f"押金损失重分类 {row['amount']} 元，不重复扣款。{row.get('note') or ''}"
-                        row["pool_name"] = pool_names.get(row["pool_id"], f"账户 {row['pool_id']}")
                     csv_text, meta = build_list_csv(
                         snapshot, "CASHFLOW", rows, include_header=offset == 0,
                     )

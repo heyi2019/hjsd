@@ -438,6 +438,12 @@ def test_salary_deduction_posts_income_and_payment_flows_cannot_be_voided(seeded
             "entity_type": "cashflow", "entity_id": flow.flow_no,
         }).json()["items"]
         assert len(files) == (1 if flow.direction == "OUT" else 0)
+    with count_selects(seeded_db) as queries:
+        ledger = seeded_client.get("/api/cashflows", headers=headers).json()["items"]
+    payroll_rows = {row["flow_no"]: row for row in ledger if row["entry_source"] == "PAYROLL"}
+    assert set(payroll_rows) == {flow.flow_no for flow in flows}
+    assert all(row["payroll_user_id"] == 1 and row["payroll_month"] == "2026-11" for row in payroll_rows.values())
+    assert sum(n for (sql, _), n in queries.items() if "FROM payroll_payments" in sql) == 1
     # 和内部划转按同一顺序分配出、入流水号，避免两个事务各持一条编号序列。
     assert [flow.direction for flow in sorted(flows, key=lambda x: x.id)] == ["OUT", "IN"]
     assert sorted((flow.direction, Decimal(flow.amount)) for flow in flows) == [("IN", Decimal("100")), ("OUT", Decimal("1000"))]

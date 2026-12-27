@@ -3,16 +3,16 @@ from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import asc, desc, func, select, true
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.money import to_money_or_zero
-from app.domain.enums import CashflowSourceType, Direction
+from app.domain.enums import Direction
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 
 from ..rows import flow_row
-from ._shared import _apply_cashflow_filters, ledger_total_amount
+from ._shared import _apply_cashflow_filters, ledger_total_amount, reversal_exists
 
 
 def cashflow_page(
@@ -44,14 +44,9 @@ def cashflow_page(
         .order_by(order(matched.c.occurred_on), order(matched.c.id))
         .limit(limit).offset(offset).subquery("page")
     )
-    reversal = aliased(Cashflow)
-    is_reversed = select(reversal.id).where(
-        reversal.source_type == CashflowSourceType.REVERSAL.value,
-        reversal.source_id == Cashflow.flow_no,
-    ).exists()
     # 汇总始终有一行，即使当前页为空也能返回正确的笔数和金额。
     stmt = (
-        select(Cashflow, Order.order_no, is_reversed.label("is_reversed"),
+        select(Cashflow, Order.order_no, reversal_exists().label("is_reversed"),
                totals.c.flow_count, totals.c.count_in, totals.c.count_out, totals.c.income, totals.c.expense)
         .select_from(totals)
         .outerjoin(page, true())

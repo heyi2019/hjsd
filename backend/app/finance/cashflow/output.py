@@ -51,25 +51,28 @@ def _cashflow_outputs(db: Session, flows: list[dict[str, Any]], user: CurrentUse
     payroll = {}
     show_payroll = user is not None and user.has(PERM_PAYROLL_READ) and user.has(PERM_PAYROLL_READ_ALL)
     if payroll_ids and show_payroll:
-        payroll = {payment.cashflow_id: (statement, person) for payment, statement, person in db.execute(
-            select(PayrollPayment, PayrollStatement, User)
+        # 一次读取实发和扣款，发放记录只投影展示所需字段。
+        payment_rows = db.execute(
+            select(PayrollPayment.cashflow_id, PayrollPayment.deduction_cashflow_id,
+                   PayrollStatement.month, PayrollStatement.user_id, User.display_name, User.username)
             .join(PayrollStatement, PayrollStatement.id == PayrollPayment.statement_id)
             .join(User, User.id == PayrollStatement.user_id)
-            .where(PayrollPayment.cashflow_id.in_(payroll_ids)))}
-        payroll.update({payment.deduction_cashflow_id: (statement, person) for payment, statement, person in db.execute(
-            select(PayrollPayment, PayrollStatement, User)
-            .join(PayrollStatement, PayrollStatement.id == PayrollPayment.statement_id)
-            .join(User, User.id == PayrollStatement.user_id)
-            .where(PayrollPayment.deduction_cashflow_id.in_(payroll_ids)))})
+            .where(PayrollPayment.cashflow_id.in_(payroll_ids)
+                   | PayrollPayment.deduction_cashflow_id.in_(payroll_ids))
+        )
+        for payment in payment_rows:
+            payroll[payment.cashflow_id] = payment
+            if payment.deduction_cashflow_id is not None:
+                payroll[payment.deduction_cashflow_id] = payment
     results = []
     for flow in flows:
-        pay = payroll.get(flow["id"])
+        pay = payroll.get(flow["id"]) if flow.get("entry_source") == "PAYROLL" else None
         results.append(CashflowOut.model_validate({
             **flow,
             "note": None if flow.get("entry_source") == "PAYROLL" and user is not None and not show_payroll else flow.get("note"),
-            "payroll_month": pay[0].month.strftime("%Y-%m") if pay else None,
-            "payroll_user_id": pay[0].user_id if pay else None,
-            "payroll_user_name": (pay[1].display_name or pay[1].username) if pay else None,
+            "payroll_month": pay.month.strftime("%Y-%m") if pay else None,
+            "payroll_user_id": pay.user_id if pay else None,
+            "payroll_user_name": (pay.display_name or pay.username) if pay else None,
             "operator": labels.label(flow.get("operator_user_ids"), flow.get("operator")),
             "is_reversed": flow.get("is_reversed", flow["flow_no"] in reversed_numbers),
         }))

@@ -6,15 +6,13 @@
 from __future__ import annotations
 from collections.abc import Iterable
 from datetime import date
-from decimal import Decimal
-from typing import Any
+from typing import Any, TypedDict
 import re
 
-from sqlalchemy import Select, and_, case, func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy import Select, and_, case, func, or_, select
+from sqlalchemy.orm import Session, aliased
 from app.core.errors import Validation
 from app.core.like_pattern import like_contains
-from app.core.money import to_money
 from app.core.security import (
     PERM_ORDER_READ, PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, CurrentUser,
 )
@@ -26,6 +24,31 @@ from app.shared.user_identity import actor_names
 from app.shared.amount_search import amount_keyword
 from app.shared.orders.order_amounts import business_cashflow_filter
 from app.shared.orders.party_search import order_party_keyword_conditions
+
+
+class CashflowFilters(TypedDict, total=False):
+    """明细、合计和导出的公共筛选项，不包含排序和分页。"""
+    pool_id: int | None
+    order_id: int | None
+    direction: str | None
+    balance_flows: bool
+    exclude_transfers: bool
+    occurred_from: date | None
+    occurred_to: date | None
+    ledger_type: str | None
+    accounting_attribute: str | None
+    category: str | None
+    created_by: str | None
+    keyword: str | None
+    user: CurrentUser | None
+
+
+def reversal_exists():
+    reversal = aliased(Cashflow)
+    return select(reversal.id).where(
+        reversal.source_type == CashflowSourceType.REVERSAL.value,
+        reversal.source_id == Cashflow.flow_no,
+    ).exists()
 
 
 def ledger_total_amount():
@@ -123,11 +146,3 @@ def _apply_cashflow_filters(
             or_(*conditions)
         )
     return stmt
-
-
-def _direction_sums(session: Session, stmt: Select) -> dict[str, Decimal]:
-    """按资金方向汇总金额；明细合计与工作室面板共用同一兜底口径。"""
-    return {
-        direction_value: to_money(amount or 0)
-        for direction_value, amount in session.execute(stmt).all()
-    }

@@ -151,6 +151,14 @@ def test_data_center_separates_costs_and_combines_profit(seeded_client, seeded_d
     assert sum(Decimal(row["cost"]) for row in stocks) == Decimal(response.json()["in_transit_cost"])
     assert Decimal(old["in_transit_cost"]) == 0
 
+    # 最大可选截止日在按入库时间、建档时间过滤时仍包含当天。
+    for endpoint, params in (("data-center", {}), ("analysis", {"dimension": "stock"}), ("daily-pnl", {})):
+        url = f"/api/reports/{endpoint}"
+        expected = seeded_client.get(url, params=params, headers=headers)
+        bounded = seeded_client.get(url, params={**params, "to": date.max.isoformat()}, headers=headers)
+        assert bounded.status_code == expected.status_code == 200, bounded.text
+        assert bounded.json() == expected.json()
+
     installment_order = create_order(seeded_db, order_type="TH", trade_date=TODAY, actor="pytest")
     installment_order.status = "INSTALLMENT"
     create_order(seeded_db, order_type="TH", trade_date=date(2000, 1, 1), actor="pytest")

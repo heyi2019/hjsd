@@ -53,7 +53,7 @@ def in_stock_order_ids_query(
         stmt = stmt.where(
             Account.inventory_entry_at >= datetime.combine(date_from, time.min)
         )
-    if date_to is not None:
+    if date_to is not None and date_to < date.max:
         stmt = stmt.where(
             Account.inventory_entry_at < datetime.combine(date_to + timedelta(days=1), time.min)
         )

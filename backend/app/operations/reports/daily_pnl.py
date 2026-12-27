@@ -27,7 +27,7 @@ def _created_counts(session: Session, model: type[Customer] | type[CustomerLead]
     stmt = select(day, func.count(model.id)).group_by(day)
     if from_date is not None:
         stmt = stmt.where(model.created_at >= datetime.combine(from_date, time.min))
-    if to_date is not None:
+    if to_date is not None and to_date < date.max:
         stmt = stmt.where(model.created_at < datetime.combine(to_date + timedelta(days=1), time.min))
     if user is not None:
         visible = owner_scope_filter(model.owner_id, user, session)
@@ -53,7 +53,7 @@ def daily_pnl_report(session: Session, *, from_date: date | None, to_date: date 
     )
     if from_date is not None:
         entry_stmt = entry_stmt.where(Account.inventory_entry_at >= datetime.combine(from_date, time.min))
-    if to_date is not None:
+    if to_date is not None and to_date < date.max:
         entry_stmt = entry_stmt.where(Account.inventory_entry_at < datetime.combine(to_date + timedelta(days=1), time.min))
     if owners is not None:
         entry_stmt = entry_stmt.where(Order.owner_id.in_(owners))

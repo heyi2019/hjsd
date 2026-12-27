@@ -23,8 +23,7 @@ from app.settings.users.teams.writes import check_capacity
 from app.settings.users._validation import (
     _USER_MUTABLE_FIELDS,
     _check_phone_unique,
-    _check_pool_ids,
-    _check_team_ids,
+    _check_access_ids,
     _optional_phone,
     _required_bool,
     _validate_handover_target,
@@ -68,8 +67,7 @@ def create_user(
     claim_username(session, normalized_username)
     phone = _optional_phone(phone)
     _check_phone_unique(session, phone)
-    _check_pool_ids(session, pool_ids)
-    _check_team_ids(session, team_ids)
+    _check_access_ids(session, pool_ids=pool_ids, team_ids=team_ids)
     check_capacity(session, team_ids)
     user = User(
         username=normalized_username,
@@ -145,8 +143,9 @@ def update_user(
         changes = {**changes, "pool_ids": _validate_id_list(changes["pool_ids"], label="资金账户")}
     if "team_ids" in changes:
         changes = {**changes, "team_ids": _validate_id_list(changes["team_ids"], label="团队")}
-    _check_pool_ids(session, changes.get("pool_ids") if "pool_ids" in changes else None)  # type: ignore[arg-type]
-    _check_team_ids(session, changes.get("team_ids") if "team_ids" in changes else None)  # type: ignore[arg-type]
+    _check_access_ids(
+        session, pool_ids=changes.get("pool_ids"), team_ids=changes.get("team_ids"),  # type: ignore[arg-type]
+    )
     if "role" in changes and (
         not _valid_role(session, changes["role"])
     ):

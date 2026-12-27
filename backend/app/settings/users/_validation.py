@@ -157,25 +157,16 @@ def _team_snapshot(team: Team) -> dict[str, object]:
     }
 
 
-def _check_team_ids(session: Session, team_ids: list[int] | None) -> None:
-    if team_ids is None:
-        return
-    requested = set(team_ids)
-    actual = {
-        row[0]
-        for row in session.execute(select(Team.id).where(Team.id.in_(requested))).all()
-    }
-    if actual != requested:
-        raise Validation("团队不存在", details={"team_ids": sorted(requested - actual)})
-
-
-def _check_pool_ids(session: Session, pool_ids: list[int] | None) -> None:
-    if pool_ids is None:
-        return
-    requested = set(pool_ids)
-    actual = {
-        row[0]
-        for row in session.execute(select(Pool.id).where(Pool.id.in_(requested))).all()
-    }
-    if actual != requested:
-        raise Validation("资金账户不存在", details={"pool_ids": sorted(requested - actual)})
+def _check_access_ids(
+    session: Session, *, pool_ids: list[int] | None, team_ids: list[int] | None,
+) -> None:
+    for ids, column, field, message in (
+        (pool_ids, Pool.id, "pool_ids", "资金账户不存在"),
+        (team_ids, Team.id, "team_ids", "团队不存在"),
+    ):
+        if not ids:
+            continue
+        requested = set(ids)
+        missing = requested.difference(session.scalars(select(column).where(column.in_(requested))))
+        if missing:
+            raise Validation(message, details={field: sorted(missing)})

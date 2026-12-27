@@ -992,11 +992,7 @@ def finder_test_plan(source: str, commit: str, version: str, production: dict) -
         raise ValueError('找号补测需要同一线上基准及完整 P0 范围')
     paths = release_diff_paths(source, commit)
     receipts = production.get('increments', {}).get('commits', [])
-    extra = delta['verified_changes'](source, paths, receipts, release_diff_paths)
-    if extra[-1] != commit:
-        tail = release_diff_paths(extra[-1], commit)
-        if not tail or set(tail) - delta['TOOLING']:
-            raise ValueError('最后一笔已验收增量之后存在其他改动')
+    extra = delta['receipt_chain'](ROOT, source, commit, receipts)
     module = gate_cache_module()
     cache = module.GateCache(ROOT, source, version, original, gate_environment(module), ROOT / '<RUN>')
     proof = delta['full_proof'](module, cache, gate_commands(original))

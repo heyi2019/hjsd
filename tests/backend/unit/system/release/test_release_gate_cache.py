@@ -552,7 +552,7 @@ def test_finder_delta_rechecks_all_full_suite_evidence(tmp_path):
 
 
 def test_finder_delta_rejects_unverified_tail_and_preserves_build_and_drill(monkeypatch):
-    """最后一笔线上增量之后的新源码不得借用旧全量，补测仍须构建、恢复演练和镜像检查。"""
+    """缺失完整提交号或删减选测清单时阻断，补测仍须构建、恢复演练和镜像检查。"""
     spec = importlib.util.spec_from_file_location('finder_release', _repo.REPO_ROOT / 'scripts/ops/local_release.py')
     release = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(release)
@@ -561,9 +561,8 @@ def test_finder_delta_rejects_unverified_tail_and_preserves_build_and_drill(monk
     production = {'increments': {'commits': [source, verified]}}
     full = {'base': 'd' * 40, 'mode': 'full', 'severity': 'P0', 'paths': [logic]}
     monkeypatch.setattr(release, 'release_test_plan', lambda *_: full)
-    monkeypatch.setattr(release, 'release_diff_paths', lambda *_: [logic])
-    with pytest.raises(ValueError, match='其他改动'):
-        release.finder_test_plan(source, pending, '1.2.3', production)
+    with pytest.raises(ValueError, match='完整'):
+        release.finder_test_plan(source[:9], pending, '1.2.3', production)
     tests = ['tests/backend/integration/workbench/ai_finder/test_ai_finder_training.py']
     selected = dict(full, mode='selected', backend_paths=tests, frontend_paths=tests,
                     e2e_mode='none', finder_delta={'commit': source})
@@ -575,3 +574,62 @@ def test_finder_delta_rejects_unverified_tail_and_preserves_build_and_drill(monk
     gates = set(release.required_gates(selected))
     assert {'后端选测', '前端生产构建', '线上结构恢复演练', '迁移基线', '镜像架构和内容'} <= gates
     assert not gates.intersection({'后端全量', '前端全量', '浏览器 E2E'})
+
+
+def test_finder_delta_replay_checks_content_when_generated_counts_differ(tmp_path):
+    """独立重放不带入并行页面，统计重生成后仍逐一核对找号代码、测试和新增用例。"""
+    import runpy
+    import subprocess
+
+    release = _repo.REPO_ROOT / 'scripts/ops/release'
+    merge = runpy.run_path(str(release / 'merge_increments.py'))['reconcile']
+    delta = runpy.run_path(str(release / 'finder_delta.py'))
+
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=tmp_path, text=True).strip()
+
+    def write(name, content):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content + '\n')
+
+    def commit(message):
+        git('add', '--', 'backend', 'tests', 'docs')
+        git('commit', '-qm', message)
+        return git('rev-parse', 'HEAD')
+
+    git('init', '-q', '-b', 'dev')
+    git('config', 'user.name', 'Test')
+    git('config', 'user.email', 'test@example.invalid')
+    logic, test = delta['FINDER'] + 'requirements.py', delta['TESTS'] + 'test_ai_finder_training.py'
+    md, csv = 'docs/testing/测试用例库.md', 'docs/testing/测试用例库.csv'
+    write(logic, 'old')
+    write(test, 'old test')
+    write(md, '> 生成时间：旧')
+    write(csv, 'header')
+    base = commit('full')
+    git('switch', '-qc', 'other')
+    write('docs/other.md', 'parallel')
+    write(md, '> 生成时间：并行')
+    commit('other')
+    write(logic, 'new')
+    write(test, 'new test')
+    write(md, '> 生成时间：来源\n| IT-A01-2010 | 测试 |')
+    write(csv, 'header\nIT-A01-2010,' + test)
+    source = commit('finder')
+    git('switch', '-q', 'dev')
+    git('restore', '--source', source, '--', logic, test, csv)
+    write(md, '> 生成时间：重建\n| IT-A01-2010 | 测试 |')
+    candidate = commit('replay')
+    assert not (tmp_path / 'docs/other.md').exists()
+    state = {'commits': [source]}
+    assert merge(tmp_path, state)['included'] == [source]
+    assert delta['receipt_chain'](tmp_path, base, candidate, [base, source]) == [source]
+    write(md, '> 生成时间：重建\n| IT-A01-2010 | 改动 |')
+    commit('incorrect row')
+    with pytest.raises(ValueError, match='冲突'):
+        merge(tmp_path, state)
+    write(logic, 'unverified')
+    changed = commit('unverified')
+    with pytest.raises(ValueError):
+        delta['receipt_chain'](tmp_path, base, changed, [base, source])

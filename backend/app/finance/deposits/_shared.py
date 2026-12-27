@@ -41,11 +41,7 @@ def _outstanding(deposit: Deposit) -> Decimal:
     return outstanding_deposit_amount(deposit.paid_amount, deposit.returned_amount, deposit.lost_amount)
 
 
-def _status_after_return(deposit: Deposit) -> str:
-    return deposit_status_from_amounts(deposit.paid_amount, deposit.returned_amount, deposit.lost_amount)
-
-
-def _status_after_loss(deposit: Deposit) -> str:
+def _settlement_status(deposit: Deposit) -> str:
     return deposit_status_from_amounts(deposit.paid_amount, deposit.returned_amount, deposit.lost_amount)
 
 

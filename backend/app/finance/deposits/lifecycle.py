@@ -30,8 +30,7 @@ from ._shared import (
     _assert_returnable,
     _locked_deposit,
     _outstanding,
-    _status_after_loss,
-    _status_after_return,
+    _settlement_status,
 )
 
 
@@ -73,7 +72,7 @@ def return_deposit(
     )
     deposit.returned_amount = to_money(deposit.returned_amount) + money
     deposit.released_on = released_on
-    deposit.status = _status_after_return(deposit)
+    deposit.status = _settlement_status(deposit)
     deposit.updated_by = actor
     if checked_extra:
         deposit.form_extra = {**(deposit.form_extra or {}), **checked_extra}
@@ -182,7 +181,7 @@ def lose_deposit(
     )
     deposit.lost_amount = to_money(deposit.lost_amount) + money
     deposit.lost_on = lost_on
-    deposit.status = _status_after_loss(deposit)
+    deposit.status = _settlement_status(deposit)
     deposit.updated_by = actor
     flow = new_deposit_flow(
         session, deposit, direction=Direction.OUT.value, category=label,

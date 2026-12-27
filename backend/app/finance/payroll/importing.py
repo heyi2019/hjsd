@@ -16,7 +16,8 @@ from app.finance.import_history import PreviousImport, check_batch
 from app.shared.audit import record_audit
 from app.shared.business_period import payroll_calendar
 from .calculation import PAYROLL_START_DATE
-from .import_workbook import occurred_on, read_rows
+from app.finance.import_workbook import occurred_on
+from .import_workbook import read_rows
 from .periods import period_bounds
 from .writes import add_item
 

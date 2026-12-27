@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 
 from app.domain.trade_models.deposit_rebate import Deposit
-from app.finance.deposits._shared import _status_after_loss, _status_after_return
+from app.finance.deposits._shared import _settlement_status
 from app.shared.orders.order_amounts import is_deposit_loss_flow
 
 
@@ -46,10 +46,10 @@ def test_deposit_status_after_return_or_loss() -> None:
     for returned, lost, expected in (
         ("300", "0", "RETURNED"), ("200", "100", "LOST"), ("100", "0", "PARTIALLY_RETURNED"),
     ):
-        assert _status_after_return(_deposit("300", returned=returned, lost=lost)) == expected, (returned, lost)
-    assert _status_after_loss(_deposit("300", returned="100", lost="50", status="PARTIALLY_RETURNED")) == "PARTIALLY_LOST"
-    assert _status_after_return(_deposit("300", returned="100", lost="50", status="PARTIALLY_LOST")) == "PARTIALLY_LOST"
-    assert _status_after_loss(_deposit("300", returned="250", lost="50")) == "LOST"
+        assert _settlement_status(_deposit("300", returned=returned, lost=lost)) == expected, (returned, lost)
+    assert _settlement_status(_deposit("300", returned="100", lost="50", status="PARTIALLY_RETURNED")) == "PARTIALLY_LOST"
+    assert _settlement_status(_deposit("300", returned="100", lost="50", status="PARTIALLY_LOST")) == "PARTIALLY_LOST"
+    assert _settlement_status(_deposit("300", returned="250", lost="50")) == "LOST"
 
 
 

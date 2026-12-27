@@ -12,7 +12,8 @@ from app.core.security import CurrentUser, PERM_ORDER_CREATE, PERM_ORDER_IMPORT,
 from app.finance.import_history import ImportDraft
 from app.finance.studio_import.history import SCOPE
 from app.finance.studio_import.service import ImportPreview, prepare_import, references, write_import
-from app.finance.studio_import.workbook import MAX_FILE_BYTES, template
+from app.finance.import_workbook import MAX_FILE_BYTES
+from app.finance.studio_import.workbook import template
 from app.settings.auth.session import require_permissions
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
 

@@ -11,7 +11,8 @@ from app.core.errors import Validation
 from app.core.security import CurrentUser, PERM_ORDER_CREATE, PERM_ORDER_IMPORT, PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL, PERM_PAYROLL_MANAGE
 from app.finance.import_history import ImportDraft
 from app.finance.payroll.importing import SCOPE, ImportPreview, prepare_import, references, write_import
-from app.finance.payroll.import_workbook import MAX_FILE_BYTES, template
+from app.finance.import_workbook import MAX_FILE_BYTES
+from app.finance.payroll.import_workbook import template
 from app.settings.auth.session import require_permissions
 from app.shared.idempotency import complete_idempotency, reserve_idempotency
 

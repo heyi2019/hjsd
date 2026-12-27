@@ -5,7 +5,11 @@
     align-items: baseline;
     gap: var(--space-half) var(--space-2);
   }
-  & .h5-card-button__status .h5-record__fields { display: grid; grid-template-columns: minmax(0, 1fr); }
+  & .h5-card-button__status {
+    align-self: end;
+    margin-block-start: var(--space-1);
+    & .h5-record__fields { display: grid; grid-template-columns: minmax(0, 1fr); }
+  }
   & :is(.h5-card-button__heading, .h5-card-button__status) dt {
     position: absolute;
     width: 1px;

@@ -1,4 +1,4 @@
-"""资金流水登记、修改和冲销 API。"""
+"""资金流水登记、确认、修改和删除 API。"""
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header
@@ -27,7 +27,7 @@ router = APIRouter(tags=["资金流水"])
 post_cashflow = require_permissions(*CAPITAL_PERMISSIONS, PERM_STUDIO_CREATE, PERM_FINANCE_ORDER_EVENT_POST, require_all=False)
 edit_studio = require_permissions(PERM_STUDIO_UPDATE)
 delete_studio = require_permissions(PERM_STUDIO_DELETE)
-post_rebate = require_permissions(PERM_ORDER_EVENT_POST)
+post_order_cashflow = require_permissions(PERM_ORDER_EVENT_POST)
 
 
 def _assert_entry_access(payload: CashflowCreate, user: CurrentUser) -> None:
@@ -48,10 +48,40 @@ def _assert_replay_access(db: Session, replay: dict, user: CurrentUser) -> None:
         get_order(db, flow.order_id, user)
 
 
+def _cashflow_target(
+    db: Session, payload: CashflowCreate, user: CurrentUser, path_order_id: int | None,
+) -> tuple[int | None, str]:
+    """登记和确认使用相同的权限检查和幂等范围，不能仅凭请求体中的订单号判断入口。"""
+    if path_order_id is None:
+        _assert_entry_access(payload, user)
+    elif payload.order_id is not None and payload.order_id != path_order_id:
+        raise Validation(
+            "资金明细关联订单与路径订单不一致",
+            details={"field": "order_id", "order_id": path_order_id},
+        )
+    if not user.can_see_pool(payload.pool_id):
+        raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
+    order_id = payload.order_id if path_order_id is None else path_order_id
+    if order_id is not None:
+        get_order(db, order_id, user)
+    return order_id, "cashflows" if path_order_id is None else f"orders/{path_order_id}/cashflows"
+
+
+def _confirmed_cashflow(
+    db: Session, payload: CashflowCreate, user: CurrentUser, idempotency_key: str, *, path_order_id: int | None = None,
+) -> CashflowOut | None:
+    _, scope = _cashflow_target(db, payload, user, path_order_id)
+    saved = confirmed_response(db, user_id=user.id, scope=scope, key=idempotency_key, payload=payload)
+    if saved is None:
+        return None
+    _assert_replay_access(db, saved, user)
+    return CashflowOut.model_validate(saved)
+
+
 def _create_cashflow_result(
-    db: Session, payload: CashflowCreate, user: CurrentUser, *,
-    order_id: int | None, idempotency_key: str, scope: str, entry_source: str | None = None,
+    db: Session, payload: CashflowCreate, user: CurrentUser, idempotency_key: str, *, path_order_id: int | None = None,
 ) -> CashflowOut:
+    order_id, scope = _cashflow_target(db, payload, user, path_order_id)
     record, replay = reserve_idempotency(db, user_id=user.id, scope=scope, key=idempotency_key, payload=payload)
     if replay is not None:
         _assert_replay_access(db, replay, user)
@@ -84,7 +114,7 @@ def _create_cashflow_result(
         note=payload.note,
         form_extra=payload.form_extra,
         form_extra_scope="REFUND" if order_id is not None else None,
-        entry_source=entry_source,
+        entry_source="ORDER_CASHFLOW" if path_order_id is not None else None,
         actor=_actor(user),
         user=user,
         proof_images=payload.proof_images,
@@ -94,7 +124,6 @@ def _create_cashflow_result(
     return result
 
 
-
 @router.post("/cashflows/confirmation", response_model=CashflowOut | None)
 def confirm_create_cashflow(
     payload: CashflowCreate,
@@ -102,18 +131,7 @@ def confirm_create_cashflow(
     db: Session = Depends(get_db),
     user: CurrentUser = post_cashflow,
 ) -> CashflowOut | None:
-    _assert_entry_access(payload, user)
-    if not user.can_see_pool(payload.pool_id):
-        raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
-    if payload.order_id is not None:
-        get_order(db, payload.order_id, user)
-    saved = confirmed_response(
-        db, user_id=user.id, scope="cashflows", key=idempotency_key, payload=payload,
-    )
-    if saved is None:
-        return None
-    _assert_replay_access(db, saved, user)
-    return CashflowOut.model_validate(saved)
+    return _confirmed_cashflow(db, payload, user, idempotency_key)
 
 
 @router.post("/cashflows", response_model=CashflowOut, status_code=201)
@@ -123,14 +141,7 @@ def create_cashflow(
     db: Session = Depends(get_db),
     user: CurrentUser = post_cashflow,
 ) -> CashflowOut:
-    _assert_entry_access(payload, user)
-    if not user.can_see_pool(payload.pool_id):
-        raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
-    if payload.order_id is not None:
-        get_order(db, payload.order_id, user)
-    return _create_cashflow_result(db, payload, user, order_id=payload.order_id,
-                                   idempotency_key=idempotency_key, scope="cashflows")
-
+    return _create_cashflow_result(db, payload, user, idempotency_key)
 
 
 @router.post("/orders/{order_id}/cashflows/confirmation", response_model=CashflowOut | None)
@@ -139,23 +150,9 @@ def confirm_create_order_cashflow(
     payload: CashflowCreate,
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
     db: Session = Depends(get_db),
-    user: CurrentUser = post_rebate,
+    user: CurrentUser = post_order_cashflow,
 ) -> CashflowOut | None:
-    if payload.order_id is not None and payload.order_id != order_id:
-        raise Validation(
-            "资金明细关联订单与路径订单不一致",
-            details={"field": "order_id", "order_id": order_id},
-        )
-    if not user.can_see_pool(payload.pool_id):
-        raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
-    get_order(db, order_id, user)
-    saved = confirmed_response(
-        db, user_id=user.id, scope=f"orders/{order_id}/cashflows", key=idempotency_key, payload=payload,
-    )
-    if saved is None:
-        return None
-    _assert_replay_access(db, saved, user)
-    return CashflowOut.model_validate(saved)
+    return _confirmed_cashflow(db, payload, user, idempotency_key, path_order_id=order_id)
 
 
 @router.post("/orders/{order_id}/cashflows", response_model=CashflowOut, status_code=201)
@@ -164,20 +161,10 @@ def create_order_cashflow(
     payload: CashflowCreate,
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
     db: Session = Depends(get_db),
-    user: CurrentUser = post_rebate,
+    user: CurrentUser = post_order_cashflow,
 ) -> CashflowOut:
     """登记订单关联的收入/支出资金明细，不新增业务事件。"""
-    if payload.order_id is not None and payload.order_id != order_id:
-        raise Validation(
-            "资金明细关联订单与路径订单不一致",
-            details={"field": "order_id", "order_id": order_id},
-        )
-    if not user.can_see_pool(payload.pool_id):
-        raise NotFound("资金账户不存在", details={"pool_id": payload.pool_id})
-    get_order(db, order_id, user)
-    return _create_cashflow_result(db, payload, user, order_id=order_id,
-                                   idempotency_key=idempotency_key, scope=f"orders/{order_id}/cashflows",
-                                   entry_source="ORDER_CASHFLOW")
+    return _create_cashflow_result(db, payload, user, idempotency_key, path_order_id=order_id)
 
 
 @router.put("/cashflows/{cashflow_id}", response_model=CashflowOut)

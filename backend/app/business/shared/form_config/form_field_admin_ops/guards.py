@@ -2,12 +2,24 @@
 from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.core.errors import Validation
+from app.core.errors import NotFound, Validation
+from app.shared.forms.form_field_rules import reject_retired_form_config_access
 from app.domain.trade_models.form_config import OrderFormField
 
 # 系统统一术语字段：显示名由业务口径固定（如 payment_pool_id 全站统一「资金账户」），
 # 配置中心只读展示；此集合是最终裁决，防止绕过界面直接调接口改名。
 FIXED_LABEL_FIELD_KEYS = frozenset({"payment_pool_id"})
+
+
+def _get_field(session: Session, definition_id: int, *, for_update: bool) -> OrderFormField:
+    definition = session.get(OrderFormField, definition_id, with_for_update=for_update)
+    if definition is None:
+        raise NotFound(
+            f"表单字段 {definition_id} 不存在", details={"order_form_field_id": definition_id}
+        )
+    reject_retired_form_config_access(definition.order_type_code, definition.field_key)
+    return definition
+
 
 def _dependent_field_labels(session: Session, definition: OrderFormField) -> list[str]:
     """返回把该字段作为条件依赖的其它字段标签（同作用域；条件只允许同作用域引用）。

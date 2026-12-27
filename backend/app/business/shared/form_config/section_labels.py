@@ -20,6 +20,18 @@ from app.shared.forms.form_field_rules import (
 from app.domain.form_scopes import SCOPE_CODES
 from .device_layouts import LAYOUT_KEYS, rename_layout_section
 
+
+def _section_scope(order_type_code: str) -> str:
+    code = (order_type_code or "").strip().upper()
+    reject_retired_form_config_access(code)
+    if not ORDER_TYPE_CODE_PATTERN.match(code):
+        raise Validation(
+            "表单作用域 code 必须为 2-16 位大写字母或数字",
+            details={"field": "order_type_code", "value": order_type_code},
+        )
+    return code
+
+
 def _sections(code: str):
     return select(OrderFormSectionLabel).where(
         OrderFormSectionLabel.order_type_code == code,
@@ -33,13 +45,7 @@ def get_section_labels(session: Session, *, order_type_code: str) -> dict[str, s
     仅返回被显式覆盖的板块；前端在无配置值时用硬编码 fallback 兜底，
     与字段标签 ``fieldLabel`` 的配置驱动机制保持一致。
     """
-    code = (order_type_code or "").strip().upper()
-    reject_retired_form_config_access(code)
-    if not ORDER_TYPE_CODE_PATTERN.match(code):
-        raise Validation(
-            "表单作用域 code 必须为 2-16 位大写字母或数字",
-            details={"field": "order_type_code", "value": order_type_code},
-        )
+    code = _section_scope(order_type_code)
     rows = session.scalars(_sections(code))
     return {row.section_key: row.label for row in rows}
 
@@ -65,13 +71,7 @@ def save_section_labels(
     返回保存后该业务类型的完整板块标题映射（仅含已覆盖项，其余由前端 fallback 兜底）。
     传入的 ``labels`` 即该作用域的目标映射，空标题会让对应板块恢复默认显示名。
     """
-    code = (order_type_code or "").strip().upper()
-    reject_retired_form_config_access(code)
-    if not ORDER_TYPE_CODE_PATTERN.match(code):
-        raise Validation(
-            "表单作用域 code 必须为 2-16 位大写字母或数字",
-            details={"field": "order_type_code", "value": order_type_code},
-        )
+    code = _section_scope(order_type_code)
     if code not in SCOPE_CODES:
         # 板块标题属于表单配置，作用域必须先在注册表登记；否则会写入前端
         # 永远读不到（scopes 接口不下发）、也无法被任何表单消费的僵尸配置。

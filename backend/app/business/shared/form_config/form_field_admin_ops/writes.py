@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.shared.audit import record_audit
 from app.shared.options.option_codes import allocate_option_code
-from app.core.errors import Conflict, ErrorCode, NotFound, Validation
+from app.core.errors import Conflict, ErrorCode, Validation
 from app.domain.enums import AuditAction
 from app.domain.form_scopes import FORM_SCOPES, GROUP_SYSTEM, REQUIRED_CORE_FIELDS
 from app.domain.trade_models.form_config import OrderFormField
@@ -14,7 +14,7 @@ from app.shared.forms.form_field_rules import (
     FIELD_TYPES, FIELD_KEY_PATTERN, ORDER_TYPE_CODE_PATTERN, _UNSET,
     _validate_section, _normalize_required_when, _normalize_field_options, reject_retired_form_config_access,
 )
-from .guards import FIXED_LABEL_FIELD_KEYS, _reject_if_dependent, _check_source
+from .guards import _get_field, FIXED_LABEL_FIELD_KEYS, _reject_if_dependent, _check_source
 from .audit import field_audit_snapshot
 
 
@@ -191,12 +191,7 @@ def update_order_form_field(
     flow_direction: str | None | object = _UNSET,
 ) -> OrderFormField:
     """编辑字段：label/类型/选项/必填态/排序/备注可改；field_key 与 code 固定。"""
-    definition = session.get(OrderFormField, definition_id, with_for_update=True)
-    if definition is None:
-        raise NotFound(
-            f"表单字段 {definition_id} 不存在", details={"order_form_field_id": definition_id}
-        )
-    reject_retired_form_config_access(definition.order_type_code, definition.field_key)
+    definition = _get_field(session, definition_id, for_update=True)
     if expected_options is not _UNSET and list(expected_options or []) != list(definition.options or []):
         raise Conflict("字段选项已更改，请重新加载后再试", code=ErrorCode.VERSION_CONFLICT)
     if definition.field_key in REQUIRED_CORE_FIELDS.get(definition.order_type_code, ()):

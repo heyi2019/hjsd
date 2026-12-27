@@ -1,13 +1,12 @@
 """表单字段的启停与删除及其依赖保护。"""
 from sqlalchemy.orm import Session
 
-from app.core.errors import NotFound, Validation
+from app.core.errors import Validation
 from app.domain.enums import AuditAction
 from app.domain.form_scopes import FORM_SCOPES, GROUP_SYSTEM, REQUIRED_CORE_FIELDS
 from app.domain.trade_models.form_config import OrderFormField
 from app.shared.audit import record_audit
-from app.shared.forms.form_field_rules import reject_retired_form_config_access
-from .guards import _reject_if_dependent, _assert_dependency_active
+from .guards import _get_field, _reject_if_dependent, _assert_dependency_active
 from .audit import field_audit_snapshot
 
 
@@ -20,12 +19,7 @@ def set_order_form_field_active(
     """
     if not isinstance(active, bool):
         raise Validation("active 必须为布尔值", details={"field": "active"})
-    definition = session.get(OrderFormField, definition_id)
-    if definition is None:
-        raise NotFound(
-            f"表单字段 {definition_id} 不存在", details={"order_form_field_id": definition_id}
-        )
-    reject_retired_form_config_access(definition.order_type_code, definition.field_key)
+    definition = _get_field(session, definition_id, for_update=False)
     if not active and definition.field_key in REQUIRED_CORE_FIELDS.get(definition.order_type_code, ()):
         raise Validation(f"业务必填字段「{definition.label}」不可停用", details={"field_key": definition.field_key})
     # 核心字段(locked)走前端硬编码 Section 渲染，不读 is_active；
@@ -63,12 +57,7 @@ def set_order_form_field_active(
 
 def delete_order_form_field(session: Session, definition_id: int, *, actor: str) -> None:
     """删除字段：locked 核心字段禁止删除；自定义字段可删（历史值留存在 Order.form_extra）。"""
-    definition = session.get(OrderFormField, definition_id, with_for_update=True)
-    if definition is None:
-        raise NotFound(
-            f"表单字段 {definition_id} 不存在", details={"order_form_field_id": definition_id}
-        )
-    reject_retired_form_config_access(definition.order_type_code, definition.field_key)
+    definition = _get_field(session, definition_id, for_update=True)
     if any(scope.code == definition.order_type_code and scope.group == GROUP_SYSTEM for scope in FORM_SCOPES):
         raise Validation("系统表单内置字段不可删除")
     if definition.locked or definition.field_key in REQUIRED_CORE_FIELDS.get(definition.order_type_code, ()):

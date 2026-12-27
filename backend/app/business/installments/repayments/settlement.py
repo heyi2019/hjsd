@@ -88,7 +88,7 @@ def settle_early(
                         money=to_money(period_balance(row)),
                         paid_on=paid_on, actor=actor, pool_id=pool_id, note=note,
                         operator_user_ids=operator_user_ids, proof_images=proof_images, user=user,
-                        period_no=row.period_no, overdue=overdue,
+                        overdue=overdue,
                     )
                     operations.append(operation)
                     # 同一次结清的凭证只挂到首笔实际收款。

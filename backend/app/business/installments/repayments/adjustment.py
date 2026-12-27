@@ -11,6 +11,7 @@ from app.domain.enums import AuditAction
 from app.shared.audit import record_audit
 from app.shared.forms.form_field_rules import load_form_definitions
 from app.shared.operation_operators import upsert_operation_operators
+from app.shared.orders.installment_amounts import display_period
 from app.core.errors import Validation
 from app.core.security import CurrentUser
 from app.core.time import now_second
@@ -31,7 +32,10 @@ def prepare_adjustment(
     )
     assert rows is not None
     scope = "INSTWAIVE" if action == "减免" else "INSTEXTEND"
-    context = {**fields, "reason": reason, "period_no": period_no, "operator_user_ids": operator_user_ids}
+    context = {
+        **fields, "reason": reason, "period_no": display_period(period_no, item.down_payment),
+        "operator_user_ids": operator_user_ids,
+    }
     definitions = load_form_definitions(session, scope)
     text = configured_reason(session, scope, reason, {**(form_extra or {}), **context},
                              f"{action}必须填写原因", form_definitions=definitions)

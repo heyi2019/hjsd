@@ -2,8 +2,12 @@ import type { Installment, Schedule } from "../../../shared/api/types/installmen
 import { compareMoney, sumMoney } from "../../../shared/lib/money";
 import { downPaymentPeriods } from "../../shared/sale/installmentSchedule";
 
+export function displayPeriod(period: number, down: string | undefined) {
+  return period + downPaymentPeriods(down);
+}
+
 export function periodLabel(period: number, down: string | undefined) {
-  return period === 0 ? "第 1 期（首付）" : `第 ${period + downPaymentPeriods(down)} 期`;
+  return period === 0 ? "第 1 期（首付）" : `第 ${displayPeriod(period, down)} 期`;
 }
 
 export function scheduleRemaining(schedule: Schedule) {

@@ -92,7 +92,7 @@ def pay(
             session, installment, order, schedule, overdue=overdue_periods(schedules), money=money, paid_on=paid_on, actor=actor,
             pool_id=require_pool_id(pool_id), note=note, operator_user_ids=operator_user_ids,
             proof_images=proof_images, user=user, sale_proofs=sale_proofs,
-            validate_form_fields=validate_form_fields, period_no=period_no, form_extra=form_extra,
+            validate_form_fields=validate_form_fields, form_extra=form_extra,
         )
         session.add(operation)
         session.flush()
@@ -146,7 +146,7 @@ def post_schedule_payment(
     overdue: set[int], money: Decimal, paid_on: date, actor: str, pool_id: int, note: str | None,
     operator_user_ids: list[int] | None, proof_images: list[str] | None, user: CurrentUser | None,
     sale_proofs: list[str] | None = None, validate_form_fields: bool = False,
-    period_no: int | None = None, form_extra: Mapping[str, Any] | None = None,
+    form_extra: Mapping[str, Any] | None = None,
 ) -> BusinessOperationOperator:
     """逐期入账并审计。返回新流水的操作人快照，由调用方在本事务统一写入。"""
     outstanding = to_money(period_balance(schedule))
@@ -177,7 +177,9 @@ def post_schedule_payment(
         note=note,
         form_extra_scope="INSTPAY" if validate_form_fields else None,
         form_extra=form_extra if validate_form_fields else None,
-        form_extra_context={"period_no": period_no, "paid_on": paid_on},
+        form_extra_context={
+            "period_no": display_period(schedule.period_no, installment.down_payment), "paid_on": paid_on,
+        },
         proof_images=proof_images, proof_scope="INSTPAY" if validate_form_fields else "INSTSETTLE",
         user=user,
     )

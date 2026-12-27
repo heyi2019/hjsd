@@ -215,10 +215,15 @@ describe("InstallmentsPanel：动作与减免", () => {
       }));
       vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "INSTPAY" ? [
         { id: 901, order_type_code: scope, field_key: "receipt", label: "收款凭据", field_type: "TEXT",
-          required: true, is_active: true, sort_order: 1, locked: false, is_custom: true, section: "FINANCE" },
+          required_when: { field: "period_no", op: "eq", values: ["2"] },
+          required: false, is_active: true, sort_order: 1, locked: false, is_custom: true, section: "FINANCE" },
         { id: 902, order_type_code: scope, field_key: "optional_number", label: "可选数字", field_type: "NUMBER",
           required: false, is_active: true, sort_order: 2, locked: false, is_custom: true, section: "BUSINESS" },
       ] : []);
+      installmentListFixture.mockResolvedValue(withBackendActions([{
+        ...installments[0], schedules: [{ id: 11, installment_id: 1, period_no: 1, due_on: "2026-12-10",
+          due_amount: "50.00", received_amount: "0.00", status: "PENDING" }],
+      }]));
       resolveMockOnce(vi.mocked(installmentsApi.pay), { id: 1 });
       renderLight(<MemoryRouter><InstallmentsPanel /></MemoryRouter>, { user: "admin" });
       await ui.click(await screen.findByRole("button", { name: "HS0001-INS01" }));
@@ -227,7 +232,9 @@ describe("InstallmentsPanel：动作与减免", () => {
       await ui.click(await screen.findByRole("menuitem", { name: "登记收款" }));
       const modal = document.querySelector(".ant-modal-content") as HTMLElement;
       await ui.type(within(modal).getByLabelText("本次实收"), "50");
-      await ui.type(await within(modal).findByLabelText("收款凭据"), "凭据A");
+      const receipt = await within(modal).findByLabelText("收款凭据");
+      expect(receipt).toBeRequired();
+      await ui.type(receipt, "凭据A");
       const optionalNumber = within(modal).getByLabelText("可选数字");
       await ui.type(optionalNumber, "17");
       await ui.clear(optionalNumber);
@@ -237,7 +244,7 @@ describe("InstallmentsPanel：动作与减免", () => {
       expect(optionalNumber.closest(".custom-field-section")).toContainElement(confirmPayment);
       await ui.click(confirmPayment);
       await waitFor(() => expect(vi.mocked(installmentsApi.pay)).toHaveBeenCalledWith(1,
-        expect.objectContaining({ form_extra: { receipt: "凭据A" } }), expect.any(String),
+        expect.objectContaining({ period_no: undefined, form_extra: { receipt: "凭据A" } }), expect.any(String),
       ));
     });
 
@@ -302,6 +309,11 @@ describe("InstallmentsPanel：动作与减免", () => {
     });
 
     it("按到期日自动选期，切换期次按本期与合约余额的较小值复核金额", async () => {
+      vi.mocked(orderFormFieldsApi.list).mockImplementation(async (scope) => scope === "INSTPAY" ? [
+        { id: 901, order_type_code: scope, field_key: "receipt", label: "收款凭据", field_type: "TEXT",
+          required_when: { field: "period_no", op: "eq", values: ["3"] },
+          required: false, is_active: true, sort_order: 1, locked: false, is_custom: true, section: "FINANCE" },
+      ] : []);
       const schedules = [0, 1, 2].map(period_no => ({
         id: period_no + 1, installment_id: 1, period_no, due_on: period_no === 2 ? "2026-12-01" : "2026-12-02",
         due_amount: "100.00", received_amount: "0.00", waived_amount: ["100.00", "0.00", "80.01"][period_no], status: "PENDING",
@@ -311,6 +323,7 @@ describe("InstallmentsPanel：动作与减免", () => {
       await ui.click(await screen.findByRole("button", { name: "登记收款" }));
       const modal = within(await screen.findByRole("dialog", { name: /分期收款/ }));
       expect(await modal.findByText("本次收第 3 期，最多可收 ¥19.99")).toBeVisible();
+      expect(modal.getByLabelText("收款凭据")).toBeRequired();
       const amount = modal.getByLabelText("本次实收");
       await ui.type(amount, "20");
       expect(await modal.findByText("本次实收不能超过 ¥19.99")).toBeVisible();
@@ -318,6 +331,7 @@ describe("InstallmentsPanel：动作与减免", () => {
       expect(screen.queryByText(/^第 1 期（首付） · /)).toBeNull();
       await ui.click(await screen.findByText("第 2 期 · 2026-12-02 · 剩余 ¥100.00"));
       expect(await modal.findByText("本次收第 2 期，最多可收 ¥70.25")).toBeVisible();
+      expect(modal.getByLabelText("收款凭据")).not.toBeRequired();
       await waitFor(() => expect(modal.queryByText("本次实收不能超过 ¥19.99")).toBeNull());
       await ui.clear(amount);
       await ui.type(amount, "70.26");

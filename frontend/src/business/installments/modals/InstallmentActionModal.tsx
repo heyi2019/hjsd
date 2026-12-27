@@ -1,3 +1,4 @@
+import { ConditionValuesContext } from "@/shared/forms/configurable-field/rules";
 import { RegistrationSummary } from "@/shared/ui/modals/desktop/RegistrationSummary";
 import { EvidenceImagesField } from "../../shared/forms/EvidenceImagesField";
 import "@/shared/ui/modals/RegistrationDesign.css";
@@ -50,6 +51,7 @@ export interface InstallmentActionModalProps {
   open: boolean;
   controller: ContractModalController;
   scope: keyof typeof contractActions;
+  periodNumber?: number;
   form: FormInstance;
   onFinish: (values: Record<string, unknown>) => void;
   permission: Permission;
@@ -70,6 +72,7 @@ export function InstallmentActionModal({
   open,
   controller,
   scope,
+  periodNumber,
   form,
   onFinish,
   permission,
@@ -166,7 +169,9 @@ export function InstallmentActionModal({
             { label: "剩余应收", icon: "balance", value: <MoneyText yuan value={contract.remaining_receivable} />, emphasis: true },
           ]} />}
           <FieldConfigBoundary scope={scope} state={fieldConfig} labels={labels}>
-            {registrationForm}
+            <ConditionValuesContext.Provider value={periodNumber == null ? undefined : { period_no: periodNumber }}>
+              {registrationForm}
+            </ConditionValuesContext.Provider>
           </FieldConfigBoundary>
         </>
       )}

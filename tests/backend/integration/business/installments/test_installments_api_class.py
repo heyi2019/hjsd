@@ -68,6 +68,10 @@ def _sold_for_delivery(db, client, headers):
 class TestInstallmentsApi:
     @pytest.mark.parametrize(("action", "scope", "dependency"), [
         ("payments", "INSTPAY", "amount"),
+        ("payments", "INSTPAY", "period_no"),
+        ("auto-payment", "INSTPAY", "period_no"),
+        ("waive", "INSTWAIVE", "period_no"),
+        ("extend", "INSTEXTEND", "period_no"),
         ("settle-early", "INSTSETTLE", "paid_on"),
         ("cancel", "INSTCANCEL", "reason"),
         ("order-cancel", "INVCANCEL", "reason"),
@@ -99,8 +103,10 @@ class TestInstallmentsApi:
             assert settled.status_code == 200, settled.text
         seeded_db.flush()
 
-        if action == "payments":
+        if action in {"payments", "auto-payment"}:
             url, payload = f"{base}/payments", {"pool_id": pool.id, "amount": "25", "paid_on": TODAY.isoformat(), "period_no": 1}
+            if action == "auto-payment":
+                payload.pop("period_no")
         elif action == "settle-early":
             url, payload = f"{base}/settle-early", {"pool_id": pool.id, "paid_on": TODAY.isoformat()}
         elif action in {"cancel", "order-cancel"}:
@@ -126,7 +132,8 @@ class TestInstallmentsApi:
             seeded_db.flush()
         create_order_form_field(
             seeded_db, order_type_code=scope, field_key="receipt", label="条件凭据", actor="pytest",
-            required_when={"field": dependency, "op": "filled"},
+            required_when=({"field": dependency, "op": "eq", "values": ["2"]}
+                           if dependency == "period_no" else {"field": dependency, "op": "filled"}),
         )
         seeded_db.commit()
         missing = seeded_client.post(url, headers={**headers, "Idempotency-Key": uuid4().hex}, json=payload)

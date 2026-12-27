@@ -3,7 +3,7 @@ import type { Installment } from "@/shared/api/types/installments";
 import { PaymentPoolField } from "../../shared/PaymentPoolField";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { today } from "../../../shared/lib/format";
-import { periodLabel, scheduleRemaining, unpaidPeriods } from "../logic/schedule";
+import { displayPeriod, periodLabel, scheduleRemaining, unpaidPeriods } from "../logic/schedule";
 import { compareMoney, hundredths, formatHundredths } from "../../../shared/lib/money";
 import { Form, Input, Typography } from "antd";
 import { CfgItem } from "../../../shared/forms/configurable-field/items";
@@ -57,6 +57,7 @@ export function PayModal({ controller }: { controller: ContractModalController }
       controller={controller}
       contract={payTarget}
       scope="INSTPAY"
+      periodNumber={current && displayPeriod(current.value, payTarget?.down_payment)}
       form={form}
       onFinish={submitPay}
       permission="installment.pay"
@@ -147,6 +148,7 @@ export function WaiveModal({ controller }: { controller: ContractModalController
       controller={controller}
       contract={controller.rows.find(row => row.id === waiveTarget?.installment_id)}
       scope="INSTWAIVE"
+      periodNumber={waiveTarget ? displayPeriod(waiveTarget.period_no, waiveTarget.contract_down_payment) : undefined}
       form={form}
       onFinish={submitWaive}
       permission="installment.waive"
@@ -194,6 +196,7 @@ export function ExtendModal({ controller }: { controller: ContractModalControlle
       controller={controller}
       contract={controller.rows.find(row => row.id === extendTarget?.installment_id)}
       scope="INSTEXTEND"
+      periodNumber={extendTarget ? displayPeriod(extendTarget.period_no, extendTarget.contract_down_payment) : undefined}
       form={form}
       onFinish={submitExtend}
       permission="installment.extend"

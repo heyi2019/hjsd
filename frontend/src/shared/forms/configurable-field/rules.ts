@@ -1,7 +1,7 @@
 /** 配置驱动的标签 / 必填 / 条件校验规则；拆分自 ConfigurableField.tsx。 */
 import { Form } from "antd";
 import type { FormInstance } from "antd";
-import { createElement, useCallback, useLayoutEffect, useReducer, useRef } from "react";
+import { createContext, createElement, useCallback, useContext, useLayoutEffect, useReducer, useRef } from "react";
 import type { Rule } from "antd/es/form";
 import type { RequiredWhen } from "../../api/types/forms";
 import { fieldConfigFor } from "./context";
@@ -102,11 +102,15 @@ export type NestedFormRecord = { field: string; extras: string };
 
 type ConditionSource = { field?: string; second?: string; recordKey?: string; extraKey: string };
 
+/** 表单业务条件可使用已解析的值，保留控件原值用于提交。 */
+export const ConditionValuesContext = createContext<Record<string, unknown> | undefined>(undefined);
+
 /** 直接读依赖字段，包含尚未挂载但保留在表单中的值。 */
-function readConditionFields(form: FormInstance, { field, second, recordKey, extraKey }: ConditionSource) {
+function readConditionFields(form: FormInstance, { field, second, recordKey, extraKey }: ConditionSource, overrides?: Record<string, unknown>) {
   if (!field) return undefined;
   const prefix = recordKey ? [recordKey] : [];
   const read = (key: string) => {
+    if (!recordKey && overrides && Object.prototype.hasOwnProperty.call(overrides, key)) return overrides[key];
     const direct = form.getFieldValue([...prefix, key]);
     return direct === undefined ? form.getFieldValue([...prefix, extraKey, key]) : direct;
   };
@@ -139,11 +143,12 @@ function ConditionWatcher({ condition, nested, active, refresh }: {
 
 export function useFieldCondition(condition?: RequiredWhen | null, nested?: NestedFormRecord) {
   const form = Form.useFormInstance();
+  const overrides = useContext(ConditionValuesContext);
   const [, refresh] = useReducer((version: number) => version + 1, 0);
   if (!condition?.field || !form) return {};
   const values = readConditionFields(form, {
     field: condition.field, second: condition.second?.field, recordKey: nested?.field, extraKey: nested?.extras ?? "form_extra",
-  });
+  }, overrides);
   const active = isConditionActive(condition, values);
   return { values, active, watcher: createElement(ConditionWatcher, { condition, nested, active, refresh }) };
 }
@@ -151,6 +156,7 @@ export function useFieldCondition(condition?: RequiredWhen | null, nested?: Nest
 /** 同一条记录的组合条件共用一次订阅。切换依赖时同步使用最新字段名和嵌套路径。 */
 function useConditionDependencies(field?: string, second?: string, nested?: NestedFormRecord) {
   const form = Form.useFormInstance();
+  const overrides = useContext(ConditionValuesContext);
   const source = { field, second, recordKey: nested?.field, extraKey: nested?.extras ?? "form_extra" };
   const sourceRef = useRef(source);
   sourceRef.current = source;
@@ -158,7 +164,7 @@ function useConditionDependencies(field?: string, second?: string, nested?: Nest
     return readCondition(values, sourceRef.current);
   }, []);
   Form.useWatch(selectValue, form);
-  return field && form ? readConditionFields(form, source) : undefined;
+  return field && form ? readConditionFields(form, source, overrides) : undefined;
 }
 
 export function useConditionFieldValue(field: string | undefined, nested?: NestedFormRecord): unknown {

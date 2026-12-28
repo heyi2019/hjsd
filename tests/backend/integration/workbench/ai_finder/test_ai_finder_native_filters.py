@@ -627,3 +627,16 @@ def test_king_joint_pair_needs_both_unless_optional(words, text):
     assert service.requirements.joint_requirements(filters, text + "，不要二次")
     for prefix in ("不要求", "最好", "任选一个就行，"):
         assert not service.requirements.joint_requirements(filters, prefix + text)
+
+
+def test_king_used_identity_opportunity_has_only_one_scored_condition():
+    """同义的二次实名状态只评分一次，不移除单独的人脸限制或丢掉必须标记。"""
+    for phrase in ("二次实名不可用", "二次实名机会已用完", "不可再二次实名", "实名不可修改"):
+        result = FinderFilters(game="王者荣耀", keywords=["必须:" + phrase, "不可二次实名", "李白"],
+                               exclude_keywords=["二次人脸"])
+        service.requirements.preserve_intent(result, "要李白，二次实名已经不可用，不要二次人脸", [])
+        assert result.keywords == ["李白", "必须:实名不可改"]
+        assert result.exclude_keywords == ["二次人脸"]
+    result = FinderFilters(game="王者荣耀", keywords=["二次实名不可用"])
+    service.requirements.preserve_intent(result, "专门看二次实名已经不可用的", [])
+    assert result.keywords == ["实名不可改"]

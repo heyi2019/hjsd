@@ -321,13 +321,17 @@ def explicit_preferences(filters: FinderFilters, text: str, entries: list[dict])
 def _preserve_face_intent(result: FinderFilters, requirement: str) -> None:
     parts = re.split(r"[，,；;。]", requirement)
     identity = "，".join(p for p in parts if "实名" in p or "二次改" in p)
+    used = (r"二次实名(?:机会|次数)?(?:已经|已)?(?:不可用|用完|用尽|耗尽|失效)|"
+            r"(?:不能|不可|无法)再二次实名")
     if (result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME]
-            and re.search(r"二次实名(?:机会|次数)?(?:已经|已)?(?:不可用|用完|用尽|耗尽|失效)|"
-                          r"(?:不能|不可|无法)再二次实名", identity)
+            and re.search(used, identity)
             and not re.search(r"不用|不必|不要|无需|不需要|不要求|排除|无所谓|不限|也行|也可以|"
                               r"最好|优先|偏好|任选|或", identity)):
         # 二次实名指修改实名的机会；仅在用户没有另提刷脸条件时移除模型误加的人脸限制。
-        replace = {"二次实名", "可二次实名", "不可二次实名", "实名可改", "实名不可改"}
+        replace = {"二次实名", "可二次实名", "不可二次实名", "实名可改", "实名不可改", "实名可修改", "实名不可修改"}
+        # 模型也会直接使用买家的表述，不能让同一状态同时算作命中和未命中。
+        replace.update(word.removeprefix("必须:") for word in result.keywords + result.exclude_keywords
+                       if re.fullmatch(used, word.removeprefix("必须:")))
         if not re.search(r"刷脸|人脸|二次", requirement.replace("二次实名", "")):
             replace.update(("二次", "二次人脸", "二次人脸验证"))
         required = any(w.startswith("必须:") and w.removeprefix("必须:") in replace for w in result.keywords)

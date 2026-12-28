@@ -1,4 +1,4 @@
-"""线上 ERP 负责鉴权、派发与落库，微博助手在本机执行。"""
+"""WEIBO-13 线上 ERP 负责鉴权、派发与落库，微博助手在本机执行。"""
 from concurrent.futures import ThreadPoolExecutor
 import json
 

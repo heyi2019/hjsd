@@ -1,4 +1,4 @@
-"""登录前和多工作室共用的系统名称及 Logo。"""
+"""BRAND-01 登录前和多工作室共用的系统名称及 Logo，仅管理员可以修改。"""
 from base64 import b64encode
 from hashlib import sha256
 from io import BytesIO

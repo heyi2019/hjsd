@@ -97,6 +97,7 @@ PROMISE,,,,,,,,REPORT-01,L1,后端,报表合计与筛选在服务端完成，不
 PROMISE,,,,,,,,REPORT-02,L1,双端,人员薪资按工资所属期归集已发工资及扣款并按工作室和资金账户隔离,薪资泄露或实发金额与经营损益不一致,test_reporting_monthly_contract.py;tests/frontend/module/operations/reports/ReportsPage.test.tsx;tests/frontend/unit/shared/api/client.cache.test.ts,已覆盖,,
 PROMISE,,,,,,,,MIGRATE-01,L1,后端,迁移版本可重复升级并保护旧库数据、不可逆迁移拒绝降级,升级破坏数据且无法恢复,test_migration.py;test_migration_dictionary_forms.py;test_migration_finance_profit.py,已覆盖,,
 PROMISE,,,,,,,,CONFIG-01,L1,后端,配置只来自根目录 .env，不得指向旧库,连错库，对错误的数据执行操作,test_settings.py,已覆盖,,
+PROMISE,,,,,,,,BRAND-01,L1,双端,登录前与各工作室共用系统名称和 Logo且仅管理员可修改并校验版本,越权修改全站标识或并发保存覆盖新配置,test_branding.py;tests/frontend/module/system/AppProviders.branding.test.tsx;tests/frontend/module/settings/AppearancePanel.test.tsx,已覆盖,,
 PROMISE,,,,,,,,FLOW-01,L2,双端,跨模块业务流程端到端闭合（建单→库存→资金→报表）,单点都正确但串联断裂，业务实际走不通,test_flow_recycle.py;test_flow_sale.py;test_flow_distribution.py;test_flow_installment.py;test_flow_config_driven.py,已覆盖,,
 PROMISE,,,,,,,,PROFIT-01,L1,后端,分润四项（BUY/SELL/OPERATION/COMPANY）合计恒为 100%,分润金额不平，账目无法闭合,test_profit_allocation_modes.py;test_profit_allocation_person_mode.py;test_profit_allocation_action_mode.py;test_profit_allocation_rule_report.py,已覆盖,,
 PROMISE,,,,,,,,CASHFLOW-02,L1,后端,流水三轴属性（nature / fund_nature / accounting_attribute）取值受枚举约束,非法属性落库，账面分类失真,test_finance_attributes.py;test_finance_boundaries.py,已覆盖,,

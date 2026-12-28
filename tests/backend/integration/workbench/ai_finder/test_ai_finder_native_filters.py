@@ -640,3 +640,124 @@ def test_king_used_identity_opportunity_has_only_one_scored_condition():
     result = FinderFilters(game="王者荣耀", keywords=["二次实名不可用"])
     service.requirements.preserve_intent(result, "专门看二次实名已经不可用的", [])
     assert result.keywords == ["实名不可改"]
+
+
+def test_king_match_count_units_do_not_set_a_price():
+    """局和把都按总场次上下限筛选，模型误填同数预算时仅保留独立报价。"""
+    for phrase, model, expected in [
+        ("总场次最多1200局", ["总场次最多1200局"], "总场次最多1200"),
+        ("总场次1200把以内", [], "总场次最多1200"),
+        ("总场次至少1200把", ["必须:总场次至少1200把"], "必须:总场次至少1200"),
+        ("总场次500局到1200局", ["总场次500局到1200局"], "总场次500到1200"),
+    ]:
+        filters = FinderFilters(game="王者荣耀", keywords=model, price_max=1200)
+        service.requirements.preserve_intent(filters, "王者，" + phrase, [])
+        assert filters.keywords == [expected] and filters.price_max is None
+    filters = FinderFilters(game="王者荣耀", price_max=1200, keywords=["总场次最多1200把"])
+    service.requirements.preserve_intent(filters, "王者总场次最多1200把，预算1200元", [])
+    assert filters.price_max == 1200 and filters.keywords == ["总场次最多1200"]
+
+
+def test_king_short_skin_quality_and_match_count_map_to_separate_native_bounds():
+    """皮、件与局的口语量词各归对应属性，多个精确件数都保留且不能转为起步价。"""
+    filters = FinderFilters(game="王者荣耀", keywords=["必须:无双皮肤数恰好2", "传说皮正好5件", "总场次最多1200局"])
+    service.requirements.preserve_intent(filters, "找王者，无双皮恰好2件，传说皮正好5件，总场次最多1200局", [])
+    assert filters.keywords == ["必须:无双皮肤数2到2", "传说皮肤数5到5", "总场次最多1200"]
+    profile = [dict(PROPERTIES[0], title=k, puid=k) for k in ("无双皮肤数", "传说皮肤数", "总场次")]
+    queries = service.native_filters._queries({}, filters, profile, [])
+    assert len(queries) == 1
+    assert {row["p_uid"]: row["v_uid"] for row in json.loads(queries[0].params["property"])} == {
+        "无双皮肤数": "2-2", "传说皮肤数": "5-5", "总场次": "-1200"}
+    for text in ("总场次1200把", "总场次最多1200局左右", "最好总场次最多1200局",
+                 "无双皮2件", "最好无双皮恰好2件", "不要无双皮恰好2件"):
+        filters = FinderFilters(game="王者荣耀")
+        service.requirements.preserve_intent(filters, text, [])
+        assert not filters.keywords
+
+
+def test_king_exact_vip_and_explicit_badge_or_rank_are_joint(website):
+    """明确贵族等级加英雄国标或段位查交集，保留偏好、任选、范围和手动查询。"""
+    data, calls = website
+    data["filter"] = [
+        dict(PROPERTIES[1], title="贵族等级", uniqueId="2#3", type="NORMAL_PROPERTY",
+             options=[dict(title="V10", vuids="vip10"), dict(title="V8", vuids="vip8")]),
+        dict(PROPERTIES[1], title="段位", uniqueId="17#0", type="NORMAL_PROPERTY",
+             options=[dict(title="星耀", vuids="star")]),
+        dict(PROPERTIES[2], title="国标", uniqueId="9#0", groups=[
+            dict(title="大国标", type="RELATION_PROPERTY", options=[dict(title="大国标兰陵王", vuids="badge")])]),
+    ]
+    for text, words, expected in [
+        ("兰陵王有大国标，V10的号，苹果微信", ["大国标兰陵王", "V10"], {"badge", "vip10"}),
+        ("王者V8外加当前段位星耀", ["V8", "星耀"], {"vip8", "star"}),
+        ("王者，贵族八级，段位星耀", ["贵族等级8", "星耀"], {"vip8", "star"}),
+    ]:
+        calls.clear()
+        search(FinderFilters(game="王者荣耀", keywords=words), text=text, ai=True)
+        assert len(calls) == 1
+        assert {p["v_uid"][0] for p in json.loads(calls[0]["property"])} == expected
+    for text, ai in [("V8或者段位星耀", True), ("V8外加当前段位星耀", False),
+                     ("V8，最好段位星耀", True), ("V8以上，段位星耀", True),
+                     ("V8或更高，段位星耀", True), ("V8，段位星耀不限", True),
+                     ("V8到V10，段位星耀", True), ("贵族八级起，当前段位星耀", True),
+                     ("王者，V8，星耀皮肤", True), ("看V8，没说段位", True)]:
+        calls.clear()
+        search(FinderFilters(game="王者荣耀", keywords=["V8", "星耀"]), text=text, ai=ai)
+        assert len(calls) == 2
+
+
+def test_king_multiple_counts_cannot_create_a_budget():
+    """同一句有其他数量时，场次也不能作为模型猜出的预算。"""
+    result = FinderFilters(game="王者荣耀", keywords=["总场次最多1200把", "无双皮肤数恰好2"], price_max=1200)
+    service.requirements.preserve_intent(result, "总场次最多1200把，无双皮恰好2件", [])
+    assert result.price_max is None and result.keywords == ["总场次最多1200", "无双皮肤数2到2"]
+
+
+def test_king_plus_two_named_skins_means_both_except_choice_and_negation():
+    """具名皮肤用“加上”连接时查询两款交集，单独的预算、否定和偏好不增加必选。"""
+    filters = FinderFilters(game="王者荣耀", keywords=["瓷语鉴心", "影龙天霄"])
+    assert service.requirements.joint_requirements(filters, "露娜的瓷语鉴心加上兰陵王的影龙天霄")
+    for text in ["瓷语鉴心，最好加上影龙天霄", "瓷语鉴心，不加上影龙天霄",
+                 "瓷语鉴心或影龙天霄", "瓷语鉴心、影龙天霄，加上预算5000"]:
+        assert not service.requirements.joint_requirements(filters, text)
+
+
+def test_king_explicit_current_rank_is_not_a_request_for_the_game_only():
+    """显式指定当前段位为王者时选择段位选项，游戏名、最高段位和荣耀王者均不触发该选项。"""
+    profile = [dict(PROPERTIES[1], title="段位", uniqueId="17#0", type="NORMAL_PROPERTY",
+                    options=[dict(title="王者", vuids="king"), dict(title="荣耀王者", vuids="glory")])]
+    result = FinderFilters(game="王者荣耀", keywords=["王者"])
+    service.requirements.preserve_intent(result, "王者荣耀当前段位刚好是王者就行", [])
+    queries = service.native_filters._queries({}, result, profile, [])
+    assert json.loads(queries[0].params["property"])[0]["v_uid"] == ["king"]
+    for text in ("王者段位钻石", "王者荣耀，最高段位是王者", "当前段位荣耀王者", "王者荣耀段位不限"):
+        result = FinderFilters(game="王者荣耀", keywords=["王者"])
+        service.requirements.preserve_intent(result, text, [])
+        assert "段位王者" not in result.keywords
+
+
+def test_king_skin_and_also_playable_hero_are_both_required():
+    """一款皮肤和另一个明确要能用的英雄分别必选，偏好和任选不强制。"""
+    result = FinderFilters(game="王者荣耀", keywords=["无尽征程", "金蝉"])
+    text = "我要廉颇无尽征程那皮，英雄也得能用金蝉"
+    assert service.requirements.joint_requirements(result, text)
+    assert not service.requirements.joint_requirements(result, "最好" + text)
+
+
+def test_king_two_decorations_or_star_styles_as_a_set_require_the_pair():
+    """两张天幕和两款成套星元按交集查，否定、偏好和任选保留原义。"""
+    for words, text in [(["天幕-龙腾四海", "天幕-凤鸣九霄"], "一块儿收，两张天幕分别是龙腾四海、凤鸣九霄"),
+                        (["妲己樱桃雪顶", "蓝莓慕斯"], "双星元的，妲己樱桃雪顶和蓝莓慕斯要配成套")]:
+        filters = FinderFilters(game="王者荣耀", keywords=words)
+        assert service.requirements.joint_requirements(filters, text)
+        for prefix in ("不要求", "任选", "最好"):
+            assert not service.requirements.joint_requirements(filters, prefix + text)
+
+
+def test_king_limited_qualifier_does_not_replace_a_named_skin():
+    """内测限定紧挨具名皮肤是修饰语，单独要求两者或限定词另有用途时保持原条件。"""
+    entries = [dict(game="王者荣耀", type="skin", hero="干将莫邪", canonical="胡桃夹子")]
+    for text, keep in [("找王者内测限定干将莫邪胡桃夹子，苹果微信收", False),
+                       ("我要胡桃夹子，另外还要内测限定", True), ("内测限定英雄艾琳，胡桃夹子", True)]:
+        filters = FinderFilters(game="王者荣耀", keywords=["胡桃夹子", "内测限定"])
+        service.requirements.preserve_intent(filters, text, entries)
+        assert ("内测限定" in filters.keywords) == keep and "胡桃夹子" in filters.keywords

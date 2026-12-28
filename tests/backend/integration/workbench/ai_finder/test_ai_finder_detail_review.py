@@ -526,3 +526,47 @@ def test_semantic_review_distinguishes_failure_reasons_without_leaking_model_con
                 requirement="王者露娜全皮", db=SimpleNamespace(info={}))
         assert transport.call_count == 1 and items[0].match_score == 100
         assert "未完成" in notice and reason in notice and "private_provider_message" not in notice
+
+
+def test_semantic_review_bounds_deepseek_flash_generation_only_for_candidate_checks():
+    """复核直出结构化结论，原话解析保留完整推理，其他模型不接收 DeepSeek 专用选项。"""
+    from io import BytesIO
+    from types import SimpleNamespace
+
+    db = SimpleNamespace(info={})
+    filters = FinderFilters(game="王者荣耀", keywords=["露娜全皮"])
+    query = "王者露娜全皮，还有紫霞"
+    for model, endpoint in [("deepseek-flash", "https://api.deepseek.com"), ("other", "https://api.openai.com/v1")]:
+        requests = []
+
+        def respond(request, opener, **kwargs):
+            data = json.loads(request.data)
+            requests.append(data)
+            if len(requests) == 1:
+                content = {"game": "王者荣耀", "keywords": ["露娜全皮"]}
+            elif model == "deepseek-flash" and data.get("thinking") != {"type": "disabled"}:
+                raise TimeoutError
+            else:
+                content = _review_reply(("check", "还有紫霞"))
+            choice = {"finish_reason": "stop", "message": {"content": json.dumps(content)}}
+            return BytesIO(json.dumps({"choices": [choice]}).encode())
+
+        with patch.object(model_client, "_load_llm", return_value=("token", model, endpoint)), \
+                patch.object(model_client, "open_model", side_effect=respond):
+            parsed = service.requirements.parse_with_ai(db, query, [], include_training_examples=False)
+            items, _, _, notice, _ = run_search({1: product(1)}, filters, requirement=query, db=db)
+        assert parsed and len(requests) == 2 and "thinking" not in requests[0]
+        assert "新增待核实 1 个" in notice and items[0].match_score is None
+        if model == "other":
+            assert "thinking" not in requests[1] and "max_completion_tokens" in requests[1]
+
+
+def test_explicit_king_rank_checks_current_rank_instead_of_name_or_highest():
+    """核实当前王者段位，不能把最高段位王者或当前荣耀王者当成王者。"""
+    data = product(1)
+    base = data["propertyDetail"]["basePropertyPairs"]
+    base.extend([{"name": "最高段位", "value": "王者"}, {"name": "段位", "value": "荣耀王者"}])
+    filters = FinderFilters(game="王者荣耀", keywords=["必须:段位王者"])
+    assert not run_search({1: data}, filters, title="段位王者")[0]
+    base[-1]["value"] = "王者"
+    assert run_search({1: data}, filters, title="段位王者")[0][0].match_score == 100

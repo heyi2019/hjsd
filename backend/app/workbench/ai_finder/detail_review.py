@@ -69,6 +69,8 @@ def _level_evidence(detail: FinderDetailOut, word: str, entries: list[dict]) -> 
              "星耀", "钻石", "铂金", "黄金", "白银", "青铜"}
     if vip or forms & {"荣耀贵族", "无双贵族"}:
         field = "贵族等级"
+    elif word == "段位王者":
+        field, forms = "段位", {"王者"}
     elif forms & ranks:
         field = "段位"
     else:

@@ -89,6 +89,7 @@ def call_json(
     attempts: int = LLM_MAX_ATTEMPTS,
     timeout: float = 20,
     report_failure: bool = False,
+    short_review: bool = False,
 ) -> Any | None:
     """返回模型生成的 JSON。失败默认返回 None，复核调用可请求明确的失败说明。
 
@@ -112,6 +113,9 @@ def call_json(
         "stream": False,
         "response_format": {"type": "json_object"},
     }
+    # 只有已取得结构化证据的短批次复核使用直出。需求解析、训练和其他端点沿用原策略。
+    if short_review and endpoint == DEEPSEEK and model == "deepseek-flash":
+        payload_body["thinking"] = {"type": "disabled"}
     reason = "未获得模型回复"
     for _ in range(attempts):
         request = urllib.request.Request(

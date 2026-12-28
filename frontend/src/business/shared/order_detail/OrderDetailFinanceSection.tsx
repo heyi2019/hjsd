@@ -110,7 +110,7 @@ export function OrderDetailFinanceSection({
       </> : undefined,
     };
   }
-  return <OrderDetailSection className="order-detail__section--finance order-finance-list" title="资金明细"
+  return <OrderDetailSection className="order-detail__section--finance order-finance-list" title="资金明细" mobileLazy={!editing}
     titleHelp={showAmountSyncHint && !mobile ? "同一笔流水的金额与资金明细同步" : undefined}>
     <div className="order-detail__meta">
       {financeFields.length ? <div className="order-detail__meta-group">

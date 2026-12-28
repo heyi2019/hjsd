@@ -1,3 +1,4 @@
+import { beginOrderDetail, type OrderDetailRead } from "@/business/shared/order_detail/orderDetailRead";
 import { cloneElement, forwardRef, useImperativeHandle, useState, type ReactElement } from "react";
 import { OrderDetailDialog } from "./OrderDetailDialog";
 
@@ -11,11 +12,11 @@ type Props = {
 
 // 单独管理详情开关，避免点击时重建来源列表。来源弹窗只切换可见性，保留分页和筛选。
 export const OrderDetailLauncher = forwardRef<OrderDetailHandle, Props>(function OrderDetailLauncher({ onChanged, children, enabled = true }, ref) {
-  const [orderId, setOrderId] = useState<number | null>(null);
-  useImperativeHandle(ref, () => ({ open: setOrderId }), []);
-  const visible = orderId != null && enabled;
+  const [read, setRead] = useState<OrderDetailRead | null>(null);
+  useImperativeHandle(ref, () => ({ open: id => { if (enabled) setRead(beginOrderDetail(id)); } }), [enabled]);
+  const visible = enabled && read;
   return <>
     {children && visible ? cloneElement(children, { open: false }) : children}
-    {visible && <OrderDetailDialog orderId={orderId} onClose={() => setOrderId(null)} onChanged={onChanged} />}
+    {visible && <OrderDetailDialog key={read.orderId} orderId={read.orderId} initialRead={read} onClose={() => setRead(null)} onChanged={onChanged} />}
   </>;
 });

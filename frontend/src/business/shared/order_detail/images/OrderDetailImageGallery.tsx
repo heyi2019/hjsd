@@ -29,6 +29,7 @@ type ImageEntry = { id: number; src: string };
 /** 详情只读图片统一展示：空值用短横线，有值展示缩略图并支持预览。 */
 export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFileLimit, editing = false, onChange, ownerKey, field, loadOriginal }: OrderDetailImageGalleryProps) {
   const allowVideo = field === "secondary_images" || field === "wallet_realname_images";
+  const isVideo = (src: string) => allowVideo && (isEvidenceVideo(src) || src.startsWith("deferred-video:"));
   const editKey = editing ? ownerKey ?? "editing" : null;
   const readSignal = useFileReadSignal(editKey, "parallel");
   const readFile = (file: File) => (allowVideo ? readEvidence : readImageDataUrl)(file, readSignal());
@@ -181,18 +182,18 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
         {allowVideo && upload}
         {visibleImages.map((src, index) => (
           <span key={`${altPrefix}-${index}`} className="order-detail__image-card">
-            {allowVideo && isEvidenceVideo(src)
+            {isVideo(src)
               ? <span className="account-evidence-caption">视频 {index + 1}</span>
-              : <OrderThumbnail src={src} alt={`${altPrefix} ${index + 1}`} onClick={() => { if (!previewLoading) void openPreview(index); }} />}
+              : <OrderThumbnail key={src.startsWith("deferred-image:") ? src : index} src={src} field={field} index={index} alt={`${altPrefix} ${index + 1}`} onClick={() => { if (!previewLoading) void openPreview(index); }} />}
             <span className="order-detail__image-actions">
               <button
                 type="button"
                 className="order-detail__image-action"
-                aria-label={allowVideo && isEvidenceVideo(src) ? `播放视频 ${index + 1}` : `预览${altPrefix} ${index + 1}`}
+                aria-label={isVideo(src) ? `播放视频 ${index + 1}` : `预览${altPrefix} ${index + 1}`}
                 disabled={previewLoading}
                 onClick={() => void openPreview(index)}
               >
-                {allowVideo && isEvidenceVideo(src) ? "▶" : <EyeOutlined />}
+                {isVideo(src) ? "▶" : <EyeOutlined />}
               </button>
               {editing ? (
                 <>
@@ -236,13 +237,20 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
   );
 }
 
-// 缩略图常随详情内嵌为 data URL，延迟挂载才能避免屏外图片提前解码。
-function OrderThumbnail({ src, alt, onClick }: { src: string; alt: string; onClick: () => void }) {
+// 新版按可视范围读取缩略图，旧响应和编辑中的本地图片只延迟解码。
+function OrderThumbnail({ src, field, index, alt, onClick }: {
+  src: string; field?: AccountImageField; index: number; alt: string; onClick: () => void;
+}) {
   const placeholder = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
+  const loader = useImageOriginalLoader();
+  const session = useRequestSession(loader);
+  const [thumbnail, setThumbnail] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  const deferred = src.startsWith("deferred-image:");
   useEffect(() => {
     const node = placeholder.current;
-    if (!node) return;
+    if (!node || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) {
         observer.disconnect();
@@ -252,6 +260,19 @@ function OrderThumbnail({ src, alt, onClick }: { src: string; alt: string; onCli
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-  return visible ? <Image src={src} decoding="async" alt={alt} preview={false} onClick={onClick} />
+  useEffect(() => {
+    if (!visible || !deferred || !loader || !field) return;
+    const token = session.start();
+    setThumbnail(undefined);
+    void loader(field, index, true).then(value => {
+      if (session.isCurrent(token)) setThumbnail(value);
+    }).catch(() => {
+      if (session.isCurrent(token)) setThumbnail("");
+    });
+    return session.invalidate;
+  }, [visible, deferred, loader, field, index, session, attempt]);
+  if (deferred && thumbnail === "") return <button type="button" onClick={() => setAttempt(n => n + 1)}>重试缩略图</button>;
+  const source = deferred ? thumbnail : src;
+  return visible && source ? <Image src={source} decoding="async" alt={alt} preview={false} onClick={onClick} />
     : <span ref={placeholder} className="ant-image" aria-hidden />;
 }

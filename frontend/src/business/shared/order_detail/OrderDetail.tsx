@@ -152,7 +152,20 @@ export function OrderDetail({
     [scopedDetail, selectedOrderId],
   );
   const sourceOrderNo = contextOrder?.order_no ?? row.source_order_no;
-  const accountSnapshot = editing ?? scopedDetail?.account ?? row;
+  const accountSnapshot = useMemo(() => {
+    if (editing) return editing;
+    const account = scopedDetail?.account ?? row;
+    if (!scopedDetail?.image_versions || scopedDetail.image_previews) return account;
+    // 结束编辑后可能仍持有原始快照。只读区域继续走缩略图，不能修改用于并发校验的原值。
+    const preview = { ...account };
+    for (const field of ["secondary_images", "wallet_realname_images", "account_images"] as const) {
+      const images = account[field];
+      const versions = scopedDetail.image_versions[field];
+      if (images && versions) preview[field] = images.map((src, index) =>
+        src.startsWith("data:video/") ? `deferred-video:${versions[index]}` : `deferred-image:${versions[index]}`);
+    }
+    return preview;
+  }, [editing, scopedDetail, row]);
 
   const detailView = scopedDetail?.detail_view;
   const eventById = useMemo(
@@ -209,15 +222,29 @@ export function OrderDetail({
   }), [consignment, unlist, description, images, accountSnapshot, detailView, contextOrder, sourceOrderNo, onPartyClick, canReadCustomer, canReadCounterparty, compact]);
 
   const previewOrderId = selectedOrderId ?? scopedDetail?.orders[0]?.order_id;
-  const loadOriginal = useMemo<ImageOriginalLoader | null>(() => scopedDetail?.image_previews && previewOrderId != null && !editing
-    ? (field, index) => ordersApi.executionImage(previewOrderId, field, index, scopedDetail.image_versions?.[field]?.[index]) : null,
-  [scopedDetail, previewOrderId, editing]);
+  const loadOriginal = useMemo<ImageOriginalLoader | null>(() => {
+    if (!scopedDetail || (!scopedDetail.image_previews && !scopedDetail.image_versions) || previewOrderId == null || editing) return null;
+    // 相同凭证可能同时用于二次验证和钱包实名。只在当前已授权的订单快照内复用缩略图。
+    const thumbnails = new Map<string, Promise<string>>();
+    return (field, index, thumbnail) => {
+      const version = scopedDetail.image_versions?.[field]?.[index];
+      if (!thumbnail) return ordersApi.executionImage(previewOrderId, field, index, version);
+      if (!version) return Promise.reject(new Error("图片版本缺失，请刷新详情"));
+      const pending = thumbnails.get(version);
+      if (pending) return pending;
+      const request = ordersApi.executionImage(previewOrderId, field, index, version, true);
+      thumbnails.set(version, request);
+      void request.catch(() => thumbnails.delete(version));
+      return request;
+    };
+  }, [scopedDetail, previewOrderId, editing]);
   if (loading && !detail) return <Spin size="small" />;
   return (
     <ImageOriginalContext.Provider value={loadOriginal}>
     <ErrorBanner error={optionSets.error} onRetry={optionSets.retry} retrying={optionSets.loading} />
     {editing && !mobile && !desktopSummary && <ErrorBanner error={saveError} />}
     <OrderDetailView
+      refreshing={loading}
       meta={meta}
       detail={scopedDetail}
       account={accountSnapshot}

@@ -22,7 +22,9 @@ from app.business.orders.editing.editor import edit_execution_detail
 from app.business.orders.editing.schemas import ExecutionEditRequest
 from app.business.shared.order_detail.view.execution import load_order_execution_action, load_order_execution_detail
 from app.business.shared.order_detail.view.execution_schemas import AccountExecutionDetailOut, OrderExecutionActionOut
-from app.business.shared.order_detail.view.image_previews import account_image_versions, image_version, preview_account_images
+from app.business.shared.order_detail.view.image_previews import (
+    account_image_versions, deferred_account_images, image_version, preview_account_images, preview_image,
+)
 from app.business.inventory.profile import get_account
 
 
@@ -36,6 +38,7 @@ edit_order_detail = require_permissions(PERM_ORDER_UPDATE)
 def order_execution_detail(
     order_id: int,
     image_previews: bool = Query(default=False),
+    defer_images: bool = Query(default=False),
     action: Literal["rebate", "offsale"] | None = Query(default=None),
     db: Session = Depends(get_db),
     user: CurrentUser = read_orders,
@@ -45,11 +48,12 @@ def order_execution_detail(
         return load_order_execution_action(db, order_id, user, consignment=action == "offsale")
     detail = load_order_execution_detail(db, order_id, user)
     if image_previews:
+        versions = account_image_versions(detail.account)
+        account = deferred_account_images(detail.account, versions) if defer_images else preview_account_images(detail.account)
         return detail.model_copy(update={
-            "account": preview_account_images(detail.account), "image_previews": True,
-            "image_versions": account_image_versions(detail.account),
+            "account": account, "image_previews": True, "image_versions": versions,
         })
-    return detail
+    return detail.model_copy(update={"image_versions": account_image_versions(detail.account)})
 
 
 @router.get("/orders/{order_id}/execution-images/{field}/{index}")
@@ -58,6 +62,7 @@ def order_execution_image(
     field: Literal["secondary_images", "wallet_realname_images", "account_images"],
     index: int = Path(ge=0),
     version: str | None = Query(default=None),
+    thumbnail: bool = Query(default=False),
     db: Session = Depends(get_db),
     user: CurrentUser = read_orders,
 ) -> dict[str, str]:
@@ -70,6 +75,11 @@ def order_execution_image(
         raise NotFound("图片不存在")
     if version is not None and image_version(images[index]) != version:
         raise Conflict("图片已更新，请刷新详情后重试")
+    if thumbnail:
+        preview = preview_image(images[index])
+        if preview is None:
+            raise Validation("无法生成缩略图，请点击预览查看原件")
+        return {"image": preview}
     return {"image": images[index]}
 
 

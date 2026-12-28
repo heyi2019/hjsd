@@ -66,6 +66,10 @@ class TestCreateAccountGuards:
         original = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
         account = _account(seeded_db, "execution-preview-images")
         account.account_images = [original]
+        tiny = BytesIO()
+        Image.new("RGB", (2, 2)).save(tiny, "PNG")
+        small_original = "data:image/png;base64," + base64.b64encode(tiny.getvalue()).decode()
+        account.secondary_images = [small_original, "data:image/png;base64,eA==", "data:video/mp4;base64,AAAA"]
         order = _buy(seeded_db, account)
         seeded_db.flush()
 
@@ -79,6 +83,28 @@ class TestCreateAccountGuards:
             assert max(resized.size) <= 320
 
         version = data["image_versions"]["account_images"][0]
+        deferred = seeded_client.get(
+            f"/api/orders/{order.id}/execution-detail",
+            params={"image_previews": True, "defer_images": True}, headers=headers,
+        )
+        assert deferred.status_code == 200
+        assert deferred.json()["account"]["account_images"] == [f"deferred-image:{version}"]
+        assert original not in deferred.text and thumbnail not in deferred.text
+        assert all(source not in deferred.text for source in account.secondary_images)
+        assert deferred.json()["account"]["secondary_images"][2].startswith("deferred-video:")
+        media_url = f"/api/orders/{order.id}/execution-images/secondary_images"
+        tiny_preview = seeded_client.get(f"{media_url}/0", params={"thumbnail": True}, headers=headers)
+        assert tiny_preview.json()["image"].startswith("data:image/jpeg;base64,")
+        assert tiny_preview.json()["image"] != small_original
+        for index in (1, 2):
+            failed = seeded_client.get(f"{media_url}/{index}", params={"thumbnail": True}, headers=headers)
+            assert 400 <= failed.status_code < 500
+            assert account.secondary_images[index] not in failed.text
+            assert seeded_client.get(f"{media_url}/{index}", headers=headers).json()["image"] == account.secondary_images[index]
+        image_url = f"/api/orders/{order.id}/execution-images/account_images/0"
+        small = seeded_client.get(image_url, params={"thumbnail": True, "version": version}, headers=headers)
+        assert small.json()["image"] == thumbnail
+        assert seeded_client.get(image_url, params={"thumbnail": True, "version": "old"}, headers=headers).status_code == 409
         image_response = seeded_client.get(f"/api/orders/{order.id}/execution-images/account_images/0", params={"version": version}, headers=headers)
         assert image_response.status_code == 200
         assert image_response.json()["image"] == original
@@ -87,6 +113,7 @@ class TestCreateAccountGuards:
 
         full = seeded_client.get(f"/api/orders/{order.id}/execution-detail", headers=headers)
         assert full.json()["account"]["account_images"] == [original]
+        assert full.json()["image_versions"]["account_images"] == [version]
         seeded_db.refresh(account)
         assert account.account_images == [original]
 

@@ -35,6 +35,7 @@ import "@h5/business/shared/order_detail/H5OrderDetail.css";
 import "@h5/business/shared/order_detail/H5OrderEdit.css";
 
 type OrderDetailViewProps = {
+  refreshing?: boolean;
   meta: OrderDetailMeta;
   detail?: AccountExecutionDetail | null;
   account?: Account | null;
@@ -73,6 +74,7 @@ type OrderDetailViewProps = {
  *  - 编辑态（行展开内联 / 移动端详情弹窗，无 Tab）：字段板块上下堆叠，操作明细最后展示，底部附保存/取消。
  *  - 只读态（行展开 / 库存详情弹窗）：字段板块分栏，操作明细最后展示。 */
 export function OrderDetailView({
+  refreshing,
   meta,
   detail,
   account,
@@ -208,7 +210,7 @@ export function OrderDetailView({
     );
   }
 
-  const primarySections = (
+  const renderSections = () => (
     <>
       <OrderDetailDeliverySection meta={meta} detail={detail} account={account} employees={employees} operatorUsername={operatorUsername} />
       <OrderDetailOperationSection meta={meta} account={account} operationEvents={operationEvents} operatorUsername={operatorUsername} />
@@ -220,27 +222,23 @@ export function OrderDetailView({
         orderExtras={meta.orderExtras}
         employees={employees}
       />
-    </>
-  );
-  const historySections = (
-    <>
       <OrderDetailPartySection meta={meta} />
       <OrderDetailExecutionSection rows={executionRows} employees={employees} operatorUsername={operatorUsername} />
     </>
   );
-  const sections = <>{primarySections}{historySections}</>;
   const profile = <OrderDetailProfileSection meta={meta} detail={detail} account={account} />;
   if (!mobile && desktopSummary) return (
     <DesktopOrderDetail summary={desktopSummary} orderNo={meta.sourceOrderNo}>
       {profile}
-      {sections}
+      {renderSections()}
     </DesktopOrderDetail>
   );
   return (
     <div className={mobile ? "order-detail order-detail--read" : detailClass}
       key={orderKey}>
       {!mobile && !tabbed && meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} />}
-      {!mobile && !tabbed ? <>{profile}{sections}</> : mobile ? <>{profile}<MobileOrderSections primary={primarySections} history={historySections} /></> : <>
+      {!mobile && !tabbed ? <>{profile}{renderSections()}</> : mobile ? <>{profile}
+        {detail && <MobileOrderSections refreshing={refreshing}>{renderSections()}</MobileOrderSections>}</> : <>
         <Tabs className="order-detail-design__tabs" activeKey={desktopTab} onChange={setDesktopTab}
           tabBarExtraContent={meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} />}
           items={[
@@ -260,13 +258,12 @@ export function OrderDetailView({
 }
 
 // 只读首屏先提交账号资料，后续分区渲染可被返回或切单中断。编辑表单始终同步挂载。
-function MobileOrderSections({ primary, history }: { primary: ReactNode; history: ReactNode }) {
-  const [stage, setStage] = useState(0);
+function MobileOrderSections({ refreshing, children }: { refreshing?: boolean; children: ReactNode }) {
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    if (stage < 2) startTransition(() => setStage(stage + 1));
-  }, [stage]);
-  return <div className="h5-detail-group h5-order-sections" aria-busy={stage < 2}>
-    {stage >= 1 && primary}
-    {stage === 2 ? history : <div role="status">正在加载订单明细…</div>}
+    if (!ready && !refreshing) startTransition(() => setReady(true));
+  }, [ready, refreshing]);
+  return <div className="h5-detail-group h5-order-sections" aria-busy={!ready}>
+    {ready ? children : <div role="status">正在加载订单明细…</div>}
   </div>;
 }

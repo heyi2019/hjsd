@@ -219,7 +219,7 @@ export function useOrderDetailEditor(params: {
         });
         if (!saveSession.isCurrent(token)) return;
         try {
-          const detail = await ordersApi.executionDetail(sourceOrderId);
+          const detail = await ordersApi.executionDetail(sourceOrderId, { imagePreviews: true, fresh: true });
           if (!saveSession.isCurrent(token)) return;
           assertExecutionAccount(detail, id, "订单");
           onSaved(id, detail);

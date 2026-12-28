@@ -82,12 +82,14 @@ type ExecutionActionOrder = Pick<AccountExecutionDetail["orders"][number], "orde
   & { events: Pick<AccountExecutionDetail["orders"][number]["events"][number], "id" | "operator">[] };
 type ExecutionActionTarget = { account: AccountExecutionDetail["account"] | null; orders: ExecutionActionOrder[] };
 
+const previewParams = { image_previews: true, defer_images: true };
+
 function executionDetail(orderId: number, options: ExecutionActionOptions): Promise<ExecutionActionTarget>;
 function executionDetail(orderId: number, options?: ExecutionDetailOptions): Promise<AccountExecutionDetail>;
 function executionDetail(orderId: number, options?: ExecutionDetailOptions | ExecutionActionOptions) {
   return api.get<AccountExecutionDetail | ExecutionActionTarget>(`/orders/${orderId}/execution-detail`, options ? {
     ...(options.fresh ? { refreshCache: true } : {}),
-    params: options.action ? { action: options.action } : "imagePreviews" in options && options.imagePreviews ? { image_previews: true } : undefined,
+    params: options.action ? { action: options.action } : "imagePreviews" in options && options.imagePreviews ? previewParams : undefined,
   } as CacheAwareRequestConfig : undefined).then((r) => {
     if (!r.data || !Array.isArray(r.data.orders) || r.data.orders.some((order) =>
       !order || !Array.isArray(order.active_consignments) || order.active_consignments.some((item) =>
@@ -141,12 +143,12 @@ export const ordersApi = {
     api.post<Order>(`/orders/${orderId}/counterparty-roles`, { counterparty_id, role: "PEER" }).then((r) => r.data),
   executionDetail,
   cachedOrderHeading(orderId: number) {
-    const cached = peekFreshGet(`/orders/${orderId}/execution-detail`, { image_previews: true }) as AccountExecutionDetail | undefined;
+    const cached = peekFreshGet(`/orders/${orderId}/execution-detail`, previewParams) as AccountExecutionDetail | undefined;
     const order = Array.isArray(cached?.orders) && cached.orders.find(item => item?.order_id === orderId);
     return order && order.order_no ? { orderId, number: order.order_no, game: order.game_type_label } : null;
   },
-  executionImage: (orderId: number, field: "secondary_images" | "wallet_realname_images" | "account_images", index: number, version?: string) =>
-    api.get<{ image: string }>(`/orders/${orderId}/execution-images/${field}/${index}`, { refreshCache: true, params: { version } } as CacheAwareRequestConfig).then((r) => r.data.image),
+  executionImage: (orderId: number, field: "secondary_images" | "wallet_realname_images" | "account_images", index: number, version?: string, thumbnail = false) =>
+    api.get<{ image: string }>(`/orders/${orderId}/execution-images/${field}/${index}`, { refreshCache: true, params: { version, ...(thumbnail && { thumbnail: true }) } } as CacheAwareRequestConfig).then((r) => r.data.image),
   updateExecution: async (orderId: number, payload: OrderExecutionEditPayload) => {
     const body = encodeOrderBody(payload, payload.profile, payload.expected_profile);
     const config = payload.new_events?.length

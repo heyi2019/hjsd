@@ -151,12 +151,13 @@ const sectionIcons = {
   资金明细: WalletOutlined, 参与方信息: TeamOutlined, 操作明细: HistoryOutlined,
 };
 
-export function OrderDetailSection({ title, label = title, className, aside, titleHelp, children }: {
+export function OrderDetailSection({ title, label = title, className, aside, titleHelp, mobileLazy, children }: {
   title: OrderSectionTitle;
   label?: string;
   className: string;
   aside?: ReactNode;
   titleHelp?: ReactNode;
+  mobileLazy?: boolean;
   children: ReactNode;
 }) {
   const mobile = useH5Viewport();
@@ -165,7 +166,7 @@ export function OrderDetailSection({ title, label = title, className, aside, tit
   const heading = titleHelp ? <HelpHint label={label} text={label}>{titleHelp}</HelpHint> : label;
   return <div className={`order-detail__section ${className}`}>
     {mobile
-      ? <H5OrderDisclosure title={title} label={label}>
+      ? <H5OrderDisclosure key={mobileLazy ? "lazy" : "open"} title={title} label={label} lazy={mobileLazy}>
           {aside && <div className="h5-order-section-actions">{aside}</div>}
           {children}
         </H5OrderDisclosure>

@@ -1,3 +1,4 @@
+import { beginOrderDetail, type OrderDetailRead } from "@/business/shared/order_detail/orderDetailRead";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { AccountBookOutlined } from "@ant-design/icons";
@@ -15,7 +16,7 @@ import { OrderDetailDialog } from "../../business/shared/order_detail/OrderDetai
 export function ProfitNotificationModal({ mobile, selected, summary, onClose, onPartyNavigate }: { mobile?: boolean; selected: NotificationItem; summary?: ProfitNotificationDetail; onClose: () => void; onPartyNavigate?: (path: string) => void }) {
   const [result, setResult] = useState<{ id: number; loading: boolean; error: boolean; detail: CommissionOrderGroup | null }>({ id: selected.id, loading: true, error: false, detail: null });
   const [attempt, setAttempt] = useState(0);
-  const [showOrderDetail, setShowOrderDetail] = useState(false);
+  const [detailRead, setDetailRead] = useState<OrderDetailRead | null>(null);
   useEffect(() => {
     let cancelled = false;
     setResult({ id: selected.id, loading: true, error: false, detail: null });
@@ -45,12 +46,12 @@ export function ProfitNotificationModal({ mobile, selected, summary, onClose, on
             </Descriptions>
             <Typography.Title level={5}>分润明细</Typography.Title>
             <CommissionDetailsTable row={{ ...detail, orders: detail.orders.filter((item) => item.user_id != null) }} />
-            <div className="notifications-detail__actions"><Button type="primary" onClick={() => setShowOrderDetail(true)}>查看订单详情</Button></div>
+            <div className="notifications-detail__actions"><Button type="primary" onClick={() => setDetailRead(beginOrderDetail(detail.order_id))}>查看订单详情</Button></div>
           </section>
         )}
       </FeatureModal>
       {/* 受控 Modal 必须与外层 Modal 兄弟渲染，不能嵌在 children（否则 ESC/遮罩/z-index/滚动锁互相干扰）。 */}
-      {showOrderDetail && detail && <OrderDetailDialog orderId={detail.order_id} onClose={() => setShowOrderDetail(false)} onPartyNavigate={onPartyNavigate} />}
+      {detail && detailRead?.orderId === detail.order_id && <OrderDetailDialog initialRead={detailRead} orderId={detail.order_id} onClose={() => setDetailRead(null)} onPartyNavigate={onPartyNavigate} />}
     </>
   );
 }

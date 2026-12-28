@@ -284,7 +284,28 @@ describe("OrderDetail", () => {
     await settleFieldConfig();
   });
 
-  it("手机详情进入时展开全部资料，同单刷新保留收起选择，切换同账号另一单时重新展开", async () => {
+  it("手机只读操作明细首次展开才挂载表格，收起保留表格，编辑直接展开", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    const view = renderLight(<OrderDetailExecutionSection rows={[]} employees={[]} />, { user: "admin" });
+    const summary = () => screen.getByText("操作明细", { selector: "summary" });
+    const table = () => view.container.querySelector(".inventory-execution-table");
+    expect(summary().closest("details")).not.toHaveAttribute("open");
+    expect(table()).toBeNull();
+    await userEvent.click(summary());
+    await waitFor(() => expect(table()).toBeVisible());
+    const first = table();
+    await userEvent.click(summary());
+    expect(summary().closest("details")).not.toHaveAttribute("open");
+    expect(table()).toBe(first);
+    view.rerender(<OrderDetailExecutionSection editing rows={[]} employees={[]} />);
+    expect(summary().closest("details")).toHaveAttribute("open");
+    expect(table()).toBeVisible();
+  });
+
+  it("手机详情默认收起五个分区，首次展开资金才读取，同单保留选择，切单恢复默认", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
@@ -299,15 +320,22 @@ describe("OrderDetail", () => {
     }} />;
     const { rerender } = renderLight(view(1), { user: "admin" });
     const section = (name: string) => screen.getByText(name, { selector: "summary" });
-    const expectExpanded = () => {
+    const expectDefaults = () => {
       expect(screen.getByRole("button", { name: "收起资料" })).toHaveAttribute("aria-expanded", "true");
       expect(screen.getByText("68213579")).toBeVisible();
       for (const title of ["交付信息", "运营信息", "资金明细", "参与方信息", "操作明细"]) {
-        expect(section(title).closest("details")).toHaveAttribute("open");
+        expect(section(title).closest("details")).not.toHaveAttribute("open");
       }
     };
     await settleFieldConfig();
-    expectExpanded();
+    expectDefaults();
+    expect(orderCashflowsApi.listDetails).not.toHaveBeenCalled();
+    await userEvent.click(section("资金明细"));
+    await waitFor(() => expect(orderCashflowsApi.listDetails).toHaveBeenCalledTimes(1));
+    await userEvent.click(section("资金明细"));
+    await userEvent.click(section("资金明细"));
+    expect(orderCashflowsApi.listDetails).toHaveBeenCalledTimes(1);
+    expect(orderCashflowsApi.listDetails).toHaveBeenCalledWith(1, "all");
     expect(screen.queryByText(row.game_password)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "复制账号密码" })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: "显示账号密码" }));
@@ -316,10 +344,12 @@ describe("OrderDetail", () => {
     expect(screen.queryByText(row.game_password)).not.toBeInTheDocument();
 
     await userEvent.click(section("运营信息"));
+    await userEvent.click(section("操作明细"));
     await userEvent.click(screen.getByRole("button", { name: "收起资料" }));
     rerender(view(1));
     await settleFieldConfig();
-    expect(section("运营信息").closest("details")).not.toHaveAttribute("open");
+    expect(section("操作明细").closest("details")).toHaveAttribute("open");
+    expect(section("运营信息").closest("details")).toHaveAttribute("open");
     expect(section("资金明细").closest("details")).toHaveAttribute("open");
     expect(screen.getByRole("button", { name: "更多资料" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("68213579")).not.toBeInTheDocument();
@@ -328,7 +358,7 @@ describe("OrderDetail", () => {
 
     rerender(view(2));
     await settleFieldConfig();
-    expectExpanded();
+    expectDefaults();
   });
 
   it("编辑账号密码时默认隐藏并允许切换显示", async () => {
@@ -1072,6 +1102,23 @@ describe("OrderDetail", () => {
 // —— 原 OrderDetailImageGallery.test.tsx ——
 // 同属订单详情编辑链路，合并后保留图片替换/追加边界，同时减少一次 jsdom+React 启动。
 describe("OrderDetailImageGallery", () => {
+  it("相同版本的二次和实名图片共用缩略图，打开原图仍读取对应字段", async () => {
+    const load = vi.spyOn(ordersApi, "executionImage").mockResolvedValueOnce("data:image/jpeg;base64,thumb")
+      .mockResolvedValue("data:image/png;base64,original");
+    const row = { ...account, secondary_images: ["deferred-image:v1"], wallet_realname_images: ["deferred-image:v1"] };
+    const detail = { account: row, image_previews: true, image_versions: { secondary_images: ["v1"], wallet_realname_images: ["v1"] },
+      orders: [{ active_consignments: [], order_id: 35, order_no: "HS-35", order_type: "HS", events: [] }] } as unknown as AccountExecutionDetail;
+    renderLight(<OrderDetail row={row} detail={detail} contextOrderId={35} loading={false} />, { user: "admin" });
+    expect(await screen.findByAltText("二次图片 1")).toHaveAttribute("src", "data:image/jpeg;base64,thumb");
+    const wallet = await screen.findByAltText("钱包实名图片 1");
+    expect(wallet).toHaveAttribute("src", "data:image/jpeg;base64,thumb");
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledWith(35, "secondary_images", 0, "v1", true);
+    fireEvent.click(wallet);
+    await waitFor(() => expect(load).toHaveBeenCalledWith(35, "wallet_realname_images", 0, "v1"));
+    await waitFor(() => expect(document.querySelector(".ant-image-preview-img")).toHaveAttribute("src", "data:image/png;base64,original"));
+  });
+
   it("订单详情放大时携带图片版本读取对应原图", async () => {
     const load = vi.spyOn(ordersApi, "executionImage").mockResolvedValue("data:image/png;base64,original");
     const previewAccount = { ...account, secondary_images: ["data:image/jpeg;base64,thumbnail"] };

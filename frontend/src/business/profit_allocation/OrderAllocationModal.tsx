@@ -1,3 +1,4 @@
+import { beginOrderDetail, type OrderDetailRead } from "@/business/shared/order_detail/orderDetailRead";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ArrowUpOutlined, FundOutlined, PartitionOutlined } from "@ant-design/icons";
@@ -87,7 +88,7 @@ function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationP
   const write = useKeyedAsyncAction("profit-allocation", String(actionOrder?.id ?? "closed"));
   const [writeError, setWriteError] = useState<NormalizedError | null>(null);
   const clearError = () => setWriteError(null);
-  const [showOrderDetail, setShowOrderDetail] = useState(false);
+  const [detailRead, setDetailRead] = useState<OrderDetailRead | null>(null);
   const [editingSaved, setEditingSaved] = useState(false);
   const editSnapshot = useRef<Record<string, unknown> | null>(null);
   const peopleSnapshot = useRef<RemainderRecipient[]>([]);
@@ -180,7 +181,7 @@ function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationP
     : needsAdjustment ? "待调整：订单利润变化，原人员份额超出可分配范围，请重新配置分润。"
     : readOnly ? "当前账号只能查看分润。"
     : companyMissing ? "公司比例未配置，请填写；未分配的份额自动分给最后配置的人员。" : null);
-  const detailButton = <Button htmlType="button" disabled={false} onClick={() => setShowOrderDetail(true)}>查看订单详情</Button>;
+  const detailButton = <Button htmlType="button" disabled={false} onClick={() => actionOrder && setDetailRead(beginOrderDetail(actionOrder.id))}>查看订单详情</Button>;
   const mobileSummary = mobile && (
     <Alert
       className="ui-form-spaced"
@@ -270,7 +271,7 @@ function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationP
         <CustomFieldSections testIdSuffix="order-allocation" afterFields={actions} />
       </FieldConfigBoundary>
     </BusinessRegistrationModal>
-    {actionOrder && showOrderDetail && <OrderDetailDialog orderId={actionOrder.id} onClose={() => setShowOrderDetail(false)} onPartyNavigate={onNavigate ? (path) => { closeAllocations(); onNavigate(path.replace(/^\//, "")); } : undefined} />}
+    {actionOrder && detailRead?.orderId === actionOrder.id && <OrderDetailDialog initialRead={detailRead} orderId={actionOrder.id} onClose={() => setDetailRead(null)} onPartyNavigate={onNavigate ? (path) => { closeAllocations(); onNavigate(path.replace(/^\//, "")); } : undefined} />}
     </>
   );
 }

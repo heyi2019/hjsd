@@ -208,7 +208,7 @@ export function OrderDetailOperationSection({
     account, eventDrafts, operationDrafts, onEventEdit, onOperationEdit, onRemoveOperationRow,
     onProfileChange, employeeOptions, platformOptionValues, defaultOperatorIds, unlistingOptions, isPlatformTaken, { canCreateEvent, mobile, expanded },
   ) : OPERATION_COLUMNS;
-  return <OrderDetailSection className="order-detail__section--operation" title="运营信息" aside={actions}>
+  return <OrderDetailSection className="order-detail__section--operation" title="运营信息" mobileLazy={!editing} aside={actions}>
     {editing && canCreateEvent && orderType === "DG" && <Typography.Text type="secondary">本系统下架请通过「下架」操作办理</Typography.Text>}
     <H5DetailTable compact ariaLabel="运营信息" className="order-operation-table" columns={columns} rows={rows} rowKey="key" />
   </OrderDetailSection>;

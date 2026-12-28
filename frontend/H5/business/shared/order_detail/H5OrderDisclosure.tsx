@@ -1,6 +1,6 @@
 import { H5DeliveryIcon, H5GameAccountIcon } from "../H5OrderIcons";
 import { ClockCircleOutlined, RiseOutlined, TeamOutlined, WalletOutlined } from "@ant-design/icons";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import "./H5OrderDisclosure.css";
 
@@ -16,11 +16,13 @@ const icons = {
 
 export type OrderSectionTitle = keyof typeof icons;
 
-export function H5OrderDisclosure({ title, label = title, children }: { title: OrderSectionTitle; label?: string; children: ReactNode }) {
+export function H5OrderDisclosure({ title, label = title, lazy = false, children }: { title: OrderSectionTitle; label?: string; lazy?: boolean; children: ReactNode }) {
   const Icon = icons[title];
-  return <H5Disclosure className="h5-order-disclosure" defaultOpen summary={<>
+  const [opened, setOpened] = useState(false);
+  return <H5Disclosure className="h5-order-disclosure" defaultOpen={!lazy}
+    onOpenChange={lazy && !opened ? open => { if (open) setOpened(true); } : undefined} summary={<>
     <span className="h5-order-section-icon" aria-hidden><Icon /></span>{label}
   </>}>
-    {children}
+    {(!lazy || opened) && children}
   </H5Disclosure>;
 }

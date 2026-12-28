@@ -1,3 +1,4 @@
+import { beginOrderDetail, type OrderDetailRead } from "@/business/shared/order_detail/orderDetailRead";
 import { saveHistoryEntryState } from "@/shared/lib/historyEntryState";
 import { CashflowRecordLink } from "./CashflowRecordLink";
 import { distinguishPools } from "../shared/poolOptions";
@@ -114,29 +115,29 @@ function CashflowOrderLink({ orderId, orderNo, flowId }: { orderId: number; orde
 type CashflowOrderHandle = { open: (id: number, trigger: HTMLElement) => void };
 
 const CashflowOrderDetail = forwardRef<CashflowOrderHandle, { onChanged: () => void }>(function CashflowOrderDetail({ onChanged }, ref) {
-  const [detailId, setDetailId] = useState<number | null>(null);
+  const [read, setRead] = useState<OrderDetailRead | null>(null);
   const orderTrigger = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (detailId !== null || !orderTrigger.current) return;
+    if (read !== null || !orderTrigger.current) return;
     const target = orderTrigger.current;
     orderTrigger.current = null;
     const frame = requestAnimationFrame(() => {
       if (target.isConnected && document.activeElement === document.body) target.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [detailId]);
+  }, [read]);
   useImperativeHandle(ref, () => ({ open(id, trigger) {
     orderTrigger.current = trigger;
-    setDetailId(id);
+    setRead(beginOrderDetail(id));
   } }), []);
-  return detailId == null ? null : <CashflowOrderDialog orderId={detailId} onClose={() => setDetailId(null)} onChanged={onChanged} />;
+  return !read ? null : <CashflowOrderDialog read={read} onClose={() => setRead(null)} onChanged={onChanged} />;
 });
 
-function CashflowOrderDialog({ orderId, onClose, onChanged }: {
-  orderId: number; onClose: () => void; onChanged: () => void;
+function CashflowOrderDialog({ read, onClose, onChanged }: {
+  read: OrderDetailRead; onClose: () => void; onChanged: () => void;
 }) {
   const navigate = useNavigate();
-  return <OrderDetailDialog orderId={orderId} onClose={onClose} onChanged={onChanged}
+  return <OrderDetailDialog orderId={read.orderId} initialRead={read} onClose={onClose} onChanged={onChanged}
     onPartyNavigate={(path) => { onClose(); navigate(path); }} />;
 }
 

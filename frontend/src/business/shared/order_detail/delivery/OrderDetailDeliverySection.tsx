@@ -15,6 +15,10 @@ import { H5DetailFields } from "@h5/shared/ui/H5Detail/H5DetailFields";
 
 const SALE_SCOPES: Record<string, string> = { HS: "SALEREC", TH: "SALETH", DG: "SALEDG" };
 
+export function saleFormScope(order: AccountExecutionOrder | undefined) {
+  return order ? SALE_SCOPES[order.order_type] ?? order.order_type : undefined;
+}
+
 export function findCurrentSaleEvent(order: AccountExecutionOrder | undefined): AccountExecutionEvent | undefined {
   return order?.latest_sale_event_id == null ? undefined : order.events.find((event) => event.id === order.latest_sale_event_id && event.event_type === "SELL");
 }
@@ -58,12 +62,12 @@ export function OrderDetailDeliverySection({
     [detail],
   );
   const sellEvent = useMemo(() => findCurrentSaleEvent(sellOrder), [sellOrder]);
-  const saleScope = sellOrder ? SALE_SCOPES[sellOrder.order_type] ?? sellOrder.order_type : undefined;
+  const saleScope = saleFormScope(sellOrder);
 
   const compact = mobile && !editing;
   const shared = { account, employees, editing, operatorUsername, onProfileChange, hasSale: Boolean(sellOrder) };
   return (
-    <OrderDetailSection className="order-detail__section--delivery" title="交付信息">
+    <OrderDetailSection className="order-detail__section--delivery" title="交付信息" mobileLazy={!editing}>
       <div className="order-detail__meta">
         {compact && <span className="order-detail__delivery-empty">暂无交付信息</span>}
         <DeliverySubSection {...shared} title="买号交付" direction="BUY"

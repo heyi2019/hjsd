@@ -28,18 +28,7 @@ function historyOnly(item: OrderExecutionRow) {
   return !item.event && item.category !== "INBOUND";
 }
 
-export function OrderDetailExecutionSection({
-  rows,
-  order,
-  editing,
-  eventDrafts,
-  onEventEdit,
-  orderDrafts,
-  onOrderEdit,
-  onOrderExtraChange,
-  employees,
-  operatorUsername = currentDevUser(),
-}: {
+type ExecutionProps = {
   rows: OrderExecutionRow[];
   order?: AccountExecutionOrder;
   editing?: boolean;
@@ -50,7 +39,28 @@ export function OrderDetailExecutionSection({
   onOrderExtraChange?: (orderId: number, key: string, value: unknown) => void;
   employees: OrderEmployeeOption[];
   operatorUsername?: string;
-}) {
+};
+
+export function OrderDetailExecutionSection(props: ExecutionProps) {
+  return (
+    <OrderDetailSection className="order-detail__section--execution inventory-execution-list" title="操作明细" mobileLazy={!props.editing}>
+      <ExecutionTable {...props} />
+    </OrderDetailSection>
+  );
+}
+
+function ExecutionTable({
+  rows,
+  order,
+  editing,
+  eventDrafts,
+  onEventEdit,
+  orderDrafts,
+  onOrderEdit,
+  onOrderExtraChange,
+  employees,
+  operatorUsername = currentDevUser(),
+}: ExecutionProps) {
   const expanded = useContext(DesktopOrderDetailContext);
   const platformOptions = useOptionSetWithHistory("INTERMEDIARY_PLATFORM");
   const platformLabels = useMemo(() => new Map((platformOptions ?? []).map((option) => [option.value, option.label])), [platformOptions]);
@@ -174,11 +184,7 @@ export function OrderDetailExecutionSection({
     },
   ], [expanded, defaultOperatorIds, editing, eventDrafts, employeeOptions, onEventEdit, onOrderEdit, onOrderExtraChange, order, orderDrafts, platformLabels]);
 
-  return (
-    <OrderDetailSection className="order-detail__section--execution inventory-execution-list" title="操作明细">
-      <H5DetailTable compact ariaLabel="操作明细" className="inventory-execution-table" columns={columns} rows={rows} rowKey="key" />
-    </OrderDetailSection>
-  );
+  return <H5DetailTable compact ariaLabel="操作明细" className="inventory-execution-table" columns={columns} rows={rows} rowKey="key" />;
 }
 
 function MultipleOperatorSelect({

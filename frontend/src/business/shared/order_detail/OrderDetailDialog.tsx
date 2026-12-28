@@ -1,3 +1,4 @@
+import type { OrderDetailRead } from "./orderDetailRead";
 import "@/shared/ui/modals/RegistrationDesign.css";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
@@ -20,9 +21,9 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { UnboundOrderDetail } from "./UnboundOrderDetail";
 import { ErrorBanner } from "../../../shared/ui";
 
-export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged }: { orderId: number; onClose: () => void; onPartyNavigate?: (path: string) => void; onChanged?: () => void }) {
+export function OrderDetailDialog({ orderId, initialRead, onClose, onPartyNavigate, onChanged }: { orderId: number; initialRead?: OrderDetailRead; onClose: () => void; onPartyNavigate?: (path: string) => void; onChanged?: () => void }) {
   const mobile = useH5Viewport();
-  const [heading] = useState(() => mobile ? ordersApi.cachedOrderHeading?.(orderId) : null);
+  const [heading] = useState(() => mobile ? initialRead?.heading ?? ordersApi.cachedOrderHeading?.(orderId) : null);
   const [detail, setDetail] = useState<AccountExecutionDetail | null>(null);
   const deferredDetail = useDeferredValue(mobile ? detail : null);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
@@ -42,7 +43,9 @@ export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged
     setError(null);
     setUnbound(null);
     setResolvedOrderId(null);
-    void ordersApi.executionDetail(orderId, { fresh: true, imagePreviews: true }).then((result) => {
+    const request = attempt === 0 && initialRead?.orderId === orderId
+      ? initialRead.request : ordersApi.executionDetail(orderId, { fresh: true, imagePreviews: true });
+    void request.then((result) => {
       if (session.isCurrent(token)) setDetail(result);
     }).catch(async (cause: unknown) => {
       if (!session.isCurrent(token)) return;
@@ -63,7 +66,7 @@ export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged
       if (session.isCurrent(token)) setEmployees(result);
     }).catch(() => undefined);
     return session.invalidate;
-  }, [orderId, attempt, session]);
+  }, [orderId, attempt, initialRead, session]);
 
   const [ledger, setLedger] = useState<Order | null>(null);
   const ledgerSession = useRequestSession(orderId);
@@ -98,10 +101,12 @@ export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged
         <div><span>游戏类型</span><strong>{order?.game_type_label ?? "—"}</strong></div>
         <div><span>游戏账号</span><strong>{detail.account.game_account || "—"}</strong></div>
         <div><span>账号成本</span><strong>{detail.account.cost_amount == null ? "—" : `¥${detail.account.cost_amount}`}</strong></div>
-      </div>}{mobile && deferredDetail !== detail ? <div className="order-detail-dialog__loading"><Spin /></div> : <OrderDetail tabbed onCashflowChanged={() => {
-        if (currentView.current.orderId === orderId && currentView.current.detail === detail) setAttempt((n) => n + 1);
-        onChanged?.();
-      }} row={detail.account} detail={detail} contextOrderId={orderId} loading={false} employees={employees} onPartyClick={onPartyNavigate ? (party) => onPartyNavigate(partyDetailPath(party.entityType, party.id, false)) : undefined} />}</>}
+      </div>}{mobile && deferredDetail !== detail ? <div className="order-detail-dialog__loading"><Spin /></div> : (
+        <OrderDetail tabbed onCashflowChanged={() => {
+          if (currentView.current.orderId === orderId && currentView.current.detail === detail) setAttempt((n) => n + 1);
+          onChanged?.();
+        }} row={detail.account} detail={detail} contextOrderId={orderId} loading={false} employees={employees} onPartyClick={onPartyNavigate ? (party) => onPartyNavigate(partyDetailPath(party.entityType, party.id, false)) : undefined} />
+      )}</>}
     </FeatureModal>
   );
 }

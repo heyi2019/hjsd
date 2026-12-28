@@ -88,7 +88,7 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
   });
 
   it("订单预览只复用本团队有效的编号和游戏，写入或过期后失效", async () => {
-    const seed = () => capturePrefetch()("/orders/42/execution-detail", { image_previews: true }, {
+    const seed = () => capturePrefetch()("/orders/42/execution-detail", { image_previews: true, defer_images: true }, {
       account: { cost_amount: "100", game_account: "private" },
       orders: [{ order_id: 41, order_no: "HS0041" }, { order_id: 42, order_no: "TH0042", game_type_label: "游戏" }],
     });

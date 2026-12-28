@@ -20,12 +20,18 @@ matched/missed/unknown 为规则与图鉴核验结果；‘必须’为同时满
 二次实名机会已用完=实名不可改，与“可二次实名”冲突，不代表人脸限制。
 两件情侣皮、分别都要或明确并列时逐项核对。缺一项且没有证据时用 check，明确缺失时用 conflict。
 英雄的皮肤不要求另有英雄，除非买家明确要求两者。未列出不代表没有，不可由描述猜测缺失事实。
-只返回 JSON {"reviews":[{"slot":1,"decision":"fit","cue":""}]}，每个候选序号恰好一次。
+分类皮肤数与总皮肤数互相独立。相同上下限表示正好该数量。买家的用途、常玩位置不自动成为额外条件。
+只返回 JSON，reviews 数组包含全部候选，即使结论相同也不能省略或合并。每项只有 slot（整数）、decision 和 cue（字符串）。
 fit 表示沿用规则（包括已有待核实、同等合适、没有额外证据），cue 为空串。
 prefer 只用于候选间有明确差异且更符合买家口语偏好的账号，例如买家爱皮多且该号皮肤更多。
 conflict 只用于属性或已核验事实与原话中的必要条件直接矛盾。check 只用于原话有明确漏掉的必要要求但证据不足。
-后三种 cue 必须逐字摘取原话的对应短语（2至40字），不能写解释。不改价、不改分、不补充候选。"""
+后三种 cue 必须连续逐字摘取 query 中的对应短语（2至40字），不能改写数字、拼接原话或引用资料库标准词。
+不改价、不改分、不补充候选。逐项独立判断，最后核对每个 slot 恰好出现一次，fit 的 cue 必须为 ""。
+以下仅为本批次的返回格式示例，请按实际证据填写每项 decision 和 cue："""
 _FALLBACK = "AI 语义复核未完成（{}），保留原筛选结果"
+_MISSING = "复核结论数量不足"
+_FIT_CUE = "沿用结论的引文应为空串"
+_NO_CUE = "复核结论缺少引文"
 # 上限覆盖整批三个候选的生成消耗。触顶时不采信残缺结论，也不重复计费。
 _REVIEW_MAX_TOKENS = 2048
 _NUMBERS = {"皮肤数", "英雄数", "传说皮肤数", "典藏皮肤数", "无双皮肤数", "珍品传说皮肤数", "总场次", "农场等级"}
@@ -70,38 +76,44 @@ def _candidate(slot: int, item: FinderItem, inspection: Inspection) -> dict:
     )
 
 
-def _decisions(raw: dict | None, query: str, count: int) -> dict[int, str] | None:
+def _decisions(raw: dict | None, query: str, count: int) -> dict[int, str] | str:
+    """返回整批有效结论或固定错误类别。先查所有行，不能用可纠正项掩盖越权或伪造。"""
     if not isinstance(raw, dict) or set(raw) != {"reviews"}:
-        return None
+        return "复核结论顶层字段错误"
     rows = raw["reviews"]
-    if not isinstance(rows, list) or len(rows) != count:
-        return None
+    if not isinstance(rows, list) or not rows or len(rows) > count:
+        return "复核结论数量异常"
+    issue = _MISSING if len(rows) < count else ""
     result = {}
     for row in rows:
-        if not isinstance(row, dict) or set(row) != {"slot", "decision", "cue"}:
-            return None
-        slot, decision, cue = row["slot"], row["decision"], row["cue"]
+        if not isinstance(row, dict) or set(row) not in ({"slot", "decision"}, {"slot", "decision", "cue"}):
+            return "复核结论字段错误"
+        slot, decision, cue = row["slot"], row["decision"], row.get("cue")
         if type(slot) is not int or not 1 <= slot <= count or slot in result:
-            return None
-        if decision not in ("fit", "prefer", "check", "conflict") or not isinstance(cue, str):
-            return None
-        if decision == "fit":
+            return "复核结论序号异常"
+        if decision not in ("fit", "prefer", "check", "conflict"):
+            return "复核决定无效"
+        if cue is None or (decision != "fit" and cue == ""):
+            issue = _NO_CUE
+        elif not isinstance(cue, str):
+            return "复核引文类型错误"
+        elif cue and (not 2 <= len(cue.strip()) <= 40 or cue not in query or "…" in cue):
+            return "复核引文与原话不符"
+        elif decision == "fit":
             if cue:
-                return None
-        elif not 2 <= len(cue.strip()) <= 40 or cue not in query or "…" in cue:
-            return None
+                issue = _FIT_CUE
         elif cue.strip() in {"王者", "王者荣耀", "安卓", "苹果", "微信", "游戏", "账号", "找号"}:
             decision = "fit"
         elif decision == "prefer" and not re.search(
                 r"偏|优先|最好|更|尽量|首选|希望|越|多|少|高|低|便宜|喜欢|性价比|划算|实惠|靠前", query):
             decision = "fit"
         result[slot] = decision
-    return result
+    return issue or result
 
 
 def review(db: Session, requirement: str, items: list[FinderItem], details: dict[int, Inspection],
            catalog: list[dict], *, started: float) -> tuple[list[FinderItem], str]:
-    """在主线程复核同批候选，模型请求超时且预算充足时重试一次。"""
+    """同批候选最多补试一次，仅用于超时或可纠正的结构错误。"""
     batch = items[:len(details)]
     query = model_client.mask_personal(requirement)
     candidates = [_candidate(i, item, details[item.id]) for i, item in enumerate(batch, 1)]
@@ -115,29 +127,35 @@ def review(db: Session, requirement: str, items: list[FinderItem], details: dict
         return items, _FALLBACK.format("搜索剩余时间不足")
     if len(payload) > 8000:
         return items, _FALLBACK.format("复核资料过长")
-    retried = False
+    template = {"reviews": [dict(slot=c["slot"], decision="fit", cue="") for c in candidates]}
+    prompt = _PROMPT + json.dumps(template, separators=(",", ":"))
+    retry_reason = ""
 
-    def retry_timeout() -> float:
-        nonlocal retried
+    def review_retry(reply: dict | None) -> tuple[float, str] | None:
+        nonlocal retry_reason
+        reason = "模型请求超时" if reply is None else _decisions(reply, query, len(batch))
+        if reply is not None and reason not in (_MISSING, _NO_CUE, _FIT_CUE):
+            return None
         available = deadline - time.monotonic()
         if available < 2:
-            raise model_client.ModelReplyError("模型请求超时，剩余时间不足未重试")
-        retried = True
-        return min(6, available)
+            raise model_client.ModelReplyError(f"{reason}，剩余时间不足未重试")
+        retry_reason = "超时" if reply is None else f"校验失败（{reason}）"
+        correction = "" if reply is None else f"\n上次{reason}。请重新核对全部候选并严格按示例结构返回。"
+        return min(6, available), prompt + correction
 
     try:
         raw = model_client.call_json(
-            db, _PROMPT, payload, max_tokens=_REVIEW_MAX_TOKENS, attempts=1,
-            timeout=min(8, remaining), report_failure=True, short_review=True, retry_timeout=retry_timeout,
+            db, prompt, payload, max_tokens=_REVIEW_MAX_TOKENS, attempts=1,
+            timeout=min(8, remaining), report_failure=True, short_review=True, review_retry=review_retry,
         )
     except model_client.ModelReplyError as error:
-        return items, _FALLBACK.format(f"超时重试失败，{error}" if retried else error)
+        return items, _FALLBACK.format(f"{retry_reason}重试失败，{error}" if retry_reason else error)
     except Validation:
         # 首轮结束后配置可能已被停用，不换用其他模型，也不丢弃已查到的商品。
         return items, _FALLBACK.format("模型配置不可用")
     decisions = _decisions(raw, query, len(batch))
-    if not decisions:
-        return items, _FALLBACK.format("超时重试后复核结论未通过校验" if retried else "复核结论未通过校验")
+    if isinstance(decisions, str):
+        return items, _FALLBACK.format(f"{retry_reason}重试后{decisions}" if retry_reason else decisions)
 
     ranked = []
     flagged = 0
@@ -154,8 +172,8 @@ def review(db: Session, requirement: str, items: list[FinderItem], details: dict
         ranked.append((priority, item))
     ordered = [item for _, item in sorted(ranked, key=lambda pair: pair[0])]
     notice = f"AI 语义复核 {len(batch)} 个，参考资料库 {len(catalog)} 条"
-    if retried:
-        notice += "，超时后重试成功"
+    if retry_reason:
+        notice += f"，{retry_reason}后重试成功"
     if flagged:
         notice += f"，新增待核实 {flagged} 个"
     if ordered[0].id != batch[0].id:

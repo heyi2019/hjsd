@@ -46,16 +46,18 @@ def _counts(detail: FinderDetailOut) -> set[int]:
     return reported | album | ({summary} if summary is not None else set())
 
 
+def _numeric_values(detail: FinderDetailOut, title: str) -> set[int]:
+    values = {n for p in detail.properties if p.name.strip() == title
+              and (n := _number(p.value.strip())) is not None}
+    if title in ("农场等级", "总场次"):
+        # 不把排位场次、战力、积分或招募要求当作商品属性。
+        pattern = rf"(?<![\u3400-\u9fff]){title}\s*[:：]?\s*([0-9]{{1,8}})(?![\d.])"
+        values.update(int(n) for n in re.findall(pattern, detail.description))
+    return values
+
+
 def _numeric_evidence(detail: FinderDetailOut, rule: matching.NumberFilter, counts: set[int]) -> bool | None:
-    if rule.title == "皮肤数":
-        values = counts
-    else:
-        values = {n for p in detail.properties if p.name.strip() == rule.title
-                  and (n := _number(p.value.strip())) is not None}
-        if rule.title in ("农场等级", "总场次"):
-            # 不把排位场次、战力、积分或招募要求当作商品属性。
-            pattern = rf"(?<![\u3400-\u9fff]){rule.title}\s*[:：]?\s*([0-9]{{1,8}})(?![\d.])"
-            values.update(int(n) for n in re.findall(pattern, detail.description))
+    values = counts if rule.title == "皮肤数" else _numeric_values(detail, rule.title)
     return _consensus({rule.accepts(n) for n in values})
 
 
@@ -307,6 +309,7 @@ def review_top(
     for future in pending:
         future.cancel()
     reviewed, failed = [], []
+    conflicting_counts = set()
     accepted = {}
     for item, future in jobs:
         try:
@@ -322,6 +325,9 @@ def review_top(
                                                       unverified_conditions=labels)))
             continue
         if _reject(detail, keywords):
+            if any(label in keywords and (rule := matching.number_filter(label)) and rule.title == "总场次"
+                   for label in detail.verification.missed_conditions):
+                conflicting_counts.update(_numeric_values(detail, "总场次"))
             continue
         accepted[item.id] = inspection
         changes = detail.verification.model_dump()
@@ -336,6 +342,9 @@ def review_top(
                                     -len(item.matched_conditions), _price(item.price) or Decimal(0)))
     dropped = len(jobs) - len(reviewed) - len(failed)
     parts = [f"详情复核 {len(jobs)} 个，剔除 {dropped} 个"]
+    if conflicting_counts:
+        numbers = "、".join(map(str, sorted(conflicting_counts)[:REVIEW_LIMIT]))
+        parts.append(f"商品详情标注的总场次（{numbers} 场）与要求不符")
     if reviewed:
         parts.append(f"前 {len(reviewed)} 个已读取详情")
     if failed:

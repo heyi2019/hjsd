@@ -5,6 +5,36 @@ from app.workbench.ai_finder import model_client, requirements, service
 from app.workbench.ai_finder.schemas import FinderFilters
 
 
+def test_exact_skin_counts_replace_split_bounds_and_keep_other_requirements():
+    """同一整号数量合并成等值区间，品质数量不串到整号或预算。"""
+    for text, words, expected in (
+        ("专收卡整百皮肤的，这次只看正好三百款的号", ["皮肤至少300个", "皮肤最多300个"], ["皮肤数300到300"]),
+        ("全号皮肤恰好520件的，还得带英雄嬴政", ["必须:皮肤恰好520个", "必须:嬴政"],
+         ["必须:皮肤数520到520", "必须:嬴政"]),
+        ("珍品传说一共只有两款的有么？而且得有韩信", ["必须:珍品传说", "必须:韩信"],
+         ["必须:珍品传说皮肤数2到2", "必须:韩信"]),
+        ("皮肤数正好四百零三款，典藏只有五个", ["皮肤数至少403", "典藏皮肤最多5款"],
+         ["皮肤数403到403", "典藏皮肤数5到5"]),
+        ("刚好三百六十五个皮肤，预算800元", [], ["皮肤数365到365"]),
+        ("总场次我想要显示正好1000场的，不多不少", ["总场次至少1000"], ["总场次1000到1000"]),
+    ):
+        result = FinderFilters(game="王者荣耀", keywords=words, price_max=800)
+        requirements.preserve_intent(result, "王者荣耀，" + text, [])
+        assert result.keywords == expected
+        assert result.price_max == 800
+
+
+def test_exact_count_requires_clear_scope_not_a_preference_or_retraction():
+    """不把某个英雄、某类皮肤的数量或模糊表达改为整号等值条件。"""
+    for text in ("不用正好三百款皮肤", "皮肤正好300款左右", "皮肤正好300款或320款",
+                 "最好皮肤正好300件", "皮肤正好300个以上", "皮肤正好三百多款", "皮肤正好三百款起",
+                 "皮肤正好三百款取消", "皮肤正好三百款，改成四百款", "小乔的皮肤正好十款",
+                 "珍品传说皮肤只有两款也行", "无双皮肤正好两款以上", "皮肤碎片正好三百个"):
+        result = FinderFilters(game="王者荣耀")
+        requirements.preserve_intent(result, "王者荣耀，" + text, [dict(type="hero", alias="小乔", canonical="小乔")])
+        assert result.keywords == [], text
+
+
 def test_separately_requested_hero_and_skin_are_both_required_without_changing_choices():
     """客户点名英雄与皮肤时补回被模型合并掉的英雄，保留任选和偏好。"""
     terms = [dict(game="王者荣耀", type="hero", alias="小乔", canonical="小乔"),

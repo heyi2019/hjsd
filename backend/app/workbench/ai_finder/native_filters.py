@@ -166,10 +166,19 @@ def _queries(base: dict, filters: FinderFilters, properties: list[dict], entries
                 grouped[key] = dict(attr)
             elif isinstance(attr["v_uid"], list):
                 grouped[key]["v_uid"] = list(dict.fromkeys(grouped[key]["v_uid"] + attr["v_uid"]))
-        params = dict(base)
-        if grouped:
-            params["property"] = json.dumps(list(grouped.values()), ensure_ascii=False, separators=(",", ":"))
-        queries.append(Query(params, frozenset(selected)))
+            elif attr["method"] == "NUMBER":
+                # 一个数值输入框只接收一次区间，不能丢掉后来的上限或下限。
+                bounds = [value.split("-") for value in (grouped[key]["v_uid"], attr["v_uid"])]
+                low = max((int(a) for a, _ in bounds if a), default=None)
+                high = min((int(b) for _, b in bounds if b), default=None)
+                if low is not None and high is not None and low > high:
+                    break
+                grouped[key]["v_uid"] = matching.NumberFilter("", low, high).site_value()
+        else:
+            params = dict(base)
+            if grouped:
+                params["property"] = json.dumps(list(grouped.values()), ensure_ascii=False, separators=(",", ":"))
+            queries.append(Query(params, frozenset(selected)))
     return queries
 
 

@@ -90,7 +90,7 @@ def call_json(
     timeout: float = 20,
     report_failure: bool = False,
     short_review: bool = False,
-    retry_timeout: Callable[[], float] | None = None,
+    review_retry: Callable[[dict | None], tuple[float, str] | None] | None = None,
 ) -> Any | None:
     """返回模型生成的 JSON。失败默认返回 None，复核调用可请求明确的失败说明。
 
@@ -141,11 +141,12 @@ def call_json(
                 reason = "模型请求异常"
             if request.full_url in URLS:
                 break
-            # 复核只在真实超时后追加一次，复用已选模型与原请求，每次分别计量。
-            if short_review and retry_timeout and isinstance(cause, TimeoutError):
-                timeout = retry_timeout()
-                retry_timeout = None
-                attempts += 1
+            if short_review and review_retry and isinstance(cause, TimeoutError):
+                retry = review_retry(None)
+                if retry:
+                    timeout, _ = retry
+                    review_retry = None
+                    attempts += 1
             continue
         finder_event('response', payload)
         reason = "回复格式异常"
@@ -162,9 +163,21 @@ def call_json(
             raw = json.loads(content)
             if not isinstance(raw, dict):
                 continue
-            return validate(raw) if validate else raw
         except Exception:
             continue  # 网络/格式异常，重试；耗尽后由调用方降级
+        # 复核纠偏与超时共用一次补试机会。复用同一模型，禁止重放的路线不追加请求。
+        if short_review and review_retry and request.full_url not in URLS:
+            retry = review_retry(raw)
+            if retry:
+                timeout, prompt = retry
+                payload_body["messages"][0]["content"] = prompt
+                review_retry = None
+                attempts += 1
+                continue
+        try:
+            return validate(raw) if validate else raw
+        except Exception:
+            continue
     if report_failure:
         raise ModelReplyError(reason)
     return None

@@ -257,6 +257,22 @@ def test_detail_checks_specific_quality_counts_and_removes_below_minimum():
     assert items[1].unverified_conditions == ["传说皮肤数至少12"]
 
 
+def test_total_match_conflict_is_explained_and_never_promoted_to_match():
+    """场次筛选返回冲突商品时说明详情证据，区分无货、无证据和确实符合。"""
+    products = {i: product(i) for i in (1, 2)}
+    for i, n in ((1, 1497), (2, 1046)):
+        products[i]["sub_title"] = f"总场次{n}"
+    filters = FinderFilters(game="王者荣耀", keywords=["总场次1000到1000"])
+    items, scanned, matched, notice, _ = run_search(products, filters)
+    assert not items and scanned == 2 and matched == 0
+    assert "总场次" in notice and "1497" in notice and "1046" in notice and "不符" in notice
+    products[1]["sub_title"] = "总场次1000"
+    products[2]["sub_title"] = "排位场次1497"
+    items, _, _, notice, _ = run_search(products, filters)
+    assert items[0].id == 1 and items[0].match_score == 100
+    assert items[1].match_score is None and "不符" not in notice
+
+
 def test_farm_and_game_count_use_explicit_values_only():
     """农场和总场次使用独立数值。缺少场次或明确冲突不得把原站筛选直接算满分。"""
     products = {i: product(i) for i in (1, 2, 3)}
@@ -490,6 +506,75 @@ def test_semantic_review_failed_retry_preserves_verified_results():
                 {1: product(1)}, FinderFilters(game="王者荣耀", keywords=["露娜全皮"]), db=SimpleNamespace(info={}))
         assert transport.call_count == 2 and items[0].match_score == 100
         assert "语义复核未完成" in notice and "重试" in notice and reason in notice and "private" not in notice
+
+
+def _run_review_transport(query, responses, *, endpoint="https://api.deepseek.com"):
+    from io import BytesIO
+    from types import SimpleNamespace
+
+    requests = []
+
+    def respond(request, opener, **kwargs):
+        requests.append((json.loads(request.data), kwargs["timeout"]))
+        reply = responses[len(requests) - 1]
+        if isinstance(reply, Exception):
+            raise reply
+        choice = {"finish_reason": "stop", "message": {"content": json.dumps(reply)}}
+        return BytesIO(json.dumps({"choices": [choice]}).encode())
+
+    with patch.object(model_client, "_load_llm", return_value=("token", "model", endpoint)), \
+         patch.object(model_client, "finder_event") as events, \
+         patch.object(model_client, "open_model", side_effect=respond):
+        items, _, _, notice, _ = run_search(
+            {i: product(i) for i in (1, 2, 3)}, FinderFilters(game="王者荣耀", keywords=["露娜全皮"]),
+            requirement=query, db=SimpleNamespace(info={}))
+    return items, notice, requests, [c.args[0] for c in events.call_args_list]
+
+
+def test_semantic_review_repairs_only_recoverable_contract_errors_in_one_new_batch():
+    """漏候选、沿用结论误带原话时重新审核完整批次，按新结论提示疑点并独立计量。"""
+    for query, first in (
+        ("王者典藏皮数量正好十个，十件整的有吗", _review_reply(("fit", "十件整"), ("fit", ""), ("fit", ""))),
+        ("王者主玩游走，得带千军破阵，也得带原初探秘者", _review_reply(("fit", ""))),
+    ):
+        reply = _review_reply(("fit", ""), ("fit", ""), ("check", query[-4:]))
+        items, notice, calls, events = _run_review_transport(query, [first, reply])
+        assert events == ["start", "response", "start", "response"]
+        assert [c[1] for c in calls] == [8, 6]
+        one, two = (call[0]["messages"] for call in calls)
+        assert one[1] == two[1] and one[0] != two[0] and query not in two[0]["content"]
+        assert [i.match_score for i in items] == [100, 100, None]
+        assert "AI 语义复核 3 个" in notice and "校验" in notice and "重试成功" in notice
+        assert ("数量不足" if len(first["reviews"]) < 3 else "引文") in notice
+
+
+def test_semantic_review_shares_one_retry_and_never_replays_protected_route():
+    """超时与纠正共用一次重试，禁止重发的模型路线及剩余时间不足均直接退回规则。"""
+    from types import SimpleNamespace
+
+    missing = _review_reply(("fit", ""))
+    for failures in ([missing, TimeoutError()], [TimeoutError(), missing], [missing, missing]):
+        items, notice, calls, _ = _run_review_transport("王者露娜全皮", failures)
+        assert len(calls) == 2 and "未完成" in notice and "重试" in notice
+        assert [item.match_score for item in items] == [100] * 3
+    _, notice, calls, _ = _run_review_transport("王者露娜全皮", [missing], endpoint="https://api.openai.com/v1")
+    assert len(calls) == 1 and "数量" in notice
+    clock = iter((43, 52))
+    with patch.object(service, "time", SimpleNamespace(monotonic=lambda: 0)), \
+         patch.object(service.semantic_review, "time", SimpleNamespace(monotonic=lambda: next(clock, 52))):
+        _, notice, calls, _ = _run_review_transport("王者露娜全皮", [missing])
+    assert len(calls) == 1 and "未重试" in notice and "数量" in notice
+
+
+def test_semantic_review_invalid_content_reports_category_without_replay_or_disclosure():
+    """伪造引文、重复序号、非法决定和越权字段均拒绝整批且不复述模型内容。"""
+    for change, reason in ((dict(cue="private"), "引文"), (dict(slot=2), "序号"),
+                           (dict(decision="private"), "决定"), (dict(price="private"), "字段")):
+        bad = _review_reply(("check", "露娜"), ("fit", ""), ("fit", ""))
+        bad["reviews"][0].update(change)
+        items, notice, calls, _ = _run_review_transport("王者露娜全皮", [bad])
+        assert len(calls) == 1 and [i.match_score for i in items] == [100] * 3
+        assert reason in notice and "未完成" in notice and "private" not in notice
 
 
 def test_semantic_review_hides_contact_fields_in_both_requests():

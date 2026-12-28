@@ -8,6 +8,22 @@ from app.workbench.ai_finder import client, service
 from app.workbench.ai_finder.schemas import FinderFilters
 
 
+def test_native_number_bounds_intersect_instead_of_keeping_only_first():
+    """同一个输入框的上下限取交集，冲突不能回退无条件列表。"""
+    field = dict(display="INPUT", method="NUMBER", type="NORMAL_PROPERTY", puid="pfs", title="皮肤数")
+    for words, expected in (
+        (["皮肤至少300个", "皮肤最多300个"], "300-300"),
+        (["必须:皮肤最多360个", "皮肤至少300个"], "300-360"),
+        (["皮肤数250到410", "皮肤至少300个", "皮肤最多370个"], "300-370"),
+    ):
+        filters = FinderFilters(game="王者荣耀", keywords=words)
+        query, = service.native_filters._queries({}, filters, [field], [])
+        assert json.loads(query.params["property"])[0]["v_uid"] == expected
+        assert query.keywords == frozenset(words)
+    filters = FinderFilters(game="王者荣耀", keywords=["皮肤至少320个", "皮肤最多310个"])
+    assert not service.native_filters._queries({}, filters, [field], [])
+
+
 @pytest.fixture
 def directory_request():
     client._directory.cache_clear()
@@ -887,3 +903,63 @@ def test_named_star_does_not_use_generic_category_or_its_owner_as_alternatives()
         filters = FinderFilters(game="王者荣耀", keywords=keywords)
         service.requirements.preserve_intent(filters, text, entries)
         assert filters.keywords == expected, text
+
+
+def test_king_spoken_vip_shortcut_requires_current_rank_but_not_an_amount():
+    """贵十和具体段位同时筛，贵十元、可选段位及贵族区间不作为精确等级。"""
+    for vip, rank, text in [("V10", "铂金", "贵十的有哪几个目前在白金段？就是铂金那个段位，最高5200块"),
+                            ("贵族等级8", "星耀", "贵八的号，当前段位星耀")]:
+        filters = FinderFilters(game="王者荣耀", keywords=[vip, rank])
+        assert service.requirements.joint_requirements(filters, text)
+    filters = FinderFilters(game="王者荣耀", keywords=["V10", "星耀"])
+    for text in ("贵十或者段位星耀", "贵十的，最好段位星耀", "贵十以上，段位星耀",
+                 "贵十元也行，星耀段位", "贵十块的星耀段位", "贵十万的号，星耀段位"):
+        assert not service.requirements.joint_requirements(filters, text)
+
+
+@pytest.mark.parametrize("a,b,text", [
+    ("糖果风暴", "仙境爱丽丝", "中路双皮，安琪拉糖果风暴外加妲己仙境爱丽丝，4700元是上限"),
+    ("撼地雄心", "钟馗神迹守卫", "想找俩战令限定，廉颇撼地雄心还有钟馗神迹守卫在一块的"),
+])
+def test_king_two_catalog_skins_together_only_when_explicit(a, b, text):
+    """具体两款外加或在一块时都需要，保留任选与单独加预算的含义。"""
+    entries = [dict(game="王者荣耀", type="skin", canonical=name, alias=name, hero=hero)
+               for name, hero in zip((a, b), ("安琪拉", "妲己") if a == "糖果风暴" else ("廉颇", "钟馗"))]
+    filters = FinderFilters(game="王者荣耀", keywords=[a, b])
+    service.requirements.preserve_intent(filters, text, entries)
+    assert filters.keywords == ["必须:" + a, "必须:" + b]
+    for other in ("最好" + text, "不要求" + text, "任选其一，" + text, "排除" + text,
+                  f"{a}外加预算1000块，可以挑{b}吗", f"{a}和{b}在一块的也行"):
+        filters = FinderFilters(game="王者荣耀", keywords=[a, b])
+        service.requirements.preserve_intent(filters, other, entries)
+        assert filters.keywords == [a, b]
+
+
+def test_king_parallel_skin_ownership_does_not_add_hero_availability():
+    """两句英雄要有指定皮肤只查两款皮肤，错配归属或另要英雄不擅自删条件。"""
+    pairs = [("伽罗", "月影弦鸣"), ("鲁班七号", "福禄兄弟")]
+    entries = [dict(game="王者荣耀", type="hero", canonical=h, alias=h) for h, _ in pairs]
+    entries.extend(dict(game="王者荣耀", type="skin", canonical=s, alias=s, hero=h, name=s) for h, s in pairs)
+    words = ["伽罗", "月影弦鸣", "鲁班七号", "福禄兄弟"]
+    text = "王者，伽罗要有月影弦鸣，鲁班七号要有福禄兄弟，只找苹果微信，预算不超过2800元"
+    for model in (words, ["月影弦鸣", "福禄兄弟"]):
+        filters = FinderFilters(game="王者荣耀", keywords=model.copy())
+        service.requirements.preserve_intent(filters, text, entries)
+        assert filters.keywords == ["必须:月影弦鸣", "必须:福禄兄弟"]
+    for query in ("最好" + text, "不要求" + text, "任选一个，" + text,
+                  "伽罗要有福禄兄弟，鲁班七号要有月影弦鸣"):
+        filters = FinderFilters(game="王者荣耀", keywords=words.copy())
+        service.requirements.preserve_intent(filters, query, entries)
+        assert filters.keywords == words
+    filters = FinderFilters(game="王者荣耀", keywords=words.copy())
+    service.requirements.preserve_intent(filters, text + "，英雄伽罗也必须有", entries)
+    assert "必须:伽罗" in filters.keywords
+
+
+def test_king_pair_of_full_sets_must_not_fall_back_to_one_set():
+    """两套搭上属于同时收齐，保留可选和预算语境。"""
+    filters = FinderFilters(game="王者荣耀", keywords=["五五朋友节全套", "冰雪之歌全套"])
+    text = "我要五五朋友节全套搭上冰雪之歌全套，1800元是上限"
+    assert service.requirements.joint_requirements(filters, text)
+    for request in ("不要求" + text, "任选" + text, "最好" + text, "五五朋友节全套和冰雪之歌全套，搭上预算1800元"):
+        assert not service.requirements.joint_requirements(filters, request)

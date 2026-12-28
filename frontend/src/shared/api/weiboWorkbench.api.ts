@@ -118,6 +118,11 @@ export type WeiboReview = {
 };
 
 export const weiboWorkbenchApi = {
+  async assistantStatus(signal: AbortSignal): Promise<boolean | null> {
+    const { data } = await api.get<{ connected: boolean | null }>(COMMANDS + "/assistant-status",
+      { signal, timeout: 5000, bypassCache: true } as CacheAwareRequestConfig);
+    return typeof data?.connected === "boolean" ? data.connected : null;
+  },
   async reviews() {
     return (await api.get<{revision: string; items: WeiboReview[]}>(STATE + "/reviews",
       {bypassCache: true} as CacheAwareRequestConfig)).data;

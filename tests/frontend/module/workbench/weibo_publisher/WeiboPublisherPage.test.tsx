@@ -35,6 +35,7 @@ beforeEach(() => {
   vi.spyOn(weiboProductsApi, "list").mockResolvedValue({ items: [] });
   vi.spyOn(listColumnsApi, "all").mockResolvedValue([]);
   vi.spyOn(weiboWorkbenchApi, "openWebsite").mockResolvedValue(undefined);
+  vi.spyOn(weiboWorkbenchApi, "assistantStatus").mockResolvedValue(false);
   vi.spyOn(weiboWorkbenchApi, "loginView").mockResolvedValue({ waiting: true });
   vi.spyOn(weiboWorkbenchApi, "load").mockResolvedValue(state);
   vi.spyOn(weiboWorkbenchApi, "reviews").mockResolvedValue({revision:state.revision, items:[]});
@@ -60,6 +61,7 @@ it("无权限的直链返回工作台，不加载工作台状态", async () => {
   visit("viewer");
   expect(await screen.findByText("工作台首页")).toBeVisible();
   expect(weiboWorkbenchApi.load).not.toHaveBeenCalled();
+  expect(weiboWorkbenchApi.assistantStatus).not.toHaveBeenCalled();
 });
 
 it("手机直接打开铺货链接时管理员也只看到工作台", async () => {
@@ -71,6 +73,7 @@ it("手机直接打开铺货链接时管理员也只看到工作台", async () =
   visit();
   expect(await screen.findByRole("button", { name: "返回工作台" })).toBeVisible();
   expect(screen.getByText(/请在电脑上启动微博助手/)).toBeVisible();
+  expect(weiboWorkbenchApi.assistantStatus).not.toHaveBeenCalled();
 });
 
 it("采集工作台只采集商品，批量入队须走审核入口", async () => {
@@ -615,9 +618,29 @@ it("线上提示打开微博助手并保留每日采集入口", async () => {
   jsdom.reconfigure({ url: "https://erp.example.test/#/workbench/weibo" });
   visit();
   expect(await screen.findByText(/请在电脑上启动微博助手/)).toBeTruthy();
+  expect(screen.getByText("微博助手未连接")).toBeVisible();
   expect(screen.getByRole("button", { name: "微博助手登录" })).toBeTruthy();
   expect(screen.getByRole("checkbox", { name: "每日自动采集" })).toBeTruthy();
   expect(screen.queryByText("本机 Chrome 采集")).toBeNull();
+});
+
+it("线上只自动检测助手连接，回到页面刷新状态，不访问第三方或提交任务", async () => {
+  jsdom.reconfigure({ url: "https://erp.example.test/#/workbench/weibo" });
+  vi.mocked(weiboWorkbenchApi.assistantStatus).mockResolvedValueOnce(true).mockRejectedValueOnce(new Error("读取中断"));
+  visit();
+  expect(await screen.findByText("微博助手已连接")).toBeVisible();
+  expect(screen.queryByText(/请在电脑上启动微博助手/)).toBeNull();
+  expect(await screen.findByRole("button", { name: "微博助手登录" })).toBeVisible();
+  expect(screen.queryByText("未检查")).toBeNull();
+  expect(screen.queryByRole("button", { name: /检查.*登录状态/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /打开官网/ })).toBeNull();
+  fireEvent.focus(window);
+  expect(await screen.findByText("微博助手连接状态未知")).toBeVisible();
+  fireEvent.focus(window);
+  expect(await screen.findByText("微博助手未连接")).toBeVisible();
+  expect(weiboWorkbenchApi.loginView).not.toHaveBeenCalled();
+  expect(weiboWorkbenchApi.openWebsite).not.toHaveBeenCalled();
+  expect(weiboWorkbenchApi.submit).not.toHaveBeenCalled();
 });
 
 it("可单独同步微博助手库存，不会触发新采集或发布", async () => {

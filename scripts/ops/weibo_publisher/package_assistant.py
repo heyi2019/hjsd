@@ -13,7 +13,7 @@ def build():
     OUTPUT.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=OUTPUT) as temp:
         folder = Path(temp) / "微博助手"
-        files = [BACKEND / name for name in ("browser.py", "login_view.py", "merchant_verification.py")]
+        files = [BACKEND / name for name in ("browser.py", "capture_snapshot.py", "login_view.py", "merchant_verification.py")]
         files += [DESKTOP / name for name in ("local_assistant.py", "local_inventory.py", "chrome/collectionFilters.js", "chrome/gameScreen.js")]
         files += [p.relative_to(ROOT) for p in (ROOT / DESKTOP).glob("*.js")
                   if p.name not in {"panel.js", "collectionRun.js", "publishSchedule.js", "collectionSchedule.js"}]

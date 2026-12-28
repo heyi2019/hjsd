@@ -93,6 +93,12 @@ async def connect_assistant(ws: WebSocket):
     await assistant.connect(ws, commands.handle_assistant)
 
 
+@command_router.get("/assistant-status")
+async def assistant_status(response: Response, user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
+    return {"connected": await assistant.connected(user)}
+
+
 @command_router.get("", response_model_exclude_none=True)
 def list_commands(db: DB, command_id: int | None = None, summary: bool = False,
                   user: CurrentUser = require_permissions(PERM_WEIBO_USE)) -> schemas.CommandsOut:

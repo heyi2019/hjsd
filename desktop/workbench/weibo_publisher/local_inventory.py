@@ -4,8 +4,8 @@ import os
 from pathlib import Path
 import tempfile
 
-_CAPTURE = ("original", "cost", "display", "game", "camp", "listedAt", "shelfStatus",
-            "syncIssue", "capturedAt", "priceUpdatedAt")
+from app.workbench.weibo_publisher import capture_snapshot
+
 _PRODUCT = ("updatedAt", "peerCode", "camp", "floorPrice", "floorPriceAuto", "system",
             "peer", "crab", "privatePrice", "platform", "price")
 
@@ -27,12 +27,11 @@ def remember(root, identity, state):
     for row in state.get("captures", []):
         data = row["payload"]
         stamp = row["syncedAt"]
-        if not stamp or not data.get("warehouse") or not data.get("discounted") or data.get("error"):
+        if not stamp or not capture_snapshot.ready(data):
             continue
         item = entries.setdefault(row["goods"], {"goods": row["goods"]})
         if stamp > item.get("capture", {}).get("syncedAt", 0):
-            fields = {k: data[k] for k in _CAPTURE if data.get(k) not in (None, "")}
-            item["capture"] = {**fields, "syncedAt": stamp}
+            item["capture"] = capture_snapshot.capture_fields(data, stamp)
             changed = True
     for row in state.get("archives", []):
         data = row["payload"]

@@ -20,6 +20,7 @@ from app.domain.users import User
 from app.domain.weibo import WeiboCommand, WeiboProduct
 from app.shared.audit import record_audit
 from app.workbench.weibo_publisher import assistant, browser, review_queue, scheduled_review, schemas, service, sessions
+from app.workbench.weibo_publisher import capture_snapshot
 
 _log = logging.getLogger(__name__)
 _ACTIVE = ("QUEUED", "RUNNING")
@@ -236,6 +237,8 @@ async def run(bind, user, cid, private, key):
 
 
 def _check_assistant_save(action, state, previous):
+    if state.revision != previous.revision:
+        raise Conflict("工作台状态已在其他窗口更新，请刷新后重试", code=ErrorCode.VERSION_CONFLICT)
     current = schemas.StateIn.model_validate(previous.model_dump())
     collect = action in {"collect", "syncPrice"}
     publish = action in {"enqueue", "publish", "resolve", "lookup"}
@@ -300,12 +303,9 @@ async def _execute(bind, key, cid, private, *, channel=None):
                 changes = []
                 for row in state.captures:
                     data = row.payload
-                    if (not row.synced_at or row.synced_at <= synced.get(row.goods, 0)
-                            or not data.get("warehouse") or not data.get("discounted") or data.get("error")):
+                    if row.synced_at <= synced.get(row.goods, 0) or not capture_snapshot.ready(data):
                         continue
-                    fields = {field.alias: data[field.alias] for field in schemas.Capture.model_fields.values()
-                              if data.get(field.alias) not in (None, "")}
-                    capture = schemas.Capture.model_validate({**fields, "syncedAt": row.synced_at})
+                    capture = schemas.Capture.model_validate(capture_snapshot.capture_fields(data, row.synced_at))
                     changes.append(schemas.ProductItem(goods=row.goods, capture=capture))
                 for start in range(0, len(changes), 100):
                     service.sync_products(db, user, schemas.SyncRequest(items=changes[start:start+100]))
@@ -333,7 +333,9 @@ async def _execute(bind, key, cid, private, *, channel=None):
     result, error = None, "操作中断，请先核对第三方平台的实际结果。"
     try:
         state = await asyncio.to_thread(load)
-        synced.update((row["goods"], row["syncedAt"]) for row in state.get("captures", []))
+        # 失败记录可携带此前核价的时间。重试补齐截图后仍须首次同步该版本。
+        synced.update((row["goods"], row["syncedAt"]) for row in state.get("captures", [])
+                      if capture_snapshot.ready(row["payload"]))
         if channel:
             permission = command_permission(action)
             await channel.authorize(permission)
@@ -347,7 +349,8 @@ async def _execute(bind, key, cid, private, *, channel=None):
             outcome = await browser.run(user, command=command, state=state, save=save, stock=stock, progress=progress)
         if outcome["ok"] is True:
             if action == "syncInventory":
-                result = await asyncio.to_thread(_sync_inventory, bind, user, outcome["inventory"])
+                # 回传时重新核验过的账号可能已经失去商品编辑权限。
+                result = await asyncio.to_thread(_sync_inventory, bind, channel.user, outcome["inventory"])
                 error = ""
             elif command["action"] == "recheck":
                 summary, groups = await asyncio.to_thread(

@@ -1,4 +1,3 @@
-import { HelpHint } from "@/shared/ui/HelpHint";
 import { ShopOutlined, WeiboOutlined } from "@ant-design/icons";
 import { Alert, Space } from "antd";
 import { createPortal } from "react-dom";
@@ -12,37 +11,32 @@ export function LoginPanel() {
   const { active, blocked, checking, error, image, local, opening, openWebsite, ready, results, start, check } = useOfficialLogin();
   const busy = !!active || !!checking || !!opening;
   return <div className="weibo-login">
-    {!local && <Alert type="info" showIcon message="请在电脑上启动微博助手，登录当前 ERP 账号并选择相同工作室。采集和发布由这台电脑执行，定时采集期间请保持助手在线。" />}
-    <div className="weibo-login__accounts">
+    <Space wrap size="middle">
       {(["merchant", "weibo"] as const).map(platform => {
         const name = names[platform];
         const merchant = platform === "merchant";
-        const running = active?.target.platform === platform;
         const result = results[platform];
-        const status = checking === platform ? "检查中" : running ? (ready ? "等待验证" : "连接中")
-          : result === undefined ? "未检查" : result ? "已登录" : "未登录";
-        return <section key={platform} className="weibo-login__account" aria-label={name}>
-          <div className="weibo-login__identity">
-            {merchant ? <ShopOutlined aria-hidden /> : <WeiboOutlined aria-hidden />}
-            <strong>{name}</strong>
-            <span aria-live="polite">助手 <StatusTag status={status} label={status}
-              color={running || checking === platform ? "processing" : result ? "success" : "default"} /></span>
-          </div>
-          <span className="weibo-login__scope">{merchant ? <><HelpHint label="助手登录" text="助手登录">自动采集使用此登录。</HelpHint>供本机助手执行采集</> : "登录保存在运行微博助手的电脑上，请用本人微博扫码"}</span>
+        return <section key={platform} aria-label={name}>
           <Space wrap>
-            {local ? <PermissionButton permission="weibo.settings" disabled={busy}
-              loading={opening === platform} aria-label={name + "用 Chrome 打开官网"}
-              onClick={() => void openWebsite(platform)}>Chrome 打开官网</PermissionButton> :
-              <PermissionButton permission="weibo.settings" href={merchant ? "https://kejinlianmeng.com/panel" : "https://weibo.com/"}
-                target="_blank" rel="noopener noreferrer" aria-label={name + "打开官网"}>打开官网</PermissionButton>}
-            <PermissionButton permission="weibo.settings" type="primary" disabled={busy} aria-label={name + "助手登录"}
-              loading={running} onClick={() => start(platform)}>助手登录</PermissionButton>
-            <PermissionButton permission="weibo.settings" disabled={busy} loading={checking === platform}
-              aria-label={"检查" + name + "登录状态"} onClick={() => void check(platform)}>检查状态</PermissionButton>
+            <PermissionButton permission="weibo.settings" disabled={busy} aria-label={name + "助手登录"}
+              icon={merchant ? <ShopOutlined /> : <WeiboOutlined />}
+              loading={active?.target.platform === platform} onClick={() => start(platform)}>
+              {merchant ? "氪金联盟登录" : "微博扫码登录"}
+            </PermissionButton>
+            {local && <>
+              <PermissionButton permission="weibo.settings" disabled={busy}
+                loading={opening === platform} aria-label={name + "用 Chrome 打开官网"}
+                onClick={() => void openWebsite(platform)}>Chrome 打开官网</PermissionButton>
+              <PermissionButton permission="weibo.settings" disabled={busy} loading={checking === platform}
+                aria-label={"检查" + name + "登录状态"} onClick={() => void check(platform)}>检查状态</PermissionButton>
+            </>}
+            {result !== undefined && <span role="status">
+              <StatusTag status={result ? "success" : "default"} label={result ? "已登录" : "未登录"} />
+            </span>}
           </Space>
         </section>;
       })}
-    </div>
+    </Space>
     {active && <div className="weibo-login__progress">
       <span role="status">{names[active.target.platform]} · {!ready ? "正在连接官网" : active.popup ? "请在助手窗口完成验证"
         : "请在下方官网完成验证"}，窗口有效期 5 分钟。</span>

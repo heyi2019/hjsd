@@ -11,7 +11,7 @@ from uuid import uuid4
 from fastapi import Request, WebSocket, WebSocketDisconnect
 
 from app.core import database
-from app.core.errors import AppError, PermissionDenied
+from app.core.errors import AppError, Conflict, PermissionDenied
 from app.core.security import PERM_WEIBO_USE
 from app.core.settings import get_settings
 from app.settings.auth.session import get_current_user
@@ -19,6 +19,7 @@ from app.workbench.weibo_publisher import sessions
 
 OFFLINE = "微博助手未连接，请在电脑上启动微博助手并登录相同账号和工作室。"
 MAX_BYTES = 128 * 1024 * 1024
+_STATUS = "assistant-status"
 
 
 def required():
@@ -27,6 +28,19 @@ def required():
 
 def _path(user):
     return sessions._directory() / f"a-{user.active_team_id or 0}-{user.id}.sock"
+
+
+async def connected(user) -> bool | None:
+    """跨进程询问 ERP 持有的连接。探测超时和明确离线分开展示。"""
+    if not required():
+        return False
+    try:
+        async with asyncio.timeout(2):
+            return await dispatch(user, _STATUS, {})
+    except (FileNotFoundError, ConnectionRefusedError):
+        return False
+    except (OSError, ValueError):
+        return None
 
 
 async def dispatch(user, cid, data):
@@ -59,7 +73,9 @@ class Channel:
         self.user = user
         self.serial = asyncio.Lock()
         self.replies = asyncio.Queue(maxsize=1)
+        self.ready = False
         self.closed = asyncio.Event()
+        self.close_code = 1008
         self.clients = set()
 
     async def authorize(self, permission):
@@ -79,7 +95,7 @@ class Channel:
                     message = await self.replies.get()
                 if not message or message.get("id") != key:
                     raise ConnectionError
-                await self.authorize(permission)
+                _, self.user = await self.authorize(permission)
                 method, value = message["method"], message["value"]
                 if method == "done" and isinstance(value, dict):
                     return value
@@ -87,7 +103,10 @@ class Channel:
                     raise ValueError
                 result = await asyncio.to_thread(callbacks[method], value)
                 await self.ws.send_json({"type": "ack", "id": key, "value": result})
-        except Exception:
+        except Exception as exc:
+            # 版本冲突只中断当前命令。允许助手重连，不能将冲突当成登录失效。
+            if isinstance(exc, Conflict):
+                self.close_code = 1011
             self.closed.set()
             raise
 
@@ -97,6 +116,11 @@ class Channel:
         try:
             async with asyncio.timeout(5):
                 cid, data = json.loads(await reader.readline())
+            if cid == _STATUS:
+                # 不占用执行队列，也不向助手发起任何第三方登录或浏览器操作。
+                writer.write(b"true\n" if self.ready and not self.closed.is_set() else b"false\n")
+                await writer.drain()
+                return
             async with self.serial:
                 if self.closed.is_set() or reader.at_eof():
                     return
@@ -137,6 +161,7 @@ class Channel:
             await self.ws.accept()
             reader = asyncio.create_task(self.read())
             await self.ws.send_json({"ready": True, "user": self.user.id, "team": self.user.active_team_id})
+            self.ready = True
             while not self.closed.is_set():
                 try:
                     await asyncio.wait_for(self.closed.wait(), 30)
@@ -158,6 +183,7 @@ class Channel:
 
 async def connect(ws: WebSocket, handle):
     # 原生助手使用 Authorization 头。拒绝网页、查询串、开发态别名及重复绑定。
+    code = 1008
     try:
         if (not required() or "origin" in ws.headers or ws.scope["query_string"]
                 or not ws.headers.get("authorization")):
@@ -166,8 +192,10 @@ async def connect(ws: WebSocket, handle):
         path = _path(user)
         with path.with_suffix(".lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            await Channel(ws, user).serve(path, handle)
+            channel = Channel(ws, user)
+            await channel.serve(path, handle)
+            code = channel.close_code
     except (AppError, ValueError, OSError, WebSocketDisconnect):
         pass
     with suppress(RuntimeError, OSError):
-        await ws.close(code=1008)
+        await ws.close(code=code)

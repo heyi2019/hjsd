@@ -69,7 +69,12 @@ async function checkConnectedStock(goods) {
 // 整批检查、每件上传前及点击前共用已关联编号。关联一旦确认，本批内不能因断连而退回本机。
 export async function checkAvailability(items, sharedGoods = new Set()) {
   const {collected=[]} = await db.get("collected");
-  const blocked = new Map(collected.filter(unavailable).map(row=>[row.goods,row.shelfStatus]));
+  const blocked = new Map();
+  for (const row of collected) {
+    // 核对异常可能没有新的核价时间，不能仅凭 ERP 上一次的在售状态放行。
+    const reason = unavailable(row) ? row.shelfStatus : row.syncIssue || (row.restricted && "货源受限");
+    if (reason) blocked.set(row.goods,reason);
+  }
   const checked = new Set();
   for (const item of items) {
     const status = blocked.get(item.goods);

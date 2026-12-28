@@ -8,6 +8,8 @@ import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { ToolPageHeader } from "@/shared/ui/ToolPageHeader";
 import { weiboWorkbenchApi, type WeiboState, type WeiboAction } from "@/shared/api/weiboWorkbench.api";
 import { SharedProducts } from "./products/SharedProducts";
+import { AssistantStatus } from "./login/AssistantStatus";
+import { localChrome } from "./collection/chromeReader";
 import { collectionPlan } from "./collection/collectionPlan";
 import { PublisherActivity } from "./PublisherActivity";
 import { CollectionWorkbench } from "./CollectionWorkbench";
@@ -91,6 +93,7 @@ function Publisher() {
   return <section className="ui-stack weibo-publisher" aria-label="微博铺货">
     <div className="weibo-publisher__bar">
       <ToolPageHeader title="微博铺货" parent="/workbench" parentLabel="工作台" />
+      {!localChrome() && <AssistantStatus />}
       {can("artwork.use") && <Link to="/workbench/artwork/describe/samples" target="_blank" rel="noopener noreferrer">打开 AI 描述学习库 ↗</Link>}
     </div>
     {error && <Alert type="error" showIcon message={error} action={<PermissionButton permission="weibo.use" onClick={() => void load()}>重试</PermissionButton>} />}

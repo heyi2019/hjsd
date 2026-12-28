@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
+import { localChrome } from "../collection/chromeReader";
 import { openLoginStream, type LoginChannel } from "@/shared/api/weiboLoginStream";
 import { weiboWorkbenchApi, type LoginView, type LoginInput, type LoginPlatform, type LoginWindow } from "@/shared/api/weiboWorkbench.api";
 
 export const names = { merchant: "氪金联盟", weibo: "微博" };
-const isLocal = () => import.meta.env.DEV && ["http://localhost:5188", "http://127.0.0.1:5188"].includes(location.origin);
 
 type Active = { target: LoginWindow; popup: Window | null; showHere: () => void; stop: () => void; send: (input: LoginInput) => void };
 
 export function useOfficialLogin() {
-  const local = isLocal();
+  const local = localChrome();
   const [blocked, setBlocked] = useState<LoginPlatform | null>(null);
   const [active, setActive] = useState<Active | null>(null);
   const [image, setImage] = useState("");

@@ -6,7 +6,7 @@ import {
 } from "@/shared/api/weiboWorkbench.api";
 import { HelpHint, Select, MoneyInput } from "@/shared/ui";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
-import { PermissionButton } from "@/shared/ui/PermissionButton";
+import { PermissionButton, PermissionGate } from "@/shared/ui/PermissionButton";
 import { ErrorBanner } from "@/shared/ui/ErrorBanner";
 import { collectionPlan, collectionDefaults, type CollectionForm } from "./collection/collectionPlan";
 import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
@@ -140,9 +140,11 @@ export function CollectionWorkbench({ commandKey, state, onSave, onSubmit, actin
   return <div className="ui-stack weibo-workbench">
     {localChrome() &&
       <ChromeCollection onBusy={setChromeBusy} form={form} revision={state.revision} reload={reload} disabled={acting || loading || checking} />}
-    <ListPanelCard title="第三方登录" help="打开官网使用当前浏览器。检查状态只核对微博助手的登录。">
-      <LoginPanel />
-    </ListPanelCard>
+    <PermissionGate permission="weibo.settings">
+      <ListPanelCard title="第三方登录" help="首次使用或登录过期时，在助手窗口完成氪金联盟验证或微博扫码。">
+        <LoginPanel />
+      </ListPanelCard>
+    </PermissionGate>
     <ListPanelCard title="采集条件与定价" help="按折后提货价筛选和定价。限定上架时间时跳过时间不明的商品。">
       <div className="weibo-fields">
         <label>最低提货价<MoneyInput value={form.minCost} placeholder="不限" onChange={e => set("minCost", e.target.value)} /></label>

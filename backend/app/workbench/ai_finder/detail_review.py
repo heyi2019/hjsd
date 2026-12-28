@@ -4,7 +4,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, wait
 from decimal import Decimal, InvalidOperation
 import re
-from typing import Callable
+from typing import Callable, NamedTuple
 
 from pydantic import ValidationError
 
@@ -179,11 +179,17 @@ def _hero_owned(detail: FinderDetailOut, groups: list[dict], name: str) -> bool 
     return None
 
 
+class Inspection(NamedTuple):
+    detail: FinderVerifiedDetailOut
+    atlas: dict[str, bool | None]
+
+
 def verify(detail: FinderDetailOut, groups: list[dict], conditions: FinderVerificationIn | FinderItem,
-           entries: list[dict]) -> FinderVerifiedDetailOut:
+           entries: list[dict], references: tuple[str, ...] = ()) -> Inspection:
     evidence = {term: group.complete for group in detail.collections for term in group.terms}
     if detail.game != "王者荣耀":
-        return FinderVerifiedDetailOut(**detail.model_dump(), verification=matching.verify_conditions(conditions, evidence))
+        result = FinderVerifiedDetailOut(**detail.model_dump(), verification=matching.verify_conditions(conditions, evidence))
+        return Inspection(result, {})
 
     skins = [g for g in groups if g.get("title") == "皮肤" and g.get("countType") == "ALL"]
     group = skins[0] if len(skins) == 1 else {}
@@ -199,7 +205,8 @@ def verify(detail: FinderDetailOut, groups: list[dict], conditions: FinderVerifi
     identity = {p.value for p in detail.safety if p.name == "实名"}
     price = _price(detail.price)
     labels = conditions.matched_conditions + conditions.missed_conditions + conditions.unverified_conditions
-    for label in labels:
+    # 补查原话提到、首轮可能漏掉的资料。只为语义审核提供证据，不增加买家筛选条件。
+    for label in dict.fromkeys([*labels, *references]):
         word = label.removeprefix("排除:").removeprefix("必须:").strip()
         if word in matching.COLLECTION_TERMS:
             evidence.setdefault(word, None)
@@ -269,7 +276,10 @@ def verify(detail: FinderDetailOut, groups: list[dict], conditions: FinderVerifi
             and detail.area.strip() not in {"", "-", "未知"} and detail.server.strip() not in {"", "-", "未知"}
             and len(identity) == 1 and identity <= {"可二次实名", "不可二次实名", "可修改", "不可修改"}):
         basis = FinderPriceBasis(area=detail.area.strip(), server=detail.server.strip(), identity=next(iter(identity)))
-    return FinderVerifiedDetailOut(**detail.model_dump(), verification=verified, price_basis=basis)
+    detail_out = FinderVerifiedDetailOut(**detail.model_dump(), verification=verified, price_basis=basis)
+    targets = {label.removeprefix("排除:").removeprefix("必须:").strip() for label in labels}
+    targets.update(references)
+    return Inspection(detail_out, {k: evidence[k] for k in sorted(targets & assets) if k in evidence})
 
 
 def _reject(detail: FinderVerifiedDetailOut, keywords: list[str]) -> bool:
@@ -287,20 +297,22 @@ def _reject(detail: FinderVerifiedDetailOut, keywords: list[str]) -> bool:
 
 
 def review_top(
-    items: list[FinderItem], limit: int, keywords: list[str], load: Callable[[FinderItem], FinderVerifiedDetailOut],
+    items: list[FinderItem], limit: int, keywords: list[str], load: Callable[[FinderItem], Inspection],
     entries: list[dict],
-) -> tuple[list[FinderItem], int, str]:
+) -> tuple[list[FinderItem], int, str, dict[int, Inspection]]:
     """并行核对首批候选。仅把商品数据交给工作线程，不跨线程共享数据库会话。"""
     jobs = [(item, _POOL.submit(load, item)) for item in items[:min(limit, REVIEW_LIMIT)]]
     done, pending = wait([future for _, future in jobs], timeout=REVIEW_SECONDS)
     for future in pending:
         future.cancel()
     reviewed, failed = [], []
+    accepted = {}
     for item, future in jobs:
         try:
             if future not in done:
                 raise TimeoutError
-            detail = future.result()
+            inspection = future.result()
+            detail = inspection.detail
             if not detail.game:
                 raise client.FinderUpstreamError("详情缺少游戏名称")
         except (client.FinderUpstreamError, TimeoutError, ValidationError):
@@ -310,6 +322,7 @@ def review_top(
             continue
         if _reject(detail, keywords):
             continue
+        accepted[item.id] = inspection
         changes = detail.verification.model_dump()
         changes["price_basis"] = detail.price_basis
         if _price(detail.price) is not None:
@@ -334,4 +347,4 @@ def review_top(
                    for label in (e.get("alias"), e.get("canonical")) if label}
         remaining = [item.model_copy(update=matching.verify_conditions(item, pending).model_dump())
                      for item in remaining]
-    return reviewed + failed + remaining, dropped, "，".join(parts)
+    return reviewed + failed + remaining, dropped, "，".join(parts), accepted

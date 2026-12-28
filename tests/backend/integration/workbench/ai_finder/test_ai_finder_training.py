@@ -35,9 +35,15 @@ def test_similar_phrases_keep_current_search_constraints():
     with patch.object(service.glossary, "search_entries", return_value=terms), \
          patch.object(requirements.samples, "load", return_value=rows), \
          patch.object(service.client, "call_api", side_effect=website), \
-         patch.object(model_client, "call_json", return_value=FinderFilters(game="王者荣耀", keywords=["黑鹅"])) as call:
+         patch.object(model_client, "call_json", side_effect=[
+             FinderFilters(game="王者荣耀", keywords=["黑鹅"]),
+             {"reviews": [{"slot": 1, "decision": "fit", "cue": ""}]},
+         ]) as call:
         result, items, *_ = service.search(object(), "王者 安卓QQ 2500以内 想要黑鹅", "", 20)
-    prompt = call.call_args.args[1]
+    parse, review = call.call_args_list
+    prompt = parse.args[1]
+    assert "黑鹅" in review.args[2] and "天鹅之梦" in review.args[2]
+    assert all(word not in review.args[2] for word in ("8847", "老区", "苹果微信", "二次人脸"))
     assert "黑鹅" in prompt and all(word not in prompt for word in ("8847", "老区", "苹果微信 8847"))
     assert result.keywords == ["天鹅之梦"] and result.exclude_keywords == []
     assert result.platform == "安卓QQ" and result.price_max == 2500

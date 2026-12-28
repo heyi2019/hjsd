@@ -64,6 +64,9 @@ def call_json(
     user_prompt: str,
     max_tokens: int = DEFAULT_MAX_TOKENS,
     validate: Callable[[dict], Any] | None = None,
+    *,
+    attempts: int = LLM_MAX_ATTEMPTS,
+    timeout: float = 20,
 ) -> Any | None:
     """调用所选模型 返回 JSON 对象；未配置或最终失败返回 None。
 
@@ -85,7 +88,7 @@ def call_json(
         "stream": False,
         "response_format": {"type": "json_object"},
     }
-    for _ in range(LLM_MAX_ATTEMPTS):
+    for _ in range(attempts):
         request = urllib.request.Request(
             endpoint + "/chat/completions",
             data=json.dumps(payload_body).encode(),
@@ -94,7 +97,7 @@ def call_json(
         )
         finder_event('start', model=model)
         try:
-            with open_model(request, _LLM_OPENER.open, timeout=20, team_id=current_team(db)) as response:
+            with open_model(request, _LLM_OPENER.open, timeout=timeout, team_id=current_team(db)) as response:
                 payload = json.loads(response.read(65536))
         except Exception:
             finder_event('unknown')

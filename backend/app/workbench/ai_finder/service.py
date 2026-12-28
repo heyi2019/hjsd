@@ -3,11 +3,12 @@ from __future__ import annotations
 
 from collections import deque
 import re
+import time
 import urllib.parse
 
 from sqlalchemy.orm import Session
 
-from app.workbench.ai_finder import client, detail_review, glossary, image_proxy, matching, native_filters, requirements
+from app.workbench.ai_finder import client, detail_review, glossary, image_proxy, matching, native_filters, requirements, semantic_review
 from app.workbench.ai_finder.schemas import (
     FinderDetailOut, FinderFilters, FinderItem, FinderVerificationIn, FinderVerifiedDetailOut, PropertyPair,
 )
@@ -62,6 +63,7 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
     """返回 (filters, items, scanned, matched, ai_parsed, notice)。matched 为截断前命中总数。"""
     # 词库在搜索开始时读一次：解析阶段用全量词表（游戏尚未确定），
     # 解析出 filters.game 后收敛到「当前游戏 + 通用」供匹配阶段使用。
+    started = time.monotonic()
     all_entries = glossary.search_entries(db)
     parsed = requirements.parse_with_ai(db, requirement, all_entries) if confirmed_filters is None else None
     ai_parsed = parsed is not None
@@ -166,10 +168,22 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
         ))
     removed = 0
     if auto_review:
-        items, removed, report = detail_review.review_top(
-            items, limit, required.keywords, lambda item: get_verified_detail(item.id, website_url, item, entries), entries,
+        catalog = semantic_review.catalog(entries, requirement, match_filters) if ai_parsed else []
+        references = tuple(dict.fromkeys(row["canonical"] for row in catalog))
+
+        def inspect(item: FinderItem) -> detail_review.Inspection:
+            detail, groups = _read_detail(item.id, website_url)
+            return detail_review.verify(detail, groups, item, entries, references)
+
+        items, removed, report, details = detail_review.review_top(
+            items, limit, required.keywords, inspect, entries,
         )
         notice = "；".join(filter(None, [notice, report]))
+        if ai_parsed and details and db is not None:
+            items, semantic_notice = semantic_review.review(
+                db, requirement, items, details, catalog, started=started,
+            )
+            notice += "；" + semantic_notice
         if any(word.removeprefix("必须:").startswith("总场次")
                for item in items for word in item.unverified_conditions):
             notice += "；部分商品缺少一致的总场次数据，场次待核实"
@@ -183,7 +197,7 @@ def get_detail(item_id: int, website_url: str) -> FinderDetailOut:
 def get_verified_detail(item_id: int, website_url: str, conditions: FinderVerificationIn | FinderItem,
                         entries: list[dict]) -> FinderVerifiedDetailOut:
     detail, groups = _read_detail(item_id, website_url)
-    return detail_review.verify(detail, groups, conditions, glossary.scope_entries(entries, detail.game))
+    return detail_review.verify(detail, groups, conditions, glossary.scope_entries(entries, detail.game)).detail
 
 
 def _read_detail(item_id: int, website_url: str) -> tuple[FinderDetailOut, list[dict]]:

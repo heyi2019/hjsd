@@ -73,7 +73,7 @@ export function useOfficialLogin() {
     setError("");
     setReady(false);
     if (!window.isSecureContext) {
-      setError("云端登录需要通过 HTTPS 访问 ERP。");
+      setError("助手登录需要通过 HTTPS 访问 ERP。");
       return;
     }
     let popup = !inline ? window.open("about:blank", "_blank", "popup,width=1280,height=820,resizable=yes") : null;
@@ -84,7 +84,7 @@ export function useOfficialLogin() {
     }
     if (popup) {
       popup.opener = null;
-      popup.document.title = names[platform] + "官网登录 · ERP 云端浏览器";
+      popup.document.title = names[platform] + "官网登录 · 微博助手";
       const popupHead = popup.document.head;
       document.head.querySelectorAll('link[rel="stylesheet"],style').forEach(el =>
         popupHead.appendChild(el.cloneNode(true)));

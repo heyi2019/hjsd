@@ -1,4 +1,4 @@
-"""提交后在持有账号会话的 ERP 进程内执行。每次数据库操作独立提交，不跨浏览器等待持有事务。"""
+"""生产由微博助手执行浏览器操作，ERP 管理任务与数据。每次数据库操作独立提交，不跨浏览器等待持有事务。"""
 from __future__ import annotations
 
 import asyncio
@@ -19,7 +19,7 @@ from app.settings.auth.session import current_for_account
 from app.domain.users import User
 from app.domain.weibo import WeiboCommand, WeiboProduct
 from app.shared.audit import record_audit
-from app.workbench.weibo_publisher import browser, login_view, review_queue, scheduled_review, schemas, service, sessions
+from app.workbench.weibo_publisher import assistant, browser, review_queue, scheduled_review, schemas, service, sessions
 
 _log = logging.getLogger(__name__)
 _ACTIVE = ("QUEUED", "RUNNING")
@@ -37,7 +37,7 @@ def _audit(db, user, row, event):
 
 
 def command_permission(action: str) -> str:
-    if action in {"collect", "syncPrice", "recheck"}:
+    if action in {"collect", "syncPrice", "syncInventory", "recheck"}:
         return "weibo.collect"
     if action in {"collage", "generateCopy"}:
         return "weibo.edit"
@@ -47,6 +47,8 @@ def command_permission(action: str) -> str:
 
 
 def submit(db, user, action, payload, tasks, *, scheduled_slot=None):
+    if action == "syncInventory" and not assistant.required():
+        raise PermissionDenied("请在连接微博助手的 ERP 中同步库存")
     if not user.has(command_permission(action)):
         raise PermissionDenied("无权提交该铺货任务")
     # 与鉴权持有的用户共享锁分离，避免并发请求同时升级行锁。
@@ -144,11 +146,13 @@ def cancel(db, user, cid):
     return output(row)
 
 
-def _start(bind, key, cid, private):
+def _start(bind, key, cid, private, owner=None):
     with Session(bind) as db, db.begin():
         row = db.get(WeiboCommand, cid, with_for_update=True)
-        if not row or row.status != "QUEUED" or browser.scoped_key(
-                browser.session_key(row.user_id, row.action, row.payload), row.team_id) != key:
+        if owner and (not row or row.user_id != owner.id or row.team_id != owner.active_team_id):
+            raise PermissionDenied("任务不属于当前微博助手")
+        if not row or row.status != "QUEUED" or (not owner and browser.scoped_key(
+                browser.session_key(row.user_id, row.action, row.payload), row.team_id) != key):
             return None
         # 共享的是商户登录，数据、审计与权限始终属于本条任务的发起人。
         account = db.get(User, row.user_id)
@@ -183,7 +187,11 @@ async def _route(bind, key, cid, private):
     # 首个请求可能是登录页或普通命令。持锁进程始终按当前请求分派。
     async def handle(command_id, data):
         if command_id is None:
-            return await login_view.render(key, **data)
+            from app.workbench.weibo_publisher import login_view
+            try:
+                return await login_view.render(key, **data)
+            except login_view.Error as exc:
+                raise OSError from exc
         await _execute(bind, key, command_id, data)
 
     return await sessions.route(key, cid, private, handle)
@@ -200,31 +208,79 @@ async def render_view(bind, key, user, request, *, streaming=False):
     key = browser.scoped_key(key, user.active_team_id)
     try:
         async with asyncio.timeout(24):
-            return await _route(bind, key, None, {
+            data = {
                 "uid": user.id, "is_admin": user.is_admin, "mode": request.mode, "streaming": streaming,
                 "window": request.window, "digit": request.key,
                 "pointer": request.pointer.model_dump() if request.pointer else None,
                 "moves": [point.model_dump() for point in request.moves] if request.moves else None,
-            })
-    except (TimeoutError, OSError, ValueError, browser.Error):
+            }
+            if assistant.required():
+                return await assistant.dispatch(user, None, {**data, "platform": request.platform})
+            return await _route(bind, key, None, data)
+    except (TimeoutError, OSError, ValueError):
+        if assistant.required():
+            return {"error": assistant.OFFLINE}
         return {"error": "暂时无法打开官网登录页，请稍后重试。"}
 
 
 async def run(bind, user, cid, private, key):
     try:
-        await _route(bind, key, cid, private)
+        if assistant.required():
+            await assistant.dispatch(user, cid, private)
+        else:
+            await _route(bind, key, cid, private)
     except Exception as exc:
         _log.error("微博会话 %s 异常 %s", cid, type(exc).__name__)
-        await asyncio.to_thread(_finish, bind, user, cid, None, "账号会话中断，请核对任务状态。", queued_only=True)
+        message = assistant.OFFLINE if assistant.required() else "账号会话中断，请核对任务状态。"
+        await asyncio.to_thread(_finish, bind, user, cid, None, message, queued_only=True)
 
 
-async def _execute(bind, key, cid, private):
-    started = await asyncio.to_thread(_start, bind, key, cid, private)
+def _check_assistant_save(action, state, previous):
+    current = schemas.StateIn.model_validate(previous.model_dump())
+    collect = action in {"collect", "syncPrice"}
+    publish = action in {"enqueue", "publish", "resolve", "lookup"}
+    if not collect and not publish:
+        raise PermissionDenied("此操作不能修改工作台")
+    if collect and (state.jobs != current.jobs or state.archives != current.archives):
+        raise PermissionDenied("采集不能修改发布队列")
+    if publish and state.captures != current.captures:
+        raise PermissionDenied("发布不能改写采集记录")
+    allowed = {"collection_report"} if collect else {"next_code"}
+    if state.settings.model_dump(exclude=allowed) != current.settings.model_dump(exclude=allowed):
+        raise PermissionDenied("微博助手不能更改采集计划或发布设置")
+    def protected_assets(value):
+        return {a.storage_key: a.images for a in value.assets
+                if a.storage_key.startswith("shots:") != collect}
+    if protected_assets(state) != protected_assets(current):
+        raise PermissionDenied("不能改写其他操作的配图")
+
+
+def _sync_inventory(bind, user, inventory):
+    if not isinstance(inventory, list):
+        raise ValueError("助手库存格式错误")
+    with Session(bind) as db, db.begin():
+        bind_team(db, user.active_team_id, actor=user)
+        return service.sync_assistant_inventory(db, user, inventory)
+
+
+async def handle_assistant(channel, bind, user, cid, data):
+    if cid is None:
+        return await channel.exchange({"type": "login", **data}, "weibo.settings")
+    await _execute(bind, None, cid, data, channel=channel)
+    return {"finished": True}
+
+
+async def _execute(bind, key, cid, private, *, channel=None):
+    started = await asyncio.to_thread(_start, bind, key, cid, private, channel.user if channel else None)
     if not started:
         return
     user, command = started
+    action = command["action"]
+    key = browser.session_key(user.id, action, command["payload"])
 
     def progress(value):
+        if not isinstance(value, dict):
+            raise ValueError("任务进度格式错误")
         with Session(bind) as db, db.begin():
             bind_team(db, user.active_team_id, actor=user)
             row = _row(db, user, cid)
@@ -237,6 +293,8 @@ async def _execute(bind, key, cid, private):
         with Session(bind) as db, db.begin():
             bind_team(db, user.active_team_id, actor=user)
             state = schemas.StateIn.model_validate(value)
+            if channel:
+                _check_assistant_save(action, state, service.load_state(db, user))
             revision = service.save_state(db, user, state).revision
             if browser.is_merchant(key):
                 changes = []
@@ -264,7 +322,7 @@ async def _execute(bind, key, cid, private):
         if command["action"] == "enqueueReviewed":
             return review_queue.prepare(bind, user, command["payload"])
         # 登录、拼图、短文案等独立操作不读整库配图。
-        if command["action"] in {"collage", "generateCopy"}:
+        if command["action"] in {"collage", "generateCopy", "syncInventory"}:
             return {}
         with Session(bind) as db:
             bind_team(db, user.active_team_id, actor=user)
@@ -276,9 +334,22 @@ async def _execute(bind, key, cid, private):
     try:
         state = await asyncio.to_thread(load)
         synced.update((row["goods"], row["syncedAt"]) for row in state.get("captures", []))
-        outcome = await browser.run(user, command=command, state=state, save=save, stock=stock, progress=progress)
-        if outcome["ok"]:
-            if command["action"] == "recheck":
+        if channel:
+            permission = command_permission(action)
+            await channel.authorize(permission)
+            if action == "publish" and (command["payload"].get("revision") != state["revision"]
+                    or not (command["payload"].get("preview") is True or command["payload"].get("confirmed") is True)):
+                raise PermissionDenied("请刷新队列并重新确认发布")
+            outcome = await channel.exchange(
+                {"type": "command", "command": command, "state": state}, permission,
+                {} if action == "syncInventory" else {"save": save, "stock": stock, "progress": progress})
+        else:
+            outcome = await browser.run(user, command=command, state=state, save=save, stock=stock, progress=progress)
+        if outcome["ok"] is True:
+            if action == "syncInventory":
+                result = await asyncio.to_thread(_sync_inventory, bind, user, outcome["inventory"])
+                error = ""
+            elif command["action"] == "recheck":
                 summary, groups = await asyncio.to_thread(
                     scheduled_review.complete, bind, user, outcome["review"], recheck=command["payload"])
                 result, error = {"message": summary, "reviewGroups": groups}, ""
@@ -300,7 +371,7 @@ async def _execute(bind, key, cid, private):
                     summary = "自动审核未完成，请打开批量预览核对"
                 result["message"] = result.get("message", "") + " · " + summary
         else:
-            error = outcome.get("error") or "执行失败"
+            error = str(outcome.get("error") or "执行失败")[:500]
             for value in private.values():
                 if value:
                     error = error.replace(str(value), "***")

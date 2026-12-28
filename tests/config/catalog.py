@@ -195,6 +195,7 @@ BACKEND_FILE_TO_FUNC: dict[str, str] = {
     "test_money.py": "SYS02",
     "test_notifications_service.py": "A01",
     "test_weibo_products.py": "A03",
+    "test_weibo_assistant.py": "SYS12",
     "test_weibo_commands.py": "SYS12",
     "test_weibo_state.py": "SYS12",
     "test_artwork.py": "A01",

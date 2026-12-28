@@ -5,7 +5,7 @@ import subprocess
 import sys
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, WebSocket
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -13,7 +13,7 @@ from app.core.errors import PermissionDenied, Validation
 from app.core.settings import get_settings
 from app.core.security import CurrentUser, PERM_WEIBO_USE
 from app.settings.auth.session import require_permissions
-from app.workbench.weibo_publisher import commands, login_stream, reviews, schedule, schemas, service
+from app.workbench.weibo_publisher import assistant, commands, login_stream, reviews, schedule, schemas, service
 
 router = APIRouter(prefix="/workbench/weibo/products", tags=["微博铺货"])
 DB = Annotated[Session, Depends(get_db)]
@@ -86,6 +86,11 @@ def put_state(payload: schemas.StateIn, db: DB, tasks: BackgroundTasks,
 # ── ERP 铺货任务 ────────────────────────────────────────────────────────
 command_router = APIRouter(prefix="/workbench/weibo/commands", tags=["微博铺货执行命令"])
 command_router.add_api_websocket_route("/login-stream", login_stream.login_stream)
+
+
+@command_router.websocket("/assistant")
+async def connect_assistant(ws: WebSocket):
+    await assistant.connect(ws, commands.handle_assistant)
 
 
 @command_router.get("", response_model_exclude_none=True)

@@ -128,6 +128,9 @@ async def route(uid, cid, private, handle):
 
 
 async def shutdown():
+    if not _owners:
+        return
+    from playwright.async_api import Error
     for owner in list(_owners.values()):
-        with suppress(OSError, browser.Error):
+        with suppress(OSError, Error):
             await owner.close(force=True)

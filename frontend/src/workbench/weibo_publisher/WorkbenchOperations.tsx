@@ -197,6 +197,9 @@ export function WorkbenchOperations({ checkMissing, inspecting, chromeBusy, rech
         onClick={() => batch.length ? setReviewing(true) : startReview()}>
         {batch.length ? "继续审核" : "批量预览"}（{count}）
       </PermissionButton>
+      {!localChrome() && <PermissionButton permission="weibo.collect" disabled={acting || checking || chromeBusy}
+        loading={acting} title="将本机助手的库存同步到商品管理，不重新采集或发布"
+        onClick={() => void onSubmit("syncInventory", {})}>同步助手库存</PermissionButton>}
       <PermissionButton permission="weibo.collect" disabled={acting} onClick={() => void onSubmit("syncPrice", { pages: 1 })}>同步价格和状态</PermissionButton>
       <PermissionButton permission="weibo.collect" disabled={acting} onClick={() => void onSubmit("collect", { pages: 1 })}>重新采集</PermissionButton>
     </Space>}>

@@ -21,7 +21,7 @@ export function OfficialWindow({ platform, image, send }: Props) {
     if (kind === "cancel" || kind === "up") pointer.current = null;
   };
   return <main className="weibo-official-window">
-    <header><strong>ERP 云端浏览器 · {merchant ? "kejinlianmeng.com" : "passport.weibo.com"}</strong>
+    <header><strong>微博助手 · {merchant ? "kejinlianmeng.com" : "passport.weibo.com"}</strong>
       {merchant ? "请在官网输入手机号、手动验证并登录。登录后由有铺货权限的成员共用。" : "仅支持本人使用微博 App 扫码，请勿输入密码。"}
     </header>
     {image ? <img src={image} alt={merchant ? "氪金联盟官网" : "微博官网登录页"} draggable={false}

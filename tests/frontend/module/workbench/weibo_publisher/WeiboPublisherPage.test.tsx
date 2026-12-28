@@ -70,6 +70,7 @@ it("手机直接打开铺货链接时管理员也只看到工作台", async () =
   onTestFinished(() => spy.mockRestore());
   visit();
   expect(await screen.findByRole("button", { name: "返回工作台" })).toBeVisible();
+  expect(screen.getByText(/请在电脑上启动微博助手/)).toBeVisible();
 });
 
 it("采集工作台只采集商品，批量入队须走审核入口", async () => {
@@ -107,7 +108,7 @@ it("等待官网登录时防重，关闭后忽略旧窗口回写", async () => {
   const popup = { document: document.implementation.createHTMLDocument(), closed: false, close: vi.fn() };
   vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
   visit();
-  const button = await screen.findByRole("button", { name: "微博云端登录" });
+  const button = await screen.findByRole("button", { name: "微博助手登录" });
   fireEvent.click(button);
   fireEvent.click(button);
   expect(weiboWorkbenchApi.loginView).toHaveBeenCalledTimes(1);
@@ -151,7 +152,7 @@ it("云端弹窗被阻止时不创建无人操作的登录会话", async () => {
   onTestFinished(() => { vi.unstubAllGlobals(); });
   vi.spyOn(window, "open").mockReturnValue(null);
   visit();
-  fireEvent.click(await screen.findByRole("button", { name: "氪金联盟云端登录" }));
+  fireEvent.click(await screen.findByRole("button", { name: "氪金联盟助手登录" }));
   expect(await screen.findByText(/浏览器阻止了登录窗口/)).toBeVisible();
   expect(weiboWorkbenchApi.loginView).not.toHaveBeenCalled();
 });
@@ -164,7 +165,7 @@ it("云端独立窗口显示官网并在确认登录后自动关闭", async () =
   vi.mocked(weiboWorkbenchApi.loginView).mockResolvedValueOnce({ image: "data:image/jpeg;base64,AA==" })
     .mockResolvedValue({ loggedIn: true });
   visit();
-  fireEvent.click(await screen.findByRole("button", { name: "氪金联盟云端登录" }));
+  fireEvent.click(await screen.findByRole("button", { name: "氪金联盟助手登录" }));
   await waitFor(() => expect(popup.document.querySelector("img")?.alt).toBe("氪金联盟官网"));
   expect(popup.document.querySelector("input")).toBeNull();
   await waitFor(() => expect(popup.close).toHaveBeenCalledTimes(1), { timeout: 3000 });
@@ -172,7 +173,7 @@ it("云端独立窗口显示官网并在确认登录后自动关闭", async () =
   const calls = vi.mocked(weiboWorkbenchApi.loginView).mock.calls;
   expect(calls[0][0]).toEqual(calls[1][0]);
   expect(calls.map(c => c[1])).toEqual(["open", "check"]);
-  fireEvent.click(screen.getByRole("button", { name: "微博云端登录" }));
+  fireEvent.click(screen.getByRole("button", { name: "微博助手登录" }));
   expect(weiboWorkbenchApi.loginView).toHaveBeenLastCalledWith(expect.objectContaining({ platform: "weibo" }),
     "open", undefined, expect.anything());
 });
@@ -184,7 +185,7 @@ it("云端弹窗切换至本页时沿用同一官网会话", async () => {
   vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
   vi.mocked(weiboWorkbenchApi.loginView).mockResolvedValue({ image: "data:image/jpeg;base64,AA==" });
   visit();
-  fireEvent.click(await screen.findByRole("button", { name: "氪金联盟云端登录" }));
+  fireEvent.click(await screen.findByRole("button", { name: "氪金联盟助手登录" }));
   await waitFor(() => expect(popup.document.querySelector("img")).not.toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "在本页继续验证" }));
   expect(screen.getByRole("img", { name: "氪金联盟官网" })).toBeVisible();
@@ -230,7 +231,7 @@ it("云端登录连续输入不等待截图，连接断开后不重放已发送�
   vi.spyOn(window, "open").mockReturnValue(null);
   vi.mocked(weiboWorkbenchApi.loginView).mockResolvedValue({ image: "data:image/jpeg;base64,AA==" });
   visit();
-  fireEvent.click(await screen.findByRole("button", {name: "氪金联盟云端登录"}));
+  fireEvent.click(await screen.findByRole("button", {name: "氪金联盟助手登录"}));
   fireEvent.click(await screen.findByRole("button", {name: "在本页打开氪金联盟官网"}));
   const image = await screen.findByRole("img", { name: "氪金联盟官网" });
   expect(socket.url.href).toBe("ws://127.0.0.1:5188/api/workbench/weibo/commands/login-stream");
@@ -608,4 +609,21 @@ it("旧号库商品按实际存图识别缺图，核对单件后才显示重采�
   expect(weiboWorkbenchApi.submit).toHaveBeenCalledWith("recheck", { revision: state.revision, missingGoods: goods });
   expect(weiboWorkbenchApi.submit).toHaveBeenCalledTimes(1);
   expect(weiboWorkbenchApi.save).not.toHaveBeenCalled();
+});
+
+it("线上提示打开微博助手并保留每日采集入口", async () => {
+  jsdom.reconfigure({ url: "https://erp.example.test/#/workbench/weibo" });
+  visit();
+  expect(await screen.findByText(/请在电脑上启动微博助手/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "微博助手登录" })).toBeTruthy();
+  expect(screen.getByRole("checkbox", { name: "每日自动采集" })).toBeTruthy();
+  expect(screen.queryByText("本机 Chrome 采集")).toBeNull();
+});
+
+it("可单独同步微博助手库存，不会触发新采集或发布", async () => {
+  jsdom.reconfigure({ url: "https://erp.example.test/#/workbench/weibo" });
+  visit();
+  fireEvent.click(await screen.findByRole("button", { name: "同步助手库存" }));
+  await waitFor(() => expect(weiboWorkbenchApi.submit).toHaveBeenCalledWith("syncInventory", {}));
+  expect(weiboWorkbenchApi.submit).toHaveBeenCalledTimes(1);
 });

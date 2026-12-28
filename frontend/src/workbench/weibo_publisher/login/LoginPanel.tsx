@@ -12,6 +12,7 @@ export function LoginPanel() {
   const { active, blocked, checking, error, image, local, opening, openWebsite, ready, results, start, check } = useOfficialLogin();
   const busy = !!active || !!checking || !!opening;
   return <div className="weibo-login">
+    {!local && <Alert type="info" showIcon message="请在电脑上启动微博助手，登录当前 ERP 账号并选择相同工作室。采集和发布由这台电脑执行，定时采集期间请保持助手在线。" />}
     <div className="weibo-login__accounts">
       {(["merchant", "weibo"] as const).map(platform => {
         const name = names[platform];
@@ -24,18 +25,18 @@ export function LoginPanel() {
           <div className="weibo-login__identity">
             {merchant ? <ShopOutlined aria-hidden /> : <WeiboOutlined aria-hidden />}
             <strong>{name}</strong>
-            <span aria-live="polite">云端 <StatusTag status={status} label={status}
+            <span aria-live="polite">助手 <StatusTag status={status} label={status}
               color={running || checking === platform ? "processing" : result ? "success" : "default"} /></span>
           </div>
-          <span className="weibo-login__scope">{merchant ? <><HelpHint label="云端登录" text="云端登录">自动采集使用此登录。</HelpHint>供有铺货权限的成员共享</> : "云端登录仅当前 ERP 账号使用，请用本人微博扫码"}</span>
+          <span className="weibo-login__scope">{merchant ? <><HelpHint label="助手登录" text="助手登录">自动采集使用此登录。</HelpHint>供本机助手执行采集</> : "登录保存在运行微博助手的电脑上，请用本人微博扫码"}</span>
           <Space wrap>
             {local ? <PermissionButton permission="weibo.settings" disabled={busy}
               loading={opening === platform} aria-label={name + "用 Chrome 打开官网"}
               onClick={() => void openWebsite(platform)}>Chrome 打开官网</PermissionButton> :
               <PermissionButton permission="weibo.settings" href={merchant ? "https://kejinlianmeng.com/panel" : "https://weibo.com/"}
                 target="_blank" rel="noopener noreferrer" aria-label={name + "打开官网"}>打开官网</PermissionButton>}
-            <PermissionButton permission="weibo.settings" type="primary" disabled={busy} aria-label={name + "云端登录"}
-              loading={running} onClick={() => start(platform)}>云端登录</PermissionButton>
+            <PermissionButton permission="weibo.settings" type="primary" disabled={busy} aria-label={name + "助手登录"}
+              loading={running} onClick={() => start(platform)}>助手登录</PermissionButton>
             <PermissionButton permission="weibo.settings" disabled={busy} loading={checking === platform}
               aria-label={"检查" + name + "登录状态"} onClick={() => void check(platform)}>检查状态</PermissionButton>
           </Space>
@@ -43,7 +44,7 @@ export function LoginPanel() {
       })}
     </div>
     {active && <div className="weibo-login__progress">
-      <span role="status">{names[active.target.platform]} · {!ready ? "正在连接官网" : active.popup ? "请在云端窗口完成验证"
+      <span role="status">{names[active.target.platform]} · {!ready ? "正在连接官网" : active.popup ? "请在助手窗口完成验证"
         : "请在下方官网完成验证"}，窗口有效期 5 分钟。</span>
       <Space wrap>
         {active.popup && <PermissionButton permission="weibo.settings" onClick={active.showHere}>在本页继续验证</PermissionButton>}

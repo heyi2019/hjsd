@@ -140,7 +140,7 @@ export function CollectionWorkbench({ commandKey, state, onSave, onSubmit, actin
   return <div className="ui-stack weibo-workbench">
     {localChrome() &&
       <ChromeCollection onBusy={setChromeBusy} form={form} revision={state.revision} reload={reload} disabled={acting || loading || checking} />}
-    <ListPanelCard title="第三方登录" help="打开官网沿用本机浏览器登录，不会同步给 ERP。检查状态只核对云端登录。">
+    <ListPanelCard title="第三方登录" help="打开官网使用当前浏览器。检查状态只核对微博助手的登录。">
       <LoginPanel />
     </ListPanelCard>
     <ListPanelCard title="采集条件与定价" help="按折后提货价筛选和定价。限定上架时间时跳过时间不明的商品。">
@@ -174,7 +174,7 @@ export function CollectionWorkbench({ commandKey, state, onSave, onSubmit, actin
         </div>
         {form.enabled && <label>采集时间（北京）<Input value={form.times} placeholder="09:00、15:00、21:00" onChange={e => set("times", e.target.value)} /></label>}
       </div>
-      {form.enabled && <Typography.Paragraph type="secondary">请保持 ERP 服务运行并登录氪金联盟。每天从筛选首页采集，{form.autoApprove ? "自动保存符合条件的审核结果" : "只写入商品列表"}，不入队、不发布。</Typography.Paragraph>}
+      {form.enabled && <Typography.Paragraph type="secondary">请保持微博助手运行并登录氪金联盟，离线时不会补采。每天从筛选首页采集，{form.autoApprove ? "自动保存符合条件的审核结果" : "只写入商品列表"}，不入队、不发布。</Typography.Paragraph>}
       <div className="weibo-workbench__topics">
         <label htmlFor="weibo-target-topics">目标超话</label>
         <Input.TextArea id="weibo-target-topics" aria-label="目标超话" rows={2} value={topics}

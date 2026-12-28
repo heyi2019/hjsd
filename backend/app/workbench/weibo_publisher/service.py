@@ -181,6 +181,30 @@ def sync_products(db: Session, user: CurrentUser, payload: schemas.SyncRequest) 
     return schemas.ProductsOut(items=results)
 
 
+def sync_assistant_inventory(db: Session, user: CurrentUser, inventory: list) -> dict:
+    """仅同步微博商品。采集与商品档案按各自版本合并，尊重商品编辑权限。"""
+    allowed = user.has("weibo.edit")
+    items = []
+    skipped = 0
+    for raw in inventory:
+        item = schemas.ProductItem.model_validate(raw)
+        if item.product is not None and not allowed:
+            skipped += 1
+            if item.capture is None:
+                continue
+            item = schemas.ProductItem(goods=item.goods, capture=item.capture)
+        items.append(item)
+    items.sort(key=lambda item: item.goods)
+    if len({item.goods for item in items}) != len(items):
+        raise ValueError("助手库存商品编号重复")
+    for start in range(0, len(items), 100):
+        sync_products(db, user, schemas.SyncRequest(items=items[start:start + 100]))
+    message = f"已核对微博助手库存 {len(items)} 件，请在商品管理查看。"
+    if skipped:
+        message += f"缺少商品编辑权限，跳过 {skipped} 份商品档案。"
+    return {"synced": len(items), "message": message}
+
+
 def edit_product(db: Session, user: CurrentUser, goods: str, edit: schemas.EditRequest) -> schemas.ProductOut:
     row = get_scoped(db, WeiboProduct, goods=goods, lock=True, refresh=True)
     if row is None:

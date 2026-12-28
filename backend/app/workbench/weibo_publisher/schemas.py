@@ -209,7 +209,7 @@ class StateOut(_Fields):
 # ── ERP 铺货任务 ────────────────────────────────────────────────────────
 
 CommandAction = Literal[
-    "collect", "recheck", "syncPrice", "enqueue", "enqueueReviewed", "collage", "generateCopy",
+    "collect", "recheck", "syncPrice", "syncInventory", "enqueue", "enqueueReviewed", "collage", "generateCopy",
     "publish", "lookup", "resolve", "verifyPublication", "findPost",
 ]
 
@@ -276,6 +276,8 @@ class CommandRequest(_Fields):
 
     @model_validator(mode="after")
     def approved_only(self) -> Self:
+        if self.action == "syncInventory" and self.payload:
+            raise ValueError("助手库存只能由当前连接的微博助手提供")
         if self.action == "collect" and self.payload.get("batch", False) is not False:
             raise ValueError("请先采集并保存审核，再通过已通过入队提交商品")
         if self.action == "recheck":

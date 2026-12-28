@@ -1,6 +1,6 @@
 import { H5WeiboPublisherNotice } from "@h5/workbench/weibo_publisher/H5WeiboPublisherNotice";
 import { Alert, Spin, Tabs } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "@/shared/state/session";
@@ -36,6 +36,7 @@ function Publisher() {
   const [section, setSection] = useState<Section>("capture");
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState(false);
+  const submitting = useRef(false);
   const [notice, setNotice] = useState("");
   const [commandKey, setCommandKey] = useState(0);
 
@@ -66,11 +67,13 @@ function Publisher() {
       settings: { ...state.settings, collectionPlan: plan, topics,
         markup: { ...plan.pricing, markup } } });
     setState(saved);
-    setNotice("采集设置已保存，ERP 后端下次运行时生效。");
+    setNotice("采集设置已保存，下次采集时生效。");
   }
 
-  // 服务端异步执行，提交成功后刷新任务状态。
+  // ERP 派发任务给助手，同一页面提交期间阻止重复点击。
   async function submit(action: WeiboAction, payload: Record<string, unknown>) {
+    if (submitting.current) return;
+    submitting.current = true;
     setActing(true); setNotice("");
     try {
       const command = await weiboWorkbenchApi.submit(action, payload);
@@ -78,7 +81,7 @@ function Publisher() {
       setCommandKey(n => n + 1);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "下发失败");
-    } finally { setActing(false); }
+    } finally { submitting.current = false; setActing(false); }
   }
 
   const tabs = sections.filter(item => item.key === "settings" ? can("weibo.settings")

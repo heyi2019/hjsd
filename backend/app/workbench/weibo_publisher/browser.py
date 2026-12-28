@@ -9,8 +9,6 @@ from pathlib import Path
 from time import monotonic
 from urllib.parse import urlsplit
 
-from playwright.async_api import Error, async_playwright
-
 
 _ROOT = Path(__file__).resolve().parents[4]
 _MODULES = _ROOT / "desktop/workbench/weibo_publisher"
@@ -185,6 +183,7 @@ def current_session(key):
 async def session_for(uid, is_admin, key):
     if key not in _sessions:
         profile = profile_path(uid, is_admin, key)
+        from playwright.async_api import async_playwright
         driver = await async_playwright().start()
         try:
             context = await driver.chromium.launch_persistent_context(profile, channel="chromium", headless=True,
@@ -198,6 +197,7 @@ async def session_for(uid, is_admin, key):
 
 
 async def run(user, **kwargs):
+    from playwright.async_api import Error
     command = kwargs["command"]
     key = scoped_key(session_key(user.id, command["action"], command["payload"]), getattr(user, "active_team_id", None))
     session = await session_for(user.id, user.is_admin, key)

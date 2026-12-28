@@ -467,6 +467,7 @@ GROUPS = {
         "tests/backend/integration/workbench/notifications/test_overdue_notifications.py",
         "tests/backend/integration/workbench/notifications/test_profit_notifications_settings.py",
         "tests/backend/integration/workbench/weibo_publisher/test_weibo_products.py",
+        "tests/backend/integration/workbench/weibo_publisher/test_weibo_assistant.py",
         "tests/backend/integration/workbench/weibo_publisher/test_weibo_commands.py",
         "tests/backend/integration/workbench/weibo_publisher/test_weibo_state.py",
         "tests/backend/integration/workbench/artwork/test_artwork.py",
@@ -610,7 +611,8 @@ def _groups_for_source_path(path: str) -> set[str]:
         selected.add("platform")
     if path == "desktop/customers/wechat_collector/openai_network.py":
         selected.add("governance")  # 桌面转发同时覆盖共享 TLS 链路
-    if path.startswith(("backend/app/workbench/weibo_publisher/", "tests/backend/integration/workbench/weibo_publisher/")) or path == "backend/app/domain/weibo.py":
+    if path.startswith(("backend/app/workbench/weibo_publisher/", "tests/backend/integration/workbench/weibo_publisher/",
+                        "desktop/workbench/weibo_publisher/", "scripts/ops/weibo_publisher/")) or path == "backend/app/domain/weibo.py":
         selected.add("governance")
     # 仅限有作图回归覆盖的文案解析文件，执行器、任务调度及未知模块保留全量兜底。
     if path in {

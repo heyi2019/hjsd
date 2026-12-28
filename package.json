@@ -6,6 +6,7 @@
     "frontend"
   ],
   "scripts": {
+    "weibo:package": "python3 scripts/ops/weibo_publisher/package_assistant.py",
     "weibo:verify": "node scripts/ops/weibo_publisher/verify-adapter.mjs",
     "postinstall": "patch-package --error-on-fail"
   },

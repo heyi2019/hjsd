@@ -19,6 +19,7 @@
         "test_pools_api.py": { "feature": "D01", "path": "integration/settings/field_definitions/test_pools_api.py" },
         "test_openai_network_authorization.py": { "feature": "A01", "path": "integration/settings/ai_configuration/test_openai_network_authorization.py" },
         "test_openai_network_transport.py": { "feature": "A01", "path": "integration/shared/test_openai_network_transport.py" },
+        "test_weibo_assistant.py": { "feature": "SYS12", "path": "integration/workbench/weibo_publisher/test_weibo_assistant.py" },
         "test_weibo_commands.py": { "feature": "SYS12", "path": "integration/workbench/weibo_publisher/test_weibo_commands.py" },
         "test_weibo_state.py": { "feature": "SYS12", "path": "integration/workbench/weibo_publisher/test_weibo_state.py" }
       },

@@ -35,6 +35,8 @@ import { DataTable,
   PermissionButton,
 } from "../../shared/ui";
 import type { FinancePageController } from "../controller/useFinancePageController";
+import dayjs from "dayjs";
+import { currentReportPeriod, previousReportPeriod } from "../../shared/lib/reportPeriod";
 import type { PeriodState } from "../../shared/state/businessPeriod";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 /** 弹窗视觉稿落地：作用域严格限定 .studio-ledger-modal（单一弹窗），不污染全站 .ant-modal。 */
@@ -46,8 +48,17 @@ import { StudioComparisonPanel } from "./StudioComparisonPanel";
 import { StudioDeleteModal } from "./StudioDeleteModal";
 import { StudioRegisterModal } from "./StudioRegisterModal";
 
-export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]; ctrl?: Pick<FinancePageController["studio"], "active" | "load" | "fundsReady">; periodState: PeriodState }) {
+export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: { pools: Pool[]; ctrl?: Pick<FinancePageController["studio"], "active" | "load" | "fundsReady">; periodState: PeriodState }) {
   const mobile = useH5Viewport();
+  const [desktopPeriod, setDesktopPeriod] = useState<PeriodState["period"]>(null);
+  const periodState: PeriodState = mobile ? sharedPeriod : {
+    ...sharedPeriod,
+    period: desktopPeriod,
+    setPeriod: setDesktopPeriod,
+    useCurrentPeriod: () => setDesktopPeriod(currentReportPeriod(dayjs(), sharedPeriod.startDay)),
+    usePreviousPeriod: () => setDesktopPeriod(previousReportPeriod(dayjs(), sharedPeriod.startDay)),
+    useAllPeriods: () => setDesktopPeriod(null),
+  };
   const { poolNames } = usePoolIndex(pools);
   const { arrange, view: listView } = useListViewColumns("STUDIO_CASHFLOW", !mobile);
   const { sortDesc, setSortDesc, flows, summary, expenseItems, incomeItems, loading, error, category, setCategory, onPageChange, page, pageSize, retry, retrying, reloadCurrent } = useStudioLedger(periodState, ctrl?.active ?? true, listView?.page_size ?? 10);
@@ -158,9 +169,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
       <ListPanelCard desktopLayout="summary" className="studio-expense-shell" title="工作室运营" hideTitle
         filterClassName="studio-expense-filters" filterLayout="period"
         periodControl={<BusinessPeriodPicker label="工作室支出日期区间" state={periodState} />}
-        collapseDesktopFilters
         activeFilterCount={Number(Boolean(category)) + Number(mobile && Boolean(periodState.period))}
-        createAction={!mobile && register}
         primaryControl={mobile && register}
         notices={
           <>
@@ -168,7 +177,8 @@ export function StudioExpensePanel({ pools, ctrl, periodState }: { pools: Pool[]
             {!registerOpen && !deleteTarget && <InlineError error={write.error} />}
           </>
         }
-        sortAction={!mobile && <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
+        shortcuts={!mobile && <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
+        sortAction={!mobile && register}
         filters={<ToolbarSelect
           aria-label="工作室收支科目"
           allowClear

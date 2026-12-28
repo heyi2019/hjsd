@@ -41,7 +41,6 @@ describe("StudioExpensePanel：工作室支出", () => {
     });
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("CF-001");
-    await ui.click(screen.getByRole("button", { name: /^筛选/ }));
     await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
     await ui.click(await screen.findByText("房租", { selector: ".ant-select-item-option-content" }));
     const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
@@ -146,7 +145,7 @@ describe("StudioExpensePanel：工作室支出", () => {
         expect(await screen.findByRole("dialog", { name: "删除工作室收支" })).toHaveTextContent("1,200.00");
         expect(warning).toHaveBeenCalledWith(expect.stringContaining("重新核对"));
       } else {
-        expect(await screen.findByText("没有符合条件的工作室收支，请调整筛选条件")).toBeVisible();
+        expect(await screen.findByText("暂无工作室收支")).toBeVisible();
         expect(warning).toHaveBeenCalledWith(expect.stringContaining("不可见"));
       }
       expect(cashflowsApi.remove).toHaveBeenCalledTimes(1);

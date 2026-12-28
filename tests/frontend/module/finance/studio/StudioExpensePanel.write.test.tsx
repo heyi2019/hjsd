@@ -201,7 +201,10 @@ describe("StudioExpensePanel：工作室支出", () => {
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
 
     await screen.findByText("房租");
-    await ui.click(screen.getByRole("button", { name: "筛选" }));
+    expect(screen.queryByRole("button", { name: /^筛选/ })).not.toBeInTheDocument();
+    expect(screen.getByText("时序").closest(".ui-toolbar-tools")).toBeNull();
+    expect(screen.getByRole("button", { name: /记一笔/ }).closest(".ui-toolbar-tools")?.lastElementChild)
+      .toBe(screen.getByRole("button", { name: /记一笔/ }));
     expect(screen.getByPlaceholderText("开始日期")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("结束日期")).toBeInTheDocument();
     expect(screen.getAllByLabelText("工作室支出日期区间")).toHaveLength(2);

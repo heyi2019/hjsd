@@ -1,5 +1,5 @@
 /** 业务提醒与分润规则配置面板。 */
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { auditApi } from "@/shared/api/reports.api";
@@ -30,6 +30,50 @@ vi.mock("@/shared/api/stocks.api");;
 describe("BusinessReminderSettingsPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("业务提醒按类型对齐触发条件、最新消息和置顶，切换逾期提醒不改变其他偏好", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    renderLight(<BusinessReminderSettingsPanel section="business-reminders" />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    const grid = within(screen.getByRole("table", { name: "业务提醒设置" }));
+    expect(grid.getAllByRole("columnheader").map(cell => cell.textContent))
+      .toEqual(["提醒类型", "触发条件", "显示在最新消息", "置顶"]);
+    const overdue = grid.getByRole("switch", { name: "逾期提醒" });
+    expect(overdue).toBeDisabled();
+    fireEvent.click(edit);
+    fireEvent.click(overdue);
+    expect(overdue).not.toBeChecked();
+    expect(grid.getByRole("switch", { name: "逾期提醒显示在最新消息" })).toBeChecked();
+    expect(grid.getByRole("switch", { name: "待配置置顶" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(overdue).toBeChecked();
+  });
+
+  it("库存预警按在库天数预览三段边界，错误草稿不显示无效区间，取消恢复已存值", async () => {
+    vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [] } as never);
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([]);
+    renderLight(<BusinessReminderSettingsPanel section="inventory-alerts" />, { user: "admin" });
+    const edit = await screen.findByRole("button", { name: "编辑" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    const preview = () => screen.getByRole("group", { name: "库存预警范围" });
+    expect(preview()).toHaveTextContent("0–7 天");
+    expect(preview()).toHaveTextContent("8–30 天");
+    expect(preview()).toHaveTextContent("31 天起");
+    fireEvent.click(edit);
+    const green = screen.getByRole("spinbutton", { name: "绿色上限天数" });
+    fireEvent.change(green, { target: { value: "30" } });
+    expect(screen.queryByRole("group", { name: "库存预警范围" })).toBeNull();
+    fireEvent.change(green, { target: { value: "0" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "黄色上限天数" }), { target: { value: "1" } });
+    expect(within(preview()).getByText("0 天")).toBeVisible();
+    expect(within(preview()).getByText("1 天")).toBeVisible();
+    expect(within(preview()).getByText("2 天起")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(preview()).toHaveTextContent("8–30 天");
+    expect(optionSetsApi.update).not.toHaveBeenCalled();
   });
 
   it("配置导入及恢复默认先预览，取消不写入，保存携带原配置版本", async () => {

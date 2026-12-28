@@ -1,28 +1,66 @@
-.h5-settings .business-reminder-settings .ant-form-item-label > label {
-  height: auto;
-  min-height: 24px;
-}
-
-.h5-settings .business-reminder-settings .ant-form-item + .ant-form-item {
-  margin-top: var(--space-2);
-}
-.h5-settings .business-reminder-settings .ant-space:has(> .ant-space-item > .ant-form-item .ant-input-affix-wrapper) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  width: 100%;
-}
-
-.h5-settings .reminder-config-tools > .ant-space {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  @media (min-width: 500px) {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+.h5-settings .business-reminder-settings {
+  --reminder-inset: var(--space-2);
+  --reminder-row-pad: var(--space-2);
+  & .ant-form-item-label > label { height: auto; min-height: var(--sz-24); }
+  & .ant-form-item:not(.reminder-inventory > *) + .ant-form-item { margin-block-start: var(--space-2); }
+  & .ant-space:has(> .ant-space-item > .ant-form-item .ant-input-affix-wrapper) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
   }
-  & > .ant-space-item:has(input[hidden]), & > .ant-space-item:empty { display: none; }
-  & .ant-btn { width: 100%; }
+  & .reminder-rule-icon { width: var(--sz-24); height: var(--sz-24); }
+  & .reminder-config-tools > strong { font: var(--h5-title-font); }
+  & .reminder-tools-actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    @media (min-width: 500px) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    & .ant-btn { width: 100%; padding-inline: var(--space-1); }
+  }
+  & .reminder-config-tools .h5-detail-panel > p { margin: 0; }
+  & .reminder-inventory > .ant-form-item { padding-inline: 0; }
+  & .reminder-inventory .ant-form-item-row { grid-template-columns: minmax(0, 1fr); }
+  & .reminder-inventory .reminder-inventory-main, & .reminder-latest,
+  & .reminder-age-fields:not([hidden]), & .reminder-overrides, & .reminder-recipient-options {
+    column-gap: var(--space-2);
+  }
+  & .reminder-latest { justify-content: space-between; flex: 1 1 auto; }
+  & .reminder-overrides {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    & .reminder-control { flex-wrap: wrap; gap: var(--space-1); }
+  }
+  & .reminder-age-scale strong { width: 100%; overflow-wrap: anywhere; }
+  & .reminder-recipients { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  & .reminder-recipients > * { padding-inline: 0; }
+  & .reminder-recipient-options { align-items: flex-start; flex-direction: column; }
+  & .reminder-matrix {
+    display: block;
+    & thead, & tbody { display: block; }
+    & tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) repeat(2, 70px);
+      align-items: center;
+      height: auto;
+    }
+    & :is(td, th), & thead th.reminder-switch-cell:not(:last-child) { width: auto; padding: var(--space-2) 0; }
+    & thead tr { border-radius: var(--radius-xs); background: var(--reminder-fill); }
+    & thead th {
+      background: transparent;
+      padding-inline-start: var(--space-2);
+      &:first-child { display: none; }
+    }
+    & .reminder-visible-prefix { display: none; }
+    & tbody th {
+      grid-column: 1 / -1;
+      padding-block: var(--space-2) 0;
+    }
+    & tbody + tbody tr:first-child > *, & tbody tr + tr > * { border: none; }
+    & tbody + tbody, & tbody tr + tr { border-block-start: var(--border-w) solid var(--reminder-line); }
+    & tbody tr:has(.reminder-deposit) { align-items: start; }
+    & td.reminder-switch-cell { text-align: center; }
+    & .reminder-deposit .reminder-control { flex-wrap: wrap; gap: var(--space-1); font: var(--font-caption); }
+  }
 }
-.h5-settings .reminder-config-tools > p {
-  margin-top: var(--space-2);
-  font: var(--font-caption);
-}
-.h5-settings .reminder-config-tools .h5-detail-panel > p { margin: 0; }

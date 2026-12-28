@@ -1,3 +1,4 @@
+import { ControlOutlined, DownloadOutlined, HistoryOutlined, UndoOutlined, UploadOutlined } from "@ant-design/icons";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { Alert, Space } from "antd";
@@ -63,27 +64,27 @@ export function ReminderConfigTools({ saved, apply }: {
     }
   };
   return <div className="reminder-config-tools">
-    <strong><HelpHint label="提醒共享配置" text="共享配置">包含消息通知、库存预警、自动化规则、界面文案和操作日志显示。导出仅包含已保存的设置，分润起算日期单独维护。</HelpHint></strong>
-    <Space wrap>
-      <PermissionButton permission="option-set.reminders" disabled={busy} onClick={() => {
+    <strong><ControlOutlined aria-hidden /><HelpHint label="提醒共享配置" text="共享配置">包含消息通知、库存预警、自动化规则、界面文案和操作日志显示。导出仅包含已保存的设置，分润起算日期单独维护。</HelpHint></strong>
+    <input hidden ref={input} type="file" aria-label="选择配置文件" accept=".json,application/json" onChange={event => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (file) void load(file);
+    }} />
+    <div className="reminder-tools-actions">
+      <PermissionButton permission="option-set.reminders" icon={<DownloadOutlined aria-hidden />} disabled={busy} onClick={() => {
         try {
           downloadBlob(new Blob([reminderBackup(saved)], { type: "application/json" }), "业务提醒配置.json");
         } catch { setError("配置导出失败，请重试"); }
       }}>导出配置</PermissionButton>
-      <input hidden ref={input} type="file" aria-label="选择配置文件" accept=".json,application/json" onChange={event => {
-        const file = event.target.files?.[0];
-        event.target.value = "";
-        if (file) void load(file);
-      }} />
-      <PermissionButton permission="option-set.reminders" disabled={busy} loading={pending === "file"} onClick={() => input.current?.click()}>导入配置</PermissionButton>
-      <PermissionButton permission="option-set.reminders" disabled={busy} onClick={() => {
+      <PermissionButton permission="option-set.reminders" icon={<UploadOutlined aria-hidden />} disabled={busy} loading={pending === "file"} onClick={() => input.current?.click()}>导入配置</PermissionButton>
+      <PermissionButton permission="option-set.reminders" icon={<UndoOutlined aria-hidden />} disabled={busy} onClick={() => {
         clear();
         setPreview({ title: "恢复默认", value: { ...DEFAULT_BUSINESS_REMINDER_CONFIG, profitStartDate: saved.profitStartDate } });
       }}>恢复默认</PermissionButton>
-      <PermissionButton permission="audit.read" disabled={busy} loading={pending === "history"} onClick={() => history ? clear() : void load()}>
+      <PermissionButton permission="audit.read" icon={<HistoryOutlined aria-hidden />} disabled={busy} loading={pending === "history"} onClick={() => history ? clear() : void load()}>
         {history ? "收起历史" : "修改历史"}
       </PermissionButton>
-    </Space>
+    </div>
     {error && <Alert type="error" message={error} />}
     {preview && <Alert type="info" message={preview.title + "预览 · " + changes.length + " 项变化"} description={<>
       <Changes changes={changes} />

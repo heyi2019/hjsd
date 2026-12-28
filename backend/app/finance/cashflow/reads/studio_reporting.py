@@ -6,12 +6,14 @@ from decimal import Decimal
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
+from app.core.money import ZERO
 from app.core.security import CurrentUser
 from app.domain.foundation import Pool
 from app.domain.payroll import PayrollPayment, PayrollStatement
 from app.domain.enums import CashflowSourceType, Direction
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
+from app.domain.users import User
 from app.shared.business_period import payroll_calendar
 
 from ._shared import _apply_cashflow_filters
@@ -59,19 +61,32 @@ def studio_capital_details(session: Session, *, occurred_from, occurred_to, user
                            .order_by(rows.day.desc(), rows.id.desc())).mappings().all()
 
 
-def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=None, *, exclude_flow_id=None):
+def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=None, *,
+                    exclude_flow_id=None, payroll_only=False):
     """经营报表共用归期。按工资单关联发放和扣款，冲销沿用原笔归期。"""
     calendar = payroll_calendar(session)
     original = aliased(Cashflow)
-    payroll = select(PayrollPayment.cashflow_id.label("flow_id"), PayrollPayment.statement_id).union_all(
-        select(PayrollPayment.deduction_cashflow_id, PayrollPayment.statement_id)
+    payment_fields = (PayrollPayment.statement_id, PayrollPayment.id.label("payment_id"), PayrollPayment.voided_at)
+    payroll = select(PayrollPayment.cashflow_id.label("flow_id"), *payment_fields).union_all(
+        select(PayrollPayment.deduction_cashflow_id, *payment_fields)
         .where(PayrollPayment.deduction_cashflow_id.is_not(None))
     ).subquery()
     direction, amount = effective_studio_values()
     period = PayrollStatement.month
     actual = Cashflow.occurred_on
     paid = case((period.is_not(None), func.coalesce(original.occurred_on, actual)), else_=actual)
-    if detail_direction is None:
+    if payroll_only:
+        # 旧凭证未关联发放单时，逐笔按实际日期展示，负数流水 ID 与发放 ID 分开。
+        name = func.coalesce(func.nullif(PayrollStatement.snapshot["user_name"].as_string(), ""),
+                             func.nullif(User.display_name, ""), User.username)
+        stmt = select(paid.label("paid_on"), period.label("period_start"),
+                      func.coalesce(payroll.c.payment_id, -Cashflow.id).label("payment_id"),
+                      PayrollStatement.user_id.label("employee_id"), name.label("employee_name"),
+                      direction.label("direction"), amount.label("amount")).where(
+            or_(payroll.c.payment_id.is_not(None), func.coalesce(original.entry_source, Cashflow.entry_source) == "PAYROLL"),
+            payroll.c.voided_at.is_(None),
+        )
+    elif detail_direction is None:
         stmt = select(paid, period, direction, func.sum(amount)).group_by(paid, period, direction)
     else:
         stmt = select(paid, period, Cashflow.id.label("id"), Cashflow.flow_no.label("number"),
@@ -89,6 +104,8 @@ def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=
         stmt = stmt.where(Cashflow.id != exclude_flow_id)
     if detail_direction is not None:
         stmt = stmt.join(Pool, Pool.id == Cashflow.pool_id)
+    if payroll_only:
+        stmt = stmt.outerjoin(User, User.id == PayrollStatement.user_id)
     stmt = _apply_cashflow_filters(stmt, session=session, user=user)
     # 先按期次起点筛出可能命中的工资，再按经营日裁剪任意日区间。
     if occurred_from is not None:
@@ -103,13 +120,29 @@ def _operating_rows(session, occurred_from, occurred_to, user, detail_direction=
                 bounds[start] = calendar(start)[1]
             day = min(max(day, start), bounds[start])
         if (occurred_from is None or day >= occurred_from) and (occurred_to is None or day <= occurred_to):
-            yield day, row
+            yield day, bounds.get(start), row
+
+
+def studio_payroll_payments(session, *, occurred_from, occurred_to, user):
+    """按发放合并工资支出及扣款。与经营损益共用可见账户、有效金额及经营日。"""
+    payments = {}
+    for day, end, row in _operating_rows(session, occurred_from, occurred_to, user, payroll_only=True):
+        payment = payments.setdefault(row.payment_id, {
+            "id": row.payment_id, "employee_id": row.employee_id,
+            "employee_name": row.employee_name or ("未关联工资单" if row.employee_id is None else f"员工 {row.employee_id}"),
+            "period_start": row.period_start, "period_end": end, "paid_on": row.paid_on, "recognized_on": day,
+            "gross": ZERO, "deduction": ZERO,
+        })
+        field = "gross" if row.direction == Direction.OUT.value else "deduction"
+        payment[field] += row.amount
+    return [dict(payment, net=payment["gross"] - payment["deduction"]) for payment in payments.values()
+            if payment["gross"] or payment["deduction"]]
 
 
 def studio_operating_details(session, *, occurred_from, occurred_to, user, direction):
     rows = [dict(day=day, id=row.id, number=row.number, pool_id=row.pool_id, pool_name=row.pool_name,
                  source=row.source, amount=row.amount)
-            for day, row in _operating_rows(session, occurred_from, occurred_to, user, direction)]
+            for day, _, row in _operating_rows(session, occurred_from, occurred_to, user, direction)]
     return sorted(rows, key=lambda row: (row["day"], row["id"]), reverse=True)
 
 
@@ -119,7 +152,7 @@ def studio_totals_by_date(
 ) -> dict[date, tuple[Decimal, Decimal]]:
     """按经营日汇总工作室收支，资金流水及核算收支仍用实付日。"""
     totals: dict[date, tuple[Decimal, Decimal]] = {}
-    for day, row in _operating_rows(session, occurred_from, occurred_to, user, exclude_flow_id=exclude_flow_id):
+    for day, _, row in _operating_rows(session, occurred_from, occurred_to, user, exclude_flow_id=exclude_flow_id):
         kind, value = row[2:]
         income, expense = totals.get(day, (Decimal("0.00"), Decimal("0.00")))
         if kind == Direction.IN.value:

@@ -6,6 +6,13 @@
 }
 
 .h5-reports .ui-h5-list-query { --h5-period-layout: contents; --period-date-width: 100%; }
+/* 窄屏按页签文字宽度分配空间，避免五字标题末字单独换行。 */
+@media (max-width: 430px) {
+  :root[data-h5-period] .page-content .h5-reports > .ui-center-tabs > .ant-tabs-nav .ant-tabs-nav-list {
+    grid-auto-columns: auto;
+    & .ant-tabs-tab-btn { text-wrap: balance; }
+  }
+}
 :root[data-h5-period] .h5-reports .ui-h5-list-query {
   & .ui-period-shortcut {
     font-size: var(--fs-14);

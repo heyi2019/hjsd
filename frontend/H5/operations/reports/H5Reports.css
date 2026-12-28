@@ -32,7 +32,7 @@
   }
 }
 
-.h5-reports :is(.daily-records, .monthly-records, .order-profit-records, .business-pnl-records, .commission-records) {
+.h5-reports :is(.daily-records, .monthly-records, .order-profit-records, .business-pnl-records, .commission-records, .payroll-expense-records) {
   & .h5-record__toggle {
     position: static;
     grid-area: 1 / 2;
@@ -56,13 +56,31 @@
   }
 }
 
-.h5-reports :is(.daily-records, .monthly-records, .order-profit-records, .business-pnl-records) {
+.h5-reports :is(.daily-records, .monthly-records, .order-profit-records, .business-pnl-records, .payroll-expense-records) {
   & .ant-table-tbody > tr.ant-table-row > td.ant-table-cell { padding: var(--space-2-half) 0 !important; }
   & .h5-record { padding-block: 0; }
   & .h5-record > .h5-record__summary:first-child {
     gap: var(--space-1) var(--space-2);
     & > div:first-child:not([data-field-key="date"]) { grid-column: auto; }
     & > [data-field-key="date"] { grid-column: 1 / -1; }
+  }
+}
+
+.h5-reports .payroll-expense-records .h5-record {
+  & [data-field-key="period_start"] { grid-column: 1 / -1; }
+  & time { font-size: var(--fs-caption-1); white-space: nowrap; }
+  & .h5-record__summary > div { flex-wrap: wrap; }
+  & :is([data-field-key="net"], [data-field-key="recognized_on"], [data-field-key="deduction"]) {
+    justify-content: end;
+    text-align: end;
+  }
+}
+
+@container (width < 364px) {
+  .h5-reports .payroll-expense-records .h5-record__summary > :is([data-field-key="paid_on"], [data-field-key="recognized_on"]) {
+    flex-direction: column;
+    gap: 0;
+    &[data-field-key="recognized_on"] { align-items: end; }
   }
 }
 

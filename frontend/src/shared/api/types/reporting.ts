@@ -2,6 +2,31 @@
  * 按领域拆分的独立类型模块；从本文件路径直接导入。
  * 金额一律以字符串传输，前端不做浮点数计算。 */
 
+interface PayrollAmounts {
+  gross: string;
+  deduction: string;
+  net: string;
+}
+
+interface PayrollPerson extends PayrollAmounts {
+  employee_id: number | null;
+  employee_name: string;
+}
+
+export interface PayrollExpenseRow extends PayrollPerson {
+  id: number;
+  period_start: string | null;
+  period_end: string | null;
+  paid_on: string;
+  recognized_on: string;
+}
+
+export interface PayrollExpensesReportData {
+  items: PayrollExpenseRow[];
+  people: PayrollPerson[];
+  total: PayrollAmounts;
+}
+
 export interface InvestmentRow {
   month: string;
   investment: string;

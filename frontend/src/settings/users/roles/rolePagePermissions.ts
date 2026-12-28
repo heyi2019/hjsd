@@ -52,6 +52,7 @@ export const rolePages: RolePage[] = [
   { menu: "经营中心", page: "人员业绩 / 业绩排行榜", actions: {"查看": ["finance.read", "report.performance.read"], "导出": ["report.performance.export"]} },
   { menu: "经营中心", page: "人员业绩 / 业绩明细", actions: {"查看": ["finance.read", "report.performance.read"], "导出": ["report.performance.export"]} },
   { menu: "经营中心", page: "人员业绩 / 分润对账", actions: {"查看": ["report.read"], "导出": ["report.export"]} },
+  { menu: "经营中心", page: "人员薪资", actions: {"查看": ["finance.read", "report.pnl.read", "payroll.read", "payroll.read.all"]} },
   { menu: "经营中心", page: "投资与收益", actions: {"查看": ["investment.read"]} },
   { menu: "设置", page: "版本记录", actions: {"查看": ["release.read"]} },
   { menu: "设置", page: "游戏知识库", actions: {"查看": ["artwork.use", "order-type.manage"], "编辑": ["artwork.value.manage", "order-type.manage"]} },

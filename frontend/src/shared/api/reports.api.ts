@@ -1,4 +1,4 @@
-import type { CustomerBuyer } from "./types/reporting";
+import type { CustomerBuyer, PayrollExpensesReportData } from "./types/reporting";
 import { api } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { PageResponse } from "./types/common";
@@ -20,6 +20,11 @@ export const reportsApi = {
   exportCsv: (name: string, params?: ReportExportParams) => {
     const config: CacheAwareRequestConfig = { params, responseType: "blob", bypassCache: true };
     return api.get<Blob>(`/reports/${name}/export.csv`, config).then((response) => response.data);
+  },
+  payrollExpenses: (params: ReportPeriodParams) => {
+    // 与资金中心工资发放一致，每次打开都校验当前全员工资权限。
+    const config: CacheAwareRequestConfig = { params, bypassCache: true };
+    return api.get<PayrollExpensesReportData>("/reports/payroll-expenses", config).then(response => response.data);
   },
   investment: (params: ReportPeriodParams) =>
     getFreshReport<InvestmentReportData>("/reports/investment", params),

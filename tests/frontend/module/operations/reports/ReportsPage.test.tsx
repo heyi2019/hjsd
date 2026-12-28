@@ -143,6 +143,136 @@ async function gotoTab(label: string) {
 }
 
 describe("ReportsPage：经营中心报表", () => {
+  it("人员薪资按经营期间查已发工资，按员工联动分次发放明细和实发合计", async ({ onTestFinished }) => {
+    vi.setSystemTime(new Date(2026, 11, 28, 12));
+    onTestFinished(() => { vi.useRealTimers(); });
+    const first = { employee_id: 7, employee_name: "方舟", period_start: "2026-11-16", period_end: "2026-12-15" };
+    const second = { ...first, employee_id: 8, employee_name: "林云" };
+    const others = { gross: "600.00", deduction: "0.00", net: "600.00" };
+    renderLight(<ReportsPage initialReportFrom="2026-11-16" initialReportTo="2026-12-15" />, { user: "admin" });
+    const tab = await screen.findByRole("tab", { name: "人员薪资" });
+    vi.mocked(reportsApi.payrollExpenses).mockResolvedValueOnce({
+      items: [
+        { ...first, id: 31, paid_on: "2026-12-16", recognized_on: "2026-12-15", gross: "700.00", deduction: "70.00", net: "630.00" },
+        { ...second, id: 30, paid_on: "2026-12-09", recognized_on: "2026-12-09", ...others },
+        { ...first, id: 29, paid_on: "2026-11-30", recognized_on: "2026-11-30", gross: "500.00", deduction: "50.00", net: "450.00" },
+      ],
+      people: [{ ...first, gross: "1200.00", deduction: "120.00", net: "1080.00" }, { ...second, ...others }],
+      total: { gross: "1800.00", deduction: "120.00", net: "1680.00" },
+    }).mockResolvedValueOnce({
+      items: [{ ...second, ...others, id: 32, paid_on: "2026-12-20", recognized_on: "2026-12-20",
+        period_start: "2026-12-16", period_end: "2027-01-15" }],
+      people: [{ ...second, ...others }], total: others,
+    }).mockResolvedValue({ items: [], people: [], total: { gross: "0.00", deduction: "0.00", net: "0.00" } });
+    await ui.click(tab);
+    expect(await screen.findByText("1,680.00")).toBeVisible();
+    expect(reportsApi.payrollExpenses).toHaveBeenLastCalledWith({ from: "2026-11-16", to: "2026-12-15" });
+    const row = screen.getByRole("row", { name: /方舟.*2026-12-16/ });
+    expect(row).toHaveTextContent("2026-11-16 至 2026-12-15");
+    expect(within(row).getByRole("cell", { name: "2026-12-15" })).toBeVisible();
+    expect(within(row).getByText("630.00")).toBeVisible();
+    const daily = () => screen.getByRole("img", { name: "实发工资日趋势" }).querySelector("desc");
+    expect(daily()).toHaveTextContent("2026-12-09：600.00 元");
+    expect(daily()).toHaveTextContent("2026-12-15：0.00 元；2026-12-16：630.00 元");
+    expect(screen.queryByRole("button", { name: /发放工资|确认结算/ })).toBeNull();
+    await ui.click(screen.getByRole("combobox", { name: "薪资人员筛选" }));
+    await ui.click(await screen.findByText("方舟", { selector: ".ant-select-item-option-content" }));
+    expect(await screen.findByText("1,080.00")).toBeVisible();
+    expect(daily()).toHaveTextContent("2026-12-09：0.00 元");
+    expect(daily()).toHaveTextContent("2026-12-16：630.00 元");
+    expect(screen.getAllByRole("row", { name: /方舟/ })).toHaveLength(2);
+    expect(screen.queryByRole("row", { name: /林云/ })).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "本期" }));
+    expect(await screen.findByText("该员工在所选区间无工资发放记录")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "工资发放曲线" })).toBeNull();
+    expect(screen.queryByText("1,080.00")).toBeNull();
+    expect(screen.queryByText("600.00")).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "清空人员筛选" }));
+    expect(await screen.findByRole("row", { name: /林云/ })).toBeVisible();
+    expect(daily()).toHaveTextContent("2026-12-20：600.00 元");
+    expect(daily()).not.toHaveTextContent("2026-12-29");
+    await ui.click(screen.getByRole("button", { name: "上期" }));
+    expect(await screen.findByText("所选区间无工资发放记录")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "查看全部时间" }));
+    await waitFor(() => expect(reportsApi.payrollExpenses).toHaveBeenLastCalledWith({}));
+  });
+
+  it("工资发放曲线按实际发放日合并实发工资，跨月可切换自然月且不重复请求", async () => {
+    const person = { employee_id: 7, employee_name: "方舟", period_start: "2026-11-16", period_end: "2026-12-15" };
+    const total = { gross: "1450.30", deduction: "59.00", net: "1391.30" };
+    vi.mocked(reportsApi.payrollExpenses).mockResolvedValue({
+      items: [
+        { ...person, id: 4, paid_on: "2027-01-02", recognized_on: "2026-12-15", gross: "250.00", deduction: "50.00", net: "200.00" },
+        { ...person, id: 3, paid_on: "2026-12-02", recognized_on: "2026-12-02", gross: "0.00", deduction: "-1.00", net: "1.00" },
+        { ...person, id: 2, paid_on: "2026-12-01", recognized_on: "2026-12-01", gross: "200.10", deduction: "0.00", net: "200.10" },
+        { ...person, id: 1, paid_on: "2026-12-01", recognized_on: "2026-12-01", gross: "1000.20", deduction: "10.00", net: "990.20" },
+      ], people: [{ ...person, ...total }], total,
+    });
+    renderLight(<ReportsPage initialReportFrom="2026-11-16" initialReportTo="2026-12-15" />, { user: "admin" });
+    await gotoTab("人员薪资");
+    const chart = within(await screen.findByRole("region", { name: "工资发放曲线" }));
+    const daily = chart.getByRole("img", { name: "实发工资日趋势" });
+    expect(daily.querySelector("desc")).toHaveTextContent("2026-12-01：1,190.30 元；2026-12-02：1.00 元");
+    fireEvent.keyDown(daily, { key: "End" });
+    expect(daily).toHaveTextContent("2027-01-02：200.00 元");
+    await ui.click(chart.getByText("按月"));
+    expect(chart.getByRole("img", { name: "实发工资月趋势" }).querySelector("desc"))
+      .toHaveTextContent("2026-12：1,191.30 元；2027-01：200.00 元");
+    await ui.click(chart.getByText("按日"));
+    expect(chart.getByRole("img", { name: "实发工资日趋势" })).toBeVisible();
+    expect(reportsApi.payrollExpenses).toHaveBeenCalledTimes(1);
+  });
+
+  it("人员薪资保留未关联工资单的历史流水，单独退回扣款显示负扣款", async () => {
+    const total = { gross: "0.00", deduction: "-3.05", net: "3.05" };
+    const person = { ...total, employee_id: null, employee_name: "未关联工资单" };
+    vi.mocked(reportsApi.payrollExpenses).mockResolvedValue({
+      items: [{ ...person, id: -97, period_start: null, period_end: null, paid_on: "2026-12-01", recognized_on: "2026-12-01" }],
+      people: [person], total,
+    });
+    renderLight(<ReportsPage />, { user: "admin" });
+    await gotoTab("人员薪资");
+    const row = await screen.findByRole("row", { name: /未关联工资单/ });
+    expect(within(row).getByText("-3.05")).toBeVisible();
+    expect(within(row).getByText("3.05")).toBeVisible();
+    expect(within(row).getByText("—")).toBeVisible();
+  });
+
+  it("工资发放曲线遇到无效发放日期可重试，全部时间按月保留零实发记录", async () => {
+    const total = { gross: "300.00", deduction: "300.00", net: "0.00" };
+    const person = { ...total, employee_id: 7, employee_name: "方舟" };
+    const response = (paid_on: string) => ({
+      items: [{ ...person, id: 24, period_start: "2026-02-16", period_end: "2026-03-15", paid_on, recognized_on: "2026-02-28" }],
+      people: [person], total,
+    });
+    vi.mocked(reportsApi.payrollExpenses).mockResolvedValueOnce(response("2026-02-30")).mockResolvedValue(response("2026-02-28"));
+    renderLight(<ReportsPage initialReportAll />, { user: "admin" });
+    await gotoTab("人员薪资");
+    expect(await screen.findByText("报表数据不完整，请重新加载")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "工资发放曲线" })).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    const chart = await screen.findByRole("img", { name: "实发工资月趋势" });
+    expect(chart.querySelector("desc")).toHaveTextContent("2026-02：0.00 元");
+  });
+
+  it("人员薪资仅对同时有经营损益、资金和全员工资查看权限的人开放", async () => {
+    const original = sessionState.useSession;
+    for (const missing of ["payroll.read.all", "payroll.read", "report.pnl.read", "finance.read"]) {
+      const access = vi.spyOn(sessionState, "useSession").mockImplementation(() => ({
+        ...original(), can: code => code !== missing,
+      }));
+      try {
+        const view = renderLight(<ReportsPage />, { user: "admin" });
+        await screen.findByRole("tab", { name: "人员业绩" });
+        expect(screen.queryByRole("tab", { name: "人员薪资" })).toBeNull();
+        view.unmount();
+      } finally {
+        access.mockRestore();
+      }
+    }
+    expect(reportsApi.payrollExpenses).not.toHaveBeenCalled();
+  });
+
   it("投资与收益只展示看板，具备办理权限也不显示注资和提取入口", async () => {
     const total = { investment: "500.00", operating_profit: "200.00", withdrawal: "100.00", net_profit: "150.00" };
     vi.mocked(reportsApi.investment).mockResolvedValue({ total, items: [] });
@@ -1005,7 +1135,7 @@ describe("ReportsPage：经营中心报表", () => {
     renderLight(<ReportsPage />, { user: "admin" });
     await screen.findByRole("tab", { name: "经营损益" });
     expect(Array.from(screen.getAllByRole("tab")).map((tab) => tab.textContent)).toEqual([
-      "经营总览", "业务分析", "资金与库存", "人员业绩", "投资与收益",
+      "经营总览", "业务分析", "资金与库存", "人员业绩", "人员薪资", "投资与收益",
       "经营概况", "每日经营", "经营损益",
     ]);
     for (const label of ["经营损益", "经营概况", "人员业绩", "经营总览", "业务分析", "每日经营"]) {

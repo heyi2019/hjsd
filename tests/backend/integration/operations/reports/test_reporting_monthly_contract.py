@@ -567,6 +567,138 @@ def test_deleted_studio_expense_is_removed_from_period_net_profit(seeded_db, see
 
 
 
+def test_payroll_expenses_match_profit_for_split_early_and_late_payments(seeded_db, seeded_client, headers):
+    """分次实发按经营日筛选，扣款与支出合为一笔，未发部分不进入经营损益。"""
+    from app.domain.users import User
+
+    employee = seeded_db.get(User, 1)
+    employee.display_name = "测试员工"
+    seeded_db.flush()
+    root = "/api/payroll/periods/2026-11-16/employees/1"
+    for kind, amount in (("BONUS", "1000"), ("DEDUCTION", "100")):
+        project = seeded_client.post("/api/payroll/projects", headers=headers, json={"name": kind, "kind": kind}).json()
+        added = seeded_client.post(root + "/items", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                   json={"project_id": project["id"], "amount": amount})
+        assert added.status_code == 201, added.text
+    ids = []
+    for day, amount in (("2026-11-15", "450"), ("2026-12-16", "225")):
+        paid = seeded_client.post(root + "/payments", headers={**headers, "Idempotency-Key": uuid4().hex},
+                                  json={"pool_id": 1, "occurred_on": day, "amount": amount})
+        assert paid.status_code == 201, paid.text
+        ids.append(paid.json()["id"])
+    path = "/api/reports/payroll-expenses"
+    period = {"from": "2026-11-16", "to": "2026-12-15"}
+    response = seeded_client.get(path, headers=headers, params=period)
+    assert response.status_code == 200, response.text
+    common = {"employee_id": 1, "employee_name": "测试员工", "period_start": "2026-11-16", "period_end": "2026-12-15"}
+    assert response.json() == {
+        "items": [
+            {**common, "id": ids[1], "paid_on": "2026-12-16", "recognized_on": "2026-12-15",
+             "gross": "250.00", "deduction": "25.00", "net": "225.00"},
+            {**common, "id": ids[0], "paid_on": "2026-11-15", "recognized_on": "2026-11-16",
+             "gross": "500.00", "deduction": "50.00", "net": "450.00"},
+        ],
+        "people": [{"employee_id": 1, "employee_name": "测试员工",
+                    "gross": "750.00", "deduction": "75.00", "net": "675.00"}],
+        "total": {"gross": "750.00", "deduction": "75.00", "net": "675.00"},
+    }
+    pnl = seeded_client.get("/api/reports/monthly-pnl", headers=headers, params=period).json()["total"]
+    assert (pnl["studio_expense"], pnl["studio_other_income"], pnl["operating_profit"]) == ("750.00", "75.00", "-675.00")
+    last = seeded_client.get(path, headers=headers, params={"from": "2026-12-15", "to": "2026-12-15"})
+    assert last.json()["items"] == response.json()["items"][:1]
+    assert seeded_client.get(path, headers=headers, params={"from": "2026-12-16"}).json()["items"] == []
+    assert seeded_client.get(path, headers=headers, params={"from": "2026-12-16", "to": "2026-12-15"}).status_code == 422
+
+
+def test_payroll_expenses_keep_refund_only_payment_and_exclude_reversals(seeded_db, seeded_client, headers):
+    """仅扣款退回的历史凭证抵减扣款，已冲销工资不计笔数，普通工作室支出不混入。"""
+    from app.domain.payroll import PayrollStatement, PayrollPayment
+
+    statement = PayrollStatement(month=date(2026, 11, 16), user_id=1, locked_at=datetime(2026, 12, 1),
+                                 snapshot={"user_name": "历史姓名"}, created_by="pytest", updated_by="pytest")
+    seeded_db.add(statement)
+    seeded_db.flush()
+    fields = dict(pool_id=1, occurred_on=date(2026, 12, 1), ledger_type="STUDIO", direction="OUT", actor="pytest")
+    create_cashflow(seeded_db, category="RENT", amount="30", **fields)
+    for category, amount in (("工资", "90.00"), ("工资扣款退回", "3.05")):
+        flow = create_cashflow(seeded_db, category=category, amount=amount, payroll_generated=True,
+                               entry_source="PAYROLL", **fields)
+        payment = PayrollPayment(statement_id=statement.id, cashflow_id=flow.id, amount=Decimal(amount),
+                                 created_by="pytest", updated_by="pytest")
+        seeded_db.add(payment)
+        if category == "工资":
+            payment.voided_at = datetime(2026, 12, 16)
+            reverse_cashflow(seeded_db, flow.id, reversed_on=date(2026, 12, 16), actor="pytest", reason="历史冲销")
+    seeded_db.flush()
+    response = seeded_client.get("/api/reports/payroll-expenses", headers=headers)
+    assert response.status_code == 200, response.text
+    row, = response.json()["items"]
+    assert row["employee_name"] == "历史姓名" and row["recognized_on"] == "2026-12-01"
+    assert response.json()["total"] == {"gross": "0.00", "deduction": "-3.05", "net": "3.05"}
+    assert monthly_pnl_report(seeded_db)["total"]["operating_profit"] == Decimal("-33.05")
+
+
+def test_payroll_expenses_require_all_grants_and_limit_visible_pools(seeded_db, seeded_client, monkeypatch):
+    """少任一权限拒绝查询，未授权账户的工资不进入合计或明细。"""
+    from app.settings.auth.session import get_current_user
+
+    path = "/api/reports/payroll-expenses"
+    grants = frozenset({"finance.read", "report.pnl.read", "payroll.read", "payroll.read.all"})
+    flow = create_cashflow(seeded_db, pool_id=1, occurred_on=D, direction="OUT", ledger_type="STUDIO",
+                           category="工资", amount="123.45", entry_source="PAYROLL", payroll_generated=True, actor="pytest")
+
+    def read(permissions, pools):
+        viewer = CurrentUser(id=2, username="test", permissions=permissions, pool_ids=frozenset(pools))
+        monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: viewer)
+        return seeded_client.get(path)
+
+    for missing in grants:
+        assert read(grants - {missing}, {1}).status_code == 403
+    hidden = read(grants, {2})
+    assert hidden.json()["items"] == hidden.json()["people"] == [] and Decimal(hidden.json()["total"]["net"]) == 0
+    visible = read(grants, {1}).json()
+    row, = visible["items"]
+    assert row["employee_id"] is None and row["employee_name"] == "未关联工资单"
+    assert row["period_start"] is None and row["period_end"] is None
+    assert row["recognized_on"] == row["paid_on"] == D.isoformat()
+    assert visible["total"]["net"] == "123.45"
+    # 无工资单关联的历史冲销沿用发生日，在选区内保留独立负数行。
+    reverse_cashflow(seeded_db, flow.id, reversed_on=date(2026, 11, 1), actor="pytest", reason="历史冲销")
+    reversed_report = read(grants, {1}).json()
+    assert [(r["recognized_on"], r["net"]) for r in reversed_report["items"]] == [
+        ("2026-11-01", "-123.45"), ("2026-10-04", "123.45"),
+    ]
+    assert Decimal(reversed_report["total"]["net"]) == 0
+    reversal, = seeded_client.get(path, params={"from": "2026-11-01"}).json()["items"]
+    assert reversal["gross"] == "-123.45"
+
+
+def test_payroll_expenses_separate_namesakes_and_workspaces(seeded_db, seeded_client, headers):
+    """同名员工按员工编号汇总，切换到另一工作室后不可见原工作室的薪资。"""
+    from app.domain.payroll import PayrollStatement, PayrollPayment
+    from app.settings.users.teams.writes import create_team
+
+    for employee_id, amount in ((1, "13.15"), (2, "21.08")):
+        statement = PayrollStatement(month=date(2026, 11, 16), user_id=employee_id, locked_at=datetime(2026, 12, 1),
+                                     snapshot={"user_name": "同名员工"}, created_by="pytest", updated_by="pytest")
+        seeded_db.add(statement)
+        seeded_db.flush()
+        flow = create_cashflow(seeded_db, pool_id=1, occurred_on=date(2026, 12, 1), direction="OUT",
+                               ledger_type="STUDIO", category="工资", amount=amount, actor="pytest",
+                               payroll_generated=True, entry_source="PAYROLL")
+        seeded_db.add(PayrollPayment(statement_id=statement.id, cashflow_id=flow.id, amount=Decimal(amount),
+                                     created_by="pytest", updated_by="pytest"))
+    seeded_db.flush()
+    first = create_team(seeded_db, name="工资工作室", description=None, actor="pytest")
+    other = create_team(seeded_db, name="其他工作室", description=None, actor="pytest")
+    path = "/api/reports/payroll-expenses"
+    report = seeded_client.get(path, headers={**headers, "X-Team-Id": str(first.id)}).json()
+    assert {p["employee_id"]: p["net"] for p in report["people"]} == {1: "13.15", 2: "21.08"}
+    assert report["total"]["net"] == "34.23"
+    empty = seeded_client.get(path, headers={**headers, "X-Team-Id": str(other.id)}).json()
+    assert empty["items"] == empty["people"] == [] and Decimal(empty["total"]["net"]) == 0
+
+
 def test_investment_report_combines_capital_only_months_and_operating_profit(seeded_db, seeded_client, headers):
     from app.core.security import CurrentUser, ROLE_SUPER_ADMIN
 

@@ -169,6 +169,24 @@ describe("ListColumnsPanel", () => {
     },
   );
 
+  it("人员薪资列表可配置默认时序，保存后与分页偏好一同生效", async () => {
+    const scope = { ...ledger, code: "RPT_PAYROLL_EXPENSES", label: "报表·人员薪资",
+      columns: [{ key: "paid_on", label: "发放日期", locked: false, is_visible: true, sort_order: 0 }],
+      view: { widths: {}, marks: {}, keywords: [], page_size: 20, sort_desc: true } };
+    vi.mocked(listColumnsApi.all).mockResolvedValue([scope]);
+    vi.mocked(listColumnsApi.saveView).mockImplementation(async (_code, view) => ({ ...scope, view }));
+    function Preview() {
+      const { pageSize, sortDesc } = useListDefaults(scope.code);
+      return <span>{pageSize}条{sortDesc ? "降序" : "升序"}</span>;
+    }
+    renderLight(<><ListColumnsPanel /><Preview /></>, { user: "admin" });
+    await userEvent.click(await screen.findByRole("button", { name: "列表偏好" }));
+    await userEvent.click(screen.getByRole("combobox", { name: "默认时序" }));
+    await userEvent.click(await screen.findByText("最旧在前", { selector: ".ant-select-item-option-content" }));
+    await userEvent.click(screen.getByRole("button", { name: "保存列表偏好" }));
+    expect(await screen.findByText("20条升序")).toBeVisible();
+  });
+
   it("找号训练只设置每页条数，保存后立即更新分页默认值", async () => {
     const scope = { code: "AI_FINDER_TRAINING", label: "找号训练", desktop_only: true, columns: [] };
     vi.mocked(listColumnsApi.all).mockResolvedValue([scope]);

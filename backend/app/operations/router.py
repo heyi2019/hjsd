@@ -15,6 +15,7 @@ from app.shared.audit import record_audit
 from app.core.security import (
     PERM_NOTIFICATION_READ, PERM_NOTIFICATION_PROFIT,
     PERM_INVESTMENT_READ,
+    PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL,
     PERM_REPORT_READ,
     PERM_ORDER_CREATE,
     PERM_FINANCE_READ,
@@ -39,6 +40,7 @@ from app.finance.cashflow.reads.studio_reporting import studio_capital_details
 from app.shared.report_snapshot import report_snapshot
 from app.operations._shared import _validate_date_range
 from app.operations.reports.investment import investment_report
+from app.operations.reports.payroll_expenses import payroll_expenses_report
 from app.operations.reports.daily_pnl import daily_pnl_report
 from app.operations.reports.commission import commission_reconciliation
 from app.operations.reports.business_pnl import business_pnl_report
@@ -51,6 +53,7 @@ from app.operations.schemas import (
     DailyPnlOut,
     MonthlyPnlOut,
     InvestmentOut,
+    PayrollExpensesOut,
     OrderProfitOut,
 )
 
@@ -89,6 +92,17 @@ def monthly_detail_rows(metric: Literal["sold_cost", "recognized_income", "recog
         key = row["source"] or "其他"
         by_source[key] = by_source.get(key, 0) + row["amount"]
     return {"items": rows, "total": sum(by_source.values()), "by_source": by_source}
+
+
+@router.get("/reports/payroll-expenses", response_model=PayrollExpensesOut)
+def payroll_expenses(
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser = require_permissions(PERM_FINANCE_READ, "report.pnl.read", PERM_PAYROLL_READ, PERM_PAYROLL_READ_ALL),
+    from_date: date | None = Query(default=None, alias="from"),
+    to_date: date | None = Query(default=None, alias="to"),
+):
+    """人员薪资，仅返回可见账户中已计入经营损益的工资及扣款。"""
+    return payroll_expenses_report(db, from_date=from_date, to_date=to_date, user=user)
 
 
 @router.get("/reports/investment", response_model=InvestmentOut)

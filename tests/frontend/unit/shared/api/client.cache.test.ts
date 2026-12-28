@@ -247,6 +247,12 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     expect((axios as any).__getCallCount()).toBe(3);
   });
 
+  it("人员薪资重复查同一期间也重新校验权限，不回显已缓存的全员工资", async () => {
+    const period = { from: "2026-11-16", to: "2026-12-15" };
+    const first = await reportsApi.payrollExpenses(period);
+    expect(await reportsApi.payrollExpenses(period)).not.toBe(first);
+  });
+
   it("经营报表和通知摘要走缓存，切页不再强制回源", async () => {
     const params = { from: "2026-10-01", to: "2026-10-31" };
     const reports = [

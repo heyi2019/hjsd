@@ -9,7 +9,7 @@ import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { ErrorBanner, PermissionButton, Select } from "../../../../shared/ui";
 
 const keywordScopes = ["LEDGER", "INVENTORY", "CUSTOMER", "COUNTERPARTY", "LEAD"];
-const timeScopes = [...keywordScopes, "INSTALLMENT", "CASHFLOW", "RPT_MONTHLY_PNL", "RPT_COMMISSION", "RPT_ORDER_PROFIT"];
+const timeScopes = [...keywordScopes, "INSTALLMENT", "CASHFLOW", "RPT_MONTHLY_PNL", "RPT_COMMISSION", "RPT_ORDER_PROFIT", "RPT_PAYROLL_EXPENSES"];
 // 全量展示和按游标加载更多的列表不消费页大小。保存其他偏好时保留原有值。
 const unpagedScopes = new Set([
   "REBATE_DETAIL", "FUND_POOLS", "USERS", "TEAMS", "GAME_TYPES", "CONFIG_POOLS",

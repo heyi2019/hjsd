@@ -60,6 +60,31 @@ class InvestmentOut(ReportModel):
     total: InvestmentTotals
 
 
+class PayrollExpenseAmounts(ReportModel):
+    gross: Decimal
+    deduction: Decimal
+    net: Decimal
+
+
+class PayrollExpensePerson(PayrollExpenseAmounts):
+    employee_id: int | None
+    employee_name: str
+
+
+class PayrollExpenseRow(PayrollExpensePerson):
+    id: int
+    period_start: date | None
+    period_end: date | None
+    paid_on: date
+    recognized_on: date
+
+
+class PayrollExpensesOut(ReportModel):
+    items: list[PayrollExpenseRow]
+    people: list[PayrollExpensePerson]
+    total: PayrollExpenseAmounts
+
+
 class MonthlyPnlItemOut(ReportModel):
     month: str
     net_profit: Decimal

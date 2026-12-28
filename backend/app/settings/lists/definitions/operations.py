@@ -35,6 +35,20 @@ ANALYSIS_SCOPES = {
 }
 
 
+RPT_PAYROLL_EXPENSES = ListScope(
+    code="RPT_PAYROLL_EXPENSES",
+    label="报表·人员薪资",
+    columns=(
+        ListColumn("employee_name", "员工"),
+        ListColumn("period_start", "工资所属期"),
+        ListColumn("paid_on", "发放日期"),
+        ListColumn("recognized_on", "利润核算日"),
+        ListColumn("gross", "工资支出"),
+        ListColumn("deduction", "工资扣款"),
+        ListColumn("net", "实发工资"),
+    ),
+)
+
 RPT_INVESTMENT = ListScope(
     code="RPT_INVESTMENT",
     label="报表·投资与收益",

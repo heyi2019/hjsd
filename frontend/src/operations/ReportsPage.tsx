@@ -21,6 +21,7 @@ import { type ReportRange, ReportsActiveContext } from "./reports/shared";
 import { preloadablePage } from "../shared/reload/moduleRecovery";
 import { AnalysisReport, ReportCommission as Commission } from "./reportEntry";
 
+const PayrollExpenses = preloadablePage(() => import("./reports/profit/PayrollExpensesReport"));
 const Investment = preloadablePage(() => import("./reports/profit/InvestmentReport"));
 const OrderProfit = preloadablePage(() => import("./reports/profit/OrderProfitReport").then(module => ({ default: module.OrderProfit })));
 const OperatingPnl = preloadablePage(() => import("./reports/profit/OperatingPnlReport").then(module => ({ default: module.OperatingPnl })));
@@ -94,6 +95,9 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
       { key: "performance", label: "业绩明细" },
       { key: "commission", preload: Commission.preload, label: "分润对账", render: () => <Commission range={reportRange} mine={myEarnings} onMineChange={setMyEarnings} /> },
     ] },
+    { key: "payroll", label: "人员薪资", tabs: [
+      { key: "payroll", label: "人员薪资", preload: PayrollExpenses.preload, render: () => <PayrollExpenses range={reportRange} /> },
+    ] },
     { key: "investment", label: "投资与收益", tabs: [
       { key: "investment", preload: Investment.preload, label: "投资与收益", render: () => <Investment range={reportRange} /> },
     ] },
@@ -102,6 +106,8 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     ...group,
     tabs: group.tabs.filter(tab => {
       if (tab.key === "investment") return can("investment.read");
+      if (tab.key === "payroll") return import.meta.env.MODE !== "guest" && financial &&
+        can("report.pnl.read") && can("payroll.read") && can("payroll.read.all");
       if (group.key === "people" && import.meta.env.MODE === "guest") return false;
       if (tab.key === "commission") return can("report.read");
       const required = tab.key === "pnl" ? "report.pnl.read" : tab.key === "profit" ? "report.profit.read"
@@ -138,7 +144,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
         onChange={key => setActiveTab(groups.find(group => group.key === key)!.tabs[0].key)}
         items={groups.map(group => ({
           key: group.key, label: preloadLabel(group.label, group.tabs[0].warm),
-          children: current.key === group.key && (group.key === "investment" ? reportContent :
+          children: current.key === group.key && (group.key === selected.key ? reportContent :
             <Tabs className="report-subtabs" activeKey={activeTab} onChange={setActiveTab}
               items={current.tabs.map(({ key, label, warm }) => ({
                 key, label: preloadLabel(label, warm),

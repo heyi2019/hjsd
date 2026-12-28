@@ -1,5 +1,6 @@
+import dayjs from "dayjs";
 import { isDecimalString } from "../../shared/lib/money";
-import type { CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport } from "../../shared/api/types/reporting";
+import type { CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport, PayrollExpensesReportData } from "../../shared/api/types/reporting";
 
 const isRecord = (value: unknown) => value !== null && typeof value === "object" && !Array.isArray(value);
 const isCount = (value: number) => Number.isSafeInteger(value) && value >= 0;
@@ -27,6 +28,21 @@ export function validOrderProfit(data: OrderProfitReport) {
 
 export function validMonthly(data: MonthlyPnlReport) {
   return validTotals(data) && data.items.every(row => typeof row.month === "string");
+}
+
+export function validPayrollExpenses(data: PayrollExpensesReportData) {
+  const validDay = (day: string) => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)
+    && dayjs(day).format("YYYY-MM-DD") === day;
+  const amounts = (row: PayrollExpensesReportData["total"]) =>
+    [row.gross, row.deduction, row.net].every(isDecimalString);
+  const person = (row: PayrollExpensesReportData["people"][number]) =>
+    (row.employee_id === null || isCount(row.employee_id)) && typeof row.employee_name === "string" && amounts(row);
+  return validTotals(data) && amounts(data.total) && hasRows(data.people) && data.people.every(person)
+    // 未关联工资单的历史记录用负流水 ID 与发放 ID 区分。
+    && data.items.every(row => person(row) && Number.isSafeInteger(row.id)
+      && validDay(row.paid_on) && validDay(row.recognized_on)
+      && ((row.period_start === null && row.period_end === null)
+        || (typeof row.period_start === "string" && typeof row.period_end === "string")));
 }
 
 export function validCommission(data: CommissionReport) {

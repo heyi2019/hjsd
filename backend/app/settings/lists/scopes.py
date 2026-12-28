@@ -32,6 +32,7 @@ LIST_SCOPES: tuple[ListScope, ...] = (
     finance.FUND_POOLS,
     finance.DEPOSITS,
     finance.RECONCILIATIONS,
+    operations.RPT_PAYROLL_EXPENSES,
     operations.RPT_INVESTMENT,
     operations.RPT_MONTHLY_PNL,
     operations.RPT_COMMISSION,

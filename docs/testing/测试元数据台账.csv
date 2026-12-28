@@ -37,7 +37,7 @@ FEATURE,D02,D,资金流水登记与工资发放,backend/app/finance/cashflow/cas
 FEATURE,D03,D,退款/冲销/对账,backend/app/finance/reconciliation/create.py; backend/app/finance/reconciliation/resolve.py,历史冲销记录保护与对账快照,高,,,,,,,,,,
 FEATURE,D04,D,返点明细与结算,backend/app/finance/rebates,返点与来源订单、事件和资金流水关联,中,BIZ-FUND-REB-001,,,,,,,,,
 FEATURE,D05,D,资金报表/汇总,backend/app/finance/overview; backend/app/finance/studio_import; backend/app/finance/deposits/reads.py; backend/app/finance/deposits/deposit_schemas.py,资金余额、押金及汇总,中,,,,,,,,,,
-FEATURE,E01,E,经营报表,backend/app/operations,经营损益、分润对账、订单利润与数据中心,中,,,,,,,,,,
+FEATURE,E01,E,经营报表,backend/app/operations; frontend/src/operations; frontend/H5/operations; backend/app/finance/cashflow/reads/studio_reporting.py,经营损益、分润对账、订单利润、人员薪资与数据中心,中,,,,,,,,,,
 FEATURE,E02,E,报表导出与列一致性,backend/app/operations/reports/export.py; backend/app/settings/lists,报表导出与页面列及时序一致,中,,,,,,,,,,
 FEATURE,E03,E,数据导入/迁移,backend/app/business/orders/importing; backend/alembic/squashed_versions,订单导入与数据库基线,高,,,,,,,,,,
 FEATURE,E04,E,自动化工作区,待建设,自动化工作区暂未建设,低,待建设,,,,,,,,,
@@ -94,6 +94,7 @@ PROMISE,,,,,,,,POLICY-01,L1,后端,订单利润分润配置与角色守卫：四
 PROMISE,,,,,,,,PARTY-01,L1,后端,客户角色按单判定，档案不设固定类型；合作方不写客户角色,角色固化后跨单业务无法表达,test_orders_create_validation.py;test_parties.py;test_parties_contract.py;test_leads_contract.py;test_lead_followups.py;test_parties_customer_lifecycle.py;test_parties_counterparty_api.py;tests/frontend/module/customers/counterparty/CustomersPage.counterparty.test.tsx;tests/frontend/module/customers/CustomersPage.contacts.test.tsx;tests/frontend/module/customers/CustomersPage.actions.test.tsx;tests/frontend/module/customers/CustomersPage.custom-fields.test.tsx;tests/frontend/module/business/shared/order_detail/OrderDetail.parties.test.tsx,已覆盖,,对应 11-02 客户角色裁决
 PROMISE,,,,,,,,FORM-01,L1,后端,参与核算的字段禁入活字段（须升格固定列）；扩展字段按声明类型校验,核算字段漂移，口径不可复算,test_parties_fields_service.py,已覆盖,,
 PROMISE,,,,,,,,REPORT-01,L1,后端,报表合计与筛选在服务端完成，不受分页影响,报表静默少算,test_data_center_summary.py;test_reporting_contract.py;test_reporting_monthly_contract.py;test_reporting_commission_contract.py;test_reporting_order_profit_contract.py;test_reporting_service.py;test_reporting_consistency.py;test_profit_cashflow_basis.py;test_profit_monthly_accounting.py,已覆盖,,与 CASHFLOW-01 分工：后者管流水合计，本条目管报表域
+PROMISE,,,,,,,,REPORT-02,L1,双端,人员薪资按工资所属期归集已发工资及扣款并按工作室和资金账户隔离,薪资泄露或实发金额与经营损益不一致,test_reporting_monthly_contract.py;tests/frontend/module/operations/reports/ReportsPage.test.tsx;tests/frontend/unit/shared/api/client.cache.test.ts,已覆盖,,
 PROMISE,,,,,,,,MIGRATE-01,L1,后端,迁移版本可重复升级并保护旧库数据、不可逆迁移拒绝降级,升级破坏数据且无法恢复,test_migration.py;test_migration_dictionary_forms.py;test_migration_finance_profit.py,已覆盖,,
 PROMISE,,,,,,,,CONFIG-01,L1,后端,配置只来自根目录 .env，不得指向旧库,连错库，对错误的数据执行操作,test_settings.py,已覆盖,,
 PROMISE,,,,,,,,FLOW-01,L2,双端,跨模块业务流程端到端闭合（建单→库存→资金→报表）,单点都正确但串联断裂，业务实际走不通,test_flow_recycle.py;test_flow_sale.py;test_flow_distribution.py;test_flow_installment.py;test_flow_config_driven.py,已覆盖,,

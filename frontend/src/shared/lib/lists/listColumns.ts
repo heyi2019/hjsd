@@ -48,8 +48,13 @@ function fetchAll() {
   return fetchConfigs();
 }
 
+const singleScopes = new Set([
+  "LEDGER", "CUSTOMER", "INVENTORY", "COUNTERPARTY",
+  "FUND_POOLS", "CASHFLOW", "DEPOSITS", "RECONCILIATIONS",
+]);
+
 function fetchConfigs(scope?: string): Promise<void> {
-  const singleScope = scope === "LEDGER" || scope === "CUSTOMER" || scope === "INVENTORY" || scope === "COUNTERPARTY" ? scope : undefined;
+  const singleScope = scope && singleScopes.has(scope) ? scope : undefined;
   if (inflight) {
     // 全量可满足任意列表。不同列表同时进入时，前一项完成后再按实际范围取数。
     if (pendingScope && pendingScope !== singleScope) return inflight.then(() => fetchConfigs(scope));
@@ -131,12 +136,18 @@ export interface ListViewColumns {
   arrange: <T extends { key?: unknown; dataIndex?: unknown }>(columns: T[]) => T[];
 }
 
-export function useListViewColumns(scope: string, enabled = true): ListViewColumns {
-  const config = useSyncExternalStore(subscribe, () => enabled ? scopeCache.get(scope) : undefined);
+function useScopeConfig(scope: string, enabled: boolean) {
+  const config = useSyncExternalStore(subscribe, () => scopeCache.get(scope));
   useEffect(() => {
     if (enabled && !scopeCache.has(scope)) void fetchConfigs(scope);
   }, [scope, enabled]);
 
+  return config;
+}
+
+export function useListViewColumns(scope: string, enabled = true): ListViewColumns {
+  const cached = useScopeConfig(scope, enabled);
+  const config = enabled ? cached : undefined;
   // 配置变更时才重建索引。业务列及其渲染回调仍使用本次传入的值。
   return useMemo<ListViewColumns>(() => {
     const index = config && indexColumns(config);
@@ -163,7 +174,8 @@ function resolveListDefaults(view: ListViewColumns["view"], fallbackSize: number
 /** 个人在本次页面内的选择优先于异步返回的列表默认值。 */
 export function useListDefaults(scope: string, fallbackSize = 10, enabled = true) {
   const ready = useSyncExternalStore(subscribe, () => scopeCache.has(scope) || defaultsSettled || settledScopes.has(scope));
-  const { view } = useListViewColumns(scope, enabled);
+  // 隐藏页不触发读取，保留已有分页与排序，避免切回时先按默认值请求。
+  const view = useScopeConfig(scope, enabled)?.view;
   const [size, setPageSize] = useState<number>();
   const [desc, setSortDesc] = useState<boolean>();
   const defaults = resolveListDefaults(view, fallbackSize);

@@ -14,24 +14,28 @@ import { Tabs } from "antd";
 import { Suspense, useEffect, useState } from "react";
 import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/lists/DataTable";
-import { CapitalPanel } from "./studio/CapitalPanel";
-import { StudioExpensePanel } from "./studio/StudioExpensePanel";
 import { useFinanceBaseResources } from "./controller/useFinanceResources";
 import { useFinancePageController } from "./controller/useFinancePageController";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { OverviewTab } from "./overview/OverviewTab";
-import { CashflowTab } from "./cashflow/CashflowTab";
-import { DepositSection } from "./deposits/DepositSection";
-import { ReconciliationTab } from "./reconciliation/ReconciliationTab";
 import { preloadablePage } from "../shared/reload/moduleRecovery";
 import { visibleFundsTabs } from "../app/navigation";
 import { useSession } from "../shared/state/session";
-import { DepositModal } from "./deposits/DepositModal";
-import { LossModal, ReleaseModal } from "./deposits/DepositSettlementModals";
-import { TransferModal } from "./transfers/TransferModal";
-import { ReconciliationModal } from "./reconciliation/modals/ReconciliationModal";
-import { ResolveReconciliationModal } from "./reconciliation/modals/ResolveReconciliationModal";
+
+const TransferModal = preloadablePage(() => import("./transfers/TransferModal").then(module => ({ default: module.TransferModal })));
+const CapitalPanel = preloadablePage(() => import("./studio/CapitalPanel").then(module => ({ default: module.CapitalPanel })));
+const StudioExpensePanel = preloadablePage(() => import("./studio/StudioExpensePanel").then(module => ({ default: module.StudioExpensePanel })));
+const CashflowTab = preloadablePage(() => import("./cashflow/CashflowTab").then(module => ({ default: module.CashflowTab })));
+const DepositSection = preloadablePage(() => import("./deposits/DepositSection").then(module => ({ default: module.DepositSection })));
+const ReconciliationTab = preloadablePage(() => import("./reconciliation/ReconciliationTab").then(module => ({ default: module.ReconciliationTab })));
+const DepositModal = preloadablePage(() => import("./deposits/DepositModal").then(module => ({ default: module.DepositModal })));
+const LossModal = preloadablePage(() => import("./deposits/DepositSettlementModals").then(module => ({ default: module.LossModal })));
+const ReleaseModal = preloadablePage(() => import("./deposits/DepositSettlementModals").then(module => ({ default: module.ReleaseModal })));
+const ReconciliationModal = preloadablePage(() => import("./reconciliation/modals/ReconciliationModal").then(module => ({ default: module.ReconciliationModal })));
+const ResolveReconciliationModal = preloadablePage(() => import("./reconciliation/modals/ResolveReconciliationModal").then(module => ({ default: module.ResolveReconciliationModal })));
 const PayrollPanel = preloadablePage(() => import("./payroll/PayrollPanel").then(module => ({ default: module.PayrollPanel })));
+
+const loadingTab = <div className="page-loading" role="status">正在打开…</div>;
 
 type FinancePageProps = {
   active?: boolean;
@@ -167,26 +171,26 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
           },
           {
             key: "cashflows",
-            label: "资金明细",
-            children: <CashflowTab periodDrilldown={detail?.kind === "inflow" || detail?.kind === "outflow"} detailTitle={detailTitle} onLeaveDetail={() => navigate("cashflows")} ctrl={cashflow} periodState={cashflow.cashflowPeriodState} />,
+            label: preloadLabel("资金明细", CashflowTab.preload),
+            children: <Suspense fallback={loadingTab}><CashflowTab periodDrilldown={detail?.kind === "inflow" || detail?.kind === "outflow"} detailTitle={detailTitle} onLeaveDetail={() => navigate("cashflows")} ctrl={cashflow} periodState={cashflow.cashflowPeriodState} /></Suspense>,
           },
-          { key: "studio-operations", label: "工作室运营", children: <StudioExpensePanel pools={funds.pools} ctrl={studio} periodState={periodState} /> },
-          { key: "capital", label: "资本收支", children: <CapitalPanel active={active && activeTab === "capital"} periodState={periodState} refreshFunds={funds.reloadFunds} /> },
+          { key: "studio-operations", label: preloadLabel("工作室运营", StudioExpensePanel.preload), children: <Suspense fallback={loadingTab}><StudioExpensePanel pools={funds.pools} ctrl={studio} periodState={periodState} /></Suspense> },
+          { key: "capital", label: preloadLabel("资本收支", CapitalPanel.preload), children: <Suspense fallback={loadingTab}><CapitalPanel active={active && activeTab === "capital"} periodState={periodState} refreshFunds={funds.reloadFunds} /></Suspense> },
           ...(can("payroll.read") ? [{ key: "payroll", label: preloadLabel("工资发放", PayrollPanel.preload), children: <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
             <PayrollPanel pools={funds.pools} balances={funds.balances} fundsReady={funds.fundsReady} reloadFunds={funds.reloadFunds} />
           </Suspense> }] : []),
-          { key: "deposits", label: "押金", children: <DepositSection poolId={detail?.kind === "deposits" ? detail.pool : undefined} ctrl={deposit} onLeave={detail?.kind === "deposits" ? () => navigate("deposits") : undefined} /> },
-          { key: "reconciliations", label: "对账", children: <ReconciliationTab pendingOnly={detail?.kind === "pending"} ctrl={reconciliation} active={checkAccounts} /> },
+          { key: "deposits", label: preloadLabel("押金", DepositSection.preload), children: <Suspense fallback={loadingTab}><DepositSection poolId={detail?.kind === "deposits" ? detail.pool : undefined} ctrl={deposit} onLeave={detail?.kind === "deposits" ? () => navigate("deposits") : undefined} /></Suspense> },
+          { key: "reconciliations", label: preloadLabel("对账", ReconciliationTab.preload), children: <Suspense fallback={loadingTab}><ReconciliationTab pendingOnly={detail?.kind === "pending"} ctrl={reconciliation} active={checkAccounts} /></Suspense> },
         ].filter(item => allowed.includes(item.key))}
       />
-      {activeTab !== "cashflows" && <>
-        <DepositModal ctrl={deposit} />
-        <TransferModal ctrl={transfer} />
-        <ReconciliationModal ctrl={reconciliation} />
-        <ResolveReconciliationModal ctrl={reconciliation} />
-        <ReleaseModal ctrl={deposit} />
-        <LossModal ctrl={deposit} />
-      </>}
+      {activeTab !== "cashflows" && <Suspense fallback={loadingTab}>
+        {deposit.depositOpen && <DepositModal ctrl={deposit} />}
+        {transfer.transferOpen && <TransferModal ctrl={transfer} />}
+        {reconciliation.reconciliationOpen && <ReconciliationModal ctrl={reconciliation} />}
+        {reconciliation.resolveTarget && <ResolveReconciliationModal ctrl={reconciliation} />}
+        {deposit.returnTarget && <ReleaseModal ctrl={deposit} />}
+        {deposit.lossTarget && <LossModal ctrl={deposit} />}
+      </Suspense>}
     </section>
     </DataTableLoadingProvider>
   );

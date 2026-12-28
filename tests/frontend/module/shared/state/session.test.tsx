@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import * as client from "@/shared/api/client";
 import { ACCESS_TOKEN_KEY, DEV_USER_KEY } from "@/shared/api/client";
-import { ALL_PERMISSIONS, ROLE_PERMISSIONS, useSession } from "@/shared/state/session";
+import { prepareInitialProfile, SessionProvider, ALL_PERMISSIONS, ROLE_PERMISSIONS, useSession } from "@/shared/state/session";
 import { MyPage } from "@h5/app/MyPage";
 import h5Version from "@h5/VERSION?raw";
 import { MemoryRouter } from "react-router-dom";
@@ -121,6 +121,49 @@ describe("SessionProvider：角色 → 权限", () => {
       for (const p of list) {
         expect(ALL_PERMISSIONS as readonly string[]).toContain(p);
       }
+    }
+  });
+});
+
+describe("首屏身份读取", () => {
+  it("启动期间凭据已失效时不恢复旧账号或授权", async () => {
+    vi.stubEnv("DEV", false);
+    try {
+      localStorage.setItem(ACCESS_TOKEN_KEY, "expired");
+      const initial = prepareInitialProfile();
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      render(<SessionProvider initialProfile={initial}><Probe /></SessionProvider>);
+      expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
+      expect(screen.getByTestId("perm-count")).toHaveTextContent("0");
+      expect(client.currentUser).toHaveBeenCalledTimes(1);
+    } finally {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("有凭据时提前读取一次，权限返回前不开放入口，切换凭据后拒绝旧结果", async () => {
+    vi.stubEnv("DEV", false);
+    try {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      expect(prepareInitialProfile()).toBeUndefined();
+      expect(client.currentUser).not.toHaveBeenCalled();
+      localStorage.setItem(ACCESS_TOKEN_KEY, "first");
+      vi.mocked(client.currentUser).mockResolvedValue({ id: 1, username: "tester", role: "CUSTOM", display_name: "员工", permissions: ["order.read"] });
+      const initial = prepareInitialProfile();
+      expect(client.currentUser).toHaveBeenCalledTimes(1);
+      const view = render(<SessionProvider initialProfile={initial}><Probe /></SessionProvider>);
+      expect(screen.getByTestId("perm-count")).toHaveTextContent("0");
+      await waitFor(() => expect(screen.getByTestId("username")).toHaveTextContent("tester"));
+      expect(client.currentUser).toHaveBeenCalledTimes(1);
+      expect(initial?.()).toBeUndefined();
+      view.unmount();
+      const old = prepareInitialProfile();
+      localStorage.setItem(ACCESS_TOKEN_KEY, "second");
+      expect(old?.()).toBeUndefined();
+    } finally {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      vi.unstubAllEnvs();
     }
   });
 });

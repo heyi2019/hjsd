@@ -15,18 +15,36 @@ export function bootAssetsPlugin(recoveryPath: string): Plugin {
       recoveryAsset = this.getFileName(recoveryAsset);
     },
     // 生产 CSP 只允许同源脚本。恢复监听仍先执行，入口和样式提前下载。
-    transformIndexHtml(html) {
+    transformIndexHtml(html, { bundle }) {
       const entry = html.match(/<script type="module" crossorigin src="(\/assets\/[^"]+\.js)"/)?.[1];
       const style = html.match(/<link rel="stylesheet" crossorigin href="(\/assets\/[^"]+\.css)"/)?.[1];
       if (!entry || !style) return html;
       const boot = '<script src="/boot-recovery.js"></script>';
       if (!html.includes(boot)) return html;
       const dependencies = /<link rel="modulepreload" crossorigin href="\/assets\/[^"]+\.js">/g;
+      // 只预取资金直达页和外壳的静态依赖。大包和动态弹窗仍由应用按需加载。
+      const initial = new Set([entry, ...(html.match(dependencies) ?? []).map(tag => tag.match(/href="([^"]+)"/)?.[1])]);
+      const sizes = new Map<string, number>();
+      function collect(file: string) {
+        const chunk = bundle?.[file];
+        if (chunk?.type !== "chunk" || sizes.has(file) || initial.has("/" + file)) return;
+        sizes.set(file, chunk.code.length);
+        chunk.imports.forEach(collect);
+      }
+      for (const chunk of Object.values(bundle ?? {})) {
+        if (chunk.type === "chunk" && chunk.moduleIds.some(id => /\/src\/(finance\/FinancePage|app\/SignedInShell)\.tsx$/.test(id))) {
+          collect(chunk.fileName);
+        }
+      }
+      // 限制为三轮 HTTP/1.1 连接，避免身份校验排在大批脚本之后。
+      const funds = [...sizes].filter(([, size]) => size <= 40_000)
+        .sort((a, b) => a[1] - b[1]).slice(0, 18).map(([file]) => "/" + file);
+      const hints = funds.length ? ` data-funds="${funds.join(" ")}"` : "";
       return html.replace(dependencies, "").replace(boot, () => [
         `<link rel="modulepreload" crossorigin href="${entry}" fetchpriority="high">`,
         `<link rel="preload" as="style" crossorigin href="${style}">`,
         ...(html.match(dependencies) ?? []),
-        `<script src="/${recoveryAsset}" fetchpriority="high"></script>`,
+        `<script src="/${recoveryAsset}" fetchpriority="high"${hints}></script>`,
       ].join("\n    "));
     },
   };

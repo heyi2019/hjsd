@@ -166,7 +166,7 @@ it("工作台仅按可见入口和权限预热列表配置，离开后停止后�
   expect(listColumnsApi.all).toHaveBeenCalledTimes(1);
   expect(listColumnsApi.all).toHaveBeenCalledWith("CUSTOMER");
   expect(customersApi.page).not.toHaveBeenCalled();
-  await warmNavigationLists(["funds"], () => true, () => true);
+  await warmNavigationLists(["funds"], () => false, () => true);
   expect(listColumnsApi.all).toHaveBeenCalledTimes(1);
   let current = true;
   vi.mocked(listColumnsApi.all).mockImplementationOnce(async () => {
@@ -176,6 +176,9 @@ it("工作台仅按可见入口和权限预热列表配置，离开后停止后�
   await warmNavigationLists(visible, () => true, () => current);
   expect(listColumnsApi.all).toHaveBeenCalledTimes(2);
   expect(listColumnsApi.all).toHaveBeenLastCalledWith("INVENTORY");
+  await warmNavigationLists(["funds"], code => code === "finance.overview.read", () => true);
+  expect(listColumnsApi.all).toHaveBeenLastCalledWith("FUND_POOLS");
+  expect(poolsApi.overview).not.toHaveBeenCalled();
   expect(ordersApi.listPage).not.toHaveBeenCalled();
 });
 
@@ -371,6 +374,42 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     await act(async () => { finishPage(pageResponse([])); await pagePending; });
   });
 
+  it("资金直达只交接一次实时总览，写入失效后重新核验", async () => {
+    const { beginOverviewPress, prepareOverviewEntry, readOverview } = await import("@/finance/overview/overviewEntry");
+    const { clearApiCache } = await import("@/shared/api/client");
+    const original = window.location.href;
+    try {
+      window.history.replaceState(null, "", "#/funds?tab=deposits");
+      prepareOverviewEntry();
+      expect(poolsApi.overview).not.toHaveBeenCalled();
+      window.history.replaceState(null, "", "#/funds");
+      prepareOverviewEntry();
+      await readOverview();
+      expect(poolsApi.overview).toHaveBeenCalledTimes(1);
+      await readOverview();
+      expect(poolsApi.overview).toHaveBeenCalledTimes(2);
+      prepareOverviewEntry();
+      clearApiCache();
+      await readOverview();
+      expect(poolsApi.overview).toHaveBeenCalledTimes(4);
+      window.history.replaceState(null, "", "#/workbench");
+      const press = beginOverviewPress();
+      expect(poolsApi.overview).toHaveBeenCalledTimes(5);
+      window.history.replaceState(null, "", "#/funds");
+      prepareOverviewEntry(press);
+      await readOverview();
+      expect(poolsApi.overview).toHaveBeenCalledTimes(5);
+      expect(press()).toBeUndefined();
+      const stale = beginOverviewPress();
+      clearApiCache();
+      prepareOverviewEntry(stale);
+      await readOverview();
+      expect(poolsApi.overview).toHaveBeenCalledTimes(7);
+    } finally {
+      window.history.replaceState(null, "", original);
+    }
+  });
+
   it("资金中心账户加载时先显示表头", async () => {
     let finish!: (value: Awaited<ReturnType<typeof poolsApi.overview>>) => void;
     const pending = new Promise<Awaited<ReturnType<typeof poolsApi.overview>>>((resolve) => { finish = resolve; });
@@ -388,7 +427,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     vi.mocked(optionSetsApi.get).mockImplementation((code) => code === "BUSINESS_PERIOD" ? configPending : Promise.resolve([] as never));
     await renderShell({ user: "admin", initialPath: "/funds" });
     await ui.click(await screen.findByRole("tab", { name: "资金明细" }, { timeout: 10_000 }));
-    expect(screen.getByRole("columnheader", { name: "流水号" })).toBeVisible();
+    expect(await screen.findByRole("columnheader", { name: "流水号" })).toBeVisible();
     expect(screen.getByRole("status", { name: "正在加载数据" })).toBeVisible();
     expect(screen.queryByText(/资金流水数据不可用/)).not.toBeInTheDocument();
     expect(cashflowsApi.list).not.toHaveBeenCalled();

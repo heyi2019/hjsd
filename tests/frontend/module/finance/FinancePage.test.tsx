@@ -1,4 +1,4 @@
-import { setupFinancePage, depositRows, reconciliationRows, ui, pools, balance, deposits, cashflows, pickSelect } from "@fixtures/finance/financePageSetup";
+import { restoreFinanceColumnsAfterTest, setupFinancePage, depositRows, reconciliationRows, ui, pools, balance, deposits, cashflows, pickSelect } from "@fixtures/finance/financePageSetup";
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -70,6 +70,7 @@ describe("FinancePage：资金总览", () => {
     const view = renderLight(<FinancePage />, { user: "admin" });
     const account = () => screen.findByRole("button", { name: "查看经营主池账户明细" });
     const trigger = await account();
+    expect(employeesApi.list).not.toHaveBeenCalled();
     const list = vi.mocked(cashflowsApi.list).getMockImplementation()!;
     let startedOnOverview = false;
     vi.mocked(cashflowsApi.list).mockImplementationOnce(params => {
@@ -235,6 +236,7 @@ describe("FinancePage：资金总览", () => {
 
   it("手机划转预览使用所选账户的可用余额并遵循隐藏列", async () => {
     mobileOverview();
+    restoreFinanceColumnsAfterTest();
     vi.mocked(listColumnsApi.all).mockResolvedValue([{
       code: "FUND_POOLS", label: "资金账户",
       columns: [{ key: "available", label: "可用余额", locked: false, is_visible: false, sort_order: 0 }],
@@ -269,6 +271,7 @@ describe("FinancePage：资金总览", () => {
     expect(within(accounts).getAllByText("700.00")).toHaveLength(2);
   });
   it("电脑端隐藏账户余额后，余额图和表格同步隐藏，仍可查看合计", async () => {
+    restoreFinanceColumnsAfterTest();
     vi.mocked(listColumnsApi.all).mockResolvedValue([{
       code: "FUND_POOLS", label: "资金账户",
       columns: [{ key: "available", label: "可用余额", locked: false, is_visible: false, sort_order: 0 }],
@@ -296,7 +299,7 @@ describe("FinancePage：资金总览", () => {
     vi.mocked(poolsApi.list).mockResolvedValueOnce(pools.map(pool => ({ ...pool, name: "同名账户" })));
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("region", { name: "资金构成" });
-    expect(screen.getByText("同名账户（POOL-A）")).toBeInTheDocument();
+    expect(await screen.findByText("同名账户（POOL-A）")).toBeInTheDocument();
     expect(screen.getByText("同名账户（POOL-B）")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "划转" }));
     const modal = await screen.findByRole("dialog");
@@ -443,10 +446,13 @@ describe("FinancePage：资金总览", () => {
       await screen.findByRole("tab", { name: "总览" });
       const transfer = Boolean(screen.queryByRole("button", { name: /^划转$/ }));
       await ui.click(screen.getByRole("tab", { name: "工作室运营" }));
+      await waitFor(() => expect(screen.queryByText("正在打开…")).not.toBeInTheDocument());
       const studio = Boolean(screen.queryByRole("button", { name: "记一笔" }));
       await ui.click(screen.getByRole("tab", { name: "押金" }));
+      await waitFor(() => expect(screen.queryByText("正在打开…")).not.toBeInTheDocument());
       const deposit = Boolean(screen.queryByRole("button", { name: "新增占用" }));
       await ui.click(screen.getByRole("tab", { name: "对账" }));
+      await waitFor(() => expect(screen.queryByText("正在打开…")).not.toBeInTheDocument());
       const reconciliation = Boolean(screen.queryByRole("button", { name: "新增对账" }));
       view.unmount();
       return { transfer, studio, deposit, reconciliation };
@@ -878,6 +884,7 @@ describe("FinancePage：资金总览", () => {
   });
 
   it("资金账户列表按列表字段配置排序", async () => {
+    restoreFinanceColumnsAfterTest();
     vi.mocked(listColumnsApi.all).mockResolvedValueOnce([{
       code: "FUND_POOLS",
       label: "资金中心·资金账户",

@@ -1,3 +1,4 @@
+import { prepareOverviewEntry } from "../finance/overview/overviewEntry";
 import { prepareInboxEntry } from "../workbench/notifications/inboxEntry";
 import { captureApiSession } from "../shared/api/client";
 import { brandingEntry, scheduleEntry } from "../shared/state/settingsEntryRead";
@@ -46,14 +47,17 @@ export function AppShell() {
       return () => cancelAnimationFrame(frame);
     }
   }, [authenticated, mustChangePassword, collector, permissionsReady, sessionError, pathname, mobile]);
-  const firstInbox = useRef(true);
+  const firstEntry = useRef(true);
   useLayoutEffect(() => {
-    if (!signedIn || !firstInbox.current) return;
-    firstInbox.current = false;
+    if (!signedIn || !firstEntry.current) return;
+    firstEntry.current = false;
+    if (pathname === "/funds" && !search && can("finance.overview.read")) {
+      return prepareOverviewEntry();
+    }
     if (pathname === "/workbench" && can("notification.read")) {
       return prepareInboxEntry(mobile, captureApiSession());
     }
-  }, [signedIn, key, dataOwnerKey, mobile, pathname, can]);
+  }, [signedIn, key, dataOwnerKey, mobile, pathname, search, can]);
   const firstPage = useRef(true);
   // 直达页面时并行加载目标模块和列表配置。带筛选条件时不预取默认库存数据。
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { readOverview } from "./overviewEntry";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
@@ -34,7 +35,7 @@ export function usePoolResources(active = true, overviewAllowed = true, needsOpt
         setFundsReady(true);
         return;
       }
-      const result = await poolsApi.overview();
+      const result = await readOverview();
       const period = result?.period;
       if (!result || !Array.isArray(result.items) || !period
         || ![period.start, period.end, period.as_of].every(day => /^\d{4}-\d{2}-\d{2}$/.test(day))

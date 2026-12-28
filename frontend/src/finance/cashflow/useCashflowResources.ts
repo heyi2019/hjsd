@@ -44,7 +44,7 @@ function detailFilters(detail?: OverviewDetail) {
 
 /** 资金流水查询域：筛选、服务端汇总、导出和列表状态集中在这里。 */
 export function useCashflowResources(active: boolean, periodState: PeriodState, initialKeyword?: string, detail?: OverviewDetail, pending?: PendingCashflows) {
-  const { sortDesc: cashflowSortDesc, setSortDesc: setCashflowSortDesc, pageSize: defaultPageSize } = useListDefaults("CASHFLOW");
+  const { sortDesc: cashflowSortDesc, setSortDesc: setCashflowSortDesc, pageSize: defaultPageSize } = useListDefaults("CASHFLOW", 10, active);
   const [cashflows, setCashflows] = useState<Cashflow[]>([]);
   const [cashflowTotal, setCashflowTotal] = useState(0);
   const [cashflowTotals, setCashflowTotals] = useState<{

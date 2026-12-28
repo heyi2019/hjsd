@@ -2,10 +2,10 @@ import { loadTeamScope, resetTeamScope, resolveTeamScope } from "../api/teamSele
 import { USER_ROLE_LABEL } from "../lib/labels";
 /** 权限点：以后端 `core/security.py` 的 `PERM_*` 为唯一来源。
  * 前端只用它控制按钮显隐；后端仍会二次鉴权，隐藏菜单不构成权限控制。 */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createReferenceRecovery } from "../reload/connectionRecovery";
 import type { ReactNode } from "react";
-import { ACCESS_TOKEN_KEY, clearApiCache, changePassword as changePasswordApi, changeUsername as changeUsernameApi, currentDevUser, currentUser as currentUserApi, login as loginApi, logout as logoutApi, setDevUser as persistDevUser } from "../api/client";
+import { ACCESS_TOKEN_KEY, captureApiSession, clearApiCache, changePassword as changePasswordApi, changeUsername as changeUsernameApi, currentDevUser, currentUser as currentUserApi, login as loginApi, logout as logoutApi, setDevUser as persistDevUser } from "../api/client";
 
 export const ALL_PERMISSIONS = [
   "order.read",
@@ -304,11 +304,27 @@ function retainList<T extends string | number>(previous: T[], next: T[]) {
     ? previous : next;
 }
 
+// 在 React 初始化期间发起同一次身份读取，不缓存权限，也不跨账号复用。
+export function prepareInitialProfile() {
+  if (!import.meta.env.DEV && !localStorage.getItem(ACCESS_TOKEN_KEY)) return;
+  const current = captureApiSession();
+  let pending: ReturnType<typeof currentUserApi> | undefined = currentUserApi();
+  // 组件挂载前请求就可能失败。错误仍交给下方的会话恢复流程。
+  void pending.catch(() => undefined);
+  return () => {
+    const request = pending;
+    pending = undefined;
+    return current() ? request : undefined;
+  };
+}
+
 export function SessionProvider({
   children,
+  initialProfile,
   syncDevUser = true,
 }: {
   children: ReactNode;
+  initialProfile?: ReturnType<typeof prepareInitialProfile>;
   /** 组件测试默认关闭后端同步；生产开发页保持真实用户同步。 */
   syncDevUser?: boolean;
 }) {
@@ -332,6 +348,7 @@ export function SessionProvider({
     () => accessKey(username, role, ownerScope, teamIds, serverPermissions),
     [username, role, ownerScope, teamIds, serverPermissions],
   );
+  const firstProfile = useRef(initialProfile);
   const sessionGeneration = useRef(0);
   const userRefreshVersion = useRef(0);
   const syncDevProfile = import.meta.env.DEV && syncDevUser && authenticated;
@@ -354,7 +371,9 @@ export function SessionProvider({
       if (!isCurrent()) return;
       recovery.beginRead();
       try {
-        const current = await currentUserApi();
+        const initial = firstProfile.current;
+        firstProfile.current = undefined;
+        const current = await (initial?.() ?? currentUserApi());
         if (!isCurrent()) return;
         setSessionError(null);
         setRole(current.role.toLowerCase());
@@ -394,7 +413,12 @@ export function SessionProvider({
     setMustChangePassword(false);
     setSessionError(message);
   }, []);
-  useEffect(() => {
+  // 在首帧前接管失效事件，避免早发的身份请求返回 401 时错过退出通知。
+  useLayoutEffect(() => {
+    if (firstProfile.current && !import.meta.env.DEV && !localStorage.getItem(ACCESS_TOKEN_KEY)) {
+      firstProfile.current = undefined;
+      if (authenticated) endSession("登录已失效，请重新登录");
+    }
     const onExpired = (event: Event) => {
       const message = (event as CustomEvent<{ message?: string }>).detail?.message;
       endSession(message || "登录已失效，请重新登录");

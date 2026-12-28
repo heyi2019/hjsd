@@ -37,6 +37,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(await screen.findByRole("button", { name: /^划转$/ }));
+    await screen.findByLabelText("划转金额");
     const modal = modalContent();
     await pickSelect(modal, 0, /经营主池/);
     await pickSelect(modal, 1, /押金池/);
@@ -80,6 +81,7 @@ describe("FinancePage：资金写路径深覆盖", () => {
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
     await ui.click(await screen.findByRole("button", { name: /新增占用/ }));
+    await screen.findByLabelText("占用金额");
     const modal = modalContent();
     await pickSelect(modal, 0, /经营主池/);
     await ui.type(within(modal).getByLabelText("占用金额"), "100");
@@ -149,8 +151,9 @@ describe("FinancePage：资金写路径深覆盖", () => {
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
     await ui.click(await screen.findByRole("button", { name: /释\s*放/ }));
+    const amount = await screen.findByLabelText("释放金额");
     const modal = modalContent();
-    await ui.type(within(modal).getByLabelText("释放金额"), "100.00");
+    await ui.type(amount, "100.00");
     await ui.type(within(modal).getByLabelText("释放日期"), "2026-10-19");
     await ui.type(await within(modal).findByLabelText("自定义凭据"), "释放凭据");
     await ui.click(within(modal).getByRole("button", { name: /确认释放/ }));
@@ -166,8 +169,9 @@ describe("FinancePage：资金写路径深覆盖", () => {
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
     await ui.click(await screen.findByRole("button", { name: /登记损失/ }));
+    const amount = await screen.findByLabelText("损失金额");
     const modal = modalContent();
-    await ui.type(within(modal).getByLabelText("损失金额"), "100");
+    await ui.type(amount, "100");
     await ui.type(within(modal).getByLabelText("费用分类"), "违约损失");
     await ui.type(within(modal).getByLabelText("损失原因"), "未返还");
     await ui.type(await within(modal).findByLabelText("自定义凭据"), "损失凭据");

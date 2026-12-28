@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import { ConnectionNotice } from "./app/ConnectionNotice";
 import { AppShell } from "./app/AppShell";
-import { SessionProvider } from "./shared/state/session";
+import { prepareInitialProfile, SessionProvider } from "./shared/state/session";
 // 入口模块及依赖已加载成功，下一次独立断连可以再次自动恢复。
 try {
   sessionStorage.removeItem("erp.bootRetryAt");
@@ -11,11 +11,12 @@ try {
   // 隐私模式下不依赖存储启动。
 }
 
+const initialProfile = prepareInitialProfile();
 createRoot(document.getElementById("root")!).render(
   <HashRouter>
     <AppProviders>
       <ConnectionNotice />
-      <SessionProvider><AppShell /></SessionProvider>
+      <SessionProvider initialProfile={initialProfile}><AppShell /></SessionProvider>
     </AppProviders>
   </HashRouter>,
 );

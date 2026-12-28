@@ -1,3 +1,4 @@
+import type { CacheAwareRequestConfig } from "./getCache";
 import { api } from "./client";
 import { postWithConfirmation } from "./idempotency";
 import type { Cashflow } from "./types/finance";
@@ -41,7 +42,7 @@ export const cashflowsApi = {
         total_out: string;
         count_in?: number;
         count_out?: number;
-      }>("/cashflows", { params })
+      }>("/cashflows", { params, refreshCache: true } as CacheAwareRequestConfig)
       .then((r) => r.data),
   exportCsv: (params?: {
     pool_id?: number;

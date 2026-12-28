@@ -7,7 +7,7 @@ import { useFinancePagination } from "../shared/useFinancePagination";
 /** 资金对账读取域：对账记录列表。 */
 export function useReconciliationResources(active = true, pendingAsOf?: string) {
   const recordId = useContext(FinanceRecordScope);
-  const { pageSize } = useListDefaults("RECONCILIATIONS");
+  const { pageSize } = useListDefaults("RECONCILIATIONS", 10, active);
   const [checkState, setCheckState] = useState<CheckState>();
   const [checkAccount, setCheckAccount] = useState<{ id: number; name: string; start: string; end: string }>();
   const scope = pendingAsOf ? undefined : checkAccount;

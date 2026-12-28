@@ -2,8 +2,9 @@ import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { DailyFundsTrend } from "./DailyFundsTrend";
 import { H5FundsCapital, H5FundsPeriod } from "@h5/finance/overview/H5FundsOverview";
 import { H5FundsAccounts } from "@h5/finance/overview/H5FundsAccounts";
-import { OccupiedOrdersModal, type OccupationKind } from "./OccupiedOrdersModal";
-import { useId, useState } from "react";
+import type { OccupationKind } from "./OccupiedOrdersModal";
+import { lazyPage } from "@/shared/reload/moduleRecovery";
+import { Suspense, useDeferredValue, useId, useState } from "react";
 import { useOverviewPools } from "./useOverviewPools";
 import { Skeleton } from "antd";
 import { SwapOutlined } from "@ant-design/icons";
@@ -18,6 +19,8 @@ import type { FinancePageController } from "../controller/useFinancePageControll
 import { POOL_STATUS_LABEL } from "../../shared/lib/labels";
 import { money } from "../../shared/lib/format";
 import type { FinanceOverview, Pool } from "../../shared/api/types/finance";
+
+const OccupiedOrdersModal = lazyPage(() => import("./OccupiedOrdersModal").then(module => ({ default: module.OccupiedOrdersModal })));
 
 const transitHint = "在途成本不含押金收支，按当前在库订单已入账的累计支出减收入计算。";
 const installmentHint = "分期资金占用按未结束的分期逐单计算尚未收回的投入，已回本按零计。";
@@ -83,10 +86,12 @@ function OverviewSkeleton({ mobile = false }: { mobile?: boolean }) {
 export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: OverviewActions & { ctrl: { refreshingOverview?: FinanceOverview | null } & Pick<FinancePageController["funds"], "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError" | "reloadFunds"> }) {
   // 重新加载账户会短暂卸载资金构成，订单详情和返回路径在此期间仍需保留。
   const [kind, setKind] = useState<OccupationKind>();
-  const occupation = kind && <OccupiedOrdersModal kind={kind} close={() => setKind(undefined)} reloadFunds={ctrl.reloadFunds} />;
+  const occupation = kind && <Suspense fallback={<div role="status">正在打开…</div>}><OccupiedOrdersModal kind={kind} close={() => setKind(undefined)} reloadFunds={ctrl.reloadFunds} /></Suspense>;
   const { pools, balances, totalAvailable, totalDeposit, openTransfer, fundsLoading, fundsReady, fundsError } = ctrl;
   const overview = fundsReady ? ctrl.overview : ctrl.refreshingOverview;
   const ready = !fundsError && overview;
+  // 只延后首次绘制下方图表和账户表，不保留上一份余额。
+  const showDetails = useDeferredValue(Boolean(ready));
   const { rows, canTransferBetweenPools } = useOverviewPools(pools);
   const noticeId = useId();
   const unavailable = fundsError ? "不可用" : null;
@@ -150,9 +155,10 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
     {ready ? <>
       <FundsComposition overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} onOccupation={setKind} mobile />
       <PeriodSummary {...periodActions} overview={ready} mobile />
-      <DailyFundsTrend overview={ready} onAccount={onAccount} onOpen={periodActions.onDay} />
+      {showDetails && <DailyFundsTrend overview={ready} onAccount={onAccount} onOpen={periodActions.onDay} />}
     </> : fundsError ? <H5FundsCapital failed /> : <OverviewSkeleton mobile />}
-    <H5FundsAccounts {...table} transferNotice={transferNotice} count={ready ? pools.length : null}
+    <H5FundsAccounts {...table} rows={showDetails ? table.rows : []} loading={table.loading || Boolean(ready && !showDetails)}
+      transferNotice={transferNotice} count={ready ? pools.length : null}
       help={accountHelp} transfer={transfer} />
     {occupation}
   </ListPanelCard>;

@@ -109,4 +109,17 @@
   const offlineLink = document.getElementById("offline-retry");
   if (offlineLink) enableRecovery(offlineLink);
   else window.addEventListener("error", onError, true);
+
+  // 仅下载代码，不执行模块或发起业务请求。权限校验仍由应用入口负责。
+  const funds = document.currentScript?.dataset?.funds;
+  if (funds && location.hash === "#/funds" && !navigator.connection?.saveData) {
+    for (const href of funds.split(" ")) {
+      const link = document.createElement("link");
+      link.rel = "modulepreload";
+      link.crossOrigin = "";
+      link.fetchPriority = "low";
+      link.href = href;
+      document.head.append(link);
+    }
+  }
 })();

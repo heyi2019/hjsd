@@ -6,7 +6,10 @@ function precondition(revision?: string) {
 }
 
 export const listColumnsApi = {
-  all: (scope?: string) => api.get<ListScopeConfig[]>("/list-columns", { params: { scope } }).then((r) => r.data),
+  // 只读列配置沿用客户端授权头，不让异步 Cookie 读取推迟首屏请求。
+  all: (scope?: string) => api.get<ListScopeConfig[]>("/list-columns", {
+    params: { scope }, withXSRFToken: false,
+  }).then((r) => r.data),
   saveView: (scope: string, view: ListViewSettings, revision?: string) =>
     api.put<ListScopeConfig>(`/list-columns/${scope}/view`, view, precondition(revision)).then((r) => r.data),
   save: (

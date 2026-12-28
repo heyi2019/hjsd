@@ -1,3 +1,4 @@
+import { beginOverviewPress, prepareOverviewEntry } from "../finance/overview/overviewEntry";
 import { showOrderPress } from "@h5/business/shared/order_detail/orderPressFeedback";
 import { prepareAllocation } from "../business/profit_allocation/allocationLoad";
 import { canViewOrderAllocation } from "../shared/lib/inventory/inventoryPermissions";
@@ -10,7 +11,7 @@ import { SidebarBrand, TopbarBrand } from "@/shared/ui/TopbarBrand";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, UserOutlined } from "@ant-design/icons";
 import { Space } from "antd";
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { matchPath, useLocation, useNavigate } from "react-router-dom";
 import { canAccessOperations, desktopNavigation, mobileNavigation, navigation, visibleFundsTabs } from "./navigation";
 import { useTheme } from "../shared/state/theme";
@@ -84,6 +85,8 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
     const label = keyboardNavigation ? "页签" : tab.textContent?.trim();
     startPageLoadTiming(`${item?.label ?? "页面"} / ${label || "页签"}`, root);
   };
+  const fundsPress = useRef<ReturnType<typeof beginOverviewPress> | undefined>(undefined);
+  useLayoutEffect(() => { fundsPress.current = undefined; }, [location.key, dataOwnerKey]);
   const navigateTo = useCallback((key: string, tab?: BusinessCenterEntryTab) => {
     // 回到业务中心但不指定子页时，进入库存中心。
     if (key === "business" && !tab) {
@@ -92,7 +95,9 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
     }
     const h5PartyDetail = mobile && /^customers\/(?:profiles|counterparties)\/\d+$/.test(key);
     navigate(`/${key}${tab ? `/${tab}` : ""}`, h5PartyDetail ? { state: h5ParentState(location.pathname, location.search) } : undefined);
-  }, [navigate, mobile, location.pathname, location.search]);
+    // HashRouter 已同步更新地址，趁资金页尚未挂载就读取余额。
+    if (key === "funds" && active !== "funds" && can("finance.overview.read")) prepareOverviewEntry(fundsPress.current);
+  }, [navigate, mobile, location.pathname, location.search, active, can]);
   const returnToWorkbench = useCallback(() => navigate(-1), [navigate]);
   const navigateToWorkbenchPath = useCallback((path: string) => {
     const [pathname, search] = path.split("?");
@@ -117,7 +122,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
     .filter(({ key }) => import.meta.env.MODE !== "guest" || key !== "settings")
     .filter(({ key, requiredPermission }) => key === "operations" ? canAccessOperations(can) : key === "funds" ? visibleFundsTabs(can).length > 0 : !requiredPermission || can(requiredPermission));
   const warmPages = navItems.map(entry => entry.key).join(",");
-  useEffect(() => prefetchAllPages(warmPages.split(","), can), [warmPages, can, dataOwnerKey]);
+  useEffect(() => prefetchAllPages(warmPages.split(","), can, mobile), [warmPages, can, dataOwnerKey, mobile]);
   return (
     <div className="app-shell" data-collapsed={!mobile && collapsed}>
       {/* WCAG 2.4.1 Bypass Blocks：键盘 Tab 首站跳过侧栏导航直达主内容。
@@ -150,7 +155,17 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
                 data-nav-key={key}
                 className={isCurrent ? "nav-item nav-item--active" : "nav-item"}
                 onClick={() => navigateTo(key)}
-                onPointerDown={event => { if (event.pointerType === "touch") prepare(); }}
+                onPointerDown={event => {
+                  fundsPress.current = undefined;
+                  if (event.pointerType !== "touch") return;
+                  if (event.isPrimary && !isCurrent && key === "funds" && can("finance.overview.read")) {
+                    fundsPress.current = beginOverviewPress();
+                    // 按下时先准备隐藏页，松手确认导航后才激活，沿用现有页面保活逻辑。
+                    startTransition(() => setVisited(prev => prev.has(key) ? prev : new Set(prev).add(key)));
+                  }
+                  prepare();
+                }}
+                onPointerCancel={() => { fundsPress.current = undefined; }}
                 onMouseEnter={prepare}
                 onFocus={prepare}
                 aria-label={label}

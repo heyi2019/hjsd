@@ -1,6 +1,7 @@
 import userEvent from "@testing-library/user-event";
-import { beforeEach, vi } from "vitest";
-import { within } from "@testing-library/react";
+import { beforeEach, onTestFinished, vi } from "vitest";
+import { useListConfigStatus } from "@/shared/lib/lists/listColumns";
+import { renderHook, within } from "@testing-library/react";
 import { resolveMock } from "@fixtures/shared/api/mock-api";
 import { overviewMetrics, cashflowPage, poolBalancesResponse, studioExpenseSummary } from "@fixtures/shared/api/api-responses";
 import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
@@ -130,4 +131,14 @@ export function customReceipt(scope: string) {
     field_type: "TEXT", required: true, is_active: true, sort_order: 1,
     locked: false, is_custom: true, section: "FINANCE",
   }] : []);
+}
+
+// 按页读取后，切换页签不会再由其他列表的全量响应清除本用例的自定义配置。
+export function restoreFinanceColumnsAfterTest() {
+  const { result } = renderHook(useListConfigStatus);
+  const reload = result.current.retry;
+  onTestFinished(async () => {
+    vi.mocked(listColumnsApi.all).mockResolvedValue([]);
+    await reload();
+  });
 }

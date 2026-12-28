@@ -82,7 +82,7 @@ export function prefetchEntry(pathname: string, search: string, can: Can, mobile
   } else if (page === "funds" || page === "customers") {
     void prefetchPage(page);
     prepareCenterList(page, can, query.get("tab") ?? tab);
-    // 资金总览在页面激活时强制刷新。提前读取若先完成，挂载时会重复请求。
+    // 资金总览的首次读取由外壳交接，后续激活时强制刷新。
     if (page === "customers" && !tab && !search && can("customer.read")) prepareCustomerHome();
     if (page === "customers" && !tab && search === "?tab=counterparties" && can("counterparty.read")) {
       const current = captureApiSession();
@@ -172,6 +172,7 @@ export async function warmNavigationLists(visible: string[], can: Can, current: 
   if (visible.includes("business") && can("inventory.read")) scopes.push("INVENTORY");
   if (visible.includes("customers") && can("customer.read")) scopes.push("CUSTOMER");
   if (visible.includes("business") && can("order.read")) scopes.push("LEDGER");
+  if (visible.includes("funds") && can("finance.overview.read")) scopes.push("FUND_POOLS");
   if (!scopes.length || !current()) return;
   const { listColumnsApi } = await import("../shared/api/orders-api/list-columns");
   for (const scope of scopes) {
@@ -181,7 +182,7 @@ export async function warmNavigationLists(visible: string[], can: Can, current: 
 }
 
 /** 登录期间逐个预加载页面。卸载只取消排队任务，已加载页面继续与导航悬停共用。 */
-export function prefetchAllPages(visible: string[], can: Can): (() => void) | undefined {
+export function prefetchAllPages(visible: string[], can: Can, mobile = false): (() => void) | undefined {
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   if (connection?.saveData || connection?.effectiveType === "slow-2g" || connection?.effectiveType === "2g") return;
 
@@ -191,6 +192,12 @@ export function prefetchAllPages(visible: string[], can: Can): (() => void) | un
   let index = 0;
   let stopped = false;
   let cancelPending: (() => void) | undefined;
+  // 手机工作台底栏出现后即可点资金。提前加载可见入口的代码和列配置，余额仍在触摸后读取。
+  if (mobile && connection?.effectiveType !== "3g" && onWorkbench() && keys.includes("funds") && can("finance.overview.read")) {
+    void prefetchPage("funds");
+    void warmNavigationLists(["funds"], can, onWorkbench).catch(() => undefined);
+    keys.splice(keys.indexOf("funds"), 1);
+  }
   function scheduleNext() {
     if (index >= keys.length) return;
     if (typeof window.requestIdleCallback === "function") {

@@ -1,6 +1,6 @@
 import { canAccessOperations, visibleFundsTabs } from "@/app/navigation";
 import { reportsApi } from "@/shared/api/reports.api";
-import { setupFinancePage, cashflows, PeriodReadyProbe, pickSelect, pools, ui } from "@fixtures/finance/financePageSetup";
+import { restoreFinanceColumnsAfterTest, setupFinancePage, cashflows, PeriodReadyProbe, pickSelect, pools, ui } from "@fixtures/finance/financePageSetup";
 import { verifyFileExport } from "@fixtures/shared/fileExport";
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -15,7 +15,6 @@ import { FinancePage } from "@/finance/FinancePage";
 import { useFinanceResources } from "@/finance/controller/useFinanceResources";
 import { useCashflowResources } from "@/finance/cashflow/useCashflowResources";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
-import { useListConfigStatus } from "@/shared/lib/lists/listColumns";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { optionSetsApi } from "@/shared/api/options.api";
 import { clearOptionSetsCache } from "@/shared/lib/options/optionSets";
@@ -70,8 +69,9 @@ describe("资金流水详情操作", () => {
       expect(canAccessOperations(can)).toBe(false);
       renderLight(<FinancePage />, { user: "admin" });
       expect(screen.getByRole("tab", { name: "资本收支" })).toBeVisible();
+      const action = await screen.findByRole("button", { name: label });
       expect(screen.queryByRole("button", { name: other })).toBeNull();
-      await ui.click(screen.getByRole("button", { name: label }));
+      await ui.click(action);
       const submit = await screen.findByRole("button", { name: "登记入账" });
       const modal = screen.getByRole("dialog");
       await pickSelect(modal, 0, /经营主池/);
@@ -107,12 +107,7 @@ describe("资金流水详情操作", () => {
 
   it.each(["PC", "H5"])("%s 资本收支沿用资金流水列配置，隐藏流水号和账户后不提供明细入口", async device => {
     if (device === "H5") mockMobileLayout();
-    const { result } = renderHook(useListConfigStatus);
-    const reloadColumns = result.current.retry;
-    onTestFinished(async () => {
-      vi.mocked(listColumnsApi.all).mockResolvedValue([]);
-      await reloadColumns();
-    });
+    restoreFinanceColumnsAfterTest();
     vi.mocked(listColumnsApi.all).mockResolvedValue([{
       code: "CASHFLOW", label: "资金流水",
       columns: ["flow_no", "pool_name"].map((key, sort_order) =>
@@ -354,6 +349,7 @@ describe("FinancePage：资金流水", () => {
 
   it("手机资金流水的收支符号和复制入口遵循隐藏列配置", async () => {
     mockMobileLayout();
+    restoreFinanceColumnsAfterTest();
     vi.mocked(listColumnsApi.all).mockResolvedValue([{
       code: "CASHFLOW", label: "资金流水",
       columns: ["flow_no", "order_no", "direction", "pool_name"].map((key, sort_order) =>
@@ -373,6 +369,7 @@ describe("FinancePage：资金流水", () => {
 
   it("手机资金明细仅保留流水号时仍可直接复制", async () => {
     mockMobileLayout();
+    restoreFinanceColumnsAfterTest();
     vi.mocked(listColumnsApi.all).mockResolvedValue([{
       code: "CASHFLOW", label: "资金流水",
       columns: ["ledger_type", "pool_name", "order_no", "occurred_on", "occurred_at", "category",
@@ -467,7 +464,7 @@ describe("FinancePage：资金流水", () => {
     expect(cashflowsApi.list).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "全部" })).toHaveAttribute("aria-pressed", "true");
     await ui.click(screen.getByRole("tab", { name: "工作室运营" }));
-    await ui.click(screen.getByRole("button", { name: /^筛选/ }));
+    await ui.click(await screen.findByRole("button", { name: /^筛选/ }));
     expect(await screen.findByPlaceholderText("开始日期")).toHaveValue(previousReportPeriod().from);
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
     await ui.click(screen.getByRole("button", { name: "上期" }));

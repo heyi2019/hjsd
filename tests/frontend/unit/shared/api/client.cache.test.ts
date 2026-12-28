@@ -72,6 +72,10 @@ import { ordersApi } from "@/shared/api/orders-api/orders";
 import { reportsApi } from "@/shared/api/reports.api";
 import { workbenchApi } from "@/shared/api/workbench.api";
 import { notificationsApi } from "@/shared/api/notifications.api";
+import { cashflowsApi } from "@/shared/api/cashflows.api";
+import { depositsApi } from "@/shared/api/deposits.api";
+import { reconciliationsApi } from "@/shared/api/reconciliations.api";
+import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { poolsApi } from "@/shared/api/pools.api";
 import { wechatApi } from "@/shared/api/wechat.api";
 import "@/shared/state/referenceDataEvents";
@@ -85,6 +89,26 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     clearApiCache();
     localStorage.removeItem("hj.dev-user");
     (axios as any).__resetCalls();
+  });
+
+  it("资金总览、流水、押金和对账合并在途读取，返回后再读必须重新校验", async () => {
+    const transport = (axios as any).__instances[1];
+    await listColumnsApi.all("FUND_POOLS");
+    expect(transport.request).toHaveBeenLastCalledWith(expect.objectContaining({
+      url: "/list-columns", withXSRFToken: false, params: { scope: "FUND_POOLS" },
+    }));
+    const params = { limit: 10, offset: 0 };
+    for (const read of [
+      () => poolsApi.overview(), () => cashflowsApi.list(params),
+      () => depositsApi.page(params), () => reconciliationsApi.page(params),
+    ]) {
+      const [first, second] = await Promise.all([read(), read()]);
+      expect(first).toBe(second);
+      expect(await read()).not.toBe(first);
+    }
+    expect(transport.request).toHaveBeenCalledWith(expect.objectContaining({
+      url: "/finance/overview", withXSRFToken: false, refreshCache: true,
+    }));
   });
 
   it("订单列表新鲜时复用，过期并发读取共享最新响应，写入后禁止恢复旧列表", async () => {

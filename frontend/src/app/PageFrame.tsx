@@ -106,7 +106,7 @@ export const PageSlot = memo(function PageSlot({
 }: PageSlotProps) {
   return (
     <div
-      className={`page-slot${slotKey === "business" || slotKey === "customers" ? " page-slot--quick-entry" : ""}${isActive ? " page-enter" : " page-slot--hidden"}`}
+      className={`page-slot${slotKey === "business" || slotKey === "customers" || slotKey === "funds" ? " page-slot--quick-entry" : ""}${isActive ? " page-enter" : " page-slot--hidden"}`}
       aria-hidden={!isActive}
     >
       {/* 边界必须挂在 .page-slot 内部：挂在外面时降级卡会顶掉整个 slot，

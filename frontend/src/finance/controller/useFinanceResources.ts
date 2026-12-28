@@ -8,7 +8,7 @@ import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import type { OverviewDetail, PendingCashflows } from "../cashflow/useCashflowResources";
 import type { PeriodState } from "../../shared/state/businessPeriod";
 
-/** 账户和员工跟随资金中心的激活周期，明细筛选切换不应重载这些资料。 */
+/** 账户跟随资金中心的激活周期，明细筛选切换不应重载这些资料。 */
 export function useFinanceBaseResources(active: boolean, can: (code: string) => boolean) {
   const needEmployees = [
     "order.create", "report.read", "deposit.post.studio", "deposit.update.studio", "deposit.release.studio",
@@ -18,15 +18,20 @@ export function useFinanceBaseResources(active: boolean, can: (code: string) => 
   ].some(code => can(code));
   const needsOptions = ["payroll.pay", "studio.read", "reconciliation.read", "finance.center"].some(code => can(code));
   const poolResources = usePoolResources(active, can("finance.overview.read"), needsOptions);
-  const { employees: allEmployees, activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions(active && needEmployees);
-  const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   useReloadOnActive(active, poolResources.loadPools);
   const pendingCashflows: PendingCashflows = useRef(null);
   return {
     pendingCashflows,
     funds: poolResources,
-    staff: { employees, allEmployees, employeesReady, employeeError, reloadEmployees },
+    needEmployees,
   };
+}
+
+/** 总览只展示账户，押金、对账和划转才消费员工目录。 */
+export function useFinanceStaff(enabled: boolean) {
+  const { employees: allEmployees, activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions(enabled);
+  const employeesReady = employeesSettled && !employeesLoading && !employeeError;
+  return { employees, allEmployees, employeesReady, employeeError, reloadEmployees };
 }
 
 export function useFinanceResources(

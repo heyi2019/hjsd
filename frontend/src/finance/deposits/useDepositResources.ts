@@ -7,7 +7,7 @@ import { useFinancePagination } from "../shared/useFinancePagination";
 /** 押金读取域：押金占用列表。 */
 export function useDepositResources(active = true, fromOverview = false, poolId?: number) {
   const recordId = useContext(FinanceRecordScope);
-  const { pageSize } = useListDefaults("DEPOSITS");
+  const { pageSize } = useListDefaults("DEPOSITS", 10, active);
   const [outstanding, setOutstanding] = useState(fromOverview);
   const [sort, setSort] = useState("date");
   const [due, setDue] = useState("");

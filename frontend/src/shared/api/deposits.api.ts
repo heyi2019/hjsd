@@ -1,4 +1,5 @@
 import { idempotencyConfig, postWithConfirmation } from "./idempotency";
+import type { CacheAwareRequestConfig } from "./getCache";
 import { api } from "./client";
 import type { Cashflow, Deposit } from "./types/finance";
 import type { ParticipantResolution } from "./types/customers";
@@ -33,7 +34,7 @@ export type DepositTotals = { aging?: DepositAgeBucket[]; matched_held?: string 
 export const depositsApi = {
   linkCounterparty: (id: number, counterparty_id: number) => api.patch<Deposit>(`/deposits/${id}/counterparty`, { counterparty_id }).then((response) => response.data),
   page: (params: { record_id?: number; pool_id?: number; age?: number; outstanding_only?: boolean; by_amount?: boolean; by_due?: boolean; due?: string; limit: number; offset: number }) =>
-    api.get<{ items: Deposit[]; totals?: DepositTotals; total: number; limit: number; offset: number }>("/deposits/page", { params }).then((r) => r.data),
+    api.get<{ items: Deposit[]; totals?: DepositTotals; total: number; limit: number; offset: number }>("/deposits/page", { params, refreshCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   create: (payload: DepositWrite, key: string) =>
     postWithConfirmation<Deposit>("/deposits", payload, key),
   update: (id: number, payload: DepositWrite, key?: string) =>

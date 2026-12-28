@@ -28,6 +28,8 @@ _RANK_SHORT = {"荣耀黄金": "黄金", "秩序白银": "白银", "倔强青铜
 _KING_RANKS = {"传奇王者", "荣耀王者", "至圣王者", "绝世王者", "无双王者", "非凡王者", "至尊星耀",
                "星耀", "钻石", "铂金", "黄金", "白银", "青铜"}
 _COUNT_UNCERTAIN = r"不要|不想|不必|不需要|不要求|无需|排除|任一|或|最好|优先|尽量|偏好|希望|也行|不限|取消|左右|大概"
+_SPOKEN_COUNT = r"([0-9]{1,4}|[一二两三四五六七八九]?十[一二三四五六七八九]?|[一二两三四五六七八九])"
+_COUNT_END = r"(?!左右|上下|(?:及)?以上|(?:及)?以下|以内|到|至|[~～-])"
 
 
 def _preserve_quality_count(words: list[str], text: str) -> list[str]:
@@ -47,26 +49,36 @@ def _preserve_quality_count(words: list[str], text: str) -> list[str]:
             rf"(?:必须:)?{category}(?:品质)?(?:皮肤?)?(?:数量|数)?(?:下限|从|至少)?{low}[套件款个]?"
             rf"(?:至|到|[-~～])(?:上限|最多)?{high}[套件款个]?", w)]
         rule = f"{category.removeprefix('荣耀')}皮肤数{int(low)}到{int(high)}"
-        words = _replace_quality_words(words, related, rule)
+        words = _replace_count_words(words, related, rule)
     for category, bound, number in re.findall(
-        stem + r"(?:就)?(?:能)?(凑够|至少|恰好|刚好|正好)有?"
-        r"([0-9]{1,4}|[一二两三四五六七八九]?十[一二三四五六七八九]?|[一二两三四五六七八九])"
-        r"[款个件套](?!左右|上下|以上|以下|以内|到|至|[~～-])", text,
+        stem + r"[，,]?(?:就)?(?:能)?(凑够|至少|恰好|刚好|正好)[有是]?" + _SPOKEN_COUNT + r"[款个件套]" + _COUNT_END, text,
     ):
         if categories.count(category) == 1:
             words = _apply_quality_count(words, category, bound, number)
+    if text.count("农场") == 1:
+        farm = re.search(r"农场(?:等级)?[，,]?(?:恰好|刚好|正好)[是有]?" + _SPOKEN_COUNT + "级" + _COUNT_END, text)
+        if farm:
+            count = _spoken_count(farm[1])
+            rule = f"农场等级{count}到{count}"
+            related = [w for w in words if re.fullmatch(
+                rf"(?:必须:)?农场(?:等级)?(?:至少|正好|恰好|刚好)?[有是]?(?:{count}|{farm[1]})级?", w)]
+            if rule not in words and "必须:" + rule not in words:
+                words = _replace_count_words(words, related, rule)
     return words
 
 
-def _apply_quality_count(words: list[str], category: str, bound: str, number: str) -> list[str]:
+def _spoken_count(number: str) -> int:
     digits = "零一二三四五六七八九"
     tens, sep, ones = number.replace("两", "二").partition("十")
     if number.isdigit():
-        count = int(number)
-    elif sep:
-        count = digits.index(tens or "一") * 10 + digits.index(ones or "零")
-    else:
-        count = digits.index(tens)
+        return int(number)
+    if sep:
+        return digits.index(tens or "一") * 10 + digits.index(ones or "零")
+    return digits.index(tens)
+
+
+def _apply_quality_count(words: list[str], category: str, bound: str, number: str) -> list[str]:
+    count = _spoken_count(number)
     title = category.removeprefix("荣耀") + "皮肤数"
     rule = title + (f"至少{count}" if bound in ("凑够", "至少") else f"{count}到{count}")
     if rule in words or "必须:" + rule in words:
@@ -74,10 +86,10 @@ def _apply_quality_count(words: list[str], category: str, bound: str, number: st
     related = [w for w in words if re.fullmatch(
         rf"(?:必须:)?{category}(?:品质)?(?:皮肤?)?(?:数|数量)?(?:至少|正好|恰好|刚好|凑够)?有?"
         rf"(?:{count}|{number})[件款个套]?(?:以上)?", w)]
-    return _replace_quality_words(words, related, rule)
+    return _replace_count_words(words, related, rule)
 
 
-def _replace_quality_words(words: list[str], related: list[str], rule: str) -> list[str]:
+def _replace_count_words(words: list[str], related: list[str], rule: str) -> list[str]:
     if not related:
         return words + [rule] if len(words) < 6 else words
     if any(w.startswith("必须:") for w in related):
@@ -497,6 +509,22 @@ def _preserve_hero_and_skin(result: FinderFilters, text: str, entries: list[dict
         result.keywords.extend("必须:" + w for w in requested)
 
 
+def _named_skin_pair(names: set[str], text: str) -> bool:
+    """两款不同的目录皮肤都在原话中，且收齐等动作紧跟第二款，不借用凑齐预算等字眼。"""
+    if len(names) != 2 or re.search(r"或|任选|任一|随便一个|二选一|都行|也行|最好|希望|优先|偏好|"
+                                    r"尽量|无所谓|不用|无需|不必|不要|不想|不需要|不要求|排除|只要一个", text):
+        return False
+    text = re.sub(r"[\s·•-]", "", text)
+    forms = [re.sub(r"[\s·•-]", "", name) for name in names]
+    if not all(forms) or any(text.count(name) != 1 for name in forms):
+        return False
+    left, right = sorted(forms, key=text.index)
+    first_end = text.index(left) + len(left)
+    second = text.index(right)
+    return (first_end < second and bool(re.search(r"和|跟|与|及|加|、|另一个|还有|[，,]", text[first_end:second]))
+            and bool(re.match(r"[，,]?(?:凑齐|收齐|都解锁|一起筛)(?!预算|价格|[0-9])", text[second + len(right):])))
+
+
 def _catalog_conditions(words: list[str], entries: list[dict], requirement: str) -> list[str]:
     """按现有王者资料区分系列全套和单英雄全皮，忽略模型补上的游戏名。"""
     labels: dict[str, set[str]] = {}
@@ -554,7 +582,10 @@ def _catalog_conditions(words: list[str], entries: list[dict], requirement: str)
                         and "内测限定" + e["hero"] + (e.get("name") or e["canonical"]) in requirement
                         for e in entries)):
             categories.add("内测限定")
-    return list(dict.fromkeys(w for w in values if w.removeprefix("必须:") not in categories))
+    kept = list(dict.fromkeys(w for w in values if w.removeprefix("必须:") not in categories))
+    if _named_skin_pair(named & skins, requirement):
+        return ["必须:" + w if w in skins else w for w in kept]
+    return kept
 
 
 def preserve_intent(result: FinderFilters, requirement: str, entries: list[dict] | None) -> None:

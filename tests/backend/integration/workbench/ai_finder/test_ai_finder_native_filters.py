@@ -818,3 +818,51 @@ def test_king_collect_all_for_two_heroes_uses_both_catalog_filters():
         for word in ("不要求", "最好", "任选"):
             assert not service.requirements.joint_requirements(filters, word + request)
     assert not service.requirements.joint_requirements(filters, "女娲和杨玉环里有一个收齐皮肤就行")
+
+
+def test_king_exact_quality_count_after_pause_is_not_a_minimum():
+    """限定品质后停顿再报套数仍为精确值，不能借用其他条件或区间的数量。"""
+    for text, word in [("只算珍品传说，正好四套", "珍品传说皮肤数正好4"),
+                       ("只看珍品传说皮肤数, 恰好4件", "珍品传说皮肤数4")]:
+        filters = FinderFilters(game="王者荣耀", keywords=[word], price_max=1600)
+        service.requirements.preserve_intent(filters, text + "，预算1600", [])
+        assert filters.keywords == ["珍品传说皮肤数4到4"] and filters.price_max == 1600
+    for text in ("珍品传说，正好四套以上", "珍品传说，最好正好四套", "珍品传说，正好四套到六套",
+                 "珍品传说，正好四千块", "珍品传说，其他皮肤正好四套"):
+        filters = FinderFilters(game="王者荣耀")
+        service.requirements.preserve_intent(filters, text, [])
+        assert not filters.keywords
+
+
+def test_king_exact_farm_level_uses_equal_bounds_only_when_explicit():
+    """只有明确恰好的农场等级交给原站等值查询，排除偏好、范围与预算。"""
+    for phrase, model in [("农场恰好15级的号", "农场等级15级"), ("农场等级，正好十五级", "农场正好15"),
+                          ("农场等级刚好是15级", "农场等级至少15")]:
+        filters = FinderFilters(game="王者荣耀", keywords=["必须:" + model], price_max=1500)
+        service.requirements.preserve_intent(filters, "王者，" + phrase + "，1500以内", [])
+        assert filters.keywords == ["必须:农场等级15到15"] and filters.price_max == 1500
+        prop = dict(PROPERTIES[0], title="农场等级", puid="farm")
+        assert service.native_filters._attribute(filters.keywords[0], [prop], filters.game, [])["v_uid"] == "15-15"
+    for phrase in ("农场15级", "农场恰好15级左右", "农场正好15级以上", "农场刚好15级到18级",
+                   "农场正好15级以下", "最好农场恰好15级", "不要农场恰好15级", "农场，正好1500元"):
+        filters = FinderFilters(game="王者荣耀")
+        service.requirements.preserve_intent(filters, phrase, [])
+        assert not filters.keywords
+
+
+@pytest.mark.parametrize("first,second,query", [
+    ("花见巫女", "虞姬夏日便利店", "要两个射手的皮，伽罗花见巫女和虞姬夏日便利店凑齐，预算4300以内"),
+    ("冰刃幻境", "凤求凰", "镜冰刃幻境跟李白凤求凰都解锁的，留意看看"),
+    ("电玩·雷克斯", "街头旋风", "我要澜电玩雷克斯，另一个想法是带裴擒虎街头旋风，一起筛"),
+])
+def test_king_catalog_skin_pair_is_required_only_when_both_named(first, second, query):
+    """收齐或同时筛两款具名皮肤时原站查交集，不能把推荐或任选当成两项必备。"""
+    terms = [dict(game="王者荣耀", type="skin", alias=w, canonical=w) for w in (first, second)]
+    filters = FinderFilters(game="王者荣耀", keywords=[first, second])
+    service.requirements.preserve_intent(filters, query, terms)
+    assert filters.keywords == ["必须:" + first, "必须:" + second]
+    for text in ("不用" + query, "最好" + query, "任选一个，" + query, query.replace(second, "别的皮肤"),
+                 f"{first}或者{second}一起筛", f"{first}跟{second}，预算凑齐4300元"):
+        filters = FinderFilters(game="王者荣耀", keywords=[first, second])
+        service.requirements.preserve_intent(filters, text, terms)
+        assert filters.keywords == [first, second]

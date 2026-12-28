@@ -90,6 +90,7 @@ def call_json(
     timeout: float = 20,
     report_failure: bool = False,
     short_review: bool = False,
+    retry_timeout: Callable[[], float] | None = None,
 ) -> Any | None:
     """返回模型生成的 JSON。失败默认返回 None，复核调用可请求明确的失败说明。
 
@@ -117,7 +118,8 @@ def call_json(
     if short_review and endpoint == DEEPSEEK and model == "deepseek-flash":
         payload_body["thinking"] = {"type": "disabled"}
     reason = "未获得模型回复"
-    for _ in range(attempts):
+    while attempts > 0:
+        attempts -= 1
         request = urllib.request.Request(
             endpoint + "/chat/completions",
             data=json.dumps(payload_body).encode(),
@@ -139,6 +141,11 @@ def call_json(
                 reason = "模型请求异常"
             if request.full_url in URLS:
                 break
+            # 复核只在真实超时后追加一次，复用已选模型与原请求，每次分别计量。
+            if short_review and retry_timeout and isinstance(cause, TimeoutError):
+                timeout = retry_timeout()
+                retry_timeout = None
+                attempts += 1
             continue
         finder_event('response', payload)
         reason = "回复格式异常"

@@ -101,31 +101,43 @@ def _decisions(raw: dict | None, query: str, count: int) -> dict[int, str] | Non
 
 def review(db: Session, requirement: str, items: list[FinderItem], details: dict[int, Inspection],
            catalog: list[dict], *, started: float) -> tuple[list[FinderItem], str]:
-    """仅主线程批调一次，复用当前团队的找号模型、权限和用量分组。"""
+    """在主线程复核同批候选，模型请求超时且预算充足时重试一次。"""
     batch = items[:len(details)]
     query = model_client.mask_personal(requirement)
     candidates = [_candidate(i, item, details[item.id]) for i, item in enumerate(batch, 1)]
     payload = json.dumps(dict(query=query, catalog=catalog, candidates=candidates),
                          ensure_ascii=False, separators=(",", ":"))
     # 搜索端总超时 60 秒，给后续响应留出余量。超时、非结构化或不完整的回复整批弃用。
-    remaining = 53 - (time.monotonic() - started)
+    now = time.monotonic()
+    deadline = min(started + 53, now + 14)
+    remaining = deadline - now
     if remaining < 2:
         return items, _FALLBACK.format("搜索剩余时间不足")
     if len(payload) > 8000:
         return items, _FALLBACK.format("复核资料过长")
+    retried = False
+
+    def retry_timeout() -> float:
+        nonlocal retried
+        available = deadline - time.monotonic()
+        if available < 2:
+            raise model_client.ModelReplyError("模型请求超时，剩余时间不足未重试")
+        retried = True
+        return min(6, available)
+
     try:
         raw = model_client.call_json(
             db, _PROMPT, payload, max_tokens=_REVIEW_MAX_TOKENS, attempts=1,
-            timeout=min(8, remaining), report_failure=True, short_review=True,
+            timeout=min(8, remaining), report_failure=True, short_review=True, retry_timeout=retry_timeout,
         )
     except model_client.ModelReplyError as error:
-        return items, _FALLBACK.format(error)
+        return items, _FALLBACK.format(f"超时重试失败，{error}" if retried else error)
     except Validation:
         # 首轮结束后配置可能已被停用，不换用其他模型，也不丢弃已查到的商品。
         return items, _FALLBACK.format("模型配置不可用")
     decisions = _decisions(raw, query, len(batch))
     if not decisions:
-        return items, _FALLBACK.format("复核结论未通过校验")
+        return items, _FALLBACK.format("超时重试后复核结论未通过校验" if retried else "复核结论未通过校验")
 
     ranked = []
     flagged = 0
@@ -142,6 +154,8 @@ def review(db: Session, requirement: str, items: list[FinderItem], details: dict
         ranked.append((priority, item))
     ordered = [item for _, item in sorted(ranked, key=lambda pair: pair[0])]
     notice = f"AI 语义复核 {len(batch)} 个，参考资料库 {len(catalog)} 条"
+    if retried:
+        notice += "，超时后重试成功"
     if flagged:
         notice += f"，新增待核实 {flagged} 个"
     if ordered[0].id != batch[0].id:

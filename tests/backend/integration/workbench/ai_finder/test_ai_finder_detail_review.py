@@ -432,20 +432,64 @@ def test_semantic_review_checks_overlooked_glossary_terms_against_each_album(mon
 
 
 def test_semantic_review_respects_search_deadline_and_never_retries():
-    """慢查询跳过追加审核，正常查询遇模型超时只调用一次，均保留详情核验结果。"""
+    """搜索时间不足时不重试，预算耗尽时直接跳过复核，均保留详情核验结果。"""
     from types import SimpleNamespace
 
     filters = FinderFilters(game="王者荣耀", keywords=["露娜全皮"])
-    with patch.object(model_client, "_load_llm", return_value=("token", "deepseek-flash", "https://api.deepseek.com")), \
+    clock = iter((44, 52))
+    with patch.object(service, "time", SimpleNamespace(monotonic=lambda: 0)), \
+         patch.object(service.semantic_review, "time", SimpleNamespace(monotonic=lambda: next(clock, 52))), \
+         patch.object(model_client, "_load_llm", return_value=("token", "deepseek-flash", "https://api.deepseek.com")), \
          patch.object(model_client, "open_model", side_effect=TimeoutError) as transport:
         items, _, _, notice, _ = run_search({1: product(1)}, filters, db=SimpleNamespace(info={}))
     assert transport.call_count == 1 and transport.call_args.kwargs["timeout"] <= 8
-    assert "语义复核未完成" in notice and items[0].match_score == 100
+    assert "语义复核未完成" in notice and "未重试" in notice and items[0].match_score == 100
     with patch.object(service, "time", SimpleNamespace(monotonic=lambda: 0)), \
          patch.object(model_client, "call_json") as call:
         items, _, _, notice, _ = run_search({1: product(1)}, filters, db=object())
     call.assert_not_called()
     assert "语义复核未完成" in notice and items[0].match_score == 100
+
+
+def test_semantic_review_retries_only_timed_out_batch_and_meters_each_call():
+    """超时后重试相同批次，独立记账，两次合用复核与搜索时间预算，成功后仍保留疑点。"""
+    from io import BytesIO
+    from types import SimpleNamespace
+    from urllib.error import URLError
+
+    reply = _review_reply(("check", "另外要紫霞"))
+    payload = {"choices": [{"message": {"content": json.dumps(reply)}, "finish_reason": "stop"}]}
+    filters = FinderFilters(game="王者荣耀", keywords=["露娜全皮"])
+    for elapsed, retry_limit in ((10, 6), (41, 4)):
+        clock = iter((elapsed, elapsed + 8))
+        responses = [URLError(TimeoutError("private")), BytesIO(json.dumps(payload).encode())]
+        with patch.object(service, "time", SimpleNamespace(monotonic=lambda: 0)), \
+             patch.object(service.semantic_review, "time", SimpleNamespace(monotonic=lambda: next(clock, elapsed + 8))), \
+             patch.object(model_client, "_load_llm", return_value=("token", "deepseek-flash", "https://api.deepseek.com")), \
+             patch.object(model_client, "finder_event") as events, \
+             patch.object(model_client, "open_model", side_effect=responses) as transport:
+            items, _, _, notice, requests = run_search(
+                {1: product(1)}, filters, db=SimpleNamespace(info={}), requirement="王者露娜全皮，另外要紫霞")
+        assert [c.kwargs["timeout"] for c in transport.call_args_list] == [8, retry_limit]
+        assert transport.call_args_list[0].args[0].data == transport.call_args_list[1].args[0].data
+        assert [c.args[0] for c in events.call_args_list] == ["start", "unknown", "start", "response"]
+        assert "AI 语义复核 1 个，参考资料库 0 条" in notice and "重试成功" in notice
+        assert requests == [1] and items[0].match_score is None and items[0].price_basis is None
+
+
+def test_semantic_review_failed_retry_preserves_verified_results():
+    """再超时或重试回复不合规时不再调用，保留原结果并说明重试未完成。"""
+    from io import BytesIO
+    from types import SimpleNamespace
+
+    bad_reply = {"choices": [{"message": {"content": '{"reviews":[]}'}}]}
+    for response, reason in ((TimeoutError("private"), "超时"), (BytesIO(json.dumps(bad_reply).encode()), "结论")):
+        with patch.object(model_client, "_load_llm", return_value=("token", "deepseek-flash", "https://api.deepseek.com")), \
+             patch.object(model_client, "open_model", side_effect=[TimeoutError(), response]) as transport:
+            items, _, _, notice, _ = run_search(
+                {1: product(1)}, FinderFilters(game="王者荣耀", keywords=["露娜全皮"]), db=SimpleNamespace(info={}))
+        assert transport.call_count == 2 and items[0].match_score == 100
+        assert "语义复核未完成" in notice and "重试" in notice and reason in notice and "private" not in notice
 
 
 def test_semantic_review_hides_contact_fields_in_both_requests():
@@ -503,7 +547,7 @@ def test_semantic_review_accepts_complete_answer_beyond_old_output_limit():
 
 
 def test_semantic_review_distinguishes_failure_reasons_without_leaking_model_content():
-    """截断、空答、格式不合规、候选不齐和超时均保留原核验并提示可定位的原因。"""
+    """截断、空答、格式不合规、候选不齐和普通网络错误均不重试，保留原核验并提示原因。"""
     from io import BytesIO
     from types import SimpleNamespace
 
@@ -512,11 +556,11 @@ def test_semantic_review_distinguishes_failure_reasons_without_leaking_model_con
         ("stop", " ", "空回复"),
         ("stop", "private_provider_message", "格式"),
         ("stop", '{"reviews":[]}', "结论"),
-        ("timeout", "", "超时"),
+        ("offline", "", "请求异常"),
     ]:
         def respond(request, opener, **kwargs):
-            if finish == "timeout":
-                raise TimeoutError("private_provider_message")
+            if finish == "offline":
+                raise ConnectionError("private_provider_message")
             choice = {"finish_reason": finish, "message": {"content": content}}
             return BytesIO(json.dumps({"choices": [choice]}).encode())
         with patch.object(model_client, "_load_llm", return_value=("token", "deepseek-flash", "https://api.deepseek.com")), \

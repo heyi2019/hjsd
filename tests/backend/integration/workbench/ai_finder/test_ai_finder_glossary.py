@@ -902,3 +902,43 @@ def test_import_finder_jsonl_ignores_source_ids_and_duplicates(client, headers, 
     assert client.post(path + "/import", headers=headers, json=payload).json() == {"created": 1, "skipped": 1}
     saved, = client.get(path, headers=headers).json()["items"]
     assert saved["purpose"] == "validation" and saved["id"] != "old" and saved["status"] == "approved"
+
+
+def test_star_catalog_alias_resolves_only_its_own_site_choice():
+    """星元简称按游戏资料关联英雄，同名仅标点不同但编号不同的原站选项不能混用。"""
+    from app.workbench.ai_finder.native_filters import _attribute
+
+    variants = [("韩信飞衡青云", "飞衡青云"), ("韩信飞衡·青云", "飞衡·青云"), ("妲己蓝莓慕斯", "蓝莓慕斯")]
+    entries = [dict(game="王者荣耀", type="item", canonical=name, alias=option)
+               for name, short in variants for option in (name, short, "星元-" + name)]
+    stars = dict(title="星元皮肤", display="TABS", uniqueId="star", groups=[
+        dict(title="战士", type="ASSETS_PROPERTY",
+             options=[dict(title=n, vuids=str(i)) for i, (n, _) in enumerate(variants)])])
+    for title, expected in [("飞衡青云", "0"), ("飞衡·青云", "1"), ("星元-飞衡·青云", "1"),
+                            ("蓝莓慕斯星元", "2"), ("蓝莓慕斯", "2")]:
+        attr = _attribute(title, [stars], "王者荣耀", entries)
+        assert attr and attr["v_uid"] == [expected]
+    assert not _attribute("飞衡青云", [stars], "和平精英", entries)
+    assert not _attribute("韩信飞衡青云", [stars], "王者荣耀", [])
+
+
+def test_star_short_alias_verification_requires_hero_and_exact_item():
+    """核实简称时识别款式在前的星元图鉴，英雄或款式不符不得直接判命中。"""
+    from app.workbench.ai_finder import detail_review
+    from app.workbench.ai_finder.schemas import FinderDetailOut, FinderVerificationIn
+
+    detail = FinderDetailOut(id=1, game="王者荣耀", area="", server="", price="50",
+                             status="已上架", title="", description="", source_url="")
+    entries = [dict(game="王者荣耀", type="item", canonical=name, alias=v)
+               for name, short in [("妲己蓝莓慕斯", "蓝莓慕斯"), ("韩信飞衡·青云", "飞衡·青云"),
+                                   ("韩信飞衡青云", "飞衡青云")] for v in ("星元-" + name, short)]
+    terms = FinderVerificationIn(matched_conditions=["必须:蓝莓慕斯", "飞衡青云", "飞衡·青云"],
+                                 missed_conditions=[], unverified_conditions=[])
+    group = dict(title="皮肤", countType="ALL", sps=[dict(title="品质", id=1, pvs=[dict(title="星元皮", id=2)])],
+                 ups=[dict(title=t, relations=[dict(spId=1, pvId=2)]) for t in ("蓝莓慕斯-小乔", "飞衡·青云-韩信")])
+    result = detail_review.verify(detail, [group], terms, entries).detail.verification
+    assert result.matched_conditions == ["飞衡·青云"]
+    assert set(result.unverified_conditions) == {"必须:蓝莓慕斯", "飞衡青云"}
+    group["ups"][0]["title"] = "蓝莓慕斯-妲己"
+    result = detail_review.verify(detail, [group], terms, entries).detail.verification
+    assert "必须:蓝莓慕斯" in result.matched_conditions

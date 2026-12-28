@@ -84,7 +84,8 @@ def _attribute(keyword: str, properties: list[dict], game: str, entries: list[di
             names.add(f"v{int(level.group(1))}")
     choices = {}
     heroes = {}
-    star = matching.star_name(word) if game == "王者荣耀" else None
+    aliases = matching.star_aliases(entries) if game == "王者荣耀" else {}
+    star = matching.resolve_star(word, aliases) if game == "王者荣耀" else None
     if star:
         names.add(_key(star))
     is_hero = game == "王者荣耀" and any(
@@ -117,7 +118,10 @@ def _attribute(keyword: str, properties: list[dict], game: str, entries: list[di
                 title, value = option.get("title"), option.get("vuids")
                 if not isinstance(title, str) or not isinstance(value, str) or not value:
                     continue
-                if names.isdisjoint(_labels(group, title, game)):
+                if star and matching.star_key(star) in aliases:
+                    if matching.star_key(title) != matching.star_key(star):
+                        continue
+                elif names.isdisjoint(_labels(group, title, game)):
                     continue
                 query = dict(p_uid=parent["uniqueId"], v_uid=[value], method=parent.get("method"), type=group["type"])
                 choices.setdefault(value, query)

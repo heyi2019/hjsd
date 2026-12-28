@@ -112,6 +112,35 @@ def star_name(word: str) -> str | None:
     return (match[1] or match[2]).strip() if match else None
 
 
+def star_key(text: str) -> str:
+    """星元同款写法可忽略空格，间隔点和连字符可能区分两个原站编号。"""
+    return re.sub(r"\s+", "", text).casefold()
+
+
+def star_aliases(entries: list[dict]) -> dict[str, str]:
+    """只收录资料库标记为星元的道具，简称须能唯一还原带英雄的全名。"""
+    items = [r for r in entries if r.get("game") in ("王者荣耀", None, "")
+             and r.get("type") == "item" and r.get("canonical") and r.get("alias")]
+    names = {r["canonical"] for r in items if r["alias"].startswith("星元-")}
+    aliases = {star_key(n): n for n in names}
+    ambiguous = set()
+    for row in items:
+        name = row["canonical"]
+        if name in names:
+            key = star_key(row["alias"])
+            if aliases.setdefault(key, name) != name:
+                ambiguous.add(key)
+    return {k: v for k, v in aliases.items() if k not in ambiguous}
+
+
+def resolve_star(word: str, aliases: dict[str, str]) -> str | None:
+    direct = aliases.get(star_key(word))
+    if direct:
+        return direct
+    name = star_name(word)
+    return aliases.get(star_key(name), name) if name else None
+
+
 def number_filter(keyword: str, game: str | None = "王者荣耀") -> NumberFilter | None:
     """原站查询、列表和详情共用同一种数量边界。裸数字和偏好不作为硬门槛。"""
     word = keyword.removeprefix("必须:").strip()

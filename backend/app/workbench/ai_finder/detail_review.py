@@ -128,14 +128,14 @@ def _star_owned(group: dict, name: str) -> bool | None:
              if s.get("title") == "品质" and s.get("id") is not None
              for v in client.dict_rows(s.get("pvs")) if v.get("title") in ("星元皮", "星元皮肤")
              and v.get("id") is not None}
-    target = re.sub(r"[\s·-]", "", name).casefold()
+    target = matching.star_key(name)
     for item in client.dict_rows(group.get("ups")):
         if not any((str(r.get("spId")), str(r.get("pvId"))) in types
                    for r in client.dict_rows(item.get("relations"))):
             continue
         title = str(item.get("title") or "")
         for label in (title, "".join(reversed(title.rsplit("-", 1)))):
-            if re.sub(r"[\s·-]", "", label).casefold() == target:
+            if matching.star_key(label) == target:
                 return True
     return None
 
@@ -199,8 +199,7 @@ def verify(detail: FinderDetailOut, groups: list[dict], conditions: FinderVerifi
     by_hero = [p for s in owners for p in client.dict_rows(s.get("pvs"))]
     counts = _counts(detail)
     skin_names = _skin_names(entries)
-    stars = {re.sub(r"\s+", "", e["canonical"]).casefold() for e in entries if e.get("type") == "item" and e.get("canonical")
-             and str(e.get("alias") or "").startswith("星元-")}
+    stars = matching.star_aliases(entries)
     hero_names = {label: e["canonical"] for e in entries if e.get("type") == "hero" and e.get("canonical")
                   for label in (e.get("alias"), e["canonical"]) if label}
     assets = set(matching.COLLECTION_TERMS)
@@ -217,7 +216,7 @@ def verify(detail: FinderDetailOut, groups: list[dict], conditions: FinderVerifi
         rule = matching.number_filter(word)
         badge = re.fullmatch(r"([大小]国标)(.+)", word)
         series = re.fullmatch(r"(.+?)(?:全套|整套)", word)
-        star = matching.star_name(word) or (word if re.sub(r"\s+", "", word).casefold() in stars else None)
+        star = matching.resolve_star(word, stars)
         preferred = re.fullmatch(r"皮肤偏好\s*(\d+)\s*个?", word)
         if star:
             assets.add(word)

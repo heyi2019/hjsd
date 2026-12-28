@@ -1,10 +1,5 @@
 :root[data-h5-period] .adaptive-business-modal.h5-report-detail {
   & .ant-modal-content { background: var(--h5-mist) !important; }
-  & .ant-modal-header {
-    background: var(--color-antd-bg-container) !important;
-    border-radius: var(--radius-md);
-    box-shadow: var(--h5-panel-shadow);
-  }
   & .h5-detail-title, & .h5-detail-period {
     display: flex;
     align-items: center;

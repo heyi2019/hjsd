@@ -14,15 +14,6 @@
   & .ant-modal-content {
     background: linear-gradient(color-mix(in srgb, var(--color-primary) 9%, var(--detail-panel)), var(--h5-mist) 150px) !important;
   }
-  & .ant-modal-header {
-    min-height: var(--sz-48) !important;
-    padding-left: var(--space-1) !important;
-    background: none !important;
-  }
-  & .ant-modal-close {
-    top: max(var(--space-2-half), env(safe-area-inset-top)) !important;
-    color: var(--detail-muted);
-  }
   & .ant-modal-title { width: 100%; }
   & .h5-analysis-title {
     display: flex;

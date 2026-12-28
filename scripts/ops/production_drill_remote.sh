@@ -136,7 +136,12 @@ dockerfile = Path('/candidate/backend/Dockerfile').read_text(encoding='utf-8')
 bases = re.findall(r'(?m)^FROM\s+python:(\d+)\.(\d+)-(?:alpine|slim-bookworm)(?:\s|$)', dockerfile)
 if not bases or tuple(map(int, bases[-1])) != sys.version_info[:2]:
     raise SystemExit('服务器运行时 Python 与候选镜像不一致')
-for line in Path('/candidate/backend/requirements.lock.txt').read_text(encoding='utf-8').splitlines():
+locked = Path('/candidate/backend/requirements.lock.txt').read_text(encoding='utf-8').splitlines()
+server = Path('/app/requirements.server.txt').read_text(encoding='utf-8').splitlines()
+# 镜像只移除本机微博助手的两个包，服务依赖仍须与候选锁逐项一致。
+if server != [line for line in locked if not line.startswith(('playwright==', 'pyee=='))]:
+    raise SystemExit('服务器依赖清单与候选锁文件不一致')
+for line in server:
     if not line or line[0].isspace() or line.startswith('#'):
         continue
     requirement = re.fullmatch(r'([A-Za-z0-9_.-]+)==([^\s;]+)', line)

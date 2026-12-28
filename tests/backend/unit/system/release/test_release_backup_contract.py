@@ -510,6 +510,36 @@ def test_server_drill_uses_candidate_runtime_and_cleans_it_before_exit():
     assert '--entrypoint python3 "$candidate_image"' in source
 
 
+def test_server_drill_checks_installed_server_packages_without_desktop_dependencies(tmp_path):
+    """生产演练仅排除本机助手依赖，拒绝删减锁文件、漏装和版本漂移。"""
+    import sys
+
+    source = (PROJECT_ROOT / "scripts/ops/production_drill_remote.sh").read_text(encoding="utf-8")
+    check = source[source.index("dockerfile = Path("):source.index("engine = create_engine(")]
+    check = check.replace("/candidate/backend/", "").replace("/app/requirements.server.txt", "requirements.server.txt")
+    program = "import re, sys\nfrom pathlib import Path\nfrom importlib.metadata import version\n" + check
+    (tmp_path / "Dockerfile").write_text(f"FROM python:{sys.version_info.major}.{sys.version_info.minor}-slim-bookworm\n")
+    (tmp_path / "requirements.lock.txt").write_text("playwright==1.0\npyee==1.0\nfastapi==2.0\n")
+    server = tmp_path / "requirements.server.txt"
+    server.write_text("fastapi==2.0\n")
+    metadata = tmp_path / "fastapi-2.0.dist-info" / "METADATA"
+    metadata.parent.mkdir()
+    metadata.write_text("Name: fastapi\nVersion: 2.0\n")
+
+    def run():
+        return subprocess.run([sys.executable, "-ES", "-c", program], cwd=tmp_path, text=True, capture_output=True)
+
+    valid = run()
+    assert valid.returncode == 0, valid.stderr
+    server.write_text("")
+    assert run().returncode != 0
+    server.write_text("fastapi==2.0\n")
+    metadata.write_text("Name: fastapi\nVersion: 1.0\n")
+    assert run().returncode != 0
+    metadata.unlink()
+    assert run().returncode != 0
+
+
 def test_drill_provision_rejects_nonlocal_or_unowned_database():
     """补表连接只允许本机 5433 和精确生成的演练库名。"""
     from scripts.ensure_idempotency_records import drill_database_url

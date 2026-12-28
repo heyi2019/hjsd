@@ -11,6 +11,7 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 // 登录后外壳与多个中心共同使用的小样式，合并请求但不提前加载业务页样式。
 const shellStyles = new Set([
+  "src/shared/ui/HelpHint.css",
   "src/app/version_update/VersionUpdateNotice.css",
   "src/shared/ui/TeamSwitcher.css",
   "src/shared/ui/modals/OverlayTitle.css",
@@ -24,6 +25,7 @@ const shellStyles = new Set([
 
 // 台账首屏的零散样式按公共控件和业务详情分别合并，其他中心无需加载台账专用样式。
 const listStyles = new Set([
+  "src/shared/ui/BusinessPeriodPicker.css",
   "src/shared/ui/CopyableValue.css",
   "src/shared/ui/TimeOrderControl.css",
   "src/shared/ui/game_icon/GameIcon.css",
@@ -35,6 +37,14 @@ const listStyles = new Set([
   "H5/shared/ui/H5PullToRefresh.css",
   "H5/shared/ui/H5CardList.css",
   "H5/shared/ui/H5DetailPage.css",
+].map(path => normalizePath(here(path))));
+// 登记表单的凭据、操作人与摘要控件在订单及库存共用。
+const registrationStyles = new Set([
+  "src/shared/forms/evidence/AccountEvidenceVideo.css",
+  "src/shared/forms/evidence/EvidenceAdd.css",
+  "src/shared/forms/ResponsibleEmployeeSelect.css",
+  "src/shared/ui/modals/desktop/RegistrationSummary.css",
+  "src/finance/shared/AmountCountSummary.css",
 ].map(path => normalizePath(here(path))));
 const ledgerStyles = new Set([
   "H5/business/shared/order_detail/H5LedgerSummary.css",
@@ -125,6 +135,7 @@ export default defineConfig(({ mode }) => {
           manualChunks(id) {
             if (mode !== "guest" && shellStyles.has(id)) return "shell-ui";
             if (mode !== "guest" && listStyles.has(id)) return "list-ui";
+            if (mode !== "guest" && registrationStyles.has(id)) return "registration-ui";
             if (mode !== "guest" && ledgerStyles.has(id)) return "ledger-ui";
             if (!id.includes("node_modules")) return undefined;
             if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) {

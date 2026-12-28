@@ -4,7 +4,7 @@ import { DesktopLedger } from "../../shared/DesktopLedger";
 import { OrderMetricArt } from "./summary/OrderMetricArt";
 import { ListKeywordFilters } from "@/shared/ui/filters/ListKeywordFilters";
 import { useState, type ReactNode } from "react";
-import { LedgerExportTemplate } from "./exporting/LedgerExportTemplate";
+import { lazyForm } from "@/shared/ui/LazyForm";
 import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { Dropdown, Segmented, Space, Tag } from "antd";
 import { SearchInput } from "@/shared/ui/filters/SearchInput";
@@ -19,6 +19,8 @@ import { indexEmployeeNames } from "../../../shared/lib/operatorDisplay";
 import { ALLOCATION_STATUS_LABEL } from "../helpers";
 import type { BusinessFilterKey, BusinessModeFilterKey } from "../helpers";
 import type { useLedgerList } from "./query/useLedgerList";
+
+const LedgerExportTemplate = lazyForm(() => import("./exporting/LedgerExportTemplate").then(module => module.LedgerExportTemplate));
 
 type LedgerFilters = Pick<ReturnType<typeof useLedgerList>,
   | "allocationStatus" | "setAllocationStatus"
@@ -181,7 +183,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
   );
   const content = <>
     {children}
-    {templatesOpen && <LedgerExportTemplate close={() => setTemplatesOpen(false)} pending={ledgerExporting}
+    {templatesOpen && <LedgerExportTemplate onClose={() => setTemplatesOpen(false)} pending={ledgerExporting}
       download={preset => exportLedger("visible", preset)} />}
   </>;
 

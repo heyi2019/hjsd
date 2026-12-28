@@ -14,8 +14,8 @@ import "./LedgerExportTemplate.css";
 
 type Preset = { filename: string; fields: { key: string; label: string }[] };
 
-export function LedgerExportTemplate({ close, pending, download }: {
-  close: () => void; pending: boolean; download?: (preset: Preset) => Promise<string | undefined>;
+export function LedgerExportTemplate({ onClose, pending, download }: {
+  onClose: () => void; pending: boolean; download?: (preset: Preset) => Promise<string | undefined>;
 }) {
   const { dataOwnerKey } = useSession();
   const mobile = useH5Viewport();
@@ -64,7 +64,7 @@ export function LedgerExportTemplate({ close, pending, download }: {
     return mobile ? <Space key={field.key} wrap>{input}{arrows}</Space> :
       <div key={field.key} className="ledger-export__row"><span>{original}</span>{input}<Space>{arrows}</Space></div>;
   });
-  return <Drawer title={<OverlayTitle icon={<ExportOutlined />}><HelpHint label="自定义导出模板" text="自定义导出模板（CSV）">{download ? "使用当前筛选和台账可见列。文件名自动追加日期，完整回流请用原导出菜单。" : "保存后可在订单台账导出菜单中载入模板。"}</HelpHint></OverlayTitle>} open width={620} onClose={close} closable={!pending}
+  return <Drawer title={<OverlayTitle icon={<ExportOutlined />}><HelpHint label="自定义导出模板" text="自定义导出模板（CSV）">{download ? "使用当前筛选和台账可见列。文件名自动追加日期，完整回流请用原导出菜单。" : "保存后可在订单台账导出菜单中载入模板。"}</HelpHint></OverlayTitle>} open width={620} onClose={onClose} closable={!pending}
     rootClassName={mobile ? undefined : "desktop-center ledger-export ledger-export-design"}
     afterOpenChange={open => {
       if (open && !mobile && document.activeElement === editor.current?.closest(".ant-drawer")) {
@@ -82,7 +82,7 @@ export function LedgerExportTemplate({ close, pending, download }: {
           const failure = await download({ filename: preset.filename.trim(), fields: fields.map(field => ({ key: field.key, label: field.label.trim() })) });
           if (!session.isCurrent(token)) return;
           if (failure) setError(failure);
-          else close();
+          else onClose();
         }}>导出所选列（{fields.length}）</PermissionButton>}
     </Space>}>
     <div className="ui-stack" ref={editor}>

@@ -112,6 +112,10 @@ def _apply_quality_count(words: list[str], category: str, bound: str, number: st
         related = [w for w in words if re.fullmatch(
             rf"(?:必须:)?{stem}(?:数量|总数|数)?(?:(?:至少|最多|不超过|不少于|{_EXACT_COUNT})?[有是]?"
             rf"(?:{count}|{number})(?:(?:到|至|-){count})?[件款个套]?(?:以上|以下)?)?", w)]
+        # 原话中这个品质只出现一次且紧跟精确数量。不能再叠加模型补出的同品质全皮要求。
+        if category:
+            related.extend(w for w in words if re.fullmatch(
+                rf"(?:必须:)?{category}(?:全皮肤?|满皮|全套|整套)", w))
         return _replace_count_words(words, related, rule)
     related = [w for w in words if re.fullmatch(
         rf"(?:必须:)?{category}(?:品质)?(?:皮肤?)?(?:数|数量)?(?:至少|正好|恰好|刚好|凑够)?有?"

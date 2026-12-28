@@ -24,6 +24,19 @@ def test_exact_skin_counts_replace_split_bounds_and_keep_other_requirements():
         assert result.price_max == 800
 
 
+def test_requested_quality_total_does_not_imply_owning_the_whole_series():
+    """精确品质数量替换模型臆加的同品质全皮，同时保留其他英雄的全皮要求。"""
+    for label in ("珍品传说全皮", "珍品传说满皮", "珍品传说全皮肤", "珍品传说全套"):
+        result = FinderFilters(game="王者荣耀", keywords=["必须:" + label, "必须:韩信", "小乔全皮"])
+        terms = [dict(game="王者荣耀", type="hero", alias="小乔", canonical="小乔")]
+        requirements.preserve_intent(result, "王者珍品传说一共只有两款，而且得有韩信这个英雄，小乔要全皮", terms)
+        assert result.keywords == ["必须:珍品传说皮肤数2到2", "必须:韩信", "小乔全皮"]
+    result = FinderFilters(game="王者荣耀", keywords=["必须:珍品传说全皮"])
+    requirements.preserve_intent(result, "王者要求珍品传说全皮", [
+        dict(game="王者荣耀", type="term", canonical="珍品传说全套")])
+    assert result.keywords == ["必须:珍品传说全套"]
+
+
 def test_exact_count_requires_clear_scope_not_a_preference_or_retraction():
     """不把某个英雄、某类皮肤的数量或模糊表达改为整号等值条件。"""
     for text in ("不用正好三百款皮肤", "皮肤正好300款左右", "皮肤正好300款或320款",

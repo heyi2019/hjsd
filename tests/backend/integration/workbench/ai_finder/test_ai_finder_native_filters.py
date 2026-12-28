@@ -942,9 +942,13 @@ def test_king_parallel_skin_ownership_does_not_add_hero_availability():
     entries.extend(dict(game="王者荣耀", type="skin", canonical=s, alias=s, hero=h, name=s) for h, s in pairs)
     words = ["伽罗", "月影弦鸣", "鲁班七号", "福禄兄弟"]
     text = "王者，伽罗要有月影弦鸣，鲁班七号要有福禄兄弟，只找苹果微信，预算不超过2800元"
-    for model in (words, ["月影弦鸣", "福禄兄弟"]):
+    for model in (words, ["月影弦鸣", "福禄兄弟"], ["必须:" + word for word in words]):
         filters = FinderFilters(game="王者荣耀", keywords=model.copy())
         service.requirements.preserve_intent(filters, text, entries)
+        assert filters.keywords == ["必须:月影弦鸣", "必须:福禄兄弟"]
+    for raw in (words, ["必须:" + word for word in words]):
+        filters = FinderFilters(game="王者荣耀", keywords=raw)
+        service.requirements.preserve_intent(filters, "伽罗的月影弦鸣、鲁班七号福禄兄弟，两件都想入手", entries)
         assert filters.keywords == ["必须:月影弦鸣", "必须:福禄兄弟"]
     for query in ("最好" + text, "不要求" + text, "任选一个，" + text,
                   "伽罗要有福禄兄弟，鲁班七号要有月影弦鸣"):
@@ -954,6 +958,10 @@ def test_king_parallel_skin_ownership_does_not_add_hero_availability():
     filters = FinderFilters(game="王者荣耀", keywords=words.copy())
     service.requirements.preserve_intent(filters, text + "，英雄伽罗也必须有", entries)
     assert "必须:伽罗" in filters.keywords
+    for suffix in ("，这两个英雄也得能玩", "，两个英雄都要解锁"):
+        filters = FinderFilters(game="王者荣耀", keywords=["必须:" + word for word in words])
+        service.requirements.preserve_intent(filters, text + suffix, entries)
+        assert filters.keywords == ["必须:" + word for word in words]
 
 
 def test_king_pair_of_full_sets_must_not_fall_back_to_one_set():

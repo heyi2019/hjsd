@@ -674,9 +674,7 @@ def _named_skin_pair(names: set[str], text: str, entries: list[dict], words: lis
     parallel = len(owners) == 2 and re.search(r"[要得][有带]", text) and all(
         re.search(re.escape(hero) + r"[要得]?[有带]" + re.escape(form), text)
         for form, hero in owners.items())
-    if parallel:
-        words = [w for w in words if w not in owners.values() or text.count(w) != 1]
-    else:
+    if not parallel:
         prefix, suffix = text[:text.index(left)], text[second + len(right):]
         link = re.fullmatch(r"[，,]?(?:外加|再加|加上?|[+＋]|再?配|搭上?|还有|另(?:外)?要|"
                             r"也[得要]能?[拿收买]得?到)(.*?)的?", between)
@@ -694,6 +692,12 @@ def _named_skin_pair(names: set[str], text: str, entries: list[dict], words: lis
             stated = max((a for a in heroes if preceding.endswith(a)), key=len, default="")
             if not form.startswith(owner) and stated and heroes[stated] != owner:
                 return words
+    # 模型也可能为归属英雄加上“必须”。原话另外要求英雄可玩时才保留独立条件。
+    if not re.search(r"解锁|能玩|能用|开通|本体|英雄(?:也|都|和|跟|必须|要)|英雄[，,]", text):
+        owners_only = {owner for form, owner in owners.items()
+                       if text.count(owner) == 1 and (form.startswith(owner) or re.search(
+                           re.escape(owner) + r"(?:的|[要得]?[有带])?" + re.escape(form), text))}
+        words = [w for w in words if w.removeprefix("必须:") not in owners_only]
     if text.count("星传说") == 1 and re.search(r"(?:^|[，,。]|要)双星传说[，,]", text):
         words = [w for w in words if not re.fullmatch(r"(?:必须:)?星传说(?:至少2[个套款件]?)?", w)]
     return ["必须:" + w if w in names else w for w in words]

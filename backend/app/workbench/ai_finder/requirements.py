@@ -35,15 +35,15 @@ _CHINESE_COUNT = (rf"[一二两三四五六七八九]千(?:{_HUNDREDS}|零(?:{_T
                   rf"|{_HUNDREDS}|{_TENS}|{_DIGIT}|两")
 _SPOKEN_COUNT = rf"([0-9]{{1,4}}|{_CHINESE_COUNT})"
 _COUNT_END = r"(?!整?(?:左右|上下|(?:及)?以上|(?:及)?以下|以内|起|打底|到|至|[~～-]|碎片))"
-_EXACT_COUNT = r"(?:恰好|刚刚?好|正好|整整|等于|(?:一共|总共)?只有)"
+_EXACT_COUNT = r"(?:恰好|刚刚?好|正好|刚巧|恰巧|整整|等于|(?:一共|总共)?只有)"
 _COUNT_SUFFIX = (_SPOKEN_COUNT + r"(?:[款个件套](?:整(?!套|个)|不多不少)|"
                  + rf"(?:这个数)?[，,](?:必须|要)?{_EXACT_COUNT}(?=$|[，,。；;？！?!]))"
                  + _COUNT_END)
-_COUNT_NAME = r"(?:总数|总量|数量|数)?"
+_COUNT_NAME = r"(?:总数|总量|数量|这个数|数)?"
 _SKIN_RANGE = (r"(?:有|从|在|要在)?" + _SPOKEN_COUNT + r"[套件款个]?(?:到|至|[-~～])"
                + _SPOKEN_COUNT + r"[套件款个]" + _COUNT_END)
-_TOTAL_SKINS = (r"(?:^|[，,。；;：:、]|整号|全号|王者荣耀|王者|总|账号|只要|想要|(?:找|拿|收|选)个|整百|整十)"
-                + r"皮肤" + _COUNT_NAME + r"(?:就选|卡在)?")
+_ACCOUNT_SCOPE = r"(?:^|[，,。；;：:、]|整号|全号|王者荣耀|王者|账号|只收|只要|想要|(?:找|拿|收|选)个)"
+_TOTAL_SKINS = rf"(?:{_ACCOUNT_SCOPE}|总|整百|整十)皮肤{_COUNT_NAME}(?:就选|卡在)?"
 
 
 def _preserve_quality_count(words: list[str], text: str) -> list[str]:
@@ -55,7 +55,7 @@ def _preserve_quality_count(words: list[str], text: str) -> list[str]:
     # 星传说是星元款式，不参与传说皮肤计数。
     categories = re.findall(r"(?<!星)" + _SKIN_CATEGORY, text)
     stem = (rf"(?<!星)({_SKIN_CATEGORY})(?:(?:品质|档)的?)?(?:皮肤?)?{_COUNT_NAME}"
-            r"(?:我想看|想要|要看|想看|只收|只要|卡在|就选|要)?")
+            r"(?:我?(?:只?想(?:要|看|拿|收|买)|要看|只收|只要|卡在|就选|要))?")
     for category, first, last in re.findall(stem + _SKIN_RANGE, text):
         low, high = _spoken_count(first), _spoken_count(last)
         if categories.count(category) != 1 or low > high:
@@ -66,12 +66,19 @@ def _preserve_quality_count(words: list[str], text: str) -> list[str]:
         rule = f"{category.removeprefix('荣耀')}皮肤数{low}到{high}"
         words = _merge_condition(words, related, rule)
     for category, bound, number in re.findall(
-        stem + rf"[，,]?(?:就)?(?:能)?(凑够|至少|{_EXACT_COUNT})[有是]?" + _SPOKEN_COUNT
+        stem + rf"[，,]?(?:就)?(?:能)?(凑够|至少|{_EXACT_COUNT})[有是要]?" + _SPOKEN_COUNT
         + r"[款个件套]" + _COUNT_END, text,
     ):
         if categories.count(category) == 1:
             words = _apply_quality_count(words, category, bound, number)
     for category, number in re.findall(stem + _COUNT_SUFFIX, text):
+        if categories.count(category) == 1:
+            words = _apply_quality_count(words, category, "正好", number)
+    # 明示“数/数量”时可省略量词，数字后须断句，防止截取金额、阈值或区间。
+    for category, number in re.findall(
+        stem + r"(?<=[数量])" + _EXACT_COUNT + r"[有是要]?" + _SPOKEN_COUNT
+        + r"(?=$|[，,。；;？！?!]|的(?:王者|号|账号|$))", text,
+    ):
         if categories.count(category) == 1:
             words = _apply_quality_count(words, category, "正好", number)
     # 数量在品质前时须有等值信号，不能把“两件无双”推成恰好两件。
@@ -94,10 +101,13 @@ def _preserve_quality_count(words: list[str], text: str) -> list[str]:
         + _EXACT_COUNT + r"[有是]?" + _SPOKEN_COUNT
         + r"(?:[款个件套]|(?=$|[，,。；;？！?!]))" + _COUNT_END, text)
     total += re.findall(_EXACT_COUNT + r"[有是]?" + _SPOKEN_COUNT + r"[款个件套]皮肤(?!碎片)" + _COUNT_END, text)
-    total += re.findall(_TOTAL_SKINS + _COUNT_SUFFIX, text)
+    total += re.findall(_ACCOUNT_SCOPE + _EXACT_COUNT + r"[有是]?" + _SPOKEN_COUNT
+                        + r"[款个件套]?皮(?=$|[，,。；;？！?!]|的|号)" + _COUNT_END, text)
+    total += re.findall(_TOTAL_SKINS + r"(?:一共|总共)?" + _COUNT_SUFFIX, text)
     if len(total) == 1:
         words = _apply_quality_count(words, "", "正好", total[0])
     text = re.sub(r"生涯(?:总?场次|总场数)|(?:全号|整号)(?:打了|玩了)", "总场次", text)
+    text = re.sub(rf"({_ACCOUNT_SCOPE})总场数", r"\1总场次", text)
     # 未写“场次”的总计必须独立成句，避免把排位或单个英雄场数当作整号数据。
     text = re.sub(r"(?:^|[，,。；;]|王者荣耀|王者)(?:总共|一共)(?=" + _EXACT_COUNT
                   + _SPOKEN_COUNT + r"[场局把])", "总场次", text)
@@ -105,14 +115,20 @@ def _preserve_quality_count(words: list[str], text: str) -> list[str]:
         words = _account_count(words, text, "总场次", r"总场次", r"[局把场]")
     if text.count("农场") == 1:
         words = _account_count(words, text, "农场等级", r"农场(?:等级|级别)?", "级")
+    # 对计数结果的独立偏好说明不应变成额外属性，保留明确的昵称、编号和必选条件。
+    digit = re.search(r"(?:^|[，,。；;])我?喜欢数字([0-9])(?=$|[，,。；;])", text)
+    if (digit and text.count("数字") == 1 and not re.search(r"昵称|名字|编号|尾号|ID", text, re.I)
+            and any((rule := matching.number_filter(w)) and rule.low == rule.high
+                    and digit[1] in str(rule.low) for w in words)):
+        words = [w for w in words if w != "数字" + digit[1]]
     return words
 
 
 def _exact_count_terms(words: list[str], stem: str, unit: str, count: int, spoken: str) -> list[str]:
     """原话已确认等值。合并模型对同一数值的写法，不把裸数量或其他条件改成等值。"""
     pattern = re.compile(
-        rf"(?:必须:)?{stem}(?:(?:至少|最多|不超过|不少于|{_EXACT_COUNT})?[有是为=:：＝]?"
-        rf"(?:{count}|{spoken})(?:(?:到|至|-){count})?{unit}?(?:整|以上|以下)?)?"
+        rf"(?:必须:)?{stem}(?:(?:一共|总共)?(?:至少|最多|不超过|不少于|卡在?|{_EXACT_COUNT})?[有是要为=:：＝]?"
+        rf"(?:{count}|{spoken})(?:(?:到|至|-){count})?{unit}?(?:整|不多不少|以上|以下)?)?"
     )
     return [w for w in words if pattern.fullmatch(re.sub(r"\s+", "", w))]
 
@@ -121,6 +137,10 @@ def _account_count(words: list[str], text: str, title: str, stem: str, unit: str
     """场次和等级只有明确的等值或区间才补齐。单独的数值不推断为门槛。"""
     number = rf"([0-9]{{1,8}}|{_CHINESE_COUNT})" if title == "总场次" else _SPOKEN_COUNT
     start = stem + r"[，,]?我?(?:想要|要|想(?:接手|入手|收|买)的)?(?:是|显示)?[，,]?"
+    # “排位总场次卡八百整”与整号总场次不同，省略量词时需要明确的整号语境。
+    account_matches = title == "总场次" and re.search(_ACCOUNT_SCOPE + stem, text)
+    if title == "农场等级" or account_matches:
+        start += r"(?:卡在?)?"
     end = unit
     if title == "农场等级" and re.search(r"农场(?:等级|级别)", text):
         end = r"(?:级|(?=$|[，,。；;？！?!]))"
@@ -133,8 +153,9 @@ def _account_count(words: list[str], text: str, title: str, stem: str, unit: str
         related = [w for w in words if (rule := matching.number_filter(_king_attribute(w)))
                    and (rule.title, rule.low, rule.high) == (title, low, high)]
     else:
+        suffix_unit = unit + "?" if account_matches else unit
         exact = (re.search(start + _EXACT_COUNT + r"[是有]?" + number + end + r"整?" + _COUNT_END, text)
-                 or re.search(start + number + unit + r"(?:整|不多不少)" + _COUNT_END, text))
+                 or re.search(start + number + suffix_unit + r"(?:整|不多不少)" + _COUNT_END, text))
         if not exact:
             return words
         low = high = _spoken_count(exact[1])
@@ -167,8 +188,11 @@ def _apply_quality_count(words: list[str], category: str, bound: str, number: st
     rule = title + (f"至少{count}" if bound in ("凑够", "至少") else f"{count}到{count}")
     if bound not in ("凑够", "至少"):
         quality = r"(?:荣耀)?典藏" if category.endswith("典藏") else category
-        stem = rf"{quality}(?:(?:品质|档)的?)?(?:皮肤?)?" if category else r"(?:全号|整号)?皮肤"
+        stem = rf"{quality}(?:(?:品质|档)的?)?(?:皮肤?)?" if category else r"(?:全号|整号)?皮(?:肤|(?=数))"
         related = _exact_count_terms(words, stem + _COUNT_NAME, "[件款个套]", count, number)
+        if not category:
+            related.extend(w for w in words if re.fullmatch(
+                rf"(?:必须:)?(?:{_EXACT_COUNT})?(?:{count}|{number})[件款个套]?皮肤?", w))
         # 原话中这个品质只出现一次且紧跟精确数量。不能再叠加模型补出的同品质全皮要求。
         if category:
             related.extend(w for w in words if re.fullmatch(
@@ -669,7 +693,13 @@ def _named_skin_pair(names: set[str], text: str, entries: list[dict], words: lis
     first_end = text.index(left) + len(left)
     second = text.index(right)
     between = text[first_end:second]
-    if not re.search(r"和|跟|与|及|加|配|搭|另|还有|也[得要]|[+＋、，,]", between):
+    prefix, suffix = text[:text.index(left)], text[second + len(right):]
+    # 已经核实两款各出现一次，描述整对的短语可以在列举之前或之后。
+    paired = len(words) == 2 and not re.search(r"不同号|不一起|不在一起|不买|不收|分开收", text) and (
+        re.search(r"(?:一起收|一次拿到这两[个件款]|(?:这俩|两[套款件])[^，,。]{0,4}皮肤?一块的)[^，,。0-9]{0,9}[，,]?$", prefix)
+        or re.match(r"(?:也要)?[，,]?(?:两[款件套项])?(?:同号|有一起的|都买了|一起收|(?:得|要)?能?轮换)", suffix)
+        or (not between and re.match(r"[，,][^，,。]{1,12}一人一件", suffix)))
+    if not paired and not re.search(r"和|跟|与|及|加|配|搭|另|还有|[还又也]带|也[得要]|[+＋、，,]", between):
         return words
     owners = {}
     for form, name in forms.items():
@@ -678,16 +708,15 @@ def _named_skin_pair(names: set[str], text: str, entries: list[dict], words: lis
         if len(candidates) == 1:
             owners[form] = next(iter(candidates))
     # “甲要有A，乙要有B”里的甲、乙仅是归属。独立出现或明确必须有的英雄仍保留。
-    parallel = len(owners) == 2 and re.search(r"[要得][有带]", text) and all(
-        re.search(re.escape(hero) + r"[要得]?[有带]" + re.escape(form), text)
-        for form, hero in owners.items())
+    requested = {form for form, hero in owners.items()
+                 if re.search(re.escape(hero) + r"(?:[要得]?[有带]|要)" + re.escape(form), text)}
+    parallel = len(requested) == 2 and re.search(r"[要得]", text)
     if not parallel:
-        prefix, suffix = text[:text.index(left)], text[second + len(right):]
-        link = re.fullmatch(r"[，,]?(?:外加|再加|加上?|[+＋]|再?配|搭上?|还有|另(?:外)?要|"
+        link = re.fullmatch(r"[，,]?(?:外加|再加|加上?|[+＋]|再?配|搭上?|还有|[还又也]带着?|另(?:外)?要|"
                             r"也[得要]能?[拿收买]得?到)(.*?)的?", between)
         joined = link and (not link[1] or heroes.get(link[1], link[1]) == owners.get(right))
         together = re.match(r"[，,]?这?两[款套件](?:联名|联动|限定|皮肤?)*(?:都想(?:入手|收|拿|买)|凑(?:在|到)?一(?:起|块))", suffix)
-        if not (joined or together or re.search(r"双皮|两[套件款]轮着玩|(?:收齐|凑齐)[^，。；,;]{0,8}$", prefix)
+        if not (paired or joined or together or re.search(r"双皮|两[套件款]轮着玩|(?:收齐|凑齐)[^，。；,;]{0,8}$", prefix)
                 or re.match(r"[，,]?(?:凑齐|收齐|都解锁|一起筛|在一块儿?|都齐|齐的|(?:必须)?同时带|"
                             r"(?:在)?同(?:一个)?号|两[个位](?:角色|英雄)分别(?:得|要)有|都是星元[，,]?凑一个号|"
                             r"俩[^，。；]{0,10}一起收)"
@@ -702,8 +731,8 @@ def _named_skin_pair(names: set[str], text: str, entries: list[dict], words: lis
     # 模型也可能为归属英雄加上“必须”。原话另外要求英雄可玩时才保留独立条件。
     if not re.search(r"解锁|能玩|能用|开通|本体|英雄(?:也|都|和|跟|必须|要)|英雄[，,]", text):
         owners_only = {owner for form, owner in owners.items()
-                       if text.count(owner) == 1 and (form.startswith(owner) or re.search(
-                           re.escape(owner) + r"(?:的|[要得]?[有带])?" + re.escape(form), text))}
+                       if text.count(owner) == 1 and (form in requested or form.startswith(owner) or re.search(
+                           re.escape(owner) + r"的?" + re.escape(form), text))}
         words = [w for w in words if w.removeprefix("必须:") not in owners_only]
     if text.count("星传说") == 1 and re.search(r"(?:^|[，,。]|要)双星传说[，,]", text):
         words = [w for w in words if not re.fullmatch(r"(?:必须:)?星传说(?:至少2[个套款件]?)?", w)]
@@ -796,14 +825,43 @@ def _hero_pair(words: list[str], heroes: dict[str, str], text: str) -> list[str]
     if len(set(owners)) != 2 or not all(h in heroes for h in owners):
         return words
     forms = ["(?:" + "|".join(re.escape(a) for a, h in heroes.items() if h == heroes[o]) + ")" for o in owners]
+    if (owners == terms and re.search(r"一起解锁|两[个人]都选上", text)
+            and not re.search(r"不一起|未解锁|没解锁|皮肤", text) and all(re.search(form, text) for form in forms)):
+        return ["必须:" + w for w in terms]
     for left, right in (forms, reversed(forms)):
         pair = left + r"[+＋、和跟与]" + right
         if "皮" not in text and re.search("英雄" + pair + "全开", text):
             return ["必须:" + h for h in owners]
         if ((owners == terms and re.search(left + "带" + right, text))
-                or (all(w.endswith("全皮") for w in terms) and re.search("双(?:满皮|全皮)" + pair, text))):
+                or (all(w.endswith("全皮") for w in terms)
+                    and (re.search("双(?:满皮|全皮)" + pair, text)
+                         or re.search(pair + r"两(?:个人|位英雄)的?(?:全部|所有)皮肤(?:一次|一起)?收全", text)))):
             return ["必须:" + w for w in terms]
     return words
+
+
+def _rank_forms(rank: str) -> set[str]:
+    """资料库的至尊星耀和原站星耀同档，保留已有的标准词显示。"""
+    if rank in ("星耀", "至尊星耀"):
+        return {"星耀", "至尊星耀"}
+    return {rank} | {full for full, short in _RANK_SHORT.items() if short == rank}
+
+
+def _current_season_rank(name: str, text: str) -> str:
+    season = r"(?:当前|本|这(?:个)?|现)赛季"
+    match = re.fullmatch(season + r"的?(?:段位|排位)?(.+?)(?:段位?|排位)?", name)
+    if not match:
+        return name
+    text = re.sub(r"(?:预算|价格|价位|区服|平台)(?:不限|无所谓)", "", text)
+    if (not re.search(season, text) or _OPTIONAL_PAIR.search(text)
+            or re.search(r"历史|最高(?:段位|排位|打到|达到)|(?:赛季|排位|段位)最高|曾经|"
+                         r"(?:[上下]|(?<!当)前)个?赛季|以上|以下|起步|左右|不限", text)):
+        return name
+    rank = _RANK_SHORT.get(match[1], match[1])
+    if rank in _KING_RANKS and any(re.search(re.escape(alias) + r"(?!皮|币|宝箱|抽|到|至|起)", text)
+                                    for alias in _rank_forms(rank)):
+        return rank
+    return name
 
 
 def _catalog_conditions(words: list[str], entries: list[dict], requirement: str) -> list[str]:
@@ -831,7 +889,7 @@ def _catalog_conditions(words: list[str], entries: list[dict], requirement: str)
                 and re.search(r"(?<!最高)(?<!历史)段位(?:刚好|正好|恰好)?(?:是|为|要)?王者(?!荣耀|以上|以下|起)", requirement)
                 and not re.search(r"不要|不限|或者|无所谓|最好|历史最高", requirement)):
             word = name = "段位王者"
-        rank = name.removeprefix("段位").removesuffix("段位")
+        rank = _current_season_rank(name, compact).removeprefix("段位").removesuffix("段位")
         if rank in ranks or rank in _RANK_SHORT:
             name = _RANK_SHORT.get(rank, rank)
         if name in heroes or name in skins or name in terms or name in ranks:
@@ -959,10 +1017,16 @@ def _joint_badge_pair(words: list[str], text: str) -> bool:
         if (re.search(r"(?:双|两个)" + first[1] + r"|各有一个|各一个", text)
                 and all(b[2] in text for b in badges)):
             return True
-    for badge in badges:
+    for index, badge in enumerate(badges):
         if badge:
-            text = text.replace(badge[2] + "的" + badge[1], badge[1] + badge[2])
-            text = text.replace(badge[2] + badge[1], badge[1] + badge[2])
+            text = re.sub(re.escape(badge[2]) + r"[的有带]?" + badge[1], lambda _: badge[0], text)
+            # 同一英雄的国标和同名皮肤可共用一次英雄名，其他英雄的款式不能借用归属。
+            other = terms[1 - index]
+            if other.startswith(badge[2]) and other != badge[2]:
+                style = re.escape(other[len(badge[2]):])
+                if re.search(re.escape(badge[0]) + r"(?:的号?)?[，,]?(?:再|接着|然后)(?:选|筛|挑|找)出?(?:带有?|有)"
+                             r"(?:[他她]的|" + re.escape(badge[2]) + r"的?)?" + style + r"(?=的|皮肤|[，,。？！]|$)", text):
+                    return True
     a, b = (re.escape(re.sub(r"[\s·•-]", "", w)) for w in terms)
     for left, right in ((a, b), (b, a)):
         # 对第一批结果继续筛选，限于点名英雄，不能把“有某英雄的皮肤”误作英雄已解锁。
@@ -996,11 +1060,13 @@ def joint_requirements(filters: FinderFilters, text: str) -> bool:
         return True
     if len(filters.keywords) == 2:
         terms = {w.removeprefix("必须:") for w in filters.keywords}
+        if re.search(r"(?:满足|符合)(?:这|以上)?两[条点]", text):
+            return not (_OPTIONAL_PAIR.search(text) or re.search(r"之一|其中|中的一|随便一|一条就", text))
         if "人脸包赔" in terms and (ranks := terms & _KING_RANKS):
             if _OPTIONAL_PAIR.search(text) or re.search(r"历史|曾经|最高段位|以上|以下", text):
                 return False
-            names = ranks | {full for full, short in _RANK_SHORT.items() if short in ranks}
-            if "人脸包赔" in text and re.search(r"(?:段位|排位)(?:目前|现在|当前)?[又也还]?[在是为]?"
+            names = _rank_forms(next(iter(ranks)))
+            if "人脸包赔" in text and re.search(r"(?:段位|排位)(?:目前|现在|当前)?[又也还]?(?:[在是为]|[就只]?选)?"
                                              r"(?:" + "|".join(names) + ")", text):
                 return True
     if len(filters.keywords) == 2 and not re.search(r"排除|不要|不需要|无需|可有可无|不要求", text):

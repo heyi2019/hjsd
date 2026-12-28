@@ -624,6 +624,42 @@ def test_semantic_review_repairs_only_recoverable_contract_errors_in_one_new_bat
         assert ("数量不足" if len(first["reviews"]) < 3 else "引文") in notice
 
 
+def test_semantic_review_requotes_only_identical_game_ranges_in_one_fresh_batch():
+    """口语场次被标准化后只允许重新引用，首轮的冲突结论不能沿用。"""
+    query = "收王者 只看打过6200到6900把的 安卓微信"
+    corrected = _review_reply(("fit", ""), ("fit", ""), ("check", "6200到6900把"))
+    for cue in ("总场次6200到6900", "6200-6900场", "6200至6900"):
+        first = _review_reply(("conflict", cue), ("fit", ""), ("fit", ""))
+        items, notice, calls, events = _run_review_transport(query, [first, corrected])
+        assert events == ["start", "response", "start", "response"]
+        assert [timeout for _, timeout in calls] == [8, 6]
+        one, two = (body["messages"] for body, _ in calls)
+        assert one[1] == two[1] and one[0] != two[0] and cue not in two[0]["content"]
+        data = json.loads(one[1]["content"])
+        assert data["range_quotes"] == ["6200到6900把"]
+        assert "重试成功" in notice and "引文" in notice
+        assert [(i.id, i.match_score) for i in items] == [(1, 100), (2, 100), (3, None)]
+
+
+def test_semantic_review_rejects_changed_range_and_untrusted_batch_without_reuse():
+    """错上下限、错字段、伪造文本和越权内容不触发纠正，重试仍改写也不采信。"""
+    query = "收王者打过6200到6900把的 安卓微信"
+    rewrite = _review_reply(("conflict", "总场次6200-6900"), ("fit", ""), ("fit", ""))
+    for original, bad in (
+        (query, _review_reply(("check", "6200-6901场"), ("fit", ""), ("fit", ""))),
+        (query, _review_reply(("check", "6200至6900元"), ("fit", ""), ("fit", ""))),
+        (query, _review_reply(("check", "私聊6200到6900场"), ("fit", ""), ("fit", ""))),
+        ("王者预算6200到6900元", rewrite),
+        (query, _review_reply(("check", "总场次6200-6900"), ("check", "另加条件"), ("fit", ""))),
+    ):
+        items, notice, calls, _ = _run_review_transport(original, [bad])
+        assert len(calls) == 1 and "未完成" in notice and "引文" in notice
+        assert [i.match_score for i in items] == [100] * 3
+    items, notice, calls, _ = _run_review_transport(query, [rewrite, rewrite])
+    assert len(calls) == 2 and "重试后" in notice and "未完成" in notice
+    assert [i.match_score for i in items] == [100] * 3
+
+
 def test_semantic_review_shares_one_retry_and_never_replays_protected_route():
     """超时与纠正共用一次重试，禁止重发的模型路线及剩余时间不足均直接退回规则。"""
     from types import SimpleNamespace

@@ -26,12 +26,17 @@ fit 表示沿用规则（包括已有待核实、同等合适、没有额外证�
 prefer 只用于候选间有明确差异且更符合买家口语偏好的账号，例如买家爱皮多且该号皮肤更多。
 conflict 只用于属性或已核验事实与原话中的必要条件直接矛盾。check 只用于原话有明确漏掉的必要要求但证据不足。
 后三种 cue 必须连续逐字摘取 query 中的对应短语（2至40字），不能改写数字、拼接原话或引用资料库标准词。
+涉及对局区间时可直接复制 range_quotes 中对应的原文，保留“把、局、场”和连接词。已有待核实的场次无需重复标记。
 不改价、不改分、不补充候选。逐项独立判断，最后核对每个 slot 恰好出现一次，fit 的 cue 必须为 ""。
 以下仅为本批次的返回格式示例，请按实际证据填写每项 decision 和 cue："""
 _FALLBACK = "AI 语义复核未完成（{}），保留原筛选结果"
 _MISSING = "复核结论数量不足"
 _FIT_CUE = "沿用结论的引文应为空串"
 _NO_CUE = "复核结论缺少引文"
+_RANGE_CUE = "复核引文改写了场次区间"
+_BOUNDS = r"(?<![0-9.])([0-9]{1,8})\s*(?:到|至|[-~～—])\s*([0-9]{1,8})(?![0-9.])"
+_GAME_RANGE = re.compile(_BOUNDS + r"\s*[把场局]")
+_RANGE_REWRITE = re.compile(r"(?:总场次|总场数|场次|对局数)?\s*" + _BOUNDS + r"\s*[把场局]?")
 # 上限覆盖整批三个候选的生成消耗。触顶时不采信残缺结论，也不重复计费。
 _REVIEW_MAX_TOKENS = 2048
 _NUMBERS = {"皮肤数", "英雄数", "传说皮肤数", "典藏皮肤数", "无双皮肤数", "珍品传说皮肤数", "总场次", "农场等级"}
@@ -98,7 +103,11 @@ def _decisions(raw: dict | None, query: str, count: int) -> dict[int, str] | str
         elif not isinstance(cue, str):
             return "复核引文类型错误"
         elif cue and (not 2 <= len(cue.strip()) <= 40 or cue not in query or "…" in cue):
-            return "复核引文与原话不符"
+            # 只允许相同场次上下界触发整批重审，不替模型修引文或采信本次结论。
+            span = _RANGE_REWRITE.fullmatch(cue) if len(cue) <= 40 else None
+            if not span or span.groups() not in _GAME_RANGE.findall(query):
+                return "复核引文与原话不符"
+            issue = _RANGE_CUE
         elif decision == "fit":
             if cue:
                 issue = _FIT_CUE
@@ -113,12 +122,15 @@ def _decisions(raw: dict | None, query: str, count: int) -> dict[int, str] | str
 
 def review(db: Session, requirement: str, items: list[FinderItem], details: dict[int, Inspection],
            catalog: list[dict], *, started: float) -> tuple[list[FinderItem], str]:
-    """同批候选最多补试一次，仅用于超时或可纠正的结构错误。"""
+    """同批候选最多补试一次，用于超时、可纠正的结构错误或等值场次引文改写。"""
     batch = items[:len(details)]
     query = model_client.mask_personal(requirement)
     candidates = [_candidate(i, item, details[item.id]) for i, item in enumerate(batch, 1)]
-    payload = json.dumps(dict(query=query, catalog=catalog, candidates=candidates),
-                         ensure_ascii=False, separators=(",", ":"))
+    data = dict(query=query, catalog=catalog, candidates=candidates)
+    quotes = [m[0] for m in _GAME_RANGE.finditer(query) if len(m[0]) <= 40]
+    if quotes:
+        data["range_quotes"] = quotes
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     # 搜索端总超时 60 秒，给后续响应留出余量。超时、非结构化或不完整的回复整批弃用。
     now = time.monotonic()
     deadline = min(started + 53, now + 14)
@@ -134,13 +146,15 @@ def review(db: Session, requirement: str, items: list[FinderItem], details: dict
     def review_retry(reply: dict | None) -> tuple[float, str] | None:
         nonlocal retry_reason
         reason = "模型请求超时" if reply is None else _decisions(reply, query, len(batch))
-        if reply is not None and reason not in (_MISSING, _NO_CUE, _FIT_CUE):
+        if reply is not None and reason not in (_MISSING, _NO_CUE, _FIT_CUE, _RANGE_CUE):
             return None
         available = deadline - time.monotonic()
         if available < 2:
             raise model_client.ModelReplyError(f"{reason}，剩余时间不足未重试")
         retry_reason = "超时" if reply is None else f"校验失败（{reason}）"
         correction = "" if reply is None else f"\n上次{reason}。请重新核对全部候选并严格按示例结构返回。"
+        if reason == _RANGE_CUE:
+            correction += "引用场次时从 range_quotes 逐字复制原文。沿用已有待核实结论时用 fit 和空引文。"
         return min(6, available), prompt + correction
 
     try:

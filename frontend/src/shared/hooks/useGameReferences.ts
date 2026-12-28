@@ -17,8 +17,8 @@ const indexedReferences = new WeakMap<
 >();
 
 /** 游戏和渠道编码用于存储；业务页面通过此处统一显示名称。 */
-export function useGameReferences() {
-  const { items: data, loading, error: cause, reload: reloadList } = useReferenceList("gameTypes", loadGameTypes);
+export function useGameReferences(autoLoad = true) {
+  const { items: data, loading, error: cause, reload: reloadList } = useReferenceList("gameTypes", loadGameTypes, autoLoad);
   const error = useMemo(() => cause ? normalizeError(cause) : null, [cause]);
   // 调用方通过 error 显示错误，保留原有手动刷新接口。
   const reload = useCallback(async () => {

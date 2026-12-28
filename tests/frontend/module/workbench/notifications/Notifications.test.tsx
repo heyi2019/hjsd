@@ -60,6 +60,7 @@ describe("工作台消息", () => {
     const view = renderLight(<Notifications />, { user: "admin" });
     expect(await screen.findByText("暂无待办")).toBeVisible();
     expect(screen.getByText("待办消息")).toBeVisible();
+    expect(gameTypesApi.list).not.toHaveBeenCalled();
     view.unmount();
     clearOptionSetsCache();
   });

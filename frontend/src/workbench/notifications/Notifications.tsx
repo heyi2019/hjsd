@@ -27,17 +27,24 @@ const reminderIcons = new Map([
 ]);
 const historicalReminder = (kind?: string | null) => reminderIcons.has(kind ?? "");
 
+const stockGamePattern = /^(订单 .+? · )([^·]+)( · 成本 )/;
+function needsGameName(item: { notification_type?: string | null; message: string }) {
+  return item.notification_type === "INVENTORY_AGING" && stockGamePattern.test(item.message);
+}
+
 export function Notifications(props: Parameters<typeof useNotifications>[0] & { mobile?: boolean; onPartyNavigate?: (path: string) => void }) {
   const display = new Map((useOptionSet("BUSINESS_OVERVIEW_REMINDERS") ?? []).map(({ value, label }) => [value, label]));
   const inboxTitle = display.get("inbox_title") || "我的消息";
   const [h5Open, setH5Open] = useState(false);
-  const { gameLabel } = useGameReferences();
-  const displayMessage = (item: { notification_type?: string | null; message: string }) =>
-    item.notification_type === "INVENTORY_AGING"
-      ? item.message.replace(/^(订单 .+? · )([^·]+)( · 成本 )/, (_match, prefix: string, game: string, suffix: string) => `${prefix}${gameLabel(game)}${suffix}`)
-      : item.message;
   const expanded = !props.mobile || h5Open;
   const { ownerIsCurrent, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, preview: !expanded });
+  const { gameLabel } = useGameReferences(
+    (selected && needsGameName(selected)) || ordered.some(needsGameName),
+  );
+  const displayMessage = (item: { notification_type?: string | null; message: string }) =>
+    item.notification_type === "INVENTORY_AGING"
+      ? item.message.replace(stockGamePattern, (_match, prefix: string, game: string, suffix: string) => `${prefix}${gameLabel(game)}${suffix}`)
+      : item.message;
   const { can } = useSession();
   const stockNotice = !props.mobile && selected?.notification_type === "INVENTORY_AGING";
   const messageText = selected ? displayMessage(selected) : "";

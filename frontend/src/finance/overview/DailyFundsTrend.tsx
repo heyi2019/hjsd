@@ -1,13 +1,16 @@
 import { ReconciliationOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Segmented } from "antd";
-import { AvailableBalanceTrend } from "./AvailableBalanceTrend";
-import { useState } from "react";
+import { lazyPage } from "@/shared/reload/moduleRecovery";
+import { Suspense, useState } from "react";
 import type { FinanceOverview } from "@/shared/api/types/finance";
 import { compareMoney } from "@/shared/lib/money";
 import { money } from "@/shared/lib/format";
 import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import "./DailyFundsTrend.css";
+
+const AvailableBalanceTrend = lazyPage(() => import("./AvailableBalanceTrend")
+  .then(({ AvailableBalanceTrend }) => ({ default: AvailableBalanceTrend })));
 
 export function DailyFundsTrend({ overview, onOpen, onAccount }: {
   overview: FinanceOverview; onAccount?: (pool: number, day: string) => void; onOpen?: (day: string, direction: "inflow" | "outflow") => void;
@@ -25,7 +28,11 @@ export function DailyFundsTrend({ overview, onOpen, onAccount }: {
     <div className="daily-funds-trend">
       <Segmented aria-label="资金趋势指标" value={mode} onChange={setMode}
         options={[{ label: "每日收支", value: "flows" }, { label: "可用余额", value: "balance" }]} />
-      {mode === "balance" ? <AvailableBalanceTrend overview={overview} onAccount={onAccount} /> : <>
+      {mode === "balance" ? (
+        <Suspense fallback={<div role="status" className="daily-funds-empty">正在加载余额走势…</div>}>
+          <AvailableBalanceTrend overview={overview} onAccount={onAccount} />
+        </Suspense>
+      ) : <>
       <span className="muted">{period.start} 至 {period.as_of} · 上方流入，下方流出（元）</span>
       {noActivity || !selected ? <span className="muted daily-funds-empty">
         {mobile && <ReconciliationOutlined aria-hidden />}

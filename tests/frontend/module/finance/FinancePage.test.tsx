@@ -104,6 +104,19 @@ describe("FinancePage：资金总览", () => {
     await waitFor(() => expect(poolsApi.overview).toHaveBeenCalledTimes(2));
   });
 
+  it.each(["PC", "H5"])("%s 总览只在选择可用余额时加载余额走势", async platform => {
+    if (platform === "H5") mobileOverview();
+    vi.mocked(poolsApi.balanceTrend).mockResolvedValueOnce({ days: [] });
+    renderLight(<FinancePage />, { user: "admin" });
+    const switcher = await screen.findByRole("radiogroup", { name: "资金趋势指标" }, { timeout: 10_000 });
+    expect(poolsApi.balanceTrend).not.toHaveBeenCalled();
+    await ui.click(within(switcher).getByText("可用余额"));
+    expect(await screen.findByText("当前业务期间暂无余额数据", {}, { timeout: 10_000 })).toBeVisible();
+    await ui.click(within(switcher).getByText("每日收支"));
+    expect(screen.queryByText("当前业务期间暂无余额数据")).not.toBeInTheDocument();
+    expect(poolsApi.balanceTrend).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["PC", "H5"])("%s 可从资金构成打开可用余额明细", async platform => {
     if (platform === "H5") mobileOverview();
     renderLight(<FinancePage />, { user: "admin" });

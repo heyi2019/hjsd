@@ -392,3 +392,8 @@
   }
   & > .h5-record__controls .ant-space { row-gap: var(--space-1) !important; }
 }
+
+/* 编辑记录的操作区独占一行，保存、取消并排。 */
+:root[data-h5-period] .h5-detail-records--edit .h5-record__actions dd .ant-space {
+  flex-flow: row wrap;
+}

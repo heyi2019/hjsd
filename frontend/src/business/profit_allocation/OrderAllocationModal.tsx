@@ -181,7 +181,7 @@ function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationP
     : needsAdjustment ? "待调整：订单利润变化，原人员份额超出可分配范围，请重新配置分润。"
     : readOnly ? "当前账号只能查看分润。"
     : companyMissing ? "公司比例未配置，请填写；未分配的份额自动分给最后配置的人员。" : null);
-  const detailButton = <Button htmlType="button" disabled={false} onClick={() => actionOrder && openOrderDetail(actionOrder.id, setDetailRead, mobile)}>查看订单详情</Button>;
+  const detailButton = <Button type={mobile ? "link" : "default"} htmlType="button" onClick={() => actionOrder && openOrderDetail(actionOrder.id, setDetailRead, mobile)}>查看订单详情</Button>;
   const mobileSummary = mobile && (
     <Alert
       className="ui-form-spaced"

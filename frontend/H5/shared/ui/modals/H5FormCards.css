@@ -21,7 +21,7 @@
 /* 表单外的摘要与历史明细保持独立，避免多套表单嵌套。 */
 :root[data-h5-period] .ant-modal-wrap.h5-form-cards.h5-action-card.h5-create-form {
   & .ant-modal-body {
-    padding-block: var(--space-2-half) var(--space-2);
+    padding-block: var(--space-2-half) 0;
     background: var(--h5-form-canvas);
   }
   & .business-action-modal__content {
@@ -49,6 +49,7 @@
     background: var(--color-antd-bg-container);
     box-shadow: var(--h5-form-shadow);
     @container (max-width: 260px) { padding-inline: var(--space-1); }
+    &:has(> .h5-form-submit, > .compact-form-actions) { padding-bottom: var(--space-2); }
     &:is(.custom-field-section) { padding-top: var(--space-2); }
     &[data-collapsed] {
       padding-bottom: 0;

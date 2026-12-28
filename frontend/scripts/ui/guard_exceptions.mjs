@@ -46,10 +46,10 @@ export const READ_ONLY_BUTTONS = new Map([
   ]],
   ["src/workbench/notifications/ProfitNotificationModal.tsx", [
     '<Button type="link" onClick={() => setAttempt((n) => n + 1)}>重试</Button>',
-    '<Button type="primary" onClick={() => openOrderDetail(detail.order_id, setDetailRead, mobile)}>查看订单详情</Button>',
+    '<Button type={mobile ? "link" : "primary"} onClick={() => openOrderDetail(detail.order_id, setDetailRead, mobile)}>查看订单详情</Button>',
   ]],
   ["src/business/profit_allocation/OrderAllocationModal.tsx", [
-    '<Button htmlType="button" disabled={false} onClick={() => actionOrder && openOrderDetail(actionOrder.id, setDetailRead, mobile)}>查看订单详情</Button>',
+    '<Button type={mobile ? "link" : "default"} htmlType="button" onClick={() => actionOrder && openOrderDetail(actionOrder.id, setDetailRead, mobile)}>查看订单详情</Button>',
     '<Button disabled={write.pending} onClick={cancelEditing}>取消</Button>',
   ]],
   ["src/business/shared/operations/profile-modal.tsx", [

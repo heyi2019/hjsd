@@ -46,7 +46,7 @@ export function ProfitNotificationModal({ mobile, selected, summary, onClose, on
             </Descriptions>
             <Typography.Title level={5}>分润明细</Typography.Title>
             <CommissionDetailsTable row={{ ...detail, orders: detail.orders.filter((item) => item.user_id != null) }} />
-            <div className="notifications-detail__actions"><Button type="primary" onClick={() => openOrderDetail(detail.order_id, setDetailRead, mobile)}>查看订单详情</Button></div>
+            <div className="notifications-detail__actions"><Button type={mobile ? "link" : "primary"} onClick={() => openOrderDetail(detail.order_id, setDetailRead, mobile)}>查看订单详情</Button></div>
           </section>
         )}
       </FeatureModal>

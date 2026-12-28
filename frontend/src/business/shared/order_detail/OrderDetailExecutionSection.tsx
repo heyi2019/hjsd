@@ -184,7 +184,7 @@ function ExecutionTable({
     },
   ], [expanded, defaultOperatorIds, editing, eventDrafts, employeeOptions, onEventEdit, onOrderEdit, onOrderExtraChange, order, orderDrafts, platformLabels]);
 
-  return <H5DetailTable records={!editing} compact ariaLabel="操作明细" className="inventory-execution-table" columns={columns} rows={rows} rowKey="key" />;
+  return <H5DetailTable records={editing ? "edit" : true} compact ariaLabel="操作明细" className="inventory-execution-table" columns={columns} rows={rows} rowKey="key" />;
 }
 
 function MultipleOperatorSelect({

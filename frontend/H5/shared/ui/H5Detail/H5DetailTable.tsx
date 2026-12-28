@@ -6,7 +6,7 @@ import "./H5DetailTable.css";
 
 type H5DetailTableProps<T> = Pick<Parameters<typeof DataTable<T>>[0],
   "ariaLabel" | "className" | "columns" | "emptyText" | "loadFailed" | "loading" | "rowKey" | "rows" | "scroll"
-> & { compact?: boolean; records?: boolean };
+> & { compact?: boolean; records?: boolean | "edit" };
 
 export function H5DetailTable<T>({ className, compact, records, ...table }: H5DetailTableProps<T>) {
   const mobile = useH5Viewport();
@@ -17,7 +17,7 @@ export function H5DetailTable<T>({ className, compact, records, ...table }: H5De
     const fields = fieldsOf(table.columns);
     const { rowKey = "id" } = table;
     return <div role="list" aria-label={table.ariaLabel} aria-busy={table.loading}
-      className={["h5-detail-records", className].filter(Boolean).join(" ")}>
+      className={["h5-detail-records", records === "edit" && "h5-detail-records--edit", className].filter(Boolean).join(" ")}>
       {table.rows.map((row, index) => {
         const key = typeof rowKey === "function" ? rowKey(row) : row[rowKey as keyof T];
         return <div role="listitem" key={String(key ?? index)}>

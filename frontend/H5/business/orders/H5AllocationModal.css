@@ -14,7 +14,7 @@
     gap: var(--space-1);
   }
   & .allocation-profit-summary .ant-btn {
-    padding-inline: var(--space-2);
+    padding-inline: 0;
     min-height: var(--ui-control-height);
   }
 }

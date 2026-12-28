@@ -363,6 +363,39 @@ describe("FinancePage：资金总览", () => {
     expect(overview.querySelector(".ant-pagination")).toBeNull();
   });
 
+  it("资金直达首帧展示已返回的有效余额，操作等账户就绪且只读取一次", async () => {
+    const { prepareOverviewEntry, peekOverview } = await import("@/finance/overview/overviewEntry");
+    const original = window.location.href;
+    const state = window.history.state;
+    window.history.replaceState(null, "", "#/funds");
+    const data = { items: [], available: "120.00", deposit_held: "0", ...overviewMetrics("0"), total_funds: "120.00" };
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce(data);
+    const clear = prepareOverviewEntry();
+    try {
+      await waitFor(() => expect(peekOverview()).toBe(data));
+      expect(renderHook(() => usePoolResources(true, false)).result.current.refreshingOverview).toBeNull();
+      const { result } = renderHook(() => usePoolResources());
+      expect(result.current.refreshingOverview).toBe(data);
+      expect(result.current.fundsReady).toBe(false);
+      await act(async () => { await result.current.loadPools(); });
+      expect(result.current.overview).toBe(data);
+      expect(result.current.fundsReady).toBe(true);
+      expect(peekOverview()).toBeUndefined();
+      expect(poolsApi.overview).toHaveBeenCalledTimes(1);
+
+      const invalid = { ...data, total_funds: "invalid" };
+      vi.mocked(poolsApi.overview).mockResolvedValueOnce(invalid);
+      prepareOverviewEntry();
+      await waitFor(() => expect(peekOverview()).toBe(invalid));
+      expect(renderHook(() => usePoolResources()).result.current.refreshingOverview).toBeNull();
+      window.history.replaceState({ key: "other" }, "", "#/funds");
+      expect(peekOverview()).toBeUndefined();
+    } finally {
+      clear?.();
+      window.history.replaceState(state, "", original);
+    }
+  });
+
   it("资金总览卸载后旧刷新回调不再发起请求", async () => {
     vi.mocked(poolsApi.overview).mockResolvedValue({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), total_funds: "0" });
     const { result, unmount } = renderHook(() => usePoolResources());

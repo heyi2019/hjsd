@@ -110,6 +110,14 @@
   if (offlineLink) enableRecovery(offlineLink);
   else window.addEventListener("error", onError, true);
 
+  // 令牌只用于选择预生成样式。登录失效或退出时，组件库仍会按当前主题生成样式。
+  const loginStyles = document.getElementById("login-styles");
+  if (loginStyles?.dataset?.src) {
+    let hasToken = false;
+    try { hasToken = Boolean(localStorage.getItem("hj.access-token")); } catch { /* 存储不可用时按登录页处理 */ }
+    if (!hasToken) loginStyles.href = loginStyles.dataset.src;
+  }
+
   // 仅下载代码，不执行模块或发起业务请求。权限校验仍由应用入口负责。
   const funds = document.currentScript?.dataset?.funds;
   if (funds && location.hash === "#/funds" && !navigator.connection?.saveData) {

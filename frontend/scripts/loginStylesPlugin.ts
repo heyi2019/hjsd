@@ -20,21 +20,21 @@ async function loginStyles() {
   return extractStyle(cache, { plain: true });
 }
 
-export function loginStylesPlugin(entry: string): Plugin {
-  const id = "virtual:login-antd.css";
+export function loginStylesPlugin(): Plugin {
+  let asset: string;
   return {
     name: "login-antd-styles",
     apply: "build",
-    enforce: "pre",
-    resolveId(source) {
-      if (source === id) return "\0" + id;
+    async buildStart() {
+      asset = this.emitFile({ type: "asset", name: "login-antd.css", source: await loginStyles() });
     },
-    load(source) {
-      if (source === "\0" + id) return loginStyles();
+    generateBundle() {
+      asset = this.getFileName(asset);
     },
-    // 放在应用样式之前，保持原有覆盖顺序，并复用入口 CSS 请求。
-    transform(code, path) {
-      if (path === entry) return `import "${id}";\n${code}`;
+    // 将占位节点放在应用样式之前。启动脚本只在需要登录时填入 href。
+    transformIndexHtml(html) {
+      if (!html.includes('id="boot-fallback"')) return html;
+      return html.replace("</title>", `</title>\n    <link id="login-styles" rel="stylesheet" data-src="/${asset}">`);
     },
   };
 }

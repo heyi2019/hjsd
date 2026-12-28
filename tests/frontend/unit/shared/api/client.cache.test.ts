@@ -66,7 +66,7 @@ vi.mock("axios", async (importOriginal) => {
 
 import axios from "axios";
 import { loadTeamScope, resetTeamScope } from "@/shared/api/teamSelection";
-import { captureReadScope, capturePrefetch, ACCESS_TOKEN_KEY, checkBackendHealth, clearApiCache, setDevUser } from "@/shared/api/client";
+import { captureReadScope, capturePrefetch, ACCESS_TOKEN_KEY, checkBackendHealth, clearApiCache, currentUser, setDevUser } from "@/shared/api/client";
 import { startPageLoadTiming } from "@/shared/lib/pageLoadTiming";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { reportsApi } from "@/shared/api/reports.api";
@@ -438,6 +438,14 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("首屏身份读取不等 Cookie，连续核验也不复用旧权限", async () => {
+    const first = await currentUser();
+    expect(await currentUser()).not.toBe(first);
+    expect(apiInstance().request).toHaveBeenLastCalledWith(expect.objectContaining({
+      method: "get", url: "/auth/me", bypassCache: true, withXSRFToken: false,
+    }));
   });
 
   it("开发环境首屏超时可恢复，写入、导出、权限错误和取消请求不重试", async () => {

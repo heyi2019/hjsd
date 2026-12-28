@@ -95,7 +95,10 @@ export async function login(username: string, password: string) {
 }
 
 export async function currentUser(): Promise<SessionUser> {
-  return (await api.get<SessionUser>("/auth/me", { bypassCache: true } as CacheAwareRequestConfig)).data;
+  // 只读身份由 Authorization 或开发用户头校验。跳过异步 Cookie 读取，让身份请求先于页面分包发出。
+  return (await api.get<SessionUser>("/auth/me", {
+    bypassCache: true, withXSRFToken: false,
+  } as CacheAwareRequestConfig)).data;
 }
 
 /** 启动/登录前置检查：确认后端和数据库已就绪。 */

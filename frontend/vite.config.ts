@@ -38,7 +38,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
-      mode !== "guest" && loginStylesPlugin(here("./src/main.tsx")),
+      mode !== "guest" && loginStylesPlugin(),
       mode !== "guest" && bootAssetsPlugin(here("./public/boot-recovery.js")),
       mode === "guest" && {
         name: "guest-no-release-history",

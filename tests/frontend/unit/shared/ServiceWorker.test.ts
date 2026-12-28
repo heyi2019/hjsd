@@ -43,6 +43,20 @@ it("首页带查询参数时可回退缓存，冷启动断连只重试一次", a
   expect(fetch).toHaveBeenCalledTimes(5);
 });
 
+it("登录预生成样式仅在无令牌或存储不可用时请求", () => {
+  const source = readFileSync(resolve(process.cwd(), "public/boot-recovery.js"), "utf8");
+  const run = (getItem: (key: string) => string | null) => {
+    const page = new DOMParser().parseFromString(
+      '<link id="login-styles" rel="stylesheet" data-src="/assets/login.css">', "text/html",
+    );
+    runInNewContext(source, { window: new EventTarget(), document: page, localStorage: { getItem } });
+    return page.getElementById("login-styles")?.getAttribute("href");
+  };
+  expect(run(key => key === "hj.access-token" ? "present" : null)).toBeNull();
+  expect(run(() => null)).toBe("/assets/login.css");
+  expect(run(() => { throw new Error("storage disabled"); })).toBe("/assets/login.css");
+});
+
 it("未接管的页面在入口脚本恢复后才自动重载", async () => {
   const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
   const page = new DOMParser().parseFromString(html, "text/html");

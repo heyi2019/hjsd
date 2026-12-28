@@ -26,6 +26,8 @@ export function prepareOverviewEntry(press?: ReturnType<typeof beginOverviewPres
   return entry.clear;
 }
 
+export const peekOverview = entry.peek;
+
 export function readOverview() {
   return entry.read(() => poolsApi.overview());
 }

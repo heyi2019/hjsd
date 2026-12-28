@@ -91,7 +91,8 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
   const overview = fundsReady ? ctrl.overview : ctrl.refreshingOverview;
   const ready = !fundsError && overview;
   // 只延后首次绘制下方图表和账户表，不保留上一份余额。
-  const showDetails = useDeferredValue(Boolean(ready));
+  const accountsReady = Boolean(ready && (fundsReady || pools.length));
+  const showDetails = useDeferredValue(accountsReady);
   const { rows, canTransferBetweenPools } = useOverviewPools(pools);
   const noticeId = useId();
   const unavailable = fundsError ? "不可用" : null;
@@ -138,7 +139,7 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
     pagination: false as const,
     loadFailed: Boolean(fundsError),
     emptyText: fundsError ? "资金数据不可用，请点击重新加载" : columns.length ? "暂无可见资金账户" : "当前没有可显示的列",
-    loading: !ready && !fundsError,
+    loading: !accountsReady && !fundsError,
   };
   const insufficient = fundsReady && !fundsLoading && !fundsError && !canTransferBetweenPools;
   const transferNotice = insufficient && <PermissionGate permission="finance.transfer">
@@ -158,7 +159,7 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
       {showDetails && <DailyFundsTrend overview={ready} onAccount={onAccount} onOpen={periodActions.onDay} />}
     </> : fundsError ? <H5FundsCapital failed /> : <OverviewSkeleton mobile />}
     <H5FundsAccounts {...table} rows={showDetails ? table.rows : []} loading={table.loading || Boolean(ready && !showDetails)}
-      transferNotice={transferNotice} count={ready ? pools.length : null}
+      transferNotice={transferNotice} count={ready ? ready.items.length : null}
       help={accountHelp} transfer={transfer} />
     {occupation}
   </ListPanelCard>;

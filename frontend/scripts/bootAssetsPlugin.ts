@@ -36,9 +36,9 @@ export function bootAssetsPlugin(recoveryPath: string): Plugin {
           collect(chunk.fileName);
         }
       }
-      // 限制为三轮 HTTP/1.1 连接，避免身份校验排在大批脚本之后。
+      // 覆盖外壳和资金总览共用的小模块，限制数量以免挤占身份请求。
       const funds = [...sizes].filter(([, size]) => size <= 40_000)
-        .sort((a, b) => a[1] - b[1]).slice(0, 18).map(([file]) => "/" + file);
+        .sort((a, b) => a[1] - b[1]).slice(0, 20).map(([file]) => "/" + file);
       const hints = funds.length ? ` data-funds="${funds.join(" ")}"` : "";
       return html.replace(dependencies, "").replace(boot, () => [
         `<link rel="modulepreload" crossorigin href="${entry}" fetchpriority="high">`,

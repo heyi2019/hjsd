@@ -1,6 +1,6 @@
 // 只交接直达页面时外壳的首次服务端读取。面板接手即清空，不缓存页面数据或重试结果。
 export function createEntryRead<T>(path: string) {
-  let pending: { request: Promise<T>; current: () => boolean } | undefined;
+  let pending: { request: Promise<T>; value?: T; current: () => boolean } | undefined;
   function clear() { pending = undefined; }
   function offer(request: Promise<T>, sameSession: () => boolean) {
     clear();
@@ -11,7 +11,15 @@ export function createEntryRead<T>(path: string) {
       request,
       current: () => performance.now() < expires && window.location.href === href && sameSession(),
     };
-    void request.catch(() => { if (pending?.request === request) clear(); });
+    const offered = pending;
+    void request.then(
+      value => { if (pending === offered) offered.value = value; },
+      () => { if (pending === offered) clear(); },
+    );
+  }
+  // 渲染可被打断，首次绘制只查看已完成的结果，正式读取时再交接。
+  function peek() {
+    return pending?.current() ? pending.value : undefined;
   }
   function read(load: () => Promise<T>) {
     const entry = pending;
@@ -20,5 +28,5 @@ export function createEntryRead<T>(path: string) {
     // 外壳在切回前台时可能取消旧请求。面板仍可独立完成初始化。
     return entry.request.catch(() => load());
   }
-  return { offer, read, clear };
+  return { offer, read, peek, clear };
 }

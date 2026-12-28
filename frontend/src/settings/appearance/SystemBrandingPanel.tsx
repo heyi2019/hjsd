@@ -1,3 +1,4 @@
+import { brandingEntry } from "@/shared/state/settingsEntryRead";
 import { PictureOutlined, UploadOutlined } from "@ant-design/icons";
 import { Card, Input } from "antd";
 import { useId, useRef, useState } from "react";
@@ -19,8 +20,10 @@ export function SystemBrandingPanel({ mobile }: { mobile: boolean }) {
   return <BrandingEditor key={dataOwnerKey} mobile={mobile} />;
 }
 
+const readSettings = () => brandingEntry.read(brandingApi.read);
+
 function BrandingEditor({ mobile }: { mobile: boolean }) {
-  const { data, loading, error, reload } = useSettingsResource(brandingApi.read);
+  const { data, loading, error, reload } = useSettingsResource(readSettings);
   const [saved, setSaved] = useState<Branding>();
   const [draftName, setDraftName] = useState<string>();
   // undefined 维持已保存的图片，null 恢复文字标识，data URL 仅供本地预览。

@@ -1,3 +1,4 @@
+import { brandingEntry } from "./settingsEntryRead";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { brandingApi, brandingManifestUrl, DEFAULT_BRANDING, logoUrl, validateBranding, type Branding } from "../api/branding.api";
 import { useLatestRequest } from "../hooks/useLatestRequest";
@@ -53,20 +54,26 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
       setBranding(old => old.name === next.name && old.logo === next.logo ? old : next);
       try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* 存储不可用不影响本页。 */ }
     };
+    let initial = true;
     const refresh = async () => {
+      brandingEntry.clear();
       if (document.hidden) return;
       const { token, signal } = request.startRead();
       // 同一轮聚焦和恢复可见事件合并为一次请求。
       await Promise.resolve();
       if (!request.isCurrent(token)) return;
       try {
-        const next = await brandingApi.read(signal);
+        const response = brandingApi.read(signal);
+        if (initial) brandingEntry.offer(response, () => request.isCurrent(token));
+        initial = false;
+        const next = await response;
         if (request.isCurrent(token)) apply(next);
       } catch {
         // 断网保留最近一次有效结果，首次读取失败也不影响登录。
       }
     };
     const saved = (event: Event) => {
+      brandingEntry.clear();
       request.invalidate();
       apply((event as CustomEvent<Branding>).detail);
     };
@@ -78,6 +85,7 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
     window.addEventListener(connectionRestored, refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
+      brandingEntry.clear();
       window.removeEventListener(changed, saved);
       window.removeEventListener("storage", sync);
       window.removeEventListener("focus", refresh);

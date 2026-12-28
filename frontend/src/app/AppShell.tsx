@@ -1,3 +1,4 @@
+import { brandingEntry, scheduleEntry } from "../shared/state/settingsEntryRead";
 import { BusinessPeriodProvider } from "../shared/state/businessPeriod";
 import { getOptionSetsCache, loadOptionSets } from "../shared/lib/options/optionSetsStore";
 import { prefetchEntry, warmEntryModules } from "./pagePrefetch";
@@ -24,7 +25,12 @@ function initialOptions() {
 
 export function AppShell() {
   const { authenticated, mustChangePassword, dataOwnerKey, permissionsReady, sessionError, can } = useSession();
-  const { pathname, search } = useLocation();
+  const { pathname, search, key } = useLocation();
+  // 离开直达页即丢弃未接手的读取，浏览器后退也不能复用旧的编辑基线。
+  useLayoutEffect(() => () => {
+    brandingEntry.clear();
+    scheduleEntry.clear();
+  }, [key]);
   const mobile = useH5Viewport();
   const signedIn = authenticated && !mustChangePassword && permissionsReady !== false;
   const collector = pathname === "/collector/authorize";

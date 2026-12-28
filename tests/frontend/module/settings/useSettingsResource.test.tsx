@@ -1,5 +1,6 @@
+import { settingsEntryRead } from "@/shared/state/settingsEntryRead";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettingsResource } from "@/shared/state/useSettingsResource";
 
 describe("useSettingsResource", () => {
@@ -113,4 +114,38 @@ describe("useSettingsResource", () => {
     expect(second).toHaveBeenCalledTimes(1);
   });
 
+});
+
+describe("设置页直达请求", () => {
+  beforeEach(() => {
+    const previous = window.location.href;
+    window.history.replaceState(null, "", "#/settings/appearance");
+    return () => window.history.replaceState(null, "", previous);
+  });
+
+  it("首屏复用一次外壳读取，手动重载仍读最新配置", async () => {
+    const entry = settingsEntryRead<string>("/settings/appearance");
+    const load = vi.fn().mockResolvedValue("最新配置");
+    entry.offer(Promise.resolve("直达配置"), () => true);
+    const read = () => entry.read(load);
+    const { result } = renderHook(() => useSettingsResource(read));
+    await waitFor(() => expect(result.current.data).toBe("直达配置"));
+    expect(load).not.toHaveBeenCalled();
+    await act(async () => { await result.current.reload(); });
+    expect(result.current.data).toBe("最新配置");
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("离开设置、切换会话或外壳请求失败后独立读取", async () => {
+    const entry = settingsEntryRead<string>("/settings/appearance");
+    const load = vi.fn().mockResolvedValue("新配置");
+    entry.offer(Promise.resolve("旧配置"), () => true);
+    entry.clear();
+    expect(await entry.read(load)).toBe("新配置");
+    entry.offer(Promise.resolve("旧配置"), () => false);
+    expect(await entry.read(load)).toBe("新配置");
+    entry.offer(Promise.reject(new Error("已取消")), () => true);
+    expect(await entry.read(load)).toBe("新配置");
+    expect(load).toHaveBeenCalledTimes(3);
+  });
 });

@@ -1,3 +1,4 @@
+import { scheduleEntry } from "./settingsEntryRead";
 import { createContext, useEffect, useState } from "react";
 import { workbenchApi } from "../api/workbench.api";
 import { useRequestSession } from "../hooks/useLatestRequest";
@@ -20,14 +21,19 @@ export function useSystemDaySchedule(owner: string | null) {
       setSchedule(defaultDaySchedule);
       return;
     }
+    let initial = true;
     const load = async () => {
+      scheduleEntry.clear();
       if (document.hidden) return;
       const token = session.start();
       // 同步触发的聚焦、恢复可见和重连只读取一次。保存或退出也会使排队的读取失效。
       await Promise.resolve();
       if (!session.isCurrent(token) || document.visibilityState === "hidden") return;
       try {
-        const next = await workbenchApi.daySchedule();
+        const response = workbenchApi.daySchedule();
+        if (initial) scheduleEntry.offer(response, () => session.isCurrent(token));
+        initial = false;
+        const next = await response;
         if (!session.isCurrent(token) || !next || dayScheduleError(next)) return;
         setSchedule(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
       } catch {
@@ -35,6 +41,7 @@ export function useSystemDaySchedule(owner: string | null) {
       }
     };
     const saved = (event: Event) => {
+      scheduleEntry.clear();
       session.invalidate();
       setSchedule((event as CustomEvent<DaySchedule>).detail);
     };
@@ -45,6 +52,7 @@ export function useSystemDaySchedule(owner: string | null) {
     window.addEventListener(connectionRestored, load);
     document.addEventListener("visibilitychange", load);
     return () => {
+      scheduleEntry.clear();
       window.clearInterval(timer);
       window.removeEventListener(changed, saved);
       window.removeEventListener("focus", load);

@@ -1,3 +1,4 @@
+import { scheduleEntry } from "@/shared/state/settingsEntryRead";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { useFileReadSignal } from "@/shared/hooks/useFileReadSignal";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -23,9 +24,11 @@ export function WorkbenchSchedulePanel() {
   return can("schedule.manage") ? <ScheduleSettings key={dataOwnerKey} /> : null;
 }
 
+const readSettings = () => scheduleEntry.read(workbenchApi.daySchedule);
+
 function ScheduleSettings() {
   const { displayName, username } = useSession();
-  const { data, loading, error, reload } = useSettingsResource(workbenchApi.daySchedule);
+  const { data, loading, error, reload } = useSettingsResource(readSettings);
   const [saved, setSaved] = useState<DaySchedule>();
   const [draft, setDraft] = useState<DaySchedule>();
   const [images, setImages] = useState<DayImageChanges>({});

@@ -1,3 +1,4 @@
+import { showOrderPress } from "@h5/business/shared/order_detail/orderPressFeedback";
 import { prepareAllocation } from "../business/profit_allocation/allocationLoad";
 import { canViewOrderAllocation } from "../shared/lib/inventory/inventoryPermissions";
 import { prefetchEntry } from "./pagePrefetch";
@@ -218,6 +219,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
           id="main-content"
           tabIndex={-1}
           className={`page-content${mobile ? "" : " page-content--desktop"}`}
+          onPointerDownCapture={mobile ? showOrderPress : undefined}
           onClickCapture={(event) => startTabTiming(event.target)}
           onKeyDownCapture={(event) => {
             if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) startTabTiming(event.target, true);

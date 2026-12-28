@@ -15,7 +15,7 @@ import { ErrorBanner } from "../../../shared/ui";
 import { useSession } from "../../../shared/state/session";
 import { OrderDetailView } from "./OrderDetailView";
 import type { DesktopOrderDetailSummary } from "./DesktopOrderDetail";
-import { ImageOriginalContext } from "./images/imageOriginalContext";
+import { ImageOriginalContext, type ImageOriginalLoader } from "./images/imageOriginalContext";
 import { ordersApi } from "../../../shared/api/orders-api/orders";
 import {
   type OrderEventDraft,
@@ -208,12 +208,13 @@ export function OrderDetail({
     orderExtras: detailView?.extras ?? [],
   }), [consignment, unlist, description, images, accountSnapshot, detailView, contextOrder, sourceOrderNo, onPartyClick, canReadCustomer, canReadCounterparty, compact]);
 
-  if (loading && !detail) return <Spin size="small" />;
-
   const previewOrderId = selectedOrderId ?? scopedDetail?.orders[0]?.order_id;
+  const loadOriginal = useMemo<ImageOriginalLoader | null>(() => scopedDetail?.image_previews && previewOrderId != null && !editing
+    ? (field, index) => ordersApi.executionImage(previewOrderId, field, index, scopedDetail.image_versions?.[field]?.[index]) : null,
+  [scopedDetail, previewOrderId, editing]);
+  if (loading && !detail) return <Spin size="small" />;
   return (
-    <ImageOriginalContext.Provider value={scopedDetail?.image_previews && previewOrderId != null && !editing
-      ? (field, index) => ordersApi.executionImage(previewOrderId, field, index, scopedDetail.image_versions?.[field]?.[index]) : null}>
+    <ImageOriginalContext.Provider value={loadOriginal}>
     <ErrorBanner error={optionSets.error} onRetry={optionSets.retry} retrying={optionSets.loading} />
     {editing && !mobile && !desktopSummary && <ErrorBanner error={saveError} />}
     <OrderDetailView

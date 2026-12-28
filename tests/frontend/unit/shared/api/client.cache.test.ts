@@ -68,6 +68,7 @@ import axios from "axios";
 import { loadTeamScope, resetTeamScope } from "@/shared/api/teamSelection";
 import { capturePrefetch, ACCESS_TOKEN_KEY, checkBackendHealth, clearApiCache, setDevUser } from "@/shared/api/client";
 import { startPageLoadTiming } from "@/shared/lib/pageLoadTiming";
+import { ordersApi } from "@/shared/api/orders-api/orders";
 import { reportsApi } from "@/shared/api/reports.api";
 import { workbenchApi } from "@/shared/api/workbench.api";
 import { notificationsApi } from "@/shared/api/notifications.api";
@@ -84,6 +85,31 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     clearApiCache();
     localStorage.removeItem("hj.dev-user");
     (axios as any).__resetCalls();
+  });
+
+  it("订单预览只复用本团队有效的编号和游戏，写入或过期后失效", async () => {
+    const seed = () => capturePrefetch()("/orders/42/execution-detail", { image_previews: true }, {
+      account: { cost_amount: "100", game_account: "private" },
+      orders: [{ order_id: 41, order_no: "HS0041" }, { order_id: 42, order_no: "TH0042", game_type_label: "游戏" }],
+    });
+    const read = () => ordersApi.cachedOrderHeading(42);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(10000);
+    try {
+      seed();
+      expect(read()).toEqual({ orderId: 42, number: "TH0042", game: "游戏" });
+      clock.mockReturnValue(13001);
+      expect(read()).toBeNull();
+      clearApiCache();
+      seed();
+      await apiInstance().request({ method: "post", url: "/orders/42/cashflows" });
+      expect(read()).toBeNull();
+      seed();
+      loadTeamScope({ id: 1, team_choices: [{ id: 12, name: "新团队" }] });
+      expect(read()).toBeNull();
+    } finally {
+      clock.mockRestore();
+      resetTeamScope();
+    }
   });
 
   it("批量预取只填空缺，写入和切换团队后旧响应不能回填", async () => {

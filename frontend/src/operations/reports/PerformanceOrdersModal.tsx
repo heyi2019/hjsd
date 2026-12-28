@@ -1,11 +1,11 @@
 import { RightOutlined } from "@ant-design/icons";
 import { H5AnalysisTitle } from "@h5/operations/reports/H5AnalysisDetail";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
+import { OrderDetailLauncher, type OrderDetailHandle } from "@/business/shared/order_detail/OrderDetailLauncher";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useSession } from "@/shared/state/session";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ColumnsType } from "antd/es/table";
 import { reportsApi } from "@/shared/api/reports.api";
 import type { PerformanceOrder, PerformanceOrderView } from "@/shared/api/types/reporting";
@@ -22,7 +22,7 @@ export function PerformanceOrdersModal({ selection, period, teamId, onClose, onC
   const { can } = useSession();
   const mobile = useH5Viewport();
   const [month, setMonth] = useState("");
-  const [order, setOrder] = useState<number | null>(null);
+  const dialog = useRef<OrderDetailHandle>(null);
   const [periodPage, setPeriodPage] = useState(1);
   const [monthPage, setMonthPage] = useState(1);
   const page = month ? monthPage : periodPage;
@@ -38,10 +38,9 @@ export function PerformanceOrdersModal({ selection, period, teamId, onClose, onC
     ...dates, view, user_id, ...(order_type ? { order_type } : {}), team_id: teamId ?? undefined, limit: size, offset: (page - 1) * size,
   }), [dates.from, dates.to, view, user_id, order_type, teamId, size, page]);
   const correcting = usePageCorrection(page, size, data?.total, setPage, { includeMobile: true });
-  const showOrder = order !== null && can("order.read");
   const columns: ColumnsType<PerformanceOrder> = [
     { key: "order_no", title: "订单号", dataIndex: "order_no", render: (number, row) => can("order.read")
-      ? <PermissionButton permission="order.read" type="link" className="report-value-link" onClick={() => setOrder(row.order_id)}>
+      ? <PermissionButton permission="order.read" type="link" className="report-value-link" onClick={() => dialog.current?.open(row.order_id)}>
           {number}{mobile && <RightOutlined aria-hidden />}
         </PermissionButton> : number },
     { key: "day", title: "分润日期", dataIndex: "day" },
@@ -58,7 +57,8 @@ export function PerformanceOrdersModal({ selection, period, teamId, onClose, onC
   } else {
     columns.push({ key: "reason", title: "原因", dataIndex: "reason" });
   }
-  return <><BusinessActionModal open={!showOrder}
+  return <OrderDetailLauncher ref={dialog} enabled={can("order.read")} onChanged={() => { reload(); onChanged(); }}>
+    <BusinessActionModal open
     wrapClassName={mobile ? "h5-analysis-detail h5-performance-detail" : undefined}
     title={mobile
       ? <H5AnalysisTitle kind={personal ? "performance" : view} title={selection.title} period={month || undefined} />
@@ -73,5 +73,6 @@ export function PerformanceOrdersModal({ selection, period, teamId, onClose, onC
       controlledPaging page={page} pageSize={size} total={data?.total ?? 0}
       onPageChange={(next, nextSize) => { setSize(nextSize); setPage(size === nextSize ? next : 1); }}
       emptyText="当前范围内没有对应订单" />
-  </BusinessActionModal>{showOrder && <OrderDetailDialog orderId={order} onClose={() => setOrder(null)} onChanged={() => { reload(); onChanged(); }} />}</>;
+  </BusinessActionModal>
+  </OrderDetailLauncher>;
 }

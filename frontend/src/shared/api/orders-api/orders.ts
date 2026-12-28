@@ -1,4 +1,4 @@
-import { api } from "../client";
+import { api, peekFreshGet } from "../client";
 import { newDraftKey } from "../writeDraft";
 import type { CacheAwareRequestConfig } from "../getCache";
 import { encodeJsonBody, jsonBodyConfig } from "../jsonBody";
@@ -140,6 +140,11 @@ export const ordersApi = {
   addCounterpartyRole: (orderId: number, counterparty_id: number) =>
     api.post<Order>(`/orders/${orderId}/counterparty-roles`, { counterparty_id, role: "PEER" }).then((r) => r.data),
   executionDetail,
+  cachedOrderHeading(orderId: number) {
+    const cached = peekFreshGet(`/orders/${orderId}/execution-detail`, { image_previews: true }) as AccountExecutionDetail | undefined;
+    const order = Array.isArray(cached?.orders) && cached.orders.find(item => item?.order_id === orderId);
+    return order && order.order_no ? { orderId, number: order.order_no, game: order.game_type_label } : null;
+  },
   executionImage: (orderId: number, field: "secondary_images" | "wallet_realname_images" | "account_images", index: number, version?: string) =>
     api.get<{ image: string }>(`/orders/${orderId}/execution-images/${field}/${index}`, { refreshCache: true, params: { version } } as CacheAwareRequestConfig).then((r) => r.data.image),
   updateExecution: async (orderId: number, payload: OrderExecutionEditPayload) => {

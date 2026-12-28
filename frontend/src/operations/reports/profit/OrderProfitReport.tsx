@@ -9,7 +9,7 @@ import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { validOrderProfit } from "../reportValidation";
 import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { TimeOrderControl, TimeOrderIndicator } from "../../../shared/ui/TimeOrderControl";
 /** OrderProfit：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
@@ -24,7 +24,7 @@ import { DataTable, ErrorBanner, MoneyText, StatRow, StatusTag } from "../../../
 import { MonthlyAmountTrend } from "../charts/MonthlyAmountTrend";
 import { reportMonthPeriod, ReportEmpty, type ReportRange, useReport } from "../shared";
 import { ReportExportButton } from "../ReportExportButton";
-import { OrderDetailDialog } from "../../../business/shared/order_detail/OrderDetailDialog";
+import { OrderDetailLauncher, type OrderDetailHandle } from "@/business/shared/order_detail/OrderDetailLauncher";
 
 export function OrderProfit(props: OrderProfitProps) {
   // 主报表换期只重置分页。独立下钻的本地日期和月份选择随来源重新初始化。
@@ -50,7 +50,7 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
   const { sortDesc: defaultSort, pageSize: defaultPageSize } = useListDefaults("RPT_ORDER_PROFIT");
   const [manualSort, setSortDesc] = useState<boolean>();
   const sortDesc = manualSort ?? initialSort ?? defaultSort;
-  const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
+  const dialog = useRef<OrderDetailHandle>(null);
   const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, teamId, orderType, game, channel, keyword, sortDesc]), defaultPageSize);
   const { data, loading, error, reload } = useReport<OrderProfitReport>(
     () => reportsApi.orderProfit({ ...params, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc }),
@@ -62,7 +62,7 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
     next => onPageChange(next, pageSize), { includeMobile: true });
   const { arrange: arrangeOrderProfit } = useListViewColumns("RPT_ORDER_PROFIT");
   const columns: ColumnsType<OrderProfitRow> = [
-    { title: "订单号", dataIndex: "order_no", width: 160, render: (value: string, row) => can("order.read") ? <PermissionButton permission="order.read" type="link" onClick={() => setDetailOrderId(row.order_id)}>{value}</PermissionButton> : value },
+    { title: "订单号", dataIndex: "order_no", width: 160, render: (value: string, row) => can("order.read") ? <PermissionButton permission="order.read" type="link" onClick={() => dialog.current?.open(row.order_id)}>{value}</PermissionButton> : value },
     { title: "业务类型", dataIndex: "order_type", width: 90, render: (v: string) => ORDER_TYPE_LABEL[v] ?? v },
     { title: "核算日期", key: "trade_date", dataIndex: "sale_date", width: 110 },
     { title: "状态", dataIndex: "status", width: 100, render: (v: string) => <StatusTag status={v} /> },
@@ -105,7 +105,7 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
         <MonthlyAmountTrend title="月度订单利润走势" months={data?.months ?? []} inspect={setMonth} />
         </div>
       </ChartRegion>}
-      {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={() => { reload(); onChanged?.(); }} />}
+      <OrderDetailLauncher ref={dialog} onChanged={() => { reload(); onChanged?.(); }} />
       <DataTable<OrderProfitRow> loadFailed={Boolean(error)}
         className="order-profit-records"
         h5Summary={["order_no", "net_profit", "trade_date", "status"]}

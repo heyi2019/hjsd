@@ -24,7 +24,7 @@ import { ReportEmpty, type ReportRange, useReport } from "../shared";
 import { ReportExportButton } from "../ReportExportButton";
 import { CommissionDetailsTable } from "./CommissionDetailsTable";
 import { useSession } from "../../../shared/state/session";
-import { OrderDetailDialog } from "../../../business/shared/order_detail/OrderDetailDialog";
+import { OrderDetailLauncher, type OrderDetailHandle } from "@/business/shared/order_detail/OrderDetailLauncher";
 
 function pendingLabel(row: CommissionOrderGroup) {
   return row.allocation_unconfigured ? "未配置" : row.needs_adjustment ? "待调整" : null;
@@ -38,7 +38,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
   const canViewAll = role === "admin" || ownerScope === "ALL";
   const mine = requestedMine || !canViewAll;
   const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_COMMISSION");
-  const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
+  const dialog = useRef<OrderDetailHandle>(null);
   const [selectedUserId, setSelectedUserId] = useState<number>(0);
   const [summaryOpen, setSummaryOpen] = useState<boolean>();
   const expanded = summaryOpen ?? !mobile;
@@ -82,6 +82,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
   const { arrange: arrangeCommission, isVisible } = useListViewColumns("RPT_COMMISSION");
 
 
+  const setDetailOrderId = (id: number) => dialog.current?.open(id);
   const orderLink = (row: CommissionOrderGroup, text: string, label = text) => (
     <Button type="link" aria-label={label} onClick={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{text}</Button>
   );
@@ -206,7 +207,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
       </section>}
       {!mine && selectedUserId > 0 && <PermissionButton type="link" permission="report.read" onClick={() => { setSelectedUserId(0); if (summaryOrigin != null) setStatus(summaryOrigin); setSummaryOrigin(null); }}>
         {employeeOptions.get(selectedUserId)?.name} · 返回全部人员</PermissionButton>}
-      {detailOrderId != null && <OrderDetailDialog orderId={detailOrderId} onClose={() => setDetailOrderId(null)} onChanged={reload} />}
+      <OrderDetailLauncher ref={dialog} onChanged={reload} />
       {mobile ? <section aria-label="订单分润明细" className="h5-commission-orders">
         <h3>订单分润明细</h3>
         {records}

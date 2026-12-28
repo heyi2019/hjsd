@@ -326,5 +326,11 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
     };
   }
 
-  return { clearApiCache, capturePrefetch };
+  // 仅用于等待强刷时的只读预览。复用同一身份、团队、写入失效和过期边界。
+  function peekFreshGet(url: string, params: Record<string, boolean>): unknown {
+    const entry = responseCache.get(buildCacheKey({ url, params }));
+    return entry && entry.expireAt > Date.now() ? entry.data : undefined;
+  }
+
+  return { clearApiCache, capturePrefetch, peekFreshGet };
 }

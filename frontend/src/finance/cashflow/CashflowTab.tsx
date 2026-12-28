@@ -4,8 +4,9 @@ import { distinguishPools } from "../shared/poolOptions";
 import { CalendarOutlined, CloseOutlined, SwapOutlined } from "@ant-design/icons";
 import { ExpandedDetailSection } from "@/shared/ui/details/ExpandedDetailSection";
 import { useSession } from "../../shared/state/session";
+import { ordersApi } from "@/shared/api/orders-api/orders";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
 import { H5CashflowList, h5CashflowLayout } from "@h5/finance/cashflow/H5Cashflow";
@@ -102,11 +103,36 @@ function CashflowOrderLink({ orderId, orderNo, flowId }: { orderId: number; orde
   parentQuery.set("tab", "cashflows");
   return <Link ref={link} to={`/business/ledger/${orderId}`} state={h5ParentState(location.pathname, `?${parentQuery}`)}
     onClick={(event) => {
-      if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) saveHistoryEntryState({ cashflowOrderTrigger: flowId });
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      saveHistoryEntryState({ cashflowOrderTrigger: flowId });
+      // 与路由加载并行，台账通过相同 GET 键接手请求，仍由详情页校验账号绑定和处理失败。
+      void ordersApi.ledgerRow(orderId).catch(() => undefined);
+      void ordersApi.executionDetail(orderId, { fresh: true, imagePreviews: true }).catch(() => undefined);
     }}>{orderNo}</Link>;
 }
 
-function CashflowOrderDetail({ orderId, onClose, onChanged }: {
+type CashflowOrderHandle = { open: (id: number, trigger: HTMLElement) => void };
+
+const CashflowOrderDetail = forwardRef<CashflowOrderHandle, { onChanged: () => void }>(function CashflowOrderDetail({ onChanged }, ref) {
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const orderTrigger = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (detailId !== null || !orderTrigger.current) return;
+    const target = orderTrigger.current;
+    orderTrigger.current = null;
+    const frame = requestAnimationFrame(() => {
+      if (target.isConnected && document.activeElement === document.body) target.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [detailId]);
+  useImperativeHandle(ref, () => ({ open(id, trigger) {
+    orderTrigger.current = trigger;
+    setDetailId(id);
+  } }), []);
+  return detailId == null ? null : <CashflowOrderDialog orderId={detailId} onClose={() => setDetailId(null)} onChanged={onChanged} />;
+});
+
+function CashflowOrderDialog({ orderId, onClose, onChanged }: {
   orderId: number; onClose: () => void; onChanged: () => void;
 }) {
   const navigate = useNavigate();
@@ -118,8 +144,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
   const mobile = useH5Viewport();
   const { can, role, ownerScope } = useSession();
   const limited = !can("cashflow.read") || !can("cashflow.read.studio") || (role !== "admin" && role !== "custom_super_admin" && ownerScope !== "ALL");
-  const [detailId, setDetailId] = useState<number | null>(null);
-  const orderTrigger = useRef<HTMLElement | null>(null);
+  const orderDialog = useRef<CashflowOrderHandle>(null);
   const canReadOrder = can("order.read");
   const searchableFields = ["订单号", ...(canReadOrder && can("customer.read") ? ["客户"] : []),
     ...(canReadOrder && can("counterparty.read") ? ["合作方"] : []), "备注"];
@@ -132,15 +157,6 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
     fetchCashflows, exportCashflows, cashflowExporting, cashflowTotal, cashflowPage, cashflowPageSize, setCashflowPage, cashflowTotals,
     fundsReady, cashflowsReady, cashflowLoading, cashflowError,
   } = ctrl;
-  useEffect(() => {
-    if (detailId !== null || !orderTrigger.current) return;
-    const target = orderTrigger.current;
-    orderTrigger.current = null;
-    const frame = requestAnimationFrame(() => {
-      if (target.isConnected && document.activeElement === document.body) target.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [detailId]);
   const { poolNames } = usePoolIndex(pools);
   const viewLoading = cashflowLoading || (!cashflowsReady && !cashflowError && !periodState.error);
   const cashflowUnavailable = !cashflowsReady || Boolean(cashflowError);
@@ -205,8 +221,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
       if (mobile) return <CashflowOrderLink orderId={orderId} orderNo={v} flowId={row.id} />;
       return <PermissionButton permission="order.read" type="link" size="small" onClick={(event) => {
         event.stopPropagation();
-        orderTrigger.current = event.currentTarget;
-        setDetailId(orderId);
+        orderDialog.current?.open(orderId, event.currentTarget);
       }}>{v}</PermissionButton>;
     } },
     { title: "流水号", dataIndex: "flow_no",
@@ -344,8 +359,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
         descending={cashflowSortDesc} onChange={setCashflowSortDesc}>
         {table}
       </H5CashflowList> : table}
-      {detailId !== null && canReadOrder && <CashflowOrderDetail orderId={detailId}
-        onClose={() => setDetailId(null)} onChanged={() => void ctrl.load()} />}
+      {!mobile && canReadOrder && <CashflowOrderDetail ref={orderDialog} onChanged={() => void ctrl.load()} />}
     </ListPanelCard>
   );
 }

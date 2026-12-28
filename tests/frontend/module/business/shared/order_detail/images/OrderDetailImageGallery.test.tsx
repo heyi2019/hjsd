@@ -8,6 +8,28 @@ import { renderLight } from "@fixtures/shared/render";
 afterEach(() => vi.restoreAllMocks());
 
 describe("OrderDetailImageGallery", () => {
+  it("屏外缩略图进入可视范围后才挂载，离开订单时停止观察", () => {
+    let notify!: (entries: { isIntersecting: boolean }[]) => void;
+    const disconnect = vi.fn();
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(callback: typeof notify) { notify = callback; }
+      observe() {}
+      disconnect = disconnect;
+    });
+    try {
+      const view = renderLight(<OrderDetailImageGallery images={["thumb"]} altPrefix="图片" />);
+      act(() => notify([{ isIntersecting: false }]));
+      expect(screen.queryByAltText("图片 1")).toBeNull();
+      act(() => notify([{ isIntersecting: true }]));
+      expect(screen.getByAltText("图片 1")).toHaveAttribute("src", "thumb");
+      disconnect.mockClear();
+      view.unmount();
+      expect(disconnect).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("缩略图只在点击预览后请求对应原图", async () => {
     const loadOriginal = vi.fn().mockRejectedValueOnce(new Error("原图读取失败")).mockResolvedValue("data:image/png;base64,original");
     renderLight(<OrderDetailImageGallery images={["data:image/jpeg;base64,thumbnail"]} altPrefix="图片" loadOriginal={loadOriginal} />, { user: "admin" });

@@ -3,7 +3,7 @@ import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { FileTextOutlined } from "@ant-design/icons";
 import { Spin } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { OrderDetail } from "./OrderDetail";
 import { partyDetailPath } from "@/shared/lib/partyNavigation";
 import "./OrderDetailDialog.css";
@@ -21,7 +21,9 @@ import { ErrorBanner } from "../../../shared/ui";
 
 export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged }: { orderId: number; onClose: () => void; onPartyNavigate?: (path: string) => void; onChanged?: () => void }) {
   const mobile = useH5Viewport();
+  const [heading] = useState(() => mobile ? ordersApi.cachedOrderHeading?.(orderId) : null);
   const [detail, setDetail] = useState<AccountExecutionDetail | null>(null);
+  const deferredDetail = useDeferredValue(mobile ? detail : null);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -62,19 +64,28 @@ export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged
     return session.invalidate;
   }, [orderId, attempt, session]);
 
+  const preview = attempt === 0 && heading?.orderId === orderId ? heading : null;
+  const order = detail?.orders.find(item => item.order_id === orderId);
+  const loadingContent = preview ? (
+    <div className="order-detail-design__summary" role="status" aria-busy="true">
+      <div><span>订单编号</span><strong>{preview.number}</strong></div>
+      <div><span>游戏类型</span><strong>{preview.game ?? "—"}</strong></div>
+      <span>正在更新订单详情…</span>
+    </div>
+  ) : <div className="order-detail-dialog__loading"><Spin /></div>;
   return (
     <FeatureModal presentation="detail" open wrapClassName={mobile ? "order-detail-dialog h5-order-detail" : "order-detail-dialog registration-design desktop-form-dialog order-detail-design"} title={<OverlayTitle icon={<FileTextOutlined />}>订单详情</OverlayTitle>} onCancel={onClose} footer={null} width={mobile ? "100%" : 940} destroyOnHidden>
-      {loading || resolvedOrderId !== orderId ? <div className="order-detail-dialog__loading"><Spin /></div> : unbound ? <UnboundOrderDetail orderId={orderId} initialOrder={unbound} /> : error || !detail ? (
+      {loading || resolvedOrderId !== orderId ? loadingContent : unbound ? <UnboundOrderDetail orderId={orderId} initialOrder={unbound} /> : error || !detail ? (
         <ErrorBanner error={{ message: error ?? "订单详情加载失败" }} onRetry={() => setAttempt((n) => n + 1)} />
       ) : <><div className="order-detail-design__summary" aria-label="订单摘要" role="group">
-        <div><span>订单编号</span><strong>{detail.orders.find((order) => order.order_id === orderId)?.order_no ?? detail.account.source_order_no ?? "—"}</strong></div>
-        <div><span>游戏类型</span><strong>{detail.orders.find((order) => order.order_id === orderId)?.game_type_label ?? "—"}</strong></div>
+        <div><span>订单编号</span><strong>{order?.order_no ?? detail.account.source_order_no ?? "—"}</strong></div>
+        <div><span>游戏类型</span><strong>{order?.game_type_label ?? "—"}</strong></div>
         <div><span>游戏账号</span><strong>{detail.account.game_account || "—"}</strong></div>
         <div><span>账号成本</span><strong>{detail.account.cost_amount == null ? "—" : `¥${detail.account.cost_amount}`}</strong></div>
-      </div><OrderDetail tabbed onCashflowChanged={() => {
+      </div>{mobile && deferredDetail !== detail ? <div className="order-detail-dialog__loading"><Spin /></div> : <OrderDetail tabbed onCashflowChanged={() => {
         if (currentView.current.orderId === orderId && currentView.current.detail === detail) setAttempt((n) => n + 1);
         onChanged?.();
-      }} row={detail.account} detail={detail} contextOrderId={orderId} loading={false} employees={employees} onPartyClick={onPartyNavigate ? (party) => onPartyNavigate(partyDetailPath(party.entityType, party.id, false)) : undefined} /></>}
+      }} row={detail.account} detail={detail} contextOrderId={orderId} loading={false} employees={employees} onPartyClick={onPartyNavigate ? (party) => onPartyNavigate(partyDetailPath(party.entityType, party.id, false)) : undefined} />}</>}
     </FeatureModal>
   );
 }

@@ -1,7 +1,7 @@
 import { mapEvidence } from "@/shared/forms/evidence/evidenceBatch";
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined } from "@ant-design/icons";
 import { Image, Space, Typography } from "antd";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useKeyedLatestRequest, useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { useFileReadSignal } from "@/shared/hooks/useFileReadSignal";
 import { readImageDataUrl } from "@/shared/lib/readImageDataUrl";
@@ -183,7 +183,7 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
           <span key={`${altPrefix}-${index}`} className="order-detail__image-card">
             {allowVideo && isEvidenceVideo(src)
               ? <span className="account-evidence-caption">视频 {index + 1}</span>
-              : <Image src={src} alt={`${altPrefix} ${index + 1}`} preview={false} onClick={() => { if (!previewLoading) void openPreview(index); }} />}
+              : <OrderThumbnail src={src} alt={`${altPrefix} ${index + 1}`} onClick={() => { if (!previewLoading) void openPreview(index); }} />}
             <span className="order-detail__image-actions">
               <button
                 type="button"
@@ -234,4 +234,24 @@ export function OrderDetailImageGallery({ images, altPrefix, limit = evidenceFil
       {imageError ? <div role="alert"><Typography.Text type="danger">{imageError}</Typography.Text></div> : null}
     </>
   );
+}
+
+// 缩略图常随详情内嵌为 data URL，延迟挂载才能避免屏外图片提前解码。
+function OrderThumbnail({ src, alt, onClick }: { src: string; alt: string; onClick: () => void }) {
+  const placeholder = useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    const node = placeholder.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        setVisible(true);
+      }
+    }, { rootMargin: "160px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return visible ? <Image src={src} decoding="async" alt={alt} preview={false} onClick={onClick} />
+    : <span ref={placeholder} className="ant-image" aria-hidden />;
 }

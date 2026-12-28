@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import { memo, startTransition, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { useMatch } from "react-router-dom";
 import { ORDER_LEDGER_DETAIL_PATH } from "@/business/businessCenter";
 import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
@@ -9,6 +9,11 @@ import { H5OrdersList } from "./H5OrdersList";
 
 type TableProps = ComponentProps<typeof OrdersLedgerTable>;
 type DetailProps = ComponentProps<typeof H5OrderLedgerDetail>;
+
+// 保留列表节点供返回时恢复焦点。详情打开期间不随详情请求反复构建隐藏的订单卡片。
+const LedgerList = memo(function LedgerList({ children }: { hidden: boolean; children: ReactNode }) {
+  return <>{children}</>;
+}, (_, next) => next.hidden);
 
 export function H5OrdersLedger({ list, editor, columns, renderDetail, renderCard }: {
   list: TableProps["list"] & { load: () => Promise<void> };
@@ -29,10 +34,16 @@ export function H5OrdersLedger({ list, editor, columns, renderDetail, renderCard
 
   return <>
     <div hidden={Boolean(match)}>
-      {renderCard(<H5OrdersList rows={list.orders} columns={columns} emptyText={<OrdersLedgerEmpty list={list} mobile />} loading={list.loading} error={Boolean(list.loadError)}
-        page={list.page} pageSize={list.pageSize} total={list.pageTotal} onOpen={(order) => open(`/business/ledger/${order.id}`)}
-        onPageChange={(page, size) => { list.setPage(page); list.setPageSize(size); }}
-        onReload={list.load} />)}
+      <LedgerList hidden={Boolean(match)}>
+        {!match && renderCard(<H5OrdersList rows={list.orders} columns={columns} emptyText={<OrdersLedgerEmpty list={list} mobile />} loading={list.loading} error={Boolean(list.loadError)}
+          page={list.page} pageSize={list.pageSize} total={list.pageTotal} onOpen={(order) => {
+            open(`/business/ledger/${order.id}`);
+            const cached = editor.ledgerOrderDetails[order.id]?.account.id === order.account_id;
+            startTransition(() => { void editor.loadLedgerDetail(order, cached); });
+          }}
+          onPageChange={(page, size) => { list.setPage(page); list.setPageSize(size); }}
+          onReload={list.load} />)}
+      </LedgerList>
     </div>
     {match && <H5OrderLedgerDetail key={detailPath} orderId={Number(match.params.orderId)}
       orders={list.orders} listLoading={list.loading} columns={columns} editor={editor} renderDetail={renderDetail} />}

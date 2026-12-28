@@ -447,3 +447,20 @@
     & .order-detail--read .h5-order-profile-header > .ant-btn { font-size: var(--fs-footnote); }
   }
 }
+
+/* 触摸时立即反馈，不等路由或详情请求完成。 */
+:root[data-h5-period] :is(
+  [data-field-key="order_no"] button,
+  a[href*="/business/ledger/"],
+  .report-value-link,
+  .funds-order-link,
+  .orders-h5-row__main,
+  .inventory-h5-row__main
+) {
+  touch-action: manipulation;
+  &:is(:active, [data-order-pressed]) {
+    background-color: var(--h5-accent-soft);
+    opacity: .7;
+    transition-duration: 0s !important;
+  }
+}

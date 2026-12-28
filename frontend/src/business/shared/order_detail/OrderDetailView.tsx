@@ -3,7 +3,7 @@ import { canEditCashflowAmount } from "./OrderDetail.shared";
 import { OrderProofFiles } from "./OrderProofFiles";
 import { DesktopOrderDetail, type DesktopOrderDetailSummary } from "./DesktopOrderDetail";
 import { ConfigProvider, Space, Tabs } from "antd";
-import { useMemo, useState } from "react";
+import { startTransition, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useH5OrderEditScroll } from "@h5/business/shared/order_detail/useH5OrderEditScroll";
 import type { NormalizedError } from "../../../shared/api/client";
 import { H5ActionBar } from "@h5/shared/ui/H5ActionBar";
@@ -208,7 +208,7 @@ export function OrderDetailView({
     );
   }
 
-  const sections = (
+  const primarySections = (
     <>
       <OrderDetailDeliverySection meta={meta} detail={detail} account={account} employees={employees} operatorUsername={operatorUsername} />
       <OrderDetailOperationSection meta={meta} account={account} operationEvents={operationEvents} operatorUsername={operatorUsername} />
@@ -220,10 +220,15 @@ export function OrderDetailView({
         orderExtras={meta.orderExtras}
         employees={employees}
       />
+    </>
+  );
+  const historySections = (
+    <>
       <OrderDetailPartySection meta={meta} />
       <OrderDetailExecutionSection rows={executionRows} employees={employees} operatorUsername={operatorUsername} />
     </>
   );
+  const sections = <>{primarySections}{historySections}</>;
   const profile = <OrderDetailProfileSection meta={meta} detail={detail} account={account} />;
   if (!mobile && desktopSummary) return (
     <DesktopOrderDetail summary={desktopSummary} orderNo={meta.sourceOrderNo}>
@@ -235,7 +240,7 @@ export function OrderDetailView({
     <div className={mobile ? "order-detail order-detail--read" : detailClass}
       key={orderKey}>
       {!mobile && !tabbed && meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} />}
-      {!mobile && !tabbed ? <>{profile}{sections}</> : mobile ? <>{profile}<div className="h5-detail-group h5-order-sections">{sections}</div></> : <>
+      {!mobile && !tabbed ? <>{profile}{sections}</> : mobile ? <>{profile}<MobileOrderSections primary={primarySections} history={historySections} /></> : <>
         <Tabs className="order-detail-design__tabs" activeKey={desktopTab} onChange={setDesktopTab}
           tabBarExtraContent={meta.sourceOrderNo && <OrderProofFiles key={meta.sourceOrderNo} orderNo={meta.sourceOrderNo} />}
           items={[
@@ -252,4 +257,16 @@ export function OrderDetailView({
       </>}
     </div>
   );
+}
+
+// 只读首屏先提交账号资料，后续分区渲染可被返回或切单中断。编辑表单始终同步挂载。
+function MobileOrderSections({ primary, history }: { primary: ReactNode; history: ReactNode }) {
+  const [stage, setStage] = useState(0);
+  useEffect(() => {
+    if (stage < 2) startTransition(() => setStage(stage + 1));
+  }, [stage]);
+  return <div className="h5-detail-group h5-order-sections" aria-busy={stage < 2}>
+    {stage >= 1 && primary}
+    {stage === 2 ? history : <div role="status">正在加载订单明细…</div>}
+  </div>;
 }

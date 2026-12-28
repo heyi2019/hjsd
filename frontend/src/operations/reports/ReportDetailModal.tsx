@@ -5,8 +5,8 @@ import { RightOutlined } from "@ant-design/icons";
 import { H5DetailTitle, H5PeriodSummary } from "@h5/operations/reports/data_center/H5ReportDetail";
 import "@h5/shared/ui/H5PeriodReport.css";
 import { formatHundredths, hundredths } from "@/shared/lib/money";
-import { useState } from "react";
-import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
+import { useRef, useState } from "react";
+import { OrderDetailLauncher, type OrderDetailHandle } from "@/business/shared/order_detail/OrderDetailLauncher";
 import { CashflowRecordModal } from "@/finance/cashflow/CashflowRecordLink";
 import { useSession } from "@/shared/state/session";
 import { CASHFLOW_CATEGORY_LABEL } from "@/shared/lib/labels";
@@ -35,6 +35,7 @@ function analysisIllustration(selection: DetailSelection) {
 export function ReportDetailModal({ selection, period, onClose, monthlyAmount, amountLabel, onChanged }: {
   selection: DetailSelection; period: ReportRange["params"]; onClose: () => void; monthlyAmount?: string; amountLabel?: string; onChanged?: () => void;
 }) {
+  const dialog = useRef<OrderDetailHandle>(null);
   const [record, setRecord] = useState<ReportDetailRow | null>(null);
   const [source, setSource] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -86,7 +87,7 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
     ...(monthly ? [{ title: "来源", key: "source", dataIndex: "source", render: (value: string) => CASHFLOW_CATEGORY_LABEL[value] ?? value }] : []),
     { title: monthly ? "单据编号" : capital ? "流水号" : "订单号", key: "number", dataIndex: "number",
       render: (number, row) => can(recordPermission(row)) && (!capital || row.pool_id != null)
-        ? <PermissionButton type="link" className="report-value-link" permission={recordPermission(row)} onClick={() => setRecord(row)}>
+        ? <PermissionButton type="link" className="report-value-link" permission={recordPermission(row)} onClick={() => row.pool_id == null ? dialog.current?.open(row.id) : setRecord(row)}>
           {number}{analysisKind && <RightOutlined aria-hidden />}
         </PermissionButton> : number },
     { title: monthly ? "归期日期" : capital ? "收支日期" : inventory ? "入库日期" : "核算日期", key: "day", dataIndex: "day" },
@@ -107,7 +108,8 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   const sourceEntries = monthly && data ? Object.entries(data.by_source) : [];
   const sources = !filterSources && sourceEntries.length > 0 && sourceEntries.map(([key, amount]) =>
     <span key={key}>{CASHFLOW_CATEGORY_LABEL[key] ?? key} <MoneyText value={amount} />{!showMonthlySummary && "　"}</span>);
-  return <><BusinessActionModal open={!record || !can(permission)}
+  return <><OrderDetailLauncher ref={dialog} enabled={can("order.read")} onChanged={() => { reload(); onChanged?.(); }}>
+    <BusinessActionModal open={!record || !can(permission)}
     wrapClassName={studioExpense ? "studio-expense-detail" : showPeriodSummary ? `h5-report-detail${expense ? " h5-report-detail--expense" : studioIncome ? " h5-report-detail--studio-income" : ""}`
       : analysisKind ? `h5-analysis-detail h5-analysis-detail--${analysisLayout}` : undefined}
     title={showPeriodSummary ? <H5DetailTitle>{heading}</H5DetailTitle>
@@ -142,9 +144,8 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
         monthly || capital ? ["number", "amount", "day", "source"] :
           inventory ? ["number", "cost", "day", "days"] : ["number", "profit", "day", "income", "cost"]} loading={loading} loadFailed={!!error} />
   </BusinessActionModal>
-    {record && can(permission) && (record.pool_id != null
-      ? <CashflowRecordModal number={record.number} poolId={record.pool_id} poolName={record.pool_name ?? "—"}
-        presentation={mobile ? h5ReportCashflow : undefined} close={() => setRecord(null)} />
-      : <OrderDetailDialog orderId={record.id} onClose={() => setRecord(null)} onChanged={() => { reload(); onChanged?.(); }} />)}
+  </OrderDetailLauncher>
+    {record && can(permission) && record.pool_id != null && <CashflowRecordModal number={record.number} poolId={record.pool_id} poolName={record.pool_name ?? "—"}
+        presentation={mobile ? h5ReportCashflow : undefined} close={() => setRecord(null)} />}
   </>;
 }

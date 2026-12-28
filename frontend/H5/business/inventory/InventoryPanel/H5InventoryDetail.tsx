@@ -48,7 +48,12 @@ export function H5InventoryDetail({ orderId, accountId, list, detail, renderDeta
   const latest = useRef({ detail, row, listedRow, onLeave });
   latest.current = { detail, row, listedRow, onLeave };
   useEffect(() => {
-    if (valid) void latest.current.detail.loadOrderExecution(orderId, accountId, !latest.current.listedRow);
+    if (valid) {
+      const { detail, listedRow } = latest.current;
+      // 重进时保留同一绑定的已读资料，同时重新核对库存和订单状态。
+      const cached = detail.orderExecutionDetails[orderId]?.account.id === accountId;
+      void detail.loadOrderExecution(orderId, accountId, !listedRow || cached);
+    }
     return () => {
       if (latest.current.row) latest.current.onLeave(latest.current.row);
     };

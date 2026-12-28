@@ -1,7 +1,7 @@
 import { useContractFilters } from "./hooks/useContractFilters";
 import { recoveryPresentation } from "./components/RecoveryNotice";
 import { SearchInput } from "@/shared/ui/filters/SearchInput";
-import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
+import { OrderDetailLauncher, type OrderDetailHandle } from "@/business/shared/order_detail/OrderDetailLauncher";
 import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { DesktopToolbar } from "../../shared/ui/toolbar/DesktopToolbar";
@@ -18,7 +18,7 @@ import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { Button, Dropdown, Space, Typography } from "antd";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
-import { useMemo, useState } from "react";
+import { useRef, useMemo, useState } from "react";
 import type { Installment } from "../../shared/api/types/installments";
 import { INSTALLMENT_STATUS_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "@/shared/lib/options/optionSets";
@@ -40,7 +40,7 @@ function ContractTable({
   initialStatus?: string;
 }) {
   const mobile = useH5Viewport();
-  const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
+  const dialog = useRef<OrderDetailHandle>(null);
   const [detailContractId, setDetailContractId] = useState<number | null>(null);
   const { query, dateRange, setDateRange, status, setStatus, keyword, setKeyword, searchText, setSearchText, clearFilters } =
     useContractFilters(initialStatus, contractType, active);
@@ -77,7 +77,7 @@ function ContractTable({
     reloadEmployees,
   } = controller;
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
-  const { recoveryNotice, recoveryOrderLink } = recoveryPresentation(controller, mobile, setDetailOrderId);
+  const { recoveryNotice, recoveryOrderLink } = recoveryPresentation(controller, mobile, id => dialog.current?.open(id));
   const showContractNo = columns.some(column => !column.hidden && columnKey(column) === "inst_no");
   const renderDetails = (row: Installment) => (
     <ContractDetails row={row} mobile={mobile} controller={controller} showContractNo={showContractNo}
@@ -90,7 +90,7 @@ function ContractTable({
     if (columnKey(column) === "order" && can("order.read")) return { ...column, render: (_: unknown, row: Installment) => {
       const id = row.order.id ?? row.order_id;
       return Number.isSafeInteger(id) && id > 0 && row.order.order_no
-        ? <PermissionButton permission="order.read" type="link" onClick={() => setDetailOrderId(id)}>{row.order.order_no}</PermissionButton>
+        ? <PermissionButton permission="order.read" type="link" onClick={() => dialog.current?.open(id)}>{row.order.order_no}</PermissionButton>
         : row.order.order_no || "—";
     } };
     return column;
@@ -217,8 +217,7 @@ function ContractTable({
         </div>
         {renderDetails(detail)}
       </>}</FeatureModal>}
-      {!mobile && active && can("order.read") && detailOrderId !== null && <OrderDetailDialog orderId={detailOrderId}
-        onClose={() => setDetailOrderId(null)} onChanged={load} />}
+      {!mobile && active && can("order.read") && <OrderDetailLauncher ref={dialog} onChanged={load} />}
       <InstallmentModals controller={controller} />
     </section>
   );

@@ -221,6 +221,34 @@ def _preserve_required_intent(result: FinderFilters, requirement: str, entries: 
             result.keywords[index] = f'必须:{word}'
 
 
+def _skin_ordering(word: str, text: str) -> str | None:
+    """识别“越多越好”等相对偏好，不凭空设定总量或品质门槛。"""
+    match = re.fullmatch(rf"({_SKIN_CATEGORY})?皮肤(?:总数|数量|数)?(?:更?多|越多越好)?", word.removeprefix("必须:"))
+    if not match:
+        return None
+    for clause in re.split(r"[，,。；;]", text):
+        if ("皮肤" in clause and "多" in clause and (not match[1] or match[1] in clause)
+                and re.search(r"越多|更多|优先|最好|偏好|尽量|排前面", clause)
+                and not re.search(r"不想|不要|不必|不需要|无所谓", clause)):
+            return (match[1] or "") + "皮肤多"
+    return None
+
+
+def _keep_asset_before_preference(result: FinderFilters, text: str) -> None:
+    if len(result.keywords) < 2 or re.search(r"或|任选|任一|二选一|也行|都行|可有可无", text):
+        return
+    ranking = [_skin_ordering(word, text) for word in result.keywords]
+    if not any(ranking):
+        return
+    concrete = [w for w, order in zip(result.keywords, ranking) if not order]
+    if len(concrete) != 1 or matching.number_filter(concrete[0]) or concrete[0] in matching.COLLECTION_TERMS:
+        return
+    asset = concrete[0].removeprefix("必须:")
+    if re.search(rf"(?:最好|优先|希望|偏好|可选)(?:有|带)?{re.escape(asset)}", text):
+        return
+    result.keywords = list(dict.fromkeys(order or "必须:" + asset for order in ranking))
+
+
 def explicit_preferences(filters: FinderFilters, text: str, entries: list[dict]) -> list[str]:
     """只放宽原话明确标为偏好的关键词。保留手改必选、数量门槛及全收集约束。"""
     if filters.game != "王者荣耀":
@@ -228,7 +256,7 @@ def explicit_preferences(filters: FinderFilters, text: str, entries: list[dict])
     clauses = [re.sub(r"\s+", "", part.lower()) for part in re.split(r"[，,；;。！]", text)]
     result = []
     for word in dict.fromkeys(filters.keywords):
-        if re.fullmatch(r"皮肤偏好\s*\d+\s*个?", word):
+        if _skin_ordering(word, text) == word or re.fullmatch(r"皮肤偏好\s*\d+\s*个?", word):
             result.append(word)
             continue
         if (word.startswith("必须:") or word in matching.COLLECTION_TERMS
@@ -248,9 +276,11 @@ def explicit_preferences(filters: FinderFilters, text: str, entries: list[dict])
 
 def _preserve_face_intent(result: FinderFilters, requirement: str) -> None:
     parts = re.split(r"[，,；;。]", requirement)
+    identity = "，".join(p for p in parts if "实名" in p or "二次改" in p)
     if (result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME]
-            and re.search(r"还(?:有|剩|可以|能)(?:一次|1次)?二次实名", requirement)
-            and not re.search(r"不用|不必|不要|不需要|无所谓|不限|不要求|(?<!有)没有|不能|不可", requirement)):
+            and re.search(r"还(?:有|剩|可以|能)(?:一次|1次)?二次实名|(?:能|可以)二次改(?:成自己的)?实名|"
+                          r"实名[，,\s]*(?:还|得)?(?:能|可以)二次改(?!价)", identity)
+            and not re.search(r"不用|不必|不要|不需要|无所谓|不限|不要求|(?<!有)没有|不能|不可", identity)):
         result.keywords = list(dict.fromkeys(
             word.replace("二次实名", "实名可改") if word.removeprefix("必须:") == "二次实名" else word
             for word in result.keywords
@@ -309,7 +339,10 @@ def parse_with_ai(db: Session, requirement: str, entries: list[dict] | None = No
         max_tokens = honor_of_kings_prompt.MAX_TOKENS
     parts = (FILTER_SYSTEM_PROMPT, glossary.prompt_hint(entries or [], requirement), reference.prompt, guide)
     system_prompt = "\n\n".join(part for part in parts if part)
-    result = model_client.call_json(db, system_prompt, requirement, max_tokens=max_tokens, validate=_validate_ai_filters)
+    result = model_client.call_json(
+        db, model_client.mask_personal(system_prompt), model_client.mask_personal(requirement),
+        max_tokens=max_tokens, validate=_validate_ai_filters,
+    )
     if not isinstance(result, FinderFilters):
         return None
     learned = reference.apply(result)
@@ -350,18 +383,20 @@ def _preserve_hero_and_skin(result: FinderFilters, text: str, entries: list[dict
         result.keywords.extend("必须:" + w for w in requested)
 
 
-def _catalog_conditions(words: list[str], entries: list[dict]) -> list[str]:
+def _catalog_conditions(words: list[str], entries: list[dict], requirement: str) -> list[str]:
     """按现有王者资料区分系列全套和单英雄全皮，忽略模型补上的游戏名。"""
     labels: dict[str, set[str]] = {}
     for e in entries:
         if e.get("game") == "王者荣耀" and e.get("canonical") and e.get("type") in {"hero", "skin", "term"}:
             labels.setdefault(e.get("type"), set()).update((e["canonical"], e.get("alias") or ""))
     terms, heroes, skins = (labels.get(key, set()) for key in ("term", "hero", "skin"))
+    ranks = {"传奇王者", "荣耀王者", "至圣王者", "绝世王者", "无双王者", "非凡王者", "至尊星耀",
+             "星耀", "钻石", "铂金", "黄金", "白银", "青铜"}
     values = []
     for raw in words:
         word = raw.removeprefix("必须:")
         name = re.sub(r"[（(]王者荣耀[）)]$", "", word)
-        if name in heroes or name in skins:
+        if name in heroes or name in skins or name in terms or name in ranks:
             word = name
         full = re.fullmatch(r"(.+?)(?:联动|系列|套系)?(?:全皮肤?|满皮|整套|全套)", word)
         if full and full[1] not in heroes and full[1] + "全套" in terms:
@@ -369,6 +404,8 @@ def _catalog_conditions(words: list[str], entries: list[dict]) -> list[str]:
         values.append(("必须:" if raw.startswith("必须:") else "") + word)
     named = {w.removeprefix("必须:") for w in values}
     categories = {"稀有英雄"} if named & heroes else set()
+    if named & ranks and "排位赛" not in requirement:
+        categories.add("排位赛")
     if named & skins:
         categories.update(("法师", "辅助", "射手", "刺客", "战士", "坦克", "游走", "热门皮肤", "稀有皮肤"))
     return list(dict.fromkeys(w for w in values if w.removeprefix("必须:") not in categories))
@@ -381,7 +418,8 @@ def preserve_intent(result: FinderFilters, requirement: str, entries: list[dict]
     _preserve_required_intent(result, requirement, entries)
     _preserve_hero_and_skin(result, requirement, entries or [])
     if result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME]:
-        result.keywords = _catalog_conditions(result.keywords, entries or [])
+        result.keywords = _catalog_conditions(result.keywords, entries or [], requirement)
+        _keep_asset_before_preference(result, requirement)
         preferences = explicit_preferences(result, requirement, entries or []) if re.search(
             r"最好|优先|尽量|希望|偏好", requirement) else ()
         result.keywords = [word if word in preferences else _king_attribute(word) for word in result.keywords]
@@ -391,10 +429,13 @@ def joint_requirements(filters: FinderFilters, text: str) -> bool:
     """只在自然语言有并列要求时收紧任选条件，不改变员工手动勾选的含义。"""
     if filters.game != "王者荣耀" or len(filters.keywords) < 2:
         return False
+    text = re.sub(r"(?:预算|价格|价位|区服|平台)\s*(?:不限|无所谓)", "", text)
     if re.search(r"或|任选|任一|随便一个|二选一|都行|都可以|也行|最好|希望|尽量|偏好|优先|无所谓|不限", text):
         return False
-    if re.search(r"既[^。；;]+(?:又|也)|还得|还要|同时|缺一(?:不可|不行)|一个都不能少|"
-                 r"都(?:要|得|在|有|带|需要|必须|满足|符合)|一起有|两[个款]都|这俩英雄|一块儿?带", text):
+    if re.search(r"(?:不用|不必|不需要|无需|不要求)(?:都|同时|一起)", text):
+        return False
+    if re.search(r"既[^。；;]+(?:又|也)|还得|还要|也要有|也得有|并且|同时|凑一对|缺一(?:不可|不行)|一个都不能少|"
+                 r"都(?:要|得|在|有|带|需要|必须|满足|符合|集齐)|一起(?:有|带)|两[个款]都|这俩英雄|一块儿?带", text):
         return True
     # 实名和包赔是独立的安全要求，不能用其他资产替代。
     security = {"实名可改", "实名不可改", "可二次实名", "不可二次实名", "人脸包赔"}

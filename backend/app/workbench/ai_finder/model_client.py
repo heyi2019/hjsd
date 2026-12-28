@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import ssl
 import urllib.request
 from typing import Any, Callable
@@ -18,6 +19,21 @@ from app.shared.ai.openai_network import URLS, open_model
 
 LLM_MAX_ATTEMPTS = 3
 DEFAULT_MAX_TOKENS = 500
+
+
+# 自然语言及训练提示中常见的联系信息和登录字段。保留“苹果微信 3500”一类预算。
+_PRIVATE = re.compile(
+    r"https?://[^\s，。\"}]+|[\w.+-]+@[\w.-]+|"
+    r"(?:密码|口令|账号密码)\s*[:：=]?\s*[^\s，,。；;\"}]+|"
+    r"(?:(?:账号|帐号|微信|QQ|VX)\s*[:：=]\s*|"
+    r"(?:电话|手机号?|联系我|加我)\s*[:：=]?\s*|"
+    r"(?<!安卓)(?<!苹果)(?:微信号|QQ号|VX)\s*[:：=]?\s*)[a-z0-9_+-]{4,}|"
+    r"(?:\d[ -]?){7,}", re.I,
+)
+
+
+def mask_personal(text: str) -> str:
+    return _PRIVATE.sub("…", text)
 
 
 def _build_deepseek_ssl_context() -> ssl.SSLContext:

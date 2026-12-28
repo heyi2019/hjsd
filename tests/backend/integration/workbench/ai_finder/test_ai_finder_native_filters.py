@@ -442,3 +442,101 @@ def test_king_parallel_face_guarantee_does_not_return_hero_only_list(website):
         assert not items and not scanned and len(calls) == 1
         assert len(json.loads(calls[0]["property"])) == 2
     assert search(filters, text="王者，人脸包赔或韩信二选一", ai=True)[1]
+
+
+def test_king_joint_assets_use_all_for_explicit_conjunctions_but_keep_choice():
+    """并且、也要有、都集齐表达同时需要，任选、偏好和可有可无不能被收紧。"""
+    for a, b, text in [
+        ("大国标赵云", "赵云全皮", "找王者赵云是大国标，并且他的皮也要齐"),
+        ("五虎上将全套", "五岳全套", "我想王者五虎上将和五岳都集齐的"),
+        ("天鹅之梦", "凤求凰", "王者天鹅之梦想要，凤求凰也要有"),
+        ("天鹅之梦", "凤求凰", "天鹅之梦得有，凤求凰也得有"),
+        ("天鹅之梦", "凤求凰", "王者天鹅之梦和凤求凰一起带的"),
+        ("天鹅之梦", "凤求凰", "王者天鹅之梦和凤求凰凑一对"),
+    ]:
+        filters = FinderFilters(game="王者荣耀", keywords=[a, b])
+        assert service.requirements.joint_requirements(filters, text)
+        for request in (f"王者{a}或{b}都可以", f"王者要{a}并且最好有{b}", f"王者{a}和{b}不用都集齐"):
+            assert not service.requirements.joint_requirements(filters, request)
+
+
+def test_king_catalog_rank_game_suffix_only_removed_for_known_ranks(website):
+    """模型附加的游戏括号不妨碍段位和皮肤数交集，陌生名称不擅自改写。"""
+    data, calls = website
+    data["filter"] = [PROPERTIES[0], dict(PROPERTIES[1], title="段位", uniqueId="17#1911",
+                     type="NORMAL_PROPERTY", options=[dict(title="钻石", vuids="duanwei-zs")])]
+    filters = FinderFilters(game="王者荣耀", keywords=["必须:钻石（王者荣耀）", "皮肤至少300个"])
+    service.requirements.preserve_intent(filters, "王者钻石排位，皮肤起码300个", [])
+    assert filters.keywords[0] == "必须:钻石"
+    search(filters)
+    assert len(calls) == 1 and len(json.loads(calls[0]["property"])) == 2
+    other = FinderFilters(game="王者荣耀", keywords=["流星(王者荣耀)"])
+    service.requirements.preserve_intent(other, "王者流星", [])
+    assert other.keywords == ["流星(王者荣耀)"]
+
+
+def test_king_second_identity_change_is_one_constraint_not_face_recognition():
+    """明确二次改实名不重复生成二次实名限制，二次人脸和实名可改仍独立判断。"""
+    for query in ("王者希望我能二次改实名", "王者想自己实名，得能二次改"):
+        filters = FinderFilters(game="王者荣耀", keywords=["实名可改", "二次实名", "皮肤至少250个"])
+        service.requirements.preserve_intent(filters, query, [])
+        assert filters.keywords == ["实名可改", "皮肤至少250个"]
+    for query in ("王者，实名不能二次改", "王者二次改价", "王者能接受二次实名"):
+        filters = FinderFilters(game="王者荣耀", keywords=["二次实名"])
+        service.requirements.preserve_intent(filters, query, [])
+        assert filters.keywords == ["二次实名"]
+
+
+def test_king_conjunction_and_second_identity_ignore_unrelated_negation():
+    """预算不限不撤销必选，排除刷脸不会同时否定用户要求的可改实名。"""
+    filters = FinderFilters(game="王者荣耀", keywords=["李白", "韩信"])
+    assert service.requirements.joint_requirements(filters, "李白和韩信都要有，预算不限")
+    for text in ("王者，能二次改实名，不要刷脸", "王者，实名还能二次改，预算不限"):
+        filters = FinderFilters(game="王者荣耀", keywords=["二次实名"], exclude_keywords=["二次人脸"])
+        service.requirements.preserve_intent(filters, text, [])
+        assert filters.keywords == ["实名可改"] and filters.exclude_keywords == ["二次人脸"]
+
+
+def test_king_rank_context_is_not_a_separate_game_mode_requirement():
+    """买家提排位场景和明确段位时不追加模型臆造的模式限制，原话点名模式时保留。"""
+    for term in ("必须:至尊星耀", "星耀", "钻石"):
+        filters = FinderFilters(game="王者荣耀", keywords=[term, "必须:排位赛", "李白"])
+        query = "买王者和对象排位，段位要" + term.removeprefix("必须:") + "还得有李白"
+        service.requirements.preserve_intent(filters, query, [])
+        assert filters.keywords == [term, "李白"]
+    filters = FinderFilters(game="王者荣耀", keywords=["钻石", "排位赛"])
+    service.requirements.preserve_intent(filters, "钻石且能打排位赛", [])
+    assert filters.keywords == ["钻石", "排位赛"]
+
+
+@pytest.mark.parametrize("name", ["孙尚香全皮", "孙尚香满皮", "大小姐满皮"])
+def test_skin_quantity_preference_cannot_replace_requested_full_hero_skins(name):
+    """越多越好只能影响排序，不能靠无关皮肤数量代替指定英雄全皮或触发空条件分支。"""
+    terms = [dict(game="王者荣耀", type="hero", canonical="孙尚香", alias="大小姐")]
+    profile = [dict(uniqueId="23#0", title="英雄全皮", display="TABS", groups=[
+        dict(title="英雄全皮", puid="pifu", type="RELATION_PROPERTY_MAX",
+             options=[dict(title="孙尚香全皮", vuids="full-sun")])])]
+    for preference in ("皮肤多", "皮肤数多", "皮肤数"):
+        text = f"王者，{name}，皮肤越多越好，预算六千"
+        filters = FinderFilters(game="王者荣耀", keywords=[name, preference])
+        service.requirements.preserve_intent(filters, text, terms)
+        optional = service.requirements.explicit_preferences(filters, text, terms)
+        assert filters.keywords == ["必须:孙尚香全皮", "皮肤多"] and optional == ["皮肤多"]
+        queries = service.native_filters._queries({}, filters, profile, terms, frozenset(optional))
+        assert len(queries) == 1 and json.loads(queries[0].params["property"])[0]["v_uid"] == ["full-sun"]
+
+
+def test_skin_ranking_does_not_invent_hard_constraints():
+    """模糊排序不改变任选、最低数量和纯偏好，单皮肤先满足再按数量偏好排序。"""
+    entries = [dict(game="王者荣耀", type="hero", canonical="李白", alias="李白")]
+    for text, keywords in [("王者，李白全皮或者皮肤多都行", ["李白全皮", "皮肤多"]),
+                           ("王者皮肤越多越好", ["皮肤多"]),
+                           ("王者天鹅之梦，皮肤至少300个", ["天鹅之梦", "皮肤至少300个"])]:
+        filters = FinderFilters(game="王者荣耀", keywords=keywords.copy())
+        service.requirements.preserve_intent(filters, text, entries)
+        assert filters.keywords == keywords
+    query = "王者要小乔天鹅之梦，最好是传说皮肤多的"
+    filters = FinderFilters(game="王者荣耀", keywords=["天鹅之梦", "传说皮肤多"])
+    service.requirements.preserve_intent(filters, query, [])
+    assert filters.keywords == ["必须:天鹅之梦", "传说皮肤多"]
+    assert service.requirements.explicit_preferences(filters, query, []) == ["传说皮肤多"]

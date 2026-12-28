@@ -7,6 +7,7 @@ import time
 
 from sqlalchemy.orm import Session
 
+from app.core.errors import Validation
 from app.workbench.ai_finder import model_client
 from app.workbench.ai_finder.detail_review import Inspection
 from app.workbench.ai_finder.schemas import FinderFilters, FinderItem
@@ -23,16 +24,12 @@ prefer 只用于候选间有明确差异且更符合买家口语偏好的账号�
 conflict 只用于属性或已核验事实与原话中的必要条件直接矛盾。check 只用于原话有明确漏掉的必要要求但证据不足。
 后三种 cue 必须逐字摘取原话的对应短语（2至40字），不能写解释。不改价、不改分、不补充候选。"""
 _FALLBACK = "AI 语义复核未完成，保留原筛选结果"
-_PRIVATE = re.compile(
-    r"https?://[^\s，。]+|[\w.+-]+@[\w.-]+|(?:电话|手机号?|微信号|联系我|加我|QQ号|密码|账号密码)"
-    r"\s*[:：]?\s*[a-z0-9_+-]{4,}|(?:\d[ -]?){7,}", re.I,
-)
 _NUMBERS = {"皮肤数", "英雄数", "传说皮肤数", "典藏皮肤数", "无双皮肤数", "珍品传说皮肤数", "总场次", "农场等级"}
 _ENUMS = {"实名", "贵族等级", "段位", "人脸包赔"}
 
 
 def _text(value: str) -> str:
-    return _PRIVATE.sub("…", value)[:80]
+    return model_client.mask_personal(value)[:80]
 
 
 def catalog(entries: list[dict], query: str, filters: FinderFilters) -> list[dict]:
@@ -89,6 +86,11 @@ def _decisions(raw: dict | None, query: str, count: int) -> dict[int, str] | Non
                 return None
         elif not 2 <= len(cue.strip()) <= 40 or cue not in query or "…" in cue:
             return None
+        elif cue.strip() in {"王者", "王者荣耀", "安卓", "苹果", "微信", "游戏", "账号", "找号"}:
+            decision = "fit"
+        elif decision == "prefer" and not re.search(
+                r"偏|优先|最好|更|尽量|首选|希望|越|多|少|高|低|便宜|喜欢|性价比|划算|实惠|靠前", query):
+            decision = "fit"
         result[slot] = decision
     return result
 
@@ -97,7 +99,7 @@ def review(db: Session, requirement: str, items: list[FinderItem], details: dict
            catalog: list[dict], *, started: float) -> tuple[list[FinderItem], str]:
     """仅主线程批调一次，复用当前团队的找号模型、权限和用量分组。"""
     batch = items[:len(details)]
-    query = _PRIVATE.sub("…", requirement)
+    query = model_client.mask_personal(requirement)
     candidates = [_candidate(i, item, details[item.id]) for i, item in enumerate(batch, 1)]
     payload = json.dumps(dict(query=query, catalog=catalog, candidates=candidates),
                          ensure_ascii=False, separators=(",", ":"))
@@ -105,7 +107,11 @@ def review(db: Session, requirement: str, items: list[FinderItem], details: dict
     remaining = 53 - (time.monotonic() - started)
     if remaining < 2 or len(payload) > 8000:
         return items, _FALLBACK
-    raw = model_client.call_json(db, _PROMPT, payload, max_tokens=600, attempts=1, timeout=min(8, remaining))
+    try:
+        raw = model_client.call_json(db, _PROMPT, payload, max_tokens=600, attempts=1, timeout=min(8, remaining))
+    except Validation:
+        # 首轮结束后配置可能已被停用，不换用其他模型，也不丢弃已查到的商品。
+        return items, _FALLBACK
     decisions = _decisions(raw, query, len(batch))
     if not decisions:
         return items, _FALLBACK

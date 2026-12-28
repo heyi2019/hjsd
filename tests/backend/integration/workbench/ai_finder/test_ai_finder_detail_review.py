@@ -446,3 +446,35 @@ def test_semantic_review_respects_search_deadline_and_never_retries():
         items, _, _, notice, _ = run_search({1: product(1)}, filters, db=object())
     call.assert_not_called()
     assert "语义复核未完成" in notice and items[0].match_score == 100
+
+
+def test_semantic_review_hides_contact_fields_in_both_requests():
+    """同句提示和二次复核均遮盖明确标注的联系方式与口令，不影响区服和预算。"""
+    query = "王者苹果微信 3500以内，露娜全皮，VX:demo_1234，账号:abc_d1234，密码 abcD!345，QQ:123456"
+    filters = FinderFilters(game="王者荣耀", keywords=["露娜全皮"])
+    with patch.object(service.requirements.samples, "load", return_value=[
+            dict(purpose="train", status="approved", requirement=query, expected=filters.model_dump())]), \
+         patch.object(model_client, "call_json", return_value=filters) as first:
+        service.requirements.parse_with_ai(object(), query, [])
+    with patch.object(model_client, "call_json", return_value=_review_reply(("fit", ""))) as second:
+        run_search({1: product(1)}, FinderFilters(game="王者荣耀", keywords=["露娜全皮"]),
+                   requirement=query, db=object())
+    for call in (first, second):
+        combined = " ".join(call.call_args.args[1:3])
+        assert "苹果微信 3500" in combined
+        assert all(x not in combined for x in ("demo_1234", "abc_d1234", "abcD", "!345", "123456"))
+
+
+def test_semantic_review_ignores_generic_or_unsupported_ranking_and_config_changes():
+    """游戏名不能充当冲突依据，没有偏好不强行重排。中途停用模型保留原结果。"""
+    from app.core.errors import Validation
+
+    filters = FinderFilters(game="王者荣耀", keywords=["露娜全皮"])
+    for reply in (_review_reply(("conflict", "王者"), ("fit", "")),
+                  _review_reply(("fit", ""), ("prefer", "露娜全皮")),
+                  Validation("找号模型已停用")):
+        with patch.object(model_client, "call_json", side_effect=[reply]):
+            items, _, _, notice, _ = run_search(
+                {1: product(1), 2: product(2, price=1999)}, filters, requirement="王者露娜全皮", db=object())
+        assert [(i.id, i.match_score) for i in items] == [(1, 100), (2, 100)]
+        assert "调整首选" not in notice

@@ -10,7 +10,8 @@
 
   & > div {
     display: grid;
-    align-content: start;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center;
     gap: var(--space-1);
     min-width: 0;
     padding: 0;
@@ -18,11 +19,13 @@
     background: transparent;
     overflow-wrap: anywhere;
   }
-  & > div:nth-child(even) { text-align: right; border-inline-start: 1px solid var(--color-border); }
+  & > div:nth-child(odd) { padding-inline-end: var(--space-2); }
+  & > div:nth-child(even) { padding-inline-start: var(--space-2); border-inline-start: 1px solid var(--color-border); }
   & strong[data-profit-sign="+"] { color: var(--color-success); }
   & strong[data-profit-sign="-"] { color: var(--color-error); }
-  & > div > span { color: var(--color-text-secondary); font: var(--font-caption); }
-  & strong { min-width: 0; font: var(--font-card-title); font-variant-numeric: tabular-nums; }
+  & > div > span { color: var(--color-text-secondary); font-size: var(--fs-footnote); line-height: 1.5; }
+  & strong { min-width: 0; text-align: right; font-size: var(--fs-footnote); font-weight: 600; line-height: 1.5; font-variant-numeric: tabular-nums; }
+  & time { font-size: var(--fs-caption-1); white-space: normal; word-break: keep-all; }
   & .ui-money { color: inherit; font: inherit; white-space: normal; overflow-wrap: anywhere; }
   & .ui-copyable-value { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 }

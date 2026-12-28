@@ -38,7 +38,7 @@ export function H5AccountSummary({ order, number, cost, visible, operator, entry
     {show("cost_amount") && <div><span>账号成本</span><strong>{cost == null ? "—" : `¥${money(cost)}`}</strong></div>}
     {pickup ? <>
       {show("inventory_operator") && <div><span>提号人</span><strong>{person && person !== "-" ? person : "—"}</strong></div>}
-      {show("inventory_entry_at") && <div><span>提号时间</span><strong>{time ? <time dateTime={time}>{formatDateTimeMinute(time)}</time> : "—"}</strong></div>}
+      {show("inventory_entry_at") && <div><span>提号时间</span><strong>{time ? <time dateTime={time} title={formatDateTimeMinute(time)}>{formatDateTimeMinute(time).slice(5)}</time> : "—"}</strong></div>}
     </> : <>
       {show("profit_base") && <div><span>利润</span><strong data-profit-sign={sign}>{cents == null ? "—" : `${sign}¥${money(profit).replace(/^-/, "")}`}</strong></div>}
       {show("sale_operator") && <div><span>售出操作人</span><strong>{order?.sale_operator?.trim() || "—"}</strong></div>}

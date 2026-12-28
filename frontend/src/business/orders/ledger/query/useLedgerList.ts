@@ -29,8 +29,8 @@ export interface InitialLedgerFilters {
 /**
  * 订单台账列表：数据加载、筛选、分页、排序、导出与选项词典。
  */
-export function useLedgerList(params: { active: boolean; initialMine: boolean; initialFilters?: InitialLedgerFilters }) {
-  const { active, initialMine, initialFilters } = params;
+export function useLedgerList(params: { active: boolean; initialMine: boolean; initialFilters?: InitialLedgerFilters; deferPage?: boolean }) {
+  const { active, initialMine, initialFilters, deferPage = false } = params;
   const { username } = useSession();
   const { gameLabel } = useGameReferences();
   const initialStatus = initialFilters?.status;
@@ -179,7 +179,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const lastActiveKeyword = useRef(queryFilters.keyword);
   // keep-alive 重新激活、筛选变更、翻页或排序变更时均由后端返回当前页。
   useEffect(() => {
-    if (!active || !defaultsReady || initializedQueryKey !== initialQueryKey) {
+    if (!active || deferPage || !defaultsReady || initializedQueryKey !== initialQueryKey) {
       previousListQuery.current = null;
       return requestSequence.invalidate;
     }
@@ -202,7 +202,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       if (timer !== undefined) window.clearTimeout(timer);
       requestSequence.invalidate();
     };
-  }, [defaultsReady, active, initializedQueryKey, initialQueryKey, page, loadList, queryFilters, requestSequence, searchRevision]);
+  }, [defaultsReady, active, deferPage, initializedQueryKey, initialQueryKey, page, loadList, queryFilters, requestSequence, searchRevision]);
 
   const gameTypeOptions = useMemo(
     () => [{ value: "all", label: "全部游戏类型" }, ...gameTypes.map((value) => ({ value, label: gameLabel(value) }))],

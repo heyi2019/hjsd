@@ -1,5 +1,5 @@
 import { Card } from "antd";
-import type { ReactNode } from "react";
+import { startTransition, useRef, type ReactNode } from "react";
 import { Navigate, useLocation, useMatch } from "react-router-dom";
 import { INVENTORY_DETAIL_PATH } from "@/business/businessCenter";
 import { customIcon } from "@/shared/ui/game_icon/GameIcon";
@@ -30,6 +30,14 @@ export function H5InventoryLedger({ canReadOrder, list, detail, toolbar, stats, 
   const match = useMatch(INVENTORY_DETAIL_PATH);
   const { search } = useLocation();
   const open = useH5ListNavigation(match?.pathname);
+  const opening = useRef<string | null>(null);
+  const openRow = (row: InventoryOrderRow) => {
+    const path = `/business/inventory/${row.id}/${row.account.id}`;
+    opening.current = path;
+    open(path);
+    // 点击时就启动本次读取，重进时重新核实库存状态。详情页沿用同一份请求和错误状态。
+    startTransition(() => { void detail.loadOrderExecution(row.id, row.account.id, true); });
+  };
   const { gameLabel, data: games } = useGameReferences();
   const ageLevels = parseInventoryAgeLevels(useOptionSet("BUSINESS_OVERVIEW_REMINDERS"));
   const visible = visibleFieldKeys(list.displayColumns);
@@ -37,7 +45,7 @@ export function H5InventoryLedger({ canReadOrder, list, detail, toolbar, stats, 
 
   if (match && !canReadOrder) return <Navigate replace to={{ pathname: "/business/inventory", search }} />;
   if (match) return (
-    <H5InventoryDetail key={match.pathname} orderId={Number(match.params.orderId)} accountId={Number(match.params.accountId)}
+    <H5InventoryDetail key={match.pathname} opening={opening} orderId={Number(match.params.orderId)} accountId={Number(match.params.accountId)}
       list={list} detail={detail} renderDetail={renderDetail} onLeave={onLeaveDetail} />
   );
   return (
@@ -51,7 +59,7 @@ export function H5InventoryLedger({ canReadOrder, list, detail, toolbar, stats, 
         {row => <H5InventoryListRow key={inventoryRowKey(row.id, row.account.id)}
           row={row} icon={customIcon(games, row.account_game_type || row.account_game_type_label)} visible={visible} gameLabel={gameLabel} ageLevels={ageLevels} loading={listLoading}
           actions={canReadOrder ? null : renderLedgerActions(list.displayColumns, row)}
-          onOpen={canReadOrder ? () => open(`/business/inventory/${row.id}/${row.account.id}`) : undefined} />}
+          onOpen={canReadOrder ? () => openRow(row) : undefined} />}
       </H5CardList>
     </Card>
   );

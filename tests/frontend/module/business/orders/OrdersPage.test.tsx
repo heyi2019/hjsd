@@ -15,6 +15,7 @@ import { installmentsApi } from "@/shared/api/installments.api";
 import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
+import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { customersApi } from "@/shared/api/customers.api";
 import { counterpartiesApi } from "@/shared/api/counterparties.api";
@@ -222,6 +223,41 @@ describe("OrdersPage：四类订单台账", () => {
     }
     view.unmount();
     matchMedia.mockRestore();
+  });
+
+  it("手机从资金明细直达单笔订单时不加载台账列表和统计", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    const order = { ...orders[0], account_id: 99, profit_allocation_allowed: true };
+    setupLedgerApi([order]);
+    vi.mocked(ordersApi.ledgerRow).mockResolvedValue(order as never);
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
+      account: { id: 99, status: "WAITING", inventory_type: "RECOVERY" },
+      orders: [{ order_id: 1, order_no: "HS-2026-0001", order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],
+    } as never);
+    vi.mocked(employeesApi.list).mockClear();
+    const view = renderLight(<MemoryRouter initialEntries={[{
+      pathname: "/business/ledger/1", state: { h5Parent: "/funds?tab=cashflows" },
+    }]}><OrdersPage initialTab="ledger" /></MemoryRouter>, { user: "admin" });
+    try {
+      await screen.findByRole("heading", { name: "订单详情" });
+      await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1));
+      expect(ordersApi.ledgerRow).toHaveBeenCalledTimes(1);
+      expect(ordersApi.listPage).not.toHaveBeenCalled();
+      expect(ordersApi.ledgerSummary).not.toHaveBeenCalled();
+      const delivery = await screen.findByText("交付信息", { selector: "summary" });
+      expect(employeesApi.list).not.toHaveBeenCalled();
+      await ui.click(delivery);
+      await waitFor(() => expect(employeesApi.list).toHaveBeenCalledTimes(1));
+      await ui.click(screen.getByText("资金明细", { selector: "summary" }));
+      await waitFor(() => expect(orderCashflowsApi.listDetails).toHaveBeenCalledTimes(1));
+      expect(employeesApi.list).toHaveBeenCalledTimes(1);
+    } finally {
+      view.unmount();
+      matchMedia.mockRestore();
+    }
   });
 
   it.each([["admin", true], ["operator", true], ["employee", false], ["finance", false], ["auditor", false], ["viewer", false]] as const)("%s 订单动作入口与事件及导出权限一致", async (role, allowed) => {

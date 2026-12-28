@@ -1,3 +1,4 @@
+import { H5OrderEmployeesContext } from "@h5/business/shared/order_detail/H5OrderDisclosure";
 import { memo, startTransition, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { useMatch } from "react-router-dom";
 import { ORDER_LEDGER_DETAIL_PATH } from "@/business/businessCenter";
@@ -17,7 +18,7 @@ const LedgerList = memo(function LedgerList({ children }: { hidden: boolean; chi
 
 export function H5OrdersLedger({ list, editor, columns, renderDetail, renderCard }: {
   list: TableProps["list"] & { load: () => Promise<void> };
-  editor: DetailProps["editor"] & Pick<ReturnType<typeof useLedgerInlineEdit>, "leaveH5Detail">;
+  editor: DetailProps["editor"] & Pick<ReturnType<typeof useLedgerInlineEdit>, "leaveH5Detail" | "ensureEmployees">;
   columns: TableProps["columns"];
   renderDetail: DetailProps["renderDetail"];
   renderCard: (children: ReactNode) => ReactNode;
@@ -45,7 +46,9 @@ export function H5OrdersLedger({ list, editor, columns, renderDetail, renderCard
           onReload={list.load} />)}
       </LedgerList>
     </div>
-    {match && <H5OrderLedgerDetail key={detailPath} orderId={Number(match.params.orderId)}
-      orders={list.orders} listLoading={list.loading} columns={columns} editor={editor} renderDetail={renderDetail} />}
+    {match && <H5OrderEmployeesContext.Provider value={editor.ensureEmployees}>
+      <H5OrderLedgerDetail key={detailPath} orderId={Number(match.params.orderId)}
+        orders={list.orders} listLoading={list.loading} columns={columns} editor={editor} renderDetail={renderDetail} />
+    </H5OrderEmployeesContext.Provider>}
   </>;
 }

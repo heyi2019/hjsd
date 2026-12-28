@@ -1,3 +1,6 @@
+import { useMatch } from "react-router-dom";
+import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";
+import { ORDER_LEDGER_DETAIL_PATH } from "@/business/businessCenter";
 import { useEffect, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useOrderEditorFocus } from "../../shared/order_detail/editing/useOrderEditorFocus";
@@ -18,7 +21,12 @@ export function useLedgerController({
   initialAllocationNotificationId?: number;
 }) {
   const { username, can } = useSession();
-  const list = useLedgerList({ active, initialMine, initialFilters });
+  const mobile = useH5Viewport();
+  const detailRoute = useMatch(ORDER_LEDGER_DETAIL_PATH);
+  const parent = useH5ListParent("/business/ledger");
+  // 资金明细直达单笔订单，返回目标也是资金页。单行读取由 H5OrderLedgerDetail 负责。
+  const deferPage = mobile && Boolean(detailRoute) && parent.split("?")[0] === "/funds";
+  const list = useLedgerList({ active, initialMine, initialFilters, deferPage });
   const { setOrders, load } = list;
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   // 弹窗挂在页签外，离开台账时应让尚未完成的打开请求失效。
@@ -26,6 +34,7 @@ export function useLedgerController({
 
   // —— 表格详情 / 账号内联编辑枢纽 ——
   const inlineEdit = useLedgerInlineEdit({
+    deferEmployees: deferPage,
     actionRequest,
     onDetailSaved: (detail) => {
       setOrders((current) => current.map((order) => order.account_id === detail.account.id
@@ -36,7 +45,7 @@ export function useLedgerController({
     onRefreshFailed: load,
   });
   const { loadLedgerDetail, openLedgerEditor, ensureEmployees } = inlineEdit;
-  const needsEmployees = active && ["order.create", "report.read", "order.event.post", "finance.order.event.post", "inventory.sale"].some(code => can(code));
+  const needsEmployees = active && !deferPage && ["order.create", "report.read", "order.event.post", "finance.order.event.post", "inventory.sale"].some(code => can(code));
   useEffect(() => {
     if (needsEmployees) void ensureEmployees();
   }, [needsEmployees]);
@@ -55,7 +64,7 @@ export function useLedgerController({
 
   const expandedKey = inlineEdit.expandedOrderIds[0];
   const { triggerId, detailTriggerId, editorRegion, openFromRow, openFromDetail } = useOrderEditorFocus(
-    useH5Viewport(), inlineEdit.inlineEditId != null
+    mobile, inlineEdit.inlineEditId != null
       && inlineEdit.ledgerOrderDetails[Number(expandedKey)]?.account.id === inlineEdit.inlineEditId ? expandedKey : null,
     inlineEdit.savingAccount || list.loading, track("编辑订单", openLedgerEditor),
   );

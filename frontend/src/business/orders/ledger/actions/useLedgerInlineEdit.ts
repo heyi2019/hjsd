@@ -15,7 +15,7 @@ import { assertExecutionAccount } from "@/business/shared/order_detail/execution
  * 台账表格的展开详情缓存与账号内联编辑枢纽。
  * 订单与库存必须已有明确绑定，编辑器不负责补建库存档案。
  */
-export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountExecutionDetail) => void; onRefreshFailed?: () => void; actionRequest?: LatestRequest } = {}) {
+export function useLedgerInlineEdit(params: { deferEmployees?: boolean; onDetailSaved?: (detail: AccountExecutionDetail) => void; onRefreshFailed?: () => void; actionRequest?: LatestRequest } = {}) {
   const [expandedOrderIds, setExpandedOrderIds] = useState<string[]>([]);
   const {
     details: ledgerOrderDetails, setDetails: setLedgerOrderDetails,
@@ -60,7 +60,7 @@ export function useLedgerInlineEdit(params: { onDetailSaved?: (detail: AccountEx
         assertExecutionAccount(detail, accountId, "订单");
         markRead(orderId);
         setLedgerOrderDetails((current) => ({ ...current, [orderId]: detail }));
-        void orderDetailEditor.ensureEmployees();
+        if (!params.deferEmployees) void orderDetailEditor.ensureEmployees();
         return detail;
       })
       .catch((error) => {

@@ -16,16 +16,16 @@ const icons = {
 
 export type OrderSectionTitle = keyof typeof icons;
 
-export const H5OrderSectionOpenContext = createContext<((title: OrderSectionTitle) => void) | null>(null);
+export const H5OrderEmployeesContext = createContext<(() => void) | null>(null);
 
 export function H5OrderDisclosure({ title, label = title, lazy = false, children }: { title: OrderSectionTitle; label?: string; lazy?: boolean; children: ReactNode }) {
   const Icon = icons[title];
-  const onFirstOpen = useContext(H5OrderSectionOpenContext);
+  const requestEmployees = useContext(H5OrderEmployeesContext);
   const [opened, setOpened] = useState(false);
   return <H5Disclosure className="h5-order-disclosure" defaultOpen={!lazy}
     onOpenChange={lazy && !opened ? open => {
       if (!open) return;
-      onFirstOpen?.(title);
+      if (title === "交付信息" || title === "资金明细") requestEmployees?.();
       setOpened(true);
     } : undefined} summary={<>
     <span className="h5-order-section-icon" aria-hidden><Icon /></span>{label}

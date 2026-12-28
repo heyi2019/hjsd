@@ -211,6 +211,8 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     const entry = await screen.findByRole("button", { name: /KU_00002.*HS0022/ });
     await ui.click(entry);
     expect(await screen.findByRole("heading", { name: "库存详情" })).toBeVisible();
+    expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
+    expect(ordersApi.executionDetail).toHaveBeenCalledWith(22, { fresh: true, imagePreviews: true });
     await ui.click(screen.getByRole("button", { name: "返回库存列表" }));
 
     expect(await screen.findByRole("button", { name: /KU_00002.*HS0022/ })).toBeVisible();
@@ -219,6 +221,10 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(ledger).toHaveBeenLastCalledWith(
       expect.objectContaining({ age_gt_days: 7, keyword: "acc", offset: 10 }), expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
+    await ui.click(screen.getByRole("button", { name: /KU_00002.*HS0022/ }));
+    expect(await screen.findByRole("heading", { name: "库存详情" })).toBeVisible();
+    expect(ordersApi.executionDetail).toHaveBeenCalledTimes(2);
+    expect(ordersApi.executionDetail).toHaveBeenLastCalledWith(22, { fresh: true, imagePreviews: true });
   });
 
   it("手机库存售出后按当前浏览位置返回列表或继续查看订单", () => {

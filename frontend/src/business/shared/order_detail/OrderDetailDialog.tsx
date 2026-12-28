@@ -14,7 +14,7 @@ import { ordersApi } from "../../../shared/api/orders-api/orders";
 import { useEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
 import { normalizeError } from "../../../shared/api/client";
 import type { AccountExecutionDetail } from "../../../shared/api/types/account-execution";
-import { H5OrderSectionOpenContext, type OrderSectionTitle } from "@h5/business/shared/order_detail/H5OrderDisclosure";
+import { H5OrderEmployeesContext } from "@h5/business/shared/order_detail/H5OrderDisclosure";
 import type { Order } from "../../../shared/api/types/orders";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -29,9 +29,7 @@ export function OrderDetailDialog({ orderId, initialRead, onClose, onPartyNaviga
   // 手机摘要不需要员工名单。交付负责人和可编辑流水共用首次展开时读取的名单。
   const [employeeOrder, setEmployeeOrder] = useState<number | null>(null);
   const { employees } = useEmployeeOptions(!mobile || employeeOrder === orderId);
-  const onSectionOpen = useCallback((title: OrderSectionTitle) => {
-    if (title === "交付信息" || title === "资金明细") setEmployeeOrder(orderId);
-  }, [orderId]);
+  const requestEmployees = useCallback(() => setEmployeeOrder(orderId), [orderId]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [unbound, setUnbound] = useState<Order | null>(null);
@@ -105,12 +103,12 @@ export function OrderDetailDialog({ orderId, initialRead, onClose, onPartyNaviga
         <div><span>游戏账号</span><strong>{detail.account.game_account || "—"}</strong></div>
         <div><span>账号成本</span><strong>{detail.account.cost_amount == null ? "—" : `¥${detail.account.cost_amount}`}</strong></div>
       </div>}{mobile && deferredDetail !== detail ? <div className="order-detail-dialog__loading"><Spin /></div> : (
-        <H5OrderSectionOpenContext.Provider value={onSectionOpen}>
+        <H5OrderEmployeesContext.Provider value={requestEmployees}>
           <OrderDetail tabbed onCashflowChanged={() => {
             if (currentView.current.orderId === orderId && currentView.current.detail === detail) setAttempt((n) => n + 1);
             onChanged?.();
           }} row={detail.account} detail={detail} contextOrderId={orderId} loading={false} employees={employees} onPartyClick={onPartyNavigate ? (party) => onPartyNavigate(partyDetailPath(party.entityType, party.id, false)) : undefined} />
-        </H5OrderSectionOpenContext.Provider>
+        </H5OrderEmployeesContext.Provider>
       )}</>}
     </FeatureModal>
   );

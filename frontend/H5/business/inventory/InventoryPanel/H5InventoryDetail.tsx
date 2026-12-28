@@ -32,7 +32,8 @@ export type H5InventoryDetailState = Pick<InventoryController["detail"],
   "orderExecutionDetails" | "orderExecutionLoading" | "loadOrderExecution" | "inlineEditId"
 >;
 
-export function H5InventoryDetail({ orderId, accountId, list, detail, renderDetail, onLeave }: {
+export function H5InventoryDetail({ orderId, accountId, list, detail, renderDetail, onLeave, opening }: {
+  opening?: { current: string | null };
   orderId: number;
   accountId: number;
   list: H5InventoryDetailList;
@@ -51,7 +52,9 @@ export function H5InventoryDetail({ orderId, accountId, list, detail, renderDeta
   const latest = useRef({ detail, row, listedRow, onLeave });
   latest.current = { detail, row, listedRow, onLeave };
   useEffect(() => {
-    if (valid) {
+    const fromList = opening?.current === location.pathname;
+    if (opening) opening.current = null;
+    if (valid && !fromList) {
       const { detail, listedRow } = latest.current;
       // 重进时保留同一绑定的已读资料，同时重新核对库存和订单状态。
       const cached = detail.orderExecutionDetails[orderId]?.account.id === accountId;

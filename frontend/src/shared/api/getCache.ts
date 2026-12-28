@@ -9,6 +9,8 @@ export type CacheAwareRequestConfig = AxiosRequestConfig & {
   /** POST 只读核对或校验，服务端不提交业务写入。 */
   readOnlyPost?: true;
   refreshCache?: boolean;
+  /** 已由页面保留上次结果，过期时把最新响应交还调用方。 */
+  awaitFresh?: boolean;
   /** 接口要求有响应正文时，避免重试再次命中空响应。 */
   skipEmptyCache?: boolean;
   /** 用于每次都必须到达后端的 GET，例如需要逐次记录审计的导出。 */
@@ -295,7 +297,7 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
       config.adapter = async () => fakeResponse(cached);
       return config;
     }
-    if (cached && cached.expireAt > now - GET_CACHE_MAX_STALE_MS) {
+    if (cached && !(config as CacheAwareRequestConfig).awaitFresh && cached.expireAt > now - GET_CACHE_MAX_STALE_MS) {
       if (!pending.has(key)) void startCachedRequest(key, config, true).request.catch(() => undefined);
       config.adapter = async () => fakeResponse(cached);
       return config;
@@ -332,5 +334,11 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
     return entry && entry.expireAt > Date.now() ? entry.data : undefined;
   }
 
-  return { clearApiCache, capturePrefetch, peekFreshGet };
+  function captureReadScope() {
+    const generation = cacheGeneration;
+    const identity = currentIdentity();
+    return () => generation === cacheGeneration && identity === currentIdentity();
+  }
+
+  return { clearApiCache, capturePrefetch, peekFreshGet, captureReadScope };
 }

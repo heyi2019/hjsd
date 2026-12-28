@@ -120,9 +120,9 @@ export const ordersApi = {
     keyword?: string;
     inventory_operator_ids?: number[];
     sale_operator_ids?: number[];
-  }) => api.get<OrderLedgerSummary>("/orders/ledger-summary", { params, paramsSerializer: { indexes: null } }).then((r) => r.data),
+  }) => api.get<OrderLedgerSummary>("/orders/ledger-summary", { params, paramsSerializer: { indexes: null }, awaitFresh: true } as CacheAwareRequestConfig).then((r) => r.data),
   listPage: (params?: OrderListParams & { include_summary?: boolean }, signal?: AbortSignal) =>
-    api.get<PageResponse<Order> & { summary?: OrderLedgerSummary }>("/orders", { params, paramsSerializer: { indexes: null }, signal }).then((r) => r.data),
+    api.get<PageResponse<Order> & { summary?: OrderLedgerSummary }>("/orders", { params, paramsSerializer: { indexes: null }, signal, awaitFresh: true } as CacheAwareRequestConfig).then((r) => r.data),
   ledgerRow: (orderId: number) =>
     api.get<Order>(`/orders/${orderId}/ledger-row`).then((r) => r.data),
   /** 导出按当前筛选取全部匹配订单，不受页面大小影响。 */

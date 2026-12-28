@@ -1,3 +1,4 @@
+import { useListResume } from "@/shared/reload/useListResume";
 import { useBusinessSearch } from "@/business/shared/businessSearch";
 import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
@@ -116,17 +117,20 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const { ledgerSummary, gameTypes, summaryLoading, summaryError, loadSummary, loadPage } = useLedgerSummary(
     summaryFilters, active && defaultsReady && queryReady, searchRevision,
   );
+  const beginList = useListResume(active);
   const loadList = useCallback(async (refresh = false) => {
     if (!mounted.current) return;
     const { token: requestId, signal } = requestSequence.startRead();
-    setLoading(true);
+    const params = {
+      ...queryFilters,
+      sort_desc: ledgerSortDesc,
+      limit: pageSize,
+      offset: (page - 1) * pageSize,
+    };
+    const display = beginList(params);
+    setLoading(!display.resume);
     try {
-      const result = await loadPage({
-        ...queryFilters,
-        sort_desc: ledgerSortDesc,
-        limit: pageSize,
-        offset: (page - 1) * pageSize,
-      }, refresh, signal);
+      const result = await loadPage(params, refresh, signal);
       if (!mounted.current || !requestSequence.isCurrent(requestId)) return;
       assertPageResponse(result);
       const lastPage = Math.max(1, Math.ceil(result.total / pageSize));
@@ -137,6 +141,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
         setPage(lastPage);
         return;
       }
+      display.commit();
       setOrders(result.items);
       setPageTotal(result.total);
       setLoadError(null);
@@ -150,7 +155,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     } finally {
       if (mounted.current && requestSequence.isCurrent(requestId)) setLoading(false);
     }
-  }, [queryFilters, ledgerSortDesc, page, pageSize, requestSequence, mounted, loadPage]);
+  }, [queryFilters, ledgerSortDesc, page, pageSize, requestSequence, mounted, loadPage, beginList]);
 
   useEffect(() => {
     if (active && hasEntryFilters) {

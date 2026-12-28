@@ -1,3 +1,4 @@
+import { useListResume } from "@/shared/reload/useListResume";
 import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useCustomerListRefresh } from "../shared/list/useCustomerListRefresh";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
@@ -80,16 +81,19 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
     });
   };
 
+  const beginList = useListResume(active);
+  const beginSummary = useListResume(active);
   const loadList = useCallback(async () => {
     if (!mounted.current) return;
     const request = listRequest.start();
-    setLoading(true);
     const params = {
       ...filters,
       limit: pageSize,
       offset: (page - 1) * pageSize,
       ...(sortDesc ? {} : { sort_desc: false }),
     };
+    const display = beginList(params);
+    setLoading(!display.resume);
     await customersApi.page(params).then((customerPage) => {
       if (!mounted.current || !listRequest.isCurrent(request)) return;
       assertPageResponse(customerPage);
@@ -97,6 +101,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
         setPage(Math.max(1, Math.ceil(customerPage.total / pageSize)));
         return;
       }
+      display.commit();
       setRows(customerPage.items);
       setPageCount({ filters, total: customerPage.total });
       setError(null);
@@ -108,14 +113,15 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
     }).finally(() => {
       if (mounted.current && listRequest.isCurrent(request)) setLoading(false);
     });
-  }, [filters, page, pageSize, sortDesc, listRequest, mounted]);
+  }, [filters, page, pageSize, sortDesc, listRequest, mounted, beginList]);
 
   const loadSummary = useCallback(async () => {
     if (!mounted.current) return;
     const request = summaryRequest.start();
-    setSummaryLoading(true);
     setSummaryError(null);
     const params = { today_date: today(), ...summaryFilters };
+    const display = beginSummary(params);
+    setSummaryLoading(!display.resume);
     await customersApi.summary(params).then((customerSummary) => {
       if (!mounted.current || !summaryRequest.isCurrent(request)) return;
       if (!customerSummary || !Number.isSafeInteger(customerSummary.total_count)
@@ -125,6 +131,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
           || customerSummary.today_count > customerSummary.month_count) {
         throw new Error("客户统计数据不完整，请重新加载");
       }
+      display.commit();
       setSummary(customerSummary);
     }).catch((err) => {
       if (mounted.current && summaryRequest.isCurrent(request)) {
@@ -134,7 +141,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
     }).finally(() => {
       if (mounted.current && summaryRequest.isCurrent(request)) setSummaryLoading(false);
     });
-  }, [summaryFilters, summaryRequest, mounted]);
+  }, [summaryFilters, summaryRequest, mounted, beginSummary]);
 
   const resetKey = JSON.stringify([Boolean(orderFilter), orderFilter?.from, orderFilter?.to, createdPeriod?.from, createdPeriod?.to]);
   const load = useCustomerListRefresh({

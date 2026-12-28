@@ -59,8 +59,8 @@ api.interceptors.request.use((config) => {
   }
 });
 
-const { clearApiCache, capturePrefetch, peekFreshGet } = installGetCache(api, API_BASE, ACCESS_TOKEN_KEY, currentDevUser);
-export { clearApiCache, capturePrefetch, peekFreshGet };
+const { clearApiCache, capturePrefetch, peekFreshGet, captureReadScope } = installGetCache(api, API_BASE, ACCESS_TOKEN_KEY, currentDevUser);
+export { clearApiCache, capturePrefetch, peekFreshGet, captureReadScope };
 
 export type SessionUser = {
   id: number;

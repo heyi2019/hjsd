@@ -12,8 +12,8 @@ export type CustomerOption = Pick<Customer, "id" | "customer_no" | "display_name
 const customerPage = (params?: CustomerListParams) =>
   api.get<PageResponse<Customer>>("/customers", {
     params: { limit: 10, offset: 0, ...params },
-    paramsSerializer: { indexes: null },
-  }).then((r) => r.data);
+    paramsSerializer: { indexes: null }, awaitFresh: true,
+  } as CacheAwareRequestConfig).then((r) => r.data);
 
 export const customersApi = {
   get: (id: number) => api.get<Customer>(`/customers/${id}`, { refreshCache: true } as CacheAwareRequestConfig).then((r) => r.data),
@@ -23,7 +23,7 @@ export const customersApi = {
   },
   optionsByIds: (ids: number[]) => api.get<CustomerOption[]>("/customers/options/by-ids", { params: { ids }, paramsSerializer: { indexes: null }, refreshCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   summary: (params: CustomerFilterParams & { today_date: string }) =>
-    api.get<CustomerSummary>("/customers/summary", { params, paramsSerializer: { indexes: null } }).then((r) => r.data),
+    api.get<CustomerSummary>("/customers/summary", { params, paramsSerializer: { indexes: null }, awaitFresh: true } as CacheAwareRequestConfig).then((r) => r.data),
   /** 返回一个后端分页窗口，默认只请求当前列表页。 */
   page: (params?: CustomerListParams) => customerPage(params),
   create: (payload: Partial<Customer>, key: string) =>

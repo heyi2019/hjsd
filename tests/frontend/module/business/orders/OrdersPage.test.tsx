@@ -610,8 +610,14 @@ describe("OrdersPage：四类订单台账", () => {
     await ui.click(screen.getByRole("tab", { name: "库存中心" }));
     expect(panel).toBeInTheDocument();
     expect(panel).toHaveAttribute("aria-hidden", "true");
-    setupLedgerApi([{ ...order, cost_amount: "678.90" }]);
+    let finish!: (value: Awaited<ReturnType<typeof ordersApi.listPage>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof ordersApi.listPage>>>(resolve => { finish = resolve; });
+    vi.mocked(ordersApi.listPage).mockReturnValueOnce(pending);
     await ui.click(screen.getByRole("tab", { name: "订单台账" }));
+    await waitFor(() => expect(ordersApi.listPage).toHaveBeenCalledTimes(2));
+    expect(cell).toBeVisible();
+    expect(cell.closest("[inert]")).toBeNull();
+    await act(async () => finish(pageResponse([{ ...order, cost_amount: "678.90" }]) as never));
     const updated = await screen.findByText("¥678.90");
     expect(updated.closest('[role="tabpanel"]')).toBe(panel);
     expect(updated).toBeVisible();

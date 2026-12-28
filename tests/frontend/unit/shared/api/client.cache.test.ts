@@ -66,7 +66,7 @@ vi.mock("axios", async (importOriginal) => {
 
 import axios from "axios";
 import { loadTeamScope, resetTeamScope } from "@/shared/api/teamSelection";
-import { capturePrefetch, ACCESS_TOKEN_KEY, checkBackendHealth, clearApiCache, setDevUser } from "@/shared/api/client";
+import { captureReadScope, capturePrefetch, ACCESS_TOKEN_KEY, checkBackendHealth, clearApiCache, setDevUser } from "@/shared/api/client";
 import { startPageLoadTiming } from "@/shared/lib/pageLoadTiming";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { reportsApi } from "@/shared/api/reports.api";
@@ -85,6 +85,25 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     clearApiCache();
     localStorage.removeItem("hj.dev-user");
     (axios as any).__resetCalls();
+  });
+
+  it("订单列表新鲜时复用，过期并发读取共享最新响应，写入后禁止恢复旧列表", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(10000);
+    try {
+      const current = captureReadScope();
+      const read = () => ordersApi.listPage({ limit: 10, offset: 0 });
+      const initial = await read();
+      expect(await read()).toBe(initial);
+      clock.mockReturnValue(14000);
+      const [first, second] = await Promise.all([read(), read()]);
+      expect(first).not.toBe(initial);
+      expect(second).toBe(first);
+      expect(current()).toBe(true);
+      await apiInstance().request({ method: "post", url: "/orders/42/cashflows" });
+      expect(current()).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("订单预览只复用本团队有效的编号和游戏，写入或过期后失效", async () => {

@@ -1,3 +1,4 @@
+import { useListResume } from "@/shared/reload/useListResume";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { isValidFacetCounts } from "@/shared/lib/lists/pageResponse";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -17,11 +18,13 @@ export function useLedgerSummary(queryFilters: SummaryFilters, ready: boolean, s
 
   const needsSummary = useRef(true);
   const combinedRead = useRef<ReturnType<typeof ordersApi.listPage> | null>(null);
+  const beginSummary = useListResume(ready);
   const loadSummary = useCallback(async (page?: ReturnType<typeof ordersApi.listPage>) => {
     if (!mounted.current) return;
     const requestId = request.start();
     needsSummary.current = false;
-    setSummaryLoading(true);
+    const display = beginSummary(queryFilters);
+    setSummaryLoading(!display.resume);
     setSummaryError(null);
     try {
       const result = page ? (await page).summary : await ordersApi.ledgerSummary(queryFilters);
@@ -30,6 +33,7 @@ export function useLedgerSummary(queryFilters: SummaryFilters, ready: boolean, s
         || !isValidFacetCounts(result.type_total, result.type_counts)) {
         throw new Error("订单统计数据不完整，请重新加载");
       }
+      display.commit();
       setLedgerSummary(result);
       setGameTypes(result.game_types);
       setSummaryError(null);
@@ -43,16 +47,13 @@ export function useLedgerSummary(queryFilters: SummaryFilters, ready: boolean, s
     } finally {
       if (mounted.current && request.isCurrent(requestId)) setSummaryLoading(false);
     }
-  }, [queryFilters, request, mounted]);
+  }, [queryFilters, request, mounted, beginSummary]);
 
   // 由列表统一控制搜索防抖。翻页和排序不会使同一筛选条件的统计失效。
   useEffect(() => {
     needsSummary.current = true;
     combinedRead.current = null;
-    if (!ready) {
-      setSummaryLoading(false);
-      setLedgerSummary(null);
-    }
+    if (!ready) setSummaryLoading(false);
     return request.invalidate;
   }, [ready, queryFilters, searchRevision, request]);
 

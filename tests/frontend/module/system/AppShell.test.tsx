@@ -159,6 +159,26 @@ beforeEach(() => {
     : [] as never);
 });
 
+it("工作台仅按可见入口和权限预热列表配置，离开后停止后续请求", async () => {
+  const { warmNavigationLists } = await import("@/app/pagePrefetch");
+  const visible = ["business", "customers"];
+  await warmNavigationLists(visible, code => code === "customer.read", () => true);
+  expect(listColumnsApi.all).toHaveBeenCalledTimes(1);
+  expect(listColumnsApi.all).toHaveBeenCalledWith("CUSTOMER");
+  expect(customersApi.page).not.toHaveBeenCalled();
+  await warmNavigationLists(["funds"], () => true, () => true);
+  expect(listColumnsApi.all).toHaveBeenCalledTimes(1);
+  let current = true;
+  vi.mocked(listColumnsApi.all).mockImplementationOnce(async () => {
+    current = false;
+    return [];
+  });
+  await warmNavigationLists(visible, () => true, () => current);
+  expect(listColumnsApi.all).toHaveBeenCalledTimes(2);
+  expect(listColumnsApi.all).toHaveBeenLastCalledWith("INVENTORY");
+  expect(ordersApi.listPage).not.toHaveBeenCalled();
+});
+
 it("订单直达预取并行读取汇总，切换会话后不再发起列表请求", async () => {
   const { prefetchLedgerEntry } = await import("@/business/orders/ledger/query/ledgerEntry");
   await prefetchLedgerEntry(() => false);
@@ -171,6 +191,37 @@ it("订单直达预取并行读取汇总，切换会话后不再发起列表请�
   expect(ordersApi.listPage).not.toHaveBeenCalled();
   await prefetchLedgerEntry(() => true);
   expect(ordersApi.listPage).toHaveBeenCalledWith({ mine: false, sort_desc: true, limit: 10, offset: 0 });
+});
+
+it("H5 我的订单只预取本人数据，附加筛选时不提前查询", async () => {
+  const { prefetchEntry } = await import("@/app/pagePrefetch");
+  prefetchEntry("/business/ledger", "?mine=true&keyword=TH", () => true, true);
+  prefetchEntry("/business/ledger", "?mine=true", () => false, true);
+  prefetchEntry("/business/ledger", "?mine=true", () => true, true);
+  await waitFor(() => expect(ordersApi.listPage).toHaveBeenCalledTimes(1));
+  expect(ordersApi.listPage).toHaveBeenCalledWith({ mine: true, sort_desc: true, limit: 10, offset: 0 });
+  expect(ordersApi.ledgerSummary).toHaveBeenCalledTimes(1);
+  expect(ordersApi.ledgerSummary).toHaveBeenCalledWith({ mine: true });
+});
+
+it("H5 订单首页并行读取，遇到自定义分页排序后再次进入不再猜测默认值", async () => {
+  const { prefetchLedgerEntry } = await import("@/business/orders/ledger/query/ledgerEntry");
+  const lists = await import("@/shared/lib/lists/listColumns");
+  const defaults = vi.spyOn(lists, "readListDefaults").mockResolvedValue({ pageSize: 25, sortDesc: false });
+  try {
+    const start = () => prefetchLedgerEntry(() => true, { mobile: true });
+    const pending = start();
+    expect(ordersApi.listPage).toHaveBeenCalledWith({ mine: false, sort_desc: true, limit: 10, offset: 0 });
+    await pending;
+    expect(ordersApi.listPage).toHaveBeenLastCalledWith({ mine: false, sort_desc: false, limit: 25, offset: 0 });
+    vi.mocked(ordersApi.listPage).mockClear();
+    await start();
+    expect(ordersApi.listPage).toHaveBeenCalledTimes(1);
+    expect(ordersApi.listPage).toHaveBeenCalledWith({ mine: false, sort_desc: false, limit: 25, offset: 0 });
+  } finally {
+    defaults.mockRestore();
+    sessionStorage.removeItem("erp.ledger.customView");
+  }
 });
 
 it("业务首屏预取复用库存与游戏数据请求，重复调用不重复请求", async () => {

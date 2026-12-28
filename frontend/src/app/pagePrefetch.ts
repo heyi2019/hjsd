@@ -39,7 +39,7 @@ export function warmEntryModules(pathname: string, mobile: boolean) {
   if (ledgerEntry.test(pathname)) {
     void warm(loadLedgerEntry);
     void warm(pageLoaders.business);
-    void OrdersLedgerPanel.preload();
+    if (!mobile) void OrdersLedgerPanel.preload();
     return true;
   }
   if (inventoryEntry.test(pathname)) {
@@ -93,10 +93,11 @@ export function prefetchEntry(pathname: string, search: string, can: Can, mobile
     if (tab === "ledger" && can("order.read")) {
       void warm(pageLoaders.business);
       OrdersLedgerPanel.preload();
-      if (!search && ledgerEntry.test(pathname)) {
+      const mine = mobile && search === "?mine=true";
+      if ((!search || mine) && ledgerEntry.test(pathname)) {
         const current = captureApiSession();
         const href = window.location.href;
-        void loadLedgerEntry().then(module => module.prefetchLedgerEntry(() => current() && window.location.href === href))
+        void loadLedgerEntry().then(module => module.prefetchLedgerEntry(() => current() && window.location.href === href, { mine, mobile }))
           .catch(() => undefined);
       } else prepareList("LEDGER");
     } else if (tab === "collections" && can("installment.read")) {
@@ -152,18 +153,41 @@ function prepareCenterList(key: string, can: Can, tab?: string) {
   }
 }
 
-export function prefetchOnIntent(key: string, can: Can) {
+export function prefetchOnIntent(key: string, can: Can, visited = false) {
+  if (key === "business" && can("inventory.read")) {
+    prepareInventory();
+    void warm(pageLoaders.business);
+    void InventoryPanel.preload();
+    return;
+  }
   void prefetchPage(key);
-  if (key === "business" && can("inventory.read")) prepareInventory();
+  if (key === "customers" && !visited && can("customer.read")) prepareCustomerHome();
   else prepareCenterList(key, can);
 }
 
+// 只预热配置，不提前拉业务记录。使用按账号和团队隔离的短期 GET 缓存，
+// 避免空闲时的失败或迟到响应改变已挂载列表的配置状态。
+export async function warmNavigationLists(visible: string[], can: Can, current: () => boolean) {
+  const scopes: string[] = [];
+  if (visible.includes("business") && can("inventory.read")) scopes.push("INVENTORY");
+  if (visible.includes("customers") && can("customer.read")) scopes.push("CUSTOMER");
+  if (visible.includes("business") && can("order.read")) scopes.push("LEDGER");
+  if (!scopes.length || !current()) return;
+  const { listColumnsApi } = await import("../shared/api/orders-api/list-columns");
+  for (const scope of scopes) {
+    if (!current()) return;
+    await listColumnsApi.all(scope);
+  }
+}
+
 /** 登录期间逐个预加载页面。卸载只取消排队任务，已加载页面继续与导航悬停共用。 */
-export function prefetchAllPages(visible: string[]): (() => void) | undefined {
+export function prefetchAllPages(visible: string[], can: Can): (() => void) | undefined {
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   if (connection?.saveData || connection?.effectiveType === "slow-2g" || connection?.effectiveType === "2g") return;
 
   const keys = Object.keys(pageLoaders).filter(key => visible.includes(key));
+  const current = captureApiSession();
+  const onWorkbench = () => !stopped && !document.hidden && window.location.hash.split("?")[0] === "#/workbench" && current();
   let index = 0;
   let stopped = false;
   let cancelPending: (() => void) | undefined;
@@ -180,6 +204,9 @@ export function prefetchAllPages(visible: string[]): (() => void) | undefined {
   function run() {
     if (stopped) return;
     cancelPending = undefined;
+    if (index === 0 && connection?.effectiveType !== "3g" && onWorkbench()) {
+      void warmNavigationLists(visible, can, onWorkbench).catch(() => undefined);
+    }
     void prefetchPage(keys[index++]).then(() => {
       if (!stopped) scheduleNext();
     });

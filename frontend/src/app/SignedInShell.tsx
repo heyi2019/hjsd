@@ -117,7 +117,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
     .filter(({ key }) => import.meta.env.MODE !== "guest" || key !== "settings")
     .filter(({ key, requiredPermission }) => key === "operations" ? canAccessOperations(can) : key === "funds" ? visibleFundsTabs(can).length > 0 : !requiredPermission || can(requiredPermission));
   const warmPages = navItems.map(entry => entry.key).join(",");
-  useEffect(() => prefetchAllPages(warmPages.split(",")), [warmPages]);
+  useEffect(() => prefetchAllPages(warmPages.split(","), can), [warmPages, can, dataOwnerKey]);
   return (
     <div className="app-shell" data-collapsed={!mobile && collapsed}>
       {/* WCAG 2.4.1 Bypass Blocks：键盘 Tab 首站跳过侧栏导航直达主内容。
@@ -140,6 +140,9 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
           {navItems.map(entry => {
             const { key, label } = entry;
             const isCurrent = active === key;
+            const prepare = () => {
+              if (!isCurrent) prefetchOnIntent(key, can, visited.has(key));
+            };
             return (
               <button
                 key={key}
@@ -147,9 +150,9 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
                 data-nav-key={key}
                 className={isCurrent ? "nav-item nav-item--active" : "nav-item"}
                 onClick={() => navigateTo(key)}
-                onPointerDown={event => { if (event.pointerType === "touch") prefetchOnIntent(key, can); }}
-                onMouseEnter={() => prefetchOnIntent(key, can)}
-                onFocus={() => prefetchOnIntent(key, can)}
+                onPointerDown={event => { if (event.pointerType === "touch") prepare(); }}
+                onMouseEnter={prepare}
+                onFocus={prepare}
                 aria-label={label}
                 title={label}
                 aria-current={isCurrent ? "page" : undefined}

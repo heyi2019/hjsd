@@ -53,8 +53,8 @@ export function useReferenceList<T>(resource: ReferenceData, list: () => Promise
 
   useEffect(() => {
     mounted.current = true;
-    const unsubscribe = subscribeReferenceDataChanged(resource, () => {
-      if (sameSource(requested.current, { resource, list })) void reload().catch(() => undefined);
+    const unsubscribe = subscribeReferenceDataChanged(resource, (_, read) => {
+      if (sameSource(requested.current, { resource, list })) void reload(() => read(list)).catch(() => undefined);
     });
     if (autoLoad) void reload().catch(() => undefined);
     else setState((previous) => sameSource(previous, { resource, list }) && previous.loading

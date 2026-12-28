@@ -4,8 +4,8 @@ import "@h5/business/shared/sale/H5SaleModal.css";
 import { ShoppingCartOutlined } from "@ant-design/icons";
 /** 库存账号售出：回收 / 提号 / 代挂账号从库存中心售出，按货源类型映射订单类型与买家角色。 */
 import { Alert, Form } from "antd";
-import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
-import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { saleTypes, type SaleInventoryType } from "./saleTypes";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Account } from "../../../shared/api/types/accounts";
 import { BusinessRegistrationModal, ErrorBanner, PermissionButton } from "../../../shared/ui";
 import { CustomFieldSections } from "../../../shared/forms/configurable-field/custom-fields";
@@ -21,21 +21,6 @@ import "../forms/OrderRegistration.css";
 import { useSaleInitialization } from "./useSaleInitialization";
 import { useSaleSubmission } from "./useSaleSubmission";
 import "./SaleModal.css";
-
-const saleTypes = {
-  RECOVERY: { scope: "SALEREC", title: "售出回收账号" },
-  PICKUP: { scope: "SALETH", title: "售出提号账号" },
-  CONSIGNMENT: { scope: "SALEDG", title: "售出代挂账号" },
-} as const;
-type SaleInventoryType = keyof typeof saleTypes;
-
-// 台账点击时并行读取表单配置。类型只用于预读，实际表单仍以核验后的库存账号为准。
-// GET 层复用在途请求，失败时由正式表单显示错误和重试入口。
-export function preloadSaleFields(orderType: string) {
-  const type = orderType === "DG" ? "CONSIGNMENT" : orderType === "TH" ? "PICKUP" : "RECOVERY";
-  const { scope } = saleTypes[type];
-  void Promise.allSettled([orderFormFieldsApi.list(scope, true), orderFormFieldsApi.listSectionLabels(scope)]);
-}
 
 function SaleCustomerNotice({ consignment }: { consignment: boolean }) {
   const config = useFieldConfig();
@@ -67,21 +52,10 @@ export const RecoverySaleModal = saleVariant("RECOVERY");
 export const PickupSaleModal = saleVariant("PICKUP");
 export const ConsignmentSaleModal = saleVariant("CONSIGNMENT");
 
-// 打开、关闭只更新售出弹窗，避免重绘整张库存或订单台账。
-export function SaleModal({ openRef, onClose, onCreated }: {
-  openRef: Ref<(account: Account) => void>;
-  onClose?: () => void;
-  onCreated: InventorySaleModalProps["onCreated"];
-}) {
-  const [account, setAccount] = useState<Account | null>(null);
-  useImperativeHandle(openRef, () => setAccount, []);
-  if (!account) return null;
-  const type = account.inventory_type;
+export function SaleDialog(props: InventorySaleModalProps) {
+  const type = props.account?.inventory_type;
   const Modal = type === "CONSIGNMENT" ? ConsignmentSaleModal : type === "PICKUP" ? PickupSaleModal : RecoverySaleModal;
-  return <Modal account={account} onCreated={onCreated} onClose={() => {
-    setAccount(null);
-    onClose?.();
-  }} />;
+  return <Modal {...props} />;
 }
 
 function SaleForm(props: InventorySaleModalProps & { account: Account; inventoryType: SaleInventoryType }) {

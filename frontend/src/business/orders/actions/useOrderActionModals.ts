@@ -15,7 +15,7 @@ import { appMessage } from "../../../shared/ui/appFeedback";
 import type { LatestRequest } from "../../../shared/hooks/useLatestRequest";
 import type { OrderProfileTarget } from "../../shared/operations/profile-modal";
 import { useProfitAllocation } from "../../profit_allocation/useProfitAllocation";
-import { preloadSaleFields } from "../../shared/sale/SaleModal";
+import { preloadSaleFields } from "../../shared/sale/SaleEntry";
 import { useOrderOffsale } from "./useOrderOffsale";
 import { assertExecutionAccount } from "../../shared/order_detail/execution-account";
 

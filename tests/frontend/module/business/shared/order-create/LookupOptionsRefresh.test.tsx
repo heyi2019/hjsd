@@ -403,6 +403,22 @@ describe("基础资料变更后的选项", () => {
     expect(result.current.options?.[0].label).toBe("新平台");
   });
 
+  it("同一次基础资料变更只读取一次相同来源，连续变更分别刷新", async () => {
+    const list = vi.fn(async () => ["初始"]);
+    const { result } = renderHook(() => [
+      useReferenceList("employees", list),
+      useReferenceList("employees", list),
+    ]);
+    await waitFor(() => expect(result.current.every(item => item.settled)).toBe(true));
+    list.mockClear().mockResolvedValueOnce(["旧"]).mockResolvedValueOnce(["最新"]);
+    await act(async () => {
+      notifyReferenceDataChanged("employees");
+      notifyReferenceDataChanged("employees");
+    });
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(result.current.map(item => item.items)).toEqual([["最新"], ["最新"]]);
+  });
+
   it("基础资料切换后旧重载函数不打断当前请求，卸载后不再请求", async () => {
     let finish!: (value: string[]) => void;
     const pending = new Promise<string[]>((resolve) => { finish = resolve; });

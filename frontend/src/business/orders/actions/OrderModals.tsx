@@ -1,10 +1,7 @@
+import { CashflowModal, InventoryRebateModal, OrderPlatformOffsaleModal, OrderProfileModal } from "@/business/shared/ledgerForms";
 import { H5ActionFooterContext } from "@/shared/ui";
 import type { ComponentProps } from "react";
-import { CashflowModal } from "../../../finance/cashflow/CashflowModal";
-import { InventoryRebateModal } from "../../shared/rebate/RebateModal";
 import { InventoryAccountSummary } from "../../shared/inventory/InventoryAccountSummary";
-import { OrderProfileModal } from "../../shared/operations/profile-modal";
-import { OrderPlatformOffsaleModal } from "../../shared/operations/offsale/offsale-modal";
 import { type OrdersPageModalsController } from "../useOrdersPageController";
 import { SharedCancellationDialog, CancelTransactionModal } from "./OrderCancellationModals";
 import { AllocationModal } from "../../profit_allocation/OrderAllocationModal";
@@ -43,7 +40,7 @@ export function OrderModals({ controller, onNavigate, onAllocationExit }: { onAl
           ? <SharedCancellationDialog controller={controller} />
           : <CancelTransactionModal controller={controller} />}
         <AllocationModal onExit={onAllocationExit} controller={controller} onNavigate={onNavigate} />
-        <CashflowModal
+        {controller.cashflowTarget && <CashflowModal
           target={controller.cashflowTarget}
           summary={controller.cashflowTarget?.order ? <InventoryAccountSummary showYuan order={controller.cashflowTarget.order} /> : undefined}
           pools={controller.cashflowPools}
@@ -54,8 +51,8 @@ export function OrderModals({ controller, onNavigate, onAllocationExit }: { onAl
           onCreated={async (target) => {
             await Promise.all([controller.load(), controller.refreshCachedLedgerDetail(target.orderId)]);
           }}
-        />
-        <OrderProfileModal
+        />}
+        {controller.profileTarget && <OrderProfileModal
           target={controller.profileTarget}
           onClose={controller.closeOrderProfile}
           onSaved={(updated, target) => {
@@ -66,19 +63,19 @@ export function OrderModals({ controller, onNavigate, onAllocationExit }: { onAl
             void controller.load();
           }}
           operationSource="订单台账"
-        />
-        <OrderPlatformOffsaleModal
+        />}
+        {controller.orderOffsaleTarget && <OrderPlatformOffsaleModal
           account={controller.orderOffsaleTarget?.account ?? null}
           records={controller.orderOffsaleTarget?.records ?? []}
           onClose={controller.closeOrderOffsale}
           onSystemOffsale={controller.handleOrderSystemOffsale}
           onChanged={controller.handleOrderOffsaleChanged}
-        />
-        <InventoryRebateModal
+        />}
+        {controller.orderRebateTarget && <InventoryRebateModal
           account={controller.orderRebateTarget}
           onClose={controller.closeOrderRebate}
           onCreated={(account) => refreshAccountOrder(controller, account)}
-        />
+        />}
         <OrderAccountActionModals controller={controller} />
       </H5ActionFooterContext.Provider>
       <CreateBusinessModalWrapper controller={controller} />

@@ -3,15 +3,31 @@ import { clearApiCache } from "../api/client";
 export type ReferenceData = "employees" | "teams" | "pools" | "gameTypes" | "optionSets" | "formFields" | "formSections";
 type ChangeOrigin = "local" | "remote" | "refresh";
 
-const listeners = new Map<ReferenceData, Set<(origin: ChangeOrigin) => void>>();
+type SharedRead = <T>(load: () => Promise<T>) => Promise<T>;
+type Listener = (origin: ChangeOrigin, read: SharedRead) => void;
+const listeners = new Map<ReferenceData, Set<Listener>>();
 const eventKey = "hj.reference-data-changed";
 const resources = new Set<ReferenceData>(["employees", "teams", "pools", "gameTypes", "optionSets", "formFields", "formSections"]);
 
 function dispatchReferenceDataChanged(resource: ReferenceData, origin: ChangeOrigin): void {
-  for (const listener of listeners.get(resource) ?? []) listener(origin);
+  // 只合并同一次变更的同源请求。下一次变更即使紧随其后也会发起新读取。
+  const reads = new Map<() => Promise<unknown>, Promise<unknown>>();
+  const read: SharedRead = <T>(load: () => Promise<T>) => {
+    const pending = reads.get(load);
+    if (pending) return pending as Promise<T>;
+    const task = load();
+    reads.set(load, task);
+    return task;
+  };
+  try {
+    for (const listener of listeners.get(resource) ?? []) listener(origin, read);
+  } finally {
+    // 断线恢复可能稍后重用读取函数，不能复用失败的请求。
+    reads.clear();
+  }
 }
 
-export function subscribeReferenceDataChanged(resource: ReferenceData, listener: (origin: ChangeOrigin) => void): () => void {
+export function subscribeReferenceDataChanged(resource: ReferenceData, listener: Listener): () => void {
   let subscribers = listeners.get(resource);
   if (!subscribers) {
     subscribers = new Set();

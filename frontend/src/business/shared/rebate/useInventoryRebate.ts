@@ -42,7 +42,8 @@ export type InventoryRebateProps = {
 export function useInventoryRebate(props: InventoryRebateProps) {
   const readRebates = useSession().can("rebate.read");
   const [loadedOrder, setLoadedOrder] = useState<SourceOrder>();
-  const [loading, setLoading] = useState(false);
+  // 按需挂载时先等待明细，避免首帧出现随后会被重置的输入框。
+  const [loading, setLoading] = useState(props.account?.source_order_id != null);
   const [detailsError, setDetailsError] = useState<{ message: string; code?: string } | null>(null);
   const [detailsAttempt, setDetailsAttempt] = useState(0);
   const accountKey = `${props.account?.id ?? "closed"}:${props.account?.source_order_id ?? "none"}`;

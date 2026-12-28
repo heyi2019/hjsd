@@ -85,7 +85,9 @@ export function useInventoryColumns(context: InventoryActionContext) {
     },
     { title: "游戏账号/产品", key: "account_game_account",
       shouldCellUpdate: (row, previous) => row.account_game_account !== previous.account_game_account, width: 120, ellipsis: true, render: (_v, row) => inventoryCellValue(row.account_game_account) },
-    { title: "业务模式", key: "business_mode", width: 80, ellipsis: true, render: (_v, row) => {
+    { title: "业务模式", key: "business_mode",
+      shouldCellUpdate: (row, previous) => (row.business_mode ?? row.account_business_mode) !== (previous.business_mode ?? previous.account_business_mode),
+      width: 80, ellipsis: true, render: (_v, row) => {
       const mode = row.business_mode ?? row.account_business_mode;
       return mode ? BUSINESS_MODE_LABEL[mode] ?? mode : inventoryCellValue(null);
     } },

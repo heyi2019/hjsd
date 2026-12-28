@@ -92,13 +92,21 @@ export function useLedgerColumns(actions: LedgerActionContext, reloadOrders: () 
     },
     { title: "库存编号", dataIndex: "stock_no",
       shouldCellUpdate: (row, previous) => row.stock_no !== previous.stock_no, width: "var(--col-w-86)", ellipsis: true, render: (v: string | null) => v || "-" },
-    { title: "入库操作人", dataIndex: "inventory_operator", width: "var(--col-w-100)", ellipsis: true, render: (v: string | null, order) => v || (!order.account_id ? order.business_operator : null) || "待关联" },
-    { title: "游戏账号/产品", dataIndex: "account_game_account", width: "var(--col-w-120)", ellipsis: true, render: (v: string | null, row) => v || (row.account_id ? "待补资料" : "待关联") },
-    { title: "业务模式", key: "business_mode", width: "var(--col-w-80)", ellipsis: true, render: (_v, order) => {
+    { title: "入库操作人", dataIndex: "inventory_operator",
+      shouldCellUpdate: (row, previous) => row.inventory_operator !== previous.inventory_operator || row.account_id !== previous.account_id || row.business_operator !== previous.business_operator,
+      width: "var(--col-w-100)", ellipsis: true, render: (v: string | null, order) => v || (!order.account_id ? order.business_operator : null) || "待关联" },
+    { title: "游戏账号/产品", dataIndex: "account_game_account",
+      shouldCellUpdate: (row, previous) => row.account_game_account !== previous.account_game_account || row.account_id !== previous.account_id,
+      width: "var(--col-w-120)", ellipsis: true, render: (v: string | null, row) => v || (row.account_id ? "待补资料" : "待关联") },
+    { title: "业务模式", key: "business_mode",
+      shouldCellUpdate: (row, previous) => (row.business_mode ?? row.account_business_mode) !== (previous.business_mode ?? previous.account_business_mode),
+      width: "var(--col-w-80)", ellipsis: true, render: (_v, order) => {
       const mode = order.business_mode ?? order.account_business_mode;
       return mode ? BUSINESS_MODE_LABEL[mode] ?? mode : "-";
     } },
-    { title: "业务类型", key: "inventory_type", width: "var(--col-w-70)", ellipsis: true, render: (_v, order) => {
+    { title: "业务类型", key: "inventory_type",
+      shouldCellUpdate: (row, previous) => inventoryTypeOfOrder(row) !== inventoryTypeOfOrder(previous),
+      width: "var(--col-w-70)", ellipsis: true, render: (_v, order) => {
       const inventoryType = inventoryTypeOfOrder(order);
       return inventoryType ? BUSINESS_TYPE_LABEL[inventoryType] ?? inventoryType : "-";
     } },

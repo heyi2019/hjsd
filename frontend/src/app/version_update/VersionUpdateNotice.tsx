@@ -1,5 +1,4 @@
 import { BellOutlined } from "@ant-design/icons";
-import versionHistory from "virtual:version-history";
 import type { ReleasePlatform } from "../../shared/api/versionHistory.api";
 import { useReleaseFormGuard } from "./useReleaseFormGuard";
 import { useVersionUpdate } from "./useVersionUpdate";
@@ -22,7 +21,7 @@ export function VersionUpdateNotice({ currentVersion, platform, onRefresh }: Not
   </div>;
 
   return <VersionUpdateDialog
-    key={prompt.version} release={prompt} history={versionHistory.publishedVersions}
+    key={prompt.version} release={prompt} history={prompt.history ?? []}
     pending={prompt.installed && pending} error={prompt.installed ? error : undefined}
     onConfirm={prompt.installed ? acknowledge : onRefresh}
   />;

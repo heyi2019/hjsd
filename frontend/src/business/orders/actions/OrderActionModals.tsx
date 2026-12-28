@@ -1,6 +1,6 @@
+import { OrderConsignmentModal } from "@/business/shared/ledgerForms";
 import { lazyForm } from "../../../shared/ui/LazyForm";
-import { OrderConsignmentModal } from "../../shared/operations/consignment/OrderConsignmentModal";
-import { SaleModal } from "../../shared/sale/SaleModal";
+import { SaleEntry } from "../../shared/sale/SaleEntry";
 import { type OrdersPageModalsController } from "../useOrdersPageController";
 
 const CreateBusinessModal = lazyForm(() => import("../../shared/order-create/CreateBusinessModal")
@@ -60,9 +60,9 @@ export function OrderAccountActionModals({ controller }: { controller: OrderAcco
   const consignment = controller.orderConsignmentTarget;
   return (
     <>
-      <SaleModal openRef={controller.orderSaleRef} onClose={controller.closeOrderSale}
+      <SaleEntry openRef={controller.orderSaleRef} onClose={controller.closeOrderSale}
         onCreated={(account) => refreshAccountOrder(controller, account)} />
-      <OrderConsignmentModal
+      {consignment && <OrderConsignmentModal
         account={consignment?.detail.account ?? null}
         initialDetail={consignment?.detail}
         orderId={consignment?.orderId}
@@ -70,7 +70,7 @@ export function OrderAccountActionModals({ controller }: { controller: OrderAcco
         onCreated={async (account, orderId) => {
           await Promise.all([controller.load(), controller.refreshCachedLedgerDetail(orderId, account.id)]);
         }}
-      />
+      />}
     </>
   );
 }

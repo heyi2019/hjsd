@@ -22,6 +22,30 @@ const shellStyles = new Set([
   "H5/shared/ui/H5ReportLayout.css",
 ].map(path => normalizePath(here(path))));
 
+// 台账首屏的零散样式按公共控件和业务详情分别合并，其他中心无需加载台账专用样式。
+const listStyles = new Set([
+  "src/shared/ui/CopyableValue.css",
+  "src/shared/ui/TimeOrderControl.css",
+  "src/shared/ui/game_icon/GameIcon.css",
+  "src/shared/ui/details/DesktopDetailFields.css",
+  "src/shared/ui/details/DetailSectionHeading.css",
+  "src/shared/ui/details/DetailTable.css",
+  "H5/shared/ui/H5Detail/H5DetailTable.css",
+  "H5/shared/ui/H5Actions.css",
+  "H5/shared/ui/H5PullToRefresh.css",
+  "H5/shared/ui/H5CardList.css",
+  "H5/shared/ui/H5DetailPage.css",
+].map(path => normalizePath(here(path))));
+const ledgerStyles = new Set([
+  "H5/business/shared/order_detail/H5LedgerSummary.css",
+  "src/business/shared/BusinessLedger.css",
+  "src/business/shared/order_detail/OrderDetailDialog.css",
+  "src/business/shared/cancellation/InventoryCancellationDialog.css",
+  "H5/business/H5Business.css",
+  "src/business/profit_allocation/OrderAllocationModal.css",
+  "H5/business/orders/H5AllocationModal.css",
+].map(path => normalizePath(here(path))));
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const backendPort =
@@ -100,6 +124,8 @@ export default defineConfig(({ mode }) => {
           // 避免登录入口预加载业务组件，也避免手工拆分循环依赖。
           manualChunks(id) {
             if (mode !== "guest" && shellStyles.has(id)) return "shell-ui";
+            if (mode !== "guest" && listStyles.has(id)) return "list-ui";
+            if (mode !== "guest" && ledgerStyles.has(id)) return "ledger-ui";
             if (!id.includes("node_modules")) return undefined;
             if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) {
               return "react";

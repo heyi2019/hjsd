@@ -1,3 +1,4 @@
+import { OrderPlatformOffsaleModal } from "@/business/shared/ledgerForms";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import { useConsignmentListings, type ListedPlatform } from "./useConsignmentListings";
 import { editListing, newListing, type ListingInput } from "./consignmentRequests";
@@ -29,7 +30,6 @@ import { useKeyedAsyncAction } from "@/shared/hooks/useKeyedAsyncAction";
 import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import { availableConsignmentPlatforms } from "./consignment-logic";
-import { OrderPlatformOffsaleModal } from "../offsale/offsale-modal";
 import "./consignment-modal.css";
 import "@/shared/ui/AdaptiveFormGrid/MoneyInput.css";
 
@@ -284,7 +284,7 @@ export function OrderConsignmentModal(props: {
       </FieldConfigBoundary>
     </BusinessRegistrationModal>
     {confirmation}
-    <OrderPlatformOffsaleModal
+    {offsaleTarget && <OrderPlatformOffsaleModal
       account={offsaleTarget ? props.account : null}
       records={offsaleTarget ? [offsaleTarget.listing] : []}
       initialListingId={offsaleTarget?.listing.id}
@@ -296,6 +296,6 @@ export function OrderConsignmentModal(props: {
         if (session.isCurrent(offsaleTarget.sessionToken)) await reloadListed(orderId);
         await props.onCreated(account, orderId);
       }}
-    />
+    />}
   </>);
 }

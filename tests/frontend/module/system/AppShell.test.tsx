@@ -245,6 +245,29 @@ it("业务首屏预取复用库存与游戏数据请求，重复调用不重复�
   expect(gameTypesApi.list).toHaveBeenCalledWith({ include_inactive: true });
 });
 
+it("H5 库存直达并行预取首页，自定义配置只补读匹配页且后续跳过默认请求", async () => {
+  const { prefetchBusinessData } = await vi.importActual<typeof import("@/shared/prefetch/businessData")>("@/shared/prefetch/businessData");
+  const lists = await import("@/shared/lib/lists/listColumns");
+  const defaults = vi.spyOn(lists, "readListDefaults").mockResolvedValue({ pageSize: 25, sortDesc: false });
+  const load = () => prefetchBusinessData(() => true, true);
+  try {
+    defaults.mockResolvedValueOnce({ pageSize: 10, sortDesc: true });
+    const first = load();
+    expect(stocksApi.inventoryLedger).toHaveBeenCalledWith({ sort_desc: true, limit: 10, offset: 0 });
+    await first;
+    expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(1);
+    await load();
+    expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(3);
+    expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith({ sort_desc: false, limit: 25, offset: 0 });
+    await load();
+    expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(4);
+    expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith({ sort_desc: false, limit: 25, offset: 0 });
+  } finally {
+    defaults.mockRestore();
+    sessionStorage.removeItem("erp.inventory.customView");
+  }
+});
+
 async function renderShell(options: { user?: string; initialPath?: string; mobile?: boolean } = {}) {
   const { initialPath = "/workbench", mobile, ...rest } = options;
   if (mobile) {

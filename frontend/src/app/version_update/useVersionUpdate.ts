@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import versionHistory from "virtual:version-history";
 import { confirmPublishedCandidate, type PublishedVersionRecord } from "../../settings/version_history/versionHistory";
 import { getBackendVersion } from "../../shared/api/client";
 import {
@@ -8,16 +7,19 @@ import {
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 
-export type ReleasePrompt = PublishedVersionRecord & { installed: boolean };
+export type ReleasePrompt = PublishedVersionRecord & { installed: boolean; history?: PublishedVersionRecord[] };
 
 async function installedRelease(record: PublishedVersionRecord, signal: AbortSignal): Promise<ReleasePrompt> {
   // 说明取自当前构建，避免下一次发布覆盖静态摘要。
-  const { currentCandidate, publishedVersions } = versionHistory;
+  // 仅未确认的已安装版本需要历史记录。静态资源不可用时仍按版本请求摘要。
+  const history = await import("virtual:version-history").then(module => module.default).catch(() => null);
+  const currentCandidate = history?.currentCandidate;
+  const publishedVersions = history?.publishedVersions ?? [];
   const bundled = currentCandidate?.version === record.version
     ? currentCandidate : publishedVersions.find(row => row.version === record.version);
   const notes = bundled ?? await getVersionUpdate(record.version.slice(1), signal).catch(() => null);
   return {
-    ...record, installed: true, h5Version: notes?.h5Version ?? null,
+    ...record, installed: true, history: publishedVersions, h5Version: notes?.h5Version ?? null,
     highlights: notes?.highlights.length ? notes.highlights : [`系统已更新至 ${record.version}。`],
   };
 }

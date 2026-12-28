@@ -58,10 +58,10 @@ export function warmEntryModules(pathname: string, mobile: boolean) {
   return false;
 }
 
-function prepareInventory() {
+function prepareInventory(mobile = false) {
   const current = captureApiSession();
   void loadInventoryDataModule().then(module => {
-    if (current()) return module.prefetchBusinessData(current);
+    if (current()) return module.prefetchBusinessData(current, mobile);
   }).catch(() => undefined);
 }
 
@@ -105,7 +105,7 @@ export function prefetchEntry(pathname: string, search: string, can: Can, mobile
       InstallmentsPanel.preload();
       prepareList("INSTALLMENT");
     } else if ((!tab || tab === "inventory") && can("inventory.read")) {
-      if (!search && inventoryEntry.test(pathname)) prepareInventory();
+      if (!search && inventoryEntry.test(pathname)) prepareInventory(mobile);
       else prepareList("INVENTORY");
       // 列表配置决定首屏分页和排序。让请求先发出，页面自身挂载无需等待预载。
       requestAnimationFrame(() => {

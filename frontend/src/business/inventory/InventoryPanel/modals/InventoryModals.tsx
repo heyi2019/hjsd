@@ -1,15 +1,11 @@
+import { CashflowModal, InventoryRebateModal, OrderConsignmentModal, OrderPlatformOffsaleModal, OrderProfileModal } from "@/business/shared/ledgerForms";
 import type { Account } from "@/shared/api/types/accounts";
 import { useSession } from "@/shared/state/session";
 import { money } from "@/shared/lib/format";
 import { InventoryCancellationDialog } from "@/business/shared/cancellation/InventoryCancellationDialog";
-import { OrderConsignmentModal } from "@/business/shared/operations/consignment/OrderConsignmentModal";
-import { OrderPlatformOffsaleModal } from "@/business/shared/operations/offsale/offsale-modal";
 import { submitSystemOffsale } from "@/business/shared/operations/offsale/useOffsaleTarget";
-import { OrderProfileModal } from "@/business/shared/operations/profile-modal";
-import { InventoryRebateModal } from "@/business/shared/rebate/RebateModal";
-import { CashflowModal } from "@/finance/cashflow/CashflowModal";
 import { InventoryAccountSummary } from "@/business/shared/inventory/InventoryAccountSummary";
-import { SaleModal } from "@/business/shared/sale/SaleModal";
+import { SaleEntry } from "@/business/shared/sale/SaleEntry";
 import type { InventoryController } from "../useInventoryController";
 import { mergeInventoryAccount } from "../types";
 
@@ -54,25 +50,25 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
 
   return (
     <>
-      <SaleModal openRef={saleRef}
+      <SaleEntry openRef={saleRef}
         onCreated={async (account) => {
           removeFromInventory(account.id);
           await load();
         }} />
-      <OrderConsignmentModal
+      {consignmentTarget && <OrderConsignmentModal
         account={consignmentTarget}
         onClose={() => setConsignmentTarget(null)}
         onCreated={refreshConsignment}
-      />
-      <InventoryRebateModal
+      />}
+      {rebateTarget && <InventoryRebateModal
         account={rebateTarget}
         onClose={() => setRebateTarget(null)}
         onCreated={async (account) => {
           await load();
           refreshExecution(account);
         }}
-      />
-      <CashflowModal
+      />}
+      {cashflowTarget && <CashflowModal
         target={cashflowTarget}
         summary={cashflowTarget?.account ? <InventoryAccountSummary showYuan account={cashflowTarget.account} orderNo={cashflowTarget.orderNo} /> : undefined}
         pools={cashflowPools}
@@ -85,7 +81,7 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
           await load();
           if (account) refreshExecution(account);
         }}
-      />
+      />}
       <InventoryCancellationDialog
         inventoryRefundDesign
         summary={voidTarget ? <InventoryAccountSummary account={voidTarget.account} showYuan /> : undefined}
@@ -106,7 +102,7 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
           退款登记后保留历史记录。
         </p> : null}
       />
-      <OrderPlatformOffsaleModal
+      {platformOffsaleTarget && <OrderPlatformOffsaleModal
         account={platformOffsaleTarget?.account ?? null}
         records={platformOffsaleTarget?.records ?? []}
         onClose={closePlatformOffsale}
@@ -118,8 +114,8 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
           throw error;
         })}
         onChanged={() => platformOffsaleTarget ? refreshConsignment(platformOffsaleTarget.account) : undefined}
-      />
-      <OrderProfileModal
+      />}
+      {profileTarget && <OrderProfileModal
         target={profileTarget}
         onClose={() => setProfileTarget(null)}
         onSaved={(updated, target) => {
@@ -131,7 +127,7 @@ export function InventoryModals({ list, detail, actions }: InventoryModalProps) 
           if (can("order.read")) refreshExecution(updated, target.orderId ?? updated.source_order_id);
         }}
         operationSource="库存中心"
-      />
+      />}
     </>
   );
 }

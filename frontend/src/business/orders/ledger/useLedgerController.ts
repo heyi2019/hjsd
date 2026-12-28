@@ -27,7 +27,7 @@ export function useLedgerController({
   const parent = useH5ListParent("/business/ledger");
   // 资金明细直达单笔订单，返回目标也是资金页。单行读取由 H5OrderLedgerDetail 负责。
   const deferPage = mobile && Boolean(detailRoute) && parent.split("?")[0] === "/funds";
-  const list = useLedgerList({ active, initialMine, initialFilters, deferPage });
+  const list = useLedgerList({ active, initialMine, initialFilters, deferPage, mobile });
   const { setOrders, load } = list;
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   // 弹窗挂在页签外，离开台账时应让尚未完成的打开请求失效。
@@ -98,6 +98,7 @@ export function useLedgerController({
     },
     modals: {
       ...exposedActionModals,
+      reloadAfterAllocation: list.reloadAfterAllocation,
       allocationLink: { active, orderId: initialAllocationOrderId, notificationId: initialAllocationNotificationId },
       ...cancellation,
       load,

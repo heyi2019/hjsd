@@ -7,6 +7,7 @@ import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-li
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { renderLight } from "@fixtures/shared/render";
+import { H5OrdersList } from "@h5/business/orders/ledger/H5OrdersList";
 import { OrdersPage } from "@/business/OrdersPage";
 import { updateListColumnScope } from "@/shared/lib/lists/listColumns";
 import { BusinessSearch } from "@/business/shared/businessSearch";
@@ -283,6 +284,54 @@ describe("OrdersPage：四类订单台账", () => {
     await waitFor(() => expect(screen.queryByText("HS-2026-0001")).not.toBeInTheDocument());
     expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ allocation_status: "pending", include_summary: true }), expect.any(AbortSignal));
     expect(ordersApi.ledgerSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it("手机未分润按筛选总数计数，保存后刷新失败保留原列表，重试确认清零才提示完成", async () => {
+    let ledger!: ReturnType<typeof useLedgerList>;
+    function Probe() {
+      ledger = useLedgerList({ active: true, initialMine: false, mobile: true });
+      return <H5OrdersList rows={ledger.orders} columns={[{ dataIndex: "order_no" }, { dataIndex: "allocation_status" }]}
+        pendingAllocation={ledger.allocationStatus === "pending"} allocationComplete={ledger.allocationComplete}
+        loading={ledger.loading} error={Boolean(ledger.loadError)} page={ledger.page} pageSize={10}
+        total={ledger.pageTotal} onReload={ledger.load} onOpen={() => {}} onAllocation={() => {}} onPageChange={() => {}} />;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await waitFor(() => expect(ledger.orders.length).toBeGreaterThan(0));
+    const row: Order = { ...orders[0], allocation_status: "pending", profit_allocation_allowed: true };
+    const empty = { ...pageResponse<Order>([]), summary: orderLedgerSummary({ total_count: 0 }) };
+    vi.mocked(ordersApi.listPage).mockResolvedValueOnce(empty);
+    act(() => ledger.setAllocationStatus("pending"));
+    await waitFor(() => expect(ledger.orders).toHaveLength(0));
+    expect(screen.queryByText("当前筛选下已全部分润")).toBeNull();
+    vi.mocked(ordersApi.listPage).mockResolvedValueOnce({ ...pageResponse([row], { total: 13 }), summary: orderLedgerSummary({ total_count: 13 }) });
+    await act(() => ledger.load());
+    expect(screen.getByText("剩余未分润 13 笔")).toBeVisible();
+    vi.mocked(ordersApi.listPage).mockRejectedValueOnce(new Error("刷新失败"));
+    await act(() => ledger.reloadAfterAllocation(row.id));
+    expect(screen.getByText("刷新失败，当前显示上次结果")).toBeVisible();
+    expect(screen.getByRole("button", { name: "未分润，打开分润" })).toBeDisabled();
+    expect(screen.queryByText("当前筛选下已全部分润")).toBeNull();
+    vi.mocked(ordersApi.listPage).mockResolvedValueOnce(empty);
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText("当前筛选下已全部分润")).toBeVisible();
+    expect(ledger.orders).toHaveLength(0);
+    expect(ledger.allocationStatus).toBe("pending");
+  });
+
+  it("手机订单切换筛选后请求失败不保留上一筛选的记录", async () => {
+    let ledger!: ReturnType<typeof useLedgerList>;
+    function Probe() {
+      ledger = useLedgerList({ active: true, initialMine: false, mobile: true });
+      return null;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await waitFor(() => expect(ledger.orders.length).toBeGreaterThan(0));
+    vi.mocked(ordersApi.listPage).mockRejectedValueOnce(new Error("读取失败"));
+    act(() => ledger.setAllocationStatus("pending"));
+    await waitFor(() => expect(ledger.loadError).not.toBeNull());
+    expect(ledger.orders).toHaveLength(0);
+    expect(ledger.pageTotal).toBe(0);
+    expect(ledger.allocationComplete).toBe(false);
   });
 
   it("分润筛选和写后刷新合并统计，翻页排序只取列表，旧响应不能覆盖新统计", async () => {

@@ -1,3 +1,4 @@
+import { DataState } from "@/shared/ui/DataState";
 import type { ReactNode } from "react";
 import type { ColumnsType } from "antd/es/table";
 import type { Order } from "@/shared/api/types/orders";
@@ -17,18 +18,22 @@ import "./H5OrdersList.css";
 type Props = H5CardListProps<Order> & {
   columns: ColumnsType<Order>;
   error: boolean;
+  pendingAllocation?: boolean;
+  allocationComplete?: boolean;
   emptyText?: ReactNode;
   onOpen: (order: Order) => void;
   onAllocation?: (order: Order) => void;
 };
 
-export function H5OrdersList({ columns, error, onOpen, onAllocation, emptyText = "暂无业务订单", ...list }: Props) {
+export function H5OrdersList({ columns, error, pendingAllocation, allocationComplete, onOpen, onAllocation, emptyText = "暂无业务订单", ...list }: Props) {
   const visible = visibleFieldKeys(columns);
   const { gameLabel, data: games } = useGameReferences();
   const contractStatuses = useOptionSetWithHistory("INSTALLMENT_STATUS");
 
-  return <H5CardList {...list} className="orders-h5-list" label="订单列表"
-    errorText={error ? "订单数据不可用" : undefined} emptyText={emptyText}>
+  const stale = error && list.rows.length > 0;
+  const cards = <H5CardList {...list} className="orders-h5-list" label="订单列表"
+    errorText={error && !stale ? "订单数据不可用" : undefined}
+    emptyText={pendingAllocation && allocationComplete ? "当前筛选下已全部分润" : emptyText}>
     {order => {
       const game = visible.has("account_game_type") && (order.account_game_type_label || (order.account_game_type && gameLabel(order.account_game_type)));
       const account = visible.has("account_game_account") && order.account_game_account;
@@ -55,7 +60,7 @@ export function H5OrdersList({ columns, error, onOpen, onAllocation, emptyText =
           <StatusTag status={contractStatus} label={contractLabel} />
         </span>}
         {allocation && (openAllocation
-          ? <button type="button" className="orders-h5-row__allocation" disabled={list.loading}
+          ? <button type="button" className="orders-h5-row__allocation" disabled={list.loading || stale}
               aria-label={`${ALLOCATION_STATUS_LABEL[allocation]}，打开分润`} onClick={() => openAllocation(order)}>
               {allocationTag}
             </button>
@@ -86,4 +91,12 @@ export function H5OrdersList({ columns, error, onOpen, onAllocation, emptyText =
       </H5AccountCard>;
     }}
   </H5CardList>;
+  return <>
+    {stale ? <DataState className="orders-h5-list-notice" loading={list.loading} loadingContent="正在刷新订单…"
+      errorText="刷新失败，当前显示上次结果" onRetry={list.onReload} emptyText={null} />
+      : pendingAllocation && !error && list.total > 0 && <div className="orders-h5-list-notice" role="status">
+        {list.loading ? "正在刷新订单…" : `剩余未分润 ${list.total} 笔`}
+      </div>}
+    {cards}
+  </>;
 }

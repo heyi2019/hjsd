@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { useListResume } from "@/shared/reload/useListResume";
 import { useBusinessSearch } from "@/business/shared/businessSearch";
 import { useListDefaults } from "@/shared/lib/lists/listColumns";
@@ -6,7 +7,7 @@ import { useActiveReload } from "@/shared/reload/useActiveReload";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
 import type { AllocationStatus, Order } from "@/shared/api/types/orders";
-import { normalizeError } from "@/shared/api/client";
+import { captureApiSession, normalizeError } from "@/shared/api/client";
 import { ACCOUNT_STATUS_LABEL } from "@/shared/lib/labels";
 import { useOptionSet } from "@/shared/lib/options/optionSets";
 import { useSession } from "@/shared/state/session";
@@ -30,8 +31,8 @@ export interface InitialLedgerFilters {
 /**
  * 订单台账列表：数据加载、筛选、分页、排序、导出与选项词典。
  */
-export function useLedgerList(params: { active: boolean; initialMine: boolean; initialFilters?: InitialLedgerFilters; deferPage?: boolean }) {
-  const { active, initialMine, initialFilters, deferPage = false } = params;
+export function useLedgerList(params: { active: boolean; initialMine: boolean; initialFilters?: InitialLedgerFilters; deferPage?: boolean; mobile?: boolean }) {
+  const { active, initialMine, initialFilters, deferPage = false, mobile = false } = params;
   const { username } = useSession();
   const { gameLabel } = useGameReferences();
   const initialStatus = initialFilters?.status;
@@ -118,6 +119,9 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     summaryFilters, active && defaultsReady && queryReady, searchRevision,
   );
   const beginList = useListResume(active);
+  // 仅保留当前身份、当前查询和页码的成功结果。分润写入会使普通 GET 缓存失效。
+  const displayed = useRef<{ key: string; current: () => boolean; saved: boolean } | null>(null);
+  const [allocationComplete, setAllocationComplete] = useState(false);
   const loadList = useCallback(async (refresh = false) => {
     if (!mounted.current) return;
     const { token: requestId, signal } = requestSequence.startRead();
@@ -127,6 +131,11 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       limit: pageSize,
       offset: (page - 1) * pageSize,
     };
+    const key = JSON.stringify(params);
+    if (!mobile || displayed.current?.key !== key || !displayed.current.current()) {
+      displayed.current = null;
+      setAllocationComplete(false);
+    }
     const display = beginList(params);
     setLoading(!display.resume);
     try {
@@ -135,6 +144,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       assertPageResponse(result);
       const lastPage = Math.max(1, Math.ceil(result.total / pageSize));
       if (page > lastPage) {
+        displayed.current = null;
         setOrders([]);
         setPageTotal(result.total);
         setLoadError(null);
@@ -142,20 +152,30 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
         return;
       }
       display.commit();
+      const complete = params.allocation_status === "pending" && result.total === 0 && displayed.current?.saved === true;
+      setAllocationComplete(complete);
+      displayed.current = mobile ? { key, current: captureApiSession(), saved: complete } : null;
       setOrders(result.items);
       setPageTotal(result.total);
       setLoadError(null);
     } catch (error) {
       if (mounted.current && requestSequence.isCurrent(requestId)) {
-        setOrders([]);
-        setPageTotal(0);
+        const failure = normalizeError(error);
+        const status = isAxiosError(error) ? error.response?.status : undefined;
+        const denied = status === 401 || status === 403 || ["AUTH_REQUIRED", "TOKEN_EXPIRED", "PERMISSION_DENIED"].includes(failure.code ?? "");
+        if (denied || !displayed.current?.current()) {
+          displayed.current = null;
+          setAllocationComplete(false);
+          setOrders([]);
+          setPageTotal(0);
+        }
         requestSequence.onFailure(requestId, error, loadList);
-        setLoadError(normalizeError(error));
+        setLoadError(failure);
       }
     } finally {
       if (mounted.current && requestSequence.isCurrent(requestId)) setLoading(false);
     }
-  }, [queryFilters, ledgerSortDesc, page, pageSize, requestSequence, mounted, loadPage, beginList]);
+  }, [queryFilters, ledgerSortDesc, page, pageSize, requestSequence, mounted, loadPage, beginList, mobile]);
 
   useEffect(() => {
     if (active && hasEntryFilters) {
@@ -226,7 +246,16 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   }, [queryFilters, loadList, loadSummary]);
   const reloadCurrent = useActiveReload(load, active && queryReady);
 
+  const reloadAfterAllocation = (orderId: number) => {
+    if (allocationStatus === "pending" && displayed.current && orders.some(row => row.id === orderId)) {
+      displayed.current.saved = true;
+    }
+    return reloadCurrent();
+  };
+
   return {
+    allocationComplete,
+    reloadAfterAllocation,
     orders,
     ledgerSummary,
     pageTotal,

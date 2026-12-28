@@ -52,8 +52,6 @@ const ledgerStyles = new Set([
   "src/business/shared/order_detail/OrderDetailDialog.css",
   "src/business/shared/cancellation/InventoryCancellationDialog.css",
   "H5/business/H5Business.css",
-  "src/business/profit_allocation/OrderAllocationModal.css",
-  "H5/business/orders/H5AllocationModal.css",
 ].map(path => normalizePath(here(path))));
 
 export default defineConfig(({ mode }) => {
@@ -133,6 +131,8 @@ export default defineConfig(({ mode }) => {
           // React 运行时独立缓存。让 Rollup 按实际引用拆分 antd 和 rc 依赖，
           // 避免登录入口预加载业务组件，也避免手工拆分循环依赖。
           manualChunks(id) {
+            // 防止小分包合并把版本历史带回订单、库存等首屏的静态依赖。
+            if (id === "\0virtual:version-history") return "release-history";
             if (mode !== "guest" && shellStyles.has(id)) return "shell-ui";
             if (mode !== "guest" && listStyles.has(id)) return "list-ui";
             if (mode !== "guest" && registrationStyles.has(id)) return "registration-ui";

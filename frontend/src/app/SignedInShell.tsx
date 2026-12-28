@@ -23,7 +23,7 @@ import { H5NavIcon } from "@h5/shared/ui/H5NavIcon";
 import { LogoutButton } from "../settings/auth/LogoutButton";
 import projectVersion from "../../../VERSION?raw";
 import { PageSlot, PAGES } from "./PageFrame";
-import { prefetchAllPages, prefetchOnIntent } from "./pagePrefetch";
+import { prefetchAllPages, prefetchOnIntent, rememberMobileCenter } from "./pagePrefetch";
 import { useNavigationScrollEdges } from "./useNavigationScrollEdges";
 import { useAppRoute } from "./useAppRoute";
 import { VersionUpdateNotice } from "./version_update/VersionUpdateNotice";
@@ -154,7 +154,10 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
                 type="button"
                 data-nav-key={key}
                 className={isCurrent ? "nav-item nav-item--active" : "nav-item"}
-                onClick={() => navigateTo(key)}
+                onClick={() => {
+                  if (mobile && !isCurrent) rememberMobileCenter(key);
+                  navigateTo(key);
+                }}
                 onPointerDown={event => {
                   fundsPress.current = undefined;
                   if (event.pointerType !== "touch") return;

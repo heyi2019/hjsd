@@ -14,10 +14,23 @@ function warm(load: Loader) {
   return load().catch(() => undefined);
 }
 
-function prefetchPage(key: string) {
+const lastDestination = "erp.h5.last-center";
+
+// 只记录中心标识，不保存路由参数、筛选条件或业务记录。
+export function rememberMobileCenter(key: string) {
+  if (!["business", "customers", "funds"].includes(key)) return;
+  try { sessionStorage.setItem(lastDestination, key); } catch { /* 使用正常队列 */ }
+}
+
+function prefetchPage(key: string, mobileCan?: Can) {
   if (!Object.prototype.hasOwnProperty.call(pageLoaders, key)) return Promise.resolve();
   const page = warm(pageLoaders[key as keyof typeof pageLoaders]);
   if (key !== "business") return page;
+  // H5 底栏默认进入库存，分期页留到明确选择页签再加载。
+  if (mobileCan) return Promise.all([page,
+    mobileCan("inventory.read") ? InventoryPanel.preload() : undefined,
+    mobileCan("order.read") ? OrdersLedgerPanel.preload() : undefined,
+  ]);
   // 队列等待二级模块完成，避免与后续中心争抢带宽。
   return Promise.all([page, InventoryPanel.preload(), OrdersLedgerPanel.preload(), InstallmentsPanel.preload()]);
 }
@@ -192,11 +205,18 @@ export function prefetchAllPages(visible: string[], can: Can, mobile = false): (
   let index = 0;
   let stopped = false;
   let cancelPending: (() => void) | undefined;
-  // 手机工作台底栏出现后即可点资金。提前加载可见入口的代码和列配置，余额仍在触摸后读取。
-  if (mobile && connection?.effectiveType !== "3g" && onWorkbench() && keys.includes("funds") && can("finance.overview.read")) {
-    void prefetchPage("funds");
-    void warmNavigationLists(["funds"], can, onWorkbench).catch(() => undefined);
-    keys.splice(keys.indexOf("funds"), 1);
+  // 优先准备上次选中的可见入口。慢网只走延后队列。
+  let preferred = "funds";
+  if (mobile) {
+    try { preferred = sessionStorage.getItem(lastDestination) ?? preferred; } catch { /* 使用默认入口 */ }
+  }
+  if (mobile && connection?.effectiveType !== "3g" && onWorkbench() && keys.includes(preferred)
+    && (preferred === "funds" ? can("finance.overview.read")
+      : preferred === "business" ? can("inventory.read") || can("order.read")
+      : preferred === "customers" && can("customer.read"))) {
+    void prefetchPage(preferred, can);
+    void warmNavigationLists([preferred], can, onWorkbench).catch(() => undefined);
+    keys.splice(keys.indexOf(preferred), 1);
   }
   function scheduleNext() {
     if (index >= keys.length) return;
@@ -209,12 +229,17 @@ export function prefetchAllPages(visible: string[], can: Can, mobile = false): (
     }
   }
   function run() {
-    if (stopped) return;
     cancelPending = undefined;
+    if (stopped || !current()) return;
+    if (document.hidden) {
+      document.addEventListener("visibilitychange", scheduleNext, { once: true });
+      cancelPending = () => document.removeEventListener("visibilitychange", scheduleNext);
+      return;
+    }
     if (index === 0 && connection?.effectiveType !== "3g" && onWorkbench()) {
       void warmNavigationLists(visible, can, onWorkbench).catch(() => undefined);
     }
-    void prefetchPage(keys[index++]).then(() => {
+    void prefetchPage(keys[index++], mobile ? can : undefined).then(() => {
       if (!stopped) scheduleNext();
     });
   }

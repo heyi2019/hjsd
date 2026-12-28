@@ -65,6 +65,7 @@
   .page-enter { animation: none; }
 }
 @media (max-width: 640px) {
+  .page-enter { animation-duration: 80ms; }
   .page-content { padding: var(--space-3); }
 }
 

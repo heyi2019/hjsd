@@ -3,7 +3,7 @@ import { HelpHint } from "@/shared/ui/HelpHint";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ArrowUpOutlined, FundOutlined, PartitionOutlined } from "@ant-design/icons";
 import { Alert, Button, Form, Skeleton } from "antd";
-import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { OrderDetailDialog } from "../shared/order_detail/OrderDetailDialog";
 import { InventoryAccountSummary } from "../shared/inventory/InventoryAccountSummary";
 import "./OrderAllocationModal.css";
@@ -28,7 +28,6 @@ import { countCustomFields, formExtraOrUndefined } from "../../shared/lib/formEx
 import type { Order } from "../../shared/api/types/orders";
 import type { RemainderRecipient } from "../../shared/api/types/profitAllocation";
 import { hundredths } from "@/shared/lib/money";
-import { useAllocationNotification } from "./useAllocationNotification";
 import type { AllocationDraft, useProfitAllocation } from "./useProfitAllocation";
 import { allocationSubmission, configuredRecipients, markAllocationEdit, updateRecipients } from "./allocationDraft";
 import { AllocationOverview } from "./AllocationOverview";
@@ -40,6 +39,7 @@ import {
 type AllocationController = ReturnType<typeof useProfitAllocation> & {
   allocationLink: { active: boolean; orderId?: number; notificationId?: number };
   load: () => Promise<void>;
+  reloadAfterAllocation?: (orderId: number) => Promise<void>;
   loadLedgerDetail: (order: Pick<Order, "id" | "account_id">, force?: boolean) => Promise<void>;
 };
 
@@ -48,24 +48,12 @@ type AllocationFormValues = {
   form_extra?: Record<string, unknown>;
 };
 
-type AllocationProps = { onExit?: () => void; controller: AllocationController; onNavigate?: (key: string) => void };
-
-export function AllocationModal(props: AllocationProps) {
-  const [draft, show] = useState<AllocationDraft | null>(null);
-  useImperativeHandle(props.controller.allocationDisplay, () => show, []);
-  const { allocationLink, getAllocationSession, openAllocations, closeAllocations } = props.controller;
-  const current = allocationLink.active && draft?.session === getAllocationSession();
-  useAllocationNotification({
-    ...allocationLink,
-    openedOrderId: current && draft.fromLink ? draft.data?.order.id : undefined,
-    open: openAllocations,
-    close: closeAllocations,
-  });
-  if (!current) return null;
-  return <AllocationEditor key={draft.session} {...props} draft={draft} />;
-}
-
-function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationProps & { draft: AllocationDraft }) {
+export function AllocationModal({ controller, draft, onNavigate, onClose: finishAllocation }: {
+  controller: AllocationController;
+  draft: AllocationDraft;
+  onNavigate?: (key: string) => void;
+  onClose: () => void;
+}) {
   const { load, loadLedgerDetail, closeAllocations, getAllocationSession } = controller;
   const [allocationForm] = Form.useForm();
   const { order: actionOrder, result, employeeOptions, missingRate } = draft.data ?? {};
@@ -80,10 +68,6 @@ function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationP
   const needsAdjustment = result?.needs_adjustment;
   const { can } = useSession();
   const readOnly = !can("order.allocation.manage") || !can("order.allocation.read");
-  const finishAllocation = () => {
-    closeAllocations();
-    if (draft.fromLink) onExit?.();
-  };
   const watchedRows = Form.useWatch<AllocationFormRow[]>("allocations", { form: allocationForm, preserve: true }) ?? result?.form_rows ?? [];
   const write = useKeyedAsyncAction("profit-allocation", String(actionOrder?.id ?? "closed"));
   const [writeError, setWriteError] = useState<NormalizedError | null>(null);
@@ -145,7 +129,7 @@ function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationP
         if (getAllocationSession() === session) finishAllocation();
         // 保存成功后先关闭弹窗，台账和详情在后台刷新；刷新失败不应误报保存失败。
         void Promise.all([
-          load(),
+          controller.reloadAfterAllocation?.(savedOrder.id) ?? load(),
           savedOrder.account_id != null ? loadLedgerDetail(savedOrder, true) : undefined,
         ]).catch(() => appMessage.warning("分润已保存，台账刷新失败，请手动刷新"));
       } catch (error) {

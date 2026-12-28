@@ -1,3 +1,5 @@
+import { clearApiCache } from "@/shared/api/client";
+import { clearSessionCounts, readSessionCounts, saveSessionCounts } from "@/shared/api/sessionCounts";
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -50,6 +52,48 @@ beforeEach(() => {
 });
 
 describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
+  it("手机工作台仅读取同一身份和周期的短期数量快照，写入失效或过期后不再使用", () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(100_000);
+    try {
+      saveSessionCounts("a/team1/read/month", [2, null]);
+      expect(readSessionCounts("a/team1/read/month")).toEqual([2, null]);
+      for (const key of ["b/team1/read/month", "a/team2/read/month", "a/team1/limited/month", "a/team1/read/all"]) {
+        saveSessionCounts("a/team1/read/month", [2, null]);
+        expect(readSessionCounts(key)).toBeUndefined();
+      }
+      saveSessionCounts("a", [3]);
+      clearApiCache();
+      expect(readSessionCounts("a")).toBeUndefined();
+      saveSessionCounts("a", [3]);
+      now.mockReturnValue(130_000);
+      expect(readSessionCounts("a")).toBeUndefined();
+    } finally {
+      now.mockRestore();
+      clearSessionCounts();
+    }
+  });
+
+  it("手机工作台快照不包含收益，刷新期间只预览数量，旧会话响应不能回填快照", async () => {
+    const period = currentReportPeriod();
+    const initial = workbenchSummary({ period, personal_orders: 8, personal_earnings: "9234.56" });
+    vi.mocked(workbenchApi.summary).mockResolvedValueOnce(initial);
+    const mount = () => renderHook(() => useWorkbenchSummary(true, period, true, period, "mobile"));
+    const first = mount();
+    await waitFor(() => expect(first.result.current.summary).toEqual(initial));
+    first.unmount();
+    expect(readSessionCounts("mobile")?.[0]).toBe(8);
+    expect(sessionStorage.getItem("erp.session-counts.v1")).not.toContain("9234.56");
+    let finish!: (data: typeof initial) => void;
+    vi.mocked(workbenchApi.summary).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const next = mount();
+    expect(next.result.current.preview?.[0]).toBe(8);
+    expect(next.result.current.summary).toBeNull();
+    clearApiCache();
+    await act(async () => finish(initial));
+    expect(readSessionCounts("mobile")).toBeUndefined();
+    next.unmount();
+  });
+
   it("旧刷新回调使用最新周期，页面停用后不再请求", async () => {
     const first = { from: "2026-10-01", to: "2026-10-31" };
     const second = { from: "2026-11-01", to: "2026-11-30" };

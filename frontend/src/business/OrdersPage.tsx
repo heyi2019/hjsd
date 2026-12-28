@@ -119,7 +119,6 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
           },
           {
             key: "ledger",
-            destroyOnHidden: mobile,
             label: preloadLabel("订单台账", OrdersLedgerPanel.preload),
             children: (
               <Suspense fallback={loadingTab}>

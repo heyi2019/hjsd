@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
@@ -197,6 +197,9 @@ export async function openRowMenu(orderNo: string, item: string | RegExp) {
 }
 
 export async function modalOf(titlePattern: RegExp): Promise<HTMLElement> {
+  // 首次按需导入表单时，先等模块就绪。标题和业务数据仍使用原有等待时限。
+  const opening = screen.queryByText("正在打开表单…");
+  if (opening) await waitForElementToBeRemoved(opening, { timeout: 15_000 });
   return (await screen.findByText(titlePattern)).closest(".ant-modal-content") as HTMLElement;
 }
 

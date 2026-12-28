@@ -17,6 +17,26 @@ it("安装包下载绕过离线缓存，普通静态资源仍使用缓存", () =
   expect(staticAsset).toHaveBeenCalledOnce();
 });
 
+it("带哈希的图片和字体命中缓存不再请求，接口绕过缓存", async () => {
+  const handlers: Record<string, (event: unknown) => void> = {};
+  const self = { location: { origin: "https://erp.example.com" }, addEventListener: (type: string, fn: (event: unknown) => void) => { handlers[type] = fn; } };
+  const fetch = vi.fn();
+  const store = { match: vi.fn() };
+  runInNewContext(readFileSync(resolve(process.cwd(), "public/sw.js"), "utf8"), {
+    self, caches: { open: async () => store }, URL, fetch, Response,
+  });
+  for (const [ext, type] of [["webp", "image/webp"], ["woff2", "font/woff2"]]) {
+    const hit = new Response("cached", { headers: { "content-type": type } });
+    store.match.mockResolvedValueOnce(hit);
+    const request = { method: "GET", url: self.location.origin + "/assets/item-Abc12345." + ext };
+    expect(await new Promise(resolve => handlers.fetch({ request, respondWith: resolve, waitUntil: vi.fn() }))).toBe(hit);
+  }
+  const respondWith = vi.fn();
+  handlers.fetch({ request: { method: "GET", url: self.location.origin + "/api/orders" }, respondWith });
+  expect(respondWith).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it("首页带查询参数时可回退缓存，冷启动断连只重试一次", async () => {
   const handlers: Record<string, (event: unknown) => void> = {};
   const self = { location: { origin: "https://erp.example.com" }, addEventListener: (type: string, handler: (event: unknown) => void) => { handlers[type] = handler; } };

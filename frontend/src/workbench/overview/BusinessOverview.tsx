@@ -31,6 +31,7 @@ export function BusinessOverview({
   installmentCount,
   overdueInstallmentCount,
   loading,
+  preview,
   personalOrders,
   personalCustomers,
   onPersonalOrdersClick,
@@ -53,6 +54,7 @@ export function BusinessOverview({
   installmentCount: number | null;
   overdueInstallmentCount: number | null;
   loading: boolean;
+  preview?: (number | null)[];
   personalOrders: number | null;
   personalCustomers: number | null;
   onPersonalOrdersClick?: () => void;
@@ -66,12 +68,14 @@ export function BusinessOverview({
   onOverdueInstallmentsClick?: () => void;
   onInventoryOverdueClick?: () => void;
 }) {
+  // 预览只替换数量，加载期间不允许从旧统计下钻或展示旧收益。
+  const count = (live: number | null, index: number) => loading ? preview?.[index] ?? null : live;
   const amount = (value: number | null) => loading ? null : value;
   const whenAvailable = (value: number | null, onClick?: () => void) => loading || value === null ? undefined : onClick;
   const orderStat: StatItem = {
     label: "我的订单",
     kind: "count",
-    amount: loading || personalOrders === null ? null : String(personalOrders),
+    amount: count(personalOrders, 0),
     hint: mobile ? undefined : "入库 / 售出操作人",
     onClick: loading || personalOrders === null ? undefined : onPersonalOrdersClick,
     icon: mobile
@@ -93,14 +97,14 @@ export function BusinessOverview({
       : <OverviewIcon kind="earnings" />,
     testId: "workbench-personal-earnings",
   };
-  const customerStat: StatItem = { label: "我的客户数", kind: "count", amount: loading || personalCustomers === null ? null : String(personalCustomers), onClick: loading || personalCustomers === null ? undefined : onPersonalCustomersClick, icon: mobile ? <MetricArt illustration={["team", "purple"]} /> : <TeamOutlined aria-hidden className="metric-icon" />, testId: "workbench-personal-customers" };
+  const customerStat: StatItem = { label: "我的客户数", kind: "count", amount: count(personalCustomers, 1), onClick: loading || personalCustomers === null ? undefined : onPersonalCustomersClick, icon: mobile ? <MetricArt illustration={["team", "purple"]} /> : <TeamOutlined aria-hidden className="metric-icon" />, testId: "workbench-personal-customers" };
   const items: StatItem[] = [
     orderStat,
     earningsStat,
-    { label: "在库账号", kind: "count", amount: amount(inventoryCount), onClick: whenAvailable(inventoryCount, onInventoryClick), icon: mobile ? <MetricArt illustration={["box", "blue"]} /> : <OverviewIcon kind="stock" />, testId: "workbench-inventory" },
-    { label: "订单总量", kind: "count", amount: amount(orderCount), onClick: loading || orderCount === null ? undefined : onOrdersClick, icon: mobile && <MetricArt illustration={["list", "blue"]} />, testId: "workbench-orders" },
+    { label: "在库账号", kind: "count", amount: count(inventoryCount, 3), onClick: whenAvailable(inventoryCount, onInventoryClick), icon: mobile ? <MetricArt illustration={["box", "blue"]} /> : <OverviewIcon kind="stock" />, testId: "workbench-inventory" },
+    { label: "订单总量", kind: "count", amount: count(orderCount, 2), onClick: loading || orderCount === null ? undefined : onOrdersClick, icon: mobile && <MetricArt illustration={["list", "blue"]} />, testId: "workbench-orders" },
     customerStat,
-    { label: "分期合约", kind: "count", amount: amount(installmentCount), onClick: whenAvailable(installmentCount, onInstallmentsClick), icon: mobile && <MetricArt illustration={["calendar", "purple"]} />, testId: "workbench-installments" },
+    { label: "分期合约", kind: "count", amount: count(installmentCount, 4), onClick: whenAvailable(installmentCount, onInstallmentsClick), icon: mobile && <MetricArt illustration={["calendar", "purple"]} />, testId: "workbench-installments" },
     { label: "逾期合约", kind: "count", amount: amount(overdueInstallmentCount), hint: "存在已过到期日且尚未收齐的期次", tone: overdueInstallmentCount ? "warn" : "plain", onClick: whenAvailable(overdueInstallmentCount, onOverdueInstallmentsClick), icon: mobile && <MetricArt illustration={["clock", "orange"]} />, testId: "workbench-overdue-installments" },
     { label: "在库超期账号", kind: "count", amount: amount(inventoryOverdueCount), hint: "未售超过 30 天", tone: inventoryOverdueCount ? "warn" : "plain", onClick: whenAvailable(inventoryOverdueCount, onInventoryOverdueClick), icon: mobile && <MetricArt illustration={["clock", "orange"]} />, testId: "workbench-inventory-overdue" },
   ];
@@ -109,6 +113,7 @@ export function BusinessOverview({
     .flatMap(metric => items.filter(item => item.testId === metric.id));
   return (
     <section aria-label="我的业务总览" aria-busy={loading} className="ui-stack">
+      {loading && preview && <span role="status" className="muted">上次统计，正在更新…</span>}
       {!visible.length ? <span className="muted">已隐藏全部指标，可在“自定义工作台”中恢复。</span> : <StatRow className="ui-stat-row--overview" items={visible.slice(0, mobile ? 2 : 4)} />}
       {!mobile && visible.length > 4 && <StatRow className="workbench-secondary" items={visible.slice(4)} />}
       {mobile && visible.length > 2 && <H5Disclosure className="workbench-disclosure" summary="查看业务总览">

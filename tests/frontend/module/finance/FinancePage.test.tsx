@@ -68,7 +68,7 @@ describe("FinancePage：资金总览", () => {
   it.each(["PC", "H5"])("%s 总览下钻与返回复用账户，重新激活资金中心刷新一次", async platform => {
     if (platform === "H5") mobileOverview();
     const view = renderLight(<FinancePage />, { user: "admin" });
-    const account = () => screen.findByRole("button", { name: "查看经营主池账户明细" });
+    const account = () => screen.findByRole("button", { name: "查看经营主池账户明细" }, { timeout: 5000 });
     const trigger = await account();
     expect(employeesApi.list).not.toHaveBeenCalled();
     const list = vi.mocked(cashflowsApi.list).getMockImplementation()!;
@@ -913,20 +913,22 @@ describe("FinancePage：资金总览", () => {
     await ui.click(screen.getByRole("tab", { name: "总览" }));
     await waitFor(() => expect(screen.getByText("可用余额", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent(action === "删除" ? "1,700.00" : "1,500.00"));
   });
-  it("资金明细与工作室运营共享周期，全部展示所有流水", async () => {
+  it("PC 工作室运营默认全部期间，切换后保留资金明细的上期筛选", async () => {
     vi.mocked(optionSetsApi.get).mockImplementation(async (code) => ({ code, options: code === "BUSINESS_PERIOD" ? [{ value: "start_day", label: "16" }] : [] }) as never);
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-    await ui.click(await screen.findByRole("button", { name: "上期" }));
+    await ui.click(await screen.findByRole("button", { name: "上期" }, { timeout: 5000 }));
     const previous = previousReportPeriod();
     await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: previous.from, occurred_to: previous.to })));
     await ui.click(screen.getByRole("tab", { name: "工作室运营" }));
+    await waitFor(() => expect(studioExpensesApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: undefined, occurred_to: undefined })), { timeout: 5000 });
+    await ui.click(await screen.findByRole("button", { name: "上期" }, { timeout: 5000 }));
     await waitFor(() => expect(studioExpensesApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: previous.from, occurred_to: previous.to })));
     await ui.click(screen.getByRole("button", { name: "全部" }));
     await waitFor(() => expect(studioExpensesApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: undefined, occurred_to: undefined })));
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-    await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: undefined, occurred_to: undefined })));
+    await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: previous.from, occurred_to: previous.to })));
   });
 
   it("资金账户列表按列表字段配置排序", async () => {

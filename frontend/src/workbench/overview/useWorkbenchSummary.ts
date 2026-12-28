@@ -2,11 +2,13 @@ import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useActiveReload } from "@/shared/reload/useActiveReload";
 import { useMountedRef } from "@/shared/hooks/useMountedRef";
 import { useEffect, useRef, useState } from "react";
-import { normalizeError } from "../../shared/api/client";
+import { clearSessionCounts, readSessionCounts, saveSessionCounts } from "@/shared/api/sessionCounts";
+import { captureReadScope, normalizeError } from "../../shared/api/client";
 import { workbenchApi, type WorkbenchSummary } from "../../shared/api/workbench.api";
 import { samePeriod, type ReportPeriod } from "../../shared/lib/reportPeriod";
 
-export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPeriod | null, periodReady: boolean, currentPeriod: ReportPeriod) {
+export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPeriod | null, periodReady: boolean, currentPeriod: ReportPeriod, previewScope?: string) {
+  const [preview, setPreview] = useState<{ scope: string; counts: (number | null)[]; valid: () => boolean }>();
   const [summary, setSummary] = useState<WorkbenchSummary | null>(null);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -16,6 +18,11 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
 
   const fetchSummary = async (reuseInitial: boolean) => {
     const request = requestRef.start();
+    const validScope = previewScope ? captureReadScope() : undefined;
+    if (previewScope && validScope) {
+      const counts = readSessionCounts(previewScope);
+      setPreview(counts?.length === 5 ? { scope: previewScope, counts, valid: validScope } : undefined);
+    }
     const prefetched = reuseInitial && periodReady && samePeriod(selectedPeriod, currentPeriod)
       ? initialRequestRef.current : null;
     if (!prefetched) setLoading(true);
@@ -50,12 +57,19 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
       if (periodReady && (!result || result.period === undefined || !samePeriod(result.period, selectedPeriod))) {
         throw new Error("业务总览周期不一致，请重新加载");
       }
+      if (previewScope && validScope?.()) {
+        saveSessionCounts(previewScope, [
+          result.personal_orders, result.personal_customers, result.orders?.total_count ?? null,
+          result.inventory?.account_count ?? null, result.installments?.total_count ?? null,
+        ]);
+      }
       setSummary(result);
       setError(null);
     } catch (err) {
       if (!mountedRef.current || !requestRef.isCurrent(request)) return;
       if (!periodReady) initialRequestRef.current = null;
       requestRef.onFailure(request, err, () => fetchSummary(false));
+      if (previewScope && validScope?.()) clearSessionCounts();
       setSummary(null);
       setError(normalizeError(err));
     } finally {
@@ -70,7 +84,7 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
     else initialRequestRef.current = null;
     return () => { requestRef.invalidate(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, periodReady, selectedPeriod === null, selectedPeriod?.from, selectedPeriod?.to, currentPeriod.from, currentPeriod.to]);
+  }, [active, previewScope, periodReady, selectedPeriod === null, selectedPeriod?.from, selectedPeriod?.to, currentPeriod.from, currentPeriod.to]);
 
-  return { summary, error, loading, loadSummary };
+  return { summary, error, loading, loadSummary, preview: loading && preview && preview.scope === previewScope && preview.valid() ? preview.counts : undefined };
 }

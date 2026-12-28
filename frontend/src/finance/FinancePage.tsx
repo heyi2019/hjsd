@@ -152,7 +152,6 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
         className="ui-center-tabs"
         activeKey={activeTab}
         onChange={tab => tab === "cashflows" && !detail ? openCashflows() : navigate(tab)}
-        destroyOnHidden
         items={[
           {
             key: "overview",
@@ -160,7 +159,7 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
             children: <div aria-busy={funds.fundsLoading} ref={node => {
               if (node) node.inert = Boolean(funds.refreshingOverview);
             }}>
-            <OverviewTab ctrl={funds}
+            <OverviewTab ctrl={funds} active={active && activeTab === "overview"}
               onDeposit={period && allowed.includes("deposits") && can("deposit.read") && can("deposit.read.studio") ? pool => navigate("deposits", { kind: "deposits", pool, asOf: period.as_of }) : undefined}
               onAccount={period && allowed.includes("cashflows") ? (pool, day) => openCashflows({ kind: "account", pool, asOf: day ?? period.as_of }) : undefined}
               onDay={allowed.includes("cashflows") ? (day, kind) => openCashflows({ kind, start: day, asOf: day }) : undefined}
@@ -181,7 +180,7 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
           </Suspense> }] : []),
           { key: "deposits", label: preloadLabel("押金", DepositSection.preload), children: <Suspense fallback={loadingTab}><DepositSection poolId={detail?.kind === "deposits" ? detail.pool : undefined} ctrl={deposit} onLeave={detail?.kind === "deposits" ? () => navigate("deposits") : undefined} /></Suspense> },
           { key: "reconciliations", label: preloadLabel("对账", ReconciliationTab.preload), children: <Suspense fallback={loadingTab}><ReconciliationTab pendingOnly={detail?.kind === "pending"} ctrl={reconciliation} active={checkAccounts} /></Suspense> },
-        ].filter(item => allowed.includes(item.key))}
+        ].filter(item => allowed.includes(item.key)).map(item => ({ ...item, destroyOnHidden: !mobile || item.key !== "overview" }))}
       />
       {activeTab !== "cashflows" && <Suspense fallback={loadingTab}>
         {deposit.depositOpen && <DepositModal ctrl={deposit} />}

@@ -1,3 +1,4 @@
+import { clearSessionCounts } from "./sessionCounts";
 import { requestTeamId } from "./teamSelection";
 import axios, { type AxiosAdapter, type AxiosInstance, type AxiosRequestConfig, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
 import { readRetryDelay, readRetryTimeout } from "../reload/recoveryPolicy";
@@ -309,6 +310,7 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
 
   /** 清空全部 GET 缓存，并丢弃失效前尚未完成的结果。 */
   function clearApiCache(): void {
+    clearSessionCounts();
     cacheGeneration += 1;
     responseCache.clear();
     retainedSize = 0;

@@ -4,7 +4,7 @@
  *
  * 缓存策略：
  *   - 导航请求（index.html 壳）  ：network-first，失败回退缓存壳。
- *   - 静态资源（构建产物/图标/字体）：stale-while-revalidate。
+ *   - 带哈希的构建资源优先读缓存，未带哈希的静态资源后台校验。
  *   - /api/ 与跨域请求            ：不拦截、不缓存。
  *
  * 更新机制：CACHE_VERSION 变化 → activate 时清除旧版本缓存（skipWaiting + claim 立即接管）。
@@ -23,6 +23,8 @@ function usable(response, path, shell) {
   if (shell) return type === "text/html";
   if (path.endsWith(".js")) return /^(application|text)\/(x-)?(java|ecma)script$/.test(type);
   if (path.endsWith(".css")) return type === "text/css";
+  if (/\.(?:svg|png|webp|avif|jpe?g|gif)$/.test(path)) return type?.startsWith("image/");
+  if (/\.woff2?$/.test(path)) return type?.startsWith("font/") || type === "application/octet-stream";
   return type !== "text/html";
 }
 
@@ -71,8 +73,8 @@ self.addEventListener("fetch", (event) => {
   const valid = (response) => usable(response, url.pathname, shell);
   const cached = cache.then((store) => store?.match(key))
     .then((response) => valid(response) ? response : undefined).catch(() => undefined);
-  // 带构建哈希的脚本和样式由 URL 标识版本。其他资源仍在后台校验更新。
-  const immutable = /^\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|css)$/.test(url.pathname) && !url.search;
+  // 带构建哈希的脚本、样式、图片和字体由 URL 标识版本。其他资源仍在后台校验更新。
+  const immutable = /^\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|css|svg|png|webp|avif|jpe?g|gif|woff2?)$/.test(url.pathname) && !url.search;
   const bypass = ["reload", "no-cache", "no-store"].includes(request.cache);
   const network = (async () => {
     if (immutable && !bypass && await cached) return null;

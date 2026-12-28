@@ -4,7 +4,7 @@ import { H5FundsCapital, H5FundsPeriod } from "@h5/finance/overview/H5FundsOverv
 import { H5FundsAccounts } from "@h5/finance/overview/H5FundsAccounts";
 import type { OccupationKind } from "./OccupiedOrdersModal";
 import { lazyPage } from "@/shared/reload/moduleRecovery";
-import { Suspense, useDeferredValue, useId, useState } from "react";
+import { Suspense, useDeferredValue, useId, useLayoutEffect, useState } from "react";
 import { useOverviewPools } from "./useOverviewPools";
 import { Skeleton } from "antd";
 import { SwapOutlined } from "@ant-design/icons";
@@ -25,8 +25,9 @@ const OccupiedOrdersModal = lazyPage(() => import("./OccupiedOrdersModal").then(
 const transitHint = "在途成本不含押金收支，按当前在库订单已入账的累计支出减收入计算。";
 const installmentHint = "分期资金占用按未结束的分期逐单计算尚未收回的投入，已回本按零计。";
 
-function FundsComposition({ overview, mobile = false, onDeposit, onAccount, onOccupation }: { overview: FinanceOverview; mobile?: boolean; onDeposit?: () => void; onAccount?: (id: number, day?: string) => void; onOccupation: (kind: OccupationKind) => void }) {
+function FundsComposition({ overview, active = true, mobile = false, onDeposit, onAccount, onOccupation }: { active?: boolean; overview: FinanceOverview; mobile?: boolean; onDeposit?: () => void; onAccount?: (id: number, day?: string) => void; onOccupation: (kind: OccupationKind) => void }) {
   const [balanceOpen, setBalanceOpen] = useState(false);
+  useLayoutEffect(() => { if (!active) setBalanceOpen(false); }, [active]);
   const { available, deposit_held, in_transit_cost } = overview;
   const items = [
     { label: "可用余额", value: available, onClick: () => setBalanceOpen(true) },
@@ -83,10 +84,11 @@ function OverviewSkeleton({ mobile = false }: { mobile?: boolean }) {
   </>;
 }
 
-export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: OverviewActions & { ctrl: { refreshingOverview?: FinanceOverview | null } & Pick<FinancePageController["funds"], "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError" | "reloadFunds"> }) {
+export function OverviewTab({ active = true, ctrl, onAccount, onDeposit, ...periodActions }: OverviewActions & { active?: boolean; ctrl: { refreshingOverview?: FinanceOverview | null } & Pick<FinancePageController["funds"], "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError" | "reloadFunds"> }) {
   // 重新加载账户会短暂卸载资金构成，订单详情和返回路径在此期间仍需保留。
   const [kind, setKind] = useState<OccupationKind>();
-  const occupation = kind && <Suspense fallback={<div role="status">正在打开…</div>}><OccupiedOrdersModal kind={kind} close={() => setKind(undefined)} reloadFunds={ctrl.reloadFunds} /></Suspense>;
+  useLayoutEffect(() => { if (!active) setKind(undefined); }, [active]);
+  const occupation = active && kind && <Suspense fallback={<div role="status">正在打开…</div>}><OccupiedOrdersModal kind={kind} close={() => setKind(undefined)} reloadFunds={ctrl.reloadFunds} /></Suspense>;
   const { pools, balances, totalAvailable, totalDeposit, openTransfer, fundsLoading, fundsReady, fundsError } = ctrl;
   const overview = fundsReady ? ctrl.overview : ctrl.refreshingOverview;
   const ready = !fundsError && overview;
@@ -154,7 +156,7 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
 
   if (mobile) return <ListPanelCard title="总览" className="funds-overview">
     {ready ? <>
-      <FundsComposition overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} onOccupation={setKind} mobile />
+      <FundsComposition active={active} overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} onOccupation={setKind} mobile />
       <PeriodSummary {...periodActions} overview={ready} mobile />
       {showDetails && <DailyFundsTrend overview={ready} onAccount={onAccount} onOpen={periodActions.onDay} />}
     </> : fundsError ? <H5FundsCapital failed /> : <OverviewSkeleton mobile />}
@@ -165,7 +167,7 @@ export function OverviewTab({ ctrl, onAccount, onDeposit, ...periodActions }: Ov
   </ListPanelCard>;
   return <div className="funds-dashboard">
     {ready ? <div className="desktop-visuals">
-      <FundsComposition overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} onOccupation={setKind} />
+      <FundsComposition active={active} overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} onOccupation={setKind} />
       <PeriodSummary {...periodActions} overview={ready} />
     </div> : !fundsError ? <OverviewSkeleton /> : <div className="finance-capital-panel" aria-busy={fundsLoading}>
       <StatRow className="finance-capital" items={[

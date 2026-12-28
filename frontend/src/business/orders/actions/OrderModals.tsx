@@ -4,13 +4,13 @@ import type { ComponentProps } from "react";
 import { InventoryAccountSummary } from "../../shared/inventory/InventoryAccountSummary";
 import { type OrdersPageModalsController } from "../useOrdersPageController";
 import { SharedCancellationDialog, CancelTransactionModal } from "./OrderCancellationModals";
-import { AllocationModal } from "../../profit_allocation/OrderAllocationModal";
+import { AllocationEntry } from "../../profit_allocation/AllocationEntry";
 import { CreateBusinessModalWrapper, OrderAccountActionModals, refreshAccountOrder } from "./OrderActionModals";
 
 type OrderModalsController =
   & ComponentProps<typeof SharedCancellationDialog>["controller"]
   & ComponentProps<typeof CancelTransactionModal>["controller"]
-  & ComponentProps<typeof AllocationModal>["controller"]
+  & ComponentProps<typeof AllocationEntry>["controller"]
   & ComponentProps<typeof OrderAccountActionModals>["controller"]
   & ComponentProps<typeof CreateBusinessModalWrapper>["controller"]
   & Pick<OrdersPageModalsController,
@@ -39,7 +39,7 @@ export function OrderModals({ controller, onNavigate, onAllocationExit }: { onAl
         {controller.hasSharedCancellation
           ? <SharedCancellationDialog controller={controller} />
           : <CancelTransactionModal controller={controller} />}
-        <AllocationModal onExit={onAllocationExit} controller={controller} onNavigate={onNavigate} />
+        <AllocationEntry onExit={onAllocationExit} controller={controller} onNavigate={onNavigate} />
         {controller.cashflowTarget && <CashflowModal
           target={controller.cashflowTarget}
           summary={controller.cashflowTarget?.order ? <InventoryAccountSummary showYuan order={controller.cashflowTarget.order} /> : undefined}

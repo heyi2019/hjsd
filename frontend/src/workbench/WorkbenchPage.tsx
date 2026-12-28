@@ -33,7 +33,7 @@ const calendarDate = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "num
 const weekday = new Intl.DateTimeFormat("zh-CN", { weekday: "long" });
 
 export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }: { onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; onWorkbenchNavigate?: (path: string) => void; active?: boolean }) {
-  const { displayName, username, dataOwnerKey, can } = useSession();
+  const { displayName, username, dataOwnerKey, can, permissionsReady, permissions, teamIds, ownerScope, role } = useSession();
   const mobile = useH5Viewport();
   const { layoutKey, layout, saveLayout } = useWorkbenchLayout(dataOwnerKey, mobile);
   const pendingSession = useRequestSession(`${dataOwnerKey}:${active}`);
@@ -42,11 +42,14 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
   const now = useDeviceDay(active && mobile);
   const periodState = useBusinessPeriod();
   const currentPeriod = currentReportPeriod(undefined, periodState.startDay);
-  const { summary: loadedSummary, error, loading, loadSummary } = useWorkbenchSummary(
+  const { summary: loadedSummary, error, loading, loadSummary, preview } = useWorkbenchSummary(
     active && !periodState.error,
     periodState.period,
     periodState.ready,
     currentPeriod,
+    mobile && permissionsReady && periodState.ready && !periodState.error
+      ? JSON.stringify([dataOwnerKey, username, role, ownerScope, teamIds, [...permissions].sort(), periodState.period])
+      : undefined,
   );
   const matchesPeriod = loadedSummary !== null && samePeriod(loadedSummary.period, periodState.period);
   const summary = periodState.ready && matchesPeriod ? loadedSummary : null;
@@ -127,6 +130,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
           installmentCount={summary?.installments?.total_count ?? null}
           overdueInstallmentCount={summary?.installments?.overdue_count ?? null}
           loading={summaryLoading}
+          preview={active && summaryLoading && !error ? preview : undefined}
           personalOrders={summary?.personal_orders ?? null}
           personalCustomers={can("customer.read") ? summary?.personal_customers ?? null : null}
           onPersonalOrdersClick={() => openWorkbenchPath(withPeriod("/business/ledger?mine=true"))}

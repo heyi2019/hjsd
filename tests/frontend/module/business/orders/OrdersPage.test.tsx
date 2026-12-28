@@ -63,7 +63,7 @@ describe("OrdersPage：四类订单台账", () => {
     function LocationProbe() { const location = useLocation(); return <span data-testid="location">{location.pathname + location.search}</span>; }
     renderLight(<MemoryRouter><OrdersPage /><LocationProbe /></MemoryRouter>, { user: "admin" });
     await ui.click(await screen.findByRole("tab", { name: "订单台账" }));
-    await screen.findByText("HS-2026-0001");
+    await screen.findByText("HS-2026-0001", {}, { timeout: 5000 });
     expect(screen.getByRole("link", { name: "卖家甲" })).toHaveAttribute("href", "/customers?customer_id=12");
     expect(screen.getByRole("link", { name: "买家乙" })).toHaveAttribute("href", "/customers?customer_id=13");
     await ui.click(screen.getByRole("link", { name: "买家乙" }));

@@ -525,6 +525,37 @@ def _named_skin_pair(names: set[str], text: str) -> bool:
             and bool(re.match(r"[，,]?(?:凑齐|收齐|都解锁|一起筛)(?!预算|价格|[0-9])", text[second + len(right):])))
 
 
+def _named_star_conditions(words: list[str], entries: list[dict], text: str) -> list[str]:
+    """星元款式的分类与所属英雄不构成可替代该款式的查询分支。"""
+    if len(words) < 2 or re.search(r"或|任选|二选一|也行|最好|优先|不要|不用|另(?:外)?(?:带|有|要|一)", text):
+        return words
+    aliases = matching.star_aliases(entries)
+    choices = {}
+    for raw in words:
+        name = matching.resolve_star(raw.removeprefix("必须:"), aliases)
+        if name and matching.star_key(name) in aliases:
+            choices[raw] = name
+    if not choices:
+        return words
+    generic = {"星元", "星元皮肤"}
+    mandatory = len(choices) == 1 and any("必须:" + label in words for label in generic)
+    owners = set()
+    if not re.search(r"解锁|能玩|能用|英雄|单独|也要|还要|同时|开了", text):
+        for e in entries:
+            hero = e.get("canonical")
+            if (e.get("game") == "王者荣耀" and e.get("type") == "hero" and hero
+                    and any(n.startswith(hero) for n in choices.values())):
+                owners.update((hero, e.get("alias")))
+    result = []
+    for raw in words:
+        if raw.removeprefix("必须:") in generic or raw in owners:
+            continue
+        if mandatory and raw in choices and not raw.startswith("必须:"):
+            raw = "必须:" + raw
+        result.append(raw)
+    return result
+
+
 def _catalog_conditions(words: list[str], entries: list[dict], requirement: str) -> list[str]:
     """按现有王者资料区分系列全套和单英雄全皮，忽略模型补上的游戏名。"""
     labels: dict[str, set[str]] = {}
@@ -583,6 +614,7 @@ def _catalog_conditions(words: list[str], entries: list[dict], requirement: str)
                         for e in entries)):
             categories.add("内测限定")
     kept = list(dict.fromkeys(w for w in values if w.removeprefix("必须:") not in categories))
+    kept = _named_star_conditions(kept, entries, requirement)
     if _named_skin_pair(named & skins, requirement):
         return ["必须:" + w if w in skins else w for w in kept]
     return kept

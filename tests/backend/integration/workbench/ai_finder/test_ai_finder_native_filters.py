@@ -866,3 +866,24 @@ def test_king_catalog_skin_pair_is_required_only_when_both_named(first, second, 
         filters = FinderFilters(game="王者荣耀", keywords=[first, second])
         service.requirements.preserve_intent(filters, text, terms)
         assert filters.keywords == [first, second]
+
+
+def test_named_star_does_not_use_generic_category_or_its_owner_as_alternatives():
+    """点名星元时不允许仅有英雄或其他星元的账号入选，另行要求英雄和任选时保留条件。"""
+    entries = [dict(game="王者荣耀", type="item", canonical=n, alias=a)
+               for n, v in [("百里守约百相护心", "百相护心"), ("孙尚香魔法恋语", "魔法恋语")]
+               for a in [n, "星元-" + n, v]]
+    entries += [dict(game="王者荣耀", type="hero", alias="守约", canonical="百里守约"),
+                dict(game="王者荣耀", type="hero", alias="大小姐", canonical="孙尚香")]
+    for text, keywords, expected in [
+        ("王者荣耀想收个星元，大小姐的魔法恋语", ["星元", "孙尚香魔法恋语"], ["孙尚香魔法恋语"]),
+        ("安Q找守约带百相护心这套星元的", ["百里守约", "百里守约百相护心", "星元"], ["百里守约百相护心"]),
+        ("要守约的百相护心星元", ["必须:星元", "守约", "百相护心"], ["必须:百相护心"]),
+        ("安Q要能玩守约，还要百相护心星元", ["必须:百里守约", "百相护心"], ["必须:百里守约", "百相护心"]),
+        ("有星元或魔法恋语就行", ["星元", "魔法恋语"], ["星元", "魔法恋语"]),
+        ("百相护心，还得另带星元", ["星元", "百相护心"], ["星元", "百相护心"]),
+        ("先找有星元的号", ["星元"], ["星元"]),
+    ]:
+        filters = FinderFilters(game="王者荣耀", keywords=keywords)
+        service.requirements.preserve_intent(filters, text, entries)
+        assert filters.keywords == expected, text

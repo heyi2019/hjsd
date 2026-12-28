@@ -107,8 +107,11 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
 
   const initialQueryKey = JSON.stringify([initialMine, initialStatus, initialTradeDateFrom, initialTradeDateTo, initialKeyword, myOperatorId]);
   const [initializedQueryKey, setInitializedQueryKey] = useState<string | null>(null);
+  // 普通切回沿用当前筛选，只有外部指定条件时才等待筛选同步。
+  const hasEntryFilters = Boolean(initialMine || initialStatus || initialKeyword !== undefined || initialTradeDateFrom || initialTradeDateTo);
+  const queryReady = !hasEntryFilters || initializedQueryKey === initialQueryKey;
   const { ledgerSummary, gameTypes, summaryLoading, summaryError, loadSummary, loadPage } = useLedgerSummary(
-    summaryFilters, active && defaultsReady && initializedQueryKey === initialQueryKey, searchRevision,
+    summaryFilters, active && defaultsReady && queryReady, searchRevision,
   );
   const loadList = useCallback(async (refresh = false) => {
     if (!mounted.current) return;
@@ -147,12 +150,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   }, [queryFilters, ledgerSortDesc, page, pageSize, requestSequence, mounted, loadPage]);
 
   useEffect(() => {
-    if (active) {
-      const hasEntryFilters = initialMine || initialStatus || initialKeyword !== undefined || initialTradeDateFrom || initialTradeDateTo;
-      if (!hasEntryFilters) {
-        setInitializedQueryKey(initialQueryKey);
-        return;
-      }
+    if (active && hasEntryFilters) {
       setMineOrders(initialMine);
       setOrderStatusFilter(initialStatus ?? "all");
       // 工作台和审计入口指定的条件同时用于列表与统计，避免叠加上次查询。
@@ -173,13 +171,13 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       setPage(1);
       setInitializedQueryKey(initialQueryKey);
     } else setInitializedQueryKey(null);
-  }, [active, initialMine, initialStatus, initialTradeDateFrom, initialTradeDateTo, initialKeyword, myOperatorId, initialQueryKey]);
+  }, [active, hasEntryFilters, initialMine, initialStatus, initialTradeDateFrom, initialTradeDateTo, initialKeyword, myOperatorId, initialQueryKey]);
 
   // 其他业务页签也能改共享搜索词，仅在条件未变时恢复原页。
   const lastActiveKeyword = useRef(queryFilters.keyword);
   // keep-alive 重新激活、筛选变更、翻页或排序变更时均由后端返回当前页。
   useEffect(() => {
-    if (!active || deferPage || !defaultsReady || initializedQueryKey !== initialQueryKey) {
+    if (!active || deferPage || !defaultsReady || !queryReady) {
       previousListQuery.current = null;
       return requestSequence.invalidate;
     }
@@ -202,7 +200,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       if (timer !== undefined) window.clearTimeout(timer);
       requestSequence.invalidate();
     };
-  }, [defaultsReady, active, deferPage, initializedQueryKey, initialQueryKey, page, loadList, queryFilters, requestSequence, searchRevision]);
+  }, [defaultsReady, active, deferPage, queryReady, initialQueryKey, page, loadList, queryFilters, requestSequence, searchRevision]);
 
   const gameTypeOptions = useMemo(
     () => [{ value: "all", label: "全部游戏类型" }, ...gameTypes.map((value) => ({ value, label: gameLabel(value) }))],
@@ -214,7 +212,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     if (queryFilters.allocation_status) await loadList(true);
     else await Promise.all([loadSummary(), loadList()]);
   }, [queryFilters, loadList, loadSummary]);
-  const reloadCurrent = useActiveReload(load, active && initializedQueryKey === initialQueryKey);
+  const reloadCurrent = useActiveReload(load, active && queryReady);
 
   return {
     orders,

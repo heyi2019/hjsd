@@ -600,6 +600,23 @@ describe("OrdersPage：四类订单台账", () => {
     expect((await screen.findByTestId("inventory-panel-test-stub")).closest('[role="tabpanel"]')).toBe(panel);
   });
 
+  it("桌面订单切回时复用面板并更新同一订单的成本", async () => {
+    const order = { ...orders[0], cost_amount: "123.45" };
+    setupLedgerApi([order]);
+    renderLight(<OrdersPage initialTab="ledger" />);
+    const cell = await screen.findByText("¥123.45");
+    const panel = cell.closest('[role="tabpanel"]');
+    expect(panel).not.toBeNull();
+    await ui.click(screen.getByRole("tab", { name: "库存中心" }));
+    expect(panel).toBeInTheDocument();
+    expect(panel).toHaveAttribute("aria-hidden", "true");
+    setupLedgerApi([{ ...order, cost_amount: "678.90" }]);
+    await ui.click(screen.getByRole("tab", { name: "订单台账" }));
+    const updated = await screen.findByText("¥678.90");
+    expect(updated.closest('[role="tabpanel"]')).toBe(panel);
+    expect(updated).toBeVisible();
+  });
+
   it("库存中心初始加载不触发订单台账请求", async () => {
     renderLight(<OrdersPage />);
 

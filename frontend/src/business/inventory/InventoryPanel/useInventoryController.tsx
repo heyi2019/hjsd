@@ -71,7 +71,7 @@ export function useInventoryController({ refreshKey = 0, active = true, initialA
   return {
     feedback: actions.feedback,
     list: {
-      ...list, mobile, displayColumns,
+      ...list, active, mobile, displayColumns,
       clearQuery: () => {
         list.clearQuery();
         if (initialAgeGtDays !== undefined) onNavigate?.("business", "inventory");

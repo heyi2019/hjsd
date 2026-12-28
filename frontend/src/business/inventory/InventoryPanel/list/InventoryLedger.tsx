@@ -3,7 +3,7 @@ import { isEditableAccountType } from "@/business/shared/inventory/inventory-log
 import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
 import { H5InventoryLedger } from "@h5/business/inventory/InventoryPanel/H5InventoryLedger";
 import { Button, Dropdown } from "antd";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { useListFilterExpansion } from "@/shared/ui/toolbar/useListFilterExpansion";
 import { DataTable, ExportButton, StatRow, StatusTag } from "@/shared/ui";
 import { OrderDetail } from "@/business/shared/order_detail/OrderDetail";
@@ -17,7 +17,7 @@ import { DesktopLedger } from "@/business/shared/DesktopLedger";
 import { visibleColumnKeys } from "@/shared/lib/lists/listColumns";
 import "./InventoryLedger.css";
 
-export function InventoryLedger({ list, detail, actions, createAction }: {
+function InventoryLedgerView({ list, detail, actions, createAction }: {
   list: InventoryController["list"];
   detail: InventoryController["detail"];
   actions: Pick<InventoryController["actions"], "handleExpand" | "openPartyCard" | "openEditor">;
@@ -180,3 +180,6 @@ export function InventoryLedger({ list, detail, actions, createAction }: {
     </DesktopLedger>
   );
 }
+
+// 只跳过隐藏的桌面列表，保留外层控制器的请求失效和弹窗处理。
+export const InventoryLedger = memo(InventoryLedgerView, (_, next) => !next.list.mobile && !next.list.active);

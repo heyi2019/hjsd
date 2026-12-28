@@ -1,12 +1,12 @@
 import type { InputRef } from "antd";
-import { type RefObject, useId, useLayoutEffect, useRef } from "react";
+import { type RefObject, useCallback, useId, useLayoutEffect, useRef } from "react";
 
 /** 页内编辑器会替换新增按钮，保存后表格也可能重建。按入口标识找回当前按钮。 */
 export function useInlineEditorFocus(mobile: boolean, editor: string | null, busy: boolean, region?: RefObject<HTMLElement | null>) {
   const prefix = useId();
   const firstField = useRef<InputRef>(null);
   const previous = useRef<string | null>(null);
-  const triggerId = (key: string) => mobile ? undefined : `${prefix}-${key}`;
+  const triggerId = useCallback((key: string) => mobile ? undefined : `${prefix}-${key}`, [mobile, prefix]);
 
   useLayoutEffect(() => {
     if (editor === null) return;

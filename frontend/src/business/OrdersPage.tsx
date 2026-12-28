@@ -119,13 +119,13 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
           },
           {
             key: "ledger",
-            destroyOnHidden: true,
+            destroyOnHidden: mobile,
             label: preloadLabel("订单台账", OrdersLedgerPanel.preload),
             children: (
               <Suspense fallback={loadingTab}>
                 {fromOverview && location.pathname === "/business/ledger" && <PermissionButton permission="report.read" type="link"
                   onClick={() => onNavigate?.("operations")}>返回经营总览</PermissionButton>}
-                <OrdersLedgerPanel {...ledger} onNavigate={onNavigate} createAction={createOrderAction} mobile={mobile} active={active} />
+                <OrdersLedgerPanel {...ledger} onNavigate={onNavigate} createAction={createOrderAction} mobile={mobile} active={active && activeTab === "ledger"} />
               </Suspense>
             ),
           },

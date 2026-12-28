@@ -1,6 +1,6 @@
 import type { useLedgerInlineEdit } from "./actions/useLedgerInlineEdit";
 import { Switch } from "antd";
-import { useState, type ComponentProps, type ReactNode, type Ref } from "react";
+import { memo, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import type { Order } from "../../../shared/api/types/orders";
 import { OrdersLedgerExpandedRow } from "./table/OrdersLedgerExpandedRow";
 import { OrdersLedgerCard } from "./OrdersLedgerCard";
@@ -15,7 +15,7 @@ type TableProps = ComponentProps<typeof OrdersLedgerTable>;
 type DetailProps = ComponentProps<typeof OrdersLedgerExpandedRow>;
 type H5Props = ComponentProps<typeof H5OrdersLedger>;
 
-export function OrdersLedgerPanel({ list, editor, columns, priorityColumns, operatorUsername, onNavigate, createAction, mobile, active }: {
+function LedgerPanel({ list, editor, columns, priorityColumns, operatorUsername, onNavigate, createAction, mobile, active }: {
   list: CardProps["list"] & TableProps["list"] & { load: DetailProps["load"] };
   editor: Pick<ReturnType<typeof useLedgerInlineEdit>, "openLedgerEditor"> & TableProps["editor"] & DetailProps["editor"] & H5Props["editor"] & {
     editorRegion?: Ref<HTMLDivElement>;
@@ -64,3 +64,6 @@ export function OrdersLedgerPanel({ list, editor, columns, priorityColumns, oper
     </section>
   );
 }
+
+// 查询与弹窗在面板外管理。桌面隐藏页不重复绘表，激活时总是接收最新数据和操作。
+export const OrdersLedgerPanel = memo(LedgerPanel, (_, next) => !next.mobile && !next.active);

@@ -235,6 +235,38 @@ describe("InventoryPanel：写入与长路径", () => {
     expect(screen.getByText("库存:acc-2")).toBeInTheDocument();
   });
 
+  it("库存返回原查询时恢复滚动并展示原汇总，后台读取完成后更新", async () => {
+    type Ledger = Awaited<ReturnType<typeof stocksApi.inventoryLedger>>;
+    let finish!: (data: Ledger) => void;
+    const pending = new Promise<Ledger>(resolve => { finish = resolve; });
+    const api = vi.mocked(stocksApi.inventoryLedger).mockClear()
+      .mockResolvedValueOnce(inventoryLedgerResponse([], { total: 5 }))
+      .mockReturnValueOnce(pending);
+    function Probe({ active }: { active: boolean }) {
+      const list = useInventoryList({ active });
+      return <span>{list.listLoading ? "加载中" : "总数" + list.totalCount}</span>;
+    }
+    const view = renderLight(<Probe active />, { user: "admin" });
+    const body = document.body;
+    const original = body.scrollTop;
+    try {
+      await screen.findByText("总数5");
+      body.scrollTop = 120;
+      body.dispatchEvent(new Event("scroll"));
+      view.rerender(<Probe active={false} />);
+      body.scrollTop = 0;
+      body.dispatchEvent(new Event("scroll"));
+      view.rerender(<Probe active />);
+      expect(body.scrollTop).toBe(120);
+      expect(screen.getByText("总数5")).toBeVisible();
+      expect(api).toHaveBeenCalledTimes(2);
+      await act(async () => { finish(inventoryLedgerResponse([], { total: 4 })); await pending; });
+      expect(await screen.findByText("总数4")).toBeVisible();
+    } finally {
+      body.scrollTop = original;
+    }
+  });
+
   it("库存重新激活时共享搜索词改变回到第一页，搜索词未变保留原页", async () => {
     const api = vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([], { total: 31 }));
     function Probe({ active }: { active: boolean }) {
@@ -253,6 +285,7 @@ describe("InventoryPanel：写入与长路径", () => {
       view.rerender(panel(true, keyword));
       await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
       expect(api.mock.calls[0][0]).toMatchObject({ keyword, offset });
+      expect(api.mock.calls[0][1]).toMatchObject({ fresh: true });
     }
   });
 

@@ -1,3 +1,4 @@
+import { useInventoryScroll } from "./useInventoryScroll";
 import { useBusinessSearch } from "@/business/shared/businessSearch";
 import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
@@ -77,6 +78,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const { handleExport, exporting } = useInventoryExport(filters);
 
   const queryKey = JSON.stringify([filters, page, pageSize]);
+  useInventoryScroll(active, queryKey, initialAgeGtDays, initialKeyword);
   const queryKeyRef = useRef(queryKey);
   queryKeyRef.current = queryKey;
   const markLocallyRemoved = (id: number) => {
@@ -84,12 +86,15 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     setInventoryStats(null);
   };
 
-  const load = useCallback(async () => {
+  // 只在返回同一已成功查询的库存页时保留列表，仍绕过缓存核对库存。
+  const displayedQuery = useRef<string | null>(null);
+  const load = useCallback(async (returning = false) => {
     const { token: requestId, signal } = loadSequence.startRead();
-    setListLoading(true);
+    setListLoading(!returning || displayedQuery.current !== queryKey);
+    displayedQuery.current = null;
     try {
       const params = { ...filters, limit: pageSize, offset: (page - 1) * pageSize };
-      const data = await stocksApi.inventoryLedger(params, { signal, ...(removalOriginsRef.current.size ? { fresh: true } : {}) });
+      const data = await stocksApi.inventoryLedger(params, { signal, ...(returning || removalOriginsRef.current.size ? { fresh: true } : {}) });
       if (!loadSequence.isCurrent(requestId)) return;
       assertPageResponse(data, "库存列表数据不完整，请重新加载");
       if (!isValidFacetCounts(data.facet_total, data.type_counts)
@@ -127,6 +132,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
         setRows([]);
         setPage(lastPage);
       } else {
+        displayedQuery.current = queryKey;
         setRows(list);
       }
     } catch (err) {
@@ -145,12 +151,14 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const reloadCurrent = useActiveReload(load, active);
 
   const wasActiveRef = useRef(false);
+  const resumePending = useRef(false);
   const previousInitialAgeRef = useRef(initialAgeGtDays);
   const previousInitialKeywordRef = useRef(initialKeyword);
   const lastActiveKeyword = useRef(filters.keyword);
   const previousSearchRef = useRef<{ keyword: string | undefined; filters: string; refreshKey: number; revision: number } | null>(null);
   useEffect(() => {
     if (!active) {
+      if (wasActiveRef.current) resumePending.current = true;
       wasActiveRef.current = false;
       previousSearchRef.current = null;
       return loadSequence.invalidate;
@@ -189,7 +197,10 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     previousSearchRef.current = { keyword: searchKeyword, filters: filterKey, refreshKey, revision: searchRevision };
     const timer = debounceSearch ? window.setTimeout(() => void load(), 250) : undefined;
     if (debounceSearch) setListLoading(true);
-    if (!debounceSearch) void load();
+    if (!debounceSearch) {
+      void load(resumePending.current);
+      resumePending.current = false;
+    }
     return () => {
       if (timer !== undefined) window.clearTimeout(timer);
       loadSequence.invalidate();

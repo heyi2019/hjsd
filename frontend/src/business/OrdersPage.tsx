@@ -106,7 +106,6 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
       <Tabs
         className="ui-center-tabs"
         activeKey={activeTab}
-        destroyOnHidden
         onChange={(key) => handleTabChange(key as BusinessCenterTab)}
         items={[
           {
@@ -114,12 +113,13 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
             label: preloadLabel("库存中心", InventoryPanel.preload),
             children: (
               <Suspense fallback={loadingTab}>
-                <InventoryPanel active={active} refreshKey={inventoryRefreshKey} initialAgeGtDays={initialInventoryAgeGtDays} initialKeyword={initialInventoryKeyword} onNavigate={onNavigate} createAction={createOrderAction} />
+                <InventoryPanel active={active && activeTab === "inventory"} refreshKey={inventoryRefreshKey} initialAgeGtDays={initialInventoryAgeGtDays} initialKeyword={initialInventoryKeyword} onNavigate={onNavigate} createAction={activeTab === "inventory" ? createOrderAction : undefined} />
               </Suspense>
             ),
           },
           {
             key: "ledger",
+            destroyOnHidden: true,
             label: preloadLabel("订单台账", OrdersLedgerPanel.preload),
             children: (
               <Suspense fallback={loadingTab}>
@@ -131,6 +131,7 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
           },
           {
             key: "collections",
+            destroyOnHidden: true,
             label: preloadLabel("分期与回款", InstallmentsPanel.preload),
             children: (
               <Suspense fallback={loadingTab}>

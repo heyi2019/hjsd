@@ -588,6 +588,18 @@ describe("OrdersPage：四类订单台账", () => {
     expect(screen.queryByRole("columnheader", { name: "关联" })).toBeNull();
   });
 
+  it("库存切到订单后暂停，返回时复用原面板", async () => {
+    setupLedgerApi([]);
+    renderLight(<OrdersPage />);
+    const panel = (await screen.findByTestId("inventory-panel-test-stub")).closest('[role="tabpanel"]');
+    expect(panel).not.toBeNull();
+    await ui.click(screen.getByRole("tab", { name: "订单台账" }));
+    await waitFor(() => expect(screen.queryByTestId("inventory-panel-test-stub")).toBeNull());
+    expect(panel).toBeInTheDocument();
+    await ui.click(screen.getByRole("tab", { name: "库存中心" }));
+    expect((await screen.findByTestId("inventory-panel-test-stub")).closest('[role="tabpanel"]')).toBe(panel);
+  });
+
   it("库存中心初始加载不触发订单台账请求", async () => {
     renderLight(<OrdersPage />);
 

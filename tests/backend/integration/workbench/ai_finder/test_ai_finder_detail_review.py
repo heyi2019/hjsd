@@ -478,3 +478,51 @@ def test_semantic_review_ignores_generic_or_unsupported_ranking_and_config_chang
                 {1: product(1), 2: product(2, price=1999)}, filters, requirement="王者露娜全皮", db=object())
         assert [(i.id, i.match_score) for i in items] == [(1, 100), (2, 100)]
         assert "调整首选" not in notice
+
+
+def test_semantic_review_accepts_complete_answer_beyond_old_output_limit():
+    """长回复能一次交付三个完整结论，第三个风险保留为待核实。"""
+    from io import BytesIO
+    from types import SimpleNamespace
+
+    def respond(request, opener, **kwargs):
+        cap = json.loads(request.data)["max_tokens"]
+        reply = _review_reply(("fit", ""), ("fit", ""), ("check", "还有紫霞"))
+        complete = cap >= 940
+        choice = {"finish_reason": "stop" if complete else "length",
+                  "message": {"content": json.dumps(reply) if complete else ""}}
+        return BytesIO(json.dumps({"choices": [choice]}).encode())
+
+    with patch.object(model_client, "_load_llm", return_value=("token", "deepseek-flash", "https://api.deepseek.com")), \
+         patch.object(model_client, "open_model", side_effect=respond) as transport:
+        items, _, _, notice, _ = run_search(
+            {i: product(i) for i in (1, 2, 3)}, FinderFilters(game="王者荣耀", keywords=["露娜全皮"]),
+            requirement="王者露娜全皮，还有紫霞", db=SimpleNamespace(info={}))
+    assert transport.call_count == 1 and "语义复核 3 个" in notice
+    assert [i.match_score for i in items] == [100, 100, None] and items[-1].price_basis is None
+
+
+def test_semantic_review_distinguishes_failure_reasons_without_leaking_model_content():
+    """截断、空答、格式不合规、候选不齐和超时均保留原核验并提示可定位的原因。"""
+    from io import BytesIO
+    from types import SimpleNamespace
+
+    for finish, content, reason in [
+        ("length", json.dumps(_review_reply(("conflict", "露娜全皮"))), "截断"),
+        ("stop", " ", "空回复"),
+        ("stop", "private_provider_message", "格式"),
+        ("stop", '{"reviews":[]}', "结论"),
+        ("timeout", "", "超时"),
+    ]:
+        def respond(request, opener, **kwargs):
+            if finish == "timeout":
+                raise TimeoutError("private_provider_message")
+            choice = {"finish_reason": finish, "message": {"content": content}}
+            return BytesIO(json.dumps({"choices": [choice]}).encode())
+        with patch.object(model_client, "_load_llm", return_value=("token", "deepseek-flash", "https://api.deepseek.com")), \
+             patch.object(model_client, "open_model", side_effect=respond) as transport:
+            items, _, _, notice, _ = run_search(
+                {1: product(1)}, FinderFilters(game="王者荣耀", keywords=["露娜全皮"]),
+                requirement="王者露娜全皮", db=SimpleNamespace(info={}))
+        assert transport.call_count == 1 and items[0].match_score == 100
+        assert "未完成" in notice and reason in notice and "private_provider_message" not in notice

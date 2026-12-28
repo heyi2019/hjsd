@@ -576,3 +576,54 @@ def test_king_joint_full_hero_collections_require_both():
     assert service.requirements.joint_requirements(filters, "这两个英雄都凑满皮肤")
     for text in ("两人任选一个凑满皮", "不要求都凑满皮", "都凑满皮最好"):
         assert not service.requirements.joint_requirements(filters, text)
+
+
+def test_king_unavailable_second_identity_is_immutable_not_face_exclusion():
+    """二次实名机会已用尽只约束实名，单独声明不接受刷脸时才保留人脸排除。"""
+    for text in ("专门看二次实名已经不可用的", "二次实名机会已用完", "不能再二次实名"):
+        result = FinderFilters(game="王者荣耀", exclude_keywords=["二次人脸"])
+        service.requirements.preserve_intent(result, text, [])
+        assert result.keywords == ["实名不可改"] and not result.exclude_keywords
+    result = FinderFilters(game="王者荣耀", keywords=["二次实名"], exclude_keywords=["二次人脸"])
+    service.requirements.preserve_intent(result, "二次实名不可用，不要刷脸", [])
+    assert result.keywords == ["实名不可改"] and result.exclude_keywords == ["二次人脸"]
+    for text in ("不要二次实名不可用的", "二次实名不可用也行", "最好二次实名不可用"):
+        result = FinderFilters(game="王者荣耀")
+        service.requirements.preserve_intent(result, text, [])
+        assert not result.keywords
+
+
+def test_king_all_skin_count_does_not_require_the_entire_collection():
+    """全部皮肤数是数量门槛，独立表达整号收集时才追加全皮肤。"""
+    for text in ("全部皮肤数不能低于五百", "全部皮肤总数至少500", "全皮肤数量至少500"):
+        result = FinderFilters(game="王者荣耀", keywords=["皮肤至少500个", "全皮肤"])
+        service.requirements.preserve_intent(result, text, [])
+        assert result.keywords == ["皮肤至少500个"]
+    result = FinderFilters(game="王者荣耀", keywords=["皮肤至少500个"])
+    service.requirements.preserve_intent(result, "全部皮肤数至少500，还要全皮肤", [])
+    assert "全皮肤" in result.keywords
+
+
+def test_king_rank_climbing_context_leaves_only_the_rank_and_vip_filters():
+    """上分用途与钻石段位并列贵族时只保留可查属性，明确上分标签仍保留。"""
+    for term in ("钻石段位", "永恒钻石段位", "段位钻石"):
+        result = FinderFilters(game="王者荣耀", keywords=["必须:上分", "必须:" + term, "必须:V4"])
+        service.requirements.preserve_intent(result, "王者上分用，当前排位钻石还要贵族四级", [])
+        assert result.keywords == ["必须:钻石", "必须:V4"]
+    result = FinderFilters(game="王者荣耀", keywords=["上分", "钻石"])
+    service.requirements.preserve_intent(result, "要带上分标签，钻石段位", [])
+    assert result.keywords == ["上分", "钻石"]
+
+
+@pytest.mark.parametrize("words,text", [
+    (["人脸包赔", "艾琳"], "带人脸包赔而且英雄有艾琳，能满足这两个就可以"),
+    (["孙尚香时之恋人", "刘备时之恋人"], "两件情侣皮，大小姐的时之恋人配刘备的时之恋人"),
+    (["猪八戒全皮", "梦奇全皮"], "猪八戒跟梦奇，想找他们俩分别都满皮的"),
+])
+def test_king_joint_pair_needs_both_unless_optional(words, text):
+    """两个条件一并满足时不能单项命中，保留选择、偏好及否定。"""
+    filters = FinderFilters(game="王者荣耀", keywords=words)
+    assert service.requirements.joint_requirements(filters, text)
+    assert service.requirements.joint_requirements(filters, text + "，不要二次")
+    for prefix in ("不要求", "最好", "任选一个就行，"):
+        assert not service.requirements.joint_requirements(filters, prefix + text)

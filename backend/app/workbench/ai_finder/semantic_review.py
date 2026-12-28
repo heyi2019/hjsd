@@ -23,7 +23,9 @@ fit 表示沿用规则（包括已有待核实、同等合适、没有额外证�
 prefer 只用于候选间有明确差异且更符合买家口语偏好的账号，例如买家爱皮多且该号皮肤更多。
 conflict 只用于属性或已核验事实与原话中的必要条件直接矛盾。check 只用于原话有明确漏掉的必要要求但证据不足。
 后三种 cue 必须逐字摘取原话的对应短语（2至40字），不能写解释。不改价、不改分、不补充候选。"""
-_FALLBACK = "AI 语义复核未完成，保留原筛选结果"
+_FALLBACK = "AI 语义复核未完成（{}），保留原筛选结果"
+# 上限覆盖整批三个候选的生成消耗。触顶时不采信残缺结论，也不重复计费。
+_REVIEW_MAX_TOKENS = 2048
 _NUMBERS = {"皮肤数", "英雄数", "传说皮肤数", "典藏皮肤数", "无双皮肤数", "珍品传说皮肤数", "总场次", "农场等级"}
 _ENUMS = {"实名", "贵族等级", "段位", "人脸包赔"}
 
@@ -105,16 +107,21 @@ def review(db: Session, requirement: str, items: list[FinderItem], details: dict
                          ensure_ascii=False, separators=(",", ":"))
     # 搜索端总超时 60 秒，给后续响应留出余量。超时、非结构化或不完整的回复整批弃用。
     remaining = 53 - (time.monotonic() - started)
-    if remaining < 2 or len(payload) > 8000:
-        return items, _FALLBACK
+    if remaining < 2:
+        return items, _FALLBACK.format("搜索剩余时间不足")
+    if len(payload) > 8000:
+        return items, _FALLBACK.format("复核资料过长")
     try:
-        raw = model_client.call_json(db, _PROMPT, payload, max_tokens=600, attempts=1, timeout=min(8, remaining))
+        raw = model_client.call_json(db, _PROMPT, payload, max_tokens=_REVIEW_MAX_TOKENS,
+                                     attempts=1, timeout=min(8, remaining), report_failure=True)
+    except model_client.ModelReplyError as error:
+        return items, _FALLBACK.format(error)
     except Validation:
         # 首轮结束后配置可能已被停用，不换用其他模型，也不丢弃已查到的商品。
-        return items, _FALLBACK
+        return items, _FALLBACK.format("模型配置不可用")
     decisions = _decisions(raw, query, len(batch))
     if not decisions:
-        return items, _FALLBACK
+        return items, _FALLBACK.format("复核结论未通过校验")
 
     ranked = []
     flagged = 0

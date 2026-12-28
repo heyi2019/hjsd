@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import ssl
+import urllib.error
 import urllib.request
 from typing import Any, Callable
 
@@ -19,6 +20,10 @@ from app.shared.ai.openai_network import URLS, open_model
 
 LLM_MAX_ATTEMPTS = 3
 DEFAULT_MAX_TOKENS = 500
+
+
+class ModelReplyError(Exception):
+    """只携带固定的失败说明，不带请求内容、地址或模型原文。"""
 
 
 # 自然语言及训练提示中常见的联系信息和登录字段。保留“苹果微信 3500”一类预算。
@@ -83,14 +88,17 @@ def call_json(
     *,
     attempts: int = LLM_MAX_ATTEMPTS,
     timeout: float = 20,
+    report_failure: bool = False,
 ) -> Any | None:
-    """调用所选模型 返回 JSON 对象；未配置或最终失败返回 None。
+    """返回模型生成的 JSON。失败默认返回 None，复核调用可请求明确的失败说明。
 
     DeepSeek 偶发返回空 content（实测 5 次中 2 次），故对空响应/JSON 异常做
     短重试，最多 LLM_MAX_ATTEMPTS 次。validate 在循环内执行，格式不合格也重试。
     """
     llm = _load_llm(db)
     if llm is None:
+        if report_failure:
+            raise ModelReplyError("模型配置不可用")
         return None
     api_key, model, endpoint = llm
     limit_key = "max_completion_tokens" if endpoint == "https://api.openai.com/v1" else "max_tokens"
@@ -104,6 +112,7 @@ def call_json(
         "stream": False,
         "response_format": {"type": "json_object"},
     }
+    reason = "未获得模型回复"
     for _ in range(attempts):
         request = urllib.request.Request(
             endpoint + "/chat/completions",
@@ -115,19 +124,29 @@ def call_json(
         try:
             with open_model(request, _LLM_OPENER.open, timeout=timeout, team_id=current_team(db)) as response:
                 payload = json.loads(response.read(65536))
-        except Exception:
+        except Exception as error:
             finder_event('unknown')
+            cause = error.reason if isinstance(error, urllib.error.URLError) else error
+            if isinstance(cause, TimeoutError):
+                reason = "模型请求超时"
+            elif isinstance(error, (json.JSONDecodeError, UnicodeError)):
+                reason = "回复格式异常"
+            else:
+                reason = "模型请求异常"
             if request.full_url in URLS:
                 break
             continue
         finder_event('response', payload)
+        reason = "回复格式异常"
         try:
             if payload['choices'][0].get('finish_reason') == 'length':
+                reason = "模型输出被截断"
                 current_limit = payload_body[limit_key]
                 payload_body[limit_key] = max(current_limit, min(current_limit * 2, 4000))
                 continue
             content = payload["choices"][0]["message"]["content"]
             if not content or not content.strip():
+                reason = "模型返回空回复"
                 continue  # 上游偶发空响应，重试
             raw = json.loads(content)
             if not isinstance(raw, dict):
@@ -135,4 +154,6 @@ def call_json(
             return validate(raw) if validate else raw
         except Exception:
             continue  # 网络/格式异常，重试；耗尽后由调用方降级
+    if report_failure:
+        raise ModelReplyError(reason)
     return None

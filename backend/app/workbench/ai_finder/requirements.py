@@ -120,9 +120,13 @@ def _preserve_collection_intent(result: FinderFilters, requirement: str, entries
     mentions = list(re.finditer(r"全(?:部)?英雄|英雄全齐|英雄齐全", requirement))
     heroes = mentions[-1 if is_king else 0] if mentions else None
     full = None
+    skin_count_mentioned = False
     for match in re.finditer(r"(?<!安)全皮(?:肤)?|全部皮肤", requirement):
         before = requirement[:match.start()].rstrip()
         if is_king:
+            if re.match(r"\s*(?:总)?数", requirement[match.end():]):
+                skin_count_mentioned = True
+                continue  # “全部皮肤数”指总件数，不要求收集全部皮肤。
             # “李白和韩信都要全皮”不能额外要求整号全皮肤。
             before = re.sub(r"(?:都\s*)?(?:需要|要求|必须|得|要)$", "", before).rstrip()
             stem = re.sub(r"(?:联动|系列|套系)?的?$", "", before)
@@ -132,6 +136,8 @@ def _preserve_collection_intent(result: FinderFilters, requirement: str, entries
             full = match
         if not is_king:
             break
+    if skin_count_mentioned and full is None and "满皮" not in requirement:
+        result.keywords = [w for w in result.keywords if w.removeprefix("必须:") not in matching.FULL_SKIN_TERMS]
     combined = set()
     if heroes and full:
         for hero in matching.FULL_HERO_TERMS:
@@ -316,6 +322,19 @@ def _preserve_face_intent(result: FinderFilters, requirement: str) -> None:
     parts = re.split(r"[，,；;。]", requirement)
     identity = "，".join(p for p in parts if "实名" in p or "二次改" in p)
     if (result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME]
+            and re.search(r"二次实名(?:机会|次数)?(?:已经|已)?(?:不可用|用完|用尽|耗尽|失效)|"
+                          r"(?:不能|不可|无法)再二次实名", identity)
+            and not re.search(r"不用|不必|不要|无需|不需要|不要求|排除|无所谓|不限|也行|也可以|"
+                              r"最好|优先|偏好|任选|或", identity)):
+        # 二次实名指修改实名的机会；仅在用户没有另提刷脸条件时移除模型误加的人脸限制。
+        replace = {"二次实名", "可二次实名", "不可二次实名", "实名可改", "实名不可改"}
+        if not re.search(r"刷脸|人脸|二次", requirement.replace("二次实名", "")):
+            replace.update(("二次", "二次人脸", "二次人脸验证"))
+        required = any(w.startswith("必须:") and w.removeprefix("必须:") in replace for w in result.keywords)
+        result.keywords = [w for w in result.keywords if w.removeprefix("必须:") not in replace]
+        result.keywords.append("必须:实名不可改" if required else "实名不可改")
+        result.exclude_keywords = [w for w in result.exclude_keywords if w not in replace]
+    if (result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME]
             and re.search(r"还(?:有|剩|可以|能)(?:一次|1次)?二次实名|(?:能|可以)二次改(?:成自己的)?实名|"
                           r"实名[，,\s]*(?:还|得)?(?:能|可以)二次改(?!价)", identity)
             and not re.search(r"不用|不必|不要|不需要|无所谓|不限|不要求|(?<!有)没有|不能|不可", identity)):
@@ -434,7 +453,9 @@ def _catalog_conditions(words: list[str], entries: list[dict], requirement: str)
     for raw in words:
         word = raw.removeprefix("必须:")
         name = re.sub(r"[（(]王者荣耀[）)]$", "", word)
-        name = _RANK_SHORT.get(name, name)
+        rank = name.removeprefix("段位").removesuffix("段位")
+        if rank in ranks or rank in _RANK_SHORT:
+            name = _RANK_SHORT.get(rank, rank)
         if name in heroes or name in skins or name in terms or name in ranks:
             word = name
         full = re.fullmatch(r"(.+?)(?:联动|系列|套系)?(?:全皮肤?|满皮|整套|全套)", word)
@@ -451,6 +472,8 @@ def _catalog_conditions(words: list[str], entries: list[dict], requirement: str)
         categories.add("老号")
     if named & ranks and "排位赛" not in requirement:
         categories.add("排位赛")
+    if named & ranks and re.search(r"上分用|用来上分|拿来上分", requirement) and "上分标签" not in requirement:
+        categories.add("上分")
     if named & skins:
         categories.update(("法师", "辅助", "射手", "刺客", "战士", "坦克", "游走", "热门皮肤", "稀有皮肤"))
     return list(dict.fromkeys(w for w in values if w.removeprefix("必须:") not in categories))
@@ -480,6 +503,10 @@ def joint_requirements(filters: FinderFilters, text: str) -> bool:
         return False
     if re.search(r"(?:不用|不必|不需要|无需|不要求)(?:都|同时|一起)", text):
         return False
+    if re.search(r"而且|满足这(?:两[个项]|俩)|都(?:满皮|全皮)|(?:两[件款]|一对)情侣皮", text):
+        # 另起一句的排除条件不撤销两个正向条件。
+        joined = re.sub(r"(?:^|[，,；;。])\s*(?:不要|排除)(?:二次(?:人脸)?|刷脸|实名可改)(?=[，,；;。]|$)", "", text)
+        return not re.search(r"不要求|不需要|不用|无需|不必|不要|排除|不想|不配|可有可无", joined)
     if re.search(r"既[^。；;]+(?:又|也)|还得|还要|也要有|也得有|并且|同时|凑一对|缺一(?:不可|不行)|一个都不能少|"
                  r"都(?:要|得|在|有|带|需要|必须|满足|符合|集齐|凑满皮|凑齐)|一起(?:有|带)|两[个款]都|这俩英雄|一块儿?带", text):
         return True

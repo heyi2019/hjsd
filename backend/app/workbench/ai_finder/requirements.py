@@ -55,7 +55,7 @@ def _preserve_quality_count(words: list[str], text: str) -> list[str]:
     ):
         if categories.count(category) == 1:
             words = _apply_quality_count(words, category, bound, number)
-    if text.count("农场") == 1:
+    if text.count("农场") == 1 and "不用农场" not in text:
         farm = re.search(r"农场(?:等级)?[，,]?(?:恰好|刚好|正好)[是有]?" + _SPOKEN_COUNT + "级" + _COUNT_END, text)
         if farm:
             count = _spoken_count(farm[1])

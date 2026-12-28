@@ -844,7 +844,7 @@ def test_king_exact_farm_level_uses_equal_bounds_only_when_explicit():
         prop = dict(PROPERTIES[0], title="农场等级", puid="farm")
         assert service.native_filters._attribute(filters.keywords[0], [prop], filters.game, [])["v_uid"] == "15-15"
     for phrase in ("农场15级", "农场恰好15级左右", "农场正好15级以上", "农场刚好15级到18级",
-                   "农场正好15级以下", "最好农场恰好15级", "不要农场恰好15级", "农场，正好1500元"):
+                   "农场正好15级以下", "最好农场恰好15级", "不要农场恰好15级", "不用农场恰好15级", "农场，正好1500元"):
         filters = FinderFilters(game="王者荣耀")
         service.requirements.preserve_intent(filters, phrase, [])
         assert not filters.keywords

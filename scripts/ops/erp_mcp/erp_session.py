@@ -23,7 +23,7 @@ def token():
     return value
 
 
-def request(path, *, auth=None, team=None, params=None, credentials=None):
+def request(path, *, auth=None, team=None, params=None, credentials=None, finder_payload=None):
     headers = {}
     if auth:
         headers["Authorization"] = f"Bearer {auth}"
@@ -31,7 +31,11 @@ def request(path, *, auth=None, team=None, params=None, credentials=None):
         headers["X-Team-Id"] = str(team)
     try:
         with httpx.Client(trust_env=False, follow_redirects=False, timeout=12) as client:
-            if credentials is None:
+            if finder_payload is not None:
+                if not auth or not team or path not in ("/ai-finder/search", "/ai-finder/samples"):
+                    raise RuntimeError("找号操作需要登录并选择团队及有效接口。")
+                response = client.post(ORIGIN + path, headers=headers, json=finder_payload, timeout=90)
+            elif credentials is None:
                 response = client.get(ORIGIN + path, headers=headers, params=params)
             else:
                 response = client.post(ORIGIN + "/auth/login", json=credentials)
@@ -61,7 +65,7 @@ def main():
         return
     if not sys.stdin.isatty():
         raise RuntimeError("请在交互终端登录。")
-    print(f"登录宜游轩生产环境 {ORIGIN}，建议使用权限最小的只读账号。")
+    print(f"登录宜游轩生产环境 {ORIGIN}，请使用仅具备本次操作所需权限的账号。")
     username = input("用户名：").strip()
     password = getpass.getpass("密码（不回显）：")
     if not username or not password:

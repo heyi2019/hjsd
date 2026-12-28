@@ -108,6 +108,15 @@ def _preserve_quality_count(words: list[str], text: str) -> list[str]:
     return words
 
 
+def _exact_count_terms(words: list[str], stem: str, unit: str, count: int, spoken: str) -> list[str]:
+    """原话已确认等值。合并模型对同一数值的写法，不把裸数量或其他条件改成等值。"""
+    pattern = re.compile(
+        rf"(?:必须:)?{stem}(?:(?:至少|最多|不超过|不少于|{_EXACT_COUNT})?[有是为=:：＝]?"
+        rf"(?:{count}|{spoken})(?:(?:到|至|-){count})?{unit}?(?:整|以上|以下)?)?"
+    )
+    return [w for w in words if pattern.fullmatch(re.sub(r"\s+", "", w))]
+
+
 def _account_count(words: list[str], text: str, title: str, stem: str, unit: str) -> list[str]:
     """场次和等级只有明确的等值或区间才补齐。单独的数值不推断为门槛。"""
     number = rf"([0-9]{{1,8}}|{_CHINESE_COUNT})" if title == "总场次" else _SPOKEN_COUNT
@@ -129,8 +138,8 @@ def _account_count(words: list[str], text: str, title: str, stem: str, unit: str
         if not exact:
             return words
         low = high = _spoken_count(exact[1])
-        related = [w for w in words if re.fullmatch(
-            rf"(?:必须:)?{stem}(?:(?:至少|最多|{_EXACT_COUNT})?[有是]?(?:{low}|{exact[1]}){unit}?)?", w)]
+        model_stem = r"(?:总场次|总场数|生涯(?:总?场次|总场数))" if title == "总场次" else stem
+        related = _exact_count_terms(words, model_stem, unit, low, exact[1])
     if not related and any(re.match(rf"(?:必须:)?{stem}", w) for w in words):
         return words
     return _merge_condition(words, related, f"{title}{low}到{high}")
@@ -159,9 +168,7 @@ def _apply_quality_count(words: list[str], category: str, bound: str, number: st
     if bound not in ("凑够", "至少"):
         quality = r"(?:荣耀)?典藏" if category.endswith("典藏") else category
         stem = rf"{quality}(?:(?:品质|档)的?)?(?:皮肤?)?" if category else r"(?:全号|整号)?皮肤"
-        related = [w for w in words if re.fullmatch(
-            rf"(?:必须:)?{stem}{_COUNT_NAME}(?:(?:至少|最多|不超过|不少于|{_EXACT_COUNT})?[有是]?"
-            rf"(?:{count}|{number})(?:(?:到|至|-){count})?[件款个套]?(?:以上|以下)?)?", w)]
+        related = _exact_count_terms(words, stem + _COUNT_NAME, "[件款个套]", count, number)
         # 原话中这个品质只出现一次且紧跟精确数量。不能再叠加模型补出的同品质全皮要求。
         if category:
             related.extend(w for w in words if re.fullmatch(

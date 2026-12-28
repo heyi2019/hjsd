@@ -357,7 +357,9 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     try {
       await renderShell({ user: "admin", initialPath: "/workbench" });
       await waitFor(() => expect(workbenchApi.summary).toHaveBeenCalled());
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 500)); });
+      expect(orderFormFieldsApi.preloadShortcuts).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: /自营·回收/ })).toBeEnabled();
       expect(log.mock.calls.some(([message]) => String(message).includes("页面加载计时"))).toBe(false);
 
       await act(async () => { finishSummary(workbenchSummary({ period: currentReportPeriod(), personal_orders: 7 })); });

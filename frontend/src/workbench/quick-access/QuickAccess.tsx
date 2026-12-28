@@ -35,8 +35,8 @@ const shortcuts = {
   acquisition: AiAcquisitionPage, artwork: ArtworkPage, describe: ArtworkPage, weibo: WeiboPublisherPage,
 };
 
-export function QuickAccess({ active = true, onNavigate, onWorkbenchNavigate, onCreated, hidden = [], mobile = false }: {
-  active?: boolean;
+export function QuickAccess({ warmupEnabled = true, onNavigate, onWorkbenchNavigate, onCreated, hidden = [], mobile = false }: {
+  warmupEnabled?: boolean;
   hidden?: string[];
   mobile?: boolean;
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
@@ -47,7 +47,7 @@ export function QuickAccess({ active = true, onNavigate, onWorkbenchNavigate, on
   const groups = shortcutGroups(can, mobile)
     .map(group => ({ ...group, items: group.items.filter(item => !hidden.includes(item.id)) }))
     .filter(group => group.items.length);
-  useShortcutWarmup(active ? groups.flatMap(group => group.items.map(item => item.id)).join(",") : "", dataOwnerKey, shortcuts);
+  useShortcutWarmup(warmupEnabled ? groups.flatMap(group => group.items.map(item => item.id)).join(",") : "", dataOwnerKey, shortcuts);
   const [createOpen, setCreateOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const [depositOpen, setDepositOpen] = useState(false);

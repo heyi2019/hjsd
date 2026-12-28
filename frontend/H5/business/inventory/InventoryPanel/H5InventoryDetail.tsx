@@ -1,3 +1,6 @@
+import { fieldsOf } from "@h5/shared/ui/H5TableRecord";
+import { columnKey } from "@/shared/lib/lists/listColumns";
+import { H5AccountSummary, inventorySummaryKeys } from "@h5/business/shared/order_detail/H5AccountSummary";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { useH5Back } from "@h5/shared/ui/useH5Back";
@@ -82,7 +85,9 @@ export function H5InventoryDetail({ orderId, accountId, list, detail, renderDeta
       loading={valid && !row && !list.error && (!execution || !!detail.orderExecutionLoading[orderId])}
       error={list.error} onRetry={retry} emptyText="未找到这条库存">
       {row && <>
-        <H5LedgerSummary splitTime columns={columns} row={row} exclude={["account_game_type", "account_game_account"]}
+        <H5AccountSummary sold={false} order={row}
+          operator={execution?.orders.find(item => item.order_id === orderId)?.operator} number={row.order_no} cost={row.cost_amount} visible={new Set(fieldsOf(columns).map(columnKey))} />
+        <H5LedgerSummary splitTime columns={columns} row={row} exclude={[...inventorySummaryKeys, "account_game_type", "account_game_account"]}
           copyValues={inventoryIdentifierValues(row.account.stock_no, row.order_no)} />
         {renderDetail(row)}
       </>}

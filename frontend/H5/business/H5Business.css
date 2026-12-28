@@ -44,15 +44,6 @@
 }
 
 @media (max-width: 640px) {
-  :root[data-h5-period] .inventory-account-summary {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.25em), 1fr));
-    gap: var(--space-1) var(--space-2);
-    margin-bottom: var(--space-2);
-  }
-  .inventory-account-summary > div > span { min-width: 4em; }
-  .inventory-account-summary > div > strong { font-variant-numeric: tabular-nums; }
-  .inventory-account-summary > div > strong .ui-money { white-space: normal; overflow-wrap: anywhere; }
   .inventory-consignment-records-table:has(.ant-table-placeholder) .ant-table-thead { display: none; }
   /* 寄售记录浏览时按内容排五列，编辑时保留表格滚动以容纳控件。 */
   .inventory-consignment-records-table:not(:has(.ant-form-item)) .ant-table-content > table {

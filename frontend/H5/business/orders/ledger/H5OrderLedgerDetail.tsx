@@ -1,3 +1,4 @@
+import { H5AccountSummary, accountSummaryKeys } from "@h5/business/shared/order_detail/H5AccountSummary";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
@@ -73,12 +74,14 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
 
   const order = listed ?? (direct?.id === orderId ? direct.order : undefined);
   const fields = fieldsOf(columns).filter(field => !isActionColumn(field) && columnKey(field) !== "operation_operator");
+  const orderSummaryKeys = accountSummaryKeys(order);
+  const visible = new Set(fields.map(columnKey));
   const primaryFields = summaryFields(fields, SUMMARY_FIELDS);
-  const otherFields = fields.filter(field => !primaryFields.includes(field));
+  const otherFields = fields.filter(field => !primaryFields.includes(field) && !orderSummaryKeys.includes(columnKey(field)));
   const summaryColumns = primaryFields.map(field => {
     switch (columnKey(field)) {
-      case "sale_amount": return { ...field, title: "售卖金额" };
       case "sale_operator": return { ...field, title: "售出操作人" };
+      case "sale_amount": return { ...field, title: "售卖金额" };
       default: return field;
     }
   });
@@ -106,7 +109,8 @@ export function H5OrderLedgerDetail({ orderId, orders, listLoading, columns, edi
         setAttempt((value) => value + 1);
       }}>
       {valid && order && <>
-        <H5LedgerSummary splitTime columns={summaryColumns} row={order}
+        <H5AccountSummary order={order} number={order.order_no} cost={order.cost_amount} visible={visible} />
+        <H5LedgerSummary exclude={orderSummaryKeys} splitTime columns={summaryColumns} row={order}
           copyValues={inventoryIdentifierValues(order.stock_no, order.order_no)} />
         <H5DetailContent loadingLabel="正在加载订单详情" loading={!canShowDetail && loadingDetail}
           error={!canShowDetail && !loadingDetail ? { message: "订单执行详情加载失败" } : null}

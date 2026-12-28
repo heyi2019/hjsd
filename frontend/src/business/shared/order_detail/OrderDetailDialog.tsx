@@ -4,6 +4,7 @@ import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { FileTextOutlined } from "@ant-design/icons";
 import { Spin } from "antd";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { H5AccountSummary } from "@h5/business/shared/order_detail/H5AccountSummary";
 import { OrderDetail } from "./OrderDetail";
 import { partyDetailPath } from "@/shared/lib/partyNavigation";
 import "./OrderDetailDialog.css";
@@ -64,12 +65,24 @@ export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged
     return session.invalidate;
   }, [orderId, attempt, session]);
 
+  const [ledger, setLedger] = useState<Order | null>(null);
+  const ledgerSession = useRequestSession(orderId);
+  useEffect(() => {
+    setLedger(null);
+    if (!mobile) return;
+    const token = ledgerSession.start();
+    void ordersApi.ledgerRow(orderId).then(row => {
+      if (ledgerSession.isCurrent(token)) setLedger(row);
+    }).catch(() => undefined);
+    return ledgerSession.invalidate;
+  }, [mobile, orderId, attempt, ledgerSession]);
+
+  const row = ledger?.id === orderId ? ledger : null;
   const preview = attempt === 0 && heading?.orderId === orderId ? heading : null;
   const order = detail?.orders.find(item => item.order_id === orderId);
   const loadingContent = preview ? (
-    <div className="order-detail-design__summary" role="status" aria-busy="true">
+    <div className="h5-account-summary" role="status" aria-busy="true">
       <div><span>订单编号</span><strong>{preview.number}</strong></div>
-      <div><span>游戏类型</span><strong>{preview.game ?? "—"}</strong></div>
       <span>正在更新订单详情…</span>
     </div>
   ) : <div className="order-detail-dialog__loading"><Spin /></div>;
@@ -77,12 +90,15 @@ export function OrderDetailDialog({ orderId, onClose, onPartyNavigate, onChanged
     <FeatureModal presentation="detail" open wrapClassName={mobile ? "order-detail-dialog h5-order-detail" : "order-detail-dialog registration-design desktop-form-dialog order-detail-design"} title={<OverlayTitle icon={<FileTextOutlined />}>订单详情</OverlayTitle>} onCancel={onClose} footer={null} width={mobile ? "100%" : 940} destroyOnHidden>
       {loading || resolvedOrderId !== orderId ? loadingContent : unbound ? <UnboundOrderDetail orderId={orderId} initialOrder={unbound} /> : error || !detail ? (
         <ErrorBanner error={{ message: error ?? "订单详情加载失败" }} onRetry={() => setAttempt((n) => n + 1)} />
-      ) : <><div className="order-detail-design__summary" aria-label="订单摘要" role="group">
+      ) : <>{mobile ? <H5AccountSummary order={row}
+        sold={row ? undefined : detail.account.status === "SOLD"} operator={order?.operator} entryAt={detail.account.inventory_entry_at}
+        number={order?.order_no ?? detail.account.source_order_no ?? "—"} cost={detail.account.cost_amount} />
+        : <div className="order-detail-design__summary" aria-label="订单摘要" role="group">
         <div><span>订单编号</span><strong>{order?.order_no ?? detail.account.source_order_no ?? "—"}</strong></div>
         <div><span>游戏类型</span><strong>{order?.game_type_label ?? "—"}</strong></div>
         <div><span>游戏账号</span><strong>{detail.account.game_account || "—"}</strong></div>
         <div><span>账号成本</span><strong>{detail.account.cost_amount == null ? "—" : `¥${detail.account.cost_amount}`}</strong></div>
-      </div>{mobile && deferredDetail !== detail ? <div className="order-detail-dialog__loading"><Spin /></div> : <OrderDetail tabbed onCashflowChanged={() => {
+      </div>}{mobile && deferredDetail !== detail ? <div className="order-detail-dialog__loading"><Spin /></div> : <OrderDetail tabbed onCashflowChanged={() => {
         if (currentView.current.orderId === orderId && currentView.current.detail === detail) setAttempt((n) => n + 1);
         onChanged?.();
       }} row={detail.account} detail={detail} contextOrderId={orderId} loading={false} employees={employees} onPartyClick={onPartyNavigate ? (party) => onPartyNavigate(partyDetailPath(party.entityType, party.id, false)) : undefined} />}</>}

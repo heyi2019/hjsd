@@ -8,7 +8,7 @@ import type { Account } from "../../../shared/api/types/accounts";
 import type { Order } from "../../../shared/api/types/orders";
 import { useGameReferences } from "../../../shared/hooks/useGameReferences";
 import { MoneyText } from "../../../shared/ui";
-import "./InventoryAccountSummary.css";
+import "@h5/business/shared/order_detail/H5AccountSummary.css";
 
 /** 库存账号操作弹窗共用的左侧紧凑业务摘要。 */
 export function InventoryAccountSummary(props: { account?: Account | null; order?: Order | null; orderNo?: string; showYuan?: boolean; orderInTitle?: boolean; metric?: { label: string; value: string | null } }) {
@@ -29,11 +29,11 @@ export function InventoryAccountSummary(props: { account?: Account | null; order
     { label: "成本", icon: "cost", value: cost },
     !!props.metric && { label: props.metric.label, icon: "balance", value: metric, emphasis: true },
   ]} />;
-  const summary = <div className="inventory-account-summary inventory-account-summary--with-cost" aria-label="账号操作摘要">
+  const summary = <div className="inventory-account-summary h5-account-summary" aria-label="账号操作摘要">
     <div><span>订单编号</span><strong>{orderNo}</strong></div>
+    <div><span>账号成本</span><strong>{cost}</strong></div>
     <div><span>游戏类型</span><strong>{game}</strong></div>
     <div><span>游戏账号</span><strong>{account}</strong></div>
-    <div><span>成本</span><strong>{cost}</strong></div>
     {props.metric && <div><span>{props.metric.label}</span><strong>{metric}</strong></div>}
   </div>;
   return cards ? <BusinessRegistrationSection title="账号摘要" h5Icon={<H5GameAccountIcon />} className="h5-inventory-summary">

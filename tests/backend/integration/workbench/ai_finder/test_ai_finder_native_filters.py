@@ -540,3 +540,39 @@ def test_skin_ranking_does_not_invent_hard_constraints():
     service.requirements.preserve_intent(filters, query, [])
     assert filters.keywords == ["必须:天鹅之梦", "传说皮肤多"]
     assert service.requirements.explicit_preferences(filters, query, []) == ["传说皮肤多"]
+
+
+def test_king_spoken_quality_count_requires_an_explicit_bound():
+    """明确凑够、正好的品质皮肤数量转成原站范围，不把偏好、排除或裸数字作为硬门槛。"""
+    for text, words, expected in [
+        ("传说品质就能凑够四十二款", [], ["传说皮肤数至少42"]),
+        ("无双品质皮肤正好有三件", ["无双皮肤数3"], ["无双皮肤数3到3"]),
+        ("珍品传说皮肤刚好十二款", ["必须:珍品传说皮肤至少12", "白银"], ["必须:珍品传说皮肤数12到12", "白银"]),
+        ("无双皮肤正好有 2 款", [], ["无双皮肤数2到2"]),
+        ("最好传说正好有三件", [], []), ("不要无双正好有三件", [], []),
+        ("无双有三件", ["无双皮肤数3"], ["无双皮肤数3"]),
+        ("能凑够十款传说吗", [], []), ("无双正好三件左右", [], []),
+    ]:
+        filters = FinderFilters(game="王者荣耀", keywords=words)
+        service.requirements.preserve_intent(filters, text, [])
+        assert filters.keywords == expected
+
+
+def test_king_rank_alias_and_old_account_count_preserve_real_limits():
+    """段位还原成站点选项，场次说明中的老号不作为独立商品标签，明确号龄仍保留。"""
+    filters = FinderFilters(game="王者荣耀", keywords=["必须:荣耀黄金", "夏洛特"])
+    service.requirements.preserve_intent(filters, "黄金段位能玩夏洛特", [])
+    assert filters.keywords == ["必须:黄金", "夏洛特"]
+    for text, kept in [("老号打过九千把起", []), ("必须是老号，打过九千把起", ["必须:老号"]),
+                       ("三年老号打过九千把起", ["老号"])]:
+        filters = FinderFilters(game="王者荣耀", keywords=["老号", "总场次至少9000", "秩序白银"])
+        service.requirements.preserve_intent(filters, text, [])
+        assert filters.keywords == kept + ["总场次至少9000", "白银"]
+
+
+def test_king_joint_full_hero_collections_require_both():
+    """两个英雄都凑满皮时取交集，明确任选、无需同时凑齐时保留并集。"""
+    filters = FinderFilters(game="王者荣耀", keywords=["关羽全皮", "马超全皮"])
+    assert service.requirements.joint_requirements(filters, "这两个英雄都凑满皮肤")
+    for text in ("两人任选一个凑满皮", "不要求都凑满皮", "都凑满皮最好"):
+        assert not service.requirements.joint_requirements(filters, text)

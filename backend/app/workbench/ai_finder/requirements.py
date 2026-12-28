@@ -23,6 +23,44 @@ FILTER_SYSTEM_PROMPT = """你是游戏账号选号助手。把用户的找号要
 _OPTIONAL_COLLECTION = r"(?:不要求|不用|无需|不需要|不必|接近|差一点)"
 _COLLECTION_WORD = r"(?:全(?:部)?英雄|英雄全齐|英雄齐全|全皮(?:肤)?|全部皮肤)"
 _SKIN_CATEGORY = r"(?:珍品传说|传说|无双|(?:荣耀)?典藏)"
+_RANK_SHORT = {"荣耀黄金": "黄金", "秩序白银": "白银", "倔强青铜": "青铜",
+               "尊贵铂金": "铂金", "永恒钻石": "钻石"}
+
+
+def _preserve_quality_count(words: list[str], text: str) -> list[str]:
+    """把单个明确的品质门槛交给已有的数量范围筛选，精确数量上下限相同。"""
+    text = re.sub(r"\s+", "", text)
+    if re.search(r"不要|不想|不必|不需要|不要求|无需|排除|任一|或|最好|优先|尽量|偏好|希望|也行|不限|取消|左右|大概", text):
+        return words
+    matches = list(re.finditer(
+        rf"({_SKIN_CATEGORY})(?:品质)?(?:皮肤)?(?:数|数量)?(?:就)?(?:能)?(凑够|至少|恰好|刚好|正好)有?"
+        r"([0-9]{1,4}|[一二两三四五六七八九]?十[一二三四五六七八九]?|[一二两三四五六七八九])"
+        r"[款个件](?!左右|上下|以上|以下|以内|到|至|[~～-])", text))
+    if len(matches) != 1:
+        return words
+    category, bound, number = matches[0].groups()
+    if text.count(category) != 1:
+        return words
+    digits = "零一二三四五六七八九"
+    tens, sep, ones = number.replace("两", "二").partition("十")
+    if number.isdigit():
+        count = int(number)
+    elif sep:
+        count = digits.index(tens or "一") * 10 + digits.index(ones or "零")
+    else:
+        count = digits.index(tens)
+    title = category.removeprefix("荣耀") + "皮肤数"
+    rule = title + (f"至少{count}" if bound in ("凑够", "至少") else f"{count}到{count}")
+    if rule in words or "必须:" + rule in words:
+        return words
+    related = [w for w in words if re.fullmatch(
+        rf"(?:必须:)?{category}(?:品质)?(?:皮肤)?(?:数|数量)?(?:至少|正好|恰好|刚好|凑够)?有?"
+        rf"(?:{count}|{number})[件款个]?(?:以上)?", w)]
+    if not related:
+        return words + [rule] if len(words) < 6 else words
+    if any(w.startswith("必须:") for w in related):
+        rule = "必须:" + rule
+    return list(dict.fromkeys(rule if w in related else w for w in words))
 
 
 def _king_attribute(word: str) -> str:
@@ -396,6 +434,7 @@ def _catalog_conditions(words: list[str], entries: list[dict], requirement: str)
     for raw in words:
         word = raw.removeprefix("必须:")
         name = re.sub(r"[（(]王者荣耀[）)]$", "", word)
+        name = _RANK_SHORT.get(name, name)
         if name in heroes or name in skins or name in terms or name in ranks:
             word = name
         full = re.fullmatch(r"(.+?)(?:联动|系列|套系)?(?:全皮肤?|满皮|整套|全套)", word)
@@ -404,6 +443,12 @@ def _catalog_conditions(words: list[str], entries: list[dict], requirement: str)
         values.append(("必须:" if raw.startswith("必须:") else "") + word)
     named = {w.removeprefix("必须:") for w in values}
     categories = {"稀有英雄"} if named & heroes else set()
+    # “老号打过几千把”以场次为准，明确要求号龄或老号标签时保留原意。
+    if ("老号" in values and "必须:老号" not in values and requirement.count("老号") == 1
+            and re.search(r"老号(?:打过|玩过|打了|玩了)", requirement)
+            and not re.search(r"年|月|号龄|注册|必须|只要|不要|一定|排除", requirement)
+            and any((rule := matching.number_filter(w)) and rule.title == "总场次" for w in values)):
+        categories.add("老号")
     if named & ranks and "排位赛" not in requirement:
         categories.add("排位赛")
     if named & skins:
@@ -419,6 +464,7 @@ def preserve_intent(result: FinderFilters, requirement: str, entries: list[dict]
     _preserve_hero_and_skin(result, requirement, entries or [])
     if result.game in glossary.GAME_ALIASES[honor_of_kings_prompt.GAME]:
         result.keywords = _catalog_conditions(result.keywords, entries or [], requirement)
+        result.keywords = _preserve_quality_count(result.keywords, requirement)
         _keep_asset_before_preference(result, requirement)
         preferences = explicit_preferences(result, requirement, entries or []) if re.search(
             r"最好|优先|尽量|希望|偏好", requirement) else ()
@@ -435,7 +481,7 @@ def joint_requirements(filters: FinderFilters, text: str) -> bool:
     if re.search(r"(?:不用|不必|不需要|无需|不要求)(?:都|同时|一起)", text):
         return False
     if re.search(r"既[^。；;]+(?:又|也)|还得|还要|也要有|也得有|并且|同时|凑一对|缺一(?:不可|不行)|一个都不能少|"
-                 r"都(?:要|得|在|有|带|需要|必须|满足|符合|集齐)|一起(?:有|带)|两[个款]都|这俩英雄|一块儿?带", text):
+                 r"都(?:要|得|在|有|带|需要|必须|满足|符合|集齐|凑满皮|凑齐)|一起(?:有|带)|两[个款]都|这俩英雄|一块儿?带", text):
         return True
     # 实名和包赔是独立的安全要求，不能用其他资产替代。
     security = {"实名可改", "实名不可改", "可二次实名", "不可二次实名", "人脸包赔"}

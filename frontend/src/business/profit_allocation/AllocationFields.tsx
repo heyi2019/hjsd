@@ -10,6 +10,7 @@ type AllocationEmployeeOption = { value: number; label: string };
 
 // 部分手机的小数键盘没有负号，表单值与比例换算必须使用同一带符号金额。
 function lossAmount(value: string) {
+  if (value === "-") return "";
   return /^\d+(?:\.\d*)?$/.test(value) ? `-${value}` : value;
 }
 
@@ -115,6 +116,13 @@ export function AllocationFields({
                 >
                   <MoneyInput
                     prefix="¥"
+                    onFocus={({ currentTarget }) => {
+                      if (!currentTarget.value) return;
+                      // H5 聚焦时会先移除金额格式，等输入框更新后再选中原始值。
+                      requestAnimationFrame(() => {
+                        if (document.activeElement === currentTarget) currentTarget.select();
+                      });
+                    }}
                     suffix=""
                     className="ui-control-width-140"
                     onChange={(event) => { onEdited(field.name, "amount"); convertValue(field.name, "AMOUNT_TO_RATE", mobileLossInput ? lossAmount(event.target.value) : event.target.value, "allocation_rate"); }}

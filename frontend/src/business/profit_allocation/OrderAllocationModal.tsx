@@ -87,6 +87,11 @@ function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationP
   const watchedRows = Form.useWatch<AllocationFormRow[]>("allocations", { form: allocationForm, preserve: true }) ?? result?.form_rows ?? [];
   const write = useKeyedAsyncAction("profit-allocation", String(actionOrder?.id ?? "closed"));
   const [writeError, setWriteError] = useState<NormalizedError | null>(null);
+  const errorAnchor = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const body = errorAnchor.current?.closest<HTMLElement>(".ant-modal-body");
+    if (body && writeError) body.scrollTop = 0;
+  }, [writeError]);
   const clearError = () => setWriteError(null);
   const [detailRead, setDetailRead] = useState<OrderDetailRead | null>(null);
   const [editingSaved, setEditingSaved] = useState(false);
@@ -139,10 +144,10 @@ function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationP
         const savedOrder = actionOrder;
         if (getAllocationSession() === session) finishAllocation();
         // 保存成功后先关闭弹窗，台账和详情在后台刷新；刷新失败不应误报保存失败。
-        void (async () => {
-          await load();
-          if (savedOrder.account_id != null) await loadLedgerDetail(savedOrder, true);
-        })().catch(() => appMessage.warning("分润已保存，台账刷新失败，请手动刷新"));
+        void Promise.all([
+          load(),
+          savedOrder.account_id != null ? loadLedgerDetail(savedOrder, true) : undefined,
+        ]).catch(() => appMessage.warning("分润已保存，台账刷新失败，请手动刷新"));
       } catch (error) {
         if (getAllocationSession() === session) setWriteError(normalizeError(error));
         else appMessage.error(`${actionOrder.order_no}：${normalizeError(error).message}`);
@@ -202,6 +207,7 @@ function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationP
   return (
     <>
     <BusinessRegistrationModal
+      editSessionKey={editingSaved ? "editing" : "initial"}
       h5FormCards
       title={!result ? "订单分润" : mobile ? title : <span className="allocation-title">{title}
         {showFields && <span className="allocation-rule">{ruleName}</span>}
@@ -234,7 +240,9 @@ function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationP
       }}
       renderContent={(registrationForm) => !result ? <div role="status">正在读取分润资料…<Skeleton title={false} paragraph={{ rows: 3 }} /></div> : (
         <>
-          <ErrorBanner error={writeError} />
+          {mobile && writeError
+            ? <div ref={errorAnchor}><ErrorBanner error={writeError} /></div>
+            : <ErrorBanner error={writeError} />}
           {actionOrder ? <InventoryAccountSummary orderInTitle order={actionOrder} /> : null}
           {registrationForm}
         </>

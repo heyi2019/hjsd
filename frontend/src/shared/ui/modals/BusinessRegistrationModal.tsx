@@ -13,6 +13,8 @@ export type BusinessRegistrationModalProps<Values = Record<string, unknown>> = B
   children?: ReactNode;
   /** 建单有业务草稿快照及独立的放弃流程。 */
   ownDiscardCheck?: boolean;
+  /** 同一弹窗切换编辑会话时清除上一轮修改标记。 */
+  editSessionKey?: string;
 };
 
 /**
@@ -25,13 +27,14 @@ export function BusinessRegistrationModal<Values = Record<string, unknown>>({
   renderContent,
   children,
   ownDiscardCheck = false,
+  editSessionKey,
   ...modalProps
 }: BusinessRegistrationModalProps<Values>) {
   const mobile = useH5Viewport();
   const dirty = useRef(false);
   useLayoutEffect(() => {
     dirty.current = false;
-  }, [modalProps.open, formProps?.scope, formProps?.form]);
+  }, [modalProps.open, formProps?.scope, formProps?.form, editSessionKey]);
   const busy = Boolean(modalProps.confirmLoading || modalProps.cancelButtonProps?.disabled);
   const { requestClose, confirmation } = useModalDiscard(modalProps.open, busy, modalProps.onCancel,
     () => !ownDiscardCheck && dirty.current, formProps?.scope);

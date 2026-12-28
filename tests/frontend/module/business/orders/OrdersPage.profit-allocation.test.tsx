@@ -194,8 +194,13 @@ describe("OrdersPage：订单分润", () => {
     expect(within(saved).getAllByLabelText("比例")[0]).toHaveValue(original);
     expect(within(saved).getByRole("button", { name: "编辑" })).toBeVisible();
     expect(profitAllocationApi.set).not.toHaveBeenCalled();
-    await ui.click(within(saved).getByRole("button", { name: "编辑" }));
-    await ui.click(within(saved).getByRole("button", { name: "保存" }));
+    fireEvent.click(saved.querySelector(".ant-modal-close") as HTMLElement);
+    await waitFor(() => expect(saved).not.toBeVisible());
+    expect(screen.queryByText("放弃未保存的修改？")).not.toBeInTheDocument();
+    await openRowMenu("HS-2026-0001", "分润配置");
+    const reopened = await modalOf(/分润 · HS-2026-0001/);
+    await ui.click(within(reopened).getByRole("button", { name: "编辑" }));
+    await ui.click(within(reopened).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalledOnce());
   });
   it("分润入口以服务端许可为准，缺少许可时不按售出状态推断", async () => {
@@ -738,6 +743,7 @@ describe("OrdersPage：订单分润", () => {
     await waitFor(() => expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ allocation_status: "pending" }), expect.any(AbortSignal)));
     await openRowMenu("HS-2026-0001", "分润配置");
     const modal = await modalOf(/分润 · HS-2026-0001/);
+    vi.mocked(ordersApi.executionDetail).mockClear();
     let finish!: (value: never) => void;
     const slowReload = new Promise<never>((resolve) => { finish = resolve; });
     vi.mocked(ordersApi.listPage).mockReturnValueOnce(slowReload);
@@ -747,6 +753,7 @@ describe("OrdersPage：订单分润", () => {
     await clickModalOk(modal);
     await waitFor(() => expect(profitAllocationApi.set).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /分润 · HS-2026-0001/ })).toBeNull());
+    expect(ordersApi.executionDetail).toHaveBeenCalledWith(order1.id, expect.objectContaining({ fresh: true }));
     await act(async () => { finish({ ...pageResponse([]), summary: orderLedgerSummary({ total_count: 0 }) } as never); await slowReload; });
     await waitFor(() => expect(screen.queryByText(order1.order_no)).not.toBeInTheDocument());
     expect(ordersApi.listPage).toHaveBeenCalledWith(expect.objectContaining({ allocation_status: "pending", include_summary: true }), expect.any(AbortSignal));

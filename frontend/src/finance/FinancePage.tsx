@@ -128,6 +128,8 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
   const account = detail?.kind === "account" && detail.asOf === period?.as_of ? funds.balances[detail.pool] : undefined;
   const detailTitle = detail?.kind === "account" ? "账户明细" : detail?.kind === "outflow" ? "本期流出流水" : detail?.kind === "inflow" ? "本期流入流水" : undefined;
   const cashflowTab = activeTab === "cashflows" || activeTab === "studio-operations";
+  // 首次账户读取前和刷新期间都暂停自动核对，读取失败后仍允许独立核对。
+  const checkAccounts = active && activeTab === "reconciliations" && !funds.fundsLoading && (funds.fundsReady || Boolean(funds.fundsError));
   const waitingForPeriod = active && !periodState.ready && !periodState.error && cashflowTab;
   if (!activeTab) return <p role="status">暂无可查看的资金页面</p>;
   return (
@@ -174,7 +176,7 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
             <PayrollPanel pools={funds.pools} balances={funds.balances} fundsReady={funds.fundsReady} reloadFunds={funds.reloadFunds} />
           </Suspense> }] : []),
           { key: "deposits", label: "押金", children: <DepositSection poolId={detail?.kind === "deposits" ? detail.pool : undefined} ctrl={deposit} onLeave={detail?.kind === "deposits" ? () => navigate("deposits") : undefined} /> },
-          { key: "reconciliations", label: "对账", children: <ReconciliationTab pendingOnly={detail?.kind === "pending"} ctrl={reconciliation} active={active && activeTab === "reconciliations" && !funds.fundsLoading} /> },
+          { key: "reconciliations", label: "对账", children: <ReconciliationTab pendingOnly={detail?.kind === "pending"} ctrl={reconciliation} active={checkAccounts} /> },
         ].filter(item => allowed.includes(item.key))}
       />
       {activeTab !== "cashflows" && <>

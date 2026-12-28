@@ -1,6 +1,5 @@
 import { AiAcquisitionPage, ArtworkPage, WeiboPublisherPage } from "../workbench/quick-access/shortcutPages";
 import { captureApiSession } from "../shared/api/client";
-import { poolsApi } from "../shared/api/pools.api";
 import { InventoryPanel, OrdersLedgerPanel, InstallmentsPanel } from "../business/businessPanels";
 import { ReportCommission } from "../operations/reportEntry";
 import { SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "../settings/configCatalog";
@@ -75,7 +74,7 @@ export function prefetchEntry(pathname: string, search: string, can: Can, mobile
   } else if (page === "funds" || page === "customers") {
     void prefetchPage(page);
     prepareCenterList(page, can, query.get("tab") ?? tab);
-    if (page === "funds" && can("finance.overview.read")) prepareFundsOverview();
+    // 资金总览在页面激活时强制刷新。提前读取若先完成，挂载时会重复请求。
     if (page === "customers" && !tab && !search && can("customer.read")) prepareCustomerHome();
     if (page === "customers" && !tab && search === "?tab=counterparties" && can("counterparty.read")) {
       const current = captureApiSession();
@@ -138,14 +137,6 @@ function prepareCenterList(key: string, can: Can, tab?: string) {
     else if (target === "reconciliations") prepareList("RECONCILIATIONS");
     else if (target === "overview") prepareList("FUND_POOLS");
   }
-}
-
-function prepareFundsOverview() {
-  const current = captureApiSession();
-  // 总览保留强制刷新语义，只在直达时并行发起并复用在途请求。
-  void Promise.resolve().then(() => {
-    if (current()) return poolsApi.overview();
-  }).catch(() => undefined);
 }
 
 export function prefetchOnIntent(key: string, can: Can) {

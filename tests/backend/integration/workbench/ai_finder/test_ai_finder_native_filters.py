@@ -761,3 +761,60 @@ def test_king_limited_qualifier_does_not_replace_a_named_skin():
         filters = FinderFilters(game="王者荣耀", keywords=["胡桃夹子", "内测限定"])
         service.requirements.preserve_intent(filters, text, entries)
         assert ("内测限定" in filters.keywords) == keep and "胡桃夹子" in filters.keywords
+
+
+def test_king_explicit_spoken_interval_and_exact_count_keep_their_bounds():
+    """口语间隔与套数不妨碍提取上下界，保留否定、偏好、反向范围和另外的预算。"""
+    for text, keyword, value in [
+        ("传说皮从9套到16套给我框个范围，王者大概看看，预算1800封顶", "传说皮肤数下限9到16", "传说皮肤数9到16"),
+        ("王者珍品传说皮肤数我想看恰好五个的，有号没", "珍品传说皮肤数恰好5", "珍品传说皮肤数5到5"),
+        ("无双皮数量要在2至7件之间", "必须:无双皮肤数下限2至上限7", "必须:无双皮肤数2到7"),
+    ]:
+        filters = FinderFilters(game="王者荣耀", keywords=[keyword], price_max=1800)
+        service.requirements.preserve_intent(filters, text, [])
+        assert filters.keywords == [value] and filters.price_max == 1800
+    for text in ["传说皮从16到9套", "传说皮从9套到16套左右", "最好传说皮从9套到16套",
+                 "不要传说皮从9套到16套", "传说皮从9套到16套或者18套", "传说皮恰好有五个以上"]:
+        filters = FinderFilters(game="王者荣耀")
+        service.requirements.preserve_intent(filters, text, [])
+        assert not filters.keywords
+
+
+def test_king_named_skins_separate_playstyle_and_attached_quality_from_other_requests():
+    """具名皮肤前的职业本命与归属提示不单独筛选，明确另要、否定及偏好保留原义。"""
+    entries = [dict(game="王者荣耀", type="skin", canonical=name, hero=h)
+               for name, h in [("寒羽凝歌", "公孙离"), ("幻海之心", "武则天"), ("时雨天司", "诸葛亮"),
+                               ("安琪拉追逃游戏", "安琪拉")]]
+    entries.append(dict(game="王者荣耀", type="hero", canonical="公孙离", alias="阿离"))
+    for text, names, modifier in [
+        ("寒羽凝歌那套阿离的星传说号里，要再有女帝的幻海之心", ["寒羽凝歌", "幻海之心"], "星传说"),
+        ("法师本命，王者要诸葛亮时雨天司、安琪拉追逃游戏都带上", ["时雨天司", "安琪拉追逃游戏"], "本命"),
+    ]:
+        filters = FinderFilters(game="王者荣耀", keywords=[modifier, *names])
+        service.requirements.preserve_intent(filters, text, entries)
+        assert filters.keywords == names
+        assert service.requirements.joint_requirements(filters, text)
+        assert not service.requirements.joint_requirements(filters, "最好" + text)
+    for text in ["寒羽凝歌，另外再来一款星传说", "要本命标签，寒羽凝歌", "寒羽凝歌那套小乔的星传说"]:
+        filters = FinderFilters(game="王者荣耀", keywords=["寒羽凝歌", "星传说", "本命"])
+        service.requirements.preserve_intent(filters, text, entries)
+        assert len(filters.keywords) == 3
+
+
+def test_king_collecting_a_pair_checks_each_skin_except_negated_requests():
+    """凑齐两件、另一个要求表示二者同时满足，任选、偏好、否定均不触发。"""
+    filters = FinderFilters(game="王者荣耀", keywords=["剑破天穹", "战争骑士"])
+    for text in ("剑破天穹和战争骑士，凑齐这俩皮", "这两款得凑齐", "凑齐这两个皮肤", "剑破天穹，另一个要求是战争骑士"):
+        assert service.requirements.joint_requirements(filters, text)
+        for prefix in ("不要求", "最好", "任选"):
+            assert not service.requirements.joint_requirements(filters, prefix + text)
+
+
+def test_king_collect_all_for_two_heroes_uses_both_catalog_filters():
+    """两位英雄皮肤集满要同时满足，任选、否定和只想收集一位均不收紧。"""
+    filters = FinderFilters(game="王者荣耀", keywords=["女娲全皮", "杨玉环全皮"])
+    for request in ("两位法师的皮肤集满，女娲加杨玉环", "女娲和杨玉环这两个英雄收齐皮肤"):
+        assert service.requirements.joint_requirements(filters, request)
+        for word in ("不要求", "最好", "任选"):
+            assert not service.requirements.joint_requirements(filters, word + request)
+    assert not service.requirements.joint_requirements(filters, "女娲和杨玉环里有一个收齐皮肤就行")

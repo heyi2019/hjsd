@@ -192,7 +192,7 @@ function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationP
       message={(
         <span className="allocation-profit-summary">
           <span><HelpHint label="利润概览" text={showOrderProfit ? "订单利润" : "可分配利润"}>{`${ruleHint}，未分配的份额自动分给最后配置的人员。`}</HelpHint>：<MoneyText value={showOrderProfit ? allocationOrderProfit : allocationProfit} tone="auto" strong />
-            {allocationIsLoss ? readOnly ? "（亏损）" : "（亏损）金额分润请填负数，表示该人分担的亏损额" : null}
+            {allocationIsLoss && "（亏损）"}
           </span>
           {detailButton}
         </span>
@@ -259,6 +259,7 @@ function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationP
           allocationForm={allocationForm}
           companyRateEditable={companyRateEditable}
           companyInOverview={!mobile}
+          mobileLossInput={mobile && allocationIsLoss && !readOnly && !viewingSaved}
           employeeOptions={employeeOptions}
           operationOperator={actionOrder?.operation_operator}
           overrideFlags={result.override_flags ?? { BUY: true, SELL: true, OPERATION: false }}

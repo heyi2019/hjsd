@@ -8,11 +8,17 @@ import { ALLOCATION_TYPE_LABEL, buildAllocationOptionGroups, convertAllocationVa
 
 type AllocationEmployeeOption = { value: number; label: string };
 
+// 部分手机的小数键盘没有负号，表单值与比例换算必须使用同一带符号金额。
+function lossAmount(value: string) {
+  return /^\d+(?:\.\d*)?$/.test(value) ? `-${value}` : value;
+}
+
 export function AllocationFields({
   allocationCandidates,
   allocationForm,
   companyRateEditable,
   companyInOverview,
+  mobileLossInput,
   employeeOptions,
   operationOperator,
   overrideFlags,
@@ -25,6 +31,7 @@ export function AllocationFields({
   allocationForm: FormInstance;
   companyRateEditable: boolean;
   companyInOverview: boolean;
+  mobileLossInput?: boolean;
   employeeOptions: AllocationEmployeeOption[];
   operationOperator?: string | null;
   overrideFlags: { BUY: boolean; SELL: boolean; OPERATION: boolean };
@@ -103,18 +110,20 @@ export function AllocationFields({
                 <Form.Item
                   name={[field.name, "allocation_amount"]}
                   label="金额"
+                  normalize={mobileLossInput ? lossAmount : undefined}
                   rules={moneyRules("金额", { allowNegative: true })}
                 >
                   <MoneyInput
                     prefix="¥"
                     suffix=""
                     className="ui-control-width-140"
-                    onChange={(event) => { onEdited(field.name, "amount"); convertValue(field.name, "AMOUNT_TO_RATE", event.target.value, "allocation_rate"); }}
+                    onChange={(event) => { onEdited(field.name, "amount"); convertValue(field.name, "AMOUNT_TO_RATE", mobileLossInput ? lossAmount(event.target.value) : event.target.value, "allocation_rate"); }}
                   />
                 </Form.Item>
               </AdaptiveFormGrid>
             );
           })}
+          {mobileLossInput && <div className="allocation-loss-hint">输入分担金额，系统自动补负号。例如输入 12.50 记为 -12.50。</div>}
         </>
       )}
     </Form.List>

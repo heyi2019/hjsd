@@ -79,3 +79,16 @@
   min-height: 0;
   background: transparent;
 }
+
+.h5-action-card.allocation-modal .business-registration-form {
+  & .allocation-loss-hint {
+    grid-column: 1 / -1;
+    font: var(--font-caption);
+    color: var(--color-text-secondary);
+  }
+
+  & .orders-allocation-row :is(.ant-input-affix-wrapper-disabled, .ant-select-disabled > .ant-select-selector) {
+    border-color: var(--h5-line);
+    box-shadow: none;
+  }
+}

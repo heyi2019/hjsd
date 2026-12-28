@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, normalizePath } from "vite";
 import react from "@vitejs/plugin-react";
 import { bootAssetsPlugin } from "./scripts/bootAssetsPlugin";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,19 @@ import { loginStylesPlugin } from "./scripts/loginStylesPlugin";
 // 与 vitest.config.ts 保持同一套别名定义。两处分叉会让「测试能解析、构建不能」
 // 或反之，且症状是运行期才暴露。
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+
+// 登录后外壳与多个中心共同使用的小样式，合并请求但不提前加载业务页样式。
+const shellStyles = new Set([
+  "src/app/version_update/VersionUpdateNotice.css",
+  "src/shared/ui/TeamSwitcher.css",
+  "src/shared/ui/modals/OverlayTitle.css",
+  "src/shared/ui/lists/ListPanelCard.css",
+  "src/shared/ui/filters/ListFilterToggle.css",
+  "src/shared/ui/charts/ChartLegend.css",
+  "H5/shared/ui/H5Disclosure.css",
+  "H5/shared/ui/H5Navigation.css",
+  "H5/shared/ui/H5ReportLayout.css",
+].map(path => normalizePath(here(path))));
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
@@ -86,6 +99,7 @@ export default defineConfig(({ mode }) => {
           // React 运行时独立缓存。让 Rollup 按实际引用拆分 antd 和 rc 依赖，
           // 避免登录入口预加载业务组件，也避免手工拆分循环依赖。
           manualChunks(id) {
+            if (mode !== "guest" && shellStyles.has(id)) return "shell-ui";
             if (!id.includes("node_modules")) return undefined;
             if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) {
               return "react";

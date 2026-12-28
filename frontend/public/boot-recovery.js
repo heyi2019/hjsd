@@ -110,18 +110,26 @@
   if (offlineLink) enableRecovery(offlineLink);
   else window.addEventListener("error", onError, true);
 
-  // 令牌只用于选择预生成样式。登录失效或退出时，组件库仍会按当前主题生成样式。
+  // 令牌只用于选择启动资源。登录失效或退出时，组件库仍会按当前主题生成样式。
   const loginStyles = document.getElementById("login-styles");
+  let hasToken = false;
   if (loginStyles?.dataset?.src) {
-    let hasToken = false;
     try { hasToken = Boolean(localStorage.getItem("hj.access-token")); } catch { /* 存储不可用时按登录页处理 */ }
     if (!hasToken) loginStyles.href = loginStyles.dataset.src;
   }
 
   // 仅下载代码，不执行模块或发起业务请求。权限校验仍由应用入口负责。
-  const funds = document.currentScript?.dataset?.funds;
-  if (funds && location.hash === "#/funds" && !navigator.connection?.saveData) {
-    for (const href of funds.split(" ")) {
+  const routes = {
+    "#/funds": "funds",
+    "#/customers": "customers",
+    "#/workbench": "workbench",
+    "#/business/ledger": "ledger",
+    "#/business/inventory": "inventory",
+  };
+  const scripts = hasToken && document.currentScript?.dataset?.[routes[location.hash]];
+  if (scripts && !navigator.connection?.saveData
+    && !["slow-2g", "2g"].includes(navigator.connection?.effectiveType)) {
+    for (const href of scripts.split(" ")) {
       const link = document.createElement("link");
       link.rel = "modulepreload";
       link.crossOrigin = "";

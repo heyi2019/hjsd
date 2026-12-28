@@ -57,6 +57,36 @@ it("登录预生成样式仅在无令牌或存储不可用时请求", () => {
   expect(run(() => { throw new Error("storage disabled"); })).toBe("/assets/login.css");
 });
 
+it("资金总览只在有令牌且非省流慢网时预取静态模块", () => {
+  const source = readFileSync(resolve(process.cwd(), "public/boot-recovery.js"), "utf8");
+  function preload(hash: string, token: string | null, effectiveType = "4g", saveData = false) {
+    const page = new DOMParser().parseFromString(
+      '<link id="login-styles" rel="stylesheet" data-src="/assets/login.css">', "text/html",
+    );
+    const script = page.createElement("script");
+    script.dataset.funds = "/assets/shell.js /assets/funds.js";
+    for (const key of ["customers", "workbench", "ledger", "inventory"]) {
+      script.dataset[key] = `/assets/${key}.js`;
+    }
+    Object.defineProperty(page, "currentScript", { value: script });
+    runInNewContext(source, {
+      window: new EventTarget(), document: page, localStorage: { getItem: () => token },
+      location: { hash }, navigator: { connection: { effectiveType, saveData } },
+    });
+    return Array.from(page.querySelectorAll('link[rel="modulepreload"]'), link => link.getAttribute("href"));
+  }
+  expect(preload("#/funds", "present")).toEqual(["/assets/shell.js", "/assets/funds.js"]);
+  expect(preload("#/funds", null)).toEqual([]);
+  expect(preload("#/funds", "present", "4g", true)).toEqual([]);
+  expect(preload("#/funds", "present", "2g")).toEqual([]);
+  expect(preload("#/funds?tab=deposits", "present")).toEqual([]);
+  for (const path of ["customers", "workbench", "business/ledger", "business/inventory"]) {
+    expect(preload("#/" + path, "present")).toEqual([`/assets/${path.split("/").pop()}.js`]);
+    expect(preload("#/" + path, null)).toEqual([]);
+  }
+  expect(preload("#/settings", "present")).toEqual([]);
+});
+
 it("未接管的页面在入口脚本恢复后才自动重载", async () => {
   const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
   const page = new DOMParser().parseFromString(html, "text/html");

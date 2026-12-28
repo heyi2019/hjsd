@@ -13,7 +13,14 @@
     font: var(--font-body-s);
     gap: var(--space-1);
   }
+  & .allocation-profit-summary .ui-money {
+    font-size: var(--fs-headline);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   & .allocation-profit-summary .ant-btn {
+    margin-inline-start: auto;
+    flex-shrink: 0;
     padding-inline: 0;
     min-height: var(--ui-control-height);
   }
@@ -38,6 +45,14 @@
   }
   & > .responsible-employee-select {
     grid-column: 1 / -1;
+    & .ant-select-selection-overflow {
+      flex-flow: row wrap;
+      justify-content: flex-start;
+    }
+    & .ant-select-selection-overflow-item {
+      flex: 0 0 auto;
+      max-width: 100%;
+    }
     & .ant-form-item-label > label {
       font-weight: 600;
       color: var(--color-text-primary);

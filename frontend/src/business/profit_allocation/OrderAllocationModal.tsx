@@ -162,10 +162,11 @@ function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationP
   const showFields = !!ruleConfigured && !allocationBlockReason;
   const viewingSaved = allocationSaved && !editingSaved;
   const actionText = allocationSaved ? editingSaved ? "保存" : "编辑" : "确定";
+  const mobileActionText = viewingSaved ? "编辑" : editingSaved ? "保存修改" : "确认分润";
   const onConfirm = readOnly ? undefined : viewingSaved ? startEditing : () => allocationForm.submit();
   const primary = mobile && !readOnly && <PermissionButton permission="order.allocation.manage" className="h5-form-submit"
     type="primary" disabled={!showFields || !config.ready || write.pending} loading={write.pending} onClick={onConfirm}>
-    {actionText}
+    {mobileActionText}
   </PermissionButton>;
   const actions = mobile && (readOnly || editingSaved
     ? <CompactActions divider={false} cancelText={readOnly ? "关闭" : "取消"} cancelDisabled={write.pending}

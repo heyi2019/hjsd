@@ -120,7 +120,7 @@ def _preserve_quality_count(words: list[str], text: str) -> list[str]:
     if (digit and text.count("数字") == 1 and not re.search(r"昵称|名字|编号|尾号|ID", text, re.I)
             and any((rule := matching.number_filter(w)) and rule.low == rule.high
                     and digit[1] in str(rule.low) for w in words)):
-        words = [w for w in words if w != "数字" + digit[1]]
+        words = [w for w in words if w not in {"数字" + digit[1], "喜欢数字" + digit[1]}]
     return words
 
 
@@ -869,6 +869,7 @@ def _catalog_conditions(words: list[str], entries: list[dict], requirement: str)
     labels: dict[str, set[str]] = {}
     hero_names = {}
     shared = {}
+    shared_styles = set()
     compact = re.sub(r"[\s·•-]", "", requirement)
     for e in entries:
         if e.get("game") == "王者荣耀" and e.get("canonical") and e.get("type") in {"hero", "skin", "term"}:
@@ -876,9 +877,10 @@ def _catalog_conditions(words: list[str], entries: list[dict], requirement: str)
             if e["type"] == "hero":
                 hero_names[e.get("alias") or e["canonical"]] = hero_names[e["canonical"]] = e["canonical"]
             elif (e["type"] == "skin" and e.get("name") and e.get("hero")
-                  and e["canonical"] == e["hero"] + e["name"]
-                  and re.search(re.escape(e["hero"]) + "的?" + re.escape(e["name"]), compact)):
-                shared.setdefault(e["name"], set()).add(e["canonical"])
+                  and e["canonical"] == e["hero"] + e["name"] and e["name"] in compact):
+                shared_styles.add((e["hero"], e["name"]))
+                if re.search(re.escape(e["hero"]) + "的?" + re.escape(e["name"]), compact):
+                    shared.setdefault(e["name"], set()).add(e["canonical"])
     terms, heroes, skins = (labels.get(key, set()) for key in ("term", "hero", "skin"))
     ranks = _KING_RANKS
     values = []
@@ -903,6 +905,17 @@ def _catalog_conditions(words: list[str], entries: list[dict], requirement: str)
         if full and full[1] not in heroes and full[1] + "全套" in terms:
             word = full[1] + "全套"
         values.append(("必须:" if raw.startswith("必须:") else "") + word)
+    # 同名款只在原话明确从该英雄的国标继续筛皮肤时借用归属。保留直接点名的另一英雄。
+    if len(values) == 2 and "国标" in compact and not _OPTIONAL_PAIR.search(compact):
+        for index, raw in enumerate(values):
+            style = raw.removeprefix("必须:")
+            badge = values[1 - index].removeprefix("必须:")
+            mark = re.fullmatch(r"[大小]国标(.+)", badge)
+            if style in shared or not mark:
+                continue
+            owner = mark[1]
+            if (owner, style) in shared_styles and _joint_badge_pair([badge, owner + style], compact):
+                values[index] = ("必须:" if raw.startswith("必须:") else "") + owner + style
     named = {w.removeprefix("必须:") for w in values}
     categories = {"稀有英雄"} if named & heroes else set()
     if named & heroes and re.search(r"英雄挺多[，,]我?只(?:需要|要)", compact):

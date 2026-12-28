@@ -1125,6 +1125,27 @@ def test_king_shared_style_requires_exactly_one_named_owner():
         assert filters.keywords == ["必须:" + word]
 
 
+def test_king_badge_supplies_owner_only_for_directly_linked_shared_skin():
+    """国标后紧接同英雄选皮时还原同名款。另一英雄、无关描述、任选和否定不得借用归属。"""
+    entries = [dict(game="王者荣耀", type="skin", hero=h, name="超时空战士", canonical=h + "超时空战士")
+               for h in ("钟无艳", "狄仁杰")]
+    entries += [dict(game="王者荣耀", type="hero", canonical=h, alias=h) for h in ("钟无艳", "狄仁杰")]
+    for text, badge, owner in [
+        ("王者荣耀收狄仁杰有大国标的，再选带超时空战士的", "大国标狄仁杰", "狄仁杰"),
+        ("小国标钟无艳，然后筛出有她的超时空战士的", "钟无艳小国标", "钟无艳"),
+        ("狄仁杰有大国标的，再选带钟无艳的超时空战士的", "大国标狄仁杰", "钟无艳"),
+        ("狄仁杰有大国标的，再选带超时空战士的也行", "大国标狄仁杰", ""),
+        ("狄仁杰有小国标的，再选带超时空战士的", "大国标狄仁杰", ""),
+        ("狄仁杰有大国标的，不用再选带超时空战士的", "大国标狄仁杰", ""),
+        ("狄仁杰有大国标的，其他英雄想要超时空战士", "大国标狄仁杰", ""),
+    ]:
+        for prefix in ("", "必须:"):
+            result = FinderFilters(game="王者荣耀", keywords=[prefix + "超时空战士", badge])
+            service.requirements.preserve_intent(result, text, entries)
+            assert result.keywords[0] == prefix + owner + "超时空战士"
+            assert service.requirements.joint_requirements(result, text) == bool(owner and owner in badge)
+
+
 def test_king_explicit_hero_and_skin_pair_without_optional_fallbacks():
     """点名两个稀有英雄和一起收的两款皮肤取交集，优先和任选不收紧。"""
     entries = TERMS + [dict(game="王者荣耀", type="skin", canonical="白蛇", alias="白蛇", hero="大乔")]

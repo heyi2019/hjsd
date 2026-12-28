@@ -1,8 +1,49 @@
 """AIFINDER-01 AIFINDER-02 相似话术仅复用同游戏释义，保留当次条件并隔离评测。"""
 from unittest.mock import patch
 
+import pytest
+
 from app.workbench.ai_finder import model_client, requirements, service
 from app.workbench.ai_finder.schemas import FinderFilters
+
+
+@pytest.mark.parametrize("text,words,expected", [
+    ("皮肤数就选521这个数，必须正好", ["皮肤数正好521"], ["皮肤数521到521"]),
+    ("想拿个皮肤恰好二百套的", ["皮肤恰好200个"], ["皮肤数200到200"]),
+    ("皮肤总量恰好168件，实际段位黄金", ["必须:皮肤恰好168个", "必须:黄金"],
+     ["必须:皮肤数168到168", "必须:黄金"]),
+    ("传说皮数量卡在十二款整", ["传说皮肤数12"], ["传说皮肤数12到12"]),
+    ("只想看传说档皮肤刚好28个的号", ["传说皮肤数28个"], ["传说皮肤数28到28"]),
+    ("荣耀典藏总量一件整的", ["典藏皮肤数至少1"], ["典藏皮肤数1到1"]),
+    ("珍品传说品质的皮要正好八件，其他品质没要求", ["珍品传说皮肤数正好8个"], ["珍品传说皮肤数8到8"]),
+    ("想拿个生涯场次等于三千场整的号", ["总场次等于3000"], ["总场次3000到3000"]),
+    ("总共刚好500场，另外农场等级已有十级以上", ["总场次500", "农场等级至少10"],
+     ["总场次500到500", "农场等级至少10"]),
+    ("农场我想接手的是整整十三级的", ["农场等级至少13"], ["农场等级13到13"]),
+    ("选个农场级别恰好十六，另外能玩英雄戈娅的", ["农场等级16", "戈娅"], ["农场等级16到16", "戈娅"]),
+    ("皮肤总量三百到四百套，典藏档皮肤三件至五件", [], ["典藏皮肤数3到5", "皮肤数300到400"]),
+    ("生涯场次一千五百场到两千场，农场等级从十到十三级", [], ["总场次1500到2000", "农场等级10到13"]),
+    ("皮肤总量三百到四百套，至少350件", ["必须:皮肤至少350个"], ["必须:皮肤至少350个", "皮肤数300到400"]),
+])
+def test_spoken_account_and_quality_counts_preserve_numeric_bounds(text, words, expected):
+    """按原话还原属性和上下界，保留并列资产与独立预算。"""
+    result = FinderFilters(game="王者荣耀", keywords=words, price_min=600, price_max=7500)
+    requirements.preserve_intent(result, f"王者，{text}，从600到7500元这档", [])
+    assert result.keywords == expected
+    assert (result.price_min, result.price_max) == (600, 7500)
+
+
+def test_spoken_counts_never_bind_to_other_assets_or_uncertain_limits():
+    """数字必须归属于明确的账号属性，排除英雄、排位、软要求与预算。"""
+    for text in ("小乔的皮肤总量恰好十款", "小乔总共刚好500场", "排位总共刚好500局",
+                 "农场级别恰好十六左右", "农场等级恰好1600元", "农场级别恰好十六以上",
+                 "皮肤总量就选521这个数", "传说档皮肤刚好28个起", "不要传说皮数量卡在十二款整",
+                 "最好生涯场次等于三千场整", "生涯场次等于三千场到四千场",
+                 "星传说皮肤总量正好一件", "传说档皮肤十五到十二件", "想拿个皮肤恰好二百套左右",
+                 "皮肤数300，正好2000元", "不等于五款皮肤", "生涯场次刚好三千场整以上"):
+        result = FinderFilters(game="王者荣耀")
+        requirements.preserve_intent(result, "王者，" + text, [])
+        assert not any(service.matching.number_filter(w) for w in result.keywords), text
 
 
 def test_exact_skin_counts_replace_split_bounds_and_keep_other_requirements():

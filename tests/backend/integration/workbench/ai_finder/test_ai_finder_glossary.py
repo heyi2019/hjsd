@@ -922,6 +922,67 @@ def test_star_catalog_alias_resolves_only_its_own_site_choice():
     assert not _attribute("韩信飞衡青云", [stars], "王者荣耀", [])
 
 
+def test_explicit_star_owner_overrides_a_homonymous_skin_without_widening():
+    """英雄简称和星元款式被拆成多个词时，原站只查该英雄的星元。"""
+    from app.workbench.ai_finder import native_filters, requirements
+
+    entries = [
+        dict(game="王者荣耀", type="hero", canonical="花木兰", alias="木兰"),
+        dict(game="王者荣耀", type="skin", hero="兰陵王", canonical="荆棘舞步", alias="荆棘舞步"),
+        dict(game="王者荣耀", type="item", canonical="花木兰荆棘舞步", alias="星元-花木兰荆棘舞步"),
+    ]
+    options = [dict(title=t, display="CHECKBOX", uniqueId=i, type="ASSETS_PROPERTY",
+                    options=[dict(title=n, vuids=v)]) for t, i, n, v in [
+                        ("星元皮肤", "stars", "花木兰荆棘舞步", "variant"),
+                        ("稀有皮肤", "rare", "荆棘舞步", "ordinary")]]
+    for text, keywords in [
+        ("王者苹果微信区 木兰星元找个荆棘舞步", ["花木兰", "星元", "荆棘舞步"]),
+        ("收花木兰的荆棘舞步星元", ["木兰", "荆棘舞步星元"]),
+        ("木兰的星元皮肤要荆棘舞步", ["花木兰星元", "必须:荆棘舞步"]),
+        ("木兰星元找个荆棘舞步", ["兰陵王荆棘舞步", "花木兰", "星元"]),
+        ("木兰星元找个荆棘舞步", ["花木兰的荆棘舞步"]),
+        ("王者 木兰星元荆棘舞步", ["荆棘舞步"]),
+    ]:
+        filters = FinderFilters(game="王者荣耀", keywords=keywords)
+        requirements.preserve_intent(filters, text, entries)
+        assert filters.keywords == [("必须:" if "必须:荆棘舞步" in keywords else "") + "花木兰荆棘舞步"]
+        queries = native_filters._queries({}, filters, options, entries)
+        assert [json.loads(q.params["property"])[0]["v_uid"] for q in queries] == [["variant"]]
+    for text in ("兰陵王荆棘舞步", "不要木兰星元荆棘舞步", "木兰星元或兰陵王荆棘舞步",
+                 "木兰星元有啥都行，另要兰陵王的荆棘舞步"):
+        filters = FinderFilters(game="王者荣耀", keywords=["荆棘舞步"])
+        requirements.preserve_intent(filters, text, entries)
+        assert filters.keywords == ["荆棘舞步"]
+
+
+def test_complete_series_uses_its_catalog_bundle_even_when_a_skin_has_the_same_name():
+    """系列全收集不能退成同名单皮肤，也不强制整号满皮。"""
+    from app.workbench.ai_finder import native_filters, requirements
+
+    terms = [dict(game="王者荣耀", type="term", canonical="胡桃异想国全套", alias="胡桃异想国整套"),
+             dict(game="王者荣耀", type="skin", canonical="胡桃异想国", alias="胡桃异想国", hero="米莱狄")]
+    options = [dict(title="套系全皮", display="CHECKBOX", uniqueId="sets", type="ASSETS_PROPERTY",
+                    options=[dict(title="胡桃异想国全套", vuids="a,b,c")])]
+    for query, raw in [
+        ("我想收胡桃异想国一整个系列的皮肤，要收集全的", ["胡桃异想国"]),
+        ("给我找齐胡桃异想国全套", ["必须:胡桃异想国", "全套"]),
+        ("整个胡桃异想国系列都要", ["胡桃异想国系列"]),
+        ("胡桃异想国系列的皮肤要集齐", ["胡桃异想国", "全皮肤"]),
+        ("胡桃异想国一整个系列的皮肤，要收集全的", ["米莱狄胡桃异想国", "系列全皮"]),
+        ("王者，胡桃异想国全套", []),
+    ]:
+        filters = FinderFilters(game="王者荣耀", keywords=raw)
+        requirements.preserve_intent(filters, query, terms)
+        assert filters.keywords == [("必须:" if raw and raw[0].startswith("必须:") else "") + "胡桃异想国全套"]
+        queries = native_filters._queries({}, filters, options, terms)
+        assert [json.loads(q.params["property"])[0]["v_uid"] for q in queries] == [["a,b,c"]]
+    for text in ("只想要米莱狄的胡桃异想国", "胡桃异想国系列随便一件", "胡桃异想国系列最好集齐",
+                 "胡桃异想国一整个系列不要", "不要胡桃异想国全套", "胡桃异想国全套或其他都行"):
+        f = FinderFilters(game="王者荣耀", keywords=["胡桃异想国"])
+        requirements.preserve_intent(f, text, terms)
+        assert f.keywords == ["胡桃异想国"]
+
+
 def test_star_short_alias_verification_requires_hero_and_exact_item():
     """核实简称时识别款式在前的星元图鉴，英雄或款式不符不得直接判命中。"""
     from app.workbench.ai_finder import detail_review

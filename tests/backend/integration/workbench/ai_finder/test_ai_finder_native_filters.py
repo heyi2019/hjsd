@@ -1152,3 +1152,71 @@ def test_king_two_named_collections_and_effects_require_both_identifiable_items(
     filters = FinderFilters(game="王者荣耀", keywords=["上分", "小乔", "天鹅之梦"])
     service.requirements.preserve_intent(filters, "买个王者上分，边路要玩小乔，她的天鹅之梦在就行", entries + TERMS)
     assert filters.keywords == ["天鹅之梦"]
+
+
+@pytest.mark.parametrize("words,request_text", [
+    (["人脸包赔", "钻石"], "保证人脸包赔，当前排位又在钻石的给我推俩"),
+    (["铂金", "必须:人脸包赔"], "支持人脸包赔，段位现在也在尊贵铂金"),
+    (["大国标甄姬", "武则天"], "先看大国标甄姬，再把有武则天这个英雄的挑出来"),
+    (["必须:武则天", "小国标甄姬"], "先找甄姬的小国标，然后从中筛出解锁了武则天的号"),
+    (["终焉的奏鸣", "杀手不太冷"], "伽罗终焉的奏鸣、孙尚香杀手不太冷，两件都想入手"),
+    (["杀手不太冷", "终焉的奏鸣"], "伽罗的终焉的奏鸣和孙尚香的杀手不太冷，两款皮都想收"),
+    (["海之征途", "冥王哈迪斯"], "想收孙策的海之征途，也得拿得到铠的冥王哈迪斯"),
+    (["海之征途", "冥王哈迪斯"], "孙策海之征途也要拿到铠的冥王哈迪斯"),
+    (["超能救援", "虎啸剑宗"], "来个猪八戒有超能救援，另外刘邦要有虎啸剑宗"),
+    (["必须:超能救援", "虎啸剑宗"], "猪八戒带超能救援，刘邦得带虎啸剑宗"),
+    (["女儿国国王", "妲己线条小狗"], "甄姬女儿国国王和妲己线条小狗两件联名限定凑一起"),
+    (["女儿国国王", "妲己线条小狗"], "甄姬女儿国国王跟妲己线条小狗，这两款皮肤凑到一块儿"),
+])
+def test_king_refine_and_collect_pairs_never_issue_partial_requests(website, words, request_text):
+    """再次筛选和成对收集都只查交集，保留模型标注的必选项，零结果也不发单条件查询。"""
+    data, calls = website
+    assets = [("伽罗", "终焉的奏鸣"), ("孙尚香", "杀手不太冷"), ("孙策", "海之征途"), ("铠", "冥王哈迪斯"),
+              ("猪八戒", "超能救援"), ("刘邦", "虎啸剑宗"), ("甄姬", "女儿国国王"), ("妲己", "妲己线条小狗")]
+    entries = [dict(game="王者荣耀", type="skin", hero=h, alias=s, canonical=s) for h, s in assets]
+    entries.extend(dict(game="王者荣耀", type="hero", alias=h, canonical=h) for h, s in assets)
+    data["filter"] = [dict(PROPERTIES[1], title="人脸包赔", uniqueId="6#31", options=[dict(title="支持", vuids="脸")]),
+                      dict(PROPERTIES[1], title="段位", uniqueId="7#0",
+                           options=[dict(title=w, vuids=w) for w in ("钻石", "铂金")]),
+                      dict(PROPERTIES[2], groups=[dict(title="目录", type="RELATION_PROPERTY",
+                           options=[dict(title=w, vuids=w) for w in
+                                    ["大国标甄姬", "小国标甄姬", "武则天", *(s for h, s in assets)]])])]
+    filters = FinderFilters(game="王者荣耀", keywords=words)
+    service.requirements.preserve_intent(filters, request_text, entries)
+    search(filters, text=request_text, ai=True)
+    assert len(calls) == 1
+    assert {v for p in json.loads(calls[0]["property"]) for v in p["v_uid"]} == {
+        w.removeprefix("必须:").replace("人脸包赔", "脸") for w in words}
+
+
+def test_king_refinements_respect_negation_choice_rank_and_skin_owner():
+    """偏好、否定、备选和不同归属不能被二次筛选或想收两件的口语误收紧。"""
+    entries = TERMS + [dict(game="王者荣耀", type="skin", canonical="白蛇", hero="大乔")]
+    entries.extend(dict(game="王者荣耀", type="hero", canonical=h, alias=h) for h in ("小乔", "大乔", "甄姬"))
+    for words, query in [
+        (["人脸包赔", "钻石"], "支持人脸包赔，当前排位又在钻石"),
+        (["小国标甄姬", "小乔"], "先看小国标甄姬，再把有小乔这个英雄的挑出来"),
+        (["天鹅之梦", "白蛇"], "小乔天鹅之梦跟大乔白蛇两件都想入手"),
+        (["天鹅之梦", "白蛇"], "小乔天鹅之梦，也得拿得到大乔的白蛇"),
+        (["天鹅之梦", "白蛇"], "小乔有天鹅之梦，另外大乔要有白蛇"),
+        (["天鹅之梦", "白蛇"], "小乔天鹅之梦、大乔白蛇两件限定凑一起"),
+    ]:
+        for prefix in ("最好", "不用", "任选一个，", "不要", "不要求", "优先"):
+            filters = FinderFilters(game="王者荣耀", keywords=words)
+            service.requirements.preserve_intent(filters, prefix + query, entries)
+            assert filters.keywords == words
+            assert not service.requirements.joint_requirements(filters, prefix + query), prefix + query
+    for query in ("小乔天鹅之梦，也得拿得到甄姬的白蛇", "小乔有白蛇，另外大乔要有天鹅之梦",
+                  "甄姬天鹅之梦，也得拿到大乔的白蛇", "甄姬的天鹅之梦和大乔白蛇两件都想入手",
+                  "小乔天鹅之梦和大乔白蛇两件都想入手，但只要一件", "小乔天鹅之梦和大乔白蛇两件都想入手，任挑一款",
+                  "小乔天鹅之梦和大乔白蛇，两件都想入手但有一件就行", "小乔天鹅之梦和大乔白蛇，预算凑一起"):
+        filters = FinderFilters(game="王者荣耀", keywords=["天鹅之梦", "白蛇"])
+        service.requirements.preserve_intent(filters, query, entries)
+        assert filters.keywords == ["天鹅之梦", "白蛇"]
+    filters = FinderFilters(game="王者荣耀", keywords=["人脸包赔", "钻石"])
+    for query in ("人脸包赔，历史最高段位在钻石", "人脸包赔，当前段位在钻石以上", "找回包赔，当前排位在钻石"):
+        assert not service.requirements.joint_requirements(filters, query)
+    filters = FinderFilters(game="王者荣耀", keywords=["小国标甄姬", "小乔"])
+    for query in ("先看大国标甄姬，再把有小乔这个英雄的挑出来", "先看小国标甄姬，再把有小乔皮肤的挑出来",
+                  "先看小国标甄姬，再把有大乔这个英雄的挑出来"):
+        assert not service.requirements.joint_requirements(filters, query)

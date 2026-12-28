@@ -1,4 +1,4 @@
-import { settingsEntryRead } from "@/shared/state/settingsEntryRead";
+import { createEntryRead } from "@/shared/state/entryRead";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettingsResource } from "@/shared/state/useSettingsResource";
@@ -124,7 +124,7 @@ describe("设置页直达请求", () => {
   });
 
   it("首屏复用一次外壳读取，手动重载仍读最新配置", async () => {
-    const entry = settingsEntryRead<string>("/settings/appearance");
+    const entry = createEntryRead<string>("/settings/appearance");
     const load = vi.fn().mockResolvedValue("最新配置");
     entry.offer(Promise.resolve("直达配置"), () => true);
     const read = () => entry.read(load);
@@ -137,7 +137,7 @@ describe("设置页直达请求", () => {
   });
 
   it("离开设置、切换会话或外壳请求失败后独立读取", async () => {
-    const entry = settingsEntryRead<string>("/settings/appearance");
+    const entry = createEntryRead<string>("/settings/appearance");
     const load = vi.fn().mockResolvedValue("新配置");
     entry.offer(Promise.resolve("旧配置"), () => true);
     entry.clear();

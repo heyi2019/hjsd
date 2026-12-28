@@ -83,6 +83,9 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const [searchRevision, setSearchRevision] = useState(0);
   const submitSearch = () => setSearchRevision((value) => value + 1);
 
+  // mine 由服务端按登录身份判定。员工资料仅补全筛选框显示，不改变本次查询。
+  const inventoryFilter = mineOrders ? undefined : inventoryOperatorIds;
+  const saleFilter = mineOrders ? undefined : saleOperatorIds;
   const summaryFilters = useMemo(() => ({
     mine: mineOrders,
     ...(orderTypeFilter !== "all" ? { order_type: orderTypeFilter } : {}),
@@ -90,14 +93,14 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     ...(gameTypeFilter !== "all" ? { game_type: gameTypeFilter } : {}),
     ...(allocationStatus !== "all" ? { allocation_status: allocationStatus } : {}),
     ...(inventoryStatusFilter !== "all" ? { account_status: inventoryStatusFilter } : {}),
-    ...(!mineOrders && inventoryOperatorIds.length ? { inventory_operator_ids: inventoryOperatorIds } : {}),
-    ...(!mineOrders && saleOperatorIds.length ? { sale_operator_ids: saleOperatorIds } : {}),
+    ...(inventoryFilter?.length ? { inventory_operator_ids: inventoryFilter } : {}),
+    ...(saleFilter?.length ? { sale_operator_ids: saleFilter } : {}),
     ...(keyword.trim() ? { keyword: keyword.trim() } : {}),
     ...(dateRange ? {
       trade_date_from: dateRange[0].format("YYYY-MM-DD"),
       trade_date_to: dateRange[1].format("YYYY-MM-DD"),
     } : { trade_date_from: entryDates.from, trade_date_to: entryDates.to }),
-  }), [entryDates, mineOrders, orderTypeFilter, businessModeFilter, gameTypeFilter, allocationStatus, inventoryStatusFilter, inventoryOperatorIds, saleOperatorIds, keyword, dateRange]);
+  }), [entryDates, mineOrders, orderTypeFilter, businessModeFilter, gameTypeFilter, allocationStatus, inventoryStatusFilter, inventoryFilter, saleFilter, keyword, dateRange]);
   const queryFilters = useMemo(() => ({
     ...summaryFilters,
     ...(orderStatusFilter !== "all" ? { status: orderStatusFilter } : {}),
@@ -105,7 +108,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
 
   const { ledgerExporting, exportLedger, exportLedgerXlsx } = useLedgerExport(queryFilters, ledgerSortDesc);
 
-  const initialQueryKey = JSON.stringify([initialMine, initialStatus, initialTradeDateFrom, initialTradeDateTo, initialKeyword, myOperatorId]);
+  const initialQueryKey = JSON.stringify([initialMine, initialStatus, initialTradeDateFrom, initialTradeDateTo, initialKeyword]);
   const [initializedQueryKey, setInitializedQueryKey] = useState<string | null>(null);
   // 普通切回沿用当前筛选，只有外部指定条件时才等待筛选同步。
   const hasEntryFilters = Boolean(initialMine || initialStatus || initialKeyword !== undefined || initialTradeDateFrom || initialTradeDateTo);
@@ -165,13 +168,17 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
         if (previous?.[0].format("YYYY-MM-DD") === initialTradeDateFrom && previous?.[1].format("YYYY-MM-DD") === initialTradeDateTo) return previous;
         return initialTradeDateFrom && initialTradeDateTo ? [dayjs(initialTradeDateFrom), dayjs(initialTradeDateTo)] : null;
       });
-      const mineOperatorIds = initialMine && myOperatorId !== undefined ? [myOperatorId] : [];
-      setInventoryOperatorIds((previous) => previous.length === mineOperatorIds.length && previous.every((id, index) => id === mineOperatorIds[index]) ? previous : mineOperatorIds);
-      setSaleOperatorIds((previous) => previous.length === mineOperatorIds.length && previous.every((id, index) => id === mineOperatorIds[index]) ? previous : mineOperatorIds);
       setPage(1);
       setInitializedQueryKey(initialQueryKey);
     } else setInitializedQueryKey(null);
-  }, [active, hasEntryFilters, initialMine, initialStatus, initialTradeDateFrom, initialTradeDateTo, initialKeyword, myOperatorId, initialQueryKey]);
+  }, [active, hasEntryFilters, initialMine, initialStatus, initialTradeDateFrom, initialTradeDateTo, initialKeyword, initialQueryKey]);
+
+  useEffect(() => {
+    if (!active || !hasEntryFilters) return;
+    const mineOperatorIds = initialMine && myOperatorId !== undefined ? [myOperatorId] : [];
+    setInventoryOperatorIds((previous) => previous.length === mineOperatorIds.length && previous.every((id, index) => id === mineOperatorIds[index]) ? previous : mineOperatorIds);
+    setSaleOperatorIds((previous) => previous.length === mineOperatorIds.length && previous.every((id, index) => id === mineOperatorIds[index]) ? previous : mineOperatorIds);
+  }, [active, hasEntryFilters, initialQueryKey, initialMine, myOperatorId]);
 
   // 其他业务页签也能改共享搜索词，仅在条件未变时恢复原页。
   const lastActiveKeyword = useRef(queryFilters.keyword);

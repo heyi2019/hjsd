@@ -18,6 +18,19 @@ const config: ListScopeConfig = {
   ],
 };
 
+it("订单台账首次进入只读取本页配置，并复用分页和排序偏好", async () => {
+  const view = { keywords: [], widths: {}, marks: {}, page_size: 25, sort_desc: false };
+  const all = vi.spyOn(listColumnsApi, "all").mockResolvedValue([{ ...config, view }]);
+  try {
+    const defaults = await Promise.all([readListDefaults("LEDGER"), readListDefaults("LEDGER")]);
+    expect(all).toHaveBeenCalledTimes(1);
+    expect(all).toHaveBeenCalledWith("LEDGER");
+    expect(defaults[0]).toEqual({ pageSize: 25, sortDesc: false });
+  } finally {
+    all.mockRestore();
+  }
+});
+
 it("表单选项改名后已缓存的自定义列刷新，无需重新进入列表", async () => {
   const scope = (label: string): ListScopeConfig => ({
     code: "CUSTOMER", label: "客户", columns: [{

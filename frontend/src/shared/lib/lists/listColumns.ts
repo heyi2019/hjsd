@@ -49,7 +49,7 @@ function fetchAll() {
 }
 
 function fetchConfigs(scope?: string): Promise<void> {
-  const singleScope = scope === "INVENTORY" || scope === "COUNTERPARTY" ? scope : undefined;
+  const singleScope = scope === "LEDGER" || scope === "INVENTORY" || scope === "COUNTERPARTY" ? scope : undefined;
   if (inflight) {
     // 全量可满足任意列表。不同列表同时进入时，前一项完成后再按实际范围取数。
     if (pendingScope && pendingScope !== singleScope) return inflight.then(() => fetchConfigs(scope));

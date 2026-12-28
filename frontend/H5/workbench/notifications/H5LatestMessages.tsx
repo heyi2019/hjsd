@@ -4,7 +4,7 @@ import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
 import type { ReactNode } from "react";
 import type { NotificationItem } from "@/shared/api/types/common";
 import { formatDateTimeMinute } from "@/shared/lib/format";
-import { LATEST_PREVIEW_SIZE } from "@/workbench/notifications/useNotifications";
+import { LATEST_PREVIEW_SIZE } from "@/workbench/notifications/inboxEntry";
 import "./H5LatestMessages.css";
 
 type Props = {

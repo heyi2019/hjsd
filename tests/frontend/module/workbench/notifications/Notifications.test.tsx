@@ -3,6 +3,7 @@ import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { WorkbenchPage } from "@/workbench/WorkbenchPage";
+import { prepareInboxEntry, readInboxPage } from "@/workbench/notifications/inboxEntry";
 import { Notifications } from "@/workbench/notifications/Notifications";
 import { ProfitNotificationModal } from "@/workbench/notifications/ProfitNotificationModal";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
@@ -51,6 +52,29 @@ beforeEach(() => {
 });
 
 describe("工作台消息", () => {
+  it("直达工作台只交接一次同端最新消息，不复用到翻页、重读或新会话", async () => {
+    const previous = window.location.href;
+    window.history.replaceState(null, "", "#/workbench");
+    let current = true;
+    try {
+      prepareInboxEntry(true, () => current);
+      await readInboxPage(true, "latest");
+      expect(notificationsApi.list).toHaveBeenCalledTimes(1);
+      expect(notificationsApi.list).toHaveBeenCalledWith({ limit: 3, category: "latest" });
+      await readInboxPage(true, "latest");
+      await readInboxPage(true, "latest", "next");
+      expect(notificationsApi.list).toHaveBeenCalledTimes(3);
+      prepareInboxEntry(false, () => current);
+      await readInboxPage(true, "latest");
+      current = false;
+      await readInboxPage(false, "latest");
+      expect(notificationsApi.list).toHaveBeenCalledTimes(6);
+      expect(notificationsApi.list).toHaveBeenLastCalledWith({ limit: 10, category: "latest" });
+    } finally {
+      window.history.replaceState(null, "", previous);
+    }
+  });
+
   it("按界面文案配置显示消息标题和空状态", async () => {
     clearOptionSetsCache();
     vi.mocked(optionSetsApi.list).mockResolvedValueOnce({ items: [{ code: "BUSINESS_OVERVIEW_REMINDERS", options: [

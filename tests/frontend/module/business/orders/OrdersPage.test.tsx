@@ -1012,6 +1012,8 @@ describe("OrdersPage：四类订单台账", () => {
       });
       await ui.click(filter);
     }
+    expect(ordersApi.listPage).toHaveBeenCalledTimes(1);
+    expect(ordersApi.ledgerSummary).toHaveBeenCalledTimes(1);
   });
 
   it("员工资料变更后刷新我的订单操作人", async () => {

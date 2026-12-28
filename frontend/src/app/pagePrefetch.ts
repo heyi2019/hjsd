@@ -30,10 +30,18 @@ function prepareList(scope: string) {
 }
 
 const loadInventoryDataModule = () => import("../shared/prefetch/businessData");
+const loadLedgerEntry = () => import("../business/orders/ledger/query/ledgerEntry");
+const ledgerEntry = /^\/business\/ledger\/?$/;
 const inventoryEntry = /^\/business(?:\/inventory)?\/?$/;
 
 /** 权限请求在途时仅预热当前路径的代码，不发业务请求。库存入口优先加载取数模块。 */
 export function warmEntryModules(pathname: string, mobile: boolean) {
+  if (ledgerEntry.test(pathname)) {
+    void warm(loadLedgerEntry);
+    void warm(pageLoaders.business);
+    void OrdersLedgerPanel.preload();
+    return true;
+  }
   if (inventoryEntry.test(pathname)) {
     void warm(loadInventoryDataModule);
     void warm(pageLoaders.business);
@@ -85,7 +93,12 @@ export function prefetchEntry(pathname: string, search: string, can: Can, mobile
     if (tab === "ledger" && can("order.read")) {
       void warm(pageLoaders.business);
       OrdersLedgerPanel.preload();
-      prepareList("LEDGER");
+      if (!search && ledgerEntry.test(pathname)) {
+        const current = captureApiSession();
+        const href = window.location.href;
+        void loadLedgerEntry().then(module => module.prefetchLedgerEntry(() => current() && window.location.href === href))
+          .catch(() => undefined);
+      } else prepareList("LEDGER");
     } else if (tab === "collections" && can("installment.read")) {
       void warm(pageLoaders.business);
       InstallmentsPanel.preload();

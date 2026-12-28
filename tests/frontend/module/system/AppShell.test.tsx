@@ -159,6 +159,20 @@ beforeEach(() => {
     : [] as never);
 });
 
+it("订单直达预取并行读取汇总，切换会话后不再发起列表请求", async () => {
+  const { prefetchLedgerEntry } = await import("@/business/orders/ledger/query/ledgerEntry");
+  await prefetchLedgerEntry(() => false);
+  expect(ordersApi.ledgerSummary).not.toHaveBeenCalled();
+  let current = true;
+  const pending = prefetchLedgerEntry(() => current);
+  expect(ordersApi.ledgerSummary).toHaveBeenCalledWith({ mine: false });
+  current = false;
+  await pending;
+  expect(ordersApi.listPage).not.toHaveBeenCalled();
+  await prefetchLedgerEntry(() => true);
+  expect(ordersApi.listPage).toHaveBeenCalledWith({ mine: false, sort_desc: true, limit: 10, offset: 0 });
+});
+
 it("业务首屏预取复用库存与游戏数据请求，重复调用不重复请求", async () => {
   const { prefetchBusinessData } = await vi.importActual<typeof import("@/shared/prefetch/businessData")>("@/shared/prefetch/businessData");
   const current = () => true;

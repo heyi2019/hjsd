@@ -9,9 +9,7 @@ import { useReminderSync } from "./useReminderSync";
 import type { NotificationItem } from "../../shared/api/types/common";
 import { useSession } from "../../shared/state/session";
 import { appMessage } from "../../shared/ui/appFeedback";
-
-const PAGE_SIZE = 10;
-export const LATEST_PREVIEW_SIZE = 3;
+import { LATEST_PREVIEW_SIZE, readInboxPage } from "./inboxEntry";
 
 function isPendingAllocation(item: NotificationItem) {
   return item.notification_type === "PROFIT_PENDING" && item.entity_type === "order";
@@ -69,7 +67,7 @@ export function useNotifications({
     const generation = state.generation;
     setNotificationLoading(true);
     try {
-      const page = await notificationsApi.list({ limit: preview ? LATEST_PREVIEW_SIZE : PAGE_SIZE, category, ...(state.next ? { cursor: state.next } : {}) });
+      const page = await readInboxPage(preview, category, state.next);
       if (cursor.current.generation !== generation) return;
       if (!page || !Array.isArray(page.items) || !(page.next_cursor === null || (typeof page.next_cursor === "string" && page.next_cursor.length > 0))) {
         throw new Error("消息分页数据不完整");

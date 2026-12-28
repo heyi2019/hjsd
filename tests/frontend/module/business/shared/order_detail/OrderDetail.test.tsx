@@ -1,3 +1,6 @@
+import { employeesApi } from "@/shared/api/org.api";
+import { useRef } from "react";
+import { OrderDetailLauncher, type OrderDetailHandle } from "@/business/shared/order_detail/OrderDetailLauncher";
 import { selectDifferentDay } from "@fixtures/shared/ui/selectDifferentDay";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -303,6 +306,41 @@ describe("OrderDetail", () => {
     view.rerender(<OrderDetailExecutionSection editing rows={[]} employees={[]} />);
     expect(summary().closest("details")).toHaveAttribute("open");
     expect(table()).toBeVisible();
+  });
+
+  it("手机订单弹窗展开交付或资金时才读取员工，两个分区共用一次读取", async () => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    const employees = vi.spyOn(employeesApi, "list").mockResolvedValue([]);
+    vi.spyOn(ordersApi, "ledgerRow").mockResolvedValue({ id: 1 } as never);
+    vi.spyOn(ordersApi, "executionDetail").mockResolvedValue({
+      account, orders: [{ order_id: 1, order_no: "HS0001", order_type: "HS", trade_date: "2026-10-15",
+        status: "ACTIVE", events: [], active_consignments: [], operator: "何一" }],
+      detail_view: { execution_rows: [], operation_rows: [], finance_rows: [], lifecycle: {}, order_notes: "", parties: [], extras: [] },
+      finance_summary: { cashflow_income: "0", rebate_income: "0", total_income: "0", total_expense: "0", net_amount: "0" },
+    });
+    function Launcher() {
+      const dialog = useRef<OrderDetailHandle>(null);
+      return <><button onClick={() => dialog.current?.open(1)}>打开订单</button>
+        <OrderDetailLauncher ref={dialog} onChanged={() => {}} /></>;
+    }
+    renderLight(<Launcher />, { user: "admin" });
+    fireEvent.click(screen.getByText("打开订单"));
+    expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
+    expect(ordersApi.ledgerRow).toHaveBeenCalledTimes(1);
+    const section = (name: string) => screen.findByText(name, { selector: "summary" });
+    await userEvent.click(await section("运营信息"));
+    await settleFieldConfig();
+    expect(employees).not.toHaveBeenCalled();
+    await userEvent.click(await section("交付信息"));
+    await waitFor(() => expect(employees).toHaveBeenCalledTimes(1));
+    await userEvent.click(await section("资金明细"));
+    await waitFor(() => expect(orderCashflowsApi.listDetails).toHaveBeenCalledTimes(1));
+    expect(employees).toHaveBeenCalledTimes(1);
+    expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
+    expect(ordersApi.ledgerRow).toHaveBeenCalledTimes(1);
   });
 
   it("手机详情默认收起五个分区，首次展开资金才读取，同单保留选择，切单恢复默认", async () => {

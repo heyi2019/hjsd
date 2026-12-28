@@ -1,4 +1,5 @@
-import { beginOrderDetail, type OrderDetailRead } from "@/business/shared/order_detail/orderDetailRead";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { openOrderDetail, type OrderDetailRead } from "@/business/shared/order_detail/orderDetailRead";
 import { useRef, useState } from "react";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
 import { useSession } from "@/shared/state/session";
@@ -12,13 +13,14 @@ export function PartyOrderNumber({ order, refresh, refreshList }: {
   refresh: () => Promise<void>;
   refreshList: () => Promise<void>;
 }) {
+  const mobile = useH5Viewport();
   const { can } = useSession();
   const [read, setRead] = useState<OrderDetailRead | null>(null);
   const changed = useRef(false);
   if (!order.order_no || !order.order_id || !can("order.read")) return order.order_no || "—";
   return <>
     <PermissionButton permission="order.read" type="link" size="small" aria-haspopup="dialog"
-      onClick={event => { event.stopPropagation(); setRead(beginOrderDetail(order.order_id)); }}>
+      onClick={event => { event.stopPropagation(); openOrderDetail(order.order_id, setRead, mobile); }}>
       {order.order_no}
     </PermissionButton>
     {read?.orderId === order.order_id && <OrderDetailDialog initialRead={read} orderId={order.order_id} onChanged={() => { changed.current = true; }}

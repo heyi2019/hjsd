@@ -1,4 +1,4 @@
-import { beginOrderDetail, type OrderDetailRead } from "@/business/shared/order_detail/orderDetailRead";
+import { openOrderDetail, type OrderDetailRead } from "@/business/shared/order_detail/orderDetailRead";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ArrowUpOutlined, FundOutlined, PartitionOutlined } from "@ant-design/icons";
@@ -181,7 +181,7 @@ function AllocationEditor({ controller, draft, onNavigate, onExit }: AllocationP
     : needsAdjustment ? "待调整：订单利润变化，原人员份额超出可分配范围，请重新配置分润。"
     : readOnly ? "当前账号只能查看分润。"
     : companyMissing ? "公司比例未配置，请填写；未分配的份额自动分给最后配置的人员。" : null);
-  const detailButton = <Button htmlType="button" disabled={false} onClick={() => actionOrder && setDetailRead(beginOrderDetail(actionOrder.id))}>查看订单详情</Button>;
+  const detailButton = <Button htmlType="button" disabled={false} onClick={() => actionOrder && openOrderDetail(actionOrder.id, setDetailRead, mobile)}>查看订单详情</Button>;
   const mobileSummary = mobile && (
     <Alert
       className="ui-form-spaced"

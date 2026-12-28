@@ -12,7 +12,7 @@ import type { EmployeeOption } from "../../../shared/api/types/org";
 import type { Account } from "../../../shared/api/types/accounts";
 import type { OrderEventDraft, OrderOperationDraft, OrderOperationKey, OrderOperationRow } from "./OrderDetail.shared";
 import { OrderDetailImageGallery } from "./images/OrderDetailImageGallery";
-import { useOptionSet } from "@/shared/lib/options/optionSets";
+import { useOptionSetResource } from "@/shared/lib/options/optionSets";
 import { formatDateTimeMinute, money } from "../../../shared/lib/format";
 import { OrderDetailSection, OPERATION_KEY_BY_TYPE, OPERATION_TYPE_BY_KEY, type OrderDetailMeta } from "./OrderDetail.shared";
 import { useOrderOperatorOptions } from "./useOrderOperatorOptions";
@@ -146,7 +146,7 @@ export function OrderDetailOperationSection({
   const mobile = useH5Viewport();
   const expanded = useContext(DesktopOrderDetailContext);
   // 中介平台是动态 ID 字典，加载期空兜底；编辑态由调用方控制禁用。
-  const platformOptions = useOptionSet("INTERMEDIARY_PLATFORM") ?? [];
+  const platformOptions = useOptionSetResource("INTERMEDIARY_PLATFORM", Boolean(editing)).options;
   const platformOptionValues = useMemo(
     () => editing ? createOperationPlatformOptions(platformOptions ?? []) : null,
     [editing, platformOptions],

@@ -1,4 +1,4 @@
-import { beginOrderDetail, type OrderDetailRead } from "@/business/shared/order_detail/orderDetailRead";
+import { openOrderDetail, type OrderDetailRead } from "@/business/shared/order_detail/orderDetailRead";
 import { saveHistoryEntryState } from "@/shared/lib/historyEntryState";
 import { CashflowRecordLink } from "./CashflowRecordLink";
 import { distinguishPools } from "../shared/poolOptions";
@@ -128,7 +128,7 @@ const CashflowOrderDetail = forwardRef<CashflowOrderHandle, { onChanged: () => v
   }, [read]);
   useImperativeHandle(ref, () => ({ open(id, trigger) {
     orderTrigger.current = trigger;
-    setRead(beginOrderDetail(id));
+    openOrderDetail(id, setRead);
   } }), []);
   return !read ? null : <CashflowOrderDialog read={read} onClose={() => setRead(null)} onChanged={onChanged} />;
 });

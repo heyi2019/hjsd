@@ -187,7 +187,9 @@ def search(db: Session, requirement: str, website_url: str, limit: int, confirme
         if any(word.removeprefix("必须:").startswith("总场次")
                for item in items for word in item.unverified_conditions):
             notice += "；部分商品缺少一致的总场次数据，场次待核实"
-    return filters, items, scanned, len(raw_items) - removed, ai_parsed, notice
+    # 复核后无可推荐商品时，不能把未读取详情的剩余列表计作命中。
+    matched = 0 if auto_review and not items else len(raw_items) - removed
+    return filters, items, scanned, matched, ai_parsed, notice
 
 
 def get_detail(item_id: int, website_url: str) -> FinderDetailOut:

@@ -273,6 +273,82 @@ def test_total_match_conflict_is_explained_and_never_promoted_to_match():
     assert items[1].match_score is None and "不符" not in notice
 
 
+@pytest.mark.parametrize("limit", [3, 6])
+def test_total_match_conflict_checks_six_without_returning_unread_goods(limit):
+    """列表精确场次失真时，首批和候补全部冲突也不能再用未读商品填满前三。"""
+    products = {i: dict(product(i), sub_title=f"总场次{2000 + i}") for i in range(1, 10)}
+    filters = FinderFilters(game="王者荣耀", keywords=["总场次2000到2000"])
+    items, scanned, matched, notice, calls = run_search(products, filters, limit=limit)
+    assert calls == [1, 2, 3, 4, 5, 6]
+    assert items == [] and (scanned, matched) == (9, 0)
+    assert "剔除 6 个" in notice and "总场次" in notice and "本次复核未找到" in notice
+    assert "其余候选按列表筛选" not in notice
+    products[4]["sub_title"] = "总场次2000"
+    items, scanned, matched, _, _ = run_search(products, filters, limit=limit)
+    assert [i.id for i in items] == [4] and (scanned, matched) == (9, 4)
+
+
+def test_total_match_conflict_keeps_read_unknowns_but_not_failed_requests():
+    """已读取但缺少总场次可保留待核实，读取失败的商品不能顶替已查过的候补。"""
+    filters = FinderFilters(game="王者荣耀", keywords=["总场次至少2000"])
+    products = {i: dict(product(i), sub_title="总场次1500") for i in range(1, 7)}
+    products[2] = client.FinderUpstreamError("网络异常")
+    products[4]["sub_title"] = "排位场次3500"
+    products[6]["sub_title"] = "总场次2100"
+    items, _, _, notice, calls = run_search(products, filters)
+    assert calls == [1, 2, 3, 4, 5, 6]
+    assert [item.id for item in items] == [6, 4]
+    assert items[0].match_score == 100
+    assert items[1].match_score is None and items[1].unverified_conditions == ["总场次至少2000"]
+    assert "详情暂不可用" in notice and "场次待核实" in notice
+
+
+def test_total_match_replacements_stop_at_three_for_semantic_review():
+    """只补查实际空位，补进的号仍冲突则继续补查，二次审核始终最多三件。"""
+    products = {i: dict(product(i), sub_title="总场次1800") for i in range(1, 8)}
+    products[1]["sub_title"] = products[4]["sub_title"] = "总场次2600"
+    filters = FinderFilters(game="王者荣耀", keywords=["必须:总场次最多2000"])
+    with patch.object(service.glossary, "search_entries", return_value=[]), \
+         patch.object(service.semantic_review, "review", side_effect=lambda *a, **kw: (a[2], "")) as review:
+        items, *_, calls = run_search(products, filters, db=object(), limit=5)
+    assert calls == [1, 2, 3, 4, 5]
+    assert [item.id for item in items[:3]] == [2, 3, 5]
+    assert set(review.call_args.args[3]) == {2, 3, 5}
+
+
+@pytest.mark.parametrize("elapsed", [4, 6])
+def test_total_match_replacements_share_one_deadline(monkeypatch, elapsed):
+    """候补复用首批剩余时间，超时不再调度，也不回填列表。"""
+    from app.workbench.ai_finder import detail_review
+
+    products = {i: dict(product(i), sub_title="总场次1000") for i in range(1, 7)}
+    filters = FinderFilters(game="王者荣耀", keywords=["总场次至少3000"])
+    waits = []
+    real_wait = detail_review.wait
+
+    def wait_for_batch(jobs, timeout):
+        waits.append(timeout)
+        return real_wait(jobs, timeout=timeout)
+
+    monkeypatch.setattr(detail_review, "monotonic", lambda: elapsed * len(waits), raising=False)
+    monkeypatch.setattr(detail_review, "wait", wait_for_batch)
+    items, *_, calls = run_search(products, filters)
+    assert items == []
+    assert waits == ([6, 2] if elapsed == 4 else [6])
+    assert calls == list(range(1, 7 if elapsed == 4 else 4))
+
+
+def test_total_match_preference_does_not_expand_detail_review():
+    """总场次只是偏好时保留不满足偏好的候选，售出产生的空位沿用列表补位。"""
+    products = {i: dict(product(i), sub_title="总场次1000") for i in range(1, 5)}
+    products[1]["status_desc"] = "已售出"
+    filters = FinderFilters(game="王者荣耀", keywords=["总场次至少2000"])
+    items, _, _, notice, calls = run_search(products, filters, requirement="王者，最好总场次至少2000")
+    assert calls == [1, 2, 3] and [item.id for item in items] == [2, 3, 4]
+    assert items[0].preferences == items[0].missed_conditions == ["总场次至少2000"]
+    assert "总场次（" not in notice
+
+
 def test_farm_and_game_count_use_explicit_values_only():
     """农场和总场次使用独立数值。缺少场次或明确冲突不得把原站筛选直接算满分。"""
     products = {i: product(i) for i in (1, 2, 3)}

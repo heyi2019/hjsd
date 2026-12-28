@@ -37,6 +37,80 @@ def test_requested_quality_total_does_not_imply_owning_the_whole_series():
     assert result.keywords == ["必须:珍品传说全套"]
 
 
+def test_spoken_numeric_order_and_ranges_do_not_pick_up_budget_values():
+    """口语中数量前置、显示值、总数与价格共存时，只修对应属性。"""
+    for text, words, expected in (
+        ("王者，皮肤总共正好是388件就行，最高出2600", ["皮肤388个"], ["皮肤数388到388"]),
+        ("王者，总皮肤数显示正好400，另一个条件要有赵云", ["皮肤数正好400", "赵云"],
+         ["皮肤数400到400", "赵云"]),
+        ("王者，皮肤有330到355件，价格从1200到2600元", ["皮肤数1200到2600"], ["皮肤数330到355"]),
+        ("王者，两套无双皮不多不少，还得是贵九", ["必须:无双皮肤数2个", "必须:V9"],
+         ["必须:无双皮肤数2到2", "必须:V9"]),
+        ("王者想收刚好七件典藏，农场十六级以上", ["典藏皮肤数7", "农场等级至少16"],
+         ["典藏皮肤数7到7", "农场等级至少16"]),
+        ("王者，珍品传说只收正好七个这个数", ["珍品传说皮肤数正好7个"], ["珍品传说皮肤数7到7"]),
+        ("王者，珍品传说1件整", ["珍品传说皮肤数至少1"], ["珍品传说皮肤数1到1"]),
+        ("王者，皮肤数三百个整，预算5000", ["皮肤至少300个"], ["皮肤数300到300"]),
+        ("王者，农场等级要刚刚好18级，还得有英雄韩信", ["必须:农场等级18级", "必须:韩信"],
+         ["必须:农场等级18到18", "必须:韩信"]),
+        ("王者，生涯总场数一千八到两千二之间", ["总场次下限1800到2200"], ["总场次1800到2200"]),
+    ):
+        result = FinderFilters(game="王者荣耀", keywords=words, price_max=2600)
+        requirements.preserve_intent(result, text, [])
+        assert result.keywords == expected and result.price_max == 2600, text
+    for text in ("两件无双皮就行", "最好刚好七件典藏", "刚好七件典藏起", "刚好七件典藏以上",
+                 "刚好七件典藏或者无双", "刚好七件典藏皮肤碎片", "皮肤正好400元", "总皮肤数显示正好4000元",
+                 "皮肤总共正好是388件以上", "刚好七件典藏到九件", "王者，皮肤有360到320件",
+                 "我有500到600元，想买皮肤多的"):
+        result = FinderFilters(game="王者荣耀")
+        requirements.preserve_intent(result, text, [])
+        assert all(not service.matching.number_filter(w) for w in result.keywords), text
+    f = FinderFilters(game="王者荣耀", keywords=["星传说至少2个"])
+    requirements.preserve_intent(f, "王者，另要星传说至少2个", [])
+    assert f.keywords == ["星传说至少2个"]
+
+
+def test_known_vip_and_positive_identity_phrases_keep_their_scope():
+    """模型叠加贵族和 V 前缀时按明确等级查，正向要求二次实名不影响人脸。"""
+    for text, raw, expected in (
+        ("王者，贵族那栏正好八级", "贵族V8", "贵族等级8"),
+        ("王者，能二次实名，同时不要刷脸", "必须:二次实名", "必须:实名可改"),
+        ("王者，二次实名没有也行", "二次实名", "二次实名"),
+        ("王者，不能二次实名", "二次实名", "二次实名"),
+    ):
+        f = FinderFilters(game="王者荣耀", keywords=[raw])
+        requirements.preserve_intent(f, text, [])
+        assert f.keywords == [expected]
+
+
+def test_named_hero_collections_and_explicit_lifetime_count_stay_scoped():
+    """两名英雄全皮不能要求整号全皮，明确整号场次也不能当作价格。"""
+    terms = [dict(game="王者荣耀", type="hero", canonical=h, alias=h) for h in ("黄忠", "狄仁杰")]
+    for text, keep in (("黄忠和狄仁杰我都玩，得两个都给全皮", False),
+                       ("黄忠和狄仁杰都给全皮，还要整号全皮肤", True)):
+        f = FinderFilters(game="王者荣耀", keywords=["必须:黄忠全皮", "必须:狄仁杰全皮", "全皮肤"])
+        requirements.preserve_intent(f, "王者，" + text, terms)
+        assert ("全皮肤" in f.keywords) is keep
+        assert {"必须:黄忠全皮", "必须:狄仁杰全皮"} <= set(f.keywords)
+    for text, exact in (("全号打了666场整有吗", True), ("排位打了666场整", False), ("全号打了666场左右", False)):
+        f = FinderFilters(game="王者荣耀", keywords=["总场次666场"])
+        requirements.preserve_intent(f, "王者" + text, [])
+        assert ("总场次666到666" in f.keywords) is exact
+
+
+def test_vip_and_real_name_with_explicit_second_condition():
+    """明确在指定贵族或实名状态的号里再选资产，不能混入只满足其一的候选。"""
+    for words, text in (
+        (["V6", "必须:不知火舞"], "V6号上需要解锁火舞，不能少这个英雄"),
+        (["V8", "娜可露露"], "安卓微信v8顺带要娜可露露英雄"),
+        (["实名可改", "一生所爱"], "筛了能换实名的以后，再找里面带露娜一生所爱"),
+        (["实名可改", "艾琳"], "实名能再改 带艾琳"),
+    ):
+        f = FinderFilters(game="王者荣耀", keywords=words)
+        assert requirements.joint_requirements(f, text)
+        assert not requirements.joint_requirements(f, text + "，这两个条件任选")
+
+
 def test_exact_count_requires_clear_scope_not_a_preference_or_retraction():
     """不把某个英雄、某类皮肤的数量或模糊表达改为整号等值条件。"""
     for text in ("不用正好三百款皮肤", "皮肤正好300款左右", "皮肤正好300款或320款",

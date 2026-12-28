@@ -963,3 +963,192 @@ def test_king_pair_of_full_sets_must_not_fall_back_to_one_set():
     assert service.requirements.joint_requirements(filters, text)
     for request in ("不要求" + text, "任选" + text, "最好" + text, "五五朋友节全套和冰雪之歌全套，搭上预算1800元"):
         assert not service.requirements.joint_requirements(filters, request)
+
+
+@pytest.mark.parametrize("text,words,expected", [
+    ("收双小国标，小乔跟蔡文姬各有一个", ["小乔小国标", "蔡文姬的小国标"], ["小国标小乔", "小国标蔡文姬"]),
+    ("收小乔大国标+她的天鹅之梦", ["小乔大国标", "天鹅之梦"], ["大国标小乔", "天鹅之梦"]),
+    ("王者小乔的小国标，再配她那套天鹅之梦", ["小国标小乔", "天鹅之梦"], ["小国标小乔", "天鹅之梦"]),
+    ("买个王者上分，大国标小乔要有，她自己的天鹅之梦皮肤也得带着，别超过3000",
+     ["上分", "必须:大国标小乔", "天鹅之梦"], ["大国标小乔", "天鹅之梦"]),
+    ("王者，大国标小乔和小国标蔡文姬都带", ["大国标小乔", "小国标蔡文姬"], ["大国标小乔", "小国标蔡文姬"]),
+])
+def test_king_badge_pairs_share_one_native_query(website, text, words, expected):
+    """大小国标与英雄绑定，点名另一国标或皮肤时一个请求必须覆盖两项。"""
+    data, calls = website
+    entries = TERMS + [dict(game="王者荣耀", type="hero", canonical=h, alias=h) for h in ("小乔", "蔡文姬")]
+    data["filter"] = PROPERTIES + [dict(PROPERTIES[2], title="国标", uniqueId="9#0", groups=[
+        dict(title=kind, type="RELATION_PROPERTY",
+             options=[dict(title=kind + h, vuids=kind + h) for h in ("小乔", "蔡文姬")])
+        for kind in ("大国标", "小国标")])]
+    filters = FinderFilters(game="王者荣耀", keywords=words)
+    service.requirements.preserve_intent(filters, text, entries)
+    assert [word.removeprefix("必须:") for word in filters.keywords] == expected
+    search(filters, ai=True, text=text)
+    assert len(calls) == 1
+    assert {v for p in json.loads(calls[0]["property"]) for v in p["v_uid"]} == {
+        "pifu-a" if name == "天鹅之梦" else name for name in expected}
+
+
+def test_king_badge_pair_does_not_override_optional_terms_or_bind_unknown_heroes():
+    """不强制两个备选项，不用加预算或错误的国标类型推断组合，不改动排除词。"""
+    filters = FinderFilters(game="王者荣耀", keywords=["小国标小乔", "天鹅之梦"])
+    for text in ("小乔小国标+天鹅之梦任选一个", "小乔小国标，最好再配天鹅之梦", "小乔小国标，不要再配天鹅之梦",
+                 "小乔小国标，另加预算再考虑天鹅之梦", "小乔大国标+她天鹅之梦", "小乔小国标+天鹅之梦有一个就行"):
+        assert not service.requirements.joint_requirements(filters, text)
+    filters = FinderFilters(game="王者荣耀", keywords=["小国标小乔", "小国标蔡文姬"])
+    for text in ("双小国标，小乔和蔡文姬可有可无", "双小国标，小乔和李白", "小乔和蔡文姬只要一个有小国标"):
+        assert not service.requirements.joint_requirements(filters, text)
+    entries = [dict(game="王者荣耀", type="hero", canonical="孙悟空", alias="猴子")]
+    filters = FinderFilters(game="王者荣耀", keywords=["必须:猴子大国标", "不明小国标"], exclude_keywords=["天鹅之梦"])
+    service.requirements.preserve_intent(filters, "猴子大国标，不要天鹅之梦", entries)
+    assert filters.keywords == ["必须:大国标孙悟空", "不明小国标"] and filters.exclude_keywords == ["天鹅之梦"]
+
+
+@pytest.mark.parametrize("context,phrase", [
+    ("", "小乔天鹅之梦加大乔的白蛇"), ("", "小乔天鹅之梦＋大乔白蛇"),
+    ("", "小乔天鹅之梦还有大乔白蛇"), ("", "小乔天鹅之梦，另要大乔白蛇，俩人各一件"),
+    ("", "小乔天鹅之梦再加大乔白蛇"), ("", "一次收齐小乔的天鹅之梦、大乔的白蛇"),
+    ("", "小乔天鹅之梦和大乔白蛇，两个角色分别得有这皮"), ("", "小乔天鹅之梦和大乔白蛇齐的呢"),
+    ("", "小乔天鹅之梦、大乔白蛇都齐"), ("中单", "中单法师想两套轮着玩，小乔天鹅之梦和大乔白蛇"),
+    ("打野", "打野双皮小乔天鹅之梦和大乔白蛇"), ("发育路", "发育路的，小乔天鹅之梦和大乔白蛇同时带"),
+])
+def test_king_named_skin_pairs_use_spoken_connectors_and_lane_context(context, phrase):
+    """明确并列、分别有、两套轮着玩都应查交集，分路描述不当作第三个条件。"""
+    entries = TERMS + [dict(game="王者荣耀", type="skin", hero="大乔", alias="白蛇", canonical="白蛇")]
+    words = ["天鹅之梦", "白蛇"]
+    filters = FinderFilters(game="王者荣耀", keywords=([context] if context else []) + words)
+    service.requirements.preserve_intent(filters, phrase, entries)
+    assert filters.keywords == ["必须:天鹅之梦", "必须:白蛇"]
+    for prefix in ("不用", "最好", "任选一个，", "排除", "二选一，"):
+        filters = FinderFilters(game="王者荣耀", keywords=words)
+        service.requirements.preserve_intent(filters, prefix + phrase, entries)
+        assert filters.keywords == words
+
+
+def test_king_named_skin_pair_keeps_owner_for_shared_skin_names():
+    """同名皮肤可用已知英雄别称确认归属，换英雄、预算和备选表达不收紧。"""
+    entries = TERMS + [dict(game="王者荣耀", type="hero", alias="香香", canonical="孙尚香"),
+                       dict(game="王者荣耀", type="skin", hero="孙尚香", name="末日机甲",
+                            alias="孙尚香末日机甲", canonical="孙尚香末日机甲")]
+    words = ["孙尚香末日机甲", "天鹅之梦"]
+    for query, both in [("香香末日机甲配小乔天鹅之梦", True), ("吕布末日机甲配小乔天鹅之梦", False),
+                        ("孙尚香末日机甲外加预算500，再考虑小乔天鹅之梦", False),
+                        ("孙尚香末日机甲+小乔天鹅之梦有一个就行", False)]:
+        filters = FinderFilters(game="王者荣耀", keywords=words)
+        service.requirements.preserve_intent(filters, query, entries)
+        assert filters.keywords == (["必须:" + w for w in words] if both else words)
+
+
+def test_king_star_pair_binds_resolved_hero_aliases_to_their_own_styles():
+    """两位英雄的星元明确加在同号时取交集，错配或任选不收紧。"""
+    words = ["公孙离白玉梦影", "孙尚香时之羁绊"]
+    entries = [dict(game="王者荣耀", type="item", alias="星元-" + w, canonical=w) for w in words]
+    entries += [dict(game="王者荣耀", type="hero", alias=a, canonical=h)
+                for a, h in (("阿离", "公孙离"), ("大小姐", "孙尚香"))]
+    for query, both in [("阿离星元白玉梦影加大小姐星元时之羁绊", True),
+                        ("阿离有白玉梦影、孙尚香有时之羁绊，都是星元，凑一个号", True),
+                        ("阿离星元白玉梦影加大小姐星元时之羁绊任选", False),
+                        ("大小姐星元白玉梦影加阿离星元时之羁绊", False)]:
+        filters = FinderFilters(game="王者荣耀", keywords=words)
+        service.requirements.preserve_intent(filters, query, entries)
+        assert filters.keywords == (["必须:" + w for w in words] if both else words)
+
+
+def test_king_rank_climbing_and_pair_category_never_replace_concrete_requirements():
+    """上分用途与已点名两套的双星传说不新增筛选条件，独立标签和额外数量保留。"""
+    for name in ("人脸包赔", "珍品传说皮肤数至少7", "天鹅之梦"):
+        filters = FinderFilters(game="王者荣耀", keywords=["上分", name])
+        service.requirements.preserve_intent(filters, "买个王者上分，想要" + name, TERMS)
+        assert filters.keywords == [name]
+    filters = FinderFilters(game="王者荣耀", keywords=["必须:上分", "必须:铂金", "必须:金蝉"])
+    service.requirements.preserve_intent(filters, "买个王者上分，现在排位要铂金，还能选金蝉", TERMS)
+    assert filters.keywords == ["必须:铂金", "必须:金蝉"]
+    filters = FinderFilters(game="王者荣耀", keywords=["上分", "天鹅之梦"])
+    service.requirements.preserve_intent(filters, "买个王者上分标签的号，还得有天鹅之梦", TERMS)
+    assert filters.keywords == ["上分", "天鹅之梦"]
+    entries = [dict(game="王者荣耀", type="skin", hero=h, alias=s, canonical=s)
+               for h, s in (("刘备", "时之羁绊"), ("虞姬", "无限倾慕"))]
+    words = ["星传说至少2个", "时之羁绊", "无限倾慕"]
+    for prefix in ("双星传说，", "另要星传说至少2个，"):
+        actual = service.requirements._catalog_conditions(words, entries, prefix + "刘备时之羁绊和虞姬无限倾慕在同一个号")
+        assert actual == ([] if prefix.startswith("双") else words[:1]) + ["必须:时之羁绊", "必须:无限倾慕"]
+
+
+def test_king_catalog_owner_and_category_are_not_single_skin_alternatives():
+    """分类和使用场景修饰指定皮肤时只有皮肤可命中，另要、偏好和错配不删条件。"""
+    entries = [dict(game="王者荣耀", type="skin", canonical="寅虎·焰心", hero="鲁班七号", name="寅虎·焰心"),
+               dict(game="王者荣耀", type="hero", canonical="鲁班七号", alias="鲁班")]
+    for query, modifier in [("稀有皮的星传说，鲁班七号寅虎焰心", "星传说"),
+                            ("鲁班的寅虎焰心，就那套星传说", "星传说"),
+                            ("鲁班七号的寅虎焰心星传说", "星传说"),
+                            ("联名限定里想拿鲁班七号的寅虎焰心", "联名限定"),
+                            ("想整件战令皮，鲁班七号的寅虎焰心", "战令"),
+                            ("鲁班的寅虎焰心给我选一份，战令限定这边的", "战令限定"),
+                            ("我是玩鲁班七号的，皮肤就挑寅虎焰心", "鲁班七号"),
+                            ("买号用鲁班七号，带着寅虎焰心那套的", "鲁班七号"),
+                            ("边路要玩鲁班七号，他的寅虎焰心在就行", "鲁班七号")]:
+        filters = FinderFilters(game="王者荣耀", keywords=[modifier, "寅虎·焰心"])
+        service.requirements.preserve_intent(filters, query, entries)
+        assert filters.keywords == ["寅虎·焰心"], query
+    for query, modifier in [("鲁班的寅虎焰心，另外还要星传说", "星传说"),
+                            ("星传说，小乔寅虎焰心", "星传说"),
+                            ("最好星传说，鲁班寅虎焰心", "星传说"),
+                            ("鲁班需要解锁，寅虎焰心也得有", "鲁班七号"),
+                            ("还要战令限定，鲁班寅虎焰心", "战令限定")]:
+        filters = FinderFilters(game="王者荣耀", keywords=[modifier, "寅虎·焰心"])
+        service.requirements.preserve_intent(filters, query, entries)
+        assert filters.keywords == [modifier, "寅虎·焰心"]
+
+
+def test_king_shared_style_requires_exactly_one_named_owner():
+    """同名皮肤只有原话明确关联唯一归属时才补全，保留必须、排除及任选语义。"""
+    entries = [dict(game="王者荣耀", type="skin", hero=h, name="超时空战士", canonical=h + "超时空战士")
+               for h in ("钟无艳", "狄仁杰")]
+    for text, word in [("想拿钟无艳的超时空战士", "钟无艳超时空战士"), ("超时空战士", "超时空战士"),
+                       ("狄仁杰超时空战士或钟无艳的超时空战士", "超时空战士"), ("不要狄仁杰超时空战士", "超时空战士")]:
+        filters = FinderFilters(game="王者荣耀", keywords=["必须:超时空战士"])
+        service.requirements.preserve_intent(filters, text, entries)
+        assert filters.keywords == ["必须:" + word]
+
+
+def test_king_explicit_hero_and_skin_pair_without_optional_fallbacks():
+    """点名两个稀有英雄和一起收的两款皮肤取交集，优先和任选不收紧。"""
+    entries = TERMS + [dict(game="王者荣耀", type="skin", canonical="白蛇", alias="白蛇", hero="大乔")]
+    entries += [dict(game="王者荣耀", type="hero", canonical=h, alias=h) for h in ("嬴政", "橘右京")]
+    for words, query in [(["嬴政", "橘右京"], "稀有英雄想要嬴政带橘右京"),
+                         (["天鹅之梦", "白蛇"], "小乔天鹅之梦跟大乔白蛇，俩辅助的战令皮我给一起收了")]:
+        for prefix in ("", "优先", "任选", "不需要"):
+            filters = FinderFilters(game="王者荣耀", keywords=words)
+            service.requirements.preserve_intent(filters, prefix + query, entries)
+            assert filters.keywords == (words if prefix else ["必须:" + w for w in words])
+    filters = FinderFilters(game="王者荣耀", keywords=["英雄多", "嬴政"])
+    service.requirements.preserve_intent(filters, "英雄挺多，我只需要稀有英雄里的嬴政有解锁", entries)
+    assert filters.keywords == ["嬴政"]
+
+
+def test_king_two_named_collections_and_effects_require_both_identifiable_items():
+    """双满皮、两张天幕和天幕配小兵都要同时命中，不擅自绑定备选或未提及的款式。"""
+    entries = [dict(game="王者荣耀", type="hero", canonical=h, alias=a) for h, a in
+               [("王昭君", "昭君"), ("小乔", "小乔")]]
+    for text, words in [("双满皮 昭君和小乔", ["王昭君全皮", "小乔全皮"]),
+                        ("天幕，墨上江山一张、狸尾假日一张，凑在一起", ["天幕-墨上江山", "天幕-狸尾假日"]),
+                        ("天幕一梦云烟 小兵狼来了 一起收", ["一梦云烟天幕", "小兵狼来了"])]:
+        for prefix in ("", "不用", "最好", "任选一个，"):
+            filters = FinderFilters(game="王者荣耀", keywords=words)
+            request = prefix + text
+            service.requirements.preserve_intent(filters, request, entries)
+            joined = (all(w.startswith("必须:") for w in filters.keywords)
+                      or service.requirements.joint_requirements(filters, request))
+            assert joined == (not prefix), request
+    for text, expected in [("英雄昭君+小乔全开没", ["必须:王昭君", "必须:小乔"]),
+                           ("英雄昭君+小乔全皮开没", ["王昭君全皮", "小乔全皮"])]:
+        filters = FinderFilters(game="王者荣耀", keywords=["王昭君全皮", "小乔全皮"])
+        service.requirements.preserve_intent(filters, text, entries)
+        assert filters.keywords == expected
+    filters = FinderFilters(game="王者荣耀", keywords=["王昭君全皮", "小乔全皮", "本命"])
+    service.requirements.preserve_intent(filters, "王昭君所有皮肤齐，小乔全皮也集齐的，两个本命", entries)
+    assert filters.keywords == ["必须:王昭君全皮", "必须:小乔全皮"]
+    filters = FinderFilters(game="王者荣耀", keywords=["上分", "小乔", "天鹅之梦"])
+    service.requirements.preserve_intent(filters, "买个王者上分，边路要玩小乔，她的天鹅之梦在就行", entries + TERMS)
+    assert filters.keywords == ["天鹅之梦"]

@@ -4,7 +4,8 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, wait
 from decimal import Decimal, InvalidOperation
 import re
-from typing import Callable, NamedTuple
+from time import monotonic
+from typing import Callable, Iterator, NamedTuple
 
 from pydantic import ValidationError
 
@@ -299,57 +300,83 @@ def _reject(detail: FinderVerifiedDetailOut, keywords: list[str]) -> bool:
     return bool(terms) and all(word in detail.verification.missed_conditions for word in terms)
 
 
-def review_top(
-    items: list[FinderItem], limit: int, keywords: list[str], load: Callable[[FinderItem], Inspection],
-    entries: list[dict],
-) -> tuple[list[FinderItem], int, str, dict[int, Inspection]]:
-    """并行核对首批候选。仅把商品数据交给工作线程，不跨线程共享数据库会话。"""
-    jobs = [(item, _POOL.submit(load, item)) for item in items[:min(limit, REVIEW_LIMIT)]]
-    done, pending = wait([future for _, future in jobs], timeout=REVIEW_SECONDS)
+def _read_batch(
+    items: list[FinderItem], load: Callable[[FinderItem], Inspection], deadline: float,
+) -> Iterator[tuple[FinderItem, Inspection | None]]:
+    """每批仅把商品数据交给工作线程，所有批次共用一次详情复核时限。"""
+    jobs = [(item, _POOL.submit(load, item)) for item in items]
+    done, pending = wait([future for _, future in jobs], timeout=max(0, deadline - monotonic()))
     for future in pending:
         future.cancel()
-    reviewed, failed = [], []
-    conflicting_counts = set()
-    accepted = {}
     for item, future in jobs:
         try:
             if future not in done:
                 raise TimeoutError
             inspection = future.result()
-            detail = inspection.detail
-            if not detail.game:
+            if not inspection.detail.game:
                 raise client.FinderUpstreamError("详情缺少游戏名称")
         except (client.FinderUpstreamError, TimeoutError, ValidationError):
-            labels = item.matched_conditions + item.unverified_conditions
-            failed.append(item.model_copy(update=dict(match_score=None, matched_conditions=[],
-                                                      unverified_conditions=labels)))
-            continue
-        if _reject(detail, keywords):
-            if any(label in keywords and (rule := matching.number_filter(label)) and rule.title == "总场次"
-                   for label in detail.verification.missed_conditions):
-                conflicting_counts.update(_numeric_values(detail, "总场次"))
-            continue
-        accepted[item.id] = inspection
-        changes = detail.verification.model_dump()
-        changes["price_basis"] = detail.price_basis
-        if _price(detail.price) is not None:
-            changes["price"] = detail.price
-        counts = _counts(detail)
-        if counts:
-            changes["skin_count"] = next(iter(counts)) if len(counts) == 1 else None
-        reviewed.append(item.model_copy(update=changes))
+            inspection = None
+        yield item, inspection
+
+
+def review_top(
+    items: list[FinderItem], limit: int, keywords: list[str], load: Callable[[FinderItem], Inspection],
+    entries: list[dict],
+) -> tuple[list[FinderItem], int, str, dict[int, Inspection]]:
+    """总场次硬条件被详情证伪后，只用读到详情的候选补位，最多补查三件。"""
+    deadline = monotonic() + REVIEW_SECONDS
+    target = min(limit, REVIEW_LIMIT)
+    cap = min(len(items), target + REVIEW_LIMIT)
+    attempted = 0
+    reviewed, failed = [], []
+    conflicting_counts = set()
+    accepted = {}
+    while attempted < cap and len(reviewed) < target:
+        batch = items[attempted:min(cap, attempted + target - len(reviewed))]
+        attempted += len(batch)
+        for item, inspection in _read_batch(batch, load, deadline):
+            if inspection is None:
+                labels = item.matched_conditions + item.unverified_conditions
+                failed.append(item.model_copy(update=dict(match_score=None, matched_conditions=[],
+                                                          unverified_conditions=labels)))
+                continue
+            detail = inspection.detail
+            if _reject(detail, keywords):
+                if any(label in keywords and (rule := matching.number_filter(label)) and rule.title == "总场次"
+                       for label in detail.verification.missed_conditions):
+                    conflicting_counts.update(_numeric_values(detail, "总场次"))
+                continue
+            accepted[item.id] = inspection
+            changes = detail.verification.model_dump()
+            changes["price_basis"] = detail.price_basis
+            if _price(detail.price) is not None:
+                changes["price"] = detail.price
+            counts = _counts(detail)
+            if counts:
+                changes["skin_count"] = next(iter(counts)) if len(counts) == 1 else None
+            reviewed.append(item.model_copy(update=changes))
+        if not conflicting_counts or monotonic() >= deadline:
+            break
     reviewed.sort(key=lambda item: (item.match_score is None, -(item.match_score or 0),
                                     -len(item.matched_conditions), _price(item.price) or Decimal(0)))
-    dropped = len(jobs) - len(reviewed) - len(failed)
-    parts = [f"详情复核 {len(jobs)} 个，剔除 {dropped} 个"]
+    dropped = attempted - len(reviewed) - len(failed)
+    parts = [f"详情复核 {attempted} 个，剔除 {dropped} 个"]
     if conflicting_counts:
         numbers = "、".join(map(str, sorted(conflicting_counts)[:REVIEW_LIMIT]))
         parts.append(f"商品详情标注的总场次（{numbers} 场）与要求不符")
+        if not reviewed:
+            parts.append("本次复核未找到可推荐的候选")
     if reviewed:
         parts.append(f"前 {len(reviewed)} 个已读取详情")
     if failed:
-        parts.append(f"{len(failed)} 个详情暂不可用，待核实")
-    remaining = items[len(jobs):len(jobs) + limit - len(reviewed) - len(failed)]
+        action = "未列入推荐" if conflicting_counts else "待核实"
+        parts.append(f"{len(failed)} 个详情暂不可用，{action}")
+    if conflicting_counts:
+        if attempted < len(items):
+            parts.append("未复核的候选暂不推荐")
+        return reviewed, dropped, "，".join(parts), accepted
+    remaining = items[attempted:attempted + limit - len(reviewed) - len(failed)]
     if remaining:
         parts.append("其余候选按列表筛选")
         # 标题中的英雄可能只是皮肤归属。未读取图鉴时，不能把它当作已拥有英雄的证据。

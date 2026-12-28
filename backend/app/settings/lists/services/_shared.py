@@ -95,6 +95,10 @@ def _merge(
     items: list[dict[str, Any]] = []
     for index, column in enumerate(scope.columns):
         row = rows.get(column.key)
+        sort_order = row.sort_order if row is not None else index * 10
+        # 旧配置还没有凭证列，沿用金额的排序值，稳定排序会让凭证紧随金额。
+        if column.key == "proof_files" and row is None and "amount" in rows:
+            sort_order = rows["amount"].sort_order
         items.append(
             {
                 "key": column.key,
@@ -104,7 +108,7 @@ def _merge(
                 "source_key": None,
                 "value_labels": None,
                 "is_visible": row.is_visible if row is not None else True,
-                "sort_order": row.sort_order if row is not None else index * 10,
+                "sort_order": sort_order,
                 # 已保存的空值表示主动取消固定，仅缺行时使用注册表默认值。
                 "fixed": row.fixed if row is not None else column.default_fixed,
             }

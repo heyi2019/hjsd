@@ -1,3 +1,4 @@
+import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { FinanceRecordScope } from "../shared/financeRecordScope";
 import { DepositAgingChart } from "./DepositAgingChart";
@@ -78,6 +79,8 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
           key: action.flow_no, label: ACTION_LABEL[action.action] ?? action.action,
           flow: !action.flow_no || (row.ledger_type !== "STUDIO" && !can("cashflow.read")) ? action.flow_no : <CashflowRecordLink number={action.flow_no}
             poolId={row.pool_id} poolName={poolNames.get(row.pool_id) ?? `账户 ${row.pool_id}`} />,
+          proof: <CashflowProof number={action.flow_no} studio={row.ledger_type === "STUDIO"}
+            label={ACTION_LABEL[action.action] + "凭证"} />,
           date: action.occurred_on,
           details: action.action === "RETURN" ? buildFormExtraDisplay(action.form_extra, Object.values(releaseFields))
             .map(field => `${field.label} ${formatExtraDisplayValue(field.value, releaseFields[field.key]?.options)}`).join(" · ") : "",
@@ -95,7 +98,7 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
         if (!actions.length && !otherOperations.length) return "—";
         if (mobile) return <H5DepositHistory rows={[...actions, ...otherOperations]} />;
         return <>
-          {actions.map(item => <div key={item.key}>{item.label} {item.amount !== undefined && <MoneyText value={item.amount} yuan />} {item.flow} ({item.date})：{item.operator}
+          {actions.map(item => <div key={item.key}>{item.label} {item.amount !== undefined && <MoneyText value={item.amount} yuan />} {item.proof} {item.flow} ({item.date})：{item.operator}
             {item.details && <div>{item.details}</div>}</div>)}
           {otherOperations.map(item => <div key={item.key}>{item.label}：{item.operator}</div>)}
         </>;

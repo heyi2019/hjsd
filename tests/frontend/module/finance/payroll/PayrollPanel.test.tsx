@@ -1,3 +1,8 @@
+vi.mock("@/shared/api/attachments.api", () => ({
+  attachmentsApi: { proofs: async (type: string, number: string) =>
+    type === "cashflow" && number === "ZC001" ? [{ id: 81, file_name: "凭证.mp4" }] : [] },
+}));
+
 import { connectionRestored } from "@/shared/reload/recoveryPolicy";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -446,6 +451,7 @@ describe("工资发放", () => {
     const view = renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     await screen.findByText("小王");
     await userEvent.click(view.container.querySelector(".ant-table-row-expand-icon")!);
+    expect(await screen.findByRole("button", { name: "播放发放凭证1" })).toBeEnabled();
     expect(await screen.findByText(/ZC001/)).toBeInTheDocument();
     expect(await screen.findByText(/已锁定/)).toBeInTheDocument();
     expect([...view.container.querySelectorAll("button")].some(button => button.textContent === "撤销")).toBe(false);

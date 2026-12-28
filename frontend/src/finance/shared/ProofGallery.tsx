@@ -20,9 +20,25 @@ type GalleryProps = {
   label?: string;
 };
 
+/** 只按真实流水号取附件。订单收支也允许拥有订单资金明细权限的用户查看。 */
+export function CashflowProof({ number, studio, order, files, label }: {
+  number?: string | null;
+  studio?: boolean;
+  order?: boolean;
+  files?: ProofFile[] | null;
+  label?: string;
+}) {
+  const { can } = useSession();
+  if (!number || !can("finance.read")) return <>—</>;
+  const permission = studio ? "cashflow.read.studio" : order && can("finance.detail.read") ? "finance.detail.read" : "cashflow.read";
+  if (!can(permission)) return <>—</>;
+  return <ProofGallery entityType="cashflow" entityId={number} permission={permission} files={files} label={label} />;
+}
+
 export function ProofGallery(props: GalleryProps) {
   const { can } = useSession();
   if (!can(props.permission)) return null;
+  if (props.entityType === "cashflow" && props.files?.length === 0) return <>—</>;
   if (props.files) return <ProofTiles files={props.files} label={props.label} />;
   return <ProofList key={props.entityType + ":" + props.entityId} {...props} />;
 }
@@ -40,6 +56,7 @@ function ProofList({ entityType, entityId, permission, label = "凭证" }: Galle
   }, [entityType, entityId, attempt, session]);
   if (failed) return <PermissionButton permission={permission} type="link" size="small" icon={<ReloadOutlined />}
     onClick={event => { event.stopPropagation(); setFailed(false); setAttempt(value => value + 1); }}>重试</PermissionButton>;
+  if (!files.length && entityType === "cashflow") return <>—</>;
   return <ProofTiles files={files} label={label} />;
 }
 

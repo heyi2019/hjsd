@@ -1,3 +1,8 @@
+vi.mock("@/shared/api/attachments.api", () => ({
+  attachmentsApi: { proofs: async (type: string, number: string) =>
+    type === "cashflow" && number === "SR00043" ? [{ id: 81, file_name: "凭证.mp4" }] : [] },
+}));
+
 import { restoreFinanceColumnsAfterTest, setupFinancePage, depositRows, deposits, pickSelect, ui, pools } from "@fixtures/finance/financePageSetup";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { onTestFinished, beforeEach, describe, expect, it, vi } from "vitest";
@@ -104,7 +109,7 @@ describe("FinancePage：押金占用", () => {
       const row = within(record);
       expect(screen.getByText("31 笔")).toBeVisible();
       for (const amount of ["¥7,300.00", "¥8,800.00", "¥1,400.00", "¥100.00"]) {
-        expect(screen.getByText(amount)).toBeVisible();
+        expect(within(screen.getByLabelText("押金汇总")).getByText(amount)).toBeVisible();
       }
       expect(record).toHaveTextContent("剩余¥300.00");
       expect(record).toHaveTextContent("KH0012 · 清川");
@@ -117,11 +122,13 @@ describe("FinancePage：押金占用", () => {
       const release = history.getByText("SR00043").closest("tr");
       expect(release).toHaveTextContent("财务、管理员");
       expect(release).toHaveTextContent("¥200.00");
+      expect(await within(release!).findByRole("button", { name: "播放释放凭证1" })).toBeEnabled();
+      expect(history.queryByRole("button", { name: "播放占用凭证1" })).toBeNull();
       expect(release).toHaveTextContent(/退还渠道.*支付宝/);
       expect(history.getByText("最后编辑")).toBeVisible();
       expect(row.getByRole("button", { name: /编\s*辑/ })).toBeDisabled();
       expect(row.getByRole("button", { name: "登记损失" })).toBeEnabled();
-      await ui.click(row.getByRole("button", { name: /释\s*放/ }));
+      await ui.click(row.getByRole("button", { name: /^释\s*放$/ }));
       expect(await screen.findByRole("dialog", { name: "押金释放" })).toBeVisible();
     });
 

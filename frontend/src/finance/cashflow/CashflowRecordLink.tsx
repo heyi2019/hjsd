@@ -1,3 +1,4 @@
+import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { Descriptions, Space, Spin } from "antd";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
@@ -99,6 +100,8 @@ export function CashflowRecordModal({ number, poolId, poolName, close, presentat
       { key: "direction", label: "收支", className: row.is_reclassification ? undefined : row.direction === "IN" ? "cashflow-record__in" : "cashflow-record__out",
         children: row.is_reclassification ? "押金损失（不重复扣款）" : row.direction === "IN" ? "收入" : "支出" },
       { key: "amount", label: "金额", children: <MoneyText value={row.amount} yuan strong /> },
+      { key: "proof_files", label: row.source_type === "TRANSFER" ? "划转凭证" : "支付凭证",
+        children: <CashflowProof number={row.flow_no} studio={row.ledger_type === "STUDIO"} files={row.proof_files} /> },
       { key: "category", label: "类别", children: CASHFLOW_CATEGORY_LABEL[row.category] ?? row.category },
       { key: "operator", label: "操作人", children: row.operator || "—" },
       { key: "note", label: "备注", className: "cashflow-record__note", children: row.note || "—" },

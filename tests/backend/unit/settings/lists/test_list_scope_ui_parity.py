@@ -295,3 +295,23 @@ def test_panel_columns_match_registry(scope_code: str) -> None:
     assert not label_diff, (
         f"{scope_code} 设置页列名与界面表头不一致（用户在设置里会找不到这一列）：{label_diff}"
     )
+
+
+@pytest.mark.parametrize("scope_code", ["CASHFLOW", "STUDIO_CASHFLOW", "REBATE_DETAIL"])
+def test_cashflow_proof_follows_amount_until_configured(scope_code: str) -> None:
+    """旧列配置首次展示支付凭证时紧跟金额，后续遵循显隐和排序。"""
+    from app.domain.lists import ListColumnConfig
+    from app.settings.lists.scopes import UI_ONLY_KEYS
+    from app.settings.lists.services._shared import _merge
+
+    scope = get_scope(scope_code)
+    assert scope is not None
+    rows = {"amount": ListColumnConfig(column_key="amount", sort_order=15, is_visible=True)}
+    columns = _merge(scope, rows, {})["columns"]
+    keys = [column["key"] for column in columns]
+    proof = columns[keys.index("amount") + 1]
+    assert proof["key"] == "proof_files" and proof["label"] == "支付凭证"
+    assert proof["is_visible"] and proof["key"] in UI_ONLY_KEYS
+    rows["proof_files"] = ListColumnConfig(column_key="proof_files", sort_order=500, is_visible=False)
+    saved = _merge(scope, rows, {})["columns"][-1]
+    assert saved["key"] == "proof_files" and not saved["is_visible"]

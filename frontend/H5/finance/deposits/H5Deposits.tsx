@@ -31,6 +31,7 @@ type HistoryRow = {
   operator: string;
   amount?: string;
   flow?: React.ReactNode;
+  proof?: React.ReactNode;
   details?: string;
 };
 
@@ -40,6 +41,7 @@ export function H5DepositHistory({ rows }: { rows: HistoryRow[] }) {
       { title: "动作", dataIndex: "label", render: (label, item) => <>{label}<small>{item.date}</small>{item.details && <small>{item.details}</small>}</> },
       { title: "金额", dataIndex: "amount", render: (amount, item) => <>
         <MoneyText value={amount} yuan emptyText="—" />
+        {item.proof}
         {item.flow && <small>{item.flow}</small>}
       </> },
       { title: "操作人", dataIndex: "operator", render: value => value || "—" },

@@ -37,6 +37,7 @@ def test_list_rebate_without_event_keeps_business_date_and_recorded_time(seeded_
     seeded_db.commit()
     response = seeded_client.get("/api/rebates", params={"source_order_id": order_id}, headers=headers)
     assert response.status_code == 200
+    assert response.json()[0]["flow_no"] is None
     assert response.json()[0]["collected_at"] == "2026-10-17T14:30:00"
 
 
@@ -109,7 +110,7 @@ def _order_with_sell(seeded_db, order_type: str = "DG") -> int:
     return order.id
 
 
-def test_rebate_creates_business_event_and_income_cashflow(seeded_db):
+def test_rebate_creates_business_event_and_income_cashflow(seeded_db, seeded_client, headers):
     user = _operator_user(seeded_db, "rb-active")
     order_id = _order_with_buy(seeded_db)
     record = create_rebate(
@@ -142,6 +143,10 @@ def test_rebate_creates_business_event_and_income_cashflow(seeded_db):
     assert flow.direction == "IN"
     assert flow.category == "REBATE"
     assert flow.amount == Decimal("1000.00")
+    seeded_db.commit()
+    response = seeded_client.get("/api/rebates", params={"source_order_id": order_id}, headers=headers)
+    assert response.status_code == 200
+    assert response.json()[0]["flow_no"] == flow.flow_no
 
 
 def test_rebate_correction_updates_profit_and_report_subtotals(seeded_db):

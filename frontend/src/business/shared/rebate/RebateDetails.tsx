@@ -1,3 +1,4 @@
+import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { RegistrationHistory, RegistrationHistoryTitle } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { Form, Space } from "antd";
 import type { FormInstance } from "antd";
@@ -49,6 +50,8 @@ export function RebateDetails({ mobile, summary, rebates, employees, editTarget,
     { title: "金额", dataIndex: "amount", width: mobile ? 150 : 126, align: "right", render: (value: string, row) => editTarget?.id === row.id
       ? <Form.Item name="amount" rules={requiredPositiveMoneyRules("返点金额")}><MoneyInput aria-label="编辑返点金额" /></Form.Item>
       : <MoneyText yuan={mobile} value={value} /> },
+    { title: "支付凭证", key: "proof_files", width: 126, render: (_, row) =>
+      <CashflowProof number={row.flow_no} order label="返点凭证" /> },
     { title: "返点时间", dataIndex: "collected_on", width: mobile ? 200 : 202, render: (_value, row) => editTarget?.id === row.id
       ? <Form.Item name="collected_at" rules={[{ required: true, message: "请选择返点时间" }]} getValueProps={dateValueProps} getValueFromEvent={(value) => value?.format("YYYY-MM-DDTHH:mm:ss") ?? undefined}>
         <DateField aria-label="编辑返点时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" />
@@ -98,7 +101,7 @@ export function RebateDetails({ mobile, summary, rebates, employees, editTarget,
             rowKey="id"
             size="small"
             pagination={false}
-            scroll={{ x: mobile ? "max-content" : 698 }}
+            scroll={{ x: mobile ? "max-content" : 824 }}
             emptyText="暂无返点明细"
           />
         </Form>

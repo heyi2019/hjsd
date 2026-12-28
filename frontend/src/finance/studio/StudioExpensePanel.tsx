@@ -1,4 +1,4 @@
-import { ProofGallery } from "../shared/ProofGallery";
+import { CashflowProof } from "../shared/ProofGallery";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { useMemo, useState } from "react";
 import { usePoolIndex } from "../shared/usePoolIndex";
@@ -88,8 +88,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
 
   const { can } = useSession();
   const columns: ColumnsType<Cashflow> = [
-    { title: "流水号", dataIndex: "flow_no", render: (number: string) =>
-      <span>{number} <ProofGallery entityType="cashflow" entityId={number} permission="cashflow.read.studio" /></span> },
+    { title: "流水号", dataIndex: "flow_no" },
     { title: "日期", dataIndex: "occurred_on" },
     {
       title: "资金账户",
@@ -112,6 +111,8 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
       align: "right",
       render: (v: string) => <MoneyText value={v} />,
     },
+    { title: "支付凭证", dataIndex: "proof_files", render: (_, row) =>
+      <CashflowProof number={row.flow_no} studio files={row.proof_files} /> },
     { title: "来源", dataIndex: "source", render: (v: string | null | undefined, row) => row.entry_source === "PAYROLL" ? `工资发放${row.payroll_month ? ` · ${row.payroll_month} · ${row.payroll_user_name}` : ""}` : v ? (FUND_FLOW_SOURCE_LABEL[v] ?? v) : "—" },
     { title: "建立时间", dataIndex: "occurred_at", render: (v: string | null | undefined) => formatDateTimeMinute(v) },
     { title: "操作人", key: "operator_user_ids", dataIndex: "operator", render: (name: string | null | undefined) => name || "-" },

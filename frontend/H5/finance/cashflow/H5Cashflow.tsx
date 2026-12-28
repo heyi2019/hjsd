@@ -2,7 +2,6 @@ import type { ColumnType, ColumnsType } from "antd/es/table";
 import type { ReactNode } from "react";
 import type { Cashflow } from "@/shared/api/types/finance";
 import { columnKey } from "@/shared/lib/lists/listColumns";
-import { ProofGallery } from "@/finance/shared/ProofGallery";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { MoneyText } from "@/shared/ui/MoneyText";
 import { TimeOrderControl } from "@/shared/ui/TimeOrderControl";
@@ -53,9 +52,7 @@ export function h5CashflowLayout(columns: ColumnsType<Cashflow>) {
     const label = key === "flow_no" ? "流水号" : "关联订单号";
     return { ...field, render: (value: string | null, row: Cashflow, index) =>
       key === "flow_no" && row.source_type === "TRANSFER" && field.render ? field.render(value, row, index) :
-      value ? <><CopyableValue inline label={label} value={value} />
-        {key === "flow_no" && <ProofGallery entityType="cashflow" entityId={value}
-          permission={row.ledger_type === "STUDIO" ? "cashflow.read.studio" : "cashflow.read"} />}</> : "—" };
+      value ? <CopyableValue inline label={label} value={value} /> : "—" };
   };
   const details = fields.filter(field => {
     const key = columnKey(field);

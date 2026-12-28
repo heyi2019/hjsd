@@ -1,3 +1,4 @@
+import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { CashflowRecordLink } from "../cashflow/CashflowRecordLink";
 /** 工资员工明细展示（PC 展开区与 H5 历史区共用，拆分自 PayrollPanel）。 */
 import { Alert, Typography } from "antd";
@@ -76,6 +77,7 @@ export function PayrollDetailView({ row, month, mobile, canManage, actionsBlocke
     <PayrollDetailGroup title="发放记录" icon={<WalletOutlined />} mobile={mobile}>
       {row.payments.map(item => mobile ? <div key={item.id}>
         {item.occurred_on} · {poolName(item.pool_id)} <MoneyText value={item.amount} yuan />
+        <div>发放凭证 <CashflowProof number={item.flow_no} studio label="发放凭证" /></div>
         <div className="payroll-detail__note">流水 {flowLink(item.flow_no, item, "流水编号")} · 操作人 {item.operator} · {item.voided_at ? "历史已撤销" : "已锁定"}</div>
         {item.deduction_flow_no && <div className="payroll-detail__note">应发 {item.gross_amount} · 扣款 {item.deduction_amount} · 流水 {flowLink(item.deduction_flow_no, item, "扣款流水编号")}</div>}
         {item.note && <div className="payroll-detail__note">{item.note}</div>}
@@ -84,7 +86,9 @@ export function PayrollDetailView({ row, month, mobile, canManage, actionsBlocke
           <div>{item.occurred_on}<small>流水 {flowLink(item.flow_no, item, "流水编号")}</small>
             {item.deduction_flow_no && <small>应发 {item.gross_amount} · 扣款 {item.deduction_amount} · 流水 {flowLink(item.deduction_flow_no, item, "扣款流水编号")}</small>}</div>
           <div>{poolName(item.pool_id)}<small>操作人 {item.operator}</small></div>
-          <strong><MoneyText value={item.amount} /></strong>
+          <div><strong><MoneyText value={item.amount} /></strong>
+            <small>发放凭证 <CashflowProof number={item.flow_no} studio label="发放凭证" /></small>
+          </div>
           <StatusTag status={item.voided_at ? "VOIDED" : "LOCKED"} label={item.voided_at ? "历史已撤销" : "已锁定"} />
           {item.note && <small className="payroll-detail__note">{item.note}</small>}
         </div>

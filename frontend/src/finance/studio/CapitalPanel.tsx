@@ -1,3 +1,4 @@
+import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ColumnsType } from "antd/es/table";
 import { canReadCapitalFlows } from "@/app/navigation";
@@ -86,6 +87,7 @@ function CapitalLedger({ active, periodState, actions, revision, refresh }: Pick
     { title: "资金账户", dataIndex: "pool_name" },
     { title: "类别", dataIndex: "category" },
     { title: "金额", dataIndex: "amount", align: "right", render: amount => <MoneyText value={amount} /> },
+    { title: "支付凭证", key: "proof_files", render: (_, row) => <CashflowProof number={row.number} studio /> },
   ];
   return <>
     <ListPanelCard title="资本收支" showH5Title createAction={actions}

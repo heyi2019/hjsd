@@ -164,6 +164,7 @@ export interface Rebate {
   revision?: string;
   id: number;
   rebate_no: string;
+  flow_no?: string | null;
   source_order_id?: number | null;
   rebate_type: "BUY" | "SELL" | "UNSPECIFIED" | string;
   channel?: string | null;

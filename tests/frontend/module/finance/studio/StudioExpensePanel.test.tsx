@@ -41,7 +41,7 @@ describe("StudioExpensePanel：工作室支出", () => {
       ...media, media: query, matches: query.includes("max-width: 640px"),
     }));
     vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([
-      { ...expenseFlows[0], note: "十月房租", operator: "何一" },
+      { ...expenseFlows[0], note: "十月房租", proof_files: [{ id: 81, file_name: "房租.mp4" }], operator: "何一" },
       { ...expenseFlows[1], category: "工资", entry_source: "PAYROLL" },
       { ...expenseFlows[1], id: 53, flow_no: "CF-003", category: "历史记录", is_reversed: true },
     ] as never, { income: "0.00", expense: "3100.00", net: "-3100.00" }));
@@ -55,6 +55,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(row.getByText("3,000.00").parentElement).toHaveTextContent("-¥3,000.00");
     expect(row.queryByRole("button", { name: /编辑|删除/ })).not.toBeInTheDocument();
     await ui.click(row.getByRole("button", { name: "展开详情" }));
+    expect(row.getByRole("button", { name: "播放凭证1" })).toBeEnabled();
     expect(row.getByText("十月房租")).toBeVisible();
     expect(row.getByRole("button", { name: "复制流水号" })).toBeEnabled();
     for (const name of ["编辑", "删除"]) expect(row.getByRole("button", { name })).toBeEnabled();

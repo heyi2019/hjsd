@@ -1,3 +1,4 @@
+import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { useKeyedAsyncAction } from "@/shared/hooks/useKeyedAsyncAction";
 import { operatorKey } from "../hooks/useContractOperators";
 import { SwapOutlined } from "@ant-design/icons";
@@ -90,12 +91,14 @@ export function ContractOperations({ row, mobile, controller, employeeNames }: C
     ariaLabel="动作明细"
     rows={operationOperators}
     rowKey="operation_key"
-    scroll={{ x: 1130 }}
+    scroll={{ x: 1256 }}
     columns={[
       { title: "动作", dataIndex: "operation_key", key: "operation_key", width: mobile ? 100 : 94, className: "h5-contract-operation", render: (_value: string, operation) => operationLabel(operation, row.down_payment, false) },
       { title: "期次", key: "period_no", width: mobile ? 82 : 76, render: (_, op) => op.period_no == null ? "—" : periodLabel(op.period_no, row.down_payment) },
       { title: "收支方向", key: "direction", width: mobile ? 88 : 80, render: (_, op) => op.is_reversed ? "已冲销" : op.direction === "IN" ? "收入" : op.direction === "OUT" ? "支出" : "—" },
       { title: "动作金额", key: "amount", width: mobile ? 115 : 104, align: "right", render: (_, op) => op.amount == null ? "—" : <MoneyText value={op.amount} /> },
+      { title: "支付凭证", key: "proof_files", width: 126, render: (_, op) =>
+        op.historical_summary ? "—" : <CashflowProof number={op.flow_no} order /> },
       { title: "资金账户", key: "pool_name", width: mobile ? 120 : 106, render: (_, op) => op.pool_name || "—" },
       { title: "流水编号", key: "flow_no", width: 110, render: (_, op) => op.historical_summary ? "历史汇总"
         : op.flow_no ? <CopyableValue inline label="流水编号" value={op.flow_no} /> : "—" },

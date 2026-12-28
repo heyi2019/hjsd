@@ -1,3 +1,8 @@
+vi.mock("@/shared/api/attachments.api", () => ({
+  attachmentsApi: { proofs: async (type: string, number: string) =>
+    type === "cashflow" && number === "SR-REBATE" ? [{ id: 81, file_name: "凭证.mp4" }] : [] },
+}));
+
 import { selectDifferentDay } from "@fixtures/shared/ui/selectDifferentDay";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Form } from "antd";
@@ -44,7 +49,7 @@ beforeEach(() => {
 describe("InventoryRebateModal", () => {
   it("历史返点保留类型，累计涵盖所有可见记录，切换编辑保护当前草稿", async () => {
     const rows = ["BUY", "SELL", "UNSPECIFIED", "LEGACY"].map((kind, index) => ({
-      id: index + 1, rebate_no: `RB0${index + 1}`, source_order_id: 21, rebate_type: kind,
+      id: index + 1, flow_no: index === 0 ? "SR-REBATE" : null, rebate_no: `RB0${index + 1}`, source_order_id: 21, rebate_type: kind,
       status: "OPEN", amount: ["1.01", "2.02", "3.03", "4.04"][index],
       collected_on: "2026-10-17", collected_at: "2026-10-17T11:00:00", created_at: "2026-10-17T11:00:00",
     }));
@@ -58,6 +63,8 @@ describe("InventoryRebateModal", () => {
       expect(summary.getByText(label).parentElement).toHaveTextContent(amount);
     }
     const row = (number: string) => within(within(table).getByText(number).closest("tr")!);
+    expect(await row("RB01").findByRole("button", { name: "播放返点凭证1" })).toBeEnabled();
+    expect(row("RB02").queryByRole("button", { name: /播放/ })).toBeNull();
     await ui.click(row("RB01").getByRole("button", { name: "编辑" }));
     await ui.click(row("RB02").getByRole("button", { name: "编辑" }));
     expect(screen.queryByText("放弃未保存的修改？")).toBeNull();
@@ -185,6 +192,7 @@ describe("InventoryRebateModal", () => {
     expect(within(table).getByRole("button", { name: "复制返点编号" })).toBeVisible();
     act(() => updateListColumnScope({
       code: "REBATE_DETAIL", label: "返点明细", columns: [
+        { key: "proof_files", label: "支付凭证", locked: false, is_visible: false, sort_order: 60 },
         { key: "rebate_no", label: "返点编号", locked: false, is_visible: false, sort_order: 50 },
         { key: "operator", label: "操作人", locked: false, is_visible: true, sort_order: 0 },
         { key: "rebate_type", label: "类型", locked: false, is_visible: true, sort_order: 10 },

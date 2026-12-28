@@ -80,6 +80,7 @@ REBATE_DETAIL = ListScope(
         ListColumn("rebate_no", "返点编号"),
         ListColumn("rebate_type", "类型"),
         ListColumn("amount", "金额"),
+        ListColumn("proof_files", "支付凭证"),
         ListColumn("collected_on", "返点时间"),
         ListColumn("operator", "操作人"),
         ListColumn("actions", "操作", default_fixed="right"),

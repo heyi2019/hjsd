@@ -27,7 +27,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { DataTable, ErrorBanner, ExportButton, MoneyText, PermissionButton } from "../../shared/ui";
 import { H5CashflowTotals } from "@h5/finance/shared/H5CashflowTotals";
 import { AmountCountSummary, type AmountCountItem } from "../shared/AmountCountSummary";
-import { ProofGallery } from "../shared/ProofGallery";
+import { CashflowProof } from "../shared/ProofGallery";
 import { visibleColumnKeys, useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { CopyableValue } from "../../shared/ui/CopyableValue";
 import { formatDateTimeMinute } from "../../shared/lib/format";
@@ -226,11 +226,10 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
       }}>{v}</PermissionButton>;
     } },
     { title: "流水号", dataIndex: "flow_no",
-      render: (v: string, row) => <span className="cashflow-flow-no-cell">
-        {row.source_type === "TRANSFER" ? <CashflowRecordLink number={v} poolId={row.pool_id} poolName={poolLabel(row)}
-          onTransferRepaired={ctrl.load} copyLabel={mobile ? "流水号" : undefined} /> : <span>{v}</span>}
-        {row.has_proof !== false && <ProofGallery files={row.proof_files} entityType="cashflow" entityId={row.flow_no} permission={row.ledger_type === "STUDIO" ? "cashflow.read.studio" : "cashflow.read"} />}
-      </span> },
+      render: (v: string, row) => row.source_type === "TRANSFER"
+        ? <CashflowRecordLink number={v} poolId={row.pool_id} poolName={poolLabel(row)}
+            onTransferRepaired={ctrl.load} copyLabel={mobile ? "流水号" : undefined} />
+        : <span>{v}</span> },
     { title: "日期", dataIndex: "occurred_on" },
     { title: "建立时间", dataIndex: "occurred_at",
       shouldCellUpdate: (row, previous) => row.occurred_at !== previous.occurred_at, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
@@ -258,6 +257,9 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
       shouldCellUpdate: (row, previous) => row.amount !== previous.amount || row.is_reclassification !== previous.is_reclassification,
       align: "right", render: (v: string, row) => row.is_reclassification
         ? <span>押金损失 <MoneyText value={v} />（不重复扣款）</span> : <MoneyText value={v} /> },
+    { title: "支付凭证", dataIndex: "proof_files",
+      render: (_, row) => row.has_proof === false ? "—" :
+        <CashflowProof number={row.flow_no} studio={row.ledger_type === "STUDIO"} files={row.proof_files} /> },
     { title: "来源", dataIndex: "source", render: (v: string | null | undefined, row) => row.entry_source === "PAYROLL" ? `工资发放${row.payroll_month ? ` · ${row.payroll_month} · ${row.payroll_user_name}` : ""}` : row.source_type === "INSTALLMENT" && row.category === "REFUND" ? "分期退款" : configurableLabel("FUND_FLOW_SOURCE", v, FUND_FLOW_SOURCE_LABEL) },
     { title: "操作人", dataIndex: "operator", render: (v: string | null | undefined) => v || "—" },
     { title: "备注", dataIndex: "note", render: (v: string | null) => v || "—" },

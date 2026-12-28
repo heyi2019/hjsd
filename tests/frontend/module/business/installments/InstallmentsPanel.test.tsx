@@ -1,3 +1,8 @@
+vi.mock("@/shared/api/attachments.api", () => ({
+  attachmentsApi: { proofs: async (type: string, number: string) =>
+    type === "cashflow" && number === "SR00002" ? [{ id: 81, file_name: "凭证.mp4" }] : [] },
+}));
+
 import { installmentListFixture, installments, withBackendActions } from "@fixtures/business/installments/installmentsPanelSetup";
 import { verifyFileExport } from "@fixtures/shared/fileExport";
 import { useContractActions } from "@/business/installments/hooks/useContractActions";
@@ -366,6 +371,8 @@ describe("InstallmentsPanel：分期合约", () => {
     await userEvent.click(row.querySelector(".ant-table-row-expand-icon") as HTMLElement);
     expect(await screen.findByRole("combobox", { name: "编辑减免（第 1 期（首付））操作人" })).toBeEnabled();
     const receipt = within((await screen.findByText("SR00002")).closest("tr")!);
+    expect(await receipt.findByRole("button", { name: "播放凭证1" })).toBeEnabled();
+    expect(screen.getAllByRole("button", { name: "播放凭证1" })).toHaveLength(1);
     for (const value of ["第 1 期（首付）", "收款", "收入", "123.45", "回款账户", "首笔收款"]) {
       expect(receipt.getByText(value)).toBeVisible();
     }

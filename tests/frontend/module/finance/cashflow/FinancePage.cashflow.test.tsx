@@ -101,6 +101,7 @@ describe("资金流水详情操作", () => {
     expect(await screen.findByText("投资款")).toBeVisible();
     expect(screen.getByText("利润提取")).toBeVisible();
     await ui.click(screen.getByRole("button", { name: base.number }));
+    expect(await screen.findByText("支付凭证", { selector: ".ant-descriptions-item-label" })).toBeVisible();
     expect(await screen.findByRole("button", { name: "编辑利润提取" })).toBeVisible();
     expect(screen.getByRole("button", { name: "删除利润提取" })).toBeVisible();
   });
@@ -150,6 +151,7 @@ describe("资金流水详情操作", () => {
       } },
     }).mockResolvedValueOnce({ transfer_id: "TRF-01" } as never);
     renderLight(<CashflowRecordModal {...base} close={vi.fn()} onTransferRepaired={refresh} />, { user: "admin" });
+    expect(await screen.findByText("划转凭证")).toBeVisible();
     await ui.click(await screen.findByRole("button", { name: "补录对端流水" }));
     const modal = await screen.findByRole("dialog", { name: "补录对端流水" });
     await waitFor(() => expect(modal.querySelector(".ant-select-selector")).not.toBeNull());
@@ -317,7 +319,7 @@ describe("FinancePage：资金流水", () => {
   it("手机资金明细直接显示收支金额，展开后可查看流水备注", async () => {
     mockMobileLayout();
     vi.mocked(cashflowsApi.list).mockResolvedValue(cashflowPage([
-      { ...cashflows[0], order_id: 42, order_no: "HS0042", note: "平台核账凭证" },
+      { ...cashflows[0], order_id: 42, order_no: "HS0042", note: "平台核账凭证", proof_files: [{ id: 81, file_name: "流水.mp4" }] },
     ]));
     renderLight(<MemoryRouter initialEntries={["/funds?tab=cashflows"]}><FinancePage /></MemoryRouter>, { user: "admin" });
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
@@ -343,6 +345,8 @@ describe("FinancePage：资金流水", () => {
     expect(record.getByRole("button", { name: "复制流水号" })).toBeEnabled();
     expect(record.getByRole("button", { name: "复制关联订单号" })).toBeEnabled();
     expect(record.getByText("平台核账凭证")).toBeVisible();
+    expect(record.getByText("支付凭证")).toBeVisible();
+    expect(record.getByRole("button", { name: "播放凭证1" })).toBeEnabled();
     await ui.click(record.getByRole("button", { name: "收起详情" }));
     expect(record.queryByText("平台核账凭证")).not.toBeInTheDocument();
   });
@@ -373,7 +377,7 @@ describe("FinancePage：资金流水", () => {
     vi.mocked(listColumnsApi.all).mockResolvedValue([{
       code: "CASHFLOW", label: "资金流水",
       columns: ["ledger_type", "pool_name", "order_no", "occurred_on", "occurred_at", "category",
-        "accounting_attribute", "direction", "amount", "source", "operator", "note"].map((key, sort_order) =>
+        "accounting_attribute", "direction", "amount", "proof_files", "source", "operator", "note"].map((key, sort_order) =>
         ({ key, label: key, locked: false, is_visible: false, sort_order })),
     }]);
     renderLight(<FinancePage />, { user: "admin" });
@@ -464,8 +468,7 @@ describe("FinancePage：资金流水", () => {
     expect(cashflowsApi.list).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "全部" })).toHaveAttribute("aria-pressed", "true");
     await ui.click(screen.getByRole("tab", { name: "工作室运营" }));
-    await ui.click(await screen.findByRole("button", { name: /^筛选/ }));
-    expect(await screen.findByPlaceholderText("开始日期")).toHaveValue(previousReportPeriod().from);
+    expect(await screen.findByRole("button", { name: "全部" })).toHaveAttribute("aria-pressed", "true");
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
     await ui.click(screen.getByRole("button", { name: "上期" }));
     await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -509,10 +512,19 @@ describe("FinancePage：资金流水", () => {
     expect(await screen.findByText("ZC00001")).toBeInTheDocument();
   });
   it("资金明细核对账户、订单、收支汇总、日期区间和只读入口", async () => {
+    vi.mocked(cashflowsApi.list).mockResolvedValue(cashflowPage([
+      { ...cashflows[0], proof_files: [{ id: 81, file_name: "流水.mp4" }] },
+      { ...cashflows[1], has_proof: false, proof_files: [] },
+    ], { total_in: "800.00", total_out: "500.00" }));
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
     const row = (await screen.findByText("ZC00001")).closest("tr") as HTMLElement;
+    const headers = screen.getAllByRole("columnheader");
+    const proofIndex = headers.indexOf(screen.getByRole("columnheader", { name: "支付凭证" }));
+    expect(headers[proofIndex - 1]).toHaveTextContent("金额");
+    expect(within(row).getByRole("button", { name: "播放凭证1" }).closest("td")).toBe(row.children[proofIndex]);
+    expect(screen.getByText("SR00001").closest("tr")!.children[proofIndex]).toHaveTextContent("—");
     expect(within(row).queryByRole("button", { name: "HS0001" })).toBeNull();
     expect(screen.getAllByText("HS0001").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("总收入")).toBeInTheDocument();

@@ -48,6 +48,7 @@ class RebateOut(BaseModel):
 
     id: int
     rebate_no: str
+    flow_no: str | None = None
     source_order_id: int
     rebate_type: str
     channel: str | None = None

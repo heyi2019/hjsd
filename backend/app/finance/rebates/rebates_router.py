@@ -17,7 +17,7 @@ from app.settings.auth.session import (
 )
 from app.finance.rebates.rebate_schemas import RebateCreate, RebateOut, RebateUpdate
 from app.domain.trade_models.deposit_rebate import RebateRecord
-from app.finance.rebates.rebate_access import get_rebate as finance_get_rebate, list_rebates as finance_list_rebates
+from app.finance.rebates.rebate_access import get_rebate as finance_get_rebate, list_rebates as finance_list_rebates, rebate_proof_flows
 from app.finance.rebates.rebate_create import create_rebate as finance_create_rebate
 from app.finance.rebates.rebates import update_rebate as finance_update_rebate
 from app.shared.orders.order_access import get_order
@@ -28,12 +28,13 @@ from app.shared.operator_display import OperatorDisplay
 from app.core.actor import actor_name as _actor
 
 
-def _rebate_outputs(db: Session, items: list[RebateRecord]) -> list[RebateOut]:
+def _rebate_outputs(db: Session, items: list[RebateRecord], user: CurrentUser | None = None) -> list[RebateOut]:
     timestamps = rebate_timestamps(db, items)
+    flows = rebate_proof_flows(db, items, user) if user else {}
     operators = OperatorDisplay.load(db, ((item.operator_user_ids, item.created_by) for item in items))
     return [
         RebateOut.model_validate({
-            **vars(item),
+            **vars(item), "flow_no": flows.get(item.rebate_no),
             "collected_at": timestamps[item.rebate_no],
             "operator": operators.label(item.operator_user_ids, item.created_by),
         })
@@ -52,7 +53,7 @@ def list_rebates(
     _user: CurrentUser = read_access,
 ) -> list[RebateOut]:
     items = finance_list_rebates(db, source_order_id=source_order_id, user=_user)
-    return _rebate_outputs(db, items)
+    return _rebate_outputs(db, items, _user)
 
 
 @router.get("/rebates/{rebate_id}", response_model=RebateOut)
@@ -64,7 +65,7 @@ def get_rebate(
     item = finance_get_rebate(db, rebate_id, user=user)
     if db.scalar(select(RebateRecord.id).where(RebateRecord.id == item.id, active_rebate_filter())) is None:
         raise NotFound("返点记录不存在", details={"rebate_record_id": rebate_id})
-    return _rebate_outputs(db, [item])[0]
+    return _rebate_outputs(db, [item], user)[0]
 
 
 
@@ -83,7 +84,8 @@ def confirm_create_rebate(
     )
     if saved is None:
         return None
-    return get_rebate(saved["id"], db, user)
+    # 创建响应不缓存受当前读取权限控制的流水号，确认时保持相同响应。
+    return get_rebate(saved["id"], db, user).model_copy(update={"flow_no": None})
 
 
 @router.post("/rebates", response_model=RebateOut, status_code=201)
@@ -127,7 +129,7 @@ def update_rebate(
     user: CurrentUser = post_rebate,
 ) -> RebateOut:
     item = finance_update_rebate(db, rebate_id, actor=_actor(user), user=user, **payload.model_dump(exclude_unset=True))
-    return _rebate_outputs(db, [item])[0]
+    return _rebate_outputs(db, [item], user)[0]
 
 
 __all__ = ["router"]

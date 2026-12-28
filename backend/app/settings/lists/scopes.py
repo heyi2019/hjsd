@@ -17,7 +17,7 @@ from .definitions import business, customers, finance, operations, settings
 from .definitions.operations import ANALYSIS_SCOPES
 from .definitions.types import ListColumn, ListScope
 
-UI_ONLY_KEYS = frozenset({"actions"})
+UI_ONLY_KEYS = frozenset({"actions", "proof_files"})
 
 # 顺序对应配置页的列表选择器，跨域定义按原展示顺序注册。
 LIST_SCOPES: tuple[ListScope, ...] = (

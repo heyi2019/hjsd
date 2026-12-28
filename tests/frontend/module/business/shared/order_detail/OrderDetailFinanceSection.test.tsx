@@ -1,3 +1,8 @@
+vi.mock("@/shared/api/attachments.api", () => ({
+  attachmentsApi: { proofs: async (type: string, number: string) =>
+    type === "cashflow" && number === "ZC01" ? [{ id: 81, file_name: "凭证.mp4" }] : [] },
+}));
+
 import { orderCashflowDetails } from "@fixtures/shared/api/api-responses";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { Form } from "antd";
@@ -26,6 +31,7 @@ it.each([
   ], { count_out: 1, total_out: "20.00" }));
   renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user });
   await screen.findByText("测试流水");
+  if (user === "admin") expect(await screen.findByRole("button", { name: "播放凭证1" })).toBeEnabled();
   expect(screen.queryByRole("columnheader", { name: "操作" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "编辑" })).not.toBeInTheDocument();
 });
@@ -178,7 +184,7 @@ it("没有手填备注时不把流水类别当作备注展示", async () => {
   const row = (await within(table).findByText("123.45")).closest("tr")!;
   expect(within(row).getByText("收款专户")).toBeVisible();
   expect(within(row).queryByText("返点")).not.toBeInTheDocument();
-  expect(within(row).getByText("—")).toHaveClass("ui-desktop-detail-empty");
+  expect(within(row).getByText("—", { selector: ".ui-desktop-detail-empty" })).toHaveClass("ui-desktop-detail-empty");
   const outgoing = screen.getByText("总支出").parentElement!;
   const incoming = screen.getByText("总收入").parentElement!;
   expect(outgoing).toHaveTextContent("0.00");

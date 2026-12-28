@@ -287,6 +287,25 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(card).toHaveTextContent(/利润 .*95.40/);
     expect(card).not.toHaveTextContent("售出金额");
   });
+  it("手机订单分润标签独立打开对应订单，受限订单只显示状态", async () => {
+    const onOpen = vi.fn();
+    const onAllocation = vi.fn();
+    const rows: Order[] = [
+      { ...order1, allocation_status: "pending", profit_allocation_allowed: true },
+      { ...order2, allocation_status: "allocated", profit_allocation_allowed: true },
+      { ...order1, id: 30, order_no: "HS0030", allocation_status: "pending", profit_allocation_allowed: false },
+    ];
+    renderLight(<H5OrdersList rows={rows} columns={[{ dataIndex: "order_no" }, { dataIndex: "allocation_status" }]}
+      loading={false} error={false} page={1} pageSize={10} total={3} onPageChange={() => {}}
+      onOpen={onOpen} onAllocation={onAllocation} />);
+    fireEvent.click(await screen.findByRole("button", { name: "未分润，打开分润" }));
+    fireEvent.click(screen.getByRole("button", { name: "已分润，打开分润" }));
+    expect(onAllocation.mock.calls).toEqual([[rows[0]], [rows[1]]]);
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /HS-2026-0001/ }));
+    expect(onOpen).toHaveBeenCalledWith(rows[0]);
+    expect(screen.getByRole("button", { name: /HS0030/ })).toHaveTextContent("未分润");
+  });
   it("手机已完成订单紧凑卡片按利润、成本排列金额", async () => {
     const row: Order = { ...order1, status: "COMPLETED", account_status: "SOLD",
       profit_base: "1400.00", cost_amount: "7200.00", sale_amount: "8600.00", sale_at: "2026-12-26T15:28:30" };

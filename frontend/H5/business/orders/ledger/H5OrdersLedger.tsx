@@ -18,7 +18,9 @@ const LedgerList = memo(function LedgerList({ children }: { hidden: boolean; chi
 
 export function H5OrdersLedger({ list, editor, columns, renderDetail, renderCard }: {
   list: TableProps["list"] & { load: () => Promise<void> };
-  editor: DetailProps["editor"] & Pick<ReturnType<typeof useLedgerInlineEdit>, "leaveH5Detail" | "ensureEmployees">;
+  editor: DetailProps["editor"] & Pick<ReturnType<typeof useLedgerInlineEdit>, "leaveH5Detail" | "ensureEmployees"> & {
+    openAllocation?: ComponentProps<typeof H5OrdersList>["onAllocation"];
+  };
   columns: TableProps["columns"];
   renderDetail: DetailProps["renderDetail"];
   renderCard: (children: ReactNode) => ReactNode;
@@ -37,7 +39,7 @@ export function H5OrdersLedger({ list, editor, columns, renderDetail, renderCard
     <div hidden={Boolean(match)}>
       <LedgerList hidden={Boolean(match)}>
         {!match && renderCard(<H5OrdersList rows={list.orders} columns={columns} emptyText={<OrdersLedgerEmpty list={list} mobile />} loading={list.loading} error={Boolean(list.loadError)}
-          page={list.page} pageSize={list.pageSize} total={list.pageTotal} onOpen={(order) => {
+          onAllocation={editor.openAllocation} page={list.page} pageSize={list.pageSize} total={list.pageTotal} onOpen={(order) => {
             open(`/business/ledger/${order.id}`);
             const cached = editor.ledgerOrderDetails[order.id]?.account.id === order.account_id;
             startTransition(() => { void editor.loadLedgerDetail(order, cached); });

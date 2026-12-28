@@ -79,3 +79,20 @@
     & .game-icon { display: none; }
   }
 }
+
+/* 独立入口置于卡片详情触发层之上，客户链接仍可直接点击。 */
+.orders-h5-row__allocation,
+.orders-h5-row:has(.h5-card-button--linked) .orders-h5-row__customers a {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+}
+
+.orders-h5-row__allocation {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  &:active { background: var(--h5-accent-soft); }
+}

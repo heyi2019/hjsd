@@ -19,9 +19,10 @@ type Props = H5CardListProps<Order> & {
   error: boolean;
   emptyText?: ReactNode;
   onOpen: (order: Order) => void;
+  onAllocation?: (order: Order) => void;
 };
 
-export function H5OrdersList({ columns, error, onOpen, emptyText = "暂无业务订单", ...list }: Props) {
+export function H5OrdersList({ columns, error, onOpen, onAllocation, emptyText = "暂无业务订单", ...list }: Props) {
   const visible = visibleFieldKeys(columns);
   const { gameLabel, data: games } = useGameReferences();
   const contractStatuses = useOptionSetWithHistory("INSTALLMENT_STATUS");
@@ -45,14 +46,20 @@ export function H5OrdersList({ columns, error, onOpen, emptyText = "暂无业务
         <OrderPartyLinks customers={order.customers} counterparties={order.counterparties} mobile />
       </div> : null;
       const status = visible.has("status") && <StatusTag status={order.status} optionSet="ORDER_STATUS" />;
+      const allocationTag = allocation && <StatusTag status={allocation} label={ALLOCATION_STATUS_LABEL[allocation]}
+        color={allocation === "allocated" ? "green" : "orange"} />;
+      const openAllocation = allocation && order.profit_allocation_allowed && onAllocation;
       const secondaryStatus = (contractLabel || allocation) && <span className="orders-h5-row__secondary-status">
         {saleDate && status}
         {contractStatus && contractLabel && <span aria-label={`合约状态：${contractLabel}`}>
           <StatusTag status={contractStatus} label={contractLabel} />
         </span>}
-        {allocation && <span aria-label={`分润状态：${ALLOCATION_STATUS_LABEL[allocation]}`}>
-          <StatusTag status={allocation} label={ALLOCATION_STATUS_LABEL[allocation]} color={allocation === "allocated" ? "green" : "orange"} />
-        </span>}
+        {allocation && (openAllocation
+          ? <button type="button" className="orders-h5-row__allocation" disabled={list.loading}
+              aria-label={`${ALLOCATION_STATUS_LABEL[allocation]}，打开分润`} onClick={() => openAllocation(order)}>
+              {allocationTag}
+            </button>
+          : <span aria-label={`分润状态：${ALLOCATION_STATUS_LABEL[allocation]}`}>{allocationTag}</span>)}
       </span>;
       // 分期、分润等额外状态沿用多行摘要，避免占用金额位置。
       const purchase = order.status === "ACTIVE" && (order.order_type === "HS" || order.order_type === "TH");
@@ -61,6 +68,7 @@ export function H5OrdersList({ columns, error, onOpen, emptyText = "暂无业务
       const amounts = <H5OrderSummary order={order} visible={visible} compact={compact} />;
       const showAmounts = visible.has("cost_amount") || (!purchase && visible.has("profit_base"));
       return <H5AccountCard key={order.id} className="orders-h5-row" game={game} icon={customIcon(games, order.account_game_type || game || undefined)} account={account}
+        linkedLabel={openAllocation ? [game, account, visible.has("order_no") && order.order_no, "订单详情"].filter(Boolean).join(" ") : undefined}
         fallback="订单详情" loading={list.loading} onOpen={() => onOpen(order)} footer={footer}
         status={saleDate && secondaryStatus ? null : status}
         secondaryStatus={compact ? (showAmounts && <span className="orders-h5-row__amounts">{amounts}</span>) : saleDate ? <>

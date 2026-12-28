@@ -11,6 +11,7 @@ import { useOrderCancellation } from "../actions/useOrderCancellation";
 import { useOrderActionModals } from "../actions/useOrderActionModals";
 import { useLedgerInlineEdit } from "./actions/useLedgerInlineEdit";
 import { mergeLedgerOrderWithDetail } from "./query/ledger-order-merge";
+import { canViewOrderAllocation } from "@/shared/lib/inventory/inventoryPermissions";
 import { useSession } from "@/shared/state/session";
 import { useActionOpening } from "../../shared/operations/useActionOpening";
 
@@ -88,7 +89,10 @@ export function useLedgerController({
     feedback,
     ledger: {
       list,
-      editor: { ...inlineEdit, editorRegion, detailTriggerId, openLedgerEditor: openFromDetail },
+      editor: {
+        ...inlineEdit, editorRegion, detailTriggerId, openLedgerEditor: openFromDetail,
+        openAllocation: mobile && canViewOrderAllocation(can) ? openAllocations : undefined,
+      },
       ...ledgerColumns,
       operatorUsername: username,
     },

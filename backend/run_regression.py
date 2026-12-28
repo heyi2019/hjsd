@@ -262,6 +262,7 @@ GROUPS = {
         "tests/backend/integration/settings/field_definitions/test_game_types.py",
         "tests/backend/integration/settings/field_definitions/test_game_types_contract.py",
         "tests/backend/integration/settings/options/test_option_sets_api.py",
+        "tests/backend/integration/settings/branding/test_branding.py",
         "tests/backend/integration/settings/options/test_business_dictionary_contract.py",
         "tests/backend/integration/settings/ai_configuration/test_ai_configuration.py",
         "tests/backend/integration/settings/ai_training/test_ai_training.py",
@@ -553,7 +554,7 @@ def _groups_for_source_path(path: str) -> set[str]:
     """源码路径 → 业务域组。规则与历史 groups_for_changes 完全一致，抽出来供
     选测与「结构性变更」判定共用，避免两份 token 规则各自漂移。"""
     selected: set[str] = set()
-    if path.startswith("backend/app/settings/field_definitions/") or "foundation" in path \
+    if path.startswith(("backend/app/settings/field_definitions/", "backend/app/settings/branding/")) or "foundation" in path \
         or "order_type" in path or "pool" in path or "live_field" in path:
         selected.add("foundation")
     if "account" in path or path.startswith("backend/app/business/inventory"):

@@ -1,8 +1,121 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppearancePanel } from "@/app/AppearancePanel";
 import { renderApp } from "@fixtures/shared/render";
 import { GLASS_DEFAULT, GLASS_MAX, GLASS_MIN } from "@/shared/state/glass";
+import { brandingApi, DEFAULT_BRANDING, logoUrl, type Branding } from "@/shared/api/branding.api";
+import { announceBranding } from "@/shared/state/branding";
+import * as client from "@/shared/api/client";
+
+vi.mock("@/shared/api/branding.api", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/shared/api/branding.api")>(),
+  brandingApi: { read: vi.fn(), save: vi.fn() },
+}));
+vi.mock("@/shared/state/branding", () => ({ announceBranding: vi.fn() }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(brandingApi.read).mockResolvedValue(DEFAULT_BRANDING);
+});
+
+describe("AppearancePanel：系统名称与 Logo", () => {
+  const custom = { name: "星河工作台", logo: "b".repeat(64) };
+  const save = () => screen.getByRole("button", { name: "保存设置" });
+  const selectFile = (file: File) => fireEvent.change(screen.getByLabelText("选择 Logo 图片"), { target: { files: [file] } });
+
+  it("可管理背景的普通员工只能调整个人外观，不加载系统标识编辑器", async () => {
+    const profile = vi.spyOn(client, "currentUser").mockResolvedValue({
+      id: 13, role: "EMPLOYEE", username: "employee", display_name: "员工", permissions: ["schedule.manage"],
+    });
+    try {
+      await act(async () => { renderApp(<AppearancePanel />, { user: "employee", syncDevUser: true }); });
+      expect(profile).toHaveBeenCalled();
+      expect(screen.getByRole("radiogroup", { name: "界面主题" })).toBeVisible();
+      expect(screen.queryByRole("heading", { name: "系统名称与 Logo" })).toBeNull();
+      expect(brandingApi.read).not.toHaveBeenCalled();
+    } finally { profile.mockRestore(); }
+  });
+
+  it("管理员本地预览改名和选图，取消不上传，保存防重并同步系统标识", async () => {
+    let finish!: (value: Branding) => void;
+    vi.mocked(brandingApi.save).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    renderApp(<AppearancePanel />, { user: "admin" });
+    const name = await screen.findByRole("textbox", { name: "系统名称" });
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const file = new File([Uint8Array.from(atob(png), c => c.charCodeAt(0))], "logo.png", { type: "image/png" });
+    fireEvent.change(name, { target: { value: custom.name } });
+    expect(screen.getByText("星")).toBeVisible();
+    selectFile(file);
+    expect(await screen.findByAltText("Logo 预览")).toHaveAttribute("src", "data:image/png;base64," + png);
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(name).toHaveValue(DEFAULT_BRANDING.name);
+    expect(screen.queryByAltText("Logo 预览")).toBeNull();
+    expect(brandingApi.save).not.toHaveBeenCalled();
+    fireEvent.change(name, { target: { value: "  " + custom.name + " " } });
+    selectFile(file);
+    await waitFor(() => expect(save()).toBeEnabled());
+    fireEvent.click(save());
+    fireEvent.click(save());
+    expect(brandingApi.save).toHaveBeenCalledTimes(1);
+    expect(brandingApi.save).toHaveBeenCalledWith(custom.name, DEFAULT_BRANDING, png);
+    expect(announceBranding).not.toHaveBeenCalled();
+    await act(async () => { finish(custom); });
+    expect(announceBranding).toHaveBeenCalledWith(custom);
+    expect(screen.getByAltText("Logo 预览")).toHaveAttribute("src", logoUrl(custom.logo));
+    expect(save()).toBeDisabled();
+  });
+
+  it("名称和图片独立保存，恢复默认时同时清除自定义图片与名称", async () => {
+    const renamed = { ...custom, name: "星河系统" };
+    vi.mocked(brandingApi.read).mockResolvedValue(custom);
+    vi.mocked(brandingApi.save).mockResolvedValueOnce(renamed).mockResolvedValueOnce(DEFAULT_BRANDING);
+    renderApp(<AppearancePanel />, { user: "admin" });
+    const name = await screen.findByRole("textbox", { name: "系统名称" });
+    fireEvent.change(name, { target: { value: renamed.name } });
+    fireEvent.click(save());
+    await waitFor(() => expect(announceBranding).toHaveBeenCalledWith(renamed));
+    expect(brandingApi.save).toHaveBeenCalledWith(renamed.name, custom, undefined);
+    fireEvent.click(screen.getByRole("button", { name: "使用文字图标" }));
+    expect(screen.queryByAltText("Logo 预览")).toBeNull();
+    expect(name).toHaveValue(renamed.name);
+    fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
+    expect(name).toHaveValue(DEFAULT_BRANDING.name);
+    fireEvent.click(save());
+    await waitFor(() => expect(announceBranding).toHaveBeenLastCalledWith(DEFAULT_BRANDING));
+    expect(brandingApi.save).toHaveBeenLastCalledWith(DEFAULT_BRANDING.name, renamed, null);
+  });
+
+  it("空名称和非法选图提示校验，保存冲突时阻止覆盖并支持重新加载", async () => {
+    vi.mocked(brandingApi.save).mockRejectedValueOnce({ isAxiosError: true, response: {
+      status: 409, data: { code: "VERSION_CONFLICT", message: "系统标识已更新，请刷新后重试" },
+    } });
+    renderApp(<AppearancePanel />, { user: "admin" });
+    const name = await screen.findByRole("textbox", { name: "系统名称" });
+    for (const value of ["   ", "长".repeat(33), "测试\u202e名称"]) {
+      fireEvent.change(name, { target: { value } });
+      expect(save()).toBeDisabled();
+    }
+    fireEvent.change(name, { target: { value: "测试名称" } });
+    selectFile(new File(["test"], "logo.svg", { type: "image/svg+xml" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("JPG");
+    selectFile(new File(["broken"], "broken.png", { type: "image/png" }));
+    fireEvent.error(await screen.findByAltText("Logo 预览"));
+    expect(screen.getByRole("alert")).toHaveTextContent("图片无法预览");
+    expect(save()).toBeDisabled();
+    expect(brandingApi.save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    fireEvent.change(name, { target: { value: "测试名称" } });
+    fireEvent.click(save());
+    expect(await screen.findByRole("alert")).toHaveTextContent("系统标识已更新");
+    expect(save()).toBeDisabled();
+    expect(name).toHaveValue("测试名称");
+    expect(announceBranding).not.toHaveBeenCalled();
+    vi.mocked(brandingApi.read).mockResolvedValue(custom);
+    fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByDisplayValue(custom.name)).toBeEnabled();
+    expect(save()).toBeDisabled();
+  });
+});
 
 describe("AppearancePanel：玻璃材质透明度滑桿", () => {
   beforeEach(() => {

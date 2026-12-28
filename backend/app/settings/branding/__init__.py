@@ -1,0 +1,4 @@
+"""登录页和各工作室共用的系统外观，仅通过专用接口维护。"""
+
+BRANDING_CODE = "SYSTEM_BRANDING"
+LOGO_CODE = "SYSTEM_BRANDING_LOGO"

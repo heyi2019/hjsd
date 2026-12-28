@@ -15,6 +15,16 @@ export function PermissionGate(props: {
   return <>{props.children}</>;
 }
 
+/** 仅限内置管理员身份的全站操作，不由可分配的业务权限授予。 */
+export function useAdminAccess() {
+  const { role, permissionsReady } = useSession();
+  return permissionsReady && (role === "admin" || role === "custom_super_admin");
+}
+
+export function AdminButton(props: ButtonProps) {
+  return useAdminAccess() ? <Button {...props} /> : null;
+}
+
 export function PermissionButton(
   props: ButtonProps & {
     permission: Permission;

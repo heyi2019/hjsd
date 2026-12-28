@@ -1,4 +1,5 @@
 import { TeamSwitcher } from "@/shared/ui/TeamSwitcher";
+import { AdminButton, PermissionButton } from "@/shared/ui/PermissionButton";
 import { App } from "antd";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -63,6 +64,14 @@ beforeEach(() => {
 });
 
 describe("SessionProvider：角色 → 权限", () => {
+  it("系统管理员专用按钮随身份切换而隐藏，不影响其他权限按钮", async () => {
+    renderLight(<><Probe /><AdminButton>保存系统标识</AdminButton>
+      <PermissionButton permission="customer.read">查看客户</PermissionButton></>, { user: "admin" });
+    expect(screen.getByRole("button", { name: "保存系统标识" })).toBeEnabled();
+    await ui.click(screen.getByRole("button", { name: "切到财务" }));
+    expect(screen.queryByRole("button", { name: "保存系统标识" })).toBeNull();
+    expect(screen.getByRole("button", { name: "查看客户" })).toBeEnabled();
+  });
   it("登录后使用服务器返回的自定义角色权限", async () => {
     vi.mocked(client.login).mockResolvedValue({ id: 9, username: "xiaoxuan", role: "CUSTOM_123", display_name: "测试", permissions: ["order.create"] } as never);
     renderLight(<Probe />, { user: "viewer" });

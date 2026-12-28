@@ -320,9 +320,10 @@ export const SETTINGS_ITEMS: SettingsItemMeta[] = [
   {
     key: "appearance",
     label: "外观",
-    summary: "选择界面主题和玻璃材质透明度，保存在当前浏览器",
+    summary: "管理员可设置系统名称与 Logo，界面主题和玻璃材质透明度保存在当前浏览器",
     group: "OPS",
     entityTypes: [],
+    optionSetCodes: ["SYSTEM_BRANDING"],
   },
 ];
 

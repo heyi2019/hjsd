@@ -271,7 +271,7 @@
     & .app-brand__mark {
       width: var(--sz-24);
       height: var(--sz-24);
-      border: 1.25px solid currentColor;
+      &:where(span) { border: 1.25px solid currentColor; }
       color: inherit;
       background: transparent;
       box-shadow: none;

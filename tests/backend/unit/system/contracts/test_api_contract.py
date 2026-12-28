@@ -20,6 +20,7 @@ NON_JSON_ROUTES = frozenset(
         ("GET", "/api/ai-finder/image"),
         ("GET", "/api/workbench/day-schedule/images/{period}/{digest}"),
         ("GET", "/api/workbench/login-background/images/{period}/{digest}"),
+        ("GET", "/api/settings/branding/logo/{digest}"),
         ("GET", "/api/artwork/assets/{asset_id}/content"),
         ("GET", "/api/artwork-executor/jobs/{job_id}/assets/{asset_id}"),
         ("GET", "/api/orders/export.csv"),

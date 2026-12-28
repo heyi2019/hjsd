@@ -102,7 +102,7 @@ self.addEventListener("fetch", (event) => {
     if (shell) {
       return new Response(`<!doctype html><html lang="zh-CN"><meta charset="utf-8">
         <meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>宜游轩 ERP</title><p>暂时无法连接，网络恢复后将自动重试。</p>
+        <title>工作台</title><p>暂时无法连接，网络恢复后将自动重试。</p>
         <a id="offline-retry" href="">重新加载</a><script src="/boot-recovery.js"></script></html>`, {
         status: 503,
         headers: {

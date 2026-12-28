@@ -2,6 +2,7 @@ import { Button, Card, Form, Input } from "antd";
 import { useRef, useState } from "react";
 import { errorMessage } from "../../shared/api/client";
 import { useSession } from "../../shared/state/session";
+import { BrandMark } from "@/shared/ui/TopbarBrand";
 import { LoginAside } from "./LoginAside";
 import { useLogoutToWorkbench } from "./useLogoutToWorkbench";
 
@@ -42,7 +43,7 @@ export function ChangePasswordPage() {
       <LoginAside primaryHeading={false} />
       <Card className="login-card" variant="borderless">
         <div className="login-hero">
-          <span className="login-brand-mark" aria-hidden="true">宜</span>
+          <BrandMark className="login-brand-mark" />
           <h1>首次登录设置密码</h1>
         </div>
         <p className="login-sub">

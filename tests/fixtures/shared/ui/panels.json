@@ -91,6 +91,10 @@
       }
     ]
   },
+  "settings/branding": {
+    "name": "宜游轩 ERP",
+    "logo": null
+  },
   "workbench/login-background": {
     "schedule": {
       "predawn": {

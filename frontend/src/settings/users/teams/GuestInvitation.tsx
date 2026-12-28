@@ -6,6 +6,7 @@ import type { Team } from "@/shared/api/types/org";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { useSession } from "@/shared/state/session";
+import { useBranding } from "@/shared/state/branding";
 import { ConfirmButton, PermissionButton, Select } from "@/shared/ui";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { GUEST_EXPERIENCE_URL, GUEST_ORIGIN } from "@/shared/lib/guestOrigin";
@@ -29,6 +30,7 @@ export function GuestInvitation() {
 }
 
 export function InvitationDialog({ close }: { close: () => void }) {
+  const { name } = useBranding();
   const { role } = useSession();
   const action = useAsyncAction();
   const session = useRequestSession("public-invitation");
@@ -70,7 +72,7 @@ export function InvitationDialog({ close }: { close: () => void }) {
   };
   const expires = result?.expires ? new Date(result.expires * 1000).toLocaleString("zh-CN") : "";
   const invitation = result?.code && expires
-    ? "欢迎体验宜游轩 ERP\n" + url + "\n邀请码 " + result.code + "\n有效至 " + expires
+    ? "欢迎体验" + name + "\n" + url + "\n邀请码 " + result.code + "\n有效至 " + expires
     : "";
   return <BusinessActionModal open title="公网游客邀请" width={520}
     footer={null} onCancel={() => { if (!action.isPending()) close(); }}>

@@ -34,7 +34,7 @@
 .login-aside { display: flex; min-width: 0; flex-direction: column; justify-content: space-between; padding: 0; color: #17233b; }
 .login-aside__topline, .login-aside__footer { display: flex; align-items: center; }
 .login-aside__topline { gap: var(--space-3); font-size: var(--fs-footnote); letter-spacing: 0; }
-.login-brand-mark { display: grid; width: var(--sz-34); height: var(--sz-34); place-items: center; border-radius: var(--radius-sm); background: var(--accent-grad); color: var(--on-accent); font: 700 var(--fs-title-3)/1 var(--font-sans); }
+.login-brand-mark { display: grid; flex: none; width: var(--sz-34); height: var(--sz-34); place-items: center; object-fit: contain; border-radius: var(--radius-sm); background: var(--accent-grad); color: var(--on-accent); font: 700 var(--fs-title-3)/1 var(--font-sans); }
 .login-aside__topline .login-brand-mark {
   width: 42px;
   height: 42px;
@@ -44,7 +44,8 @@
   box-shadow: 0 8px 20px rgba(10, 99, 216, .2);
   font-size: var(--fs-title-2);
 }
-.login-aside__brand { font-size: var(--fs-19); font-weight: 700; }
+.login-aside__brand { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-19); font-weight: 700; }
+.login-aside :is(.login-kicker, .login-aside__footer) { overflow-wrap: anywhere; }
 .login-aside__brand small { margin-left: 5px; color: #5d6f86; font-size: var(--fs-caption-1); font-weight: 600; letter-spacing: .08em; }
 .login-aside__content { max-width: 650px; padding-block: 48px; }
 .login-kicker { font-weight: 700; }
@@ -219,6 +220,11 @@
   font-weight: 650;
 }
 .login-layout .login-aside__brand { color: #14243a; font-size: var(--fs-21); font-weight: 690; letter-spacing: -.035em; }
+.login-shell :is(.login-aside__topline, .login-hero) img.login-brand-mark {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
 .login-layout .login-aside__brand small { margin-inline-start: 7px; color: #566a83; letter-spacing: .11em; }
 .login-layout .login-aside__content { padding: clamp(54px, 8vh, 82px) 0 var(--space-6); }
 .login-layout .login-aside__headline { font-size: clamp(1.8235rem, 4.18vw, 3.2353rem); font-weight: 690; line-height: 1.23; letter-spacing: -.07em; }

@@ -1,4 +1,5 @@
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
+import { useBranding } from "@/shared/state/branding";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { BellOutlined, CheckCircleFilled, ReloadOutlined } from "@ant-design/icons";
 import { Alert } from "antd";
@@ -15,6 +16,7 @@ interface DialogProps {
 }
 
 export function VersionUpdateDialog({ release, history, pending, error, onConfirm }: DialogProps) {
+  const { name } = useBranding();
   const [expanded, setExpanded] = useState(false);
   const { version, installed, h5Version, date, time, highlights } = release;
   const previous = history.filter(row => row.version !== version);
@@ -34,7 +36,7 @@ export function VersionUpdateDialog({ release, history, pending, error, onConfir
     </div>}
     title={<span className="release-prompt__heading">
       {installed ? <CheckCircleFilled aria-hidden /> : <BellOutlined aria-hidden />}
-      {installed ? "宜游轩 ERP 已更新" : "发现新版本"}
+      {installed ? name + " 已更新" : "发现新版本"}
     </span>}>
     <div className="release-prompt__content">
       <div className="release-prompt__meta">

@@ -1,6 +1,5 @@
 /**
- * 外观设置：玻璃材质透明度（iOS 27 透明度滑桿口径）。
- * 单一系数驱动全站玻璃，实时预览，无需刷新。
+ * 外观设置。系统标识由管理员统一保存，主题和玻璃透明度仅在当前浏览器生效。
  */
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5AppearanceGlass } from "@h5/settings/config_center/preferences/H5AppearanceGlass";
@@ -14,6 +13,7 @@ import {
   useGlass,
 } from "../shared/state/glass";
 import { useTheme } from "../shared/state/theme";
+import { SystemBrandingPanel } from "../settings/appearance/SystemBrandingPanel";
 import { themeOptions } from "./themeOptions";
 
 export function AppearancePanel() {
@@ -24,6 +24,7 @@ export function AppearancePanel() {
   return (
     <div className={mobile ? "ui-stack h5-appearance" : "ui-stack"}>
       <h2 className="ui-card-heading">外观</h2>
+      <SystemBrandingPanel mobile={mobile} />
       <Card className="glass settings-record-card" title={<h3 className="ui-card-heading">{mobile && <H5ThemeIcon />}界面主题</h3>}>
         <div className="theme-options-frame" role="radiogroup" aria-label="界面主题">
           <Radio.Group className="theme-options" value={mode} onChange={(event) => setMode(event.target.value)}>

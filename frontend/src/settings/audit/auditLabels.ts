@@ -77,6 +77,7 @@ const AUDIT_OBJECT_NAMES = new Map([
   ["option_set:BUSINESS_PERIOD", "当期设置"],
   ["option_set:BUSINESS_DICTIONARY_TEXT", "业务字典"],
   ["option_set:WORKBENCH_DAY_SCHEDULE", "欢迎语与背景"],
+  ["option_set:SYSTEM_BRANDING", "系统名称与 Logo"],
   ["option_set:COMPENSATION_TYPE", "赔付类型"],
   ["option_set:COUNTERPARTY_TYPE", "合作方类型"],
   ["option_set:INTERMEDIARY_PLATFORM", "中介平台"],

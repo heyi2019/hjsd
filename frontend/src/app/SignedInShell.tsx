@@ -5,7 +5,7 @@ import { TeamSwitcher } from "@/shared/ui/TeamSwitcher";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { h5ParentState, readH5Parent } from "@h5/shared/ui/h5NavigationState";
 import { isH5CustomerDetail } from "@h5/customers/shared/useH5CustomerNavigation";
-import { brandMark, TopbarBrand } from "@/shared/ui/TopbarBrand";
+import { SidebarBrand, TopbarBrand } from "@/shared/ui/TopbarBrand";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, UserOutlined } from "@ant-design/icons";
 import { Space } from "antd";
@@ -134,10 +134,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
         跳到主内容
       </a>
       <aside className="sidebar glass" hidden={hideH5Nav}>
-        <div className="app-brand">
-          {brandMark}
-          宜游轩 <span>ERP</span>
-        </div>
+        <SidebarBrand />
         <nav className="nav-list" aria-label="主导航" ref={navRef}>
           {navItems.map(entry => {
             const { key, label } = entry;

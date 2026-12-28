@@ -26,6 +26,9 @@
   flex: 0 0 auto;
   width: var(--sz-28);
   height: var(--sz-28);
+  object-fit: contain;
+}
+.app-brand > :where(span).app-brand__mark {
   border-radius: var(--radius-md);
   background: var(--accent-grad);
   color: var(--on-accent);
@@ -33,9 +36,14 @@
   box-shadow: var(--shadow-button);
 }
 /* ERP 后缀弱化：主标与副标拉开层级，不抢导航的注意力。 */
-.app-brand > span {
+.app-brand > span:not(.app-brand__name, .app-brand__mark) {
   font: var(--font-caption);
   color: var(--color-text-secondary);
+}
+.app-brand__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 内容区：桌面端给业务内容统一留白；窄屏收窄，避免横向被挤。 */

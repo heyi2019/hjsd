@@ -4,6 +4,7 @@ import { AppFeedbackBridge } from "../shared/ui/appFeedback";
 import zhCN from "antd/locale/zh_CN";
 import "dayjs/locale/zh-cn";
 import { GlassProvider } from "../shared/state/glass";
+import { BrandingProvider } from "../shared/state/branding";
 import { ThemeProvider, useTheme } from "../shared/state/theme";
 import { buildTheme } from "../shared/state/antdTheme";
 import { useH5ModalViewport } from "@h5/shared/hooks/useH5ModalViewport";
@@ -53,5 +54,7 @@ function ThemedApp({ children }: { children: React.ReactNode }) {
 }
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
-  return <ThemeProvider><GlassProvider><ThemedApp>{children}</ThemedApp></GlassProvider></ThemeProvider>;
+  // 独立演示站使用内置标识，不能请求员工站的配置接口。
+  const content = import.meta.env.MODE === "guest" ? children : <BrandingProvider>{children}</BrandingProvider>;
+  return <ThemeProvider><GlassProvider><ThemedApp>{content}</ThemedApp></GlassProvider></ThemeProvider>;
 }

@@ -71,7 +71,7 @@
   --h5-line: var(--tech-line);
   --h5-page-background: radial-gradient(ellipse 92% 220px at 16% 0%, var(--tech-glow), transparent), var(--paper);
 
-  & .topbar:not(:has(.topbar__page:not(:empty))) .app-brand__mark {
+  & .topbar:not(:has(.topbar__page:not(:empty))) :where(span).app-brand__mark {
     background: linear-gradient(145deg, var(--accent-deep), var(--tech-panel));
     box-shadow: inset 0 0 0 var(--border-w) var(--tech-edge), 0 0 var(--space-3) var(--tech-glow);
   }
@@ -148,6 +148,7 @@
   }
   & .topbar__title {
     grid-area: 1 / 3;
+    max-width: 42vw;
     white-space: nowrap;
   }
   & .topbar__brand {
@@ -160,8 +161,10 @@
     box-sizing: border-box;
     width: var(--sz-24);
     height: var(--sz-24);
-    border: 1.25px solid currentColor;
-    border-radius: 7px;
+    &:where(span) {
+      border: 1.25px solid currentColor;
+      border-radius: 7px;
+    }
     color: var(--h5-brand-ink);
     background: transparent;
     box-shadow: none;
@@ -178,7 +181,7 @@
   font-size: var(--fs-19);
   font-weight: 650;
 }
-:root[data-h5-period] .topbar__brand .app-brand__mark {
+:root[data-h5-period] .topbar__brand :where(span).app-brand__mark {
   border-radius: var(--radius-sm);
   background: linear-gradient(155deg, var(--chart-2), var(--chart-1));
   box-shadow: var(--shadow-rest);

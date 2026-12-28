@@ -135,7 +135,7 @@
     background: radial-gradient(ellipse 110% 235px at 13% 0%, var(--tech-glow), transparent), var(--brand-surface-1);
     box-shadow: none;
   }
-  & .sidebar .app-brand__mark {
+  & .sidebar :where(span).app-brand__mark {
     background: linear-gradient(145deg, var(--tech-cyan), var(--tech-blue));
     color: var(--paper);
     box-shadow: 0 0 var(--space-4) var(--tech-edge);
@@ -286,10 +286,10 @@
     & .app-brand__mark {
       width: var(--ui-control-height);
       height: var(--ui-control-height);
-      border-radius: var(--radius-sm);
+      &:where(span) { border-radius: var(--radius-sm); }
       font: var(--font-section);
     }
-    & .app-brand > span:not(.app-brand__mark) { font: var(--font-body-s); color: inherit; }
+    & .app-brand > span:not(.app-brand__mark, .app-brand__name) { font: var(--font-body-s); color: inherit; }
     & .nav-item {
       min-height: var(--sz-40);
       border-radius: var(--radius-lg);

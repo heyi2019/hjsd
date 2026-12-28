@@ -9,6 +9,7 @@ from app.core.database import get_engine
 from app.domain.base import Base
 from app.domain.enums import AuditAction
 from app.domain.users import Team, User
+from app.settings.branding import BRANDING_CODE, LOGO_CODE
 from app.settings.users.members.writes import update_user
 from app.shared.audit import record_audit
 from app.shared.team_scope import bind_team, reset_scope
@@ -20,6 +21,13 @@ def _snapshot(db: Session, table: str) -> tuple:
         f"SELECT count(*), sum(hashtextextended((to_jsonb(r) - 'team_id')::text, 0)::numeric) "
         f"FROM {table} r"
     )).one())
+
+
+def _unassigned(table: str) -> str:
+    # 首次建立工作室时，全系统共用的登录页外观仍须保持无归属。
+    if table == "option_sets":
+        return """team_id IS NULL AND NOT ("group" = 'SYSTEM' AND NOT editable AND code IN (:branding, :logo))"""
+    return "team_id IS NULL"
 
 
 def assign_history(db: Session, *, apply: bool, approved_0020: bool = False) -> tuple[int, dict[str, int]]:
@@ -54,10 +62,11 @@ def assign_history(db: Session, *, apply: bool, approved_0020: bool = False) -> 
         raise RuntimeError("人员已有其他团队归属或团队数据权限，需重新确认")
     pending = [] if preserve_accounts else [user for user in users if not user.team_ids]
     counts = {}
+    params = {"id": team.id, "branding": BRANDING_CODE, "logo": LOGO_CODE}
     for table in tables:
         missing, conflicts = db.execute(text(
-            f"SELECT count(*) FILTER (WHERE team_id IS NULL), count(*) FILTER (WHERE team_id <> :id) FROM {table}"
-        ), {"id": team.id}).one()
+            f"SELECT count(*) FILTER (WHERE {_unassigned(table)}), count(*) FILTER (WHERE team_id <> :id) FROM {table}"
+        ), params).one()
         if conflicts:
             raise RuntimeError(f"{table} 已有不同归属")
         if missing:
@@ -72,7 +81,7 @@ def assign_history(db: Session, *, apply: bool, approved_0020: bool = False) -> 
     for table in ordered_tables:
         expected = counts[table]
         before = _snapshot(db, table)
-        result = db.execute(text(f"UPDATE {table} SET team_id=:id WHERE team_id IS NULL"), {"id": team.id})
+        result = db.execute(text(f"UPDATE {table} SET team_id=:id WHERE {_unassigned(table)}"), params)
         if result.rowcount != expected or _snapshot(db, table) != before:
             raise RuntimeError(f"{table} 数据核验失败")
     record_audit(db, action=AuditAction.TEAM_UPDATE, actor="team_ownership_backfill", entity_type="team",

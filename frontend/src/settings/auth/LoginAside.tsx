@@ -1,14 +1,17 @@
 import { AppstoreOutlined, FileTextOutlined, WalletOutlined } from "@ant-design/icons";
+import { useBranding } from "@/shared/state/branding";
+import { BrandMark } from "@/shared/ui/TopbarBrand";
 
 export function LoginAside({ primaryHeading = true, scene = false }: { primaryHeading?: boolean; scene?: boolean }) {
+  const { name, shortName, isDefaultName } = useBranding();
   return (
     <section className="login-aside" aria-label="产品介绍">
       <div className="login-aside__topline">
-        <span className="login-brand-mark" aria-hidden="true">宜</span>
-        <span className="login-aside__brand">宜游轩 <small>ERP</small></span>
+        <BrandMark className="login-brand-mark" />
+        <span className="login-aside__brand" title={name}>{shortName}{isDefaultName && <> <small>ERP</small></>}</span>
       </div>
       <div className="login-aside__content">
-        {!scene && <p className="login-kicker">宜游轩 · 业务工作台</p>}
+        {!scene && <p className="login-kicker">{shortName} · 业务工作台</p>}
         {scene ? <p className="login-aside__headline">让经营更清晰。</p> : primaryHeading
           ? <h1 className="login-aside__headline">让经营更清晰，<br /><em>让每一步更从容。</em></h1>
           : <p className="login-aside__headline">让经营更清晰，<br /><em>让每一步更从容。</em></p>}
@@ -23,7 +26,7 @@ export function LoginAside({ primaryHeading = true, scene = false }: { primaryHe
         </div>}
       </div>
       {scene ? <div className="login-aside__capabilities">库存管理<span />订单跟进<span />资金明细</div> : <div className="login-aside__footer">
-        <span>宜游轩 ERP</span><i /><span>让业务井然有序</span>
+        <span>{name}</span><i /><span>让业务井然有序</span>
       </div>}
     </section>
   );

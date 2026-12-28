@@ -196,9 +196,9 @@ export function OrderDetailOperationSection({
       ...makeRows("consignment", "上架平台", meta.listedPlatform, meta.listedAt, meta.listedOperator), ...createdRows("consignment"),
       ...makeRows("unlist", "下架平台", meta.unlistedPlatform, meta.unlistedAt, meta.unlistedOperator), ...createdRows("unlist"),
       ...makeRows("description", "描述", meta.accountDescription, meta.descriptionAt, meta.descriptionOperator), ...createdRows("description"),
-      ...makeRows("images", "作图", <OrderDetailImageGallery images={account?.account_images ?? []} field="account_images" ownerKey={account?.id} altPrefix="作图" limit={9} />, meta.imagesAt, meta.imagesOperator), ...createdRows("images"),
+      ...makeRows("images", "作图", mobile && !editing && !account?.account_images?.length ? "-" : <OrderDetailImageGallery images={account?.account_images ?? []} field="account_images" ownerKey={account?.id} altPrefix="作图" limit={9} />, meta.imagesAt, meta.imagesOperator), ...createdRows("images"),
     ];
-  }, [account, canAddListing, canCreateEvent, editing, meta, operationDrafts, operationEvents]);
+  }, [account, mobile, canAddListing, canCreateEvent, editing, meta, operationDrafts, operationEvents]);
 
   const actions = editing && canCreateEvent ? [
     canAddListing && <PermissionButton key="list" permission="order.update" type="link" size="small" onClick={() => onAddOperationRow?.("CONSIGNMENT")}>+ 添加上架行</PermissionButton>,
@@ -210,7 +210,7 @@ export function OrderDetailOperationSection({
   ) : OPERATION_COLUMNS;
   return <OrderDetailSection className="order-detail__section--operation" title="运营信息" mobileLazy={!editing} aside={actions}>
     {editing && canCreateEvent && orderType === "DG" && <Typography.Text type="secondary">本系统下架请通过「下架」操作办理</Typography.Text>}
-    <H5DetailTable compact ariaLabel="运营信息" className="order-operation-table" columns={columns} rows={rows} rowKey="key" />
+    <H5DetailTable records={!editing} compact ariaLabel="运营信息" className="order-operation-table" columns={columns} rows={rows} rowKey="key" />
   </OrderDetailSection>;
 }
 

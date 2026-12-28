@@ -450,3 +450,57 @@
     transition-duration: 0s !important;
   }
 }
+
+.h5-detail-records:is(.order-operation-table, .cashflow-details-table, .inventory-execution-table) {
+  & :is([data-field-key="action"], [data-field-key="direction"]) {
+    & dt { display: none; }
+    & dd { font-weight: 600; color: var(--color-text-primary); }
+  }
+  & :is([data-field-key="content"], [data-field-key="note"], [data-field-key="pool_name"]) {
+    grid-column: 1 / -1;
+    & dd { white-space: pre-wrap; }
+  }
+  & :is([data-field-key="operator"], [data-field-key="amount"]) { justify-content: end; }
+  & :is([data-field-key="created_at"], [data-field-key="occurredAt"]) dt { display: none; }
+  & :is([data-field-key="created_at"], [data-field-key="occurredAt"]) dd {
+    color: var(--color-text-secondary);
+    font: var(--font-caption-2);
+  }
+  & [data-field-key="operator"] {
+    flex-wrap: nowrap;
+    & dd { text-align: end; }
+  }
+  & .order-cashflow-income { color: var(--color-success); }
+  & .order-cashflow-expense { color: var(--color-error); }
+}
+.h5-detail-records.order-operation-table {
+  & [data-field-key="action"]:only-child {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    &::after { content: "暂无记录"; color: var(--color-text-secondary); font: var(--font-caption-2); }
+  }
+  & [data-field-key="content"] dt { display: none; }
+  & .order-detail__image-card {
+    width: var(--sz-42);
+    height: var(--sz-42);
+    & > .ant-image { width: 100%; height: 100%; }
+  }
+}
+
+.h5-detail-records.cashflow-details-table .h5-record__fields {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  & [data-field-key="direction"] { grid-area: 1 / 1; }
+  & [data-field-key="amount"] { grid-area: 1 / 2; }
+}
+.h5-order-detail .order-detail--read .h5-order-sections .ui-amount-count-summary__metric .ui-money {
+  flex-basis: 100%;
+}
+@media (max-width: 375px) {
+  .h5-order-detail .order-detail--read .h5-order-sections {
+    & .ui-amount-count-summary__metric {
+      padding-inline: var(--space-1);
+      & .ui-money { font-size: var(--fs-footnote); }
+    }
+    & .ui-amount-count-summary__separate { column-gap: var(--space-1); }
+  }
+}

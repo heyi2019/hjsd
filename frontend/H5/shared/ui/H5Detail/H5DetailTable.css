@@ -80,3 +80,23 @@
   }
   & .ant-table-cell { border-bottom-color: var(--tech-line); }
 }
+
+/* 只读明细逐条显示，长文本、金额与操作按钮留在当前记录内。 */
+.h5-detail-records {
+  min-width: 0;
+  max-width: 100%;
+  & > [role="listitem"] {
+    padding-block: var(--space-2);
+    & + [role="listitem"] { border-top: var(--border-w) solid var(--h5-line); }
+  }
+  & .h5-record__fields {
+    align-items: start;
+    gap: var(--space-1) var(--space-2);
+    overflow-wrap: anywhere;
+    & > div { display: flex; flex-wrap: wrap; gap: 0 var(--space-1); align-items: baseline; }
+    & dt { flex: none; color: var(--color-text-secondary); font: var(--font-caption-2); }
+    & dd { max-width: 100%; font: var(--font-caption); white-space: normal; }
+    & .ui-money { white-space: normal; overflow-wrap: anywhere; font-weight: 600; }
+    & .h5-record__actions { justify-content: end; }
+  }
+}

@@ -200,6 +200,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
       render: (value: string) => {
         const income = value === "IN";
         const label = income ? "收入" : "支出";
+        if (showDetailTable && !cards) return <span className={income ? "order-cashflow-income" : "order-cashflow-expense"}>{label}</span>;
         if (desktopEntry) return <span className={income ? "cashflow-income" : "cashflow-expense"}>{label}</span>;
         return cards ? <StatusTag status={value} label={label} color={income ? "green" : "red"} /> : label;
       } },
@@ -250,7 +251,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
       {target && poolError ? <Typography.Text type="danger" role="alert">资金账户加载失败，请取消后重试</Typography.Text> : null}
       {canRead && !emptyEntry ? <Form form={form} name={`cashflow-edit-${formId}`} component={false}
         disabled={orderEditor ? undefined : editDisabled || write.pending} onValuesChange={() => onDirtyChange?.(true)}>
-        {showDetailTable && loading && !details ? <span role="status">正在加载资金明细…</span> : showDetailTable ? <H5DetailTable {...table} compact className="cashflow-details-table" />
+        {showDetailTable && loading && !details ? <span role="status">正在加载资金明细…</span> : showDetailTable ? <H5DetailTable {...table} records={!target && typeof orderEditor !== "function"} compact className="cashflow-details-table" />
           : <DataTable {...table} desktopDetail className="cashflow-details-table ui-editable-records" pagination={false} size="small"
             h5Summary={["amount", "direction", "pool_name", "created_at", "operator", "note", "actions"]} />}
       </Form> : null}

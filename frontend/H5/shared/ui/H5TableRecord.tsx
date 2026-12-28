@@ -35,11 +35,12 @@ function fieldValue<T>(column: ColumnType<T>, row: T, index: number, isAction: b
   return rendered as ReactNode;
 }
 
-export function RecordFields<T>({ fields, row, index, className }: {
+export function RecordFields<T>({ fields, row, index, className, omitEmpty }: {
   fields: ColumnType<T>[];
   row: T;
   index: number;
   className?: string;
+  omitEmpty?: boolean;
 }) {
   return <dl className={className ? `h5-record__fields ${className}` : "h5-record__fields"}>{fields.map((column, position) => {
     const label = typeof column.title === "function" ? column.title({}) : column.title;
@@ -47,6 +48,7 @@ export function RecordFields<T>({ fields, row, index, className }: {
     const isAction = isActionColumn(column, label);
     const value = fieldValue(column, row, index, isAction);
     if (isAction && value == null) return null;
+    if (omitEmpty && (value === "-" || value === "—")) return null;
     return <div key={key} data-field-key={columnKey(column)} className={isAction ? "h5-record__actions" : undefined}>
       {!isAction && <dt>{label}</dt>}<dd>{value}</dd>
     </div>;

@@ -1,3 +1,4 @@
+import { useListResume } from "@/shared/reload/useListResume";
 import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useCustomerListRefresh } from "../shared/list/useCustomerListRefresh";
 import { useCallback, useState } from "react";
@@ -26,19 +27,30 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
   const summaryRequest = useRecoverableQuery(active);
   const mounted = useMountedRef();
 
+  const beginList = useListResume(active);
+  const beginSummary = useListResume(active);
   const loadList = useCallback(async () => {
     if (!mounted.current) return;
     const request = listRequest.start();
-    setLoading(true);
     const dates = todo ? { todo } : createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {};
+    const params = {
+      ...dates,
+      ...(openOnly ? { status: "OPEN" } : {}),
+      ...(keyword.trim() ? { keyword: keyword.trim() } : {}),
+      ...(sortDesc ? {} : { sort_desc: false }),
+      limit: pageSize, offset: (page - 1) * pageSize,
+    };
+    const display = beginList(params);
+    setLoading(!display.resume);
     try {
-      const result = await leadsApi.page({ ...dates, ...(openOnly ? { status: "OPEN" } : {}), ...(keyword.trim() ? { keyword: keyword.trim() } : {}), ...(sortDesc ? {} : { sort_desc: false }), limit: pageSize, offset: (page - 1) * pageSize });
+      const result = await leadsApi.page(params);
       if (!mounted.current || !listRequest.isCurrent(request)) return;
       assertPageResponse(result);
       if (!result.items.length && page > 1 && (page - 1) * pageSize >= result.total) {
         setPage(Math.max(1, Math.ceil(result.total / pageSize)));
         return;
       }
+      display.commit();
       setRows(result.items);
       setTotal(result.total);
       setError(null);
@@ -48,30 +60,35 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
     } finally {
       if (mounted.current && listRequest.isCurrent(request)) setLoading(false);
     }
-  }, [keyword, todo, openOnly, page, pageSize, sortDesc, createdPeriod?.from, createdPeriod?.to, listRequest, mounted]);
+  }, [keyword, todo, openOnly, page, pageSize, sortDesc, createdPeriod?.from, createdPeriod?.to, listRequest, mounted, beginList]);
 
   const summaryTodo = todo && todo !== "UNASSIGNED" ? "ALL" : todo;
   const loadSummary = useCallback(async () => {
     if (!mounted.current) return;
     const request = summaryRequest.start();
-    setSummaryLoading(true);
     setSummaryError(null);
     const dates: Parameters<typeof leadsApi.summary>[0] = summaryTodo ? { todo: summaryTodo } : createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {};
+    const params = { ...dates, ...(keyword.trim() ? { keyword: keyword.trim() } : {}) };
+    const display = beginSummary(params);
+    setSummaryLoading(!display.resume);
     try {
-      const result = await leadsApi.summary({ ...dates, ...(keyword.trim() ? { keyword: keyword.trim() } : {}) });
+      const result = await leadsApi.summary(params);
       if (!result || !Number.isSafeInteger(result.total_count) || result.total_count < 0
           || !Number.isSafeInteger(result.open_count) || result.open_count < 0
           || result.open_count > result.total_count) {
         throw new Error("客户需求统计数据不完整，请重新加载");
       }
-      if (mounted.current && summaryRequest.isCurrent(request)) setSummary(result);
+      if (mounted.current && summaryRequest.isCurrent(request)) {
+        display.commit();
+        setSummary(result);
+      }
     } catch (err) {
       summaryRequest.onFailure(request, err, loadSummary);
       if (mounted.current && summaryRequest.isCurrent(request)) setSummaryError(normalizeError(err));
     } finally {
       if (mounted.current && summaryRequest.isCurrent(request)) setSummaryLoading(false);
     }
-  }, [keyword, summaryTodo, createdPeriod?.from, createdPeriod?.to, summaryRequest, mounted]);
+  }, [keyword, summaryTodo, createdPeriod?.from, createdPeriod?.to, summaryRequest, mounted, beginSummary]);
 
   const resetKey = JSON.stringify([createdPeriod?.from, createdPeriod?.to]);
   const load = useCustomerListRefresh({

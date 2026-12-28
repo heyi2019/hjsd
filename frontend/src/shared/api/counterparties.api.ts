@@ -17,7 +17,8 @@ export const counterpartiesApi = {
     api.get<PageResponse<Counterparty> & Partial<CustomerSummary>>("/counterparties/page", {
       params: { today_date: today(), limit: 10, offset: 0, ...params },
       paramsSerializer: { indexes: null },
-    }).then((r) => r.data),
+      awaitFresh: true,
+    } as CacheAwareRequestConfig).then((r) => r.data),
   create: (payload: Partial<Counterparty>, key: string) =>
     api.post<Counterparty>("/counterparties", payload, { headers: { "Idempotency-Key": key } }).then((r) => r.data),
   getByNumber: (number: string) => api.get<Counterparty>(`/counterparties/by-number/${encodeURIComponent(number)}`).then(r => r.data),

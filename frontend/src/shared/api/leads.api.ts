@@ -28,8 +28,9 @@ export const leadsApi = {
     api.get<PageResponse<Lead>>("/leads/page", {
       params: { limit: 10, offset: 0, ...params },
       refreshCache: params?.customer_id != null,
+      awaitFresh: true,
     } as CacheAwareRequestConfig).then((r) => r.data),
-  summary: (params?: CreatedDateFilter & { keyword?: string; todo?: LeadTodo }) => api.get<LeadSummary>("/leads/summary", { params }).then(r => r.data),
+  summary: (params?: CreatedDateFilter & { keyword?: string; todo?: LeadTodo }) => api.get<LeadSummary>("/leads/summary", { params, awaitFresh: true } as CacheAwareRequestConfig).then(r => r.data),
   create: (data: Record<string, unknown>, key: string) => api.post<Lead>("/leads", data, { headers: { "Idempotency-Key": key } }).then(r => r.data),
   update: (id: number, data: Record<string, unknown>) => api.patch<Lead>(`/leads/${id}`, data).then(r => r.data),
   close: (id: number, data: LeadOperation & { reason?: string }) => api.post<Lead>(`/leads/${id}/close`, data).then(r => r.data),

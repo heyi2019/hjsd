@@ -1,3 +1,5 @@
+import { useListResume } from "@/shared/reload/useListResume";
+import { today as currentDate } from "@/shared/lib/format";
 import { readListDefaults, useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useCustomerListRefresh } from "../shared/list/useCustomerListRefresh";
 import { useCallback, useState } from "react";
@@ -34,25 +36,29 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
   const request = useRecoverableQuery(active);
   const mounted = useMountedRef();
 
+  const beginList = useListResume(active);
   const loadList = useCallback(async () => {
     if (!mounted.current) return;
     const token = request.start();
-    setLoading(true);
+    const params = {
+      ...(keyword.trim() ? { keyword: keyword.trim() } : {}),
+      ...(statusFilter ? { status: statusFilter } : {}),
+      ...(creatorFilter.length > 0 ? { created_by: creatorFilter } : {}),
+      ...(createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {}),
+      ...(sortDesc ? {} : { sort_desc: false }),
+      limit: pageSize, offset: (page - 1) * pageSize,
+    };
+    const display = beginList({ ...params, today_date: currentDate() });
+    setLoading(!display.resume);
     try {
-      const result = await counterpartiesApi.page({
-        ...(keyword.trim() ? { keyword: keyword.trim() } : {}),
-        ...(statusFilter ? { status: statusFilter } : {}),
-        ...(creatorFilter.length > 0 ? { created_by: creatorFilter } : {}),
-        ...(createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {}),
-        ...(sortDesc ? {} : { sort_desc: false }),
-        limit: pageSize, offset: (page - 1) * pageSize,
-      });
+      const result = await counterpartiesApi.page(params);
       if (!mounted.current || !request.isCurrent(token)) return;
       assertPageResponse(result);
       if (!result.items.length && page > 1 && (page - 1) * pageSize >= result.total) {
         setPage(Math.max(1, Math.ceil(result.total / pageSize)));
         return;
       }
+      display.commit();
       setRows(result.items);
       setTotal(result.total);
       setCounts({ history: result.total_count, month: result.month_count, today: result.today_count });
@@ -63,7 +69,7 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
     } finally {
       if (mounted.current && request.isCurrent(token)) setLoading(false);
     }
-  }, [creatorFilter, keyword, page, pageSize, sortDesc, statusFilter, createdPeriod?.from, createdPeriod?.to, request, mounted]);
+  }, [creatorFilter, keyword, page, pageSize, sortDesc, statusFilter, createdPeriod?.from, createdPeriod?.to, request, mounted, beginList]);
 
   const load = useCustomerListRefresh({
     active, page, setPage, loadList, listRequest: request,

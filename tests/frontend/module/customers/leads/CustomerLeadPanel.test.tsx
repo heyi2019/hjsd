@@ -397,6 +397,39 @@ describe("客户中心工具栏搜索", () => {
     await waitFor(() => expect(within(modal).getByRole("button", { name: submitLabel })).toBeEnabled());
   });
 
+  it("切回相同条件时合作方、需求及统计保留内容，后台响应到达后更新", async () => {
+    vi.mocked(counterpartiesApi.page).mockResolvedValue(pageResponse([]));
+    const view = renderHook((active: boolean) => ({
+      party: useCounterpartyList(active), lead: useCustomerLeadList(active),
+    }), { initialProps: true });
+    await waitFor(() => {
+      expect(view.result.current.party.rows).toEqual([]);
+      expect(view.result.current.lead.rows).toHaveLength(2);
+      expect(view.result.current.lead.summary?.total_count).toBe(2);
+    });
+    view.rerender(false);
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    vi.mocked(counterpartiesApi.page).mockImplementationOnce(async () => {
+      await pending;
+      return { ...pageResponse([]), total_count: 5 };
+    });
+    vi.mocked(leadsApi.page).mockImplementationOnce(async () => { await pending; return pageResponse([]); });
+    vi.mocked(leadsApi.summary).mockImplementationOnce(async () => {
+      await pending;
+      return { total_count: 0, open_count: 0 };
+    });
+    view.rerender(true);
+    expect(view.result.current.party.loading).toBe(false);
+    expect(view.result.current.lead).toMatchObject({ loading: false, summaryLoading: false, rows: leads });
+    await act(async () => release());
+    await waitFor(() => {
+      expect(view.result.current.party.counts.history).toBe(5);
+      expect(view.result.current.lead.rows).toEqual([]);
+      expect(view.result.current.lead.summary?.total_count).toBe(0);
+    });
+  });
+
   it("客户、合作方与需求保存完成后刷新当前筛选条件", async () => {
     vi.mocked(customersApi.page).mockResolvedValue(pageResponse([]));
     vi.mocked(customersApi.summary).mockResolvedValue({ total_count: 0, month_count: 0, today_count: 0 });

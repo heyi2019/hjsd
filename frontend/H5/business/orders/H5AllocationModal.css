@@ -19,25 +19,34 @@
   }
 }
 
-.h5-action-card.allocation-modal .orders-allocation-row.is-action {
+:root[data-h5-period] .h5-action-card.allocation-modal .business-registration-form .orders-allocation-row.is-action {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-column: 1 / -1;
+  align-items: start;
   gap: var(--space-2);
+  & > .ant-form-item {
+    --h5-label-track: max-content;
+    min-width: 0;
+    grid-column: auto;
+    margin: 0;
+  }
+  /* 人员与比例共用左侧标签宽度，必填星号不挤动文字。 */
+  & > .responsible-employee-select,
+  & > .responsible-employee-select + .ant-form-item {
+    --h5-label-track: var(--sz-40);
+  }
+  & > .responsible-employee-select {
+    grid-column: 1 / -1;
+    & .ant-form-item-label > label {
+      font-weight: 600;
+      color: var(--color-text-primary);
+    }
+  }
   & + .orders-allocation-row {
     border-top: var(--border-w) solid var(--h5-line);
     padding-block-start: var(--space-2);
   }
-}
-
-@container (max-width: 520px) {
-  .h5-action-card.allocation-modal .orders-allocation-row.is-action {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.h5-action-card.allocation-modal .orders-allocation-row > .responsible-employee-select {
-  grid-column: 1 / -1;
 }
 
 .h5-action-card.allocation-modal .business-registration-form {

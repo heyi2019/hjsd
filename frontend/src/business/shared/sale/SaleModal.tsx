@@ -79,10 +79,11 @@ function SaleForm(props: InventorySaleModalProps & { account: Account; inventory
     account, isConsignment, onCreated: props.onCreated, onClose: props.onClose,
     accountKey, session, employees, resolvePlan,
   });
+  const submitDisabled = missingSource || choice.needsChoice || !fields.ready || lookupLoading || !!lookupError || submitting;
   const saleError = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (mobile && error) saleError.current?.scrollIntoView?.({ block: "center", behavior: "instant" });
-  }, [error, mobile]);
+    if (mobile && (error || planError || lookupError)) saleError.current?.scrollIntoView?.({ block: "center", behavior: "instant" });
+  }, [error, planError, lookupError, mobile]);
 
   return (
     <>
@@ -99,7 +100,7 @@ function SaleForm(props: InventorySaleModalProps & { account: Account; inventory
       cancelText="取消"
       cancelButtonProps={{ disabled: submitting }}
       footer={
-        <PermissionButton permission="order.sale" type="primary" loading={submitting} disabled={missingSource || choice.needsChoice} onClick={() => form.submit()}>
+        <PermissionButton permission="order.sale" type="primary" loading={submitting} disabled={submitDisabled} onClick={() => form.submit()}>
           确认售出
         </PermissionButton>
       }
@@ -107,7 +108,7 @@ function SaleForm(props: InventorySaleModalProps & { account: Account; inventory
         name: formName,
         scope: saleScope,
         form,
-        onFinish: submit,
+        onFinish: (values) => { if (!submitDisabled) return submit(values); },
         ...(mobile && {
           scrollToFirstError: false,
           onFinishFailed: ({ errorFields }) => {
@@ -131,8 +132,8 @@ function SaleForm(props: InventorySaleModalProps & { account: Account; inventory
       renderContent={(registrationForm) => (
         <>
           {missingSource && <Alert type="warning" showIcon message="该库存账号未关联到入库订单，无法登记售出" />}
-          {mobile && error ? <div ref={saleError}><ErrorBanner error={error} /></div> : <ErrorBanner error={error} />}
-          {!error && <ErrorBanner error={planError} />}
+          {mobile && (error || planError || lookupError) && <div ref={saleError} />}
+          <ErrorBanner error={error ?? planError} />
           <ErrorBanner error={lookupError} onRetry={() => void loadLookups()} retrying={lookupLoading} />
           <ParticipantChoice choice={choice} disabled={submitting} />
           <InventoryAccountSummary account={account} metric={mobile ? undefined : {

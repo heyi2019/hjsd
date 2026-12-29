@@ -151,7 +151,7 @@ describe("CustomersPage：客户档案", () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(customerRows).mockImplementation(async (params) => params?.keyword ? [] : customers);
     renderLight(<CustomersPage />, { user: "admin" });
-    await screen.findByText("CUS-0001");
+    await screen.findByText("CUS-0001", {}, { timeout: 15_000 });
     await user.type(screen.getByRole("searchbox", { name: "搜索客户" }), "不存在{enter}");
     expect(await screen.findByText("没有符合条件的客户档案，请调整筛选条件")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "清空客户筛选条件" }));

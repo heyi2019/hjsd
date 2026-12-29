@@ -247,6 +247,27 @@ it("订单直达预取并行读取汇总，切换会话后不再发起列表请�
   expect(ordersApi.listPage).toHaveBeenCalledWith({ mine: false, sort_desc: true, limit: 10, offset: 0 });
 });
 
+it("客户需求池直达仅预取授权的无筛选列表和统计，保留个人排序与分页", async () => {
+  const { prefetchEntry } = await import("@/app/pagePrefetch");
+  const lists = await import("@/shared/lib/lists/listColumns");
+  const defaults = vi.spyOn(lists, "readListDefaults").mockResolvedValue({ pageSize: 25, sortDesc: false });
+  try {
+    const allow = (code: string) => code === "lead.read";
+    prefetchEntry("/customers", "?tab=leads", () => false, false);
+    prefetchEntry("/customers", "?tab=leads&keyword=AA", allow, false);
+    prefetchEntry("/customers/leads/17", "", allow, true);
+    prefetchEntry("/customers", "?tab=leads", allow, false);
+    await waitFor(() => expect(leadsApi.page).toHaveBeenCalledTimes(1));
+    expect(leadsApi.page).toHaveBeenCalledWith({ limit: 25, offset: 0, sort_desc: false });
+    expect(leadsApi.summary).toHaveBeenCalledTimes(1);
+    expect(leadsApi.summary).toHaveBeenCalledWith({});
+    expect(customersApi.page).not.toHaveBeenCalled();
+    expect(counterpartiesApi.page).not.toHaveBeenCalled();
+  } finally {
+    defaults.mockRestore();
+  }
+});
+
 it("H5 我的订单只预取本人数据，附加筛选时不提前查询", async () => {
   const { prefetchEntry } = await import("@/app/pagePrefetch");
   prefetchEntry("/business/ledger", "?mine=true&keyword=TH", () => true, true);
@@ -438,7 +459,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     vi.mocked(leadsApi.page).mockReturnValueOnce(pagePending);
     await renderShell({ user: "admin", initialPath: "/customers" });
     await ui.click(await screen.findByRole("tab", { name: "客户需求池" }, { timeout: 10_000 }));
-    expect(screen.getByRole("columnheader", { name: "需求编号" })).toBeVisible();
+    expect(await screen.findByRole("columnheader", { name: "需求编号" })).toBeVisible();
     expect(screen.getByRole("status", { name: "正在加载数据" })).toBeVisible();
     expect(screen.queryByText("暂无客户需求")).not.toBeInTheDocument();
     expect(leadsApi.page).not.toHaveBeenCalled();

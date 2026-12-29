@@ -19,7 +19,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
   const [total, setTotal] = useState(0);
   const [searchInput, setSearchInput] = useState("");
   const [keyword, setKeyword] = useState("");
-  const { sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("LEAD");
+  const { ready: defaultsReady, sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("LEAD");
   const [page, setPage] = useState(1);
   const [todo, setTodo] = useState<LeadTodo>();
   const [openOnly, setOpenOnly] = useState(false);
@@ -30,7 +30,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
   const beginList = useListResume(active);
   const beginSummary = useListResume(active);
   const loadList = useCallback(async () => {
-    if (!mounted.current) return;
+    if (!defaultsReady || !mounted.current) return;
     const request = listRequest.start();
     const dates = todo ? { todo } : createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {};
     const params = {
@@ -60,7 +60,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
     } finally {
       if (mounted.current && listRequest.isCurrent(request)) setLoading(false);
     }
-  }, [keyword, todo, openOnly, page, pageSize, sortDesc, createdPeriod?.from, createdPeriod?.to, listRequest, mounted, beginList]);
+  }, [keyword, todo, openOnly, page, pageSize, sortDesc, createdPeriod?.from, createdPeriod?.to, listRequest, mounted, beginList, defaultsReady]);
 
   const summaryTodo = todo && todo !== "UNASSIGNED" ? "ALL" : todo;
   const loadSummary = useCallback(async () => {
@@ -96,7 +96,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
   });
 
   return {
-    todo, setTodo, openOnly, setOpenOnly, rows, total, summary, loading, summaryLoading, error, summaryError,
+    todo, setTodo, openOnly, setOpenOnly, rows, total, summary, loading: loading || (active && !defaultsReady), summaryLoading, error, summaryError,
     searchInput, setSearchInput, keyword, setKeyword, sortDesc, setSortDesc,
     page, setPage, pageSize, setPageSize, setError, load, loadList, loadSummary,
   };

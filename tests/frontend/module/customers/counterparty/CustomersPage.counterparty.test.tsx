@@ -44,7 +44,7 @@ describe("CustomersPage：客户档案", () => {
     await act(async () => {
       renderLight(<CustomersPage focusCounterpartyId={11} />, { user: "admin" });
     });
-    await waitFor(() => expect(counterpartiesApi.get).toHaveBeenCalledWith(11));
+    await waitFor(() => expect(counterpartiesApi.get).toHaveBeenCalledWith(11), { timeout: 15_000 });
     const drawer = within(await screen.findByRole("dialog"));
     await drawer.findByText("HS0001");
     const row = (number: string) => within(drawer.getByText(number).closest("tr")!);

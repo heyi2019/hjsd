@@ -24,7 +24,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   const [summaryError, setSummaryError] = useState<{ message: string; code?: string } | null>(null);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [loading, setLoading] = useState(false);
-  const { sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("CUSTOMER");
+  const { ready: defaultsReady, sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("CUSTOMER");
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState("");
   const [keyword, setKeyword] = useState("");
@@ -84,7 +84,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   const beginList = useListResume(active);
   const beginSummary = useListResume(active);
   const loadList = useCallback(async () => {
-    if (!mounted.current) return;
+    if (!defaultsReady || !mounted.current) return;
     const request = listRequest.start();
     const params = {
       ...filters,
@@ -113,7 +113,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
     }).finally(() => {
       if (mounted.current && listRequest.isCurrent(request)) setLoading(false);
     });
-  }, [filters, page, pageSize, sortDesc, listRequest, mounted, beginList]);
+  }, [filters, page, pageSize, sortDesc, listRequest, mounted, beginList, defaultsReady]);
 
   const loadSummary = useCallback(async () => {
     if (!mounted.current) return;
@@ -149,7 +149,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   });
 
   return {
-    rows, total, periodCount, summary, summaryLoading, summaryError, error, loading,
+    rows, total, periodCount, summary, summaryLoading, summaryError, error, loading: loading || (active && !defaultsReady),
     sortDesc, setSortDesc, page, setPage, pageSize, setPageSize,
     searchInput, setSearchInput, keyword, setKeyword, statusFilter, setStatusFilter,
     creatorFilter, setCreatorFilter, exporting: exportAction.pending, exportCustomers, load, loadSummary,

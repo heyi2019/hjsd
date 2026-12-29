@@ -2,6 +2,7 @@ import { AiAcquisitionPage, ArtworkPage, WeiboPublisherPage } from "../workbench
 import type { ReportPeriod } from "../shared/lib/reportPeriod";
 import { captureApiSession, captureReadScope } from "../shared/api/client";
 import { InventoryPanel, OrdersLedgerPanel, InstallmentsPanel } from "../business/businessPanels";
+import { CustomerPanel, CounterpartyPanel, CustomerLeadPanel } from "../customers/customerPanels";
 import { ReportCommission } from "../operations/reportEntry";
 import { SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "../settings/configCatalog";
 import { visibleFundsTabs } from "./navigation";
@@ -131,12 +132,10 @@ export function prefetchEntry(pathname: string, search: string, can: Can, mobile
   } else if (page === "funds" || page === "customers") {
     void prefetchPage(page);
     prepareCenterList(page, can, query.get("tab") ?? tab);
-    // 资金总览的首次读取由外壳交接，后续激活时强制刷新。
-    if (page === "customers" && !tab && !search && can("customer.read")) prepareCustomerHome();
-    if (page === "customers" && !tab && search === "?tab=counterparties" && can("counterparty.read")) {
-      const current = captureApiSession();
-      void import("../customers/counterparty/useCounterpartyList").then(module => module.prefetchCounterparties(current))
-        .catch(() => undefined);
+    if (page === "customers" && !tab) {
+      if (!search && can("customer.read")) prepareCustomerEntry("CUSTOMER", mobile);
+      else if (search === "?tab=counterparties" && can("counterparty.read")) prepareCustomerEntry("COUNTERPARTY", mobile);
+      else if (search === "?tab=leads" && can("lead.read")) prepareCustomerEntry("LEAD", mobile);
     }
   } else if (page === "business") {
     if (tab === "ledger" && can("order.read")) {
@@ -181,10 +180,13 @@ function warmSettingsCode(pathname: string, mobile: boolean, can?: Can) {
     .catch(() => undefined);
 }
 
-function prepareCustomerHome() {
-  const current = captureApiSession();
-  void import("../customers/profiles/customerHomePrefetch").then(module => module.prefetchCustomerHome(current))
+function prepareCustomerEntry(scope: "CUSTOMER" | "COUNTERPARTY" | "LEAD", mobile: boolean, intent = false) {
+  const valid = captureReadScope();
+  const href = window.location.href;
+  const current = () => valid() && (intent || window.location.href === href);
+  void import("../customers/customerEntry").then(module => module.prefetchCustomerEntry(scope, current, mobile))
     .catch(() => undefined);
+  void ({ CUSTOMER: CustomerPanel, COUNTERPARTY: CounterpartyPanel, LEAD: CustomerLeadPanel })[scope].preload();
 }
 
 // 页签预热只读列表配置，沿用当前账号的共享缓存。
@@ -211,7 +213,7 @@ export function prefetchOnIntent(key: string, can: Can, visited = false) {
     return;
   }
   void prefetchPage(key);
-  if (key === "customers" && !visited && can("customer.read")) prepareCustomerHome();
+  if (key === "customers" && !visited && can("customer.read")) prepareCustomerEntry("CUSTOMER", false, true);
   else prepareCenterList(key, can);
 }
 

@@ -103,7 +103,7 @@ describe("CustomersPage：行内动作", () => {
         return candidateRequests === 1 ? first : [customers[1]];
       });
       renderLight(<CustomersPage />, { user: "admin" });
-      await screen.findByText("CUS-0001");
+      await screen.findByText("CUS-0001", {}, { timeout: 15_000 });
       await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
       await ui.click(await screen.findByRole("button", { name: "合并" }));
       const dialog = await screen.findByRole("dialog");

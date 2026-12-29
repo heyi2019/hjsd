@@ -11,7 +11,7 @@ function canStartDefaultPage(customViewKey: string) {
 
 /** 预取只填充参数完全匹配的 GET 缓存。页面仍等真实配置就绪后再读取。 */
 export async function prefetchListFirstPage(
-  scope: "INSTALLMENT" | "LEDGER" | "INVENTORY",
+  scope: "INSTALLMENT" | "LEDGER" | "INVENTORY" | "CUSTOMER" | "COUNTERPARTY" | "LEAD",
   current: () => boolean,
   mobile: boolean,
   load: (limit: number, sortDesc: boolean) => Promise<unknown>,
@@ -19,7 +19,7 @@ export async function prefetchListFirstPage(
   const customViewKey = `erp.${scope.toLowerCase()}.customView`;
   const defaults = readListDefaults(scope);
   // 仅在列表会等待真实配置的入口抢先读默认页。PC 先给已缓存的分页偏好一帧时间。
-  const anticipate = mobile || scope === "INSTALLMENT";
+  const anticipate = mobile || scope === "INSTALLMENT" || scope === "CUSTOMER" || scope === "COUNTERPARTY" || scope === "LEAD";
   let early: Promise<unknown> | undefined;
   let frame: number | undefined;
   function startDefault() {

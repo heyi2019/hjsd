@@ -1,6 +1,6 @@
 import { useListResume } from "@/shared/reload/useListResume";
 import { today as currentDate } from "@/shared/lib/format";
-import { readListDefaults, useListDefaults } from "@/shared/lib/lists/listColumns";
+import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useCustomerListRefresh } from "../shared/list/useCustomerListRefresh";
 import { useCallback, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
@@ -9,17 +9,6 @@ import type { Counterparty } from "../../shared/api/types/customers";
 import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
 import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
-
-/** 仅直达无筛选的合作方首页时使用，沿用列表默认值。 */
-export async function prefetchCounterparties(current: () => boolean) {
-  if (!current()) return;
-  const defaults = await readListDefaults("COUNTERPARTY");
-  if (!current()) return;
-  await counterpartiesApi.page({
-    ...(defaults.sortDesc ? {} : { sort_desc: false }),
-    limit: defaults.pageSize, offset: 0,
-  });
-}
 
 export function useCounterpartyList(active: boolean, createdPeriod?: { from: string; to: string } | null) {
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
@@ -31,14 +20,14 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [counts, setCounts] = useState<{ history?: number; month?: number; today?: number }>({});
   const [total, setTotal] = useState(0);
-  const { sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("COUNTERPARTY");
+  const { ready: defaultsReady, sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("COUNTERPARTY");
   const [page, setPage] = useState(1);
   const request = useRecoverableQuery(active);
   const mounted = useMountedRef();
 
   const beginList = useListResume(active);
   const loadList = useCallback(async () => {
-    if (!mounted.current) return;
+    if (!defaultsReady || !mounted.current) return;
     const token = request.start();
     const params = {
       ...(keyword.trim() ? { keyword: keyword.trim() } : {}),
@@ -69,7 +58,7 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
     } finally {
       if (mounted.current && request.isCurrent(token)) setLoading(false);
     }
-  }, [creatorFilter, keyword, page, pageSize, sortDesc, statusFilter, createdPeriod?.from, createdPeriod?.to, request, mounted, beginList]);
+  }, [creatorFilter, keyword, page, pageSize, sortDesc, statusFilter, createdPeriod?.from, createdPeriod?.to, request, mounted, beginList, defaultsReady]);
 
   const load = useCustomerListRefresh({
     active, page, setPage, loadList, listRequest: request,
@@ -86,6 +75,6 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
 
   return {
     countsError, statusFilter, setStatusFilter, searchInput, setSearchInput, keyword, setKeyword, creatorFilter, setCreatorFilter,
-    rows, total, counts, loading, error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load,
+    rows, total, counts, loading: loading || (active && !defaultsReady), error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load,
   };
 }

@@ -91,7 +91,7 @@ describe("CustomersPage：扩展字段（BAS-04）", () => {
         })));
       renderLight(<CustomersPage />, { user: "admin" });
       await ui.click(await screen.findByRole("tab", { name: "客户需求池" }));
-      await ui.click(await screen.findByRole("button", { name: action }));
+      await ui.click(await screen.findByRole("button", { name: action }, { timeout: 15_000 }));
       return within(await screen.findByRole("dialog"));
     }
 

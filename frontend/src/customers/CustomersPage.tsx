@@ -3,16 +3,14 @@ import type { Dayjs } from "dayjs";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { isH5CustomerDetail } from "@h5/customers/shared/useH5CustomerNavigation";
 import { Tabs } from "antd";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { MemoryRouter, useInRouterContext, useLocation, useMatch } from "react-router-dom";
-import { CustomerLeadPanel } from "./leads/CustomerLeadPanel";
+import { CustomerLeadPanel, CustomerPanel, CounterpartyPanel } from "./customerPanels";
 import "./CustomersPage.css";
 import "@h5/shared/ui/H5ReportLayout.css";
 import "@h5/customers/shared/H5CustomerLists.css";
 import { useSession } from "../shared/state/session";
 import "@h5/customers/shared/H5CustomerForms.css";
-import { CustomerPanel } from "./profiles/CustomerPanel";
-import { CounterpartyPanel } from "./counterparty/CounterpartyPanel";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
 import { ErrorBanner } from "../shared/ui";
@@ -20,8 +18,12 @@ import { DataTableLoadingProvider } from "../shared/ui/lists/DataTable";
 import { readListDefaults } from "../shared/lib/lists/listColumns";
 import { preloadLabel } from "../shared/ui/preloadLabel";
 
-function customerTabLabel(label: string, scope: string) {
-  return preloadLabel(label, () => { void readListDefaults(scope).catch(() => undefined); });
+const panels = { CUSTOMER: CustomerPanel, COUNTERPARTY: CounterpartyPanel, LEAD: CustomerLeadPanel };
+function customerTabLabel(label: string, scope: keyof typeof panels) {
+  return preloadLabel(label, () => {
+    void panels[scope].preload();
+    void readListDefaults(scope).catch(() => undefined);
+  });
 }
 
 export function CustomersPage(props: CustomersPageProps = {}) {
@@ -102,7 +104,9 @@ function CustomersPageContent({
           { key: "leads", label: customerTabLabel("客户需求池", "LEAD"), children: <CustomerLeadPanel leadNo={active ? leadByNumber : undefined} active={active && periodState.ready && activeTab === "leads"} {...leadFilter} /> },
         ].filter(item => allowed.includes(item.key)).map(item => ({
           ...item,
-          children: <RetainedPanel active={active && activeTab === item.key}>{item.children}</RetainedPanel>,
+          children: <RetainedPanel active={active && activeTab === item.key}>
+            <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>{item.children}</Suspense>
+          </RetainedPanel>,
         }))}
       />
     </section>

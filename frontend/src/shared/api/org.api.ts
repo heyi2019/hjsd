@@ -11,7 +11,11 @@ export const employeesApi = {
   },
 };
 
+export interface UserAccessSnapshot { team_id: number | null; same_team: boolean; revision: string; role_permissions: string[]; permissions: string[] }
+
 export const usersApi = {
+  previewAccess: (id: number) => api.get<UserAccessSnapshot>(`/users/${id}/access-preview`,
+    { bypassCache: true } as CacheAwareRequestConfig).then(r => r.data),
   list: () => api.get<ManagedUser[]>("/users").then((r) => r.data),
   create: (payload: Record<string, unknown>) => api.post<ManagedUser>("/users", payload).then((r) => {
     notifyReferenceDataChanged("employees");

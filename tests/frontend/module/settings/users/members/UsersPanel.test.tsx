@@ -348,3 +348,25 @@ it("权限体检只列启用且需要核对的账号，区分范围和依赖", a
   expect(report.getByText(/导出订单台账需要查看订单台账/)).toBeVisible();
   expect(report.queryByText(/offline|safe/)).toBeNull();
 });
+
+it("员工视角按工作室收窄权限，解释被拒操作并可重新检测", async () => {
+  const result = { revision: "v1", same_team: false, team_id: 2, permissions: ["customer.read"], role_permissions: ["customer.read", "wechat.read"] };
+  vi.mocked(client.api).get.mockImplementation(async url => ({ data: url === "/users" ? [{ ...user, revision: "v1" }]
+    : url === "/users/7/access-preview" ? result : [] }) as never);
+  renderLight(<UsersPanel />, { user: "admin" });
+  await ui.click(await screen.findByText("员工视角与权限检测"));
+  await ui.click(screen.getByRole("combobox", { name: "选择预览员工" }));
+  await ui.click(await screen.findByText("业务同事（operator01）", { selector: ".ant-select-item-option-content" }));
+  const preview = within(screen.getByLabelText("员工视角与权限检测"));
+  expect(await preview.findByText(/工作室限制.*查看微信聊天/)).toBeVisible();
+  expect(preview.getByText(/PC 菜单/)).toHaveTextContent("客户中心");
+  expect(preview.getByText(/H5 菜单/)).not.toHaveTextContent("资金");
+  expect(preview.getByText("微信会话无权查看")).toBeVisible();
+  expect(preview.getByText(/导出聊天记录 · 缺少/)).toHaveTextContent("查看微信聊天");
+  expect(preview.getByText(/请切换至员工所在工作室核对/)).toBeVisible();
+  result.permissions = ["customer.read", "wechat.read"];
+  await ui.click(preview.getByRole("button", { name: "重新检测" }));
+  expect(await preview.findByText("微信会话仅本人")).toBeVisible();
+  expect(client.api.post).not.toHaveBeenCalled();
+  expect(client.api.patch).not.toHaveBeenCalled();
+});

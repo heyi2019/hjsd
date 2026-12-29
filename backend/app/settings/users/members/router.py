@@ -3,9 +3,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.errors import PermissionDenied
+from app.core.errors import AuthError, NotFound, PermissionDenied, Validation
 from app.core.security import (
-    PERM_INSTALLMENT_READ, PERM_ORDER_UPDATE,
+    CAPITAL_PERMISSIONS, PERM_INSTALLMENT_READ, PERM_ORDER_UPDATE,
     PERM_RECONCILIATION_CREATE, PERM_RECONCILIATION_CALIBRATE, PERM_RECONCILIATION_RESOLVE,
     PERM_LEAD_CREATE, PERM_LEAD_UPDATE, PERM_LEAD_CLOSE, PERM_LEAD_CONVERT,
     PERM_STUDIO_CREATE, PERM_STUDIO_UPDATE, PERM_DEPOSIT_POST, PERM_DEPOSIT_UPDATE,
@@ -16,11 +16,13 @@ from app.domain.users import User
 from app.settings.auth import credentials
 from app.settings.auth.account_output import public_user
 from app.settings.auth.schemas import OkOut, PublicUserOut
-from app.settings.auth.session import get_current_user
+from app.settings.auth.session import get_current_user, role_for_delegation_check
+from app.settings.auth.team_context import resolve_team_id
+from app.settings.auth.team_grants import restrict_team_grants
 from app.settings.users.members import writes as user_writes
 from app.settings.users._validation import protect_capital_account
 from app.settings.users._validation import can_change_status, check_account_creation, delegated_user_access
-from app.settings.users.members.schemas import EmployeeOption, PasswordResetRequest, UserCreate, UserUpdate
+from app.settings.users.members.schemas import EmployeeOption, PasswordResetRequest, UserAccessPreviewOut, UserCreate, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -39,6 +41,33 @@ def list_users(actor: CurrentUser = Depends(get_current_user), db: Session = Dep
         if edit or reset or status:
             result.append({**_delegated_output(item, reset), "can_change_status": status})
     return result
+
+
+@router.get("/{user_id}/access-preview", response_model=UserAccessPreviewOut)
+def preview_access(user_id: int, actor: CurrentUser = Depends(get_current_user),
+                   db: Session = Depends(get_db)) -> UserAccessPreviewOut:
+    """只读比对角色和工作室授权，不签发或切换令牌。"""
+    if not actor.is_admin:
+        raise PermissionDenied("仅管理员可检测员工权限")
+    user = db.get(User, user_id)
+    if user is None:
+        raise NotFound("账号不存在")
+    if not user.is_active:
+        raise Validation("账号已停用，请刷新人员列表")
+    try:
+        role = role_for_delegation_check(user, db)
+    except AuthError as exc:
+        raise Validation("角色已停用或不存在，请核对角色配置") from exc
+    if not actor.is_super_admin and (role.is_super_admin or CAPITAL_PERMISSIONS.intersection(role.permissions)):
+        raise PermissionDenied("仅超级管理员可检测资金授权账号")
+    effective = restrict_team_grants(role, db, lock=False)
+    try:
+        team_id = resolve_team_id(db, effective, str(actor.active_team_id) if effective.is_super_admin and actor.active_team_id else None)
+    except PermissionDenied as exc:
+        raise Validation(exc.message) from exc
+    return UserAccessPreviewOut(team_id=team_id, same_team=actor.active_team_id == team_id,
+                                revision=public_user(user)["revision"], role_permissions=sorted(role.permissions),
+                                permissions=sorted(effective.permissions))
 
 
 def _delegated_output(item: User, reset: bool) -> dict:

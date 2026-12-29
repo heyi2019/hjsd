@@ -343,6 +343,14 @@ def test_team_modules_restrict_role_and_live_requests(client: TestClient):
         {"id": first["id"], "name": "试用"}]
     assert client.get("/api/customers", headers={**auth, "X-Team-Id": str(second["id"])}).status_code == 403
     auth["X-Team-Id"] = str(first["id"])
+    preview = f"/api/users/{created.json()['id']}/access-preview"
+    assert client.get(preview, headers=auth).status_code == 403
+    result = client.get(preview, headers=admin)
+    assert result.status_code == 200, result.text
+    assert result.json()["permissions"] == client.get("/api/auth/me", headers=auth).json()["permissions"]
+    assert result.json()["role_permissions"] == ["account.self", "customer.read", "report.read"]
+    assert result.json()["team_id"] == first["id"]
+    assert set(result.json()) == {"revision", "role_permissions", "permissions", "team_id", "same_team"}
     assert client.get("/api/auth/me", headers=auth).json()["permissions"] == ["account.self", "customer.read"]
     assert client.get("/api/customers", headers=auth).status_code == 200
     assert client.post("/api/customers", headers=auth, json={"display_name": "越权"}).status_code == 403
@@ -353,6 +361,7 @@ def test_team_modules_restrict_role_and_live_requests(client: TestClient):
     saved = client.patch(url, headers=admin, json=patch)
     assert saved.status_code == 200, saved.text
     assert client.patch(url, headers=admin, json=patch).status_code == 409
+    assert client.get(preview, headers=admin).json()["permissions"] == ["account.self"]
     assert client.get("/api/auth/me", headers=auth).json()["permissions"] == ["account.self"]
     assert client.get("/api/customers", headers=auth).status_code == 403
     restored = client.patch(url, headers=admin, json={

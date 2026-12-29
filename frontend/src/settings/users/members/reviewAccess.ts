@@ -6,7 +6,7 @@ const poolActions = ["order.event.post", "finance.order.event.post", "studio.cre
   "deposit.post", "deposit.release", "deposit.post.studio", "deposit.release.studio", "reconciliation.create", "installment.pay", "payroll.pay", "studio.invest", "studio.withdraw"];
 
 export function reviewAccess(loaded: NonNullable<UserOptions["loaded"]>, role: ManagedRole,
-  scope: string, pools: number[], teams: number[], active: boolean, preview: boolean) {
+  scope: string, pools: number[], teams: number[], active: boolean, preview: boolean, checkPools = true) {
   const code = role.code;
   const admin = code === "ADMIN" || code === "CUSTOM_SUPER_ADMIN";
   const has = (key: string) => role.permissions.includes(key);
@@ -24,7 +24,7 @@ export function reviewAccess(loaded: NonNullable<UserOptions["loaded"]>, role: M
   } else if (!has("wechat.read") && ["wechat.export", "wechat.read.team", "wechat.read.all", "wechat.manage", "wechat.followup"].some(has)) {
     warnings.push("缺少查看微信聊天权限，微信范围及相关操作无法生效。");
   }
-  if (!admin && poolActions.some(has)) {
+  if (checkPools && !admin && poolActions.some(has)) {
     if (!count) warnings.push((pools.length ? "没有可用资金账户" : "尚未分配资金账户") + "，无法办理需要资金账户的收支。");
     if (has("finance.transfer") && count < 2) warnings.push("内部划转需要两个可用资金账户。");
   }

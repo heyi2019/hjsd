@@ -59,3 +59,9 @@ export const mobileNavigation = [
 ];
 
 export type MobileNavKey = (typeof mobileNavigation)[number]["key"];
+
+export function visibleNavigation(mobile: boolean, can: (code: string) => boolean) {
+  return (mobile ? mobileNavigation : desktopNavigation)
+    .filter(({ key }) => import.meta.env.MODE !== "guest" || key !== "settings")
+    .filter(({ key, requiredPermission }) => key === "operations" ? canAccessOperations(can) : key === "funds" ? visibleFundsTabs(can).length > 0 : !requiredPermission || can(requiredPermission));
+}

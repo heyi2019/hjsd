@@ -51,3 +51,11 @@ class UserUpdate(RequestModel):
     handover_user_id: DatabaseId | None = None
     handover_note: str | None = None
     handovers: list[TeamHandover] | None = None
+
+
+class UserAccessPreviewOut(BaseModel):
+    team_id: int | None
+    same_team: bool
+    revision: str
+    role_permissions: list[str]
+    permissions: list[str]

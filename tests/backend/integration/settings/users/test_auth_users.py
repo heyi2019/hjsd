@@ -1127,6 +1127,8 @@ def test_ordinary_admin_cannot_elevate_or_reset_super_admin(client: TestClient):
     auth = {"Authorization": f"Bearer {changed.json()['access_token']}"}
     me = client.get("/api/auth/me", headers=auth).json()
     assert me["role"] == "ADMIN" and not {"studio.withdraw", "studio.invest"}.intersection(me["permissions"])
+    assert client.get(f"/api/users/{root['id']}/access-preview", headers=auth).status_code == 403
+    assert client.get(f"/api/users/{ordinary['id']}/access-preview", headers=auth).status_code == 200
     assert client.patch(f"/api/users/{ordinary['id']}", headers=auth, json={"role": "CUSTOM_SUPER_ADMIN"}).status_code == 403
     assert client.post(f"/api/users/{root['id']}/reset-password", headers=auth, json={"password": "password789"}).status_code == 403
     for permission in ("studio.invest", "studio.withdraw"):

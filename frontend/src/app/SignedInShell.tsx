@@ -13,7 +13,7 @@ import { BellOutlined, DoubleLeftOutlined, DoubleRightOutlined, UserOutlined } f
 import { Space } from "antd";
 import { startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { matchPath, useLocation, useNavigate } from "react-router-dom";
-import { canAccessOperations, desktopNavigation, mobileNavigation, navigation, visibleFundsTabs } from "./navigation";
+import { navigation, visibleNavigation } from "./navigation";
 import { useTheme } from "../shared/state/theme";
 import { ListConfigNotice } from "../shared/ui/lists/ListConfigNotice";
 import { startPageLoadTiming } from "../shared/lib/pageLoadTiming";
@@ -118,9 +118,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   }, [active]);
   const [collapsed, setCollapsed] = useState(false);
   const navRef = useNavigationScrollEdges(!mobile);
-  const navItems = (mobile ? mobileNavigation : desktopNavigation)
-    .filter(({ key }) => import.meta.env.MODE !== "guest" || key !== "settings")
-    .filter(({ key, requiredPermission }) => key === "operations" ? canAccessOperations(can) : key === "funds" ? visibleFundsTabs(can).length > 0 : !requiredPermission || can(requiredPermission));
+  const navItems = visibleNavigation(mobile, can);
   const warmPages = navItems.map(entry => entry.key).join(",");
   useEffect(() => prefetchAllPages(warmPages.split(","), can, mobile), [warmPages, can, dataOwnerKey, mobile]);
   return (

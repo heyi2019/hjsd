@@ -1,3 +1,4 @@
+import { UserAccessSimulation } from "./UserAccessSimulation";
 import { UserAccessReview } from "./UserAccessReview";
 import { UserAccessPreview } from "./UserAccessPreview";
 import { Form, Input, Space } from "antd";
@@ -80,7 +81,7 @@ export function UsersPanel() {
     <ListCard className="organization-panel settings-record-card h5-settings-cards" headingLevel={3}
       title={<>{mobile && <H5SettingsIcon name="team" size={21} />}已配置人员</>} extra={createButton}>
     <ErrorBanner error={loadError} onRetry={() => void reload()} retrying={loading} />
-    {admin && loaded && !loadError && !loading && <UserAccessReview loaded={loaded} />}
+    {admin && loaded && !loadError && !loading && <><UserAccessReview loaded={loaded} /><UserAccessSimulation loaded={loaded} /></>}
     <DataTable<User> loadFailed={Boolean(loadError)}
       h5Summary={USER_SUMMARY}
       className="ui-admin-table settings-summary-records"

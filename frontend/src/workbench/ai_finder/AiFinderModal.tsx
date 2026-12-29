@@ -129,19 +129,21 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
         <div className="ai-finder__prompt">
           {!mobile && <label htmlFor={requirementId}>找号要求</label>}
           <Typography.Text type="secondary">用一句话描述你要找的号。</Typography.Text>
+          {!!requirement.length && <Typography.Text type="secondary">{requirement.length} / 500</Typography.Text>}
         </div>
         <div className="ai-finder__input">
           <Input.TextArea
             id={requirementId}
+            aria-label="找号要求"
             autoFocus={!mobile}
             value={requirement}
-            onChange={(event) => { setRequirement(event.target.value); setEditingConditions(false); setResult(null); }}
+            onChange={(event) => { action.clearError(); setRequirement(event.target.value); setEditingConditions(false); setResult(null); }}
             placeholder="例如：王者荣耀 安卓QQ 3000以内 皮肤多"
             autoSize={{ minRows: 2, maxRows: 4 }}
             maxLength={500}
             disabled={action.pending}
             onPressEnter={(event) => {
-              if (!event.shiftKey) {
+              if (!event.nativeEvent.isComposing && event.keyCode !== 229 && !event.shiftKey) {
                 event.preventDefault();
                 void search();
               }
@@ -174,7 +176,7 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
         <ErrorBanner error={action.error} />
         {result?.notice && <Alert type="info" showIcon message={result.notice} />}
 
-        {action.pending && <div className="ai-finder__loading"><Spin /> 正在识别需求并筛选账号…</div>}
+        {action.pending && <div role="status" className="ai-finder__loading"><Spin /> 正在识别需求并筛选账号…</div>}
 
         {result && (
           <>

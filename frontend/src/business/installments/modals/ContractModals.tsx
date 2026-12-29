@@ -145,7 +145,7 @@ export function DefaultModal({ controller }: { controller: ContractModalControll
       }
       testIdSuffix="installment-default"
     >
-      <CfgItem name="reason" label="违约原因" rules={[{ required: true, message: "请填写违约原因" }]}>
+      <CfgItem name="reason" label="违约原因" rules={[{ required: true, whitespace: true, message: "请填写违约原因" }]}>
         <Input.TextArea rows={3} />
       </CfgItem>
     </InstallmentActionModal>

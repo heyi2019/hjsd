@@ -174,7 +174,7 @@ export function WaiveModal({ controller }: { controller: ContractModalController
         label="减免日期"
         rules={[{ required: true, message: "请选择减免日期" }]}
       />
-      <CfgItem name="reason" label="减免原因" rules={[{ required: true, message: "请填写减免原因" }]}>
+      <CfgItem name="reason" label="减免原因" rules={[{ required: true, whitespace: true, message: "请填写减免原因" }]}>
         <Input.TextArea rows={2} />
       </CfgItem>
     </InstallmentActionModal>
@@ -219,7 +219,7 @@ export function ExtendModal({ controller }: { controller: ContractModalControlle
         }]}
         disabledDate={date => Boolean(originalDue && date.format("YYYY-MM-DD") <= originalDue)}
       />
-      <CfgItem name="reason" label="延期原因" rules={[{ required: true, message: "请填写延期原因" }]}>
+      <CfgItem name="reason" label="延期原因" rules={[{ required: true, whitespace: true, message: "请填写延期原因" }]}>
         <Input.TextArea rows={2} />
       </CfgItem>
     </InstallmentActionModal>

@@ -91,6 +91,7 @@ export function InstallmentActionModal({
       htmlType="submit"
       form={formId}
       loading={write.pending}
+      disabled={write.pending || !fieldConfig.ready}
     >
       {submitLabel}
     </PermissionButton>
@@ -132,12 +133,14 @@ export function InstallmentActionModal({
         initialValues: controller.initial,
         disabled: write.pending,
         onFinish: values => {
+          if (write.pending || !fieldConfig.ready) return;
+          const normalized = typeof values.reason === "string" ? { ...values, reason: values.reason.trim() } : values;
           const operationDates: Partial<Record<InstallmentActionModalProps["scope"], string>> = {
             INSTPAY: "paid_on", INSTSETTLE: "paid_on", INSTWAIVE: "waived_on",
             INSTRECOVER: "occurred_on", INSTDELIVER: "delivered_on", INSTCANCEL: "cancelled_on",
           };
           const operationDate = operationDates[scope];
-          onFinish(operationDate ? { ...values, [operationDate]: form.getFieldValue(operationDate) } : values);
+          onFinish(operationDate ? { ...normalized, [operationDate]: form.getFieldValue(operationDate) } : normalized);
         },
       }}
       renderContent={(registrationForm) => (

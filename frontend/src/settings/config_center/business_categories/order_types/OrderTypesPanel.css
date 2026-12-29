@@ -34,3 +34,20 @@
   opacity: .6;
 }
 .settings-desktop .order-types-panel .ui-datatable .ant-btn.order-type-disable:not(:disabled) { color: var(--color-error); }
+
+.order-type-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.order-type-name .anticon {
+  flex-shrink: 0;
+}
+
+.order-type-standard {
+  color: var(--color-text-secondary);
+}
+
+.settings-config-edit .order-type-description {
+  grid-column: 1 / -1;
+}

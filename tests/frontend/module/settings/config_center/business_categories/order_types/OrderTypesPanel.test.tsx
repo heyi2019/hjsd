@@ -143,6 +143,60 @@ describe("OrderTypesPanel 业务类型主数据", () => {
     await waitFor(() => expect(message.success).toHaveBeenCalled());
   });
 
+  it("启停进行中锁定其他行操作，刷新失败时先重新加载再允许写入", async () => {
+    let finish!: (value: OrderType) => void;
+    vi.mocked(orderTypesApi.setActive).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    vi.mocked(orderTypesApi.list).mockResolvedValueOnce(rows).mockRejectedValueOnce(new Error("刷新业务类型失败"));
+    renderLight(<OrderTypesPanel />, { user: "admin" });
+    await ui.click(within(await rowOf("回收")).getByRole("button", { name: "停用" }));
+    await ui.click(await screen.findByRole("button", { name: "确认" }));
+    expect(within(await rowOf("代挂")).getByRole("button", { name: "编辑" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "上移代挂" })).toBeDisabled();
+    expect(within(await rowOf("代挂")).getByRole("button", { name: "启用" })).toBeDisabled();
+    await act(async () => finish(rows[0]));
+    expect(await screen.findByText("刷新业务类型失败")).toBeVisible();
+    expect(screen.getByRole("button", { name: "上移代挂" })).toBeDisabled();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "上移代挂" })).toBeEnabled());
+    expect(orderTypesApi.setActive).toHaveBeenCalledOnce();
+  });
+
+  it("拒绝空白名称，取消可继续编辑，保存时只清除名称首尾空格", async () => {
+    renderLight(<OrderTypesPanel />, { user: "admin" });
+    await ui.click(within(await rowOf("回收")).getByRole("button", { name: "编辑" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const name = dialog.getByLabelText("名称");
+    await ui.clear(name);
+    await ui.type(name, "   ");
+    await ui.click(dialog.getByRole("button", { name: /保存/ }));
+    expect(await dialog.findByText("请输入业务类型名称")).toBeVisible();
+    expect(orderTypesApi.update).not.toHaveBeenCalled();
+    await ui.clear(name);
+    await ui.type(name, "  回收 A  ");
+    await ui.click(dialog.getByRole("button", { name: /取消/ }));
+    await ui.click(await screen.findByRole("button", { name: "继续编辑" }));
+    expect(name).toHaveValue("  回收 A  ");
+    await ui.click(dialog.getByRole("button", { name: /保存/ }));
+    await waitFor(() => expect(orderTypesApi.update).toHaveBeenCalledWith(1,
+      expect.objectContaining({ name: "回收 A", is_zero_principal: false })));
+  });
+
+  it("放弃修改后打开另一业务类型，显示新名称与零本金状态", async () => {
+    renderLight(<OrderTypesPanel />, { user: "admin" });
+    await ui.click(within(await rowOf("回收")).getByRole("button", { name: "编辑" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByLabelText("名称")).toHaveValue("回收");
+    await ui.type(dialog.getByLabelText("名称"), "草稿");
+    await ui.click(dialog.getByRole("button", { name: "取消" }));
+    await ui.click(await screen.findByRole("button", { name: "放弃修改" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await ui.click(within(await rowOf("代挂")).getByRole("button", { name: "编辑" }));
+    const next = within(await screen.findByRole("dialog"));
+    expect(next.getByLabelText("名称")).toHaveValue("代挂");
+    expect(next.getByRole("switch")).toBeChecked();
+    expect(orderTypesApi.update).not.toHaveBeenCalled();
+  });
+
   it("手机只读员工展开和收起业务类型详情", async () => {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

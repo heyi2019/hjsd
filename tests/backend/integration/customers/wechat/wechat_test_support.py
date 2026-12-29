@@ -12,3 +12,13 @@ def post_wechat_import(client, *, json, headers=None):
         return task
     data = task.json()
     return client.post(f"/api/wechat/sync-tasks/{data['id']}/items/{data['items'][0]['id']}/batches", json=json, headers=headers)
+
+
+def grant_viewer_conversation_access(client, admin, *, export=False):
+    """跨归属读取的用例显式授权；仅导出用例再开启导出。"""
+    permissions = ["wechat.read", "wechat.read.all"]
+    if export:
+        permissions.append("wechat.export")
+    response = client.put("/api/roles/VIEWER", headers=admin,
+                          json={"name": "微信查看测试", "permissions": permissions})
+    assert response.status_code == 200, response.text

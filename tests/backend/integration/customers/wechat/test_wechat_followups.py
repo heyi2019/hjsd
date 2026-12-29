@@ -197,7 +197,7 @@ def test_followup_permissions_require_owner_and_visible_customer(followup_contex
     assert hidden.status_code == 201
     assert post_followup(client, auth, own_conv, 'manage-only', expected_latest_id=None,
                          change_status=False, note='只有管理权限').status_code == 403
-    role.permissions = ['wechat.read', 'wechat.followup', 'customer.read']
+    role.permissions = ['wechat.read', 'wechat.read.all', 'wechat.followup', 'customer.read']
     db.commit()
     row = next(item for item in client.get('/api/wechat/conversations', headers=auth).json()['items'] if item['id'] == own_conv)
     assert row['can_followup'] and not row['can_manage']
@@ -262,7 +262,7 @@ def test_merged_customer_history_honors_source_customer_scope(followup_context, 
     from app.domain.parties import Customer
     from app.domain.users import CustomRole, User
     client, db, headers, cid, source, target, _ = followup_context
-    role = CustomRole(code='CUSTOM_FOLLOWUP_MERGE', name='跟进范围', permissions=['wechat.read','customer.read'], is_active=True, is_deleted=False)
+    role = CustomRole(code='CUSTOM_FOLLOWUP_MERGE', name='跟进范围', permissions=['wechat.read','wechat.read.all','customer.read'], is_active=True, is_deleted=False)
     owner = User(username='followup_target_owner', display_name='目标负责人', password_hash='x', role=role.code, owner_scope='SELF', pool_ids=[], team_ids=[], is_active=True)
     other = User(username='followup_source_owner', display_name='来源负责人', password_hash='x', role=role.code, owner_scope='SELF', pool_ids=[], team_ids=[], is_active=True)
     db.add_all([role,owner,other]); db.flush()

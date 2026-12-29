@@ -1,5 +1,5 @@
 """WECHAT-01 微信消息读取、排序与导出。"""
-from wechat_test_support import post_wechat_import
+from wechat_test_support import grant_viewer_conversation_access, post_wechat_import
 import pytest
 from sqlalchemy import select
 
@@ -8,6 +8,7 @@ pytestmark = pytest.mark.db
 
 
 def test_pagination_and_viewer_read_are_audited(seeded_client, seeded_db, headers, viewer_headers):
+    grant_viewer_conversation_access(seeded_client, headers)
     from app.domain.enums import AuditAction
     from app.domain.foundation import AuditLog
 
@@ -28,6 +29,7 @@ def test_pagination_and_viewer_read_are_audited(seeded_client, seeded_db, header
 
 
 def test_evidence_message_lookup_checks_conversation_and_audits(seeded_client, seeded_db, headers, viewer_headers):
+    grant_viewer_conversation_access(seeded_client, headers)
     from app.domain.enums import AuditAction
     from app.domain.foundation import AuditLog
     body = {'account':'wx-evidence', 'conversation':'chat', 'name':'客户', 'kind':'PRIVATE', 'messages':[{'server_id':'1','sent_at':1796928090,'sender':'p','kind':'text','content':'依据'}]}
@@ -42,6 +44,7 @@ def test_evidence_message_lookup_checks_conversation_and_audits(seeded_client, s
 
 
 def test_all_real_roles_can_read_team_messages_without_other_domain_permissions(seeded_client, seeded_db, headers):
+    """普通预设只读本人且不可导出，管理员可跨归属，自定义导出不扩大读取范围。"""
     from app.core.tokens import hash_password
     from app.domain.users import CustomRole, User
     roles = ['ADMIN', 'OPERATOR', 'FINANCE', 'AUDITOR', 'VIEWER', 'EMPLOYEE', 'CUSTOM_WECHAT_TEST']
@@ -57,6 +60,15 @@ def test_all_real_roles_can_read_team_messages_without_other_domain_permissions(
         assert login.status_code == 200, (role, login.text)
         auth = {'Authorization': 'Bearer ' + login.json()['access_token']}
         result = seeded_client.get(f'/api/wechat/conversations/{cid}/messages', headers=auth)
+        if role != "ADMIN":
+            assert result.status_code == 404, (role, result.text)
+            assert seeded_client.get(f'/api/wechat/conversations/{cid}/export', headers=auth).status_code == (404 if role == "CUSTOM_WECHAT_TEST" else 403)
+            from app.domain.wechat import WechatConversation
+            user = seeded_db.scalar(select(User).where(User.username == f'wx_role_{i}'))
+            seeded_db.get(WechatConversation, cid).owner_id = user.id
+            seeded_db.commit()
+            result = seeded_client.get(f'/api/wechat/conversations/{cid}/messages', headers=auth)
+            assert seeded_client.get(f'/api/wechat/conversations/{cid}/export', headers=auth).status_code == (200 if role == "CUSTOM_WECHAT_TEST" else 403)
         assert result.status_code == 200, (role, result.text)
         assert result.json()['items'][0]['content'] == '测试消息'
         if role == 'CUSTOM_WECHAT_TEST':
@@ -64,10 +76,13 @@ def test_all_real_roles_can_read_team_messages_without_other_domain_permissions(
 
 
 def test_viewer_can_export_messages_with_audit(seeded_client, seeded_db, headers, viewer_headers):
+    """经营查看人默认禁止导出，另授全量和导出后核对下载与审计。"""
     from app.domain.enums import AuditAction
     from app.domain.foundation import AuditLog
     body = {'account':'wx-export','conversation':'chat','name':'客户','kind':'PRIVATE','messages':[{'server_id':'9','sent_at':1796928090,'sender':'p','kind':'text','content':'导出测试'}]}
     cid = post_wechat_import(seeded_client, json=body, headers=headers).json()['id']
+    assert seeded_client.get(f'/api/wechat/conversations/{cid}/export', headers=viewer_headers).status_code == 403
+    grant_viewer_conversation_access(seeded_client, headers, export=True)
     res = seeded_client.get(f'/api/wechat/conversations/{cid}/export', headers=viewer_headers)
     assert res.status_code == 200
     assert res.json()['messages'][0]['content'] == '导出测试'
@@ -77,6 +92,7 @@ def test_viewer_can_export_messages_with_audit(seeded_client, seeded_db, headers
 
 
 def test_message_list_supports_newest_first_with_stable_ties(seeded_client, headers, viewer_headers):
+    grant_viewer_conversation_access(seeded_client, headers)
     body = {'account': 'wx-message-order', 'conversation': 'chat', 'name': '排序测试', 'kind': 'PRIVATE', 'messages': [
         {'server_id': 'a', 'sent_at': 100, 'sender': '客户', 'kind': 'text', 'content': '同秒甲'},
         {'server_id': 'b', 'sent_at': 100, 'sender': '客户', 'kind': 'text', 'content': '同秒乙'},

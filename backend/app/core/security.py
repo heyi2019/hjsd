@@ -388,7 +388,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
 }
 
 
-# 所有内置岗位默认可查看与导出微信资料；自定义岗位由配置决定。
+# 普通预设仅可查看本人微信；团队、全量与导出均须独立授权。
 # 版本标记只保存在 JSON 列中，不是权限点。旧记录只读兼容，明确撤销后不再推导。
 _EXPLICIT_GRANTS = "@independent-v2"
 
@@ -424,8 +424,6 @@ def effective_grants(permissions: Iterable[str]) -> frozenset[str]:
     if PERM_FINANCE_READ in granted:
         granted |= {PERM_FINANCE_CENTER, PERM_FINANCE_OVERVIEW_READ, PERM_CASHFLOW_READ_STUDIO, PERM_DEPOSIT_READ_STUDIO,
                     PERM_STUDIO_READ, PERM_RECONCILIATION_READ, PERM_FINANCE_DETAIL_READ}
-    if PERM_WECHAT_READ in granted:
-        granted |= {PERM_WECHAT_READ_ALL}
     if PERM_POLICY_MANAGE in granted:
         granted |= {PERM_POLICY_READ, PERM_POLICY_START_DATE}
     if {PERM_ORDER_CREATE, PERM_ORDER_SALE} <= granted:
@@ -438,7 +436,7 @@ def effective_grants(permissions: Iterable[str]) -> frozenset[str]:
 
 
 for _role in ROLE_PERMISSIONS:
-    ROLE_PERMISSIONS[_role] = ROLE_PERMISSIONS[_role] | frozenset({PERM_WECHAT_READ, PERM_WECHAT_EXPORT})
+    ROLE_PERMISSIONS[_role] |= frozenset({PERM_WECHAT_READ})
     ROLE_PERMISSIONS[_role] |= frozenset({PERM_NOTIFICATION_READ, PERM_NOTIFICATION_PROFIT, PERM_ACCOUNT_SELF, PERM_RELEASE_READ})
 ROLE_PERMISSIONS[ROLE_OPERATOR] |= frozenset({
     PERM_LEAD_CREATE,

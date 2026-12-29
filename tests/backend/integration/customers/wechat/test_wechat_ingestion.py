@@ -221,6 +221,9 @@ def test_custom_role_wechat_permissions_can_be_revoked(seeded_client, seeded_db,
     assert seeded_client.get('/api/wechat/conversations', params={'message_keyword':'测试', 'last_message_from':0}, headers=auth).status_code == 403
     role.permissions = ['wechat.read']
     seeded_db.commit()
+    assert seeded_client.get(f'/api/wechat/conversations/{cid}/messages', headers=auth).status_code == 404
+    role.permissions = ['wechat.read', 'wechat.read.all']
+    seeded_db.commit()
     assert seeded_client.get(f'/api/wechat/conversations/{cid}/messages', headers=auth).status_code == 200
     assert seeded_client.get(f'/api/wechat/conversations/{cid}/export', headers=auth).status_code == 403
 
@@ -264,7 +267,7 @@ def test_viewer_cannot_import_and_employee_can_manage_own_conversation(seeded_cl
     cid=own.json()['id']
     viewer_list=seeded_client.get('/api/wechat/conversations',headers=viewer_headers).json()['items']
     employee_list=seeded_client.get('/api/wechat/conversations',headers={'X-Dev-User':'employee'}).json()['items']
-    assert next(x for x in viewer_list if x['id']==cid)['can_manage'] is False
+    assert all(x['id'] != cid for x in viewer_list)
     assert next(x for x in employee_list if x['id']==cid)['can_manage'] is True
     linked=seeded_client.put(f'/api/wechat/conversations/{cid}/customers',json={'customer_ids':[], 'expected_customer_ids':[]},headers={'X-Dev-User':'employee'})
     assert linked.status_code==200, linked.text
@@ -276,7 +279,7 @@ def test_custom_manage_permission_still_respects_conversation_owner(seeded_clien
     from app.core.security import CurrentUser
     from app.core.tokens import build_access_token
     from app.domain.users import CustomRole, User
-    role=CustomRole(code='CUSTOM_WX_MANAGE',name='自定义微信维护',permissions=['wechat.read','wechat.manage','customer.read'],is_active=True,is_deleted=False)
+    role=CustomRole(code='CUSTOM_WX_MANAGE',name='自定义微信维护',permissions=['wechat.read','wechat.read.all','wechat.manage','customer.read'],is_active=True,is_deleted=False)
     user=User(username='wx_custom_manager',display_name='自定义维护',password_hash='x',role=role.code,owner_scope='SELF',pool_ids=[],team_ids=[],is_active=True)
     seeded_db.add_all([role,user]); seeded_db.commit()
     auth={'Authorization':'Bearer '+build_access_token(CurrentUser(id=user.id,username=user.username,display_name=user.display_name,roles=(role.code,)))}

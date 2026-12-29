@@ -1,5 +1,5 @@
 """WECHAT-01 微信分析的证据、人工确认与语音持久化。"""
-from wechat_test_support import post_wechat_import
+from wechat_test_support import grant_viewer_conversation_access, post_wechat_import
 import io
 import wave
 import pytest
@@ -349,7 +349,7 @@ def test_custom_role_revoked_read_cannot_access_recognition(seeded_client, seede
     body={'account':'wx-role','conversation':'c','name':'测试','kind':'PRIVATE','messages':[{'server_id':'1','sent_at':123,'sender':'a','kind':'file','content':'[文件]'}]}
     cid=post_wechat_import(seeded_client,json=body,headers=headers).json()['id']
     seeded_db.expire_all(); mid=seeded_db.scalar(select(WechatMessage.id).where(WechatMessage.conversation_id==cid))
-    role=CustomRole(code='CUSTOM_WX_TEST',name='微信访问测试',permissions=['wechat.read'],is_active=True,is_deleted=False)
+    role=CustomRole(code='CUSTOM_WX_TEST',name='微信访问测试',permissions=['wechat.read','wechat.read.all'],is_active=True,is_deleted=False)
     user=User(username='wx_test_reader',display_name='微信测试',password_hash='x',role=role.code,owner_scope='SELF',pool_ids=[],team_ids=[],is_active=True)
     seeded_db.add_all([role,user]); seeded_db.commit()
     token=build_access_token(CurrentUser(id=user.id,username=user.username,display_name=user.display_name,roles=(role.code,)))
@@ -489,6 +489,8 @@ def test_export_analysis_includes_manual_confirmation_and_enforces_permissions(s
     readonly = {'Authorization': 'Bearer ' + login.json()['access_token']}
     path = f'/api/wechat/conversations/{cid}/analyses/export'
     assert seeded_client.get(path, headers=readonly).status_code == 403
+    assert seeded_client.get(path, headers=viewer_headers).status_code == 403
+    grant_viewer_conversation_access(seeded_client, headers, export=True)
     response = seeded_client.get(path, headers=viewer_headers)
     assert response.status_code == 200 and 'attachment' in response.headers.get('content-disposition', '')
     item = response.json()['analyses'][0]

@@ -226,8 +226,8 @@ class TestListAndGetCustomers:
         _link_wechat(seeded_db, hidden, "wxid_Hidden")
         mine = {"Authorization": f"Bearer {build_access_token(_scoped_user())}"}
         path = f"{CUSTOMERS}/{customer.id}"
-        # 旧版 OPERATOR 的微信权限为全部会话，SELF 仍限制客户档案范围。
-        expected = ["wxid_A1", "wxid_B2", "wxid_C3"]
+        # 业务经办人仅能查看自己的会话，即使他人的会话关联了同一客户。
+        expected = ["wxid_A1", "wxid_B2"]
         reads = []
 
         def count_links(_conn, _cursor, statement, _parameters, _context, _many):
@@ -248,7 +248,7 @@ class TestListAndGetCustomers:
         assert seeded_client.get(path, headers=mine).json()["wechat_uids"] == expected
         assert seeded_client.get(path + "/detail", headers=mine).json()["customer"]["wechat_uids"] == expected
         editable = seeded_client.patch(path, json={"wechat": "新微信号", "expected_revision": by_id[customer.id]["revision"]}, headers=headers).json()
-        assert editable["wechat"] == "新微信号" and editable["wechat_uids"] == expected
+        assert editable["wechat"] == "新微信号" and editable["wechat_uids"] == [*expected, "wxid_C3"]
         assert seeded_client.patch(path, json={"wechat_uids": ["wxid_Fake"], "expected_revision": editable["revision"]}, headers=headers).status_code == 422
         assert "wxid_A1" not in seeded_client.get(CUSTOMERS + "/export.csv", headers=headers).text
         self_only = CurrentUser(id=9, username="self", owner_scope="SELF",

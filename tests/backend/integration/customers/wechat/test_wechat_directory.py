@@ -1,5 +1,5 @@
 """WECHAT-01 微信会话目录筛选和分页。"""
-from wechat_test_support import post_wechat_import
+from wechat_test_support import grant_viewer_conversation_access, post_wechat_import
 import pytest
 from app.customers.profiles.customer_ops.writes import create_customer
 
@@ -8,6 +8,8 @@ pytestmark = pytest.mark.db
 
 
 def test_conversation_list_is_paginated_and_available_to_all_roles(seeded_client, headers, viewer_headers):
+    """显式授权全量查看后，经营查看人可分页检索跨归属会话。"""
+    grant_viewer_conversation_access(seeded_client, headers)
     for i in range(3):
         payload = {"account": "wx-list", "conversation": f"chat-{i}", "name": f"客户{i}", "kind": "PRIVATE", "messages": []}
         assert post_wechat_import(seeded_client, json=payload, headers=headers).status_code == 201
@@ -30,6 +32,7 @@ def test_conversation_list_is_paginated_and_available_to_all_roles(seeded_client
 
 
 def test_conversation_message_keyword_and_latest_message_time_filters(seeded_client, headers, viewer_headers):
+    grant_viewer_conversation_access(seeded_client, headers)
     cases = [
         ('first', '关联客户甲', [(100, '报价100%_ok\\'), (400, '后来再联系')]),
         ('second', '关联客户乙', [(300, '报价100xxok')]),
@@ -105,7 +108,7 @@ def test_customer_filter_requires_customer_read_and_respects_owner_scope(seeded_
     from app.core.security import CurrentUser
     from app.core.tokens import build_access_token
     from app.domain.users import CustomRole, User
-    role=CustomRole(code='CUSTOM_WX_SCOPE',name='微信客户范围',permissions=['wechat.read','customer.read'],is_active=True,is_deleted=False)
+    role=CustomRole(code='CUSTOM_WX_SCOPE',name='微信客户范围',permissions=['wechat.read','wechat.read.all','customer.read'],is_active=True,is_deleted=False)
     owner=User(username='wx_scope',display_name='范围员工',password_hash='x',role=role.code,owner_scope='SELF',pool_ids=[],team_ids=[],is_active=True)
     other=User(username='wx_scope_other',display_name='其他员工',password_hash='x',role=role.code,owner_scope='SELF',pool_ids=[],team_ids=[],is_active=True)
     seeded_db.add_all([role,owner,other]); seeded_db.flush()

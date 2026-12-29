@@ -993,7 +993,8 @@ def test_independent_role_grants_preserve_legacy_and_honor_explicit_revocation(c
     db.commit()
     effective = set(client.get("/api/auth/me", headers=auth).json()["permissions"])
     assert {"order.read", "inventory.read", "order.export", "inventory.export", "installment.read",
-            "wechat.read.all", "policy.start-date", "policy.read"} <= effective
+            "wechat.read", "policy.start-date", "policy.read"} <= effective
+    assert not {"wechat.read.all", "wechat.read.team", "wechat.export"} & effective
     assert db.get(CustomRole, "VIEWER").permissions == legacy
     for grants in (legacy, ["order.read"], ["inventory.read"], ["installment.read"], ["finance.read"],
                    ["finance.overview.read"], ["cashflow.read"], ["deposit.read"], ["studio.read"],

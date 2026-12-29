@@ -2,10 +2,17 @@ import { expect, it } from "vitest";
 import { ALL_PERMISSIONS, ROLE_PERMISSIONS } from "@/shared/state/session";
 import { PERMISSION_LABEL } from "@/shared/lib/labels";
 
-it("内置岗位默认可以查看和导出微信聊天，权限可由服务端配置", () => {
+it("普通预设仅查看本人微信且不可导出，管理员保留全量查看和导出", () => {
   expect(ALL_PERMISSIONS).toContain("wechat.read");
   expect(ALL_PERMISSIONS).toContain("wechat.export");
-  for (const role of ["admin", "operator", "finance", "auditor", "viewer", "employee"]) {
+  for (const role of ["operator", "finance", "auditor", "viewer", "employee"]) {
+    expect(ROLE_PERMISSIONS[role]).toContain("wechat.read");
+    for (const code of ["wechat.read.all", "wechat.read.team", "wechat.export"]) {
+      expect(ROLE_PERMISSIONS[role]).not.toContain(code);
+    }
+  }
+  for (const role of ["admin", "custom_super_admin"]) {
+    expect(ROLE_PERMISSIONS[role]).toContain("wechat.read.all");
     expect(ROLE_PERMISSIONS[role]).toContain("wechat.read");
     expect(ROLE_PERMISSIONS[role]).toContain("wechat.export");
   }

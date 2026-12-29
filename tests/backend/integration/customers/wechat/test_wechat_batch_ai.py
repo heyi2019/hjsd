@@ -1,5 +1,5 @@
 """WECHAT-01 批量分析记录范围、进度和失败重试。"""
-from wechat_test_support import post_wechat_import
+from wechat_test_support import grant_viewer_conversation_access, post_wechat_import
 import pytest
 from sqlalchemy import select
 from app.domain.wechat import WechatMessage
@@ -295,6 +295,7 @@ def test_analysis_marks_uncovered_messages_without_hiding_previous_intention(see
     seeded_db.add(WechatAnalysis(conversation_id=malformed, summary='历史结果', evidence_ids=[malformed_message], message_ids=None,
                                 kind='BATCH_SUMMARY', status='COMPLETE', lead_data=lead, created_by='test', updated_by='test'))
     seeded_db.commit()
+    grant_viewer_conversation_access(seeded_client, headers)
     initial = seeded_client.get('/api/wechat/conversations', headers=viewer_headers)
     assert initial.status_code == 200
     initial_by_id = {item['id']: item for item in initial.json()['items']}

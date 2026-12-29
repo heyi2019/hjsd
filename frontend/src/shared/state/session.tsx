@@ -153,10 +153,10 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
   custom_super_admin: [...ALL_PERMISSIONS],
   admin: ALL_PERMISSIONS.filter(code => code !== "studio.invest" && code !== "studio.withdraw"),
   operator: [
-    "order.read", "inventory.read", "installment.read", "order.export", "inventory.export", "inventory.sale", "inventory.cancel", "installment.cancel", "wechat.read.all", "finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center",
+    "order.read", "inventory.read", "installment.read", "order.export", "inventory.export", "inventory.sale", "inventory.cancel", "installment.cancel", "finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center",
     "lead.create", "lead.update", "lead.close", "lead.convert", "order.import", "order.import.edit", "order.import.revert", "notification.read", "notification.profit", "ai-finder.use", "account.self", "release.read", "order.link.customer", "order.link.counterparty",
 
-    "wechat.read", "wechat.manage", "wechat.followup", "wechat.export",
+    "wechat.read", "wechat.manage", "wechat.followup",
     "customer.read",
     "customer.export",
     "customer.create",
@@ -183,10 +183,10 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "lead.read", "report.pnl.read", "report.pnl.export", "report.profit.read", "report.profit.export", "report.performance.read", "report.performance.export",
   ],
   finance: [
-    "order.read", "inventory.read", "installment.read", "order.export", "inventory.export", "installment.cancel", "wechat.read.all", "finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center",
+    "order.read", "inventory.read", "installment.read", "order.export", "inventory.export", "installment.cancel", "finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center",
     "notification.read", "notification.profit", "account.self", "release.read", "deposit.link",
 
-    "wechat.read", "wechat.export",
+    "wechat.read",
     "finance.read",
     "cashflow.export",
     "installment.export",
@@ -216,10 +216,10 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "lead.read", "deposit.post.studio", "deposit.update.studio", "deposit.release.studio", "deposit.loss.studio", "deposit.link.studio", "report.pnl.read", "report.pnl.export", "report.profit.read", "report.profit.export", "report.performance.read", "report.performance.export",
   ],
   auditor: [
-    "order.read", "inventory.read", "installment.read", "order.export", "inventory.export", "wechat.read.all", "finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center", "policy.read", "policy.start-date",
+    "order.read", "inventory.read", "installment.read", "order.export", "inventory.export", "finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center", "policy.read", "policy.start-date",
     "notification.read", "notification.profit", "account.self", "release.read",
 
-    "wechat.read", "wechat.export",
+    "wechat.read",
     "finance.read",
     "cashflow.export",
     "installment.export",
@@ -233,16 +233,16 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "lead.read", "report.pnl.read", "report.pnl.export", "report.profit.read", "report.profit.export", "report.performance.read", "report.performance.export",
   ],
   viewer: [
-    "order.read", "inventory.read", "installment.read", "wechat.read.all", "finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center",
+    "order.read", "inventory.read", "installment.read", "finance.overview.read", "cashflow.read", "cashflow.read.studio", "deposit.read", "deposit.read.studio", "rebate.read", "studio.read", "reconciliation.read", "finance.detail.read", "finance.center",
     "notification.read", "notification.profit", "account.self", "release.read",
-    "wechat.read", "wechat.export", "finance.read", "report.read", "cashflow.export", "installment.export",
+    "wechat.read", "finance.read", "report.read", "cashflow.export", "installment.export",
     "report.pnl.read", "report.profit.read", "report.performance.read",
   ],
   // 普通员工保留业务录入及原有数据导出能力，不含资金、报表查看及管理权限。
   employee: [
-    "order.read", "inventory.read", "installment.read", "wechat.read.all", "cashflow.read", "deposit.read", "rebate.read",
+    "order.read", "inventory.read", "installment.read", "cashflow.read", "deposit.read", "rebate.read",
     "order.import", "order.import.edit", "order.import.revert", "notification.read", "notification.profit", "ai-finder.use", "account.self", "release.read",
-    "wechat.read", "wechat.manage", "wechat.followup", "wechat.export", "order.create", "order.allocation.read", "customer.read", "counterparty.read", "cashflow.export", "installment.export",
+    "wechat.read", "wechat.manage", "wechat.followup", "order.create", "order.allocation.read", "customer.read", "counterparty.read", "cashflow.export", "installment.export",
     "lead.read",
   ],
 };

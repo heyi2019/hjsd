@@ -19,8 +19,10 @@ export function InventoryAccountSummary(props: { account?: Account | null; order
   const orderNo = props.orderNo ?? props.order?.order_no ?? props.account?.source_order_no ?? "提交后生成";
   const game = gameType ? gameLabel(gameType) : props.order?.account_game_type_label ?? "未填写";
   const account = props.order?.account_game_account ?? props.account?.game_account ?? "未填写";
+  // 库存列表返回实际成本，显式空值保留为空。旧版账号摘要可能没有该字段。
+  const accountCost = props.account && "actual_cost" in props.account ? props.account.actual_cost : props.account?.cost_amount;
   const cost = <MoneyText yuan={!mobile || cards || props.showYuan || Boolean(props.metric)}
-    value={props.order ? props.order.cost_amount ?? null : props.account?.cost_amount ?? null} />;
+    value={props.order ? props.order.cost_amount ?? null : accountCost ?? null} />;
   const metric = props.metric && <MoneyText yuan value={props.metric.value} emptyText="—" />;
   if (!mobile) return <RegistrationSummary label="账号操作摘要" items={[
     !props.orderInTitle && { label: "订单编号", icon: "number", value: orderNo },

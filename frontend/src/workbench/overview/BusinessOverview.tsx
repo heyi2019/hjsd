@@ -69,7 +69,7 @@ export function BusinessOverview({
     kind: "count",
     amount: count(personalOrders, 0),
     hint: mobile ? undefined : "入库 / 售出操作人",
-    onClick: loading || personalOrders === null ? undefined : onPersonalOrdersClick,
+    onClick: whenAvailable(personalOrders, onPersonalOrdersClick),
     icon: mobile
       ? <img className="desktop-metric-icon h5-overview-art" data-tint="blue" src={receipt} alt=""
           data-compact={String(personalOrders ?? "").length > 6} />
@@ -89,24 +89,30 @@ export function BusinessOverview({
       : <img src={coins} alt="" />,
     testId: "workbench-personal-earnings",
   };
-  const customerStat: StatItem = { label: "我的客户数", kind: "count", amount: count(personalCustomers, 1), onClick: loading || personalCustomers === null ? undefined : onPersonalCustomersClick, icon: <IndicatorArt kind="myCustomers" />, testId: "workbench-personal-customers" };
+  const customerStat: StatItem = { label: "我的客户数", kind: "count", amount: count(personalCustomers, 1), onClick: whenAvailable(personalCustomers, onPersonalCustomersClick), icon: <IndicatorArt kind="myCustomers" />, testId: "workbench-personal-customers" };
   const items: StatItem[] = [
     orderStat,
     earningsStat,
     { label: "在库账号", kind: "count", amount: count(inventoryCount, 3), onClick: whenAvailable(inventoryCount, onInventoryClick), icon: <InventoryMetricArt kind="stock" />, testId: "workbench-inventory" },
-    { label: "订单总量", kind: "count", amount: count(orderCount, 2), onClick: loading || orderCount === null ? undefined : onOrdersClick, icon: <OrderMetricArt kind="total" />, testId: "workbench-orders" },
+    { label: "订单总量", kind: "count", amount: count(orderCount, 2), onClick: whenAvailable(orderCount, onOrdersClick), icon: <OrderMetricArt kind="total" />, testId: "workbench-orders" },
     customerStat,
     { label: "分期合约", kind: "count", amount: count(installmentCount, 4), onClick: whenAvailable(installmentCount, onInstallmentsClick), icon: <ContractMetricArt kind="total" />, testId: "workbench-installments" },
     { label: "逾期合约", kind: "count", amount: amount(overdueInstallmentCount), hint: "存在已过到期日且尚未收齐的期次", tone: overdueInstallmentCount ? "warn" : "plain", onClick: whenAvailable(overdueInstallmentCount, onOverdueInstallmentsClick), icon: <ContractMetricArt kind="late" />, testId: "workbench-overdue-installments" },
     { label: "在库超期账号", kind: "count", amount: amount(inventoryOverdueCount), hint: "未售超过 30 天", tone: inventoryOverdueCount ? "warn" : "plain", onClick: whenAvailable(inventoryOverdueCount, onInventoryOverdueClick), icon: <InventoryMetricArt kind="overdue" />, testId: "workbench-inventory-overdue" },
   ];
+  const byId = new Map(items.map(item => [item.testId, item]));
   const visible = orderedMetrics(layout, mobile, showEarnings)
     .filter(item => !layout.hidden.includes(item.id))
-    .flatMap(metric => items.filter(item => item.testId === metric.id))
+    .flatMap(metric => {
+      const item = byId.get(metric.id);
+      return item ? [item] : [];
+    })
     .map(item => mobile ? item : { ...item, labelIcon: item.icon, icon: undefined });
   return (
     <section aria-label="我的业务总览" aria-busy={loading} className="ui-stack">
-      {loading && preview && <span role="status" className="muted">上次统计，正在更新…</span>}
+      {loading && !!visible.length && preview?.some(value => value != null) && <span role="status" className="muted">上次统计，正在更新…</span>}
+      {loading && !preview?.some(value => value != null) && !!visible.length &&
+        <span className="muted" role="status">正在更新业务指标…</span>}
       {!visible.length ? <span className="muted">已隐藏全部指标，可在“自定义工作台”中恢复。</span> : <StatRow className="ui-stat-row--overview" items={visible.slice(0, mobile ? 2 : 4)} />}
       {!mobile && visible.length > 4 && <StatRow className="workbench-secondary" items={visible.slice(4)} />}
       {mobile && visible.length > 2 && <H5Disclosure className="workbench-disclosure" summary="查看业务总览">

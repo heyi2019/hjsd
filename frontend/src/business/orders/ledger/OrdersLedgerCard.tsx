@@ -28,7 +28,7 @@ type LedgerFilters = Pick<ReturnType<typeof useLedgerList>,
   | "businessModeFilter" | "dateRange" | "singleDateLabel" | "exportLedger" | "exportLedgerXlsx"
   | "gameTypeFilter" | "gameTypeOptions" | "inventoryOperatorIds" | "inventoryStatusFilter"
   | "inventoryStatusOptions" | "keyword" | "ledgerExporting" | "ledgerSortDesc"
-  | "ledgerSummary" | "myOperator" | "orderBusinessModeOptions" | "orderBusinessOptions"
+  | "ledgerSummary" | "mineOrders" | "myOperator" | "orderBusinessModeOptions" | "orderBusinessOptions"
   | "orderStatusFilter" | "orderTypeFilter" | "saleOperatorIds" | "setBusinessModeFilter"
   | "setDateRange" | "setGameTypeFilter" | "setInventoryOperatorIds" | "setInventoryStatusFilter"
   | "setKeyword" | "setLedgerSortDesc" | "setMineOrders" | "setOrderStatusFilter"
@@ -46,7 +46,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
   const {
     allocationStatus, setAllocationStatus, businessModeFilter, dateRange, singleDateLabel, exportLedger, exportLedgerXlsx, gameTypeFilter, gameTypeOptions,
     inventoryOperatorIds, inventoryStatusFilter, inventoryStatusOptions, keyword, ledgerExporting,
-    ledgerSortDesc, ledgerSummary, myOperator, orderBusinessModeOptions, orderBusinessOptions,
+    ledgerSortDesc, ledgerSummary, mineOrders, myOperator, orderBusinessModeOptions, orderBusinessOptions,
     orderStatusFilter, orderTypeFilter, saleOperatorIds, setBusinessModeFilter, setDateRange,
     setGameTypeFilter, setInventoryOperatorIds, setInventoryStatusFilter, setKeyword,
     setLedgerSortDesc, setMineOrders, setOrderStatusFilter, setOrderTypeFilter, setPage,
@@ -66,7 +66,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
   ];
   const operatorNames = indexEmployeeNames(operatorOptions.map((option) => ({ id: option.value, display_name: option.label })));
   const activeFilterCount = [dateRange || singleDateLabel, orderStatusFilter !== "all", gameTypeFilter !== "all",
-    allocationStatus !== "all", inventoryStatusFilter !== "all", inventoryOperatorIds.length, saleOperatorIds.length,
+    allocationStatus !== "all", inventoryStatusFilter !== "all", mineOrders || inventoryOperatorIds.length, !mineOrders && saleOperatorIds.length,
     orderTypeFilter !== "all", businessModeFilter !== "all"].filter(Boolean).length;
 
   const search = (
@@ -159,7 +159,16 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
       <ExportButton permission="order.export" loading={ledgerExporting} />
     </Dropdown>
   );
-  const statusFilter = (orderStatusFilter !== "all" || singleDateLabel) && <>
+  const statusFilter = (mineOrders || orderStatusFilter !== "all" || singleDateLabel) && <>
+    {mineOrders && <Space wrap size="small">
+      <span>仅看我的订单</span>
+      <ListFilterResetButton compact label="清除我的订单筛选" onReset={() => {
+        setMineOrders(false);
+        setInventoryOperatorIds([]);
+        setSaleOperatorIds([]);
+        setPage(1);
+      }} />
+    </Space>}
     {singleDateLabel && <Space wrap size="small">
       <span>交易日期 {singleDateLabel}</span>
       <ListFilterResetButton compact periodFocus="allPeriods" label="清除交易日期筛选" onReset={() => { setDateRange(null); setPage(1); }} />

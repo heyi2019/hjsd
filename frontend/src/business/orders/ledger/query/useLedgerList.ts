@@ -184,6 +184,10 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   useEffect(() => {
     if (active && hasEntryFilters) {
       setMineOrders(initialMine);
+      if (!initialMine) {
+        setInventoryOperatorIds([]);
+        setSaleOperatorIds([]);
+      }
       setOrderStatusFilter(initialStatus ?? "all");
       // 工作台和审计入口指定的条件同时用于列表与统计，避免叠加上次查询。
       if (!shared) setKeyword(initialKeyword ?? "");
@@ -203,11 +207,12 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   }, [active, hasEntryFilters, initialMine, initialStatus, initialTradeDateFrom, initialTradeDateTo, initialKeyword, initialQueryKey]);
 
   useEffect(() => {
-    if (!active || !hasEntryFilters) return;
-    const mineOperatorIds = initialMine && myOperatorId !== undefined ? [myOperatorId] : [];
+    // 员工目录仅补全“我的订单”，退出该范围后保留手选负责人。
+    if (!active || !initialMine || !mineOrders) return;
+    const mineOperatorIds = myOperatorId !== undefined ? [myOperatorId] : [];
     setInventoryOperatorIds((previous) => previous.length === mineOperatorIds.length && previous.every((id, index) => id === mineOperatorIds[index]) ? previous : mineOperatorIds);
     setSaleOperatorIds((previous) => previous.length === mineOperatorIds.length && previous.every((id, index) => id === mineOperatorIds[index]) ? previous : mineOperatorIds);
-  }, [active, hasEntryFilters, initialQueryKey, initialMine, myOperatorId]);
+  }, [active, initialQueryKey, initialMine, mineOrders, myOperatorId]);
 
   // 其他业务页签也能改共享搜索词，仅在条件未变时恢复原页。
   const lastActiveKeyword = useRef(queryFilters.keyword);

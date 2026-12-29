@@ -25,6 +25,8 @@ type Props = {
 };
 
 export function CommandStatus({ recheckId, onRecheck, onFilter, refreshKey, onComplete }: Props) {
+  const [loading, setLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
   const [commands, setCommands] = useState<WeiboCommand[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,16 +48,23 @@ export function CommandStatus({ recheckId, onRecheck, onFilter, refreshKey, onCo
         if (disposed) return;
         setError(err instanceof Error ? err.message : "状态读取失败");
         if (recheckId) timer = window.setTimeout(refresh, 5000);
+      } finally {
+        if (!disposed) setLoading(false);
       }
     }
     void refresh();
     return () => { disposed = true; window.clearTimeout(timer); };
-  }, [refreshKey, onComplete, recheckId, onRecheck]);
+  }, [retry, refreshKey, onComplete, recheckId, onRecheck]);
 
-  return <ListPanelCard title="最近任务" notices={error ? <Alert type="error" showIcon message={error} /> : undefined}>
+  return <ListPanelCard title="最近任务" notices={error ? <Alert type="error" showIcon message={error}
+    action={<PermissionButton permission="weibo.use" size="small" onClick={() => {
+      setError(null);
+      setLoading(true);
+      setRetry(value => value + 1);
+    }}>重新读取任务</PermissionButton>} /> : undefined}>
     <div className="weibo-command-status">
       <DataTable
-        rows={commands} scroll={{ x: "100%" }} rowKey="id" ariaLabel="铺货任务" emptyText="暂无任务"
+        loading={loading} rows={commands} scroll={{ x: "100%" }} rowKey="id" ariaLabel="铺货任务" emptyText={error ? "未能获取任务" : "暂无任务"}
         columns={[
           { title: "任务", dataIndex: "action", render: (v: string) => commandActionText[v] ?? v },
           { title: "状态", dataIndex: "status", render: (v: string, row: WeiboCommand) =>

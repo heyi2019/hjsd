@@ -1,10 +1,10 @@
 import { prepareOverviewEntry } from "../finance/overview/overviewEntry";
 import { prepareInboxEntry } from "../workbench/notifications/inboxEntry";
-import { captureApiSession } from "../shared/api/client";
+import { captureApiSession, captureReadScope } from "../shared/api/client";
 import { brandingEntry, scheduleEntry } from "../shared/state/settingsEntryRead";
-import { BusinessPeriodProvider } from "../shared/state/businessPeriod";
+import { BusinessPeriodProvider, useBusinessPeriod } from "../shared/state/businessPeriod";
 import { getOptionSetsCache, loadOptionSets } from "../shared/lib/options/optionSetsStore";
-import { prefetchEntry, warmEntryModules } from "./pagePrefetch";
+import { prefetchEntry, prefetchPeriodEntry, warmEntryModules } from "./pagePrefetch";
 import { lazyPage } from "../shared/reload/moduleRecovery";
 import { useSession } from "../shared/state/session";
 import { DayScheduleContext, useSystemDaySchedule } from "../shared/state/daySchedule";
@@ -24,6 +24,21 @@ const SignedInShell = lazyPage(loadSignedInShell);
 // 初次加载共享词典请求；已有内存快照时仍单独读取最新当期。
 function initialOptions() {
   return getOptionSetsCache() ? undefined : loadOptionSets();
+}
+
+// 仅在外壳代码仍在加载时抢先取数。若页面先挂载，由页面自己读取。
+function PeriodEntry() {
+  const { pathname, search } = useLocation();
+  const { can } = useSession();
+  const { ready, period } = useBusinessPeriod();
+  useEffect(() => {
+    if (!ready || !period) return;
+    const valid = captureReadScope();
+    let active = true;
+    void prefetchPeriodEntry(pathname, search, can, period, () => active && valid()).catch(() => undefined);
+    return () => { active = false; };
+  }, [ready, period, pathname, search, can]);
+  return null;
 }
 
 export function AppShell() {
@@ -98,7 +113,7 @@ export function AppShell() {
   </Suspense>;
   if (matchPath("/customers/wechat", pathname)) return <Navigate to={"/workbench/acquisition" + search} replace />;
   const content = (
-    <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
+    <Suspense fallback={<>{!collector && <PeriodEntry />}<div className="page-loading" role="status">正在打开…</div></>}>
       {collector ? <CollectorAuthorizePage /> : <SignedInShell mobile={mobile} />}
     </Suspense>
   );

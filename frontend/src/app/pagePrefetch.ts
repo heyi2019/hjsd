@@ -1,5 +1,6 @@
 import { AiAcquisitionPage, ArtworkPage, WeiboPublisherPage } from "../workbench/quick-access/shortcutPages";
-import { captureApiSession } from "../shared/api/client";
+import type { ReportPeriod } from "../shared/lib/reportPeriod";
+import { captureApiSession, captureReadScope } from "../shared/api/client";
 import { InventoryPanel, OrdersLedgerPanel, InstallmentsPanel } from "../business/businessPanels";
 import { ReportCommission } from "../operations/reportEntry";
 import { SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "../settings/configCatalog";
@@ -78,6 +79,34 @@ function prepareInventory(mobile = false) {
   }).catch(() => undefined);
 }
 
+// 只预取标准入口。页面仍按实际期间、账号和团队通过同一 GET 键读取。
+export async function prefetchPeriodEntry(path: string, search: string, can: Can, period: ReportPeriod, current: () => boolean) {
+  if (search || !current()) return;
+  if (path === "/operations" && can("finance.read") && can("report.read")) {
+    const { reportsApi } = await import("../shared/api/reports.api");
+    if (current()) await reportsApi.dataCenter(period);
+  } else if (path === "/workbench") {
+    const { workbenchApi } = await import("../shared/api/workbench.api");
+    if (current()) await workbenchApi.summary(period);
+  }
+}
+
+async function prepareInstallments() {
+  const valid = captureReadScope();
+  const href = window.location.href;
+  const current = () => valid() && window.location.href === href;
+  const defaults = import("../shared/lib/lists/listColumns").then(module =>
+    current() ? module.readListDefaults("INSTALLMENT") : undefined);
+  const api = import("../shared/api/installments.api");
+  const filters = { contract_type: "STOCK_SALE" };
+  await Promise.allSettled([
+    api.then(({ installmentsApi }) => current() ? installmentsApi.totals(filters) : undefined),
+    Promise.all([defaults, api]).then(([view, { installmentsApi }]) => {
+      if (view && current()) return installmentsApi.page({ ...filters, limit: view.pageSize, offset: 0, sort_desc: view.sortDesc });
+    }),
+  ]);
+}
+
 /** 直达时只加载目标页签，不与其余业务模块争抢带宽。 */
 export function prefetchEntry(pathname: string, search: string, can: Can, mobile: boolean) {
   const [page, tab] = pathname.split("/").filter(Boolean);
@@ -116,7 +145,8 @@ export function prefetchEntry(pathname: string, search: string, can: Can, mobile
     } else if (tab === "collections" && can("installment.read")) {
       void warm(pageLoaders.business);
       InstallmentsPanel.preload();
-      prepareList("INSTALLMENT");
+      if (!search && pathname === "/business/collections") void prepareInstallments().catch(() => undefined);
+      else prepareList("INSTALLMENT");
     } else if ((!tab || tab === "inventory") && can("inventory.read")) {
       if (!search && inventoryEntry.test(pathname)) prepareInventory(mobile);
       else prepareList("INVENTORY");

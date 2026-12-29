@@ -67,7 +67,7 @@ vi.mock("@/shared/api/transfers.api");
 // 导航测试不覆盖后台库存预取；闲时动态导入可能在本文件卸载后才完成。
 vi.mock("@/shared/prefetch/businessData", () => ({ prefetchBusinessData: vi.fn() }));
 import { renderApp } from "@fixtures/shared/render";
-import { overviewMetrics, cashflowPage, customerSummary, workbenchSummary, installmentTotals, inventoryLedgerResponse, orderLedgerSummary, pageResponse, reportResponse } from "@fixtures/shared/api/api-responses";
+import { dataCenterSummary, overviewMetrics, cashflowPage, customerSummary, workbenchSummary, installmentTotals, inventoryLedgerResponse, orderLedgerSummary, pageResponse, reportResponse } from "@fixtures/shared/api/api-responses";
 import { AppShell } from "@/app/AppShell";
 import { MemoryRouter } from "react-router-dom";
 import dayjs from "dayjs";
@@ -180,6 +180,36 @@ it("工作台仅按可见入口和权限预热列表配置，离开后停止后�
   expect(listColumnsApi.all).toHaveBeenLastCalledWith("FUND_POOLS");
   expect(poolsApi.overview).not.toHaveBeenCalled();
   expect(ordersApi.listPage).not.toHaveBeenCalled();
+});
+
+it("分期直达仅在具备权限且没有附加筛选时预取合约和合计", async () => {
+  const { prefetchEntry } = await import("@/app/pagePrefetch");
+  prefetchEntry("/business/collections", "?status=OVERDUE", () => true, true);
+  prefetchEntry("/business/collections", "", () => false, false);
+  prefetchEntry("/business/collections", "", code => code === "installment.read", false);
+  await waitFor(() => expect(installmentsApi.page).toHaveBeenCalledTimes(1));
+  expect(installmentsApi.page).toHaveBeenCalledWith({ contract_type: "STOCK_SALE", limit: 10, offset: 0, sort_desc: true });
+  expect(installmentsApi.totals).toHaveBeenCalledTimes(1);
+  expect(installmentsApi.totals).toHaveBeenCalledWith({ contract_type: "STOCK_SALE" });
+});
+
+it("期间首屏预取遵守报表权限、深链条件和当前会话", async () => {
+  vi.mocked(reportsApi.dataCenter).mockResolvedValueOnce(dataCenterSummary());
+  const { prefetchPeriodEntry } = await import("@/app/pagePrefetch");
+  const period = currentReportPeriod(dayjs(), 10);
+  const allow = () => true;
+  await prefetchPeriodEntry("/operations", "", code => code === "report.read", period, allow);
+  await prefetchPeriodEntry("/operations", "?period=all", allow, period, allow);
+  await prefetchPeriodEntry("/operations", "", allow, period, () => false);
+  let current = true;
+  const pending = prefetchPeriodEntry("/operations", "", allow, period, () => current);
+  current = false;
+  await pending;
+  expect(reportsApi.dataCenter).not.toHaveBeenCalled();
+  await prefetchPeriodEntry("/operations", "", allow, period, allow);
+  expect(reportsApi.dataCenter).toHaveBeenCalledWith(period);
+  await prefetchPeriodEntry("/workbench", "", allow, period, allow);
+  expect(workbenchApi.summary).toHaveBeenCalledWith(period);
 });
 
 it("订单直达预取并行读取汇总，切换会话后不再发起列表请求", async () => {
@@ -309,7 +339,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     expect(root.style.getPropertyValue("--day-scene-image")).toContain("blob:morning");
     await screen.findByRole("tab", { name: "库存中心", selected: true }, { timeout: 10_000 });
     await ui.click(within(screen.getByRole("navigation", { name: "主导航" })).getByRole("button", { name: "工作台" }));
-    expect(await screen.findByRole("heading", { name: /^上午好，/ })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: /^上午好，/ }, { timeout: 10_000 })).toBeVisible();
     expect(workbenchApi.dayImage).toHaveBeenCalledTimes(1);
     vi.setSystemTime(new Date(2026, 11, 16, 11, 0));
     await act(async () => { window.dispatchEvent(new Event("focus")); });

@@ -400,3 +400,86 @@ def test_recovery_rotation_excludes_unmanaged_paths(recovery, tmp_path):
     (tmp_path / "2026-11-02").symlink_to(folder)
     (tmp_path / "2026-11-03").mkdir()
     assert recovery.published(tmp_path) == {}
+
+
+@pytest.fixture
+def mac_pull(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(DEPLOY_SCRIPTS / "local"))
+    import pull_recovery_points
+    monkeypatch.setattr(pull_recovery_points, "ROOT", tmp_path)
+    return pull_recovery_points
+
+
+def _mac_snapshot(pull, day, folder):
+    import json
+    dump = "heijin_erp_pg_20261229_031000.dump"
+    (folder / dump).write_bytes(b"PGDMP sample")
+    sha = pull.digest(folder / dump)
+    (folder / (dump + ".sha256")).write_text(sha + "  " + dump)
+    (folder / "attachments").mkdir()
+    asset = folder / "attachments" / "img"
+    asset.write_bytes(b"ok")
+    manifest = folder / "files.json"
+    manifest.write_text(json.dumps({"img": [2, pull.digest(asset)]}))
+    record = dict(format=pull.FORMAT, date=day, dump=dump, sha256=sha, files=1,
+                  manifest_sha256=pull.digest(manifest))
+    (folder / "verified.json").write_text(json.dumps(record))
+    return 2
+
+
+def test_mac_backup_rotates_only_after_verification(mac_pull, monkeypatch, tmp_path):
+    """Mac 拉取的第四份损坏时保留前三份，重试成功后只轮换最早受管副本。"""
+    pull = mac_pull
+    unmanaged = tmp_path / "2026-09-01"
+    unmanaged.mkdir()
+    def download(day, stage):
+        return _mac_snapshot(pull, day, stage)
+    monkeypatch.setattr(pull, "download", download)
+    days = ["2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29"]
+    for day in days[:3]:
+        monkeypatch.setattr(pull.subprocess, "check_output", lambda *a, **kw: "./" + day)
+        assert pull.sync(pull.datetime.fromisoformat(day + "T04:00"))["files"] == 1
+    def corrupt(day, stage):
+        download(day, stage)
+        (stage / "attachments/img").write_bytes(b"no")
+    monkeypatch.setattr(pull, "download", corrupt)
+    monkeypatch.setattr(pull.subprocess, "check_output", lambda *a, **kw: "./" + days[-1])
+    now = pull.datetime.fromisoformat(days[-1] + "T04:00")
+    with pytest.raises(ValueError, match="attachment checksum"):
+        pull.sync(now)
+    assert pull.managed() == days[:3] and not (tmp_path / days[-1]).exists()
+    monkeypatch.setattr(pull, "download", download)
+    assert pull.sync(now)["status"] == "downloaded"
+    assert pull.managed() == days[1:] and unmanaged.exists()
+    assert pull.sync(now)["status"] == "current"
+
+
+def test_mac_backup_rejects_untrusted_members_and_excess_size(mac_pull, tmp_path):
+    """拉取归档拒绝越界路径、软链接和超出磁盘预算的文件。"""
+    import io
+    import tarfile
+    for name, kind in [("../escape", tarfile.REGTYPE), ("attachments/a", tarfile.SYMTYPE),
+                       ("attachments/b", tarfile.REGTYPE)]:
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode="w") as tar:
+            item = tarfile.TarInfo(name)
+            item.type = kind
+            item.size = 2
+            tar.addfile(item, io.BytesIO(b"xx"))
+        stream.seek(0)
+        with pytest.raises(ValueError):
+            mac_pull.receive(stream, tmp_path, 1)
+    assert not list(tmp_path.iterdir())
+
+
+def test_mac_backup_detects_database_and_manifest_changes(mac_pull, tmp_path):
+    """数据库或附件清单发生变化时禁止落为本地成功副本。"""
+    day = "2026-12-29"
+    _mac_snapshot(mac_pull, day, tmp_path)
+    assert mac_pull.checked_folder(tmp_path, day) == 1
+    for path in (next(tmp_path.glob("*.dump")), tmp_path / "files.json"):
+        original = path.read_bytes()
+        path.write_bytes(original + b"x")
+        with pytest.raises(ValueError, match="checksum"):
+            mac_pull.checked_folder(tmp_path, day)
+        path.write_bytes(original)

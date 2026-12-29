@@ -90,8 +90,8 @@ export function VersionHistoryPanel({ visible = true }: { visible?: boolean } = 
               </div>
               <time dateTime={`${record.date}T${record.time}+08:00`}>{record.date} {record.time.slice(0, 5)}</time>
             </div>,
-            children: <ul className="version-history__details">{record.highlights.map((item, itemIndex) =>
-              <li key={`${record.version}-${itemIndex}`}>{item}</li>)}</ul>,
+            children: <ol className="version-history__details">{record.highlights.map((item, itemIndex) =>
+              <li key={`${record.version}-${itemIndex}`}>{item}</li>)}</ol>,
           }))}
         /> : <Typography.Text type="secondary">暂无已发布记录</Typography.Text>}
       </ListCard>

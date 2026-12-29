@@ -13,7 +13,8 @@
   --h5-disclosure-open-fill: transparent;
   --h5-disclosure-open-edge: none;
 }
-.h5-settings :is(.version-history__details, .reminder-config-tools .h5-detail-panel > ul) {
+.h5-settings .version-history__details { gap: var(--space-1); }
+.h5-settings .reminder-config-tools .h5-detail-panel > ul {
   display: grid;
   gap: var(--space-1);
   margin: 0;

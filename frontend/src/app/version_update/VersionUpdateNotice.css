@@ -62,7 +62,7 @@
 }
 .release-prompt__meta time { margin-inline-start: auto; }
 .release-prompt__content h3 { font-size: var(--fs-subheadline); margin: 18px 0 8px; }
-.release-prompt__content ul { margin: 0; padding-inline-start: 20px; }
+.release-prompt__content ol { margin: 0; padding-inline-start: var(--space-5); }
 .release-prompt__content li { padding-left: 2px; margin-bottom: 7px; }
 .release-prompt__content li::marker { color: var(--color-primary); }
 .release-prompt__content summary { cursor: pointer; padding-block: 8px; }

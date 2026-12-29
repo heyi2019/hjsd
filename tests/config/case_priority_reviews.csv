@@ -1132,6 +1132,7 @@ IT-SYS07-2224,c727fe9afca8d6632fe2,P1,历史说明缺少端标识时保留原有
 IT-SYS07-2263,e6753ca9b3063bc2c76e,P3,H5 自定义弹窗标题仅展示自带图标
 IT-SYS07-2264,44714579edb0662fb6fd,P3,普通弹窗标题的图标展示和可访问名称
 IT-SYS07-2268,93d598eccedac02d47bf,P1,电脑端核对当前版本与历史说明可见范围
+IT-SYS07-2270,f5e98cde0c9dae828184,P1,核对手机端发布范围和摘要重试，不能误提示或写入已读
 IT-SYS08-2001,ab384db20141fb30628e,P1,附件关联与文件生命周期
 IT-SYS08-2006,b56aeb5de5bbea4758bc,P0,实际核对付款账户、资金展示、身份/数据范围、敏感原文隔离或发布门禁证据完整性；核对：test_event_attachment_requires_order_and_funding_scope
 IT-SYS08-2012,9bf995d96e8966316352,P1,附件关联与文件生命周期

@@ -23,7 +23,9 @@ describe("系统版本更新提示", () => {
     vi.clearAllMocks();
     vi.mocked(getBackendVersion).mockResolvedValue("1.4.2");
     vi.mocked(getReleaseReceipt).mockResolvedValue(null);
-    vi.mocked(getVersionUpdate).mockResolvedValue(null);
+    vi.mocked(getVersionUpdate).mockResolvedValue({
+      version: "V1.4.3", pcVersion: "V1.4.3", h5Version: "V1.1.3", highlights: ["【双端共用】改善凭证预览。"],
+    });
     vi.mocked(hasAcknowledgedRelease).mockResolvedValue(false);
     vi.mocked(acknowledgeRelease).mockResolvedValue(undefined);
   });
@@ -59,6 +61,25 @@ describe("系统版本更新提示", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     page.rerender(<VersionUpdateNotice key="updated" platform="pc" currentVersion="1.4.3" onRefresh={refresh} />);
     await waitFor(() => expect(getVersionUpdate).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(acknowledgeRelease).not.toHaveBeenCalled();
+  });
+
+  it("仅电脑更新或两端均无更新时手机不弹窗，摘要暂缺时等待重试", async () => {
+    vi.mocked(getBackendVersion).mockResolvedValue("1.4.3");
+    vi.mocked(getReleaseReceipt).mockResolvedValue({ version: "1.4.3", published_at: "2026-12-12T18:00:00+08:00" });
+    const notes = { version: "V1.4.3", pcVersion: "V1.4.3", h5Version: "V1.1.2" };
+    vi.mocked(getVersionUpdate).mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ ...notes, highlights: ["【PC】对账列表"] })
+      .mockResolvedValueOnce({ ...notes, highlights: [] });
+    const page = render(<VersionUpdateNotice platform="h5" currentVersion="1.4.2" onRefresh={refresh} />);
+    await waitFor(() => expect(getVersionUpdate).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(getVersionUpdate).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    page.rerender(<VersionUpdateNotice key="updated" platform="h5" currentVersion="1.4.3" onRefresh={refresh} />);
+    await waitFor(() => expect(getVersionUpdate).toHaveBeenCalledTimes(3));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(acknowledgeRelease).not.toHaveBeenCalled();
   });

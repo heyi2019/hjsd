@@ -19,9 +19,8 @@ export function platformRelease<T extends CurrentVersionCandidate>(record: T, pl
     : `PC ${record.pcVersion ?? record.version}`;
   const highlights = record.highlights.flatMap(line => {
     const tag = line.match(/^【(PC|H5|双端共用|两端共用)】\s*/);
-    if (!tag) return [line];
-    if (tag[1] !== scope && !tag[1].endsWith("共用")) return [];
-    const text = line.slice(tag[0].length).trim();
+    if (tag && tag[1] !== scope && !tag[1].endsWith("共用")) return [];
+    const text = line.slice(tag?.[0].length ?? 0).trim();
     return text && !/^本次(?:无独立|无共用|未)更新。?$/.test(text) ? [text] : [];
   });
   return { ...record, label, highlights };
@@ -52,7 +51,7 @@ function versionSections(document: string) {
       const item = line.match(/^-\s+(.+?)\s*$/);
       if (!item) return [];
       const content = item[1];
-      return [scope && !/^【(?:PC|H5|双端共用)】/.test(content) ? `【${scope}】${content}` : content];
+      return [scope && !/^【(?:PC|H5|双端共用|两端共用)】/.test(content) ? `【${scope}】${content}` : content];
     });
     return { version, pcVersion, h5Version, highlights, field };
   });

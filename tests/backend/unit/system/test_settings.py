@@ -464,10 +464,12 @@ def test_release_notes_separate_pc_h5_and_shared_changes(tmp_path):
 
 @pytest.mark.parametrize("path, pc, h5, scope", [
     ("frontend/src/finance/DesktopBalance.tsx", "1.3.1", "1.1.0", "PC"),
+    ("frontend/src/settings/SettingsPage.css", "1.3.1", "1.1.0", "PC"),
+    ("frontend/src/settings/Mixed.css", "1.3.1", "1.1.1", "双端共用"),
     ("frontend/H5/settings/H5Profile.tsx", "1.3.0", "1.1.1", "H5"),
     ("frontend/src/shared/ui/Balance.tsx", "1.3.1", "1.1.1", "双端共用"),
     ("docs/guide.md", "1.3.0", "1.1.0", None),
-], ids=["pc", "h5", "shared", "internal"])
+], ids=["pc", "pc-style", "mixed-style", "h5", "shared", "internal"])
 def test_release_only_advances_updated_clients(tmp_path, path, pc, h5, scope):
     """从上次发布生成草稿，写入和重复执行均只升有更新的一端。"""
     import subprocess
@@ -480,6 +482,10 @@ def test_release_only_advances_updated_clients(tmp_path, path, pc, h5, scope):
     h5_file.parent.mkdir(parents=True)
     pc_file.write_text("1.3.0\n")
     h5_file.write_text("1.1.0\n")
+    change = tmp_path / path
+    change.parent.mkdir(parents=True, exist_ok=True)
+    if path.endswith(".css"):
+        change.write_text(".version-device { display: none; }\n.settings-desktop .version-device { top: 22%; }\n")
 
     def git(*args):
         return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
@@ -490,9 +496,13 @@ def test_release_only_advances_updated_clients(tmp_path, path, pc, h5, scope):
     git("add", ".")
     git("commit", "-qm", "base")
     base = git("rev-parse", "HEAD")
-    change = tmp_path / path
-    change.parent.mkdir(parents=True, exist_ok=True)
-    change.touch()
+    if path.endswith(".css"):
+        styles = ".version-device { display: none; }\n.settings-desktop .version-device {\n  top: 50%;\n}\n"
+        if path.endswith("Mixed.css"):
+            styles += ".version-history__list { display: flex; }\n"
+        change.write_text(styles)
+    else:
+        change.touch()
     git("add", path)
     git("commit", "-qm", "fix: scoped change")
     cmd = ["bash", str(scripts / "changelog.sh"), "--from", base]
@@ -505,6 +515,14 @@ def test_release_only_advances_updated_clients(tmp_path, path, pc, h5, scope):
         assert f"**PC 版本：** V{pc}" in text and f"**H5 版本：** V{h5}" in text
         assert re.findall(r"^- 【(.+?)】", text, re.M) == ([scope] if scope else [])
         assert "本次未更新" not in text
+
+    if scope == "H5":
+        # 兼容仅使用分组标题的说明，空的其他分组不能推进版本。
+        notes.write_text(notes.read_text().replace("【H5】", "").replace(
+            "**H5 更新内容**", "**PC**\n- 本次未更新\n\n**H5 更新内容**"))
+        h5_file.write_text("1.1.0\n")
+        subprocess.run([*cmd, "--write"], cwd=tmp_path, check=True)
+        assert pc_file.read_text().strip() == pc and h5_file.read_text().strip() == h5
 
 
 def test_manual_changelog_preserves_the_pending_release_details(tmp_path):

@@ -65,6 +65,23 @@ def candidate_migration_revision(commit: str) -> str:
         raise SystemExit(f"✗ 无法从候选提交 {commit} 读取数据库迁移编号：{exc}") from exc
 
 
+# 仅排除明确位于桌面容器内的单选择器平铺规则。混合选择器、嵌套等保留给共用判断。
+_DESKTOP_RULE = re.compile(
+    r"(?:\A|(?<=\}))\s*\.(?:settings-desktop|finance-desktop|operations-desktop|customers-desktop|page-content--desktop)"
+    r"(?=[\s.:\[>#])[^,{}]*\{[^{}]*\}"
+)
+
+
+def _desktop_styles_only(base: str, head: str, path: str) -> bool:
+    def source(commit: str) -> str:
+        if not subprocess.check_output(["git", "ls-tree", "--name-only", commit, "--", path]):
+            return ""
+        return subprocess.check_output(["git", "show", f"{commit}:{path}"], text=True)
+
+    before, after = source(base), source(head)
+    return before != after and _DESKTOP_RULE.sub("", before).strip() == _DESKTOP_RULE.sub("", after).strip()
+
+
 def _platform_notes(base: str, head: str) -> str:
     """仅公开已知功能名称。提交标题、路径和内部测试细节留在审查摘要。"""
     domains = {
@@ -92,7 +109,10 @@ def _platform_notes(base: str, head: str) -> str:
         scope = "双端共用"
         if parts[1] == "H5":
             scope = "H5"
-        elif parts[0] == "frontend" and any(p.lower().startswith("desktop") or p.lower() == "pc" for p in parts[2:]):
+        elif parts[0] == "frontend" and (
+            any(p.lower().startswith("desktop") or p.lower() == "pc" for p in parts[2:])
+            or (path.endswith(".css") and _desktop_styles_only(base, head, path))
+        ):
             scope = "PC"
         groups[scope].add(area)
     sections = []
@@ -113,13 +133,26 @@ def _client_version(commit: str, path: str) -> str | None:
     return value
 
 
+def _updated_clients(public: str) -> set[str]:
+    """与版本记录页一致，逐条标记优先于分组标题，未分端的旧说明两端可见。"""
+    scopes = set()
+    group = None
+    for line in public.splitlines():
+        if line.startswith("**"):
+            heading = re.fullmatch(r"\*\*(PC|H5|双端共用|两端共用)(?:\s*更新内容)?\*\*", line.strip())
+            group = heading[1] if heading else None
+            continue
+        item = re.fullmatch(r"-\s+(?:【(PC|H5|双端共用|两端共用)】)?\s*(.*)", line.rstrip())
+        if not item or not item[2] or re.fullmatch(r"本次(?:无独立|无共用|未)更新。?", item[2]):
+            continue
+        scope = item[1] or group
+        scopes.update((scope,) if scope in ("PC", "H5") else ("PC", "H5"))
+    return scopes
+
+
 def _client_versions(public: str, base: str, head: str, write: bool) -> dict[str, str]:
     """只推进有更新的端，显式升版优先。重复生成始终相对同一基线。"""
-    scopes = set()
-    for line in public.splitlines():
-        item = re.fullmatch(r"-\s+【(PC|H5|双端共用|两端共用)】\s*(.+)", line.strip())
-        if item and not re.fullmatch(r"本次(?:无独立|无共用|未)更新。?", item[2]):
-            scopes.update((item[1],) if item[1] in ("PC", "H5") else ("PC", "H5"))
+    scopes = _updated_clients(public)
     versions = {}
     changes = {}
     for client, filename in (("PC", "frontend/VERSION"), ("H5", "frontend/H5/VERSION")):
@@ -135,7 +168,7 @@ def _client_versions(public: str, base: str, head: str, write: bool) -> dict[str
                 if path.read_text().strip() not in (previous, current):
                     raise SystemExit(f"✗ {filename} 有其他未提交版本，不能覆盖")
                 changes[path] = current
-        elif previous and scopes and client not in scopes and current != previous:
+        elif previous and client not in scopes and current != previous:
             raise SystemExit(f"✗ {client} 没有更新，应保留 {previous}")
         versions[f"{client} 版本"] = f"V{current}"
     for path, value in changes.items():

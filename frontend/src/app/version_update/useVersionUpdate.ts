@@ -9,7 +9,7 @@ import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 
 export type ReleasePrompt = PublishedVersionRecord & { installed: boolean; history?: PublishedVersionRecord[] };
 
-async function installedRelease(record: PublishedVersionRecord, signal: AbortSignal): Promise<ReleasePrompt> {
+async function installedRelease(record: PublishedVersionRecord, signal: AbortSignal): Promise<ReleasePrompt | null> {
   // 说明取自当前构建，避免下一次发布覆盖静态摘要。
   // 仅未确认的已安装版本需要历史记录。静态资源不可用时仍按版本请求摘要。
   const history = await import("virtual:version-history").then(module => module.default).catch(() => null);
@@ -18,9 +18,10 @@ async function installedRelease(record: PublishedVersionRecord, signal: AbortSig
   const bundled = currentCandidate?.version === record.version
     ? currentCandidate : publishedVersions.find(row => row.version === record.version);
   const notes = bundled ?? await getVersionUpdate(record.version.slice(1), signal).catch(() => null);
+  if (!notes) return null;
   return {
-    ...record, installed: true, history: publishedVersions, pcVersion: notes?.pcVersion, h5Version: notes?.h5Version ?? null,
-    highlights: notes?.highlights ?? [`系统已更新至 ${record.version}。`],
+    ...record, installed: true, history: publishedVersions, pcVersion: notes.pcVersion, h5Version: notes.h5Version,
+    highlights: notes.highlights,
   };
 }
 
@@ -52,9 +53,10 @@ export function useVersionUpdate(current: string, platform: ReleasePlatform) {
         if (!release) return;
         if (!installed) {
           const notes = await getVersionUpdate(version, signal).catch(() => null);
-          if (signal.aborted) return;
+          // 仅凭 ERP 发布凭据无法判断本端是否有变更，摘要暂缺时等下一次校验。
+          if (signal.aborted || !notes) return;
           const next = { ...release, ...notes, installed: false };
-          setPrompt(notes && !platformRelease(next, platform).highlights.length ? undefined : next);
+          setPrompt(platformRelease(next, platform).highlights.length ? next : undefined);
           return;
         }
         // 发布已确认，但个人状态暂不可用时仍要求本人确认。
@@ -66,7 +68,7 @@ export function useVersionUpdate(current: string, platform: ReleasePlatform) {
           return;
         }
         const update = await installedRelease(release, signal);
-        if (signal.aborted || confirmed.current) return;
+        if (signal.aborted || confirmed.current || !update) return;
         if (!platformRelease(update, platform).highlights.length) {
           confirmed.current = true;
           setPrompt(undefined);

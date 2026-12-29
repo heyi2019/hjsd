@@ -91,7 +91,17 @@
   line-height: 1.5;
 }
 .version-device.anticon, .import-empty { display: none; }
-.settings-desktop .version-device.anticon { display: block; position: absolute; right: 6%; top: 22%; color: var(--feature); font-size: var(--fs-large-title); opacity: .7; }
+.settings-desktop .version-device.anticon {
+  display: flex;
+  position: absolute;
+  right: 6%;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--feature);
+  font-size: var(--fs-large-title);
+  opacity: .7;
+}
+.settings-desktop .version-history__list .ant-collapse-header { align-items: center; }
 .settings-desktop .version-history__record-title { padding: 8px; }
 .settings-desktop .audit-action { border-radius: 8px; color: var(--color-primary-text); background: var(--desk-fill); padding: 4px 8px; }
 .settings-desktop .audit-action[data-action*="DELETE"] { color: var(--color-error); background: color-mix(in srgb,currentColor 10%,transparent); }

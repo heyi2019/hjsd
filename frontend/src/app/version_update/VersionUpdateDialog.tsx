@@ -49,11 +49,11 @@ export function VersionUpdateDialog({ release, platform, history, pending, error
       </div>
       {installed ? <>
         <h3>本次更新</h3>
-        <ul>{highlights.map((line, i) => <li key={i}>{line}</li>)}</ul>
+        <ol>{highlights.map((line, i) => <li key={i}>{line}</li>)}</ol>
         {expanded && showHistory && <section aria-label="历史版本">
           {previous.map(row => <H5Disclosure key={row.version}
             summary={<>{row.label}　{row.date}</>}>
-            <ul>{row.highlights.map((line, i) => <li key={i}>{line}</li>)}</ul>
+            <ol>{row.highlights.map((line, i) => <li key={i}>{line}</li>)}</ol>
           </H5Disclosure>)}
         </section>}
       </> : <p>新版本已发布。刷新后将加载最新页面，并显示本次更新说明。</p>}

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { enterGuest, type DemoSnapshot } from "../../shared/api/guest.api";
+import { IdentityCodeForm } from "@/shared/ui/IdentityCodeForm";
 import { GUEST_ORIGIN } from "@/shared/lib/guestOrigin";
 
 import "./GuestPage.css";
@@ -76,14 +77,11 @@ function GuestPage() {
         <h1>从账号入库<br />到成交回款</h1>
         <p>跟着一笔订单，看看库存、客户和资金如何同步变化。</p>
       </section>
-      <form onSubmit={submit} autoComplete="off">
+      <IdentityCodeForm onSubmit={submit} pending={pending} label="邀请码" placeholder="请输入邀请人提供的邀请码" error={error}
+        submitLabel="进入演示工作室 →" buttonClassName="guest-primary"
+        footer={<small>单次体验最长 30 分钟</small>}>
         <h2>游客体验</h2><p>可体验模拟建单、入库和售出。退出后重置，请勿输入真实资料。</p>
-        <label htmlFor="invite">邀请码</label>
-        <input id="invite" name="code" autoCapitalize="characters" placeholder="请输入邀请人提供的邀请码" maxLength={32} required />
-        {error && <p role="alert">{error}</p>}
-        <button className="guest-primary" disabled={pending}>{pending ? "验证中…" : "进入演示工作室 →"}</button>
-        <small>单次体验最长 30 分钟</small>
-      </form>
+      </IdentityCodeForm>
     </main>
   </div>;
 }

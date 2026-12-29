@@ -78,7 +78,7 @@ export function checkDesignTokens(styles, fail) {
       if (/^--layout-(section|stat|filter|field|icon)-gap$/.test(prop) && (!owners.has(file) || owners.get(file) !== parent.selector)) {
         fail("layout-gap", file, line, "移除局部覆盖，直接引用 " + prop);
       }
-      const root = parent.selectors?.some(s => /^(?:html|:root)(?:[.:][\w-]+|\[[^\]]+\])*$/.test(s));
+      const root = enclosingRule(parent)?.selectors?.some(s => /^(?:html|:root)(?:[.:][\w-]+|\[[^\]]+\])*$/.test(s) || /^:(?:is|where)\((?:html|:root)\)$/.test(s));
       if (prop === "--available-columns") {
         const condition = parent.name === "container" ? parent.params.replace(/\s/g, "") : "";
         if (file !== modal || condition !== limits[columnCount] || value !== String(columnCount + 1)) {

@@ -80,7 +80,7 @@
 
 .business-registration-modal:not(.compact-form-modal) .business-registration-form :is(.ant-input:not(.ant-input-affix-wrapper > .ant-input), .ant-input-affix-wrapper, .ant-input-number, .ant-select, .ant-select-selector, .ant-picker, textarea.ant-input) {
   min-height: var(--ui-control-height-lg);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   font-size: var(--field-font-size, var(--desktop-field-size, var(--fs-caption-1)));
 }
 
@@ -133,7 +133,7 @@
   grid-column: 1 / -1;
   width: 100%;
   min-height: calc(var(--ui-control-height-lg) * 2);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   font-size: var(--fs-title-3);
   font-weight: 600;
   transition: opacity 160ms ease, filter 160ms ease;

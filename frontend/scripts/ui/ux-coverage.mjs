@@ -23,7 +23,7 @@ export function summarizeCoverage(rows, required = []) {
 
 export function navigationTargets(mobile) {
   return ["card", "section", "stat", "filter", "search", "searchText",
-    ...(mobile ? ["toggle", "primary"] : ["select", "export"])];
+    ...(mobile ? ["toggle", "primary", "illustratedStat"] : ["select", "export"])];
 }
 
 // 可确定的失败和依赖真实落字位置的复核项分别统计。
@@ -32,6 +32,7 @@ export function accessibilityFailures(contrast, a11y) {
     ...contrast.fails.map(item => ({ rule: "contrast", ...item })),
     ...a11y.missingName.map(element => ({ rule: "missing-name", element })),
     ...a11y.hiddenFocusable.map(element => ({ rule: "hidden-focusable", element })),
+    ...a11y.keyboardUnreachable.map(element => ({ rule: "keyboard-unreachable", element })),
     ...a11y.tinyTargets.map(item => ({ rule: "target-spacing", ...item })),
     ...(a11y.imgNoAlt ? [{ rule: "missing-alt", count: a11y.imgNoAlt }] : []),
   ];

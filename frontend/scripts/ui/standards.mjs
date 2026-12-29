@@ -19,6 +19,20 @@ export const textSizes = {
 };
 
 export const viewport = { narrow: 640, landscapeHeight: 500 };
+export const auditViewports = [
+  { w: 1440, h: 900, name: "desktop" },
+  { w: 961, h: 900, name: "desktop-medium" },
+  { w: 960, h: 900, name: "desktop-compact" },
+  { w: 768, h: 1024, name: "tablet" },
+  { w: 720, h: 900, name: "tablet-small" },
+  { w: viewport.narrow + 1, h: 844, name: "desktop-min" },
+  { w: viewport.narrow, h: 844, name: "mobile-max" },
+  { w: 480, h: 844, name: "mobile-wide" },
+  { w: 390, h: 844, name: "mobile-standard" },
+  { w: 375, h: 812, name: "mobile" },
+  { w: 360, h: 800, name: "mobile-narrow" },
+];
+
 const px = name => parseFloat(base[name]);
 const text = name => textSizes["--fs-" + name];
 const height = px("--ui-control-height");
@@ -30,6 +44,10 @@ export const standard = {
   compactHeading: px("--space-2"),
   radius: px("--radius-control"),
   toolbarRadius: px("--radius-toolbar"),
+  touchInput: px("--fs-input-touch"),
+  form: { height, radius: [px("--radius-control"), px("--space-2")], label: [text("14"), text("footnote")],
+    input: text("14"), submit: pair(text("14"), text("subheadline")), gap: spacing.field.map(id => px("--space-" + id)) },
+  illustratedStat: { minHeight: 78, padding: px("--space-2"), radius: 12 },
   paginationHeight: px("--ui-control-height-compact"),
   // 字体及尺寸均按 [PC, H5] 记录，null 表示该端没有这个控件。
   controls: [

@@ -9,20 +9,20 @@
  *   2) node scripts/ui/ux-audit.mjs
  * 环境变量：UXP_BASE（默认 http://localhost:5180/）、UXP_OUT（默认 /tmp/ux-audit）
  *
- * UXP_THEME 可指定 light 或 dark，默认使用浅色。每个视口独立统计对比度、触控与边界。
+ * UXP_THEME 可指定 light、dark、black 或 system，默认使用浅色。每个视口独立统计对比度、触控与边界。
  * 注意：PAGES 里的 nav/tab 文本与侧栏、Tab 标签绑定，导航改名需同步本文件。
  */
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import { captureFocusStyles, inspectAccessibility, inspectContrast, inspectFocus } from "./ux-accessibility.mjs";
-import { standard } from "./standards.mjs";
+import { standard, auditViewports as VIEWPORTS } from "./standards.mjs";
 import { accessibilityFailures, navigationTargets, summarizeCoverage } from "./ux-coverage.mjs";
 import { measureBoundaries } from "./ux-boundaries.mjs";
 const require = createRequire(new URL("../../package.json", import.meta.url));
 const { chromium } = require("playwright");
 
 const THEME = process.env.UXP_THEME ?? "light";
-if (!["light", "dark"].includes(THEME)) throw Error("UXP_THEME 只支持 light 或 dark");
+if (!["light", "dark", "black", "system"].includes(THEME)) throw Error("UXP_THEME 只支持 light、dark、black 或 system");
 const BASE = process.env.UXP_BASE ?? "http://localhost:5180/";
 const OUT = process.env.UXP_OUT ?? "/tmp/ux-audit";
 fs.mkdirSync(OUT + "/shots", { recursive: true });
@@ -35,16 +35,6 @@ const PAGES = [
   { key: "funds", name: "资金中心", nav: "资金中心" },
   { key: "operations", name: "经营中心", nav: "经营中心" },
   { key: "settings", name: "设置", nav: "设置" },
-];
-
-const VIEWPORTS = [
-  { w: 1440, h: 900, name: "desktop" },
-  { w: 768, h: 1024, name: "tablet" },
-  { w: standard.viewport.narrow + 1, h: 844, name: "desktop-min" },
-  { w: standard.viewport.narrow, h: 844, name: "mobile-max" },
-  { w: 390, h: 844, name: "mobile-standard" },
-  { w: 375, h: 812, name: "mobile" },
-  { w: 360, h: 800, name: "mobile-narrow" },
 ];
 
 function bind(page, bucket) {
@@ -166,7 +156,10 @@ async function navTo(page, p) {
       await page.evaluate(() => document.fonts.ready.then(() => true));
       const view = responsive[vp.name];
       view.theme = await page.locator("html").getAttribute("data-theme");
-      if (view.theme !== THEME) throw Error("主题未生效 " + p.name + " " + vp.name);
+      view.surface = await page.locator("html").getAttribute("data-dark-surface");
+      const expected = THEME === "system" ? await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+        : THEME === "black" ? "dark" : THEME;
+      if (view.theme !== expected || view.surface !== (THEME === "black" ? "black" : null)) throw Error("主题未生效 " + p.name + " " + vp.name);
       view.contrast = await page.evaluate(inspectContrast);
       view.a11y = await page.evaluate(inspectAccessibility);
       // 在聚焦跳转链接和溢出页签前取证，避免焦点过渡遮挡默认页面。

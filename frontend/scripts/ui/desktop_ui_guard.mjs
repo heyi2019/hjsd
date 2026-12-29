@@ -11,7 +11,7 @@ function checkToolbar(file, css, fail) {
   const required = new Set(["gap", "flex", "actions"]);
   css.walkDecls(decl => {
     const { prop, value } = decl;
-    if (!/^(margin|margin-left|margin-inline|margin-inline-start|justify-content|flex-wrap|gap|column-gap|row-gap|display|flex)$/.test(prop)) return;
+    if (!/^(margin|margin-left|margin-inline|margin-inline-start|justify-content|flex-wrap|flex-flow|(?:min-|max-)?(?:width|inline-size)|--select-size|gap|column-gap|row-gap|display|flex)$/.test(prop)) return;
     const rule = enclosingRule(decl.parent);
     if (!rule?.selectors) return;
     const shared = file === toolbar && rule.selector === ".ui-desktop-toolbar .ui-toolbar-tools";
@@ -25,6 +25,12 @@ function checkToolbar(file, css, fail) {
     }
     const group = classes.has(".ui-toolbar-tools");
     const row = [".ledger-categories", ".ui-desktop-toolbar", ".ui-filter-bar"].some(c => classes.has(c));
+    const sized = [".ui-toolbar-select", ".ui-toolbar-select--long", ".ui-filter-search", ".ui-filter-multi",
+      ".ui-toolbar-presets", ".ui-export-button"].some(c => classes.has(c));
+    if (sized && file !== toolbar && /^(?:(?:min-|max-)?(?:width|inline-size)|--select-size)$/.test(prop)
+        && !(prop.startsWith("max-") && value === "100%")) {
+      fail("pc-toolbar-layout", file, decl.source.start.line, "下拉、搜索、快捷组和导出宽度由共享工具栏管理");
+    }
     if (!group && !row) return;
     const actions = file === toolbar && rule.parent?.selector === ".ui-desktop-toolbar .ui-toolbar-tools" && decl.parent.selector?.replace(/\s/g, "") === "&:not(:has(>.ui-time-order,>.ui-export-button:only-child))";
     if (actions && prop === "margin-inline-start" && value === "auto") {
@@ -34,10 +40,11 @@ function checkToolbar(file, css, fail) {
     if (shared && decl.parent === rule && ((prop === "gap" && value === "var(--layout-filter-gap)") ||
         (prop === "flex" && value === "0 0 auto"))) required.delete(prop);
     const pushed = /^(margin|margin-left|margin-inline|margin-inline-start)$/.test(prop) && /\bauto\b/.test(value);
-    const spread = prop === "justify-content" && /end|space-between|space-around|space-evenly/.test(value);
-    const wrap = prop === "flex-wrap" && (row ? value !== "wrap" : value !== "nowrap");
+    const spread = prop === "justify-content" && /end|center|right|space-between|space-around|space-evenly/.test(value);
+    const wrap = (prop === "flex-wrap" || prop === "flex-flow") &&
+      (row ? !value.split(/\s+/).includes("wrap") : /\bwrap\b/.test(value));
     const gap = /^(gap|column-gap|row-gap)$/.test(prop) && !/^var\(--(layout-filter|desk-filter)-gap\)$/.test(value);
-    if (pushed || spread || wrap || gap || (row && prop === "display" && value === "grid")) {
+    if (pushed || spread || wrap || gap || (prop === "display" && !["flex","inline-flex","none"].includes(value))) {
       fail("pc-toolbar-layout", file, decl.source.start.line, "筛选间距 10px，时序与导出整组靠左换行");
     }
   });

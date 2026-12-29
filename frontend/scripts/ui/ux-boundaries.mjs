@@ -57,7 +57,7 @@ export function inspectBoundaries(standard) {
   const root = document.documentElement;
   const width = root.clientWidth, height = root.clientHeight;
   const violations = [];
-  const counts = { viewport: 1, containers: 0, pairs: 0, overlays: 0, images: 0, actions: 0, revealed: 0, fonts: 0, heights: 0, widths: 0, radii: 0, gaps: 0 };
+  const counts = { viewport: 1, containers: 0, pairs: 0, overlays: 0, images: 0, padding: 0, actions: 0, revealed: 0, fonts: 0, heights: 0, widths: 0, radii: 0, gaps: 0 };
   const round = value => Math.round(value * 100) / 100;
   const describe = el => el.localName + [...el.classList].slice(0, 3).map(c => "." + c).join("");
   const record = (rule, el, actual, expected, parent) => {
@@ -114,9 +114,121 @@ export function inspectBoundaries(standard) {
   if (coverage.search || coverage.searchText) required.push("search", "searchText");
   const allVisible = selector => [...document.querySelectorAll(selector)].filter(el =>
     visible(el) && el.getBoundingClientRect().width && el.getBoundingClientRect().height);
+  const edges = ["Top", "Right", "Bottom", "Left"];
+  const corners = ["TopLeft","TopRight","BottomLeft","BottomRight"];
+  function radius(el, expected) {
+    const css = getComputedStyle(el);
+    const values = corners.map(key => css["border" + key + "Radius"]);
+    counts.radii++;
+    if (values.some(v => !v.endsWith("px") || Math.abs(parseFloat(v) - expected) > standard.tolerance.type)) {
+      record("render-radius", el, values, expected);
+    }
+  }
+  function fontSize(el, expected, pseudo = null) {
+    const value = parseFloat(getComputedStyle(el, pseudo).fontSize);
+    counts.fonts++;
+    if (Math.abs(value - expected) > standard.tolerance.type) record("render-font", el, round(value), expected);
+  }
+  function checkHeight(el, expected, minimum = false) {
+    const actual = el.getBoundingClientRect().height;
+    counts.heights++;
+    if (actual < expected - tolerance || (!minimum && actual > expected + tolerance)) {
+      record("render-height", el, round(actual), minimum ? ">=" + expected : expected);
+    }
+  }
+  // 外框负责尺寸，内层输入负责文字。组合控件只测一次外框，多选可随标签增高。
+  const form = standard.form;
+  coverage.formControl = coverage.formLabel = coverage.formSubmit = 0;
+  for (const container of allVisible(".business-registration-form")) {
+    if (container.closest(".compact-form-modal")) continue;
+    const nodes = selector => [...container.querySelectorAll(selector)].filter(el => visible(el) && el.offsetWidth);
+    for (const label of nodes(".ant-form-item-label > label, .business-registration-field__label, .form-field__label")) {
+      coverage.formLabel++;
+      fontSize(label, form.label[side]);
+    }
+    for (const el of nodes("input.ant-input,.ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector")) {
+      if (el.parentElement.closest(".ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector") ||
+          el.matches(".ant-input-affix-wrapper:has(textarea),.ant-picker-small,.ant-input-sm,.ant-input-number-sm") ||
+          el.closest(".ant-select-sm,.ant-input-compact,.ant-space-compact")) continue;
+      coverage.formControl++;
+      checkHeight(el, form.height, !!el.closest(".ant-select-multiple"));
+      radius(el,form.radius[side]);
+      const entries = el.matches("input") ? [el] : [...el.querySelectorAll("input:not([type=hidden]),.ant-select-selection-item,.ant-select-selection-placeholder")].filter(visible);
+      for (const text of entries) {
+        const ios = mobile && text.matches("input") && /iPhone|iPad|iPod/.test(navigator.userAgent);
+        fontSize(text, ios ? standard.touchInput : form.input);
+        if (text.matches("input:placeholder-shown") && text.placeholder) fontSize(text, form.input, "::placeholder");
+      }
+    }
+    for (const group of nodes(".business-registration-section__fields,.business-registration-group__fields,.adaptive-form-grid")) {
+      const css = getComputedStyle(group);
+      if (!/grid|flex/.test(css.display) || group.children.length < 2) continue;
+      const actual = parseFloat(css.rowGap) || 0;
+      counts.gaps++;
+      if (Math.abs(actual - form.gap[side]) > standard.tolerance.type) record("render-gap", group, {rowGap:actual},form.gap[side]);
+    }
+  }
+  for (const button of allVisible(".business-registration-form button[type=submit], .business-registration-modal .ant-modal-footer button[type=submit]")) {
+    if (button.closest(".compact-form-modal")) continue;
+    coverage.formSubmit++;
+    checkHeight(button, form.height);
+    radius(button, form.radius[side]);
+    fontSize(button,form.submit[side]);
+  }
+  const flow = child => visible(child) && child.offsetWidth && child.offsetHeight
+    && !["absolute", "fixed"].includes(getComputedStyle(child).position);
+  const joinedStats = row => getComputedStyle(row).getPropertyValue("--stat-surface").trim() === "joined"
+      && [...row.children].filter(flow).every(child => {
+        const card = getComputedStyle(child);
+        const framed = ["Top", "Left", "Bottom", "Right"].every(edge => parseFloat(card["border" + edge + "Width"]) > 0);
+        return !framed && card.boxShadow === "none" && (!parseFloat(card.borderRadius) ||
+          (card.backgroundColor === "rgba(0, 0, 0, 0)" && card.backgroundImage === "none"));
+      });
+  if (mobile) {
+    coverage.illustratedStat = 0;
+    const card = standard.illustratedStat;
+    for (const el of allVisible(".ui-stat-row > .ui-stat:has(.desktop-metric-icon, svg[data-kind])")) {
+      if (joinedStats(el.parentElement)) continue;
+      if (![...el.querySelectorAll(".desktop-metric-icon, svg[data-kind]")].some(icon => icon.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))) continue;
+      coverage.illustratedStat++;
+      checkHeight(el,card.minHeight,true);
+      radius(el,card.radius);
+      const css = getComputedStyle(el);
+      const padding = edges.map(key => parseFloat(css["padding" + key]));
+      counts.padding++;
+      if (padding.some(n => Math.abs(n-card.padding)>standard.tolerance.type)) record("render-padding",el,padding,card.padding);
+    }
+  }
+  // Range 返回的是排版框。取文字、图标和各自裁切区域的交集，读屏专用文字没有可见面积。
+  function paintedOverlap(line, box, text, image, item) {
+    let left = Math.max(line.left,box.left), right = Math.min(line.right,box.right);
+    let top = Math.max(line.top,box.top), bottom = Math.min(line.bottom,box.bottom);
+    if (right - left <= tolerance || bottom - top <= tolerance) return false;
+    for (const node of [text,image]) {
+      for (let p = node; p && p !== item.parentElement; p = p.parentElement) {
+        const css = getComputedStyle(p);
+        if (css.clipPath === "inset(50%)") return false;
+        if (css.overflowX === "visible" && css.overflowY === "visible") continue;
+        const r = p.getBoundingClientRect();
+        if (css.overflowX !== "visible") {
+          left = Math.max(left,r.left);
+          right = Math.min(right,r.right);
+        }
+        if (css.overflowY !== "visible") {
+          top = Math.max(top,r.top);
+          bottom = Math.min(bottom,r.bottom);
+        }
+      }
+    }
+    return right - left > tolerance && bottom - top > tolerance;
+  }
   // 图标即便不接收点击也能遮住文字。只对同一列表项、卡片或工具栏内的实际文本行测量。
-  for (const image of allVisible("img, .game-icon")) {
-    const item = image.closest('.h5-card-row, .h5-card-button, .ui-card-heading, .ui-filter-bar, [role="listitem"], li');
+  // aria-hidden 的装饰图标仍会绘制，不能因读屏隐藏而忽略。SVG 图表不作为行内图标。
+  for (const image of document.querySelectorAll("img, .game-icon, .anticon, [role=img], svg, [data-ui-icon]")) {
+    if (!image.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) || !image.getClientRects().length ||
+        image.parentElement?.closest("svg,.anticon,[role=img],[data-ui-icon]") ||
+        (image.matches("svg") && image.querySelector("text,foreignObject"))) continue;
+    const item = image.closest('.h5-card-row, .h5-card-button, .ui-card-heading, .ui-filter-bar, .ui-stat, .h5-record, [role="toolbar"], [role="listitem"], li');
     if (!item) continue;
     counts.images++;
     const box = image.getBoundingClientRect();
@@ -125,9 +237,7 @@ export function inspectBoundaries(standard) {
     for (let text = walker.nextNode(); text; text = walker.nextNode()) {
       if (!text.data.trim() || image.contains(text) || !visible(text.parentElement)) continue;
       range.selectNodeContents(text);
-      const overlap = [...range.getClientRects()].some(line =>
-        Math.min(line.right, box.right) - Math.max(line.left, box.left) > tolerance &&
-        Math.min(line.bottom, box.bottom) - Math.max(line.top, box.top) > tolerance);
+      const overlap = [...range.getClientRects()].some(line => paintedOverlap(line,box,text.parentElement,image,item));
       if (overlap) {
         record("image-text-overlap", image, describe(text.parentElement), "图标与文字分离", item);
         break;
@@ -142,11 +252,16 @@ export function inspectBoundaries(standard) {
   }
   for (const el of allVisible(".ui-card-heading,.ant-card-head-title,.ant-modal-title,.ant-drawer-title,[role=heading],h1,h2,h3")) {
     const css = getComputedStyle(el);
+    const box = el.getBoundingClientRect();
     if ((el.scrollWidth > el.clientWidth + tolerance && el.clientWidth && ["hidden","clip"].includes(css.overflowX))
-      || (el.scrollHeight > el.clientHeight + tolerance && el.clientHeight && ["hidden","clip"].includes(css.overflowY))) {
-      const description = (el.getAttribute("aria-describedby") || "").split(/\s+/)
-        .some(id => id && document.getElementById(id)?.textContent.trim());
-      if (!el.title.trim() && !description) record("text-clipped", el, [el.scrollWidth,el.scrollHeight], [el.clientWidth,el.clientHeight]);
+      || (el.scrollHeight > el.clientHeight + tolerance && el.clientHeight && ["hidden","clip"].includes(css.overflowY)) || clippedByAncestor(el,box)) {
+      const compact = text => text?.replace(/\s+/g,"") || "";
+      const title = compact(el.innerText);
+      const descriptions = (el.getAttribute("aria-describedby") || "").split(/\s+/)
+        .map(id => id && document.getElementById(id)?.textContent).join(" ");
+      if (title && ![el.title,descriptions].some(value => compact(value).includes(title))) {
+        record("text-clipped", el, [el.scrollWidth,el.scrollHeight], [el.clientWidth,el.clientHeight]);
+      }
     }
   }
   for (const el of allVisible(".ant-pagination-item,.ant-pagination-prev,.ant-pagination-next,.ant-pagination-options .ant-select-selector")) {
@@ -181,8 +296,6 @@ export function inspectBoundaries(standard) {
       }
     }
   }
-  const flow = child => visible(child) && child.offsetWidth && child.offsetHeight
-    && !["absolute", "fixed"].includes(getComputedStyle(child).position);
   for (const [selector, role] of standard.layouts) {
     coverage[role] = 0;
     for (const el of document.querySelectorAll(role === "filter" ? selector + ", .ui-h5-list-query" : selector)) {
@@ -191,13 +304,7 @@ export function inspectBoundaries(standard) {
       if (!/flex|grid/.test(css.display)) continue;
       coverage[role]++;
       const children = [...el.children].filter(flow);
-      const joined = role === "stat" && css.getPropertyValue("--stat-surface").trim() === "joined"
-        && children.every(child => {
-          const card = getComputedStyle(child);
-          const framed = ["Top", "Left", "Bottom", "Right"].every(edge => parseFloat(card["border" + edge + "Width"]) > 0);
-          return !framed && card.boxShadow === "none" && (!parseFloat(card.borderRadius) ||
-            (card.backgroundColor === "rgba(0, 0, 0, 0)" && card.backgroundImage === "none"));
-        });
+      const joined = role === "stat" && joinedStats(el);
       for (const prop of ["rowGap", "columnGap"]) {
         if (prop === "columnGap" && css.flexDirection === "column" && css.display === "flex" && css.flexWrap === "nowrap") continue;
         const actual = parseFloat(css[prop]) || 0;
@@ -267,6 +374,16 @@ export function inspectBoundaries(standard) {
     }
   }
 
+  function clippedByAncestor(el, rect) {
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const css = getComputedStyle(p);
+      const clips = value => value === "hidden" || value === "clip";
+      if (!clips(css.overflowX) && !clips(css.overflowY)) continue;
+      const b = p.getBoundingClientRect();
+      if (clips(css.overflowX) && (rect.left < b.left - tolerance || rect.right > b.right + tolerance) ||
+          clips(css.overflowY) && (rect.top < b.top - tolerance || rect.bottom > b.bottom + tolerance)) return p;
+    }
+  }
   const layerSelector = '.ant-modal, .ant-drawer-content-wrapper, [role="dialog"], [role="alertdialog"], dialog[open]';
   const dialogs = allVisible(layerSelector);
   const popupSelector = '[role="listbox"],[role="menu"],[role="tooltip"],.ant-select-dropdown,.ant-picker-dropdown,.ant-popover,.ant-dropdown,.ant-tooltip,[popover]:popover-open';
@@ -287,13 +404,18 @@ export function inspectBoundaries(standard) {
         if (b.contains(node)) return b;
       }
     }
-    return Number(getComputedStyle(a).zIndex) > Number(getComputedStyle(b).zIndex) ? a : b;
+    const z = el => Number(getComputedStyle(el).zIndex) || 0;
+    if (z(a) !== z(b)) return z(a) > z(b) ? a : b;
+    return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? b : a;
   }
   for (const el of overlays) {
     counts.overlays++;
     const r = el.getBoundingClientRect();
     if (r.left < -tolerance || r.top < -tolerance || r.right > width + tolerance || r.bottom > height + tolerance) {
       record("overlay-bounds", el, bounds(r), [0, 0, width, height]);
+    } else {
+      const cut = clippedByAncestor(el,r);
+      if (cut) record("overlay-clipped",el,bounds(r),bounds(cut.getBoundingClientRect()),cut);
     }
   }
   // 复合选择器的展示文字可以接收点击，但遮挡它的外部元素仍须报错。
@@ -367,12 +489,13 @@ export function inspectBoundaries(standard) {
     }
     return null;
   }
-  // 并列的非模态窗口分别参与检测，重叠窗口按实际绘制顺序取前景。
+  // 模态窗口阻断背景。非模态窗口只跳过被上层完整覆盖的部分，边缘相交时继续检查。
+  const modal = el => el.matches('[aria-modal="true"],:modal') || el.querySelector('[aria-modal="true"]');
+  const covers = (outer,inner) => outer.left <= inner.left && outer.right >= inner.right &&
+    outer.top <= inner.top && outer.bottom >= inner.bottom;
   const front = dialogs.filter(a => !dialogs.some(b => {
-    if (a === b) return false;
-    const r = a.getBoundingClientRect(), s = b.getBoundingClientRect();
-    return (a.contains(b) || (r.right > s.left && r.left < s.right && r.bottom > s.top && r.top < s.bottom))
-      && above(a,b) === b;
+    if (a === b || b.contains(a)) return false;
+    return (modal(b) || covers(b.getBoundingClientRect(),a.getBoundingClientRect())) && above(a,b) === b;
   }));
   const scopes = front.length ? [...front, ...popups] : [document];
   const controls = 'button,a[href],summary,[role="button"],[role="link"],input,textarea,select,[role="combobox"],[role="switch"],[role="checkbox"],[role="radio"],[role="tab"],[role="menuitem"],[role="option"]';
@@ -387,6 +510,8 @@ export function inspectBoundaries(standard) {
     const r = el.getBoundingClientRect();
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     if (!r.width || !r.height) continue;
+    const owner = el.closest(layerSelector);
+    if (owner && front.some(other => !other.contains(el) && covers(other.getBoundingClientRect(),r) && above(owner,other) === other)) continue;
     if (getComputedStyle(el).pointerEvents === "none" && !hitControl(el, document.elementFromPoint(x,y))) {
       record("action-unreachable", el, "pointer-events:none", "可操作或显式禁用");
       continue;
@@ -413,5 +538,5 @@ export function inspectBoundaries(standard) {
     else record("action-covered", el, hit ? describe(hit) : null, "中心与四侧命中可操作区域");
   }
   return { checked: counts.viewport + counts.containers + counts.pairs + counts.overlays + counts.actions
-    + counts.fonts + counts.heights + counts.widths + counts.radii + counts.gaps, counts, coverage, required, pendingTabs, pendingLinks, violations };
+    + counts.images + counts.padding + counts.fonts + counts.heights + counts.widths + counts.radii + counts.gaps, counts, coverage, required, pendingTabs, pendingLinks, violations };
 }

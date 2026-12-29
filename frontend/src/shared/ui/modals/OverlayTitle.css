@@ -117,7 +117,7 @@
     min-height: var(--ui-control-height);
     padding-inline: var(--space-px18);
     margin: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-control);
     font-size: var(--fs-subheadline);
     white-space: normal;
   }

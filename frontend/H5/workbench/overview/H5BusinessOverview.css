@@ -62,7 +62,6 @@
   &:has([data-tint="teal"]) { --stat-accent: var(--chart-3); }
   grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
   gap: 0 var(--space-1);
-  padding: var(--space-2) var(--space-2) var(--space-1) var(--space-2-half);
   background: linear-gradient(120deg, transparent, color-mix(in srgb, var(--stat-accent) 12%, transparent)),
     color-mix(in srgb, var(--stat-accent) 5%, var(--color-antd-bg-container));
   backdrop-filter: none;

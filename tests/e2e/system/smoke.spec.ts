@@ -3,10 +3,10 @@ import { accessibilityFailures, navigationTargets, summarizeCoverage } from "../
 import { writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { uiResponse } from "../support/ui-data";
-import { standard } from "../../../frontend/scripts/ui/standards.mjs";
+import { standard, auditViewports } from "../../../frontend/scripts/ui/standards.mjs";
 import { inspectBoundaries, measureBoundaries } from "../../../frontend/scripts/ui/ux-boundaries.mjs";
 import { installUiMock } from "../support/ui-mock";
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { NAV_LABELS, navItem } from "../support/api-stub";
 
 test.beforeEach(installUiMock);
@@ -146,8 +146,8 @@ test("PC 和 H5 导航、订单菜单及弹窗图标不缺失不重复，尺寸�
 
 test("双端共享布局按可见元素边界验收，允许局部横滚和隐藏内容", { tag: ["@mock-ui"] }, async ({ page }) => {
   await page.goto("/");
-  for (const width of [1440, standard.viewport.narrow + 1, standard.viewport.narrow, 390, 360]) {
-    await page.setViewportSize({ width, height: 844 });
+  for (const {w:width,h:height} of auditViewports) {
+    await page.setViewportSize({ width, height });
     await expect(page.locator(".workbench-page:visible")).toHaveClass(width <= standard.viewport.narrow ? /h5-workbench/ : /ui-stack/);
     await expect.poll(async () => (await page.evaluate(inspectBoundaries, standard)).checked).toBeGreaterThan(1);
     await expect.poll(async () => (await measureBoundaries(page)).violations).toEqual([]);
@@ -190,45 +190,50 @@ test("页面未出现滚动条时仍识别局部裁切、间距叠加、重叠�
   expect(ids).toEqual(expect.arrayContaining(["container-overflow", "stack-spacing", "stack-overlap", "overlay-bounds", "action-covered"]));
 });
 
+async function measureNavigation(page: Page, width: number, mobile: boolean, state: string) {
+  const links = page.locator(".nav-item[data-nav-key]:visible");
+  await expect(links).toHaveCount(mobile ? 5 : 6);
+  const keys = await links.evaluateAll(items => items.map(item => item.getAttribute("data-nav-key")));
+  const rows: unknown[] = [];
+  for (const key of keys) {
+    const link = page.locator(`.nav-item[data-nav-key="${key}"]`);
+    await link.click();
+    await expect(link).toHaveAttribute("aria-current", "page");
+    const active = page.locator(".page-content .page-slot.page-enter");
+    await expect(active.locator(".ui-stack:visible").first()).toBeVisible();
+    await expect(page.locator(".page-loading:visible")).toHaveCount(0);
+    // Playwright 认为透明首帧已可见。只等待当前页面的入场动画，避开子元素的循环动画。
+    await active.evaluate(async slot => {
+      await Promise.allSettled(slot.getAnimations().map(animation => animation.finished));
+      await document.fonts.ready;
+    });
+    await expect.poll(async () => {
+      const result = await measureBoundaries(page);
+      if (result.counts.containers < 2 || !result.counts.actions) return ["仅测到外壳，未测到当前页面的共享容器"];
+      if (!result.violations.length) {
+        const issues = accessibilityFailures(await page.evaluate(inspectContrast), await page.evaluate(inspectAccessibility));
+        if (issues.length) return issues;
+        const family = (mobile ? "h5/" : "pc/") + key;
+        rows.push({ width, key, state, family, counts: result.counts, coverage: result.coverage, required: ["section", ...result.required] });
+      }
+      return result.violations;
+    }, { message: state + " / " + width + "px / " + key, timeout: 3000 }).toEqual([]);
+  }
+  const summary = summarizeCoverage(rows, navigationTargets(mobile));
+  expect(summary.missing, state + " / " + width + "px 未测到的必检控件").toEqual([]);
+  for (const kind of ["fonts", "heights", "gaps"]) expect(summary.counts[kind]).toBeGreaterThan(0);
+  return { width, summary, rows };
+}
+
 test("PC 与 H5 主导航各默认页面不越界，操作中心点可命中", { tag: ["@mock-ui"] }, async ({ page }, info) => {
   const reports: { width:number, summary:unknown, rows:unknown[] }[] = [];
-  test.slow(); // 五档宽度依次切换 27 个入口，保留每次渲染的独立等待上限。
-  for (const width of [1440, standard.viewport.narrow + 1, standard.viewport.narrow, 390, 360]) {
-    await page.setViewportSize({ width, height: 844 });
+  test.slow(); // 按标准视口依次切换全部可见入口，保留每次渲染的独立等待上限。
+  for (const {w:width,h:height} of auditViewports) {
+    await page.setViewportSize({ width, height });
     await page.goto("/");
-    const links = page.locator(".nav-item[data-nav-key]:visible");
-    await expect(links).toHaveCount(width <= standard.viewport.narrow ? 5 : 6);
-    const keys = await links.evaluateAll(items => items.map(item => item.getAttribute("data-nav-key")));
-    const rows: unknown[] = [];
-    for (const key of keys) {
-      const link = page.locator(`.nav-item[data-nav-key="${key}"]`);
-      await link.click();
-      await expect(link).toHaveAttribute("aria-current", "page");
-      const active = page.locator(".page-content .page-slot.page-enter");
-      await expect(active.locator(".ui-stack:visible").first()).toBeVisible();
-      await expect(page.locator(".page-loading:visible")).toHaveCount(0);
-      // Playwright 认为透明首帧已可见。只等待当前页面的入场动画，避开子元素的循环动画。
-      await active.evaluate(async slot => {
-        await Promise.allSettled(slot.getAnimations().map(animation => animation.finished));
-        await document.fonts.ready;
-      });
-      await expect.poll(async () => {
-        const result = await measureBoundaries(page);
-        if (result.counts.containers < 2 || !result.counts.actions) return ["仅测到外壳，未测到当前页面的共享容器"];
-        if (!result.violations.length) {
-          const issues = accessibilityFailures(await page.evaluate(inspectContrast), await page.evaluate(inspectAccessibility));
-          if (issues.length) return issues;
-          const family = (width <= standard.viewport.narrow ? "h5/" : "pc/") + key;
-          rows.push({ width, key, family, counts: result.counts, coverage: result.coverage, required: ["section", ...result.required] });
-        }
-        return result.violations;
-      }, { message: width + "px / " + key, timeout: 3000 }).toEqual([]);
-    }
-    const summary = summarizeCoverage(rows, navigationTargets(width <= standard.viewport.narrow));
+    const { rows, summary } = await measureNavigation(page, width, width <= standard.viewport.narrow, "default");
     reports.push({ width, summary, rows });
     await writeFile(info.outputPath("ui-coverage.json"), JSON.stringify(reports, null, 2));
-    expect(summary.missing, width + "px 未测到的必检控件").toEqual([]);
-    for (const kind of ["fonts", "heights", "gaps"]) expect(summary.counts[kind]).toBeGreaterThan(0);
   }
   expect(summarizeCoverage(reports.flatMap(report => report.rows)).missing).toEqual([]);
   await info.attach("ui-coverage", { path: info.outputPath("ui-coverage.json"), contentType: "application/json" });
@@ -349,6 +354,7 @@ test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返�
           if (overlay && (!result.counts.overlays || !result.coverage.dialog)) return ["未测到浮层及标题"];
           const required = ["section", ...result.required, ...(overlay ? ["dialog"] : []),
             ...(state === "list" ? ["search", "searchText", "stat", "filter", ...(mobile ? ["toggle", "primary"] : ["select", "export"])] : []),
+            ...(state === "create" || state === "validation" ? ["formControl","formLabel","formSubmit"] : []),
             ...(state === "template" ? ["field"] : []),
             ...(state === "expanded" ? ["toggle","filter","search","select"] : []),
             ...(state === "detail" ? ["primary","stat"] : [])];
@@ -370,9 +376,19 @@ test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返�
         await check("expanded");
         await toggle.click();
       }
-      await page.getByRole("button", { name: mobile ? "新建" : "新建客户", exact: true }).click();
+      const trigger = page.getByRole("button", { name: mobile ? "新建" : "新建客户", exact: true });
+      if (mobile) await trigger.click();
+      else {
+        await trigger.focus();
+        await page.keyboard.press("Enter");
+      }
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
+      if (!mobile) {
+        await expect(dialog.locator("#display_name")).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(dialog.locator("#source")).toBeFocused();
+      }
       await check("create", true);
       await dialog.getByRole("button", { name: "建档" }).click();
       await expect(dialog.getByText("请输入名字", { exact: true }).first()).toBeVisible();
@@ -382,6 +398,7 @@ test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返�
       await compareVisual(dialog, key + "-validation");
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
+      if (!mobile) await expect(trigger).toBeFocused();
       if (mobile) {
         await record.click();
         const back = page.getByRole("button", { name: "返回客户列表" });
@@ -738,10 +755,90 @@ test("窄屏台账卡片的图标与编号金额分离，摘要链接和详情�
     await page.setViewportSize({ width, height: 844 });
     await expect(rows.locator("a[href]").first()).toBeVisible();
     await expect(rows.locator("button").first()).toBeVisible();
+    if (width > 350) await expect(rows.locator(".game-icon:visible").first()).toBeVisible();
     await expect.poll(async () => {
       const result = await measureBoundaries(page);
       if (width > 350 && !result.counts.images) return ["未测到图标"];
       return result.violations;
     }, { timeout: 4000 }).toEqual([]);
+  }
+});
+
+test("共享表单与图标统计卡按实际尺寸和文字层级验收", { tag: "@mock-ui" }, async ({ page }) => {
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width, height:844});
+    await page.setContent('<form class="business-registration-form"><div class="ant-form-item-label"><label style="font-size:9px">姓名</label></div><input class="ant-input" style="height:21px;font-size:10px;border-radius:40px" aria-label="姓名"></form>');
+    const measurement = await measureBoundaries(page);
+    expect.soft(measurement.violations.map((v:{rule:string}) => v.rule)).toEqual(expect.arrayContaining(["render-height","render-font","render-radius"]));
+    expect.soft(measurement.coverage.formLabel).toBe(1);
+    expect.soft(measurement.coverage.formControl).toBe(1);
+  }
+  await page.setContent('<div class="ui-stat-row" style="display:flex;gap:8px"><div class="ui-stat" style="height:60px;padding:4px"><svg data-kind="stat" width="20" height="20"></svg>在库</div></div>');
+  expect((await measureBoundaries(page)).violations.map((v:{rule:string}) => v.rule)).toEqual(expect.arrayContaining(["render-height","render-padding","render-radius"]));
+  await page.locator(".ui-stat-row").evaluate(el => el.style.setProperty("--stat-surface","joined"));
+  expect((await measureBoundaries(page)).coverage.illustratedStat).toBe(0);
+  await page.locator(".ui-stat").evaluate(el => el.style.border = "1px solid");
+  expect((await measureBoundaries(page)).coverage.illustratedStat).toBe(1);
+});
+
+test("非模态窗口部分相交仍测下层，图标遮字和祖先裁切不能被无关说明抵消", { tag: "@mock-ui" }, async ({ page }) => {
+  const rules = async (html:string) => {
+    await page.setContent("<!doctype html>" + html);
+    return (await measureBoundaries(page)).violations.map((v:{rule:string}) => v.rule);
+  };
+  const layers = '<div role="dialog" style="position:fixed;left:20px;width:200px;height:200px;z-index:1"><button style="pointer-events:none">保存</button></div><div role="dialog" style="position:fixed;left:219px;width:120px;z-index:2"><button>确认</button></div>';
+  expect.soft(await rules(layers)).toContain("action-unreachable");
+  expect.soft(await rules(layers.replace('role="dialog" style="position:fixed;left:219px','role="dialog" aria-modal="true" style="position:fixed;left:219px'))).toEqual([]);
+  for (const icon of ['<svg aria-hidden="true" width="44" height="24"><rect width="44" height="24"/></svg>','<span class="anticon">★</span>']) {
+    expect.soft(await rules('<li style="position:relative"><span style="position:absolute;pointer-events:none">'+icon+'</span><b>编号与金额</b></li>')).toContain("image-text-overlap");
+  }
+  expect(await rules('<li><svg width="30" height="20" style="position:absolute"></svg><span style="display:block;overflow:hidden;width:1px;height:1px;clip-path:inset(50%)">读屏说明</span></li>')).toEqual([]);
+  expect.soft(await rules('<h2 title="其他" style="width:30px;white-space:nowrap;overflow:hidden">关键标题很长</h2>')).toContain("text-clipped");
+  expect.soft(await rules('<div style="width:40px;overflow:hidden"><h2 style="width:max-content">关键标题很长</h2></div>')).toContain("text-clipped");
+  expect.soft(await rules('<div style="width:60px;overflow:hidden"><div style="width:150px" role="tooltip">说明</div></div>')).toContain("overlay-clipped");
+  expect(await rules('<h2 aria-describedby="hint" style="width:30px;white-space:nowrap;overflow:hidden">完整标题</h2><span id="hint">完整标题说明</span>')).toEqual([]);
+});
+
+test("键盘语义与触控间距按可达区域检查，文本填充色参与对比度", { tag: "@mock-ui" }, async ({ page }) => {
+  await page.setContent('<div role="button">保存</div><button aria-hidden="true" style="opacity:0">取消</button><input aria-label="数量" value="5" style="color:black;background:white;-webkit-text-fill-color:#eee">');
+  const issues = accessibilityFailures(await page.evaluate(inspectContrast),await page.evaluate(inspectAccessibility));
+  expect.soft(issues.map((v:{rule:string}) => v.rule)).toEqual(expect.arrayContaining(["contrast","keyboard-unreachable","hidden-focusable"]));
+  await page.setContent('<div style="height:100px;overflow:auto"><div style="height:130px"></div><button style="width:18px;height:20px">A</button><div style="height:200px"></div></div><button style="position:fixed;top:130px;left:0;width:100px;height:40px">B</button>');
+  expect.soft((await page.evaluate(inspectAccessibility)).tinyTargets).toEqual([]);
+  expect(await page.locator("body > div").evaluate(el=>el.scrollTop)).toBe(0);
+});
+
+test("触屏横屏三种主题逐入口核对边界与可操作性，跟随系统切换立即生效", { tag: "@mock-ui" }, async ({ browser, baseURL }, info) => {
+  test.slow();
+  const context = await browser.newContext({
+    baseURL, hasTouch: true, isMobile: true, serviceWorkers: "block", viewport: { width: 844, height: 390 },
+  });
+  try {
+    await installUiMock({ context }, info);
+    const page = await context.newPage();
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/");
+    await page.evaluate(() => localStorage.setItem("heijin-theme-mode", "system"));
+    await page.reload();
+    const html = page.locator("html");
+    await expect(page.locator(".nav-item:visible")).toHaveCount(5);
+    const reports = [];
+    for (const theme of ["light", "dark", "black"] as const) {
+      if (theme === "black") {
+        await page.evaluate(() => localStorage.setItem("heijin-theme-mode", "black"));
+        await page.reload();
+        await expect(html).toHaveAttribute("data-dark-surface", "black");
+        await page.emulateMedia({ colorScheme: "light" });
+      } else {
+        await page.emulateMedia({ colorScheme: theme });
+        await expect(html).not.toHaveAttribute("data-dark-surface", "black");
+      }
+      await expect(html).toHaveAttribute("data-theme", theme === "black" ? "dark" : theme);
+      reports.push(await measureNavigation(page, 844, true, theme));
+    }
+    expect(summarizeCoverage(reports.flatMap(report => report.rows)).missing).toEqual([]);
+    await info.attach("ui-landscape", { body: JSON.stringify(reports), contentType: "application/json" });
+  } finally {
+    await context.close();
   }
 });

@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { base, standard, textSizes } from "./standards.mjs";
+import { auditViewports, base, standard, textSizes } from "./standards.mjs";
 
 // 与 §8 的清单编号一一对应。每项列出已有自动化能证明的部分和仍需验收的部分。
 const matrix = {
@@ -8,24 +8,24 @@ const matrix = {
   "02": ["静态字号令牌、浏览器标题文字", "页面主次层级和留白"],
   "03": ["计数类型、状态枚举", "长金额、表格对齐与截断"],
   "04": ["状态标签映射", "图标、错误提示和业务语义"],
-  "05": ["组件来源、表单接线、共享控件实测", "交互和多状态差异"],
-  "06": ["双平台错误态、趋势图和分页截图，文字、输入值与占位符对比度", "渐变、图像及混合背景落字位置"],
-  "07": ["焦点变化、触控间距、可访问名称、双倍缩放等效视口", "读屏、浏览器原生缩放、减少动效"],
-  "08": ["双端表单错误态与操作可达性", "长标签、软键盘、窄容器"],
-  "09": ["字号基准和表单配置接线", "字段层级、临界值降列"],
-  "10": ["主导航五档宽度和触屏横屏搜索框", "分屏与真机横屏"],
+  "05": ["组件来源、原生与隐式提交、登记表接线及尺寸", "交互和多状态差异"],
+  "06": ["双平台浅深截图、科技黑导航、系统切换、文字填充色与占位符对比度", "渐变、图像及混合背景落字位置"],
+  "07": ["键盘入口、焦点变化、滚动后触控间距、可访问名称、双倍缩放等效视口", "读屏、浏览器原生缩放、减少动效"],
+  "08": ["双端登记表标签、输入、提交及校验错误", "长标签、软键盘、窄容器"],
+  "09": ["根字号、表单配置接线和字段行距", "字段层级、临界值降列"],
+  "10": ["主导航 " + auditViewports.length + " 档宽度及触屏横屏三主题", "分屏与真机横屏"],
   "11": ["桌面默认页和客户详情抽屉", "角色、列表配置、其他详情"],
   "12": ["导航结构、安全区声明和入口数量", "权限差异与真机安全区"],
   "13": ["筛选展开、详情返回", "滚动恢复、下拉刷新及软键盘"],
   "14": ["工具栏尺寸、圆角、间距、长查询与清空、时序和导出归属", "仅导出、无导出等权限组合"],
-  "15": ["统计行间距、容器越界与侧栏折叠", "不同侧栏宽度和布局偏好"],
+  "15": ["独立图标统计卡外框与内边距、统计行间距和侧栏折叠", "不同侧栏宽度和布局偏好"],
   "16": ["后台偏好、翻页、临时切换、刷新恢复与清除后请求", "其他列表及真实配置写入"],
   "17": ["弹窗、抽屉、表单报错及双主题截图", "短屏和异步状态切换"],
   "18": ["正数、负数、零值、缺失值、悬停和键盘读数", "其他图例及密集数据"],
-  "19": ["打开、校验、关闭、多点命中与浮层边界", "编辑原行、首焦点和 Tab 顺序"],
+  "19": ["键盘打开、首焦点、首个 Tab、校验、关闭回焦及浮层命中", "编辑原行、完整 Tab 顺序"],
   "20": ["分列断点、配置上限、底部操作、拖动缩放、最大化与还原", "跨端切换和特殊字段"],
   "21": ["长金额、对齐、下钻返回、空态与周期恢复", "真实数据与跨年组合"],
-  "22": ["布局变量、实际间距、横滚、图标与文字重叠、标题及操作裁切", "未打开的页面、列表空态与换行组合"],
+  "22": ["实际间距、横滚、图标遮字、祖先裁切、标题补全及相交窗口", "未打开的页面、列表空态与换行组合"],
 };
 
 function section(doc, name, content) {
@@ -61,6 +61,12 @@ export function renderStandard(doc) {
   const cell = n => n == null ? "—" : n + "px";
   const lines = controls.map(({label, font, height}) =>
     ["", label, cell(font?.[0]), cell(font?.[1]), cell(height), ""].join(" | ").trim());
+  const { form, illustratedStat } = standard;
+  lines.push(
+    "| 常规登记表标签 | " + form.label.map(cell).join(" | ") + " | — |",
+    "| 常规单行输入与单选 | " + [form.input, form.input, form.height].map(cell).join(" | ") + " |",
+    "| 登记表提交 | " + [...form.submit, form.height].map(cell).join(" | ") + " |",
+  );
   const tokens = Object.entries(textSizes).map(([name,size]) => name + " " + cell(size)).join("、");
   doc = section(doc, "type", "基础字号按根字号 " + base["font-size"] + " 换算。设计值为 " + tokens + "。");
   const names = { section: "页面区块、统计卡到列表、弹窗分区", stat: "独立统计卡", filter: "筛选控件", field: "表单项", icon: "标题图标与文字" };
@@ -74,6 +80,11 @@ export function renderStandard(doc) {
     "搜索框内层 " + dimension("inset") + "，外框含边线 " + dimension() + "。桌面工具栏圆角 " + base["--radius-toolbar"] +
       "。紧凑档按用途依次为 " + ["md","compact","dense","sm"].map(dimension).join("、") + "，大触控操作 " + dimension("touch") +
       "。局部尺寸通过 --ui-control-size 引用高度档位，禁止覆盖基础值。", "",
+    "常规登记表的单行控件和提交按钮圆角为 PC " + cell(form.radius[0]) + "、H5 " + cell(form.radius[1]) +
+      "。多选允许随内容增高。iOS 触屏输入按 " + cell(standard.touchInput) + " 验收，占位符沿用常规字号。", "",
+    "H5 独立图标统计卡最小高度 " + cell(illustratedStat.minHeight) + "、四边内边距 " + cell(illustratedStat.padding) +
+      "、圆角 " + cell(illustratedStat.radius) + "。连续指标须同时满足共用底板声明和实际外观，沿用分隔线布局。", "",
+    "主导航默认页覆盖 " + auditViewports.map(v => v.w).join("、") + "px。", "",
     "| 检查对象 | PC 字号 | H5 字号 | 高度 |", "|---|---:|---:|---:|", ...lines,
   ].join("\n"));
   return section(doc, "matrix", ["| 清单项 | 自动检查范围 | 另行验收 |", "|---|---|---|",

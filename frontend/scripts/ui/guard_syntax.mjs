@@ -90,6 +90,32 @@ export function parseScript(file, text, fail) {
     const name = binding && (!foreign || formNames.has(binding.name)) ? [binding.name, ...rest].join(".") : raw;
     return { name, foreign };
   }
+  // 只解析当前词法作用域中能确定的原生控件属性，后写属性覆盖先写属性。
+  function nativeAttributes(node) {
+    const result = new Map();
+    const visiting = new Set();
+    function read(expr, spread = false) {
+      const value = unwrap(expr && ts.isJsxExpression(expr) ? expr.expression : expr);
+      if (!value || visiting.has(value)) return;
+      visiting.add(value);
+      try {
+        if (ts.isIdentifier(value)) return read(lookup(value.text, value), spread);
+        if (spread && ts.isObjectLiteralExpression(value)) fields(value.properties);
+        return literal(value);
+      } finally { visiting.delete(value); }
+    }
+    function fields(props) {
+      for (const prop of props) {
+        if (ts.isJsxSpreadAttribute(prop) || ts.isSpreadAssignment(prop)) read(prop.expression, true);
+        else if (prop.name) {
+          const key = ts.isComputedPropertyName(prop.name) ? read(prop.name.expression) : prop.name.text;
+          if (key === "form" || key === "type") result.set(key, read(ts.isShorthandPropertyAssignment(prop) ? prop.name : prop.initializer));
+        }
+      }
+    }
+    fields(node.attributes.properties);
+    return result;
+  }
   function expandedStyles(node) {
     const styles = new Set(), seen = new Set();
     function walk(expr) {
@@ -139,5 +165,5 @@ export function parseScript(file, text, fail) {
     const line = node ? source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1 : 1;
     fail(id, file, line, message);
   }
-  return { file, source, imports, elements, objects, calls, declarations, strings, report, expandedStyles };
+  return { file, source, imports, elements, objects, calls, declarations, strings, report, expandedStyles, nativeAttributes };
 }

@@ -97,9 +97,7 @@
 
 :root[data-h5-period] .page-content .h5-business .ui-list-card--h5.ant-card:has(.orders-h5-list, .inventory-h5-list) {
   & .ui-stat-row > .ui-stat {
-    min-height: 60px;
     height: auto;
-    padding-block: var(--space-1);
     & .ui-stat__value { font-size: var(--fs-18); }
   }
   & .h5-card-list > .h5-card-row {

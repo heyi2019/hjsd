@@ -487,6 +487,7 @@ FRONTEND_FILE_TO_FUNC: dict[str, str] = {
     "BusinessActionModal.test.tsx":        "SYS07",
     "BusinessRegistrationModal.test.tsx":  "SYS07",
     "ErrorBoundary.test.tsx":              "SYS07",
+    "IdentityCodeForm.test.tsx":           "SYS07",
     "ResizableModal.test.tsx":             "SYS07",
     "catalog.orders.test.ts":              "SYS07",
     "catalog.test.ts":                     "SYS07",

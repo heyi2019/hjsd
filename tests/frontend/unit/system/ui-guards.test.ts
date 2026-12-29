@@ -666,3 +666,39 @@ it("静态展开样式、弹窗别名和统计数据按真实用途识别", () =
     for (const n of [6,8,10]) expect.soft(errors).not.toContain(file + ":" + n);
   });
 });
+
+it("工具栏简写、局部改宽和表单内隐式提交与常量展开统一检查", () => {
+  withGuard((frontend, run) => {
+    const css = "src/customers/LayoutExample.css";
+    writeFileSync(path.join(frontend, css), [
+      ".ui-filter-bar {flex-flow:row nowrap}",
+      ".ui-filter-bar {justify-content:center}",
+      ".ui-filter-bar {display:block}",
+      ".ui-toolbar-select {width:99px !important}",
+      ".ui-filter-bar {flex-flow:row wrap}",
+      ".ui-filter-bar .field {width:100%}",
+      ":where(:root) {font-size:120%}",
+    ].join("\n"));
+    const file = "src/customers/SubmitExample.tsx";
+    writeFileSync(path.join(frontend, file), [
+      "const kind = 'submit' as const;",
+      "const attrs={type:kind};",
+      "const view=<form><button>提交</button></form>;",
+      "const save=<button type={kind}>提交</button>;",
+      "const submit=<input {...attrs}/>;",
+      "const valid=<form><button type='button'>查看</button></form>;",
+      "const standalone=<button>查看</button>;",
+      "const other=<input/>;",
+      "const clean=<form><button {...attrs} type='button'>查看</button></form>;",
+      "const form=<button form='example'>保存</button>;",
+    ].join("\n"));
+    const result = run();
+    expect(result.status).toBe(1);
+    const errors = result.stderr;
+    for (const line of [1,2,3,4]) expect.soft(errors).toContain("[pc-toolbar-layout] " + css + ":" + line);
+    expect.soft(errors).toContain("[font-standard] " + css + ":7");
+    for (const line of [5,6]) expect.soft(errors).not.toContain(css + ":" + line);
+    for (const line of [3,4,5,10]) expect.soft(errors).toContain("[no-raw-button] " + file + ":" + line);
+    for (const line of [6,7,8,9]) expect.soft(errors).not.toContain(file + ":" + line);
+  });
+});

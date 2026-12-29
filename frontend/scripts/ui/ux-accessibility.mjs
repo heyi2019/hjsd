@@ -75,7 +75,8 @@ export function inspectContrast() {
     const own = placeholder ? "占位文字" : field ? (el.value ? "输入内容" : "") : Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim()).join(' ');
     if (!own) continue;
     scanned++;
-    const fg = parse(inkStyle.color);
+    const inkColor = inkStyle.webkitTextFillColor || inkStyle.color;
+    const fg = parse(inkColor);
     if (fg && placeholder) fg.a *= Number(inkStyle.opacity);
     const sample = fg ? samples(el,fg) : {reason:"未知前景色"};
     if (sample.reason) {
@@ -93,7 +94,7 @@ export function inspectContrast() {
     } else if (r < need) {
       out.push({ text: own.slice(0, 40), tag: el.tagName.toLowerCase(),
         cls: (el.className && el.className.toString ? el.className.toString() : '').slice(0, 70),
-        color: inkStyle.color, bgColor: 'rgb(' + Math.round(bg.r) + ',' + Math.round(bg.g) + ',' + Math.round(bg.b) + ')',
+        color: inkColor, bgColor: 'rgb(' + Math.round(bg.r) + ',' + Math.round(bg.g) + ',' + Math.round(bg.b) + ')',
         fontSize: fs, fontWeight: weight, ratio: Math.round(r * 100) / 100, need });
     }
   }
@@ -101,7 +102,7 @@ export function inspectContrast() {
 }
 
 export function inspectAccessibility() {
-  const res = { tinyTargets: [], spacedTargets: [], missingName: [], hiddenFocusable: [], imgNoAlt: 0, headingCount: 0, h1: 0, tiny: [] };
+  const res = { tinyTargets: [], spacedTargets: [], missingName: [], hiddenFocusable: [], keyboardUnreachable: [], imgNoAlt: 0, headingCount: 0, h1: 0, tiny: [] };
   const targets = [];
   // 纯图标按钮可从可见子节点取得名称。隐藏的装饰图标不能为按钮命名。
   function contentName(node) {
@@ -115,16 +116,23 @@ export function inspectAccessibility() {
   }
   const interactive = 'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="combobox"], [role="tab"], [role="radio"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]';
   for (const el of document.querySelectorAll("body *")) {
-    if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    if (!el.checkVisibility({ checkVisibilityCSS: true }) || el.closest("[inert]")) continue;
+    const identity = () => el.localName + "." + [...el.classList].slice(0, 2).join(".");
+    if (el.closest('[aria-hidden="true"]')) {
+      // 透明或零尺寸控件仍可能进入 Tab 顺序。
+      if (el.tabIndex >= 0 && !el.matches(":disabled")) res.hiddenFocusable.push(identity());
+      continue;
+    }
+    if (!el.checkVisibility({ checkOpacity: true })) continue;
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) continue;
     const text = el.matches("textarea,input") ? "" : (el.textContent || "").trim();
-    const identity = () => el.localName + "." + [...el.classList].slice(0, 2).join(".");
-    if (el.closest('[aria-hidden="true"]')) {
-      if (el.tabIndex >= 0 && !el.matches(":disabled") && !el.closest("[inert]")) res.hiddenFocusable.push(identity());
-      continue;
-    }
-    if (el.matches(interactive) && !el.closest("[inert]")) {
+    if (el.matches(interactive)) {
+      const composite = el.closest('[role="tablist"],[role="radiogroup"],[role="listbox"],[role="menu"],[role="menubar"],[role="toolbar"],[role="grid"]');
+      if (el.tabIndex < 0 && !el.matches(':disabled,[aria-disabled="true"]') &&
+          !(composite && (composite.tabIndex >= 0 || composite.querySelector('[tabindex="0"]')))) {
+        res.keyboardUnreachable.push(identity());
+      }
       const labelled = (el.getAttribute("aria-labelledby") || "").split(/\s+/)
         .map(id => id && document.getElementById(id)?.textContent).join(" ").trim();
       const name = labelled || el.getAttribute("aria-label")?.trim() || Array.from(el.labels ?? [], l => l.textContent).join(" ").trim()
@@ -144,13 +152,30 @@ export function inspectAccessibility() {
   // 小目标以中心直径 24px 的圆测距，另一小目标也使用中心圆。保留间距足够的记录，便于复核。
   for (const target of targets) {
     if (!target.small) continue;
-    const { el, name, r, x, y } = target;
-    const crowded = targets.some(other => {
-      if (other === target) return false;
-      if (other.small && Math.hypot(x - other.x, y - other.y) < 24) return true;
-      const { left, right, top, bottom } = other.r;
-      return Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom)) < 12;
-    });
+    const { el, name, r } = target;
+    const restore = [];
+    let crowded;
+    try {
+      // 被滚动口或固定栏挡住时，把目标和相邻控件放到同一可达视图再测量。
+      if (!el.contains(document.elementFromPoint(target.x, target.y))) {
+        for (let p = el.parentElement; p; p = p.parentElement) {
+          if (p.scrollWidth > p.clientWidth || p.scrollHeight > p.clientHeight) {
+            restore.push([p, p.scrollLeft, p.scrollTop]);
+          }
+        }
+        el.scrollIntoView({ block:"center", inline:"center", behavior:"instant" });
+      }
+      const rect = el.getBoundingClientRect();
+      const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+      crowded = targets.some(other => {
+        if (other === target) return false;
+        const { left, right, top, bottom } = other.el.getBoundingClientRect();
+        if (other.small) return Math.hypot(x - (left + right)/2, y - (top + bottom)/2) < 24;
+        return Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom)) < 12;
+      });
+    } finally {
+      for (const [node,left,top] of restore) node.scrollTo({left,top,behavior:"instant"});
+    }
     const bucket = crowded ? res.tinyTargets : res.spacedTargets;
     bucket.push({ tag: el.localName, text: (name || "").slice(0, 24), w: r.width, h: r.height });
   }

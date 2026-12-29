@@ -158,8 +158,6 @@
 }
 
 .ui-filter-multi {
-  width: max-content;
-  min-width: var(--col-w-120);
   max-width: 100%;
 }
 
@@ -205,15 +203,10 @@
 @media (max-width: 640px) {
   .finance-cashflow-filters > * { flex-basis: 100%; }
 }
-.finance-cashflow-filters > .ui-export-button {
-  flex: 0 0 auto;
-  width: auto;
-  max-width: none;
-}
+.finance-cashflow-filters > .ui-export-button,
 .ui-filter-bar > .ui-export-button,
 .ui-filter-bar > .ant-space-item:has(> .ui-export-button) {
   flex: 0 0 auto;
-  width: auto;
 }
 
 .ui-admin-table .ant-table-wrapper { margin-block: 0; }

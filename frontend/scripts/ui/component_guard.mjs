@@ -77,8 +77,14 @@ export function checkComponents(script, page) {
       && ts.findAncestor(node, n => ts.isJsxElement(n) && components.get(n.openingElement) === "BusinessActionModal")) {
       report("shared-registration", node, "登记表弹窗使用 BusinessRegistrationModal");
     }
-    if (page && name === "button" && literal(attrs.get("type"))?.toLowerCase() === "submit") {
-      report("no-raw-button", node, replacements.get("Button")[1]);
+    if (page && (name === "button" || name === "input")) {
+      const native = script.nativeAttributes(node);
+      const type = native.get("type")?.toLowerCase();
+      const implicit = name === "button" && (!native.has("type") || type === "") &&
+        (native.has("form") || ts.findAncestor(node, n => ts.isJsxElement(n) && components.get(n.openingElement) === "form"));
+      if (implicit || type === "submit" || (name === "input" && type === "image")) {
+        report("no-raw-button", node, replacements.get("Button")[1]);
+      }
     }
     if (page && name === "StatCard") checkCount(attrs, node, report);
   }

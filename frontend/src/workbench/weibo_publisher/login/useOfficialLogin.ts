@@ -96,6 +96,7 @@ export function useOfficialLogin() {
     let timer: number | undefined;
     let channel: LoginChannel | null = null;
     let watcher: number | undefined;
+    let expiry: number | undefined;
     let moveTimer: number | undefined;
     let preview = "";
     let busy = false;
@@ -107,6 +108,7 @@ export function useOfficialLogin() {
       const mounted = session.isCurrent(token);
       window.clearTimeout(timer);
       window.clearInterval(watcher);
+      window.clearTimeout(expiry);
       if (moveTimer !== undefined) (popup || window).clearTimeout(moveTimer);
       channel?.close();
       if (preview) URL.revokeObjectURL(preview);
@@ -119,6 +121,11 @@ export function useOfficialLogin() {
     };
     const display = (response: LoginView) => {
       if (!valid()) return;
+      if (popup?.closed) {
+        if (response.image?.startsWith("blob:")) URL.revokeObjectURL(response.image);
+        stop();
+        return;
+      }
       if (response.error) {
         setError(response.error);
         stop();
@@ -151,7 +158,6 @@ export function useOfficialLogin() {
             channel = null;
             void pump();
           });
-          if (channel) watcher = window.setInterval(() => { if (popup?.closed) stop(); }, 500);
         }
       } catch (err) {
         if (!valid()) return;
@@ -185,6 +191,7 @@ export function useOfficialLogin() {
       if (!valid() || !popup) return;
       if (moveTimer !== undefined) popup.clearTimeout(moveTimer);
       moveTimer = undefined;
+      window.clearInterval(watcher);
       const previous = popup;
       popup = null;
       setActive({ target, popup, stop, send, showHere });
@@ -194,6 +201,13 @@ export function useOfficialLogin() {
     const job = { target, popup, stop, send, showHere };
     current.current = job;
     setActive(job);
+    // 首个请求或轮询挂起时也要响应关窗，内嵌模式沿用同一登录期限。
+    if (popup) watcher = window.setInterval(() => { if (popup?.closed) stop(); }, 500);
+    expiry = window.setTimeout(() => {
+      if (!valid()) return;
+      setError("登录窗口已过期，请重新打开。");
+      stop();
+    }, 5 * 60_000);
     void pump(true);
   }
 

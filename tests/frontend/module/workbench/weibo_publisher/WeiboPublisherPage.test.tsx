@@ -1,5 +1,6 @@
 /// <reference types="vitest/jsdom" />
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { useOfficialLogin } from "@/workbench/weibo_publisher/login/useOfficialLogin";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { renderApp } from "@fixtures/shared/render";
@@ -649,4 +650,48 @@ it("可单独同步微博助手库存，不会触发新采集或发布", async (
   fireEvent.click(await screen.findByRole("button", { name: "同步助手库存" }));
   await waitFor(() => expect(weiboWorkbenchApi.submit).toHaveBeenCalledWith("syncInventory", {}));
   expect(weiboWorkbenchApi.submit).toHaveBeenCalledTimes(1);
+});
+
+it("登录首个请求未返回时关闭弹窗，半秒内取消且不重放旧登录结果", async () => {
+  vi.stubGlobal("isSecureContext", true);
+  const popup = { document: document.implementation.createHTMLDocument(), closed: false, close: vi.fn() };
+  vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+  let resolve!: (v: { loggedIn: boolean }) => void;
+  const api = vi.mocked(weiboWorkbenchApi.loginView);
+  api.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+  const { result } = renderHook(() => useOfficialLogin());
+  vi.useFakeTimers();
+  try {
+    act(() => result.current.start("weibo"));
+    popup.closed = true;
+    act(() => vi.advanceTimersByTime(500));
+    expect(result.current.active).toBeNull();
+    expect(api.mock.calls[0][3]?.aborted).toBe(true);
+    expect(api.mock.calls.map(call => call[1])).toEqual(["open", "close"]);
+    act(() => result.current.start("weibo", true));
+    await act(async () => resolve({ loggedIn: true }));
+    expect(result.current.results.weibo).toBeUndefined();
+    expect(result.current.active).not.toBeNull();
+    act(() => result.current.active?.stop());
+  } finally { vi.useRealTimers(); }
+});
+
+it("内嵌登录五分钟到期时中止挂起请求并允许重新打开", () => {
+  vi.stubGlobal("isSecureContext", true);
+  const api = vi.mocked(weiboWorkbenchApi.loginView);
+  api.mockReturnValueOnce(new Promise(() => {}));
+  const { result } = renderHook(() => useOfficialLogin());
+  vi.useFakeTimers();
+  try {
+    act(() => result.current.start("merchant", true));
+    act(() => vi.advanceTimersByTime(300_000));
+    expect(result.current.active).toBeNull();
+    expect(result.current.error).toContain("已过期");
+    expect(api.mock.calls[0][3]?.aborted).toBe(true);
+    expect(api.mock.calls.map(call => call[1])).toEqual(["open", "close"]);
+    act(() => result.current.start("merchant", true));
+    expect(result.current.active).not.toBeNull();
+    expect(result.current.error).toBe("");
+    act(() => result.current.active?.stop());
+  } finally { vi.useRealTimers(); }
 });

@@ -82,7 +82,7 @@ export function ConfirmDialog(props: {
       className={["heijin-fast-confirm erp-confirm-design", mobile && danger && "h5-confirm-danger", className].filter(Boolean).join(" ")}
     >
       {description}
-      {!mobile && details?.length ? <dl className="erp-confirm-design__details">
+      {details?.length ? <dl className="erp-confirm-design__details">
         {details.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl> : null}
     </Modal>

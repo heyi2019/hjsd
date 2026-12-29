@@ -57,7 +57,7 @@ export function inspectBoundaries(standard) {
   const root = document.documentElement;
   const width = root.clientWidth, height = root.clientHeight;
   const violations = [];
-  const counts = { viewport: 1, containers: 0, pairs: 0, overlays: 0, images: 0, padding: 0, actions: 0, revealed: 0, fonts: 0, heights: 0, widths: 0, radii: 0, gaps: 0 };
+  const counts = { instances:0, viewport: 1, containers: 0, pairs: 0, overlays: 0, images: 0, padding: 0, actions: 0, revealed: 0, fonts: 0, heights: 0, widths: 0, radii: 0, gaps: 0 };
   const round = value => Math.round(value * 100) / 100;
   const describe = el => el.localName + [...el.classList].slice(0, 3).map(c => "." + c).join("");
   const record = (rule, el, actual, expected, parent) => {
@@ -119,6 +119,17 @@ export function inspectBoundaries(standard) {
   if (allVisible(".ui-desktop-toolbar,.ui-h5-list-query").length) required.push("filter");
   if (mobile && allVisible(".ui-h5-list-query").length) required.push("toggle");
   if (allVisible(".ui-stat-row > .ui-stat").length) required.push("stat");
+  // 独立容器按最近的归属检查，防止其它实例或嵌套工具栏补足当前容器。
+  function expectInside(owner, selector, key) {
+    for (const el of allVisible(owner)) {
+      counts.instances++;
+      const found = [...el.querySelectorAll(selector)].some(child =>
+        child.closest(owner) === el && visible(child) && child.offsetWidth && child.offsetHeight);
+      if (!found) record("missing-control",el,0,key);
+    }
+  }
+  if (mobile) expectInside(".ui-h5-list-query",".ui-filter-toggle","toggle");
+  expectInside(".ant-modal-content,.ant-drawer-content",".ant-modal-title,.ant-drawer-title","dialog");
   const edges = ["Top", "Right", "Bottom", "Left"];
   const corners = ["TopLeft","TopRight","BottomLeft","BottomRight"];
   function radius(el, expected) {
@@ -151,8 +162,8 @@ export function inspectBoundaries(standard) {
   }
   coverage.formPair = coverage.formControl = coverage.formLabel = coverage.formSubmit = 0;
   for (const container of allVisible(".business-registration-form")) {
-    if (container.closest(".compact-form-modal")) continue;
-    const paired = new Set();
+    const compact = container.closest(".compact-form-modal");
+    const paired = new Map();
     const nodes = selector => [...container.querySelectorAll(selector)].filter(el => visible(el) && el.offsetWidth);
     const measuredLabels = new Set();
     function measureLabel(label) {
@@ -162,15 +173,15 @@ export function inspectBoundaries(standard) {
       fontSize(label, fieldSize(label,true));
     }
     for (const label of nodes(labelSelector)) measureLabel(label);
-    for (const el of nodes("textarea.ant-input,input.ant-input,.ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector")) {
-      if (el.parentElement.closest(".ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector") ||
-          el.matches(".ant-picker-small,.ant-input-sm,.ant-input-number-sm") ||
-          el.closest(".ant-select-sm,.ant-input-compact,.ant-space-compact")) continue;
+    for (const el of nodes("textarea,select,input:not([type=hidden],[type=radio],[type=checkbox],[type=submit],[type=reset],[type=button],[type=image],[type=file],[type=range],[type=color]),.ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector")) {
+      if (el.parentElement.closest(".ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector")) continue;
+      const small = compact || el.matches(".ant-picker-small,.ant-input-sm,.ant-input-number-sm") ||
+        el.closest(".ant-select-sm,.ant-input-compact,.ant-space-compact");
       coverage.formControl++;
       const multiline = el.matches("textarea") || !!el.querySelector("textarea");
-      checkHeight(el, form.height, multiline || !!el.closest(".ant-select-multiple"));
-      if (!multiline) radius(el,form.radius[side]);
-      const entries = el.matches("input,textarea") ? [el] : [...el.querySelectorAll("textarea,input:not([type=hidden]),.ant-select-selection-item,.ant-select-selection-placeholder")].filter(visible);
+      if (!small) checkHeight(el, form.height, multiline || !!el.closest(".ant-select-multiple"));
+      if (!small && !multiline) radius(el,form.radius[side]);
+      const entries = el.matches("input,textarea,select") ? [el] : [...el.querySelectorAll("textarea,input:not([type=hidden]),.ant-select-selection-item,.ant-select-selection-placeholder")].filter(visible);
       const size = fieldSize(el);
       for (const text of entries) {
         const ios = mobile && text.matches("input,textarea") && CSS.supports("-webkit-touch-callout","none");
@@ -180,7 +191,11 @@ export function inspectBoundaries(standard) {
       const row = el.closest(".ant-form-item-row,.business-registration-field,.form-field");
       const references = (entries[0]?.getAttribute("aria-labelledby") ?? "").split(/\s+/)
         .map(id => id && document.getElementById(id)).filter(Boolean);
-      const labels = [...(entries[0]?.labels ?? []), ...references, ...row?.querySelectorAll(labelSelector) ?? []];
+      const group = el.closest(".ant-picker-range,.ant-input-compact,.ant-space-compact,[role=group]");
+      const local = [...row?.querySelectorAll(labelSelector) ?? []].filter(label =>
+        label.closest(".ant-form-item-row,.business-registration-field,.form-field") === row &&
+        (!label.htmlFor || el.contains(label.control) || group?.contains(label.control)));
+      const labels = [...(entries[0]?.labels ?? []), ...references, ...local];
       const label = labels.find(l => visible(l) && l.innerText.trim() && getComputedStyle(l).clipPath !== "inset(50%)");
       if (!label) {
         record("field-label",el,0,"可见字段标签");
@@ -188,8 +203,11 @@ export function inspectBoundaries(standard) {
       }
       // 复合字段共用一枚标签，仅首个外框和标签配对。行高不包含下方校验提示。
       measureLabel(label);
-      if (paired.has(label)) continue;
-      paired.add(label);
+      if (paired.has(label)) {
+        if (!group || paired.get(label) !== group) record("field-label",el,0,"独立字段须有独立可见标签");
+        continue;
+      }
+      paired.set(label,group);
       coverage.formPair++;
       counts.gaps++;
       const a = label.getBoundingClientRect(), b = el.getBoundingClientRect();
@@ -335,6 +353,7 @@ export function inspectBoundaries(standard) {
   }
   // 在每个工具栏内部检查配对，避免另一个工具栏的正常输入抵消本处缺项。
   for (const el of allVisible(".ui-filter-search, .ui-search-field")) {
+    counts.instances++;
     if (!el.matches("input") && ![...el.querySelectorAll("input")].some(visible)) {
       record("missing-control", el, 0, "可见搜索输入");
     }
@@ -592,7 +611,7 @@ export function inspectBoundaries(standard) {
     return (modal(b) || covers(b.getBoundingClientRect(),a.getBoundingClientRect())) && above(a,b) === b;
   }));
   const scopes = front.some(modal) ? [...front, ...popups] : [document];
-  const controls = 'button,a[href],summary,[role="button"],[role="link"],input,textarea,select,[role="combobox"],[role="switch"],[role="checkbox"],[role="radio"],[role="tab"],[role="menuitem"],[role="option"]';
+  const controls = standard.interactive;
   for (const el of new Set(scopes.flatMap(scope => [...scope.querySelectorAll(controls)]))) {
     if (el.matches(':disabled,[aria-disabled="true"],[type="hidden"]') || el.closest("[hidden],[inert]")) continue;
     if (!visible(el)) {

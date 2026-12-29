@@ -91,12 +91,14 @@ export function checkComponents(script, page) {
         report("no-raw-button", node, replacements.get("Button")[1]);
       }
     }
-    if (literal(attrs.get("role")) === "button" && !["button","input"].includes(name) &&
-        attrs.has("onClick") && !["onKeyDown", "onKeyUp"].some(key => {
-          const handler = attrs.get(key)?.expression;
-          return handler && (!ts.isArrowFunction(handler) && !ts.isFunctionExpression(handler)
-            || !ts.isBlock(handler.body) || handler.body.statements.length > 0);
-        })) {
+    if (!["button","input"].includes(name) &&
+        script.attributeVariants(node, ["role","onClick","onKeyDown","onKeyUp"]).some(fields =>
+          fields.get("role") === "button" && fields.has("onClick") && !["onKeyDown","onKeyUp"].some(key => {
+            const handler = fields.get(key);
+            if (!handler || handler.kind === ts.SyntaxKind.NullKeyword || handler.getText() === "undefined") return false;
+            return !ts.isArrowFunction(handler) && !ts.isFunctionExpression(handler)
+              || !ts.isBlock(handler.body) || handler.body.statements.length > 0;
+          }))) {
       report("keyboard-button", node, "请使用原生按钮或同时实现 Enter 和空格键激活");
     }
     if (page && name === "StatCard") checkCount(attrs, node, report);

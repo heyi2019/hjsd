@@ -785,3 +785,52 @@ it("同族视口共享独立必测声明，缺失不混入可选未命中", () =
   `], { cwd: path.join(REPO, "frontend"), encoding: "utf8" });
   expect(result.status, result.stderr).toBe(0);
 });
+
+it("解构和展开不能绕过提交与键盘检查，配置必须接到当前表单", () => {
+  withGuard((frontend, run) => {
+    const file = "src/customers/FormBinding.tsx";
+    writeFileSync(path.join(frontend,file), [
+      'import {useOrderFormConfig,FieldConfigScope as Scope} from "@/shared/forms/configurable-field/context";',
+      'import {BusinessRegistrationModal as Dialog} from "@/shared/ui"; const Wrap=Dialog;',
+      'const opts={type:"submit",props:{onFinish:save},button:{role:"button",onClick:save}};',
+      'const {type:kind,props,button}=opts;',
+      'const a=<input type={kind}/>;',
+      'const b=<Form {...props}/>;',
+      'const c=<div {...button}/>;',
+      'function Demo(){useOrderFormConfig("A");return <Form onFinish={save}/>}',
+      'const d=<Wrap formProps={{fixedPurpose:"identity",onFinish:save}}/>;',
+      'const e=<Scope scope="A"><Form onFinish={save}/></Scope>;',
+      'const f=<div {...button} onKeyDown={handleKey}/>;',
+      'const g=<div {...button} onKeyDown={()=>{}}/>;',
+      'const h=<Form onFinish={save}><Scope scope="A"><CfgItem/></Scope><CfgItem/></Form>;',
+      'const bad=<Form onFinish={save}><Scope scope="A"/><input/></Form>;',
+      'const {type:fallback="submit"}={}; const image=<input type={fallback}/>;',
+      'const {type:safe="submit"}={type:"reset"}; const clear=<input type={safe}/>;',
+      'const wrapped=<Wrap renderContent={form=><Scope scope="A">{form}</Scope>} formProps={{onFinish:save}}/>;',
+      'const fake=<Wrap renderContent={form=><><Scope scope="A"/>{form}</>} formProps={{onFinish:save}}/>;',
+    ].join("\n"));
+    const {stderr}=run();
+    for(const [line,id] of [[5,"no-raw-button"],[6,"form-scope"],[7,"keyboard-button"],[8,"form-scope"],[12,"keyboard-button"],[13,"form-scope"],[14,"form-scope"],[15,"no-raw-button"],[18,"form-scope"]])
+      expect.soft(stderr).toContain("["+id+"] "+file+":"+line+" →");
+    for(const line of [9,10,11,16,17]) expect.soft(stderr).not.toContain(file+":"+line+" →");
+  });
+});
+
+it("巡检汇总按主题纳入弹窗实例和焦点，缺测与失败单独归类", () => {
+  const result = spawnSync(process.execPath, ["--input-type=module","-e",`
+    import assert from "node:assert/strict";
+    import * as metrics from "./scripts/ui/ux-coverage.mjs";
+    const rows = [1,0].map((count,i)=>({
+      theme:"light",focus:i ? undefined : {sampled:1,failed:1},
+      boundaries:{key:"sample",width:i?961:1440,state:"create",family:"pc/sample/create",
+        counts:{actions:1},coverage:{dialog:count},required:["dialog"],violations:[]}
+    }));
+    const result = metrics.summarizeViews(rows);
+    assert.equal(result.statusCounts["违规"],1);
+    assert.equal(result.statusCounts["未覆盖"],1);
+    assert.equal(result.ruleCoverage.focus.failed,1);
+    assert.equal(result.ruleCoverage.focus.unobserved,1);
+    assert.equal(result.ruleCoverage.dialog.measured,1);
+  `], {cwd:path.join(REPO,"frontend"),encoding:"utf8"});
+  expect(result.status,result.stderr).toBe(0);
+});

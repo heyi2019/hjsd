@@ -9,8 +9,7 @@ const fixedComponents = new Map([
   ["BusinessRegistrationModal", "src/shared/ui/modals/BusinessRegistrationModal"],
 ]);
 
-function sharedForm({ file, imports }, { name, node }) {
-  const binding = imports.get(node.tagName.getText());
+function sharedForm({ file }, { name, binding }) {
   if (!binding || binding.name !== name || !fixedComponents.has(name)) return false;
   const source = binding.from.startsWith("@/") ? "src/" + binding.from.slice(2)
     : path.join(path.dirname(file), binding.from);
@@ -19,13 +18,30 @@ function sharedForm({ file, imports }, { name, node }) {
 
 const contains = (outer, inner) => outer.pos <= inner.pos && inner.end <= outer.end;
 export function checkForms(script, fixedPurposes) {
-  const { elements, imports, calls, declarations } = script;
-  const fromConfig = name => imports.get(name)?.from.endsWith("configurable-field/context");
-  const providers = elements.filter(({ name }) =>
-    ["FieldConfigScope", "FieldConfigBoundary", "FieldConfigContext.Provider"].includes(name) && fromConfig(name.split(".")[0]));
-  const hooks = calls.filter(call => call.expression.getText() === "useOrderFormConfig" && fromConfig("useOrderFormConfig"));
-  const renderers = new Set(declarations.filter(fn =>
-    providers.some(p => contains(fn, p.element))).map(fn => fn.name?.text).filter(Boolean));
+  const { elements } = script;
+  const providers = elements.filter(({ name, binding, attrs, element }) => {
+    if (!binding || !ts.isJsxElement(element) || !element.children.some(child =>
+      ts.isJsxElement(child) || ts.isJsxSelfClosingElement(child) || ts.isJsxFragment(child) ||
+      (ts.isJsxExpression(child) && child.expression))) return false;
+    const source = binding.from.startsWith("@/") ? "src/" + binding.from.slice(2)
+      : path.join(path.dirname(script.file),binding.from);
+    if (source !== "src/shared/forms/configurable-field/context") return false;
+    if (name === "FieldConfigContext.Provider") return attrs.has("value");
+    return (name === "FieldConfigScope" || name === "FieldConfigBoundary") && attrs.has("scope");
+  });
+  // renderContent 接收的表单节点必须在配置提供者内部渲染。
+  function wrapsForm(renderer) {
+    const fn = script.initializer(renderer);
+    if (!fn || !ts.isFunctionLike(fn)) return false;
+    const param = fn.parameters[0]?.name;
+    if (!param || !ts.isIdentifier(param)) return false;
+    function renders(node) {
+      if (ts.isJsxExpression(node) && node.expression && ts.isIdentifier(node.expression)
+          && node.expression.text === param.text) return true;
+      return ts.forEachChild(node,renders);
+    }
+    return providers.some(p => contains(fn,p.element) && renders(p.element));
+  }
   let wired = 0;
   for (const form of elements) {
     const { name, element, node, attrs } = form;
@@ -46,9 +62,12 @@ export function checkForms(script, fixedPurposes) {
         }
         continue;
       }
-      if (renderers.has(attrs.get("renderContent")?.expression?.text)
-        || providers.some(p => contains(element, p.element) || contains(p.element, element))
-        || hooks.some(hook => ts.findAncestor(hook, n => ts.isFunctionLike(n) && contains(n, element)))) {
+      const children = elements.filter(child => ["CfgItem","FlatCustomFields"].includes(child.name) && contains(element,child.element));
+      const inside = providers.filter(p => contains(element,p.element) && !contains(node,p.element));
+      const scoped = inside.length > 0 && children.every(child =>
+        inside.some(p => contains(p.element,child.element)));
+      if (providers.some(p => contains(p.element,element)) || scoped ||
+          wrapsForm(attrs.get("renderContent")?.expression)) {
         wired++;
       } else {
         script.report("form-scope", node, "录入表单请接入设置中的表单字段配置，固定操作须声明固定用途");

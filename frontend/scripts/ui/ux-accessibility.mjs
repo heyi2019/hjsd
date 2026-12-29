@@ -1,3 +1,5 @@
+import { standard } from "./standards.mjs";
+
 // Playwright 在页面上下文独立运行，巡检和反例测试复用同一实现。
 export function inspectContrast(collectPixels = false) {
   const parse = (c) => {
@@ -76,8 +78,10 @@ export function inspectContrast(collectPixels = false) {
     const own = placeholder ? "占位文字" : field ? (el.value ? "输入内容" : "") : Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim()).join(' ');
     if (!own || cs.clipPath === "inset(50%)") continue;
     scanned++;
-    const inkColor = inkStyle.webkitTextFillColor || inkStyle.color;
+    const svg = el instanceof SVGTextContentElement;
+    const inkColor = svg ? cs.fill : inkStyle.webkitTextFillColor || inkStyle.color;
     const fg = parse(inkColor);
+    if (fg && svg) fg.a *= Number(cs.fillOpacity);
     if (fg && placeholder) fg.a *= Number(inkStyle.opacity);
     const sample = fg ? samples(el,fg) : {reason:"未知前景色"};
     const fs = parseFloat(inkStyle.fontSize);
@@ -87,13 +91,13 @@ export function inspectContrast(collectPixels = false) {
     const [ink,bg] = sample.pairs?.reduce((a,b) => ratio(...a) < ratio(...b) ? a : b) ?? [];
     const r = ink ? ratio(ink,bg) : null;
     // 极端停点都合格也可能在中间色失去对比度。
-    if (sample.reason || (sample.gradient && (r < need || collectPixels))) {
+    if ((svg && collectPixels) || sample.reason || (sample.gradient && (r < need || collectPixels))) {
       const entry = { text:own.slice(0,40), reason:sample.reason ?? "渐变停点需核对落字位置" };
       if (r !== null) entry.ratio = Math.round(r*100)/100;
       review.push(entry);
       if (!collectPixels || !fg) continue;
-      if (field || !(el instanceof HTMLElement)) {
-        entry.reason += field ? "（表单文字不取像素）" : "（非 HTML 文字）";
+      if (!svg && !(el instanceof HTMLElement)) {
+        entry.reason += "（非 HTML 文字）";
         continue;
       }
       let safe = true;
@@ -102,7 +106,7 @@ export function inspectContrast(collectPixels = false) {
         if (css.mixBlendMode !== "normal" || css.filter !== "none" || Number(css.opacity) !== 1 ||
             css.backgroundClip === "text" || css.clipPath === "inset(50%)") safe = false;
       }
-      if (safe) entry.probe = { el, fg, need };
+      if (safe) entry.probe = { el, fg, need, field, svg };
       else entry.reason += "（透明度、滤镜或裁切影响取样）";
     } else if (r < need) {
       out.push({ text: own.slice(0, 40), tag: el.tagName.toLowerCase(),
@@ -114,8 +118,12 @@ export function inspectContrast(collectPixels = false) {
   return { scanned, fails: out, review };
 }
 
-export function inspectAccessibility(requireMain = false) {
-  const res = { controls:0, images:0, headings: [], tinyTargets: [], spacedTargets: [], missingName: [], hiddenFocusable: [], keyboardUnreachable: [], imgNoAlt: 0, headingCount: 0, h1: 0, tiny: [] };
+// Playwright 会单独序列化页面函数，显式传入与边界守卫相同的控件定义。
+export function measureAccessibility(page, requireMain = false) {
+  return page.evaluate(inspectAccessibility, { requireMain, interactive: standard.interactive });
+}
+function inspectAccessibility({requireMain,interactive}) {
+  const res = { textCount:0, controls:0, images:0, headings: [], tinyTargets: [], spacedTargets: [], missingName: [], hiddenFocusable: [], keyboardUnreachable: [], imgNoAlt: 0, headingCount: 0, h1: 0, tiny: [] };
   const targets = [];
   const page = [...document.querySelectorAll('main,[role="main"]')].some(el =>
     el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) && !el.closest('[aria-hidden="true"],[inert]'));
@@ -131,9 +139,8 @@ export function inspectAccessibility(requireMain = false) {
       return child.getAttribute("aria-label")?.trim() || child.getAttribute("alt") || contentName(child);
     }).join(" ").trim();
   }
-  const interactive = 'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="combobox"], [role="tab"], [role="radio"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]';
   // 只承认同组、同角色且可用的焦点入口。组外、嵌套组和隐藏的节点不能代替当前组。
-  const members = {tablist:'[role=tab]', radiogroup:'[role=radio]', listbox:'[role=option]',
+  const members = {tree:'[role=treeitem]', tablist:'[role=tab]', radiogroup:'[role=radio]', listbox:'[role=option]',
     menu:'[role^=menuitem]', menubar:'[role^=menuitem]', toolbar:interactive, grid:'[role=gridcell]'};
   const groupSelector = Object.keys(members).map(role => '[role=' + role + ']').join(",");
   const entries = new WeakMap();
@@ -195,9 +202,11 @@ export function inspectAccessibility(requireMain = false) {
       previous = level;
     }
     const fs = parseFloat(getComputedStyle(el).fontSize);
-    if (fs && fs < 11.9 && text && [...el.childNodes].some(node => node.nodeType === 3 && node.data.trim()) &&
-        !el.closest('.anticon,[data-ui-icon]') && getComputedStyle(el).clipPath !== "inset(50%)")
-      res.tiny.push({ text: text.slice(0, 24), fontSize: fs });
+    if (fs && text && [...el.childNodes].some(node => node.nodeType === 3 && node.data.trim()) &&
+        !el.closest('.anticon,[data-ui-icon]') && getComputedStyle(el).clipPath !== "inset(50%)") {
+      res.textCount++;
+      if (fs < 11.9) res.tiny.push({ text: text.slice(0, 24), fontSize: fs });
+    }
   }
   if (page && res.h1 !== 1) res.headings.push({rule:"page-heading", count:res.h1});
   // 小目标以中心直径 24px 的圆测距，另一小目标也使用中心圆。保留间距足够的记录，便于复核。
@@ -249,7 +258,7 @@ export function inspectFocus() {
     && node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0;
   // 透明输入代理仍参加 Tab 巡检，只有可见的祖先焦点反馈才能代表它。
   // 浏览器将常规轮廓色序列化为 rgb(a)。沿祖先合成透明底，色彩空间未知时留给截图复核。
-  function distinct(node,color) {
+  function distinct(node,color,previous) {
     const rgb = value => {
       if (value.startsWith("rgb")) return value.match(/[\d.]+/g).map(Number);
       if (!value.startsWith("color(srgb ")) return null;
@@ -270,7 +279,9 @@ export function inspectFocus() {
     for (const layer of layers) bg = blend(layer,bg);
     const lum = values => values.reduce((sum,v,i) => sum + [0.2126,0.7152,0.0722][i] *
       (v <= 10 ? v/3294.6 : ((v/255+0.055)/1.055)**2.4),0);
-    const a = lum(blend(ink,bg)), b = lum(bg);
+    const old = previous && rgb(previous);
+    if (previous && !old) return false;
+    const a = lum(blend(ink,bg)), b = lum(old ? blend(old,bg) : bg);
     return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05) >= 3;
   }
   let ring = null;
@@ -288,7 +299,8 @@ export function inspectFocus() {
       });
     if ((outline && before?.outline !== style.outline) ||
         (before && (shadow ||
-        (node === el && (before.background !== style.backgroundColor || before.image !== style.backgroundImage)) ||
+        (node === el && before.background !== style.backgroundColor && style.backgroundImage === "none"
+          && before.image === "none" && distinct(node,style.backgroundColor,before.background)) ||
         (parseFloat(style.borderWidth) > 0 && before.border !== style.borderColor && distinct(node,style.borderTopColor))))) {
       ring = node;
       break;

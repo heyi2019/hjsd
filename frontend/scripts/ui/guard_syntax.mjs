@@ -35,7 +35,7 @@ export function parseScript(file, text, fail) {
       imports.set(node.name.text, deep && name === "default" ? { from: "antd", name: deep, node } : { from, name, node });
     }
   }
-  const formNames = new Set(["BusinessActionModal", "FixedForm", "BusinessRegistrationForm", "BusinessRegistrationModal", "CfgItem", "FlatCustomFields"]);
+  const formNames = new Set(["BusinessActionModal", "FixedForm", "BusinessRegistrationForm", "BusinessRegistrationModal", "CfgItem", "FlatCustomFields", "FieldConfigScope", "FieldConfigBoundary", "FieldConfigContext"]);
   // 仅追踪当前词法作用域中的静态绑定，参数遮蔽外层别名。循环引用终止解析。
   const scopes = new Map();
   function bind(node, value, name = node.name.text) {
@@ -63,14 +63,14 @@ export function parseScript(file, text, fail) {
       if (left && right) return left + "." + right;
     }
   }
-  function bindPattern(node, pattern, value, suffix = "") {
+  function bindPattern(node, pattern, value, suffix = "", fallback) {
     if (ts.isIdentifier(pattern)) {
-      bind(node, suffix && value ? { source: value, suffix } : value, pattern.text);
+      bind(node, suffix && value ? { source: value, suffix, fallback } : value, pattern.text);
     } else {
       for (const item of pattern.elements) {
         if (!ts.isBindingElement(item)) continue;
         const key = (item.propertyName ?? item.name).text;
-        bindPattern(node, item.name, key && !item.dotDotDotToken ? value : null, suffix + "." + key);
+        bindPattern(node, item.name, key && !item.dotDotDotToken ? value : null, suffix + "." + key, item.initializer);
       }
     }
   }
@@ -88,7 +88,7 @@ export function parseScript(file, text, fail) {
     const binding = imports.get(root);
     const foreign = binding && binding.from !== "antd";
     const name = binding && (!foreign || formNames.has(binding.name)) ? [binding.name, ...rest].join(".") : raw;
-    return { name, foreign };
+    return { name, foreign, binding };
   }
   // 只保留调用方关心的属性。每个分支独立按书写顺序覆盖，缺省分支沿用已有值。
   function attributeVariants(node, keys, nested) {
@@ -100,7 +100,16 @@ export function parseScript(file, text, fail) {
       try {
         if (ts.isIdentifier(value)) {
           const init = lookup(value.text, value);
-          if (init && !init.suffix) return values(init);
+          if (init?.suffix) {
+            let variants = [init.source];
+            for (const key of init.suffix.slice(1).split(".")) {
+              variants = variants.flatMap(expr => spread(expr, [new Map()], new Set([key]))
+                .flatMap(row => values(row.get(key))));
+            }
+            return init.fallback ? variants.flatMap(v =>
+              !v || (ts.isIdentifier(v) && v.text === "undefined") ? values(init.fallback) : [v]) : variants;
+          }
+          if (init) return values(init);
         }
         if (ts.isConditionalExpression(value)) return [...values(value.whenTrue), ...values(value.whenFalse)];
         if (ts.isBinaryExpression(value)) {
@@ -151,8 +160,26 @@ export function parseScript(file, text, fail) {
     const names = new Set(keys);
     const rows = fields(node.attributes.properties, [new Map()], nested ? new Set([nested]) : names);
     if (nested) return rows.flatMap(row => spread(row.get(nested), [new Map()], names));
-    return rows.flatMap(row => !row.has("type") ? [row] :
-      values(row.get("type")).map(value => new Map(row).set("type", literal(value))));
+    // role 与键盘处理共用同一条件时，仅检查按钮实际出现的分支。
+    let variants = rows.flatMap(row => {
+      const role = initializer(row.get("role")?.expression ?? row.get("role"));
+      if (!role || !ts.isConditionalExpression(role) || !ts.isIdentifier(role.condition)) return [row];
+      return ["whenTrue","whenFalse"].map(branch => {
+        const result = new Map(row).set("role",role[branch]);
+        for (const key of ["onKeyDown","onKeyUp"]) {
+          const handler = initializer(row.get(key)?.expression ?? row.get(key));
+          if (handler && ts.isConditionalExpression(handler) && ts.isIdentifier(handler.condition)
+              && handler.condition.text === role.condition.text) result.set(key,handler[branch]);
+        }
+        return result;
+      });
+    });
+    for (const key of ["type","role","onKeyDown","onKeyUp"]) {
+      if (!names.has(key)) continue;
+      variants = variants.flatMap(row => !row.has(key) ? [row] :
+        values(row.get(key)).map(value => new Map(row).set(key, key === "type" || key === "role" ? literal(value) : value)));
+    }
+    return variants;
   }
   function expandedStyles(node) {
     const styles = new Set(), seen = new Set();
@@ -182,6 +209,7 @@ export function parseScript(file, text, fail) {
     return styles;
   }
   function visit(node) {
+    if (ts.isFunctionDeclaration(node) && node.name) bind(node.parent, node, node.name.text);
     if (ts.isParameter(node)) bindPattern(node, node.name, null);
     if (ts.isVariableDeclaration(node) && (node.parent.flags & ts.NodeFlags.Const)) {
       bindPattern(node, node.name, node.initializer);
@@ -203,5 +231,15 @@ export function parseScript(file, text, fail) {
     const line = node ? source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1 : 1;
     fail(id, file, line, message);
   }
-  return { file, source, imports, elements, objects, calls, declarations, strings, report, expandedStyles, attributeVariants };
+  function initializer(expr) {
+    const seen = new Set();
+    while (expr && ts.isIdentifier(expr) && !seen.has(expr)) {
+      seen.add(expr);
+      const binding = lookup(expr.text,expr);
+      if (!binding || binding.suffix) break;
+      expr = unwrap(binding);
+    }
+    return expr;
+  }
+  return { file, source, initializer, imports, elements, objects, calls, declarations, strings, report, expandedStyles, attributeVariants };
 }

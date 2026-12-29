@@ -163,7 +163,8 @@
 .ui-desktop-toolbar .ant-input-search .ant-input-group-addon .ant-btn:focus-visible {
   --on-accent: var(--color-primary);
   --accent-grad: var(--brand-soft);
-  outline: none;
+  outline: var(--border-w-2) solid var(--color-primary);
+  outline-offset: calc(-1 * var(--border-w-2));
 }
 
 .ui-toolbar-tools :is(.ant-typography, .ui-export-button) { font-size: var(--fs-subheadline); }

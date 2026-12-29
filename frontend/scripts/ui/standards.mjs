@@ -38,6 +38,11 @@ const text = name => textSizes["--fs-" + name];
 const height = px("--ui-control-height");
 const pair = (pc, h5) => [pc, h5 ?? pc];
 export const standard = {
+  interactive: [
+    "button","a[href]","input","textarea","select","summary",'[contenteditable="true"]','[contenteditable=""]','[contenteditable="plaintext-only"]',
+    ...["button","link","combobox","searchbox","switch","checkbox","radio","tab","menuitem","menuitemcheckbox",
+      "menuitemradio","option","slider","spinbutton","treeitem","textbox"].map(role => "[role="+role+"]"),
+  ].join(","),
   toolbar, viewport, columns: { singleMax: 520, tripleMin: 760, fourMin: 1040 }, tolerance: { geometry: 1, type: 0.1 },
   gaps: Object.fromEntries(Object.entries(spacing).map(([key, values]) =>
     [key, values.map(id => px("--space-" + id))])),

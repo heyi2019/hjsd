@@ -58,7 +58,7 @@ export function ruleCoverage(views) {
     if (failed) row.failed++;
     if (review) row.review++;
   }
-  for (const {contrast,boundaries,a11y} of views) {
+  for (const {contrast,boundaries,a11y,focus} of views) {
     const failures = new Set(boundaries.violations.map(v => v.rule));
     for (const key of new Set([...Object.keys(boundaries.coverage), ...boundaries.required])) {
       const count = boundaries.coverage[key];
@@ -70,18 +70,39 @@ export function ruleCoverage(views) {
       "viewport-overflow":"viewport", "container-overflow":"containers", "stack-spacing":"pairs",
       "stack-overlap":"pairs", "layout-spacing":"pairs", "overlay-bounds":"overlays", "overlay-clipped":"overlays",
       "image-text-overlap":"images", "render-font":"fonts", "render-gap":"gaps", "render-height":"heights",
-      "render-width":"widths", "render-radius":"radii", "render-padding":"padding", "missing-control":"search",
+      "render-width":"widths", "render-radius":"radii", "render-padding":"padding", "missing-control":"instances",
     })) add(rule,boundaries.coverage[key] ?? boundaries.counts[key],failures.has(rule));
-    add("contrast",contrast.scanned,contrast.fails.length,contrast.review.length);
-    add("contrast.pixels",contrast.pixels?.checked,contrast.pixels?.failed);
-    add("heading",a11y.headingCount,a11y.headings.length);
-    add("tiny-text",contrast.scanned,a11y.tiny.length);
     add("actions",boundaries.counts.actions,[...failures].some(id=>id.startsWith("action-")));
-    add("missing-name",a11y.controls,a11y.missingName.length);
-    add("missing-alt",a11y.images,a11y.imgNoAlt);
-    add("target-spacing",a11y.tinyTargets.length+a11y.spacedTargets.length,a11y.tinyTargets.length);
-    add("keyboard-unreachable",a11y.controls,a11y.keyboardUnreachable.length);
-    add("hidden-focusable",a11y.controls,a11y.hiddenFocusable.length);
+    add("focus",focus?.sampled,focus?.failed);
+    add("contrast",contrast?.scanned,contrast?.fails.length,contrast?.review.length);
+    add("contrast.pixels",contrast?.pixels?.checked,contrast?.pixels?.failed);
+    add("heading",a11y?.headingCount,a11y?.headings.length);
+    add("tiny-text",a11y?.textCount,a11y?.tiny.length);
+    add("missing-name",a11y?.controls,a11y?.missingName.length);
+    add("missing-alt",a11y?.images,a11y?.imgNoAlt);
+    add("target-spacing",a11y && a11y.tinyTargets.length+a11y.spacedTargets.length,a11y?.tinyTargets.length);
+    add("keyboard-unreachable",a11y?.controls,a11y?.keyboardUnreachable.length);
+    add("hidden-focusable",a11y?.controls,a11y?.hiddenFocusable.length);
   }
   return summary;
+}
+
+// 默认页与专项状态共用判定。未执行的键盘或无障碍测量单列未命中。
+export function summarizeViews(views) {
+  const rows = views.map(v => v.boundaries);
+  const requirements = coverageRequirements(rows);
+  const statusCounts = {"通过":0,"违规":0,"未覆盖":0,"需复核":0};
+  views.forEach((view,i) => {
+    const {boundaries,focus} = view;
+    boundaries.required = requirements[i];
+    view.missing = boundaries.required.filter(key => !boundaries.coverage[key]);
+    if (!boundaries.counts.actions) view.missing.push("actions");
+    if (focus && !focus.sampled) view.missing.push("focus");
+    if (view.contrast && view.a11y) view.accessibilityFailures ??= accessibilityFailures(view.contrast,view.a11y);
+    const failed = boundaries.violations.length || view.accessibilityFailures?.length || focus?.failed;
+    view.status = failed ? "违规" : view.missing.length ? "未覆盖" :
+      view.contrast?.review.length ? "需复核" : "通过";
+    statusCounts[view.status]++;
+  });
+  return {statusCounts,ruleCoverage:ruleCoverage(views),crossViewport:summarizeCoverage(rows)};
 }

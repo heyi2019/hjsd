@@ -29,17 +29,30 @@ export async function measureContrast(page, scope = true) {
         const root = document.documentElement;
         const viewportBody = getComputedStyle(root).overflow === "visible";
         return indices.flatMap(index => {
-          const {el,fg,need} = state.review[index].probe;
+          const {el,fg,need,field,svg} = state.review[index].probe;
           if (!el.isConnected) return [];
           const range = document.createRange(), boxes = [];
-          for (const node of el.childNodes) {
+          if (field) {
+            const box = el.getBoundingClientRect();
+            boxes.push([box.left,box.top,box.right,box.bottom]);
+          } else for (const node of el.childNodes) {
             if (node.nodeType !== 3 || !node.data.trim()) continue;
             range.selectNodeContents(node);
             for (const box of range.getClientRects()) if (box.width && box.height)
               boxes.push([box.left,box.top,box.right,box.bottom]);
           }
+          // 点击层可以透明，仍由目标自身的字形差分确认是否真正可读。
+          const exposed = (x,y) => {
+            for (const hit of document.elementsFromPoint(x,y)) {
+              if (el.contains(hit) || (hit.contains(el) && (svg || getComputedStyle(el).pointerEvents === "none"))) return true;
+              const css = getComputedStyle(hit);
+              if (css.backgroundImage !== "none" || css.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+                  css.backdropFilter !== "none" || css.mixBlendMode !== "normal") return false;
+            }
+            return false;
+          };
           if (!boxes.length || boxes.some(([l,t,r,b]) => l < 0 || t < 0 || r > innerWidth || b > innerHeight ||
-              !el.contains(document.elementFromPoint((l+r)/2,(t+b)/2)))) return [];
+              !exposed((l+r)/2,(t+b)/2))) return [];
           for (let p = el.parentElement; p && p !== root; p = p.parentElement) {
             if (p === document.body && viewportBody) continue;
             const css = getComputedStyle(p), rect = p.getBoundingClientRect();
@@ -56,7 +69,7 @@ export async function measureContrast(page, scope = true) {
         pending.delete(target);
       }
       if (batch.length) {
-        const ratios = await measureFrame(page,batch);
+        const ratios = await measureFrame(page,batch,scan);
         for (const [i,{index,need}] of batch.entries()) {
           pending.delete(index);
           if (ratios[i] == null) {
@@ -88,12 +101,30 @@ export async function measureContrast(page, scope = true) {
   }
 }
 
-async function measureFrame(page,probes) {
+async function measureFrame(page,probes,scan) {
+  // 只改当前目标的文字填充。其它覆盖层及图形不参与差分，输入值始终留在页面内。
+  const marker = "data-ux-probe-" + Date.now();
+  await scan.evaluate(({review},{indices,marker}) => {
+    for (const i of indices) review[i].probe.el.setAttribute(marker,"");
+  },{indices:probes.map(p=>p.index),marker});
+  try {
+    return await readPixels(page,probes,"["+marker+"]");
+  } finally {
+    await scan.evaluate(({review},key) => {
+      for (const {probe} of review) probe?.el.removeAttribute(key);
+    },marker);
+  }
+}
+
+async function readPixels(page,probes,selector) {
   // 模拟粗体的同色文字阴影也要移除，否则透明帧仍保留文字轮廓。
   const frames = [];
   for (const color of ["black","white","transparent"]) {
     const image = await page.screenshot({scale:"css",animations:"disabled",caret:"hide",
-      style:"body * { -webkit-text-fill-color:" + color + " !important; text-shadow:none !important; transition:none !important }"});
+      style:`${selector},${selector}::placeholder { -webkit-text-fill-color:${color} !important;
+        text-shadow:none !important; transition:none !important }
+        ${selector}::placeholder { opacity:1 !important }
+        svg ${selector} { fill:${color} !important; fill-opacity:1 !important }`});
     frames.push(image.toString("base64"));
   }
   return page.evaluate(async ({frames,probes}) => {

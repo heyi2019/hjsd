@@ -9,15 +9,16 @@
  *   2) node scripts/ui/ux-audit.mjs
  * 环境变量：UXP_BASE（默认 http://localhost:5180/）、UXP_OUT（默认 /tmp/ux-audit）
  *
+ * UXP_STATES 可传入同一构建的离线专项 ui-states.json。
  * UXP_THEME 可指定 light、dark、black 或 system，默认使用浅色。每个视口独立统计对比度、触控与边界。
  * 注意：PAGES 里的 nav/tab 文本与侧栏、Tab 标签绑定，导航改名需同步本文件。
  */
 import { createRequire } from "node:module";
 import fs from "node:fs";
-import { captureFocusStyles, inspectAccessibility, inspectContrast, inspectFocus } from "./ux-accessibility.mjs";
+import { captureFocusStyles, measureAccessibility, inspectContrast, inspectFocus } from "./ux-accessibility.mjs";
 import { standard, auditViewports as VIEWPORTS } from "./standards.mjs";
 import { measureContrast } from "./ux-contrast-pixels.mjs";
-import { coverageRequirements, ruleCoverage, accessibilityFailures, navigationTargets, summarizeCoverage } from "./ux-coverage.mjs";
+import { summarizeViews, accessibilityFailures, navigationTargets, summarizeCoverage } from "./ux-coverage.mjs";
 import { measureBoundaries } from "./ux-boundaries.mjs";
 const require = createRequire(new URL("../../package.json", import.meta.url));
 const { chromium } = require("playwright");
@@ -75,7 +76,7 @@ async function navTo(page, p) {
 
 (async () => {
   const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const context = await browser.newContext({ viewport: { width: VIEWPORTS[0].w, height: VIEWPORTS[0].h } });
   await context.addInitScript(theme => localStorage.setItem("heijin-theme-mode", theme), THEME);
   await context.addInitScript(() => {
     window.__cls = 0; window.__shifts = [];
@@ -112,7 +113,7 @@ async function navTo(page, p) {
 
     const cls = await page.evaluate(() => ({ cls: Math.round(window.__cls * 10000) / 10000, shifts: window.__shifts.slice(0, 8) }));
     const contrast = await page.evaluate(inspectContrast);
-    const a11y = await page.evaluate(inspectAccessibility, true);
+    const a11y = await measureAccessibility(page, true);
     const tabs = page.getByRole("tab");
     const meta = {
       tabs: (await tabs.allTextContents()).map(s => s.trim()).filter(Boolean),
@@ -156,13 +157,14 @@ async function navTo(page, p) {
       }));
       await page.evaluate(() => document.fonts.ready.then(() => true));
       const view = responsive[vp.name];
+      if (vp.w === VIEWPORTS[0].w) view.focus = {sampled:tabSeq.length,failed:tabSeq.filter(t=>!t.visible || !t.focusRing).length};
       view.theme = await page.locator("html").getAttribute("data-theme");
       view.surface = await page.locator("html").getAttribute("data-dark-surface");
       const expected = THEME === "system" ? await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
         : THEME === "black" ? "dark" : THEME;
       if (view.theme !== expected || view.surface !== (THEME === "black" ? "black" : null)) throw Error("主题未生效 " + p.name + " " + vp.name);
       view.contrast = await measureContrast(page);
-      view.a11y = await page.evaluate(inspectAccessibility, true);
+      view.a11y = await measureAccessibility(page, true);
       // 在聚焦跳转链接和溢出页签前取证，避免焦点过渡遮挡默认页面。
       await page.screenshot({ animations: "disabled", path: `${OUT}/shots/${p.key}-${vp.name}.png` });
       const boundaries = await measureBoundaries(page);
@@ -173,8 +175,6 @@ async function navTo(page, p) {
       boundaries.required.push("section");
       const missing = boundaries.required.some(key => !boundaries.coverage[key]) || !boundaries.counts.actions;
       view.accessibilityFailures = accessibilityFailures(view.contrast, view.a11y);
-      view.status = boundaries.violations.length || view.accessibilityFailures.length ? "违规" : missing ? "未覆盖"
-        : view.contrast.review.length ? "需复核" : "通过";
       if (view.accessibilityFailures.length) {
         console.error("[无障碍]", p.name, vp.w, JSON.stringify(view.accessibilityFailures.slice(0, 5)));
         process.exitCode = 1;
@@ -237,7 +237,7 @@ async function navTo(page, p) {
     await page.waitForTimeout(1800);
     const activeAfter = (await page.getByRole("tab", { selected: true }).first().innerText()).trim();
     results.stateRetention = { tabNames, target, activeBefore, activeAfter, kept: Boolean(target) && activeBefore === target && activeBefore === activeAfter, urlBefore, urlAfter: page.url(), urlChanged: urlBefore !== page.url() };
-    console.error(`[ok] stateRetention kept=${results.stateRetention.kept} (${activeBefore} -> ${activeAfter})`);
+    console.error(`[观察] stateRetention kept=${results.stateRetention.kept} (${activeBefore} -> ${activeAfter})`);
     await page.close();
   }
 
@@ -258,20 +258,16 @@ async function navTo(page, p) {
   }
 
   const views = results.pages.flatMap(p => Object.values(p.responsive));
-  const requirements = coverageRequirements(views.map(v => v.boundaries));
-  views.forEach((view,i) => {
-    const {boundaries} = view;
-    boundaries.required = requirements[i];
-    view.missing = boundaries.required.filter(key => !boundaries.coverage[key]);
-    if (!boundaries.counts.actions) view.missing.push("actions");
-    if (view.missing.length && view.status !== "违规") view.status = "未覆盖";
-  });
-  results.ruleCoverage = ruleCoverage(views);
-  results.statusCounts = Object.fromEntries(["通过","违规","未覆盖","需复核"].map(status =>
-    [status,views.filter(v=>v.status === status).length]));
-  results.crossViewport = summarizeCoverage(results.pages.flatMap(p => Object.values(p.responsive).map(v => v.boundaries)));
-  if (results.crossViewport.missing.length) {
-    console.error("[跨视口缺测]", results.crossViewport.missing.join(", "));
+  // 专项场景由模拟站负责进入，巡检只消费测量证据，不对实际站点执行写操作。
+  results.states = [];
+  if (process.env.UXP_STATES) {
+    const report = JSON.parse(fs.readFileSync(process.env.UXP_STATES,"utf8"));
+    results.states = report.views.filter(v => v.theme === THEME);
+    if (!results.states.length || report.summary.missing.length) throw Error("专项状态缺测 " + THEME);
+  }
+  Object.assign(results,summarizeViews([...views,...results.states]));
+  if (results.statusCounts["违规"] || results.statusCounts["未覆盖"]) {
+    console.error("[巡检异常]",results.statusCounts,results.crossViewport.missing);
     process.exitCode = 1;
   }
   results.coverage = {};

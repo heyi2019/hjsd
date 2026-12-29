@@ -479,3 +479,17 @@ describe("列表搜索与筛选", () => {
     expect(document.getElementById(button.getAttribute("aria-controls")!)).toContainElement(screen.getByText("订单状态"));
   });
 });
+
+it("H5 显式弹窗确认保留对象明细，取消不提交", async () => {
+  const media = window.matchMedia("(max-width: 640px)");
+  const spy = vi.spyOn(window, "matchMedia").mockReturnValue({ ...media, matches:true });
+  try {
+    const onConfirm = vi.fn();
+    renderLight(<ConfirmButton dialog title="确认移除" details={[{label:"对象",value:"示例员工"}]} onConfirm={onConfirm}>移除</ConfirmButton>, { user:"admin" });
+    await ui.click(screen.getByRole("button",{name:"移除"}));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("示例员工")).toBeVisible();
+    await ui.click(within(dialog).getByRole("button",{name:"取消"}));
+    expect(onConfirm).not.toHaveBeenCalled();
+  } finally { spy.mockRestore(); }
+});

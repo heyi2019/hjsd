@@ -12,17 +12,3 @@
     --h5-label-limit: 42%;
   }
 }
-
-@media (max-width: 640px) {
-  .ant-popover.customer-status-confirm {
-    box-sizing: border-box;
-    width: min(358px, 100vw);
-    padding-inline: 24px;
-    pointer-events: none;
-  }
-
-  .customer-status-confirm .ant-popover-inner {
-    pointer-events: auto;
-    overflow-wrap: anywhere;
-  }
-}

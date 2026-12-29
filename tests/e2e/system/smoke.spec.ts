@@ -1,6 +1,6 @@
-import { captureFocusStyles, inspectAccessibility, inspectContrast, inspectFocus } from "../../../frontend/scripts/ui/ux-accessibility.mjs";
+import { captureFocusStyles, measureAccessibility, inspectContrast, inspectFocus } from "../../../frontend/scripts/ui/ux-accessibility.mjs";
 import { measureContrast } from "../../../frontend/scripts/ui/ux-contrast-pixels.mjs";
-import { ruleCoverage, accessibilityFailures, navigationTargets, summarizeCoverage } from "../../../frontend/scripts/ui/ux-coverage.mjs";
+import { summarizeViews, ruleCoverage, accessibilityFailures, navigationTargets, summarizeCoverage } from "../../../frontend/scripts/ui/ux-coverage.mjs";
 import { writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { uiResponse } from "../support/ui-data";
@@ -212,7 +212,7 @@ async function measureNavigation(page: Page, width: number, mobile: boolean, sta
       const result = await measureBoundaries(page);
       if (result.counts.containers < 2 || !result.counts.actions) return ["仅测到外壳，未测到当前页面的共享容器"];
       if (!result.violations.length) {
-        const issues = accessibilityFailures(await page.evaluate(inspectContrast), await page.evaluate(inspectAccessibility, true));
+        const issues = accessibilityFailures(await page.evaluate(inspectContrast), await measureAccessibility(page, true));
         if (issues.length) return issues;
         const family = (mobile ? "h5/" : "pc/") + key;
         rows.push({ width, key, state, family, counts: result.counts, coverage: result.coverage, required: ["section", ...result.required] });
@@ -269,13 +269,13 @@ test("对比度、触控和焦点按可见结果检查，不按组件类名跳�
   <div hidden><button>隐藏</button></div>`);
   const contrast = await page.evaluate(inspectContrast);
   expect(contrast.fails).toEqual(expect.arrayContaining([expect.objectContaining({ text: "浅色状态" })]));
-  const targets = await page.evaluate(inspectAccessibility);
+  const targets = await measureAccessibility(page);
   expect(targets.tinyTargets.map((t: { text: string }) => t.text)).toEqual(["前", "后"]);
   expect(targets.spacedTargets).toHaveLength(1);
   await page.setContent(`<button><span aria-label="查询"></span></button>
     <button class="unnamed"><span aria-hidden="true" aria-label="装饰"></span></button>`);
   await expect(page.getByRole("button", { name: "查询" })).toBeVisible();
-  expect((await page.evaluate(inspectAccessibility)).missingName).toEqual(["button.unnamed"]);
+  expect((await measureAccessibility(page)).missingName).toEqual(["button.unnamed"]);
   await page.setContent(`<style>
     .proxy:focus-within { outline: 2px solid blue }
     input { opacity:0; outline:none }
@@ -339,20 +339,33 @@ test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返�
   // 和独立视觉验收的基准保持一致，截图时仍禁用动画。
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const evidence: unknown[] = [];
+  const views: unknown[] = [];
   for (const width of [1440, 390]) {
     const mobile = width <= standard.viewport.narrow;
     await page.setViewportSize({ width, height: 844 });
-    for (const theme of ["light", "dark"]) {
+    for (const theme of ["light", "dark", "black"]) {
       const key = (mobile ? "h5" : "pc") + "-" + theme;
       await page.goto("/");
       await page.evaluate(mode => localStorage.setItem("heijin-theme-mode", mode), theme);
       await page.reload();
       await page.goto("/#/customers");
-      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme === "black" ? "dark" : theme);
+      if (theme === "black") await expect(page.locator("html")).toHaveAttribute("data-dark-surface","black");
       const record = page.getByText("示例游戏", { exact: true }).first();
       await expect(record).toBeVisible();
       const check = async (state: string, overlay = false) => {
-        await page.evaluate(() => document.fonts.ready.then(() => true));
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          // 等待短时校验提示和弹窗入场结束，避免取到半透明的首帧。
+          // rc-motion 在挂载后分帧设置动画起点和终点，首帧可能还没有 Animation 对象。
+          for (let i = 0; i < 2; i++) {
+            await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+            const transitions = document.getAnimations().filter(animation =>
+              animation.playState === "running" && animation.playbackRate > 0 &&
+              (animation.effect?.getComputedTiming().endTime ?? Infinity) / animation.playbackRate <= 1000);
+            await Promise.allSettled(transitions.map(animation => animation.finished));
+          }
+        });
         await expect.poll(async () => {
           const result = await measureBoundaries(page);
           if (!result.counts.containers || !result.counts.actions) return ["缺少容器或操作测量"];
@@ -365,11 +378,20 @@ test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返�
             ...(state === "detail" ? ["primary","stat"] : [])];
           const missing = required.filter(name => !result.coverage[name]);
           if (missing.length) return missing.map(name => "未测到 " + name);
+          let contrast, a11y;
           if (state === "list" || state === "create" || state === "validation") {
-            const issues = accessibilityFailures(await measureContrast(page), await page.evaluate(inspectAccessibility));
+            // 列表另有独立样本。弹窗打开后按当前操作层的实际落字取样。
+            contrast = await measureContrast(page,overlay ? "[role=dialog]" : true);
+            if (!contrast.scanned) return ["未测到当前操作层文字"];
+            a11y = await measureAccessibility(page);
+            const issues = accessibilityFailures(contrast,a11y);
             if (issues.length) return issues;
           }
-          if (!result.violations.length) evidence.push({ key, state, width, family: width + "/" + state, counts: result.counts, coverage: result.coverage, required });
+          if (!result.violations.length) {
+            const boundaries = {...result,key,state,width,family:width + "/" + state,required};
+            evidence.push(boundaries);
+            views.push({theme,boundaries,contrast,a11y});
+          }
           return result.violations;
         }, { message: key + " / " + state, timeout: 5000 }).toEqual([]);
       };
@@ -400,7 +422,7 @@ test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返�
       await check("validation", true);
       const screenshot = { animations: "disabled", caret: "hide" } as const;
       await info.attach(key + "-validation", { body: await dialog.screenshot(screenshot), contentType: "image/png" });
-      await compareVisual(dialog, key + "-validation");
+      if (theme !== "black") await compareVisual(dialog, key + "-validation");
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
       if (!mobile) await expect(trigger).toBeFocused();
@@ -431,7 +453,9 @@ test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返�
     }
   }
   const summary = summarizeCoverage(evidence, ["dialog", "search", "toggle", "select", "filter", "stat", "field"]);
-  await writeFile(info.outputPath("ui-states.json"), JSON.stringify({ summary, evidence }, null, 2));
+  const {statusCounts,ruleCoverage:rules} = summarizeViews(views);
+  expect(statusCounts["违规"] + statusCounts["未覆盖"]).toBe(0);
+  await writeFile(info.outputPath("ui-states.json"), JSON.stringify({ summary, evidence, views, statusCounts, rules }, null, 2));
   await info.attach("ui-states", { path: info.outputPath("ui-states.json"), contentType: "application/json" });
   expect(summary.missing).toEqual([]);
 });
@@ -663,9 +687,9 @@ test("输入值、占位符及交互语义缺陷必须报告，复杂背景独�
   const contrast = await page.evaluate(inspectContrast);
   expect.soft(contrast.fails).toHaveLength(2);
   expect.soft(JSON.stringify(contrast)).not.toContain("机密内容");
-  expect.soft((await page.evaluate(inspectAccessibility)).missingName).toEqual(expect.arrayContaining(["button.","div."]));
+  expect.soft((await measureAccessibility(page)).missingName).toEqual(expect.arrayContaining(["button.","div."]));
   await page.setContent('<textarea>机密内容</textarea><button aria-hidden="true">可聚焦</button><input type="submit" value="提交">');
-  const audit = await page.evaluate(inspectAccessibility);
+  const audit = await measureAccessibility(page);
   expect(audit.missingName).toEqual(["textarea."]);
   expect(audit.hiddenFocusable).toEqual(["button."]);
   expect(JSON.stringify(audit)).not.toContain("机密内容");
@@ -806,10 +830,10 @@ test("非模态窗口部分相交仍测下层，图标遮字和祖先裁切不�
 
 test("键盘语义与触控间距按可达区域检查，文本填充色参与对比度", { tag: "@mock-ui" }, async ({ page }) => {
   await page.setContent('<div role="button">保存</div><button aria-hidden="true" style="opacity:0">取消</button><input aria-label="数量" value="5" style="color:black;background:white;-webkit-text-fill-color:#eee">');
-  const issues = accessibilityFailures(await page.evaluate(inspectContrast),await page.evaluate(inspectAccessibility));
+  const issues = accessibilityFailures(await page.evaluate(inspectContrast),await measureAccessibility(page));
   expect.soft(issues.map((v:{rule:string}) => v.rule)).toEqual(expect.arrayContaining(["contrast","keyboard-unreachable","hidden-focusable"]));
   await page.setContent('<div style="height:100px;overflow:auto"><div style="height:130px"></div><button style="width:18px;height:20px">A</button><div style="height:200px"></div></div><button style="position:fixed;top:130px;left:0;width:100px;height:40px">B</button>');
-  expect.soft((await page.evaluate(inspectAccessibility)).tinyTargets).toEqual([]);
+  expect.soft((await measureAccessibility(page)).tinyTargets).toEqual([]);
   expect(await page.locator("body > div").evaluate(el=>el.scrollTop)).toBe(0);
 });
 
@@ -891,10 +915,10 @@ test("插画卡按实际行宽分列，独立移动卡拦截微小金额", {tag:
 test("非模态背景、含文字图标、嵌套省略、标题大纲与同色焦点均纳入验收", {tag:"@mock-ui"},async ({page})=>{
   await page.setContent('<main><h1>概况</h1><h3><span style="display:block;overflow:hidden;white-space:nowrap;width:20px">很长的标题无法显示</span></h3><li><svg aria-hidden="true" style="position:absolute" width="80" height="30"><text x="0" y="10">1</text></svg><span>本行金额</span></li><button style="pointer-events:none">无法点击</button><small style="font-size:11px">金额</small></main><div role="dialog" style="position:fixed;top:240px"><button>关闭</button></div>');
   expect.soft((await measureBoundaries(page)).violations.map((v:{rule:string})=>v.rule)).toEqual(expect.arrayContaining(["action-unreachable","image-text-overlap","text-clipped"]));
-  const issues = accessibilityFailures(await page.evaluate(inspectContrast),await page.evaluate(inspectAccessibility));
+  const issues = accessibilityFailures(await page.evaluate(inspectContrast),await measureAccessibility(page));
   expect.soft(issues.map((v:{rule:string})=>v.rule)).toEqual(expect.arrayContaining(["heading-order","tiny-text"]));
   await page.setContent('<main><div role="heading" aria-level="2">内容</div></main>');
-  expect.soft((await page.evaluate(inspectAccessibility)).headings).toContainEqual(expect.objectContaining({rule:"page-heading"}));
+  expect.soft((await measureAccessibility(page)).headings).toContainEqual(expect.objectContaining({rule:"page-heading"}));
   await page.setContent('<style>body{background:white}button{outline:none}button:focus{outline:3px solid white}</style><button>确定</button>');
   await page.evaluate(captureFocusStyles);
   await page.keyboard.press("Tab");
@@ -909,7 +933,7 @@ test("渐变按字形像素判定，无法取证的样本保留原因与独立�
   expect(result.review).toEqual([]);
   expect(result.pixels).toMatchObject({checked:3,failed:1,revealed:1});
   expect(await page.locator("p").first().evaluate(el=>getComputedStyle(el).webkitTextFillColor)).toBe("rgb(255, 255, 255)");
-  const summary = ruleCoverage([{status:"违规",contrast:result,boundaries:await measureBoundaries(page),a11y:await page.evaluate(inspectAccessibility)}]);
+  const summary = ruleCoverage([{status:"违规",contrast:result,boundaries:await measureBoundaries(page),a11y:await measureAccessibility(page)}]);
   expect(summary.contrast).toMatchObject({failed:1,review:0,measured:1});
   expect(summary.formPair.unobserved).toBe(1);
 });
@@ -1016,7 +1040,7 @@ test("透明阴影和同色混色轮廓不充当焦点反馈", {tag:"@mock-ui"},
 test("复合控件的焦点入口不能替代无关按钮，页面必须具有主区域", {tag:"@mock-ui"}, async ({page})=>{
   await page.setContent(`<div role="toolbar"><button tabindex="0">可达</button><div role="button" class="lost">不可达</div></div>
     <div role="tablist"><button role="tab" tabindex="0">甲</button><button role="tab" tabindex="-1">乙</button></div>`);
-  const info = await page.evaluate(inspectAccessibility, true);
+  const info = await measureAccessibility(page, true);
   expect.soft(info.keyboardUnreachable).toEqual(["div.lost"]);
   expect(info.headings).toContainEqual(expect.objectContaining({rule:"page-main"}));
 });
@@ -1121,5 +1145,68 @@ test("H5 顶栏五个时段的标题和品牌文字都能从山水背景辨认",
       expect.soft(contrast.fails,period+" "+width).toEqual([]);
       expect.soft(contrast.pixels.checked,period+" "+width+" "+JSON.stringify(contrast.review)).toBeGreaterThanOrEqual(3);
     }
+  }
+});
+
+test("原生字段、独立标签和同页第二个筛选容器逐实例检查", {tag:"@mock-ui"}, async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.setContent(`<form class="business-registration-form">
+    <div class="form-field"><label for="a" class="form-field__label">账号</label>
+    <input id="a" class="ant-input"><input class="ant-input" aria-label="昵称"></div>
+    <select aria-label="来源"><option>示例</option></select></form>
+    <div class="ui-h5-list-query"><button class="ui-filter-toggle">筛选</button></div>
+    <div class="ui-h5-list-query"><button>筛选</button></div>`);
+  const result = await measureBoundaries(page);
+  expect.soft(result.coverage.formControl).toBe(3);
+  expect.soft(result.violations.filter((v:{rule:string})=>v.rule==="field-label")).toHaveLength(2);
+  expect(result.violations).toContainEqual(expect.objectContaining({rule:"missing-control",expected:"toggle"}));
+});
+
+test("交互角色共享边界与无障碍检查，近似背景不能充当键盘焦点", {tag:"@mock-ui"}, async ({page})=>{
+  await page.setContent(`<style>button{outline:none;background:white}button:focus{background:#fefefe}
+    div{position:fixed;left:-400px;width:100px;height:32px}</style><button>继续</button>
+    <div role="slider" tabindex="0"></div><div role="menuitemcheckbox" tabindex="0">选项</div>`);
+  await page.evaluate(captureFocusStyles);
+  await page.keyboard.press("Tab");
+  expect.soft((await page.evaluate(inspectFocus))?.focusRing).toBe(false);
+  expect.soft((await measureAccessibility(page)).controls).toBe(3);
+  expect((await measureBoundaries(page)).violations.filter((v:{rule:string})=>v.rule==="action-outside")).toHaveLength(2);
+});
+
+test("复杂底色按实际字形区分透明点击层、遮挡、SVG 和脱敏输入", {tag:"@mock-ui"}, async ({page})=>{
+  await page.setContent(`<style>div,input,svg{display:block;position:relative;background:linear-gradient(white,white);color:white;font:18px sans-serif}
+    input::placeholder{color:white}button{position:absolute;inset:0;border:0;background:transparent}</style>
+    <div><span style="pointer-events:none">透明覆盖</span><button></button></div>
+    <div><span>真实遮挡</span><button style="background:black"></button></div>
+    <svg width="160" height="40"><text x="0" y="24" fill="white">图表</text></svg>
+    <input value="机密示例"><input placeholder="搜索"/>`);
+  const result = await measureContrast(page);
+  expect.soft(JSON.stringify(result)).not.toContain("机密示例");
+  expect.soft(result.fails.map((v:{text:string})=>v.text)).toEqual(["透明覆盖","图表","输入内容","占位文字"]);
+  expect(result.review.map((v:{text:string})=>v.text)).toEqual(["真实遮挡"]);
+});
+
+test("双端有损确认保留编号和名称，取消后返回原界面", {tag:"@mock-ui"}, async ({page})=>{
+  for (const width of [1440,390]) {
+    const mobile = width === 390;
+    await page.setViewportSize({width,height:844});
+    await page.goto("/#/customers");
+    const record = page.getByText("示例游戏",{exact:true}).first();
+    await expect(record).toBeVisible();
+    if (mobile) await record.click();
+    await page.getByRole("button",{name:mobile ? "操作" : "更多客户操作",exact:true}).first().click();
+    await page.getByText("拉黑",{exact:true}).first().click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("CUS0011",{exact:true})).toBeVisible();
+    await expect(dialog.getByText("示例游戏",{exact:true})).toBeVisible();
+    await expect.poll(async ()=>(await measureBoundaries(page)).violations).toEqual([]);
+    await dialog.getByRole("button",{name:"取消",exact:true}).click();
+    await expect(dialog).toBeHidden();
+    if (mobile) {
+      const details = page.getByRole("region",{name:"客户详情"});
+      await expect(details.getByText("示例游戏",{exact:true})).toBeVisible();
+      await details.getByRole("button",{name:"返回客户列表"}).click();
+    }
+    await expect(record).toBeVisible();
   }
 });

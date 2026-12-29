@@ -26,14 +26,13 @@ export function ConfirmButton(
     details?: ReadonlyArray<{ label: string; value: ReactNode }>;
     okText?: string;
     cancelText?: string;
-    popupClassName?: string;
     dialog?: boolean;
     danger?: boolean;
     onConfirm: () => Promise<void>;
     children: ReactNode;
   } & Omit<ButtonProps, "onClick" | "loading">,
 ) {
-  const { permission, title, description, details, okText, cancelText, popupClassName, dialog, danger, onConfirm, children, ...rest } = props;
+  const { permission, title, description, details, okText, cancelText, dialog, danger, onConfirm, children, ...rest } = props;
   const mobile = useH5Viewport();
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
@@ -43,7 +42,7 @@ export function ConfirmButton(
   // 行内一键操作没有 Modal 容器可放 InlineError，失败必须走全局 toast，
   // 否则用户看到的是「点了没反应」。
   const handleConfirm = async () => {
-    if (inFlight.current) return;
+    if (inFlight.current || rest.disabled) return;
     inFlight.current = true;
     setPending(true);
     try {
@@ -58,7 +57,7 @@ export function ConfirmButton(
   };
   const trigger = (
     <Popconfirm
-      classNames={{ root: mobile ? ["h5-pop-confirm", popupClassName].filter(Boolean).join(" ") : popupClassName }}
+      classNames={{ root: mobile ? "h5-pop-confirm" : undefined }}
       open={open}
       onOpenChange={(next) => {
         if (!inFlight.current) setOpen(next);
@@ -78,7 +77,7 @@ export function ConfirmButton(
       </Button>
     </Popconfirm>
   );
-  const confirmation = dialog && !mobile ? <>
+  const confirmation = dialog || details?.length ? <>
     <Button {...rest} data-confirm-danger={danger || undefined} loading={pending} onClick={() => setOpen(true)}>{children}</Button>
     <ConfirmDialog open={open} title={title} description={description} details={details} okText={okText} cancelText={cancelText}
       danger={danger} onConfirm={handleConfirm} onCancel={() => { if (!pending) setOpen(false); }} />

@@ -56,7 +56,6 @@ export function useCounterpartyColumns({ mobile, setMergeSource, setEditTarget, 
               合并
             </PermissionButton>
             <ConfirmButton dialog
-              popupClassName="customer-status-confirm"
               {...partyStatusConfirmation(row)}
               size="small"
               onConfirm={() => changeStatus(row)}

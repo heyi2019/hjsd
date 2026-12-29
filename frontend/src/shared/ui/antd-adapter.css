@@ -489,7 +489,9 @@
 }
 
 /* 日期区间的两个输入共用外环，内部切换时另标记当前编辑端。 */
-.ant-picker.ant-picker-range .ant-picker-input > input:focus-visible {
+:root .ant-picker.ant-picker-range .ant-picker-input > input:focus-visible {
+  outline: var(--border-w-2) solid var(--color-primary);
+  outline-offset: 0;
   background-color: var(--brand-soft);
   border-radius: var(--radius-xs);
 }

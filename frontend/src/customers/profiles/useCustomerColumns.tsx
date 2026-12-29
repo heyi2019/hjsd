@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
 import { EllipsisOutlined } from "@ant-design/icons";
 import { partyStatusConfirmation } from "../shared/partyStatus";
 import { useSession } from "../../shared/state/session";
@@ -10,18 +11,36 @@ import type { Customer } from "../../shared/api/types/customers";
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { columnKey, useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
-import { MoneyText, ConfirmButton, PermissionButton, StatusTag } from "../../shared/ui";
+import { MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
 
 type FieldConfigResource = ReturnType<typeof useOrderFormConfig>;
 
-function CustomerMore({ children }: { children: (close: () => void) => ReactNode }) {
-  const [open, setOpen] = useState(false);
+function CustomerMore({ row, requestMerge, changeStatus }: {
+  row: Customer;
+  requestMerge: (row: Customer) => void;
+  changeStatus: (row: Customer) => Promise<void>;
+}) {
+  const [panel, setPanel] = useState<"menu" | "confirm" | null>(null);
   const { can } = useSession();
-  if (!can("customer.merge") && !can("customer.update")) return null;
-  return <Popover trigger="click" placement="bottomRight" open={open} onOpenChange={setOpen}
-    content={<Space direction="vertical">{open && children(() => setOpen(false))}</Space>} fresh>
-    <PermissionButton permission={can("customer.merge") ? "customer.merge" : "customer.update"} size="small" aria-label="更多客户操作" aria-expanded={open} icon={<EllipsisOutlined />} />
-  </Popover>;
+  const { permission, ...confirmation } = partyStatusConfirmation(row);
+  if (!can("customer.merge") && !can(permission)) return null;
+  const open = panel === "menu";
+  return <>
+    <Popover trigger="click" placement="bottomRight" open={open} fresh
+      onOpenChange={next => setPanel(current => current === "confirm" ? current : next ? "menu" : null)}
+      content={<Space direction="vertical">{open && <>
+        <PermissionButton permission="customer.merge" size="small" disabled={row.status !== "ACTIVE"}
+          onClick={() => { setPanel(null); requestMerge(row); }}>合并</PermissionButton>
+        <PermissionButton permission={permission} size="small" onClick={() => setPanel("confirm")}>
+          {row.status === "ACTIVE" ? "拉黑" : "解除拉黑"}
+        </PermissionButton>
+      </>}</Space>}>
+      <PermissionButton permission={can("customer.merge") ? "customer.merge" : permission}
+        size="small" aria-label="更多客户操作" aria-expanded={open} icon={<EllipsisOutlined />} />
+    </Popover>
+    {panel === "confirm" && can(permission) && <ConfirmDialog {...confirmation} open
+      onCancel={() => setPanel(null)} onConfirm={async () => { await changeStatus(row); setPanel(null); }} />}
+  </>;
 }
 
 /** 客户列表的列展示及列表内操作入口。 */
@@ -41,26 +60,6 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
 
   const extraDisplay = usePartyExtraDisplay(fieldDefs);
   const { arrange } = useListViewColumns("CUSTOMER");
-  const actions = (row: Customer, close: () => void) => (
-    <>
-      <PermissionButton
-        permission="customer.merge"
-        size="small"
-        disabled={row.status !== "ACTIVE"}
-        onClick={() => { close(); requestMerge(row); }}
-      >
-        合并
-      </PermissionButton>
-      <ConfirmButton dialog
-        popupClassName="customer-status-confirm"
-        {...partyStatusConfirmation(row)}
-        size="small"
-        onConfirm={async () => { await changeStatus(row); close(); }}
-      >
-        {row.status === "ACTIVE" ? "拉黑" : "解除拉黑"}
-      </ConfirmButton>
-    </>
-  );
   const columns: ColumnsType<Customer> = [
     {
       title: "客户编号",
@@ -110,7 +109,7 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
             详情
           </PermissionButton>
           {/* 已合并为终态：仅保留详情入口，不再暴露合并 / 拉黑 / 解除拉黑，避免误判终态可再次流转（L1595）。 */}
-          {row.status !== "MERGED" && <CustomerMore>{close => actions(row, close)}</CustomerMore>}
+          {row.status !== "MERGED" && <CustomerMore key={row.revision} row={row} requestMerge={requestMerge} changeStatus={changeStatus} />}
         </Space>
       ),
     },

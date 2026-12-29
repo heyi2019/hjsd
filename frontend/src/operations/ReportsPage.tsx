@@ -1,3 +1,5 @@
+import { useIdlePreload } from "../shared/hooks/useIdlePreload";
+import { RetainedPanel } from "../shared/ui/RetainedPanel";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { preloadLabel } from "@/shared/ui/preloadLabel";
 import { useSession } from "@/shared/state/session";
@@ -30,20 +32,19 @@ const DailyCenter = preloadablePage(() => import("./reports/daily/DailyCenter").
 
 export function ReportsPage({ onNavigate, active = true, initialReportTab, initialReportFrom, initialReportTo, initialReportAll = false }: { onNavigate?: (key: string) => void; active?: boolean; initialReportTab?: "commission" | "my-earnings"; initialReportFrom?: string; initialReportTo?: string; initialReportAll?: boolean }) {
   const mobile = useH5Viewport();
-  const { can } = useSession();
+  const { can, dataOwnerKey } = useSession();
   const financial = can("finance.read");
   const [myEarnings, setMyEarnings] = useState(initialReportTab === "my-earnings");
   const [stockFromOverview, setStockFromOverview] = useState(false);
   const [requestedTab, setRequestedTab] = useState(initialReportTab === "commission" || myEarnings ? "commission" : "data-center");
   const periodState = useBusinessPeriod();
-  // H5 没有鼠标悬停。概况首屏就绪后只预取相邻页签代码，不提前查询经营数据。
-  const warmDaily = active && mobile && requestedTab === "data-center" && periodState.ready && financial && can("report.read");
-  useEffect(() => {
-    if (!warmDaily) return;
-    const timer = window.setTimeout(() => { void DailyCenter.preload(); }, 200);
-    return () => window.clearTimeout(timer);
-  }, [warmDaily]);
+  // 仅在概况与损益间复用图表，其他报表切离后重置筛选和下钻状态。
+  const [previous, setPrevious] = useState<string>();
   const setActiveTab = (key: string) => {
+    if (key !== requestedTab) {
+      const reuse = (key === "pnl" && requestedTab === "data-center") || (key === "data-center" && requestedTab === "pnl");
+      setPrevious(reuse ? requestedTab : undefined);
+    }
     setStockFromOverview(false);
     setRequestedTab(key);
   };
@@ -53,6 +54,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     // keep-alive 下离开经营中心时保留个人视图，避免隐藏页在切换期间改请求口径；
     // 重新激活后再按 URL 入口决定是「我的收益」还是完整分润对账。
     if (!active) {
+      setPrevious(undefined);
       setAppliedEntry(null);
       return;
     }
@@ -73,7 +75,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   };
   const allGroups = [
     { key: "overview", label: "经营总览", tabs: [
-      { key: "data-center", label: "经营概况", render: () => <DataCenterPanel onOpenPnl={() => setActiveTab("pnl")} onOpenStock={() => { setStockFromOverview(true); setRequestedTab("stock"); }} onNavigate={onNavigate} range={reportRange} /> },
+      { key: "data-center", label: "经营概况", render: () => <DataCenterPanel onOpenPnl={() => setActiveTab("pnl")} onOpenStock={() => { setActiveTab("stock"); setStockFromOverview(true); }} onNavigate={onNavigate} range={reportRange} /> },
       { key: "daily", preload: DailyCenter.preload, label: "每日经营", render: () => <DailyCenter range={reportRange} /> },
       { key: "pnl", preload: OperatingPnl.preload, label: "经营损益", render: () => <OperatingPnl range={reportRange} /> },
     ] },
@@ -116,27 +118,33 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     }).map(tab => ({ ...tab, warm: "preload" in tab ? tab.preload : "render" in tab ? undefined : AnalysisReport.preload })),
   })).filter(group => group.tabs.length);
   const current = groups.find(group => group.tabs.some(tab => tab.key === requestedTab)) ?? groups[0];
+  useIdlePreload(active && periodState.ready, groups.flatMap(group => group.tabs.map(tab => tab.warm)));
   if (!current) return null;
   const selected = current.tabs.find(tab => tab.key === requestedTab) ?? current.tabs[0];
   const activeTab = selected.key;
   const entryReady = periodState.ready && appliedEntry === entryKey;
   const preparing = active && !entryReady && !periodState.error;
 
-  const reportContent = (
-    <div hidden={!entryReady && !preparing} className={entryReady && activeTab === "ranking" && !mobile ? "ui-stack" : undefined}>
-      <DataTableLoadingProvider preparing={preparing}>
-        <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
-          {"render" in selected ? selected.render() : <AnalysisReport key={selected.key} dimension={selected.key} titleInTab range={selected.key === "stock" && stockFromOverview ? {
-            ...reportRange, toolbarAction: <PermissionButton type="link" permission="inventory.read"
-              onClick={() => setActiveTab("data-center")}>返回经营总览</PermissionButton>,
-          } : reportRange} />}
-        </Suspense>
-      </DataTableLoadingProvider>
-    </div>
-  );
+  function reportContent(tab: typeof selected) {
+    const shown = tab.key === activeTab;
+    if (!shown && tab.key !== previous) return null;
+    return <RetainedPanel key={dataOwnerKey} active={active && shown}>
+      <ReportsActiveContext.Provider value={active && entryReady && shown}>
+        <div hidden={!entryReady && !preparing} className={entryReady && tab.key === "ranking" && !mobile ? "ui-stack" : undefined}>
+          <DataTableLoadingProvider preparing={preparing}>
+            <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
+              {"render" in tab ? tab.render() : <AnalysisReport key={tab.key} dimension={tab.key} titleInTab range={tab.key === "stock" && stockFromOverview ? {
+                ...reportRange, toolbarAction: <PermissionButton type="link" permission="inventory.read"
+                  onClick={() => setActiveTab("data-center")}>返回经营总览</PermissionButton>,
+              } : reportRange} />}
+            </Suspense>
+          </DataTableLoadingProvider>
+        </div>
+      </ReportsActiveContext.Provider>
+    </RetainedPanel>;
+  }
 
   return (
-    <ReportsActiveContext.Provider value={active && entryReady}>
     <section className={mobile ? "ui-stack h5-reports h5-report-layout" : "ui-stack desktop-center operations-desktop"}>
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       {preparing ? <div role="status">正在准备报表…</div> : null}
@@ -144,15 +152,15 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
         onChange={key => setActiveTab(groups.find(group => group.key === key)!.tabs[0].key)}
         items={groups.map(group => ({
           key: group.key, label: preloadLabel(group.label, group.tabs[0].warm),
-          children: current.key === group.key && (group.key === selected.key ? reportContent :
+          children: current.key === group.key &&
+            (group.key === group.tabs[0].key ? reportContent(group.tabs[0]) :
             <Tabs className="report-subtabs" activeKey={activeTab} onChange={setActiveTab}
-              items={current.tabs.map(({ key, label, warm }) => ({
-                key, label: preloadLabel(label, warm),
-                children: key === activeTab && reportContent,
+              items={group.tabs.map(tab => ({
+                key: tab.key, label: preloadLabel(tab.label, tab.warm),
+                children: reportContent(tab),
               }))} />
           ),
         }))} />
     </section>
-    </ReportsActiveContext.Provider>
   );
 }

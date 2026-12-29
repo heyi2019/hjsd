@@ -1,3 +1,4 @@
+import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { ListKeywordFilters } from "@/shared/ui/filters/ListKeywordFilters";
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
@@ -61,7 +62,7 @@ function CounterpartyPanelContent({ active = true, focusId, counterpartyNo, crea
   />;
   return (
     <>
-      <div hidden={Boolean(h5Selection)}><ListPanelCard desktopLayout="summary" titleExtra={!mobile && rows && !error ? <span className="desk-count">共 {total} 条</span> : null}
+      <div hidden={Boolean(h5Selection)}><RetainedPanel viewOnly active={active}><ListPanelCard desktopLayout="summary" titleExtra={!mobile && rows && !error ? <span className="desk-count">共 {total} 条</span> : null}
         title={mobile ? "合作方" : "合作方列表"}
         filterClassName="counterparty-filter-bar"
         h5CreateInToolbar
@@ -117,7 +118,7 @@ function CounterpartyPanelContent({ active = true, focusId, counterpartyNo, crea
           onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
         />
         )}
-      </ListPanelCard></div>
+      </ListPanelCard></RetainedPanel></div>
       <CounterpartyFormModals
         open={open}
         editTarget={editTarget}

@@ -69,7 +69,7 @@ export type PanelRenderer = (navigate: (key: string) => void, active?: boolean) 
 export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
   "game-knowledge": () => <GameKnowledgePanel />,
   "ai-configuration": () => <AiSettingsPanel />,
-  "business-dictionary": () => <BusinessDictionaryPanel />,
+  "business-dictionary": (_, active) => <BusinessDictionaryPanel active={active} />,
   "order-import": () => orderImport(),
   "business-reminders": (navigate) => <BusinessReminderSettingsPanel section="business-reminders" navigate={navigate} />,
   "inventory-alerts": (navigate) => <BusinessReminderSettingsPanel section="inventory-alerts" navigate={navigate} />,

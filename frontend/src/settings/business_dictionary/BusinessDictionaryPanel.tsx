@@ -6,7 +6,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5BusinessDictionary } from "@h5/settings/business_dictionary/H5BusinessDictionary";
 import { H5SettingsIcon } from "@h5/settings/shared/H5SettingsIcon";
 import { Alert, Button, Card, Input, Tabs, Typography } from "antd";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { api, normalizeError } from "../../shared/api/client";
 import type { CacheAwareRequestConfig } from "../../shared/api/getCache";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
@@ -27,7 +27,7 @@ function effectiveText(entry: (typeof BUSINESS_DICTIONARY_ENTRIES)[number], over
   return overrides[entry.id] ?? entry.defaultText;
 }
 
-export function BusinessDictionaryPanel() {
+export function BusinessDictionaryPanel({ active = true }: { active?: boolean } = {}) {
   const mobile = useH5Viewport();
   const [documentState, setDocumentState] = useState<DictionaryDocument | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -39,19 +39,27 @@ export function BusinessDictionaryPanel() {
   const editorRef = useRef<HTMLDivElement>(null);
   const saveErrorRef = useModalErrorScroll(write.error);
   const session = useRequestSession(open);
+  const [refreshing, setRefreshing] = useState(true);
   const overrides = documentState?.overrides ?? {};
-  const currentText = Object.fromEntries(BUSINESS_DICTIONARY_ENTRIES.map((entry) => [entry.id, effectiveText(entry, overrides)]));
+  const currentText = useMemo(() => Object.fromEntries(BUSINESS_DICTIONARY_ENTRIES.map(entry =>
+    [entry.id, effectiveText(entry, documentState?.overrides ?? {})])), [documentState]);
+  const reading = useMemo(() => <BusinessDictionaryView text={currentText} />, [currentText]);
 
   useEffect(() => {
+    if (!active) {
+      setRefreshing(true);
+      return;
+    }
     let current = true;
     setLoadError(null);
     api.get<DictionaryDocument>("/business-dictionary", { refreshCache: true } as CacheAwareRequestConfig).then(({ data }) => {
       if (!current) return;
       if (typeof data?.revision !== "string") throw new Error("业务字典数据格式无效");
-      setDocumentState(data);
+      setDocumentState(previous => previous?.revision === data.revision ? previous : data);
+      setRefreshing(false);
     }).catch((error) => { if (current) setLoadError(normalizeError(error).message); });
     return () => { current = false; };
-  }, [loadVersion]);
+  }, [loadVersion, active]);
 
   const openEditor = (event: MouseEvent<HTMLElement>) => {
     if (!mobile) event.currentTarget.focus({ preventScroll: true });
@@ -77,11 +85,11 @@ export function BusinessDictionaryPanel() {
     setOpen(false);
   });
 
-  const edit = <PermissionButton permission="dictionary.update" disabled={!documentState} onClick={openEditor}
+  const edit = <PermissionButton permission="dictionary.update" disabled={!active || refreshing || !!loadError || !documentState} onClick={openEditor}
     icon={mobile ? <H5SettingsIcon name="pencil" /> : undefined}>编辑</PermissionButton>;
   const content = <>
     {loadError && <Alert type="error" showIcon message={`业务字典加载失败：${loadError}`} action={<Button size="small" onClick={() => setLoadVersion((value) => value + 1)}>重试</Button>} />}
-    {documentState ? <BusinessDictionaryView text={currentText} /> : !loadError ? <div role="status">正在加载业务字典…</div> : null}
+    {documentState && !loadError ? reading : !loadError ? <div role="status">正在加载业务字典…</div> : null}
   </>;
   return (
     <>

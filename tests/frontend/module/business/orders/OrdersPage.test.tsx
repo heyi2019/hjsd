@@ -483,7 +483,7 @@ describe("OrdersPage：四类订单台账", () => {
     expect(installmentListFixture).not.toHaveBeenCalled();
     expect(installmentsApi.totals).not.toHaveBeenCalled();
     view.rerender(<OrdersPage initialTab="collections" active />);
-    await waitFor(() => expect(installmentListFixture).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(installmentListFixture).toHaveBeenCalledTimes(1), { timeout: 15000 });
     expect(installmentsApi.totals).toHaveBeenCalledTimes(1);
     view.rerender(<OrdersPage initialTab="collections" active={false} initialInstallmentStatus="OVERDUE" />);
     await act(async () => {});
@@ -492,6 +492,18 @@ describe("OrdersPage：四类订单台账", () => {
     await waitFor(() => expect(installmentListFixture).toHaveBeenCalledTimes(2));
     expect(installmentListFixture).toHaveBeenLastCalledWith(expect.objectContaining({ status: "OVERDUE" }));
     expect(installmentsApi.totals).toHaveBeenCalledTimes(2);
+  });
+
+  it("分期与回款切回保留面板并重新读取合计", async () => {
+    vi.mocked(installmentsApi.totals).mockResolvedValue(installmentTotals());
+    renderLight(<OrdersPage initialTab="collections" />);
+    await waitFor(() => expect(installmentsApi.totals).toHaveBeenCalledTimes(1), { timeout: 15000 });
+    const panel = screen.getByRole("tabpanel", { name: "分期与回款" });
+    await ui.click(screen.getByRole("tab", { name: "库存中心" }));
+    expect(panel).toBeInTheDocument();
+    await ui.click(screen.getByRole("tab", { name: "分期与回款" }));
+    await waitFor(() => expect(installmentsApi.totals).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("tabpanel", { name: "分期与回款" })).toBe(panel);
   });
 
   it("其他业务页签换了搜索词后回到订单台账，首次查询从第一页开始", async () => {

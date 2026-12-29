@@ -8,10 +8,13 @@
 
  * 注：账期锁定（period-locks）已由 dev 彻底移除（面板与注册表项均删除），
  * 故 SETTINGS_TAB_ORDER 不含该项。 */
+import { useIdlePreload } from "../shared/hooks/useIdlePreload";
+import { RetainedPanel } from "../shared/ui/RetainedPanel";
 import { Tabs } from "antd";
 import { Suspense, useLayoutEffect, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../shared/state/session";
+import { useConfigGroups } from "./config_center/useConfigGroups";
 import { SETTINGS_ITEMS, SETTINGS_TAB_ORDER } from "./configCatalog";
 import { preloadLabel } from "../shared/ui/preloadLabel";
 import { topOverlay } from "@/shared/ui/modals/overlayStack";
@@ -48,10 +51,12 @@ function useSettingsLayout(active: boolean) {
 
 /** 设置页顶部页签顺序（不含容器类「配置中心」）；标签 / 权限 / 只读取自 configCatalog。 */
 export function SettingsPage({ active = true }: { active?: boolean } = {}) {
-  const { can } = useSession();
+  const { can, dataOwnerKey } = useSession();
   const mobile = useSettingsLayout(active);
   const [activeTab, setActiveTab] = useState("business-dictionary");
 
+  const groups = useConfigGroups();
+  const canOpenOrderTypes = groups.some(group => group.items.some(item => item.key === "order-types"));
   const renderTab = (key: string): React.ReactElement => {
     return PANEL_REGISTRY[key]?.(() => {}, active) ?? null;
   };
@@ -71,12 +76,17 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
       if (mobile) void preloadH5ConfigCenter();
       else {
         void ConfigCenterPanel.preload();
-        void settingsPanelPreload("order-types")?.();
+        if (canOpenOrderTypes) void settingsPanelPreload("order-types")?.();
       }
     }, render: () => <ConfigCenterPanel /> },
     ...standaloneTabs.filter((t) => t.key !== "business-dictionary"),
   ];
 
+  useIdlePreload(active, [
+    mobile ? preloadH5ConfigCenter : ConfigCenterPanel.preload,
+    !mobile && canOpenOrderTypes ? settingsPanelPreload("order-types") : undefined,
+    ...standaloneTabs.map(item => item.preload),
+  ]);
   if (mobile) return active ? <H5Settings items={items} /> : null;
 
   return (
@@ -89,8 +99,14 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
         items={items.map(({ render, preload, ...item }) => ({
           ...item,
           label: preloadLabel(item.label, preload),
-          // 隐藏 Tab 不挂载，避免打开设置页时提前请求所有管理数据。
-          children: activeTab === item.key ? <>
+          // 保留配置导航与字典阅读位置。管理表单切换后销毁，重新进入按最新权限加载。
+          children: item.key === "config-center" || item.key === "business-dictionary" ?
+            <RetainedPanel key={dataOwnerKey} active={active && activeTab === item.key}>
+              <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
+                {item.key === "config-center" ? <ConfigCenterPanel visible={activeTab === item.key} /> :
+                  PANEL_REGISTRY[item.key](() => {}, active && activeTab === item.key)}
+              </Suspense>
+            </RetainedPanel> : activeTab === item.key ? <>
             {(["game-knowledge", "ai-configuration", "organization", "roles"].includes(item.key)) &&
               <h2 className="settings-page__section-title">{item.label}</h2>}
             <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>{render()}</Suspense>

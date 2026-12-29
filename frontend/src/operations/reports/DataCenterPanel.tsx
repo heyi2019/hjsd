@@ -1,3 +1,4 @@
+import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 /** 数据中心：订单、三类成本与经营利润构成总览；资金明细仍归资金中心负责。 */
 import { ClockCircleOutlined, ProfileOutlined } from "@ant-design/icons";
@@ -187,11 +188,11 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
     {detail && (detail.metric === "sold_cost" ? canReadCosts : detail.metric.startsWith("studio_") ? canReadStudio : canReadRecognized) && <ReportDetailModal selection={detail} period={reportParams ?? {}}
       monthlyAmount={summary?.[detail.metric === "studio_expense" ? "studio_cost" : detail.metric]}
       amountLabel={"期间" + labels[detail.metric]} onChanged={reload} onClose={() => setDetail(null)} />}
-    {mobile ? content : (
+    <RetainedPanel viewOnly active={reportActive}>{mobile ? content : (
       <ListPanelCard desktopLayout="summary" className="report-data-center" title="经营总览" hideTitle
         notices={error} periodControl={range?.picker && cloneElement(range.picker, { part: "presets" })}>
         {content}
       </ListPanelCard>
-    )}
+    )}</RetainedPanel>
   </div></>;
 }

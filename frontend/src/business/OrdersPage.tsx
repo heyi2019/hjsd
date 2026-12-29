@@ -1,3 +1,5 @@
+import { useIdlePreload } from "../shared/hooks/useIdlePreload";
+import { RetainedPanel } from "../shared/ui/RetainedPanel";
 import { BusinessSearch } from "./shared/businessSearch";
 import { MemoryRouter, useInRouterContext, useLocation, useNavigate } from "react-router-dom";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
@@ -73,6 +75,9 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
     setActiveTab,
     setCreateType,
   } = controller;
+  useIdlePreload(active, allowedTabs.map(key => ({
+    inventory: InventoryPanel, ledger: OrdersLedgerPanel, collections: InstallmentsPanel,
+  })[key].preload));
   const { load, loadError, loading, summaryError, summaryLoading, loadSummary } = ledger.list;
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const handleTabChange = (key: BusinessCenterTab) => {
@@ -130,15 +135,17 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
           },
           {
             key: "collections",
-            destroyOnHidden: true,
             label: preloadLabel("分期与回款", InstallmentsPanel.preload),
             children: (
               <Suspense fallback={loadingTab}>
-                <InstallmentsPanel active={active} initialStatus={initialInstallmentStatus} />
+                <InstallmentsPanel active={active && activeTab === "collections"} initialStatus={initialInstallmentStatus} />
               </Suspense>
             ),
           },
-        ].filter(item => allowedTabs.some(key => key === item.key))}
+        ].filter(item => allowedTabs.some(key => key === item.key)).map(item => ({
+          ...item,
+          children: <RetainedPanel active={active && activeTab === item.key}>{item.children}</RetainedPanel>,
+        }))}
       />
       {controller.feedback}
       <OrderModals onAllocationExit={onAllocationExit} controller={modals} onNavigate={onNavigate} />

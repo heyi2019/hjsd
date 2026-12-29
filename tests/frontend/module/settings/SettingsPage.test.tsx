@@ -434,6 +434,21 @@ it("业务字典读取失败时不显示未经确认的默认说明，重试后�
   expect(await screen.findByText("已保存的自营说明")).toBeInTheDocument();
 });
 
+it("配置中心切回保留导航搜索，业务字典重新读取", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const read = vi.fn(async () => ({ data: { overrides: {}, revision: "v1" } }));
+  vi.mocked(api.get).mockImplementation(path => (path === "/business-dictionary" ? read() : Promise.resolve({ data: [] })) as never);
+  renderLight(<SettingsPage />, { user: "admin" });
+  await waitFor(() => expect(read).toHaveBeenCalledOnce());
+  await ui.click(screen.getByRole("tab", { name: "配置中心" }));
+  const search = await screen.findByPlaceholderText("搜索配置名称或用途");
+  await ui.type(search, "编号");
+  await ui.click(screen.getByRole("tab", { name: "业务字典" }));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  await ui.click(screen.getByRole("tab", { name: "配置中心" }));
+  expect(await screen.findByPlaceholderText("搜索配置名称或用途")).toHaveValue("编号");
+});
+
 it("业务字典编辑说明后保存并更新页面", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });
   setUpTextareaLayout();

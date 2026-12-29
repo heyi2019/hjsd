@@ -1,7 +1,8 @@
+import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import { ReportDetailModal } from "../ReportDetailModal";
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { compareMoney } from "@/shared/lib/money";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { useSession } from "@/shared/state/session";
@@ -19,7 +20,7 @@ import type { MonthlyDetailMetric, MonthlyPnlReport, MonthlyPnlRow } from "../..
 import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow } from "../../../shared/ui";
 import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
-import { reportMonthPeriod, ReportEmpty, type ReportRange, useReport } from "../shared";
+import { ReportsActiveContext, reportMonthPeriod, ReportEmpty, type ReportRange, useReport } from "../shared";
 import { ReportExportButton } from "../ReportExportButton";
 import { ProfitTrendChart } from "./ProfitTrendChart";
 
@@ -29,6 +30,7 @@ export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged 
   const [detail, setDetail] = useState<{ month: string; selection: { title: string; metric: MonthlyDetailMetric } } | null>(null);
   const origin = useRef<HTMLElement | null>(null);
   const mobile = useH5Viewport();
+  const reportActive = useContext(ReportsActiveContext);
   const { params, picker } = range;
   const { sortDesc, setSortDesc, pageSize: defaultPageSize } = useListDefaults("RPT_MONTHLY_PNL");
   const { data, loading, error, reload } = useReport<MonthlyPnlReport>(
@@ -86,7 +88,7 @@ export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged 
     }}>返回月度损益</PermissionButton>,
   }} />;
   return (
-    <>{child}<div hidden={Boolean(child)}><ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile ? [["wallet", "blue"], ["coins", "orange"], ["chart", "teal"], ["chart", "blue"]] : ["wallet", "coins", "chart", "chart"]}
+    <>{child}<div hidden={Boolean(child)}><RetainedPanel viewOnly active={reportActive}><ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile ? [["wallet", "blue"], ["coins", "orange"], ["chart", "teal"], ["chart", "blue"]] : ["wallet", "coins", "chart", "chart"]}
         items={[
           { label: "核算收入", amount: data?.total.recognized_income ?? "-" },
           { label: "核算支出", amount: data?.total.recognized_expense ?? "-" },
@@ -119,6 +121,6 @@ export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged 
           emptyText={error ? "报表数据不可用，请点击重新加载" : <ReportEmpty message="所选区间无数据" range={range} />}
         />
       </ChartRegion>
-    </ListPanelCard></div>{detail && <ReportDetailModal onChanged={changed} monthlyAmount={data ? data.items.find(row => row.month === detail.month)?.[detail.selection.metric] ?? "0.00" : undefined} selection={detail.selection} period={reportMonthPeriod(detail.month, params)} onClose={() => setDetail(null)} />}</>
+    </ListPanelCard></RetainedPanel></div>{detail && <ReportDetailModal onChanged={changed} monthlyAmount={data ? data.items.find(row => row.month === detail.month)?.[detail.selection.metric] ?? "0.00" : undefined} selection={detail.selection} period={reportMonthPeriod(detail.month, params)} onClose={() => setDetail(null)} />}</>
   );
 }

@@ -1,3 +1,4 @@
+import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { useContractFilters } from "./hooks/useContractFilters";
 import { recoveryPresentation } from "./components/RecoveryNotice";
 import { SearchInput } from "@/shared/ui/filters/SearchInput";
@@ -184,7 +185,7 @@ function ContractTable({
       <ErrorBanner error={employeeError ? { ...employeeError, message: `员工目录加载失败：${employeeError.message}` } : null} onRetry={() => { void reloadEmployees().catch(() => undefined); }} />
       <ErrorBanner error={totalsError ? { ...totalsError, message: `合计加载失败：${totalsError.message}` } : null} onRetry={() => void loadTotals()} />
 
-      {mobile ? <ListPanelCard title="分期与回款"
+      <RetainedPanel viewOnly active={active}>{mobile ? <ListPanelCard title="分期与回款"
         activeFilterCount={[status, dateRange].filter(Boolean).length} filterClassName="business-ledger-filters"
         primaryControl={search} periodControl={datePicker} sortAction={sort}
         exportAction={exportAction} stats={<>{filterTag}{stats}</>}>{table}</ListPanelCard>
@@ -193,7 +194,7 @@ function ContractTable({
           <DesktopToolbar criteria={<>{search}{datePicker}</>} tools={<>{sort}{exportAction}</>} />
           {filterTag}
           {table}
-        </DesktopLedger>}
+        </DesktopLedger>}</RetainedPanel>
 
       {!mobile && <FeatureModal
         presentation="detail"

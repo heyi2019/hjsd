@@ -1,3 +1,4 @@
+import { RetainedPanel } from "../shared/ui/RetainedPanel";
 import type { Dayjs } from "dayjs";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { isH5CustomerDetail } from "@h5/customers/shared/useH5CustomerNavigation";
@@ -99,7 +100,10 @@ function CustomersPageContent({
           { key: "customers", label: customerTabLabel("客户档案", "CUSTOMER"), children: <CustomerPanel active={active && periodState.ready && activeTab === "customers"} waitingForPeriod={waitingForPeriod && activeTab === "customers"} focusId={focusedCustomerId} orderFilter={customerOrderFilter} onClearOrderFilter={onClearCustomerOrderFilter} {...directoryFilter} /> },
           { key: "counterparties", label: customerTabLabel(mobile ? "合作方" : "合作方（同行/供货方/平台）", "COUNTERPARTY"), children: <CounterpartyPanel counterpartyNo={active ? counterpartyByNumber : undefined} active={active && periodState.ready && activeTab === "counterparties"} focusId={focusedCounterpartyId} {...directoryFilter} /> },
           { key: "leads", label: customerTabLabel("客户需求池", "LEAD"), children: <CustomerLeadPanel leadNo={active ? leadByNumber : undefined} active={active && periodState.ready && activeTab === "leads"} {...leadFilter} /> },
-        ].filter(item => allowed.includes(item.key))}
+        ].filter(item => allowed.includes(item.key)).map(item => ({
+          ...item,
+          children: <RetainedPanel active={active && activeTab === item.key}>{item.children}</RetainedPanel>,
+        }))}
       />
     </section>
     </DataTableLoadingProvider>

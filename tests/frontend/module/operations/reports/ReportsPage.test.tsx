@@ -862,6 +862,19 @@ describe("ReportsPage：经营中心报表", () => {
     }
   });
 
+  it("经营概况切回保留面板并刷新，隐藏时不重复读取", async () => {
+    renderLight(<ReportsPage />, { user: "admin" });
+    const overview = await screen.findByRole("tabpanel", { name: "经营概况" });
+    await waitFor(() => expect(reportsApi.dataCenter).toHaveBeenCalledTimes(1));
+    const content = overview.firstElementChild;
+    await gotoTab("经营损益");
+    expect(reportsApi.dataCenter).toHaveBeenCalledTimes(1);
+    expect(content).toBeInTheDocument();
+    await gotoTab("经营概况");
+    await waitFor(() => expect(reportsApi.dataCenter).toHaveBeenCalledTimes(2));
+    expect(overview.firstElementChild).toBe(content);
+  });
+
   it("只加载当前入口的报表，切回我的收益时不重拉原标签", async () => {
     const { rerender } = renderLight(<ReportsPage />, { user: "admin" });
     await screen.findByRole("tab", { name: "经营损益" });
@@ -1391,7 +1404,7 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     expect(Array.from(screen.getByRole("img", { name: /净利润趋势/ }).querySelectorAll("circle")).map((point) => point.getAttribute("cx"))).toEqual(["30", "165", "570"]);
     expect(screen.getByRole("img", { name: /净利润趋势/ }).querySelectorAll(".profit-trend__line--gap")).toHaveLength(1);
     expect(screen.getAllByText("2,000.00").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("工作室收入")).toBeInTheDocument();
+    expect(within(screen.getByRole("tabpanel", { name: "经营损益" })).getByText("工作室收入")).toBeInTheDocument();
     expect(screen.getByText("75.00")).toBeInTheDocument();
     await gotoTab("业务分析");
     const analysisTabs = screen.getByRole("tab", { name: "业务类型" }).closest<HTMLElement>('[role="tablist"]')!;

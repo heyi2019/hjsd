@@ -1,3 +1,4 @@
+import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { ListKeywordFilters } from "@/shared/ui/filters/ListKeywordFilters";
 import { useMemo } from "react";
@@ -75,7 +76,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
   );
   return (
     <>
-      <div hidden={Boolean(h5Selection)}><ListPanelCard desktopLayout="summary"
+      <div hidden={Boolean(h5Selection)}><RetainedPanel viewOnly active={active}><ListPanelCard desktopLayout="summary"
         className={mobile ? undefined : "profile-list"}
         title={mobile ? "客户档案" : "客户列表"}
         titleExtra={!mobile && rows && !error ? <span className="profile-count">共 {total} 条</span> : null}
@@ -165,7 +166,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           }}
          />
         )}
-      </ListPanelCard></div>
+      </ListPanelCard></RetainedPanel></div>
       <CustomerCreateModal
         createOpen={createOpen}
         activeDefs={activeDefs}

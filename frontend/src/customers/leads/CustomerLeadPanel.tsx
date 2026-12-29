@@ -1,3 +1,4 @@
+import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { useH5Back } from "@h5/shared/ui/useH5Back";
 import { LeadDetailFields, pendingLeadLabel } from "./LeadDetailFields";
@@ -138,7 +139,7 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
     <div hidden={Boolean(h5DetailId)} className="ui-stack">
     <Segmented block={mobile} className={mobile ? "h5-lead-views" : undefined} aria-label="需求视图" value={todo === "UNASSIGNED" ? "unassigned" : todo ? "mine" : "all"} options={[{ value: "all", label: "全部需求" }, { value: "mine", label: "我的待办" }, { value: "unassigned", label: "未分配待跟进" }]}
       onChange={value => { setTodo(value === "mine" ? "ALL" : value === "unassigned" ? "UNASSIGNED" : undefined); setOpenOnly(false); setPage(1); }} />
-    <ListPanelCard desktopLayout="summary" titleExtra={!mobile && rows && !error ? <span className="desk-count">共 {total} 条</span> : null}
+    <RetainedPanel viewOnly active={active}><ListPanelCard desktopLayout="summary" titleExtra={!mobile && rows && !error ? <span className="desk-count">共 {total} 条</span> : null}
       title="客户需求池"
       className="customer-lead-shell"
       filterClassName="customer-list-filters"
@@ -218,7 +219,7 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
         onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
       />
       )}
-    </ListPanelCard></div>
+    </ListPanelCard></RetainedPanel></div>
     {h5DetailId && <H5LeadDetail key={`${h5DetailId}:${detailRevision}`}
       id={h5DetailId} parent={leadNo ? sourceParent : parent} status={leadStatus} actions={leadActions} />}
     {sourceSelection && <FeatureModal open presentation="detail" title="需求详情" onCancel={closeSource}

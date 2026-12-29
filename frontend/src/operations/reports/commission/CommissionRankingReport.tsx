@@ -133,7 +133,7 @@ function Ranking({ day, range, teamId, teamName, teamFilter, teamFocus, clearDay
   </ListPanelCard> : <ListFilterFocusScope>
     <Card className="commission-ranking-panel glass">
       <ListFilterBar mobile={false} periodControl={range.picker} filters={<>{teamFilter}{personFilter}</>}
-        activeFilterCount={filterCount} collapseDesktopFilters expanded={expanded} onToggle={onToggle} />
+        activeFilterCount={filterCount} expanded={expanded} onToggle={onToggle} />
       {content}
     </Card>
   </ListFilterFocusScope>;
@@ -144,7 +144,7 @@ export function CommissionRanking(props: RankingProps) {
   const { role, ownerScope } = useSession();
   const canViewAll = role === "admin" || ownerScope === "ALL";
   if (canViewAll) return <Ranking {...props} />;
-  return <ListPanelCard desktopLayout="report" className="commission-ranking-panel" title="分润排行榜" periodControl={range.picker} primaryControl={range.toolbarAction} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters>
+  return <ListPanelCard desktopLayout="report" className="commission-ranking-panel" title="分润排行榜" periodControl={range.picker} primaryControl={range.toolbarAction} filters={teamFilter} activeFilterCount={Number(teamId != null)}>
     <p className="muted">全员分润排行榜仅对有全员数据权限的用户开放。</p>
   </ListPanelCard>;
 }

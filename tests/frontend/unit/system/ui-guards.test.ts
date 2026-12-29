@@ -88,6 +88,26 @@ function withGuard(check: (frontend: string, run: RunGuard) => void) {
   }
 }
 
+it("PC 工具栏守卫阻断时序与导出右移、分类行撑开和工具组拆行", () => {
+  withGuard((frontend, run) => {
+    const file = path.join(frontend, "src/shared/ui/toolbar/DesktopToolbar.css");
+    const valid = run();
+    expect(valid.status, valid.stderr).toBe(0);
+    writeFileSync(file, readFileSync(file, "utf8").replace(", > .ui-export-button:only-child", ""));
+    writeFileSync(path.join(frontend, "src/customers/GuardToolbar.css"), [
+      ".profile-list .ui-toolbar-tools { margin-inline-start: auto; }",
+      "@container (max-width: 1010px) { .orders-ledger-card .ledger-categories { display: grid; } }",
+      ".ui-desktop-toolbar .ui-toolbar-tools { flex-wrap: wrap; gap: 16px; }",
+    ].join("\n"));
+    const result = run();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("[pc-toolbar-layout] src/shared/ui/toolbar/DesktopToolbar.css");
+    for (const line of [1, 2, 3]) {
+      expect(result.stderr).toContain("[pc-toolbar-layout] src/customers/GuardToolbar.css:" + line);
+    }
+  });
+});
+
 it("PC 样式守卫阻断硬编码字号、错误字体令牌与页面覆盖，忽略注释和 H5 独立文件", () => {
   withGuard((frontend, run) => {
     const file = path.join(frontend, "src/customers/GuardExample.css");

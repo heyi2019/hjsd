@@ -96,8 +96,8 @@
   display: flex;
   align-items: center;
   gap: var(--toolbar-gap);
-  /* 时序与导出跟随筛选整组换行，登记等独立操作仍靠右。 */
-  &:not(:has(> .ui-time-order)) { margin-inline-start: auto; }
+  /* 时序与导出（含独立导出）紧跟筛选整组换行，登记等独立操作仍靠右。 */
+  &:not(:has(> .ui-time-order, > .ui-export-button:only-child)) { margin-inline-start: auto; }
   flex: 0 0 auto;
   width: auto;
   max-width: 100%;
@@ -180,13 +180,3 @@
 }
 .ui-toolbar-tools .ledger-sort-actions .ant-btn { width: 28px; height: 26px; }
 .ui-toolbar-tools .ui-export-button .anticon { font-size: var(--fs-callout); }
-
-.ui-desktop-filter-fields {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: inherit;
-  min-width: 0;
-  max-width: 100%;
-}
-.ui-desktop-filter-fields > .ui-toolbar-period { max-width: 100%; }

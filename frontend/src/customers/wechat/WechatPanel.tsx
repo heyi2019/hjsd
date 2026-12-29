@@ -68,6 +68,7 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
     setBusinessType, intention, setIntention, followupState, setFollowupState, followupStatus,
     setFollowupStatus, page, setPage, filters, clearConversationFilters, submitSearch, moreFilterCount
   } = useConversationFilters(active, canReadCustomers, initialCustomerId);
+  const filtersVisible = can("wechat.read") && (!mobile || showMoreFilters);
   const { rows, total, pageSize, setPageSize, error, loading, load } =
     useConversationList(active, filters, page, listView?.page_size);
   const [target, setTarget] = useState<WechatConversation | null>(null);
@@ -75,7 +76,7 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
   const {
     autoEnabled, settingsError, businessRules, rulesError, followupStatuses, followupStatusError,
     recognition, recognitionError, loadSettings, loadRecognition, loadRules, loadFollowupStatuses
-  } = useWechatSettings(active, view, showMoreFilters, target);
+  } = useWechatSettings(active, view, filtersVisible, target);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const {
     messages, setMessages, messageTotal, setMessageTotal, messagePage, setMessagePage, messageSize,
@@ -135,11 +136,11 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
       criteria={<ConversationSearch mobile={mobile} searchRef={searchRef} reset={searchReset} onSubmit={submitSearch} />}
       tools={<>
         <Select aria-label="合作意向" allowClear placeholder="全部意向" value={intention} options={Object.entries(INTENTION_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setPage(1); setIntention(value as WechatIntention | undefined); }} />
-        {can("wechat.read") && <ListFilterToggle expanded={showMoreFilters} panelId={filterPanelId}
+        {mobile && can("wechat.read") && <ListFilterToggle expanded={showMoreFilters} panelId={filterPanelId}
           activeFilterCount={moreFilterCount} onToggle={() => setShowMoreFilters(value => !value)} />}
       </>}
     />
-    {showMoreFilters && <Space id={filterPanelId} wrap className={mobile ? "h5-toolbar-filters" : "wechat-filters ui-filter-bar"}>
+    {filtersVisible && <Space id={filterPanelId} wrap className={mobile ? "h5-toolbar-filters" : "wechat-filters ui-filter-bar"}>
       <Select aria-label="会话类型" allowClear placeholder="全部类型" value={kind} options={[{ value: "PRIVATE", label: "私信" }, { value: "GROUP", label: "交易群" }]} onChange={(value) => { setPage(1); setKind(value as "PRIVATE" | "GROUP" | undefined); }} />
       <Select aria-label="来源员工" allowClear showSearch optionFilterProp="label" placeholder="全部员工" value={ownerId} options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))} onChange={(value) => { setPage(1); setOwnerId(value as number | undefined); }} />
       {canReadCustomers && <Select aria-label="关联客户筛选" allowClear showSearch filterOption={false} placeholder="搜索客户" value={customerId} options={[...(customerId && !filterCustomers.some((customer) => customer.id === customerId) ? [{ value: customerId, label: `客户 #${customerId}` }] : []), ...filterCustomers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} ${customer.display_name}` }))]} onSearch={customerFilter.search} onFocus={() => { setFilterSearchOpen(true); customerFilter.search(""); }} onChange={(value) => { setPage(1); setCustomerId(value as number | undefined); }} />}

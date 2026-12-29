@@ -100,7 +100,6 @@ export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged 
       periodControl={showPicker ? picker : null}
       primaryControl={range.toolbarAction}
       periodSuffix={<TimeOrderIndicator descending={sortDesc} />}
-      collapseDesktopFilters
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
       exportAction={<ReportExportButton name="monthly-pnl" params={{ ...params, sort_desc: sortDesc }} />}
     >

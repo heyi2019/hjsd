@@ -110,8 +110,13 @@ it("窄屏会话卡片直接提供选择和查看聊天", async () => {
   } finally { matchMedia.mockRestore(); }
 });
 
-it("默认精简筛选，展开和收起后保留已选条件并提示数量", async () => {
+it("默认精简筛选，展开和收起后保留已选条件并提示数量", async ({ onTestFinished }) => {
   vi.mocked(wechatApi.list).mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 } as never);
+  const media = window.matchMedia("");
+  const spy = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+    ...media, media: query, matches: query.includes("(max-width: 640px)"),
+  }));
+  onTestFinished(() => spy.mockRestore());
   render(<WechatPanel active />);
   expect(await screen.findByLabelText("搜索会话")).toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "合作意向" })).toBeInTheDocument();
@@ -167,7 +172,6 @@ it("未关联客户时可记录会话人工跟进并与 AI 建议分开", async 
 it("跟进状态筛选用于列表和批量选择，切换未设置状态会清除具体状态", async () => {
   vi.mocked(wechatApi.list).mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 } as never);
   render(<WechatPanel active />);
-  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
   fireEvent.mouseDown(await screen.findByRole("combobox", { name: "跟进状态" }));
   fireEvent.click(await screen.findByText("待跟进"));
   await waitFor(() => expect(wechatApi.list).toHaveBeenCalledWith({ limit: 20, offset: 0, followup_status: "OPEN" }));
@@ -205,7 +209,7 @@ it("微信会话按关联客户搜索并筛选会话", async () => {
   vi.mocked(wechatApi.list).mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 } as never);
   vi.mocked(customersApi.options).mockResolvedValue([{ id: 43, customer_no: "KH43", display_name: "旧候选" }]);
   render(<WechatPanel active />);
-  await userEvent.click(await screen.findByRole("button", { name: "筛选" }));
+  expect(screen.queryByRole("button", { name: /^筛选$/ })).toBeNull();
   expect(await screen.findByRole("combobox", { name: "来源员工" })).toBeInTheDocument();
   const input = screen.getByRole("combobox", { name: "关联客户筛选" });
   await userEvent.click(input);
@@ -620,7 +624,6 @@ it("仅在已有分析出现新消息时提醒，保留原有意向", async () =
 it("业务类型和意向筛选应用于分页与批量选择", async () => {
   vi.mocked(wechatApi.list).mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 } as never);
   render(<WechatPanel active />);
-  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
   fireEvent.mouseDown(await screen.findByRole("combobox", { name: "业务类型" }));
   fireEvent.click(await screen.findByText("合作"));
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "合作意向" }));
@@ -635,7 +638,6 @@ it("自定义及已停用分类可筛选，历史结果显示分析时的名称"
   vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "历史会话", kind: "PRIVATE", account: "wx", owner_id: 1, can_manage: true, customer_ids: [], latest_analysis: { id: 8, summary: "旧分析", business_types: ["BUY"], business_type_labels: { BUY: "买号旧名称" }, intention: "HIGH", demand: null, follow_up: null, evidence_ids: [1], analyzed_at: "2026-12-10T08:00:00Z", has_new_messages: false } }], total: 1, limit: 20, offset: 0 } as never);
   render(<WechatPanel active />);
   expect(await screen.findByText("买号旧名称")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "业务类型" }));
   fireEvent.click(await screen.findByText("租赁业务"));
   await waitFor(() => expect(wechatApi.list).toHaveBeenCalledWith({ limit: 20, offset: 0, business_type: "RENT" }));
@@ -649,7 +651,6 @@ it("聊天关键词应用于会话列表和批量选择，支持最近沟通时�
   fireEvent.change(await screen.findByLabelText("搜索聊天内容"), { target: { value: "  长期合作  " } });
   fireEvent.click(screen.getByRole("button", { name: "搜索会话" }));
   await waitFor(() => expect(wechatApi.list).toHaveBeenCalledWith({ limit: 20, offset: 0, message_keyword: "长期合作" }));
-  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
   expect(screen.getByPlaceholderText("沟通开始日期")).toBeInTheDocument();
   expect(screen.getByPlaceholderText("沟通结束日期")).toBeInTheDocument();
   const user = userEvent.setup({ pointerEventsCheck: 0 });

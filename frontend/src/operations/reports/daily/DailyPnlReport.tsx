@@ -80,7 +80,7 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
       if (!trendDay) focusAfterRender(detailOrigin.current);
     }}>{trendDay ? "返回当日明细" : "返回每日明细"}</PermissionButton>,
   }} />;
-  return <>{child}<div hidden={Boolean(child)}><ListPanelCard desktopLayout="report" className="daily-report" title="每日经营" periodControl={range.picker} primaryControl={range.toolbarAction} exportAction={<ReportExportButton name="daily-pnl" filename="每日经营" teamName={teamName} params={{ ...range.params, team_id: teamId ?? undefined }} />} filters={teamFilter} activeFilterCount={Number(teamId != null)} collapseDesktopFilters
+  return <>{child}<div hidden={Boolean(child)}><ListPanelCard desktopLayout="report" className="daily-report" title="每日经营" periodControl={range.picker} primaryControl={range.toolbarAction} exportAction={<ReportExportButton name="daily-pnl" filename="每日经营" teamName={teamName} params={{ ...range.params, team_id: teamId ?? undefined }} />} filters={teamFilter} activeFilterCount={Number(teamId != null)}
     notices={sameFailure ? (
       <ErrorBanner error={error} retryText="重新加载明细和趋势" onRetry={() => { reload(); trend.reload(); }}
         retrying={loading || trend.loading} />

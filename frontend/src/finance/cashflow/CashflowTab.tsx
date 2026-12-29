@@ -319,7 +319,6 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
       filterClassName={mobile ? "finance-cashflow-filters" : undefined} filterLayout="period"
       periodControl={mobile && !detailTitle ? <BusinessPeriodPicker label="流水日期区间" state={periodState} /> : undefined}
       shortcuts={!mobile && !detailTitle && <BusinessPeriodPicker part="presets" state={periodState} />}
-      filterAfterPrimary
       activeFilterCount={conditions.length}
       primaryControl={
         <SearchInput aria-label="流水搜索" searchButtonLabel="搜索流水" onSearch={() => ctrl.submitCashflowSearch()} value={cashflowKeyword} title={`搜索${[...searchableFields, "流水号", "类别", "金额"].join(" / ")}`} placeholder={searchableFields.join(" / ")} onChange={(event) => setCashflowKeyword(event.target.value)} />

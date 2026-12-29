@@ -31,28 +31,18 @@ describe("列表卡片与筛选", () => {
     expect(toolbar).toContainElement(screen.getByRole("button", { name: "导出" }));
   });
 
-  it("桌面报表的快捷期间和导出常驻，日期与筛选条件一起展开收起", async () => {
-    const user = userEvent.setup();
-    renderLight(<ListPanelCard title="记录" desktopLayout="report" collapseDesktopFilters
+  it("桌面报表直接展示日期、快捷期间、查询条件与导出", () => {
+    renderLight(<ListPanelCard title="记录" desktopLayout="report"
       periodControl={<BusinessPeriodPicker value={null} onChange={vi.fn()} />}
       filters={<select aria-label="分类" />} exportAction={<button>导出</button>}>
       明细
     </ListPanelCard>);
-    const toggle = screen.getByRole("button", { name: "筛选", expanded: false });
-    const toolbar = within(toggle.closest<HTMLElement>(".ui-filter-bar")!);
+    expect(screen.queryByRole("button", { name: /^筛选/ })).toBeNull();
+    const toolbar = within(screen.getByPlaceholderText("开始日期").closest<HTMLElement>(".ui-filter-bar")!);
     for (const name of ["本期", "上期", "全部", "导出"]) {
       expect(toolbar.getByRole("button", { name })).toBeVisible();
     }
-    expect(screen.queryByPlaceholderText("开始日期")).toBeNull();
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const fields = document.getElementById(toggle.getAttribute("aria-controls")!)!;
-    expect(fields).toContainElement(toolbar.getByPlaceholderText("开始日期"));
-    expect(fields).toContainElement(toolbar.getByRole("combobox", { name: "分类" }));
-    await user.click(toggle);
-    expect(toggle).not.toHaveAttribute("aria-controls");
-    expect(screen.queryByRole("combobox", { name: "分类" })).toBeNull();
-    expect(toolbar.getByRole("button", { name: "导出" })).toBeVisible();
+    expect(toolbar.getByRole("combobox", { name: "分类" })).toBeVisible();
   });
 
   it("手机同屏多列表独立展开，排序与导出不计入筛选数量", async () => {

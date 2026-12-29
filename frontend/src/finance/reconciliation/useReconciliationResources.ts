@@ -9,7 +9,7 @@ export function useReconciliationResources(active = true, pendingAsOf?: string) 
   const recordId = useContext(FinanceRecordScope);
   const { pageSize } = useListDefaults("RECONCILIATIONS", 10, active);
   const [checkState, setCheckState] = useState<CheckState>();
-  const [checkAccount, setCheckAccount] = useState<{ id: number; name: string; start: string; end: string }>();
+  const [checkAccount, setCheckAccount] = useState<{ id?: number; name?: string; start?: string; end?: string }>();
   const scope = pendingAsOf ? undefined : checkAccount;
   const fetchPage = useCallback(async (params: { limit: number; offset: number }) => {
     const result = await reconciliationsApi.page(recordId ? { ...params, record_id: recordId } : { ...params, pending_as_of: pendingAsOf, state: pendingAsOf ? undefined : checkState, pool_id: scope?.id, start: scope?.start, end: scope?.end });

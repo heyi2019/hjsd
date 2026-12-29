@@ -12,7 +12,7 @@ import "../shared/FinanceAgingChart.css";
 
 const labels = ["0–7 天", "8–30 天", "31–60 天", "61 天以上"];
 const pageSize = 10;
-type AccountScope = { id: number; start: string; end: string };
+type AccountScope = { id?: number; start?: string; end?: string };
 
 export function ReconciliationAgingChart({ buckets, scope }: { buckets: CheckAgeBucket[]; scope?: AccountScope }) {
   const mobile = useH5Viewport();

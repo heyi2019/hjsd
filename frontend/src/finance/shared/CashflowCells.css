@@ -1,4 +1,4 @@
-.page-content--desktop :is(.finance-cashflow, .studio-expense-shell, .finance-deposit-records) {
+.page-content--desktop :is(.finance-cashflow, .studio-expense-shell, .finance-deposit-records, .reconciliation-panel) {
   & .cashflow-identifier {
     display: inline-flex;
     align-items: center;

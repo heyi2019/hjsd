@@ -61,6 +61,7 @@ RECONCILIATIONS = ListScope(
     columns=(
         ListColumn("pool", "资金账户"),
         ListColumn("reconciled_on", "对账日期"),
+        ListColumn("proof_files", "对账凭证"),
         ListColumn("system_balance", "系统余额"),
         ListColumn("statement_balance", "账面余额"),
         ListColumn("difference", "差异"),

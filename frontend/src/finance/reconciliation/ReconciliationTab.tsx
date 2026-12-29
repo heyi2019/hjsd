@@ -1,3 +1,7 @@
+import dayjs from "dayjs";
+import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
+import { ToolbarSelect } from "@/shared/ui/toolbar/ToolbarSelect";
+import "../shared/CashflowCells.css";
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { ExclamationCircleOutlined, ProfileOutlined, WalletOutlined } from "@ant-design/icons";
 import { FinanceRecordScope } from "../shared/financeRecordScope";
@@ -30,6 +34,33 @@ import { AccountCheckPanel } from "./AccountCheckPanel";
 
 const OPERATION_LABEL: Record<string, string> = { CREATE: "创建", RESOLVE: "核销", CALIBRATE: "转为校准" };
 
+function ReconciliationHistory({ row, names }: { row: Reconciliation; names: ReturnType<typeof indexEmployeeNames> }) {
+  const [expanded, setExpanded] = useState(false);
+  const entries = (row.operation_operators ?? []).map(op => ({
+    key: op.operation_key, time: op.occurred_at, operator: operatorNamesById(op.operator_user_ids, names)
+      || (op.operation_key === "CREATE" ? row.operator : ["RESOLVE", "CALIBRATE"].includes(op.operation_key) ? row.resolved_by : null)
+      || "—",
+  }));
+  if (!entries.some(item => item.key === "CREATE")) {
+    entries.unshift({ key: "CREATE", time: row.created_at ?? "", operator: row.operator || "—" });
+  }
+  if ((row.resolved_at || row.resolution_reason) && !entries.some(item => ["RESOLVE", "CALIBRATE"].includes(item.key))) {
+    entries.push({ key: row.adjust_balance ? "CALIBRATE" : "RESOLVE", time: row.resolved_at ?? "", operator: row.resolved_by || "—" });
+  }
+  entries.reverse().sort((a, b) => (Date.parse(b.time) || 0) - (Date.parse(a.time) || 0));
+  const legacy = row.historical_reason ?? (row.registration_reason === undefined && row.resolution_reason === undefined ? row.reason : null);
+  return <div>
+    {entries.slice(0, expanded ? entries.length : 1).map(({ key, time, operator }, index) => <div key={index}>
+      <span>{OPERATION_LABEL[key] ?? key}：{operator}</span>{time && <> · {formatDateTimeMinute(time)}</>}
+      {key === "CREATE" && <div>登记原因：{row.registration_reason || "未留存"}</div>}
+      {key === "CREATE" && legacy && <div>历史原文：{legacy}</div>}
+      {key === "RESOLVE" && <div>核销说明：{row.resolution_reason || "未留存"}</div>}
+    </div>)}
+    {entries.length > 1 && <button type="button" className="funds-detail-link" aria-expanded={expanded}
+      onClick={() => setExpanded(!expanded)}>{expanded ? "收起记录" : `展开其余 ${entries.length - 1} 条`}</button>}
+  </div>;
+}
+
 function reconciliationStatus(row: Reconciliation) {
   if (row.adjust_balance) return { label: "已校准", color: "processing" };
   if (row.auto_matched) return { label: "已对平", color: "success" };
@@ -49,7 +80,8 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
   const mobile = useH5Viewport();
   const recordId = useContext(FinanceRecordScope);
   const reconciliationUnavailable = !reconciliationsReady || Boolean(reconciliationsError);
-  const { arrange: arrangeReconciliationColumns } = useListViewColumns("RECONCILIATIONS");
+  const { arrange: arrangeReconciliationColumns, isVisible } = useListViewColumns("RECONCILIATIONS");
+  const proof = (row: Reconciliation) => <ProofGallery entityType="reconciliation" entityId={String(row.id)} permission="reconciliation.read" label="凭证" />;
   const reconciliationColumns: ColumnsType<Reconciliation> = [
     { title: "资金账户", key: "pool", render: (_v, row) => {
       const poolName = fundsReady ? poolNames.get(row.pool_id) : undefined;
@@ -60,22 +92,24 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
       return mobile ? <><WalletOutlined className="h5-reconciliation-wallet" aria-hidden />{label}</> : label;
     } },
     { title: mobile ? "日期" : "对账日期", dataIndex: "reconciled_on",
-      render: (v: string, row) => <span>{v} <ProofGallery entityType="reconciliation" entityId={String(row.id)} permission="reconciliation.read" label="凭证" /></span> },
-    { title: "系统余额", key: "system_balance", align: "right", render: (_v, row) => <MoneyText value={row.system_balance} /> },
-    { title: "账面余额", key: "statement_balance", align: "right", render: (_v, row) => <CalibrationHistory row={row} /> },
-    { title: "差异", key: "difference", align: "right", render: (_v, row) => {
+      render: (v: string, row) => mobile ? <span>{v} {isVisible("proof_files") && proof(row)}</span> : v },
+    { title: "对账凭证", key: "proof_files", width: 112, render: (_v, row) => proof(row) },
+    { title: "系统余额", key: "system_balance", align: "right", width: mobile ? undefined : 132, render: (_v, row) => <MoneyText value={row.system_balance} /> },
+    { title: "账面余额", key: "statement_balance", align: "right", width: mobile ? undefined : 132, render: (_v, row) => <CalibrationHistory row={row} /> },
+    { title: "差异", key: "difference", align: "right", width: mobile ? undefined : 132, render: (_v, row) => {
       const value = row.effective_difference ?? row.difference;
-      return mobile ? <H5ReconciliationDifference value={value} /> : <MoneyText value={value} />;
+      return mobile ? <H5ReconciliationDifference value={value} /> : <MoneyText tone="auto" value={value} />;
     } },
     { title: "状态", dataIndex: "status", render: (_v, row) => {
       const { label, color } = reconciliationStatus(row);
-      return <StatusTag status={row.status} color={mobile ? color : undefined} label={label} />;
+      return <StatusTag status={row.status} color={mobile ? color : color ?? (row.status === "RESOLVED" ? "success" : undefined)} label={label} />;
     } },
     { title: "操作人", dataIndex: "operator", render: (v: string | null | undefined) => v || "—" },
     {
       title: mobile ? "动作明细" : "动作操作人",
       key: "operation_operators",
       render: (_v, row) => {
+        if (!mobile) return <ReconciliationHistory row={row} names={employeeNames} />;
         const operations = row.operation_operators?.map(operation => ({
           action: OPERATION_LABEL[operation.operation_key] ?? operation.operation_key,
           time: operation.occurred_at,
@@ -87,8 +121,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
           {(row.resolved_at || row.resolution_reason) && <p>{row.adjust_balance ? "转为校准" : "核销"} · {formatDateTimeMinute(row.resolved_at)} · {row.resolved_by || "—"}
             {!row.adjust_balance && <><br />核销说明：{row.resolution_reason || "未留存"}</>}</p>}
           {legacy && <p>历史原文：{legacy}</p>}
-        </details>{operations?.length ? mobile ? <H5ReconciliationHistory rows={operations} /> :
-          operations.map(item => `${item.action}：${item.operator}`).join("；") : null}</>;
+        </details>{operations?.length ? <H5ReconciliationHistory rows={operations} /> : null}</>;
       },
     },
     {
@@ -99,7 +132,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
         const correctable = row.adjust_balance && row.status === "RESOLVED";
         if (!open && !correctable) return null;
         const disabled = reconciliationsLoading || !fundsReady || !activePoolIds.has(row.pool_id);
-        return <Space wrap size={2}>
+        return <Space wrap size={mobile ? 2 : "small"}>
           {correctable && <PermissionButton permission="reconciliation.correct" size="small" disabled={disabled}
             onClick={() => setCorrection(row)}>更正余额</PermissionButton>}
           {open && !row.adjust_balance && <PermissionButton permission="reconciliation.calibrate" size="small" disabled={disabled}
@@ -111,7 +144,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
       },
     },
   ];
-  const columns = arrangeReconciliationColumns(reconciliationColumns).filter(column => column.key !== "actions" || can("reconciliation.correct") || can("reconciliation.calibrate") || can("reconciliation.resolve"));
+  const columns = arrangeReconciliationColumns(reconciliationColumns).filter(column => !mobile || column.key !== "proof_files").filter(column => column.key !== "actions" || can("reconciliation.correct") || can("reconciliation.calibrate") || can("reconciliation.resolve"));
   const visible = visibleFieldKeys(columns);
   const { page, pageSize, total } = ctrl.reconciliationsPaging;
   const create = <ListActionButton permission={can("reconciliation.create") ? "reconciliation.create" : "reconciliation.calibrate"}
@@ -143,6 +176,18 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
   );
   const states = { matched: "已对平", open: "未核销", resolved: "已核销", calibrated: "已校准" } as const;
   const stateKeys = Object.keys(states) as (keyof typeof states)[];
+  const scope = ctrl.checkAccount;
+  const filters = !mobile && !pendingOnly && !recordId && <>
+    <ToolbarSelect aria-label="对账资金账户" placeholder="全部资金账户" allowClear showSearch optionFilterProp="label"
+      disabled={!fundsReady} value={scope?.id} options={Array.from(poolNames, ([value, label]) => ({ value, label }))}
+      onChange={id => ctrl.setCheckAccount(id == null && !scope?.start ? undefined : { ...scope, id, name: poolNames.get(id) })} />
+    <BusinessPeriodPicker label="对账日期区间" value={scope?.start && scope.end ? [dayjs(scope.start), dayjs(scope.end)] : null}
+      onChange={dates => ctrl.setCheckAccount(!dates && scope?.id == null ? undefined : {
+        ...scope, start: dates?.[0].format("YYYY-MM-DD"), end: dates?.[1].format("YYYY-MM-DD"),
+      })} />
+    <ToolbarSelect aria-label="对账状态" placeholder="全部状态" allowClear value={ctrl.checkState}
+      options={stateKeys.map(value => ({ value, label: states[value] }))} onChange={value => ctrl.setCheckState(value)} />
+  </>;
   const panelTitle = pendingOnly ? "待核销对账记录" : "资金对账";
   const stats = pendingOnly ? <StatRow items={[
     { label: "待核销", kind: "count", amount: reconciliationUnavailable ? null : total },
@@ -158,12 +203,12 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
       ctrl.setCheckAccount(account);
       document.querySelector(".reconciliation-panel")?.scrollIntoView({ block: "start" });
     }} />}
-    <ListPanelCard className="reconciliation-panel" desktopLayout="summary"
+    <ListPanelCard className="reconciliation-panel" filters={filters} filterLayout="flex" desktopLayout="summary"
       stats={mobile && !pendingOnly ? <section className="h5-reconciliation-stats">{stats}</section> : stats}
       title={panelTitle} createAction={mobile ? undefined : create}>
-      {ctrl.checkAccount && <div className="finance-detail-context"><strong>{ctrl.checkAccount.name} · {ctrl.checkAccount.start} 至 {ctrl.checkAccount.end}</strong>
+      {mobile && ctrl.checkAccount && <div className="finance-detail-context"><strong>{ctrl.checkAccount.name ?? "全部资金账户"} · {scope?.start ? `${scope.start} 至 ${scope.end}` : "全部日期"}</strong>
         <button type="button" className="funds-detail-link" onClick={() => ctrl.setCheckAccount(undefined)}>查看全部账户和日期</button></div>}
-      {ctrl.checkState && <div className="finance-detail-context"><strong>当前筛选：{states[ctrl.checkState]}</strong>
+      {mobile && ctrl.checkState && <div className="finance-detail-context"><strong>当前筛选：{states[ctrl.checkState]}</strong>
         <button type="button" className="funds-detail-link" onClick={() => ctrl.setCheckState(undefined)}>查看全部状态</button></div>}
       <ErrorBanner error={reconciliationsError} onRetry={() => void loadReconciliations()} retrying={reconciliationsLoading} />
       {mobile ? <H5FinanceList className="h5-reconciliation-list" icon={<ProfileOutlined aria-hidden />} title={panelTitle} unit="笔"

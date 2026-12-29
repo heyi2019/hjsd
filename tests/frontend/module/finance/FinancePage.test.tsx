@@ -587,7 +587,14 @@ describe("FinancePage：资金总览", () => {
     expect(history).not.toHaveTextContent("占用：历史员工");
     await ui.click(screen.getByRole("tab", { name: "对账" }));
     const row = (await screen.findByText("历史对账账户")).closest("tr") as HTMLElement;
-    expect(within(row).getByText("创建：历史员工；核销：历史员工；UPDATE：历史员工；UNKNOWN：历史员工")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "对账资金账户" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "对账状态" })).toBeInTheDocument();
+    expect(row).toHaveTextContent("UNKNOWN：历史员工");
+    expect(row).not.toHaveTextContent("创建：历史员工");
+    await ui.click(within(row).getByRole("button", { name: "展开其余 3 条" }));
+    for (const action of ["创建", "核销", "UPDATE"]) expect(row).toHaveTextContent(action + "：历史员工");
+    await ui.click(within(row).getByRole("button", { name: "收起记录" }));
+    expect(row).not.toHaveTextContent("创建：历史员工");
   });
   it("重新加载失败后总览不再展示旧账户", async () => {
     const view = renderLight(<FinancePage active />, { user: "admin" });

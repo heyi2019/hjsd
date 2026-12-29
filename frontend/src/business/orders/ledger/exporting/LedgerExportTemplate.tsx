@@ -1,3 +1,4 @@
+import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { ArrowDownOutlined, ArrowUpOutlined, ExportOutlined } from "@ant-design/icons";
@@ -31,6 +32,8 @@ export function LedgerExportTemplate({ onClose, pending, download }: {
     }
     return { available, labelsByKey };
   }, [ledgerColumns]);
+  const [modified, setModified] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [draft, setDraft] = useState<Preset | null>(null);
   const [error, setError] = useState("");
   const errorRef = useModalErrorScroll({ message: error });
@@ -64,7 +67,10 @@ export function LedgerExportTemplate({ onClose, pending, download }: {
     return mobile ? <Space key={field.key} wrap>{input}{arrows}</Space> :
       <div key={field.key} className="ledger-export__row"><span>{original}</span>{input}<Space>{arrows}</Space></div>;
   });
-  return <Drawer title={<OverlayTitle icon={<ExportOutlined />}><HelpHint label="自定义导出模板" text="自定义导出模板（CSV）">{download ? "使用当前筛选和台账可见列。文件名自动追加日期，完整回流请用原导出菜单。" : "保存后可在订单台账导出菜单中载入模板。"}</HelpHint></OverlayTitle>} open width={620} onClose={onClose} closable={!pending}
+  return <>
+    <ConfirmDialog open={confirmClose} title="放弃导出模板修改？" description="尚未保存的模板名称、文件名前缀和字段设置将丢失。"
+      danger okText="放弃修改" cancelText="继续编辑" onCancel={() => setConfirmClose(false)} onConfirm={async () => onClose()} />
+    <Drawer title={<OverlayTitle icon={<ExportOutlined />}><HelpHint label="自定义导出模板" text="自定义导出模板（CSV）">{download ? "使用当前筛选和台账可见列。文件名自动追加日期，完整回流请用原导出菜单。" : "保存后可在订单台账导出菜单中载入模板。"}</HelpHint></OverlayTitle>} open width={620} onClose={() => modified && !download ? setConfirmClose(true) : onClose()} closable={!pending}
     rootClassName={mobile ? undefined : "desktop-center ledger-export ledger-export-design"}
     afterOpenChange={open => {
       if (open && !mobile && document.activeElement === editor.current?.closest(".ant-drawer")) {
@@ -87,11 +93,12 @@ export function LedgerExportTemplate({ onClose, pending, download }: {
     </Space>}>
     <div className="ui-stack" ref={editor}>
       {!mobile && <h2 className="ui-card-heading">模板设置</h2>}
-      <NamedTemplatePicker kind="导出" validate={validate} value={preset} disabled={pending || !ready}
+      <NamedTemplatePicker key={String(ready)} kind="导出" onModified={download ? undefined : setModified} validate={validate} value={preset} disabled={pending || !ready}
         apply={value => { setDraft(value); setError(""); }} />
       {mobile ? filename : <FormField label="文件名前缀">{filename}</FormField>}
       {!ready && <Alert type="info" message="尚未获取台账列配置，请稍后重试。" />}
       {error && <Alert ref={errorRef} type="error" message={error} />}
+      {mobile && <span role="status">已选 {fields.length} / {available.length} 个导出字段</span>}
       {!mobile && <h2 className="ui-card-heading">导出字段 <small>已选 {fields.length} / {available.length}</small></h2>}
       <Space className={mobile ? undefined : "ledger-export__fields"} wrap>{available.map(item => <Checkbox key={item.key} disabled={pending}
         checked={selectedKeys.has(item.key)}
@@ -101,5 +108,5 @@ export function LedgerExportTemplate({ onClose, pending, download }: {
         {columnEditors}
       </section>}
     </div>
-  </Drawer>;
+  </Drawer></>;
 }

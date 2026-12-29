@@ -1,7 +1,7 @@
 import { useFormDraft } from "./useFormDraft";
 import { Alert, Input, Space } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createChangeListeners } from "../state/changeListeners";
 import { useSession } from "../state/session";
 import { ConfirmButton, FormField, PermissionButton, Select } from "../ui";
@@ -20,6 +20,7 @@ function subscribeTemplates(refresh: () => void) {
 }
 
 type Props<T> = {
+  onModified?: (modified: boolean) => void;
   kind: "导入" | "导出"; value: T; disabled?: boolean;
   apply: (value: T | null) => void;
   validate: (value: T) => string | undefined;
@@ -31,12 +32,14 @@ export function NamedTemplatePicker<T>(props: Props<T>) {
   return <TemplateList key={storageKey} {...props} storageKey={storageKey} />;
 }
 
-function TemplateList<T>({ storageKey, kind, value, disabled, apply, validate }: Props<T> & { storageKey: string }) {
+function TemplateList<T>({ storageKey, kind, value, disabled, apply, validate, onModified }: Props<T> & { storageKey: string }) {
   const mobile = useH5Viewport();
   const [name, setName] = useState("");
   const [standard] = useState(() => JSON.stringify(value));
   const [baseline, setBaseline] = useState({ name: "", data: standard });
-  useFormDraft("导入模板", kind === "导入" && (name.trim() !== baseline.name || JSON.stringify(value) !== baseline.data));
+  const modified = name.trim() !== baseline.name || JSON.stringify(value) !== baseline.data;
+  useFormDraft("导入模板", kind === "导入" && modified);
+  useLayoutEffect(() => { onModified?.(modified); }, [modified, onModified]);
   const [error, setError] = useState("");
   const raw = useSyncExternalStore(subscribeTemplates, () => {
     try { return localStorage.getItem(storageKey); } catch { return null; }

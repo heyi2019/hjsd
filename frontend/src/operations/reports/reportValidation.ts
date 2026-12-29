@@ -12,8 +12,12 @@ export function validOverview(data: DataCenterSummary) {
       data.in_transit_cost, data.deposit_held, data.sold_cost].every(value => value == null || isDecimalString(value));
 }
 
+function validDay(day: unknown): day is string {
+  return typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) && dayjs(day).format("YYYY-MM-DD") === day;
+}
+
 export function validDaily(data: { items: DailyPnlRow[] }) {
-  return hasRows(data.items) && data.items.every(row => typeof row.date === "string");
+  return hasRows(data.items) && data.items.every(row => validDay(row.date));
 }
 
 export function validTotals(data: { items: unknown[]; total: object; count?: number }) {
@@ -33,8 +37,6 @@ export function validMonthly(data: MonthlyPnlReport) {
 }
 
 export function validPayrollExpenses(data: PayrollExpensesReportData) {
-  const validDay = (day: string) => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)
-    && dayjs(day).format("YYYY-MM-DD") === day;
   const amounts = (row: PayrollExpensesReportData["total"]) =>
     [row.gross, row.deduction, row.net].every(isDecimalString);
   const person = (row: PayrollExpensesReportData["people"][number]) =>

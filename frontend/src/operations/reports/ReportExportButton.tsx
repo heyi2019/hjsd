@@ -17,7 +17,7 @@ const REPORT_NAMES: Record<string, string> = {
 
 const STATUS_LABELS: Record<string, string> = { confirmed: "已配置", pending: "待调整", unconfigured: "未配置" };
 
-export function ReportExportButton({ name, params, filename, filterLabel, teamName, personName }: { name: string; filename?: string; filterLabel?: string; teamName?: string; personName?: string; params?: ReportExportParams }) {
+export function ReportExportButton({ name, params, filename, filterLabel, teamName, personName, disabled = false }: { name: string; disabled?: boolean; filename?: string; filterLabel?: string; teamName?: string; personName?: string; params?: ReportExportParams }) {
   const mounted = useMountedRef();
   const exportAction = useAsyncAction();
   const pageActive = useContext(ReportsActiveContext);
@@ -66,6 +66,6 @@ export function ReportExportButton({ name, params, filename, filterLabel, teamNa
 
   return (
     <ExportButton permission={name === "monthly-pnl" ? "report.pnl.export" : name === "order-profit" ? "report.profit.export"
-      : ["analysis/ranking", "analysis/performance"].includes(name) ? "report.performance.export" : "report.export"} loading={exportAction.pending} disabled={!pageActive} onClick={() => void exportCsv()} />
+      : ["analysis/ranking", "analysis/performance"].includes(name) ? "report.performance.export" : "report.export"} loading={exportAction.pending} disabled={disabled || !pageActive} onClick={() => void exportCsv()} />
   );
 }

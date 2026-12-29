@@ -27,6 +27,95 @@ test("AppShell 渲染且 6 个导航入口齐全", { tag: ["@core", "@mock-ui"] 
   expect(errors).toEqual([]);
 });
 
+test("PC 和 H5 工作室运营图标齐全且与文字分开，工资操作保留图标和横排文字", { tag: "@mock-ui" }, async ({ page }) => {
+  for (const width of [1440, 641, 390, 320]) {
+    const mobile = width <= 640;
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/#/funds?tab=studio-operations");
+    const totals = page.locator(mobile ? ".h5-studio-totals:visible" : ".finance-totals:visible");
+    const metrics = mobile ? ["studioIn", "studioOut", "net"] : ["studioIn", "studioOut", "net", "studioCount"];
+    await expect(totals.locator("svg.finance-metric-art")).toHaveCount(metrics.length);
+    for (const metric of metrics) {
+      const art = totals.locator(`svg[data-metric="${metric}"]`);
+      await expect(art).toBeVisible();
+      const geometry = await art.evaluate(svg => {
+        const box = svg.getBoundingClientRect();
+        const card = svg.closest(".ui-stat,.h5-studio-net")!;
+        const bounds = card.getBoundingClientRect();
+        const overlaps = [...card.querySelectorAll(".ui-stat__label,.ui-stat__value,.ui-stat__hint,.h5-studio-net > span")].some(label => {
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          const text = range.getBoundingClientRect();
+          return text.right > box.left && text.left < box.right && text.top < box.bottom && text.bottom > box.top;
+        });
+        return { size: Math.min(box.width, box.height), overlaps,
+          inside: box.left >= bounds.left - 1 && box.right <= bounds.right + 1
+            && box.top >= bounds.top - 1 && box.bottom <= bounds.bottom + 1 };
+      });
+      expect(geometry.size, width + "px " + metric).toBeGreaterThanOrEqual(mobile ? 23 : 41);
+      expect(geometry).toMatchObject({ inside: true, overlaps: false });
+    }
+    await page.goto("/#/funds?tab=payroll");
+    const toolbar = page.locator(".payroll-toolbar:visible");
+    const create = toolbar.locator(".ui-list-action,.h5-toolbar-action");
+    await expect(create).toBeVisible();
+    await expectSingleIcon(create.locator("svg"), mobile ? 12 : 13);
+    await expect(create.locator('svg[data-icon="plus"]')).toBeVisible();
+    if (mobile) {
+      await expect(toolbar.getByRole("button")).toHaveCount(3);
+      expect(await create.evaluate(el => Math.round(parseFloat(getComputedStyle(el).fontSize)))).toBe(14);
+      expect(await toolbar.evaluate(el => el.clientHeight)).toBe(36);
+    }
+  }
+});
+
+async function expectSingleIcon(icon: import("@playwright/test").Locator, size: number) {
+  // rem 换算可能产生不足一个 CSS 像素的尾差，比较实际占位并同时校验数量。
+  await expect.poll(() => icon.evaluateAll(nodes => nodes.map(node => {
+    const { width, height } = node.getBoundingClientRect();
+    return [Math.round(width), Math.round(height)];
+  }))).toEqual([[size, size]]);
+  await expect(icon).toBeVisible();
+}
+
+test("PC 和 H5 导航、订单菜单及弹窗图标不缺失不重复，尺寸正确且按钮有名称", { tag: "@mock-ui" }, async ({ page }) => {
+  for (const width of [1440, 641, 390, 320]) {
+    const mobile = width <= 640;
+    await page.setViewportSize({ width, height: 844 });
+    // 从独立页面打开台账，避免上一种宽度下的弹窗遮住当前操作。
+    await page.goto(`/?viewport=${width}#/business/ledger`);
+    const nav = page.locator(".nav-item[data-nav-key]:visible");
+    await expect(nav).toHaveCount(mobile ? 5 : 6);
+    for (const link of await nav.all()) {
+      const size = mobile ? (await link.getAttribute("data-nav-key") === "workbench" ? 28 : 24) : (width > 960 ? 18 : 14);
+      await expectSingleIcon(link.locator("svg"), size);
+    }
+    await expect(page.getByRole("button", { name: "", exact: true })).toHaveCount(0);
+    if (mobile) {
+      await page.getByRole("button", { name: /HS0010/ }).first().click();
+      await page.getByRole("button", { name: "操作", exact: true }).click();
+    } else {
+      await page.getByRole("row").filter({ hasText: "HS0010" }).getByRole("button", { name: "更多" }).click();
+    }
+    const menu = page.getByRole("menu");
+    const cancel = menu.getByRole("menuitem", { name: "取消售出" });
+    await expect(cancel).toBeVisible();
+    const items = menu.locator(".ant-dropdown-menu-item:visible");
+    await expect(items.first()).toBeVisible();
+    for (const item of await items.all()) {
+      const icon = item.locator("svg");
+      await expectSingleIcon(icon, 16);
+      await expect(icon).not.toHaveAttribute("data-icon", "ellipsis");
+    }
+    await cancel.click();
+    const dialog = page.getByRole("dialog");
+    const titleIcon = dialog.locator(".ant-modal-title svg");
+    await expectSingleIcon(titleIcon, 20);
+    await expect(titleIcon).toHaveAttribute("data-icon", "rollback");
+    await expect(dialog.getByRole("button", { name: "", exact: true })).toHaveCount(0);
+  }
+});
+
 test("双端共享布局按可见元素边界验收，允许局部横滚和隐藏内容", { tag: ["@mock-ui"] }, async ({ page }) => {
   await page.goto("/");
   for (const width of [1440, 641, 640, 390, 360]) {

@@ -1,3 +1,4 @@
+import { useAiDraft } from "../AiDraftGuard";
 import { isAxiosError } from "axios";
 import { HelpHint, PermissionButton, Select } from "@/shared/ui";
 import { useState } from "react";
@@ -20,13 +21,17 @@ export function ArtworkModelForm({ settings, mode, devices, mobile, onSaved, exi
   const review = !!latest && latest.id !== reviewedId;
   const isDefault = !settings.default_id || latest?.id === settings.default_id;
   const [activate, setActivate] = useState(isDefault);
-  const [endpoint, setEndpoint] = useState(existing?.endpoint ?? Object.keys(settings.providers).find(url => settings.providers[url] === "OpenAI") ?? Object.keys(settings.providers)[0]);
+  const [initialEndpoint] = useState(() => existing?.endpoint ?? Object.keys(settings.providers).find(url => settings.providers[url] === "OpenAI") ?? Object.keys(settings.providers)[0]);
+  const [endpoint, setEndpoint] = useState(initialEndpoint);
   const [model, setModel] = useState(existing?.model ?? "");
   const [image, setImage] = useState(existing?.image_model ?? "");
   const [key, setKey] = useState("");
   const deepseek = settings.providers[endpoint] === "DeepSeek";
   const textOnly = deepseek && model === "deepseek-v4-pro";
   const [device, setDevice] = useState(existing?.device_id);
+  useAiDraft("作图模型", !!key || endpoint !== initialEndpoint || model !== (existing?.model ?? "") ||
+    image !== (existing?.image_model ?? "") || device !== existing?.device_id || activate !== isDefault ||
+    (!existing && mode === "LOCAL"));
   const session = useRequestSession(mode);
   const action = useAsyncAction();
   const fields = <>

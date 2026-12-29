@@ -8,7 +8,7 @@ import { AiTrainingPanel } from "./AiTrainingPanel";
 export function TrainingTabs() {
   const mobile = useH5Viewport();
   const { can, dataOwnerKey } = useSession();
-  return <Tabs key={dataOwnerKey} destroyOnHidden items={[
+  return <Tabs className="ai-training-sections" key={dataOwnerKey} destroyOnHidden items={[
     { key: "finder", label: "找号训练", children: <AiFinderSamplesPanel /> },
     ...(can("artwork.use") ? [
       { key: "artwork", label: "作图训练", children: <div className="ui-stack">

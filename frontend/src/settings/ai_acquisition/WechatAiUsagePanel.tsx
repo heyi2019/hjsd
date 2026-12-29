@@ -1,3 +1,5 @@
+import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
+import dayjs from "dayjs";
 import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import "@h5/shared/ui/H5PeriodReport.css";
 import { ApiOutlined } from "@ant-design/icons";
@@ -8,10 +10,10 @@ import type { ColumnsType } from "antd/es/table";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { decimalCents, formatHundredths } from "@/shared/lib/money";
 import { HelpHint, DataTable, PermissionButton } from "@/shared/ui";
-import { Alert, Space, Typography } from "antd";
+import { Alert, Input, Space, Typography } from "antd";
 import { useCallback, useEffect, useState, type Key } from "react";
 import { normalizeError } from "../../shared/api/client";
-import { wechatApi, type WechatAiUsage } from "../../shared/api/wechat.api";
+import { wechatApi, type AiUsageFilters, type WechatAiUsage } from "../../shared/api/wechat.api";
 import "./WechatAiUsagePanel.css";
 
 const labels: Record<string, string> = { FINDER: "AI 找号", ANALYZE: "会话分析", SEGMENT: "分段分析", SYNTHESIS: "综合分析", VOICE: "语音转写", IMAGE: "图片识别" };
@@ -24,6 +26,14 @@ const money = (value: string | null) => {
 };
 
 export function WechatAiUsagePanel() {
+  const [filters, setFilters] = useState<AiUsageFilters>({});
+  const [model, setModel] = useState("");
+  const apply = (next: AiUsageFilters) => {
+    if (next.model === filters.model && next.from_date === filters.from_date && next.to_date === filters.to_date) return;
+    setData(null);
+    setExpandedRows([]);
+    setFilters(next);
+  };
   const [data, setData] = useState<WechatAiUsage | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -31,13 +41,21 @@ export function WechatAiUsagePanel() {
   const request = useRecoverableQuery(true);
   const load = useCallback(async (beforeId?: number) => {
     const token = request.start(); setError(""); setLoading(true);
-    try { const result = await wechatApi.aiUsage(beforeId); if (request.isCurrent(token)) setData((previous) => beforeId && previous ? { ...result, recent: [...previous.recent, ...result.recent] } : result); }
+    try {
+      const result = filters.model || filters.from_date || filters.to_date
+        ? await wechatApi.aiUsage(beforeId, filters)
+        : await wechatApi.aiUsage(beforeId);
+      if (!request.isCurrent(token)) return;
+      setData(previous => beforeId && previous
+        ? { ...result, recent: [...previous.recent, ...result.recent] }
+        : result);
+    }
     catch (err) {
       request.onFailure(token, err, () => void load(beforeId));
       if (request.isCurrent(token)) setError(normalizeError(err).message);
     }
     finally { if (request.isCurrent(token)) setLoading(false); }
-  }, [request]);
+  }, [request, filters]);
   useEffect(() => { void load(); }, [load]);
   const mobile = useH5Viewport();
   const { arrange } = useListViewColumns("AI_USAGE", !mobile);
@@ -71,12 +89,23 @@ export function WechatAiUsagePanel() {
   const byOperation = data?.by_operation ?? [];
   const recent = data?.recent ?? [];
   const nextId = data?.next_before_id;
-  if (mobile && !data && !error) return <div role="status" aria-label="正在加载数据"><H5ListSkeleton rows={3} /></div>;
+  if (mobile && !data && !error && !filters.model && !filters.from_date) return <div role="status" aria-label="正在加载数据"><H5ListSkeleton rows={3} /></div>;
   return <section aria-busy={!data && !error} aria-label="AI 用量与费用" className="ui-stack ui-stack--compact-heading wechat-ai-usage">
     <Space wrap><HelpHint label="费用" text={<Typography.Text strong>AI 用量与费用</Typography.Text>}>从本功能启用后开始记录。费用按 2026-12-11 的 DeepSeek 高峰及语音刊例估算，优惠、计费规则或价格变动以服务商账单为准；无法获取用量的调用不会按零费用计算。金额按元四舍五入保留两位，汇总先合计再取整。</HelpHint><PermissionButton permission="wechat.read" onClick={() => void load()} loading={loading}>刷新</PermissionButton></Space>
+    <Space wrap className="ai-usage-filters">
+      <BusinessPeriodPicker label="调用日期" value={filters.from_date && filters.to_date ? [dayjs(filters.from_date), dayjs(filters.to_date)] : null}
+        onChange={value => apply({ ...filters, from_date: value?.[0].format("YYYY-MM-DD"), to_date: value?.[1].format("YYYY-MM-DD") })} />
+      <Input aria-label="模型名称" placeholder="完整模型名称" allowClear value={model} maxLength={256}
+        onChange={event => setModel(event.target.value)} onPressEnter={() => apply({ ...filters, model: model.trim() || undefined })} />
+      <PermissionButton permission="wechat.read" disabled={model.trim() === (filters.model ?? "")}
+        onClick={() => apply({ ...filters, model: model.trim() || undefined })}>筛选模型</PermissionButton>
+      <PermissionButton permission="wechat.read" onClick={() => { setModel(""); apply({}); }}>重置筛选</PermissionButton>
+    </Space>
+    {filters.model && <Typography.Text>当前模型 · {filters.model}</Typography.Text>}
     {error && <Alert type="error" showIcon message={error} />}
     {data && <>
-      <Space wrap size="large" className={mobile ? undefined : "wechat-ai-usage-totals"}>
+      <Space wrap size="large" className="wechat-ai-usage-totals">
+        <span>调用 {number(data.totals.calls)} 次</span>
         <span>输入 {number(data.totals.input_tokens)} Token</span><span>输出 {number(data.totals.output_tokens)} Token</span>
         <span>合计 {number(data.totals.total_tokens)} Token</span><span>缓存命中 {number(data.totals.cached_tokens)} Token</span>
         <span>语音 {(data.totals.voice_duration_ms / 1000).toLocaleString("zh-CN")} 秒</span><span>已计量预估 {money(data.totals.estimated_yuan)}</span>
@@ -92,7 +121,7 @@ export function WechatAiUsagePanel() {
         { title: "预估费用", key: "cost", render: (_, item) => <>{money(item.estimated_yuan)}{item.incomplete_calls > 0 && <Typography.Text type="warning"> · {item.incomplete_calls} 次待核对</Typography.Text>}</> },
       ]} />
       {data && <Typography.Text strong>调用明细</Typography.Text>}
-      <DataTable ariaLabel="调用明细" rowKey={(item) => String(item.id)} loading={loading} rows={recent} pagination={false} emptyText="暂无调用记录" h5Summary={["project", "actor", "time", "total", "cost", "actions"]} expandable={{
+      <DataTable ariaLabel="调用明细" rowKey={(item) => String(item.id)} loading={loading} rows={recent} pagination={false} emptyText="暂无调用记录" h5Summary={["project", "actor", "time", "model", "total", "cost", "actions"]} expandable={{
         showExpandColumn: false,
         expandedRowKeys: expandedRows,
         expandedRowRender: (item) => mobile ? <div className="wechat-ai-usage-details">{item.attempts?.map((attempt) => <div key={attempt.id}>{attempt.created_at.replace("T", " ")} · {labels[attempt.operation] ?? attempt.operation} · {attempt.model} · {attempt.tokens ? `${number(attempt.tokens.total)} Token` : "用量待核对"} · {attempt.estimated_yuan != null ? `预估 ${money(attempt.estimated_yuan)}` : "费用待核对"}</div>)}</div> : (

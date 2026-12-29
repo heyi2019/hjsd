@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
 
 const exits = [
+  ".ai-settings-tabs > .ant-tabs-nav [role=tab]:not([aria-selected=true])",
+  ".ai-training-sections > .ant-tabs-nav [role=tab]:not([aria-selected=true])",
   ".settings-tabs > .ant-tabs-nav [role=tab]:not([aria-selected=true])",
   ".organization-settings .ant-tabs-nav [role=tab]:not([aria-selected=true])",
   ".ant-tabs-dropdown-menu-item:not(.ant-tabs-dropdown-menu-item-selected)",

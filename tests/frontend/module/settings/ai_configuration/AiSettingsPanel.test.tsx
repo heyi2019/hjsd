@@ -4,6 +4,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
+import { aiSearchConfigurationApi } from "@/shared/api/aiSearchConfiguration.api";
 import { aiFinderApi } from "@/shared/api/aiFinder.api";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { wechatApi } from "@/shared/api/wechat.api";
@@ -44,6 +45,32 @@ beforeEach(() => {
 });
 
 describe("AI 配置与话术训练", () => {
+  it("找号网址禁止携带凭据，切换前保护未保存修改", async () => {
+    vi.mocked(aiSearchConfigurationApi.get).mockResolvedValue({ website_url: "" });
+    renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
+    const field = await screen.findByPlaceholderText("https://example.com/");
+    await ui.click(screen.getByRole("button", { name: "编辑" }));
+    await ui.type(field, "https://user@example.com/");
+    await ui.click(screen.getByRole("button", { name: "保存网址" }));
+    expect(await screen.findByText(/且不能包含账号密码/)).toBeInTheDocument();
+    expect(aiSearchConfigurationApi.save).not.toHaveBeenCalled();
+    await ui.click(screen.getByRole("tab", { name: /AI 接入$/ }));
+    await ui.click(await screen.findByText("继续编辑"));
+    expect(field).toHaveValue("https://user@example.com/");
+    await ui.click(screen.getByRole("tab", { name: /AI 接入$/ }));
+    await ui.click(await screen.findByText("放弃并离开"));
+    await waitFor(() => expect(screen.getByRole("tab", { name: /AI 接入$/ })).toHaveAttribute("aria-selected", "true"));
+  });
+
+  it("无 AI 管理权限不加载找号配置和用量", () => {
+    renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "viewer" });
+    expect(screen.queryByRole("tab", { name: "AI 找号" })).not.toBeInTheDocument();
+    expect(aiSearchConfigurationApi.get).not.toHaveBeenCalled();
+    expect(wechatApi.aiUsage).not.toHaveBeenCalled();
+  });
+
   it("AI 用量单独成页并显示调用明细", async () => {
     vi.mocked(wechatApi.aiUsage).mockResolvedValue({ price_version: "test", by_operation: [], totals: { calls: 0, input_tokens: 0, output_tokens: 0, total_tokens: 0, cached_tokens: 0, voice_duration_ms: 0, estimated_yuan: "0", unknown_calls: 0, unpriced_calls: 0 }, recent: [] });
     renderLight(<MemoryRouter><AiSettingsPanel /></MemoryRouter>, { user: "admin" });
@@ -51,6 +78,9 @@ describe("AI 配置与话术训练", () => {
     await ui.click(screen.getByRole("tab", { name: "AI 用量" }));
     expect(await screen.findByText("暂无调用记录")).toBeInTheDocument();
     expect(screen.getByText("调用明细")).toBeInTheDocument();
+    await ui.type(screen.getByPlaceholderText("完整模型名称"), "deepseek-flash");
+    await ui.click(screen.getByRole("button", { name: "筛选模型" }));
+    await waitFor(() => expect(wechatApi.aiUsage).toHaveBeenLastCalledWith(undefined, { model: "deepseek-flash" }));
   });
   it("AI 获客支持新增业务分类与关键词并按版本保存", async () => {
     vi.mocked(wechatApi.leadRules).mockResolvedValue({ revision: 3, business_types: [{ code: "BUY", label: "买号", enabled: true, keywords: [] }] });

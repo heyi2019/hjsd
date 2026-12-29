@@ -1,7 +1,7 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useTrainingPagination } from "./useTrainingPagination";
 import { useMountedRef } from "@/shared/hooks/useMountedRef";
-import { Alert, Checkbox, Space } from "antd";
+import { Alert, Checkbox, Input, Progress, Space } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
@@ -29,7 +29,14 @@ export function AiFinderBatchEvaluation({ samples, disabled, onRunningChange }: 
   useEffect(() => () => { stopped.current = true; }, []);
   const eligible = useMemo(() => samples.filter((sample) => (sample.purpose === group || (group === "test" && sample.purpose === "eval")) && (sample.status === "approved" || sample.status === "legacy" || !sample.status)), [samples, group]);
   const mobile = useH5Viewport();
-  const { rows, pager, setPage } = useTrainingPagination(eligible, "批量评测", disabled);
+  const [keyword, setKeyword] = useState("");
+  const [differences, setDifferences] = useState(false);
+  const filtered = eligible.filter(sample => {
+    const item = outcomes[sample.id];
+    return sample.requirement.includes(keyword.trim()) && (!differences ||
+      (item?.version === sample.version && item.result?.status === "success" && !item.result.whole_match));
+  });
+  const { rows, pager, setPage } = useTrainingPagination(filtered, "批量评测", disabled);
   const available = useMemo(() => eligible.filter((sample) => !(outcomes[sample.id]?.version === sample.version && outcomes[sample.id]?.result?.status === "success")), [eligible, outcomes]);
   const selectedIds = useMemo(() => new Set(selected), [selected]);
   const chosen = useMemo(() => available.filter((sample) => selectedIds.has(sample.id)), [available, selectedIds]);
@@ -87,7 +94,7 @@ export function AiFinderBatchEvaluation({ samples, disabled, onRunningChange }: 
   return <section aria-label="批量评测">
     <h4><HelpHint label="批量评测" text="批量评测">按组手动选择已启用或历史沿用的样本，逐条将样本和相关词库发送给所选找号模型；每条最多调用 3 次，会产生费用并可能耗时。评测不引用训练样本；结果仅保留在当前页面。</HelpHint></h4>
     <Space wrap>
-      <span>评测分组</span><Select className="ui-toolbar-select" aria-label="评测分组" value={group} disabled={running} options={[{ value: "validation", label: "验证集" }, { value: "test", label: "测试集" }]} onChange={(value: "validation" | "test") => { setGroup(value); setSelected([]); setPage(1); }} />
+      <span>评测分组</span><Select className="ui-toolbar-select" aria-label="评测分组" value={group} disabled={running} options={[{ value: "validation", label: "验证集" }, { value: "test", label: "测试集" }]} onChange={(value: "validation" | "test") => { setGroup(value); setProgress({ completed: 0, total: 0, stopped: false }); setSelected([]); setKeyword(""); setDifferences(false); setPage(1); }} />
       <PermissionButton permission="option-set.ai" disabled={running || !available.length || disabled} onClick={() => setSelected(available.map((sample) => sample.id))}>选择本组未完成</PermissionButton>
       <PermissionButton permission="option-set.ai" disabled={running || !completed.length} onClick={exportReport}>导出本组报告</PermissionButton>
       <ConfirmButton permission="option-set.ai" disabled={running || !completed.length} danger title="清空本组评测结果"
@@ -97,13 +104,21 @@ export function AiFinderBatchEvaluation({ samples, disabled, onRunningChange }: 
         title={`将逐条发送 ${chosen.length} 条样本及相关词库至所选找号模型，每条最多调用 3 次，会产生费用。已发送的请求无法取消。`} okText="确认开始评测" onConfirm={start}>开始批量评测</ConfirmButton>
       {running && <PermissionButton permission="option-set.ai" onClick={() => { stopped.current = true; }}>停止后续评测</PermissionButton>}
     </Space>
+    {progress.total > 0 && <Progress aria-label="本轮评测进度" percent={Math.round(100 * progress.completed / progress.total)} />}
     {progress.total > 0 && <p>已完成 {progress.completed}/{progress.total}。{progress.stopped && "已停止，未开始的样本未发送。"}</p>}
     {running && <p>正在评测：{current}。停止后当前请求仍会完成。</p>}
     {signatures.size > 1 && <Alert type="warning" showIcon message="模型或词库配置已变化，不同配置的结果不能合并比较。" />}
     {completed.length > 0 && <p>有效识别 {success.length} 条，失败 {failed} 条，已失效 {stale} 条；累计耗时 {elapsed} 毫秒，平均耗时 {timed.length ? Math.round(elapsed / timed.length) : "无"} 毫秒（{timed.length} 条有耗时记录）。</p>}
     {success.length > 0 && signatures.size === 1 && <p>全句一致 {fraction(success.filter((value) => value.whole_match).length, success.length)}；<HelpHint label="字段一致率" text="字段一致率">以成功样本为分母，双方均不限也计为一致（空值也是期望不限）。</HelpHint>：{Object.entries(fields).map(([field, label]) => `${label}一致 ${fraction(success.filter((value) => value.fields[field as keyof typeof fields]).length, success.length)}`).join("，")}</p>}
     {!mobile && <p>本组共 {eligible.length} 条，<HelpHint label="选样" text={`已选 ${chosen.length} 条`}>翻页保留勾选。</HelpHint>。切换分组清空勾选。</p>}
-    {(mobile ? eligible : rows).map((sample) => {
+    <Space wrap>
+      <Input allowClear aria-label="搜索评测话术" placeholder="搜索评测话术" value={keyword} disabled={running}
+        onChange={event => { setKeyword(event.target.value); setPage(1); }} />
+      <Checkbox checked={differences} disabled={running} onChange={event => { setDifferences(event.target.checked); setPage(1); }}>只看全句不一致</Checkbox>
+      <span>显示 {filtered.length} / {eligible.length} 条{mobile && " · 已选 " + chosen.length + " 条"}</span>
+    </Space>
+    {(keyword.trim() || differences) && <p>筛选仅改变显示范围，批量选择和导出仍按整组执行。</p>}
+    {(mobile ? filtered : rows).map((sample) => {
       const outcome = outcomes[sample.id]?.version === sample.version ? outcomes[sample.id] : undefined;
       const result = outcome?.result;
       const done = result?.status === "success";

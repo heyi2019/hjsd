@@ -18,7 +18,17 @@ def test_usage_groups_calls_by_business_operation_with_actor_and_project(seeded_
         WechatAiUsage(actor_id=1, operation='SEGMENT', batch_id=9, model='deepseek-flash', status='MEASURED', token_data={'input': 7, 'output': 3, 'total': 10, 'cached': 0, 'uncached': 7}),
         WechatAiUsage(actor_id=1, operation='FINDER', operation_group='finder:1', model='deepseek-flash', status='MEASURED', token_data={'input': 6, 'output': 2, 'total': 8, 'cached': 1, 'uncached': 5}),
     ]
+    from datetime import datetime
+    rows[0].created_at = datetime(2026, 12, 1, 23, 59, 59)
+    rows[1].created_at = datetime(2026, 12, 2)
+    rows[2].created_at = datetime(2026, 12, 3)
+    rows[3].created_at = datetime(2026, 12, 2)
+    rows[3].model = "another-model"
     seeded_db.add_all(rows); seeded_db.flush()
+    filtered = seeded_client.get("/api/wechat/ai-usage?from_date=2026-12-02&to_date=2026-12-02&model=deepseek-flash", headers=headers).json()
+    assert filtered["totals"]["calls"] == filtered["totals"]["unknown_calls"] == 1
+    assert [item["operation"] for item in filtered["by_operation"]] == ["SYNTHESIS"]
+    assert [call["id"] for item in filtered["recent"] for call in item["attempts"]] == [rows[1].id]
     response = seeded_client.get('/api/wechat/ai-usage', headers=headers)
     assert response.status_code == 200
     result = response.json()['recent']

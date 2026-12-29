@@ -1,4 +1,5 @@
 """AI 获客用量汇总，只展示已记录调用和明确的未知项。"""
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from app.customers.wechat.response_schemas import AiUsage
@@ -6,6 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import String, case, cast, func, select
 from sqlalchemy.orm import Session
 
+from app.core.errors import Validation
 from app.core.database import get_db
 from app.core.security import CurrentUser, PERM_AI_SETTINGS, PERM_WECHAT_READ
 from app.shared.ai.ai_usage import PRICE_VERSION
@@ -17,7 +19,21 @@ router = APIRouter(tags=['微信 AI 用量'])
 
 
 @router.get('/wechat/ai-usage', response_model=AiUsage, response_model_exclude_unset=True)
-def usage_summary(before_id: int | None = Query(None, gt=0), limit: int = Query(50, ge=1, le=100), db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_AI_SETTINGS, PERM_WECHAT_READ)):
+def usage_summary(
+    from_date: date | None = None, to_date: date | None = None, model: str | None = None,
+    before_id: int | None = Query(None, gt=0), limit: int = Query(50, ge=1, le=100),
+    db: Session = Depends(get_db), user: CurrentUser = require_permissions(PERM_AI_SETTINGS, PERM_WECHAT_READ),
+):
+    if from_date and to_date and from_date > to_date:
+        raise Validation("开始日期不能晚于结束日期")
+    # 在业务分组前按实际调用时间筛选，跨日重试只计算范围内的部分。
+    filters = []
+    if from_date:
+        filters.append(WechatAiUsage.created_at >= datetime.combine(from_date, time.min))
+    if to_date and to_date < date.max:
+        filters.append(WechatAiUsage.created_at < datetime.combine(to_date + timedelta(days=1), time.min))
+    if model:
+        filters.append(WechatAiUsage.model == model.strip())
     row = db.execute(select(
         func.count(WechatAiUsage.id),
         func.coalesce(func.sum(WechatAiUsage.token_data['input'].as_integer()), 0),
@@ -28,7 +44,7 @@ def usage_summary(before_id: int | None = Query(None, gt=0), limit: int = Query(
         func.sum(WechatAiUsage.estimated_yuan),
         func.coalesce(func.sum(case((WechatAiUsage.status != 'MEASURED', 1), else_=0)), 0),
         func.coalesce(func.sum(case(((WechatAiUsage.status == 'MEASURED') & (WechatAiUsage.estimated_yuan.is_(None)), 1), else_=0)), 0),
-    )).one()
+    ).where(*filters)).one()
     group_key = func.coalesce(WechatAiUsage.operation_group, case(
         (WechatAiUsage.batch_id.is_not(None), 'batch:' + cast(WechatAiUsage.batch_id, String)),
         else_='legacy:' + cast(WechatAiUsage.id, String)))
@@ -45,7 +61,7 @@ def usage_summary(before_id: int | None = Query(None, gt=0), limit: int = Query(
         func.sum(WechatAiUsage.duration_ms).label('duration_ms'), func.sum(WechatAiUsage.estimated_yuan).label('estimated_yuan'),
         func.sum(case((WechatAiUsage.status != 'MEASURED', 1), else_=0)).label('unknown_calls'),
         func.sum(case((WechatAiUsage.estimated_yuan.is_(None), 1), else_=0)).label('incomplete_calls'),
-    ).group_by(group_key).order_by(func.max(WechatAiUsage.id).desc()).limit(limit + 1)
+    ).where(*filters).group_by(group_key).order_by(func.max(WechatAiUsage.id).desc()).limit(limit + 1)
     if before_id is not None:
         query = query.having(func.max(WechatAiUsage.id) < before_id)
     records = db.execute(query).all()
@@ -54,7 +70,7 @@ def usage_summary(before_id: int | None = Query(None, gt=0), limit: int = Query(
     actors = dict(db.execute(select(User.id, User.display_name).where(User.id.in_(actor_ids))).all()) if actor_ids else {}
     attempts = {item.group_key: [] for item in recent}
     if attempts:
-        for item in db.scalars(select(WechatAiUsage).where(group_key.in_(attempts)).order_by(WechatAiUsage.id)).all():
+        for item in db.scalars(select(WechatAiUsage).where(*filters, group_key.in_(attempts)).order_by(WechatAiUsage.id)).all():
             key = item.operation_group or (f'batch:{item.batch_id}' if item.batch_id is not None else f'legacy:{item.id}')
             attempts[key].append({'id': item.id, 'operation': item.operation, 'model': item.model,
                                   'status': item.status, 'tokens': item.token_data,
@@ -66,7 +82,7 @@ def usage_summary(before_id: int | None = Query(None, gt=0), limit: int = Query(
         func.coalesce(func.sum(WechatAiUsage.duration_ms), 0),
         func.sum(WechatAiUsage.estimated_yuan),
         func.coalesce(func.sum(case((WechatAiUsage.estimated_yuan.is_(None), 1), else_=0)), 0),
-    ).group_by(WechatAiUsage.operation)).all()
+    ).where(*filters).group_by(WechatAiUsage.operation)).all()
     return {
         'price_version': PRICE_VERSION,
         'next_before_id': recent[-1].id if len(records) > limit else None,

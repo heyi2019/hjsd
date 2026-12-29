@@ -1,3 +1,4 @@
+import { useAiDraft } from "@/settings/ai_configuration/AiDraftGuard";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -48,6 +49,7 @@ export function AiModelSelection({ version }: { version: number }) {
     const available = !edit.value || optionsByFeature.get(feature)?.some(item => item.value === edit.value);
     if (!available || edit.previous !== data.values[feature]) conflicts.push(feature);
   }
+  useAiDraft("模型选择", changed);
   const canSave = changed && !loading && !error && !conflicts.length;
   const write = useAsyncAction();
   const session = useRequestSession("models");

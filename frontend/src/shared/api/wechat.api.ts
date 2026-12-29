@@ -21,6 +21,7 @@ export type WechatConversation = { id: number; name: string; kind: "PRIVATE" | "
 export type WechatMessage = { id: number; sent_at: number; sender: string; kind: string; content: string };
 export type WechatAnalysis = { lead_data?: { reply_draft?: string | null } | null; kind?: "SINGLE" | "BATCH_SEGMENT" | "BATCH_SUMMARY"; id: number; summary: string; evidence_ids: number[]; message_ids: number[]; manual_summary: string | null; manual_confirmed_by?: string | null; manual_confirmed_at?: string | null; status: string };
 export type RecognitionSettings = { voice_enabled: boolean; image_enabled: boolean };
+export type AiUsageFilters = { from_date?: string; to_date?: string; model?: string };
 export type WechatAiUsage = {
   price_version: string;
   next_before_id?: number | null;
@@ -36,7 +37,7 @@ type PageParams = { limit: number; offset: number };
 export type ConversationFilters = { conversation_id?: number; keyword?: string; message_keyword?: string; last_message_from?: number; last_message_to?: number; kind?: "PRIVATE" | "GROUP"; linked?: boolean; owner_id?: number; customer_id?: number; business_type?: WechatBusinessType; intention?: WechatIntention; followup_state?: WechatFollowupState; followup_status?: string };
 
 export const wechatApi = {
-  aiUsage: (beforeId?: number) => api.get<WechatAiUsage>("/wechat/ai-usage", { params: beforeId ? { before_id: beforeId } : undefined, bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
+  aiUsage: (beforeId?: number, filters?: AiUsageFilters) => api.get<WechatAiUsage>("/wechat/ai-usage", { params: beforeId ? { ...filters, before_id: beforeId } : filters, bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),
   issueCollectorGrant: (challenge: string) => api.post<{ code: string }>("/auth/collector-grants", { challenge }).then((r) => r.data),
   verifyCollectorBridge: (proof: string, challenge: string) => api.post<{ verified: boolean }>("/wechat/bridge-verify", { proof, challenge }).then((r) => r.data),
   collectorSettings: () => api.get<{ hours: number }>("/auth/collector-settings", { bypassCache: true } as CacheAwareRequestConfig).then((r) => r.data),

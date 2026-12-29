@@ -1,4 +1,5 @@
-import { ErrorBanner, PermissionButton } from "@/shared/ui";
+import { useAiDraft } from "@/settings/ai_configuration/AiDraftGuard";
+import { ErrorBanner, HelpHint, PermissionButton } from "@/shared/ui";
 import { Alert, Space, Switch, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
@@ -26,8 +27,9 @@ export function WechatRecognitionSettings({ onChange }: { onChange?: (settings: 
     const token = request.current();
     await action.run(async () => { const result = await wechatApi.saveRecognitionSettings(draft, saved); if (request.isCurrent(token)) { setSaved(result); setDraft(result); onChange?.(result); } });
   };
+  useAiDraft("识别设置", !!saved && !!draft && (saved.voice_enabled !== draft.voice_enabled || saved.image_enabled !== draft.image_enabled));
   return <section aria-label="识别设置" className="ui-stack ai-acquisition-setting">
-    <Typography.Text strong>识别设置</Typography.Text>
+    <HelpHint label="识别设置" text={<Typography.Text strong>识别设置</Typography.Text>}>语音转写和图片识别分别保存开关状态。开启后分析对应消息可能产生模型调用费用。</HelpHint>
     {error && <ErrorBanner error={{ message: error }} retryPermission="wechat.read" onRetry={() => void load()} />}
     {action.error && <Alert type="error" showIcon message={action.error.message} />}
     <Space wrap>

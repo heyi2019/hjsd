@@ -1,4 +1,5 @@
 /** 微信获客 AI 设置目录（采集会话、自动分析、识别与线索规则、用量）的自动分析面板。 */
+import { useAiDraft } from "@/settings/ai_configuration/AiDraftGuard";
 import { ErrorBanner, HelpHint, PermissionButton } from "@/shared/ui";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Alert, Space, Switch, Typography } from "antd";
@@ -38,6 +39,7 @@ export function WechatAutoAnalysisSettings({ onChange }: { onChange?: (enabled: 
     const token = request.current();
     await action.run(async () => { const result = await wechatApi.saveAutoSettings(draft, saved, mode, savedMode); if (request.isCurrent(token)) applySettings(result); });
   };
+  useAiDraft("自动分析", saved !== null && (saved !== draft || mode !== savedMode));
   const title = <span><HelpHint label="自动分析" text={<Typography.Text strong={!mobile}>自动分析</Typography.Text>}>微信助手运行并同步后执行，关闭后停止后续请求。</HelpHint></span>;
   const toggle = <Switch aria-label="自动分析" checked={draft} disabled={saved === null || !canConfigure || action.pending} onChange={setDraft} />;
   const status = <Typography.Text>{saved === null ? "未加载" : draft ? "已开启" : "已关闭"}</Typography.Text>;

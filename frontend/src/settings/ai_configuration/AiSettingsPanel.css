@@ -46,3 +46,18 @@
     display: none;
   }
 }
+
+.ai-settings-tabs .ai-group-title {
+  margin: 0;
+  padding-block: var(--space-2);
+  font: var(--font-body-s);
+  font-weight: 600;
+  color: var(--color-primary-text);
+}
+.ai-settings-tabs .ai-usage-filters,
+.ai-settings-tabs .ai-usage-filters > .ant-space-item {
+  min-width: 0;
+  max-width: 100%;
+}
+.ai-settings-tabs .ai-save-actions { grid-column: 1 / -1; }
+.ai-settings-tabs [role="status"] { overflow-wrap: anywhere; }

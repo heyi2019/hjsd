@@ -1,3 +1,4 @@
+import { AiDraftGuard } from "./AiDraftGuard";
 import { useState } from "react";
 import { TrainingTabs } from "../ai_training/TrainingTabs";
 import { AiModelSelection } from "./AiModelSelection";
@@ -36,16 +37,18 @@ function AiAccess() {
 export function AiSettingsPanel() {
   const { can, dataOwnerKey } = useSession();
   const manage = can("option-set.ai");
-  const visible = (key: string) => manage
+  const visible = (key: string) => (manage && (key !== "usage" || can("wechat.read")))
     || (key === "access" && can("artwork.configure"))
     || (key === "usage" && can("artwork.usage.read"));
-  return <Tabs className="ai-settings-tabs" destroyOnHidden items={[
+  return <AiDraftGuard key={dataOwnerKey}><Tabs className="ai-settings-tabs" destroyOnHidden items={[
     { key: "access", label: "AI 接入", children: <AiAccess key={dataOwnerKey} /> },
     { key: "acquisition", label: "AI 获客", children: <div className="ui-stack ai-acquisition-panels">
       <Card className="glass settings-record-card" title={<h3 className="ui-card-heading">AI 获客</h3>}>
         <div className="ui-stack ai-acquisition-settings">
+          <h4 className="ai-group-title">采集与识别</h4>
           <WechatCollectorSessionSettings />
           <WechatRecognitionSettings />
+          <h4 className="ai-group-title">分析与分类</h4>
           <WechatAutoAnalysisSettings />
           <WechatLeadRulesSettings />
         </div>
@@ -55,8 +58,8 @@ export function AiSettingsPanel() {
     { key: "search", label: "AI 找号", children: <AiSearchConfigurationPanel /> },
     { key: "training", label: "专项训练", children: <TrainingTabs /> },
     { key: "usage", label: "AI 用量", children: <div className="ui-stack ai-usage-panels" key={dataOwnerKey}>
-      {manage && <Card className="glass settings-record-card"><WechatAiUsagePanel /></Card>}
+      {manage && can("wechat.read") && <Card className="glass settings-record-card"><WechatAiUsagePanel /></Card>}
       {can("artwork.usage.read") && <ListCard className="settings-record-card" title="AI 作图与描述用量"><ArtworkUsage /></ListCard>}
     </div> },
-  ].filter(item => visible(item.key))} />;
+  ].filter(item => visible(item.key))} /></AiDraftGuard>;
 }

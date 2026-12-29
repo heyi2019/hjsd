@@ -20,6 +20,9 @@
 }
 .ui-datatable { position: relative; }
 .ui-table-refresh {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   position: absolute;
   inset-block-start: var(--space-1);
   inset-inline-end: var(--space-2);
@@ -31,6 +34,9 @@
   pointer-events: none;
   /* 短请求不闪烁，刷新期间表格仍由 inert 保护。 */
   animation: table-refresh-visible 0s 200ms backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-table-refresh .anticon-spin { animation: none; }
 }
 @keyframes table-refresh-visible {
   from { opacity: 0; }

@@ -1,5 +1,8 @@
 .weibo-official-window {
+  display: flex;
+  flex-direction: column;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--color-surface);
   color: var(--color-text-primary);
 }
@@ -16,14 +19,14 @@
 
 .weibo-official-window img {
   display: block;
-  margin: auto;
+  margin-inline: auto;
   width: min(100%, 1280px);
   touch-action: none;
   user-select: none;
 }
 
-.weibo-official-window p {
-  padding: var(--space-4);
+.weibo-official-window > .page-loading {
+  flex: 1;
 }
 
 .weibo-login {

@@ -6,7 +6,7 @@
  *  - 服务端分页（controlledPaging=true）：调用方自管 page/pageSize 并向后端取数
  *    （如历史批次行用 offset 分页），DataTable 完全受控。
  */
-import { InboxOutlined } from "@ant-design/icons";
+import { InboxOutlined, LoadingOutlined } from "@ant-design/icons";
 import { Spin, Table } from "antd";
 import type { ColumnsType, TableProps } from "antd/es/table";
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -255,7 +255,9 @@ function DataTableView<T>(props: {
           locale={{ emptyText: tableState }}
         />
       </div>
-      {refreshing ? <div className="ui-table-refresh" role="status" aria-live="polite" aria-label="正在更新数据">正在更新数据…</div> : null}
+      {refreshing ? <div className="ui-table-refresh" role="status" aria-live="polite" aria-label="正在更新数据">
+        <LoadingOutlined spin aria-hidden />正在更新数据…
+      </div> : null}
     </div>
   );
 }

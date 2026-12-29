@@ -1,5 +1,22 @@
 * { box-sizing: border-box; }
 body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #142952; background: #f4f7fd; }
+#root > .page-error-boundary {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 100dvh;
+  padding: var(--space-4);
+  text-align: center;
+}
+#root > :is(.page-error-boundary, .page-loading--screen) .ui-button {
+  min-height: var(--ui-control-height);
+  padding-inline: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: var(--color-surface);
+  cursor: pointer;
+}
 .guest { min-height: 100dvh; background: radial-gradient(ellipse at 72% 0, #dbeaff, transparent 70%); }
 .guest button, .guest input { font: inherit; border: 0; border-radius: 10px; min-height: 36px; }
 .guest button { cursor: pointer; color: #235dc9; background: transparent; }

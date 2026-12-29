@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { useRef, type PointerEvent } from "react";
 import type { LoginInput, LoginPlatform } from "@/shared/api/weiboWorkbench.api";
 
@@ -33,6 +34,6 @@ export function OfficialWindow({ platform, image, send }: Props) {
         if (!merchant || e.ctrlKey || e.metaKey || e.altKey || !/^([0-9]|Backspace|Delete|Tab|ArrowLeft|ArrowRight)$/.test(e.key)) return;
         e.preventDefault();
         send({ key: e.key });
-      }} /> : <p role="status">正在连接官网，请稍候…</p>}
+      }} /> : <DetailLoading message="正在连接官网，请稍候…" />}
   </main>;
 }

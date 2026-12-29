@@ -364,7 +364,7 @@ describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
 
     rerender(<DataTable {...props} rows={[]} loading />);
     expect(container.querySelector(".ant-table")).toBe(table);
-    expect(screen.getByRole("status", { name: "正在更新数据" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "正在更新数据" }).querySelector(".anticon-spin")).toBeInTheDocument();
     expect(container.querySelector("[inert]")?.contains(table)).toBe(true);
 
     rerender(<DataTable {...props} rows={[{ id: 101, name: "新结果" }]} total={1} />);

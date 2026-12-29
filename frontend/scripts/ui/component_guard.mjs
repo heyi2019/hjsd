@@ -88,7 +88,7 @@ function keyboardActivation(fields, implementation) {
 }
 
 // 只检查可见的独立等待文案，不把说明、按钮、无障碍名称或已有图标的组合视为占位。
-const loadingText = /^(?:正在(?:加载|读取|打开)[^，。！？；：\n]*?|加载中)(?:…+|\.{3})?$/;
+const loadingText = /^(?:正在(?:加载|读取|打开|准备|连接)[^，。！？；：\n]*?(?:，请稍候)?|加载中)(?:…+|\.{3})?$/;
 function bareLoading(node, script, seen = new Set()) {
   if (!node || seen.has(node)) return false;
   seen.add(node);

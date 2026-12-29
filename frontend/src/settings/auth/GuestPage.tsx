@@ -4,6 +4,9 @@ import { enterGuest, type DemoSnapshot } from "../../shared/api/guest.api";
 import { IdentityCodeForm } from "@/shared/ui/IdentityCodeForm";
 import { GUEST_ORIGIN } from "@/shared/lib/guestOrigin";
 
+import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
+import { PageLoading } from "@/shared/ui/PageLoading";
+import "@/shared/styles/tokens.css";
 import "./GuestPage.css";
 import "../../../H5/settings/auth/GuestPage.css";
 
@@ -65,9 +68,11 @@ function GuestPage() {
       if (active.current === controller) { active.current = null; setPending(false); }
     }
   }
-  if (demo && Workspace) return <Suspense fallback={<p role="status">正在准备模拟工作室…</p>}>
-    <Workspace orders={demo.orders} />
-  </Suspense>;
+  if (demo && Workspace) return <ErrorBoundary name="guest">
+    <Suspense fallback={<PageLoading area="screen" message="正在准备模拟工作室…" />}>
+      <Workspace orders={demo.orders} />
+    </Suspense>
+  </ErrorBoundary>;
   return <div className="guest">
     <header><div className="guest-brand"><b>宜</b> 宜游轩 ERP <small>游客版</small></div>
 

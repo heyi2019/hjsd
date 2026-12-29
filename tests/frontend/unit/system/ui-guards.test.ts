@@ -18,12 +18,14 @@ it("PC 和 H5 阻断独立加载文案并保留按钮和读屏说明", () => {
       const list = <>{pending && "正在加载任务…"}</>;
       const field = <span>{pending ? "加载中…" : value}</span>;
       const lazy = <Suspense fallback="正在打开…" />;
+      const guest = <p>正在准备模拟工作室…</p>;
+      const login = <div role="status">正在连接官网，请稍候…</div>;
     `);
     const result = run();
     for (const file of files) {
       const lines = result.stderr.split("\n").filter(line => line.includes(`[loading-feedback] ${file}:`));
-      expect(lines).toHaveLength(4);
-      for (const n of [4, 5, 6, 7]) expect(lines.some(line => line.includes(`:${n} →`))).toBe(true);
+      expect(lines).toHaveLength(6);
+      for (const n of [4, 5, 6, 7, 8, 9]) expect(lines.some(line => line.includes(`:${n} →`))).toBe(true);
     }
   });
 });

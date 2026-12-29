@@ -1,4 +1,4 @@
-import { AccountBookOutlined, EditOutlined, WalletOutlined } from "@ant-design/icons";
+import { AccountBookOutlined, EditOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useId } from "react";
 import { countCustomFields } from "@/shared/lib/formExtra";
@@ -35,6 +35,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
   const fixedCategory = capital ?? (editTarget?.category === "投资款" || editTarget?.category === "利润提取" ? editTarget.category : undefined);
   const options = fixedCategory ? [{ value: fixedCategory, label: fixedCategory }]
     : (registerDirection === "OUT" ? expenseItems : incomeItems).filter(item => !["投资款", "利润提取"].includes(item.value));
+  const actionIcon = editTarget ? <EditOutlined aria-hidden /> : <AccountBookOutlined aria-hidden />;
   const formId = useId();
   const { activeEmployees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions(registerOpen);
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
@@ -57,7 +58,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
       <BusinessRegistrationModal
         desktopMinWidth={900}
         h5FormCards
-        desktopPresentation={{ icon: editTarget ? <EditOutlined aria-hidden /> : <AccountBookOutlined aria-hidden />, addCancel: true }}
+        desktopPresentation={{ icon: actionIcon, addCancel: true }}
         fieldCount={8 + customFieldCount}
         wrapClassName="studio-ledger-modal registration-design"
         title={editTarget ? `编辑${fixedCategory ?? "工作室收支"}` : capital === "投资款" ? "注资" : capital ?? "工作室收支登记"}
@@ -90,7 +91,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         )}
       >
         <FieldConfigBoundary scope="STUDIOEXP" state={fieldConfig} labels={labels} keepMounted>
-        <BusinessRegistrationSection title="收支信息" h5Icon={<WalletOutlined />} h5Submit={!customFieldCount && inlineSubmit}>
+        <BusinessRegistrationSection title="收支信息" h5Icon={actionIcon} h5Submit={!customFieldCount && inlineSubmit}>
         <CfgItem name="pool_id" fixedLabel="资金账户" rules={[{ required: true, message: "请选择资金账户" }]}>
           <Select
             options={poolOptions(pools)}

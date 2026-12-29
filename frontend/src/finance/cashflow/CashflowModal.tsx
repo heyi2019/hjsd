@@ -1,6 +1,6 @@
 import "@/business/shared/forms/OrderRegistration.css";
 import { RegistrationActions } from "@/shared/ui/modals/BusinessRegistrationForm";
-import { TransactionOutlined, WalletOutlined } from "@ant-design/icons";
+import { TransactionOutlined } from "@ant-design/icons";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "@h5/finance/cashflow/H5CashflowModal.css";
@@ -109,7 +109,7 @@ export function CashflowModal({
     <BusinessRegistrationModal
       ownDiscardCheck
       h5FormCards
-      desktopPresentation={{ icon: <WalletOutlined aria-hidden /> }}
+      desktopPresentation={{ icon: <TransactionOutlined aria-hidden /> }}
       title={!mobile && target ? `资金收支 · ${target.orderNo}` : "资金收支"}
       wrapClassName="cashflow-modal order-registration-modal"
       desktopMinWidth={summary ? 1200 : 720}

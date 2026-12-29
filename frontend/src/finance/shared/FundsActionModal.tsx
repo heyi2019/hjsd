@@ -98,6 +98,7 @@ export function FundsActionModal({
   afterOperator,
   proofField,
 }: FundsActionModalProps) {
+  const actionIcon = FUND_ACTION_ICONS[scope] ?? <WalletOutlined aria-hidden />;
   const formId = `finance-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const openVersion = useOpenVersion(open);
   const fieldConfig = useOrderFormConfig(open ? scope : undefined);
@@ -120,7 +121,7 @@ export function FundsActionModal({
       title={title} fieldCount={fieldCount + customFieldCount}
       wrapClassName={["funds-action-modal registration-design", polished && "registration-design--polished", wrapClassName].filter(Boolean).join(" ")} open={open}
       desktopPresentation={{
-        icon: FUND_ACTION_ICONS[scope] ?? <WalletOutlined aria-hidden />,
+        icon: actionIcon,
         addCancel: true,
         maximize: polished,
         hint: polished ? desktopPolish?.hint : undefined,
@@ -160,9 +161,9 @@ export function FundsActionModal({
       )}
     >
       <BusinessRegistrationSection title={mobile ? "登记信息" : <>
-        {FUND_ACTION_ICONS[scope] ?? <WalletOutlined />}
+        {actionIcon}
         {FUND_ACTION_SECTIONS[scope] ?? "登记信息"}
-      </>} h5Icon={<WalletOutlined />} h5Submit={!customFieldCount && inlineSubmit}>
+      </>} h5Icon={actionIcon} h5Submit={!customFieldCount && inlineSubmit}>
       <BusinessRegistrationGroup>
       {children}
       {showOperator ? <ResponsibleEmployeeSelect key={`${openVersion}:${title}`} name="operator_user_ids" label="操作人" employees={employees} /> : null}

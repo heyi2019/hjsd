@@ -62,14 +62,14 @@ export function WorkbenchLayoutEditor({ layout, mobile, onSave }: {
           {([-1, 1] as const).map(delta => <button key={delta} type="button" className="workbench-layout-button"
             disabled={!metrics[index + delta]} aria-label={(delta < 0 ? "上移" : "下移") + item.label}
             onClick={() => move(index, delta)}>
-            {mobile ? (delta < 0 ? "↑" : "↓") : (delta < 0 ? <ArrowUpOutlined aria-hidden /> : <ArrowDownOutlined aria-hidden />)}
+            {delta < 0 ? <ArrowUpOutlined aria-hidden /> : <ArrowDownOutlined aria-hidden />}
           </button>)}
         </Space>
       </div>)}
       {!!groups.length && <Typography.Title level={5}>快捷入口{!mobile && <span className="layout-count">显示 {visibleCount(shortcuts)}/{shortcuts.length}</span>}</Typography.Title>}
       {groups.map(group => <div key={group.id} className={mobile ? "workbench-layout-line" : "workbench-layout-line layout-shortcuts"}>
         <Typography.Text type="secondary">{group.label}</Typography.Text>
-        <Space wrap>{group.items.map(item => toggle(item, !mobile && <ShortcutIcon id={item.id} />))}</Space>
+        <Space wrap>{group.items.map(item => toggle(item, <ShortcutIcon id={item.id} mobile={mobile} />))}</Space>
       </div>)}
     </Drawer>
   </>;

@@ -1,3 +1,4 @@
+import { useConfigDraft } from "../../useConfigDraft";
 import { Alert, Form, InputNumber, List, Segmented, Space } from "antd";
 import { ListCard } from "@/shared/ui/lists/ListCard";
 import { useCallback, useRef, useState } from "react";
@@ -24,6 +25,7 @@ type Values = {
 
 export function CompanyProfitSettingsPanel() {
   const [form] = Form.useForm<Values>();
+  const draft = useConfigDraft("分润规则");
   const [direction, setDirection] = useState<ProfitRuleDirection>("PROFIT");
   const isProfit = direction === "PROFIT";
   const rateLabel = isProfit ? "盈利时公司比例" : "亏损时公司比例";
@@ -87,6 +89,7 @@ export function CompanyProfitSettingsPanel() {
       setMutationError(null);
       await reload();
       if (!session.isCurrent(token)) return;
+      draft.clear();
       setEditing(null);
       appMessage.success("分润规则已保存");
     } catch (cause) {
@@ -102,7 +105,8 @@ export function CompanyProfitSettingsPanel() {
       }
     }
   };
-  return <ListCard className="company-profit-settings" headingLevel={mobile ? undefined : 3} title={<HelpHint label="分润规则" text={mobile ? "分润规则" : "已配置分润规则"}>亏损按入库日期匹配分润比例，盈利或持平按出库日期匹配。利润报表和工资仍按出库日期归期。有效期包含起止当天。两个日期都留空时，规则适用于所有日期。盈利和亏损分别设置有效期，同一方向内不能重叠。</HelpHint>} extra={<PermissionButton permission="policy.manage" id={triggerId("new")} type="primary" aria-label="新增有效期" onClick={() => startEditing()} disabled={editorDisabled}>新增</PermissionButton>}>
+  return <ListCard className="company-profit-settings" headingLevel={mobile ? undefined : 3} title={<HelpHint label="分润规则" text={mobile ? "分润规则" : "已配置分润规则"}>亏损按入库日期匹配分润比例，盈利或持平按出库日期匹配。利润报表和工资仍按出库日期归期。有效期包含起止当天。两个日期都留空时，规则适用于所有日期。盈利和亏损分别设置有效期，同一方向内不能重叠。</HelpHint>} extra={<PermissionButton permission="policy.manage" id={triggerId("new")} type="primary" aria-label="新增有效期" onClick={() => draft.proceed(() => startEditing())} disabled={editorDisabled}>新增</PermissionButton>}>
+    <ConfirmDialog {...draft.confirm} title="放弃未保存的分润规则？" description="已修改的有效期和比例将丢失。" danger okText="放弃修改" cancelText="继续编辑" />
     <ErrorBanner error={mutationError ?? loadError} onRetry={() => { setMutationError(null); void reload(); }} retrying={loading} />
     <PermissionGate permission="policy.read">
       <ProfitStartDateSettings />
@@ -111,11 +115,13 @@ export function CompanyProfitSettingsPanel() {
         options={[{ value: "PROFIT", label: "盈利分配" }, { value: "LOSS", label: "亏损分配" }]}
         onChange={next => {
           if (inFlight.current || editorDisabled) return;
-          setEditing(null);
-          setSnapshot(null);
-          setMutationError(null);
-          setEditorStale(false);
-          setDirection(next);
+          draft.proceed(() => {
+            setEditing(null);
+            setSnapshot(null);
+            setMutationError(null);
+            setEditorStale(false);
+            setDirection(next);
+          });
         }}
       />
       <List
@@ -124,13 +130,13 @@ export function CompanyProfitSettingsPanel() {
         locale={{ emptyText: "尚未配置分润规则" }}
         renderItem={(rule) => {
           const name = profitRuleLabel(rule.rule_type, direction);
-          return <List.Item actions={[<PermissionButton permission="policy.manage" id={triggerId(String(rule.id))} key="edit" aria-label={`编辑${name}`} disabled={editorDisabled} onClick={() => startEditing(rule)}>编辑</PermissionButton>]}>
+          return <List.Item actions={[<PermissionButton permission="policy.manage" id={triggerId(String(rule.id))} key="edit" aria-label={`编辑${name}`} disabled={editorDisabled} onClick={() => { if (editorStale) { draft.clear(); startEditing(rule); } else draft.proceed(() => startEditing(rule)); }}>编辑</PermissionButton>]}>
             <div><div>{name} · {rule.starts_on ? <time dateTime={rule.starts_on}>{rule.starts_on}</time> : "不限开始"} 至 {rule.ends_on ? <time dateTime={rule.ends_on}>{rule.ends_on}</time> : "不限结束"}</div>
               <div className="muted">{rule.rule_type === "profit_allocation_rule_01" ? "公司比例由每笔订单填写" : isProfit ? `盈利公司 ${rule.profit_rate}%` : `亏损公司 ${rule.loss_rate}%`}</div></div>
           </List.Item>;
         }}
       />
-      {editing !== null ? <BusinessRegistrationForm fixedPurpose="configuration" className="company-profit-settings__form" form={form} layout="vertical" labelCol={{}} wrapperCol={{}} onFinish={review} disabled={editorDisabled}>
+      {editing !== null ? <BusinessRegistrationForm fixedPurpose="configuration" className="company-profit-settings__form" form={form} layout="vertical" labelCol={{}} wrapperCol={{}} onValuesChange={draft.modified} onFinish={review} disabled={editorDisabled}>
         {editorStale && <Alert type="warning" showIcon message="请重新加载并选择规则；当前输入暂时保留。" />}
         <div className="company-profit-settings__fields" ref={editor}>
           <Form.Item name="rule_type" label="分润规则" rules={[{ required: true, message: "请选择分润规则" }]}>
@@ -154,7 +160,7 @@ export function CompanyProfitSettingsPanel() {
         </div>
         <Space className="company-profit-settings__actions">
           <PermissionButton permission="policy.manage" type="primary" htmlType="submit" loading={saving} disabled={editorStale || editorDisabled}>保存</PermissionButton>
-          <PermissionButton permission="policy.manage" onClick={() => setEditing(null)}>取消</PermissionButton>
+          <PermissionButton permission="policy.manage" disabled={saving} onClick={() => { draft.clear(); setEditing(null); }}>取消</PermissionButton>
         </Space>
       </BusinessRegistrationForm> : null}
       <ConfirmDialog

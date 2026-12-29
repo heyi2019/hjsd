@@ -2,8 +2,7 @@ import { openOrderDetail, type OrderDetailRead } from "@/business/shared/order_d
 import { saveHistoryEntryState } from "@/shared/lib/historyEntryState";
 import { CashflowRecordLink } from "./CashflowRecordLink";
 import { distinguishPools } from "../shared/poolOptions";
-import { CalendarOutlined, CloseOutlined, SwapOutlined } from "@ant-design/icons";
-import { ExpandedDetailSection } from "@/shared/ui/details/ExpandedDetailSection";
+import { CalendarOutlined, CloseOutlined } from "@ant-design/icons";
 import { useSession } from "../../shared/state/session";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
@@ -29,7 +28,7 @@ import { DataTable, ErrorBanner, ExportButton, MoneyText, PermissionButton } fro
 import { H5CashflowTotals } from "@h5/finance/shared/H5CashflowTotals";
 import { AmountCountSummary, type AmountCountItem } from "../shared/AmountCountSummary";
 import { CashflowProof } from "../shared/ProofGallery";
-import { visibleColumnKeys, useListViewColumns } from "@/shared/lib/lists/listColumns";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { CopyableValue } from "../../shared/ui/CopyableValue";
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { configurableLabel, useOptionSetWithHistory } from "@/shared/lib/options/optionSets";
@@ -166,7 +165,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
     { label: limited ? "可见流水收入合计" : "总收入", direction: "income", amount: cashflowTotals.income, count: cashflowTotals.incomeCount },
     { label: limited ? "可见流水支出合计" : "总支出", direction: "expense", amount: cashflowTotals.expense, count: cashflowTotals.expenseCount },
   ];
-  const filtersDisabled = Boolean(cashflowError) || (!cashflowsReady && !cashflowLoading);
+  const filtersDisabled = mobile ? Boolean(cashflowError) || (!cashflowsReady && !cashflowLoading) : !periodState.ready;
   const { arrange: arrangeCashflowColumns, isVisible } = useListViewColumns("CASHFLOW");
   // 类别筛选使用工作室收支科目配置及历史选项。
   // value 用 category 原文，与后端精确匹配（Cashflow.category == category）对齐。
@@ -222,20 +221,29 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
   const cashflowColumns: ColumnsType<Cashflow> = [
     { title: "账簿", dataIndex: "ledger_type", render: (v: string) => LEDGER_TYPE_LABEL[v] ?? v },
     { title: "资金账户", key: "pool_name", render: (_v, row) => poolLabel(row) },
-    { title: "订单号", dataIndex: "order_no", width: mobile ? undefined : 104, render: (v: string | null, row) => {
+    { title: "订单号", dataIndex: "order_no", width: mobile ? undefined : 124, render: (v: string | null, row) => {
+      if (!v) return "—";
       const orderId = row.order_id;
-      if (!v || !orderId || !canReadOrder) return v || "—";
-      if (mobile) return <CashflowOrderLink orderId={orderId} orderNo={v} flowId={row.id} />;
-      return <PermissionButton permission="order.read" type="link" size="small" onClick={(event) => {
-        event.stopPropagation();
-        orderDialog.current?.open(orderId, event.currentTarget);
-      }}>{v}</PermissionButton>;
+      if (mobile) return orderId && canReadOrder ? <CashflowOrderLink orderId={orderId} orderNo={v} flowId={row.id} /> : v;
+      return <span className="cashflow-identifier">
+        {orderId && canReadOrder ? <PermissionButton permission="order.read" type="link" size="small" onClick={(event) => {
+          event.stopPropagation();
+          orderDialog.current?.open(orderId, event.currentTarget);
+        }}>{v}</PermissionButton> : <span>{v}</span>}
+        <CopyableValue inline buttonOnly label="关联订单号" value={v} />
+      </span>;
     } },
-    { title: "流水号", dataIndex: "flow_no", width: mobile ? undefined : 112,
-      render: (v: string, row) => row.source_type === "TRANSFER"
-        ? <CashflowRecordLink number={v} poolId={row.pool_id} poolName={poolLabel(row)}
-            onTransferRepaired={ctrl.load} copyLabel={mobile ? "流水号" : undefined} />
-        : <span>{v}</span> },
+    { title: "流水号", dataIndex: "flow_no", width: mobile ? undefined : 128,
+      render: (v: string, row) => {
+        if (!v) return "—";
+        const transfer = row.source_type === "TRANSFER";
+        const number = transfer ? <CashflowRecordLink number={v} poolId={row.pool_id} poolName={poolLabel(row)}
+          onTransferRepaired={ctrl.load} copyLabel="流水号" /> : <span>{v}</span>;
+        if (mobile) return number;
+        return <span className="cashflow-identifier">{number}
+          {!transfer && <CopyableValue inline buttonOnly label="流水号" value={v} />}
+        </span>;
+      } },
     { title: "日期", dataIndex: "occurred_on", width: mobile ? undefined : 112 },
     { title: "建立时间", dataIndex: "occurred_at", width: mobile ? undefined : 158,
       shouldCellUpdate: (row, previous) => row.occurred_at !== previous.occurred_at, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
@@ -262,36 +270,17 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
     { title: "金额", dataIndex: "amount", width: mobile ? undefined : 132,
       align: "right", render: (v: string, row) => row.is_reclassification
         ? <span>押金损失 <MoneyText value={v} />（不重复扣款）</span> : <MoneyText value={v} tone={mobile || !isVisible("direction") ? "plain" : row.direction === "IN" ? "income" : "expense"} /> },
-    { title: "支付凭证", dataIndex: "proof_files",
+    { title: "支付凭证", dataIndex: "proof_files", width: mobile ? undefined : 112,
       render: (_, row) => row.has_proof === false ? "—" :
         <CashflowProof number={row.flow_no} studio={row.ledger_type === "STUDIO"} files={row.proof_files} /> },
     { title: "来源", dataIndex: "source", render: (v: string | null | undefined, row) => row.entry_source === "PAYROLL" ? `工资发放${row.payroll_month ? ` · ${row.payroll_month} · ${row.payroll_user_name}` : ""}` : row.source_type === "INSTALLMENT" && row.category === "REFUND" ? "分期退款" : configurableLabel("FUND_FLOW_SOURCE", v, FUND_FLOW_SOURCE_LABEL) },
     { title: "操作人", dataIndex: "operator", render: (v: string | null | undefined) => v || "—" },
-    { title: "备注", dataIndex: "note", render: (v: string | null) => v || "—" },
+    { title: "备注", dataIndex: "note", width: mobile ? undefined : 200,
+      render: (v: string | null) => mobile || !v ? v || "—" :
+        <Typography.Text className="cashflow-note" ellipsis={{ tooltip: v }}>{v}</Typography.Text> },
 
   ];
   const columns = arrangeCashflowColumns(cashflowColumns);
-  const visibleKeys = mobile ? undefined : visibleColumnKeys(columns);
-  const canCopyFlowNo = visibleKeys?.has("flow_no");
-  const canCopyOrderNo = visibleKeys?.has("order_no");
-  const hasIdentifiers = (row: Cashflow) => Boolean((canCopyFlowNo && row.flow_no) || (canCopyOrderNo && row.order_no));
-  const renderIdentifiers = (row: Cashflow) => {
-    const flow = canCopyFlowNo && row.flow_no;
-    const order = canCopyOrderNo && row.order_no;
-    const amountLabel = row.is_reclassification ? "押金损失（不重复扣款）"
-      : !visibleKeys?.has("direction") ? "金额" : row.direction === "IN" ? "收入" : "支出";
-    return <ExpandedDetailSection title="流水详情" icon={<SwapOutlined />}
-      count={visibleKeys?.has("amount") && <>{amountLabel} <MoneyText value={row.amount} yuan strong /></>}
-      identifier={flow ? { label: "流水号", value: flow } : order ? { label: "关联订单号", value: order } : undefined}
-      fields={[
-        ...(flow && order ? [{ key: "order_no", label: "关联订单号", value: <CopyableValue inline label="关联订单号" value={order} /> }] : []),
-        { key: "pool_name", label: "资金账户", value: poolLabel(row) },
-        { key: "occurred_at", label: "建立时间", value: formatDateTimeMinute(row.occurred_at) },
-        { key: "operator", label: "操作人", value: row.operator },
-        { key: "note", label: "备注", span: "full" as const, value: row.note },
-      ].filter(field => visibleKeys?.has(field.key) && field.value)}
-    />;
-  };
   const table = (
     <DataTable<Cashflow>
       showHeaderWhileLoading={!mobile && !periodState.ready && !detailTitle}
@@ -299,8 +288,6 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
       h5DefaultOpen={row => row.source_type === "TRANSFER"
         && /^TRF-[0-9A-F]{20}$/i.test(cashflowKeyword.trim())
         && row.source_id === cashflowKeyword.trim().toUpperCase()}
-      expandable={canCopyFlowNo || canCopyOrderNo
-        ? { rowExpandable: hasIdentifiers, expandedRowRender: renderIdentifiers } : undefined}
       rows={cashflowUnavailable ? [] : cashflows}
       page={cashflowPage}
       pageSize={cashflowPageSize}

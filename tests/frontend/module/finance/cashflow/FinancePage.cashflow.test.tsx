@@ -559,6 +559,11 @@ describe("FinancePage：资金流水", () => {
     const headers = screen.getAllByRole("columnheader");
     const proofIndex = headers.indexOf(screen.getByRole("columnheader", { name: "支付凭证" }));
     expect(headers[proofIndex - 1]).toHaveTextContent("金额");
+    expect(row.querySelector(".ant-table-row-expand-icon")).toBeNull();
+    await ui.click(within(row).getByRole("button", { name: "复制流水号" }));
+    expect(await navigator.clipboard.readText()).toBe("ZC00001");
+    await ui.click(within(row).getByRole("button", { name: "复制关联订单号" }));
+    expect(await navigator.clipboard.readText()).toBe("HS0001");
     expect(within(row).getByText("500.00")).toHaveClass("ui-money--expense");
     expect(within(screen.getByText("SR00001").closest("tr")!).getByText("800.00")).toHaveClass("ui-money--income");
     expect(within(row).getByRole("button", { name: "播放凭证1" }).closest("td")).toBe(row.children[proofIndex]);
@@ -731,6 +736,11 @@ describe("FinancePage：资金明细展示与筛选", () => {
     expect(await screen.findByRole("button", { name: "重新加载" })).toBeVisible();
     expect(screen.getByRole("button", { name: "导出" })).toBeDisabled();
     expect(screen.queryByText("资金流水数据不可用，请点击“重新加载”。")).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("combobox", { name: "流水方向" }));
+    await ui.click(await screen.findByText("收入", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ direction: "IN" })));
+    await waitFor(() => expect(screen.getByRole("button", { name: "导出" })).toBeEnabled());
+    expect(screen.queryByText("流水加载失败")).toBeNull();
   });
 
   it.each(["total_in", "total_out"] as const)("资金流水缺少 %s 时显示不可用并可重试", async (missing) => {

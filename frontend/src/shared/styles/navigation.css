@@ -45,6 +45,25 @@
   }
 }
 
+.app-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  gap: var(--space-2);
+  text-align: center;
+  font-size: var(--fs-footnote);
+}
+.app-loading .app-loading__spinner {
+  color: var(--color-primary);
+  font-size: var(--fs-title-1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-loading .app-loading__spinner { animation: none; }
+}
+
 /* ── AppShell 外壳（替代 antd Layout/Sider/Menu，复活 .glass 与 .nav-item）──
    左固定导航 + 右自适应内容；侧栏 sticky 占满视口高。 */
 .app-shell {

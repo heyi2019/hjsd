@@ -16,6 +16,7 @@ import { LoginPage } from "../settings/auth/LoginPage";
 import { ChangePasswordPage } from "../settings/auth/ChangePasswordPage";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useDayPeriod } from "../shared/hooks/useDayPeriod";
+import { LoadingOutlined } from "@ant-design/icons";
 import { Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import { matchPath, Navigate, useLocation } from "react-router-dom";
 
@@ -23,6 +24,13 @@ const InvitationDialog = lazyPage(() => import("../settings/users/teams/GuestInv
 const CollectorAuthorizePage = lazyPage(() => import("../settings/auth/CollectorAuthorizePage").then(module => ({ default: module.CollectorAuthorizePage })));
 const loadSignedInShell = () => import("./SignedInShell").then(module => ({ default: module.SignedInShell }));
 const SignedInShell = lazyPage(loadSignedInShell);
+
+function AppLoading({ message = "正在打开…" }: { message?: string }) {
+  return <div className="page-loading app-loading" role="status">
+    <LoadingOutlined className="app-loading__spinner" spin aria-hidden />
+    <span>{message}</span>
+  </div>;
+}
 
 // 初次加载共享词典请求；已有内存快照时仍单独读取最新当期。
 function initialOptions() {
@@ -113,15 +121,15 @@ export function AppShell() {
   }
   if (!authenticated) return <LoginPage />;
   if (mustChangePassword) return <ChangePasswordPage />;
-  if (permissionsReady === false) return <div className="page-loading" role="status">
-    {sessionError ? <>{sessionError}<button type="button" onClick={() => window.location.reload()}>重新加载</button></> : "正在读取权限…"}
-  </div>;
-  if (pathname === "/guest-invitation") return <Suspense fallback={<div role="status">正在打开…</div>}>
+  if (permissionsReady === false) return sessionError ? <div className="app-loading" role="status">
+    {sessionError}<button type="button" onClick={() => window.location.reload()}>重新加载</button>
+  </div> : <AppLoading message="正在读取权限…" />;
+  if (pathname === "/guest-invitation") return <Suspense fallback={<AppLoading />}>
     <InvitationDialog close={() => window.location.replace("#/workbench")} />
   </Suspense>;
   if (matchPath("/customers/wechat", pathname)) return <Navigate to={"/workbench/acquisition" + search} replace />;
   const content = (
-    <Suspense fallback={<>{!collector && <PeriodEntry />}<div className="page-loading" role="status">正在打开…</div></>}>
+    <Suspense fallback={<>{!collector && <PeriodEntry />}<AppLoading /></>}>
       {collector ? <CollectorAuthorizePage /> : <SignedInShell mobile={mobile} />}
     </Suspense>
   );

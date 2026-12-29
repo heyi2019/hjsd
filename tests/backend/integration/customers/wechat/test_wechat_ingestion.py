@@ -34,7 +34,9 @@ def test_sync_task_api_idempotent_scoped_and_auditable(seeded_client, seeded_db,
     changed = {**update, 'submitted_count': 3}
     assert seeded_client.put(f'/api/wechat/sync-tasks/{task_id}/items/{item_id}', json=changed, headers=headers).status_code == 409
     assert seeded_client.put(f'/api/wechat/sync-tasks/{task_id}/items/999999', json=update, headers=headers).status_code == 404
-    visible = seeded_client.get(f'/api/wechat/sync-tasks/{task_id}', headers=viewer_headers)
+    url = f'/api/wechat/sync-tasks/{task_id}'
+    assert seeded_client.get(url, headers=viewer_headers).status_code == 404
+    visible = seeded_client.get(url, headers=headers)
     assert visible.status_code == 200
     item = visible.json()['items'][0]
     assert item['source_id'] == 'selected' and item['status'] == 'PARTIAL'
@@ -53,7 +55,10 @@ def test_sync_task_local_day_bounds_and_employee_ownership(seeded_client):
     task = response.json(); item = task['items'][0]
     payload = {'expected_status': 'PENDING', 'status': 'COMPLETE', 'submitted_count': 0}
     other = {'X-Dev-User': 'employee'}
-    assert seeded_client.get(f"/api/wechat/sync-tasks/{task['id']}", headers=other).status_code == 200
+    assert seeded_client.get(f"/api/wechat/sync-tasks/{task['id']}", headers=other).status_code == 404
+    for actor, expected in ((owner, [task['id']]), (other, [])):
+        page = seeded_client.get('/api/wechat/sync-tasks?limit=1', headers=actor)
+        assert [row['id'] for row in page.json()['items']] == expected
     assert seeded_client.put(f"/api/wechat/sync-tasks/{task['id']}/items/{item['id']}", json=payload, headers=other).status_code == 403
     assert seeded_client.put(f"/api/wechat/sync-tasks/{task['id']}/items/{item['id']}", json=payload, headers=owner).status_code == 200
 

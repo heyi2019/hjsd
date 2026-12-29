@@ -17,7 +17,7 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.orders.rebate_links import rebate_pool_filter
 from app.shared.scope import owner_scope_ids, visible_customer_ids, wechat_owner_ids
 from app.shared.user_identity import own_actor_names
-from app.domain.wechat import WechatConversation, WechatFollowup
+from app.domain.wechat import WechatConversation, WechatFollowup, WechatSyncTask
 
 
 def visible_audit(db: Session, stmt, user: CurrentUser):
@@ -51,11 +51,13 @@ def visible_audit(db: Session, stmt, user: CurrentUser):
     if not user.has(PERM_COUNTERPARTY_READ):
         stmt = stmt.where(entity != "counterparty")
     if not user.has(PERM_WECHAT_READ):
-        stmt = stmt.where(entity.not_in(("wechat_conversation", "wechat_followup")))
+        stmt = stmt.where(entity.not_in(("wechat_conversation", "wechat_followup", "wechat_sync_task", "wechat_sync_task_list")))
     else:
         chats = select(WechatConversation.id)
         chat_owners = wechat_owner_ids(db, user)
         if chat_owners is not None:
+            tasks = select(cast(WechatSyncTask.id, String)).where(WechatSyncTask.owner_id.in_(chat_owners))
+            stmt = stmt.where(restrict(("wechat_sync_task",), tasks))
             chats = chats.where(WechatConversation.owner_id.in_(chat_owners))
             stmt = stmt.where(restrict(("wechat_conversation",), chats.with_only_columns(cast(WechatConversation.id, String))))
         followups = select(cast(WechatFollowup.id, String)).where(

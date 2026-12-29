@@ -489,3 +489,22 @@ def test_customer_audit_scope_checks_owner_and_preserves_historical_snapshots(se
                          after={"created": 1, "changed_rows": {"stocks": {"1": {"game_password": "private"}}}})
     assert audit_snapshot(own, batch, batch.after_json) == {"created": 1}
     assert batch.after_json["changed_rows"]["stocks"]["1"]["game_password"] == "private"
+
+
+def test_wechat_sync_task_audit_follows_wechat_scope(seeded_db):
+    from dataclasses import replace
+    from app.core.security import CurrentUser
+    from app.domain.wechat import WechatSyncTask
+    from app.settings.audit.visibility import visible_audit
+
+    task = WechatSyncTask(owner_id=1, request_key=MARK, device_id=MARK, account=MARK)
+    seeded_db.add(task)
+    seeded_db.flush()
+    row = record_audit(seeded_db, actor=MARK, action=AuditAction.WECHAT_SYNC,
+                       entity_type="wechat_sync_task", entity_id=task.id)
+    stmt = select(AuditLog.id).where(AuditLog.id == row.id)
+    user = CurrentUser.build(id=2, username="limited", roles=["FINANCE"], owner_scope="ALL")
+    for uid, grants, allowed in ((2, {"wechat.read"}, False), (1, set(), False),
+                                 (1, {"wechat.read"}, True), (2, {"wechat.read", "wechat.read.all"}, True)):
+        scoped = replace(user, id=uid, permissions=frozenset({"audit.read"} | grants))
+        assert seeded_db.scalar(visible_audit(seeded_db, stmt, scoped)) == (row.id if allowed else None)

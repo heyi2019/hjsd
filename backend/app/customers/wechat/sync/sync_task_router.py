@@ -20,6 +20,7 @@ from app.domain.enums import AuditAction
 from app.domain.wechat import WechatMessage, WechatSyncTask, WechatSyncTaskItem
 from app.settings.auth.session import require_permissions
 from app.shared.audit import record_audit
+from app.shared.scope import wechat_owner_ids
 
 router = APIRouter(tags=['微信同步任务'])
 read = require_permissions(PERM_WECHAT_READ)
@@ -70,6 +71,12 @@ class ItemResult(BaseModel):
         if (self.status == 'COMPLETE') != (self.error_code is None):
             raise ValueError('未完成时须提供失败类别')
         return self
+
+
+def _visible_tasks(db, user):
+    owners = wechat_owner_ids(db, user)
+    stmt = select(WechatSyncTask)
+    return stmt if owners is None else stmt.where(WechatSyncTask.owner_id.in_(owners))
 
 
 def _task(db, task_id):
@@ -127,7 +134,7 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db), user: Curren
 
 @router.get('/wechat/sync-tasks', response_model=SyncList, response_model_exclude_unset=True)
 def list_tasks(limit: int = Query(default=50, ge=1, le=100), offset: int = Query(default=0, ge=0), db: Session = Depends(get_db), user: CurrentUser = read):
-    tasks = db.scalars(select(WechatSyncTask).order_by(WechatSyncTask.id.desc()).limit(limit).offset(offset)).all()
+    tasks = db.scalars(_visible_tasks(db, user).order_by(WechatSyncTask.id.desc()).limit(limit).offset(offset)).all()
     grouped = {task.id: [] for task in tasks}
     if grouped:
         items = db.scalars(select(WechatSyncTaskItem).where(WechatSyncTaskItem.task_id.in_(grouped)).order_by(WechatSyncTaskItem.id)).all()
@@ -139,7 +146,9 @@ def list_tasks(limit: int = Query(default=50, ge=1, le=100), offset: int = Query
 
 @router.get('/wechat/sync-tasks/{task_id}', response_model=SyncTask, response_model_exclude_unset=True)
 def get_task(task_id: int, db: Session = Depends(get_db), user: CurrentUser = read):
-    task = _task(db, task_id)
+    task = db.scalar(_visible_tasks(db, user).where(WechatSyncTask.id == task_id))
+    if task is None:
+        raise NotFound('同步任务不存在')
     record_audit(db, action=AuditAction.WECHAT_READ, entity_type='wechat_sync_task', entity_id=task.id, actor=user.username)
     return _output(db, task)
 

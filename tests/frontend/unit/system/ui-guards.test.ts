@@ -981,3 +981,51 @@ it("按组件、布局、交互清点实测证据，缺实例和整类漏测均�
   `], {cwd:path.join(REPO,"frontend"),encoding:"utf8"});
   expect(result.status,result.stderr).toBe(0);
 });
+
+it("实际字段服从最近配置，按键按值类型和实际点击动作判定", () => {
+  withGuard((frontend,run) => {
+    const file="src/customers/GuardPaths.tsx";
+    const button=(body:string)=>'<div role="button" onClick={save} onKeyDown={e=>{'+body+'}}/>;';
+    writeFileSync(path.join(frontend,file),[
+      'import {FieldConfigScope as Scope} from "@/shared/forms/configurable-field/context";',
+      'function Input(){return <span/>}',
+      '<Form onFinish={save}><Scope scope="A"><Input/></Scope></Form>;',
+      '<Scope scope="A"><Form scope="A" onFinish={save}><Scope scope="B"><input/></Scope></Form></Scope>;',
+      '<Scope scope="A"><Form scope="A" onFinish={save}><Scope scope="A" active={false}><input/></Scope></Form></Scope>;',
+      '<Scope scope="B"><Form scope="A" onFinish={save}><Scope scope="A"><input/></Scope></Form></Scope>;',
+      button('if(e.key===13||e.key===32)save()'),
+      button('if(e.key==="Enter"||e.key===" ")Math.random()'),
+      button('if(e.key==="Enter"||e.key===" "||true)save()'),
+      button('switch(e.key){case "Enter":case " ":save();break;}'),
+      button('if(e.key!=="Enter"&&e.key!==" ")return;save()'),
+      button('if(e.keyCode===13||e.keyCode===32)save()'),
+      button('if(e.key==="Enter"||e.key===" ")other()'),
+      button('if(e.key==="Enter"||e.key===" ")return;save()'),
+      '<BusinessRegistrationModal formProps={{scope:"A",onFinish:save}} renderContent={f=><Scope scope="A"><Scope scope="B">{f}</Scope></Scope>}/>;',
+      '<Scope scope="A"><BusinessRegistrationModal formProps={{scope:"A",onFinish:save}} renderContent={f=><Scope scope="B">{f}</Scope>}/></Scope>;',
+      'const submit=()=>api.save();<div role="button" onClick={submit} onKeyDown={e=>{if(e.code==="Enter"||e.code==="Space")submit()}}/>;',
+    ].join("\n"));
+    const {stderr}=run();
+    for(const line of [3,4,5,7,8,9,13,14,15,16]) expect.soft(stderr).toContain(file+":"+line+" →");
+    for(const line of [6,10,11,12,17]) expect.soft(stderr).not.toContain(file+":"+line+" →");
+  });
+});
+
+it("实测表单缺少实例、焦点或无障碍明细统一标记缺测", () => {
+  const result=spawnSync(process.execPath,["--input-type=module","-e",`
+    import assert from "node:assert/strict";
+    import {summarizeViews} from "./scripts/ui/ux-coverage.mjs";
+    const row={boundaries:{width:1440,viewportName:"desktop",counts:{actions:1,viewport:1,containers:1},
+      inventory:{component:{formControl:10,formLabel:10,formPair:10}},coverage:{formControl:1,formLabel:1,formPair:1},required:[],violations:[]},
+      a11y:{controls:3,textCount:4},contrast:{scanned:1,fails:[],review:[]}};
+    const report=summarizeViews([row]);
+    assert.equal(report.statusCounts["未覆盖"],1);
+    for (const key of ["formControl","formLabel","formPair","focus","a11y"]) {
+      assert(row.missing.includes(key));assert.equal(report.ruleCoverage[key].missing,1);
+    }
+    assert.equal(report.inventory.component.formPair.missing,9);
+    row.a11y={};row.contrast={};
+    assert.equal(summarizeViews([row]).statusCounts["未覆盖"],1);
+  `],{cwd:path.join(REPO,"frontend"),encoding:"utf8"});
+  expect(result.status,result.stderr).toBe(0);
+});

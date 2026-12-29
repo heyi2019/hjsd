@@ -15,7 +15,7 @@ export function stateTargets(state, mobile) {
 function validateInventory({width,inventory}) {
   const side = Number(width <= standard.viewport.narrow);
   const groups = {
-    component:standard.controls.filter(item=>item.font?.[side] !== null).map(item=>item.key),
+    component:["formControl","formLabel","formPair",...standard.controls.filter(item=>item.font?.[side] !== null).map(item=>item.key)],
     layout:standard.layouts.map(([,key])=>key),
     interaction:["expanded","validation","drawerLoop"],
   };
@@ -85,17 +85,35 @@ export function navigationTargets(mobile) {
     ...(mobile ? ["toggle", "primary", "illustratedStat"] : ["select", "export", "desktopStat"])];
 }
 
+const detailKeys = ["headings","tiny","missingName","hiddenFocusable","keyboardUnreachable","tinyTargets","spacedTargets"];
+const positive = n => Number.isSafeInteger(n) && n > 0;
+const list = value => Array.isArray(value) ? value : [];
+
+// 缺失明细不等于检查结果为空。先记录缺项，再安全读取仍可用于定位的违规明细。
+function missingEvidence({boundaries,focus,contrast,a11y}) {
+  const missing = [];
+  const desktop = boundaries.width === auditViewports[0].w && boundaries.viewportName === auditViewports[0].name;
+  if (!positive(boundaries.counts.actions)) missing.push("actions");
+  if ((desktop || focus) && (!positive(focus?.sampled) || !Number.isSafeInteger(focus.failed) ||
+      focus.failed < 0 || focus.failed > focus.sampled)) missing.push("focus");
+  if (!positive(contrast?.scanned) || !Array.isArray(contrast.fails) || !Array.isArray(contrast.review)) missing.push("contrast");
+  if (!positive(a11y?.controls) || !positive(a11y?.textCount) ||
+      detailKeys.some(key=>!Array.isArray(a11y[key]))) missing.push("a11y");
+  if (!positive(boundaries.counts.viewport) || !positive(boundaries.counts.containers)) missing.push("geometry");
+  return missing;
+}
+
 // 可确定的失败和依赖真实落字位置的复核项分别统计。
 export function accessibilityFailures(contrast, a11y) {
   return [
-    ...(a11y.headings ?? []),
-    ...(a11y.tiny ?? []).map(item => ({rule:"tiny-text", ...item})),
-    ...contrast.fails.map(item => ({ rule: "contrast", ...item })),
-    ...a11y.missingName.map(element => ({ rule: "missing-name", element })),
-    ...a11y.hiddenFocusable.map(element => ({ rule: "hidden-focusable", element })),
-    ...a11y.keyboardUnreachable.map(element => ({ rule: "keyboard-unreachable", element })),
-    ...a11y.tinyTargets.map(item => ({ rule: "target-spacing", ...item })),
-    ...(a11y.imgNoAlt ? [{ rule: "missing-alt", count: a11y.imgNoAlt }] : []),
+    ...list(a11y?.headings),
+    ...list(a11y?.tiny).map(item => ({rule:"tiny-text", ...item})),
+    ...list(contrast?.fails).map(item => ({ rule: "contrast", ...item })),
+    ...list(a11y?.missingName).map(element => ({ rule: "missing-name", element })),
+    ...list(a11y?.hiddenFocusable).map(element => ({ rule: "hidden-focusable", element })),
+    ...list(a11y?.keyboardUnreachable).map(element => ({ rule: "keyboard-unreachable", element })),
+    ...list(a11y?.tinyTargets).map(item => ({ rule: "target-spacing", ...item })),
+    ...(a11y?.imgNoAlt ? [{ rule: "missing-alt", count: a11y.imgNoAlt }] : []),
   ];
 }
 
@@ -110,7 +128,10 @@ export function ruleCoverage(views) {
     if (failed) row.failed++;
     if (review) row.review++;
   }
-  for (const {contrast,boundaries,a11y,focus} of views) {
+  for (const view of views) {
+    const {contrast,boundaries,a11y,focus} = view;
+    const missing = missingEvidence(view);
+    for (const key of ["a11y","geometry"]) add(key,!missing.includes(key),false,0,missing.includes(key));
     const failures = new Set(boundaries.violations.map(v => v.rule));
     for (const key of new Set([...Object.keys(boundaries.coverage), ...boundaries.required])) {
       const count = boundaries.coverage[key];
@@ -124,17 +145,17 @@ export function ruleCoverage(views) {
       "image-text-overlap":"images", "render-font":"fonts", "render-gap":"gaps", "render-height":"heights",
       "render-width":"widths", "render-radius":"radii", "render-padding":"padding", "missing-control":"instances",
     })) add(rule,boundaries.coverage[key] ?? boundaries.counts[key],failures.has(rule));
-    add("actions",boundaries.counts.actions,[...failures].some(id=>id.startsWith("action-")));
-    add("focus",focus?.sampled,focus?.failed);
-    add("contrast",contrast?.scanned,contrast?.fails.length,contrast?.review.length);
+    add("actions",boundaries.counts.actions,[...failures].some(id=>id.startsWith("action-")),0,missing.includes("actions"));
+    add("focus",focus?.sampled,focus?.failed,0,missing.includes("focus"));
+    add("contrast",contrast?.scanned,list(contrast?.fails).length,list(contrast?.review).length,missing.includes("contrast"));
     add("contrast.pixels",contrast?.pixels?.checked,contrast?.pixels?.failed);
-    add("heading",a11y?.headingCount,a11y?.headings.length);
-    add("tiny-text",a11y?.textCount,a11y?.tiny.length);
-    add("missing-name",a11y?.controls,a11y?.missingName.length);
+    add("heading",a11y?.headingCount,list(a11y?.headings).length);
+    add("tiny-text",a11y?.textCount,list(a11y?.tiny).length);
+    add("missing-name",a11y?.controls,list(a11y?.missingName).length);
     add("missing-alt",a11y?.images,a11y?.imgNoAlt);
-    add("target-spacing",a11y && a11y.tinyTargets.length+a11y.spacedTargets.length,a11y?.tinyTargets.length);
-    add("keyboard-unreachable",a11y?.controls,a11y?.keyboardUnreachable.length);
-    add("hidden-focusable",a11y?.controls,a11y?.hiddenFocusable.length);
+    add("target-spacing",list(a11y?.tinyTargets).length+list(a11y?.spacedTargets).length,list(a11y?.tinyTargets).length);
+    add("keyboard-unreachable",a11y?.controls,list(a11y?.keyboardUnreachable).length);
+    add("hidden-focusable",a11y?.controls,list(a11y?.hiddenFocusable).length);
   }
   return summary;
 }
@@ -153,16 +174,11 @@ export function summarizeViews(views) {
     view.missing = boundaries.required.filter(key => missingInstance(boundaries,key));
     if (["drawer","template"].includes(boundaries.state) && !view.a11y?.focusLoops &&
         !view.missing.includes("drawerLoop")) view.missing.push("drawerLoop");
-    if (!boundaries.counts.actions) view.missing.push("actions");
-    if ((focus || (boundaries.width === auditViewports[0].w && auditViewports[0].name === boundaries.viewportName)) && !focus?.sampled) view.missing.push("focus");
-    if (!view.contrast?.scanned) view.missing.push("contrast");
-    if (!view.a11y?.controls || !view.a11y?.textCount) view.missing.push("a11y");
-    if (!boundaries.counts.viewport || !boundaries.counts.containers) view.missing.push("geometry");
-    view.accessibilityFailures = accessibilityFailures(view.contrast ?? {fails:[]},view.a11y ??
-      {missingName:[],hiddenFocusable:[],keyboardUnreachable:[],tinyTargets:[]});
+    view.missing.push(...missingEvidence(view));
+    view.accessibilityFailures = accessibilityFailures(view.contrast,view.a11y);
     const failed = boundaries.violations.length || view.accessibilityFailures?.length || focus?.failed;
     view.status = failed ? "违规" : view.missing.length ? "未覆盖" :
-      view.contrast?.review.length ? "需复核" : "通过";
+      list(view.contrast?.review).length ? "需复核" : "通过";
     statusCounts[view.status]++;
   });
   return {statusCounts,inventory:inventorySummary(rows),ruleCoverage:ruleCoverage(views),crossViewport:summarizeCoverage(rows)};

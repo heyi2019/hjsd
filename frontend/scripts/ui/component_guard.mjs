@@ -1,3 +1,4 @@
+import { keyboardActivation } from "./keyboard_guard.mjs";
 import ts from "typescript";
 import { CONFIRM_BUTTON_OWNER, CONFIRM_API_OWNER } from "./guard_owners.mjs";
 import { rules } from "./guard_rules.mjs";
@@ -38,53 +39,6 @@ function isToolbarWidth(expr) {
     && width && ts.isPropertyAssignment(width) && width.name.text === "width"
     && ts.isPropertyAccessExpression(width.initializer) && width.initializer.name.text === "width"
     && width.initializer.expression.getText() === expr.condition.getText();
-}
-
-// 每个键分别核对条件和调用，排除否定分支、无关字面量及仅阻止默认事件的处理。
-function keyboardActivation(fields, implementation) {
-  const keys = new Set();
-  for (const name of ["onKeyDown","onKeyUp"]) {
-    const ref = fields.get(name);
-    if (!ref) continue;
-    const handler = ts.isFunctionLike(ref) ? ref : implementation?.(ref);
-    if (!handler?.body) continue;
-    const param = handler.parameters[0]?.name;
-    if (!param) continue;
-    const eventKey = expr => ts.isPropertyAccessExpression(expr) && ts.isIdentifier(param)
-      && expr.expression.getText() === param.text && ["key","code","which","keyCode"].includes(expr.name.text);
-    function keyOf(node) {
-      if (!(ts.isStringLiteralLike(node) || ts.isNumericLiteral(node))) return;
-      if (["Enter","NumpadEnter","13"].includes(node.text)) return "Enter";
-      if ([" ","Space","Spacebar","32"].includes(node.text)) return "Space";
-    }
-    function matches(expr, key, positive=true) {
-      if (ts.isParenthesizedExpression(expr)) return matches(expr.expression,key,positive);
-      if (ts.isPrefixUnaryExpression(expr) && expr.operator === ts.SyntaxKind.ExclamationToken)
-        return matches(expr.operand,key,!positive);
-      if (!ts.isBinaryExpression(expr)) return false;
-      const {left,right,operatorToken:{kind}} = expr;
-      if (kind === (positive ? ts.SyntaxKind.BarBarToken : ts.SyntaxKind.AmpersandAmpersandToken))
-        return matches(left,key,positive) || matches(right,key,positive);
-      const ops = positive ? [ts.SyntaxKind.EqualsEqualsEqualsToken,ts.SyntaxKind.EqualsEqualsToken]
-        : [ts.SyntaxKind.ExclamationEqualsEqualsToken,ts.SyntaxKind.ExclamationEqualsToken];
-      return ops.includes(kind) && ((eventKey(left) && keyOf(right) === key) || (eventKey(right) && keyOf(left) === key));
-    }
-    function inspect(node) {
-      if (ts.isFunctionLike(node)) return;
-      if (ts.isCallExpression(node) && !/^(?:console\.|.*\.(?:preventDefault|stopPropagation|stopImmediatePropagation)$)/.test(node.expression.getText())) {
-        for (let n=node; n && n!==handler; n=n.parent) {
-          const p=n.parent;
-          const condition = ts.isIfStatement(p) && p.thenStatement===n ? p.expression :
-            ts.isBinaryExpression(p) && p.right===n && p.operatorToken.kind===ts.SyntaxKind.AmpersandAmpersandToken ? p.left :
-            ts.isConditionalExpression(p) && p.whenTrue===n ? p.condition : null;
-          for (const key of ["Enter","Space"]) if (condition && matches(condition,key)) keys.add(key);
-        }
-      }
-      ts.forEachChild(node,inspect);
-    }
-    inspect(handler.body);
-  }
-  return keys.size === 2;
 }
 
 // 只检查可见的独立等待文案，不把说明、按钮、无障碍名称或已有图标的组合视为占位。

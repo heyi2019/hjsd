@@ -238,12 +238,13 @@ export function inspectBoundaries(standard) {
     }
     return true;
   }
+  inventory.component.formControl = inventory.component.formLabel = inventory.component.formPair = 0;
   coverage.formRow = 0;
   coverage.formPair = coverage.formControl = coverage.formLabel = coverage.formSubmit = 0;
   for (const container of allVisible(".business-registration-form")) {
     const compact = container.closest(".compact-form-modal");
     const paired = new Map();
-    const nodes = selector => [...container.querySelectorAll(selector)].filter(el => visible(el) && el.offsetWidth);
+    const nodes = selector => [...container.querySelectorAll(selector)].filter(el => visible(el) && el.offsetWidth && el.closest(".business-registration-form") === container);
     const measuredLabels = new Set();
     function measureLabel(label) {
       if (measuredLabels.has(label)) return;
@@ -251,9 +252,24 @@ export function inspectBoundaries(standard) {
       coverage.formLabel++;
       fontSize(label, fieldSize(label,true));
     }
-    for (const label of nodes(labelSelector).filter(readableLabel)) measureLabel(label);
-    for (const el of nodes("textarea,select,input:not([type=hidden],[type=radio],[type=checkbox],[type=submit],[type=reset],[type=button],[type=image],[type=file],[type=range],[type=color]),.ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector")) {
-      if (el.parentElement.closest(".ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector")) continue;
+    // 先按实际控件外框、可读标签和独立配对单元清点，再执行尺寸检查。
+    const controls = nodes("textarea,select,input:not([type=hidden],[type=radio],[type=checkbox],[type=submit],[type=reset],[type=button],[type=image],[type=file],[type=range],[type=color]),.ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector").filter(el =>
+      !el.parentElement.closest(".ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector"));
+    const labelsInForm = new Set(nodes(labelSelector).filter(readableLabel));
+    const pairUnits = new Set();
+    const groupSelector = ".ant-picker-range,.ant-input-compact,.ant-space-compact,[role=group]";
+    for (const el of controls) {
+      const entry = el.matches("textarea,input,select") ? el : el.querySelector("textarea,input:not([type=hidden])");
+      const refs = (entry?.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean);
+      for (const label of [...(entry?.labels ?? []),...refs.map(id=>document.getElementById(id))])
+        if (label && readableLabel(label)) labelsInForm.add(label);
+      pairUnits.add(el.closest(groupSelector) ?? el);
+    }
+    inventory.component.formControl += controls.length;
+    inventory.component.formLabel += labelsInForm.size;
+    inventory.component.formPair += pairUnits.size;
+    for (const label of labelsInForm) measureLabel(label);
+    for (const el of controls) {
       const small = compact || el.matches(".ant-picker-small,.ant-input-sm,.ant-input-number-sm") ||
         el.closest(".ant-select-sm,.ant-input-compact,.ant-space-compact");
       coverage.formControl++;
@@ -270,7 +286,7 @@ export function inspectBoundaries(standard) {
       const row = el.closest(".ant-form-item-row,.business-registration-field,.form-field");
       const references = (entries[0]?.getAttribute("aria-labelledby") ?? "").split(/\s+/)
         .map(id => id && document.getElementById(id)).filter(Boolean);
-      const group = el.closest(".ant-picker-range,.ant-input-compact,.ant-space-compact,[role=group]");
+      const group = el.closest(groupSelector);
       const local = [...row?.querySelectorAll(labelSelector) ?? []].filter(label =>
         label.closest(".ant-form-item-row,.business-registration-field,.form-field") === row &&
         (!label.htmlFor || el.contains(label.control) || group?.contains(label.control)));

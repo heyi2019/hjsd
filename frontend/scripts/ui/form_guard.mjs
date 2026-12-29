@@ -23,10 +23,11 @@ function hidden(node) {
     p.name?.text === "type" && literal(p.initializer) === "hidden");
 }
 function rendersInput(script, node, name, seen = new Set()) {
-  if (inputs.has(name) || (name === "Form.Item" && node.attributes.properties.some(p=>p.name?.text === "name"))) return true;
-  if (/^[a-z]/.test(name)) return false;
+  if (/^[a-z]/.test(name) && !name.includes(".")) return inputs.has(name);
   const fn = script.implementation?.(node.tagName);
-  if (!fn?.body || seen.has(fn)) return false;
+  // 项目组件即使与控件同名也必须核实其返回值。
+  if (!fn) return inputs.has(name) || (name === "Form.Item" && node.attributes.properties.some(p=>p.name?.text === "name"));
+  if (!fn.body || seen.has(fn)) return false;
   seen.add(fn);
   function inspect(child) {
     if (ts.isFunctionLike(child)) {
@@ -55,34 +56,44 @@ function rendersInput(script, node, name, seen = new Set()) {
 const contains = (outer, inner) => outer.pos <= inner.pos && inner.end <= outer.end;
 export function checkForms(script, fixedPurposes) {
   const { elements } = script;
-  const providers = elements.filter(({ name, binding, node, element }) => {
+  const providers = elements.filter(({ name, binding, element }) => {
     if (!binding || !ts.isJsxElement(element) || !element.children.some(child =>
       ts.isJsxElement(child) || ts.isJsxSelfClosingElement(child) || ts.isJsxFragment(child) ||
       (ts.isJsxExpression(child) && child.expression))) return false;
     const source = binding.from.startsWith("@/") ? "src/" + binding.from.slice(2)
       : path.join(path.dirname(script.file),binding.from);
     if (source !== "src/shared/forms/configurable-field/context") return false;
-    if (!["FieldConfigContext.Provider","FieldConfigScope","FieldConfigBoundary"].includes(name)) return false;
-    const key = name === "FieldConfigContext.Provider" ? "value" : "scope";
-    return script.attributeVariants(node,[key,"active"]).every(fields => {
+    return ["FieldConfigContext.Provider","FieldConfigScope","FieldConfigBoundary"].includes(name);
+  });
+  // JSX 由外向内遍历，距字段最近的提供者决定配置，失效时不能退回外层。
+  function nearest(element) {
+    return providers.findLast(p => contains(p.element,element));
+  }
+  function matches(provider,scope) {
+    if (!provider) return false;
+    const key = provider.name === "FieldConfigContext.Provider" ? "value" : "scope";
+    return script.attributeVariants(provider.node,[key,"active"]).every(fields => {
       if (fields.get("active")?.kind === ts.SyntaxKind.FalseKeyword) return false;
       const value = fields.get(key);
+      if (scope && key === "scope" && literal(value) && literal(value) !== scope) return false;
       return value && value.kind !== ts.SyntaxKind.FalseKeyword && literal(value)?.trim() !== "" &&
         !(ts.isObjectLiteralExpression(value) && !value.properties.length);
     });
-  });
+  }
   // renderContent 接收的表单节点必须在配置提供者内部渲染。
-  function wrapsForm(renderer, candidates) {
+  function wrapsForm(renderer, scope, outer) {
     const fn = script.initializer(renderer);
-    if (!fn || !ts.isFunctionLike(fn)) return false;
+    if (!fn?.body || !ts.isFunctionLike(fn)) return matches(outer,scope);
     const param = fn.parameters[0]?.name;
-    if (!param || !ts.isIdentifier(param)) return false;
-    function renders(node) {
+    if (!param || !ts.isIdentifier(param)) return matches(outer,scope);
+    const placements = [];
+    function visit(node) {
       if (ts.isJsxExpression(node) && node.expression && ts.isIdentifier(node.expression)
-          && node.expression.text === param.text) return true;
-      return ts.forEachChild(node,renders);
+          && node.expression.text === param.text) placements.push(nearest(node));
+      ts.forEachChild(node,visit);
     }
-    return candidates.some(p => contains(fn,p.element) && renders(p.element));
+    visit(fn.body);
+    return placements.length > 0 && placements.every(p => matches(p ?? outer,scope));
   }
   let wired = 0;
   for (const form of elements) {
@@ -109,16 +120,19 @@ export function checkForms(script, fixedPurposes) {
       const own = child => contains(element,child.element) && !contains(node,child.element) &&
         !nested.some(inner => contains(inner.element,child.element));
       const scope = literal(fields.get("scope"));
-      const compatible = providers.filter(p => !scope || !literal(p.attrs.get("scope")) || literal(p.attrs.get("scope")) === scope);
-      const inside = compatible.filter(own);
-      const covered = child => inside.some(p => contains(p.element,child.element));
+      const outer = nearest(element);
+      const renderer = attrs.get("renderContent")?.expression;
+      const wrapped = wrapsForm(renderer,scope,outer);
+      const inside = providers.filter(own);
+      const covered = child => {
+        const provider = nearest(child.element);
+        return provider && own(provider) ? matches(provider,scope) : wrapped;
+      };
       const children = elements.filter(own);
       const controls = children.filter(child => !inside.includes(child) &&
         !children.some(parent => contains(parent.element,child.element) && hidden(parent.node)) &&
         rendersInput(script,child.node,child.name));
-      const scoped = controls.length > 0 && controls.every(covered);
-      if (compatible.some(p => contains(p.element,element)) || scoped ||
-          wrapsForm(attrs.get("renderContent")?.expression,compatible)) {
+      if (controls.length ? controls.every(covered) : wrapped) {
         wired++;
       } else {
         script.report("form-scope", node, "录入表单请接入设置中的表单字段配置，固定操作须声明固定用途");

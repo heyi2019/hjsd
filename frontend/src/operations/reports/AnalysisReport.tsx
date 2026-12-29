@@ -62,6 +62,7 @@ const emptyMessages: Partial<Record<AnalysisDimension, string>> = {
   age: "所选入库日期范围内暂无在库订单",
   risk: "所选期间暂无已核算的亏损订单",
   ranking: "所选期间暂无已确认且有员工份额的业绩",
+  performance: "所选期间暂无可按人员和业务类型分摊的业绩",
 };
 
 const descriptions = {

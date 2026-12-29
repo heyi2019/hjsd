@@ -43,7 +43,7 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
   const submitButton = (
     <PermissionButton permission="order.event.post" type="primary" aria-label="确认登记"
       className={mobile ? "h5-form-submit" : undefined} loading={submitting}
-      disabled={!configReady || loading || !availableKinds.length} onClick={() => form.submit()}>
+      disabled={Boolean(editTarget) || !configReady || loading || !availableKinds.length} onClick={() => form.submit()}>
       确认登记
     </PermissionButton>
   );
@@ -74,7 +74,7 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
           onChange={() => { entryChanged.current = true; }}
           config={config} configReady={configReady} configError={configError} retryConfig={retryConfig}
           form={form} formId={formId} rebateOptions={rebateOptions} availableKinds={availableKinds} unavailableMessage={unavailableMessage}
-          employees={employees} labels={labels} onSubmit={submit} submitting={submitting}
+          employees={employees} labels={labels} onSubmit={values => editTarget ? undefined : submit(values)} submitting={submitting || Boolean(editTarget)}
         />
       )}
       {!mobile && <RegistrationActions hint="确认登记后，返点将计入所选资金账户的收入" busy={submitting || editSubmitting}>
@@ -85,7 +85,7 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
           onChange={() => { editChanged.current = true; }}
           mobile={mobile} summary={summary}
           rebates={rebates} employees={employees} editTarget={editTarget} editForm={editForm}
-          editError={editError} editSubmitting={editSubmitting}
+          editError={editError} editSubmitting={editSubmitting || submitting}
           configReady={configReady} formId={formId} onSave={submitEdit}
           onStartEdit={row => {
             if (editTarget && editChanged.current) setPendingEdit(row);

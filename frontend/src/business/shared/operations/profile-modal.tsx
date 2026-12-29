@@ -70,7 +70,7 @@ export function OrderProfileModal({
   );
   const originalImages = (initialProfile.current.images ?? []).slice(0, 9);
   const contentChanged = target?.mode === "description"
-    ? description !== (initialProfile.current.description ?? "")
+    ? description.trim() !== (initialProfile.current.description ?? "").trim()
     : images.length !== originalImages.length || images.some((image, index) => image.url !== originalImages[index]);
   const dirty = editing && (contentChanged || operatorsChanged);
   const canSave = dirty && (target?.mode === "description" ? hasExisting || Boolean(description.trim()) : images.length > 0);
@@ -136,7 +136,7 @@ export function OrderProfileModal({
           return;
         }
         const payload = submittedTarget.mode === "description"
-          ? { account_description: description }
+          ? { account_description: contentChanged ? description.trim() : initialProfile.current.description }
           : { account_images: imagePayload ?? [] };
         const expectedProfile = submittedTarget.mode === "description"
           ? { account_description: initialProfile.current.description }

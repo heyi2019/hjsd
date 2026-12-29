@@ -34,6 +34,41 @@ vi.mock("@/shared/api/transfers.api");
 vi.mock("@/shared/api/studioExpenses.api");
 
 describe("FinancePage：资金对账", () => {
+  it("仅标准对账入口提前核对，切换路由后不复用旧账户结果", async () => {
+    const { prepareAccountCheckEntry, readAccountCheck, readReconciliationPage } = await import("@/finance/reconciliation/accountCheckEntry");
+    const columns = await import("@/shared/lib/lists/listColumns");
+    const defaults = vi.spyOn(columns, "readListDefaults").mockResolvedValue({ pageSize: 20, sortDesc: true });
+    const original = window.location.href;
+    const state = window.history.state;
+    vi.mocked(reconciliationsApi.internalCheck).mockResolvedValue({
+      start: "2026-11-21", end: "2026-12-20", as_of: "2026-12-15", items: [],
+    });
+    try {
+      window.history.replaceState(null, "", "#/funds?tab=reconciliations&record=1");
+      expect(prepareAccountCheckEntry()).toBeUndefined();
+      expect(reconciliationsApi.internalCheck).not.toHaveBeenCalled();
+      expect(reconciliationsApi.page).not.toHaveBeenCalled();
+      window.history.replaceState(null, "", "#/funds?tab=reconciliations");
+      prepareAccountCheckEntry();
+      expect(reconciliationsApi.internalCheck).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(reconciliationsApi.page).toHaveBeenCalledWith({ limit: 20, offset: 0 }));
+      await readReconciliationPage({ limit: 20, offset: 0 });
+      expect(reconciliationsApi.page).toHaveBeenCalledTimes(1);
+      await readAccountCheck();
+      expect(reconciliationsApi.internalCheck).toHaveBeenCalledTimes(1);
+      prepareAccountCheckEntry();
+      await waitFor(() => expect(reconciliationsApi.page).toHaveBeenCalledTimes(2));
+      await readReconciliationPage({ limit: 10, offset: 0, state: "open" });
+      expect(reconciliationsApi.page).toHaveBeenLastCalledWith({ limit: 10, offset: 0, state: "open" });
+      window.history.replaceState({ key: "other" }, "", "#/funds?tab=reconciliations");
+      await readAccountCheck();
+      expect(reconciliationsApi.internalCheck).toHaveBeenCalledTimes(3);
+    } finally {
+      defaults.mockRestore();
+      window.history.replaceState(state, "", original);
+    }
+  });
+
   function useMobileViewport() {
     const media = window.matchMedia("(max-width: 640px)");
     vi.spyOn(window, "matchMedia").mockImplementation(query => ({

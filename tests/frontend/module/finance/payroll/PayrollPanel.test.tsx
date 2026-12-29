@@ -4,7 +4,7 @@ vi.mock("@/shared/api/attachments.api", () => ({
 }));
 
 import { connectionRestored } from "@/shared/reload/recoveryPolicy";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
@@ -57,6 +57,31 @@ function payrollSummary(row?: PayrollRow) {
 describe("工资发放", () => {
   beforeEach(() => {
     vi.mocked(payrollApi.period).mockResolvedValue({ start: "2026-10-16", end: "2026-11-15" });
+  });
+
+  it("直达工资页先按服务端上期取数，面板只接手一次，刷新重新查询", async () => {
+    const { preparePayrollEntry } = await import("@/finance/payroll/payrollEntry");
+    const original = window.location.href;
+    const state = window.history.state;
+    window.history.replaceState(null, "", "#/funds?tab=payroll");
+    vi.mocked(payrollApi.projects).mockResolvedValue([]);
+    vi.mocked(payrollApi.month).mockResolvedValue({ month: "2026-10-16", period_start: "2026-10-16",
+      period_end: "2026-11-15", summary: payrollSummary(), items: [], unidentified_pending_orders: [] });
+    const clear = preparePayrollEntry();
+    try {
+      await waitFor(() => expect(payrollApi.month).toHaveBeenCalledTimes(1));
+      const { usePayrollPeriod } = await import("@/finance/payroll/usePayrollPeriod");
+      const { result } = renderHook(() => usePayrollPeriod());
+      await waitFor(() => expect(result.current.salary?.month).toBe("2026-10-16"));
+      expect(payrollApi.period).toHaveBeenCalledTimes(1);
+      expect(payrollApi.month).toHaveBeenCalledTimes(1);
+      expect(payrollApi.projects).toHaveBeenCalledTimes(1);
+      await act(async () => { await result.current.reload(); });
+      expect(payrollApi.month).toHaveBeenCalledTimes(2);
+    } finally {
+      clear?.();
+      window.history.replaceState(state, "", original);
+    }
   });
 
   it("仅查看本人工资时不补出其他员工，也不显示工资写操作", async ({ onTestFinished }) => {

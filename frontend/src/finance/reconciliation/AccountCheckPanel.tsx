@@ -9,7 +9,7 @@ import { Collapse, Descriptions, Empty, Flex, Skeleton } from "antd";
 import { ListCard } from "@/shared/ui/lists/ListCard";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
-import { reconciliationsApi } from "../../shared/api/reconciliations.api";
+import { readAccountCheck } from "./accountCheckEntry";
 import type { AccountCheckResult } from "../../shared/api/types/finance";
 import { hundredths, isDecimalString } from "../../shared/lib/money";
 import { useRecoverableQuery } from "../../shared/reload/useRecoverableQuery";
@@ -51,7 +51,7 @@ export function AccountCheckPanel({ active, onAccount, onTransferRepaired }: {
     setData(undefined);
     setError(null);
     try {
-      const result = await reconciliationsApi.internalCheck();
+      const result = await readAccountCheck();
       if (!result?.start || !result.as_of || !Array.isArray(result.items) || !result.items.every(row =>
         row?.pool_name && Number.isSafeInteger(row.pool_id) && Number.isSafeInteger(row.flow_count)
         && typeof row.matched === "boolean" && Array.isArray(row.invalid_transfer_flows)

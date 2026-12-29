@@ -4,6 +4,7 @@ import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { validDay } from "../shared/validDay";
 import { validatePayrollResources } from "./payrollResources";
+import { readPayrollResources, readPreviousPayrollPeriod } from "./payrollEntry";
 
 export function usePayrollPeriod(active = true) {
   const [period, setPeriod] = useState<PayrollPeriod>();
@@ -30,7 +31,7 @@ export function usePayrollPeriod(active = true) {
     setError(null);
     setPeriodLookupFailed(false);
     try {
-      const [salary, projectList] = await Promise.all([payrollApi.month(month, true, signal), payrollApi.projects(signal)]);
+      const [salary, projectList] = await readPayrollResources(month, signal);
       if (!request.isCurrent(token)) return;
       validatePayrollResources(salary, projectList);
       if (salary.month !== month || salary.period_start !== month || salary.period_end !== periodEnd) {
@@ -61,7 +62,9 @@ export function usePayrollPeriod(active = true) {
     periodChangingRef.current = true;
     setPeriodChanging(true);
     try {
-      const selected = await payrollApi.period(on, previous, signal);
+      const selected = on === undefined && previous
+        ? await readPreviousPayrollPeriod(signal)
+        : await payrollApi.period(on, previous, signal);
       if (!periodRequest.isCurrent(token)) return;
       if (!validDay(selected?.start) || !validDay(selected.end) || selected.start > selected.end) {
         throw new Error("工资期次日期无效，请重新加载");

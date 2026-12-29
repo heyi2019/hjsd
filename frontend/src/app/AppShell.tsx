@@ -1,3 +1,5 @@
+import { preparePayrollEntry } from "../finance/payroll/payrollEntry";
+import { prepareAccountCheckEntry } from "../finance/reconciliation/accountCheckEntry";
 import { prepareOverviewEntry } from "../finance/overview/overviewEntry";
 import { prepareInboxEntry } from "../workbench/notifications/inboxEntry";
 import { prepareSummaryEntry } from "../workbench/overview/summaryEntry";
@@ -67,6 +69,8 @@ export function AppShell() {
   useLayoutEffect(() => {
     if (!signedIn || !firstEntry.current) return;
     firstEntry.current = false;
+    if (pathname === "/funds" && search === "?tab=payroll" && can("payroll.read")) return preparePayrollEntry();
+    if (pathname === "/funds" && search === "?tab=reconciliations" && can("reconciliation.read")) return prepareAccountCheckEntry();
     if (pathname === "/funds" && !search && can("finance.overview.read")) {
       return prepareOverviewEntry();
     }

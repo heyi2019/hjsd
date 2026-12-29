@@ -166,10 +166,11 @@ function changedPaths() {
 }
 
 /** 仓库根相对路径（tests/… 与 frontend/… 同一坐标系）。 */
+const uiDocument = path => /^docs\/UI设计(?:规范(?:变更记录)?|\/[^/]+)\.md$/.test(path);
 let repoChanges;
 try {
   repoChanges = daily ? [] : changedPaths().filter((path) =>
-    path === "docs/UI设计规范.md" || path.startsWith("frontend/") || path.startsWith("backend/") || path.startsWith("tests/") || isWorkspaceDependencyChange(path),
+    uiDocument(path) || path.startsWith("frontend/") || path.startsWith("backend/") || path.startsWith("tests/") || isWorkspaceDependencyChange(path),
   );
 } catch (error) {
   console.error(`无法读取变更路径：${error.message}`);
@@ -323,7 +324,7 @@ if (needsSmoke && !globalReason) {
     changedTests.add(file);
   }
 }
-if (repoChanges.some(path => ["docs/UI设计规范.md", "frontend/src/shared/ui/toolbar/toolbarSizes.json", "frontend/scripts/ui/standards.mjs", "frontend/scripts/ui/standard_docs.mjs"].includes(path))) {
+if (repoChanges.some(path => uiDocument(path) || ["frontend/scripts/ui/guard_rules.mjs", "frontend/src/shared/ui/toolbar/toolbarSizes.json", "frontend/scripts/ui/standards.mjs", "frontend/scripts/ui/standard_docs.mjs"].includes(path))) {
   if (listOnly) console.log("将执行：npm run guard:docs");
   else execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "guard:docs"], { cwd: FRONTEND, stdio: "inherit" });
 }

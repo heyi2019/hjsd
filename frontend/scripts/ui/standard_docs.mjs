@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { uiRules, engineeringRules } from "./guard_rules.mjs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { auditViewports, base, standard, textSizes } from "./standards.mjs";
 
 // 与 §8 的清单编号一一对应。每项列出已有自动化能证明的部分和仍需验收的部分。
@@ -27,6 +28,77 @@ const matrix = {
   "21": ["长金额、对齐、下钻返回、空态与周期恢复", "真实数据与跨年组合"],
   "22": ["实际间距、横滚、含文字图标遮挡、嵌套标题裁切、非模态背景及长文本、空列表、大额负数连续缩放", "未打开的页面、列表空态与换行组合"],
 };
+
+// 只在文档检查时读取归档。运行时守卫始终使用当前规则表。
+export function validateBaseline(doc, archive, ui = uiRules, engineering = engineeringRules) {
+  const current = doc.match(/^# ERP UI 设计规范 (V\d+\.\d+)$/m)?.[1];
+  const [records, retired, extra] = archive.split("## 规则退役记录");
+  const days = records.split(/^### /m);
+  const intro = days.shift();
+  if (!retired || extra !== undefined || /^\| V/m.test(records) || !intro.includes("## 设计基线")) {
+    throw Error("版本归档格式不完整");
+  }
+  const versions = [], dates = [];
+  for (const day of days) {
+    const heading = day.match(/^V(\d+\.\d+) · (\d{4}-\d{2}-\d{2})$/m);
+    if (!heading || heading.index !== 0 || !/^- \S/m.test(day)) throw Error("版本归档须包含版本号、日期和变更说明");
+    const date = heading[2];
+    const time = Date.parse(date);
+    if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== date) throw Error("归档日期无效 " + date);
+    versions.push("V" + heading[1]);
+    dates.push(date);
+  }
+  if (!current || versions[0] !== current || !doc.includes("](UI设计规范变更记录.md)")) {
+    throw Error("规范版本须与变更记录首条一致并链接归档");
+  }
+  if (/^#+ 版本记录|^\| V\d+\./m.test(doc) || doc.match(/V\d+\.\d+/g)?.length !== 1) {
+    throw Error("历史版本只在变更记录中维护");
+  }
+  if (new Set(versions).size !== versions.length) throw Error("归档版本重复");
+  if (new Set(dates).size !== dates.length) throw Error("同一日期只保留一个版本，请合并当天变更");
+  for (let i = 1; i < versions.length; i++) {
+    if (dates[i - 1] <= dates[i] || versions[i - 1].localeCompare(versions[i], "en", {numeric: true}) <= 0) throw Error("版本须按新到旧排列");
+  }
+  const entries = retired.split("\n").filter(line => line.startsWith("| V"));
+  if (!entries.length || entries.some(line => {
+    const fields = line.slice(1, -1).split("|").map(value => value.trim());
+    return fields.length !== 4 || !versions.includes(fields[0]) || fields.some(value => !value);
+  })) throw Error("退役记录须关联已登记版本，并说明原要求、替代做法与验证依据");
+  const sections = [...doc.matchAll(/^#{2,3} (\d+(?:\.\d+)?)\.? /gm)].map(m => m[1]);
+  if (new Set(sections).size !== sections.length) throw Error("规范章节号重复");
+  for (const id of Object.keys(ui)) {
+    if (Object.hasOwn(engineering, id)) throw Error("UI 与工程规则编号重复 " + id);
+  }
+  for (const [id, rule] of Object.entries({...ui, ...engineering})) {
+    if (!sections.includes(rule.section)) throw Error(id + " 引用了不存在的章节 §" + rule.section);
+    if (rule.level !== "error") throw Error(id + " 必须阻断");
+  }
+}
+
+export function checkModuleLinks(doc, path) {
+  const root = new URL("UI设计/", path);
+  const modules = readdirSync(root).filter(name => name.endsWith(".md"));
+  const directory = doc.split("### 10.2 ")[1]?.split("### ")[0] ?? "";
+  for (const name of modules) {
+    if (!directory.includes("](UI设计/" + name + ")")) throw Error("模块验收目录缺少 " + name);
+  }
+  for (const source of [path, ...modules.map(name => new URL(name, root))]) {
+    const text = source === path ? doc : readFileSync(source, "utf8");
+    for (const [, link, anchor] of text.matchAll(/\]\(<?([^()>\n#]+)(?:#([^)>]+))?>?\)/g)) {
+      if (/^[a-z]+:/i.test(link)) continue;
+      const target = new URL(link, source);
+      if (!existsSync(target)) {
+        throw Error(fileURLToPath(source) + " 引用失效 " + link);
+      }
+      if (anchor && link.endsWith(".md")) {
+        const content = target.href === path.href ? doc : readFileSync(target, "utf8");
+        const headings = [...content.matchAll(/^#+ (.+)$/gm)].map(m =>
+          m[1].replaceAll(".", "").replaceAll(" ", "-").toLowerCase());
+        if (!headings.includes(anchor)) throw Error("章节链接失效 " + link + "#" + anchor);
+      }
+    }
+  }
+}
 
 function section(doc, name, content) {
   const start = "<!-- ui:" + name + " -->", end = "<!-- /ui:" + name + " -->";
@@ -101,6 +173,8 @@ export function renderStandard(doc) {
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const path = new URL("../../../docs/UI设计规范.md", import.meta.url);
   const before = readFileSync(path, "utf8");
+  validateBaseline(before, readFileSync(new URL("UI设计规范变更记录.md", path), "utf8"));
+  checkModuleLinks(before, path);
   const after = renderStandard(before);
   if (process.argv.includes("--write")) writeFileSync(path, after);
   else if (after !== before) throw Error("设计规范与标准表不一致，请运行 npm run docs:ui 后核对差异");

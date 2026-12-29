@@ -34,7 +34,7 @@ import "@h5/customers/shared/H5CustomerProfile.css";
 
 async function fetchDetail(id: number) {
   const data = await customersApi.detail(id);
-  if (!data?.customer || !data.overview || !Array.isArray(data.business) || !Array.isArray(data.installments)) throw new Error("客户详情数据不完整，请重新加载");
+  if (!data?.customer || data.customer.id !== id || !data.overview || !Array.isArray(data.business) || !Array.isArray(data.installments)) throw new Error("客户详情数据不完整，请重新加载");
   return data;
 }
 
@@ -43,7 +43,7 @@ type CustomerMetrics = React.ComponentProps<typeof StatRow>["items"];
 function customerMetrics(overview: CustomerOverview, showInstallments: boolean): CustomerMetrics {
   const metrics: CustomerMetrics = [
     { label: "关联订单", labelIcon: <IndicatorArt inline kind="linkedOrders" />, amount: overview.order_count, kind: "count",
-      hint: `进行中 ${overview.active_order_count} · 已完成 ${overview.completed_order_count}`, hintPersistent: true },
+      hint: `进行中 ${overview.active_order_count ?? "—"} · 已完成 ${overview.completed_order_count ?? "—"}`, hintPersistent: true },
     { label: "累计利润", labelIcon: <IndicatorArt inline kind="lifetimeProfit" />, amount: overview.cumulative_profit, kind: "money",
       hint: `最近交易 ${overview.last_trade_date || "—"}`, hintPersistent: true },
   ];

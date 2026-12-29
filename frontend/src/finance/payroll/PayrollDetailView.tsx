@@ -2,7 +2,7 @@ import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { CashflowRecordLink } from "../cashflow/CashflowRecordLink";
 /** 工资员工明细展示（PC 展开区与 H5 历史区共用，拆分自 PayrollPanel）。 */
 import { Alert, Typography } from "antd";
-import { ApartmentOutlined, GiftOutlined, WalletOutlined } from "@ant-design/icons";
+import { ApartmentOutlined, GiftOutlined, MinusCircleOutlined, WalletOutlined } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { profitRuleLabel } from "@/shared/lib/labels";
@@ -32,6 +32,19 @@ export function PayrollDetailView({ row, month, mobile, canManage, actionsBlocke
   const flowLink = (number: string, payment: PayrollRow["payments"][number], label: string) =>
     <CashflowRecordLink number={number} poolId={payment.pool_id} poolName={poolName(payment.pool_id)}
       studio copyLabel={mobile ? undefined : label} />;
+  const renderItem = (item: PayrollRow["items"][number]) => {
+    const amount = <>{item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /></>;
+    const remove = canManage && !row.locked_at && <ConfirmButton dialog permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" details={[{ label: "员工", value: row.user_name }, { label: "工资期次", value: month }, { label: item.name, value: <MoneyText value={item.amount} yuan /> }]} okText="确认删除" onConfirm={() => onRemoveItem(item.id)}>删除</ConfirmButton>;
+    return mobile ? <H5Actions as="div" key={item.id}>
+      {item.name} {amount}{item.note && <span className="payroll-detail__note"> · {item.note}</span>} {remove}
+    </H5Actions> : (
+      <div key={item.id} className="payroll-detail__entry">
+        <div>{item.name}{item.note && <small>{item.note}</small>}</div>
+        <strong>{amount}</strong>
+        {remove}
+      </div>
+    );
+  };
   return <div className={mobile ? "payroll-history" : "payroll-detail payroll-detail--desktop"}>
     {!row.pending_orders.length && !row.orders.length && !row.items.length && !row.payments.length &&
       <div className="muted">本期暂无工资明细</div>}
@@ -59,21 +72,16 @@ export function PayrollDetailView({ row, month, mobile, canManage, actionsBlocke
         );
       })}
     </PayrollDetailGroup>
-    <PayrollDetailGroup title="奖金和扣款" icon={<GiftOutlined />} mobile={mobile}>
-      {row.items.map(item => {
-        const amount = <>{item.kind === "BONUS" ? "+" : "−"}<MoneyText value={item.amount} /></>;
-        const remove = canManage && !row.locked_at && <ConfirmButton dialog permission="payroll.manage" size="small" danger disabled={actionsBlocked} title={`删除${item.name}？`} description="删除后该笔奖金或扣款将从工资中移除。" details={[{ label: "员工", value: row.user_name }, { label: "工资期次", value: month }, { label: item.name, value: <MoneyText value={item.amount} yuan /> }]} okText="确认删除" onConfirm={() => onRemoveItem(item.id)}>删除</ConfirmButton>;
-        return mobile ? <H5Actions as="div" key={item.id}>
-          {item.name} {amount}{item.note && <span className="payroll-detail__note"> · {item.note}</span>} {remove}
-        </H5Actions> : (
-          <div key={item.id} className="payroll-detail__entry">
-            <div>{item.name}{item.note && <small>{item.note}</small>}</div>
-            <strong>{amount}</strong>
-            {remove}
-          </div>
-        );
-      })}
-    </PayrollDetailGroup>
+    {mobile ? <PayrollDetailGroup title="奖金和扣款" icon={<GiftOutlined />} mobile>
+      {row.items.map(renderItem)}
+    </PayrollDetailGroup> : <>
+      <PayrollDetailGroup title="奖金明细" icon={<GiftOutlined />} mobile={false}>
+        {row.items.filter(item => item.kind === "BONUS").map(renderItem)}
+      </PayrollDetailGroup>
+      <PayrollDetailGroup title="扣款明细" icon={<MinusCircleOutlined />} mobile={false}>
+        {row.items.filter(item => item.kind === "DEDUCTION").map(renderItem)}
+      </PayrollDetailGroup>
+    </>}
     <PayrollDetailGroup title="发放记录" icon={<WalletOutlined />} mobile={mobile}>
       {row.payments.map(item => mobile ? <div key={item.id}>
         {item.occurred_on} · {poolName(item.pool_id)} <MoneyText value={item.amount} yuan />

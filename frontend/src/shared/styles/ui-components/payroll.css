@@ -91,11 +91,25 @@
 
 /* 横屏手机也可能宽于 640px，仅桌面使用独立工资面板。 */
 :where(.finance-desktop) {
+  .payroll-panel .ant-table-tbody > tr.ant-table-row > td.ant-table-cell .ui-money.ui-money--strong { font-weight: 600; }
+  .payroll-panel .payroll-outstanding .ui-money,
+  .payroll-panel .payroll-pending-link { color: var(--warning-ink); }
+  .payroll-panel .payroll-pending-link {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    font: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: var(--space-1);
+  }
+  .payroll-panel .payroll-project-group { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+  .payroll-panel .payroll-project-inactive { color: var(--color-text-secondary); }
   .payroll-panel .payroll-toolbar { width: 100%; margin-bottom: var(--space-4); }
   .payroll-panel .payroll-projects .ant-space {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
-    margin-top: var(--space-3);
   }
   .payroll-panel .payroll-project {
     display: flex;

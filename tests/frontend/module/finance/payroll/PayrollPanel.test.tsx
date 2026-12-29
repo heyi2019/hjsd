@@ -577,7 +577,14 @@ describe("工资发放", () => {
     vi.mocked(employeesApi.list).mockResolvedValue([]);
     renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
     expect(await screen.findByText("小王")).toBeInTheDocument();
-    expect(screen.getByText("分润待处理")).toBeInTheDocument();
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const pending = screen.getByRole("button", { name: "分润待处理（1 笔）" });
+    expect(screen.getByRole("combobox", { name: "工资员工" }).closest(".ant-select")).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "工资发放状态" }).closest(".ant-select")).toBeVisible();
+    await user.click(pending);
+    expect(await screen.findByRole("link", { name: /HS0007/ })).toHaveAttribute("href", "#/business/ledger?allocation_order_id=7");
+    await user.click(pending);
+    expect(pending).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: "登记发放" })).toBeDisabled();
   });
 

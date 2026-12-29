@@ -280,13 +280,8 @@
     & .ui-stat-row {
       padding: 0;
       & > .ui-stat {
-        min-height: calc(var(--sz-48) + var(--space-2));
-        padding: var(--space-2) var(--space-4);
         border: 0;
         box-shadow: none;
-        gap: 0 var(--space-2);
-        & > svg[data-kind] { grid-area: 1 / 2 / 3 / 3; }
-        & .ui-stat__value { grid-area: 2 / 1; font-size: var(--fs-title-3); }
         &:has([data-kind="open"]) .ui-stat__value { color: var(--color-warning); }
       }
     }

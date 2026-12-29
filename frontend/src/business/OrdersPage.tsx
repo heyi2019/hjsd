@@ -101,7 +101,7 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
     const keyword = query.get("search") ?? query.get("keyword");
     navigate({ pathname: `/business/${key}`, search: keyword ? new URLSearchParams({ search: keyword }).toString() : "" });
   };
-  const createOrderAction = mobile ? undefined : (
+  const createOrderAction = mobile || !can("order.create") ? undefined : (
     <Dropdown
       open={createMenuOpen}
       onOpenChange={setCreateMenuOpen}
@@ -114,7 +114,9 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
       }}
       trigger={["click"]}
     >
-      <ListActionButton permission="order.create">新建订单</ListActionButton>
+      <span>
+        <ListActionButton permission="order.create" aria-haspopup="menu" aria-expanded={createMenuOpen}>新建订单</ListActionButton>
+      </span>
     </Dropdown>
   );
 

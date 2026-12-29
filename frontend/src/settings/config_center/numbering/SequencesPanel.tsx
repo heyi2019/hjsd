@@ -1,9 +1,10 @@
+import { SearchField } from "@/shared/ui/filters/SearchInput";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 /** 编号序列只读面板：展示实际序列和按订单派生的编号规则。 */
 import { Descriptions, Typography } from "antd";
 import { ListCard } from "@/shared/ui/lists/ListCard";
 import type { ColumnsType } from "antd/es/table";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { sequencesApi } from "../../../shared/api/misc.api";
 import type { DocumentSequence } from "../../../shared/api/types/common";
 import { configurableLabel } from "@/shared/lib/options/optionSets";
@@ -80,6 +81,7 @@ const columns: ColumnsType<SequenceRow> = [
 ];
 
 export function SequencesPanel() {
+  const [query, setQuery] = useState("");
   const mobile = useH5Viewport();
   const load = useCallback(() => sequencesApi.list(), []);
   const { data: loadedRows, loading, error, reload } = useSettingsResource(load);
@@ -116,21 +118,28 @@ export function SequencesPanel() {
     ...sequenceRows.filter((row) => row.group === "其他／待核对"),
   ];
 
+  const term = query.trim().toLowerCase();
+  const matches = term ? arrangedRows.filter(row =>
+    [row.group, row.label, row.display_prefix ?? row.prefix].some(value => value?.toLowerCase().includes(term))) : arrangedRows;
+
   return (
     <ListCard className="sequences-panel" headingLevel={mobile ? undefined : 3} headingLabel="已配置编号序列" title={<HelpHint label="编号序列" text={mobile ? "编号序列" : "已配置编号序列"}>编号由系统自动生成，预计下一编号仅供参考，实际创建时可能变化。编号允许存在间隔。库存编号在新建库存账号时发放，例如普通建单或分期回收形成新库存时。</HelpHint>}>
       <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
       {notificationSequence && <Typography.Paragraph type="warning">通知编号还剩 {notificationSequence.remaining} 个；用尽后需要生成通知的操作会失败，请联系管理员处理。</Typography.Paragraph>}
       {!error && (
         <>
+          <SearchField aria-label="搜索编号序列" placeholder="搜索分组、类别或编号前缀"
+            value={query} onChange={event => setQuery(event.target.value)}
+            suffix={<Typography.Text type="secondary" role="status">{matches.length} / {arrangedRows.length}</Typography.Text>} />
           <DataTable<SequenceRow>
             className="settings-summary-records" h5Summary={["label", "current_value", "next_number"]}
             ariaLabel="编号序列"
             columns={columns}
-            rows={arrangedRows}
+            rows={matches}
             rowKey="sequence_key"
             loading={loading}
             pagination={false}
-            emptyText="暂无编号序列"
+            emptyText={term ? "没有匹配的编号序列" : "暂无编号序列"}
           />
           {(!loading || loadedRows != null) && <>
             <Typography.Title level={3} className="ui-section-heading">按订单派生的编号</Typography.Title>

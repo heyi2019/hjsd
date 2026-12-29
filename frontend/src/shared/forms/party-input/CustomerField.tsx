@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { PartyDuplicateNotice } from "./PartyDuplicateNotice";
 import { H5PartyOption } from "@h5/shared/ui/H5PartyOption";
 import { customerLabel } from "./partyLabels";
@@ -61,7 +62,7 @@ export function CustomerField({ placeholder, selectedId, selectedLabel, permissi
           <PermissionButton permission={permission} type="link" onClick={() => { form.setFieldValue("customer_search", undefined); onInteraction?.(); create(); }}>{`新建客户：${searchText.trim()}`}</PermissionButton>
         </div>}
       </>}
-      notFoundContent={options.loading ? "正在搜索…" : options.error
+      notFoundContent={options.loading ? <DetailLoading compact message="正在搜索…" /> : options.error
           ? <div onMouseDown={(event) => event.preventDefault()}><ErrorBanner error={options.error} onRetry={options.retry} /></div>
           : "未找到匹配的客户"}
       options={options.rows.map((row) => ({ value: row.id, label: customerLabel(row), row }))}

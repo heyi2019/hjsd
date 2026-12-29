@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { OrderPlatformOffsaleModal } from "@/business/shared/ledgerForms";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import { useConsignmentListings, type ListedPlatform } from "./useConsignmentListings";
@@ -227,7 +228,7 @@ export function OrderConsignmentModal(props: {
             popupMatchSelectWidth
             classNames={{ popup: { root: "consignment-platform-pop" } }}
           />
-        ) : platformResource.loading ? <span className="muted">寄售平台加载中</span> : platformResource.error ? <span className="muted">寄售平台暂不可用</span> : (
+        ) : platformResource.loading ? <DetailLoading compact message="寄售平台加载中" /> : platformResource.error ? <span className="muted">寄售平台暂不可用</span> : (
           <span className="muted">暂无可用寄售平台，请先在中介业务配置中维护经手平台</span>
         )}
       </CfgItem>

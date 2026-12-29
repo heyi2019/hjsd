@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { H5PartyOption } from "@h5/shared/ui/H5PartyOption";
 import { counterpartyLabel } from "./partyLabels";
 import { Form, Input } from "antd";
@@ -90,7 +91,7 @@ export function CounterpartyField({ placeholder, required, selectedId, selectedL
             <PermissionButton permission={permission} type="link" onClick={() => { form.setFieldValue("counterparty_search", undefined); onInteraction?.(); create(); }}>{`新建合作方：${searchText.trim()}`}</PermissionButton>
           </div>}
         </>}
-        notFoundContent={options.loading ? "正在搜索…" : options.error
+        notFoundContent={options.loading ? <DetailLoading compact message="正在搜索…" /> : options.error
           ? <div onMouseDown={(event) => event.preventDefault()}><ErrorBanner error={options.error} onRetry={options.retry} /></div>
           : "未找到匹配的合作方"}
         options={options.rows.map((row) => ({ value: row.id, label: counterpartyLabel(row), row }))}

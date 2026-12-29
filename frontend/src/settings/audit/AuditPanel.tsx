@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { CloseOutlined } from "@ant-design/icons";
 import { MemoryRouter, useInRouterContext } from "react-router-dom";
@@ -82,7 +83,9 @@ function AuditPanelContent() {
           <Select allowClear showSearch filterOption={false} aria-label="对象编号" className="audit-filter-select audit-entity-id-select"
             placeholder={entityNumberPlaceholder} disabled={!entityType} loading={entityIdsLoading} value={entityId || undefined}
             onSearch={setEntityKeyword} onChange={value => update({ entityId: value ?? "" })}
-            options={entityIds.map((value) => ({ value, label: auditObjectName(objectNames, entityType, value, entityTypeLabel(entityType)) }))} notFoundContent={entityIdsLoading ? "加载中" : "没有匹配的编号"} />
+            options={entityIds.map((value) => ({ value, label: auditObjectName(objectNames, entityType, value, entityTypeLabel(entityType)) }))}
+            notFoundContent={entityIdsLoading ? <DetailLoading compact message="正在加载编号…" />
+              : entityIdsError ? "编号加载失败，请重试" : "没有匹配的编号"} />
           <Select
             allowClear
             showSearch

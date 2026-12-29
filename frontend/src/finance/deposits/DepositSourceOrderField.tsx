@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { Form } from "antd";
 import { useEffect, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -60,7 +61,7 @@ export function DepositSourceOrderField() {
       <Select showSearch allowClear filterOption={false} placeholder="输入订单编号搜索"
         placement={mobile ? "topLeft" : undefined} listHeight={mobile ? 160 : undefined}
         onOpenChange={setOpen} onSearch={options.search} loading={options.loading}
-        notFoundContent={options.loading ? "正在搜索…" : options.error
+        notFoundContent={options.loading ? <DetailLoading compact message="正在搜索…" /> : options.error
           ? <div onMouseDown={(event) => event.preventDefault()}><ErrorBanner error={options.error} onRetry={options.retry} /></div>
           : "未找到匹配的订单"}
         options={options.rows.map((row) => ({ value: row.id, label: row.order_no }))}

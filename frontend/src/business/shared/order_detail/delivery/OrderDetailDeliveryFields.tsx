@@ -215,6 +215,8 @@ export function DeliverySubSection({
               ) : editing ? (
                 <Input
                   aria-label={`编辑${field.fallback}`}
+                  inputMode={field.key === "bound_phone" ? "tel" : undefined}
+                  autoComplete="off"
                   suffix={expanded && field.key === "bound_phone" ? <CopyableValue inline buttonOnly label={field.label} value={String(field.value)} /> : undefined}
                   value={field.value === "-" ? "" : String(field.value)}
                   onChange={(event) => {

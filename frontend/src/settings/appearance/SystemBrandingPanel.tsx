@@ -1,5 +1,5 @@
 import { useBrandingEditor } from "./useBrandingEditor";
-import { BrandingLeaveGuard } from "./BrandingLeaveGuard";
+import { SettingsLeaveGuard } from "../shared/SettingsLeaveGuard";
 import { DEFAULT_BRANDING } from "@/shared/api/branding.api";
 import { PictureOutlined, UploadOutlined } from "@ant-design/icons";
 import { Card, Input, Segmented } from "antd";
@@ -29,7 +29,7 @@ function BrandingEditor({ mobile }: { mobile: boolean }) {
   return <Card className="glass settings-record-card system-branding" loading={loading && !baseline}
     extra={<span className="appearance-scope">全系统生效</span>}
     title={<h3 className="ui-card-heading">{mobile && <PictureOutlined aria-hidden />}系统名称与 Logo</h3>}>
-    <BrandingLeaveGuard dirty={changed} discard={reset} />
+    <SettingsLeaveGuard description="系统名称或 Logo 尚未保存，离开后将丢失本次修改。" dirty={changed} discard={reset} />
     <ErrorBanner error={error} onRetry={refresh} retrying={loading} />
     {baseline && <>
       <div className="system-branding__editor">

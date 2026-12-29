@@ -131,6 +131,7 @@ describe("RolesPanel：角色与权限维护", () => {
     expect(within(dialog).getByRole("group", { name: "客户中心" })).toHaveTextContent("1/24");
     await ui.type(within(dialog).getByLabelText("角色名称"), "客户专员");
     await ui.click(within(dialog).getByRole("button", { name: "保存" }));
+    await ui.click(await screen.findByRole("button", { name: "确认保存" }));
     await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledWith("/roles", { name: "客户专员", permissions: ["customer.read", "user.manage"] }));
   });
   it("工作台可单独授权微博铺货，不附加 AI 找号权限", async () => {
@@ -145,6 +146,7 @@ describe("RolesPanel：角色与权限维护", () => {
     await ui.click(group.getByRole("checkbox", { name: "使用微博铺货" }));
     expect(group.getByRole("checkbox", { name: "使用 AI 找号" })).not.toBeChecked();
     await ui.click(editor.getByRole("button", { name: "保存" }));
+    await ui.click(await screen.findByRole("button", { name: "确认保存" }));
     await waitFor(() => expect(client.api.post).toHaveBeenCalledWith("/roles", { name: "微博运营", permissions: ["weibo.use"] }));
   });
   it("切换复制角色时不保留上一次选择的来源", async () => {
@@ -205,6 +207,7 @@ describe("RolesPanel：角色与权限维护", () => {
       await ui.click(within(editor.getByRole("group", { name: group })).getByRole("checkbox", { name: permission }));
     }
     await ui.click(editor.getByRole("button", { name: "保存" }));
+    await ui.click(await screen.findByRole("button", { name: "确认保存" }));
     await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledWith("/roles", expect.objectContaining({ name: "跨板块角色", permissions: expect.arrayContaining(["order.create", "customer.read", "finance.read", "report.read", "field-definition.manage"]) })));
   });
   it("角色权限可独立配置微信查看、管理和导出", async () => {
@@ -220,6 +223,7 @@ describe("RolesPanel：角色与权限维护", () => {
     expect(group.getByRole("checkbox", { name: "管理微信业务记录" })).not.toBeChecked();
     await ui.click(group.getByRole("checkbox", { name: "导出微信聊天" }));
     await ui.click(within(screen.getByRole("region", { name: "编辑角色" })).getByRole("button", { name: "保存" }));
+    await ui.click(await screen.findByRole("button", { name: "确认保存" }));
     await waitFor(() => expect(vi.mocked(client.api).put).toHaveBeenCalledWith("/roles/CUSTOM_WX", { name: "微信角色", permissions: expect.arrayContaining(["wechat.read", "wechat.followup"]) }));
     const payload = vi.mocked(client.api).put.mock.calls[0][1] as { permissions: string[] };
     expect(payload.permissions).not.toContain("wechat.export");
@@ -296,6 +300,7 @@ describe("RolesPanel：角色与权限维护", () => {
     await ui.click(group.getByRole("checkbox", { name: "查看订单分润" }));
     expect(permissionBox(editor, "管理全局分润规则")).not.toBeChecked();
     await ui.click(editor.getByRole("button", { name: "保存" }));
+    await ui.click(await screen.findByRole("button", { name: "确认保存" }));
     await waitFor(() => expect(client.api.put).toHaveBeenCalled());
     const payload = vi.mocked(client.api).put.mock.calls[0][1] as { permissions: string[] };
     expect([...payload.permissions].sort()).toEqual(["order.allocation.manage", "order.allocation.read", "order.create", "order.event.post", "order.update"]);
@@ -324,6 +329,7 @@ describe("RolesPanel：角色与权限维护", () => {
     expect(count).toHaveTextContent(`已选择 2/${ALL_PERMISSIONS.length} 项权限`);
     expect(editor.getByRole("group", { name: "经营中心" })).toHaveTextContent("1/9");
     await ui.click(editor.getByRole("button", { name: "保存" }));
+    await ui.click(await screen.findByRole("button", { name: "确认保存" }));
     await waitFor(() => expect(vi.mocked(client.api).put).toHaveBeenCalledWith("/roles/CUSTOM_EDIT", { name: "现有角色", permissions: expect.arrayContaining(["finance.read", "report.read"]) }));
     await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toHaveFocus());
     const payload = vi.mocked(client.api).put.mock.calls[0][1] as { permissions: string[] };
@@ -366,8 +372,32 @@ it("角色影响预览提示新增全量微信导出并拦截已过期的授权�
   await ui.click(permissionBox(editor, "查看全部微信会话"));
   expect(editor.getByText(/保存后影响 3 个账号/)).toBeVisible();
   expect(editor.getByText(/将可导出工作室全部微信会话/)).toBeVisible();
+  await ui.click(editor.getByRole("button", { name: "保存" }));
+  expect(await screen.findByText("确认保存")).toBeVisible();
   vi.mocked(client.api).get.mockResolvedValue({ data: [{ ...role, revision: "two" }] });
   act(() => { window.dispatchEvent(new Event("focus")); });
   expect(await editor.findByText(/角色配置已变化/)).toBeVisible();
+  await waitFor(() => expect(screen.queryByText("确认保存")).not.toBeInTheDocument());
   expect(editor.getByRole("button", { name: "保存" })).toBeDisabled();
+});
+
+it("补齐多级依赖只改草稿，筛选保留隐藏权限，越权角色禁止保存", async () => {
+  const role = { code: "CUSTOM_A", name: "客服", system: false, permissions: ["customer.contact.export", "order.read"] };
+  vi.mocked(client.api).get.mockResolvedValue({ data: [role, { ...role, code: "CUSTOM_B", name: "财务", permissions: ["unknown.restricted"] }] });
+  renderLight(<RolesPanel />, { user: "admin" });
+  await ui.click(await screen.findByText("权限对比"));
+  expect(await screen.findByText(/共同权限 0 项 · 3 项差异/)).toBeVisible();
+  await ui.click(screen.getByText("权限对比"));
+  await ui.click((await screen.findAllByRole("button", { name: "编辑" }))[0]);
+  await ui.click(screen.getByText("一键补齐"));
+  await ui.click(await screen.findByText("确认补齐"));
+  await ui.type(screen.getByPlaceholderText("搜索页面或权限"), "客户");
+  await ui.click(screen.getByText("已修改"));
+  expect(screen.getByText("查看客户", { selector: "label span" })).toBeVisible();
+  await ui.click(screen.getByRole("button", { name: "保存" }));
+  expect(await screen.findByText(/新增 3 项/, { selector: ".ant-modal-body *" })).toBeVisible();
+  await ui.click(screen.getByText("继续编辑"));
+  await ui.click(screen.getAllByRole("button", { name: "编辑" })[1]);
+  await ui.click(await screen.findByText("放弃修改"));
+  expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
 });

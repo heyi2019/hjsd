@@ -1,6 +1,7 @@
-import { Checkbox, Segmented, Tree } from "antd";
+import { Checkbox, Input, Segmented, Tree } from "antd";
 import { useState } from "react";
-import type { ReactNode } from "react";
+import { groupPermissions } from "../../shared/permissionGroups";
+import { sensitive } from "./rolePermissionRules";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Select } from "@/shared/ui";
 import { PERMISSION_LABEL } from "@/shared/lib/labels";
@@ -13,7 +14,7 @@ interface Props {
   allowed: Permission[];
   value?: Permission[];
   onChange?: (next: Permission[]) => void;
-  children: ReactNode;
+  original: string[];
 }
 
 const sharedActions: Partial<Record<Permission, string>> = {
@@ -27,10 +28,14 @@ const mobileMenu: Record<string, string> = {
   经营中心: "我的", 设置: "我的", 用户中心: "我的",
 };
 
-export function RolePageEditor({ allowed, value = [], onChange, children }: Props) {
+export function RolePageEditor({ allowed, value = [], onChange, original }: Props) {
   const mobile = useH5Viewport();
   const [mode, setMode] = useState("按页面");
   const [target, setTarget] = useState("分期与回款");
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("全部");
+  const query = search.trim().toLowerCase();
+  const filtered = query !== "" || filter !== "全部";
   const pages = rolePages.filter(page => Object.values(page.actions).some(items => items.some(code => allowed.includes(code))));
   const current = pages.find(item => item.page === target) ?? pages[0];
   const menuOf = (menu: string) => mobile ? mobileMenu[menu] : menu;
@@ -44,9 +49,37 @@ export function RolePageEditor({ allowed, value = [], onChange, children }: Prop
   function toggle(code: Permission, checked: boolean) {
     onChange?.(checked ? [...new Set([...value, code])] : value.filter(item => item !== code));
   }
+  const matches = allowed.filter(code => {
+    const checked = value.includes(code);
+    if (filter === "已授权" && !checked || filter === "未授权" && checked ||
+      filter === "已修改" && checked === original.includes(code)) return false;
+    return !query || (PERMISSION_LABEL[code] ?? code).toLowerCase().includes(query) ||
+      pages.some(page => (page.menu + page.page).toLowerCase().includes(query) &&
+        Object.values(page.actions).some(items => items.includes(code)));
+  });
+  function grant(code: Permission) {
+    return <div key={code}>
+      <Checkbox checked={value.includes(code)} onChange={event => toggle(code, event.target.checked)}>{PERMISSION_LABEL[code] ?? code}</Checkbox>
+      {sensitive(code) && <span className="role-sensitive">敏感</span>}
+    </div>;
+  }
   return <div className="role-page-editor">
-    <Segmented aria-label="权限展示方式" options={["按页面", "全部权限"]} value={mode} onChange={setMode} />
-    {mode === "全部权限" ? <Checkbox.Group className="roles-permission-groups" value={value} onChange={onChange}>{children}</Checkbox.Group> :
+    <div className="role-filters">
+      <Input allowClear placeholder="搜索页面或权限" aria-label="搜索页面或权限" value={search}
+        onPressEnter={event => event.preventDefault()} onChange={event => setSearch(event.target.value)} />
+      <Segmented aria-label="权限状态" options={["全部", "已授权", "未授权", "已修改"]} value={filter} onChange={setFilter} />
+    </div>
+    {filtered ? <span>匹配 {matches.length} 项权限</span> :
+    <Segmented aria-label="权限展示方式" options={["按页面", "全部权限"]} value={mode} onChange={setMode} />}
+    {filtered || mode === "全部权限" ? <div className="roles-permission-groups">
+      {groupPermissions(matches).map(({ name, codes }) => codes.length > 0 &&
+        <div className="roles-permission-group" role="group" aria-label={name} key={name}>
+          <span className="roles-permission-group__title">{name}
+            {!mobile && <span className="roles-permission-group__count">{codes.filter(code => value.includes(code)).length}/{codes.length}</span>}
+          </span>
+          <div className="roles-permission-group__items">{codes.map(grant)}</div>
+        </div>)}
+    </div> :
       current && <div className="role-page-editor__layout">
         {mobile ? <Select aria-label="选择权限页面" value={current.page} onChange={setTarget}
           options={tree.map(group => ({ label: group.title, options: group.children.map(page => ({ label: page.title, value: page.key })) }))} /> :
@@ -60,7 +93,7 @@ export function RolePageEditor({ allowed, value = [], onChange, children }: Prop
               const localUses = Object.values(current.actions).filter(actions => actions.includes(code)).length;
               const buttons = current.page === "分期与回款" && type === "特殊操作" ? sharedActions[code] : undefined;
               return <div key={code} className="role-page-editor__grant">
-                <Checkbox checked={value.includes(code)} onChange={event => toggle(code, event.target.checked)}>{PERMISSION_LABEL[code]}</Checkbox>
+                {grant(code)}
                 {buttons && <small>{buttons}</small>}
                 {(related.length > 1 || localUses > 1 || buttons) && <details><summary>当前共用 · 查看关联</summary>
                   <small>{related.map(page => page.page).join("、")}</small>

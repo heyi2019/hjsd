@@ -129,3 +129,34 @@
     color: var(--tech-cyan);
   }
 }
+
+.role-compare { margin-block-end: var(--space-3); }
+.role-compare summary { cursor: pointer; color: var(--color-primary-text); }
+.role-compare__columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-block: var(--space-2);
+}
+.role-compare__columns > div {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.role-compare__columns .ant-select { width: 100%; min-width: 0; }
+.role-sensitive {
+  display: inline-block;
+  color: var(--color-primary-text);
+  font: var(--font-caption);
+  margin-inline-start: var(--space-1);
+  padding-inline: var(--space-1);
+  border: var(--border-w) solid currentColor;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+.role-review { max-height: 50dvh; overflow: auto; overflow-wrap: anywhere; }
+.role-review > div { margin-block-end: var(--space-2); }
+.role-filters { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+.role-filters .ant-input-affix-wrapper { flex: 1 1 180px; }

@@ -10,7 +10,7 @@ const exits = [
   "a[href^='#/']:not([target=_blank])",
 ].join(",");
 
-export function BrandingLeaveGuard({ dirty, discard }: { dirty: boolean; discard: () => void }) {
+export function SettingsLeaveGuard({ dirty, discard, description }: { description: string; dirty: boolean; discard: () => void }) {
   const [leave, setLeave] = useState<() => void>();
   useEffect(() => {
     if (!dirty) {
@@ -51,7 +51,7 @@ export function BrandingLeaveGuard({ dirty, discard }: { dirty: boolean; discard
   }, [dirty]);
 
   return <ConfirmDialog open={dirty && !!leave} title="放弃未保存的修改？"
-    description="系统名称或 Logo 尚未保存，离开后将丢失本次修改。"
+    description={description}
     danger okText="放弃并离开" cancelText="继续编辑" onCancel={() => setLeave(undefined)}
     onConfirm={async () => {
       discard();

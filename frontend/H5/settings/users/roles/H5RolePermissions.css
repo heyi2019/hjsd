@@ -9,3 +9,14 @@
   border-radius: 0;
   background: transparent;
 }
+.h5-settings .roles-editor-actions.ant-space {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--color-antd-bg-container);
+  padding-block: var(--space-2);
+  border-top: var(--border-w) solid var(--h5-line);
+}
+.h5-settings .role-filters .ant-segmented { width: 100%; }
+.h5-settings .role-filters .ant-segmented-item { flex: 1; }
+.h5-settings .role-filters .ant-segmented-item-label { padding-inline: var(--space-half); }

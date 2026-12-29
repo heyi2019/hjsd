@@ -1,3 +1,5 @@
+import { useConfigDraft } from "../useConfigDraft";
+import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
 import { scheduleEntry } from "@/shared/state/settingsEntryRead";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { useFileReadSignal } from "@/shared/hooks/useFileReadSignal";
@@ -82,7 +84,11 @@ function ScheduleSettings() {
     });
   };
   const issue = schedule ? dayScheduleError(schedule) : undefined;
-  const changed = !!draft || Object.keys(images).length > 0;
+  const guard = useConfigDraft("欢迎语与背景");
+  const changedPeriods = dayPeriods.filter(({ id }) => id in images ||
+    schedule?.[id].start !== baseline?.[id].start || schedule?.[id].greeting !== baseline?.[id].greeting);
+  const changed = changedPeriods.length > 0;
+  useLayoutEffect(() => { guard.setDirty(changed); }, [changed, guard.setDirty]);
   const save = () => {
     if (!baseline || !schedule || busy || loading || error || issue || conflict || !changed) return;
     void write.run(async () => {
@@ -100,9 +106,10 @@ function ScheduleSettings() {
   };
   return <Card className="glass workbench-schedule-panel" loading={loading && !baseline}
     title={<h3 className="ui-card-heading"><HelpHint label="欢迎语与背景" text="欢迎语与背景">已保存的背景会显示在登录页和系统顶栏，登录后的深色模式会自动调暗。欢迎语显示在工作台。</HelpHint></h3>}>
-    <ErrorBanner error={error} onRetry={refresh} retrying={loading} />
+    <ConfirmDialog {...guard.confirm} title="放弃欢迎语与背景修改？" description="未保存的时段、欢迎语和图片修改将丢失。" danger okText="放弃修改" cancelText="继续编辑" />
+    <ErrorBanner error={error} onRetry={() => guard.proceed(refresh)} retrying={loading} />
     {schedule && baseline && <>
-      <p className="workbench-schedule-intro">点选时段换图。</p>
+      <p className="workbench-schedule-intro">点选时段换图。{changed && <span role="status">待保存：{changedPeriods.map(period => period.label).join("、")}。保存后对所有账号生效。</span>}</p>
       <ScheduleEditor schedule={schedule} images={images} name={displayName?.trim() || username} issue={issue}
         busy={busy || loading} reading={upload.pending} onChange={setDraft} onUpload={replace}
         onRestore={id => {
@@ -114,7 +121,7 @@ function ScheduleSettings() {
         }} />
       {issue && <Alert type="error" message={issue.message} showIcon />}
       <ErrorBanner error={upload.error} />
-      <ErrorBanner error={write.error} onRetry={conflict ? refresh : undefined} retrying={loading} />
+      <ErrorBanner error={write.error} onRetry={conflict ? () => guard.proceed(refresh) : undefined} retrying={loading} />
       <div ref={actions} className="workbench-schedule-actions">
         <PermissionButton permission="schedule.manage" disabled={busy || loading} onClick={() => reset(true)}>恢复默认</PermissionButton>
         <Space>

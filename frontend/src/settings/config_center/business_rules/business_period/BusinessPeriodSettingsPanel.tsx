@@ -1,3 +1,5 @@
+import { useConfigDraft } from "../../useConfigDraft";
+import { ConfirmDialog as DraftDialog } from "@/shared/ui/modals/ConfirmDialog";
 import { CalendarOutlined } from "@ant-design/icons";
 import { Card, Form, InputNumber, Space } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -17,6 +19,7 @@ import "./BusinessPeriodSettingsPanel.css";
 
 export function BusinessPeriodSettingsPanel() {
   const [form] = Form.useForm<{ start_day: number }>();
+  const draft = useConfigDraft("当期设置");
   const [editing, setEditing] = useState(false);
   const startDay = Form.useWatch("start_day", form);
   const write = useAsyncAction();
@@ -39,12 +42,14 @@ export function BusinessPeriodSettingsPanel() {
       await optionSetsApi.update(BUSINESS_PERIOD_CODE, { options: [{ value: "start_day", label: String(start_day) }], expected_options: data.options });
       announceBusinessPeriodChange(start_day);
       appMessage.success("当期设置已保存");
+      draft.clear();
       await reload();
       setEditing(false);
     });
   };
   return <Card className="glass" title={mobile ? undefined : <h3 className="ui-card-heading">已配置当期设置</h3>} extra={!editing && <PermissionButton permission="option-set.manage" id={triggerId("period")} type="primary" disabled={loading || !data || Boolean(error)} onClick={() => setEditing(true)}>编辑</PermissionButton>}><section ref={editor} className="business-period-settings">
-    <ErrorBanner error={error} onRetry={() => { write.clearError(); void reload(); }} retrying={loading} />
+    <DraftDialog {...draft.confirm} title="放弃未保存的当期设置？" description="当前起始日尚未保存。" danger okText="放弃修改" cancelText="继续编辑" />
+    <ErrorBanner error={error} onRetry={() => draft.proceed(() => { write.clearError(); void reload(); })} retrying={loading} />
     <div className="business-period-settings__intro">
       <span className="business-period-settings__icon" aria-hidden="true"><CalendarOutlined /></span>
       <div>
@@ -53,7 +58,7 @@ export function BusinessPeriodSettingsPanel() {
     </div>
     <PermissionGate permission="option-set.manage">
       <FieldConfigScope scope="SYSPERIOD" active>
-        <BusinessRegistrationForm className="business-period-settings__form" form={form} layout="vertical" labelCol={{}} wrapperCol={{}} onFinish={save} disabled={!editing || loading || write.pending || Boolean(loadError) || needsReload}>
+        <BusinessRegistrationForm className="business-period-settings__form" form={form} layout="vertical" labelCol={{}} wrapperCol={{}} onValuesChange={(_, values) => draft.setDirty(values.start_day !== data?.start)} onFinish={save} disabled={!editing || loading || write.pending || Boolean(loadError) || needsReload}>
           <div className="business-period-settings__content">
             <div className="business-period-settings__field">
               <CfgItem alwaysActive name="start_day" label="每月起始日" labelHelp="当月没有对应日期时，从当月最后一天开始。" rules={[
@@ -62,7 +67,7 @@ export function BusinessPeriodSettingsPanel() {
               ]}>
                 <InputNumber min={1} max={31} precision={0} suffix="日" />
               </CfgItem>
-              <p>可设置 1 至 31 日。</p>
+              <p>可设置 1 至 31 日。{editing && draft.dirty && data && <span>当前已保存：每月 {data.start} 日。</span>}</p>
             </div>
             <div className="business-period-settings__preview" aria-live="polite">
               <span>周期预览</span>
@@ -71,7 +76,7 @@ export function BusinessPeriodSettingsPanel() {
           </div>
           {editing && <Space className="business-period-settings__actions">
             <PermissionButton permission="option-set.manage" type="primary" htmlType="submit" loading={write.pending}>保存当期设置</PermissionButton>
-            <PermissionButton permission="option-set.manage" disabled={write.pending} onClick={() => { form.setFieldsValue({ start_day: data!.start }); write.clearError(); setEditing(false); }}>取消</PermissionButton>
+            <PermissionButton permission="option-set.manage" disabled={write.pending} onClick={() => { form.setFieldsValue({ start_day: data!.start }); draft.clear(); write.clearError(); setEditing(false); }}>取消</PermissionButton>
           </Space>}
         </BusinessRegistrationForm>
       </FieldConfigScope>

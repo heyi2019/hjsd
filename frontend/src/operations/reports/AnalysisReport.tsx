@@ -59,6 +59,7 @@ const emptyMessages: Partial<Record<AnalysisDimension, string>> = {
   channel: "所选期间暂无按渠道区服统计的已核算订单",
   efficiency: "所选期间暂无可计算资金效率的订单",
   stock: "所选期间入库的订单中，目前没有在库订单",
+  age: "所选入库日期范围内暂无在库订单",
 };
 
 const descriptions = {

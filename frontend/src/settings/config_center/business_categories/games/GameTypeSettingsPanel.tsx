@@ -1,3 +1,5 @@
+import { useConfigDraft } from "../../useConfigDraft";
+import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
 import { GameIconEditor } from "./GameIconEditor";
 import { GameIcon } from "@/shared/ui/game_icon/GameIcon";
 import { moveAdjacent } from "@/shared/lib/moveAdjacent";
@@ -54,6 +56,7 @@ const GameTypeList = memo(function GameTypeList({ openCatalog, catalogVersion }:
   const focusLoadedEditor = useCallback(() => {
     if (document.activeElement === editorRef.current) focusEditor();
   }, [editorRef, focusEditor]);
+  const draft = useConfigDraft("游戏与渠道");
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingSnapshot, setEditingSnapshot] = useState<GameTypeOption | null>(null);
@@ -83,7 +86,7 @@ const GameTypeList = memo(function GameTypeList({ openCatalog, catalogVersion }:
       const original = editingSnapshot?.icon ?? null;
       const iconChanged = values.icon !== undefined && values.icon !== original;
       const payload = {
-        name: values.game_type_name,
+        name: values.game_type_name.trim(),
         ...(iconChanged && { icon_change: { expected: original, image: values.icon ?? null } }),
         ...(editingId !== null && { sort_order: Number(values.sort_order ?? previous?.sort_order ?? 0) }),
         channel_regions: (values.channel_regions ?? previous?.channel_regions ?? [])
@@ -102,6 +105,7 @@ const GameTypeList = memo(function GameTypeList({ openCatalog, catalogVersion }:
         });
         appMessage.success("游戏类型已更新");
       }
+      draft.clear();
       setEditingId(null);
       setEditingSnapshot(null);
       setEditorOpen(false);
@@ -129,6 +133,7 @@ const GameTypeList = memo(function GameTypeList({ openCatalog, catalogVersion }:
 
   const cancelEditing = () => {
     if (submitInFlight.current || runInFlight.current) return;
+    draft.clear();
     setEditingId(null);
     setEditingSnapshot(null);
     setEditorOpen(false);
@@ -205,7 +210,7 @@ const GameTypeList = memo(function GameTypeList({ openCatalog, catalogVersion }:
               size="small"
               id={triggerId(`edit-${row.id}`)} aria-label={`编辑${row.name}`}
               disabled={busy || unavailable}
-              onClick={() => startEditing(row)}
+              onClick={() => draft.dirty && editingId === row.id && editingSnapshot?.name === row.name ? focusEditor() : draft.proceed(() => startEditing(row))}
             >
               编辑
             </PermissionButton>
@@ -247,6 +252,7 @@ const GameTypeList = memo(function GameTypeList({ openCatalog, catalogVersion }:
 
   return (
     <section className="game-type-settings-panel">
+      <ConfirmDialog {...draft.confirm} title="放弃未保存的游戏与渠道修改？" description="尚未保存的名称、图标和渠道设置将丢失。" danger okText="放弃修改" cancelText="继续编辑" />
       <ErrorBanner error={error} onRetry={() => { setMutationError(null); void reload(); }} retrying={loading} />
       <ListCard className="game-type-settings__container h5-settings-cards" headingLevel={3}
         title={<>{mobile && <H5SettingsIcon name="game" size={21} />}已配置游戏类型</>} extra={
@@ -270,8 +276,8 @@ const GameTypeList = memo(function GameTypeList({ openCatalog, catalogVersion }:
         />
       <PermissionGate permission="order-type.manage">
         {editorOpen && <div className="game-type-settings__editor" ref={editorRef} tabIndex={-1} role="region" aria-label={editingId === null ? "新增游戏类型" : "编辑游戏类型"}>
-        <FieldConfigScope scope="SYSGAME" active={true}><FocusLoadedEditor onReady={focusLoadedEditor} /><BusinessRegistrationForm className="settings-editor" labelCol={{}} form={form} layout="inline" onFinish={submit} disabled={busy || unavailable} initialValues={{ sort_order: 0 }}>
-            <CfgItem name="game_type_name" label="游戏类型" rules={[{ required: true, message: "请输入游戏类型" }]}>
+        <FieldConfigScope scope="SYSGAME" active={true}><FocusLoadedEditor onReady={focusLoadedEditor} /><BusinessRegistrationForm className="settings-editor" labelCol={{}} form={form} layout="inline" onFinish={submit} onValuesChange={draft.modified} disabled={busy || unavailable} initialValues={{ sort_order: 0 }}>
+            <CfgItem name="game_type_name" label="游戏类型" rules={[{ required: true, whitespace: true, message: "请输入游戏类型" }]}>
               <Input name="game_type_name" autoComplete="off" placeholder="如：王者荣耀" />
             </CfgItem>
 
@@ -304,7 +310,7 @@ const GameTypeList = memo(function GameTypeList({ openCatalog, catalogVersion }:
             </Form.Item>
             {(
               <Form.Item>
-                <PermissionButton permission="order-type.manage" disabled={busy} onClick={cancelEditing}>取消</PermissionButton>
+                <PermissionButton permission="order-type.manage" disabled={busy} onClick={() => draft.proceed(cancelEditing)}>取消</PermissionButton>
               </Form.Item>
             )}
           </BusinessRegistrationForm></FieldConfigScope>

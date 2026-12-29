@@ -19,9 +19,12 @@ import { useSettingsResource } from "@/shared/state/useSettingsResource";
 import { useReferenceRefresh } from "@/shared/hooks/useReferenceRefresh";
 import { BusinessRegistrationForm, ConfirmButton, DataTable, ErrorBanner, HelpHint, PermissionButton, PermissionGate, StatusTag } from "@/shared/ui";
 
-export function OptionDictionarySection({ code, title, description, titleInTab = false, linkedField, renameOnly = false, allowDisable = false, allowReorder = false, allowDefault = false, allowDelete = true }: {
+export function OptionDictionarySection({ onDraftChange, code, title, description, titleInTab = false, linkedField, renameOnly = false, allowDisable = false, allowReorder = false, allowDefault = false, allowDelete = true }: {
+  onDraftChange?: (dirty: boolean) => void;
   code: string; title: string; description?: string; titleInTab?: boolean; linkedField?: { field_id: number; order_type_code: string }; renameOnly?: boolean; allowDisable?: boolean; allowReorder?: boolean; allowDefault?: boolean; allowDelete?: boolean;
 }) {
+  const [modified, setModified] = useState(false);
+  const mark = (dirty: boolean) => { setModified(dirty); onDraftChange?.(dirty); };
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingValue, setEditingValue] = useState<string | null>(null);
   const [editorStale, setEditorStale] = useState(false);
@@ -89,6 +92,7 @@ export function OptionDictionarySection({ code, title, description, titleInTab =
     const label = option.trim(); if (!label) return;
     if (rows.some((item) => item.value !== editingValue && item.label === label)) { form.setFields([{ name: "option", errors: [`${title}不能重复`] }]); return; }
     const onSuccess = () => {
+      mark(false);
       appMessage.success(editingValue ? `${title}已更新` : `${title}已新增`);
       setEditingValue(null);
       setEditorStale(false);
@@ -134,12 +138,12 @@ export function OptionDictionarySection({ code, title, description, titleInTab =
         <PermissionButton permission={permission} size="small" disabled={!canEdit || rows[0]?.value === row.value} onClick={() => void move(row.value, -1)}>上移</PermissionButton>
         <PermissionButton permission={permission} size="small" disabled={!canEdit || rows[rows.length - 1]?.value === row.value} onClick={() => void move(row.value, 1)}>下移</PermissionButton>
       </>}
-      <PermissionButton permission={permission} size="small" id={triggerId(`edit-${row.value}`)} disabled={!canEdit} onClick={() => {
-        const keepDraft = editorStale && editingValue === row.value;
+      <PermissionButton permission={permission} size="small" id={triggerId(`edit-${row.value}`)} disabled={!canEdit || (modified && !editorStale && editingValue !== row.value)} onClick={() => {
+        const keepDraft = (modified || editorStale) && editingValue === row.value;
         setEditorOpen(true);
         setEditorStale(false);
         setEditingValue(row.value);
-        if (!keepDraft) form.setFieldsValue({ option: row.label });
+        if (!keepDraft) { mark(false); form.setFieldsValue({ option: row.label }); }
       }}>编辑</PermissionButton>
       {allowDisable && (row.disabled ? <PermissionButton permission={permission} size="small" disabled={!canEdit}
         onClick={() => void updateOptions(rows.map((item) => item.value === row.value
@@ -176,12 +180,12 @@ export function OptionDictionarySection({ code, title, description, titleInTab =
           onClick={() => { setEditingValue(null); setEditorStale(false); form.resetFields(); setEditorOpen(true); }}>新增</PermissionButton>
       </PermissionGate>}>
     <ErrorBanner error={error} onRetry={() => void reloadSection()} />
-    <DataTable<OptionItem> loadFailed={Boolean(loadError)} className="master-data-records" h5Summary={["label", "sort_order"]} columns={arrange(columns.filter(column => column.key !== "actions" || writable))} rows={rows} loading={loading} emptyText={loadError ? `${title}数据不可用，请点击重新加载` : `暂无${title}`} pagination={false} rowKey="value" />
-    {writable && <div ref={editorRef} hidden={!editorOpen}>{editorStale && <Alert type="warning" showIcon message="选项已刷新，请重新选择要编辑的选项；当前输入已保留。" />}<FieldConfigScope scope="SYSDICT" active={true}><BusinessRegistrationForm className="dictionary-editor" form={form} layout="inline" onFinish={save} disabled={!canEdit}>
-      <CfgItem name="option" label={title} rules={[{ required: true, message: `请输入${title}` }]}><Input placeholder="请输入名称" /></CfgItem>
+    <DataTable<OptionItem> loadFailed={Boolean(loadError)} className="master-data-records" h5Summary={allowDisable ? ["label", "sort_order", "status"] : ["label", "sort_order"]} columns={arrange(columns.filter(column => column.key !== "actions" || writable))} rows={rows} loading={loading} emptyText={loadError ? `${title}数据不可用，请点击重新加载` : `暂无${title}`} pagination={false} rowKey="value" />
+    {writable && <div ref={editorRef} hidden={!editorOpen}>{editorStale && <Alert type="warning" showIcon message="选项已刷新，请重新选择要编辑的选项；当前输入已保留。" />}<FieldConfigScope scope="SYSDICT" active={true}><BusinessRegistrationForm className="dictionary-editor" form={form} layout="inline" onFinish={save} onValuesChange={() => mark(true)} disabled={!canEdit}>
+      <CfgItem name="option" label={title} rules={[{ required: true, whitespace: true, message: `请输入${title}` }]}><Input placeholder="请输入名称" /></CfgItem>
       {allowDefault && editingValue === null && <Form.Item name="is_default" label="默认" valuePropName="checked"><Switch checkedChildren="是" unCheckedChildren="否" /></Form.Item>}
       <Form.Item><PermissionButton permission={permission} type="primary" htmlType="submit" loading={saving} disabled={editorStale} aria-label={submitLabel} aria-busy={saving}>保存</PermissionButton></Form.Item>
-      <Form.Item><PermissionButton permission={permission} disabled={saving} onClick={() => { setEditingValue(null); setEditorStale(false); setEditorOpen(false); form.resetFields(); }}>取消</PermissionButton></Form.Item>
+      <Form.Item><PermissionButton permission={permission} disabled={saving} onClick={() => { mark(false); setEditingValue(null); setEditorStale(false); setEditorOpen(false); form.resetFields(); }}>取消</PermissionButton></Form.Item>
     </BusinessRegistrationForm></FieldConfigScope></div>}
   </ListCard>;
 }

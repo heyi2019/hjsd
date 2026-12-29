@@ -1,7 +1,7 @@
 import { HelpHint } from "@/shared/ui";
-import { Tabs } from "antd";
+import { DictionaryGroup } from "../DictionaryGroup";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { OptionDictionarySection } from "@/settings/shared/OptionDictionarySection";
+
 
 const dictionaries = [
   { code: "INTERMEDIARY_PLATFORM", title: "经手平台" },
@@ -11,15 +11,8 @@ const dictionaries = [
 
 export function IntermediaryPlatformSettingsPanel() {
   const mobile = useH5Viewport();
-  if (mobile) return <>
-    <h2 className="ui-card-heading" aria-label="中介业务"><HelpHint label="中介业务" text="中介业务">统一维护资金明细相关业务字典；修改后会同步到回收、提号等建单表单。</HelpHint></h2>
-    <div className="ui-stack intermediary-dictionaries">
-      {dictionaries.map((item) => <OptionDictionarySection key={item.code} {...item} allowDisable allowDefault />)}
-    </div>
+  return <>
+    {mobile && <h2 className="ui-card-heading" aria-label="中介业务"><HelpHint label="中介业务" text="中介业务">维护经手平台、中介类型和包赔类型，修改后同步到相关建单表单。</HelpHint></h2>}
+    <DictionaryGroup stacked={mobile} items={dictionaries.map(item => ({ ...item, allowDisable: true, allowDefault: true }))} />
   </>;
-  return <Tabs className="dictionary-tabs" destroyOnHidden items={dictionaries.map((item) => ({
-    key: item.code,
-    label: item.title,
-    children: <OptionDictionarySection titleInTab {...item} allowDisable allowDefault />,
-  }))} />;
 }

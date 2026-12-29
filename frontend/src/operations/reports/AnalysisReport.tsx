@@ -56,6 +56,7 @@ const compactSummary: Partial<Record<AnalysisDimension, readonly string[]>> = {
 const emptyMessages: Partial<Record<AnalysisDimension, string>> = {
   customer: "所选期间暂无可统计的买家订单",
   game: "所选期间暂无按游戏统计的已核算订单",
+  channel: "所选期间暂无按渠道区服统计的已核算订单",
 };
 
 const descriptions = {

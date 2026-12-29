@@ -1,0 +1,86 @@
+import { DeleteOutlined, EditOutlined, FileTextOutlined, PlusOutlined, UndoOutlined } from "@ant-design/icons";
+import { Popover } from "antd";
+import type { AuditLogRow } from "@/shared/api/types/ops";
+import { PERMISSION_LABEL } from "@/shared/lib/labels";
+import { auditReason } from "./auditLabels";
+
+const icons = { create: PlusOutlined, edit: EditOutlined, remove: DeleteOutlined, reset: UndoOutlined, other: FileTextOutlined };
+
+function actionKind(action: string) {
+  if (/(^|_)RESET(_|$)/.test(action)) return "reset";
+  if (/(^|_)(DELETE|REMOVE)(_|$)/.test(action)) return "remove";
+  if (/(^|_)(CREATE|ADD)(_|$)/.test(action)) return "create";
+  if (/(^|_)(UPDATE|EDIT|CHANGE|DISABLE|DEFAULT)(_|$)/.test(action)) return "edit";
+  return "other";
+}
+
+export function AuditAction({ action, label, mobile }: { action: AuditLogRow["action"]; label: string; mobile: boolean }) {
+  const kind = actionKind(action?.toUpperCase() ?? "");
+  const Icon = icons[kind];
+  return <span className="audit-action" data-action={action} data-kind={kind}>
+    <Icon aria-hidden className={mobile ? "h5-audit-icon" : undefined} /><span>{label}</span>
+  </span>;
+}
+
+// 快照可能包含凭据、联系方式或嵌套业务数据。只比较两侧均已返回的已知字段。
+const fields = {
+  name: "名称", is_zero_principal: "零本金", label: "显示名称", is_active: "启用状态", is_default: "默认项",
+  is_visible: "是否显示", is_required: "必填", sort_order: "排序号", status: "状态",
+  amount: "金额", refund_amount: "退款金额", paid_total: "累计收款", pay_day: "发薪日",
+};
+
+function describe(key: keyof typeof fields, value: unknown, entity: string) {
+  if (value === null) return "未设置";
+  if (key.startsWith("is_") && typeof value === "boolean") return value ? "是" : "否";
+  if (key === "status" && (value === "ACTIVE" || value === "DISABLED")) return value === "ACTIVE" ? "启用" : "停用";
+  if (key === "name" && /^(role|pool|Pool|GameTypeOption|OrderTypeDef|game_type|order_type|option_set|team|system_branding)$/.test(entity)
+      && typeof value === "string") return value || "空";
+  if (key === "label" && /^(order_form_field|order_form_section|list_column_config|option_set)$/.test(entity)
+      && typeof value === "string") return value || "空";
+  if (["amount", "refund_amount", "paid_total", "sort_order", "pay_day"].includes(key)
+      && (typeof value === "number" || typeof value === "string") && /^-?\d+(\.\d+)?$/.test(String(value))) return String(value);
+}
+
+function changes({ before, after, entity_type }: AuditLogRow) {
+  if (!before || !after || typeof before !== "object" || typeof after !== "object") return [];
+  const previous = before as Record<string, unknown>;
+  const next = after as Record<string, unknown>;
+  const items = (Object.keys(fields) as (keyof typeof fields)[]).flatMap(key => {
+    const from = describe(key, previous[key], entity_type ?? "");
+    const to = describe(key, next[key], entity_type ?? "");
+    return from && to && from !== to ? [{ label: fields[key], from, to }] : [];
+  });
+  // 仅核对服务端下发的角色快照。忽略排序及未知权限，不透出内部编码。
+  if (entity_type === "role" && Array.isArray(previous.permissions) && Array.isArray(next.permissions)) {
+    const beforeCodes = new Set(previous.permissions);
+    const afterCodes = new Set(next.permissions);
+    const removed: string[] = [];
+    const added: string[] = [];
+    for (const [code, label] of Object.entries(PERMISSION_LABEL)) {
+      if (beforeCodes.has(code) === afterCodes.has(code)) continue;
+      (beforeCodes.has(code) ? removed : added).push(label);
+    }
+    if (removed.length || added.length) {
+      items.push({ label: "权限差异", from: removed.join("、") || "—", to: added.join("、") || "—" });
+    }
+  }
+  return items;
+}
+
+export function AuditChange({ row }: { row: AuditLogRow }) {
+  const items = changes(row);
+  const reason = auditReason(row.reason ?? null);
+  if (!items.length) return reason;
+  return <div className="audit-change">
+    <Popover trigger="click" title="变更详情" content={<div className="audit-change-detail">
+      <div><span>字段</span><span>修改前</span><span>修改后</span></div>
+      {items.map(item => <div key={item.label}><span>{item.label}</span><span>{item.from}</span><strong>{item.to}</strong></div>)}
+      {row.reason && <p>{reason}</p>}
+    </div>}>
+      <button type="button" className="audit-object-link" aria-label="查看变更详情" onClick={event => event.stopPropagation()}>
+        {items[0].label}变更{items.length > 1 && `等 ${items.length} 项`}
+      </button>
+    </Popover>
+    {row.reason && <span>{reason}</span>}
+  </div>;
+}

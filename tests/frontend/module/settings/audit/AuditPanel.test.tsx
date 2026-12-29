@@ -70,9 +70,10 @@ describe("AuditPanel：审计记录", () => {
         { ...rows[0], id: 2, occurred_at: `${day}T09:30:00` },
       ]));
       renderLight(<AuditPanel />, { user: "admin" });
-      const time = await screen.findByText(sameDay ? "10:15" : "2026-10-01 10:15");
-      expect(screen.getByText(sameDay ? "09:30" : "2026-09-30 09:30")).toBeVisible();
-      expect(screen.queryAllByText("2026年10月01日")).toHaveLength(sameDay ? 1 : 0);
+      const time = await screen.findByText("10:15");
+      expect(screen.getByText("09:30")).toBeVisible();
+      expect(screen.queryAllByText("2026年10月01日")).toHaveLength(1);
+      expect(screen.queryAllByText("2026年09月30日")).toHaveLength(sameDay ? 0 : 1);
       await ui.click(within(time.closest("tr")!).getByRole("button", { name: "更多字段" }));
       expect(screen.getByText("核对原始订单")).toBeVisible();
       act(() => updateListColumnScope({ code: "AUDIT_LOG", label: "审计记录", columns: [
@@ -327,6 +328,36 @@ describe("AuditPanel：审计记录", () => {
     await ui.click(screen.getByTitle("2"));
     expect(await screen.findByText("后续操作人")).toBeInTheDocument();
     expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 20, offset: 20 }));
+    vi.mocked(auditApi.list).mockClear();
+    await selectOrderType();
+    await screen.findByText("首页操作人");
+    expect(auditApi.list).toHaveBeenCalledTimes(1);
+    expect(auditApi.list).toHaveBeenCalledWith(expect.objectContaining({ entity_type: "order", offset: 0 }));
+    await ui.click(screen.getByRole("button", { name: "移除对象类型筛选" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ entity_type: undefined })));
+  });
+
+  it("审计变更仅展示允许对比的字段，隐藏凭证及未变更值", async () => {
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], entity_type: "role", action: "ROLE_UPDATE",
+      before: { name: "旧角色", permissions: ["order.read", "unknown.permission"], game_password: "禁止回显", sort_order: 3 },
+      after: { name: "新角色", permissions: ["inventory.read"], game_password: "新密文", sort_order: 3 },
+    }]));
+    renderLight(<AuditPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "查看变更详情" }));
+    expect(await screen.findByText("旧角色")).toBeVisible();
+    expect(screen.getAllByText("新角色").length).toBeGreaterThan(0);
+    expect(screen.getByText("查看订单台账")).toBeVisible();
+    expect(screen.getByText("查看库存台账")).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/禁止回显|新密文|排序号|unknown.permission/);
+  });
+
+  it("对象类型加载失败时单独重试，不重复查询记录", async () => {
+    vi.mocked(auditApi.entityTypes).mockRejectedValueOnce(new Error("读取失败"));
+    renderLight(<AuditPanel />, { user: "admin" });
+    expect(await screen.findByText(/对象类型加载失败/)).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(auditApi.entityTypes).toHaveBeenCalledTimes(2));
+    expect(auditApi.list).toHaveBeenCalledTimes(1);
   });
 
   it("默认不限制日期，选择完整日期范围后筛选", async () => {
@@ -351,6 +382,9 @@ describe("AuditPanel：审计记录", () => {
     const args = vi.mocked(auditApi.list).mock.calls.slice(-1)[0]?.[0];
     expect(args?.from).toBe("2026-01-01");
     expect(args?.to).toBe("2026-12-31");
+    expect(screen.getAllByRole("button", { name: "移除日期筛选" })).toHaveLength(1);
+    await ui.click(screen.getByRole("button", { name: "移除日期筛选" }));
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ from: undefined, to: undefined })));
     expect(await screen.findByText("审计经办人")).toBeInTheDocument();
   });
 
@@ -614,6 +648,10 @@ describe("AuditPanel：审计记录", () => {
     for (const label of ["删除返点", "返点结算", "冲销返点", "取消返点", "取消押金", "冲销流水"]) {
       expect(screen.queryByText(label, { selector: ".ant-select-item-option-content" })).toBeNull();
     }
+    await ui.keyboard("{Escape}");
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(auditApi.actions).toHaveBeenCalledTimes(2));
+    expect(auditApi.list).toHaveBeenCalledTimes(1);
   });
 
   it("旧审计缺少流水时保留原因，零退款终止不提示缺失", async () => {

@@ -1,8 +1,9 @@
 import { auditObjectNames, auditObjectQuery, auditObjectSearchCodes, isSelectableAuditEntityType } from "./auditLabels";
 import { AUDIT_CONFIG_ITEMS, ENTITY_TYPE_VALUES } from "./auditHelpers";
 import { useCachedListScopes, useListDefaults } from "@/shared/lib/lists/listColumns";
+import { useSettingsResource } from "@/shared/state/useSettingsResource";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { auditApi } from "../../shared/api/reports.api";
 import type { AuditLogRow } from "../../shared/api/types/ops";
 import { normalizeError } from "../../shared/api/client";
@@ -11,6 +12,14 @@ import { useOptionSet, useOptionSetWithHistory } from "@/shared/lib/options/opti
 import { useFormScopes } from "../config_center/field_configuration/form_fields/formScopes";
 import { CONFIG_ENTITY_TYPE_LABEL, POOL_AUDIT_ENTITY_TYPES } from "../configCatalog";
 import type { AuditNavigation } from "./useAuditNavigation";
+
+const empty = { configItem: "", entityType: "", entityId: "", action: "", actor: "", fromDate: "", toDate: "" };
+
+async function loadActors() {
+  const values = await auditApi.actors();
+  if (!Array.isArray(values)) throw new Error("操作人列表数据不完整");
+  return values;
+}
 
 export function useAuditQuery(resume: AuditNavigation["resume"]) {
   const [rows, setRows] = useState<AuditLogRow[]>([]);
@@ -21,26 +30,37 @@ export function useAuditQuery(resume: AuditNavigation["resume"]) {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const requestRef = useRecoverableQuery(true);
-  const [configItem, setConfigItem] = useState(resume?.configItem ?? "");
-  const [entityType, setEntityType] = useState(resume?.entityType ?? "");
-  const [entityId, setEntityId] = useState(resume?.entityId ?? "");
+  const [filters, setFilters] = useState(() => ({
+    configItem: resume?.configItem ?? "", entityType: resume?.entityType ?? "", entityId: resume?.entityId ?? "",
+    action: resume?.action ?? "", actor: resume?.actor ?? "", fromDate: resume?.fromDate ?? "", toDate: resume?.toDate ?? "",
+  }));
+  const { configItem, entityType, entityId, action, actor, fromDate, toDate } = filters;
   const [entityKeyword, setEntityKeyword] = useState("");
   const [entityIds, setEntityIds] = useState<string[]>([]);
   const [entityIdsLoading, setEntityIdsLoading] = useState(false);
   const [entityIdsError, setEntityIdsError] = useState<{ message: string; code?: string } | null>(null);
   const [entityIdsAttempt, setEntityIdsAttempt] = useState(0);
-  const [action, setAction] = useState(resume?.action ?? "");
-  const [actor, setActor] = useState(resume?.actor ?? "");
-  const [fromDate, setFromDate] = useState(resume?.fromDate ?? "");
-  const [toDate, setToDate] = useState(resume?.toDate ?? "");
-  const [actionOptions, setActionOptions] = useState<string[]>(Object.keys(AUDIT_ACTION_LABEL));
-  const [observedEntityTypes, setObservedEntityTypes] = useState<string[]>([]);
+  const update = (patch: Partial<typeof empty>) => {
+    const next = { ...filters, ...patch };
+    if (patch.configItem) next.entityType = "";
+    if (patch.entityType) next.configItem = "";
+    if (next.entityType !== entityType) {
+      next.entityId = "";
+      setEntityIds([]);
+    }
+    if (next.entityType !== entityType || patch.entityId !== undefined || patch.configItem) setEntityKeyword("");
+    setFilters(next);
+    setPage(1);
+  };
+  const clear = () => update(empty);
+  const actions = useSettingsResource(auditApi.actions);
+  const types = useSettingsResource(auditApi.entityTypes);
+  const actors = useSettingsResource(loadActors);
+  const actionOptions = actions.data ?? Object.keys(AUDIT_ACTION_LABEL);
+  const observedEntityTypes = types.data ?? [];
   const lists = useCachedListScopes();
   const { scopes: forms } = useFormScopes(entityType.startsWith("order_form_") || rows.some(row => row.entity_type?.startsWith("order_form_")));
   const objectNames = useMemo(() => auditObjectNames(forms, lists), [forms, lists]);
-  const [actorOptions, setActorOptions] = useState<Array<{ username: string; display_name: string }>>([]);
-  const [actorOptionsError, setActorOptionsError] = useState<{ message: string; code?: string } | null>(null);
-  const [actorOptionsAttempt, setActorOptionsAttempt] = useState(0);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const invalidDateRange = Boolean(fromDate && toDate && fromDate > toDate);
   const hasFilters = Boolean(configItem || entityType || entityId || action || actor || fromDate || toDate);
@@ -78,34 +98,7 @@ export function useAuditQuery(resume: AuditNavigation["resume"]) {
       if (requestRef.isCurrent(request)) setLoading(false);
     }
   }, [configItem, entityType, entityId, action, actor, fromDate, toDate, page, pageSize, invalidDateRange]);
-  const filterKey = JSON.stringify([configItem, entityType, entityId, action, actor, fromDate, toDate]);
-  const previousFilter = useRef(filterKey);
-  useEffect(() => {
-    if (previousFilter.current === filterKey) return;
-    previousFilter.current = filterKey;
-    setPage(1);
-  }, [filterKey]);
   useEffect(() => { void load(); return () => { requestRef.invalidate(); }; }, [load]);
-  useEffect(() => {
-    auditApi.actions().then(setActionOptions).catch(() => undefined);
-  }, []);
-  useEffect(() => {
-    let active = true;
-    auditApi.entityTypes().then((types) => { if (active) setObservedEntityTypes(types); }).catch(() => undefined);
-    return () => { active = false; };
-  }, []);
-  useEffect(() => {
-    let active = true;
-    const loadActors = async () => {
-      try {
-        const values = await auditApi.actors();
-        if (!Array.isArray(values)) throw new Error("操作人列表数据不完整");
-        if (active) { setActorOptions(values); setActorOptionsError(null); }
-      } catch (cause) { if (active) setActorOptionsError(normalizeError(cause)); }
-    };
-    void loadActors();
-    return () => { active = false; };
-  }, [actorOptionsAttempt]);
   useEffect(() => {
     let active = true;
     setEntityIds([]);
@@ -157,11 +150,9 @@ export function useAuditQuery(resume: AuditNavigation["resume"]) {
     .filter(isSelectableAuditEntityType)
     .map((value) => ({ value, label: entityTypeLabel(value) }));
   return {
-    rows, page, setPage, pageSize, setPageSize, total, loading, configItem, setConfigItem, entityType,
-    setEntityType, entityId, setEntityId, setEntityKeyword, entityIds, setEntityIds, entityIdsLoading,
-    entityIdsError, setEntityIdsAttempt, action, setAction, actor, setActor, fromDate, setFromDate,
-    toDate, setToDate, actionOptions, objectNames, actorOptions, actorOptionsError,
-    setActorOptionsAttempt, error, invalidDateRange, hasFilters, load, display, entityTypeLabel,
+    rows, page, setPage, pageSize, setPageSize, total, loading, ...filters, update, clear, setEntityKeyword,
+    entityIds, entityIdsLoading, entityIdsError, setEntityIdsAttempt, actions, types, actors, actionOptions,
+    objectNames, actorOptions: actors.data ?? [], error, invalidDateRange, hasFilters, load, display, entityTypeLabel,
     entityNumberPlaceholder, entityTypeOptions
   };
 }

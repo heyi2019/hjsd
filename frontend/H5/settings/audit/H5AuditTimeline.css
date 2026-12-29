@@ -75,6 +75,22 @@
       margin-inline-start: var(--space-4);
       margin-block-end: var(--space-2);
     }
+    & .audit-summary-object {
+      display: block;
+      font: var(--font-caption);
+      color: var(--settings-muted);
+      overflow-wrap: anywhere;
+    }
+    & .h5-record:has(.h5-audit-group) { margin-block-start: var(--ui-control-height); }
+    & .h5-audit-group {
+      position: absolute;
+      inset-inline: var(--space-1);
+      bottom: 100%;
+      height: var(--ui-control-height);
+      display: flex;
+      align-items: center;
+    }
+    & .h5-record:has(.h5-audit-group) > dl:first-child::after { display: none; }
     & .h5-audit-icon {
       position: absolute;
       top: 50%;
@@ -84,10 +100,11 @@
       height: 38px;
       padding: var(--space-2);
       border-radius: 50%;
-      color: var(--color-primary);
+      color: var(--audit-color);
+      font-size: var(--fs-title-2);
+      justify-content: center;
       background: color-mix(in srgb, currentColor 10%, var(--color-antd-bg-container));
-      &[data-icon="game"] { color: var(--color-success); }
-      &[data-icon="money"] { color: var(--color-warning); }
+
     }
     & tr.ant-table-row .h5-record::before {
       content: "";

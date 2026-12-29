@@ -89,3 +89,54 @@
   max-width: 75vw;
   overflow-wrap: anywhere;
 }
+
+.audit-selected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+  & .ant-btn {
+    max-width: 100%;
+    font: var(--font-body-s);
+    & > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+  }
+}
+.audit-records .audit-action {
+  --audit-color: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  vertical-align: middle;
+  &[data-kind="create"] { --audit-color: var(--color-success); }
+  &[data-kind="remove"] { --audit-color: var(--color-error); }
+  &[data-kind="edit"] { --audit-color: var(--color-primary-text); }
+  &[data-kind="reset"] { --audit-color: var(--warning-ink); }
+  & > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+.settings-desktop .audit-records .audit-action[data-kind] {
+  color: var(--audit-color);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.audit-change {
+  display: grid;
+  white-space: normal;
+  & > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+.audit-change-detail {
+  width: min(72vw, 400px);
+  max-height: 50vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  & > div {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr 1.4fr;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+    border-bottom: var(--border-w) solid var(--color-border);
+  }
+  & > div:first-child { font: var(--font-caption); color: var(--color-text-secondary); }
+  & strong { color: var(--color-primary-text); }
+  & p { margin: var(--space-2) 0 0; }
+}

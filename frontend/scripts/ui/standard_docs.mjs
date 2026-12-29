@@ -9,23 +9,23 @@ const matrix = {
   "03": ["计数类型、状态枚举", "长金额、表格对齐与截断"],
   "04": ["状态标签映射", "图标、错误提示和业务语义"],
   "05": ["组件来源、表单接线、共享控件实测", "交互和多状态差异"],
-  "06": ["双端错误态和趋势图双主题截图、分页截图、文字对比度", "渐变、图像及混合背景落字位置"],
-  "07": ["焦点变化、触控间距和可访问名称巡检", "读屏、200% 缩放、减少动效"],
+  "06": ["双平台错误态、趋势图和分页截图，文字、输入值与占位符对比度", "渐变、图像及混合背景落字位置"],
+  "07": ["焦点变化、触控间距、可访问名称、双倍缩放等效视口", "读屏、浏览器原生缩放、减少动效"],
   "08": ["双端表单错误态与操作可达性", "长标签、软键盘、窄容器"],
   "09": ["字号基准和表单配置接线", "字段层级、临界值降列"],
   "10": ["主导航五档宽度和触屏横屏搜索框", "分屏与真机横屏"],
   "11": ["桌面默认页和客户详情抽屉", "角色、列表配置、其他详情"],
   "12": ["导航结构、安全区声明和入口数量", "权限差异与真机安全区"],
   "13": ["筛选展开、详情返回", "滚动恢复、下拉刷新及软键盘"],
-  "14": ["工具栏尺寸、间距、时序和导出归属", "仅导出、无导出等权限组合"],
-  "15": ["统计行间距和容器越界", "分列临界值与侧栏折叠"],
+  "14": ["工具栏尺寸、圆角、间距、长查询与清空、时序和导出归属", "仅导出、无导出等权限组合"],
+  "15": ["统计行间距、容器越界与侧栏折叠", "不同侧栏宽度和布局偏好"],
   "16": ["后台偏好、翻页、临时切换、刷新恢复与清除后请求", "其他列表及真实配置写入"],
   "17": ["弹窗、抽屉、表单报错及双主题截图", "短屏和异步状态切换"],
   "18": ["正数、负数、零值、缺失值、悬停和键盘读数", "其他图例及密集数据"],
-  "19": ["打开、校验、关闭和操作命中", "编辑原行、首焦点和 Tab 顺序"],
-  "20": ["容器三档临界值前后、配置上限、底部操作宽度", "拖动、跨端切换和特殊字段"],
+  "19": ["打开、校验、关闭、多点命中与浮层边界", "编辑原行、首焦点和 Tab 顺序"],
+  "20": ["分列断点、配置上限、底部操作、拖动缩放、最大化与还原", "跨端切换和特殊字段"],
   "21": ["长金额、对齐、下钻返回、空态与周期恢复", "真实数据与跨年组合"],
-  "22": ["布局变量、实际间距、横滚、重叠和操作裁切", "未打开的页面、列表空态与换行组合"],
+  "22": ["布局变量、实际间距、横滚、图标与文字重叠、标题及操作裁切", "未打开的页面、列表空态与换行组合"],
 };
 
 function section(doc, name, content) {
@@ -39,14 +39,25 @@ export function renderStandard(doc) {
   const items = [...doc.matchAll(/^\| UI-(\d+) \| ([^|]+) \|/gm)];
   if (items.length !== Object.keys(matrix).length || new Set(items.map(m => m[1])).size !== items.length
     || items.some(m => !Object.hasOwn(matrix, m[1]))) throw Error("验收清单与覆盖矩阵的编号不一致");
-  const { controls, gaps, radius, viewport } = standard;
+  const { controls, gaps, radius, viewport, toolbar } = standard;
   const dimension = key => base["--ui-control-height" + (key ? "-" + key : "")];
-  doc = doc.replace(/常规控件高 [\d.]+px、圆角 [\d.]+px、间距 [\d.]+px/g,
+  doc = doc.replace(/常规控件高[^。|\n]+(?=。PC 直接展开)/g,
     "常规控件高 " + dimension() + "、圆角 " + base["--radius-toolbar"] + "、间距 " + gaps.filter[0] + "px");
   const { singleMax, tripleMin, fourMin } = standard.columns;
   doc = doc.replace(/≥\d+px 最多 4 列，[^。]+。/g,
     "≥" + fourMin + "px 最多 4 列，≥" + tripleMin + "px 且不足 " + fourMin + "px 最多 3 列，超过 " +
     singleMax + "px 且不足 " + tripleMin + "px 最多 2 列，≤" + singleMax + "px 单列。");
+  doc = doc.replace(/单行搜索框按可用空间在[^。|\n]+工具栏与内容相隔 [\d.]+px/g,
+    "单行搜索框按可用空间在 " + toolbar.search + "–" + toolbar["search-max"] + "px 内调整，日期范围 " + toolbar.period +
+    "px、日期快捷组 " + toolbar.presets + "px、标准导出按钮 " + toolbar.export + "px，工具栏与内容相隔 " + gaps.section[0] + "px")
+    .replace(/PC 工具栏普通单选框 [^；|\n]+；人员多选框（[^）]+）宽度随已选姓名增长、下限 \d+px/g,
+      "PC 工具栏普通单选框 " + toolbar.select + "px，长内容 " + toolbar.long + "px；人员多选框（`ToolbarMultiSelect`）宽度随已选姓名增长、下限 " + toolbar.person + "px")
+    .replace(/页码、前后翻页及每页条数选择使用 [\d.]+px/g, "页码、前后翻页及每页条数选择使用 " + dimension("compact"))
+    .replace(/≤\d+px 的电脑窄窗与手机沿用 H5。横屏高度 ≤\d+px/g,
+      "≤" + viewport.narrow + "px 的电脑窄窗与手机沿用 H5。横屏高度 ≤" + viewport.landscapeHeight + "px");
+  for (const phrase of ["常规控件高 ", "单行搜索框按可用空间在 ", "PC 工具栏普通单选框 ", "每页条数选择使用 ", "的电脑窄窗与手机沿用 H5。横屏高度 ≤", "px 最多 4 列，≥"]) {
+    if (doc.split(phrase).length !== 2) throw Error("请检查规范正文中的标准值 " + phrase);
+  }
   const cell = n => n == null ? "—" : n + "px";
   const lines = controls.map(({label, font, height}) =>
     ["", label, cell(font?.[0]), cell(font?.[1]), cell(height), ""].join(" | ").trim());

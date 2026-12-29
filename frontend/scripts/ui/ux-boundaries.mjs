@@ -57,7 +57,7 @@ export function inspectBoundaries(standard) {
   const root = document.documentElement;
   const width = root.clientWidth, height = root.clientHeight;
   const violations = [];
-  const counts = { viewport: 1, containers: 0, pairs: 0, overlays: 0, actions: 0, revealed: 0, fonts: 0, heights: 0, gaps: 0 };
+  const counts = { viewport: 1, containers: 0, pairs: 0, overlays: 0, images: 0, actions: 0, revealed: 0, fonts: 0, heights: 0, widths: 0, radii: 0, gaps: 0 };
   const round = value => Math.round(value * 100) / 100;
   const describe = el => el.localName + [...el.classList].slice(0, 3).map(c => "." + c).join("");
   const record = (rule, el, actual, expected, parent) => {
@@ -112,6 +112,75 @@ export function inspectBoundaries(standard) {
   }
   // 搜索外壳和输入文字必须成对出现。其他页面的命中不能抵消当前页的缺项。
   if (coverage.search || coverage.searchText) required.push("search", "searchText");
+  const allVisible = selector => [...document.querySelectorAll(selector)].filter(el =>
+    visible(el) && el.getBoundingClientRect().width && el.getBoundingClientRect().height);
+  // 图标即便不接收点击也能遮住文字。只对同一列表项、卡片或工具栏内的实际文本行测量。
+  for (const image of allVisible("img, .game-icon")) {
+    const item = image.closest('.h5-card-row, .h5-card-button, .ui-card-heading, .ui-filter-bar, [role="listitem"], li');
+    if (!item) continue;
+    counts.images++;
+    const box = image.getBoundingClientRect();
+    const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      if (!text.data.trim() || image.contains(text) || !visible(text.parentElement)) continue;
+      range.selectNodeContents(text);
+      const overlap = [...range.getClientRects()].some(line =>
+        Math.min(line.right, box.right) - Math.max(line.left, box.left) > tolerance &&
+        Math.min(line.bottom, box.bottom) - Math.max(line.top, box.top) > tolerance);
+      if (overlap) {
+        record("image-text-overlap", image, describe(text.parentElement), "图标与文字分离", item);
+        break;
+      }
+    }
+  }
+  // 在每个工具栏内部检查配对，避免另一个工具栏的正常输入抵消本处缺项。
+  for (const el of allVisible(".ui-filter-search, .ui-search-field")) {
+    if (!el.matches("input") && ![...el.querySelectorAll("input")].some(visible)) {
+      record("missing-control", el, 0, "可见搜索输入");
+    }
+  }
+  for (const el of allVisible(".ui-card-heading,.ant-card-head-title,.ant-modal-title,.ant-drawer-title,[role=heading],h1,h2,h3")) {
+    const css = getComputedStyle(el);
+    if ((el.scrollWidth > el.clientWidth + tolerance && el.clientWidth && ["hidden","clip"].includes(css.overflowX))
+      || (el.scrollHeight > el.clientHeight + tolerance && el.clientHeight && ["hidden","clip"].includes(css.overflowY))) {
+      const description = (el.getAttribute("aria-describedby") || "").split(/\s+/)
+        .some(id => id && document.getElementById(id)?.textContent.trim());
+      if (!el.title.trim() && !description) record("text-clipped", el, [el.scrollWidth,el.scrollHeight], [el.clientWidth,el.clientHeight]);
+    }
+  }
+  for (const el of allVisible(".ant-pagination-item,.ant-pagination-prev,.ant-pagination-next,.ant-pagination-options .ant-select-selector")) {
+    const actual = el.getBoundingClientRect().height;
+    counts.heights++;
+    if (Math.abs(actual - standard.paginationHeight) > tolerance) record("render-height", el, round(actual), standard.paginationHeight);
+  }
+  if (!mobile) {
+    const t = standard.toolbar;
+    for (const [selector, min, max = min] of [
+      [".ui-filter-search",t.search,t["search-max"]], [".ant-picker-range",t.period],
+      [".ui-toolbar-presets",t.presets], [".ui-toolbar-select:not(.ui-toolbar-select--long)",t.select],
+      [".ui-toolbar-select--long",t.long], [".ui-filter-multi",t.person,Infinity], [".ui-export-button",t.export],
+    ]) {
+      for (const el of allVisible(".ui-desktop-toolbar " + selector)) {
+        const box = el.closest(".ui-desktop-toolbar");
+        const style = getComputedStyle(box);
+        const limit = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const width = el.getBoundingClientRect().width;
+        counts.widths++;
+        if (width < Math.min(limit,min) - tolerance || width > Math.min(limit,max) + tolerance) {
+          record("render-width",el,round(width),[Math.min(min,limit),Math.min(max,limit)],box);
+        }
+        const shell = el.querySelector(".ant-input-group,.ant-select-selector") ?? el;
+        if (el.matches(".ui-toolbar-presets")) continue;
+        const css = getComputedStyle(shell);
+        counts.radii++;
+        const corners = ["TopLeft","TopRight","BottomLeft","BottomRight"].map(k => css["border" + k + "Radius"]);
+        if (corners.some(v => !v.endsWith("px") || Math.abs(parseFloat(v) - standard.toolbarRadius) > standard.tolerance.type)) {
+          record("render-radius",shell,corners,standard.toolbarRadius,el);
+        }
+      }
+    }
+  }
   const flow = child => visible(child) && child.offsetWidth && child.offsetHeight
     && !["absolute", "fixed"].includes(getComputedStyle(child).position);
   for (const [selector, role] of standard.layouts) {
@@ -199,7 +268,12 @@ export function inspectBoundaries(standard) {
   }
 
   const layerSelector = '.ant-modal, .ant-drawer-content-wrapper, [role="dialog"], [role="alertdialog"], dialog[open]';
-  const overlays = [...document.querySelectorAll(layerSelector)].filter(visible);
+  const dialogs = allVisible(layerSelector);
+  const popupSelector = '[role="listbox"],[role="menu"],[role="tooltip"],.ant-select-dropdown,.ant-picker-dropdown,.ant-popover,.ant-dropdown,.ant-tooltip,[popover]:popover-open';
+  // 菜单栏也可能是页面导航。仅检验独立浮层以及有列表语义的弹出区域。
+  const popups = allVisible(popupSelector).filter(el => !el.matches('[role="menu"]') ||
+    !el.closest("nav") || ["fixed","absolute"].includes(getComputedStyle(el).position));
+  const overlays = [...new Set([...dialogs, ...popups])];
   // 在相交区域查询浏览器绘制顺序，避免把 DOM 末尾的低层或被遮住的父弹窗当作前景。
   function above(a, b) {
     if (a.contains(b)) return b;
@@ -267,7 +341,7 @@ export function inspectBoundaries(standard) {
         p.scrollTo({ top: p.scrollTop + (y ? r.top + r.height / 2 - top - p.clientHeight / 2 : 0),
           left: p.scrollLeft + (x ? r.left + r.width / 2 - left - p.clientWidth / 2 : 0), behavior: "instant" });
         const next = el.getBoundingClientRect();
-        if (!clipping(el,next) && hitControl(el, document.elementFromPoint(next.left + next.width / 2, next.top + next.height / 2))) return true;
+        if (!clipping(el,next) && obstruction(el,next) === null) return true;
       }
       return false;
     } finally {
@@ -275,10 +349,41 @@ export function inspectBoundaries(standard) {
     }
   }
 
-  // 只对当前浮层（或无浮层时的页面）做命中测试，避免把遮罩下的按钮算成缺陷。
-  const active = overlays.length ? overlays.reduce(above) : document;
-  for (const el of active.querySelectorAll('button, a[href], [role="button"], input, textarea, select, [role="combobox"], [role="switch"], [role="checkbox"], [role="tab"]')) {
-    if (!visible(el) || el.matches(':disabled, [aria-disabled="true"]')) continue;
+  // 边缘探针位于中轴上，避开圆角。嵌套链接和输入框的附属控件有各自的命中区域。
+  function obstruction(el, r) {
+    for (const [u,v] of [[.5,.5],[.15,.5],[.85,.5],[.5,.15],[.5,.85]]) {
+      const hit = document.elementFromPoint(r.left + r.width*u,r.top + r.height*v);
+      if (hitControl(el,hit)) continue;
+      // 整行展开区或关联摘要内的独立操作也会单独测量。普通相邻按钮不能替对方通过命中检查。
+      const action = hit?.closest("a[href],button,[role=button]");
+      if ((u !== .5 || v !== .5) && action && el.parentElement?.contains(action)) {
+        const linked = (el.getAttribute("aria-describedby") || "").split(/\s+/)
+          .some(id => id && document.getElementById(id)?.contains(action));
+        const inner = action.getBoundingClientRect();
+        if ((linked || el.hasAttribute("aria-expanded")) && inner.left >= r.left - tolerance && inner.top >= r.top - tolerance &&
+            inner.right <= r.right + tolerance && inner.bottom <= r.bottom + tolerance && inner.width < r.width / 2) continue;
+      }
+      return hit ?? false;
+    }
+    return null;
+  }
+  // 并列的非模态窗口分别参与检测，重叠窗口按实际绘制顺序取前景。
+  const front = dialogs.filter(a => !dialogs.some(b => {
+    if (a === b) return false;
+    const r = a.getBoundingClientRect(), s = b.getBoundingClientRect();
+    return (a.contains(b) || (r.right > s.left && r.left < s.right && r.bottom > s.top && r.top < s.bottom))
+      && above(a,b) === b;
+  }));
+  const scopes = front.length ? [...front, ...popups] : [document];
+  const controls = 'button,a[href],summary,[role="button"],[role="link"],input,textarea,select,[role="combobox"],[role="switch"],[role="checkbox"],[role="radio"],[role="tab"],[role="menuitem"],[role="option"]';
+  for (const el of new Set(scopes.flatMap(scope => [...scope.querySelectorAll(controls)]))) {
+    if (el.matches(':disabled,[aria-disabled="true"],[type="hidden"]') || el.closest("[hidden],[inert]")) continue;
+    if (!visible(el)) {
+      // 输入代理由可见复合控件提供反馈；独立透明按钮仍会占用点击或 Tab 顺序。
+      if (el.matches("button,a[href],[role=button]") && el.tabIndex >= 0 && el.checkVisibility({checkVisibilityCSS:true})
+        && el.offsetWidth && el.offsetHeight && !el.closest('[aria-hidden="true"]')) record("action-invisible",el,0,"可见控件");
+      continue;
+    }
     const r = el.getBoundingClientRect();
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     if (!r.width || !r.height) continue;
@@ -302,11 +407,11 @@ export function inspectBoundaries(standard) {
       continue;
     }
     counts.actions++;
-    const hit = document.elementFromPoint(x, y);
-    if (hitControl(el, hit)) continue;
+    const hit = obstruction(el,r);
+    if (hit === null) continue;
     if (reachableAfterScroll(el)) counts.revealed++;
-    else record("action-covered", el, hit ? describe(hit) : null, "中心点命中自身或子元素");
+    else record("action-covered", el, hit ? describe(hit) : null, "中心与四侧命中可操作区域");
   }
   return { checked: counts.viewport + counts.containers + counts.pairs + counts.overlays + counts.actions
-    + counts.fonts + counts.heights + counts.gaps, counts, coverage, required, pendingTabs, pendingLinks, violations };
+    + counts.fonts + counts.heights + counts.widths + counts.radii + counts.gaps, counts, coverage, required, pendingTabs, pendingLinks, violations };
 }

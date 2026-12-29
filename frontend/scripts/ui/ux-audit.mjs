@@ -16,7 +16,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import { captureFocusStyles, inspectAccessibility, inspectContrast, inspectFocus } from "./ux-accessibility.mjs";
 import { standard } from "./standards.mjs";
-import { navigationTargets, summarizeCoverage } from "./ux-coverage.mjs";
+import { accessibilityFailures, navigationTargets, summarizeCoverage } from "./ux-coverage.mjs";
 import { measureBoundaries } from "./ux-boundaries.mjs";
 const require = createRequire(new URL("../../package.json", import.meta.url));
 const { chromium } = require("playwright");
@@ -150,6 +150,10 @@ async function navTo(page, p) {
     // Tab 采样可能打开提示层。各视口先恢复无悬停、无焦点的默认态，再独立检查遮挡。
     await page.evaluate(() => document.activeElement?.blur());
     await page.mouse.move(0, 0);
+    if (noFocusRing || invisibleFocus) {
+      console.error("[键盘焦点]", p.name, noFocusRing, invisibleFocus);
+      process.exitCode = 1;
+    }
     const responsive = {};
     for (const vp of VIEWPORTS) {
       await page.setViewportSize({ width: vp.w, height: vp.h });
@@ -165,18 +169,27 @@ async function navTo(page, p) {
       if (view.theme !== THEME) throw Error("主题未生效 " + p.name + " " + vp.name);
       view.contrast = await page.evaluate(inspectContrast);
       view.a11y = await page.evaluate(inspectAccessibility);
+      // 在聚焦跳转链接和溢出页签前取证，避免焦点过渡遮挡默认页面。
+      await page.screenshot({ animations: "disabled", path: `${OUT}/shots/${p.key}-${vp.name}.png` });
       const boundaries = await measureBoundaries(page);
       boundaries.key = p.key;
+      boundaries.width = vp.w;
+      boundaries.state = THEME;
+      boundaries.family = (vp.w <= standard.viewport.narrow ? "h5/" : "pc/") + p.key;
       boundaries.required.push("section");
       const missing = boundaries.required.some(key => !boundaries.coverage[key]) || !boundaries.counts.actions;
-      view.status = boundaries.violations.length ? "违规" : missing ? "未覆盖"
-        : view.contrast.fails.length || view.contrast.review.length || view.a11y.missingName.length || view.a11y.tinyTargets.length ? "需复核" : "通过";
+      view.accessibilityFailures = accessibilityFailures(view.contrast, view.a11y);
+      view.status = boundaries.violations.length || view.accessibilityFailures.length ? "违规" : missing ? "未覆盖"
+        : view.contrast.review.length ? "需复核" : "通过";
+      if (view.accessibilityFailures.length) {
+        console.error("[无障碍]", p.name, vp.w, JSON.stringify(view.accessibilityFailures.slice(0, 5)));
+        process.exitCode = 1;
+      }
       responsive[vp.name].boundaries = boundaries;
       if (missing || boundaries.violations.length) {
         console.error(`[边界] ${p.name} ${vp.w}px 受检容器 ${boundaries.counts.containers}，异常 ${boundaries.violations.length} 项`);
         process.exitCode = 1;
       }
-      await page.screenshot({ path: `${OUT}/shots/${p.key}-${vp.name}.png` });
     }
 
     results.pages.push({
@@ -250,6 +263,11 @@ async function navTo(page, p) {
     await page.close();
   }
 
+  results.crossViewport = summarizeCoverage(results.pages.flatMap(p => Object.values(p.responsive).map(v => v.boundaries)));
+  if (results.crossViewport.missing.length) {
+    console.error("[跨视口缺测]", results.crossViewport.missing.join(", "));
+    process.exitCode = 1;
+  }
   results.coverage = {};
   for (const { name, w } of VIEWPORTS) {
     const summary = summarizeCoverage(results.pages.map(p => p.responsive[name].boundaries),

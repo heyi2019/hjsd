@@ -68,10 +68,15 @@ export function inspectContrast() {
     if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) continue;
-    const own = Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim()).join(' ');
+    const field = el.matches("textarea,input:not([type=hidden],[type=checkbox],[type=radio],[type=range],[type=color],[type=file])");
+    const placeholder = field && el.matches(":placeholder-shown") && !!el.placeholder;
+    const inkStyle = placeholder ? getComputedStyle(el,"::placeholder") : cs;
+    // 不把用户输入、密码或其他表单内容写入巡检报告。
+    const own = placeholder ? "占位文字" : field ? (el.value ? "输入内容" : "") : Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim()).join(' ');
     if (!own) continue;
     scanned++;
-    const fg = parse(cs.color);
+    const fg = parse(inkStyle.color);
+    if (fg && placeholder) fg.a *= Number(inkStyle.opacity);
     const sample = fg ? samples(el,fg) : {reason:"未知前景色"};
     if (sample.reason) {
       review.push({ text:own.slice(0,40), reason:sample.reason });
@@ -79,8 +84,8 @@ export function inspectContrast() {
     }
     const [ink,bg] = sample.pairs.reduce((a,b) => ratio(...a) < ratio(...b) ? a : b);
     const r = ratio(ink,bg);
-    const fs = parseFloat(cs.fontSize);
-    const weight = parseInt(cs.fontWeight, 10) || 400;
+    const fs = parseFloat(inkStyle.fontSize);
+    const weight = parseInt(inkStyle.fontWeight, 10) || 400;
     const large = fs >= 24 || (fs >= 18.66 && weight >= 700);
     const need = large ? 3.0 : 4.5;
     if (r < need && sample.gradient) {
@@ -88,7 +93,7 @@ export function inspectContrast() {
     } else if (r < need) {
       out.push({ text: own.slice(0, 40), tag: el.tagName.toLowerCase(),
         cls: (el.className && el.className.toString ? el.className.toString() : '').slice(0, 70),
-        color: cs.color, bgColor: 'rgb(' + Math.round(bg.r) + ',' + Math.round(bg.g) + ',' + Math.round(bg.b) + ')',
+        color: inkStyle.color, bgColor: 'rgb(' + Math.round(bg.r) + ',' + Math.round(bg.g) + ',' + Math.round(bg.b) + ')',
         fontSize: fs, fontWeight: weight, ratio: Math.round(r * 100) / 100, need });
     }
   }
@@ -96,7 +101,7 @@ export function inspectContrast() {
 }
 
 export function inspectAccessibility() {
-  const res = { tinyTargets: [], spacedTargets: [], missingName: [], imgNoAlt: 0, headingCount: 0, h1: 0, tiny: [] };
+  const res = { tinyTargets: [], spacedTargets: [], missingName: [], hiddenFocusable: [], imgNoAlt: 0, headingCount: 0, h1: 0, tiny: [] };
   const targets = [];
   // 纯图标按钮可从可见子节点取得名称。隐藏的装饰图标不能为按钮命名。
   function contentName(node) {
@@ -108,18 +113,25 @@ export function inspectAccessibility() {
       return child.getAttribute("aria-label")?.trim() || child.getAttribute("alt") || contentName(child);
     }).join(" ").trim();
   }
-  const interactive = 'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="combobox"], [role="tab"]';
+  const interactive = 'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="combobox"], [role="tab"], [role="radio"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]';
   for (const el of document.querySelectorAll("body *")) {
     if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) continue;
-    const text = (el.textContent || "").trim();
+    const text = el.matches("textarea,input") ? "" : (el.textContent || "").trim();
+    const identity = () => el.localName + "." + [...el.classList].slice(0, 2).join(".");
+    if (el.closest('[aria-hidden="true"]')) {
+      if (el.tabIndex >= 0 && !el.matches(":disabled") && !el.closest("[inert]")) res.hiddenFocusable.push(identity());
+      continue;
+    }
     if (el.matches(interactive) && !el.closest("[inert]")) {
       const labelled = (el.getAttribute("aria-labelledby") || "").split(/\s+/)
         .map(id => id && document.getElementById(id)?.textContent).join(" ").trim();
-      const name = labelled || el.getAttribute("aria-label") || Array.from(el.labels ?? [], l => l.textContent).join(" ").trim()
-        || contentName(el) || el.getAttribute("title") || el.getAttribute("placeholder");
-      if (!name) res.missingName.push(el.localName + "." + [...el.classList].slice(0, 2).join("."));
+      const name = labelled || el.getAttribute("aria-label")?.trim() || Array.from(el.labels ?? [], l => l.textContent).join(" ").trim()
+        || (el.matches('input[type="submit"],input[type="button"],input[type="reset"]') && el.value.trim())
+        || (el.matches('input[type="image"]') && el.alt.trim())
+        || (!el.matches("textarea,select,input") && contentName(el)) || el.getAttribute("title")?.trim();
+      if (!name) res.missingName.push(identity());
       if (!el.matches(':disabled, [aria-disabled="true"]') && getComputedStyle(el).pointerEvents !== "none") {
         targets.push({ el, name, r, x: r.left + r.width / 2, y: r.top + r.height / 2, small: r.width < 24 || r.height < 24 });
       }
@@ -177,7 +189,7 @@ export function inspectFocus() {
   }
   const css = getComputedStyle(el);
   return {
-    tag: el.localName, text: (el.textContent || el.getAttribute("placeholder") || el.getAttribute("aria-label") || "").trim().slice(0, 24),
+    tag: el.localName, text: ((!el.matches("textarea,input") && el.textContent) || el.getAttribute("placeholder") || el.getAttribute("aria-label")?.trim() || "").trim().slice(0, 24),
     visible: visible(el) || Boolean(ring), opacity: css.opacity, outline: css.outlineStyle,
     boxShadow: css.boxShadow !== "none", focusRing: Boolean(ring), ringOwner: ring?.localName,
   };

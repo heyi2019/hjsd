@@ -55,6 +55,7 @@ export function checkComponents(script, page) {
     if (name === "Modal" && !rules["shared-modal"].owners.has(file)) report("shared-modal", node, modal);
     if (name === "Select" && file !== rules["no-raw-select"].owners) report("no-raw-select", node, select);
   }
+  const components = new Map(elements.map(el => [el.node, el.name]));
   for (const { name, node, attrs, namespace, foreign } of elements) {
     for (const attr of expandedStyles(node)) report("no-inline-style", attr, "展开属性中的样式请迁移到共享 CSS 和设计令牌");
     for (const attr of node.attributes.properties) {
@@ -73,13 +74,21 @@ export function checkComponents(script, page) {
     }
     if (!foreign && name === "DatePicker" && file !== rules["shared-date"].owners) report("shared-date", node, "单日期输入使用 DateField");
     if (name === "BusinessRegistrationForm" && file !== rules["shared-registration"].owners
-      && ts.findAncestor(node, n => ts.isJsxElement(n) && n.openingElement.tagName.getText() === "BusinessActionModal")) {
+      && ts.findAncestor(node, n => ts.isJsxElement(n) && components.get(n.openingElement) === "BusinessActionModal")) {
       report("shared-registration", node, "登记表弹窗使用 BusinessRegistrationModal");
+    }
+    if (page && name === "button" && literal(attrs.get("type"))?.toLowerCase() === "submit") {
+      report("no-raw-button", node, replacements.get("Button")[1]);
     }
     if (page && name === "StatCard") checkCount(attrs, node, report);
   }
   if (!page) return;
-  for (const node of objects) checkCount(properties(node.properties), node, report);
+  for (const node of objects) {
+    const attrs = properties(node.properties);
+    if (attrs.has("amount") && (attrs.has("label") || ts.findAncestor(node, n =>
+      ts.isJsxExpression(n) && ts.isJsxAttribute(n.parent) && n.parent.name.text === "items"
+      && components.get(n.parent.parent.parent) === "StatRow"))) checkCount(attrs, node, report);
+  }
   for (const { name, node, foreign } of elements) {
     if (foreign) continue;
     const rule = replacements.get(name);

@@ -1,3 +1,5 @@
+import toolbar from "../../src/shared/ui/toolbar/toolbarSizes.json" with { type: "json" };
+
 // UI 设计规范 §3、§4、§8 的独立设计值。不要从待检 CSS 读取期望值。
 export const spacing = {
   section: ["4", "2"], stat: ["px14", "2"], filter: ["2-half", "2"], field: ["3", "2"], icon: ["1-half", "1"],
@@ -22,11 +24,13 @@ const text = name => textSizes["--fs-" + name];
 const height = px("--ui-control-height");
 const pair = (pc, h5) => [pc, h5 ?? pc];
 export const standard = {
-  viewport, columns: { singleMax: 520, tripleMin: 760, fourMin: 1040 }, tolerance: { geometry: 1, type: 0.1 },
+  toolbar, viewport, columns: { singleMax: 520, tripleMin: 760, fourMin: 1040 }, tolerance: { geometry: 1, type: 0.1 },
   gaps: Object.fromEntries(Object.entries(spacing).map(([key, values]) =>
     [key, values.map(id => px("--space-" + id))])),
   compactHeading: px("--space-2"),
   radius: px("--radius-control"),
+  toolbarRadius: px("--radius-toolbar"),
+  paginationHeight: px("--ui-control-height-compact"),
   // 字体及尺寸均按 [PC, H5] 记录，null 表示该端没有这个控件。
   controls: [
     { key: "card", label: "卡片标题", selector: ".ant-card-head-title, .ui-card-heading", font: pair(text("callout"), text("subheadline")) },

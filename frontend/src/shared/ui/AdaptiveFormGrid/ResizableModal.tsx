@@ -15,6 +15,13 @@ type ResizableModalProps = {
   minHeight?: number;
 };
 
+function positionInViewport(modal: HTMLElement, left: number, top: number, width: number, height: number) {
+  const x = Math.max(0, Math.min(left, window.innerWidth - width));
+  const y = Math.max(0, Math.min(top, window.innerHeight - height));
+  modal.style.left = x + "px";
+  modal.style.top = y + "px";
+}
+
 /** 可拖动、可四边/四角缩放的通用弹窗外壳。 */
 export function ResizableModal({
   children,
@@ -45,6 +52,23 @@ export function ResizableModal({
     observer.observe(modal);
     return () => observer.disconnect();
   }, [getLayout, layoutAttribute]);
+
+  useEffect(() => {
+    const modal = shellRef.current?.closest<HTMLElement>(".ant-modal");
+    if (!modal || disabled) return;
+    const keepInside = () => {
+      if (modal.style.position !== "fixed") return;
+      const { left, top, width, height } = modal.getBoundingClientRect();
+      if (width && height) positionInViewport(modal, left, top, width, height);
+    };
+    const observer = new ResizeObserver(keepInside);
+    observer.observe(modal);
+    window.addEventListener("resize", keepInside);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", keepInside);
+    };
+  }, [disabled]);
 
   const isH5 = () => window.matchMedia(`(max-width: ${h5Breakpoint}px)`).matches;
 
@@ -109,8 +133,7 @@ export function ResizableModal({
       dragging = true;
       moveEvent.preventDefault();
       modal.style.position = "fixed";
-      modal.style.left = `${initial.left + deltaX}px`;
-      modal.style.top = `${initial.top + deltaY}px`;
+      positionInViewport(modal, initial.left + deltaX, initial.top + deltaY, initial.width, initial.height);
       modal.style.margin = "0";
       modal.style.transform = "none";
     };
@@ -131,7 +154,7 @@ export function ResizableModal({
     const startY = event.clientY;
     const widthFloor = Math.min(minWidth, window.innerWidth - 32);
     const widthCeiling = Math.max(widthFloor, window.innerWidth - 32);
-    const heightCeiling = Math.max(minHeight, window.innerHeight - 32);
+    const heightCeiling = Math.max(1, window.innerHeight - 32);
     const move = (moveEvent: globalThis.PointerEvent) => {
       moveEvent.preventDefault();
       const deltaX = moveEvent.clientX - startX;
@@ -144,8 +167,7 @@ export function ResizableModal({
       const top = fromNorth ? initial.top + initial.height - height : initial.top;
 
       modal.style.position = "fixed";
-      modal.style.left = `${left}px`;
-      modal.style.top = `${top}px`;
+      positionInViewport(modal, left, top, width, height);
       modal.style.margin = "0";
       modal.style.transform = "none";
       modal.style.setProperty(widthVariable, `${width}px`);

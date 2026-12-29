@@ -608,9 +608,17 @@ it("同类控件不能用其他页面或主题的命中抵消缺测，正文数�
     const rows = [{ key: "light", coverage: { field: 2 }, required: ["field"] },
       { key: "dark", coverage: { field: 0 }, required: ["field"] }];
     assert.deepEqual(summarizeCoverage(rows, ["field"]).missing, ["dark/field"]);
+    const states = [{ key: "list", width: 1440, state: "light", family: "pc/list", coverage: {search:1} },
+      { key: "list", width: 1024, state: "dark", family: "pc/list", coverage: {search:0} },
+      { key: "summary", width: 1024, family: "pc/summary", coverage: {search:0} }];
+    assert.deepEqual(summarizeCoverage(states, ["search"]).missing, ["1024/list/dark/search"]);
     const doc = readFileSync("../docs/UI设计规范.md", "utf8");
     for (const changed of [
       doc.replace("常规控件高 36px、圆角 9px", "常规控件高 99px、圆角 2px"),
+      doc.replace("日期范围 256px", "日期范围 200px"),
+      doc.replace("选择使用 30px", "选择使用 40px"),
+      doc.replace("横屏高度 ≤500px", "横屏高度 ≤400px"),
+      doc.replace("常规控件高 36px", "常规控件高度 56px"),
       doc.replace("≥1040px 最多 4 列", "≥1041px 最多 4 列"),
     ]) {
       assert.notEqual(changed, doc);
@@ -618,4 +626,43 @@ it("同类控件不能用其他页面或主题的命中抵消缺测，正文数�
     }
   `], { cwd: path.join(REPO, "frontend"), encoding: "utf8" });
   expect(result.status, result.stderr).toBe(0);
+});
+
+it("工具栏尺寸归属与嵌套布局不可由业务覆盖", () => {
+  withGuard((frontend, run) => {
+    const file = "src/customers/ToolbarProbe.css";
+    writeFileSync(path.join(frontend, file), [
+      ".panel { --toolbar-period: 238px; --toolbar-select: 120px; }",
+      ".ui-desktop-toolbar:hover { justify-content: flex-end }",
+      ".ui-filter-bar[data-state] { flex-wrap: nowrap }",
+      ".ui-filter-bar { @media (min-width: 760px) { &.dense { justify-content: space-between } } }",
+      ".ui-filter-bar .inner, :not(.ui-desktop-toolbar) {justify-content: flex-end}",
+    ].join("\n"));
+    const errors = run().stderr;
+    expect(errors).toContain("[pc-token-owner] " + file + ":1");
+    for (const line of [2, 3, 4]) expect(errors).toContain("[pc-toolbar-layout] " + file + ":" + line);
+    expect(errors).not.toContain(file + ":5");
+  });
+});
+
+it("静态展开样式、弹窗别名和统计数据按真实用途识别", () => {
+  withGuard((frontend, run) => {
+    const file = "src/customers/Composition.tsx";
+    writeFileSync(path.join(frontend, file), [
+      'import {BusinessActionModal as Outer} from "@/shared/ui/modals/BusinessActionModal";',
+      'import {BusinessRegistrationForm as Fields} from "@/shared/ui/modals/BusinessRegistrationForm";',
+      'const modal=<Outer><Fields/></Outer>;',
+      'const props={["style"]:{opacity:1}}; const view=<i {...props}/>;',
+      'const other=<i {...Object.assign({}, {styles:{}})}/>;',
+      'const payload={amount:record.count}; send(payload);',
+      'const stats=<StatRow items={[{amount:record.count}]}/>;',
+      'const safe=<i {...{title:"style"}}/>;',
+      'const submit=<button type="submit">保存</button>;',
+      'const ordinary=<button type="button">选择</button>;',
+    ].join("\n"));
+    const errors = run().stderr;
+    for (const [line, id] of [[3,"shared-registration"],[4,"no-inline-style"],[5,"no-inline-style"],[7,"count-kind"],[9,"no-raw-button"]])
+      expect.soft(errors).toContain("[" + id + "] " + file + ":" + line);
+    for (const n of [6,8,10]) expect.soft(errors).not.toContain(file + ":" + n);
+  });
 });

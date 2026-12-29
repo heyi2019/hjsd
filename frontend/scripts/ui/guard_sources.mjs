@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 import postcss from "postcss";
+import { version as cssTreeVersion } from "css-tree";
 import { COMPONENT_ROOTS } from "./guard_owners.mjs";
 
 export function loadSources() {
@@ -20,6 +21,8 @@ export function loadSources() {
   }
   visit("src");
   visit("H5");
+  const toolbarFile = "src/shared/ui/toolbar/toolbarSizes.json";
+  sources.set(toolbarFile, readFileSync(toolbarFile, "utf8"));
   const purposeFile = "src/shared/forms/fixedFormPurposes.json";
   sources.set(purposeFile, readFileSync(purposeFile, "utf8"));
   const fixedPurposes = new Set(Object.keys(JSON.parse(sources.get(purposeFile))));
@@ -40,7 +43,7 @@ export function guardReceipt({ sources, enums }) {
   function add(name, text) {
     hash.update(JSON.stringify([name, text.length])).update(text);
   }
-  add(process.cwd(), [process.version, postcss().version, ts.version].join("/"));
+  add(process.cwd(), [process.version, postcss().version, cssTreeVersion, ts.version].join("/"));
   add("enums.py", enums);
   for (const [file, text] of sources) add(file, text);
   for (const name of readdirSync(import.meta.dirname).sort()) {

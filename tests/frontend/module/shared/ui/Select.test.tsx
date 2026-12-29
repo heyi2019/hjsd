@@ -23,10 +23,10 @@ describe("Select 公共弹层宽度", () => {
     expect(receivedProps.className).toContain("ui-toolbar-select--long");
     expect(receivedProps).not.toHaveProperty("toolbarLabels");
     rerender(<ToolbarSelect placeholder="请选择" style={{ marginLeft: 8 }} />);
-    expect(receivedProps.style).toEqual({ marginLeft: 8, width: 96 });
+    expect(receivedProps.style).toEqual({ marginLeft: 8, width: 140 });
     expect(receivedProps.className).not.toContain("ui-toolbar-select--long");
     rerender(<ToolbarSelect placeholder="特别长的选项名称需要限制控件宽度" />);
-    expect(receivedProps.style).toEqual({ width: 200 });
+    expect(receivedProps.style).toEqual({ width: 180 });
   });
 
   it("默认按选项内容展开，避免长选项被触发器宽度截断", () => {
@@ -53,7 +53,7 @@ describe("公共下拉配置透传", () => {
     expect(receivedProps.className).toContain("ui-select-multiple");
     expect(receivedProps.maxTagCount).toBeUndefined();
     expect(receivedProps.style).toEqual({ marginTop: 8, width: toolbarSelectionWidth(["何一"]) });
-    expect(toolbarSelectionWidth([])).toBe(120);
+    expect(toolbarSelectionWidth([])).toBe(160);
     expect(toolbarSelectionWidth(["何一", "何二"])).toBeGreaterThan(toolbarSelectionWidth(["何一"]));
     expect(toolbarSelectionWidth(["何一", "何二", "何三"])).toBeGreaterThan(toolbarSelectionWidth(["何一", "何二"]));
     expect(toolbarSelectionWidth(["很长的员工姓名", "另一个很长的员工姓名", "第三个员工"])).toBeGreaterThan(240);

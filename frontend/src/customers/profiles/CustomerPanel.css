@@ -2,13 +2,6 @@
 .profile-list .ui-card-heading { display: flex; align-items: center; gap: 10px; font: var(--font-card-title); }
 .profile-list .ui-card-heading::before { content: ""; background: var(--color-primary); width: 5px; height: 24px; border-radius: 4px; }
 .profile-count { color: var(--color-text-secondary); font: var(--font-caption); }
-/* 1440px 默认侧栏下为时序与导出留出一组的空间。多选和窄窗沿用工具栏自然换行。 */
-.profile-list .customer-list-filters {
-  --toolbar-search: 204px;
-  --toolbar-period: 238px;
-  --toolbar-select: 120px;
-}
-.profile-list .ui-filter-search { width: 100%; }
 .profile-list .ui-filter-search input:focus { outline: none !important; box-shadow: none !important; }
 .profile-list .ant-table .ant-table-cell { padding: 7px 10px; font-size: var(--fs-subheadline); font-variant-numeric: tabular-nums; }
 .profile-list .ant-table-thead .ant-table-cell { background: color-mix(in srgb,var(--color-primary) 7%,transparent); }

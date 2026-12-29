@@ -264,9 +264,12 @@ it("规范和标准表变更都校验验收矩阵，单改文档不启动浏览�
 
 it("视口逻辑与截图基线变更也触发界面验收且不重复启动", async () => {
   for (const item of ["frontend/H5/shared/hooks/useH5Viewport.ts","frontend/H5/shared/hooks/useH5ModalViewport.ts",
+    "frontend/src/shared/ui/toolbar/toolbarSizes.json", "frontend/src/shared/ui/toolbar/toolbarSelectionWidth.ts",
+    "tests/e2e/system/smoke.spec.ts-snapshots/pc-dark-validation-chromium-linux.png",
     "tests/e2e/system/smoke.spec.ts-snapshots/pc-dark-validation-chromium-darwin.png"]) {
     const plan = await selected(item);
     expect.soft(plan.match(/test:e2e:mock -- system\/smoke.spec.ts/g) ?? []).toHaveLength(1);
     expect.soft(plan).toContain("--update-snapshots=none");
+    if (item.endsWith("toolbarSizes.json")) expect.soft(plan).toContain("guard:docs");
   }
 }, 30000);

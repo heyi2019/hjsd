@@ -186,6 +186,7 @@ const uiChanged = repoChanges.some(path =>
   /^frontend\/(src|H5)\/.*\.(css|tsx)$/.test(path) || /^frontend\/scripts\/ui\/[^/]+\.mjs$/.test(path)
   || /^frontend\/H5\/shared\/hooks\/useH5(?:Modal)?Viewport\.ts$/.test(path)
   || /^tests\/e2e\/system\/smoke\.spec\.ts-snapshots\/.+\.png$/.test(path)
+  || /^frontend\/src\/shared\/ui\/toolbar\/(?:toolbarSizes\.json|toolbarSelectionWidth\.ts)$/.test(path)
   || path === "frontend/src/shared/forms/fixedFormPurposes.json" || path === "tests/e2e/system/smoke.spec.ts");
 const regions = new Set();
 const changedTests = new Set();
@@ -314,7 +315,7 @@ if (needsSmoke && !globalReason) {
     changedTests.add(file);
   }
 }
-if (repoChanges.some(path => ["docs/UI设计规范.md", "frontend/scripts/ui/standards.mjs", "frontend/scripts/ui/standard_docs.mjs"].includes(path))) {
+if (repoChanges.some(path => ["docs/UI设计规范.md", "frontend/src/shared/ui/toolbar/toolbarSizes.json", "frontend/scripts/ui/standards.mjs", "frontend/scripts/ui/standard_docs.mjs"].includes(path))) {
   if (listOnly) console.log("将执行：npm run guard:docs");
   else execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "guard:docs"], { cwd: FRONTEND, stdio: "inherit" });
 }

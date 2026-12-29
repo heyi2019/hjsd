@@ -1,5 +1,5 @@
 import { captureFocusStyles, inspectAccessibility, inspectContrast, inspectFocus } from "../../../frontend/scripts/ui/ux-accessibility.mjs";
-import { navigationTargets, summarizeCoverage } from "../../../frontend/scripts/ui/ux-coverage.mjs";
+import { accessibilityFailures, navigationTargets, summarizeCoverage } from "../../../frontend/scripts/ui/ux-coverage.mjs";
 import { writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { uiResponse } from "../support/ui-data";
@@ -191,7 +191,7 @@ test("页面未出现滚动条时仍识别局部裁切、间距叠加、重叠�
 });
 
 test("PC 与 H5 主导航各默认页面不越界，操作中心点可命中", { tag: ["@mock-ui"] }, async ({ page }, info) => {
-  const reports: unknown[] = [];
+  const reports: { width:number, summary:unknown, rows:unknown[] }[] = [];
   test.slow(); // 五档宽度依次切换 27 个入口，保留每次渲染的独立等待上限。
   for (const width of [1440, standard.viewport.narrow + 1, standard.viewport.narrow, 390, 360]) {
     await page.setViewportSize({ width, height: 844 });
@@ -216,7 +216,10 @@ test("PC 与 H5 主导航各默认页面不越界，操作中心点可命中", {
         const result = await measureBoundaries(page);
         if (result.counts.containers < 2 || !result.counts.actions) return ["仅测到外壳，未测到当前页面的共享容器"];
         if (!result.violations.length) {
-          rows.push({ width, key, counts: result.counts, coverage: result.coverage, required: ["section", ...result.required] });
+          const issues = accessibilityFailures(await page.evaluate(inspectContrast), await page.evaluate(inspectAccessibility));
+          if (issues.length) return issues;
+          const family = (width <= standard.viewport.narrow ? "h5/" : "pc/") + key;
+          rows.push({ width, key, family, counts: result.counts, coverage: result.coverage, required: ["section", ...result.required] });
         }
         return result.violations;
       }, { message: width + "px / " + key, timeout: 3000 }).toEqual([]);
@@ -227,6 +230,7 @@ test("PC 与 H5 主导航各默认页面不越界，操作中心点可命中", {
     expect(summary.missing, width + "px 未测到的必检控件").toEqual([]);
     for (const kind of ["fonts", "heights", "gaps"]) expect(summary.counts[kind]).toBeGreaterThan(0);
   }
+  expect(summarizeCoverage(reports.flatMap(report => report.rows)).missing).toEqual([]);
   await info.attach("ui-coverage", { path: info.outputPath("ui-coverage.json"), contentType: "application/json" });
 });
 
@@ -344,15 +348,21 @@ test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返�
           if (!result.counts.containers || !result.counts.actions) return ["缺少容器或操作测量"];
           if (overlay && (!result.counts.overlays || !result.coverage.dialog)) return ["未测到浮层及标题"];
           const required = ["section", ...result.required, ...(overlay ? ["dialog"] : []),
+            ...(state === "list" ? ["search", "searchText", "stat", "filter", ...(mobile ? ["toggle", "primary"] : ["select", "export"])] : []),
             ...(state === "template" ? ["field"] : []),
             ...(state === "expanded" ? ["toggle","filter","search","select"] : []),
             ...(state === "detail" ? ["primary","stat"] : [])];
           const missing = required.filter(name => !result.coverage[name]);
           if (missing.length) return missing.map(name => "未测到 " + name);
-          if (!result.violations.length) evidence.push({ key, state, counts: result.counts, coverage: result.coverage, required });
+          if (state === "create" || state === "validation") {
+            const issues = accessibilityFailures(await page.evaluate(inspectContrast), await page.evaluate(inspectAccessibility));
+            if (issues.length) return issues;
+          }
+          if (!result.violations.length) evidence.push({ key, state, width, family: width + "/" + state, counts: result.counts, coverage: result.coverage, required });
           return result.violations;
         }, { message: key + " / " + state, timeout: 5000 }).toEqual([]);
       };
+      await check("list");
       if (mobile) {
         const toggle = page.getByRole("button", { name: "筛选", exact: true });
         await toggle.click();
@@ -598,5 +608,140 @@ test("周期报表双主题验证长金额、负值、缺失、零值、键盘�
         await expect(plot).toBeVisible();
       }
     }
+  }
+});
+
+test("多点命中、并列浮层、控件尺寸和标题截断按实际可见区域检查", { tag: "@mock-ui" }, async ({ page }) => {
+  const rules = async (body: string) => {
+    await page.setContent("<!doctype html>" + body);
+    return (await measureBoundaries(page)).violations.map((v: { rule: string }) => v.rule);
+  };
+  expect.soft(await rules('<button style="width:180px;height:40px">操作</button><i style="position:fixed;inset:0 auto auto 0;width:80px;height:60px;background:gray"></i>')).toContain("action-covered");
+  expect.soft(await rules('<button style="width:180px;height:40px">保存</button><button style="position:fixed;top:0;left:0;width:60px;height:50px">返回</button>')).toContain("action-covered");
+  expect(await rules('<div style="position:relative"><button aria-describedby="summary" style="width:200px;height:44px">详情</button><div id="summary"><a href="#edit" style="position:absolute;left:5px;top:5px;width:60px;height:32px">编辑</a></div></div>')).toEqual([]);
+  expect.soft(await rules('<div role="dialog" style="position:fixed;left:0;z-index:2"><button>可用</button></div><div role="dialog" style="position:fixed;right:0;z-index:1"><button style="pointer-events:none">不可用</button></div>')).toContain("action-unreachable");
+  for (const role of ["listbox", "menu", "tooltip"]) {
+    expect.soft(await rules('<div role="' + role + '" style="position:fixed;right:-40px;width:120px">选项</div>')).toContain("overlay-bounds");
+  }
+  expect.soft(await rules('<div class="ant-picker-dropdown" style="position:fixed;top:-10px">日期</div>')).toContain("overlay-bounds");
+  expect.soft(await rules('<div class="ui-card-heading" style="overflow:hidden;width:20px;white-space:nowrap">不能丢失标题</div>')).toContain("text-clipped");
+  expect.soft(await rules('<h2 aria-describedby="absent" style="overflow:hidden;width:20px;white-space:nowrap">缺失说明</h2>')).toContain("text-clipped");
+  expect(await rules('<h2 title="完整标题" style="overflow:hidden;width:20px;white-space:nowrap">完整标题</h2>')).toEqual([]);
+  const row = (left: number) => '<div role="listitem" style="position:relative;padding-left:50px"><img alt="" style="position:absolute;left:' + left + 'px;width:40px;height:40px"><b>编号与金额</b></div>';
+  expect.soft(await rules(row(55))).toContain("image-text-overlap");
+  expect(await rules(row(0))).toEqual([]);
+  expect.soft(await rules('<button class="ant-pagination-next" style="height:10px">下页</button>')).toContain("render-height");
+  expect.soft(await rules('<div class="ui-desktop-toolbar"><div class="ui-filter-search" style="width:190px;height:36px;border-radius:55px"><input></div></div>')).toEqual(expect.arrayContaining(["render-radius","render-width"]));
+  expect.soft(await rules('<button style="opacity:0">操作</button>')).toContain("action-invisible");
+  expect(await rules('<div hidden><button>不参与</button></div><button><span>操作</span></button>')).toEqual([]);
+});
+
+test("输入值、占位符及交互语义缺陷必须报告，复杂背景独立复核", { tag: "@mock-ui" }, async ({ page }) => {
+  await page.setContent('<style>input,input::placeholder{color:#bbb;background:white}</style><input value="机密内容"><input placeholder="搜姓名"><button aria-label="  "></button><div role="radio" style="width:40px;height:30px"></div>');
+  const contrast = await page.evaluate(inspectContrast);
+  expect.soft(contrast.fails).toHaveLength(2);
+  expect.soft(JSON.stringify(contrast)).not.toContain("机密内容");
+  expect.soft((await page.evaluate(inspectAccessibility)).missingName).toEqual(expect.arrayContaining(["button.","div."]));
+  await page.setContent('<textarea>机密内容</textarea><button aria-hidden="true">可聚焦</button><input type="submit" value="提交">');
+  const audit = await page.evaluate(inspectAccessibility);
+  expect(audit.missingName).toEqual(["textarea."]);
+  expect(audit.hiddenFocusable).toEqual(["button."]);
+  expect(JSON.stringify(audit)).not.toContain("机密内容");
+});
+
+test("真实登记弹窗拖动与缩放不出屏，最大化还原保留内容", { tag: "@mock-ui" }, async ({page}) => {
+  await page.setViewportSize({width:1440, height:900});
+  await page.goto("/#/business");
+  await page.getByRole("button",{name:"新建订单"}).click();
+  const create = page.getByRole("menuitem",{name:"新建回收订单"});
+  await expect(create).toBeVisible();
+  await expect.poll(async () => (await measureBoundaries(page)).violations).toEqual([]);
+  await create.click();
+  const dialog = page.getByRole("dialog").first();
+  const windowBox = page.locator(".ant-modal:visible").first();
+  const bounds = () => windowBox.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return [r.left,r.top,innerWidth-r.right,innerHeight-r.bottom];
+  });
+  const inside = async () => expect.poll(async () => Math.min(...await bounds())).toBeGreaterThanOrEqual(-1);
+  await expect(dialog).toBeVisible();
+  const maximize = page.getByRole("button",{name:"最大化",exact:true});
+  await expect(maximize).toBeVisible();
+  await expect.poll(async () => (await measureBoundaries(page)).violations).toEqual([]);
+  const original = await windowBox.evaluate(el=>el.offsetWidth);
+  await maximize.click();
+  const restore = page.getByRole("button",{name:"还原窗口",exact:true});
+  await expect(restore).toBeVisible();
+  await expect.poll(() => windowBox.evaluate(el=>el.offsetWidth)).toBeGreaterThan(original);
+  await inside();
+  await restore.click();
+  await expect.poll(() => windowBox.evaluate(el=>el.offsetWidth)).toBe(original);
+  const move = async (selector: string, x: number, y: number) => {
+    const target = windowBox.locator(selector);
+    await target.hover();
+    await page.mouse.down();
+    await page.mouse.move(x,y,{steps:5});
+    await page.mouse.up();
+    await inside();
+  };
+  await move(".resizable-modal__drag-handle", 1, 1);
+  await expect.poll(() => windowBox.evaluate(el => el.style.position)).toBe("fixed");
+  await move(".resizable-modal__resize-handle--e", 730, 360);
+  await expect.poll(() => windowBox.evaluate(el=>el.offsetWidth)).toBeLessThan(original);
+  await move(".resizable-modal__resize-handle--se", 1439,899);
+  await page.setViewportSize({width:880,height:610});
+  await inside();
+  await expect.poll(async () => (await measureBoundaries(page)).violations).toEqual([]);
+});
+
+test("工具栏随侧栏、双倍缩放等效视口和极窄屏重排，长查询与清空后仍可操作", { tag: "@mock-ui" }, async ({page}) => {
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto("/#/customers");
+  const query = page.locator(".ui-filter-search input:visible").first();
+  await query.fill("长文本ABC0123456789".repeat(12));
+  const check = async () => expect.poll(async () => {
+    const result = await measureBoundaries(page);
+    return result.coverage.searchText && result.counts.actions ? result.violations : ["未测到搜索与操作"];
+  }).toEqual([]);
+  await check();
+  for (const name of ["收起侧栏","展开侧栏"]) {
+    await page.getByRole("button",{name,exact:true}).click();
+    await check();
+  }
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 720, height: 450, deviceScaleFactor: 2, mobile: false, screenWidth: 1440, screenHeight: 900,
+  });
+  await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual([720, 450, 2]);
+  await check();
+  await query.clear();
+  await check();
+  await cdp.send("Emulation.clearDeviceMetricsOverride");
+  await cdp.detach();
+  for (const [width,height] of [[320,640],[1440,900]]) {
+    await page.setViewportSize({width,height});
+    await expect(page.locator(".nav-item:visible")).toHaveCount(width <= 640 ? 5 : 6);
+    await query.fill("长查询1234567890".repeat(10));
+    await check();
+    await query.clear();
+    await check();
+  }
+});
+
+test("窄屏台账卡片的图标与编号金额分离，摘要链接和详情均可操作", { tag: "@mock-ui" }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/business");
+  await page.getByRole("tab", { name: "订单台账" }).click();
+  const rows = page.locator(".h5-card-row:visible");
+  await expect(rows.first()).toBeVisible();
+  for (const width of [390, 375, 360, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(rows.locator("a[href]").first()).toBeVisible();
+    await expect(rows.locator("button").first()).toBeVisible();
+    await expect.poll(async () => {
+      const result = await measureBoundaries(page);
+      if (width > 350 && !result.counts.images) return ["未测到图标"];
+      return result.violations;
+    }, { timeout: 4000 }).toEqual([]);
   }
 });

@@ -35,7 +35,7 @@ export function parseScript(file, text, fail) {
       imports.set(node.name.text, deep && name === "default" ? { from: "antd", name: deep, node } : { from, name, node });
     }
   }
-  const formNames = new Set(["FixedForm", "BusinessRegistrationForm", "BusinessRegistrationModal", "CfgItem", "FlatCustomFields"]);
+  const formNames = new Set(["BusinessActionModal", "FixedForm", "BusinessRegistrationForm", "BusinessRegistrationModal", "CfgItem", "FlatCustomFields"]);
   // 仅追踪当前词法作用域中的静态绑定，参数遮蔽外层别名。循环引用终止解析。
   const scopes = new Map();
   function bind(node, value, name = node.name.text) {
@@ -103,9 +103,15 @@ export function parseScript(file, text, fail) {
         walk(value.right);
       }
       else if (ts.isConditionalExpression(value)) { walk(value.whenTrue); walk(value.whenFalse); }
+      else if (ts.isCallExpression(value) && pathOf(value.expression) === "Object.assign") {
+        for (const part of value.arguments) walk(part);
+      }
       else if (ts.isObjectLiteralExpression(value)) for (const prop of value.properties) {
         if (ts.isSpreadAssignment(prop)) walk(prop.expression);
-        else if (["style", "styles"].includes(prop.name?.text)) styles.add(prop);
+        else if (prop.name) {
+          const key = ts.isComputedPropertyName(prop.name) ? literal(prop.name.expression) : prop.name.text;
+          if (key === "style" || key === "styles") styles.add(prop);
+        }
       }
     }
     for (const attr of node.attributes.properties) if (ts.isJsxSpreadAttribute(attr)) walk(attr.expression);

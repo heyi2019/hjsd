@@ -11,13 +11,13 @@ const desktop = {
 };
 const layouts = new Map(standard.layouts);
 // 嵌套的媒体和容器条件不改变声明的目标元素。
-function enclosingRule(node) {
+export function enclosingRule(node) {
   while (node?.type === "atrule") node = node.parent;
   return node;
 }
 
 // 只看当前主体的类。嵌套 & 继承父规则主体，后代、:not 和 :has 内的类不代表当前元素。
-function subjects(selector, ancestor) {
+export function subjects(selector, ancestor) {
   const parent = enclosingRule(ancestor);
   const names = new Set();
   function read(list) {
@@ -58,6 +58,8 @@ function requireTokens(styles, file, selector, expected, fail) {
 export function checkDesignTokens(styles, fail) {
   requireTokens(styles, tokens, ":root", { ...base, ...textSizes }, fail);
   requireTokens(styles, typography, ":root", desktop, fail);
+  requireTokens(styles, "src/shared/ui/toolbar/DesktopToolbar.css", ".page-content--desktop, .settings-overlay",
+    Object.fromEntries(Object.entries(standard.toolbar).map(([name, width]) => ["--toolbar-" + name, width + "px"])), fail);
   const owners = new Map([[tokens, ":root"], [mobileTokens, ":root[data-h5-period]"]]);
   for (const [file, selector] of owners) {
     const expected = Object.fromEntries(Object.entries(spacing).map(([name, sizes]) =>

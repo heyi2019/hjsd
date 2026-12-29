@@ -89,6 +89,10 @@
     width: var(--game-size);
     border-radius: 10px;
   }
+  /* 带独立链接的主操作区建立定位容器，起点已在图标预留位之后。 */
+  & .h5-card-button--linked .game-icon {
+    inset-inline-start: calc(-1 * var(--icon-offset));
+  }
 }
 
 :root[data-h5-period] .page-content .h5-business .ui-list-card--h5.ant-card:has(.orders-h5-list, .inventory-h5-list) {

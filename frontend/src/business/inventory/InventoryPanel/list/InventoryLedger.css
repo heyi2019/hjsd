@@ -8,8 +8,6 @@
   --ledger-ink: var(--ledger-red);
 }
 
-.desktop-ledger .inventory-list .ledger-categories .ui-toolbar-tools { margin-inline-start: 0; }
-
 .inventory-list .inventory-filter-summary {
   margin-bottom: 12px;
   color: var(--color-text-secondary);

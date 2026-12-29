@@ -146,9 +146,12 @@
   border-radius: 5px;
   background: linear-gradient(#429dff, #175aff);
 }
+/* 库存、订单、分期的排序与导出紧跟筛选，空间不足时整组左对齐换行。 */
+.desktop-ledger .ui-desktop-toolbar .ui-toolbar-tools { margin-inline-start: 0; }
+
 .desktop-ledger .ledger-filters {
   display: grid;
-  gap: var(--space-2-half);
+  gap: var(--layout-filter-gap);
   grid-template-columns: minmax(0, 1fr);
 }
 .ledger-criteria,
@@ -157,7 +160,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2-half);
+  gap: var(--layout-filter-gap);
   min-width: 0;
 }
 .desktop-ledger .inventory-type-filter--desktop > .ui-help-label { gap: 4px; }

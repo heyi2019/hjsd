@@ -1,5 +1,6 @@
+import { useFieldDraft } from "./useFieldDraft";
 import { Form } from "antd";
-import { useMemo, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { useH5EditorFocus } from "@h5/shared/hooks/useH5EditorFocus";
 import type { OrderFormField } from "@/shared/api/types/forms";
@@ -8,7 +9,9 @@ import { fieldOptionRule, normalizeOptionItems, OPTION_FIELD_TYPES } from "./fie
 import type { FieldData } from "./useOrderFormFieldData";
 import { useOrderFormFieldSave } from "./useOrderFormFieldSave";
 
-export function useOrderFormFieldEditor({ activeType, rows, load, setError, rowsLoading }: FieldData) {
+export function useOrderFormFieldEditor({ activeType, rows, load, setError, matches, resetFilters, rowsLoading }: FieldData) {
+  const draft = useFieldDraft();
+  const [editorError, setEditorError] = useState<FieldData["error"]>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const { mobile, editorRef, focusEditor } = useH5EditorFocus<HTMLDivElement>();
   // 字段类型必须来自后端词典。
@@ -32,13 +35,23 @@ export function useOrderFormFieldEditor({ activeType, rows, load, setError, rows
   const secondOp = Form.useWatch("second_op", form) as string | undefined;
   const condOp = (Form.useWatch("cond_op", form) as string | undefined) ?? "eq";
   const { submit, addPreset, saving, invalidate: invalidateEditor } = useOrderFormFieldSave({
-    scope: activeType, editingId, editingRevision, form, needsOptions, managedOptionField, load, setError,
-    onSaved: () => { if (!mobile) setCreateOpen(false); setEditingId(null); form.resetFields(); },
+    scope: activeType, editingId, editingRevision, form, needsOptions, managedOptionField, load,
+    setError: editingId !== null || createOpen ? setEditorError : setError,
+    onSaved: () => {
+      // 改名或移动板块后，只有原筛选会隐藏此字段时才解除筛选。
+      if (editingField && !matches({ ...editingField, ...form.getFieldsValue(["label", "section"]) })) resetFilters();
+      draft.clear();
+      setCreateOpen(false);
+      setEditingId(null);
+      form.resetFields();
+    },
   });
 
   const startEditing = (row: OrderFormField) => {
     invalidateEditor();
-    if (!mobile) setCreateOpen(false);
+    setEditorError(null);
+    draft.clear();
+    setCreateOpen(false);
     setEditingRevision(row.revision);
     setEditingId(row.id);
     form.setFieldsValue({
@@ -72,13 +85,38 @@ export function useOrderFormFieldEditor({ activeType, rows, load, setError, rows
 
   const cancelEditing = () => {
     invalidateEditor();
+    setEditorError(null);
+    draft.clear();
+    setCreateOpen(false);
     setEditingId(null);
     form.resetFields();
   };
 
-  const { triggerId } = useInlineEditorFocus(mobile,
+  const { triggerId: desktopId } = useInlineEditorFocus(mobile,
     editingId !== null ? `edit-${editingId}` : createOpen ? "create" : null, saving || rowsLoading, editorRef);
-  return { createOpen, setCreateOpen, editorRef, triggerId, startEditing, submit, addPreset, saving,
-    editor: { mobile, form, editingId, fixedLabelField, fieldType, editorFieldTypeOptions, editorSection,
+  const prefix = useId();
+  const triggerId = (key: string) => mobile ? prefix + "-" + key : desktopId(key);
+  const previous = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!mobile) { previous.current = null; return; }
+    if (editingId !== null || createOpen) {
+      previous.current = editingId !== null ? "edit-" + editingId : "create";
+    } else if (!saving && !rowsLoading && previous.current) {
+      const button = document.getElementById(prefix + "-" + previous.current);
+      previous.current = null;
+      if (document.activeElement !== document.body) return;
+      button?.focus({ preventScroll: true });
+      button?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [editingId, createOpen, mobile, prefix, saving, rowsLoading]);
+  return { draft, editorError, createOpen, setCreateOpen: (open: boolean) => {
+    if (!open) return cancelEditing();
+    if (createOpen) return focusEditor();
+    draft.proceed(() => { cancelEditing(); setCreateOpen(true); focusEditor(); });
+  }, editorRef, triggerId, startEditing: (row: OrderFormField) => {
+    if (editingId === row.id) return focusEditor();
+    draft.proceed(() => startEditing(row));
+  }, submit, addPreset, saving,
+    editor: { modified: draft.modified, proceed: draft.proceed, mobile, form, editingId, fixedLabelField, fieldType, editorFieldTypeOptions, editorSection,
       needsOptions, managedOptionField, secondField, secondOp, editingField, condFieldKey, condOp, cancelEditing } };
 }

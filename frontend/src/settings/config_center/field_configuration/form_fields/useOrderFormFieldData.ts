@@ -18,12 +18,20 @@ export function useOrderFormFieldData(initialScope = "HS") {
   const activeTypeRef = useRef(activeType);
   activeTypeRef.current = activeType;
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
-  const visibleRows = useMemo(() => {
-    if (sectionFilter === "ALL" && activeFilter === "ALL") return rows;
-    return rows.filter(row =>
+  const [query, setQuery] = useState("");
+  const keyword = query.trim().toLowerCase();
+  const filtered = Boolean(keyword) || sectionFilter !== "ALL" || activeFilter !== "ALL";
+  const resetFilters = () => {
+    setQuery("");
+    setSectionFilter("ALL");
+    setActiveFilter("ALL");
+  };
+  const matches = useCallback((row: OrderFormField) =>
+      (!keyword || row.label.toLowerCase().includes(keyword) || row.field_key.toLowerCase().includes(keyword)) &&
       (sectionFilter === "ALL" || (row.section ?? "EXTRA") === sectionFilter) &&
-      (activeFilter === "ALL" || (activeFilter === "ACTIVE" ? row.is_active : !row.is_active)));
-  }, [rows, sectionFilter, activeFilter]);
+      (activeFilter === "ALL" || (activeFilter === "ACTIVE" ? row.is_active : !row.is_active)),
+    [keyword, sectionFilter, activeFilter]);
+  const visibleRows = useMemo(() => filtered ? rows.filter(matches) : rows, [rows, filtered, matches]);
   // 切换业务类型会重新触发 load / loadSectionLabels；各自用独立请求序号丢弃过期
   // 响应，避免旧类型的数据后到覆盖新类型的字段与板块标题。
   const loadSeqRef = useLatestRequest();
@@ -59,11 +67,10 @@ export function useOrderFormFieldData(initialScope = "HS") {
     setRowsError(null);
     setError(null);
     setActiveType(code);
-    setSectionFilter("ALL");
-    setActiveFilter("ALL");
+    resetFilters();
   };
 
-  return { activeType, activeTypeRef, mountedRef, rows, setRows, visibleRows, rowsLoading, rowsReady,
+  return { matches, query, setQuery, filtered, resetFilters, activeType, activeTypeRef, mountedRef, rows, setRows, visibleRows, rowsLoading, rowsReady,
     rowsReadyRef, rowsError, error, setError, load, switchScope, sectionFilter, setSectionFilter,
     activeFilter, setActiveFilter };
 }

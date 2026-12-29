@@ -2,3 +2,21 @@
 .h5-settings .order-form-fields__toolbar > .ant-segmented {
   grid-column: 1 / -1;
 }
+
+.h5-settings .order-form-fields__search {
+  grid-template-columns: 1fr auto;
+}
+
+.h5-settings .order-form-fields__search > .ui-search-field {
+  grid-column: 1 / -1;
+}
+
+.h5-settings .order-form-fields__actions > button {
+  white-space: nowrap;
+}
+
+.h5-settings .order-form-fields__edit-container > strong {
+  display: block;
+  margin-bottom: var(--space-2);
+  overflow-wrap: anywhere;
+}

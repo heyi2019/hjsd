@@ -14,7 +14,7 @@ import { useOrderFormSections } from "./sections/useOrderFormSections";
 export function useOrderFormFieldsPanelController({ initialScope, ...actions }: OrderFormFieldsPanelProps = {}) {
   const data = useOrderFormFieldData(initialScope);
   const { activeType, activeTypeRef, mountedRef, rows, setRows, setError, load, rowsReady, rowsReadyRef } = data;
-  const { createOpen, setCreateOpen, editorRef, triggerId, startEditing, submit, addPreset, saving, editor } =
+  const { draft, editorError, createOpen, setCreateOpen, editorRef, triggerId, startEditing, submit, addPreset, saving, editor } =
     useOrderFormFieldEditor(data);
   const { editingId, editingField, condFieldKey, secondField } = editor;
   const references = useFieldConditionOptions(activeType, rows);
@@ -33,10 +33,12 @@ export function useOrderFormFieldsPanelController({ initialScope, ...actions }: 
 
   const changeScope = (code: string) => {
     if (code === activeTypeRef.current) return;
-    editor.cancelEditing();
-    invalidateToggle();
-    resetSection();
-    data.switchScope(code);
+    draft.proceed(() => {
+      editor.cancelEditing();
+      invalidateToggle();
+      resetSection();
+      data.switchScope(code);
+    });
   };
 
   const columns = buildOrderFormFieldColumns({
@@ -52,6 +54,8 @@ export function useOrderFormFieldsPanelController({ initialScope, ...actions }: 
   });
 
   return {
+    editorError, confirm: draft.confirm, query: data.query, setQuery: data.setQuery, filtered: data.filtered,
+    resetFilters: data.resetFilters, total: rows.length,
     ...sections, sectionReady, createOpen, setCreateOpen, triggerId, addPreset, configuredKeys,
     groupedScopeOptions, activeType, changeScope, editingId, editorRef, load, columns, editorForm, saving,
     rowsLoading: data.rowsLoading, rowsError: data.rowsError, visibleRows: data.visibleRows, error: data.error,

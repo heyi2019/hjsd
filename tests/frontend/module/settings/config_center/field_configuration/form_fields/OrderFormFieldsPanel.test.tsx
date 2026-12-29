@@ -129,6 +129,63 @@ describe("OrderFormFieldsPanel", () => {
     expect(screen.getByLabelText("条件_channel_detail")).toHaveTextContent("渠道／区服 等于 微信区");
   });
 
+  it("字段名称和字段键支持即时过滤、匹配统计及重置，不重新请求", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
+      makeField({ label: "买家备注", field_key: "buyer_note" }),
+      makeField({ id: 2, label: "卖家备注", field_key: "seller_note" }),
+    ]);
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    const search = await screen.findByLabelText("搜索字段");
+    await screen.findByText("买家备注");
+    await ui.type(search, " BUYER ");
+    expect(screen.getByText("匹配 1 / 2 项")).toBeVisible();
+    expect(screen.queryByText("卖家备注")).toBeNull();
+    await ui.clear(search);
+    await ui.type(search, "卖家");
+    expect(screen.queryByText("买家备注")).toBeNull();
+    await ui.click(screen.getByRole("button", { name: "重置筛选" }));
+    expect(search).toHaveValue("");
+    expect(screen.getByText("共 2 项")).toBeVisible();
+    expect(orderFormFieldsApi.list).toHaveBeenCalledOnce();
+  });
+
+  it("编辑草稿切换字段前需确认，可继续编辑或放弃，不提交旧值", async () => {
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValue([
+      makeField({ label: "首字段" }), makeField({ id: 2, label: "次字段", field_key: "second" }),
+    ]);
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "编辑首字段" }));
+    await ui.type(screen.getByLabelText("标签"), "草稿");
+    expect(screen.getByLabelText("搜索字段")).toBeDisabled();
+    const next = screen.getByRole("button", { name: "编辑次字段" });
+    await ui.click(next);
+    await ui.click(await screen.findByText("继续编辑"));
+    expect(screen.getByLabelText("标签")).toHaveValue("首字段草稿");
+    await ui.click(next);
+    await ui.click(await screen.findByText("放弃并切换"));
+    await waitFor(() => expect(screen.getByLabelText("标签")).toHaveValue("次字段"));
+    expect(orderFormFieldsApi.update).not.toHaveBeenCalled();
+  });
+
+  it("改名保存失败在编辑区提示，重试成功解除不再匹配的筛选并返回字段", async () => {
+    const field = makeField({ label: "原名称" });
+    vi.mocked(orderFormFieldsApi.list).mockResolvedValueOnce([field]).mockResolvedValue([{ ...field, label: "新名称" }]);
+    vi.mocked(orderFormFieldsApi.update).mockRejectedValueOnce(new Error("字段保存失败")).mockResolvedValueOnce(field);
+    renderLight(<OrderFormFieldsPanel />, { user: "admin" });
+    const search = await screen.findByLabelText("搜索字段");
+    await ui.type(search, "原名称");
+    await ui.click(await screen.findByRole("button", { name: "编辑原名称" }));
+    await ui.clear(screen.getByLabelText("标签"));
+    await ui.type(screen.getByLabelText("标签"), "新名称");
+    await ui.click(screen.getByRole("button", { name: "保存字段" }));
+    expect(await within(screen.getByLabelText("编辑区原名称")).findByText("字段保存失败")).toBeVisible();
+    expect(search).toHaveValue("原名称");
+    await ui.click(screen.getByRole("button", { name: "保存字段" }));
+    expect(await screen.findByRole("button", { name: "编辑新名称" })).toBeVisible();
+    expect(search).toHaveValue("");
+    expect(screen.queryByText("字段保存失败")).toBeNull();
+  });
+
   it("手机重复编辑和切换字段时，焦点跟随所选字段的编辑区", async () => {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

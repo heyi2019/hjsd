@@ -1,3 +1,6 @@
+import { SearchField } from "@/shared/ui/filters/SearchInput";
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
+import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
 import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import { FormOutlined } from "@ant-design/icons";
 import { ExpandedDetailSection } from "@/shared/ui/details/ExpandedDetailSection";
@@ -71,6 +74,8 @@ export function OrderFormFieldsPanel({
   if (mobile && rowsLoading && !opened) return <div role="status" aria-label="正在加载数据"><H5ListSkeleton rows={3} /></div>;
   return (
     <section className="order-form-fields-panel">
+      <ConfirmDialog {...controller.confirm} title="放弃未保存的字段修改？" danger
+        description="切换后，当前字段的修改将丢失。" okText="放弃并切换" cancelText="继续编辑" />
       <ErrorBanner error={error} onRetry={() => void load(activeType)} />
       <ErrorBanner error={rowsError} onRetry={() => void load(activeType)} retrying={rowsLoading} />
       <ErrorBanner error={sectionError} onRetry={() => void loadSectionLabels(activeType)} retrying={sectionLoading} />
@@ -95,7 +100,7 @@ export function OrderFormFieldsPanel({
             aria-label="选择表单"
             className="ui-control-width-260"
             value={activeType}
-            onChange={(value) => { setCreateOpen(false); changeScope(value); }}
+            onChange={changeScope}
             options={groupedScopeOptions}
             optionFilterProp="label"
             showSearch
@@ -110,7 +115,7 @@ export function OrderFormFieldsPanel({
           {common && <>
           <Typography.Text className="order-form-fields__section-label" strong>板块筛选</Typography.Text>
           <Select
-            aria-label="字段板块筛选"
+            aria-label="字段板块筛选" disabled={editingId !== null}
             value={sectionFilter}
             onChange={setSectionFilter}
             className="ui-control-width-180"
@@ -120,7 +125,7 @@ export function OrderFormFieldsPanel({
           <Typography.Text strong>状态筛选</Typography.Text>
           <Select
             ref={statusRef}
-            aria-label="字段启用状态筛选"
+            aria-label="字段启用状态筛选" disabled={editingId !== null}
             value={activeFilter}
             onChange={setActiveFilter}
             className="ui-control-width-140"
@@ -133,6 +138,14 @@ export function OrderFormFieldsPanel({
           <Checkbox checked={showFieldKeys} onChange={(event) => setShowFieldKeys(event.target.checked)}>
             查看字段键
           </Checkbox>
+          <div className="order-form-fields__search">
+            <SearchField aria-label="搜索字段" placeholder="搜索字段名称或字段键" value={controller.query}
+              disabled={editingId !== null} onChange={event => controller.setQuery(event.target.value)} />
+            <span role="status">{rowsLoading || rowsError ? null : controller.filtered
+              ? "匹配 " + visibleRows.length + " / " + controller.total + " 项" : "共 " + controller.total + " 项"}</span>
+            <LocalActionButton disabled={!controller.filtered || editingId !== null}
+              onResetFilter={controller.resetFilters}>重置筛选</LocalActionButton>
+          </div>
           </>}
         </div>
         {supportsLayout && <Segmented aria-label="表单配置类型" value={tab}
@@ -150,9 +163,9 @@ export function OrderFormFieldsPanel({
           loading={rowsLoading}
           pagination={mobile ? undefined : false}
           pageSize={Math.max(visibleRows.length, 10)}
-          emptyText={activeFilter !== "ALL" || sectionFilter !== "ALL" ? <FilteredListEmpty
+          emptyText={controller.filtered ? <FilteredListEmpty
             subject="字段" shortHint compact={mobile} clearLabel="清空筛选" focusTarget={statusRef}
-            onClear={() => { setActiveFilter("ALL"); setSectionFilter("ALL"); }} /> : "该表单暂无字段配置"}
+            onClear={controller.resetFilters} /> : "该表单暂无字段配置"}
           expandable={{
             expandedRowKeys: editingId === null ? [] : [String(editingId)],
             showExpandColumn: false,
@@ -164,7 +177,8 @@ export function OrderFormFieldsPanel({
                 aria-label={`编辑区${row.label}`}
                 className="order-form-fields__edit-container"
               >
-                {mobile ? editorForm : <ExpandedDetailSection title={`编辑字段 · ${row.label}`} icon={<FormOutlined />}
+                <ErrorBanner error={controller.editorError} />
+                {mobile ? <><strong>编辑字段 · {row.label}</strong>{editorForm}</> : <ExpandedDetailSection title={`编辑字段 · ${row.label}`} icon={<FormOutlined />}
                   count={row.is_custom ? "自定义字段" : "系统字段"}
                   identifier={showFieldKeys ? { label: "字段键", value: row.field_key } : undefined}>
                   {editorForm}
@@ -175,8 +189,9 @@ export function OrderFormFieldsPanel({
         />}
       </div>
       {createOpen && editingId === null && !groupedScopeOptions.find((group) => group.label === "系统设置")?.options.some((option) => option.value === activeType) ? (
-        <div ref={mobile ? undefined : editorRef} className="settings-subpanel order-form-fields__container order-form-fields__create-container">
+        <div ref={editorRef} tabIndex={-1} className="settings-subpanel order-form-fields__container order-form-fields__create-container">
           <Typography.Title level={3} className="ui-section-heading">新增自定义字段</Typography.Title>
+          <ErrorBanner error={controller.editorError} />
           {editorForm}
           <PermissionButton permission="field-definition.manage" htmlType="button" disabled={saving} onClick={() => setCreateOpen(false)}>取消新增</PermissionButton>
         </div>

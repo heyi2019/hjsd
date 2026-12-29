@@ -13,6 +13,8 @@ import type { OrderFormField } from "../../../../shared/api/types/forms";
 type LabelOption = { value: string; label: string };
 
 export function renderOrderFormFieldEditorForm(params: FieldConfigurationActions & {
+  modified: () => void;
+  proceed: (action: () => void) => void;
   form: FormInstance;
   editorFormId: string;
   mobile: boolean;
@@ -62,6 +64,7 @@ export function renderOrderFormFieldEditorForm(params: FieldConfigurationActions
         id={editorFormId}
         layout="inline"
         onFinish={submit}
+        onValuesChange={params.modified}
         disabled={editorDisabled}
         className="settings-editor"
         initialValues={{ field_type: "TEXT", sort_order: 0, section: "EXTRA" }}
@@ -156,7 +159,7 @@ export function renderOrderFormFieldEditorForm(params: FieldConfigurationActions
         )}
         {configure && (
           <Form.Item>
-            <PermissionButton permission="field-definition.manage" onClick={configure}>{rule.button}</PermissionButton>
+            <PermissionButton permission="field-definition.manage" onClick={() => params.proceed(configure)}>{rule.button}</PermissionButton>
           </Form.Item>
         )}
         <CfgItem

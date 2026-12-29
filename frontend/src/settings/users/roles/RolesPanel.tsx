@@ -64,6 +64,12 @@ export function RolesPanel() {
   if (selected.has("inventory.sale") && !selected.has("order.sale")) warnings.push("从库存售出还需要售出及再售权限。");
   if (selected.has("order.sale") && !selected.has("order.event.post") && !selected.has("finance.order.event.post")) warnings.push("售出涉及资金过账，还需要登记订单事件或过账订单资金事件权限。");
   if (selected.has("order.cancel") && !selected.has("order.event.post")) warnings.push("普通订单取消及退款还需要登记订单事件权限，过账订单资金事件仅支持买号和售出。");
+  if (selected.has("installment.cancel") && !selected.has("order.event.post") && !selected.has("finance.order.event.post")) {
+    warnings.push("分期取消与退款还需勾选「登记订单事件」或「过账订单资金事件」。");
+  }
+  if (selected.has("order.event.post") && !selected.has("finance.detail.read")) {
+    warnings.push("如需在订单资金明细中回看本人上传的凭证，还需勾选「查看订单资金明细」。该权限也会开放范围内的其他资金明细。");
+  }
   if (selected.has("inventory.cancel") && !selected.has("order.event.post")) warnings.push("库存退款涉及资金过账，需要登记订单事件权限。");
   if (permissions.includes("artwork.value.manage") && !permissions.includes("artwork.use")) warnings.push("维护皮肤价值还需要使用 AI作图权限。");
   if (permissions.some((permission) => ["customer.create", "customer.update", "customer.contact.write", "customer.merge"].includes(permission)) && !permissions.includes("customer.read")) warnings.push("在客户档案页面操作还需要查看客户权限。");

@@ -241,6 +241,27 @@ describe("RolesPanel：角色与权限维护", () => {
     expect(editor.getByRole("button", { name: "保存" })).toBeEnabled();
     expect(editor.getByText(/移除 1 项.*查看库存台账/)).toBeVisible();
   });
+  it("提示分期退款过账和订单凭证回看所需权限，不自动授予资金明细", async () => {
+    vi.mocked(client.api).get.mockResolvedValue({ data: [] });
+    renderLight(<RolesPanel />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "新增" }));
+    const editor = within(screen.getByRole("region", { name: "新增角色" }));
+    await ui.click(screen.getByText("全部权限"));
+    await ui.click(permissionBox(editor, "分期取消与退款"));
+    expect(editor.getByText(/分期取消与退款还需/)).toBeVisible();
+    const finance = permissionBox(editor, "过账订单资金事件");
+    await ui.click(finance);
+    expect(editor.queryByText(/分期取消与退款还需/)).toBeNull();
+    await ui.click(finance);
+    await ui.click(permissionBox(editor, "登记订单事件"));
+    expect(editor.queryByText(/分期取消与退款还需/)).toBeNull();
+    expect(editor.getByText(/回看本人上传的凭证/)).toBeVisible();
+    const detail = permissionBox(editor, "查看订单资金明细");
+    expect(detail).not.toBeChecked();
+    await ui.click(detail);
+    expect(editor.queryByText(/回看本人上传的凭证/)).toBeNull();
+  });
+
   it("普通退款仅勾选财务过账时保留缺少订单事件的提示", async () => {
     vi.mocked(client.api).get.mockResolvedValue({ data: [] });
     renderLight(<RolesPanel />, { user: "admin" });

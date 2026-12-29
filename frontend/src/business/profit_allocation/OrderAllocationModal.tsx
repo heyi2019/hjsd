@@ -77,6 +77,7 @@ export function AllocationModal({ controller, draft, onNavigate, onClose: finish
     const body = errorAnchor.current?.closest<HTMLElement>(".ant-modal-body");
     if (body && writeError) body.scrollTop = 0;
   }, [writeError]);
+  const stale = writeError?.code === "VERSION_CONFLICT";
   const clearError = () => setWriteError(null);
   const [detailRead, setDetailRead] = useState<OrderDetailRead | null>(null);
   const [editingSaved, setEditingSaved] = useState(false);
@@ -98,7 +99,7 @@ export function AllocationModal({ controller, draft, onNavigate, onClose: finish
     if (editSnapshot.current) allocationForm.setFieldsValue(editSnapshot.current);
     configuredPeople.current = [...peopleSnapshot.current];
     editedInputs.current = {};
-    clearError();
+    if (!stale) clearError();
     setEditingSaved(false);
   };
 
@@ -114,7 +115,7 @@ export function AllocationModal({ controller, draft, onNavigate, onClose: finish
   };
 
   const submitAllocations = async (values: AllocationFormValues) => {
-    if (readOnly || !actionOrder || !result || !showFields || viewingSaved || !config.ready || getAllocationSession() !== draft.session) return;
+    if (stale || readOnly || !actionOrder || !result || !showFields || viewingSaved || !config.ready || getAllocationSession() !== draft.session) return;
     const rows = values.allocations ?? [];
     const session = getAllocationSession();
     await write.run(async () => {
@@ -153,9 +154,10 @@ export function AllocationModal({ controller, draft, onNavigate, onClose: finish
   const viewingSaved = allocationSaved && !editingSaved;
   const actionText = allocationSaved ? editingSaved ? "保存" : "编辑" : "确定";
   const mobileActionText = viewingSaved ? "编辑" : editingSaved ? "保存修改" : "确认分润";
-  const onConfirm = readOnly ? undefined : viewingSaved ? startEditing : () => allocationForm.submit();
+  const submitDisabled = stale || !showFields || !config.ready || write.pending;
+  const onConfirm = readOnly || submitDisabled ? undefined : viewingSaved ? startEditing : () => allocationForm.submit();
   const primary = mobile && !readOnly && <PermissionButton permission="order.allocation.manage" className="h5-form-submit"
-    type="primary" disabled={!showFields || !config.ready || write.pending} loading={write.pending} onClick={onConfirm}>
+    type="primary" disabled={submitDisabled} loading={write.pending} onClick={onConfirm}>
     {mobileActionText}
   </PermissionButton>;
   const actions = mobile && (readOnly || editingSaved
@@ -208,7 +210,7 @@ export function AllocationModal({ controller, draft, onNavigate, onClose: finish
       open
       confirmLoading={write.pending}
       okText={!mobile && !allocationSaved ? "确认分润" : actionText}
-      okButtonProps={{ disabled: !showFields || !config.ready, "aria-label": actionText }}
+      okButtonProps={{ disabled: submitDisabled, "aria-label": actionText }}
       footer={mobile || !result ? null : (_, { OkBtn, CancelBtn }) => readOnly ? <CancelBtn /> : <>
         {allocationSaved && editingSaved ? <LocalActionButton disabled={write.pending} onDismiss={cancelEditing}>取消</LocalActionButton> : null}
         <OkBtn />
@@ -228,6 +230,7 @@ export function AllocationModal({ controller, draft, onNavigate, onClose: finish
           {mobile && writeError
             ? <div ref={errorAnchor}><ErrorBanner error={writeError} /></div>
             : <ErrorBanner error={writeError} />}
+          {stale && <Alert type="warning" showIcon message="当前输入尚未保存，请先记录修改，再重新打开分润配置核对。" />}
           {actionOrder ? <InventoryAccountSummary orderInTitle order={actionOrder} /> : null}
           {registrationForm}
         </>

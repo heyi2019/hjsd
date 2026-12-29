@@ -18,6 +18,7 @@ import { H5OrderEmployeesContext } from "@h5/business/shared/order_detail/H5Orde
 import type { Order } from "../../../shared/api/types/orders";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { money } from "@/shared/lib/format";
 import { ErrorBanner } from "../../../shared/ui";
 
 export function OrderDetailDialog({ orderId, initialRead, onClose, onPartyNavigate, onChanged }: { orderId: number; initialRead?: OrderDetailRead; onClose: () => void; onPartyNavigate?: (path: string) => void; onChanged?: () => void }) {
@@ -27,7 +28,8 @@ export function OrderDetailDialog({ orderId, initialRead, onClose, onPartyNaviga
   const deferredDetail = useDeferredValue(mobile ? detail : null);
   // 手机摘要不需要员工名单。交付负责人和可编辑流水共用首次展开时读取的名单。
   const [employeeOrder, setEmployeeOrder] = useState<number | null>(null);
-  const { employees } = useEmployeeOptions(!mobile || employeeOrder === orderId);
+  const { employees, error: employeeCause, loading: employeesLoading, reloadFresh } = useEmployeeOptions(!mobile || employeeOrder === orderId);
+  const employeeError = employeeCause ? normalizeError(employeeCause) : null;
   const requestEmployees = useCallback(() => setEmployeeOrder(orderId), [orderId]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -94,14 +96,17 @@ export function OrderDetailDialog({ orderId, initialRead, onClose, onPartyNaviga
     <FeatureModal presentation="detail" open wrapClassName={mobile ? "order-detail-dialog h5-order-detail" : "order-detail-dialog registration-design desktop-form-dialog order-detail-design"} title={<OverlayTitle icon={<FileTextOutlined />}>订单详情</OverlayTitle>} onCancel={onClose} footer={null} width={mobile ? "100%" : 940} destroyOnHidden>
       {resolvedOrderId !== orderId || (loading && !detail) ? loadingContent : unbound ? <UnboundOrderDetail orderId={orderId} initialOrder={unbound} /> : error || !detail ? (
         <ErrorBanner error={{ message: error ?? "订单详情加载失败" }} onRetry={() => setAttempt((n) => n + 1)} />
-      ) : <>{mobile ? <H5AccountSummary order={row}
+      ) : <>
+        {employeeError && <ErrorBanner error={{ ...employeeError, message: `员工目录加载失败：${employeeError.message}` }}
+          retrying={employeesLoading} onRetry={() => void reloadFresh().catch(() => undefined)} />}
+        {mobile ? <H5AccountSummary order={row}
         sold={row ? undefined : detail.account.status === "SOLD"} operator={order?.operator} entryAt={detail.account.inventory_entry_at}
         number={order?.order_no ?? detail.account.source_order_no ?? "—"} cost={detail.account.cost_amount} />
         : <div className="order-detail-design__summary" aria-label="订单摘要" role="group">
         <div><span>订单编号</span><strong>{order?.order_no ?? detail.account.source_order_no ?? "—"}</strong></div>
         <div><span>游戏类型</span><strong>{order?.game_type_label ?? "—"}</strong></div>
         <div><span>游戏账号</span><strong>{detail.account.game_account || "—"}</strong></div>
-        <div><span>账号成本</span><strong>{detail.account.cost_amount == null ? "—" : `¥${detail.account.cost_amount}`}</strong></div>
+        <div><span>账号成本</span><strong>{detail.account.cost_amount == null ? "—" : `¥${money(detail.account.cost_amount)}`}</strong></div>
       </div>}{mobile && deferredDetail !== detail ? <DetailLoading message="正在加载订单详情…" /> : (
         <H5OrderEmployeesContext.Provider value={requestEmployees}>
           <OrderDetail tabbed onCashflowChanged={() => {

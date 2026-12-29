@@ -22,6 +22,7 @@ export function useDepositResources(active = true, fromOverview = false, poolId?
     depositsLoading: resource.loading,
     depositsError: resource.error,
     loadDeposits: resource.load,
+    refreshDeposits: resource.refresh,
     depositsPaging: resource.paging,
     setDepositsPage: resource.setPage,
   };

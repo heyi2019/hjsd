@@ -183,7 +183,7 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
   const { page, pageSize, total } = ctrl.depositsPaging;
   const columns = arrangeDepositColumns(depositColumns).filter(column => column.key !== "actions" || canLink || can("deposit.update") || can("deposit.release") || can("deposit.loss") || ["deposit.update.studio", "deposit.release.studio", "deposit.loss.studio"].some(code => can(code)));
   const create = <ListActionButton permission={can("deposit.post") ? "deposit.post" : "deposit.post.studio"}
-    disabled={depositsUnavailable || !fundsReady} onClick={() => openDepositCreate()}>
+    disabled={depositsUnavailable || depositsLoading || !fundsReady} onClick={() => openDepositCreate()}>
     新增占用
   </ListActionButton>;
   const table = <DataTable<Deposit>
@@ -195,7 +195,7 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
     controlledPaging page={page} pageSize={pageSize} total={depositsUnavailable ? 0 : total}
     pagination={mobile ? h5FinancePagination(page, pageSize, total) : undefined}
     emptyText={depositsError ? "押金数据不可用，请点击重新加载" : recordId ? "未找到这条押金记录" : "暂无押金占用"}
-    loading={depositsLoading}
+    loading={depositsLoading && (!depositsReady || deposits.length > 0)}
     onPageChange={ctrl.setDepositsPage}
   />;
   return (

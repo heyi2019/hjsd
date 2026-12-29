@@ -60,8 +60,8 @@ export function useFinanceResources(
     await Promise.all(reloaders.current.map(reload => reload()));
   }, []);
 
-  useReloadOnActive(depositsActive, depositResources.loadDeposits);
-  useReloadOnActive(reconciliationsActive, reconciliationResources.loadReconciliations);
+  useReloadOnActive(depositsActive, depositResources.refreshDeposits);
+  useReloadOnActive(reconciliationsActive, reconciliationResources.refreshReconciliations);
 
   return {
     deposit: depositResources,

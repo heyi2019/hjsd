@@ -154,7 +154,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
   const visible = visibleFieldKeys(columns);
   const { page, pageSize, total } = ctrl.reconciliationsPaging;
   const create = <ListActionButton permission={can("reconciliation.create") ? "reconciliation.create" : "reconciliation.calibrate"}
-    disabled={reconciliationUnavailable || !fundsReady} onClick={openReconciliation}>{can("reconciliation.create") ? "新增对账" : "校准余额"}</ListActionButton>;
+    disabled={reconciliationUnavailable || reconciliationsLoading || !fundsReady} onClick={openReconciliation}>{can("reconciliation.create") ? "新增对账" : "校准余额"}</ListActionButton>;
   const scope = ctrl.checkAccount;
   const filtered = !mobile && !pendingOnly && !recordId && Boolean(scope || ctrl.checkState);
   function resetFilters() {
@@ -174,7 +174,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
     rows={reconciliationUnavailable ? [] : reconciliations}
     controlledPaging page={page} pageSize={pageSize} total={reconciliationUnavailable ? 0 : total}
     emptyText={reconciliationsError ? "资金对账数据不可用，请点击重新加载" : recordId ? "未找到这条对账记录" : filtered ? "没有符合条件的记录" : "暂无对账记录"}
-    loading={reconciliationsLoading}
+    loading={reconciliationsLoading && (!reconciliationsReady || reconciliations.length > 0)}
     pagination={reconciliationsError ? false : mobile ? h5FinancePagination(page, pageSize, total) : undefined}
     onPageChange={ctrl.setReconciliationsPage}
   />;

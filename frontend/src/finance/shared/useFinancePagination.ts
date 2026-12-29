@@ -26,11 +26,12 @@ export function useFinancePagination<T, S = never>(fetchPage: (params: PageReque
   const request = useRecoverableQuery(active);
   const mounted = useMountedRef();
 
-  const load = useCallback(async () => {
+  const read = useCallback(async (keepReady: boolean) => {
     if (!mounted.current) return;
     const id = request.start();
     const isCurrent = () => mounted.current && request.isCurrent(id);
-    setReady(false);
+    // 仅同一查询重新激活时沿用已就绪的结果。写后重读和翻页仍需等待新响应。
+    if (!keepReady) setReady(false);
     setLoading(true);
     setError(null);
     try {
@@ -51,13 +52,17 @@ export function useFinancePagination<T, S = never>(fetchPage: (params: PageReque
       setReady(true);
     } catch (err) {
       if (isCurrent()) {
-        request.onFailure(id, err, load);
+        setReady(false);
+        request.onFailure(id, err, () => read(false));
         setError(normalizeError(err));
       }
     } finally {
       if (isCurrent()) setLoading(false);
     }
   }, [fetchPage, mounted, request]);
+
+  const load = useCallback(() => read(false), [read]);
+  const refresh = useCallback(() => read(true), [read]);
 
   const previousQuery = useRef(fetchPage);
   useLayoutEffect(() => {
@@ -73,6 +78,7 @@ export function useFinancePagination<T, S = never>(fetchPage: (params: PageReque
   const manualPage = useRef(false);
   useEffect(() => {
     if (manualPage.current || pagingRef.current.pageSize === defaultSize) return;
+    setReady(false);
     const next = { ...pagingRef.current, page: 1, pageSize: defaultSize };
     pagingRef.current = next;
     setPaging(next);
@@ -87,5 +93,5 @@ export function useFinancePagination<T, S = never>(fetchPage: (params: PageReque
     setPaging(next);
     void load();
   };
-  return { items, totals, ready, loading, error, paging, load, setPage };
+  return { items, totals, ready, loading, error, paging, load, refresh, setPage };
 }

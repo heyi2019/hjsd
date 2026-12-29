@@ -24,6 +24,7 @@ export function useReconciliationResources(active = true, pendingAsOf?: string) 
     reconciliationsLoading: resource.loading,
     reconciliationsError: resource.error,
     loadReconciliations: resource.load,
+    refreshReconciliations: resource.refresh,
     reconciliationsPaging: resource.paging,
     setReconciliationsPage: resource.setPage,
   };

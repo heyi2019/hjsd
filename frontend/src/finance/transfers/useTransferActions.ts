@@ -37,7 +37,7 @@ export function useTransferActions({ load, write }: TransferActionsDeps) {
     transferForm.resetFields();
   };
 
-  const submitTransfer = async (values: Record<string, unknown>) => {
+  const submitTransfer = async (values: Record<string, unknown>, successText = "资金账户划转已登记") => {
     const token = session.current();
     await write.run(async () => {
       const formExtra = mergeFormExtra(values.form_extra);
@@ -52,7 +52,7 @@ export function useTransferActions({ load, write }: TransferActionsDeps) {
         ...proofImagesPayload(values),
       }, draft.get().key);
       if (!session.isCurrent(token)) return;
-      lastNotice.current = appMessage.success("资金账户划转已登记");
+      lastNotice.current = appMessage.success(successText);
       closeTransfer();
       await refreshAfterFinanceWrite(load);
     });

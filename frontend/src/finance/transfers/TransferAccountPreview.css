@@ -57,14 +57,39 @@
 }
 
 .transfer-account-preview__account[data-direction="out"] .transfer-account-preview__icon {
-  color: var(--warning-ink);
-  background: color-mix(in srgb, var(--color-warning) 10%, transparent);
-}
-.transfer-account-preview__account[data-direction="in"] .transfer-account-preview__icon {
   color: var(--color-success);
   background: color-mix(in srgb, var(--color-success) 10%, transparent);
+}
+.transfer-account-preview__account[data-direction="in"] .transfer-account-preview__icon {
+  color: var(--color-error);
+  background: color-mix(in srgb, var(--color-error) 10%, transparent);
 }
 .transfer-account-preview__direction {
   background: var(--color-primary);
   color: var(--color-antd-bg-container);
+}
+
+.transfer-account-fields {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+.transfer-account-fields > .ant-btn {
+  width: var(--ui-control-height);
+  height: var(--ui-control-height);
+}
+.transfer-account-preview__warning { color: var(--warning-ink); }
+.transfer-account-preview .ui-money { white-space: normal; overflow-wrap: anywhere; }
+
+@container (width <= 600px) {
+  .transfer-account-fields { align-items: end; }
+  .transfer-account-fields > .ant-form-item > .ant-row.ant-form-item-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+  .transfer-account-fields .ant-form-item-row > .ant-col { grid-column: 1 / -1; }
+  .transfer-account-fields .ant-form-item-label { width: auto; text-align: start; }
 }

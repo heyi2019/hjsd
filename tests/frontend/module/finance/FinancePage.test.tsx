@@ -745,7 +745,8 @@ describe("FinancePage：资金总览", () => {
     await ui.click(screen.getByRole("button", { name: kind === "划转" ? "划转" : "记一笔" }));
     const modal = await screen.findByRole("dialog", { name: kind === "划转" ? "资金账户划转" : /工作室收支登记/ });
     await ui.click(modal.querySelector(".ant-select-selector")!);
-    const option = await screen.findByTitle("经营主池");
+    const option = await screen.findByTitle(kind === "划转" ? "经营主池（已停用）" : "经营主池");
+    if (kind === "划转") expect(option.closest(".ant-select-dropdown")?.querySelectorAll(".ant-select-item-option").item(2)).toBe(option);
     expect(option).toHaveClass("ant-select-item-option-disabled");
   });
   it("资金账户与总览汇总一起刷新", async () => {
@@ -1303,6 +1304,17 @@ describe("FinancePage：资金写路径", () => {
     const modal = await screen.findByRole("dialog", { name: "资金账户划转" });
     await pickSelect(modal, 0, /经营主池/);
     await pickSelect(modal, 1, /押金池/);
+    const preview = within(modal).getByRole("region", { name: "划转预览" });
+    const swap = within(modal).getByRole("button", { name: "互换转出和转入账户" });
+    await ui.click(swap);
+    expect(preview).toHaveTextContent(/转出.*押金池.*转入.*经营主池/);
+    await ui.click(swap);
+    const amount = within(modal).getByLabelText("划转金额");
+    await ui.type(amount, "700.01");
+    expect(preview).toHaveTextContent("转出账户可用余额不足");
+    expect(preview).toHaveTextContent("预计可用 ¥-0.01");
+    expect(within(modal).getByRole("button", { name: "确认划转" })).toBeEnabled();
+    await ui.clear(amount);
     await ui.type(within(modal).getByLabelText("划转金额"), "20.00");
     await ui.click(within(modal).getByRole("button", { name: "确认划转" }));
     try {
@@ -1315,7 +1327,7 @@ describe("FinancePage：资金写路径", () => {
       await act(async () => { finish(); await pending; });
     }
     await waitFor(() => expect(notice).toHaveBeenCalledTimes(1));
-    expect(notice).toHaveBeenLastCalledWith("资金账户划转已登记");
+    expect(notice).toHaveBeenLastCalledWith("资金账户划转已登记：经营主池 → 押金池，¥20.00");
   });
 
 });

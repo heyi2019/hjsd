@@ -57,6 +57,7 @@ const emptyMessages: Partial<Record<AnalysisDimension, string>> = {
   customer: "所选期间暂无可统计的买家订单",
   game: "所选期间暂无按游戏统计的已核算订单",
   channel: "所选期间暂无按渠道区服统计的已核算订单",
+  efficiency: "所选期间暂无可计算资金效率的订单",
 };
 
 const descriptions = {
@@ -172,7 +173,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
   const hasChart = ["efficiency", "customer", "risk", "age"].includes(dimension);
   const hideRepeatedTitle = titleInTab && !inventory;
   const results = <ChartRegion loading={hasChart && loading} bypass={!hasChart}>
-      {dimension === "efficiency" && <div hidden={!data || Boolean(error)}><CycleTrendChart key={resetKey}
+      {dimension === "efficiency" && (!resultTotal || (!Array.isArray(data) && Boolean(data?.cycle_months?.length))) && <div hidden={!data || Boolean(error)}><CycleTrendChart key={resetKey}
         months={(!Array.isArray(data) && data?.cycle_months) || []} inspect={month => setDetail({
           dimension, group: "", cycle: true, month, title: month + " · 订单周期",
         })} /></div>}

@@ -53,12 +53,13 @@ export function warmEntryModules(pathname: string, mobile: boolean) {
   if (ledgerEntry.test(pathname)) {
     void warm(loadLedgerEntry);
     void warm(pageLoaders.business);
-    if (!mobile) void OrdersLedgerPanel.preload();
+    void OrdersLedgerPanel.preload();
     return true;
   }
   if (inventoryEntry.test(pathname)) {
     void warm(loadInventoryDataModule);
     void warm(pageLoaders.business);
+    void InventoryPanel.preload();
     return true;
   }
   const [page, tab] = pathname.split("/").filter(Boolean);

@@ -53,7 +53,7 @@ export function AppShell() {
   const signedIn = authenticated && !mustChangePassword && permissionsReady !== false;
   const collector = pathname === "/collector/authorize";
   // 权限读取期间仅并行下载界面代码，页面挂载及数据请求仍等待权限通过。
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (authenticated && !mustChangePassword && !collector && permissionsReady === false && !sessionError) {
       const warmShell = () => { void loadSignedInShell().catch(() => undefined); };
       if (!warmEntryModules(pathname, mobile)) return warmShell();
@@ -75,7 +75,7 @@ export function AppShell() {
   }, [signedIn, key, dataOwnerKey, mobile, pathname, search, can]);
   const firstPage = useRef(true);
   // 直达页面时并行加载目标模块和列表配置。带筛选条件时不预取默认库存数据。
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!signedIn || !firstPage.current) return;
     firstPage.current = false;
     prefetchEntry(pathname, search, can, mobile);

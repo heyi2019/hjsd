@@ -182,6 +182,27 @@ it("工作台仅按可见入口和权限预热列表配置，离开后停止后�
   expect(ordersApi.listPage).not.toHaveBeenCalled();
 });
 
+it.each([true, false])("业务直达在权限返回前只加载目标面板代码，不读列表（手机 %s）", async (mobile) => {
+  const { warmEntryModules } = await import("@/app/pagePrefetch");
+  const { InventoryPanel, OrdersLedgerPanel, InstallmentsPanel } = await import("@/business/businessPanels");
+  const spies = [InventoryPanel, OrdersLedgerPanel, InstallmentsPanel].map(panel =>
+    vi.spyOn(panel, "preload").mockResolvedValue(undefined));
+  try {
+    warmEntryModules("/business/inventory", mobile);
+    expect(spies[0]).toHaveBeenCalledTimes(1);
+    expect(spies[1]).not.toHaveBeenCalled();
+    warmEntryModules("/business/ledger", mobile);
+    expect(spies[0]).toHaveBeenCalledTimes(1);
+    expect(spies[1]).toHaveBeenCalledTimes(1);
+    expect(spies[2]).not.toHaveBeenCalled();
+    expect(stocksApi.inventoryLedger).not.toHaveBeenCalled();
+    expect(ordersApi.listPage).not.toHaveBeenCalled();
+    expect(ordersApi.ledgerSummary).not.toHaveBeenCalled();
+  } finally {
+    spies.forEach(spy => spy.mockRestore());
+  }
+});
+
 it("分期直达仅在具备权限且没有附加筛选时预取合约和合计", async () => {
   const { prefetchEntry } = await import("@/app/pagePrefetch");
   prefetchEntry("/business/collections", "?status=OVERDUE", () => true, true);

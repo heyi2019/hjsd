@@ -1,12 +1,11 @@
 import { Button, Spin } from "antd";
 import type { Order } from "@/shared/api/types/orders";
 import type { BusinessCenterEntryTab } from "@/business/businessCenter";
-import { OrderDetail } from "@/business/shared/order_detail/OrderDetail";
+import { OrderDetail, UnboundOrderDetail } from "@/business/shared/order_detail/LedgerOrderDetail";
 import type { DesktopOrderDetailSummary } from "@/business/shared/order_detail/DesktopOrderDetail";
 import type { OrderPartyLink } from "@/business/shared/order_detail/OrderDetail.shared";
 import { partyDetailPath } from "@/shared/lib/partyNavigation";
 import { ReferenceDataErrors } from "@/business/shared/order_detail/editing/ReferenceDataErrors";
-import { UnboundOrderDetail } from "@/business/shared/order_detail/UnboundOrderDetail";
 import type { useLedgerInlineEdit } from "../actions/useLedgerInlineEdit";
 import { OrderPartyLink as OrderPendingPartyLink } from "./OrderPartyLink";
 

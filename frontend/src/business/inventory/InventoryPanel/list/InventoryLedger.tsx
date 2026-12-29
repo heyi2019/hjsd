@@ -6,7 +6,7 @@ import { Button, Dropdown } from "antd";
 import { memo, type ReactNode } from "react";
 import { useListFilterExpansion } from "@/shared/ui/toolbar/useListFilterExpansion";
 import { DataTable, ExportButton, StatRow, StatusTag } from "@/shared/ui";
-import { OrderDetail } from "@/business/shared/order_detail/OrderDetail";
+import { OrderDetail } from "@/business/shared/order_detail/LedgerOrderDetail";
 import { ReferenceDataErrors } from "@/business/shared/order_detail/editing/ReferenceDataErrors";
 import type { InventoryController } from "../useInventoryController";
 import { inventoryRowKey, type InventoryOrderRow } from "../types";

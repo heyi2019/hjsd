@@ -1,3 +1,4 @@
+import { preloadLedgerDetail } from "./shared/order_detail/LedgerOrderDetail";
 import { useIdlePreload } from "../shared/hooks/useIdlePreload";
 import { RetainedPanel } from "../shared/ui/RetainedPanel";
 import { BusinessSearch } from "./shared/businessSearch";
@@ -75,9 +76,13 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
     setActiveTab,
     setCreateType,
   } = controller;
-  useIdlePreload(active, allowedTabs.map(key => ({
+  // 首屏列表就绪后再预热其他页签。用户主动指向页签仍立即预取。
+  const warmPanels = allowedTabs.filter(key => key !== activeTab).map(key => ({
     inventory: InventoryPanel, ledger: OrdersLedgerPanel, collections: InstallmentsPanel,
-  })[key].preload));
+  })[key].preload);
+  if (allowedTabs.includes("ledger")) warmPanels.unshift(preloadLedgerDetail);
+  const listReady = ledger.list.orders.length > 0 || ledger.list.ledgerSummary !== null;
+  useIdlePreload(active && (activeTab === "collections" || (activeTab === "ledger" && listReady && !ledger.list.loading)), warmPanels);
   const { load, loadError, loading, summaryError, summaryLoading, loadSummary } = ledger.list;
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const handleTabChange = (key: BusinessCenterTab) => {
@@ -118,7 +123,7 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
             label: preloadLabel("库存中心", InventoryPanel.preload),
             children: (
               <Suspense fallback={loadingTab}>
-                <InventoryPanel active={active && activeTab === "inventory"} refreshKey={inventoryRefreshKey} initialAgeGtDays={initialInventoryAgeGtDays} initialKeyword={initialInventoryKeyword} onNavigate={onNavigate} createAction={activeTab === "inventory" ? createOrderAction : undefined} />
+                <InventoryPanel warmPanels={warmPanels} active={active && activeTab === "inventory"} refreshKey={inventoryRefreshKey} initialAgeGtDays={initialInventoryAgeGtDays} initialKeyword={initialInventoryKeyword} onNavigate={onNavigate} createAction={activeTab === "inventory" ? createOrderAction : undefined} />
               </Suspense>
             ),
           },

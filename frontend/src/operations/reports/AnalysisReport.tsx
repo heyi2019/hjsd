@@ -60,6 +60,7 @@ const emptyMessages: Partial<Record<AnalysisDimension, string>> = {
   efficiency: "所选期间暂无可计算资金效率的订单",
   stock: "所选期间入库的订单中，目前没有在库订单",
   age: "所选入库日期范围内暂无在库订单",
+  risk: "所选期间暂无已核算的亏损订单",
 };
 
 const descriptions = {
@@ -182,7 +183,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
       {dimension === "customer" && (!resultTotal || (!Array.isArray(data) && Boolean(data?.buyer_months))) && <div hidden={!data || Boolean(error)}><BuyerTrendChart key={resetKey}
         months={(!Array.isArray(data) && data?.buyer_months) || []} total={(!Array.isArray(data) && data?.distinct_buyers) || 0}
         inspect={month => setBuyerGroup({ group: "成交买家", month })} /></div>}
-      {dimension === "risk" && <div hidden={!data || Boolean(error)}><LossTrendChart key={resetKey}
+      {dimension === "risk" && (!resultTotal || (!Array.isArray(data) && Boolean(data?.loss_days?.length))) && <div hidden={!data || Boolean(error)}><LossTrendChart key={resetKey}
         longPeriod={!params.from || !params.to || Date.parse(params.to) - Date.parse(params.from) >= 31 * 86400000}
         days={(!Array.isArray(data) && data?.loss_days) || []} inspect={(day, monthly) => setDetail({
           dimension: "risk", group: "", ...(monthly ? { month: day } : { day }), title: day + " · 亏损订单",

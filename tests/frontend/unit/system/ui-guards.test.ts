@@ -878,11 +878,12 @@ it("专项证据校验构建、状态清单并从原始结果重新判定", () =
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", `
     import assert from "node:assert/strict";
     import {summarizeViews,stateViews} from "./scripts/ui/ux-coverage.mjs";
-    const view = {theme:"light",boundaries:{key:"sample",width:390,state:"create",counts:{actions:1},coverage:{dialog:1},required:["dialog"],violations:[]},
+    const view = {theme:"light",boundaries:{key:"sample",width:390,state:"create",counts:{actions:1,viewport:1,containers:1},coverage:{dialog:1},required:["dialog"],violations:[]},
       contrast:{scanned:1,fails:[{ratio:1}],review:[]},accessibilityFailures:[],
-      a11y:{tiny:[],headings:[],missingName:[],hiddenFocusable:[],keyboardUnreachable:[],tinyTargets:[],spacedTargets:[]}};
+      a11y:{controls:1,textCount:1,tiny:[],headings:[],missingName:[],hiddenFocusable:[],keyboardUnreachable:[],tinyTargets:[],spacedTargets:[]}};
     const report = {build:"a",expectedStates:{"390":["create"]},views:[view]};
-    assert.equal(summarizeViews(stateViews(report,"light","a")).statusCounts["违规"],1);
+    assert.throws(()=>stateViews(report,"light","a"));
+    assert.equal(summarizeViews(stateViews(report,"light","a",report.expectedStates)).statusCounts["违规"],1);
     assert.throws(()=>stateViews(report,"light","b"));
     assert.throws(()=>stateViews(report,"dark","a"));
     assert.throws(()=>stateViews({...report,views:[view,view]},"light","a"));
@@ -893,4 +894,23 @@ it("专项证据校验构建、状态清单并从原始结果重新判定", () =
     assert.equal(summarizeViews([view]).statusCounts["未覆盖"],1);
   `], {cwd:path.join(REPO,"frontend"),encoding:"utf8"});
   expect(result.status,result.stderr).toBe(0);
+});
+
+it("停用配置、作用域不符、方法提交和无效激活均阻断",()=>{
+  withGuard((frontend,run)=>{
+    const file="src/customers/Activation.tsx";
+    writeFileSync(path.join(frontend,file),[
+      'import {FieldConfigScope as Scope} from "@/shared/forms/configurable-field/context"; import * as UI from "antd";',
+      '<Scope scope="A" active={false}><Form onFinish={save}/></Scope>;',
+      '<Scope scope="A" active><BusinessRegistrationForm scope="B" onFinish={save}/></Scope>;',
+      '<Form onFinish={save}><Scope scope="A" active><Alert/></Scope></Form>;',
+      '<Form {...{onFinish(){save()}}}/>;',
+      '<div role="button" onClick={save} onKeyDown={e=>{if(e.key==="Enter")save();if(e.key===" ")e.preventDefault()}}/>;',
+      '<div role="button" onClick={save} onKeyDown={()=>save()}/>;',
+      'UI.Modal.useModal()[0].confirm({});',
+      '<div role="button" onClick={save} onKeyDown={e=>console.log(e)}/>;',
+    ].join("\n"));
+    const {stderr}=run();
+    for(const n of [2,3,4,5,6,7,8,9]) expect.soft(stderr).toContain(file+":"+n+" →");
+  });
 });

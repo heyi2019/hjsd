@@ -4,7 +4,7 @@ import { summarizeViews, ruleCoverage, accessibilityFailures, navigationTargets,
 import { writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { uiResponse } from "../support/ui-data";
-import { standard, auditViewports } from "../../../frontend/scripts/ui/standards.mjs";
+import { standard, auditStates, auditViewports } from "../../../frontend/scripts/ui/standards.mjs";
 import { inspectBoundaries, measureBoundaries } from "../../../frontend/scripts/ui/ux-boundaries.mjs";
 import { installUiMock } from "../support/ui-mock";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -340,9 +340,9 @@ test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返�
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const evidence: unknown[] = [];
   const views: unknown[] = [];
-  const expectedStates = {1440:["list","create","validation","drawer","template"],390:["list","expanded","create","validation","detail"]};
+  const expectedStates = auditStates;
   let build: string | null = null;
-  for (const width of [1440, 390]) {
+  for (const width of Object.keys(expectedStates).map(Number).reverse()) {
     const mobile = width <= standard.viewport.narrow;
     await page.setViewportSize({ width, height: 844 });
     for (const theme of ["light", "dark", "black"]) {
@@ -418,6 +418,11 @@ test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返�
         await expect(dialog.locator("#source")).toBeFocused();
       }
       await check("create", true);
+      const firstStop = dialog.locator("button:enabled,input:enabled:not([type=hidden]),textarea:enabled").filter({visible:true}).first();
+      await firstStop.focus();
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      await expect(firstStop).toBeFocused();
       await dialog.getByRole("button", { name: "建档" }).click();
       await expect(dialog.getByText("请输入名字", { exact: true }).first()).toBeVisible();
       await check("validation", true);
@@ -1232,6 +1237,9 @@ test("表单实测行距、裁切标签和多行首行位置", {tag:"@mock-ui"},
   };
   expect.soft(await measure()).toEqual([]);
   expect.soft(await measure("","","grid-template-columns:1fr 1fr")).toEqual([]);
+  expect.soft(await measure("margin-bottom:-14px")).toContain("render-gap");
+  expect.soft(await measure("","clip-path:circle(0%)")).toContain("field-label");
+  expect.soft(await measure("","clip-path:inset(0 99% 0 0)")).toContain("field-label");
   expect.soft(await measure("margin-bottom:20px")).toContain("render-gap");
   expect.soft(await measure("","transform:translateY(100px)")).toContain("field-distance");
   expect.soft(await measure("","clip-path:inset(100%)")).toContain("field-label");
@@ -1278,4 +1286,12 @@ test("H5 档案和台账详情右侧品牌在五个时段均可读", {tag:"@mock
       expect.soft(contrast.pixels.checked,path+" "+hour).toBeGreaterThanOrEqual(2);
     }
   }
+});
+
+test("可编辑文本脱敏，缩放及读屏隐藏文字仍按可见尺寸检查",{tag:"@mock-ui"},async({page})=>{
+  await page.setContent('<div contenteditable="true" aria-label="说明" style="font-size:9px;color:#eee">私密文本</div><div style="transform:scale(.5);font-size:14px">缩放</div><span aria-hidden="true" style="font-size:8px">提示</span>');
+  const a=await measureAccessibility(page), c=await measureContrast(page);
+  await page.keyboard.press("Tab");
+  expect.soft(a.tiny).toHaveLength(3);
+  expect(JSON.stringify([a,c,await page.evaluate(inspectFocus)])).not.toContain("私密");
 });

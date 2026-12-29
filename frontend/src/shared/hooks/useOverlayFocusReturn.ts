@@ -10,6 +10,25 @@ const WeakTarget = (globalThis as typeof globalThis & {
 }).WeakRef;
 let lastStableFocusedElement: FocusTarget | null = null;
 if (typeof document !== "undefined") {
+  // 在真实控件间循环，避免 Tab 停在组件库的零尺寸边界节点。
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Tab" || event.altKey || event.metaKey || event.ctrlKey || event.defaultPrevented) return;
+    const current = document.activeElement;
+    const shell = current?.closest(".ant-modal,.ant-drawer");
+    if (!shell) return;
+    const dialog = shell.matches('[role="dialog"]') ? shell : shell.querySelector('[role="dialog"]');
+    if (!dialog || !dialog.matches('[aria-modal="true"]')) return;
+    const items = Array.from(dialog.querySelectorAll<HTMLElement>(
+      'a[href],button,input,textarea,select,summary,[tabindex],[contenteditable="true"]'
+    )).filter(el => el.tabIndex >= 0 && !el.matches(':disabled,[data-sentinel],.ant-modal > div[tabindex="0"]')
+      && !el.closest('[inert],[aria-hidden="true"]') && el.getClientRects().length &&
+      el.checkVisibility({checkVisibilityCSS:true}) && (el.offsetHeight || el.closest(".ant-segmented-item")));
+    const first = items[0], last = items[items.length - 1];
+    if (!first || (current !== shell && current !== dialog && current !== (event.shiftKey ? first : last)
+        && !current?.matches('.ant-modal > div[tabindex="0"]'))) return;
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }, true);
   document.addEventListener("focusin", (event) => {
     const el = event.target;
     if (!(el instanceof HTMLElement)) return;

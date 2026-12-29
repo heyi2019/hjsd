@@ -78,10 +78,10 @@ export function inspectContrast(collectPixels = false) {
     if (cs.clipPath === "inset(50%)") continue;
     for (const pseudo of ["","::before","::after"]) {
       const inkStyle = pseudo ? getComputedStyle(el,pseudo) : placeholder ? getComputedStyle(el,"::placeholder") : cs;
-      if (pseudo && (field || el.closest('.anticon,[data-ui-icon],[aria-hidden=true]') ||
+      if (pseudo && (field || el.closest('.anticon,[data-ui-icon]') ||
           !/^".*[\p{L}\p{N}]/u.test(inkStyle.content) || inkStyle.display === "none" ||
           inkStyle.visibility !== "visible" || !Number(inkStyle.opacity))) continue;
-      const own = pseudo ? "生成文字" : content;
+      const own = pseudo ? "生成文字" : el.isContentEditable && content ? "输入内容" : content;
       if (!own) continue;
       scanned++;
       const svg = el instanceof SVGTextContentElement;
@@ -144,12 +144,20 @@ export async function measureAccessibility(page, requireMain = false) {
       });
       if (!end.asElement()) { await end.dispose(); await start.dispose(); continue; }
       const movesInside = async (handle,key) => {
-        await handle.evaluate(el => el.focus({preventScroll:true}));
-        if (!await handle.evaluate(el => el === document.activeElement)) return false;
+        const ready = await handle.evaluate((el,reverse) => {
+          const dialog = el.parentElement.querySelector('[role="dialog"]');
+          const stops = [...dialog.querySelectorAll("a[href],button,input,textarea,select,[tabindex],summary")].filter(n =>
+            n.tabIndex >= 0 && !n.matches(":disabled") && !n.closest('[inert],[aria-hidden=true]') &&
+            n.checkVisibility({checkVisibilityCSS:true}) && n.offsetHeight);
+          const edge = reverse ? stops[0] : stops.at(-1);
+          edge?.focus({preventScroll:true});
+          return !!edge && edge === document.activeElement;
+        },key==="Shift+Tab");
+        if (!ready) return false;
         await page.keyboard.press(key);
         return handle.evaluate(el => {
           const active = document.activeElement;
-          return el.parentElement.contains(active) && !!active.closest('[role="dialog"]') &&
+          return active.offsetHeight > 0 && el.parentElement.contains(active) && !!active.closest('[role="dialog"]') &&
             !active.closest('[aria-hidden=true],[inert]') && active.checkVisibility({checkVisibilityCSS:true,checkOpacity:true});
         });
       };
@@ -205,16 +213,16 @@ function inspectAccessibility({requireMain,interactive,verified}) {
   for (const el of document.querySelectorAll("body *")) {
     if (!el.checkVisibility({ checkVisibilityCSS: true }) || el.closest("[inert]")) continue;
     const identity = () => el.localName + "." + [...el.classList].slice(0, 2).join(".");
-    if (el.closest('[aria-hidden="true"]')) {
+    const hidden = el.closest('[aria-hidden="true"]');
+    if (hidden) {
       // 透明或零尺寸控件仍可能进入 Tab 顺序。
       if (el.tabIndex >= 0 && !el.matches(":disabled") && !verified.includes(el)) res.hiddenFocusable.push(identity());
-      continue;
     }
     if (!el.checkVisibility({ checkOpacity: true })) continue;
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) continue;
     const text = el.matches("textarea,input") ? "" : (el.textContent || "").trim();
-    if (el.matches(interactive)) {
+    if (!hidden && el.matches(interactive)) {
       res.controls++;
       if (el.tabIndex < 0 && !el.matches(':disabled,[aria-disabled="true"]') && !managedMember(el)) {
         res.keyboardUnreachable.push(identity());
@@ -230,9 +238,9 @@ function inspectAccessibility({requireMain,interactive,verified}) {
         targets.push({ el, name, r, x: r.left + r.width / 2, y: r.top + r.height / 2, small: r.width < 24 || r.height < 24 });
       }
     }
-    if (el.tagName === "IMG") res.images++;
-    if (el.tagName === "IMG" && !el.hasAttribute("alt")) res.imgNoAlt++;
-    if (page && el.matches('h1,h2,h3,h4,h5,h6,[role="heading"]') &&
+    if (!hidden && el.tagName === "IMG") res.images++;
+    if (!hidden && el.tagName === "IMG" && !el.hasAttribute("alt")) res.imgNoAlt++;
+    if (!hidden && page && el.matches('h1,h2,h3,h4,h5,h6,[role="heading"]') &&
         !el.closest('dialog,[role="dialog"],[role="alertdialog"],[role="presentation"],[role="none"]')) {
       const level = Number(el.getAttribute("aria-level") ?? el.tagName[1]);
       res.headingCount++;
@@ -243,7 +251,8 @@ function inspectAccessibility({requireMain,interactive,verified}) {
     }
     if (el.closest('.anticon,[data-ui-icon]') || getComputedStyle(el).clipPath === "inset(50%)") continue;
     function measureText(value,style) {
-      const fontSize = parseFloat(style.fontSize);
+      const scale = el instanceof HTMLElement && el.offsetHeight ? r.height / el.offsetHeight : 1;
+      const fontSize = parseFloat(style.fontSize) * (scale < .95 ? scale : 1);
       if (!fontSize || !value) return;
       res.textCount++;
       if (fontSize < 11.9) res.tiny.push({text:value.slice(0,24),fontSize});
@@ -252,7 +261,7 @@ function inspectAccessibility({requireMain,interactive,verified}) {
       if (el.matches(":placeholder-shown") && el.placeholder) measureText("占位文字",getComputedStyle(el,"::placeholder"));
       else if (el.value) measureText("输入内容",getComputedStyle(el));
     } else {
-      if ([...el.childNodes].some(node => node.nodeType === 3 && node.data.trim())) measureText(text,getComputedStyle(el));
+      if ([...el.childNodes].some(node => node.nodeType === 3 && node.data.trim())) measureText(el.isContentEditable ? "输入内容" : text,getComputedStyle(el));
       for (const pseudo of ["::before","::after"]) {
         const style = getComputedStyle(el,pseudo);
         if (/^".*[\p{L}\p{N}]/u.test(style.content) && style.display !== "none" &&
@@ -289,7 +298,7 @@ function inspectAccessibility({requireMain,interactive,verified}) {
       for (const [node,left,top] of restore) node.scrollTo({left,top,behavior:"instant"});
     }
     const bucket = crowded ? res.tinyTargets : res.spacedTargets;
-    bucket.push({ tag: el.localName, text: (name || "").slice(0, 24), w: r.width, h: r.height });
+    bucket.push({ tag: el.localName, text: el.isContentEditable || el.matches("input,textarea") ? "输入控件" : (name || "").slice(0, 24), w: r.width, h: r.height });
   }
   return res;
 }
@@ -360,7 +369,7 @@ export function inspectFocus() {
   }
   const css = getComputedStyle(el);
   return {
-    tag: el.localName, text: ((!el.matches("textarea,input") && el.textContent) || el.getAttribute("placeholder") || el.getAttribute("aria-label")?.trim() || "").trim().slice(0, 24),
+    tag: el.localName, text: el.isContentEditable || el.matches("textarea,input") ? "输入控件" : (el.textContent || el.getAttribute("aria-label") || "").trim().slice(0,24),
     visible: visible(el) || Boolean(ring), opacity: css.opacity, outline: css.outlineStyle,
     boxShadow: css.boxShadow !== "none", focusRing: Boolean(ring), ringOwner: ring?.localName,
   };

@@ -233,6 +233,7 @@ it("浏览器边界巡检变更定位到模拟站冒烟，沿用 E2E 选测", as
       { cwd: path.dirname(frontend) });
     expect(stdout).toContain("tests/e2e/system/smoke.spec.ts");
     const plan = await selected(source);
+    expect(plan).toContain("ui-guards.test.ts");
     expect(plan).toContain("test:e2e:mock -- system/smoke.spec.ts");
     expect(plan).not.toContain("test:full");
   }

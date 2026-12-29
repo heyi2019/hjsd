@@ -1,3 +1,5 @@
+import { auditStates } from "./standards.mjs";
+
 // 同端同状态既共享实际命中，也共享从语义与场景独立声明的必测项。
 export function coverageRequirements(rows) {
   const families = new Map();
@@ -99,7 +101,8 @@ export function summarizeViews(views) {
     if (!boundaries.counts.actions) view.missing.push("actions");
     if (focus && !focus.sampled) view.missing.push("focus");
     if (!view.contrast?.scanned) view.missing.push("contrast");
-    if (!view.a11y) view.missing.push("a11y");
+    if (!view.a11y?.controls || !view.a11y?.textCount) view.missing.push("a11y");
+    if (!boundaries.counts.viewport || !boundaries.counts.containers) view.missing.push("geometry");
     view.accessibilityFailures = accessibilityFailures(view.contrast ?? {fails:[]},view.a11y ??
       {missingName:[],hiddenFocusable:[],keyboardUnreachable:[],tinyTargets:[]});
     const failed = boundaries.violations.length || view.accessibilityFailures?.length || focus?.failed;
@@ -111,7 +114,12 @@ export function summarizeViews(views) {
 }
 
 // 专项状态由采集用例独立声明，每种主题必须恰好覆盖每个视口的每个状态。
-export function stateViews(report,theme,build) {
+export function stateViews(report,theme,build,required = auditStates) {
+  for (const [width,states] of Object.entries(required)) {
+    if (states.some(state => !report.expectedStates?.[width]?.includes(state))) throw Error("专项声明缺项 " + width);
+  }
+  if (Object.keys(report.expectedStates ?? {}).some(width => !Object.hasOwn(required,width) ||
+      report.expectedStates[width].length !== required[width].length)) throw Error("专项声明不匹配");
   if (!build || report.build !== build) throw Error("专项状态构建不匹配");
   const expected = Object.entries(report.expectedStates ?? {}).flatMap(([width,states]) => {
     if (!Array.isArray(states) || !states.length) throw Error("专项状态清单为空 " + width);

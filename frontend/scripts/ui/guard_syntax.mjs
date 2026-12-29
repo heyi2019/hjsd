@@ -174,7 +174,7 @@ export function parseScript(file, text, fail) {
         } else if (prop.name) {
           const key = ts.isComputedPropertyName(prop.name) ? literal(values(prop.name.expression)[0]) : prop.name.text;
           if (!names.has(key)) continue;
-          const init = ts.isShorthandPropertyAssignment(prop) ? prop.name : prop.initializer;
+          const init = ts.isShorthandPropertyAssignment(prop) ? prop.name : ts.isMethodDeclaration(prop) ? prop : prop.initializer;
           rows = rows.map(row => new Map(row).set(key, init));
         }
       }
@@ -197,7 +197,7 @@ export function parseScript(file, text, fail) {
         return result;
       });
     });
-    for (const key of ["type","role","onKeyDown","onKeyUp","onFinish","scope","value","onClick"]) {
+    for (const key of ["type","role","onKeyDown","onKeyUp","onFinish","scope","value","active","onClick"]) {
       if (!names.has(key)) continue;
       variants = variants.flatMap(row => !row.has(key) ? [row] :
         values(row.get(key)).map(value => {
@@ -270,7 +270,7 @@ export function parseScript(file, text, fail) {
     }
     if (ts.isPropertyAccessExpression(value) || ts.isElementAccessExpression(value)) {
       const base = origin(value.expression, seen);
-      const key = ts.isPropertyAccessExpression(value) ? value.name.text : literal(value.argumentExpression);
+      const key = ts.isPropertyAccessExpression(value) ? value.name.text : value.argumentExpression && ts.isNumericLiteral(value.argumentExpression) ? value.argumentExpression.text : literal(value.argumentExpression);
       if (base && key) return base + "." + key;
     }
     if (ts.isCallExpression(value)) {

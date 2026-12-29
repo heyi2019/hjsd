@@ -28,14 +28,15 @@ export function checkForms(script, fixedPurposes) {
     if (source !== "src/shared/forms/configurable-field/context") return false;
     if (!["FieldConfigContext.Provider","FieldConfigScope","FieldConfigBoundary"].includes(name)) return false;
     const key = name === "FieldConfigContext.Provider" ? "value" : "scope";
-    return script.attributeVariants(node,[key]).every(fields => {
+    return script.attributeVariants(node,[key,"active"]).every(fields => {
+      if (fields.get("active")?.kind === ts.SyntaxKind.FalseKeyword) return false;
       const value = fields.get(key);
       return value && value.kind !== ts.SyntaxKind.FalseKeyword && literal(value)?.trim() !== "" &&
         !(ts.isObjectLiteralExpression(value) && !value.properties.length);
     });
   });
   // renderContent 接收的表单节点必须在配置提供者内部渲染。
-  function wrapsForm(renderer) {
+  function wrapsForm(renderer, candidates) {
     const fn = script.initializer(renderer);
     if (!fn || !ts.isFunctionLike(fn)) return false;
     const param = fn.parameters[0]?.name;
@@ -45,7 +46,7 @@ export function checkForms(script, fixedPurposes) {
           && node.expression.text === param.text) return true;
       return ts.forEachChild(node,renders);
     }
-    return providers.some(p => contains(fn,p.element) && renders(p.element));
+    return candidates.some(p => contains(fn,p.element) && renders(p.element));
   }
   let wired = 0;
   for (const form of elements) {
@@ -71,15 +72,17 @@ export function checkForms(script, fixedPurposes) {
         (["form","Form"].includes(child.name) || fixedComponents.has(child.name)));
       const own = child => contains(element,child.element) && !contains(node,child.element) &&
         !nested.some(inner => contains(inner.element,child.element));
-      const inside = providers.filter(own);
+      const scope = literal(fields.get("scope"));
+      const compatible = providers.filter(p => !scope || !literal(p.attrs.get("scope")) || literal(p.attrs.get("scope")) === scope);
+      const inside = compatible.filter(own);
       const covered = child => inside.some(p => contains(p.element,child.element));
       const children = elements.filter(own);
       const inputs = children.filter(child => (child.name === "Form.Item" && child.attrs.has("name")) ||
         ["CfgItem","FlatCustomFields","input","select","textarea","Input","Input.TextArea","InputNumber","Select","DatePicker"].includes(child.name));
       const scoped = inputs.length ? inputs.every(covered) :
-        children.some(child => !inside.includes(child) && /^[A-Z]/.test(child.name) && covered(child));
-      if (providers.some(p => contains(p.element,element)) || scoped ||
-          wrapsForm(attrs.get("renderContent")?.expression)) {
+        children.some(child => !inside.includes(child) && /(?:Field|Fields|Section|Sections|Editor|Form|Panel|Content|View)$/.test(child.name) && covered(child));
+      if (compatible.some(p => contains(p.element,element)) || scoped ||
+          wrapsForm(attrs.get("renderContent")?.expression,compatible)) {
         wired++;
       } else {
         script.report("form-scope", node, "录入表单请接入设置中的表单字段配置，固定操作须声明固定用途");

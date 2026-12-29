@@ -167,6 +167,7 @@ export function inspectBoundaries(standard) {
     let {left,right,top,bottom} = range.getBoundingClientRect();
     for (let node = label; node; node = node.parentElement) {
       const style = getComputedStyle(node);
+      if (/^(circle|ellipse)\(0(?:px|%|\s|\))/.test(style.clipPath)) return false;
       const inset = style.clipPath.match(/^inset\(([^)]+)\)/);
       const x = /^(hidden|clip)$/.test(style.overflowX), y = /^(hidden|clip)$/.test(style.overflowY);
       // 可滚动区域中的文字可以随滚动露出。外层裁切须检查滚动窗口本身。
@@ -186,7 +187,7 @@ export function inspectBoundaries(standard) {
         top = Math.max(top,box.top+px(t,box.height));
         bottom = Math.min(bottom,box.bottom-px(b,box.height));
       }
-      if (right <= left || bottom <= top) return false;
+      if (right-left < 2 || bottom-top < 2) return false;
     }
     return true;
   }
@@ -262,14 +263,18 @@ export function inspectBoundaries(standard) {
         .map(child => child.getBoundingClientRect()).filter(box => box.width && box.height)
         .sort((a,b) => a.top - b.top || a.left - b.left);
       let bottom;
+      const rowBoxes = [];
       for (const box of boxes) {
-        if (bottom !== undefined && box.top >= bottom - tolerance) {
+        const sameColumn = rowBoxes.some(r => Math.min(r.right,box.right)-Math.max(r.left,box.left)>tolerance);
+        if (bottom !== undefined && (sameColumn || box.top >= bottom - tolerance)) {
+          rowBoxes.length = 0;
           const distance = box.top - bottom;
           coverage.formRow++;
           counts.gaps++;
           if (Math.abs(distance - form.gap[side]) > tolerance)
             record("render-gap",group,{rowDistance:round(distance)},form.gap[side]);
         }
+        rowBoxes.push(box);
         bottom = Math.max(bottom ?? box.bottom,box.bottom);
       }
     }

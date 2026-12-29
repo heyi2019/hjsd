@@ -187,6 +187,8 @@ const uiChanged = repoChanges.some(path =>
   || /^frontend\/H5\/shared\/hooks\/useH5(?:Modal)?Viewport\.ts$/.test(path)
   || /^tests\/e2e\/system\/smoke\.spec\.ts-snapshots\/.+\.png$/.test(path)
   || /^frontend\/src\/shared\/ui\/toolbar\/(?:toolbarSizes\.json|toolbarSelectionWidth\.ts)$/.test(path)
+  || /^frontend\/(src|H5)\/shared\/ui\/.*\.ts$/.test(path)
+  || path === "frontend/src/shared/hooks/useOverlayFocusReturn.ts"
   || path === "frontend/src/shared/forms/fixedFormPurposes.json" || path === "tests/e2e/system/smoke.spec.ts");
 const regions = new Set();
 const changedTests = new Set();
@@ -249,7 +251,10 @@ for (const path of repoChanges) {
     changedTests.add(BOOT_TEST);
     continue;
   }
-  if (browserAudit(path)) continue;
+  if (browserAudit(path)) {
+    changedTests.add("tests/frontend/unit/system/ui-guards.test.ts");
+    continue;
+  }
   if (/^scripts\/ui\/[^/]+\.mjs$/.test(rel)) {
     checkStyles = true;
     changedTests.add("tests/frontend/unit/system/ui-guards.test.ts");

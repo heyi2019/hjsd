@@ -19,6 +19,10 @@ export const textSizes = {
 };
 
 export const viewport = { narrow: 640, landscapeHeight: 500 };
+export const auditStates = {
+  1440:["list","create","validation","drawer","template"],
+  390:["list","expanded","create","validation","detail"],
+};
 export const auditViewports = [
   { w: 1440, h: 900, name: "desktop" },
   { w: 961, h: 900, name: "desktop-medium" },

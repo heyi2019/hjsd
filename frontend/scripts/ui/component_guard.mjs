@@ -49,22 +49,25 @@ function keyboardActivation(fields) {
       if (ts.isIdentifier(handler) || ts.isPropertyAccessExpression(handler) || ts.isCallExpression(handler)) return true;
       continue;
     }
-    let action = false, readsKey = false;
-    const accepted = new Set();
+    // 仅统计确实包裹激活动作的按键条件，阻止默认事件或输出日志不能代替激活。
     function inspect(node) {
       if (ts.isFunctionLike(node)) return;
-      if (ts.isCallExpression(node) && !/(?:^|\.)(preventDefault|stopPropagation|stopImmediatePropagation)$/.test(node.expression.getText())) action = true;
-      if (ts.isIdentifier(node) && ["key","code","keyCode","which"].includes(node.text)) readsKey = true;
-      if (ts.isStringLiteralLike(node) || ts.isNumericLiteral(node)) {
-        if (["Enter","NumpadEnter","13"].includes(node.text)) accepted.add("Enter");
-        if ([" ","Space","Spacebar","32"].includes(node.text)) accepted.add("Space");
+      if (ts.isCallExpression(node) && !/(?:^console\.|(?:^|\.)(preventDefault|stopPropagation|stopImmediatePropagation)$)/.test(node.expression.getText())) {
+        for (let n=node; n && n!==handler; n=n.parent) {
+          const p=n.parent;
+          const condition = ts.isIfStatement(p) && p.thenStatement===n ? p.expression :
+            ts.isBinaryExpression(p) && p.right===n && p.operatorToken.kind===ts.SyntaxKind.AmpersandAmpersandToken ? p.left :
+            ts.isConditionalExpression(p) && p.whenTrue===n ? p.condition : null;
+          if (!condition) continue;
+          const test=condition.getText();
+          if (!/\b(key|code|which|keyCode)\b/.test(test)) continue;
+          if (/["']Enter["']|\b13\b/.test(test)) keys.add("Enter");
+          if (/["'](?: |Space|Spacebar)["']|\b32\b/.test(test)) keys.add("Space");
+        }
       }
       ts.forEachChild(node,inspect);
     }
     if (handler.body) inspect(handler.body);
-    if (!action) continue;
-    if (!readsKey) return true;
-    for (const key of accepted) keys.add(key);
   }
   return keys.size === 2;
 }
@@ -79,7 +82,7 @@ export function checkComponents(script, page) {
   }
   for (const call of script.calls) {
     const origin = script.origin(call.expression);
-    if (["antd.Modal.confirm","antd.Modal.useModal().0.confirm","window.confirm","globalThis.confirm","confirm"].includes(origin)
+    if (["antd.Modal.confirm","antd.Modal.useModal().0.confirm","window.confirm","globalThis.window.confirm","globalThis.confirm","confirm"].includes(origin)
         || (origin === "antd.App.useApp().modal.confirm" && file !== CONFIRM_API_OWNER)) {
       report("shared-confirm",call,"确认操作使用 ConfirmButton、ConfirmDialog 或共享 appConfirm");
     }

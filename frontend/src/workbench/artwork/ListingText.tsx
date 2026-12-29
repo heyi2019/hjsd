@@ -43,11 +43,17 @@ export function ListingText({ runtime, original = "", sourceId, initialDetails }
       change([text.trim(), content.trim()].filter(Boolean).join("\n"));
     });
   }
+  const price = details.price?.trim() ?? "";
+  const camp = details.camp?.trim() ?? "";
+  const detailError = price && !/^[0-9]+(?:\.[0-9]{1,2})?$/.test(price)
+    ? "售价请填写数字，最多保留两位小数"
+    : camp && !/^[0-9]+$/.test(camp) ? "营地号只能填写数字" : "";
   function submit() {
+    if (detailError) return;
     void action.run(async () => {
       const token = session.start();
       const id = await artworkWrite("descriptions/text", {
-        text: text.trim(), use_model: ai && !grouped, source_id: sourceId, details,
+        text: text.trim(), use_model: ai && !grouped, source_id: sourceId, details: { ...details, ...(details.price != null && { price }), ...(details.camp != null && { camp }) },
       }, draft.get().key);
       if (session.isCurrent(token)) navigate("/workbench/artwork/describe/works/" + id);
     });
@@ -85,9 +91,10 @@ export function ListingText({ runtime, original = "", sourceId, initialDetails }
     }}>AI 辅助分类</Checkbox>
     <small>{ai ? "原文将发送至 " + (runtime?.provider ?? "未配置的模型服务") : "使用本地规则整理，不调用模型。"}</small>
     </>}
+    {detailError && <Alert type="warning" message={detailError} />}
     {action.error && <Alert type="error" message={action.error.message} />}
     <PermissionButton permission="artwork.use" type="primary" loading={action.pending}
-      disabled={!text.trim() || text.trim().length > 2000 || (ai && !grouped && !runtime?.mode)} onClick={submit}>
+      disabled={Boolean(detailError) || !text.trim() || text.trim().length > 2000 || (ai && !grouped && !runtime?.mode)} onClick={submit}>
       {sourceId ? "生成新版本" : "文字转描述"}
     </PermissionButton>
   </section>;

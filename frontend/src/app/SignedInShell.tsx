@@ -215,11 +215,13 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
             onClick={() => setCollapsed(value => !value)}>{collapsed ? <DoubleRightOutlined /> : <DoubleLeftOutlined />}</button>}
         </div>
       </aside>
-      <div className="main" data-workbench-hero={mobile && active === "workbench" && !toolTitle ? true : undefined}>
+      <div className="main" data-profile-home={(mobile && active === "me" && !!matchPath("/me", location.pathname)) || undefined}
+        data-workbench-hero={mobile && active === "workbench" && !toolTitle ? true : undefined}>
         {mobile && !showCenterTitle && <h1 className="ui-visually-hidden">
           {toolTitle || item?.label || (active === "me" ? "我的" : "工作台")}
         </h1>}
         <header className="topbar view-head" data-center-header={showCenterHeader || undefined}
+          data-settings-child={(browsingMobileSettings && !showCenterHeader) || undefined}
           data-detail-header={ledgerDetail ? "ledger" : customerDetail && !matchPath("/customers/leads/*", location.pathname) ? "party" : undefined}>
           {showCenterTitle && <div className="topbar__page"><h1 className="ui-page-header__title">{item?.label}</h1></div>}
           {hideH5Nav && <div className="topbar__page" ref={setTopbarSlot} />}

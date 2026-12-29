@@ -122,6 +122,13 @@
 }
 /* 只有当前页签提供标题时才切换到通栏山水和右侧商标。 */
 :root[data-h5-period] .topbar__page:empty { display: none; }
+/* 设置子页异步挂载标题前，先为返回栏保留空间。 */
+:root[data-h5-period] .topbar[data-settings-child]:has(.topbar__page:empty) {
+  min-height: calc(env(safe-area-inset-top) + var(--sz-52));
+  padding-block: calc(env(safe-area-inset-top) + var(--space-2)) var(--space-2);
+  padding-inline: var(--space-px14);
+}
+:root[data-h5-period] .topbar[data-settings-child],
 :root[data-h5-period] .topbar:has(.topbar__page:not(:empty)) {
   display: grid;
   grid-template-columns: fit-content(48%) minmax(0, 1fr) max-content;
@@ -180,7 +187,58 @@
   }
 }
 
-:root[data-h5-period] .main:is([data-workbench-hero], :has(.h5-profile--home)) .topbar__brand {
+/* 顶栏与名片使用同一时段图和裁切，滚动时顶栏仍有独立底色。 */
+:root[data-h5-period] .main[data-profile-home] {
+  --profile-height: clamp(112px, 18dvh, 172px);
+  --profile-scene-fade: linear-gradient(transparent 73%, var(--h5-mist));
+  --profile-scene-veil: var(--day-scene-text-veil);
+  --profile-scene-bottom: linear-gradient(transparent 35%, color-mix(in srgb, var(--day-scene-surface) 48%, transparent) 76%, var(--day-scene-surface));
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  background: linear-gradient(var(--day-scene-surface), var(--h5-mist) 260px);
+
+  & .topbar.view-head {
+    min-height: calc(env(safe-area-inset-top) + 60px);
+    padding-block-start: calc(env(safe-area-inset-top) + var(--space-4));
+    margin-block-end: calc(-1 * var(--space-4));
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  & .topbar__title {
+    margin-inline-start: auto;
+    margin-inline-end: var(--space-2);
+    justify-content: flex-end;
+  }
+  &::before,
+  & .topbar::after {
+    content: "";
+    position: absolute;
+    inset: env(safe-area-inset-top) 0 auto;
+    width: 100%;
+    height: calc(var(--profile-height) + 104px);
+    pointer-events: none;
+    mask-image: none;
+    background:
+      var(--profile-scene-fade),
+      var(--profile-scene-veil),
+      var(--profile-scene-bottom),
+      var(--day-scene-image) 45% 76% / cover no-repeat;
+  }
+  &::before { z-index: -1; }
+}
+
+:root[data-h5-period][data-theme="dark"] .main[data-profile-home] {
+  --profile-scene-bottom: var(--day-scene-bottom);
+  --profile-scene-veil: linear-gradient(to right, var(--day-scene-ambient) 4%,
+    color-mix(in srgb, var(--day-scene-ambient) 83%, transparent) 23%,
+    color-mix(in srgb, var(--day-scene-ambient) 36%, transparent) 49%, transparent 78%);
+  --profile-scene-fade: linear-gradient(transparent 45%,
+    color-mix(in srgb, var(--h5-mist) 12%, transparent) 62%,
+    color-mix(in srgb, var(--h5-mist) 58%, transparent) 83%, var(--h5-mist));
+}
+
+:root[data-h5-period] .main:is([data-workbench-hero], [data-profile-home]) .topbar__brand {
   font-size: var(--fs-19);
   font-weight: 650;
 }

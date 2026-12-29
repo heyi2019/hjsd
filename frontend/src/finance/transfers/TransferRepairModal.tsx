@@ -1,3 +1,10 @@
+import { ArrowRightOutlined } from "@ant-design/icons";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useListViewColumns } from "@/shared/lib/lists/listColumns";
+import { money } from "@/shared/lib/format";
+import { CopyableValue } from "@/shared/ui/CopyableValue";
+import { CashflowProof } from "../shared/ProofGallery";
+import "./TransferRepairModal.css";
 import { Form, Input, Radio } from "antd";
 import { useId } from "react";
 import { normalizeError } from "@/shared/api/client";
@@ -20,21 +27,29 @@ export function TransferRepairModal({ row, poolName, onClose, onSaved }: {
   row: Cashflow; poolName: string; onClose: () => void; onSaved: () => void;
 }) {
   const id = useId();
+  const mobile = useH5Viewport();
+  const { isVisible } = useListViewColumns("CASHFLOW");
+  const [form] = Form.useForm<RepairValues>();
+  const counterpart = Form.useWatch<number>("counterpart_pool_id", form);
+  const outgoing = row.direction === "OUT";
   const write = useAsyncAction();
   const session = useRequestSession(row.flow_no);
   const countRequired = write.error?.details?.field === "included_in_count";
   const pools = useReferenceList("pools", poolsApi.list);
   const staff = useEmployeeOptions();
   const options = poolOptions(pools.items).filter(option => !option.disabled && option.value !== row.pool_id);
+  const otherName = options.find(option => option.value === counterpart)?.label ?? "待选择";
   const ready = pools.settled && !pools.loading && !pools.error && staff.settled && !staff.loading && !staff.error;
   const submit = (values: RepairValues) => {
     const transferId = row.source_id;
-    if (!ready || !transferId || !options.some(option => option.value === values.counterpart_pool_id)) return;
+    const other = options.find(option => option.value === values.counterpart_pool_id);
+    if (!ready || !transferId || !other) return;
     const token = session.current();
     void write.run(async () => {
       await transfersApi.repair(transferId, { ...values, reason: values.reason.trim() });
       if (!session.isCurrent(token)) return;
-      appMessage.success("划转对端流水已补录");
+      const route = outgoing ? [poolName, other.label] : [other.label, poolName];
+      appMessage.success(mobile ? "划转对端流水已补录" : `划转对端流水已补录：${route.join(" → ")}，¥${money(row.amount)}`);
       onSaved();
     });
   };
@@ -45,17 +60,36 @@ export function TransferRepairModal({ row, poolName, onClose, onSaved }: {
     <InlineError error={write.error} />
     {Boolean(pools.error) && <ErrorBanner error={normalizeError(pools.error)} onRetry={() => void pools.reload().catch(() => undefined)} />}
     <EmployeeDirectoryError error={staff.error} reload={staff.reloadFresh} />
-    <p>{row.occurred_on} · {poolName} · {row.flow_no}</p>
-    <p>将按原日期在所选账户补记{row.direction === "OUT" ? "划入" : "划出"} <MoneyText value={row.amount} yuan strong />，请先核对原始凭证。</p>
+    {mobile ? <>
+      <p>{row.occurred_on} · {poolName} · {row.flow_no}</p>
+      <p>将按原日期在所选账户补记{outgoing ? "划入" : "划出"} <MoneyText value={row.amount} yuan strong />，请先核对原始凭证。</p>
+    </> : <section className="transfer-repair-summary" aria-label="原流水摘要">
+      <div className="transfer-repair-meta">
+        <strong>原流水</strong>
+        <span>{row.occurred_on}</span>
+        {isVisible("flow_no") && <CopyableValue inline label="原流水号" value={row.flow_no} />}
+      </div>
+      <div className="transfer-repair-route" aria-live="polite">
+        <div><span>转出{!outgoing && "（补录）"}</span><strong>{outgoing ? poolName : otherName}</strong></div>
+        <ArrowRightOutlined aria-hidden />
+        <div><span>转入{outgoing && "（补录）"}</span><strong>{outgoing ? otherName : poolName}</strong></div>
+      </div>
+      <div className="transfer-repair-meta">
+        <span>按原日期补记{outgoing ? "转入" : "转出"} <MoneyText value={row.amount} yuan strong tone={outgoing ? "income" : "expense"} /></span>
+        {isVisible("proof_files") && <span className="transfer-repair-proof">原始凭证
+          <CashflowProof number={row.flow_no} studio={row.ledger_type === "STUDIO"} files={row.proof_files} label="原始凭证" />
+        </span>}
+      </div>
+    </section>}
     {ready && !options.length && <p role="alert">没有其他可用资金账户</p>}
-    <Form<RepairValues> layout="vertical" id={id} disabled={write.pending} onFinish={submit}
+    <Form<RepairValues> form={form} className={mobile ? undefined : "transfer-repair-form"} layout="vertical" id={id} disabled={write.pending} onFinish={submit}
       onValuesChange={changed => { if ("counterpart_pool_id" in changed) write.clearError(); }}>
       <Form.Item name="counterpart_pool_id" label="对方账户" rules={[{ required: true, message: "请选择对方账户" },
         { validator: (_, value) => value == null || options.some(option => option.value === value)
           ? Promise.resolve() : Promise.reject(new Error("账户已不可用，请重新选择")) }]}>
-        <Select options={options} loading={pools.loading} placeholder="选择对方账户" />
+        <Select showSearch={mobile ? undefined : true} optionFilterProp={mobile ? undefined : "label"} options={options} loading={pools.loading} placeholder={mobile ? "选择对方账户" : "搜索或选择对方账户"} />
       </Form.Item>
-      {countRequired && <Form.Item name="included_in_count" label="当日实盘" preserve={false}
+      {countRequired && <Form.Item name="included_in_count" className={mobile ? undefined : "transfer-repair-count"} label="当日实盘" preserve={false}
         extra={write.error?.details?.calibrated === false ? "当前仅登记差异，以下影响在转为校准后生效。" : undefined}
         rules={[{ required: true, message: "请选择是否已计入实盘" }]}>
         <Radio.Group>
@@ -65,7 +99,7 @@ export function TransferRepairModal({ row, poolName, onClose, onSaved }: {
       </Form.Item>}
       <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={staff.activeEmployees} />
       <Form.Item name="reason" label="补录原因" rules={[{ required: true, whitespace: true, message: "请填写补录原因" }]}>
-        <Input.TextArea rows={2} />
+        <Input.TextArea rows={2} placeholder={mobile ? undefined : "请说明缺失原因及核对依据，如已核对银行回单"} />
       </Form.Item>
     </Form>
   </BusinessActionModal>;

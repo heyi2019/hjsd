@@ -1,3 +1,4 @@
+import { appMessage } from "@/shared/ui/appFeedback";
 import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { attachmentsApi } from "@/shared/api/attachments.api";
 import { canAccessOperations, visibleFundsTabs } from "@/app/navigation";
@@ -26,7 +27,7 @@ import { previousReportPeriod } from "@/shared/lib/reportPeriod";
 setupFinancePage("standard");
 
 vi.mock("@/shared/api/cashflows.api");
-vi.mock("@/shared/api/attachments.api", () => ({ attachmentsApi: { proofs: async () => [] } }));
+vi.mock("@/shared/api/attachments.api", () => ({ attachmentsApi: { proofs: async () => [], thumbnail: async () => new Blob([], { type: "image/png" }) } }));
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/counterparties.api");
 vi.mock("@/shared/api/deposits.api");
@@ -203,6 +204,27 @@ describe("资金流水详情操作", () => {
     expect(transfersApi.repair).toHaveBeenLastCalledWith("TRF-01", expect.objectContaining({
       counterpart_pool_id: 2, included_in_count: true, reason: "核实回单",
     }));
+  });
+
+  it("补录转出预览原始凭证、复制流水号并按真实方向提示成功", async () => {
+    const notice = vi.spyOn(appMessage, "success").mockImplementation(() => undefined as never);
+    onTestFinished(() => notice.mockRestore());
+    vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([{ ...single, direction: "IN",
+      proof_files: [{ id: 81, file_name: "回单.png" }] }]));
+    vi.mocked(transfersApi.repair).mockResolvedValueOnce({ transfer_id: "TRF-01" } as never);
+    renderLight(<CashflowRecordModal {...base} close={vi.fn()} onTransferRepaired={vi.fn()} />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "补录对端流水" }));
+    const modal = await screen.findByRole("dialog", { name: "补录对端流水" });
+    const summary = within(modal).getByRole("region", { name: "原流水摘要" });
+    expect(summary).toHaveTextContent(/转出（补录）待选择.*转入经营主池/);
+    expect(within(summary).getByRole("button", { name: /放大查看原始凭证/ })).toBeVisible();
+    await ui.click(within(summary).getByRole("button", { name: "复制原流水号" }));
+    expect(await navigator.clipboard.readText()).toBe(base.number);
+    await pickSelect(modal, 0, /押金池/);
+    expect(summary).toHaveTextContent(/转出（补录）押金池.*转入经营主池/);
+    await ui.type(within(modal).getByLabelText("补录原因"), "已核实");
+    await ui.click(within(modal).getByRole("button", { name: "确认补录" }));
+    await waitFor(() => expect(notice).toHaveBeenCalledWith("划转对端流水已补录：押金池 → 经营主池，¥500.00"));
   });
 
   it.each(["PC", "H5"])("%s 单边划转按原金额补录并刷新流水", async device => {

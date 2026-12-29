@@ -1,0 +1,39 @@
+.transfer-repair-summary {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-w) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container));
+  font-size: var(--fs-subheadline);
+  margin-bottom: var(--space-4);
+}
+.transfer-repair-meta,
+.transfer-repair-proof {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.transfer-repair-meta { justify-content: space-between; }
+.transfer-repair-route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  text-align: center;
+}
+.transfer-repair-route > div { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
+.transfer-repair-route > div > span { color: var(--color-text-secondary); }
+.transfer-repair-route > .anticon { color: var(--color-primary); }
+.transfer-repair-proof .proof-gallery { --proof-tile-size: var(--ui-control-height); gap: var(--space-1); }
+.transfer-repair-form.ant-form { display: grid; gap: var(--space-4); }
+.transfer-repair-form.ant-form > .ant-form-item { margin-bottom: 0; min-width: 0; }
+.transfer-repair-count {
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-warning) 9%, var(--color-antd-bg-container));
+  border-inline-start: var(--space-1) solid var(--color-warning);
+}
+.transfer-repair-count .ant-radio-group { display: grid; gap: var(--space-2); }
+.transfer-repair-form .ant-select-single { height: var(--ui-control-height); }

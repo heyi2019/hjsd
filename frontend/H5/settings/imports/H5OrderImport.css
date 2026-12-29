@@ -133,7 +133,6 @@
       gap: 0 var(--space-2);
     }
     & > details {
-      margin-top: var(--space-2);
       border-block: var(--border-w) solid var(--settings-line);
       & > .h5-detail-trigger {
         padding-inline: 0;

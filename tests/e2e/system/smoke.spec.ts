@@ -1,3 +1,4 @@
+import { auditDialogCycle, auditSections, waitForPanels } from "../support/ui-matrix";
 import { captureFocusStyles, measureAccessibility, inspectContrast, inspectFocus } from "../../../frontend/scripts/ui/ux-accessibility.mjs";
 import { measureContrast } from "../../../frontend/scripts/ui/ux-contrast-pixels.mjs";
 import { stateTargets, summarizeViews, ruleCoverage, accessibilityFailures, navigationTargets, summarizeCoverage } from "../../../frontend/scripts/ui/ux-coverage.mjs";
@@ -204,6 +205,7 @@ async function measureNavigation(page: Page, width: number, mobile: boolean, sta
     const active = page.locator(".page-content .page-slot.page-enter");
     await expect(active.locator(".ui-stack:visible").first()).toBeVisible();
     await expect(page.locator(".page-loading:visible")).toHaveCount(0);
+    await waitForPanels(page);
     // Playwright 认为透明首帧已可见。只等待当前页面的入场动画，避开子元素的循环动画。
     await active.evaluate(async slot => {
       await Promise.allSettled(slot.getAnimations().map(animation => animation.finished));
@@ -1517,4 +1519,142 @@ test("双端权限、客户和资金读取遇到服务错误及断网时限制�
       finally { await page.close(); }
     });
   }
+});
+
+test("按导航和页签自动发现桌面界面并逐项核对实际边界", {tag:"@mock-ui"}, async ({page},info)=>{
+  test.setTimeout(360000);
+  await auditSections(page,info,1440);
+});
+
+test("按导航和页签自动发现手机界面并逐项核对实际边界", {tag:"@mock-ui"}, async ({page},info)=>{
+  test.setTimeout(360000);
+  await auditSections(page,info,390);
+});
+
+test("模拟软键盘多次升降后输入框可见且关闭恢复视口", {tag:["@mock-ui","@portable"]}, async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/#/customers");
+  await page.getByRole("button",{name:"新建",exact:true}).click();
+  const dialog=page.getByRole("dialog");
+  const fields=dialog.locator('input:visible:not([readonly]):not([disabled]):not([role=combobox]),textarea:visible');
+  await expect(fields.last()).toBeVisible();
+  await waitForStableLayout(page);
+  for (const height of [420,330,490,844]) {
+    const field=fields.last();
+    await field.focus();
+    await expect(field).toBeFocused();
+    await page.evaluate(h=>{
+      const v=window.visualViewport!;
+      Object.defineProperty(v,"height",{configurable:true,value:h});
+      Object.defineProperty(v,"offsetTop",{configurable:true,value:h===330?40:0});
+      v.dispatchEvent(new Event("resize"));
+    },height);
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.style.getPropertyValue("--h5-modal-height")))
+      .toBe(height===844?"":height+"px");
+    await waitForStableLayout(page);
+    await expect.poll(()=>field.evaluate(n=>{
+      const r=n.getBoundingClientRect(),v=window.visualViewport!;
+      const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+      if (n===document.activeElement && r.top>=v.offsetTop && r.bottom<=v.offsetTop+v.height && n.contains(hit)) return null;
+      return {top:r.top,bottom:r.bottom,offset:v.offsetTop,height:v.height,hit:hit?.localName};
+    })).toBeNull();
+  }
+  await expect(dialog.getByRole("button",{name:"建档"})).toBeEnabled();
+});
+
+test("等效缩放四档核对密集长文本列表和弹窗边界", {tag:["@mock-ui","@portable"]}, async ({browser,baseURL},info)=>{
+  test.slow();
+  const customer=(uiResponse("customers",new URLSearchParams()) as {items:object[]}).items[0];
+  const items=Array.from({length:20},(_,i)=>({...customer,id:i+1,customer_no:"KH"+(1000+i),display_name:"密集"+i+"长文本ABC".repeat(18)}));
+  for(const scale of [0.8,1.25,1.5,2]) {
+    const context=await browser.newContext({baseURL,serviceWorkers:"block",deviceScaleFactor:scale,
+      viewport:{width:Math.round(1280/scale),height:Math.round(900/scale)}});
+    try {
+      await installUiMock({context},info);
+      const page=await context.newPage();
+      await page.route(/\/api\/customers\?/,r=>r.fulfill({json:{items,total:20,limit:20,offset:0}}));
+      await page.goto("/#/customers");
+      await expect(page.getByText(items[9].display_name,{exact:true}).first()).toBeAttached();
+      for(const modal of [false,true]) {
+        if(modal) {
+          await page.getByRole("button",{name:/^新建(客户)?$/}).first().click();
+          await expect(page.getByRole("dialog")).toBeVisible();
+        }
+        await waitForStableLayout(page);
+        const result=await measureBoundaries(page);
+        expect.soft(result.violations,scale+" "+modal).toEqual([]);
+        expect(result.counts.actions).toBeGreaterThan(0);
+      }
+    } finally { await context.close(); }
+  }
+});
+
+test("详情抽屉、原行编辑与新建表单双向遍历完整焦点环并返回列表", {tag:"@mock-ui"},async ({page})=>{
+  test.setTimeout(180000);
+  await page.goto("/#/customers");
+  const trigger=page.getByRole("button",{name:"详情",exact:true}).first();
+  await trigger.focus();
+  await trigger.press("Enter");
+  await auditDialogCycle(page);
+  await page.getByRole("dialog").getByRole("button",{name:"编辑",exact:true}).click();
+  const editor=page.getByRole("dialog").filter({hasText:"编辑客户"});
+  await expect(editor).toBeVisible();
+  await expect(editor.locator("#display_name")).toHaveValue("示例游戏");
+  await auditDialogCycle(page);
+  expect((await measureBoundaries(page)).violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeHidden();
+  await expect(trigger).toBeFocused();
+  const create=page.getByRole("button",{name:"新建客户",exact:true});
+  await create.press("Enter");
+  await auditDialogCycle(page);
+  await page.keyboard.press("Escape");
+  await expect(create).toBeFocused();
+});
+
+test("双端慢查询晚于新结果返回时保持最新列表", {tag:["@mock-ui","@portable"]},async ({page})=>{
+  test.slow();
+  const customer=(uiResponse("customers",new URLSearchParams()) as {items:object[]}).items[0];
+  for(const width of [1440,390]) {
+    await page.setViewportSize({width,height:844});
+    await page.goto("about:blank");
+    let release!:()=>void;
+    const pending=new Promise<void>(resolve=>{release=resolve;});
+    const pattern=/\/api\/customers\?/;
+    await page.route(pattern,async route=>{
+      const old=decodeURIComponent(route.request().url()).includes("旧条件");
+      if(old) await pending;
+      return route.fulfill({json:{items:[{...customer,display_name:old?"过期结果":decodeURIComponent(route.request().url()).includes("新条件")?"当前结果":"初始结果"}],total:1,limit:20,offset:0}});
+    });
+    await page.goto("/#/customers");
+    const input=page.locator('input[aria-label="搜索客户"]').first();
+    const submit=async (value:string)=>{await input.fill(value);await input.press("Enter");};
+    await expect(input).toBeVisible();
+    const old=page.waitForRequest(r=>pattern.test(r.url()) && decodeURIComponent(r.url()).includes("旧条件"),{timeout:8000});
+    try {
+      await submit("旧条件");
+      await old;
+      const next=page.waitForResponse(r=>pattern.test(r.url()) && decodeURIComponent(r.url()).includes("新条件"),{timeout:8000});
+      await submit("新条件");
+      await next;
+    } finally { release(); }
+    await page.unrouteAll({behavior:"wait"});
+    await waitForStableLayout(page);
+    await expect(page.getByText("当前结果",{exact:true}).first()).toBeVisible();
+    await expect(page.getByText("过期结果",{exact:true})).toHaveCount(0);
+  }
+});
+
+test("手机配置编辑弹窗的单行与多行字段按实际外框逐项验收", {tag:"@mock-ui"},async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/#/settings/config-center/master/order-types");
+  await page.getByRole("button",{name:"编辑",exact:true}).first().click();
+  const dialog=page.getByRole("dialog");
+  await expect(dialog.locator("textarea").first()).toBeVisible();
+  await waitForStableLayout(page);
+  const result=await measureBoundaries(page);
+  expect(result.coverage.formPair).toBeGreaterThanOrEqual(2);
+  expect(result.violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
 });

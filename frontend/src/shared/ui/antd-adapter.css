@@ -290,8 +290,10 @@
   stroke: var(--brand-border) !important;
 }
 
-:where(.ant-empty) {
+:where(.ant-empty:not(.ui-stack > *)) {
   margin: var(--space-5) 0 !important;
+}
+:where(.ant-empty) {
   color: var(--color-text-secondary) !important;
 }
 

@@ -1,6 +1,6 @@
 .settings-desktop .wechat-lead-rules {
   --rule-columns: minmax(110px, 1fr) minmax(100px, 1fr) minmax(148px, 2.5fr) 48px;
-  gap: var(--space-2-half);
+  gap: var(--layout-section-gap);
 }
 .settings-desktop .wechat-lead-rules:has(.wechat-lead-rules__row .ant-btn) {
   --rule-columns: minmax(100px, 1fr) minmax(88px, 1fr) minmax(126px, 2.5fr) 48px 106px;

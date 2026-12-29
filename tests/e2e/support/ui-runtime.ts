@@ -26,6 +26,10 @@ export async function verifyFocus(page:Page, theme:string) {
       if(key==="expanded") await page.getByRole("button",{name:"筛选",exact:true}).click();
       if(key==="create" || key==="validation") {
         await page.getByRole("button",{name:width===390?"新建":"新建客户",exact:true}).click();
+        await expect(dialog.locator("#display_name")).toBeVisible();
+        if(width===1440) await expect(dialog.locator("#display_name")).toBeFocused();
+        else await expect.poll(()=>dialog.evaluate(n=>n.contains(document.activeElement))).toBe(true);
+        await waitForStableLayout(page);
         if(key==="validation") {
           await dialog.getByRole("button",{name:"建档"}).click();
           await expect(dialog.getByText("请输入名字",{exact:true}).first()).toBeVisible();

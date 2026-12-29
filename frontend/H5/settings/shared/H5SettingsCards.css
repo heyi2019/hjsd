@@ -36,6 +36,7 @@
       gap: var(--layout-icon-gap);
       padding-inline: var(--space-2);
       font: var(--font-nav-secondary);
+      font-size: var(--fs-14);
       border-radius: var(--radius-compact);
       box-shadow: none;
       &:not(:disabled, .ant-btn-disabled) {

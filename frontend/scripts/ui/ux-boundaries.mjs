@@ -99,7 +99,7 @@ export function inspectBoundaries(standard) {
   const visible = el => el.getClientRects().length && el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
     && !el.closest('[hidden], [inert], [aria-hidden="true"]');
   // 自动外边距分配容器余量，不能与手写外边距产生的额外留白混为一谈。
-  const autoMargin = (el, side) => el.computedStyleMap().get(side)?.toString() === "auto"
+  const autoMargin = (el, side) => el.computedStyleMap?.().get(side)?.toString() === "auto"
     ? parseFloat(getComputedStyle(el).getPropertyValue(side)) || 0 : 0;
   const shifted = el => {
     const css = getComputedStyle(el);
@@ -280,8 +280,8 @@ export function inspectBoundaries(standard) {
       fontSize(label, fieldSize(label,true));
     }
     // 先按实际控件外框、可读标签和独立配对单元清点，再执行尺寸检查。
-    const controls = nodes("textarea,select,input:not([type=hidden],[type=radio],[type=checkbox],[type=submit],[type=reset],[type=button],[type=image],[type=file],[type=range],[type=color]),.ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector").filter(el =>
-      !el.parentElement.closest(".ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector"));
+    const controls = nodes("textarea,select,input:not([type=hidden],[type=radio],[type=checkbox],[type=submit],[type=reset],[type=button],[type=image],[type=file],[type=range],[type=color]),.ant-input-affix-wrapper,.ant-input-number-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector").filter(el =>
+      !el.parentElement.closest(".ant-input-affix-wrapper,.ant-input-number-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector"));
     const labelsInForm = new Set(nodes(labelSelector).filter(readableLabel));
     const pairUnits = new Set();
     const groupSelector = ".ant-picker-range,.ant-input-compact,.ant-space-compact,[role=group]";
@@ -612,7 +612,8 @@ export function inspectBoundaries(standard) {
       && css.flexWrap === "nowrap" && ["normal", "start", "flex-start"].includes(css.justifyContent);
     let previous;
     for (const child of el.children) {
-      if (!visible(child)) continue;
+      // aria-hidden 只影响读屏树，可见的列标题仍占用布局空间。
+      if (!child.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})) continue;
       const style = getComputedStyle(child);
       if (["absolute", "fixed"].includes(style.position)) continue;
       const rect = child.getBoundingClientRect();

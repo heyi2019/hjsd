@@ -61,7 +61,7 @@
   & .ant-slider:has(.ant-slider-mark) {
     --slider-fill: color-mix(in srgb, var(--color-primary) 48%, var(--color-antd-bg-container));
     :root[data-theme="dark"] & { --slider-fill: var(--color-primary); }
-    margin: var(--space-1-half) 23px 34px;
+    margin: 0 23px 34px;
     & .ant-slider-mark { margin-block-start: var(--space-1-half); }
     & .ant-slider-mark-text { font-size: var(--fs-footnote); color: var(--settings-muted); }
     & .ant-slider-rail { background: var(--brand-50); }

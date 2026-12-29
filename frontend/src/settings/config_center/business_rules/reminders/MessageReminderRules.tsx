@@ -53,7 +53,7 @@ export function MessageReminderRules() {
         <tr>
           <th scope="row"><RuleLabel icon={<CalendarOutlined />} label="分期到期"
             hint="仅提醒未还清的在收期次。填 0 表示到期当天，留空关闭，不影响逾期提醒。" /></th>
-          <td><span className="reminder-control"><span>提前</span>
+          <td><span className="reminder-control"><label htmlFor="installmentDueDays">提前</label>
             <Form.Item name="installmentDueDays" noStyle>
               <InputNumber controls={false} aria-label="分期提前天数" min={0} max={365} precision={0} placeholder="关闭" suffix="天" />
             </Form.Item>
@@ -64,12 +64,12 @@ export function MessageReminderRules() {
           <th scope="row"><RuleLabel icon={<WalletOutlined />} label="押金未退"
             hint="仅提醒仍有在押余额的记录。两种日期条件分别生效，留空关闭对应条件。" /></th>
           <td><div className="reminder-deposit">
-            <span className="reminder-control">预计退回日后满
+            <span className="reminder-control"><label htmlFor="depositOverdueDays">预计退回日后满</label>
               <Form.Item name="depositOverdueDays" noStyle>
                 <InputNumber controls={false} aria-label="押金逾期天数" min={1} max={365} precision={0} placeholder="关闭" suffix="天" />
               </Form.Item>
             </span>
-            <span className="reminder-control">无日期时在押满
+            <span className="reminder-control"><label htmlFor="depositHoldingDays">无日期时在押满</label>
               <Form.Item name="depositHoldingDays" noStyle>
                 <InputNumber controls={false} aria-label="押金占用天数" min={1} max={365} precision={0} placeholder="关闭" suffix="天" />
               </Form.Item>

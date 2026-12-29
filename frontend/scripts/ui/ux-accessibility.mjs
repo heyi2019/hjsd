@@ -385,10 +385,13 @@ export async function measureFocusPath(page, {forward=12, reverse=4, modal=false
     await page.evaluate(captureFocusStyles);
     await page.keyboard.press(i<forward ? "Tab" : "Shift+Tab");
     await page.evaluate(async () => {
-      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-      const transitions = document.getAnimations().filter(a=>a.playState==="running" &&
-        a.playbackRate>0 && a.effect?.getComputedTiming().endTime/a.playbackRate<=1000);
-      await Promise.allSettled(transitions.map(a=>a.finished));
+      // 组件在焦点事件后的下一帧更新外框，首批动画完成后还可能启动边框过渡。
+      for (let pass=0; pass<2; pass++) {
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const transitions = document.getAnimations().filter(a=>a.playState==="running" &&
+          a.playbackRate>0 && a.effect?.getComputedTiming().endTime/a.playbackRate<=1000);
+        await Promise.allSettled(transitions.map(a=>a.finished));
+      }
     });
     const info = await page.evaluate(inspectFocus);
     if (info) samples.push({...info,step:i+1});

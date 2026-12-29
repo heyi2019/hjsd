@@ -182,7 +182,7 @@ SOURCE_FILES = {
 }
 MOCK_SOURCES = {
     "frontend/playwright.mock.config.ts", "frontend/scripts/testing/mock-build.mjs",
-    "tests/e2e/support/ui-data.ts", "tests/e2e/support/ui-mock.ts", "tests/e2e/support/ui-runtime.ts",
+    "tests/e2e/support/ui-data.ts", "tests/e2e/support/ui-mock.ts", "tests/e2e/support/ui-runtime.ts", "tests/e2e/support/ui-matrix.ts",
 }
 
 

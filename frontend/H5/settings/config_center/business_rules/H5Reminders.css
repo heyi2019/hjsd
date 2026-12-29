@@ -30,7 +30,7 @@
   & .reminder-overrides {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    & .reminder-control { flex-wrap: wrap; gap: var(--space-1); }
+    & .reminder-control { flex-wrap: nowrap; gap: var(--space-2); }
   }
   & .reminder-age-scale strong { width: 100%; overflow-wrap: anywhere; }
   & .reminder-recipients { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
@@ -61,6 +61,20 @@
     & tbody + tbody, & tbody tr + tr { border-block-start: var(--border-w) solid var(--reminder-line); }
     & tbody tr:has(.reminder-deposit) { align-items: start; }
     & td.reminder-switch-cell { text-align: center; }
-    & .reminder-deposit .reminder-control { flex-wrap: wrap; gap: var(--space-1); font: var(--font-caption); }
+    & .reminder-deposit .reminder-control { flex-wrap: nowrap; gap: var(--space-2); font: var(--font-caption); }
+  }
+}
+
+.h5-settings .business-reminder-settings {
+  & .reminder-inventory .reminder-overrides, & .reminder-age-fields:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  & :is(.reminder-control, .reminder-deposit .reminder-control):has(label) {
+    display: flex;
+    gap: var(--space-2);
+    flex-wrap: nowrap;
+    & > label { min-width: 0; font-size: var(--fs-subheadline); }
   }
 }

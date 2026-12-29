@@ -37,7 +37,7 @@ export function InventoryReminderRules({ editing }: { editing: boolean }) {
       extra="留空沿用默认天数。两处都留空时不提醒。">
       <div className="reminder-overrides">
         {inventoryOverrides.map(({ name, label }) => <span className="reminder-control" key={name}>
-          {label}
+          <label htmlFor={name}>{label}</label>
           <Form.Item name={name} noStyle rules={[{ type: "integer", min: 1, max: 365, message: label + "提醒天数须为 1 至 365" }]}>
             <InputNumber controls={false} aria-label={label + "库存提醒天数"} placeholder="沿用" min={1} max={365} precision={0} suffix="天" />
           </Form.Item>
@@ -59,12 +59,12 @@ export function InventoryReminderRules({ editing }: { editing: boolean }) {
     </Form.Item>
     <Form.Item colon={false} label={<RuleLabel icon={<FundOutlined />} label="库存预警" hint="按在库天数显示预警颜色，独立于库存提醒天数。" />}>
       <div className="reminder-age-fields" hidden={!editing}>
-        <span className="reminder-control">绿色至
+        <span className="reminder-control"><label htmlFor="inventoryAgeGreenMax">绿色至</label>
           <Form.Item name="inventoryAgeGreenMax" noStyle rules={[{ required: true, type: "number", min: 0, max: 36499, message: "请输入 0 至 36499 的整数" }]}>
             <InputNumber controls={false} aria-label="绿色上限天数" min={0} max={36499} precision={0} suffix="天" />
           </Form.Item>
         </span>
-        <span className="reminder-control">黄色至
+        <span className="reminder-control"><label htmlFor="inventoryAgeYellowMax">黄色至</label>
           <Form.Item name="inventoryAgeYellowMax" dependencies={["inventoryAgeGreenMax"]} noStyle rules={[
             { required: true, type: "number", min: 1, max: 36500, message: "请输入 1 至 36500 的整数" },
             ({ getFieldValue }) => ({ validator: (_, value) => value > getFieldValue("inventoryAgeGreenMax") ? Promise.resolve() : Promise.reject(new Error("黄色上限须大于绿色上限")) }),

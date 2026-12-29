@@ -10,7 +10,7 @@
   flex-direction: column;
   gap: var(--layout-section-gap);
 }
-.ui-stack > :is(.ant-empty, .ant-typography.ui-section-heading, .ui-list-pagination) { margin-block: 0; }
+.ui-stack > :is(.ui-error-banner, .ant-slider, .ant-empty, .ant-typography.ui-section-heading, .ui-list-pagination) { margin-block: 0; }
 .ui-grid-full { grid-column: 1 / -1; }
 
 /* 长字段标签在表单网格内换行，避免挤压输入控件。 */

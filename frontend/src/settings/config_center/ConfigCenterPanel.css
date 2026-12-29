@@ -270,3 +270,21 @@
     & .config-center__item:not([aria-pressed="true"]):not(:hover) { background: transparent; }
   }
 }
+
+/* 配置页与弹窗使用相同的登记字段外框，禁用态也保留行高。 */
+.settings-desktop .config-center .business-registration-form {
+  & :is(.ant-input-number-affix-wrapper, .ant-input-affix-wrapper, .ant-picker, button[type="submit"]) {
+    --ui-control-size: var(--ui-control-height);
+    height: var(--ui-control-height);
+    border-radius: var(--radius-control);
+  }
+  & .ant-form-item-row:has(> .ant-form-item-label) {
+    column-gap: var(--space-2);
+    & > .ant-form-item-label {
+      padding-inline-end: 0;
+      text-align: end;
+      & > label { min-height: var(--ui-control-height); justify-content: flex-end; }
+    }
+  }
+  & .ui-help-label:has(> label) { flex-direction: row-reverse; }
+}

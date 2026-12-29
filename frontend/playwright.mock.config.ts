@@ -24,7 +24,10 @@ export default defineConfig({
   metadata: { offlineUI: true },
   reporter: "list",
   use: { baseURL, serviceWorkers: "block" },
-  projects: [{ name: "chromium", grep: inventory ? undefined : /@mock-ui\b/, use: devices["Desktop Chrome"] }],
+  projects: process.env.ERP_UI_PORTABLE === "1" ? [
+    {name:"firefox",grep:/@portable\b/,use:devices["Desktop Firefox"]},
+    {name:"webkit",grep:/@portable\b/,use:devices["Desktop Safari"]},
+  ] : [{ name: "chromium", grep: inventory ? undefined : /@mock-ui\b/, use: devices["Desktop Chrome"] }],
   webServer: {
     command: "node scripts/testing/mock-build.mjs " + port,
     stdout: "pipe",

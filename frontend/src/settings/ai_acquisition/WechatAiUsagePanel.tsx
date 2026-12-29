@@ -90,7 +90,7 @@ export function WechatAiUsagePanel() {
   const recent = data?.recent ?? [];
   const nextId = data?.next_before_id;
   if (mobile && !data && !error && !filters.model && !filters.from_date) return <div role="status" aria-label="正在加载数据"><H5ListSkeleton rows={3} /></div>;
-  return <section aria-busy={!data && !error} aria-label="AI 用量与费用" className="ui-stack ui-stack--compact-heading wechat-ai-usage">
+  return <section aria-busy={!data && !error} aria-label="AI 用量与费用" className="ui-stack wechat-ai-usage">
     <Space wrap><HelpHint label="费用" text={<Typography.Text strong>AI 用量与费用</Typography.Text>}>从本功能启用后开始记录。费用按 2026-12-11 的 DeepSeek 高峰及语音刊例估算，优惠、计费规则或价格变动以服务商账单为准；无法获取用量的调用不会按零费用计算。金额按元四舍五入保留两位，汇总先合计再取整。</HelpHint><PermissionButton permission="wechat.read" onClick={() => void load()} loading={loading}>刷新</PermissionButton></Space>
     <Space wrap className="ai-usage-filters">
       <BusinessPeriodPicker label="调用日期" value={filters.from_date && filters.to_date ? [dayjs(filters.from_date), dayjs(filters.to_date)] : null}

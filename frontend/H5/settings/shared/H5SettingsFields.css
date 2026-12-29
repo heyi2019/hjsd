@@ -45,3 +45,42 @@
 .h5-settings .order-form-section-management__editor input {
   width: 100%;
 }
+
+/* 页面内登记表和配置表共享左标签与外框尺寸。 */
+:root[data-h5-period] .h5-settings .business-registration-form {
+  & .ant-form-item-row:has(> .ant-form-item-label) {
+    display: grid;
+    grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-2);
+  }
+  & .ant-form-item-row > .ant-form-item-label {
+    width: auto;
+    max-width: none;
+    padding: 0;
+    text-align: end;
+    white-space: normal;
+    & > label {
+      justify-content: flex-end;
+      min-height: var(--ui-control-height);
+      height: auto;
+      font-size: var(--fs-subheadline);
+      &::after { margin: 0; }
+    }
+  }
+  & .ant-form-item-row > .ant-form-item-control { width: auto; min-width: 0; max-width: none; }
+  & :is(.ant-input-number-affix-wrapper,.ant-input-affix-wrapper,.ant-picker,.ant-input-number:not(.ant-input-number-affix-wrapper > *)) {
+    --ui-control-size: var(--ui-control-height);
+    height: var(--ui-control-height);
+    border-radius: var(--radius-xs);
+  }
+}
+
+:root[data-h5-period] :is(.h5-settings, .settings-config-edit) .business-registration-form {
+  & input.ant-input:not(.ant-input-affix-wrapper > *) { border-radius: var(--radius-xs); }
+  & :is(input.ant-input, textarea.ant-input, input.ant-input-number-input, .ant-picker-input input) {
+    font-size: var(--fs-subheadline) !important;
+    &::placeholder { font-size: var(--fs-subheadline); }
+    @supports (-webkit-touch-callout: none) { font-size: var(--fs-input-touch) !important; }
+  }
+}

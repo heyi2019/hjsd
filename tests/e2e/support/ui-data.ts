@@ -31,6 +31,15 @@ const responses: Record<string, unknown> = {
   "leads/page": page([lead]), "leads/summary": { total_count: 1, open_count: 1 },
   "payroll/projects": [{ id: 1, name: uiExample, kind: "BONUS", active: true }],
   "payroll/period": { start: "2026-11-16", end: "2026-12-15" },
+  "reports/payroll-expenses": {items:[],people:[],total:{gross:"0.00",deduction:"0.00",net:"0.00"}},
+  "ai-configuration": {provider:"deepseek",model:"deepseek-flash",has_api_key:false},
+  "ai-search-configuration": {website_url:""},
+  "artwork-settings/devices": [],
+  "artwork-settings/configuration": {revision:0,mode:"CLOUD",providers:{},models:[]},
+  "artwork-settings/model-selection": {revision:"1",values:{acquisition:"",artwork:"",description:"",finder:""},choices:[],default_model:"未配置"},
+  "artwork/description-training": page(), "artwork/samples": page(),
+  "wechat/recognition-settings": {enabled:false},
+  "profit-allocation/rules": [], "profit-allocation/start-date": {start_date:null}, sequences: [],
   users: [workspace["auth/me"]], teams: [], roles: [],
 };
 
@@ -53,6 +62,10 @@ export function uiResponse(path: string, query: URLSearchParams) {
       [account.source_order_no, account.game_account].some(value => value.toLowerCase().includes(keyword)));
     return { ...ledger, items, total: items.length, facet_total: items.length };
   }
+  if (/^ai-training\/(finder|artwork|description|acquisition)$/.test(path)) return {
+    items:[],stats:{total:0,pending:0,approved:0,withdrawn:0,adopted:0,corrected:0,evaluated:0,accurate:0,
+      accuracy:null,adoption_rate:null,correction_rate:null},
+  };
   if (path === "reports/analysis") return query.has("limit") ? page() : [];
   if (path === "order-form-fields") return formFields(query.get("order_type_code"));
   if (path === "order-form-fields/shortcuts") {

@@ -1,6 +1,5 @@
 .settings-desktop .ai-acquisition-settings {
   container: ai-acquisition / inline-size;
-  gap: 0;
 }
 .settings-desktop .ai-acquisition-settings > section + section {
   border-top: 1px solid var(--desk-line);
@@ -10,8 +9,7 @@
   display: grid;
   grid-template-columns: 172px minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-3);
-  padding-bottom: var(--space-4);
+  gap: var(--layout-section-gap);
 }
 .settings-desktop .ai-acquisition-setting > .ant-alert {
   grid-column: 1 / -1;

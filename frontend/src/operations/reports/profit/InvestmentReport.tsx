@@ -5,6 +5,7 @@ import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "@h5/shared/ui/H5PeriodReport.css";
+import { validInvestment } from "../reportValidation";
 import { InvestmentChart } from "./InvestmentChart";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { ReportDetailModal } from "../ReportDetailModal";
@@ -24,7 +25,7 @@ export default function InvestmentReport({ range }: { range: ReportRange }) {
   const mobile = useH5Viewport();
   const { params } = range;
   const { data, loading, error, reload } = useReport(() => reportsApi.investment(params),
-    [params.from, params.to], value => Array.isArray(value.items) && Boolean(value.total));
+    [params.from, params.to], validInvestment);
   usePanelPreload(data !== null && !loading);
   const { sortDesc, setSortDesc, pageSize } = useListDefaults("RPT_INVESTMENT");
   const { arrange } = useListViewColumns("RPT_INVESTMENT");

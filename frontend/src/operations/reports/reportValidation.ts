@@ -1,6 +1,6 @@
 import dayjs from "dayjs";
 import { isDecimalString } from "../../shared/lib/money";
-import type { CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport, PayrollExpensesReportData } from "../../shared/api/types/reporting";
+import type { InvestmentReportData, CommissionReport, DailyPnlRow, DataCenterSummary, MonthlyPnlReport, OrderProfitReport, PayrollExpensesReportData } from "../../shared/api/types/reporting";
 
 const isRecord = (value: unknown) => value !== null && typeof value === "object" && !Array.isArray(value);
 const isCount = (value: number) => Number.isSafeInteger(value) && value >= 0;
@@ -34,6 +34,13 @@ export function validOrderProfit(data: OrderProfitReport) {
 
 function validMonth(month: string) {
   return typeof month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+}
+
+export function validInvestment(data: InvestmentReportData) {
+  const amounts = (row: InvestmentReportData["total"] | InvestmentReportData["items"][number]) =>
+    [row.investment, row.operating_profit, row.withdrawal].every(isDecimalString);
+  return validTotals(data) && amounts(data.total) && isDecimalString(data.total.net_profit)
+    && data.items.every(row => validMonth(row.month) && amounts(row));
 }
 
 export function validMonthly(data: MonthlyPnlReport) {

@@ -346,7 +346,7 @@ describe("AppShell：退出登录", () => {
 });
 
 describe("AppShell：业务中心首页落点", () => {
-  it("深链到订单台账子页，切走再切回进入库存中心首页", async () => {
+  it("深链到订单台账子页，普通导航切回恢复订单台账", async () => {
     await renderShell({ user: "admin", initialPath: "/business/ledger" });
     const ordersTab = await screen.findByRole("tab", { name: "订单台账" });
     expect(ordersTab).toHaveAttribute("aria-selected", "true");
@@ -357,12 +357,12 @@ describe("AppShell：业务中心首页落点", () => {
       expect(document.querySelector('[aria-current="page"]')?.textContent).toContain("工作台"),
     );
 
-    // 再点业务中心（不指定子页）→ 应进入库存中心首页
+    // 普通导航恢复上次的列表子页
     await ui.click(screen.getByRole("button", { name: /业务中心/ }));
     const inventoryTab = await screen.findByRole("tab", { name: "库存中心" });
-    expect(inventoryTab).toHaveAttribute("aria-selected", "true");
+    expect(inventoryTab).toHaveAttribute("aria-selected", "false");
     expect(screen.queryByRole("tab", { name: "业务总览" })).toBeNull();
-    expect(screen.getByRole("tab", { name: "订单台账" })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("tab", { name: "订单台账" })).toHaveAttribute("aria-selected", "true");
   });
 });
 

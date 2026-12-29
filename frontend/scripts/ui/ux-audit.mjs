@@ -247,7 +247,8 @@ async function navTo(page, p) {
     await page.waitForTimeout(1800);
     const activeAfter = (await page.getByRole("tab", { selected: true }).first().innerText()).trim();
     results.stateRetention = { tabNames, target, activeBefore, activeAfter, kept: Boolean(target) && activeBefore === target && activeBefore === activeAfter, urlBefore, urlAfter: page.url(), urlChanged: urlBefore !== page.url() };
-    console.error(`[观察] stateRetention kept=${results.stateRetention.kept} (${activeBefore} -> ${activeAfter})`);
+    if (!results.stateRetention.kept || results.stateRetention.urlChanged) process.exitCode = 1;
+    console.error(`[验收] stateRetention kept=${results.stateRetention.kept} (${activeBefore} -> ${activeAfter})`);
     await page.close();
   }
 

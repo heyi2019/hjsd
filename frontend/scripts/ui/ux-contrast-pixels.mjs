@@ -1,9 +1,10 @@
+import { waitForStableLayout } from "./ux-boundaries.mjs";
 import { inspectContrast } from "./ux-accessibility.mjs";
 
-// 黑白两次填充的差分标记真实字形。第三次去字取背景，避免把抗锯齿边缘当作前景。
+// 黑白两次填充的差分标记真实字形。前后去字取背景并核对一致性，避免把抗锯齿边缘当作前景。
 // 截图仅在内存中使用。Playwright 在每张截图完成后恢复样式。
 export async function measureContrast(page, scope = true) {
-  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await waitForStableLayout(page);
   const scan = await page.evaluateHandle(inspectContrast, scope);
   try {
     // DOM 引用留在浏览器内，避免滚动后按同名文字或变化的节点顺序错配。
@@ -72,6 +73,10 @@ export async function measureContrast(page, scope = true) {
         const ratios = await measureFrame(page,batch,scan);
         for (const [i,{index,need}] of batch.entries()) {
           pending.delete(index);
+          if (ratios[i] === "unstable") {
+            result.review[index].reason += "（截图期间背景变化）";
+            continue;
+          }
           if (ratios[i] == null) {
             result.review[index].reason += "（有效字形像素不足）";
             continue;
@@ -119,7 +124,7 @@ async function measureFrame(page,probes,scan) {
 async function readPixels(page,probes,selector) {
   // 模拟粗体的同色文字阴影也要移除，否则透明帧仍保留文字轮廓。
   const frames = [];
-  for (const color of ["black","white","transparent"]) {
+  for (const color of ["transparent","black","white","transparent"]) {
     const image = await page.screenshot({scale:"css",animations:"disabled",caret:"hide",
       style:`${selector},${selector}::placeholder { -webkit-text-fill-color:${color} !important;
         text-shadow:none !important; transition:none !important }
@@ -141,7 +146,7 @@ async function readPixels(page,probes,selector) {
       ctx.drawImage(img,0,0);
       layers.push(ctx.getImageData(0,0,img.width,img.height).data);
     }
-    const [black,white,background] = layers;
+    const [before,black,white,background] = layers;
     const lum = values => values.reduce((sum,v,i) => sum + [0.2126,0.7152,0.0722][i] *
       (v <= 10 ? v/3294.6 : ((v/255+0.055)/1.055)**2.4),0);
     return probes.map(probe => {
@@ -154,6 +159,8 @@ async function readPixels(page,probes,selector) {
           const index = (y*canvas.width+x)*4;
           const channels = [0,1,2];
           if (!channels.every(i => white[index+i]-black[index+i] >= 64)) continue;
+          // 输入外框还可能包含后缀、清空按钮或光标，只有字形覆盖的像素用于对比度。
+          if (channels.some(i=>Math.abs(before[index+i]-background[index+i]) > 1)) return "unstable";
           const bg = channels.map(i => background[index+i]);
           const ink = [fg.r,fg.g,fg.b].map((v,i) => v*fg.a+bg[i]*(1-fg.a));
           const a = lum(ink), c = lum(bg);

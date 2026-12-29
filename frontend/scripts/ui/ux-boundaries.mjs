@@ -13,11 +13,6 @@ export async function* expandedFilters(page) {
       await page.waitForFunction(button => button.getAttribute("aria-expanded") === "true" &&
         document.getElementById(button.getAttribute("aria-controls"))?.getBoundingClientRect().height,
         handle, {timeout:3000});
-      await page.evaluate(async () => {
-        await document.fonts.ready;
-        await Promise.allSettled(document.getAnimations().filter(a=>a.playState === "running" &&
-          a.playbackRate > 0 && a.effect?.getComputedTiming().endTime/a.playbackRate <= 1000).map(a=>a.finished));
-      });
       const sample = await measureBoundaries(page);
       sample.required.push("expanded","filter","toggle");
       yield [index,sample];
@@ -28,7 +23,18 @@ export async function* expandedFilters(page) {
 }
 
 // 仅在实际溢出时验证可滚动页签，聚焦不触发点击。恢复原选中项及原始焦点。
+export async function waitForStableLayout(page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const running = document.getAnimations().filter(a => a.playState === "running" && a.playbackRate > 0 &&
+      a.effect?.getComputedTiming().endTime / a.playbackRate <= 1000);
+    await Promise.allSettled(running.map(a=>a.finished));
+  });
+}
+
 export async function measureBoundaries(page) {
+  await waitForStableLayout(page);
   const result = await page.evaluate(inspectBoundaries, standard);
   if (!result.pendingTabs.length && !result.pendingLinks.length) return result;
   const previous = await page.evaluateHandle(() => document.activeElement);

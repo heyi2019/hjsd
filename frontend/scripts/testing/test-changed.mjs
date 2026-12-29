@@ -188,6 +188,7 @@ const uiChanged = repoChanges.some(path =>
   || /^tests\/e2e\/system\/smoke\.spec\.ts-snapshots\/.+\.png$/.test(path)
   || /^frontend\/src\/shared\/ui\/toolbar\/(?:toolbarSizes\.json|toolbarSelectionWidth\.ts)$/.test(path)
   || /^frontend\/(src|H5)\/shared\/ui\/.*\.ts$/.test(path)
+  || path === "frontend/src/app/useCenterReturn.ts"
   || path === "frontend/src/shared/hooks/useOverlayFocusReturn.ts"
   || path === "frontend/src/shared/forms/fixedFormPurposes.json" || path === "tests/e2e/system/smoke.spec.ts");
 const regions = new Set();

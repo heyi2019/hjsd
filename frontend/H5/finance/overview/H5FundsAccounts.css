@@ -72,6 +72,15 @@
     }
   }
 
+  /* 长余额独占第二行，第一行仍可展开。避免账户明细覆盖展开按钮的中心。 */
+  &:has(> .h5-record__summary [data-field-key="available"] .h5-account-long) {
+    & > .h5-record__toggle { align-self: start; height: var(--ui-control-height); }
+    & > .h5-record__summary:first-child {
+      & [data-field-key="pool_code"] { flex-basis: 100%; min-height: var(--ui-control-height); }
+      & .ui-money { white-space: normal; overflow-wrap: anywhere; }
+    }
+  }
+
   & > .h5-record__fields:not(:first-child) {
     grid-column: 1 / -1;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 95px), 1fr));

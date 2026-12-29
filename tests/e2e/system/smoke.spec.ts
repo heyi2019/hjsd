@@ -5,7 +5,7 @@ import { writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { uiResponse } from "../support/ui-data";
 import { standard, auditStates, auditViewports } from "../../../frontend/scripts/ui/standards.mjs";
-import { expandedFilters, inspectBoundaries, measureBoundaries } from "../../../frontend/scripts/ui/ux-boundaries.mjs";
+import { expandedFilters, inspectBoundaries, measureBoundaries, waitForStableLayout } from "../../../frontend/scripts/ui/ux-boundaries.mjs";
 import { installUiMock } from "../support/ui-mock";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { NAV_LABELS, navItem } from "../support/api-stub";
@@ -553,6 +553,10 @@ test("分页偏好、临时切换和清除后页码与实际请求一致", { tag
   await verify(20,2);
   await pager.locator(".ant-select-selector").click();
   await page.locator(".ant-select-item-option:visible").filter({hasText:/^10\s*条/}).click();
+  await verify(10,2);
+  await page.locator('[data-nav-key="business"]').click();
+  await expect(page).toHaveURL(/business/);
+  await page.locator('[data-nav-key="customers"]').click();
   await verify(10,2);
   await page.reload();
   await verify(20,1);
@@ -1350,5 +1354,134 @@ test("双端分润录入区共用配置并按登记表验收", { tag:"@mock-ui" 
       if (!result.coverage.formControl || !result.coverage.formLabel) return ["缺少分润控件或标签"];
       return result.violations;
     }).toEqual([]);
+  }
+});
+
+test("普通导航恢复双端列表页签和搜索，显式链接优先", { tag:"@mock-ui" }, async ({page})=>{
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width,height:844});
+    await page.goto("/#/business/ledger");
+    const search = page.getByLabel("搜索订单",{exact:true}).filter({visible:true}).first();
+    await search.fill("HS0001");
+    await expect(page).toHaveURL(/search=HS0001/);
+    await page.locator('[data-nav-key="customers"]').click();
+    await expect(page.getByText("示例游戏").first()).toBeVisible();
+    await page.locator('[data-nav-key="business"]').click();
+    await expect(page).toHaveURL(/business\/ledger\?search=HS0001/);
+    await expect(search).toHaveValue("HS0001");
+    await page.goto("/#/business/inventory");
+    await expect(page.getByRole("tab",{selected:true}).first()).toContainText("库存");
+  }
+});
+
+// 只在模拟写入接口上验证。实际入口、字段和响应由场景提供，行为断言与业务名称无关。
+async function verifyWriteCycle(dialog: Locator, submit: Locator, field: Locator, requests: ()=>number,
+  release: ()=>void, error: string, returnFocus?: Locator) {
+  const draft = await field.inputValue();
+  try {
+    await submit.evaluate((button:HTMLButtonElement)=>{button.click();button.click();});
+    await expect.poll(requests).toBe(1);
+    await expect(submit).toHaveClass(/loading/);
+    await field.press("Enter");
+    expect(requests()).toBe(1);
+  } finally { release(); }
+  await expect(dialog.getByText(error,{exact:false}).first()).toBeVisible();
+  await expect(field).toHaveValue(draft);
+  await submit.click();
+  await expect(dialog).toBeHidden();
+  expect(requests()).toBe(2);
+  if (returnFocus) await expect(returnFocus).toBeFocused();
+}
+
+test("双端写入等待时防重，失败保留输入和可见反馈，重试后关闭", {tag:"@mock-ui"},async ({page})=>{
+  test.slow();
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width,height:844});
+    await page.goto("about:blank");
+    let calls=0;
+    let release!:()=>void;
+    const pending=new Promise<void>(resolve=>{release=resolve;});
+    await page.unroute(/\/api\/customers$/);
+    await page.route(/\/api\/customers$/,async route=>{
+      if (route.request().method()!=="POST") return route.fallback();
+      const attempt=++calls;
+      await pending;
+      if (attempt===1) return route.fulfill({status:409,json:{code:"CONFLICT",message:"验收写入冲突"}});
+      return route.fulfill({json:{duplicate_candidates:[]}});
+    });
+    await page.goto("/#/customers");
+    const trigger=page.getByRole("button",{name:width===390?"新建":"新建客户",exact:true});
+    await trigger.focus();
+    await trigger.click();
+    const dialog=page.getByRole("dialog");
+    const name=dialog.locator("#display_name");
+    await name.fill("验收客户");
+    const submit=dialog.getByRole("button",{name:"建档"});
+    await verifyWriteCycle(dialog,submit,name,()=>calls,release,"验收写入冲突",width>640 ? trigger : undefined);
+  }
+});
+
+test("长文本、空列表和极端金额连续跨端缩放不越界", {tag:"@mock-ui"},async ({page})=>{
+  test.slow();
+  const customer=(uiResponse("customers",new URLSearchParams()) as {items:object[]}).items[0];
+  const text="客户ABC".repeat(24);
+  let empty=false;
+  await page.route(/\/api\/customers\?/,route=>route.fulfill({json:{items:empty?[]:[{...customer,display_name:text}],total:empty?0:1,limit:20,offset:0}}));
+  const overview=uiResponse("finance/overview",new URLSearchParams());
+  await page.route("**/api/finance/overview**",route=>route.fulfill({json:JSON.parse(JSON.stringify(overview).replaceAll("2025.00","-987654321098.76"))}));
+  for (const state of ["long","empty","amount"]) {
+    empty=state==="empty";
+    await page.goto("about:blank");
+    await page.goto(state==="amount"?"/#/funds":"/#/customers");
+    for (const width of [1440,641,640,390,320,641,1440]) {
+      await page.setViewportSize({width,height:844});
+      const main=page.locator("#main-content");
+      if(state==="long") await expect(main).toContainText(text);
+      if(state==="empty") await expect(main).toContainText(/暂无|没有|无数据|无匹配/);
+      if(state==="amount") await expect(main).toContainText(/987,?654,?321,?098/);
+      const result=await measureBoundaries(page);
+      expect.soft(result.violations,state+" "+width).toEqual([]);
+      expect(result.counts.actions).toBeGreaterThan(0);
+    }
+  }
+});
+
+test("对比度截图期间底图变化必须保留复核证据", {tag:"@mock-ui"},async ({page})=>{
+  await page.setContent('<p style="color:white;background:linear-gradient(black,black)">背景变化</p>');
+  const screenshot=page.screenshot.bind(page);
+  let frame=0;
+  page.screenshot=async options=>{
+    const image=await screenshot(options);
+    if (++frame===1) await page.locator("p").evaluate(el=>{el.style.background="linear-gradient(white,white)";});
+    return image;
+  };
+  const result=await measureContrast(page);
+  expect(result.review[0]?.reason).toContain("背景变化");
+  expect(result.pixels.checked).toBe(0);
+  expect(result.fails).toEqual([]);
+});
+
+test("跨中心切换恢复双端列表滚动位置", {tag:"@mock-ui"},async ({page})=>{
+  const customer=(uiResponse("customers",new URLSearchParams()) as {items:object[]}).items[0];
+  const items=Array.from({length:20},(_,i)=>({...customer,id:i+1,customer_no:"CUS"+(1000+i),display_name:"滚动样本"+i}));
+  await page.route(/\/api\/customers\?/,route=>route.fulfill({json:{items,total:20,limit:20,offset:0}}));
+  for(const width of [390,1440]) {
+    await page.goto("about:blank");
+    await page.setViewportSize({width,height:620});
+    await page.goto("/#/customers");
+    const row=page.getByText("滚动样本0",{exact:true}).first();
+    await expect(row).toBeVisible();
+    const offset=()=>page.evaluate(()=>document.body.scrollTop || document.documentElement.scrollTop);
+    await waitForStableLayout(page);
+    await page.evaluate(()=>{document.body.scrollTop=100;document.documentElement.scrollTop=100;});
+    await expect.poll(offset).toBe(100);
+    const before=await offset();
+    await page.locator('[data-nav-key="business"]').click();
+    await expect(page.getByRole("tab",{selected:true}).first()).toBeVisible();
+    await expect.poll(offset).toBe(0);
+    await page.locator('[data-nav-key="customers"]').click();
+    await expect(row).toBeVisible();
+    await waitForStableLayout(page);
+    await expect.poll(offset).toBe(before);
   }
 });

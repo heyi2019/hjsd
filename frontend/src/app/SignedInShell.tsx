@@ -25,6 +25,7 @@ import { H5NavIcon } from "@h5/shared/ui/H5NavIcon";
 import { LogoutButton } from "../settings/auth/LogoutButton";
 import projectVersion from "../../../VERSION?raw";
 import pcVersion from "../../VERSION?raw";
+import { useCenterReturn } from "./useCenterReturn";
 import { PageSlot, PAGES } from "./PageFrame";
 import { prefetchAllPages, prefetchOnIntent, rememberMobileCenter, scheduleNavigationPreviews } from "./pagePrefetch";
 import { useNavigationScrollEdges } from "./useNavigationScrollEdges";
@@ -73,6 +74,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   const { mode, setMode } = useTheme();
   const item = navigation.find((entry) => entry.key === active);
   const timingRootRef = useRef<HTMLElement>(null);
+  const returnToCenter = useCenterReturn(dataOwnerKey, active, location, can);
   const initialTiming = useRef(true);
   useLayoutEffect(() => {
     const first = initialTiming.current;
@@ -91,7 +93,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   const fundsPress = useRef<ReturnType<typeof beginOverviewPress> | undefined>(undefined);
   useLayoutEffect(() => { fundsPress.current = undefined; }, [location.key, dataOwnerKey]);
   const navigateTo = useCallback((key: string, tab?: BusinessCenterEntryTab) => {
-    // 回到业务中心但不指定子页时，进入库存中心。
+    // 非主导航入口仍按显式目标或默认首页打开。
     if (key === "business" && !tab) {
       navigate("/business/inventory");
       return;
@@ -177,7 +179,9 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
                 className={isCurrent ? "nav-item nav-item--active" : "nav-item"}
                 onClick={() => {
                   if (mobile && !isCurrent) rememberMobileCenter(key);
-                  navigateTo(key);
+                  const destination = returnToCenter(key);
+                  if (destination) navigate(destination);
+                  else navigateTo(key);
                 }}
                 onPointerDown={event => {
                   fundsPress.current = undefined;

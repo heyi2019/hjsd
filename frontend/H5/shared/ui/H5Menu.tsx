@@ -82,13 +82,13 @@ export function H5NavLink({ to, code, icon, arrow, children, preload }: NavLinkP
   const { pathname } = useLocation();
   const link = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
-    // 仅预载可见的设置入口代码，表单、权限和业务数据仍在打开时读取。
+    // 仅预载设置首页和业务字典，其余入口在按下或聚焦时加载。
     const node = link.current;
-    if (!node || !preload || !to.startsWith("/settings") || typeof IntersectionObserver === "undefined") return;
+    if (!node || !preload || (to !== "/settings" && to !== "/settings/business-dictionary") || typeof IntersectionObserver === "undefined") return;
     const network = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-    if (network?.saveData || network?.effectiveType?.includes("2g")) return;
+    if (!navigator.onLine || network?.saveData || network?.effectiveType?.includes("2g") || network?.effectiveType === "3g") return;
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
+      if (!document.hidden && entries.some(entry => entry.isIntersecting)) {
         observer.disconnect();
         preload();
       }

@@ -83,9 +83,9 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
     ...standaloneTabs.filter((t) => t.key !== "business-dictionary"),
   ];
 
-  useIdlePreload(active, [
-    mobile ? preloadH5ConfigCenter : ConfigCenterPanel.preload,
-    !mobile && canOpenOrderTypes ? settingsPanelPreload("order-types") : undefined,
+  useIdlePreload(active && !mobile, [
+    ConfigCenterPanel.preload,
+    canOpenOrderTypes ? settingsPanelPreload("order-types") : undefined,
     ...standaloneTabs.map(item => item.preload),
   ]);
   if (mobile) return active ? <H5Settings items={items} /> : null;

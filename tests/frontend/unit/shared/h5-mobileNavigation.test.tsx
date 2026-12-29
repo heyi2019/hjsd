@@ -1,7 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { H5NavLink } from "@h5/shared/ui/H5Menu";
 import { H5DrilldownPage, H5PageHeader, H5TopbarContext } from "@h5/shared/ui/H5Navigation";
 import { useH5ListParent } from "@h5/shared/ui/useH5ListNavigation";
@@ -144,4 +144,26 @@ describe("H5 移动端钻取导航", () => {
     expect(screen.getByTestId("detail-page")).toBeInTheDocument();
     expect(screen.getByTestId("probe")).toHaveTextContent("/detail|/list?x=1");
   });
+});
+
+it("H5 设置菜单仅观察业务字典，按下审计入口时再预载审计面板", () => {
+  const observe = vi.fn();
+  const audit = vi.fn();
+  vi.stubGlobal("IntersectionObserver", class {
+    observe = observe;
+    disconnect() {}
+  });
+  try {
+    render(<MemoryRouter initialEntries={["/settings"]}>
+      <H5NavLink code="business-dictionary" to="/settings/business-dictionary" preload={vi.fn()}>字典</H5NavLink>
+      <H5NavLink code="audit" to="/settings/audit" preload={audit}>审计</H5NavLink>
+    </MemoryRouter>);
+    expect(observe).toHaveBeenCalledTimes(1);
+    expect(observe).toHaveBeenCalledWith(screen.getByRole("link", { name: "字典" }));
+    expect(audit).not.toHaveBeenCalled();
+    fireEvent.pointerDown(screen.getByRole("link", { name: "审计" }));
+    expect(audit).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

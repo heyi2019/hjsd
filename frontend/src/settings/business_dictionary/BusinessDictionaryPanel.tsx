@@ -24,6 +24,11 @@ function editorGroup(entry: (typeof BUSINESS_DICTIONARY_ENTRIES)[number]): typeo
   const prefix = entry.label.split(" · ")[0];
   return EDITOR_GROUPS.find((group) => group === prefix) ?? "基础信息";
 }
+const editorSections = EDITOR_GROUPS.map(group => ({
+  group,
+  entries: BUSINESS_DICTIONARY_ENTRIES.filter(entry => editorGroup(entry) === group),
+}));
+
 function effectiveText(entry: (typeof BUSINESS_DICTIONARY_ENTRIES)[number], overrides: Record<string, string>): string {
   return overrides[entry.id] ?? entry.defaultText;
 }
@@ -107,7 +112,7 @@ export function BusinessDictionaryPanel({ active = true }: { active?: boolean } 
         afterOpenChange={visible => { if (visible && !mobile) focusFirstModalField(editorRef.current); }}>
         {write.error && <Alert ref={saveErrorRef} type="error" showIcon message={write.error.message} action={<LocalActionButton size="small" onRetry={() => { setOpen(false); setDocumentState(null); setLoadVersion((value) => value + 1); }}>放弃修改并重新加载</LocalActionButton>} />}
         <Typography.Paragraph type="secondary">修改说明文字，保存后所有用户可见。</Typography.Paragraph>
-        <div ref={editorRef}><Tabs activeKey={editorTab} onChange={setEditorTab} items={EDITOR_GROUPS.map((group) => ({ key: group, label: group, children: <div className="business-dictionary__editor">{BUSINESS_DICTIONARY_ENTRIES.filter((entry) => editorGroup(entry) === group).map((entry) => <label key={entry.id} className="business-dictionary__editor-field"><span>{entry.label}</span><Input.TextArea value={draft[entry.id] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [entry.id]: event.target.value }))} disabled={write.pending} autoSize={{ minRows: 2, maxRows: 5 }} maxLength={2000} /></label>)}</div> }))} /></div>
+        <div ref={editorRef}><Tabs activeKey={editorTab} onChange={setEditorTab} items={editorSections.map(({ group, entries }) => ({ key: group, label: group, children: group === editorTab && <div className="business-dictionary__editor">{entries.map((entry) => <label key={entry.id} className="business-dictionary__editor-field"><span>{entry.label}</span><Input.TextArea value={draft[entry.id] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [entry.id]: event.target.value }))} disabled={write.pending} autoSize={{ minRows: 2, maxRows: 5 }} maxLength={2000} /></label>)}</div> }))} /></div>
       </FeatureModal>
     </>
   );

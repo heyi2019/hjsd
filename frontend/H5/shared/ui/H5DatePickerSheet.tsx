@@ -1,6 +1,6 @@
 import { Drawer, type DatePickerProps } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useH5AdaptiveSheet } from "../hooks/useH5AdaptiveSheet";
 
 type Props = { onClose: () => void } & (
@@ -24,6 +24,14 @@ export function H5DatePickerSheet(props: Props) {
     : choosingTime ? (hour === undefined ? "选择小时" : "选择分钟") : "选择日期";
   const start = draft ?? initial;
   const end = props.range && !draft ? props.value?.[1] : undefined;
+  const todayKey = today.format(dateKey);
+  const startKey = start?.format(dateKey);
+  const endKey = end?.format(dateKey);
+  const year = month.year();
+  const yearOptions = useMemo(() => Array.from({ length: 201 }, (_, i) => {
+    const y = year - 100 + i;
+    return <option key={y} value={y}>{y}年</option>;
+  }), [year]);
   const disabled = (date: Dayjs) => !props.range && props.disabledDate?.(date, { type: "date" });
 
   function pick(date: Dayjs) {
@@ -67,7 +75,7 @@ export function H5DatePickerSheet(props: Props) {
         <div className="h5-calendar__nav">
           <button type="button" aria-label="上个月" onClick={() => setMonth(month.subtract(1, "month"))}>‹</button>
           <select aria-label="年份" value={month.year()} onChange={e => setMonth(month.year(Number(e.target.value)))}>
-            {Array.from({ length: 201 }, (_, i) => month.year() - 100 + i).map(y => <option key={y} value={y}>{y}年</option>)}
+            {yearOptions}
           </select>
           <select aria-label="月份" value={month.month()} onChange={e => setMonth(month.month(Number(e.target.value)))}>
             {Array.from({ length: 12 }, (_, i) => <option key={i} value={i}>{i + 1}月</option>)}
@@ -81,8 +89,8 @@ export function H5DatePickerSheet(props: Props) {
             const date = month.date(i + 1);
             const key = date.format(dateKey);
             return <button key={key} type="button" aria-label={key} disabled={disabled(date)}
-              aria-current={date.isSame(today, "day") ? "date" : undefined}
-              aria-pressed={!!(start?.isSame(date, "day") || end?.isSame(date, "day"))}
+              aria-current={key === todayKey ? "date" : undefined}
+              aria-pressed={key === startKey || key === endKey}
               className={start && end && date.isAfter(start, "day") && date.isBefore(end, "day") ? "in-range" : undefined}
               onClick={() => pick(date)}>{i + 1}</button>;
           })}

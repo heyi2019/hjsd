@@ -125,10 +125,11 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   const warmPages = navItems.map(entry => entry.key).join(",");
   const [workbenchReady, setWorkbenchReady] = useState(false);
   const onWorkbenchReady = useCallback(() => setWorkbenchReady(true), []);
+  const browsingMobileSettings = mobile && active === "settings";
   const waitForWorkbench = active === "workbench" && !tool && !workbenchReady;
   useEffect(() => {
-    if (!waitForWorkbench) return prefetchAllPages(warmPages.split(","), can, mobile);
-  }, [warmPages, can, dataOwnerKey, mobile, waitForWorkbench]);
+    if (!waitForWorkbench && !browsingMobileSettings) return prefetchAllPages(warmPages.split(","), can, mobile);
+  }, [warmPages, can, dataOwnerKey, mobile, waitForWorkbench, browsingMobileSettings]);
   const ledgerVisited = useRef(false);
   // 空闲时只挂载未激活的页面壳，不能将预备页当成已访问页面。
   const [prepared, setPrepared] = useState<string[]>([]);

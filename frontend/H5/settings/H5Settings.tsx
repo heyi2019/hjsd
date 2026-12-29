@@ -1,6 +1,6 @@
 import { PageLoading } from "@/shared/ui/PageLoading";
 import { useSession } from "@/shared/state/session";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useMatch } from "react-router-dom";
 import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
 import { Suspense } from "react";
 import { preloadablePage } from "@/shared/reload/moduleRecovery";
@@ -59,6 +59,12 @@ function SettingsMenu({ items }: { items: TabItem[] }) {
 
 export function H5Settings({ items }: { items: TabItem[] }) {
   const { can } = useSession();
+  if (useMatch("/settings")) return (
+    <section className="ui-stack h5-drilldown-page h5-settings">
+      <H5PageHeader title="设置" parent="/me" parentLabel="我的" />
+      <SettingsMenu items={items} />
+    </section>
+  );
   const organizationPages = pages.filter(page => page.key === "users"
     ? ["user.manage", "user.update", "user.reset-password", "user.status"].some(code => can(code))
     : can("team.create") || can("team.status"));
@@ -66,10 +72,6 @@ export function H5Settings({ items }: { items: TabItem[] }) {
   return (
     <section className="ui-stack h5-drilldown-page h5-settings">
       <Routes>
-        <Route path="/settings" element={<>
-          <H5PageHeader title="设置" parent="/me" parentLabel="我的" />
-          <SettingsMenu items={items} />
-        </>} />
         <Route path="/settings/config-center/*" element={<SettingsContent><H5ConfigCenterPanel /></SettingsContent>} />
         {items.filter((item) => item.key !== "config-center" && item !== organization).map((item) => (
           <Route key={item.key} path={`/settings/${item.key}`} element={<>

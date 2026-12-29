@@ -185,7 +185,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     }
     const base = JSON.stringify([cashflowFrom, cashflowTo, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, cashflowCategory]);
     const previous = lastFilterRef.current;
-    const keywordOnly = previous !== null && previous.revision === searchRevision && previous.base === base && previous.keyword !== cashflowKeyword;
+    const keywordOnly = Boolean(cashflowKeyword.trim()) && previous !== null && previous.revision === searchRevision && previous.base === base && previous.keyword !== cashflowKeyword;
     lastFilterRef.current = { base, keyword: cashflowKeyword, revision: searchRevision };
     // 仅连续输入搜索词需要防抖。进入页面、翻页和显式搜索直接发起查询。
     if (!keywordOnly) {

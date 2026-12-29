@@ -42,6 +42,12 @@ export function useConversationFilters(active: boolean, canReadCustomers: boolea
     setBusinessType(undefined); setIntention(undefined); setFollowupState(undefined);
     setFollowupStatus(undefined); setMessagePeriod(null);
   };
+  function clearSearchField(field: "name" | "message") {
+    if (!(field === "name" ? keyword : messageKeyword)) return;
+    setPage(1);
+    if (field === "name") setKeyword("");
+    else setMessageKeyword("");
+  }
   function submitSearch(name: string, message: string) {
     setPage(1);
     setKeyword(name.trim());
@@ -53,6 +59,6 @@ export function useConversationFilters(active: boolean, canReadCustomers: boolea
     ownerId, setOwnerId, customerId, setCustomerId, setFilterSearchOpen, customerFilter, filterCustomers,
     filterCustomerError, employees, employeesError, kind, setKind, linked, setLinked, businessType,
     setBusinessType, intention, setIntention, followupState, setFollowupState, followupStatus,
-    setFollowupStatus, page, setPage, filters, clearConversationFilters, submitSearch, moreFilterCount
+    setFollowupStatus, page, setPage, filters, clearConversationFilters, clearSearchField, submitSearch, moreFilterCount
   };
 }

@@ -650,7 +650,7 @@ it("聊天关键词应用于会话列表和批量选择，支持最近沟通时�
   vi.mocked(wechatApi.list).mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 } as never);
   render(<WechatPanel active />);
   fireEvent.change(await screen.findByLabelText("搜索聊天内容"), { target: { value: "  长期合作  " } });
-  fireEvent.click(screen.getByRole("button", { name: "搜索会话" }));
+  fireEvent.keyDown(screen.getByLabelText("搜索聊天内容"), { key: "Enter", code: "Enter", keyCode: 13 });
   await waitFor(() => expect(wechatApi.list).toHaveBeenCalledWith({ limit: 20, offset: 0, message_keyword: "长期合作" }));
   expect(screen.getByPlaceholderText("沟通开始日期")).toBeInTheDocument();
   expect(screen.getByPlaceholderText("沟通结束日期")).toBeInTheDocument();
@@ -661,6 +661,11 @@ it("聊天关键词应用于会话列表和批量选择，支持最近沟通时�
   await waitFor(() => expect(wechatApi.list).toHaveBeenCalledWith({ limit: 20, offset: 0, message_keyword: "长期合作", last_message_from: 1796054400, last_message_to: 1796313599 }));
   fireEvent.click(screen.getByRole("button", { name: "选中筛选结果" }));
   await waitFor(() => expect(wechatApi.manageableIds).toHaveBeenCalledWith({ message_keyword: "长期合作", last_message_from: 1796054400, last_message_to: 1796313599 }));
+  fireEvent.change(screen.getByLabelText("搜索会话"), { target: { value: "未提交" } });
+  await user.clear(screen.getByLabelText("搜索聊天内容"));
+  await waitFor(() => expect(wechatApi.list).toHaveBeenLastCalledWith({
+    limit: 20, offset: 0, last_message_from: 1796054400, last_message_to: 1796313599,
+  }));
 });
 
 it("区分最新 AI 结果和历史人工确认并显示确认信息", async () => {

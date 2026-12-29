@@ -534,8 +534,10 @@ describe("FinancePage：资金流水", () => {
 
     expect(screen.queryByRole("button", { name: /^筛选/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "当前筛选条件" })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("流水日期区间")).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "流水方向" })).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("开始日期")).toBeVisible();
+    for (const name of ["流水资金账户", "流水方向", "流水账簿", "流水核算属性", "流水中类别筛选"]) {
+      expect(screen.getByRole("combobox", { name })).toBeEnabled();
+    }
     for (const name of ["本期", "上期", "全部"]) expect(screen.getByRole("button", { name })).toBeVisible();
   });
 
@@ -612,14 +614,20 @@ describe("FinancePage：资金流水", () => {
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
     await ui.click(screen.getByRole("button", { name: "上期" }));
     const previous = previousReportPeriod();
-    await ui.type(screen.getByLabelText("流水搜索"), "SELL");
+    await ui.click(screen.getByRole("combobox", { name: "流水方向" }));
+    await ui.click(await screen.findByText("收入", { selector: ".ant-select-item-option-content" }));
+    await ui.type(screen.getByLabelText("流水搜索"), "SELL{Enter}");
     await ui.click(screen.getByRole("button", { name: "最旧在前" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "导出" })).toBeEnabled());
     expect(screen.getByRole("button", { name: "导出" })).toHaveClass("ui-export-button");
     await ui.click(screen.getByRole("button", { name: "导出" }));
-    await waitFor(() => expect(vi.mocked(cashflowsApi.exportCsv)).toHaveBeenCalledWith(
-      expect.objectContaining({ keyword: "SELL", occurred_from: previous.from, occurred_to: previous.to, sort_desc: false }),
-    ));
+    const query = vi.mocked(cashflowsApi.list).mock.lastCall?.[0];
+    expect(query).toMatchObject({ keyword: "SELL", direction: "IN", occurred_from: previous.from, occurred_to: previous.to, sort_desc: false });
+    const expected = { ...query };
+    delete expected.limit;
+    delete expected.offset;
+    delete expected.include_proof_files;
+    await waitFor(() => expect(cashflowsApi.exportCsv).toHaveBeenCalledWith(expected));
   });
 
   it("流水分页时关键词筛选的合计取服务端全量汇总", async () => {

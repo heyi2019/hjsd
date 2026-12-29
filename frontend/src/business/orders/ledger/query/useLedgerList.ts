@@ -223,7 +223,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     }
     const filters = JSON.stringify(otherFilters);
     const previous = previousListQuery.current;
-    const debounceSearch = previous !== null && previous.revision === searchRevision && previous.filters === filters && previous.keyword !== searchKeyword;
+    const debounceSearch = Boolean(searchKeyword) && previous !== null && previous.revision === searchRevision && previous.filters === filters && previous.keyword !== searchKeyword;
     previousListQuery.current = { keyword: searchKeyword, filters, revision: searchRevision };
     if (debounceSearch) setLoading(true);
     const timer = debounceSearch ? window.setTimeout(() => void loadList(), 250) : undefined;

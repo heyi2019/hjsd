@@ -198,7 +198,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     }
     const filterKey = JSON.stringify(otherFilters);
     const previous = previousSearchRef.current;
-    const debounceSearch = previous !== null && previous.revision === searchRevision && previous.filters === filterKey
+    const debounceSearch = Boolean(searchKeyword) && previous !== null && previous.revision === searchRevision && previous.filters === filterKey
       && previous.refreshKey === refreshKey && previous.keyword !== searchKeyword;
     previousSearchRef.current = { keyword: searchKeyword, filters: filterKey, refreshKey, revision: searchRevision };
     const timer = debounceSearch ? window.setTimeout(() => void load(), 250) : undefined;

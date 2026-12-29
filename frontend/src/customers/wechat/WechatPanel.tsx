@@ -46,12 +46,15 @@ function ConversationSearch({ mobile, searchRef, reset, onClearField, onSubmit }
   if (draft.reset !== reset) setDraft({ reset, name: "", message: "" });
   function changeField(field: "name" | "message", value: string) {
     setDraft({ ...draft, [field]: value });
-    if (!mobile && !value) onClearField(field);
+    if (!value) onClearField(field);
   }
   const submitSearch = () => onSubmit(draft.name, draft.message);
+  const onEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!event.nativeEvent.isComposing && event.keyCode !== 229) submitSearch();
+  };
   return <>
-        <SearchField ref={searchRef} className={mobile ? undefined : "ui-filter-search"} aria-label="搜索会话" value={draft.name} onChange={(event) => changeField("name", event.target.value)} onPressEnter={submitSearch} placeholder="搜索会话名称" maxLength={128} />
-        <SearchField className={mobile ? undefined : "ui-filter-search"} aria-label="搜索聊天内容" value={draft.message} onChange={(event) => changeField("message", event.target.value)} onPressEnter={submitSearch} placeholder="聊天内容关键词" maxLength={128} />
+        <SearchField ref={searchRef} className={mobile ? undefined : "ui-filter-search"} aria-label="搜索会话" value={draft.name} onChange={(event) => changeField("name", event.target.value)} onPressEnter={onEnter} placeholder="搜索会话名称" maxLength={128} />
+        <SearchField className={mobile ? undefined : "ui-filter-search"} aria-label="搜索聊天内容" value={draft.message} onChange={(event) => changeField("message", event.target.value)} onPressEnter={onEnter} placeholder="聊天内容关键词" maxLength={128} />
         <PermissionButton className="ui-search-submit" permission="wechat.read" type={mobile ? undefined : "primary"} icon={mobile ? undefined : <SearchOutlined aria-hidden />} onClick={submitSearch}>搜索会话</PermissionButton>
   </>;
 }

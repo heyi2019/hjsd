@@ -45,7 +45,7 @@
         padding: var(--space-2) var(--report-pad) var(--space-2);
         background: transparent !important;
         border: 0;
-        box-shadow: none;
+        box-shadow: none !important;
         &:nth-child(even) > :is(.ui-stat__label, .ui-stat__value, .ui-stat__hint) {
           text-align: end;
           justify-content: flex-end;

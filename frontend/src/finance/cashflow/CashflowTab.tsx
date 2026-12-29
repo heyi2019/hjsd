@@ -32,6 +32,7 @@ import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { CopyableValue } from "../../shared/ui/CopyableValue";
 import { formatDateTimeMinute } from "../../shared/lib/format";
 import { configurableLabel, useOptionSetWithHistory } from "@/shared/lib/options/optionSets";
+import "../shared/CashflowCells.css";
 import "./CashflowTab.css";
 import {
   ACCOUNTING_ATTRIBUTE_LABEL,

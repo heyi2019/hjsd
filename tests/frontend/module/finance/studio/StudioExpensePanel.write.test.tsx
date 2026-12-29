@@ -206,7 +206,18 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(screen.getByRole("button", { name: /记一笔/ }).closest(".ui-toolbar-tools")?.lastElementChild)
       .toBe(screen.getByRole("button", { name: /记一笔/ }));
     expect(screen.queryByLabelText("工作室支出日期区间")).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "工作室收支科目" })).not.toBeInTheDocument();
+    const row = within(screen.getByText("CF-001").closest("tr")!);
+    await ui.click(row.getByRole("button", { name: "复制流水号" }));
+    expect(await navigator.clipboard.readText()).toBe("CF-001");
+    expect(row.getByText("3,000.00")).toHaveClass("ui-money--expense");
+    await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
+    await ui.click(await screen.findByText("房租", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(studioExpensesApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ category: "房租" })));
+    await ui.click(screen.getByRole("combobox", { name: "工作室收支方向" }));
+    await ui.click(await screen.findByText("收入", { selector: ".ant-select-item-option-content" }));
+    await waitFor(() => expect(studioExpensesApi.summary).toHaveBeenLastCalledWith(
+      expect.objectContaining({ effective_direction: "IN", category: undefined, offset: 0 }),
+    ));
 
     await ui.click(await screen.findByRole("button", { name: /记一笔/ }));
     const modal = document.querySelector(".ant-modal-content") as HTMLElement;

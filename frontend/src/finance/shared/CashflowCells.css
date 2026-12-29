@@ -1,0 +1,25 @@
+.page-content--desktop :is(.finance-cashflow, .studio-expense-shell) {
+  & .cashflow-identifier {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    max-width: 100%;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+  }
+  & .cashflow-identifier > .ant-btn-link { padding-inline: 0; }
+  & .cashflow-identifier > .ui-copyable-value { flex: none; }
+  & .cashflow-note {
+    display: block;
+    max-width: 200px;
+    font: inherit;
+    color: inherit;
+  }
+  & .proof-gallery {
+    --proof-tile-size: var(--ui-control-height);
+    max-width: calc(2 * var(--proof-tile-size) + var(--space-1));
+    gap: var(--space-1);
+  }
+  & .proof-gallery__thumb + .proof-gallery__zoom { opacity: 0; }
+  & .proof-gallery__open:is(:hover, :focus-visible, :disabled) .proof-gallery__zoom { opacity: 1; }
+}

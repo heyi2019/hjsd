@@ -10,7 +10,7 @@ import { useOptionSetResource } from "@/shared/lib/options/optionSets";
 import type { PeriodState } from "../../shared/state/businessPeriod";
 import { useActiveReload } from "../../shared/reload/useActiveReload";
 
-export function useStudioLedger(periodState: PeriodState, active: boolean, defaultSize = 10, categoryEnabled = true) {
+export function useStudioLedger(periodState: PeriodState, active: boolean, defaultSize = 10, mobile = false) {
   const [sortDesc, setSortDesc] = useState(true);
   const [summary, setSummary] = useState<Awaited<ReturnType<typeof studioExpensesApi.summary>> | null>(null);
   const expenseResource = useOptionSetResource(STUDIO_EXPENSE_ITEM_SET, periodState.ready && active);
@@ -21,12 +21,16 @@ export function useStudioLedger(periodState: PeriodState, active: boolean, defau
   const retryInFlight = useRef(false);
   const retrySequence = useLatestRequest();
 
-  const [selectedCategory, setCategory] = useState<string>();
-  const category = categoryEnabled ? selectedCategory : undefined;
+  const [mobileCategory, setMobileCategory] = useState<string>();
+  const [desktopCategory, setDesktopCategory] = useState<string>();
+  const [desktopDirection, setDirection] = useState<"IN" | "OUT">();
+  const direction = mobile ? undefined : desktopDirection;
+  const category = mobile ? mobileCategory : desktopCategory;
+  const setCategory = mobile ? setMobileCategory : setDesktopCategory;
 
   const from = periodState.period?.from ?? "";
   const to = periodState.period?.to ?? "";
-  const filterKey = JSON.stringify([from, to, category, sortDesc]);
+  const filterKey = JSON.stringify([from, to, category, direction, sortDesc]);
   const { page, pageSize, onPageChange, setPaging } = useFilterPagination(filterKey, defaultSize);
 
   // 筛选条件变化会重新触发 load；用请求序号丢弃过期响应，避免切类目/改日期后
@@ -42,6 +46,7 @@ export function useStudioLedger(periodState: PeriodState, active: boolean, defau
         occurred_from: from || undefined,
         occurred_to: to || undefined,
         category,
+        ...(direction && { effective_direction: direction }),
         sort_desc: sortDesc,
         limit: pageSize,
         offset: (page - 1) * pageSize,
@@ -66,7 +71,7 @@ export function useStudioLedger(periodState: PeriodState, active: boolean, defau
     } finally {
       if (loadSeqRef.isCurrent(seq)) setLoading(false);
     }
-  }, [category, from, to, filterKey, page, pageSize, sortDesc]);
+  }, [category, direction, from, to, filterKey, page, pageSize, sortDesc]);
   const reloadCurrent = useActiveReload(load, active && periodState.ready);
 
   useEffect(() => {
@@ -101,5 +106,5 @@ export function useStudioLedger(periodState: PeriodState, active: boolean, defau
   const waitingForOptions = periodState.ready && active && (expenseResource.options === null || incomeResource.options === null);
   return { sortDesc, setSortDesc, flows: summary?.items ?? [], summary, expenseItems: expenseResource.options ?? [], incomeItems: incomeResource.options ?? [],
     loading: !combinedError && (loading || expenseResource.loading || incomeResource.loading || waitingForOptions), error: combinedError,
-    category, setCategory, onPageChange, page, pageSize, retry, retrying, reloadCurrent };
+    direction, setDirection, category, setCategory, onPageChange, page, pageSize, retry, retrying, reloadCurrent };
 }

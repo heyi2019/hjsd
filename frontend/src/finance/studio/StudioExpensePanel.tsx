@@ -21,7 +21,9 @@ import { ToolbarSelect } from "../../shared/ui/toolbar/ToolbarSelect";
  * - **不走审核态**：提交即入账（后端独立流水直接 APPROVED，登记即计入损益，无需审核）。
  * - **统一汇总全部资金账户**：工作室运营页不再按资金账户拆分筛选；登记时仍需选择入账资金账户。
  */
-import { Space } from "antd";
+import "../shared/CashflowCells.css";
+import { CopyableValue } from "@/shared/ui/CopyableValue";
+import { Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { Cashflow, Pool } from "../../shared/api/types/finance";
 import { formatDateTimeMinute } from "../../shared/lib/format";
@@ -60,8 +62,8 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
     useAllPeriods: () => setDesktopPeriod(null),
   };
   const { poolNames } = usePoolIndex(pools);
-  const { arrange, view: listView } = useListViewColumns("STUDIO_CASHFLOW", !mobile);
-  const { sortDesc, setSortDesc, flows, summary, expenseItems, incomeItems, loading, error, category, setCategory, onPageChange, page, pageSize, retry, retrying, reloadCurrent } = useStudioLedger(periodState, ctrl?.active ?? true, listView?.page_size ?? 10, mobile);
+  const { arrange, isVisible, view: listView } = useListViewColumns("STUDIO_CASHFLOW", !mobile);
+  const { sortDesc, setSortDesc, flows, summary, expenseItems, incomeItems, loading, error, direction, setDirection, category, setCategory, onPageChange, page, pageSize, retry, retrying, reloadCurrent } = useStudioLedger(periodState, ctrl?.active ?? true, listView?.page_size ?? 10, mobile);
   // 与账簿同时读取历史及当前科目，共用一次词典请求和失败重试。
   const loadCategories = periodState.ready && (ctrl?.active ?? true);
   const expenseHistory = useOptionSetWithHistory(STUDIO_EXPENSE_ITEM_SET, loadCategories);
@@ -86,10 +88,19 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
   const incomes = incomeHistory ?? incomeItems;
   const categories = useMemo(() => studioCategories(expenses, incomes, false), [expenses, incomes]);
 
+  const categoryOptions = direction
+    ? categories.options.flatMap(({ value }) => {
+      const label = categories.label(value, direction);
+      return label ? [{ value, label }] : [];
+    })
+    : categories.options;
   const { can } = useSession();
   const columns: ColumnsType<Cashflow> = [
-    { title: "流水号", dataIndex: "flow_no" },
-    { title: "日期", dataIndex: "occurred_on" },
+    { title: "流水号", dataIndex: "flow_no", width: mobile ? undefined : 128,
+      render: (value: string) => mobile || !value ? value || "—" : <span className="cashflow-identifier">
+        <span>{value}</span><CopyableValue inline buttonOnly label="流水号" value={value} />
+      </span> },
+    { title: "日期", dataIndex: "occurred_on", width: mobile ? undefined : 112 },
     {
       title: "资金账户",
       key: "pool_name",
@@ -107,24 +118,25 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
     } },
     {
       title: "金额",
-      dataIndex: "amount",
+      dataIndex: "amount", width: mobile ? undefined : 132,
       align: "right",
-      render: (v: string) => <MoneyText value={v} />,
+      render: (v: string, row) => <MoneyText value={v} tone={mobile || !isVisible("direction") ? "plain" : row.direction === "IN" ? "income" : "expense"} />,
     },
-    { title: "支付凭证", dataIndex: "proof_files", render: (_, row) =>
+    { title: "支付凭证", dataIndex: "proof_files", width: mobile ? undefined : 112, render: (_, row) => !mobile && row.has_proof === false ? "—" :
       <CashflowProof number={row.flow_no} studio files={row.proof_files} /> },
     { title: "来源", dataIndex: "source", render: (v: string | null | undefined, row) => row.entry_source === "PAYROLL" ? `工资发放${row.payroll_month ? ` · ${row.payroll_month} · ${row.payroll_user_name}` : ""}` : v ? (FUND_FLOW_SOURCE_LABEL[v] ?? v) : "—" },
-    { title: "建立时间", dataIndex: "occurred_at", render: (v: string | null | undefined) => formatDateTimeMinute(v) },
+    { title: "建立时间", dataIndex: "occurred_at", width: mobile ? undefined : 158, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
     { title: "操作人", key: "operator_user_ids", dataIndex: "operator", render: (name: string | null | undefined) => name || "-" },
-    { title: "备注", dataIndex: "note", render: (v: string | null) => v || "—" },
+    { title: "备注", dataIndex: "note", width: mobile ? undefined : 200, render: (v: string | null) => mobile || !v ? v || "—" :
+        <Typography.Text className="cashflow-note" ellipsis={{ tooltip: v }}>{v}</Typography.Text> },
     {
       title: "操作",
       key: "actions",
-      width: can("studio.update") && can("studio.delete") ? 150 : 86,
+      width: can("studio.update") && can("studio.delete") ? 144 : 86,
       render: (_v, row) => (
         (row.category === "投资款" && !can("studio.invest")) || (row.category === "利润提取" && !can("studio.withdraw")) ||
         row.source_type !== "MANUAL" || row.entry_source === "PAYROLL" || row.is_reversed ? null : (
-          <Space size={2}>
+          <Space size={mobile ? 2 : "small"}>
             <PermissionButton permission="studio.update" size="small" disabled={ctrl ? !ctrl.fundsReady : false} onClick={() => openEdit(row)}>
               编辑
             </PermissionButton>
@@ -157,8 +169,8 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
       total={flowCount}
       controlledPaging
       loadFailed={Boolean(error)}
-      emptyText={error ? "工作室收支数据不可用，请点击重新加载" : category || periodState.period ? <FilteredListEmpty compact={mobile}
-        subject="工作室收支" clearLabel="清空工作室筛选条件" onClear={() => { setCategory(undefined); periodState.useAllPeriods(); }} /> : "暂无工作室收支"}
+      emptyText={error ? "工作室收支数据不可用，请点击重新加载" : direction || category || periodState.period ? <FilteredListEmpty compact={mobile}
+        subject="工作室收支" clearLabel="清空工作室筛选条件" onClear={() => { setCategory(undefined); if (!mobile) setDirection(undefined); periodState.useAllPeriods(); }} /> : "暂无工作室收支"}
       loading={summaryStatus === "loading"}
       pagination={error ? false : mobile ? h5FinancePagination(page, pageSize, flowCount) : undefined}
       onPageChange={onPageChange}
@@ -180,14 +192,22 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
         }
         shortcuts={!mobile && <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
         sortAction={!mobile && register}
-        filters={mobile && <ToolbarSelect
-          aria-label="工作室收支科目"
-          allowClear
-          value={category}
-          placeholder="全部科目"
-          options={categories.options}
-          onChange={setCategory}
-        />}
+        filters={<>
+          {!mobile && <ToolbarSelect aria-label="工作室收支方向" allowClear placeholder="全部收支"
+            value={direction} options={[{ value: "IN", label: "收入" }, { value: "OUT", label: "支出" }]}
+            onChange={value => {
+              if (value && category && !categories.label(category, value)) setCategory(undefined);
+              setDirection(value);
+            }} />}
+          <ToolbarSelect
+            aria-label="工作室收支科目"
+            allowClear
+            value={category}
+            placeholder="全部科目"
+            options={categoryOptions}
+            onChange={setCategory}
+          />
+        </>}
         stats={mobile
           ? <H5StudioTotals status={summaryStatus} items={summaryItems} net={summary?.net ?? "0.00"} />
           : <AmountCountSummary status={summaryStatus} items={summaryItems} extraCards={[

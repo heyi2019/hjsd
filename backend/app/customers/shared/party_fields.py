@@ -12,7 +12,8 @@ from app.core.errors import Validation
 from app.domain.parties import Customer
 from app.domain.users import User
 
-CONTACT_FIELDS: tuple[str, ...] = ("contact_name", "phone", "wechat", "qq", "note")
+CUSTOMER_CONTACT_FIELDS = ("contact_name", "phone", "wechat", "qq")
+CONTACT_FIELDS: tuple[str, ...] = (*CUSTOMER_CONTACT_FIELDS, "note")
 _UNSET = object()
 
 

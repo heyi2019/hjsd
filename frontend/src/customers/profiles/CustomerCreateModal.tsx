@@ -1,5 +1,6 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { partyContactFields } from "../shared/contacts/partyContacts";
+import { useSession } from "@/shared/state/session";
 import { PartyContactFields } from "../shared/contacts/PartyContactFields";
 import { IdcardOutlined, UserAddOutlined } from "@ant-design/icons";
 import { Input } from "antd";
@@ -34,7 +35,9 @@ export function CustomerCreateModal({
   onSubmit: (values: Record<string, unknown>) => void;
 }) {
   const mobile = useH5Viewport();
-  const showContacts = !mobile && partyContactFields.some(({ key }) => fieldConfigResource.config[key]?.is_active !== false);
+  const { can } = useSession();
+  const canWriteContacts = can("customer.contact.read") && can("customer.contact.write");
+  const showContacts = canWriteContacts && !mobile && partyContactFields.some(({ key }) => fieldConfigResource.config[key]?.is_active !== false);
   const sources = useOptionSetResource("CUSTOMER_SOURCE");
   const initializedFields = useRef(new Set<string>());
   useEffect(() => {
@@ -103,7 +106,7 @@ export function CustomerCreateModal({
             />
           </CfgItem>
           {showContacts && <h3 className="registration-subheading">联系方式</h3>}
-          <PartyContactFields configured contactLabel="联系人姓名" />
+          {canWriteContacts && <PartyContactFields configured contactLabel="联系人姓名" />}
           {!mobile && activeDefs.length > 0 && <h3 className="registration-subheading">交易信息</h3>}
           <FlatCustomFields fields={activeDefs} />
           <CfgItem className="business-registration-section__field--full" name="note" fixedLabel="客户备注">

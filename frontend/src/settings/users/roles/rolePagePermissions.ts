@@ -26,7 +26,7 @@ export const rolePages: RolePage[] = [
   { menu: "业务中心", page: "订单详情 / 分润", actions: {"查看": ["order.allocation.read"], "编辑": ["order.allocation.manage"]} },
   { menu: "业务中心", page: "库存中心", actions: {"查看": ["inventory.read"], "导出": ["inventory.export"], "特殊操作": ["inventory.cancel", "inventory.sale"]} },
   { menu: "业务中心", page: "分期与回款", actions: {"查看": ["installment.read"], "编辑": ["order.update"], "导出": ["installment.export"], "特殊操作": ["installment.cancel", "order.event.post", "finance.order.event.post", "installment.recover", "installment.default", "installment.waive", "installment.extend", "installment.pay", "installment.settle"]} },
-  { menu: "客户中心", page: "客户档案", actions: {"查看": ["customer.read"], "新增": ["customer.create"], "编辑": ["customer.contact.write", "customer.update"], "导出": ["customer.export"], "特殊操作": ["customer.merge"]} },
+  { menu: "客户中心", page: "客户档案", actions: {"查看": ["customer.read", "customer.contact.read"], "新增": ["customer.create"], "编辑": ["customer.contact.write", "customer.update"], "导出": ["customer.export", "customer.contact.export"], "特殊操作": ["customer.merge"]} },
   { menu: "客户中心", page: "合作方（同行/供货方/平台）", actions: {"查看": ["counterparty.read"], "新增": ["counterparty.create"], "编辑": ["counterparty.update"], "特殊操作": ["counterparty.manage", "counterparty.merge"]} },
   { menu: "客户中心", page: "客户需求池", actions: {"查看": ["lead.read"], "新增": ["lead.create"], "编辑": ["lead.update"], "特殊操作": ["lead.close", "lead.convert"]} },
   { menu: "资金中心", page: "总览", actions: {"查看": ["finance.overview.read"], "特殊操作": ["finance.transfer"]} },

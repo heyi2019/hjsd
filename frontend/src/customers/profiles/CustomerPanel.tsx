@@ -27,7 +27,8 @@ import { ToolbarMultiSelect } from "../../shared/ui/toolbar/ToolbarMultiSelect";
 
 export function CustomerPanel({ active = true, waitingForPeriod = false, focusId, orderFilter, onClearOrderFilter, createdPeriod, onClearCreatedPeriod, createdPicker }: { active?: boolean; waitingForPeriod?: boolean; focusId?: number; orderFilter?: { from?: string; to?: string }; onClearOrderFilter?: () => void; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode }) {
   const { mobile, openH5, h5Id, parent, returnToList } = useH5CustomerNavigation("profiles");
-  const { username } = useSession();
+  const { username, can } = useSession();
+  const canReadContacts = can("customer.contact.read");
   const h5Selection = useMemo(() => h5Id ? { id: h5Id } : null, [h5Id]);
   const {
     rows, total, periodCount, summary, summaryLoading, summaryError, error, loading,
@@ -101,7 +102,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
               </PermissionGate>
             )}
             value={searchInput}
-            title="搜索客户编号 / 名字 / 手机 / 微信 / QQ" placeholder="搜编号、姓名或联系方式"
+            title={canReadContacts ? "搜索客户编号 / 名字 / 手机 / 微信 / QQ" : "搜索客户编号 / 名字"} placeholder={canReadContacts ? "搜编号、姓名或联系方式" : "搜编号或姓名"}
             setSearchInput={setSearchInput} setKeyword={setKeyword} setPage={setPage} />
         }
         shortcuts={<ListKeywordFilters scope="CUSTOMER" value={keyword} onChange={(next) => { setSearchInput(next); setKeyword(next); setPage(1); }} />}

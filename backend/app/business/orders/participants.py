@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.business.orders.participant_schema import ContactSnapshot, CounterpartyIdentityInput, CustomerDraftInput
 from app.core.errors import Conflict, ErrorCode, PermissionDenied
 from app.core.security import (
-    CurrentUser, PERM_COUNTERPARTY_READ, PERM_COUNTERPARTY_UPDATE, PERM_CUSTOMER_CONTACT_WRITE,
+    CurrentUser, PERM_COUNTERPARTY_READ, PERM_COUNTERPARTY_UPDATE,
     PERM_CUSTOMER_CREATE, PERM_CUSTOMER_READ, PERM_CUSTOMER_UPDATE,
 )
 from app.customers.counterparty.counterparties import create_counterparty, update_counterparty
@@ -104,9 +104,14 @@ def resolve_customer_role(
 ) -> tuple[int, str] | None:
     if draft is None:
         return None
+    if not user.can_write_customer_contacts() and (
+        any(getattr(draft, key) for key in ("contact_name", "phone", "wechat", "qq"))
+        or (draft.resolution and draft.resolution.action == "UPDATE")
+    ):
+        raise PermissionDenied("无权录入客户联系方式")
     customer, changes = _choose(
         session, Customer, draft, user=user, allow_new=not require_create_permission or user.has(PERM_CUSTOMER_CREATE),
-        allow_update=update_existing and user.has(PERM_CUSTOMER_UPDATE) and user.has(PERM_CUSTOMER_CONTACT_WRITE),
+        allow_update=update_existing and user.has(PERM_CUSTOMER_UPDATE) and user.can_write_customer_contacts(),
         fill_contacts=update_existing,
     )
     if customer is None:

@@ -76,7 +76,7 @@ def test_collector_customer_options_search_exact_uid_and_same_employee_private_l
     from app.domain.parties import Customer
     from app.domain.wechat import WechatConversation, WechatConversationCustomer
 
-    owner, _, auth = collector_options_account
+    owner, role, auth = collector_options_account
     uid = 'wxid_Friend01'
     direct = Customer(customer_no='CUS8310', display_name='同名客户', owner_id=owner.id, wechat=uid)
     manual = Customer(customer_no='CUS8311', display_name='同名客户', owner_id=owner.id)
@@ -99,6 +99,9 @@ def test_collector_customer_options_search_exact_uid_and_same_employee_private_l
         seeded_db.add(WechatConversationCustomer(conversation_id=chat.id, customer_id=customer.id))
     seeded_db.commit()
     path = '/api/wechat/customer-options'
+    assert seeded_client.get(path, headers=auth, params={'keyword': uid}).json()['items'] == []
+    role.permissions = [*role.permissions, 'customer.contact.read']
+    seeded_db.commit()
     items = seeded_client.get(path, headers=auth, params={'keyword': uid}).json()['items']
     assert len(items) == 2 and {item['id'] for item in items} == {direct.id, manual.id}
     for keyword in ('wxid_Friend', 'wxid_me'):
@@ -123,11 +126,11 @@ def test_collector_customer_cards_suggest_uid_only_for_unlinked_manageable_priva
     seeded_db.commit()
     paths = [f'/api/wechat/conversations/{chat.id}/customer-cards' for chat in chats]
     assert not seeded_client.get(paths[0], headers=auth).json().get('uid_matches')
-    role.permissions = ['wechat.read', 'wechat.manage', 'customer.read']
+    role.permissions = ['wechat.read', 'wechat.manage', 'customer.read', 'customer.contact.read']
     seeded_db.commit()
     options = [{'id': customer.id, 'customer_no': 'CUS8320', 'display_name': '甲'}]
     assert seeded_client.get(paths[0], headers=auth).json()['uid_matches'] == options
-    role.permissions = [*role.permissions, 'customer.create']
+    role.permissions = [*role.permissions, 'customer.create', 'customer.contact.write']
     seeded_db.commit()
     cards = seeded_client.get(paths[0], headers=auth).json()
     assert not cards['linked'] and not cards['items'] and not cards['can_register']
@@ -163,6 +166,9 @@ def test_contact_link_without_messages(seeded_client, seeded_db, collector_optio
     data = dict(account='wxid_self_ab12', source_id='wxid_Test1', name='测试好友')
     assert seeded_client.post(url, json=data, headers=auth).status_code == 403
     role.permissions = ['wechat.read', 'wechat.manage', 'customer.read', 'customer.create']
+    seeded_db.commit()
+    assert seeded_client.post(url, json=data, headers=auth).status_code == 403
+    role.permissions = [*role.permissions, 'customer.contact.read', 'customer.contact.write']
     seeded_db.commit()
     for invalid in ('wxid_self', 'group@chatroom', 'nickname'):
         assert seeded_client.post(url, json=dict(data, source_id=invalid), headers=auth).status_code == 422

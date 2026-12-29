@@ -110,6 +110,25 @@ describe("CustomersPage：联系方式直接展示", () => {
     expect(within(detail).getByText("10001")).toBeVisible();
   });
 
+  it.each([false, true])("无联系方式查看权时不展示客户手机、微信、QQ，手机模式 %s", async mobile => {
+    const media = window.matchMedia("");
+    const spy = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...media, media: query, matches: mobile && query.includes("(max-width: 640px)"),
+    }));
+    try {
+      const ui = userEvent.setup({ pointerEventsCheck: 0 });
+      renderLight(<CustomersPage />, { user: "finance" });
+      const name = await screen.findByText("张三");
+      expect(screen.queryByText("13800008888")).toBeNull();
+      await ui.click(mobile ? name : screen.getByText("CUS-0001"));
+      if (mobile) await screen.findByText("客户详情");
+      else await screen.findByRole("dialog");
+      for (const text of ["13800008888", "zhangsan", "10001", "微信 UID"]) expect(screen.queryByText(text)).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("编辑保存时提交完整联系方式", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     vi.mocked(customerRows).mockResolvedValue([customers[0]]);

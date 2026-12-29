@@ -59,6 +59,7 @@ def build_list_csv(
     include_row_type: bool = True,
     readable_values: bool = False,
     column_template: str | None = None,
+    excluded_keys: tuple[str, ...] = (),
 ) -> tuple[str, dict[str, Any]]:
     """按 scope 的列配置把行 dict 列表拼成 CSV 文本。
 
@@ -70,19 +71,19 @@ def build_list_csv(
     """
     render = list_csv_renderer(
         db, scope_code, extra_columns=extra_columns, column_template=column_template,
-        readable_values=readable_values, include_row_type=include_row_type,
+        readable_values=readable_values, include_row_type=include_row_type, excluded_keys=excluded_keys,
     )
     return render(rows, total=total, include_header=include_header)
 
 
 def list_csv_renderer(db: Session, scope_code: str, *, extra_columns=None, column_template=None,
-                      readable_values=False, include_row_type=True, dynamic_value_labels=None):
+                      readable_values=False, include_row_type=True, dynamic_value_labels=None, excluded_keys=()):
     """同一次下载的所有批次共用相同的列顺序、可见性及字典。"""
     config = configs.get_config(db, scope_code)
     columns = [
         (column["key"], column["label"], column["is_visible"])
         for column in config["columns"]
-        if column["key"] not in UI_ONLY_KEYS
+        if column["key"] not in UI_ONLY_KEYS and column["key"] not in excluded_keys
     ]
     if column_template is not None:
         columns = _template_columns(columns, column_template)

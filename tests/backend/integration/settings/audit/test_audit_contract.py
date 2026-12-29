@@ -485,6 +485,11 @@ def test_customer_audit_scope_checks_owner_and_preserves_historical_snapshots(se
     stmt = select(AuditLog).where(AuditLog.id == row.id)
     assert seeded_db.scalar(visible_audit(seeded_db, stmt, restricted)) is None
     assert seeded_db.scalar(visible_audit(seeded_db, stmt, own)) == row
+    from dataclasses import replace
+    assert audit_snapshot(own, row, row.after_json) == {}
+    allowed = replace(own, permissions=own.permissions | {"customer.contact.read"})
+    assert audit_snapshot(allowed, row, row.after_json) == {"phone": "13800000000"}
+    assert row.after_json == {"phone": "13800000000"}
     batch = record_audit(seeded_db, actor="owner", action="ORDER_IMPORT", entity_type="order_import_batch",
                          after={"created": 1, "changed_rows": {"stocks": {"1": {"game_password": "private"}}}})
     assert audit_snapshot(own, batch, batch.after_json) == {"created": 1}

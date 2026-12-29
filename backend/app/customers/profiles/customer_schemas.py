@@ -4,7 +4,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 from app.core.write_revision import write_revision
-from pydantic import computed_field, BaseModel, ConfigDict, Field
+from app.customers.shared.party_fields import CUSTOMER_CONTACT_FIELDS
+from pydantic import model_serializer, computed_field, BaseModel, ConfigDict, Field
 from app.core.schemas import DatabaseId, RequestModel
 from app.domain.enums import CustomerStatus
 
@@ -72,11 +73,24 @@ class CustomerPickerOptionOut(CustomerOptionOut):
 
 
 class CustomerOut(BaseModel):
+    # 受限响应保留完整档案版本，允许修改非联系方式字段。
+    restricted_revision: str | None = Field(default=None, exclude=True)
+
+    @model_serializer(mode="wrap")
+    def serialize_customer(self, handler):
+        values = handler(self)
+        if self.restricted_revision is not None:
+            for key in (*CUSTOMER_CONTACT_FIELDS, "wechat_uids"):
+                values.pop(key, None)
+        return values
+
     updated_at: datetime | None = Field(default=None, exclude=True)
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def revision(self) -> str:
+        if self.restricted_revision is not None:
+            return self.restricted_revision
         return write_revision(self.id, self.display_name, self.contact_name, self.phone, self.wechat, self.qq, self.source,
                               self.owner_id, self.status, self.tags, self.note,
                               self.merged_into_id, self.extra_values, self.updated_at.isoformat() if self.updated_at else None)

@@ -446,7 +446,7 @@ describe("CustomersPage：行内动作", () => {
 
     it("无微信查看权限时，客户详情和编辑隐藏微信 UID 并保留微信号", async () => {
       const profile = vi.spyOn(sessionApi, "currentUser").mockResolvedValue({
-        id: 1, username: "operator", role: "operator", display_name: "经办人", permissions: ["customer.read", "customer.update"],
+        id: 1, username: "operator", role: "operator", display_name: "经办人", permissions: ["customer.read", "customer.contact.read", "customer.update"],
       });
       try {
         vi.mocked(customersApi.detail).mockResolvedValueOnce(customerDetail({ ...customers[0], wechat_uids: ["wxid_hidden"] }));

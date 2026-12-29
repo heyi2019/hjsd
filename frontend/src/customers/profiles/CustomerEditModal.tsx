@@ -36,6 +36,7 @@ export function CustomerEditModal({
   onSubmit: (values: Record<string, unknown>) => void;
 }) {
   const { can } = useSession();
+  const canReadContacts = can("customer.contact.read");
   const showWechatUids = can("wechat.read");
   const formId = useId();
   const mobile = useH5Viewport();
@@ -84,7 +85,7 @@ export function CustomerEditModal({
             {!mobile && editTarget && <RegistrationSummary label="客户摘要" items={[
               { label: "客户编号", icon: "number", value: editTarget.customer_no },
               { label: "名字", icon: "person", value: editTarget.display_name },
-              { label: "手机号", icon: "phone", value: editTarget.phone || "—" },
+              ...(canReadContacts ? [{ label: "手机号", icon: "phone" as const, value: editTarget.phone || "—" }] : []),
               { label: "客户备注", icon: "note", value: editTarget.note || "—" },
             ]} />}
             <InlineError error={error} />
@@ -105,11 +106,11 @@ export function CustomerEditModal({
             options={sources.options ?? []}
           />
         </Form.Item>
-        <PartyContactFields readOnly={!can("customer.contact.write")} contactLabel="联系人姓名" afterWechat={showWechatUids && (
+        {canReadContacts && <PartyContactFields readOnly={!can("customer.contact.write")} contactLabel="联系人姓名" afterWechat={showWechatUids && (
           <Form.Item label={<HelpHint label="微信 UID" text="微信 UID">从关联的微信私信自动获取</HelpHint>}>
             <CustomerWechatUids uids={editTarget?.wechat_uids} />
           </Form.Item>
-        )} />
+        )} />}
         <FlatCustomFields fields={activeDefs} showValueTitle />
         <Form.Item className="business-registration-section__field--full" name="note" label="客户备注">
           <Input readOnly={!can("customer.contact.write")} placeholder="可选填" />

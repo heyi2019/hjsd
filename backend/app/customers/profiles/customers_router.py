@@ -1,6 +1,6 @@
 """客户档案 API（CUS-01）。
 
-联系方式直接返回档案原值；修改联系方式/备注须 `customer.contact.write`；合并须 `customer.merge`。
+联系方式按独立权限返回原值；修改联系方式/备注须 `customer.contact.write`；合并须 `customer.merge`。
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ from app.core.security import (
 from app.settings.auth.session import require_permissions
 from app.settings.lists.file_response import CSV_MEDIA_TYPE, file_response
 from app.customers.profiles.customer_schemas import CustomerCreate, CustomerDetailOut, CustomerOptionOut, CustomerOut, CustomerPickerOptionOut, CustomerStatusUpdate, CustomerSummaryOut, CustomerUpdate, CustomerWithCandidates, MergeRequest
-from app.customers.shared.party_fields import party_contact_hint, to_customer_out
+from app.customers.shared.party_fields import to_customer_out
 from app.customers.shared.list_filters import customer_filters
 from app.customers.profiles.customer_merge import merge_customers as parties_merge_customers
 from app.customers.profiles.customer_ops.queries import (
@@ -103,9 +103,15 @@ def customer_options(
     limit_customer_access(user, "options", 120)
     name = keyword.strip()
     items = parties_list_customers(db, keyword=None if exact else name or None, exact_name=name if exact else None, status="ACTIVE", user=user, limit=20, sort_desc=True)
+    def hint(item):
+        if user.can_read_customer_contacts():
+            return next((f"{label} {value}" for label, value in (
+                ("手机", item.phone), ("微信", item.wechat), ("QQ", item.qq)) if value), None)
+        return None
+
     return [
         CustomerPickerOptionOut.model_validate(item).model_copy(
-            update={"contact_hint": party_contact_hint(item.phone, item.wechat, item.qq),
+            update={"contact_hint": hint(item),
                     "revision": CustomerOut.model_validate(to_customer_out(item)).revision}
         ) if include_contact_hint else CustomerPickerOptionOut.model_validate(item)
         for item in items

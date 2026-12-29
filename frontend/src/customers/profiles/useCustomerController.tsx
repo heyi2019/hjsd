@@ -43,6 +43,7 @@ export function useCustomerController({ active = true, focusId, load, onStatusCh
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
   const { can } = useSession();
+  const canWriteContacts = can("customer.contact.read") && can("customer.contact.write");
 
   const activeDefs = fieldDefs.filter((def) => def.is_active);
   const createKey = usePartyCreateKey();
@@ -54,7 +55,7 @@ export function useCustomerController({ active = true, focusId, load, onStatusCh
       const token = session.current();
       const payload = {
         display_name: values.display_name as string,
-        ...partyContactsFromForm(values),
+        ...(canWriteContacts ? partyContactsFromForm(values) : {}),
         source: (values.source as string) || null,
         note: (values.note as string) || null,
         extra_values: Object.keys(extraValues).length > 0 ? extraValues : undefined,
@@ -80,7 +81,8 @@ export function useCustomerController({ active = true, focusId, load, onStatusCh
       await customersApi.patch(editTarget.id, {
         expected_revision: editTarget.revision,
         display_name: values.display_name as string,
-        ...(can("customer.contact.write") ? { ...partyContactsFromForm(values), note: (values.note as string) || null } : {}),
+        ...(canWriteContacts ? partyContactsFromForm(values) : {}),
+        ...(can("customer.contact.write") ? { note: (values.note as string) || null } : {}),
         source: (values.source as string) || null,
         extra_values: extraValues,
       });

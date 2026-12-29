@@ -1,3 +1,4 @@
+import { useSession } from "@/shared/state/session";
 import { UserOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
 import { CfgItem, CfgNestedItem } from "../../../shared/forms/configurable-field/items";
@@ -10,6 +11,7 @@ import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { BusinessRegistrationGroup, BusinessRegistrationSection, ErrorBanner, PermissionButton } from "../../../shared/ui";
 
 export function CustomerSection(props: { desktopCreate?: boolean; createPermission: React.ComponentProps<typeof PermissionButton>["permission"]; customerExtras?: ReactNode; title?: string; customerOptional?: boolean; onPartyInteraction?: () => void; consignment?: boolean }) {
+  const { can } = useSession();
   const form = Form.useFormInstance();
   const prefix = props.consignment ? "dg_customer_" : "customer_";
   const customerMode = Form.useWatch("customer_mode", form);
@@ -59,7 +61,7 @@ export function CustomerSection(props: { desktopCreate?: boolean; createPermissi
         {["phone", "wechat", "qq"].map((key) => <Form.Item key={key} name={`${prefix}${key}`} hidden><Input /></Form.Item>)}
       </>}
       <CustomerField placeholder={props.desktopCreate ? "搜索或选择客户" : undefined} permission={props.createPermission} required={!props.customerOptional} onInteraction={props.onPartyInteraction} sourceFieldKey={`${prefix}source`} />
-      {(customerMode === "new") && <BusinessRegistrationGroup className="customer-contacts" title="联系方式">
+      {customerMode === "new" && can("customer.contact.read") && can("customer.contact.write") && <BusinessRegistrationGroup className="customer-contacts" title="联系方式">
         <CfgNestedItem name={props.consignment ? "dg_customer_contact" : "customer_contact_name"} label="姓名"><Input placeholder="可选填" /></CfgNestedItem>
         <CfgNestedItem name={`${prefix}phone`} label="手机号"><Input placeholder="可选填" /></CfgNestedItem>
         <CfgNestedItem name={`${prefix}wechat`} label="微信号"><Input placeholder="可选填" /></CfgNestedItem>

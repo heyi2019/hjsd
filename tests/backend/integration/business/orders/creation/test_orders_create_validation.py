@@ -656,3 +656,21 @@ def test_order_creation_requires_integer_inventory_owner_and_pool_ids(seeded_cli
         assert saved.status_code == 201, saved.text
     assert seeded_db.execute(select(Order.account_id, Order.owner_id)).all() == [(account.id, 1)]
     assert seeded_db.scalars(select(Cashflow.pool_id)).all() == [1]
+
+
+def test_order_customer_contact_write_requires_independent_permission(seeded_db):
+    from dataclasses import replace
+    from app.business.orders.participant_schema import CustomerDraftInput
+    from app.business.orders.participants import resolve_customer_role
+    from app.core.errors import PermissionDenied
+    from app.domain.parties import Customer
+
+    actor = CurrentUser.build(id=1, username="operator", roles=["OPERATOR"], owner_scope="ALL")
+    draft = CustomerDraftInput(display_name="建单联系人", role="SELLER", phone="13800007890")
+    for missing in ("customer.contact.read", "customer.contact.write"):
+        restricted = replace(actor, permissions=actor.permissions - {missing})
+        with pytest.raises(PermissionDenied):
+            resolve_customer_role(seeded_db, draft, restricted)
+    assert seeded_db.scalar(select(Customer.id).where(Customer.display_name == draft.display_name)) is None
+    customer_id, _ = resolve_customer_role(seeded_db, draft, actor)
+    assert seeded_db.get(Customer, customer_id).phone == draft.phone

@@ -124,7 +124,7 @@ def get_customer_detail(
     else:
         installment_items = []
         paid_total = receivable_total = remaining_total = overdue_period_count = None
-    audit_items = load_audit_items(session, customer)
+    audit_items = load_audit_items(session, customer, user)
     cumulative_profit, restricted = attach_order_profits(session, orders, sold_ids, user)
     return {
         "overview": _build_overview(

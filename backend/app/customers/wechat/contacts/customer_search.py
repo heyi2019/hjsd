@@ -27,6 +27,8 @@ def customer_options(db: Session, user: CurrentUser, keyword: str, *, owner_id: 
     if scope is not None:
         stmt = stmt.where(scope)
     if is_wechat_uid(keyword):
+        if not user.can_read_customer_contacts():
+            return []
         # 无会话时也要排除已知的本人账号，账号目录可以包含设备后缀。
         accounts = db.scalars(select(WechatConversation.account).where(
             WechatConversation.owner_id == owner_id,

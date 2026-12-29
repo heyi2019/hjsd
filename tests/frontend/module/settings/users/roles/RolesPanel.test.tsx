@@ -128,7 +128,7 @@ describe("RolesPanel：角色与权限维护", () => {
     await ui.click(within(dialog).getByRole("combobox", { name: "复制已有角色权限" }));
     await ui.click(await screen.findByText("业务经办人", { selector: ".ant-select-item-option-content" }));
     expect(count).toHaveTextContent(`已选择 2/${ALL_PERMISSIONS.length} 项权限`);
-    expect(within(dialog).getByRole("group", { name: "客户中心" })).toHaveTextContent("1/22");
+    expect(within(dialog).getByRole("group", { name: "客户中心" })).toHaveTextContent("1/24");
     await ui.type(within(dialog).getByLabelText("角色名称"), "客户专员");
     await ui.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(vi.mocked(client.api).post).toHaveBeenCalledWith("/roles", { name: "客户专员", permissions: ["customer.read", "user.manage"] }));
@@ -298,7 +298,7 @@ describe("RolesPanel：角色与权限维护", () => {
     expect(permissionBox(editor, "查看资金")).toBeChecked();
     await ui.click(permissionBox(editor, "查看客户"));
     expect(count).toHaveTextContent(`已选择 1/${ALL_PERMISSIONS.length} 项权限`);
-    expect(editor.getByRole("group", { name: "客户中心" })).toHaveTextContent("0/22");
+    expect(editor.getByRole("group", { name: "客户中心" })).toHaveTextContent("0/24");
     await ui.click(permissionBox(editor, "查看报表"));
     expect(count).toHaveTextContent(`已选择 2/${ALL_PERMISSIONS.length} 项权限`);
     expect(editor.getByRole("group", { name: "经营中心" })).toHaveTextContent("1/9");

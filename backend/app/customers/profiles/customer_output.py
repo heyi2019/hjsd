@@ -11,7 +11,8 @@ from app.core.security import (
     PERM_CUSTOMER_READ,
     CurrentUser,
 )
-from app.customers.shared.party_fields import to_customer_out
+from app.customers.shared.party_fields import CUSTOMER_CONTACT_FIELDS, to_customer_out
+from .customer_schemas import CustomerOut
 from app.shared.user_identity import actor_display_names
 from app.customers.profiles.customer_detail import get_customer_activity_summary
 from app.customers.profiles.customer_ops.queries import get_customer_wechat_uids
@@ -26,7 +27,13 @@ def customer_output(db: Session, customer: Customer, user: CurrentUser) -> dict:
 def customer_rows(db: Session, customers, user: CurrentUser) -> list[dict]:
     activity = get_customer_activity_summary(db, [item.id for item in customers], user=user) if user.has(PERM_CUSTOMER_READ) else {}
     names = actor_display_names(db, [item.created_by for item in customers if item.created_by])
-    return [to_customer_out(item, activity_summary=activity.get(item.id), creator_names=names) for item in customers]
+    rows = [to_customer_out(item, activity_summary=activity.get(item.id), creator_names=names) for item in customers]
+    if not user.can_read_customer_contacts():
+        for row in rows:
+            row["restricted_revision"] = CustomerOut.model_validate(row).revision
+            for key in CUSTOMER_CONTACT_FIELDS:
+                row.pop(key, None)
+    return rows
 
 
 def customer_list_rows(db: Session, customers, user: CurrentUser) -> list[dict]:

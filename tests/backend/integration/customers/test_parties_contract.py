@@ -172,7 +172,7 @@ def test_customer_options_filter_active_exact_name_and_contact_hint(seeded_clien
         "/api/customers/options", params={"keyword": "搜索目标", "include_contact_hint": True}, headers=headers,
     )
     assert hints.status_code == 200, hints.text
-    assert hints.json() == [{**response.json()[0], "contact_hint": "手机 ····1234",
+    assert hints.json() == [{**response.json()[0], "contact_hint": "手机 13800001234",
                              "revision": seeded_client.get(f"{CUSTOMERS}/{customer.id}", headers=headers).json()["revision"]}]
 
     create_customer(seeded_db, display_name="搜索目标扩展", actor="pytest")
@@ -319,3 +319,48 @@ def test_disabled_party_blocks_edit_and_merge_until_restored(seeded_client, head
     restored = patch(current if partner else {**current, "status": "ACTIVE"}, restore)
     assert restored.status_code == 200, restored.text
     assert patch({"note": "恢复可改", "expected_revision": restored.json()["revision"]}).status_code == 200
+
+
+def test_customer_contacts_require_separate_read_write_export(seeded_db, seeded_client):
+    from dataclasses import replace
+    from app.settings.auth.session import get_current_user
+
+    contacts = {"phone": "13800004321", "wechat": "private-wx", "qq": "76543210", "contact_name": "测试联系人"}
+    customer = _customer(seeded_db, "测试档案", owner_id=9, **contacts)
+    path = f"{CUSTOMERS}/{customer.id}"
+    base = frozenset({"customer.read", "customer.create", "customer.update", "customer.export", "audit.read"})
+    actor = replace(_scoped_user(), permissions=base)
+    overrides = seeded_client.app.dependency_overrides
+    overrides[get_current_user] = lambda: actor
+    try:
+        for url in (CUSTOMERS, path, path + "/detail", CUSTOMERS + "/options?include_contact_hint=true"):
+            response = seeded_client.get(url)
+            assert response.status_code == 200 and "测试档案" in response.text
+            assert not any(value in response.text for value in contacts.values())
+            if "/options" in url:
+                assert not response.json()[0].get("contact_hint")
+        row = seeded_client.get(path).json()
+        assert not set(contacts).intersection(row)
+        for field in ("phone", "wechat", "qq"):
+            assert seeded_client.get(CUSTOMERS, params={"keyword": contacts[field]}).json()["total"] == 0
+        assert seeded_client.post(CUSTOMERS, json={"display_name": "越权新增", **contacts}).status_code == 403
+        for value in (None, contacts["phone"], "13800000000"):
+            assert seeded_client.patch(path, json={"phone": value, "expected_revision": row["revision"]}).status_code == 403
+        edited = seeded_client.patch(path, json={"display_name": "已编辑档案", "expected_revision": row["revision"]})
+        assert edited.status_code == 200 and "phone" not in edited.json()
+        actor = replace(actor, permissions=base | {"customer.contact.read"})
+        full = seeded_client.get(path).json()
+        assert all(full[k] == v for k, v in contacts.items())
+        assert seeded_client.get(CUSTOMERS, params={"keyword": contacts["phone"]}).json()["total"] == 1
+        assert seeded_client.patch(path, json={"phone": None, "expected_revision": full["revision"]}).status_code == 403
+        limited = seeded_client.get(CUSTOMERS + "/export.csv")
+        assert limited.status_code == 200 and "已编辑档案" in limited.text
+        assert "手机" not in limited.text and not any(v in limited.text for v in contacts.values())
+        actor = replace(actor, permissions=actor.permissions | {"customer.contact.export", "customer.contact.write"})
+        exported = seeded_client.get(CUSTOMERS + "/export.csv")
+        assert all(contacts[key] in exported.text for key in ("phone", "wechat", "qq"))
+        assert seeded_client.patch(path, json={"phone": None, "expected_revision": full["revision"]}).status_code == 200
+        actor = replace(actor, permissions=base)
+        assert contacts["phone"] not in seeded_client.get(path + "/detail").text
+    finally:
+        overrides.pop(get_current_user, None)

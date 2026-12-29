@@ -120,7 +120,7 @@ export function CustomerDetailDrawer({
         <CopyableValue inline label="客户编号" value={customer.customer_no} />
       </Descriptions.Item>}
       {!desktop && <Descriptions.Item label="名字">{customer.display_name}</Descriptions.Item>}
-      {partyContactDescriptions(customer, showWechatUids && (
+      {can("customer.contact.read") && partyContactDescriptions(customer, showWechatUids && (
         <Descriptions.Item key="wechat-uids" label="微信 UID">
           <CustomerWechatUids uids={customer.wechat_uids} />
         </Descriptions.Item>

@@ -42,7 +42,10 @@ def validate_role(payload: RoleInput) -> tuple[str, list[str]]:
         raise Validation("角色名称不能为空")
     if set(payload.permissions) - ALL_PERMISSIONS:
         raise Validation("存在无效权限")
+    if "customer.contact.export" in payload.permissions and "customer.export" not in payload.permissions:
+        raise Validation("customer.contact.export 需要 customer.export")
     required = {
+        "customer.contact.read": "customer.read", "customer.contact.export": "customer.contact.read",
         "order.password.read": "order.read", "order.export": "order.read", "inventory.export": "inventory.read",
         "wechat.read.team": "wechat.read", "wechat.read.all": "wechat.read",
     }

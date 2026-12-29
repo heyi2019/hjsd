@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from app.core.like_pattern import like_contains
-from app.core.security import CurrentUser, PERM_CUSTOMER_READ, PERM_WECHAT_READ
+from app.core.security import CurrentUser, PERM_WECHAT_READ
 from app.shared.scope import owner_scope_filter, owner_scope_ids, wechat_owner_ids
 from app.core.errors import NotFound
 from app.domain.parties import Customer
@@ -20,7 +20,7 @@ def get_customer_wechat_uids(
     session: Session, customer_ids: Sequence[int], user: CurrentUser,
 ) -> dict[int, list[str]]:
     """按当前可见的客户和私信关联批量取 UID，不使用手填微信号或聊天正文。"""
-    if not customer_ids or not {PERM_CUSTOMER_READ, PERM_WECHAT_READ} <= user.permissions:
+    if not customer_ids or not user.can_read_customer_contacts() or not user.has(PERM_WECHAT_READ):
         return {}
     links = WechatConversationCustomer
     chat = WechatConversation
@@ -70,15 +70,10 @@ def _customer_list_stmt(
         stmt = stmt.where(Customer.created_by.in_(actor_names(session, created_by)))
     if keyword:
         pattern, escape = like_contains(keyword)
-        stmt = stmt.where(
-            or_(
-                Customer.display_name.like(pattern, escape=escape),
-                Customer.customer_no.like(pattern, escape=escape),
-                Customer.phone.like(pattern, escape=escape),
-                Customer.wechat.like(pattern, escape=escape),
-                Customer.qq.like(pattern, escape=escape),
-            )
-        )
+        columns = [Customer.display_name, Customer.customer_no]
+        if user is None or user.can_read_customer_contacts():
+            columns.extend((Customer.phone, Customer.wechat, Customer.qq))
+        stmt = stmt.where(or_(*(column.like(pattern, escape=escape) for column in columns)))
     return stmt
 
 

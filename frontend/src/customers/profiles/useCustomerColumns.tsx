@@ -33,6 +33,7 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
   requestMerge: (row: Customer) => void;
   changeStatus: (row: Customer) => Promise<void>;
 }) {
+  const { can } = useSession();
   /** 联系方式单元格直接展示已建档原值。 */
   const renderContact = (row: Customer, field: "phone" | "wechat" | "qq") => {
     return row[field] || "-";
@@ -116,7 +117,7 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
   ];
 
   function arrangeColumns(source: ColumnsType<Customer>): ColumnsType<Customer> {
-    const visible = arrange(source);
+    const visible = arrange(source).filter(column => can("customer.contact.read") || !["phone", "wechat", "qq"].includes(String(column.key)));
     if (mobile) return visible;
     const keys = visible.map(columnKey);
     const combine = keys.includes("customer_no") && keys.includes("display_name");

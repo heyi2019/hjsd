@@ -11,7 +11,7 @@ from app.core.security import PERM_CUSTOMER_CONTACT_WRITE, CurrentUser
 from app.domain.enums import AuditAction, CustomerStatus, EntityType, SequenceKey
 from app.domain.parties import Customer
 from app.shared.options.option_status import reject_disabled_options
-from app.customers.shared.party_fields import CONTACT_FIELDS, _normalize_extra_values, _validate_owner_id
+from app.customers.shared.party_fields import CONTACT_FIELDS, CUSTOMER_CONTACT_FIELDS, _normalize_extra_values, _validate_owner_id
 from app.shared.forms.form_values import _validate_extra_values, _validate_required_extras, set_extra_values
 from .changes import lock_customer_for_change, save_customer_change
 
@@ -103,6 +103,8 @@ def update_customer(
     expected_revision: str | None = None,
     **fields: Any,
 ) -> Customer:
+    if user is not None and not user.can_read_customer_contacts() and set(fields).intersection(CUSTOMER_CONTACT_FIELDS):
+        raise PermissionDenied("无权修改客户联系方式")
     customer = lock_customer_for_change(session, customer_id, user, expected_revision)
     if customer.status == CustomerStatus.DISABLED.value:
         raise Validation("已拉黑客户只读，请先解除拉黑")

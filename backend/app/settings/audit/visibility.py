@@ -155,6 +155,10 @@ def audit_snapshot(user: CurrentUser, row: AuditLog, snapshot: dict | None,
     hidden = {"game_password", "secondary_images", "wallet_realname_images", "account_images"}
     if not user.has(PERM_CUSTOMER_READ):
         hidden.update({"contact_name", "phone", "wechat", "qq", "bound_phone", "customer_input"})
+    if not user.can_read_customer_contacts() and row.entity_type != "counterparty":
+        hidden.update({"contact_name", "phone", "wechat", "qq", "wechat_uids", "customer_input",
+                       "customer_contact_name", "customer_phone", "customer_wechat", "customer_qq",
+                       "dg_customer_contact", "dg_customer_phone", "dg_customer_wechat", "dg_customer_qq"})
     if not user.can_view_order_allocation():
         hidden.add("allocations")
 

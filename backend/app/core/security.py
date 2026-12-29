@@ -59,6 +59,8 @@ PERM_CUSTOMER_READ = "customer.read"
 PERM_CUSTOMER_EXPORT = "customer.export"
 PERM_CUSTOMER_CREATE = "customer.create"
 PERM_CUSTOMER_UPDATE = "customer.update"
+PERM_CUSTOMER_CONTACT_READ = "customer.contact.read"
+PERM_CUSTOMER_CONTACT_EXPORT = "customer.contact.export"
 PERM_CUSTOMER_CONTACT_WRITE = "customer.contact.write"
 PERM_CUSTOMER_MERGE = "customer.merge"
 PERM_COUNTERPARTY_READ = "counterparty.read"
@@ -203,6 +205,8 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
         PERM_CUSTOMER_EXPORT,
         PERM_CUSTOMER_CREATE,
         PERM_CUSTOMER_UPDATE,
+        PERM_CUSTOMER_CONTACT_READ,
+        PERM_CUSTOMER_CONTACT_EXPORT,
         PERM_CUSTOMER_CONTACT_WRITE,
         PERM_CUSTOMER_MERGE,
         PERM_COUNTERPARTY_READ,
@@ -318,6 +322,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             PERM_CUSTOMER_EXPORT,
             PERM_CUSTOMER_CREATE,
             PERM_CUSTOMER_UPDATE,
+            PERM_CUSTOMER_CONTACT_READ,
             PERM_CUSTOMER_CONTACT_WRITE,
             PERM_COUNTERPARTY_READ,
             PERM_ORDER_CREATE,
@@ -503,6 +508,15 @@ class CurrentUser:
 
     def has_any(self, codes: Sequence[str]) -> bool:
         return any(code in self.permissions for code in codes)
+
+    def can_read_customer_contacts(self) -> bool:
+        return self.has(PERM_CUSTOMER_READ) and self.has(PERM_CUSTOMER_CONTACT_READ)
+
+    def can_write_customer_contacts(self) -> bool:
+        return self.can_read_customer_contacts() and self.has(PERM_CUSTOMER_CONTACT_WRITE)
+
+    def can_export_customer_contacts(self) -> bool:
+        return self.can_read_customer_contacts() and self.has(PERM_CUSTOMER_EXPORT) and self.has(PERM_CUSTOMER_CONTACT_EXPORT)
 
     def can_view_game_password(self) -> bool:
         return self.has(PERM_ORDER_READ) and self.has(PERM_ORDER_PASSWORD_READ)

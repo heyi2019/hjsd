@@ -200,7 +200,7 @@ class TestListAndGetCustomers:
         _link_wechat(seeded_db, hidden, "wxid_Hidden", owner_id=1)
         def uids(scope):
             actor = CurrentUser(id=9, username="operator", team_ids=frozenset({team.id}), owner_scope="SELF",
-                permissions=frozenset({"customer.read", "wechat.read", scope}))
+                permissions=frozenset({"customer.read", "customer.contact.read", "wechat.read", scope}))
             return get_customer_wechat_uids(seeded_db, [customer.id, hidden.id], actor)
         assert uids("wechat.read.team") == {customer.id: ["wxid_Team"]}
         assert uids("wechat.read.all") == {customer.id: ["wxid_Other", "wxid_Team"]}
@@ -252,12 +252,12 @@ class TestListAndGetCustomers:
         assert seeded_client.patch(path, json={"wechat_uids": ["wxid_Fake"], "expected_revision": editable["revision"]}, headers=headers).status_code == 422
         assert "wxid_A1" not in seeded_client.get(CUSTOMERS + "/export.csv", headers=headers).text
         self_only = CurrentUser(id=9, username="self", owner_scope="SELF",
-                                permissions=frozenset({"customer.read", "wechat.read"}))
+                                permissions=frozenset({"customer.read", "customer.contact.read", "wechat.read"}))
         monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: self_only)
         assert seeded_client.get(path, headers=mine).json()["wechat_uids"] == ["wxid_A1", "wxid_B2"]
         limited = CurrentUser(id=9, username="limited", permissions=frozenset({"customer.read"}))
         monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: limited)
-        assert seeded_client.get(path, headers=mine).json()["wechat_uids"] == []
+        assert "wechat_uids" not in seeded_client.get(path, headers=mine).json()
 
     def test_customer_wechat_uids_follow_merge_and_unlink(self, seeded_client, seeded_db, headers, merge_payload):
         """客户合并迁移 UID，解除会话关联后不留缓存或改写微信号。"""
@@ -1178,7 +1178,7 @@ def test_contact_write_requires_grant_only_when_values_change(seeded_db):
 
     customer = create_customer(seeded_db, display_name="联系人授权", phone="13800000000", actor="pytest")
     editor = CurrentUser(id=45, username="editor", roles=(), owner_scope="ALL",
-                         permissions=frozenset({"customer.update"}))
+                         permissions=frozenset({"customer.read", "customer.contact.read", "customer.update"}))
     update_customer(seeded_db, customer.id, user=editor, actor="editor", display_name="新昵称", phone=customer.phone)
     for change in ({"phone": "13800000001"}, {"wechat": "other"}, {"note": "修改备注"}):
         with pytest.raises(PermissionDenied):

@@ -5,6 +5,8 @@ from sqlalchemy.orm import Session
 
 from app.core.actor import actor_name as _actor
 from app.core.security import CurrentUser
+from app.core.errors import PermissionDenied
+from app.customers.shared.party_fields import CUSTOMER_CONTACT_FIELDS
 from app.customers.profiles.customer_schemas import CustomerCreate, CustomerWithCandidates
 from app.customers.profiles.customer_merge import duplicate_candidates
 from app.customers.profiles.customer_ops.queries import get_customer as parties_get_customer
@@ -13,6 +15,8 @@ from .customer_output import customer_output
 
 
 def register_customer(db: Session, payload: CustomerCreate, user: CurrentUser, idempotency_key: str | None) -> CustomerWithCandidates:
+    if not user.can_write_customer_contacts() and any(getattr(payload, key) for key in CUSTOMER_CONTACT_FIELDS):
+        raise PermissionDenied("无权新增客户联系方式")
     record = replay = None
     if idempotency_key:
         record, replay = reserve_idempotency(db, user_id=user.id, scope="customers/create",

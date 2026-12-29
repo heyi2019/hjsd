@@ -32,11 +32,14 @@ def registration_mode(db):
 def eligible_contact(conversation, user):
     return (conversation.kind == 'PRIVATE' and user.id == conversation.owner_id
             and {PERM_CUSTOMER_CREATE, PERM_CUSTOMER_READ} <= user.permissions
+            and user.can_write_customer_contacts()
             and is_contact_uid(conversation.account, conversation.source_id))
 
 
 def link_local_contact(db, payload, user):
     """员工确认的本机私信，仅登记身份和客户关系，不生成消息或同步进度。"""
+    if payload.customer_id is None and not user.can_write_customer_contacts():
+        raise PermissionDenied("无权录入客户联系方式")
     if not is_contact_uid(payload.account, payload.source_id):
         raise Validation("不能关联本人账号")
     if payload.customer_id is None and PERM_CUSTOMER_CREATE not in user.permissions:

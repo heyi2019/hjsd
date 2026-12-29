@@ -1038,7 +1038,7 @@ def test_reconciliation_operator_choices_require_an_action_with_operators(seeded
     assert client.get("/api/users", headers=auth).status_code == 403
 
 
-@pytest.mark.parametrize("permission", ["order.export", "inventory.export", "wechat.read.team", "wechat.read.all", "order.password.read"])
+@pytest.mark.parametrize("permission", ["order.export", "inventory.export", "wechat.read.team", "wechat.read.all", "order.password.read", "customer.contact.read", "customer.contact.export"])
 def test_role_rejects_new_scope_or_export_without_read(client: TestClient, permission):
     result = client.post("/api/roles", headers={"X-Dev-User": "admin"},
                          json={"name": "缺少读取权限", "permissions": [permission]})
@@ -1108,10 +1108,14 @@ def test_all_permissions_round_trip_without_implicit_grants(client: TestClient):
     roles = client.get("/api/roles", headers=admin).json()
     assert {role["code"] for role in roles if "weibo.use" in role["permissions"]} == {"ADMIN", "CUSTOM_SUPER_ADMIN"}
     assert {role["code"] for role in roles if "order.password.read" in role["permissions"]} == {"ADMIN", "CUSTOM_SUPER_ADMIN"}
-    dependencies = {"order.password.read": "order.read", "order.export": "order.read", "inventory.export": "inventory.read",
+    assert {role["code"] for role in roles if "customer.contact.export" in role["permissions"]} == {"ADMIN", "CUSTOM_SUPER_ADMIN"}
+    assert {role["code"] for role in roles if "customer.contact.read" in role["permissions"]} == {"ADMIN", "CUSTOM_SUPER_ADMIN", "OPERATOR"}
+    dependencies = {"customer.contact.read": "customer.read", "order.password.read": "order.read", "order.export": "order.read", "inventory.export": "inventory.read",
                     "wechat.read.team": "wechat.read", "wechat.read.all": "wechat.read"}
     for code in sorted(ALL_PERMISSIONS):
         grants = [code, dependencies[code]] if code in dependencies else [code]
+        if code == "customer.contact.export":
+            grants.extend(["customer.read", "customer.contact.read", "customer.export"])
         saved = client.put("/api/roles/VIEWER", headers=admin, json={"name": "逐项验证", "permissions": grants})
         assert saved.status_code == 200, (code, saved.text)
         assert saved.json()["permissions"] == sorted(grants)

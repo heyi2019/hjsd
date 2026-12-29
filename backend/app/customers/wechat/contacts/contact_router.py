@@ -70,7 +70,7 @@ def preview_contact(payload: ContactPreview, db: Session = Depends(get_db),
     cards = _visible_cards(db, [matches[0].id], user) if len(matches) == 1 else []
     manage = PERM_WECHAT_MANAGE in user.permissions
     return dict(items=[], linked=False, uid_matches=matches, preview=cards[0] if cards else None,
-                can_link=manage, can_register=manage and not matches and PERM_CUSTOMER_CREATE in user.permissions)
+                can_link=manage, can_register=manage and not matches and user.can_write_customer_contacts() and PERM_CUSTOMER_CREATE in user.permissions)
 
 
 @router.get("/wechat/conversations/{conversation_id}/customer-cards")

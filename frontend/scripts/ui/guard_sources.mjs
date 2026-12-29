@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 import postcss from "postcss";
-import { COMPONENT_ROOTS } from "./guard_exceptions.mjs";
+import { COMPONENT_ROOTS } from "./guard_owners.mjs";
 
 export function loadSources() {
   const sources = new Map();
@@ -20,9 +20,12 @@ export function loadSources() {
   }
   visit("src");
   visit("H5");
+  const purposeFile = "src/shared/forms/fixedFormPurposes.json";
+  sources.set(purposeFile, readFileSync(purposeFile, "utf8"));
+  const fixedPurposes = new Set(Object.keys(JSON.parse(sources.get(purposeFile))));
   const jsx = scripts.filter(file => file.endsWith(".tsx") && !file.endsWith(".test.tsx"));
   return {
-    sources, scripts,
+    sources, scripts, fixedPurposes,
     pages: jsx.filter(file => !COMPONENT_ROOTS.some(root => file.startsWith(root))),
     views: jsx.filter(file => !file.includes("src/test")),
     enums: readFileSync("../backend/app/domain/enums.py", "utf8"),

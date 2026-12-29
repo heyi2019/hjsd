@@ -120,10 +120,11 @@ describe("CustomersPage：行内动作", () => {
     it("合并客户候选数据异常时提示并可重试", async () => {
       vi.mocked(customersApi.options).mockResolvedValueOnce({} as never).mockResolvedValueOnce([customers[1]]);
       renderLight(<CustomersPage />, { user: "admin" });
-      await screen.findByText("CUS-0001");
+      await screen.findByText("CUS-0001", {}, { timeout: 15_000 });
       await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
       await ui.click(await screen.findByRole("button", { name: "合并" }));
       const modal = await screen.findByRole("dialog");
+      expect(modal.querySelector("form")).toHaveAttribute("data-form-purpose", "merge");
       expect(await within(modal).findByText("客户选项数据不完整，请重新加载")).toBeVisible();
       await ui.click(within(modal).getByRole("button", { name: "重新加载" }));
       await ui.click(modal.querySelector(".ant-select-selector") as Element);

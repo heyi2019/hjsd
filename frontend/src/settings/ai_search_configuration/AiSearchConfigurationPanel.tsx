@@ -1,3 +1,4 @@
+import { FixedForm } from "@/shared/ui/FixedForm";
 /** AI 搜问配置目录主面板；与 ai_configuration（通用模型设置）分工。 */
 import { Alert, Card, Form, Input, Space } from "antd";
 import { useCallback, useEffect, useState } from "react";
@@ -39,12 +40,12 @@ export function AiSearchConfigurationPanel() {
       <ErrorBanner error={write.error} />
       {data && <>
         <Alert type="info" showIcon message="配置选号网址" description="保存网址后，还需接入对应网站的数据，才能使用 AI 搜索账号。" />
-        <Form form={form} layout="vertical" onFinish={save} disabled={!editing || loading || !!error || write.pending}>
+        <FixedForm fixedPurpose="configuration" form={form} layout="vertical" onFinish={save} disabled={!editing || loading || !!error || write.pending}>
           <Form.Item label="选号网址" name="website_url" rules={[{ max: 2048, message: "网址不能超过 2048 字符" }, { type: "url", message: "请输入有效的网址" }]}>
             <Input ref={firstField} placeholder="https://example.com/" autoComplete="off" />
           </Form.Item>
           {editing && <Space><PermissionButton permission="option-set.ai" type="primary" htmlType="submit" loading={write.pending}>保存网址</PermissionButton><PermissionButton permission="option-set.ai" disabled={write.pending} onClick={() => { if (saved) form.setFieldsValue(saved); write.clearError(); setEditing(false); }}>取消</PermissionButton></Space>}
-        </Form>
+        </FixedForm>
       </>}
     </Space>
   </Card>;

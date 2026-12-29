@@ -1,4 +1,5 @@
-import { Button, Card, Form, Input } from "antd";
+import { FixedForm, IdentitySubmitButton } from "@/shared/ui/FixedForm";
+import { Card, Form, Input } from "antd";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   checkBackendHealth,
@@ -67,7 +68,7 @@ export function LoginPage() {
           </div>
           {errorText && <div id={errorId} className="error" role="alert">{errorText}</div>}
           <div className="login-actions">
-            <Form layout="vertical" requiredMark={false} onFinish={submit}>
+            <FixedForm fixedPurpose="identity" layout="vertical" requiredMark={false} onFinish={submit}>
               <Form.Item name="username" label="用户名" rules={[{ required: true, message: "请输入用户名" }]}>
                 <Input autoComplete="username" aria-describedby={errorId} />
               </Form.Item>
@@ -78,8 +79,8 @@ export function LoginPage() {
               >
                 <Input.Password autoComplete="current-password" aria-describedby={errorId} />
               </Form.Item>
-              <Button type="primary" htmlType="submit" block loading={submitting}>登录</Button>
-            </Form>
+              <IdentitySubmitButton block loading={submitting}>登录</IdentitySubmitButton>
+            </FixedForm>
           </div>
           <div className="login-card-foot"><p><a href="/guest.html">游客体验</a> · 如需帮助，请联系管理员</p><span>V{version.trim()}</span></div>
         </Card>

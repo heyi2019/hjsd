@@ -1,5 +1,6 @@
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { EyeOutlined, PlayCircleOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Button, Image, Spin } from "antd";
+import { Image, Spin } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { FeatureModal } from "../../shared/ui/modals/FeatureModal";
 import { attachmentsApi } from "../../shared/api/attachments.api";
@@ -57,8 +58,8 @@ function ProofList({ entityType, entityId, label = "凭证" }: Pick<GalleryProps
       if (session.isCurrent(token)) setFiles(items);
     }).catch(() => { if (session.isCurrent(token)) setFailed(true); });
   }, [entityType, entityId, attempt, session]);
-  if (failed) return <Button type="link" size="small" icon={<ReloadOutlined />}
-    onClick={event => { event.stopPropagation(); setFailed(false); setAttempt(value => value + 1); }}>重试</Button>;
+  if (failed) return <LocalActionButton type="link" size="small" icon={<ReloadOutlined />}
+    onRetry={event => { event.stopPropagation(); setFailed(false); setAttempt(value => value + 1); }}>重试</LocalActionButton>;
   if (!files.length && entityType === "cashflow") return <>—</>;
   return <ProofTiles files={files} label={label} />;
 }

@@ -1,8 +1,9 @@
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { useSession } from "@/shared/state/session";
 import { isEditableAccountType } from "@/business/shared/inventory/inventory-logic";
 import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
 import { H5InventoryLedger } from "@h5/business/inventory/InventoryPanel/H5InventoryLedger";
-import { Button, Dropdown } from "antd";
+import { Dropdown } from "antd";
 import { memo, type ReactNode } from "react";
 import { useListFilterExpansion } from "@/shared/ui/toolbar/useListFilterExpansion";
 import { DataTable, ExportButton, StatRow, StatusTag } from "@/shared/ui";
@@ -79,7 +80,7 @@ function InventoryLedgerView({ list, detail, actions, createAction }: {
   const filterSummary = (list.activeFilterCount > 0 || list.keyword.trim()) && (
     <div className="inventory-filter-summary">
       <span role="status">当前筛选结果{list.ageGtDays ? ` · 超过 ${list.ageGtDays} 天` : ""}</span>
-      {list.nonzeroTransitCost && <Button size="small" onClick={() => { list.setNonzeroTransitCost(false); list.setPage(1); }}>清除在途成本筛选</Button>}
+      {list.nonzeroTransitCost && <LocalActionButton size="small" onResetFilter={() => { list.setNonzeroTransitCost(false); list.setPage(1); }}>清除在途成本筛选</LocalActionButton>}
     </div>
   );
   const summary = list.listLoading || list.listError ? null : list.inventoryStats;

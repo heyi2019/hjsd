@@ -13,6 +13,7 @@ export function PasswordResetModal({ actions }: { actions: UserActions }) {
       desktopPresentation={{ icon: <LockOutlined aria-hidden /> }}
       afterOpenChange={visible => { if (visible && !mobile) resetForm.focusField("password"); }}
       formProps={{
+        fixedPurpose: "configuration",
         name: "resetUser",
         form: resetForm,
         onFinish: resetPassword,

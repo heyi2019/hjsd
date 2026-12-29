@@ -1,3 +1,4 @@
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { usePanelPreload } from "@/shared/hooks/useIdlePreload";
 import receipt from "@/shared/ui/statistics/OrderReceipt.svg";
 import coins from "@/shared/ui/statistics/EarningsCoins.svg";
@@ -17,7 +18,7 @@ import { TimeOrderControl, TimeOrderIndicator } from "../../../shared/ui/TimeOrd
 import { ToolbarSelect } from "../../../shared/ui/toolbar/ToolbarSelect";
 /** Commission：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
-import { Button, Segmented } from "antd";
+import { Segmented } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useRef, useState, type ElementRef } from "react";
 import { useEmployeeOptions } from "../../../shared/hooks/useEmployeeOptions";
@@ -90,7 +91,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
 
   const setDetailOrderId = (id: number) => dialog.current?.open(id);
   const orderLink = (row: CommissionOrderGroup, text: string, label = text) => (
-    <Button type="link" aria-label={label} onClick={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{text}</Button>
+    <LocalActionButton type="link" aria-label={label} onView={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{text}</LocalActionButton>
   );
   const columns: ColumnsType<CommissionOrderGroup> = [
     { title: "订单号", key: "order_no", dataIndex: "order_no", width: 160, render: (value: string, row) => {

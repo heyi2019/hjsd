@@ -24,7 +24,7 @@ export function ProfitStartDateSettings() {
   });
   return <section className="company-profit-settings__start-date">
     <ErrorBanner error={write.error ?? error} onRetry={() => { write.clearError(); void reload(); }} retrying={loading} />
-    <BusinessRegistrationForm form={form} layout="inline" onFinish={save} disabled={!editable || loading || write.pending || Boolean(error) || needsReload}>
+    <BusinessRegistrationForm fixedPurpose="configuration" form={form} layout="inline" onFinish={save} disabled={!editable || loading || write.pending || Boolean(error) || needsReload}>
       <span><HelpHint label="分润起算日期" text={<label htmlFor="startDate">分润起算日期</label>}>售出订单按有效售出日期判断，最终取消且净利润非零的订单按取消日期判断。起算日之前的订单无需配置分润，仍可手动分润。</HelpHint></span>
       <Form.Item name="startDate" getValueProps={dateValueProps} getValueFromEvent={dateValueFromEvent}><DateField aria-describedby="profit-start-date-note" onBlur={(event) => {
         if (!(event.currentTarget instanceof HTMLInputElement)) return;

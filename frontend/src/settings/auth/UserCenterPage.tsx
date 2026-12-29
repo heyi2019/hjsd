@@ -1,8 +1,9 @@
+import { FixedForm, IdentitySubmitButton } from "@/shared/ui/FixedForm";
 import { groupPermissions } from "../shared/permissionGroups";
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import "./UserCenterPage.css";
-import { Button, Card, Form, Input } from "antd";
+import { Card, Form, Input } from "antd";
 import { EyeInvisibleOutlined, EyeOutlined, IdcardOutlined, SafetyCertificateFilled } from "@ant-design/icons";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
@@ -81,7 +82,7 @@ function UsernameForm({ title }: { title?: string }) {
   return (
     <Card title={title && <CompactPanelHeading as="span">{title}</CompactPanelHeading>} className="user-center__card">
       <ErrorBanner error={action.error} />
-      <Form name="change-username" form={form} layout="vertical" className="user-center__form" onFinish={submit} disabled={action.pending}>
+      <FixedForm fixedPurpose="identity" name="change-username" form={form} layout="vertical" className="user-center__form" onFinish={submit} disabled={action.pending}>
         <Form.Item label="当前用户名">
           <span className="user-center__username">{username}</span>
         </Form.Item>
@@ -94,8 +95,8 @@ function UsernameForm({ title }: { title?: string }) {
         <Form.Item name="current_password" label="当前密码" rules={[{ required: true }]}>
           <Input.Password autoComplete="current-password" iconRender={passwordIcon(action.pending)} />
         </Form.Item>
-        <Button type="primary" htmlType="submit" loading={action.pending}>修改用户名</Button>
-      </Form>
+        <IdentitySubmitButton loading={action.pending}>修改用户名</IdentitySubmitButton>
+      </FixedForm>
     </Card>
   );
 }
@@ -122,7 +123,7 @@ function PasswordForm({ title }: { title?: string }) {
   return (
     <Card title={title && <CompactPanelHeading as="span">{title}</CompactPanelHeading>} className="user-center__card">
       <ErrorBanner error={action.error} />
-      <Form form={form} layout="vertical" className="user-center__form" onFinish={submit} disabled={action.pending}>
+      <FixedForm fixedPurpose="identity" form={form} layout="vertical" className="user-center__form" onFinish={submit} disabled={action.pending}>
         <Form.Item name="old_password" label="当前密码" rules={[{ required: true }]}>
           <Input.Password autoComplete="current-password" iconRender={passwordIcon(action.pending)} />
         </Form.Item>
@@ -137,8 +138,8 @@ function PasswordForm({ title }: { title?: string }) {
         <Form.Item name="confirm_password" label="确认新密码" rules={[{ required: true }]}>
           <Input.Password autoComplete="new-password" iconRender={passwordIcon(action.pending)} />
         </Form.Item>
-        <Button type="primary" htmlType="submit" loading={action.pending}>修改密码</Button>
-      </Form>
+        <IdentitySubmitButton loading={action.pending}>修改密码</IdentitySubmitButton>
+      </FixedForm>
     </Card>
   );
 }

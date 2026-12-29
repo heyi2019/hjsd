@@ -1,8 +1,9 @@
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { openOrderDetail, type OrderDetailRead } from "@/business/shared/order_detail/orderDetailRead";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ArrowUpOutlined, FundOutlined, PartitionOutlined } from "@ant-design/icons";
-import { Alert, Button, Form, Skeleton } from "antd";
+import { Alert, Form, Skeleton } from "antd";
 import { useLayoutEffect, useRef, useState } from "react";
 import { OrderDetailDialog } from "../shared/order_detail/OrderDetailDialog";
 import { InventoryAccountSummary } from "../shared/inventory/InventoryAccountSummary";
@@ -171,7 +172,7 @@ export function AllocationModal({ controller, draft, onNavigate, onClose: finish
     : needsAdjustment ? "待调整：订单利润变化，原人员份额超出可分配范围，请重新配置分润。"
     : readOnly ? "当前账号只能查看分润。"
     : companyMissing ? "公司比例未配置，请填写；未分配的份额自动分给最后配置的人员。" : null);
-  const detailButton = <Button type={mobile ? "link" : "default"} htmlType="button" onClick={() => actionOrder && openOrderDetail(actionOrder.id, setDetailRead, mobile)}>查看订单详情</Button>;
+  const detailButton = <LocalActionButton type={mobile ? "link" : "default"} onView={() => actionOrder && openOrderDetail(actionOrder.id, setDetailRead, mobile)}>查看订单详情</LocalActionButton>;
   const mobileSummary = mobile && (
     <Alert
       className="ui-form-spaced"
@@ -209,7 +210,7 @@ export function AllocationModal({ controller, draft, onNavigate, onClose: finish
       okText={!mobile && !allocationSaved ? "确认分润" : actionText}
       okButtonProps={{ disabled: !showFields || !config.ready, "aria-label": actionText }}
       footer={mobile || !result ? null : (_, { OkBtn, CancelBtn }) => readOnly ? <CancelBtn /> : <>
-        {allocationSaved && editingSaved ? <Button disabled={write.pending} onClick={cancelEditing}>取消</Button> : null}
+        {allocationSaved && editingSaved ? <LocalActionButton disabled={write.pending} onDismiss={cancelEditing}>取消</LocalActionButton> : null}
         <OkBtn />
       </>}
       wrapClassName="allocation-modal"

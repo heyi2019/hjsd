@@ -16,13 +16,15 @@ import { Select as AntdSelect } from "antd";
 import type { SelectProps } from "antd";
 import { H5FormCardsContext } from "./modals/BusinessRegistrationForm";
 import { forwardRef, useContext } from "react";
+import { toolbarSelectLayout } from "./toolbar/toolbarSelectionWidth";
 import "./Select.css";
 
 type SelectRef = React.ElementRef<typeof AntdSelect>;
 export type AppSelectProps = Omit<SelectProps, "popupClassName">;
 
-export const Select = forwardRef<SelectRef, AppSelectProps>((props, ref) => {
-  const { classNames, virtual, popupMatchSelectWidth, className, ...restProps } = props;
+export const Select = forwardRef<SelectRef, AppSelectProps & { toolbarLabels?: string[] }>((props, ref) => {
+  const { classNames, virtual, popupMatchSelectWidth, className, style, toolbarLabels, ...restProps } = props;
+  const toolbar = toolbarSelectLayout(toolbarLabels, props.mode === "multiple");
   const h5Cards = useContext(H5FormCardsContext);
   // H5 分卡表单的普通单选跟随控件宽度，由组件按可用空间上下翻转。
   const searchable = props.showSearch ?? Boolean(props.mode);
@@ -31,7 +33,8 @@ export const Select = forwardRef<SelectRef, AppSelectProps>((props, ref) => {
   return (
     <AntdSelect
       {...restProps}
-      className={[className, props.mode === "multiple" || props.mode === "tags" ? "ui-select-multiple" : ""].filter(Boolean).join(" ")}
+      style={toolbar ? { ...style, width: toolbar.width } : style}
+      className={[toolbar?.className, className, props.mode === "multiple" || props.mode === "tags" ? "ui-select-multiple" : ""].filter(Boolean).join(" ")}
       // 下拉默认按内容撑开，避免公共选择器把较长选项截成省略号；调用方仍可显式指定宽度策略。
       popupMatchSelectWidth={popupMatchSelectWidth ?? matchFieldWidth}
       // 关闭虚拟列表：antd 默认 virtual 只渲染可视区选项，导致无障碍辅助树只暴露前两项，

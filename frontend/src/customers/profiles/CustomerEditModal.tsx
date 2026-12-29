@@ -10,7 +10,7 @@ import type { FormInstance } from "antd";
 import type { Customer } from "../../shared/api/types/customers";
 import type { OrderFormField } from "../../shared/api/types/forms";
 import { FlatCustomFields } from "../../shared/forms/configurable-field/custom-fields";
-import type { useOrderFormConfig } from "../../shared/forms/configurable-field/context";
+import { FieldConfigContext, type useOrderFormConfig } from "../../shared/forms/configurable-field/context";
 import { useOptionSetResource } from "@/shared/lib/options/optionSets";
 import { useSession } from "../../shared/state/session";
 import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, InlineError, PermissionButton, Select } from "../../shared/ui";
@@ -90,7 +90,7 @@ export function CustomerEditModal({
             ]} />}
             <InlineError error={error} />
             <ErrorBanner error={fieldConfigResource.error} onRetry={fieldConfigResource.retry} retrying={fieldConfigResource.loading} />
-            {registrationForm}
+            <FieldConfigContext.Provider value={fieldConfigResource.config}>{registrationForm}</FieldConfigContext.Provider>
           </>
         )}
       >

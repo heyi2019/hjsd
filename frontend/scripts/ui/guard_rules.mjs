@@ -1,11 +1,11 @@
 import {
-  DATE_OWNER, FILTER_TAGS, FIXED_FORMS, DYNAMIC_WIDTHS, MODAL_OWNERS,
-  POOL_OWNER, BUTTON_EXCEPTIONS, REGISTRATION_OWNER, SEARCH_OWNER, SELECT_OWNER,
-} from "./guard_exceptions.mjs";
+  DATE_OWNER, FORM_OWNER, MODAL_OWNERS,
+  POOL_OWNER, REGISTRATION_OWNER, SEARCH_OWNER, SELECT_OWNER,
+} from "./guard_owners.mjs";
 
 // 级别默认阻断。页面、视图和脚本的边界见 guard_sources，样式按文件和端别分派。
-const block = (scope, section, exception) => ({ scope, section, exception, level: "error" });
-const warn = (scope, section, exception) => ({ scope, section, exception, level: "warning" });
+const block = (scope, section, owners) => ({ scope, section, owners, level: "error" });
+const warn = (scope, section, owners) => ({ scope, section, owners, level: "warning" });
 export const rules = {
   "shared-modal": block("视图", "0.3", MODAL_OWNERS),
   "registration-template": block("PC 业务视图", "0.3"),
@@ -15,12 +15,12 @@ export const rules = {
   "count-kind": block("页面", "3"),
   "pc-toolbar-search": block("PC 视图", "5", SEARCH_OWNER),
   "no-antd-statistic": warn("页面", "5"),
-  "no-antd-tag": warn("页面", "5", FILTER_TAGS),
-  "no-raw-button": warn("页面", "5", BUTTON_EXCEPTIONS),
+  "no-antd-tag": warn("页面", "5"),
+  "no-raw-button": warn("页面", "5"),
   "no-raw-table": warn("页面", "5"),
   "no-raw-select": warn("视图", "5", SELECT_OWNER),
-  "no-inline-style": warn("视图", "10", DYNAMIC_WIDTHS),
-  "form-scope": warn("视图", "0.3", FIXED_FORMS),
+  "no-inline-style": warn("视图", "10", SELECT_OWNER),
+  "form-scope": warn("视图", "0.3", FORM_OWNER),
   "normalize-error": warn("页面", "8.1"),
   port: block("API 客户端", "8.1"),
   "status-label": block("StatusTag 与后端枚举", "5"),

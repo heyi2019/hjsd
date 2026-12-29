@@ -1,7 +1,8 @@
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { FileTextOutlined, PictureOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { appMessage } from "../../../shared/ui/appFeedback";
-import { Button, Form, Input, Space, Upload } from "antd";
+import { Form, Input, Space, Upload } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
 import dayjs from "dayjs";
 import { useId, useLayoutEffect, useRef, useState } from "react";
@@ -184,7 +185,7 @@ export function OrderProfileModal({
   const actionLabel = viewOnly ? "编辑" : mobile ? "保存" : isImages ? "保存图片" : "保存描述";
   const actionDisabled = saving || !authorized || (editing && (!readyToSave || !canSave));
   const handleAction = () => { if (viewOnly) setEditing(true); else void save(); };
-  const cancelButton = hasExisting && editing ? <Button disabled={saving} onClick={cancelEditing.requestClose}>取消</Button> : null;
+  const cancelButton = hasExisting && editing ? <LocalActionButton disabled={saving} onDismiss={cancelEditing.requestClose}>取消</LocalActionButton> : null;
   const submitButton = mobile && (
     <PermissionButton permission="order.update" type="primary" className="h5-form-submit"
       disabled={actionDisabled} loading={saving} onClick={handleAction}>

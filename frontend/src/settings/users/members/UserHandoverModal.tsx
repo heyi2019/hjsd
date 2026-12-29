@@ -43,7 +43,7 @@ export function UserHandoverModal({ user, groups, employees, teams, mobile, clos
     confirmLoading={action.pending} onOk={() => form.submit()}
     onCancel={() => { if (!action.isPending()) close(); }}
     afterOpenChange={visible => { if (visible && !mobile) form.focusField(["decisions", 0, "recipient"]); }}
-    formProps={{ name: "userHandover", form, onFinish: save, disabled: action.pending }}
+    formProps={{ fixedPurpose: "handover", name: "userHandover", form, onFinish: save, disabled: action.pending }}
     renderContent={content => <>
       <ErrorBanner error={action.error?.details?.handover_groups
         ? { message: "在途订单范围已变化，请取消后重新办理停用。" } : action.error} />

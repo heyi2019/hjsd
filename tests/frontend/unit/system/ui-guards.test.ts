@@ -25,55 +25,39 @@ describe("响应式断点", () => {
 describe("只读按钮守卫", () => {
   it("只放行查看和重试按钮，仍提示同页新增的写操作按钮", () => {
     withGuard((frontend, run) => {
-      const files = [
-        "src/operations/reports/commission/CommissionReport.tsx",
-        "src/operations/reports/profit/OrderProfitReport.tsx",
-        "src/settings/business_dictionary/BusinessDictionaryPanel.tsx",
-        "src/finance/reconciliation/modals/ReconciliationModal.tsx",
-        "src/business/orders/ledger/table/OrdersLedgerExpandedRow.tsx",
-        "src/finance/shared/FundsActionModal.tsx",
-        "src/business/installments/InstallmentsPanel.tsx",
-        "src/business/orders/ledger/table/OrdersLedgerTable.tsx",
-        "src/customers/counterparty/CounterpartyPanel.tsx",
-        "src/customers/leads/CustomerLeadPanel.tsx",
-        "src/customers/profiles/CustomerPanel.tsx",
-        "src/operations/reports/shared.tsx",
-        "src/settings/audit/AuditPanel.tsx",
-        "src/business/profit_allocation/OrderAllocationModal.tsx",
-        "src/business/shared/operations/profile-modal.tsx",
-        "src/business/shared/order_detail/OrderDetailExecutionSection.tsx",
-      ];
-      const runGuard = () => {
-        const result = run();
-        expect(result.status, result.stderr).toBe(0);
-        return result.stdout + result.stderr;
-      };
-      const before = runGuard();
-      for (const file of files) expect(before).not.toContain(`[no-raw-button] ${file}`);
-      for (const file of files) appendFileSync(path.join(frontend, file), "\n<Button\n onClick={save}>保存</Button>\n");
-      const after = runGuard();
-      for (const file of files) expect(after).toContain(`[no-raw-button] ${file}`);
-      for (const file of files) {
-        const target = path.join(frontend, file);
-        writeFileSync(target, readFileSync(target, "utf8").replace("<Button\n onClick={save}>", "<Button onClick={save}>"));
+      for (const file of ["src/customers/Example.tsx", "H5/Example.tsx"]) {
+        writeFileSync(path.join(frontend, file), [
+          'import { Button as Action, Tag } from "antd";',
+          'const view = <LocalActionButton onView={open}>查看</LocalActionButton>;',
+          'const retry = <LocalActionButton onRetry={reload}>重新获取</LocalActionButton>;',
+          'const filter = <ListFilterTag clearLabel="清除" onClear={reset}>状态</ListFilterTag>;',
+          'const saveButton = <Action',
+          '  onClick={save}>保存</Action>;',
+          'const tag = <Tag closable onClose={save}>筛选</Tag>;',
+          'const raw = <Button onClick={retry}>重试</Button>;',
+        ].join("\n"));
       }
-      const singleLine = runGuard();
-      for (const file of files) expect(singleLine).toContain(`[no-raw-button] ${file}`);
-      const tagFile = "src/business/orders/ledger/OrdersLedgerCard.tsx";
-      expect(before).not.toContain(`[no-antd-tag] ${tagFile}`);
-      appendFileSync(path.join(frontend, tagFile), "\n<Tag>状态</Tag>\n");
-      expect(runGuard()).toContain(`[no-antd-tag] ${tagFile}`);
+      const result = run();
+      expect(result.status).toBe(0);
+      for (const file of ["src/customers/Example.tsx", "H5/Example.tsx"]) {
+        for (const line of [5, 8]) expect(result.stderr).toContain(`[no-raw-button] ${file}:${line} →`);
+        expect(result.stderr).toContain(`[no-antd-tag] ${file}:7 →`);
+        expect(result.stderr.split("\n").filter(line => line.includes(file))).toHaveLength(3);
+      }
     });
   });
 });
 
 type RunGuard = (directory?: string) => { status: number | null; stderr: string; stdout: string };
 const entry = path.join(REPO, "frontend/scripts/ui/ui_guards.mjs");
-// 全仓读取和真实入口另有独立回归。变异样例只带共享契约、样式和已登记的例外，避免每次重解析所有业务模块。
+// 全仓读取和真实入口另有独立回归。变异样例只带共享契约、样式和底层实现，避免每次重解析所有业务模块。
 const fixtureScripts = new Set<string>(JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", `
   import { rules } from "./scripts/ui/guard_rules.mjs";
-  const files = Object.values(rules).flatMap(({exception}) =>
-    exception instanceof Map || exception instanceof Set ? [...exception.keys()] : exception ? [exception] : []);
+  if (Object.values(rules).some(rule => "exception" in rule || rule.owners instanceof Map)) {
+    throw Error("静态规则只允许登记共享实现");
+  }
+  const files = Object.values(rules).flatMap(({owners}) =>
+    owners instanceof Set ? [...owners] : owners ? [owners] : []);
   console.log(JSON.stringify(files));
 `], { cwd: path.join(REPO, "frontend"), encoding: "utf8" })));
 for (const file of ["src/shared/api/client.ts", "src/main.tsx", "src/shared/ui/StatusTag.tsx",
@@ -208,14 +192,11 @@ it("表单与样式豁免限制在登记范围，提示不阻断，组件错误�
     const file = path.join(frontend, "src/customers/GuardForm.tsx");
     writeFileSync(file, "<Form onFinish={save}><Button>提交</Button></Form>");
     appendFileSync(path.join(frontend, "src/shared/ui/toolbar/ToolbarSelect.tsx"), "\nconst more = <><i style={a}/><i style={b}/></>;");
-    const retry = path.join(frontend, "src/finance/reconciliation/modals/ReconciliationModal.tsx");
-    writeFileSync(retry, readFileSync(retry, "utf8").replace("重试</Button>", "重新获取</Button>"));
     const advisory = run();
     expect(advisory.status, advisory.stderr).toBe(0);
     expect(advisory.stderr).toContain("[no-raw-button] src/customers/GuardForm.tsx");
     expect(advisory.stderr).toContain("[form-scope] src/customers/GuardForm.tsx");
-    expect(advisory.stderr).toContain("豁免上限 1 处");
-    expect(advisory.stderr).toContain("ReconciliationModal.tsx:1 → 豁免片段已失效");
+    expect(advisory.stderr.match(/\[no-inline-style\] src\/shared\/ui\/toolbar\/ToolbarSelect.tsx/g)).toHaveLength(2);
     appendFileSync(file, '\nimport { Modal } from "antd";\n<Input.Search />\nconst stat = {label: "订单数", amount: 1};');
     const blocked = run();
     expect(blocked.status).toBe(1);
@@ -298,7 +279,7 @@ it("公共组件、共享接口和样式规则同时命中时分别报告提示�
   });
 });
 
-describe("守卫语法与豁免边界", () => {
+describe("守卫语法与组件边界", () => {
   it("按 JSX 节点定位泛型表单、命名空间和别名，跳过注释与字符串", () => {
     withGuard((frontend, run) => {
       const file = "src/customers/Probe.tsx";
@@ -378,17 +359,43 @@ describe("守卫语法与豁免边界", () => {
 
   it("清理未使用豁免，同文件重复只读按钮和额外表单仍提示", () => {
     withGuard((frontend, run) => {
-      writeFileSync(path.join(frontend, "src/shared/ui/toolbar/ToolbarSelect.tsx"), "export const item = 1;");
-      writeFileSync(path.join(frontend, "src/settings/auth/LoginPage.tsx"), "export const login = 1;");
-      appendFileSync(path.join(frontend, "src/settings/auth/ChangePasswordPage.tsx"), "\nconst extra = <Form onFinish={save} />;");
-      const retry = "src/finance/reconciliation/modals/ReconciliationModal.tsx";
-      appendFileSync(path.join(frontend, retry), '\nconst copy = <Button size="small" onClick={retry}>重试</Button>;');
+      const file = "src/customers/Another.tsx";
+      writeFileSync(path.join(frontend, file), [
+        'const a = <Button size="small" onClick={retry}>重试</Button>;',
+        'const b = <Button size="small" onClick={retry}>重试</Button>;',
+        'const c = <Form onFinish={submit}/>;',
+      ].join("\n"));
       const result = run();
       expect(result.status).toBe(0);
-      expect(result.stderr).toContain("[no-inline-style] src/shared/ui/toolbar/ToolbarSelect.tsx:1 → 豁免");
-      expect(result.stderr).toContain("[form-scope] src/settings/auth/LoginPage.tsx:1 → 豁免");
-      expect(result.stderr).toContain("[form-scope] src/settings/auth/ChangePasswordPage.tsx:");
-      expect(result.stderr).toContain("[no-raw-button] " + retry + ":");
+      expect(result.stderr).not.toContain("豁免");
+      for (const line of [1, 2]) expect(result.stderr).toContain(`[no-raw-button] ${file}:${line} →`);
+      expect(result.stderr).toContain(`[form-scope] ${file}:3 →`);
+    });
+  });
+
+  it("固定用途只适用于共享表单，拒绝未知用途、动态标记及未接线的业务作用域", () => {
+    withGuard((frontend, run) => {
+      const file = "src/customers/Fixed.tsx";
+      writeFileSync(path.join(frontend, file), [
+        'import { FixedForm as Fixed } from "@/shared/ui/FixedForm";',
+        'import { BusinessRegistrationModal as Dialog, BusinessRegistrationForm } from "@/shared/ui";',
+        'const a = <Fixed fixedPurpose="identity" onFinish={submit}/>;',
+        'const b = <Dialog formProps={{fixedPurpose: "correction", onFinish}}/>;',
+        'const c = <BusinessRegistrationForm fixedPurpose="configuration" onFinish={save}/>;',
+        'const d = <Form fixedPurpose="identity" onFinish={submit}/>;',
+        'const e = <Fixed fixedPurpose={purpose} onFinish={submit}/>;',
+        'const f = <Dialog formProps={{fixedPurpose: "other", onFinish}}/>;',
+        'const g = <BusinessRegistrationForm scope="CUSTOMER" fixedPurpose="configuration" onFinish={save}/>;',
+        'const h = <Dialog formProps={{onFinish}}/>;',
+        'const i = <Fixed onFinish={submit}/>;',
+        'const j = <Fixed fixedPurpose="configuration" onFinish={submit}><CfgItem name="amount"/></Fixed>;',
+        'const k = <Dialog formProps={{fixedPurpose: "merge", onFinish}}><FlatCustomFields fields={defs}/></Dialog>;',
+      ].join("\n"));
+      const result = run();
+      expect(result.status).toBe(0);
+      const issues = result.stderr.split("\n").filter(line => line.includes("[form-scope] " + file));
+      expect(issues).toHaveLength(8);
+      for (const line of [6, 7, 8, 9, 10, 11, 12, 13]) expect(result.stderr).toContain(`[form-scope] ${file}:${line} →`);
     });
   });
 });
@@ -432,25 +439,24 @@ it("任意业务目录复用布局原语时禁止用私有间距覆盖双端标�
 
 it("例外不能转借给同文件的其他提交、样式、筛选操作或同名业务目录", () => {
   withGuard((frontend, run) => {
-    function replace(file: string, before: string, after: string) {
-      const target = path.join(frontend, file);
-      const source = readFileSync(target, "utf8");
-      expect(source).toContain(before);
-      writeFileSync(target, source.replace(before, after));
-    }
-    const login = "src/settings/auth/LoginPage.tsx";
-    const select = "src/shared/ui/toolbar/ToolbarSelect.tsx";
-    const tag = "src/business/orders/ledger/OrdersLedgerCard.tsx";
-    replace(login, "onFinish={submit}", "onFinish={save}");
-    appendFileSync(path.join(frontend, login), "\nconst extra = <Button onClick={save}>新增</Button>;");
-    replace(select, "...style, width", "...style, color: 'blue'");
-    replace(tag, "onClose={() => { setOrderStatusFilter", "onClose={() => { save(); setOrderStatusFilter");
-    writeFileSync(path.join(frontend, "src/settings/auth/LoginPageCopy.tsx"), "const item = <Button>保存</Button>;");
+    const files = ["src/settings/auth/LoginPage.tsx", "H5/LoginPage.tsx"];
+    for (const file of files) writeFileSync(path.join(frontend, file), [
+      'import { FixedForm } from "./fake";',
+      'const a = <Form onFinish={submit}/>;',
+      'const b = <Button type="primary" htmlType="submit" block loading={submitting}>登录</Button>;',
+      'const c = <Select style={{ ...style, width }}/>;',
+      'const d = <Tag closable onClose={save}/>;',
+      'const e = <FixedForm fixedPurpose="identity" onFinish={save}/>;',
+    ].join("\n"));
+    appendFileSync(path.join(frontend, "src/shared/ui/Select.tsx"), '\nconst extra = <AntdSelect style={{ color: "blue" }}/>;');
     const result = run();
-    for (const [id, file] of [["form-scope", login], ["no-inline-style", select], ["no-antd-tag", tag],
-      ["no-raw-button", login], ["no-raw-button", "src/settings/auth/LoginPageCopy.tsx"]]) {
-      expect(result.stderr).toContain("[" + id + "] " + file + ":");
+    for (const file of files) {
+      for (const [id, line] of [["form-scope", 2], ["no-raw-button", 3], ["no-inline-style", 4],
+        ["no-antd-tag", 5], ["form-scope", 6]]) {
+        expect(result.stderr).toContain(`[${id}] ${file}:${line} →`);
+      }
     }
+    expect(result.stderr).toContain("[no-inline-style] src/shared/ui/Select.tsx:");
   });
 });
 

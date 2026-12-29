@@ -130,7 +130,7 @@ export function CompanyProfitSettingsPanel() {
           </List.Item>;
         }}
       />
-      {editing !== null ? <BusinessRegistrationForm className="company-profit-settings__form" form={form} layout="vertical" labelCol={{}} wrapperCol={{}} onFinish={review} disabled={editorDisabled}>
+      {editing !== null ? <BusinessRegistrationForm fixedPurpose="configuration" className="company-profit-settings__form" form={form} layout="vertical" labelCol={{}} wrapperCol={{}} onFinish={review} disabled={editorDisabled}>
         {editorStale && <Alert type="warning" showIcon message="请重新加载并选择规则；当前输入暂时保留。" />}
         <div className="company-profit-settings__fields" ref={editor}>
           <Form.Item name="rule_type" label="分润规则" rules={[{ required: true, message: "请选择分润规则" }]}>

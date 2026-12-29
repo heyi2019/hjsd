@@ -1,4 +1,5 @@
-import { Button, Input, Space } from "antd";
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
+import { Input, Space } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { DesktopOrderDetailContext } from "./DesktopOrderDetail";
 import { useContext, useMemo } from "react";
@@ -127,7 +128,7 @@ function ExecutionTable({
               options={employeeOptions}
               placeholder={value}
               onChange={(ids) => onOrderExtraChange?.(item.orderId, "business_responsible_ids", ids)}
-            />{draftIds === undefined && !storedIds.length && defaultOperatorIds.length > 0 && <Button type="link" size="small" onClick={() => onOrderExtraChange?.(item.orderId, "business_responsible_ids", defaultOperatorIds)}>关联当前操作人</Button>}</Space>
+            />{draftIds === undefined && !storedIds.length && defaultOperatorIds.length > 0 && <LocalActionButton type="link" size="small" onDraftChange={() => onOrderExtraChange?.(item.orderId, "business_responsible_ids", defaultOperatorIds)}>关联当前操作人</LocalActionButton>}</Space>
           );
         }
         if (event.can_edit_funding === false) return value;

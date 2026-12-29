@@ -1,7 +1,8 @@
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { ReconciliationSummary } from "./ReconciliationSummary";
 import { HelpHint } from "@/shared/ui/HelpHint";
-import { Alert, Button, Checkbox, Form, Input } from "antd";
+import { Alert, Checkbox, Form, Input } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { DateField, MoneyInput, MoneyText, StatusTag, Select, dateValueFromEvent, dateValueProps } from "../../../shared/ui";
 import { useSession } from "../../../shared/state/session";
@@ -104,7 +105,7 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
           </div>}
         </div>}
       </div>
-      {error ? <Alert className="reconciliation-modal__message" type="error" showIcon message={error} action={<Button size="small" onClick={retry}>重试</Button>} /> : null}
+      {error ? <Alert className="reconciliation-modal__message" type="error" showIcon message={error} action={<LocalActionButton size="small" onRetry={retry}>重试</LocalActionButton>} /> : null}
       <Form.Item name="account_label" hidden><Input type="hidden" /></Form.Item>
       <CfgItem name="reason" label="差异原因" className="reconciliation-modal__reason ui-align-label-to-control" extra="有差异时必填"
         alwaysActive={showReason}><Input.TextArea rows={1} /></CfgItem>

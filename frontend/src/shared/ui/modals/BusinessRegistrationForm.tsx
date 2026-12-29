@@ -1,3 +1,4 @@
+import type { FixedFormPurpose } from "../FixedForm";
 import { CompactActions } from "../CompactActions";
 import { HistoryOutlined, InfoCircleOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { Form, type FormProps } from "antd";
@@ -20,6 +21,7 @@ function CreateSectionIcon({ icon }: { icon?: ReactNode }) {
 export type BusinessRegistrationFormProps<Values = Record<string, unknown>> = FormProps<Values> & {
   /** 当前业务表单的后端配置作用域，便于排查和自动化验证。 */
   scope?: string;
+  fixedPurpose?: FixedFormPurpose;
   children?: ReactNode;
 };
 
@@ -31,6 +33,7 @@ export type BusinessRegistrationFormProps<Values = Record<string, unknown>> = Fo
  */
 export function BusinessRegistrationForm<Values = Record<string, unknown>>({
   scope,
+  fixedPurpose,
   className,
   layout = "horizontal",
   labelAlign = "left",
@@ -70,6 +73,7 @@ export function BusinessRegistrationForm<Values = Record<string, unknown>>({
       scrollToFirstError={revealFirstError ? false : scrollToFirstError}
       className={["ui-form-spaced", "business-registration-form", className].filter(Boolean).join(" ")}
       data-form-scope={scope}
+      data-form-purpose={fixedPurpose}
     >
       {children}
     </Form>

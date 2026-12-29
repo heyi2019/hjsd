@@ -1,3 +1,4 @@
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { useIdlePreload } from "@/shared/hooks/useIdlePreload";
 import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
@@ -18,7 +19,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "./InstallmentsPanel.css";
 import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
-import { Button, Dropdown, Space, Typography } from "antd";
+import { Dropdown, Space, Typography } from "antd";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
 import { useRef, useMemo, useState } from "react";
@@ -103,7 +104,7 @@ function ContractTable({
   });
   if (!mobile && !showContractNo) desktopColumns.splice(1, 0, {
     title: "详情", key: "detail", width: 72,
-    render: (_: unknown, row: Installment) => <Button type="link" onClick={() => setDetailContractId(row.id)}>查看</Button>,
+    render: (_: unknown, row: Installment) => <LocalActionButton type="link" onView={() => setDetailContractId(row.id)}>查看</LocalActionButton>,
   });
   const remaining = desktopColumns.findIndex(column => columnKey(column) === "remaining");
   const showProgress = ["paid_amount", "receivable"].every(key =>
@@ -210,7 +211,7 @@ function ContractTable({
         width={940}
         destroyOnHidden
         footer={<>
-          <Button onClick={() => setDetailContractId(null)}>关闭</Button>
+          <LocalActionButton onDismiss={() => setDetailContractId(null)}>关闭</LocalActionButton>
           {detailPay && <PermissionButton permission="installment.pay" type="primary" disabled={detailPay.disabled}
             onClick={() => { setDetailContractId(null); detailPay.run(); }}>分期收款</PermissionButton>}
         </>}

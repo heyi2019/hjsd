@@ -1,5 +1,6 @@
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { UsergroupAddOutlined } from "@ant-design/icons";
-import { Alert, Button, Flex, Typography } from "antd";
+import { Alert, Flex, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { publicInvite, type PublicInvite } from "@/shared/api/guestInvitation.api";
 import { teamsApi } from "@/shared/api/org.api";
@@ -104,7 +105,7 @@ export function InvitationDialog({ close }: { close: () => void }) {
             onConfirm={() => change(false)}>停用邀请码</ConfirmButton>
         </> : <PermissionButton permission="team.create" type="primary" loading={action.pending} disabled={!team?.is_active}
           onClick={() => void change(true)}>生成邀请码</PermissionButton>)}
-        <Button disabled={action.pending} onClick={close}>关闭</Button>
+        <LocalActionButton disabled={action.pending} onDismiss={close}>关闭</LocalActionButton>
       </Flex>
     </Flex>
   </BusinessActionModal>;

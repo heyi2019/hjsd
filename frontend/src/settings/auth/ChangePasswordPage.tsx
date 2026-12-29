@@ -1,4 +1,5 @@
-import { Button, Card, Form, Input } from "antd";
+import { FixedForm, IdentitySubmitButton, IdentityLogoutButton } from "@/shared/ui/FixedForm";
+import { Card, Form, Input } from "antd";
 import { useRef, useState } from "react";
 import { errorMessage } from "../../shared/api/client";
 import { useSession } from "../../shared/state/session";
@@ -54,7 +55,7 @@ export function ChangePasswordPage() {
             {error}
           </div>
         ) : null}
-        <Form layout="vertical" onFinish={submit}>
+        <FixedForm fixedPurpose="identity" layout="vertical" onFinish={submit}>
           <Form.Item
             name="old_password"
             label="当前密码"
@@ -88,13 +89,11 @@ export function ChangePasswordPage() {
               aria-describedby={error ? "change-password-error" : undefined}
             />
           </Form.Item>
-          <Button type="primary" htmlType="submit" block loading={submitting}>
+          <IdentitySubmitButton block loading={submitting}>
             保存新密码
-          </Button>
-          <Button type="link" block onClick={() => void logout()}>
-            退出登录
-          </Button>
-        </Form>
+          </IdentitySubmitButton>
+          <IdentityLogoutButton onLogout={() => void logout()} />
+        </FixedForm>
       </Card>
     </main>
   );

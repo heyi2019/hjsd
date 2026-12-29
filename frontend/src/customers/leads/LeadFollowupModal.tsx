@@ -25,7 +25,7 @@ export function LeadFollowupModal({ lead, scheduleOnly = false, onClose, onSaved
     desktopPresentation={{ icon: <CommentOutlined />, addCancel: true }}
     closable={!action.pending} maskClosable={!action.pending} cancelButtonProps={{ disabled: action.pending }}
     onCancel={() => { if (!action.isPending()) onClose(); }} footer={mobile ? null : submit}
-    formProps={{ id, disabled: action.pending, initialValues: { next_followup_date: lead.next_followup_date },
+    formProps={{ fixedPurpose: "followup", id, disabled: action.pending, initialValues: { next_followup_date: lead.next_followup_date },
       onValuesChange: draft.reset, onFinish: async values => {
         await action.run(async () => {
           const token = session.current();

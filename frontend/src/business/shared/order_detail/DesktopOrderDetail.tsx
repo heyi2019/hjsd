@@ -1,4 +1,4 @@
-import { Button } from "antd";
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { AppstoreOutlined, EditOutlined, UpOutlined } from "@ant-design/icons";
 import { PermissionButton } from "@/shared/ui";
 import { createContext, type ReactNode } from "react";
@@ -42,7 +42,7 @@ export function DesktopOrderDetail({ summary, orderNo, editing, children }: {
       </header>
       {children}
       {!editing && summary.onCollapse && <footer className="desktop-order-detail__collapse">
-        <Button type="link" icon={<UpOutlined />} onClick={summary.onCollapse}>收起详情</Button>
+        <LocalActionButton type="link" icon={<UpOutlined />} onDismiss={summary.onCollapse}>收起详情</LocalActionButton>
       </footer>}
     </div>
   </DesktopOrderDetailContext.Provider>;

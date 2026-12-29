@@ -1,3 +1,4 @@
+import { FixedForm } from "@/shared/ui/FixedForm";
 import { missingDependencies } from "../shared/permissionDependencies";
 import { groupPermissions } from "../../shared/permissionGroups";
 import { actionColumnWidth } from "@/shared/lib/lists/actionColumnWidth";
@@ -149,7 +150,7 @@ export function RolesPanel() {
     {!open && <ErrorBanner error={action.error} />}
     {open && <section role="region" aria-label={editing ? "编辑角色" : "新增角色"}>
       <ErrorBanner error={action.error} />
-      <Form form={form} layout="vertical" onFinish={submit} disabled={action.pending} initialValues={{ permissions: [] }}>
+      <FixedForm fixedPurpose="configuration" form={form} layout="vertical" onFinish={submit} disabled={action.pending} initialValues={{ permissions: [] }}>
         <div className="roles-editor-fields"><Form.Item label="角色名称" name="name" rules={[{ required: true, whitespace: true, message: "请输入角色名称" }]}><Input ref={firstField} maxLength={128} /></Form.Item>
         <Form.Item label="复制已有角色权限" hidden={Boolean(editing)}><Select aria-label="复制已有角色权限" allowClear value={copySource} placeholder="留空从空白开始" options={(data ?? []).map((r) => ({ value: r.code, label: roleName(r) }))} onChange={(code) => { setCopySource(code); form.setFieldValue("permissions", (data?.find((r) => r.code === code)?.permissions ?? []).filter(permission => assignablePermissions.some(item => item === permission))); }} /></Form.Item>
         </div>
@@ -192,7 +193,7 @@ export function RolesPanel() {
           <PermissionButton permission={editing ? "role.manage" : "role.create"} type="primary" htmlType="submit" loading={action.pending} disabled={loading || Boolean(error) || stale || blockers.length > 0}>保存</PermissionButton>
           <PermissionButton permission={editing ? "role.manage" : "role.create"} disabled={action.pending} onClick={() => { setOpen(false); form.resetFields(); action.clearError(); }}>取消</PermissionButton>
         </Space>
-      </Form>
+      </FixedForm>
     </section>}
   </ListCard>;
 }

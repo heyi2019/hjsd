@@ -16,6 +16,7 @@ export function UserEditModal({ options, actions }: { options: UserOptions; acti
       desktopPresentation={{ icon: <UserOutlined aria-hidden /> }}
       afterOpenChange={visible => { if (visible && !mobile) editForm.focusField("display_name"); }}
       formProps={{
+        fixedPurpose: "configuration",
         name: "editUser",
         form: editForm,
         onFinish: updateUser,

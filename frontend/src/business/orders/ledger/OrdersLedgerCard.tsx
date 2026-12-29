@@ -1,3 +1,4 @@
+import { ListFilterTag } from "@/shared/ui/filters/ListFilterTag";
 import { ListFilterResetButton } from "@/shared/ui/filters/ListFilterResetButton";
 import { DesktopToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
 import { DesktopLedger } from "../../shared/DesktopLedger";
@@ -6,7 +7,7 @@ import { ListKeywordFilters } from "@/shared/ui/filters/ListKeywordFilters";
 import { useState, type ReactNode } from "react";
 import { lazyForm } from "@/shared/ui/LazyForm";
 import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
-import { Dropdown, Segmented, Space, Tag } from "antd";
+import { Dropdown, Segmented, Space } from "antd";
 import { SearchInput } from "@/shared/ui/filters/SearchInput";
 import { TimeOrderControl } from "../../../shared/ui/TimeOrderControl";
 import { ToolbarMultiSelect } from "../../../shared/ui/toolbar/ToolbarMultiSelect";
@@ -163,10 +164,9 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
       <span>交易日期 {singleDateLabel}</span>
       <ListFilterResetButton compact periodFocus="allPeriods" label="清除交易日期筛选" onReset={() => { setDateRange(null); setPage(1); }} />
     </Space>}
-    {orderStatusFilter !== "all" && <Tag closable closeIcon={<span aria-label="清除订单状态筛选">×</span>}
-      onClose={() => { setOrderStatusFilter("all"); setPage(1); }}>
+    {orderStatusFilter !== "all" && <ListFilterTag clearLabel="清除订单状态筛选" onClear={() => { setOrderStatusFilter("all"); setPage(1); }}>
       订单状态：{orderStatusFilter === "IN_PROGRESS" ? "进行中" : ORDER_STATUS_LABEL[orderStatusFilter] ?? orderStatusFilter}
-    </Tag>}
+    </ListFilterTag>}
   </>;
   const stats = (
     <>

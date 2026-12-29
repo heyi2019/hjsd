@@ -92,7 +92,7 @@ export function UsersPanel() {
       emptyText={loadError ? "用户数据不可用，请点击重新加载" : "暂无用户"}
       columns={columns}
     />
-    <div {...editorProps}><BusinessRegistrationForm className="settings-editor" name="createUser" form={form} layout="inline" onFinish={submit} disabled={creating}>
+    <div {...editorProps}><BusinessRegistrationForm fixedPurpose="configuration" className="settings-editor" name="createUser" form={form} layout="inline" onFinish={submit} disabled={creating}>
       <Form.Item name="username" label="用户名" rules={[{ required: true }]}><Input ref={firstField} /></Form.Item>
       <Form.Item name="display_name" label="姓名" rules={[{ required: true }]}><Input /></Form.Item>
       {admin && <Form.Item name="phone" label="手机号" rules={PHONE_RULES}><Input placeholder="手机号（用于免密登录）" autoComplete="tel" /></Form.Item>}

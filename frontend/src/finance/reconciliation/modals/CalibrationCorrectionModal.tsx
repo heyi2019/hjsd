@@ -71,7 +71,7 @@ export function CalibrationCorrectionModal({ row, onClose, load }: {
       if (stale) void refreshAfterFinanceWrite(load, "对账记录刷新失败，请重试");
     }}
     footer={mobile ? null : submitButton}
-    formProps={{ form, disabled: write.pending, onFinish: submit }}>
+    formProps={{ fixedPurpose: "correction", form, disabled: write.pending, onFinish: submit }}>
     <InlineError error={write.error} />
     <BusinessRegistrationSection title={row.account_label + " · " + row.reconciled_on}
       h5Icon={<EditOutlined />} h5Submit={submitButton}>

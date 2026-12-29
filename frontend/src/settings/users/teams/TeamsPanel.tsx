@@ -111,7 +111,7 @@ export function TeamsPanel() {
         return admin || !("dataIndex" in column && ["contact_name", "member_count"].includes(String(column.dataIndex)));
       }))}
     />
-    <div {...editorProps}><BusinessRegistrationForm className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={creating}>
+    <div {...editorProps}><BusinessRegistrationForm fixedPurpose="configuration" className="settings-editor" form={form} layout="inline" onFinish={submit} disabled={creating}>
       <Form.Item name="name" label="团队名称" rules={[{ required: true, message: "请输入团队名称" }]}><Input ref={firstField} aria-label="团队名称" /></Form.Item>
       {admin && <TeamProfileFields />}
       <Form.Item name="description" label="团队说明"><Input aria-label="团队说明" placeholder="说明（可选）" /></Form.Item>
@@ -126,7 +126,7 @@ export function TeamsPanel() {
       afterOpenChange={visible => { if (visible && !mobile) editForm.focusField("name"); }}
       onCancel={() => { if (!edit.isPending()) setEditing(null); }}
       onOk={() => editForm.submit()} confirmLoading={edit.pending}
-      formProps={{ name: "editTeam", form: editForm, onFinish: save, disabled: edit.pending, preserve: false }}
+      formProps={{ fixedPurpose: "configuration", name: "editTeam", form: editForm, onFinish: save, disabled: edit.pending, preserve: false }}
       renderContent={content => <><ErrorBanner error={edit.error} />{content}</>}>
       <BusinessRegistrationSection title="团队资料">
         <Form.Item name="name" label="团队名称" rules={[{ required: true, whitespace: true, message: "请输入团队名称" }]}>

@@ -1,8 +1,9 @@
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { fieldOptionRule } from "./fieldOptionRules";
 import type { ConditionLookup } from "./conditionIndex";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 /** 字段配置表格列：从 useOrderFormFieldsPanelController 逐字提取（无 hooks、无副作用改动）。 */
-import { Button, Space, Switch, Tooltip, Typography } from "antd";
+import { Space, Switch, Tooltip, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { appMessage } from "../../../../shared/ui/appFeedback";
 import { orderFormFieldsApi } from "../../../../shared/api/orders-api/order-form-fields";
@@ -18,7 +19,7 @@ import {
 type ReferenceNames = { data: string[] | null; loading: boolean; error: unknown; reload: () => void | Promise<void> };
 
 function referenceNames(label: string, resource: ReferenceNames) {
-  if (resource.error) return <span>{label} · 加载失败 <Button type="link" size="small" aria-label={`重试${label}`} onClick={() => void resource.reload()}>重试</Button></span>;
+  if (resource.error) return <span>{label} · 加载失败 <LocalActionButton type="link" size="small" aria-label={`重试${label}`} onRetry={() => void resource.reload()}>重试</LocalActionButton></span>;
   if (resource.loading || !resource.data) return `${label} · 加载中`;
   return `${label} · ${resource.data.slice(0, 2).join("、") || "暂无"}等 ${resource.data.length} 项`;
 }

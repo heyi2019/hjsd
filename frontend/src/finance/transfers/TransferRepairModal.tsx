@@ -1,3 +1,4 @@
+import { FixedForm } from "@/shared/ui/FixedForm";
 import { ArrowRightOutlined, SwapOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useListViewColumns } from "@/shared/lib/lists/listColumns";
@@ -83,7 +84,7 @@ export function TransferRepairModal({ row, poolName, onClose, onSaved }: {
       </div>
     </section>}
     {ready && !options.length && <p role="alert">没有其他可用资金账户</p>}
-    <Form<RepairValues> form={form} className={mobile ? undefined : "transfer-repair-form"} layout="vertical" id={id} disabled={write.pending} onFinish={submit}
+    <FixedForm<RepairValues> fixedPurpose="correction" form={form} className={mobile ? undefined : "transfer-repair-form"} layout="vertical" id={id} disabled={write.pending} onFinish={submit}
       onValuesChange={changed => { if ("counterpart_pool_id" in changed) write.clearError(); }}>
       <Form.Item name="counterpart_pool_id" label="对方账户" rules={[{ required: true, message: "请选择对方账户" },
         { validator: (_, value) => value == null || options.some(option => option.value === value)
@@ -102,6 +103,6 @@ export function TransferRepairModal({ row, poolName, onClose, onSaved }: {
       <Form.Item name="reason" label="补录原因" rules={[{ required: true, whitespace: true, message: "请填写补录原因" }]}>
         <Input.TextArea rows={2} placeholder={mobile ? undefined : "请说明缺失原因及核对依据，如已核对银行回单"} />
       </Form.Item>
-    </Form>
+    </FixedForm>
   </BusinessActionModal>;
 }

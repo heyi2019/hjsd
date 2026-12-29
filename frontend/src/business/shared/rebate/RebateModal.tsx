@@ -1,8 +1,9 @@
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { RegistrationActions } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { sumMoney } from "@/shared/lib/money";
 import type { Rebate } from "@/shared/api/types/finance";
 import { AccountBookOutlined, ShoppingOutlined, TagOutlined, PercentageOutlined } from "@ant-design/icons";
-import { Button, Spin } from "antd";
+import { Spin } from "antd";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
 import { useModalDiscard } from "@/shared/ui/modals/useModalDiscard";
@@ -64,7 +65,7 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
       <ErrorBanner error={employeesError} onRetry={retryEmployees} retrying={employeesLoading} />
       <InventoryAccountSummary orderInTitle={Boolean(props.account?.source_order_no)} account={props.account} />
       {!mobile && summary && <RebateOverview summary={summary} />}
-      {detailsError ? <Button onClick={retryDetails}>重试加载</Button> : loading ? <Spin size="small" /> : (
+      {detailsError ? <LocalActionButton onRetry={retryDetails}>重试加载</LocalActionButton> : loading ? <Spin size="small" /> : (
         <RebateRegistrationForm
           submitButton={mobile ? submitButton : null} hasCustomFields={customFieldCount > 0}
           onChange={() => { entryChanged.current = true; }}

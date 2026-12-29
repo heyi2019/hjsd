@@ -49,14 +49,14 @@ export function PartyMergeDialog({ title, sourceSummary, scope, permission, open
     </PermissionButton>
   </CompactActions>;
   return <BusinessRegistrationModal
-        desktopMinWidth={900}
+    layoutScope={scope} desktopMinWidth={900}
     h5FormCards open={open} title={title} wrapClassName="customer-form-modal customer-merge-modal registration-design"
     desktopPresentation={{ icon: <MergeOutlined aria-hidden /> }}
     fieldCount={mobile ? undefined : 2}
     closable={!write.pending} maskClosable={!write.pending}
     onCancel={() => { if (!write.isPending()) onCancel(); }}
     footer={mobile ? null : actions}
-    formProps={{ id: formId, form, scope, disabled: write.pending, colon: false, className: formClassName, onFinish }}
+    formProps={{ fixedPurpose: "merge", id: formId, form, disabled: write.pending, colon: false, className: formClassName, onFinish }}
     renderContent={content => <>
       <InlineError error={write.error} />
       {stale && <PermissionButton permission={permission} onClick={onRefresh}>刷新档案并重新核对</PermissionButton>}

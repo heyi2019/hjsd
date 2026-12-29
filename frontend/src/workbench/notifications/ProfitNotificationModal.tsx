@@ -1,9 +1,10 @@
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { openOrderDetail, type OrderDetailRead } from "@/business/shared/order_detail/orderDetailRead";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { AccountBookOutlined } from "@ant-design/icons";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
-import { Button, Descriptions, Spin, Typography } from "antd";
+import { Descriptions, Spin, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { reportsApi } from "../../shared/api/reports.api";
 import type { ProfitNotificationDetail } from "../../shared/api/notifications.api";
@@ -30,7 +31,7 @@ export function ProfitNotificationModal({ mobile, selected, summary, onClose, on
   return (
     <>
       <FeatureModal presentation="detail" open centered={!mobile} wrapClassName={mobile ? undefined : "desktop-notification-detail profit-notice"} title={<OverlayTitle icon={<AccountBookOutlined />}>订单分润通知详情</OverlayTitle>} onCancel={onClose} footer={null} width={720} destroyOnHidden>
-        {loading ? <div className="notifications-detail__loading"><Spin /></div> : !detail ? <div><Typography.Text type="warning">{result.error ? "订单详情暂时无法查看。" : summary?.allocation_block_reason ?? "订单详情暂时无法查看。"}</Typography.Text>{result.error && <Button type="link" onClick={() => setAttempt((n) => n + 1)}>重试</Button>}</div> : (
+        {loading ? <div className="notifications-detail__loading"><Spin /></div> : !detail ? <div><Typography.Text type="warning">{result.error ? "订单详情暂时无法查看。" : summary?.allocation_block_reason ?? "订单详情暂时无法查看。"}</Typography.Text>{result.error && <LocalActionButton type="link" onRetry={() => setAttempt((n) => n + 1)}>重试</LocalActionButton>}</div> : (
           <section className="notifications-detail" aria-label={`订单 ${detail.order_no}`}>
             <Descriptions bordered={!!mobile} size="small" column={mobile ? { xs: 1, sm: 2 } : 2}>
               {mobile && <Descriptions.Item label="订单号">{detail.order_no}</Descriptions.Item>}
@@ -46,7 +47,7 @@ export function ProfitNotificationModal({ mobile, selected, summary, onClose, on
             </Descriptions>
             <Typography.Title level={5}>分润明细</Typography.Title>
             <CommissionDetailsTable row={{ ...detail, orders: detail.orders.filter((item) => item.user_id != null) }} />
-            <div className="notifications-detail__actions"><Button type={mobile ? "link" : "primary"} onClick={() => openOrderDetail(detail.order_id, setDetailRead, mobile)}>查看订单详情</Button></div>
+            <div className="notifications-detail__actions"><LocalActionButton type={mobile ? "link" : "primary"} onView={() => openOrderDetail(detail.order_id, setDetailRead, mobile)}>查看订单详情</LocalActionButton></div>
           </section>
         )}
       </FeatureModal>

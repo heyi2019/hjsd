@@ -6,6 +6,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
+import { FixedForm, IdentityLogoutButton, IdentitySubmitButton } from "@/shared/ui/FixedForm";
+import { ListFilterTag } from "@/shared/ui/filters/ListFilterTag";
 import { PermissionButton, PermissionGate } from "@/shared/ui/PermissionButton";
 import {
   BusinessRegistrationForm,
@@ -83,6 +86,47 @@ describe("PermissionGate：区块级门控", () => {
     expect(screen.queryByText("建单区")).toBeNull();
     rerender(<PermissionGate permission="finance.read"><span>资金明细</span></PermissionGate>);
     expect(screen.getByText("资金明细")).toBeInTheDocument();
+  });
+});
+
+describe("固定表单和非提交操作", () => {
+  it("重试、取消、清除筛选和退出均不提交身份表单，身份提交只触发一次", async () => {
+    const retry = vi.fn(), clear = vi.fn(), dismiss = vi.fn(), logout = vi.fn(), submit = vi.fn();
+    const { container } = render(
+      <FixedForm fixedPurpose="identity" onFinish={submit}>
+        <LocalActionButton onRetry={retry} aria-label="重试读取">重试</LocalActionButton>
+        <LocalActionButton onDismiss={dismiss} disabled>取消</LocalActionButton>
+        <ListFilterTag clearLabel="清除状态" onClear={clear}>状态</ListFilterTag>
+        <IdentityLogoutButton onLogout={logout} />
+        <IdentitySubmitButton loading={false}>登录</IdentitySubmitButton>
+      </FixedForm>,
+    );
+    expect(container.querySelector("form")).toHaveAttribute("data-form-purpose", "identity");
+    for (const name of ["重试读取", /取\s*消/, "退出登录"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toHaveAttribute("type", "button");
+      fireEvent.click(button);
+    }
+    fireEvent.click(screen.getByLabelText("清除状态"));
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(dismiss).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^登\s*录$/ }));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+  });
+
+  it("固定登记表标注用途并保留提交流程", async () => {
+    const submit = vi.fn();
+    const { container } = render(
+      <BusinessRegistrationForm fixedPurpose="correction" onFinish={submit}>
+        <button type="submit">更正</button>
+      </BusinessRegistrationForm>,
+    );
+    expect(container.querySelector("form")).toHaveAttribute("data-form-purpose", "correction");
+    fireEvent.click(screen.getByRole("button", { name: /更\s*正/ }));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith({}));
   });
 });
 

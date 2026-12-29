@@ -1,3 +1,4 @@
+import { FixedForm } from "@/shared/ui/FixedForm";
 import { findCrossGroupSimilar, type SimilarPair } from "./similar-samples";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { AiTrainingPanel } from "./AiTrainingPanel";
@@ -149,7 +150,7 @@ export function AiFinderSamplesPanel() {
       disabled={loading || !!error || action.pending || batchRunning || editing !== undefined} />
     <Space wrap>{([ ["train", "训练集"], ["validation", "验证集"], ["test", "测试集"] ] as const).map(([purpose, label]) => <PermissionButton key={purpose} permission="option-set.ai" disabled={loading || !!error || action.pending || batchRunning || editing !== undefined || !data?.some((item) => item.purpose === purpose && item.status === "approved")} onClick={() => void exportSamples(purpose, label)}>导出{label}</PermissionButton>)}</Space>
     {mobile && comparison}
-    {editing !== undefined && <div ref={editor} className="ai-finder-samples__editor"><Form form={form} layout="vertical" disabled={action.pending || batchRunning} onFinish={(value: Values) => void save(value)}>
+    {editing !== undefined && <div ref={editor} className="ai-finder-samples__editor"><FixedForm fixedPurpose="configuration" form={form} layout="vertical" disabled={action.pending || batchRunning} onFinish={(value: Values) => void save(value)}>
       <Form.Item name="requirement" label="找号原话" rules={[{ required: true, whitespace: true, message: "请输入找号原话" }]}><Input.TextArea placeholder="请先移除客户姓名、手机号、微信号和密码" maxLength={500} /></Form.Item>
       <Popconfirm title="将原话和相关词库发送给所选找号模型，可能产生费用；识别结果会覆盖当前条件。请独立核对，尤其验证集和测试集不能把 AI 建议直接当成标准答案。" okText="确认识别" onConfirm={() => void suggest()}><PermissionButton permission="option-set.ai" disabled={!requirement?.trim() || action.pending || batchRunning} loading={action.pending}>AI 识别填写</PermissionButton></Popconfirm>
       <Form.Item name="purpose" label="样本用途" rules={[{ required: true }]}><Select options={[{ value: "train", label: "训练集" }, { value: "validation", label: "验证集" }, { value: "test", label: "测试集" }]} /></Form.Item>
@@ -157,7 +158,7 @@ export function AiFinderSamplesPanel() {
       <Form.Item name="price_min" label="最低预算" rules={moneyRules("最低预算")}><MoneyInput /></Form.Item><Form.Item name="price_max" label="最高预算" rules={moneyRules("最高预算")}><MoneyInput /></Form.Item>
       <Form.Item name="keywords" label="需要包含（逗号分隔）"><Input /></Form.Item><Form.Item name="exclude_keywords" label="需要排除（逗号分隔）"><Input /></Form.Item>
       <Space wrap><PermissionButton permission="option-set.ai" type="primary" htmlType="submit" disabled={batchRunning} loading={action.pending}>保存样本</PermissionButton><PermissionButton permission="option-set.ai" disabled={action.pending || batchRunning} onClick={() => setEditing(undefined)}>取消</PermissionButton></Space>
-    </Form></div>}
+    </FixedForm></div>}
     {mobile && batch}
     {!mobile && !loading && !error && !data?.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无话术样本" />}
     {samples.rows.map((sample) => <div key={sample.id} className="ai-finder-samples__row">

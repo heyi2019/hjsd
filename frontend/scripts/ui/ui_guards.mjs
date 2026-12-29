@@ -1,6 +1,6 @@
 /** 在 frontend 运行 npm run guard。check、build 和样式选测共用此入口。 */
 import { loadSources, guardReceipt } from "./guard_sources.mjs";
-import { checkExceptions } from "./guard_exceptions.mjs";
+import { checkOwners } from "./guard_owners.mjs";
 import { checkComponents } from "./component_guard.mjs";
 import { checkContracts } from "./contract_guard.mjs";
 import { checkForms } from "./form_guard.mjs";
@@ -17,7 +17,7 @@ function main() {
   }
 
   const { failures, advisories, fail } = createReport();
-  checkExceptions(input, rules, fail);
+  checkOwners(input, rules, fail);
   const pages = new Set(input.pages);
   let wired = 0;
   for (const file of input.scripts) {
@@ -27,7 +27,7 @@ function main() {
     const script = parseScript(file, text, fail);
     checkComponents(script, pages.has(file));
     checkContracts(script, pages.has(file), input.enums);
-    if (file.endsWith(".tsx")) wired += checkForms(script);
+    if (file.endsWith(".tsx")) wired += checkForms(script, input.fixedPurposes);
   }
   if (!wired) fail("form-scope", "src", 1, "未识别到已接线的表单，请检查配置识别规则");
   for (const file of ["src/shared/api/client.ts", "src/shared/ui/StatusTag.tsx", "src/main.tsx"]) {

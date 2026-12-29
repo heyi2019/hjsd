@@ -10,7 +10,7 @@ export function properties(nodes) {
   return new Map(nodes.filter(node => node.name).map(node => [node.name.text, node.initializer]));
 }
 
-// 单次遍历，按文件释放语法树。保留原节点用于定位、判断包含关系和精确豁免。
+// 单次遍历，按文件释放语法树。保留原节点用于定位、判断包含关系和组件来源。
 export function parseScript(file, text, fail) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const imports = new Map(), namespaces = new Set();
@@ -30,11 +30,13 @@ export function parseScript(file, text, fail) {
       if (!node.isTypeOnly) imports.set(node.name.text, { from, name: (node.propertyName ?? node.name).text, node });
     }
   }
+  const formNames = new Set(["FixedForm", "BusinessRegistrationForm", "BusinessRegistrationModal", "CfgItem", "FlatCustomFields"]);
   function resolve(name) {
     const [root, ...rest] = name.split(".");
     if (namespaces.has(root)) return rest.join(".");
     const binding = imports.get(root);
-    return binding?.from === "antd" ? [binding.name, ...rest].join(".") : name;
+    return binding && (binding.from === "antd" || formNames.has(binding.name))
+      ? [binding.name, ...rest].join(".") : name;
   }
   function visit(node) {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {

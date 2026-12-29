@@ -1,4 +1,5 @@
-import { Button, Spin } from "antd";
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
+import { Spin } from "antd";
 import type { Order } from "@/shared/api/types/orders";
 import type { BusinessCenterEntryTab } from "@/business/businessCenter";
 import { OrderDetail, UnboundOrderDetail } from "@/business/shared/order_detail/LedgerOrderDetail";
@@ -31,7 +32,7 @@ export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername,
   if (order.account_id == null) return <>{partyFallback}<UnboundOrderDetail orderId={order.id} ledgerRow={order} desktopSummary={desktopSummary} /></>;
   const detail = editor.ledgerOrderDetails[order.id];
   if (!detail) return <>{partyFallback}{editor.ledgerOrderDetailLoading[order.id] ? <Spin size="small" /> : (
-    <div role="alert">订单详情加载失败，请重新加载 <Button size="small" onClick={(event) => { event.stopPropagation(); void editor.loadLedgerDetail(order); }}>重新加载订单详情</Button></div>
+    <div role="alert">订单详情加载失败，请重新加载 <LocalActionButton size="small" onRetry={(event) => { event.stopPropagation(); void editor.loadLedgerDetail(order); }}>重新加载订单详情</LocalActionButton></div>
   )}</>;
 
   return (<>

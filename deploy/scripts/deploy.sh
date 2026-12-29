@@ -3,6 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# 主机独立安装，重建应用镜像不影响清理服务。
+if [ -f /usr/local/lib/heijin-image-retention/retention.py ]; then
+  python3 -B /usr/local/lib/heijin-image-retention/retention.py preflight
+fi
+
 # CI/回滚可显式传入版本；先暂存，避免下面加载 ECS .env 时被遗留的
 # APP_VERSION 覆盖。未显式传入时，版本从项目根目录 VERSION 读取。
 requested_app_version="${APP_VERSION:-}"

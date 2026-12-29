@@ -254,6 +254,9 @@ jobs:
             -o ServerAliveCountMax=4
           )
           REMOTE="${ECS_USER}@${ECS_HOST}"
+          package_bytes=$(stat -c %s output/heijin-deploy.tgz)
+          ssh "${SSH_OPTS[@]}" -p "$ECS_PORT" "$REMOTE" \
+            "if test -f /usr/local/lib/heijin-image-retention/retention.py; then python3 -B /usr/local/lib/heijin-image-retention/retention.py preflight $package_bytes; fi"
           timeout --signal=TERM --kill-after=30s 8m \
             ssh "${SSH_OPTS[@]}" -p "$ECS_PORT" "$REMOTE" \
             'umask 077; cat > /tmp/heijin-deploy.tgz.part && mv -f /tmp/heijin-deploy.tgz.part /tmp/heijin-deploy.tgz' \

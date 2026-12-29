@@ -1,0 +1,20 @@
+[Unit]
+Description=Check ERP release receipts and reclaim unused Docker images
+After=docker.service
+ConditionPathExists=/opt/heijin/deploy/.local-cd.lock
+
+[Service]
+Type=oneshot
+Environment=TZ=Asia/Shanghai
+Environment=BUILDX_CONFIG=/var/lib/heijin-image-retention/buildx
+ExecStart=/usr/bin/python3 -B /usr/local/lib/heijin-image-retention/retention.py timer
+StateDirectory=heijin-image-retention
+StateDirectoryMode=0700
+UMask=0077
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=15min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only

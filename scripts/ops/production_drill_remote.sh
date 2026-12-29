@@ -34,6 +34,9 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 cd /opt/heijin/deploy
+# 持有共享锁直至演练资源清理完成，避免清理器误删即将使用的演练镜像。
+exec 8>>.local-cd.lock
+flock -s -w 180 8
 
 actual_hash="$(sha256sum "$stage/source.tar" | cut -d' ' -f1)"
 [[ "$actual_hash" == "$expected_archive_hash" ]] || { echo '候选源码校验失败' >&2; exit 1; }

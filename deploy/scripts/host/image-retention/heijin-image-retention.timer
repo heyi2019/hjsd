@@ -1,0 +1,10 @@
+[Unit]
+Description=Detect accepted releases every five minutes and run daily at 03:30
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00 Asia/Shanghai
+AccuracySec=15s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

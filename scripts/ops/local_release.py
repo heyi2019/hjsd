@@ -1904,6 +1904,10 @@ def deploy_package(directory: Path, manifest: dict, production: dict[str, str]) 
         raise ValueError("线上数据库结构已变化，请重新运行本地门禁")
     if candidate_state(production) != (commit, version) or remote_state() != production:
         raise ValueError("候选提交或线上状态在演练期间发生变化")
+    archive_bytes = sum((directory / name).stat().st_size for name in ("images.tar.gz", "deployment.tar.gz"))
+    call([*ssh_command(), "-o", "BatchMode=yes", SSH_TARGET,
+          "if test -f /usr/local/lib/heijin-image-retention/retention.py; then "
+          f"python3 -B /usr/local/lib/heijin-image-retention/retention.py preflight {archive_bytes}; fi"])
     stage = call([*ssh_command(), "-o", "BatchMode=yes", SSH_TARGET, "mktemp", "-d", "/tmp/heijin-local-cd.XXXXXXXXXX"], capture=True)
     if not re.fullmatch(r"/tmp/heijin-local-cd\.[A-Za-z0-9]{10}", stage):
         raise ValueError("服务器返回了不安全的临时目录")

@@ -1,5 +1,6 @@
 /** 指标卡：资金/经营概览的统一容器，金额一律以字符串传入。 */
 import "@h5/shared/ui/H5StatCards.css";
+import "./MetricArt.css";
 import type { ReactNode } from "react";
 import { MoneyText } from "../MoneyText";
 import { HelpHint } from "../HelpHint";

@@ -333,6 +333,10 @@ test("常驻阴影不充当焦点环，深色文字也检查渐变暗端", { tag
 
 test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返回路径", { tag: ["@mock-ui"] }, async ({ page }, info) => {
   test.slow();
+  // 固定在基准截图所在的晚间时段，避免跨午夜切换 H5 主题背景。
+  await page.clock.setFixedTime(new Date(2026, 11, 29, 21, 0));
+  // 和独立视觉验收的基准保持一致，截图时仍禁用动画。
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   const evidence: unknown[] = [];
   for (const width of [1440, 390]) {
     const mobile = width <= standard.viewport.narrow;

@@ -95,14 +95,18 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     expect(flow.direction).toBe("IN");
 
     await page.getByRole("tab", { name: "资金明细" }).click();
-    await page.getByRole("button", { name: "全部" }).click();
-    await page.getByRole("searchbox", { name: "流水搜索" }).fill(note);
-    await page.getByRole("searchbox", { name: "流水搜索" }).press("Enter");
-    await expect(page.getByRole("row").filter({ hasText: flow.flow_no })).toBeVisible();
-    await expect(page.getByRole("row").filter({ hasText: note })).toHaveCount(1);
+    const cashflows = page.getByRole("tabpanel", { name: "资金明细" });
+    const search = cashflows.getByRole("searchbox", { name: "流水搜索" });
+    await expect(search).toBeVisible();
+    await cashflows.getByRole("button", { name: "全部", exact: true }).click();
+    await search.fill(note);
+    await search.press("Enter");
+    await expect(cashflows.getByRole("row").filter({ hasText: flow.flow_no })).toBeVisible();
+    await expect(cashflows.getByRole("row").filter({ hasText: note })).toHaveCount(1);
 
     await page.getByRole("tab", { name: "工作室运营" }).click();
-    const originalRow = page.getByRole("row").filter({ has: page.getByRole("cell", { name: new RegExp(`^${flow.flow_no}(?: 凭证)?$`) }) });
+    const originalRow = page.getByRole("tabpanel", { name: "工作室运营" })
+      .getByRole("row").filter({ has: page.getByText(flow.flow_no, { exact: true }) });
     await expect(originalRow).toBeVisible();
     await originalRow.getByRole("button", { name: "删除" }).click();
     const deleteDialog = page.getByRole("dialog", { name: "删除工作室收支" });
@@ -183,8 +187,9 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     const hold = deposit.action_history.find((action: { action: string }) => action.action === "HOLD");
     expect(hold.operator_user_ids.length).toBeGreaterThan(0);
 
-    const row = page.getByRole("row").filter({ hasText: hold.flow_no });
-    await expect(row).toBeVisible();
+    // 操作记录默认只展示最近一笔，用这次建档的客户定位同一条押金。
+    const row = page.getByRole("row").filter({ hasText: customer.display_name });
+    await expect(row).toContainText(hold.flow_no);
     await row.getByRole("button", { name: "释放" }).click();
     const releaseDialog = page.getByRole("dialog", { name: "押金释放" });
     await releaseDialog.getByLabel("释放金额").fill("12.00");
@@ -218,6 +223,9 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
     expect(release.flow_no).toBe(lostResponse?.flowNo);
     expect(release.operator_user_ids.length).toBeGreaterThan(0);
     await expect(row).toContainText(release.flow_no);
+    await row.getByRole("button", { name: "展开其余 1 条" }).click();
+    await expect(row).toContainText(hold.flow_no);
+    await expect(row).toContainText(release.flow_no);
 
     const statusUrl = `${API_BASE}/pools/${deposit.pool_id}/status`;
     const disabled = await request.patch(statusUrl, { headers: ADMIN, data: { status: "DISABLED" } });
@@ -226,9 +234,8 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
       await page.reload();
       await navItem(page, "资金中心").click();
       await page.getByRole("tab", { name: "押金", exact: true }).click();
-      const historicalRow = page.getByRole("row").filter({ hasText: hold.flow_no });
-      await expect(historicalRow).toBeVisible();
-      await historicalRow.getByRole("button", { name: "释放" }).click();
+      await expect(row).toContainText(release.flow_no);
+      await row.getByRole("button", { name: "释放" }).click();
       const historicalDialog = page.getByRole("dialog", { name: "押金释放" });
       await historicalDialog.getByLabel("释放金额").fill("5.00");
       const historicalRelease = page.waitForResponse((r) => r.url().endsWith(`/deposits/${deposit.id}/returns`) && r.request().method() === "POST");
@@ -238,7 +245,7 @@ test.describe("资金/返点/分期 UI 主写路径", () => {
       const afterDisabled = await response.json();
       expect(afterDisabled.returned_amount).toBe("17.00");
       expect(afterDisabled.remaining_amount).toBe("20.00");
-      await expect(historicalRow).toContainText("17.00");
+      await expect(row).toContainText("17.00");
     } finally {
       await request.patch(statusUrl, { headers: ADMIN, data: { status: "ACTIVE" } });
     }

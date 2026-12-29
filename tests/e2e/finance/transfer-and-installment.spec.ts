@@ -11,12 +11,13 @@ test("资金划转回执丢失后只提交一次，刷新后资金总额不变",
   await navItem(page, "资金中心").click();
   const overview = await initialOverview;
   expect(overview.status()).toBe(200);
-  await expect(page.getByRole("cell", { name: "投资款荷包", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "划转" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "查看投资款荷包账户明细", exact: true })).toBeVisible();
+  const transfer = page.getByRole("button", { name: "划转", exact: true });
+  await expect(transfer).toBeEnabled();
   const total = page.locator(".ui-stat").filter({ hasText: "资金总额" });
   await expect(total).not.toContainText("—");
   const before = await total.textContent();
-  await page.getByRole("button", { name: "划转" }).click();
+  await transfer.click();
   const dialog = page.getByRole("dialog", { name: "资金账户划转" });
   await dialog.getByRole("combobox", { name: /转出资金账户/ }).click();
   await page.getByTitle("利润荷包", { exact: true }).last().click();
@@ -24,8 +25,10 @@ test("资金划转回执丢失后只提交一次，刷新后资金总额不变",
   await page.getByTitle("投资款荷包", { exact: true }).last().click();
   await dialog.getByLabel("划转金额").fill("1.00");
   const refreshed = page.waitForResponse(r => r.url().endsWith("/finance/overview") && r.request().method() === "GET");
-  await submitWithoutReceipt(page, "/api/transfers", dialog.getByRole("button", { name: "确认划转" }));
-  await expect(page.getByText("资金账户划转已登记", { exact: true })).toBeVisible();
+  await Promise.all([
+    submitWithoutReceipt(page, "/api/transfers", dialog.getByRole("button", { name: "确认划转" })),
+    expect(page.getByText("资金账户划转已登记：利润荷包 → 投资款荷包，¥1.00", { exact: true })).toBeVisible(),
+  ]);
   await expect(dialog).toBeHidden();
   expect((await refreshed).status()).toBe(200);
   await expect(total).toHaveText(before!);

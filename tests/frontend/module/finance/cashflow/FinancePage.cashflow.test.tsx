@@ -116,14 +116,15 @@ describe("资金流水详情操作", () => {
       columns: ["flow_no", "pool_name"].map((key, sort_order) =>
         ({ key, label: key, locked: false, is_visible: false, sort_order })),
     }]);
+    const capitalPoolName = "资本专用测试账户";
     vi.mocked(reportsApi.investmentFlows).mockImplementation(async ({ direction }) => ({
       items: direction === "IN" ? [] : [{ id: 1, number: base.number, amount: "50.00",
-        pool_id: 1, pool_name: base.poolName, day: "2026-12-25" }], total: direction === "IN" ? "0.00" : "50.00", by_source: {},
+        pool_id: 1, pool_name: capitalPoolName, day: "2026-12-25" }], total: direction === "IN" ? "0.00" : "50.00", by_source: {},
     }));
     renderLight(<MemoryRouter initialEntries={["/funds?tab=capital"]}><FinancePage /></MemoryRouter>, { user: "admin" });
     expect(await screen.findByText("利润提取")).toBeVisible();
     expect(screen.queryByText(base.number)).toBeNull();
-    expect(screen.queryByText(base.poolName)).toBeNull();
+    expect(screen.queryByText(capitalPoolName)).toBeNull();
   });
 
   it.each([["amount", "金额不一致"], ["date", "日期不一致"], ["deleted", "人工核查"]] as const)(
@@ -272,6 +273,46 @@ describe("FinancePage：资金流水", () => {
     await act(async () => { await reload(); });
     expect(cashflowsApi.list).not.toHaveBeenCalled();
   });
+  it("PC 资金明细按账簿和方向联动类别并清除失效条件", async () => {
+    renderLight(<MemoryRouter><FinancePage initialFundsTab="cashflows" /></MemoryRouter>, { user: "admin" });
+    await screen.findByText("ZC00001");
+    async function choose(name: string, label: string) {
+      await ui.click(screen.getByRole("combobox", { name }));
+      await ui.click(await screen.findByText(label, { selector: ".ant-select-item-option-content" }));
+    }
+    await choose("流水中类别筛选", "买入");
+    await choose("流水方向", "收入");
+    await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ direction: "IN", category: undefined })));
+    await choose("流水账簿", "工作室运营");
+    expect(screen.queryByRole("group", { name: "当前筛选条件" })).toBeNull();
+    await ui.click(screen.getByRole("combobox", { name: "流水中类别筛选" }));
+    const choices = within(document.querySelector<HTMLElement>(".ant-select-dropdown:not(.ant-select-dropdown-hidden)")!);
+    expect(await choices.findByText("投资款")).toBeVisible();
+    expect(choices.getByText("押金退回")).toBeVisible();
+    for (const label of ["利润提取", "买入", "售出", "押金占用"]) expect(choices.queryByText(label)).toBeNull();
+    await ui.keyboard("{Escape}");
+    await ui.click(screen.getByRole("button", { name: "恢复本期" }));
+    await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ direction: undefined, ledger_type: undefined })));
+  });
+
+  it("PC 总览流入流出下钻限定方向和期间，返回后普通流水不带下钻限制", async () => {
+    renderLight(<FinancePage />, { user: "admin" });
+    for (const [label, direction] of [["流入", "IN"], ["流出", "OUT"]]) {
+      const panel = await screen.findByRole("region", { name: "本期资金变化" });
+      await ui.click(within(panel).getByText(label));
+      await screen.findByRole("button", { name: "返回总览" });
+      await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+        direction, balance_flows: true, exclude_transfers: true, occurred_from: expect.any(String), occurred_to: expect.any(String), offset: 0,
+      })));
+      expect(screen.queryByRole("combobox", { name: "流水方向" })).toBeNull();
+      await ui.click(screen.getByRole("button", { name: "返回总览" }));
+    }
+    await ui.click(screen.getByRole("tab", { name: "资金明细" }));
+    await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      direction: undefined, balance_flows: undefined, exclude_transfers: undefined, offset: 0,
+    })));
+  });
+
   it("资金明细按收支方向展示工作室科目并按共用编码筛选", async () => {
     clearOptionSetsCache();
     vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [
@@ -518,6 +559,8 @@ describe("FinancePage：资金流水", () => {
     const headers = screen.getAllByRole("columnheader");
     const proofIndex = headers.indexOf(screen.getByRole("columnheader", { name: "支付凭证" }));
     expect(headers[proofIndex - 1]).toHaveTextContent("金额");
+    expect(within(row).getByText("500.00")).toHaveClass("ui-money--expense");
+    expect(within(screen.getByText("SR00001").closest("tr")!).getByText("800.00")).toHaveClass("ui-money--income");
     expect(within(row).getByRole("button", { name: "播放凭证1" }).closest("td")).toBe(row.children[proofIndex]);
     expect(screen.getByText("SR00001").closest("tr")!.children[proofIndex]).toHaveTextContent("—");
     expect(within(row).queryByRole("button", { name: "HS0001" })).toBeNull();

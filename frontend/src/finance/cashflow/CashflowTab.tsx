@@ -36,7 +36,6 @@ import { configurableLabel, useOptionSetWithHistory } from "@/shared/lib/options
 import "./CashflowTab.css";
 import {
   ACCOUNTING_ATTRIBUTE_LABEL,
-  ACTIVE_CASHFLOW_CATEGORY_OPTIONS,
   CASHFLOW_CATEGORY_LABEL,
   FUND_FLOW_SOURCE_LABEL,
   STUDIO_EXPENSE_ITEM_SET,
@@ -46,8 +45,7 @@ import type { useCashflowResources } from "./useCashflowResources";
 import type { Cashflow, Pool } from "../../shared/api/types/finance";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import type { PeriodState } from "../../shared/state/businessPeriod";
-
-const businessCodes = new Set(ACTIVE_CASHFLOW_CATEGORY_OPTIONS.map(item => item.value));
+import { cashflowCategoryOptions } from "./cashflowCategoryOptions";
 
 const LEDGER_TYPE_LABEL: Record<string, string> = {
   BUSINESS: "业务资金",
@@ -62,6 +60,7 @@ type CashflowTabResources = Pick<ReturnType<typeof useCashflowResources>,
   "setCashflowKeyword" |
   "cashflowPoolId" |
   "setCashflowPoolId" |
+  "fixedDirection" |
   "cashflowDirection" |
   "setCashflowDirection" |
   "cashflowLedgerType" |
@@ -173,18 +172,19 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
   // value 用 category 原文，与后端精确匹配（Cashflow.category == category）对齐。
   const studioExpenseItems = useOptionSetWithHistory(STUDIO_EXPENSE_ITEM_SET);
   const studioIncomeItems = useOptionSetWithHistory(STUDIO_INCOME_ITEM_SET);
-  const { studio, cashflowCategoryOptions } = useMemo(() => {
-    const studio = studioCategories(studioExpenseItems ?? [], studioIncomeItems ?? []);
-    const studioLabels = new Map(studio.options.map(item => [item.value, item.label]));
-    const businessOptions = ACTIVE_CASHFLOW_CATEGORY_OPTIONS.map(item => {
-      const label = studioLabels.get(item.value);
-      return label !== undefined && label !== item.label ? { ...item, label: item.label + " / " + label } : item;
-    });
-    return { studio, cashflowCategoryOptions: [
-      { label: "业务类别", options: businessOptions },
-      { label: "工作室类别", options: studio.options.filter(item => !businessCodes.has(item.value)) },
-    ] };
-  }, [studioExpenseItems, studioIncomeItems]);
+  const studio = useMemo(() => studioCategories(studioExpenseItems ?? [], studioIncomeItems ?? []),
+    [studioExpenseItems, studioIncomeItems]);
+  const allowedLedger = !can("cashflow.read.studio") ? "BUSINESS" : !can("cashflow.read") ? "STUDIO" : "";
+  const categoriesFor = (ledger: string, direction?: string) => mobile
+    ? cashflowCategoryOptions(studio)
+    : cashflowCategoryOptions(studio, ledger || allowedLedger, ctrl.fixedDirection ?? direction, periodDrilldown);
+  const categoryOptions = categoriesFor(cashflowLedgerType, cashflowDirection);
+  function changeScope(ledger: string, direction?: string) {
+    if (!mobile && cashflowCategory && !categoriesFor(ledger, direction).some(group =>
+      group.options.some(item => item.value === cashflowCategory))) setCashflowCategory("");
+    setCashflowLedgerType(ledger);
+    setCashflowDirection(direction);
+  }
   const conditions = [
     { label: "日期", dateRange: true, value: !detailTitle && periodState.ready && periodState.period
       ? `${periodState.period.from} 至 ${periodState.period.to}` : "", remove: periodState.useAllPeriods },
@@ -193,15 +193,20 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
     { label: "收支", value: flowDirectionOptions?.find(option => option.value === cashflowDirection)?.label ?? cashflowDirection, remove: () => setCashflowDirection(undefined) },
     { label: "账簿", value: LEDGER_TYPE_LABEL[cashflowLedgerType], remove: () => setCashflowLedgerType("") },
     { label: "核算属性", value: ACCOUNTING_ATTRIBUTE_LABEL[cashflowAttribute] ?? cashflowAttribute, remove: () => setCashflowAttribute("") },
-    { label: "类别", value: cashflowCategoryOptions.flatMap(group => group.options).find(option => option.value === cashflowCategory)?.label ?? cashflowCategory,
+    { label: "类别", value: categoryOptions.flatMap(group => group.options).find(option => option.value === cashflowCategory)?.label ?? cashflowCategory,
       remove: () => setCashflowCategory("") },
   ].filter(condition => condition.value);
   const hasFilters = conditions.length > 0;
-  // 窄窗或其他页面带入的条件仍允许移除，快捷期间不再重复展示。
-  const showDesktopSummary = detailTitle || conditions.some(condition => !condition.dateRange)
+  // PC 查询控件已展示条件，保留恢复入口。手机仍可逐项移除标签。
+  const showDesktopRestore = detailTitle || conditions.some(condition => !condition.dateRange)
     || (periodState.period && !samePeriod(periodState.period, currentReportPeriod(undefined, periodState.startDay))
       && !samePeriod(periodState.period, previousReportPeriod(undefined, periodState.startDay)));
   const clearConditions = () => conditions.forEach(condition => condition.remove());
+  const restorePeriod = <ListFilterResetButton label="恢复本期" periodFocus="currentPeriod" disabled={!periodState.ready} onReset={() => {
+    clearConditions();
+    periodState.useCurrentPeriod();
+    if (detailTitle) onLeaveDetail?.();
+  }} />;
   const filterSummary = <div className="cashflow-active-filters" role="group" aria-label="当前筛选条件">
     {conditions.map(({ label, value, remove, dateRange }) => <button type="button" key={label} className="ui-period-shortcut cashflow-filter-chip"
       aria-label={`移除${label}：${value}`} onClick={remove}>
@@ -211,17 +216,13 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
       </> : <><span>{label}：{value}</span><CloseOutlined aria-hidden /></>}
     </button>)}
     {!detailTitle && periodState.ready && !periodState.period && <span className="muted">全部时间</span>}
-    <ListFilterResetButton label="恢复本期" periodFocus="currentPeriod" disabled={!periodState.ready} onReset={() => {
-      clearConditions();
-      periodState.useCurrentPeriod();
-      if (detailTitle) onLeaveDetail?.();
-    }} />
+    {restorePeriod}
   </div>;
   const poolLabel = (row: Cashflow) => (fundsReady ? poolNames.get(row.pool_id) : undefined) ?? `账户 ${row.pool_id}`;
   const cashflowColumns: ColumnsType<Cashflow> = [
     { title: "账簿", dataIndex: "ledger_type", render: (v: string) => LEDGER_TYPE_LABEL[v] ?? v },
     { title: "资金账户", key: "pool_name", render: (_v, row) => poolLabel(row) },
-    { title: "订单号", dataIndex: "order_no", render: (v: string | null, row) => {
+    { title: "订单号", dataIndex: "order_no", width: mobile ? undefined : 104, render: (v: string | null, row) => {
       const orderId = row.order_id;
       if (!v || !orderId || !canReadOrder) return v || "—";
       if (mobile) return <CashflowOrderLink orderId={orderId} orderNo={v} flowId={row.id} />;
@@ -230,13 +231,13 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
         orderDialog.current?.open(orderId, event.currentTarget);
       }}>{v}</PermissionButton>;
     } },
-    { title: "流水号", dataIndex: "flow_no",
+    { title: "流水号", dataIndex: "flow_no", width: mobile ? undefined : 112,
       render: (v: string, row) => row.source_type === "TRANSFER"
         ? <CashflowRecordLink number={v} poolId={row.pool_id} poolName={poolLabel(row)}
             onTransferRepaired={ctrl.load} copyLabel={mobile ? "流水号" : undefined} />
         : <span>{v}</span> },
-    { title: "日期", dataIndex: "occurred_on" },
-    { title: "建立时间", dataIndex: "occurred_at",
+    { title: "日期", dataIndex: "occurred_on", width: mobile ? undefined : 112 },
+    { title: "建立时间", dataIndex: "occurred_at", width: mobile ? undefined : 158,
       shouldCellUpdate: (row, previous) => row.occurred_at !== previous.occurred_at, render: (v: string | null | undefined) => formatDateTimeMinute(v) },
     { title: "类别", dataIndex: "category", render: (v: string, row) => {
       if (row.ledger_type === "STUDIO" && row.source_type === "MANUAL" && row.entry_source !== "PAYROLL") {
@@ -255,13 +256,12 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
     },
     {
       title: "收支",
-      dataIndex: "direction",
+      dataIndex: "direction", width: mobile ? undefined : 72,
       render: (v: string) => (v === "IN" ? "收入" : "支出"),
     },
-    { title: "金额", dataIndex: "amount",
-      shouldCellUpdate: (row, previous) => row.amount !== previous.amount || row.is_reclassification !== previous.is_reclassification,
+    { title: "金额", dataIndex: "amount", width: mobile ? undefined : 132,
       align: "right", render: (v: string, row) => row.is_reclassification
-        ? <span>押金损失 <MoneyText value={v} />（不重复扣款）</span> : <MoneyText value={v} /> },
+        ? <span>押金损失 <MoneyText value={v} />（不重复扣款）</span> : <MoneyText value={v} tone={mobile || !isVisible("direction") ? "plain" : row.direction === "IN" ? "income" : "expense"} /> },
     { title: "支付凭证", dataIndex: "proof_files",
       render: (_, row) => row.has_proof === false ? "—" :
         <CashflowProof number={row.flow_no} studio={row.ledger_type === "STUDIO"} files={row.proof_files} /> },
@@ -318,6 +318,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
     <ListPanelCard desktopLayout="summary" title={detailTitle ?? "资金明细"} hideTitle={!detailTitle} className="finance-cashflow"
       filterClassName={mobile ? "finance-cashflow-filters" : undefined} filterLayout="period"
       periodControl={!detailTitle ? <BusinessPeriodPicker label="流水日期区间" state={periodState} /> : undefined}
+      shortcuts={!mobile && showDesktopRestore && restorePeriod}
       activeFilterCount={conditions.length}
       primaryControl={
         <SearchInput aria-label="流水搜索" searchButtonLabel="搜索流水" onSearch={() => ctrl.submitCashflowSearch()} value={cashflowKeyword} title={`搜索${[...searchableFields, "流水号", "类别", "金额"].join(" / ")}`} placeholder={searchableFields.join(" / ")} onChange={(event) => setCashflowKeyword(event.target.value)} />
@@ -326,8 +327,8 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
       filters={(!detailTitle || periodDrilldown) &&
         <>
           <ToolbarSelect aria-label="流水资金账户" allowClear disabled={filtersDisabled || !fundsReady} value={cashflowPoolId} placeholder="全部资金账户" options={distinguishPools(pools).map((pool) => ({ value: pool.id, label: pool.name }))} onChange={setCashflowPoolId} />
-          {!detailTitle && <ToolbarSelect aria-label="流水方向" allowClear disabled={filtersDisabled} value={cashflowDirection} placeholder="全部收支" options={flowDirectionOptions ?? []} onChange={setCashflowDirection} />}
-          <ToolbarSelect aria-label="流水账簿" allowClear disabled={filtersDisabled} value={cashflowLedgerType || undefined} placeholder="全部账簿" options={Object.entries(LEDGER_TYPE_LABEL).filter(([value]) => can(value === "STUDIO" ? "cashflow.read.studio" : "cashflow.read")).map(([value, label]) => ({ value, label }))} onChange={(value) => setCashflowLedgerType(value ?? "")} />
+          {!detailTitle && <ToolbarSelect aria-label="流水方向" allowClear disabled={filtersDisabled} value={cashflowDirection} placeholder="全部收支" options={flowDirectionOptions ?? []} onChange={value => changeScope(cashflowLedgerType, value)} />}
+          <ToolbarSelect aria-label="流水账簿" allowClear disabled={filtersDisabled} value={cashflowLedgerType || undefined} placeholder="全部账簿" options={Object.entries(LEDGER_TYPE_LABEL).filter(([value]) => can(value === "STUDIO" ? "cashflow.read.studio" : "cashflow.read")).map(([value, label]) => ({ value, label }))} onChange={value => changeScope(value ?? "", cashflowDirection)} />
           <ToolbarSelect aria-label="流水核算属性" allowClear disabled={filtersDisabled} value={cashflowAttribute || undefined} placeholder="全部核算属性" options={flowAttributeOptions ?? []} onChange={(value) => setCashflowAttribute(value ?? "")} />
           <ToolbarSelect
             aria-label="流水中类别筛选"
@@ -337,7 +338,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
             disabled={filtersDisabled}
             value={cashflowCategory || undefined}
             placeholder="全部类别"
-            options={cashflowCategoryOptions}
+            options={categoryOptions}
             onChange={(value) => setCashflowCategory(value ?? "")}
           />
         </>
@@ -360,7 +361,6 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
         : <AmountCountSummary status={summaryStatus} items={summaryItems}
             extraCards={[{ label: "笔数", value: cashflowTotal }]} />}
     >
-      {!mobile && showDesktopSummary && filterSummary}
       {mobile ? <H5CashflowList title={detailTitle ? "资金流水" : undefined} count={summaryStatus === "ready" ? cashflowTotal : null}
         descending={cashflowSortDesc} onChange={setCashflowSortDesc}>
         {table}

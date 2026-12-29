@@ -237,6 +237,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
 
   return {
     prepareCashflows,
+    fixedDirection: scope.direction,
     cashflowPeriodState,
     cashflowSortDesc, setCashflowSortDesc,
     cashflows,

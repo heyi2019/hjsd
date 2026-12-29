@@ -92,5 +92,7 @@ export function EditableProfileField({
       iconRender={(visible) => <button type="button" aria-label={visible ? "隐藏账号密码" : "显示账号密码"} className="ant-input-password-icon">{visible ? <EyeOutlined /> : <EyeInvisibleOutlined />}</button>}
       onChange={(event) => onChange?.({ game_password: event.target.value })} />;
   }
-  return <Input suffix={suffix} aria-label={`编辑${field.fallback}`} value={value} onChange={(event) => onChange?.({ [key]: event.target.value })} />;
+  return <Input suffix={suffix}
+    autoCapitalize="none" autoCorrect="off" spellCheck={false}
+    autoComplete="off" aria-label={`编辑${field.fallback}`} value={value} onChange={(event) => onChange?.({ [key]: event.target.value })} />;
 }

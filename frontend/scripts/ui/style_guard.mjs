@@ -78,7 +78,7 @@ export function checkStyles({ sources }, fail) {
       const line = node.source.start.line;
       if (node.type === "decl" && /^(animation|animation-name)$/.test(node.prop)) checkAnimation(node, file, keyframes, fail);
       if (node.type === "comment") return;
-      const value = (node.value ?? node.params ?? node.selector ?? "").replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, "");
+      const value = (node.value ?? node.params ?? node.selector ?? "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, "");
       if (/\bviolet\b/i.test(value) || /\bviolet\b/i.test(node.prop)) fail("style-alias", file, line, "移除 violet 旧别名，使用品牌语义令牌");
       for (const match of value.matchAll(/var\(\s*(--[\w-]+)/g)) {
         const name = match[1];

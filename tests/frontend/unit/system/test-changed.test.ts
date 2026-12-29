@@ -226,7 +226,7 @@ it("静态 UI 守卫变更执行守卫和系统专项回归", async () => {
 });
 
 it("浏览器边界巡检变更定位到模拟站冒烟，沿用 E2E 选测", async () => {
-  for (const file of ["ux-boundaries.mjs", "ux-audit.mjs"]) {
+  for (const file of ["ux-boundaries.mjs", "ux-audit.mjs", "ux-accessibility.mjs"]) {
     const source = "frontend/scripts/ui/" + file;
     const { stdout } = await execFileAsync("python3", ["-c",
       "from scripts.ops.e2e_test_scope import select; import sys; print(select([sys.argv[1]], False))", source],
@@ -237,3 +237,18 @@ it("浏览器边界巡检变更定位到模拟站冒烟，沿用 E2E 选测", as
     expect(plan).not.toContain("test:full");
   }
 });
+
+it("双端页面、样式和守卫变更自动执行一次静态及浏览器验收，普通逻辑不附加浏览器", async () => {
+  for (const files of [
+    "frontend/src/customers/CustomersPage.tsx",
+    "frontend/H5/finance/overview/H5FundsOverview.css",
+    "frontend/scripts/ui/form_guard.mjs,frontend/scripts/ui/ux-boundaries.mjs",
+  ]) {
+    const plan = await selected(files);
+    expect(plan.match(/npm run guard/g)).toHaveLength(1);
+    expect(plan.match(/test:e2e:mock -- system\/smoke.spec.ts/g)).toHaveLength(1);
+    expect(plan.indexOf("npm run guard")).toBeLessThan(plan.indexOf("test:e2e:mock"));
+  }
+  expect(await selected("frontend/src/business/shared/businessSearch.ts")).not.toContain("test:e2e:mock");
+  expect(await selected("frontend/src/customers/CustomersPage.tsx", "--ci")).not.toContain("test:e2e:mock");
+}, 30000);

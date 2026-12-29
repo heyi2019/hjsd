@@ -90,6 +90,8 @@ export function checkComponents(script, page) {
   if (!page) return;
   for (const node of objects) checkCount(properties(node.properties), node, report);
   for (const { name, node } of elements) {
+    const binding = imports.get(node.tagName.getText());
+    if (binding && binding.from !== "antd" && !binding.from.startsWith("antd/")) continue;
     const rule = replacements.get(name);
     if (rule) report(rule[0], node, rule[1]);
   }

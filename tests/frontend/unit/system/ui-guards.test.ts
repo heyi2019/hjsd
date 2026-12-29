@@ -23,7 +23,7 @@ describe("响应式断点", () => {
 });
 
 describe("只读按钮守卫", () => {
-  it("只放行查看和重试按钮，仍提示同页新增的写操作按钮", () => {
+  it("共享非提交按钮可用，双端裸按钮与标签均阻断", () => {
     withGuard((frontend, run) => {
       for (const file of ["src/customers/Example.tsx", "H5/Example.tsx"]) {
         writeFileSync(path.join(frontend, file), [
@@ -38,7 +38,7 @@ describe("只读按钮守卫", () => {
         ].join("\n"));
       }
       const result = run();
-      expect(result.status).toBe(0);
+      expect(result.status).toBe(1);
       for (const file of ["src/customers/Example.tsx", "H5/Example.tsx"]) {
         for (const line of [5, 8]) expect(result.stderr).toContain(`[no-raw-button] ${file}:${line} →`);
         expect(result.stderr).toContain(`[no-antd-tag] ${file}:7 →`);
@@ -187,16 +187,16 @@ it("一次静态检查只读取每份源码一次，共享同一份响应式样�
   expect(result.stdout).toContain("UI 守卫通过");
 });
 
-it("表单与样式豁免限制在登记范围，提示不阻断，组件错误仍阻断构建", () => {
+it("业务表单未接线与共享组件行内样式均阻断构建", () => {
   withGuard((frontend, run) => {
     const file = path.join(frontend, "src/customers/GuardForm.tsx");
     writeFileSync(file, "<Form onFinish={save}><Button>提交</Button></Form>");
     appendFileSync(path.join(frontend, "src/shared/ui/toolbar/ToolbarSelect.tsx"), "\nconst more = <><i style={a}/><i style={b}/></>;");
-    const advisory = run();
-    expect(advisory.status, advisory.stderr).toBe(0);
-    expect(advisory.stderr).toContain("[no-raw-button] src/customers/GuardForm.tsx");
-    expect(advisory.stderr).toContain("[form-scope] src/customers/GuardForm.tsx");
-    expect(advisory.stderr.match(/\[no-inline-style\] src\/shared\/ui\/toolbar\/ToolbarSelect.tsx/g)).toHaveLength(2);
+    const invalid = run();
+    expect(invalid.status, invalid.stderr).toBe(1);
+    expect(invalid.stderr).toContain("[no-raw-button] src/customers/GuardForm.tsx");
+    expect(invalid.stderr).toContain("[form-scope] src/customers/GuardForm.tsx");
+    expect(invalid.stderr.match(/\[no-inline-style\] src\/shared\/ui\/toolbar\/ToolbarSelect.tsx/g)).toHaveLength(2);
     appendFileSync(file, '\nimport { Modal } from "antd";\n<Input.Search />\nconst stat = {label: "订单数", amount: 1};');
     const blocked = run();
     expect(blocked.status).toBe(1);
@@ -247,7 +247,7 @@ it("注释内的令牌和动画不算定义，保留跨文件引用与实际行�
   });
 });
 
-it("公共组件、共享接口和样式规则同时命中时分别报告提示与阻断", () => {
+it("组件、表单、共享接口和样式违规一次报告并阻断构建", () => {
   withGuard((frontend, run) => {
     writeFileSync(path.join(frontend, "src/GuardProbe.tsx"), [
       'import { Select } from "antd";',
@@ -263,10 +263,12 @@ it("公共组件、共享接口和样式规则同时命中时分别报告提示�
       "\n:root[data-h5-period] { --layout-field-gap: var(--space-3); } .probe { gap: 12px; font-size: 12px; }");
     const result = run();
     expect(result.status).toBe(1);
-    const [warnings, errors] = result.stderr.split("UI 构建守卫未通过");
+    const errors = result.stderr;
+    expect(errors).toContain("UI 构建守卫未通过");
+    expect(errors).not.toContain("不阻断");
     for (const rule of ["no-antd-statistic", "no-raw-table", "no-antd-tag", "no-raw-button", "no-raw-select",
       "normalize-error", "form-scope", "no-inline-style", "style-alias", "responsive-fallback"]) {
-      expect(warnings).toContain("[" + rule + "]");
+      expect(errors).toContain("[" + rule + "]");
     }
     for (const rule of ["stack-gap", "h5-spacing", "layout-gap"]) {
       expect(errors).toContain("[" + rule + "]");
@@ -276,6 +278,25 @@ it("公共组件、共享接口和样式规则同时命中时分别报告提示�
     }
     appendFileSync(path.join(frontend, "src/shared/api/client.ts"), '\nconst legacy = "127.0.0.1:8000";');
     expect(run().stderr).toContain("[port]");
+  });
+});
+
+it("静态规则全部阻断，合法同名组件、文案和注释不误报", () => {
+  withGuard((frontend, run) => {
+    const file = path.join(frontend, "src/customers/Names.tsx");
+    writeFileSync(file, [
+      'import { Button, Tag, Table, Statistic } from "./Charts";',
+      'const chart = <><Button/><Tag/><Table/><Statistic/></>;',
+    ].join("\n"));
+    appendFileSync(path.join(frontend, "src/main.tsx"), '\nconst example = "responsive-overrides.css";');
+    writeFileSync(path.join(frontend, "src/Colors.css"), '.sample { color: red /* violet */; content: "violet"; }');
+    const clean = run();
+    expect(clean.status, clean.stderr).toBe(0);
+    expect(clean.stderr).toBe("");
+    appendFileSync(file, '\nimport { Button as Save } from "antd"; const b = <Save/>;');
+    const invalid = run();
+    expect(invalid.status).toBe(1);
+    expect(invalid.stderr).toContain("[no-raw-button]");
   });
 });
 
@@ -357,7 +378,7 @@ describe("守卫语法与组件边界", () => {
     });
   });
 
-  it("清理未使用豁免，同文件重复只读按钮和额外表单仍提示", () => {
+  it("重复裸按钮和额外表单逐项报告并阻断构建", () => {
     withGuard((frontend, run) => {
       const file = "src/customers/Another.tsx";
       writeFileSync(path.join(frontend, file), [
@@ -366,7 +387,7 @@ describe("守卫语法与组件边界", () => {
         'const c = <Form onFinish={submit}/>;',
       ].join("\n"));
       const result = run();
-      expect(result.status).toBe(0);
+      expect(result.status).toBe(1);
       expect(result.stderr).not.toContain("豁免");
       for (const line of [1, 2]) expect(result.stderr).toContain(`[no-raw-button] ${file}:${line} →`);
       expect(result.stderr).toContain(`[form-scope] ${file}:3 →`);
@@ -392,7 +413,7 @@ describe("守卫语法与组件边界", () => {
         'const k = <Dialog formProps={{fixedPurpose: "merge", onFinish}}><FlatCustomFields fields={defs}/></Dialog>;',
       ].join("\n"));
       const result = run();
-      expect(result.status).toBe(0);
+      expect(result.status).toBe(1);
       const issues = result.stderr.split("\n").filter(line => line.includes("[form-scope] " + file));
       expect(issues).toHaveLength(8);
       for (const line of [6, 7, 8, 9, 10, 11, 12, 13]) expect(result.stderr).toContain(`[form-scope] ${file}:${line} →`);

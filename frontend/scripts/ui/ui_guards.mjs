@@ -16,7 +16,7 @@ function main() {
     return;
   }
 
-  const { failures, advisories, fail } = createReport();
+  const { failures, fail } = createReport();
   checkOwners(input, rules, fail);
   const pages = new Set(input.pages);
   let wired = 0;
@@ -36,20 +36,15 @@ function main() {
   checkStyles(input, fail);
 
   const order = new Intl.Collator("zh-CN", { numeric: true });
-  advisories.sort(order.compare);
   failures.sort(order.compare);
-  if (advisories.length) {
-    console.warn(`UI 守卫提示（${advisories.length} 项，不阻断构建）：`);
-    console.warn(advisories.join("\n"));
-  }
   if (failures.length) {
     console.error(`UI 构建守卫未通过（${failures.length} 项）：`);
     console.error(failures.join("\n"));
     process.exitCode = 1;
     return;
   }
-  if (!advisories.length) receipt?.save();
-  console.log(`UI 守卫通过：${input.pages.length} 个页面文件，构建阻断规则与规范提示规则均完成检查。`);
+  receipt?.save();
+  console.log(`UI 守卫通过：${input.pages.length} 个页面文件，${Object.keys(rules).length} 条规则全部通过。`);
 }
 
 main();

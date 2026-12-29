@@ -535,6 +535,9 @@ def test_ci_selects_changed_e2e_specs(paths, full, mode, expected):
     result = subprocess.run([sys.executable, str(script)], cwd=REPO, check=True, capture_output=True, text=True,
                             env={**os.environ, "E2E_CHANGED_PATHS": paths, "E2E_FULL_SUITE": full})
     output = dict(line.split("=", 1) for line in result.stdout.splitlines())
+    if mode == "selected" and any(path.startswith(("frontend/src/", "frontend/H5/"))
+                                  and path.endswith((".tsx", ".css")) for path in paths.split(",")):
+        expected = ",".join(dict.fromkeys([*expected.split(","), _SMOKE_SPEC]))
     assert output == {"e2e_mode": mode, "e2e_paths": expected}
 
 
@@ -545,7 +548,10 @@ def test_customer_api_scope_keeps_cross_domain_consumers_and_unknown_fallback():
     assert files == set(_CORE_SPECS.split(","))
     for path in files:
         assert select([path], False) == ("selected", [path])
-    assert select(["frontend/src/business/shared/sale/SaleModal.tsx"], False) == ("selected", _TRADE_SPECS.split(","))
+    assert select(["frontend/src/business/shared/sale/SaleModal.tsx"], False) == ("selected", [*_TRADE_SPECS.split(","), _SMOKE_SPEC])
+    assert select(["frontend/scripts/ui/form_guard.mjs"], False) == ("selected", [_SMOKE_SPEC])
+    assert select(["frontend/scripts/ui/ux-accessibility.mjs"], False) == ("selected", [_SMOKE_SPEC])
+    assert select(["frontend/src/customers/CustomersPage.css", "frontend/src/customers/CustomersPage.tsx"], False)[1].count(_SMOKE_SPEC) == 1
     for name in ("customers.api", "counterparties.api", "partyRequests", "leads.api"):
         path = f"frontend/src/shared/api/{name}.ts"
         mode, specs = select([path], False)

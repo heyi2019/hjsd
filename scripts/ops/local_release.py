@@ -606,7 +606,7 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
             return fallback(f'资源 API 消费者缺少浏览器映射：{consumer}')
     browser_material = [path for path in material if path not in shared_ui and (path not in scoped or path in finance_paths)]
     browser_material.extend(api_scope['consumers'])
-    ui_specs = ['tests/e2e/system/smoke.spec.ts'] if impact.PROFILE in layout.get('consumers', []) else []
+    ui_specs = [module.SMOKE_SPEC] if module.needs_ui_smoke(material) or impact.PROFILE in layout.get('consumers', []) else []
     for consumer in ui_scope['consumers']:
         if consumer == 'frontend/H5/app/MyPage.tsx':
             ui_specs.extend((*module.AUTH_SPECS, module.SMOKE_SPEC))

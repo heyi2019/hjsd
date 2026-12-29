@@ -23,7 +23,9 @@ export function checkContracts(script, page, enums) {
     }
   }
   if (file === "src/main.tsx") {
-    const legacy = strings.find(n => n.text.endsWith("responsive-overrides.css"));
+    const legacy = strings.find(n => n.text.endsWith("responsive-overrides.css")
+      && (ts.isImportDeclaration(n.parent) || (ts.isCallExpression(n.parent)
+        && n.parent.expression.kind === ts.SyntaxKind.ImportKeyword)));
     if (legacy) report("responsive-fallback", legacy, "将响应式兼容样式归并到正式样式");
   }
   if (!page) return;

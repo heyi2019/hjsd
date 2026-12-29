@@ -132,8 +132,6 @@ SOURCE_PREFIXES = (
 )
 
 SOURCE_FILES = {
-    "frontend/scripts/ui/ux-audit.mjs": (SMOKE_SPEC,),
-    "frontend/scripts/ui/ux-boundaries.mjs": (SMOKE_SPEC,),
     **CUSTOMER_API_FILES,
     "tests/e2e/support/modal-workflows.ts": (ORDER_IMPORT,),
     "tests/e2e/support/import-workbook.ts": (ORDER_IMPORT,),
@@ -187,6 +185,15 @@ MOCK_SOURCES = {
 }
 
 
+def needs_ui_smoke(paths: list[str]) -> bool:
+    return any(
+        (path.startswith(("frontend/src/", "frontend/H5/")) and path.endswith((".tsx", ".css")))
+        or (path.startswith("frontend/scripts/ui/") and path.endswith(".mjs"))
+        or path == "frontend/src/shared/forms/fixedFormPurposes.json"
+        for path in paths
+    )
+
+
 def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
     if full:
         return "all", []
@@ -214,6 +221,11 @@ def select(paths: list[str], full: bool) -> tuple[str, list[str]]:
                 return "all", []
             if spec not in selected:
                 selected.append(spec)
+    # 完成原有业务映射后再追加，不能让通用冒烟掩盖未知页面。
+    if needs_ui_smoke(paths) and SMOKE_SPEC not in selected:
+        if not (ROOT / SMOKE_SPEC).is_file():
+            return "all", []
+        selected.append(SMOKE_SPEC)
     return ("selected", selected) if selected else ("none", [])
 
 

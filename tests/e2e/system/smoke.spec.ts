@@ -1,3 +1,4 @@
+import { inspectAccessibility, inspectContrast, inspectFocus } from "../../../frontend/scripts/ui/ux-accessibility.mjs";
 import { inspectBoundaries } from "../../../frontend/scripts/ui/ux-boundaries.mjs";
 import { installUiMock } from "../support/ui-mock";
 import { expect, test } from "@playwright/test";
@@ -73,12 +74,14 @@ test("页面未出现滚动条时仍识别局部裁切、间距叠加、重叠�
 });
 
 test("PC 与 H5 主导航各默认页面不越界，操作中心点可命中", { tag: ["@mock-ui"] }, async ({ page }) => {
-  for (const width of [1440, 390]) {
+  test.slow(); // 五档宽度依次切换 27 个入口，保留每次渲染的独立等待上限。
+  for (const width of [1440, 641, 640, 390, 360]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/");
     const links = page.locator(".nav-item[data-nav-key]:visible");
-    await expect(links).toHaveCount(width === 390 ? 5 : 6);
+    await expect(links).toHaveCount(width <= 640 ? 5 : 6);
     const keys = await links.evaluateAll(items => items.map(item => item.getAttribute("data-nav-key")));
+    const totals = { fonts: 0, heights: 0, gaps: 0 };
     for (const key of keys) {
       const link = page.locator(`.nav-item[data-nav-key="${key}"]`);
       await link.click();
@@ -86,8 +89,59 @@ test("PC 与 H5 主导航各默认页面不越界，操作中心点可命中", {
       await expect(page.locator(".page-content .ui-stack:visible").first()).toBeVisible();
       await expect(page.locator(".page-loading:visible")).toHaveCount(0);
       await page.evaluate(() => document.fonts.ready.then(() => true));
-      await expect.poll(async () => (await page.evaluate(inspectBoundaries)).violations,
-        { message: width + "px / " + key, timeout: 3000 }).toEqual([]);
+      await expect.poll(async () => {
+        const result = await page.evaluate(inspectBoundaries);
+        if (!result.counts.containers) return ["未测到共享容器"];
+        if (!result.violations.length) {
+          totals.fonts += result.counts.fonts;
+          totals.heights += result.counts.heights;
+          totals.gaps += result.counts.gaps;
+        }
+        return result.violations;
+      }, { message: width + "px / " + key, timeout: 3000 }).toEqual([]);
     }
+    for (const [kind, count] of Object.entries(totals)) expect(count, width + "px / " + kind).toBeGreaterThan(0);
   }
+});
+
+test("共享控件实际字号、高度和布局间距偏离规范时报告，隐藏控件不误报", { tag: ["@mock-ui"] }, async ({ page }) => {
+  await page.setContent(`<style>
+    .ui-stack {display:flex;flex-direction:column;gap:18px}
+    .ui-filter-bar {display:flex;gap:15px}
+    .ui-export-button {height:30px;font-size:12px}
+  </style><main class="ui-stack"><div class="ui-filter-bar"><button class="ui-export-button">导出</button>
+    <button class="ui-export-button" hidden>不可见</button></div><div>列表</div></main>`);
+  const result = await page.evaluate(inspectBoundaries);
+  const rules = result.violations.map((item: {rule: string}) => item.rule);
+  expect(rules).toEqual(expect.arrayContaining(["render-font", "render-height", "render-gap"]));
+  expect(rules.filter((id: string) => id === "render-font")).toHaveLength(1);
+  // 手机横屏时宽度超过 640px，AppShell 仍然启用 H5 布局。
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.setContent('<html data-h5-period="day"><body><div class="ant-card-head-title" style="font-size:16px">标题</div></body></html>');
+  expect((await page.evaluate(inspectBoundaries)).violations).toContainEqual(
+    expect.objectContaining({ rule: "render-font", actual: 16, expected: 15 }),
+  );
+});
+
+test("对比度、触控和焦点按可见结果检查，不按组件类名跳过", { tag: ["@mock-ui"] }, async ({ page }) => {
+  await page.setContent(`<style>
+    button { width:16px; height:16px; padding:0; border:0 }
+    .spaced { margin-inline:32px }
+    .proxy:focus-within { outline: 2px solid blue }
+    input { opacity:0; outline:none }
+  </style>
+  <span class="ant-tag" style="color:#eee">浅色状态</span>
+  <div><button class="ant-pagination">前</button><button>后</button><button class="spaced">远</button></div>
+  <div hidden><button>隐藏</button></div>
+  <div class="proxy"><input class="ant-select-selection-search-input" aria-label="筛选"></div>
+  <input id="lost" aria-label="无反馈">`);
+  const contrast = await page.evaluate(inspectContrast);
+  expect(contrast.fails).toEqual(expect.arrayContaining([expect.objectContaining({ text: "浅色状态" })]));
+  const targets = await page.evaluate(inspectAccessibility);
+  expect(targets.tinyTargets.map((t: { text: string }) => t.text)).toEqual(["前", "后"]);
+  expect(targets.spacedTargets).toHaveLength(1);
+  await page.locator(".proxy input").focus();
+  expect(await page.evaluate(inspectFocus)).toMatchObject({ visible: true, focusRing: true });
+  await page.locator("#lost").focus();
+  expect(await page.evaluate(inspectFocus)).toMatchObject({ visible: false, focusRing: false });
 });

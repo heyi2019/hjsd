@@ -181,19 +181,16 @@ if (repoChanges.length === 0 && !ci && !daily) {
   process.exit(0);
 }
 
-const browserAudit = new Set(["frontend/scripts/ui/ux-audit.mjs", "frontend/scripts/ui/ux-boundaries.mjs"]);
-if (repoChanges.some(path => browserAudit.has(path))) {
-  const args = ["run", "test:e2e:mock", "--", "system/smoke.spec.ts", "--retries=0", "--output=../outputs/ui-boundary-check"];
-  if (ci) console.log("浏览器边界检查由 E2E 门禁选测 system/smoke.spec.ts");
-  else if (listOnly) console.log("将执行：npm " + args.join(" "));
-  else execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", args, { cwd: FRONTEND, stdio: "inherit" });
-}
+const browserAudit = path => /^frontend\/scripts\/ui\/ux-[^/]+\.mjs$/.test(path);
+const uiChanged = repoChanges.some(path =>
+  /^frontend\/(src|H5)\/.*\.(css|tsx)$/.test(path) || /^frontend\/scripts\/ui\/[^/]+\.mjs$/.test(path)
+  || path === "frontend/src/shared/forms/fixedFormPurposes.json" || path === "tests/e2e/system/smoke.spec.ts");
 const regions = new Set();
 const changedTests = new Set();
 const sharedChanges = new Set();
 const sources = new Set();
 let needsSmoke = daily;
-let checkStyles = false;
+let checkStyles = uiChanged;
 let globalReason = null;
 
 for (const path of repoChanges) {
@@ -249,7 +246,7 @@ for (const path of repoChanges) {
     changedTests.add(BOOT_TEST);
     continue;
   }
-  if (browserAudit.has(path)) continue;
+  if (browserAudit(path)) continue;
   if (/^scripts\/ui\/[^/]+\.mjs$/.test(rel)) {
     checkStyles = true;
     changedTests.add("tests/frontend/unit/system/ui-guards.test.ts");
@@ -318,6 +315,14 @@ if (needsSmoke && !globalReason) {
 if (checkStyles) {
   if (listOnly) console.log("将执行：npm run guard");
   else execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "guard"], { cwd: FRONTEND, stdio: "inherit" });
+}
+
+// 本地使用独立的模拟站。CI 浏览器任务在安装 Chromium 后按同一变更范围执行。
+if (uiChanged) {
+  const args = ["run", "test:e2e:mock", "--", "system/smoke.spec.ts", "--retries=0", "--output=../outputs/ui-boundary-check"];
+  if (ci) console.log("浏览器边界检查由 E2E 门禁选测 system/smoke.spec.ts");
+  else if (listOnly) console.log("将执行：npm " + args.join(" "));
+  else execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", args, { cwd: FRONTEND, stdio: "inherit" });
 }
 
 /** 区域 → 实际要跑的目录（unit/module 两层，存在才跑）。 */

@@ -4,7 +4,7 @@ export function inspectBoundaries() {
   const root = document.documentElement;
   const width = root.clientWidth, height = root.clientHeight;
   const violations = [];
-  const counts = { viewport: 1, containers: 0, pairs: 0, overlays: 0, actions: 0, revealed: 0 };
+  const counts = { viewport: 1, containers: 0, pairs: 0, overlays: 0, actions: 0, revealed: 0, fonts: 0, heights: 0, gaps: 0 };
   const round = value => Math.round(value * 100) / 100;
   const describe = el => el.localName + [...el.classList].slice(0, 3).map(c => "." + c).join("");
   const record = (rule, el, actual, expected, parent) => {
@@ -17,6 +17,57 @@ export function inspectBoundaries() {
     ? parseFloat(getComputedStyle(el).getPropertyValue(side)) || 0 : 0;
   const bounds = r => [r.left, r.top, r.right, r.bottom].map(round);
   if (root.scrollWidth > width + tolerance) record("viewport-overflow", root, root.scrollWidth, width);
+
+  // §3–5 使用绝对设计值作参照，避免错误的令牌和组件一起漂移时相互抵消。
+  const mobile = root.hasAttribute("data-h5-period") || matchMedia("(max-width: 640px)").matches;
+  const controls = [
+    [".ant-card-head-title, .ui-card-heading", mobile ? 15 : 16],
+    [".ant-modal-title, .ant-drawer-title", mobile ? 15 : 18],
+    [".ui-filter-search, .ui-search-field", null, 36],
+    [":is(.ui-filter-search,.ui-search-field) input, input.ui-search-field", mobile ? 16 : 14],
+    [".ui-toolbar-select", 14, 36],
+    [".ui-h5-list-query .ui-filter-toggle", 13, 36],
+    [".h5-toolbar-action", 14, 36],
+  ];
+  if (!mobile) controls.push([".ui-export-button", 14, 36]);
+  for (const [selector, font, size] of controls) {
+    for (const el of document.querySelectorAll(selector)) {
+      if (!visible(el)) continue;
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      if (font) {
+        counts.fonts++;
+        const actual = parseFloat(getComputedStyle(el).fontSize);
+        if (Math.abs(actual - font) > 0.1) record("render-font", el, round(actual), font);
+      }
+      if (size) {
+        counts.heights++;
+        if (Math.abs(rect.height - size) > tolerance) record("render-height", el, round(rect.height), size);
+      }
+    }
+  }
+  const layouts = [
+    [".ui-stack", mobile ? 8 : 16],
+    [".ui-stat-row", mobile ? 8 : 14],
+    [".ui-filter-bar, .ui-h5-list-query", mobile ? 8 : 10],
+    [".form-cols-2", mobile ? 8 : 12],
+  ];
+  for (const [selector, expected] of layouts) {
+    for (const el of document.querySelectorAll(selector)) {
+      if (!visible(el) || !el.clientWidth) continue;
+      const css = getComputedStyle(el);
+      if (!/flex|grid/.test(css.display)) continue;
+      for (const prop of ["rowGap", "columnGap"]) {
+        if (prop === "columnGap" && css.flexDirection === "column" && css.display === "flex" && css.flexWrap === "nowrap") continue;
+        const actual = parseFloat(css[prop]) || 0;
+        const target = prop === "rowGap" && el.matches(".ui-stack--compact-heading") ? 8 : expected;
+        counts.gaps++;
+        // 共享底板的连续统计可零间距，紧凑分组按 §4 使用独立布局。
+        if (actual === 0 && el.matches(".ui-stat-row")) continue;
+        if (Math.abs(actual - target) > 0.1) record("render-gap", el, { [prop]: round(actual) }, target);
+      }
+    }
+  }
 
   for (const el of document.querySelectorAll("main, .page-content, .ui-stack, .ui-filter-bar, .ui-stat-row, .form-cols-2, .ant-modal-body, .ant-drawer-body")) {
     if (!visible(el) || !el.clientWidth) continue;
@@ -104,5 +155,6 @@ export function inspectBoundaries() {
     if (reachableAfterScroll(el)) counts.revealed++;
     else record("action-covered", el, hit ? describe(hit) : null, "中心点命中自身或子元素");
   }
-  return { checked: counts.viewport + counts.containers + counts.pairs + counts.overlays + counts.actions, counts, violations };
+  return { checked: counts.viewport + counts.containers + counts.pairs + counts.overlays + counts.actions
+    + counts.fonts + counts.heights + counts.gaps, counts, violations };
 }

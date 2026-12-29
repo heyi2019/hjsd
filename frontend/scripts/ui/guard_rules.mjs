@@ -3,9 +3,8 @@ import {
   POOL_OWNER, REGISTRATION_OWNER, SEARCH_OWNER, SELECT_OWNER,
 } from "./guard_owners.mjs";
 
-// 级别默认阻断。页面、视图和脚本的边界见 guard_sources，样式按文件和端别分派。
+// 所有规则统一阻断。页面、视图和脚本的边界见 guard_sources，样式按文件和端别分派。
 const block = (scope, section, owners) => ({ scope, section, owners, level: "error" });
-const warn = (scope, section, owners) => ({ scope, section, owners, level: "warning" });
 export const rules = {
   "shared-modal": block("视图", "0.3", MODAL_OWNERS),
   "registration-template": block("PC 业务视图", "0.3"),
@@ -14,21 +13,21 @@ export const rules = {
   "shared-pool": block("脚本", "5", POOL_OWNER),
   "count-kind": block("页面", "3"),
   "pc-toolbar-search": block("PC 视图", "5", SEARCH_OWNER),
-  "no-antd-statistic": warn("页面", "5"),
-  "no-antd-tag": warn("页面", "5"),
-  "no-raw-button": warn("页面", "5"),
-  "no-raw-table": warn("页面", "5"),
-  "no-raw-select": warn("视图", "5", SELECT_OWNER),
-  "no-inline-style": warn("视图", "10", SELECT_OWNER),
-  "form-scope": warn("视图", "0.3", FORM_OWNER),
-  "normalize-error": warn("页面", "8.1"),
+  "no-antd-statistic": block("页面", "5"),
+  "no-antd-tag": block("页面", "5"),
+  "no-raw-button": block("页面", "5"),
+  "no-raw-table": block("页面", "5"),
+  "no-raw-select": block("视图", "5", SELECT_OWNER),
+  "no-inline-style": block("视图", "10", SELECT_OWNER),
+  "form-scope": block("视图", "0.3", FORM_OWNER),
+  "normalize-error": block("页面", "8.1"),
   port: block("API 客户端", "8.1"),
   "status-label": block("StatusTag 与后端枚举", "5"),
   "css-media": block("双端 CSS", "0.2"),
   "css-token": block("双端 CSS", "10"),
   "css-keyframes": block("双端 CSS", "7"),
-  "style-alias": warn("双端 CSS", "2"),
-  "responsive-fallback": warn("前端入口", "0.1"),
+  "style-alias": block("双端 CSS", "2"),
+  "responsive-fallback": block("前端入口", "0.1"),
   "guard-input": block("共享入口和基础定义", "8.1"),
   "font-standard": block("双端字号基准", "3"),
   "size-standard": block("双端间距和控件尺寸", "4"),
@@ -48,11 +47,10 @@ export const rules = {
 };
 
 export function createReport() {
-  const failures = [], advisories = [];
+  const failures = [];
   function fail(id, file, line, message) {
     const rule = Object.hasOwn(rules, id) ? rules[id] : block("未登记规则", "8.1");
-    const target = rule.level === "warning" ? advisories : failures;
-    target.push(`  [${id}] ${file}:${line} → ${message}（${rule.scope}，UI设计规范.md §${rule.section}）`);
+    failures.push(`  [${id}] ${file}:${line} → ${message}（${rule.scope}，UI设计规范.md §${rule.section}）`);
   }
-  return { failures, advisories, fail };
+  return { failures, fail };
 }

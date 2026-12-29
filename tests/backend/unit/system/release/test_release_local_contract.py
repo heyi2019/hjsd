@@ -924,6 +924,7 @@ def test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_di
     plan = module.release_test_plan(candidate, {'commit': base})
     assert plan['mode'] == 'selected' and plan['severity'] == 'P2'
     assert set(plan['e2e_paths']) == {
+        'tests/e2e/system/smoke.spec.ts',
         'tests/e2e/cross/business-write.spec.ts', 'tests/e2e/cross/orders-lifecycle.spec.ts',
         'tests/e2e/finance/transfer-and-installment.spec.ts', 'tests/e2e/cross/finance-write-ui.spec.ts',
     }

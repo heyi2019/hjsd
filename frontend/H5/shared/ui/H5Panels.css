@@ -31,6 +31,9 @@
     border-bottom-color: var(--h5-line);
     background: transparent !important;
   }
+  & .ant-card :is(.ant-card-head-title, .ui-card-heading) {
+    font: var(--h5-title-font);
+  }
   & .ant-card .ant-card-head-title {
     min-width: 0;
     white-space: normal;

@@ -229,14 +229,46 @@ it("库存单页配置合并在途请求，保留其他台账缓存并按需补�
     expect(defaults[0]).toEqual({ pageSize: 25, sortDesc: false });
     await readListDefaults("INVENTORY");
     expect(all).toHaveBeenCalledTimes(2);
-    for (const scope of ["FUND_POOLS", "CASHFLOW", "DEPOSITS", "RECONCILIATIONS"]) {
+    for (const scope of ["FUND_POOLS", "CASHFLOW", "DEPOSITS", "RECONCILIATIONS", "INSTALLMENT", "PAYROLL", "RPT_COMMISSION"]) {
       all.mockResolvedValueOnce([{ ...config, code: scope }]);
       await readListDefaults(scope);
       expect(all).toHaveBeenLastCalledWith(scope);
     }
-    await readListDefaults("INSTALLMENT");
+    await readListDefaults("AUDIT_LOG");
     expect(all).toHaveBeenLastCalledWith();
   } finally {
     all.mockRestore();
+  }
+});
+
+it("分期首屏配置较慢时并行读取默认页，已知个人配置后只按实际偏好读取", async () => {
+  const { prefetchListFirstPage } = await import("@/shared/prefetch/listFirstPage");
+  const lists = await import("@/shared/lib/lists/listColumns");
+  const key = "erp.installment.customView";
+  const preference = { pageSize: 25, sortDesc: false };
+  const load = vi.fn(async (_limit: number, _desc: boolean) => undefined);
+  let finish!: (value: typeof preference) => void;
+  const defaults = vi.spyOn(lists, "readListDefaults");
+  const original = sessionStorage.getItem(key);
+  try {
+    sessionStorage.removeItem(key);
+    defaults.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const first = prefetchListFirstPage("INSTALLMENT", () => true, false, load);
+    await waitFor(() => expect(load).toHaveBeenCalledWith(10, true));
+    finish(preference);
+    await first;
+    expect(load).toHaveBeenLastCalledWith(25, false);
+    load.mockClear();
+    defaults.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const next = prefetchListFirstPage("INSTALLMENT", () => true, false, load);
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    expect(load).not.toHaveBeenCalled();
+    finish(preference);
+    await next;
+    expect(load).toHaveBeenCalledWith(25, false);
+  } finally {
+    defaults.mockRestore();
+    if (original === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, original);
   }
 });

@@ -1,3 +1,4 @@
+import { usePanelPreload } from "@/shared/hooks/useIdlePreload";
 import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import "@/shared/styles/ui-components/payroll.css";
 import { usePoolIndex } from "../shared/usePoolIndex";
@@ -44,6 +45,7 @@ export function PayrollPanel({ active = true, pools, balances = {}, fundsReady, 
   const { month, periodEnd, periodChanging, loading, error, salary, projects, remainingOnly, setRemainingOnly, selectPeriod, retry } = payroll;
   const actions = usePayrollActions({ period: payroll, pools, fundsReady, reloadFunds });
   const { action, target, open, write } = actions;
+  usePanelPreload(active && !!salary && !loading && !periodChanging && !error);
   const summary = salary?.summary;
   const payday = summary?.payday;
   const unknownOrders = salary?.unidentified_pending_orders ?? [];

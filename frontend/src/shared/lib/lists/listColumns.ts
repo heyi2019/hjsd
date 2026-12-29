@@ -50,6 +50,7 @@ function fetchAll() {
 
 const singleScopes = new Set([
   "LEDGER", "CUSTOMER", "INVENTORY", "COUNTERPARTY",
+  "INSTALLMENT", "PAYROLL", "RPT_COMMISSION",
   "FUND_POOLS", "CASHFLOW", "DEPOSITS", "RECONCILIATIONS",
 ]);
 

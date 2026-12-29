@@ -56,6 +56,11 @@ export function warmEntryModules(pathname: string, mobile: boolean) {
     void OrdersLedgerPanel.preload();
     return true;
   }
+  if (pathname === "/business/collections") {
+    void warm(pageLoaders.business);
+    void InstallmentsPanel.preload();
+    return true;
+  }
   if (inventoryEntry.test(pathname)) {
     void warm(loadInventoryDataModule);
     void warm(pageLoaders.business);
@@ -92,18 +97,19 @@ export async function prefetchPeriodEntry(path: string, search: string, can: Can
   }
 }
 
-async function prepareInstallments() {
+async function prepareInstallments(mobile: boolean) {
   const valid = captureReadScope();
   const href = window.location.href;
   const current = () => valid() && window.location.href === href;
-  const defaults = import("../shared/lib/lists/listColumns").then(module =>
-    current() ? module.readListDefaults("INSTALLMENT") : undefined);
+  const firstPage = import("../shared/prefetch/listFirstPage");
   const api = import("../shared/api/installments.api");
   const filters = { contract_type: "STOCK_SALE" };
   await Promise.allSettled([
     api.then(({ installmentsApi }) => current() ? installmentsApi.totals(filters) : undefined),
-    Promise.all([defaults, api]).then(([view, { installmentsApi }]) => {
-      if (view && current()) return installmentsApi.page({ ...filters, limit: view.pageSize, offset: 0, sort_desc: view.sortDesc });
+    Promise.all([firstPage, api]).then(([{ prefetchListFirstPage }, { installmentsApi }]) => {
+      if (!current()) return;
+      return prefetchListFirstPage("INSTALLMENT", current, mobile, (limit, sort_desc) =>
+        installmentsApi.page({ ...filters, limit, offset: 0, sort_desc }));
     }),
   ]);
 }
@@ -146,7 +152,7 @@ export function prefetchEntry(pathname: string, search: string, can: Can, mobile
     } else if (tab === "collections" && can("installment.read")) {
       void warm(pageLoaders.business);
       InstallmentsPanel.preload();
-      if (!search && pathname === "/business/collections") void prepareInstallments().catch(() => undefined);
+      if (!search && pathname === "/business/collections") void prepareInstallments(mobile).catch(() => undefined);
       else prepareList("INSTALLMENT");
     } else if ((!tab || tab === "inventory") && can("inventory.read")) {
       if (!search && inventoryEntry.test(pathname)) prepareInventory(mobile);

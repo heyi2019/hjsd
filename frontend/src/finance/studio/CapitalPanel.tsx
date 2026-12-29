@@ -1,3 +1,4 @@
+import { usePanelPreload } from "@/shared/hooks/useIdlePreload";
 import { FinanceTotals } from "../shared/FinanceTotals";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5CapitalTotals } from "@h5/finance/studio/H5CapitalTotals";
@@ -60,6 +61,7 @@ function CapitalLedger({ active, periodState, actions, revision, refresh }: Pick
   const [loading, setLoading] = useState(true);
   const { from, to } = periodState.period ?? {};
   const enabled = active && periodState.ready;
+  usePanelPreload(enabled && !!ledger && !loading && !error);
   const query = useRecoverableQuery(enabled);
   const load = useCallback(async () => {
     const token = query.start();

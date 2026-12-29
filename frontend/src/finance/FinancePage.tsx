@@ -1,3 +1,4 @@
+import { PanelPreloads, useIdlePreload } from "@/shared/hooks/useIdlePreload";
 import { BalanceNavigation, type BalanceReturn } from "./overview/balanceReturn";
 import { readH5Parent } from "@h5/shared/ui/h5NavigationState";
 import { FinanceRecordScope } from "./shared/financeRecordScope";
@@ -43,33 +44,6 @@ const tabModules: Record<string, () => Promise<void>> = {
   capital: CapitalPanel.preload, payroll: PayrollPanel.preload,
   deposits: DepositSection.preload, reconciliations: ReconciliationTab.preload,
 };
-
-// 每次空闲只取一个可见页签的代码，不预读账目。
-function useFinanceWarmup(keys: string) {
-  useEffect(() => {
-    if (!keys) return;
-    const queue = keys.split(",").filter(key => tabModules[key]);
-    let cancelled = false;
-    let timer: number;
-    let idle: number | undefined;
-    const run = () => {
-      if (cancelled || document.hidden) return;
-      const key = queue.shift();
-      if (key) void tabModules[key]().then(schedule);
-    };
-    function schedule() {
-      if (cancelled || !queue.length) return;
-      if (window.requestIdleCallback) idle = window.requestIdleCallback(run, { timeout: 1200 });
-      else timer = window.setTimeout(run, 80);
-    }
-    schedule();
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      if (idle !== undefined) window.cancelIdleCallback(idle);
-    };
-  }, [keys]);
-}
 
 // 仅向隐藏面板传递一次停用信号，避免其他页签每次取数都重绘所有表格。
 const FinancePane = memo(function FinancePane({ children }: { active: boolean; children: ReactNode }) {
@@ -146,7 +120,6 @@ function FinanceNavigation(props: FinancePageProps & {
   const requestedTab = tab ?? props.initialFundsTab ?? "overview";
   const activeTab = allowed.includes(requestedTab) ? requestedTab : allowed[0] ?? "";
   const active = (props.active ?? true) && Boolean(activeTab);
-  useFinanceWarmup(active ? allowed.join(",") : "");
   const resources = useFinanceBaseResources(active, can);
   useEffect(() => {
     // 子列表未接收的请求（例如权限变化）不得留给下一次导航。
@@ -166,6 +139,12 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
   const { can } = useSession();
   const periodState = useBusinessPeriod();
   const { funds, cashflow, studio, deposit, reconciliation, transfer } = useFinancePageController(active, periodState, activeTab, resources, detail ? undefined : initialCashflowKeyword, detail);
+  const warmPanels = allowed.filter(key => key !== activeTab && tabModules[key]).map(key => tabModules[key]);
+  const ready = activeTab === "overview" ? funds.fundsReady
+    : activeTab === "cashflows" ? cashflow.cashflowsReady
+    : activeTab === "deposits" ? deposit.depositsReady
+    : activeTab === "reconciliations" && reconciliation.reconciliationsReady;
+  useIdlePreload(active && ready, warmPanels);
   function openCashflows(target?: CashflowDrilldown) {
     if (active) cashflow.prepareCashflows(target);
     navigate("cashflows", target);
@@ -224,7 +203,11 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
           { key: "reconciliations", label: preloadLabel("对账", ReconciliationTab.preload), children: <Suspense fallback={loadingTab}><ReconciliationTab pendingOnly={detail?.kind === "pending"} ctrl={reconciliation} active={checkAccounts} /></Suspense> },
         ].filter(item => allowed.includes(item.key)).map(item => ({
           ...item,
-          children: <FinancePane active={active && item.key === activeTab}>{item.children}</FinancePane>,
+          children: <FinancePane active={active && item.key === activeTab}>
+            <PanelPreloads.Provider value={active && item.key === activeTab ? warmPanels : []}>
+              {item.children}
+            </PanelPreloads.Provider>
+          </FinancePane>,
         }))}
       />
       {activeTab !== "cashflows" && <Suspense fallback={loadingTab}>

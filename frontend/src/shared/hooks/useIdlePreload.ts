@@ -1,6 +1,13 @@
-import { useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 
 type Preload = () => Promise<unknown>;
+
+// 页面决定可预热的授权范围，独立取数的面板在首屏提交后才启动队列。
+export const PanelPreloads = createContext<readonly Preload[]>([]);
+
+export function usePanelPreload(ready: boolean) {
+  useIdlePreload(ready, useContext(PanelPreloads));
+}
 
 /** 只加载传入的授权模块。串行执行，离开页面或标签页转入后台时暂停。 */
 export function useIdlePreload(active: boolean, modules: readonly (Preload | undefined)[]) {

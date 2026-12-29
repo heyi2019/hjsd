@@ -82,7 +82,7 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
   })[key].preload);
   if (allowedTabs.includes("ledger")) warmPanels.unshift(preloadLedgerDetail);
   const listReady = ledger.list.orders.length > 0 || ledger.list.ledgerSummary !== null;
-  useIdlePreload(active && (activeTab === "collections" || (activeTab === "ledger" && listReady && !ledger.list.loading)), warmPanels);
+  useIdlePreload(active && activeTab === "ledger" && listReady && !ledger.list.loading, warmPanels);
   const { load, loadError, loading, summaryError, summaryLoading, loadSummary } = ledger.list;
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const handleTabChange = (key: BusinessCenterTab) => {
@@ -143,7 +143,7 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
             label: preloadLabel("分期与回款", InstallmentsPanel.preload),
             children: (
               <Suspense fallback={loadingTab}>
-                <InstallmentsPanel active={active && activeTab === "collections"} initialStatus={initialInstallmentStatus} />
+                <InstallmentsPanel warmPanels={warmPanels} active={active && activeTab === "collections"} initialStatus={initialInstallmentStatus} />
               </Suspense>
             ),
           },

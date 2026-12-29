@@ -1,3 +1,4 @@
+import { usePanelPreload } from "@/shared/hooks/useIdlePreload";
 import receipt from "@/shared/ui/statistics/OrderReceipt.svg";
 import coins from "@/shared/ui/statistics/EarningsCoins.svg";
 import { OrderMetricArt } from "@/shared/ui/statistics/OrderMetricArt";
@@ -62,6 +63,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     [params.from, params.to, mine, status, selectedUserId, page, pageSize, sortDesc],
     validCommission,
   );
+  usePanelPreload(data !== null && !loading);
   const needsEmployeeDirectory = !mine || Boolean(data?.order_groups.some((group) => group.orders.some((row) =>
     row.user_id != null && !row.user_name && !data.people?.some((person) => person.user_id === row.user_id),
   )));

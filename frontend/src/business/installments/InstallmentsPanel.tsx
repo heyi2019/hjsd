@@ -1,3 +1,4 @@
+import { useIdlePreload } from "@/shared/hooks/useIdlePreload";
 import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { useContractFilters } from "./hooks/useContractFilters";
@@ -32,11 +33,13 @@ const REMINDER_CARDS = [["DUE_TODAY", "今日应收", "todayDue"], ["DUE_SOON", 
 
 function ContractTable({
   contractType,
+  warmPanels,
   reloadKey,
   active,
   initialStatus,
 }: {
   contractType: string;
+  warmPanels: readonly (() => Promise<unknown>)[];
   reloadKey: number;
   active: boolean;
   initialStatus?: string;
@@ -78,6 +81,7 @@ function ContractTable({
     employeeError,
     reloadEmployees,
   } = controller;
+  useIdlePreload(query.active && !loading && !totalsLoading && !listError && !totalsError, warmPanels);
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
   const { recoveryNotice, recoveryOrderLink } = recoveryPresentation(controller, mobile, id => dialog.current?.open(id));
   const showContractNo = columns.some(column => !column.hidden && columnKey(column) === "inst_no");
@@ -227,6 +231,11 @@ function ContractTable({
 
 /** 分期：按业务合约类型分列，展示库存分期出售的收款、交付和风险处理。
  * 收款必须选择首付或期次；未结清不可换绑交付。 */
-export function InstallmentsPanel({ refreshKey = 0, initialStatus, active = true }: { refreshKey?: number; initialStatus?: string; active?: boolean }) {
-  return <ContractTable contractType="STOCK_SALE" reloadKey={refreshKey} initialStatus={initialStatus === "PENDING" ? "ACTIVE" : initialStatus} active={active} />;
+export function InstallmentsPanel({ refreshKey = 0, initialStatus, active = true, warmPanels = [] }: {
+  refreshKey?: number;
+  initialStatus?: string;
+  active?: boolean;
+  warmPanels?: readonly (() => Promise<unknown>)[];
+}) {
+  return <ContractTable warmPanels={warmPanels} contractType="STOCK_SALE" reloadKey={refreshKey} initialStatus={initialStatus === "PENDING" ? "ACTIVE" : initialStatus} active={active} />;
 }

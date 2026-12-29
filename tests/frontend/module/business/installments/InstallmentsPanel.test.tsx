@@ -810,3 +810,17 @@ describe("InstallmentsPanel：分期合约", () => {
   });
 
 });
+
+it("分期合约首屏返回前不排队预热其他页签，空结果也恢复预热", async ({ onTestFinished }) => {
+  const idle = vi.fn(() => 1);
+  vi.stubGlobal("requestIdleCallback", idle);
+  vi.stubGlobal("cancelIdleCallback", vi.fn());
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  let finish!: (data: Awaited<ReturnType<typeof installmentListFixture>>) => void;
+  vi.mocked(installmentListFixture).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  renderLight(<MemoryRouter><InstallmentsPanel warmPanels={[vi.fn()]} /></MemoryRouter>, { user: "admin" });
+  await waitFor(() => expect(installmentListFixture).toHaveBeenCalled());
+  expect(idle).not.toHaveBeenCalled();
+  await act(async () => finish([]));
+  await waitFor(() => expect(idle).toHaveBeenCalled());
+});

@@ -1,3 +1,4 @@
+import { usePanelPreload } from "@/shared/hooks/useIdlePreload";
 import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
@@ -24,6 +25,7 @@ export default function InvestmentReport({ range }: { range: ReportRange }) {
   const { params } = range;
   const { data, loading, error, reload } = useReport(() => reportsApi.investment(params),
     [params.from, params.to], value => Array.isArray(value.items) && Boolean(value.total));
+  usePanelPreload(data !== null && !loading);
   const { sortDesc, setSortDesc, pageSize } = useListDefaults("RPT_INVESTMENT");
   const { arrange } = useListViewColumns("RPT_INVESTMENT");
   const { can } = useSession();

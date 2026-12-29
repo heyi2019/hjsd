@@ -6,7 +6,7 @@ import { FileTextOutlined } from "@ant-design/icons";
 import { Spin } from "antd";
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import { H5AccountSummary } from "@h5/business/shared/order_detail/H5AccountSummary";
-import { OrderDetail } from "./OrderDetail";
+import { OrderDetail, UnboundOrderDetail, preloadLedgerDetail } from "./LedgerOrderDetail";
 import { partyDetailPath } from "@/shared/lib/partyNavigation";
 import "./OrderDetailDialog.css";
 import "@h5/business/shared/order_detail/H5OrderDetail.css";
@@ -18,7 +18,6 @@ import { H5OrderEmployeesContext } from "@h5/business/shared/order_detail/H5Orde
 import type { Order } from "../../../shared/api/types/orders";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { UnboundOrderDetail } from "./UnboundOrderDetail";
 import { ErrorBanner } from "../../../shared/ui";
 
 export function OrderDetailDialog({ orderId, initialRead, onClose, onPartyNavigate, onChanged }: { orderId: number; initialRead?: OrderDetailRead; onClose: () => void; onPartyNavigate?: (path: string) => void; onChanged?: () => void }) {
@@ -40,6 +39,7 @@ export function OrderDetailDialog({ orderId, initialRead, onClose, onPartyNaviga
   currentView.current = { orderId, detail };
 
   useEffect(() => {
+    void preloadLedgerDetail();
     const token = session.start();
     setDetail(null);
     setLoading(true);

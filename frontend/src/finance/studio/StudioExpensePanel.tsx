@@ -1,3 +1,4 @@
+import { usePanelPreload } from "@/shared/hooks/useIdlePreload";
 import { CashflowProof } from "../shared/ProofGallery";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { useMemo, useState } from "react";
@@ -80,6 +81,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
   const expense = summary?.expense ?? "0.00";
   const flowCount = summary?.count ?? 0;
   const summaryFailed = Boolean(error || periodState.error);
+  usePanelPreload(loadCategories && !!summary && !loading && !retrying && !summaryFailed);
   const summaryStatus = retrying || loading ? "loading" : summaryFailed ? "unavailable" : summary ? "ready" : "loading";
   const summaryItems: AmountCountItem[] = [
     { label: "收入", direction: "income", amount: income, count: summary?.count_in },

@@ -1431,3 +1431,17 @@ describe("ReportsPage：各报表渲染与错误态", () => {
     expect(screen.getByRole("columnheader", { name: "核算日期" })).toBeInTheDocument();
   });
 });
+
+it("经营概况首屏返回前不排队预热其他页签，空结果也恢复预热", async ({ onTestFinished }) => {
+  const idle = vi.fn(() => 1);
+  vi.stubGlobal("requestIdleCallback", idle);
+  vi.stubGlobal("cancelIdleCallback", vi.fn());
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  let finish!: (data: Awaited<ReturnType<typeof reportsApi.dataCenter>>) => void;
+  vi.mocked(reportsApi.dataCenter).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  renderLight(<ReportsPage />, { user: "admin" });
+  await waitFor(() => expect(reportsApi.dataCenter).toHaveBeenCalled());
+  expect(idle).not.toHaveBeenCalled();
+  await act(async () => finish(dataCenterSummary()));
+  await waitFor(() => expect(idle).toHaveBeenCalled());
+});

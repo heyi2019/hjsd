@@ -1410,3 +1410,17 @@ describe("FinancePage：资金写路径", () => {
   });
 
 });
+
+it("押金首屏返回前不排队预热其他页签，空结果也恢复预热", async ({ onTestFinished }) => {
+  const idle = vi.fn(() => 1);
+  vi.stubGlobal("requestIdleCallback", idle);
+  vi.stubGlobal("cancelIdleCallback", vi.fn());
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  let finish!: (data: Awaited<ReturnType<typeof depositsApi.page>>) => void;
+  vi.mocked(depositsApi.page).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  renderLight(<FinancePage initialFundsTab="deposits" />, { user: "admin" });
+  await waitFor(() => expect(depositsApi.page).toHaveBeenCalled());
+  expect(idle).not.toHaveBeenCalled();
+  await act(async () => finish({ items: [], total: 0, limit: 10, offset: 0 }));
+  await waitFor(() => expect(idle).toHaveBeenCalled());
+});

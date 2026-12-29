@@ -1,4 +1,4 @@
-import { useIdlePreload } from "../shared/hooks/useIdlePreload";
+import { PanelPreloads } from "../shared/hooks/useIdlePreload";
 import { RetainedPanel } from "../shared/ui/RetainedPanel";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { preloadLabel } from "@/shared/ui/preloadLabel";
@@ -118,12 +118,13 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     }).map(tab => ({ ...tab, warm: "preload" in tab ? tab.preload : "render" in tab ? undefined : AnalysisReport.preload })),
   })).filter(group => group.tabs.length);
   const current = groups.find(group => group.tabs.some(tab => tab.key === requestedTab)) ?? groups[0];
-  useIdlePreload(active && periodState.ready, groups.flatMap(group => group.tabs.map(tab => tab.warm)));
   if (!current) return <p role="status">
     暂无可查看的经营报表。<a href="#/workbench">返回工作台</a>
   </p>;
   const selected = current.tabs.find(tab => tab.key === requestedTab) ?? current.tabs[0];
   const activeTab = selected.key;
+  const warmPanels = groups.flatMap(group => group.tabs.flatMap(tab =>
+    tab.key !== activeTab && tab.warm ? [tab.warm] : []));
   const entryReady = periodState.ready && appliedEntry === entryKey;
   const preparing = active && !entryReady && !periodState.error;
 
@@ -132,16 +133,18 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     if (!shown && tab.key !== previous) return null;
     return <RetainedPanel key={dataOwnerKey} active={active && shown}>
       <ReportsActiveContext.Provider value={active && entryReady && shown}>
-        <div hidden={!entryReady && !preparing} className={entryReady && tab.key === "ranking" && !mobile ? "ui-stack" : undefined}>
-          <DataTableLoadingProvider preparing={preparing}>
-            <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
-              {"render" in tab ? tab.render() : <AnalysisReport key={tab.key} dimension={tab.key} titleInTab range={tab.key === "stock" && stockFromOverview ? {
-                ...reportRange, toolbarAction: <PermissionButton type="link" permission="inventory.read"
-                  onClick={() => setActiveTab("data-center")}>返回经营总览</PermissionButton>,
-              } : reportRange} />}
-            </Suspense>
-          </DataTableLoadingProvider>
-        </div>
+        <PanelPreloads.Provider value={active && entryReady && shown ? warmPanels : []}>
+          <div hidden={!entryReady && !preparing} className={entryReady && tab.key === "ranking" && !mobile ? "ui-stack" : undefined}>
+            <DataTableLoadingProvider preparing={preparing}>
+              <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
+                {"render" in tab ? tab.render() : <AnalysisReport key={tab.key} dimension={tab.key} titleInTab range={tab.key === "stock" && stockFromOverview ? {
+                  ...reportRange, toolbarAction: <PermissionButton type="link" permission="inventory.read"
+                    onClick={() => setActiveTab("data-center")}>返回经营总览</PermissionButton>,
+                } : reportRange} />}
+              </Suspense>
+            </DataTableLoadingProvider>
+          </div>
+        </PanelPreloads.Provider>
       </ReportsActiveContext.Provider>
     </RetainedPanel>;
   }

@@ -11,17 +11,29 @@ function canStartDefaultPage(customViewKey: string) {
 
 /** 预取只填充参数完全匹配的 GET 缓存。页面仍等真实配置就绪后再读取。 */
 export async function prefetchListFirstPage(
-  scope: "LEDGER" | "INVENTORY",
+  scope: "INSTALLMENT" | "LEDGER" | "INVENTORY",
   current: () => boolean,
   mobile: boolean,
   load: (limit: number, sortDesc: boolean) => Promise<unknown>,
 ) {
   const customViewKey = `erp.${scope.toLowerCase()}.customView`;
   const defaults = readListDefaults(scope);
-  const early = mobile && canStartDefaultPage(customViewKey);
-  const firstPage = defaults.then(({ sortDesc, pageSize }) => {
+  // 仅在列表会等待真实配置的入口抢先读默认页。PC 先给已缓存的分页偏好一帧时间。
+  const anticipate = mobile || scope === "INSTALLMENT";
+  let early: Promise<unknown> | undefined;
+  let frame: number | undefined;
+  function startDefault() {
+    if (current()) early = Promise.resolve(load(10, true)).catch(() => undefined);
+  }
+  if (anticipate && canStartDefaultPage(customViewKey)) {
+    if (mobile) startDefault();
+    else frame = requestAnimationFrame(startDefault);
+  }
+  const firstPage = defaults.finally(() => {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+  }).then(({ sortDesc, pageSize }) => {
     if (!current()) return;
-    if (mobile) {
+    if (anticipate) {
       const standard = pageSize === 10 && sortDesc;
       try {
         if (standard) sessionStorage.removeItem(customViewKey);
@@ -29,9 +41,9 @@ export async function prefetchListFirstPage(
       } catch {
         // 存储不可用不影响按实际配置加载。
       }
-      if (early && standard) return;
+      if (early && standard) return early;
     }
     return load(pageSize, sortDesc);
   });
-  await Promise.allSettled([early && load(10, true), firstPage]);
+  await Promise.allSettled([firstPage]);
 }

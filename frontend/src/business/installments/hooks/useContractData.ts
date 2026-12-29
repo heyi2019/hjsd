@@ -48,12 +48,12 @@ export function useContractData(params: ContractDataParams) {
   const dateTo = dateRange?.[1] ?? "";
   const [rows, setRows] = useState<Installment[]>([]);
   const [totals, setTotals] = useState<InstallmentTotals | null>(null);
-  const { sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("INSTALLMENT");
+  const { ready, sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("INSTALLMENT");
   const [page, setPage] = useState(1);
   const [pageTotal, setPageTotal] = useState(0);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [listError, setListError] = useState(false);
-  const { run: readList, loading, setLoading, invalidate: invalidateList } = useContractQuery(active);
+  const { run: readList, loading, setLoading, invalidate: invalidateList } = useContractQuery(active, true);
   const { run: readTotals, loading: totalsLoading, invalidate: invalidateTotals } = useContractQuery(active, true);
   const [totalsError, setTotalsError] = useState<{ message: string; code?: string } | null>(null);
   const rangeParams = useMemo(() => ({
@@ -118,7 +118,7 @@ export function useContractData(params: ContractDataParams) {
   const resetKey = JSON.stringify([rangeParams, sortDesc]);
   const previousResetKey = useRef(resetKey);
   useEffect(() => {
-    if (!active) return;
+    if (!active || !ready) return;
     if (previousResetKey.current !== resetKey) {
       previousResetKey.current = resetKey;
       if (page !== 1) {
@@ -128,7 +128,7 @@ export function useContractData(params: ContractDataParams) {
     }
     void loadList();
     return invalidateList;
-  }, [active, day, invalidateList, loadList, page, reloadKey, resetKey]);
+  }, [active, ready, day, invalidateList, loadList, page, reloadKey, resetKey]);
   useEffect(() => {
     if (!active) return;
     void loadTotals();

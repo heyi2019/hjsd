@@ -1,3 +1,4 @@
+import { usePanelPreload } from "@/shared/hooks/useIdlePreload";
 import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
@@ -46,6 +47,7 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
     validOverview,
   );
   const loading = summaryReport.loading;
+  usePanelPreload(summaryReport.data !== null && !loading);
   const loadError = summaryReport.error;
   const reload = useCallback(() => {
     summaryReport.reload();

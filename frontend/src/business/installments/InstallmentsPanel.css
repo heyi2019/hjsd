@@ -59,7 +59,7 @@
     @container (width < 404px) { grid-column: 1 / -1; }
   }
 }
-.contract-metrics .ui-stat:has([data-kind="due"]) {
+.contract-metrics .ui-stat:has(:is([data-kind="due"], [data-kind="todayDue"])) {
   --ledger-tint: #ffaf3626;
   --ledger-ink: var(--ledger-amber);
 }

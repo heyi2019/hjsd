@@ -46,6 +46,6 @@
 }
 
 :root[data-h5-period]:not([data-theme="dark"]) .h5-customers .customer-lead-shell .ui-stat .metric-art {
-  &[data-kind="list"] { color: color-mix(in srgb, var(--color-primary) 68%, white); }
-  &[data-kind="clock"] { color: var(--stat-art-amber, #ed991b); }
+  &[data-kind="requests"] { color: color-mix(in srgb, var(--color-primary) 68%, white); }
+  &[data-kind="followUp"] { color: var(--stat-art-amber, #ed991b); }
 }

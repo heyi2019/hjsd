@@ -1,6 +1,6 @@
 import { StatRow } from "@/shared/ui/statistics/StatCard";
 import { AMOUNT_COUNT_PLACEHOLDER, type AmountCountItem, type AmountCountSummaryStatus } from "./AmountCountSummary";
-import { FinanceMetricArt, type FinanceMetric } from "./FinanceMetricArt";
+import { FinanceMetricArt, type FinanceMetric } from "@/shared/ui/statistics/FinanceMetricArt";
 import "./FinanceTotals.css";
 
 const metrics = {

@@ -2,7 +2,7 @@ import type { ColumnsType } from "antd/es/table";
 import type { ReactNode } from "react";
 import { ClockCircleOutlined, ExclamationCircleFilled } from "@ant-design/icons";
 import type { PayrollMonth, PayrollRow } from "@/shared/api/payroll.api";
-import { FinanceMetricArt } from "@/finance/shared/FinanceMetricArt";
+import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import { StatRow } from "@/shared/ui";
 import { H5Disclosure } from "../../shared/ui/H5Disclosure";
 import { h5FinanceTotalsClass } from "../shared/H5FinanceReport";

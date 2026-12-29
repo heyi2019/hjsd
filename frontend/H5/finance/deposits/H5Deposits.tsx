@@ -1,6 +1,6 @@
 import { money } from "@/shared/lib/format";
 import { compareMoney } from "@/shared/lib/money";
-import { FinanceMetricArt } from "@/finance/shared/FinanceMetricArt";
+import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import { MoneyText } from "@/shared/ui/MoneyText";
 import { StatRow } from "@/shared/ui/statistics/StatCard";
 import { H5DetailTable } from "../../shared/ui/H5Detail/H5DetailTable";

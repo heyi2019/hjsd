@@ -1,0 +1,29 @@
+.indicator-art { pointer-events: none; }
+.indicator-art[data-tint="blue"] { color: var(--color-primary); }
+.indicator-art[data-tint="purple"] { color: var(--stat-art-purple, #8056df); }
+.indicator-art[data-tint="orange"] { color: var(--chart-amber); }
+.indicator-art[data-tint="green"] { color: var(--color-success); }
+.indicator-art[data-tint="teal"] { color: var(--chart-3); }
+.indicator-art[data-tint="red"] { color: var(--color-error); }
+
+.desktop-center .ui-stat-row .ui-stat:has(.indicator-art[data-tint="red"]) {
+  --accent: var(--color-error);
+}
+
+.ui-stat__art, .indicator-inline {
+  display: inline-block;
+  width: var(--sz-20);
+  height: var(--sz-20);
+  flex: none;
+  vertical-align: middle;
+}
+.ui-stat__art { margin-inline-end: var(--space-1); pointer-events: none; }
+.ui-stat__art > :is(svg, img) { display: block; width: 100%; height: 100%; }
+.ui-stat__art [data-tint="blue"] { color: var(--color-primary); }
+.ui-stat__art [data-tint="green"] { color: var(--color-success); }
+.ui-stat__art [data-tint="orange"] { color: var(--chart-amber); }
+
+.funds-movement-art { display: inline-flex; align-items: center; pointer-events: none; }
+.funds-movement-art > svg { width: 100%; height: 100%; }
+.funds-movement-art [data-tint="green"] { color: var(--color-success); }
+.funds-movement-art [data-tint="orange"] { color: var(--chart-amber); }

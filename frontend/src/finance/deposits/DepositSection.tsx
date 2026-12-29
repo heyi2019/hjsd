@@ -1,4 +1,4 @@
-import { FinanceMetricArt } from "@/finance/shared/FinanceMetricArt";
+import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { FinanceRecordScope } from "../shared/financeRecordScope";

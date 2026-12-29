@@ -1,3 +1,5 @@
+import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
+import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -58,10 +60,10 @@ export default function InvestmentReport({ range }: { range: ReportRange }) {
         sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
         notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
         stats={<StatRow items={[
-          { label: "投资款", amount: data?.total.investment ?? "-" },
-          { label: "经营利润", amount: data?.total.operating_profit ?? "-", tone: "auto" },
-          { label: "净利润", amount: data?.total.net_profit ?? "-", tone: "auto" },
-          { label: "利润提取", amount: data?.total.withdrawal ?? "-" },
+          { label: "投资款", icon: <FinanceMetricArt kind="investment" />, amount: data?.total.investment ?? "-" },
+          { label: "经营利润", icon: <IndicatorArt kind="operatingProfit" />, amount: data?.total.operating_profit ?? "-", tone: "auto" },
+          { label: "净利润", icon: <IndicatorArt kind="netProfit" />, amount: data?.total.net_profit ?? "-", tone: "auto" },
+          { label: "利润提取", icon: <FinanceMetricArt kind="withdrawal" />, amount: data?.total.withdrawal ?? "-" },
         ]} />}>
         <ChartRegion loading={loading}>
           {data && !error && <InvestmentChart key={JSON.stringify(params)} rows={rows} compactEmpty={mobile}

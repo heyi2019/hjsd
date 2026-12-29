@@ -1,3 +1,6 @@
+import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
+import { ContractMetricArt } from "@/shared/ui/statistics/ContractMetricArt";
+import { OrderMetricArt } from "@/shared/ui/statistics/OrderMetricArt";
 import { PartyOrderNumber } from "../shared/detail/PartyOrderNumber";
 import type { PartyDetailSelection } from "../shared/detail/usePartyDetailSelection";
 import { partyContactDescriptions } from "../shared/contacts/partyContactDescriptions";
@@ -39,15 +42,15 @@ type CustomerMetrics = React.ComponentProps<typeof StatRow>["items"];
 
 function customerMetrics(overview: CustomerOverview, showInstallments: boolean): CustomerMetrics {
   const metrics: CustomerMetrics = [
-    { label: "关联订单", amount: overview.order_count, kind: "count",
+    { label: "关联订单", labelIcon: <IndicatorArt inline kind="linkedOrders" />, amount: overview.order_count, kind: "count",
       hint: `进行中 ${overview.active_order_count} · 已完成 ${overview.completed_order_count}`, hintPersistent: true },
-    { label: "累计利润", amount: overview.cumulative_profit, kind: "money",
+    { label: "累计利润", labelIcon: <IndicatorArt inline kind="lifetimeProfit" />, amount: overview.cumulative_profit, kind: "money",
       hint: `最近交易 ${overview.last_trade_date || "—"}`, hintPersistent: true },
   ];
   if (showInstallments) metrics.push(
-    { label: "分期已收", amount: overview.installment_paid_total, kind: "money",
+    { label: "分期已收", labelIcon: <ContractMetricArt inline kind="paid" />, amount: overview.installment_paid_total, kind: "money",
       hint: `分期应收 ${money(overview.installment_receivable_total)}`, hintPersistent: true },
-    { label: "剩余应收", amount: overview.installment_remaining_total, kind: "money",
+    { label: "剩余应收", labelIcon: <ContractMetricArt inline kind="remaining" />, amount: overview.installment_remaining_total, kind: "money",
       tone: (overview.overdue_period_count ?? 0) > 0 ? "warn" : "plain",
       hint: `逾期期数 ${overview.overdue_period_count ?? "—"}`, hintPersistent: true },
   );
@@ -56,16 +59,16 @@ function customerMetrics(overview: CustomerOverview, showInstallments: boolean):
 
 function mobileMetrics(overview: CustomerOverview, showInstallments: boolean, yuan: boolean): CustomerMetrics {
   const metrics: CustomerMetrics = [
-    { label: "关联订单", amount: overview.order_count, kind: "count" },
-    { label: "进行中订单", amount: overview.active_order_count, kind: "count" },
-    { label: "已完成订单", amount: overview.completed_order_count, kind: "count" },
-    { label: "累计利润", amount: overview.cumulative_profit, kind: "money", yuan },
+    { label: "关联订单", labelIcon: <IndicatorArt inline kind="linkedOrders" />, amount: overview.order_count, kind: "count" },
+    { label: "进行中订单", labelIcon: <OrderMetricArt inline kind="active" />, amount: overview.active_order_count, kind: "count" },
+    { label: "已完成订单", labelIcon: <OrderMetricArt inline kind="completed" />, amount: overview.completed_order_count, kind: "count" },
+    { label: "累计利润", labelIcon: <IndicatorArt inline kind="lifetimeProfit" />, amount: overview.cumulative_profit, kind: "money", yuan },
   ];
   if (showInstallments) metrics.push(
-    { label: "分期已收", amount: overview.installment_paid_total, kind: "money", yuan },
-    { label: "分期应收", amount: overview.installment_receivable_total, kind: "money", yuan },
-    { label: "剩余应收", amount: overview.installment_remaining_total, kind: "money", yuan, tone: "warn" },
-    { label: "逾期期数", amount: overview.overdue_period_count, kind: "count",
+    { label: "分期已收", labelIcon: <ContractMetricArt inline kind="paid" />, amount: overview.installment_paid_total, kind: "money", yuan },
+    { label: "分期应收", labelIcon: <ContractMetricArt inline kind="due" />, amount: overview.installment_receivable_total, kind: "money", yuan },
+    { label: "剩余应收", labelIcon: <ContractMetricArt inline kind="remaining" />, amount: overview.installment_remaining_total, kind: "money", yuan, tone: "warn" },
+    { label: "逾期期数", labelIcon: <IndicatorArt inline kind="overdueTerms" />, amount: overview.overdue_period_count, kind: "count",
       tone: (overview.overdue_period_count ?? 0) > 0 ? "warn" : "plain" },
   );
   return metrics;

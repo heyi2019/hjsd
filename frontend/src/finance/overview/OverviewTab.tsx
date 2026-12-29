@@ -148,7 +148,7 @@ export function OverviewTab({ active = true, ctrl, onAccount, onDeposit, ...peri
       title: "资金账户",
       key: "pool_code",
       dataIndex: "name",
-      render: (_v, row, index) => mobile ? row.name : <><DesktopPoolName name={row.name} index={index} />{row.is_default && <StatusTag status="DEFAULT" color="blue" label="默认" />}</>,
+      render: (_v, row) => mobile ? row.name : <><DesktopPoolName name={row.name} />{row.is_default && <StatusTag status="DEFAULT" color="blue" label="默认" />}</>,
       className: "ui-col-wrap",
       onCell: () => ({ className: "ui-col-wrap" }),
     },

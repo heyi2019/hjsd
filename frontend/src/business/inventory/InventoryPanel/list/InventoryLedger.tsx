@@ -11,7 +11,7 @@ import { ReferenceDataErrors } from "@/business/shared/order_detail/editing/Refe
 import type { InventoryController } from "../useInventoryController";
 import { inventoryRowKey, type InventoryOrderRow } from "../types";
 import { InventoryToolbar } from "./InventoryToolbar";
-import { InventoryMetricArt } from "./InventoryMetricArt";
+import { InventoryMetricArt } from "@/shared/ui/statistics/InventoryMetricArt";
 import { visibleInventoryIdentifiers } from "@/business/shared/inventory/inventoryIdentifiers";
 import { DesktopLedger } from "@/business/shared/DesktopLedger";
 import { visibleColumnKeys } from "@/shared/lib/lists/listColumns";

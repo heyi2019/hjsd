@@ -97,14 +97,6 @@
   }
   & .h5-data-center__flows {
     & .ui-stat__label { display: flex; align-items: center; gap: var(--space-1-half); }
-    & .ui-stat__label::before {
-      content: "";
-      width: 0.5em;
-      height: 0.5em;
-      border-radius: 50%;
-      background: var(--chart-2);
-    }
-    & .ui-stat:last-child .ui-stat__label::before { background: var(--chart-amber); }
     & .ui-stat__value { font-size: clamp(var(--fs-headline), 6.5cqi, var(--fs-title-2)); }
   }
   & .ui-entry-row {
@@ -149,25 +141,10 @@
     font-size: var(--fs-title-3);
     overflow-wrap: anywhere;
   }
-  & [aria-label="库存与押金"] .ui-stat__label::after {
-    content: "";
-    position: absolute;
-    inset: 0 var(--space-2) auto auto;
-    width: clamp(var(--sz-24), 10cqi, var(--sz-40));
-    aspect-ratio: 1;
-    pointer-events: none;
-    background: url("./InventoryBox.svg") center / contain no-repeat;
-    filter: drop-shadow(0 3px 4px color-mix(in srgb, var(--chart-2) 18%, transparent));
-  }
-  & [aria-label="库存与押金"] .ui-stat:last-child .ui-stat__label::after {
-    right: 0;
-    background-image: url("./DepositShield.svg");
-  }
   @container (width < 300px) {
     & .ui-entry-row { gap: var(--space-1); }
     & .ui-entry-card { padding-inline: 0 var(--space-1); }
     & .ui-entry-card__title > .anticon { display: none; }
-    & [aria-label="库存与押金"] .ui-stat__label::after { width: var(--sz-24); }
   }
 }
 

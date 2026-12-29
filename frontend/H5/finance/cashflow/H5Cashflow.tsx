@@ -1,4 +1,4 @@
-import { FinanceMetricArt } from "@/finance/shared/FinanceMetricArt";
+import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import type { ColumnType, ColumnsType } from "antd/es/table";
 import type { ReactNode } from "react";
 import type { Cashflow } from "@/shared/api/types/finance";

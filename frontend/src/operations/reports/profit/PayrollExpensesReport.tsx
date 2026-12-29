@@ -1,3 +1,5 @@
+import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
+import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import type { ColumnsType } from "antd/es/table";
 import { useRef, useState, type ElementRef } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -60,14 +62,11 @@ export default function PayrollExpensesReport({ range }: { range: ReportRange })
         value={filter} onChange={value => setEmployee(options.find(option => option.value === value) ?? allPeople)}
         options={[allPeople, ...options]} />}
       notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
-      stats={<StatRow illustrations={mobile
-        ? [["wallet", "blue"], ["coins", "orange"], ["check", "teal"], ["list", "blue"]]
-        : ["wallet", "coins", "chart", "list"]}
-        items={[
-          { label: "工资支出", amount: total?.gross, hint: "扣款前的已发工资，已计入工作室支出。" },
-          { label: "工资扣款", amount: total?.deduction, hint: "已扣金额减去退回的扣款。" },
-          { label: "实发工资", amount: total?.net, hint: "工资支出减去工资扣款，已在经营利润中扣除。" },
-          { label: "明细笔数", amount: data ? rows.length : null, kind: "count", hint: "分次发放逐笔统计，未关联工资单的历史流水单独列示。" },
+      stats={<StatRow items={[
+          { label: "工资支出", icon: <IndicatorArt kind="payrollExpense" />, amount: total?.gross, hint: "扣款前的已发工资，已计入工作室支出。" },
+          { label: "工资扣款", icon: <IndicatorArt kind="deduction" />, amount: total?.deduction, hint: "已扣金额减去退回的扣款。" },
+          { label: "实发工资", icon: <FinanceMetricArt kind="paid" />, amount: total?.net, hint: "工资支出减去工资扣款，已在经营利润中扣除。" },
+          { label: "明细笔数", icon: <IndicatorArt kind="payrollCount" />, amount: data ? rows.length : null, kind: "count", hint: "分次发放逐笔统计，未关联工资单的历史流水单独列示。" },
         ]} />}>
       <ChartRegion loading={loading} height={mobile ? 255 : 235} bypass={!loading}>
         {rows.length > 0 && !error && <PayrollTrendChart key={JSON.stringify([params.from, params.to])}

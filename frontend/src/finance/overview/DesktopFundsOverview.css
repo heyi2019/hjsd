@@ -133,7 +133,7 @@
     & .ui-stat:nth-child(2) { --movement: var(--color-success); }
     & .ui-stat:nth-child(3) { --movement: var(--color-error); }
     & .ui-stat:last-child .ui-stat__value { color: var(--color-primary-text); }
-    & .ui-stat > .anticon {
+    & .ui-stat > .funds-movement-art {
       grid-row: span 2;
       justify-content: center;
       width: 40px;
@@ -145,7 +145,7 @@
     }
   }
   & .funds-period[data-long] .ui-stat-row {
-    & .ui-stat > .anticon { grid-row: auto; width: 28px; height: 28px; font-size: var(--fs-headline); }
+    & .ui-stat > .funds-movement-art { grid-row: auto; width: 28px; height: 28px; font-size: var(--fs-headline); }
     & .ui-stat__value { grid-column: 1 / -1; }
   }
   & .finance-period-transfers, & .funds-difference {

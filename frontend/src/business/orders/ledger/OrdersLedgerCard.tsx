@@ -1,7 +1,7 @@
 import { ListFilterResetButton } from "@/shared/ui/filters/ListFilterResetButton";
 import { DesktopToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
 import { DesktopLedger } from "../../shared/DesktopLedger";
-import { OrderMetricArt } from "./summary/OrderMetricArt";
+import { OrderMetricArt } from "@/shared/ui/statistics/OrderMetricArt";
 import { ListKeywordFilters } from "@/shared/ui/filters/ListKeywordFilters";
 import { useState, type ReactNode } from "react";
 import { lazyForm } from "@/shared/ui/LazyForm";

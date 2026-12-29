@@ -1,4 +1,5 @@
-import { FinanceMetricArt } from "@/finance/shared/FinanceMetricArt";
+import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
+import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import dayjs from "dayjs";
 import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
 import { ToolbarSelect } from "@/shared/ui/toolbar/ToolbarSelect";
@@ -207,8 +208,8 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
   </>;
   const panelTitle = pendingOnly ? "待核销对账记录" : "资金对账";
   const stats = pendingOnly ? <StatRow items={[
-    { label: "待核销", kind: "count", amount: reconciliationUnavailable ? null : total },
-    { label: "逐笔差额绝对值合计", amount: reconciliationUnavailable ? null : ctrl.checkTotals?.difference },
+    { label: "待核销", icon: <FinanceMetricArt kind="open" />, kind: "count", amount: reconciliationUnavailable ? null : total },
+    { label: "逐笔差额绝对值合计", icon: <IndicatorArt kind="difference" />, amount: reconciliationUnavailable ? null : ctrl.checkTotals?.difference },
   ]} /> : <StatRow className={mobile ? undefined : "reconciliation-stats"}
     items={stateKeys.map(key => ({
       label: states[key], icon: <FinanceMetricArt kind={key} />, kind: "count", amount: reconciliationUnavailable ? null : ctrl.checkTotals?.[key],

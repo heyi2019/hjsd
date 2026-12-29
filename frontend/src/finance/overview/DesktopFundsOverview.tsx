@@ -1,12 +1,13 @@
 import { ChartLegendMarker } from "@/shared/ui/charts/ChartLegend";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import type { ReactNode } from "react";
-import { CalendarOutlined, CheckCircleFilled, DownloadOutlined, ExclamationCircleFilled, FundOutlined, UploadOutlined, WalletOutlined } from "@ant-design/icons";
+import { CalendarOutlined, CheckCircleFilled, ExclamationCircleFilled } from "@ant-design/icons";
 import { Tooltip } from "antd";
 import type { FinanceOverview } from "../../shared/api/types/finance";
 import { money } from "../../shared/lib/format";
 import { MoneyText, StatCard, StatRow } from "../../shared/ui";
-import { MetricArt } from "@/shared/ui/statistics/MetricArt";
+import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
+import { CompositionIcon, MovementIcon } from "./FundsOverviewArt";
 import { fundsComposition } from "./fundsComposition";
 import "./DesktopFundsOverview.css";
 
@@ -35,14 +36,14 @@ export function DesktopFundsCapital({ overview, items, help }: {
             strokeDashoffset={-start} transform="rotate(-90 60 60)" />)}
         </svg>}
         <div className="funds-total-content">
-          <MetricArt illustration={["wallet", "blue"]} />
+          <IndicatorArt kind="totalFunds" className="metric-art" />
           <StatCard label="资金总额" value={<MoneyText value={total_funds} yuan />} />
         </div>
       </div>
       <div className="funds-legend" data-long={longLegend || undefined}>
         {slices.map(({ label, value, precisePercent }, index) => (
           <StatCard key={label} label={label} hint={items[index].hint}
-            icon={<ChartLegendMarker size={10} color={colors[index]} />}
+            labelIcon={<CompositionIcon index={index} />} icon={<ChartLegendMarker size={10} color={colors[index]} />}
             value={items[index].onClick ? <button type="button" className="funds-detail-link funds-share funds-occupation-link"
               aria-label={`查看${label}明细`} onClick={items[index].onClick}><MoneyText value={value} />
               {showShares && <span>{precisePercent}</span>}</button> : <Tooltip trigger={["focus", "hover"]}
@@ -59,7 +60,6 @@ export function DesktopFundsCapital({ overview, items, help }: {
   </section>;
 }
 
-const periodIcons = [WalletOutlined, DownloadOutlined, UploadOutlined, FundOutlined];
 
 export function DesktopFundsPeriod({ overview, items, help, onPending }: { onPending?: () => void;
   overview: FinanceOverview;
@@ -74,10 +74,7 @@ export function DesktopFundsPeriod({ overview, items, help, onPending }: { onPen
       <h3 aria-label="本期资金变化"><HelpHint label="本期资金变化" text="本期资金变化">{help}</HelpHint></h3>
       <span><CalendarOutlined aria-hidden /> {period.start} 至 {period.end}</span>
     </header>
-    <StatRow items={items.map((item, index) => {
-      const Icon = periodIcons[index];
-      return { ...item, icon: <Icon aria-hidden /> };
-    })} />
+    <StatRow items={items.map((item, index) => ({ ...item, icon: <MovementIcon index={index} /> }))} />
     <div className="finance-period-transfers" role="group" aria-label="本期内部划转与校准">
       <span>转入 <MoneyText value={period.transfer_in} /> 元</span>
       <span>转出 <MoneyText value={period.transfer_out} /> 元</span>
@@ -91,9 +88,9 @@ export function DesktopFundsPeriod({ overview, items, help, onPending }: { onPen
   </section>;
 }
 
-export function DesktopPoolName({ name, index }: { name: string; index: number }) {
+export function DesktopPoolName({ name }: { name: string }) {
   return <span className="funds-account-name">
-    <MetricArt illustration={["wallet", index % 2 ? "teal" : "blue"]} />
+    <IndicatorArt className="metric-art" kind="account" />
     <span>{name}</span>
   </span>;
 }

@@ -1,3 +1,4 @@
+import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -75,14 +76,11 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
       focusAfterRender(origin.current);
     }}>返回业务级损益</PermissionButton> }} />;
   return (
-    <>{detail}<div hidden={Boolean(detail)}><ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile
-        ? [["list", "blue"], ["wallet", "blue"], ["coins", "orange"], ["chart", "teal"]]
-        : ["list", "wallet", "coins", "chart"]}
-        items={[
-          { label: "已核算订单数", kind: "count", amount: data?.total.order_count == null ? "—" : String(data.total.order_count), hint: "按利润核算日期统计" },
-          { label: "订单收入", amount: data?.total.main_income ?? "-" },
-          { label: "订单支出", amount: data?.total.cost ?? "-" },
-          { label: "订单利润", amount: data?.total.main_profit ?? "-", tone: "auto" },
+    <>{detail}<div hidden={Boolean(detail)}><ListPanelCard desktopLayout="report" stats={<StatRow items={[
+          { label: "已核算订单数", icon: <IndicatorArt kind="recognizedOrders" />, kind: "count", amount: data?.total.order_count == null ? "—" : String(data.total.order_count), hint: "按利润核算日期统计" },
+          { label: "订单收入", icon: <IndicatorArt kind="orderIncome" />, amount: data?.total.main_income ?? "-" },
+          { label: "订单支出", icon: <IndicatorArt kind="orderExpense" />, amount: data?.total.cost ?? "-" },
+          { label: "订单利润", icon: <IndicatorArt kind="orderProfit" />, amount: data?.total.main_profit ?? "-", tone: "auto" },
         ]}
       />}
       title="业务级损益"

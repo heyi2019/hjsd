@@ -204,14 +204,15 @@
   .workbench-page:not(.h5-workbench) .workbench-overview .ant-card-head-wrapper { padding-block: 10px; }
 }
 .workbench-page:not(.h5-workbench) .ui-stat-row--overview .ui-stat { position: relative; }
-.workbench-secondary .metric-icon { display: none; }
-.ui-stat-row--overview .metric-icon { position: absolute; right: 17px; top: 14px; width: 28px; height: 28px; font-size: var(--fs-title-1); }
-.ui-stat-row--overview .metric-icon--earnings { color: #00b59b; }
-.ui-stat-row--overview :is(.metric-icon--stock, .anticon-team) { color: var(--color-primary); }
-.workbench-page:not(.h5-workbench) .ui-stat__value .ui-money::before { content: "¥"; }
-@container (max-width: 990px) {
-  .ui-stat-row--overview .metric-icon { display: none; }
+.workbench-page:not(.h5-workbench) .ui-stat-row--overview .ui-stat__art {
+  width: var(--sz-28);
+  height: var(--sz-28);
 }
+.workbench-page:not(.h5-workbench) .workbench-secondary .ui-stat {
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.workbench-page:not(.h5-workbench) .ui-stat__value .ui-money::before { content: "¥"; }
 
 @container (max-width: 665px) {
   .workbench-page:not(.h5-workbench) .ui-stat-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -252,7 +253,6 @@
   }
 
   & .ui-stat-row--overview > [data-testid="workbench-personal-earnings"] { --workbench-stat-accent: var(--tech-cyan); }
-  & .ui-stat-row--overview > [data-testid="workbench-personal-earnings"] .metric-icon { color: var(--tech-cyan); }
   & .ui-stat-row--overview > .ui-stat--interactive:is(:hover, :focus-visible) { border-color: var(--workbench-stat-accent); }
 
   & .task-inventory { gap: var(--space-4); }

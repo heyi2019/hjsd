@@ -1,3 +1,7 @@
+import receipt from "@/shared/ui/statistics/OrderReceipt.svg";
+import coins from "@/shared/ui/statistics/EarningsCoins.svg";
+import { OrderMetricArt } from "@/shared/ui/statistics/OrderMetricArt";
+import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { ApartmentOutlined } from "@ant-design/icons";
 import { ExpandedDetailSection } from "@/shared/ui/details/ExpandedDetailSection";
 import "@h5/operations/reports/commission/H5Commission.css";
@@ -157,14 +161,12 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
      onPageChange={onPageChange}
   />;
   return (
-    <ListPanelCard desktopLayout="report" className="commission-layout" filterClassName="commission-filters" stats={<StatRow illustrations={mobile
-        ? [["list", "blue"], ["coins", "teal"]] : ["list", "coins", "clock", "shield"]}
-        items={[
-          { label: "订单数", kind: "count", amount: data ? String(data.total.order_count) : null },
-          { label: mine ? "收益合计" : "分润合计", amount: data?.total.profit_base ?? "-", hint: mine ? undefined : "待调整和未配置订单不计入已确认分润合计。" },
+    <ListPanelCard desktopLayout="report" className="commission-layout" filterClassName="commission-filters" stats={<StatRow items={[
+          { label: "订单数", icon: mine ? <img className="desktop-metric-icon metric-art" data-tint="blue" src={receipt} alt="" /> : <span className="desktop-metric-icon metric-art" data-tint="blue"><OrderMetricArt kind="total" /></span>, kind: "count", amount: data ? String(data.total.order_count) : null },
+          { label: mine ? "收益合计" : "分润合计", icon: mine ? <img className="desktop-metric-icon metric-art" data-tint="teal" src={coins} alt="" /> : <IndicatorArt kind="commission" />, amount: data?.total.profit_base ?? "-", hint: mine ? undefined : "待调整和未配置订单不计入已确认分润合计。" },
           ...(!mine && data ? [
-            { label: "待调整", kind: "count" as const, onClick: () => setStatus("pending"), amount: data.pending_order_count ?? 0 },
-            { label: "未配置", kind: "count" as const, onClick: () => setStatus("unconfigured"), amount: data.unconfigured_order_count ?? 0 },
+            { label: "待调整", icon: <IndicatorArt kind="pending" />, kind: "count" as const, onClick: () => setStatus("pending"), amount: data.pending_order_count ?? 0 },
+            { label: "未配置", icon: <IndicatorArt kind="unconfigured" />, kind: "count" as const, onClick: () => setStatus("unconfigured"), amount: data.unconfigured_order_count ?? 0 },
           ] : []),
         ]}
       />} title={mine ? "我的收益" : "分润对账"} hideTitle={!mine} help={mine ? "仅展示当前登录用户在分润配置中获得的收益。" : undefined} periodControl={picker}

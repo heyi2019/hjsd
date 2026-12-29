@@ -1,3 +1,4 @@
+import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { useContractFilters } from "./hooks/useContractFilters";
 import { recoveryPresentation } from "./components/RecoveryNotice";
@@ -8,7 +9,7 @@ import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { DesktopToolbar } from "../../shared/ui/toolbar/DesktopToolbar";
 import { DesktopLedger } from "../shared/DesktopLedger";
 import { columnKey } from "@/shared/lib/lists/listColumns";
-import { ContractMetricArt } from "./components/ContractMetricArt";
+import { ContractMetricArt } from "@/shared/ui/statistics/ContractMetricArt";
 import { ContractDetails } from "./components/ContractDetails";
 import { ContractProgress } from "./components/ContractProgress";
 import { H5Contracts } from "@h5/business/installments/H5Contracts";
@@ -27,7 +28,7 @@ import { DataTable, ErrorBanner, ExportButton, MoneyText, PermissionButton, Stat
 import { useContractTableController } from "./hooks/useContractTableController";
 import { InstallmentModals } from "./modals/InstallmentModals";
 
-const REMINDER_CARDS = [["DUE_TODAY", "今日应收", "due"], ["DUE_SOON", "未来3天到期", "remaining"], ["OVERDUE", "逾期合约", "late"]] as const;
+const REMINDER_CARDS = [["DUE_TODAY", "今日应收", "todayDue"], ["DUE_SOON", "未来3天到期", "soonDue"], ["OVERDUE", "逾期合约", "late"]] as const;
 
 function ContractTable({
   contractType,
@@ -145,7 +146,7 @@ function ContractTable({
             const fallback = key === "OVERDUE" && !totalsLoading && !totalsError ? overdueCount : null;
             return {
               label: reminder ? `${label} · ${reminder.count}单` : label,
-              icon: <ContractMetricArt kind={icon} />,
+              icon: icon === "late" ? <ContractMetricArt kind={icon} /> : <IndicatorArt className="ledger-metric-art" kind={icon} />,
               amount: reminder?.amount ?? fallback,
               yuan: Boolean(reminder),
               tone: key === "OVERDUE" && (reminder?.count ?? fallback ?? 0) > 0 ? "warn" as const : "plain" as const,

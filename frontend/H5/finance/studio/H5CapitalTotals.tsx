@@ -1,6 +1,6 @@
 import { h5FinanceTotalsClass } from "../shared/H5FinanceReport";
 import type { AmountCountItem } from "@/finance/shared/AmountCountSummary";
-import { FinanceMetricArt } from "@/finance/shared/FinanceMetricArt";
+import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import { StatRow } from "@/shared/ui/statistics/StatCard";
 
 export function H5CapitalTotals({ items, count }: { items: readonly AmountCountItem[]; count: number }) {

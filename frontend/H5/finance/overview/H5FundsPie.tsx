@@ -1,3 +1,4 @@
+import { CompositionIcon } from "@/finance/overview/FundsOverviewArt";
 import { ChartLegendMarker } from "@/shared/ui/charts/ChartLegend";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { useId, type ReactNode } from "react";
@@ -26,7 +27,7 @@ export function H5FundsPie({ total, items, asOf, help }: {
     <div className={`h5-funds-pie__top ${h5FinanceTotalsClass(total) ?? ""}`}>
       <div>
         <div className="h5-funds-pie__title">
-          <H5FundsWallet coin /><HelpHint label="资金构成" text="资金总额">{help}</HelpHint>
+          <H5FundsWallet total /><HelpHint label="资金构成" text="资金总额">{help}</HelpHint>
         </div>
         <MoneyText value={total} yuan strong />
         <span className="muted">截至 {asOf}</span>
@@ -49,7 +50,7 @@ export function H5FundsPie({ total, items, asOf, help }: {
     </div>
     <StatRow className={h5FinanceTotalsClass(...items.map(item => item.value))}
       items={slices.map(({ label, value, percent, color }, index) => ({
-        label, amount: value, onClick: items[index].onClick, yuan: true,
+        label, labelIcon: <CompositionIcon index={index} />, amount: value, onClick: items[index].onClick, yuan: true,
         icon: showShares ? <>
           <ChartLegendMarker className="h5-funds-pie__dot" size={11} color={color} />
           <span className="h5-funds-pie__share">{percent}</span>

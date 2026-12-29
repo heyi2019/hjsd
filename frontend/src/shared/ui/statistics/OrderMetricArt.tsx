@@ -123,11 +123,11 @@ const illustrations = {
   cancelled: { Art: CancelledFolder, shadow: "#607eb3" },
 };
 
-export function OrderMetricArt({ kind }: { kind: keyof typeof illustrations }) {
+export function OrderMetricArt({ kind, inline }: { inline?: boolean; kind: keyof typeof illustrations }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const { Art, shadow } = illustrations[kind];
   return (
-    <svg className="order-metric-art ledger-metric-art" data-kind={kind} viewBox="0 0 100 94" aria-hidden="true" focusable="false">
+    <svg className="order-metric-art ledger-metric-art" data-kind={inline ? undefined : kind} viewBox="0 0 100 94" aria-hidden="true" focusable="false">
       <defs>
         <radialGradient id={`${id}-shadow`}>
           <stop stopColor={shadow} stopOpacity="var(--ledger-art-shadow-opacity, .48)" />

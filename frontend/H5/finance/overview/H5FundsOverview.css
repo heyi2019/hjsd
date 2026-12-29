@@ -94,7 +94,7 @@
     & > span { margin-inline-start: auto; font: var(--font-caption-2); white-space: nowrap; }
     & .ant-btn { width: var(--sz-20); padding: 0; color: var(--funds-muted); }
   }
-  & .h5-period-icon {
+  & :is(.h5-period-icon, .funds-movement-art) {
     width: var(--space-px36);
     height: var(--space-px36);
     grid-area: 1 / 1 / 3;
@@ -112,8 +112,6 @@
     color: var(--funds-blue);
     margin-inline-end: var(--space-1);
   }
-  & .h5-period-icon--in { color: color-mix(in srgb, var(--color-success), var(--chart-4) 70%); }
-  & .h5-period-icon--out { color: color-mix(in srgb, var(--color-error) 48%, tomato); }
   & .ui-stat {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: auto auto;
@@ -141,15 +139,15 @@
       padding-inline-start: 0;
       &:nth-child(even) { padding-inline-start: var(--space-2); }
     }
-    & .ui-stat .h5-period-icon { width: var(--sz-28); height: var(--sz-28); padding: var(--space-1); }
+    & .ui-stat .funds-movement-art { width: var(--sz-28); height: var(--sz-28); padding: var(--space-1); }
   }
   @container (width < 15rem) {
-    & .ui-stat .h5-period-icon { grid-area: 1 / 1; width: var(--sz-20); height: var(--sz-20); padding: var(--space-half); }
+    & .ui-stat .funds-movement-art { grid-area: 1 / 1; width: var(--sz-20); height: var(--sz-20); padding: var(--space-half); }
     & .ui-stat__value { grid-column: 1 / -1; }
   }
   /* 数字较长时图标退到标题左侧，金额使用本格整行。 */
   & :is(.h5-finance-totals--compact, .h5-finance-totals--long, .h5-finance-totals--stacked) {
-    & .ui-stat .h5-period-icon {
+    & .ui-stat .funds-movement-art {
       grid-area: 1 / 1;
       width: var(--sz-20);
       height: var(--sz-20);

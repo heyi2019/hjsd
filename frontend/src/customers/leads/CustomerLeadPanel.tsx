@@ -1,3 +1,4 @@
+import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { useH5Back } from "@h5/shared/ui/useH5Back";
@@ -167,7 +168,7 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
         </>
       }
       stats={!todo &&
-        <StatRow illustrations={[["list", "blue"], ["clock", "orange"]]} items={[{ label: "需求总数", kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", onClick: () => filterOpen(true), kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
+        <StatRow items={[{ label: "需求总数", icon: <IndicatorArt kind="requests" />, kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.total_count) : null }, { label: "待跟进", icon: <IndicatorArt kind="followUp" />, onClick: () => filterOpen(true), kind: "count", amount: summaryLoading ? null : summaryError ? "不可用" : summary ? String(summary.open_count) : null, tone: "warn" }]} />
       }
     >
       {todo && todo !== "UNASSIGNED" && <Segmented<LeadTodo> className="lead-todo-dates" aria-label="待办日期" value={todo} options={[

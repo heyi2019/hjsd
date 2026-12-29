@@ -1,3 +1,4 @@
+import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
@@ -170,10 +171,10 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
     primaryControl={inventory ? <>{range.toolbarAction}<span>入库日期</span></> : mobile ? range.toolbarAction : undefined}
     exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} teamName={teamName} params={{ ...params, desktop_columns: true }} />}
     stats={dimension === "ranking" && loading ? <ChartRegion loading height={mobile ? 145 : 79} /> : coverage && !error && <StatRow items={[
-      { label: "已归属订单数", amount: coverage.orders, onClick: coverage.orders ? () => setSelection({ view: "assigned", title: "已归属订单" }) : undefined, kind: "count", hint: "同一订单按单去重" },
-      { label: teamId ? "团队已归属业绩" : "已归属订单利润", amount: coverage.profit, kind: "money" },
-      { label: "待调整单数", amount: coverage.pending, onClick: coverage.pending ? () => setSelection({ view: "pending", title: "待调整订单" }) : undefined, kind: "count" },
-      { label: "未配置单数", amount: coverage.unconfigured, onClick: coverage.unconfigured ? () => setSelection({ view: "unconfigured", title: "未配置订单" }) : undefined, kind: "count",
+      { label: "已归属订单数", icon: <IndicatorArt kind="assignedOrders" />, amount: coverage.orders, onClick: coverage.orders ? () => setSelection({ view: "assigned", title: "已归属订单" }) : undefined, kind: "count", hint: "同一订单按单去重" },
+      { label: teamId ? "团队已归属业绩" : "已归属订单利润", icon: <IndicatorArt kind={teamId ? "teamResults" : "assignedProfit"} />, amount: coverage.profit, kind: "money" },
+      { label: "待调整单数", icon: <IndicatorArt kind="pending" />, amount: coverage.pending, onClick: coverage.pending ? () => setSelection({ view: "pending", title: "待调整订单" }) : undefined, kind: "count" },
+      { label: "未配置单数", icon: <IndicatorArt kind="unconfigured" />, amount: coverage.unconfigured, onClick: coverage.unconfigured ? () => setSelection({ view: "unconfigured", title: "未配置订单" }) : undefined, kind: "count",
         hint: teamId ? "仅含已关联本团队分润人员的订单" : "含可分润但尚无分润记录的订单及分润规则未配置的订单" },
     ]} />}
     notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>

@@ -94,11 +94,11 @@ function WarningTriangle({ id }: { id: string }) {
 const art = { stock: StockBoxes, cost: CoinStacks, aging: ClockFace, overdue: WarningTriangle };
 const shadow = { stock: "#003ed9", cost: "#19b664", aging: "#fe930c", overdue: "#ff4932" };
 
-export function InventoryMetricArt({ kind }: { kind: keyof typeof art }) {
+export function InventoryMetricArt({ kind, inline }: { inline?: boolean; kind: keyof typeof art }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const Illustration = art[kind];
   return (
-    <svg className="inventory-metric-art ledger-metric-art" data-kind={kind} viewBox="0 0 100 94" aria-hidden="true" focusable="false">
+    <svg className="inventory-metric-art ledger-metric-art" data-kind={inline ? undefined : kind} viewBox="0 0 100 94" aria-hidden="true" focusable="false">
       <defs>
         <radialGradient id={`${id}-shadow`}>
           <stop stopColor={shadow[kind]} stopOpacity="var(--ledger-art-shadow-opacity, .54)" />

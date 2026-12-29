@@ -1,3 +1,5 @@
+import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
+import { OrderMetricArt } from "@/shared/ui/statistics/OrderMetricArt";
 import { Fragment } from "react";
 import { PartyOrderNumber } from "../shared/detail/PartyOrderNumber";
 import { copyText } from "@/shared/lib/clipboard";
@@ -84,11 +86,11 @@ export function CounterpartyDetailDrawer({ selection, fieldDefs, fieldConfigReso
       fieldDefs={fieldDefs} resource={fieldConfigResource} columns={columns} inline={inline} showIcon={desktop} />
   );
   const metrics: React.ComponentProps<typeof StatRow>["items"] | undefined = overview ? [
-    { label: "订单数", kind: "count", amount: overview.order_count, testId: "counterparty-detail-order-count" },
-    { label: "累计利润", amount: overview.cumulative_profit, kind: "money", yuan: inline, testId: "counterparty-detail-profit" },
+    { label: "订单数", labelIcon: <IndicatorArt inline kind="linkedOrders" />, kind: "count", amount: overview.order_count, testId: "counterparty-detail-order-count" },
+    { label: "累计利润", labelIcon: <IndicatorArt inline kind="lifetimeProfit" />, amount: overview.cumulative_profit, kind: "money", yuan: inline, testId: "counterparty-detail-profit" },
     ...(desktop ? [
-      { label: "进行中订单", kind: "count" as const, amount: overview.active_order_count },
-      { label: "已完成订单", kind: "count" as const, amount: overview.completed_order_count },
+      { label: "进行中订单", labelIcon: <OrderMetricArt inline kind="active" />, kind: "count" as const, amount: overview.active_order_count },
+      { label: "已完成订单", labelIcon: <OrderMetricArt inline kind="completed" />, kind: "count" as const, amount: overview.completed_order_count },
     ] : []),
   ] : undefined;
   const DetailGroup = inline ? "section" : Fragment;

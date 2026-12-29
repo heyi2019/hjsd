@@ -1,4 +1,4 @@
-import { FinanceMetricArt } from "@/finance/shared/FinanceMetricArt";
+import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import { AMOUNT_COUNT_PLACEHOLDER, type AmountCountItem, type AmountCountSummaryStatus } from "@/finance/shared/AmountCountSummary";
 import { StatRow } from "@/shared/ui/statistics/StatCard";
 import { h5FinanceTotalsClass } from "./H5FinanceReport";

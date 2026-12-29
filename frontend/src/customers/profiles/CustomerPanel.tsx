@@ -1,3 +1,4 @@
+import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { ListKeywordFilters } from "@/shared/ui/filters/ListKeywordFilters";
@@ -66,11 +67,10 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
     } : undefined}
   />;
   const stats = (
-    <StatRow illustrations={[["team", "blue"], ["calendar", "orange"], ["user", "green"]]}
-      items={[
-        { label: "总数", kind: "count", amount: summaryAmount(summary?.total_count) },
-        { label: "本期新增", kind: "count", amount: error ? "不可用" : periodCount },
-        { label: "今日新增", kind: "count", amount: summaryAmount(summary?.today_count) },
+    <StatRow items={[
+        { label: "总数", icon: <IndicatorArt kind="customers" />, kind: "count", amount: summaryAmount(summary?.total_count) },
+        { label: "本期新增", icon: <IndicatorArt kind="recentCustomers" />, kind: "count", amount: error ? "不可用" : periodCount },
+        { label: "今日新增", icon: <IndicatorArt kind="newCustomers" />, kind: "count", amount: summaryAmount(summary?.today_count) },
       ]}
     />
   );

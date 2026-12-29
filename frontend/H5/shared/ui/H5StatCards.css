@@ -66,7 +66,7 @@
   & > .ui-stat:has([data-tint="teal"], [data-tint="green"], [data-kind="completed"], [data-kind="paid"], [data-kind="cost"]) { --stat-accent: var(--stat-art-teal, #00987c); }
   & > .ui-stat:has([data-tint="purple"]) { --stat-accent: var(--stat-art-purple, #8056df); }
   & > .ui-stat:has([data-tint="orange"], [data-kind="aging"], [data-kind="due"], [data-kind="active"], .anticon-dollar) { --stat-accent: var(--stat-art-amber, #d87712); }
-  & > .ui-stat:is(.ui-stat--warn, :has([data-kind="late"], [data-kind="overdue"])) { --stat-accent: var(--color-error); }
+  & > .ui-stat:is(.ui-stat--warn, :has([data-tint="red"], [data-kind="late"], [data-kind="overdue"])) { --stat-accent: var(--color-error); }
 
   & .ui-stat > :is(svg[data-kind], .desktop-metric-icon) {
     display: inline-grid;

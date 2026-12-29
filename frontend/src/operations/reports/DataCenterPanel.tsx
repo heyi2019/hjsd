@@ -1,3 +1,5 @@
+import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
+import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 /** 数据中心：订单、三类成本与经营利润构成总览；资金明细仍归资金中心负责。 */
@@ -128,8 +130,8 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
   </HelpHint></div>;
   const ProfitAmount = openPnl ? "button" : "div";
   const flows = [
-    { label: "核算收入", amount: summary?.recognized_income ?? "—", onClick: summary && canReadRecognized ? () => openDetail("recognized_income") : undefined },
-    { label: "核算支出", amount: summary?.recognized_expense ?? "—", onClick: summary && canReadRecognized ? () => openDetail("recognized_expense") : undefined },
+    { label: "核算收入", ...(mobile ? { labelIcon: <IndicatorArt inline kind="recognizedIncome" /> } : { icon: <IndicatorArt kind="recognizedIncome" /> }), amount: summary?.recognized_income ?? "—", onClick: summary && canReadRecognized ? () => openDetail("recognized_income") : undefined },
+    { label: "核算支出", ...(mobile ? { labelIcon: <IndicatorArt inline kind="recognizedExpense" /> } : { icon: <IndicatorArt kind="recognizedExpense" /> }), amount: summary?.recognized_expense ?? "—", onClick: summary && canReadRecognized ? () => openDetail("recognized_expense") : undefined },
   ];
   const error = <ErrorBanner error={loadError} onRetry={reload} retrying={loading} />;
   const content = (
@@ -144,14 +146,14 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
         </HelpHint></h3>
         {mobile ? <>
           <ProfitAmount className="h5-data-center__net" onClick={openPnl}>
-            <span>经营利润</span>
+            <span><IndicatorArt inline kind="operatingProfit" /> 经营利润</span>
             <MoneyText value={summary?.operating_profit} tone="auto" emptyText="—" />
           </ProfitAmount>
           <StatRow className="h5-data-center__flows" items={flows} />
           {orderLinks}
         </> : <>
-          <StatRow illustrations={["wallet", "coins", "chart"]} items={[
-            ...flows, { label: "经营利润", amount: summary?.operating_profit ?? "—", onClick: openPnl, tone: "auto" },
+          <StatRow items={[
+            ...flows, { label: "经营利润", icon: <IndicatorArt kind="operatingProfit" />, amount: summary?.operating_profit ?? "—", onClick: openPnl, tone: "auto" },
           ]} />
           {orderLinks}
           <ProfitWaterfall loading={loading} summary={summary} actions={actions} />
@@ -161,10 +163,10 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
 
       <section className="ui-stack" aria-label="库存与押金">
         <h3>库存与押金</h3>
-        <StatRow illustrations={mobile ? undefined : ["wallet", "shield"]} items={[
-          { label: "在库成本", onClick: summary && can("inventory.read") ? onOpenStock : undefined, amount: summary?.in_transit_cost ?? "—",
+        <StatRow items={[
+          { label: "在库成本", ...(mobile ? { labelIcon: <IndicatorArt inline kind="stockCost" /> } : { icon: <IndicatorArt kind="stockCost" /> }), onClick: summary && can("inventory.read") ? onOpenStock : undefined, amount: summary?.in_transit_cost ?? "—",
             hint: mobile ? <H5ReportHint kind="stock" /> : "所选期间入库且当前在库的订单，按累计支出减收入计算，不含押金收支" },
-          { label: "押金占用", onClick: summary && canReadDeposits ? () => setShowDeposits(true) : undefined, amount: canReadDeposits ? summary?.deposit_held ?? "—" : "—",
+          { label: "押金占用", ...(mobile ? { labelIcon: <FinanceMetricArt inline kind="held" /> } : { icon: <FinanceMetricArt kind="held" /> }), onClick: summary && canReadDeposits ? () => setShowDeposits(true) : undefined, amount: canReadDeposits ? summary?.deposit_held ?? "—" : "—",
             hint: mobile ? <H5ReportHint kind="deposit" /> : "当前可见账簿和资金账户截至今日的在押余额，不受报表期间影响" },
         ]} />
       </section>
@@ -172,10 +174,10 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
       {mobile ? <section className="ui-stack" aria-label="经营利润构成">
         <h3><HelpHint label="经营利润构成" text="经营利润构成">经营利润 = 订单利润 + 工作室净额。工作室净额 = 工作室收入 − 工作室支出。</HelpHint></h3>
         <StatRow items={[
-          { label: "订单利润", onClick: actions.订单利润, amount: summary?.account_sale_profit ?? "—" },
-          { label: "工作室收入", onClick: actions.工作室收入, amount: summary?.studio_other_income ?? "—" },
-          { label: "工作室支出", onClick: actions.工作室支出, amount: summary?.studio_cost ?? "—" },
-          { label: "经营利润", onClick: actions.经营利润, amount: summary?.operating_profit ?? "—", tone: "auto" },
+          { label: "订单利润", labelIcon: <IndicatorArt inline kind="orderProfit" />, onClick: actions.订单利润, amount: summary?.account_sale_profit ?? "—" },
+          { label: "工作室收入", labelIcon: <FinanceMetricArt inline kind="studioIn" />, onClick: actions.工作室收入, amount: summary?.studio_other_income ?? "—" },
+          { label: "工作室支出", labelIcon: <FinanceMetricArt inline kind="studioOut" />, onClick: actions.工作室支出, amount: summary?.studio_cost ?? "—" },
+          { label: "经营利润", labelIcon: <IndicatorArt inline kind="operatingProfit" />, onClick: actions.经营利润, amount: summary?.operating_profit ?? "—", tone: "auto" },
         ]} />
         {costEntry}
       </section> : null}

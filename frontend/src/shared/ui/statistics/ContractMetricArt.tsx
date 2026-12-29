@@ -1,10 +1,10 @@
 import { useId } from "react";
 
 const colors = { total: "#6dbaff", due: "#ffad17", paid: "#12d885", remaining: "#62addb", late: "#ff6266" };
-export function ContractMetricArt({ kind }: { kind: keyof typeof colors }) {
+export function ContractMetricArt({ kind, inline }: { inline?: boolean; kind: keyof typeof colors }) {
   const id = useId().replace(/:/g, "");
   const color = colors[kind];
-  return <svg className="ledger-metric-art" data-kind={kind} viewBox="0 0 100 94" aria-hidden="true">
+  return <svg className="ledger-metric-art" data-kind={inline ? undefined : kind} viewBox="0 0 100 94" aria-hidden="true">
     <defs>
       <linearGradient id={id} x2=".75" y2="1">
         <stop stopColor="var(--ledger-art-glint, white)" /><stop offset=".38" stopColor={color} stopOpacity=".6" />

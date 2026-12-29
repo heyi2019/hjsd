@@ -17,8 +17,8 @@ export function H5FundsAccounts({ count, help, transfer, transferNotice, columns
   // 只装饰已配置为可见的账户名。其余列保留原渲染及配置顺序，由表格提供展开入口。
   const fields = columns.map(column => columnKey(column) === "pool_code" ? {
     ...column,
-    render: (_value: unknown, account: Pool, index: number) => <>
-      <H5FundsWallet teal={index % 2 === 1} />
+    render: (_value: unknown, account: Pool) => <>
+      <H5FundsWallet />
       <span>{account.name}</span>
     </>,
   } : column);

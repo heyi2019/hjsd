@@ -1,3 +1,4 @@
+import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { ListKeywordFilters } from "@/shared/ui/filters/ListKeywordFilters";
@@ -72,10 +73,10 @@ function CounterpartyPanelContent({ active = true, focusId, counterpartyNo, crea
             {mobile ? "新建" : "新建合作方"}
           </ListActionButton>
         }
-        stats={<StatRow illustrations={[["team", "blue"], ["calendar", "orange"], ["user", "green"]]} items={[
-          { label: "总数", kind: "count", amount: !loading && !error && !countsError ? counts.history ?? null : null },
-          { label: "本期新增", kind: "count", amount: createdPeriod && rows && !loading && !error ? total : null },
-          { label: "今日新增", kind: "count", amount: !loading && !error && !countsError ? counts.today ?? null : null },
+        stats={<StatRow items={[
+          { label: "总数", icon: <IndicatorArt kind="partners" />, kind: "count", amount: !loading && !error && !countsError ? counts.history ?? null : null },
+          { label: "本期新增", icon: <IndicatorArt kind="recentPartners" />, kind: "count", amount: createdPeriod && rows && !loading && !error ? total : null },
+          { label: "今日新增", icon: <IndicatorArt kind="newPartners" />, kind: "count", amount: !loading && !error && !countsError ? counts.today ?? null : null },
         ]} />}
         notices={
           <ErrorBanner error={error ?? countsError} onRetry={() => void load()} retrying={loading} />

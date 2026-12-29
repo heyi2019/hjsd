@@ -1,4 +1,4 @@
-import { FinanceMetricArt } from "@/finance/shared/FinanceMetricArt";
+import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import "@/shared/styles/ui-components/payroll.css";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { H5FinanceList, h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";

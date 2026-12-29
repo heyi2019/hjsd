@@ -1,3 +1,4 @@
+import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import dayjs from "dayjs";
 import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
@@ -77,14 +78,11 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
     },
   ];
   return (
-    <><div hidden={!!month}><ListPanelCard desktopLayout="report" stats={<StatRow illustrations={mobile
-        ? [["wallet", "blue"], ["coins", "orange"], ["pie", "blue"], ["chart", "teal"]]
-        : ["wallet", "coins", "coins", "chart"]}
-        items={[
-          { label: "收入", amount: data?.total.income ?? "-" },
-          { label: "订单支出", amount: data?.total.cost ?? "-" },
-          { label: "返点（其中项）", amount: data?.total.rebate ?? "-" },
-          { label: "订单利润", amount: data?.total.net_profit ?? "-", tone: "auto" },
+    <><div hidden={!!month}><ListPanelCard desktopLayout="report" stats={<StatRow items={[
+          { label: "收入", icon: <IndicatorArt kind="orderIncome" />, amount: data?.total.income ?? "-" },
+          { label: "订单支出", icon: <IndicatorArt kind="orderExpense" />, amount: data?.total.cost ?? "-" },
+          { label: "返点（其中项）", icon: <IndicatorArt kind="rebate" />, amount: data?.total.rebate ?? "-" },
+          { label: "订单利润", icon: <IndicatorArt kind="orderProfit" />, amount: data?.total.net_profit ?? "-", tone: "auto" },
         ]}
       />} title={title ?? "订单利润明细"} periodControl={picker}
       primaryControl={mobile ? <>{title && <strong>{title}</strong>}{range.toolbarAction}

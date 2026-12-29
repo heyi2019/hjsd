@@ -7,7 +7,7 @@ import { H5PartyList } from "@h5/customers/shared/H5PartyList";
 import { partyDetailPath } from "../../shared/lib/partyNavigation";
 import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { CustomerListEmpty } from "../shared/list/CustomerListEmpty";
-import { CustomerListSearch } from "../shared/list/CustomerListSearch";
+import { CustomerListSearch, PendingCustomerSearch } from "../shared/list/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { CustomerStatusFilter } from "../shared/list/CustomerStatusFilter";
 import type { ReactNode } from "react";
@@ -79,7 +79,10 @@ function CounterpartyPanelContent({ active = true, focusId, counterpartyNo, crea
           { label: "今日新增", icon: <IndicatorArt kind="newPartners" />, kind: "count", amount: !loading && !error && !countsError ? counts.today ?? null : null },
         ]} />}
         notices={
-          <ErrorBanner error={error ?? countsError} onRetry={() => void load()} retrying={loading} />
+          <>
+            <PendingCustomerSearch input={searchInput} keyword={keyword} restore={setSearchInput} />
+            <ErrorBanner error={error ?? countsError} onRetry={() => void load()} retrying={loading} />
+          </>
         }
         primaryControl={
           <CustomerListSearch type="search" aria-label="搜索合作方" maxLength={128} value={searchInput}

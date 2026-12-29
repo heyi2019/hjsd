@@ -91,7 +91,7 @@ export function CounterpartyFormModals({
         renderContent={renderForm}
       >
         <BusinessRegistrationSection title="合作方信息" h5Icon={<ContactsOutlined />} h5Submit={!activeExtraCount && createAction}>
-        <CfgItem name="display_name" label="名称" rules={[{ required: true }]}>
+        <CfgItem name="display_name" label="名称" rules={[{ required: true, whitespace: true, message: "请输入合作方名称" }]}>
           <Input />
         </CfgItem>
         <CfgItem name="type" label="类型" rules={[{ required: true }]}>
@@ -147,7 +147,7 @@ export function CounterpartyFormModals({
         renderContent={renderForm}
       >
         <BusinessRegistrationSection title="合作方信息" h5Icon={<ContactsOutlined />} h5Submit={!activeExtraCount && saveAction}>
-        <Form.Item name="display_name" label="名称" rules={[{ required: true }]}>
+        <Form.Item name="display_name" label="名称" rules={[{ required: true, whitespace: true, message: "请输入合作方名称" }]}>
           <Input />
         </Form.Item>
         <Form.Item name="type" label="类型" rules={[{ required: true }]}>

@@ -40,6 +40,14 @@
     padding-inline: var(--space-2);
     border: 0;
     --stat-base-tint: 2%;
+    &:has(> [data-kind="soonDue"], > [data-kind="todayDue"]) {
+      grid-template-columns: minmax(0, 1fr) min(var(--sz-40), 30%);
+      & > svg[data-kind] { width: 100%; }
+      @media (max-width: 420px) {
+        & .ui-stat__label { grid-column: 1 / -1; }
+        & > svg[data-kind] { grid-row: 2; width: var(--sz-34); }
+      }
+    }
     & > svg[data-kind] {
       grid-row: 1 / span 2;
       justify-self: end;

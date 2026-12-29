@@ -78,7 +78,10 @@
     }
     & .ui-stat__label { font-weight: 500; }
     & .ui-stat__value { color: var(--color-primary-text); }
-    &[data-long] .funds-total-content { width: 58%; }
+    &[data-long] .funds-total-content {
+      width: 66%;
+      & .ui-stat__value { font-size: clamp(var(--fs-14), 8cqi, var(--fs-title-3)); }
+    }
   }
   & .funds-composition[data-shares="false"] .funds-total {
     border-radius: 50%;

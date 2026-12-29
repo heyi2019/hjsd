@@ -130,11 +130,6 @@
   & .ui-entry-card__title {
     display: flex;
     align-items: center;
-    & > .anticon {
-      color: var(--color-primary);
-      font-size: var(--fs-headline);
-      margin-inline-end: var(--space-1-half);
-    }
   }
   & .ui-entry-card__value {
     color: var(--color-primary-text);
@@ -144,7 +139,6 @@
   @container (width < 300px) {
     & .ui-entry-row { gap: var(--space-1); }
     & .ui-entry-card { padding-inline: 0 var(--space-1); }
-    & .ui-entry-card__title > .anticon { display: none; }
   }
 }
 
@@ -158,6 +152,6 @@
     background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--tech-glow) 56%, transparent), transparent 65%), var(--tech-panel);
   }
   & .ui-entry-card:not(.ui-entry-card--disabled) {
-    &::after, & .ui-entry-card__title > .anticon { color: var(--tech-cyan); }
+    &::after { color: var(--tech-cyan); }
   }
 }

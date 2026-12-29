@@ -3,7 +3,7 @@ import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 /** 数据中心：订单、三类成本与经营利润构成总览；资金明细仍归资金中心负责。 */
-import { ClockCircleOutlined, ProfileOutlined } from "@ant-design/icons";
+import { OrderMetricArt } from "@/shared/ui/statistics/OrderMetricArt";
 import "@h5/operations/reports/data_center/H5DataCenter.css";
 import { H5ReportHint } from "@h5/operations/reports/H5ReportHint";
 import { validOverview } from "./reportValidation";
@@ -77,14 +77,14 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
     <EntryRow>
       <EntryCard
         title="订单总数"
-        icon={mobile && <ProfileOutlined aria-hidden />}
+        icon={<span className="ui-stat__art"><OrderMetricArt inline kind="total" /></span>}
         value={summary === null ? unavailableValue : String(summary.order_count)}
         disabled={orderCardsUnavailable}
         onClick={target => openOrders(target)}
       />
       <EntryCard
         title="进行中"
-        icon={mobile && <ClockCircleOutlined aria-hidden />}
+        icon={<span className="ui-stat__art"><OrderMetricArt inline kind="active" /></span>}
         value={summary === null ? unavailableValue : String(summary.active_order_count)}
         help="属于全部订单"
         disabled={orderCardsUnavailable}

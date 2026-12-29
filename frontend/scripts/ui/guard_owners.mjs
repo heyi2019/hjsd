@@ -1,6 +1,8 @@
 // 底层组件仅由这些实现文件直接引用，其他调用方必须走共享入口。
 export const MODAL_OWNERS = new Set(["BusinessActionModal", "FeatureModal", "ConfirmDialog"]
   .map(name => "src/shared/ui/modals/" + name + ".tsx"));
+export const CONFIRM_BUTTON_OWNER = "src/shared/ui/ConfirmButton.tsx";
+export const CONFIRM_API_OWNER = "src/shared/ui/appFeedback.ts";
 export const SELECT_OWNER = "src/shared/ui/Select.tsx";
 export const SEARCH_OWNER = "src/shared/ui/filters/SearchInput.tsx";
 export const POOL_OWNER = "src/shared/lib/referenceOptions.ts";

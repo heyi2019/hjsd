@@ -160,6 +160,37 @@ export function inspectBoundaries(standard) {
     const group = el.closest(".business-registration-section__fields,.business-registration-group__fields,.business-registration-field");
     return form.tiers[group?.matches(".business-registration-field") ? 2 : group?.matches(".business-registration-group__fields") ? 1 : 0];
   }
+  function readableLabel(label) {
+    if (!visible(label) || !label.innerText.trim()) return false;
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    let {left,right,top,bottom} = range.getBoundingClientRect();
+    for (let node = label; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      const inset = style.clipPath.match(/^inset\(([^)]+)\)/);
+      const x = /^(hidden|clip)$/.test(style.overflowX), y = /^(hidden|clip)$/.test(style.overflowY);
+      // 可滚动区域中的文字可以随滚动露出。外层裁切须检查滚动窗口本身。
+      const scrollX = /^(auto|scroll)$/.test(style.overflowX) && node.scrollWidth > node.clientWidth;
+      const scrollY = /^(auto|scroll)$/.test(style.overflowY) && node.scrollHeight > node.clientHeight;
+      if (!inset && !x && !y && !scrollX && !scrollY) continue;
+      const box = node.getBoundingClientRect();
+      if (scrollX) { left = box.left; right = box.right; }
+      if (scrollY) { top = box.top; bottom = box.bottom; }
+      const [t,r=t,b=t,l=r] = inset ? inset[1].split(" round ")[0].split(/\s+/) : ["0"];
+      const px = (v,size) => parseFloat(v) * (v.endsWith("%") ? size/100 : 1);
+      if (x || inset) {
+        left = Math.max(left,box.left+px(l,box.width));
+        right = Math.min(right,box.right-px(r,box.width));
+      }
+      if (y || inset) {
+        top = Math.max(top,box.top+px(t,box.height));
+        bottom = Math.min(bottom,box.bottom-px(b,box.height));
+      }
+      if (right <= left || bottom <= top) return false;
+    }
+    return true;
+  }
+  coverage.formRow = 0;
   coverage.formPair = coverage.formControl = coverage.formLabel = coverage.formSubmit = 0;
   for (const container of allVisible(".business-registration-form")) {
     const compact = container.closest(".compact-form-modal");
@@ -172,7 +203,7 @@ export function inspectBoundaries(standard) {
       coverage.formLabel++;
       fontSize(label, fieldSize(label,true));
     }
-    for (const label of nodes(labelSelector)) measureLabel(label);
+    for (const label of nodes(labelSelector).filter(readableLabel)) measureLabel(label);
     for (const el of nodes("textarea,select,input:not([type=hidden],[type=radio],[type=checkbox],[type=submit],[type=reset],[type=button],[type=image],[type=file],[type=range],[type=color]),.ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector")) {
       if (el.parentElement.closest(".ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector")) continue;
       const small = compact || el.matches(".ant-picker-small,.ant-input-sm,.ant-input-number-sm") ||
@@ -196,7 +227,7 @@ export function inspectBoundaries(standard) {
         label.closest(".ant-form-item-row,.business-registration-field,.form-field") === row &&
         (!label.htmlFor || el.contains(label.control) || group?.contains(label.control)));
       const labels = [...(entries[0]?.labels ?? []), ...references, ...local];
-      const label = labels.find(l => visible(l) && l.innerText.trim() && getComputedStyle(l).clipPath !== "inset(50%)");
+      const label = labels.find(readableLabel);
       if (!label) {
         record("field-label",el,0,"可见字段标签");
         continue;
@@ -212,8 +243,9 @@ export function inspectBoundaries(standard) {
       counts.gaps++;
       const a = label.getBoundingClientRect(), b = el.getBoundingClientRect();
       const horizontal = b.left - a.right;
-      const offset = (a.top + a.bottom - b.top - b.bottom) / 2;
+      const offset = (a.top + a.bottom - b.top - (multiline ? b.top + form.height : b.bottom)) / 2;
       if (Math.abs(horizontal - form.labelGap) > tolerance ||
+          (multiline && (a.bottom <= b.top || a.top >= b.top + form.height)) ||
           (!multiline && a.height <= form.height && b.height <= form.height + tolerance && Math.abs(offset) > tolerance)) {
         record("field-distance",el,{gap:round(horizontal),offset:round(offset)},{gap:form.labelGap,offset:0},label);
       }
@@ -224,6 +256,22 @@ export function inspectBoundaries(standard) {
       const actual = parseFloat(css.rowGap) || 0;
       counts.gaps++;
       if (Math.abs(actual - form.gap[side]) > standard.tolerance.type) record("render-gap", group, {rowGap:actual},form.gap[side]);
+      // 按实际边界合并同排多列，行底包含校验提示。下一排从首个可见字段起算。
+      const boxes = [...group.children].filter(child => visible(child) &&
+        !["absolute","fixed"].includes(getComputedStyle(child).position))
+        .map(child => child.getBoundingClientRect()).filter(box => box.width && box.height)
+        .sort((a,b) => a.top - b.top || a.left - b.left);
+      let bottom;
+      for (const box of boxes) {
+        if (bottom !== undefined && box.top >= bottom - tolerance) {
+          const distance = box.top - bottom;
+          coverage.formRow++;
+          counts.gaps++;
+          if (Math.abs(distance - form.gap[side]) > tolerance)
+            record("render-gap",group,{rowDistance:round(distance)},form.gap[side]);
+        }
+        bottom = Math.max(bottom ?? box.bottom,box.bottom);
+      }
     }
   }
   for (const button of allVisible(".business-registration-form button[type=submit], .business-registration-modal .ant-modal-footer button[type=submit]")) {

@@ -1,3 +1,4 @@
+import { AppFeedbackBridge } from "@/shared/ui/appFeedback";
 import { TeamSwitcher } from "@/shared/ui/TeamSwitcher";
 import { AdminButton, PermissionButton } from "@/shared/ui/PermissionButton";
 import { App } from "antd";
@@ -436,7 +437,7 @@ it("多团队超级管理员在手机我的页显示当前工作室，取消切�
       id: 7, username: "member", role: "CUSTOM_SUPER_ADMIN", display_name: "成员", team_ids: [1, 2],
       team_choices: [{ id: 1, name: "宜游轩" }, { id: 2, name: "独立工作室" }], permissions: ["account.self"],
     });
-    renderLight(<App><MemoryRouter initialEntries={["/me"]}><MyPage /></MemoryRouter></App>, { syncDevUser: true });
+    renderLight(<App><AppFeedbackBridge /><MemoryRouter initialEntries={["/me"]}><MyPage /></MemoryRouter></App>, { syncDevUser: true });
     await ui.click(await screen.findByRole("button", { name: "切换工作室，当前独立工作室" }));
     await ui.click(await screen.findByText("宜游轩"));
     await ui.click(await screen.findByRole("button", { name: /取\s*消/ }));

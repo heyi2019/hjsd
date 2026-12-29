@@ -11,6 +11,8 @@
 .desktop-form-dialog .order-profile-description-field { padding-bottom: var(--space-4); }
 
 .order-profile-description-field > label {
+  align-self: start;
+  line-height: var(--ui-control-height);
   text-align: end;
   color: var(--color-text-secondary);
   font-size: var(--field-font-size, var(--fs-subheadline));

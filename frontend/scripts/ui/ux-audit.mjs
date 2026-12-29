@@ -18,7 +18,7 @@ import fs from "node:fs";
 import { captureFocusStyles, measureAccessibility, inspectContrast, inspectFocus } from "./ux-accessibility.mjs";
 import { standard, auditViewports as VIEWPORTS } from "./standards.mjs";
 import { measureContrast } from "./ux-contrast-pixels.mjs";
-import { summarizeViews, accessibilityFailures, navigationTargets, summarizeCoverage } from "./ux-coverage.mjs";
+import { stateViews, summarizeViews, accessibilityFailures, navigationTargets, summarizeCoverage } from "./ux-coverage.mjs";
 import { measureBoundaries } from "./ux-boundaries.mjs";
 const require = createRequire(new URL("../../package.json", import.meta.url));
 const { chromium } = require("playwright");
@@ -94,7 +94,8 @@ async function navTo(page, p) {
   const bootMs = Date.now() - t0;
   const enteredApp = await first.evaluate(() => document.querySelectorAll(".nav-item").length > 0 && !document.body.innerText.includes("登录工作台"));
   const bootCls = await first.evaluate(() => ({ cls: Math.round(window.__cls * 10000) / 10000, shifts: window.__shifts.slice(0, 10) }));
-  const results = { theme: THEME, generatedAt: new Date().toISOString(), base: BASE, devAutoLogin: enteredApp, bootMs, bootCls: bootCls.cls, bootShifts: bootCls.shifts, pages: [] };
+  const build = await first.evaluate(()=>document.querySelector('meta[name="erp-ui-build"]')?.content);
+  const results = { build, theme: THEME, generatedAt: new Date().toISOString(), base: BASE, devAutoLogin: enteredApp, bootMs, bootCls: bootCls.cls, bootShifts: bootCls.shifts, pages: [] };
   console.error(`[boot] enteredApp=${enteredApp} bootMs=${bootMs} cls=${bootCls.cls}`);
   await first.screenshot({ path: OUT + "/shots/00-boot.png" });
   await first.close();
@@ -262,8 +263,7 @@ async function navTo(page, p) {
   results.states = [];
   if (process.env.UXP_STATES) {
     const report = JSON.parse(fs.readFileSync(process.env.UXP_STATES,"utf8"));
-    results.states = report.views.filter(v => v.theme === THEME);
-    if (!results.states.length || report.summary.missing.length) throw Error("专项状态缺测 " + THEME);
+    results.states = stateViews(report,THEME,build);
   }
   Object.assign(results,summarizeViews([...views,...results.states]));
   if (results.statusCounts["违规"] || results.statusCounts["未覆盖"]) {

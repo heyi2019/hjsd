@@ -834,3 +834,63 @@ it("巡检汇总按主题纳入弹窗实例和焦点，缺测与失败单独归�
   `], {cwd:path.join(REPO,"frontend"),encoding:"utf8"});
   expect(result.status,result.stderr).toBe(0);
 });
+
+it("检查配置覆盖、解构剩余属性、有效按键和命令式确认的来源", () => {
+  withGuard((frontend, run) => {
+    const file = "src/customers/Checks.tsx";
+    writeFileSync(path.join(frontend,file), [
+      'import {FieldConfigScope as Scope,FieldConfigContext} from "@/shared/forms/configurable-field/context";',
+      'import * as UI from "antd"; const {modal:m}=UI.App.useApp();',
+      'const a=<Form onFinish={save}><Scope scope="A"><span>说明</span></Scope><Form.Item name="amount"><Input/></Form.Item></Form>;',
+      'const b=<FieldConfigContext.Provider value={undefined}><Form onFinish={save}/></FieldConfigContext.Provider>;',
+      'const {title,...rest}={title:"x",type:"image",onFinish:save}; const {type,...safe}=rest;',
+      'const c=<input {...rest}/>;',
+      'const d=<Form {...rest}/>;',
+      'const e=<Form {...rest} onFinish={undefined}/>;const f=<input {...safe}/>;',
+      'function noop(){} const g=<div role="button" onClick={save} onKeyDown={noop}/>;',
+      'const h=<div role="button" onClick={save} onKeyDown={e=>{if(e.key==="Enter") save()}}/>;',
+      'const i=<div role="button" onClick={save} onKeyDown={e=>e.preventDefault()}/>;',
+      'const j=<div role="button" onClick={save} onKeyDown={e=>e.key==="Enter" && save()} onKeyUp={e=>e.key===" " && save()}/>;',
+      'UI.Modal.confirm({});',
+      'm.confirm({});',
+      'window.confirm("确定");',
+      'api.confirm({});function valid(confirm){confirm()}',
+      'const k=<Form onFinish={save}><Scope scope="A"><Form.Item name="amount"><Input/></Form.Item></Scope></Form>;',
+      'const l=<Form onFinish={save}><Scope scope="A"><Form onFinish={save}><CfgItem/></Form></Scope></Form>;',
+      'const {id,...props}={id:1,style:{padding:3}}; const styled=<div {...props}/>;',
+      'const {style,...clean}={id:1,style:{padding:3}}; const good=<div {...clean}/>;',
+      'const [popup]=UI.Modal.useModal();popup.confirm({});',
+      'const scope={scope:undefined}; const unbound=<Scope {...scope}><Form onFinish={save}/></Scope>;',
+      'const mixed=<Form onFinish={save}><Scope scope="A"><CfgItem/></Scope><Form.Item name="note"><Input/></Form.Item></Form>;',
+      'const empty=<FieldConfigContext.Provider value={{}}><Form onFinish={save}/></FieldConfigContext.Provider>;',
+    ].join("\n"));
+    writeFileSync(path.join(frontend,"src/customers/confirm.ts"), 'import {Modal as M} from "antd"; M.confirm({});');
+    const {stderr,status} = run();
+    expect(status).toBe(1);
+    for (const [id, lines] of Object.entries({"form-scope":[3,4,7,18,22,23,24],"no-inline-style":[19],"no-raw-button":[6],"keyboard-button":[9,10,11],"shared-confirm":[13,14,15,21]}))
+      for (const n of lines) expect.soft(stderr).toContain("[" + id + "] " + file + ":" + n + " →");
+    expect.soft(stderr).toContain("[shared-confirm] src/customers/confirm.ts:1");
+    for (const n of [8,12,16,17,20]) expect.soft(stderr).not.toContain(file + ":" + n + " →");
+  });
+});
+
+it("专项证据校验构建、状态清单并从原始结果重新判定", () => {
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import {summarizeViews,stateViews} from "./scripts/ui/ux-coverage.mjs";
+    const view = {theme:"light",boundaries:{key:"sample",width:390,state:"create",counts:{actions:1},coverage:{dialog:1},required:["dialog"],violations:[]},
+      contrast:{scanned:1,fails:[{ratio:1}],review:[]},accessibilityFailures:[],
+      a11y:{tiny:[],headings:[],missingName:[],hiddenFocusable:[],keyboardUnreachable:[],tinyTargets:[],spacedTargets:[]}};
+    const report = {build:"a",expectedStates:{"390":["create"]},views:[view]};
+    assert.equal(summarizeViews(stateViews(report,"light","a")).statusCounts["违规"],1);
+    assert.throws(()=>stateViews(report,"light","b"));
+    assert.throws(()=>stateViews(report,"dark","a"));
+    assert.throws(()=>stateViews({...report,views:[view,view]},"light","a"));
+    assert.throws(()=>stateViews({...report,expectedStates:{}},"light","a"));
+    view.contrast.fails=[];
+    assert.equal(summarizeViews([view]).statusCounts["通过"],1);
+    delete view.a11y;
+    assert.equal(summarizeViews([view]).statusCounts["未覆盖"],1);
+  `], {cwd:path.join(REPO,"frontend"),encoding:"utf8"});
+  expect(result.status,result.stderr).toBe(0);
+});

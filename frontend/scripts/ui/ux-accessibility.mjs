@@ -73,57 +73,97 @@ export function inspectContrast(collectPixels = false) {
     if (rect.width < 1 || rect.height < 1) continue;
     const field = el.matches("textarea,input:not([type=hidden],[type=checkbox],[type=radio],[type=range],[type=color],[type=file])");
     const placeholder = field && el.matches(":placeholder-shown") && !!el.placeholder;
-    const inkStyle = placeholder ? getComputedStyle(el,"::placeholder") : cs;
     // 不把用户输入、密码或其他表单内容写入巡检报告。
-    const own = placeholder ? "占位文字" : field ? (el.value ? "输入内容" : "") : Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim()).join(' ');
-    if (!own || cs.clipPath === "inset(50%)") continue;
-    scanned++;
-    const svg = el instanceof SVGTextContentElement;
-    const inkColor = svg ? cs.fill : inkStyle.webkitTextFillColor || inkStyle.color;
-    const fg = parse(inkColor);
-    if (fg && svg) fg.a *= Number(cs.fillOpacity);
-    if (fg && placeholder) fg.a *= Number(inkStyle.opacity);
-    const sample = fg ? samples(el,fg) : {reason:"未知前景色"};
-    const fs = parseFloat(inkStyle.fontSize);
-    const weight = parseInt(inkStyle.fontWeight, 10) || 400;
-    const large = fs >= 24 || (fs >= 18.66 && weight >= 700);
-    const need = large ? 3.0 : 4.5;
-    const [ink,bg] = sample.pairs?.reduce((a,b) => ratio(...a) < ratio(...b) ? a : b) ?? [];
-    const r = ink ? ratio(ink,bg) : null;
-    // 极端停点都合格也可能在中间色失去对比度。
-    if ((svg && collectPixels) || sample.reason || (sample.gradient && (r < need || collectPixels))) {
-      const entry = { text:own.slice(0,40), reason:sample.reason ?? "渐变停点需核对落字位置" };
-      if (r !== null) entry.ratio = Math.round(r*100)/100;
-      review.push(entry);
-      if (!collectPixels || !fg) continue;
-      if (!svg && !(el instanceof HTMLElement)) {
-        entry.reason += "（非 HTML 文字）";
-        continue;
+    const content = placeholder ? "占位文字" : field ? (el.value ? "输入内容" : "") : Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim()).join(' ');
+    if (cs.clipPath === "inset(50%)") continue;
+    for (const pseudo of ["","::before","::after"]) {
+      const inkStyle = pseudo ? getComputedStyle(el,pseudo) : placeholder ? getComputedStyle(el,"::placeholder") : cs;
+      if (pseudo && (field || el.closest('.anticon,[data-ui-icon],[aria-hidden=true]') ||
+          !/^".*[\p{L}\p{N}]/u.test(inkStyle.content) || inkStyle.display === "none" ||
+          inkStyle.visibility !== "visible" || !Number(inkStyle.opacity))) continue;
+      const own = pseudo ? "生成文字" : content;
+      if (!own) continue;
+      scanned++;
+      const svg = el instanceof SVGTextContentElement;
+      const inkColor = svg ? cs.fill : inkStyle.webkitTextFillColor || inkStyle.color;
+      const fg = parse(inkColor);
+      if (fg && svg) fg.a *= Number(cs.fillOpacity);
+      if (fg && (pseudo || placeholder)) fg.a *= Number(inkStyle.opacity);
+      const sample = fg ? samples(el,fg) : {reason:"未知前景色"};
+      if (pseudo && (inkStyle.backgroundImage !== "none" || parse(inkStyle.backgroundColor)?.a !== 0 ||
+          ["absolute","fixed"].includes(inkStyle.position))) sample.reason = "生成文字独立背景或定位";
+      const fs = parseFloat(inkStyle.fontSize);
+      const weight = parseInt(inkStyle.fontWeight, 10) || 400;
+      const large = fs >= 24 || (fs >= 18.66 && weight >= 700);
+      const need = large ? 3.0 : 4.5;
+      const [ink,bg] = sample.pairs?.reduce((a,b) => ratio(...a) < ratio(...b) ? a : b) ?? [];
+      const r = ink ? ratio(ink,bg) : null;
+      // 极端停点都合格也可能在中间色失去对比度。
+      if ((svg && collectPixels) || sample.reason || (sample.gradient && (r < need || collectPixels))) {
+        const entry = { text:own.slice(0,40), reason:sample.reason ?? "渐变停点需核对落字位置" };
+        if (r !== null) entry.ratio = Math.round(r*100)/100;
+        review.push(entry);
+        if (!collectPixels || !fg || pseudo) continue;
+        if (!svg && !(el instanceof HTMLElement)) {
+          entry.reason += "（非 HTML 文字）";
+          continue;
+        }
+        let safe = true;
+        for (let node = el; node; node = node.parentElement) {
+          const css = getComputedStyle(node);
+          if (css.mixBlendMode !== "normal" || css.filter !== "none" || Number(css.opacity) !== 1 ||
+              css.backgroundClip === "text" || css.clipPath === "inset(50%)") safe = false;
+        }
+        if (safe) entry.probe = { el, fg, need, field, svg };
+        else entry.reason += "（透明度、滤镜或裁切影响取样）";
+      } else if (r < need) {
+        out.push({ text: own.slice(0, 40), tag: el.tagName.toLowerCase(),
+          cls: (el.className && el.className.toString ? el.className.toString() : '').slice(0, 70),
+          color: inkColor, bgColor: 'rgb(' + Math.round(bg.r) + ',' + Math.round(bg.g) + ',' + Math.round(bg.b) + ')',
+          fontSize: fs, fontWeight: weight, ratio: Math.round(r * 100) / 100, need });
       }
-      let safe = true;
-      for (let node = el; node; node = node.parentElement) {
-        const css = getComputedStyle(node);
-        if (css.mixBlendMode !== "normal" || css.filter !== "none" || Number(css.opacity) !== 1 ||
-            css.backgroundClip === "text" || css.clipPath === "inset(50%)") safe = false;
-      }
-      if (safe) entry.probe = { el, fg, need, field, svg };
-      else entry.reason += "（透明度、滤镜或裁切影响取样）";
-    } else if (r < need) {
-      out.push({ text: own.slice(0, 40), tag: el.tagName.toLowerCase(),
-        cls: (el.className && el.className.toString ? el.className.toString() : '').slice(0, 70),
-        color: inkColor, bgColor: 'rgb(' + Math.round(bg.r) + ',' + Math.round(bg.g) + ',' + Math.round(bg.b) + ')',
-        fontSize: fs, fontWeight: weight, ratio: Math.round(r * 100) / 100, need });
     }
   }
   return { scanned, fails: out, review };
 }
 
 // Playwright 会单独序列化页面函数，显式传入与边界守卫相同的控件定义。
-export function measureAccessibility(page, requireMain = false) {
-  return page.evaluate(inspectAccessibility, { requireMain, interactive: standard.interactive });
+export async function measureAccessibility(page, requireMain = false) {
+  // 隐藏的焦点边界必须成对包住对话框，且实际按键后双向回到对话框内。
+  const verified = [];
+  const previous = await page.evaluateHandle(() => document.activeElement);
+  try {
+    for (const start of await page.locator('[data-sentinel="start"][aria-hidden=true][tabindex="0"]').elementHandles()) {
+      const end = await start.evaluateHandle(el => {
+        const last = el.parentElement.lastElementChild;
+        const empty = node => node.matches("div:empty") && !node.hasAttribute("role") &&
+          !node.offsetWidth && !node.offsetHeight;
+        return el.nextElementSibling?.querySelector('[role="dialog"]') && empty(el) && empty(last) &&
+          last.matches('[data-sentinel="end"][aria-hidden=true][tabindex="0"]') &&
+          el.nextElementSibling.nextElementSibling === last ? last : null;
+      });
+      if (!end.asElement()) { await end.dispose(); await start.dispose(); continue; }
+      const movesInside = async (handle,key) => {
+        await handle.evaluate(el => el.focus({preventScroll:true}));
+        if (!await handle.evaluate(el => el === document.activeElement)) return false;
+        await page.keyboard.press(key);
+        return handle.evaluate(el => {
+          const active = document.activeElement;
+          return el.parentElement.contains(active) && !!active.closest('[role="dialog"]') &&
+            !active.closest('[aria-hidden=true],[inert]') && active.checkVisibility({checkVisibilityCSS:true,checkOpacity:true});
+        });
+      };
+      if (await movesInside(start,"Shift+Tab") && await movesInside(end,"Tab")) verified.push(start,end);
+      else { await start.dispose(); await end.dispose(); }
+      await previous.evaluate(el => el?.focus({preventScroll:true}));
+    }
+    return await page.evaluate(inspectAccessibility, { requireMain, interactive: standard.interactive, verified });
+  } finally {
+    await Promise.all([...verified,previous].map(handle => handle.dispose()));
+  }
 }
-function inspectAccessibility({requireMain,interactive}) {
-  const res = { textCount:0, controls:0, images:0, headings: [], tinyTargets: [], spacedTargets: [], missingName: [], hiddenFocusable: [], keyboardUnreachable: [], imgNoAlt: 0, headingCount: 0, h1: 0, tiny: [] };
+function inspectAccessibility({requireMain,interactive,verified}) {
+  const res = { focusLoops:verified.length / 2, textCount:0, controls:0, images:0, headings: [], tinyTargets: [], spacedTargets: [], missingName: [], hiddenFocusable: [], keyboardUnreachable: [], imgNoAlt: 0, headingCount: 0, h1: 0, tiny: [] };
   const targets = [];
   const page = [...document.querySelectorAll('main,[role="main"]')].some(el =>
     el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) && !el.closest('[aria-hidden="true"],[inert]'));
@@ -167,7 +207,7 @@ function inspectAccessibility({requireMain,interactive}) {
     const identity = () => el.localName + "." + [...el.classList].slice(0, 2).join(".");
     if (el.closest('[aria-hidden="true"]')) {
       // 透明或零尺寸控件仍可能进入 Tab 顺序。
-      if (el.tabIndex >= 0 && !el.matches(":disabled")) res.hiddenFocusable.push(identity());
+      if (el.tabIndex >= 0 && !el.matches(":disabled") && !verified.includes(el)) res.hiddenFocusable.push(identity());
       continue;
     }
     if (!el.checkVisibility({ checkOpacity: true })) continue;
@@ -201,11 +241,23 @@ function inspectAccessibility({requireMain,interactive}) {
         res.headings.push({rule:"heading-order",element:identity(),previous,level});
       previous = level;
     }
-    const fs = parseFloat(getComputedStyle(el).fontSize);
-    if (fs && text && [...el.childNodes].some(node => node.nodeType === 3 && node.data.trim()) &&
-        !el.closest('.anticon,[data-ui-icon]') && getComputedStyle(el).clipPath !== "inset(50%)") {
+    if (el.closest('.anticon,[data-ui-icon]') || getComputedStyle(el).clipPath === "inset(50%)") continue;
+    function measureText(value,style) {
+      const fontSize = parseFloat(style.fontSize);
+      if (!fontSize || !value) return;
       res.textCount++;
-      if (fs < 11.9) res.tiny.push({ text: text.slice(0, 24), fontSize: fs });
+      if (fontSize < 11.9) res.tiny.push({text:value.slice(0,24),fontSize});
+    }
+    if (el.matches("textarea,input:not([type=hidden],[type=checkbox],[type=radio],[type=range],[type=color],[type=file])")) {
+      if (el.matches(":placeholder-shown") && el.placeholder) measureText("占位文字",getComputedStyle(el,"::placeholder"));
+      else if (el.value) measureText("输入内容",getComputedStyle(el));
+    } else {
+      if ([...el.childNodes].some(node => node.nodeType === 3 && node.data.trim())) measureText(text,getComputedStyle(el));
+      for (const pseudo of ["::before","::after"]) {
+        const style = getComputedStyle(el,pseudo);
+        if (/^".*[\p{L}\p{N}]/u.test(style.content) && style.display !== "none" &&
+            style.visibility === "visible" && Number(style.opacity)) measureText("生成文字",style);
+      }
     }
   }
   if (page && res.h1 !== 1) res.headings.push({rule:"page-heading", count:res.h1});

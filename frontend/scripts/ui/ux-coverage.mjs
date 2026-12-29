@@ -98,11 +98,31 @@ export function summarizeViews(views) {
     view.missing = boundaries.required.filter(key => !boundaries.coverage[key]);
     if (!boundaries.counts.actions) view.missing.push("actions");
     if (focus && !focus.sampled) view.missing.push("focus");
-    if (view.contrast && view.a11y) view.accessibilityFailures ??= accessibilityFailures(view.contrast,view.a11y);
+    if (!view.contrast?.scanned) view.missing.push("contrast");
+    if (!view.a11y) view.missing.push("a11y");
+    view.accessibilityFailures = accessibilityFailures(view.contrast ?? {fails:[]},view.a11y ??
+      {missingName:[],hiddenFocusable:[],keyboardUnreachable:[],tinyTargets:[]});
     const failed = boundaries.violations.length || view.accessibilityFailures?.length || focus?.failed;
     view.status = failed ? "违规" : view.missing.length ? "未覆盖" :
       view.contrast?.review.length ? "需复核" : "通过";
     statusCounts[view.status]++;
   });
   return {statusCounts,ruleCoverage:ruleCoverage(views),crossViewport:summarizeCoverage(rows)};
+}
+
+// 专项状态由采集用例独立声明，每种主题必须恰好覆盖每个视口的每个状态。
+export function stateViews(report,theme,build) {
+  if (!build || report.build !== build) throw Error("专项状态构建不匹配");
+  const expected = Object.entries(report.expectedStates ?? {}).flatMap(([width,states]) => {
+    if (!Array.isArray(states) || !states.length) throw Error("专项状态清单为空 " + width);
+    return states.map(state => width + "/" + state);
+  });
+  const pending = new Set(expected);
+  if (!pending.size || pending.size !== expected.length) throw Error("专项状态清单缺失或重复");
+  const views = report.views.filter(view => view.theme === theme);
+  for (const {boundaries:{width,state}} of views) {
+    if (!pending.delete(width + "/" + state)) throw Error("专项状态重复或未声明 " + [theme,width,state].join("/"));
+  }
+  if (pending.size) throw Error("专项状态缺测 " + theme + " " + [...pending].join(", "));
+  return views;
 }

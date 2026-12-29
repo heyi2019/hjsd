@@ -64,6 +64,8 @@ async function prepare() {
     console.log("Mock 重新构建", key.slice(0, 12));
     await build({ root, mode: "e2e", logLevel: "error", build: { outDir: join(tmp, "site"), emptyOutDir: true } });
     if (fingerprint() !== key) throw new Error("构建期间源文件发生变化，请重试");
+    const entry = join(tmp, "site/index.html");
+    writeFileSync(entry, readFileSync(entry,"utf8").replace("</head>", '<meta name="erp-ui-build" content="' + key + '"></head>'));
     writeFileSync(join(tmp, "manifest.json"), JSON.stringify({ key, output: digest(tmp, ["site"]) }));
     if (existsSync(dir)) {
       if (validBuild(dir, key)) return dir;

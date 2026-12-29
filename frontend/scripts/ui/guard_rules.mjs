@@ -1,5 +1,5 @@
 import {
-  DATE_OWNER, FORM_OWNER, MODAL_OWNERS,
+  CONFIRM_BUTTON_OWNER, CONFIRM_API_OWNER, DATE_OWNER, FORM_OWNER, MODAL_OWNERS,
   POOL_OWNER, REGISTRATION_OWNER, SEARCH_OWNER, SELECT_OWNER,
 } from "./guard_owners.mjs";
 
@@ -12,7 +12,7 @@ export const engineeringRules = {
   "status-label": block("StatusTag 与后端枚举", "5"),
 };
 export const uiRules = {
-  "shared-confirm": block("视图", "9", "src/shared/ui/ConfirmButton.tsx"),
+  "shared-confirm": block("脚本", "9", new Set([CONFIRM_BUTTON_OWNER, CONFIRM_API_OWNER])),
   "shared-modal": block("视图", "0.3", MODAL_OWNERS),
   "registration-template": block("PC 业务视图", "0.3"),
   "shared-registration": block("视图", "0.3", REGISTRATION_OWNER),

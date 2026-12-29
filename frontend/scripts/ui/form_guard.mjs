@@ -19,15 +19,20 @@ function sharedForm({ file }, { name, binding }) {
 const contains = (outer, inner) => outer.pos <= inner.pos && inner.end <= outer.end;
 export function checkForms(script, fixedPurposes) {
   const { elements } = script;
-  const providers = elements.filter(({ name, binding, attrs, element }) => {
+  const providers = elements.filter(({ name, binding, node, element }) => {
     if (!binding || !ts.isJsxElement(element) || !element.children.some(child =>
       ts.isJsxElement(child) || ts.isJsxSelfClosingElement(child) || ts.isJsxFragment(child) ||
       (ts.isJsxExpression(child) && child.expression))) return false;
     const source = binding.from.startsWith("@/") ? "src/" + binding.from.slice(2)
       : path.join(path.dirname(script.file),binding.from);
     if (source !== "src/shared/forms/configurable-field/context") return false;
-    if (name === "FieldConfigContext.Provider") return attrs.has("value");
-    return (name === "FieldConfigScope" || name === "FieldConfigBoundary") && attrs.has("scope");
+    if (!["FieldConfigContext.Provider","FieldConfigScope","FieldConfigBoundary"].includes(name)) return false;
+    const key = name === "FieldConfigContext.Provider" ? "value" : "scope";
+    return script.attributeVariants(node,[key]).every(fields => {
+      const value = fields.get(key);
+      return value && value.kind !== ts.SyntaxKind.FalseKeyword && literal(value)?.trim() !== "" &&
+        !(ts.isObjectLiteralExpression(value) && !value.properties.length);
+    });
   });
   // renderContent 接收的表单节点必须在配置提供者内部渲染。
   function wrapsForm(renderer) {
@@ -62,10 +67,17 @@ export function checkForms(script, fixedPurposes) {
         }
         continue;
       }
-      const children = elements.filter(child => ["CfgItem","FlatCustomFields"].includes(child.name) && contains(element,child.element));
-      const inside = providers.filter(p => contains(element,p.element) && !contains(node,p.element));
-      const scoped = inside.length > 0 && children.every(child =>
-        inside.some(p => contains(p.element,child.element)));
+      const nested = elements.filter(child => child !== form && contains(element,child.element) &&
+        (["form","Form"].includes(child.name) || fixedComponents.has(child.name)));
+      const own = child => contains(element,child.element) && !contains(node,child.element) &&
+        !nested.some(inner => contains(inner.element,child.element));
+      const inside = providers.filter(own);
+      const covered = child => inside.some(p => contains(p.element,child.element));
+      const children = elements.filter(own);
+      const inputs = children.filter(child => (child.name === "Form.Item" && child.attrs.has("name")) ||
+        ["CfgItem","FlatCustomFields","input","select","textarea","Input","Input.TextArea","InputNumber","Select","DatePicker"].includes(child.name));
+      const scoped = inputs.length ? inputs.every(covered) :
+        children.some(child => !inside.includes(child) && /^[A-Z]/.test(child.name) && covered(child));
       if (providers.some(p => contains(p.element,element)) || scoped ||
           wrapsForm(attrs.get("renderContent")?.expression)) {
         wired++;

@@ -7,6 +7,13 @@
 }
 .named-template-picker .form-field__label { font: var(--font-body-s); }
 .named-template-picker .ant-select { width: 100%; min-width: 0; }
+/* 禁用态的半透明底色会叠加抽屉底色，文字使用共享次级色。 */
+:root .named-template-picker .ant-select-disabled .ant-select-selection-placeholder,
+:root .named-template-picker .ant-input:disabled::placeholder,
+:root .named-template-picker .ant-btn.ant-btn-default:disabled {
+  color: var(--color-text-secondary);
+  -webkit-text-fill-color: currentColor;
+}
 .named-template-picker > .ant-space { justify-content: flex-end; }
 @container named-template (width < 520px) {
   .named-template-picker .form-cols-2 { grid-template-columns: minmax(0, 1fr); }

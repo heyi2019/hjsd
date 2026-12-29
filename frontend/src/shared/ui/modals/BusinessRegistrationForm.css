@@ -9,8 +9,8 @@
 .business-registration-modal .business-registration-form .ant-form-item-label {
   text-align: end !important;
 }
-/* 校验提示增加行高时，标签仍对齐到控件所在的第一行。 */
-.business-registration-modal .business-registration-form :is(.ant-form-item-has-error, .ant-form-item:has(.ant-form-item-extra)):not(:has(textarea)) > .ant-form-item-row > .ant-form-item-label,
+/* 多行输入、校验提示和附加说明增加行高时，标签仍对齐到控件首行。 */
+.business-registration-modal .business-registration-form :is(.ant-form-item-has-error, .ant-form-item:has(.ant-form-item-extra, textarea)) > .ant-form-item-row > .ant-form-item-label,
 .ui-align-label-to-control > .ant-form-item-row > .ant-form-item-label,
 .form-field.ui-align-label-on-error:has(.ant-form-item-has-error) > .form-field__label {
   align-self: start;

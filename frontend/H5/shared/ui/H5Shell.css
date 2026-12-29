@@ -22,6 +22,9 @@
   --h5-sky: #dfedff;
   --h5-page-background: linear-gradient(var(--h5-sky) 44px, var(--h5-mist) 320px);
   --h5-brand-ink: #102f55;
+  /* 详情标题位于正文时，右侧品牌字标后方使用当前主题的底色。 */
+  --h5-detail-scene: linear-gradient(to left, var(--day-scene-surface) 104px, transparent 176px),
+    var(--day-scene-bottom), var(--day-scene-image);
   --h5-scene: radial-gradient(circle at 77% 46%, #ffd18c, #ffefd2 7px, transparent 8px),
     radial-gradient(ellipse 58px 25px at 77% 46%, #fff3d3, transparent);
 

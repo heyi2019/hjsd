@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { CONFIRM_BUTTON_OWNER, CONFIRM_API_OWNER } from "./guard_owners.mjs";
 import { rules } from "./guard_rules.mjs";
 import { literal, properties } from "./guard_syntax.mjs";
 
@@ -39,6 +40,35 @@ function isToolbarWidth(expr) {
     && width.initializer.expression.getText() === expr.condition.getText();
 }
 
+function keyboardActivation(fields) {
+  const keys = new Set();
+  for (const name of ["onKeyDown","onKeyUp"]) {
+    const handler = fields.get(name);
+    if (!handler) continue;
+    if (!ts.isFunctionLike(handler)) {
+      if (ts.isIdentifier(handler) || ts.isPropertyAccessExpression(handler) || ts.isCallExpression(handler)) return true;
+      continue;
+    }
+    let action = false, readsKey = false;
+    const accepted = new Set();
+    function inspect(node) {
+      if (ts.isFunctionLike(node)) return;
+      if (ts.isCallExpression(node) && !/(?:^|\.)(preventDefault|stopPropagation|stopImmediatePropagation)$/.test(node.expression.getText())) action = true;
+      if (ts.isIdentifier(node) && ["key","code","keyCode","which"].includes(node.text)) readsKey = true;
+      if (ts.isStringLiteralLike(node) || ts.isNumericLiteral(node)) {
+        if (["Enter","NumpadEnter","13"].includes(node.text)) accepted.add("Enter");
+        if ([" ","Space","Spacebar","32"].includes(node.text)) accepted.add("Space");
+      }
+      ts.forEachChild(node,inspect);
+    }
+    if (handler.body) inspect(handler.body);
+    if (!action) continue;
+    if (!readsKey) return true;
+    for (const key of accepted) keys.add(key);
+  }
+  return keys.size === 2;
+}
+
 export function checkComponents(script, page) {
   const { file, elements, objects, imports, report, strings, expandedStyles } = script;
   if (file === "src/main.tsx") {
@@ -46,6 +76,13 @@ export function checkComponents(script, page) {
       && (ts.isImportDeclaration(n.parent) || (ts.isCallExpression(n.parent)
         && n.parent.expression.kind === ts.SyntaxKind.ImportKeyword)));
     if (legacy) report("responsive-fallback", legacy, "将响应式兼容样式归并到正式样式");
+  }
+  for (const call of script.calls) {
+    const origin = script.origin(call.expression);
+    if (["antd.Modal.confirm","antd.Modal.useModal().0.confirm","window.confirm","globalThis.confirm","confirm"].includes(origin)
+        || (origin === "antd.App.useApp().modal.confirm" && file !== CONFIRM_API_OWNER)) {
+      report("shared-confirm",call,"确认操作使用 ConfirmButton、ConfirmDialog 或共享 appConfirm");
+    }
   }
   if (!file.endsWith(".tsx")) return;
   const modal = "使用 BusinessRegistrationModal、BusinessActionModal、FeatureModal 或 ConfirmDialog";
@@ -64,7 +101,7 @@ export function checkComponents(script, page) {
         && isToolbarWidth(attr.initializer?.expression)) continue;
       report("no-inline-style", attr, "样式迁移到共享 CSS 和设计令牌");
     }
-    if (!foreign && name === "Popconfirm" && file !== rules["shared-confirm"].owners)
+    if (!foreign && name === "Popconfirm" && file !== CONFIRM_BUTTON_OWNER)
       report("shared-confirm", node, "确认操作使用 ConfirmButton，丢弃编辑内容使用 ConfirmDialog");
     if (namespace && name === "Modal" && !rules["shared-modal"].owners.has(file)) report("shared-modal", node, modal);
     if (namespace && name === "Select" && file !== rules["no-raw-select"].owners) report("no-raw-select", node, select);
@@ -93,12 +130,7 @@ export function checkComponents(script, page) {
     }
     if (!["button","input"].includes(name) &&
         script.attributeVariants(node, ["role","onClick","onKeyDown","onKeyUp"]).some(fields =>
-          fields.get("role") === "button" && fields.has("onClick") && !["onKeyDown","onKeyUp"].some(key => {
-            const handler = fields.get(key);
-            if (!handler || handler.kind === ts.SyntaxKind.NullKeyword || handler.getText() === "undefined") return false;
-            return !ts.isArrowFunction(handler) && !ts.isFunctionExpression(handler)
-              || !ts.isBlock(handler.body) || handler.body.statements.length > 0;
-          }))) {
+          fields.get("role") === "button" && fields.has("onClick") && !keyboardActivation(fields))) {
       report("keyboard-button", node, "请使用原生按钮或同时实现 Enter 和空格键激活");
     }
     if (page && name === "StatCard") checkCount(attrs, node, report);

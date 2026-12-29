@@ -26,7 +26,6 @@ function main() {
   for (const file of input.scripts) {
     if (file.endsWith(".test.tsx")) continue;
     const text = input.sources.get(file);
-    if (file.endsWith(".ts") && file !== "src/shared/api/client.ts" && !text.includes("filter")) continue;
     const script = parseScript(file, text, fail);
     if (ui) checkComponents(script, pages.has(file));
     if (engineering) checkContracts(script, pages.has(file), input.enums);

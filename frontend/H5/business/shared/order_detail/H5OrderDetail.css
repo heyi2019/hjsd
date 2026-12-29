@@ -202,7 +202,8 @@
     inset: env(safe-area-inset-top) 0 0;
     width: 100%;
     height: auto;
-    background-position: center, center 76%;
+    background-image: var(--h5-detail-scene);
+    background-position: center, center, center 76%;
     background-size: cover, cover;
     opacity: .78;
     mask-image: linear-gradient(to bottom, #000 55%, transparent);

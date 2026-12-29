@@ -67,9 +67,17 @@ export function parseScript(file, text, fail) {
     if (ts.isIdentifier(pattern)) {
       bind(node, suffix && value ? { source: value, suffix, fallback } : value, pattern.text);
     } else {
-      for (const item of pattern.elements) {
+      const excluded = new Set();
+      for (const [index,item] of pattern.elements.entries()) {
         if (!ts.isBindingElement(item)) continue;
-        const key = (item.propertyName ?? item.name).text;
+        const property = item.propertyName ?? item.name;
+        const key = ts.isArrayBindingPattern(pattern) ? String(index) :
+          ts.isComputedPropertyName(property) ? literal(property.expression) : property.text;
+        if (value && item.dotDotDotToken && ts.isObjectBindingPattern(pattern) && ts.isIdentifier(item.name)) {
+          bind(node,{source:value,suffix,excluded},item.name.text);
+          continue;
+        }
+        if (key) excluded.add(key);
         bindPattern(node, item.name, key && !item.dotDotDotToken ? value : null, suffix + "." + key, item.initializer);
       }
     }
@@ -91,7 +99,7 @@ export function parseScript(file, text, fail) {
     return { name, foreign, binding };
   }
   // 只保留调用方关心的属性。每个分支独立按书写顺序覆盖，缺省分支沿用已有值。
-  function attributeVariants(node, keys, nested) {
+  function attributeVariants(node, keys, nested, props = node.attributes.properties) {
     const seen = new Set();
     function values(expr) {
       const value = unwrap(expr && ts.isJsxExpression(expr) ? expr.expression : expr);
@@ -100,12 +108,15 @@ export function parseScript(file, text, fail) {
       try {
         if (ts.isIdentifier(value)) {
           const init = lookup(value.text, value);
+          if (init?.excluded) return [value];
           if (init?.suffix) {
             let variants = [init.source];
             for (const key of init.suffix.slice(1).split(".")) {
               variants = variants.flatMap(expr => spread(expr, [new Map()], new Set([key]))
                 .flatMap(row => values(row.get(key))));
             }
+            // 运行时调用的解构结果保留为未知标识符，不能当作显式 undefined。
+            if (!init.fallback && !ts.isObjectLiteralExpression(initializer(init.source)) && variants.every(v => !v)) return [value];
             return init.fallback ? variants.flatMap(v =>
               !v || (ts.isIdentifier(v) && v.text === "undefined") ? values(init.fallback) : [v]) : variants;
           }
@@ -129,6 +140,18 @@ export function parseScript(file, text, fail) {
     function spread(expr, rows, names) {
       return values(expr).flatMap(value => {
         if (!value || seen.has(value)) return rows;
+        const rest = ts.isIdentifier(value) && lookup(value.text,value);
+        if (rest?.excluded) {
+          seen.add(value);
+          try {
+            const kept = new Set([...names].filter(name => !rest.excluded.has(name)));
+            let sources = [rest.source];
+            for (const key of rest.suffix.split(".").slice(1)) {
+              sources = sources.flatMap(source => spread(source,[new Map()],new Set([key])).map(row => row.get(key)));
+            }
+            return sources.flatMap(source => spread(source,rows,kept));
+          } finally { seen.delete(value); }
+        }
         if (ts.isObjectLiteralExpression(value)) {
           seen.add(value);
           try { return fields(value.properties, rows, names); }
@@ -158,10 +181,10 @@ export function parseScript(file, text, fail) {
       return rows;
     }
     const names = new Set(keys);
-    const rows = fields(node.attributes.properties, [new Map()], nested ? new Set([nested]) : names);
-    if (nested) return rows.flatMap(row => spread(row.get(nested), [new Map()], names));
+    const rows = fields(props, [new Map()], nested ? new Set([nested]) : names);
+    const expanded = nested ? rows.flatMap(row => spread(row.get(nested), [new Map()], names)) : rows;
     // role 与键盘处理共用同一条件时，仅检查按钮实际出现的分支。
-    let variants = rows.flatMap(row => {
+    let variants = expanded.flatMap(row => {
       const role = initializer(row.get("role")?.expression ?? row.get("role"));
       if (!role || !ts.isConditionalExpression(role) || !ts.isIdentifier(role.condition)) return [row];
       return ["whenTrue","whenFalse"].map(branch => {
@@ -174,45 +197,32 @@ export function parseScript(file, text, fail) {
         return result;
       });
     });
-    for (const key of ["type","role","onKeyDown","onKeyUp"]) {
+    for (const key of ["type","role","onKeyDown","onKeyUp","onFinish","scope","value","onClick"]) {
       if (!names.has(key)) continue;
       variants = variants.flatMap(row => !row.has(key) ? [row] :
-        values(row.get(key)).map(value => new Map(row).set(key, key === "type" || key === "role" ? literal(value) : value)));
+        values(row.get(key)).map(value => {
+          const result = new Map(row);
+          if (!value || value.kind === ts.SyntaxKind.NullKeyword || ts.isVoidExpression(value) ||
+              (ts.isIdentifier(value) && value.text === "undefined")) result.delete(key);
+          else result.set(key, key === "type" || key === "role" ? literal(value) : value);
+          return result;
+        }));
     }
     return variants;
   }
   function expandedStyles(node) {
-    const styles = new Set(), seen = new Set();
-    function walk(expr) {
-      const value = unwrap(expr);
-      if (!value || seen.has(value)) return;
-      seen.add(value);
-      if (ts.isIdentifier(value)) walk(lookup(value.text, value));
-      else if (ts.isBinaryExpression(value) && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken,
-        ts.SyntaxKind.QuestionQuestionToken].includes(value.operatorToken.kind)) {
-        if (value.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken) walk(value.left);
-        walk(value.right);
-      }
-      else if (ts.isConditionalExpression(value)) { walk(value.whenTrue); walk(value.whenFalse); }
-      else if (ts.isCallExpression(value) && pathOf(value.expression) === "Object.assign") {
-        for (const part of value.arguments) walk(part);
-      }
-      else if (ts.isObjectLiteralExpression(value)) for (const prop of value.properties) {
-        if (ts.isSpreadAssignment(prop)) walk(prop.expression);
-        else if (prop.name) {
-          const key = ts.isComputedPropertyName(prop.name) ? literal(prop.name.expression) : prop.name.text;
-          if (key === "style" || key === "styles") styles.add(prop);
-        }
-      }
+    const styles = new Set();
+    const props = node.attributes.properties.filter(ts.isJsxSpreadAttribute);
+    for (const row of attributeVariants(node,["style","styles"],undefined,props)) {
+      for (const value of row.values()) if (value) styles.add(value.parent);
     }
-    for (const attr of node.attributes.properties) if (ts.isJsxSpreadAttribute(attr)) walk(attr.expression);
     return styles;
   }
   function visit(node) {
     if (ts.isFunctionDeclaration(node) && node.name) bind(node.parent, node, node.name.text);
     if (ts.isParameter(node)) bindPattern(node, node.name, null);
-    if (ts.isVariableDeclaration(node) && (node.parent.flags & ts.NodeFlags.Const)) {
-      bindPattern(node, node.name, node.initializer);
+    if (ts.isVariableDeclaration(node)) {
+      bindPattern(node, node.name, (node.parent.flags & ts.NodeFlags.Const) ? node.initializer : null);
     }
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const raw = node.tagName.getText(source);
@@ -236,10 +246,37 @@ export function parseScript(file, text, fail) {
     while (expr && ts.isIdentifier(expr) && !seen.has(expr)) {
       seen.add(expr);
       const binding = lookup(expr.text,expr);
-      if (!binding || binding.suffix) break;
+      if (!binding || binding.suffix || binding.excluded) break;
       expr = unwrap(binding);
     }
     return expr;
   }
-  return { file, source, initializer, imports, elements, objects, calls, declarations, strings, report, expandedStyles, attributeVariants };
+  // 仅识别有明确来源的命令式调用，保留同名的业务方法和被局部绑定遮蔽的全局函数。
+  function origin(expr, seen = new Set()) {
+    const value = unwrap(expr);
+    if (!value || seen.has(value)) return;
+    seen.add(value);
+    if (ts.isIdentifier(value)) {
+      const local = lookup(value.text,value);
+      if (local !== undefined) {
+        if (!local || local.excluded) return;
+        const source = origin(local.source ?? local,seen);
+        return source && source + (local.suffix ?? "");
+      }
+      if (namespaces.has(value.text)) return "antd";
+      const binding = imports.get(value.text);
+      if (binding) return binding.from + "." + binding.name;
+      if (["window","globalThis","confirm"].includes(value.text)) return value.text;
+    }
+    if (ts.isPropertyAccessExpression(value) || ts.isElementAccessExpression(value)) {
+      const base = origin(value.expression, seen);
+      const key = ts.isPropertyAccessExpression(value) ? value.name.text : literal(value.argumentExpression);
+      if (base && key) return base + "." + key;
+    }
+    if (ts.isCallExpression(value)) {
+      const base = origin(value.expression,seen);
+      if (base) return base + "()";
+    }
+  }
+  return { file, source, origin, initializer, imports, elements, objects, calls, declarations, strings, report, expandedStyles, attributeVariants };
 }

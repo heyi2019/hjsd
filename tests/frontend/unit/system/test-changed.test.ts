@@ -255,7 +255,7 @@ it("双端页面、样式和守卫变更自动执行一次静态及浏览器验�
 }, 30000);
 
 it("规范和标准表变更都校验验收矩阵，单改文档不启动浏览器", async () => {
-  for (const file of ["docs/UI设计规范.md", "docs/UI设计规范变更记录.md", "docs/UI设计/经营中心.md"]) {
+  for (const file of ["docs/UI设计规范.md", "docs/UI设计规范变更记录.md", "docs/UI设计/经营中心.md", "docs/UI设计/H5/业务/测试.png"]) {
     const docs = await selected(file);
     expect(docs).toContain("npm run guard:docs");
     expect(docs).not.toContain("test:e2e:mock");

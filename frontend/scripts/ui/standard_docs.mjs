@@ -75,8 +75,33 @@ export function validateBaseline(doc, archive, ui = uiRules, engineering = engin
   }
 }
 
+export function checkScreenshotIndex(index, files) {
+  const remaining = new Set(files);
+  const seen = new Set();
+  let platform;
+  for (const line of index.split("\n")) {
+    if (line.startsWith("## ")) platform = line.match(/^## (H5|PC) 当前界面$/)?.[1];
+    for (const [, file] of line.matchAll(/\]\(<?([^<>]+?\.png)>?\)/gi)) {
+      if (!platform || !file.startsWith(platform + "/")) throw Error("截图端别归属错误 " + file);
+      if (seen.has(file)) throw Error("截图重复登记 " + file);
+      if (!remaining.delete(file)) throw Error("截图引用失效 " + file);
+      seen.add(file);
+    }
+  }
+  if (remaining.size) throw Error("截图未登记 " + [...remaining].join("、"));
+}
+
 export function checkModuleLinks(doc, path) {
   const root = new URL("UI设计/", path);
+  const files = readdirSync(root, { recursive: true })
+    .filter(name => /[.]png$/i.test(name)).map(name => name.replaceAll("\\", "/"));
+  const index = readFileSync(new URL("README.md", root), "utf8");
+  checkScreenshotIndex(index, files);
+  const mobile = files.filter(name => name.startsWith("H5/")).length;
+  if (!mobile || mobile === files.length ||
+      !index.includes(`共 ${files.length} 张，H5 ${mobile} 张，PC ${files.length - mobile} 张。`)) {
+    throw Error("截图索引的双端数量与文件不符");
+  }
   const modules = readdirSync(root).filter(name => name.endsWith(".md"));
   const directory = doc.split("### 10.2 ")[1]?.split("### ")[0] ?? "";
   for (const name of modules) {

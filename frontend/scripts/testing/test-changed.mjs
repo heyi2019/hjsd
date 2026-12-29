@@ -166,7 +166,7 @@ function changedPaths() {
 }
 
 /** 仓库根相对路径（tests/… 与 frontend/… 同一坐标系）。 */
-const uiDocument = path => /^docs\/UI设计(?:规范(?:变更记录)?|\/[^/]+)\.md$/.test(path);
+const uiDocument = path => /^docs\/UI设计\/.*\.png$/i.test(path) || /^docs\/UI设计(?:规范(?:变更记录)?|\/[^/]+)\.md$/.test(path);
 let repoChanges;
 try {
   repoChanges = daily ? [] : changedPaths().filter((path) =>

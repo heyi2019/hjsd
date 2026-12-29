@@ -561,7 +561,7 @@ it("设计值、验收矩阵和规范文档必须一致，缺失测量不能算�
     import { summarizeCoverage } from "./scripts/ui/ux-coverage.mjs";
     const doc = readFileSync("../docs/UI设计规范.md", "utf8");
     assert.equal(renderStandard(doc),doc);
-    const { validateBaseline, checkModuleLinks } = await import("./scripts/ui/standard_docs.mjs");
+    const { validateBaseline, checkModuleLinks, checkScreenshotIndex } = await import("./scripts/ui/standard_docs.mjs");
     const { uiRules, engineeringRules } = await import("./scripts/ui/guard_rules.mjs");
     const archive = readFileSync("../docs/UI设计规范变更记录.md", "utf8");
     validateBaseline(doc, archive);
@@ -576,6 +576,13 @@ it("设计值、验收矩阵和规范文档必须一致，缺失测量不能算�
     assert.throws(() => validateBaseline(doc, archive.split("## 规则退役记录")[0]), /归档/);
     const path = new URL("../docs/UI设计规范.md", import.meta.url);
     checkModuleLinks(doc, path);
+    const files = ["H5/a.png", "PC/b.png"];
+    const index = "## H5 当前界面\\n- [手机](<H5/a.png>)\\n## PC 当前界面\\n- [桌面](<PC/b.png>)";
+    checkScreenshotIndex(index, files);
+    assert.throws(() => checkScreenshotIndex(index, [...files, "PC/c.png"]), /未登记/);
+    assert.throws(() => checkScreenshotIndex(index, files.slice(1)), /失效/);
+    assert.throws(() => checkScreenshotIndex(index + "\\n- [重复](<PC/b.png>)", files), /重复/);
+    assert.throws(() => checkScreenshotIndex(index.replace("## H5 当前界面", "## 历史界面"), files), /归属/);
     assert.throws(() => checkModuleLinks(doc + "[失效](UI设计/不存在.md)", path), /引用失效/);
     assert.throws(() => checkModuleLinks(doc + "[失效](UI设计/README.md#不存在)", path), /章节链接/);
     assert.throws(() => checkModuleLinks(doc.replaceAll("UI设计/经营中心.md", "UI设计/不存在.md"), path), /目录/);

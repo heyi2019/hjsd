@@ -901,8 +901,8 @@ it("专项证据校验构建、状态清单并从原始结果重新判定", () =
     import assert from "node:assert/strict";
     import {summarizeViews,stateViews} from "./scripts/ui/ux-coverage.mjs";
     const view = {theme:"light",boundaries:{key:"sample",width:390,state:"create",counts:{actions:1,viewport:1,containers:1},coverage:{dialog:1},required:["dialog"],violations:[]},
-      contrast:{scanned:1,fails:[{ratio:1}],review:[]},accessibilityFailures:[],
-      a11y:{controls:1,textCount:1,tiny:[],headings:[],missingName:[],hiddenFocusable:[],keyboardUnreachable:[],tinyTargets:[],spacedTargets:[]}};
+      contrast:{scanned:1,fails:[{ratio:1}],review:[],pixels:{checked:0,failed:0,revealed:0}},accessibilityFailures:[],
+      a11y:{controls:1,textCount:1,images:0,imgNoAlt:0,tiny:[],headings:[],missingName:[],hiddenFocusable:[],keyboardUnreachable:[],tinyTargets:[],spacedTargets:[]}};
     const report = {build:"a",expectedStates:{"390":["create"]},views:[view]};
     assert.throws(()=>stateViews(report,"light","a"));
     assert.equal(summarizeViews(stateViews(report,"light","a",report.expectedStates)).statusCounts["违规"],1);
@@ -1026,6 +1026,67 @@ it("实测表单缺少实例、焦点或无障碍明细统一标记缺测", () =
     assert.equal(report.inventory.component.formPair.missing,9);
     row.a11y={};row.contrast={};
     assert.equal(summarizeViews([row]).statusCounts["未覆盖"],1);
+  `],{cwd:path.join(REPO,"frontend"),encoding:"utf8"});
+  expect(result.status,result.stderr).toBe(0);
+});
+
+it("跨文件逐字段检查配置，键盘与点击的调用参数和次数必须一致",()=>{
+  withGuard((frontend,run)=>{
+    const file="src/customers/Paths.tsx";
+    writeFileSync(path.join(frontend,"src/customers/Inner.tsx"),[
+      'import {FieldConfigScope as Scope} from "@/shared/forms/configurable-field/context";',
+      'import {Input as TextField} from "antd";',
+      'export function Wrong(){return <><input/><Scope scope="B"><TextField/></Scope></>}',
+      'export const Correct=()=> <Scope scope="A"><input/></Scope>;',
+      'export const Middle=()=> <Wrong/>;',
+    ].join("\n"));
+    const branch='if(e.key==="Enter"||e.key===" ")';
+    const button=(body:string,click="save",up="")=>'<div role="button" onClick={'+click+'} onKeyDown={e=>{'+body+'}} '+up+'/>';
+    writeFileSync(path.join(frontend,file),[
+      'import {FieldConfigScope as Scope} from "@/shared/forms/configurable-field/context";',
+      'import {Middle,Correct} from "./Inner";',
+      '<Scope scope="A"><Form scope="A" onFinish={save}><Middle/></Form></Scope>;',
+      '<Form scope="A" onFinish={save}><Correct/></Form>;',
+      button(branch+'setOpen(false)','()=>setOpen(true)'),
+      button(branch+'track()','()=>{track();save()}'),
+      button(branch+'save()','save','onKeyUp={e=>{'+branch+'save()}}'),
+      button('if(e.key==="Enter"||e.key===" "||e.key==="a")save()'),
+      button('const k=e.key;if(k==="Enter"||k===" ")save()'),
+      button(branch+'{save();save()}'),
+      button(branch+'{track();save()}','()=>{track();save()}'),
+      button('const {code:k}=e;if(k==="Enter"||k==="Space")save()'),
+      button('if(e.keyCode===13||e.keyCode===32||e.keyCode===65)save()'),
+    ].map(s=>s+";").join("\n"));
+    const {stderr}=run();
+    for(const n of [3,5,6,7,8,10,13]) expect.soft(stderr).toContain(file+":"+n+" →");
+    for(const n of [4,9,11,12]) expect.soft(stderr).not.toContain(file+":"+n+" →");
+  });
+});
+
+it("巡检损坏字段、缺失像素及预期和实测同时缩减均阻断",()=>{
+  const result=spawnSync(process.execPath,["--input-type=module","-e",`
+    import assert from "node:assert/strict";
+    import {summarizeViews,stateViews} from "./scripts/ui/ux-coverage.mjs";
+    const row={theme:"light",boundaries:{width:390,state:"create",counts:{actions:1,viewport:1,containers:1},
+      inventory:{component:{formControl:3}},instanceIds:{formControl:[1,2,3]},coverage:{formControl:3},required:[],violations:[]},
+      a11y:{controls:3,textCount:4,images:0,imgNoAlt:0,headings:[],tiny:[],missingName:[],hiddenFocusable:[],keyboardUnreachable:[],tinyTargets:[],spacedTargets:[]},
+      contrast:{scanned:4,fails:[],review:[],pixels:{checked:2,failed:0,revealed:0}}};
+    function check(view) {
+      const expectedStates={390:["create"]};
+      return summarizeViews(stateViews({build:"b",expectedStates,views:[view]},"light","b",expectedStates));
+    }
+    assert.equal(check(structuredClone(row)).statusCounts["通过"],1);
+    for(const [group,key] of [["boundaries","counts"],["boundaries","coverage"],["boundaries","required"],["boundaries","violations"],["a11y","imgNoAlt"],["contrast","pixels"]]){
+      const v=structuredClone(row);delete v[group][key];
+      assert.equal(check(v).statusCounts["未覆盖"],1,key);
+    }
+    for(const edit of [v=>v.boundaries.violations=[null],v=>v.boundaries.required=1,v=>v.boundaries.counts.actions="3",v=>v.contrast.pixels.failed=4,v=>v.a11y.imgNoAlt=-1]){
+      const v=structuredClone(row);edit(v);assert.equal(check(v).statusCounts["未覆盖"],1);
+    }
+    row.boundaries.inventory.component.formControl=row.boundaries.coverage.formControl=1;
+    const report=check(row);
+    assert.equal(report.statusCounts["未覆盖"],1);
+    assert.equal(report.inventory.component.formControl.missing,2);
   `],{cwd:path.join(REPO,"frontend"),encoding:"utf8"});
   expect(result.status,result.stderr).toBe(0);
 });

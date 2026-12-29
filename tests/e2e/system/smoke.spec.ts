@@ -815,6 +815,7 @@ test("共享表单与图标统计卡按实际尺寸和文字层级验收", { tag
     expect.soft(measurement.violations.map((v:{rule:string}) => v.rule)).toEqual(expect.arrayContaining(["render-height","render-font","render-radius"]));
     expect.soft(measurement.coverage.formLabel).toBe(1);
     expect.soft(measurement.coverage.formControl).toBe(1);
+    expect.soft(new Set(measurement.instanceIds.formControl).size).toBe(1);
     expect.soft(measurement.inventory.component).toMatchObject({formControl:1,formLabel:1,formPair:1});
   }
   await page.setContent('<div class="ui-stat-row" style="display:flex;gap:8px"><div class="ui-stat" style="height:60px;padding:4px"><svg data-kind="stat" width="20" height="20"></svg>在库</div></div>');
@@ -1185,6 +1186,7 @@ test("原生字段、独立标签和同页第二个筛选容器逐实例检查",
   const result = await measureBoundaries(page);
   expect.soft(result.coverage.formControl).toBe(3);
   expect.soft(result.inventory.component.formControl).toBe(3);
+  expect.soft(new Set(result.instanceIds.formControl).size).toBe(3);
   expect.soft(result.violations.filter((v:{rule:string})=>v.rule==="field-label")).toHaveLength(2);
   expect(result.violations).toContainEqual(expect.objectContaining({rule:"missing-control",expected:"toggle"}));
 });

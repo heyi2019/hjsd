@@ -140,8 +140,17 @@ export function inspectBoundaries(standard) {
   // 搜索外壳和输入文字必须成对出现。其他页面的命中不能抵消当前页的缺项。
   const allVisible = selector => [...document.querySelectorAll(selector)].filter(el =>
     visible(el) && el.getBoundingClientRect().width && el.getBoundingClientRect().height);
-  // 先清点可见宿主，再与后续实际执行的检查对账。只返回类别和数量。
+  // 保留样本内的匿名节点序号。合并时从实例重算基准，不依赖清点数和测量数。
   const inventory = {component:{},layout:{},interaction:{}};
+  const instanceIds = {};
+  const ids = new Map();
+  function remember(key,elements) {
+    const entries = instanceIds[key] ??= [];
+    for (const el of elements) {
+      if (!ids.has(el)) ids.set(el,ids.size+1);
+      entries.push(ids.get(el));
+    }
+  }
   for (const {key,selector,font} of standard.controls) {
     if (font?.[side] !== null) inventory.component[key] = allVisible(selector).length;
   }
@@ -150,11 +159,22 @@ export function inspectBoundaries(standard) {
   for (const [selector,key] of standard.layouts) {
     inventory.layout[key] = allVisible(key === "filter" ? selector + ", .ui-h5-list-query" : selector).length;
   }
+  for (const {key,selector} of standard.controls) {
+    if (!Object.hasOwn(inventory.component,key)) continue;
+    const elements = allVisible(selector);
+    const dialogs = key === "dialog" ? allVisible(".ant-modal-content,.ant-drawer-content") : [];
+    remember(key,dialogs.length > elements.length ? dialogs : elements);
+  }
+  for (const [selector,key] of standard.layouts)
+    remember(key,allVisible(key === "filter" ? selector + ", .ui-h5-list-query" : selector));
   const expanded = allVisible('.ui-filter-toggle[aria-expanded="true"]');
   const errors = allVisible('.ant-form-item-explain-error');
   inventory.interaction.expanded = expanded.length;
   inventory.interaction.validation = errors.length;
   inventory.interaction.drawerLoop = allVisible(".ant-drawer-content").length;
+  remember("expanded",expanded);
+  remember("validation",errors);
+  remember("drawerLoop",allVisible(".ant-drawer-content"));
   coverage.expanded = expanded.filter(toggle => {
     const panel = document.getElementById(toggle.getAttribute("aria-controls"));
     return panel && visible(panel) && panel.getBoundingClientRect().height;
@@ -238,6 +258,7 @@ export function inspectBoundaries(standard) {
     }
     return true;
   }
+  for (const key of ["formControl","formLabel","formPair"]) remember(key,[]);
   inventory.component.formControl = inventory.component.formLabel = inventory.component.formPair = 0;
   coverage.formRow = 0;
   coverage.formPair = coverage.formControl = coverage.formLabel = coverage.formSubmit = 0;
@@ -265,6 +286,9 @@ export function inspectBoundaries(standard) {
         if (label && readableLabel(label)) labelsInForm.add(label);
       pairUnits.add(el.closest(groupSelector) ?? el);
     }
+    remember("formControl",controls);
+    remember("formLabel",labelsInForm);
+    remember("formPair",pairUnits);
     inventory.component.formControl += controls.length;
     inventory.component.formLabel += labelsInForm.size;
     inventory.component.formPair += pairUnits.size;
@@ -769,5 +793,5 @@ export function inspectBoundaries(standard) {
     else record("action-covered", el, hit ? describe(hit) : null, "中心与四侧命中可操作区域");
   }
   return { checked: counts.viewport + counts.containers + counts.pairs + counts.overlays + counts.actions
-    + counts.images + counts.padding + counts.fonts + counts.heights + counts.widths + counts.radii + counts.gaps, counts, coverage, inventory, required, pendingTabs, pendingLinks, violations };
+    + counts.images + counts.padding + counts.fonts + counts.heights + counts.widths + counts.radii + counts.gaps, counts, coverage, inventory, instanceIds, required, pendingTabs, pendingLinks, violations };
 }

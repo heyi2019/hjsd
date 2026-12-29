@@ -5,35 +5,72 @@ const enter = {key:"Enter",code:"Enter",which:13,keyCode:13};
 const space = {key:" ",code:"Space",which:32,keyCode:32};
 const other = {key:"Escape",code:"Escape",which:27,keyCode:27};
 
-function clickTargets(click) {
-  const targets = new Set();
-  if (!click) return targets;
-  if (!ts.isFunctionLike(click)) targets.add(click.getText());
-  else {
-    function collect(node) {
-      if (ts.isFunctionLike(node)) return;
-      if (ts.isCallExpression(node)) targets.add(node.expression.getText());
-      ts.forEachChild(node,collect);
-    }
-    if (click.body) collect(click.body);
-    if (click.name) targets.add(click.name.text);
-    if (ts.isVariableDeclaration(click.parent)) targets.add(click.parent.name.getText());
+// 比较调用顺序、次数和参数。只归一事件形参，字符串和业务参数保留原语义。
+function signature(call,param) {
+  function encode(node) {
+    if (ts.isParenthesizedExpression(node)) return encode(node.expression);
+    if (ts.isStringLiteralLike(node)) return JSON.stringify(node.text);
+    if (param && ts.isIdentifier(param) && ts.isIdentifier(node) && node.text === param.text &&
+        !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) return "$event";
+    return node.getText();
   }
+  function argument(node) {
+    if (ts.isPropertyAccessExpression(node)) return argument(node.expression)+"."+node.name.text;
+    return encode(node);
+  }
+  return JSON.stringify([call.expression.getText(),...call.arguments.map(argument)]);
+}
+
+function clickTargets(click) {
+  if (!click) return [];
+  if (!ts.isFunctionLike(click)) return [[JSON.stringify([click.getText()])]];
+  const calls = [], targets = [];
+  function collect(node) {
+    if (ts.isFunctionLike(node)) return;
+    if (ts.isCallExpression(node)) {
+      calls.push(signature(node,click.parameters[0]?.name));
+      return;
+    }
+    ts.forEachChild(node,collect);
+  }
+  if (click.body) collect(click.body);
+  if (calls.length) targets.push(calls);
+  const name = click.name ?? (ts.isVariableDeclaration(click.parent) ? click.parent.name : null);
+  if (name) targets.push([JSON.stringify([name.getText()])]);
   return targets;
 }
 
-// 只解释与当前事件有关的判断。运行时业务条件可以阻止操作，但不能代替按键判断。
-function activates(handler, event, targets) {
+// 除兜底键外，逐个检查处理器中出现的其他按键值，防止指定字母键等额外激活。
+function otherKeys(handlers) {
+  const probes = new Map([["default",other]]);
+  function visit(node) {
+    if (ts.isFunctionLike(node)) return;
+    if (ts.isStringLiteralLike(node)) {
+      const key = node.text;
+      if (key !== enter.key && key !== space.key) probes.set("key:"+key,{...other,key});
+      if (key !== enter.code && key !== space.code) probes.set("code:"+key,{...other,code:key});
+    } else if (ts.isNumericLiteral(node)) {
+      const code = Number(node.text);
+      if (![13,32].includes(code)) probes.set(code,{...other,keyCode:code,which:code});
+    }
+    ts.forEachChild(node,visit);
+  }
+  for (const handler of handlers) visit(handler.body);
+  return [...probes.values()];
+}
+
+function actions(handler, event) {
   const param = handler.parameters[0]?.name;
-  if (!param || !handler.body) return false;
+  const calls = [];
   const names = new Map();
-  if (ts.isObjectBindingPattern(param)) for (const field of param.elements)
+  if (param && ts.isObjectBindingPattern(param)) for (const field of param.elements)
     names.set(field.name.text,(field.propertyName ?? field.name).text);
+  const aliases = new Map();
   function value(node) {
     if (ts.isParenthesizedExpression(node)) return value(node.expression);
-    if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(param) && node.expression.getText() === param.text)
+    if (ts.isPropertyAccessExpression(node) && param && ts.isIdentifier(param) && node.expression.getText() === param.text)
       return event[node.name.text];
-    if (ts.isIdentifier(node)) return event[names.get(node.text)];
+    if (ts.isIdentifier(node)) return aliases.has(node.text) ? aliases.get(node.text) : event[names.get(node.text)];
     if (ts.isStringLiteralLike(node)) return node.text;
     if (ts.isNumericLiteral(node)) return Number(node.text);
     if (node.kind === ts.SyntaxKind.TrueKeyword) return true;
@@ -53,10 +90,15 @@ function activates(handler, event, targets) {
       case ts.SyntaxKind.ExclamationEqualsEqualsToken: return a === undefined || b === undefined ? undefined : a !== b;
     }
   }
-  let hit = false;
+
   // true 表示仍有路径可到达下一条语句。
   function walk(node) {
     if (!node || ts.isFunctionLike(node)) return true;
+    if (ts.isVariableDeclaration(node) && node.initializer && (node.parent.flags & ts.NodeFlags.Const)) {
+      if (ts.isIdentifier(node.name)) aliases.set(node.name.text,value(node.initializer));
+      if (param && ts.isObjectBindingPattern(node.name) && node.initializer.getText() === param.getText())
+        for (const field of node.name.elements) names.set(field.name.text,(field.propertyName ?? field.name).text);
+    }
     if (ts.isBlock(node)) return node.statements.every(walk);
     if (ts.isReturnStatement(node) || ts.isThrowStatement(node)) {
       walk(node.expression);
@@ -89,19 +131,30 @@ function activates(handler, event, targets) {
     }
     if (ts.isCallExpression(node)) {
       const action=node.expression.getText();
-      if (targets.has(action) || (ts.isIdentifier(param) && action === param.text+".currentTarget.click")) hit=true;
+      const receiver = param && ts.isIdentifier(param) ? param.text : null;
+      if (receiver && ["preventDefault","stopPropagation","stopImmediatePropagation"].some(method=>action === receiver+"."+method))
+        return true;
+      calls.push(receiver && action === receiver+".currentTarget.click" ? "click" : signature(node,param));
+      return true;
     }
     ts.forEachChild(node,child=>{walk(child);});
     return true;
   }
   walk(handler.body);
-  return hit;
+  return calls;
 }
 
 export function keyboardActivation(fields, implementation) {
   const targets=clickTargets(fields.get("onClick"));
   const handlers=["onKeyDown","onKeyUp"].map(name=>fields.get(name)).filter(Boolean)
     .map(ref=>ts.isFunctionLike(ref) ? ref : implementation?.(ref));
-  return handlers.every(fn=>fn && !activates(fn,other,targets)) &&
-    [enter,space].every(key=>handlers.some(fn=>activates(fn,key,targets)));
+  if (!handlers.length || handlers.some(fn=>!fn?.body)) return false;
+  if (otherKeys(handlers).some(key=>handlers.some(fn=>actions(fn,key).length))) return false;
+  return [enter,space].every(key=>{
+    const phases=handlers.map(fn=>actions(fn,key)).filter(calls=>calls.length);
+    if (phases.length !== 1) return false;
+    const [calls]=phases;
+    return (calls.length === 1 && calls[0] === "click") ||
+      targets.some(target=>target.length === calls.length && target.every((action,i)=>calls[i] === action));
+  });
 }

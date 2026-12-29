@@ -12,16 +12,56 @@ export function stateTargets(state, mobile) {
     ...(state === "detail" ? ["primary","stat"] : [])];
 }
 
-function validateInventory({width,inventory}) {
+const count = n => Number.isSafeInteger(n) && n >= 0;
+const record = v => v !== null && typeof v === "object" && !Array.isArray(v);
+
+// 保留原始缺项，重复汇总不能把修复后的安全默认值当成实测证据。
+function prepareBoundary(view, strict = false) {
+  if (!record(view.boundaries)) view.boundaries = {};
+  const b = view.boundaries;
+  const gaps = new Set(list(b.evidenceGaps));
+  for (const key of ["counts","coverage"]) {
+    if (!record(b[key])) { gaps.add(key); b[key] = {}; }
+    for (const [name,n] of Object.entries(b[key])) if (!count(n)) {
+      gaps.add(key+"."+name);
+      delete b[key][name];
+    }
+  }
+  for (const key of ["required","violations"]) {
+    const valid = list(b[key]).filter(item => typeof (key === "required" ? item : item?.rule) === "string");
+    if (valid.length !== b[key]?.length || !Array.isArray(b[key])) gaps.add(key);
+    b[key] = valid;
+  }
+  if (strict || b.inventory !== undefined || b.instanceIds !== undefined) {
+    if (!record(b.inventory)) { gaps.add("inventory"); b.inventory = {}; }
+    validateInventory(b,gaps,strict || Object.hasOwn(b.inventory,"interaction"));
+  }
+  b.evidenceGaps = [...gaps];
+  return b;
+}
+
+function validateInventory({width,inventory,instanceIds},gaps,strict) {
   const side = Number(width <= standard.viewport.narrow);
   const groups = {
     component:["formControl","formLabel","formPair",...standard.controls.filter(item=>item.font?.[side] !== null).map(item=>item.key)],
     layout:standard.layouts.map(([,key])=>key),
     interaction:["expanded","validation","drawerLoop"],
   };
-  for (const [group,keys] of Object.entries(groups)) for (const key of keys) {
-    const value = inventory?.[group]?.[key];
-    if (!Number.isSafeInteger(value) || value < 0) throw Error("专项类型清单缺失 " + [width,group,key].join("/"));
+  for (const group of Object.keys(inventory)) if (!Object.hasOwn(groups,group)) {
+    gaps.add("inventory."+group);
+    delete inventory[group];
+  }
+  for (const [group,keys] of Object.entries(groups)) {
+    if (!strict && !Object.hasOwn(inventory,group)) continue;
+    if (!record(inventory[group])) { gaps.add("inventory."+group); inventory[group] = {}; }
+    const entries = inventory[group];
+    for (const key of new Set([...Object.keys(entries),...(strict ? keys : [])])) {
+      const ids = instanceIds?.[key];
+      const size = new Set(list(ids).filter(positive)).size;
+      if (!count(entries[key])) { gaps.add("inventory."+key); entries[key] = 0; }
+      if (!Array.isArray(ids) || size !== ids.length || size !== entries[key]) gaps.add("instances."+key);
+      entries[key] = Math.max(entries[key],size);
+    }
   }
 }
 
@@ -91,7 +131,11 @@ const list = value => Array.isArray(value) ? value : [];
 
 // 缺失明细不等于检查结果为空。先记录缺项，再安全读取仍可用于定位的违规明细。
 function missingEvidence({boundaries,focus,contrast,a11y}) {
-  const missing = [];
+  const missing = [...boundaries.evidenceGaps];
+  const pixels = contrast?.pixels;
+  if (!count(pixels?.checked) || !count(pixels.failed) || !count(pixels.revealed) ||
+      pixels.failed > pixels.checked || pixels.revealed > pixels.checked) missing.push("contrast.pixels");
+  if (!count(a11y?.images) || !count(a11y.imgNoAlt) || a11y.imgNoAlt > a11y.images) missing.push("missing-alt");
   const desktop = boundaries.width === auditViewports[0].w && boundaries.viewportName === auditViewports[0].name;
   if (!positive(boundaries.counts.actions)) missing.push("actions");
   if ((desktop || focus) && (!positive(focus?.sampled) || !Number.isSafeInteger(focus.failed) ||
@@ -113,7 +157,7 @@ export function accessibilityFailures(contrast, a11y) {
     ...list(a11y?.hiddenFocusable).map(element => ({ rule: "hidden-focusable", element })),
     ...list(a11y?.keyboardUnreachable).map(element => ({ rule: "keyboard-unreachable", element })),
     ...list(a11y?.tinyTargets).map(item => ({ rule: "target-spacing", ...item })),
-    ...(a11y?.imgNoAlt ? [{ rule: "missing-alt", count: a11y.imgNoAlt }] : []),
+    ...(positive(a11y?.imgNoAlt) && a11y.imgNoAlt <= a11y.images ? [{ rule: "missing-alt", count: a11y.imgNoAlt }] : []),
   ];
 }
 
@@ -129,9 +173,11 @@ export function ruleCoverage(views) {
     if (review) row.review++;
   }
   for (const view of views) {
+    prepareBoundary(view);
     const {contrast,boundaries,a11y,focus} = view;
     const missing = missingEvidence(view);
     for (const key of ["a11y","geometry"]) add(key,!missing.includes(key),false,0,missing.includes(key));
+    add("evidence",!boundaries.evidenceGaps.length,false,0,!!boundaries.evidenceGaps.length);
     const failures = new Set(boundaries.violations.map(v => v.rule));
     for (const key of new Set([...Object.keys(boundaries.coverage), ...boundaries.required])) {
       const count = boundaries.coverage[key];
@@ -148,11 +194,11 @@ export function ruleCoverage(views) {
     add("actions",boundaries.counts.actions,[...failures].some(id=>id.startsWith("action-")),0,missing.includes("actions"));
     add("focus",focus?.sampled,focus?.failed,0,missing.includes("focus"));
     add("contrast",contrast?.scanned,list(contrast?.fails).length,list(contrast?.review).length,missing.includes("contrast"));
-    add("contrast.pixels",contrast?.pixels?.checked,contrast?.pixels?.failed);
+    add("contrast.pixels",contrast?.pixels?.checked,!missing.includes("contrast.pixels") && contrast?.pixels?.failed,0,missing.includes("contrast.pixels"));
     add("heading",a11y?.headingCount,list(a11y?.headings).length);
     add("tiny-text",a11y?.textCount,list(a11y?.tiny).length);
     add("missing-name",a11y?.controls,list(a11y?.missingName).length);
-    add("missing-alt",a11y?.images,a11y?.imgNoAlt);
+    add("missing-alt",a11y?.images,!missing.includes("missing-alt") && a11y?.imgNoAlt,0,missing.includes("missing-alt"));
     add("target-spacing",list(a11y?.tinyTargets).length+list(a11y?.spacedTargets).length,list(a11y?.tinyTargets).length);
     add("keyboard-unreachable",a11y?.controls,list(a11y?.keyboardUnreachable).length);
     add("hidden-focusable",a11y?.controls,list(a11y?.hiddenFocusable).length);
@@ -162,9 +208,9 @@ export function ruleCoverage(views) {
 
 // 默认页与专项状态共用判定。未执行的键盘或无障碍测量单列未命中。
 export function summarizeViews(views) {
-  const rows = views.map(v => v.boundaries);
+  const rows = views.map(v => prepareBoundary(v));
   for (const {boundaries:b,a11y} of views) {
-    if (b.inventory) b.coverage.drawerLoop = a11y?.focusLoops ?? 0;
+    if (b.inventory) b.coverage.drawerLoop = count(a11y?.focusLoops) ? a11y.focusLoops : 0;
   }
   const requirements = coverageRequirements(rows);
   const statusCounts = {"通过":0,"违规":0,"未覆盖":0,"需复核":0};
@@ -176,7 +222,9 @@ export function summarizeViews(views) {
         !view.missing.includes("drawerLoop")) view.missing.push("drawerLoop");
     view.missing.push(...missingEvidence(view));
     view.accessibilityFailures = accessibilityFailures(view.contrast,view.a11y);
-    const failed = boundaries.violations.length || view.accessibilityFailures?.length || focus?.failed;
+    const failed = boundaries.violations.length || view.accessibilityFailures?.length ||
+      (!view.missing.includes("focus") && focus?.failed) ||
+      (!view.missing.includes("contrast.pixels") && view.contrast.pixels.failed);
     view.status = failed ? "违规" : view.missing.length ? "未覆盖" :
       list(view.contrast?.review).length ? "需复核" : "通过";
     statusCounts[view.status]++;
@@ -187,7 +235,7 @@ export function summarizeViews(views) {
 // 专项状态由采集用例独立声明，每种主题必须恰好覆盖每个视口的每个状态。
 export function stateViews(report,theme,build,required = auditStates) {
   for (const [width,states] of Object.entries(required)) {
-    if (states.some(state => !report.expectedStates?.[width]?.includes(state))) throw Error("专项声明缺项 " + width);
+    if (!Array.isArray(report?.expectedStates?.[width]) || states.some(state => !report.expectedStates?.[width]?.includes(state))) throw Error("专项声明缺项 " + width);
   }
   if (Object.keys(report.expectedStates ?? {}).some(width => !Object.hasOwn(required,width) ||
       report.expectedStates[width].length !== required[width].length)) throw Error("专项声明不匹配");
@@ -198,11 +246,12 @@ export function stateViews(report,theme,build,required = auditStates) {
   });
   const pending = new Set(expected);
   if (!pending.size || pending.size !== expected.length) throw Error("专项状态清单缺失或重复");
-  const views = report.views.filter(view => view.theme === theme);
-  for (const {boundaries} of views) {
+  if (!Array.isArray(report.views)) throw Error("专项状态缺测 " + theme);
+  const views = report.views.filter(view => view?.theme === theme);
+  for (const view of views) {
+    const boundaries = prepareBoundary(view,required === auditStates);
     const {width,state} = boundaries;
     if (required === auditStates) {
-      validateInventory(boundaries);
       boundaries.required = [...new Set([...boundaries.required,...stateTargets(state,width <= standard.viewport.narrow)])];
     }
     if (!pending.delete(width + "/" + state)) throw Error("专项状态重复或未声明 " + [theme,width,state].join("/"));

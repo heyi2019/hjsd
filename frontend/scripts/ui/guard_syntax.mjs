@@ -46,11 +46,13 @@ export function scriptProject({scripts,sources}) {
       return implementation(decl.initializer,seen);
     if (ts.isExportAssignment(decl)) return implementation(decl.expression,seen);
   }
-  return {implementation,source:file=>program.getSourceFile(file)};
+  const modules = new Map();
+  return {implementation,source:file=>program.getSourceFile(file),modules};
 }
 
 export function parseScript(file, text, fail, project) {
   const source = project?.source(file) ?? ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  if (project?.modules.has(source)) return project.modules.get(source);
   const imports = new Map(), namespaces = new Set();
   const fragments = [], elements = [], objects = [], calls = [], declarations = [], strings = [];
   for (const statement of source.statements) {
@@ -317,5 +319,11 @@ export function parseScript(file, text, fail, project) {
       if (base) return base + "()";
     }
   }
-  return { file, source, implementation:project?.implementation, origin, initializer, imports, fragments, elements, objects, calls, declarations, strings, report, expandedStyles, attributeVariants };
+  function moduleOf(node) {
+    const target = node.getSourceFile();
+    return target === source ? script : parseScript(target.fileName.replace(/^\//,""),target.text,fail,project);
+  }
+  const script = { file, source, moduleOf, implementation:project?.implementation, origin, initializer, imports, fragments, elements, objects, calls, declarations, strings, report, expandedStyles, attributeVariants };
+  project?.modules.set(source,script);
+  return script;
 }

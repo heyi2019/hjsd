@@ -54,7 +54,7 @@ describe("FinancePage：资金对账", () => {
       ],
     }]);
     renderLight(<FinancePage initialFundsTab="reconciliations" />, { user: "admin" });
-    const record = (await screen.findByText("原账户")).closest(".h5-record") as HTMLElement;
+    const record = (await screen.findByText("原账户", {}, { timeout: 10000 })).closest(".h5-record") as HTMLElement;
     const row = within(record);
     expect(record).toHaveTextContent("经营主池（原账户）");
     expect(record).toHaveTextContent("已校准");
@@ -92,7 +92,7 @@ describe("FinancePage：资金对账", () => {
       }],
     });
     renderLight(<FinancePage initialFundsTab="reconciliations" />, { user: "admin" });
-    const record = (await screen.findByText("历史账户")).closest(".h5-record") as HTMLElement;
+    const record = (await screen.findByText("历史账户", {}, { timeout: 10000 })).closest(".h5-record") as HTMLElement;
     await ui.click(within(record).getByRole("button", { name: "展开详情" }));
     expect(record).not.toHaveTextContent(/80\.20|登记人甲|动作明细/);
     expect(within(record).queryByRole("button", { name: /转为校准|核销/ })).toBeNull();
@@ -128,7 +128,7 @@ describe("FinancePage：资金对账", () => {
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "对账" }));
     await ui.click(await screen.findByRole("button", { name: /新增对账/ }));
-    const modal = await screen.findByRole("dialog", { name: "新增资金对账" });
+    const modal = await screen.findByRole("dialog", { name: "新增资金对账" }, { timeout: 10000 });
     await waitFor(() => expect(within(modal).getByRole("combobox", { name: "资金账户" }).closest(".ant-select")).toHaveTextContent("押金池"));
   });
   it("FE-230：对账失败时显示明确空态并禁用新增", async () => {

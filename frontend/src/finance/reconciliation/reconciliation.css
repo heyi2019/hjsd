@@ -92,14 +92,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-.reconciliation-modal__difference > span {
+.reconciliation-modal__difference > .reconciliation-modal__hint {
   margin-left: 12px;
   color: var(--color-text-secondary);
   font-size: var(--fs-caption-1);
 }
 
 @media (max-width: 640px) {
-  .reconciliation-modal__difference > span {
+  .reconciliation-modal__difference > .reconciliation-modal__hint {
     display: block;
     margin: 4px 0 0;
   }
@@ -127,7 +127,7 @@
   & .reconciliation-modal__difference {
     background: var(--brand-soft);
     padding: var(--space-3) var(--space-4);
-    & > span { margin-inline-start: var(--space-2); }
+    & > .reconciliation-modal__hint { margin-inline-start: var(--space-2); }
     & > div { margin-top: var(--space-2); }
     &[data-mismatch] {
       background: color-mix(in srgb, var(--color-warning) 9%, transparent);
@@ -216,4 +216,25 @@
   & .ant-form-item-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
   & .ant-form-item-label { flex: none; max-width: none; text-align: start; }
   & .ant-form-item-control { flex: auto; max-width: none; }
+}
+
+:root .desktop-form-dialog.registration-design.reconciliation-modal .business-registration-form .business-registration-group__fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--layout-field-gap);
+  & > .ant-form-item-hidden { display: none; }
+  & > .reconciliation-modal__difference > .ui-money {
+    margin: 0 var(--space-2) 0 0;
+    font: var(--font-card-title);
+  }
+  & > .reconciliation-modal__difference > .ant-tag { margin: 0; }
+}
+.reconciliation-existing summary { cursor: pointer; color: var(--color-primary); }
+.reconciliation-existing[open] summary { margin-bottom: var(--space-2); }
+.reconciliation-adjustment {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border-radius: var(--radius-control);
 }

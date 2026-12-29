@@ -275,6 +275,7 @@ describe("FinancePage：资金对账深覆盖", () => {
     expect(await modal.findByText("-50.00")).toBeInTheDocument();
     await ui.type(modal.getByLabelText("差异原因"), "实盘差额");
     await ui.click(modal.getByLabelText("以此余额校准"));
+    expect(modal.getByText("变化金额").closest("dl")).toHaveTextContent("校准前余额10,000.00校准后余额9,950.00变化金额-50.00");
     await ui.click(modal.getByRole("button", { name: "确认校准余额" }));
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
       pool_id: 1, statement_balance: "9950", expected_system_balance: "10000.00", adjust_balance: true,
@@ -306,10 +307,12 @@ describe("FinancePage：资金对账深覆盖", () => {
     const statement = within(modal).getByLabelText("账面余额");
     await ui.type(statement, "800.10");
     expect(await within(modal).findByText("0.00")).toBeInTheDocument();
+    expect(within(modal).getByText("已对平")).toBeVisible();
     expect(within(modal).queryByLabelText("对账差异说明")).toBeNull();
     await ui.clear(statement);
     await ui.type(statement, "800.30");
     expect(await within(modal).findByText("0.20")).toBeInTheDocument();
+    expect(within(modal).getByText("待处理")).toBeVisible();
     expect(within(modal).getByLabelText("对账差异说明")).toBeEnabled();
   });
 
@@ -491,6 +494,39 @@ describe("FinancePage：资金对账深覆盖", () => {
 
 
 
+  it("新增对账带入筛选账户并查到当前列表之外的当日原记录", async () => {
+    vi.mocked(reconciliationsApi.preview).mockResolvedValue({ system_balance: "500.00" });
+    let failLookup = true;
+    vi.mocked(reconciliationsApi.page).mockImplementation(async ({ limit, offset, pool_id, start, end }) => {
+      if (limit === 1 && start && failLookup) {
+        failLookup = false;
+        throw new Error("查询失败");
+      }
+      const items = pool_id === 2 && start === today() && end === today() ? [{
+        id: 41, pool_id: 2, reconciled_on: today(), account_label: "押金池", status: "OPEN",
+        system_balance: "500.00", statement_balance: "502.00", difference: "2.00", operator: "张三",
+      }] : [];
+      return { items, total: items.length, limit, offset };
+    });
+    renderLight(<FinancePage initialFundsTab="reconciliations" />, { user: "admin" });
+    const filter = await screen.findByRole("combobox", { name: "对账资金账户" });
+    await waitFor(() => expect(filter).toBeEnabled());
+    await ui.click(filter);
+    await ui.click(await screen.findByTitle("押金池"));
+    const open = screen.getByRole("button", { name: "新增对账" });
+    await waitFor(() => expect(open).toBeEnabled());
+    await ui.click(open);
+    const modal = within(await screen.findByRole("dialog", { name: "新增资金对账" }));
+    expect(await modal.findByText(today())).toBeVisible();
+    expect(await modal.findByText("已有对账记录查询失败")).toBeVisible();
+    expect(modal.getByRole("button", { name: "提交对账" })).toBeDisabled();
+    await ui.click(modal.getByRole("button", { name: /重\s*试/ }));
+    await ui.click(await modal.findByText("查看原记录"));
+    expect(modal.getByText("操作人 张三")).toBeVisible();
+    expect(modal.getByRole("button", { name: "提交对账" })).toBeDisabled();
+    expect(reconciliationsApi.create).not.toHaveBeenCalled();
+  });
+
   it("新增对账预检：命中唯一约束（池+日期）时阻断提交并提示调整", async () => {
     vi.mocked(reconciliationsApi.preview).mockResolvedValue({ system_balance: "800.00" });
     // 初始加载即带入一条「同池+同日期」记录，模拟重复对账场景。
@@ -507,9 +543,9 @@ describe("FinancePage：资金对账深覆盖", () => {
     await ui.click(screen.getByRole("button", { name: /提交对账/ }));
     expect(await within(modal).findByText("该资金账户在此日期已有对账记录")).toBeVisible();
     expect(within(modal).getByRole("button", { name: "提交对账" })).toBeDisabled();
-    const summary = within(modal).getByText("查看已有对账记录");
+    const summary = within(modal).getByText("查看原记录");
     await ui.click(summary);
-    expect(summary.closest("details")).toHaveTextContent("账面余额 900.00 元 · 差异 100.00 元");
+    expect(summary.closest("details")).toHaveTextContent("账面余额900.00登记差异100.00");
     expect(vi.mocked(reconciliationsApi.create)).not.toHaveBeenCalled();
     await pickSelect(modal, 0, /押金池/);
     await waitFor(() => expect(within(modal).queryByText("该资金账户在此日期已有对账记录")).toBeNull());

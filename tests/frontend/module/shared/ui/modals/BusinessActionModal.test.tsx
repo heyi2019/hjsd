@@ -57,6 +57,35 @@ vi.mock("rc-motion", async () => {
 });
 
 describe("BusinessActionModal", () => {
+  it.each([false, true])("普通弹窗标题仅展示一个业务图标并保留可访问名称，手机模式 %s", (mobile) => {
+    const media = vi.spyOn(window, "matchMedia").mockReturnValue({ ...window.matchMedia(""), matches: mobile });
+    try {
+      renderLight(<BusinessActionModal open title="登记退款" desktopPresentation={{ icon: <svg data-icon="rollback" /> }} />);
+      const dialog = screen.getByRole("dialog", { name: "登记退款" });
+      const icons = dialog.querySelectorAll(".ant-modal-title svg");
+      expect(icons).toHaveLength(1);
+      expect(icons[0]).toHaveAttribute("data-icon", "rollback");
+      expect(icons[0].closest('[aria-hidden="true"]')).not.toBeNull();
+    } finally {
+      media.mockRestore();
+    }
+  });
+
+  it("H5 自定义标题保留自带图标，不重复插入桌面图标", () => {
+    const media = vi.spyOn(window, "matchMedia").mockReturnValue({ ...window.matchMedia(""), matches: true });
+    try {
+      renderLight(<BusinessActionModal open h5Card
+        title={<span><svg aria-hidden data-icon="custom" />编辑团队</span>}
+        desktopPresentation={{ icon: <svg data-icon="team" /> }} />);
+      const dialog = screen.getByRole("dialog", { name: "编辑团队" });
+      const icons = dialog.querySelectorAll(".ant-modal-title svg");
+      expect(icons).toHaveLength(1);
+      expect(icons[0]).toHaveAttribute("data-icon", "custom");
+    } finally {
+      media.mockRestore();
+    }
+  });
+
   it("H5 旧全屏与底部配置都按高度定位，保留表单列数", () => {
     for (const mode of ["full", "sheet"] as const) {
       const classes = h5Modal({ device: "h5", mode, columns: 2, sections: {} }, true, false);

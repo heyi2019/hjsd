@@ -1140,6 +1140,22 @@ describe("OrdersPage：四类订单台账", () => {
     ));
   });
 
+  it.each([false, true])("订单操作菜单用独立图标区分返点、资金收支和取消售出，手机模式 %s", async (mobile) => {
+    const row = { ...orders[0], status: "COMPLETED", account_id: 99, account_status: "SOLD" };
+    const context = {
+      ledgerDetails: {}, loadLedgerDetail: vi.fn(), openCancelTransaction: vi.fn(),
+    } as unknown as LedgerActionContext;
+    renderLight(renderLedgerRowActions(row, context, () => true, mobile)!, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: mobile ? "操作" : "更多" }));
+    const menu = within(await screen.findByRole("menu"));
+    for (const [name, icon] of [["返点", "percentage"], ["资金收支", "transaction"], ["取消售出", "rollback"]] as const) {
+      const item = menu.getByRole("menuitem", { name });
+      expect(Array.from(item.querySelectorAll("svg"), svg => svg.dataset.icon)).toEqual([icon]);
+    }
+    await ui.click(menu.getByRole("menuitem", { name: "取消售出" }));
+    expect(context.openCancelTransaction).toHaveBeenCalledWith(row);
+  });
+
   it.each([
     { mobile: false, accountId: null }, { mobile: true, accountId: null },
     { mobile: false, accountId: 99 }, { mobile: true, accountId: 99 },
@@ -1151,7 +1167,11 @@ describe("OrdersPage：四类订单台账", () => {
     await ui.click(screen.getByRole("button", { name: mobile ? "操作" : "更多" }));
     const menu = within(await screen.findByRole("menu"));
     expect(menu.queryByRole("menuitem", { name: /运营|寄售（上架）|作图|描述/ })).toBeNull();
-    if (!accountId) expect(menu.getByRole("menuitem", { name: "登记退款" })).toBeEnabled();
+    if (!accountId) {
+      const refund = menu.getByRole("menuitem", { name: "登记退款" });
+      expect(refund).toBeEnabled();
+      expect(refund.querySelector("svg")).toHaveAttribute("data-icon", "rollback");
+    }
   });
 
   it.each([false, true])("已取消但仍在库的代挂仅保留运营下架动作，手机模式 %s", async (mobile) => {
@@ -1161,6 +1181,7 @@ describe("OrdersPage：四类订单台账", () => {
     await ui.click(screen.getByRole("button", { name: mobile ? "操作" : "更多" }));
     if (!mobile) await ui.click(await screen.findByRole("menuitem", { name: "运营" }));
     const offsale = await screen.findByRole("menuitem", { name: "下架" });
+    expect(offsale.querySelector("svg")).toHaveAttribute("data-icon", "stop");
     expect(screen.queryByRole("menuitem", { name: /寄售（上架）|作图|描述/ })).toBeNull();
     await ui.click(offsale);
     expect(context.openOrderOffsale).toHaveBeenCalledWith(row);

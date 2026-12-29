@@ -94,7 +94,7 @@ export function AccountCheckPanel({ active, onAccount, onTransferRepaired }: {
           <div key={key}><dt>{label}</dt><dd><MoneyText value={row[key]} /></dd></div>)}</dl> :
         <Descriptions size="small" column={{ xs: 1, sm: 2, md: 3 }} items={detailFields.map(([key, label]) =>
           ({ key, label, children: <MoneyText value={row[key]} tone={detailTone(key, row[key])} /> }))} /> }
-        {onAccount && <button type="button" className="funds-detail-link" onClick={() => onAccount({ id: row.pool_id, name: row.pool_name, start: data.start, end: data.as_of })}>查看此账户对账记录</button>}
+        {onAccount && <button type="button" className="funds-detail-link" data-check-pool={mobile ? undefined : row.pool_id} onClick={() => onAccount({ id: row.pool_id, name: row.pool_name, start: data.start, end: data.as_of })}>查看此账户对账记录</button>}
         {row.invalid_transfer_flows.length > 0 && <p className="account-check__warning">划转配对异常：{row.invalid_transfer_flows.map((number, index) => <span key={number}>{index > 0 && "、"}
           <CashflowRecordLink number={number} poolId={row.pool_id} poolName={row.pool_name}
             copyLabel={mobile ? undefined : "流水号"} onTransferRepaired={mobile ? onTransferRepaired ?? reload : afterRepair} /></span>)}</p>}

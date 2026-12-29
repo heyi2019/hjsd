@@ -164,6 +164,48 @@ describe("FinancePage：资金对账深覆盖", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("从账户核对查看记录清除旧状态，支持切换统计卡、重置和返回原账户", async () => {
+    const scroll = vi.fn();
+    const previous = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+    Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: scroll });
+    onTestFinished(() => {
+      if (previous) Object.defineProperty(Element.prototype, "scrollIntoView", previous);
+      else Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    });
+    reconciliationRows.mockResolvedValue([]);
+    vi.mocked(reconciliationsApi.internalCheck).mockResolvedValue({
+      start: today(), as_of: today(), end: today(), items: [{
+        pool_name: "经营主池", pool_id: 1, opening: "0", inflow: "0", outflow: "0", transfer_in: "0",
+        transfer_out: "0", adjustment: "0", calculated_balance: "0", system_balance: "0",
+        difference: "0", flow_count: 0, matched: true, invalid_transfer_flows: [],
+      }],
+    });
+    renderLight(<FinancePage initialFundsTab="reconciliations" />, { user: "admin" });
+    const card = await screen.findByRole("button", { name: /未核销/, pressed: false });
+    await ui.click(card);
+    expect(card).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByText("没有符合条件的记录")).toBeVisible();
+    await ui.click(card);
+    expect(card).toHaveAttribute("aria-pressed", "false");
+    await ui.click(card);
+    await ui.click(await screen.findByText("账内一致"));
+    const link = await screen.findByRole("button", { name: "查看此账户对账记录" });
+    await ui.click(link);
+    await waitFor(() => expect(reconciliationsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({
+      pool_id: 1, start: today(), end: today(), state: undefined, offset: 0,
+    })));
+    expect(card).toHaveAttribute("aria-pressed", "false");
+    await ui.click(card);
+    await ui.click(screen.getByRole("button", { name: "重置" }));
+    expect(await screen.findByText("暂无对账记录")).toBeVisible();
+    expect(reconciliationsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({
+      pool_id: undefined, start: undefined, end: undefined, state: undefined, offset: 0,
+    }));
+    await ui.click(screen.getByRole("button", { name: "返回账户核对" }));
+    expect(scroll).toHaveBeenLastCalledWith({ block: "center" });
+    expect(link).toHaveFocus();
+  });
+
   it("账户核对按异常优先，补录后重查并保留搜索、状态和展开账户", async () => {
     const row = {
       pool_name: "经营主池", pool_id: 1, opening: "0", inflow: "1", outflow: "2", transfer_in: "0",

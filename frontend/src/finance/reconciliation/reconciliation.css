@@ -155,3 +155,23 @@
   color: var(--warning-ink);
 }
 .finance-desktop .account-check__row .account-check__invalid { display: block; }
+
+.finance-desktop .reconciliation-stats .ui-stat[aria-pressed="true"] {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+  background-color: color-mix(in srgb, var(--color-primary) 8%, var(--desk-fill));
+}
+.finance-desktop .reconciliation-panel .reconciliation-actions {
+  gap: var(--space-2);
+  align-items: center;
+}
+.finance-desktop .reconciliation-panel .ant-table-cell > .ui-money {
+  display: block;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.finance-desktop .reconciliation-panel .reconciliation-filter-action {
+  min-height: var(--ui-control-height);
+  white-space: nowrap;
+  text-decoration: none;
+}

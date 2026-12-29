@@ -16,6 +16,7 @@ export function StatCard(props: {
   hint?: ReactNode;
   hintPersistent?: boolean;
   tone?: StatTone;
+  pressed?: boolean;
   onClick?: () => void;
   testId?: string;
 }) {
@@ -24,6 +25,7 @@ export function StatCard(props: {
     <div
       className={`ui-stat ui-stat--${props.tone ?? "plain"}${interactive ? " ui-stat--interactive" : ""}`}
       data-testid={props.testId}
+      aria-pressed={interactive ? props.pressed : undefined}
       role={interactive ? "button" : undefined}
       tabIndex={interactive ? 0 : undefined}
       onClick={props.onClick}
@@ -60,6 +62,7 @@ export function StatRow(props: {
     yuan?: boolean;
     hint?: ReactNode;
     hintPersistent?: boolean;
+    pressed?: boolean;
     onClick?: () => void;
     testId?: string;
     /** auto：按金额正负自动上色（中国区惯例：正红负绿）。 */
@@ -96,6 +99,7 @@ export function StatRow(props: {
             hint={item.hint}
             hintPersistent={item.hintPersistent}
             tone={item.tone === "auto" ? "plain" : item.tone}
+            pressed={item.pressed}
             onClick={item.onClick}
             testId={item.testId}
           />

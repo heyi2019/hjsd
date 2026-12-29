@@ -3,6 +3,7 @@ import dayjs from "dayjs";
 import { BusinessPeriodPicker } from "@/shared/ui/BusinessPeriodPicker";
 import { ToolbarSelect } from "@/shared/ui/toolbar/ToolbarSelect";
 import "../shared/CashflowCells.css";
+import "./reconciliation.css";
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { ExclamationCircleOutlined, ProfileOutlined, WalletOutlined } from "@ant-design/icons";
 import { FinanceRecordScope } from "../shared/financeRecordScope";
@@ -79,6 +80,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
   const { poolNames, activePoolIds } = usePoolIndex(pools);
   const { can } = useSession();
   const mobile = useH5Viewport();
+  const [originPool, setOriginPool] = useState<number>();
   const recordId = useContext(FinanceRecordScope);
   const reconciliationUnavailable = !reconciliationsReady || Boolean(reconciliationsError);
   const { arrange: arrangeReconciliationColumns, isVisible } = useListViewColumns("RECONCILIATIONS");
@@ -133,7 +135,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
         const correctable = row.adjust_balance && row.status === "RESOLVED";
         if (!open && !correctable) return null;
         const disabled = reconciliationsLoading || !fundsReady || !activePoolIds.has(row.pool_id);
-        return <Space wrap size={mobile ? 2 : "small"}>
+        return <Space wrap size={mobile ? 2 : "small"} className="reconciliation-actions">
           {correctable && <PermissionButton permission="reconciliation.correct" size="small" disabled={disabled}
             onClick={() => setCorrection(row)}>更正余额</PermissionButton>}
           {open && !row.adjust_balance && <PermissionButton permission="reconciliation.calibrate" size="small" disabled={disabled}
@@ -150,13 +152,25 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
   const { page, pageSize, total } = ctrl.reconciliationsPaging;
   const create = <ListActionButton permission={can("reconciliation.create") ? "reconciliation.create" : "reconciliation.calibrate"}
     disabled={reconciliationUnavailable || !fundsReady} onClick={openReconciliation}>{can("reconciliation.create") ? "新增对账" : "校准余额"}</ListActionButton>;
+  const scope = ctrl.checkAccount;
+  const filtered = !mobile && !pendingOnly && !recordId && Boolean(scope || ctrl.checkState);
+  function resetFilters() {
+    ctrl.setCheckAccount(undefined);
+    ctrl.setCheckState(undefined);
+  }
+  function returnToCheck() {
+    const link = document.querySelector<HTMLButtonElement>(`[data-check-pool="${originPool}"]`);
+    const target = link?.closest(".ant-collapse-item") ?? document.querySelector(".account-check-panel");
+    target?.scrollIntoView({ block: "center" });
+    link?.focus({ preventScroll: true });
+  }
   const table = <DataTable<Reconciliation>
     loadFailed={Boolean(reconciliationsError)}
     {...(mobile ? h5FinanceRecordLayout(columns, ["pool", "status", "difference", "reconciled_on"]) : { columns })}
     h5DefaultOpen={row => row.id === recordId}
     rows={reconciliationUnavailable ? [] : reconciliations}
     controlledPaging page={page} pageSize={pageSize} total={reconciliationUnavailable ? 0 : total}
-    emptyText={reconciliationsError ? "资金对账数据不可用，请点击重新加载" : recordId ? "未找到这条对账记录" : "暂无对账记录"}
+    emptyText={reconciliationsError ? "资金对账数据不可用，请点击重新加载" : recordId ? "未找到这条对账记录" : filtered ? "没有符合条件的记录" : "暂无对账记录"}
     loading={reconciliationsLoading}
     pagination={reconciliationsError ? false : mobile ? h5FinancePagination(page, pageSize, total) : undefined}
     onPageChange={ctrl.setReconciliationsPage}
@@ -177,7 +191,6 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
   );
   const states = { matched: "已对平", open: "未核销", resolved: "已核销", calibrated: "已校准" } as const;
   const stateKeys = Object.keys(states) as (keyof typeof states)[];
-  const scope = ctrl.checkAccount;
   const filters = !mobile && !pendingOnly && !recordId && <>
     <ToolbarSelect aria-label="对账资金账户" placeholder="全部资金账户" allowClear showSearch optionFilterProp="label"
       disabled={!fundsReady} value={scope?.id} options={Array.from(poolNames, ([value, label]) => ({ value, label }))}
@@ -188,19 +201,26 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
       })} />
     <ToolbarSelect aria-label="对账状态" placeholder="全部状态" allowClear value={ctrl.checkState}
       options={stateKeys.map(value => ({ value, label: states[value] }))} onChange={value => ctrl.setCheckState(value)} />
+    {filtered && <button type="button" className="funds-detail-link reconciliation-filter-action" onClick={resetFilters}>重置</button>}
+    {originPool != null && <button type="button" className="funds-detail-link reconciliation-filter-action" onClick={returnToCheck}>返回账户核对</button>}
   </>;
   const panelTitle = pendingOnly ? "待核销对账记录" : "资金对账";
   const stats = pendingOnly ? <StatRow items={[
     { label: "待核销", kind: "count", amount: reconciliationUnavailable ? null : total },
     { label: "逐笔差额绝对值合计", amount: reconciliationUnavailable ? null : ctrl.checkTotals?.difference },
-  ]} /> : <StatRow
+  ]} /> : <StatRow className={mobile ? undefined : "reconciliation-stats"}
     items={stateKeys.map(key => ({
       label: states[key], icon: <FinanceMetricArt kind={key} />, kind: "count", amount: reconciliationUnavailable ? null : ctrl.checkTotals?.[key],
+      pressed: mobile || recordId ? undefined : ctrl.checkState === key,
       onClick: recordId ? undefined : () => ctrl.setCheckState(ctrl.checkState === key ? undefined : key),
     }))} />;
   return (
     <>
     {!pendingOnly && !recordId && <AccountCheckPanel active={active} onTransferRepaired={ctrl.load} onAccount={account => {
+      if (!mobile) {
+        setOriginPool(account.id);
+        ctrl.setCheckState(undefined);
+      }
       ctrl.setCheckAccount(account);
       document.querySelector(".reconciliation-panel")?.scrollIntoView({ block: "start" });
     }} />}

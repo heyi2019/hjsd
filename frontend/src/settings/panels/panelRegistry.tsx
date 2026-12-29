@@ -40,8 +40,8 @@ const AuditPanel = preloadablePage(() => import("../audit/AuditPanel").then(modu
 const AiSettingsPanel = preloadablePage(() => import("../ai_configuration/AiSettingsPanel").then(module => ({ default: module.AiSettingsPanel })));
 const VersionHistoryPanel = preloadablePage(() => import("../version_history/VersionHistoryPanel").then(module => ({ default: module.VersionHistoryPanel })));
 
-const OptionDictionarySection = preloadablePage(() =>
-  import("@/settings/shared/OptionDictionarySection").then(module => ({ default: module.OptionDictionarySection })),
+const StudioItemsPanel = preloadablePage(() =>
+  import("../config_center/business_categories/StudioItemsPanel").then(module => ({ default: module.StudioItemsPanel })),
 );
 
 const OrderImportPanel = preloadablePage(() => import("../imports/OrderImportPanel").then(m => ({ default: m.OrderImportPanel })));
@@ -99,10 +99,7 @@ export const PANEL_REGISTRY: Record<string, PanelRenderer> = {
   "intermediary-platforms": () => <IntermediaryPlatformSettingsPanel />,
   "customer-profile": () => <CustomerProfileSettingsPanel />,
   "counterparty-profile": () => <CounterpartyProfileSettingsPanel />,
-  "studio-expense-items": () => <Tabs className="dictionary-tabs" destroyOnHidden items={[
-    { key: "expense", label: "支出", children: <OptionDictionarySection code="STUDIO_EXPENSE_ITEM" title="支出科目" allowDisable allowDefault /> },
-    { key: "income", label: "收入", children: <OptionDictionarySection code="STUDIO_INCOME_ITEM" title="收入科目" allowDisable allowDefault /> },
-  ]} />,
+  "studio-expense-items": () => <StudioItemsPanel />,
   "organization": () => <OrganizationSettingsPanel />,
   "roles": () => <RolesPanel />,
   "audit": () => <AuditPanel />,
@@ -133,7 +130,7 @@ const panelPreloads = new Map<string, () => Promise<void>>([
   ["intermediary-platforms", IntermediaryPlatformSettingsPanel.preload],
   ["customer-profile", CustomerProfileSettingsPanel.preload],
   ["counterparty-profile", CounterpartyProfileSettingsPanel.preload],
-  ["studio-expense-items", OptionDictionarySection.preload],
+  ["studio-expense-items", StudioItemsPanel.preload],
   ["organization", OrganizationSettingsPanel.preload],
   ["roles", RolesPanel.preload],
   ["audit", AuditPanel.preload],

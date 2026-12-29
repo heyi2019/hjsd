@@ -35,6 +35,7 @@ vi.mock("@/shared/api/client", async (importOriginal) => ({
 }));
 import { seedOrderFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { renderLight } from "@fixtures/shared/render";
+import { selectedConfigItem } from "@/settings/config_center/useConfigGroups";
 import { ConfigCenterPanel } from "@/settings/config_center/ConfigCenterPanel";
 
 const orderTypes = [
@@ -131,6 +132,32 @@ describe("ConfigCenterPanel", () => {
     });
     await waitFor(() => expect(save).toBeDisabled());
     expect(greeting).toHaveValue("早安");
+  });
+
+  it("失效配置回退到有权访问的首项，无可用配置时不挂载", () => {
+    const item = { key: "list-columns", label: "列表字段", group: "FIELD" as const, entityTypes: [], summary: "列表" };
+    expect(selectedConfigItem([{ code: "FIELD", label: "字段配置", items: [item] }], "form-fields")).toBe(item);
+    expect(selectedConfigItem([], "order-types")).toBeUndefined();
+  });
+
+  it("切回配置中心恢复提醒面板，跨分类保留草稿且离开可继续编辑", async () => {
+    const ui = userEvent.setup({ pointerEventsCheck: 0 });
+    const wrapper = (visible: boolean) => <><button data-nav-key="orders">离开配置</button><ConfigCenterPanel visible={visible} /></>;
+    const view = renderLight(wrapper(true), { user: "admin" });
+    await ui.click(screen.getByTestId("center-nav-interface-copy"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "编辑" })).toBeEnabled());
+    await ui.click(screen.getByRole("button", { name: "编辑" }));
+    await ui.type(screen.getByLabelText("消息标题"), "保留");
+    await ui.click(screen.getByTestId("center-nav-order-types"));
+    await ui.click(screen.getByText("离开配置"));
+    await ui.click(await screen.findByText("继续编辑"));
+    await ui.click(screen.getByTestId("center-nav-interface-copy"));
+    expect(screen.getByLabelText("消息标题")).toHaveValue("保留");
+    await ui.click(screen.getByRole("button", { name: "取消" }));
+    view.rerender(wrapper(false));
+    view.rerender(wrapper(true));
+    expect(await screen.findByLabelText("消息标题")).toBeVisible();
+    expect(optionSetsApi.update).not.toHaveBeenCalled();
   });
 
   it("八类偏好独立导航，切换提醒分组保留草稿，模板不执行业务操作", async () => {
@@ -447,5 +474,10 @@ describe("ConfigCenterPanel", () => {
     await ui.type(search, "快捷入口");
     expect(screen.getByTestId("center-nav-workbench-layout")).toBeVisible();
     expect(screen.queryByTestId("center-nav-order-types")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(/匹配/);
+    expect(screen.getAllByText("快捷入口", { selector: "mark" }).length).toBeGreaterThan(0);
+    await ui.click(screen.getByRole("button", { name: "清空配置搜索" }));
+    expect(search).toHaveFocus();
+    expect(screen.getByTestId("center-nav-order-types")).toBeVisible();
   });
 });

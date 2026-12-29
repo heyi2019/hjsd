@@ -127,7 +127,10 @@ describe("SettingsPage.deep", () => {
     const restored = await screen.findByRole("textbox", { name: "搜索配置" });
     expect(restored).toHaveValue("首页工作台");
     expect(screen.getByRole("link", { name: "首页工作台" })).toBeVisible();
-    await ui.clear(restored);
+    await waitFor(() => expect(screen.getByRole("link", { name: "首页工作台" })).toHaveFocus());
+    expect(screen.getByText("匹配 1 项")).toBeVisible();
+    await ui.click(screen.getByRole("button", { name: "清空配置搜索" }));
+    expect(restored).toHaveValue("");
     await ui.click(screen.getByRole("link", { name: "工作台与偏好" }));
     await ui.click(screen.getByRole("link", { name: "首页工作台" }));
     await ui.click(screen.getByRole("button", { name: "返回工作台与偏好" }));

@@ -1,3 +1,4 @@
+import { useFormDraft } from "@/shared/forms/useFormDraft";
 import { PageLoading } from "@/shared/ui/PageLoading";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { FieldConfigScope } from "@/shared/forms/configurable-field/context";
@@ -34,6 +35,8 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
   const mobile = useH5Viewport();
   const [editing, setEditing] = useState(false);
   const write = useAsyncAction();
+  const [modified, setModified] = useState(false);
+  useFormDraft("提醒与界面配置", editing && modified);
 
   const load = useCallback(async () => {
     const config = await optionSetsApi.get(BUSINESS_REMINDER_CONFIG_CODE);
@@ -49,7 +52,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
   const needsReload = Boolean(loadError) || write.error?.code === "VERSION_CONFLICT";
 
   useLayoutEffect(() => {
-    if (loadedConfig) form.setFieldsValue(loadedConfig.values);
+    if (loadedConfig) { form.setFieldsValue(loadedConfig.values); setModified(false); }
   }, [form, loadedConfig]);
 
   const reloadSection = useCallback(async () => {
@@ -78,12 +81,13 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
     <Card className="glass business-reminder-settings" title={<h3 className="ui-card-heading">{title}</h3>}
       extra={!editing && <PermissionButton permission="option-set.reminders" id={triggerId("reminders")} type="primary"
         icon={<EditOutlined aria-hidden />} disabled={loading || !loadedConfig || Boolean(error)}
-        onClick={() => setEditing(true)}>编辑</PermissionButton>}>
+        onClick={() => { setModified(false); setEditing(true); }}>编辑</PermissionButton>}>
       {!loadedConfig && loading && <PageLoading message="正在加载提醒配置…" />}
       <ErrorBanner error={error} onRetry={needsReload ? reloadSection : undefined} retrying={loading} />
       {!editing && loadedConfig && !loading && !error && <PermissionGate permission="option-set.reminders">
         <ReminderConfigTools saved={loadedConfig.values} apply={next => {
           form.setFieldsValue(next);
+          setModified(true);
           setEditing(true);
         }} />
       </PermissionGate>}
@@ -92,7 +96,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
         labelAlign="left"
         labelWrap
         labelCol={{ flex: "90px" }}
-        wrapperCol={{ flex: "auto" }} form={form} onFinish={save}
+        wrapperCol={{ flex: "auto" }} form={form} onFinish={save} onValuesChange={() => setModified(true)}
         onFinishFailed={({ errorFields }) => {
           if (section && errorFields.length) navigate?.(String(errorFields[0].name[0]).startsWith("inventory") ? "inventory-alerts" : "business-reminders");
         }} initialValues={DEFAULT_BUSINESS_REMINDER_CONFIG} disabled={!editing || loading || write.pending || needsReload}>

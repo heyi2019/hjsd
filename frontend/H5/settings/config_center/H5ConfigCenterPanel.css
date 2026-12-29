@@ -1,5 +1,5 @@
 :root[data-h5-period] .h5-settings .h5-config-index {
-  & > .ui-search-field.ant-input-affix-wrapper {
+  & .config-search > .ui-search-field.ant-input-affix-wrapper {
     --search-ink: #60738f;
     padding-inline: var(--space-2);
     border-radius: var(--radius-compact);
@@ -53,7 +53,7 @@
 }
 
 :root[data-h5-period][data-theme="dark"] .h5-settings .h5-config-index {
-  & > .ui-search-field.ant-input-affix-wrapper {
+  & .config-search > .ui-search-field.ant-input-affix-wrapper {
     --search-ink: var(--color-text-secondary);
     &:not(:focus-within) { border-color: var(--h5-line); }
   }
@@ -73,5 +73,28 @@
   & .settings-subpanel {
     background: var(--tech-panel-light), var(--tech-panel);
     border-color: var(--tech-line);
+  }
+}
+
+.h5-settings .h5-config-index {
+  & .h5-config-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  & .h5-config-title small {
+    color: var(--settings-muted);
+    font: var(--font-caption);
+    white-space: nowrap;
+  }
+  & .h5-menu-label:has(.config-label) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  & .h5-page-menu__link:has(.config-label small) {
+    height: auto;
+    padding-block: var(--space-2);
   }
 }

@@ -1,3 +1,4 @@
+import { useFormDraft } from "./useFormDraft";
 import { Alert, Input, Space } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useMemo, useState, useSyncExternalStore } from "react";
@@ -33,6 +34,9 @@ export function NamedTemplatePicker<T>(props: Props<T>) {
 function TemplateList<T>({ storageKey, kind, value, disabled, apply, validate }: Props<T> & { storageKey: string }) {
   const mobile = useH5Viewport();
   const [name, setName] = useState("");
+  const [standard] = useState(() => JSON.stringify(value));
+  const [baseline, setBaseline] = useState({ name: "", data: standard });
+  useFormDraft("导入模板", kind === "导入" && (name.trim() !== baseline.name || JSON.stringify(value) !== baseline.data));
   const [error, setError] = useState("");
   const raw = useSyncExternalStore(subscribeTemplates, () => {
     try { return localStorage.getItem(storageKey); } catch { return null; }
@@ -61,6 +65,7 @@ function TemplateList<T>({ storageKey, kind, value, disabled, apply, validate }:
       changes.notify();
       setError("");
       if (remove) setName("");
+      setBaseline({ name: remove ? "" : key, data: JSON.stringify(value) });
       appMessage.success(remove ? "模板已删除" : "模板已保存到当前浏览器");
     } catch { setError("模板保存失败，请检查浏览器存储权限。"); }
   };
@@ -74,6 +79,7 @@ function TemplateList<T>({ storageKey, kind, value, disabled, apply, validate }:
         const message = validate(item.data);
         if (message) return setError(message);
         apply(item.data);
+        setBaseline({ name: item.name, data: JSON.stringify(item.data) });
         setError("");
       } catch { setError("模板已失效，请重新配置。"); }
     }} />;
@@ -85,7 +91,7 @@ function TemplateList<T>({ storageKey, kind, value, disabled, apply, validate }:
       : <PermissionButton permission={permission} disabled={disabled || !key} onClick={() => persist(false)}>保存模板</PermissionButton>}
     {exists && <ConfirmButton permission={permission} disabled={disabled} danger title={"删除模板「" + key + "」？"}
       description="只删除当前浏览器保存的模板。" onConfirm={async () => persist(true)}>删除模板</ConfirmButton>}
-    <PermissionButton permission={permission} disabled={disabled} onClick={() => { apply(null); setName(""); setError(""); }}>恢复标准模板</PermissionButton>
+    <PermissionButton permission={permission} disabled={disabled} onClick={() => { apply(null); setName(""); setBaseline({ name: "", data: standard }); setError(""); }}>恢复标准模板</PermissionButton>
   </>;
   return <>
     {mobile ? <Space wrap>{picker}{templateName}{actions}</Space> : <div className="named-template-picker">

@@ -29,15 +29,22 @@ export function AiFinderConditions({ initial, pending, onConfirm }: {
       return;
     }
     const words = (value: string) => value.split(/[，,、\n]/).map((word) => word.trim()).filter(Boolean);
+    const required = [...new Set(words(keywords))];
+    const excluded = [...new Set(words(exclude))];
+    const conflict = required.find(word => excluded.includes(word));
+    if (conflict) {
+      setError(`“${conflict}”不能同时要求包含和排除`);
+      return;
+    }
     setError("");
     onConfirm({ game: game.trim() || null, platform: platform.trim() || null, region: region.trim() || null,
-      price_min: lower, price_max: upper, keywords: words(keywords), exclude_keywords: words(exclude) });
+      price_min: lower, price_max: upper, keywords: required, exclude_keywords: excluded });
   };
   return <div className="ai-finder__conditions">
     <strong>修改识别条件</strong>
     <span>可修改识别结果，多个要求用逗号分开。搜索结果可能仅满足部分需要包含的条件，请查看每个账号的未命中项。</span>
     {error && <Alert type="error" showIcon message={error} />}
-    <div className="ai-finder__condition-grid">
+    <div className="ai-finder__condition-grid" onChange={() => setError("")}>
       <label><span>游戏</span><Input aria-label="游戏" value={game} onChange={(event) => setGame(event.target.value)} disabled={pending} /></label>
       <label><span>平台</span><Input aria-label="平台" value={platform} onChange={(event) => setPlatform(event.target.value)} disabled={pending} /></label>
       <label><span>区服</span><Input aria-label="区服" value={region} onChange={(event) => setRegion(event.target.value)} disabled={pending} /></label>

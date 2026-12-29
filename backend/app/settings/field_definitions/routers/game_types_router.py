@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, PERM_ORDER_TYPE_MANAGE
 from app.settings.auth.session import get_current_user
 from app.core.actor import actor_name as _actor
 from app.settings.field_definitions import schemas
@@ -37,10 +37,16 @@ def _with_icons(db: Session, items: list[GameTypeOption]) -> list[schemas.GameTy
 @router.get("/game-types", response_model=list[schemas.GameTypeOut])
 def list_game_types(
     include_inactive: bool = Query(default=True),
+    include_catalog_total: bool = False,
     db: Session = Depends(get_db),
     _user: CurrentUser = Depends(get_current_user),
 ) -> list[schemas.GameTypeOut]:
-    return _with_icons(db, foundation_list_game_types(db, include_inactive=include_inactive))
+    games = _with_icons(db, foundation_list_game_types(db, include_inactive=include_inactive))
+    if include_catalog_total and _user.has(PERM_ORDER_TYPE_MANAGE):
+        totals = game_catalog.catalog_totals(db)
+        for game in games:
+            game.catalog_total = totals.get(game.id, 0)
+    return games
 
 
 @router.put("/game-types/order", response_model=list[schemas.GameTypeOut])
@@ -119,10 +125,11 @@ def delete_game_type(
 def game_catalog_list(
     game_type_id: int, kind: game_catalog.Kind | None = None, limit: int = Query(default=12, ge=1, le=100),
     offset: int = Query(default=0, ge=0), keyword: str = Query(default="", max_length=200),
+    active: bool | None = None,
     db: Session = Depends(get_db), _user: CurrentUser = manage_game_types,
 ):
     if kind is not None:
-        return game_catalog.catalog_page(db, game_type_id, kind, limit, offset, keyword)
+        return game_catalog.catalog_page(db, game_type_id, kind, limit, offset, keyword, active)
     return game_catalog.list_entries(db, game_type_id)
 
 

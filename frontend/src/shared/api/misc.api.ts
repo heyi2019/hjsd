@@ -12,7 +12,7 @@ function gameTypesChanged<T>(value: T): T {
 type GameIconPayload = { icon_change?: { expected: string | null; image: string | null } };
 
 export const gameTypesApi = {
-  list: (params?: { include_inactive?: boolean }, options?: { fresh?: boolean }) => {
+  list: (params?: { include_inactive?: boolean; include_catalog_total?: boolean }, options?: { fresh?: boolean }) => {
     const config: CacheAwareRequestConfig = { params, ...(options?.fresh ? { refreshCache: true } : {}) };
     return api.get<GameTypeOption[]>("/game-types", config).then((r) => r.data);
   },

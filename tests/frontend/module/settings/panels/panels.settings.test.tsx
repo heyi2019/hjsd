@@ -241,6 +241,8 @@ describe("设置面板：游戏类型", () => {
     await ui.click(within(row).getByRole("button", { name: "编辑" }));
     await ui.click(screen.getByRole("checkbox", { name: "启用" }));
     await ui.click(screen.getByRole("button", { name: "保存修改" }));
+    expect(gameCatalogApi.save).toHaveBeenCalledTimes(1);
+    await ui.click(await screen.findByRole("button", { name: "确认停用" }));
     await waitFor(() => expect(gameCatalogApi.save).toHaveBeenLastCalledWith(2,
       expect.objectContaining({ id: -1, revision: 1, aliases: term.aliases, is_active: false })));
     expect(await screen.findByText("已停用")).toBeVisible();
@@ -335,6 +337,26 @@ describe("设置面板：游戏类型", () => {
     expect(screen.getByText("限定 / S")).toBeVisible();
     expect(screen.getByText("已停用")).toBeVisible();
   });
+  it("资料库筛选停用记录，拦截重名并保护切换分类前的草稿", async () => {
+    const base = { game_id: 2, aliases: [], revision: 1, hero_id: null, kind: "hero" as const };
+    vi.mocked(gameCatalogApi.list).mockResolvedValueOnce([
+      { ...base, id: 1, name: "钟离" }, { ...base, id: 2, name: "旅行者", is_active: false },
+    ]);
+    renderLight(<GameTypeSettingsPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "原神资料库" }));
+    await screen.findByText("钟离");
+    await ui.click(screen.getByText("仅停用"));
+    expect(screen.queryByText("钟离")).toBeNull();
+    expect(screen.getByText("旅行者")).toBeVisible();
+    await ui.type(screen.getByLabelText("标准名称"), "旅行者");
+    await ui.click(screen.getByRole("button", { name: "新增英雄" }));
+    expect(await screen.findByText(/该名称已存在/)).toBeVisible();
+    expect(gameCatalogApi.save).not.toHaveBeenCalled();
+    await ui.click(screen.getByRole("tab", { name: /道具/ }));
+    await ui.click(await screen.findByText("继续编辑"));
+    expect(screen.getByLabelText("标准名称")).toHaveValue("旅行者");
+  });
+
   it("按资料编号上传多张参考图，重试保留首张已成功的图片", async () => {
     const files = ["a", "b"].map(text => new File([text], text + ".png", { type: "image/png" }));
     vi.mocked(gameCatalogApi.list).mockResolvedValueOnce([
@@ -342,7 +364,7 @@ describe("设置面板：游戏类型", () => {
     ]);
     vi.mocked(gameCatalogApi.image).mockResolvedValue(new Blob(["preview"]));
     vi.mocked(gameCatalogApi.upload).mockResolvedValueOnce(10).mockRejectedValueOnce(new Error("第二张失败"))
-      .mockResolvedValueOnce(10).mockResolvedValueOnce(11);
+      .mockResolvedValueOnce(11);
     vi.stubGlobal("URL", class extends URL {
       static createObjectURL = () => "blob:preview";
       static revokeObjectURL = vi.fn();
@@ -357,6 +379,7 @@ describe("设置面板：游戏类型", () => {
       expect(screen.getByText("旅行者 · 参考图（1）")).toBeVisible();
       await ui.click(screen.getByRole("button", { name: "上传参考图" }));
       expect(await screen.findByText("旅行者 · 参考图（2）")).toBeVisible();
+      expect(gameCatalogApi.upload).toHaveBeenCalledTimes(3);
       expect(gameCatalogApi.upload).toHaveBeenLastCalledWith(72, files[1]);
       expect(gameCatalogApi.image).toHaveBeenCalledWith(11, expect.any(AbortSignal));
       cleanup();

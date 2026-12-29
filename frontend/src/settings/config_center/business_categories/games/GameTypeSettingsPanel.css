@@ -107,3 +107,20 @@
 .settings-overlay .ant-drawer-body:has(> div > .game-catalog__body) {
   padding-block-start: var(--desk-list-heading-gap);
 }
+
+.game-type-identity {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-half);
+}
+.game-type-identity small, .game-catalog__filters small {
+  font: var(--font-caption);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.game-catalog__filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

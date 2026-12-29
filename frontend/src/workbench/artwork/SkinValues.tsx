@@ -1,3 +1,5 @@
+import { SearchField } from "@/shared/ui/filters/SearchInput";
+import { SettingsLeaveGuard } from "@/settings/shared/SettingsLeaveGuard";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5DisclosureGroup } from "@h5/shared/ui/H5Disclosure";
@@ -23,6 +25,11 @@ function Values() {
   const { can } = useSession();
   const [refresh, setRefresh] = useState(0);
   const { data, error, refreshing } = useArtworkData<SkinValue[]>("/skin-values", refresh);
+  const [dirty, setDirty] = useState(false);
+  const [query, setQuery] = useState("");
+  const word = query.trim().toLowerCase();
+  const filtered = word ? data?.filter(item => [item.name, item.quality, item.source]
+    .some(text => text?.toLowerCase().includes(word))) : data;
   const [row, setRow] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [generation, setGeneration] = useState(0);
@@ -30,25 +37,29 @@ function Values() {
   const editor = useRef<HTMLDivElement>(null);
   const { triggerId } = useInlineEditorFocus(mobile, row.name ? encodeURIComponent(row.name) : null, busy || refreshing, editor);
   function reset() {
+    setDirty(false);
     setRow(blank);
     setGeneration(n => n + 1);
   }
   const edit = can("artwork.value.manage");
   const adjust = (item: SkinValue) => <PermissionButton permission="artwork.value.manage" id={triggerId(encodeURIComponent(item.name))}
-    size={mobile ? undefined : "small"} disabled={busy || (!mobile && refreshing)}
+    size={mobile ? undefined : "small"} disabled={busy || dirty || refreshing || !!error}
     onClick={() => { setRow(item); setGeneration(n => n + 1); }}>调整</PermissionButton>;
-  const form = edit && <SkinPriorityEditor key={generation} initial={row} onPending={setBusy} onCancel={reset}
+  const form = edit && <SkinPriorityEditor onDirty={setDirty} key={generation} initial={row} onPending={setBusy} onCancel={reset}
     onSaved={() => { reset(); setRefresh(n => n + 1); }} />;
   return <div className="ui-stack">
     {mobile && <HelpHint label="展示优先级" text="展示优先级">优先级越大越靠前，只调整展示顺序。</HelpHint>}
-    <small>请按英雄·皮肤完整名称填写。</small>
-    {error && <ErrorBanner error={{ message: error }} retryPermission="artwork.use" retryDisabled={busy} showIcon={false} onRetry={!mobile ? () => setRefresh(n => n + 1) : undefined} />}
-    {mobile ? data?.map(item => <Space wrap key={item.name}>
+    <SettingsLeaveGuard dirty={dirty} discard={reset} description="尚未保存的皮肤优先级修改将丢失。" />
+    <small>请按英雄·皮肤完整名称填写。{dirty && "当前修改尚未保存，请保存或清空后再调整其他记录。"}</small>
+    <SearchField aria-label="筛选皮肤价值记录" placeholder="搜索皮肤、品质或排序依据" value={query} onChange={e => setQuery(e.target.value)} />
+    {data && <small>匹配 {filtered?.length} / {data.length} 条</small>}
+    {error && <ErrorBanner error={{ message: error }} retryPermission="artwork.use" retryDisabled={busy} showIcon={false} onRetry={() => setRefresh(n => n + 1)} />}
+    {mobile ? filtered?.map(item => <Space wrap key={item.name}>
       <strong>{item.name}</strong>{item.quality} · {item.priority} · {item.source}
       {edit && <H5Actions as="span">{adjust(item)}</H5Actions>}
-    </Space>) : !error && <DataTable<SkinValue> rowKey="name" rows={data ?? []} loading={!data || refreshing}
+    </Space>) : !error && <DataTable<SkinValue> rowKey="name" rows={filtered ?? []} loading={!data || refreshing}
         pagination={false}
-      emptyText="暂无皮肤价值记录" columns={[
+      emptyText={word ? "没有匹配的皮肤价值记录" : "暂无皮肤价值记录"} columns={[
         { title: "皮肤全名", dataIndex: "name" },
         { title: "品质", dataIndex: "quality" },
         { title: <><HelpHint label="展示优先级" text="展示优先级">优先级越大越靠前，只调整展示顺序。</HelpHint></>, dataIndex: "priority", align: "right" },

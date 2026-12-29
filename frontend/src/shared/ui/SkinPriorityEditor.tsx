@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { Alert, Input, InputNumber, Space } from "antd";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { saveSkin, type SkinValue } from "../api/artwork.api";
@@ -11,13 +11,17 @@ import "./GameRecordEditor.css";
 type Props = {
   initial: SkinValue;
   fixedName?: boolean;
+  onDirty?: (changed: boolean) => void;
   onPending: (busy: boolean) => void;
   onSaved: () => void;
   onCancel: () => void;
 };
 
-export function SkinPriorityEditor({ initial, fixedName, onPending, onSaved, onCancel }: Props) {
+export function SkinPriorityEditor({ initial, fixedName, onDirty, onPending, onSaved, onCancel }: Props) {
   const [row, setRow] = useState(initial);
+  const dirty = row.name !== initial.name || row.priority !== initial.priority ||
+    row.source !== initial.source || row.quality !== initial.quality;
+  useLayoutEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
   const session = useRequestSession(initial.name);
   const action = useAsyncAction();
   const mobile = useH5Viewport();

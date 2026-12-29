@@ -69,7 +69,15 @@ def list_entries(db: Session, game_id: int) -> list[dict]:
     return records + industry_terms(details, game_id)
 
 
-def catalog_page(db: Session, game_id: int, kind: Kind, limit: int, offset: int, keyword: str) -> dict:
+def catalog_totals(db: Session) -> dict[int, int]:
+    totals = dict(db.execute(select(Entry.game_id, func.count()).group_by(Entry.game_id)).all())
+    for term in industry_terms(attributes(db), None):
+        game_id = term["game_id"]
+        totals[game_id] = totals.get(game_id, 0) + 1
+    return totals
+
+
+def catalog_page(db: Session, game_id: int, kind: Kind, limit: int, offset: int, keyword: str, active: bool | None = None) -> dict:
     _get_game_type_or_404(db, game_id)
     details = attributes(db)
     terms = industry_terms(details, game_id)
@@ -80,18 +88,22 @@ def catalog_page(db: Session, game_id: int, kind: Kind, limit: int, offset: int,
               for row in db.execute(select(Entry.id, Entry.name).where(game_rows, Entry.kind == "hero").order_by(Entry.id))]
     names = {hero["id"]: hero["name"] for hero in heroes}
     needle = keyword.strip().lower()
+    if active is not None:
+        terms = [term for term in terms if term.get("is_active", True) == active]
     if kind == "term":
         matched = [row for row in terms if not needle or any(needle in text.lower() for text in [row["name"], *row["aliases"]])]
         items, total = matched[offset:offset + limit], len(matched)
     else:
         stmt = select(Entry).where(game_rows, Entry.kind == kind).order_by(Entry.id)
-        if needle:
+        if needle or active is not None:
             selected = []
             total = 0
             for row in db.scalars(stmt.execution_options(yield_per=200)):
                 attrs = details.get(row.id, {})
+                if active is not None and attrs.get("is_active", True) != active:
+                    continue
                 fields = (row.name, *(row.aliases or []), attrs.get("rarity"), attrs.get("value_grade"), names.get(row.hero_id))
-                if not any(isinstance(text, str) and needle in text.lower() for text in fields):
+                if needle and not any(isinstance(text, str) and needle in text.lower() for text in fields):
                     continue
                 if offset <= total < offset + limit:
                     selected.append(row)

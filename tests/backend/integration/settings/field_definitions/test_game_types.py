@@ -346,6 +346,24 @@ def test_competing_game_type_creation_returns_duplicate_error(concurrent_game_en
         assert future.result(timeout=10) is Validation
 
 
+def test_game_catalog_totals_require_management_and_filter_before_paging(seeded_client, headers, viewer_headers):
+    url = "/api/game-types"
+    games = seeded_client.get(url, headers=headers).json()
+    game = games[0]["id"]
+    assert games[0].get("catalog_total") is None
+    catalog = f"{url}/{game}/catalog"
+    for name, active in [("启用英雄", True), ("停用英雄", False)]:
+        result = seeded_client.post(catalog, headers=headers, json={
+            "kind": "hero", "name": name, "aliases": [], "hero_id": None, "revision": 0, "is_active": active,
+        })
+        assert result.is_success, result.text
+    totals = url + "?include_catalog_total=true"
+    assert seeded_client.get(totals, headers=headers).json()[0]["catalog_total"] == 2
+    assert all(row.get("catalog_total") is None for row in seeded_client.get(totals, headers=viewer_headers).json())
+    result = seeded_client.get(catalog + "?kind=hero&active=false&limit=1", headers=headers).json()
+    assert result["total"] == 1 and result["items"][0]["name"] == "停用英雄"
+
+
 def test_game_catalog_ownership_and_revision(seeded_db):
     from app.core.errors import Conflict
     from app.settings.field_definitions.games.game_catalog import CatalogDraft, list_entries, save_entry
@@ -371,12 +389,21 @@ def test_game_catalog_ownership_and_revision(seeded_db):
     assert save("hero", "吕布", id=a["id"], revision=1, aliases=["奉先"])["revision"] == 2
     assert len(list_entries(seeded_db, game.id)) == 5
     assert not list_entries(seeded_db, other.id)
-    from app.settings.field_definitions.games.game_catalog import catalog_page
+    from app.settings.field_definitions.games.game_catalog import catalog_page, catalog_totals
 
     result = catalog_page(seeded_db, game.id, "skin", limit=1, offset=1, keyword="末日")
     assert result["total"] == result["counts"]["skin"] == 2
     assert [row["hero_id"] for row in result["items"]] == [b["id"]]
     assert catalog_page(seeded_db, game.id, "skin", limit=10, offset=0, keyword="吕布")["total"] == 1
+    save("hero", "孙尚香", id=b["id"], revision=1, is_active=False)
+    disabled = catalog_page(seeded_db, game.id, "hero", 1, 0, "孙", active=False)
+    assert disabled["total"] == 1 and disabled["counts"]["hero"] == 2
+    assert disabled["items"][0]["id"] == b["id"]
+    assert catalog_page(seeded_db, game.id, "hero", 1, 0, "", active=True)["total"] == 1
+    save("term", "满皮", is_active=False)
+    assert catalog_totals(seeded_db)[game.id] == 6
+    assert catalog_page(seeded_db, game.id, "term", 1, 0, "", active=True)["total"] == 0
+    assert catalog_page(seeded_db, game.id, "term", 1, 0, "", active=False)["total"] == 1
 
 
 def test_game_knowledge_scopes_attributes_owner_and_skin_values(seeded_db):

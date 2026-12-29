@@ -20,7 +20,7 @@ export type CatalogPage = PageResponse<CatalogEntry> & {
   counts: Partial<Record<CatalogKind, number>>;
   heroes: Pick<CatalogEntry, "id" | "name" | "is_active">[];
 };
-type CatalogQuery = { kind: CatalogKind; limit: number; offset: number; keyword?: string };
+type CatalogQuery = { kind: CatalogKind; limit: number; offset: number; keyword?: string; active?: boolean };
 
 function list(game: number, params: CatalogQuery, signal?: AbortSignal): Promise<CatalogPage | CatalogEntry[]>;
 function list(game: number): Promise<CatalogEntry[]>;

@@ -25,30 +25,34 @@ export function useGameCatalog(game: { id: number }, mobile: boolean, initial: R
   const [kind, setKind] = useState<CatalogKind>("hero");
   const [pageInfo, setPageInfo] = useState<Pick<CatalogPage, "counts" | "heroes" | "total">>();
   const legacyLoad = useRef<{ game: number; refresh: number }>();
+  const [status, setStatus] = useState<"all" | "active" | "inactive">("all");
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
+  const normalized = query.trim().toLowerCase();
   useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedQuery(query.trim().toLowerCase()), 180);
+    if (normalized === debouncedQuery) return;
+    const timer = window.setTimeout(() => setDebouncedQuery(normalized), 180);
     return () => window.clearTimeout(timer);
-  }, [query]);
+  }, [normalized, debouncedQuery]);
   const {
     page, pageSize, onPageChange
-  } = useFilterPagination(JSON.stringify([game.id, kind, debouncedQuery]), configuredSize ?? mobilePageSize);
+  } = useFilterPagination(JSON.stringify([game.id, kind, status, debouncedQuery]), configuredSize ?? mobilePageSize);
   const correcting = usePageCorrection(page, pageSize, pageInfo?.total, next => onPageChange(next, pageSize), { includeMobile: true });
   const [loadError, setLoadError] = useState<NormalizedError | null>(null);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     if (legacyLoad.current?.game === game.id && legacyLoad.current.refresh === refresh) return;
-    if (query.trim().toLowerCase() !== debouncedQuery) return;
+    if (normalized !== debouncedQuery) { listSession.invalidate(); setLoading(true); return; }
     const { token, signal } = listSession.startRead();
     setLoading(true);
     const pending = firstRead.current;
     firstRead.current = undefined;
-    const useInitial = pending && mobile && pageSize === mobilePageSize && kind === "hero" && page === 1 && !debouncedQuery && !refresh;
+    const useInitial = pending && mobile && pageSize === mobilePageSize && kind === "hero" && page === 1 && status === "all" && !debouncedQuery && !refresh;
     if (useInitial) signal.addEventListener("abort", () => pending.controller.abort(), { once: true });
     else pending?.controller.abort();
     const read = useInitial ? pending.request : gameCatalogApi.list(game.id, {
       kind, limit: pageSize, offset: (page - 1) * pageSize,
+      ...(status === "all" ? {} : { active: status === "active" }),
       ...(debouncedQuery ? { keyword: debouncedQuery } : {}),
     }, signal);
     read.then(data => {
@@ -72,7 +76,7 @@ export function useGameCatalog(game: { id: number }, mobile: boolean, initial: R
     }).finally(() => {
       if (listSession.isCurrent(token)) setLoading(false);
     });
-  }, [game.id, mobile, listSession, refresh, kind, page, pageSize, query, debouncedQuery]);
+  }, [game.id, mobile, listSession, refresh, kind, page, pageSize, normalized, status, debouncedQuery]);
 
   const { heroes, inactiveHeroes, heroOptions, groups } = useMemo(() => {
     const heroes = new Map<number, string>();
@@ -90,7 +94,7 @@ export function useGameCatalog(game: { id: number }, mobile: boolean, initial: R
     const heroOptions = Array.from(heroes, ([value, label]) => ({ value, label }));
     return { heroes, inactiveHeroes, heroOptions, groups };
   }, [rows, pageInfo]);
-  const fullName = (row: CatalogEntry) => row.hero_id ? heroes.get(row.hero_id) + "·" + row.name : row.name;
+  const fullName = (row: CatalogEntry) => row.hero_id ? (heroes.get(row.hero_id) ?? "未知英雄") + "·" + row.name : row.name;
   const entries = groups.get(kind);
   const keyword = query.trim().toLowerCase();
   const searching = Boolean(keyword);
@@ -102,13 +106,15 @@ export function useGameCatalog(game: { id: number }, mobile: boolean, initial: R
         .map(value => value?.toLowerCase()));
   }, [entries, heroes, searching, pageInfo]);
   const filtered = useMemo(() => {
-    if (!entries || !searchFields) return entries ?? [];
-    return entries.filter((_, index) => searchFields[index].some(value => value?.includes(keyword)));
-  }, [entries, searchFields, keyword]);
+    if (!entries || pageInfo || (!searchFields && status === "all")) return entries ?? [];
+    return entries.filter((row, index) =>
+      (status === "all" || (row.is_active !== false) === (status === "active")) &&
+      (!searchFields || searchFields[index].some(value => value?.includes(keyword))));
+  }, [entries, pageInfo, searchFields, keyword, status]);
   return {
     setRefresh, rows, setRows, kind, setKind, pageInfo, query, setQuery, page, pageSize, onPageChange,
     correcting, loadError, loading, setLoading, heroes, inactiveHeroes, heroOptions, groups, fullName,
-    filtered, listSession
+    filtered, listSession, status, setStatus
   };
 }
 

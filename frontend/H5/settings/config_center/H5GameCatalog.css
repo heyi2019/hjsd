@@ -68,3 +68,15 @@
 :root[data-h5-period][data-dark-surface="black"] .ant-drawer-body:has(> div > .game-catalog__body) > div:not([hidden]) > .ui-stack > strong {
   color: var(--tech-cyan);
 }
+
+:root[data-h5-period] .game-catalog__body .game-catalog__filters {
+  justify-content: space-between;
+  & .ant-segmented-item-label { padding-inline: var(--space-2); }
+}
+:root[data-h5-period] .game-catalog__body .game-catalog__editor > .ant-space {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding-block: var(--space-2);
+  background: var(--color-antd-bg-container);
+}

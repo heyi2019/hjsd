@@ -32,17 +32,23 @@ function FocusLoadedEditor({ onReady }: { onReady: () => void }) {
 
 export function GameTypeSettingsPanel() {
   const [catalog, setCatalog] = useState<{ game: GameTypeOption; initial?: ReturnType<typeof startMobileCatalog> }>();
+  const countChanged = useRef(false);
+  const [catalogVersion, setCatalogVersion] = useState(0);
   const openCatalog = useCallback((game: GameTypeOption, mobile: boolean) => {
     setCatalog({ game, initial: mobile ? startMobileCatalog(game.id) : undefined });
   }, []);
   return <>
-    <GameTypeList openCatalog={openCatalog} />
-    {catalog && <GameCatalogPanel key={catalog.game.id} {...catalog} close={() => setCatalog(undefined)} />}
+    <GameTypeList catalogVersion={catalogVersion} openCatalog={openCatalog} />
+    {catalog && <GameCatalogPanel key={catalog.game.id} {...catalog} onChanged={() => { countChanged.current = true; }} close={() => {
+      setCatalog(undefined);
+      if (countChanged.current) setCatalogVersion(n => n + 1);
+      countChanged.current = false;
+    }} />}
   </>;
 }
 
 // 打开抽屉时保留游戏列表与编辑器，避免重新渲染每行的操作菜单。
-const GameTypeList = memo(function GameTypeList({ openCatalog }: { openCatalog: (game: GameTypeOption, mobile: boolean) => void }) {
+const GameTypeList = memo(function GameTypeList({ openCatalog, catalogVersion }: { catalogVersion: number; openCatalog: (game: GameTypeOption, mobile: boolean) => void }) {
   const { can } = useSession();
   const { mobile, editorRef, focusEditor } = useH5EditorFocus<HTMLDivElement>();
   const focusLoadedEditor = useCallback(() => {
@@ -54,7 +60,7 @@ const GameTypeList = memo(function GameTypeList({ openCatalog }: { openCatalog: 
   const [mutationError, setMutationError] = useState<NormalizedError | null>(null);
   const [form] = Form.useForm();
 
-  const load = useCallback(() => gameTypesApi.list({ include_inactive: true }, { fresh: true }), []);
+  const load = useCallback(() => gameTypesApi.list({ include_inactive: true, include_catalog_total: true }, { fresh: true }), [catalogVersion]);
   const { data: loadedRows, loading, error: loadError, reload } = useSettingsResource(load);
   useReferenceRefresh("gameTypes", reload, true);
   const rows = loadedRows ?? [];
@@ -158,7 +164,8 @@ const GameTypeList = memo(function GameTypeList({ openCatalog }: { openCatalog: 
   const { arrange } = useListViewColumns("GAME_TYPES", !mobile);
   const columns: ColumnsType<GameTypeOption> = [
     { title: "名称", dataIndex: "name", width: 180, render: (name: string, row) =>
-      <span className="party-name"><GameIcon name={name} icon={row.icon} /><strong>{name}</strong></span> },
+      <span className="party-name"><GameIcon name={name} icon={row.icon} /><span className="game-type-identity"><strong>{name}</strong>
+        {row.catalog_total != null && <small>资料 {row.catalog_total} 条</small>}</span></span> },
     { title: "排序", key: "sort_order", width: 70, render: (_value, _row, index) => index + 1 },
     { title: "渠道／区服", key: "channel_regions", width: mobile ? 150 : undefined, render: (_value, row) => row.channel_regions?.length ? row.channel_regions.map((item) => item.label).join("、") : "未配置" },
     {
@@ -209,7 +216,7 @@ const GameTypeList = memo(function GameTypeList({ openCatalog }: { openCatalog: 
               disabled={row.is_default || busy || unavailable}
               title={row.is_active ? `停用游戏类型「${row.name}」` : `启用游戏类型「${row.name}」`}
               description={row.is_active
-                ? "停用后新建订单与账号不再带出该类型；已有数据保留。"
+                ? "停用后新建订单与账号不再带出该类型，所属资料暂停用于 AI。已有数据保留。"
                 : "启用后新建表单可重新选择该类型。"}
               danger={row.is_active}
               onConfirm={() => run(() => gameTypesApi.setActive(row.id, !row.is_active))}

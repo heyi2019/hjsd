@@ -130,6 +130,7 @@ class GameTypeUpdate(RequestModel):
 
 
 class GameTypeOut(BaseModel):
+    catalog_total: int | None = None
     icon: str | None = None
     model_config = ConfigDict(from_attributes=True)
 

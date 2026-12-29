@@ -4,7 +4,7 @@ import { normalizeError, type NormalizedError } from "../../../../shared/api/cli
 import { useRequestSession } from "../../../../shared/hooks/useLatestRequest";
 import type { GameCatalog } from "./useGameCatalog";
 
-export function useGameCatalogEditor(game: { id: number }, catalog: GameCatalog) {
+export function useGameCatalogEditor(game: { id: number }, catalog: GameCatalog, onChanged?: () => void) {
   const {
     setRefresh, setRows, kind, pageInfo, query, pageSize, onPageChange, loadError, loading, setLoading,
     listSession
@@ -40,6 +40,13 @@ export function useGameCatalogEditor(game: { id: number }, catalog: GameCatalog)
 
   async function save() {
     if (lock.current || actionsDisabled) return;
+    const duplicate = catalog.groups.get(kind)?.some(row => row.id !== editing?.id &&
+      (row.hero_id ?? null) === (hero ?? null) && (kind === "term"
+        ? row.name.toLowerCase() === name.trim().toLowerCase() : row.name === name.trim()));
+    if (duplicate) {
+      setError(normalizeError(new Error("该名称已存在，请编辑已有资料。")));
+      return;
+    }
     lock.current = true;
     const token = session.start();
     setSaving(true);
@@ -52,10 +59,11 @@ export function useGameCatalogEditor(game: { id: number }, catalog: GameCatalog)
       });
       if (!session.isCurrent(token)) return;
       setRows(old => editing ? old.map(r => r.id === saved.id ? saved : r) : [saved, ...old]);
+      if (!editing) onChanged?.();
       edit();
       if (pageInfo) {
         listSession.invalidate();
-        if (!editing && !query.trim()) onPageChange(Math.ceil((pageInfo.total + 1) / pageSize), pageSize);
+        if (!editing && !query.trim() && catalog.status === "all") onPageChange(Math.ceil((pageInfo.total + 1) / pageSize), pageSize);
         setLoading(true);
         setRefresh(n => n + 1);
       }
@@ -68,10 +76,13 @@ export function useGameCatalogEditor(game: { id: number }, catalog: GameCatalog)
   }
 
   const drafting = !!editing || !!name || !!aliases || !!hero || !!rarity || !!grade || !active;
+  const dirty = name !== (editing?.name ?? "") || aliases !== (editing?.aliases.join("，") ?? "") ||
+    rarity !== (editing?.rarity ?? "") || grade !== (editing?.value_grade ?? "") ||
+    active !== (editing?.is_active ?? true) || hero !== (editing?.hero_id ?? undefined);
   const editorOpen = adding || drafting;
   return {
     adding, setAdding, editing, name, setName, aliases, setAliases, rarity, setRarity, grade, setGrade,
     active, setActive, heroQuery, setHeroQuery, hero, setHero, error, setError, saving, setSaving, edit,
-    unavailable, actionsDisabled, save, drafting, editorOpen
+    unavailable, actionsDisabled, save, drafting, editorOpen, dirty
   };
 }

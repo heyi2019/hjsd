@@ -49,14 +49,15 @@ function CatalogImage({ id }: { id: number }) {
   return src ? <Image src={src} width={144} alt={`参考图 ${id}`} /> : <small>加载参考图…</small>;
 }
 
-export function CatalogImages({ entry, title, onPending, back, changed }: {
+export function CatalogImages({ entry, title, onPending, back, changed, onDirty }: {
   entry: CatalogEntry; title: string; onPending: (busy: boolean) => void;
-  back: () => void; changed: (images: number[]) => void;
+  onDirty: (dirty: boolean) => void; back: () => void; changed: (images: number[]) => void;
 }) {
   const session = useRequestSession(entry.id);
   const action = useAsyncAction();
   const input = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
+  const [total, setTotal] = useState(0);
   const images = entry.reference_images ?? [];
   const mobile = useH5Viewport();
   const [page, setPage] = useState(1);
@@ -75,17 +76,21 @@ export function CatalogImages({ entry, title, onPending, back, changed }: {
           if (session.isCurrent(token) && auth()) changed(images.filter(id => id !== remove));
           return;
         }
+        if (files.some(file => file.size > 20 * 1024 * 1024)) throw new Error("单张参考图不能超过 20 MB");
+        if (files.some(file => !["image/png", "image/jpeg", "image/webp"].includes(file.type))) throw new Error("请选择 JPG、PNG 或 WebP 图片");
         const saved = new Set(images);
         for (const file of files) {
-          if (file.size > 20 * 1024 * 1024) throw new Error("单张参考图不能超过 20 MB");
+
           if (!session.isCurrent(token) || !auth()) return;
           const id = await gameCatalogApi.upload(entry.id, file);
           if (!session.isCurrent(token) || !auth()) return;
           saved.add(id);
           changed([...saved]);
+          setFiles(pending => pending.slice(1));
         }
         if (session.isCurrent(token) && auth()) {
-          setFiles([]);
+          onDirty(false);
+          setPage(Math.max(1, Math.ceil(saved.size / pageSize)));
           if (input.current) input.current.value = "";
         }
       } finally {
@@ -95,7 +100,14 @@ export function CatalogImages({ entry, title, onPending, back, changed }: {
   }
 
   const picker = <input type="file" ref={input} disabled={action.pending} aria-label="选择参考图" multiple
-    accept="image/jpeg,image/png,image/webp" onChange={e => setFiles(Array.from(e.target.files ?? []))} />;
+    accept="image/jpeg,image/png,image/webp" onChange={e => {
+      const selection = Array.from(e.target.files ?? []);
+      setFiles(selection);
+      setTotal(selection.length);
+      onDirty(selection.length > 0);
+      action.clearError();
+      e.target.value = "";
+    }} />;
   const headingWithHelp = <HelpHint label="参考图" text={heading}>同一资料的重复图片只保留一份。</HelpHint>;
   return <div className="ui-stack">
     {mobile ? <strong>{headingWithHelp}</strong> : <h2 className="ui-card-heading">{headingWithHelp}</h2>}
@@ -111,6 +123,7 @@ export function CatalogImages({ entry, title, onPending, back, changed }: {
         disabled={!files.length} onClick={() => void write()}>上传参考图</PermissionButton>
       <PermissionButton permission="order-type.manage" disabled={action.pending} onClick={back}>返回资料库</PermissionButton>
     </Space>
+    {total > 0 && <small role="status">已上传 {total - files.length}/{total} 张{action.error && files.length > 0 ? "，再次上传只处理剩余图片" : ""}</small>}
     <ErrorBanner error={action.error} />
     <Space wrap align="start">
       {images.slice((current - 1) * pageSize, current * pageSize).map(id => <Space key={id} direction="vertical">

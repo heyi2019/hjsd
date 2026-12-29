@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { SearchField } from "@/shared/ui/filters/SearchInput";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { Input, Typography } from "antd";
@@ -27,10 +29,16 @@ export function OrderImportTemplate({ preset, apply, disabled, expanded }: {
   expanded?: boolean;
   preset: OrderImportPreset; apply: (next: OrderImportPreset | null) => void; disabled: boolean;
 }) {
+  const [query, setQuery] = useState("");
+  const [editingAlias, setEditingAlias] = useState<string>();
+  const term = query.trim().toLowerCase();
+  const matches = expanded && term ? labels.filter(label =>
+    label === editingAlias || [label, preset.mapping.aliases[label]].some(value => value?.toLowerCase().includes(term))) : labels;
   const field = (key: string, group: "aliases" | "defaults") => (
     <Input disabled={disabled} aria-label={key + (group === "aliases" ? "来源列" : "默认值")}
       placeholder={group === "aliases" ? key : "留空不填充"} maxLength={64} value={preset.mapping[group][key] ?? ""}
       onChange={event => {
+        if (group === "aliases" && term) setEditingAlias(key);
         const next = { ...preset.mapping[group] };
         if (event.target.value) next[key] = event.target.value;
         else delete next[key];
@@ -41,9 +49,16 @@ export function OrderImportTemplate({ preset, apply, disabled, expanded }: {
     <div className="ui-stack">
       <Typography.Text type="secondary"><HelpHint label="业务模式" text="业务模式">业务模式自动匹配，回收为自营，提号和代挂为分销。</HelpHint>。仅新订单支持映射，默认值只填空白，修改后须重新预检。</Typography.Text>
       <NamedTemplatePicker kind="导入" value={preset} apply={apply} disabled={disabled} validate={validate} />
-      {preset.existing !== "inventory" && <div className="order-import-mapping">
+      {expanded && preset.existing !== "inventory" && <>
+        <SearchField aria-label="搜索导入字段" placeholder="搜索系统字段或来源列名" value={query}
+          onChange={event => { setEditingAlias(undefined); setQuery(event.target.value); }} />
+        <Typography.Text type="secondary" role="status">
+          {matches.length ? "显示 " + matches.length + " / " + labels.length + " 项" : "没有匹配字段"} · 已映射 {Object.keys(preset.mapping.aliases).length} 项
+        </Typography.Text>
+      </>}
+      {preset.existing !== "inventory" && matches.length > 0 && <div className="order-import-mapping">
         <strong>系统字段</strong><strong>来源列名</strong><strong>默认值</strong>
-        {labels.map(label => <div className="order-import-mapping-row" key={label}>
+        {matches.map(label => <div className="order-import-mapping-row" key={label}>
           <span>{label}</span>{field(label, "aliases")}{defaultFields.includes(label) ? field(label, "defaults") : <span>—</span>}
         </div>)}
       </div>}

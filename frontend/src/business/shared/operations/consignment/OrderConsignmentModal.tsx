@@ -94,8 +94,11 @@ export function OrderConsignmentModal(props: {
 
   const submit = async (values: ListingInput) => {
     const account = props.account;
-    if (!can("order.event.post") || !account || !configReady || platformResource.loading || platformResource.error || listingLoading || listingError || !listingReady) return;
-    if (!availablePlatforms.some(option => !option.disabled && option.value === values.platform_ids)) return;
+    if (editTarget || !can("order.event.post") || !account || !configReady || platformResource.loading || platformResource.error || listingLoading || listingError || !listingReady) return;
+    if (!availablePlatforms.some(option => !option.disabled && option.value === values.platform_ids)) {
+      form.setFields([{ name: "platform_ids", errors: ["该平台已不可选，请重新选择寄售平台"] }]);
+      return;
+    }
     if (!sourceOrderId) {
       setError({ message: "当前账号没有可关联的来源订单，无法登记寄售" });
       return;

@@ -53,6 +53,10 @@ const compactSummary: Partial<Record<AnalysisDimension, readonly string[]>> = {
   performance: ["name", "profit", "count", "average"],
 };
 
+const emptyMessages: Partial<Record<AnalysisDimension, string>> = {
+  customer: "所选期间暂无可统计的买家订单",
+};
+
 const descriptions = {
   game: ["游戏分析", "游戏", "按已核算订单的游戏分组，按利润从高到低排列。", marginMetrics],
   channel: ["渠道分析", "渠道区服", "统计账号的渠道区服，不代表获客来源。", marginMetrics],
@@ -170,7 +174,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
         months={(!Array.isArray(data) && data?.cycle_months) || []} inspect={month => setDetail({
           dimension, group: "", cycle: true, month, title: month + " · 订单周期",
         })} /></div>}
-      {dimension === "customer" && <div hidden={!data || Boolean(error)}><BuyerTrendChart key={resetKey}
+      {dimension === "customer" && (!resultTotal || (!Array.isArray(data) && Boolean(data?.buyer_months))) && <div hidden={!data || Boolean(error)}><BuyerTrendChart key={resetKey}
         months={(!Array.isArray(data) && data?.buyer_months) || []} total={(!Array.isArray(data) && data?.distinct_buyers) || 0}
         inspect={month => setBuyerGroup({ group: "成交买家", month })} /></div>}
       {dimension === "risk" && <div hidden={!data || Boolean(error)}><LossTrendChart key={resetKey}
@@ -204,13 +208,13 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
         showH5NoColumns h5Summary={compactSummary[dimension] ?? arrange(columns).map(col => String(col.key))} resetKey={resetKey}
         controlledPaging page={page} total={total ?? 0} pageSize={pageSize} onPageChange={onPageChange}
         pagination={(total ?? 0) > Math.min(pageSize, 10) ? undefined : false}
-        emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message={dimension === "age" ? "所选范围暂无在库订单" : "所选区间暂无记录"} compact={mobile && dimension === "age"} />} />}
+        emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message={emptyMessages[dimension] ?? "所选区间暂无记录"} compact={mobile && dimension === "age"} />} />}
     </ChartRegion>;
   return <>{profitDetail}<div hidden={Boolean(profitDetail)}><ListPanelCard desktopLayout="report" title={inventory ? titleInTab ? "截至今天仍在库" : title + " · 截至今天仍在库" : title}
     showH5Title hideTitle={hideRepeatedTitle} help={hideRepeatedTitle ? undefined : help}
     periodControl={inventory && picker ? cloneElement(picker, { label: "入库日期", placeholder: ["入库开始日期", "入库结束日期"] }) : picker} filters={teamFilter} activeFilterCount={Number(teamId != null)}
     primaryControl={inventory ? <>{range.toolbarAction}<span>入库日期</span></> : mobile ? range.toolbarAction : undefined}
-    exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} teamName={teamName} params={{ ...params, desktop_columns: true }} />}
+    exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton disabled={loading || Boolean(error) || correcting} name={`analysis/${dimension}`} filename={title} teamName={teamName} params={{ ...params, desktop_columns: true }} />}
     stats={dimension === "ranking" && (!data || loading || coverage) && !error && <StatRow items={[
       { label: "已归属订单数", icon: <IndicatorArt kind="assignedOrders" />, amount: coverage?.orders ?? null, onClick: coverage?.orders ? () => setSelection({ view: "assigned", title: "已归属订单" }) : undefined, kind: "count", hint: "同一订单按单去重" },
       { label: teamId ? "团队已归属业绩" : "已归属订单利润", icon: <IndicatorArt kind={teamId ? "teamResults" : "assignedProfit"} />, amount: coverage?.profit ?? null, kind: "money" },

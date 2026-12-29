@@ -13,7 +13,7 @@ from app.business.orders.inventory_dates import inventory_events, validate_inven
 from app.shared.orders.order_access import assert_orders_visible
 from sqlalchemy.orm import Session
 
-from app.core.errors import Conflict, ErrorCode, Validation
+from app.core.errors import Conflict, ErrorCode, PermissionDenied, Validation
 from app.core.security import CurrentUser
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
@@ -57,6 +57,8 @@ def _checked_profile(account: Account, profile: dict, expected: dict[str, object
 
 def edit_execution_detail(db: Session, order_id: int, payload: ExecutionEditRequest, user: CurrentUser) -> None:
     """保存订单详情编辑，所有变更在当前请求事务内完成。"""
+    if payload.profile is not None and "game_password" in payload.profile.model_fields_set and not user.can_view_game_password():
+        raise PermissionDenied("当前角色无权修改游戏密码")
     if payload.profile is not None and payload.expected_profile is None:
         raise Validation("账号资料修改必须提供并发检查原值")
     order = db.scalar(select(Order).where(Order.id == order_id).with_for_update().execution_options(populate_existing=True))

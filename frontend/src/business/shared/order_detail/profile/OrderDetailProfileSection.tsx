@@ -3,6 +3,7 @@ import { Descriptions } from "antd";
 import { useContext, useMemo } from "react";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import type { Account } from "@/shared/api/types/accounts";
+import { useSession } from "@/shared/state/session";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import type { OrderDraft } from "../editing/editor-types";
 import {
@@ -113,6 +114,8 @@ export function OrderDetailProfileSection({
   orderDrafts?: Record<number, OrderDraft>;
   employees?: OrderEmployeeOption[];
 }) {
+  const { can } = useSession();
+  const canReadPassword = can("order.read") && can("order.password.read");
   const mobile = useH5Viewport();
   const desktopExpanded = useContext(DesktopOrderDetailContext);
   const creationOrder = useMemo(
@@ -150,9 +153,12 @@ export function OrderDetailProfileSection({
   const visibleAccountProfileFields = useMemo(() => {
     // 是否允许补录以原始值为准，避免输入首字后字段被过滤。
     const original = editing && detail?.account ? buildAccountProfileFields({ account: detail.account }) : accountProfileFields;
-    return accountProfileFields.filter((field) => isFieldActive(creationConfig, field.cfgKey)
-      || (editing && original.some(item => item.key === field.key && item.value === "-")));
-  }, [accountProfileFields, creationConfig, detail?.account, editing]);
+    return accountProfileFields.filter((field) => {
+      if (field.key === "password" && (!canReadPassword || !profileAccount || !("game_password" in profileAccount))) return false;
+      return isFieldActive(creationConfig, field.cfgKey)
+        || (editing && original.some(item => item.key === field.key && item.value === "-"));
+    });
+  }, [accountProfileFields, canReadPassword, creationConfig, detail?.account, editing, profileAccount]);
   const images = useMemo(() => profileAccount ? accountImages(profileAccount) : { secondary: [], walletRealname: [] }, [profileAccount]);
 
   const accountExtraItems = useMemo(() => {

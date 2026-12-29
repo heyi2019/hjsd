@@ -140,7 +140,7 @@ IT-B01-2045,a7e5074aba11da55dfdf,P1,建单与表单校验
 IT-B01-2048,a5da573dd35c23211b52,P1,订单导入预检与字段映射
 IT-B01-2054,bff334350ef625f72d96,P2,批量查询与性能
 IT-B01-2055,03fb2c215c9058381acc,P0,账户候选或订单详情必须遵守授权及所有者可见范围；核对：test_template_dropdowns_use_supported_values_and_current_authorized_pools
-IT-B01-2059,dd7b51a18f583b7b8439,P0,数据范围与访问控制
+IT-B01-2059,08e60f1d0a12813f4951,P0,游戏密码访问控制
 IT-B01-2117,24c212d52ce9712b6061,P2,辅助展示与字段配置
 IT-B01-2120,94d5d9ae4d03a8fbc6d4,P0,订单事件、历史导入、金额精度或资金来源与归属的实际完整性校验；核对：test_event_split_between_multiple_accounts_imports_without_double_counting
 IT-B01-2131,e6be96e65487dcad93f4,P0,资金金额与结算结果
@@ -307,7 +307,7 @@ IT-B02-2010,780326a6403500b59682,P0,实际涉及资金归属与金额、订单/�
 IT-B02-2012,37b70912250697f31000,P1,订单校验与执行时间
 IT-B02-2014,756e7f64fd207309f4da,P0,实际涉及资金归属与金额、订单/分期关键状态、访问限制或结算规则的完整性；核对：test_dg_sell_requires_default_pool_when_unselected
 IT-B02-2017,f0b387783031413309a1,P1,业务状态、编辑保存、异常恢复、字段配置或操作可用性的主流程，不以控件名称代替资金断言；核对：到期当天、未退押金及接收对象可独立设置和清空
-IT-B02-2022,f3889e8878a66afc57cf,P1,订单校验与执行时间
+IT-B02-2022,758cfbccaadb0aaea3a6,P0,游戏密码访问控制
 IT-B02-2051,5704a6a2c2e59bc9983e,P1,运营时间须匹配业务日期且失败保持原状态
 IT-B03-2013,10373ccfafc5abded509,P0,实际涉及资金归属与金额、订单/分期关键状态、访问限制或结算规则的完整性；核对：test_execution_detail_order_date_edit_shifts_related_financial_dates
 IT-B04-2001,74d5b05ba0ee0a8d426e,P1,库存状态与业务操作
@@ -403,7 +403,7 @@ IT-B04-2265,7b36cb9b817a8463a9da,P0,实际涉及资金归属与金额、订单/�
 IT-B04-2266,9bf4a7772a209686569f,P2,加载体验与请求复用
 IT-B04-2269,03fc8a40042360ada6e6,P2,辅助展示与配置交互
 IT-B04-2270,8da8efba8bcfc2e328db,P2,辅助展示与字段配置
-IT-B04-2273,394236b945c44f71449a,P0,数据范围与访问控制
+IT-B04-2273,f52fe3b12b967fe52920,P0,游戏密码访问控制
 IT-B04-2275,38f3240eb8fe1bdb6b41,P1,库存编号与账号归属
 IT-B04-2278,358ddd03c3060c6eeb47,P1,库存编号与账号归属
 IT-B04-2280,5e31f5ec5f2843e053ee,P0,订单与库存状态一致性

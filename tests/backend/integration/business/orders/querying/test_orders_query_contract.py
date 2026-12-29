@@ -484,7 +484,7 @@ class TestGetAndListOrders:
         assert detail.status_code == 200 and detail.json()["business_mode"] == "DISTRIBUTION"
         assert detail.json()["business_type"] == "PICKUP"
 
-    def test_order_reader_receives_plaintext_password_within_data_scope(self, seeded_client, seeded_db):
+    def test_order_password_requires_grant_within_data_scope(self, seeded_client, seeded_db):
         from app.settings.auth.session import get_current_user
 
         order = create_order(seeded_db, order_type="DG", trade_date=D, actor="pytest", owner_id=2,
@@ -497,7 +497,8 @@ class TestGetAndListOrders:
             detail = seeded_client.get(f"/api/orders/{order.id}")
             assert detail.status_code == 200, detail.text
             assert detail.json()["account_snapshot"]["game_account"] == "scope-account"
-            assert detail.json()["account_snapshot"]["game_password"] == "secret-value"
+            assert "game_password" not in detail.json()["account_snapshot"]
+            assert "secret-value" not in detail.text
         finally:
             app.dependency_overrides.pop(get_current_user, None)
         admin = seeded_client.get(f"/api/orders/{order.id}", headers={"X-Dev-User": "admin"})

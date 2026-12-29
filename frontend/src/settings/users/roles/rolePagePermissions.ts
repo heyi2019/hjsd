@@ -22,7 +22,7 @@ export const rolePages: RolePage[] = [
   { menu: "工作台", page: "微博铺货 / 发布队列", actions: {"查看": ["weibo.use"], "特殊操作": ["weibo.publish"]} },
   { menu: "工作台", page: "微博铺货 / 发布记录", actions: {"查看": ["weibo.use"]} },
   { menu: "工作台", page: "微博铺货 / 发布设置", actions: {"查看": ["weibo.use"], "编辑": ["weibo.settings"]} },
-  { menu: "业务中心", page: "订单台账 / 订单详情", actions: {"查看": ["order.read"], "新增": ["order.create"], "编辑": ["order.update"], "导出": ["order.export"], "特殊操作": ["order.cancel", "order.event.post", "order.link.counterparty", "order.link.customer", "order.sale"]} },
+  { menu: "业务中心", page: "订单台账 / 订单详情", actions: {"查看": ["order.read"], "新增": ["order.create"], "编辑": ["order.update"], "导出": ["order.export"], "特殊操作": ["order.password.read", "order.cancel", "order.event.post", "order.link.counterparty", "order.link.customer", "order.sale"]} },
   { menu: "业务中心", page: "订单详情 / 分润", actions: {"查看": ["order.allocation.read"], "编辑": ["order.allocation.manage"]} },
   { menu: "业务中心", page: "库存中心", actions: {"查看": ["inventory.read"], "导出": ["inventory.export"], "特殊操作": ["inventory.cancel", "inventory.sale"]} },
   { menu: "业务中心", page: "分期与回款", actions: {"查看": ["installment.read"], "编辑": ["order.update"], "导出": ["installment.export"], "特殊操作": ["installment.cancel", "order.event.post", "finance.order.event.post", "installment.recover", "installment.default", "installment.waive", "installment.extend", "installment.pay", "installment.settle"]} },

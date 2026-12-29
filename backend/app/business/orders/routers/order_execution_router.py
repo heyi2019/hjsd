@@ -47,6 +47,8 @@ def order_execution_detail(
     if action is not None:
         return load_order_execution_action(db, order_id, user, consignment=action == "offsale")
     detail = load_order_execution_detail(db, order_id, user)
+    # 仅交互详情可按权限返回密码，导出复用的装配器默认不输出。
+    detail.account._include_password = user.can_view_game_password()
     if image_previews:
         versions = account_image_versions(detail.account)
         account = deferred_account_images(detail.account, versions) if defer_images else preview_account_images(detail.account)

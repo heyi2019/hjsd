@@ -160,7 +160,7 @@ class TestAccountsApi:
         assert response.status_code == 404
 
 
-    def test_read_only_finance_user_can_read_game_password(
+    def test_game_password_requires_explicit_grant(
         self, seeded_client, seeded_db
     ):
         account = _account(seeded_db, "credential-scope-account", game_password="secret")
@@ -175,4 +175,29 @@ class TestAccountsApi:
             headers=viewer_headers,
         )
         assert detail.status_code == 200, detail.text
-        assert detail.json()["account"]["game_password"] == "secret"
+        assert "game_password" not in detail.json()["account"]
+        assert "secret" not in detail.text
+
+        from dataclasses import replace
+        from app.settings.auth.session import get_current_user
+
+        editor = CurrentUser.build(id=9, username="editor", roles=["OPERATOR"], owner_scope="ALL")
+        overrides = seeded_client.app.dependency_overrides
+        overrides[get_current_user] = lambda: editor
+        try:
+            url = f"/api/orders/{order.id}/execution-edit"
+            patch = {"events": [], "profile": {"game_password": "updated"},
+                     "expected_profile": {"game_password": "secret"}}
+            assert seeded_client.patch(url, json=patch).status_code == 403
+            editor = replace(editor, permissions=editor.permissions | {"order.password.read"})
+            response = seeded_client.get(f"/api/orders/{order.id}/execution-detail")
+            assert response.json()["account"]["game_password"] == "secret"
+            ledger = seeded_client.get("/api/stocks/inventory/ledger")
+            assert ledger.status_code == 200 and ledger.json()["items"]
+            assert "game_password" not in ledger.text and "secret" not in ledger.text
+            preview = seeded_client.get(f"/api/orders/{order.id}/execution-detail?image_previews=true&defer_images=true")
+            assert preview.json()["account"]["game_password"] == "secret"
+            assert seeded_client.patch(url, json=patch).status_code == 200
+            assert seeded_client.get(f"/api/orders/{order.id}/execution-detail").json()["account"]["game_password"] == "updated"
+        finally:
+            overrides.pop(get_current_user, None)

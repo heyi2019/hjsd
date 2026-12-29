@@ -120,6 +120,7 @@ export const PERMISSION_LABEL: Record<string, string> = {
   "counterparty.read": "查看合作方",
   "counterparty.manage": "启停合作方",
   "order.create": "新建订单",
+  "order.password.read": "查看游戏密码",
   "order.update": "编辑订单",
   "order.event.post": "登记订单事件",
   "order.sale": "售出及再售",

@@ -77,6 +77,7 @@ export const ALL_PERMISSIONS = [
   "counterparty.read",
   "counterparty.manage",
   "order.create",
+  "order.password.read",
   "order.update",
   "order.event.post",
   "order.sale",

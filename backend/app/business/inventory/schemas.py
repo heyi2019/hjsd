@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, computed_field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, computed_field, model_serializer
 
 from app.core.schemas import RequestModel
 
@@ -24,6 +24,8 @@ class AccountOut(BaseModel):
     business_mode: str | None = None
     inventory_type: str | None = None
     value_added_service: str | None = None
+    _include_password: bool = PrivateAttr(default=False)
+
     game_password: str | None = None
     channel_region: str | None = None
     bound_phone: str | None = None
@@ -44,6 +46,13 @@ class AccountOut(BaseModel):
     created_by: str
     inventory_operator: str | None = None
     created_at: datetime
+
+    @model_serializer(mode="wrap")
+    def serialize_account(self, handler):
+        values = handler(self)
+        if not self._include_password:
+            values.pop("game_password", None)
+        return values
 
     @computed_field  # type: ignore[prop-decorator]
     @property

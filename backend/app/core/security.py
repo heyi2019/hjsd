@@ -64,6 +64,7 @@ PERM_CUSTOMER_MERGE = "customer.merge"
 PERM_COUNTERPARTY_READ = "counterparty.read"
 PERM_COUNTERPARTY_MANAGE = "counterparty.manage"
 PERM_ORDER_CREATE = "order.create"
+PERM_ORDER_PASSWORD_READ = "order.password.read"
 PERM_ORDER_UPDATE = "order.update"
 PERM_ORDER_EVENT_POST = "order.event.post"
 PERM_ORDER_SALE = "order.sale"
@@ -207,6 +208,7 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
         PERM_COUNTERPARTY_READ,
         PERM_COUNTERPARTY_MANAGE,
         PERM_ORDER_CREATE,
+        PERM_ORDER_PASSWORD_READ,
         PERM_ORDER_UPDATE,
         PERM_ORDER_EVENT_POST,
         PERM_ORDER_SALE,
@@ -501,6 +503,9 @@ class CurrentUser:
 
     def has_any(self, codes: Sequence[str]) -> bool:
         return any(code in self.permissions for code in codes)
+
+    def can_view_game_password(self) -> bool:
+        return self.has(PERM_ORDER_READ) and self.has(PERM_ORDER_PASSWORD_READ)
 
     def can_view_order_allocation(self) -> bool:
         return self.has(PERM_ORDER_ALLOCATION_READ) and self.has(PERM_ORDER_READ)

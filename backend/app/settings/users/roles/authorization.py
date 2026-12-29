@@ -43,7 +43,7 @@ def validate_role(payload: RoleInput) -> tuple[str, list[str]]:
     if set(payload.permissions) - ALL_PERMISSIONS:
         raise Validation("存在无效权限")
     required = {
-        "order.export": "order.read", "inventory.export": "inventory.read",
+        "order.password.read": "order.read", "order.export": "order.read", "inventory.export": "inventory.read",
         "wechat.read.team": "wechat.read", "wechat.read.all": "wechat.read",
     }
     for code, dependency in required.items():

@@ -278,6 +278,19 @@ describe("OrderDetail", () => {
 
 
 
+  it.each([false, true])("无密码权限时隐藏残留密码及复制入口，手机模式 %s", async (mobile) => {
+    const media = window.matchMedia("(max-width: 640px)");
+    vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...media, media: query, matches: mobile && query.includes("(max-width: 640px)"),
+    }));
+    const row = { ...account, game_password: "stale-password" };
+    renderLight(<OrderDetail row={row} detail={{ account: row, orders: [] } as unknown as AccountExecutionDetail} loading={false} />, { user: "operator" });
+    await settleFieldConfig();
+    expect(screen.queryByText(row.game_password)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /复制账号密码|显示账号密码/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /复制游戏账号/ })).toBeEnabled();
+  });
+
   it("详情态展示账号密码明文并支持复制", async () => {
     const accountWithPassword = { ...account, game_password: "secret-password", game_type: "原神" } as unknown as Account;
     renderLight(<OrderDetail row={accountWithPassword} detail={{ orders: [] } as unknown as AccountExecutionDetail} loading={false} />);

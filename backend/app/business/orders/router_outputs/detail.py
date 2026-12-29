@@ -31,7 +31,7 @@ def _assemble_order_detail(
 ) -> OrderDetailOut:
     """订单详情统一返回主字段和执行事件，避免前端再拼接隐式查询。"""
     output = OrderDetailOut.model_validate(order)
-    _apply_common_output(output, order)
+    _apply_common_output(output, order, include_password=user.can_view_game_password())
     rule = data.profit_rules.get(order.id)
     output.profit_rule_id = rule.id if rule else None
     output.profit_rule = rule.rule_type if rule else None

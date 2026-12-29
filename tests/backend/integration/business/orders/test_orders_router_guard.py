@@ -109,9 +109,9 @@ def test_initial_cost_permission_checked_before_creating_customer(seeded_db, buy
     seeded_db.flush()
     assert seeded_db.scalar(select(Customer.id).where(Customer.display_name == "无权限客户")) is None
 
-# ---- _order_output：订单主列表保留账号密码字段（按当前详情编辑口径） ----
+# ---- _order_output：写入回执不回传密码 ----
 
-def test_order_output_keeps_game_password_for_detail_editing(seeded_db):
+def test_order_write_response_excludes_game_password(seeded_db):
     order = create_order(
         seeded_db,
         order_type="HS",
@@ -123,7 +123,8 @@ def test_order_output_keeps_game_password_for_detail_editing(seeded_db):
     seeded_db.commit()
     out = _order_output(order)
     assert out.account_snapshot is not None
-    assert out.account_snapshot.get("game_password") == "secret"
+    assert "game_password" not in out.account_snapshot
+    assert order.account_snapshot["game_password"] == "secret"
 
 # ---- order_list_payload：客户/对手方角色回写（249 / 255） ----
 

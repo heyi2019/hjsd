@@ -16,8 +16,10 @@ from app.business.orders.router_outputs.output_labels import _selected_operator_
 from app.settings.field_definitions.classification import classification_for_order_type
 
 
-def _apply_common_output(output: OrderOut, order: Order) -> OrderOut:
+def _apply_common_output(output: OrderOut, order: Order, *, include_password: bool = False) -> OrderOut:
     """补充订单类型对应的业务分类。"""
+    if not include_password and output.account_snapshot is not None:
+        output.account_snapshot = {k: v for k, v in output.account_snapshot.items() if k != "game_password"}
     classification = classification_for_order_type(order.order_type)
     if classification:
         output.business_mode = classification["business_mode"]

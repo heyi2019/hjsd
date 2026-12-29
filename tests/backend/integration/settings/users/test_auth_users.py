@@ -1038,7 +1038,7 @@ def test_reconciliation_operator_choices_require_an_action_with_operators(seeded
     assert client.get("/api/users", headers=auth).status_code == 403
 
 
-@pytest.mark.parametrize("permission", ["order.export", "inventory.export", "wechat.read.team", "wechat.read.all"])
+@pytest.mark.parametrize("permission", ["order.export", "inventory.export", "wechat.read.team", "wechat.read.all", "order.password.read"])
 def test_role_rejects_new_scope_or_export_without_read(client: TestClient, permission):
     result = client.post("/api/roles", headers={"X-Dev-User": "admin"},
                          json={"name": "缺少读取权限", "permissions": [permission]})
@@ -1107,7 +1107,8 @@ def test_all_permissions_round_trip_without_implicit_grants(client: TestClient):
     viewer = {"X-Dev-User": "viewer"}
     roles = client.get("/api/roles", headers=admin).json()
     assert {role["code"] for role in roles if "weibo.use" in role["permissions"]} == {"ADMIN", "CUSTOM_SUPER_ADMIN"}
-    dependencies = {"order.export": "order.read", "inventory.export": "inventory.read",
+    assert {role["code"] for role in roles if "order.password.read" in role["permissions"]} == {"ADMIN", "CUSTOM_SUPER_ADMIN"}
+    dependencies = {"order.password.read": "order.read", "order.export": "order.read", "inventory.export": "inventory.read",
                     "wechat.read.team": "wechat.read", "wechat.read.all": "wechat.read"}
     for code in sorted(ALL_PERMISSIONS):
         grants = [code, dependencies[code]] if code in dependencies else [code]

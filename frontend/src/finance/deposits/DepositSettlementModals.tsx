@@ -1,6 +1,7 @@
 import { RegistrationSummary } from "@/shared/ui/modals/desktop/RegistrationSummary";
 import { depositPermission } from "./depositPermission";
-import { Input, Typography } from "antd";
+import { today } from "../../shared/lib/format";
+import { Form, Input, Typography } from "antd";
 import { DateField, MoneyInput, MoneyText, dateValueFromEvent, dateValueProps } from "../../shared/ui";
 import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { compareMoney } from "../../shared/lib/money";
@@ -30,14 +31,15 @@ function settlementAmountRules(label: string, remaining: string | undefined, rem
   ];
 }
 
-export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController["deposit"], "returnTarget" | "setReturnTarget" | "returnForm" | "submitReturn" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
-  const { returnTarget, setReturnTarget, returnForm, submitReturn, write, employees } = ctrl;
+export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController["deposit"], "returnTarget" | "setReturnTarget" | "submitReturn" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
+  const [returnForm] = Form.useForm();
+  const { returnTarget, setReturnTarget, submitReturn, write, employees } = ctrl;
   return (
     <FundsActionModal h5FormCards
       proofField={<FundEvidenceField title="释放凭证" amountField="amount" />}
       title="押金释放" fieldCount={4}
       open={Boolean(returnTarget)} onCancel={() => { setReturnTarget(null); returnForm.resetFields(); }}
-      scope="FUNDRELEASE" form={returnForm} onFinish={submitReturn}
+      scope="FUNDRELEASE" form={returnForm} initialValues={{ released_on: today() }} onFinish={submitReturn}
       write={write} permission={depositPermission("release", returnTarget?.ledger_type)} submitLabel="确认释放"
       employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
       desktopSummary={returnTarget && <RegistrationSummary label="押金摘要" items={[
@@ -73,14 +75,15 @@ export function ReleaseModal({ ctrl }: { ctrl: Pick<FinancePageController["depos
   );
 }
 
-export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController["deposit"], "lossTarget" | "setLossTarget" | "lossForm" | "submitLoss" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
-  const { lossTarget, setLossTarget, lossForm, submitLoss, write, employees } = ctrl;
+export function LossModal({ ctrl }: { ctrl: Pick<FinancePageController["deposit"], "lossTarget" | "setLossTarget" | "submitLoss" | "write" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees"> }) {
+  const [lossForm] = Form.useForm();
+  const { lossTarget, setLossTarget, submitLoss, write, employees } = ctrl;
   return (
     <FundsActionModal h5FormCards
       proofField={<FundEvidenceField title="损失凭证" amountField="amount" />}
       title="登记押金损失" fieldCount={6}
       open={Boolean(lossTarget)} onCancel={() => { setLossTarget(null); lossForm.resetFields(); }}
-      scope="FUNDLOSS" form={lossForm} onFinish={submitLoss}
+      scope="FUNDLOSS" form={lossForm} initialValues={{ lost_on: today() }} onFinish={submitLoss}
       write={write} permission={depositPermission("loss", lossTarget?.ledger_type)} submitLabel="确认损失"
       employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
       intro={

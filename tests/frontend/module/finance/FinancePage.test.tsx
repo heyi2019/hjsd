@@ -575,10 +575,16 @@ describe("FinancePage：资金总览", () => {
     }]);
     renderLight(<FinancePage />, { user: "admin" });
     await ui.click(screen.getByRole("tab", { name: "押金" }));
-    const history = (await screen.findByText("占用：历史员工")).closest("td")!;
-    expect(Array.from(history.children, entry => entry.textContent)).toEqual([
-      "占用：历史员工", "释放：历史员工", "损失：历史员工", "取消：历史员工", "最后编辑：历史员工", "UNKNOWN：历史员工",
-    ]);
+    const expand = await screen.findByRole("button", { name: "展开其余 5 条" });
+    const history = expand.closest("td")!;
+    expect(history).toHaveTextContent("UNKNOWN：历史员工");
+    expect(history).not.toHaveTextContent("占用：历史员工");
+    await ui.click(expand);
+    for (const label of ["占用", "释放", "损失", "取消", "最后编辑", "UNKNOWN"]) {
+      expect(history).toHaveTextContent(label + "：历史员工");
+    }
+    await ui.click(within(history).getByRole("button", { name: "收起记录" }));
+    expect(history).not.toHaveTextContent("占用：历史员工");
     await ui.click(screen.getByRole("tab", { name: "对账" }));
     const row = (await screen.findByText("历史对账账户")).closest("tr") as HTMLElement;
     expect(within(row).getByText("创建：历史员工；核销：历史员工；UPDATE：历史员工；UNKNOWN：历史员工")).toBeInTheDocument();

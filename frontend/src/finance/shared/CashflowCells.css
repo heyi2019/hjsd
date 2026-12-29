@@ -1,4 +1,4 @@
-.page-content--desktop :is(.finance-cashflow, .studio-expense-shell) {
+.page-content--desktop :is(.finance-cashflow, .studio-expense-shell, .finance-deposit-records) {
   & .cashflow-identifier {
     display: inline-flex;
     align-items: center;
@@ -22,4 +22,9 @@
   }
   & .proof-gallery__thumb + .proof-gallery__zoom { opacity: 0; }
   & .proof-gallery__open:is(:hover, :focus-visible, :disabled) .proof-gallery__zoom { opacity: 1; }
+}
+
+.page-content--desktop .finance-deposit-records .ant-table-tbody {
+  & > tr.ant-table-row > td.ant-table-cell .ui-money.ui-money--strong { font-weight: 600; }
+  & .deposit-loss .ui-money { color: var(--color-error); }
 }

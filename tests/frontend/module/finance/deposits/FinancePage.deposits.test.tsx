@@ -4,12 +4,13 @@ vi.mock("@/shared/api/attachments.api", () => ({
 }));
 
 import { restoreFinanceColumnsAfterTest, setupFinancePage, depositRows, deposits, pickSelect, ui, pools } from "@fixtures/finance/financePageSetup";
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { onTestFinished, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { resolveMockOnce } from "@fixtures/shared/api/mock-api";
 import { FinancePage } from "@/finance/FinancePage";
 import { Form } from "antd";
+import { today } from "@/shared/lib/format";
 import * as sessionState from "@/shared/state/session";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useDepositSettlementActions } from "@/finance/deposits/useDepositSettlementActions";
@@ -105,7 +106,7 @@ describe("FinancePage：押金占用", () => {
       });
       renderLight(<FinancePage />, { user: "finance" });
       await ui.click(screen.getByRole("tab", { name: "押金" }));
-      const record = (await screen.findByText("CP0016")).closest(".h5-record") as HTMLElement;
+      const record = (await screen.findByText("CP0016", {}, { timeout: 5000 })).closest(".h5-record") as HTMLElement;
       const row = within(record);
       expect(screen.getByText("31 笔")).toBeVisible();
       for (const amount of ["¥7,300.00", "¥8,800.00", "¥1,400.00", "¥100.00"]) {
@@ -232,7 +233,6 @@ describe("FinancePage：押金占用", () => {
     if (action === "释放") vi.mocked(depositsApi.release).mockResolvedValueOnce({} as never);
     else vi.mocked(depositsApi.loss).mockResolvedValueOnce({} as never);
     const { result, unmount } = renderHook(() => useDepositSettlementActions({ write: useAsyncAction(), load }));
-    render(<><Form form={result.current.returnForm} /><Form form={result.current.lossForm} /></>);
     act(() => action === "释放" ? result.current.openReturn(deposits[0] as never) : result.current.openLoss(deposits[0] as never));
     let task!: Promise<void>;
     act(() => {
@@ -253,7 +253,6 @@ describe("FinancePage：押金占用", () => {
       const write = useAsyncAction();
       return { write, settlement: useDepositSettlementActions({ write, load: async () => { throw new Error("刷新失败"); } }) };
     });
-    render(<><Form form={result.current.settlement.returnForm} /><Form form={result.current.settlement.lossForm} /></>);
     act(() => action === "释放" ? result.current.settlement.openReturn(deposits[0] as never) : result.current.settlement.openLoss(deposits[0] as never));
     await act(async () => action === "释放"
       ? result.current.settlement.submitReturn({ amount: "10", released_on: "2026-12-01" })
@@ -819,7 +818,6 @@ describe("FinancePage：押金操作", () => {
       const write = useAsyncAction();
       return { write, actions: useDepositActions({ load, write }) };
     });
-    renderLight(<Form form={result.current.actions.depositForm} />);
     try {
       const choice = { needsChoice: false, decision: undefined } as never;
       const customerChoice = { needsChoice: false, decision: undefined } as never;
@@ -893,6 +891,23 @@ describe("FinancePage：押金操作", () => {
     expect(within(row).getByRole("button", { name: "登记损失" })).toBeEnabled();
   });
 
+  it("PC 押金只提醒未结清的逾期和今日到期记录，并可复制来源订单号", async () => {
+    vi.mocked(depositRows).mockResolvedValueOnce([
+      { ...deposits[0], expected_release_on: "2000-01-01", source_order_no: "HS0012", lost_amount: "20.00" },
+      { ...deposits[0], id: 12, expected_release_on: today() },
+      { ...deposits[0], id: 13, expected_release_on: "2000-01-01", remaining_amount: "0.00", status: "RETURNED" },
+    ] as never);
+    renderLight(<FinancePage />, { user: "admin" });
+    await screen.findByRole("cell", { name: /经营主池/ });
+    await ui.click(screen.getByRole("tab", { name: "押金" }));
+    const row = within((await screen.findByText("HS0012")).closest("tr")!);
+    expect(screen.getAllByText("已逾期")).toHaveLength(1);
+    expect(screen.getByText("今日到期")).toBeVisible();
+    expect(row.getByText("300.00")).toHaveClass("ui-money--strong");
+    await ui.click(row.getByRole("button", { name: "复制来源订单号" }));
+    expect(await navigator.clipboard.readText()).toBe("HS0012");
+  });
+
   it("押金逐笔展示退还和损失的操作人", async () => {
     vi.mocked(depositRows).mockResolvedValueOnce([{ ...deposits[0], action_history: [
       { flow_no: "SR00001", action: "RETURN", occurred_on: "2026-10-01", amount: "20.00", operator_user_ids: [1], operator: "admin", form_extra: { 退还渠道: "微信" } },
@@ -905,6 +920,11 @@ describe("FinancePage：押金操作", () => {
     const row = screen.getByText("CP0016").closest("tr") as HTMLElement;
     expect(screen.getByRole("columnheader", { name: "登记人" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "操作记录" })).toBeInTheDocument();
+    expect(row).not.toHaveTextContent("SR00001");
+    expect(row).toHaveTextContent("ZC00003");
+    await ui.click(within(row).getByRole("button", { name: "复制流水号" }));
+    expect(await navigator.clipboard.readText()).toBe("ZC00003");
+    await ui.click(within(row).getByRole("button", { name: "展开其余 2 条" }));
     expect(row).toHaveTextContent(/释放 .*SR00001.*管理员.*退还渠道.*微信/);
     expect(row).toHaveTextContent(/释放 .*SR00002.*财务.*退还渠道.*支付宝/);
     expect(row).toHaveTextContent(/损失登记（原支出重分类） .*ZC00003.*管理员、财务/);

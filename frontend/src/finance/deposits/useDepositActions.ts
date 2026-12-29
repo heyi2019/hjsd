@@ -1,4 +1,3 @@
-import { Form } from "antd";
 import { useState } from "react";
 import { useIdempotencyDraft } from "../../shared/hooks/useIdempotencyDraft";
 import { appMessage } from "../../shared/ui/appFeedback";
@@ -7,7 +6,6 @@ import { normalizeError } from "../../shared/api/client";
 import type { useParticipantChoice } from "../../shared/forms/ParticipantChoice";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import type { Deposit } from "../../shared/api/types/finance";
-import { today } from "../../shared/lib/format";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { formExtraOrUndefined, mergeFormExtra } from "../../shared/lib/formExtra";
 import { proofImagesPayload } from "../../shared/lib/proofImages";
@@ -24,35 +22,16 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
   const [depositOpen, setDepositOpen] = useState(false);
   const [depositEditTarget, setDepositEditTarget] = useState<Deposit | null>(null);
   const depositSession = useRequestSession(depositOpen ? depositEditTarget?.id ?? "create" : null);
-  const [depositForm] = Form.useForm();
 
-  const openDepositCreate = (options?: { freshForm?: boolean }) => {
+  const openDepositCreate = () => {
     createDraft.reset();
     setDepositEditTarget(null);
-    if (!options?.freshForm) {
-      depositForm.resetFields();
-      depositForm.setFieldsValue({ paid_on: today() });
-    }
     setDepositOpen(true);
   };
 
   const openDepositEdit = (target: Deposit) => {
     createDraft.reset();
     setDepositEditTarget(target);
-    depositForm.resetFields();
-    depositForm.setFieldsValue({
-      pool_id: target.pool_id,
-      ledger_type: target.ledger_type ?? "BUSINESS",
-      amount: target.paid_amount,
-      paid_on: target.paid_on,
-      counterparty_id: target.counterparty_id ?? undefined,
-      customer_id: target.customer_id ?? undefined,
-      source_order_id: target.source_order_id ?? undefined,
-      expected_release_on: target.expected_release_on ?? undefined,
-      note: target.note ?? undefined,
-      form_extra: target.form_extra ?? undefined,
-      operator_user_ids: target.operation_operators?.find((item) => item.operation_key === "CREATE")?.operator_user_ids,
-    });
     setDepositOpen(true);
   };
 
@@ -60,7 +39,6 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
     depositSession.invalidate();
     setDepositOpen(false);
     setDepositEditTarget(null);
-    depositForm.resetFields();
   };
 
   const submitDeposit = async (values: Record<string, unknown>, choice: ReturnType<typeof useParticipantChoice>, customerChoice: ReturnType<typeof useParticipantChoice>) => {
@@ -129,7 +107,6 @@ export function useDepositActions({ load, write }: DepositActionsDeps) {
     openDepositCreate,
     openDepositEdit,
     closeDeposit,
-    depositForm,
     submitDeposit,
   };
 }

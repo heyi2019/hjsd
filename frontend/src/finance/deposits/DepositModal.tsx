@@ -19,11 +19,25 @@ import { DepositSourceOrderField } from "./DepositSourceOrderField";
 import { ParticipantChoice, useParticipantChoice } from "../../shared/forms/ParticipantChoice";
 import { FundEvidenceField } from "../../business/shared/forms/EvidenceImagesField";
 
-export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController["deposit"], "depositOpen" | "depositEditTarget" | "closeDeposit" | "depositForm" | "submitDeposit" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
-  const { depositOpen, depositEditTarget, closeDeposit, depositForm, submitDeposit, write, pools, employees } = ctrl;
+export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController["deposit"], "depositOpen" | "depositEditTarget" | "closeDeposit" | "submitDeposit" | "write" | "pools" | "employees" | "employeesReady" | "employeeError" | "reloadEmployees" | "fundsReady"> }) {
+  const { depositOpen, depositEditTarget, closeDeposit, submitDeposit, write, pools, employees } = ctrl;
+  const [depositForm] = Form.useForm();
   const mobile = useH5Viewport();
   const { can } = useSession();
   const initialLedger = can("deposit.post") ? "BUSINESS" : "STUDIO";
+  const initialValues = depositEditTarget ? {
+    pool_id: depositEditTarget.pool_id,
+    ledger_type: depositEditTarget.ledger_type ?? "BUSINESS",
+    amount: depositEditTarget.paid_amount,
+    paid_on: depositEditTarget.paid_on,
+    counterparty_id: depositEditTarget.counterparty_id ?? undefined,
+    customer_id: depositEditTarget.customer_id ?? undefined,
+    source_order_id: depositEditTarget.source_order_id ?? undefined,
+    expected_release_on: depositEditTarget.expected_release_on ?? undefined,
+    note: depositEditTarget.note ?? undefined,
+    form_extra: depositEditTarget.form_extra ?? undefined,
+    operator_user_ids: depositEditTarget.operation_operators?.find((item) => item.operation_key === "CREATE")?.operator_user_ids,
+  } : { paid_on: today(), ledger_type: initialLedger };
   const ledger = Form.useWatch("ledger_type", depositForm) ?? depositEditTarget?.ledger_type ?? initialLedger;
   const allowLink = !depositEditTarget || depositEditTarget.counterparty_id != null || (can(depositPermission("link", depositEditTarget?.ledger_type)) && can("counterparty.read"));
   const permission = depositPermission(depositEditTarget ? "update" : "post", ledger);
@@ -73,7 +87,7 @@ export function DepositModal({ ctrl }: { ctrl: Pick<FinancePageController["depos
       submitDisabled={choice.needsChoice || customerChoice.needsChoice || (creatingCustomer && !customerFields.ready)}
       intro={<><ParticipantChoice choice={choice} counterpartyLabel="合作方" disabled={write.pending} /><ParticipantChoice choice={customerChoice} disabled={write.pending} /></>}
       accounts={{ ready: ctrl.fundsReady, pools, fields: ["pool_id"] }}
-      initialValues={{ paid_on: today(), ledger_type: initialLedger }}
+      initialValues={initialValues}
       write={write} permission={permission} submitLabel={depositEditTarget ? "保存修改" : mobile ? "提交" : "确认占用"}
       employees={employees} employeesReady={ctrl.employeesReady} employeeError={ctrl.employeeError} reloadEmployees={ctrl.reloadEmployees} showOperator
     >

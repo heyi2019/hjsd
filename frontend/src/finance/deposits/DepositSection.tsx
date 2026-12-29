@@ -12,9 +12,12 @@ import { ListActionButton } from "@/shared/ui/toolbar/ListActionButton";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
-import { useContext, useMemo, useState } from "react";
+import { useContext, useMemo, useState, type ReactNode } from "react";
 import { indexEmployeeNames, operatorNamesById } from "../../shared/lib/operatorDisplay";
 /** 押金占用区块：押金明细与占用/释放/没收操作。 */
+import { CopyableValue } from "@/shared/ui/CopyableValue";
+import { compareMoney } from "@/shared/lib/money";
+import "../shared/CashflowCells.css";
 import { Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { StatRow, DataTable, ErrorBanner, MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
@@ -30,6 +33,17 @@ import { depositsApi } from "../../shared/api/deposits.api";
 const ACTION_LABEL = { HOLD: "占用", RETURN: "释放", LOSS: "损失登记（原支出重分类）", CANCEL: "取消" } as const;
 const AMOUNT_COLUMN = { HOLD: "paid_amount", RETURN: "returned_amount", LOSS: "lost_amount", CANCEL: "returned_amount" } as const;
 const OPERATION_LABEL: Record<string, string> = { CREATE: "占用", RELEASE: "释放", LOSS: "损失", CANCEL: "取消", UPDATE: "最后编辑" };
+
+function DepositHistory({ items }: { items: { key: string; date: string; content: ReactNode }[] }) {
+  const [expanded, setExpanded] = useState(false);
+  // 后端流水按登记序号升序返回。同一业务日优先展示后登记的流水。
+  const sorted = [...items].reverse().sort((left, right) => right.date.localeCompare(left.date));
+  return <div>
+    {(expanded ? sorted : sorted.slice(0, 1)).map(item => <div key={item.key}>{item.content}</div>)}
+    {sorted.length > 1 && <button type="button" className="funds-detail-link" aria-expanded={expanded}
+      onClick={() => setExpanded(!expanded)}>{expanded ? "收起记录" : `展开其余 ${sorted.length - 1} 条`}</button>}
+  </div>;
+}
 
 export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onLeave?: () => void; ctrl: Pick<FinancePageController["deposit"], "deposits" | "depositTotals" | "outstanding" | "setOutstanding" | "sort" | "setSort" | "due" | "setDue" | "pools" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "depositsReady" | "depositsLoading" | "depositsError" | "loadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
   const { deposits, allEmployees, openDepositCreate, openDepositEdit, openReturn, openLoss, depositsReady, depositsLoading, depositsError, loadDeposits, fundsReady } = ctrl;
@@ -47,7 +61,7 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
   const { config: releaseFields } = useOrderFormConfig(showReleaseFields ? "FUNDRELEASE" : undefined);
   const depositColumns: ColumnsType<Deposit> = [
     { title: "押金性质", dataIndex: "ledger_type", width: 120, render: (v: string) => v === "STUDIO" ? "工作室运营押金" : "业务押金" },
-    { title: mobile ? "实缴金额" : "占用金额", dataIndex: "paid_amount", align: "right", render: (v: string) => <MoneyText value={v} yuan={mobile} /> },
+    { title: mobile ? "实缴金额" : "占用金额", dataIndex: "paid_amount", width: mobile ? undefined : 132, align: "right", render: (v: string) => <MoneyText value={v} yuan={mobile} /> },
     { title: "合作方", key: "counterparty", render: (_v, row) => row.counterparty_no ??
       (row.counterparty_id == null ? (mobile ? "待关联" : "待关联合作方") : `#${row.counterparty_id}`) },
     { title: "客户", key: "customer", render: (_v, row) => {
@@ -55,19 +69,28 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
       return customer || (mobile ? <></> : "—");
     } },
     { title: "来源订单", key: "source_order", render: (_v, row) => row.source_order_no && can("order.read")
-      ? <a href={`#/business/ledger?keyword=${encodeURIComponent(row.source_order_no)}`}>{row.source_order_no}</a> : "—" },
+      ? <span className="cashflow-identifier">
+          <a href={`#/business/ledger?keyword=${encodeURIComponent(row.source_order_no)}`}>{row.source_order_no}</a>
+          {!mobile && <CopyableValue inline buttonOnly label="来源订单号" value={row.source_order_no} />}
+        </span> : "—" },
     { title: mobile ? "预计退回" : "预计释放", dataIndex: "expected_release_on", render: (v: string | null | undefined, row) => {
       if (!v) return mobile ? <></> : ctrl.outstanding ? "未填日期" : "—";
-      if (!ctrl.outstanding && !(mobile && Number(row.remaining_amount) > 0)) return v;
       const current = today();
-      return v < current ? <span className={mobile ? "deposit-overdue" : undefined}>{v} · 已逾期</span> : v === current ? v + " · 今日到期" : v;
+      if (!mobile) {
+        const remaining = ctrl.outstanding ? row.held_as_of_today ?? row.remaining_amount : row.remaining_amount;
+        if (v > current || ["RETURNED", "LOST", "CANCELLED"].includes(row.status) || compareMoney(remaining ?? "", "0") !== 1) return v;
+        return <Space size="small" wrap>{v}<StatusTag status={v < current ? "OVERDUE" : "DUE_TODAY"} color={v < current ? "error" : "warning"} label={v < current ? "已逾期" : "今日到期"} /></Space>;
+      }
+      if (!ctrl.outstanding && !(Number(row.remaining_amount) > 0)) return v;
+      return v < current ? <span className="deposit-overdue">{v} · 已逾期</span> : v === current ? v + " · 今日到期" : v;
     } },
-    { title: "已释放", dataIndex: "returned_amount",
+    { title: "已释放", dataIndex: "returned_amount", width: mobile ? undefined : 132,
       shouldCellUpdate: (row, previous) => row.returned_amount !== previous.returned_amount, align: "right", render: (v: string) => <MoneyText value={v} /> },
-    { title: "已损失", dataIndex: "lost_amount",
-      shouldCellUpdate: (row, previous) => row.lost_amount !== previous.lost_amount, align: "right", render: (v: string | null | undefined) => <MoneyText value={v} /> },
-    { title: "剩余", key: "remaining", align: "right", render: (_v, row) => mobile
-      ? <H5DepositRemaining value={ctrl.outstanding ? row.held_as_of_today ?? row.remaining_amount : row.remaining_amount} /> : <MoneyText value={ctrl.outstanding ? row.held_as_of_today ?? row.remaining_amount : row.remaining_amount} /> },
+    { title: "已损失", dataIndex: "lost_amount", width: mobile ? undefined : 132,
+      align: "right", render: (v: string | null | undefined) => !mobile && v && compareMoney(v, "0") === 1
+        ? <span className="deposit-loss"><MoneyText value={v} /></span> : <MoneyText value={v} /> },
+    { title: "剩余", key: "remaining", width: mobile ? undefined : 132, align: "right", render: (_v, row) => mobile
+      ? <H5DepositRemaining value={ctrl.outstanding ? row.held_as_of_today ?? row.remaining_amount : row.remaining_amount} /> : <MoneyText strong value={ctrl.outstanding ? row.held_as_of_today ?? row.remaining_amount : row.remaining_amount} /> },
     { title: "状态", dataIndex: "status", width: 110, render: (v: string) => <StatusTag status={v} optionSet="DEPOSIT_STATUS" /> },
     { title: "登记人", dataIndex: "operator", render: (v: string | null | undefined) => v || "—" },
     {
@@ -76,7 +99,7 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
       render: (_v, row) => {
         const history = row.action_history ?? [];
         const actions = history.map(action => ({
-          key: action.flow_no, label: ACTION_LABEL[action.action] ?? action.action,
+          number: action.flow_no, key: action.flow_no, label: ACTION_LABEL[action.action] ?? action.action,
           flow: !action.flow_no || (row.ledger_type !== "STUDIO" && !can("cashflow.read")) ? action.flow_no : <CashflowRecordLink number={action.flow_no}
             poolId={row.pool_id} poolName={poolNames.get(row.pool_id) ?? `账户 ${row.pool_id}`} />,
           proof: <CashflowProof number={action.flow_no} studio={row.ledger_type === "STUDIO"}
@@ -93,15 +116,22 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
           .map(operation => ({
             key: operation.operation_key, label: OPERATION_LABEL[operation.operation_key] ?? operation.operation_key,
             date: operation.occurred_at?.slice(0, 10) ?? "",
+            timestamp: operation.occurred_at,
             operator: operatorNamesById(operation.operator_user_ids, employeeNames),
           }));
         if (!actions.length && !otherOperations.length) return "—";
         if (mobile) return <H5DepositHistory rows={[...actions, ...otherOperations]} />;
-        return <>
-          {actions.map(item => <div key={item.key}>{item.label} {item.amount !== undefined && <MoneyText value={item.amount} yuan />} {item.proof} {item.flow} ({item.date})：{item.operator}
-            {item.details && <div>{item.details}</div>}</div>)}
-          {otherOperations.map(item => <div key={item.key}>{item.label}：{item.operator}</div>)}
-        </>;
+        return <DepositHistory key={row.id} items={[
+          ...actions.map(item => ({
+            key: item.key, date: item.date,
+            content: <>{item.label} {item.amount !== undefined && <MoneyText value={item.amount} yuan />} {item.proof} <span className="cashflow-identifier">
+              {item.flow}{item.number && <CopyableValue inline buttonOnly label="流水号" value={item.number} />}
+            </span> ({item.date})：{item.operator}{item.details && <div>{item.details}</div>}</>,
+          })),
+          ...otherOperations.map(item => ({
+            key: item.key, date: item.timestamp ?? "", content: <>{item.label}：{item.operator} {item.date}</>,
+          })),
+        ]} />;
       },
     },
     {

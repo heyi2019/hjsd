@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { FixedForm } from "@/shared/ui/FixedForm";
 import { ArrowRightOutlined, SwapOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -40,7 +41,10 @@ export function TransferRepairModal({ row, poolName, onClose, onSaved }: {
   const staff = useEmployeeOptions();
   const options = poolOptions(pools.items).filter(option => !option.disabled && option.value !== row.pool_id);
   const otherName = options.find(option => option.value === counterpart)?.label ?? "待选择";
-  const ready = pools.settled && !pools.loading && !pools.error && staff.settled && !staff.loading && !staff.error;
+  const loadingPools = !pools.settled || pools.loading;
+  const loadingStaff = !staff.settled || staff.loading;
+  const ready = !loadingPools && !pools.error && options.length > 0
+    && !loadingStaff && !staff.error && staff.activeEmployees.length > 0;
   const submit = (values: RepairValues) => {
     const transferId = row.source_id;
     const other = options.find(option => option.value === values.counterpart_pool_id);
@@ -58,10 +62,8 @@ export function TransferRepairModal({ row, poolName, onClose, onSaved }: {
     desktopPresentation={{ icon: <SwapOutlined aria-hidden /> }} size="compact"
     closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (!write.isPending()) onClose(); }}
     footer={<PermissionButton permission="finance.transfer" type="primary" form={id} htmlType="submit"
-      loading={write.pending} disabled={!ready || !options.length}>确认补录</PermissionButton>}>
+      loading={write.pending} disabled={!ready}>确认补录</PermissionButton>}>
     <InlineError error={write.error} />
-    {Boolean(pools.error) && <ErrorBanner error={normalizeError(pools.error)} onRetry={() => void pools.reload().catch(() => undefined)} />}
-    <EmployeeDirectoryError error={staff.error} reload={staff.reloadFresh} />
     {mobile ? <>
       <p>{row.occurred_on} · {poolName} · {row.flow_no}</p>
       <p>将按原日期在所选账户补记{outgoing ? "划入" : "划出"} <MoneyText value={row.amount} yuan strong />，请先核对原始凭证。</p>
@@ -83,13 +85,16 @@ export function TransferRepairModal({ row, poolName, onClose, onSaved }: {
         </span>}
       </div>
     </section>}
-    {ready && !options.length && <p role="alert">没有其他可用资金账户</p>}
     <FixedForm<RepairValues> fixedPurpose="correction" form={form} className={mobile ? undefined : "transfer-repair-form"} layout="vertical" id={id} disabled={write.pending} onFinish={submit}
       onValuesChange={changed => { if ("counterpart_pool_id" in changed) write.clearError(); }}>
       <Form.Item name="counterpart_pool_id" label="对方账户" rules={[{ required: true, message: "请选择对方账户" },
         { validator: (_, value) => value == null || options.some(option => option.value === value)
           ? Promise.resolve() : Promise.reject(new Error("账户已不可用，请重新选择")) }]}>
-        <Select showSearch={mobile ? undefined : true} optionFilterProp={mobile ? undefined : "label"} options={options} loading={pools.loading} placeholder={mobile ? "选择对方账户" : "搜索或选择对方账户"} />
+        {loadingPools ? <DetailLoading compact message="正在加载对方账户…" />
+          : pools.error ? <ErrorBanner error={normalizeError(pools.error)} retryText="重试对方账户"
+              onRetry={() => void pools.reload().catch(() => undefined)} />
+          : !options.length ? <span role="alert">没有其他可用资金账户</span>
+          : <Select showSearch={mobile ? undefined : true} optionFilterProp={mobile ? undefined : "label"} options={options} placeholder={mobile ? "选择对方账户" : "搜索或选择对方账户"} />}
       </Form.Item>
       {countRequired && <Form.Item name="included_in_count" className={mobile ? undefined : "transfer-repair-count"} label="当日实盘" preserve={false}
         extra={write.error?.details?.calibrated === false ? "当前仅登记差异，以下影响在转为校准后生效。" : undefined}
@@ -99,7 +104,13 @@ export function TransferRepairModal({ row, poolName, onClose, onSaved }: {
           <Radio value={false}>未计入，余额{row.direction === "OUT" ? "增加" : "减少"} <MoneyText value={row.amount} yuan /></Radio>
         </Radio.Group>
       </Form.Item>}
-      <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={staff.activeEmployees} />
+      {loadingStaff || staff.error || !staff.activeEmployees.length ? (
+        <Form.Item label="操作人">
+          {loadingStaff ? <DetailLoading compact message="正在加载操作人…" />
+            : staff.error ? <EmployeeDirectoryError error={staff.error} reload={staff.reloadFresh} />
+            : <span role="alert">暂无可选的在职操作人</span>}
+        </Form.Item>
+      ) : <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={staff.activeEmployees} />}
       <Form.Item name="reason" label="补录原因" rules={[{ required: true, whitespace: true, message: "请填写补录原因" }]}>
         <Input.TextArea rows={2} placeholder={mobile ? undefined : "请说明缺失原因及核对依据，如已核对银行回单"} />
       </Form.Item>

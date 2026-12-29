@@ -1,3 +1,5 @@
+import { TransferRepairModal } from "@/finance/transfers/TransferRepairModal";
+import { employeesApi } from "@/shared/api/org.api";
 import { appMessage } from "@/shared/ui/appFeedback";
 import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { attachmentsApi } from "@/shared/api/attachments.api";
@@ -56,7 +58,7 @@ function mockMobileLayout() {
 
 describe("资金流水详情操作", () => {
   const base = { number: "ZC00001", poolId: 1, poolName: "经营主池" };
-  const single = { ...cashflows[0], source_type: "TRANSFER", source_id: "TRF-01", category: "TRANSFER",
+  const single = { ...cashflows[0], is_reversed: false, source_type: "TRANSFER", source_id: "TRF-01", category: "TRANSFER",
     accounting_attribute: "INTERNAL_TRANSFER", transfer_pair_state: "missing" as const };
   const capital = { ...cashflows[0], ledger_type: "STUDIO", source_type: "MANUAL", order_no: undefined,
     accounting_attribute: "OPERATING_EXPENSE", category: "利润提取", revision: "r1", operator_user_ids: [1] };
@@ -182,6 +184,34 @@ describe("资金流水详情操作", () => {
     renderLight(<CashflowRecordModal {...base} close={vi.fn()} />, { user: "admin" });
     expect(await screen.findByText(/押金损失.*不重复扣款/)).toBeVisible();
     expect(screen.queryByText("支出")).toBeNull();
+  });
+
+  it.each(["PC", "H5"])("%s 划转补录分开重试账户与操作人并保留原因", async device => {
+    if (device === "H5") mockMobileLayout();
+    vi.mocked(poolsApi.list).mockRejectedValueOnce(new Error("账户读取失败"));
+    vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("人员读取失败"));
+    renderLight(<TransferRepairModal row={single} poolName={base.poolName} onClose={vi.fn()} onSaved={vi.fn()} />, { user: "admin" });
+    const form = within(await screen.findByRole("dialog", { name: "补录对端流水" }));
+    const submit = form.getByRole("button", { name: "确认补录" });
+    await ui.type(form.getByLabelText("补录原因"), "已核对银行回单");
+    expect(submit).toBeDisabled();
+    await ui.click(await form.findByRole("button", { name: "重试对方账户" }));
+    await form.findByLabelText("对方账户");
+    expect(employeesApi.list).toHaveBeenCalledTimes(1);
+    expect(submit).toBeDisabled();
+    await ui.click(await form.findByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(submit).toBeEnabled());
+    expect(poolsApi.list).toHaveBeenCalledTimes(2);
+    expect(form.getByLabelText("补录原因")).toHaveValue("已核对银行回单");
+  });
+
+  it("划转补录无在职操作人和对方账户时分别提示并禁止提交", async () => {
+    vi.mocked(poolsApi.list).mockResolvedValueOnce([]);
+    vi.mocked(employeesApi.list).mockResolvedValueOnce([]);
+    renderLight(<TransferRepairModal row={single} poolName={base.poolName} onClose={vi.fn()} onSaved={vi.fn()} />, { user: "admin" });
+    expect(await screen.findByText("没有其他可用资金账户")).toBeVisible();
+    expect(await screen.findByText("暂无可选的在职操作人")).toBeVisible();
+    expect(screen.getByRole("button", { name: "确认补录" })).toBeDisabled();
   });
 
   it.each(["PC", "H5"])("%s 同日已实盘的划转须明确是否计入后才能补录", async device => {

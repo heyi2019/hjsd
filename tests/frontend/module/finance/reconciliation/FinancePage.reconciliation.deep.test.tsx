@@ -319,9 +319,12 @@ describe("FinancePage：资金对账深覆盖", () => {
     expect(reconciliationsApi.internalCheck).toHaveBeenCalledTimes(1);
     const warning = await screen.findByText(/划转配对异常：/);
     expect(warning).toHaveTextContent("划转配对异常：ZC00001");
-    await ui.click(await screen.findByRole("button", { name: /新增对账/ }));
-    const modal = within(modalContent());
-    await pickSelect(modalContent(), 0, /经营主池/);
+    const open = await screen.findByRole("button", { name: /新增对账/ });
+    await waitFor(() => expect(open).toBeEnabled());
+    await ui.click(open);
+    const dialog = await screen.findByRole("dialog", { name: "新增资金对账" });
+    const modal = within(dialog);
+    await pickSelect(dialog, 0, /经营主池/);
     const statement = modal.getByLabelText("账面余额");
     await ui.type(statement, "995");
     await ui.click(await modal.findByLabelText("以此余额校准"));

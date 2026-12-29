@@ -209,13 +209,27 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(next).not.toBeNull();
     await ui.click(next!);
     const entry = await screen.findByRole("button", { name: /KU_00002.*HS0022/ });
+    const modules = await import("@/business/shared/order_detail/LedgerOrderDetail");
+    const warm = vi.spyOn(modules, "preloadLedgerDetail");
+    onTestFinished(() => warm.mockRestore());
+    fireEvent.pointerDown(entry);
+    fireEvent.pointerCancel(entry);
+    expect(warm).toHaveBeenCalled();
+    expect(ordersApi.executionDetail).not.toHaveBeenCalled();
+    const scroll = vi.fn();
+    const { scrollTo, scrollTop } = document.body;
+    document.body.scrollTo = scroll;
+    document.body.scrollTop = 217;
+    onTestFinished(() => { document.body.scrollTo = scrollTo; document.body.scrollTop = scrollTop; });
     await ui.click(entry);
     expect(await screen.findByRole("heading", { name: "库存详情" })).toBeVisible();
     expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
     expect(ordersApi.executionDetail).toHaveBeenCalledWith(22, { fresh: true, imagePreviews: true });
     await ui.click(screen.getByRole("button", { name: "返回库存列表" }));
 
-    expect(await screen.findByRole("button", { name: /KU_00002.*HS0022/ })).toBeVisible();
+    expect(await screen.findByRole("button", { name: /KU_00002.*HS0022/ })).toBe(entry);
+    expect(entry).toHaveFocus();
+    expect(scroll).toHaveBeenCalledWith({ top: 217, behavior: "instant" });
     expect(screen.getByRole("searchbox", { name: "搜索库存账号" })).toHaveValue("acc");
     expect(screen.getByRole("button", { name: "筛选 · 1" })).toBeVisible();
     expect(ledger).toHaveBeenLastCalledWith(

@@ -5,6 +5,7 @@ import { lazyForm } from "@/shared/ui/LazyForm";
 import { saleTypes } from "./saleTypes";
 
 const SaleDialog = lazyForm(() => import("./SaleModal").then(module => module.SaleDialog));
+export const preloadSaleDialog = SaleDialog.preload;
 
 // 台账点击时并行读取表单配置。类型只用于预读，实际表单仍以核验后的库存账号为准。
 // GET 层复用在途请求，失败时由正式表单显示错误和重试入口。

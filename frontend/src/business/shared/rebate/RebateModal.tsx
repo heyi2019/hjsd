@@ -10,6 +10,7 @@ import { useModalDiscard } from "@/shared/ui/modals/useModalDiscard";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { BusinessActionModal, ErrorBanner, MoneyText, PermissionButton } from "../../../shared/ui";
 import { InventoryAccountSummary } from "../inventory/InventoryAccountSummary";
+import { usePaymentPools } from "../PaymentPoolField";
 import "./RebateModal.css";
 import "@h5/business/shared/H5RebateModal.css";
 import { RebateDetails } from "./RebateDetails";
@@ -25,6 +26,7 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
     readRebates, showTotals, rebates, editTarget, editError, editSubmitting, submitting,
     submit, submitEdit, close, startEdit, setEditTarget, setEditError,
   } = useInventoryRebate(props);
+  const pools = usePaymentPools(props.account?.source_order_id != null);
   const target = `${props.account?.id}:${props.account?.source_order_id}`;
   // 初始化会自动带入返点类型和操作人，只有手动改动才需要确认。
   const entryChanged = useRef(false);
@@ -67,6 +69,7 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
       {!mobile && summary && <RebateOverview summary={summary} />}
       {detailsError ? <LocalActionButton onRetry={retryDetails}>重试加载</LocalActionButton> : loading ? <Spin size="small" /> : (
         <RebateRegistrationForm
+          pools={pools}
           submitButton={mobile ? submitButton : null} hasCustomFields={customFieldCount > 0}
           onChange={() => { entryChanged.current = true; }}
           config={config} configReady={configReady} configError={configError} retryConfig={retryConfig}

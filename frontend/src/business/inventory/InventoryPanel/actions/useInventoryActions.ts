@@ -16,7 +16,7 @@ import type { InventoryActionKey, InventoryOrderRow } from "../types";
 import type { CashflowTarget } from "@/finance/cashflow/types";
 import type { EmployeeOption } from "@/shared/api/types/org";
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
-import type { ActionExecution } from "../detail/useExecutionCache";
+import type { ActionExecution, ActionExecutionOptions } from "../detail/useExecutionCache";
 import { inventoryRowKey } from "../types";
 import { useInventoryCancellation } from "./useInventoryCancellation";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -30,7 +30,7 @@ export function useInventoryActions(params: {
   setError: Dispatch<SetStateAction<{ message: string; code?: string } | null>>;
   // cache 域注入
   loadOrderExecution: (orderId: number, accountId: number, force?: boolean) => Promise<AccountExecutionDetail | null>;
-  loadActionExecution: (row: Account, isActive: () => boolean, options?: { fresh?: boolean }) => Promise<ActionExecution | null>;
+  loadActionExecution: (row: Account, isActive: () => boolean, options?: ActionExecutionOptions) => Promise<ActionExecution | null>;
   loadEditorExecution: (row: Account, orderId: number) => Promise<AccountExecutionDetail | null>;
   removeFromInventory: (accountId: number) => void;
   expandTo: (ids: Key[]) => void;
@@ -128,7 +128,7 @@ export function useInventoryActions(params: {
     request: number,
     dependencies: Promise<T>,
     onReady: (detail: AccountExecutionDetail, dependencies: T) => void,
-    options?: { fresh?: boolean },
+    options?: ActionExecutionOptions,
   ) {
     const isActive = () => actionRequest.isCurrent(request);
     let [result, values] = await Promise.all([loadActionExecution(account, isActive, options), dependencies]);
@@ -146,6 +146,7 @@ export function useInventoryActions(params: {
       return;
     }
     try {
+      // 实时核验订单与账号归属，登记收支无需下载账号原图。
       await withActionDetail(account, request, Promise.all([poolsApi.list({ activeOnly: true }), employeesApi.list()]), (detail, [poolList, employeeList]) => {
         const sourceOrder = detail.orders.find((order) => order.order_id === orderId);
         if (!sourceOrder) {
@@ -159,7 +160,7 @@ export function useInventoryActions(params: {
           orderId: sourceOrder.order_id,
           orderNo: sourceOrder.order_no,
         });
-      });
+      }, { fresh: true, imagePreviews: true });
     } catch (cause) {
       if (actionRequest.isCurrent(request)) setError(normalizeError(cause));
     }

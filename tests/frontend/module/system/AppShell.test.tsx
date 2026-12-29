@@ -182,25 +182,51 @@ it("工作台仅按可见入口和权限预热列表配置，离开后停止后�
   expect(ordersApi.listPage).not.toHaveBeenCalled();
 });
 
+it.each([false, true])("工作台授权就绪即准备库存首屏，带筛选、无权限和省流量时跳过（手机 %s）", async mobile => {
+  const { prefetchEntry } = await import("@/app/pagePrefetch");
+  const { prefetchBusinessData } = await import("@/shared/prefetch/businessData");
+  const connection = Object.getOwnPropertyDescriptor(navigator, "connection");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  try {
+    Object.defineProperty(navigator, "connection", { configurable: true, value: { saveData: true } });
+    prefetchEntry("/workbench", "", () => true, mobile);
+    Object.defineProperty(navigator, "connection", { configurable: true, value: { effectiveType: "4g" } });
+    prefetchEntry("/workbench", "", () => false, mobile);
+    prefetchEntry("/workbench", "?tab=custom", () => true, mobile);
+    await vi.dynamicImportSettled();
+    expect(prefetchBusinessData).not.toHaveBeenCalled();
+    prefetchEntry("/workbench", "", key => key === "inventory.read", mobile);
+    await vi.dynamicImportSettled();
+    expect(prefetchBusinessData).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(prefetchBusinessData).mock.calls[0][0]()).toBe(true);
+    hidden.mockReturnValue(true);
+    expect(vi.mocked(prefetchBusinessData).mock.calls[0][0]()).toBe(false);
+  } finally {
+    hidden.mockRestore();
+    if (connection) Object.defineProperty(navigator, "connection", connection);
+    else Reflect.deleteProperty(navigator, "connection");
+  }
+});
+
 it("H5 导航仅准备可见且有权的首屏，按实际分页排序读取，不串用其他查询", async () => {
-  const { prefetchMobileNavigation } = await import("@h5/app/navigationPreview");
+  const { prefetchNavigation } = await import("@/app/navigationPreview");
   vi.mocked(listColumnsApi.all).mockImplementation(async scope => [{
     code: scope!, label: "列表", columns: [],
     view: { page_size: 25, sort_desc: false, widths: {}, keywords: [], marks: {} },
   }]);
-  await prefetchMobileNavigation(["business", "customers"], code => code !== "inventory.read", () => true);
+  await prefetchNavigation(["business", "customers"], code => code !== "inventory.read", () => true);
   expect(stocksApi.inventoryLedger).not.toHaveBeenCalled();
   expect(ordersApi.listPage).toHaveBeenCalledExactlyOnceWith({ mine: false, sort_desc: false, limit: 25, offset: 0 });
-  expect(customersApi.page).toHaveBeenCalledExactlyOnceWith({ limit: 25, offset: 0, sort_desc: false }, { minFreshMs: 1000 });
+  expect(customersApi.page).toHaveBeenCalledExactlyOnceWith({ limit: 25, offset: 0, sort_desc: false }, { minFreshMs: 250 });
   expect(poolsApi.overview).not.toHaveBeenCalled();
   expect(leadsApi.page).not.toHaveBeenCalled();
 });
 
 it("H5 导航配置尚未返回就切换工作室或离开时，不再读取业务记录", async () => {
-  const { prefetchMobileNavigation } = await import("@h5/app/navigationPreview");
+  const { prefetchNavigation } = await import("@/app/navigationPreview");
   let active = true;
   vi.mocked(listColumnsApi.all).mockImplementation(async () => { active = false; return []; });
-  await prefetchMobileNavigation(["business", "customers"], () => true, () => active);
+  await prefetchNavigation(["business", "customers"], () => true, () => active);
   expect(listColumnsApi.all).toHaveBeenCalled();
   expect(stocksApi.inventoryLedger).not.toHaveBeenCalled();
   expect(customersApi.page).not.toHaveBeenCalled();
@@ -208,21 +234,55 @@ it("H5 导航配置尚未返回就切换工作室或离开时，不再读取业�
 });
 
 it("H5 库存首屏之后只补准备订单，不再预读当前库存列表", async () => {
-  const { prefetchMobileNavigation } = await import("@h5/app/navigationPreview");
-  await prefetchMobileNavigation(["ledger"], () => true, () => true);
+  const { prefetchNavigation } = await import("@/app/navigationPreview");
+  await prefetchNavigation(["ledger"], () => true, () => true);
   expect(stocksApi.inventoryLedger).not.toHaveBeenCalled();
   expect(ordersApi.listPage).toHaveBeenCalledExactlyOnceWith({ mine: false, sort_desc: true, limit: 10, offset: 0 });
 });
 
+it("PC 离开工作台后仅准备未访问的订单和客户，资金仍在打开时读取", async () => {
+  const { scheduleNavigationPreviews, prefetchOnIntent } = await import("@/app/pagePrefetch");
+  const { prefetchBusinessData } = await import("@/shared/prefetch/businessData");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const prepare = vi.fn();
+  vi.useFakeTimers();
+  let finish!: () => void;
+  vi.mocked(prefetchBusinessData).mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+  prefetchOnIntent("business", () => true);
+  const cancel = scheduleNavigationPreviews(["ledger", "customers", "funds"], () => true, false, false, prepare);
+  try {
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ordersApi.listPage).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    await vi.dynamicImportSettled();
+    expect(ordersApi.listPage).not.toHaveBeenCalled();
+    expect(customersApi.page).not.toHaveBeenCalled();
+    finish();
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.dynamicImportSettled();
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(["customers"]);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(ordersApi.listPage).toHaveBeenCalledExactlyOnceWith({ mine: false, sort_desc: true, limit: 10, offset: 0 });
+    expect(customersApi.page).toHaveBeenCalledExactlyOnceWith({ limit: 10, offset: 0 }, { minFreshMs: 250 });
+    expect(stocksApi.inventoryLedger).not.toHaveBeenCalled();
+    expect(poolsApi.overview).not.toHaveBeenCalled();
+  } finally {
+    finish();
+    cancel?.();
+    vi.useRealTimers();
+    hidden.mockRestore();
+  }
+});
+
 it("H5 工作台稍作停留只补读一次常用入口，默认只补库存，离开立即取消", async () => {
-  const { scheduleMobilePreviews, rememberMobileCenter } = await import("@/app/pagePrefetch");
-  await import("@h5/app/navigationPreview");
+  const { scheduleNavigationPreviews, rememberMobileCenter } = await import("@/app/pagePrefetch");
+  await import("@/app/navigationPreview");
   const key = "erp.h5.last-center";
   const previous = sessionStorage.getItem(key);
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   vi.useFakeTimers();
   const start = async () => {
-    const cancel = scheduleMobilePreviews(["business", "customers"], () => true, true);
+    const cancel = scheduleNavigationPreviews(["business", "customers"], () => true, true, true);
     await vi.advanceTimersByTimeAsync(1);
     await vi.dynamicImportSettled();
     return cancel;
@@ -231,15 +291,19 @@ it("H5 工作台稍作停留只补读一次常用入口，默认只补库存，�
     sessionStorage.removeItem(key);
     const first = await start();
     expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(12000);
+    expect(customersApi.page).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(4500);
     expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(2);
+    // 久留只再核对一次默认库存。之后即使继续停留也不得轮询。
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(3);
     expect(ordersApi.listPage).toHaveBeenCalledTimes(1);
     expect(customersApi.page).toHaveBeenCalledTimes(1);
     first?.();
     rememberMobileCenter("customers");
     const second = await start();
     await vi.advanceTimersByTimeAsync(12000);
-    expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(3);
+    expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(4);
     expect(customersApi.page).toHaveBeenCalledTimes(3);
     second?.();
     const last = await start();
@@ -255,11 +319,11 @@ it("H5 工作台稍作停留只补读一次常用入口，默认只补库存，�
 });
 
 it("H5 省流量、弱网或隐藏时不排队，切页或写入后取消尚未发出的预读", async () => {
-  const { scheduleMobilePreviews } = await import("@/app/pagePrefetch");
+  const { scheduleNavigationPreviews } = await import("@/app/pagePrefetch");
   const { clearApiCache } = await import("@/shared/api/client");
   const connection = Object.getOwnPropertyDescriptor(navigator, "connection");
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
-  const schedule = () => scheduleMobilePreviews(["customers"], () => true, true);
+  const schedule = () => scheduleNavigationPreviews(["customers"], () => true, true, true);
   vi.useFakeTimers();
   try {
     for (const value of [{ saveData: true }, { effectiveType: "2g" }, { effectiveType: "3g" }]) {
@@ -658,7 +722,8 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     const original = window.location.href;
     const { pageLoaders } = await import("@/app/pageLoaders");
     // 模块首次编译耗时不属于本用例要验证的五秒请求交接窗口。
-    await pageLoaders.workbench();
+    const { prefetchBusinessData } = await import("@/shared/prefetch/businessData");
+    await Promise.all([pageLoaders.workbench(), import("@/app/SignedInShell")]);
     const funds = vi.spyOn(pageLoaders, "funds");
     let finish!: (value: ReturnType<typeof workbenchSummary>) => void;
     let finishDetails!: () => void;
@@ -676,7 +741,9 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
       expect(workbenchApi.summary).toHaveBeenCalledWith(undefined);
       expect(notificationsApi.list).toHaveBeenCalledBefore(vi.mocked(workbenchApi.summary));
       expect(funds).not.toHaveBeenCalled();
-      expect(stocksApi.inventoryLedger).not.toHaveBeenCalled();
+      // 库存首页与工作台并行，订单、客户和资金仍等待工作台就绪。
+      expect(prefetchBusinessData).toHaveBeenCalledTimes(1);
+      expect(ordersApi.listPage).not.toHaveBeenCalled();
       await act(async () => { finish(workbenchSummary({ period: currentReportPeriod(), personal_orders: 9 })); });
       await waitFor(() => expect(screen.getByTestId("workbench-personal-orders")).toHaveTextContent("9"));
       expect(workbenchApi.summary).toHaveBeenCalledTimes(1);
@@ -686,8 +753,8 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
       await waitFor(() => expect(funds).toHaveBeenCalled());
       await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledWith({ sort_desc: true, limit: 10, offset: 0 }));
       expect(ordersApi.listPage).toHaveBeenCalledWith({ mine: false, sort_desc: true, limit: 10, offset: 0 });
-      expect(customersApi.page).toHaveBeenCalledWith({ limit: 10, offset: 0 }, { minFreshMs: 1000 });
-      expect(poolsApi.overview).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(customersApi.page).toHaveBeenCalledWith({ limit: 10, offset: 0 }, { minFreshMs: 250 }), { timeout: 3000 });
+      await waitFor(() => expect(poolsApi.overview).toHaveBeenCalledTimes(1));
       await waitFor(() => {
         expect(document.querySelector(".page-slot--hidden .h5-business")).toBeInTheDocument();
         expect(document.querySelector(".page-slot--hidden .h5-finance")).toBeInTheDocument();

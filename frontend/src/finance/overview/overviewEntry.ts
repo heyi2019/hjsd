@@ -13,8 +13,8 @@ function freshPreview(minRemainingMs = 0) {
 
 // 仅由手机空闲队列调用。余额及过期时间归 GET 缓存管理，切换中心不延长有效期。
 export async function prefetchOverviewPreview(current: () => boolean) {
-  // 切入其他中心时，若余额将在一秒内过期，趁空闲重新核对一次。
-  if (!current() || freshPreview(1000)) return;
+  // 已有可用预览时避免每次切换都强刷。按下入口时仍向服务端核对。
+  if (!current() || freshPreview(250)) return;
   const valid = captureReadScope();
   await poolsApi.overview();
   if (valid()) warmed = valid;

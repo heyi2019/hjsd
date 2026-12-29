@@ -85,6 +85,23 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     expect(result.current.expandedOrderIds).toEqual(["22:2", "21:11"]);
     expect(removed.current.has(1)).toBe(true);
   });
+  it("一次粘贴库存账号立即查首页，逐字修改保留防抖", async () => {
+    await openPanel([inStockRow]);
+    const search = screen.getByRole("searchbox", { name: "搜索库存账号" });
+    vi.mocked(stocksApi.inventoryLedger).mockClear().mockReturnValueOnce(new Promise(() => {}));
+    vi.useFakeTimers();
+    try {
+      await act(async () => { fireEvent.change(search, { target: { value: "acc-1" } }); });
+      expect(stocksApi.inventoryLedger).toHaveBeenCalledWith(expect.objectContaining({ keyword: "acc-1", offset: 0 }), expect.anything());
+      fireEvent.click(screen.getByRole("button", { name: "搜索库存账号" }));
+      expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(1);
+      fireEvent.change(search, { target: { value: "acc-12" } });
+      expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+      expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("连续输入库存搜索词只查询最终内容", async () => {
     await openPanel([inStockRow]);
     vi.mocked(stocksApi.inventoryLedger).mockClear();

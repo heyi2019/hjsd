@@ -74,7 +74,7 @@ export function H5OrdersList({ columns, error, pendingAllocation, allocationComp
       const showAmounts = visible.has("cost_amount") || (!purchase && visible.has("profit_base"));
       return <H5AccountCard key={order.id} className="orders-h5-row" game={game} icon={customIcon(games, order.account_game_type || game || undefined)} account={account}
         linkedLabel={openAllocation ? [game, account, visible.has("order_no") && order.order_no, "订单详情"].filter(Boolean).join(" ") : undefined}
-        fallback="订单详情" loading={list.loading} onOpen={() => onOpen(order)} footer={footer}
+        fallback="订单详情" loading={list.loading} unbound={order.account_id == null} onOpen={() => onOpen(order)} footer={footer}
         status={saleDate && secondaryStatus ? null : status}
         secondaryStatus={compact ? (showAmounts && <span className="orders-h5-row__amounts">{amounts}</span>) : saleDate ? <>
           {secondaryStatus}

@@ -47,6 +47,7 @@ class DetailEventContext:
     rebate_no_by_event_no: dict[str, str] = field(default_factory=dict)
     reversed_installment_flows: set[str] = field(default_factory=set)
     contract_times: dict[tuple[str, str], datetime] = field(default_factory=dict)
+    responsible_names_by_id: dict[int, str] = field(default_factory=dict)
 
 
 def _event_occurrence(event: OrderEvent) -> tuple[datetime, dict[str, object]]:
@@ -68,7 +69,10 @@ def _event_occurrence(event: OrderEvent) -> tuple[datetime, dict[str, object]]:
     return business_timestamp(event.occurred_on, event.posted_at or event.created_at), extra
 
 
-def load_event_context(db: Session, order_ids: list[int], *, include_contracts: bool = False) -> DetailEventContext:
+def load_event_context(
+    db: Session, order_ids: list[int], *,
+    include_contracts: bool = False, responsible_ids: set[int] | None = None,
+) -> DetailEventContext:
     if not order_ids:
         return DetailEventContext({}, {}, set())
 
@@ -125,7 +129,11 @@ def load_event_context(db: Session, order_ids: list[int], *, include_contracts: 
         order_cashflows.setdefault(flow.order_id, []).append(_cashflow_output(flow, pool))
 
     flows = [flow for groups in (event_cashflows, order_cashflows) for group in groups.values() for flow in group]
-    labels = OperatorDisplay.load(db, ((item.operator_user_ids, None) for item in [*events, *flows]))
+    # 建单负责人、事件及流水操作人一次查名，缺失姓名仍按各自的展示规则处理。
+    records = [(item.operator_user_ids, None) for item in [*events, *flows]]
+    if responsible_ids:
+        records.append((list(responsible_ids), None))
+    labels = OperatorDisplay.load(db, records)
     for flow in flows:
         flow.operator = labels.label(flow.operator_user_ids) or "-"
     cancellable_amounts = cancellable_by_event(events, commission_receipts(db, events))
@@ -174,6 +182,9 @@ def load_event_context(db: Session, order_ids: list[int], *, include_contracts: 
             if key:
                 contract_times[number, key] = stamp
     return DetailEventContext(
+        responsible_names_by_id={
+            uid: labels.employees[uid] for uid in (responsible_ids or ()) if uid in labels.employees
+        },
         contracts=contracts,
         contract_times=contract_times,
         reversed_installment_flows=reversed_installment_flows,

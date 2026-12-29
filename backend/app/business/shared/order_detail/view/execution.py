@@ -13,7 +13,6 @@ from app.domain.foundation import AuditLog
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
-from app.domain.users import User
 from app.shared.operator_display import OperatorDisplay
 from app.shared.orders.order_access import get_order
 from app.shared.orders.order_noncash import NoncashTotals
@@ -94,6 +93,10 @@ def assemble_order_execution_detail(
     relations = preloaded.relations if preloaded is not None else load_relations(db, orders)
     context = preloaded.context if preloaded is not None else load_event_context(
         db, [order.id], include_contracts=user.has(PERM_AUDIT_READ) and user.has("installment.read"),
+        responsible_ids={
+            uid for uid in (relations.order_extra_values.get(order.id, {}).get("business_responsible_ids") or [])
+            if isinstance(uid, int) and uid > 0
+        },
     )
     all_events = context.events_by_order.get(order.id, [])
     def flow_visible(flow: Cashflow | None) -> bool:
@@ -143,16 +146,7 @@ def assemble_order_execution_detail(
                 .order_by(AuditLog.occurred_at.desc(), AuditLog.id.desc())
             ).all()
         audit = [AccountAuditOut(id=row.id, action=row.action, entity_type=row.entity_type, entity_id=row.entity_id, actor=row.actor, reason=row.reason, occurred_at=row.occurred_at) for row in audit_rows if row.entity_type not in {"cashflow", "installment"}]
-    responsible_ids = {
-        user_id
-        for values in (relations.order_extra_values.get(order.id, {}),)
-        for user_id in (values.get("business_responsible_ids") or [])
-        if isinstance(user_id, int) and user_id > 0
-    }
-    names_by_id = preloaded.names if preloaded is not None else {
-        user.id: user.display_name or user.username
-        for user in db.scalars(select(User).where(User.id.in_(responsible_ids))).all()
-    } if responsible_ids else {}
+    names_by_id = preloaded.names if preloaded is not None else context.responsible_names_by_id
     outputs = build_order_outputs(
         orders,
         order_extra_values=relations.order_extra_values,
@@ -174,7 +168,9 @@ def assemble_order_execution_detail(
                 for flow in context.order_cashflows.get(order.id, []))
     )
     result = AccountExecutionDetailOut(
-        account=preloaded.accounts[account.id] if preloaded is not None else _account_outputs(db, [account], user)[0],
+        account=preloaded.accounts[account.id] if preloaded is not None else _account_outputs(
+            db, [account], user, loaded_orders=orders, responsible_names_by_id=names_by_id,
+        )[0],
         finance_summary=build_finance_summary(
             db,
             order_ids=[order.id],

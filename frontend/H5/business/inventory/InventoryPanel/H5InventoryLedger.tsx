@@ -7,6 +7,7 @@ import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import { parseInventoryAgeLevels } from "@/shared/lib/inventory/inventoryAgeLevels";
 import { useOptionSet } from "@/shared/lib/options/optionSets";
 import { ErrorBanner } from "@/shared/ui";
+import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
 import { H5CardList } from "@h5/shared/ui/H5CardList";
 import { visibleFieldKeys } from "@h5/shared/ui/H5TableRecord";
@@ -44,11 +45,8 @@ export function H5InventoryLedger({ canReadOrder, list, detail, toolbar, stats, 
   const { page, pageSize, rows, totalCount, listLoading } = list;
 
   if (match && !canReadOrder) return <Navigate replace to={{ pathname: "/business/inventory", search }} />;
-  if (match) return (
-    <H5InventoryDetail key={match.pathname} opening={opening} orderId={Number(match.params.orderId)} accountId={Number(match.params.accountId)}
-      list={list} detail={detail} renderDetail={renderDetail} onLeave={onLeaveDetail} />
-  );
-  return (
+  // 保留发起导航的按钮，返回时可在原节点恢复焦点与滚动。直达详情不挂载列表。
+  const cards = !match && (
     <Card className="glass ui-list-card--h5 inventory-h5-ledger">
       <ErrorBanner error={list.error} onRetry={() => void list.load()} />
       {toolbar}
@@ -63,4 +61,11 @@ export function H5InventoryLedger({ canReadOrder, list, detail, toolbar, stats, 
       </H5CardList>
     </Card>
   );
+  return <>
+    <div hidden={Boolean(match)}>
+      <RetainedPanel active={!match} viewOnly>{cards}</RetainedPanel>
+    </div>
+    {match && <H5InventoryDetail key={match.pathname} opening={opening} orderId={Number(match.params.orderId)} accountId={Number(match.params.accountId)}
+      list={list} detail={detail} renderDetail={renderDetail} onLeave={onLeaveDetail} />}
+  </>;
 }

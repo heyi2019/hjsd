@@ -1,5 +1,6 @@
 import { DownOutlined } from "@ant-design/icons";
 import { orderActionIcons } from "@/business/shared/operations/orderActionIcons";
+import { prepareLedgerForm } from "@/business/shared/ledgerForms";
 import { Dropdown } from "antd";
 import type { Dispatch, SetStateAction } from "react";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
@@ -27,11 +28,13 @@ export type InventoryActionContext = {
   handleInventoryAction: (key: InventoryActionKey, row: Account) => void;
 };
 
-function actionButton(action: H5Action, id?: string) {
+function actionButton(action: H5Action, orderType: string, id?: string) {
   const icon = action.key === "sale" || action.key === "edit" ? action.icon : undefined;
+  const prepare = () => { if (!action.disabled) prepareLedgerForm(action.key, orderType); };
   return <PermissionButton id={id} key={action.key} permission={action.permission} type="text" size="small"
     className={`inventory-action inventory-action--${action.key}`} icon={icon}
     aria-label={action.label} disabled={action.disabled} danger={action.danger}
+    onMouseEnter={prepare} onFocus={prepare}
     onClick={(event) => { event.stopPropagation(); action.run(); }}>
     {action.label}
   </PermissionButton>;
@@ -78,7 +81,12 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
   if (!sale.length && !operationActions.length && !otherActions.length) return null;
   const refreshOperations = () => { if (canReadOrder && operations.length) void context.loadExecution(account, true); };
   if (context.mobile) {
-    return <H5ActionMenu actions={[...sale, ...operationActions, ...otherActions]} onOpen={refreshOperations} />;
+    return <H5ActionMenu actions={[...sale, ...operationActions, ...otherActions]} onOpen={() => {
+      refreshOperations();
+      for (const action of [...sale, ...otherActions]) {
+        if (!action.disabled && can(action.permission)) prepareLedgerForm(action.key, row.order_type);
+      }
+    }} />;
   }
   const menu = operationActions.length ? <Dropdown
     trigger={["click"]} placement="bottomLeft"
@@ -96,8 +104,8 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
     </PermissionButton>
   </Dropdown> : null;
   return <div className="inventory-row-actions">
-    {sale.map(action => actionButton(action))}
+    {sale.map(action => actionButton(action, row.order_type))}
     {menu}
-    {otherActions.map(action => actionButton(action, action.key === "edit" ? context.editTriggerId?.(inventoryRowKey(row.id, account.id)) : undefined))}
+    {otherActions.map(action => actionButton(action, row.order_type, action.key === "edit" ? context.editTriggerId?.(inventoryRowKey(row.id, account.id)) : undefined))}
   </div>;
 }

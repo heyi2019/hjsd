@@ -22,6 +22,8 @@ export type ActionExecution = {
   isCurrent: () => boolean;
 };
 
+export type ActionExecutionOptions = { fresh: true; imagePreviews?: boolean };
+
 export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
   setRows: Dispatch<SetStateAction<InventoryOrderRow[]>>;
   setError: Dispatch<SetStateAction<{ message: string; code?: string } | null>>;
@@ -147,7 +149,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
   }
 
   /** 动作弹窗读取最新订单；刷新抢先完成时重读，避免旧快照回写或用于交易。 */
-  async function loadActionExecution(row: Account, isActive: () => boolean, options?: { fresh?: boolean }): Promise<ActionExecution | null> {
+  async function loadActionExecution(row: Account, isActive: () => boolean, options?: ActionExecutionOptions): Promise<ActionExecution | null> {
     const orderId = row.source_order_id;
     if (orderId == null) return null;
     while (isActive()) {
@@ -161,7 +163,7 @@ export function useExecutionCache({ setRows, setError, markLocallyRemoved }: {
       orderLoadingTokens.current[orderId] = token;
       setOrderExecutionLoading((current) => ({ ...current, [orderId]: true }));
       try {
-        const detail = options?.fresh ? await ordersApi.executionDetail(orderId, detailOptions(true)) : await ordersApi.executionDetail(orderId);
+        const detail = options ? await ordersApi.executionDetail(orderId, options) : await ordersApi.executionDetail(orderId);
         if (!isActive() || orderAccountIds.current[orderId] !== row.id) return null;
         if (!isCurrent()) continue;
         assertExecutionAccount(detail, row.id, "库存");

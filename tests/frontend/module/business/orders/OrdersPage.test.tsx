@@ -464,6 +464,23 @@ describe("OrdersPage：四类订单台账", () => {
     expect(screen.queryByText("全部 0")).not.toBeInTheDocument();
   });
 
+  it("一次粘贴完整单号立即查订单和统计，不再追加延时搜索", async () => {
+    await openLedger("admin");
+    vi.mocked(ordersApi.listPage).mockClear().mockReturnValueOnce(new Promise(() => {}));
+    vi.mocked(ordersApi.ledgerSummary).mockClear();
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        fireEvent.change(screen.getByLabelText("搜索订单"), { target: { value: "HS0001" } });
+      });
+      expect(ordersApi.listPage).toHaveBeenCalledWith(expect.objectContaining({ keyword: "HS0001" }), expect.any(AbortSignal));
+      fireEvent.click(screen.getByRole("button", { name: "执行订单搜索" }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+      expect(ordersApi.listPage).toHaveBeenCalledTimes(1);
+      expect(ordersApi.ledgerSummary).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("点击搜索立即查询当前关键词和统计", async () => {
     vi.useFakeTimers();
     try {
@@ -709,7 +726,9 @@ describe("OrdersPage：四类订单台账", () => {
     vi.mocked(ordersApi.ledgerSummary).mockImplementationOnce(() => new Promise(resolve => {
       finishSummary = () => resolve(orderLedgerSummary({ total_count: 1, type_total: 1, type_counts: { TH: 1 } }));
     }));
-    fireEvent.change(screen.getByLabelText("搜索订单"), { target: { value: "TH-2026" } });
+    // 逐字输入应等防抖结束再更新统计，整段粘贴另有立即查询用例。
+    const search = screen.getByLabelText("搜索订单");
+    for (const char of "TH-2026") fireEvent.change(search, { target: { value: (search as HTMLInputElement).value + char } });
     expect(screen.queryByText("统计更新中")).toBeNull();
     expect(await screen.findByText("统计更新中")).toBeVisible();
     expect(screen.getByText("订单总量").closest(".ui-stat")).toHaveTextContent("2");

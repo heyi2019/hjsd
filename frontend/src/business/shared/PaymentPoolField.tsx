@@ -6,9 +6,20 @@ import { CfgItem } from "../../shared/forms/configurable-field/items";
 import { Form, Typography } from "antd";
 import { Select } from "../../shared/ui";
 
-export function PaymentPoolField({ previous, label = "本次收款账户" }: { previous?: number | null; label?: string }) {
+type PaymentPoolProps = { previous?: number | null; label?: string };
+
+export function usePaymentPools(active = true) {
+  return useReferenceList("pools", poolsApi.list, active);
+}
+
+export function PaymentPoolField(props: PaymentPoolProps) {
+  const pools = usePaymentPools();
+  return <PaymentPoolSelect {...props} pools={pools} />;
+}
+
+export function PaymentPoolSelect({ previous, label = "本次收款账户", pools }: PaymentPoolProps & { pools: ReturnType<typeof usePaymentPools> }) {
   const form = Form.useFormInstance();
-  const { items, settled, loading, error, reload } = useReferenceList("pools", poolsApi.list);
+  const { items, settled, loading, error, reload } = pools;
   const active = useMemo(() => activePoolList(items), [items]);
   const ready = settled && !loading && !error;
   useEffect(() => {

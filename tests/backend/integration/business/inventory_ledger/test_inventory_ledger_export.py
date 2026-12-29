@@ -443,6 +443,36 @@ def test_batch_detail_preserves_duplicate_order_ids_without_single_fallback(seed
     assert [detail.model_dump(mode="json") for detail in details] == [expected, expected]
 
 
+def test_single_detail_reuses_source_order_and_operator_names_like_batch(seeded_db):
+    account = create_account(seeded_db, game_account="detail-reuse", business_mode="SELF", inventory_type="RECOVERY", actor="pytest")
+    order = create_order(seeded_db, order_type="HS", trade_date=date(2026, 10, 1), actor="pytest", account_id=account.id)
+    post_event(seeded_db, order.id, pool_id=1, event_type="BUY", amount="100",
+               occurred_on=date(2026, 10, 1), actor="pytest", operator_user_ids=[1])
+    order.form_extra = {"business_responsible_ids": [2, 1]}
+    seeded_db.flush()
+    user = CurrentUser.build(id=1, username="admin", roles=["ADMIN"])
+    queries = []
+
+    def capture(_conn, _cursor, statement, _parameters, _context, _many):
+        queries.append(" ".join(statement.lower().split()))
+
+    sqlalchemy_event.listen(seeded_db.get_bind(), "before_cursor_execute", capture)
+    try:
+        detail = execution.load_order_execution_detail(seeded_db, order.id, user)
+    finally:
+        sqlalchemy_event.remove(seeded_db.get_bind(), "before_cursor_execute", capture)
+
+    exported = execution_export.load_order_execution_details_for_export(seeded_db, [order.id], user)[0]
+    assert detail.account.source_order_id == order.id
+    assert detail.account.source_order_no == order.order_no
+    assert detail.account.inventory_operator and detail.account.inventory_operator == detail.orders[0].operator
+    event = detail.orders[0].events[0]
+    assert event.operator == event.cashflows[0].operator == detail.account.inventory_operator.split("、")[-1]
+    assert detail.model_dump(mode="json") == exported.model_dump(mode="json")
+    assert not any("from orders where orders.account_id in" in sql for sql in queries)
+    assert sum("from users where users.id in" in sql for sql in queries) == 1
+
+
 def test_batch_detail_loads_business_operator_names_once(seeded_db):
     orders = []
     for i in range(3):

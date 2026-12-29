@@ -1,7 +1,7 @@
 import { useListResume } from "@/shared/reload/useListResume";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { isValidFacetCounts } from "@/shared/lib/lists/pageResponse";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { normalizeError } from "@/shared/api/client";
 import { ordersApi, type OrderListParams, type OrderLedgerSummary } from "@/shared/api/orders-api/orders";
 import { useMountedRef } from "@/shared/hooks/useMountedRef";
@@ -49,8 +49,8 @@ export function useLedgerSummary(queryFilters: SummaryFilters, ready: boolean, s
     }
   }, [queryFilters, request, mounted, beginSummary]);
 
-  // 由列表统一控制搜索防抖。翻页和排序不会使同一筛选条件的统计失效。
-  useEffect(() => {
+  // 列表在同一轮布局中发起读取，先使旧筛选的统计失效。翻页和排序复用统计。
+  useLayoutEffect(() => {
     needsSummary.current = true;
     combinedRead.current = null;
     if (!ready) setSummaryLoading(false);

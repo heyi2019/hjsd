@@ -54,6 +54,12 @@ const loadLedgerEntry = () => import("../business/orders/ledger/query/ledgerEntr
 const ledgerEntry = /^\/business\/ledger\/?$/;
 const inventoryEntry = /^\/business(?:\/inventory)?\/?$/;
 
+function canWarmNavigation() {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  return !document.hidden && navigator.onLine && !connection?.saveData
+    && !["3g", "2g", "slow-2g"].includes(connection?.effectiveType ?? "");
+}
+
 /** 权限请求在途时仅预热当前路径的代码，不发业务请求。库存入口优先加载取数模块。 */
 export function warmEntryModules(pathname: string, mobile: boolean) {
   if (ledgerEntry.test(pathname)) {
@@ -74,6 +80,10 @@ export function warmEntryModules(pathname: string, mobile: boolean) {
     return true;
   }
   const [page, tab] = pathname.split("/").filter(Boolean);
+  if (page === "workbench" && !tab && canWarmNavigation()) {
+    // 仅并行下载默认入口的代码。账号和权限返回前不读库存。
+    void warm(loadInventoryDataModule);
+  }
   if (page === "workbench" && tab === "acquisition") void AiAcquisitionPage.preload();
   else if (page === "workbench" && tab === "artwork") void ArtworkPage.preload();
   else if (page === "workbench" && tab === "weibo") void WeiboPublisherPage.preload();
@@ -84,11 +94,16 @@ export function warmEntryModules(pathname: string, mobile: boolean) {
   return false;
 }
 
-function prepareInventory(mobile = false) {
-  const current = captureApiSession();
-  void loadInventoryDataModule().then(module => {
-    if (current()) return module.prefetchBusinessData(current, mobile);
+let inventoryEntryRead: { current: () => boolean; task: Promise<void> } | undefined;
+
+function prepareInventory(anticipate = false, current = captureReadScope()) {
+  const task = loadInventoryDataModule().then(module => {
+    if (current()) return module.prefetchBusinessData(current, anticipate);
   }).catch(() => undefined);
+  inventoryEntryRead = { current, task };
+  void task.then(() => {
+    if (inventoryEntryRead?.task === task) inventoryEntryRead = undefined;
+  });
 }
 
 // 只预取标准入口。页面仍按实际期间、账号和团队通过同一 GET 键读取。
@@ -123,6 +138,19 @@ export function prefetchEntry(pathname: string, search: string, can: Can, mobile
   const query = new URLSearchParams(search);
   if (page === "workbench" && !tab) {
     void warm(pageLoaders.workbench);
+    // 消息和汇总已发出。首个入口不再等工作台全部附加信息返回。
+    if (!search && can("inventory.read") && canWarmNavigation()) {
+      const valid = captureReadScope();
+      const href = window.location.href;
+      const current = () => valid() && window.location.href === href && canWarmNavigation();
+      prepareInventory(true, current);
+      // 给工作台和库存请求让出首批连接，下一帧再下载库存界面。
+      requestAnimationFrame(() => {
+        if (!current()) return;
+        void warm(pageLoaders.business);
+        void InventoryPanel.preload();
+      });
+    }
   } else if (page === "settings") {
     void warm(pageLoaders.settings);
     warmSettingsCode(pathname, mobile, can);
@@ -209,7 +237,7 @@ function prepareCenterList(key: string, can: Can, tab?: string) {
 
 export function prefetchOnIntent(key: string, can: Can, visited = false) {
   if (key === "business" && can("inventory.read")) {
-    prepareInventory();
+    prepareInventory(true);
     void warm(pageLoaders.business);
     void InventoryPanel.preload();
     return;
@@ -235,57 +263,72 @@ export async function warmNavigationLists(visible: string[], can: Can, current: 
   }
 }
 
-// 工作台首屏结束后，手机只准备未访问过的底栏页面。切页时让当前首屏先取数。
-export function scheduleMobilePreviews(
-  entries: string[], can: Can, workbench: boolean, prepare?: (keys: string[]) => void,
+// 只为可见的未访问入口准备数据。桌面资金维持点击时的单次实时查询。
+export function scheduleNavigationPreviews(
+  entries: string[], can: Can, workbench: boolean, mobile: boolean, prepare?: (keys: string[]) => void,
 ) {
-  const targets: string[] = entries.filter(key => key === "business" || key === "ledger" || key === "customers" || key === "funds");
-  if (!targets.length) return;
+  const targets: string[] = entries.filter(key => key === "business" || key === "ledger" || key === "customers"
+    || (mobile && key === "funds"));
+  if (!targets.length || !canWarmNavigation()) return;
   const valid = captureReadScope();
   const href = window.location.href;
   let cancelled = false;
-  function current() {
-    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-    return !cancelled && !document.hidden && navigator.onLine && !connection?.saveData
-      && !["3g", "2g", "slow-2g"].includes(connection?.effectiveType ?? "")
-      && window.location.href === href && valid();
+  const current = () => !cancelled && window.location.href === href && valid() && canWarmNavigation();
+  const timers: number[] = [];
+  const idle: number[] = [];
+  function queue(delay: number, task: () => void) {
+    timers.push(window.setTimeout(() => {
+      if (!current()) return;
+      if (window.requestIdleCallback) idle.push(window.requestIdleCallback(() => {
+        if (current()) task();
+      }, { timeout: 500 }));
+      else task();
+    }, delay));
   }
-  if (!current()) return;
-  let idle: number | undefined;
-  let renewal: number | undefined;
-  function whenIdle(task: () => void) {
-    if (!current()) return;
-    if (window.requestIdleCallback) idle = window.requestIdleCallback(task, { timeout: 500 });
-    else task();
+  const preferred = mobile ? preferredMobileCenter("business") : "business";
+  // 先准备默认业务页和上次入口，推迟其他中心的数据，避免用户尚未点击就需要再次刷新。
+  const later = workbench ? targets.filter(key => key !== preferred && (key === "customers" || key === "funds")) : [];
+  const first = targets.filter(key => !later.includes(key));
+  const read = async (keys: string[]) => {
+    if (!keys.length) return;
+    const { prefetchNavigation } = await import("./navigationPreview");
+    await prefetchNavigation(keys, can, current);
+  };
+  function renew(key: string, remaining: number) {
+    if (!current() || remaining <= 0) return;
+    queue(GET_CACHE_TTL_MS, () => {
+      void read([key]).then(() => renew(key, remaining - 1)).catch(() => undefined);
+    });
   }
-  function run() {
+  function prepareFirst() {
     if (!current()) return;
-    void import("@h5/app/navigationPreview").then(async ({ prefetchMobileNavigation }) => {
-      await prefetchMobileNavigation(targets, can, current);
-      // 工作台停留较久时，只在首批缓存到期后补一次上次入口。业务中心只补默认页签。
-      if (!workbench || !current()) return;
-      const preferred = preferredMobileCenter("business");
-      if (!targets.includes(preferred)) return;
+    void read(first).then(() => {
+      if (!workbench || !current() || !targets.includes(preferred)) return;
       const key = preferred === "business" ? (can("inventory.read") ? "inventory" : "ledger") : preferred;
-      renewal = window.setTimeout(() => whenIdle(() => {
-        void prefetchMobileNavigation([key], can, current).catch(() => undefined);
-      }), GET_CACHE_TTL_MS);
+      // 默认库存覆盖两个过期周期，其余入口只更新一次。离开、隐藏或数据失效即停止。
+      renew(key, key === "inventory" ? 2 : 1);
     }).catch(() => undefined);
     if (targets.includes("customers") && can("customer.read")) void CustomerPanel.preload();
-    if (workbench && prepare) {
-      const keys = targets.filter(key => key === "business" && can("inventory.read")
-        || key === "funds" && can("finance.overview.read"));
+    if (prepare) {
+      const keys = targets.filter(key => (workbench && key === "business" && can("inventory.read"))
+        || (key === "customers" && can("customer.read"))
+        || (key === "funds" && can("finance.overview.read")));
       void Promise.all(keys.map(key => prefetchPage(key, can))).then(() => {
         if (keys.length && current()) prepare(keys);
-      });
+      }).catch(() => undefined);
     }
   }
-  const timer = window.setTimeout(() => whenIdle(run), workbench ? 0 : 250);
+  queue(workbench ? 0 : 160, () => {
+    // 库存未命中缓存时，让后续中心等在途首页完成，避免同时争抢连接。
+    if (!workbench && first.includes("ledger") && inventoryEntryRead?.current()) {
+      void inventoryEntryRead.task.then(prepareFirst);
+    } else prepareFirst();
+  });
+  if (later.length) queue(700, () => { void read(later).catch(() => undefined); });
   return () => {
     cancelled = true;
-    window.clearTimeout(timer);
-    window.clearTimeout(renewal);
-    if (idle !== undefined) window.cancelIdleCallback?.(idle);
+    timers.forEach(id => window.clearTimeout(id));
+    idle.forEach(id => window.cancelIdleCallback?.(id));
   };
 }
 

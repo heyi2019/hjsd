@@ -1,5 +1,6 @@
 import { H5OrderEmployeesContext } from "@h5/business/shared/order_detail/H5OrderDisclosure";
-import { memo, startTransition, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import { startTransition, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { useMatch } from "react-router-dom";
 import { ORDER_LEDGER_DETAIL_PATH } from "@/business/businessCenter";
 import { useH5ListNavigation } from "@h5/shared/ui/useH5ListNavigation";
@@ -10,11 +11,6 @@ import { H5OrdersList } from "./H5OrdersList";
 
 type TableProps = ComponentProps<typeof OrdersLedgerTable>;
 type DetailProps = ComponentProps<typeof H5OrderLedgerDetail>;
-
-// 保留列表节点供返回时恢复焦点。详情打开期间不随详情请求反复构建隐藏的订单卡片。
-const LedgerList = memo(function LedgerList({ children }: { hidden: boolean; children: ReactNode }) {
-  return <>{children}</>;
-}, (_, next) => next.hidden);
 
 export function H5OrdersLedger({ list, editor, columns, renderDetail, renderCard }: {
   list: TableProps["list"] & { allocationComplete?: boolean; load: () => Promise<void> };
@@ -37,7 +33,7 @@ export function H5OrdersLedger({ list, editor, columns, renderDetail, renderCard
 
   return <>
     <div hidden={Boolean(match)}>
-      <LedgerList hidden={Boolean(match)}>
+      <RetainedPanel active={!match} viewOnly>
         {!match && renderCard(<H5OrdersList rows={list.orders} columns={columns}
           pendingAllocation={list.allocationStatus === "pending"} allocationComplete={list.allocationComplete}
           emptyText={<OrdersLedgerEmpty list={list} mobile />}
@@ -49,7 +45,7 @@ export function H5OrdersLedger({ list, editor, columns, renderDetail, renderCard
           }}
           onPageChange={(page, size) => { list.setPage(page); list.setPageSize(size); }}
           onReload={list.load} />)}
-      </LedgerList>
+      </RetainedPanel>
     </div>
     {match && <H5OrderEmployeesContext.Provider value={editor.ensureEmployees}>
       <H5OrderLedgerDetail key={detailPath} orderId={Number(match.params.orderId)}

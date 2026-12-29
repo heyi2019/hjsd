@@ -1,7 +1,7 @@
 import { useContext, type ReactNode } from "react";
 import { H5FormCardsContext } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { PercentageOutlined } from "@ant-design/icons";
-import { PaymentPoolField } from "../PaymentPoolField";
+import { PaymentPoolSelect, type usePaymentPools } from "../PaymentPoolField";
 import { Radio } from "antd";
 import type { FormInstance } from "antd";
 import type { EmployeeOption } from "../../../shared/api/types/org";
@@ -25,7 +25,8 @@ export type RebateValues = {
   proof_images?: string[];
 };
 
-export function RebateRegistrationForm({ submitButton, hasCustomFields, config, configReady, configError, retryConfig, form, formId, rebateOptions, availableKinds, unavailableMessage, employees, labels, onSubmit, submitting, onChange }: {
+export function RebateRegistrationForm({ pools, submitButton, hasCustomFields, config, configReady, configError, retryConfig, form, formId, rebateOptions, availableKinds, unavailableMessage, employees, labels, onSubmit, submitting, onChange }: {
+  pools: ReturnType<typeof usePaymentPools>;
   submitButton: ReactNode;
   hasCustomFields: boolean;
   onChange: () => void;
@@ -90,7 +91,7 @@ export function RebateRegistrationForm({ submitButton, hasCustomFields, config, 
         >
           <MoneyInput placeholder="请输入返点金额" />
         </CfgItem>
-        <PaymentPoolField label="资金账户" />
+        <PaymentPoolSelect pools={pools} label="资金账户" />
         <ResponsibleEmployeeSelect name="operator_user_ids" label="操作人" employees={employees} />
       </div>
       <FundEvidenceField title="返点凭证" amountField="amount" />

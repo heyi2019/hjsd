@@ -7,6 +7,7 @@ const Unbound = preloadablePage(() => import("./UnboundOrderDetail").then(module
 const pending = <div role="status">正在加载订单详情…</div>;
 
 export const preloadLedgerDetail = Bound.preload;
+export const preloadUnboundDetail = Unbound.preload;
 
 export function OrderDetail(props: ComponentProps<typeof Bound>) {
   return <Suspense fallback={pending}><Bound {...props} /></Suspense>;

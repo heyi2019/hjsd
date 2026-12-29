@@ -6,7 +6,7 @@ import { stocksApi } from "@/shared/api/stocks.api";
 import { resolveListDefaults } from "@/shared/lib/lists/listColumns";
 
 // 不发布后台读取的配置。实际页面仍按自己的完整查询键读取。
-export async function prefetchMobileNavigation(
+export async function prefetchNavigation(
   entries: string[], can: (code: string) => boolean, current: () => boolean,
 ) {
   if (!current()) return;
@@ -16,7 +16,7 @@ export async function prefetchMobileNavigation(
     const { pageSize: limit, sortDesc } = resolveListDefaults(config?.view, 10);
     if (scope === "INVENTORY") return stocksApi.inventoryLedger({ sort_desc: sortDesc, limit, offset: 0 });
     if (scope === "LEDGER") return ordersApi.listPage({ mine: false, sort_desc: sortDesc, limit, offset: 0 });
-    return customersApi.page({ limit, offset: 0, ...(sortDesc ? {} : { sort_desc: false }) }, { minFreshMs: 1000 });
+    return customersApi.page({ limit, offset: 0, ...(sortDesc ? {} : { sort_desc: false }) }, { minFreshMs: 250 });
   }
 
   const business = entries.includes("business");

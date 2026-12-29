@@ -41,6 +41,36 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
+  it("库存资金收支实时核验订单不下载原图，随后编辑仍读取原图", async () => {
+    vi.mocked(ordersApi.executionDetail).mockImplementation(async (_id, options) => ({
+      account: { ...accounts[0], account_images: options?.imagePreviews ? [] : ["original"] },
+      image_previews: Boolean(options?.imagePreviews),
+      orders: [{ order_id: 21, order_no: "HS0001", active_consignments: [], events: [] }],
+    }) as never);
+    function Probe() {
+      const [image, setImage] = useState("");
+      const cache = useExecutionCache({ setRows: vi.fn(), setError: vi.fn(), markLocallyRemoved: vi.fn() });
+      const actions = useInventoryActions({
+        ...cache, load: async () => undefined, setError: vi.fn(),
+        editorOpenEditor: async () => true, editorCancelInlineEdit: vi.fn(),
+        editorCancelPendingOpen: vi.fn(), editorIsSaving: () => false,
+        editorSaveInline: async () => undefined, inlineEditId: null,
+      });
+      const account = accounts[0] as Account;
+      return <><button onClick={() => void actions.openCashflow(account)}>资金收支</button>
+        <button onClick={() => void cache.loadEditorExecution(account, 21).then(detail => setImage(detail?.account.account_images?.[0] ?? ""))}>编辑</button>
+        <span>{actions.cashflowTarget?.orderNo}</span><span>{image}</span>
+        <Form form={actions.voidForm} /></>;
+    }
+    renderLight(<Probe />, { user: "admin" });
+    await ui.click(screen.getByRole("button", { name: "资金收支" }));
+    await screen.findByText("HS0001");
+    expect(vi.mocked(ordersApi.executionDetail).mock.calls).toEqual([[21, { imagePreviews: true, fresh: true }]]);
+    await ui.click(screen.getByRole("button", { name: "编辑" }));
+    await screen.findByText("original");
+    expect(ordersApi.executionDetail).toHaveBeenLastCalledWith(21, { fresh: true });
+  });
+
   it("切换库存资金收支后，较早的请求不能打开其他订单", async () => {
     let finishFirst!: (value: Awaited<ReturnType<typeof ordersApi.executionDetail>>) => void;
     const first = new Promise<Awaited<ReturnType<typeof ordersApi.executionDetail>>>((resolve) => { finishFirst = resolve; });

@@ -49,6 +49,19 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
+  it.each([["售出", "SALEREC"], ["返点", "INVREBATE"], ["资金收支", "REFUND"]])("库存指向%s只准备对应表单，不读取订单或资金明细", async (label, scope) => {
+    renderLight(<InventoryPanel />, { user: "admin" });
+    const row = (await screen.findByText("acc-1")).closest("tr")!;
+    const fields = vi.mocked(orderFormFieldsApi.list).mockClear();
+    fireEvent.mouseEnter(within(row).getByRole("button", { name: label }));
+    expect(fields.mock.calls).toEqual([[scope, true]]);
+    expect(orderFormFieldsApi.listSectionLabels).toHaveBeenCalledWith(scope);
+    expect(ordersApi.executionDetail).not.toHaveBeenCalled();
+    expect(rebatesApi.list).not.toHaveBeenCalled();
+    expect(orderCashflowsApi.listDetails).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("库存客户名称可打开客户详情", async () => {
     vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(inventoryLedgerResponse([{
       account: accounts[0], order: { id: 21, order_no: "HS0001", order_type: "HS", trade_date: "2026-10-15", status: "ACTIVE", customers: [{ id: 17, name: "库存客户", role: "SELLER" }] },

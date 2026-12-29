@@ -1,5 +1,6 @@
 import { DownOutlined, RightOutlined, SettingOutlined } from "@ant-design/icons";
 import { orderActionIcons } from "@/business/shared/operations/orderActionIcons";
+import { prepareLedgerForm } from "@/business/shared/ledgerForms";
 import { Dropdown, type MenuProps } from "antd";
 import type { Order } from "@/shared/api/types/orders";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
@@ -103,11 +104,17 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
   const refreshOperations = () => {
     if (operations.length && hasAccount) void context.loadLedgerDetail(order, true);
   };
+  const prepare = (action: H5Action) => {
+    if (!action.disabled && can(action.permission)) prepareLedgerForm(action.key, order.order_type);
+  };
   if (mobile) {
     const actions = financeFirst
       ? [...finance, ...sale, rebate, ...operations, ...last]
       : [...sale, ...operations, rebate, ...finance, ...last];
-    return <H5ActionMenu actions={actions.filter((action) => !action.disabled)} onOpen={refreshOperations} />;
+    return <H5ActionMenu actions={actions.filter((action) => !action.disabled)} onOpen={() => {
+      refreshOperations();
+      actions.forEach(prepare);
+    }} />;
   }
 
   const allowed = (action: H5Action) => can(action.permission);
@@ -129,9 +136,11 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
     <div className="orders-ledger-actions" onClick={(event) => event.stopPropagation()}>
       {primary && <PermissionButton permission={primary.permission} type="text" size="small"
         className="ledger-main-action" aria-label={primary.label}
+        onMouseEnter={() => prepare(primary)} onFocus={() => prepare(primary)}
         icon={primary.icon}
         onClick={primary.run}>{primary.label}</PermissionButton>}
       {items.length > 0 && <Dropdown trigger={["click"]} placement="bottomRight" destroyOnHidden
+        onOpenChange={open => { if (open) secondary.forEach(prepare); }}
         menu={{
           className: "orders-ledger-operation-menu", items, triggerSubMenuAction: "click",
           expandIcon: <RightOutlined aria-hidden />,

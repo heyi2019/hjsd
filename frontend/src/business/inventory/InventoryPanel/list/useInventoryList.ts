@@ -1,10 +1,10 @@
 import { useInventoryScroll } from "./useInventoryScroll";
-import { useBusinessSearch } from "@/business/shared/businessSearch";
+import { shouldDebounceKeyword, useBusinessSearch, useSearchSubmission } from "@/business/shared/businessSearch";
 import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useActiveReload } from "@/shared/reload/useActiveReload";
 import { type Dayjs } from "dayjs";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { stocksApi } from "@/shared/api/stocks.api";
 import type { InventoryStats } from "@/shared/api/types/accounts";
 import { captureReadScope, normalizeError } from "@/shared/api/client";
@@ -27,8 +27,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const [ageGtDays, setAgeGtDays] = useState<number | undefined>(initialAgeGtDays);
   const [nonzeroTransitCost, setNonzeroTransitCost] = useState(false);
   const { keyword, setKeyword, shared } = useBusinessSearch(initialKeyword);
-  const [searchRevision, setSearchRevision] = useState(0);
-  const submitSearch = () => setSearchRevision((value) => value + 1);
+  const { searchRevision, submitSearch, pendingSearch } = useSearchSubmission();
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const { ready: defaultsReady, sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("INVENTORY");
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
@@ -90,6 +89,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const displayedQuery = useRef<string | null>(null);
   const load = useCallback(async (returning = false) => {
     const { token: requestId, signal } = loadSequence.startRead();
+    pendingSearch.current = signal;
     setListLoading(!returning || displayedQuery.current !== queryKey);
     displayedQuery.current = null;
     try {
@@ -151,9 +151,10 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
         setError(normalizeError(err));
       }
     } finally {
+      if (pendingSearch.current === signal) pendingSearch.current = undefined;
       if (loadSequence.isCurrent(requestId)) setListLoading(false);
     }
-  }, [filters, page, pageSize, loadSequence, queryKey]);
+  }, [filters, page, pageSize, loadSequence, queryKey, pendingSearch]);
   const reloadCurrent = useActiveReload(load, active);
 
   const wasActiveRef = useRef(false);
@@ -162,7 +163,8 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const previousInitialKeywordRef = useRef(initialKeyword);
   const lastActiveKeyword = useRef(filters.keyword);
   const previousSearchRef = useRef<{ keyword: string | undefined; filters: string; refreshKey: number; revision: number } | null>(null);
-  useEffect(() => {
+  // 筛选已提交时立即取消上一页请求，在浏览器绘制前发出新查询。
+  useLayoutEffect(() => {
     if (!active) {
       if (wasActiveRef.current) resumePending.current = true;
       wasActiveRef.current = false;
@@ -198,8 +200,8 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     }
     const filterKey = JSON.stringify(otherFilters);
     const previous = previousSearchRef.current;
-    const debounceSearch = Boolean(searchKeyword) && previous !== null && previous.revision === searchRevision && previous.filters === filterKey
-      && previous.refreshKey === refreshKey && previous.keyword !== searchKeyword;
+    const debounceSearch = previous !== null && previous.revision === searchRevision && previous.filters === filterKey
+      && previous.refreshKey === refreshKey && shouldDebounceKeyword(previous.keyword, searchKeyword);
     previousSearchRef.current = { keyword: searchKeyword, filters: filterKey, refreshKey, revision: searchRevision };
     const timer = debounceSearch ? window.setTimeout(() => void load(), 250) : undefined;
     if (debounceSearch) setListLoading(true);

@@ -1,4 +1,8 @@
 import { preloadLedgerDetail } from "./shared/order_detail/LedgerOrderDetail";
+import { CashflowModal, InventoryRebateModal } from "./shared/ledgerForms";
+import { preloadSaleDialog } from "./shared/sale/SaleEntry";
+import { canSellInventory } from "@/shared/lib/inventory/inventoryPermissions";
+import { useSession } from "@/shared/state/session";
 import { useIdlePreload } from "../shared/hooks/useIdlePreload";
 import { RetainedPanel } from "../shared/ui/RetainedPanel";
 import { BusinessSearch } from "./shared/businessSearch";
@@ -64,6 +68,7 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
   onAllocationExit, initialInstallmentStatus, initialInventoryAgeGtDays, initialInventoryKeyword, active = true, onNavigate }: OrdersPageProps) {
   const navigate = useNavigate();
   const mobile = useH5Viewport();
+  const { can } = useSession();
   const location = useLocation();
   const fromOverview = new URLSearchParams(location.search).get("from_overview") === "1";
   const controller = useOrdersPageController({ initialTab, initialMine, initialLedgerFilters, initialAllocationOrderId, initialAllocationNotificationId, active });
@@ -81,6 +86,10 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
     inventory: InventoryPanel, ledger: OrdersLedgerPanel, collections: InstallmentsPanel,
   })[key].preload);
   if (allowedTabs.includes("ledger")) warmPanels.unshift(preloadLedgerDetail);
+  if (activeTab === "inventory" || activeTab === "ledger") {
+    if (canSellInventory(can)) warmPanels.push(preloadSaleDialog);
+    if (can("order.read") && can("order.event.post")) warmPanels.push(InventoryRebateModal.preload, CashflowModal.preload);
+  }
   const listReady = ledger.list.orders.length > 0 || ledger.list.ledgerSummary !== null;
   useIdlePreload(active && activeTab === "ledger" && listReady && !ledger.list.loading, warmPanels);
   const { load, loadError, loading, summaryError, summaryLoading, loadSummary } = ledger.list;

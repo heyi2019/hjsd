@@ -41,6 +41,45 @@ vi.mock("@/business/inventory/InventoryPanel", () => ({
 const { orders, setupLedgerApi } = setupOrderLedger("details");
 
 describe("OrdersPage：四类订单台账", () => {
+  it("手机订单触摸只预热详情代码，点击读取本单一次并在返回时恢复焦点", async ({ onTestFinished }) => {
+    const media = window.matchMedia("(max-width: 640px)");
+    const match = vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+      ...media, media: query, matches: query.includes("(max-width: 640px)"),
+    }));
+    onTestFinished(() => match.mockRestore());
+    setupLedgerApi([{ ...orders[0], account_id: 1 }]);
+    vi.mocked(ordersApi.executionDetail).mockResolvedValue({
+      account: { id: 1, stock_no: "KU_00001", game_account: "seller-001", status: "WAITING" },
+      orders: [{ order_id: 1, order_no: "HS-2026-0001", order_type: "HS", status: "ACTIVE", events: [], active_consignments: [] }],
+    } as never);
+    await openLedger("admin");
+    const entry = await screen.findByRole("button", { name: /HS-2026-0001/ });
+    const modules = await import("@/business/shared/order_detail/LedgerOrderDetail");
+    const warm = vi.spyOn(modules, "preloadLedgerDetail");
+    onTestFinished(() => warm.mockRestore());
+    fireEvent.pointerDown(entry);
+    fireEvent.pointerCancel(entry);
+    expect(warm).toHaveBeenCalled();
+    expect(ordersApi.executionDetail).not.toHaveBeenCalled();
+    await ui.click(entry);
+    expect(await screen.findByText("交付信息", { selector: "summary" })).toBeVisible();
+    expect(ordersApi.executionDetail).toHaveBeenCalledTimes(1);
+    await ui.click(screen.getByRole("button", { name: "返回订单列表" }));
+    expect(await screen.findByRole("button", { name: /HS-2026-0001/ })).toBe(entry);
+    expect(entry).toHaveFocus();
+  });
+
+  it("订单更多菜单只准备可用动作的字段，不提前查订单详情", async () => {
+    setupLedgerApi([{ ...orders[0], account_id: null, status: "ACTIVE" }]);
+    await openLedger("admin");
+    const row = screen.getAllByText("HS-2026-0001").find(item => item.closest("tr"))!.closest("tr")!;
+    const fields = vi.mocked(orderFormFieldsApi.list).mockClear();
+    await ui.click(within(row).getByRole("button", { name: "更多" }));
+    expect(fields).toHaveBeenCalledWith("REFUND", true);
+    expect(fields).not.toHaveBeenCalledWith("INVREBATE", true);
+    expect(ordersApi.executionDetail).not.toHaveBeenCalled();
+  });
+
   it("订单详情加载失败后可在展开行重试", async () => {
     setupLedgerApi([{ ...orders[0], account_id: 1 }]);
     vi.mocked(ordersApi.executionDetail).mockRejectedValueOnce(new Error("详情加载失败"))

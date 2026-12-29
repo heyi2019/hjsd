@@ -1,10 +1,10 @@
 import { isAxiosError } from "axios";
 import { useListResume } from "@/shared/reload/useListResume";
-import { useBusinessSearch } from "@/business/shared/businessSearch";
+import { shouldDebounceKeyword, useBusinessSearch, useSearchSubmission } from "@/business/shared/businessSearch";
 import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useActiveReload } from "@/shared/reload/useActiveReload";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dayjs, { type Dayjs } from "dayjs";
 import type { AllocationStatus, Order } from "@/shared/api/types/orders";
 import { captureApiSession, normalizeError } from "@/shared/api/client";
@@ -82,8 +82,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     ...(["WAITING", "SOLD", "VOID"] as const).map((value) => ({ value, label: ACCOUNT_STATUS_LABEL[value] })),
   ];
   const { keyword, setKeyword, shared } = useBusinessSearch(initialKeyword);
-  const [searchRevision, setSearchRevision] = useState(0);
-  const submitSearch = () => setSearchRevision((value) => value + 1);
+  const { searchRevision, submitSearch, pendingSearch } = useSearchSubmission();
 
   // mine 由服务端按登录身份判定。员工资料仅补全筛选框显示，不改变本次查询。
   const inventoryFilter = mineOrders ? undefined : inventoryOperatorIds;
@@ -125,6 +124,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const loadList = useCallback(async (refresh = false) => {
     if (!mounted.current) return;
     const { token: requestId, signal } = requestSequence.startRead();
+    pendingSearch.current = signal;
     const params = {
       ...queryFilters,
       sort_desc: ledgerSortDesc,
@@ -173,9 +173,10 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
         setLoadError(failure);
       }
     } finally {
+      if (pendingSearch.current === signal) pendingSearch.current = undefined;
       if (mounted.current && requestSequence.isCurrent(requestId)) setLoading(false);
     }
-  }, [queryFilters, ledgerSortDesc, page, pageSize, requestSequence, mounted, loadPage, beginList, mobile]);
+  }, [queryFilters, ledgerSortDesc, page, pageSize, requestSequence, mounted, loadPage, beginList, mobile, pendingSearch]);
 
   useEffect(() => {
     if (active && hasEntryFilters) {
@@ -208,7 +209,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   // 其他业务页签也能改共享搜索词，仅在条件未变时恢复原页。
   const lastActiveKeyword = useRef(queryFilters.keyword);
   // keep-alive 重新激活、筛选变更、翻页或排序变更时均由后端返回当前页。
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active || deferPage || !defaultsReady || !queryReady) {
       previousListQuery.current = null;
       return requestSequence.invalidate;
@@ -223,7 +224,8 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     }
     const filters = JSON.stringify(otherFilters);
     const previous = previousListQuery.current;
-    const debounceSearch = Boolean(searchKeyword) && previous !== null && previous.revision === searchRevision && previous.filters === filters && previous.keyword !== searchKeyword;
+    const debounceSearch = previous !== null && previous.revision === searchRevision && previous.filters === filters
+      && shouldDebounceKeyword(previous.keyword, searchKeyword);
     previousListQuery.current = { keyword: searchKeyword, filters, revision: searchRevision };
     if (debounceSearch) setLoading(true);
     const timer = debounceSearch ? window.setTimeout(() => void loadList(), 250) : undefined;

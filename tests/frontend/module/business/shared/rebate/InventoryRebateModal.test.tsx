@@ -47,6 +47,15 @@ beforeEach(() => {
 });
 
 describe("InventoryRebateModal", () => {
+  it("返点打开时同步读取资金账户，订单仍在核验时禁止登记", async () => {
+    vi.mocked(ordersApi.executionDetail).mockReturnValueOnce(new Promise(() => {}));
+    renderLight(<InventoryRebateModal account={accounts[0]} onClose={vi.fn()} onCreated={vi.fn()} />, { user: "admin" });
+    await waitFor(() => expect(ordersApi.executionDetail).toHaveBeenCalledWith(accounts[0].source_order_id, { action: "rebate" }));
+    expect(poolsApi.list).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "确认登记" })).toBeDisabled();
+    expect(screen.queryByLabelText("返点金额")).toBeNull();
+  });
+
   it("历史返点保留类型，累计涵盖所有可见记录，切换编辑保护当前草稿", async () => {
     const rows = ["BUY", "SELL", "UNSPECIFIED", "LEGACY"].map((kind, index) => ({
       id: index + 1, flow_no: index === 0 ? "SR-REBATE" : null, rebate_no: `RB0${index + 1}`, source_order_id: 21, rebate_type: kind,

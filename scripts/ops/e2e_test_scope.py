@@ -32,6 +32,7 @@ SHARED_PREFIXES = (
     "patches/",
     "frontend/H5/app/",
     "frontend/H5/shared/",
+    "frontend/VERSION",
     "frontend/H5/VERSION",
     "frontend/src/app/",
     "frontend/src/shared/",

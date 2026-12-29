@@ -10,11 +10,11 @@ import { LoginAside } from "./LoginAside";
 import { useLoginBackground } from "./useLoginBackground";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import h5Version from "@h5/VERSION?raw";
-import projectVersion from "../../../../VERSION?raw";
+import pcVersion from "../../../VERSION?raw";
 
 /** 登录页只提供账号密码登录；账号需先在「设置-用户」中由管理员创建。 */
 export function LoginPage() {
-  const version = useH5Viewport() ? h5Version : projectVersion;
+  const version = useH5Viewport() ? h5Version : pcVersion;
   const { period, imageUrl } = useLoginBackground();
   const loginShell = useRef<HTMLElement>(null);
   useLayoutEffect(() => {

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { versionHistoryPlugin } from "@/../scripts/versionHistoryPlugin";
-import { confirmPublishedCandidate, parseCurrentVersionCandidate, parsePublishedVersionHistory } from "@/settings/version_history/versionHistory";
+import { confirmPublishedCandidate, parseCurrentVersionCandidate, parsePublishedVersionHistory, platformRelease } from "@/settings/version_history/versionHistory";
 
 describe("已发布版本记录", () => {
   it("版本更新按端展示独立内容并在两端保留共用说明", () => {
@@ -23,6 +23,12 @@ describe("已发布版本记录", () => {
 - 【H5】与 PC 同步
 `, "1.7.18");
     expect(record?.highlights).toEqual(["【双端共用】统一凭证", "【PC】优化 H5 预览", "【H5】与 PC 同步"]);
+    const release = { ...record!, date: "2026-12-29", time: "10:00:00" };
+    expect(platformRelease(release, "pc")).toMatchObject({ label: "PC V1.7.18", highlights: ["统一凭证", "优化 H5 预览"] });
+    expect(platformRelease(release, "h5")).toMatchObject({ label: "H5 V1.5.14", highlights: ["统一凭证", "与 PC 同步"] });
+    const pcOnly = { ...release, pcVersion: "V1.6.8", highlights: ["【PC】订单", "【H5】本次无独立更新。"] };
+    expect(platformRelease(pcOnly, "pc")).toMatchObject({ label: "PC V1.6.8", highlights: ["订单"] });
+    expect(platformRelease(pcOnly, "h5").highlights).toEqual([]);
   });
 
   it("只提取已确认发布的版本和业务更新，保留 H5 独立版本", () => {

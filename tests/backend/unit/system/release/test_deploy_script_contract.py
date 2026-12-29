@@ -95,6 +95,9 @@ def test_release_workflow_outputs_the_requested_database_mode(tmp_path, version,
         if source.exists():
             shutil.copy2(source, scripts / name)
     (repo / "VERSION").write_text(f"{version}\n", encoding="utf-8")
+    (repo / "frontend/H5").mkdir(parents=True)
+    (repo / "frontend/VERSION").write_text("1.0.0\n", encoding="utf-8")
+    (repo / "frontend/H5/VERSION").write_text("1.1.0\n", encoding="utf-8")
     migrations = repo / "backend" / "alembic" / "squashed_versions"
     migrations.mkdir(parents=True)
     (migrations / "release_baseline.py").write_text('revision = "0099"\n', encoding="utf-8")
@@ -106,7 +109,7 @@ def test_release_workflow_outputs_the_requested_database_mode(tmp_path, version,
     notes.write_text(
         f"# 版本管理\n\n## 版本发布记录\n\n### V{version}\n**版本号：** V{version}\n"
         "**发布日期：** 待发布\n**发布时间：** 待发布\n**发布状态：** 待发布\n"
-        "#### 本次更新内容\n- 初始版本\n", encoding="utf-8",
+        "#### 本次更新内容\n- 【H5】初始版本\n", encoding="utf-8",
     )
 
     def git(*args, cwd=repo):
@@ -148,6 +151,8 @@ def test_release_workflow_outputs_the_requested_database_mode(tmp_path, version,
     assert result.returncode == 0, result.stdout + result.stderr
     outputs = dict(line.split("=", 1) for line in (tmp_path / "output").read_text(encoding="utf-8").splitlines())
     assert outputs["sha"] == git("rev-parse", "HEAD")
+    assert git("show", "HEAD:frontend/VERSION") == "1.0.0"
+    assert git("show", "HEAD:frontend/H5/VERSION") == "1.1.1"
     assert outputs["reset_database"] == expected
     assert outputs["full_suite"] == expected
     record = notes.read_text(encoding="utf-8")

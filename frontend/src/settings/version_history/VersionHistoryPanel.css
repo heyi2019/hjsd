@@ -20,8 +20,7 @@
 
 .version-history__version span,
 .version-history__version small,
-.version-history__record-title time,
-.version-history__h5 {
+.version-history__record-title time {
   color: var(--color-text-secondary);
 }
 

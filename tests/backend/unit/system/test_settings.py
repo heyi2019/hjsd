@@ -414,6 +414,99 @@ def test_release_time_rejects_missing_record_or_ambiguous_timestamp(tmp_path, ve
     assert notes.read_text(encoding="utf-8") == original
 
 
+def test_release_notes_separate_pc_h5_and_shared_changes(tmp_path):
+    """自动发版和本地草稿从候选生成分端说明，不公开内部提交或测试文件。"""
+    import subprocess
+
+    scripts = _release_script_fixture(tmp_path, "auto_release.sh", "bump_version.sh", "changelog.sh")
+    notes = _release_record_file(tmp_path)
+    (tmp_path / "VERSION").write_text("1.0.0\n")
+
+    def git(*args):
+        return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
+                                        "-c", "user.name=Version Test", "-c", "user.email=test@example.invalid",
+                                        *args], cwd=tmp_path, text=True).strip()
+
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "test: baseline")
+    base = git("rev-parse", "HEAD")
+    for name in ("frontend/src/finance/DesktopBalance.tsx", "frontend/H5/business/orders/H5Orders.tsx",
+                 "backend/app/customers/profiles/customer_output.py", "tests/frontend/SettingsPage.test.tsx"):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    (tmp_path / "frontend/H5/VERSION").write_text("1.0.4\n")
+    migrations = tmp_path / "backend/alembic/release_versions"
+    (migrations / "next.py").write_text('revision = "0100"\ndown_revision = "0099"\n')
+    git("add", ".")
+    git("commit", "-qm", "fix: 内部跟踪编号-225")
+    candidate = git("rev-parse", "HEAD")
+    (tmp_path / "frontend/H5/VERSION").write_text("1.9.9\n")
+    draft = subprocess.check_output(["bash", str(scripts / "changelog.sh"), "--from", base, "--to", candidate],
+                                    cwd=tmp_path, text=True)
+    subprocess.run(["bash", str(scripts / "auto_release.sh"), base, candidate], cwd=tmp_path, check=True)
+    for text in (draft, notes.read_text()):
+        public = text.split("<!-- release-commits:start -->")[0]
+        assert "**H5 版本：** V1.0.4" in public
+        assert "**数据库迁移编号：** `0100`" in public
+        assert "【PC】调整了资金中心。" in public
+        assert "【H5】调整了订单台账。" in public
+        assert "【双端共用】调整了客户中心。" in public
+        assert "内部跟踪" not in public and "SettingsPage" not in public
+    (migrations / "branch.py").write_text('revision = "0101"\ndown_revision = "0099"\n')
+    git("add", "backend")
+    git("commit", "-qm", "test: second head")
+    result = subprocess.run(["bash", str(scripts / "changelog.sh"), "--from", base], cwd=tmp_path,
+                            capture_output=True, text=True)
+    assert result.returncode != 0 and "唯一" in result.stderr
+
+
+@pytest.mark.parametrize("path, pc, h5, scope", [
+    ("frontend/src/finance/DesktopBalance.tsx", "1.3.1", "1.1.0", "PC"),
+    ("frontend/H5/settings/H5Profile.tsx", "1.3.0", "1.1.1", "H5"),
+    ("frontend/src/shared/ui/Balance.tsx", "1.3.1", "1.1.1", "双端共用"),
+    ("docs/guide.md", "1.3.0", "1.1.0", None),
+], ids=["pc", "h5", "shared", "internal"])
+def test_release_only_advances_updated_clients(tmp_path, path, pc, h5, scope):
+    """从上次发布生成草稿，写入和重复执行均只升有更新的一端。"""
+    import subprocess
+
+    scripts = _release_script_fixture(tmp_path, "changelog.sh")
+    notes = _release_record_file(tmp_path)
+    (tmp_path / "VERSION").write_text("1.4.2\n")
+    pc_file = tmp_path / "frontend/VERSION"
+    h5_file = tmp_path / "frontend/H5/VERSION"
+    h5_file.parent.mkdir(parents=True)
+    pc_file.write_text("1.3.0\n")
+    h5_file.write_text("1.1.0\n")
+
+    def git(*args):
+        return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
+                                        "-c", "user.name=Version Test", "-c", "user.email=test@example.invalid",
+                                        *args], cwd=tmp_path, text=True).strip()
+
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    change = tmp_path / path
+    change.parent.mkdir(parents=True, exist_ok=True)
+    change.touch()
+    git("add", path)
+    git("commit", "-qm", "fix: scoped change")
+    cmd = ["bash", str(scripts / "changelog.sh"), "--from", base]
+    draft = subprocess.check_output(cmd, cwd=tmp_path, text=True)
+    assert pc_file.read_text().strip() == "1.3.0" and h5_file.read_text().strip() == "1.1.0"
+    for _ in range(2):
+        subprocess.run([*cmd, "--write"], cwd=tmp_path, check=True)
+        assert pc_file.read_text().strip() == pc and h5_file.read_text().strip() == h5
+    for text in (draft, notes.read_text()):
+        assert f"**PC 版本：** V{pc}" in text and f"**H5 版本：** V{h5}" in text
+        assert re.findall(r"^- 【(.+?)】", text, re.M) == ([scope] if scope else [])
+        assert "本次未更新" not in text
+
+
 def test_manual_changelog_preserves_the_pending_release_details(tmp_path):
     """手动生成提交摘要不能覆盖已有说明或伪造上线时间。"""
     import subprocess

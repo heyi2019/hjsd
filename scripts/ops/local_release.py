@@ -512,19 +512,20 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
                       'frontend/public/sw.js', 'package.json', 'package-lock.json', 'frontend/package.json'}
     shared_ui = layout_paths | proof_ui | {path for path in paths if path.startswith(('frontend/src/shared/ui/', 'frontend/H5/shared/ui/'))
                  and path.endswith(('.ts', '.tsx'))}
+    versions = {'VERSION', 'frontend/VERSION', 'frontend/H5/VERSION'}
     for path in paths:
         if path in scoped or path in registries or path in shared_ui:
             continue
         if path in critical_files or path.startswith(critical):
             return fallback(f'P0 全站或关键基础设施变更：{path}')
         for prefix in ('frontend/src/', 'frontend/H5/'):
-            if path.startswith(prefix) and path != 'frontend/H5/VERSION':
+            if path.startswith(prefix) and path not in versions:
                 domain = path[len(prefix):].split('/', 1)[0]
                 if domain not in {'business', 'customers', 'finance', 'operations', 'settings', 'workbench'}:
                     return fallback(f'前端影响范围无法确认：{path}')
     allowed = ('backend/app/', 'tests/backend/', 'frontend/src/', 'frontend/H5/',
                'tests/frontend/', 'tests/e2e/', 'docs/')
-    if any(path not in registries and path not in {'VERSION', 'AGENTS.md', 'frontend/H5/VERSION'} and not path.startswith(allowed) for path in paths):
+    if any(path not in registries and path not in versions | {'AGENTS.md'} and not path.startswith(allowed) for path in paths):
         return fallback('包含不支持选测的路径')
     for path in paths:
         if path.startswith('tests/frontend/'):
@@ -543,13 +544,13 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
     if layout:
         ui_scope['consumers'].extend(layout['consumers'])
         ui_scope['tests'].extend(layout['tests'])
-    ordinary = [path for path in paths if path not in {'VERSION', 'frontend/H5/VERSION'}
+    ordinary = [path for path in paths if path not in versions
                 and not (path.startswith('docs/') and path.endswith(('.md', '.txt')))]
     cosmetic = all(presentation_only(base, commit, path) for path in ordinary)
     if cosmetic and all(path.startswith('backend/app/') for path in ordinary):
         return {'mode': 'static', 'severity': 'P3', 'base': base, 'paths': paths}
-    unit_only = all(path in {'VERSION', 'AGENTS.md', 'frontend/H5/VERSION'} or path.startswith(('docs/', 'tests/backend/unit/', 'tests/frontend/unit/')) for path in paths)
-    test_files = [path for path in paths if path not in {'VERSION', 'frontend/H5/VERSION'} and not path.startswith('docs/')]
+    unit_only = all(path in versions | {'AGENTS.md'} or path.startswith(('docs/', 'tests/backend/unit/', 'tests/frontend/unit/')) for path in paths)
+    test_files = [path for path in paths if path not in versions and not path.startswith('docs/')]
     if unit_only and test_files and all(
         (path.startswith('tests/backend/unit/') and path.endswith('.py')
          or path.startswith('tests/frontend/unit/') and path.endswith(('.test.ts', '.test.tsx')))
@@ -561,7 +562,7 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
     if unit_only:
         return {'mode': 'unit', 'severity': 'P2', 'base': base, 'paths': paths}
     # 单独修改板块测试时也必须选中整个板块；版本与文档不参与源码选测。
-    material = [p for p in paths if p not in {'VERSION', 'AGENTS.md', 'frontend/H5/VERSION'} and p not in registries and not p.startswith('docs/')]
+    material = [p for p in paths if p not in versions | {'AGENTS.md'} and p not in registries and not p.startswith('docs/')]
     # 经消费者校验的导入 API 对应固定的后端模块，其他接口交给后端规则保守判定。
     backend_paths = [path for path in material if path not in impact.IMPORT_APIS
                      and not (path in scoped and path.startswith('backend/'))] + impact.dependency_paths(material)
@@ -1020,6 +1021,14 @@ def validate_test_plan(plan: dict, commit: str, production: dict, version: str |
 
 
 def release_versions(commit: str, version: str, production: dict) -> dict:
+    def pc_version(revision: str, legacy: str) -> str:
+        if not git('ls-tree', '--name-only', revision, '--', 'frontend/VERSION'):
+            return legacy
+        value = git('show', f'{revision}:frontend/VERSION').strip()
+        if not re.fullmatch(r'\d+\.\d+\.\d+', value):
+            raise ValueError('PC 版本格式无效')
+        return value
+
     def h5_version(revision: str) -> str:
         value = git('show', f'{revision}:frontend/H5/VERSION').strip()
         if not re.fullmatch(r'\d+\.\d+\.\d+', value):
@@ -1027,14 +1036,16 @@ def release_versions(commit: str, version: str, production: dict) -> dict:
         return value
 
     after = h5_version(commit)
+    pc_before = production['version']
     before = None
     base = production.get('commit')
     if isinstance(base, str) and re.fullmatch(r'[0-9a-f]{40}', base):
         try:
             before = h5_version(base)
+            pc_before = pc_version(base, pc_before)
         except (subprocess.SubprocessError, ValueError):
             pass
-    return {'pc_before': production['version'], 'pc_after': version,
+    return {'pc_before': pc_before, 'pc_after': pc_version(commit, version),
             'h5_before': before, 'h5_after': after}
 
 

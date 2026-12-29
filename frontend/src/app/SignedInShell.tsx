@@ -22,6 +22,7 @@ import { H5PageHeader, H5TopbarContext } from "@h5/shared/ui/H5Navigation";
 import { H5NavIcon } from "@h5/shared/ui/H5NavIcon";
 import { LogoutButton } from "../settings/auth/LogoutButton";
 import projectVersion from "../../../VERSION?raw";
+import pcVersion from "../../VERSION?raw";
 import { PageSlot, PAGES } from "./PageFrame";
 import { prefetchAllPages, prefetchOnIntent, rememberMobileCenter, scheduleNavigationPreviews } from "./pagePrefetch";
 import { useNavigationScrollEdges } from "./useNavigationScrollEdges";
@@ -200,7 +201,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
             );
           })}
         </nav>
-        <div className="sidebar-foot"><span>V{projectVersion.trim()} @宜游轩技术团队</span>
+        <div className="sidebar-foot"><span>V{pcVersion.trim()} @宜游轩技术团队</span>
           {!mobile && <button type="button" aria-label={collapsed ? "展开侧栏" : "收起侧栏"}
             onClick={() => setCollapsed(value => !value)}>{collapsed ? <DoubleRightOutlined /> : <DoubleLeftOutlined />}</button>}
         </div>

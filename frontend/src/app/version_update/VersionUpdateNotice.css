@@ -70,6 +70,7 @@
 .release-prompt .ant-modal-footer { margin: 0; }
 .release-prompt__actions {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;

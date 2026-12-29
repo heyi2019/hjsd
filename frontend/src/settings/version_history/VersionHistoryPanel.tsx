@@ -4,11 +4,12 @@ import { Typography } from "antd";
 import { ListCard } from "@/shared/ui/lists/ListCard";
 import { useEffect, useState } from "react";
 import projectVersion from "../../../../VERSION?raw";
+import pcVersion from "../../../VERSION?raw";
 import h5Version from "@h5/VERSION?raw";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import versionHistory from "virtual:version-history";
 import { getReleaseReceipt } from "../../shared/api/versionHistory.api";
-import { confirmPublishedCandidate, type PublishedVersionRecord } from "./versionHistory";
+import { confirmPublishedCandidate, platformRelease, type PublishedVersionRecord } from "./versionHistory";
 import "./VersionHistoryPanel.css";
 
 const displayVersion = (version: string) => `V${version.trim().replace(/^v/i, "")}`;
@@ -50,10 +51,13 @@ export function VersionHistoryPanel({ visible = true }: { visible?: boolean } = 
     };
   }, [visible, confirmedRecord]);
 
-  const records = confirmedRecord
+  const releases = confirmedRecord
     ? [confirmedRecord, ...publishedVersions.filter((record) => record.version !== confirmedRecord.version)]
     : publishedVersions;
-  const awaitingConfirmation = Boolean(currentCandidate && !confirmedRecord);
+  const records = releases.map(record => platformRelease(record, mobile ? "h5" : "pc"))
+    .filter(record => record.highlights.length);
+  const awaitingConfirmation = Boolean(currentCandidate && !confirmedRecord &&
+    platformRelease(currentCandidate, mobile ? "h5" : "pc").highlights.length);
 
   return (
     <div className="ui-stack version-history">
@@ -61,8 +65,8 @@ export function VersionHistoryPanel({ visible = true }: { visible?: boolean } = 
         <section className="version-history__current" aria-label="当前版本">
           <div className="version-history__version">
             <DesktopOutlined aria-hidden className="version-device" />
-            <span>ERP 系统</span>
-            <strong>{displayVersion(projectVersion)}</strong>
+            <span>PC 电脑端</span>
+            <strong>{displayVersion(pcVersion)}</strong>
             <small>电脑端版本</small>
           </div>
           <div className="version-history__version version-history__version--h5">
@@ -81,15 +85,13 @@ export function VersionHistoryPanel({ visible = true }: { visible?: boolean } = 
             key: record.version,
             label: <div className="version-history__record-title">
               <div className="version-history__record-version">
-                <strong>{record.version}</strong>
+                <strong>{record.label}</strong>
                 {index === 0 && !awaitingConfirmation && <span className="version-history__latest">最近发布</span>}
-                {record.h5Version && <span className="version-history__h5">H5 {record.h5Version}</span>}
               </div>
               <time dateTime={`${record.date}T${record.time}+08:00`}>{record.date} {record.time.slice(0, 5)}</time>
             </div>,
-            children: record.highlights.length
-              ? <ul className="version-history__details">{record.highlights.map((item, itemIndex) => <li key={`${record.version}-${itemIndex}`}>{item}</li>)}</ul>
-              : <Typography.Text type="secondary">暂无更新说明</Typography.Text>,
+            children: <ul className="version-history__details">{record.highlights.map((item, itemIndex) =>
+              <li key={`${record.version}-${itemIndex}`}>{item}</li>)}</ul>,
           }))}
         /> : <Typography.Text type="secondary">暂无已发布记录</Typography.Text>}
       </ListCard>

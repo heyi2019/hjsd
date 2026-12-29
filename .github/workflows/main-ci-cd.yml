@@ -59,7 +59,7 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
             version="$(tr -d '\r\n' < VERSION)"
             reset_database="$(python3 scripts/ops/release/release_reset_requested.py "$BASE_SHA" "$HEAD_SHA" "$version")"
-            git add VERSION docs/版本管理.md
+            git add -- VERSION frontend/VERSION frontend/H5/VERSION docs/版本管理.md
             git commit -m "chore(release): v${version}"
             git push origin HEAD:main
           fi

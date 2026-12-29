@@ -14,7 +14,7 @@ export function versionHistoryPlugin(documentPath: string, versionPath: string):
     const currentCandidate = parseCurrentVersionCandidate(document, version);
     const published = publishedVersions.find((record) => record.version === `V${version}`);
     const update = currentCandidate ?? (published && {
-      version: published.version, h5Version: published.h5Version, highlights: published.highlights,
+      version: published.version, pcVersion: published.pcVersion, h5Version: published.h5Version, highlights: published.highlights,
     }) ?? null;
     return { publishedVersions, currentCandidate, update };
   };

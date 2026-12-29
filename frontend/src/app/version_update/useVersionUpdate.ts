@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { confirmPublishedCandidate, type PublishedVersionRecord } from "../../settings/version_history/versionHistory";
+import { confirmPublishedCandidate, platformRelease, type PublishedVersionRecord } from "../../settings/version_history/versionHistory";
 import { getBackendVersion } from "../../shared/api/client";
 import {
   acknowledgeRelease, getReleaseReceipt, getVersionUpdate, hasAcknowledgedRelease, type ReleasePlatform,
@@ -19,8 +19,8 @@ async function installedRelease(record: PublishedVersionRecord, signal: AbortSig
     ? currentCandidate : publishedVersions.find(row => row.version === record.version);
   const notes = bundled ?? await getVersionUpdate(record.version.slice(1), signal).catch(() => null);
   return {
-    ...record, installed: true, history: publishedVersions, h5Version: notes?.h5Version ?? null,
-    highlights: notes?.highlights.length ? notes.highlights : [`系统已更新至 ${record.version}。`],
+    ...record, installed: true, history: publishedVersions, pcVersion: notes?.pcVersion, h5Version: notes?.h5Version ?? null,
+    highlights: notes?.highlights ?? [`系统已更新至 ${record.version}。`],
   };
 }
 
@@ -51,7 +51,10 @@ export function useVersionUpdate(current: string, platform: ReleasePlatform) {
         const release = confirmPublishedCandidate({ version: "V" + version, h5Version: null, highlights: [] }, receipt);
         if (!release) return;
         if (!installed) {
-          setPrompt({ ...release, installed: false });
+          const notes = await getVersionUpdate(version, signal).catch(() => null);
+          if (signal.aborted) return;
+          const next = { ...release, ...notes, installed: false };
+          setPrompt(notes && !platformRelease(next, platform).highlights.length ? undefined : next);
           return;
         }
         // 发布已确认，但个人状态暂不可用时仍要求本人确认。
@@ -63,7 +66,13 @@ export function useVersionUpdate(current: string, platform: ReleasePlatform) {
           return;
         }
         const update = await installedRelease(release, signal);
-        if (!signal.aborted && !confirmed.current) setPrompt(update);
+        if (signal.aborted || confirmed.current) return;
+        if (!platformRelease(update, platform).highlights.length) {
+          confirmed.current = true;
+          setPrompt(undefined);
+          return;
+        }
+        setPrompt(update);
       } catch {
         // 断网或发布未完成，保留已有提示，下一轮重试。
       }

@@ -15,7 +15,7 @@
   font: var(--font-body-s);
 }
 .settings-desktop .settings-tabs :is(strong, .ant-descriptions-item-label) { font-weight: 600; }
-.settings-desktop .settings-tabs :is(small, .business-dictionary__category-desc, .version-history__h5, .version-history__latest, .ant-slider-mark-text) {
+.settings-desktop .settings-tabs :is(small, .business-dictionary__category-desc, .version-history__latest, .ant-slider-mark-text) {
   font: var(--font-caption);
 }
 .settings-desktop .settings-tabs :is(.business-dictionary, .order-import-panel) .ant-typography:not(.ui-section-heading) {

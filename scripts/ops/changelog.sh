@@ -12,7 +12,7 @@
 #   scripts/ops/changelog.sh --to <rev>           指定终点（默认 HEAD）
 #   scripts/ops/changelog.sh --full               每组展开全部提交（默认每组只列前 20 条）
 #
-# 脚本只生成待发布记录及提交摘要；业务更新说明需人工核对补充，发布时间由实际部署确认。
+# 自动生成分端草稿并保留已有业务说明，发布时间由实际部署确认。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -186,15 +186,10 @@ block = "\n".join([
     section_title, "", f"**版本号：** V{version}", "",
     "**发布日期：** 待发布", "", "**发布时间：** 待发布", "",
     "**发布状态：** 待发布", "", "#### 本次更新内容", "",
-    "- 待结合本轮提交核对、补充业务更新说明。", "", summary_block, "",
+    summary_block, "",
 ])
-block = with_release_component_versions(block, version, revision)
-
-if not write:
-    print(block)
-    print(f"（草稿，未落盘。加 --write 写入版本管理文档；版本 {version}，基线 {base}）",
-          file=sys.stderr)
-    sys.exit(0)
+if not matches:
+    block = with_release_component_versions(block, version, revision, base=base, head=head, write_versions=write)
 
 # 更新待发布章节中的摘要，保留用户填写的内容；已有发布记录不可覆盖。
 if matches:
@@ -206,7 +201,7 @@ if matches:
     for field in ("发布日期", "发布时间", "发布状态"):
         if len(re.findall(rf"^\*\*{field}：\*\* 待发布\s*$", section, re.M)) != 1:
             sys.exit(f"✗ V{version} 已发布或待发布记录格式不完整，不能覆盖")
-    section = with_release_component_versions(section, version, revision)
+    section = with_release_component_versions(section, version, revision, base=base, head=head, write_versions=write)
     existing = re.search(r"<!-- release-commits:start -->.*?<!-- release-commits:end -->", section, re.S)
     if existing:
         section = section[:existing.start()] + summary_block + section[existing.end():]
@@ -215,6 +210,12 @@ if matches:
     new_text = release_text[:start] + section + release_text[end:]
 else:
     new_text = release_text[:heading.end()] + "\n\n" + block + "\n" + tail.lstrip("\n")
+
+if not write:
+    print(section if matches else block)
+    print(f"（草稿，未落盘。加 --write 写入版本管理文档；版本 {version}，基线 {base}）",
+          file=sys.stderr)
+    sys.exit(0)
 
 release_md.write_text(new_text, "utf-8")
 

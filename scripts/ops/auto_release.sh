@@ -170,7 +170,7 @@ if record:
     start = heading.end() + record.start()
     section_end = re.search(r"^#{2,3} ", text[heading.end() + record.end():], re.M)
     end = heading.end() + record.end() + section_end.start() if section_end else len(text)
-    section = with_release_component_versions(text[start:end], version, revision)
+    section = with_release_component_versions(text[start:end], version, revision, base=base, head=head, write_versions=True)
     existing = re.search(r"<!-- release-commits:start -->.*?<!-- release-commits:end -->", section, re.S)
     if existing:
         section = section[:existing.start()] + summary_block + section[existing.end():]
@@ -182,9 +182,9 @@ else:
         f"### V{version}", "", f"**版本号：** V{version}", "",
         "**发布日期：** 待发布", "", "**发布时间：** 待发布", "",
         "**发布状态：** 待发布", "", "#### 本次更新内容", "",
-        "- 待结合本轮提交核对、补充业务更新说明。", "", summary_block, "",
+        summary_block, "",
     ])
-    block = with_release_component_versions(block, version, revision)
+    block = with_release_component_versions(block, version, revision, base=base, head=head, write_versions=True)
     new_text = text[:heading.end()] + "\n\n" + block + "\n" + text[heading.end():].lstrip("\n")
 release.write_text(new_text, encoding="utf-8")
 

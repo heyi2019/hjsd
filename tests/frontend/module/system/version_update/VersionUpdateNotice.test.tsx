@@ -2,14 +2,19 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { VersionUpdateNotice } from "@/app/version_update/VersionUpdateNotice";
 import { getBackendVersion } from "@/shared/api/client";
-import { getReleaseReceipt, acknowledgeRelease, hasAcknowledgedRelease } from "@/shared/api/versionHistory.api";
+import { getReleaseReceipt, getVersionUpdate, acknowledgeRelease, hasAcknowledgedRelease } from "@/shared/api/versionHistory.api";
 
 vi.mock("@/shared/api/client", () => ({ getBackendVersion: vi.fn(), normalizeError: (error: Error) => error }));
-vi.mock("@/shared/api/versionHistory.api", () => ({ getReleaseReceipt: vi.fn(), hasAcknowledgedRelease: vi.fn(), acknowledgeRelease: vi.fn() }));
+vi.mock("@/shared/api/versionHistory.api", () => ({ getReleaseReceipt: vi.fn(), getVersionUpdate: vi.fn(), hasAcknowledgedRelease: vi.fn(), acknowledgeRelease: vi.fn() }));
 
 vi.mock("virtual:version-history", () => ({ default: {
-  currentCandidate: { version: "V1.4.2", h5Version: "V1.1.2", highlights: ["优化订单显示。", "手机端支持点按查看资金构成。"] },
-  publishedVersions: [{ version: "V1.4.1", h5Version: "V1.1.1", date: "2026-12-09", highlights: ["历史版本"] }],
+  currentCandidate: { version: "V1.4.2", h5Version: "V1.1.2", highlights: [
+    "【PC】优化订单显示。", "【H5】手机端支持点按查看资金构成。", "【双端共用】改善凭证预览。",
+  ] },
+  publishedVersions: [
+    { version: "V1.4.1", h5Version: "V1.1.1", date: "2026-12-09", highlights: ["【PC】桌面列表", "【H5】手机列表"] },
+    { version: "V1.4.0", h5Version: "V1.1.0", date: "2026-12-08", highlights: ["优化订单显示。", "手机端支持点按查看资金构成。"] },
+  ],
 } }));
 
 describe("系统版本更新提示", () => {
@@ -18,6 +23,7 @@ describe("系统版本更新提示", () => {
     vi.clearAllMocks();
     vi.mocked(getBackendVersion).mockResolvedValue("1.4.2");
     vi.mocked(getReleaseReceipt).mockResolvedValue(null);
+    vi.mocked(getVersionUpdate).mockResolvedValue(null);
     vi.mocked(hasAcknowledgedRelease).mockResolvedValue(false);
     vi.mocked(acknowledgeRelease).mockResolvedValue(undefined);
   });
@@ -42,12 +48,42 @@ describe("系统版本更新提示", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("仅手机更新时电脑不提示刷新，安装后也不弹窗或写入已读记录", async () => {
+    vi.mocked(getBackendVersion).mockResolvedValue("1.4.3");
+    vi.mocked(getReleaseReceipt).mockResolvedValue({ version: "1.4.3", published_at: "2026-12-12T18:00:00+08:00" });
+    vi.mocked(getVersionUpdate).mockResolvedValue({
+      version: "V1.4.3", pcVersion: "V1.4.2", h5Version: "V1.1.3", highlights: ["【H5】简化下拉刷新。"],
+    });
+    const page = render(<VersionUpdateNotice platform="pc" currentVersion="1.4.2" onRefresh={refresh} />);
+    await waitFor(() => expect(getVersionUpdate).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    page.rerender(<VersionUpdateNotice key="updated" platform="pc" currentVersion="1.4.3" onRefresh={refresh} />);
+    await waitFor(() => expect(getVersionUpdate).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(acknowledgeRelease).not.toHaveBeenCalled();
+  });
+
+  // 旧版没有终端标签，保留原始说明，不能根据句子里出现的设备名称猜测归属。
   it("电脑端直接显示电脑和手机的全部更新说明", async () => {
+    vi.mocked(getBackendVersion).mockResolvedValue("1.4.0");
+    vi.mocked(getReleaseReceipt).mockResolvedValue({ version: "1.4.0", published_at: "2026-12-08T18:00:00+08:00" });
+    render(<VersionUpdateNotice platform="pc" currentVersion="1.4.0" onRefresh={refresh} />);
+    expect(await screen.findByText("优化订单显示。")).toBeVisible();
+    expect(screen.getByText("手机端支持点按查看资金构成。")).toBeVisible();
+  });
+
+  it("电脑更新提示仅展示 PC 版本、本端和共用说明，历史记录也按端分开", async () => {
     vi.mocked(getReleaseReceipt).mockResolvedValue({ version: "1.4.2", published_at: "2026-12-10T18:00:00+08:00" });
     render(<VersionUpdateNotice platform="pc" currentVersion="1.4.2" onRefresh={refresh} />);
     expect(await screen.findByText("优化订单显示。")).toBeVisible();
-    expect(screen.getByText("手机端支持点按查看资金构成。")).toBeVisible();
+    expect(screen.getByText("PC V1.4.2")).toBeVisible();
+    expect(screen.getByText("改善凭证预览。")).toBeVisible();
+    expect(screen.queryByText(/手机端支持|H5 V1.1.2/)).toBeNull();
     expect(screen.queryByLabelText("切换更新说明")).toBeNull();
+    fireEvent.click(screen.getByText("查看完整更新记录"));
+    fireEvent.click(screen.getByText(/PC V1.4.1/));
+    expect(await screen.findByText("桌面列表")).toBeVisible();
+    expect(screen.queryByText(/手机列表/)).toBeNull();
   });
 
   it("每人确认本端更新，不能通过遮罩、退出键或查看历史跳过，失败可重试", async () => {
@@ -55,8 +91,8 @@ describe("系统版本更新提示", () => {
     vi.mocked(acknowledgeRelease).mockRejectedValueOnce(new Error("确认失败"));
     render(<VersionUpdateNotice platform="h5" currentVersion="1.4.2" onRefresh={refresh} />);
     await screen.findByText("手机端支持点按查看资金构成。");
-    expect(screen.getByText("优化订单显示。")).toBeVisible();
-    expect(screen.getByText("V1.4.2")).toBeVisible();
+    expect(screen.queryByText(/优化订单显示|V1\.4\.2/)).toBeNull();
+    expect(screen.getByText("改善凭证预览。")).toBeVisible();
     expect(screen.getByText("H5 V1.1.2")).toBeVisible();
     expect(screen.queryByLabelText("切换更新说明")).toBeNull();
     expect(hasAcknowledgedRelease).toHaveBeenCalledWith("1.4.2", "h5", expect.any(AbortSignal));

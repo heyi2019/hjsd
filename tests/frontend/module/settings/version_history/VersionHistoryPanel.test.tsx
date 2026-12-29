@@ -8,7 +8,8 @@ vi.mock("virtual:version-history", async () => {
   const { default: rawVersion } = await import("@/../../VERSION?raw");
   return { default: {
     publishedVersions: [{ version: "V1.3.3", h5Version: "V1.0.2", date: "2026-12-09", time: "06:01:50", highlights: ["旧版更新"] }],
-    currentCandidate: { version: `V${rawVersion.trim().replace(/^v/i, "")}`, h5Version: "V1.1.0", highlights: ["当前版本更新"] },
+    currentCandidate: { version: `V${rawVersion.trim().replace(/^v/i, "")}`, h5Version: "V1.1.0",
+      highlights: ["【双端共用】当前版本更新", "【PC】电脑端台账", "【H5】手机端详情"] },
   } };
 });
 
@@ -32,6 +33,8 @@ describe("版本记录", () => {
     }));
     render(<VersionHistoryPanel />);
     expect(await screen.findByText("当前版本更新")).toBeInTheDocument();
+    expect(screen.getByText("电脑端台账")).toBeVisible();
+    expect(screen.queryByText(/手机端详情/)).toBeNull();
     expect(screen.getByText("2026-12-09 17:13")).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith(`/release-info/${version}.json`, expect.objectContaining({ cache: "no-store" }));
   });

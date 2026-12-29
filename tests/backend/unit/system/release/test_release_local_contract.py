@@ -906,12 +906,13 @@ def test_release_plan_falls_back_without_trusted_ancestor_and_tracks_complete_di
     monkeypatch.setattr(module, 'backend_selection_understood', lambda paths: True)
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: [
         'tests/backend/integration/business/orders/test_example.py',
-        'tests/frontend/module/operations/example.test.tsx', 'frontend/H5/VERSION'])
+        'tests/frontend/module/operations/example.test.tsx', 'frontend/VERSION', 'frontend/H5/VERSION'])
     plan = module.release_test_plan(candidate, {'commit': base})
     assert plan['severity'] == 'P1'
     assert 'backend/app/business/orders/' in plan['backend_paths']
     assert 'frontend/src/operations/' in plan['frontend_paths']
     assert 'frontend/H5/VERSION' not in plan['frontend_paths']
+    assert 'frontend/VERSION' not in plan['frontend_paths']
     monkeypatch.setattr(module, 'release_diff_paths', lambda old, new: ['docs/example.md', 'VERSION'])
     plan = module.release_test_plan(candidate, {'commit': base})
     assert plan['mode'] == 'static' and plan['severity'] == 'P3'
@@ -1356,11 +1357,14 @@ def test_release_versions_report_pc_and_h5_with_unknown_baseline(monkeypatch):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     def fake_git(*args):
+        if args[0] == 'ls-tree':
+            return 'frontend/VERSION' if args[2] == 'a' * 40 else ''
         assert args[0] == 'show'
-        return {'a' * 40 + ':frontend/H5/VERSION': '1.0.2', 'b' * 40 + ':frontend/H5/VERSION': '1.0.1'}[args[1]]
+        return {'a' * 40 + ':frontend/H5/VERSION': '1.0.2', 'b' * 40 + ':frontend/H5/VERSION': '1.0.1',
+                'a' * 40 + ':frontend/VERSION': '1.3.1'}[args[1]]
     monkeypatch.setattr(module, 'git', fake_git)
     result = module.release_versions('a' * 40, '1.3.2', {'version': '1.3.1', 'commit': 'b' * 40})
-    assert result == {'pc_before': '1.3.1', 'pc_after': '1.3.2', 'h5_before': '1.0.1', 'h5_after': '1.0.2'}
+    assert result == {'pc_before': '1.3.1', 'pc_after': '1.3.1', 'h5_before': '1.0.1', 'h5_after': '1.0.2'}
     assert module.release_versions('a' * 40, '1.3.2', {'version': '1.3.1'})['h5_before'] is None
 
 

@@ -4,22 +4,26 @@ import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { BellOutlined, CheckCircleFilled, ReloadOutlined } from "@ant-design/icons";
 import { Alert } from "antd";
 import { useState } from "react";
-import type { PublishedVersionRecord } from "../../settings/version_history/versionHistory";
+import { platformRelease, type PublishedVersionRecord } from "../../settings/version_history/versionHistory";
+import type { ReleasePlatform } from "../../shared/api/versionHistory.api";
 import type { ReleasePrompt } from "./useVersionUpdate";
 
 interface DialogProps {
   release: ReleasePrompt;
+  platform: ReleasePlatform;
   history: PublishedVersionRecord[];
   pending: boolean;
   error?: string;
   onConfirm: () => void;
 }
 
-export function VersionUpdateDialog({ release, history, pending, error, onConfirm }: DialogProps) {
+export function VersionUpdateDialog({ release, platform, history, pending, error, onConfirm }: DialogProps) {
   const { name } = useBranding();
   const [expanded, setExpanded] = useState(false);
-  const { version, installed, h5Version, date, time, highlights } = release;
-  const previous = history.filter(row => row.version !== version);
+  const { installed } = release;
+  const { version, label, date, time, highlights } = platformRelease(release, platform);
+  const previous = history.filter(row => row.version !== version)
+    .map(row => platformRelease(row, platform)).filter(row => row.highlights.length);
   const showHistory = installed && previous.length > 0;
   const confirmLabel = installed ? "我知道了" : "立即刷新";
   return <FeatureModal presentation="notice" open centered width={512} closable={false} maskClosable={false} keyboard={false}
@@ -40,8 +44,7 @@ export function VersionUpdateDialog({ release, history, pending, error, onConfir
     </span>}>
     <div className="release-prompt__content">
       <div className="release-prompt__meta">
-        <strong>{version}</strong>
-        {installed && h5Version && <strong>H5 {h5Version}</strong>}
+        <strong>{label}</strong>
         <time>{date} {time.slice(0, 5)}</time>
       </div>
       {installed ? <>
@@ -49,7 +52,7 @@ export function VersionUpdateDialog({ release, history, pending, error, onConfir
         <ul>{highlights.map((line, i) => <li key={i}>{line}</li>)}</ul>
         {expanded && showHistory && <section aria-label="历史版本">
           {previous.map(row => <H5Disclosure key={row.version}
-            summary={<>{row.h5Version ? "H5 " + row.h5Version + " · " : ""}{row.version}　{row.date}</>}>
+            summary={<>{row.label}　{row.date}</>}>
             <ul>{row.highlights.map((line, i) => <li key={i}>{line}</li>)}</ul>
           </H5Disclosure>)}
         </section>}

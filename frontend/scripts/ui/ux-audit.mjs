@@ -9,6 +9,7 @@
  *   2) node scripts/ui/ux-audit.mjs
  * 环境变量：UXP_BASE（默认 http://localhost:5180/）、UXP_OUT（默认 /tmp/ux-audit）
  *
+ * UXP_THEME 可指定 light 或 dark，默认使用浅色。每个视口独立统计对比度、触控与边界。
  * 注意：PAGES 里的 nav/tab 文本与侧栏、Tab 标签绑定，导航改名需同步本文件。
  */
 import { createRequire } from "node:module";
@@ -20,6 +21,8 @@ import { measureBoundaries } from "./ux-boundaries.mjs";
 const require = createRequire(new URL("../../package.json", import.meta.url));
 const { chromium } = require("playwright");
 
+const THEME = process.env.UXP_THEME ?? "light";
+if (!["light", "dark"].includes(THEME)) throw Error("UXP_THEME 只支持 light 或 dark");
 const BASE = process.env.UXP_BASE ?? "http://localhost:5180/";
 const OUT = process.env.UXP_OUT ?? "/tmp/ux-audit";
 fs.mkdirSync(OUT + "/shots", { recursive: true });
@@ -57,7 +60,7 @@ async function bootPage(context) {
   const page = await context.newPage();
   bind(page, bucket);
   await page.goto(BASE, { waitUntil: "domcontentloaded" });
-  await page.waitForTimeout(3500);
+  await page.locator(".nav-item:visible, .login-card:visible").first().waitFor({ timeout: 15000 });
   return { page, bucket };
 }
 
@@ -82,6 +85,7 @@ async function navTo(page, p) {
 (async () => {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await context.addInitScript(theme => localStorage.setItem("heijin-theme-mode", theme), THEME);
   await context.addInitScript(() => {
     window.__cls = 0; window.__shifts = [];
     try {
@@ -98,7 +102,7 @@ async function navTo(page, p) {
   const bootMs = Date.now() - t0;
   const enteredApp = await first.evaluate(() => document.querySelectorAll(".nav-item").length > 0 && !document.body.innerText.includes("登录工作台"));
   const bootCls = await first.evaluate(() => ({ cls: Math.round(window.__cls * 10000) / 10000, shifts: window.__shifts.slice(0, 10) }));
-  const results = { generatedAt: new Date().toISOString(), base: BASE, devAutoLogin: enteredApp, bootMs, bootCls: bootCls.cls, bootShifts: bootCls.shifts, pages: [] };
+  const results = { theme: THEME, generatedAt: new Date().toISOString(), base: BASE, devAutoLogin: enteredApp, bootMs, bootCls: bootCls.cls, bootShifts: bootCls.shifts, pages: [] };
   console.error(`[boot] enteredApp=${enteredApp} bootMs=${bootMs} cls=${bootCls.cls}`);
   await first.screenshot({ path: OUT + "/shots/00-boot.png" });
   await first.close();
@@ -143,6 +147,9 @@ async function navTo(page, p) {
     // 焦点环判定以「元素自身或祖先是否有可见焦点反馈」为准，而非仅看元素自身
     const noFocusRing = tabSeq.filter((t) => !t.focusRing).length;
 
+    // Tab 采样可能打开提示层。各视口先恢复无悬停、无焦点的默认态，再独立检查遮挡。
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.mouse.move(0, 0);
     const responsive = {};
     for (const vp of VIEWPORTS) {
       await page.setViewportSize({ width: vp.w, height: vp.h });
@@ -153,9 +160,19 @@ async function navTo(page, p) {
         moreBtn: Boolean(document.querySelector('.nav-list [data-nav-key="me"]')?.getBoundingClientRect().width),
       }));
       await page.evaluate(() => document.fonts.ready.then(() => true));
+      const view = responsive[vp.name];
+      view.theme = await page.locator("html").getAttribute("data-theme");
+      if (view.theme !== THEME) throw Error("主题未生效 " + p.name + " " + vp.name);
+      view.contrast = await page.evaluate(inspectContrast);
+      view.a11y = await page.evaluate(inspectAccessibility);
       const boundaries = await measureBoundaries(page);
+      boundaries.key = p.key;
+      boundaries.required.push("section");
+      const missing = boundaries.required.some(key => !boundaries.coverage[key]) || !boundaries.counts.actions;
+      view.status = boundaries.violations.length ? "违规" : missing ? "未覆盖"
+        : view.contrast.fails.length || view.contrast.review.length || view.a11y.missingName.length || view.a11y.tinyTargets.length ? "需复核" : "通过";
       responsive[vp.name].boundaries = boundaries;
-      if (!boundaries.counts.containers || boundaries.violations.length) {
+      if (missing || boundaries.violations.length) {
         console.error(`[边界] ${p.name} ${vp.w}px 受检容器 ${boundaries.counts.containers}，异常 ${boundaries.violations.length} 项`);
         process.exitCode = 1;
       }

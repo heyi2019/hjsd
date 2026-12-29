@@ -185,7 +185,7 @@
     border-top: var(--border-w) solid var(--h5-line);
   }
   & .profile-page__logout.ant-btn {
-    --ui-control-height: var(--sz-48);
+    --ui-control-size: var(--ui-control-height-touch);
     width: 100%;
     border: 0;
     border-radius: var(--radius-lg);

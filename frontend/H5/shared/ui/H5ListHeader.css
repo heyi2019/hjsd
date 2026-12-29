@@ -69,8 +69,9 @@
 
 :root[data-h5-period] .page-content :is(.h5-business, .h5-report-layout) {
   & > .ui-center-tabs > .ant-tabs-nav {
-    margin-inline: var(--space-1);
-    padding: var(--space-half);
+    /* 横向内边距会被滚动页签计入可见宽度，尾项聚焦时会被截断。 */
+    margin-inline: calc(var(--space-1) + var(--space-half));
+    padding-block: var(--space-half);
     background: color-mix(in srgb, var(--color-antd-bg-container) 62%, transparent);
     box-shadow: none;
     & .ant-tabs-ink-bar { display: none; }

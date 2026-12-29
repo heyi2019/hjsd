@@ -171,3 +171,13 @@ button.h5-card-button:enabled:active, .h5-card-button--linked:has(> .h5-card-tri
   & .h5-card-button--linked:has(> .h5-card-trigger:enabled:is(:active, :focus-visible)) { background: var(--tech-control-fill); }
   & .h5-card-trigger:focus-visible { outline-color: var(--tech-edge); }
 }
+
+/* 卡片内的独立链接与整卡详情触发区相邻。 */
+.h5-card-row a[href] {
+  display: inline-block;
+  min-width: var(--sz-24);
+  min-height: var(--sz-24);
+  max-width: 100%;
+  align-content: center;
+  overflow-wrap: anywhere;
+}

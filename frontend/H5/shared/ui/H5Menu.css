@@ -31,7 +31,7 @@
   font-size: var(--fs-footnote);
 }
 
-.h5-page-menu__link:active {
+.h5-page-menu__link:is(:hover, :focus-visible, :active) {
   background: var(--h5-accent-soft);
   color: var(--color-primary-text);
 }

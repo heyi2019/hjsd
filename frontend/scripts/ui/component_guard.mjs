@@ -23,8 +23,8 @@ function checkCount(attrs, node, report) {
   if (!attrs.has("amount") || literal(attrs.get("kind")) === "count") return;
   const label = literal(attrs.get("label"));
   // 用数值来源和计数单位识别，状态名称本身不能区分金额与数量。
-  if (label && (isCount(attrs.get("amount")) || /(?:数量|总量|总数|笔数|单数|人数|期数|户数|号数|合约数|订单数)$/.test(label))) {
-    report("count-kind", node, label + ' 是计数，请显式设置 kind: "count"');
+  if (isCount(attrs.get("amount")) || (label && /(?:数量|总量|总数|笔数|单数|人数|期数|户数|号数|合约数|订单数)$/.test(label))) {
+    report("count-kind", node, (label ?? "数值来源") + ' 是计数，请显式设置 kind: "count"');
   }
 }
 

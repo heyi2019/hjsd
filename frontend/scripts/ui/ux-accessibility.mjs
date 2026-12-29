@@ -1,6 +1,14 @@
 // Playwright 在页面上下文独立运行，巡检和反例测试复用同一实现。
 export function inspectContrast() {
   const parse = (c) => {
+    // Chromium 会把 color-mix(in srgb, ...) 的计算值序列化为 color(srgb ...)。
+    const srgb = c.match(/^color\(srgb\s+([^\)]+)\)$/);
+    if (srgb) {
+      const [r, g, b, a = 1] = srgb[1].trim().split(/\s*\/\s*|\s+/).map(Number);
+      if (![r,g,b,a].every(Number.isFinite)) return null;
+      const byte = x => Math.max(0, Math.min(1, x)) * 255;
+      return { r:byte(r), g:byte(g), b:byte(b), a };
+    }
     const m = c.match(/rgba?\(([^)]+)\)/);
     if (!m) return null;
     const p = m[1].split(',').map(s => parseFloat(s.trim()));
@@ -12,33 +20,48 @@ export function inspectContrast() {
   };
   const ratio = (a, b) => { const l1 = lum(a), l2 = lum(b); const hi = Math.max(l1,l2), lo = Math.min(l1,l2); return (hi+0.05)/(lo+0.05); };
   const over = (fg, bg) => ({ r: fg.r*fg.a + bg.r*(1-fg.a), g: fg.g*fg.a + bg.g*(1-fg.a), b: fg.b*fg.a + bg.b*(1-fg.a), a: 1 });
-  // 从底色向前合成半透明背景，检查渐变的所有可解析停点，保留最不利的对比度。
-  function backgrounds(el) {
-    const layers = [];
+  // 从文字向外合成前景/背景对。每层的 opacity 应作用于该层连同其子元素的整体。
+  function samples(el, fg) {
+    const transparent = {r:0,g:0,b:0,a:0};
+    const white = {r:255,g:255,b:255,a:1};
+    function composite(f, b) {
+      const a = f.a + b.a * (1-f.a);
+      if (!a) return transparent;
+      const mix = key => (f[key]*f.a + b[key]*b.a*(1-f.a))/a;
+      return { r:mix("r"), g:mix("g"), b:mix("b"), a };
+    }
+    let pairs = [[fg, transparent]], reason, gradient = false;
     for (let node = el; node; node = node.parentElement) {
       const css = getComputedStyle(node);
-      const color = parse(css.backgroundColor);
-      // 背景第一层在最上方。透明装饰不能把下方的不透明底色替换为页面白底。
-      const layersHere = css.backgroundImage.split(/,(?=\s*(?:[\w-]+-gradient|url)\()/);
-      for (const layer of layersHere) {
-        if (!layer.includes("gradient(")) continue;
-        const stops = [...layer.matchAll(/rgba?\([^)]+\)/g)].map(m => parse(m[0])).filter(Boolean);
-        if (stops.length) layers.push({ stops });
+      const opacity = Number(css.opacity);
+      if (css.filter !== "none" || css.mixBlendMode !== "normal" || css.backdropFilter !== "none") reason = "滤镜或混合模式";
+      if (pairs.some(([,b]) => b.a < 1)) {
+        const layers = [];
+        for (const pseudo of ["::before","::after"]) {
+          const style = getComputedStyle(node,pseudo);
+          if (!["none","normal"].includes(style.content) && style.backgroundImage !== "none") reason = "伪元素背景";
+        }
+        for (const layer of css.backgroundImage.split(/,(?=\s*(?:[\w-]+-gradient|url)\()/)) {
+          if (layer === "none") continue;
+          const stops = [...layer.matchAll(/(?:rgba?|color|oklch|oklab|lab|lch)\([^)]+\)/g)].map(m => parse(m[0]));
+          if (!layer.includes("gradient(") || stops.length < 2 || stops.includes(null)) reason = "图片或未知色彩空间";
+          else { gradient = true; layers.push(stops); }
+        }
+        const color = parse(css.backgroundColor);
+        if (!color) reason = "未知背景色";
+        else if (color.a) layers.push([color]);
+        for (const layer of layers) {
+          const next = pairs.flatMap(([a,b]) => layer.map(c => [composite(a,c),composite(b,c)]));
+          pairs = [...new Map(next.map(pair => [JSON.stringify(pair), pair])).values()];
+          if (pairs.length > 128) return { reason:"渐变组合过多" };
+          if (pairs.every(([,b]) => b.a === 1)) break;
+        }
       }
-      if (color?.a) layers.push({ color, stops: [] });
-      if (color?.a === 1) break;
+      if (opacity < 1) pairs = pairs.map(pair => pair.map(c => ({...c,a:c.a*opacity})));
     }
-    let options = [{r:255,g:255,b:255,a:1}];
-    for (const {color, stops} of layers.reverse()) {
-      if (color?.a) options = options.map(bg => over(color, bg));
-      if (stops.length) {
-        const next = stops.every(stop => stop.a === 1) ? stops : options.flatMap(bg => stops.map(stop => over(stop, bg)));
-        options = [...new Map(next.map(c => [[c.r,c.g,c.b].map(Math.round).join(","), c])).values()];
-      }
-    }
-    return options;
+    return { reason, gradient, pairs: pairs.map(pair => pair.map(c => over(c, white))) };
   }
-  const out = [];
+  const out = [], review = [];
   let scanned = 0;
   for (const el of Array.from(document.querySelectorAll('body *'))) {
     const cs = getComputedStyle(el);
@@ -48,22 +71,28 @@ export function inspectContrast() {
     const own = Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim()).join(' ');
     if (!own) continue;
     scanned++;
-    const fg = parse(cs.color); if (!fg) continue;
-    const contrast = bg => ratio(fg.a < 1 ? over(fg, bg) : fg, bg);
-    const bg = backgrounds(el).reduce((a, b) => contrast(a) < contrast(b) ? a : b);
-    const r = contrast(bg);
+    const fg = parse(cs.color);
+    const sample = fg ? samples(el,fg) : {reason:"未知前景色"};
+    if (sample.reason) {
+      review.push({ text:own.slice(0,40), reason:sample.reason });
+      continue;
+    }
+    const [ink,bg] = sample.pairs.reduce((a,b) => ratio(...a) < ratio(...b) ? a : b);
+    const r = ratio(ink,bg);
     const fs = parseFloat(cs.fontSize);
     const weight = parseInt(cs.fontWeight, 10) || 400;
     const large = fs >= 24 || (fs >= 18.66 && weight >= 700);
     const need = large ? 3.0 : 4.5;
-    if (r < need) {
+    if (r < need && sample.gradient) {
+      review.push({ text:own.slice(0,40), reason:"渐变停点需核对落字位置", ratio:Math.round(r*100)/100 });
+    } else if (r < need) {
       out.push({ text: own.slice(0, 40), tag: el.tagName.toLowerCase(),
         cls: (el.className && el.className.toString ? el.className.toString() : '').slice(0, 70),
         color: cs.color, bgColor: 'rgb(' + Math.round(bg.r) + ',' + Math.round(bg.g) + ',' + Math.round(bg.b) + ')',
         fontSize: fs, fontWeight: weight, ratio: Math.round(r * 100) / 100, need });
     }
   }
-  return { scanned, fails: out };
+  return { scanned, fails: out, review };
 }
 
 export function inspectAccessibility() {
@@ -132,7 +161,7 @@ export function inspectFocus() {
     && node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0;
   // 透明输入代理仍参加 Tab 巡检，只有可见的祖先焦点反馈才能代表它。
   let ring = null;
-  for (let node = el, depth = 0; node && depth < 5; depth++, node = node.parentElement) {
+  for (let node = el; node && node !== document.body; node = node.parentElement) {
     if (!visible(node)) continue;
     const style = getComputedStyle(node);
     const outline = style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0

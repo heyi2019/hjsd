@@ -8,14 +8,13 @@
   --toolbar-person: 160px;
   --toolbar-presets: 144px;
   --toolbar-export: 78px;
-  --toolbar-gap: var(--layout-filter-gap);
 }
 .page-content--desktop .ant-btn.ui-list-action {
   gap: var(--space-1-half);
   padding-inline: var(--space-2);
   min-height: var(--ui-control-height);
   font-weight: 600;
-  border-radius: var(--space-px9);
+  border-radius: var(--radius-toolbar);
   & .ant-btn-icon {
     display: grid;
     place-items: center;
@@ -41,7 +40,7 @@
   &:is(:hover, :focus-visible, .ant-dropdown-open) { background: var(--tech-control-hover); }
 }
 .page-content--desktop :is(.ui-filter-bar, .ui-toolbar-period, .ui-toolbar-tools) {
-  gap: var(--toolbar-gap);
+  gap: var(--layout-filter-gap);
 }
 .page-content--desktop :is(.ui-filter-bar, .ui-toolbar-period) .ant-picker-range {
   width: var(--toolbar-period);
@@ -55,7 +54,7 @@
 .settings-overlay .ui-filter-search.ant-input-affix-wrapper {
   width: min(100%, var(--toolbar-search-max));
   height: var(--ui-control-height);
-  border-radius: var(--space-px9);
+  border-radius: var(--radius-toolbar);
 }
 .page-content--desktop .ui-desktop-toolbar :is(.ui-filter-search, .ui-ledger-search) {
   flex: 1 1 var(--toolbar-search);
@@ -78,7 +77,7 @@
   max-width: 100%;
 }
 .page-content--desktop .ui-toolbar-select .ant-select-selector {
-  border-radius: var(--space-px9);
+  border-radius: var(--radius-toolbar);
 }
 .page-content--desktop .ui-toolbar-tools .ui-export-button { width: var(--toolbar-export); }
 .page-content--desktop .ui-desktop-toolbar .ant-select-selection-placeholder {
@@ -89,13 +88,13 @@
   container-type: inline-size;
   min-width: 0;
   align-items: center;
-  gap: var(--toolbar-gap);
+  gap: var(--layout-filter-gap);
 }
 .ui-desktop-toolbar > .ui-toolbar-period { max-width: 100%; }
 .ui-desktop-toolbar .ui-toolbar-tools {
   display: flex;
   align-items: center;
-  gap: var(--toolbar-gap);
+  gap: var(--layout-filter-gap);
   /* 时序与导出（含独立导出）紧跟筛选整组换行，登记等独立操作仍靠右。 */
   &:not(:has(> .ui-time-order, > .ui-export-button:only-child)) { margin-inline-start: auto; }
   flex: 0 0 auto;
@@ -105,7 +104,7 @@
 .ui-toolbar-tools:empty { display: none; }
 .page-content--desktop :is(.ui-filter-bar, .ui-toolbar-period) :is(.ant-picker, .ant-select-single, .ant-select-selector, .ant-input-affix-wrapper:not(.ant-input-search *), .ant-btn:not(.ant-btn-sm)) {
   height: var(--ui-control-height);
-  border-radius: var(--space-px9);
+  border-radius: var(--radius-toolbar);
 }
 .page-content--desktop .ui-toolbar-presets {
   height: var(--ui-control-height);
@@ -113,7 +112,7 @@
   padding: 3px;
   background: color-mix(in srgb, var(--color-primary) 4%, var(--color-antd-bg-container));
   border: 1px solid var(--color-border);
-  border-radius: var(--space-px9);
+  border-radius: var(--radius-toolbar);
 }
 .page-content--desktop .ui-toolbar-presets .ui-period-shortcut {
   height: 28px;
@@ -124,14 +123,14 @@
 
 .ui-desktop-toolbar .ant-input-search {
   /* 两侧各留 1px 给搜索框共用边框。 */
-  --ui-control-height: 34px;
+  --ui-control-size: var(--ui-control-height-inset);
 }
 .ui-desktop-toolbar .ant-input-group {
   display: flex;
   align-items: center;
   flex-direction: row-reverse;
   border: 1px solid var(--color-border);
-  border-radius: var(--space-px9);
+  border-radius: var(--radius-toolbar);
   background: var(--color-antd-bg-container);
 }
 .ui-desktop-toolbar .ant-input-group:focus-within {
@@ -172,7 +171,7 @@
   height: var(--ui-control-height);
   padding-inline: 12px;
   border: 1px solid var(--color-border);
-  border-radius: var(--space-px9);
+  border-radius: var(--radius-toolbar);
 }
 .ui-toolbar-tools .ledger-sort-actions .ant-btn[aria-pressed="true"] {
   background: var(--brand-soft);

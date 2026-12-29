@@ -17,6 +17,7 @@ const inventory = process.argv.includes("--list") && process.env.ERP_E2E_INVENTO
 export default defineConfig({
   testDir: "../tests/e2e",
   timeout: 60000,
+  updateSnapshots: "none",
   expect: { timeout: 15000 },
   workers: mockWorkers(availableParallelism(), loadavg()[0], freemem()),
   fullyParallel: true,

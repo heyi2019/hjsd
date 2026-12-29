@@ -87,12 +87,10 @@
   background: linear-gradient(var(--brand-soft), var(--brand-soft)), var(--sticky-table-cell-base, transparent) !important;
 }
 
-/* 分页 active 页码：实心品牌蓝胶囊 + 白字（A11Y E3：白字对品牌蓝渐变最浅段 5.25:1）。
-   此前 :where(.ant-pagination-item-active) 只给了淡紫底，antd 默认描边/文字仍走 #1677ff，
-   与品牌蓝形成「两个蓝色」；现统一实心品牌蓝，收口到单色体系。 */
+/* 选中态采用实底色。深色主题的链接蓝只用于暗底文字。 */
 :where(.ant-pagination-item-active) {
-  background: var(--color-primary) !important;
-  border-color: var(--color-primary) !important;
+  background: var(--accent-solid) !important;
+  border-color: var(--accent-solid) !important;
 }
 :where(.ant-pagination .ant-pagination-item-active a) {
   color: var(--on-accent) !important;
@@ -159,8 +157,8 @@
    历史：Issue #17(b5635fed) 曾把此值由 36px 抬到 44px 以满足触控目标；现按 11-12 裁决回退，
    触控目标低于 44pt 属知情取舍。 */
 :where(.ant-input:not(.ant-input-affix-wrapper > .ant-input):not(textarea), .ant-input-number:not(.ant-input-number-affix-wrapper > .ant-input-number), .ant-input-number-affix-wrapper, .ant-select-selector, .ant-picker, .ant-input-affix-wrapper:not(.ant-input-textarea-affix-wrapper)) {
-  min-height: var(--ui-control-height) !important;
-  height: var(--ui-control-height) !important;
+  min-height: var(--ui-control-size, var(--ui-control-height)) !important;
+  height: var(--ui-control-size, var(--ui-control-height)) !important;
   /* 静止态：三层全透明白阴影，与聚焦态 --focus-glow 同层数，保证 box-shadow 平滑过渡
      （层数不对齐时 CSS 走离散跳变而非插值，光环会"啪"地出现而非绽放）。 */
   box-shadow: 0 0 0 0 transparent, 0 0 0 0 transparent, 0 0 0 0 transparent !important;
@@ -174,8 +172,8 @@
 
 /* 普通按钮同样锁定 36px 高（与控件口径一致，11-12 裁决）；.ant-btn-sm 由 Button 主题令牌设置为 24px。 */
 :where(.ant-btn:not(.ant-btn-sm)) {
-  min-height: var(--ui-control-height) !important;
-  height: var(--ui-control-height) !important;
+  min-height: var(--ui-control-size, var(--ui-control-height)) !important;
+  height: var(--ui-control-size, var(--ui-control-height)) !important;
 }
 
 :where(.ant-statistic-content-value, .ant-table-cell) {
@@ -490,6 +488,12 @@
   transition: border-color 160ms var(--ease-spring), box-shadow 220ms var(--ease-spring);
 }
 
+/* 日期区间的两个输入共用外环，内部切换时另标记当前编辑端。 */
+.ant-picker.ant-picker-range .ant-picker-input > input:focus-visible {
+  background-color: var(--brand-soft);
+  border-radius: var(--radius-xs);
+}
+
 /* 错误和警告保留语义边框与焦点环，避免被普通蓝色焦点覆盖。 */
 :where(:is(.ant-input:focus, .ant-input-focused, .ant-input-number-focused:not(.ant-input-number-affix-wrapper .ant-input-number-focused), .ant-input-number-affix-wrapper:has(.ant-input-number-focused), .ant-picker-focused, .ant-input-affix-wrapper-focused)[class*="-status-error"], .ant-select-focused[class*="-status-error"] .ant-select-selector) {
   border-color: var(--color-error) !important;
@@ -617,4 +621,13 @@
     animation-duration: 50ms !important;
     animation-timing-function: ease-out !important;
   }
+}
+
+/* 实际键盘焦点在内层页签。单行文字仍需保留可点击高度。 */
+.ant-tabs .ant-tabs-tab-btn[role="tab"] {
+  min-height: var(--sz-24);
+  align-content: center;
+}
+:root[data-theme="dark"] .ant-tabs .ant-tabs-tab-active:not(.ant-tabs-tab-disabled) > .ant-tabs-tab-btn {
+  color: var(--color-primary-text);
 }

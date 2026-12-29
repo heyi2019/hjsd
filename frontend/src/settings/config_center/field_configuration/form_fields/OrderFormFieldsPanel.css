@@ -52,7 +52,7 @@
 @container (min-width: 600px) {
   .settings-desktop .order-form-fields__toolbar {
     grid-template-columns: max-content minmax(150px, 220px) max-content minmax(165px, 210px);
-    gap: var(--toolbar-gap);
+    gap: var(--layout-filter-gap);
   }
 
   .settings-desktop .order-form-fields__section-label {

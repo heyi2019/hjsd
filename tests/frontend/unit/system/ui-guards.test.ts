@@ -12,6 +12,8 @@ describe("响应式断点", () => {
   it("样式不使用未配置转换的自定义媒体查询", () => {
     withGuard((frontend, run) => {
       const css = path.join(frontend, "H5/GuardMedia.css");
+      const hook = path.join(frontend, "H5/shared/hooks/useH5Viewport.ts");
+      writeFileSync(hook, readFileSync(hook, "utf8").replace(/MOBILE_VIEWPORT_QUERY/g, "conditions").replace('.join(", ")', ".join( ',' )"));
       writeFileSync(css, "/* @media (--mobile) */");
       expect(run().status).toBe(0);
       appendFileSync(css, "\n@media (--mobile) { .narrow { display: none } }");
@@ -61,7 +63,7 @@ const fixtureScripts = new Set<string>(JSON.parse(execFileSync(process.execPath,
   console.log(JSON.stringify(files));
 `], { cwd: path.join(REPO, "frontend"), encoding: "utf8" })));
 for (const file of ["src/shared/api/client.ts", "src/main.tsx", "src/shared/ui/StatusTag.tsx",
-  "H5/shared/hooks/useH5ModalViewport.ts", "src/settings/shared/OptionDictionarySection.tsx"]) fixtureScripts.add(file);
+  "H5/shared/hooks/useH5Viewport.ts", "H5/shared/hooks/useH5ModalViewport.ts", "src/settings/shared/OptionDictionarySection.tsx"]) fixtureScripts.add(file);
 
 function withGuard(check: (frontend: string, run: RunGuard) => void) {
   const temp = mkdtempSync(path.join(tmpdir(), "ui-style-guard-"));
@@ -542,6 +544,78 @@ it("设计值、验收矩阵和规范文档必须一致，缺失测量不能算�
     assert.deepEqual(summary.missing, ["card", "dialog"]);
     assert.equal(summary.measured.search, 2);
     assert.deepEqual(summarizeCoverage([], ["card"]).missing, ["card"]);
+  `], { cwd: path.join(REPO, "frontend"), encoding: "utf8" });
+  expect(result.status, result.stderr).toBe(0);
+});
+
+it("源绑定覆盖解构、静态下标、声明后置及条件展开，局部遮蔽不误报", () => {
+  withGuard((frontend, run) => {
+    const file = "src/customers/Bindings.tsx";
+    writeFileSync(path.join(frontend, file), [
+      'import * as UI from "antd"; import { Button } from "antd";',
+      'const {Button: Save} = UI; const a = <Save/>;',
+      'const Row = UI["Table"]; const b = <Row/>;',
+      'function view(){return <Badge/>} const Badge = UI.Tag;',
+      'const props={style:{margin:1}}; const c=<i {...(enabled && props)}/>;',
+      'function local({Button}){return <Button/>}',
+      'const d=<StatCard label={title} amount={data.length}/>;',
+      'const e=<StatCard label={title} amount={data.length} kind="count"/>;',
+    ].join("\n"));
+    const errors = run().stderr;
+    for (const [line,id] of [[2,"no-raw-button"],[3,"no-raw-table"],[4,"no-antd-tag"],[5,"no-inline-style"],[7,"count-kind"]]) {
+      expect.soft(errors).toContain("[" + id + "] " + file + ":" + line);
+    }
+    for (const n of [6,8]) expect.soft(errors).not.toContain(file + ":" + n);
+  });
+});
+
+it("布局覆盖识别嵌套选择器和媒体条件，组件不得重定义基础尺寸", () => {
+  withGuard((frontend, run) => {
+    const file = "src/customers/Layout.css";
+    writeFileSync(path.join(frontend, file), [
+      ".ui-stack:hover {gap:20px}", ".ui-stack[data-kind] {row-gap:21px}",
+      ".ui-stack { &.tight {gap:24px} }", ":is(.ui-stack,.ui-filter-bar) {gap:28px}",
+      "@media (min-width:1280px) { .ui-stat-row {gap:var(--space-2)} }",
+      ".small {--ui-control-height:9px;--radius-control:99px}",
+      ".ui-stack > .child, :not(.ui-stack) {gap:1px}",
+      ".ui-stack { & .child { gap:3px } }",
+      ".ui-stack { @media (min-width:900px) { gap:2px } }",
+      ".ui-stat-row { @container (width > 600px) { &:hover {gap:2px} } }",
+    ].join("\n"));
+    const modal = "src/shared/ui/modals/desktop/DesktopModal.css";
+    const sheet = path.join(frontend, modal);
+    writeFileSync(sheet, readFileSync(sheet, "utf8").replace("width >= 760px","width >= 750px"));
+    writeFileSync(path.join(frontend,"H5/Inconsistent.css"), ".ui-stat-row {gap:var(--space-2)}");
+    const hook = "H5/shared/hooks/useH5Viewport.ts";
+    const viewport = readFileSync(path.join(frontend, hook), "utf8");
+    writeFileSync(path.join(frontend, hook), viewport.replace("matchMedia(MOBILE_VIEWPORT_QUERY)", 'matchMedia("(max-width:630px)")'));
+    const errors = run().stderr;
+    for (const n of [1,2,3,4,5,9,10]) expect.soft(errors).toContain("[layout-gap] " + file + ":" + n);
+    expect.soft(errors).toContain("[size-standard] " + file + ":6");
+    for (const n of [7,8]) expect.soft(errors).not.toContain(file + ":" + n);
+    expect.soft(errors).toContain("[h5-viewport] " + hook);
+    expect.soft(errors).toContain("[size-standard] " + modal);
+    expect.soft(errors).toContain("[layout-gap] H5/Inconsistent.css");
+  });
+});
+
+it("同类控件不能用其他页面或主题的命中抵消缺测，正文数值偏离应报错", () => {
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e", `
+    import { readFileSync } from "node:fs";
+    import assert from "node:assert/strict";
+    import { renderStandard } from "./scripts/ui/standard_docs.mjs";
+    import { summarizeCoverage } from "./scripts/ui/ux-coverage.mjs";
+    const rows = [{ key: "light", coverage: { field: 2 }, required: ["field"] },
+      { key: "dark", coverage: { field: 0 }, required: ["field"] }];
+    assert.deepEqual(summarizeCoverage(rows, ["field"]).missing, ["dark/field"]);
+    const doc = readFileSync("../docs/UI设计规范.md", "utf8");
+    for (const changed of [
+      doc.replace("常规控件高 36px、圆角 9px", "常规控件高 99px、圆角 2px"),
+      doc.replace("≥1040px 最多 4 列", "≥1041px 最多 4 列"),
+    ]) {
+      assert.notEqual(changed, doc);
+      assert.equal(renderStandard(changed), doc);
+    }
   `], { cwd: path.join(REPO, "frontend"), encoding: "utf8" });
   expect(result.status, result.stderr).toBe(0);
 });

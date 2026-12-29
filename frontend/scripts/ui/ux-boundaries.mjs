@@ -3,9 +3,21 @@ import { standard } from "./standards.mjs";
 // 仅在实际溢出时验证可滚动页签，聚焦不触发点击。恢复原选中项及原始焦点。
 export async function measureBoundaries(page) {
   const result = await page.evaluate(inspectBoundaries, standard);
-  if (!result.pendingTabs.length) return result;
+  if (!result.pendingTabs.length && !result.pendingLinks.length) return result;
   const previous = await page.evaluateHandle(() => document.activeElement);
   try {
+    for (const index of result.pendingLinks) {
+      const link = page.locator("a[href]").nth(index);
+      await link.focus({ timeout: 2000 });
+      const reached = await link.evaluate(async el => {
+        await Promise.allSettled(el.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished));
+        const r = el.getBoundingClientRect();
+        return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
+          && el.contains(document.elementFromPoint(r.left+r.width/2, r.top+r.height/2));
+      });
+      if (reached) result.counts.revealed++;
+      else result.violations.push({ rule:"action-outside", element:"a", expected:"页内链接聚焦后可见可操作" });
+    }
     for (const id of result.pendingTabs) {
       const tab = page.locator('[role=tab][id=' + JSON.stringify(id) + ']');
       const selected = tab.locator("xpath=ancestor::*[@role='tablist'][1]").locator('[role=tab][aria-selected=true]').first();
@@ -14,13 +26,19 @@ export async function measureBoundaries(page) {
         const end = performance.now() + 1000;
         while (performance.now() < end) {
           const r = el.getBoundingClientRect();
-          if (el.contains(document.elementFromPoint(r.left + r.width/2, r.top + r.height/2))) return true;
+          let complete = r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+          for (let p = el.parentElement; complete && p && p !== document.body; p = p.parentElement) {
+            const css = getComputedStyle(p), b = p.getBoundingClientRect();
+            if (css.overflowX !== "visible" && (r.left < b.left - 1 || r.right > b.right + 1)) complete = false;
+            if (css.overflowY !== "visible" && (r.top < b.top - 1 || r.bottom > b.bottom + 1)) complete = false;
+          }
+          if (complete && el.contains(document.elementFromPoint(r.left + r.width/2, r.top + r.height/2))) return true;
           await new Promise(resolve => requestAnimationFrame(resolve));
         }
         return false;
       });
       if (reached) result.counts.revealed++;
-      else result.violations.push({ rule: "action-clipped", element: id, expected: "聚焦后中心点可命中" });
+      else result.violations.push({ rule: "action-clipped", element: id, expected: "聚焦后完整可见且中心点可命中" });
       if (await selected.count()) await selected.focus({ timeout: 2000 });
     }
   } finally {
@@ -50,6 +68,10 @@ export function inspectBoundaries(standard) {
   // 自动外边距分配容器余量，不能与手写外边距产生的额外留白混为一谈。
   const autoMargin = (el, side) => el.computedStyleMap().get(side)?.toString() === "auto"
     ? parseFloat(getComputedStyle(el).getPropertyValue(side)) || 0 : 0;
+  const shifted = el => {
+    const css = getComputedStyle(el);
+    return [css.transform, css.translate, css.scale, css.rotate].some(v => v !== "none");
+  };
   const bounds = r => [r.left, r.top, r.right, r.bottom].map(round);
   if (root.scrollWidth > width + tolerance) record("viewport-overflow", root, root.scrollWidth, width);
 
@@ -57,9 +79,10 @@ export function inspectBoundaries(standard) {
   const mobile = root.hasAttribute("data-h5-period") || matchMedia("(max-width:" + standard.viewport.narrow + "px)").matches;
   const side = Number(mobile);
   const coverage = {};
+  const required = [];
   const checkedText = new Set();
   const secondary = "button, a, [role=button], [role=status], small, [aria-hidden=true]";
-  const pendingTabs = [];
+  const pendingTabs = [], pendingLinks = [];
   for (const { key, selector, font, height: size } of standard.controls) {
     if (font && font[side] === null) continue;
     coverage[key] = 0;
@@ -87,6 +110,8 @@ export function inspectBoundaries(standard) {
       }
     }
   }
+  // 搜索外壳和输入文字必须成对出现。其他页面的命中不能抵消当前页的缺项。
+  if (coverage.search || coverage.searchText) required.push("search", "searchText");
   const flow = child => visible(child) && child.offsetWidth && child.offsetHeight
     && !["absolute", "fixed"].includes(getComputedStyle(child).position);
   for (const [selector, role] of standard.layouts) {
@@ -124,7 +149,9 @@ export function inspectBoundaries(standard) {
           const margins = [getComputedStyle(prev).marginRight, getComputedStyle(child).marginLeft].some(v => Math.abs(parseFloat(v)) > tolerance);
           // 允许网格单元未占满及自由对齐形成的空白，不允许边距叠加和重叠。
           counts.pairs++;
-          if (actual < -tolerance || (margins && Math.abs(actual - gap) > tolerance)) {
+          const moved = (shifted(prev) || shifted(child)) && css.display.includes("flex") &&
+            ["normal","flex-start","start"].includes(css.justifyContent);
+          if (actual < gap - tolerance || ((margins || moved) && Math.abs(actual - gap) > tolerance)) {
             record("layout-spacing", child, round(actual), gap, el);
           }
         } else if (b.top >= a.top) {
@@ -132,8 +159,8 @@ export function inspectBoundaries(standard) {
           const bottom = Math.max(...row.map(c => c.getBoundingClientRect().bottom + autoMargin(c,"margin-bottom")));
           const actual = b.top - bottom - autoMargin(child,"margin-top");
           const gap = parseFloat(css.rowGap) || 0;
-          if (row.length && Math.abs(actual-gap) > tolerance && [getComputedStyle(prev).marginBottom, getComputedStyle(child).marginTop]
-            .some(v => Math.abs(parseFloat(v)) > tolerance)) record("layout-spacing", child, round(actual), gap, el);
+          if (row.length && (actual < gap - tolerance || (Math.abs(actual-gap) > tolerance && [getComputedStyle(prev).marginBottom, getComputedStyle(child).marginTop]
+            .some(v => Math.abs(parseFloat(v)) > tolerance)))) record("layout-spacing", child, round(actual), gap, el);
         }
       }
     }
@@ -171,8 +198,23 @@ export function inspectBoundaries(standard) {
     }
   }
 
-  const overlays = [...document.querySelectorAll('.ant-modal, .ant-drawer-content-wrapper, [role="dialog"]')]
-    .filter(el => visible(el) && !el.parentElement?.closest('.ant-modal, .ant-drawer-content-wrapper, [role="dialog"]'));
+  const layerSelector = '.ant-modal, .ant-drawer-content-wrapper, [role="dialog"], [role="alertdialog"], dialog[open]';
+  const overlays = [...document.querySelectorAll(layerSelector)].filter(visible);
+  // 在相交区域查询浏览器绘制顺序，避免把 DOM 末尾的低层或被遮住的父弹窗当作前景。
+  function above(a, b) {
+    if (a.contains(b)) return b;
+    if (b.contains(a)) return a;
+    const first = a.getBoundingClientRect(), second = b.getBoundingClientRect();
+    const x = Math.max(first.left, second.left, 0), y = Math.max(first.top, second.top, 0);
+    const right = Math.min(first.right, second.right, width), bottom = Math.min(first.bottom, second.bottom, height);
+    if (x < right && y < bottom) {
+      for (const node of document.elementsFromPoint((x+right)/2, (y+bottom)/2)) {
+        if (a.contains(node)) return a;
+        if (b.contains(node)) return b;
+      }
+    }
+    return Number(getComputedStyle(a).zIndex) > Number(getComputedStyle(b).zIndex) ? a : b;
+  }
   for (const el of overlays) {
     counts.overlays++;
     const r = el.getBoundingClientRect();
@@ -189,6 +231,27 @@ export function inspectBoundaries(standard) {
     return group?.contains(hit) && hit.matches("span") && !!hit.textContent.trim()
       && group.querySelectorAll("input,button,[role=combobox]").length === 1;
   }
+  // 根元素的溢出为 visible 时，body 的溢出行为由视口接管。
+  const viewportBody = getComputedStyle(root).overflow === "visible";
+  function clipping(el, rect) {
+    let scroll, cut;
+    for (let p = el.parentElement; p && p !== root; p = p.parentElement) {
+      if (p === document.body && viewportBody) continue;
+      const css = getComputedStyle(p);
+      if (css.overflowX === "visible" && css.overflowY === "visible") continue;
+      const box = p.getBoundingClientRect();
+      for (const [overflow, start, end, lo, hi] of [
+        [css.overflowX,rect.left,rect.right,box.left,box.right],
+        [css.overflowY,rect.top,rect.bottom,box.top,box.bottom],
+      ]) {
+        if (overflow === "visible" || (start >= lo-tolerance && end <= hi+tolerance)) continue;
+        if (overflow === "clip" || overflow === "hidden") cut ??= p;
+        else scroll ??= p;
+      }
+    }
+    const outside = rect.left < -tolerance || rect.top < -tolerance || rect.right > width+tolerance || rect.bottom > height+tolerance;
+    return cut ?? scroll ?? (outside ? root : null);
+  }
   // 短屏下操作可能恰好位于固定栏后。只滚动真实可滚动祖先，复测后恢复，绝不触发点击。
   function reachableAfterScroll(el) {
     const moved = [];
@@ -204,7 +267,7 @@ export function inspectBoundaries(standard) {
         p.scrollTo({ top: p.scrollTop + (y ? r.top + r.height / 2 - top - p.clientHeight / 2 : 0),
           left: p.scrollLeft + (x ? r.left + r.width / 2 - left - p.clientWidth / 2 : 0), behavior: "instant" });
         const next = el.getBoundingClientRect();
-        if (hitControl(el, document.elementFromPoint(next.left + next.width / 2, next.top + next.height / 2))) return true;
+        if (!clipping(el,next) && hitControl(el, document.elementFromPoint(next.left + next.width / 2, next.top + next.height / 2))) return true;
       }
       return false;
     } finally {
@@ -213,33 +276,31 @@ export function inspectBoundaries(standard) {
   }
 
   // 只对当前浮层（或无浮层时的页面）做命中测试，避免把遮罩下的按钮算成缺陷。
-  const active = overlays.at(-1) ?? document;
+  const active = overlays.length ? overlays.reduce(above) : document;
   for (const el of active.querySelectorAll('button, a[href], [role="button"], input, textarea, select, [role="combobox"], [role="switch"], [role="checkbox"], [role="tab"]')) {
-    if (!visible(el) || el.matches(':disabled, [aria-disabled="true"]') || getComputedStyle(el).pointerEvents === "none") continue;
+    if (!visible(el) || el.matches(':disabled, [aria-disabled="true"]')) continue;
     const r = el.getBoundingClientRect();
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     if (!r.width || !r.height) continue;
-    // 滚动区域尚未露出的操作另由滚动交互用例检查。
-    let clipped = false, permanent;
-    for (let p = el.parentElement; p && p !== root; p = p.parentElement) {
-      const style = getComputedStyle(p), box = p.getBoundingClientRect();
-      for (const [overflow, pos, start, end] of [[style.overflowX, x, box.left, box.right], [style.overflowY, y, box.top, box.bottom]]) {
-        if (overflow === "visible" || (pos >= start && pos < end)) continue;
-        if (overflow === "clip" || overflow === "hidden") permanent ??= p;
-        else clipped = true;
-      }
+    if (getComputedStyle(el).pointerEvents === "none" && !hitControl(el, document.elementFromPoint(x,y))) {
+      record("action-unreachable", el, "pointer-events:none", "可操作或显式禁用");
+      continue;
     }
-    if (permanent) {
+    const clip = clipping(el, r);
+    if (clip) {
       if (reachableAfterScroll(el)) { counts.revealed++; continue; }
-      // 移动式页签轨道由键盘或更多菜单控制，交由宿主验证可达性。
-      if (el.matches('[role=tab][aria-selected=false][id]') && el.closest('[role=tablist]') && permanent.scrollWidth > permanent.clientWidth) {
+      if (el.matches('a[href^="#"]') && el.hash && document.getElementById(el.hash.slice(1))) {
+        pendingLinks.push([...document.querySelectorAll("a[href]")].indexOf(el));
+        continue;
+      }
+      if (el.matches('[role=tab][aria-selected=false][id]') && el.closest('[role=tablist]') && clip.scrollWidth > clip.clientWidth) {
         pendingTabs.push(el.id);
         continue;
       }
-      record("action-clipped", el, bounds(r), bounds(permanent.getBoundingClientRect()), permanent);
+      record(clip === root ? "action-outside" : "action-clipped", el, bounds(r),
+        clip === root ? [0,0,width,height] : bounds(clip.getBoundingClientRect()), clip);
       continue;
     }
-    if (clipped || x < 0 || y < 0 || x >= width || y >= height) continue;
     counts.actions++;
     const hit = document.elementFromPoint(x, y);
     if (hitControl(el, hit)) continue;
@@ -247,5 +308,5 @@ export function inspectBoundaries(standard) {
     else record("action-covered", el, hit ? describe(hit) : null, "中心点命中自身或子元素");
   }
   return { checked: counts.viewport + counts.containers + counts.pairs + counts.overlays + counts.actions
-    + counts.fonts + counts.heights + counts.gaps, counts, coverage, pendingTabs, violations };
+    + counts.fonts + counts.heights + counts.gaps, counts, coverage, required, pendingTabs, pendingLinks, violations };
 }

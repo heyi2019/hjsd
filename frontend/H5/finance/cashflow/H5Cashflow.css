@@ -60,7 +60,7 @@
   }
   & > .ui-stat-row {
     margin-block: var(--layout-section-gap);
-    gap: var(--space-2);
+    gap: var(--layout-stat-gap);
     &.h5-finance-totals--stacked > .ui-stat:not(:first-child)::before { display: none; }
     & > .ui-stat {
       padding: var(--space-1) var(--space-2) var(--space-2-half);

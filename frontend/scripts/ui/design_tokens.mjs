@@ -1,3 +1,4 @@
+import { parse } from "css-tree";
 import { base, spacing, textSizes, standard } from "./standards.mjs";
 // UI 设计规范 §3、§4。检查从基础尺寸到双端语义令牌，再到共享布局类的引用。
 const tokens = "src/shared/styles/tokens.css";
@@ -9,6 +10,35 @@ const desktop = {
   "--fs-subheadline": "var(--desktop-field-size)",
 };
 const layouts = new Map(standard.layouts);
+// 嵌套的媒体和容器条件不改变声明的目标元素。
+function enclosingRule(node) {
+  while (node?.type === "atrule") node = node.parent;
+  return node;
+}
+
+// 只看当前主体的类。嵌套 & 继承父规则主体，后代、:not 和 :has 内的类不代表当前元素。
+function subjects(selector, ancestor) {
+  const parent = enclosingRule(ancestor);
+  const names = new Set();
+  function read(list) {
+    for (const item of list.children) {
+      const parts = [...item.children];
+      for (const part of parts.reverse()) {
+        if (part.type === "Combinator") break;
+        if (part.type === "ClassSelector") names.add("." + part.name);
+        if (part.type === "NestingSelector" && parent?.selectors) {
+          for (const outer of parent.selectors) for (const name of subjects(outer, parent.parent)) names.add(name);
+        }
+        if (part.type === "PseudoClassSelector" && ["is","where"].includes(part.name)) {
+          for (const sub of part.children ?? []) if (sub.type === "SelectorList") read(sub);
+        }
+      }
+    }
+  }
+  read(parse(selector, { context: "selectorList" }));
+  return names;
+}
+
 function requireTokens(styles, file, selector, expected, fail) {
   const missing = new Set(Object.keys(expected));
   styles.get(file)?.walkDecls(decl => {
@@ -35,6 +65,10 @@ export function checkDesignTokens(styles, fail) {
     requireTokens(styles, file, selector, expected, fail);
   }
   const missing = new Set(layouts.keys());
+  const modal = "src/shared/ui/modals/desktop/DesktopModal.css";
+  const { singleMax, tripleMin, fourMin } = standard.columns;
+  const limits = ["", "(width>" + singleMax + "px)", "(width>=" + tripleMin + "px)", "(width>=" + fourMin + "px)"];
+  let columnCount = 0;
   for (const [file, css] of styles) {
     css.walkDecls(decl => {
       const { prop, value, parent } = decl;
@@ -43,28 +77,43 @@ export function checkDesignTokens(styles, fail) {
         fail("layout-gap", file, line, "移除局部覆盖，直接引用 " + prop);
       }
       const root = parent.selectors?.some(s => /^(?:html|:root)(?:[.:][\w-]+|\[[^\]]+\])*$/.test(s));
+      if (prop === "--available-columns") {
+        const condition = parent.name === "container" ? parent.params.replace(/\s/g, "") : "";
+        if (file !== modal || condition !== limits[columnCount] || value !== String(columnCount + 1)) {
+          fail("size-standard", file, line, "分列按容器宽度依次使用 " + limits.slice(1).join("、"));
+        }
+        columnCount++;
+      }
       const foundation = file === tokens && parent.selector === ":root";
       if (!foundation && ((file !== typography && Object.hasOwn(textSizes, prop)) || (root && prop === "font-size"))) {
         fail("font-standard", file, line, "请移除基础字号 " + prop + " 的覆盖，使用共享排版令牌");
       }
-      if (!foundation && Object.hasOwn(base, prop) && prop !== "font-size" && (root || prop.startsWith("--space-"))) {
+      if (!foundation && Object.hasOwn(base, prop) && prop !== "font-size") {
         fail("size-standard", file, line, "基础尺寸 " + prop + " 由 tokens.css 定义");
       }
+      if (prop === "--ui-control-size" && !Object.keys(base).some(k => k.startsWith("--ui-control-height") && value === "var(" + k + ")")) {
+        fail("size-standard", file, line, "局部尺寸须使用共享高度档位");
+      }
       if (!/^(row-|column-)?gap$/.test(prop)) return;
-      for (const selector of parent.selectors ?? []) {
-        const target = selector.match(/\.(?:ui-stack|form-cols-2|ui-filter-bar|ui-stat-row)(?=(?:\.[\w-]+)*$)/)?.[0];
-        if (!target) continue;
-        const expected = "var(--layout-" + layouts.get(target) + "-gap)";
-        if (value === expected && prop === "gap" && selector === target && parent.parent.type === "root") missing.delete(target);
-        // 连续指标、紧凑分组允许取消间距；保留共用底板内部的横向分隔线。
-        const joined = target === ".ui-stat-row" && parent.nodes.some(n => n.prop === "--stat-surface" && n.value === "joined");
-        if (value === expected || (joined && (value === "0" || value === expected + " 0"))
-          || (target === ".ui-stack" && selector.includes(".ui-stack--compact-heading") && prop === "row-gap" && value === "var(--desk-list-heading-gap)")
-          || (target === ".ui-filter-bar" && value === "var(--desk-filter-gap)")
-          || (target === ".ui-stat-row" && value === "var(--space-2)" && (file.startsWith("H5/") || parent.parent.name === "media"))) continue;
-        fail("layout-gap", file, line, target + " 的 " + prop + " 请使用 " + expected);
+      const rule = enclosingRule(parent);
+      for (const selector of rule.selectors ?? []) {
+        let classes;
+        try { classes = subjects(selector, rule.parent); }
+        catch { fail("layout-gap", file, line, "无法解析布局选择器 " + selector); continue; }
+        for (const target of classes) {
+          if (!layouts.has(target)) continue;
+          const expected = "var(--layout-" + layouts.get(target) + "-gap)";
+          if (value === expected && prop === "gap" && selector === target && parent === rule && rule.parent.type === "root") missing.delete(target);
+          // 连续指标、紧凑分组允许取消间距；保留共用底板内部的横向分隔线。
+          const joined = target === ".ui-stat-row" && parent.nodes.some(n => n.prop === "--stat-surface" && n.value === "joined");
+          if (value === expected || (joined && (value === "0" || value === expected + " 0"))
+            || (target === ".ui-stack" && classes.has(".ui-stack--compact-heading") && prop === "row-gap" && value === "var(--desk-list-heading-gap)")
+            || (target === ".ui-filter-bar" && value === "var(--desk-filter-gap)")) continue;
+          fail("layout-gap", file, line, target + " 的 " + prop + " 请使用 " + expected);
+        }
       }
     });
   }
+  if (columnCount !== limits.length) fail("size-standard", modal, 1, "请补齐各档容器分列");
   for (const selector of missing) fail("layout-gap", "src/shared/styles", 1, "补齐 " + selector + " 的基础 gap 声明");
 }

@@ -38,10 +38,10 @@ export function parseScript(file, text, fail) {
   const formNames = new Set(["FixedForm", "BusinessRegistrationForm", "BusinessRegistrationModal", "CfgItem", "FlatCustomFields"]);
   // 仅追踪当前词法作用域中的静态绑定，参数遮蔽外层别名。循环引用终止解析。
   const scopes = new Map();
-  function bind(node, value) {
+  function bind(node, value, name = node.name.text) {
     const scope = ts.findAncestor(node, n => ts.isBlock(n) || ts.isSourceFile(n) || ts.isFunctionLike(n));
     if (!scopes.has(scope)) scopes.set(scope, new Map());
-    scopes.get(scope).set(node.name.text, value);
+    scopes.get(scope).set(name, value);
   }
   function lookup(name, at) {
     for (let scope = at; scope; scope = scope.parent) {
@@ -53,12 +53,35 @@ export function parseScript(file, text, fail) {
     while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node))) node = node.expression;
     return node;
   }
+  function pathOf(expr) {
+    const value = unwrap(expr);
+    if (!value) return;
+    if (ts.isIdentifier(value)) return value.text;
+    if (ts.isPropertyAccessExpression(value) || ts.isElementAccessExpression(value)) {
+      const left = pathOf(value.expression);
+      const right = ts.isPropertyAccessExpression(value) ? value.name.text : literal(value.argumentExpression);
+      if (left && right) return left + "." + right;
+    }
+  }
+  function bindPattern(node, pattern, value, suffix = "") {
+    if (ts.isIdentifier(pattern)) {
+      bind(node, suffix && value ? { source: value, suffix } : value, pattern.text);
+    } else {
+      for (const item of pattern.elements) {
+        if (!ts.isBindingElement(item)) continue;
+        const key = (item.propertyName ?? item.name).text;
+        bindPattern(node, item.name, key && !item.dotDotDotToken ? value : null, suffix + "." + key);
+      }
+    }
+  }
   function resolve(raw, at, seen = new Set()) {
     const [root, ...rest] = raw.split(".");
-    const value = unwrap(lookup(root, at));
-    if (value && !seen.has(value) && (ts.isIdentifier(value) || ts.isPropertyAccessExpression(value))) {
+    const bindingValue = lookup(root, at);
+    const value = unwrap(bindingValue?.suffix ? bindingValue.source : bindingValue);
+    const alias = pathOf(value);
+    if (alias && !seen.has(value)) {
       seen.add(value);
-      return resolve([value.getText(source), ...rest].join("."), value, seen);
+      return resolve([alias + (bindingValue?.suffix ?? ""), ...rest].join("."), value, seen);
     }
     if (value === null) return { name: raw, foreign: true };
     if (namespaces.has(root)) return { name: rest.join("."), namespace: true };
@@ -74,6 +97,11 @@ export function parseScript(file, text, fail) {
       if (!value || seen.has(value)) return;
       seen.add(value);
       if (ts.isIdentifier(value)) walk(lookup(value.text, value));
+      else if (ts.isBinaryExpression(value) && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken,
+        ts.SyntaxKind.QuestionQuestionToken].includes(value.operatorToken.kind)) {
+        if (value.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken) walk(value.left);
+        walk(value.right);
+      }
       else if (ts.isConditionalExpression(value)) { walk(value.whenTrue); walk(value.whenFalse); }
       else if (ts.isObjectLiteralExpression(value)) for (const prop of value.properties) {
         if (ts.isSpreadAssignment(prop)) walk(prop.expression);
@@ -84,14 +112,14 @@ export function parseScript(file, text, fail) {
     return styles;
   }
   function visit(node) {
-    if (ts.isParameter(node) && ts.isIdentifier(node.name)) bind(node, null);
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && (node.parent.flags & ts.NodeFlags.Const)) {
-      bind(node, node.initializer);
+    if (ts.isParameter(node)) bindPattern(node, node.name, null);
+    if (ts.isVariableDeclaration(node) && (node.parent.flags & ts.NodeFlags.Const)) {
+      bindPattern(node, node.name, node.initializer);
     }
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const raw = node.tagName.getText(source);
       const element = ts.isJsxOpeningElement(node) ? node.parent : node;
-      elements.push({ node, element, ...resolve(raw, node),
+      elements.push({ node, element, raw,
         attrs: properties(node.attributes.properties) });
     } else if (ts.isObjectLiteralExpression(node)) objects.push(node);
     else if (ts.isCallExpression(node)) calls.push(node);
@@ -100,6 +128,7 @@ export function parseScript(file, text, fail) {
     ts.forEachChild(node, visit);
   }
   visit(source);
+  for (const el of elements) Object.assign(el, resolve(el.raw, el.node));
   function report(id, node, message) {
     const line = node ? source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1 : 1;
     fail(id, file, line, message);

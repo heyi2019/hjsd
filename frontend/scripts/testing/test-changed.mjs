@@ -184,6 +184,8 @@ if (repoChanges.length === 0 && !ci && !daily) {
 const browserAudit = path => /^frontend\/scripts\/ui\/ux-[^/]+\.mjs$/.test(path);
 const uiChanged = repoChanges.some(path =>
   /^frontend\/(src|H5)\/.*\.(css|tsx)$/.test(path) || /^frontend\/scripts\/ui\/[^/]+\.mjs$/.test(path)
+  || /^frontend\/H5\/shared\/hooks\/useH5(?:Modal)?Viewport\.ts$/.test(path)
+  || /^tests\/e2e\/system\/smoke\.spec\.ts-snapshots\/.+\.png$/.test(path)
   || path === "frontend/src/shared/forms/fixedFormPurposes.json" || path === "tests/e2e/system/smoke.spec.ts");
 const regions = new Set();
 const changedTests = new Set();
@@ -323,7 +325,7 @@ if (checkStyles) {
 
 // 本地使用独立的模拟站。CI 浏览器任务在安装 Chromium 后按同一变更范围执行。
 if (uiChanged) {
-  const args = ["run", "test:e2e:mock", "--", "system/smoke.spec.ts", "--retries=0", "--output=../outputs/ui-boundary-check"];
+  const args = ["run", "test:e2e:mock", "--", "system/smoke.spec.ts", "--update-snapshots=none", "--retries=0", "--output=../outputs/ui-boundary-check"];
   if (ci) console.log("浏览器边界检查由 E2E 门禁选测 system/smoke.spec.ts");
   else if (listOnly) console.log("将执行：npm " + args.join(" "));
   else execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", args, { cwd: FRONTEND, stdio: "inherit" });

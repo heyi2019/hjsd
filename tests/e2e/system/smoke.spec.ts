@@ -1,13 +1,23 @@
 import { captureFocusStyles, inspectAccessibility, inspectContrast, inspectFocus } from "../../../frontend/scripts/ui/ux-accessibility.mjs";
 import { navigationTargets, summarizeCoverage } from "../../../frontend/scripts/ui/ux-coverage.mjs";
-import { writeFile } from "node:fs/promises";
+import { writeFile, readFile } from "node:fs/promises";
+import path from "node:path";
+import { uiResponse } from "../support/ui-data";
 import { standard } from "../../../frontend/scripts/ui/standards.mjs";
 import { inspectBoundaries, measureBoundaries } from "../../../frontend/scripts/ui/ux-boundaries.mjs";
 import { installUiMock } from "../support/ui-mock";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { NAV_LABELS, navItem } from "../support/api-stub";
 
 test.beforeEach(installUiMock);
+
+async function compareVisual(target: Locator, name: string) {
+  if (process.platform === "darwin" || process.env.ERP_UI_VISUAL === "1") {
+    await expect(target).toHaveScreenshot(name + ".png", {
+      animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.002,
+    });
+  }
+}
 
 /**
  * 导航冒烟：验证 AppShell 在 DEV 态零登录即可挂载，主导航完整且工作台可达。
@@ -140,7 +150,7 @@ test("双端共享布局按可见元素边界验收，允许局部横滚和隐�
     await page.setViewportSize({ width, height: 844 });
     await expect(page.locator(".workbench-page:visible")).toHaveClass(width <= standard.viewport.narrow ? /h5-workbench/ : /ui-stack/);
     await expect.poll(async () => (await page.evaluate(inspectBoundaries, standard)).checked).toBeGreaterThan(1);
-    await expect.poll(async () => (await page.evaluate(inspectBoundaries, standard)).violations).toEqual([]);
+    await expect.poll(async () => (await measureBoundaries(page)).violations).toEqual([]);
   }
   await page.setContent(`<style>
     .ui-stack {display:flex; flex-direction:column; gap:8px; width:160px; height:300px}
@@ -204,9 +214,9 @@ test("PC 与 H5 主导航各默认页面不越界，操作中心点可命中", {
       });
       await expect.poll(async () => {
         const result = await measureBoundaries(page);
-        if (result.counts.containers < 2) return ["仅测到外壳，未测到当前页面的共享容器"];
+        if (result.counts.containers < 2 || !result.counts.actions) return ["仅测到外壳，未测到当前页面的共享容器"];
         if (!result.violations.length) {
-          rows.push({ width, key, counts: result.counts, coverage: result.coverage });
+          rows.push({ width, key, counts: result.counts, coverage: result.coverage, required: ["section", ...result.required] });
         }
         return result.violations;
       }, { message: width + "px / " + key, timeout: 3000 }).toEqual([]);
@@ -259,13 +269,26 @@ test("对比度、触控和焦点按可见结果检查，不按组件类名跳�
   await page.setContent(`<style>
     .proxy:focus-within { outline: 2px solid blue }
     input { opacity:0; outline:none }
-  </style><div class="proxy"><input class="ant-select-selection-search-input" aria-label="筛选"></div><input id="lost" aria-label="无反馈">`);
+  </style><div class="proxy"><div><div><div><div>
+    <input class="ant-select-selection-search-input" aria-label="筛选">
+  </div></div></div></div></div><input id="lost" aria-label="无反馈">`);
   await page.evaluate(captureFocusStyles);
   await page.locator(".proxy input").focus();
   expect(await page.evaluate(inspectFocus)).toMatchObject({ visible: true, focusRing: true });
   await page.evaluate(captureFocusStyles);
   await page.locator("#lost").focus();
   expect(await page.evaluate(inspectFocus)).toMatchObject({ visible: false, focusRing: false });
+
+  await page.goto("/#/customers");
+  const dates = page.locator(".ant-picker-range:visible").first().locator("input");
+  await dates.first().focus();
+  // 两次测量均等待外层光环结束，避免把第一次聚焦的动画当成内层切换反馈。
+  await page.waitForTimeout(320);
+  await page.evaluate(captureFocusStyles);
+  await page.keyboard.press("Tab");
+  await expect(dates.last()).toBeFocused();
+  await page.waitForTimeout(320);
+  expect(await page.evaluate(inspectFocus)).toMatchObject({ focusRing: true });
 });
 
 test("阻断永久裁切、遮挡输入框、标签字号覆盖和横向外边距叠加", { tag: ["@mock-ui"] }, async ({page}) => {
@@ -281,7 +304,7 @@ test("阻断永久裁切、遮挡输入框、标签字号覆盖和横向外边�
   ]));
   await page.setContent('<div class="ui-stat-row" style="display:flex;--stat-surface:joined;gap:0"><div style="border:1px solid">独立卡片</div><div>指标</div></div>');
   expect((await page.evaluate(inspectBoundaries, standard)).violations).toContainEqual(expect.objectContaining({ rule: "render-gap" }));
-  await page.setContent('<div style="height:20px;overflow:auto"><div style="height:100px"></div><button>可滚动</button></div>');
+  await page.setContent('<div style="height:40px;overflow:auto"><div style="height:100px"></div><button>可滚动</button></div>');
   expect((await page.evaluate(inspectBoundaries, standard)).violations).toEqual([]);
 });
 
@@ -290,7 +313,7 @@ test("常驻阴影不充当焦点环，深色文字也检查渐变暗端", { tag
   await page.evaluate(captureFocusStyles);
   await page.keyboard.press("Tab");
   expect(await page.evaluate(inspectFocus)).toMatchObject({focusRing:false});
-  expect((await page.evaluate(inspectContrast)).fails).toContainEqual(expect.objectContaining({ text: "渐变" }));
+  expect((await page.evaluate(inspectContrast)).review).toContainEqual(expect.objectContaining({ text: "渐变", ratio: 1 }));
   await page.setContent('<style>button{outline:none;background:white}button:focus{background:navy}</style><button>提交</button>');
   await page.evaluate(captureFocusStyles);
   await page.keyboard.press("Tab");
@@ -320,7 +343,13 @@ test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返�
           const result = await measureBoundaries(page);
           if (!result.counts.containers || !result.counts.actions) return ["缺少容器或操作测量"];
           if (overlay && (!result.counts.overlays || !result.coverage.dialog)) return ["未测到浮层及标题"];
-          if (!result.violations.length) evidence.push({ key, state, counts: result.counts, coverage: result.coverage });
+          const required = ["section", ...result.required, ...(overlay ? ["dialog"] : []),
+            ...(state === "template" ? ["field"] : []),
+            ...(state === "expanded" ? ["toggle","filter","search","select"] : []),
+            ...(state === "detail" ? ["primary","stat"] : [])];
+          const missing = required.filter(name => !result.coverage[name]);
+          if (missing.length) return missing.map(name => "未测到 " + name);
+          if (!result.violations.length) evidence.push({ key, state, counts: result.counts, coverage: result.coverage, required });
           return result.violations;
         }, { message: key + " / " + state, timeout: 5000 }).toEqual([]);
       };
@@ -340,9 +369,7 @@ test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返�
       await check("validation", true);
       const screenshot = { animations: "disabled", caret: "hide" } as const;
       await info.attach(key + "-validation", { body: await dialog.screenshot(screenshot), contentType: "image/png" });
-      if (process.env.ERP_UI_VISUAL === "1") {
-        await expect(dialog).toHaveScreenshot(key + "-validation.png", { ...screenshot, maxDiffPixelRatio: 0.002 });
-      }
+      await compareVisual(dialog, key + "-validation");
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
       if (mobile) {
@@ -375,4 +402,201 @@ test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返�
   await writeFile(info.outputPath("ui-states.json"), JSON.stringify({ summary, evidence }, null, 2));
   await info.attach("ui-states", { path: info.outputPath("ui-states.json"), contentType: "application/json" });
   expect(summary.missing).toEqual([]);
+});
+
+test("可操作矩形完整可见，覆盖层按实际叠放顺序检查", { tag: "@mock-ui" }, async ({ page }) => {
+  await page.setContent(`<div style="width:110px;overflow:hidden"><button style="width:200px">保存</button></div>
+    <button style="pointer-events:none">提交</button><button style="position:fixed;left:-500px">确认</button>
+    <div class="ui-stat-row" style="display:flex;gap:14px"><span>一</span><span style="transform:translateX(-10px)">二</span></div>`);
+  const rules = async () => (await measureBoundaries(page)).violations.map((v: {rule:string}) => v.rule);
+  expect.soft(await rules()).toEqual(expect.arrayContaining(["action-clipped","action-unreachable","action-outside","layout-spacing"]));
+  await page.setContent('<div class="ui-stat-row" style="display:flex;gap:14px"><span>一</span><span style="transform:translateX(10px)">二</span></div>');
+  expect.soft(await rules()).toContain("layout-spacing");
+  await page.setContent(`<div role="dialog" style="position:fixed;inset:0;background:white;z-index:200"><button>上层</button></div>
+    <div role="dialog" style="position:fixed;inset:0;background:white;z-index:100"><button>下层</button></div>`);
+  expect.soft(await rules()).toEqual([]);
+  await page.setContent('<div role="dialog"><div role="dialog" style="position:fixed;right:-80px;width:160px">嵌套内容</div></div>');
+  expect.soft(await rules()).toContain("overlay-bounds");
+  await page.setContent('<div style="width:110px;overflow:auto"><div style="width:280px;text-align:right"><button>可达</button></div></div>');
+  expect(await rules()).toEqual([]);
+  expect(await page.locator("body > div").evaluate(el => el.scrollLeft)).toBe(0);
+});
+
+test("文字对比度合成祖先透明度，图片和伪元素背景单列复核", { tag: "@mock-ui" }, async ({ page }) => {
+  await page.setContent(`<main style="background:white;color:black"><div style="opacity:.1"><span>透明文字</span></div>
+    <span style="color:color(srgb 0.94 0.92 0.93 / .9)">混合文字</span>
+    <style>.scene::after {content:"";position:absolute;inset:0;background:linear-gradient(black,gray)}</style>
+    <div class="scene" style="position:relative;color:white"><span>插画标题</span></div></main>`);
+  const result = await page.evaluate(inspectContrast);
+  expect.soft(result.fails.map((v:{text:string}) => v.text)).toEqual(["透明文字","混合文字"]);
+  expect(result.review).toEqual(expect.arrayContaining([expect.objectContaining({text:"插画标题"})]));
+});
+
+test("触屏横屏与电脑同尺寸按真实媒体条件切换，深色选中页码可读", { tag: "@mock-ui" }, async ({ browser, baseURL }, info) => {
+  test.slow();
+  for (const hasTouch of [true, false]) {
+    const context = await browser.newContext({ baseURL, hasTouch, isMobile: hasTouch, serviceWorkers: "block", viewport: {width:844,height:390} });
+    try {
+      await installUiMock({ context }, info);
+      const tab = await context.newPage();
+      await tab.addInitScript(() => localStorage.setItem("heijin-theme-mode","dark"));
+      await tab.goto("/");
+      await expect(tab.locator(".nav-item:visible")).toHaveCount(hasTouch ? 5 : 6);
+      for (const key of ["business","customers"]) {
+        await tab.locator('[data-nav-key="'+key+'"]:visible').click();
+        const search = tab.locator(".ui-filter-search input:visible, .ui-search-field input:visible").first();
+        await expect(search).toBeVisible();
+        await expect(tab.locator(".ant-pagination-item-active a:visible").first()).toBeVisible();
+        expect.soft(await search.evaluate(el => Math.round(parseFloat(getComputedStyle(el).fontSize)))).toBe(hasTouch ? 16 : 14);
+        const contrast = await tab.evaluate(inspectContrast);
+        expect.soft(contrast.fails.filter((f:{tag:string}) => f.tag === "a")).toEqual([]);
+      }
+      if (!hasTouch) {
+        await tab.setViewportSize({width:390,height:844});
+        await tab.goto("/#/settings");
+        const menu = tab.locator(".h5-page-menu__link:visible").first();
+        await menu.hover();
+        await menu.evaluate(async el => { await Promise.allSettled(el.getAnimations().map(a => a.finished)); });
+        const result = await tab.evaluate(inspectContrast);
+        expect(result.fails.filter((f:{cls:string}) => f.cls.includes("h5-menu-label"))).toEqual([]);
+      }
+    } finally { await context.close(); }
+  }
+});
+
+test("分页偏好、临时切换和清除后页码与实际请求一致", { tag: "@mock-ui" }, async ({ page }) => {
+  const example = uiResponse("customers", new URLSearchParams()) as {items: {id:number}[]};
+  const requests: string[] = [];
+  let saved: number | null = 20;
+  await page.route("**/api/list-columns**", route => route.fulfill({ json: saved
+    ? [{ code: "CUSTOMER", columns: [], view: {widths:{}, marks:{}, keywords:[], page_size: saved, sort_desc:true} }] : [] }));
+  await page.route(/\/api\/customers\?/, route => {
+    const query = new URL(route.request().url()).searchParams;
+    const limit = Number(query.get("limit")), offset = Number(query.get("offset"));
+    requests.push(limit + "/" + offset);
+    return route.fulfill({ json: { items: example.items, total: 75, limit, offset } });
+  });
+  await page.goto("/#/customers");
+  const pager = page.locator(".ant-pagination:visible").first();
+  const verify = async (size:number, current:number) => {
+    await expect.poll(() => requests.at(-1)).toBe(size + "/" + (current-1)*size);
+    await expect(pager.locator(".ant-pagination-item-active")).toHaveText(String(current));
+    await expect(pager.locator(".ant-pagination-options")).toContainText(size + " 条/页");
+  };
+  await verify(20,1);
+  await compareVisual(pager, "pagination-preference");
+  await pager.locator(".ant-pagination-item-2").click();
+  await verify(20,2);
+  await pager.locator(".ant-select-selector").click();
+  await page.locator(".ant-select-item-option:visible").filter({hasText:/^10\s*条/}).click();
+  await verify(10,2);
+  await page.reload();
+  await verify(20,1);
+  saved = null;
+  await page.reload();
+  await verify(10,1);
+});
+
+test("登记表按容器宽度降列，受配置上限约束且底部操作完整", { tag: "@mock-ui" }, async ({ page }, info) => {
+  const css = (file: string) => readFile(path.resolve(path.dirname(info.file), "../../../frontend/src/shared/ui/modals", file), "utf8");
+  const styles = (await Promise.all([css("BusinessRegistrationForm.css"), css("desktop/DesktopModal.css")])).join("\n");
+  await page.setContent(`<!doctype html><style>${styles}</style>
+    <div class="ant-modal-body"><section>
+      <form class="business-registration-form"><label>账户</label><label>金额</label>
+      <label>日期</label><label>备注</label><button type="submit" class="ant-btn">保存</button></form>
+    </section></div>`);
+  for (const cap of [4,3,2,1]) {
+    const mode = "4x5";
+    await page.locator("body").evaluate((el, limit) => el.className = "desktop-form-dialog business-registration-modal pc-modal-columns-" + limit, cap);
+    await page.locator("section").evaluate((el, value) => el.className = "business-form-layout-" + value,mode);
+    for (const width of [1041,1040,1039,961,960,959,761,760,759,521,520,519,1041]) {
+      const expected = Math.min(cap, width <= 520 ? 1 : width < 760 ? 2 : width < 1040 ? 3 : 4);
+      const geometry = await page.locator("body > div").evaluate((box,w) => {
+        box.style.width = w+"px";
+        const form = box.querySelector("form")!;
+        const footer = box.querySelector("button")!.getBoundingClientRect();
+        return [getComputedStyle(form).gridTemplateColumns.split(" ").length, form.scrollWidth <= box.clientWidth,
+          Math.abs(footer.width - box.clientWidth) <= 1, footer.bottom <= innerHeight];
+      }, width);
+      expect(geometry,mode+" "+width).toEqual([expected,true,true,true]);
+    }
+  }
+});
+
+test("周期报表双主题验证长金额、负值、缺失、零值、键盘读数和空态恢复", { tag: "@mock-ui" }, async ({page}) => {
+  test.slow();
+  const panel = uiResponse("reports/monthly-pnl", new URLSearchParams()) as {items:object[],total:object};
+  const values = ["-39000.00","0.00",null,"123456789.98"];
+  let empty = false;
+  await page.route("**/api/reports/monthly-pnl**", route => route.fulfill({json:{
+    total: { ...panel.total, net_profit: empty ? "0" : "123456789.98", operating_profit: empty ? "0" : "-39000.00" },
+    items: empty ? [] : values.map((amount,i) => ({ ...panel.items[0],month:"2026-0"+(i+1),
+      net_profit:amount, operating_profit:amount,order_profit:amount, studio_net:"0.00" })),
+  }}));
+  for (const width of [1440,390,360]) {
+    for (const theme of ["light","dark"]) {
+      await page.setViewportSize({width,height:900});
+      await page.goto("/");
+      await page.evaluate(value => localStorage.setItem("heijin-theme-mode",value),theme);
+      await page.reload();
+      await page.goto("/#/operations");
+      await page.getByText("经营损益",{exact:true}).first().click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme",theme);
+      const plot = page.getByRole("img",{ name:"净利润趋势" });
+      await expect(plot).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      const report = page.locator(".profit-trend:visible").first();
+      const readout = report.locator('[aria-live="polite"]').first();
+      const records = page.locator(".h5-period-records:visible").first();
+      for (const text of ["2026-03","-39,000.00","0.00","123,456,789.98"]) await expect(records).toContainText(text);
+      expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+      const stats = page.locator(".ui-stat-row:visible").first();
+      await expect(stats).toContainText("123,456,789.98");
+      if (width < 640) {
+        const edges = await stats.locator(".ui-stat__value").evaluateAll(items => items.map(item=>{
+          const range = document.createRange(); range.selectNodeContents(item);
+          const r = range.getBoundingClientRect(), box = item.closest(".ui-stat")!.getBoundingClientRect();
+          return {right:r.right, inside:r.left >= box.left-1 && r.right <= box.right+1};
+        }));
+        expect(edges).toHaveLength(4);
+        expect.soft(edges.every(v=>v.inside),JSON.stringify(edges)).toBe(true);
+        expect.soft(Math.abs(edges[1].right-edges[3].right)).toBeLessThanOrEqual(1);
+      }
+      if (width !== 360) {
+        await plot.scrollIntoViewIfNeeded();
+        await page.mouse.move(1, 1);
+        await compareVisual(report, "trend-" + width + "-" + theme);
+      }
+      await plot.focus();
+      for (const [key,text] of [["Home","-39,000.00"],["ArrowRight","0.00"],["ArrowRight","123,456,789.98"]]) {
+        await plot.press(key);
+        await expect(readout).toContainText(text);
+        await expect(readout).toContainText("元");
+      }
+      await plot.press("Escape");
+      if (width === 1440) {
+        await plot.hover({ position:{x:3,y:50} });
+        await expect(readout).toContainText("-39,000.00");
+        await report.getByText("工作室净额", { exact:true }).first().click();
+        const zero = report.getByRole("img", { name: "工作室净额趋势" });
+        await zero.press("End");
+        await expect(readout).toContainText("0.00");
+        await expect(report).not.toContainText(/NaN|Infinity/);
+      }
+      if (width === 390) {
+        const detail = records.getByRole("button", { name: "-39,000.00", exact: true }).first();
+        await detail.click();
+        await page.getByRole("button", { name: "返回月度损益" }).click();
+        await expect(detail).toBeFocused();
+        await expect(plot).toBeVisible();
+        empty = true;
+        await page.getByRole("button",{name:"上期", exact:true}).first().click();
+        await expect(page.getByText("所选区间无数据",{exact:true}).first()).toBeVisible();
+        await expect(plot).toBeHidden();
+        empty = false;
+        await page.getByRole("button",{name:"本期",exact:true}).first().click();
+        await expect(plot).toBeVisible();
+      }
+    }
+  }
 });

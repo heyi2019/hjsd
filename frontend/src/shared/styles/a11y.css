@@ -64,7 +64,7 @@
 
 /* ── 跳转到主内容（WCAG 2.4.1 Bypass Blocks）──
    键盘用户 Tab 首站命中，跳过整条侧栏导航。默认绝对定位移出视口（不占位、不遮挡），
-   仅在 :focus-visible 时滑入；用 transform 而非 top，不开布局回流。
+   仅在获得焦点时滑入；用 transform 而非 top，不开布局回流。
    HashRouter 下 href 仅作语义与无 JS 回退，实际跳转由 onClick preventDefault + focus 完成。 */
 .skip-link {
   position: absolute;
@@ -80,7 +80,7 @@
   text-decoration: none;
   transform: translateY(calc(-100% - var(--space-5)));
 }
-.skip-link:focus-visible {
+.skip-link:focus {
   outline: var(--border-w-2) solid var(--color-primary);
   outline-offset: var(--border-w-2);
   transform: translateY(0);

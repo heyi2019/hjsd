@@ -88,7 +88,7 @@
     box-shadow: var(--h5-panel-shadow);
   }
   & > :is(section.ui-stack, .h5-customer-profile__extra) {
-    gap: var(--space-2);
+    gap: var(--layout-section-gap);
     & .customer-detail__section-title { margin: 0; }
     & > .ant-space {
       width: 100%;

@@ -21,13 +21,13 @@ function checkToolbar(file, css, fail) {
         required.delete("actions");
         return;
       }
-      if (shared && decl.parent === rule && ((prop === "gap" && value === "var(--toolbar-gap)") ||
+      if (shared && decl.parent === rule && ((prop === "gap" && value === "var(--layout-filter-gap)") ||
           (prop === "flex" && value === "0 0 auto"))) required.delete(prop);
       if (decl.parent !== rule && !decl.parent.selector?.startsWith("&:")) return;
       const pushed = /^(margin|margin-left|margin-inline|margin-inline-start)$/.test(prop) && /\bauto\b/.test(value);
       const spread = prop === "justify-content" && /end|space-between|space-around|space-evenly/.test(value);
       const wrap = prop === "flex-wrap" && (row ? value !== "wrap" : value !== "nowrap");
-      const gap = /^(gap|column-gap|row-gap)$/.test(prop) && !/^var\(--(toolbar|layout-filter|desk-filter)-gap\)$/.test(value);
+      const gap = /^(gap|column-gap|row-gap)$/.test(prop) && !/^var\(--(layout-filter|desk-filter)-gap\)$/.test(value);
       if (pushed || spread || wrap || gap || (row && prop === "display" && value === "grid")) {
         fail("pc-toolbar-layout", file, decl.source.start.line, "筛选间距 10px，时序与导出整组靠左换行");
       }

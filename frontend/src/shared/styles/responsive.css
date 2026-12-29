@@ -53,6 +53,10 @@
 @media (max-width: 640px),
   (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
   (orientation: landscape) and (pointer: fine) and (hover: none) and (max-height: 500px) {
+  /* iOS 聚焦小于 16px 的输入框时会自动放大页面。 */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select {
+    font-size: var(--fs-input-touch) !important;
+  }
   .app-shell {
     display: block;
     /* 五等分时为「工作台」的三个字留足一行，放大文字也同步增加正文底距。 */
@@ -118,10 +122,6 @@
 }
 
 @media (max-width: 640px) {
-  /* iOS 聚焦小于 16px 的输入框时会自动放大页面。 */
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select {
-    font-size: var(--fs-input-touch) !important;
-  }
   /* 宽内容在各自容器内滚动，避免页面级横向平移。 */
   html, body { overflow-x: hidden; }
   .page-content { overflow-x: auto; max-width: 100%; }

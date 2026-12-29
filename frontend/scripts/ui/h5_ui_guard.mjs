@@ -1,3 +1,5 @@
+import ts from "typescript";
+import { literal, parseScript } from "./guard_syntax.mjs";
 import { viewport } from "./standards.mjs";
 /** H5 独立样式和共享布局的静态检查。实际导航权限、触摸与溢出由界面测试覆盖。 */
 
@@ -17,7 +19,7 @@ function requireDeclaration(root, file, selector, prop, expected, fail) {
   fail("h5-layout", file, declaration?.source.start.line ?? 1, `检查 ${selector} 的 ${prop}，须保留 H5 布局`);
 }
 
-function checkNavigation(css, file, fail) {
+function checkNavigation(css, file, fail, sources) {
   const media = css.nodes.find(node => node.type === "atrule" && node.name === "media" &&
     node.nodes?.some(rule => rule.type === "rule" && rule.selectors.includes(".sidebar.glass")));
   const conditions = new Set(compact(media?.params ?? "").split(","));
@@ -26,11 +28,28 @@ function checkNavigation(css, file, fail) {
     "(orientation:landscape)and(pointer:coarse)and(max-height:" + viewport.landscapeHeight + "px)",
     "(orientation:landscape)and(pointer:fine)and(hover:none)and(max-height:" + viewport.landscapeHeight + "px)",
   ];
+  const hook = "H5/shared/hooks/useH5Viewport.ts";
+  const script = parseScript(hook, sources.get(hook) ?? "", fail);
+  const mediaCalls = script.calls.filter(c => ts.isPropertyAccessExpression(c.expression) && c.expression.name.text === "matchMedia");
+  const arg = mediaCalls.length === 1 ? mediaCalls[0].arguments[0] : null;
+  const query = arg && ts.isIdentifier(arg)
+    ? script.declarations.find(d => d.name?.text === arg.text && d.parent.flags & ts.NodeFlags.Const)?.initializer : arg;
+  let value = literal(query);
+  if (query && ts.isCallExpression(query) && ts.isPropertyAccessExpression(query.expression)
+    && query.expression.name.text === "join" && ts.isArrayLiteralExpression(query.expression.expression)
+    && literal(query.arguments[0])?.trim() === ",") {
+    value = query.expression.expression.elements.map(literal).join(",");
+  }
+  const actual = compact(value ?? "").split(",");
+  if (actual.length !== required.length || required.some(q => !actual.includes(q))) {
+    fail("h5-viewport", hook, 1, "运行时断点与共享标准不一致");
+  }
   if (!media || conditions.size !== required.length || required.some(query => !conditions.has(query))) {
     fail("h5-viewport", file, 1, "手机导航须覆盖窄窗口和横屏手机，保持与 useH5Viewport 一致");
     return;
   }
   const check = (selector, prop, value) => requireDeclaration(media, file, selector, prop, value, fail);
+  check('input:not([type="checkbox"]):not([type="radio"]):not([type="range"])', "font-size", "var(--fs-input-touch)");
   check(".sidebar.glass", "position", "fixed");
   check(".sidebar.glass", "inset-block-end", "0");
   check(".sidebar.glass", "padding", /env\(safe-area-inset-bottom\)/);
@@ -66,7 +85,7 @@ function checkRowActionOverrides(css, file, fail) {
   });
 }
 
-export function checkH5Css(files, fail) {
+export function checkH5Css(files, fail, sources) {
   const responsive = "src/shared/styles/responsive.css";
   const records = "H5/shared/ui/H5TableRecord.css";
   for (const file of [responsive, records]) {
@@ -75,7 +94,7 @@ export function checkH5Css(files, fail) {
   for (const [file, css] of files) {
     if (file !== responsive && !file.startsWith("H5/")) continue;
     if (file === responsive) {
-      checkNavigation(css, file, fail);
+      checkNavigation(css, file, fail, sources);
       continue;
     }
     if (file !== records) checkRowActionOverrides(css, file, fail);

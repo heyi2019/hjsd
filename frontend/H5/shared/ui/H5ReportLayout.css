@@ -46,6 +46,10 @@
         background: transparent !important;
         border: 0;
         box-shadow: none;
+        &:nth-child(even) > :is(.ui-stat__label, .ui-stat__value, .ui-stat__hint) {
+          text-align: end;
+          justify-content: flex-end;
+        }
         &:nth-child(even)::after {
           content: "";
           position: absolute;

@@ -6,6 +6,11 @@ export function summarizeCoverage(rows, required = []) {
     for (const [key, n] of Object.entries(row.counts ?? {})) counts[key] = (counts[key] ?? 0) + n;
   }
   const missing = required.filter(key => !(measured[key] > 0));
+  for (const row of rows) {
+    for (const key of row.required ?? []) {
+      if (!(row.coverage?.[key] > 0)) missing.push([row.width, row.key, row.state, key].filter(Boolean).join("/"));
+    }
+  }
   const unobserved = Object.keys(measured).filter(key => measured[key] === 0 && !required.includes(key));
   return { samples: rows.length, counts, measured, missing, unobserved };
 }

@@ -31,6 +31,7 @@
   /* 面板 / 强调（--panel/--accent/--accent-cyan 已删除，改用 --color-surface/--color-primary/--color-info） */
   --soft: rgba(118, 118, 128, 0.12);
   --on-accent: #fff;
+  --accent-solid: #0a63d8;
   --danger-button-bg: #b23b3b;
   /* 表格/列表行微交互（2026-10-13 Apple 流体）：hover 复用既有 --brand-soft（蓝系，与品牌一致）；
      selected 用更强的蓝填充以区别于 hover。深色在 [data-theme=dark] 覆盖。 */
@@ -162,6 +163,10 @@
   /* 2026-11-12 用户裁决：全站控件高度口径回退 44px→36px（推翻 Issue #17 的 iOS HIG 44pt 结论），
      与 forms.css / StudioExpensePanel.css 等注释口径重新对齐；触控目标低于 44pt 属知情取舍。 */
   --ui-control-height: 36px;
+  --ui-control-height-inset: 34px;
+  --ui-control-height-dense: 28px;
+  --ui-control-height-touch: 48px;
+  --radius-toolbar: 9px;
   --proof-tile-size: 98px;
   --ui-control-height-compact: 30px;
   --ui-control-height-chip: 24px;
@@ -425,11 +430,11 @@
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* 页面/整块入场：自下方轻微升起 + 淡入，1.5% 过冲由 --ease-spring 的峰值 1.015 提供。
+/* 页面入场只作纵向位移和淡入，避免页签在挂载时缓存缩放后的错误宽度。
    用于 AppShell 导航切换时重挂载的 .page-enter 容器，替代「硬切换、零转场」。 */
 @keyframes ui-page-rise {
-  from { opacity: 0; transform: translateY(10px) scale(0.99); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 /* 表格/列表行入场：仅自下方 6px 微升 + 淡入，不做 scale（表格行 scale 会横向抖动/裁切）。

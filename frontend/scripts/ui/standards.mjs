@@ -5,6 +5,8 @@ export const spacing = {
 export const base = {
   "font-size": "106.25%",
   "--ui-control-height": "36px", "--ui-control-height-md": "32px", "--ui-control-height-compact": "30px",
+  "--ui-control-height-inset": "34px", "--ui-control-height-dense": "28px", "--ui-control-height-touch": "48px",
+  "--radius-toolbar": "9px", "--fs-input-touch": "16px", "--ui-control-height-lg": "36px",
   "--ui-control-height-sm": "24px", "--ui-control-height-chip": "24px", "--radius-control": "11px",
   "--space-1": "4px", "--space-1-half": "6px", "--space-2": "8px", "--space-2-half": "10px",
   "--space-3": "12px", "--space-px14": "14px", "--space-4": "16px",
@@ -20,7 +22,7 @@ const text = name => textSizes["--fs-" + name];
 const height = px("--ui-control-height");
 const pair = (pc, h5) => [pc, h5 ?? pc];
 export const standard = {
-  viewport, tolerance: { geometry: 1, type: 0.1 },
+  viewport, columns: { singleMax: 520, tripleMin: 760, fourMin: 1040 }, tolerance: { geometry: 1, type: 0.1 },
   gaps: Object.fromEntries(Object.entries(spacing).map(([key, values]) =>
     [key, values.map(id => px("--space-" + id))])),
   compactHeading: px("--space-2"),
@@ -30,7 +32,7 @@ export const standard = {
     { key: "card", label: "卡片标题", selector: ".ant-card-head-title, .ui-card-heading", font: pair(text("callout"), text("subheadline")) },
     { key: "dialog", label: "弹窗和抽屉标题", selector: ".ant-modal-title, .ant-drawer-title", font: pair(text("18"), text("subheadline")) },
     { key: "search", label: "搜索框", selector: ".ui-filter-search, .ui-search-field", height },
-    { key: "searchText", label: "搜索输入文字", selector: ":is(.ui-filter-search,.ui-search-field) input, input.ui-search-field", font: pair(text("14"), text("callout")) },
+    { key: "searchText", label: "搜索输入文字", selector: ":is(.ui-filter-search,.ui-search-field) input, input.ui-search-field", font: pair(text("14"), px("--fs-input-touch")) },
     { key: "select", label: "工具栏单选", selector: ".ui-toolbar-select", font: pair(text("14")), height },
     { key: "toggle", label: "筛选开关", selector: ".ui-h5-list-query .ui-filter-toggle", font: [null,text("footnote")], height },
     { key: "primary", label: "手机工具栏主操作", selector: ".h5-toolbar-action", font: [null,text("14")], height },

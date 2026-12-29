@@ -90,7 +90,7 @@
   }
   & .ant-input-number-affix-wrapper:has(input:placeholder-shown) .ant-input-number-suffix { display: none; }
   & .ant-input-number-affix-wrapper:has(input:disabled) {
-    --ui-control-height: var(--sz-28);
+    --ui-control-size: var(--ui-control-height-dense);
     background: color-mix(in srgb, var(--color-text-secondary) 6%, transparent);
     border-color: transparent;
     box-shadow: none;

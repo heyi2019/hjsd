@@ -65,7 +65,7 @@ export function checkStyles({ sources }, fail) {
     css.walkAtRules("keyframes", rule => keyframes.add(rule.params.trim().replace(/^(['"])(.*)\1$/, "$2")));
   }
   checkSpacing(styles, fail);
-  checkH5Css(styles, fail);
+  checkH5Css(styles, fail, sources);
   const viewport = sources.get("H5/shared/hooks/useH5ModalViewport.ts");
   for (const [file, css] of styles) {
     checkDesktopCss(file, css, fail);

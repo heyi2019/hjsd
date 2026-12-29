@@ -17,7 +17,14 @@ export function useConversationMessages(active: boolean, target: WechatConversat
     if (!active || !target) return;
     const { token, signal } = messageRequest.startRead(); setMessageLoading(true); setMessageError(null); setMessages([]);
     void wechatApi.messages(target.id, { limit: messageSize, offset: (messagePage - 1) * messageSize, order: "desc" }, signal).then((data) => {
-      if (messageRequest.isCurrent(token)) { setMessages(data.items); setMessageTotal(data.total); }
+      if (!messageRequest.isCurrent(token)) return;
+      setMessageTotal(data.total);
+      const lastPage = Math.max(1, Math.ceil(data.total / messageSize));
+      if (messagePage > lastPage) {
+        setMessagePage(lastPage);
+        return;
+      }
+      setMessages(data.items);
     }).catch((err: unknown) => { if (messageRequest.isCurrent(token)) setMessageError(normalizeError(err)); })
       .finally(() => { if (messageRequest.isCurrent(token)) setMessageLoading(false); });
   }, [active, messageRequest, target?.id, messagePage, messageSize]);

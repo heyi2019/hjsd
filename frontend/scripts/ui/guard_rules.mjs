@@ -1,6 +1,6 @@
 import {
-  DATE_OWNER, FILTER_TAGS, FORM_SCOPE_WHITELIST, INLINE_STYLE_ALLOWLIST, MODAL_OWNERS,
-  POOL_OWNER, READ_ONLY_BUTTONS, REGISTRATION_OWNER, SEARCH_OWNER, SELECT_OWNER,
+  DATE_OWNER, FILTER_TAGS, FIXED_FORMS, DYNAMIC_WIDTHS, MODAL_OWNERS,
+  POOL_OWNER, BUTTON_EXCEPTIONS, REGISTRATION_OWNER, SEARCH_OWNER, SELECT_OWNER,
 } from "./guard_exceptions.mjs";
 
 // 级别默认阻断。页面、视图和脚本的边界见 guard_sources，样式按文件和端别分派。
@@ -16,11 +16,11 @@ export const rules = {
   "pc-toolbar-search": block("PC 视图", "5", SEARCH_OWNER),
   "no-antd-statistic": warn("页面", "5"),
   "no-antd-tag": warn("页面", "5", FILTER_TAGS),
-  "no-raw-button": warn("页面", "5", READ_ONLY_BUTTONS),
+  "no-raw-button": warn("页面", "5", BUTTON_EXCEPTIONS),
   "no-raw-table": warn("页面", "5"),
   "no-raw-select": warn("视图", "5", SELECT_OWNER),
-  "no-inline-style": warn("视图", "10", INLINE_STYLE_ALLOWLIST),
-  "form-scope": warn("视图", "0.3", FORM_SCOPE_WHITELIST),
+  "no-inline-style": warn("视图", "10", DYNAMIC_WIDTHS),
+  "form-scope": warn("视图", "0.3", FIXED_FORMS),
   "normalize-error": warn("页面", "8.1"),
   port: block("API 客户端", "8.1"),
   "status-label": block("StatusTag 与后端枚举", "5"),

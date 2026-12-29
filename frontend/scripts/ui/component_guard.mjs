@@ -1,7 +1,7 @@
 import ts from "typescript";
 import { rules } from "./guard_rules.mjs";
 import { literal, properties } from "./guard_syntax.mjs";
-import { checkQuota, checkFragments } from "./guard_exceptions.mjs";
+import { checkTargets } from "./guard_exceptions.mjs";
 
 const replacements = new Map([
   ["Statistic", ["no-antd-statistic", "统计使用 StatCard / StatRow"]],
@@ -58,7 +58,7 @@ export function checkComponents(script, page) {
   const inline = [];
   for (const { name, node, attrs, namespace } of elements) {
     for (const attr of node.attributes.properties) {
-      if (ts.isJsxAttribute(attr) && ["style", "styles"].includes(attr.name.text)) inline.push(attr);
+      if (ts.isJsxAttribute(attr) && ["style", "styles"].includes(attr.name.text)) inline.push({ node: attr, target: name + "." + attr.getText() });
     }
     if (namespace && name === "Modal" && !rules["shared-modal"].exception.has(file)) report("shared-modal", node, modal);
     if (namespace && name === "Select" && file !== rules["no-raw-select"].exception) report("no-raw-select", node, select);
@@ -75,10 +75,11 @@ export function checkComponents(script, page) {
     }
     if (page && name === "StatCard") checkCount(attrs, node, report);
   }
-  checkQuota(script, "no-inline-style", rules["no-inline-style"].exception, inline, "样式迁移到共享 CSS 和设计令牌");
+  checkTargets(script, "no-inline-style", rules["no-inline-style"].exception, inline, "样式迁移到共享 CSS 和设计令牌");
   if (!page) return;
   for (const node of objects) checkCount(properties(node.properties), node, report);
   for (const [tag, [id, message]] of replacements) {
-    checkFragments(script, id, rules[id].exception, elements.filter(item => item.name === tag), message);
+    const hits = elements.filter(item => item.name === tag).map(({ node, element }) => ({ node, target: element.getText() }));
+    checkTargets(script, id, rules[id].exception, hits, message);
   }
 }

@@ -1,7 +1,22 @@
 import ts from "typescript";
-import { checkQuota } from "./guard_exceptions.mjs";
+import { checkTargets } from "./guard_exceptions.mjs";
 import { rules } from "./guard_rules.mjs";
 import { properties } from "./guard_syntax.mjs";
+
+function formTarget({ name, node, attrs }) {
+  const props = attrs.get("formProps")?.expression;
+  const finish = attrs.get("onFinish")?.expression ?? props?.properties?.find(item => item.name?.text === "onFinish");
+  let handler = finish?.initializer ?? finish;
+  if (handler && ts.isShorthandPropertyAssignment(handler)) handler = handler.name;
+  if (handler && ts.isConditionalExpression(handler)) handler = handler.condition;
+  if (handler && ts.isArrowFunction(handler)) {
+    let call = handler.body;
+    if (ts.isBlock(call)) call = call.statements[0]?.expression;
+    if (call && (ts.isAwaitExpression(call) || ts.isVoidExpression(call))) call = call.expression;
+    handler = call && ts.isCallExpression(call) ? call.expression : undefined;
+  }
+  return { node, target: name + ":" + handler?.getText() };
+}
 
 function submits({ name, attrs }) {
   if (!["Form", "BusinessRegistrationForm", "BusinessRegistrationModal"].includes(name)) return false;
@@ -24,7 +39,7 @@ export function checkForms(script) {
     !renderers.has(attrs.get("renderContent")?.expression?.text) &&
     !providers.some(p => contains(element, p.element) || contains(p.element, element))
     && !hooks.some(hook => ts.findAncestor(hook, n => ts.isFunctionLike(n) && contains(n, element))));
-  checkQuota(script, "form-scope", rules["form-scope"].exception, missing.map(item => item.node),
-    "录入表单请接入设置中的表单字段配置，固定字段操作须说明原因并限定数量");
+  checkTargets(script, "form-scope", rules["form-scope"].exception, missing.map(formTarget),
+    "录入表单请接入设置中的表单字段配置，固定字段操作须登记归属和提交函数");
   return forms.length - missing.length;
 }

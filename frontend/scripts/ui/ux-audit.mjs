@@ -2,10 +2,10 @@
  * UX 巡检脚本 —— 对运行中的前端做一次真实浏览器体验体检。
  *
  * 覆盖：CLS、文字对比度（WCAG AA）、触控目标、可访问名、键盘焦点环、
- *      三档视口横向溢出、控制台异常、500 错误可见性、导航状态保持。
+ *      双端容器、间距、浮层和操作边界、控制台异常、500 错误可见性、导航状态保持。
  *
  * 用法：
- *   1) cd frontend && VITE_API_BASE=/api ./node_modules/.bin/vite --port 5180 --strictPort
+ *   1) cd frontend && VITE_API_BASE=/api npm run dev -- --port 5180 --strictPort
  *   2) node scripts/ui/ux-audit.mjs
  * 环境变量：UXP_BASE（默认 http://localhost:5180/）、UXP_OUT（默认 /tmp/ux-audit）
  *
@@ -13,6 +13,7 @@
  */
 import { createRequire } from "node:module";
 import fs from "node:fs";
+import { inspectBoundaries } from "./ux-boundaries.mjs";
 const require = createRequire(new URL("../../package.json", import.meta.url));
 const { chromium } = require("playwright");
 
@@ -139,7 +140,11 @@ const PAGES = [
 const VIEWPORTS = [
   { w: 1440, h: 900, name: "desktop" },
   { w: 768, h: 1024, name: "tablet" },
+  { w: 641, h: 844, name: "desktop-min" },
+  { w: 640, h: 844, name: "mobile-max" },
+  { w: 390, h: 844, name: "mobile-standard" },
   { w: 375, h: 812, name: "mobile" },
+  { w: 360, h: 800, name: "mobile-narrow" },
 ];
 
 function bind(page, bucket) {
@@ -172,7 +177,8 @@ async function navTo(page, p) {
   await page.waitForTimeout(1800);
   if (p.tab) {
     const tab = page.getByRole("tab", { name: p.tab }).first();
-    if (await tab.count()) { await tab.click(); await page.waitForTimeout(1500); }
+    await tab.click({ timeout: 15000 });
+    await page.waitForTimeout(1500);
   }
 }
 
@@ -273,6 +279,13 @@ async function navTo(page, p) {
         navItemsVisible: Array.from(document.querySelectorAll(".nav-item")).filter((n) => n.getBoundingClientRect().width > 0).length,
         moreBtn: Boolean(document.querySelector('.nav-list [data-nav-key="me"]')?.getBoundingClientRect().width),
       }));
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      const boundaries = await page.evaluate(inspectBoundaries);
+      responsive[vp.name].boundaries = boundaries;
+      if (!boundaries.counts.containers || boundaries.violations.length) {
+        console.error(`[边界] ${p.name} ${vp.w}px 受检容器 ${boundaries.counts.containers}，异常 ${boundaries.violations.length} 项`);
+        process.exitCode = 1;
+      }
       await page.screenshot({ path: `${OUT}/shots/${p.key}-${vp.name}.png` });
     }
 

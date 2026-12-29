@@ -224,3 +224,16 @@ it("静态 UI 守卫变更执行守卫和系统专项回归", async () => {
   expect(plan).toContain("tests/frontend/unit/system/ui-guards.test.ts");
   expect(plan).not.toContain("test:full");
 });
+
+it("浏览器边界巡检变更定位到模拟站冒烟，沿用 E2E 选测", async () => {
+  for (const file of ["ux-boundaries.mjs", "ux-audit.mjs"]) {
+    const source = "frontend/scripts/ui/" + file;
+    const { stdout } = await execFileAsync("python3", ["-c",
+      "from scripts.ops.e2e_test_scope import select; import sys; print(select([sys.argv[1]], False))", source],
+      { cwd: path.dirname(frontend) });
+    expect(stdout).toContain("tests/e2e/system/smoke.spec.ts");
+    const plan = await selected(source);
+    expect(plan).toContain("test:e2e:mock -- system/smoke.spec.ts");
+    expect(plan).not.toContain("test:full");
+  }
+});

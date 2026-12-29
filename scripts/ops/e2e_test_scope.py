@@ -132,6 +132,8 @@ SOURCE_PREFIXES = (
 )
 
 SOURCE_FILES = {
+    "frontend/scripts/ui/ux-audit.mjs": (SMOKE_SPEC,),
+    "frontend/scripts/ui/ux-boundaries.mjs": (SMOKE_SPEC,),
     **CUSTOMER_API_FILES,
     "tests/e2e/support/modal-workflows.ts": (ORDER_IMPORT,),
     "tests/e2e/support/import-workbook.ts": (ORDER_IMPORT,),

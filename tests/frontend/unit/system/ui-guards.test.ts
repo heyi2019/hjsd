@@ -429,3 +429,38 @@ it("任意业务目录复用布局原语时禁止用私有间距覆盖双端标�
     ]);
   });
 });
+
+it("例外不能转借给同文件的其他提交、样式、筛选操作或同名业务目录", () => {
+  withGuard((frontend, run) => {
+    function replace(file: string, before: string, after: string) {
+      const target = path.join(frontend, file);
+      const source = readFileSync(target, "utf8");
+      expect(source).toContain(before);
+      writeFileSync(target, source.replace(before, after));
+    }
+    const login = "src/settings/auth/LoginPage.tsx";
+    const select = "src/shared/ui/toolbar/ToolbarSelect.tsx";
+    const tag = "src/business/orders/ledger/OrdersLedgerCard.tsx";
+    replace(login, "onFinish={submit}", "onFinish={save}");
+    appendFileSync(path.join(frontend, login), "\nconst extra = <Button onClick={save}>新增</Button>;");
+    replace(select, "...style, width", "...style, color: 'blue'");
+    replace(tag, "onClose={() => { setOrderStatusFilter", "onClose={() => { save(); setOrderStatusFilter");
+    writeFileSync(path.join(frontend, "src/settings/auth/LoginPageCopy.tsx"), "const item = <Button>保存</Button>;");
+    const result = run();
+    for (const [id, file] of [["form-scope", login], ["no-inline-style", select], ["no-antd-tag", tag],
+      ["no-raw-button", login], ["no-raw-button", "src/settings/auth/LoginPageCopy.tsx"]]) {
+      expect(result.stderr).toContain("[" + id + "] " + file + ":");
+    }
+  });
+});
+
+it("共享入口消失时阻断构建，名称相近的业务文件不能替代", () => {
+  withGuard((frontend, run) => {
+    const owner = "src/shared/ui/DateField.tsx";
+    rmSync(path.join(frontend, owner));
+    writeFileSync(path.join(frontend, "src/customers/DateField.tsx"), "export const field = 1;");
+    const result = run();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("[guard-input] " + owner + ":1");
+  });
+});

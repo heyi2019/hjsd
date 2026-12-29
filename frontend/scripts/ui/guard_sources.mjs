@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 import postcss from "postcss";
-import { PAGE_EXCLUSIONS } from "./guard_exceptions.mjs";
+import { COMPONENT_ROOTS } from "./guard_exceptions.mjs";
 
 export function loadSources() {
   const sources = new Map();
@@ -23,7 +23,7 @@ export function loadSources() {
   const jsx = scripts.filter(file => file.endsWith(".tsx") && !file.endsWith(".test.tsx"));
   return {
     sources, scripts,
-    pages: jsx.filter(file => !PAGE_EXCLUSIONS.some(part => file.includes(part))),
+    pages: jsx.filter(file => !COMPONENT_ROOTS.some(root => file.startsWith(root))),
     views: jsx.filter(file => !file.includes("src/test")),
     enums: readFileSync("../backend/app/domain/enums.py", "utf8"),
   };
@@ -41,7 +41,7 @@ export function guardReceipt({ sources, enums }) {
   add("enums.py", enums);
   for (const [file, text] of sources) add(file, text);
   for (const name of readdirSync(import.meta.dirname).sort()) {
-    if (name.endsWith(".mjs") && name !== "ux-audit.mjs") {
+    if (name.endsWith(".mjs") && !name.startsWith("ux-")) {
       add(name, readFileSync(join(import.meta.dirname, name), "utf8"));
     }
   }

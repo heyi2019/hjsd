@@ -619,6 +619,8 @@ it("同类控件不能用其他页面或主题的命中抵消缺测，正文数�
       doc.replace("选择使用 30px", "选择使用 40px"),
       doc.replace("横屏高度 ≤500px", "横屏高度 ≤400px"),
       doc.replace("常规控件高 36px", "常规控件高度 56px"),
+      doc.replace("≥822px 时排四列", "≥812px 时排四列"),
+      doc.replace("≥538px 时排三列", "≥539px 时排三列"),
       doc.replace("≥1040px 最多 4 列", "≥1041px 最多 4 列"),
     ]) {
       assert.notEqual(changed, doc);
@@ -700,5 +702,34 @@ it("工具栏简写、局部改宽和表单内隐式提交与常量展开统一�
     for (const line of [5,6]) expect.soft(errors).not.toContain(css + ":" + line);
     for (const line of [3,4,5,10]) expect.soft(errors).toContain("[no-raw-button] " + file + ":" + line);
     for (const line of [6,7,8,9]) expect.soft(errors).not.toContain(file + ":" + line);
+  });
+});
+
+it("字号、筛选布局和提交语义覆盖等价写法，保留普通控件与后代样式", () => {
+  withGuard((frontend, run) => {
+    const css = path.join(frontend, "src/customers/Example.css");
+    const jsx = path.join(frontend, "src/customers/Example.tsx");
+    writeFileSync(css, [
+      ":where(html,:root){font-size:125%}", ":root{font:125% sans-serif}", "html:root:not(.large){font-size:88%}",
+      ".item{font-size:.7rem}", ".item{font:bold .6em/1.5 sans-serif}",
+      ".ui-toolbar-select{flex:0 0 99px}", ".ui-filter-search{flex-basis:50%}",
+      ".ui-desktop-toolbar{flex-flow:column wrap}", ".ui-filter-bar{place-content:center}",
+      ".ui-toolbar-tools{flex-direction:row-reverse}",
+      ":root .item:has(.ui-filter-bar){font:var(--fs-14)/1.2 sans-serif;flex:1}",
+    ].join("\n"));
+    writeFileSync(jsx, [
+      'const a=<form><button type="sumbit"/></form>', 'const b=<form><button type={undefined}/></form>',
+      'const attrs={type:"submit"};const c=<button type={attrs.type}/>',
+      'const d=<form><button type={ready?"submit":"button"}/></form>',
+      'const e=<Form><button/></Form>', 'const f=<form><input type="image"/></form>',
+      'const g=<form><button type={ready?"reset":"button"}/></form>',
+      'const h=<div role="button" tabIndex={0} onClick={open}>查看</div>',
+      'const i=<div role="button" tabIndex={0} onKeyDown={activate} onClick={open}>查看</div>',
+    ].join("\n"));
+    const result = run();
+    expect(result.status).toBe(1);
+    for (let i = 1; i <= 10; i++) expect.soft(result.stderr).toContain("Example.css:" + i + " →");
+    for (const i of [1,2,3,4,5,6,8]) expect.soft(result.stderr).toContain("Example.tsx:" + i + " →");
+    expect(result.stderr).not.toMatch(/Example\.(css:11|tsx:[79]) →/);
   });
 });

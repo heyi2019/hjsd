@@ -9,6 +9,13 @@
   outline-offset: var(--border-w-2);
 }
 
+/* antd 默认轮廓取浅边框色。保持各组件原有焦点位置，轮廓改用当前主题的主色。 */
+:root body :is(.ant-btn, .ant-tabs .ant-tabs-tab .ant-tabs-tab-btn, .ant-tabs-tabpane):focus-visible,
+:root body .ant-segmented:focus-within,
+:root body .ant-tabs .ant-tabs-tab-focus:has(.ant-tabs-tab-btn:focus-visible) {
+  outline-color: var(--color-primary);
+}
+
 /* 侧栏项目已有选中材质，焦点提示内嵌以避免产生额外的框线层级。 */
 .sidebar .nav-item:focus-visible {
   outline: var(--border-w-2) solid var(--color-primary);

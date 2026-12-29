@@ -50,7 +50,7 @@
 .login-aside__content { max-width: 650px; padding-block: 48px; }
 .login-kicker { font-weight: 700; }
 .login-aside .login-kicker { margin: 0 0 var(--space-px22); color: #0a63d8; font-size: var(--fs-footnote); letter-spacing: .12em; }
-.login-aside__headline { margin: 0; color: #16243c; font-size: var(--fs-display); font-weight: 700; line-height: 1.22; letter-spacing: -.045em; }
+.login-aside__headline { margin: 0; color: #16243c; font-size: var(--fs-display-medium); font-weight: 700; line-height: 1.22; letter-spacing: -.045em; }
 .login-aside__headline em,
 .login-layout .login-aside__headline { color: #0a63d8; font-style: normal; }
 .login-aside__copy { max-width: 520px; margin: var(--space-px20) 0 0; color: #5b6d84; font-size: var(--fs-callout); line-height: 1.8; }
@@ -227,7 +227,7 @@
 }
 .login-layout .login-aside__brand small { margin-inline-start: 7px; color: #566a83; letter-spacing: .11em; }
 .login-layout .login-aside__content { padding: clamp(54px, 8vh, 82px) 0 var(--space-6); }
-.login-layout .login-aside__headline { font-size: clamp(1.8235rem, 4.18vw, 3.2353rem); font-weight: 690; line-height: 1.23; letter-spacing: -.07em; }
+.login-layout .login-aside__headline { font-size: var(--fs-display-medium); font-weight: 690; line-height: 1.23; letter-spacing: -.07em; }
 .login-layout .login-aside__copy { margin-top: 19px; color: #41566f; font-size: var(--fs-subheadline); line-height: 1.6; }
 .login-aside__capabilities {
   margin-top: auto;
@@ -264,7 +264,7 @@
 }
 .login-shell--scene .login-card-head h1 {
   color: #14243a;
-  font-size: calc(var(--fs-large-title) + .11765rem);
+  font-size: var(--fs-large-title);
   font-weight: 700;
   letter-spacing: -.06em;
 }

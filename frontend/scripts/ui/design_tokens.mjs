@@ -10,6 +10,35 @@ const desktop = {
   "--fs-subheadline": "var(--desktop-field-size)",
 };
 const layouts = new Map(standard.layouts);
+// 解析简写时只看顶层 / 之前的字号，保留函数内的除法。流式值要求上下界来自令牌。
+export function usesRawFont(decl) {
+  const rule = enclosingRule(decl.parent);
+  if (decl.prop === "font-size" && rule?.selector === ":root" && decl.value === base["font-size"]) return false;
+  if (/^\s*\d*\.?\d+(?:em|rem)\s*$/.test(decl.value) &&
+      rule?.selectors?.every(s => /(?:\.anticon(?:-[\w-]+)?|::first-letter|::before)$/.test(s))) return false;
+  function raw(nodes) {
+    for (const part of nodes) {
+      if (part.type === "Operator" && part.value === "/") break;
+      if (part.type === "Dimension" || part.type === "Percentage") return true;
+      if (part.type !== "Function") continue;
+      if (part.name === "clamp") {
+        const args = [[]];
+        for (const item of part.children) {
+          if (item.type === "Operator" && item.value === ",") args.push([]);
+          else args.at(-1).push(item);
+        }
+        const token = items => items.some(i => i.type === "Function" &&
+          (i.name === "var" || i.name === "calc")) && !raw(items);
+        if (args.length === 3 && token(args[0]) && token(args[2])) continue;
+      }
+      if (raw(part.children)) return true;
+    }
+    return false;
+  }
+  try { return raw(parse(decl.value, {context:"value", parseCustomProperty:true}).children); }
+  catch { return true; }
+}
+
 // 嵌套的媒体和容器条件不改变声明的目标元素。
 export function enclosingRule(node) {
   while (node?.type === "atrule") node = node.parent;
@@ -25,6 +54,8 @@ export function subjects(selector, ancestor) {
       const parts = [...item.children];
       for (const part of parts.reverse()) {
         if (part.type === "Combinator") break;
+        if ((part.type === "TypeSelector" && part.name.toLowerCase() === "html") ||
+            (part.type === "PseudoClassSelector" && part.name === "root")) names.add(":root");
         if (part.type === "ClassSelector") names.add("." + part.name);
         if (part.type === "NestingSelector" && parent?.selectors) {
           for (const outer of parent.selectors) for (const name of subjects(outer, parent.parent)) names.add(name);
@@ -78,7 +109,13 @@ export function checkDesignTokens(styles, fail) {
       if (/^--layout-(section|stat|filter|field|icon)-gap$/.test(prop) && (!owners.has(file) || owners.get(file) !== parent.selector)) {
         fail("layout-gap", file, line, "移除局部覆盖，直接引用 " + prop);
       }
-      const root = enclosingRule(parent)?.selectors?.some(s => /^(?:html|:root)(?:[.:][\w-]+|\[[^\]]+\])*$/.test(s) || /^:(?:is|where)\((?:html|:root)\)$/.test(s));
+      let root = false;
+      if (/^font(-size)?$/i.test(prop)) {
+        const rule = enclosingRule(parent);
+        try {
+          root = rule?.selectors?.some(s => subjects(s, rule.parent).has(":root"));
+        } catch { fail("font-standard", file, line, "无法解析字号选择器"); }
+      }
       if (prop === "--available-columns") {
         const condition = parent.name === "container" ? parent.params.replace(/\s/g, "") : "";
         if (file !== modal || condition !== limits[columnCount] || value !== String(columnCount + 1)) {
@@ -87,7 +124,7 @@ export function checkDesignTokens(styles, fail) {
         columnCount++;
       }
       const foundation = file === tokens && parent.selector === ":root";
-      if (!foundation && ((file !== typography && Object.hasOwn(textSizes, prop)) || (root && prop === "font-size"))) {
+      if (!foundation && ((file !== typography && Object.hasOwn(textSizes, prop)) || root)) {
         fail("font-standard", file, line, "请移除基础字号 " + prop + " 的覆盖，使用共享排版令牌");
       }
       if (!foundation && Object.hasOwn(base, prop) && prop !== "font-size") {

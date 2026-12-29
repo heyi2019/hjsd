@@ -3,6 +3,10 @@
 :root[data-h5-period] {
   --center-scene-overlay: linear-gradient(100deg, rgb(3 36 83 / 85%), rgb(5 44 93 / 62%) 23%, rgb(8 27 54 / 8%) 54%, rgb(8 27 54 / 55%));
   --center-scene-theme-shade: transparent;
+  --center-title-shade: rgb(0 15 40 / 24%);
+}
+:root:is([data-h5-period="morning"], [data-h5-period="noon"], [data-h5-period="afternoon"]) {
+  --center-title-shade: rgb(0 15 40 / 47%);
 }
 :root[data-h5-period="morning"] {
   --center-scene-overlay: linear-gradient(100deg, rgb(8 41 77 / 77%), rgb(16 66 108 / 40%) 23%, rgb(30 70 104 / 2%) 54%, rgb(8 36 70 / 56%));
@@ -24,11 +28,14 @@
     width: auto;
     height: auto;
     mask-image: none;
-    background: linear-gradient(var(--center-scene-theme-shade), var(--center-scene-theme-shade)),
+    /* 仅加深两侧文字背后的山水，保留中央亮部。窄屏按实际文字占宽保留渐变平台。 */
+    background: linear-gradient(to right, var(--center-title-shade) min(120px, 40%), transparent 50%,
+        var(--center-title-shade) max(60%, 100% - 108px)),
+      linear-gradient(var(--center-scene-theme-shade), var(--center-scene-theme-shade)),
       var(--center-scene-overlay),
       var(--day-scene-image) right 63% / cover no-repeat;
     @media (orientation: portrait) {
-      background-size: auto, auto, var(--center-scene-size, cover);
+      background-size: auto, auto, auto, var(--center-scene-size, cover);
     }
   }
   & :is(.ui-page-header__title, .topbar__brand, .topbar__page button) {

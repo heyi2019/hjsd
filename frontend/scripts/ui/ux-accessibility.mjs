@@ -1,5 +1,5 @@
 // Playwright 在页面上下文独立运行，巡检和反例测试复用同一实现。
-export function inspectContrast() {
+export function inspectContrast(collectPixels = false) {
   const parse = (c) => {
     // Chromium 会把 color-mix(in srgb, ...) 的计算值序列化为 color(srgb ...)。
     const srgb = c.match(/^color\(srgb\s+([^\)]+)\)$/);
@@ -63,7 +63,7 @@ export function inspectContrast() {
   }
   const out = [], review = [];
   let scanned = 0;
-  for (const el of Array.from(document.querySelectorAll('body *'))) {
+  for (const el of Array.from(document.querySelectorAll(typeof collectPixels === "string" ? collectPixels + " *" : "body *"))) {
     const cs = getComputedStyle(el);
     if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
     const rect = el.getBoundingClientRect();
@@ -73,24 +73,44 @@ export function inspectContrast() {
     const inkStyle = placeholder ? getComputedStyle(el,"::placeholder") : cs;
     // 不把用户输入、密码或其他表单内容写入巡检报告。
     const own = placeholder ? "占位文字" : field ? (el.value ? "输入内容" : "") : Array.from(el.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim()).join(' ');
-    if (!own) continue;
+    if (!own || cs.clipPath === "inset(50%)") continue;
     scanned++;
     const inkColor = inkStyle.webkitTextFillColor || inkStyle.color;
     const fg = parse(inkColor);
     if (fg && placeholder) fg.a *= Number(inkStyle.opacity);
     const sample = fg ? samples(el,fg) : {reason:"未知前景色"};
-    if (sample.reason) {
-      review.push({ text:own.slice(0,40), reason:sample.reason });
-      continue;
-    }
-    const [ink,bg] = sample.pairs.reduce((a,b) => ratio(...a) < ratio(...b) ? a : b);
-    const r = ratio(ink,bg);
     const fs = parseFloat(inkStyle.fontSize);
     const weight = parseInt(inkStyle.fontWeight, 10) || 400;
     const large = fs >= 24 || (fs >= 18.66 && weight >= 700);
     const need = large ? 3.0 : 4.5;
-    if (r < need && sample.gradient) {
-      review.push({ text:own.slice(0,40), reason:"渐变停点需核对落字位置", ratio:Math.round(r*100)/100 });
+    const [ink,bg] = sample.pairs?.reduce((a,b) => ratio(...a) < ratio(...b) ? a : b) ?? [];
+    const r = ink ? ratio(ink,bg) : null;
+    // 极端停点都合格也可能在中间色失去对比度。
+    if (sample.reason || (sample.gradient && (r < need || collectPixels))) {
+      const entry = { text:own.slice(0,40), reason:sample.reason ?? "渐变停点需核对落字位置" };
+      if (r !== null) entry.ratio = Math.round(r*100)/100;
+      review.push(entry);
+      if (!collectPixels || !fg || field || !(el instanceof HTMLElement)) continue;
+      const boxes = [];
+      const range = document.createRange();
+      for (const node of el.childNodes) {
+        if (node.nodeType !== 3 || !node.data.trim()) continue;
+        range.selectNodeContents(node);
+        for (const box of range.getClientRects()) if (box.width && box.height)
+          boxes.push([box.left,box.top,box.right,box.bottom]);
+      }
+      if (!boxes.length || boxes.some(([l,t,r,b]) => l < 0 || t < 0 || r > innerWidth || b > innerHeight)) {
+        entry.reason += "（文字超出视口）";
+        continue;
+      }
+      let safe = true;
+      for (let node = el; node; node = node.parentElement) {
+        const css = getComputedStyle(node);
+        if (css.mixBlendMode !== "normal" || css.filter !== "none" || Number(css.opacity) !== 1 ||
+            css.backgroundClip === "text" || css.clipPath === "inset(50%)") safe = false;
+      }
+      if (safe && boxes.every(([l,t,r,b]) => el.contains(document.elementFromPoint((l+r)/2,(t+b)/2))))
+        entry.probe = { boxes, fg, need };
     } else if (r < need) {
       out.push({ text: own.slice(0, 40), tag: el.tagName.toLowerCase(),
         cls: (el.className && el.className.toString ? el.className.toString() : '').slice(0, 70),
@@ -102,8 +122,11 @@ export function inspectContrast() {
 }
 
 export function inspectAccessibility() {
-  const res = { tinyTargets: [], spacedTargets: [], missingName: [], hiddenFocusable: [], keyboardUnreachable: [], imgNoAlt: 0, headingCount: 0, h1: 0, tiny: [] };
+  const res = { controls:0, images:0, headings: [], tinyTargets: [], spacedTargets: [], missingName: [], hiddenFocusable: [], keyboardUnreachable: [], imgNoAlt: 0, headingCount: 0, h1: 0, tiny: [] };
   const targets = [];
+  const page = [...document.querySelectorAll('main,[role="main"]')].some(el =>
+    el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) && !el.closest('[aria-hidden="true"],[inert]'));
+  let previous = 0;
   // 纯图标按钮可从可见子节点取得名称。隐藏的装饰图标不能为按钮命名。
   function contentName(node) {
     return Array.from(node.childNodes, child => {
@@ -128,6 +151,7 @@ export function inspectAccessibility() {
     if (r.width < 1 || r.height < 1) continue;
     const text = el.matches("textarea,input") ? "" : (el.textContent || "").trim();
     if (el.matches(interactive)) {
+      res.controls++;
       const composite = el.closest('[role="tablist"],[role="radiogroup"],[role="listbox"],[role="menu"],[role="menubar"],[role="toolbar"],[role="grid"]');
       if (el.tabIndex < 0 && !el.matches(':disabled,[aria-disabled="true"]') &&
           !(composite && (composite.tabIndex >= 0 || composite.querySelector('[tabindex="0"]')))) {
@@ -144,11 +168,23 @@ export function inspectAccessibility() {
         targets.push({ el, name, r, x: r.left + r.width / 2, y: r.top + r.height / 2, small: r.width < 24 || r.height < 24 });
       }
     }
+    if (el.tagName === "IMG") res.images++;
     if (el.tagName === "IMG" && !el.hasAttribute("alt")) res.imgNoAlt++;
-    if (/^H[1-6]$/.test(el.tagName)) { res.headingCount++; if (el.tagName === "H1") res.h1++; }
+    if (page && el.matches('h1,h2,h3,h4,h5,h6,[role="heading"]') &&
+        !el.closest('dialog,[role="dialog"],[role="alertdialog"],[role="presentation"],[role="none"]')) {
+      const level = Number(el.getAttribute("aria-level") ?? el.tagName[1]);
+      res.headingCount++;
+      if (level === 1) res.h1++;
+      if (!Number.isInteger(level) || level < 1 || level > previous + 1)
+        res.headings.push({rule:"heading-order",element:identity(),previous,level});
+      previous = level;
+    }
     const fs = parseFloat(getComputedStyle(el).fontSize);
-    if (fs && fs < 11.9 && text) res.tiny.push({ text: text.slice(0, 24), fontSize: fs });
+    if (fs && fs < 11.9 && text && [...el.childNodes].some(node => node.nodeType === 3 && node.data.trim()) &&
+        !el.closest('.anticon,[data-ui-icon]') && getComputedStyle(el).clipPath !== "inset(50%)")
+      res.tiny.push({ text: text.slice(0, 24), fontSize: fs });
   }
+  if (page && res.h1 !== 1) res.headings.push({rule:"page-heading", count:res.h1});
   // 小目标以中心直径 24px 的圆测距，另一小目标也使用中心圆。保留间距足够的记录，便于复核。
   for (const target of targets) {
     if (!target.small) continue;
@@ -197,12 +233,32 @@ export function inspectFocus() {
   const visible = node => node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
     && node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0;
   // 透明输入代理仍参加 Tab 巡检，只有可见的祖先焦点反馈才能代表它。
+  // 浏览器将常规轮廓色序列化为 rgb(a)。沿祖先合成透明底，色彩空间未知时留给截图复核。
+  function distinct(node,color) {
+    const rgb = value => value.startsWith("rgb") ? value.match(/[\d.]+/g).map(Number) : null;
+    const ink = rgb(color);
+    if (!ink) return true;
+    const blend = (fg,bg) => bg.map((v,i)=>v+(fg[i]-v)*(fg[3] ?? 1));
+    let bg = [255,255,255];
+    const layers = [];
+    for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+      const layer = rgb(getComputedStyle(parent).backgroundColor);
+      if (!layer) return true;
+      layers.unshift(layer);
+      if (layer[3] === undefined || layer[3] === 1) break;
+    }
+    for (const layer of layers) bg = blend(layer,bg);
+    const lum = values => values.reduce((sum,v,i) => sum + [0.2126,0.7152,0.0722][i] *
+      (v <= 10 ? v/3294.6 : ((v/255+0.055)/1.055)**2.4),0);
+    const a = lum(blend(ink,bg)), b = lum(bg);
+    return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05) >= 3;
+  }
   let ring = null;
   for (let node = el; node && node !== document.body; node = node.parentElement) {
     if (!visible(node)) continue;
     const style = getComputedStyle(node);
     const outline = style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0
-      && style.outlineColor !== "rgba(0, 0, 0, 0)";
+      && distinct(node,style.outlineColor);
     const before = window.__uiFocusStyles?.get(node);
     if ((outline && before?.outline !== style.outline) ||
         (before && ((style.boxShadow !== "none" && before.shadow !== style.boxShadow) ||

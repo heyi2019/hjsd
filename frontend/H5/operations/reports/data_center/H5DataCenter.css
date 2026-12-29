@@ -72,7 +72,7 @@
   & > [aria-label="期间经营"] {
     padding-bottom: var(--space-1);
     background:
-      url("./ProfitGrowth.svg") right var(--space-2) top var(--space-2) / min(43%, 162px) auto no-repeat,
+      url("./ProfitGrowth.svg") right var(--space-2) top var(--space-2) / min(36%, 136px) auto no-repeat,
       radial-gradient(ellipse at 90% 0%, var(--overview-hero-glow, color-mix(in srgb, var(--chart-2) 17%, transparent)), transparent 62%),
       var(--color-antd-bg-container);
   }

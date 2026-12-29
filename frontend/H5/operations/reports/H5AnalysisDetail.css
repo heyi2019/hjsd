@@ -240,7 +240,7 @@
     & dd { max-inline-size: 100%; }
     @media (max-width: 350px) {
       container-type: inline-size;
-      & dd .ui-money { font-size: clamp(var(--fs-caption-1), 11.6cqi, 1em); }
+      & dd .ui-money { font-size: clamp(var(--fs-caption-1), 11.6cqi, var(--fs-body)); }
     }
   }
   & .h5-record > .h5-record__summary:first-child:not(:has([data-field-key="trade_date"])) > [data-field-key="day"] {

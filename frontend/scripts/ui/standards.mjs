@@ -46,8 +46,10 @@ export const standard = {
   toolbarRadius: px("--radius-toolbar"),
   touchInput: px("--fs-input-touch"),
   form: { height, radius: [px("--radius-control"), px("--space-2")], label: [text("14"), text("footnote")],
+    tiers: [text("subheadline"), text("footnote"), text("caption-1")], labelGap: px("--space-2"),
     input: text("14"), submit: pair(text("14"), text("subheadline")), gap: spacing.field.map(id => px("--space-" + id)) },
-  illustratedStat: { minHeight: 78, padding: px("--space-2"), radius: 12 },
+  desktopStat: { minHeight: 110, padding: [15,20,15,20], radius: 16, double: 404, triple: 538, four: 822 },
+  illustratedStat: { minValue: text("subheadline"), maxValue: text("title-3"), minHeight: 78, padding: px("--space-2"), radius: 12 },
   paginationHeight: px("--ui-control-height-compact"),
   // 字体及尺寸均按 [PC, H5] 记录，null 表示该端没有这个控件。
   controls: [

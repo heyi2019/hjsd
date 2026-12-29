@@ -294,6 +294,8 @@
      页面/组件禁止手写 px 字号；图标字形（×、图标符号）不入阶梯，用局部 px。 */
   --fs-icon-xs: 0.5882rem; /* 10 · 行内下拉箭头 */
   --fs-icon-sm: 0.8824rem; /* 15 · 行内操作图标 */
+  --fs-display-wide: clamp(2.5rem, 5vw, 4.6rem);
+  --fs-display-medium: clamp(1.8235rem, 4.18vw, 3.2353rem);
   --fs-display: clamp(40px, 4.1vw, 62px);
   --fs-display-compact: clamp(30px, 7.5vw, 40px);
   --fs-greeting: clamp(30px, 3vw, 42px);

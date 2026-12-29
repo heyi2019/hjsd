@@ -79,12 +79,18 @@ export function checkComponents(script, page) {
     }
     if (page && (name === "button" || name === "input")) {
       const native = script.nativeAttributes(node);
-      const type = native.get("type")?.toLowerCase();
-      const implicit = name === "button" && (!native.has("type") || type === "") &&
-        (native.has("form") || ts.findAncestor(node, n => ts.isJsxElement(n) && components.get(n.openingElement) === "form"));
-      if (implicit || type === "submit" || (name === "input" && type === "image")) {
+      const types = [native.get("type")].flat().map(type => typeof type === "string" ? type.toLowerCase() : "");
+      const inForm = native.has("form") || ts.findAncestor(node, n => ts.isJsxElement(n) &&
+        ["form","Form"].includes(components.get(n.openingElement)));
+      // 原生 button 的缺省和无效 type 在表单内均可提交。
+      if (types.some(type => type === "submit" || (name === "input" && type === "image") ||
+          (name === "button" && inForm && !["button","reset"].includes(type)))) {
         report("no-raw-button", node, replacements.get("Button")[1]);
       }
+    }
+    if (literal(attrs.get("role")) === "button" && !["button","input"].includes(name) &&
+        attrs.has("onClick") && !attrs.has("onKeyDown") && !attrs.has("onKeyUp")) {
+      report("keyboard-button", node, "请使用原生按钮或同时实现 Enter 和空格键激活");
     }
     if (page && name === "StatCard") checkCount(attrs, node, report);
   }

@@ -199,7 +199,7 @@
 .desktop-center .ui-stat:has(.desktop-metric-icon) .ui-stat__label { font: 600 var(--fs-subheadline)/1.5 var(--font-sans); color: var(--color-text-primary); }
 .desktop-center .ui-stat:has(.desktop-metric-icon) .ui-stat__value {
   line-height: 1.2;
-  color: color-mix(in srgb,var(--accent) 83%,var(--color-text-primary));
+  color: color-mix(in srgb,var(--accent) 68%,var(--color-text-primary));
   font-variant-numeric: tabular-nums;
   max-width: 76%;
   overflow-wrap: anywhere;

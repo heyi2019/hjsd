@@ -84,12 +84,12 @@
   & .ui-stat__value {
     grid-area: 2 / 1;
     min-width: 0;
-    font-size: clamp(var(--fs-title-3), 19cqi, var(--fs-title-1));
+    font-size: var(--fs-title-3);
     font-weight: 700;
     letter-spacing: var(--ls-tight);
   }
   & .ui-stat__value .ui-money {
-    font-size: clamp(var(--fs-18), 16.5cqi, var(--fs-25));
+    font-size: clamp(var(--fs-18), 16.5cqi, var(--fs-title-3));
     &::before { content: "¥"; font-size: .75em; margin-inline-end: var(--space-half); }
   }
   &:has([data-compact="true"]) {

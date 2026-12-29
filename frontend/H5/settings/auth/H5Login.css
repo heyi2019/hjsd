@@ -56,7 +56,7 @@
     width: 38px;
     height: 38px;
     border-radius: var(--radius-control);
-    font-size: calc(var(--fs-title-2) + .0588rem);
+    font-size: var(--fs-title-2);
   }
   & .login-layout .login-aside__brand { font-size: var(--fs-19); }
   & .login-layout .login-aside__brand small { margin-inline-start: var(--space-px5); font-size: var(--fs-icon-xs); }
@@ -69,7 +69,7 @@
   }
   & .login-layout .login-card .ant-card-body { width: 100%; padding: 27px var(--login-form-padding) 21px !important; }
   & .login-card-head { gap: 7px; }
-  & .login-card-head h1 { font-size: calc(var(--fs-title-1) + .0588rem); }
+  & .login-card-head h1 { font-size: var(--fs-title-1); }
   & .login-actions { margin-block-start: 25px; }
   & .login-card .ant-form { gap: 17px; }
   & .login-card :is(.ant-input:not(.ant-input-affix-wrapper .ant-input), .ant-input-affix-wrapper) { font-size: var(--fs-callout); }

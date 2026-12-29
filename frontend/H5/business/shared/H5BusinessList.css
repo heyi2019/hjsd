@@ -70,7 +70,7 @@
       & .ui-stat__label { grid-column: 1; font-size: var(--fs-caption-1); word-spacing: -0.1em; }
       & .ui-stat__value {
         grid-column: 1 / -1;
-        & .ui-money { font-size: clamp(var(--fs-footnote), 10.5cqi, var(--fs-headline)); }
+        & .ui-money { font-size: clamp(var(--fs-subheadline), 10.5cqi, var(--fs-headline)); }
       }
     }
     @media (max-width: 360px) { padding-inline: var(--space-2); }

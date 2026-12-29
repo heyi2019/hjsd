@@ -208,8 +208,10 @@
   min-width: 0;
   max-width: 100%;
   overflow: visible;
+  padding-inline-end: 0 !important;
 }
 :is(.business-form-layout-1x5, .business-form-layout-2x5, .business-form-layout-3x5, .business-form-layout-4x5, .business-form-layout-build-order) .business-registration-form .ant-form-item .ant-form-item-label > label {
+  &::after { margin-inline: 0; }
   height: auto;
   max-width: 100%;
   white-space: normal;

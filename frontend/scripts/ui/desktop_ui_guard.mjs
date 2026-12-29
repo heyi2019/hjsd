@@ -1,4 +1,4 @@
-import { enclosingRule, subjects } from "./design_tokens.mjs";
+import { usesRawFont, enclosingRule, subjects } from "./design_tokens.mjs";
 /** PC 设计规范。只检查 src 中实际声明，跳过注释和 H5 独立样式。 */
 
 const center = "src/shared/styles/ui-components/desktop-center.css";
@@ -11,7 +11,7 @@ function checkToolbar(file, css, fail) {
   const required = new Set(["gap", "flex", "actions"]);
   css.walkDecls(decl => {
     const { prop, value } = decl;
-    if (!/^(margin|margin-left|margin-inline|margin-inline-start|justify-content|flex-wrap|flex-flow|(?:min-|max-)?(?:width|inline-size)|--select-size|gap|column-gap|row-gap|display|flex)$/.test(prop)) return;
+    if (!/^(margin|margin-left|margin-inline|margin-inline-start|justify-content|place-content|flex-direction|flex-basis|flex-grow|flex-shrink|flex-wrap|flex-flow|(?:min-|max-)?(?:width|inline-size)|--select-size|gap|column-gap|row-gap|display|flex)$/.test(prop)) return;
     const rule = enclosingRule(decl.parent);
     if (!rule?.selectors) return;
     const shared = file === toolbar && rule.selector === ".ui-desktop-toolbar .ui-toolbar-tools";
@@ -27,7 +27,8 @@ function checkToolbar(file, css, fail) {
     const row = [".ledger-categories", ".ui-desktop-toolbar", ".ui-filter-bar"].some(c => classes.has(c));
     const sized = [".ui-toolbar-select", ".ui-toolbar-select--long", ".ui-filter-search", ".ui-filter-multi",
       ".ui-toolbar-presets", ".ui-export-button"].some(c => classes.has(c));
-    if (sized && file !== toolbar && /^(?:(?:min-|max-)?(?:width|inline-size)|--select-size)$/.test(prop)
+    if (sized && file !== toolbar && /^(?:(?:min-|max-)?(?:width|inline-size)|--select-size|flex(?:-basis|-grow|-shrink)?)$/.test(prop)
+        && !(prop === "flex" && value === "0 0 auto")
         && !(prop.startsWith("max-") && value === "100%")) {
       fail("pc-toolbar-layout", file, decl.source.start.line, "下拉、搜索、快捷组和导出宽度由共享工具栏管理");
     }
@@ -40,11 +41,12 @@ function checkToolbar(file, css, fail) {
     if (shared && decl.parent === rule && ((prop === "gap" && value === "var(--layout-filter-gap)") ||
         (prop === "flex" && value === "0 0 auto"))) required.delete(prop);
     const pushed = /^(margin|margin-left|margin-inline|margin-inline-start)$/.test(prop) && /\bauto\b/.test(value);
-    const spread = prop === "justify-content" && /end|center|right|space-between|space-around|space-evenly/.test(value);
+    const spread = ["justify-content","place-content"].includes(prop) && /end|center|right|space-between|space-around|space-evenly/.test(value);
     const wrap = (prop === "flex-wrap" || prop === "flex-flow") &&
       (row ? !value.split(/\s+/).includes("wrap") : /\bwrap\b/.test(value));
     const gap = /^(gap|column-gap|row-gap)$/.test(prop) && !/^var\(--(layout-filter|desk-filter)-gap\)$/.test(value);
-    if (pushed || spread || wrap || gap || (prop === "display" && !["flex","inline-flex","none"].includes(value))) {
+    const direction = ["flex-direction","flex-flow"].includes(prop) && /column|reverse/.test(value);
+    if (direction || pushed || spread || wrap || gap || (prop === "display" && !["flex","inline-flex","none"].includes(value))) {
       fail("pc-toolbar-layout", file, decl.source.start.line, "筛选间距 10px，时序与导出整组靠左换行");
     }
   });
@@ -73,7 +75,7 @@ export function checkDesktopCss(file, css, fail) {
     if (prop === "font-size" && /var\(\s*--font-(?!size-)/.test(value)) {
       fail("pc-font-token", file, decl.source.start.line, "font-size 使用长度令牌，完整字体令牌应配合 font 简写");
     }
-    if (/\dpx\b/i.test(value)) {
+    if (usesRawFont(decl)) {
       fail("pc-font-size", file, decl.source.start.line, prop + ": " + value + " 请复用字号令牌");
     }
   });

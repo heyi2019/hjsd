@@ -204,6 +204,7 @@ export function OverviewTab({ active = true, ctrl, onAccount, onDeposit, ...peri
     {occupation}
   </ListPanelCard>;
   return <div className="funds-dashboard">
+    <h2 className="ui-visually-hidden">资金总览</h2>
     {ready ? <div className="desktop-visuals">
       <FundsComposition active={active} overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} onOccupation={setKind} />
       <PeriodSummary {...periodActions} overview={ready} />

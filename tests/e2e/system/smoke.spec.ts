@@ -1,5 +1,6 @@
 import { captureFocusStyles, inspectAccessibility, inspectContrast, inspectFocus } from "../../../frontend/scripts/ui/ux-accessibility.mjs";
-import { accessibilityFailures, navigationTargets, summarizeCoverage } from "../../../frontend/scripts/ui/ux-coverage.mjs";
+import { measureContrast } from "../../../frontend/scripts/ui/ux-contrast-pixels.mjs";
+import { ruleCoverage, accessibilityFailures, navigationTargets, summarizeCoverage } from "../../../frontend/scripts/ui/ux-coverage.mjs";
 import { writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { uiResponse } from "../support/ui-data";
@@ -358,14 +359,14 @@ test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返�
           if (overlay && (!result.counts.overlays || !result.coverage.dialog)) return ["未测到浮层及标题"];
           const required = ["section", ...result.required, ...(overlay ? ["dialog"] : []),
             ...(state === "list" ? ["search", "searchText", "stat", "filter", ...(mobile ? ["toggle", "primary"] : ["select", "export"])] : []),
-            ...(state === "create" || state === "validation" ? ["formControl","formLabel","formSubmit"] : []),
+            ...(state === "create" || state === "validation" ? ["formControl","formLabel","formPair","formSubmit"] : []),
             ...(state === "template" ? ["field"] : []),
             ...(state === "expanded" ? ["toggle","filter","search","select"] : []),
             ...(state === "detail" ? ["primary","stat"] : [])];
           const missing = required.filter(name => !result.coverage[name]);
           if (missing.length) return missing.map(name => "未测到 " + name);
-          if (state === "create" || state === "validation") {
-            const issues = accessibilityFailures(await page.evaluate(inspectContrast), await page.evaluate(inspectAccessibility));
+          if (state === "list" || state === "create" || state === "validation") {
+            const issues = accessibilityFailures(await measureContrast(page), await page.evaluate(inspectAccessibility));
             if (issues.length) return issues;
           }
           if (!result.violations.length) evidence.push({ key, state, width, family: width + "/" + state, counts: result.counts, coverage: result.coverage, required });
@@ -844,5 +845,177 @@ test("触屏横屏三种主题逐入口核对边界与可操作性，跟随系�
     await info.attach("ui-landscape", { body: JSON.stringify(reports), contentType: "application/json" });
   } finally {
     await context.close();
+  }
+});
+
+test("字段实距、分层和可见标签按控件逐对核对", { tag: "@mock-ui" }, async ({page}) => {
+  for (const [width, group, label, input] of [
+    [1440,"business-registration-section__fields",14,14],
+    [390,"business-registration-section__fields",15,15],
+    [390,"business-registration-group__fields",13,13],
+    [390,"business-registration-field",12,12],
+    [390,"h5-create-form",13,14],
+  ] as const) {
+    await page.setViewportSize({width,height:844});
+    const html = `<form class="business-registration-form"><div class="${group}"><div class="ant-form-item-row" style="display:flex;align-items:center;gap:8px"><div class="ant-form-item-label"><label for="n" style="font-size:${label}px">姓名</label></div><div class="ant-form-item-control"><input id="n" class="ant-input" aria-label="姓名" style="font-size:${input}px;height:36px;box-sizing:border-box;border-radius:${width>640?11:8}px"></div></div></div></form>`;
+    await page.setContent(html);
+    const result = await measureBoundaries(page);
+    expect.soft(result.violations).toEqual([]);
+    expect.soft(result.coverage.formPair).toBe(1);
+    await page.locator("label").evaluate(el => el.style.marginRight = "8px");
+    expect.soft((await measureBoundaries(page)).violations).toContainEqual(expect.objectContaining({rule:"field-distance"}));
+    await page.locator("label").evaluate(el => el.hidden = true);
+    expect.soft((await measureBoundaries(page)).violations).toContainEqual(expect.objectContaining({rule:"field-label"}));
+  }
+});
+
+test("插画卡按实际行宽分列，独立移动卡拦截微小金额", {tag:"@mock-ui"}, async ({page}) => {
+  await page.setViewportSize({width:1200,height:900});
+  for (const [n,width,cols] of [[4,403,1],[4,404,2],[4,821,2],[4,822,4],[3,537,1],[3,538,3]]) {
+    const item = '<div class="ui-stat" style="padding:15px 20px;min-height:110px;border-radius:16px"><svg width="20" height="20" class="desktop-metric-icon"></svg></div>';
+    await page.setContent(`<div class="desktop-center"><div class="ui-stat-row" style="display:grid;width:${width}px;gap:14px;grid-template-columns:repeat(${cols},1fr)">${item.repeat(n)}</div></div>`);
+    expect.soft((await measureBoundaries(page)).violations).toEqual([]);
+    await page.locator(".ui-stat-row").evaluate((el,n) => el.style.gridTemplateColumns = "repeat("+(n-1)+",1fr)",n);
+    expect.soft((await measureBoundaries(page)).violations).toContainEqual(expect.objectContaining({rule:"stat-columns"}));
+  }
+  await page.setViewportSize({width:390,height:844});
+  await page.setContent('<div class="ui-stat-row"><div class="ui-stat" style="min-height:78px;padding:8px;border-radius:12px"><svg data-kind="cost" width="30" height="30"></svg><div class="ui-stat__label">成本</div><div class="ui-stat__value" style="font-size:9px">2000</div></div></div>');
+  expect((await measureBoundaries(page)).violations).toContainEqual(expect.objectContaining({rule:"stat-value"}));
+  await page.locator(".ui-stat-row").evaluate(row => {
+    row.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px";
+    row.innerHTML = row.innerHTML.repeat(3);
+  });
+  expect((await measureBoundaries(page)).violations).toContainEqual(expect.objectContaining({rule:"stat-last"}));
+});
+
+test("非模态背景、含文字图标、嵌套省略、标题大纲与同色焦点均纳入验收", {tag:"@mock-ui"},async ({page})=>{
+  await page.setContent('<main><h1>概况</h1><h3><span style="display:block;overflow:hidden;white-space:nowrap;width:20px">很长的标题无法显示</span></h3><li><svg aria-hidden="true" style="position:absolute" width="80" height="30"><text x="0" y="10">1</text></svg><span>本行金额</span></li><button style="pointer-events:none">无法点击</button><small style="font-size:11px">金额</small></main><div role="dialog" style="position:fixed;top:240px"><button>关闭</button></div>');
+  expect.soft((await measureBoundaries(page)).violations.map((v:{rule:string})=>v.rule)).toEqual(expect.arrayContaining(["action-unreachable","image-text-overlap","text-clipped"]));
+  const issues = accessibilityFailures(await page.evaluate(inspectContrast),await page.evaluate(inspectAccessibility));
+  expect.soft(issues.map((v:{rule:string})=>v.rule)).toEqual(expect.arrayContaining(["heading-order","tiny-text"]));
+  await page.setContent('<main><div role="heading" aria-level="2">内容</div></main>');
+  expect.soft((await page.evaluate(inspectAccessibility)).headings).toContainEqual(expect.objectContaining({rule:"page-heading"}));
+  await page.setContent('<style>body{background:white}button{outline:none}button:focus{outline:3px solid white}</style><button>确定</button>');
+  await page.evaluate(captureFocusStyles);
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(inspectFocus)).toMatchObject({focusRing:false});
+});
+
+test("渐变按字形像素判定，无法取证的样本保留原因与独立覆盖状态", {tag:"@mock-ui"}, async ({page}) => {
+  await page.setContent(`<style>p{font:20px sans-serif;color:white;background:linear-gradient(90deg,#111 50%,white 50%)}</style>
+    <p style="text-shadow:0 0 .25px currentColor">深底</p><p style="text-align:right">白底</p><p style="margin-top:200vh">屏外</p>`);
+  const result = await measureContrast(page);
+  expect(result.fails.map((f:{text:string}) => f.text)).toEqual(["白底"]);
+  expect(result.review.map((f:{text:string}) => f.text)).toEqual(["屏外"]);
+  expect(result.pixels).toMatchObject({checked:2,failed:1});
+  expect(await page.locator("p").first().evaluate(el=>getComputedStyle(el).webkitTextFillColor)).toBe("rgb(255, 255, 255)");
+  const summary = ruleCoverage([{status:"违规",contrast:result,boundaries:await measureBoundaries(page),a11y:await page.evaluate(inspectAccessibility)}]);
+  expect(summary.contrast).toMatchObject({failed:1,review:1,measured:1});
+  expect(summary.formPair.unobserved).toBe(1);
+});
+
+// 仅向模拟站中选定的无写入控件发送按键。检查点击、状态变化或同组焦点移动。
+async function keyboardResponse(target: Locator, key: string) {
+  await target.focus();
+  const handle = await target.elementHandle();
+  const before = await handle.evaluate(el => {
+    el.addEventListener("click",()=>el.setAttribute("data-key-click","1"),{once:true});
+    return el.getAttribute("aria-pressed");
+  });
+  try {
+    await target.press(key);
+    return await handle.evaluate((el,{key,before}) => {
+      if (!key.startsWith("Arrow")) return el.hasAttribute("data-key-click") || before !== el.getAttribute("aria-pressed");
+      const group = el.closest('[role="toolbar"],[role="tablist"]');
+      return !!group && el !== document.activeElement && group.contains(document.activeElement);
+    },{key,before});
+  } finally {
+    await handle.evaluate(el=>el.removeAttribute("data-key-click"));
+    await handle.dispose();
+  }
+}
+
+test("模拟站按 Enter、空格和方向键验证激活与组内移动", {tag:"@mock-ui"},async ({page})=>{
+  await page.setContent('<div role="button" tabindex="0" onclick="this.ariaPressed=true">查看</div><div role="toolbar"><button>查询</button><button tabindex="-1">导出</button></div>');
+  const button = page.getByRole("button",{name:"查看"});
+  const toolbar = page.getByRole("toolbar");
+  for (const key of ["Enter","Space"]) expect.soft(await keyboardResponse(button,key)).toBe(false);
+  expect.soft(await keyboardResponse(toolbar.locator("button").first(),"ArrowRight")).toBe(false);
+  await button.evaluate(el => el.onkeydown = e => {if (["Enter"," "].includes(e.key)) el.click();});
+  for (const key of ["Enter","Space"]) expect(await keyboardResponse(button,key)).toBe(true);
+  for (const key of ["Enter","Space"]) {
+    await page.goto("/#/operations");
+    const card = page.getByRole("button",{name:/订单总数/}).first();
+    await expect(card).toBeEnabled();
+    await card.press(key);
+    await expect(page).toHaveURL(/#\/business\/ledger\?.*from_overview=1/);
+  }
+  await page.goto("/#/business");
+  const tabs = page.getByRole("tablist").first();
+  const selected = tabs.getByRole("tab",{selected:true}).first();
+  await expect(selected).toBeVisible();
+  await page.evaluate(captureFocusStyles);
+  expect(await keyboardResponse(selected,"ArrowRight")).toBe(true);
+  await page.waitForTimeout(320);
+  expect(await page.evaluate(inspectFocus)).toMatchObject({focusRing:true});
+});
+
+test("双端减少动效和降低透明度在实际导航生效", {tag:"@mock-ui"}, async ({page})=>{
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setEmulatedMedia",{features:[
+    {name:"prefers-reduced-motion",value:"reduce"},{name:"prefers-reduced-transparency",value:"reduce"},
+  ]});
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width,height:844});
+    await page.goto("/");
+    const link = page.locator('.nav-item[data-nav-key="customers"]:visible');
+    await link.click();
+    await expect(link).toHaveAttribute("aria-current","page");
+    const active = page.locator(".page-slot.page-enter");
+    await expect(active.locator(".ui-stack:visible").first()).toBeVisible();
+    const result = await active.evaluate(slot => {
+      const css = getComputedStyle(document.documentElement);
+      return {
+        motion:matchMedia("(prefers-reduced-motion: reduce)").matches,
+        blur:["--glass-blur","--glass-blur-md","--scrim-blur"].map(k=>css.getPropertyValue(k).trim()),
+        mask:getComputedStyle(document.querySelector(".nav-list")!).maskImage,
+        moves:slot.getAnimations().some(a =>
+          Number(a.effect?.getTiming().duration)>1 && (a.effect as KeyframeEffect).getKeyframes().some(k=>k.transform || k.translate)),
+      };
+    });
+    expect(result).toEqual({motion:true,blur:["none","none","none"],mask:"none",moves:false});
+  }
+});
+
+test("H5 顶栏五个时段的标题和品牌文字都能从山水背景辨认", {tag:"@mock-ui"}, async ({page}) => {
+  test.slow();
+  // 断网容器仍通过本机模拟 API 提供服务。固定在线默认态，断网告警会遮住被测顶栏。
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator,"onLine",{configurable:true,value:true});
+    localStorage.setItem("heijin-theme-mode","light");
+  });
+  for (const [period,hour] of [["predawn",3],["morning",8],["noon",12],["afternoon",16],["evening",20]] as const) {
+    await page.clock.setFixedTime(new Date(2026,11,30,hour));
+    for (const width of [320,390,640]) {
+      // 在目标尺寸冷启动，避免采到上一个时段或视口过渡中的文字位置。
+      await page.goto("about:blank");
+      await page.setViewportSize({width,height:844});
+      await page.goto("/#/customers");
+      await expect(page.locator("html")).toHaveAttribute("data-h5-period",period);
+      await expect(page.getByText("示例游戏",{exact:true}).first()).toBeVisible();
+      const header = page.locator(".topbar[data-center-header]");
+      await expect(header).toBeVisible();
+      await header.evaluate(async el => {
+        const src = getComputedStyle(el,"::after").backgroundImage.match(/url\("([^"]+)"\)/)?.[1];
+        if (!src) throw Error("顶栏背景未加载");
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        await Promise.allSettled(el.getAnimations({subtree:true}).filter(a=>a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished));
+      });
+      const contrast = await measureContrast(page,".topbar[data-center-header]");
+      expect.soft(contrast.fails,period+" "+width).toEqual([]);
+      expect.soft(contrast.pixels.checked,period+" "+width+" "+JSON.stringify(contrast.review)).toBeGreaterThanOrEqual(3);
+    }
   }
 });

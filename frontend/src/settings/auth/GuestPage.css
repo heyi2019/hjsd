@@ -14,7 +14,7 @@ body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", 
 .guest h2, .guest h3, .guest p { margin: 0; }
 .guest-welcome { display: grid; grid-template-columns: 1fr minmax(330px, 420px); align-items: center; gap: 5vw; min-height: calc(100dvh - 85px); max-width: 1080px; width: 90%; margin: auto; }
 .guest-welcome strong { color: #1767e8; }
-.guest-welcome h1 { font-size: clamp(2.5rem, 5vw, 4.6rem); line-height: 1.22; margin: 20px 0; }
+.guest-welcome h1 { font-size: var(--fs-display-wide); line-height: 1.22; margin: 20px 0; }
 .guest form { padding: 24px; background: white; border-radius: 20px; box-shadow: 0 12px 40px #2e65b30c; }
 .guest form { display: grid; gap: 16px; padding: 36px; }
 .guest form label { margin-top: 8px; font-weight: bold; }

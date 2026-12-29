@@ -1,3 +1,4 @@
+import { usesRawFont } from "./design_tokens.mjs";
 import ts from "typescript";
 import { literal, parseScript } from "./guard_syntax.mjs";
 import { viewport } from "./standards.mjs";
@@ -102,7 +103,7 @@ export function checkH5Css(files, fail, sources) {
       if (/^--desk(?:top)?-/.test(decl.prop) || /var\(\s*--desk(?:top)?-/.test(decl.value)) {
         fail("h5-desktop-token", file, decl.source.start.line, "手机样式不能依赖仅在 PC 定义的令牌");
       }
-      if (/^font(-size)?$/i.test(decl.prop) && /\dpx\b/i.test(decl.value)) {
+      if (/^font(-size)?$/i.test(decl.prop) && usesRawFont(decl)) {
         fail("h5-font-size", file, decl.source.start.line, "手机字号请使用共享长度或字体令牌");
       }
       if (decl.prop === "font-size" && /var\(\s*--font-(?!size-)/.test(decl.value)) {

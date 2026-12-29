@@ -138,26 +138,54 @@ export function inspectBoundaries(standard) {
   }
   // 外框负责尺寸，内层输入负责文字。组合控件只测一次外框，多选可随标签增高。
   const form = standard.form;
-  coverage.formControl = coverage.formLabel = coverage.formSubmit = 0;
+  const labelSelector = ".ant-form-item-label > label, .business-registration-field__label, .form-field__label";
+  function fieldSize(el, label = false) {
+    if (!mobile || el.closest(".h5-create-form,.h5-form-cards")) return label ? form.label[side] : form.input;
+    const group = el.closest(".business-registration-section__fields,.business-registration-group__fields,.business-registration-field");
+    return form.tiers[group?.matches(".business-registration-field") ? 2 : group?.matches(".business-registration-group__fields") ? 1 : 0];
+  }
+  coverage.formPair = coverage.formControl = coverage.formLabel = coverage.formSubmit = 0;
   for (const container of allVisible(".business-registration-form")) {
     if (container.closest(".compact-form-modal")) continue;
+    const paired = new Set();
     const nodes = selector => [...container.querySelectorAll(selector)].filter(el => visible(el) && el.offsetWidth);
-    for (const label of nodes(".ant-form-item-label > label, .business-registration-field__label, .form-field__label")) {
+    for (const label of nodes(labelSelector)) {
       coverage.formLabel++;
-      fontSize(label, form.label[side]);
+      fontSize(label, fieldSize(label,true));
     }
-    for (const el of nodes("input.ant-input,.ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector")) {
+    for (const el of nodes("textarea.ant-input,input.ant-input,.ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector")) {
       if (el.parentElement.closest(".ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector") ||
           el.matches(".ant-input-affix-wrapper:has(textarea),.ant-picker-small,.ant-input-sm,.ant-input-number-sm") ||
           el.closest(".ant-select-sm,.ant-input-compact,.ant-space-compact")) continue;
       coverage.formControl++;
-      checkHeight(el, form.height, !!el.closest(".ant-select-multiple"));
-      radius(el,form.radius[side]);
-      const entries = el.matches("input") ? [el] : [...el.querySelectorAll("input:not([type=hidden]),.ant-select-selection-item,.ant-select-selection-placeholder")].filter(visible);
+      const multiline = el.matches("textarea");
+      checkHeight(el, form.height, multiline || !!el.closest(".ant-select-multiple"));
+      if (!multiline) radius(el,form.radius[side]);
+      const entries = el.matches("input,textarea") ? [el] : [...el.querySelectorAll("input:not([type=hidden]),.ant-select-selection-item,.ant-select-selection-placeholder")].filter(visible);
+      const size = fieldSize(el);
       for (const text of entries) {
-        const ios = mobile && text.matches("input") && /iPhone|iPad|iPod/.test(navigator.userAgent);
-        fontSize(text, ios ? standard.touchInput : form.input);
-        if (text.matches("input:placeholder-shown") && text.placeholder) fontSize(text, form.input, "::placeholder");
+        const ios = mobile && text.matches("input,textarea") && CSS.supports("-webkit-touch-callout","none");
+        fontSize(text, ios ? standard.touchInput : size);
+        if (text.matches(":placeholder-shown") && text.placeholder) fontSize(text, size, "::placeholder");
+      }
+      const row = el.closest(".ant-form-item-row,.business-registration-field,.form-field");
+      const labels = [...(entries[0]?.labels ?? []), ...row?.querySelectorAll(labelSelector) ?? []];
+      const label = labels.find(l => visible(l) && l.innerText.trim() && getComputedStyle(l).clipPath !== "inset(50%)");
+      if (!label) {
+        record("field-label",el,0,"可见字段标签");
+        continue;
+      }
+      // 复合字段共用一枚标签，仅首个外框和标签配对。行高不包含下方校验提示。
+      if (paired.has(label)) continue;
+      paired.add(label);
+      coverage.formPair++;
+      counts.gaps++;
+      const a = label.getBoundingClientRect(), b = el.getBoundingClientRect();
+      const horizontal = b.left - a.right;
+      const offset = (a.top + a.bottom - b.top - b.bottom) / 2;
+      if (Math.abs(horizontal - form.labelGap) > tolerance ||
+          (!multiline && a.height <= form.height && b.height <= form.height + tolerance && Math.abs(offset) > tolerance)) {
+        record("field-distance",el,{gap:round(horizontal),offset:round(offset)},{gap:form.labelGap,offset:0},label);
       }
     }
     for (const group of nodes(".business-registration-section__fields,.business-registration-group__fields,.adaptive-form-grid")) {
@@ -184,13 +212,63 @@ export function inspectBoundaries(standard) {
         return !framed && card.boxShadow === "none" && (!parseFloat(card.borderRadius) ||
           (card.backgroundColor === "rgba(0, 0, 0, 0)" && card.backgroundImage === "none"));
       });
-  if (mobile) {
-    coverage.illustratedStat = 0;
+  coverage.illustratedStat = coverage.desktopStat = 0;
+  coverage.statColumns = coverage.statLast = coverage.statValue = coverage.statOrder = 0;
+  if (!mobile) {
+    const card = standard.desktopStat;
+    for (const row of allVisible(".desktop-center .ui-stat-row:has(.desktop-metric-icon)")) {
+      const items = [...row.children].filter(el => flow(el) && el.matches(".ui-stat"));
+      const style = getComputedStyle(row);
+      const width = row.getBoundingClientRect().width - ["paddingLeft","paddingRight","borderLeftWidth","borderRightWidth"]
+        .reduce((sum,key) => sum + parseFloat(style[key]),0);
+      const cols = items.length === 3 ? (width >= card.triple ? 3 : 1)
+        : items.length === 4 ? (width >= card.four ? 4 : width >= card.double ? 2 : 1) : null;
+      const lines = [];
+      for (const el of items) {
+        coverage.desktopStat++;
+        checkHeight(el,card.minHeight,true);
+        radius(el,card.radius);
+        const css = getComputedStyle(el);
+        const padding = edges.map(key => parseFloat(css["padding" + key]));
+        counts.padding++;
+        if (padding.some((n,i) => Math.abs(n-card.padding[i])>standard.tolerance.type)) record("render-padding",el,padding,card.padding);
+        const {top,left} = el.getBoundingClientRect();
+        if (!lines.length || Math.abs(lines.at(-1).top-top)>tolerance) lines.push({top,left:[]});
+        lines.at(-1).left.push(left);
+      }
+      if (cols) coverage.statColumns++;
+      if (cols && lines.some(line => line.left.length !== cols || line.left.some((x,i) => i && x <= line.left[i-1]))) {
+        record("stat-columns",row,lines.map(line=>line.left.length),cols);
+      }
+    }
+  } else {
     const card = standard.illustratedStat;
     for (const el of allVisible(".ui-stat-row > .ui-stat:has(.desktop-metric-icon, svg[data-kind])")) {
       if (joinedStats(el.parentElement)) continue;
       if (![...el.querySelectorAll(".desktop-metric-icon, svg[data-kind]")].some(icon => icon.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))) continue;
       coverage.illustratedStat++;
+      const siblings = [...el.parentElement.children].filter(flow);
+      if (siblings.length > 1 && siblings.length % 2 && siblings.at(-1) === el) {
+        coverage.statLast++;
+        const rects = siblings.map(node => node.getBoundingClientRect());
+        const span = Math.max(...rects.map(r=>r.right)) - Math.min(...rects.map(r=>r.left));
+        if (rects.at(-1).width < span-tolerance) record("stat-last",el,round(rects.at(-1).width),round(span));
+      }
+      const label = el.querySelector(".ui-stat__label");
+      const value = el.querySelector(".ui-stat__value");
+      if (value && visible(value)) {
+        coverage.statValue++;
+        for (const node of [value,...value.querySelectorAll(".ui-money")].filter(visible)) {
+          if (node === value && node.querySelector(".ui-money")) continue;
+          const size = parseFloat(getComputedStyle(node).fontSize);
+          counts.fonts++;
+          if (size < card.minValue-standard.tolerance.type || size > card.maxValue+standard.tolerance.type)
+            record("stat-value",node,round(size),[card.minValue,card.maxValue]);
+        }
+        if (label && visible(label)) coverage.statOrder++;
+        if (label && visible(label) && label.getBoundingClientRect().bottom > value.getBoundingClientRect().top + tolerance)
+          record("stat-order",value,bounds(value.getBoundingClientRect()),"数值位于标签下方");
+      }
       checkHeight(el,card.minHeight,true);
       radius(el,card.radius);
       const css = getComputedStyle(el);
@@ -223,11 +301,10 @@ export function inspectBoundaries(standard) {
     return right - left > tolerance && bottom - top > tolerance;
   }
   // 图标即便不接收点击也能遮住文字。只对同一列表项、卡片或工具栏内的实际文本行测量。
-  // aria-hidden 的装饰图标仍会绘制，不能因读屏隐藏而忽略。SVG 图表不作为行内图标。
+  // aria-hidden 的装饰图标仍会绘制，不能因读屏隐藏而忽略。SVG 自身文字由 contains 排除。
   for (const image of document.querySelectorAll("img, .game-icon, .anticon, [role=img], svg, [data-ui-icon]")) {
     if (!image.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) || !image.getClientRects().length ||
-        image.parentElement?.closest("svg,.anticon,[role=img],[data-ui-icon]") ||
-        (image.matches("svg") && image.querySelector("text,foreignObject"))) continue;
+        image.parentElement?.closest("svg,.anticon,[role=img],[data-ui-icon]")) continue;
     const item = image.closest('.h5-card-row, .h5-card-button, .ui-card-heading, .ui-filter-bar, .ui-stat, .h5-record, [role="toolbar"], [role="listitem"], li');
     if (!item) continue;
     counts.images++;
@@ -250,16 +327,21 @@ export function inspectBoundaries(standard) {
       record("missing-control", el, 0, "可见搜索输入");
     }
   }
-  for (const el of allVisible(".ui-card-heading,.ant-card-head-title,.ant-modal-title,.ant-drawer-title,[role=heading],h1,h2,h3")) {
+  coverage.titleText = 0;
+  const titles = ":is(.ui-card-heading,.ant-card-head-title,.ant-modal-title,.ant-drawer-title,[role=heading],h1,h2,h3,h4,h5,h6)";
+  for (const el of allVisible(titles + "," + titles + " *")) {
+    if (!(el instanceof HTMLElement) || !el.innerText.trim() || getComputedStyle(el).clipPath === "inset(50%)") continue;
+    coverage.titleText++;
     const css = getComputedStyle(el);
     const box = el.getBoundingClientRect();
     if ((el.scrollWidth > el.clientWidth + tolerance && el.clientWidth && ["hidden","clip"].includes(css.overflowX))
       || (el.scrollHeight > el.clientHeight + tolerance && el.clientHeight && ["hidden","clip"].includes(css.overflowY)) || clippedByAncestor(el,box)) {
       const compact = text => text?.replace(/\s+/g,"") || "";
       const title = compact(el.innerText);
-      const descriptions = (el.getAttribute("aria-describedby") || "").split(/\s+/)
+      const owner = el.closest(titles);
+      const descriptions = [el,owner].map(node=>node.getAttribute("aria-describedby")).join(" ").split(/\s+/)
         .map(id => id && document.getElementById(id)?.textContent).join(" ");
-      if (title && ![el.title,descriptions].some(value => compact(value).includes(title))) {
+      if (title && ![el.title,owner.title,descriptions].some(value => compact(value).includes(title))) {
         record("text-clipped", el, [el.scrollWidth,el.scrollHeight], [el.clientWidth,el.clientHeight]);
       }
     }
@@ -497,7 +579,7 @@ export function inspectBoundaries(standard) {
     if (a === b || b.contains(a)) return false;
     return (modal(b) || covers(b.getBoundingClientRect(),a.getBoundingClientRect())) && above(a,b) === b;
   }));
-  const scopes = front.length ? [...front, ...popups] : [document];
+  const scopes = front.some(modal) ? [...front, ...popups] : [document];
   const controls = 'button,a[href],summary,[role="button"],[role="link"],input,textarea,select,[role="combobox"],[role="switch"],[role="checkbox"],[role="radio"],[role="tab"],[role="menuitem"],[role="option"]';
   for (const el of new Set(scopes.flatMap(scope => [...scope.querySelectorAll(controls)]))) {
     if (el.matches(':disabled,[aria-disabled="true"],[type="hidden"]') || el.closest("[hidden],[inert]")) continue;
@@ -511,6 +593,8 @@ export function inspectBoundaries(standard) {
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     if (!r.width || !r.height) continue;
     const owner = el.closest(layerSelector);
+    if (!owner && front.some(other => !other.contains(el) && covers(other.getBoundingClientRect(),r) &&
+        other.contains(document.elementFromPoint(x,y)))) continue;
     if (owner && front.some(other => !other.contains(el) && covers(other.getBoundingClientRect(),r) && above(owner,other) === other)) continue;
     if (getComputedStyle(el).pointerEvents === "none" && !hitControl(el, document.elementFromPoint(x,y))) {
       record("action-unreachable", el, "pointer-events:none", "可操作或显式禁用");

@@ -100,7 +100,21 @@ export function parseScript(file, text, fail) {
       visiting.add(value);
       try {
         if (ts.isIdentifier(value)) return read(lookup(value.text, value), spread);
-        if (spread && ts.isObjectLiteralExpression(value)) fields(value.properties);
+        if (ts.isConditionalExpression(value)) {
+          return [read(value.whenTrue), read(value.whenFalse)].flat();
+        }
+        if (ts.isPropertyAccessExpression(value) || ts.isElementAccessExpression(value)) {
+          const key = ts.isPropertyAccessExpression(value) ? value.name.text : literal(value.argumentExpression);
+          const object = read(value.expression);
+          if (object && ts.isObjectLiteralExpression(object)) {
+            const field = [...object.properties].reverse().find(p => p.name?.text === key);
+            if (field) return read(ts.isShorthandPropertyAssignment(field) ? field.name : field.initializer);
+          }
+        }
+        if (ts.isObjectLiteralExpression(value)) {
+          if (spread) fields(value.properties);
+          else return value;
+        }
         return literal(value);
       } finally { visiting.delete(value); }
     }

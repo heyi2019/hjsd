@@ -41,7 +41,7 @@
   & .fund-proof-heading button {
     width: 32px;
     height: 32px;
-    font-size: 1.15em;
+    font-size: var(--fs-subheadline);
   }
   & .fund-proof-upload .ant-upload-list {
     display: grid !important;
@@ -84,7 +84,7 @@
     display: grid;
     place-items: center;
     color: white;
-    font-size: .78em;
+    font-size: var(--fs-caption-1);
     & .anticon {
       background: #586578;
       border: 2px solid var(--color-surface);

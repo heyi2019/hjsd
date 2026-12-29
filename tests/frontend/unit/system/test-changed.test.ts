@@ -226,7 +226,7 @@ it("静态 UI 守卫变更执行守卫和系统专项回归", async () => {
 });
 
 it("浏览器边界巡检变更定位到模拟站冒烟，沿用 E2E 选测", async () => {
-  for (const file of ["ux-boundaries.mjs", "ux-audit.mjs", "ux-accessibility.mjs"]) {
+  for (const file of ["ux-boundaries.mjs", "ux-audit.mjs", "ux-accessibility.mjs", "ux-contrast-pixels.mjs", "ux-coverage.mjs"]) {
     const source = "frontend/scripts/ui/" + file;
     const { stdout } = await execFileAsync("python3", ["-c",
       "from scripts.ops.e2e_test_scope import select; import sys; print(select([sys.argv[1]], False))", source],

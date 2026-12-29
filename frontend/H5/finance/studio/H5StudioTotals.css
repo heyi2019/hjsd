@@ -12,8 +12,8 @@
         gap: var(--space-half);
       }
       & .ui-stat__value { font-size: clamp(var(--fs-footnote), 14cqi, var(--fs-title-3)); }
-      &.h5-finance-totals--compact .ui-stat__value { font-size: 12cqi; }
-      &.h5-finance-totals--long .ui-stat__value { font-size: 11cqi; }
+      &.h5-finance-totals--compact .ui-stat__value { font-size: clamp(var(--fs-caption-1), 12cqi, var(--fs-title-3)); }
+      &.h5-finance-totals--long .ui-stat__value { font-size: clamp(var(--fs-caption-1), 11cqi, var(--fs-title-3)); }
       &.h5-finance-totals--stacked { grid-template-columns: minmax(0, 1fr); }
     }
     & .h5-studio-net {

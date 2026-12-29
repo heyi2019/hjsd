@@ -20,6 +20,7 @@ export const uiRules = {
   "pc-toolbar-search": block("PC 视图", "5", SEARCH_OWNER),
   "no-antd-statistic": block("页面", "5"),
   "no-antd-tag": block("页面", "5"),
+  "keyboard-button": block("视图", "8"),
   "no-raw-button": block("页面", "5"),
   "no-raw-table": block("页面", "5"),
   "no-raw-select": block("视图", "5", SELECT_OWNER),

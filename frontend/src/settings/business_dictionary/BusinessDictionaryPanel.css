@@ -102,7 +102,7 @@
 
 .business-dictionary__category-desc {
   color: var(--color-text-secondary);
-  font-size: 0.72em;
+  font-size: var(--fs-caption-1);
   line-height: 1.35;
   text-align: center;
   white-space: normal;

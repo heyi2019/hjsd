@@ -16,7 +16,8 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import { captureFocusStyles, inspectAccessibility, inspectContrast, inspectFocus } from "./ux-accessibility.mjs";
 import { standard, auditViewports as VIEWPORTS } from "./standards.mjs";
-import { accessibilityFailures, navigationTargets, summarizeCoverage } from "./ux-coverage.mjs";
+import { measureContrast } from "./ux-contrast-pixels.mjs";
+import { ruleCoverage, accessibilityFailures, navigationTargets, summarizeCoverage } from "./ux-coverage.mjs";
 import { measureBoundaries } from "./ux-boundaries.mjs";
 const require = createRequire(new URL("../../package.json", import.meta.url));
 const { chromium } = require("playwright");
@@ -160,7 +161,7 @@ async function navTo(page, p) {
       const expected = THEME === "system" ? await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
         : THEME === "black" ? "dark" : THEME;
       if (view.theme !== expected || view.surface !== (THEME === "black" ? "black" : null)) throw Error("主题未生效 " + p.name + " " + vp.name);
-      view.contrast = await page.evaluate(inspectContrast);
+      view.contrast = await measureContrast(page);
       view.a11y = await page.evaluate(inspectAccessibility);
       // 在聚焦跳转链接和溢出页签前取证，避免焦点过渡遮挡默认页面。
       await page.screenshot({ animations: "disabled", path: `${OUT}/shots/${p.key}-${vp.name}.png` });
@@ -256,6 +257,10 @@ async function navTo(page, p) {
     await page.close();
   }
 
+  const views = results.pages.flatMap(p => Object.values(p.responsive));
+  results.ruleCoverage = ruleCoverage(views);
+  results.statusCounts = Object.fromEntries(["通过","违规","未覆盖","需复核"].map(status =>
+    [status,views.filter(v=>v.status === status).length]));
   results.crossViewport = summarizeCoverage(results.pages.flatMap(p => Object.values(p.responsive).map(v => v.boundaries)));
   if (results.crossViewport.missing.length) {
     console.error("[跨视口缺测]", results.crossViewport.missing.join(", "));

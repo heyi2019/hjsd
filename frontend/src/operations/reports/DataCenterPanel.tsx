@@ -138,6 +138,7 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
   const error = <ErrorBanner error={loadError} onRetry={reload} retrying={loading} />;
   const content = (
     <section className={mobile ? "ui-stack h5-data-center" : "ui-stack"}>
+      {!mobile && <h2 className="ui-visually-hidden">经营概览</h2>}
       {mobile && error}
       {mobile && range?.picker && <H5PeriodFilterBar periodControl={range.picker} />}
 

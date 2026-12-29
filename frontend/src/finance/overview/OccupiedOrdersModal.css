@@ -1,0 +1,22 @@
+.occupied-orders-summary,
+.occupied-orders-tools,
+.occupied-order-number {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--layout-filter-gap);
+}
+.occupied-orders-summary {
+  gap: var(--space-2) var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-primary) 5%, var(--color-antd-bg-container));
+  font-size: var(--fs-subheadline);
+}
+.occupied-orders-tools { margin-block: var(--space-3) var(--space-4); }
+.occupied-orders-tools .ui-search-field {
+  width: min(100%, var(--toolbar-search-max, 256px));
+  height: var(--ui-control-height);
+}
+.occupied-order-number { gap: var(--space-1); }
+.occupied-orders-tools .ant-segmented { min-height: var(--ui-control-height); align-items: center; }

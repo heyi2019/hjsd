@@ -129,6 +129,32 @@ describe("FinancePage：资金总览", () => {
     await waitFor(() => expect(detail).not.toBeVisible());
   });
 
+  it("分期占用明细按金额排序、搜索并在返回后保留页码", async () => {
+    const items = Array.from({ length: 11 }, (_, i) => ({
+      order_id: i + 1, order_no: "HS" + String(i + 1).padStart(4, "0"), amount: String(i + 1) + ".01",
+    }));
+    vi.mocked(poolsApi.occupiedOrders).mockResolvedValue({
+      items: [...items, { order_id: 12, order_no: "TH0012", amount: "0.10" }], total_amount: "66.21",
+    });
+    renderLight(<FinancePage />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "查看分期资金占用明细" }));
+    const modal = await screen.findByRole("dialog", { name: "分期资金占用明细" });
+    const panel = within(modal);
+    expect(await panel.findByRole("button", { name: "HS0011" })).toBeVisible();
+    expect(panel.getAllByRole("button", { name: "复制订单号" })).toHaveLength(10);
+    await ui.type(panel.getByLabelText("搜索占用订单号"), "hs");
+    expect(modal).toHaveTextContent("匹配 11 笔 · 小计 ¥66.11");
+    await ui.click(panel.getByText("金额升序"));
+    expect(panel.queryByRole("button", { name: "HS0011" })).toBeNull();
+    await ui.click(panel.getByText("2"));
+    await ui.click(await panel.findByRole("button", { name: "HS0011" }));
+    await ui.click(await screen.findByRole("button", { name: "保存订单流水" }));
+    await ui.click(screen.getByRole("button", { name: "返回占用明细" }));
+    expect(await screen.findByRole("button", { name: "HS0011" })).toBeVisible();
+    expect(screen.getByLabelText("搜索占用订单号")).toHaveValue("hs");
+    expect(screen.queryByRole("button", { name: "HS0001" })).toBeNull();
+  });
+
   it.each(["PC", "H5"])("%s 从占用订单保存流水后保留弹窗并同步总览金额", async platform => {
     if (platform === "H5") mobileOverview();
     const overview = vi.mocked(poolsApi.overview).getMockImplementation()!;

@@ -103,7 +103,7 @@ export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged 
       primaryControl={range.toolbarAction}
       periodSuffix={<TimeOrderIndicator descending={sortDesc} />}
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
-      exportAction={<ReportExportButton name="monthly-pnl" params={{ ...params, sort_desc: sortDesc }} />}
+      exportAction={<ReportExportButton disabled={loading || Boolean(error)} name="monthly-pnl" params={{ ...params, sort_desc: sortDesc }} />}
     >
 
       <ChartRegion loading={loading}>

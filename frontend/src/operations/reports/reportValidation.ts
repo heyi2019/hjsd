@@ -32,8 +32,12 @@ export function validOrderProfit(data: OrderProfitReport) {
   return validTotals(data) && validProfitAmounts(data.total) && data.items.every(validProfitAmounts);
 }
 
+function validMonth(month: string) {
+  return typeof month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+}
+
 export function validMonthly(data: MonthlyPnlReport) {
-  return validTotals(data) && data.items.every(row => typeof row.month === "string");
+  return validTotals(data) && data.items.every(row => validMonth(row.month));
 }
 
 export function validPayrollExpenses(data: PayrollExpensesReportData) {

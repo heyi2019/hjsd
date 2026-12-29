@@ -1,3 +1,4 @@
+import { UserAccessPreview } from "./UserAccessPreview";
 import { Form, Input, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useMemo } from "react";
@@ -97,6 +98,7 @@ export function UsersPanel() {
       <Form.Item name="team_ids" label="所属团队"><Select mode="multiple" optionFilterProp="label" aria-label="所属团队" options={loaded?.teamOptions} onOpenChange={(open) => { if (open) void refreshOptions("teams"); }} className="ui-control-min-180" /></Form.Item>
       <Form.Item name="pool_ids" label={<HelpHint label="可见资金账户" text="可见资金账户">非管理员仅能使用所选账户。数据范围选全部时也需单独授权，留空表示无账户权限。</HelpHint>}><Select mode="multiple" optionFilterProp="label" aria-label="可见资金账户" options={loaded?.poolOptions} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} className="ui-control-min-180" /></Form.Item>
       </> : <span>新账号仅限本人数据，不分配团队和资金账户。请联系管理员分配工作室后办理业务。</span>}
+      {admin && <UserAccessPreview loaded={loaded} />}
       <PermissionButton permission="user.manage" type="primary" htmlType="submit" loading={creating} disabled={loading || !loaded || Boolean(loadError) || creating}>保存</PermissionButton>
       <PermissionButton permission="user.manage" disabled={creating} onClick={() => { closeEditor(); form.resetFields(); }}>取消</PermissionButton>
     </BusinessRegistrationForm></div>

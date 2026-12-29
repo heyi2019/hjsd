@@ -310,3 +310,24 @@ describe("UsersPanel：用户管理动作", () => {
     expect(vi.mocked(client.api).post).not.toHaveBeenCalledWith("/users", expect.any(Object));
   });
 });
+
+it("新增和编辑按所选角色预览微信范围与资金依赖，不自动授予权限", async () => {
+  const roles = [
+    { code: "VIEWER", name: "经营查看人", permissions: ["wechat.read", "wechat.read.all", "wechat.export"] },
+    { code: "OPERATOR", name: "业务经办人", permissions: ["order.event.post"] },
+  ];
+  vi.mocked(client.api).get.mockImplementation(async url => ({ data: url === "/users" ? [user]
+    : url === "/roles" ? roles : [] }) as never);
+  renderLight(<UsersPanel />, { user: "admin" });
+  await screen.findByText("业务同事");
+  await ui.click(screen.getByRole("button", { name: "新增" }));
+  expect(await screen.findByText(/本人范围仍可查看并导出工作室全部微信会话/)).toBeVisible();
+  await ui.click(screen.getByRole("button", { name: "取消" }));
+  await ui.click(screen.getByRole("button", { name: "编辑" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(await dialog.findByText(/尚未分配资金账户/)).toBeVisible();
+  expect(dialog.getByText(/工作室手工收支未授权/)).toBeVisible();
+  await ui.click(dialog.getByText(/查看角色权限/));
+  expect(dialog.getByText(/登记订单事件/)).toBeVisible();
+  expect(client.api.patch).not.toHaveBeenCalled();
+});

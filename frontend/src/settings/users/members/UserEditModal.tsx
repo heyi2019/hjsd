@@ -1,3 +1,4 @@
+import { UserAccessPreview } from "./UserAccessPreview";
 import { UserOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
 import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, Select } from "@/shared/ui";
@@ -48,6 +49,7 @@ export function UserEditModal({ options, actions }: { options: UserOptions; acti
         options={loaded?.poolOptions} onOpenChange={(open) => { if (open) void refreshOptions("pools"); }} /></Form.Item>
       </>}
       </BusinessRegistrationSection>
+      {admin && <UserAccessPreview loaded={loaded} active={editing?.is_active} />}
     </BusinessRegistrationModal>
   );
 }

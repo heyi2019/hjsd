@@ -240,12 +240,12 @@
     gap: var(--space-px5);
     border: 0;
     box-shadow: none;
-    font-size: clamp(var(--fs-caption-1), 3.45vw, var(--fs-14));
     line-height: 1.2;
     white-space: normal;
     @media (width <= 340px) { padding-inline: var(--space-half); gap: var(--space-1); }
   }
   & > .ant-btn:not(.ant-btn-primary) {
+    font-size: clamp(var(--fs-caption-1), 3.45vw, var(--fs-14));
     font-weight: 500;
     background: transparent;
     &:enabled { color: var(--h5-brand-ink); }

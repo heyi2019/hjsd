@@ -5,7 +5,7 @@ vi.mock("@/shared/api/attachments.api", () => ({
 
 import { restoreFinanceColumnsAfterTest, setupFinancePage, depositRows, deposits, pickSelect, ui, pools } from "@fixtures/finance/financePageSetup";
 import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
-import { onTestFinished, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { onTestFinished, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { resolveMockOnce } from "@fixtures/shared/api/mock-api";
 import { FinancePage } from "@/finance/FinancePage";
@@ -381,11 +381,6 @@ describe("FinancePage：押金占用", () => {
 });
 
 describe("FinancePage：押金操作", () => {
-  afterEach(async () => {
-    // 成功提示可能仍在队列中，须在 jsdom 退出前关闭，避免自动关闭定时器越过用例。
-    await act(async () => { appMessage.destroy(); });
-  });
-
   it("修改新合作方名称会重新搜索已有档案", async () => {
     vi.mocked(counterpartiesApi.options).mockImplementation(async (_type, keyword) => keyword === "老平台"
       ? [{ id: 99, counterparty_no: "CP0016", display_name: "老平台" }] : []);

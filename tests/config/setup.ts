@@ -26,12 +26,12 @@ async function flushUiTasks() {
   await new Promise<void>(resolve => setTimeout(resolve, 0));
 }
 
-afterEach(async () => {
-  // 必须先退出 act，让静态提示提交到 DOM，再检查并关闭。直接移除 portal
-  // 会留下 rc-notification 自动关闭计时器，文件结束后仍可能触发更新。
-  await act(async () => { await new Promise<void>(resolve => setTimeout(resolve, 0)); });
-  const hasMessages = document.querySelector(".ant-message");
-  const hasNotifications = document.querySelector(".ant-notification");
+// 静态提示实例跨用例复用。容器脱离了 body 也要销毁后续提示的自动关闭定时器。
+let hasMessages = false;
+let hasNotifications = false;
+async function closeFeedback() {
+  hasMessages ||= Boolean(document.querySelector(".ant-message"));
+  hasNotifications ||= Boolean(document.querySelector(".ant-notification"));
   if (hasMessages || hasNotifications) {
     const { message, notification } = await import("antd");
     await act(async () => {
@@ -39,13 +39,16 @@ afterEach(async () => {
       if (hasNotifications) notification.destroy();
     });
   }
+}
+
+afterEach(async () => {
+  await act(async () => { await new Promise<void>(resolve => setTimeout(resolve, 0)); });
+  await closeFeedback();
   // 先卸载组件，避免卸载过程中的异步清理读到已重置的 API mock。
   cleanup();
   vi.resetAllMocks();
   installMatchMedia();
   resetTestBrowserState();
-  // 清除不属于 RTL 容器的浮层及残留文本。
-  document.body.replaceChildren();
   // antd Table/rc-overflow 以及用例里未 await 的异步 setState 会在卸载后通过 React
   // 调度器的 MessageChannel（端口消息宏任务）排期一次 commit。jsdom 一拆除，commit
   // 阶段访问 window/document 就抛 `window is not defined` / `document ... is not defined
@@ -58,6 +61,9 @@ afterEach(async () => {
   await act(async () => {
     await flushUiTasks();
   });
+  // 卸载期间仍可能提交迟到的提示。先关闭提示，再移除不属于 RTL 的浮层。
+  await closeFeedback();
+  document.body.replaceChildren();
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
 });
 

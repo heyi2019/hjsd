@@ -86,6 +86,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    // 提交预检的 node_modules 链接到主工作区。隔离模块缓存，避免并行运行时互相清空。
+    fsModuleCachePath: warmup ? path.join(REPO, "outputs", "vitest-cache") : undefined,
     // 单个用例超时放宽：写路径重型用例（大量 userEvent 交互 + antd Modal）临界耗时较长，
     // 资源紧张时易被拖超；给 60s 余量避免偶发误判。
     testTimeout: 60000,

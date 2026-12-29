@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import re
 from datetime import date
 from decimal import Decimal
 
@@ -169,7 +170,8 @@ def test_order_list_batches_customer_and_counterparty_roles_without_secrets(seed
         sql = " ".join(statement.lower().split())
         if "from order_customer_roles join customers" in sql or "from order_counterparty_roles join counterparties" in sql:
             queries.append(sql)
-        if "from stocks" in sql:
+        # 订单分页元数据通过 JOIN 批量读取库存，也统计独立查询，防止逐单补查。
+        if re.search(r"\b(?:from|join) stocks\b", sql):
             account_queries.append(sql)
 
     connection = seeded_db.connection()
@@ -190,8 +192,8 @@ def test_order_list_batches_customer_and_counterparty_roles_without_secrets(seed
     assert "from order_counterparty_roles join counterparties" in queries[0]
     assert all(".phone" not in query and ".wechat" not in query and ".note" not in query for query in queries)
     assert payloads[0]["account_game_account"] == account.game_account
+    assert payloads[1]["account_game_account"] == pickup_account.game_account
     assert len(account_queries) == 1
-    assert "stocks.game_password" not in account_queries[0]
-    assert "stocks.secondary_images" not in account_queries[0]
-    assert "stocks.wallet_realname_images" not in account_queries[0]
-    assert "stocks.account_images" not in account_queries[0]
+    assert ".game_account" in account_queries[0]
+    for field in ("game_password", "secondary_images", "wallet_realname_images", "account_images"):
+        assert f".{field}" not in account_queries[0]

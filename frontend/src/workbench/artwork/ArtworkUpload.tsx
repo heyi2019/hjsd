@@ -105,8 +105,13 @@ export function ArtworkUpload({ describe, learning, disabled, supplement, onSave
     {!mobile && !learning && !supplement && <div className="art-field-heading">
       <strong>{describe ? "描述要求" : "作图要求"}（选填）</strong><span>{note.length} / 1000</span>
     </div>}
-    {!learning && !supplement && <Input.TextArea aria-label={mobile ? undefined : describe ? "描述要求" : "作图要求"} value={note} maxLength={1000} rows={3} disabled={action.pending}
+    {!learning && !supplement && <Input.TextArea aria-label={describe ? "描述要求" : "作图要求"} value={note} maxLength={1000} rows={3} disabled={action.pending}
       placeholder={describe ? "优先展示的皮肤（选填），例如典藏优先。售价和缺款说明可在生成后补充。" : "默认生成长图。需要 16∶9 封面时，请以“横版封面”开头，例如“横版封面，典藏优先”"} onChange={e => setNote(e.target.value)} />}
+    {mobile && !!note && <small>{note.length} / 1000</small>}
+    {!progress && !!items.length && <small>
+      {(mobile || learning || supplement) && `已选 ${items.length} 张 · `}待上传 {waiting.filter(item => item.id == null).length} 张
+      {items.some(item => item.error) && "，再次提交会复用已上传的图片"}
+    </small>}
     {progress && <div role="status">{progress}</div>}
     {action.error && <Alert type="error" message={action.error.message} />}
     <PermissionButton permission="artwork.use" icon={mobile || learning || supplement ? undefined : <ThunderboltOutlined aria-hidden />} type="primary" loading={action.pending} disabled={editor.pending || disabled || (!waiting.length && !supplement?.keep.length) || (paired && waiting.length < 2)}

@@ -166,6 +166,8 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
           onInventoryOverdueClick={openInventoryDue}
         />
         </Card>
+        {mobile && <PendingTasks mobile inventory={inventoryDue} contracts={contractsDue}
+          onInventory={openInventoryDue} onContracts={openContractsDue} />}
         {!mobile && <div className="workbench-inbox" id="workbench-inbox" tabIndex={-1}>
           {messages}
           <PendingTasks inventory={inventoryDue} contracts={contractsDue}

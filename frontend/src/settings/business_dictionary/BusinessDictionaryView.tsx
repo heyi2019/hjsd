@@ -275,7 +275,7 @@ export function BusinessDictionaryView({ text }: { text: Record<string, string> 
           }}><span aria-hidden>{String(index + 1).padStart(2, "0")}</span>{chapter}</button>
         )}</nav>
         <div ref={contents}>
-          <Descriptions bordered size="small" column={1} styles={{ label: { width: 96 } }} items={[...basics, ...sections]} />
+          <Descriptions bordered size="small" column={1} items={[...basics, ...sections]} />
         </div>
       </div>}
     </DictionaryTextContext.Provider>

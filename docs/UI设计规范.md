@@ -1,9 +1,10 @@
-# ERP UI 设计规范 V2.50
+# ERP UI 设计规范 V2.51
 
 ## 版本记录
 
 | 版本 | 日期 | 变更说明 |
 | --- | --- | --- |
+| V2.51 | 2026-12-29 | 统一双端字号、间距与组件标准检查，页面专属布局由模块回归验证，明确标准、例外与验收分工 |
 | V2.50 | 2026-12-29 | PC 查询条件直接展开，统一工具栏的时序与导出左对齐、间距和换行，保留标题栏主要操作靠右，加入工具栏构建检查 |
 | V2.49 | 2026-12-28 | 系统名称与 Logo 支持在 PC 和 H5 外观页统一配置 |
 | V2.48 | 2026-12-28 | H5 弹窗按可视高度三分之一统一定位，移除手动定位选项 |
@@ -112,7 +113,7 @@
 - 以[工作台](UI设计/PC/工作台/首页/工作台.png)、[新建回收订单](UI设计/PC/工作台/自营·回收/新建订单.png)、[客户详情](UI设计/PC/客户/客户档案/03-详情首屏.png)和 [AI 找号](UI设计/PC/工作台/AI找号/AI找号.png)核对效果。使用 3 倍像素密度截取，排版和交互尺寸均以 CSS 像素计。
 - 基础值在 [tokens.css](../frontend/src/shared/styles/tokens.css)，桌面字号覆盖在 [typography.css](../frontend/src/shared/styles/typography.css)。中心根节点使用 `.desktop-center`，台账使用 `.desktop-ledger`。两者从 [desktop-center.css](../frontend/src/shared/styles/ui-components/desktop-center.css) 继承 `--desk-*`，台账专属结构在 [BusinessLedger.css](../frontend/src/business/shared/BusinessLedger.css)。
 - 在 `frontend/` 运行 `npm run guard`。`check` 和 `build` 同样执行。新增阻断项检查 `src/**/*.css` 中的像素字号（`pc-font-size`）、将完整字体令牌用于字号（`pc-font-token`）、在公共定义文件外覆盖桌面令牌（`pc-token-owner`）。工具栏检查（`pc-toolbar-layout`）阻断时序或独立导出恢复自动左外边距、分类行重新使用网格撑开间距，以及工具组拆行。冲突报告文件和行号。视觉、配置行为和动态渲染仍须按 §8 实测。
-- 允许既有品牌登录标题、手机输入框防缩放、H5 工作台问候语及跨端组件桌面字号令牌的手机回退值。新增例外须在 §10 说明范围与原因，同步检查脚本和回归用例。
+- 品牌展示标题使用 `--fs-display` 和 `--fs-display-compact`，问候大标题使用 `--fs-greeting`，手机防缩放输入使用 `--fs-input-touch`。跨端桌面字号的手机回退也要引用共享长度令牌。新增例外须在 §10 说明范围与原因，同步检查脚本和回归用例。
 
 ### 0.2 H5 页面与交互规范（P0）
 
@@ -164,8 +165,8 @@
 - 日期区间统一使用 [BusinessPeriodPicker](../frontend/src/shared/ui/BusinessPeriodPicker.tsx)。本期、上期读取后台业务期间起始日，全部只清除日期。工作台、资金、经营和客户创建日期保留原有期间联动。库存、订单、分期、审计和微信按各自列表独立筛选。手选日期与快捷期间完全相同时高亮对应按钮。
 - 筛选数量只统计限制结果范围的条件，切换时序不增加计数。区分无记录、筛选无匹配和加载失败。客户中心三页共用 [CustomerListEmpty](../frontend/src/customers/shared/list/CustomerListEmpty.tsx)，筛选无匹配时提供清空入口。加载失败时显示错误和重试，避免同时提示无记录。
 - 1～3 项纵排。4 项及以上的卡片侧栏操作移到摘要下方，4 项排成 2＋2，5 项排成 3＋2，6 项排成 3＋3。业务页可按字段设置列宽、对齐和展开位置。新增列表需核对权限过滤后的数量、长文本、展开收起与窄屏触控。
-- `h5-row-actions` 检查 H5 页面 CSS 中针对行内操作按钮和按钮组的重复样式，包括嵌套选择器。尺寸、颜色和分行规则在共享层维护。
-- `npm run guard`、`check`、`build` 均执行 [H5 守卫](../frontend/scripts/ui/h5_ui_guard.mjs)。`h5-viewport` 检查导航媒体条件，`h5-layout` 检查底栏定位、安全区、横排等宽和禁止通过 CSS 改变入口顺序和两处默认双列声明。`h5-font-size`、`h5-font-token`、`h5-desktop-token` 分别阻断手机独立 CSS 的像素字号、错误字体简写和对 PC 专属变量的依赖。组件测试核对管理员和员工的实际入口顺序，真实布局和交互按 §8 验证。
+- `h5-row-actions` 检查 H5 页面 CSS 中针对行内操作按钮和按钮组的重复样式，包括嵌套选择器。自定义行操作组使用 `.h5-inline-actions`，尺寸、颜色和分行规则在共享层维护。
+- `npm run guard`、`check`、`build` 均执行 [H5 守卫](../frontend/scripts/ui/h5_ui_guard.mjs)。`h5-viewport` 检查导航媒体条件，`h5-layout` 检查底栏定位、安全区、横排等宽、禁止通过 CSS 改变入口顺序及共享记录的默认双列声明。`h5-font-size`、`h5-font-token`、`h5-desktop-token` 分别阻断手机独立 CSS 的像素字号、错误字体简写和对 PC 专属变量的依赖。[工作台专项](../tests/frontend/module/workbench/WorkbenchPage.test.tsx)核对快捷入口双列。组件测试核对管理员和员工的实际入口顺序，真实布局和交互按 §8 验证。
 
 ### 0.3 弹窗模板与职责（P0）
 
@@ -176,6 +177,8 @@
 | PC | 确认框 420px，简易表单 520px，标准表单 720 或 900px，复杂表单 1080 或 1200px。功能窗口按内容定宽。登记弹窗可拖动与缩放，复杂表单及详情可最大化并还原，AI 找号与微信保留专用全屏按钮。 | [桌面模板](../frontend/src/shared/ui/modals/desktop/DesktopModal.tsx)、[桌面布局](../frontend/src/shared/ui/modals/desktop/DesktopModal.css) |
 | H5 | 弹窗高度低于可视区域的 1/3 时居中，达到或超过 1/3 时贴底。沿用安全区、软键盘避让与右滑关闭。 | [手机模板](../frontend/H5/shared/ui/modals/H5Modal.ts)、[手机布局](../frontend/H5/shared/ui/modals/H5Modal.css)、[手机浮层](../frontend/H5/shared/ui/H5Overlay.css) |
 | Shared | 端别判断沿用 §0.2。共用表单实例、权限、字段定义、校验、提交、错误与草稿判断。跨端不能复制写入路径。登记表单手动修改后退出须确认放弃，建单沿用原有草稿比对。 | [登记表单](../frontend/src/shared/ui/modals/BusinessRegistrationForm.tsx)、[放弃确认](../frontend/src/shared/ui/modals/useModalDiscard.tsx) |
+
+**表单配置。** 录入表单按作用域使用 `FieldConfigScope`、`FieldConfigBoundary`、`FieldConfigContext.Provider` 或 `useOrderFormConfig`。提交通过 `onFinish` 或 `formProps.onFinish` 传入时适用同一要求，包含泛型写法。系统设置、身份操作和后台没有扩展字段作用域的固定操作须注明依据、限定数量。字段作用域以[后端登记](../backend/app/domain/form_scopes.py)为准。
 
 **PC 登记弹窗（P0）**　建单保留原有长表单布局。其他登记以「登记寄售」为参考，使用 [桌面模板](../frontend/src/shared/ui/modals/desktop/DesktopModal.css) 提供的浅色或深色背景、标题和操作区。简单表单可省略摘要和分区。设置编辑沿用同一标题与按钮层级，确认框、工作区及 H5 保留原交互。
 
@@ -276,6 +279,8 @@
 
 PC 默认值在 `tokens.css`，H5 在 `H5Panels.css` 的根节点切换，挂载到 body 的弹窗沿用同一套变量。父容器使用 gap 时，子元素清除同方向外边距。连续指标共用底板及分隔线时保留内部排版。PC 四列紧凑表单可将列间距减到 8px，行距保持 12px。
 
+布局按用途引用令牌。纵向区块用 `.ui-stack`，独立统计卡用 `.ui-stat-row`，筛选用 `.ui-filter-bar`，两列表单用 `.form-cols-2`。业务样式沿用这些原语的间距，追加修饰类时也应遵循同一标准，禁止在页面覆盖 `--layout-*-gap`、基础间距或另写固定 gap。连续指标共用底板时可去掉列间距，紧凑组合可取消间距。独立的标签输入网格按字段间距和标签间距排版，避免同时声明纵向栈。
+
 H5 原 12px 的 gap、内外边距统一为 8px。字号、图标尺寸、圆角、点击热区与安全区独立设置。运行 `npm run guard` 检查间距变量、H5 间距声明及堆叠外边距。
 
 | 层级 | 视觉处理 |
@@ -327,7 +332,7 @@ H5 原 12px 的 gap、内外边距统一为 8px。字号、图标尺寸、圆角
 | 统计卡口径 | `StatCard` 金额以字符串透传、不做加减；`amount=null/undefined` 显示 `-`，**不把未知当成可信 0**（加载失败显示 ¥0 会误导经营判断）。`tone` 默认 `plain` 不上色；`auto` 按数值正负着色（正红负绿，中国区惯例）；`warn` 只用于有风险但非负数场景。`StatRow` 的 `kind` 默认按 amount 类型推断（number=计数、string=金额），金额走 `MoneyText` 千分位两位小数 |
 | 页面骨架 | 页面根容器使用 `.ui-stack` 建立纵向节奏；区块间距由容器 gap 独占，直接子组件不自带 `margin-block-end`（由 `ui_guards` stack-gap 规则强制）。此处只规定共享布局原语，不定义页面结构与业务入口 |
 | 筛选条 | PC 列表使用 `.ui-filter-bar`，搜索在前，日期及本期、上期、全部等时段选项紧随其后，再放其他筛选与重置。分类台账将分类、模式与操作组放在下排。仅展示页面已有功能。 |
-| 两列栅格 | 短表单的两列排布统一使用 `.form-cols-2`（`repeat(2, minmax(0, 1fr))` + `--space-3` 列距）；响应式断点与建单专用 `AdaptiveFormGrid` 系统按其既定布局处理，属例外 |
+| 两列栅格 | 短表单的两列排布统一使用 `.form-cols-2`（`repeat(2, minmax(0, 1fr))` + `--layout-field-gap` 列距）；响应式断点与建单专用 `AdaptiveFormGrid` 系统按其既定布局处理，属例外 |
 | 窄容器适配 | PC 和 H5 的卡片、表单与浮层按实际可用宽度调整列数；列的最小宽度不得把容器撑开，必要时减列并允许子项收缩。PC 的 AI 配置允许已选模型名换行并完整展示。长用户名、版本号及其他无自然断点的内容应能换行或提供查看完整内容的方式；不得遮挡相邻内容或操作。宽表允许在表格容器内横向滚动 |
 | 标题行操作组 | PC 列表需要标题与操作同排时，在 `ListPanelCard` 使用 `ui-list-card--actions` 和 `createAction`。标题和数量居左，操作组居右，垂直居中。标题栏上下各留 12px，按钮高 36px，组内间距 8px。宽度不足时操作组换行靠右，组内允许换行。导出使用 `ExportButton`，筛选区仍按工具栏规则排列。H5 保留原布局。 |
 | 工具栏 | PC 工具栏从左向右排列查询条件、时序、导出。仅有时序或仅有导出时也紧跟最后一个条件。控件间及组间统一使用 `--layout-filter-gap`（10px）。新增、登记等主要操作保留在右侧，标题行操作组沿用上一条规则。单行搜索框按可用空间在 220–256px 内调整，日期范围 256px、日期快捷组 144px、标准导出按钮 78px，工具栏与内容相隔 16px。时序使用 `TimeOrderControl`，双箭头中当前方向用浅色底强调。空间不足时，时序和导出作为一组移到下一行左端，保留 10px 间距与 36px 控件高度。分润范围与人员筛选同组，批量显示、隐藏和恢复操作成组换行。独立日期和工资周期沿用业务顺序与公共尺寸。PC 报表和微信会话同样直接展示查询条件。H5 保持主查询、筛选折叠及展开顺序。 |
@@ -397,9 +402,19 @@ H5 原 12px 的 gap、内外边距统一为 8px。字号、图标尺寸、圆角
 
 ### 8.1 变更验收流程
 
-在 `frontend/` 运行 `npm run guard`。静态守卫[统一入口](../frontend/scripts/ui/ui_guards.mjs)汇总公共组件、前后端契约、表单、共享样式及 PC 和 H5 专项。每份源码读取一次，双端共用 CSS 解析结果。规则默认阻断，入口中明确列出的提示规则只报告问题。提示和阻断同时命中时，输出两类明细并以失败退出。
+在 `frontend/` 运行 `npm run guard`。[静态守卫](../frontend/scripts/ui/ui_guards.mjs)按设计标准检查 PC 与 H5。新增页面复用共享组件和语义令牌后自动纳入检查。规则按组件职责、声明属性和适用端别定义，业务页面特有的列数、内容和操作流程放在所属模块的组件测试或浏览器测试。
 
-[豁免清单](../frontend/scripts/ui/guard_exceptions.mjs)按文件和规则限定范围。只读按钮和筛选标签逐段匹配，每段只豁免一次。动态样式登记理由和数量上限，系统表单登记不接入配置的原因。移动文件或调整豁免时同步更新[守卫回归](../tests/frontend/unit/system/ui-guards.test.ts)。浏览器体验巡检 `npm run audit:ux` 需单独启动前端，仍独立执行。
+| 标准 | 检查对象 | 处理方式 |
+|---|---|---|
+| §3 字号和数字 | 基准字号、桌面映射、长度与字体简写、计数指标 | 基准字号按 17px 的 rem 锚点换算，页面不得改写基础字号令牌或根字号。按计数单位、计数字段或函数识别，明确标记 `kind: "count"`。状态名本身不决定金额或计数 |
+| §4 间距和尺寸 | 基础间距、控件尺寸、双端布局变量及公共布局类 | 校验基础值、令牌归属与引用，冲突时优先移除业务覆盖 |
+| §0、§5 组件 | 弹窗、表单、搜索、日期、表格、按钮、选择器、状态标签、工具栏及 H5 行操作 | 按共享入口复用。静态检查不能判定真实权限，须另验不同角色的操作 |
+| §2、§7 样式 | 双端 CSS 的媒体查询、变量和动画 | 按声明检查跨文件定义，支持多动画和变量时长。动态生成的动画名需运行时核实 |
+| 共享契约 | 状态枚举、开发 API 基址、错误归一化、资金账户选项 | 在同一命令校验共享实现，定位契约偏差，不针对单页另设规则 |
+
+[规则表](../frontend/scripts/ui/guard_rules.mjs)登记编号、范围、级别、规范章节及例外。[设计令牌检查](../frontend/scripts/ui/design_tokens.mjs)落实 §3、§4。构建默认阻断，明确登记的提示只报告问题。报告给出文件、行号、处理建议和规范章节。缺少声明时定位到文件首行。两类问题同时出现会一并输出并以失败退出。
+
+[例外](../frontend/scripts/ui/guard_exceptions.mjs)只适用于指定规则。只读按钮和筛选标签逐段匹配，每项仅放行一次。动态样式和固定表单按理由和数量上限检查。文件迁移、片段失效、重复登记或数量变化时应清理，多出的同类写法仍接受检查。修改标准须同步本文、共享实现、[守卫回归](../tests/frontend/unit/system/ui-guards.test.ts)与相关模块测试。浏览器巡检 `npm run audit:ux` 单独执行。
 
 1. 修改前确认适用的共享组件与令牌；新增视觉例外按第 10 节记录，不以页面私有样式绕过规范。
 2. 按影响范围检查相关页面及组件状态；涉及颜色、浮层或主题的变更同时检查浅色与深色，涉及交互时检查键盘焦点和禁用、错误状态。

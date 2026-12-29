@@ -5,12 +5,8 @@ import { checkComponents } from "./component_guard.mjs";
 import { checkContracts } from "./contract_guard.mjs";
 import { checkForms } from "./form_guard.mjs";
 import { checkStyles } from "./style_guard.mjs";
-
-// 只有这里登记的规则可降为提示。新增或拼写未知的规则默认阻断。
-const advisoryRules = new Set([
-  "no-antd-statistic", "no-antd-tag", "no-raw-button", "no-raw-table", "no-raw-select",
-  "normalize-error", "no-inline-style", "style-alias", "responsive-fallback", "form-scope",
-]);
+import { rules, createReport } from "./guard_rules.mjs";
+import { parseScript } from "./guard_syntax.mjs";
 
 function main() {
   const input = loadSources();
@@ -20,16 +16,28 @@ function main() {
     return;
   }
 
-  const failures = [];
-  const advisories = [];
-  function fail(rule, detail) {
-    const target = advisoryRules.has(rule) ? advisories : failures;
-    target.push(`  [${rule}] ${detail}`);
+  const { failures, advisories, fail } = createReport();
+  checkExceptions(input, rules, fail);
+  const pages = new Set(input.pages);
+  let wired = 0;
+  for (const file of input.scripts) {
+    if (file.endsWith(".test.tsx")) continue;
+    const text = input.sources.get(file);
+    if (file.endsWith(".ts") && file !== "src/shared/api/client.ts" && !text.includes("filter")) continue;
+    const script = parseScript(file, text, fail);
+    checkComponents(script, pages.has(file));
+    checkContracts(script, pages.has(file), input.enums);
+    if (file.endsWith(".tsx")) wired += checkForms(script);
   }
-  for (const check of [checkExceptions, checkComponents, checkContracts, checkStyles, checkForms]) {
-    check(input, fail);
+  if (!wired) fail("form-scope", "src", 1, "未识别到已接线的表单，请检查配置识别规则");
+  for (const file of ["src/shared/api/client.ts", "src/shared/ui/StatusTag.tsx", "src/main.tsx"]) {
+    if (!input.sources.has(file)) fail("guard-input", file, 1, "缺少共享入口，请同步检查路径");
   }
+  checkStyles(input, fail);
 
+  const order = new Intl.Collator("zh-CN", { numeric: true });
+  advisories.sort(order.compare);
+  failures.sort(order.compare);
   if (advisories.length) {
     console.warn(`UI 守卫提示（${advisories.length} 项，不阻断构建）：`);
     console.warn(advisories.join("\n"));

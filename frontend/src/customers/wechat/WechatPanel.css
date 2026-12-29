@@ -137,7 +137,7 @@
   & .wechat-analysis-card__summary { font: var(--font-body-s); }
 }
 
-.wechat-followup.ui-stack,
+.wechat-followup,
 .wechat-followup .wechat-followup__editor {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -205,8 +205,8 @@
   align-items: center;
   gap: var(--layout-filter-gap);
 }
-.wechat-directory-title strong { font-size: var(--desktop-heading-size, 17px); }
-.wechat-directory-title span, .wechat-contact > span { color: var(--color-text-secondary); font-size: var(--desktop-caption-size, 13px); }
+.wechat-directory-title strong { font-size: var(--desktop-heading-size, var(--fs-body)); }
+.wechat-directory-title span, .wechat-contact > span { color: var(--color-text-secondary); font-size: var(--desktop-caption-size, var(--fs-footnote)); }
 .wechat-workspace:has(.wechat-directory:not([hidden])) > [aria-label="批量分析任务"] {
   padding: 0;
 }

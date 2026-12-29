@@ -480,3 +480,19 @@ it("查看消息标记已读时不重复加载业务总览", async () => {
 
 
 });
+
+it("H5 工作台快捷入口默认双列等宽", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  const { resolve, dirname } = await import("node:path");
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
+  const css = readFileSync(resolve(root, "frontend/H5/workbench/H5Workbench.css"), "utf8");
+  const { parse } = await import("postcss");
+  const columns: string[] = [];
+  parse(css).walkRules(rule => {
+    if (rule.selectors.includes(".h5-workbench.workbench-page .ui-entry-row")) {
+      rule.walkDecls("grid-template-columns", decl => { columns.push(decl.value.replace(/\s/g, "")); });
+    }
+  });
+  expect(columns[columns.length - 1]).toBe("repeat(2,minmax(0,1fr))");
+});

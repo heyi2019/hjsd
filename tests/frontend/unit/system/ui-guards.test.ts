@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -69,12 +69,26 @@ describe("只读按钮守卫", () => {
 
 type RunGuard = (directory?: string) => { status: number | null; stderr: string; stdout: string };
 const entry = path.join(REPO, "frontend/scripts/ui/ui_guards.mjs");
+// 全仓读取和真实入口另有独立回归。变异样例只带共享契约、样式和已登记的例外，避免每次重解析所有业务模块。
+const fixtureScripts = new Set<string>(JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", `
+  import { rules } from "./scripts/ui/guard_rules.mjs";
+  const files = Object.values(rules).flatMap(({exception}) =>
+    exception instanceof Map || exception instanceof Set ? [...exception.keys()] : exception ? [exception] : []);
+  console.log(JSON.stringify(files));
+`], { cwd: path.join(REPO, "frontend"), encoding: "utf8" })));
+for (const file of ["src/shared/api/client.ts", "src/main.tsx", "src/shared/ui/StatusTag.tsx",
+  "H5/shared/hooks/useH5ModalViewport.ts", "src/settings/shared/OptionDictionarySection.tsx"]) fixtureScripts.add(file);
+
 function withGuard(check: (frontend: string, run: RunGuard) => void) {
   const temp = mkdtempSync(path.join(tmpdir(), "ui-style-guard-"));
   try {
     const frontend = path.join(temp, "frontend");
     for (const name of ["src", "H5"]) {
-      cpSync(path.join(REPO, "frontend", name), path.join(frontend, name), { recursive: true });
+      const root = path.join(REPO, "frontend");
+      cpSync(path.join(root, name), path.join(frontend, name), {
+        recursive: true,
+        filter: file => !/\.tsx?$/.test(file) || fixtureScripts.has(path.relative(root, file).split(path.sep).join("/")),
+      });
     }
     const domain = path.join(temp, "backend/app/domain");
     mkdirSync(domain, { recursive: true });
@@ -135,7 +149,6 @@ it("H5 样式守卫阻断桌面令牌、错误字号、底栏安全区与双列�
     const responsive = "src/shared/styles/responsive.css";
     replace(responsive, "flex: 1 1 0;", "order: 1; flex: none;");
     replace(responsive, "var(--border-w) + env(safe-area-inset-bottom)", "var(--border-w)");
-    replace("H5/workbench/H5Workbench.css", "repeat(2,", "repeat(3,");
     replace("H5/shared/ui/H5TableRecord.css", "repeat(2,", "repeat(1,");
     writeFileSync(path.join(frontend, "H5/MobileExample.css"),
       ".mobile { font-size: 30px; font-size: var(--font-card-title); box-shadow: var(--desk-shadow); }\n" +
@@ -154,7 +167,6 @@ it("H5 样式守卫阻断桌面令牌、错误字号、底栏安全区与双列�
     expect(invalid.stderr).toContain(".sidebar .nav-item 的 flex");
     expect(invalid.stderr).toContain("禁止通过 order 重排");
     expect(invalid.stderr).toContain(".page-content 的 padding-bottom");
-    expect(invalid.stderr).toContain("[h5-layout] H5/workbench/H5Workbench.css");
     expect(invalid.stderr).toContain("[h5-layout] H5/shared/ui/H5TableRecord.css");
     replace(responsive, "(max-width: 640px)", "(max-width: 600px)");
     expect(run().stderr).toContain("[h5-viewport]");
@@ -195,7 +207,7 @@ it("表单与样式豁免限制在登记范围，提示不阻断，组件错误�
   withGuard((frontend, run) => {
     const file = path.join(frontend, "src/customers/GuardForm.tsx");
     writeFileSync(file, "<Form onFinish={save}><Button>提交</Button></Form>");
-    appendFileSync(path.join(frontend, "src/shared/ui/toolbar/ToolbarSelect.tsx"), "\n<i style={a}/><i style={b}/>");
+    appendFileSync(path.join(frontend, "src/shared/ui/toolbar/ToolbarSelect.tsx"), "\nconst more = <><i style={a}/><i style={b}/></>;");
     const retry = path.join(frontend, "src/finance/reconciliation/modals/ReconciliationModal.tsx");
     writeFileSync(retry, readFileSync(retry, "utf8").replace("重试</Button>", "重新获取</Button>"));
     const advisory = run();
@@ -203,7 +215,7 @@ it("表单与样式豁免限制在登记范围，提示不阻断，组件错误�
     expect(advisory.stderr).toContain("[no-raw-button] src/customers/GuardForm.tsx");
     expect(advisory.stderr).toContain("[form-scope] src/customers/GuardForm.tsx");
     expect(advisory.stderr).toContain("豁免上限 1 处");
-    expect(advisory.stderr).toContain("ReconciliationModal.tsx → 豁免片段已失效");
+    expect(advisory.stderr).toContain("ReconciliationModal.tsx:1 → 豁免片段已失效");
     appendFileSync(file, '\nimport { Modal } from "antd";\n<Input.Search />\nconst stat = {label: "订单数", amount: 1};');
     const blocked = run();
     expect(blocked.status).toBe(1);
@@ -258,9 +270,9 @@ it("公共组件、共享接口和样式规则同时命中时分别报告提示�
   withGuard((frontend, run) => {
     writeFileSync(path.join(frontend, "src/GuardProbe.tsx"), [
       'import { Select } from "antd";',
-      "<Statistic /><Table /><Tag /><Button /><Form onFinish={save}><i style={style} /></Form>",
+      "const a = <><Statistic /><Table /><Tag /><Button /><Form onFinish={save}><i style={style} /></Form></>;",
       "function normalizeError() {}",
-      '<DatePicker /><BusinessActionModal><BusinessRegistrationForm /></BusinessActionModal>',
+      'const b = <><DatePicker /><BusinessActionModal><BusinessRegistrationForm /></BusinessActionModal></>;',
       'const active = items.filter((pool) => pool.status === "ACTIVE");',
     ].join("\n"));
     appendFileSync(path.join(frontend, "src/main.tsx"), '\nimport "./responsive-overrides.css";');
@@ -283,5 +295,137 @@ it("公共组件、共享接口和样式规则同时命中时分别报告提示�
     }
     appendFileSync(path.join(frontend, "src/shared/api/client.ts"), '\nconst legacy = "127.0.0.1:8000";');
     expect(run().stderr).toContain("[port]");
+  });
+});
+
+describe("守卫语法与豁免边界", () => {
+  it("按 JSX 节点定位泛型表单、命名空间和别名，跳过注释与字符串", () => {
+    withGuard((frontend, run) => {
+      const file = "src/customers/Probe.tsx";
+      writeFileSync(path.join(frontend, file), [
+        'import * as Ant from "antd";',
+        'import { Tag as Badge } from "antd";',
+        '// <Table /> <Button />',
+        'const example = "<Statistic />";',
+        'const a = <Form<Draft> onFinish={save} />;',
+        'const b = <BusinessRegistrationModal<{ x: number }> formProps={{ onFinish: save }} />;',
+        'const c = <Ant.Modal />;',
+        'const d = <Badge',
+        '  color="red" />;',
+        'const e = <div onClick={() => save()} style={{ color: "red" }} />;',
+        'const f = <Tag',
+        '  color="red" />;',
+        'const g = <div className="registration-summary" />;',
+        'const h = <Ant.Select />;',
+        'const i = <Descriptions styles={{ label: { width: 96 } }} />;',
+        'const j = <Form<Draft> onFinish={save} />;',
+      ].join("\n"));
+      const result = run();
+      expect(result.status).toBe(1);
+      for (const [rule, line] of [["form-scope", 5], ["form-scope", 6], ["shared-modal", 7],
+        ["no-antd-tag", 8], ["no-inline-style", 10], ["no-antd-tag", 11], ["registration-template", 13], ["no-raw-select", 14],
+        ["no-inline-style", 15], ["form-scope", 16]]) {
+        expect(result.stderr).toContain(`[${rule}] ${file}:${line} →`);
+      }
+      expect(result.stderr).toContain("UI设计规范.md §0.3");
+      for (const rule of ["no-raw-table", "no-raw-button", "no-antd-statistic"]) {
+        expect(result.stderr).not.toContain(`[${rule}] ${file}`);
+      }
+    });
+  });
+
+  it("计数类型只检查当前对象，允许属性换序和单引号", () => {
+    withGuard((frontend, run) => {
+      writeFileSync(path.join(frontend, "H5/Stats.tsx"), [
+        'const a = {label: "订单数", amount: 1, kind: "count"};',
+        "const b = {kind: 'count', label: '订单数', amount: 1};",
+        'const c = [{label: "订单数"}, {amount: 1}];',
+        "const d = {amount: 1, label: '订单数'};",
+        'const e = <StatCard label="订单数" amount={1} />;',
+        'const f = {label: "新增", amount: records.length};',
+        'const g = {label: "任意指标", amount: data?.item_count ?? "—"};',
+        'const h = {label: "任意分组", amount: count(availableCount, 3)};',
+        'const i = {label: "已售", amount: totalAmount, kind: "money"};',
+      ].join("\n"));
+      const result = run();
+      expect(result.status).toBe(1);
+      expect(result.stderr.match(/\[count-kind\] H5\/Stats.tsx:\d+/g)).toEqual([
+        "[count-kind] H5/Stats.tsx:4", "[count-kind] H5/Stats.tsx:5", "[count-kind] H5/Stats.tsx:6",
+        "[count-kind] H5/Stats.tsx:7", "[count-kind] H5/Stats.tsx:8",
+      ]);
+    });
+  });
+
+  it("逐条校验同行和跨行动画，支持时长在前、变量和多动画", () => {
+    withGuard((frontend, run) => {
+      writeFileSync(path.join(frontend, "src/Motion.css"), [
+        "@keyframes valid { to { opacity: 1 } }",
+        ".a { animation: 1s valid steps(2, end), 2s linear missing; }",
+        ".b { animation: gone var(--dur-spring) both; }",
+        ".c { animation-name:",
+        "  valid, lost; }",
+        ".d { animation: var(--dur-spring) ease-in-out valid; animation-name: none; }",
+        '.e { content: "var(--example)"; }',
+      ].join("\n"));
+      const result = run();
+      expect(result.status).toBe(1);
+      for (const [line, name] of [[2, "missing"], [3, "gone"], [4, "lost"]]) {
+        expect(result.stderr).toContain(`[css-keyframes] src/Motion.css:${line} → animation 引用未定义 @keyframes ${name}`);
+      }
+      expect(result.stderr.match(/src\/Motion.css:/g)).toHaveLength(3);
+    });
+  });
+
+  it("清理未使用豁免，同文件重复只读按钮和额外表单仍提示", () => {
+    withGuard((frontend, run) => {
+      writeFileSync(path.join(frontend, "src/shared/ui/toolbar/ToolbarSelect.tsx"), "export const item = 1;");
+      writeFileSync(path.join(frontend, "src/settings/auth/LoginPage.tsx"), "export const login = 1;");
+      appendFileSync(path.join(frontend, "src/settings/auth/ChangePasswordPage.tsx"), "\nconst extra = <Form onFinish={save} />;");
+      const retry = "src/finance/reconciliation/modals/ReconciliationModal.tsx";
+      appendFileSync(path.join(frontend, retry), '\nconst copy = <Button size="small" onClick={retry}>重试</Button>;');
+      const result = run();
+      expect(result.status).toBe(0);
+      expect(result.stderr).toContain("[no-inline-style] src/shared/ui/toolbar/ToolbarSelect.tsx:1 → 豁免");
+      expect(result.stderr).toContain("[form-scope] src/settings/auth/LoginPage.tsx:1 → 豁免");
+      expect(result.stderr).toContain("[form-scope] src/settings/auth/ChangePasswordPage.tsx:");
+      expect(result.stderr).toContain("[no-raw-button] " + retry + ":");
+    });
+  });
+});
+
+it("双端设计标准阻断基础字号、控件高度、间距数值及共享组件引用漂移", () => {
+  withGuard((frontend, run) => {
+    const tokens = path.join(frontend, "src/shared/styles/tokens.css");
+    writeFileSync(tokens, readFileSync(tokens, "utf8")
+      .replace("--space-2: 8px", "--space-2: 9px")
+      .replace("--fs-14: 0.8235rem", "--fs-14: 1rem")
+      .replace("--ui-control-height: 36px", "--ui-control-height: 40px"));
+    const filters = path.join(frontend, "src/shared/styles/ui-components/filters.css");
+    writeFileSync(filters, readFileSync(filters, "utf8").replace("gap: var(--layout-section-gap)", "gap: 16px"));
+    writeFileSync(path.join(frontend, "H5/Override.css"),
+      ".page { --layout-field-gap: 14px; }\n.page { --fs-14: 1rem; }\n:root { --ui-control-height: 42px; }\n" +
+      ":root[data-h5-period] .label { font-size: var(--fs-14); }");
+    const result = run();
+    expect(result.status).toBe(1);
+    for (const name of ["--space-2", "--fs-14", "--ui-control-height"]) expect(result.stderr).toContain(name);
+    expect(result.stderr).toContain("[layout-gap] src/shared/styles/ui-components/filters.css:");
+    expect(result.stderr).toContain("[layout-gap] H5/Override.css:1");
+    expect(result.stderr).toContain("[font-standard] H5/Override.css:2");
+    expect(result.stderr).toContain("[size-standard] H5/Override.css:3");
+    expect(result.stderr).not.toContain("H5/Override.css:4");
+  });
+});
+
+it("任意业务目录复用布局原语时禁止用私有间距覆盖双端标准", () => {
+  withGuard((frontend, run) => {
+    writeFileSync(path.join(frontend, "src/customers/AnyPage.css"),
+      ".any > .ui-stack { gap: 12px; }\n.any .form-cols-2 { row-gap: var(--space-3); }\n.any .ui-stack { gap: var(--layout-section-gap); }\n" +
+      ".ui-stack.custom { gap: 7px; }\n.ui-stack.custom > .child { gap: 7px; }");
+    const blocked = run();
+    expect(blocked.status).toBe(1);
+    expect(blocked.stderr.match(/\[layout-gap\] src\/customers\/AnyPage.css:\d+/g)).toEqual([
+      "[layout-gap] src/customers/AnyPage.css:1", "[layout-gap] src/customers/AnyPage.css:2",
+      "[layout-gap] src/customers/AnyPage.css:4",
+    ]);
   });
 });

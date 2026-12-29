@@ -5,7 +5,6 @@
   flex-direction: column;
   gap: var(--space-3);
 }
-.named-template-picker .form-cols-2 { row-gap: var(--space-3); }
 .named-template-picker .form-field__label { font: var(--font-body-s); }
 .named-template-picker .ant-select { width: 100%; min-width: 0; }
 .named-template-picker > .ant-space { justify-content: flex-end; }

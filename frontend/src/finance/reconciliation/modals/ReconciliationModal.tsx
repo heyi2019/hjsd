@@ -22,23 +22,27 @@ export function ReconciliationModal({ ctrl }: { ctrl: Pick<FinancePageController
   const { can } = useSession();
   const canRecord = can("reconciliation.create");
   const canCalibrate = can("reconciliation.calibrate");
+  // 弹窗和字段配置均按需加载，初始日期可读后再写入默认值。
+  const date = Form.useWatch("reconciled_on", reconciliationForm) as string | undefined;
   const defaultApplied = useRef(false);
   useEffect(() => {
     if (!reconciliationOpen) { defaultApplied.current = false; return; }
-    if (defaultApplied.current || !ctrl.fundsReady) return;
+    if (defaultApplied.current || !date) return;
+    const currentDate = today();
+    if (date !== currentDate) reconciliationForm.setFieldValue("reconciled_on", currentDate);
+    if (!ctrl.fundsReady) return;
     defaultApplied.current = true;
     const pool = pools.find((item) => item.status === "ACTIVE" && (selectedId == null ? item.is_default : item.id === selectedId));
     if (pool && reconciliationForm.getFieldValue("pool_id") == null && !reconciliationForm.isFieldTouched("pool_id")) {
       reconciliationForm.setFieldValue("pool_id", pool.id);
     }
-  }, [reconciliationOpen, reconciliationForm, ctrl.fundsReady, pools, selectedId]);
+  }, [reconciliationOpen, reconciliationForm, date, ctrl.fundsReady, pools, selectedId]);
   const poolId = Form.useWatch("pool_id", reconciliationForm) as number | undefined;
   const poolName = pools.find((pool) => pool.id === poolId)?.name;
   // 既有自定义字段可依赖账户名称。名称随选中的资金池变化。
   useEffect(() => {
-    if (reconciliationOpen) reconciliationForm.setFieldValue("account_label", poolName);
-  }, [poolName, reconciliationOpen, reconciliationForm]);
-  const date = Form.useWatch("reconciled_on", reconciliationForm) as string | undefined;
+    if (reconciliationOpen && date) reconciliationForm.setFieldValue("account_label", poolName);
+  }, [poolName, date, reconciliationOpen, reconciliationForm]);
   const listed = ctrl.existingReconciliation(poolId, date);
   const statement = Form.useWatch("statement_balance", reconciliationForm) as string | undefined;
   const { record, balance, difference, showReason, loadingMessage, error, retry, onSubmitReasonError } = useReconciliationPreview({

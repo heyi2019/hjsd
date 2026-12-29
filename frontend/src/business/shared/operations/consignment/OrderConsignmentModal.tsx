@@ -265,12 +265,12 @@ export function OrderConsignmentModal(props: {
               ...(can("order.update") ? [{
                 title: "操作", key: "actions", width: 100,
                 render: (_: unknown, row: ListedPlatform) => editTarget?.id === row.id ? (
-                  <Space className="consignment-record-actions" size={8}>
+                  <Space className="consignment-record-actions h5-inline-actions" size={8}>
                     <PermissionButton permission="order.update" type="link" size="small" loading={submitting} onClick={() => void saveEdit()}>保存</PermissionButton>
                     <PermissionButton permission="order.update" type="link" size="small" disabled={submitting} onClick={() => { setEditTarget(null); setError(null); }}>取消</PermissionButton>
                   </Space>
                 ) : (
-                  <Space className="consignment-record-actions" size={8}>
+                  <Space className="consignment-record-actions h5-inline-actions" size={8}>
                     <PermissionButton id={triggerId(encodeURIComponent(row.id))} permission="order.update" type="link" size="small" disabled={!row.event || Boolean(editTarget) || submitting} onClick={() => startEdit(row)}>编辑</PermissionButton>
                     <PermissionButton className="consignment-offsale" permission="order.update" type="link" size="small" disabled={Boolean(editTarget) || submitting} onClick={() => setOffsaleTarget({ listing: row, sessionToken: session.current() })}>下架</PermissionButton>
                   </Space>

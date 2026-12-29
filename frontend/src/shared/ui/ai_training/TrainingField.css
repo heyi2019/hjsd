@@ -1,6 +1,5 @@
 .ui-stack.training-desktop-editor {
   min-width: 0;
-  gap: var(--space-3);
   padding: var(--space-4);
   border: 1px solid var(--desk-line, var(--color-border));
   border-radius: var(--radius-md);

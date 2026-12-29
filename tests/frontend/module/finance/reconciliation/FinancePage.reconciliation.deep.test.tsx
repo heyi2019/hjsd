@@ -478,8 +478,9 @@ describe("FinancePage：资金对账深覆盖", () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "对账" }));
-    await ui.click(await screen.findByRole("button", { name: /新增对账/ }));
-    const modal = modalContent();
+    await ui.click(await screen.findByRole("button", { name: /新增对账/ }, { timeout: 10_000 }));
+    const modal = await screen.findByRole("dialog", { name: "新增资金对账" }, { timeout: 10_000 });
+    await within(modal).findByRole("combobox", { name: "资金账户" }, { timeout: 10_000 });
     await pickSelect(modal, 0, /经营主池/);
     expect(within(modal).queryByLabelText("对账账户")).toBeNull();
     await ui.type(within(modal).getByLabelText("账面余额"), "800");

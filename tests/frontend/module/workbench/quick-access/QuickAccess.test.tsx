@@ -518,3 +518,18 @@ it("找号直接教给知识库，皮肤按游戏选择英雄，保存重试复�
   expect(vi.mocked(gameLearningApi.learn).mock.calls[0]).toEqual(vi.mocked(gameLearningApi.learn).mock.calls[1]);
   expect(aiTrainingApi.create).not.toHaveBeenCalled();
 });
+
+it("AI 找号全屏由样式表控制，退出时保留输入要求", async () => {
+  renderLight(<QuickAccess />, { user: "employee" });
+  fireEvent.click(screen.getByRole("button", { name: "AI 找号" }));
+  const dialog = await screen.findByRole("dialog", { name: /AI 找号/ });
+  const input = within(dialog).getByRole("textbox");
+  fireEvent.change(input, { target: { value: "安卓" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "放大到全屏" }));
+  expect(dialog.querySelector(".ai-finder--fullscreen")).toBeInTheDocument();
+  expect(dialog.style.height).toBe("");
+  expect(dialog.querySelector<HTMLElement>(".ant-modal-body")?.style.height).toBe("");
+  fireEvent.click(within(dialog).getByRole("button", { name: "退出全屏" }));
+  expect(dialog.querySelector(".ai-finder--fullscreen")).toBeNull();
+  expect(input).toHaveValue("安卓");
+});

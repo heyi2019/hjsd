@@ -98,7 +98,7 @@
   & .ui-stat-row {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     margin-block-start: 0;
-    gap: var(--space-4) 0;
+    gap: var(--layout-stat-gap) 0;
     padding-block: var(--space-3);
     border-radius: var(--radius-md);
     background: linear-gradient(105deg, var(--detail-fill), color-mix(in srgb, var(--chart-3) 5%, transparent));

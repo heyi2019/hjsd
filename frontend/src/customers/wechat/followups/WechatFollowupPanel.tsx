@@ -134,7 +134,7 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
   const changed = status !== KEEP && (status === CLEAR ? null : status) !== (history?.current_status_code ?? null);
   const dirty = !readOnly && (retryLatest !== undefined || changed || note.trim().length > 0);
   useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
-  return <section aria-label="人工跟进" className={mobile ? "ui-stack" : "ui-stack wechat-followup"}>
+  return <section aria-label="人工跟进" className={mobile ? "ui-stack" : "wechat-followup"}>
     <Space><HelpHint label="人工跟进" text={<Typography.Text strong>人工跟进</Typography.Text>}>人工记录与 AI 建议分开保存；群内各客户单独跟进。</HelpHint></Space>
     {!mobile && <label htmlFor={targetOptions.length ? fieldId + "-target" : undefined}>跟进对象</label>}
     {targetOptions.length > 0 ? <Select id={fieldId + "-target"} aria-label="跟进对象" value={customerId ?? "conversation"} disabled={action.pending || associationPending} onChange={value => void updateScope(value)} options={targetOptions} /> : <Typography.Text>会话整体 / 待关联</Typography.Text>}
@@ -145,7 +145,7 @@ export function WechatFollowupPanel({ conversationId, canManage, canReadCustomer
     <Typography.Text>当前人工状态：{history ? currentStatus : error ? "暂不可用" : "加载中"}</Typography.Text>
     {historical && <Alert type="info" showIcon message="该客户已解除关联，历史跟进只读。切换跟进对象后可记录其他跟进。" />}
     {!historical && readOnly && <Alert type="info" showIcon message="该客户已拉黑或合并，历史跟进只读。切换跟进对象后可记录其他跟进。" />}
-    {canManage && !readOnly && <div className="ui-stack wechat-followup__editor">
+    {canManage && !readOnly && <div className={mobile ? "ui-stack" : "wechat-followup__editor"}>
       {!mobile && <label htmlFor={fieldId + "-status"}>更改状态</label>}
       <Select id={fieldId + "-status"} aria-label="更改跟进状态" value={status} disabled={!history || !statuses || loading || associationPending || action.pending} onChange={(value) => { resetDraft(); setStatus(String(value)); }} options={[
         { value: KEEP, label: "保持当前状态" }, { value: CLEAR, label: "清空状态" },

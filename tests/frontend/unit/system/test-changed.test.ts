@@ -217,3 +217,10 @@ describe("共享列表本地选测", () => {
     }
   }, 30000);
 });
+
+it("静态 UI 守卫变更执行守卫和系统专项回归", async () => {
+  const plan = await selected("frontend/scripts/ui/component_guard.mjs,frontend/scripts/ui/guard_rules.mjs");
+  expect(plan).toContain("npm run guard");
+  expect(plan).toContain("tests/frontend/unit/system/ui-guards.test.ts");
+  expect(plan).not.toContain("test:full");
+});

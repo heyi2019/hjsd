@@ -15,9 +15,10 @@ export function useContractTableController(params: ContractDataParams) {
   const { rangeParams, reloadAfterAction, ...data } = useContractData(params);
   const { sortDesc } = data;
   const { can } = useSession();
+  const active = params.active ?? true;
   const canEditOperators = can("order.update") && can("installment.read");
   const { employees: allEmployees, activeEmployees: employees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions(
-    canEditOperators || ["order.create", "report.read", "order.event.post", "finance.order.event.post", "installment.pay", "installment.settle", "installment.recover", "installment.default", "installment.waive", "installment.extend"].some(code => can(code)),
+    active && (canEditOperators || ["order.create", "report.read", "order.event.post", "finance.order.event.post", "installment.pay", "installment.settle", "installment.recover", "installment.default", "installment.waive", "installment.extend"].some(code => can(code))),
   );
   const { gameLabel } = useGameReferences();
   // 终止分期退款：后端接受 order.event.post 或 finance.order.event.post 任一，取当前用户实际持有的码做门控。
@@ -45,7 +46,7 @@ export function useContractTableController(params: ContractDataParams) {
     ...data,
     can,
     refundPostingPermission,
-    active: params.active ?? true, openRef, reloadAfterAction,
+    active, openRef, reloadAfterAction,
     ...actions,
     allEmployees,
     canEditOperators,

@@ -7,6 +7,7 @@ import { H5SettingsIcon } from "@h5/settings/shared/H5SettingsIcon";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import type { ColumnsType } from "antd/es/table";
 import { formatDateTimeMinute } from "@/shared/lib/format";
+import { activePoolList } from "../../shared/lib/referenceOptions";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { Alert, Checkbox, Radio, Space, Typography } from "antd";
 import { ListCard } from "@/shared/ui/lists/ListCard";
@@ -141,7 +142,7 @@ function OrderImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
           <Select prefix={mobile ? <H5SettingsIcon name="wallet" size={19} /> : undefined}
             aria-label="主表资金账户" placeholder="请选择资金账户" allowClear
             disabled={executing || pools.loading} loading={pools.loading} value={poolId} onChange={changePool}
-            options={pools.items.filter(pool => pool.status === "ACTIVE").map(pool => ({ value: pool.id, label: pool.name }))} />
+            options={activePoolList(pools.items).map(pool => ({ value: pool.id, label: pool.name }))} />
           {Boolean(pools.error) && <Typography.Link onClick={() => void pools.reload().catch(() => undefined)}>账户加载失败，重新加载</Typography.Link>}
         </div>
         <Space wrap className="order-import-actions">

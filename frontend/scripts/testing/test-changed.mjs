@@ -242,6 +242,11 @@ for (const path of repoChanges) {
     changedTests.add(BOOT_TEST);
     continue;
   }
+  if (/^scripts\/ui\/[^/]+\.mjs$/.test(rel) && rel !== "scripts/ui/ux-audit.mjs") {
+    checkStyles = true;
+    changedTests.add("tests/frontend/unit/system/ui-guards.test.ts");
+    continue;
+  }
   if (STRUCTURAL.has(rel) || rel.startsWith("scripts/testing/")) {
     globalReason = `${rel}（分层/构建配置变更）`;
     break;

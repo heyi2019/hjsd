@@ -13,7 +13,7 @@ function requireDeclaration(root, file, selector, prop, expected, fail) {
   });
   const value = compact(declaration?.value ?? "");
   if (typeof expected === "string" ? value === expected : expected.test(value)) return;
-  fail("h5-layout", `${file}:${declaration?.source.start.line ?? 1} → 检查 ${selector} 的 ${prop}，须保留 H5 布局，见 UI 规范 §0.2`);
+  fail("h5-layout", file, declaration?.source.start.line ?? 1, `检查 ${selector} 的 ${prop}，须保留 H5 布局`);
 }
 
 function checkNavigation(css, file, fail) {
@@ -26,7 +26,7 @@ function checkNavigation(css, file, fail) {
     "(orientation:landscape)and(pointer:fine)and(hover:none)and(max-height:500px)",
   ];
   if (!media || conditions.size !== required.length || required.some(query => !conditions.has(query))) {
-    fail("h5-viewport", file + " → 手机导航须覆盖窄窗口和横屏手机，保持与 useH5Viewport 一致");
+    fail("h5-viewport", file, 1, "手机导航须覆盖窄窗口和横屏手机，保持与 useH5Viewport 一致");
     return;
   }
   const check = (selector, prop, value) => requireDeclaration(media, file, selector, prop, value, fail);
@@ -38,7 +38,7 @@ function checkNavigation(css, file, fail) {
   check(".sidebar .nav-item", "flex", compact("1 1 0"));
   media.walkDecls("order", decl => {
     if (decl.parent.selector?.includes(".nav-item")) {
-      fail("h5-layout", `${file}:${decl.source.start.line} → 底栏顺序由 mobileNavigation 维护，禁止通过 order 重排`);
+      fail("h5-layout", file, decl.source.start.line, `底栏顺序由 mobileNavigation 维护，禁止通过 order 重排`);
     }
   });
 }
@@ -51,15 +51,15 @@ function checkRowActionOverrides(css, file, fail) {
       if (node.type === "rule") selectors.unshift(node.selector);
     }
     const path = selectors.join(" ");
-    if (!/\.(?:h5-inline-actions|h5-record__(?:actions|controls)|h5-table-actions|ant-list-item-action|consignment-record-actions)\b/.test(path)) return;
+    if (!/\.(?:h5-inline-actions|h5-record__(?:actions|controls)|h5-table-actions|ant-list-item-action)\b/.test(path)) return;
     const button = /\.ant-btn\b/.test(path);
-    const group = /\.(?:ant-space(?:-item)?|consignment-record-actions)\b/.test(path);
+    const group = /\.ant-space(?:-item)?\b/.test(path);
     for (const decl of rule.nodes) {
       if (decl.type !== "decl") continue;
       const appearance = /^(?:(?:min-|max-)?height|font(?:-size)?|line-height|color|background(?:-color)?|border(?:-radius|-color)?|box-shadow|padding(?:-.*)?)$/;
       const layout = /^(?:flex(?:-flow|-direction|-wrap|-basis)?|grid-template-columns|(?:row-|column-)?gap)$/;
       if ((button && appearance.test(decl.prop)) || (group && layout.test(decl.prop))) {
-        fail("h5-row-actions", file + ":" + decl.source.start.line + " → 行内操作的 " + decl.prop + " 由 H5TableRecord.css 统一维护，见 UI 规范 §0.2");
+        fail("h5-row-actions", file, decl.source.start.line, "行内操作的 " + decl.prop + " 由 H5TableRecord.css 统一维护");
       }
     }
   });
@@ -67,10 +67,9 @@ function checkRowActionOverrides(css, file, fail) {
 
 export function checkH5Css(files, fail) {
   const responsive = "src/shared/styles/responsive.css";
-  const workbench = "H5/workbench/H5Workbench.css";
   const records = "H5/shared/ui/H5TableRecord.css";
-  for (const file of [responsive, workbench, records]) {
-    if (!files.has(file)) fail("h5-layout", file + " → 缺少 H5 布局文件，迁移时须同步更新检查范围");
+  for (const file of [responsive, records]) {
+    if (!files.has(file)) fail("h5-layout", file, 1, "缺少 H5 布局文件，迁移时须同步更新检查范围");
   }
   for (const [file, css] of files) {
     if (file !== responsive && !file.startsWith("H5/")) continue;
@@ -80,20 +79,18 @@ export function checkH5Css(files, fail) {
     }
     if (file !== records) checkRowActionOverrides(css, file, fail);
     css.walkDecls(decl => {
-      const location = file + ":" + decl.source.start.line;
       if (/^--desk(?:top)?-/.test(decl.prop) || /var\(\s*--desk(?:top)?-/.test(decl.value)) {
-        fail("h5-desktop-token", location + " → 手机样式不能依赖仅在 PC 定义的令牌");
+        fail("h5-desktop-token", file, decl.source.start.line, "手机样式不能依赖仅在 PC 定义的令牌");
       }
       if (/^font(-size)?$/i.test(decl.prop) && /\dpx\b/i.test(decl.value)) {
-        fail("h5-font-size", location + " → 手机字号请使用共享长度或字体令牌");
+        fail("h5-font-size", file, decl.source.start.line, "手机字号请使用共享长度或字体令牌");
       }
       if (decl.prop === "font-size" && /var\(\s*--font-(?!size-)/.test(decl.value)) {
-        fail("h5-font-token", location + " → font-size 不能引用完整字体简写");
+        fail("h5-font-token", file, decl.source.start.line, "font-size 不能引用完整字体简写");
       }
     });
-    if (file === workbench || file === records) {
-      const selector = file === workbench ? ".h5-workbench.workbench-page .ui-entry-row" : ".h5-record__fields";
-      requireDeclaration(css, file, selector, "grid-template-columns", twoColumns, fail);
+    if (file === records) {
+      requireDeclaration(css, file, ".h5-record__fields", "grid-template-columns", twoColumns, fail);
     }
   }
 }

@@ -97,7 +97,7 @@
 .h5-record > .h5-record__fields:first-child > div:first-child dd { font-weight: 600; }
 .h5-record__fields :is(.ant-btn, .ant-tag, .ui-money) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 /* 仅行内操作，卡片与横滚表格共用。表单提交、导航链接和展开控件保持原样。 */
-:root[data-h5-period] :is(.h5-inline-actions, .h5-record__actions, td.h5-table-actions, .ant-list-item-action, .consignment-record-actions) {
+:root[data-h5-period] :is(.h5-inline-actions, .h5-record__actions, td.h5-table-actions, .ant-list-item-action) {
   & .ant-space, &.ant-space {
     display: inline-flex;
     flex-flow: column nowrap;

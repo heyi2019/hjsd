@@ -289,6 +289,10 @@
      页面/组件禁止手写 px 字号；图标字形（×、图标符号）不入阶梯，用局部 px。 */
   --fs-icon-xs: 0.5882rem; /* 10 · 行内下拉箭头 */
   --fs-icon-sm: 0.8824rem; /* 15 · 行内操作图标 */
+  --fs-display: clamp(40px, 4.1vw, 62px);
+  --fs-display-compact: clamp(30px, 7.5vw, 40px);
+  --fs-greeting: clamp(30px, 3vw, 42px);
+  --fs-input-touch: 16px; /* 防止手机聚焦输入时自动放大 */
   --fs-large-title: 2rem; /* 34 · Large Title */
   --fs-title-1: 1.6471rem; /* 28 · Title 1（视图 H1 / KPI 大数字） */
   --fs-title-2: 1.2941rem; /* 22 · Title 2（指标数值） */
@@ -388,7 +392,6 @@
 
   /* ── 看板组件库专用令牌（2026-09-23 Apple 化收口，零视觉变化；尺寸双主题同值） ── */
   /* 字号补充档（iOS 阶梯外的编辑器/卡身字号） */
-  --fs-18: 1.0588rem; /* 18 */
   --fs-19: 1.1176rem; /* 19 */
   --fs-21: 1.2353rem; /* 21 */
   --fs-25: 1.4706rem; /* 25 · 卡身标签/提示 */

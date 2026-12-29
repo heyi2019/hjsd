@@ -1,28 +1,30 @@
-import { FORM_SCOPE_WHITELIST } from "./guard_exceptions.mjs";
+import ts from "typescript";
+import { checkQuota } from "./guard_exceptions.mjs";
+import { rules } from "./guard_rules.mjs";
+import { properties } from "./guard_syntax.mjs";
 
-// 表单可直接取配置，也可通过 FieldConfigScope 向子组件提供配置。
-const CONFIG_MODULE_RE = /from\s+"[^"]*configurable-field\/context"/;
-const WIRED_RE = /FieldConfigScope|useOrderFormConfig/;
+function submits({ name, attrs }) {
+  if (!["Form", "BusinessRegistrationForm", "BusinessRegistrationModal"].includes(name)) return false;
+  if (attrs.has("onFinish")) return true;
+  const props = attrs.get("formProps")?.expression;
+  return props && ts.isObjectLiteralExpression(props) && properties(props.properties).has("onFinish");
+}
 
-export function checkForms({ views, sources }, fail) {
-  let wiredCount = 0;
-  for (const rel of views) {
-    const text = sources.get(rel);
-    // 业务表单统一使用共享 BusinessRegistrationForm；保留对原生 antd Form 的识别以覆盖
-    // 登录、查询等非业务表单和 Form.List/Form.Item 的宿主文件。
-    if (!(/<(?:Form|BusinessRegistrationForm|BusinessRegistrationModal)[\s>]/.test(text) && /onFinish\s*[=:]/.test(text))) continue;
-    if (WIRED_RE.test(text) && CONFIG_MODULE_RE.test(text)) {
-      wiredCount++;
-      continue;
-    }
-    if (FORM_SCOPE_WHITELIST.has(rel)) continue;
-    fail(
-      "form-scope",
-      `${rel} → 录入表单未接入「设置-表单字段」配置体系（须 FieldConfigScope / useOrderFormConfig；确属系统表单则加入 guard_exceptions.mjs 白名单并写明理由）`,
-    );
-  }
-  // 规则 13 自检：全项目 0 个已接线表单 = 判定正则已失效（守卫假绿）。
-  if (wiredCount === 0) {
-    fail("form-scope", "全项目未找到任何已接线表单，规则 13 的判定正则可能已失效");
-  }
+const contains = (outer, inner) => outer.pos <= inner.pos && inner.end <= outer.end;
+export function checkForms(script) {
+  const { elements, imports, calls, declarations } = script;
+  const forms = elements.filter(submits);
+  const fromConfig = name => imports.get(name)?.from.endsWith("configurable-field/context");
+  const providers = elements.filter(({ name }) =>
+    ["FieldConfigScope", "FieldConfigBoundary", "FieldConfigContext.Provider"].includes(name) && fromConfig(name.split(".")[0]));
+  const hooks = calls.filter(call => call.expression.getText() === "useOrderFormConfig" && fromConfig("useOrderFormConfig"));
+  const renderers = new Set(declarations.filter(fn =>
+    providers.some(p => contains(fn, p.element))).map(fn => fn.name?.text).filter(Boolean));
+  const missing = forms.filter(({ element, attrs }) =>
+    !renderers.has(attrs.get("renderContent")?.expression?.text) &&
+    !providers.some(p => contains(element, p.element) || contains(p.element, element))
+    && !hooks.some(hook => ts.findAncestor(hook, n => ts.isFunctionLike(n) && contains(n, element))));
+  checkQuota(script, "form-scope", rules["form-scope"].exception, missing.map(item => item.node),
+    "录入表单请接入设置中的表单字段配置，固定字段操作须说明原因并限定数量");
+  return forms.length - missing.length;
 }

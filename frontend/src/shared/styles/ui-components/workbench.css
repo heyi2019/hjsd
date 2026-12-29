@@ -74,7 +74,7 @@
 /* 工作台：一个明确的主动作，两个低权重导航入口；不虚构尚未加载的数据。 */
 .workbench-page .ui-page-header { padding-block: var(--space-3) var(--space-2); }
 .workbench-page .ui-page-header__title {
-  font-size: clamp(30px, 3vw, 42px);
+  font-size: var(--fs-greeting);
   letter-spacing: -0.05em;
 }
 .workbench-page .ui-entry-row { grid-template-columns: repeat(3, minmax(0, 2fr)) repeat(2, minmax(0, 1fr)); }

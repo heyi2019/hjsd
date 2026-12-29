@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { FinancePage } from "@/finance/FinancePage";
 import { poolsApi } from "@/shared/api/pools.api";
+import { today } from "@/shared/lib/format";
 import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 
 setupFinancePage("standard");
@@ -157,14 +158,23 @@ describe("FinancePage：资金对账", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
+  it("对账弹窗懒加载期间不提前写入未挂载的表单", () => {
+    const { result } = renderHook(() => useReconciliationActions({ write: useAsyncAction(), load: vi.fn(), reconciliations: [] }));
+    const setValues = vi.spyOn(result.current.reconciliationForm, "setFieldsValue");
+    act(() => result.current.openReconciliation());
+    expect(result.current.reconciliationOpen).toBe(true);
+    expect(setValues).not.toHaveBeenCalled();
+  });
+
   it("新增对账带出默认账户", async () => {
     vi.mocked(poolsApi.list).mockResolvedValue(pools.map((pool) => ({ ...pool, is_default: pool.id === 2 })));
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     await ui.click(screen.getByRole("tab", { name: "对账" }));
-    await ui.click(await screen.findByRole("button", { name: /新增对账/ }));
+    await ui.click(await screen.findByRole("button", { name: /新增对账/ }, { timeout: 10_000 }));
     const modal = await screen.findByRole("dialog", { name: "新增资金对账" }, { timeout: 10000 });
     await waitFor(() => expect(within(modal).getByRole("combobox", { name: "资金账户" }).closest(".ant-select")).toHaveTextContent("押金池"));
+    expect(modal.querySelector("time")).toHaveTextContent(today());
   });
   it("FE-230：对账失败时显示明确空态并禁用新增", async () => {
     vi.mocked(reconciliationRows).mockRejectedValueOnce(new Error("reconciliations down"));

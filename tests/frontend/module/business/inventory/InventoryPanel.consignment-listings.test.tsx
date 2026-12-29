@@ -97,6 +97,7 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
 
     expect(await screen.findByText("盼之")).toBeInTheDocument();
     expect(await screen.findByText("寄售平台A")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "编辑" })[0].closest(".h5-inline-actions")).toBeInTheDocument();
   });
 
   it("上架记录逐行编辑价格，保存时保留事件原值并刷新记录", async () => {

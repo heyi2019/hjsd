@@ -1,5 +1,4 @@
 .ledger-export {
-  & .ant-drawer-body > .ui-stack { gap: var(--space-3); }
   & .ant-drawer-body .form-field__label { font: var(--font-body-s); }
   & .ui-card-heading small {
     margin-inline-start: var(--space-2);

@@ -123,11 +123,9 @@ export function AiFinderModal({ open, onClose, mobile }: { open: boolean; mobile
       onCancel={onClose}
       footer={null}
       width={fullscreen ? "100vw" : mobile ? 760 : 844}
-      style={fullscreen ? { top: 0, height: "100vh", maxWidth: "100vw" } : undefined}
-      styles={fullscreen ? { body: { height: "calc(100vh - 55px)", overflow: "hidden" } } : undefined}
       destroyOnHidden
     >
-      <div className={`ai-finder${fullscreen ? " ai-finder--fullscreen" : ""}`}>
+      <div className={`ui-stack ai-finder${fullscreen ? " ai-finder--fullscreen" : ""}`}>
         <div className="ai-finder__prompt">
           {!mobile && <label htmlFor={requirementId}>找号要求</label>}
           <Typography.Text type="secondary">用一句话描述你要找的号。</Typography.Text>

@@ -26,6 +26,15 @@ import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { setAntdDateRange } from "@fixtures/shared/ui/antdRange";
 
 describe("InstallmentsPanel：分期合约", () => {
+  it("分期页签未激活时不预读员工名单，激活后按权限加载", async () => {
+    vi.mocked(employeesApi.list).mockClear();
+    const view = renderLight(<InstallmentsPanel active={false} />, { user: "admin" });
+    expect(employeesApi.list).not.toHaveBeenCalled();
+    view.rerender(<InstallmentsPanel active />);
+    await waitFor(() => expect(employeesApi.list).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("HS0001-INS01")).toBeInTheDocument();
+  });
+
   it("手机下拉刷新合约时同步更新已收合计和剩余应收", async ({ onTestFinished }) => {
     vi.setSystemTime(new Date(2027, 0, 31, 23, 59));
     onTestFinished(() => { vi.useRealTimers(); });

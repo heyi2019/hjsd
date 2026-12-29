@@ -10,6 +10,10 @@
   vertical-align: middle !important;
 }
 
+.business-dictionary .dictionary-layout .ant-descriptions-item-label {
+  width: var(--col-w-96);
+}
+
 .business-dictionary__entry {
   display: block;
   padding: var(--space-compact) 0;

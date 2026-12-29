@@ -9,9 +9,6 @@
   border-radius: var(--radius-md);
   background: var(--color-antd-bg-container);
 }
-.game-record-editor .form-cols-2 {
-  row-gap: var(--space-3);
-}
 .game-record-editor .form-field {
   grid-template-columns: 88px minmax(0, 1fr);
 }

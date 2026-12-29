@@ -9,7 +9,6 @@ import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { refreshAfterFinanceWrite } from "../shared/refreshAfterFinanceWrite";
 import { mergeFormExtra } from "../../shared/lib/formExtra";
 import { proofImagesPayload } from "../../shared/lib/proofImages";
-import { today } from "../../shared/lib/format";
 
 interface ReconciliationActionsDeps {
   load: () => Promise<void>;
@@ -26,10 +25,7 @@ export function useReconciliationActions({ load, reconciliations, write }: Recon
   const submitReconciliationSession = useRequestSession(reconciliationOpen);
   const resolveReconciliationSession = useRequestSession(resolveTarget?.id);
 
-  const openReconciliation = () => {
-    reconciliationForm.setFieldsValue({ reconciled_on: today() });
-    setReconciliationOpen(true);
-  };
+  const openReconciliation = () => setReconciliationOpen(true);
 
   const existingReconciliation = (poolId?: number, date?: string) =>
     reconciliations.find(row => row.pool_id === poolId && row.reconciled_on === date);

@@ -379,8 +379,8 @@ describe("FinancePage：资金总览", () => {
     vi.mocked(poolsApi.list).mockResolvedValue(pools.map(pool => ({ ...pool, name: "同名账户" })));
     renderLight(<FinancePage />, { user: "admin" });
     await ui.click(await screen.findByRole("tab", { name: "押金" }));
-    await ui.click(await screen.findByRole("button", { name: "新增占用" }));
-    const modal = await screen.findByRole("dialog", { name: "新增押金占用" });
+    await ui.click(await screen.findByRole("button", { name: "新增占用" }, { timeout: 10_000 }));
+    const modal = await screen.findByRole("dialog", { name: "新增押金占用" }, { timeout: 10_000 });
     await waitFor(() => expect(modal.querySelector(".ant-select-selector")).not.toBeNull());
     await pickSelect(modal, 0, /同名账户（POOL-B）/);
     expect(modal).toHaveTextContent("同名账户（POOL-B）");
@@ -734,10 +734,11 @@ describe("FinancePage：资金总览", () => {
     const view = renderLight(<FinancePage active />, { user: "admin" });
     await screen.findByRole("cell", { name: /经营主池/ });
     if (tab !== "总览") await ui.click(screen.getByRole("tab", { name: tab }));
-    await ui.click(await screen.findByRole("button", { name: open }));
-    const modal = await screen.findByRole("dialog", { name: dialog });
+    await ui.click(await screen.findByRole("button", { name: open }, { timeout: 10_000 }));
+    const modal = await screen.findByRole("dialog", { name: dialog }, { timeout: 10_000 });
     if (tab === "对账") {
       vi.mocked(reconciliationsApi.preview).mockResolvedValue({ system_balance: "100.00" });
+      await within(modal).findByRole("combobox", { name: "资金账户" }, { timeout: 10_000 });
       await pickSelect(modal, 0, /经营主池/);
       await waitFor(() => expect(within(modal).getByRole("button", { name: submit })).toBeEnabled());
     }

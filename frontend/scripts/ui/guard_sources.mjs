@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import ts from "typescript";
 import postcss from "postcss";
 import { PAGE_EXCLUSIONS } from "./guard_exceptions.mjs";
 
@@ -36,7 +37,7 @@ export function guardReceipt({ sources, enums }) {
   function add(name, text) {
     hash.update(JSON.stringify([name, text.length])).update(text);
   }
-  add(process.cwd(), process.version + "/" + postcss().version);
+  add(process.cwd(), [process.version, postcss().version, ts.version].join("/"));
   add("enums.py", enums);
   for (const [file, text] of sources) add(file, text);
   for (const name of readdirSync(import.meta.dirname).sort()) {

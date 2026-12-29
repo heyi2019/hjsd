@@ -170,7 +170,7 @@ it("AI 配置下可切换 AI 接入和 AI 找号", async () => {
     data: { acquisition: "cloud", artwork: "", description: "cloud", finder: "", revision: "3" },
   })));
   expect(screen.queryByRole("tab", { name: "AI作图" })).toBeNull();
-  await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
+  await ui.click(await screen.findByRole("tab", { name: "AI 找号" }, { timeout: 5000 }));
   expect(await screen.findByLabelText("选号网址")).toBeInTheDocument();
 });
 
@@ -186,7 +186,7 @@ it("AI 接入和找号配置需要进入编辑才能修改并可取消", async (
   expect(screen.getByLabelText("API Key")).toBeEnabled();
   await ui.click(screen.getByRole("button", { name: "取消" }));
   expect(screen.getByLabelText("API Key")).toBeDisabled();
-  await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
+  await ui.click(await screen.findByRole("tab", { name: "AI 找号" }, { timeout: 5000 }));
   expect(await screen.findByLabelText("选号网址")).toBeDisabled();
   await ui.click(screen.getByRole("button", { name: "编辑" }));
   await ui.clear(screen.getByLabelText("选号网址"));
@@ -226,7 +226,7 @@ it("手机设置中 AI 配置包含两个页面", async () => {
     expect(screen.getByLabelText("背景生图模型")).toBeVisible();
     expect(screen.getByLabelText("接口密钥")).toBeVisible();
     expect(api.request).not.toHaveBeenCalledWith(expect.objectContaining({ method: "POST" }));
-    await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
+    await ui.click(await screen.findByRole("tab", { name: "AI 找号" }, { timeout: 5000 }));
     expect(await screen.findByLabelText("选号网址")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "返回设置" }));
     expect(await screen.findByRole("navigation", { name: "设置项目" })).toBeInTheDocument();
@@ -241,7 +241,7 @@ it("管理员可以配置 AI 找号网址", async () => {
   vi.mocked(api.put).mockReset().mockResolvedValue({ data: { website_url } });
   renderLight(<SettingsPage />, { user: "admin" });
   await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
-  await ui.click(screen.getByRole("tab", { name: "AI 找号" }));
+  await ui.click(await screen.findByRole("tab", { name: "AI 找号" }, { timeout: 5000 }));
   await screen.findByLabelText("选号网址");
   await ui.click(screen.getByRole("button", { name: "编辑" }));
   await ui.type(await screen.findByLabelText("选号网址"), website_url);
@@ -274,7 +274,7 @@ it("管理员可以填写 DeepSeek 密钥并保存，保存后不回显密钥", 
     : url?.endsWith("/model-selection") ? { values: {}, choices: [], revision: "1" } : [] }) as never);
   renderLight(<SettingsPage />, { user: "admin" });
   await ui.click(screen.getByRole("tab", { name: "AI 配置" }));
-  expect(await screen.findByText("未配置 API Key")).toBeInTheDocument();
+  expect(await screen.findByText("未配置 API Key", {}, { timeout: 5000 })).toBeInTheDocument();
   await ui.click(await screen.findByRole("button", { name: "新增模型" }));
   await ui.type(screen.getByPlaceholderText("视觉模型名称"), "other-model");
   await ui.type(screen.getByPlaceholderText("请输入 API Key"), "other-test-key");

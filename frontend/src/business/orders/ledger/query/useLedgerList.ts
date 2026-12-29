@@ -44,7 +44,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const [pageTotal, setPageTotal] = useState(0);
   const previousListQuery = useRef<{ keyword: string | undefined; filters: string; revision: number } | null>(null);
   const [loadError, setLoadError] = useState<{ message: string; code?: string } | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!deferPage);
   const [mineOrders, setMineOrders] = useState(initialMine);
   const requestSequence = useRecoverableQuery(active);
   const mounted = useMountedRef();

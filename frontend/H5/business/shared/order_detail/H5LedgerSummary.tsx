@@ -4,6 +4,7 @@ import { fieldsOf, isActionColumn, RecordFields } from "@h5/shared/ui/H5TableRec
 import { columnKey } from "@/shared/lib/lists/listColumns";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import "./H5LedgerSummary.css";
+import "./H5OrderDetail.css";
 
 export function renderLedgerActions<T>(columns: ColumnsType<T>, row: T | undefined): ReactNode {
   if (!row) return null;

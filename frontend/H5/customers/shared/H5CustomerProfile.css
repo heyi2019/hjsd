@@ -14,34 +14,6 @@
   }
 }
 
-:root[data-h5-period] .main:has(.page-enter .ant-tabs-tabpane-active :is(.h5-customer-profile, .h5-counterparty-profile)) > .topbar.view-head {
-  min-height: calc(var(--sz-52) + env(safe-area-inset-top));
-  justify-content: flex-end;
-  &::after {
-    inset: env(safe-area-inset-top) 0 0;
-    width: 100%;
-    height: auto;
-    background-image: var(--h5-detail-scene);
-    background-position: center, center, center 76%;
-    background-size: cover;
-    mask-image: linear-gradient(to bottom, black 55%, transparent);
-  }
-  & .topbar__title { margin-inline-start: auto; }
-  & .topbar__brand {
-    color: var(--h5-brand-ink);
-    font-size: var(--fs-body);
-    & .app-brand__mark {
-      width: var(--sz-24);
-      height: var(--sz-24);
-      &:where(span) { border: var(--border-w) solid currentColor; }
-      color: inherit;
-      background: transparent;
-      box-shadow: none;
-      font-size: var(--fs-14);
-    }
-  }
-}
-
 /* 客户和合作方档案的标题与操作同行，需求详情仍使用顶栏。 */
 :root[data-h5-period] :is(.h5-customer-profile, .h5-counterparty-profile) {
   --profile-gap: var(--space-2);
@@ -104,12 +76,22 @@
       & .ant-collapse-header-text { overflow-wrap: anywhere; }
     }
   }
+  /* 单行跟进和两行需求骨架分别对齐正文行和首条折叠项。 */
+  & > section.ui-stack > [role="status"]:has(> .ant-skeleton) {
+    display: grid;
+    align-items: center;
+    min-height: var(--sz-20);
+    &:has(.ant-skeleton-paragraph > li:nth-child(2):last-child) { min-height: var(--sz-48); }
+    & .ant-skeleton-paragraph { margin-block: 0; }
+    & .ant-skeleton-paragraph > li + li { margin-block-start: var(--space-2); }
+  }
   & > .h5-customer-profile__extra {
     display: grid;
     align-items: center;
     min-height: var(--sz-40);
     &:empty { display: none; }
-    &:has(> .ant-typography-secondary) {
+    &:has(> .ant-typography-secondary, > .page-loading--compact) {
+      & > .page-loading--compact { grid-column: auto; min-height: 0; justify-content: end; }
       grid-template-columns: auto 1fr;
       & > .ant-typography-secondary { margin: 0; text-align: end; }
     }

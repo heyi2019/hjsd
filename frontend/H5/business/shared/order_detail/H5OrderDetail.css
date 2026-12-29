@@ -195,36 +195,6 @@
 }
 
 /* 订单、库存台账共用只读详情外观。弹窗和编辑表单沿用各自的样式。 */
-:root[data-h5-period] .main:has(.h5-order-detail.h5-detail-flow) > .topbar.view-head {
-  justify-content: flex-end;
-  min-height: calc(52px + env(safe-area-inset-top));
-  &::after {
-    inset: env(safe-area-inset-top) 0 0;
-    width: 100%;
-    height: auto;
-    background-image: var(--h5-detail-scene);
-    background-position: center, center, center 76%;
-    background-size: cover, cover;
-    opacity: .78;
-    mask-image: linear-gradient(to bottom, #000 55%, transparent);
-  }
-  & .topbar__title { margin-inline-start: auto; }
-  & .topbar__brand {
-    font-size: var(--fs-body);
-    color: var(--h5-brand-ink);
-    gap: var(--space-1-half);
-    & .app-brand__mark {
-      width: var(--sz-24);
-      height: var(--sz-24);
-      &:where(span) { border: 1.25px solid currentColor; }
-      color: inherit;
-      background: transparent;
-      box-shadow: none;
-      font-size: var(--fs-14);
-    }
-  }
-}
-
 :root[data-h5-period] .h5-order-detail.h5-detail-flow > .h5-drilldown-page__header {
   gap: var(--space-1);
   min-height: var(--ui-control-height);
@@ -451,4 +421,13 @@
     }
     & .ui-amount-count-summary__separate { column-gap: var(--space-1); }
   }
+}
+
+/* 只读资料已经可见时保留读屏提示，字段配置完成后不再移动后续分组。 */
+.h5-order-detail .order-detail--read .order-detail__section--profile:has(> .h5-detail-fields:not(:empty)) > .page-loading--compact {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }

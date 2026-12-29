@@ -135,9 +135,9 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     return <RetainedPanel key={dataOwnerKey} active={active && shown}>
       <ReportsActiveContext.Provider value={active && entryReady && shown}>
         <PanelPreloads.Provider value={active && entryReady && shown ? warmPanels : []}>
-          <div hidden={!entryReady && !preparing} className={entryReady && tab.key === "ranking" && !mobile ? "ui-stack" : undefined}>
+          <div hidden={!entryReady && !preparing} aria-busy={preparing} className={entryReady && tab.key === "ranking" && !mobile ? "ui-stack" : undefined}>
             <DataTableLoadingProvider preparing={preparing}>
-              <Suspense fallback={preparing ? null : <PageLoading />}>
+              <Suspense fallback={preparing ? <DetailLoading compact message="正在准备报表…" /> : <PageLoading />}>
                 {"render" in tab ? tab.render() : <AnalysisReport key={tab.key} dimension={tab.key} titleInTab range={tab.key === "stock" && stockFromOverview ? {
                   ...reportRange, toolbarAction: <PermissionButton type="link" permission="inventory.read"
                     onClick={() => setActiveTab("data-center")}>返回经营总览</PermissionButton>,
@@ -153,7 +153,6 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   return (
     <section className={mobile ? "ui-stack h5-reports h5-report-layout" : "ui-stack desktop-center operations-desktop"}>
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
-      {preparing ? <DetailLoading compact message="正在准备报表…" /> : null}
       <Tabs className="ui-center-tabs" activeKey={current.key}
         onChange={key => setActiveTab(groups.find(group => group.key === key)!.tabs[0].key)}
         items={groups.map(group => ({

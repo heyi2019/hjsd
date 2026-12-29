@@ -211,7 +211,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
     periodControl={inventory && picker ? cloneElement(picker, { label: "入库日期", placeholder: ["入库开始日期", "入库结束日期"] }) : picker} filters={teamFilter} activeFilterCount={Number(teamId != null)}
     primaryControl={inventory ? <>{range.toolbarAction}<span>入库日期</span></> : mobile ? range.toolbarAction : undefined}
     exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} teamName={teamName} params={{ ...params, desktop_columns: true }} />}
-    stats={dimension === "ranking" && (loading || coverage) && !error && <StatRow items={[
+    stats={dimension === "ranking" && (!data || loading || coverage) && !error && <StatRow items={[
       { label: "已归属订单数", icon: <IndicatorArt kind="assignedOrders" />, amount: coverage?.orders ?? null, onClick: coverage?.orders ? () => setSelection({ view: "assigned", title: "已归属订单" }) : undefined, kind: "count", hint: "同一订单按单去重" },
       { label: teamId ? "团队已归属业绩" : "已归属订单利润", icon: <IndicatorArt kind={teamId ? "teamResults" : "assignedProfit"} />, amount: coverage?.profit ?? null, kind: "money" },
       { label: "待调整单数", icon: <IndicatorArt kind="pending" />, amount: coverage?.pending ?? null, onClick: coverage?.pending ? () => setSelection({ view: "pending", title: "待调整订单" }) : undefined, kind: "count" },

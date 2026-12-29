@@ -5,3 +5,8 @@
 .orders-ledger-h5-detail__body {
   min-width: 0;
 }
+
+/* 详情模块和执行分组首次就绪后再显示尾部字段，避免先占据首屏。 */
+.orders-ledger-h5-detail:has(.orders-ledger-h5-detail__body:empty, .orders-ledger-h5-detail__body > .page-loading, .h5-order-sections[aria-busy="true"]) > details.h5-detail-group {
+  display: none;
+}

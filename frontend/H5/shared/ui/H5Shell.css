@@ -255,3 +255,45 @@
     }
   }
 }
+
+/* 根据路由预留详情顶栏，避免等待异步面板挂载后才切换高度。 */
+:root[data-h5-period] .main > .topbar.view-head[data-detail-header] {
+  min-height: calc(var(--sz-52) + env(safe-area-inset-top));
+  justify-content: flex-end;
+  &::after {
+    inset: env(safe-area-inset-top) 0 0;
+    width: 100%;
+    height: auto;
+    background-image: var(--h5-detail-scene);
+    background-position: center, center, center 76%;
+    background-size: cover;
+    mask-image: linear-gradient(to bottom, black 55%, transparent);
+  }
+  & .topbar__title { margin-inline-start: auto; }
+  & .topbar__brand {
+    color: var(--h5-brand-ink);
+    font-size: var(--fs-body);
+    & .app-brand__mark {
+      width: var(--sz-24);
+      height: var(--sz-24);
+      &:where(span) { border: var(--border-w) solid currentColor; }
+      color: inherit;
+      background: transparent;
+      box-shadow: none;
+      font-size: var(--fs-14);
+    }
+  }
+}
+
+:root[data-h5-period] .main > .topbar.view-head[data-detail-header="ledger"] {
+  &::after { opacity: .78; }
+  & .topbar__brand {
+    gap: var(--space-1-half);
+    & .app-brand__mark:where(span) { border-width: 1.25px; }
+  }
+}
+
+.topbar[data-detail-header="party"] ~ .page-content .h5-customers .ui-center-tabs > .ant-tabs-nav,
+.topbar[data-detail-header="ledger"] ~ .page-content .orders-page > .ant-tabs > .ant-tabs-nav {
+  display: none;
+}

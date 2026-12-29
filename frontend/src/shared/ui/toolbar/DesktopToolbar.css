@@ -96,7 +96,8 @@
   display: flex;
   align-items: center;
   gap: var(--toolbar-gap);
-  margin-inline-start: auto;
+  /* 时序与导出跟随筛选整组换行，登记等独立操作仍靠右。 */
+  &:not(:has(> .ui-time-order)) { margin-inline-start: auto; }
   flex: 0 0 auto;
   width: auto;
   max-width: 100%;

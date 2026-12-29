@@ -217,9 +217,11 @@ def test_save_fixed(seeded_client, headers):
 def test_desktop_actions_default_unpin_hide_and_reset(seeded_client, headers, code):
     """桌面操作列缺省右固定，取消固定、隐藏可回读，恢复默认重新右固定。"""
     scope = _scope(seeded_client, headers, code)
-    legacy = {"LEDGER", "INVENTORY", "INSTALLMENT", "CUSTOMER", "COUNTERPARTY", "LEAD",
-              "REBATE_DETAIL", "DEPOSITS", "RECONCILIATIONS"}
-    assert scope["desktop_only"] == (code not in legacy)
+    shared_with_h5 = {
+        "LEDGER", "INVENTORY", "INSTALLMENT", "CUSTOMER", "COUNTERPARTY", "LEAD",
+        "REBATE_DETAIL", "FUND_POOLS", "DEPOSITS", "RECONCILIATIONS",
+    }
+    assert scope["desktop_only"] == (code not in shared_with_h5)
     columns = scope["columns"]
     action_index = next(i for i, col in enumerate(columns) if col["key"] == "actions")
     assert columns[action_index]["is_visible"]

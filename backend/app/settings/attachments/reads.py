@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import NotFound, PermissionDenied, Validation
 from app.core.security import CurrentUser
 from app.domain.attachments import Attachment
+from app.shared.user_identity import own_actor_names
 from app.settings.attachments.access import assert_permission, assert_visible, can_review_own_proof, load_target, visible_proof_keys
 from .files import attachment_path
 
@@ -23,8 +24,9 @@ def list_proofs(session: Session, entity_type: str, identifiers: list[str], user
         Attachment.deleted_at.is_(None),
     ).order_by(Attachment.created_at, Attachment.id)).all()
     visible, own_only = visible_proof_keys(session, user, entity_type, {row.entity_id for row in rows})
+    uploaders = own_actor_names(session, user) if own_only else set()
     return [row for row in rows if row.entity_id in visible
-            or (row.entity_id in own_only and row.created_by == user.username)]
+            or (row.entity_id in own_only and row.created_by in uploaders)]
 
 
 def proof_thumbnail(item: Attachment) -> bytes:
@@ -79,7 +81,7 @@ def get_attachment(session: Session, attachment_id: int, user: CurrentUser) -> A
     try:
         assert_permission(user, target, write=False)
     except PermissionDenied:
-        if item.created_by != user.username or not can_review_own_proof(user, target):
+        if not can_review_own_proof(user, target) or item.created_by not in own_actor_names(session, user):
             raise
     assert_visible(session, user, target)
     return item

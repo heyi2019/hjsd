@@ -196,6 +196,36 @@ def test_order_cashflow_proof_uses_order_permission_only_at_creation(seeded_clie
                               json={**payload, "order_id": order_id}).status_code == 403
 
 
+def test_proof_review_follows_account_rename_without_granting_other_accounts(seeded_db, tmp_path, monkeypatch):
+    from dataclasses import replace
+    from app.core.errors import PermissionDenied
+    from app.domain.enums import AuditAction
+    from app.settings.attachments.reads import get_attachment, list_proofs
+    from app.shared.audit import record_audit
+
+    monkeypatch.setattr("app.settings.attachments.files._storage_root", lambda: tmp_path)
+    original = _user()
+    flow = create_cashflow(
+        seeded_db, pool_id=1, occurred_on=TODAY, direction="OUT", ledger_type="BUSINESS",
+        category="OTHER", amount=Decimal("84"), actor=original.username, user=original,
+        proof_images=[_png_data_url()],
+    )
+    item, = list_proofs(seeded_db, "cashflow", [flow.flow_no], original)
+    renamed = replace(original, username="renamed-user")
+    for actor_id in (original.id, 2):
+        record_audit(seeded_db, action=AuditAction.USER_UPDATE, entity_type="user", entity_id=actor_id,
+                     actor=original.username, before={"username": original.username},
+                     after={"username": renamed.username if actor_id == original.id else "other-user"})
+        seeded_db.flush()
+        if actor_id == original.id:
+            assert list_proofs(seeded_db, "cashflow", [flow.flow_no], renamed) == [item]
+            assert get_attachment(seeded_db, item.id, renamed) == item
+        else:
+            assert list_proofs(seeded_db, "cashflow", [flow.flow_no], renamed) == []
+            with pytest.raises(PermissionDenied):
+                get_attachment(seeded_db, item.id, renamed)
+
+
 @pytest.mark.parametrize("endpoint,scope,grant", [
     ("deposits", "FUNDDEPOSIT", "deposit.post"),
     ("transfers", "FUNDTRANSFER", "finance.transfer"),

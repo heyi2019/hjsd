@@ -94,8 +94,14 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
           if (!event.target.value.trim()) setKeyword("");
         }} />} activeFilterCount={Number(Boolean(keyword))}
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
-      exportAction={<ReportExportButton name="order-profit" teamName={teamName} filterLabel={filterLabel} params={{ ...params, sort_desc: sortDesc }} />}
-      notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}
+      exportAction={<ReportExportButton disabled={loading || Boolean(error) || draft.trim() !== keyword || correctingPage} name="order-profit" teamName={teamName} filterLabel={filterLabel} params={{ ...params, sort_desc: sortDesc }} />}
+      notices={<>
+        {draft.trim() !== keyword && <div role="status" className="muted">
+          新订单号尚未查询，明细和合计仍按原条件显示。
+          <ListFilterResetButton compact label="恢复订单号" onReset={() => setDraft(keyword)} />
+        </div>}
+        <ErrorBanner error={error} onRetry={reload} retrying={loading} />
+      </>}
     >
 
       {!monthly && (game || channel) && !keyword && <ChartRegion loading={loading} height={72}>

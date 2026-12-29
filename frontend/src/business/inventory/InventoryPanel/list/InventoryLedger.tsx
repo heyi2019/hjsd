@@ -80,7 +80,10 @@ function InventoryLedgerView({ list, detail, actions, createAction }: {
   const filterSummary = (list.activeFilterCount > 0 || list.keyword.trim()) && (
     <div className="inventory-filter-summary">
       <span role="status">当前筛选结果{list.ageGtDays ? ` · 超过 ${list.ageGtDays} 天` : ""}</span>
+      {!!list.ageGtDays && <LocalActionButton size="small" onResetFilter={() => filterAge()}>清除库龄筛选</LocalActionButton>}
       {list.nonzeroTransitCost && <LocalActionButton size="small" onResetFilter={() => { list.setNonzeroTransitCost(false); list.setPage(1); }}>清除在途成本筛选</LocalActionButton>}
+      {list.totalCount > 0 && list.activeFilterCount + Number(!!list.keyword.trim()) > 1 &&
+        <LocalActionButton size="small" onResetFilter={clearQuery}>清空库存筛选</LocalActionButton>}
     </div>
   );
   const summary = list.listLoading || list.listError ? null : list.inventoryStats;

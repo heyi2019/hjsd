@@ -1,6 +1,7 @@
+import { useOrganizationDraft } from "../shared/useOrganizationDraft";
 import { UserAccessPreview } from "./UserAccessPreview";
 import { UserOutlined } from "@ant-design/icons";
-import { Form, Input } from "antd";
+import { Alert, Form, Input } from "antd";
 import { BusinessRegistrationModal, BusinessRegistrationSection, ErrorBanner, Select } from "@/shared/ui";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { PHONE_RULES } from "./userFormFields";
@@ -10,8 +11,10 @@ import type { UserOptions } from "./useUserOptions";
 export function UserEditModal({ options, actions }: { options: UserOptions; actions: UserActions }) {
   const { admin, can, roleOptions, scopeOptions, loaded, refreshOptions } = options;
   const { editing, setEditing, editForm, editAction, mobile, updateUser } = actions;
-  return (
-    <BusinessRegistrationModal title={`编辑用户：${editing?.display_name ?? ""}`} wrapClassName={mobile ? "user-edit-modal" : "user-edit-modal settings-overlay"} fieldCount={admin ? 6 : 1} open={Boolean(editing) && can("user.update")} onCancel={() => { if (!editAction.isPending()) setEditing(null); }} onOk={() => editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending }} destroyOnHidden
+  const draft = useOrganizationDraft(Boolean(editing), () => setEditing(null), editAction.pending);
+  return <>
+    {draft.guard}
+    <BusinessRegistrationModal ownDiscardCheck title={`编辑用户：${editing?.display_name ?? ""}`} wrapClassName={mobile ? "user-edit-modal" : "user-edit-modal settings-overlay"} fieldCount={admin ? 6 : 1} open={Boolean(editing) && can("user.update")} onCancel={draft.cancel} onOk={() => editForm.submit()} confirmLoading={editAction.pending} okButtonProps={{ disabled: editAction.pending || actions.editBlocked }} destroyOnHidden
       desktopMinWidth={admin ? 900 : 520}
       desktopPresentation={{ icon: <UserOutlined aria-hidden /> }}
       afterOpenChange={visible => { if (visible && !mobile) editForm.focusField("display_name"); }}
@@ -20,11 +23,13 @@ export function UserEditModal({ options, actions }: { options: UserOptions; acti
         name: "editUser",
         form: editForm,
         onFinish: updateUser,
+        onValuesChange: draft.onValuesChange,
         disabled: editAction.pending,
       }}
       renderContent={(registrationForm) => (
         <>
-          <ErrorBanner error={editAction.error} />
+          <ErrorBanner error={editAction.error ?? options.loadError} />
+          {actions.stale && <Alert type="error" message="人员资料已变化，请取消并重新打开编辑。" />}
           {registrationForm}
         </>
       )}
@@ -52,5 +57,5 @@ export function UserEditModal({ options, actions }: { options: UserOptions; acti
       </BusinessRegistrationSection>
       {admin && <UserAccessPreview loaded={loaded} active={editing?.is_active} />}
     </BusinessRegistrationModal>
-  );
+  </>;
 }

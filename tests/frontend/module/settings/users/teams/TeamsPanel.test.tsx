@@ -196,3 +196,20 @@ it("团队授权预览按角色取交集，保存仅提交所选功能和原版�
   await waitFor(() => expect(vi.mocked(client.api).patch).toHaveBeenCalledWith("/teams/1",
     { enabled_modules: ["customers"], expected_revision: "g1" }));
 });
+
+it("团队筛选保留停用项并拦截并发修改后的旧草稿", async () => {
+  const team = { ...activeTeam, revision: "v1" };
+  vi.mocked(client.api).get.mockResolvedValue({ data: [team, inactiveTeam] });
+  renderLight(<TeamsPanel />, { user: "admin" });
+  await screen.findByText("核心团队");
+  const search = screen.getByPlaceholderText("搜索团队名称");
+  await ui.type(search, "备用");
+  expect(screen.queryByText("核心团队")).toBeNull();
+  expect(screen.getByText("备用团队")).toBeVisible();
+  await ui.clear(search);
+  await ui.click(within(screen.getByText("核心团队").closest("tr")!).getByRole("button", { name: "编辑" }));
+  vi.mocked(client.api).get.mockResolvedValue({ data: [{ ...team, revision: "v2" }] });
+  act(() => { window.dispatchEvent(new Event("focus")); });
+  expect(await screen.findByText(/团队资料已变化/)).toBeVisible();
+  expect(client.api.patch).not.toHaveBeenCalled();
+});

@@ -3,6 +3,7 @@ import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
 
 const exits = [
   ".settings-tabs > .ant-tabs-nav [role=tab]:not([aria-selected=true])",
+  ".organization-settings .ant-tabs-nav [role=tab]:not([aria-selected=true])",
   ".ant-tabs-dropdown-menu-item:not(.ant-tabs-dropdown-menu-item-selected)",
   "[data-nav-key]:not(.nav-item--active)",
   ".h5-drilldown-page__back",

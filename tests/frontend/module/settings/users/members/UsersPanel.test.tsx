@@ -370,3 +370,47 @@ it("员工视角按工作室收窄权限，解释被拒操作并可重新检测"
   expect(client.api.post).not.toHaveBeenCalled();
   expect(client.api.patch).not.toHaveBeenCalled();
 });
+
+it("人员搜索匹配账号，未保存的人员编辑取消前需确认", async () => {
+  vi.mocked(client.api).get.mockImplementation(async url => ({ data: url === "/users" ? [user] : [] }) as never);
+  renderLight(<UsersPanel />, { user: "admin" });
+  await screen.findByText("业务同事");
+  const search = screen.getByPlaceholderText("搜索姓名或账号");
+  await ui.type(search, "other");
+  expect(screen.getByText("没有匹配的人员")).toBeVisible();
+  await ui.clear(search);
+  await ui.type(search, "OPERATOR01");
+  await ui.click(screen.getByRole("button", { name: "编辑" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await ui.type(dialog.getByLabelText("姓名"), "甲");
+  await ui.click(dialog.getByRole("button", { name: /取消|Cancel/ }));
+  await ui.click(await screen.findByText("继续编辑"));
+  expect(dialog.getByLabelText("姓名")).toHaveValue("业务同事甲");
+  expect(client.api.patch).not.toHaveBeenCalled();
+});
+
+it("无管理权限时筛选不暴露团队、账户和越权写入入口", async () => {
+  vi.mocked(client.api).get.mockImplementation(async url => ({ data: url === "/users" ? [user] : [] }) as never);
+  renderLight(<UsersPanel />, { user: "viewer" });
+  await screen.findByText("业务同事");
+  expect(screen.queryByLabelText("团队筛选")).toBeNull();
+  expect(screen.queryByText("资金账户")).toBeNull();
+  for (const name of ["编辑", "重置密码", "新增", "停用"]) {
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  }
+  expect(client.api.get).not.toHaveBeenCalledWith("/teams");
+});
+
+it("人员角色被其他管理员修改后旧表单不得覆盖新授权", async () => {
+  let revision = "r1";
+  vi.mocked(client.api).get.mockImplementation(async url => ({ data: url === "/users"
+    ? [{ ...user, revision, role: revision === "r1" ? "OPERATOR" : "VIEWER" }] : [] }) as never);
+  renderLight(<UsersPanel />, { user: "admin" });
+  await ui.click(await screen.findByRole("button", { name: "编辑" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  revision = "r2";
+  act(() => { window.dispatchEvent(new Event("focus")); });
+  expect(await dialog.findByText(/人员资料已变化/)).toBeVisible();
+  expect(dialog.getByRole("button", { name: /保存|确定|OK/ })).toBeDisabled();
+  expect(client.api.patch).not.toHaveBeenCalled();
+});

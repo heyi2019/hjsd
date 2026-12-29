@@ -1,3 +1,4 @@
+import { useOrganizationDraft } from "../shared/useOrganizationDraft";
 import { SafetyCertificateOutlined } from "@ant-design/icons";
 import { Alert, Checkbox, Radio, Space } from "antd";
 import { useState } from "react";
@@ -18,9 +19,9 @@ async function loadCatalog() {
   return { modules, roles: roles.filter(role => role.code !== "ADMIN" && role.code !== "CUSTOM_SUPER_ADMIN" && role.is_active !== false) };
 }
 
-type Props = { team: Team; close: () => void; reload: () => Promise<void> };
+type Props = { blocked: boolean; stale: boolean; team: Team; close: () => void; reload: () => Promise<void> };
 
-export function TeamGrantsModal({ team, close, reload }: Props) {
+export function TeamGrantsModal({ team, close, reload, blocked: locked, stale }: Props) {
   const catalog = useSettingsResource(loadCatalog);
   const modules = catalog.data?.modules ?? [];
   const roles = catalog.data?.roles ?? [];
@@ -37,7 +38,7 @@ export function TeamGrantsModal({ team, close, reload }: Props) {
   const labels = (codes: string[]) => codes.map(code => PERMISSION_LABEL[code] ?? code).join("、") || "无";
   const action = useAsyncAction();
   const session = useRequestSession(team.id);
-  const unavailable = catalog.loading || Boolean(catalog.error) || !modules.length || !team.revision;
+  const unavailable = locked || catalog.loading || Boolean(catalog.error) || !modules.length || !team.revision;
   const save = () => action.run(async () => {
     if (unavailable) return;
     const token = session.start();
@@ -47,13 +48,17 @@ export function TeamGrantsModal({ team, close, reload }: Props) {
     close();
     await reload();
   });
-  return <BusinessActionModal open title={team.name + " · 功能授权"}
+  const dirty = restricted !== (team.enabled_modules != null) || (restricted &&
+    (selected.length !== team.enabled_modules?.length || selected.some(key => !team.enabled_modules?.includes(key))));
+  const draft = useOrganizationDraft(true, close, action.pending, dirty);
+  return <>{draft.guard}<BusinessActionModal open title={team.name + " · 功能授权"}
     desktopPresentation={{ icon: <SafetyCertificateOutlined aria-hidden /> }} width={720} okText="保存授权"
-    onCancel={() => { if (!action.isPending()) close(); }} onOk={save}
+    onCancel={draft.cancel} onOk={save}
     confirmLoading={action.pending} okButtonProps={{ disabled: unavailable || action.pending }}>
     <div className="team-grants">
       <ErrorBanner error={catalog.error} onRetry={() => void catalog.reload()} retrying={catalog.loading} />
       <ErrorBanner error={action.error} />
+      {stale && <Alert type="error" message="团队授权已变化，请取消并重新打开授权。" />}
       <div>团队只能限制角色已有的权限。多团队成员须同时满足各团队限制，平台管理员不受限。</div>
       <Radio.Group value={restricted} disabled={unavailable || action.pending}
         onChange={event => setRestricted(event.target.value)}>
@@ -82,5 +87,5 @@ export function TeamGrantsModal({ team, close, reload }: Props) {
         <div>保留 {kept.length} 项 · {labels(kept)}</div>
       </div>}
     </div>
-  </BusinessActionModal>;
+  </BusinessActionModal></>;
 }

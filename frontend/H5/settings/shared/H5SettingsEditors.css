@@ -40,3 +40,20 @@
   & > .ant-form-item:has(.ant-input) { grid-column: 1 / -1; }
   & > .ant-form-item:has(.ant-btn-primary) { grid-column: 2; }
 }
+
+.h5-settings .organization-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  & > .ant-select { width: 100%; }
+  & > .ant-input-affix-wrapper { grid-column: 1 / -1; }
+}
+.h5-settings .organization-submit {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  grid-column: 1 / -1;
+  background: var(--color-antd-bg-container);
+  padding-block: var(--space-2);
+  & > .ant-btn { flex: 1; }
+}
+.h5-settings .organization-panel .ant-space { flex-wrap: wrap; }

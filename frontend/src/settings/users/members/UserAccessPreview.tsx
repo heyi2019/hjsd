@@ -17,6 +17,8 @@ export function UserAccessPreview({ loaded, active = true }: Pick<UserOptions, "
     <strong>权限预览 · {role.name}</strong>
     <div aria-live="polite">
       <div>业务数据为{OWNER_SCOPE_LABEL[effectiveScope] ?? effectiveScope} · 可用资金账户{admin ? "全部" : count + " 个"}</div>
+      {!admin && <div>可用账户 · {loaded.poolOptions.filter(item => pools.includes(item.value)).map(item => item.label).join("、") || "无"}</div>}
+      <div>有效团队 · {loaded.teamOptions.filter(item => teams.includes(item.value)).map(item => item.label).join("、") || "无"}</div>
       <div>工作室手工收支{!role.permissions.includes("studio.create") ? "未授权" : admin || count ? "可登记" : "已授权，缺少可用账户"}</div>
       {warnings.map(message => <div key={message}>{message}</div>)}
     </div>

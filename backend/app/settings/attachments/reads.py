@@ -7,10 +7,10 @@ from PIL import Image, ImageOps
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import NotFound, Validation
+from app.core.errors import NotFound, PermissionDenied, Validation
 from app.core.security import CurrentUser
 from app.domain.attachments import Attachment
-from app.settings.attachments.access import assert_permission, assert_visible, load_target, visible_proof_keys
+from app.settings.attachments.access import assert_permission, assert_visible, can_review_own_proof, load_target, visible_proof_keys
 from .files import attachment_path
 
 
@@ -22,8 +22,9 @@ def list_proofs(session: Session, entity_type: str, identifiers: list[str], user
         Attachment.entity_type == entity_type, Attachment.entity_id.in_(identifiers),
         Attachment.deleted_at.is_(None),
     ).order_by(Attachment.created_at, Attachment.id)).all()
-    visible = visible_proof_keys(session, user, entity_type, {row.entity_id for row in rows})
-    return [row for row in rows if row.entity_id in visible]
+    visible, own_only = visible_proof_keys(session, user, entity_type, {row.entity_id for row in rows})
+    return [row for row in rows if row.entity_id in visible
+            or (row.entity_id in own_only and row.created_by == user.username)]
 
 
 def proof_thumbnail(item: Attachment) -> bytes:
@@ -49,7 +50,13 @@ def list_attachments(
     user: CurrentUser,
 ) -> list[Attachment]:
     target = load_target(session, entity_type, entity_id)
-    assert_permission(user, target, write=False)
+    try:
+        assert_permission(user, target, write=False)
+    except PermissionDenied:
+        if not can_review_own_proof(user, target):
+            raise
+        assert_visible(session, user, target)
+        return list_proofs(session, target.entity_type, [target.entity_id], user)
     assert_visible(session, user, target)
     return list(
         session.scalars(
@@ -69,6 +76,10 @@ def get_attachment(session: Session, attachment_id: int, user: CurrentUser) -> A
     if item is None or item.deleted_at is not None:
         raise NotFound("附件不存在", details={"attachment_id": attachment_id})
     target = load_target(session, item.entity_type, item.entity_id)
-    assert_permission(user, target, write=False)
+    try:
+        assert_permission(user, target, write=False)
+    except PermissionDenied:
+        if item.created_by != user.username or not can_review_own_proof(user, target):
+            raise
     assert_visible(session, user, target)
     return item

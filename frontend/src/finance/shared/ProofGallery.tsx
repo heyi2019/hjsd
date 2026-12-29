@@ -1,5 +1,5 @@
 import { EyeOutlined, PlayCircleOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Image, Spin } from "antd";
+import { Button, Image, Spin } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { FeatureModal } from "../../shared/ui/modals/FeatureModal";
 import { attachmentsApi } from "../../shared/api/attachments.api";
@@ -7,7 +7,7 @@ import type { OrderAttachment } from "../../shared/api/types/order-events";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
 import { useSession, type Permission } from "../../shared/state/session";
-import { ErrorBanner, PermissionButton } from "../../shared/ui";
+import { ErrorBanner } from "../../shared/ui";
 import "./ProofGallery.css";
 
 type ProofFile = Pick<OrderAttachment, "id" | "file_name">;
@@ -29,9 +29,12 @@ export function CashflowProof({ number, studio, order, files, label }: {
   label?: string;
 }) {
   const { can } = useSession();
-  if (!number || !can("finance.read")) return <>—</>;
+  if (!number) return <>—</>;
   const permission = studio ? "cashflow.read.studio" : order && can("finance.detail.read") ? "finance.detail.read" : "cashflow.read";
-  if (!can(permission)) return <>—</>;
+  // 缺少全量查看权限时忽略预载文件，由服务端逐个筛出本人可回看的凭证。
+  if (!can("finance.read") || !can(permission)) {
+    return <ProofList key={number} entityType="cashflow" entityId={number} label={label} />;
+  }
   return <ProofGallery entityType="cashflow" entityId={number} permission={permission} files={files} label={label} />;
 }
 
@@ -43,7 +46,7 @@ export function ProofGallery(props: GalleryProps) {
   return <ProofList key={props.entityType + ":" + props.entityId} {...props} />;
 }
 
-function ProofList({ entityType, entityId, permission, label = "凭证" }: GalleryProps) {
+function ProofList({ entityType, entityId, label = "凭证" }: Pick<GalleryProps, "entityType" | "entityId" | "label">) {
   const [files, setFiles] = useState<OrderAttachment[]>([]);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -54,8 +57,8 @@ function ProofList({ entityType, entityId, permission, label = "凭证" }: Galle
       if (session.isCurrent(token)) setFiles(items);
     }).catch(() => { if (session.isCurrent(token)) setFailed(true); });
   }, [entityType, entityId, attempt, session]);
-  if (failed) return <PermissionButton permission={permission} type="link" size="small" icon={<ReloadOutlined />}
-    onClick={event => { event.stopPropagation(); setFailed(false); setAttempt(value => value + 1); }}>重试</PermissionButton>;
+  if (failed) return <Button type="link" size="small" icon={<ReloadOutlined />}
+    onClick={event => { event.stopPropagation(); setFailed(false); setAttempt(value => value + 1); }}>重试</Button>;
   if (!files.length && entityType === "cashflow") return <>—</>;
   return <ProofTiles files={files} label={label} />;
 }

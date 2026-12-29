@@ -1,3 +1,5 @@
+import { CashflowProof } from "@/finance/shared/ProofGallery";
+import { attachmentsApi } from "@/shared/api/attachments.api";
 import { canAccessOperations, visibleFundsTabs } from "@/app/navigation";
 import { reportsApi } from "@/shared/api/reports.api";
 import { restoreFinanceColumnsAfterTest, setupFinancePage, cashflows, PeriodReadyProbe, pickSelect, pools, ui } from "@fixtures/finance/financePageSetup";
@@ -762,4 +764,17 @@ describe("FinancePage：资金明细展示与筛选", () => {
     expect(screen.getByText("总支出").parentElement).toHaveTextContent("0.00");
   });
 
+});
+
+it("仅有订单登记权限时回看服务端筛出的本人凭证，忽略预载文件", async () => {
+  const session = sessions.useSession;
+  const access = vi.spyOn(sessions, "useSession").mockImplementation(() => ({ ...session(), can: key => key === "order.event.post" }));
+  const proofs = vi.spyOn(attachmentsApi, "proofs").mockResolvedValue([
+    { id: 84, file_name: "本人.mp4" } as Awaited<ReturnType<typeof attachmentsApi.proofs>>[number],
+  ]);
+  onTestFinished(() => { access.mockRestore(); proofs.mockRestore(); });
+  renderLight(<CashflowProof number="ZC00084" order files={[{ id: 85, file_name: "他人.mp4" }]} />, { user: "admin" });
+  expect(await screen.findByTitle("本人.mp4")).toBeEnabled();
+  expect(screen.queryByTitle("他人.mp4")).toBeNull();
+  expect(proofs).toHaveBeenCalledWith("cashflow", "ZC00084");
 });

@@ -15,7 +15,7 @@ from app.core.security import (
     PERM_ORDER_CREATE, PERM_ORDER_EVENT_POST, PERM_ORDER_UPDATE, PERM_REPORT_READ,
     PERM_ORDER_TYPE_MANAGE, PERM_TRANSFER_POST, CurrentUser,
     PERM_RECONCILIATION_READ, PERM_RECONCILIATION_CREATE, PERM_RECONCILIATION_CALIBRATE,
-    STUDIO_CAPITAL,
+    STUDIO_CAPITAL, PERM_INSTALLMENT_PAY, PERM_INSTALLMENT_SETTLE, PERM_INSTALLMENT_CANCEL,
 )
 from app.domain.foundation import GameCatalogEntry
 from app.domain.trade_models.cashflow import Cashflow, Reconciliation
@@ -149,10 +149,32 @@ def assert_permission(user: CurrentUser, target: AttachmentTarget, *, write: boo
         raise PermissionDenied("当前角色无权访问该附件", details={"entity_type": target.entity_type})
 
 
-def visible_proof_keys(session: Session, user: CurrentUser, kind: str, keys: set[str]) -> set[str]:
+def can_review_own_proof(user: CurrentUser, target: AttachmentTarget) -> bool:
+    """仅用于本人上传的凭证，调用方仍需校验归属、账户和上传人。"""
+    if target.entity_type == "reconciliation":
+        return user.has_any((PERM_RECONCILIATION_CREATE, PERM_RECONCILIATION_CALIBRATE))
+    flow = target.cashflow
+    if flow is None or flow.deleted_at is not None:
+        return False
+    if _can_write_cashflow_attachment(user, flow):
+        return True
+    if flow.order_id is None:
+        return False
+    if flow.source_type == "INSTALLMENT":
+        if flow.category == "REFUND":
+            return user.has(PERM_INSTALLMENT_CANCEL)
+        return flow.category == "INSTALLMENT_PAYMENT" and user.has_any((
+            PERM_INSTALLMENT_PAY, PERM_INSTALLMENT_SETTLE, PERM_ORDER_EVENT_POST,
+        ))
+    if flow.source_type == "ORDER":
+        return user.has(PERM_ORDER_CREATE)
+    return (flow.source_type == "ORDER_EVENT" or flow.entry_source == "ORDER_CASHFLOW") and user.has(PERM_ORDER_EVENT_POST)
+
+
+def visible_proof_keys(session: Session, user: CurrentUser, kind: str, keys: set[str]) -> tuple[set[str], set[str]]:
     """批量应用附件读取权限、账户和订单归属范围，避免对每行分别查询。"""
     if not keys:
-        return set()
+        return set(), set()
     targets: list[AttachmentTarget] = []
     if kind == "cashflow":
         query = select(Cashflow).where(Cashflow.flow_no.in_(keys))
@@ -165,15 +187,20 @@ def visible_proof_keys(session: Session, user: CurrentUser, kind: str, keys: set
         ids = [int(key) for key in keys if key.isascii() and key.isdecimal() and len(key) <= 10 and int(key) <= MAX_DATABASE_ID]
         targets = [AttachmentTarget(kind, str(row.id), pool_id=row.pool_id, reconciliation=row)
                    for row in session.scalars(select(Reconciliation).where(Reconciliation.id.in_(ids)))]
-    visible = set()
+    visible, own_only = set(), set()
     for target in targets:
         try:
-            assert_permission(user, target, write=False)
             assert_visible(session, user, target)
-        except (NotFound, PermissionDenied):
+        except NotFound:
             continue
-        visible.add(target.entity_id)
-    return visible
+        try:
+            assert_permission(user, target, write=False)
+        except PermissionDenied:
+            if can_review_own_proof(user, target):
+                own_only.add(target.entity_id)
+        else:
+            visible.add(target.entity_id)
+    return visible, own_only
 
 
 def assert_visible(session: Session, user: CurrentUser, target: AttachmentTarget) -> None:

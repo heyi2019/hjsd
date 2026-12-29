@@ -66,7 +66,7 @@ def test_create_cashflow_writes_proofs_to_flow(seeded_db, seeded_client):
     keys = [flow.flow_no, "NOT_FOUND"]
     proofs = list_proofs(seeded_db, "cashflow", keys, viewer)
     assert {item.id for item in proofs} == {item.id for item in rows}
-    assert list_proofs(seeded_db, "cashflow", keys, _user()) == []
+    assert list_proofs(seeded_db, "cashflow", keys, _user()) == proofs
     assert list_proofs(seeded_db, "cashflow", keys, replace(viewer, pool_ids=frozenset({2}))) == []
     assert Image.open(io.BytesIO(proof_thumbnail(proofs[0]))).size == (40, 40)
     assert all("支付凭证" in row.file_name for row in rows)
@@ -171,6 +171,24 @@ def test_order_cashflow_proof_uses_order_permission_only_at_creation(seeded_clie
     assert seeded_db.scalars(select(Attachment).where(
         Attachment.entity_type == "cashflow", Attachment.entity_id == flow_no,
     )).one()
+    from app.settings.attachments.reads import get_attachment, list_attachments, list_proofs
+    from app.settings.attachments.service import create_attachment
+    from app.core.errors import NotFound
+
+    own, = list_proofs(seeded_db, "cashflow", [flow_no], user)
+    other = create_attachment(seeded_db, entity_type="cashflow", entity_id=flow_no,
+                              file_name="other.png", content_type="image/png", content_base64=_png_data_url(),
+                              user=replace(_user(), username="other"), allow_duplicate=True)
+    assert list_proofs(seeded_db, "cashflow", [flow_no], user) == [own]
+    assert list_attachments(seeded_db, entity_type="cashflow", entity_id=flow_no, user=user) == [own]
+    assert get_attachment(seeded_db, own.id, user) == own
+    with pytest.raises(PermissionDenied):
+        get_attachment(seeded_db, other.id, user)
+    restricted = replace(user, pool_ids=frozenset({2}))
+    assert not list_proofs(seeded_db, "cashflow", [flow_no], restricted)
+    with pytest.raises(NotFound):
+        get_attachment(seeded_db, own.id, restricted)
+    assert not list_proofs(seeded_db, "cashflow", [flow_no], replace(user, permissions=frozenset()))
     target = access.load_target(seeded_db, "cashflow", flow_no)
     with pytest.raises(PermissionDenied):
         access.assert_permission(user, target, write=True)

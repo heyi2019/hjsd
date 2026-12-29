@@ -15,6 +15,10 @@ export const PAGE_EXCLUSIONS = ["shared/ui", "auth/LoginPage", "auth/ChangePassw
 // 每项只允许在指定文件匹配一次，重复出现相同 JSX 仍提示。
 // 精确豁免只读动作；后续在同一文件新增裸按钮仍会被守卫提示。
 export const READ_ONLY_BUTTONS = new Map([
+  ["src/finance/shared/ProofGallery.tsx", [
+    `<Button type="link" size="small" icon={<ReloadOutlined />}
+    onClick={event => { event.stopPropagation(); setFailed(false); setAttempt(value => value + 1); }}>重试</Button>`,
+  ]],
   ["src/settings/users/teams/GuestInvitation.tsx", [
     '<Button disabled={action.pending} onClick={close}>关闭</Button>',
   ]],

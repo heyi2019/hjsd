@@ -92,9 +92,6 @@ export async function prefetchPeriodEntry(path: string, search: string, can: Can
   if (path === "/operations" && can("finance.read") && can("report.read")) {
     const { reportsApi } = await import("../shared/api/reports.api");
     if (current()) await reportsApi.dataCenter(period);
-  } else if (path === "/workbench") {
-    const { workbenchApi } = await import("../shared/api/workbench.api");
-    if (current()) await workbenchApi.summary(period);
   }
 }
 

@@ -8,6 +8,7 @@ import type { BusinessCenterEntryTab } from "../business/businessCenter";
 import type { InitialLedgerFilters } from "../business/orders/ledger/query/useLedgerList";
 
 export type PageProps = {
+  onWorkbenchReady?: () => void;
   onWorkbenchNavigate?: (path: string) => void;
   onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
   initialTab?: BusinessCenterEntryTab;
@@ -52,6 +53,7 @@ export const PAGES: Record<string, ComponentType<PageProps>> = {
  *  切页变化时 props 必变，memo 自动放行（页面内 useEffect([active]) 照常重拉数据）。
  *  这是安全失败设计：漏稳定某个 prop 至多多渲染一次，不会导致数据该刷新却不刷新。 */
 export type PageSlotProps = {
+  onWorkbenchReady?: () => void;
   slotKey: string;
   isActive: boolean;
   PageComponent: ComponentType<PageProps>;
@@ -79,6 +81,7 @@ export type PageSlotProps = {
 };
 
 export const PageSlot = memo(function PageSlot({
+  onWorkbenchReady,
   slotKey,
   isActive,
   PageComponent,
@@ -117,6 +120,7 @@ export const PageSlot = memo(function PageSlot({
           <PageComponent
             onNavigate={onNavigate}
             onWorkbenchNavigate={slotKey === "workbench" ? onWorkbenchNavigate : undefined}
+            onWorkbenchReady={onWorkbenchReady}
             initialTab={initialTab}
             initialMine={initialMine}
             initialLedgerFilters={initialLedgerFilters}

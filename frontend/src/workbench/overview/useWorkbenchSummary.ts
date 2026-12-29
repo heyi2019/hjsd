@@ -6,6 +6,7 @@ import { clearSessionCounts, readSessionCounts, saveSessionCounts } from "@/shar
 import { captureReadScope, normalizeError } from "../../shared/api/client";
 import { workbenchApi, type WorkbenchSummary } from "../../shared/api/workbench.api";
 import { samePeriod, type ReportPeriod } from "../../shared/lib/reportPeriod";
+import { summaryEntry } from "./summaryEntry";
 
 export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPeriod | null, periodReady: boolean, currentPeriod: ReportPeriod, previewScope?: string) {
   const [preview, setPreview] = useState<{ scope: string; counts: (number | null)[]; valid: () => boolean }>();
@@ -31,7 +32,7 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
       if (!periodReady) {
         const initial = reuseInitial && initialRequestRef.current
           ? initialRequestRef.current
-          : workbenchApi.summary(undefined);
+          : summaryEntry.read(() => workbenchApi.summary(undefined));
         initialRequestRef.current = initial;
         result = await initial;
       } else if (prefetched) {
@@ -51,7 +52,16 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
         }
       } else {
         initialRequestRef.current = null;
-        result = await workbenchApi.summary(selectedPeriod);
+        let useEntry = reuseInitial && samePeriod(selectedPeriod, currentPeriod);
+        const fetchSelected = () => {
+          useEntry = false;
+          return workbenchApi.summary(selectedPeriod);
+        };
+        result = await (useEntry ? summaryEntry.read(fetchSelected) : fetchSelected());
+        if (useEntry && (!result || result.period === undefined || !samePeriod(result.period, selectedPeriod))) {
+          if (!mountedRef.current || !requestRef.isCurrent(request)) return;
+          result = await fetchSelected();
+        }
       }
       if (!mountedRef.current || !requestRef.isCurrent(request)) return;
       if (periodReady && (!result || result.period === undefined || !samePeriod(result.period, selectedPeriod))) {

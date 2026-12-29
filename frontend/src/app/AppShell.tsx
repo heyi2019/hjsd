@@ -1,5 +1,6 @@
 import { prepareOverviewEntry } from "../finance/overview/overviewEntry";
 import { prepareInboxEntry } from "../workbench/notifications/inboxEntry";
+import { prepareSummaryEntry } from "../workbench/overview/summaryEntry";
 import { captureApiSession, captureReadScope } from "../shared/api/client";
 import { brandingEntry, scheduleEntry } from "../shared/state/settingsEntryRead";
 import { BusinessPeriodProvider, useBusinessPeriod } from "../shared/state/businessPeriod";
@@ -69,8 +70,11 @@ export function AppShell() {
     if (pathname === "/funds" && !search && can("finance.overview.read")) {
       return prepareOverviewEntry();
     }
-    if (pathname === "/workbench" && can("notification.read")) {
-      return prepareInboxEntry(mobile, captureApiSession());
+    if (pathname === "/workbench") {
+      // 消息列表可能还要再读取一次摘要，先让这条链路进入队列。
+      const clearInbox = can("notification.read") ? prepareInboxEntry(mobile, captureApiSession()) : undefined;
+      const clearSummary = !search ? prepareSummaryEntry() : undefined;
+      return () => { clearSummary?.(); clearInbox?.(); };
     }
   }, [signedIn, key, dataOwnerKey, mobile, pathname, search, can]);
   const firstPage = useRef(true);

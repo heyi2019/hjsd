@@ -230,7 +230,7 @@ it("期间首屏预取遵守报表权限、深链条件和当前会话", async (
   await prefetchPeriodEntry("/operations", "", allow, period, allow);
   expect(reportsApi.dataCenter).toHaveBeenCalledWith(period);
   await prefetchPeriodEntry("/workbench", "", allow, period, allow);
-  expect(workbenchApi.summary).toHaveBeenCalledWith(period);
+  expect(workbenchApi.summary).not.toHaveBeenCalled();
 });
 
 it("订单直达预取并行读取汇总，切换会话后不再发起列表请求", async () => {
@@ -547,6 +547,39 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     expect(screen.getByRole("columnheader", { name: "月份" })).toBeVisible();
     expect(screen.getAllByRole("status", { name: "正在加载数据" }).length).toBeGreaterThan(0);
     await act(async () => { finishReport(reportResponse([], { sales_income: "0", operating_profit: "0" }) as never); await reportPending; });
+  });
+
+  it("工作台直达并行读取消息和当期汇总，汇总展示后才预热手机导航", async () => {
+    const original = window.location.href;
+    const { pageLoaders } = await import("@/app/pageLoaders");
+    const funds = vi.spyOn(pageLoaders, "funds");
+    let finish!: (value: ReturnType<typeof workbenchSummary>) => void;
+    let finishDetails!: () => void;
+    vi.mocked(notificationsApi.list).mockResolvedValue({
+      items: [{ id: 17, notification_type: "PROFIT_PENDING", title: "分润", message: "等待分润", entity_type: "order", entity_id: "HS0002", read_at: null }],
+      next_cursor: null,
+    });
+    vi.mocked(notificationsApi.profitDetails).mockReturnValue(new Promise(resolve => { finishDetails = () => resolve([]); }));
+    vi.mocked(workbenchApi.summary).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    try {
+      window.history.replaceState(null, "", "#/workbench");
+      await renderShell({ user: "admin", mobile: true });
+      await screen.findByTestId("workbench-personal-orders", {}, { timeout: 15_000 });
+      expect(notificationsApi.list).toHaveBeenCalledWith({ limit: 3, category: "latest" });
+      expect(workbenchApi.summary).toHaveBeenCalledWith(undefined);
+      expect(notificationsApi.list).toHaveBeenCalledBefore(vi.mocked(workbenchApi.summary));
+      expect(funds).not.toHaveBeenCalled();
+      await act(async () => { finish(workbenchSummary({ period: currentReportPeriod(), personal_orders: 9 })); });
+      await waitFor(() => expect(screen.getByTestId("workbench-personal-orders")).toHaveTextContent("9"));
+      expect(workbenchApi.summary).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(notificationsApi.profitDetails).toHaveBeenCalledWith([17]));
+      expect(funds).not.toHaveBeenCalled();
+      await act(async () => finishDetails());
+      await waitFor(() => expect(funds).toHaveBeenCalled());
+    } finally {
+      funds.mockRestore();
+      window.history.replaceState(null, "", original);
+    }
   });
 
   it("页面计时等待工作台数据展示后才结束", async () => {

@@ -5,7 +5,7 @@ import { PendingTasks } from "./overview/PendingTasks";
 import { Alert, Card } from "antd";
 import { SignalFilled } from "@ant-design/icons";
 import { useDayPeriod, useDeviceDay } from "../shared/hooks/useDayPeriod";
-import { useContext } from "react";
+import { useContext, useEffect, useState } from "react";
 import { DayScheduleContext } from "../shared/state/daySchedule";
 import { money } from "../shared/lib/format";
 import { normalizeError } from "../shared/api/client";
@@ -32,7 +32,12 @@ import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
 const calendarDate = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" });
 const weekday = new Intl.DateTimeFormat("zh-CN", { weekday: "long" });
 
-export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }: { onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void; onWorkbenchNavigate?: (path: string) => void; active?: boolean }) {
+export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchReady, active = true }: {
+  onNavigate?: (key: string, tab?: BusinessCenterEntryTab) => void;
+  onWorkbenchNavigate?: (path: string) => void;
+  onWorkbenchReady?: () => void;
+  active?: boolean;
+}) {
   const { displayName, username, dataOwnerKey, can, permissionsReady, permissions, teamIds, ownerScope, role } = useSession();
   const mobile = useH5Viewport();
   const { layoutKey, layout, saveLayout } = useWorkbenchLayout(dataOwnerKey, mobile);
@@ -54,6 +59,13 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
   const matchesPeriod = loadedSummary !== null && samePeriod(loadedSummary.period, periodState.period);
   const summary = periodState.ready && matchesPeriod ? loadedSummary : null;
   const summaryLoading = loading || !periodState.ready || (loadedSummary !== null && !matchesPeriod);
+  const [inboxReady, setInboxReady] = useState(false);
+  // 汇总和消息各自显示，不互相等待。仅后台预热等待两项读取结束。
+  const canWarm = active && (!can("notification.read") || inboxReady)
+    && (!summaryLoading || Boolean(periodState.error));
+  useEffect(() => {
+    if (canWarm) onWorkbenchReady?.();
+  }, [canWarm, onWorkbenchReady]);
   const costAlert = can("finance.read") && !summaryLoading && !error ? summary?.inventory?.cost_alert : null;
   const period = summary?.period ?? null;
   const withPeriod = (path: string) => {
@@ -96,6 +108,8 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
   const messages = can("notification.read") && (
     <Notifications
       mobile={mobile}
+      onInboxReady={inboxReady ? undefined : () => setInboxReady(true)}
+      warmAllocation={canWarm}
       onPartyNavigate={onWorkbenchNavigate}
       onPendingProfitNotificationsClick={openPendingProfitAllocation}
       cancelPendingProfitNavigation={pendingSession.invalidate}
@@ -109,7 +123,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, active = true }
         title={`${greeting}，${displayName?.trim() || username}`} actions={
         <WorkbenchLayoutEditor key={layoutKey} mobile={mobile} layout={layout} onSave={saveLayout} />
       } />
-      <QuickAccess warmupEnabled={active && summary !== null} hidden={layout.hidden} mobile={mobile} onNavigate={onNavigate} onWorkbenchNavigate={onWorkbenchNavigate} onCreated={() => void loadSummary()} />
+      <QuickAccess warmupEnabled={canWarm && summary !== null} hidden={layout.hidden} mobile={mobile} onNavigate={onNavigate} onWorkbenchNavigate={onWorkbenchNavigate} onCreated={() => void loadSummary()} />
 
       <div className="workbench-summary">
         {mobile && messages}

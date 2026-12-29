@@ -120,7 +120,12 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   const navRef = useNavigationScrollEdges(!mobile);
   const navItems = visibleNavigation(mobile, can);
   const warmPages = navItems.map(entry => entry.key).join(",");
-  useEffect(() => prefetchAllPages(warmPages.split(","), can, mobile), [warmPages, can, dataOwnerKey, mobile]);
+  const [workbenchReady, setWorkbenchReady] = useState(false);
+  const onWorkbenchReady = useCallback(() => setWorkbenchReady(true), []);
+  const waitForWorkbench = active === "workbench" && !tool && !workbenchReady;
+  useEffect(() => {
+    if (!waitForWorkbench) return prefetchAllPages(warmPages.split(","), can, mobile);
+  }, [warmPages, can, dataOwnerKey, mobile, waitForWorkbench]);
   return (
     <div className="app-shell" data-collapsed={!mobile && collapsed}>
       {/* WCAG 2.4.1 Bypass Blocks：键盘 Tab 首站跳过侧栏导航直达主内容。
@@ -265,6 +270,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
                 PageComponent={PageComponent}
                 onNavigate={navigateTo}
                 onWorkbenchNavigate={navigateToWorkbenchPath}
+                onWorkbenchReady={key === "workbench" ? onWorkbenchReady : undefined}
                 initialTab={key === "business" ? businessTab : undefined}
                 initialMine={key === "business" && active === "business" ? businessMine : undefined}
                 initialLedgerFilters={key === "business" && active === "business" ? initialLedgerFilters : undefined}

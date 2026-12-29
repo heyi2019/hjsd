@@ -20,8 +20,10 @@ export function isProfitNotification(item: NotificationItem) {
 }
 
 export function useNotifications({
-  onPendingProfitNotificationsClick, cancelPendingProfitNavigation, active = true, preview = false,
+  onPendingProfitNotificationsClick, cancelPendingProfitNavigation, onInboxReady, warmAllocation = true, active = true, preview = false,
 }: {
+  onInboxReady?: () => void;
+  warmAllocation?: boolean;
   onPendingProfitNotificationsClick?: (id?: number) => void | Promise<void>;
   cancelPendingProfitNavigation?: () => void;
   active?: boolean;
@@ -35,10 +37,10 @@ export function useNotifications({
     && canViewOrderAllocation(can) && notifications.some(isPendingAllocation);
   useEffect(() => {
     // 消息可见时只准备代码，点击并确认目标订单后才读取分润。
-    if (!hasAllocationEntry) return;
+    if (!hasAllocationEntry || !warmAllocation) return;
     void pageLoaders.business().catch(() => undefined);
     void OrdersLedgerPanel.preload();
-  }, [hasAllocationEntry]);
+  }, [hasAllocationEntry, warmAllocation]);
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const [notificationLoading, setNotificationLoading] = useState(true);
   const [requestedCategory, setCategory] = useState<NotificationCategory>("latest");
@@ -55,6 +57,11 @@ export function useNotifications({
   const [hasMore, setHasMore] = useState(true);
   const cursor = useRef<{ next?: string; seen: Set<string>; messageIds: Set<number>; done: boolean; generation: number; loading: boolean }>({ seen: new Set(), messageIds: new Set(), done: false, generation: 0, loading: false });
   const detailState = useNotificationDetails((generation) => cursor.current.generation === generation);
+  // 正文先展示。摘要结束（包括失败）后再让后台预热占用连接。
+  const inboxReady = active && dataOwner === dataOwnerKey && !notificationLoading && !detailState.pending.length;
+  useEffect(() => {
+    if (inboxReady) onInboxReady?.();
+  }, [inboxReady, onInboxReady]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const busy = useRef(new Set<number>());
   const reminderSync = useReminderSync({ active, dataOwnerKey, category, selected, loading: notificationLoading, notificationCount: notifications.length, busy, scrollRef, onRefresh: () => setReload((n) => n + 1) });
@@ -96,7 +103,10 @@ export function useNotifications({
       pageRead.onFailure(token, error, loadMore);
       setNotificationError("消息加载失败，请重试。");
     } finally {
-      if (cursor.current.generation === generation) { state.loading = false; setNotificationLoading(false); }
+      if (cursor.current.generation === generation) {
+        state.loading = false;
+        setNotificationLoading(false);
+      }
     }
   };
   // 展开、收起或切换分类后，上一视图的分润查询不能再触发跳转。

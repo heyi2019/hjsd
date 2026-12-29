@@ -12,6 +12,13 @@
 
   & > .anticon { color: var(--color-primary); font-size: var(--fs-headline); }
   & > div { display: grid; gap: var(--space-half); align-self: start; }
+  & .h5-transfer-preview__label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    & svg { width: var(--sz-24); height: var(--sz-24); color: var(--color-success); }
+    & [data-metric="flowIn"] { color: var(--color-error); }
+  }
   & strong { color: var(--color-text-primary); font: 600 var(--fs-subheadline)/1.4 var(--font-sans); }
   & > div > span:last-child { display: flex; flex-wrap: wrap; gap: 0 var(--space-1); align-items: baseline; }
   & .ui-money {

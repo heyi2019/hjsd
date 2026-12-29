@@ -1,6 +1,7 @@
 import { ArrowRightOutlined } from "@ant-design/icons";
 import type { Pool, PoolBalance } from "@/shared/api/types/finance";
 import { useListViewColumns } from "@/shared/lib/lists/listColumns";
+import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import { MoneyText } from "@/shared/ui/MoneyText";
 import "./H5TransferPreview.css";
 
@@ -11,10 +12,12 @@ export function H5TransferPreview({ source, target, pools, balances }: {
   balances: Record<number, PoolBalance>;
 }) {
   const { isVisible } = useListViewColumns("FUND_POOLS");
-  const account = (label: string, id?: number) => {
+  const account = (label: "转出" | "转入", id?: number) => {
     const pool = pools.find(item => item.id === id && item.status === "ACTIVE");
     return <div>
-      <span>{label}</span>
+      <span className="h5-transfer-preview__label">
+        <FinanceMetricArt inline kind={label === "转出" ? "flowOut" : "flowIn"} />{label}
+      </span>
       <strong>{pool?.name ?? (id == null ? "待选择" : "账户不可用")}</strong>
       {pool && isVisible("available") && <span>当前可用<MoneyText value={balances[pool.id]?.available} yuan emptyText="—" /></span>}
     </div>;

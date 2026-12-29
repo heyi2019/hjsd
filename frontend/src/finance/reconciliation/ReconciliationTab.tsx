@@ -6,7 +6,7 @@ import { ToolbarSelect } from "@/shared/ui/toolbar/ToolbarSelect";
 import "../shared/CashflowCells.css";
 import "./reconciliation.css";
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
-import { ExclamationCircleOutlined, ProfileOutlined, WalletOutlined } from "@ant-design/icons";
+import { ExclamationCircleOutlined, ProfileOutlined } from "@ant-design/icons";
 import { FinanceRecordScope } from "../shared/financeRecordScope";
 import { ReconciliationAgeDetails, ReconciliationAgingChart } from "./ReconciliationAgingChart";
 import { formatDateTimeMinute } from "@/shared/lib/format";
@@ -94,7 +94,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
       const label = row.account_label && row.account_label !== poolName
         ? <><span>{current}</span>（<span>{row.account_label}</span>）</>
         : current;
-      return mobile ? <><WalletOutlined className="h5-reconciliation-wallet" aria-hidden />{label}</> : label;
+      return mobile ? <><IndicatorArt inline kind="account" className="h5-reconciliation-wallet" />{label}</> : label;
     } },
     { title: mobile ? "日期" : "对账日期", dataIndex: "reconciled_on",
       render: (v: string, row) => mobile ? <span>{v} {isVisible("proof_files") && proof(row)}</span> : v },

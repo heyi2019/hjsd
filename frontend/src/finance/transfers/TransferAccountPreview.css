@@ -30,6 +30,7 @@
   color: var(--color-primary);
 }
 
+.transfer-account-preview__icon > svg { width: var(--sz-28); height: var(--sz-28); }
 .transfer-account-preview__direction { border-radius: var(--radius-pill); }
 .transfer-account-preview__name,
 .transfer-account-preview__balance {

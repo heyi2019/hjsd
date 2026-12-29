@@ -1,5 +1,6 @@
 import { formatHundredths, hundredths } from "@/shared/lib/money";
-import { ArrowRightOutlined, BankOutlined, WalletOutlined } from "@ant-design/icons";
+import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
+import { ArrowRightOutlined } from "@ant-design/icons";
 import type { Pool, PoolBalance } from "@/shared/api/types/finance";
 import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { MoneyText } from "@/shared/ui/MoneyText";
@@ -23,7 +24,7 @@ export function TransferAccountPreview({ source, target, pools, balances, amount
       ? formatHundredths(outgoing ? before - cents : before + cents) : null;
     return <div className="transfer-account-preview__account" data-direction={direction === "转出" ? "out" : "in"}>
       <span className="transfer-account-preview__icon" aria-hidden>
-        {direction === "转出" ? <WalletOutlined /> : <BankOutlined />}
+        <FinanceMetricArt inline kind={outgoing ? "flowOut" : "flowIn"} />
       </span>
       <div className="transfer-account-preview__name">
         <span>{direction}</span>

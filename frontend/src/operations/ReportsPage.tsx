@@ -119,7 +119,9 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   })).filter(group => group.tabs.length);
   const current = groups.find(group => group.tabs.some(tab => tab.key === requestedTab)) ?? groups[0];
   useIdlePreload(active && periodState.ready, groups.flatMap(group => group.tabs.map(tab => tab.warm)));
-  if (!current) return null;
+  if (!current) return <p role="status">
+    暂无可查看的经营报表。<a href="#/workbench">返回工作台</a>
+  </p>;
   const selected = current.tabs.find(tab => tab.key === requestedTab) ?? current.tabs[0];
   const activeTab = selected.key;
   const entryReady = periodState.ready && appliedEntry === entryKey;

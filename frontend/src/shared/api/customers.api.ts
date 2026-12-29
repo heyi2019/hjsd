@@ -9,10 +9,10 @@ type CustomerFilterParams = CreatedDateFilter & { keyword?: string; status?: str
 type CustomerListParams = CustomerFilterParams & { limit?: number; offset?: number; sort_desc?: boolean };
 export type CustomerOption = Pick<Customer, "id" | "customer_no" | "display_name"> & { contact_hint?: string | null; revision?: string };
 
-const customerPage = (params?: CustomerListParams) =>
+const customerPage = (params?: CustomerListParams, options?: { minFreshMs?: number }) =>
   api.get<PageResponse<Customer>>("/customers", {
     params: { limit: 10, offset: 0, ...params },
-    paramsSerializer: { indexes: null }, awaitFresh: true,
+    paramsSerializer: { indexes: null }, awaitFresh: true, minFreshMs: options?.minFreshMs,
   } as CacheAwareRequestConfig).then((r) => r.data);
 
 export const customersApi = {
@@ -25,7 +25,7 @@ export const customersApi = {
   summary: (params: CustomerFilterParams & { today_date: string }) =>
     api.get<CustomerSummary>("/customers/summary", { params, paramsSerializer: { indexes: null }, awaitFresh: true } as CacheAwareRequestConfig).then((r) => r.data),
   /** 返回一个后端分页窗口，默认只请求当前列表页。 */
-  page: (params?: CustomerListParams) => customerPage(params),
+  page: customerPage,
   create: (payload: Partial<Customer>, key: string) =>
     api.post<{ customer: Customer; duplicate_candidates: DuplicateCandidate[] }>(
       "/customers",

@@ -1,6 +1,7 @@
 import { AiAcquisitionPage, ArtworkPage, WeiboPublisherPage } from "../workbench/quick-access/shortcutPages";
 import type { ReportPeriod } from "../shared/lib/reportPeriod";
 import { captureApiSession, captureReadScope } from "../shared/api/client";
+import { GET_CACHE_TTL_MS } from "../shared/api/getCache";
 import { InventoryPanel, OrdersLedgerPanel, InstallmentsPanel } from "../business/businessPanels";
 import { CustomerPanel, CounterpartyPanel, CustomerLeadPanel } from "../customers/customerPanels";
 import { ReportCommission } from "../operations/reportEntry";
@@ -17,6 +18,10 @@ function warm(load: Loader) {
 }
 
 const lastDestination = "erp.h5.last-center";
+
+function preferredMobileCenter(fallback: string) {
+  try { return sessionStorage.getItem(lastDestination) ?? fallback; } catch { return fallback; }
+}
 
 // 只记录中心标识，不保存路由参数、筛选条件或业务记录。
 export function rememberMobileCenter(key: string) {
@@ -230,6 +235,60 @@ export async function warmNavigationLists(visible: string[], can: Can, current: 
   }
 }
 
+// 工作台首屏结束后，手机只准备未访问过的底栏页面。切页时让当前首屏先取数。
+export function scheduleMobilePreviews(
+  entries: string[], can: Can, workbench: boolean, prepare?: (keys: string[]) => void,
+) {
+  const targets: string[] = entries.filter(key => key === "business" || key === "ledger" || key === "customers" || key === "funds");
+  if (!targets.length) return;
+  const valid = captureReadScope();
+  const href = window.location.href;
+  let cancelled = false;
+  function current() {
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    return !cancelled && !document.hidden && navigator.onLine && !connection?.saveData
+      && !["3g", "2g", "slow-2g"].includes(connection?.effectiveType ?? "")
+      && window.location.href === href && valid();
+  }
+  if (!current()) return;
+  let idle: number | undefined;
+  let renewal: number | undefined;
+  function whenIdle(task: () => void) {
+    if (!current()) return;
+    if (window.requestIdleCallback) idle = window.requestIdleCallback(task, { timeout: 500 });
+    else task();
+  }
+  function run() {
+    if (!current()) return;
+    void import("@h5/app/navigationPreview").then(async ({ prefetchMobileNavigation }) => {
+      await prefetchMobileNavigation(targets, can, current);
+      // 工作台停留较久时，只在首批缓存到期后补一次上次入口。业务中心只补默认页签。
+      if (!workbench || !current()) return;
+      const preferred = preferredMobileCenter("business");
+      if (!targets.includes(preferred)) return;
+      const key = preferred === "business" ? (can("inventory.read") ? "inventory" : "ledger") : preferred;
+      renewal = window.setTimeout(() => whenIdle(() => {
+        void prefetchMobileNavigation([key], can, current).catch(() => undefined);
+      }), GET_CACHE_TTL_MS);
+    }).catch(() => undefined);
+    if (targets.includes("customers") && can("customer.read")) void CustomerPanel.preload();
+    if (workbench && prepare) {
+      const keys = targets.filter(key => key === "business" && can("inventory.read")
+        || key === "funds" && can("finance.overview.read"));
+      void Promise.all(keys.map(key => prefetchPage(key, can))).then(() => {
+        if (keys.length && current()) prepare(keys);
+      });
+    }
+  }
+  const timer = window.setTimeout(() => whenIdle(run), workbench ? 0 : 250);
+  return () => {
+    cancelled = true;
+    window.clearTimeout(timer);
+    window.clearTimeout(renewal);
+    if (idle !== undefined) window.cancelIdleCallback?.(idle);
+  };
+}
+
 /** 登录期间逐个预加载页面。卸载只取消排队任务，已加载页面继续与导航悬停共用。 */
 export function prefetchAllPages(visible: string[], can: Can, mobile = false): (() => void) | undefined {
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
@@ -242,10 +301,7 @@ export function prefetchAllPages(visible: string[], can: Can, mobile = false): (
   let stopped = false;
   let cancelPending: (() => void) | undefined;
   // 优先准备上次选中的可见入口。慢网只走延后队列。
-  let preferred = "funds";
-  if (mobile) {
-    try { preferred = sessionStorage.getItem(lastDestination) ?? preferred; } catch { /* 使用默认入口 */ }
-  }
+  const preferred = mobile ? preferredMobileCenter("funds") : "funds";
   if (mobile && connection?.effectiveType !== "3g" && onWorkbench() && keys.includes(preferred)
     && (preferred === "funds" ? can("finance.overview.read")
       : preferred === "business" ? can("inventory.read") || can("order.read")

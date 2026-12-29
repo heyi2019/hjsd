@@ -32,13 +32,9 @@ function validOverview(result: FinanceOverview | undefined): result is FinanceOv
 export function usePoolResources(active = true, overviewAllowed = true, needsOptions = false) {
   const [pools, setPools] = useState<Pool[]>([]);
   const [balances, setBalances] = useState<Record<number, PoolBalance>>({});
-  // 仅用于首次展示，账户操作仍等待 loadPools 接手并完成校验。
-  const [overview, setOverview] = useState<FinanceOverview | null>(() => {
-    const initial = active && overviewAllowed ? peekOverview() : undefined;
-    return validOverview(initial) ? initial : null;
-  });
+  const [overview, setOverview] = useState<FinanceOverview | null>(null);
   const [fundsReady, setFundsReady] = useState(false);
-  const [fundsLoading, setFundsLoading] = useState(Boolean(overview));
+  const [fundsLoading, setFundsLoading] = useState(false);
   const [fundsError, setFundsError] = useState<NormalizedError | null>(null);
   const request = useRecoverableQuery(active);
   const mounted = useMountedRef();
@@ -80,12 +76,15 @@ export function usePoolResources(active = true, overviewAllowed = true, needsOpt
   }, [mounted, request, overviewAllowed, needsOptions]);
 
   const ready = fundsReady ? overview : null;
+  // 按下时面板可能已隐藏挂载，在激活帧读取候选。只有实时核验能填充账户和操作数据。
+  const initial = active && overviewAllowed && !fundsReady && !fundsError ? peekOverview() : undefined;
+  const display = validOverview(initial) ? initial : null;
   const unavailable = fundsError ? "不可用" : "—";
   return {
-    pools, balances, fundsReady, fundsLoading, fundsError, loadPools,
+    pools, balances, fundsReady, fundsLoading: fundsLoading || Boolean(display), fundsError, loadPools,
     overview: ready,
     // 刷新期间旧数据仅供总览展示，表单与下钻只能使用已就绪的数据。
-    refreshingOverview: fundsLoading && overviewAllowed ? overview : null,
+    refreshingOverview: display ?? (fundsLoading && overviewAllowed ? overview : null),
     totalAvailable: ready?.available ?? unavailable,
     totalDeposit: ready?.deposit_held ?? unavailable,
   };

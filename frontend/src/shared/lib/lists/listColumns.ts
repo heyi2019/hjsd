@@ -168,7 +168,7 @@ export async function readListDefaults(scope: string, fallbackSize = 10) {
   return resolveListDefaults(scopeCache.get(scope)?.view, fallbackSize);
 }
 
-function resolveListDefaults(view: ListViewColumns["view"], fallbackSize: number) {
+export function resolveListDefaults(view: ListViewColumns["view"], fallbackSize: number) {
   return { pageSize: view?.page_size ?? fallbackSize, sortDesc: view?.sort_desc ?? true };
 }
 

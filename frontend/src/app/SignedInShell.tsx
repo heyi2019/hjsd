@@ -23,7 +23,7 @@ import { H5NavIcon } from "@h5/shared/ui/H5NavIcon";
 import { LogoutButton } from "../settings/auth/LogoutButton";
 import projectVersion from "../../../VERSION?raw";
 import { PageSlot, PAGES } from "./PageFrame";
-import { prefetchAllPages, prefetchOnIntent, rememberMobileCenter } from "./pagePrefetch";
+import { prefetchAllPages, prefetchOnIntent, rememberMobileCenter, scheduleMobilePreviews } from "./pagePrefetch";
 import { useNavigationScrollEdges } from "./useNavigationScrollEdges";
 import { useAppRoute } from "./useAppRoute";
 import { VersionUpdateNotice } from "./version_update/VersionUpdateNotice";
@@ -126,6 +126,18 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   useEffect(() => {
     if (!waitForWorkbench) return prefetchAllPages(warmPages.split(","), can, mobile);
   }, [warmPages, can, dataOwnerKey, mobile, waitForWorkbench]);
+  const ledgerVisited = useRef(false);
+  // 空闲时只挂载未激活的页面壳，不能将预备页当成已访问页面。
+  const [prepared, setPrepared] = useState<string[]>([]);
+  useEffect(() => {
+    if (businessTab === "ledger") ledgerVisited.current = true;
+    if (!mobile || !workbenchReady || hideH5Nav || !visited.has(active) || location.search) return;
+    const entries = warmPages.split(",").filter(key => !visited.has(key));
+    if (businessTab === "inventory" && !ledgerVisited.current) entries.push("ledger");
+    return scheduleMobilePreviews(entries, can, active === "workbench", keys => {
+      startTransition(() => setPrepared(keys));
+    });
+  }, [mobile, workbenchReady, hideH5Nav, active, businessTab, location.search, visited, warmPages, can, dataOwnerKey]);
   return (
     <div className="app-shell" data-collapsed={!mobile && collapsed}>
       {/* WCAG 2.4.1 Bypass Blocks：键盘 Tab 首站跳过侧栏导航直达主内容。
@@ -165,7 +177,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
                   fundsPress.current = undefined;
                   if (event.pointerType !== "touch") return;
                   if (event.isPrimary && !isCurrent && key === "funds" && can("finance.overview.read")) {
-                    fundsPress.current = beginOverviewPress();
+                    fundsPress.current = beginOverviewPress(mobile);
                     // 按下时先准备隐藏页，松手确认导航后才激活，沿用现有页面保活逻辑。
                     startTransition(() => setVisited(prev => prev.has(key) ? prev : new Set(prev).add(key)));
                   }
@@ -254,7 +266,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
               1) 落点由 URL 决定（深链/刷新/前进后退可用），见 navigateTo。
               2) 访问过的页面持续挂载，仅非激活态 display:none，避免切导航重挂载丢状态（原 key={active} 的副作用）。
               3) PageSlot 激活时从隐藏态切换为 page-enter，自然触发入场动画。 */}
-          {[...visited, active].filter((k, i, a) => a.indexOf(k) === i).map((key) => {
+          {[...visited, active, ...(mobile ? prepared : [])].filter((k, i, a) => a.indexOf(k) === i).map((key) => {
             const isActive = key === active;
             const PageComponent = PAGES[key];
             if (!PageComponent) return null;

@@ -12,12 +12,15 @@ export type CacheAwareRequestConfig = AxiosRequestConfig & {
   refreshCache?: boolean;
   /** 已由页面保留上次结果，过期时把最新响应交还调用方。 */
   awaitFresh?: boolean;
+  /** 导航预读可提前等待即将过期的响应更新，不延长原有有效期。 */
+  minFreshMs?: number;
   /** 接口要求有响应正文时，避免重试再次命中空响应。 */
   skipEmptyCache?: boolean;
   /** 用于每次都必须到达后端的 GET，例如需要逐次记录审计的导出。 */
   bypassCache?: boolean;
 };
 
+export const GET_CACHE_TTL_MS = 3_000;
 const MAX_ENTRY_SIZE = 2 * 1024 * 1024;
 const MAX_CACHE_SIZE = 16 * 1024 * 1024;
 
@@ -60,7 +63,6 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
   //     保证建单/取消后再次读取立即可见最新数据。
   // 设计边界：TTL 仅 3s（决定后台重验频率）；MAX_STALE 30s（决定「多陈旧的缓存仍敢先返回」）；
   // 仅缓存成功响应（不缓存 5xx/网络错误）。安全网：写操作清空缓存，停留期间若有写则下次必走网络。
-  const GET_CACHE_TTL_MS = 3_000;
   // 陈旧容忍窗口：超过 TTL 但在该窗口内仍先返回缓存值并后台重验，避免「切走稍久再切回」也卡网络。
   const GET_CACHE_MAX_STALE_MS = 30_000;
   const GET_CACHE_MAX_ENTRIES = 256;
@@ -294,7 +296,8 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
     } else if (cached) {
       forgetResponse(key);
     }
-    if (cached && cached.expireAt > now) {
+    const minFreshMs = Math.max(0, (config as CacheAwareRequestConfig).minFreshMs ?? 0);
+    if (cached && cached.expireAt > now + minFreshMs) {
       config.adapter = async () => fakeResponse(cached);
       return config;
     }
@@ -331,9 +334,9 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
   }
 
   // 仅用于等待强刷时的只读预览。复用同一身份、团队、写入失效和过期边界。
-  function peekFreshGet(url: string, params: Record<string, boolean>): unknown {
+  function peekFreshGet(url: string, params?: Record<string, boolean>, minRemainingMs = 0): unknown {
     const entry = responseCache.get(buildCacheKey({ url, params }));
-    return entry && entry.expireAt > Date.now() ? entry.data : undefined;
+    return entry && entry.expireAt > Date.now() + Math.max(0, minRemainingMs) ? entry.data : undefined;
   }
 
   function captureReadScope() {

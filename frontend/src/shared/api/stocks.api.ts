@@ -24,7 +24,11 @@ export const stocksApi = {
     type_counts: Record<string, number>;
     game_types: string[];
     stats: InventoryStats;
-  }>("/stocks/inventory/ledger", { params: { ...params, include_images: false }, paramsSerializer: { indexes: null }, signal: options?.signal, ...(options?.fresh ? { refreshCache: true } : {}) } as CacheAwareRequestConfig).then((r) => r.data),
+  }>("/stocks/inventory/ledger", {
+    params: { ...params, include_images: false }, paramsSerializer: { indexes: null }, signal: options?.signal,
+    // 首次进入不能把工作台预读的过期库存当作本次查询结果。返回时仍强制核对。
+    awaitFresh: true, ...(options?.fresh ? { refreshCache: true } : {}),
+  } as CacheAwareRequestConfig).then((r) => r.data),
   inventoryLedgerExport: async (params: {
     business_mode?: string;
     inventory_type?: string;

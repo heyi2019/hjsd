@@ -475,6 +475,76 @@ describe("FinancePage：资金总览", () => {
     }
   });
 
+  it("手机资金页隐藏预挂后激活首帧显示预览，真实余额返回前禁止资金操作", async () => {
+    const { beginOverviewPress, prepareOverviewEntry, prefetchOverviewPreview } = await import("@/finance/overview/overviewEntry");
+    const client = await import("@/shared/api/client");
+    const original = window.location.href;
+    const state = window.history.state;
+    const preview = { items: [], available: "120.00", deposit_held: "0", ...overviewMetrics("0"), total_funds: "120.00" };
+    const current = { ...preview, available: "125.00", total_funds: "125.00" };
+    const cached = vi.spyOn(client, "peekFreshGet").mockReturnValue(preview);
+    let finish!: (value: typeof current) => void;
+    const pending = new Promise<typeof current>(resolve => { finish = resolve; });
+    vi.mocked(poolsApi.overview).mockResolvedValueOnce(preview).mockReturnValueOnce(pending);
+    onTestFinished(() => {
+      cached.mockRestore();
+      window.history.replaceState(state, "", original);
+    });
+    window.history.replaceState(null, "", "#/workbench");
+    await prefetchOverviewPreview(() => true);
+    await prefetchOverviewPreview(() => true);
+    expect(poolsApi.overview).toHaveBeenCalledTimes(1);
+    window.history.replaceState(null, "", "#/customers");
+    const press = beginOverviewPress(true);
+    cached.mockReturnValue(undefined);
+    const { result, rerender } = renderHook(active => usePoolResources(active), { initialProps: false });
+    expect(result.current.refreshingOverview).toBeNull();
+    window.history.replaceState(null, "", "#/funds");
+    const clear = prepareOverviewEntry(press);
+    onTestFinished(() => clear?.());
+    rerender(true);
+    expect(result.current.refreshingOverview?.available).toBe("120.00");
+    expect(result.current.fundsLoading).toBe(true);
+    let load!: Promise<void>;
+    act(() => { load = result.current.loadPools(); });
+    expect(result.current.refreshingOverview?.available).toBe("120.00");
+    expect(result.current.overview).toBeNull();
+    expect(result.current.fundsReady).toBe(false);
+    expect(result.current.balances).toEqual({});
+    await act(async () => { finish(current); await load; });
+    expect(result.current.fundsReady).toBe(true);
+    expect(result.current.overview?.available).toBe("125.00");
+    expect(result.current.refreshingOverview).toBeNull();
+    expect(poolsApi.overview).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["未授权", "桌面", "已过期", "发生写入", "更换工作室"])("手机总览预览在%s时不复用", async reason => {
+    const { beginOverviewPress, prepareOverviewEntry, prefetchOverviewPreview, peekOverview } = await import("@/finance/overview/overviewEntry");
+    const client = await import("@/shared/api/client");
+    const teams = await import("@/shared/api/teamSelection");
+    const original = window.location.href;
+    const state = window.history.state;
+    const preview = { items: [], available: "120.00", deposit_held: "0", ...overviewMetrics("0"), total_funds: "120.00" };
+    const cached = vi.spyOn(client, "peekFreshGet").mockReturnValue(reason === "已过期" ? undefined : preview);
+    const team = vi.spyOn(teams, "requestTeamId").mockReturnValue(1);
+    onTestFinished(() => {
+      cached.mockRestore();
+      team.mockRestore();
+      window.history.replaceState(state, "", original);
+    });
+    window.history.replaceState(null, "", "#/workbench");
+    vi.mocked(poolsApi.overview).mockResolvedValue(preview);
+    await prefetchOverviewPreview(() => reason !== "未授权");
+    if (reason === "未授权") expect(poolsApi.overview).not.toHaveBeenCalled();
+    if (reason === "更换工作室") team.mockReturnValue(2);
+    const press = beginOverviewPress(reason !== "桌面");
+    if (reason === "发生写入") client.clearApiCache();
+    window.history.replaceState(null, "", "#/funds");
+    const clear = prepareOverviewEntry(press);
+    onTestFinished(() => clear?.());
+    expect(peekOverview()).toBeUndefined();
+  });
+
   it("资金总览卸载后旧刷新回调不再发起请求", async () => {
     vi.mocked(poolsApi.overview).mockResolvedValue({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), total_funds: "0" });
     const { result, unmount } = renderHook(() => usePoolResources());

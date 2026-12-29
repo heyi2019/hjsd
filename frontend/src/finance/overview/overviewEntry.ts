@@ -1,19 +1,38 @@
-import { captureReadScope } from "@/shared/api/client";
+import { captureReadScope, peekFreshGet } from "@/shared/api/client";
 import { poolsApi } from "@/shared/api/pools.api";
 import { createEntryRead } from "@/shared/state/entryRead";
 
-const entry = createEntryRead<Awaited<ReturnType<typeof poolsApi.overview>>>("/funds");
+type Overview = Awaited<ReturnType<typeof poolsApi.overview>>;
+const entry = createEntryRead<Overview>("/funds");
+let warmed: (() => boolean) | undefined;
+let preview: { value: Overview; current: () => boolean } | undefined;
+
+function freshPreview(minRemainingMs = 0) {
+  return warmed?.() ? peekFreshGet("/finance/overview", undefined, minRemainingMs) as Overview | undefined : undefined;
+}
+
+// 仅由手机空闲队列调用。余额及过期时间归 GET 缓存管理，切换中心不延长有效期。
+export async function prefetchOverviewPreview(current: () => boolean) {
+  // 切入其他中心时，若余额将在一秒内过期，趁空闲重新核对一次。
+  if (!current() || freshPreview(1000)) return;
+  const valid = captureReadScope();
+  await poolsApi.overview();
+  if (valid()) warmed = valid;
+}
 
 // 触屏按下时开始读取，只有紧接着的同一账号、工作室、写入版本的点击可以接手。
-export function beginOverviewPress() {
+export function beginOverviewPress(mobile = false) {
   const current = captureReadScope();
   const expires = performance.now() + 500;
+  // 强刷会立即清除 GET 缓存，只在本次按下时取出仍新鲜的只读预览。
+  const value = mobile ? freshPreview() : undefined;
+  warmed = undefined;
   let pending: ReturnType<typeof poolsApi.overview> | undefined = poolsApi.overview();
   void pending.catch(() => { pending = undefined; });
   return () => {
     const request = pending;
     pending = undefined;
-    return current() && performance.now() < expires ? request : undefined;
+    return request && current() && performance.now() < expires ? { request, value } : undefined;
   };
 }
 
@@ -22,12 +41,25 @@ export function prepareOverviewEntry(press?: ReturnType<typeof beginOverviewPres
   if (window.location.hash !== "#/funds") return;
   const current = captureReadScope();
   const routeKey = window.history.state?.key;
-  entry.offer(press?.() ?? poolsApi.overview(), () => current() && window.history.state?.key === routeKey);
-  return entry.clear;
+  const valid = () => current() && window.history.state?.key === routeKey && window.location.hash === "#/funds";
+  const pressed = press?.();
+  preview = pressed?.value ? { value: pressed.value, current: valid } : undefined;
+  entry.offer(pressed?.request ?? poolsApi.overview(), valid);
+  return () => {
+    preview = undefined;
+    entry.clear();
+  };
 }
 
-export const peekOverview = entry.peek;
+export function peekOverview() {
+  return entry.peek() ?? (preview?.current() ? preview.value : undefined);
+}
 
-export function readOverview() {
-  return entry.read(() => poolsApi.overview());
+export async function readOverview() {
+  const initial = preview;
+  try {
+    return await entry.read(() => poolsApi.overview());
+  } finally {
+    if (preview === initial) preview = undefined;
+  }
 }

@@ -66,7 +66,9 @@ vi.mock("axios", async (importOriginal) => {
 
 import axios from "axios";
 import { loadTeamScope, resetTeamScope } from "@/shared/api/teamSelection";
-import { captureReadScope, capturePrefetch, ACCESS_TOKEN_KEY, checkBackendHealth, clearApiCache, currentUser, setDevUser } from "@/shared/api/client";
+import { captureReadScope, capturePrefetch, peekFreshGet, ACCESS_TOKEN_KEY, checkBackendHealth, clearApiCache, currentUser, setDevUser } from "@/shared/api/client";
+import { stocksApi } from "@/shared/api/stocks.api";
+import { customersApi } from "@/shared/api/customers.api";
 import { startPageLoadTiming } from "@/shared/lib/pageLoadTiming";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { reportsApi } from "@/shared/api/reports.api";
@@ -125,6 +127,59 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
       expect(current()).toBe(true);
       await apiInstance().request({ method: "post", url: "/orders/42/cashflows" });
       expect(current()).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("H5 提前读取的库存与余额仅在本团队的新鲜期内可用，写入后不能复用", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(10000);
+    const inventory = () => stocksApi.inventoryLedger({ sort_desc: true, limit: 10, offset: 0 });
+    const preview = () => peekFreshGet("/finance/overview");
+    try {
+      const initial = await inventory();
+      const overview = await poolsApi.overview();
+      expect(peekFreshGet("/finance/overview", undefined, 1000)).toBe(overview);
+      clock.mockReturnValue(12999);
+      expect(peekFreshGet("/finance/overview", undefined, 1000)).toBeUndefined();
+      expect(preview()).toBe(overview);
+      expect(await inventory()).toBe(initial);
+      clock.mockReturnValue(13000);
+      expect(preview()).toBeUndefined();
+      const next = await inventory();
+      expect(next).not.toBe(initial);
+      await poolsApi.overview();
+      await apiInstance().request({ method: "post", url: "/orders/42/cashflows" });
+      expect(preview()).toBeUndefined();
+      expect(await inventory()).not.toBe(next);
+      await poolsApi.overview();
+      const beforeSwitch = await inventory();
+      loadTeamScope({ id: 1, team_choices: [{ id: 12, name: "新团队" }] });
+      expect(preview()).toBeUndefined();
+      expect(await inventory()).not.toBe(beforeSwitch);
+    } finally {
+      clock.mockRestore();
+      resetTeamScope();
+    }
+  });
+
+  it("客户导航提前更新即将过期的首页，同一查询只补一次且不改变其他筛选", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(10000);
+    const page = { limit: 10, offset: 0 };
+    const warm = () => customersApi.page(page, { minFreshMs: 1000 });
+    try {
+      const initial = await warm();
+      const filtered = await customersApi.page({ ...page, keyword: "HS" });
+      clock.mockReturnValue(11999);
+      expect(await warm()).toBe(initial);
+      clock.mockReturnValue(12500);
+      expect(await customersApi.page(page)).toBe(initial);
+      const [first, second] = await Promise.all([warm(), warm()]);
+      expect(first).not.toBe(initial);
+      expect(second).toBe(first);
+      expect(await customersApi.page({ ...page, keyword: "HS" })).toBe(filtered);
+      clock.mockReturnValue(13000);
+      expect(await customersApi.page(page)).toBe(first);
     } finally {
       clock.mockRestore();
     }

@@ -35,6 +35,7 @@ class ImportRow(BaseModel):
     month: str
     employee: str
     project: str
+    kind: str
     amount: Decimal
     note: str | None
 
@@ -99,7 +100,7 @@ def prepare_import(db: Session, user: CurrentUser, content: bytes, *, for_update
             except (ValueError, ArithmeticError) as exc:
                 raise Validation(str(exc)) from exc
             note = str(cells[4]).strip() if cells[4] is not None else None
-            result.rows.append(ImportRow(row=number, month=month, employee=str(cells[1]).strip(), project=str(cells[2]).strip(), amount=amount, note=note))
+            result.rows.append(ImportRow(row=number, month=month, employee=str(cells[1]).strip(), project=str(cells[2]).strip(), kind=project.kind, amount=amount, note=note))
             entries.append(dict(row=number, month=month, user_id=employee.id, project_id=project.id, amount=amount, note=note))
         except AppError as exc:
             result.errors.append(ImportIssue(row=number, message=exc.message))

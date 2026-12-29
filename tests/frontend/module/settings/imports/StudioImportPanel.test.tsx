@@ -64,3 +64,23 @@ it.each(["PC", "H5"])("%s 重复批次显示原经办及金额，只有本次预
   expect(screen.queryByRole("checkbox", { name: /确认是另一批业务/ })).toBeNull();
   expect(submit).toBeDisabled();
 });
+
+it("拖入新文件后旧预检不能恢复导入，错误筛选和金额按当前文件展示", async () => {
+  let finish!: (result: { rows: typeof row[]; errors: [] }) => void;
+  vi.mocked(studioImportApi.preview).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce({ rows: [row, { ...row, row: 4, direction: "OUT", amount: "0.35" }], errors: [{ row: 8, message: "缺少科目" }] });
+  renderLight(<StudioImportPanel />, { user: "admin" });
+  const file = screen.getByLabelText("选择工作室运营文件");
+  const drop = (name: string) => fireEvent.drop(file, { dataTransfer: { files: [new File(["x"], name)] } });
+  drop("甲.xlsx");
+  fireEvent.click(screen.getByRole("button", { name: "预检文件" }));
+  drop("乙.xlsx");
+  fireEvent.click(screen.getByRole("button", { name: "预检文件" }));
+  await screen.findByText("缺少科目");
+  finish({ rows: [row], errors: [] });
+  fireEvent.click(screen.getByText("只看错误"));
+  expect(screen.queryByText("其他收入")).toBeNull();
+  expect(screen.getByText(/净额 9.65/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "确认导入" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "导出错误明细" })).toBeEnabled();
+});

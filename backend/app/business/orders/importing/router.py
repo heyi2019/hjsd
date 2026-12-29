@@ -1,6 +1,7 @@
 """订单导入模板和只读预检。"""
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, UploadFile
@@ -36,6 +37,10 @@ _import_orders = require_permissions(PERM_ORDER_CREATE, PERM_ORDER_IMPORT)
 def order_import_history(
     limit: int | None = Query(default=None, ge=1, le=500),
     offset: int | None = Query(default=None, ge=0),
+    file_name: str = Query(default="", max_length=255),
+    actor: str = Query(default="", max_length=128),
+    from_date: date | None = None,
+    to_date: date | None = None,
     db: Session = Depends(get_db),
     user: CurrentUser = _import_orders,
 ):
@@ -43,7 +48,10 @@ def order_import_history(
     if limit is None and offset is not None:
         limit = 10
     offset = offset or 0
-    items, total = list_imports(db, user, limit=limit, offset=offset)
+    if from_date and to_date and from_date > to_date:
+        raise Validation("开始日期不能晚于结束日期")
+    items, total = list_imports(db, user, limit=limit, offset=offset, file_name=file_name.strip(),
+                               actor=actor.strip(), from_date=from_date, to_date=to_date)
     if limit is None:
         return items
     return PageOut[ImportHistoryOut](items=items, total=total, limit=limit, offset=offset)

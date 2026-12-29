@@ -72,6 +72,13 @@ export interface ImportResult {
   rebates_updated: number;
 }
 
+export interface ImportHistoryFilters {
+  file_name?: string;
+  actor?: string;
+  from_date?: string;
+  to_date?: string;
+}
+
 export interface ImportHistory {
   id: number;
   file_name: string;
@@ -105,7 +112,7 @@ function importForm(file: File | string, existing: ExistingOrderAction, sections
 }
 
 export const orderImportApi = {
-  history: (params: { limit: number; offset: number }) =>
+  history: (params: ImportHistoryFilters & { limit: number; offset: number }) =>
     api.get<PageResponse<ImportHistory>>("/order-imports/history", { params }).then((response) => response.data),
   revert: (id: number) => api.post<ImportHistory>(`/order-imports/history/${id}/revert`).then((response) => response.data),
   template: (sections: ImportSection[], mapping?: string) => {

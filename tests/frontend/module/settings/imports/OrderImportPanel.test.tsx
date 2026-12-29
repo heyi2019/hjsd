@@ -729,3 +729,21 @@ it.each([false, true])("预览摘要完整展示游戏、时间和各自操作�
     expect(screen.getByRole("button", { name: "确认导入" })).toBeEnabled();
   } finally { media.mockRestore(); }
 });
+
+it("导入历史按文件和操作人查询，重置清除筛选，无撤回权限不显示操作", async () => {
+  vi.mocked(api.get).mockResolvedValue({ data: pageResponse([{
+    id: 19, file_name: "七月.csv", actor_display_name: "经办人", imported_at: "2026-07-30T10:00:00",
+    created: 2, updated: 1, skipped: 0, status: "imported", reversible: true,
+  }]) });
+  renderLight(<OrderImportPanel />, { user: "viewer" });
+  await screen.findByText("七月.csv");
+  expect(screen.queryByRole("button", { name: "撤回" })).toBeNull();
+  fireEvent.change(screen.getByLabelText("导入文件名"), { target: { value: " 七月 " } });
+  fireEvent.change(screen.getByLabelText("导入操作人"), { target: { value: "经办人" } });
+  fireEvent.click(screen.getByRole("button", { name: "查询" }));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith("/order-imports/history", {
+    params: { limit: 10, offset: 0, file_name: "七月", actor: "经办人" },
+  }));
+  fireEvent.click(screen.getByRole("button", { name: "重置" }));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith("/order-imports/history", { params: { limit: 10, offset: 0 } }));
+});

@@ -211,3 +211,34 @@
     margin-block-end: var(--space-2);
   }
 }
+
+.h5-settings .import-history-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  & > :is(label, .ant-input-affix-wrapper) { width: 100%; min-width: 0; }
+  & .ant-picker { min-width: 0; }
+}
+.h5-settings .order-import-panel .import-submit {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding-block: var(--space-2);
+  background: var(--color-antd-bg-container);
+}
+.h5-settings .import-drop { padding: var(--space-2); }
+.h5-settings .import-drop .order-import-file__button { display: flex; gap: var(--space-1); }
+.h5-settings .ant-card.order-import-panel:has(.import-submit) {
+  overflow: visible;
+  & > .ant-card-body { overflow: visible; }
+  & .import-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  & .import-submit { border-top: var(--border-w) solid var(--h5-line); }
+}
+
+/* 表格自行横向滚动，避免外层形成无纵向滚动的 sticky 容器。 */
+:root[data-h5-period] .page-content:has(.h5-settings .import-submit) {
+  overflow-x: clip;
+  overflow-y: visible;
+}
+:root[data-h5-period] .sidebar:not([hidden]) + .main .h5-settings .import-submit {
+  bottom: calc(var(--h5-nav-height) + env(safe-area-inset-bottom));
+}

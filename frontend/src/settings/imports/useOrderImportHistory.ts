@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { errorMessage } from "../../shared/api/client";
-import { orderImportApi, type ImportHistory } from "../../shared/api/orderImport.api";
+import { orderImportApi, type ImportHistory, type ImportHistoryFilters } from "../../shared/api/orderImport.api";
 import { useFilterPagination } from "../../shared/hooks/useFilterPagination";
 import { useLatestRequest } from "../../shared/hooks/useLatestRequest";
 import { useMountedRef } from "../../shared/hooks/useMountedRef";
@@ -8,7 +8,9 @@ import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
 
 /** 导入后回到最新批次，撤回后保留当前页。翻页与写入后刷新共用同一请求序列。 */
 export function useOrderImportHistory(enabled: boolean, defaultSize: number) {
-  const { page, pageSize, onPageChange, setPaging } = useFilterPagination("", defaultSize);
+  const [filters, setFilters] = useState<ImportHistoryFilters>({});
+  const filterKey = JSON.stringify(filters);
+  const { page, pageSize, onPageChange, setPaging } = useFilterPagination(filterKey, defaultSize);
   const [history, setHistory] = useState<ImportHistory[]>([]);
   const [historyTotal, setHistoryTotal] = useState(0);
   const [historyError, setHistoryError] = useState("");
@@ -16,31 +18,31 @@ export function useOrderImportHistory(enabled: boolean, defaultSize: number) {
   const [historyLoading, setHistoryLoading] = useState(enabled);
   const request = useLatestRequest();
   const mounted = useMountedRef();
-  const current = useRef({ enabled, page, pageSize });
+  const current = useRef({ enabled, page, pageSize, filters, filterKey });
   useLayoutEffect(() => {
-    current.current = { enabled, page, pageSize };
+    current.current = { enabled, page, pageSize, filters, filterKey };
     return request.invalidate;
-  }, [enabled, page, pageSize, request]);
+  }, [enabled, page, pageSize, filters, filterKey, request]);
 
   const refreshHistory = useCallback(async (firstPage = false) => {
-    const { enabled, page, pageSize } = current.current;
+    const { enabled, page, pageSize, filters, filterKey } = current.current;
     if (!mounted.current || !enabled) return;
     const token = request.start();
     setHistoryLoading(true);
     if (firstPage && page !== 1) {
-      setPaging({ filterKey: "", page: 1, pageSize });
+      setPaging({ filterKey, page: 1, pageSize });
       return;
     }
     try {
       const offset = (page - 1) * pageSize;
-      const data = await orderImportApi.history({ limit: pageSize, offset });
+      const data = await orderImportApi.history({ ...filters, limit: pageSize, offset });
       if (!request.isCurrent(token)) return;
       const invalid = "导入记录数据不完整，请重新加载";
       assertPageResponse(data, invalid);
       if (data.limit !== pageSize || data.offset !== offset) throw new Error(invalid);
       const lastPage = Math.max(1, Math.ceil(data.total / pageSize));
       if (page > lastPage) {
-        setPaging({ filterKey: "", page: lastPage, pageSize });
+        setPaging({ filterKey, page: lastPage, pageSize });
         return;
       }
       setHistory(data.items);
@@ -58,7 +60,7 @@ export function useOrderImportHistory(enabled: boolean, defaultSize: number) {
     }
   }, [mounted, request, setPaging]);
 
-  useEffect(() => { if (enabled) void refreshHistory(); }, [enabled, page, pageSize, refreshHistory]);
+  useEffect(() => { if (enabled) void refreshHistory(); }, [enabled, page, pageSize, filters, refreshHistory]);
 
   function changeHistoryPage(nextPage: number, nextSize: number) {
     // 只翻页仍跟随后台偏好，主动选择每页条数才覆盖本次查看的默认值。
@@ -67,7 +69,7 @@ export function useOrderImportHistory(enabled: boolean, defaultSize: number) {
   }
 
   return {
-    history, historyTotal, historyPage: page, historyPageSize: pageSize, changeHistoryPage,
+    filters, setFilters, history, historyTotal, historyPage: page, historyPageSize: pageSize, changeHistoryPage,
     historyError, setHistoryError, historyLoading, historyUnavailable, refreshHistory,
   };
 }

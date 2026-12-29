@@ -1258,6 +1258,7 @@ def test_historical_payroll_import_idempotency_and_payment(seeded_client, seeded
     preview = seeded_client.post("/api/payroll-imports/preview", headers=headers, files=files)
     assert preview.status_code == 200, preview.text
     assert preview.json()["errors"] == []
+    assert preview.json()["rows"][0]["kind"] == "BONUS"
     assert seeded_db.scalar(select(func.count(PayrollItem.id))) == 0
     auth = {**headers, "Idempotency-Key": uuid4().hex}
     for _ in range(2):

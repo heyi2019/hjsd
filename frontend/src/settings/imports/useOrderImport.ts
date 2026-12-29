@@ -1,5 +1,5 @@
 import axios from "axios";
-import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
+import { useImportSession } from "./useImportSession";
 import { poolsApi } from "@/shared/api/pools.api";
 import { useReferenceList } from "@/shared/hooks/useReferenceList";
 import { activePoolList } from "@/shared/lib/referenceOptions";
@@ -51,48 +51,45 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
   const [previousPreview, setPreviousPreview] = useState<ImportPreview | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState("");
-  const [previewing, setPreviewing] = useState(false);
-  const [executing, setExecuting] = useState(false);
+  const request = useImportSession();
+  const previewing = request.pending === "preview";
+  const executing = request.pending === "execute";
   const [downloading, setDownloading] = useState(false);
   const { setHistoryError, refreshHistory, ...historyState } = useOrderImportHistory(loadHistory, defaultHistorySize);
   const [revertingId, setRevertingId] = useState<number | null>(null);
   const edits = useRef<ImportEdits>({});
   const workbookRef = useRef<string>();
-  const importDraft = useIdempotencyDraft();
-  const busy = useRef(false);
-  const checking = useRef(false);
+  const reverting = useRef(false);
   const downloadRequest = useLatestRequest();
   const downloadingRef = useRef(false);
-  const request = useLatestRequest();
   const mounted = useMountedRef();
   const selected = mode === "details" ? sections : [];
 
   async function revert(id: number) {
-    if (busy.current) return;
-    busy.current = true;
+    if (reverting.current || request.writing()) return;
+    reverting.current = true;
     setRevertingId(id);
     setHistoryError("");
     try {
       await orderImportApi.revert(id);
+      if (!mounted.current) return;
       invalidate();
       await refreshHistory();
     } catch (cause) {
-      setHistoryError(importError(cause).message);
+      if (mounted.current) setHistoryError(importError(cause).message);
     } finally {
-      setRevertingId(null);
-      busy.current = false;
+      if (mounted.current) setRevertingId(null);
+      reverting.current = false;
     }
   }
 
   function invalidate() {
     request.invalidate();
     workbookRef.current = undefined;
-    checking.current = false;
     setPreview(null);
     setPreviousPreview(null);
     setResult(null);
     setError("");
-    setPreviewing(false);
   }
 
   function invalidateTemplate() {
@@ -120,14 +117,13 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
   }
 
   async function runPreview(draft?: ImportEdits) {
-    if (!file || busy.current || checking.current) return;
-    checking.current = true;
-    const token = request.start();
+    if (!file || reverting.current) return;
+    const token = request.start("preview");
+    if (token === null) return;
     setPreviousPreview(draft ? preview ?? previousPreview : null);
     setPreview(null);
     setResult(null);
     setError("");
-    setPreviewing(true);
     try {
       const input = workbookRef.current ?? file;
       const activeEdits = draft ?? edits.current;
@@ -141,7 +137,6 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
       workbookRef.current = data.workbook_ref;
       if (draft) edits.current = draft;
       setPreviousPreview(null);
-      importDraft.reset();
       setPreview(data);
     } catch (cause) {
       if (!request.isCurrent(token)) return;
@@ -149,10 +144,7 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
       if (draft) return message;
       setError(message);
     } finally {
-      if (request.isCurrent(token)) {
-        checking.current = false;
-        setPreviewing(false);
-      }
+      request.finish(token);
     }
   }
 
@@ -161,7 +153,7 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
   }
 
   async function applyEdit(index: EditKey, patch: Record<string, string>) {
-    if (busy.current || checking.current || (!preview && !previousPreview)) return;
+    if (reverting.current || request.busy() || (!preview && !previousPreview)) return;
     const next = { ...edits.current, [index]: { ...edits.current[index], ...patch } };
     if (!mobile) return runPreview(next);
     edits.current = next;
@@ -169,12 +161,14 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
   }
 
   async function execute() {
-    if (!file || !preview || busy.current || checking.current || preview.detail_errors.length || preview.rows.some((row) => row.action === "error" || row.errors.length)) return;
-    busy.current = true;
-    setExecuting(true);
+    if (!file || !preview || reverting.current || request.busy() || preview.detail_errors.length || preview.rows.some((row) => row.action === "error" || row.errors.length)) return;
+    const token = request.start("execute");
+    if (token === null) return;
     setError("");
     try {
-      const data = await orderImportApi.execute(file, existing, selected, preview.numbering_token, edits.current, rules, poolId, preview.revision, importDraft.get().key);
+      const key = request.key(JSON.stringify([preview.numbering_token, preview.revision, edits.current]));
+      const data = await orderImportApi.execute(file, existing, selected, preview.numbering_token,
+        edits.current, rules, poolId, preview.revision, key);
       if (!mounted.current) return;
       setResult(data);
       setPreview(null);
@@ -189,8 +183,7 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
         setPreview(failure.preview);
       }
     } finally {
-      busy.current = false;
-      if (mounted.current) setExecuting(false);
+      request.finish(token);
     }
   }
 
@@ -220,7 +213,7 @@ export function useOrderImport(loadHistory = true, mobile = false, defaultHistor
   }
 
   function applyPreset(value: OrderImportPreset | null) {
-    if (busy.current) return;
+    if (reverting.current || executing) return;
     const nextMapping = { aliases: { ...value?.mapping.aliases }, defaults: { ...value?.mapping.defaults } };
     for (const group of ["aliases", "defaults"] as const) {
       const legacy = nextMapping[group]["游戏/产品类型"];

@@ -1,17 +1,19 @@
 import { HelpHint } from "@/shared/ui/HelpHint";
-import { useRef, useState } from "react";
-import { Alert, Checkbox, Space } from "antd";
-import type { Permission } from "@/shared/state/session";
+import { useState } from "react";
+import { Alert, Checkbox } from "antd";
+import { useSession, type Permission } from "@/shared/state/session";
 import type { ColumnsType } from "antd/es/table";
 import { normalizeError } from "@/shared/api/client";
 import type { StudioImportPreview } from "@/shared/api/studioImport.api";
 import type { PayrollImportPreview } from "@/shared/api/payrollImport.api";
 import { formatDateTimeMinute } from "@/shared/lib/format";
 import { downloadBlob } from "@/shared/api/download";
-import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
-import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
+import { useImportSession } from "./useImportSession";
 import { ListCard } from "@/shared/ui/lists/ListCard";
 import { DataTable, MoneyText, PermissionButton } from "@/shared/ui";
+import { ImportActions, ImportFile, ImportSteps } from "./ImportControls";
+import { emptyFilter, ImportIssues, matchesPosition } from "./ImportIssues";
+import { amountSummary } from "./importSummary";
 import "./OrderImportPanel.css";
 
 type Preview<Row> = {
@@ -24,33 +26,39 @@ interface Props<Row> {
   api: { template: () => Promise<Blob>; preview: (file: File) => Promise<Preview<Row>>; execute: (file: File, key: string, confirmation?: string) => Promise<{ count: number }> };
   columns: ColumnsType<Row>;
 }
-export function ExcelImportPanel<Row extends { row: number }>({ title, subject, description, templateHelp, permission, resultLabel, api, columns }: Props<Row>) {
+type ExcelRow = { row: number; amount: string; direction?: string; kind?: string };
+
+export function ExcelImportPanel<Row extends ExcelRow>(props: Props<Row>) {
+  const { dataOwnerKey } = useSession();
+  return <ExcelWorkspace key={dataOwnerKey} {...props} />;
+}
+
+function ExcelWorkspace<Row extends ExcelRow>({ title, subject, description, templateHelp, permission, resultLabel, api, columns }: Props<Row>) {
+  const [filter, setFilter] = useState(emptyFilter);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview<Row> | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [count, setCount] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const [pending, setPending] = useState<string | null>(null);
-  const busy = useRef(false);
-  const request = useLatestRequest();
-  const draft = useIdempotencyDraft();
+  const request = useImportSession();
+  const { pending } = request;
   const previous = preview?.duplicate;
   const ready = !!preview?.rows.length && !preview.errors.length && count === null && (!previous || confirmed);
   async function run(action: "download" | "preview" | "execute") {
-    if (busy.current) return;
-    busy.current = true;
-    const token = request.start();
-    setPending(action); setError("");
+    if (action === "execute" && !ready) return;
+    const token = request.start(action);
+    if (token === null) return;
+    setError("");
     try {
       if (action === "download") {
         const blob = await api.template();
         if (request.isCurrent(token)) downloadBlob(blob, `${subject}导入模板.xlsx`);
       } else if (file && action === "preview") {
-        setPreview(null); setConfirmed(false);
+        setPreview(null); setConfirmed(false); setFilter(emptyFilter);
         const result = await api.preview(file);
         if (request.isCurrent(token)) setPreview(result);
       } else if (file && ready) {
-        const result = await api.execute(file, draft.get().key, previous?.confirmation);
+        const result = await api.execute(file, request.key(), previous?.confirmation);
         if (request.isCurrent(token)) setCount(result.count);
       }
     } catch (err) {
@@ -62,26 +70,21 @@ export function ExcelImportPanel<Row extends { row: number }>({ title, subject, 
         }
       }
     } finally {
-      busy.current = false;
-      if (request.isCurrent(token)) setPending(null);
+      request.finish(token);
     }
   }
   const downloadButton = <PermissionButton permission={permission} loading={pending === "download"} disabled={!!pending} onClick={() => void run("download")}>下载{subject}模板</PermissionButton>;
   return <ListCard title={title} className="order-import-panel settings-record-card">
     <div className="ui-stack">
+      <ImportSteps file={file} ready={ready} done={count !== null} />
       <p>{description}</p>
-      <Space wrap className="order-import-actions">
+      <div className="import-source">
         {templateHelp ? <HelpHint label={subject + "模板"} text={downloadButton}>{templateHelp}</HelpHint> : downloadButton}
-        <label className="order-import-file ui-file-picker">
-          <span className="order-import-file__button">选择文件</span>
-          <span className="order-import-file__name">{file?.name ?? "尚未选择"}</span>
-          <input aria-label={`选择${subject}文件`} type="file" accept=".xlsx" disabled={!!pending} onChange={e => {
-            request.invalidate(); draft.reset(); setFile(e.target.files?.[0] ?? null); setPreview(null); setConfirmed(false); setCount(null); setError("");
-          }} />
-        </label>
-        <PermissionButton permission={permission} loading={pending === "preview"} disabled={!file || !!pending || count !== null} onClick={() => void run("preview")}>预检文件</PermissionButton>
-        <PermissionButton permission={permission} type="primary" loading={pending === "execute"} disabled={!!pending || !ready} onClick={() => void run("execute")}>确认导入</PermissionButton>
-      </Space>
+        <ImportFile subject={subject} file={file} disabled={pending === "execute" || pending === "download"} change={next => {
+          request.invalidate();
+          setFile(next); setPreview(null); setConfirmed(false); setCount(null); setError(""); setFilter(emptyFilter);
+        }} />
+      </div>
       {error && <Alert type="error" showIcon message={error} />}
       {count !== null && <Alert type="success" showIcon message={`已导入 ${count} 笔${resultLabel}`} />}
       {preview && <>
@@ -95,9 +98,21 @@ export function ExcelImportPanel<Row extends { row: number }>({ title, subject, 
             已核对原记录，确认是另一批业务
           </Checkbox>
         </>} /> : <Alert type={preview.errors.length ? "warning" : "info"} message={preview.errors.length ? "预检发现错误，请修改文件后重新选择并预检" : `预检通过，共 ${preview.rows.length} 笔`} />)}
-        {preview.errors.length > 0 && <DataTable rowKey="row" rows={preview.errors} pageSize={20} columns={[{ title: "文件行号", dataIndex: "row" }, { title: "错误", dataIndex: "message" }]} />}
-        <DataTable rowKey="row" rows={preview.rows} pageSize={20} scroll={{ x: 700 }} columns={columns} />
+        <div className="import-summary">
+          <strong>{preview.errors.length ? "有效行试算" : "本批核对"} · {preview.rows.length} 笔 · 错误 {preview.errors.length} 条</strong>
+          <div>{amountSummary(preview.rows, permission === "payroll.manage")}</div>
+          {count === null && <div>{permission === "payroll.manage" ? "追加历史工资明细，发放时才生成流水。" : "确认后整批登记工作室运营流水。"}</div>}
+        </div>
+        <ImportIssues filter={filter} change={setFilter} issues={preview.errors} />
+        {preview.errors.length > 0 && <DataTable rowKey="row" rows={preview.errors.filter(item => matchesPosition(filter, item.row))}
+          h5Summary={["row", "message"]} pageSize={20} emptyText="该行没有错误" columns={[{ title: "文件行号", dataIndex: "row" }, { title: "错误", dataIndex: "message" }]} />}
+        {!filter.errorsOnly && <DataTable rowKey="row" rows={preview.rows.filter(row => matchesPosition(filter, row.row))}
+          h5Summary={permission === "payroll.manage" ? ["row", "employee", "project", "amount"] : ["row", "direction", "category", "amount"]}
+          pageSize={20} scroll={{ x: 700 }} columns={columns} />}
       </>}
+      <ImportActions permission={permission} previewing={pending === "preview"} executing={pending === "execute"}
+        canCheck={!!file && !pending && count === null} ready={ready && !pending}
+        check={() => void run("preview")} execute={() => void run("execute")} />
     </div>
   </ListCard>;
 }

@@ -73,6 +73,14 @@ def test_import_history_without_paging_returns_all_visible_batches(seeded_client
     assert [item["id"] for item in history] == ids
     assert history[-1]["status"] == "reverted" and not history[-1]["reversible"]
     assert [item["id"] for item in seeded_client.get(url, headers=headers).json()] == [other.id, *ids]
+    day = history[0]["imported_at"][:10]
+    params = {"limit": 1, "file_name": "500.CSV", "actor": "operator", "from_date": day, "to_date": day}
+    filtered = seeded_client.get(url, headers=operator, params=params).json()
+    assert filtered["total"] == 1 and filtered["items"] == history[:1]
+    assert seeded_client.get(url, headers=operator, params={"actor": "admin"}).json() == []
+    assert seeded_client.get(url, headers=headers, params={"file_name": "%"}).json() == []
+    assert seeded_client.get(url, headers=headers, params={"to_date": "2000-01-01"}).json() == []
+    assert seeded_client.get(url, headers=headers, params={"from_date": day, "to_date": "2000-01-01"}).status_code == 422
     first = seeded_client.get(url, headers=operator, params={"limit": 2}).json()
     assert first == {"items": history[:2], "total": 501, "limit": 2, "offset": 0}
     last = seeded_client.get(url, headers=operator, params={"offset": 500}).json()

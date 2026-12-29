@@ -122,6 +122,9 @@
   const routes = {
     "#/funds": "funds",
     "#/customers": "customers",
+    // AppShell 将根地址重定向到工作台，无需等 React 挂载后再下载。
+    "": "workbench",
+    "#/": "workbench",
     "#/workbench": "workbench",
     "#/business/ledger": "ledger",
     "#/business/inventory": "inventory",

@@ -104,6 +104,12 @@ it("资金总览只在有令牌且非省流慢网时预取静态模块", () => {
     expect(preload("#/" + path, "present")).toEqual([`/assets/${path.split("/").pop()}.js`]);
     expect(preload("#/" + path, null)).toEqual([]);
   }
+  for (const root of ["", "#/"]) {
+    expect(preload(root, "present")).toEqual(["/assets/workbench.js"]);
+    expect(preload(root, null)).toEqual([]);
+    expect(preload(root, "present", "2g")).toEqual([]);
+    expect(preload(root, "present", "4g", true)).toEqual([]);
+  }
   expect(preload("#/settings", "present")).toEqual([]);
 });
 

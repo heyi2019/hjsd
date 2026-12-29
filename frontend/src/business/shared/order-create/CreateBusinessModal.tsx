@@ -102,6 +102,7 @@ export function CreateBusinessModal(props: {
   });
 
   const requestClose = () => {
+    if (write.isPending()) return;
     if (baseline.isDirty(form.getFieldsValue(true))) {
       setAbandonConfirmOpen(true);
     } else {
@@ -144,8 +145,8 @@ export function CreateBusinessModal(props: {
         ...(mobile && { scrollToFirstError: false }),
         onFinishFailed: ({ errorFields }) => {
           submitErrorVisible.current = true;
-          setLoadError({ code: "FORM_VALIDATION", message: "请补齐必填项后再创建订单" });
-          if (mobile && errorFields.length) {
+          setLoadError({ code: "FORM_VALIDATION", message: errorFields.length > 1 ? `请补齐必填项后再创建订单（${errorFields.length} 项需检查）` : "请补齐必填项后再创建订单" });
+          if (errorFields.length) {
             // 先让错误分区展开再定位，避免按收起时的高度滚动到固定底栏下方。
             const token = session.current();
             requestAnimationFrame(() => {
@@ -153,6 +154,7 @@ export function CreateBusinessModal(props: {
               // 上传控件的 file input 不可见，定位到包含提示的整行。
               const row = document.getElementById(formId)?.querySelector(".ant-form-item-has-error:not(.ant-form-item-hidden)");
               row?.scrollIntoView?.({ block: "center" });
+              if (!mobile) row?.querySelector<HTMLElement>('input:not([type="hidden"],[type="file"],:disabled),textarea:not(:disabled)')?.focus({ preventScroll: true });
             });
           }
         },

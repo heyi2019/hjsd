@@ -12,7 +12,7 @@ import "@h5/finance/H5Finance.css";
 import "./FinancePage.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Tabs } from "antd";
-import { Suspense, useEffect, useState } from "react";
+import { memo, Suspense, useEffect, useState, type ReactNode } from "react";
 import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/lists/DataTable";
 import { useFinanceBaseResources } from "./controller/useFinanceResources";
@@ -37,6 +37,44 @@ const ResolveReconciliationModal = preloadablePage(() => import("./reconciliatio
 const PayrollPanel = preloadablePage(() => import("./payroll/PayrollPanel").then(module => ({ default: module.PayrollPanel })));
 
 const loadingTab = <div className="page-loading" role="status">正在打开…</div>;
+
+const tabModules: Record<string, () => Promise<void>> = {
+  cashflows: CashflowTab.preload, "studio-operations": StudioExpensePanel.preload,
+  capital: CapitalPanel.preload, payroll: PayrollPanel.preload,
+  deposits: DepositSection.preload, reconciliations: ReconciliationTab.preload,
+};
+
+// 每次空闲只取一个可见页签的代码，不预读账目。
+function useFinanceWarmup(keys: string) {
+  useEffect(() => {
+    if (!keys) return;
+    const queue = keys.split(",").filter(key => tabModules[key]);
+    let cancelled = false;
+    let timer: number;
+    let idle: number | undefined;
+    const run = () => {
+      if (cancelled || document.hidden) return;
+      const key = queue.shift();
+      if (key) void tabModules[key]().then(schedule);
+    };
+    function schedule() {
+      if (cancelled || !queue.length) return;
+      if (window.requestIdleCallback) idle = window.requestIdleCallback(run, { timeout: 1200 });
+      else timer = window.setTimeout(run, 80);
+    }
+    schedule();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+    };
+  }, [keys]);
+}
+
+// 仅向隐藏面板传递一次停用信号，避免其他页签每次取数都重绘所有表格。
+const FinancePane = memo(function FinancePane({ children }: { active: boolean; children: ReactNode }) {
+  return <>{children}</>;
+}, (previous, next) => !previous.active && !next.active);
 
 type FinancePageProps = {
   active?: boolean;
@@ -108,6 +146,7 @@ function FinanceNavigation(props: FinancePageProps & {
   const requestedTab = tab ?? props.initialFundsTab ?? "overview";
   const activeTab = allowed.includes(requestedTab) ? requestedTab : allowed[0] ?? "";
   const active = (props.active ?? true) && Boolean(activeTab);
+  useFinanceWarmup(active ? allowed.join(",") : "");
   const resources = useFinanceBaseResources(active, can);
   useEffect(() => {
     // 子列表未接收的请求（例如权限变化）不得留给下一次导航。
@@ -179,11 +218,14 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
           { key: "studio-operations", label: preloadLabel("工作室运营", StudioExpensePanel.preload), children: <Suspense fallback={loadingTab}><StudioExpensePanel pools={funds.pools} ctrl={studio} periodState={periodState} /></Suspense> },
           { key: "capital", label: preloadLabel("资本收支", CapitalPanel.preload), children: <Suspense fallback={loadingTab}><CapitalPanel active={active && activeTab === "capital"} periodState={periodState} refreshFunds={funds.reloadFunds} /></Suspense> },
           ...(can("payroll.read") ? [{ key: "payroll", label: preloadLabel("工资发放", PayrollPanel.preload), children: <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
-            <PayrollPanel pools={funds.pools} balances={funds.balances} fundsReady={funds.fundsReady} reloadFunds={funds.reloadFunds} />
+            <PayrollPanel active={active && activeTab === "payroll"} pools={funds.pools} balances={funds.balances} fundsReady={funds.fundsReady} reloadFunds={funds.reloadFunds} />
           </Suspense> }] : []),
           { key: "deposits", label: preloadLabel("押金", DepositSection.preload), children: <Suspense fallback={loadingTab}><DepositSection poolId={detail?.kind === "deposits" ? detail.pool : undefined} ctrl={deposit} onLeave={detail?.kind === "deposits" ? () => navigate("deposits") : undefined} /></Suspense> },
           { key: "reconciliations", label: preloadLabel("对账", ReconciliationTab.preload), children: <Suspense fallback={loadingTab}><ReconciliationTab pendingOnly={detail?.kind === "pending"} ctrl={reconciliation} active={checkAccounts} /></Suspense> },
-        ].filter(item => allowed.includes(item.key)).map(item => ({ ...item, destroyOnHidden: !mobile || item.key !== "overview" }))}
+        ].filter(item => allowed.includes(item.key)).map(item => ({
+          ...item,
+          children: <FinancePane active={active && item.key === activeTab}>{item.children}</FinancePane>,
+        }))}
       />
       {activeTab !== "cashflows" && <Suspense fallback={loadingTab}>
         {deposit.depositOpen && <DepositModal ctrl={deposit} />}

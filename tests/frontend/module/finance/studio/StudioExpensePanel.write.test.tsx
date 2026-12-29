@@ -178,6 +178,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     const pending = new Promise<Awaited<ReturnType<typeof employeesApi.list>>>((resolve) => { finish = resolve; });
     vi.mocked(employeesApi.list).mockRejectedValueOnce(new Error("员工服务不可用")).mockReturnValueOnce(pending);
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
+    expect(employeesApi.list).not.toHaveBeenCalled();
     if (action === "登记") {
       await ui.click(screen.getByRole("button", { name: "记一笔" }));
     } else {

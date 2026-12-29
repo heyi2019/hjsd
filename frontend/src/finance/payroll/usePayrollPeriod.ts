@@ -5,7 +5,7 @@ import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { validDay } from "../shared/validDay";
 import { validatePayrollResources } from "./payrollResources";
 
-export function usePayrollPeriod() {
+export function usePayrollPeriod(active = true) {
   const [period, setPeriod] = useState<PayrollPeriod>();
   const [remainingOnly, setRemainingOnly] = useState(false);
   const confirmedPeriod = useRef<PayrollPeriod | null>(null);
@@ -17,8 +17,8 @@ export function usePayrollPeriod() {
   const [error, setError] = useState<NormalizedError | null>(null);
   const salaryNeedsReload = useRef(false);
   const [loading, setLoading] = useState(false);
-  const request = useRecoverableQuery(true);
-  const periodRequest = useRecoverableQuery(true);
+  const request = useRecoverableQuery(active);
+  const periodRequest = useRecoverableQuery(active);
 
   const reload = useCallback(async () => {
     const selected = confirmedPeriod.current;
@@ -91,7 +91,17 @@ export function usePayrollPeriod() {
       }
     }
   }, [periodRequest, request, reload]);
-  useEffect(() => { void selectPeriod(undefined, true); return () => periodRequest.invalidate(); }, [periodRequest, selectPeriod]);
+  useEffect(() => {
+    if (!active) return;
+    const selection = lastPeriodSelection.current;
+    salaryNeedsReload.current = true;
+    void selectPeriod(selection?.on, selection?.previous ?? true);
+    return () => {
+      periodChangingRef.current = false;
+      periodRequest.invalidate();
+      request.invalidate();
+    };
+  }, [active, periodRequest, request, selectPeriod]);
 
   function retry() {
     const selection = lastPeriodSelection.current;

@@ -36,7 +36,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
   const options = fixedCategory ? [{ value: fixedCategory, label: fixedCategory }]
     : (registerDirection === "OUT" ? expenseItems : incomeItems).filter(item => !["投资款", "利润提取"].includes(item.value));
   const formId = useId();
-  const { activeEmployees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions();
+  const { activeEmployees, error: employeeError, settled: employeesSettled, loading: employeesLoading, reloadFresh: reloadEmployees } = useEmployeeOptions(registerOpen);
   const employeesReady = employeesSettled && !employeesLoading && !employeeError;
   const registerVersion = useOpenVersion(registerOpen);
   const fieldConfig = useOrderFormConfig(registerOpen ? "STUDIOEXP" : undefined);

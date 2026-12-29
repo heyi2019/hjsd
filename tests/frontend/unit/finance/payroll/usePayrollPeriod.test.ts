@@ -24,6 +24,25 @@ describe("工资期次查询", () => {
     vi.mocked(payrollApi.projects).mockResolvedValue([]);
   });
 
+  it("隐藏工资页取消读取，切回保留预览并重新核对期次和工资", async () => {
+    const { result, rerender } = renderHook(active => usePayrollPeriod(active), { initialProps: true });
+    await waitFor(() => expect(result.current.salary?.month).toBe(first.start));
+    let finish!: (value: PayrollMonth) => void;
+    vi.mocked(payrollApi.month).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    act(() => { void result.current.reload(); });
+    const signal = vi.mocked(payrollApi.month).mock.lastCall?.[2];
+    rerender(false);
+    expect(signal?.aborted).toBe(true);
+    await act(async () => { finish(salary(next)); });
+    expect(result.current.salary?.month).toBe(first.start);
+    rerender(true);
+    expect(result.current.periodChanging).toBe(true);
+    expect(result.current.salary?.month).toBe(first.start);
+    await waitFor(() => expect(payrollApi.month).toHaveBeenCalledTimes(3));
+    expect(payrollApi.period).toHaveBeenCalledTimes(2);
+    expect(result.current.loading).toBe(false);
+  });
+
   it("连续选择同一工资期次只查询一次，切换目标后取消旧查询且迟到响应不能覆盖新期", async () => {
     const { result } = renderHook(usePayrollPeriod);
     await waitFor(() => expect(result.current.salary?.month).toBe(first.start));

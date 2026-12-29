@@ -26,7 +26,7 @@ export function useFinancePageController(
   return {
     funds: { ...overview, reloadFunds, openTransfer: actions.transfer.openTransfer },
     cashflow: { ...accounts, ...cashflow, load },
-    studio: { active, load, fundsReady: funds.fundsReady },
+    studio: { active: active && activeTab === "studio-operations", load, fundsReady: funds.fundsReady },
     deposit: { ...form, ...deposit, ...actions.deposit, ...actions.settlement },
     reconciliation: { ...form, ...reconciliation, ...actions.reconciliation, overview: funds.overview, load },
     transfer: { ...form, ...actions.transfer, balances: funds.balances },

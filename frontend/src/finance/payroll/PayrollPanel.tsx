@@ -38,8 +38,8 @@ function displayStatus(row: PayrollDisplayRow) {
   return row.placeholder ? "EMPTY" : (row.pending_order_count ?? row.pending_orders.length) ? "PENDING" : row.status;
 }
 
-export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: { pools: Pool[]; balances?: Record<number, PoolBalance>; fundsReady: boolean; reloadFunds: () => Promise<unknown> }) {
-  const payroll = usePayrollPeriod();
+export function PayrollPanel({ active = true, pools, balances = {}, fundsReady, reloadFunds }: { active?: boolean; pools: Pool[]; balances?: Record<number, PoolBalance>; fundsReady: boolean; reloadFunds: () => Promise<unknown> }) {
+  const payroll = usePayrollPeriod(active);
   const { month, periodEnd, periodChanging, loading, error, salary, projects, remainingOnly, setRemainingOnly, selectPeriod, retry } = payroll;
   const actions = usePayrollActions({ period: payroll, pools, fundsReady, reloadFunds });
   const { action, target, open, write } = actions;
@@ -48,7 +48,7 @@ export function PayrollPanel({ pools, balances = {}, fundsReady, reloadFunds }: 
   const unknownOrders = salary?.unidentified_pending_orders ?? [];
   const { can } = useSession();
   const allEmployees = can("payroll.read.all");
-  const employeeOptions = useEmployeeOptions(allEmployees);
+  const employeeOptions = useEmployeeOptions(active && allEmployees);
   const { activeEmployees, error: employeeError, loading: employeesLoading, reloadFresh } = employeeOptions;
   const displayRows = useMemo<PayrollDisplayRow[]>(() => {
     if (!salary) return [];

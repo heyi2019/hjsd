@@ -97,7 +97,7 @@ describe("FinancePage：资金总览", () => {
       include_proof_files: platform === "PC" ? true : undefined,
     });
     await ui.click(screen.getByRole("tab", { name: "总览" }));
-    await account();
+    expect(await account()).toBe(overviewButton);
     expect(poolsApi.overview).toHaveBeenCalledTimes(1);
     view.rerender(<FinancePage active={false} />);
     view.rerender(<FinancePage active />);
@@ -143,9 +143,9 @@ describe("FinancePage：资金总览", () => {
       await ui.click(within(switcher).getByText("可用余额"));
       const account = await screen.findByRole("combobox", { name: "余额趋势账户" });
       await ui.click(account);
-      await ui.click(await screen.findByTitle("经营主池", { selector: ".ant-select-item-option" }));
+      await ui.click(await screen.findByText("经营主池", { selector: ".ant-select-item-option-content" }));
       await ui.click(await screen.findByRole("combobox", { name: "查看余额明细日期" }));
-      await ui.click(await screen.findByTitle(day, { selector: ".ant-select-item-option" }));
+      await ui.click(await screen.findByText(day, { selector: ".ant-select-item-option-content" }));
     } else {
       await ui.click(await screen.findByRole("button", { name: "查看可用余额明细" }));
     }
@@ -1026,7 +1026,7 @@ describe("FinancePage：资金总览", () => {
 
   it("资金账户列表按列表字段配置排序", async () => {
     restoreFinanceColumnsAfterTest();
-    vi.mocked(listColumnsApi.all).mockResolvedValueOnce([{
+    vi.mocked(listColumnsApi.all).mockResolvedValue([{
       code: "FUND_POOLS",
       label: "资金中心·资金账户",
       columns: [

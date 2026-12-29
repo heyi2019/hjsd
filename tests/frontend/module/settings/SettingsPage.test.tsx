@@ -5,6 +5,7 @@ import { message } from "antd";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 import { renderLight } from "@fixtures/shared/render";
+import { prepareDictionaryEntry } from "@/settings/business_dictionary/businessDictionaryEntry";
 import { SettingsPage } from "@/settings/SettingsPage";
 import { BUSINESS_DICTIONARY_ENTRIES } from "@/settings/business_dictionary/businessDictionaryData";
 import { api } from "@/shared/api/client";
@@ -32,6 +33,26 @@ beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue({ data: { overrides: {}, revision: "v1" } });
 });
 
+
+it("桌面直达设置接手首个字典请求，离开后重新读取", async () => {
+  const { settingsPanelPreload } = await import("@/settings/panels/panelRegistry");
+  await settingsPanelPreload("business-dictionary")?.();
+  const href = window.location.href;
+  window.history.replaceState(null, "", "#/settings");
+  const clear = prepareDictionaryEntry();
+  try {
+    const view = renderLight(<SettingsPage />, { user: "admin" });
+    await screen.findByRole("navigation", { name: "业务字典目录" });
+    const reads = () => vi.mocked(api.get).mock.calls.filter(([path]) => path === "/business-dictionary");
+    expect(reads()).toHaveLength(1);
+    view.rerender(<SettingsPage active={false} />);
+    view.rerender(<SettingsPage />);
+    await waitFor(() => expect(reads()).toHaveLength(2));
+  } finally {
+    clear?.();
+    window.history.replaceState(null, "", href);
+  }
+});
 
 it("人员与团队、角色与权限页提供二级标题", async () => {
   const ui = userEvent.setup({ pointerEventsCheck: 0 });

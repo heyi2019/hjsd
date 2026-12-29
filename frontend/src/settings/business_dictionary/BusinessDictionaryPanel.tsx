@@ -10,7 +10,7 @@ import { H5SettingsIcon } from "@h5/settings/shared/H5SettingsIcon";
 import { Alert, Card, Input, Tabs, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { api, normalizeError } from "../../shared/api/client";
-import type { CacheAwareRequestConfig } from "../../shared/api/getCache";
+import { readDictionary, type DictionaryDocument } from "./businessDictionaryEntry";
 import { useAsyncAction } from "../../shared/hooks/useAsyncAction";
 import { useModalErrorScroll } from "../../shared/hooks/useModalErrorScroll";
 import { useRequestSession } from "../../shared/hooks/useLatestRequest";
@@ -19,7 +19,6 @@ import { PermissionButton } from "../../shared/ui";
 import { BusinessDictionaryView } from "./BusinessDictionaryView";
 import "./BusinessDictionaryPanel.css";
 
-type DictionaryDocument = { overrides: Record<string, string>; revision: string };
 const EDITOR_GROUPS = ["基础信息", "业务动作", "状态机", "返点规则", "分润规则", "取消模型", "入库规则"] as const;
 function editorGroup(entry: (typeof BUSINESS_DICTIONARY_ENTRIES)[number]): typeof EDITOR_GROUPS[number] {
   const prefix = entry.label.split(" · ")[0];
@@ -54,7 +53,7 @@ export function BusinessDictionaryPanel({ active = true }: { active?: boolean } 
     }
     let current = true;
     setLoadError(null);
-    api.get<DictionaryDocument>("/business-dictionary", { refreshCache: true } as CacheAwareRequestConfig).then(({ data }) => {
+    readDictionary().then(data => {
       if (!current) return;
       if (typeof data?.revision !== "string") throw new Error("业务字典数据格式无效");
       setDocumentState(previous => previous?.revision === data.revision ? previous : data);

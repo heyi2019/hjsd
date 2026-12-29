@@ -14,6 +14,7 @@ import { useSession } from "@/shared/state/session";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import { useEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
 import type { BusinessFilterKey, BusinessModeFilterKey } from "@/business/orders/helpers";
+import { useLedgerScroll } from "./useLedgerScroll";
 import { useLedgerExport } from "../exporting/useLedgerExport";
 import { useLedgerSummary } from "../summary/useLedgerSummary";
 import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
@@ -118,6 +119,8 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     summaryFilters, active && defaultsReady && queryReady, searchRevision,
   );
   const beginList = useListResume(active);
+  useLedgerScroll(active && queryReady && defaultsReady && !deferPage,
+    JSON.stringify([queryFilters, page, pageSize, ledgerSortDesc, mobile]));
   // 仅保留当前身份、当前查询和页码的成功结果。分润写入会使普通 GET 缓存失效。
   const displayed = useRef<{ key: string; current: () => boolean; saved: boolean } | null>(null);
   const [allocationComplete, setAllocationComplete] = useState(false);

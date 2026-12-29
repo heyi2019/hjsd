@@ -523,6 +523,35 @@ describe("OrdersPage：四类订单台账", () => {
     expect(screen.getByRole("tabpanel", { name: "分期与回款" })).toBe(panel);
   });
 
+  it("台账同一筛选返回恢复滚动位置，切换搜索词后不套用旧位置", async () => {
+    setupLedgerApi(orders);
+    function Probe({ active }: { active: boolean }) {
+      const list = useLedgerList({ active, initialMine: false });
+      return <span>{list.loading ? "读取中" : "已就绪"}</span>;
+    }
+    const panel = (active: boolean, keyword: string) => <BusinessSearch.Provider value={{ keyword, setKeyword: vi.fn() }}>
+      <Probe active={active} />
+    </BusinessSearch.Provider>;
+    const view = renderLight(panel(true, ""), { user: "admin" });
+    const body = document.body;
+    const original = body.scrollTop;
+    try {
+      await screen.findByText("已就绪");
+      body.scrollTop = 260;
+      fireEvent.scroll(body);
+      view.rerender(panel(false, ""));
+      body.scrollTop = 0;
+      view.rerender(panel(true, ""));
+      expect(body.scrollTop).toBe(260);
+      view.rerender(panel(false, ""));
+      body.scrollTop = 0;
+      view.rerender(panel(true, "其他订单"));
+      expect(body.scrollTop).toBe(0);
+    } finally {
+      body.scrollTop = original;
+    }
+  });
+
   it("其他业务页签换了搜索词后回到订单台账，首次查询从第一页开始", async () => {
     setupLedgerApi(Array.from({ length: 22 }, (_, i) => ({ ...orders[0], id: i + 1, order_no: `HS-MATCH-${i + 1}` })));
     function Probe({ active }: { active: boolean }) {

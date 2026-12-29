@@ -89,7 +89,7 @@ export function warmEntryModules(pathname: string, mobile: boolean) {
   else if (page === "workbench" && tab === "weibo") void WeiboPublisherPage.preload();
   else if (page && Object.prototype.hasOwnProperty.call(pageLoaders, page)) {
     void warm(pageLoaders[page as keyof typeof pageLoaders]);
-    if (mobile && page === "settings") warmSettingsCode(pathname, mobile);
+    if (page === "settings") warmSettingsCode(pathname, mobile);
   }
   return false;
 }

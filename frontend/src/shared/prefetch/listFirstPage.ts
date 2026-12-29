@@ -19,7 +19,7 @@ export async function prefetchListFirstPage(
   const customViewKey = `erp.${scope.toLowerCase()}.customView`;
   const defaults = readListDefaults(scope);
   // 仅在列表会等待真实配置的入口抢先读默认页。PC 先给已缓存的分页偏好一帧时间。
-  const anticipate = mobile || scope === "INSTALLMENT" || scope === "CUSTOMER" || scope === "COUNTERPARTY" || scope === "LEAD";
+  const anticipate = mobile || scope === "INVENTORY" || scope === "INSTALLMENT" || scope === "CUSTOMER" || scope === "COUNTERPARTY" || scope === "LEAD";
   let early: Promise<unknown> | undefined;
   let frame: number | undefined;
   function startDefault() {

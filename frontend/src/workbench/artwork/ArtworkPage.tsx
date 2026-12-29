@@ -45,7 +45,8 @@ function Page() {
   const describe = parts[0] === "describe";
   const [tab = "", id] = describe ? parts.slice(1) : parts;
   const section = describe ? base + "/describe" : base;
-  const runtime = useArtworkData<Runtime>(describe ? "/runtime?describe=true" : "/runtime", 0, runtimeRefresh);
+  const [runtimeRetry, setRuntimeRetry] = useState(0);
+  const runtime = useArtworkData<Runtime>(describe ? "/runtime?describe=true" : "/runtime", runtimeRetry, runtimeRefresh);
   const [refresh, setRefresh] = useState(0);
   const route = (key: string) => section + (key ? "/" + key : "");
   const data = runtime.data;
@@ -81,7 +82,8 @@ function Page() {
   return <section className="art-page ui-stack">
     <ToolPageHeader title="AI 创作" parent={parent} parentLabel={parentLabel} />
     <Tabs activeKey={describe ? "describe" : ""} items={tabs} onChange={key => navigate(key ? base + "/describe" : base)} />
-    {runtime.error && <Alert type="error" message={runtime.error} />}
+    {runtime.error && <ErrorBanner error={{ message: runtime.error }} retryPermission="artwork.use"
+      retryText="重新加载模型配置" onRetry={() => setRuntimeRetry(value => value + 1)} />}
     {!id && (mobile ? navigation : <div className="art-navigation">{navigation}</div>)}
     {!id && (describe || tab !== "works") && <div hidden={describe && (!!tab || mode !== "images")}><Card title={learning ? "王者荣耀 · 上传样图" : describe ? <><HelpHint label="图片" text="图片">多张清单按上传顺序提取，可在作品详情校对原文。</HelpHint></> : <><HelpHint label="账号截图" text="王者荣耀 · 账号截图">生成图片时同步附上可编辑的账号描述。</HelpHint></>}>
       <div className={mobile ? "ui-stack" : "ui-stack art-input-panel"}>

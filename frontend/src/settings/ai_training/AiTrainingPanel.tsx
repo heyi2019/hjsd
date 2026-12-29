@@ -1,4 +1,6 @@
 /** AI 找号训练目录（样本、批量评估、相似样本、学习库）的主面板。 */
+import { PageLoading } from "@/shared/ui/PageLoading";
+import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { useTrainingPagination } from "./useTrainingPagination";
@@ -123,6 +125,9 @@ function SampleList({ feature, resource, records }: {
     aria-label="搜索专项样本" placeholder="搜索输入或结果" value={query} disabled={locked}
     onChange={e => { setQuery(e.target.value); setPage(1); }} />;
   const title = featureNames[feature] + (records ?? "专项样本");
+  if (loading && !data) return mobile
+    ? <div role="status" aria-label="正在加载数据"><H5ListSkeleton rows={3} /></div>
+    : <PageLoading />;
   return <ListCard className="settings-record-card" headingLevel={3} title={feature === "description"
     ? <HelpHint label="描述样本" text={title}>本地排版可从同游戏和通用样本学习分类顺序、行首标记与分隔符。</HelpHint>
     : title}

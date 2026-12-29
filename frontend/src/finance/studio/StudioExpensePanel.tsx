@@ -221,7 +221,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
         </H5CashflowList> : table}
       </ListPanelCard>
 
-      <StudioComparisonPanel active={loadCategories} revision={comparisonRevision} startDay={periodState.startDay}
+      <StudioComparisonPanel waitingForLedger={summaryStatus === "loading"} active={loadCategories} revision={comparisonRevision} startDay={periodState.startDay}
         label={categories.label} poolNames={poolNames} />
 
       {/* 按字段数量采用标准分栏，保留工作室收支弹窗的专属样式。 */}

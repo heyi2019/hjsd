@@ -1,3 +1,4 @@
+import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { usePanelPreload } from "@/shared/hooks/useIdlePreload";
 import receipt from "@/shared/ui/statistics/OrderReceipt.svg";
@@ -167,9 +168,9 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     <ListPanelCard desktopLayout="report" className="commission-layout" filterClassName="commission-filters" stats={<StatRow items={[
           { label: "订单数", icon: mine ? <img className="desktop-metric-icon metric-art" data-tint="blue" src={receipt} alt="" /> : <span className="desktop-metric-icon metric-art" data-tint="blue"><OrderMetricArt kind="total" /></span>, kind: "count", amount: data ? String(data.total.order_count) : null },
           { label: mine ? "收益合计" : "分润合计", icon: mine ? <img className="desktop-metric-icon metric-art" data-tint="teal" src={coins} alt="" /> : <IndicatorArt kind="commission" />, amount: data?.total.profit_base ?? "-", hint: mine ? undefined : "待调整和未配置订单不计入已确认分润合计。" },
-          ...(!mine && data ? [
-            { label: "待调整", icon: <IndicatorArt kind="pending" />, kind: "count" as const, onClick: () => setStatus("pending"), amount: data.pending_order_count ?? 0 },
-            { label: "未配置", icon: <IndicatorArt kind="unconfigured" />, kind: "count" as const, onClick: () => setStatus("unconfigured"), amount: data.unconfigured_order_count ?? 0 },
+          ...(!mine ? [
+            { label: "待调整", icon: <IndicatorArt kind="pending" />, kind: "count" as const, onClick: data ? () => setStatus("pending") : undefined, amount: data ? data.pending_order_count ?? 0 : null },
+            { label: "未配置", icon: <IndicatorArt kind="unconfigured" />, kind: "count" as const, onClick: data ? () => setStatus("unconfigured") : undefined, amount: data ? data.unconfigured_order_count ?? 0 : null },
           ] : []),
         ]}
       />} title={mine ? "我的收益" : "分润对账"} hideTitle={!mine} help={mine ? "仅展示当前登录用户在分润配置中获得的收益。" : undefined} periodControl={picker}
@@ -213,10 +214,10 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
       {!mine && selectedUserId > 0 && <PermissionButton type="link" permission="report.read" onClick={() => { setSelectedUserId(0); if (summaryOrigin != null) setStatus(summaryOrigin); setSummaryOrigin(null); }}>
         {employeeOptions.get(selectedUserId)?.name} · 返回全部人员</PermissionButton>}
       <OrderDetailLauncher ref={dialog} onChanged={reload} />
-      {mobile ? <section aria-label="订单分润明细" className="h5-commission-orders">
+      {mobile && loading && !mine ? <H5ListSkeleton rows={3} /> : mobile ? <section aria-label="订单分润明细" className="h5-commission-orders">
         <h3>订单分润明细</h3>
         {records}
-      </section> : records}
+      </section> : (!loading || mine) && records}
     </ListPanelCard>
   );
 }

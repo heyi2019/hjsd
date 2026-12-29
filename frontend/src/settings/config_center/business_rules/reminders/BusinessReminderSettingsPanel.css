@@ -205,3 +205,8 @@
   & > span::before { content: ""; background: currentColor; width: var(--space-2); height: var(--space-2); border-radius: 50%; }
   & strong { color: var(--color-text-primary); font-size: var(--fs-subheadline); font-variant-numeric: tabular-nums; }
 }
+
+/* 字段配置和提醒配置并行返回，保留表单挂载，避免先展示默认规则再上移。 */
+.business-reminder-settings form > .page-loading--compact ~ div {
+  visibility: hidden;
+}

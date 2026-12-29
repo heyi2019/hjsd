@@ -59,19 +59,19 @@ function TeamDailyCenter({ range }: { range: ReportRange }) {
         teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter(false)} />
     </Suspense>
   </div>;
-  return <div className="ui-stack">
-    <ErrorBanner error={teams.error ? normalizeError(teams.error) : null} onRetry={() => { void teams.reload().catch(() => undefined); }} retrying={teams.loading} />
-    {activeTab !== "daily" && <div aria-label="当前排行范围">
+  const rankingScope = activeTab !== "daily" && <div aria-label="当前排行范围">
       {day ?? ((range.params.from || range.params.to) ? `${range.params.from ?? "起始"} 至 ${range.params.to ?? "今天"}` : "全部期间")}
       {" · "}{visibleTeams.find(team => team.id === selectedTeam)?.name ?? "全部团队"}
       {selectedTeam != null && "（按分润人员）"}
       {activeTab === "performance" && day && <PermissionButton permission="report.performance.read" type="link"
         onClick={clearRankingDay}>查看所选期间排行</PermissionButton>}
-    </div>}
+    </div>;
+  return <div className="ui-stack">
+    <ErrorBanner error={teams.error ? normalizeError(teams.error) : null} onRetry={() => { void teams.reload().catch(() => undefined); }} retrying={teams.loading} />
     <Tabs className={mobile ? "report-subtabs" : undefined} activeKey={activeTab} onChange={setActiveTab} items={[
       { key: "daily", label: "每日明细", children: daily },
-      { key: "ranking", label: "分润排行榜", children: ranking },
-      ...(showPerformance ? [{ key: "performance", label: "业绩排行榜", children: performance }] : []),
+      { key: "ranking", label: "分润排行榜", children: activeTab === "ranking" && <div className="ui-stack">{rankingScope}{ranking}</div> },
+      ...(showPerformance ? [{ key: "performance", label: "业绩排行榜", children: activeTab === "performance" && <div className="ui-stack">{rankingScope}{performance}</div> }] : []),
      ]} />
   </div>;
 }

@@ -11,7 +11,7 @@ import "./H5Payroll.css";
 
 const summaryKeys = ["user_name", "status", "payable", "remaining"];
 
-export function H5PayrollTotals({ summary, onRemaining }: { summary: PayrollMonth["summary"]; onRemaining: () => void }) {
+export function H5PayrollTotals({ summary, onRemaining }: { summary: PayrollMonth["summary"]; onRemaining?: () => void }) {
   const { payable, paid, remaining, payment_due } = summary;
   return <div className="payroll-totals">
     <StatRow className={h5FinanceTotalsClass(payable, paid, remaining)} items={[

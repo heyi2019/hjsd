@@ -296,3 +296,8 @@
   }
   .h5-workbench .h5-shortcut-icon { width: 24px; height: 24px; }
 }
+
+/* 从工具页返回时消息预览可能重新挂载，先让总览在后台排版。 */
+.h5-workbench .workbench-summary:has(.h5-latest-messages__notice .ant-skeleton) .workbench-overview {
+  visibility: hidden;
+}

@@ -165,21 +165,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
       }}>返回{title}</PermissionButton> }} />;
   const hasChart = ["efficiency", "customer", "risk", "age"].includes(dimension);
   const hideRepeatedTitle = titleInTab && !inventory;
-  return <>{profitDetail}<div hidden={Boolean(profitDetail)}><ListPanelCard desktopLayout="report" title={inventory ? titleInTab ? "截至今天仍在库" : title + " · 截至今天仍在库" : title}
-    showH5Title hideTitle={hideRepeatedTitle} help={hideRepeatedTitle ? undefined : help}
-    periodControl={inventory && picker ? cloneElement(picker, { label: "入库日期", placeholder: ["入库开始日期", "入库结束日期"] }) : picker} filters={teamFilter} activeFilterCount={Number(teamId != null)}
-    primaryControl={inventory ? <>{range.toolbarAction}<span>入库日期</span></> : mobile ? range.toolbarAction : undefined}
-    exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} teamName={teamName} params={{ ...params, desktop_columns: true }} />}
-    stats={dimension === "ranking" && loading ? <ChartRegion loading height={mobile ? 145 : 79} /> : coverage && !error && <StatRow items={[
-      { label: "已归属订单数", icon: <IndicatorArt kind="assignedOrders" />, amount: coverage.orders, onClick: coverage.orders ? () => setSelection({ view: "assigned", title: "已归属订单" }) : undefined, kind: "count", hint: "同一订单按单去重" },
-      { label: teamId ? "团队已归属业绩" : "已归属订单利润", icon: <IndicatorArt kind={teamId ? "teamResults" : "assignedProfit"} />, amount: coverage.profit, kind: "money" },
-      { label: "待调整单数", icon: <IndicatorArt kind="pending" />, amount: coverage.pending, onClick: coverage.pending ? () => setSelection({ view: "pending", title: "待调整订单" }) : undefined, kind: "count" },
-      { label: "未配置单数", icon: <IndicatorArt kind="unconfigured" />, amount: coverage.unconfigured, onClick: coverage.unconfigured ? () => setSelection({ view: "unconfigured", title: "未配置订单" }) : undefined, kind: "count",
-        hint: teamId ? "仅含已关联本团队分润人员的订单" : "含可分润但尚无分润记录的订单及分润规则未配置的订单" },
-    ]} />}
-    notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
-    {dimension === "stock" && <StockCostChart key={resetKey} period={params} inspect={setDetail} />}
-    <ChartRegion loading={hasChart && loading} bypass={!hasChart}>
+  const results = <ChartRegion loading={hasChart && loading} bypass={!hasChart}>
       {dimension === "efficiency" && <div hidden={!data || Boolean(error)}><CycleTrendChart key={resetKey}
         months={(!Array.isArray(data) && data?.cycle_months) || []} inspect={month => setDetail({
           dimension, group: "", cycle: true, month, title: month + " · 订单周期",
@@ -205,7 +191,7 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
             setDetail({ dimension, group: row.key, overdue: false, title: row.name + " · 在库订单" });
           } : undefined,
         }))} />)}
-      <DataTable<AnalysisRow> loadFailed={Boolean(error)} className={`analysis-records analysis-records--${dimension}${compactSummary[dimension] ? " h5-paired-records" : ""}`} columns={arrange(columns)} rows={rows ?? []} rowKey="key" loading={loading || correcting}
+      {!(mobile && dimension === "ranking" && loading) && <DataTable<AnalysisRow> loadFailed={Boolean(error)} className={`analysis-records analysis-records--${dimension}${compactSummary[dimension] ? " h5-paired-records" : ""}`} columns={arrange(columns)} rows={rows ?? []} rowKey="key" loading={loading || correcting}
         onRow={dimension === "ranking" && can("report.performance.read") ? row => ({
           tabIndex: 0, style: { cursor: "pointer" }, onClick: () => openPerson(row),
           onKeyDown: event => {
@@ -218,8 +204,24 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
         showH5NoColumns h5Summary={compactSummary[dimension] ?? arrange(columns).map(col => String(col.key))} resetKey={resetKey}
         controlledPaging page={page} total={total ?? 0} pageSize={pageSize} onPageChange={onPageChange}
         pagination={(total ?? 0) > Math.min(pageSize, 10) ? undefined : false}
-        emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message={dimension === "age" ? "所选范围暂无在库订单" : "所选区间暂无记录"} compact={mobile && dimension === "age"} />} />
-    </ChartRegion>
+        emptyText={error ? "报表加载失败" : <ReportEmpty range={range} message={dimension === "age" ? "所选范围暂无在库订单" : "所选区间暂无记录"} compact={mobile && dimension === "age"} />} />}
+    </ChartRegion>;
+  return <>{profitDetail}<div hidden={Boolean(profitDetail)}><ListPanelCard desktopLayout="report" title={inventory ? titleInTab ? "截至今天仍在库" : title + " · 截至今天仍在库" : title}
+    showH5Title hideTitle={hideRepeatedTitle} help={hideRepeatedTitle ? undefined : help}
+    periodControl={inventory && picker ? cloneElement(picker, { label: "入库日期", placeholder: ["入库开始日期", "入库结束日期"] }) : picker} filters={teamFilter} activeFilterCount={Number(teamId != null)}
+    primaryControl={inventory ? <>{range.toolbarAction}<span>入库日期</span></> : mobile ? range.toolbarAction : undefined}
+    exportAction={can(["ranking", "performance"].includes(dimension) ? "report.performance.export" : "report.export") && <ReportExportButton name={`analysis/${dimension}`} filename={title} teamName={teamName} params={{ ...params, desktop_columns: true }} />}
+    stats={dimension === "ranking" && (loading || coverage) && !error && <StatRow items={[
+      { label: "已归属订单数", icon: <IndicatorArt kind="assignedOrders" />, amount: coverage?.orders ?? null, onClick: coverage?.orders ? () => setSelection({ view: "assigned", title: "已归属订单" }) : undefined, kind: "count", hint: "同一订单按单去重" },
+      { label: teamId ? "团队已归属业绩" : "已归属订单利润", icon: <IndicatorArt kind={teamId ? "teamResults" : "assignedProfit"} />, amount: coverage?.profit ?? null, kind: "money" },
+      { label: "待调整单数", icon: <IndicatorArt kind="pending" />, amount: coverage?.pending ?? null, onClick: coverage?.pending ? () => setSelection({ view: "pending", title: "待调整订单" }) : undefined, kind: "count" },
+      { label: "未配置单数", icon: <IndicatorArt kind="unconfigured" />, amount: coverage?.unconfigured ?? null, onClick: coverage?.unconfigured ? () => setSelection({ view: "unconfigured", title: "未配置订单" }) : undefined, kind: "count",
+        hint: teamId ? "仅含已关联本团队分润人员的订单" : "含可分润但尚无分润记录的订单及分润规则未配置的订单" },
+    ]} />}
+    notices={<ErrorBanner error={error} onRetry={reload} retrying={loading} />}>
+    {dimension === "stock"
+      ? <StockCostChart key={resetKey} period={params} inspect={setDetail}>{results}</StockCostChart>
+      : results}
   </ListPanelCard></div>{buyerGroup && can("customer.read") && <CustomerBuyersModal key={resetKey} group={buyerGroup.group} period={buyerGroup.month ? reportMonthPeriod(buyerGroup.month, params) : params} onChanged={reload} onClose={() => setBuyerGroup(null)} />}{selection && <PerformanceOrdersModal key={resetKey} selection={selection} period={params}
     teamId={teamId} onChanged={reload} onClose={() => setSelection(null)} />}{detail && <ReportDetailModal key={resetKey} selection={detail} period={"month" in detail && detail.month ? reportMonthPeriod(detail.month, params) : "day" in detail && detail.day ? { from: detail.day, to: detail.day } : params} onChanged={reload} onClose={() => setDetail(null)} />}</>;
 }

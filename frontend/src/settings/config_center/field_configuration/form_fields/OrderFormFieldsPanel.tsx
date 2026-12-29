@@ -1,3 +1,4 @@
+import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import { FormOutlined } from "@ant-design/icons";
 import { ExpandedDetailSection } from "@/shared/ui/details/ExpandedDetailSection";
 import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
@@ -7,7 +8,7 @@ import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
  *  仅自定义字段可删除（预置字段受保护）。 */
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Checkbox, Segmented, Typography } from "antd";
-import { type ElementRef, useRef, useState } from "react";
+import { type ElementRef, useEffect, useRef, useState } from "react";
 import type { OrderFormField } from "../../../../shared/api/types/forms";
 import { DataTable, ErrorBanner, PermissionButton, PermissionGate, Select } from "../../../../shared/ui";
 import "../../shared/SettingsSubpanel.css";
@@ -63,6 +64,11 @@ export function OrderFormFieldsPanel({
 
   const supportsLayout = !["SYSREMIND", "SYSGAME", "SYSDICT", "SYSFIELD", "SYSPERIOD", "FUNDCANCEL", "STUDIOREV"].includes(activeType);
   const common = !supportsLayout || tab === "common";
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    if (!rowsLoading) setOpened(true);
+  }, [rowsLoading]);
+  if (mobile && rowsLoading && !opened) return <div role="status" aria-label="正在加载数据"><H5ListSkeleton rows={3} /></div>;
   return (
     <section className="order-form-fields-panel">
       <ErrorBanner error={error} onRetry={() => void load(activeType)} />

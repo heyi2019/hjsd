@@ -115,6 +115,63 @@ describe("工资发放", () => {
       vi.mocked(employeesApi.list).mockResolvedValue([]);
     });
 
+    it("手机首次进入工资发放时等期次和工资就绪再一起显示汇总与明细", async () => {
+      let resolvePeriod!: () => void;
+      let resolveSalary!: () => void;
+      let resolveEmployees!: () => void;
+      vi.mocked(employeesApi.list).mockImplementationOnce(() => new Promise(resolve => {
+        resolveEmployees = () => resolve([]);
+      }));
+      vi.mocked(payrollApi.period).mockImplementationOnce(() => new Promise(resolve => {
+        resolvePeriod = () => resolve({ start: "2026-10-16", end: "2026-11-15" });
+      }));
+      vi.mocked(payrollApi.month).mockImplementationOnce(month => new Promise(resolve => {
+        resolveSalary = () => resolve({ month, period_start: month, period_end: "2026-11-15",
+          summary: payrollSummary(), items: [], unidentified_pending_orders: [] });
+      }));
+      renderPanel(<PayrollPanel fundsReady pools={[]} reloadFunds={async () => {}} />, { user: "admin" });
+      const expectLoading = () => {
+        expect(screen.queryByText("暂无数据")).toBeNull();
+        expect(screen.queryByRole("heading", { name: "工资明细" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "发薪日设置" })).toBeNull();
+        expect(screen.getByRole("status", { name: "正在加载工资" })).toBeVisible();
+      };
+      expectLoading();
+      await act(async () => { resolvePeriod(); });
+      expectLoading();
+      await act(async () => { resolveSalary(); });
+      expectLoading();
+      await act(async () => { resolveEmployees(); });
+      expect(screen.getByRole("heading", { name: "工资明细" })).toBeVisible();
+      expect(screen.getByRole("button", { name: /待发/ })).toBeVisible();
+      expect(screen.getByText("暂无数据")).toBeVisible();
+    });
+
+    it("手机切回工资发放刷新同一期时保留汇总和员工，刷新完成后恢复操作", async () => {
+      const data = { month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15",
+        summary: payrollSummary(), items: [], unidentified_pending_orders: [] };
+      let finish!: () => void;
+      vi.mocked(payrollApi.month).mockResolvedValueOnce(data).mockImplementationOnce(() => new Promise(resolve => {
+        finish = () => resolve({ ...data, summary: { ...data.summary, payable: "80", remaining: "80" } });
+      }));
+      vi.mocked(employeesApi.list).mockResolvedValue([{ id: 8, username: "staff", display_name: "员工甲", is_active: true }]);
+      const panel = (active: boolean) => <PayrollPanel active={active} fundsReady pools={[]} reloadFunds={async () => {}} />;
+      const view = renderPanel(panel(true), { user: "admin" });
+      await screen.findByText("员工甲");
+      const totals = screen.getByRole("button", { name: /待发/ });
+      view.rerender(panel(false));
+      view.rerender(panel(true));
+      await screen.findByRole("status", { name: "正在更新数据" });
+      expect(totals).toBeVisible();
+      expect(screen.queryByRole("button", { name: /待发/ })).toBeNull();
+      expect(screen.getByText("1 人")).toBeVisible();
+      expect(screen.getByText("员工甲")).toBeVisible();
+      expect(screen.getByRole("button", { name: "发薪日设置" })).toBeDisabled();
+      await act(async () => { finish(); });
+      expect(screen.getByRole("button", { name: /待发/ })).toHaveTextContent("¥80.00");
+      expect(screen.getByRole("button", { name: "发薪日设置" })).toBeEnabled();
+    });
+
     it("手机工资读取失败只提示重试，恢复后未登记员工只显示一条明细空态", async () => {
       vi.mocked(employeesApi.list).mockResolvedValue([{ id: 8, username: "staff", display_name: "员工甲", is_active: true }]);
       vi.mocked(payrollApi.month).mockRejectedValueOnce(new Error("工资读取失败")).mockResolvedValue({

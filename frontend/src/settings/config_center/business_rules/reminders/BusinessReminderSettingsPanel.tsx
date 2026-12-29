@@ -1,8 +1,9 @@
+import { PageLoading } from "@/shared/ui/PageLoading";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { FieldConfigScope } from "@/shared/forms/configurable-field/context";
 import { EditOutlined } from "@ant-design/icons";
 import { Card, Checkbox, Form, Input, Space } from "antd";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { InventoryReminderRules } from "./InventoryReminderRules";
 import { MessageReminderRules } from "./MessageReminderRules";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
@@ -47,7 +48,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
   const error = write.error ?? loadError;
   const needsReload = Boolean(loadError) || write.error?.code === "VERSION_CONFLICT";
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (loadedConfig) form.setFieldsValue(loadedConfig.values);
   }, [form, loadedConfig]);
 
@@ -78,6 +79,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
       extra={!editing && <PermissionButton permission="option-set.reminders" id={triggerId("reminders")} type="primary"
         icon={<EditOutlined aria-hidden />} disabled={loading || !loadedConfig || Boolean(error)}
         onClick={() => setEditing(true)}>编辑</PermissionButton>}>
+      {!loadedConfig && loading && <PageLoading message="正在加载提醒配置…" />}
       <ErrorBanner error={error} onRetry={needsReload ? reloadSection : undefined} retrying={loading} />
       {!editing && loadedConfig && !loading && !error && <PermissionGate permission="option-set.reminders">
         <ReminderConfigTools saved={loadedConfig.values} apply={next => {
@@ -85,7 +87,7 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
           setEditing(true);
         }} />
       </PermissionGate>}
-      <div ref={editor}><BusinessRegistrationForm
+      <div ref={editor} hidden={!loadedConfig && loading}><BusinessRegistrationForm
         layout="horizontal"
         labelAlign="left"
         labelWrap

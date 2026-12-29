@@ -5,7 +5,8 @@ import { usePoolIndex } from "../shared/usePoolIndex";
 import { H5FinanceList, h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
 import { h5PayrollLayout, H5PayrollPending, H5PayrollTotals } from "@h5/finance/payroll/H5Payroll";
 import { DesktopToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
-import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
+import { PageLoading } from "@/shared/ui/PageLoading";
+import { H5PayrollLoading } from "@h5/finance/payroll/H5PayrollLoading";
 import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import { useSession } from "@/shared/state/session";
@@ -145,6 +146,15 @@ export function PayrollPanel({ active = true, pools, balances = {}, fundsReady, 
   const period = <span className="payroll-period"><HelpHint label="工资期次" text={month && periodEnd ? `${month} 至 ${periodEnd}` : "正在加载工资期次"}>工资按系统业务期次核算。</HelpHint></span>;
   // 日期控件会随 value 引用变更重置输入，加载工资时须保留尚未确认的日期。
   const periodDate = useMemo(() => month ? dayjs(month) : null, [month]);
+  // 首次打开才整页占位。之后切期保留筛选和展开状态，查询失败仍展示重试入口。
+  const [opened, setOpened] = useState(false);
+  const waitingForEmployees = allEmployees && !employeeOptions.settled && salary?.items.length === 0;
+  const ready = Boolean(error || (salary && !waitingForEmployees));
+  useEffect(() => {
+    if (ready) setOpened(true);
+  }, [ready]);
+  if (mobile && !opened && !ready) return <H5PayrollLoading />;
+
   const datePicker = <DateField className={mobile ? undefined : "ui-control-width-140"} value={periodDate} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />;
   const shortcuts = <>
     <PermissionButton permission="payroll.read" disabled={!month || periodLocked} onClick={() => void selectPeriod(dayjs(month).subtract(1, "day").format("YYYY-MM-DD"))}>上一期</PermissionButton>
@@ -208,26 +218,27 @@ export function PayrollPanel({ active = true, pools, balances = {}, fundsReady, 
     </span>;
   };
   const content = <>
-    {mobile && summary && !loading && !error && <H5PayrollTotals summary={summary} onRemaining={() => setRemainingOnly(true)} />}
+    {mobile && summary && !error && <H5PayrollTotals summary={summary}
+      onRemaining={loading || periodChanging ? undefined : () => setRemainingOnly(true)} />}
     {mobile && unknownOrders.length > 0 && <H5PayrollPending count={unknownOrders.length}>{pendingLinks}</H5PayrollPending>}
     {!mobile && unknownOrders.length > 0 && <Alert className="payroll-pending-warning" type="warning" showIcon message="存在无法确定分润人员的待处理订单，请先处理后再结算工资。" description={
       <H5Disclosure summary={<>查看 {unknownOrders.length} 笔待处理订单</>}>
         {pendingLinks}
       </H5Disclosure>
     } />}
-    {!mobile && summary && !loading && !error && <StatRow items={[
+    {!mobile && summary && !error && <StatRow items={[
         { label: "应发", icon: <FinanceMetricArt kind="payable" />, amount: summary.payable },
         { label: "已发", icon: <FinanceMetricArt kind="paid" />, amount: summary.paid },
-        { label: "待发", icon: <FinanceMetricArt kind="remaining" />, amount: summary.remaining, onClick: () => setRemainingOnly(true) },
+        { label: "待发", icon: <FinanceMetricArt kind="remaining" />, amount: summary.remaining, onClick: loading || periodChanging ? undefined : () => setRemainingOnly(true) },
       ]} />}
     {remainingOnly && <div className="finance-detail-context">
       <strong>待发员工{salary && !loading && !error ? ` · ${rows.length} 人` : ""}</strong>
       <button type="button" className="funds-detail-link payroll-return" onClick={() => setRemainingOnly(false)}>返回本期工资明细</button>
     </div>}
     {mobile ? <H5FinanceList className="h5-payroll-list" icon={<FileTextOutlined aria-hidden />} title="工资明细" unit="人"
-      count={loading || !salary || error ? null : rows.length}
+      count={!salary || error ? null : rows.length}
       help={help}>
-      {awaitingPeriod && <div role="status" aria-label="正在加载工资"><H5ListSkeleton rows={3} /></div>}
+      {awaitingPeriod && <H5PayrollLoading />}
       {/* 保留同一员工的展开状态，切期等待期间不展示上一期金额。 */}
       <div hidden={awaitingPeriod}>{table}</div>
     </H5FinanceList> : <DataTableLoadingProvider preparing={awaitingPeriod}>{table}</DataTableLoadingProvider>}
@@ -249,7 +260,7 @@ export function PayrollPanel({ active = true, pools, balances = {}, fundsReady, 
       primaryControl={mobile && <div className="payroll-range"><CalendarOutlined aria-hidden />{period}</div>}
       filters={mobile && <>{datePicker}{shortcuts}</>} filterClassName="payroll-filters" filterLayout="flex">
       {controls}
-      {!mobile && content}
+      {!mobile && (!opened && !ready ? <PageLoading message="正在加载工资…" /> : content)}
     </ListPanelCard>
     {mobile && <div className="payroll-panel payroll-results">{content}</div>}
       <PayrollActionModal actions={actions} period={payroll} employeeOptions={employeeOptions}

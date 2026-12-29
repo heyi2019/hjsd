@@ -123,7 +123,7 @@ export function useNotifications({
     cursor.current = { seen: new Set(), messageIds: new Set(), done: false, generation: cursor.current.generation + 1, loading: true };
     // 只在原视图重新读取首屏时保留展示，快照不参与新一轮游标、去重或已读操作。
     const previous = previousView.current;
-    const retaining = previous.reload !== reload && previous.dataOwnerKey === dataOwnerKey
+    const retaining = (preview || previous.reload !== reload) && previous.dataOwnerKey === dataOwnerKey
       && previous.category === category && previous.preview === preview && notifications.length > 0;
     previousView.current = { dataOwnerKey, category, preview, reload };
     setSnapshot(retaining ? { items: notifications, details: detailState.details } : null);

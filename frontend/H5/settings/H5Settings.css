@@ -66,3 +66,11 @@
 :root[data-h5-period][data-dark-surface="black"] .main .h5-settings {
   --settings-fill: var(--tech-panel-light), var(--tech-panel);
 }
+
+/* 同页各区仍并行读取。上方内容高度未定时，避免先显示下方的操作区再把它推走。 */
+.h5-settings {
+  & .h5-appearance > .ant-card-loading ~ .ant-card,
+  & .intermediary-dictionaries > .dictionary-section:has(.ui-table-loading) ~ .dictionary-section {
+    display: none;
+  }
+}

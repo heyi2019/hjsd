@@ -1,3 +1,4 @@
+import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import "@h5/shared/ui/H5PeriodReport.css";
 import { ApiOutlined } from "@ant-design/icons";
 import { ExpandedDetailSection } from "@/shared/ui/details/ExpandedDetailSection";
@@ -70,7 +71,8 @@ export function WechatAiUsagePanel() {
   const byOperation = data?.by_operation ?? [];
   const recent = data?.recent ?? [];
   const nextId = data?.next_before_id;
-  return <section aria-label="AI 用量与费用" className="ui-stack ui-stack--compact-heading wechat-ai-usage">
+  if (mobile && !data && !error) return <div role="status" aria-label="正在加载数据"><H5ListSkeleton rows={3} /></div>;
+  return <section aria-busy={!data && !error} aria-label="AI 用量与费用" className="ui-stack ui-stack--compact-heading wechat-ai-usage">
     <Space wrap><HelpHint label="费用" text={<Typography.Text strong>AI 用量与费用</Typography.Text>}>从本功能启用后开始记录。费用按 2026-12-11 的 DeepSeek 高峰及语音刊例估算，优惠、计费规则或价格变动以服务商账单为准；无法获取用量的调用不会按零费用计算。金额按元四舍五入保留两位，汇总先合计再取整。</HelpHint><PermissionButton permission="wechat.read" onClick={() => void load()} loading={loading}>刷新</PermissionButton></Space>
     {error && <Alert type="error" showIcon message={error} />}
     {data && <>
@@ -82,14 +84,14 @@ export function WechatAiUsagePanel() {
       {(data.totals.unknown_calls > 0 || data.totals.unpriced_calls > 0) && <Alert type="warning" showIcon message={`${data.totals.unknown_calls} 次调用待核对，${data.totals.unpriced_calls} 次未能估价；这些费用未计入预估`} />}
     </>}
     {(data || loading) && <>
-      <Typography.Text strong>按用途统计</Typography.Text>
+      {data && <Typography.Text strong>按用途统计</Typography.Text>}
       <DataTable ariaLabel="按用途统计" rowKey="operation" loading={loading} rows={byOperation} pagination={false} className="h5-paired-records" h5Summary={["operation", "cost", "calls", "usage"]} columns={[
         { title: "用途", key: "operation", render: (_, item) => labels[item.operation] ?? item.operation },
         { title: "调用次数", key: "calls", render: (_, item) => `${number(item.calls)} 次` },
         { title: "用量", key: "usage", render: (_, item) => item.operation === "VOICE" ? `${item.voice_duration_ms / 1000} 秒` : `${number(item.total_tokens)} Token` },
         { title: "预估费用", key: "cost", render: (_, item) => <>{money(item.estimated_yuan)}{item.incomplete_calls > 0 && <Typography.Text type="warning"> · {item.incomplete_calls} 次待核对</Typography.Text>}</> },
       ]} />
-      <Typography.Text strong>调用明细</Typography.Text>
+      {data && <Typography.Text strong>调用明细</Typography.Text>}
       <DataTable ariaLabel="调用明细" rowKey={(item) => String(item.id)} loading={loading} rows={recent} pagination={false} emptyText="暂无调用记录" h5Summary={["project", "actor", "time", "total", "cost", "actions"]} expandable={{
         showExpandColumn: false,
         expandedRowKeys: expandedRows,

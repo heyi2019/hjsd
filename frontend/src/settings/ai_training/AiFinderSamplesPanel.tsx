@@ -188,7 +188,7 @@ export function AiFinderSamplesPanel() {
     {samples.pager}
   </ListCard>;
   const training = <AiTrainingPanel feature="finder" />;
-  if (mobile) return <div className="ui-stack">{training}{phrases}</div>;
+  if (mobile) return <div className="ui-stack finder-training">{training}{phrases}</div>;
   return <Tabs className="ai-training-tabs" type="card" items={[
     { key: "training", label: "训练样本", children: training },
     { key: "phrases", label: "话术样本", children: phrases },

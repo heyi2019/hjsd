@@ -22,7 +22,7 @@ function AiAccess() {
   const [version, setVersion] = useState(0);
   const [deepseekModel, setDeepseekModel] = useState<string>();
   const refresh = () => setVersion(value => value + 1);
-  return <div className="ui-stack">
+  return <div className="ui-stack ai-access-settings">
     {can("artwork.configure") && <AiModelSelection version={version} />}
     <Card className="glass settings-record-card" title="模型管理">
       <div className="ui-stack">
@@ -41,7 +41,7 @@ export function AiSettingsPanel() {
     || (key === "usage" && can("artwork.usage.read"));
   return <Tabs className="ai-settings-tabs" destroyOnHidden items={[
     { key: "access", label: "AI 接入", children: <AiAccess key={dataOwnerKey} /> },
-    { key: "acquisition", label: "AI 获客", children: <div className="ui-stack">
+    { key: "acquisition", label: "AI 获客", children: <div className="ui-stack ai-acquisition-panels">
       <Card className="glass settings-record-card" title={<h3 className="ui-card-heading">AI 获客</h3>}>
         <div className="ui-stack ai-acquisition-settings">
           <WechatCollectorSessionSettings />
@@ -54,7 +54,7 @@ export function AiSettingsPanel() {
     </div> },
     { key: "search", label: "AI 找号", children: <AiSearchConfigurationPanel /> },
     { key: "training", label: "专项训练", children: <TrainingTabs /> },
-    { key: "usage", label: "AI 用量", children: <div className="ui-stack" key={dataOwnerKey}>
+    { key: "usage", label: "AI 用量", children: <div className="ui-stack ai-usage-panels" key={dataOwnerKey}>
       {manage && <Card className="glass settings-record-card"><WechatAiUsagePanel /></Card>}
       {can("artwork.usage.read") && <ListCard className="settings-record-card" title="AI 作图与描述用量"><ArtworkUsage /></ListCard>}
     </div> },

@@ -199,11 +199,11 @@ export function OverviewTab({ active = true, ctrl, onAccount, onDeposit, ...peri
     {ready ? <>
       <FundsComposition active={active} overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} onOccupation={setKind} mobile />
       <PeriodSummary {...periodActions} overview={ready} mobile />
-      {showDetails && <DailyFundsTrend overview={ready} onAccount={onAccount} onOpen={periodActions.onDay} />}
+      <DailyFundsTrend overview={ready} onAccount={onAccount} onOpen={periodActions.onDay} />
     </> : fundsError ? <H5FundsCapital failed /> : <OverviewSkeleton mobile />}
-    <H5FundsAccounts {...table} rows={showDetails ? table.rows : []} loading={table.loading || Boolean(ready && !showDetails)}
+    {(ready || fundsError) && <H5FundsAccounts {...table} rows={showDetails ? table.rows : []} loading={table.loading || Boolean(ready && !showDetails)}
       transferNotice={transferNotice} count={ready ? ready.items.length : null}
-      help={accountHelp} transfer={transfer} />
+      help={accountHelp} transfer={transfer} />}
     {occupation}
   </ListPanelCard>;
   return <div className="funds-dashboard">

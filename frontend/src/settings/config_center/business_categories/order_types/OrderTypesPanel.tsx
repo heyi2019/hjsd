@@ -145,7 +145,7 @@ export function OrderTypesPanel() {
         emptyText={error ? "业务类型数据不可用，请点击重新加载" : "暂无业务类型"}
         pagination={false}
      />
-      {!mobile && can("order-type.manage") && <div className="order-type-note">
+      {!mobile && !loading && can("order-type.manage") && <div className="order-type-note">
         <InfoCircleOutlined aria-hidden />建单时按此顺序显示业务类型。停用的类型不可用于新订单，已有订单不受影响。
       </div>}
       {!can("order-type.manage") && <Typography.Paragraph type="secondary">当前角色无主数据维护权限，仅可查看。</Typography.Paragraph>}

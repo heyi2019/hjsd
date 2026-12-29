@@ -1,4 +1,6 @@
+import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import { usePanelPreload } from "@/shared/hooks/useIdlePreload";
+import { PageLoading } from "@/shared/ui/PageLoading";
 import { FinanceTotals } from "../shared/FinanceTotals";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5CapitalTotals } from "@h5/finance/studio/H5CapitalTotals";
@@ -55,11 +57,12 @@ function CapitalLedger({ active, periodState, actions, revision, refresh }: Pick
   const { arrange } = useListViewColumns("CASHFLOW");
   const { sortDesc, setSortDesc, pageSize } = useListDefaults("CASHFLOW");
   const [record, setRecord] = useState<CapitalFlow>();
-  const [ledger, setLedger] = useState<{ rows: CapitalFlow[]; items: AmountCountItem[] }>();
+  const { from, to } = periodState.period ?? {};
+  const [result, setLedger] = useState<{ from?: string; to?: string; rows: CapitalFlow[]; items: AmountCountItem[] }>();
+  const ledger = result?.from === from && result?.to === to ? result : undefined;
   const rows = ledger?.rows ?? [];
   const [error, setError] = useState<NormalizedError>();
   const [loading, setLoading] = useState(true);
-  const { from, to } = periodState.period ?? {};
   const enabled = active && periodState.ready;
   usePanelPreload(enabled && !!ledger && !loading && !error);
   const query = useRecoverableQuery(enabled);
@@ -67,7 +70,6 @@ function CapitalLedger({ active, periodState, actions, revision, refresh }: Pick
     const token = query.start();
     setLoading(true);
     setError(undefined);
-    setLedger(undefined);
     try {
       const read = async (direction: "IN" | "OUT", category: CapitalType) => {
         const result = await reportsApi.investmentFlows({ from, to, direction });
@@ -79,11 +81,13 @@ function CapitalLedger({ active, periodState, actions, revision, refresh }: Pick
       };
       const groups = await Promise.all([read("IN", "投资款"), read("OUT", "利润提取")]);
       if (query.isCurrent(token)) setLedger({
+        from, to,
         rows: groups.flatMap(group => group.rows).sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id),
         items: groups.map(group => group.summary),
       });
     } catch (cause) {
       if (!query.isCurrent(token)) return;
+      setLedger(undefined);
       query.onFailure(token, cause, load);
       setError(normalizeError(cause));
     } finally {
@@ -95,6 +99,8 @@ function CapitalLedger({ active, periodState, actions, revision, refresh }: Pick
     return () => query.invalidate();
   }, [enabled, load, query, revision]);
 
+  const waitingForLedger = !ledger && !error && !periodState.error;
+  if (!mobile && waitingForLedger) return <PageLoading message="正在加载资本收支…" />;
   const columns: ColumnsType<CapitalFlow> = [
     { key: "flow_no", title: "流水号", dataIndex: "number", render: (number, row) => row.pool_id == null ? number :
       <button type="button" className="funds-detail-link" onClick={() => setRecord(row)}>{number}</button> },
@@ -106,16 +112,17 @@ function CapitalLedger({ active, periodState, actions, revision, refresh }: Pick
   ];
   return <>
     <ListPanelCard desktopLayout="summary" className="finance-capital-ledger" title="资本收支" showH5Title createAction={actions}
-      stats={enabled && ledger && !loading && !error && !periodState.error && (mobile
+      stats={enabled && ledger && !error && !periodState.error && (mobile
         ? <H5CapitalTotals items={ledger.items} count={rows.length} />
         : <FinanceTotals scope="capital" status="ready" items={ledger.items} count={rows.length} />)}
       periodControl={<BusinessPeriodPicker label="资本收支日期区间" state={periodState} />}
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
       notices={<ErrorBanner error={error} onRetry={load} retrying={loading} />}>
+      {waitingForLedger ? <div role="status" aria-label="正在加载资本收支"><H5ListSkeleton rows={3} /></div> :
       <DataTable<CapitalFlow> columns={arrange(columns)} rows={sortDesc ? rows : [...rows].reverse()}
         rowKey="number" pageSize={pageSize} resetKey={JSON.stringify([from, to, sortDesc])}
         h5Summary={["category", "amount", "occurred_on", "pool_name", "flow_no"]}
-        loading={loading && !periodState.error} loadFailed={!!error || !!periodState.error} />
+        loading={loading && !periodState.error} loadFailed={!!error || !!periodState.error} />}
     </ListPanelCard>
     {active && record?.pool_id != null && <CashflowRecordModal number={record.number} poolId={record.pool_id}
       poolName={record.pool_name ?? "—"} close={() => setRecord(undefined)} onCapitalChanged={refresh} />}

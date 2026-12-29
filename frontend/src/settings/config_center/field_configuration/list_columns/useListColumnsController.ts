@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listColumnsApi } from "../../../../shared/api/orders-api/list-columns";
 import type { ListColumnConfig, ListScopeConfig, ListViewSettings } from "../../../../shared/api/types/forms";
 import { normalizeError } from "../../../../shared/api/client";
@@ -47,7 +47,7 @@ export function useListColumnsController(mobile: boolean) {
   // 只在加载结果变化时重建快照；切换列表不应重新应用旧的服务端数据。
   const activeScopeRef = useRef(activeScope);
   activeScopeRef.current = activeScope;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (loadedScopes) applyScopes(loadedScopes, activeScopeRef.current || undefined);
   }, [applyScopes, loadedScopes]);
 

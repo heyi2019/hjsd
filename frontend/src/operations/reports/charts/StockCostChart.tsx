@@ -1,6 +1,6 @@
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { Segmented } from "antd";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { reportsApi } from "@/shared/api/reports.api";
 import type { StockGroup } from "@/shared/api/types/reporting";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
@@ -11,7 +11,8 @@ import type { DetailSelection } from "../ReportDetailModal";
 import { type ReportRange, useReport } from "../shared";
 import { ReportBars } from "./ReportBars";
 
-export function StockCostChart({ period, inspect }: {
+export function StockCostChart({ period, inspect, children }: {
+  children?: ReactNode;
   period: ReportRange["params"];
   inspect: (selection: DetailSelection) => void;
 }) {
@@ -24,7 +25,8 @@ export function StockCostChart({ period, inspect }: {
   const rows = data?.group === group ? data.rows : [];
   const groupLabel = group === "game" ? gameLabel : channelLabel;
 
-  return <ReportBars title="在库资金占用" permission="inventory.read"
+  return <>
+    <ReportBars title="在库资金占用" permission="inventory.read"
     control={<>
       <Segmented aria-label="在库资金占用维度" value={group} onChange={setGroup}
         options={[{ label: "按游戏", value: "game" }, { label: "按渠道", value: "channel" }]} />
@@ -43,5 +45,7 @@ export function StockCostChart({ period, inspect }: {
           dimension: "stock", stockGroup: group, group: row.key, title: label + " · 在库订单",
         }) : undefined,
       };
-    })} />;
+    })} />
+    {!loading && children}
+  </>;
 }

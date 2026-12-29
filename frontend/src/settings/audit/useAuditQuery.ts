@@ -19,7 +19,7 @@ export function useAuditQuery(resume: AuditNavigation["resume"]) {
   const [manualPageSize, setPageSize] = useState(resume?.pageSize);
   const pageSize = manualPageSize ?? configuredPageSize;
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const requestRef = useRecoverableQuery(true);
   const [configItem, setConfigItem] = useState(resume?.configItem ?? "");
   const [entityType, setEntityType] = useState(resume?.entityType ?? "");

@@ -13,7 +13,7 @@ export function useOrderImportHistory(enabled: boolean, defaultSize: number) {
   const [historyTotal, setHistoryTotal] = useState(0);
   const [historyError, setHistoryError] = useState("");
   const [historyUnavailable, setHistoryUnavailable] = useState(false);
-  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(enabled);
   const request = useLatestRequest();
   const mounted = useMountedRef();
   const current = useRef({ enabled, page, pageSize });

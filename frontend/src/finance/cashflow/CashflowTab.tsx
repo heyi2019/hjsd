@@ -339,7 +339,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
         <>
           <ErrorBanner error={cashflowError} onRetry={() => void fetchCashflows()} retrying={cashflowLoading} />
           {viewLoading ? (
-            <Typography.Text type="secondary">正在加载资金流水…</Typography.Text>
+            <Typography.Text className="ui-visually-hidden" type="secondary">正在加载资金流水…</Typography.Text>
           ) : cashflowUnavailable && !cashflowError ? (
             <Typography.Text type="warning">资金流水数据不可用，请点击“重新加载”。</Typography.Text>
           ) : null}

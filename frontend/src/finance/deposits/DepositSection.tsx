@@ -202,7 +202,7 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
     <><ListPanelCard className="deposit-panel" desktopLayout="summary" title="押金占用" createAction={mobile ? undefined : create}
       stats={mobile ? <H5DepositTotals items={stats} /> : <StatRow items={stats} />}
     >
-      <ChartRegion loading={!depositsReady && !depositsError} height={mobile ? 164 : 148}>
+      <ChartRegion loading={!depositsReady && !depositsError} height={mobile ? (ctrl.depositTotals && !ctrl.depositTotals.aging ? 0 : 164) : 148}>
       {totals?.aging && (mobile || totals.aging.length > 0) && <DepositAgingChart buckets={totals.aging} poolId={poolId} />}
     </ChartRegion>
       {ctrl.outstanding && <div className="finance-detail-context">
@@ -219,7 +219,7 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
         {!onLeave && <button type="button" className="funds-detail-link" onClick={() => ctrl.setOutstanding(false)}>查看全部押金</button>}
       </div>}
       <ErrorBanner error={depositsError} onRetry={() => void loadDeposits()} retrying={depositsLoading} />
-      {mobile ? <H5FinanceList className="h5-deposit-list" title="押金明细" unit="笔"
+      {mobile ? !depositsReady && !depositsError && !ctrl.depositTotals ? null : <H5FinanceList className="h5-deposit-list" title="押金明细" unit="笔"
         count={depositsUnavailable ? null : total} extra={create}>
         {table}
       </H5FinanceList> : table}

@@ -16,6 +16,7 @@ import { usePoolResources } from "@/finance/overview/usePoolResources";
 import { useReconciliationResources } from "@/finance/reconciliation/useReconciliationResources";
 import { resolveMockOnce } from "@fixtures/shared/api/mock-api";
 
+import { reportsApi } from "@/shared/api/reports.api";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { depositsApi } from "@/shared/api/deposits.api";
 import { studioExpensesApi } from "@/shared/api/studioExpenses.api";
@@ -64,6 +65,48 @@ describe("FinancePage：资金总览", () => {
       ...media, media: query, matches: query.includes("(max-width: 640px)"),
     }));
   }
+
+  it("手机资本收支等待两类汇总后再显示明细", async () => {
+    mobileOverview();
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    vi.mocked(reportsApi.investmentFlows).mockImplementation(async ({ direction }) => {
+      if (direction === "OUT") await pending;
+      return { items: [], total: "0.00", by_source: {} };
+    });
+    renderLight(<MemoryRouter initialEntries={["/funds?tab=capital"]}><FinancePage /></MemoryRouter>, { user: "admin" });
+    await waitFor(() => expect(reportsApi.investmentFlows).toHaveBeenCalledTimes(2));
+    expect(document.querySelector(".finance-capital-ledger .ui-table-wrap")).toBeNull();
+    await act(async () => finish());
+    expect(await screen.findByText("利润提取")).toBeVisible();
+    expect(screen.getByText("暂无数据")).toBeVisible();
+  });
+
+  it("手机对账等待账户核对结束再展示下方对账列表，核对失败也能查看", async () => {
+    mobileOverview();
+    let fail!: () => void;
+    vi.mocked(reconciliationsApi.internalCheck).mockImplementationOnce(() => new Promise((_, reject) => {
+      fail = () => reject(new Error("核对失败"));
+    }));
+    renderLight(<FinancePage initialFundsTab="reconciliations" />, { user: "admin" });
+    await waitFor(() => expect(reconciliationsApi.internalCheck).toHaveBeenCalled());
+    expect(screen.queryByRole("heading", { name: "资金对账" })).toBeNull();
+    await act(async () => fail());
+    expect(await screen.findByText("核对失败")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "资金对账" })).toBeVisible();
+  });
+
+  it("手机押金初次查询结束前不提前显示押金明细标题", async () => {
+    mobileOverview();
+    let finish!: () => void;
+    vi.mocked(depositRows).mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve([]); }));
+    renderLight(<FinancePage initialFundsTab="deposits" />, { user: "admin" });
+    await waitFor(() => expect(depositRows).toHaveBeenCalled());
+    await waitFor(() => expect(document.querySelector(".deposit-panel")).toBeTruthy());
+    expect(screen.queryByRole("heading", { name: "押金明细" })).toBeNull();
+    await act(async () => finish());
+    expect(await screen.findByRole("heading", { name: "押金明细" })).toBeVisible();
+  });
 
   it.each(["PC", "H5"])("%s 总览下钻与返回复用账户，重新激活资金中心刷新一次", async platform => {
     if (platform === "H5") mobileOverview();

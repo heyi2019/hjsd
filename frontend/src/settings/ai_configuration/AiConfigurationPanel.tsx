@@ -2,7 +2,7 @@ import { FixedForm } from "@/shared/ui/FixedForm";
 /** 通用 AI 模型与设置目录（含 artwork 子目录）的主配置面板；与 ai_acquisition（微信获客）、ai_search_configuration（AI 搜问）、ai_training（训练样本）分工。 */
 import { AiModelRow } from "./AiModelRow";
 import { Alert, Form, Input, Space } from "antd";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
 import { aiConfigurationApi, type AiConfiguration } from "../../shared/api/aiConfiguration.api";
@@ -31,7 +31,7 @@ export function AiConfigurationPanel({ onSaved }: { onSaved?: (model: string) =>
   const mobile = useH5Viewport();
   const { triggerId } = useInlineEditorFocus(mobile, editing ? "deepseek" : null,
     loading || write.pending || connection.pending, editor);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (data) {
       setSaved(data);
       form.setFieldsValue({ model: data.model, api_key: "" });
@@ -74,7 +74,7 @@ export function AiConfigurationPanel({ onSaved }: { onSaved?: (model: string) =>
   const testButton = <PermissionButton permission="option-set.ai" htmlType="button" disabled={write.pending || loading || !!error}
     loading={connection.pending} onClick={() => void testConnection()}>测试连接</PermissionButton>;
   const testHelp = "测试使用已保存的密钥和模型，发送少量内容，可能产生少量费用。";
-  return <div className="ui-stack">
+  return <div className="ui-stack" aria-busy={loading && !saved}>
       <ErrorBanner error={error} onRetry={() => void reload()} retrying={loading} />
       <ErrorBanner error={write.error} />
       <ErrorBanner error={connection.error} />

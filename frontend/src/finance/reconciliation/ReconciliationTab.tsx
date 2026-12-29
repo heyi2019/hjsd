@@ -82,6 +82,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
   const { poolNames, activePoolIds } = usePoolIndex(pools);
   const { can } = useSession();
   const mobile = useH5Viewport();
+  const [checked, setChecked] = useState(false);
   const [originPool, setOriginPool] = useState<number>();
   const recordId = useContext(FinanceRecordScope);
   const reconciliationUnavailable = !reconciliationsReady || Boolean(reconciliationsError);
@@ -193,6 +194,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
   );
   const states = { matched: "已对平", open: "未核销", resolved: "已核销", calibrated: "已校准" } as const;
   const stateKeys = Object.keys(states) as (keyof typeof states)[];
+  const showTable = reconciliationsReady || reconciliationsError || pendingOnly || !summary;
   const filters = !mobile && !pendingOnly && !recordId && <>
     <ToolbarSelect aria-label="对账资金账户" placeholder="全部资金账户" allowClear showSearch optionFilterProp="label"
       disabled={!fundsReady} value={scope?.id} options={Array.from(poolNames, ([value, label]) => ({ value, label }))}
@@ -218,7 +220,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
     }))} />;
   return (
     <>
-    {!pendingOnly && !recordId && <AccountCheckPanel active={active} onTransferRepaired={ctrl.load} onAccount={account => {
+    {!pendingOnly && !recordId && <AccountCheckPanel active={active} onSettled={setChecked} onTransferRepaired={ctrl.load} onAccount={account => {
       if (!mobile) {
         setOriginPool(account.id);
         ctrl.setCheckState(undefined);
@@ -226,7 +228,7 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
       ctrl.setCheckAccount(account);
       document.querySelector(".reconciliation-panel")?.scrollIntoView({ block: "start" });
     }} />}
-    <ListPanelCard className="reconciliation-panel" filters={filters} filterLayout="flex" desktopLayout="summary"
+    {(pendingOnly || recordId || checked) && <ListPanelCard className="reconciliation-panel" filters={filters} filterLayout="flex" desktopLayout="summary"
       stats={mobile && !pendingOnly ? <section className="h5-reconciliation-stats">{stats}</section> : stats}
       title={panelTitle} createAction={mobile ? undefined : create}>
       {mobile && ctrl.checkAccount && <div className="finance-detail-context"><strong>{ctrl.checkAccount.name ?? "全部资金账户"} · {scope?.start ? `${scope.start} 至 ${scope.end}` : "全部日期"}</strong>
@@ -237,9 +239,9 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
       {mobile ? <H5FinanceList className="h5-reconciliation-list" icon={<ProfileOutlined aria-hidden />} title={panelTitle} unit="笔"
         count={pendingOnly || reconciliationUnavailable ? null : total} extra={create}>
         {summary}
-        {table}
-      </H5FinanceList> : <>{summary}{table}</>}
-    </ListPanelCard>
+        {showTable && table}
+      </H5FinanceList> : <>{summary}{showTable && table}</>}
+    </ListPanelCard>}
     {age != null && !pendingOnly && visible.has("difference") && visible.has("status") &&
       <ReconciliationAgeDetails key={JSON.stringify([age, scope, recordId])} age={age} scope={scope}
         columns={columns} processing={Boolean(conversion || ctrl.resolveTarget)}

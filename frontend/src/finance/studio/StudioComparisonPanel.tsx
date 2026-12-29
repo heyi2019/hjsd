@@ -19,7 +19,8 @@ export type ComparisonSelection = {
   amounts: StudioCategoryAmounts; category: string; direction: "IN" | "OUT"; range: StudioRange; currentStart: string; title: string; both: boolean;
 };
 
-export function StudioComparisonPanel({ active, revision, startDay, label, poolNames }: {
+export function StudioComparisonPanel({ active, waitingForLedger, revision, startDay, label, poolNames }: {
+  waitingForLedger?: boolean;
   active: boolean; revision: number; startDay: number; label: (code: string, direction: string) => string | undefined;
   poolNames: ReadonlyMap<number, string>;
 }) {
@@ -89,6 +90,7 @@ export function StudioComparisonPanel({ active, revision, startDay, label, poolN
       {mobile ? <span className="h5-studio-period-label">{periods[key]}</span> : periods[key]} {data[key].from_date} 至 {data[key].to_date}
     </span>)}
   </div>;
+  if (waitingForLedger || (!data && !error)) return null;
   return <ListPanelCard title="科目收支对比" className="studio-comparison" showH5Title>
     <ChartRegion loading={!data && !error} height={chartVisible ? (mobile ? 197 : 196) : 44}>
       {(!mobile || !chartVisible) && ranges}

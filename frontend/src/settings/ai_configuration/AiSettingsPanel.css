@@ -33,3 +33,16 @@
     color: var(--tech-cyan);
   }
 }
+
+/* 等上方的配置或统计就绪后再展示后续操作区，所有请求仍并行执行。 */
+.ai-settings-tabs {
+  & .ai-access-settings > .ant-card-loading ~ .ant-card,
+  & .ai-access-settings > .ant-card:has(.ui-stack[aria-busy="true"]),
+  & :is(.finder-training, .ai-usage-panels) > :has(.h5-list-skeleton, .page-loading) ~ .ant-card,
+  & .ai-usage-panels > :has(.wechat-ai-usage[aria-busy="true"]) ~ .ant-card,
+  & .wechat-lead-rules[aria-busy="true"] .wechat-lead-rules__actions,
+  & .finder-training > .page-loading ~ .ant-card,
+  & .ai-acquisition-panels > :has(.wechat-lead-rules[aria-busy="true"]) ~ .dictionary-section {
+    display: none;
+  }
+}

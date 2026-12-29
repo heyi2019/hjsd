@@ -33,8 +33,9 @@ function detailTone(key: string, value: string) {
 
 const explanation = "仅核对系统内流水与余额。实际余额有差异时，可在新增对账中校准。";
 
-export function AccountCheckPanel({ active, onAccount, onTransferRepaired }: {
+export function AccountCheckPanel({ active, onAccount, onTransferRepaired, onSettled }: {
   active: boolean;
+  onSettled?: (ready: true) => void;
   onAccount?: (account: { id: number; name: string; start: string; end: string }) => void;
   onTransferRepaired?: () => void;
 }) {
@@ -45,10 +46,11 @@ export function AccountCheckPanel({ active, onAccount, onTransferRepaired }: {
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState<string>();
   const [expanded, setExpanded] = useState<string[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
   const [revision, setRevision] = useState(0);
   const reload = useCallback(async () => {
     const token = request.start();
-    setData(undefined);
+    setRefreshing(true);
     setError(null);
     try {
       const result = await readAccountCheck();
@@ -60,9 +62,15 @@ export function AccountCheckPanel({ active, onAccount, onTransferRepaired }: {
     } catch (err) {
       if (!request.isCurrent(token)) return;
       request.onFailure(token, err, reload);
+      setData(undefined);
       setError(normalizeError(err));
+    } finally {
+      if (request.isCurrent(token)) setRefreshing(false);
     }
   }, [request]);
+  useEffect(() => {
+    if (data || error) onSettled?.(true);
+  }, [data, error, onSettled]);
   useEffect(() => { if (active) void reload(); }, [active, reload, revision]);
   function afterRepair() {
     onTransferRepaired?.();
@@ -71,7 +79,7 @@ export function AccountCheckPanel({ active, onAccount, onTransferRepaired }: {
   const loading = !active || (!data && !error);
   const period = active && data && `${data.start} 至 ${data.as_of}`;
   const check = <PermissionButton permission="reconciliation.read" type={mobile ? "link" : "default"}
-    icon={<ReloadOutlined aria-hidden />} loading={loading} onClick={reload}>重新核对</PermissionButton>;
+    icon={<ReloadOutlined aria-hidden />} loading={loading || refreshing} onClick={reload}>重新核对</PermissionButton>;
   function renderRows(data: AccountCheckResult) {
     const query = keyword.trim().toLowerCase();
     const rows = mobile ? data.items : data.items.filter(row =>
@@ -105,7 +113,7 @@ export function AccountCheckPanel({ active, onAccount, onTransferRepaired }: {
   }
   const total = data?.items.length ?? 0;
   const matched = data?.items.filter(row => row.matched).length ?? 0;
-  const content = <>
+  const content = <div aria-busy={refreshing} ref={node => { if (node) node.inert = refreshing; }}>
     <ErrorBanner error={error} />
     {loading && <Skeleton active title={false} paragraph={{ rows: mobile ? 2 : 3 }} />}
     {active && data && <Flex vertical gap={0}>
@@ -126,7 +134,7 @@ export function AccountCheckPanel({ active, onAccount, onTransferRepaired }: {
         {renderRows(data)}
       </>}
     </Flex>}
-  </>;
+  </div>;
   if (mobile) return <ListPanelCard className="account-check-panel" title="账户自动核对">
     <section className="h5-account-check">
       <div className="h5-finance-heading">

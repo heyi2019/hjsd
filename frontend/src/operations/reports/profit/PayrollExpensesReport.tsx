@@ -72,13 +72,13 @@ export default function PayrollExpensesReport({ range }: { range: ReportRange })
         {rows.length > 0 && !error && <PayrollTrendChart key={JSON.stringify([params.from, params.to])}
           rows={rows} period={params} employee={filter} />}
       </ChartRegion>
-      <DataTable<PayrollExpenseRow> columns={arrange(columns)} rows={sortDesc ? rows : [...rows].reverse()}
+      {!loading && <DataTable<PayrollExpenseRow> columns={arrange(columns)} rows={sortDesc ? rows : [...rows].reverse()}
         className="payroll-expense-records" rowKey="id" total={rows.length} pageSize={pageSize} loading={loading} loadFailed={Boolean(error)}
         h5Summary={["employee_name", "net", "paid_on", "recognized_on"]}
         resetKey={JSON.stringify([params.from, params.to, sortDesc, filter])}
         emptyText={<ReportEmpty range={range} personFocus={personFocus}
           message={filter ? "该员工在所选区间无工资发放记录" : "所选区间无工资发放记录"}
-          clearPerson={filter ? () => setEmployee(allPeople) : undefined} />} />
+          clearPerson={filter ? () => setEmployee(allPeople) : undefined} />} />}
     </ListPanelCard>
   </div>;
 }

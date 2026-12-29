@@ -1,3 +1,4 @@
+import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { UserAccessSimulation } from "./UserAccessSimulation";
 import { UserAccessReview } from "./UserAccessReview";
@@ -73,11 +74,12 @@ export function UsersPanel() {
     ];
     return arrange(admin ? definitions : definitions.filter(col => col.key === "actions" || ("dataIndex" in col && ["username", "display_name", "role"].includes(String(col.dataIndex)))));
   }, [admin, arrange, clearEditError, clearResetError, editForm, loadError, loaded, loading, mobile, resetForm, role, toggleUser]);
+  if (mobile && loading && !loaded) return <div role="status" aria-label="正在加载数据"><H5ListSkeleton rows={3} /></div>;
   return <>
-    {admin && !mobile && loaded && !loadError && <StatRow items={[
-      { label: "人员总数", icon: <IndicatorArt kind="staff" />, kind: "count", amount: rows.length },
-      { label: "启用人员", icon: <IndicatorArt kind="activeStaff" />, kind: "count", amount: rows.filter(user => user.is_active).length },
-      { label: "团队数量", icon: <IndicatorArt kind="teams" />, kind: "count", amount: loaded.teamCount },
+    {admin && !mobile && !loadError && <StatRow items={[
+      { label: "人员总数", icon: <IndicatorArt kind="staff" />, kind: "count", amount: loaded ? rows.length : null },
+      { label: "启用人员", icon: <IndicatorArt kind="activeStaff" />, kind: "count", amount: loaded ? rows.filter(user => user.is_active).length : null },
+      { label: "团队数量", icon: <IndicatorArt kind="teams" />, kind: "count", amount: loaded?.teamCount ?? null },
     ]} />}
     <ListCard className="organization-panel settings-record-card h5-settings-cards" headingLevel={3}
       title={<>{mobile && <H5SettingsIcon name="team" size={21} />}已配置人员</>} extra={createButton}>

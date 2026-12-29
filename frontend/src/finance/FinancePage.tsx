@@ -15,6 +15,7 @@ import "@h5/finance/H5Finance.css";
 import "./FinancePage.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Tabs } from "antd";
+import { H5PayrollLoading } from "@h5/finance/payroll/H5PayrollLoading";
 import { memo, Suspense, useEffect, useState, type ReactNode } from "react";
 import { ErrorBanner } from "../shared/ui";
 import { DataTableLoadingProvider } from "../shared/ui/lists/DataTable";
@@ -156,7 +157,7 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
   const detailTitle = detail?.kind === "account" ? (detail.direction === "IN" ? "账户收入流水" : detail.direction === "OUT" ? "账户支出流水" : "账户明细") : detail?.kind === "outflow" ? "本期流出流水" : detail?.kind === "inflow" ? "本期流入流水" : undefined;
   const cashflowTab = activeTab === "cashflows" || activeTab === "studio-operations";
   // 首次账户读取前和刷新期间都暂停自动核对，读取失败后仍允许独立核对。
-  const checkAccounts = active && activeTab === "reconciliations" && !funds.fundsLoading && (funds.fundsReady || Boolean(funds.fundsError));
+  const checkAccounts = active && activeTab === "reconciliations";
   const waitingForPeriod = active && !periodState.ready && !periodState.error && cashflowTab;
   if (!activeTab) return <p role="status">暂无可查看的资金页面</p>;
   return (
@@ -198,7 +199,7 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
           },
           { key: "studio-operations", label: preloadLabel("工作室运营", StudioExpensePanel.preload), children: <Suspense fallback={loadingTab}><StudioExpensePanel pools={funds.pools} ctrl={studio} periodState={periodState} /></Suspense> },
           { key: "capital", label: preloadLabel("资本收支", CapitalPanel.preload), children: <Suspense fallback={loadingTab}><CapitalPanel active={active && activeTab === "capital"} periodState={periodState} refreshFunds={funds.reloadFunds} /></Suspense> },
-          ...(can("payroll.read") ? [{ key: "payroll", label: preloadLabel("工资发放", PayrollPanel.preload), children: <Suspense fallback={loadingTab}>
+          ...(can("payroll.read") ? [{ key: "payroll", label: preloadLabel("工资发放", PayrollPanel.preload), children: <Suspense fallback={mobile ? <H5PayrollLoading /> : loadingTab}>
             <PayrollPanel active={active && activeTab === "payroll"} pools={funds.pools} balances={funds.balances} fundsReady={funds.fundsReady} reloadFunds={funds.reloadFunds} />
           </Suspense> }] : []),
           { key: "deposits", label: preloadLabel("押金", DepositSection.preload), children: <Suspense fallback={loadingTab}><DepositSection poolId={detail?.kind === "deposits" ? detail.pool : undefined} ctrl={deposit} onLeave={detail?.kind === "deposits" ? () => navigate("deposits") : undefined} /></Suspense> },

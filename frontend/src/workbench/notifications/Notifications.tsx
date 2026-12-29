@@ -52,10 +52,18 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
   const contractNo = selected && ["INSTALLMENT_DUE", "INSTALLMENT_OVERDUE", "INSTALLMENT_FOLLOWUP", "INSTALLMENT_MISSED"].includes(selected.notification_type ?? "")
     ? selected.message.match(/合约\s+([^·\s]+)/)?.[1] : undefined;
   const pendingIds = useMemo(() => new Set(pendingDetails), [pendingDetails]);
+  // 切分类时只保留上一屏的高度，旧消息仍立即清空，空分类加载完后自然收起。
+  const reserveHeight = props.mobile && notificationLoading && !ordered.length;
   const inbox = expanded && (
       <ListCard headingLevel={3} title={props.mobile ? undefined : inboxTitle}>
-        <Tabs activeKey={category} onChange={(value) => setCategory(value as NotificationCategory)} items={categories} />
-        <div ref={scrollRef} className="notifications__scroll" onScroll={(event) => { const el = event.currentTarget; if (el.scrollTop <= 0 && refreshSyncedReminders()) return; if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) void loadMore(); }}>
+        <Tabs activeKey={category} onChange={(value) => {
+          const list = scrollRef.current;
+          if (props.mobile && list) list.style.setProperty("--message-list-height", list.offsetHeight + "px");
+          setCategory(value as NotificationCategory);
+        }} items={categories} />
+        <div ref={scrollRef} className="notifications__scroll"
+          data-reserve-height={reserveHeight || undefined}
+          onScroll={(event) => { const el = event.currentTarget; if (el.scrollTop <= 0 && refreshSyncedReminders()) return; if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) void loadMore(); }}>
         {reminderSyncError && category !== "sale" ? <div><Typography.Text type="warning">提醒同步失败。</Typography.Text> <button type="button" onClick={retryReminders}>重试</button></div> : null}
         {notificationError ? <div><Typography.Text type="warning">{notificationError}</Typography.Text> <button type="button" onClick={() => { if (retryItem) void openNotification(retryItem); else if (notifications.length) void loadMore(); else setReload((n) => n + 1); }}>重试</button></div> : null}
         {failedDetails.length ? <div><Typography.Text type="warning">分润详情加载失败。</Typography.Text> <button type="button" disabled={detailsRetrying} onClick={() => void retryDetails()}>重试分润详情</button></div> : null}

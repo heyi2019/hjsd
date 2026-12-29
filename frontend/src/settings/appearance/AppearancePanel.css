@@ -104,3 +104,5 @@
 .appearance-warning { color: var(--warning-ink); }
 .settings-desktop .appearance-theme-preview { margin-bottom: var(--space-2); }
 .settings-desktop .theme-options .ant-radio-wrapper { min-width: 0; }
+
+.settings-desktop .system-branding.ant-card-loading ~ .ant-card { display: none; }

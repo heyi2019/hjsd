@@ -1,3 +1,4 @@
+import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import { useListColumnTouchSort } from "@h5/settings/config_center/useListColumnTouchSort";
 import { H5SettingsIcon } from "@h5/settings/shared/H5SettingsIcon";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
@@ -273,11 +274,12 @@ export function ListColumnsPanel() {
     </PermissionGate>}
   </>;
 
+  if (mobile && loading && !scopes.length) return <div role="status" aria-label="正在加载数据"><H5ListSkeleton rows={3} /></div>;
   return (
     <section className="ui-stack ui-stack--compact-heading list-columns-panel">
       <ErrorBanner error={loadError} onRetry={() => void reloadPanel()} retrying={loading} />
       {mobile ? <div className="h5-list-column-tools">{controls}</div> : controls}
-      {(loadError && !rows.length) || paginationOnly ? null : <div ref={detail} className="list-columns__detail" data-testid="list-columns-detail">
+      {(loading && !scopes.length) || (loadError && !rows.length) || paginationOnly ? null : <div ref={detail} className="list-columns__detail" data-testid="list-columns-detail">
         <DataTable<ListColumnConfig>
           className="master-data-records"
           h5Summary={["label", "key", "sort_order"]}

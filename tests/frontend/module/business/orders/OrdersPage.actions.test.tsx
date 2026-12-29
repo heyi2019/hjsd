@@ -419,7 +419,9 @@ describe("OrdersPage：操作与筛选分支", () => {
     const menu = within(await screen.findByRole("menu"));
     expect(menu.queryByRole("menuitem", { name: "编辑账号" })).toBeNull();
     await ui.click(menu.getByRole("menuitem", { name: "编辑" }));
-    expect(await screen.findByRole("button", { name: "保存修改" })).toBeInTheDocument();
+    // 详情与表单资料并行加载后才会展开编辑行。
+    const save = await screen.findByRole("button", { name: "保存修改" }, { timeout: 5000 });
+    expect(save).toBeVisible();
     expect(screen.queryByLabelText("编辑游戏账号/产品")).toBeNull();
   });
 

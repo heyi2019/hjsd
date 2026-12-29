@@ -294,8 +294,8 @@ interface SessionValue {
 
 export const SessionContext = createContext<SessionValue | null>(null);
 
-function accessKey(username: string, role: string, scope: string, teams: number[], permissions?: string[] | null) {
-  return JSON.stringify([username, role, scope, [...teams].sort(), [...(permissions ?? ROLE_PERMISSIONS[role] ?? [])].sort()]);
+function accessKey(username: string, role: string, scope: string, teams: number[], pools: number[], permissions?: string[] | null) {
+  return JSON.stringify([username, role, scope, [...teams].sort(), [...pools].sort(), [...(permissions ?? ROLE_PERMISSIONS[role] ?? [])].sort()]);
 }
 
 // 轮询返回的是新数组。内容和顺序未变时保留引用，避免通知所有会话消费者。
@@ -337,6 +337,7 @@ export function SessionProvider({
   const [employeeCode, setEmployeeCode] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [teamScope, setTeamScope] = useState<ReturnType<typeof loadTeamScope>>();
+  const [poolIds, setPoolIds] = useState<number[]>([]);
   const [teamIds, setTeamIds] = useState<number[]>([]);
   const [ownerScope, setOwnerScope] = useState<"SELF" | "TEAM" | "ALL">(() => import.meta.env.DEV && currentDevUser() === "admin" ? "ALL" : "SELF");
   // DEV 态始终视为已登录，使用 X-Dev-User 直通，不受残留生产 token 或首次改密状态影响。
@@ -345,8 +346,8 @@ export function SessionProvider({
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [accessRevision, setAccessRevision] = useState(0);
   const currentAccess = useMemo(
-    () => accessKey(username, role, ownerScope, teamIds, serverPermissions),
-    [username, role, ownerScope, teamIds, serverPermissions],
+    () => accessKey(username, role, ownerScope, teamIds, poolIds, serverPermissions),
+    [username, role, ownerScope, teamIds, poolIds, serverPermissions],
   );
   const firstProfile = useRef(initialProfile);
   const sessionGeneration = useRef(0);
@@ -384,6 +385,7 @@ export function SessionProvider({
         setDisplayName(current.display_name ?? null);
         setTeamScope(loadTeamScope(current));
         setTeamIds(current.team_ids ?? []);
+        setPoolIds(current.pool_ids ?? []);
         setOwnerScope(current.owner_scope ?? (current.role.toLowerCase() === "admin" ? "ALL" : "SELF"));
         if (!isDev) setMustChangePassword(Boolean(current.must_change_password));
       } catch (error) {
@@ -409,6 +411,7 @@ export function SessionProvider({
     resetTeamScope();
     setTeamScope(undefined);
     setTeamIds([]);
+    setPoolIds([]);
     setOwnerScope("SELF");
     setMustChangePassword(false);
     setSessionError(message);
@@ -464,7 +467,7 @@ export function SessionProvider({
         const nextRole = current.role.toLowerCase();
         const nextScope = current.owner_scope ?? (nextRole === "admin" ? "ALL" : "SELF");
         // 同一令牌的授权也会变化。清掉旧请求和常驻页面，避免继续显示原范围的数据。
-        if (currentAccess !== accessKey(current.username, nextRole, nextScope, current.team_ids ?? [], current.permissions)) {
+        if (currentAccess !== accessKey(current.username, nextRole, nextScope, current.team_ids ?? [], current.pool_ids ?? [], current.permissions)) {
           clearApiCache();
           setAccessRevision((revision) => revision + 1);
         }
@@ -476,6 +479,7 @@ export function SessionProvider({
         setEmployeeCode(current.employee_code ?? null);
         setDisplayName(current.display_name ?? null);
         setTeamIds(previous => retainList(previous, current.team_ids ?? []));
+        setPoolIds(previous => retainList(previous, current.pool_ids ?? []));
         setOwnerScope(nextScope);
         setMustChangePassword(Boolean(current.must_change_password));
       } catch (error) {
@@ -499,6 +503,7 @@ export function SessionProvider({
     resetTeamScope();
     setTeamScope(undefined);
     setTeamIds([]);
+    setPoolIds([]);
     setOwnerScope(next === "admin" ? "ALL" : "SELF");
   }, []);
   const login = useCallback(async (account: string, password: string) => {
@@ -515,6 +520,7 @@ export function SessionProvider({
       resetTeamScope();
       setTeamScope(undefined);
       setTeamIds([]);
+      setPoolIds([]);
       setOwnerScope("ALL");
       setMustChangePassword(false);
       setAuthenticated(true);
@@ -532,6 +538,7 @@ export function SessionProvider({
     resetTeamScope();
     setTeamScope(loadTeamScope(loggedIn));
     setTeamIds(loggedIn.team_ids ?? []);
+    setPoolIds(loggedIn.pool_ids ?? []);
     setOwnerScope(loggedIn.owner_scope ?? (loggedIn.role.toLowerCase() === "admin" ? "ALL" : "SELF"));
     setMustChangePassword(Boolean(loggedIn.must_change_password));
     setAuthenticated(true);
@@ -545,6 +552,7 @@ export function SessionProvider({
     setEmployeeCode(updated.employee_code ?? null);
     setDisplayName(updated.display_name ?? null);
     setTeamIds(updated.team_ids ?? []);
+    setPoolIds(updated.pool_ids ?? []);
   }, []);
   const changePassword = useCallback(async (oldPassword: string, newPassword: string) => {
     const generation = sessionGeneration.current;

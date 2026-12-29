@@ -362,6 +362,33 @@ describe("useSession 边界", () => {
     }
   });
 
+  it("只撤回资金账户也清空常驻明细，账户顺序改变时保留原页面", async () => {
+    vi.stubEnv("DEV", false);
+    localStorage.setItem(ACCESS_TOKEN_KEY, "pool-token");
+    const profile = {
+      id: 7, username: "cashier", role: "FINANCE", display_name: "财务",
+      team_ids: [1], permissions: ["cashflow.read", "finance.read"], pool_ids: [1, 2],
+    };
+    vi.mocked(client.currentUser).mockResolvedValueOnce(profile)
+      .mockResolvedValueOnce({ ...profile, pool_ids: [2, 1] })
+      .mockResolvedValueOnce({ ...profile, pool_ids: [1] });
+    try {
+      renderLight(<><Probe /><input aria-label="已加载的流水" /></>, { syncDevUser: true });
+      await waitFor(() => expect(screen.getByTestId("username")).toHaveTextContent("cashier"));
+      await ui.type(screen.getByLabelText("已加载的流水"), "账户2旧数据");
+      vi.mocked(client.clearApiCache).mockClear();
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(screen.getByLabelText("已加载的流水")).toHaveValue("账户2旧数据");
+      expect(client.clearApiCache).not.toHaveBeenCalled();
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(screen.getByLabelText("已加载的流水")).toHaveValue("");
+      expect(client.clearApiCache).toHaveBeenCalledTimes(1);
+    } finally {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("返回页面时从后端刷新当前角色", async () => {
     vi.stubEnv("DEV", false);
     localStorage.setItem(ACCESS_TOKEN_KEY, "token");

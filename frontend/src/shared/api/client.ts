@@ -71,6 +71,7 @@ export type SessionUser = {
   display_name: string;
   permissions?: string[] | null;
   team_ids?: number[];
+  pool_ids?: number[];
   team_choices?: TeamChoice[];
   owner_scope?: "SELF" | "TEAM" | "ALL";
   must_change_password?: boolean;

@@ -368,9 +368,31 @@ export function inspectFocus() {
     }
   }
   const css = getComputedStyle(el);
+  const box = (visible(el) ? el : ring ?? el).getBoundingClientRect();
   return {
+    outside: box.top >= innerHeight || box.bottom <= 0 || box.left >= innerWidth || box.right <= 0,
+    inDialog: !!el.closest('[role="dialog"],[role="alertdialog"],dialog'),
     tag: el.localName, text: el.isContentEditable || el.matches("textarea,input") ? "输入控件" : (el.textContent || el.getAttribute("aria-label") || "").trim().slice(0,24),
     visible: visible(el) || Boolean(ring), opacity: css.opacity, outline: css.outlineStyle,
     boxShadow: css.boxShadow !== "none", focusRing: Boolean(ring), ringOwner: ring?.localName,
   };
+}
+
+// 只移动焦点，不按回车或空格。透明代理以实际可见的外框为准。
+export async function measureFocusPath(page, {forward=12, reverse=4, modal=false}={}) {
+  const samples = [];
+  for (let i=0; i<forward+reverse; i++) {
+    await page.evaluate(captureFocusStyles);
+    await page.keyboard.press(i<forward ? "Tab" : "Shift+Tab");
+    await page.evaluate(async () => {
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const transitions = document.getAnimations().filter(a=>a.playState==="running" &&
+        a.playbackRate>0 && a.effect?.getComputedTiming().endTime/a.playbackRate<=1000);
+      await Promise.allSettled(transitions.map(a=>a.finished));
+    });
+    const info = await page.evaluate(inspectFocus);
+    if (info) samples.push({...info,step:i+1});
+  }
+  const failures = samples.filter(s=>!s.visible || !s.focusRing || s.outside || (modal && !s.inDialog));
+  return {sampled:samples.length,failed:failures.length,failures,samples};
 }

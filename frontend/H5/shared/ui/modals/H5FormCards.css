@@ -96,7 +96,6 @@
       margin-inline-start: auto;
       &[aria-expanded="false"] svg { transform: rotate(180deg); }
       &::before { content: ""; position: absolute; inset: 0; }
-      &:focus-visible { outline: none; }
       &:focus-visible::before { outline: 2px solid var(--color-primary); border-radius: var(--radius-xs); }
     }
     & .business-registration-section__action:not([hidden]) + .h5-form-card-toggle { margin-inline-start: 0; }

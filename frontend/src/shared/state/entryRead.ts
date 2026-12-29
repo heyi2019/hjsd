@@ -1,3 +1,5 @@
+import { readExhausted } from "../reload/recoveryPolicy";
+
 // 只交接直达页面时外壳的首次服务端读取。面板接手即清空，不缓存页面数据或重试结果。
 export function createEntryRead<T>(path: string) {
   let pending: { request: Promise<T>; value?: T; current: () => boolean } | undefined;
@@ -14,7 +16,7 @@ export function createEntryRead<T>(path: string) {
     const offered = pending;
     void request.then(
       value => { if (pending === offered) offered.value = value; },
-      () => { if (pending === offered) clear(); },
+      error => { if (pending === offered && !readExhausted(error)) clear(); },
     );
   }
   // 渲染可被打断，首次绘制只查看已完成的结果，正式读取时再交接。
@@ -26,7 +28,10 @@ export function createEntryRead<T>(path: string) {
     clear();
     if (!entry?.current()) return load();
     // 外壳在切回前台时可能取消旧请求。面板仍可独立完成初始化。
-    return entry.request.catch(() => load());
+    return entry.request.catch(error => {
+      if (readExhausted(error)) throw error;
+      return load();
+    });
   }
   return { offer, read, peek, clear };
 }

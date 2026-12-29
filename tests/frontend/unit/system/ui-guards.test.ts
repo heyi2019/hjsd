@@ -1024,6 +1024,11 @@ it("实测表单缺少实例、焦点或无障碍明细统一标记缺测", () =
       assert(row.missing.includes(key));assert.equal(report.ruleCoverage[key].missing,1);
     }
     assert.equal(report.inventory.component.formPair.missing,9);
+    row.boundaries.width=390;
+    row.boundaries.viewportName="mobile-standard";
+    assert.equal(summarizeViews([row]).ruleCoverage.focus.missing,1);
+    row.focus={sampled:16,failed:0};
+    assert.equal(summarizeViews([row]).ruleCoverage.focus.missing,0);
     row.a11y={};row.contrast={};
     assert.equal(summarizeViews([row]).statusCounts["未覆盖"],1);
   `],{cwd:path.join(REPO,"frontend"),encoding:"utf8"});

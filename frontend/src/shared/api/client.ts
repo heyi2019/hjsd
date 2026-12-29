@@ -156,10 +156,6 @@ export async function logout(): Promise<void> {
 }
 
 
-/** 后端不可达标记：页面据此显示「连接失败」横幅，而不是静默渲染空态。
- *  典型场景：后端未启动 / 端口错 / CORS 预检被拒 —— 三者都表现为 response 为空。 */
-let lastNetworkFailure: { url: string; reason: string } | null = null;
-
 // 连接中断或网关丢失响应时，服务端事务可能已经提交。
 function uncertainWrite(error: unknown) {
   if (!axios.isAxiosError(error) || axios.isCancel(error) || !error.config) return false;
@@ -172,7 +168,6 @@ function uncertainWrite(error: unknown) {
 
 api.interceptors.response.use(
   (response: AxiosResponse) => {
-    lastNetworkFailure = null;
     const config = response.config as CacheAwareRequestConfig;
     const method = config?.method?.toUpperCase() ?? "GET";
     const isRead = method === "GET" || (method === "POST" && config.readOnlyPost);
@@ -243,7 +238,7 @@ api.interceptors.response.use(
     }
     if (axios.isAxiosError(error) && !error.response && !axios.isCancel(error)) {
       const url = String(error.config?.url ?? "");
-      lastNetworkFailure = {
+      const failure = {
         url,
         reason: connectionFailureKind(error) === "timeout" ? "请求超时" : "无法连接后端",
       };
@@ -252,20 +247,13 @@ api.interceptors.response.use(
       }
       // 便于在浏览器控制台直接定位，不必翻 Network 面板。
       console.error(
-        `[API] 后端不可达：${lastNetworkFailure.reason} ${API_BASE}${url}` +
+        `[API] 后端不可达：${failure.reason} ${API_BASE}${url}` +
           (error.message ? ` (${error.message})` : ""),
       );
     }
     return Promise.reject(error);
   },
 );
-
-/** 读取当前后端连接状态；无失败记录或已恢复时返回 null。 */
-function backendConnectionError(): string | null {
-  if (!lastNetworkFailure) return null;
-  return `${lastNetworkFailure.reason}：${API_BASE}${lastNetworkFailure.url}。` +
-    "请确认后端已启动且端口正确；若页面数据为空但无报错，通常是 CORS 拒绝了本端口。";
-}
 
 /** 从 axios 错误里抽出 v1 统一错误体。 */
 export interface NormalizedError {
@@ -300,11 +288,11 @@ export function normalizeError(error: unknown): NormalizedError {
     if (error.response && error.response.status >= 500) {
       return error.response.status === 503
         ? {
-            message: "后端服务未连接或启动异常，请检查后端服务和端口。",
+            message: "服务暂时不可用，请稍后重试。",
             code: "BACKEND_UNAVAILABLE",
           }
         : {
-            message: "后端接口返回异常，请查看后端日志。",
+            message: "服务暂时出错，请稍后重试。",
             code: "BACKEND_ERROR",
           };
     }
@@ -314,7 +302,9 @@ export function normalizeError(error: unknown): NormalizedError {
 
     // 无响应体：后端不可达 / 超时 / 被 CORS 拒绝
     if (!error.response) {
-      return { message: backendConnectionError() ?? error.message };
+      return { message: connectionFailureKind(error) === "timeout"
+        ? "请求超时，请稍后重试。"
+        : "网络连接失败，请检查网络后重试。" };
     }
     return { message: error.message };
   }

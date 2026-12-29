@@ -140,3 +140,10 @@ main#main-content:focus-visible {
   font: var(--font-body-s);
   cursor: pointer;
 }
+
+/* 可滚动面板内的链接、开关、折叠控件和关闭按钮采用内描边，避免边缘裁切。 */
+:root body :is(a[href], .ant-switch, .ant-collapse-header[role], .ant-modal-close, .ant-drawer-close, .h5-form-card-toggle):focus-visible,
+:root body .ui-filter-search .ant-input-group:has(input:focus-visible) {
+  outline: var(--border-w-2) solid var(--color-primary);
+  outline-offset: calc(-1 * var(--border-w-2));
+}

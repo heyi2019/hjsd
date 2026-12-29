@@ -161,7 +161,7 @@ describe("normalizeError：只认 v1 统一错误结构", () => {
     const err = axiosError({ responseData: { code: "VALIDATION_ERROR", message: "金额不能为负" } });
     expect(normalizeError(err)).toEqual({ message: "金额不能为负", code: "VALIDATION_ERROR" });
     for (const [status, code, message, expectedCode, expectedMessage] of [
-      [500, "INTERNAL", "boom", "BACKEND_ERROR", "后端接口返回异常，请查看后端日志。"],
+      [500, "INTERNAL", "boom", "BACKEND_ERROR", "服务暂时出错，请稍后重试。"],
       [422, "BUSINESS_ERROR", "业务校验未通过", "BUSINESS_ERROR", "业务校验未通过"],
     ] as const) {
       expect(normalizeError(axiosError({ status, responseData: { code, message } }))).toEqual({ message: expectedMessage, code: expectedCode });
@@ -174,12 +174,12 @@ describe("normalizeError：只认 v1 统一错误结构", () => {
     }
     {
       const err = axiosError({ status: 503, responseData: { status: "error", database_status: "unavailable" } });
-      expect(normalizeError(err).message).toContain("后端");
+      expect(normalizeError(err).message).toBe("服务暂时不可用，请稍后重试。");
     }
     {
       const err = axiosError({ status: 500, responseData: "Internal Server Error" });
       expect(normalizeError(err)).toEqual({
-        message: "后端接口返回异常，请查看后端日志。",
+        message: "服务暂时出错，请稍后重试。",
         code: "BACKEND_ERROR",
       });
     }
@@ -191,7 +191,7 @@ describe("normalizeError：只认 v1 统一错误结构", () => {
       const err = axiosError({ hasResponse: false, message: "Network Error" });
       const out = normalizeError(err);
       expect(typeof out.message).toBe("string");
-      expect(out.message.length).toBeGreaterThan(0);
+      expect(out.message).toBe("网络连接失败，请检查网络后重试。");
     }
     {
       expect(normalizeError("boom")).toEqual({ message: "boom" });

@@ -183,6 +183,7 @@ if (repoChanges.length === 0 && !ci && !daily) {
 
 const browserAudit = path => /^frontend\/scripts\/ui\/ux-[^/]+\.mjs$/.test(path);
 const uiChanged = repoChanges.some(path =>
+  path === "tests/e2e/support/ui-runtime.ts" ||
   /^frontend\/(src|H5)\/.*\.(css|tsx)$/.test(path) || /^frontend\/scripts\/ui\/[^/]+\.mjs$/.test(path)
   || /^frontend\/H5\/shared\/hooks\/useH5(?:Modal)?Viewport\.ts$/.test(path)
   || /^tests\/e2e\/system\/smoke\.spec\.ts-snapshots\/.+\.png$/.test(path)

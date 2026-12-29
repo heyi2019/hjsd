@@ -1,4 +1,4 @@
-import { connectionFailed, connectionRestored, connectionFailureKind, isTransientGateway, probeDelay } from "./recoveryPolicy";
+import { readExhausted, connectionFailed, connectionRestored, connectionFailureKind, isTransientGateway, probeDelay } from "./recoveryPolicy";
 
 const probePassed = "erp:connection-probe-passed";
 // 只记录已确认的恢复，静默健康检查不产生新的重连机会。
@@ -160,7 +160,7 @@ export function createReferenceRecovery() {
         window.addEventListener("pageshow", resumeVisible);
         queueMicrotask(resumeVisible);
       }
-      if (!retried) window.addEventListener(probePassed, resume);
+      if (!retried && !readExhausted(error)) window.addEventListener(probePassed, resume);
     },
   };
 }

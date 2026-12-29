@@ -6,6 +6,7 @@ import path from "node:path";
 import { uiResponse } from "../support/ui-data";
 import { standard, auditStates, auditViewports } from "../../../frontend/scripts/ui/standards.mjs";
 import { expandedFilters, inspectBoundaries, measureBoundaries, waitForStableLayout } from "../../../frontend/scripts/ui/ux-boundaries.mjs";
+import { verifyFocus, verifyNavigation, verifyRecovery } from "../support/ui-runtime";
 import { installUiMock } from "../support/ui-mock";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { NAV_LABELS, navItem } from "../support/api-stub";
@@ -1483,5 +1484,37 @@ test("跨中心切换恢复双端列表滚动位置", {tag:"@mock-ui"},async ({p
     await expect(row).toBeVisible();
     await waitForStableLayout(page);
     await expect.poll(offset).toBe(before);
+  }
+});
+
+test("三主题双端键盘正反向遍历覆盖列表、筛选、表单和抽屉", {tag:"@mock-ui"}, async ({context},info)=>{
+  test.setTimeout(360000);
+  for(const theme of ["light","dark","black"]) {
+    const page=await context.newPage();
+    await page.addInitScript(t=>localStorage.setItem("heijin-theme-mode",t),theme);
+    const samples=await verifyFocus(page,theme);
+    await page.close();
+    await info.attach("focus-"+theme,{body:JSON.stringify(samples),contentType:"application/json"});
+  }
+});
+
+test("三主题跨端导航按权限核对入口、顺序、点击路由及唯一选中项", {tag:"@mock-ui"},async ({context})=>{
+  test.setTimeout(300000);
+  for(const theme of ["light","dark","black"]) {
+    const page=await context.newPage();
+    await page.addInitScript(t=>localStorage.setItem("heijin-theme-mode",t),theme);
+    await verifyNavigation(page,theme);
+    await page.close();
+  }
+});
+
+test("双端权限、客户和资金读取遇到服务错误及断网时限制补读并允许手动恢复", {tag:"@mock-ui"}, async ({context})=>{
+  test.setTimeout(360000);
+  for(const width of [390,1440]) for(const key of ["auth/me","customers","finance/overview"]) {
+    for(const status of [500,503,"offline"] as const) await test.step(width+" "+key+" "+status,async ()=>{
+      const page=await context.newPage();
+      try { await verifyRecovery(page,width,key,status); }
+      finally { await page.close(); }
+    });
   }
 });

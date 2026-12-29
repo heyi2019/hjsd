@@ -66,6 +66,8 @@ vi.mock("axios", async (importOriginal) => {
 
 import axios from "axios";
 import { loadTeamScope, resetTeamScope } from "@/shared/api/teamSelection";
+import { createReferenceRecovery } from "@/shared/reload/connectionRecovery";
+import { createEntryRead } from "@/shared/state/entryRead";
 import { captureReadScope, capturePrefetch, peekFreshGet, ACCESS_TOKEN_KEY, checkBackendHealth, clearApiCache, currentUser, setDevUser } from "@/shared/api/client";
 import { stocksApi } from "@/shared/api/stocks.api";
 import { customersApi } from "@/shared/api/customers.api";
@@ -483,6 +485,23 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
       await vi.advanceTimersByTimeAsync(5000);
       await failed;
       expect(transport).toHaveBeenCalledTimes(3);
+      const recovery = createReferenceRecovery();
+      const reload = vi.fn();
+      recovery.wait(offline, reload);
+      window.dispatchEvent(new Event("erp:connection-probe-passed"));
+      expect(reload).not.toHaveBeenCalled();
+      window.dispatchEvent(new Event("erp:connection-restored"));
+      expect(reload).toHaveBeenCalledTimes(1);
+      recovery.cancel();
+      const previousUrl = location.href;
+      history.replaceState(null, "", "#/example");
+      const entry = createEntryRead<string>("/example");
+      entry.offer(Promise.reject(offline), () => true);
+      await Promise.resolve();
+      const fallback = vi.fn(async () => "duplicate");
+      try { await expect(entry.read(fallback)).rejects.toBe(offline); }
+      finally { history.replaceState(null, "", previousUrl); }
+      expect(fallback).not.toHaveBeenCalled();
       transport.mockRejectedValueOnce(offline);
       const switched = expect(apiInstance().get("/orders")).rejects.toBe(offline);
       await vi.advanceTimersByTimeAsync(1);

@@ -1,7 +1,7 @@
 import { clearSessionCounts } from "./sessionCounts";
 import { requestTeamId } from "./teamSelection";
 import axios, { type AxiosAdapter, type AxiosInstance, type AxiosRequestConfig, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
-import { readRetryDelay, readRetryTimeout } from "../reload/recoveryPolicy";
+import { markReadExhausted, readRetryDelay, readRetryTimeout } from "../reload/recoveryPolicy";
 import { startConnectionTrace } from "./connectionDiagnostics";
 
 export type CacheAwareRequestConfig = AxiosRequestConfig & {
@@ -149,6 +149,7 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
         firstFailure ??= error;
         const delay = readRetryDelay(error, attempt);
         if (delay === undefined) {
+          if (attempt > 0) markReadExhausted(error);
           trace?.(firstFailure, attempt, false);
           throw error;
         }

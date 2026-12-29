@@ -7,6 +7,13 @@ export const moduleRetryDelay = { online: 800, offline: 10000 } as const;
 export const confirmationDelay = { online: 0, offline: 5000 } as const;
 export const confirmationTimeout = 3000;
 
+// 同一读取的错误会经过预读交接和页面恢复。只标记耗尽补读的请求，不缓存失败结果。
+const exhausted = new WeakSet<object>();
+export function markReadExhausted(error: object) { exhausted.add(error); }
+export function readExhausted(error: unknown) {
+  return typeof error === "object" && error !== null && exhausted.has(error);
+}
+
 const readDelays = [500, 1500] as const;
 export const readRetryTimeout = 3000;
 

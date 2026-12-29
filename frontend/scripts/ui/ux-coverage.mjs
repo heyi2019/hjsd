@@ -136,9 +136,9 @@ function missingEvidence({boundaries,focus,contrast,a11y}) {
   if (!count(pixels?.checked) || !count(pixels.failed) || !count(pixels.revealed) ||
       pixels.failed > pixels.checked || pixels.revealed > pixels.checked) missing.push("contrast.pixels");
   if (!count(a11y?.images) || !count(a11y.imgNoAlt) || a11y.imgNoAlt > a11y.images) missing.push("missing-alt");
-  const desktop = boundaries.width === auditViewports[0].w && boundaries.viewportName === auditViewports[0].name;
+  const defaultView = auditViewports.some(v=>v.name === boundaries.viewportName);
   if (!positive(boundaries.counts.actions)) missing.push("actions");
-  if ((desktop || focus) && (!positive(focus?.sampled) || !Number.isSafeInteger(focus.failed) ||
+  if ((defaultView || focus) && (!positive(focus?.sampled) || !Number.isSafeInteger(focus.failed) ||
       focus.failed < 0 || focus.failed > focus.sampled)) missing.push("focus");
   if (!positive(contrast?.scanned) || !Array.isArray(contrast.fails) || !Array.isArray(contrast.review)) missing.push("contrast");
   if (!positive(a11y?.controls) || !positive(a11y?.textCount) ||

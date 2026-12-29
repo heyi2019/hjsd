@@ -15,7 +15,7 @@
  */
 import { createRequire } from "node:module";
 import fs from "node:fs";
-import { captureFocusStyles, measureAccessibility, inspectContrast, inspectFocus } from "./ux-accessibility.mjs";
+import { measureAccessibility, inspectContrast, measureFocusPath } from "./ux-accessibility.mjs";
 import { standard, auditViewports as VIEWPORTS } from "./standards.mjs";
 import { measureContrast } from "./ux-contrast-pixels.mjs";
 import { stateViews, summarizeViews, accessibilityFailures, navigationTargets, summarizeCoverage } from "./ux-coverage.mjs";
@@ -127,26 +127,8 @@ async function navTo(page, p) {
       })),
     };
 
-    await page.evaluate(() => document.body.blur());
-    const tabSeq = []; let invisibleFocus = 0;
-    for (let i = 0; i < 20; i++) {
-      await page.evaluate(captureFocusStyles);
-      await page.keyboard.press("Tab");
-      // 等待 antd 焦点环 220ms 过渡动画结束再读，否则会读到透明首帧（F2 假阳性根因之一）
-      await page.waitForTimeout(320);
-      const info = await page.evaluate(inspectFocus);
-      if (info) { tabSeq.push(info); if (!info.visible) invisibleFocus++; }
-    }
-    // 焦点环判定以「元素自身或祖先是否有可见焦点反馈」为准，而非仅看元素自身
-    const noFocusRing = tabSeq.filter((t) => !t.focusRing).length;
-
-    // Tab 采样可能打开提示层。各视口先恢复无悬停、无焦点的默认态，再独立检查遮挡。
-    await page.evaluate(() => document.activeElement?.blur());
+    const tabSeq = [];
     await page.mouse.move(0, 0);
-    if (noFocusRing || invisibleFocus) {
-      console.error("[键盘焦点]", p.name, noFocusRing, invisibleFocus);
-      process.exitCode = 1;
-    }
     const responsive = {};
     for (const vp of VIEWPORTS) {
       await page.setViewportSize({ width: vp.w, height: vp.h });
@@ -158,7 +140,6 @@ async function navTo(page, p) {
       }));
       await page.evaluate(() => document.fonts.ready.then(() => true));
       const view = responsive[vp.name];
-      if (vp.w === VIEWPORTS[0].w) view.focus = {sampled:tabSeq.length,failed:tabSeq.filter(t=>!t.visible || !t.focusRing).length};
       view.theme = await page.locator("html").getAttribute("data-theme");
       view.surface = await page.locator("html").getAttribute("data-dark-surface");
       const expected = THEME === "system" ? await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
@@ -194,7 +175,37 @@ async function navTo(page, p) {
             contrast:await measureContrast(page),a11y:await measureAccessibility(page,true)});
         }
       }
+      // Tab 会滚动内层容器。下一档默认布局不能沿用键盘遍历后的滚动位置。
+      const positions = await page.evaluateHandle(() => {
+        const offsets = Array.from(document.querySelectorAll("*"))
+          .filter(n=>n.scrollHeight>n.clientHeight || n.scrollWidth>n.clientWidth)
+          .map(n=>[n,n.scrollTop,n.scrollLeft]);
+        const body = document.body;
+        const previous = body.getAttribute("tabindex");
+        body.tabIndex = -1;
+        body.focus({preventScroll:true});
+        if (previous === null) body.removeAttribute("tabindex");
+        else body.setAttribute("tabindex", previous);
+        return offsets;
+      });
+      const {samples,...focus} = await measureFocusPath(page,{forward:vp === VIEWPORTS[0] ? 20 : 12});
+      view.focus = focus;
+      tabSeq.push(...samples);
+      if (!focus.sampled || focus.failed) {
+        console.error("[键盘焦点]",p.name,vp.name,focus.failed,focus.sampled);
+        process.exitCode = 1;
+      }
+      await positions.evaluate(offsets => {
+        document.activeElement?.blur();
+        for (const [node,top,left] of offsets) {
+          if (node.isConnected && (node.scrollTop !== top || node.scrollLeft !== left))
+            node.scrollTo({top,left,behavior:"instant"});
+        }
+      });
+      await positions.dispose();
     }
+    const invisibleFocus = tabSeq.filter(t=>!t.visible || t.outside).length;
+    const noFocusRing = tabSeq.filter(t=>!t.focusRing).length;
 
     results.pages.push({
       key: p.key, name: p.name, navMs, ...meta,
@@ -209,14 +220,14 @@ async function navTo(page, p) {
     await page.close();
   }
 
-  // 错误可见性：全站 API 注入 500
+  // 错误可见性：权限读取注入 500
   {
     const { page } = await bootPage(context);
-    await page.route("**/api/**", (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ code: "INTERNAL", message: "boom", details: {} }) }));
+    await page.route("**/api/auth/me*", (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ code: "INTERNAL", message: "boom", details: {} }) }));
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForTimeout(5000);
     results.errorVisibility = await page.evaluate(() => {
-      const alerts = Array.from(document.querySelectorAll(".ant-alert-error, .ant-result-error, [role='alert']"));
+      const alerts = Array.from(document.querySelectorAll(".ant-alert-error, .ant-result-error, [role='alert'], [role='status']"));
       const text = document.body.innerText || "";
       return {
         alertNodes: alerts.length,
@@ -226,7 +237,17 @@ async function navTo(page, p) {
       };
     });
     await page.screenshot({ path: OUT + "/shots/error-500.png" });
-    console.error(`[ok] error500 alerts=${results.errorVisibility.alertNodes} kw=${results.errorVisibility.hasKeyword}`);
+    await page.unroute("**/api/auth/me*");
+    const retry = page.getByRole("status").getByRole("button",{name:"重新加载"});
+    if (!results.errorVisibility.alertNodes || !results.errorVisibility.hasKeyword.length || !await retry.isVisible()) {
+      process.exitCode = 1;
+      results.errorVisibility.recovered = false;
+    } else {
+      await retry.click();
+      await page.locator("#main-content").waitFor({state:"visible"});
+      results.errorVisibility.recovered = true;
+    }
+    console.error(`[验收] error500 alerts=${results.errorVisibility.alertNodes} kw=${results.errorVisibility.hasKeyword}`);
     await page.close();
   }
 
@@ -255,16 +276,18 @@ async function navTo(page, p) {
   // 响应式可逆性：1440 → 375 → 1440，看导航是否恢复
   {
     const { page } = await bootPage(context);
-    const before = await page.evaluate(() => Array.from(document.querySelectorAll(".nav-item")).filter((n) => n.getBoundingClientRect().width > 0).length);
+    const keys = () => page.locator("[data-nav-key]:visible").evaluateAll(nodes=>nodes.map(n=>n.dataset.navKey));
+    const before = await keys();
     await page.setViewportSize({ width: 375, height: 812 });
     await page.waitForTimeout(1000);
-    const mid = await page.evaluate(() => Array.from(document.querySelectorAll(".nav-item")).filter((n) => n.getBoundingClientRect().width > 0).length);
+    const mid = await keys();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForTimeout(1200);
-    const after = await page.evaluate(() => Array.from(document.querySelectorAll(".nav-item")).filter((n) => n.getBoundingClientRect().width > 0).length);
-    results.responsiveReversible = { navVisibleBefore: before, atMobile: mid, afterBack: after, recovered: before === after };
+    const after = await keys();
+    results.responsiveReversible = { navVisibleBefore: before, atMobile: mid, afterBack: after, recovered: !!before.length && !!mid.length && JSON.stringify(before) === JSON.stringify(after) };
+    if (!results.responsiveReversible.recovered) process.exitCode = 1;
     await page.screenshot({ path: OUT + "/shots/responsive-back-1440.png" });
-    console.error(`[ok] responsiveReversible ${before}/${mid}/${after}`);
+    console.error(`[验收] responsiveReversible ${before}/${mid}/${after}`);
     await page.close();
   }
 

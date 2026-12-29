@@ -282,6 +282,21 @@ describe("FinancePage：资金总览", () => {
     expect(within(accounts).getByRole("button", { name: "划转" })).toBeEnabled();
     expect(within(accounts).getAllByRole("row")).toHaveLength(3);
     expect(within(accounts).getAllByText("700.00")).toHaveLength(2);
+    const search = within(accounts).getByLabelText("资金账户搜索");
+    await ui.type(search, "pool-a");
+    expect(accounts).toHaveTextContent("可用余额小计 ¥700.00");
+    expect(within(accounts).queryByText("押金池")).toBeNull();
+    await ui.clear(search);
+    for (const [label, direction] of [["收入", "IN"], ["支出", "OUT"]]) {
+      await ui.click(await screen.findByRole("button", { name: `查看经营主池${label}流水` }));
+      await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+        pool_id: 1, direction, balance_flows: true, occurred_to: "2026-12-15", occurred_from: undefined, exclude_transfers: undefined,
+      })));
+      await ui.click(await screen.findByRole("button", { name: "返回总览" }));
+    }
+    await ui.click(await screen.findByRole("button", { name: "从经营主池划转" }));
+    const modal = await screen.findByRole("dialog", { name: "资金账户划转" });
+    expect(await within(modal).findByRole("region", { name: "划转预览" })).toHaveTextContent(/转出.*经营主池.*转入.*待选择/);
   });
   it("电脑端隐藏账户余额后，余额图和表格同步隐藏，仍可查看合计", async () => {
     restoreFinanceColumnsAfterTest();
@@ -292,7 +307,9 @@ describe("FinancePage：资金总览", () => {
     renderLight(<FinancePage />, { user: "admin" });
     await screen.findByRole("cell", { name: "经营主池" });
     await waitFor(() => expect(screen.queryByRole("columnheader", { name: "可用余额" })).toBeNull());
+    await ui.type(screen.getByLabelText("资金账户搜索"), "经营");
     expect(screen.queryByText("700.00")).toBeNull();
+    expect(screen.queryByText(/可用余额小计/)).toBeNull();
     expect(screen.getByRole("region", { name: "资金构成" })).toHaveTextContent("1,400.00");
   });
   it.each(["PC", "H5"])("%s 押金占用可按账户编码选择同名账户", async platform => {

@@ -32,6 +32,7 @@ FUND_POOLS = ListScope(
         ListColumn("expense", "支出"),
         ListColumn("deposit_held", "押金"),
         ListColumn("available", "可用余额"),
+        ListColumn("actions", "操作", default_fixed="right"),
     ),
 )
 

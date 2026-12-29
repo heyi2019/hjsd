@@ -23,12 +23,12 @@ export function useTransferActions({ load, write }: TransferActionsDeps) {
   const session = useRequestSession(transferOpen);
   const [transferForm] = Form.useForm();
 
-  const openTransfer = () => {
+  const openTransfer = (sourceId?: number) => {
     // 再次登记时只收起上一笔成功提示，避免它与本次重复确认同时出现。
     lastNotice.current?.();
     lastNotice.current = null;
     draft.reset();
-    transferForm.setFieldsValue({ occurred_on: today() });
+    transferForm.setFieldsValue({ occurred_on: today(), source_pool_id: sourceId, target_pool_id: undefined });
     setTransferOpen(true);
   };
 

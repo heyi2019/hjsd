@@ -130,7 +130,7 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
   }
   const period = (funds.overview ?? (activeTab === "overview" ? funds.refreshingOverview : null))?.period;
   const account = detail?.kind === "account" && detail.asOf === period?.as_of ? funds.balances[detail.pool] : undefined;
-  const detailTitle = detail?.kind === "account" ? "账户明细" : detail?.kind === "outflow" ? "本期流出流水" : detail?.kind === "inflow" ? "本期流入流水" : undefined;
+  const detailTitle = detail?.kind === "account" ? (detail.direction === "IN" ? "账户收入流水" : detail.direction === "OUT" ? "账户支出流水" : "账户明细") : detail?.kind === "outflow" ? "本期流出流水" : detail?.kind === "inflow" ? "本期流入流水" : undefined;
   const cashflowTab = activeTab === "cashflows" || activeTab === "studio-operations";
   // 首次账户读取前和刷新期间都暂停自动核对，读取失败后仍允许独立核对。
   const checkAccounts = active && activeTab === "reconciliations" && !funds.fundsLoading && (funds.fundsReady || Boolean(funds.fundsError));
@@ -143,7 +143,7 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
       {detail && activeTab === requestedTab && <div className="finance-detail-context">
         <button className="funds-detail-link" type="button" onClick={() => navigate("overview")}>返回总览</button>
-        <span>{detail.kind === "account" ? `${funds.pools.find(pool => pool.id === detail.pool)?.name ?? "账户"} · 截至 ${detail.asOf}${account ? ` · 可用余额 ${account.available} 元 · 累计校准 ${account.adjustment ?? "0.00"} 元` : ""}`
+        <span>{detail.kind === "account" ? `${funds.pools.find(pool => pool.id === detail.pool)?.name ?? "账户"} · 截至 ${detail.asOf}${detail.direction ? " · 含内部划转" : account ? ` · 可用余额 ${account.available} 元 · 累计校准 ${account.adjustment ?? "0.00"} 元` : ""}`
           : detail.kind === "deposits" ? (detail.pool ? (funds.pools.find(pool => pool.id === detail.pool)?.name ?? `账户 ${detail.pool}`) : "全部可见账户") + " · 押金剩余占用"
           : "start" in detail ? `${detail.start} 至 ${detail.asOf} · ${detail.kind === "inflow" ? "收入" : "支出"}（不含内部划转）` : `截至 ${detail.asOf} · 待核销记录`}</span>
         <button className="funds-detail-link" type="button" onClick={() => navigate(activeTab)}>查看全部{detail.kind === "pending" ? "对账记录" : detail.kind === "deposits" ? "押金" : "流水"}</button>
@@ -161,7 +161,7 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
             }}>
             <OverviewTab ctrl={funds} active={active && activeTab === "overview"}
               onDeposit={period && allowed.includes("deposits") && can("deposit.read") && can("deposit.read.studio") ? pool => navigate("deposits", { kind: "deposits", pool, asOf: period.as_of }) : undefined}
-              onAccount={period && allowed.includes("cashflows") ? (pool, day) => openCashflows({ kind: "account", pool, asOf: day ?? period.as_of }) : undefined}
+              onAccount={period && allowed.includes("cashflows") ? (pool, day, direction) => openCashflows({ kind: "account", pool, asOf: day ?? period.as_of, direction }) : undefined}
               onDay={allowed.includes("cashflows") ? (day, kind) => openCashflows({ kind, start: day, asOf: day }) : undefined}
               onInflow={period && allowed.includes("cashflows") ? () => openCashflows({ kind: "inflow", start: period.start, asOf: period.as_of }) : undefined}
               onOutflow={period && allowed.includes("cashflows") ? () => openCashflows({ kind: "outflow", start: period.start, asOf: period.as_of }) : undefined}

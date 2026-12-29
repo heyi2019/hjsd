@@ -12,7 +12,9 @@ export function readCashflowDetail(query: URLSearchParams): OverviewDetail | und
   if (tab === "reconciliations" && query.get("detail") === "pending") return { kind: "pending", asOf };
   if (tab !== "cashflows") return;
   if (query.get("detail") === "account") {
-    if (Number.isSafeInteger(pool) && pool > 0) return { kind: "account", pool, asOf };
+    const direction = query.get("account_direction");
+    if (Number.isSafeInteger(pool) && pool > 0) return { kind: "account", pool, asOf,
+      ...(direction === "IN" || direction === "OUT" ? { direction } : {}) };
   }
   const kind = query.get("detail");
   if (kind === "inflow" || kind === "outflow") {
@@ -22,9 +24,10 @@ export function readCashflowDetail(query: URLSearchParams): OverviewDetail | und
 }
 
 export function writeCashflowDetail(query: URLSearchParams, detail?: OverviewDetail) {
-  for (const key of ["detail", "as_of", "from", "pool_id"]) query.delete(key);
+  for (const key of ["detail", "as_of", "from", "pool_id", "account_direction"]) query.delete(key);
   if (!detail) return;
   query.set("detail", detail.kind);
+  if (detail.kind === "account" && detail.direction) query.set("account_direction", detail.direction);
   query.set("as_of", detail.asOf);
   if ("pool" in detail && detail.pool) query.set("pool_id", String(detail.pool));
   if ("start" in detail) query.set("from", detail.start);

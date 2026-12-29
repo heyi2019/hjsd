@@ -173,6 +173,10 @@
     & .ui-money { color: inherit; }
   }
   & .ant-card-head-title { display: flex; align-items: center; }
+  & .funds-account-subtotal { white-space: nowrap; }
+  & .funds-account-name + .ant-tag { margin-inline-start: var(--space-2); }
+  & .finance-overview-records .ant-table-tbody > tr.ant-table-row > td.ant-table-cell .ui-money--strong { font-weight: 600; }
+  & .finance-overview-records .funds-negative .ui-money { color: var(--warning-ink); }
   & .funds-account-name {
     display: inline-flex;
     align-items: center;

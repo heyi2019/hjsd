@@ -22,7 +22,7 @@ const FLOW_DIRECTION_OPTIONS = [
   { value: "OUT", label: "支出" },
 ];
 
-export type OverviewDetail = { kind: "account"; pool: number; asOf: string } | { kind: "outflow" | "inflow"; start: string; asOf: string } | { kind: "deposits"; pool?: number; asOf: string } | { kind: "pending"; asOf: string };
+export type OverviewDetail = { kind: "account"; pool: number; direction?: "IN" | "OUT"; asOf: string } | { kind: "outflow" | "inflow"; start: string; asOf: string } | { kind: "deposits"; pool?: number; asOf: string } | { kind: "pending"; asOf: string };
 
 export type CashflowDrilldown = Extract<OverviewDetail, { kind: "account" | "inflow" | "outflow" }>;
 export type PendingCashflows = MutableRefObject<{
@@ -38,7 +38,7 @@ function detailFilters(detail?: OverviewDetail) {
     pool_id: detail?.kind === "account" ? detail.pool : undefined,
     balance_flows: detail ? true : undefined,
     exclude_transfers: (detail && "start" in detail) || undefined,
-    direction: detail?.kind === "inflow" ? "IN" : detail?.kind === "outflow" ? "OUT" : undefined,
+    direction: detail?.kind === "account" ? detail.direction : detail?.kind === "inflow" ? "IN" : detail?.kind === "outflow" ? "OUT" : undefined,
   };
 }
 

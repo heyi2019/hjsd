@@ -41,27 +41,20 @@ export function QuickAccess({ warmupEnabled = true, onNavigate, onWorkbenchNavig
     .map(group => ({ ...group, items: group.items.filter(item => !hidden.includes(item.id)) }))
     .filter(group => group.items.length);
   useShortcutWarmup(warmupEnabled ? groups.flatMap(group => group.items.map(item => item.id)).join(",") : "", dataOwnerKey, shortcuts);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [studioOpen, setStudioOpen] = useState(false);
-  const [depositOpen, setDepositOpen] = useState(false);
-  const [aiSearchOpen, setAiSearchOpen] = useState(false);
-  const [createType, setCreateType] = useState<BusinessOrderType>("HS");
-  const openCreate = (orderType: BusinessOrderType) => {
-    setCreateType(orderType);
-    setCreateOpen(true);
-  };
+  const [dialog, setDialog] = useState<BusinessOrderType | "studio" | "deposit" | "finder" | null>(null);
+  const closeDialog = () => setDialog(null);
 
   const actions = {
     sell: () => {
       prefetchOnIntent("business", can);
       onNavigate?.("business", "inventory");
     },
-    HS: () => openCreate("HS"),
-    TH: () => openCreate("TH"),
-    DG: () => openCreate("DG"),
-    studio: () => setStudioOpen(true),
-    deposit: () => setDepositOpen(true),
-    finder: () => setAiSearchOpen(true),
+    HS: () => setDialog("HS"),
+    TH: () => setDialog("TH"),
+    DG: () => setDialog("DG"),
+    studio: () => setDialog("studio"),
+    deposit: () => setDialog("deposit"),
+    finder: () => setDialog("finder"),
     acquisition: () => onWorkbenchNavigate?.("/workbench/acquisition"),
     artwork: () => onWorkbenchNavigate?.("/workbench/artwork"),
     describe: () => onWorkbenchNavigate?.("/workbench/artwork/describe"),
@@ -92,15 +85,15 @@ export function QuickAccess({ warmupEnabled = true, onNavigate, onWorkbenchNavig
           </section>
         ))}
       </EntryRow>}
-      {aiSearchOpen && <AiFinderModal open mobile={mobile} onClose={() => setAiSearchOpen(false)} />}
-      {depositOpen && <DepositQuickRegister onClose={() => setDepositOpen(false)} onCreated={onCreated} />}
-      {studioOpen && <StudioQuickRegister onClose={() => setStudioOpen(false)} onCreated={onCreated} />}
-      {createOpen ? (
+      {dialog === "finder" && <AiFinderModal open mobile={mobile} onClose={closeDialog} />}
+      {dialog === "deposit" && <DepositQuickRegister onClose={closeDialog} onCreated={onCreated} />}
+      {dialog === "studio" && <StudioQuickRegister onClose={closeDialog} onCreated={onCreated} />}
+      {dialog === "HS" || dialog === "TH" || dialog === "DG" ? (
         <CreateBusinessModal
           open
-          onClose={() => setCreateOpen(false)}
+          onClose={closeDialog}
           onCreated={() => onCreated?.()}
-          initialOrderType={createType}
+          initialOrderType={dialog}
         />
       ) : null}
     </>

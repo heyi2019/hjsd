@@ -95,7 +95,7 @@ export function CustomerEditModal({
         )}
       >
         <BusinessRegistrationSection title="客户信息" h5Icon={<IdcardOutlined />} h5Submit={saveAction}>
-        <Form.Item name="display_name" label="名字" rules={[{ required: true }]}>
+        <Form.Item name="display_name" label="名字" rules={[{ required: true, whitespace: true, message: "请输入客户名字" }]}>
           <Input />
         </Form.Item>
         <Form.Item name="source" label="客户来源" extra={sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>

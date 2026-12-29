@@ -10,7 +10,7 @@ import { partyDetailPath } from "../../shared/lib/partyNavigation";
 import { useH5CustomerNavigation } from "@h5/customers/shared/useH5CustomerNavigation";
 import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { CustomerListEmpty } from "../shared/list/CustomerListEmpty";
-import { CustomerListSearch } from "../shared/list/CustomerListSearch";
+import { CustomerListSearch, PendingCustomerSearch } from "../shared/list/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { CustomerStatusFilter } from "../shared/list/CustomerStatusFilter";
 import "./CustomerPanel.css";
@@ -90,6 +90,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         }
         notices={
           <>
+            <PendingCustomerSearch input={searchInput} keyword={keyword} restore={setSearchInput} />
             <ErrorBanner error={error} onRetry={() => void load()} />
             {!error && <ErrorBanner error={summaryError} onRetry={() => void loadSummary()} retrying={summaryLoading} />}
           </>
@@ -136,7 +137,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           </>
         }
         exportAction={
-          <ExportButton permission="customer.export" aria-label="导出客户数据" loading={exporting} disabled={Boolean(error) || rows === null} onClick={() => void exportCustomers()} />
+          <ExportButton permission="customer.export" aria-label="导出客户数据" loading={exporting} disabled={loading || Boolean(error) || rows === null || searchInput.trim() !== keyword.trim()} onClick={() => void exportCustomers()} />
         }
         stats={stats}
       >

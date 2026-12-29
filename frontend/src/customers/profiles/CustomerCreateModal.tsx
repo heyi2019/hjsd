@@ -94,7 +94,7 @@ export function CustomerCreateModal({
       >
         <BusinessRegistrationSection title={mobile ? "客户信息" : "基础资料"} h5Icon={<IdcardOutlined />} h5Submit={createAction}
           description="联系方式允许重复；重复只提示候选，不拦截建档。扩展字段在「设置 › 表单字段 › 客户建档」维护，可随时增删。">
-          <CfgItem name="display_name" label="名字" rules={[{ required: true }] }>
+          <CfgItem name="display_name" label="名字" rules={[{ required: true, whitespace: true, message: "请输入客户名字" }] }>
             <Input />
           </CfgItem>
           <CfgItem name="source" label="客户来源" extra={sources.error && <ErrorBanner error={sources.error} onRetry={sources.retry} />}>

@@ -29,7 +29,7 @@
   font: var(--font-table-header);
 }
 .finance-desktop .account-check__columns > :is(:nth-child(2),:last-child),
-.finance-desktop .account-check__row > :is(.ui-money,.muted) { text-align: end; }
+.finance-desktop .account-check__row > :is(:nth-child(2),.muted) { text-align: end; }
 .finance-desktop .account-check__columns > :nth-child(3) { text-align: center; }
 .finance-desktop .account-check__row .ant-tag {
   justify-self: center;
@@ -136,3 +136,22 @@
   }
   & .business-registration-form .business-registration-group__fields > .ant-form-item.reconciliation-modal__reason { grid-column: 1 / -1; }
 }
+
+.finance-desktop .account-check__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--layout-filter-gap);
+  margin-bottom: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+.finance-desktop .account-check__tools .ui-toolbar-select { height: var(--ui-control-height); }
+.finance-desktop .account-check__tools .ui-search-field {
+  width: min(100%, var(--toolbar-search-max, 256px));
+  height: var(--ui-control-height);
+}
+.finance-desktop .account-check__negative .ui-money,
+.finance-desktop .account-check__invalid {
+  color: var(--warning-ink);
+}
+.finance-desktop .account-check__row .account-check__invalid { display: block; }

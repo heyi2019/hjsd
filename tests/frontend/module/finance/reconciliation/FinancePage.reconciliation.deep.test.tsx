@@ -1,4 +1,8 @@
-import { setupFinancePage, customReceipt, modalContent, pickSelect, reconciliationRows, ui } from "@fixtures/finance/financePageSetup";
+import { AccountCheckPanel } from "@/finance/reconciliation/AccountCheckPanel";
+import { cashflowPage } from "@fixtures/shared/api/api-responses";
+import { transfersApi } from "@/shared/api/transfers.api";
+import { cashflowsApi } from "@/shared/api/cashflows.api";
+import { cashflows, setupFinancePage, customReceipt, modalContent, pickSelect, reconciliationRows, ui } from "@fixtures/finance/financePageSetup";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
@@ -158,6 +162,47 @@ describe("FinancePage：资金对账深覆盖", () => {
       expected_correction_id: 81, statement_balance: "9980.01", reason: "复核笔误",
     }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("账户核对按异常优先，补录后重查并保留搜索、状态和展开账户", async () => {
+    const row = {
+      pool_name: "经营主池", pool_id: 1, opening: "0", inflow: "1", outflow: "2", transfer_in: "0",
+      transfer_out: "1", adjustment: "0", calculated_balance: "-2", system_balance: "-2",
+      difference: "0", flow_count: 3, matched: false, invalid_transfer_flows: ["ZC00001"],
+    };
+    const ok = { ...row, matched: true, invalid_transfer_flows: [] };
+    const other = { ...ok, pool_id: 2, pool_name: "押金池" };
+    const period = { start: today(), as_of: today(), end: today() };
+    vi.mocked(reconciliationsApi.internalCheck).mockResolvedValueOnce({ ...period, items: [other, row] })
+      .mockResolvedValue({ ...period, items: [other, ok] });
+    vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([{ ...cashflows[0], pool_id: 1,
+      flow_no: "ZC00001", source_type: "TRANSFER", source_id: "TRF-01", category: "TRANSFER",
+      accounting_attribute: "INTERNAL_TRANSFER", transfer_pair_state: "missing" }]));
+    vi.mocked(transfersApi.repair).mockResolvedValueOnce({ transfer_id: "TRF-01" } as never);
+    const refresh = vi.fn();
+    renderLight(<AccountCheckPanel active onTransferRepaired={refresh} />, { user: "admin" });
+    const name = await screen.findByText("经营主池");
+    expect(name.compareDocumentPosition(screen.getByText("押金池")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("需核查 1")).toBeVisible();
+    await ui.click(name);
+    await ui.type(screen.getByLabelText("核对账户搜索"), "经营");
+    expect(screen.queryByText("押金池")).toBeNull();
+    await pickSelect(document.body, 0, /需核查/);
+    await ui.click(screen.getByRole("button", { name: "复制流水号" }));
+    expect(await navigator.clipboard.readText()).toBe("ZC00001");
+    await ui.click(screen.getByText("ZC00001"));
+    await ui.click(await screen.findByRole("button", { name: "补录对端流水" }));
+    const modal = await screen.findByRole("dialog", { name: "补录对端流水" });
+    await pickSelect(modal, 0, /押金池/);
+    await ui.type(within(modal).getByLabelText("补录原因"), "已核实");
+    await ui.click(within(modal).getByRole("button", { name: "确认补录" }));
+    expect(await screen.findByText("没有符合条件的账户")).toBeVisible();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(reconciliationsApi.internalCheck).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText("核对账户搜索")).toHaveValue("经营");
+    await pickSelect(document.body, 0, /账内一致/);
+    expect(await screen.findByText("期初余额")).toBeVisible();
+    expect(screen.queryByText("ZC00001")).toBeNull();
   });
 
   it("账户自动核对标记异常划转，余额校准须确认当前差额", async () => {

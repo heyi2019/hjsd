@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AppearancePanel } from "@/app/AppearancePanel";
+import { AppearancePanel } from "@/settings/appearance/AppearancePanel";
 import { renderApp } from "@fixtures/shared/render";
 import { GLASS_DEFAULT, GLASS_MAX, GLASS_MIN } from "@/shared/state/glass";
 import { brandingApi, DEFAULT_BRANDING, logoUrl, type Branding } from "@/shared/api/branding.api";
@@ -45,6 +45,24 @@ describe("AppearancePanel：系统名称与 Logo", () => {
     const file = new File([Uint8Array.from(atob(png), c => c.charCodeAt(0))], "logo.png", { type: "image/png" });
     fireEvent.change(name, { target: { value: custom.name } });
     expect(screen.getByText("星")).toBeVisible();
+    expect(screen.getByText("全系统生效")).toBeVisible();
+    expect(screen.getAllByText("仅当前浏览器")).toHaveLength(2);
+    for (const scene of ["侧边栏", "手机顶栏", "登录页"]) {
+      fireEvent.click(screen.getByText(scene));
+      expect(screen.getByText(custom.name)).toBeVisible();
+    }
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+    const back = document.createElement("button");
+    back.className = "h5-drilldown-page__back";
+    const navigate = vi.fn();
+    back.onclick = navigate;
+    document.body.append(back);
+    try {
+      fireEvent.click(back);
+      expect(navigate).not.toHaveBeenCalled();
+      fireEvent.click(await screen.findByRole("button", { name: "继续编辑" }));
+      expect(name).toHaveValue(custom.name);
+    } finally { back.remove(); }
     selectFile(file);
     expect(await screen.findByAltText("Logo 预览")).toHaveAttribute("src", "data:image/png;base64," + png);
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
@@ -61,6 +79,7 @@ describe("AppearancePanel：系统名称与 Logo", () => {
     expect(announceBranding).not.toHaveBeenCalled();
     await act(async () => { finish(custom); });
     expect(announceBranding).toHaveBeenCalledWith(custom);
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
     expect(screen.getByAltText("Logo 预览")).toHaveAttribute("src", logoUrl(custom.logo));
     expect(save()).toBeDisabled();
   });
@@ -125,12 +144,15 @@ describe("AppearancePanel：玻璃材质透明度滑桿", () => {
   it("拖动滑桿调用 setAlpha 并写回 localStorage", () => {
     renderApp(<AppearancePanel />);
     const slider = screen.getByRole("slider", { name: "玻璃材质透明度" });
-    expect(slider).toHaveAttribute("aria-valuemin", String(GLASS_MIN));
-    expect(slider).toHaveAttribute("aria-valuemax", String(GLASS_MAX));
-    expect(slider).toHaveAttribute("aria-valuenow", String(GLASS_DEFAULT));
+    expect(slider).toHaveAttribute("aria-valuemin", "0");
+    expect(slider).toHaveAttribute("aria-valuemax", "100");
+    expect(slider).toHaveAttribute("aria-valuenow", "50");
     // rc-slider 的 onKeyDown 走 e.which/keyCode（Home=36），jsdom 的 fireEvent 默认不填，需显式补。
     fireEvent.keyDown(slider, { key: "Home", keyCode: 36, which: 36 });
     expect(localStorage.getItem("heijin-glass-alpha")).toBe(String(GLASS_MIN));
+    expect(screen.getByLabelText("当前透明度")).toHaveTextContent("20%");
+    fireEvent.click(screen.getByRole("button", { name: "恢复默认透明度" }));
+    expect(localStorage.getItem("heijin-glass-alpha")).toBe(String(GLASS_DEFAULT));
   });
 
   it("手机外观保留四个主题单选，切换后仍可对照玻璃样本和调整透明度", () => {
@@ -146,14 +168,15 @@ describe("AppearancePanel：玻璃材质透明度滑桿", () => {
       expect(screen.getByRole("img", { name: "清透、默认和厚实三种玻璃效果对比" })).toBeVisible();
       const slider = screen.getByRole("slider", { name: "玻璃材质透明度" });
       expect(slider).toHaveAttribute("aria-valuenow", "50");
-      expect(slider).toHaveAttribute("aria-valuetext", String(GLASS_DEFAULT));
+      expect(slider).toHaveAttribute("aria-valuetext", "100%");
       fireEvent.keyDown(slider, { key: "ArrowLeft", keyCode: 37, which: 37 });
       expect(localStorage.getItem("heijin-glass-alpha")).toBe("0.9");
+      expect(screen.getByRole("img", { name: "清透、当前和厚实三种玻璃效果对比" })).toBeVisible();
       fireEvent.keyDown(slider, { key: "ArrowRight", keyCode: 39, which: 39 });
       fireEvent.keyDown(slider, { key: "ArrowRight", keyCode: 39, which: 39 });
       expect(localStorage.getItem("heijin-glass-alpha")).toBe("1.1");
       fireEvent.keyDown(slider, { key: "End", keyCode: 35, which: 35 });
-      expect(slider).toHaveAttribute("aria-valuetext", String(GLASS_MAX));
+      expect(slider).toHaveAttribute("aria-valuetext", "160%");
       expect(localStorage.getItem("heijin-glass-alpha")).toBe(String(GLASS_MAX));
       fireEvent.keyDown(slider, { key: "Home", keyCode: 36, which: 36 });
       expect(localStorage.getItem("heijin-glass-alpha")).toBe(String(GLASS_MIN));
@@ -162,7 +185,7 @@ describe("AppearancePanel：玻璃材质透明度滑桿", () => {
   });
 
   it("系统开启降低透明度时显示强制实底提示", () => {
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
       matches: true,
       media: query,
       onchange: null,
@@ -173,14 +196,40 @@ describe("AppearancePanel：玻璃材质透明度滑桿", () => {
       dispatchEvent: vi.fn(),
     }));
     renderApp(<AppearancePanel />);
+    expect(screen.getByRole("slider")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "恢复默认透明度" })).toBeDisabled();
     expect(screen.getByText(/强制为不透明实底/)).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: /玻璃效果对比/ })).not.toBeInTheDocument();
+    media.mockRestore();
   });
 });
 
 describe("AppearancePanel：默认浅色主题", () => {
   beforeEach(() => {
     localStorage.clear();
+  });
+
+  it("浏览器拒绝外观存储时，仍可切换主题和玻璃透明度", async () => {
+    const keys = ["heijin-theme-mode", "heijin-glass-alpha"];
+    const { getItem, setItem } = Storage.prototype;
+    const read = vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key) {
+      if (keys.includes(key)) throw new DOMException("禁止读取", "SecurityError");
+      return getItem.call(this, key);
+    });
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (keys.includes(key)) throw new DOMException("无法保存", "QuotaExceededError");
+      setItem.call(this, key, value);
+    });
+    try {
+      await act(async () => { renderApp(<AppearancePanel />); });
+      fireEvent.click(screen.getByRole("radio", { name: "深色" }));
+      expect(screen.getByRole("radio", { name: "深色" })).toBeChecked();
+      fireEvent.keyDown(screen.getByRole("slider"), { key: "End", keyCode: 35, which: 35 });
+      expect(screen.getByLabelText("当前透明度")).toHaveTextContent("160%");
+    } finally {
+      read.mockRestore();
+      write.mockRestore();
+    }
   });
 
   it("在外观设置中切换主题并持久化选择", () => {

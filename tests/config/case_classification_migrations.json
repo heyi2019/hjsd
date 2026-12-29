@@ -50,17 +50,17 @@
     "new_id": "IT-A01-2252"
   },
   {
-    "nodeid": "tests/frontend/module/settings/AppearancePanel.test.tsx::在外观设置中切换主题并持久化选择",
+    "nodeid": "tests/frontend/module/settings/appearance/AppearancePanel.test.tsx::在外观设置中切换主题并持久化选择",
     "old_id": "IT-SYS07-200",
     "new_id": "IT-F01-2131"
   },
   {
-    "nodeid": "tests/frontend/module/settings/AppearancePanel.test.tsx::拖动滑桿调用 setAlpha 并写回 localStorage",
+    "nodeid": "tests/frontend/module/settings/appearance/AppearancePanel.test.tsx::拖动滑桿调用 setAlpha 并写回 localStorage",
     "old_id": "IT-SYS07-056",
     "new_id": "IT-F01-2132"
   },
   {
-    "nodeid": "tests/frontend/module/settings/AppearancePanel.test.tsx::系统开启降低透明度时显示强制实底提示",
+    "nodeid": "tests/frontend/module/settings/appearance/AppearancePanel.test.tsx::系统开启降低透明度时显示强制实底提示",
     "old_id": "IT-SYS07-057",
     "new_id": "IT-F01-2110"
   },

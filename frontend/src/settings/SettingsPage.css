@@ -137,51 +137,11 @@
 }
 .settings-desktop .theme-options .ant-radio-wrapper-checked { outline: 2px solid var(--desk-blue); background: var(--desk-fill); }
 .settings-desktop .theme-options .ant-radio-wrapper > span:last-child { width: 100%; text-align: center; }
-.settings-desktop .theme-preview {
-  display: block;
-  margin: 0 auto var(--space-px14);
-  position: relative;
-  max-width: 280px;
-  height: 125px;
-  overflow: hidden;
-  border-radius: 9px;
-  box-shadow: var(--desk-shadow);
-}
-.settings-desktop .theme-preview::before,
-.settings-desktop .theme-preview::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  --surface: white;
-  --base: #eaf1fc;
-  --line: #c6d8f1;
-  background:
-    linear-gradient(var(--preview-active, #2878ed) 0 0) 3% 23% / 16% 10%,
-    repeating-linear-gradient(var(--line) 0 4px,transparent 4px 15px) 4% 70% / 14% 46%,
-    linear-gradient(90deg,var(--preview-blue, #91bdff) 30%,transparent 30% 35%,var(--preview-teal, #9ddfd5) 35% 65%,transparent 65% 70%,#ffd7a2 70%) 87% 25% / 72% 23%,
-    repeating-linear-gradient(var(--line) 0 3px,transparent 3px 14px) 80% 84% / 62% 32%,
-    linear-gradient(var(--surface) 0 0) 87% 89% / 72% 43%,
-    linear-gradient(var(--surface) 0 0) 0 0 / 21% 100%,
-    linear-gradient(var(--surface) 13%,var(--base) 13%);
-  background-repeat: no-repeat;
-}
-.settings-desktop .theme-preview::after { --surface: #2c394e; --base: #152138; --line: #546787; }
-.settings-desktop .theme-preview--light::after { display: none; }
-.settings-desktop .theme-preview--system::after { clip-path: inset(0 0 0 50%); }
-.settings-desktop .theme-preview--black::after {
-  --surface: var(--tech-panel);
-  --base: #000;
-  --line: var(--tech-edge);
-  --preview-active: var(--tech-cyan);
-  --preview-blue: var(--tech-blue);
-  --preview-teal: var(--tech-cyan);
-}
 .settings-desktop .glass-sample {
   display: grid;
   place-items: center;
   border-radius: 14px;
-  margin-top: 24px;
-  padding: 35px;
+  padding: var(--space-4);
   background: radial-gradient(circle at 36% 99%,#4088f6 0 65px,transparent 66px),
     radial-gradient(circle at 65% 10%,#8b96fa 0 80px,transparent 81px),linear-gradient(112deg,#8bd4ff,#cdc6ff);
 }

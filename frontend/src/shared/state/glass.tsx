@@ -10,6 +10,7 @@
  * 整条覆盖为不透明实底，此时系数写入不产生视觉变化。UI 层须用 useGlassReduced() 提示用户，
  * 避免给出「滑桿坏了」的错觉。这是 Web 平台的既定边界，非缺陷。
  */
+import { readAppearance, saveAppearance } from "./appearanceStorage";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export const GLASS_MIN = 0.2;
@@ -25,7 +26,7 @@ function clamp(v: number): number {
 
 function readInitial(): number {
   if (typeof window === "undefined") return GLASS_DEFAULT;
-  const raw = window.localStorage.getItem(STORAGE_KEY);
+  const raw = readAppearance(STORAGE_KEY);
   const parsed = raw === null ? Number.NaN : Number.parseFloat(raw);
   return Number.isFinite(parsed) ? clamp(parsed) : GLASS_DEFAULT;
 }
@@ -63,7 +64,7 @@ export function GlassProvider({ children }: { children: ReactNode }) {
   const setAlpha = useCallback((next: number) => {
     const v = clamp(Number.isFinite(next) ? next : GLASS_DEFAULT);
     setAlphaState(v);
-    window.localStorage.setItem(STORAGE_KEY, String(v));
+    saveAppearance(STORAGE_KEY, String(v));
   }, []);
 
   const value = useMemo(() => ({ alpha, setAlpha, reduced }), [alpha, setAlpha, reduced]);

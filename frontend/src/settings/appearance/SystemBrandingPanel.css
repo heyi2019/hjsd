@@ -10,25 +10,54 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--layout-section-gap);
 }
+.system-branding__scenes {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: minmax(0, 1fr);
+}
 .system-branding__preview {
   display: flex;
-  align-items: center;
-  gap: var(--layout-field-gap);
-  min-height: 92px;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 120px;
   padding: var(--layout-section-gap);
   border-radius: var(--radius-md);
   color: var(--color-text-primary);
-  background: linear-gradient(to right, var(--day-scene-surface), color-mix(in srgb, var(--day-scene-surface) 83%, transparent) 42%, transparent),
-    var(--day-scene-bottom), var(--day-scene-image) 67% center / cover;
+  background: linear-gradient(120deg, var(--brand-soft), var(--color-antd-bg-container));
   box-shadow: inset 0 0 0 var(--border-w) var(--color-border);
+  &[data-scene="登录页"] { background: linear-gradient(115deg, #f5faff, #dcecff); color: #173960; }
+  &[data-scene="侧边栏"] { align-items: start; }
+  &[data-scene="手机顶栏"] .system-branding__brand {
+    padding: var(--space-2);
+    justify-content: center;
+    background: var(--color-antd-bg-container);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-button);
+  }
 }
-.system-branding__preview > :is(span, img) {
+.system-branding__brand {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  max-width: 100%;
+}
+.system-branding__slogan { font: var(--font-caption); }
+.system-branding__nav {
+  width: 60%;
+  display: grid;
+  gap: var(--space-1);
+  & i { height: var(--space-1); border-radius: var(--radius-sm); background: var(--color-border); }
+  & i:first-child { background: var(--color-primary); width: 76%; }
+  & i:last-child { width: 57%; }
+}
+.system-branding__brand > :is(span, img) {
   flex: none;
-  width: 48px;
-  height: 48px;
+  width: var(--ui-control-height);
+  height: var(--ui-control-height);
   object-fit: contain;
 }
-.system-branding__preview > span {
+.system-branding__brand > span {
   display: grid;
   place-items: center;
   font: 600 var(--fs-title-3)/1 var(--font-sans);
@@ -40,7 +69,9 @@
 .system-branding__preview strong {
   font: 600 var(--desktop-heading-size, var(--fs-subheadline))/1.4 var(--font-sans);
   overflow-wrap: anywhere;
-  max-width: 60%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .system-branding__fields {
   display: grid;

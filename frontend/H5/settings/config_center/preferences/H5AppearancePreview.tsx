@@ -1,5 +1,4 @@
 import { useId } from "react";
-import type { ThemeMode } from "@/shared/state/theme";
 
 export function H5ThemeIcon() {
   return (
@@ -28,25 +27,5 @@ export function H5GlassIcon() {
         <path d={rim} /><path d={rim} transform="translate(0 5.3)" />
       </g>
     </svg>
-  );
-}
-
-function ThemeScene({ mode }: { mode: Exclude<ThemeMode, "system"> }) {
-  return (
-    <span className={`h5-theme-scene h5-theme-scene--${mode}`} data-lake={mode === "light" ? "evening" : "predawn"}>
-      <span className="h5-theme-nav"><i /><i /><i /><i /></span>
-      <span className="h5-theme-panel">
-        <span className="h5-theme-lines"><i /><i /><i /></span>
-        <span className="h5-theme-bars"><i /><i /><i /><i /></span>
-      </span>
-    </span>
-  );
-}
-
-export function H5ThemePreview({ mode }: { mode: ThemeMode }) {
-  return (
-    <span className="h5-theme-preview" aria-hidden>
-      {mode === "system" ? <><ThemeScene mode="light" /><ThemeScene mode="dark" /></> : <ThemeScene mode={mode} />}
-    </span>
   );
 }

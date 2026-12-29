@@ -28,7 +28,7 @@ const PoolsPanel = preloadablePage(() => import("../config_center/business_categ
 const SequencesPanel = preloadablePage(() => import("../config_center/numbering/SequencesPanel").then(module => ({ default: module.SequencesPanel })));
 const OrganizationSettingsPanel = preloadablePage(() => import("../users/OrganizationSettingsPanel").then(module => ({ default: module.OrganizationSettingsPanel })));
 const RolesPanel = preloadablePage(() => import("../users/roles/RolesPanel").then(module => ({ default: module.RolesPanel })));
-const AppearancePanel = preloadablePage(() => import("../../app/AppearancePanel").then(module => ({ default: module.AppearancePanel })));
+const AppearancePanel = preloadablePage(() => import("../appearance/AppearancePanel").then(module => ({ default: module.AppearancePanel })));
 const WorkbenchPreferences = preloadablePage(() => import("../config_center/preferences/WorkbenchPreferences").then(module => ({ default: module.WorkbenchPreferences })));
 const WorkbenchSchedulePanel = preloadablePage(() => import("../config_center/preferences/WorkbenchSchedulePanel").then(module => ({ default: module.WorkbenchSchedulePanel })));
 const ExportPreferences = preloadablePage(() => import("../config_center/preferences/ExportPreferences").then(module => ({ default: module.ExportPreferences })));

@@ -7,6 +7,7 @@
  * 暗色双轨：自定义 CSS 由 data-theme 接管；antd 组件内部由 antdTheme.darkAlgorithm
  * 接管（见 antdTheme.ts 的 buildTheme）。两者必须同时切，缺一则半边仍是浅色。
  */
+import { readAppearance, saveAppearance } from "./appearanceStorage";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export type ThemeMode = "system" | "light" | "dark" | "black";
@@ -32,7 +33,7 @@ function applyMode(mode: ThemeMode, resolvedMode = resolveMode(mode)) {
 
 function resolveInitial(): ThemeMode {
   if (typeof window === "undefined") return "light";
-  const stored = window.localStorage.getItem(STORAGE_KEY);
+  const stored = readAppearance(STORAGE_KEY);
   const mode = stored === "dark" || stored === "light" || stored === "system" || stored === "black" ? stored : "light";
   applyMode(mode);
   return mode;
@@ -71,7 +72,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const resolved = resolveMode(next);
     setResolvedMode(resolved);
     applyMode(next, resolved);
-    window.localStorage.setItem(STORAGE_KEY, next);
+    saveAppearance(STORAGE_KEY, next);
   }, []);
 
   const toggle = useCallback(() => setMode(mode === "dark" || mode === "black" ? "light" : "dark"), [mode, setMode]);

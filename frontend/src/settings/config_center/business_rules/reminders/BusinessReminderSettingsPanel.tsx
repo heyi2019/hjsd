@@ -114,6 +114,15 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
               <MessageReminderRules />
             </div>
             <div hidden={!!section && section !== "inventory-alerts"}>
+              {section === "inventory-alerts" && <Form.Item noStyle shouldUpdate>
+                {({ getFieldValue: field }) => {
+                  const green = field("inventoryAgeGreenMax");
+                  const yellow = field("inventoryAgeYellowMax");
+                  return green != null && yellow != null && green >= yellow
+                    ? <div role="alert">预警区间无效，黄色上限须高于绿色上限。</div>
+                    : <div role="status">默认库存提醒{field("inventoryAgingDays") ? `阈值为 ${field("inventoryAgingDays")} 天` : "已关闭"}，单独设置的业务按各自天数提醒。</div>;
+                }}
+              </Form.Item>}
               <InventoryReminderRules editing={editing} />
             </div>
             <div hidden={!!section && section !== "interface-copy"}>

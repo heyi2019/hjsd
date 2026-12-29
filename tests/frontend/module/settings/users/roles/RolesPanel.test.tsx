@@ -333,3 +333,20 @@ describe("RolesPanel：角色与权限维护", () => {
     expect(await editor.findByText(/已加入工作室的普通成员/)).toBeVisible();
   });
 });
+
+it("角色影响预览提示新增全量微信导出并拦截已过期的授权草稿", async () => {
+  const role = { code: "CUSTOM_CHAT", revision: "one", name: "聊天", system: false,
+    user_count: 3, permissions: ["wechat.read", "wechat.export"] };
+  vi.mocked(client.api).get.mockResolvedValue({ data: [role] });
+  renderLight(<RolesPanel />, { user: "admin" });
+  await ui.click(await screen.findByRole("button", { name: "编辑" }));
+  const editor = within(screen.getByRole("region", { name: "编辑角色" }));
+  await ui.click(screen.getByText("全部权限"));
+  await ui.click(permissionBox(editor, "查看全部微信会话"));
+  expect(editor.getByText(/保存后影响 3 个账号/)).toBeVisible();
+  expect(editor.getByText(/将可导出工作室全部微信会话/)).toBeVisible();
+  vi.mocked(client.api).get.mockResolvedValue({ data: [{ ...role, revision: "two" }] });
+  act(() => { window.dispatchEvent(new Event("focus")); });
+  expect(await editor.findByText(/角色配置已变化/)).toBeVisible();
+  expect(editor.getByRole("button", { name: "保存" })).toBeDisabled();
+});

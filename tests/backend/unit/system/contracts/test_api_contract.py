@@ -116,3 +116,29 @@ def test_resource_lists_only_expose_paged_get(app):
         assert "get" not in paths[path], path
         assert "post" in paths[path], path
         assert "get" in paths[f"{path}/page"], path
+
+
+def test_permission_catalog_and_presets_match_client():
+    """前后端权限清单、中文标签和预设角色保持一致，防止按钮与接口权限漂移。"""
+    from pathlib import Path
+    import re
+    from app.core.security import ALL_PERMISSIONS, ROLE_PERMISSIONS
+
+    shared = Path(__file__).resolve().parents[5] / "frontend/src/shared"
+    session = (shared / "state/session.tsx").read_text(encoding="utf-8")
+    labels = (shared / "lib/labels.ts").read_text(encoding="utf-8")
+    catalog = session.split("export const ALL_PERMISSIONS = [", 1)[1].split("] as const", 1)[0]
+    codes = re.findall(r'"([^"]+)"', catalog)
+    assert len(codes) == len(set(codes))
+    assert set(codes) == ALL_PERMISSIONS
+    names = labels.split("export const PERMISSION_LABEL:", 1)[1].split("\n};", 1)[0]
+    assert not ALL_PERMISSIONS.difference(re.findall(r'"([^"]+)":\s*"[^"]+"', names))
+    presets = session.split("export const ROLE_PERMISSIONS:", 1)[1].split("\n};", 1)[0]
+    roles = {key.upper(): set(re.findall(r'"([^"]+)"', body))
+             for key, body in re.findall(r'\b(\w+):\s*\[(.*?)\]', presets, re.S)}
+    assert re.search(r'custom_super_admin:\s*\[\.\.\.ALL_PERMISSIONS\]', presets)
+    roles["CUSTOM_SUPER_ADMIN"] = set(codes)
+    excluded = re.search(r'admin:\s*ALL_PERMISSIONS\.filter\((.*?)\)', presets)
+    assert excluded
+    roles["ADMIN"] = set(codes) - set(re.findall(r'code !== "([^"]+)"', excluded[1]))
+    assert roles == ROLE_PERMISSIONS

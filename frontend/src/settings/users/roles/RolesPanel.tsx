@@ -1,3 +1,4 @@
+import { missingDependencies } from "../shared/permissionDependencies";
 import { groupPermissions } from "../../shared/permissionGroups";
 import { actionColumnWidth } from "@/shared/lib/lists/actionColumnWidth";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
@@ -77,15 +78,15 @@ export function RolesPanel() {
   if (permissions.some((permission) => permission === "payroll.manage" || permission === "payroll.confirm" || permission === "payroll.pay") && !permissions.includes("payroll.read")) warnings.push("在工资页面操作还需要查看工资权限。");
   if (selected.has("finance.transfer") && !selected.has("finance.overview.read")) warnings.push("在资金总览划转还需要查看资金总览权限。");
   if ((selected.has("policy.manage") || selected.has("policy.start-date")) && !selected.has("policy.read")) warnings.push("进入分润规则页面还需要查看分润规则权限。");
-  const blockers = [
-    ["order.export", "order.read"], ["inventory.export", "inventory.read"],
-    ["wechat.read.team", "wechat.read"], ["wechat.read.all", "wechat.read"],
-  ].filter(([code, need]) => selected.has(code) && !selected.has(need))
-    .map(([code, need]) => `${PERMISSION_LABEL[code]}需要${PERMISSION_LABEL[need]}。`);
+  const blockers = missingDependencies(selected);
   if (selected.has("wechat.read")) warnings.push(selected.has("wechat.read.all")
     ? "可查看全部微信会话，导出仍需单独授权。" : selected.has("wechat.read.team")
     ? "仅查看本人和所在有效团队的微信会话。" : "仅查看本人微信会话。");
   const [editing, setEditing] = useState<ManagedRole | null>(null);
+  const current = data?.find(item => item.code === editing?.code);
+  const stale = Boolean(editing && loaded && (!current || current.revision !== editing.revision ||
+    current.name !== editing.name || current.is_active !== editing.is_active ||
+    current.permissions.length !== editing.permissions.length || current.permissions.some(code => !editing.permissions.includes(code))));
   const added = assignablePermissions.filter(code => selected.has(code) && !editing?.permissions.includes(code));
   const removed = assignablePermissions.filter(code => !selected.has(code) && editing?.permissions.includes(code));
   const [copySource, setCopySource] = useState<string | undefined>();
@@ -104,7 +105,7 @@ export function RolesPanel() {
   };
   const submit = (values: { name: string; permissions: string[] }) => action.run(async () => {
     if (loading || error) return;
-    if (blockers.length) return;
+    if (stale || blockers.length) return;
     const payload = { name: values.name.trim(), permissions: values.permissions ?? [] };
     if (editing) await rolesApi.update(editing.code, { ...payload, expected_revision: editing.revision });
     else await rolesApi.create(payload);
@@ -171,10 +172,16 @@ export function RolesPanel() {
             ); })}
           </RolePageEditor>
         </Form.Item>
-        {editing && (added.length > 0 || removed.length > 0) && <div role="status">
+        {stale && <Alert type="error" showIcon message="角色配置已变化，请取消并重新打开编辑，再核对权限。" />}
+        {editing && !stale && (added.length > 0 || removed.length > 0) && <div role="status">
           {added.length > 0 && <div>新增 {added.length} 项 · {added.map(code => PERMISSION_LABEL[code]).join("、")}</div>}
           {removed.length > 0 && <div>移除 {removed.length} 项 · {removed.map(code => PERMISSION_LABEL[code]).join("、")}</div>}
-          <div>保存后影响 {editing.user_count ?? 0} 个账号</div>
+          <div>{current?.user_count == null ? "影响人数暂不可用" : `保存后影响 ${current.user_count} 个账号（跨工作室统计，含停用账号）`}</div>
+          {["wechat.read", "wechat.read.all", "wechat.export"].every(code => selected.has(code)) &&
+            added.some(code => ["wechat.read", "wechat.read.all", "wechat.export"].includes(code)) &&
+            <strong>在已开通微信功能的工作室，相关账号将可导出工作室全部微信会话。</strong>}
+          {removed.some(code => code === "finance.detail.read") && selected.has("order.event.post") &&
+            <strong>仍可登记订单事件，但无法从订单资金明细回看凭证。</strong>}
         </div>}
         {blockers.map(message => <Alert key={message} type="error" showIcon message={message} />)}
         {warnings.map((warning) => <Alert key={warning} type="warning" showIcon message={warning} />)}
@@ -182,7 +189,7 @@ export function RolesPanel() {
           {!mobile && <span className="roles-permission-total" role="status" aria-atomic="true">
             已选择 <strong>{selectedCount}/{assignablePermissions.length}</strong> 项权限
           </span>}
-          <PermissionButton permission={editing ? "role.manage" : "role.create"} type="primary" htmlType="submit" loading={action.pending} disabled={loading || Boolean(error) || blockers.length > 0}>保存</PermissionButton>
+          <PermissionButton permission={editing ? "role.manage" : "role.create"} type="primary" htmlType="submit" loading={action.pending} disabled={loading || Boolean(error) || stale || blockers.length > 0}>保存</PermissionButton>
           <PermissionButton permission={editing ? "role.manage" : "role.create"} disabled={action.pending} onClick={() => { setOpen(false); form.resetFields(); action.clearError(); }}>取消</PermissionButton>
         </Space>
       </Form>

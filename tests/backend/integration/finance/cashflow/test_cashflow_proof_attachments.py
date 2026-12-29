@@ -194,3 +194,76 @@ def test_order_cashflow_proof_uses_order_permission_only_at_creation(seeded_clie
         access.assert_permission(user, target, write=True)
     assert seeded_client.post("/api/cashflows", headers={"Idempotency-Key": uuid4().hex},
                               json={**payload, "order_id": order_id}).status_code == 403
+
+
+@pytest.mark.parametrize("endpoint,scope,grant", [
+    ("deposits", "FUNDDEPOSIT", "deposit.post"),
+    ("transfers", "FUNDTRANSFER", "finance.transfer"),
+    ("rebates", "INVREBATE", "order.event.post"),
+    ("reconciliations", "FUNDRECON", "reconciliation.create"),
+])
+def test_proof_write_review_and_revoke_in_same_session(
+    seeded_db, seeded_client, headers, tmp_path, monkeypatch, endpoint, scope, grant,
+):
+    """独立操作授权能带图提交，撤权后旧令牌不能回放或继续查看原图。"""
+    from integration.finance.shared.finance_data import create_active_order
+    from app.core.tokens import build_access_token
+    from app.domain.users import User
+    from app.settings.auth.session import current_for_account
+
+    monkeypatch.setattr("app.settings.attachments.files._storage_root", lambda: tmp_path)
+    client = seeded_client
+    user = seeded_db.get(User, 7)
+    user.role, user.pool_ids = "FINANCE", [1, 2]
+    seeded_db.flush()
+    token = build_access_token(current_for_account(user, seeded_db), password_hash=user.password_hash)
+    auth = {"Authorization": f"Bearer {token}", "Idempotency-Key": f"proof-{scope}"}
+    from app.settings.field_definitions.catalog_seed import seed_catalog
+    from app.domain.trade_models.form_config import OrderFormField
+
+    order_id = create_active_order(seeded_db, TODAY) if endpoint == "rebates" else None
+    seed_catalog(seeded_db)
+    seeded_db.flush()
+    field = seeded_db.scalar(select(OrderFormField).where(
+        OrderFormField.order_type_code == scope, OrderFormField.field_key == "proof_images",
+    ))
+    assert field and not field.is_custom and field.is_active
+
+    def configure(permissions):
+        response = client.put("/api/roles/FINANCE", headers=headers,
+                              json={"name": "财务经办人", "permissions": permissions})
+        assert response.status_code == 200, response.text
+        assert set(client.get("/api/auth/me", headers=auth).json()["permissions"]) == set(permissions)
+
+    day = TODAY.isoformat()
+    body = {"amount": "84", "operator_user_ids": [7], "proof_images": [_png_data_url()]}
+    if endpoint == "transfers":
+        body.update(source_pool_id=1, target_pool_id=2, occurred_on=day)
+    elif endpoint == "deposits":
+        body.update(pool_id=1, paid_on=day)
+    elif endpoint == "rebates":
+        body.update(pool_id=1, rebate_type="BUY", collected_on=day, source_order_id=order_id)
+    else:
+        body.pop("amount")
+        body.update(pool_id=1, reconciled_on=day, statement_balance="84", expected_system_balance="0", reason="实盘")
+    url = f"/api/{endpoint}"
+    configure([grant])
+    created = client.post(url, headers=auth, json=body)
+    assert created.status_code == 201, created.text
+    if endpoint != "reconciliations":
+        assert client.post(url, headers=auth, json=body).json() == created.json()
+    items = seeded_db.scalars(select(Attachment).where(Attachment.created_by == user.username)).all()
+    assert len(items) == (2 if endpoint == "transfers" else 1)
+    for allowed in (True, False):
+        if not allowed:
+            configure([])
+            assert client.post(url, headers=auth, json=body).status_code == 403
+            if endpoint != "reconciliations":
+                assert client.post(url + "/confirmation", headers=auth, json=body).status_code == 403
+        for item in items:
+            params = {"entity_type": item.entity_type, "entity_id": item.entity_id}
+            listed = client.get("/api/attachments/proofs", headers=auth, params=params)
+            assert listed.json()["total"] == int(allowed)
+            for kind in ("thumbnail", "download"):
+                response = client.get(f"/api/attachments/{item.id}/{kind}", headers=auth)
+                assert response.status_code == (200 if allowed else 403), response.text[:100]

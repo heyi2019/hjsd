@@ -160,6 +160,7 @@ CROSSCUT_GROUPS = {"smoke", "p0", "unit"}
 
 GROUPS = {
     "smoke": [
+        "tests/backend/integration/finance/cashflow/test_cashflow_proof_attachments.py",
         "tests/backend/unit/system/contracts/test_api_contract.py",
         "tests/backend/unit/system/contracts/test_request_schema_contract.py",
         "tests/backend/unit/system/test_money.py",

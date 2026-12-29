@@ -328,6 +328,23 @@ it("新增和编辑按所选角色预览微信范围与资金依赖，不自动�
   expect(await dialog.findByText(/尚未分配资金账户/)).toBeVisible();
   expect(dialog.getByText(/工作室手工收支未授权/)).toBeVisible();
   await ui.click(dialog.getByText(/查看角色权限/));
-  expect(dialog.getByText(/登记订单事件/)).toBeVisible();
+  expect(within(dialog.getByText(/查看角色权限/).closest("details")!).getByText(/登记订单事件/)).toBeVisible();
   expect(client.api.patch).not.toHaveBeenCalled();
+});
+
+it("权限体检只列启用且需要核对的账号，区分范围和依赖", async () => {
+  const rows = [user, { ...user, id: 8, username: "offline", is_active: false },
+    { ...user, id: 9, username: "safe", role: "SAFE" }];
+  const roles = [{ code: "OPERATOR", name: "经办", permissions: ["wechat.read", "wechat.read.all", "wechat.export", "finance.transfer", "order.export"] },
+    { code: "SAFE", name: "普通", permissions: ["order.read"] }];
+  vi.mocked(client.api).get.mockImplementation(async url => ({ data: url === "/users" ? rows
+    : url === "/roles" ? roles : [] }) as never);
+  renderLight(<UsersPanel />, { user: "admin" });
+  await ui.click(await screen.findByText("权限体检 · 1 个账号需核对"));
+  const report = within(screen.getByLabelText("账号权限体检"));
+  expect(report.getByText(/operator01/)).toBeVisible();
+  expect(report.getByText(/本人范围仍可查看并导出/)).toBeVisible();
+  expect(report.getByText(/内部划转需要两个/)).toBeVisible();
+  expect(report.getByText(/导出订单台账需要查看订单台账/)).toBeVisible();
+  expect(report.queryByText(/offline|safe/)).toBeNull();
 });

@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { H5FormCardsContext, RegistrationHistory, RegistrationHistoryTitle } from "@/shared/ui/modals/BusinessRegistrationForm";
@@ -92,7 +93,8 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
   const [summaryStale, setSummaryStale] = useState(false);
   const rows = details?.items ?? [];
   const [target, setTarget] = useState<OrderCashflowDetail | null>(null);
-  const { items: pools, error: poolError } = useReferenceList("pools", poolsApi.list, Boolean(target?.pool_id));
+  const { items: pools, error: poolError, loading: poolsLoading, reload: reloadPools } = useReferenceList("pools", poolsApi.list, target?.pool_id != null);
+  const poolUnavailable = target?.pool_id != null && (poolsLoading || Boolean(poolError));
   const currentTarget = useRef(target);
   currentTarget.current = target;
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
@@ -145,7 +147,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
     ));
   };
   const save = async () => {
-    if (!target || write.pending || editDisabled) return;
+    if (!target || write.pending || editDisabled || poolUnavailable) return;
     const token = request.current();
     let values: { pool_id?: number; amount: string; created_at: string; operator_user_ids?: number[]; note?: string };
     try { values = await form.validateFields(); } catch { return; }
@@ -211,7 +213,11 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
     { title: "支付凭证", key: "proof_files", width: 126, render: (_, row) => <CashflowProof number={row.flow_no} order /> },
     { title: "资金账户", dataIndex: "pool_name", width: 150, className: "order-cashflow-pool",
       render: (name: string, row) => target?.id === row.id && row.pool_id != null
-        ? <Form.Item name="pool_id"><CashflowPoolSelect row={row} pools={pools} /></Form.Item>
+        ? <Form.Item name="pool_id">
+            {poolsLoading ? <DetailLoading compact message="正在加载资金账户…" />
+              : poolError ? <span>{row.pool_name || "原资金账户"}</span>
+              : <CashflowPoolSelect row={row} pools={pools} />}
+          </Form.Item>
         : editCells.get(row.id)?.pool ?? (name || "-") },
     { title: "创建时间", dataIndex: "created_at", width: desktopEntry ? 220 : 165, className: "order-cashflow-time ui-table-date", render: (value: string, row) => target?.id === row.id
       ? <Form.Item name="created_at" rules={[{ required: true, message: "请选择创建时间" }]} getValueProps={dateValueProps} getValueFromEvent={(date) => date?.format("YYYY-MM-DDTHH:mm:ss") ?? undefined}><DateField aria-label="编辑创建时间" showTime={{ format: "HH:mm" }} format="YYYY-MM-DD HH:mm" /></Form.Item>
@@ -220,7 +226,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
       ? <Form.Item name="operator_user_ids"><EmployeeSelectControl aria-label="编辑操作人" mode="multiple" placeholder="选择操作人" employees={users} /></Form.Item> : editCells.get(row.id)?.operator ?? (value || "-") },
     ...(noteLast ? [noteColumn] : []),
     { title: "操作", key: "actions", width: desktopEntry ? 140 : 120, render: (_, row) => row.kind === "OTHER" ? "-" : target?.id === row.id
-      ? <Space><PermissionButton permission="order.event.post" size="small" type="primary" loading={write.pending} onClick={() => void save()}>保存</PermissionButton><PermissionButton permission="order.event.post" size="small" disabled={write.pending} onClick={() => { setTarget(null); if (error && !refresh.current.pending) setRevision((value) => value + 1); setError(null); }}>取消</PermissionButton></Space>
+      ? <Space><PermissionButton permission="order.event.post" size="small" type="primary" disabled={poolUnavailable} loading={write.pending} onClick={() => void save()}>保存</PermissionButton><PermissionButton permission="order.event.post" size="small" disabled={write.pending} onClick={() => { setTarget(null); if (error && !refresh.current.pending) setRevision((value) => value + 1); setError(null); }}>取消</PermissionButton></Space>
       : <Space><PermissionButton permission="order.event.post" type={desktopEntry ? "link" : "default"} size="small" disabled={editDisabled || write.pending || Boolean(target)} onClick={() => { setError(null); form.setFieldsValue({ pool_id: row.pool_id, amount: row.amount, created_at: row.created_at, operator_user_ids: row.operator_user_ids, note: row.note }); setTarget(row); }}>编辑</PermissionButton></Space> },
   ];
 
@@ -251,7 +257,10 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
       </RegistrationHistoryTitle> : totals}
       {!canRead ? <Typography.Text type="secondary">无权查看资金明细</Typography.Text> : null}
       <ErrorBanner error={error} onRetry={!target ? () => setRevision((value) => value + 1) : undefined} retrying={loading} />
-      {target && poolError ? <Typography.Text type="danger" role="alert">资金账户加载失败，请取消后重试</Typography.Text> : null}
+      {target?.pool_id != null && Boolean(poolError) && (
+        <ErrorBanner error={{ ...normalizeError(poolError), message: "资金账户加载失败" }}
+          onRetry={() => void reloadPools().catch(() => undefined)} retryText="重试资金账户" retrying={poolsLoading} />
+      )}
       {canRead && !emptyEntry ? <Form form={form} name={`cashflow-edit-${formId}`} component={false}
         disabled={orderEditor ? undefined : editDisabled || write.pending} onValuesChange={() => onDirtyChange?.(true)}>
         {showDetailTable && loading && !details ? <div role="status" aria-label="正在加载资金明细"><H5ListSkeleton rows={2} /></div> : showDetailTable ? <H5DetailTable {...table} records={target || typeof orderEditor === "function" ? "edit" : true} compact className="cashflow-details-table" />

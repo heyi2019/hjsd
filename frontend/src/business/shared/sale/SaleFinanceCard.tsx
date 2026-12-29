@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { downPaymentPeriods } from "./installmentSchedule";
 import { MAX_INSTALLMENT_PERIODS, validInstallmentPeriods } from "../../../shared/api/types/installments";
 import { useContext } from "react";
@@ -24,6 +25,8 @@ export function SaleFinanceCard({
   perPeriod,
   plan,
   pools,
+  lookupLoading,
+  lookupFailed,
   finishPlanEdit,
   resolvePaymentChange,
 }: {
@@ -34,6 +37,8 @@ export function SaleFinanceCard({
   perPeriod: unknown;
   plan: SaleInstallmentPlan | null;
   pools: Pool[];
+  lookupLoading: boolean;
+  lookupFailed: boolean;
   finishPlanEdit: (field: "per_period" | "per_period_service_fee") => void;
   resolvePaymentChange: (next: string) => string;
 }) {
@@ -46,6 +51,10 @@ export function SaleFinanceCard({
   );
   const offset = downPaymentPeriods(downPayment);
   const full = paymentMethod === "FULL";
+  const poolField = lookupLoading ? <DetailLoading compact message="正在加载资金账户…" />
+    : lookupFailed ? <span className="muted">收款资料暂不可用</span>
+    : <Select placeholder={full ? undefined : "首付收款资金账户"}
+        options={pools.map(pool => ({ value: pool.id, label: pool.name }))} notFoundContent="暂无可用资金账户" />;
   const hasReceipt = full ? compareMoney(String(saleAmount ?? ""), "0") !== 0
     : compareMoney(String(downPayment ?? "0"), "0") === 1;
   const proof = payment?.is_active && !payment.is_custom && hasReceipt && (
@@ -85,7 +94,7 @@ export function SaleFinanceCard({
         {paymentMethod === "FULL" ? (
           <>
             <CfgItem name="pool_id" label="资金账户" alwaysActive alwaysRequired rules={[{ required: true, message: "请选择资金账户" }]}>
-              <Select options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} notFoundContent="暂无可用资金账户" />
+              {poolField}
             </CfgItem>
             <CfgItem name="cashflow_note" label="资金明细备注">
               <Input placeholder={cards ? "可选填" : "填写收款备注（选填）"} />
@@ -95,7 +104,7 @@ export function SaleFinanceCard({
           <div className="inventory-sale-installment-fields--grid">
             <CfgItem name="down_payment" label="首付金额" initialValue="0" rules={[...moneyRules("首付金额"), { validator: async (_, value) => { const maximum = compareMoney(String(value || "0"), String(saleAmount ?? "")); if (maximum !== null && maximum > 0) throw new Error("首付不能为负数或超过售出金额"); } }]}><MoneyInput placeholder="没有首付填 0" /></CfgItem>
             <CfgItem name="pool_id" label="资金账户" alwaysActive alwaysRequired={Number(downPayment) > 0} rules={downPayment != null && Number(downPayment) > 0 ? [{ required: true, message: "请选择首付收款资金账户" }] : []}>
-              <Select placeholder="首付收款资金账户" options={pools.map((pool) => ({ value: pool.id, label: pool.name }))} notFoundContent="暂无可用资金账户" />
+              {poolField}
             </CfgItem>
             <CfgItem name="service_fee" fixedLabel="服务费总额" initialValue="0" rules={moneyRules("服务费总额")}><MoneyInput placeholder="可选填" /></CfgItem>
             <CfgItem name="periods" label="分期期数" initialValue={1} dependencies={["down_payment"]}

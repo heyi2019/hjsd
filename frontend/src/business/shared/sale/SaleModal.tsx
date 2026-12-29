@@ -164,6 +164,8 @@ function SaleForm(props: InventorySaleModalProps & { account: Account; inventory
         finishPlanEdit={finishPlanEdit}
         plan={plan}
         pools={pools}
+        lookupLoading={lookupLoading}
+        lookupFailed={Boolean(lookupError)}
       />
       <CustomFieldSections testIdSuffix="inventory-sale" />
     </BusinessRegistrationModal>

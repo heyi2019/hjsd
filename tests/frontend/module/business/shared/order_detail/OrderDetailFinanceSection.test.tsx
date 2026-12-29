@@ -72,7 +72,7 @@ it("资金明细加载失败时合计显示不可用", async () => {
 });
 
 it("资金明细保存被拒绝时保留已读汇总和当前草稿", async () => {
-  vi.spyOn(poolsApi, "list").mockResolvedValue([
+  vi.spyOn(poolsApi, "list").mockRejectedValueOnce(new Error("读取失败")).mockResolvedValue([
     { id: 1, code: "A", name: "原账户", status: "ACTIVE" },
     { id: 2, code: "B", name: "新账户", status: "ACTIVE" },
     { id: 3, code: "C", name: "停用账户", status: "DISABLED" },
@@ -84,12 +84,16 @@ it("资金明细保存被拒绝时保留已读汇总和当前草稿", async () =
   renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "admin" });
   const row = within((await screen.findByText(flow.note)).closest("tr")!);
   await userEvent.click(row.getByRole("button", { name: "编辑" }));
-  await userEvent.click(row.getByRole("combobox", { name: "编辑资金账户 ZC01" }));
-  await userEvent.click(await screen.findByText("新账户"));
-  expect(screen.queryByText("停用账户")).toBeNull();
   const amount = row.getByLabelText("编辑金额");
   await userEvent.clear(amount);
   await userEvent.type(amount, "25.00");
+  expect(row.getByRole("button", { name: "保存" })).toBeDisabled();
+  await userEvent.click(await screen.findByRole("button", { name: "重试资金账户" }));
+  expect(await row.findByRole("combobox", { name: "编辑资金账户 ZC01" })).toBeEnabled();
+  expect(amount).toHaveValue("25.00");
+  await userEvent.click(row.getByRole("combobox", { name: "编辑资金账户 ZC01" }));
+  await userEvent.click(await screen.findByText("新账户"));
+  expect(screen.queryByText("停用账户")).toBeNull();
   await userEvent.click(row.getByRole("button", { name: "保存" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("暂时无法保存");
   expect(orderCashflowsApi.updateDetail).toHaveBeenCalledWith(1, 1, expect.objectContaining({

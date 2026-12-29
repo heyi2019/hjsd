@@ -1,8 +1,9 @@
+import { BalanceNavigation } from "./balanceReturn";
 import { ReconciliationOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Segmented } from "antd";
 import { lazyPage } from "@/shared/reload/moduleRecovery";
-import { Suspense, useState } from "react";
+import { Suspense, useContext, useState } from "react";
 import type { FinanceOverview } from "@/shared/api/types/finance";
 import { compareMoney } from "@/shared/lib/money";
 import { money } from "@/shared/lib/format";
@@ -17,7 +18,8 @@ export function DailyFundsTrend({ overview, onOpen, onAccount }: {
 }) {
   const mobile = useH5Viewport();
   const { period } = overview;
-  const [mode, setMode] = useState<"flows" | "balance">("flows");
+  const { restore } = useContext(BalanceNavigation);
+  const [mode, setMode] = useState<"flows" | "balance">(!mobile && restore?.day ? "balance" : "flows");
   const [day, setDay] = useState("");
   const rows = period.daily ?? [];
   const selected = rows.find(row => row.day === day) ?? rows[rows.length - 1];

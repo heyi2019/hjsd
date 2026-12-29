@@ -1,3 +1,5 @@
+import { BalanceDetailModal } from "./BalanceDetailModal";
+import { BalanceNavigation } from "./balanceReturn";
 import { useSession } from "@/shared/state/session";
 import { sumMoney } from "@/shared/lib/money";
 import { SearchField } from "@/shared/ui/filters/SearchInput";
@@ -8,7 +10,7 @@ import { H5FundsCapital, H5FundsPeriod } from "@h5/finance/overview/H5FundsOverv
 import { H5FundsAccounts } from "@h5/finance/overview/H5FundsAccounts";
 import type { OccupationKind } from "./OccupiedOrdersModal";
 import { lazyPage } from "@/shared/reload/moduleRecovery";
-import { Suspense, useDeferredValue, useId, useLayoutEffect, useState } from "react";
+import { Suspense, useContext, useDeferredValue, useId, useLayoutEffect, useState } from "react";
 import { useOverviewPools } from "./useOverviewPools";
 import { Skeleton } from "antd";
 import { SwapOutlined } from "@ant-design/icons";
@@ -30,7 +32,8 @@ const transitHint = "在途成本不含押金收支，按当前在库订单已�
 const installmentHint = "分期资金占用按未结束的分期逐单计算尚未收回的投入，已回本按零计。";
 
 function FundsComposition({ overview, active = true, mobile = false, onDeposit, onAccount, onOccupation }: { active?: boolean; overview: FinanceOverview; mobile?: boolean; onDeposit?: () => void; onAccount?: (id: number, day?: string) => void; onOccupation: (kind: OccupationKind) => void }) {
-  const [balanceOpen, setBalanceOpen] = useState(false);
+  const { restore } = useContext(BalanceNavigation);
+  const [balanceOpen, setBalanceOpen] = useState(!mobile && !!restore && !restore.day);
   useLayoutEffect(() => { if (!active) setBalanceOpen(false); }, [active]);
   const { available, deposit_held, in_transit_cost } = overview;
   const items = [
@@ -42,7 +45,8 @@ function FundsComposition({ overview, active = true, mobile = false, onDeposit, 
   const help = transitHint + "押金占用为当前在押余额。" + installmentHint;
   const Capital = mobile ? H5FundsCapital : DesktopFundsCapital;
   return <><Capital overview={overview} items={items} help={help} />
-    {balanceOpen && <BusinessActionModal open title="可用余额明细" onCancel={() => setBalanceOpen(false)}
+    {balanceOpen && !mobile && <BalanceDetailModal overview={overview} onAccount={onAccount} close={() => setBalanceOpen(false)} />}
+    {balanceOpen && mobile && <BusinessActionModal open title="可用余额明细" onCancel={() => setBalanceOpen(false)}
       footer={<button type="button" className="funds-detail-link" onClick={() => setBalanceOpen(false)}>返回总览</button>}>
       <p>可用余额合计 <MoneyText value={available} yuan strong /></p>
       <DataTable rows={overview.items} rowKey="pool_id" pagination={false} h5Summary={["account", "balance"]}

@@ -1,3 +1,4 @@
+import { BalanceNavigation, type BalanceReturn } from "./overview/balanceReturn";
 import { readH5Parent } from "@h5/shared/ui/h5NavigationState";
 import { FinanceRecordScope } from "./shared/financeRecordScope";
 import { useInRouterContext, useLocation, useNavigate } from "react-router-dom";
@@ -85,6 +86,7 @@ function FinanceNavigation(props: FinancePageProps & {
   routeDetail?: OverviewDetail;
   changeRoute?: (tab: string, detail?: OverviewDetail) => void;
 }) {
+  const [restore, remember] = useState<BalanceReturn>();
   const [detail, setDetail] = useState<OverviewDetail>();
   const [selected, setSelected] = useState<string | undefined>(props.initialFundsTab);
   useEffect(() => {
@@ -94,6 +96,7 @@ function FinanceNavigation(props: FinancePageProps & {
     }
   }, [props.initialFundsTab, props.initialCashflowKeyword]);
   function navigate(tab: string, target?: OverviewDetail) {
+    if (tab !== "overview" && target?.kind !== "account") remember(undefined);
     props.changeRoute?.(tab, target);
     setSelected(tab);
     setDetail(target);
@@ -110,9 +113,9 @@ function FinanceNavigation(props: FinancePageProps & {
     // 子列表未接收的请求（例如权限变化）不得留给下一次导航。
     resources.pendingCashflows.current = null;
   });
-  return <FinanceContent key={current ? JSON.stringify(current) : "tabs"}
+  return <BalanceNavigation.Provider value={{ restore, remember }}><FinanceContent key={current ? JSON.stringify(current) : "tabs"}
     active={active} activeTab={activeTab} requestedTab={requestedTab} allowed={allowed}
-    resources={resources} initialCashflowKeyword={props.initialCashflowKeyword} detail={current} navigate={navigate} />;
+    resources={resources} initialCashflowKeyword={props.initialCashflowKeyword} detail={current} navigate={navigate} /></BalanceNavigation.Provider>;
 }
 
 function FinanceContent({ active, activeTab, requestedTab, allowed, resources, initialCashflowKeyword, detail, navigate }: {

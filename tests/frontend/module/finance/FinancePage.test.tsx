@@ -129,6 +129,42 @@ describe("FinancePage：资金总览", () => {
     await waitFor(() => expect(detail).not.toBeVisible());
   });
 
+  it.each(["总览", "走势"])("%s 余额明细返回后保留账户、日期、搜索和排序", async source => {
+    const trend = source === "走势";
+    const day = "2026-12-10";
+    vi.mocked(poolsApi.balanceTrend).mockResolvedValue({ days: [{ day, balance: "680.01", accounts: [
+      { pool_id: 1, balance: "-19.99", adjustment: "0.00", calibrated: false },
+      { pool_id: 2, balance: "700.00", adjustment: "0.00", calibrated: false },
+    ] }] });
+    renderLight(<FinancePage />, { user: "admin" });
+    const title = trend ? day + " 账户明细" : "可用余额明细";
+    if (trend) {
+      const switcher = await screen.findByRole("radiogroup", { name: "资金趋势指标" });
+      await ui.click(within(switcher).getByText("可用余额"));
+      const account = await screen.findByRole("combobox", { name: "余额趋势账户" });
+      await ui.click(account);
+      await ui.click(await screen.findByTitle("经营主池", { selector: ".ant-select-item-option" }));
+      await ui.click(await screen.findByRole("combobox", { name: "查看余额明细日期" }));
+      await ui.click(await screen.findByTitle(day, { selector: ".ant-select-item-option" }));
+    } else {
+      await ui.click(await screen.findByRole("button", { name: "查看可用余额明细" }));
+    }
+    const modal = within(await screen.findByRole("dialog", { name: title }));
+    await ui.type(modal.getByLabelText("搜索余额账户"), "pool-a");
+    await ui.click(modal.getByText("余额升序"));
+    expect(modal.getByText(/匹配 1 个/)).toHaveTextContent(trend ? "-19.99" : "700.00");
+    await ui.click(modal.getByRole("button", { name: "查看经营主池流水" }));
+    await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      pool_id: 1, occurred_to: trend ? day : "2026-12-15", balance_flows: true,
+    })));
+    await ui.click(await screen.findByRole("button", { name: "返回总览" }));
+    const restored = within(await screen.findByRole("dialog", { name: title }));
+    expect(restored.getByLabelText("搜索余额账户")).toHaveValue("pool-a");
+    expect(restored.getByRole("radio", { name: "余额升序" })).toBeChecked();
+    await ui.clear(restored.getByLabelText("搜索余额账户"));
+    expect(restored.getAllByRole("button", { name: /查看.*流水/ })).toHaveLength(trend ? 1 : 2);
+  });
+
   it("分期占用明细按金额排序、搜索并在返回后保留页码", async () => {
     const items = Array.from({ length: 11 }, (_, i) => ({
       order_id: i + 1, order_no: "HS" + String(i + 1).padStart(4, "0"), amount: String(i + 1) + ".01",

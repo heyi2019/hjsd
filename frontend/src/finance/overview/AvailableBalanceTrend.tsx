@@ -1,6 +1,8 @@
+import { BalanceDetailModal } from "./BalanceDetailModal";
+import { BalanceNavigation } from "./balanceReturn";
 import { ReportTrendEmpty } from "@/shared/ui/charts/ReportTrendEmpty";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { poolsApi, type DailyBalance } from "@/shared/api/pools.api";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import type { FinanceOverview } from "@/shared/api/types/finance";
@@ -14,9 +16,11 @@ export function AvailableBalanceTrend({ overview, onAccount }: {
   overview: FinanceOverview; onAccount?: (pool: number, day: string) => void;
 }) {
   const mobile = useH5Viewport();
-  const [pool, setPool] = useState<number>();
+  const { restore, remember } = useContext(BalanceNavigation);
+  const [pool, setPool] = useState<number | undefined>(mobile ? undefined : restore?.pool);
   const [days, setDays] = useState<DailyBalance[]>();
-  const [detail, setDetail] = useState<DailyBalance>();
+  const [date, setDate] = useState<string | undefined>(mobile ? undefined : restore?.day);
+  const detail = days?.find(row => row.day === date);
   const [error, setError] = useState<NormalizedError>();
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -41,21 +45,23 @@ export function AvailableBalanceTrend({ overview, onAccount }: {
   return <div className="daily-funds-trend">
     <ToolbarSelect aria-label="余额趋势账户" allowClear placeholder="全部可见账户" value={pool}
       options={accounts.map(account => ({ value: account.pool_id, label: account.pool_name }))}
-      onChange={value => setPool(value === undefined ? undefined : Number(value))} />
+      onChange={value => { remember(); setDate(undefined); setPool(value === undefined ? undefined : Number(value)); }} />
     <ErrorBanner error={error} onRetry={() => setRevision(value => value + 1)} />
     {!days && !error && <span role="status">正在加载可用余额走势</span>}
     {empty && <ReportTrendEmpty>当前业务期间暂无余额数据</ReportTrendEmpty>}
     {last && <><span className="muted">截至 {last.date} · 期末余额 {last.display} 元 · ◆ 余额校准</span>
       <ReportTrendChart key={pool ?? "all"} points={points} label="每日可用余额" unit="元" selectedDate={last.date}
-        onSelectDate={day => setDetail(days?.find(row => row.day === day))} />
+        onSelectDate={day => setDate(day)} />
       <div className="daily-funds-values">
         <ToolbarSelect aria-label="查看余额明细日期" placeholder="选择日期查看账户明细"
           options={points.map(point => ({ value: point.date, label: point.date + (point.annotation ? " · 余额校准" : "") }))}
-          onChange={day => setDetail(days?.find(row => row.day === day))} />
+          onChange={day => setDate(day)} />
       </div>
     </>}
-    {detail && <BusinessActionModal open title={`${detail.day} 账户明细`} onCancel={() => setDetail(undefined)}
-      footer={<button type="button" className="funds-detail-link" onClick={() => setDetail(undefined)}>返回走势</button>}>
+    {detail && !mobile && <BalanceDetailModal overview={overview} detail={detail} pool={pool} close={() => setDate(undefined)}
+      onAccount={onAccount && (id => onAccount(id, detail.day))} />}
+    {detail && mobile && <BusinessActionModal open title={`${detail.day} 账户明细`} onCancel={() => setDate(undefined)}
+      footer={<button type="button" className="funds-detail-link" onClick={() => setDate(undefined)}>返回走势</button>}>
       <p>期末余额 <MoneyText value={pool === undefined ? detail.balance : detail.accounts.find(row => row.pool_id === pool)?.balance} yuan strong /></p>
       <DataTable rows={detail.accounts.filter(row => pool === undefined || row.pool_id === pool)} rowKey="pool_id" pagination={false}
         h5Summary={["account", "balance", "calibrated"]} emptyText="暂无可见资金账户" columns={[

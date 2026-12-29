@@ -36,7 +36,9 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
   const [editing, setEditing] = useState(false);
   const write = useAsyncAction();
   const [modified, setModified] = useState(false);
-  useFormDraft("提醒与界面配置", editing && modified);
+  // 开关通过 setFieldValue 更新时不会触发 onValuesChange。
+  const switchState = Form.useWatch((v: BusinessReminderConfig) =>
+    JSON.stringify([v.profitNotificationsEnabled, v.latest]), { form, preserve: true });
 
   const load = useCallback(async () => {
     const config = await optionSetsApi.get(BUSINESS_REMINDER_CONFIG_CODE);
@@ -46,6 +48,10 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
     form.setFieldsValue(DEFAULT_BUSINESS_REMINDER_CONFIG);
   }, [form]);
   const { data: loadedConfig, loading, error: loadError, reload } = useSettingsResource(load, { onError: handleLoadError });
+  const switchesChanged = !!loadedConfig && switchState !== JSON.stringify([
+    loadedConfig.values.profitNotificationsEnabled, loadedConfig.values.latest,
+  ]);
+  useFormDraft("提醒与界面配置", editing && (modified || switchesChanged));
   const editor = useRef<HTMLDivElement>(null);
   const { triggerId } = useInlineEditorFocus(mobile, editing ? "reminders" : null, loading || write.pending, editor);
   const error = write.error ?? loadError;
@@ -103,6 +109,8 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
         <PermissionGate permission="option-set.reminders">
           <FieldConfigScope scope="SYSREMIND" active={true}>
             <div hidden={!!section && section !== "business-reminders"}>
+              {section === "business-reminders" && editing && (modified || switchesChanged) &&
+                <div role="status">配置有未保存的修改</div>}
               <MessageReminderRules />
             </div>
             <div hidden={!!section && section !== "inventory-alerts"}>

@@ -78,7 +78,7 @@ export function BusinessPeriodPicker(props: BusinessPeriodPickerProps) {
     />}
     {mobile && open && !disabled && <H5DatePickerSheet range value={value} onClose={() => setOpen(false)} onPick={apply} />}
     {props.part !== "range" && <Space className="ui-toolbar-presets" size="small">
-      <button type="button" className="ui-period-shortcut" disabled={!current} aria-pressed={!!current && samePeriod(period, current)} onClick={() => choose("current")}>本期</button>
+      <button ref={targets?.currentPeriod} type="button" className="ui-period-shortcut" disabled={!current} aria-pressed={!!current && samePeriod(period, current)} onClick={() => choose("current")}>本期</button>
       <button type="button" className="ui-period-shortcut" disabled={!previous} aria-pressed={!!previous && samePeriod(period, previous)} onClick={() => choose("previous")}>上期</button>
       <button ref={targets?.allPeriods} type="button" className="ui-period-shortcut" disabled={disabled} aria-pressed={period === null} onClick={() => choose("all")}>全部</button>
     </Space>}

@@ -115,6 +115,19 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
   const chatBusy = action.pending || followupPending || replyAction.pending || exportAction.pending;
   const selectedMessageIds = useMemo(() => new Set(selectedIds), [selectedIds]);
 
+  const intentionSelect = <Select aria-label="合作意向" allowClear placeholder="全部意向" value={intention} options={Object.entries(INTENTION_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setPage(1); setIntention(value as WechatIntention | undefined); }} />;
+  const conversationFilters = filtersVisible && <>
+    <Select aria-label="会话类型" allowClear placeholder="全部类型" value={kind} options={[{ value: "PRIVATE", label: "私信" }, { value: "GROUP", label: "交易群" }]} onChange={(value) => { setPage(1); setKind(value as "PRIVATE" | "GROUP" | undefined); }} />
+    <Select aria-label="来源员工" allowClear showSearch optionFilterProp="label" placeholder="全部员工" value={ownerId} options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))} onChange={(value) => { setPage(1); setOwnerId(value as number | undefined); }} />
+    {canReadCustomers && <Select aria-label="关联客户筛选" allowClear showSearch filterOption={false} placeholder="搜索客户" value={customerId} options={[...(customerId && !filterCustomers.some((customer) => customer.id === customerId) ? [{ value: customerId, label: `客户 #${customerId}` }] : []), ...filterCustomers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} ${customer.display_name}` }))]} onSearch={customerFilter.search} onFocus={() => { setFilterSearchOpen(true); customerFilter.search(""); }} onChange={(value) => { setPage(1); setCustomerId(value as number | undefined); }} />}
+    {canReadCustomers && <Select aria-label="客户关联状态" allowClear placeholder="全部关联状态" value={linked === undefined ? undefined : linked ? "yes" : "no"} options={[{ value: "yes", label: "已关联" }, { value: "no", label: "待关联" }]} onChange={(value) => { setPage(1); setLinked(value === undefined ? undefined : value === "yes"); }} />}
+    <Select aria-label="业务类型" allowClear placeholder="全部业务类型" value={businessType} options={businessRules ? businessRules.map((rule) => ({ value: rule.code, label: `${rule.label}${rule.enabled ? "" : "（已停用）"}` })) : Object.entries(BUSINESS_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setPage(1); setBusinessType(value as WechatBusinessType | undefined); }} />
+    <Select aria-label="跟进情况" allowClear placeholder="全部跟进情况" value={followupState} options={[{ value: "UNRECORDED", label: "未记录" }, { value: "UNSET", label: "未设置状态" }, { value: "SET", label: "已设置状态" }]} onChange={(value) => { setPage(1); setFollowupState(value as WechatFollowupState | undefined); if (value !== "SET") setFollowupStatus(undefined); }} />
+    <Select aria-label="跟进状态" allowClear placeholder="全部跟进状态" value={followupStatus} disabled={!followupStatuses} options={(followupStatuses ?? []).map((item) => ({ value: item.value, label: `${item.label}${item.disabled ? "（已停用）" : ""}` }))} onChange={(value) => { setPage(1); setFollowupStatus(value as string | undefined); if (value && followupState && followupState !== "SET") setFollowupState(undefined); }} />
+    <BusinessPeriodPicker label="最近沟通时间" placeholder={["沟通开始日期", "沟通结束日期"]}
+      value={messagePeriod ? [dayjs(messagePeriod[0]), dayjs(messagePeriod[1])] : null}
+      onChange={(dates) => { setPage(1); setMessagePeriod(dates ? [dates[0].format("YYYY-MM-DD"), dates[1].format("YYYY-MM-DD")] : null); }} />
+  </>;
   return <section className="ui-stack" aria-label="AI获客分析">
     <Tabs className="wechat-workspace-tabs" activeKey={view} onChange={setSection} items={[
       { key: "conversations", label: "会话管理" },
@@ -133,25 +146,17 @@ export function WechatPanel({ active = true, initialCustomerId, initialConversat
     {followupStatusError && <ErrorBanner error={{ message: `跟进状态加载失败：${followupStatusError}` }} retryPermission="wechat.read" retryText="重新加载状态" onRetry={() => void loadFollowupStatuses()} />}
     <div className="wechat-directory-title"><CompactPanelHeading><HelpHint label="筛选" text="已同步会话">关键词包含已完成的语音转写和图片识别文本。AI 判断仅供参考；群聊分析反映会话内容，不能直接认定每位关联客户的意向。跟进筛选默认按会话整体；选择关联客户后按该客户的跟进状态筛选。</HelpHint></CompactPanelHeading><span>共 {total} 个</span></div>
     <GroupedToolbar mobile={mobile} mobileClassName="h5-toolbar-searches" className="wechat-search"
-      criteria={<ConversationSearch mobile={mobile} searchRef={searchRef} reset={searchReset} onSubmit={submitSearch} />}
-      tools={<>
-        <Select aria-label="合作意向" allowClear placeholder="全部意向" value={intention} options={Object.entries(INTENTION_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setPage(1); setIntention(value as WechatIntention | undefined); }} />
-        {mobile && can("wechat.read") && <ListFilterToggle expanded={showMoreFilters} panelId={filterPanelId}
+      criteria={<>
+        <ConversationSearch mobile={mobile} searchRef={searchRef} reset={searchReset} onSubmit={submitSearch} />
+        {!mobile && <>{intentionSelect}{conversationFilters}</>}
+      </>}
+      tools={mobile && <>
+        {intentionSelect}
+        {can("wechat.read") && <ListFilterToggle expanded={showMoreFilters} panelId={filterPanelId}
           activeFilterCount={moreFilterCount} onToggle={() => setShowMoreFilters(value => !value)} />}
       </>}
     />
-    {filtersVisible && <Space id={filterPanelId} wrap className={mobile ? "h5-toolbar-filters" : "wechat-filters ui-filter-bar"}>
-      <Select aria-label="会话类型" allowClear placeholder="全部类型" value={kind} options={[{ value: "PRIVATE", label: "私信" }, { value: "GROUP", label: "交易群" }]} onChange={(value) => { setPage(1); setKind(value as "PRIVATE" | "GROUP" | undefined); }} />
-      <Select aria-label="来源员工" allowClear showSearch optionFilterProp="label" placeholder="全部员工" value={ownerId} options={employees.map((employee) => ({ value: employee.id, label: employee.display_name }))} onChange={(value) => { setPage(1); setOwnerId(value as number | undefined); }} />
-      {canReadCustomers && <Select aria-label="关联客户筛选" allowClear showSearch filterOption={false} placeholder="搜索客户" value={customerId} options={[...(customerId && !filterCustomers.some((customer) => customer.id === customerId) ? [{ value: customerId, label: `客户 #${customerId}` }] : []), ...filterCustomers.map((customer) => ({ value: customer.id, label: `${customer.customer_no} ${customer.display_name}` }))]} onSearch={customerFilter.search} onFocus={() => { setFilterSearchOpen(true); customerFilter.search(""); }} onChange={(value) => { setPage(1); setCustomerId(value as number | undefined); }} />}
-      {canReadCustomers && <Select aria-label="客户关联状态" allowClear placeholder="全部关联状态" value={linked === undefined ? undefined : linked ? "yes" : "no"} options={[{ value: "yes", label: "已关联" }, { value: "no", label: "待关联" }]} onChange={(value) => { setPage(1); setLinked(value === undefined ? undefined : value === "yes"); }} />}
-      <Select aria-label="业务类型" allowClear placeholder="全部业务类型" value={businessType} options={businessRules ? businessRules.map((rule) => ({ value: rule.code, label: `${rule.label}${rule.enabled ? "" : "（已停用）"}` })) : Object.entries(BUSINESS_LABELS).map(([value, label]) => ({ value, label }))} onChange={(value) => { setPage(1); setBusinessType(value as WechatBusinessType | undefined); }} />
-      <Select aria-label="跟进情况" allowClear placeholder="全部跟进情况" value={followupState} options={[{ value: "UNRECORDED", label: "未记录" }, { value: "UNSET", label: "未设置状态" }, { value: "SET", label: "已设置状态" }]} onChange={(value) => { setPage(1); setFollowupState(value as WechatFollowupState | undefined); if (value !== "SET") setFollowupStatus(undefined); }} />
-      <Select aria-label="跟进状态" allowClear placeholder="全部跟进状态" value={followupStatus} disabled={!followupStatuses} options={(followupStatuses ?? []).map((item) => ({ value: item.value, label: `${item.label}${item.disabled ? "（已停用）" : ""}` }))} onChange={(value) => { setPage(1); setFollowupStatus(value as string | undefined); if (value && followupState && followupState !== "SET") setFollowupState(undefined); }} />
-      <BusinessPeriodPicker label="最近沟通时间" placeholder={["沟通开始日期", "沟通结束日期"]}
-        value={messagePeriod ? [dayjs(messagePeriod[0]), dayjs(messagePeriod[1])] : null}
-        onChange={(dates) => { setPage(1); setMessagePeriod(dates ? [dates[0].format("YYYY-MM-DD"), dates[1].format("YYYY-MM-DD")] : null); }} />
-    </Space>}
+    {mobile && filtersVisible && <Space id={filterPanelId} wrap className="h5-toolbar-filters">{conversationFilters}</Space>}
     {selectionError && <Alert type="error" showIcon message={selectionError} />}
     <Space wrap className={mobile ? undefined : "wechat-selection"}><PermissionButton permission="wechat.manage" loading={selectionPending} onClick={() => void selectFiltered()}>选中筛选结果</PermissionButton><PermissionButton permission="wechat.manage" onClick={() => setSelectedConversations([])}>清空选择</PermissionButton><Typography.Text>已选 {selectedConversations.length} 个可维护会话</Typography.Text></Space>
     </div>

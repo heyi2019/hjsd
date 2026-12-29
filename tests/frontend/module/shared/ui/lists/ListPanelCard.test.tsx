@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
+import { ListFilterResetButton } from "@/shared/ui/filters/ListFilterResetButton";
 import { DesktopToolbar } from "@/shared/ui/toolbar/DesktopToolbar";
 import { ListCard } from "@/shared/ui/lists/ListCard";
 import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
@@ -31,11 +32,16 @@ describe("列表卡片与筛选", () => {
     expect(toolbar).toContainElement(screen.getByRole("button", { name: "导出" }));
   });
 
-  it("桌面报表直接展示日期、快捷期间、查询条件与导出", () => {
+  it("桌面报表直接展示日期、快捷期间、查询条件与导出", async () => {
+    const user = userEvent.setup();
     renderLight(<ListPanelCard title="记录" desktopLayout="report"
-      periodControl={<BusinessPeriodPicker value={null} onChange={vi.fn()} />}
+      periodControl={<BusinessPeriodPicker state={{
+        ready: true, startDay: 1, period: null, error: null, retry: vi.fn(), setPeriod: vi.fn(),
+        useCurrentPeriod: vi.fn(), usePreviousPeriod: vi.fn(), useAllPeriods: vi.fn(),
+      }} />}
       filters={<select aria-label="分类" />} exportAction={<button>导出</button>}>
-      明细
+      <ListFilterResetButton periodFocus="currentPeriod" label="恢复本期" onReset={vi.fn()} />
+      <ListFilterResetButton periodFocus="allPeriods" label="清除日期" onReset={vi.fn()} />
     </ListPanelCard>);
     expect(screen.queryByRole("button", { name: /^筛选/ })).toBeNull();
     const toolbar = within(screen.getByPlaceholderText("开始日期").closest<HTMLElement>(".ui-filter-bar")!);
@@ -43,6 +49,10 @@ describe("列表卡片与筛选", () => {
       expect(toolbar.getByRole("button", { name })).toBeVisible();
     }
     expect(toolbar.getByRole("combobox", { name: "分类" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "恢复本期" }));
+    expect(toolbar.getByRole("button", { name: "本期" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "清除日期" }));
+    expect(toolbar.getByRole("button", { name: "全部" })).toHaveFocus();
   });
 
   it("手机同屏多列表独立展开，排序与导出不计入筛选数量", async () => {

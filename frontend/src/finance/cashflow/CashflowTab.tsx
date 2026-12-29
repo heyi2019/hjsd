@@ -211,7 +211,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
       </> : <><span>{label}：{value}</span><CloseOutlined aria-hidden /></>}
     </button>)}
     {!detailTitle && periodState.ready && !periodState.period && <span className="muted">全部时间</span>}
-    <ListFilterResetButton label="恢复本期" disabled={!periodState.ready} onReset={() => {
+    <ListFilterResetButton label="恢复本期" periodFocus="currentPeriod" disabled={!periodState.ready} onReset={() => {
       clearConditions();
       periodState.useCurrentPeriod();
       if (detailTitle) onLeaveDetail?.();

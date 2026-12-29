@@ -10,11 +10,12 @@ type Props = {
   desktopLabel?: string;
   onReset: () => void;
   focusTarget?: FilterFocusTarget;
+  periodFocus?: "currentPeriod" | "allPeriods";
   disabled?: boolean;
   compact?: boolean;
 };
 
-export function ListFilterResetButton({ label, desktopLabel, onReset, focusTarget, disabled, compact }: Props) {
+export function ListFilterResetButton({ label, desktopLabel, onReset, focusTarget, periodFocus, disabled, compact }: Props) {
   const mobile = useH5Viewport();
   const targets = useListFilterFocus();
   const reset = () => {
@@ -23,7 +24,8 @@ export function ListFilterResetButton({ label, desktopLabel, onReset, focusTarge
       (focusTarget?.current ?? (focusTarget ? targets?.filterToggle.current : targets?.allPeriods.current)
         ?? targets?.filterToggle.current)?.focus();
     } else {
-      const target = focusTarget?.current ?? (focusTarget && targets?.filterToggle.current);
+      const preset = periodFocus && targets?.[periodFocus].current;
+      const target = focusTarget?.current ?? (preset?.disabled ? null : preset);
       (target ?? targets?.search.current ?? targets?.allPeriods.current)?.focus();
     }
   };

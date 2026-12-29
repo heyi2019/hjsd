@@ -82,7 +82,6 @@ export function InventoryToolbar({ list, employees, mobile, exportAction, expand
       />
       <ToolbarMultiSelect
         allowClear
-        maxTagCount={mobile ? undefined : "responsive"}
         aria-label="入库负责人筛选"
         selectedLabels={inventoryOperatorIds.map((id) => employeeNames.get(id) ?? String(id))}
         placeholder="入库负责人"

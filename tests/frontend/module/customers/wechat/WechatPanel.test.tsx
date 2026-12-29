@@ -379,6 +379,7 @@ it("会话筛选无匹配时可清空筛选并恢复列表", async () => {
   fireEvent.click(screen.getByRole("button", { name: "清空会话筛选条件" }));
   expect(await screen.findByText("采购群")).toBeVisible();
   expect(screen.getByLabelText("搜索会话")).toHaveValue("");
+  expect(screen.getByLabelText("搜索会话")).toHaveFocus();
   expect(list.mock.lastCall?.[0]).not.toHaveProperty("keyword");
 });
 

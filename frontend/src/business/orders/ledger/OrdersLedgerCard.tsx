@@ -96,7 +96,6 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
   const operators = <>
     <ToolbarMultiSelect
       allowClear
-      maxTagCount={mobile ? undefined : "responsive"}
       aria-label="入库负责人筛选"
       selectedLabels={inventoryOperatorIds.map((id) => operatorNames.get(id) ?? String(id))}
       placeholder="入库负责人"
@@ -106,7 +105,6 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
     />
     <ToolbarMultiSelect
       allowClear
-      maxTagCount={mobile ? undefined : "responsive"}
       aria-label="售出操作人筛选"
       selectedLabels={saleOperatorIds.map((id) => operatorNames.get(id) ?? String(id))}
       placeholder="售出操作人"
@@ -163,7 +161,7 @@ export function OrdersLedgerCard({ list, employees, createAction, children, mobi
   const statusFilter = (orderStatusFilter !== "all" || singleDateLabel) && <>
     {singleDateLabel && <Space wrap size="small">
       <span>交易日期 {singleDateLabel}</span>
-      <ListFilterResetButton compact label="清除交易日期筛选" onReset={() => { setDateRange(null); setPage(1); }} />
+      <ListFilterResetButton compact periodFocus="allPeriods" label="清除交易日期筛选" onReset={() => { setDateRange(null); setPage(1); }} />
     </Space>}
     {orderStatusFilter !== "all" && <Tag closable closeIcon={<span aria-label="清除订单状态筛选">×</span>}
       onClose={() => { setOrderStatusFilter("all"); setPage(1); }}>

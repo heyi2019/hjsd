@@ -71,9 +71,11 @@ test("手机按库存编号查订单并进入详情，桌面仍可展开同一�
   const inventorySearch = page.getByRole("searchbox", { name: "搜索库存账号" });
   await inventorySearch.fill(stockNo);
   await inventorySearch.press("Enter");
-  const stockRow = page.locator(".inventory-table .ant-table-row").filter({ hasText: stockNo });
-  await stockRow.locator(".ant-table-row-expand-icon").click();
-  await expect(page.locator(".inventory-table .ui-table-expanded-content .order-detail")).toBeVisible();
+  // 订单台账切走后仍挂载，同一编号也在隐藏的订单展开行里。
+  const inventory = page.locator(".inventory-list");
+  const stockRow = inventory.getByRole("row").filter({ has: page.getByRole("cell", { name: stockNo, exact: true }) });
+  await stockRow.getByRole("button", { name: "展开行" }).click();
+  await expect(inventory.locator(".ui-table-expanded-content .order-detail")).toBeVisible();
   await page.setViewportSize({ width: 640, height: 900 });
   await expect(page.getByRole("navigation", { name: "主导航" })).toBeVisible();
   await expect(page.locator(".ui-table-expanded-content")).toHaveCount(0);

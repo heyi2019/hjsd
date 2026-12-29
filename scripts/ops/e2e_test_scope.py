@@ -160,6 +160,7 @@ SOURCE_FILES = {
     "frontend/H5/business/installments/H5Contracts.tsx": FINANCE_SPECS,
     "frontend/src/business/OrdersPage.tsx": ORDER_SPECS,
     "frontend/src/business/businessPanels.ts": TRADE_SPECS,
+    "frontend/src/business/shared/ledgerForms.ts": TRADE_SPECS,
     "frontend/src/business/installments/InstallmentsPanel.css": FINANCE_SPECS,
     "frontend/src/business/installments/InstallmentsPanel.tsx": FINANCE_SPECS,
     "frontend/src/business/inventory/InventoryPanel.tsx": ORDER_SPECS,

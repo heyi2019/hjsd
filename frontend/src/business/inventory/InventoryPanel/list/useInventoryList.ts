@@ -7,7 +7,7 @@ import { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { stocksApi } from "@/shared/api/stocks.api";
 import type { InventoryStats } from "@/shared/api/types/accounts";
-import { normalizeError } from "@/shared/api/client";
+import { captureReadScope, normalizeError } from "@/shared/api/client";
 import { useOptionSet } from "@/shared/lib/options/optionSets";
 import { mergeInventoryAccount, type InventoryOrderRow } from "../types";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
@@ -36,7 +36,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const [listError, setListError] = useState(false);
   const [page, setPage] = useState(1);
   const [serverGameTypes, setServerGameTypes] = useState<string[]>([]);
-  const removalOriginsRef = useRef(new Map<number, string>());
+  const removalOriginsRef = useRef(new Map<number, { query: string; current: () => boolean }>());
   const loadSequence = useRecoverableQuery(active);
   const businessOptions = useOptionSet("INVENTORY_BUSINESS");
   const inventoryTypeOptions = useOptionSet("INVENTORY_TYPE");
@@ -82,7 +82,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const queryKeyRef = useRef(queryKey);
   queryKeyRef.current = queryKey;
   const markLocallyRemoved = (id: number) => {
-    removalOriginsRef.current.set(id, queryKeyRef.current);
+    removalOriginsRef.current.set(id, { query: queryKeyRef.current, current: captureReadScope() });
     setInventoryStats(null);
   };
 
@@ -94,6 +94,10 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
     displayedQuery.current = null;
     try {
       const params = { ...filters, limit: pageSize, offset: (page - 1) * pageSize };
+      // 售出后若切页中断了空列表核对，后续退款回库仍会返回同一账号。
+      // 只对请求发起前已经失效的移除标记采信强刷结果，不能用写入前的响应解除保护。
+      const removed = removalOriginsRef.current;
+      const expired = [...removed].filter(([, origin]) => !origin.current());
       const data = await stocksApi.inventoryLedger(params, { signal, ...(returning || removalOriginsRef.current.size ? { fresh: true } : {}) });
       if (!loadSequence.isCurrent(requestId)) return;
       assertPageResponse(data, "库存列表数据不完整，请重新加载");
@@ -101,7 +105,9 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
         || !Array.isArray(data.game_types) || !data.game_types.every((value) => typeof value === "string")) {
         throw new Error("库存列表数据不完整，请重新加载");
       }
-      const removed = removalOriginsRef.current;
+      expired.forEach(([id, origin]) => {
+        if (removed.get(id) === origin) removed.delete(id);
+      });
       // 只有等待服务端确认的移除项需要核对，避免每次翻页都建立整页 ID 集合。
       const pending = new Set<number>();
       const list: InventoryOrderRow[] = [];
@@ -110,7 +116,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
         else list.push(mergeInventoryAccount(order, account));
       }
       removed.forEach((origin, id) => {
-        if (origin === queryKey && !pending.has(id)) removed.delete(id);
+        if (origin.query === queryKey && !pending.has(id)) removed.delete(id);
       });
       if (pending.size) {
         setRows(list);

@@ -1,6 +1,7 @@
 /** 业务提醒与分润规则配置面板。 */
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { appMessage } from "@/shared/ui/appFeedback";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import { auditApi } from "@/shared/api/reports.api";
 import { reminderBackup } from "@/settings/config_center/business_rules/reminders/reminderBackup";
@@ -500,6 +501,8 @@ describe("CompanyProfitSettingsPanel", () => {
   });
 
   it("按有效期配置分润规则并可新增后续比例", async () => {
+    const notice = vi.spyOn(appMessage, "success").mockImplementation(() => undefined as never);
+    onTestFinished(() => notice.mockRestore());
     vi.clearAllMocks();
     const rules = [
       { id: 1, direction: "BOTH" as const, rule_type: "profit_allocation_rule_01" as const, starts_on: null, ends_on: "2026-09-30", profit_rate: null, loss_rate: null },
@@ -535,5 +538,7 @@ describe("CompanyProfitSettingsPanel", () => {
     await waitFor(() => expect(profitAllocationApi.createRule).toHaveBeenCalledWith({
       direction: "PROFIT", rule_type: "profit_allocation_rule_02", starts_on: "2027-01-01", ends_on: null, profit_rate: "25", loss_rate: null,
     }));
+    await waitFor(() => expect(notice).toHaveBeenCalledTimes(2));
+    expect(notice).toHaveBeenLastCalledWith("分润规则已保存");
   });
 });

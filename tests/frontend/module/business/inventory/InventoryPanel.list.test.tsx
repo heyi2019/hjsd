@@ -8,6 +8,7 @@ import { BusinessSearch } from "@/business/shared/businessSearch";
 import { useInventoryList } from "@/business/inventory/InventoryPanel/list/useInventoryList";
 import { mergeInventoryAccount } from "@/business/inventory/InventoryPanel/types";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
+import { clearApiCache } from "@/shared/api/client";
 import { stocksApi } from "@/shared/api/stocks.api";
 import * as listColumns from "@/shared/lib/lists/listColumns";
 import { orderCashflowDetails, inventoryLedgerResponse } from "@fixtures/shared/api/api-responses";
@@ -184,6 +185,29 @@ describe("InventoryPanel：写入与长路径", () => {
     await waitFor(() => expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(4));
     await ui.click(screen.getByRole("button", { name: "恢复库存" }));
     expect(await screen.findByText("acc-1")).toBeInTheDocument();
+  });
+
+  it("售出后切页打断移除核对，退款回库后强刷可重新显示同一账号", async () => {
+    const page = inventoryLedgerResponse([{
+      account: accounts[0],
+      order: { id: 21, order_no: "HS0001", order_type: "HS", account_id: 1, status: "ACTIVE" },
+    }]);
+    vi.mocked(stocksApi.inventoryLedger).mockResolvedValue(page as never);
+    function Probe({ active }: { active: boolean }) {
+      const list = useInventoryList({ active });
+      return <><button onClick={() => { list.markLocallyRemoved(1); list.setRows([]); void list.load(); }}>售出</button>
+        <span>{list.rows.map(row => row.account.game_account).join(",")}</span></>;
+    }
+    const view = renderLight(<Probe active />, { user: "admin" });
+    await screen.findByText("acc-1");
+    vi.mocked(stocksApi.inventoryLedger).mockImplementationOnce(() => new Promise(() => {}));
+    await ui.click(screen.getByRole("button", { name: "售出" }));
+    expect(screen.queryByText("acc-1")).toBeNull();
+    view.rerender(<Probe active={false} />);
+    clearApiCache(); // 退款写入成功后清除前一次读取的缓存。
+    view.rerender(<Probe active />);
+    expect(await screen.findByText("acc-1")).toBeVisible();
+    expect(stocksApi.inventoryLedger).toHaveBeenLastCalledWith(expect.anything(), { fresh: true, signal: expect.any(AbortSignal) });
   });
 
   it("库存末页售出后回到仍有数据的最后一页", async () => {

@@ -1279,6 +1279,8 @@ describe("FinancePage：资金写路径", () => {
   });
 
   it("划转请求进行中不能关闭并重开表单", async () => {
+    const notice = vi.spyOn(appMessage, "success").mockImplementation(() => undefined as never);
+    onTestFinished(() => notice.mockRestore());
     let finish!: () => void;
     const pending = new Promise<never>((resolve) => { finish = () => resolve(undefined as never); });
     vi.mocked(transfersApi.create).mockReset().mockReturnValueOnce(pending);
@@ -1299,6 +1301,8 @@ describe("FinancePage：资金写路径", () => {
     } finally {
       await act(async () => { finish(); await pending; });
     }
+    await waitFor(() => expect(notice).toHaveBeenCalledTimes(1));
+    expect(notice).toHaveBeenLastCalledWith("资金账户划转已登记");
   });
 
 });

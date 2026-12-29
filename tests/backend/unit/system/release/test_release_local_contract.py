@@ -2118,7 +2118,11 @@ def test_shared_ui_proof_selects_pages_and_preserves_migration_gate():
 
     style = plan(gallery)
     assert style['mode'] == 'selected' and not style['e2e_core']
-    assert 'frontend/H5/finance/cashflow/H5Cashflow.tsx' in style['ui_consumers']
+    # PC 和 H5 共用资金明细的凭证列，H5 展开行由同一套列定义生成。
+    assert 'frontend/src/finance/cashflow/CashflowTab.tsx' in style['ui_consumers']
+    assert 'tests/frontend/module/finance/cashflow/FinancePage.cashflow.test.tsx' in style['frontend_paths']
+    assert 'frontend/src/business/shared/ledgerForms.ts' in style['ui_consumers']
+    assert 'tests/e2e/cross/business-write.spec.ts' in style['e2e_paths']
     assert 'tests/e2e/cross/finance-write-ui.spec.ts' in style['e2e_paths']
     assert '后端选测' not in release['required_gates'](style)
     mixed = plan(gallery, field + '.tsx', field + '.css')

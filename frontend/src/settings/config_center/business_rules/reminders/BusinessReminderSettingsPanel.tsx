@@ -141,6 +141,16 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
               </Form.Item>
             </div>
             <div hidden={!!section && section !== "audit-display"}>
+              {section === "audit-display" && <Form.Item noStyle shouldUpdate>
+                {({ getFieldValue: field }) => {
+                  const visible = [
+                    field("auditActionCode") && "动作编码",
+                    field("auditEntityCode") && "对象类型编码",
+                    field("auditAutoCount") && "自动已读条数",
+                  ].filter(Boolean);
+                  return <div role="status">{visible.length ? `附加显示：${visible.join("、")}` : "仅显示基础信息"}，原始记录保持不变。</div>;
+                }}
+              </Form.Item>}
               <Form.Item label={<><HelpHint label="操作日志" text="操作日志">仅调整审计列表的显示内容，原始记录保持不变。</HelpHint></>}>
                 <Space wrap>
                   <Form.Item name="auditActionCode" valuePropName="checked" noStyle><Checkbox>显示动作编码</Checkbox></Form.Item>

@@ -4,6 +4,7 @@ import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { useContractFilters } from "./hooks/useContractFilters";
 import { recoveryPresentation } from "./components/RecoveryNotice";
+import { ListFilterResetButton } from "@/shared/ui/filters/ListFilterResetButton";
 import { SearchInput } from "@/shared/ui/filters/SearchInput";
 import { OrderDetailLauncher, type OrderDetailHandle } from "@/business/shared/order_detail/OrderDetailLauncher";
 import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
@@ -121,30 +122,34 @@ function ContractTable({
       title: "回款进度", key: "progress", render: (_: unknown, row: Installment) => <ContractProgress contract={row} />,
     });
   }
+  const pendingSearch = searchText.trim() !== keyword.trim();
   const search = <SearchInput aria-label="搜索分期合约" placeholder="合约编号或订单编号" title="支持合约编号、订单编号，以及客户和合作方的名称或编号" value={searchText}
     onChange={(event) => {
       setSearchText(event.target.value);
       if (!event.target.value.trim()) setKeyword("");
     }}
-    onSearch={(value) => setKeyword(value.trim())} />;
+    onSearch={(value) => { setSearchText(value.trim()); setKeyword(value.trim()); }} />;
   const datePicker = <BusinessPeriodPicker
       label="分期日期区间"
       value={dateRange}
       onChange={setDateRange}
     />;
   const sort = <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />;
-  const exportAction = can("installment.export") ? <Dropdown disabled={exporting} trigger={["click"]} menu={{
+  const exportAction = can("installment.export") ? <Dropdown disabled={exporting || pendingSearch} trigger={["click"]} menu={{
       items: [{ key: "xlsx", label: "导出合约与逐期明细（工作簿）" }, { key: "csv", label: "导出完整表格（CSV）" }],
       onClick: ({ key }) => void exportFile(key === "xlsx" ? "xlsx" : "csv"),
     }}>
-      <ExportButton permission="installment.export" aria-label="导出分期与回款数据" loading={exporting} />
+      <ExportButton permission="installment.export" aria-label="导出分期与回款数据" loading={exporting} disabled={pendingSearch} />
     </Dropdown> : null;
   const dueLabel = REMINDER_CARDS.find(([key]) => key !== "OVERDUE" && key === status)?.[1];
-  const filterTag = <>{status ? <Space size={4}>
+  const filterTag = <>
+    {pendingSearch && <Space wrap size="small">
+      <Typography.Text type="secondary" role="status">新关键词尚未查询，列表和合计仍按原条件显示。</Typography.Text>
+      <ListFilterResetButton compact label="恢复查询词" onReset={() => setSearchText(keyword)} />
+    </Space>}
+    {status ? <Space wrap size={4}>
       <Typography.Text>{dueLabel ? `回款时间：${dueLabel}` : `合约状态：${configurableLabel("INSTALLMENT_STATUS", status, INSTALLMENT_STATUS_LABEL)}`}</Typography.Text>
-      <Typography.Link role="button" tabIndex={0} onClick={() => { setStatus(undefined); setPage(1); }} onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setStatus(undefined); setPage(1); }
-      }}>清除状态筛选</Typography.Link>
+      <ListFilterResetButton compact label="清除状态筛选" onReset={() => { setStatus(undefined); setPage(1); }} />
     </Space> : null}</>;
   const stats = <StatRow className={mobile ? undefined : "ledger-metrics contract-metrics"}
       items={[

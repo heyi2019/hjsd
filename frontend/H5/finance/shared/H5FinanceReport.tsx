@@ -50,7 +50,7 @@ export function H5FinanceList({ className, title, count, unit, help, icon, extra
 }) {
   return <section className={`h5-finance-list ${className}`}>
     <div className="h5-finance-heading">
-      {title && <h2 aria-label={title}>{icon}{help ? <HelpHint label={title} text={title}>{help}</HelpHint> : title}</h2>}
+      {title ? <h2 aria-label={title}>{icon}{help ? <HelpHint label={title} text={title}>{help}</HelpHint> : title}</h2> : icon}
       {count !== null && <span>{count} {unit}</span>}
       {extra}
     </div>

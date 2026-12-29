@@ -2,7 +2,7 @@ import type { ColumnsType } from "antd/es/table";
 import type { ReactNode } from "react";
 import { ClockCircleOutlined, ExclamationCircleFilled } from "@ant-design/icons";
 import type { PayrollMonth, PayrollRow } from "@/shared/api/payroll.api";
-import { MetricArt } from "@/shared/ui/statistics/MetricArt";
+import { FinanceMetricArt } from "@/finance/shared/FinanceMetricArt";
 import { StatRow } from "@/shared/ui";
 import { H5Disclosure } from "../../shared/ui/H5Disclosure";
 import { h5FinanceTotalsClass } from "../shared/H5FinanceReport";
@@ -15,14 +15,13 @@ export function H5PayrollTotals({ summary, onRemaining }: { summary: PayrollMont
   const { payable, paid, remaining, payment_due } = summary;
   return <div className="payroll-totals">
     <StatRow className={h5FinanceTotalsClass(payable, paid, remaining)} items={[
-      { label: "应发", amount: payable, yuan: true },
-      { label: "已发", amount: paid, yuan: true },
+      { label: "应发", icon: <FinanceMetricArt inline kind="payable" />, amount: payable, yuan: true },
+      { label: "已发", icon: <FinanceMetricArt inline kind="paid" />, amount: paid, yuan: true },
       { label: "待发", amount: remaining, yuan: true, onClick: onRemaining, icon: payment_due &&
         <span className="payroll-due" role="status"><ClockCircleOutlined aria-hidden />已到发薪日</span> },
     ]} />
     <div className="payroll-art">
-      <MetricArt illustration={["wallet", "blue"]} />
-      <MetricArt illustration={["coins", "orange"]} />
+      <FinanceMetricArt kind="remaining" />
     </div>
   </div>;
 }

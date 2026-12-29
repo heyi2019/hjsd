@@ -101,8 +101,14 @@ describe("资金流水详情操作", () => {
     }));
     vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([capital]));
     renderLight(<MemoryRouter initialEntries={["/funds?tab=capital"]}><FinancePage /></MemoryRouter>, { user: "admin" });
-    expect(await screen.findByText("投资款")).toBeVisible();
-    expect(screen.getByText("利润提取")).toBeVisible();
+    const investments = await screen.findAllByText("投资款");
+    expect(investments).toHaveLength(2);
+    expect(screen.getAllByText("利润提取")).toHaveLength(2);
+    const summary = within(investments[0].closest(".ui-stat-row") as HTMLElement);
+    expect(summary.getByText("投资款").parentElement).toHaveTextContent("50.00");
+    expect(summary.getByText("利润提取").parentElement).toHaveTextContent("50.00");
+    expect(summary.getByText("笔数").parentElement).toHaveTextContent("2");
+    if (device === "PC") expect(summary.getAllByText("1 笔")).toHaveLength(2);
     await ui.click(screen.getByRole("button", { name: base.number }));
     expect(await screen.findByText("支付凭证", { selector: ".ant-descriptions-item-label" })).toBeVisible();
     expect(await screen.findByRole("button", { name: "编辑利润提取" })).toBeVisible();
@@ -123,7 +129,10 @@ describe("资金流水详情操作", () => {
         pool_id: 1, pool_name: capitalPoolName, day: "2026-12-25" }], total: direction === "IN" ? "0.00" : "50.00", by_source: {},
     }));
     renderLight(<MemoryRouter initialEntries={["/funds?tab=capital"]}><FinancePage /></MemoryRouter>, { user: "admin" });
-    expect(await screen.findByText("利润提取")).toBeVisible();
+    expect(await screen.findAllByText("利润提取")).toHaveLength(2);
+    expect(screen.getByText("投资款").parentElement).toHaveTextContent("0.00");
+    const summary = within(screen.getByText("投资款").closest(".ui-stat-row") as HTMLElement);
+    expect(summary.getByText("笔数").parentElement).toHaveTextContent("1");
     expect(screen.queryByText(base.number)).toBeNull();
     expect(screen.queryByText(capitalPoolName)).toBeNull();
   });
@@ -743,7 +752,7 @@ describe("FinancePage：资金流水", () => {
     expect(screen.getByText("总支出").parentElement).toHaveTextContent("87,654.32");
     expect(screen.getByText("总收入").parentElement).toHaveTextContent("3200 笔");
     expect(screen.getByText("总支出").parentElement).toHaveTextContent("1800 笔");
-    expect(within(screen.getByRole("tabpanel", { name: "资金明细" })).getByText("笔数").closest(".ui-amount-count-summary__card")).toHaveTextContent("5000");
+    expect(within(screen.getByRole("tabpanel", { name: "资金明细" })).getByText("笔数").closest(".ui-stat")).toHaveTextContent("5000");
     await ui.type(screen.getByLabelText("流水搜索"), "SELL");
     await waitFor(() => expect(vi.mocked(cashflowsApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "SELL" })));
     // 本地已收窄到只剩 SELL 一条，但合计不得跟着塌成这一条的 800.00。

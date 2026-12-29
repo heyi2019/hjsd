@@ -87,6 +87,13 @@
       }
     }
   }
+  & .finance-inline-art {
+    align-self: center;
+    width: var(--space-5);
+    height: var(--space-5);
+    color: var(--chart-2);
+    &[data-tint="green"] { color: var(--color-success); }
+  }
   & .payroll-due {
     display: inline-flex;
     align-items: center;
@@ -101,18 +108,17 @@
     position: relative;
     flex: none;
     margin: var(--space-negative-2) calc(-1 * var(--space-1-half)) 0 0;
-    width: min(31cqi, 100px);
+    width: min(23cqi, 78px);
     pointer-events: none;
-    & svg { width: 88%; color: var(--chart-2); transform: rotate(-7deg); }
-    & svg + svg { width: 50%; position: absolute; top: 50%; right: 0; color: var(--chart-5); }
+    & svg { width: 88%; color: var(--chart-amber); }
   }
   /* 长金额优先使用整行，装饰图不占用文字区域。 */
   & .ui-stat-row:is(.h5-finance-totals--compact, .h5-finance-totals--long, .h5-finance-totals--stacked) {
-    & + .payroll-art { display: none; }
+    & + .payroll-art { width: var(--sz-24); margin: 0; }
     & .ui-stat:last-child .ui-stat__value { font-size: clamp(var(--fs-subheadline), 7cqi, var(--fs-title-1)); }
   }
   @container (width < 280px) {
-    & .payroll-art { display: none; }
+    & .payroll-art { width: var(--sz-48); margin-block-start: 0; }
   }
 }
 

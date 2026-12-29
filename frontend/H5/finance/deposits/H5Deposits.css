@@ -94,13 +94,20 @@
       color: var(--chart-2);
       filter: drop-shadow(0 5px 4px color-mix(in srgb, currentColor 17%, transparent));
     }
-    & [data-kind="coins"] {
-      width: var(--space-px36);
-      height: var(--space-px36);
-      inset: 34px var(--space-px20) auto auto;
-      transform: rotate(3deg);
-      color: var(--chart-amber);
-    }
+  }
+  & .ui-stat-row > .ui-stat:not(:first-child) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
+    align-items: center;
+    & .ui-stat__value { grid-column: 1 / -1; }
+  }
+  & .finance-inline-art {
+    width: var(--space-4);
+    height: var(--space-4);
+    color: var(--stat-art-purple, #8056df);
+    &[data-tint="green"] { color: var(--color-success); }
+    &[data-tint="orange"] { color: var(--chart-amber); }
   }
 
   /* 金额过长时优先保留小数，插画让位，三项改成逐行显示。 */
@@ -111,12 +118,18 @@
   }
   &[data-size="long"] {
     --deposit-main-size: 5.8cqi;
-    & .h5-deposit-art { display: none; }
+    & .h5-deposit-art .metric-art {
+      inset: var(--space-1) var(--space-2) auto auto;
+      width: var(--sz-24);
+      height: var(--sz-24);
+    }
     & .ui-stat-row {
       grid-template-columns: minmax(0, 1fr);
       & > .ui-stat { padding-inline: var(--space-2); }
       & > .ui-stat:not(:first-child) {
+        display: flex;
         flex-flow: row wrap;
+        & .ui-stat__label { margin-inline-end: auto; }
         align-items: center;
         justify-content: space-between;
         min-height: var(--ui-control-height);
@@ -125,8 +138,12 @@
     }
   }
   @container (width < 300px) {
-    & .h5-deposit-art { display: none; }
-    & .ui-stat-row > .ui-stat:first-child { padding-inline-end: var(--space-2); }
+    &:not([data-size="long"]) .h5-deposit-art .metric-art {
+      inset: var(--space-3) var(--space-2) auto auto;
+      width: var(--sz-48);
+      height: var(--sz-48);
+    }
+    &:not([data-size="long"]) .ui-stat-row > .ui-stat:first-child { padding-inline-end: 64px; }
   }
 }
 

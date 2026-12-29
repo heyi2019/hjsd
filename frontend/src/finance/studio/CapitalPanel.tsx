@@ -1,3 +1,7 @@
+import { FinanceTotals } from "../shared/FinanceTotals";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { H5CapitalTotals } from "@h5/finance/studio/H5CapitalTotals";
+import type { AmountCountItem } from "../shared/AmountCountSummary";
 import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ColumnsType } from "antd/es/table";
@@ -46,10 +50,12 @@ export function CapitalPanel({ active, periodState, refreshFunds }: PanelProps) 
 function CapitalLedger({ active, periodState, actions, revision, refresh }: Pick<PanelProps, "active" | "periodState"> & {
   actions: ReactNode; revision: number; refresh: () => void;
 }) {
+  const mobile = useH5Viewport();
   const { arrange } = useListViewColumns("CASHFLOW");
   const { sortDesc, setSortDesc, pageSize } = useListDefaults("CASHFLOW");
   const [record, setRecord] = useState<CapitalFlow>();
-  const [rows, setRows] = useState<CapitalFlow[]>([]);
+  const [ledger, setLedger] = useState<{ rows: CapitalFlow[]; items: AmountCountItem[] }>();
+  const rows = ledger?.rows ?? [];
   const [error, setError] = useState<NormalizedError>();
   const [loading, setLoading] = useState(true);
   const { from, to } = periodState.period ?? {};
@@ -59,14 +65,21 @@ function CapitalLedger({ active, periodState, actions, revision, refresh }: Pick
     const token = query.start();
     setLoading(true);
     setError(undefined);
-    setRows([]);
+    setLedger(undefined);
     try {
       const read = async (direction: "IN" | "OUT", category: CapitalType) => {
         const result = await reportsApi.investmentFlows({ from, to, direction });
-        return result.items.map(row => ({ ...row, category }));
+        return {
+          rows: result.items.map(row => ({ ...row, category })),
+          summary: { label: category, direction: direction === "IN" ? "income" : "expense",
+            amount: result.total, count: result.items.length } satisfies AmountCountItem,
+        };
       };
       const groups = await Promise.all([read("IN", "投资款"), read("OUT", "利润提取")]);
-      if (query.isCurrent(token)) setRows(groups.flat().sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id));
+      if (query.isCurrent(token)) setLedger({
+        rows: groups.flatMap(group => group.rows).sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id),
+        items: groups.map(group => group.summary),
+      });
     } catch (cause) {
       if (!query.isCurrent(token)) return;
       query.onFailure(token, cause, load);
@@ -90,7 +103,10 @@ function CapitalLedger({ active, periodState, actions, revision, refresh }: Pick
     { title: "支付凭证", key: "proof_files", render: (_, row) => <CashflowProof number={row.number} studio /> },
   ];
   return <>
-    <ListPanelCard title="资本收支" showH5Title createAction={actions}
+    <ListPanelCard desktopLayout="summary" className="finance-capital-ledger" title="资本收支" showH5Title createAction={actions}
+      stats={enabled && ledger && !loading && !error && !periodState.error && (mobile
+        ? <H5CapitalTotals items={ledger.items} count={rows.length} />
+        : <FinanceTotals scope="capital" status="ready" items={ledger.items} count={rows.length} />)}
       periodControl={<BusinessPeriodPicker label="资本收支日期区间" state={periodState} />}
       sortAction={<TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
       notices={<ErrorBanner error={error} onRetry={load} retrying={loading} />}>

@@ -1,17 +1,14 @@
+.h5-cashflow-list .h5-finance-heading {
+  & h2 { display: flex; align-items: center; gap: var(--space-1-half); }
+  & .finance-inline-art {
+    width: var(--sz-24);
+    height: var(--sz-24);
+    color: var(--stat-art-purple, #8056df);
+  }
+}
+
 /* 搜索、筛选按钮和日期区间沿用 H5 列表工具栏。 */
 :root[data-h5-period] .page-content .h5-finance .ant-tabs-tabpane-active .studio-expense-shell.ui-list-card--h5 {
-  & .h5-cashflow-list .h5-finance-heading h2 {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1-half);
-    &::before {
-      content: "";
-      width: var(--sz-20);
-      height: var(--sz-20);
-      background: var(--color-primary);
-      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' stroke-width='2' stroke-linejoin='round' fill='none'%3E%3Cpath d='M4 2h11l5 5v15H4zM15 2v5h5M8 11h8M8 16h8'/%3E%3C/svg%3E") center / contain no-repeat;
-    }
-  }
   & .ui-h5-list-query {
     padding-block: var(--space-1-half);
     & > .ant-btn-primary { justify-self: start; }

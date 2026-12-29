@@ -1,3 +1,4 @@
+import { FinanceMetricArt } from "@/finance/shared/FinanceMetricArt";
 import type { ColumnType, ColumnsType } from "antd/es/table";
 import type { ReactNode } from "react";
 import type { Cashflow } from "@/shared/api/types/finance";
@@ -9,14 +10,16 @@ import { H5FinanceList } from "../shared/H5FinanceReport";
 import { fieldsOf, RecordFields, summaryFields } from "../../shared/ui/H5TableRecord";
 import "./H5Cashflow.css";
 
-export function H5CashflowList({ title, count, descending, onChange, children }: {
+export function H5CashflowList({ title, count, studio = false, descending, onChange, children }: {
   title?: string;
+  studio?: boolean;
   count: number | null;
   descending: boolean;
   onChange: (descending: boolean) => void;
   children: ReactNode;
 }) {
   return <H5FinanceList className="h5-cashflow-list" title={title} count={count} unit="笔"
+    icon={<FinanceMetricArt inline kind={studio ? "studioCount" : "ledger"} />}
     extra={<TimeOrderControl compact label="时间" descending={descending} onChange={onChange} />}>
     {children}
   </H5FinanceList>;

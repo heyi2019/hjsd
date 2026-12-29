@@ -1,3 +1,4 @@
+import { FinanceMetricArt } from "@/finance/shared/FinanceMetricArt";
 import "@/shared/styles/ui-components/payroll.css";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { H5FinanceList, h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
@@ -212,11 +213,10 @@ export function PayrollPanel({ active = true, pools, balances = {}, fundsReady, 
         {pendingLinks}
       </H5Disclosure>
     } />}
-    {!mobile && summary && !loading && !error && <StatRow
-      illustrations={[["wallet", "blue"], ["coins", "green"], ["clock", "orange"]]} items={[
-        { label: "应发", amount: summary.payable },
-        { label: "已发", amount: summary.paid },
-        { label: "待发", amount: summary.remaining, onClick: () => setRemainingOnly(true) },
+    {!mobile && summary && !loading && !error && <StatRow items={[
+        { label: "应发", icon: <FinanceMetricArt kind="payable" />, amount: summary.payable },
+        { label: "已发", icon: <FinanceMetricArt kind="paid" />, amount: summary.paid },
+        { label: "待发", icon: <FinanceMetricArt kind="remaining" />, amount: summary.remaining, onClick: () => setRemainingOnly(true) },
       ]} />}
     {remainingOnly && <div className="finance-detail-context">
       <strong>待发员工{salary && !loading && !error ? ` · ${rows.length} 人` : ""}</strong>

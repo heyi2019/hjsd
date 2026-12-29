@@ -1,3 +1,4 @@
+import { FinanceMetricArt } from "@/finance/shared/FinanceMetricArt";
 import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { FinanceRecordScope } from "../shared/financeRecordScope";
@@ -174,10 +175,10 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
   ];
   const totals = depositsUnavailable ? undefined : ctrl.depositTotals;
   const stats = [
-    { label: "剩余占用", amount: totals?.held, onClick: onLeave ?? (() => ctrl.setOutstanding(!ctrl.outstanding)) },
-    { label: "押金总额", amount: totals?.paid },
-    { label: "已释放", amount: totals?.returned },
-    { label: "已损失", amount: totals?.lost },
+    { label: "剩余占用", icon: mobile ? undefined : <FinanceMetricArt kind="held" />, amount: totals?.held, onClick: onLeave ?? (() => ctrl.setOutstanding(!ctrl.outstanding)) },
+    { label: "押金总额", icon: mobile ? undefined : <FinanceMetricArt kind="deposit" />, amount: totals?.paid },
+    { label: "已释放", icon: mobile ? undefined : <FinanceMetricArt kind="released" />, amount: totals?.returned },
+    { label: "已损失", icon: mobile ? undefined : <FinanceMetricArt kind="lost" />, amount: totals?.lost },
   ];
   const { page, pageSize, total } = ctrl.depositsPaging;
   const columns = arrangeDepositColumns(depositColumns).filter(column => column.key !== "actions" || canLink || can("deposit.update") || can("deposit.release") || can("deposit.loss") || ["deposit.update.studio", "deposit.release.studio", "deposit.loss.studio"].some(code => can(code)));
@@ -199,8 +200,7 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
   />;
   return (
     <><ListPanelCard className="deposit-panel" desktopLayout="summary" title="押金占用" createAction={mobile ? undefined : create}
-      stats={mobile ? <H5DepositTotals items={stats} /> : <StatRow items={stats}
-        illustrations={[["shield", "blue"], ["wallet", "purple"], ["coins", "green"], ["pie", "orange"]]} />}
+      stats={mobile ? <H5DepositTotals items={stats} /> : <StatRow items={stats} />}
     >
       <ChartRegion loading={!depositsReady && !depositsError} height={mobile ? 164 : 148}>
       {totals?.aging && (mobile || totals.aging.length > 0) && <DepositAgingChart buckets={totals.aging} poolId={poolId} />}

@@ -10,7 +10,8 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { H5StudioTotals } from "@h5/finance/studio/H5StudioTotals";
-import { AmountCountSummary, type AmountCountItem } from "../shared/AmountCountSummary";
+import { FinanceTotals } from "../shared/FinanceTotals";
+import type { AmountCountItem } from "../shared/AmountCountSummary";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { ToolbarSelect } from "../../shared/ui/toolbar/ToolbarSelect";
 /** 工作室收支：在指定资金账户上快速登记日常开销与零星收入（房租 / 日用 / 水电 …）。
@@ -210,12 +211,9 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
         </>}
         stats={mobile
           ? <H5StudioTotals status={summaryStatus} items={summaryItems} net={summary?.net ?? "0.00"} />
-          : <AmountCountSummary status={summaryStatus} items={summaryItems} extraCards={[
-              { label: "净额", value: <MoneyText value={summary?.net ?? "0.00"} /> },
-              { label: "笔数", value: flowCount },
-            ]} />}
+          : <FinanceTotals scope="studio" status={summaryStatus} items={summaryItems} net={summary?.net ?? "0.00"} count={flowCount} />}
       >
-        {mobile ? <H5CashflowList title="收支明细" count={summaryStatus === "ready" ? flowCount : null}
+        {mobile ? <H5CashflowList studio title="收支明细" count={summaryStatus === "ready" ? flowCount : null}
           descending={sortDesc} onChange={setSortDesc}>
           {table}
         </H5CashflowList> : table}

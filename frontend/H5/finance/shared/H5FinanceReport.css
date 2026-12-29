@@ -1,4 +1,4 @@
-:root[data-h5-period] .page-content .h5-finance :is(.finance-cashflow, .studio-expense-shell, .payroll-panel, .deposit-panel, .reconciliation-panel, .account-check-panel, .funds-overview).ui-list-card--h5 {
+:root[data-h5-period] .page-content .h5-finance :is(.finance-cashflow, .finance-capital-ledger, .studio-expense-shell, .payroll-panel, .deposit-panel, .reconciliation-panel, .account-check-panel, .funds-overview).ui-list-card--h5 {
   & > .ant-card-body > .ui-stat-row .ui-stat__value {
     font-size: clamp(var(--fs-footnote), var(--finance-total-size, 14.5cqi), var(--fs-title-2));
     line-height: 1.2;
@@ -36,7 +36,7 @@
 
 /* 工具栏、汇总和记录同处一张卡片。账户自动核对与资金对账仍各自成卡。 */
 :root[data-h5-period] .page-content .h5-finance .ant-card.ui-list-card--h5:is(
-  .finance-cashflow, .payroll-panel, .account-check-panel, .reconciliation-panel:not(:has(.h5-reconciliation-stats))
+  .finance-cashflow, .finance-capital-ledger, .payroll-panel, .account-check-panel, .reconciliation-panel:not(:has(.h5-reconciliation-stats))
 ) {
   --report-pad: clamp(var(--space-2), 4vw, 15px);
   --report-line: var(--border-w) solid color-mix(in srgb, var(--funds-ink) 10%, transparent);

@@ -26,7 +26,8 @@ import type { ColumnsType } from "antd/es/table";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { DataTable, ErrorBanner, ExportButton, MoneyText, PermissionButton } from "../../shared/ui";
 import { H5CashflowTotals } from "@h5/finance/shared/H5CashflowTotals";
-import { AmountCountSummary, type AmountCountItem } from "../shared/AmountCountSummary";
+import { FinanceTotals } from "../shared/FinanceTotals";
+import type { AmountCountItem } from "../shared/AmountCountSummary";
 import { CashflowProof } from "../shared/ProofGallery";
 import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { CopyableValue } from "../../shared/ui/CopyableValue";
@@ -346,8 +347,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
       }
       stats={mobile
         ? <>{filterSummary}<H5CashflowTotals status={summaryStatus} items={summaryItems} /></>
-        : <AmountCountSummary status={summaryStatus} items={summaryItems}
-            extraCards={[{ label: "笔数", value: cashflowTotal }]} />}
+        : <FinanceTotals scope="cashflow" limited={limited} status={summaryStatus} items={summaryItems} count={cashflowTotal} />}
     >
       {mobile ? <H5CashflowList title={detailTitle ? "资金流水" : undefined} count={summaryStatus === "ready" ? cashflowTotal : null}
         descending={cashflowSortDesc} onChange={setCashflowSortDesc}>

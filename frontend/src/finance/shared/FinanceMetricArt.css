@@ -1,0 +1,14 @@
+.desktop-center .ui-stat--interactive:has(.finance-metric-art) .ui-stat__label::after {
+  content: "";
+  display: inline-block;
+  width: var(--space-1-half);
+  height: var(--space-1-half);
+  margin-inline-start: var(--space-1-half);
+  border-block-start: 2px solid var(--accent);
+  border-inline-end: 2px solid var(--accent);
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.desktop-center .ui-stat:has(.finance-metric-art) .ui-stat__label {
+  white-space: nowrap;
+}

@@ -1,7 +1,7 @@
 import { SearchField } from "@/shared/ui/filters/SearchInput";
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
-import { useFieldDraft } from "../useFieldDraft";
+import { useConfigDraft } from "../../useConfigDraft";
 import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import { useListColumnTouchSort } from "@h5/settings/config_center/useListColumnTouchSort";
 import { H5SettingsIcon } from "@h5/settings/shared/H5SettingsIcon";
@@ -55,7 +55,7 @@ export function ListColumnsPanel() {
   const { can } = useSession();
   const showControls = mobile || can("field-definition.manage") || can("list-column.source");
   const [showFieldKeys, setShowFieldKeys] = useState(false);
-  const draft = useFieldDraft("列表偏好");
+  const draft = useConfigDraft("列表偏好");
   const controller = useListColumnsController(mobile);
   const {
     matches, filtered, query, visibility, filter, writeError,

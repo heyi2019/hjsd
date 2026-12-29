@@ -1,4 +1,4 @@
-import { useFieldDraft } from "../useFieldDraft";
+import { useConfigDraft } from "../../useConfigDraft";
 import { Form } from "antd";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useInlineEditorFocus } from "@/shared/hooks/useInlineEditorFocus";
@@ -10,7 +10,7 @@ import type { FieldData } from "./useOrderFormFieldData";
 import { useOrderFormFieldSave } from "./useOrderFormFieldSave";
 
 export function useOrderFormFieldEditor({ activeType, rows, load, setError, matches, resetFilters, rowsLoading }: FieldData) {
-  const draft = useFieldDraft("表单字段");
+  const draft = useConfigDraft("表单字段");
   const [editorError, setEditorError] = useState<FieldData["error"]>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const { mobile, editorRef, focusEditor } = useH5EditorFocus<HTMLDivElement>();

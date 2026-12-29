@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useFormDraft } from "@/shared/forms/useFormDraft";
 
-// 页面退出由配置中心统一处理，页内切换只放弃当前字段。
-export function useFieldDraft(label: string) {
+// 页面退出由配置中心统一处理，页内切换只放弃当前编辑项。
+export function useConfigDraft(label: string) {
   const [dirty, setDirty] = useState(false);
   const [next, setNext] = useState<() => void>();
   useFormDraft(label, dirty);

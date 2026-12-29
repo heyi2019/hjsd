@@ -102,6 +102,61 @@ describe("FinancePage：资金对账深覆盖", () => {
     expect(modal.queryByText("其他记录差异")).toBeNull();
   });
 
+  it("账龄明细直接核销后保留原页，校准清空末页后回退", async () => {
+    const rows = Array.from({ length: 12 }, (_, i) => ({
+      id: i + 1, pool_id: 1, account_label: "经营主池", reconciled_on: today(), status: "OPEN",
+      system_balance: "100.00", statement_balance: "90.00", difference: "-10.00",
+      operator: "财务甲", registration_reason: "盘差" + (i + 1),
+    }));
+    vi.mocked(reconciliationsApi.page).mockImplementation(async ({ limit, offset }) => ({
+      items: rows.slice(offset, offset + limit), total: rows.length, limit, offset,
+      totals: { open: rows.length, matched: 0, resolved: 0, calibrated: 0 },
+      open_difference: String(rows.length * 10),
+      aging: [{ age: 2, count: rows.length, amount: String(rows.length * 10) }],
+    }));
+    vi.mocked(reconciliationsApi.resolve).mockImplementationOnce(async () => rows.splice(10, 1)[0]);
+    vi.mocked(reconciliationsApi.calibrationPreview).mockResolvedValueOnce({
+      current_balance: "100.00", projected_balance: "90.00", statement_balance: "90.00",
+    });
+    vi.mocked(reconciliationsApi.calibrate).mockImplementationOnce(async () => rows.pop()!);
+    renderLight(<FinancePage initialFundsTab="reconciliations" />, { user: "admin" });
+    const bucket = await screen.findByRole("button", { name: /31–60 天/ }, { timeout: 10000 });
+    expect(bucket).toHaveTextContent("100%");
+    expect(bucket).toHaveAttribute("data-overdue", "true");
+    await ui.click(bucket);
+    const details = async () => within(await screen.findByRole("dialog", { name: "31–60 天未核销记录" }, { timeout: 10000 }));
+    const first = await details();
+    await ui.click(await first.findByTitle("2"));
+    const row = within((await first.findByText("盘差11")).closest("tr")!);
+    expect(row.getByText("财务甲")).toBeVisible();
+    expect(row.getByText("-10.00")).toHaveClass("ui-money--expense");
+    await ui.click(row.getByRole("button", { name: /^核\s*销$/ }));
+    const resolve = within(await screen.findByRole("dialog", { name: "核销对账差异" }));
+    await ui.type(await resolve.findByLabelText("处理说明"), "已复核");
+    await ui.click(resolve.getByRole("button", { name: "确认核销" }));
+    const second = await details();
+    expect(await second.findByText("盘差12")).toBeVisible();
+    expect(second.queryByText("盘差11")).toBeNull();
+    await ui.click(second.getByRole("button", { name: "转为校准" }));
+    const convert = within(await screen.findByRole("dialog", { name: "对账差异转为校准" }));
+    await ui.click(await convert.findByRole("button", { name: "确认转为校准" }));
+    const remaining = await details();
+    expect(await remaining.findByText("盘差1")).toBeVisible();
+    expect(remaining.queryByText("盘差12")).toBeNull();
+    expect(reconciliationsApi.page).toHaveBeenCalledWith(expect.objectContaining({ age: 2, offset: 10 }));
+  });
+
+  it("没有未核销记录时收起 PC 账龄图", async () => {
+    vi.mocked(reconciliationsApi.page).mockResolvedValue({
+      items: [], total: 0, limit: 10, offset: 0, open_difference: "0.00",
+      totals: { open: 0, matched: 0, resolved: 0, calibrated: 0 },
+      aging: [{ age: 0, count: 0, amount: "0.00" }],
+    });
+    renderLight(<FinancePage initialFundsTab="reconciliations" />, { user: "admin" });
+    expect(await screen.findByRole("group", { name: "当前范围未核销摘要" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "未核销差异账龄" })).toBeNull();
+  });
+
   it("未核销差异转为校准先预览，过期后重新确认并保留后续收支", async () => {
     vi.mocked(reconciliationRows).mockResolvedValue([{
       id: 72, pool_id: 1, account_label: "经营主池", reconciled_on: today(), status: "OPEN",
@@ -236,7 +291,7 @@ describe("FinancePage：资金对账深覆盖", () => {
     expect(await navigator.clipboard.readText()).toBe("ZC00001");
     await ui.click(screen.getByText("ZC00001"));
     await ui.click(await screen.findByRole("button", { name: "补录对端流水" }));
-    const modal = await screen.findByRole("dialog", { name: "补录对端流水" });
+    const modal = await screen.findByRole("dialog", { name: "补录对端流水" }, { timeout: 10000 });
     await pickSelect(modal, 0, /押金池/);
     await ui.type(within(modal).getByLabelText("补录原因"), "已核实");
     await ui.click(within(modal).getByRole("button", { name: "确认补录" }));

@@ -7,7 +7,7 @@ import "./reconciliation.css";
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { ExclamationCircleOutlined, ProfileOutlined, WalletOutlined } from "@ant-design/icons";
 import { FinanceRecordScope } from "../shared/financeRecordScope";
-import { ReconciliationAgingChart } from "./ReconciliationAgingChart";
+import { ReconciliationAgeDetails, ReconciliationAgingChart } from "./ReconciliationAgingChart";
 import { formatDateTimeMinute } from "@/shared/lib/format";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { ProofGallery } from "../shared/ProofGallery";
@@ -72,8 +72,9 @@ function reconciliationStatus(row: Reconciliation) {
   };
 }
 
-export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?: boolean; active: boolean; ctrl: Pick<FinancePageController["reconciliation"], "load" | "overview" | "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "loadReconciliations" | "fundsReady" | "setResolveTarget" | "reconciliationsPaging" | "checkAccount" | "setCheckAccount" | "checkState" | "checkTotals" | "setCheckState" | "setReconciliationsPage"> }) {
+export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?: boolean; active: boolean; ctrl: Pick<FinancePageController["reconciliation"], "load" | "overview" | "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "loadReconciliations" | "fundsReady" | "resolveTarget" | "setResolveTarget" | "reconciliationsPaging" | "checkAccount" | "setCheckAccount" | "checkState" | "checkTotals" | "setCheckState" | "setReconciliationsPage"> }) {
   const { reconciliations, pools, allEmployees, openReconciliation, reconciliationsLoading, reconciliationsReady, reconciliationsError, loadReconciliations, fundsReady } = ctrl;
+  const [age, setAge] = useState<number>();
   const [conversion, setConversion] = useState<Reconciliation | null>(null);
   const [correction, setCorrection] = useState<Reconciliation | null>(null);
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
@@ -181,9 +182,9 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
           {recordId ? <MoneyText value={ctrl.checkTotals.difference} yuan /> :
             <button type="button" className="funds-detail-link" onClick={() => ctrl.setCheckState("open")}><MoneyText value={ctrl.checkTotals.difference} yuan /></button>}
         </div>;
-  const aging = openSummary && ctrl.checkTotals?.aging && (mobile || ctrl.checkTotals.aging.length > 0) &&
+  const aging = openSummary && ctrl.checkTotals?.aging && (mobile || ctrl.checkTotals.aging.some(bucket => bucket.count > 0)) &&
     <ReconciliationAgingChart key={JSON.stringify(ctrl.checkAccount)}
-      buckets={ctrl.checkTotals.aging} scope={ctrl.checkAccount} />;
+      buckets={ctrl.checkTotals.aging} onSelect={setAge} />;
   const summary = !pendingOnly && visible.has("difference") && visible.has("status") && (
     <ChartRegion loading={!reconciliationsReady && !reconciliationsError} height={mobile ? 312 : 258}>
       {openSummary}{aging}
@@ -238,6 +239,10 @@ export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?:
         {table}
       </H5FinanceList> : <>{summary}{table}</>}
     </ListPanelCard>
+    {age != null && !pendingOnly && visible.has("difference") && visible.has("status") &&
+      <ReconciliationAgeDetails key={JSON.stringify([age, scope, recordId])} age={age} scope={scope}
+        columns={columns} processing={Boolean(conversion || ctrl.resolveTarget)}
+        close={() => setAge(undefined)} />}
     {conversion && <ConvertCalibrationModal key={conversion.id} row={conversion}
       onClose={() => setConversion(null)} load={ctrl.load} />}
     {correction && <CalibrationCorrectionModal key={correction.id} row={correction}

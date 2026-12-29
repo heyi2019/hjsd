@@ -238,3 +238,28 @@
   background: var(--color-surface);
   border-radius: var(--radius-control);
 }
+
+.reconciliation-aging__legend {
+  font: var(--font-caption);
+  color: var(--color-text-secondary);
+}
+.reconciliation-aging__share {
+  display: inline-block;
+  min-width: 7ch;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.finance-aging__bucket[data-overdue] {
+  background: color-mix(in srgb, var(--color-warning) 8%, var(--color-antd-bg-container));
+  color: var(--warning-ink);
+}
+.finance-aging__bucket[data-overdue] svg { fill: var(--color-warning); }
+.reconciliation-aging__summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--desk-fill);
+}

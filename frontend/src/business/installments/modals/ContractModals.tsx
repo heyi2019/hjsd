@@ -117,7 +117,7 @@ export function CancelModal({ controller }: { controller: ContractModalControlle
         label="取消日期"
         rules={[{ required: true }]}
       />
-      <CfgItem name="reason" label="取消原因" rules={[{ required: true }]}>
+      <CfgItem name="reason" label="取消原因" rules={[{ required: true, whitespace: true, message: "请输入取消原因" }]}>
         <Input.TextArea rows={3} placeholder="请输入退款及取消原因" />
       </CfgItem>
     </InstallmentActionModal>

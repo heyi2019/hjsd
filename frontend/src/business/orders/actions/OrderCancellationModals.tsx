@@ -117,12 +117,14 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
         confirmLoading={cancelSubmitting}
         onCancel={closeCancelTransaction}
         okText={submitLabel}
-        okButtonProps={{ danger: true }}
+        okButtonProps={{ danger: true, disabled: !fieldConfig.ready || cancelSubmitting }}
         onOk={() => void cancelForm.submit()}
         formProps={{
           scope,
           form: cancelForm,
-          onFinish: submitCancelTransaction,
+          onFinish: values => {
+            if (fieldConfig.ready && !cancelSubmitting) return submitCancelTransaction({ ...values, reason: values.reason?.trim() ?? "" });
+          },
           disabled: cancelSubmitting,
         }}
         renderContent={(registrationForm) => (
@@ -143,12 +145,12 @@ export function CancelTransactionModal({ controller }: { controller: CancelTrans
         </Typography.Paragraph>
         <CancellationFields title="取消信息" testIdSuffix="order-cancel" customFieldCount={customFieldCount}
           permission={cancelInstallmentTarget ? "installment.cancel" : cancelScope === "INVREFUND" ? "inventory.cancel" : "order.cancel"}
-          submitText={submitLabel} pending={cancelSubmitting}>
+          submitText={submitLabel} disabled={!fieldConfig.ready} pending={cancelSubmitting}>
         {cancelInstallmentTarget && <InstallmentRefundFields paidAmount={cancelInstallmentTarget.paid_amount} />}
         <CfgItem hidden name="cancelled_on" label="取消日期" rules={[{ required: true, message: "请输入取消日期" }]} getValueFromEvent={dateValueFromEvent} getValueProps={dateValueProps}>
           <DateField />
         </CfgItem>
-        <CfgItem name="reason" label="取消原因" rules={[{ required: true, message: "请输入取消原因" }]}>
+        <CfgItem name="reason" label="取消原因" rules={[{ required: true, whitespace: true, message: "请输入取消原因" }]}>
           <Input.TextArea rows={3} placeholder="请输入退款及取消原因" />
         </CfgItem>
         {cancelInstallmentTarget && hasRefund(refund) &&

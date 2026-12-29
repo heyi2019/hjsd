@@ -116,8 +116,9 @@ def list_orders(
             page = page.outerjoin(Account, Account.id == Order.account_id)
         page = page.order_by(*_ledger_ordering(sort_desc))
     orders = list(session.scalars(page).unique().all())
-    if limit is None and not offset:
-        total = len(orders)
+    # 非空短页已到末尾。越界空页无法从 offset 推算真实总数。
+    if (limit is None or len(orders) < limit) and (orders or not offset):
+        total = offset + len(orders)
     else:
         total = session.scalar(stmt.with_only_columns(func.count(Order.id), maintain_column_froms=True)) or 0
     return OrderPage(orders, total, allocations, summary)

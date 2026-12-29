@@ -6,7 +6,7 @@ from datetime import date, datetime
 from functools import cache
 from itertools import chain
 
-from sqlalchemy import Date, bindparam, literal, select
+from sqlalchemy import Date, bindparam, case, literal, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Bundle, Session
 
@@ -115,6 +115,44 @@ def _load_relations(db: Session, order_ids: list[int], batch: ListBatch) -> None
     batch.source_labels = option_label_maps(db, {"CUSTOMER_SOURCE", "SUPPLIER_SOURCE"}) if batch.parties else {}
 
 
+@cache
+def _page_metadata_query(with_accounts: bool, with_outbound: bool, with_recognition: bool):
+    """缓存列组合和表达式，订单编号由本次已授权的分页提供。"""
+    query = select(Order.id.label("order_id")).outerjoin(Account, Account.id == Order.account_id)
+    if with_accounts:
+        query = query.add_columns(Bundle(
+            "account", Account.id, Account.stock_no, Account.game_type, Account.game_account,
+            Account.channel_region, Account.business_mode, Account.status, Account.inventory_entry_at,
+            Account.form_extra,
+        ))
+    if with_outbound:
+        query = query.add_columns(outbound_time_expression().label("outbound_at"))
+    if with_recognition:
+        recognition = case((Order.order_type == "DG", recognized_profit_date_expression()))
+        query = query.add_columns(recognition.label("recognition_date"))
+    return query.where(Order.id.in_(bindparam("page_ids", expanding=True)))
+
+
+def _load_page_metadata(db: Session, orders: list[Order], accounts: list[Account] | None,
+                        candidates: list[Order], batch: ListBatch) -> None:
+    if accounts is not None:
+        batch.accounts_by_id = {item.id: item for item in accounts}
+    need_accounts = accounts is None and any(order.account_id is not None for order in orders)
+    # ACTIVE 既没有出库时刻，也不满足售出、最终取消或代挂系统下架的核算条件。
+    targets = orders if need_accounts else candidates
+    if not targets:
+        return
+    recognize = any(order.order_type == "DG" for order in candidates)
+    query = _page_metadata_query(need_accounts, bool(candidates), recognize)
+    for row in db.execute(query, {"page_ids": [order.id for order in targets]}):
+        if need_accounts and row.account.id is not None:
+            batch.accounts_by_id[row.account.id] = row.account
+        if candidates and row.outbound_at is not None:
+            batch.outbound_times[row.order_id] = row.outbound_at
+        if recognize and row.recognition_date is not None:
+            batch.recognition_dates[row.order_id] = row.recognition_date
+
+
 def load_list_batch(
     db: Session, orders: list[Order], *, accounts: list[Account] | None = None,
     allocations: LedgerAllocations | None = None, user: CurrentUser | None = None,
@@ -125,12 +163,7 @@ def load_list_batch(
     order_ids = [item.id for item in orders]
     # 进行中订单尚无出库时间，分润状态也必定被阻断。利润和历史绑定规则仍需展示。
     candidates = [order for order in orders if order.status != OrderStatus.ACTIVE.value]
-    if candidates:
-        batch.outbound_times = dict(db.execute(
-            select(Order.id, outbound_time_expression())
-            .outerjoin(Account, Account.id == Order.account_id)
-            .where(Order.id.in_([order.id for order in candidates]))
-        ).all())
+    _load_page_metadata(db, orders, accounts, candidates, batch)
     # 分润筛选后只补本页缺失的依据。工资锁定单也按当前收支显示利润，人员分润沿用快照。
     basis = allocations if allocations is not None else LedgerAllocations()
     basis.load_basis(db, orders)
@@ -139,24 +172,6 @@ def load_list_batch(
         basis.profit_start = read_reminder_config(db)["profit_start_date"]
     batch.basis = basis
     batch.amount_summaries, batch.events_by_order = order_amount_summaries(db, orders, profits=basis.profits)
-    consignment_ids = [item.id for item in orders if item.order_type == "DG"]
-    batch.recognition_dates = dict(db.execute(
-        select(Order.id, recognized_profit_date_expression()).where(Order.id.in_(consignment_ids))
-    ).all()) if consignment_ids else {}
-    account_ids = [item.account_id for item in orders if item.account_id is not None]
-    batch.accounts_by_id = (
-        {item.id: item for item in accounts}
-        if accounts is not None
-        else {
-            item.id: item for item in db.execute(
-                select(Account.id, Account.stock_no, Account.game_type, Account.game_account,
-                       Account.channel_region, Account.business_mode, Account.status, Account.inventory_entry_at,
-                       Account.form_extra)
-                .where(Account.id.in_(account_ids))
-            ).all()
-        }
-        if account_ids else {}
-    )
     responsible_ids = (
         uid for order in orders for key in _RESPONSIBLE_KEYS
         if isinstance(values := (order.form_extra or {}).get(key), list)

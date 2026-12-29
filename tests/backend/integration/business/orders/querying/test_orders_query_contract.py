@@ -1190,3 +1190,33 @@ def test_detail_skips_unreadable_financial_and_installment_rows(seeded_db):
     assert not detail.cashflows and not detail.rebates and detail.installment is None
     row_queries = ("SELECT cashflow.id,", "SELECT rebate_records.id,", "SELECT installments.id,", "SELECT pools.id,")
     assert not [sql.split(",")[0] for sql, _ in queries if sql.startswith(row_queries)]
+
+
+def test_ledger_short_page_count_and_empty_overflow(seeded_db):
+    """末页不足一页时复用已读条数，翻过末页仍取真实总数。"""
+    first, *_ = [_order(seeded_db) for _ in range(3)]
+    with count_selects(seeded_db) as reads:
+        page = list_orders(seeded_db, limit=2, offset=2)
+    assert page.total == 3
+    assert [row.id for row in page.orders] == [first.id]
+    assert not any("count(orders.id)" in sql for sql, _ in reads)
+    assert list_orders(seeded_db, limit=2, offset=4).total == 3
+    assert list_orders(seeded_db, limit=2).total == 3
+
+
+def test_ledger_batches_account_and_outbound(seeded_db):
+    """已售订单账号和出库时间一起取，进行中代挂不查询利润核算日期。"""
+    from app.business.orders.router_outputs.list_payload import order_list_payload
+
+    sold = _order(seeded_db)
+    post_event(seeded_db, sold.id, event_type="BUY", amount="100", occurred_on=D, actor="pytest", pool_id=1)
+    post_event(seeded_db, sold.id, event_type="SELL", amount="150", occurred_on=D, actor="pytest", pool_id=1)
+    active = _order(seeded_db, order_type="DG")
+    seeded_db.flush()
+    with count_selects(seeded_db) as reads:
+        rows = order_list_payload(seeded_db, [sold, active])
+    assert rows[0]["outbound_at"].date() == D
+    assert rows[0]["account_game_account"] is not None
+    assert rows[1]["consignment_profit_recognition_date"] is None
+    assert not any("final_cancellation" in sql for sql, _ in reads)
+    assert not any(sql.startswith("SELECT stocks.id, stocks.stock_no") for sql, _ in reads)

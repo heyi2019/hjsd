@@ -28,7 +28,8 @@ from app.business.inventory_ledger.inventory_ledger_export import (
 from app.business.inventory.query_params import inventory_ledger_filters
 from app.business.inventory.schemas import InventoryLedgerOut
 from app.business.inventory.router_output import _account_outputs
-from app.business.orders.router_outputs.list_payload import order_list_payload
+from app.business.orders.router_outputs.list_payload import order_rows_from_batch
+from app.business.orders.router_outputs.list_preload import load_list_batch
 from app.shared.audit import record_audit
 
 router = APIRouter(tags=["ACC-01 账号台账"])
@@ -97,11 +98,13 @@ def inventory_ledger(
     pairs = result["items"]
     accounts = [account for account, _order in pairs]
     orders = [order for _account, order in pairs]
+    batch = load_list_batch(db, orders, accounts=accounts, user=user)
     account_outputs = _account_outputs(
         db, accounts, user, loaded_orders=orders, page_costs=result["page_costs"],
         age_options=result["age_options"], include_images=include_images,
+        responsible_names_by_id=batch.operator_names,
     )
-    order_outputs = order_list_payload(db, orders, accounts=accounts, user=user)
+    order_outputs = order_rows_from_batch(orders, batch, user)
     return InventoryLedgerOut(
         items=[{"account": account, "order": order}
                for account, order in zip(account_outputs, order_outputs, strict=True)],

@@ -163,5 +163,10 @@ def order_list_payload(
     if not orders:
         return []
     batch = load_list_batch(db, orders, accounts=accounts, allocations=allocations, user=user)
+    return order_rows_from_batch(orders, batch, user)
+
+
+def order_rows_from_batch(orders: list[Order], batch: ListBatch, user: CurrentUser | None) -> list[dict]:
+    """库存台账可将同一次加载的人员姓名同时用于账号和订单。"""
     show_installment = user is None or user.has(PERM_INSTALLMENT_READ)
     return [_order_summary(order, batch, show_installment=show_installment) for order in orders]

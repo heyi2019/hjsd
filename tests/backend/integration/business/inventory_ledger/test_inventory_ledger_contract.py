@@ -395,3 +395,21 @@ class TestCreateAccountGuards:
         assert dashboard["aging_count"] == aging["total"] == 3
         assert [item["account"]["id"] for item in overdue["items"]] == [old.id]
         assert {item["account"]["id"] for item in aging["items"]} == {old.id, recent.id, boundary.id}
+
+
+def test_inventory_ledger_reads_operator_names_once(seeded_db, seeded_client, headers):
+    """库存账号与订单复用同一批负责人姓名，顺序与登记一致。"""
+    from integration.shared.query_counts import count_selects
+
+    account = _account(seeded_db, "shared-operators")
+    for uid, name in ((1, "甲"), (2, "乙")):
+        seeded_db.get(User, uid).display_name = name
+    create_order(seeded_db, order_type="HS", trade_date=TODAY, actor="pytest", account_id=account.id,
+                 form_extra={"business_responsible_ids": [2, 1]})
+    seeded_db.flush()
+    with count_selects(seeded_db) as reads:
+        response = seeded_client.get("/api/stocks/inventory/ledger?include_images=false", headers=headers)
+    assert response.status_code == 200
+    row = next(item for item in response.json()["items"] if item["account"]["id"] == account.id)
+    assert row["account"]["inventory_operator"] == row["order"]["inventory_operator"] == "乙、甲"
+    assert sum(n for (sql, _), n in reads.items() if "FROM users " in sql and "users.id IN" in sql) == 1

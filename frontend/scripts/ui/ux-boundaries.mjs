@@ -1,5 +1,32 @@
 import { standard } from "./standards.mjs";
 
+// 让巡检和日常冒烟共用同一套只读展开操作，调用方完成取证后还原。
+export async function* expandedFilters(page) {
+  const toggles = page.locator('.ui-filter-toggle[aria-expanded]:visible');
+  const total = await toggles.count();
+  for (let index=0; index<total; index++) {
+    const toggle = toggles.nth(index);
+    if (await toggle.getAttribute("aria-expanded") === "true") continue;
+    await toggle.click({timeout:3000});
+    try {
+      const handle = await toggle.elementHandle();
+      await page.waitForFunction(button => button.getAttribute("aria-expanded") === "true" &&
+        document.getElementById(button.getAttribute("aria-controls"))?.getBoundingClientRect().height,
+        handle, {timeout:3000});
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await Promise.allSettled(document.getAnimations().filter(a=>a.playState === "running" &&
+          a.playbackRate > 0 && a.effect?.getComputedTiming().endTime/a.playbackRate <= 1000).map(a=>a.finished));
+      });
+      const sample = await measureBoundaries(page);
+      sample.required.push("expanded","filter","toggle");
+      yield [index,sample];
+    } finally {
+      await toggle.click({timeout:3000});
+    }
+  }
+}
+
 // 仅在实际溢出时验证可滚动页签，聚焦不触发点击。恢复原选中项及原始焦点。
 export async function measureBoundaries(page) {
   const result = await page.evaluate(inspectBoundaries, standard);
@@ -113,6 +140,26 @@ export function inspectBoundaries(standard) {
   // 搜索外壳和输入文字必须成对出现。其他页面的命中不能抵消当前页的缺项。
   const allVisible = selector => [...document.querySelectorAll(selector)].filter(el =>
     visible(el) && el.getBoundingClientRect().width && el.getBoundingClientRect().height);
+  // 先清点可见宿主，再与后续实际执行的检查对账。只返回类别和数量。
+  const inventory = {component:{},layout:{},interaction:{}};
+  for (const {key,selector,font} of standard.controls) {
+    if (font?.[side] !== null) inventory.component[key] = allVisible(selector).length;
+  }
+  inventory.component.dialog = Math.max(inventory.component.dialog,
+    allVisible(".ant-modal-content,.ant-drawer-content").length);
+  for (const [selector,key] of standard.layouts) {
+    inventory.layout[key] = allVisible(key === "filter" ? selector + ", .ui-h5-list-query" : selector).length;
+  }
+  const expanded = allVisible('.ui-filter-toggle[aria-expanded="true"]');
+  const errors = allVisible('.ant-form-item-explain-error');
+  inventory.interaction.expanded = expanded.length;
+  inventory.interaction.validation = errors.length;
+  inventory.interaction.drawerLoop = allVisible(".ant-drawer-content").length;
+  coverage.expanded = expanded.filter(toggle => {
+    const panel = document.getElementById(toggle.getAttribute("aria-controls"));
+    return panel && visible(panel) && panel.getBoundingClientRect().height;
+  }).length;
+  coverage.validation = errors.filter(el => el.textContent.trim() && el.closest(".ant-form-item-has-error")).length;
   // 由未参与尺寸测量的语义或外层容器推导目标，避免所有视口同时漏掉同类内层节点。
   if (coverage.search || coverage.searchText || allVisible('[role=searchbox],input[type=search],input[enterkeyhint=search],.ant-input-search').length)
     required.push("search", "searchText");
@@ -706,5 +753,5 @@ export function inspectBoundaries(standard) {
     else record("action-covered", el, hit ? describe(hit) : null, "中心与四侧命中可操作区域");
   }
   return { checked: counts.viewport + counts.containers + counts.pairs + counts.overlays + counts.actions
-    + counts.images + counts.padding + counts.fonts + counts.heights + counts.widths + counts.radii + counts.gaps, counts, coverage, required, pendingTabs, pendingLinks, violations };
+    + counts.images + counts.padding + counts.fonts + counts.heights + counts.widths + counts.radii + counts.gaps, counts, coverage, inventory, required, pendingTabs, pendingLinks, violations };
 }

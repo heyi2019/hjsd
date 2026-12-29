@@ -16,6 +16,42 @@ function sharedForm({ file }, { name, binding }) {
   return source === fixedComponents.get(name) || (name !== "FixedForm" && source === "src/shared/ui");
 }
 
+const inputs = new Set(["CfgItem","FlatCustomFields","input","select","textarea","Input","Input.TextArea","InputNumber","Select","DatePicker"]);
+function hidden(node) {
+  return node.attributes.properties.some(p => p.name?.text === "hidden" && (!p.initializer ||
+    p.initializer.expression?.kind === ts.SyntaxKind.TrueKeyword) ||
+    p.name?.text === "type" && literal(p.initializer) === "hidden");
+}
+function rendersInput(script, node, name, seen = new Set()) {
+  if (inputs.has(name) || (name === "Form.Item" && node.attributes.properties.some(p=>p.name?.text === "name"))) return true;
+  if (/^[a-z]/.test(name)) return false;
+  const fn = script.implementation?.(node.tagName);
+  if (!fn?.body || seen.has(fn)) return false;
+  seen.add(fn);
+  function inspect(child) {
+    if (ts.isFunctionLike(child)) {
+      const parent = child.parent;
+      if (ts.isJsxExpression(parent) || (ts.isCallExpression(parent) &&
+          ts.isPropertyAccessExpression(parent.expression) && parent.expression.name.text === "map"))
+        return ts.isBlock(child.body) ? returns(child.body) : inspect(child.body);
+      return false;
+    }
+    if (ts.isJsxElement(child) || ts.isJsxSelfClosingElement(child)) {
+      const opening = child.openingElement ?? child;
+      const tag = opening.tagName.getText();
+      if (hidden(opening) || tag === "form" || tag === "Form" || fixedComponents.has(tag)) return false;
+      if (rendersInput(script,opening,tag,seen)) return true;
+    }
+    return ts.forEachChild(child,inspect);
+  }
+  function returns(child) {
+    if (ts.isFunctionLike(child)) return false;
+    if (ts.isReturnStatement(child)) return child.expression && inspect(child.expression);
+    return ts.forEachChild(child,returns);
+  }
+  return ts.isBlock(fn.body) ? returns(fn.body) : inspect(fn.body);
+}
+
 const contains = (outer, inner) => outer.pos <= inner.pos && inner.end <= outer.end;
 export function checkForms(script, fixedPurposes) {
   const { elements } = script;
@@ -77,10 +113,10 @@ export function checkForms(script, fixedPurposes) {
       const inside = compatible.filter(own);
       const covered = child => inside.some(p => contains(p.element,child.element));
       const children = elements.filter(own);
-      const inputs = children.filter(child => (child.name === "Form.Item" && child.attrs.has("name")) ||
-        ["CfgItem","FlatCustomFields","input","select","textarea","Input","Input.TextArea","InputNumber","Select","DatePicker"].includes(child.name));
-      const scoped = inputs.length ? inputs.every(covered) :
-        children.some(child => !inside.includes(child) && /(?:Field|Fields|Section|Sections|Editor|Form|Panel|Content|View)$/.test(child.name) && covered(child));
+      const controls = children.filter(child => !inside.includes(child) &&
+        !children.some(parent => contains(parent.element,child.element) && hidden(parent.node)) &&
+        rendersInput(script,child.node,child.name));
+      const scoped = controls.length > 0 && controls.every(covered);
       if (compatible.some(p => contains(p.element,element)) || scoped ||
           wrapsForm(attrs.get("renderContent")?.expression,compatible)) {
         wired++;

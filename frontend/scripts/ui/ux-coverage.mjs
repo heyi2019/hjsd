@@ -1,6 +1,35 @@
-import { auditStates } from "./standards.mjs";
+import { auditStates, auditViewports, standard } from "./standards.mjs";
 
-// 同端同状态既共享实际命中，也共享从语义与场景独立声明的必测项。
+// 专项最低要求独立于采样附件，合并时不能由采集端删减。
+export function stateTargets(state, mobile) {
+  const overlay = ["create","validation","drawer","template"].includes(state);
+  return ["section", ...(overlay ? ["dialog"] : []),
+    ...(state === "list" ? ["search","searchText","stat","filter",...(mobile ? ["toggle","primary"] : ["select","export"])] : []),
+    ...(["create","validation"].includes(state) ? ["formControl","formLabel","formPair","formSubmit"] : []),
+    ...(state === "validation" ? ["validation"] : []),
+    ...(state === "template" ? ["field"] : []),
+    ...(state === "expanded" ? ["toggle","filter","search","select","expanded"] : []),
+    ...(state === "detail" ? ["primary","stat"] : [])];
+}
+
+function validateInventory({width,inventory}) {
+  const side = Number(width <= standard.viewport.narrow);
+  const groups = {
+    component:standard.controls.filter(item=>item.font?.[side] !== null).map(item=>item.key),
+    layout:standard.layouts.map(([,key])=>key),
+    interaction:["expanded","validation","drawerLoop"],
+  };
+  for (const [group,keys] of Object.entries(groups)) for (const key of keys) {
+    const value = inventory?.[group]?.[key];
+    if (!Number.isSafeInteger(value) || value < 0) throw Error("专项类型清单缺失 " + [width,group,key].join("/"));
+  }
+}
+
+function inventoryKeys(row) {
+  return Object.values(row.inventory ?? {}).flatMap(group =>
+    Object.keys(group).filter(key => group[key] > 0));
+}
+
 export function coverageRequirements(rows) {
   const families = new Map();
   for (const row of rows) {
@@ -9,8 +38,28 @@ export function coverageRequirements(rows) {
     const keys = families.get(row.family);
     for (const key of row.required ?? []) keys.add(key);
     for (const [key,n] of Object.entries(row.coverage ?? {})) if (n > 0) keys.add(key);
+    for (const key of inventoryKeys(row)) keys.add(key);
   }
-  return rows.map(row => [...(families.get(row.family) ?? row.required ?? [])]);
+  return rows.map(row => [...new Set([...(families.get(row.family) ?? row.required ?? []),...inventoryKeys(row)])]);
+}
+
+function missingInstance(row,key) {
+  const minimum = Math.max(1,...Object.values(row.inventory ?? {}).map(group=>group[key] ?? 0));
+  return !(Number.isSafeInteger(row.coverage?.[key]) && row.coverage[key] >= minimum);
+}
+
+function inventorySummary(rows) {
+  const result = {component:{},layout:{},interaction:{}};
+  for (const row of rows) for (const [group,summary] of Object.entries(result)) {
+    for (const [key,expected] of Object.entries(row.inventory?.[group] ?? {})) {
+      const item = summary[key] ??= {expected:0,measured:0,missing:0};
+      const measured = Math.min(expected,row.coverage?.[key] ?? 0);
+      item.expected += expected;
+      item.measured += measured;
+      item.missing += expected-measured;
+    }
+  }
+  return result;
 }
 
 export function summarizeCoverage(rows, required = []) {
@@ -24,7 +73,7 @@ export function summarizeCoverage(rows, required = []) {
   const missing = required.filter(key => !(measured[key] > 0));
   rows.forEach((row,i) => {
     for (const key of bySample[i]) {
-      if (!(row.coverage?.[key] > 0)) missing.push([row.width, row.key, row.state, key].filter(Boolean).join("/"));
+      if (missingInstance(row,key)) missing.push([row.width, row.key, row.state, key].filter(Boolean).join("/"));
     }
   });
   const unobserved = Object.keys(measured).filter(key => measured[key] === 0 && !mandatory.has(key));
@@ -53,10 +102,11 @@ export function accessibilityFailures(contrast, a11y) {
 // 每个规则独立统计命中、失败、复核和未命中的视口数。同一视口可同时有失败和待复核文字。
 export function ruleCoverage(views) {
   const summary = {};
-  function add(key, measured, failed = 0, review = 0) {
-    const row = summary[key] ??= {measured:0, failed:0, review:0, unobserved:0};
+  function add(key, measured, failed = 0, review = 0, missing = false) {
+    const row = summary[key] ??= {measured:0, failed:0, review:0, unobserved:0, missing:0};
     if (measured) row.measured++;
     else row.unobserved++;
+    if (missing) row.missing++;
     if (failed) row.failed++;
     if (review) row.review++;
   }
@@ -64,7 +114,7 @@ export function ruleCoverage(views) {
     const failures = new Set(boundaries.violations.map(v => v.rule));
     for (const key of new Set([...Object.keys(boundaries.coverage), ...boundaries.required])) {
       const count = boundaries.coverage[key];
-      add(key,count,boundaries.required.includes(key) && !count);
+      add(key,count,false,0,boundaries.required.includes(key) && missingInstance(boundaries,key));
     }
     for (const [rule,key] of Object.entries({
       "field-distance":"formPair", "field-label":"formControl", "stat-columns":"statColumns",
@@ -92,14 +142,19 @@ export function ruleCoverage(views) {
 // 默认页与专项状态共用判定。未执行的键盘或无障碍测量单列未命中。
 export function summarizeViews(views) {
   const rows = views.map(v => v.boundaries);
+  for (const {boundaries:b,a11y} of views) {
+    if (b.inventory) b.coverage.drawerLoop = a11y?.focusLoops ?? 0;
+  }
   const requirements = coverageRequirements(rows);
   const statusCounts = {"通过":0,"违规":0,"未覆盖":0,"需复核":0};
   views.forEach((view,i) => {
     const {boundaries,focus} = view;
     boundaries.required = requirements[i];
-    view.missing = boundaries.required.filter(key => !boundaries.coverage[key]);
+    view.missing = boundaries.required.filter(key => missingInstance(boundaries,key));
+    if (["drawer","template"].includes(boundaries.state) && !view.a11y?.focusLoops &&
+        !view.missing.includes("drawerLoop")) view.missing.push("drawerLoop");
     if (!boundaries.counts.actions) view.missing.push("actions");
-    if (focus && !focus.sampled) view.missing.push("focus");
+    if ((focus || (boundaries.width === auditViewports[0].w && auditViewports[0].name === boundaries.viewportName)) && !focus?.sampled) view.missing.push("focus");
     if (!view.contrast?.scanned) view.missing.push("contrast");
     if (!view.a11y?.controls || !view.a11y?.textCount) view.missing.push("a11y");
     if (!boundaries.counts.viewport || !boundaries.counts.containers) view.missing.push("geometry");
@@ -110,7 +165,7 @@ export function summarizeViews(views) {
       view.contrast?.review.length ? "需复核" : "通过";
     statusCounts[view.status]++;
   });
-  return {statusCounts,ruleCoverage:ruleCoverage(views),crossViewport:summarizeCoverage(rows)};
+  return {statusCounts,inventory:inventorySummary(rows),ruleCoverage:ruleCoverage(views),crossViewport:summarizeCoverage(rows)};
 }
 
 // 专项状态由采集用例独立声明，每种主题必须恰好覆盖每个视口的每个状态。
@@ -128,7 +183,12 @@ export function stateViews(report,theme,build,required = auditStates) {
   const pending = new Set(expected);
   if (!pending.size || pending.size !== expected.length) throw Error("专项状态清单缺失或重复");
   const views = report.views.filter(view => view.theme === theme);
-  for (const {boundaries:{width,state}} of views) {
+  for (const {boundaries} of views) {
+    const {width,state} = boundaries;
+    if (required === auditStates) {
+      validateInventory(boundaries);
+      boundaries.required = [...new Set([...boundaries.required,...stateTargets(state,width <= standard.viewport.narrow)])];
+    }
     if (!pending.delete(width + "/" + state)) throw Error("专项状态重复或未声明 " + [theme,width,state].join("/"));
   }
   if (pending.size) throw Error("专项状态缺测 " + theme + " " + [...pending].join(", "));

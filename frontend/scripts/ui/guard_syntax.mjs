@@ -10,9 +10,47 @@ export function properties(nodes) {
   return new Map(nodes.filter(node => node.name).map(node => [node.name.text, node.initializer]));
 }
 
-// 单次遍历，按文件释放语法树。保留原节点用于定位、判断包含关系和组件来源。
-export function parseScript(file, text, fail) {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+// 只解析本次守卫快照中的本地模块。用同一棵语法树追踪别名、命名空间和多层转出。
+export function scriptProject({scripts,sources}) {
+  const options = {noLib:true, types:[], jsx:ts.JsxEmit.Preserve, target:ts.ScriptTarget.Latest,
+    module:ts.ModuleKind.ESNext, moduleResolution:ts.ModuleResolutionKind.Bundler,
+    moduleDetection:ts.ModuleDetectionKind.Force, paths:{"@/*":["./src/*"],"@h5/*":["./H5/*"]},baseUrl:"."};
+  const host = ts.createCompilerHost(options,true);
+  host.getCurrentDirectory = () => "/";
+  host.directoryExists = dir => /^\/(?:src|H5|$)/.test(dir);
+  const read = file => sources.get(file.replace(/^\//,""));
+  host.fileExists = file => read(file) !== undefined;
+  host.readFile = read;
+  host.getSourceFile = file => read(file) === undefined ? undefined :
+    ts.createSourceFile(file,read(file),options.target,true);
+  const program = ts.createProgram(scripts.filter(file=>!file.endsWith(".test.tsx")), options, host);
+  const checker = program.getTypeChecker();
+  function implementation(node, seen = new Set()) {
+    if (!node || seen.has(node)) return;
+    seen.add(node);
+    if (ts.isFunctionLike(node)) return node;
+    if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node))
+      return implementation(node.expression,seen);
+    if (ts.isCallExpression(node)) {
+      if (/^(?:React\.)?(?:memo|forwardRef|useCallback)$/.test(node.expression.getText()))
+        return implementation(node.arguments[0],seen);
+      return;
+    }
+    let symbol = checker.getSymbolAtLocation(node);
+    if (symbol?.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    const decl = symbol?.valueDeclaration;
+    if (!decl) return;
+    if (ts.isFunctionLike(decl)) return decl;
+    if (ts.isVariableDeclaration(decl) && !(decl.parent.flags & ts.NodeFlags.Const)) return;
+    if (ts.isVariableDeclaration(decl) || ts.isPropertyAssignment(decl))
+      return implementation(decl.initializer,seen);
+    if (ts.isExportAssignment(decl)) return implementation(decl.expression,seen);
+  }
+  return {implementation,source:file=>program.getSourceFile(file)};
+}
+
+export function parseScript(file, text, fail, project) {
+  const source = project?.source(file) ?? ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const imports = new Map(), namespaces = new Set();
   const elements = [], objects = [], calls = [], declarations = [], strings = [];
   for (const statement of source.statements) {
@@ -278,5 +316,5 @@ export function parseScript(file, text, fail) {
       if (base) return base + "()";
     }
   }
-  return { file, source, origin, initializer, imports, elements, objects, calls, declarations, strings, report, expandedStyles, attributeVariants };
+  return { file, source, implementation:project?.implementation, origin, initializer, imports, elements, objects, calls, declarations, strings, report, expandedStyles, attributeVariants };
 }

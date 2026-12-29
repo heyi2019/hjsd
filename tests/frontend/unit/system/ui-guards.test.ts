@@ -724,7 +724,7 @@ it("字号、筛选布局和提交语义覆盖等价写法，保留普通控件�
       'const e=<Form><button/></Form>', 'const f=<form><input type="image"/></form>',
       'const g=<form><button type={ready?"reset":"button"}/></form>',
       'const h=<div role="button" tabIndex={0} onClick={open}>查看</div>',
-      'const i=<div role="button" tabIndex={0} onKeyDown={activate} onClick={open}>查看</div>',
+      'const i=<div role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" ")open()}} onClick={open}>查看</div>',
     ].join("\n"));
     const result = run();
     expect(result.status).toBe(1);
@@ -800,7 +800,7 @@ it("解构和展开不能绕过提交与键盘检查，配置必须接到当前�
       'function Demo(){useOrderFormConfig("A");return <Form onFinish={save}/>}',
       'const d=<Wrap formProps={{fixedPurpose:"identity",onFinish:save}}/>;',
       'const e=<Scope scope="A"><Form onFinish={save}/></Scope>;',
-      'const f=<div {...button} onKeyDown={handleKey}/>;',
+      'const f=<div {...button} onKeyDown={e=>{if(e.key==="Enter"||e.key===" ")save()}}/>;',
       'const g=<div {...button} onKeyDown={()=>{}}/>;',
       'const h=<Form onFinish={save}><Scope scope="A"><CfgItem/></Scope><CfgItem/></Form>;',
       'const bad=<Form onFinish={save}><Scope scope="A"/><input/></Form>;',
@@ -913,4 +913,49 @@ it("停用配置、作用域不符、方法提交和无效激活均阻断",()=>{
     const {stderr}=run();
     for(const n of [2,3,4,5,6,7,8,9]) expect.soft(stderr).toContain(file+":"+n+" →");
   });
+});
+
+it("跨模块按实际字段和激活分支判定，名称与引用不能代替证据", () => {
+  withGuard((frontend,run)=>{
+    const file="src/customers/Consumer.tsx";
+    writeFileSync(path.join(frontend,"src/customers/Parts.tsx"),[
+      'export function BlankPanel(){return <span/>}',
+      'export const Atom=()=> <Form.Item name="title"><Input/></Form.Item>;',
+      'export function good(e){if(e.key==="Enter" || e.key===" ") save()}',
+      'export function bad(e){if(e.key==="Enter") save()}',
+      'export const fake=e=>{if(e.key!=="Enter" && e.key!==" ") save()};',
+    ].join("\n"));
+    writeFileSync(path.join(frontend,"src/customers/Bridge.ts"),'export * from "./Parts";');
+    writeFileSync(path.join(frontend,file),[
+      'import {FieldConfigScope as Scope} from "@/shared/forms/configurable-field/context";',
+      'import {BlankPanel,Atom as X,good as activate,bad,fake} from "./Bridge";',
+      '<Form onFinish={save}><Scope scope="A"><X/></Scope></Form>;',
+      '<Form onFinish={save}><Scope scope="A"><BlankPanel/></Scope></Form>;',
+      '<Form onFinish={save}><Scope scope="A"><Input/></Scope><X/></Form>;',
+      ...["activate","bad","fake","missing","props.handle","makeUnknown()"].map(fn =>
+        '<div role="button" onClick={save} onKeyDown={'+fn+'}/>;'),
+    ].join("\n"));
+    const {stderr}=run();
+    for(const line of [3,6]) expect.soft(stderr).not.toContain(file+":"+line+" →");
+    for(const line of [4,5,7,8,9,10,11]) expect.soft(stderr).toContain(file+":"+line+" →");
+  });
+});
+
+it("按组件、布局、交互清点实测证据，缺实例和整类漏测均阻断", () => {
+  const result = spawnSync(process.execPath, ["--input-type=module","-e",`
+    import assert from "node:assert/strict";
+    import {summarizeViews} from "./scripts/ui/ux-coverage.mjs";
+    const view={boundaries:{counts:{actions:1,viewport:1,containers:1},coverage:{dialog:1,section:1},
+      inventory:{component:{dialog:2},layout:{section:1},interaction:{validation:1}},required:[],violations:[]},
+      contrast:{scanned:1,fails:[],review:[]},a11y:{textCount:1,controls:1,headings:[],tiny:[],missingName:[],
+        hiddenFocusable:[],keyboardUnreachable:[],tinyTargets:[],spacedTargets:[]}};
+    const result=summarizeViews([view]);
+    assert.equal(result.statusCounts["未覆盖"],1);
+    assert.equal(result.inventory.component.dialog.missing,1);
+    assert.equal(result.inventory.layout.section.measured,1);
+    assert.equal(result.inventory.interaction.validation.missing,1);
+    assert.equal(result.ruleCoverage.dialog.failed,0);
+    assert.equal(result.ruleCoverage.dialog.missing,1);
+  `], {cwd:path.join(REPO,"frontend"),encoding:"utf8"});
+  expect(result.status,result.stderr).toBe(0);
 });

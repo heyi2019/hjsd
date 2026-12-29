@@ -6,7 +6,7 @@ import { checkContracts } from "./contract_guard.mjs";
 import { checkForms } from "./form_guard.mjs";
 import { checkStyles } from "./style_guard.mjs";
 import { rules, uiRules, engineeringRules, createReport } from "./guard_rules.mjs";
-import { parseScript } from "./guard_syntax.mjs";
+import { parseScript, scriptProject } from "./guard_syntax.mjs";
 
 function main() {
   const mode = process.argv[2] ?? "--all";
@@ -22,11 +22,12 @@ function main() {
   const { failures, fail } = createReport();
   checkOwners(input, !ui ? engineeringRules : !engineering ? uiRules : rules, fail);
   const pages = new Set(input.pages);
+  const project = ui ? scriptProject(input) : undefined;
   let wired = 0;
   for (const file of input.scripts) {
     if (file.endsWith(".test.tsx")) continue;
     const text = input.sources.get(file);
-    const script = parseScript(file, text, fail);
+    const script = parseScript(file, text, fail, project);
     if (ui) checkComponents(script, pages.has(file));
     if (engineering) checkContracts(script, pages.has(file), input.enums);
     if (ui && file.endsWith(".tsx")) wired += checkForms(script, input.fixedPurposes);

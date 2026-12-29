@@ -1,11 +1,11 @@
 import { captureFocusStyles, measureAccessibility, inspectContrast, inspectFocus } from "../../../frontend/scripts/ui/ux-accessibility.mjs";
 import { measureContrast } from "../../../frontend/scripts/ui/ux-contrast-pixels.mjs";
-import { summarizeViews, ruleCoverage, accessibilityFailures, navigationTargets, summarizeCoverage } from "../../../frontend/scripts/ui/ux-coverage.mjs";
+import { stateTargets, summarizeViews, ruleCoverage, accessibilityFailures, navigationTargets, summarizeCoverage } from "../../../frontend/scripts/ui/ux-coverage.mjs";
 import { writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { uiResponse } from "../support/ui-data";
 import { standard, auditStates, auditViewports } from "../../../frontend/scripts/ui/standards.mjs";
-import { inspectBoundaries, measureBoundaries } from "../../../frontend/scripts/ui/ux-boundaries.mjs";
+import { expandedFilters, inspectBoundaries, measureBoundaries } from "../../../frontend/scripts/ui/ux-boundaries.mjs";
 import { installUiMock } from "../support/ui-mock";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { NAV_LABELS, navItem } from "../support/api-stub";
@@ -215,10 +215,16 @@ async function measureNavigation(page: Page, width: number, mobile: boolean, sta
         const issues = accessibilityFailures(await page.evaluate(inspectContrast), await measureAccessibility(page, true));
         if (issues.length) return issues;
         const family = (mobile ? "h5/" : "pc/") + key;
-        rows.push({ width, key, state, family, counts: result.counts, coverage: result.coverage, required: ["section", ...result.required] });
+        rows.push({ width, key, state, family, counts: result.counts, coverage: result.coverage, inventory: result.inventory, required: ["section", ...result.required] });
       }
       return result.violations;
     }, { message: state + " / " + width + "px / " + key, timeout: 3000 }).toEqual([]);
+    if (auditViewports.some(v => v.name === "mobile-standard" && v.w === width)) {
+      for await (const [index,sample] of expandedFilters(page)) {
+        expect(sample.violations).toEqual([]);
+        rows.push({...sample,width,key,state:"expanded",family:"h5/"+key+"/expanded/"+index});
+      }
+    }
   }
   const summary = summarizeCoverage(rows, navigationTargets(mobile));
   expect(summary.missing, state + " / " + width + "px 未测到的必检控件").toEqual([]);
@@ -375,12 +381,7 @@ test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返�
           const result = await measureBoundaries(page);
           if (!result.counts.containers || !result.counts.actions) return ["缺少容器或操作测量"];
           if (overlay && (!result.counts.overlays || !result.coverage.dialog)) return ["未测到浮层及标题"];
-          const required = ["section", ...result.required, ...(overlay ? ["dialog"] : []),
-            ...(state === "list" ? ["search", "searchText", "stat", "filter", ...(mobile ? ["toggle", "primary"] : ["select", "export"])] : []),
-            ...(state === "create" || state === "validation" ? ["formControl","formLabel","formPair","formSubmit"] : []),
-            ...(state === "template" ? ["field"] : []),
-            ...(state === "expanded" ? ["toggle","filter","search","select"] : []),
-            ...(state === "detail" ? ["primary","stat"] : [])];
+          const required = [...result.required, ...stateTargets(state,mobile)];
           const missing = required.filter(name => !result.coverage[name]);
           if (missing.length) return missing.map(name => "未测到 " + name);
           const contrast = await measureContrast(page,overlay ? "[role=dialog]" : true);
@@ -458,10 +459,11 @@ test("双端浅深主题验收筛选展开、表单错误、详情抽屉和返�
       }
     }
   }
+  const {statusCounts,ruleCoverage:rules,inventory} = summarizeViews(views);
   const summary = summarizeCoverage(evidence, ["dialog", "search", "toggle", "select", "filter", "stat", "field"]);
-  const {statusCounts,ruleCoverage:rules} = summarizeViews(views);
+  expect(inventory.interaction.validation.missing).toBe(0);
   expect(statusCounts["违规"] + statusCounts["未覆盖"]).toBe(0);
-  await writeFile(info.outputPath("ui-states.json"), JSON.stringify({ build, expectedStates, summary, evidence, views, statusCounts, rules }, null, 2));
+  await writeFile(info.outputPath("ui-states.json"), JSON.stringify({ build, expectedStates, summary, evidence, views, statusCounts, rules, inventory }, null, 2));
   await info.attach("ui-states", { path: info.outputPath("ui-states.json"), contentType: "application/json" });
   expect(summary.missing).toEqual([]);
 });
@@ -788,6 +790,10 @@ test("窄屏台账卡片的图标与编号金额分离，摘要链接和详情�
   await page.getByRole("tab", { name: "订单台账" }).click();
   const rows = page.locator(".h5-card-row:visible");
   await expect(rows.first()).toBeVisible();
+  for await (const [,sample] of expandedFilters(page)) {
+    expect(sample.coverage.expanded).toBeGreaterThan(0);
+    expect(sample.violations).toEqual([]);
+  }
   for (const width of [390, 375, 360, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(rows.locator("a[href]").first()).toBeVisible();
@@ -1319,4 +1325,25 @@ test("启动加载图标和提示在手机横竖屏与电脑视口整体居中",
   }
   await expect(page.getByRole("main")).toBeVisible();
   await expect(page.locator(".page-loading--screen")).toHaveCount(0);
+});
+
+test("双端分润录入区共用配置并按登记表验收", { tag:"@mock-ui" }, async ({page}) => {
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width,height:844});
+    await page.goto(`/?viewport=${width}#/business/ledger`);
+    if (width <= standard.viewport.narrow) {
+      await page.getByRole("button", {name:/HS0010/}).first().click();
+      await page.getByRole("button", {name:"操作",exact:true}).click();
+      await page.getByRole("menuitem",{name:"分润配置"}).click();
+    } else {
+      await page.getByRole("row").filter({hasText:"HS0010"}).getByRole("button",{name:"分润配置"}).click();
+    }
+    const form = page.locator('[data-form-scope="ALLOCATION"]');
+    await expect(form.locator(".allocation-people input:visible").first()).toBeVisible();
+    await expect.poll(async () => {
+      const result=await measureBoundaries(page);
+      if (!result.coverage.formControl || !result.coverage.formLabel) return ["缺少分润控件或标签"];
+      return result.violations;
+    }).toEqual([]);
+  }
 });

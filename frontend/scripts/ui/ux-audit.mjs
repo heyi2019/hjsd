@@ -19,7 +19,7 @@ import { captureFocusStyles, measureAccessibility, inspectContrast, inspectFocus
 import { standard, auditViewports as VIEWPORTS } from "./standards.mjs";
 import { measureContrast } from "./ux-contrast-pixels.mjs";
 import { stateViews, summarizeViews, accessibilityFailures, navigationTargets, summarizeCoverage } from "./ux-coverage.mjs";
-import { measureBoundaries } from "./ux-boundaries.mjs";
+import { expandedFilters, measureBoundaries } from "./ux-boundaries.mjs";
 const require = createRequire(new URL("../../package.json", import.meta.url));
 const { chromium } = require("playwright");
 
@@ -95,7 +95,7 @@ async function navTo(page, p) {
   const enteredApp = await first.evaluate(() => document.querySelectorAll(".nav-item").length > 0 && !document.body.innerText.includes("登录工作台"));
   const bootCls = await first.evaluate(() => ({ cls: Math.round(window.__cls * 10000) / 10000, shifts: window.__shifts.slice(0, 10) }));
   const build = await first.evaluate(()=>document.querySelector('meta[name="erp-ui-build"]')?.content);
-  const results = { build, theme: THEME, generatedAt: new Date().toISOString(), base: BASE, devAutoLogin: enteredApp, bootMs, bootCls: bootCls.cls, bootShifts: bootCls.shifts, pages: [] };
+  const results = { discovered:[], build, theme: THEME, generatedAt: new Date().toISOString(), base: BASE, devAutoLogin: enteredApp, bootMs, bootCls: bootCls.cls, bootShifts: bootCls.shifts, pages: [] };
   console.error(`[boot] enteredApp=${enteredApp} bootMs=${bootMs} cls=${bootCls.cls}`);
   await first.screenshot({ path: OUT + "/shots/00-boot.png" });
   await first.close();
@@ -171,6 +171,7 @@ async function navTo(page, p) {
       const boundaries = await measureBoundaries(page);
       boundaries.key = p.key;
       boundaries.width = vp.w;
+      boundaries.viewportName = vp.name;
       boundaries.state = THEME;
       boundaries.family = (vp.w <= standard.viewport.narrow ? "h5/" : "pc/") + p.key;
       boundaries.required.push("section");
@@ -184,6 +185,14 @@ async function navTo(page, p) {
       if (missing || boundaries.violations.length) {
         console.error(`[边界] ${p.name} ${vp.w}px 受检容器 ${boundaries.counts.containers}，异常 ${boundaries.violations.length} 项`);
         process.exitCode = 1;
+      }
+      // 按组件主动进入只读展开态，不依赖页面名称或筛选文案。逐个恢复，避免状态串联。
+      if (vp.name === "mobile-standard") {
+        for await (const [index,sample] of expandedFilters(page)) {
+          Object.assign(sample,{key:p.key,width:vp.w,state:"expanded",family:boundaries.family+"/expanded/"+index});
+          results.discovered.push({theme:view.theme,surface:view.surface,boundaries:sample,
+            contrast:await measureContrast(page),a11y:await measureAccessibility(page,true)});
+        }
       }
     }
 
@@ -265,7 +274,7 @@ async function navTo(page, p) {
     const report = JSON.parse(fs.readFileSync(process.env.UXP_STATES,"utf8"));
     results.states = stateViews(report,THEME,build);
   }
-  Object.assign(results,summarizeViews([...views,...results.states]));
+  Object.assign(results,summarizeViews([...views,...results.states,...results.discovered]));
   if (results.statusCounts["违规"] || results.statusCounts["未覆盖"]) {
     console.error("[巡检异常]",results.statusCounts,results.crossViewport.missing);
     process.exitCode = 1;

@@ -195,7 +195,7 @@ export function AllocationModal({ controller, draft, onNavigate, onClose: finish
       editSessionKey={editingSaved ? "editing" : "initial"}
       h5FormCards
       title={!result ? "订单分润" : mobile ? title : <span className="allocation-title">{title}
-        {showFields && <span className="allocation-rule">{ruleName}</span>}
+        {showFields && <small className="allocation-rule">{ruleName}</small>}
         <span className="allocation-details" onMouseDown={e => e.stopPropagation()}>
           {detailButton}<ArrowUpOutlined rotate={45} aria-hidden />
         </span>
@@ -233,36 +233,36 @@ export function AllocationModal({ controller, draft, onNavigate, onClose: finish
         </>
       )}
     >
-      {mobile ? <BusinessRegistrationSection title="利润概览" h5Icon={<FundOutlined />}
-        h5Submit={!showFields && !hasExtra && actions}>
-        {mobileSummary}
-      </BusinessRegistrationSection> : <>
-        {showFields && <AllocationOverview rows={watchedRows} editable={companyRateEditable}
-          orderProfit={allocationOrderProfit} allocatable={allocationProfit} onEdit={index => handleEdited(index, "rate")} />}
-        {notice && <Alert type={readOnly && showFields && !needsAdjustment ? "info" : "warning"} showIcon message={notice} />}
-        {allocationIsLoss && showFields && !readOnly && <Alert type="warning" showIcon message="亏损订单的分润金额请填负数，表示该人分担的亏损额。" />}
-      </>}
-      {showFields && result && employeeOptions ? <BusinessRegistrationSection title={mobile ? ruleName : "人员分润"}
-        className="allocation-people"
-        description={mobile ? undefined : `${ruleHint}。按订单利润计算，比例与金额自动换算。`}
-        h5Icon={<PartitionOutlined />}
-        h5Submit={!hasExtra && actions}>
-        <AllocationFields
-          allocationCandidates={result.action_candidates}
-          allocationForm={allocationForm}
-          companyRateEditable={companyRateEditable}
-          companyInOverview={!mobile}
-          mobileLossInput={mobile && allocationIsLoss && !readOnly && !viewingSaved}
-          employeeOptions={employeeOptions}
-          operationOperator={actionOrder?.operation_operator}
-          overrideFlags={result.override_flags ?? { BUY: true, SELL: true, OPERATION: false }}
-          orderProfit={allocationOrderProfit}
-          onEdited={handleEdited}
-          onPeopleChanged={handlePeopleChanged}
-          watchedRows={watchedRows}
-        />
-      </BusinessRegistrationSection> : null}
       <FieldConfigBoundary scope="ALLOCATION" state={config} labels={labels} keepMounted>
+        {mobile ? <BusinessRegistrationSection title="利润概览" h5Icon={<FundOutlined />}
+          h5Submit={!showFields && !hasExtra && actions}>
+          {mobileSummary}
+        </BusinessRegistrationSection> : <>
+          {showFields && <AllocationOverview rows={watchedRows} editable={companyRateEditable}
+            orderProfit={allocationOrderProfit} allocatable={allocationProfit} onEdit={index => handleEdited(index, "rate")} />}
+          {notice && <Alert type={readOnly && showFields && !needsAdjustment ? "info" : "warning"} showIcon message={notice} />}
+          {allocationIsLoss && showFields && !readOnly && <Alert type="warning" showIcon message="亏损订单的分润金额请填负数，表示该人分担的亏损额。" />}
+        </>}
+        {showFields && result && employeeOptions ? <BusinessRegistrationSection title={mobile ? ruleName : "人员分润"}
+          className="allocation-people"
+          description={mobile ? undefined : `${ruleHint}。按订单利润计算，比例与金额自动换算。`}
+          h5Icon={<PartitionOutlined />}
+          h5Submit={!hasExtra && actions}>
+          <AllocationFields
+            allocationCandidates={result.action_candidates}
+            allocationForm={allocationForm}
+            companyRateEditable={companyRateEditable}
+            companyInOverview={!mobile}
+            mobileLossInput={mobile && allocationIsLoss && !readOnly && !viewingSaved}
+            employeeOptions={employeeOptions}
+            operationOperator={actionOrder?.operation_operator}
+            overrideFlags={result.override_flags ?? { BUY: true, SELL: true, OPERATION: false }}
+            orderProfit={allocationOrderProfit}
+            onEdited={handleEdited}
+            onPeopleChanged={handlePeopleChanged}
+            watchedRows={watchedRows}
+          />
+        </BusinessRegistrationSection> : null}
         <CustomFieldSections testIdSuffix="order-allocation" afterFields={actions} />
       </FieldConfigBoundary>
     </BusinessRegistrationModal>

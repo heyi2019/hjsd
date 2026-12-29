@@ -40,34 +40,49 @@ function isToolbarWidth(expr) {
     && width.initializer.expression.getText() === expr.condition.getText();
 }
 
-function keyboardActivation(fields) {
+// 每个键分别核对条件和调用，排除否定分支、无关字面量及仅阻止默认事件的处理。
+function keyboardActivation(fields, implementation) {
   const keys = new Set();
   for (const name of ["onKeyDown","onKeyUp"]) {
-    const handler = fields.get(name);
-    if (!handler) continue;
-    if (!ts.isFunctionLike(handler)) {
-      if (ts.isIdentifier(handler) || ts.isPropertyAccessExpression(handler) || ts.isCallExpression(handler)) return true;
-      continue;
+    const ref = fields.get(name);
+    if (!ref) continue;
+    const handler = ts.isFunctionLike(ref) ? ref : implementation?.(ref);
+    if (!handler?.body) continue;
+    const param = handler.parameters[0]?.name;
+    if (!param) continue;
+    const eventKey = expr => ts.isPropertyAccessExpression(expr) && ts.isIdentifier(param)
+      && expr.expression.getText() === param.text && ["key","code","which","keyCode"].includes(expr.name.text);
+    function keyOf(node) {
+      if (!(ts.isStringLiteralLike(node) || ts.isNumericLiteral(node))) return;
+      if (["Enter","NumpadEnter","13"].includes(node.text)) return "Enter";
+      if ([" ","Space","Spacebar","32"].includes(node.text)) return "Space";
     }
-    // 仅统计确实包裹激活动作的按键条件，阻止默认事件或输出日志不能代替激活。
+    function matches(expr, key, positive=true) {
+      if (ts.isParenthesizedExpression(expr)) return matches(expr.expression,key,positive);
+      if (ts.isPrefixUnaryExpression(expr) && expr.operator === ts.SyntaxKind.ExclamationToken)
+        return matches(expr.operand,key,!positive);
+      if (!ts.isBinaryExpression(expr)) return false;
+      const {left,right,operatorToken:{kind}} = expr;
+      if (kind === (positive ? ts.SyntaxKind.BarBarToken : ts.SyntaxKind.AmpersandAmpersandToken))
+        return matches(left,key,positive) || matches(right,key,positive);
+      const ops = positive ? [ts.SyntaxKind.EqualsEqualsEqualsToken,ts.SyntaxKind.EqualsEqualsToken]
+        : [ts.SyntaxKind.ExclamationEqualsEqualsToken,ts.SyntaxKind.ExclamationEqualsToken];
+      return ops.includes(kind) && ((eventKey(left) && keyOf(right) === key) || (eventKey(right) && keyOf(left) === key));
+    }
     function inspect(node) {
       if (ts.isFunctionLike(node)) return;
-      if (ts.isCallExpression(node) && !/(?:^console\.|(?:^|\.)(preventDefault|stopPropagation|stopImmediatePropagation)$)/.test(node.expression.getText())) {
+      if (ts.isCallExpression(node) && !/^(?:console\.|.*\.(?:preventDefault|stopPropagation|stopImmediatePropagation)$)/.test(node.expression.getText())) {
         for (let n=node; n && n!==handler; n=n.parent) {
           const p=n.parent;
           const condition = ts.isIfStatement(p) && p.thenStatement===n ? p.expression :
             ts.isBinaryExpression(p) && p.right===n && p.operatorToken.kind===ts.SyntaxKind.AmpersandAmpersandToken ? p.left :
             ts.isConditionalExpression(p) && p.whenTrue===n ? p.condition : null;
-          if (!condition) continue;
-          const test=condition.getText();
-          if (!/\b(key|code|which|keyCode)\b/.test(test)) continue;
-          if (/["']Enter["']|\b13\b/.test(test)) keys.add("Enter");
-          if (/["'](?: |Space|Spacebar)["']|\b32\b/.test(test)) keys.add("Space");
+          for (const key of ["Enter","Space"]) if (condition && matches(condition,key)) keys.add(key);
         }
       }
       ts.forEachChild(node,inspect);
     }
-    if (handler.body) inspect(handler.body);
+    inspect(handler.body);
   }
   return keys.size === 2;
 }
@@ -133,7 +148,7 @@ export function checkComponents(script, page) {
     }
     if (!["button","input"].includes(name) &&
         script.attributeVariants(node, ["role","onClick","onKeyDown","onKeyUp"]).some(fields =>
-          fields.get("role") === "button" && fields.has("onClick") && !keyboardActivation(fields))) {
+          fields.get("role") === "button" && fields.has("onClick") && !keyboardActivation(fields,script.implementation))) {
       report("keyboard-button", node, "请使用原生按钮或同时实现 Enter 和空格键激活");
     }
     if (page && name === "StatCard") checkCount(attrs, node, report);

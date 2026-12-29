@@ -114,7 +114,7 @@ export function OverviewTab({ active = true, ctrl, onAccount, onDeposit, ...peri
     (!state || row.status === state) && (!search || [row.name, row.code].some(text => text.toLowerCase().includes(search))))
     .sort((a, b) => Number(b.status === "ACTIVE") - Number(a.status === "ACTIVE"));
   const filters = (isVisible("pool_code") || isVisible("status")) && <>
-    {isVisible("pool_code") && <SearchField aria-label="资金账户搜索" placeholder="账户名称 / 编号" value={keyword}
+    {isVisible("pool_code") && <SearchField className="ui-filter-search" aria-label="资金账户搜索" placeholder="账户名称 / 编号" value={keyword}
       onChange={event => setKeyword(event.target.value)} />}
     {isVisible("status") && <ToolbarSelect aria-label="资金账户状态" placeholder="全部状态" value={status} allowClear
       options={Object.entries(POOL_STATUS_LABEL).map(([value, label]) => ({ value, label }))} onChange={setStatus} />}

@@ -20,3 +20,9 @@
   margin: 0;
   padding-inline-start: var(--space-4);
 }
+.h5-settings .version-history {
+  & .version-history__version { grid-row: span 3; grid-template-rows: subgrid; }
+  & .version-history__device { font: var(--font-caption-2); align-content: start; }
+  & .version-history__version small { font: var(--font-caption-2); }
+  & .ant-segmented { margin-bottom: var(--space-2); }
+}

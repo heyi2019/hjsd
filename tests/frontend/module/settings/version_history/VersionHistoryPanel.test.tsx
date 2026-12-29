@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VersionHistoryPanel } from "@/settings/version_history/VersionHistoryPanel";
 import { getVersionUpdate } from "@/shared/api/versionHistory.api";
@@ -9,7 +9,7 @@ vi.mock("virtual:version-history", async () => {
   return { default: {
     publishedVersions: [{ version: "V1.3.3", h5Version: "V1.0.2", date: "2026-12-09", time: "06:01:50", highlights: ["旧版更新"] }],
     currentCandidate: { version: `V${rawVersion.trim().replace(/^v/i, "")}`, h5Version: "V1.1.0",
-      highlights: ["【双端共用】当前版本更新", "【PC】电脑端台账", "【H5】手机端详情"] },
+      highlights: ["【双端共用】当前版本更新", "【PC】电脑端台账", "【H5】手机端详情", "【H5】修复登录异常", "【PC】新增订单筛选"] },
   } };
 });
 
@@ -35,6 +35,16 @@ describe("版本记录", () => {
     expect(await screen.findByText("当前版本更新")).toBeInTheDocument();
     expect(screen.getByText("电脑端台账")).toBeVisible();
     expect(screen.queryByText(/手机端详情/)).toBeNull();
+    expect(screen.getByText("当前设备")).toBeVisible();
+    expect(screen.getByText("新增")).toBeVisible();
+    fireEvent.click(screen.getByText("H5"));
+    expect(screen.getByText("修复")).toBeVisible();
+    expect(screen.queryByText("电脑端台账")).toBeNull();
+    expect(screen.queryByText("全部")).toBeNull();
+    fireEvent.click(screen.getByText("PC"));
+    expect(screen.getByText("电脑端台账")).toBeVisible();
+    expect(screen.queryByText("手机端详情")).toBeNull();
+    expect(screen.getAllByText("当前版本更新")).toHaveLength(1);
     expect(screen.getByText("2026-12-09 17:13")).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith(`/release-info/${version}.json`, expect.objectContaining({ cache: "no-store" }));
   });

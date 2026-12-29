@@ -99,3 +99,32 @@
     filter: drop-shadow(0 0 var(--space-2) var(--tech-glow));
   }
 }
+
+.version-history__device {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  color: var(--color-text-secondary);
+}
+.version-history__device b, .version-history__kind {
+  display: inline-block;
+  white-space: nowrap;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-sm);
+  color: var(--color-primary-text);
+  background: var(--brand-soft);
+  font: var(--font-caption-2);
+}
+.version-history__kind { margin-inline-end: var(--space-2); }
+.version-history__kind[data-kind="新增"] {
+  color: var(--color-success);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.version-history__kind[data-kind="修复"] {
+  color: var(--warning-ink);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.version-history__details li { line-height: 1.75; overflow-wrap: anywhere; }
+.version-history__details li::marker { color: var(--color-text-secondary); }
+.version-history__version small { font-variant-numeric: tabular-nums; }

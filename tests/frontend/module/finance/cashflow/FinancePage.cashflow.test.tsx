@@ -127,6 +127,36 @@ describe("资金流水详情操作", () => {
     expect(screen.queryByText(capitalPoolName)).toBeNull();
   });
 
+  it("划转两侧可复制流水号并切换当前账户", async () => {
+    const out = { flow_no: base.number, pool_id: 1, pool_name: base.poolName, amount: "30.00", direction: "OUT" };
+    const incoming = { flow_no: "SR00002", pool_id: 2, pool_name: "押金池", amount: "30.00", direction: "IN" };
+    vi.mocked(cashflowsApi.list)
+      .mockResolvedValueOnce(cashflowPage([{ ...single, ...out, transfer_pair_state: "paired", transfer_peer: incoming }]))
+      .mockResolvedValueOnce(cashflowPage([{ ...single, ...incoming, transfer_pair_state: "paired", transfer_peer: out }]));
+    renderLight(<CashflowRecordModal {...base} close={vi.fn()} />, { user: "admin" });
+    const pair = within(await screen.findByRole("group", { name: "划转两侧流水" }));
+    expect(pair.getByRole("button", { name: "复制转出流水号" })).toBeVisible();
+    expect(pair.getByRole("button", { name: "复制转入流水号" })).toBeVisible();
+    expect(pair.getByText("当前查看").closest('[aria-current="true"]')).toHaveTextContent(base.poolName);
+    await ui.click(pair.getByRole("button", { name: incoming.flow_no }));
+    expect(await screen.findByRole("button", { name: base.number })).toBeVisible();
+    expect(screen.getByText("当前查看").closest('[aria-current="true"]')).toHaveTextContent(incoming.pool_name);
+    expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ pool_id: 2, flow_no: incoming.flow_no }));
+  });
+
+  it("隐藏划转字段时不展示两侧流水号、账户、金额和方向", async () => {
+    restoreFinanceColumnsAfterTest();
+    vi.mocked(listColumnsApi.all).mockResolvedValue([{ code: "CASHFLOW", label: "资金流水",
+      columns: ["flow_no", "pool_name", "amount", "direction"].map((key, sort_order) =>
+        ({ key, label: key, locked: false, is_visible: false, sort_order })) }]);
+    vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([{ ...single, transfer_pair_state: "paired",
+      transfer_peer: { flow_no: "SR00002", pool_id: 2, pool_name: "押金池", amount: "30.00", direction: "IN" } }]));
+    renderLight(<CashflowRecordModal {...base} close={vi.fn()} />, { user: "admin" });
+    const pair = await screen.findByRole("group", { name: "划转两侧流水" });
+    await waitFor(() => expect(pair).not.toHaveTextContent(/ZC00001|SR00002|经营主池|押金池|30.00|转出|转入/));
+    expect(within(pair).queryByRole("button")).toBeNull();
+  });
+
   it.each([["amount", "金额不一致"], ["date", "日期不一致"], ["deleted", "人工核查"]] as const)(
     "划转异常显示原因并禁用补录 %s", async (issue, message) => {
       vi.mocked(cashflowsApi.list).mockResolvedValueOnce(cashflowPage([{ ...single,
@@ -582,7 +612,7 @@ describe("FinancePage：资金流水", () => {
 
     expect(screen.queryByRole("button", { name: /^筛选/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "当前筛选条件" })).not.toBeInTheDocument();
-    expect(screen.getByPlaceholderText("开始日期")).toBeVisible();
+    expect(within(screen.getByRole("tabpanel", { name: "资金明细" })).getByPlaceholderText("开始日期")).toBeVisible();
     for (const name of ["流水资金账户", "流水方向", "流水账簿", "流水核算属性", "流水中类别筛选"]) {
       expect(screen.getByRole("combobox", { name })).toBeEnabled();
     }
@@ -691,7 +721,7 @@ describe("FinancePage：资金流水", () => {
     expect(screen.getByText("总支出").parentElement).toHaveTextContent("87,654.32");
     expect(screen.getByText("总收入").parentElement).toHaveTextContent("3200 笔");
     expect(screen.getByText("总支出").parentElement).toHaveTextContent("1800 笔");
-    expect(screen.getByText("笔数").closest(".ui-amount-count-summary__card")).toHaveTextContent("5000");
+    expect(within(screen.getByRole("tabpanel", { name: "资金明细" })).getByText("笔数").closest(".ui-amount-count-summary__card")).toHaveTextContent("5000");
     await ui.type(screen.getByLabelText("流水搜索"), "SELL");
     await waitFor(() => expect(vi.mocked(cashflowsApi.list)).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "SELL" })));
     // 本地已收窄到只剩 SELL 一条，但合计不得跟着塌成这一条的 800.00。

@@ -1,5 +1,8 @@
 import { CashflowProof } from "@/finance/shared/ProofGallery";
-import { Descriptions, Space, Spin } from "antd";
+import { ArrowRightOutlined } from "@ant-design/icons";
+import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import "./CashflowRecordLink.css";
+import { Alert, Descriptions, Space, Spin } from "antd";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
@@ -22,6 +25,7 @@ export function CashflowRecordModal({ number, poolId, poolName, close, presentat
   presentation?: { wrapClassName: string; title: ReactNode; backIcon: ReactNode };
 }) {
   const { can } = useSession();
+  const mobile = useH5Viewport();
   const [action, setAction] = useState<"edit" | "delete" | "repair">();
   const [selected, setSelected] = useState<RecordRef>();
   const active = selected ?? { number, poolId, poolName };
@@ -66,6 +70,22 @@ export function CashflowRecordModal({ number, poolId, poolName, close, presentat
     return <CapitalCorrectionModal key={row.flow_no} mode={action} row={row} onClose={back}
       onChanged={() => { close(); onCapitalChanged(); }} />;
   }
+  const peer = row?.transfer_pair_state === "paired" ? row.transfer_peer : undefined;
+  const sides = row && peer ? [
+    { flow_no: row.flow_no, pool_name: active.poolName, amount: row.amount, direction: row.direction, pool_id: row.pool_id },
+    peer,
+  ].sort((left, right) => right.direction.localeCompare(left.direction)) : [];
+  const selectSide = (side: NonNullable<Cashflow["transfer_peer"]>) =>
+    setSelected({ number: side.flow_no, poolId: side.pool_id, poolName: side.pool_name });
+  const showDirection = isVisible("direction");
+  const issue = row?.transfer_pair_state && row.transfer_pair_state !== "paired" && {
+      missing: "缺少配对流水", restricted: "对方流水不在可见范围",
+      ambiguous: row.transfer_pair_issue ? {
+        amount: "划转两侧金额不一致，请核对原始凭证",
+        date: "划转两侧日期不一致，请核对原始凭证",
+        deleted: "划转含已删除流水，请人工核查，不可补录",
+      }[row.transfer_pair_issue] : "划转配对异常",
+  }[row.transfer_pair_state];
   return <BusinessActionModal open title={presentation?.title ?? "流水详情"} wrapClassName={presentation?.wrapClassName}
     size="compact" onCancel={close}
     footer={<Space wrap>
@@ -75,31 +95,45 @@ export function CashflowRecordModal({ number, poolId, poolName, close, presentat
       {capital && <PermissionButton permission="studio.delete" danger onClick={() => setAction("delete")}>删除{row.category}</PermissionButton>}
     </Space>}>
     <ErrorBanner error={error} onRetry={read} />
-    {row?.transfer_pair_state === "paired" && row.transfer_peer && <div className="finance-transfer-pair" aria-label="划转两侧流水">
-      {[{ flow_no: row.flow_no, pool_name: active.poolName, amount: row.amount, direction: row.direction, pool_id: row.pool_id },
-        row.transfer_peer].sort((left, right) => right.direction.localeCompare(left.direction)).map(side =>
+    {row && peer && (mobile ? <div className="finance-transfer-pair" aria-label="划转两侧流水">
+      {sides.map(side =>
         <div key={side.flow_no}><strong>{side.direction === "OUT" ? "划出" : "划入"}</strong>
           {isVisible("pool_name") && <span>{side.pool_name}</span>}
           {isVisible("amount") && <MoneyText value={side.amount} yuan />}
           {isVisible("flow_no") && (side.flow_no === row.flow_no ? <span>{side.flow_no}</span> :
-            <button className="funds-detail-link" type="button" onClick={() => setSelected({ number: side.flow_no, poolId: side.pool_id, poolName: side.pool_name })}>{side.flow_no}</button>)}
+            <button className="funds-detail-link" type="button" onClick={() => selectSide(side)}>{side.flow_no}</button>)}
         </div>)}
-    </div>}
-    {row?.transfer_pair_state && row.transfer_pair_state !== "paired" && <p>{{
-      missing: "缺少配对流水", restricted: "对方流水不在可见范围",
-      ambiguous: row.transfer_pair_issue ? {
-        amount: "划转两侧金额不一致，请核对原始凭证",
-        date: "划转两侧日期不一致，请核对原始凭证",
-        deleted: "划转含已删除流水，请人工核查，不可补录",
-      }[row.transfer_pair_issue] : "划转配对异常",
-    }[row.transfer_pair_state]}</p>}
-    {row ? <Descriptions column={1} size="small" items={[
+    </div> : <div className="transfer-record-pair" role="group" aria-label="划转两侧流水">
+      {sides.map(side => {
+        const current = side.flow_no === activeNumber;
+        const outgoing = side.direction === "OUT";
+        const label = showDirection ? (outgoing ? "转出" : "转入") : "流水";
+        return <div key={side.flow_no} className="transfer-record-side" aria-current={current}>
+          <div className="transfer-record-heading">
+            <strong>{label}</strong>
+            {current && <span>当前查看</span>}
+          </div>
+          {isVisible("pool_name") && <span>{side.pool_name}</span>}
+          {isVisible("amount") && <MoneyText value={side.amount} yuan strong tone={showDirection ? (outgoing ? "expense" : "income") : "plain"} />}
+          {isVisible("flow_no") && <div className="transfer-record-number">
+            {current ? <span>{side.flow_no}</span> :
+              <button className="funds-detail-link" type="button" onClick={() => selectSide(side)}>{side.flow_no}</button>}
+            <CopyableValue inline buttonOnly label={showDirection ? label + "流水号" : "流水号"} value={side.flow_no} />
+          </div>}
+        </div>;
+      })}
+      {showDirection && <ArrowRightOutlined aria-hidden className="transfer-record-arrow" />}
+    </div>)}
+    {issue && (mobile ? <p>{issue}</p> : <Alert className="transfer-record-warning" showIcon
+      type={row?.transfer_pair_state === "restricted" ? "info" : "warning"} message={issue} />)}
+    {row ? <Descriptions className={!mobile && row.source_type === "TRANSFER" ? "transfer-record-details" : undefined} column={1} size="small" items={[
       { key: "flow_no", label: "流水号", children: <CopyableValue inline label="流水编号" value={row.flow_no} /> },
       { key: "pool_name", label: "资金账户", children: active.poolName },
       { key: "occurred_on", label: "日期", children: row.occurred_on },
       { key: "direction", label: "收支", className: row.is_reclassification ? undefined : row.direction === "IN" ? "cashflow-record__in" : "cashflow-record__out",
         children: row.is_reclassification ? "押金损失（不重复扣款）" : row.direction === "IN" ? "收入" : "支出" },
-      { key: "amount", label: "金额", children: <MoneyText value={row.amount} yuan strong /> },
+      { key: "amount", label: "金额", children: <MoneyText value={row.amount} yuan strong
+        tone={!mobile && row.source_type === "TRANSFER" && showDirection ? (row.direction === "IN" ? "income" : "expense") : "plain"} /> },
       { key: "proof_files", label: row.source_type === "TRANSFER" ? "划转凭证" : "支付凭证",
         children: <CashflowProof number={row.flow_no} studio={row.ledger_type === "STUDIO"} files={row.proof_files} /> },
       { key: "category", label: "类别", children: CASHFLOW_CATEGORY_LABEL[row.category] ?? row.category },

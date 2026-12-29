@@ -50,7 +50,7 @@ export function validPayrollExpenses(data: PayrollExpensesReportData) {
     && data.items.every(row => person(row) && Number.isSafeInteger(row.id)
       && validDay(row.paid_on) && validDay(row.recognized_on)
       && ((row.period_start === null && row.period_end === null)
-        || (typeof row.period_start === "string" && typeof row.period_end === "string")));
+        || (validDay(row.period_start) && validDay(row.period_end) && row.period_start <= row.period_end)));
 }
 
 export function validCommission(data: CommissionReport) {

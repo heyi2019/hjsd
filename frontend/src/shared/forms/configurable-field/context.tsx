@@ -1,4 +1,5 @@
 /** 字段配置上下文与按作用域拉取配置；拆分自 ConfigurableField.tsx。 */
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { useScopedReference } from "../../reload/useScopedReference";
 import { createContext, useContext } from "react";
 import type { ReactElement, ReactNode } from "react";
@@ -35,7 +36,7 @@ export function FieldConfigStatus({ scope, ready, error, retry }: {
   const form = Form.useFormInstance();
   return <>
     {error ? <ErrorBanner error={{ ...error, message: `字段配置加载失败：${error.message}` }} onRetry={retry} /> : null}
-    {!ready && !error ? <div role="status">正在加载字段配置…</div> : null}
+    {!ready && !error ? <DetailLoading compact message="正在加载字段配置…" /> : null}
     {form ? <Form.Item name={`__field_config_ready_${scope}`} hidden initialValue="ready" rules={[{ validator: () => ready ? Promise.resolve() : Promise.reject(new Error("请先加载字段配置")) }]}><Input /></Form.Item> : null}
   </>;
 }

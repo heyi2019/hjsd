@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { useSession } from "@/shared/state/session";
 import { UserOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
@@ -53,7 +54,7 @@ export function CustomerSection(props: { desktopCreate?: boolean; createPermissi
         <Form.Item name={`${prefix}source`} hidden><Input /></Form.Item>
         <Form.Item name={`${prefix}nickname`} hidden><Input /></Form.Item>
         <Form.Item name="__customer_profile_ready" hidden initialValue="ready" rules={[{ validator: () => customerReady ? Promise.resolve() : Promise.reject(new Error("请先加载客户资料")) }]}><Input /></Form.Item>
-        {!customerReady && !(lookup?.id === customerId && lookup.error) && <div role="status">正在加载客户资料</div>}
+        {!customerReady && !(lookup?.id === customerId && lookup.error) && <DetailLoading compact message="正在加载客户资料" />}
         <ErrorBanner error={lookup && lookup.id === customerId ? lookup.error : null} onRetry={() => setRetry((value) => value + 1)} />
       </>
       {customerMode !== "new" && <>

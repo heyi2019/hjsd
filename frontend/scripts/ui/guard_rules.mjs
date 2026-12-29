@@ -13,6 +13,7 @@ export const engineeringRules = {
 };
 export const uiRules = {
   "shared-confirm": block("脚本", "9", new Set([CONFIRM_BUTTON_OWNER, CONFIRM_API_OWNER])),
+  "loading-feedback": block("视图", "5"),
   "shared-modal": block("视图", "0.3", MODAL_OWNERS),
   "registration-template": block("PC 业务视图", "0.3"),
   "shared-registration": block("视图", "0.3", REGISTRATION_OWNER),

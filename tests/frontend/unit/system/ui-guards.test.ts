@@ -8,6 +8,26 @@ import { fileURLToPath } from "node:url";
 // HERE = <repo>/tests/frontend/unit/system
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 
+it("PC 和 H5 阻断独立加载文案并保留按钮和读屏说明", () => {
+  withGuard((frontend, run) => {
+    const files = ["src/customers/Example.tsx", "H5/Example.tsx"];
+    for (const file of files) writeFileSync(path.join(frontend, file), `
+      const valid = <><Button>正在打开…</Button><div><Spin />正在加载…</div>
+        <span className="ui-visually-hidden">正在加载…</span><Skeleton /></>;
+      const panel = <div role="status">正在读取配置…</div>;
+      const list = <>{pending && "正在加载任务…"}</>;
+      const field = <span>{pending ? "加载中…" : value}</span>;
+      const lazy = <Suspense fallback="正在打开…" />;
+    `);
+    const result = run();
+    for (const file of files) {
+      const lines = result.stderr.split("\n").filter(line => line.includes(`[loading-feedback] ${file}:`));
+      expect(lines).toHaveLength(4);
+      for (const n of [4, 5, 6, 7]) expect(lines.some(line => line.includes(`:${n} →`))).toBe(true);
+    }
+  });
+});
+
 describe("响应式断点", () => {
   it("样式不使用未配置转换的自定义媒体查询", () => {
     withGuard((frontend, run) => {

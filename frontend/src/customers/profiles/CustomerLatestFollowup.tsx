@@ -1,7 +1,8 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { CommentOutlined } from "@ant-design/icons";
-import { Descriptions, Pagination, Skeleton, Space, Spin, Typography } from "antd";
+import { Descriptions, Pagination, Skeleton, Space, Typography } from "antd";
 import { leadsApi } from "@/shared/api/leads.api";
 import { LeadDetailFields, pendingLeadLabel } from "../leads/LeadDetailFields";
 import { StatusTag } from "@/shared/ui";
@@ -56,7 +57,7 @@ function FollowupRecord({ row, customerId, onOpen }: { customerId: number; row: 
             ("status_code" in row && row.status_code ? `状态更新为${row.status_label || row.status_code}` : "已清除跟进状态")}</span></Descriptions.Item>
         </Descriptions>
         {"lead_id" in row ? <><PermissionButton permission="lead.read" type="link" onClick={() => setOriginal(original ? null : { id: row.lead_id })}>{original ? "收起原需求" : "查看原需求"}</PermissionButton>
-          {source.detailLoading && <Spin size="small" />}
+          {source.detailLoading && <DetailLoading compact message="正在加载原需求详情…" />}
           <ErrorBanner error={source.detailError} onRetry={source.loadDetail} />
           {source.detailData && (source.detailData.customer_id !== customerId ? <Typography.Text>需求已换绑，仅显示本客户的历史跟进。</Typography.Text> :
             <LeadDetailFields customerId={customerId} row={source.detailData} status={lead => <StatusTag label={pendingLeadLabel(lead)} optionSet="LEAD_STATUS" status={lead.status} />} />)}

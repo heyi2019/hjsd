@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { Descriptions, Typography } from "antd";
 import { AppstoreOutlined } from "@ant-design/icons";
 import { ErrorBanner, StatusTag } from "@/shared/ui";
@@ -31,7 +32,7 @@ function ExtraFieldValues({ scopeLabel, fieldDefs, resource, columns, inline, it
 }) {
   if (resource.error) return <ErrorBanner error={{ ...resource.error, message: `字段配置加载失败：${resource.error.message}` }}
     onRetry={resource.retry} retrying={resource.loading} />;
-  if (!resource.ready) return <div role="status">正在加载字段配置…</div>;
+  if (!resource.ready) return <DetailLoading compact message="正在加载字段配置…" />;
   if (!items.length) return <Typography.Paragraph type="secondary">
     {fieldDefs.length ? "无扩展字段值" : `未配置扩展字段；在「设置 › 表单字段 › ${scopeLabel}」新增自定义字段后，建档与详情会自动带出。`}
   </Typography.Paragraph>;

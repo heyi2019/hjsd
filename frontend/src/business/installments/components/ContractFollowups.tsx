@@ -1,6 +1,6 @@
 import { StringDateField } from "@/shared/ui/DateField";
 import { useMemo, useState } from "react";
-import { Collapse, Form, Input, Space, Typography } from "antd";
+import { Collapse, Form, Input, Skeleton, Space, Spin, Typography } from "antd";
 import { isAxiosError } from "axios";
 import { installmentsApi } from "@/shared/api/installments.api";
 import type { CollectionFollowup, CollectionFollowupDraft, Installment } from "@/shared/api/types/installments";
@@ -89,7 +89,9 @@ function FollowupHistory({ contract, scope, expanded }: { contract: Installment;
   return <>
     <InlineError error={error ?? (ready && warning ? { message: warning } : action.error)} />
     {error && <PermissionButton permission="installment.read" onClick={reload}>重新加载跟进记录</PermissionButton>}
-    {loading && "正在加载跟进记录…"}
+    {loading && (loaded
+      ? <Spin size="small" aria-label="正在刷新跟进记录" />
+      : <div role="status" aria-label="正在加载跟进记录…"><Skeleton active title={false} paragraph={{ rows: 2 }} /></div>)}
     {loaded && writable && !editor && <PermissionButton permission="installment.pay" disabled={!ready} onClick={() => setEditor({ source: null, previousId })}>登记跟进</PermissionButton>}
     {loaded && writable && editor && <FieldConfigScope scope="INSTFOLLOW" active><Form form={form} layout="vertical" disabled={action.pending} preserve={false} clearOnDestroy
       initialValues={source ? { result: "承诺还款", promised_amount: source.fulfillment?.remaining } : {}}

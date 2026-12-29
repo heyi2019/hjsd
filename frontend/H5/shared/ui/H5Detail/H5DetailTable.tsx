@@ -1,3 +1,4 @@
+import { H5ListSkeleton } from "../H5ListSkeleton";
 import { fieldsOf, RecordFields } from "../H5TableRecord";
 import { DataTable } from "@/shared/ui/lists/DataTable";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -12,7 +13,10 @@ export function H5DetailTable<T>({ className, compact, records, ...table }: H5De
   const mobile = useH5Viewport();
   if (mobile && records) {
     if (!table.rows.length || table.loadFailed) {
-      return <div className={className} role="status">{table.loading ? "加载中…" : table.emptyText ?? "暂无记录"}</div>;
+      if (table.loading) return <div className={className} role="status" aria-label="正在加载明细…">
+        <H5ListSkeleton rows={1} />
+      </div>;
+      return <div className={className} role="status">{table.emptyText ?? "暂无记录"}</div>;
     }
     const fields = fieldsOf(table.columns);
     const { rowKey = "id" } = table;

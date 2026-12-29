@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { useCallback, useState } from "react";
 import { ActionChecks } from "./ActionChecks";
 import { visibleNavigation } from "@/app/navigation";
@@ -30,7 +31,7 @@ function AccessResult({ user, loaded }: { user: ManagedUser; loaded: Loaded }) {
   const load = useCallback(() => usersApi.previewAccess(user.id), [user.id]);
   const { data, loading, error, reload } = useSettingsResource(load);
   const [compare, setCompare] = useState<string>();
-  if (loading) return <div role="status">正在核对工作室与角色授权…</div>;
+  if (loading) return <DetailLoading compact message="正在核对工作室与角色授权…" />;
   if (error || !data) return <ErrorBanner error={error} onRetry={() => void reload()} />;
   if (data.revision !== user.revision) return <div role="alert">员工资料已变化，请刷新人员列表后重新检测。</div>;
   const can = (code: string) => data.permissions.includes(code);

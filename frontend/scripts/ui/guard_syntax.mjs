@@ -52,7 +52,7 @@ export function scriptProject({scripts,sources}) {
 export function parseScript(file, text, fail, project) {
   const source = project?.source(file) ?? ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const imports = new Map(), namespaces = new Set();
-  const elements = [], objects = [], calls = [], declarations = [], strings = [];
+  const fragments = [], elements = [], objects = [], calls = [], declarations = [], strings = [];
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly) continue;
     const from = statement.moduleSpecifier.text;
@@ -262,6 +262,7 @@ export function parseScript(file, text, fail, project) {
     if (ts.isVariableDeclaration(node)) {
       bindPattern(node, node.name, (node.parent.flags & ts.NodeFlags.Const) ? node.initializer : null);
     }
+    if (ts.isJsxFragment(node)) fragments.push(node);
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const raw = node.tagName.getText(source);
       const element = ts.isJsxOpeningElement(node) ? node.parent : node;
@@ -316,5 +317,5 @@ export function parseScript(file, text, fail, project) {
       if (base) return base + "()";
     }
   }
-  return { file, source, implementation:project?.implementation, origin, initializer, imports, elements, objects, calls, declarations, strings, report, expandedStyles, attributeVariants };
+  return { file, source, implementation:project?.implementation, origin, initializer, imports, fragments, elements, objects, calls, declarations, strings, report, expandedStyles, attributeVariants };
 }

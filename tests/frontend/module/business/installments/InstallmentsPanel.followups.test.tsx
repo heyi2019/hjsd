@@ -60,7 +60,7 @@ describe("分期合约催收跟进", () => {
     renderLight(<ContractFollowups contract={contract} />, { user: "admin" });
     const toggle = screen.getByText("催收跟进");
     await ui.click(toggle);
-    expect(await screen.findByText("正在加载跟进记录…")).toBeVisible();
+    expect(await screen.findByRole("status", { name: "正在加载跟进记录…" })).toBeVisible();
     await ui.click(toggle);
     await ui.click(toggle);
     expect(await screen.findByText("新增跟进")).toBeVisible();

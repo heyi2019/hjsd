@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { normalizeError, type NormalizedError } from "../../shared/api/client";
 import { payrollApi, type PayrollRow } from "../../shared/api/payroll.api";
@@ -35,5 +36,5 @@ export function PayrollEmployeeDetails({ month, employee, render }: {
   }, [load, request]);
 
   if (error) return <ErrorBanner error={error} onRetry={load} />;
-  return detail ? render(detail) : <div role="status">正在加载工资明细…</div>;
+  return detail ? render(detail) : <DetailLoading message="正在加载工资明细…" />;
 }

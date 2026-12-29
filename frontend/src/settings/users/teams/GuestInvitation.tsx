@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { UsergroupAddOutlined } from "@ant-design/icons";
 import { Alert, Flex, Typography } from "antd";
@@ -94,7 +95,7 @@ export function InvitationDialog({ close }: { close: () => void }) {
           <Typography.Paragraph copyable={{ text: invitation || url }}>{invitation ? "复制邀请信息（含链接和邀请码）" : "复制游客网址"}</Typography.Paragraph>
           <Typography.Text type="secondary">{url}</Typography.Text>
           <div>{expires ? "使用中 · " + expires + " 到期" : "暂无有效邀请码"}</div>
-        </div> : !loadError && <span role="status">正在核对公网状态…</span>}
+        </div> : !loadError && <DetailLoading compact message="正在核对公网状态…" />}
       </>}
       <Flex gap="small" wrap>
         {result && (expires ? <>

@@ -28,6 +28,9 @@
   color: var(--color-primary);
   font-size: var(--fs-title-1);
 }
+.page-loading--compact { min-height: var(--ui-control-height); grid-column: 1 / -1; }
+.page-loading--compact .page-loading__content { flex-direction: row; }
+.page-loading--compact .page-loading__spinner { font-size: var(--fs-callout); }
 .page-loading__detail { animation: detail-loading-delay 150ms step-end; }
 @keyframes detail-loading-delay {
   from { visibility: hidden; }

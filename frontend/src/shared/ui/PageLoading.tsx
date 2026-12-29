@@ -44,8 +44,8 @@ function LoadingContent({ message }: { message: string }) {
 }
 
 // 数据请求由所在面板处理错误和重试，不能在表单中触发整页刷新。
-export function DetailLoading({ message }: { message: string }) {
-  return <div className="page-loading page-loading--panel" role="status" aria-label={message}>
+export function DetailLoading({ message, compact }: { message: string; compact?: boolean }) {
+  return <div className={compact ? "page-loading page-loading--compact" : "page-loading page-loading--panel"} role="status" aria-label={message}>
     <div className="page-loading__content page-loading__detail">
       <LoadingContent message={message} />
     </div>

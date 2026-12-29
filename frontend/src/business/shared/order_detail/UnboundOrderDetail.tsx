@@ -81,7 +81,7 @@ export function UnboundOrderDetail({ orderId, initialOrder, ledgerRow, desktopSu
   const content = <>
     <Typography.Text type="secondary">该订单未关联库存账号，以下为订单记录。</Typography.Text>
     {renderFields(orderFields)}
-    {hasExtras && fields.loading ? <div role="status">正在加载字段配置…</div> : null}
+    {hasExtras && fields.loading ? <DetailLoading compact message="正在加载字段配置…" /> : null}
     {hasExtras && fields.error ? <ErrorBanner error={{ ...fields.error, message: `字段配置加载失败：${fields.error.message}` }} onRetry={fields.retry} /> : null}
     {extraFields.length ? <>
       <Typography.Text strong>自定义信息</Typography.Text>

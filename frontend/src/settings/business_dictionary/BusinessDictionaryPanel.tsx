@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { focusFirstModalField } from "@/shared/ui/modals/focusFirstModalField";
@@ -90,7 +91,7 @@ export function BusinessDictionaryPanel({ active = true }: { active?: boolean } 
     icon={mobile ? <H5SettingsIcon name="pencil" /> : undefined}>编辑</PermissionButton>;
   const content = <>
     {loadError && <Alert type="error" showIcon message={`业务字典加载失败：${loadError}`} action={<LocalActionButton size="small" onRetry={() => setLoadVersion((value) => value + 1)}>重试</LocalActionButton>} />}
-    {documentState && !loadError ? reading : !loadError ? <div role="status">正在加载业务字典…</div> : null}
+    {documentState && !loadError ? reading : !loadError ? <DetailLoading message="正在加载业务字典…" /> : null}
   </>;
   return (
     <>

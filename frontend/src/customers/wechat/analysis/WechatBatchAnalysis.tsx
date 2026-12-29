@@ -1,7 +1,7 @@
 import { ListPagination } from "@/shared/ui/lists/ListPagination";
 import { CompactPanelHeading } from "@/shared/ui/CompactPanelHeading";
 import { DataTable, HelpHint, PermissionButton, PermissionGate } from "@/shared/ui";
-import { Alert, Space, Typography } from "antd";
+import { Alert, Skeleton, Space, Spin, Typography } from "antd";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { normalizeError } from "../../../shared/api/client";
 import { wechatApi, type WechatBatch } from "../../../shared/api/wechat.api";
@@ -152,7 +152,9 @@ export function WechatBatchAnalysis({ conversationIds, selectionPending = false,
     {!enabled && <Typography.Text type="secondary">自动分析已关闭</Typography.Text>}
     {error && <Alert type="error" showIcon message={error} />}{action.error && <Alert type="error" showIcon message={action.error.message} />}{pageAction.error && <Alert type="error" showIcon message={pageAction.error.message} />}
     {view !== "selection" && <>
-    {historyLoading && <Typography.Text role="status">正在加载任务…</Typography.Text>}
+    {historyLoading && (rows.length > 0
+      ? <Spin size="small" aria-label="正在刷新任务" />
+      : <div role="status" aria-label="正在加载任务…"><Skeleton active title={false} paragraph={{ rows: 2 }} /></div>)}
     {view === "tasks" && !historyLoading && !tasks.length && !error && <Typography.Text type="secondary">暂无批量分析任务</Typography.Text>}
     {rows.length > 0 && <DataTable<(typeof rows)[number]>
       rows={rows} rowKey="key"

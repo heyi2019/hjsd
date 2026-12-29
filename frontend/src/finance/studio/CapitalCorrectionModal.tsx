@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { useEffect, useRef } from "react";
 import { normalizeError } from "@/shared/api/client";
 import { poolsApi } from "@/shared/api/pools.api";
@@ -26,7 +27,7 @@ export function CapitalCorrectionModal({ row, mode, onClose, onChanged }: {
   }, [ready, mode, row, actions, deletion]);
   if (!started.current) return <BusinessActionModal open title={row.category} onCancel={onClose} footer={null} size="compact">
     {pools.error ? <ErrorBanner error={normalizeError(pools.error)} onRetry={() => void pools.reload().catch(() => undefined)} />
-      : <div role="status">正在读取资金账户…</div>}
+      : <DetailLoading message="正在读取资金账户…" />}
   </BusinessActionModal>;
   if (mode === "delete") return <StudioDeleteModal pools={pools.items} write={actions.write}
     actions={{ ...deletion, closeDelete: () => { if (!actions.write.isPending()) onClose(); } }} />;

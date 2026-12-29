@@ -87,6 +87,44 @@ function keyboardActivation(fields, implementation) {
   return keys.size === 2;
 }
 
+// 只检查可见的独立等待文案，不把说明、按钮、无障碍名称或已有图标的组合视为占位。
+const loadingText = /^(?:正在(?:加载|读取|打开)[^，。！？；：\n]*?|加载中)(?:…+|\.{3})?$/;
+function bareLoading(node, script, seen = new Set()) {
+  if (!node || seen.has(node)) return false;
+  seen.add(node);
+  if (ts.isJsxText(node)) return loadingText.test(node.text.trim());
+  if (ts.isJsxExpression(node) || ts.isParenthesizedExpression(node))
+    return bareLoading(node.expression, script, seen);
+  if (ts.isIdentifier(node)) return bareLoading(script.initializer(node), script, seen);
+  if (ts.isConditionalExpression(node))
+    return bareLoading(node.whenTrue, script, seen) || bareLoading(node.whenFalse, script, seen);
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
+    return bareLoading(node.right, script, seen);
+  return loadingText.test(literal(node)?.trim() ?? "");
+}
+
+function checkLoading(script, { node, element, raw, attrs }) {
+  const warn = target => script.report("loading-feedback", target,
+    "页面或详情使用 PageLoading / DetailLoading，列表首次加载使用骨架屏");
+  for (const key of ["fallback", "loadingContent"]) {
+    const value = attrs.get(key);
+    if (value && bareLoading(value, script)) warn(value);
+  }
+  if (!ts.isJsxElement(element) || /Button$|^button$/.test(raw)
+      || literal(attrs.get("className"))?.split(/\s+/).includes("ui-visually-hidden")) return;
+  checkLoadingChildren(script, element, () => warn(node));
+}
+
+function checkLoadingChildren(script, element, warn) {
+  const children = element.children.filter(child => !(ts.isJsxText(child) && !child.text.trim())
+    && !(ts.isJsxExpression(child) && !child.expression));
+  for (const child of children) {
+    if (children.length > 1 && !(ts.isJsxExpression(child) && child.expression
+        && ts.isBinaryExpression(child.expression) && child.expression.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)) continue;
+    if (bareLoading(child, script)) warn(child);
+  }
+}
+
 export function checkComponents(script, page) {
   const { file, elements, objects, imports, report, strings, expandedStyles } = script;
   if (file === "src/main.tsx") {
@@ -110,6 +148,9 @@ export function checkComponents(script, page) {
     if (name === "Modal" && !rules["shared-modal"].owners.has(file)) report("shared-modal", node, modal);
     if (name === "Select" && file !== rules["no-raw-select"].owners) report("no-raw-select", node, select);
   }
+  for (const element of elements) checkLoading(script, element);
+  for (const fragment of script.fragments) checkLoadingChildren(script, fragment, child =>
+    script.report("loading-feedback", child, "加载时使用居中转圈或列表骨架屏"));
   const components = new Map(elements.map(el => [el.node, el.name]));
   for (const { name, node, attrs, namespace, foreign } of elements) {
     for (const attr of expandedStyles(node)) report("no-inline-style", attr, "展开属性中的样式请迁移到共享 CSS 和设计令牌");

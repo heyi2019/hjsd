@@ -19,7 +19,7 @@ import { useSession } from "../../shared/state/session";
 import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { operatorDisplayName } from "../../shared/lib/operatorDisplay";
 import { CustomerListEmpty } from "../shared/list/CustomerListEmpty";
-import { CustomerListSearch } from "../shared/list/CustomerListSearch";
+import { CustomerListSearch, PendingCustomerSearch } from "../shared/list/CustomerListSearch";
 import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 /** 客户需求池：记录需求事实，支持转单或关闭，不自动生成订单（CUS-02）。 */
 import { ListFilterResetButton } from "@/shared/ui/filters/ListFilterResetButton";
@@ -158,6 +158,7 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
       }
       notices={
         <>
+          <PendingCustomerSearch input={searchInput} keyword={keyword} restore={setSearchInput} />
           <ErrorBanner error={error} onRetry={() => void loadList()} />
           <ErrorBanner error={summaryError} onRetry={() => void loadSummary()} />
         </>

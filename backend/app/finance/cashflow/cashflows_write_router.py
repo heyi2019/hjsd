@@ -118,6 +118,7 @@ def _create_cashflow_result(
         actor=_actor(user),
         user=user,
         proof_images=payload.proof_images,
+        proof_scope="ORDER_CASHFLOW" if path_order_id is not None else None,
     )
     result = cashflow_model_out(db, flow)
     complete_idempotency(record, result)

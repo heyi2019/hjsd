@@ -64,7 +64,13 @@ def create_attachment(
             target = load_target(session, entity_type, entity_id)
             if target.order is None or target.order.id != locked.id:
                 raise Conflict("附件关联对象已变化，请刷新后重试")
-    if proof_scope is not None:
+    if proof_scope == "ORDER_CASHFLOW":
+        flow = target.cashflow
+        if (flow is None or target.order is None or flow.deleted_at is not None
+                or flow.entry_source != "ORDER_CASHFLOW" or flow.source_type != "MANUAL"
+                or flow.ledger_type != "BUSINESS" or not (user.is_admin or user.has(PERM_ORDER_EVENT_POST))):
+            raise PermissionDenied("无权登记订单收支凭证")
+    elif proof_scope is not None:
         # 仅供本次业务事务的新流水使用，通用附件接口不接受这个参数。
         flow = target.cashflow
         required = {

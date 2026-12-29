@@ -139,3 +139,40 @@ def test_payment_proof_required_only_for_configured_manual_form(seeded_client, s
     register(scope, proof_images=[_png_data_url()])
     assert seeded_client.patch(url, headers=headers, json={"required": False}).status_code == 200
     register(scope)
+
+
+def test_order_cashflow_proof_uses_order_permission_only_at_creation(seeded_client, seeded_db, headers, tmp_path, monkeypatch):
+    from dataclasses import replace
+    from uuid import uuid4
+
+    from integration.finance.shared.finance_data import create_active_order
+    from app.core.errors import PermissionDenied
+    from app.settings.attachments import access
+    from app.settings.auth.session import get_current_user
+
+    monkeypatch.setattr("app.settings.attachments.files._storage_root", lambda: tmp_path)
+    order_id = create_active_order(seeded_db, TODAY)
+    field = seeded_client.post("/api/order-form-fields", headers=headers, json={
+        "order_type_code": "REFUND", "field_key": "proof_images", "label": "支付凭证", "required": True,
+    })
+    assert field.status_code in (200, 201), field.text
+    user = replace(_user(), permissions=frozenset({"order.read", "order.event.post"}))
+    monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: user)
+    payload = {
+        "pool_id": 1, "occurred_on": TODAY.isoformat(), "direction": "OUT", "category": "OTHER",
+        "amount": "84.00", "note": "补返点84", "proof_images": [_png_data_url()],
+    }
+    url = f"/api/orders/{order_id}/cashflows"
+    key = {"Idempotency-Key": uuid4().hex}
+    result = seeded_client.post(url, headers=key, json=payload)
+    assert result.status_code == 201, result.text
+    flow_no = result.json()["flow_no"]
+    assert seeded_client.post(url, headers=key, json=payload).json()["flow_no"] == flow_no
+    assert seeded_db.scalars(select(Attachment).where(
+        Attachment.entity_type == "cashflow", Attachment.entity_id == flow_no,
+    )).one()
+    target = access.load_target(seeded_db, "cashflow", flow_no)
+    with pytest.raises(PermissionDenied):
+        access.assert_permission(user, target, write=True)
+    assert seeded_client.post("/api/cashflows", headers={"Idempotency-Key": uuid4().hex},
+                              json={**payload, "order_id": order_id}).status_code == 403

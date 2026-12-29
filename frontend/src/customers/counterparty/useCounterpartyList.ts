@@ -16,7 +16,8 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
   const [keyword, setKeyword] = useState("");
   const [creatorFilter, setCreatorFilter] = useState<string[]>([]);
   const [rows, setRows] = useState<Counterparty[] | null>(null);
-  const [loading, setLoading] = useState(false);
+  // 列配置就绪到首个请求启动之间保持加载态，避免短暂渲染空列表。
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [counts, setCounts] = useState<{ history?: number; month?: number; today?: number }>({});
   const [total, setTotal] = useState(0);
@@ -75,6 +76,6 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
 
   return {
     countsError, statusFilter, setStatusFilter, searchInput, setSearchInput, keyword, setKeyword, creatorFilter, setCreatorFilter,
-    rows, total, counts, loading: loading || (active && !defaultsReady), error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load,
+    rows, total, counts, loading: active && (loading || !defaultsReady), error, sortDesc, setSortDesc, page, setPage, pageSize, setPageSize, load,
   };
 }

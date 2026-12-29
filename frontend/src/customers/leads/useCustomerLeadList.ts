@@ -12,7 +12,8 @@ import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
 export function useCustomerLeadList(active: boolean, createdPeriod?: { from: string; to: string } | null) {
   const [rows, setRows] = useState<Lead[]>([]);
   const [summary, setSummary] = useState<LeadSummary | null>(null);
-  const [loading, setLoading] = useState(false);
+  // 列配置就绪到首个请求启动之间保持加载态，避免短暂渲染空列表。
+  const [loading, setLoading] = useState(true);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [summaryError, setSummaryError] = useState<{ message: string; code?: string } | null>(null);
@@ -96,7 +97,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
   });
 
   return {
-    todo, setTodo, openOnly, setOpenOnly, rows, total, summary, loading: loading || (active && !defaultsReady), summaryLoading, error, summaryError,
+    todo, setTodo, openOnly, setOpenOnly, rows, total, summary, loading: active && (loading || !defaultsReady), summaryLoading, error, summaryError,
     searchInput, setSearchInput, keyword, setKeyword, sortDesc, setSortDesc,
     page, setPage, pageSize, setPageSize, setError, load, loadList, loadSummary,
   };

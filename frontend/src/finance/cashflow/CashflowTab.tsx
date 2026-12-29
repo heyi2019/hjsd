@@ -162,7 +162,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
   const { poolNames } = usePoolIndex(pools);
   const viewLoading = cashflowLoading || (!cashflowsReady && !cashflowError && !periodState.error);
   const cashflowUnavailable = !cashflowsReady || Boolean(cashflowError);
-  const summaryStatus = viewLoading ? "loading" : cashflowUnavailable ? "unavailable" : "ready";
+  const summaryStatus = viewLoading && !cashflowsReady ? "loading" : cashflowUnavailable ? "unavailable" : "ready";
   const summaryItems: AmountCountItem[] = [
     { label: limited ? "可见流水收入合计" : "总收入", direction: "income", amount: cashflowTotals.income, count: cashflowTotals.incomeCount },
     { label: limited ? "可见流水支出合计" : "总支出", direction: "expense", amount: cashflowTotals.expense, count: cashflowTotals.expenseCount },
@@ -300,6 +300,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
       emptyText={cashflowUnavailable ? "资金流水数据不可用，请点击重新加载" : hasFilters ? <FilteredListEmpty compact={mobile}
         subject="资金流水" clearLabel="清空资金流水筛选条件" onClear={clearConditions} /> : detailTitle ? "当前范围暂无资金流水" : "暂无资金流水"}
       loading={viewLoading}
+      retainResult={cashflowsReady}
       onPageChange={setCashflowPage}
     />
   );

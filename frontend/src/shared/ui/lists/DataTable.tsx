@@ -70,6 +70,8 @@ function DataTableView<T>(props: {
   h5DefaultOpen?: (row: T) => boolean;
   rows: T[];
   loading?: boolean;
+  /** 同一查询刷新时保留调用方已确认的结果，包括空列表。 */
+  retainResult?: boolean;
   /** 外部已有重试提示时，桌面端不再渲染失败的空表。 */
   loadFailed?: boolean;
   /** 首次加载或空列表刷新时保留表头，在表格内容区显示加载状态。 */
@@ -122,8 +124,9 @@ function DataTableView<T>(props: {
   useLayoutEffect(() => {
     if (!loading) settledRows.current = props.rows;
   }, [loading, props.rows]);
-  const displayedRows = loadingMode === "preparing" ? [] : loading ? settledRows.current : props.rows;
-  const refreshing = Boolean(loading && displayedRows.length);
+  const retainResult = props.retainResult && loadingMode !== "preparing";
+  const displayedRows = loadingMode === "preparing" ? [] : loading && !retainResult ? settledRows.current : props.rows;
+  const refreshing = Boolean(loading && (displayedRows.length || retainResult));
   useLayoutEffect(() => {
     tableContent.current?.toggleAttribute("inert", refreshing);
   }, [refreshing]);

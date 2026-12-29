@@ -3,7 +3,7 @@ import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { studioExpensesApi } from "../../shared/api/studioExpenses.api";
-import { normalizeError, type NormalizedError } from "../../shared/api/client";
+import { captureApiSession, normalizeError, type NormalizedError } from "../../shared/api/client";
 import { STUDIO_EXPENSE_ITEM_SET, STUDIO_INCOME_ITEM_SET } from "../../shared/lib/labels";
 import { isDecimalString } from "../../shared/lib/money";
 import { useOptionSetResource } from "@/shared/lib/options/optionSets";
@@ -12,7 +12,11 @@ import { useActiveReload } from "../../shared/reload/useActiveReload";
 
 export function useStudioLedger(periodState: PeriodState, active: boolean, defaultSize = 10, mobile = false) {
   const [sortDesc, setSortDesc] = useState(true);
-  const [summary, setSummary] = useState<Awaited<ReturnType<typeof studioExpensesApi.summary>> | null>(null);
+  const [settled, setSettled] = useState<{
+    key: string;
+    currentSession: () => boolean;
+    result: Awaited<ReturnType<typeof studioExpensesApi.summary>>;
+  }>();
   const expenseResource = useOptionSetResource(STUDIO_EXPENSE_ITEM_SET, periodState.ready && active);
   const incomeResource = useOptionSetResource(STUDIO_INCOME_ITEM_SET, periodState.ready && active);
   const [loading, setLoading] = useState(false);
@@ -33,11 +37,15 @@ export function useStudioLedger(periodState: PeriodState, active: boolean, defau
   const filterKey = JSON.stringify([from, to, category, direction, sortDesc]);
   const { page, pageSize, onPageChange, setPaging } = useFilterPagination(filterKey, defaultSize);
 
+  const queryKey = JSON.stringify([filterKey, page, pageSize, mobile]);
+  const summary = periodState.ready && settled?.key === queryKey && settled.currentSession() ? settled.result : null;
+
   // 筛选条件变化会重新触发 load；用请求序号丢弃过期响应，避免切类目/改日期后
   // 旧请求后到覆盖新结果（与 useLedgerList 同一范式）。
   const loadSeqRef = useRecoverableQuery(active && periodState.ready);
   const load = useCallback(async () => {
     const seq = loadSeqRef.start();
+    const currentSession = captureApiSession();
     setLoading(true);
     try {
       // 明细与已入账汇总一次取回：什么算工作室收支、收入/支出/净额怎么加，全在
@@ -61,17 +69,18 @@ export function useStudioLedger(periodState: PeriodState, active: boolean, defau
         setPaging({ filterKey, page: lastPage, pageSize });
         return;
       }
-      setSummary(result);
+      setSettled({ key: queryKey, currentSession, result });
       setError(null);
     } catch (err) {
       if (loadSeqRef.isCurrent(seq)) {
         loadSeqRef.onFailure(seq, err, load);
+        setSettled(undefined);
         setError(normalizeError(err));
       }
     } finally {
       if (loadSeqRef.isCurrent(seq)) setLoading(false);
     }
-  }, [category, direction, from, to, filterKey, page, pageSize, sortDesc]);
+  }, [category, direction, from, to, filterKey, page, pageSize, sortDesc, queryKey]);
   const reloadCurrent = useActiveReload(load, active && periodState.ready);
 
   useEffect(() => {

@@ -50,7 +50,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   const [cashflowTotals, setCashflowTotals] = useState<{
     income: string; expense: string; incomeCount?: number; expenseCount?: number;
   }>({ income: "0.00", expense: "0.00" });
-  const [cashflowsReady, setCashflowsReady] = useState(false);
+  const [settled, setSettled] = useState<{ key: string; currentSession: () => boolean }>();
   const [cashflowLoading, setCashflowLoading] = useState(active);
   const [cashflowError, setCashflowError] = useState<{ message: string; code?: string } | null>(null);
   const [cashflowKeyword, setCashflowKeyword] = useState(initialKeyword ?? "");
@@ -115,6 +115,9 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     ...filters, include_proof_files: mobile ? undefined : true,
     limit: cashflowPageSize, offset: (cashflowPage - 1) * cashflowPageSize,
   };
+  // 同一会话、同一页的空结果也已加载完成。换条件或下钻时不能沿用旧汇总。
+  const cashflowsReady = Boolean(periodState.ready && appliedKeyword === initialKeyword
+    && settled?.key === JSON.stringify(pageParams) && settled.currentSession());
   const pageParamsRef = useRef(pageParams);
   pageParamsRef.current = pageParams;
   function prepareCashflows(target?: CashflowDrilldown) {
@@ -127,23 +130,20 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     const response = cashflowsApi.list(params);
     void response.catch(() => undefined);
     pending.current = { key: JSON.stringify(params), currentSession, response };
-    if (!target) {
-      setCashflowLoading(true);
-      setCashflowsReady(false);
-    }
+    if (!target) setCashflowLoading(true);
   }
   const cashflowListRequestRef = useRecoverableQuery(active);
   const mounted = useMountedRef();
 
   const fetchCashflows = useCallback(async () => {
     if (!mounted.current) return;
-    setCashflowsReady(false);
     setCashflowLoading(true);
     setCashflowError(null);
     const listRequestId = cashflowListRequestRef.start();
     const requestedPage = pagingRef.current;
     try {
       const params = pageParamsRef.current;
+      const currentSession = captureApiSession();
       const first = pending?.current;
       if (pending) pending.current = null;
       const result = await (first?.currentSession() && first.key === JSON.stringify(params)
@@ -166,10 +166,11 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
         incomeCount: result.count_in,
         expenseCount: result.count_out,
       });
-      setCashflowsReady(true);
+      setSettled({ key: JSON.stringify(params), currentSession });
     } catch (err) {
       if (mounted.current && cashflowListRequestRef.isCurrent(listRequestId)) {
         cashflowListRequestRef.onFailure(listRequestId, err, fetchCashflows);
+        setSettled(undefined);
         setCashflowError(normalizeError(err));
       }
     } finally {
@@ -193,7 +194,6 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
       return () => cashflowListRequestRef.invalidate();
     }
     cashflowListRequestRef.invalidate();
-    setCashflowsReady(false);
     setCashflowLoading(true);
     setCashflowError(null);
     const timer = window.setTimeout(() => void fetchCashflows(), 180);

@@ -82,7 +82,8 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
   const flowCount = summary?.count ?? 0;
   const summaryFailed = Boolean(error || periodState.error);
   usePanelPreload(loadCategories && !!summary && !loading && !retrying && !summaryFailed);
-  const summaryStatus = retrying || loading ? "loading" : summaryFailed ? "unavailable" : summary ? "ready" : "loading";
+  const refreshing = !!summary && !summaryFailed && !retrying && loading;
+  const summaryStatus = retrying || (loading && !refreshing) ? "loading" : summaryFailed ? "unavailable" : summary ? "ready" : "loading";
   const summaryItems: AmountCountItem[] = [
     { label: "收入", direction: "income", amount: income, count: summary?.count_in },
     { label: "支出", direction: "expense", amount: expense, count: summary?.count_out },
@@ -174,7 +175,8 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
       loadFailed={Boolean(error)}
       emptyText={error ? "工作室收支数据不可用，请点击重新加载" : direction || category || periodState.period ? <FilteredListEmpty compact={mobile}
         subject="工作室收支" clearLabel="清空工作室筛选条件" onClear={() => { setCategory(undefined); if (!mobile) setDirection(undefined); periodState.useAllPeriods(); }} /> : "暂无工作室收支"}
-      loading={summaryStatus === "loading"}
+      loading={refreshing || summaryStatus === "loading"}
+      retainResult={refreshing}
       pagination={error ? false : mobile ? h5FinancePagination(page, pageSize, flowCount) : undefined}
       onPageChange={onPageChange}
     />
@@ -221,7 +223,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
         </H5CashflowList> : table}
       </ListPanelCard>
 
-      <StudioComparisonPanel waitingForLedger={summaryStatus === "loading"} active={loadCategories} revision={comparisonRevision} startDay={periodState.startDay}
+      <StudioComparisonPanel waitingForLedger={refreshing || summaryStatus === "loading"} active={loadCategories} revision={comparisonRevision} startDay={periodState.startDay}
         label={categories.label} poolNames={poolNames} />
 
       {/* 按字段数量采用标准分栏，保留工作室收支弹窗的专属样式。 */}

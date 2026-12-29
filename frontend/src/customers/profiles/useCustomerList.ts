@@ -23,7 +23,8 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryError, setSummaryError] = useState<{ message: string; code?: string } | null>(null);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
-  const [loading, setLoading] = useState(false);
+  // 列配置就绪到首个请求启动之间保持加载态，避免短暂渲染空列表。
+  const [loading, setLoading] = useState(true);
   const { ready: defaultsReady, sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("CUSTOMER");
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState("");
@@ -149,7 +150,7 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
   });
 
   return {
-    rows, total, periodCount, summary, summaryLoading, summaryError, error, loading: loading || (active && !defaultsReady),
+    rows, total, periodCount, summary, summaryLoading, summaryError, error, loading: active && (loading || !defaultsReady),
     sortDesc, setSortDesc, page, setPage, pageSize, setPageSize,
     searchInput, setSearchInput, keyword, setKeyword, statusFilter, setStatusFilter,
     creatorFilter, setCreatorFilter, exporting: exportAction.pending, exportCustomers, load, loadSummary,

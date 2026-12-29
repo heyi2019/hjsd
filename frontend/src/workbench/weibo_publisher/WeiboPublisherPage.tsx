@@ -4,6 +4,7 @@ import { Alert, Tabs } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 import { useSession } from "@/shared/state/session";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { ToolPageHeader } from "@/shared/ui/ToolPageHeader";
@@ -44,12 +45,26 @@ function Publisher() {
   const [commandKey, setCommandKey] = useState(0);
 
 
+  const stateRead = useLatestRequest();
   const load = useCallback(async () => {
+    const { token, signal } = stateRead.startRead();
     setLoading(true); setError(null);
-    try { setState(await weiboWorkbenchApi.load()); }
-    catch (err) { setError(err instanceof Error ? err.message : "加载失败"); }
-    finally { setLoading(false); }
-  }, []);
+    try {
+      const next = await weiboWorkbenchApi.load(signal);
+      if (stateRead.isCurrent(token)) setState(next);
+    } catch (err) {
+      if (stateRead.isCurrent(token)) setError(err instanceof Error ? err.message : "加载失败");
+    } finally {
+      if (stateRead.isCurrent(token)) setLoading(false);
+    }
+  }, [stateRead]);
+
+  function applySavedState(saved: WeiboState) {
+    stateRead.invalidate();
+    setLoading(false);
+    setError(null);
+    setState(saved);
+  }
 
   useEffect(() => { void load(); }, [load]);
 
@@ -60,7 +75,7 @@ function Publisher() {
     if (!/^[1-9]\d{0,3}$/.test(daily)) throw new Error("每日上限请填 1 至 9999 的整数。");
     const saved = await weiboWorkbenchApi.save({ ...state,
       settings: { ...state.settings, interval, daily } });
-    setState(saved);
+    applySavedState(saved);
   }
 
   // 保存采集计划与定价规则到 state（下次采集时读取）。
@@ -69,7 +84,7 @@ function Publisher() {
     const saved = await weiboWorkbenchApi.save({ ...state,
       settings: { ...state.settings, collectionPlan: plan, topics,
         markup: { ...plan.pricing, markup } } });
-    setState(saved);
+    applySavedState(saved);
     setNotice("采集设置已保存，下次采集时生效。");
   }
 

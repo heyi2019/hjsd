@@ -108,7 +108,7 @@ describe("FinancePage：资金对账深覆盖", () => {
       system_balance: "10000.00", statement_balance: "9950.00", difference: "-50.00", reason: "实盘少50",
     }]);
     const before = { current_balance: "10020.00", projected_balance: "9970.00", statement_balance: "9950.00" };
-    const fresh = { ...before, current_balance: "10021.00", projected_balance: "9971.00" };
+    const fresh = { ...before, current_balance: "10021.00", projected_balance: "9972.00" };
     vi.mocked(reconciliationsApi.calibrationPreview).mockResolvedValueOnce(before).mockResolvedValueOnce(fresh);
     const submit = vi.mocked(reconciliationsApi.calibrate).mockRejectedValueOnce({
       isAxiosError: true, response: { status: 422, data: { code: "VALIDATION_ERROR", message: "余额已变化，请重新预览后确认" } },
@@ -124,7 +124,9 @@ describe("FinancePage：资金对账深覆盖", () => {
     expect(await modal.findByText("余额已变化，请重新预览后确认")).toBeVisible();
     expect(submit).toHaveBeenCalledWith(72, before);
     await ui.click(modal.getByRole("button", { name: "重新预览" }));
-    expect(await modal.findByText("9,971.00")).toBeVisible();
+    expect(await modal.findByText("9,972.00")).toBeVisible();
+    expect(modal.getByText("-49.00")).toHaveClass("ui-money--expense");
+    expect(modal.getByText("-50.00")).toBeVisible();
     expect(submit).toHaveBeenCalledTimes(1);
     await ui.click(modal.getByRole("button", { name: "确认转为校准" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -152,7 +154,7 @@ describe("FinancePage：资金对账深覆盖", () => {
     expect(submit).toBeDisabled();
     await ui.clear(input);
     await ui.type(input, "9980.01");
-    expect(await modal.findByText("30.01")).toBeVisible();
+    expect(await modal.findByText("30.01")).toHaveClass("ui-money--income");
     await ui.click(submit);
     expect(await modal.findByText("请填写更正原因")).toBeVisible();
     expect(correct).not.toHaveBeenCalled();
@@ -453,7 +455,16 @@ describe("FinancePage：资金对账深覆盖", () => {
     await ui.click(await screen.findByRole("button", { name: /^核\s*销$/ }));
     const modal = modalContent();
     await waitFor(() => expect(within(modal).getByRole("combobox", { name: "操作人" }).closest(".ant-select")).toHaveTextContent("管理员"));
-    await ui.type(within(modal).getByLabelText("处理说明"), "完成核对");
+    const summary = within(modal).getByRole("region", { name: "对账摘要" });
+    expect(summary).toHaveTextContent("经营账户 · 2026-10-18");
+    expect(summary).toHaveTextContent("系统余额800.00账面余额900.00登记差异100.00");
+    const reason = within(modal).getByLabelText("处理说明");
+    await ui.type(reason, "   ");
+    await ui.click(within(modal).getByRole("button", { name: /确认核销/ }));
+    expect(await within(modal).findByText("请填写处理说明")).toBeVisible();
+    expect(reconciliationsApi.resolve).not.toHaveBeenCalled();
+    await ui.clear(reason);
+    await ui.type(reason, "完成核对");
     await ui.type(await within(modal).findByLabelText("自定义凭据"), "核销凭据");
     await ui.click(within(modal).getByRole("button", { name: /确认核销/ }));
     await waitFor(() => expect(vi.mocked(reconciliationsApi.resolve)).toHaveBeenCalledWith(

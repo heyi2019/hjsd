@@ -1,3 +1,4 @@
+import { ReconciliationSummary } from "./ReconciliationSummary";
 import "@/shared/ui/modals/RegistrationDesign.css";
 import { CheckCircleOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -61,11 +62,12 @@ export function ConvertCalibrationModal({ row, load, onClose }: {
     className={mobile ? "h5-form-submit" : undefined}
     disabled={!retry && (!preview || unchanged)} onClick={submit}>{retry ? "重新预览" : "确认转为校准"}</PermissionButton>;
   const heading = row.account_label + " · " + row.reconciled_on;
-  const content = <Flex vertical gap="middle" className="calibration-preview">
-    {!mobile && <strong>{heading}</strong>}
+  const content = <Flex vertical gap={mobile ? "middle" : undefined} className="calibration-preview">
+    {!mobile && !preview && <strong>{heading}</strong>}
     <InlineError error={error ?? write.error} />
     {!preview && !error && <Spin aria-label="正在预览校准余额" />}
     {preview && <>
+      {mobile ? <>
       <Descriptions column={1} size="small" items={[
         { key: "original", label: "登记时系统余额", children: <MoneyText value={row.system_balance} /> },
         { key: "actual", label: "登记时实际余额", children: <MoneyText value={preview.statement_balance} /> },
@@ -74,11 +76,12 @@ export function ConvertCalibrationModal({ row, load, onClose }: {
         { key: "after", label: "校准后余额", children: <MoneyText value={preview.projected_balance} strong /> },
       ]} />
       {row.reason && <p>差异原因：{row.reason}</p>}
+      </> : <ReconciliationSummary row={row} preview={preview} />}
       {unchanged ? <Alert type="info" showIcon message="差异已消除，无需校准，请核查后核销" /> :
         <p className="muted">按登记时的实际余额校准，保留之后的收支。原记录将标为已校准，不新增收支流水。</p>}
     </>}
   </Flex>;
-  return <BusinessActionModal wrapClassName={mobile ? undefined : "registration-design desktop-form-dialog"} open h5FormCards size="compact" title="对账差异转为校准"
+  return <BusinessActionModal wrapClassName={mobile ? undefined : "registration-design desktop-form-dialog reconciliation-convert"} open h5FormCards size="compact" title="对账差异转为校准"
     desktopPresentation={{ icon: <CheckCircleOutlined aria-hidden />, addCancel: true }}
     closable={!write.pending} maskClosable={!write.pending} cancelButtonProps={{ disabled: write.pending }}
     onCancel={() => {

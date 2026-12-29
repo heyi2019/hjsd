@@ -7,7 +7,7 @@ import { reconciliationsApi } from "../../../shared/api/reconciliations.api";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { formatDateTimeMinute } from "../../../shared/lib/format";
-import { isMoneyString, sumMoney } from "../../../shared/lib/money";
+import { formatHundredths, hundredths } from "../../../shared/lib/money";
 import { requiredMoneyRules } from "../../../shared/lib/validators";
 import { BusinessRegistrationGroup, BusinessRegistrationModal, BusinessRegistrationSection,
   InlineError, MoneyInput, MoneyText, PermissionButton } from "../../../shared/ui";
@@ -38,7 +38,9 @@ export function CalibrationCorrectionModal({ row, onClose, load }: {
   const session = useRequestSession(row.id);
   const amount = Form.useWatch("statement_balance", form);
   const previous = row.effective_balance ?? row.statement_balance;
-  const change = isMoneyString(amount) ? sumMoney([amount, "-" + previous]) : undefined;
+  const originalCents = hundredths(previous);
+  const nextCents = typeof amount === "string" ? hundredths(amount) : null;
+  const change = nextCents != null && originalCents != null ? formatHundredths(nextCents - originalCents) : undefined;
   const stale = write.error?.details?.field === "expected_correction_id";
   const submit = (values: CorrectionValues) => {
     if (stale || !change || change === "0.00") return;
@@ -79,10 +81,10 @@ export function CalibrationCorrectionModal({ row, onClose, load }: {
         <Form.Item name="statement_balance" label="正确余额" rules={requiredMoneyRules("正确余额")}>
           <MoneyInput placeholder="填写校准时的实际余额" />
         </Form.Item>
-        <Form.Item label="更正差额"><span aria-live="polite">{change === undefined ? "—" :
-          change === "0.00" ? "余额相同，无需更正" : <><MoneyText value={change} /> 元</>}</span></Form.Item>
+        <Form.Item className={mobile ? undefined : "correction-change"} label="更正差额"><span aria-live="polite">{change === undefined ? "—" :
+          change === "0.00" ? "余额相同，无需更正" : <><MoneyText value={change} tone={mobile ? "plain" : "auto"} strong={!mobile} /> 元</>}</span></Form.Item>
         <Form.Item name="reason" label="更正原因" rules={[{ required: true, whitespace: true, message: "请填写更正原因" }]}>
-          <Input.TextArea rows={2} maxLength={500} />
+          <Input.TextArea placeholder="请说明原校准余额有误的原因" rows={2} maxLength={500} />
         </Form.Item>
       </BusinessRegistrationGroup>
     </BusinessRegistrationSection>

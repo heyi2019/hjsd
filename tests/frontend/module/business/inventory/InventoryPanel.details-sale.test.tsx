@@ -720,8 +720,22 @@ describe("库存售出三表单分支", () => {
       await waitFor(() => expect(screen.getByLabelText("每期金额")).toHaveValue("120.00"));
       fireEvent.change(count, { target: { value: "121" } });
       expect(screen.queryByLabelText("第 121 期到期日")).toBeNull();
+      // 模拟试算响应落在用户聚焦后、第一次键入前，不能抢先填入金额。
+      let release!: () => void;
+      const delayed = new Promise<void>(resolve => { release = resolve; });
+      const calculate = preview.getMockImplementation()!;
+      preview.mockImplementationOnce(async input => {
+        await delayed;
+        return calculate(input);
+      });
       fireEvent.change(count, { target: { value: "2" } });
-      await waitFor(() => expect(screen.getByLabelText("每期金额")).toHaveValue("60.00"));
+      const amount = screen.getByLabelText("每期金额");
+      fireEvent.focus(amount);
+      await act(async () => { release(); await delayed; });
+      await waitFor(() => expect(screen.getByLabelText("每期服务费")).toHaveValue("0.00"));
+      expect(amount).toHaveValue("");
+      fireEvent.blur(amount);
+      await waitFor(() => expect(amount).toHaveValue("60.00"));
       const fee = screen.getByLabelText("每期服务费");
       fireEvent.change(fee, { target: { value: "9" } });
       fireEvent.change(fee, { target: { value: "" } });

@@ -9,6 +9,8 @@ import { compareMoney, isMoneyString, sumMoney } from "../../../shared/lib/money
 import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 import { repaymentPeriods, resizeInstallmentSchedule } from "./installmentSchedule";
 
+type PlanField = "per_period" | "per_period_service_fee";
+
 export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
   const session = useRequestSession(accountKey);
   const paymentMethod = Form.useWatch("payment_method", form) ?? "FULL";
@@ -18,6 +20,7 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
   const perPeriod = Form.useWatch("per_period", form);
   const periods = Form.useWatch("periods", form);
   const [manualAmount, setManualAmount] = useState<string>();
+  const focused = useRef<PlanField | null>(null);
   const manualFee = useRef(false);
   const cache = useRef<{ key: string; promise: Promise<SaleInstallmentPlan> }>();
   const [plan, setPlan] = useState<SaleInstallmentPlan | null>(null);
@@ -29,10 +32,17 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
     if ("per_period" in changed) setManualAmount(String(changed.per_period ?? ""));
     if ("per_period_service_fee" in changed) manualFee.current = true;
   }
-  function finishPlanEdit(field: "per_period" | "per_period_service_fee") {
-    if (form.getFieldValue(field) !== "") return;
-    if (field === "per_period") setManualAmount(undefined);
-    else {
+  // 试算可能在聚焦和首次输入之间返回，编辑期间不改变光标下的值。
+  function beginPlanEdit(field: PlanField) {
+    focused.current = field;
+  }
+  function finishPlanEdit(field: PlanField) {
+    if (focused.current === field) focused.current = null;
+    if (String(form.getFieldValue(field) ?? "").trim()) return;
+    if (field === "per_period") {
+      if (manualAmount === undefined && plan) form.setFieldValue(field, plan.per_period);
+      setManualAmount(undefined);
+    } else {
       manualFee.current = false;
       if (plan) form.setFieldValue(field, plan.per_period_service_fee);
     }
@@ -69,8 +79,8 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
     void preview(payload).then((result) => {
       if (cancelled || !session.isCurrent(token)) return;
       setPlan(result);
-      if (!manualFee.current) form.setFieldValue("per_period_service_fee", result.per_period_service_fee);
-      if (manualAmount === undefined) form.setFieldValue("per_period", result.per_period);
+      if (!manualFee.current && focused.current !== "per_period_service_fee") form.setFieldValue("per_period_service_fee", result.per_period_service_fee);
+      if (manualAmount === undefined && focused.current !== "per_period") form.setFieldValue("per_period", result.per_period);
     }).catch((cause) => {
       if (!cancelled && session.isCurrent(token)) setPlanError(normalizeError(cause));
     });
@@ -106,7 +116,7 @@ export function useSaleInstallmentPlan(form: FormInstance, accountKey: string) {
       per_period_service_fee: fee ? values.per_period_service_fee : result.per_period_service_fee,
     };
   }
-  return { paymentMethod, saleAmount, downPayment, perPeriod, plan, markPlanEdits, finishPlanEdit, resolvePlan, planError };
+  return { paymentMethod, saleAmount, downPayment, perPeriod, plan, markPlanEdits, beginPlanEdit, finishPlanEdit, resolvePlan, planError };
 }
 
 function planInput(sale: unknown, down: unknown, fee: unknown, count: unknown, manualAmount: unknown) {

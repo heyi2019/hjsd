@@ -27,6 +27,7 @@ export function SaleFinanceCard({
   pools,
   lookupLoading,
   lookupFailed,
+  beginPlanEdit,
   finishPlanEdit,
   resolvePaymentChange,
 }: {
@@ -39,6 +40,7 @@ export function SaleFinanceCard({
   pools: Pool[];
   lookupLoading: boolean;
   lookupFailed: boolean;
+  beginPlanEdit: (field: "per_period" | "per_period_service_fee") => void;
   finishPlanEdit: (field: "per_period" | "per_period_service_fee") => void;
   resolvePaymentChange: (next: string) => string;
 }) {
@@ -117,10 +119,10 @@ export function SaleFinanceCard({
               <Input suffix="期" inputMode="numeric" />
             </CfgItem>
             <CfgItem name="per_period_service_fee" label="每期服务费" rules={moneyRules("每期服务费")}>
-              <MoneyInput placeholder="按服务费总额/余款期数计算" onBlur={() => finishPlanEdit("per_period_service_fee")} />
+              <MoneyInput placeholder="按服务费总额/余款期数计算" onFocus={() => beginPlanEdit("per_period_service_fee")} onBlur={() => finishPlanEdit("per_period_service_fee")} />
             </CfgItem>
             <CfgItem name="per_period" label="每期金额" rules={[{ required: true, message: "请输入每期金额" }, ...moneyRules("每期金额"), { validator: async () => { if (plan?.per_period_matches === false) throw new Error("每期金额与分期总额不匹配"); } }]} extra={lastPeriodHint}>
-              <MoneyInput onBlur={() => finishPlanEdit("per_period")} />
+              <MoneyInput onFocus={() => beginPlanEdit("per_period")} onBlur={() => finishPlanEdit("per_period")} />
             </CfgItem>
             {!cards && <BusinessRegistrationGroup title="分期计划" className="inventory-sale-plan"
               action={displayPlan && <span className="sale-plan-totals">

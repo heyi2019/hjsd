@@ -73,7 +73,7 @@ function SaleForm(props: InventorySaleModalProps & { account: Account; inventory
   const {
     accountKey, session, employees, pools, lookupError, lookupLoading, loadLookups,
     phoneEdited, requestedMethod, setRequestedMethod, paymentMethod, saleAmount,
-    downPayment, perPeriod, plan, markPlanEdits, finishPlanEdit, resolvePlan, planError,
+    downPayment, perPeriod, plan, markPlanEdits, beginPlanEdit, finishPlanEdit, resolvePlan, planError,
   } = useSaleInitialization(form, account);
   const { submit, close, error, choice, submitting } = useSaleSubmission({
     account, isConsignment, onCreated: props.onCreated, onClose: props.onClose,
@@ -162,6 +162,7 @@ function SaleForm(props: InventorySaleModalProps & { account: Account; inventory
         saleAmount={saleAmount}
         downPayment={downPayment}
         perPeriod={perPeriod}
+        beginPlanEdit={beginPlanEdit}
         finishPlanEdit={finishPlanEdit}
         plan={plan}
         pools={pools}

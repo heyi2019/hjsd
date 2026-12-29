@@ -3,7 +3,7 @@ import { PageLoading } from "@/shared/ui/PageLoading";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { FieldConfigScope } from "@/shared/forms/configurable-field/context";
 import { EditOutlined } from "@ant-design/icons";
-import { Card, Checkbox, Form, Input, Space } from "antd";
+import { Card, Checkbox, Form, Input, Space, Typography } from "antd";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { InventoryReminderRules } from "./InventoryReminderRules";
 import { MessageReminderRules } from "./MessageReminderRules";
@@ -126,11 +126,17 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
               <InventoryReminderRules editing={editing} />
             </div>
             <div hidden={!!section && section !== "interface-copy"}>
+              {section === "interface-copy" && <Form.Item noStyle shouldUpdate>
+                {({ getFieldValue: field }) => <Typography.Paragraph role="status">
+                  消息预览「{field("inboxTitle")?.trim() || "我的消息"}」 · {field("inboxEmpty")?.trim() || "暂无消息"}
+                  <br />审计标题预览「{field("auditTitle")?.trim() || "审计记录"}」
+                </Typography.Paragraph>}
+              </Form.Item>}
               <Form.Item label="界面文案" extra="留空恢复默认文案。">
                 <Space wrap>
-                  <Form.Item name="inboxTitle" label="消息标题"><Input aria-label="消息标题" allowClear maxLength={12} placeholder="我的消息" /></Form.Item>
-                  <Form.Item name="inboxEmpty" label="消息为空时"><Input aria-label="消息为空时" allowClear maxLength={40} placeholder="暂无消息" /></Form.Item>
-                  <Form.Item name="auditTitle" label="审计列表标题"><Input aria-label="审计列表标题" allowClear maxLength={12} placeholder="审计记录" /></Form.Item>
+                  <Form.Item name="inboxTitle" label="消息标题"><Input aria-label="消息标题" allowClear showCount maxLength={12} placeholder="我的消息" /></Form.Item>
+                  <Form.Item name="inboxEmpty" label="消息为空时"><Input aria-label="消息为空时" allowClear showCount maxLength={40} placeholder="暂无消息" /></Form.Item>
+                  <Form.Item name="auditTitle" label="审计列表标题"><Input aria-label="审计列表标题" allowClear showCount maxLength={12} placeholder="审计记录" /></Form.Item>
                 </Space>
               </Form.Item>
             </div>

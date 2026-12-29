@@ -1,3 +1,4 @@
+import { PageLoading } from "@/shared/ui/PageLoading";
 import { readH5Parent } from "@h5/shared/ui/h5NavigationState";
 import { SearchField } from "@/shared/ui/filters/SearchInput";
 import { Suspense, useState } from "react";
@@ -47,7 +48,7 @@ function H5GroupPage({ group, itemKey }: GroupProps) {
     <H5DrilldownPage title={item.navLabel ?? item.label}
       parent={fromSearch ? source : groupPath} parentLabel={fromSearch ? "配置中心" : group.label}>
       <div className="config-center__content" data-group={group.code}>
-        <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
+        <Suspense fallback={<PageLoading />}>
           {PANEL_REGISTRY[itemKey]?.(selectItem)}
         </Suspense>
       </div>

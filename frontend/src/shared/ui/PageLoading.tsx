@@ -1,0 +1,61 @@
+import { LoadingOutlined } from "@ant-design/icons";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import "./PageLoading.css";
+
+type Clock = { started?: number; active: number };
+const LoadingClock = createContext<Clock | null>(null);
+
+export function PageLoadingProvider({ children }: { children: ReactNode }) {
+  const clock = useRef<Clock>({ active: 0 });
+  return <LoadingClock.Provider value={clock.current}>{children}</LoadingClock.Provider>;
+}
+
+function useLoadingPhase(continuous: boolean) {
+  const shared = useContext(LoadingClock);
+  const clock = continuous ? shared : null;
+  const [phase, setPhase] = useState<"waiting" | "visible" | "timeout">("waiting");
+  useLayoutEffect(() => {
+    const now = performance.now();
+    if (clock) {
+      clock.active++;
+      clock.started ??= now;
+    }
+    const elapsed = now - (clock?.started ?? now);
+    setPhase(elapsed >= 15000 ? "timeout" : elapsed >= 150 ? "visible" : "waiting");
+    const show = elapsed < 150 ? window.setTimeout(() => setPhase("visible"), 150 - elapsed) : undefined;
+    const timeout = elapsed < 15000 ? window.setTimeout(() => setPhase("timeout"), 15000 - elapsed) : undefined;
+    return () => {
+      window.clearTimeout(show);
+      window.clearTimeout(timeout);
+      if (!clock) return;
+      clock.active--;
+      // 同一轮渲染从权限切到外壳、页面时，下一段加载沿用已经等待的时间。
+      queueMicrotask(() => { if (!clock.active) clock.started = undefined; });
+    };
+  }, [clock]);
+  return phase;
+}
+
+interface PageLoadingProps {
+  message?: string;
+  area?: "screen" | "page" | "panel";
+  wrap?: (status: React.ReactElement) => React.ReactElement;
+}
+
+export function PageLoading({ message = "正在打开…", area = "panel", wrap }: PageLoadingProps) {
+  const phase = useLoadingPhase(area !== "panel");
+  if (phase === "waiting") return null;
+
+  const status = <div className={`page-loading page-loading--${area}`} role="status">
+    <div className="page-loading__content">
+      {phase === "timeout" ? <>
+        <span>加载超时，请检查网络后重试。</span>
+        <button type="button" className="ui-button ui-button--primary" onClick={() => window.location.reload()}>重新加载</button>
+      </> : <>
+        <LoadingOutlined className="page-loading__spinner" spin aria-hidden />
+        <span>{message}</span>
+      </>}
+    </div>
+  </div>;
+  return wrap ? wrap(status) : status;
+}

@@ -1,3 +1,4 @@
+import { ModalLoading } from "@/shared/ui/modals/ModalLoading";
 import { BalanceDetailModal } from "./BalanceDetailModal";
 import { BalanceNavigation } from "./balanceReturn";
 import { useSession } from "@/shared/state/session";
@@ -10,7 +11,7 @@ import { H5FundsCapital, H5FundsPeriod } from "@h5/finance/overview/H5FundsOverv
 import { H5FundsAccounts } from "@h5/finance/overview/H5FundsAccounts";
 import type { OccupationKind } from "./OccupiedOrdersModal";
 import { lazyPage } from "@/shared/reload/moduleRecovery";
-import { Suspense, useContext, useDeferredValue, useId, useLayoutEffect, useState } from "react";
+import { useContext, useDeferredValue, useId, useLayoutEffect, useState } from "react";
 import { useOverviewPools } from "./useOverviewPools";
 import { Skeleton } from "antd";
 import { SwapOutlined } from "@ant-design/icons";
@@ -96,7 +97,9 @@ export function OverviewTab({ active = true, ctrl, onAccount, onDeposit, ...peri
   // 重新加载账户会短暂卸载资金构成，订单详情和返回路径在此期间仍需保留。
   const [kind, setKind] = useState<OccupationKind>();
   useLayoutEffect(() => { if (!active) setKind(undefined); }, [active]);
-  const occupation = active && kind && <Suspense fallback={<div role="status">正在打开…</div>}><OccupiedOrdersModal kind={kind} close={() => setKind(undefined)} reloadFunds={ctrl.reloadFunds} /></Suspense>;
+  const occupation = active && kind && <ModalLoading title="占用明细" onCancel={() => setKind(undefined)}>
+    <OccupiedOrdersModal kind={kind} close={() => setKind(undefined)} reloadFunds={ctrl.reloadFunds} />
+  </ModalLoading>;
   const { pools, balances, totalAvailable, totalDeposit, openTransfer, fundsLoading, fundsReady, fundsError } = ctrl;
   const overview = fundsReady ? ctrl.overview : ctrl.refreshingOverview;
   const ready = !fundsError && overview;

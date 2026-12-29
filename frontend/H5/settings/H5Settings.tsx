@@ -1,3 +1,4 @@
+import { PageLoading } from "@/shared/ui/PageLoading";
 import { useSession } from "@/shared/state/session";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { H5PageHeader } from "@h5/shared/ui/H5Navigation";
@@ -10,7 +11,7 @@ const H5ConfigCenterPanel = preloadablePage(() => import("./config_center/H5Conf
 export const preloadH5ConfigCenter = H5ConfigCenterPanel.preload;
 
 function SettingsContent({ children }: { children: React.ReactNode }) {
-  return <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>{children}</Suspense>;
+  return <Suspense fallback={<PageLoading />}>{children}</Suspense>;
 }
 
 interface TabItem {

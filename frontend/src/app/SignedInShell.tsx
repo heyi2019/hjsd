@@ -1,3 +1,5 @@
+import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
+import { PageLoading } from "@/shared/ui/PageLoading";
 import { beginOverviewPress, prepareOverviewEntry } from "../finance/overview/overviewEntry";
 import { showOrderPress } from "@h5/business/shared/order_detail/orderPressFeedback";
 import { prepareAllocation } from "../business/profit_allocation/allocationLoad";
@@ -314,7 +316,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
               <H5TopbarContext.Provider key={key} value={topbar}>
                 {topbar && key === "operations" && <H5PageHeader title="经营中心"
                   parent={fromWorkbench ? "/workbench" : "/me"} parentLabel={fromWorkbench ? "工作台" : "我的"} />}
-                <Suspense fallback={isActive ? <div className="page-loading" role="status">正在打开…</div> : null}>{page}</Suspense>
+                <Suspense fallback={isActive ? <PageLoading area="page" /> : null}>{page}</Suspense>
               </H5TopbarContext.Provider>
             );
           })}
@@ -331,7 +333,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
         wrapClassName={mobile ? undefined : "desktop-user-center"}
         className="user-center-modal"
       >
-        <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}><UserCenterPage /></Suspense>
+        <ErrorBoundary name="user-center"><Suspense fallback={<PageLoading />}><UserCenterPage /></Suspense></ErrorBoundary>
       </FeatureModal>
     </div>
   );

@@ -1,3 +1,5 @@
+import { ModalLoading } from "@/shared/ui/modals/ModalLoading";
+import { PageLoading } from "@/shared/ui/PageLoading";
 import { PanelPreloads, useIdlePreload } from "@/shared/hooks/useIdlePreload";
 import { BalanceNavigation, type BalanceReturn } from "./overview/balanceReturn";
 import { readH5Parent } from "@h5/shared/ui/h5NavigationState";
@@ -37,7 +39,7 @@ const ReconciliationModal = preloadablePage(() => import("./reconciliation/modal
 const ResolveReconciliationModal = preloadablePage(() => import("./reconciliation/modals/ResolveReconciliationModal").then(module => ({ default: module.ResolveReconciliationModal })));
 const PayrollPanel = preloadablePage(() => import("./payroll/PayrollPanel").then(module => ({ default: module.PayrollPanel })));
 
-const loadingTab = <div className="page-loading" role="status">正在打开…</div>;
+const loadingTab = <PageLoading />;
 
 const tabModules: Record<string, () => Promise<void>> = {
   cashflows: CashflowTab.preload, "studio-operations": StudioExpensePanel.preload,
@@ -196,7 +198,7 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
           },
           { key: "studio-operations", label: preloadLabel("工作室运营", StudioExpensePanel.preload), children: <Suspense fallback={loadingTab}><StudioExpensePanel pools={funds.pools} ctrl={studio} periodState={periodState} /></Suspense> },
           { key: "capital", label: preloadLabel("资本收支", CapitalPanel.preload), children: <Suspense fallback={loadingTab}><CapitalPanel active={active && activeTab === "capital"} periodState={periodState} refreshFunds={funds.reloadFunds} /></Suspense> },
-          ...(can("payroll.read") ? [{ key: "payroll", label: preloadLabel("工资发放", PayrollPanel.preload), children: <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
+          ...(can("payroll.read") ? [{ key: "payroll", label: preloadLabel("工资发放", PayrollPanel.preload), children: <Suspense fallback={loadingTab}>
             <PayrollPanel active={active && activeTab === "payroll"} pools={funds.pools} balances={funds.balances} fundsReady={funds.fundsReady} reloadFunds={funds.reloadFunds} />
           </Suspense> }] : []),
           { key: "deposits", label: preloadLabel("押金", DepositSection.preload), children: <Suspense fallback={loadingTab}><DepositSection poolId={detail?.kind === "deposits" ? detail.pool : undefined} ctrl={deposit} onLeave={detail?.kind === "deposits" ? () => navigate("deposits") : undefined} /></Suspense> },
@@ -210,14 +212,32 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
           </FinancePane>,
         }))}
       />
-      {activeTab !== "cashflows" && <Suspense fallback={loadingTab}>
-        {deposit.depositOpen && <DepositModal ctrl={deposit} />}
-        {transfer.transferOpen && <TransferModal ctrl={transfer} />}
-        {reconciliation.reconciliationOpen && <ReconciliationModal ctrl={reconciliation} />}
-        {reconciliation.resolveTarget && <ResolveReconciliationModal ctrl={reconciliation} />}
-        {deposit.returnTarget && <ReleaseModal ctrl={deposit} />}
-        {deposit.lossTarget && <LossModal ctrl={deposit} />}
-      </Suspense>}
+      {activeTab !== "cashflows" && <>
+        {deposit.depositOpen && <ModalLoading title="押金占用" onCancel={deposit.closeDeposit}>
+          <DepositModal ctrl={deposit} />
+        </ModalLoading>}
+        {transfer.transferOpen && <ModalLoading title="资金账户划转" onCancel={transfer.closeTransfer}>
+          <TransferModal ctrl={transfer} />
+        </ModalLoading>}
+        {reconciliation.reconciliationOpen && <ModalLoading title="资金对账" onCancel={() => {
+          reconciliation.setReconciliationOpen(false);
+          reconciliation.reconciliationForm.resetFields();
+        }}>
+          <ReconciliationModal ctrl={reconciliation} />
+        </ModalLoading>}
+        {reconciliation.resolveTarget && <ModalLoading title="核销对账差异" onCancel={() => {
+          reconciliation.setResolveTarget(null);
+          reconciliation.resolveForm.resetFields();
+        }}>
+          <ResolveReconciliationModal ctrl={reconciliation} />
+        </ModalLoading>}
+        {deposit.returnTarget && <ModalLoading title="押金释放" onCancel={() => deposit.setReturnTarget(null)}>
+          <ReleaseModal ctrl={deposit} />
+        </ModalLoading>}
+        {deposit.lossTarget && <ModalLoading title="登记押金损失" onCancel={() => deposit.setLossTarget(null)}>
+          <LossModal ctrl={deposit} />
+        </ModalLoading>}
+      </>}
     </section>
     </DataTableLoadingProvider>
   );

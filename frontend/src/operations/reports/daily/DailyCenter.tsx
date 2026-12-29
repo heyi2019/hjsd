@@ -1,3 +1,4 @@
+import { PageLoading } from "@/shared/ui/PageLoading";
 /** 每日经营内部视图与单日分润排行联动。 */
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
@@ -52,7 +53,7 @@ function TeamDailyCenter({ range }: { range: ReportRange }) {
   const ranking = activeTab === "ranking" && <CommissionRanking range={rankingRange}
     teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter(false)} teamFocus={teamFocus} clearTeam={clearTeam} day={day} clearDay={() => setRankingDay(null)} />;
   const performance = activeTab === "performance" && showPerformance && <div className="ui-stack">
-    <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
+    <Suspense fallback={<PageLoading />}>
       <AnalysisReport dimension="ranking"
         titleOverride={day ? `业绩排行榜 · ${day}` : "业绩排行榜"} range={rankingRange}
         teamId={selectedTeam} teamName={team?.name} teamFilter={teamFilter(false)} />

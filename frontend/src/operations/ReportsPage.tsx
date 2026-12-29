@@ -1,3 +1,4 @@
+import { PageLoading } from "@/shared/ui/PageLoading";
 import { PanelPreloads } from "../shared/hooks/useIdlePreload";
 import { RetainedPanel } from "../shared/ui/RetainedPanel";
 import { PermissionButton } from "@/shared/ui/PermissionButton";
@@ -136,7 +137,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
         <PanelPreloads.Provider value={active && entryReady && shown ? warmPanels : []}>
           <div hidden={!entryReady && !preparing} className={entryReady && tab.key === "ranking" && !mobile ? "ui-stack" : undefined}>
             <DataTableLoadingProvider preparing={preparing}>
-              <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
+              <Suspense fallback={<PageLoading />}>
                 {"render" in tab ? tab.render() : <AnalysisReport key={tab.key} dimension={tab.key} titleInTab range={tab.key === "stock" && stockFromOverview ? {
                   ...reportRange, toolbarAction: <PermissionButton type="link" permission="inventory.read"
                     onClick={() => setActiveTab("data-center")}>返回经营总览</PermissionButton>,

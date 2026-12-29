@@ -1,3 +1,4 @@
+import { PageLoading } from "@/shared/ui/PageLoading";
 import { preloadLabel } from "@/shared/ui/preloadLabel";
 /** 配置项 key → 面板挂载函数 的单一注册表（第一性原理：消除 ConfigCenterPanel 内 switch 的重复映射）。
  *
@@ -51,7 +52,7 @@ const PayrollImportPanel = preloadablePage(() => import("../imports/PayrollImpor
 
 function ImportWorkspace({ templateOnly }: { templateOnly: boolean }) {
   const { can, dataOwnerKey } = useSession();
-  return <Suspense fallback={<div role="status">正在打开…</div>}>
+  return <Suspense fallback={<PageLoading />}>
     {templateOnly ? <OrderImportPanel templateOnly /> : <Tabs key={dataOwnerKey} items={[
       { key: "orders", label: preloadLabel("订单导入", OrderImportPanel.preload), children: <OrderImportPanel /> },
       ...(can("studio.create") ? [{ key: "studio", label: preloadLabel("工作室运营导入", StudioImportPanel.preload), children: <StudioImportPanel /> }] : []),

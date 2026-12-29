@@ -1,3 +1,4 @@
+import { PageLoading, PageLoadingProvider } from "@/shared/ui/PageLoading";
 import { preparePayrollEntry } from "../finance/payroll/payrollEntry";
 import { prepareAccountCheckEntry } from "../finance/reconciliation/accountCheckEntry";
 import { prepareOverviewEntry } from "../finance/overview/overviewEntry";
@@ -16,7 +17,7 @@ import { LoginPage } from "../settings/auth/LoginPage";
 import { ChangePasswordPage } from "../settings/auth/ChangePasswordPage";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useDayPeriod } from "../shared/hooks/useDayPeriod";
-import { LoadingOutlined } from "@ant-design/icons";
+import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
 import { Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import { matchPath, Navigate, useLocation } from "react-router-dom";
 
@@ -24,13 +25,6 @@ const InvitationDialog = lazyPage(() => import("../settings/users/teams/GuestInv
 const CollectorAuthorizePage = lazyPage(() => import("../settings/auth/CollectorAuthorizePage").then(module => ({ default: module.CollectorAuthorizePage })));
 const loadSignedInShell = () => import("./SignedInShell").then(module => ({ default: module.SignedInShell }));
 const SignedInShell = lazyPage(loadSignedInShell);
-
-function AppLoading({ message = "正在打开…" }: { message?: string }) {
-  return <div className="page-loading app-loading" role="status">
-    <LoadingOutlined className="app-loading__spinner" spin aria-hidden />
-    <span>{message}</span>
-  </div>;
-}
 
 // 初次加载共享词典请求；已有内存快照时仍单独读取最新当期。
 function initialOptions() {
@@ -53,6 +47,10 @@ function PeriodEntry() {
 }
 
 export function AppShell() {
+  return <PageLoadingProvider><AppContent /></PageLoadingProvider>;
+}
+
+function AppContent() {
   const { authenticated, mustChangePassword, dataOwnerKey, permissionsReady, sessionError, can } = useSession();
   const { pathname, search, key } = useLocation();
   // 离开直达页即丢弃未接手的读取，浏览器后退也不能复用旧的编辑基线。
@@ -121,17 +119,17 @@ export function AppShell() {
   }
   if (!authenticated) return <LoginPage />;
   if (mustChangePassword) return <ChangePasswordPage />;
-  if (permissionsReady === false) return sessionError ? <div className="app-loading" role="status">
+  if (permissionsReady === false) return sessionError ? <div className="page-loading page-loading--screen page-loading__content" role="status">
     {sessionError}<button type="button" onClick={() => window.location.reload()}>重新加载</button>
-  </div> : <AppLoading message="正在读取权限…" />;
-  if (pathname === "/guest-invitation") return <Suspense fallback={<AppLoading />}>
+  </div> : <PageLoading area="screen" message="正在读取权限…" />;
+  if (pathname === "/guest-invitation") return <ErrorBoundary name="invitation"><Suspense fallback={<PageLoading area="screen" />}>
     <InvitationDialog close={() => window.location.replace("#/workbench")} />
-  </Suspense>;
+  </Suspense></ErrorBoundary>;
   if (matchPath("/customers/wechat", pathname)) return <Navigate to={"/workbench/acquisition" + search} replace />;
   const content = (
-    <Suspense fallback={<>{!collector && <PeriodEntry />}<AppLoading /></>}>
+    <ErrorBoundary name="app"><Suspense fallback={<>{!collector && <PeriodEntry />}<PageLoading area="screen" /></>}>
       {collector ? <CollectorAuthorizePage /> : <SignedInShell mobile={mobile} />}
-    </Suspense>
+    </Suspense></ErrorBoundary>
   );
   // 权限就绪后并行加载词典和页面代码，授权页不读取业务配置。
   return <DayScheduleContext.Provider value={schedule}>

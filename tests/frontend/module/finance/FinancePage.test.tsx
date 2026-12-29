@@ -320,7 +320,7 @@ describe("FinancePage：资金总览", () => {
     const row = (await screen.findByText("经营主池")).closest(".h5-record") as HTMLElement;
     expect(row.querySelector('[data-field-key="available"]')).toBeNull();
     await ui.click(screen.getByRole("button", { name: "划转" }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = (await screen.findByLabelText("划转金额")).closest<HTMLElement>('[role="dialog"]')!;
     await pickSelect(dialog, 0, /经营主池/);
     await pickSelect(dialog, 1, /押金池/);
     const preview = within(dialog).getByRole("region", { name: "划转预览" });
@@ -394,7 +394,7 @@ describe("FinancePage：资金总览", () => {
     expect(await screen.findByText("同名账户（POOL-A）")).toBeInTheDocument();
     expect(screen.getByText("同名账户（POOL-B）")).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "划转" }));
-    const modal = await screen.findByRole("dialog");
+    const modal = (await screen.findByLabelText("划转金额")).closest<HTMLElement>('[role="dialog"]')!;
     await pickSelect(modal, 0, /同名账户（POOL-A）/);
     await pickSelect(modal, 1, /同名账户（POOL-B）/);
     if (platform === "H5") expect(within(modal).getByRole("region", { name: "划转预览" }))

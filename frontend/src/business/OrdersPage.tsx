@@ -1,3 +1,4 @@
+import { PageLoading } from "@/shared/ui/PageLoading";
 import { preloadLedgerDetail } from "./shared/order_detail/LedgerOrderDetail";
 import { CashflowModal, InventoryRebateModal } from "./shared/ledgerForms";
 import { preloadSaleDialog } from "./shared/sale/SaleEntry";
@@ -23,7 +24,7 @@ import { useOrdersPageController } from "./orders/useOrdersPageController";
 import type { InitialLedgerFilters } from "./orders/ledger/query/useLedgerList";
 import type { BusinessCenterEntryTab, BusinessCenterTab } from "./businessCenter";
 
-const loadingTab = <div className="page-loading" role="status" aria-busy="true">正在打开…</div>;
+const loadingTab = <PageLoading />;
 
 type OrdersPageProps = {
   initialTab?: BusinessCenterEntryTab;

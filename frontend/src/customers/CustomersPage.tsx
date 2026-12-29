@@ -1,3 +1,4 @@
+import { PageLoading } from "@/shared/ui/PageLoading";
 import { RetainedPanel } from "../shared/ui/RetainedPanel";
 import type { Dayjs } from "dayjs";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -105,7 +106,7 @@ function CustomersPageContent({
         ].filter(item => allowed.includes(item.key)).map(item => ({
           ...item,
           children: <RetainedPanel active={active && activeTab === item.key}>
-            <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>{item.children}</Suspense>
+            <Suspense fallback={<PageLoading />}>{item.children}</Suspense>
           </RetainedPanel>,
         }))}
       />

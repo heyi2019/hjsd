@@ -1,3 +1,4 @@
+import { PageLoading } from "@/shared/ui/PageLoading";
 /** 设置页入口：仅保留「配置中心」与少数非业务配置类页签。
  * 原业务配置类独立页签（业务类型 / 表单字段 / 列表字段 / 编号序列 / 资金账户 /
  * 游戏与渠道 / 中介业务配置 / 参与方来源）已聚合进「配置中心」（用户裁决 2026-10-31）。
@@ -102,14 +103,14 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
           // 保留配置导航与字典阅读位置。管理表单切换后销毁，重新进入按最新权限加载。
           children: item.key === "config-center" || item.key === "business-dictionary" ?
             <RetainedPanel key={dataOwnerKey} active={active && activeTab === item.key}>
-              <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
+              <Suspense fallback={<PageLoading />}>
                 {item.key === "config-center" ? <ConfigCenterPanel visible={activeTab === item.key} /> :
                   PANEL_REGISTRY[item.key](() => {}, active && activeTab === item.key)}
               </Suspense>
             </RetainedPanel> : activeTab === item.key ? <>
             {(["game-knowledge", "ai-configuration", "organization", "roles"].includes(item.key)) &&
               <h2 className="settings-page__section-title">{item.label}</h2>}
-            <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>{render()}</Suspense>
+            <Suspense fallback={<PageLoading />}>{render()}</Suspense>
           </> : null,
         }))}
       />

@@ -1295,3 +1295,28 @@ test("可编辑文本脱敏，缩放及读屏隐藏文字仍按可见尺寸检�
   expect.soft(a.tiny).toHaveLength(3);
   expect(JSON.stringify([a,c,await page.evaluate(inspectFocus)])).not.toContain("私密");
 });
+
+test("启动加载图标和提示在手机横竖屏与电脑视口整体居中", { tag: "@mock-ui" }, async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/auth/me*", async route => {
+    await pending;
+    await route.fallback();
+  });
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const loading = page.locator(".page-loading--screen .page-loading__content");
+    await expect(loading).toContainText("正在读取权限");
+    await expect(loading.locator("svg")).toBeVisible();
+    for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      const box = (await loading.boundingBox())!;
+      expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(1);
+      expect(Math.abs(box.y + box.height / 2 - height / 2)).toBeLessThan(1);
+    }
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("main")).toBeVisible();
+  await expect(page.locator(".page-loading--screen")).toHaveCount(0);
+});

@@ -1,3 +1,4 @@
+import { PageLoading } from "@/shared/ui/PageLoading";
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { FormOutlined, AppstoreOutlined, SafetyCertificateOutlined, OrderedListOutlined, SettingOutlined } from "@ant-design/icons";
 import { SearchField } from "@/shared/ui/filters/SearchInput";
@@ -62,7 +63,7 @@ export function ConfigCenterPanel({ visible = true }: { visible?: boolean } = {}
         </div>
       </nav></RetainedPanel>
       <section className="config-center__content" data-testid="center-content">
-        {visible && <Suspense fallback={<div className="page-loading" role="status">正在打开…</div>}>
+        {visible && <Suspense fallback={<PageLoading />}>
           {Object.entries(drafts).map(([draft, key]) => items.some(item => item.key === key) && (
             <div key={dataOwnerKey + draft} hidden={key !== selected}>
               {PANEL_REGISTRY[key]?.(navigate)}

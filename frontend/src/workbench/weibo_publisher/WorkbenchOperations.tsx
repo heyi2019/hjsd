@@ -1,3 +1,4 @@
+import { ConfirmButton } from "@/shared/ui/ConfirmButton";
 import { HelpHint } from "@/shared/ui/HelpHint";
 // 单件预览只读采集快照。AI 描述与入队分别由用户发起。
 import { useIdempotencyDraft } from "@/shared/hooks/useIdempotencyDraft";
@@ -6,7 +7,7 @@ import { localChrome } from "./collection/chromeReader";
 import type { ReviewFilter } from "./CommandStatus";
 import type { CollectionForm } from "./collection/collectionPlan";
 import { assistedCopy, checkEditedCopy, listingCopy, previewCode, previewFacts, previewPricing } from "./review/listingPreview";
-import { Alert, Popconfirm, Input, Space, Typography } from "antd";
+import { Alert, Input, Space, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
@@ -145,7 +146,7 @@ export function WorkbenchOperations({ checkMissing, inspecting, chromeBusy, rech
     if (sale && safe) void copyAction.run(async () => { setCopy(listingCopy(c, next, sale, safe)); });
   };
 
-  const genCopy = (ai: boolean) => void copyAction.run(async () => {
+  const genCopy = (ai: boolean) => copyAction.run(async () => {
     if (!current) return;
     const token = copySession.start();
     const result = ai
@@ -264,10 +265,10 @@ export function WorkbenchOperations({ checkMissing, inspecting, chromeBusy, rech
           <Input.TextArea value={copy} onChange={e => setCopy(e.target.value)} rows={4} placeholder="生成后可编辑" />
           <Space wrap>
             <PermissionButton permission="weibo.edit" onClick={() => genCopy(false)} disabled={copyAction.pending}>生成文案</PermissionButton>
-            <Popconfirm title="使用 AI 整理公开资料？" description="将在 AI 作图中保存描述任务，可能产生费用。不会入队或发布。"
-              okText="确认生成" cancelText="取消" onConfirm={() => genCopy(true)}>
-              <PermissionButton permission="artwork.use" loading={copyAction.pending} disabled={!facts || !price || !code}>AI 整理文案</PermissionButton>
-            </Popconfirm>
+            <ConfirmButton permission="artwork.use" title="使用 AI 整理公开资料？"
+              description="将在 AI 作图中保存描述任务，可能产生费用。不会入队或发布。"
+              disabled={copyAction.pending || !facts || !price || !code} okText="确认生成"
+              onConfirm={async () => { await genCopy(true); }}>AI 整理文案</ConfirmButton>
             <PermissionButton permission="weibo.publish" type="primary" onClick={enqueue} loading={enqueueAction.pending}
               disabled={!!warning || outgoingImages.length > 20 || !!outdated || acting || copyAction.pending || collageAction.pending || !copy || !chosen.length}>加入队列</PermissionButton>
           </Space>

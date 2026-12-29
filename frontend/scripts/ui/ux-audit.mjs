@@ -17,7 +17,7 @@ import fs from "node:fs";
 import { captureFocusStyles, inspectAccessibility, inspectContrast, inspectFocus } from "./ux-accessibility.mjs";
 import { standard, auditViewports as VIEWPORTS } from "./standards.mjs";
 import { measureContrast } from "./ux-contrast-pixels.mjs";
-import { ruleCoverage, accessibilityFailures, navigationTargets, summarizeCoverage } from "./ux-coverage.mjs";
+import { coverageRequirements, ruleCoverage, accessibilityFailures, navigationTargets, summarizeCoverage } from "./ux-coverage.mjs";
 import { measureBoundaries } from "./ux-boundaries.mjs";
 const require = createRequire(new URL("../../package.json", import.meta.url));
 const { chromium } = require("playwright");
@@ -112,7 +112,7 @@ async function navTo(page, p) {
 
     const cls = await page.evaluate(() => ({ cls: Math.round(window.__cls * 10000) / 10000, shifts: window.__shifts.slice(0, 8) }));
     const contrast = await page.evaluate(inspectContrast);
-    const a11y = await page.evaluate(inspectAccessibility);
+    const a11y = await page.evaluate(inspectAccessibility, true);
     const tabs = page.getByRole("tab");
     const meta = {
       tabs: (await tabs.allTextContents()).map(s => s.trim()).filter(Boolean),
@@ -162,7 +162,7 @@ async function navTo(page, p) {
         : THEME === "black" ? "dark" : THEME;
       if (view.theme !== expected || view.surface !== (THEME === "black" ? "black" : null)) throw Error("主题未生效 " + p.name + " " + vp.name);
       view.contrast = await measureContrast(page);
-      view.a11y = await page.evaluate(inspectAccessibility);
+      view.a11y = await page.evaluate(inspectAccessibility, true);
       // 在聚焦跳转链接和溢出页签前取证，避免焦点过渡遮挡默认页面。
       await page.screenshot({ animations: "disabled", path: `${OUT}/shots/${p.key}-${vp.name}.png` });
       const boundaries = await measureBoundaries(page);
@@ -258,6 +258,14 @@ async function navTo(page, p) {
   }
 
   const views = results.pages.flatMap(p => Object.values(p.responsive));
+  const requirements = coverageRequirements(views.map(v => v.boundaries));
+  views.forEach((view,i) => {
+    const {boundaries} = view;
+    boundaries.required = requirements[i];
+    view.missing = boundaries.required.filter(key => !boundaries.coverage[key]);
+    if (!boundaries.counts.actions) view.missing.push("actions");
+    if (view.missing.length && view.status !== "违规") view.status = "未覆盖";
+  });
   results.ruleCoverage = ruleCoverage(views);
   results.statusCounts = Object.fromEntries(["通过","违规","未覆盖","需复核"].map(status =>
     [status,views.filter(v=>v.status === status).length]));

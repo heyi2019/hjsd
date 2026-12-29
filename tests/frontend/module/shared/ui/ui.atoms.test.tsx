@@ -44,6 +44,8 @@ describe("ConfirmButton", () => {
     const confirm = await screen.findByRole("button", { name: "确认" });
     act(() => { fireEvent.click(confirm); fireEvent.click(confirm); });
     expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(confirm).toHaveClass("ant-btn-loading");
+    expect(screen.getByRole("button", { name: "取消" })).toBeDisabled();
     await act(async () => finish());
     await ui.click(screen.getByRole("button", { name: "执行" }));
     await ui.click(await screen.findByRole("button", { name: "确认" }));

@@ -1,12 +1,14 @@
+import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
+import { ConfirmButton } from "@/shared/ui/ConfirmButton";
 import { HelpHint } from "@/shared/ui/HelpHint";
-import { Alert, Input, Popconfirm, Space, Typography } from "antd";
+import { Alert, Input, Space, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { weiboWorkbenchApi, type WeiboCapture, type WeiboState, type WeiboReview } from "@/shared/api/weiboWorkbench.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { ErrorBanner } from "@/shared/ui/ErrorBanner";
 import { weiboProductsApi } from "@/shared/api/weiboProducts.api";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
-import { PermissionButton } from "@/shared/ui/PermissionButton";
+import { PermissionButton, PermissionGate } from "@/shared/ui/PermissionButton";
 import { collage } from "../../../../../desktop/workbench/weibo_publisher/collage.js";
 import { incrementCode } from "../../../../../desktop/workbench/weibo_publisher/listingDraft.js";
 import { checkEditedCopy, listingCopy, previewCode, previewFacts } from "./listingPreview";
@@ -193,6 +195,7 @@ export function BatchReview({ initial, quote, close, revision, regenerate, topic
   revision: string;
   regenerate: () => Draft[];
 }) {
+  const [confirmRestart, setConfirmRestart] = useState(false);
   const [drafts, setDrafts] = useState(initial);
   const [position, setPosition] = useState(() => Math.max(0, initial.findIndex(row => row.saved?.current)));
   const [dirty, setDirty] = useState(() => initial.some(row => row.automatic || !row.saved || row.saved.code !== row.code));
@@ -229,9 +232,9 @@ export function BatchReview({ initial, quote, close, revision, regenerate, topic
   const targets = [...new Set(topics.trim().split(/\s+/).filter(Boolean))];
   const validTopics = targets.length > 0 && targets.every(url => /^https:\/\/(?:www\.)?weibo\.com\/p\/100808[0-9a-f]{32}\/?$/.test(url));
   const canQueue = !!approved.length && !dirty && !stale && validTopics && !acting && !action.pending;
-  const confirmQueue = () => {
+  const confirmQueue = async () => {
     if (!canQueue || action.isPending()) return;
-    return action.run(() => enqueue({revision, topics:targets.join("\n"),
+    await action.run(() => enqueue({revision, topics:targets.join("\n"),
       items:approved.map(row => ({goods:row.item.goods, version:row.saved!.version}))}));
   };
   const revise = drafts.filter(row => row.decision === "需修改").length;
@@ -241,14 +244,19 @@ export function BatchReview({ initial, quote, close, revision, regenerate, topic
       <Typography.Text>{stale ? "定价已变化，审核结果暂不可用" : `待审核 ${drafts.length - passed - revise} · 已通过 ${passed} · 需修改 ${revise}`}</Typography.Text>
       <PermissionButton permission="weibo.edit" loading={action.pending} disabled={stale || !dirty}
         onClick={save}>保存审核</PermissionButton>
-      <Popconfirm title={`确认将 ${approved.length} 件已通过商品加入队列？`}
+      <ConfirmButton permission="weibo.publish" title={`确认将 ${approved.length} 件已通过商品加入队列？`}
         description={`目标超话 ${targets.length} 个，跳过已有商品。本次不会发布微博。`}
-        disabled={!canQueue} okText="确认入队" cancelText="取消" onConfirm={confirmQueue}>
-        <PermissionButton permission="weibo.publish" disabled={!canQueue} loading={acting}>已通过入队</PermissionButton>
-      </Popconfirm>
-      {stale && <Popconfirm title="按当前价格重新生成？" description="将清除本批编辑内容和审核结果。" disabled={action.pending} onConfirm={restart} okText="重新生成" cancelText="取消">
-        <PermissionButton permission="weibo.edit">重新开始批量预览</PermissionButton>
-      </Popconfirm>}
+        disabled={!canQueue} okText="确认入队" onConfirm={confirmQueue}>已通过入队</ConfirmButton>
+      {stale && <PermissionGate permission="weibo.edit">
+        <PermissionButton permission="weibo.edit" disabled={action.pending} onClick={() => setConfirmRestart(true)}>重新开始批量预览</PermissionButton>
+        <ConfirmDialog open={confirmRestart} title="按当前价格重新生成？" danger
+          description="将清除本批编辑内容和审核结果。" okText="重新生成" cancelText="继续编辑"
+          onCancel={() => setConfirmRestart(false)} onConfirm={async () => {
+            if (action.isPending()) return;
+            restart();
+            setConfirmRestart(false);
+          }} />
+      </PermissionGate>}
       <PermissionButton permission="weibo.edit" disabled={action.pending} onClick={close}>收起审核</PermissionButton>
     </Space>
     <ErrorBanner error={action.error} />

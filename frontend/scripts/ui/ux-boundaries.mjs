@@ -111,9 +111,14 @@ export function inspectBoundaries(standard) {
     }
   }
   // 搜索外壳和输入文字必须成对出现。其他页面的命中不能抵消当前页的缺项。
-  if (coverage.search || coverage.searchText) required.push("search", "searchText");
   const allVisible = selector => [...document.querySelectorAll(selector)].filter(el =>
     visible(el) && el.getBoundingClientRect().width && el.getBoundingClientRect().height);
+  // 由未参与尺寸测量的语义或外层容器推导目标，避免所有视口同时漏掉同类内层节点。
+  if (coverage.search || coverage.searchText || allVisible('[role=searchbox],input[type=search],input[enterkeyhint=search],.ant-input-search').length)
+    required.push("search", "searchText");
+  if (allVisible(".ui-desktop-toolbar,.ui-h5-list-query").length) required.push("filter");
+  if (mobile && allVisible(".ui-h5-list-query").length) required.push("toggle");
+  if (allVisible(".ui-stat-row > .ui-stat").length) required.push("stat");
   const edges = ["Top", "Right", "Bottom", "Left"];
   const corners = ["TopLeft","TopRight","BottomLeft","BottomRight"];
   function radius(el, expected) {
@@ -149,19 +154,23 @@ export function inspectBoundaries(standard) {
     if (container.closest(".compact-form-modal")) continue;
     const paired = new Set();
     const nodes = selector => [...container.querySelectorAll(selector)].filter(el => visible(el) && el.offsetWidth);
-    for (const label of nodes(labelSelector)) {
+    const measuredLabels = new Set();
+    function measureLabel(label) {
+      if (measuredLabels.has(label)) return;
+      measuredLabels.add(label);
       coverage.formLabel++;
       fontSize(label, fieldSize(label,true));
     }
+    for (const label of nodes(labelSelector)) measureLabel(label);
     for (const el of nodes("textarea.ant-input,input.ant-input,.ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector")) {
       if (el.parentElement.closest(".ant-input-affix-wrapper,.ant-input-number,.ant-picker,.ant-select-selector") ||
-          el.matches(".ant-input-affix-wrapper:has(textarea),.ant-picker-small,.ant-input-sm,.ant-input-number-sm") ||
+          el.matches(".ant-picker-small,.ant-input-sm,.ant-input-number-sm") ||
           el.closest(".ant-select-sm,.ant-input-compact,.ant-space-compact")) continue;
       coverage.formControl++;
-      const multiline = el.matches("textarea");
+      const multiline = el.matches("textarea") || !!el.querySelector("textarea");
       checkHeight(el, form.height, multiline || !!el.closest(".ant-select-multiple"));
       if (!multiline) radius(el,form.radius[side]);
-      const entries = el.matches("input,textarea") ? [el] : [...el.querySelectorAll("input:not([type=hidden]),.ant-select-selection-item,.ant-select-selection-placeholder")].filter(visible);
+      const entries = el.matches("input,textarea") ? [el] : [...el.querySelectorAll("textarea,input:not([type=hidden]),.ant-select-selection-item,.ant-select-selection-placeholder")].filter(visible);
       const size = fieldSize(el);
       for (const text of entries) {
         const ios = mobile && text.matches("input,textarea") && CSS.supports("-webkit-touch-callout","none");
@@ -169,13 +178,16 @@ export function inspectBoundaries(standard) {
         if (text.matches(":placeholder-shown") && text.placeholder) fontSize(text, size, "::placeholder");
       }
       const row = el.closest(".ant-form-item-row,.business-registration-field,.form-field");
-      const labels = [...(entries[0]?.labels ?? []), ...row?.querySelectorAll(labelSelector) ?? []];
+      const references = (entries[0]?.getAttribute("aria-labelledby") ?? "").split(/\s+/)
+        .map(id => id && document.getElementById(id)).filter(Boolean);
+      const labels = [...(entries[0]?.labels ?? []), ...references, ...row?.querySelectorAll(labelSelector) ?? []];
       const label = labels.find(l => visible(l) && l.innerText.trim() && getComputedStyle(l).clipPath !== "inset(50%)");
       if (!label) {
         record("field-label",el,0,"可见字段标签");
         continue;
       }
       // 复合字段共用一枚标签，仅首个外框和标签配对。行高不包含下方校验提示。
+      measureLabel(label);
       if (paired.has(label)) continue;
       paired.add(label);
       coverage.formPair++;

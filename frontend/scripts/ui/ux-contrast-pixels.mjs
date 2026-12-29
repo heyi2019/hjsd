@@ -4,10 +4,91 @@ import { inspectContrast } from "./ux-accessibility.mjs";
 // 截图仅在内存中使用。Playwright 在每张截图完成后恢复样式。
 export async function measureContrast(page, scope = true) {
   await page.evaluate(() => document.fonts.ready.then(() => true));
-  const result = await page.evaluate(inspectContrast,scope);
-  const probes = result.review.map(entry => entry.probe);
-  result.pixels = {checked:0,failed:0};
-  if (!probes.some(Boolean)) return result;
+  const scan = await page.evaluateHandle(inspectContrast, scope);
+  try {
+    // DOM 引用留在浏览器内，避免滚动后按同名文字或变化的节点顺序错配。
+    const result = await scan.evaluate(({scanned,fails,review}) => ({
+      scanned, fails, review: review.map(({probe,...entry}) => entry),
+    }));
+    const pending = new Set(await scan.evaluate(({review}) => review.flatMap((entry,i) => entry.probe ? [i] : [])));
+    const measured = new Map();
+    result.pixels = {checked:0,failed:0,revealed:0};
+    let target = null;
+    while (pending.size) {
+      const batch = await scan.evaluate(async (state,{indices,target}) => {
+        if (target !== null) {
+          const el = state.review[target].probe.el;
+          state.restore ??= new Map();
+          for (let p = el.parentElement; p; p = p.parentElement) {
+            if (!state.restore.has(p) && (p === document.scrollingElement || p.scrollWidth > p.clientWidth || p.scrollHeight > p.clientHeight))
+              state.restore.set(p,[p.scrollLeft,p.scrollTop]);
+          }
+          el.scrollIntoView({block:"center",inline:"center",behavior:"instant"});
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }
+        const root = document.documentElement;
+        const viewportBody = getComputedStyle(root).overflow === "visible";
+        return indices.flatMap(index => {
+          const {el,fg,need} = state.review[index].probe;
+          if (!el.isConnected) return [];
+          const range = document.createRange(), boxes = [];
+          for (const node of el.childNodes) {
+            if (node.nodeType !== 3 || !node.data.trim()) continue;
+            range.selectNodeContents(node);
+            for (const box of range.getClientRects()) if (box.width && box.height)
+              boxes.push([box.left,box.top,box.right,box.bottom]);
+          }
+          if (!boxes.length || boxes.some(([l,t,r,b]) => l < 0 || t < 0 || r > innerWidth || b > innerHeight ||
+              !el.contains(document.elementFromPoint((l+r)/2,(t+b)/2)))) return [];
+          for (let p = el.parentElement; p && p !== root; p = p.parentElement) {
+            if (p === document.body && viewportBody) continue;
+            const css = getComputedStyle(p), rect = p.getBoundingClientRect();
+            if (boxes.some(([l,t,r,b]) =>
+              (css.overflowX !== "visible" && (l < rect.left-1 || r > rect.right+1)) ||
+              (css.overflowY !== "visible" && (t < rect.top-1 || b > rect.bottom+1)))) return [];
+          }
+          return [{index,boxes,fg,need}];
+        });
+      }, {indices:[...pending],target});
+      // 一次滚动可同时露出多个目标。每个目标至多主动滚动一次。
+      if (target !== null && !batch.some(item => item.index === target)) {
+        result.review[target].reason += "（滚动后仍被裁切、遮挡或无法定位）";
+        pending.delete(target);
+      }
+      if (batch.length) {
+        const ratios = await measureFrame(page,batch);
+        for (const [i,{index,need}] of batch.entries()) {
+          pending.delete(index);
+          if (ratios[i] == null) {
+            result.review[index].reason += "（有效字形像素不足）";
+            continue;
+          }
+          if (target !== null) result.pixels.revealed++;
+          measured.set(index,{ratio:ratios[i],need});
+        }
+      }
+      target = pending.values().next().value;
+    }
+    result.review = result.review.filter((entry,index) => {
+      if (!measured.has(index)) return true;
+      const {ratio,need} = measured.get(index);
+      result.pixels.checked++;
+      if (ratio < need) {
+        result.pixels.failed++;
+        result.fails.push({text:entry.text,source:"pixels",ratio:Math.round(ratio*100)/100,need});
+      }
+      return false;
+    });
+    return result;
+  } finally {
+    await scan.evaluate(state => {
+      for (const [node,[left,top]] of state.restore ?? []) node.scrollTo({left,top,behavior:"instant"});
+    });
+    await scan.dispose();
+  }
+}
+
+async function measureFrame(page,probes) {
   // 模拟粗体的同色文字阴影也要移除，否则透明帧仍保留文字轮廓。
   const frames = [];
   for (const color of ["black","white","transparent"]) {
@@ -15,7 +96,7 @@ export async function measureContrast(page, scope = true) {
       style:"body * { -webkit-text-fill-color:" + color + " !important; text-shadow:none !important; transition:none !important }"});
     frames.push(image.toString("base64"));
   }
-  const ratios = await page.evaluate(async ({frames,probes}) => {
+  return page.evaluate(async ({frames,probes}) => {
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d",{willReadFrequently:true});
     const layers = [];
@@ -53,17 +134,4 @@ export async function measureContrast(page, scope = true) {
       return worst;
     });
   },{frames,probes});
-  result.review = result.review.filter((entry,index) => {
-    const probe = entry.probe;
-    delete entry.probe;
-    const ratio = ratios[index];
-    if (ratio == null) return true;
-    result.pixels.checked++;
-    if (ratio < probe.need) {
-      result.pixels.failed++;
-      result.fails.push({text:entry.text,source:"pixels",ratio:Math.round(ratio*100)/100,need:probe.need});
-    }
-    return false;
-  });
-  return result;
 }

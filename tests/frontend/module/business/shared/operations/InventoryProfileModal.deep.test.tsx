@@ -127,6 +127,7 @@ describe("OrderProfileModal：描述与图片读取", () => {
   it("已有描述先只读，取消编辑恢复内容且不生成运营记录", async () => {
     renderModal({ account, mode: "description" });
     const area = await screen.findByLabelText("账号描述");
+    expect((area as HTMLTextAreaElement).labels?.[0]).toHaveTextContent("账号描述");
     expect(area).toBeDisabled();
     expect(screen.queryByRole("button", { name: /^保存/ })).not.toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "编辑" }));

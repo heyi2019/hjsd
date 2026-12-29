@@ -16,6 +16,12 @@
   outline-color: var(--color-primary);
 }
 
+/* 分段项由透明单选框接收焦点。键盘和程序回焦都要在可见选项上绘制轮廓。 */
+:root body .ant-segmented .ant-segmented-item:has(.ant-segmented-item-input:focus-visible) {
+  outline: var(--border-w-2) solid var(--color-primary);
+  outline-offset: 0;
+}
+
 /* 侧栏项目已有选中材质，焦点提示内嵌以避免产生额外的框线层级。 */
 .sidebar .nav-item:focus-visible {
   outline: var(--border-w-2) solid var(--color-primary);

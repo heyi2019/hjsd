@@ -12,6 +12,7 @@ export const engineeringRules = {
   "status-label": block("StatusTag 与后端枚举", "5"),
 };
 export const uiRules = {
+  "shared-confirm": block("视图", "9", "src/shared/ui/ConfirmButton.tsx"),
   "shared-modal": block("视图", "0.3", MODAL_OWNERS),
   "registration-template": block("PC 业务视图", "0.3"),
   "shared-registration": block("视图", "0.3", REGISTRATION_OWNER),

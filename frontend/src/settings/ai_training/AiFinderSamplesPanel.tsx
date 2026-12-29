@@ -4,7 +4,7 @@ import { H5Actions } from "@h5/shared/ui/H5Actions";
 import { AiTrainingPanel } from "./AiTrainingPanel";
 import { useTrainingPagination } from "./useTrainingPagination";
 import { LibraryTransfer } from "@/settings/shared/LibraryTransfer";
-import { Alert, Card, Form, Input, Popconfirm, Space, Tabs, Empty } from "antd";
+import { Alert, Card, Form, Input, Space, Tabs, Empty } from "antd";
 import { ListCard } from "@/shared/ui/lists/ListCard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -34,7 +34,6 @@ export function AiFinderSamplesPanel() {
   const requirement = Form.useWatch("requirement", form);
   const [editing, setEditing] = useState<AiFinderSample | null | undefined>(undefined);
   const [evaluation, setEvaluation] = useState<AiFinderEvaluation | null>(null);
-  const [evaluatingId, setEvaluatingId] = useState<string | null>(null);
   const [batchRunning, setBatchRunning] = useState(false);
   const mobile = useH5Viewport();
   const editor = useRef<HTMLDivElement>(null);
@@ -152,7 +151,9 @@ export function AiFinderSamplesPanel() {
     {mobile && comparison}
     {editing !== undefined && <div ref={editor} className="ai-finder-samples__editor"><FixedForm fixedPurpose="configuration" form={form} layout="vertical" disabled={action.pending || batchRunning} onFinish={(value: Values) => void save(value)}>
       <Form.Item name="requirement" label="找号原话" rules={[{ required: true, whitespace: true, message: "请输入找号原话" }]}><Input.TextArea placeholder="请先移除客户姓名、手机号、微信号和密码" maxLength={500} /></Form.Item>
-      <Popconfirm title="将原话和相关词库发送给所选找号模型，可能产生费用；识别结果会覆盖当前条件。请独立核对，尤其验证集和测试集不能把 AI 建议直接当成标准答案。" okText="确认识别" onConfirm={() => void suggest()}><PermissionButton permission="option-set.ai" disabled={!requirement?.trim() || action.pending || batchRunning} loading={action.pending}>AI 识别填写</PermissionButton></Popconfirm>
+      <ConfirmButton permission="option-set.ai" disabled={!requirement?.trim() || action.pending || batchRunning}
+        title="将原话和相关词库发送给所选找号模型，可能产生费用；识别结果会覆盖当前条件。请独立核对，尤其验证集和测试集不能把 AI 建议直接当成标准答案。"
+        okText="确认识别" onConfirm={suggest}>AI 识别填写</ConfirmButton>
       <Form.Item name="purpose" label="样本用途" rules={[{ required: true }]}><Select options={[{ value: "train", label: "训练集" }, { value: "validation", label: "验证集" }, { value: "test", label: "测试集" }]} /></Form.Item>
       <Form.Item name="game" label="游戏"><Input /></Form.Item><Form.Item name="platform" label="平台"><Input /></Form.Item><Form.Item name="region" label="区服"><Input /></Form.Item>
       <Form.Item name="price_min" label="最低预算" rules={moneyRules("最低预算")}><MoneyInput /></Form.Item><Form.Item name="price_max" label="最高预算" rules={moneyRules("最高预算")}><MoneyInput /></Form.Item>
@@ -170,7 +171,18 @@ export function AiFinderSamplesPanel() {
         <ConfirmButton permission="option-set.ai" disabled={action.pending || batchRunning} danger title="删除话术样本"
           description="删除后无法恢复，该样本将不再用于训练或评测。" okText="确认删除"
           onConfirm={async () => { if (action.isPending()) return; const token = session.start(); await action.run(async () => { await aiFinderApi.samples.remove(sample); if (!session.isCurrent(token)) return; setEditing(undefined); setEvaluation(null); await reload(); }); }}>删除样本</ConfirmButton>
-        {sample.purpose !== "train" && (sample.status === "approved" || sample.status === "legacy" || !sample.status) && <Popconfirm title="将发送样本及相关词库至所选找号模型，最多调用 3 次并产生费用，确认测试？" okText="确认测试" onConfirm={() => { if (action.isPending()) return; const token = session.start(); setEvaluation(null); setEvaluatingId(sample.id); void action.run(async () => { try { const value = await aiFinderApi.samples.evaluate(sample.id, sample.version); if (session.isCurrent(token)) setEvaluation(value); } finally { if (session.isCurrent(token)) setEvaluatingId(null); } }); }}><PermissionButton permission="option-set.ai" disabled={batchRunning || (action.pending && evaluatingId !== sample.id)} loading={action.pending && evaluatingId === sample.id}>测试识别</PermissionButton></Popconfirm>}</H5Actions>
+        {sample.purpose !== "train" && (sample.status === "approved" || sample.status === "legacy" || !sample.status) && <ConfirmButton
+          permission="option-set.ai" disabled={batchRunning || action.pending}
+          title="将发送样本及相关词库至所选找号模型，最多调用 3 次并产生费用，确认测试？" okText="确认测试"
+          onConfirm={async () => {
+            if (action.isPending() || batchRunning) return;
+            const token = session.start();
+            setEvaluation(null);
+            await action.run(async () => {
+              const value = await aiFinderApi.samples.evaluate(sample.id, sample.version);
+              if (session.isCurrent(token)) setEvaluation(value);
+            });
+          }}>测试识别</ConfirmButton>}</H5Actions>
       {evaluation?.sample_id === sample.id && <Alert type={evaluation.success ? "info" : "warning"} showIcon message={evaluation.notice || `识别耗时 ${evaluation.elapsed_ms} 毫秒`} description={evaluation.success && evaluation.actual ? Object.entries({ game: "游戏", platform: "平台", region: "区服", price_min: "最低预算", price_max: "最高预算", keywords: "需要包含", exclude_keywords: "需要排除" }).map(([key, label]) => { const field = key as keyof typeof evaluation.fields; const actual = evaluation.actual?.[field]; const expected = evaluation.expected[field]; const show = (v: unknown) => Array.isArray(v) ? v.join("、") || "不限" : v ?? "不限"; return <div key={key}>{label}：{evaluation.fields[field] ? "一致" : `期望 ${show(expected)}，识别为 ${show(actual)}`}</div>; }) : "本次未完成识别"} />}
     </div>)}
     {samples.pager}

@@ -64,6 +64,8 @@ export function checkComponents(script, page) {
         && isToolbarWidth(attr.initializer?.expression)) continue;
       report("no-inline-style", attr, "样式迁移到共享 CSS 和设计令牌");
     }
+    if (!foreign && name === "Popconfirm" && file !== rules["shared-confirm"].owners)
+      report("shared-confirm", node, "确认操作使用 ConfirmButton，丢弃编辑内容使用 ConfirmDialog");
     if (namespace && name === "Modal" && !rules["shared-modal"].owners.has(file)) report("shared-modal", node, modal);
     if (namespace && name === "Select" && file !== rules["no-raw-select"].owners) report("no-raw-select", node, select);
     if (file.startsWith("src/") && !file.startsWith("src/shared/ui/modals/") && registration.test(literal(attrs.get("className")) ?? "")) {
@@ -78,18 +80,23 @@ export function checkComponents(script, page) {
       report("shared-registration", node, "登记表弹窗使用 BusinessRegistrationModal");
     }
     if (page && (name === "button" || name === "input")) {
-      const native = script.nativeAttributes(node);
-      const types = [native.get("type")].flat().map(type => typeof type === "string" ? type.toLowerCase() : "");
-      const inForm = native.has("form") || ts.findAncestor(node, n => ts.isJsxElement(n) &&
-        ["form","Form"].includes(components.get(n.openingElement)));
-      // 原生 button 的缺省和无效 type 在表单内均可提交。
-      if (types.some(type => type === "submit" || (name === "input" && type === "image") ||
-          (name === "button" && inForm && !["button","reset"].includes(type)))) {
+      const form = ts.findAncestor(node, n => ts.isJsxElement(n) &&
+        ["form","Form","FixedForm","BusinessRegistrationForm","BusinessRegistrationModal"].includes(components.get(n.openingElement)));
+      const submits = script.attributeVariants(node, ["form","type"]).some(attrs => {
+        const type = attrs.get("type")?.toLowerCase();
+        return type === "submit" || (name === "input" && type === "image") ||
+          (name === "button" && (form || attrs.has("form")) && !["button","reset"].includes(type));
+      });
+      if (submits) {
         report("no-raw-button", node, replacements.get("Button")[1]);
       }
     }
     if (literal(attrs.get("role")) === "button" && !["button","input"].includes(name) &&
-        attrs.has("onClick") && !attrs.has("onKeyDown") && !attrs.has("onKeyUp")) {
+        attrs.has("onClick") && !["onKeyDown", "onKeyUp"].some(key => {
+          const handler = attrs.get(key)?.expression;
+          return handler && (!ts.isArrowFunction(handler) && !ts.isFunctionExpression(handler)
+            || !ts.isBlock(handler.body) || handler.body.statements.length > 0);
+        })) {
       report("keyboard-button", node, "请使用原生按钮或同时实现 Enter 和空格键激活");
     }
     if (page && name === "StatCard") checkCount(attrs, node, report);

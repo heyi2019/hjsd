@@ -233,7 +233,7 @@ export function OrderProfileModal({
         className="order-profile-content"
         title={mobile ? (isImages ? "作图信息" : "描述信息") : <>
           {isImages ? <PictureOutlined aria-hidden /> : <EditOutlined aria-hidden />}
-          <span id={descriptionId + "-label"}>{isImages ? "账号图片" : "账号描述"}</span>
+          <span>{isImages ? "账号图片" : "描述信息"}</span>
         </>}
         action={!mobile && isImages ? <span className="order-profile-image-count">{images.length} / 9 张</span> : undefined}
         h5Icon={icon} h5Submit={!viewOnly && <>
@@ -263,11 +263,10 @@ export function OrderProfileModal({
         ) : (
           <Space className="order-profile-description-editor" direction="vertical" size="middle">
             <div className="order-profile-description-field">
-              {mobile && <label htmlFor={descriptionId}>账号描述</label>}
+              <label htmlFor={descriptionId}>账号描述</label>
               <Input.TextArea
                 id={descriptionId}
                 disabled={saving || !editing}
-                aria-labelledby={mobile ? undefined : descriptionId + "-label"}
                 rows={mobile ? 8 : 5}
                 maxLength={400}
                 showCount

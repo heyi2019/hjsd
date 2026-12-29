@@ -733,3 +733,55 @@ it("字号、筛选布局和提交语义覆盖等价写法，保留普通控件�
     expect(result.stderr).not.toMatch(/Example\.(css:11|tsx:[79]) →/);
   });
 });
+
+it("确认操作只由共享组件承接，表单提交按展开顺序及可能分支判定", () => {
+  withGuard((frontend, run) => {
+    const file = "src/customers/ActionExample.tsx";
+    writeFileSync(path.join(frontend, file), [
+      'import { Popconfirm as Raw } from "antd"; import * as Ant from "antd";',
+      'import { BusinessRegistrationModal, ConfirmButton } from "@/shared/ui";',
+      'const saveProps = {onFinish:save}; const invalid = {...saveProps, fixedPurpose:"invalid"};',
+      'const a = <Raw onConfirm={save} />;',
+      'const b = <Ant.Popconfirm />;',
+      'const c = <ConfirmButton title="确认" onConfirm={save}>继续</ConfirmButton>;',
+      'const d = <Form {...saveProps} />;',
+      'const e = <BusinessRegistrationModal formProps={invalid} />;',
+      'const f = <BusinessRegistrationModal formProps={{...saveProps}} />;',
+      'const g = <form><button type="button" {...(flag ? {type:"submit"} : {})}/></form>;',
+      'const h = <form><button type="button" {...(flag && {type:"submit"})}/></form>;',
+      'const i = <form><button {...(flag ? {type:"button"} : {type:"reset"})}/></form>;',
+      'const j = <form><button {...props} type="button"/></form>;',
+      'const k = <form><button type="button" {...props}/></form>;',
+      'const l = <form><button {...(flag ? {type:"button"} : {})}/></form>;',
+      'const m = <input {...(flag ? {type:"image"} : {})}/>;',
+      'const n = <div role="button" onClick={save} onKeyDown={() => {}}/>;',
+      'const clean = <BusinessRegistrationModal formProps={{...invalid, fixedPurpose:"correction"}}/>;',
+      'const guarded = <BusinessRegistrationModal {...{formProps: flag ? saveProps : {}}}/>;',
+      'const mixed = <Form {...Object.assign({}, saveProps)}/>;',
+    ].join("\n"));
+    const {stderr,status} = run();
+    expect(status).toBe(1);
+    for (const [id, lines] of Object.entries({"shared-confirm":[4,5], "form-scope":[7,8,9,19,20], "no-raw-button":[10,11,14,15,16], "keyboard-button":[17]})) {
+      for (const n of lines) expect.soft(stderr).toContain("[" + id + "] " + file + ":" + n + " →");
+    }
+    for (const n of [6,12,13,18]) expect.soft(stderr).not.toContain(file + ":" + n + " →");
+  });
+});
+
+it("同族视口共享独立必测声明，缺失不混入可选未命中", () => {
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { summarizeCoverage } from "./scripts/ui/ux-coverage.mjs";
+    const rows = [
+      {width:375,key:"list",family:"mobile/list",required:["toggle"],coverage:{toggle:0,dialog:0}},
+      {width:390,key:"list",family:"mobile/list",coverage:{toggle:0,dialog:0}},
+      {width:375,key:"detail",family:"mobile/detail",coverage:{toggle:0,dialog:0}},
+    ];
+    const report = summarizeCoverage(rows);
+    assert.deepEqual(report.missing, ["375/list/toggle","390/list/toggle"]);
+    assert.deepEqual(report.unobserved, ["dialog"]);
+    rows.push({width:375,key:"other",family:"mobile/other",coverage:{toggle:2}});
+    assert.deepEqual(summarizeCoverage(rows).missing, report.missing);
+  `], { cwd: path.join(REPO, "frontend"), encoding: "utf8" });
+  expect(result.status, result.stderr).toBe(0);
+});

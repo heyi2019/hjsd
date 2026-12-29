@@ -61,17 +61,17 @@ export function ConfirmButton(
       classNames={{ root: mobile ? ["h5-pop-confirm", popupClassName].filter(Boolean).join(" ") : popupClassName }}
       open={open}
       onOpenChange={(next) => {
-        if (!pending) setOpen(next);
+        if (!inFlight.current) setOpen(next);
       }}
       title={title}
       description={description}
       okText={okText ?? "确认"}
       cancelText={cancelText ?? "取消"}
-      okButtonProps={mobile ? { danger, loading: pending } : { danger }}
-      cancelButtonProps={mobile ? { disabled: pending } : undefined}
+      okButtonProps={{ danger, loading: pending }}
+      cancelButtonProps={{ disabled: pending }}
       // 进行中禁止再次唤出确认，避免叠加提交。
       disabled={Boolean(rest.disabled) || pending}
-      onConfirm={() => void handleConfirm()}
+      onConfirm={handleConfirm}
     >
       <Button {...rest} data-confirm-danger={danger || undefined} loading={pending}>
         {children}

@@ -39,7 +39,8 @@ export function inspectContrast(collectPixels = false) {
         const layers = [];
         for (const pseudo of ["::before","::after"]) {
           const style = getComputedStyle(node,pseudo);
-          if (!["none","normal"].includes(style.content) && style.backgroundImage !== "none") reason = "伪元素背景";
+          if (["none","normal"].includes(style.content) || style.display === "none" || Number(style.opacity) === 0) continue;
+          if (style.backgroundImage !== "none" || parse(style.backgroundColor)?.a !== 0) reason = "伪元素背景";
         }
         for (const layer of css.backgroundImage.split(/,(?=\s*(?:[\w-]+-gradient|url)\()/)) {
           if (layer === "none") continue;
@@ -90,17 +91,9 @@ export function inspectContrast(collectPixels = false) {
       const entry = { text:own.slice(0,40), reason:sample.reason ?? "渐变停点需核对落字位置" };
       if (r !== null) entry.ratio = Math.round(r*100)/100;
       review.push(entry);
-      if (!collectPixels || !fg || field || !(el instanceof HTMLElement)) continue;
-      const boxes = [];
-      const range = document.createRange();
-      for (const node of el.childNodes) {
-        if (node.nodeType !== 3 || !node.data.trim()) continue;
-        range.selectNodeContents(node);
-        for (const box of range.getClientRects()) if (box.width && box.height)
-          boxes.push([box.left,box.top,box.right,box.bottom]);
-      }
-      if (!boxes.length || boxes.some(([l,t,r,b]) => l < 0 || t < 0 || r > innerWidth || b > innerHeight)) {
-        entry.reason += "（文字超出视口）";
+      if (!collectPixels || !fg) continue;
+      if (field || !(el instanceof HTMLElement)) {
+        entry.reason += field ? "（表单文字不取像素）" : "（非 HTML 文字）";
         continue;
       }
       let safe = true;
@@ -109,8 +102,8 @@ export function inspectContrast(collectPixels = false) {
         if (css.mixBlendMode !== "normal" || css.filter !== "none" || Number(css.opacity) !== 1 ||
             css.backgroundClip === "text" || css.clipPath === "inset(50%)") safe = false;
       }
-      if (safe && boxes.every(([l,t,r,b]) => el.contains(document.elementFromPoint((l+r)/2,(t+b)/2))))
-        entry.probe = { boxes, fg, need };
+      if (safe) entry.probe = { el, fg, need };
+      else entry.reason += "（透明度、滤镜或裁切影响取样）";
     } else if (r < need) {
       out.push({ text: own.slice(0, 40), tag: el.tagName.toLowerCase(),
         cls: (el.className && el.className.toString ? el.className.toString() : '').slice(0, 70),
@@ -121,11 +114,12 @@ export function inspectContrast(collectPixels = false) {
   return { scanned, fails: out, review };
 }
 
-export function inspectAccessibility() {
+export function inspectAccessibility(requireMain = false) {
   const res = { controls:0, images:0, headings: [], tinyTargets: [], spacedTargets: [], missingName: [], hiddenFocusable: [], keyboardUnreachable: [], imgNoAlt: 0, headingCount: 0, h1: 0, tiny: [] };
   const targets = [];
   const page = [...document.querySelectorAll('main,[role="main"]')].some(el =>
     el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) && !el.closest('[aria-hidden="true"],[inert]'));
+  if (requireMain && !page) res.headings.push({rule:"page-main"});
   let previous = 0;
   // 纯图标按钮可从可见子节点取得名称。隐藏的装饰图标不能为按钮命名。
   function contentName(node) {
@@ -138,6 +132,29 @@ export function inspectAccessibility() {
     }).join(" ").trim();
   }
   const interactive = 'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="combobox"], [role="tab"], [role="radio"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]';
+  // 只承认同组、同角色且可用的焦点入口。组外、嵌套组和隐藏的节点不能代替当前组。
+  const members = {tablist:'[role=tab]', radiogroup:'[role=radio]', listbox:'[role=option]',
+    menu:'[role^=menuitem]', menubar:'[role^=menuitem]', toolbar:interactive, grid:'[role=gridcell]'};
+  const groupSelector = Object.keys(members).map(role => '[role=' + role + ']').join(",");
+  const entries = new WeakMap();
+  function managedMember(el) {
+    const group = el.closest(groupSelector);
+    if (!group) return false;
+    const selector = members[group.getAttribute("role")];
+    if (!el.matches(selector)) return false;
+    if (!entries.has(group)) {
+      const enabled = [...group.querySelectorAll(selector)].filter(other => other.closest(groupSelector) === group &&
+        !other.matches(':disabled,[aria-disabled=true]') && !other.closest('[inert],[aria-hidden=true]') &&
+        other.checkVisibility({checkVisibilityCSS:true,checkOpacity:true}));
+      const active = group.getAttribute("aria-activedescendant");
+      entries.set(group, {
+        roving:enabled.some(other => other.tabIndex >= 0),
+        active:group.tabIndex >= 0 && !!active && enabled.includes(document.getElementById(active)),
+      });
+    }
+    const entry = entries.get(group);
+    return entry.active || (entry.roving && el.hasAttribute("tabindex"));
+  }
   for (const el of document.querySelectorAll("body *")) {
     if (!el.checkVisibility({ checkVisibilityCSS: true }) || el.closest("[inert]")) continue;
     const identity = () => el.localName + "." + [...el.classList].slice(0, 2).join(".");
@@ -152,9 +169,7 @@ export function inspectAccessibility() {
     const text = el.matches("textarea,input") ? "" : (el.textContent || "").trim();
     if (el.matches(interactive)) {
       res.controls++;
-      const composite = el.closest('[role="tablist"],[role="radiogroup"],[role="listbox"],[role="menu"],[role="menubar"],[role="toolbar"],[role="grid"]');
-      if (el.tabIndex < 0 && !el.matches(':disabled,[aria-disabled="true"]') &&
-          !(composite && (composite.tabIndex >= 0 || composite.querySelector('[tabindex="0"]')))) {
+      if (el.tabIndex < 0 && !el.matches(':disabled,[aria-disabled="true"]') && !managedMember(el)) {
         res.keyboardUnreachable.push(identity());
       }
       const labelled = (el.getAttribute("aria-labelledby") || "").split(/\s+/)
@@ -235,15 +250,20 @@ export function inspectFocus() {
   // 透明输入代理仍参加 Tab 巡检，只有可见的祖先焦点反馈才能代表它。
   // 浏览器将常规轮廓色序列化为 rgb(a)。沿祖先合成透明底，色彩空间未知时留给截图复核。
   function distinct(node,color) {
-    const rgb = value => value.startsWith("rgb") ? value.match(/[\d.]+/g).map(Number) : null;
+    const rgb = value => {
+      if (value.startsWith("rgb")) return value.match(/[\d.]+/g).map(Number);
+      if (!value.startsWith("color(srgb ")) return null;
+      const parts = value.slice(11,-1).trim().split(/\s*\/\s*|\s+/).map(Number);
+      return parts.every(Number.isFinite) ? parts.map((v,i) => i < 3 ? Math.max(0,Math.min(1,v))*255 : v) : null;
+    };
     const ink = rgb(color);
-    if (!ink) return true;
+    if (!ink) return false;
     const blend = (fg,bg) => bg.map((v,i)=>v+(fg[i]-v)*(fg[3] ?? 1));
     let bg = [255,255,255];
     const layers = [];
     for (let parent = node.parentElement; parent; parent = parent.parentElement) {
       const layer = rgb(getComputedStyle(parent).backgroundColor);
-      if (!layer) return true;
+      if (!layer) return false;
       layers.unshift(layer);
       if (layer[3] === undefined || layer[3] === 1) break;
     }
@@ -260,10 +280,16 @@ export function inspectFocus() {
     const outline = style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0
       && distinct(node,style.outlineColor);
     const before = window.__uiFocusStyles?.get(node);
+    const shadow = before && before.shadow !== style.boxShadow &&
+      style.boxShadow.split(/,(?![^()]*\))/).some(layer => {
+        const color = layer.match(/(?:rgba?|color)\([^)]+\)/)?.[0];
+        return color && !before.shadow.includes(layer.trim()) && distinct(node,color)
+          && layer.replace(color,"").match(/-?[\d.]+px/g)?.some(n => parseFloat(n) !== 0);
+      });
     if ((outline && before?.outline !== style.outline) ||
-        (before && ((style.boxShadow !== "none" && before.shadow !== style.boxShadow) ||
+        (before && (shadow ||
         (node === el && (before.background !== style.backgroundColor || before.image !== style.backgroundImage)) ||
-        (parseFloat(style.borderWidth) > 0 && before.border !== style.borderColor)))) {
+        (parseFloat(style.borderWidth) > 0 && before.border !== style.borderColor && distinct(node,style.borderTopColor))))) {
       ring = node;
       break;
     }

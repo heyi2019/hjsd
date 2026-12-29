@@ -212,7 +212,7 @@ async function measureNavigation(page: Page, width: number, mobile: boolean, sta
       const result = await measureBoundaries(page);
       if (result.counts.containers < 2 || !result.counts.actions) return ["仅测到外壳，未测到当前页面的共享容器"];
       if (!result.violations.length) {
-        const issues = accessibilityFailures(await page.evaluate(inspectContrast), await page.evaluate(inspectAccessibility));
+        const issues = accessibilityFailures(await page.evaluate(inspectContrast), await page.evaluate(inspectAccessibility, true));
         if (issues.length) return issues;
         const family = (mobile ? "h5/" : "pc/") + key;
         rows.push({ width, key, state, family, counts: result.counts, coverage: result.coverage, required: ["section", ...result.required] });
@@ -906,11 +906,11 @@ test("渐变按字形像素判定，无法取证的样本保留原因与独立�
     <p style="text-shadow:0 0 .25px currentColor">深底</p><p style="text-align:right">白底</p><p style="margin-top:200vh">屏外</p>`);
   const result = await measureContrast(page);
   expect(result.fails.map((f:{text:string}) => f.text)).toEqual(["白底"]);
-  expect(result.review.map((f:{text:string}) => f.text)).toEqual(["屏外"]);
-  expect(result.pixels).toMatchObject({checked:2,failed:1});
+  expect(result.review).toEqual([]);
+  expect(result.pixels).toMatchObject({checked:3,failed:1,revealed:1});
   expect(await page.locator("p").first().evaluate(el=>getComputedStyle(el).webkitTextFillColor)).toBe("rgb(255, 255, 255)");
   const summary = ruleCoverage([{status:"违规",contrast:result,boundaries:await measureBoundaries(page),a11y:await page.evaluate(inspectAccessibility)}]);
-  expect(summary.contrast).toMatchObject({failed:1,review:1,measured:1});
+  expect(summary.contrast).toMatchObject({failed:1,review:0,measured:1});
   expect(summary.formPair.unobserved).toBe(1);
 });
 
@@ -984,6 +984,110 @@ test("双端减少动效和降低透明度在实际导航生效", {tag:"@mock-ui
       };
     });
     expect(result).toEqual({motion:true,blur:["none","none","none"],mask:"none",moves:false});
+  }
+});
+
+test("多行外框不可漏检，显式关联的可见标签按实际位置测量", {tag:"@mock-ui"}, async ({page}) => {
+  await page.setContent(`<div class="business-registration-form"><span class="ant-input-affix-wrapper">
+    <textarea class="ant-input" style="height:12px;font-size:9px" placeholder="备注"></textarea></span></div>`);
+  const bad = await measureBoundaries(page);
+  expect.soft(bad.coverage.formControl).toBe(1);
+  expect.soft(bad.violations.map((v:{rule:string})=>v.rule)).toEqual(expect.arrayContaining(["field-label","render-font","render-height"]));
+  await page.setContent(`<div class="business-registration-form" style="display:flex;gap:8px;font-size:14px">
+    <span id="label">说明</span><span class="ant-input-affix-wrapper">
+    <textarea class="ant-input" style="font:14px sans-serif;height:60px" aria-labelledby="label"></textarea></span></div>`);
+  const good = await measureBoundaries(page);
+  expect(good.coverage).toMatchObject({formControl:1,formPair:1,formLabel:1});
+  expect(good.violations).toEqual([]);
+});
+
+test("透明阴影和同色混色轮廓不充当焦点反馈", {tag:"@mock-ui"}, async ({page})=>{
+  for (const [css, expected] of [
+    ["box-shadow:0 0 0 3px transparent",false],["outline:2px solid color(srgb 1 1 1)",false],
+    ["box-shadow:0 0 0 2px navy",true],["outline:2px solid color(srgb 0 0 0)",true],
+  ] as const) {
+    await page.setContent('<style>body{background:white}button{outline:none}button:focus{'+css+'}</style><button>操作</button>');
+    await page.evaluate(captureFocusStyles);
+    await page.keyboard.press("Tab");
+    expect((await page.evaluate(inspectFocus))?.focusRing,css).toBe(expected);
+  }
+});
+
+test("复合控件的焦点入口不能替代无关按钮，页面必须具有主区域", {tag:"@mock-ui"}, async ({page})=>{
+  await page.setContent(`<div role="toolbar"><button tabindex="0">可达</button><div role="button" class="lost">不可达</div></div>
+    <div role="tablist"><button role="tab" tabindex="0">甲</button><button role="tab" tabindex="-1">乙</button></div>`);
+  const info = await page.evaluate(inspectAccessibility, true);
+  expect.soft(info.keyboardUnreachable).toEqual(["div.lost"]);
+  expect(info.headings).toContainEqual(expect.objectContaining({rule:"page-main"}));
+});
+
+test("纯色伪元素与滚动容器内的复杂背景按字形检查并恢复滚动", {tag:"@mock-ui"}, async ({page})=>{
+  await page.setContent(`<style>p{position:relative;isolation:isolate;color:white;background:black;font-size:20px}
+    p::before{content:"";position:absolute;inset:0;background:white;z-index:-1}</style>
+    <p>白底白字</p><div id="scroll" style="overflow:auto;height:120px"><div style="height:200vh"></div>
+    <p>屏外白字</p><div style="color:white;background:linear-gradient(black,navy)">屏外合格</div></div>`);
+  const result = await measureContrast(page);
+  expect.soft(result.fails.map((v:{text:string})=>v.text)).toEqual(["白底白字","屏外白字"]);
+  expect.soft(result.pixels.checked).toBe(3);
+  expect(await page.locator("#scroll").evaluate(el=>el.scrollTop)).toBe(0);
+  await page.setContent(`<style>body{height:100vh;overflow-x:hidden;margin:0}p{margin:0;color:white;background:linear-gradient(white,white)}</style>
+    <div style="height:180vh"></div><p>根滚动</p><div style="overflow:clip;height:10px"><p style="margin-top:50px">永久裁切</p></div>`);
+  const viewport = await measureContrast(page);
+  expect(viewport.fails.map((v:{text:string})=>v.text)).toEqual(["根滚动"]);
+  expect(viewport.review.map((v:{text:string})=>v.text)).toEqual(["永久裁切"]);
+  expect(await page.evaluate(()=>scrollY)).toBe(0);
+});
+
+test("同类目标在全部视口消失仍按共享容器的独立语义阻断", {tag:"@mock-ui"}, async ({page})=>{
+  await page.setContent(`<div class="ui-h5-list-query" style="display:flex;gap:8px"><input role="searchbox"/></div>`);
+  await page.setViewportSize({width:390,height:844});
+  const result = await measureBoundaries(page);
+  const rows = [375,390].map(width=>({...result,width,key:"sample",family:"h5/sample"}));
+  expect(summarizeCoverage(rows).missing).toEqual(expect.arrayContaining([
+    "375/sample/search","390/sample/searchText","375/sample/toggle","390/sample/toggle"]));
+});
+
+test("库存描述登记在双端使用真实标签，多行输入与外框仅测量一次", {tag:"@mock-ui"}, async ({page}) => {
+  test.slow();
+  for (const width of [1440,390]) {
+    await page.goto("about:blank");
+    await page.setViewportSize({width,height:844});
+    await page.goto("/#/business");
+    if (width <= 640) await page.getByText(/验收库存/).first().click({timeout:10000});
+    await page.getByRole("button",{name:width > 640 ? "运营" : "操作", exact:true}).first().click({timeout:10000});
+    await page.getByText("描述",{exact:true}).filter({visible:true}).first().click();
+    const field = page.getByLabel("账号描述",{exact:true});
+    await expect(field).toBeVisible();
+    await expect.poll(async () => {
+      const result = await measureBoundaries(page);
+      return {controls:result.coverage.formControl,pairs:result.coverage.formPair, errors:result.violations};
+    },{timeout:4000}).toEqual({controls:2,pairs:2,errors:[]});
+    const metrics = await field.evaluate((el: HTMLTextAreaElement) => {
+      const label = el.labels![0], frame = el.closest(".ant-input-affix-wrapper")!;
+      return { gap: Math.round(frame.getBoundingClientRect().left-label.getBoundingClientRect().right),
+        label:Math.round(parseFloat(getComputedStyle(label).fontSize)), input:Math.round(parseFloat(getComputedStyle(el).fontSize)) };
+    });
+    expect(metrics).toEqual({gap:8,label:width > 640 ? 14 : 13,input:14});
+  }
+});
+
+test("分段选择的透明输入在三种主题下均由可见选项显示焦点", {tag:"@mock-ui"}, async ({page})=>{
+  for (const theme of ["light","dark","black"]) {
+    await page.goto("/");
+    await page.evaluate(value=>localStorage.setItem("heijin-theme-mode",value),theme);
+    await page.goto("/#/business/ledger");
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme",theme === "black" ? "dark" : theme);
+    if (theme === "black") await expect(page.locator("html")).toHaveAttribute("data-dark-surface","black");
+    const inputs = page.locator(".ant-segmented:visible input:checked");
+    await inputs.first().waitFor({state:"attached"});
+    await page.keyboard.press("Tab");
+    for (const input of await inputs.all()) {
+      await page.evaluate(captureFocusStyles);
+      await input.focus();
+      await page.waitForTimeout(320);
+      expect(await page.evaluate(inspectFocus),theme).toMatchObject({visible:true,focusRing:true});
+    }
   }
 });
 

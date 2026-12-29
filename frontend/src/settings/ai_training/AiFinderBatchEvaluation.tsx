@@ -1,7 +1,7 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useTrainingPagination } from "./useTrainingPagination";
 import { useMountedRef } from "@/shared/hooks/useMountedRef";
-import { Alert, Checkbox, Popconfirm, Space } from "antd";
+import { Alert, Checkbox, Space } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { downloadBlob } from "../../shared/api/download";
@@ -93,9 +93,8 @@ export function AiFinderBatchEvaluation({ samples, disabled, onRunningChange }: 
       <ConfirmButton permission="option-set.ai" disabled={running || !completed.length} danger title="清空本组评测结果"
         description="清空当前页面的结果后，可重新选择样本并付费评测。" okText="确认清空"
         onConfirm={async () => { const ids = new Set(samples.filter((sample) => sample.purpose === group || (group === "test" && sample.purpose === "eval")).map((sample) => sample.id)); setOutcomes((previous) => Object.fromEntries(Object.entries(previous).filter(([id]) => !ids.has(id)))); setSelected([]); setProgress({ completed: 0, total: 0, stopped: false }); }}>清空本组结果</ConfirmButton>
-      <Popconfirm title={`将逐条发送 ${chosen.length} 条样本及相关词库至所选找号模型，每条最多调用 3 次，会产生费用。已发送的请求无法取消。`} okText="确认开始评测" onConfirm={() => void start()}>
-        <PermissionButton permission="option-set.ai" type="primary" disabled={running || !chosen.length || disabled}>开始批量评测</PermissionButton>
-      </Popconfirm>
+      <ConfirmButton permission="option-set.ai" type="primary" disabled={running || !chosen.length || disabled}
+        title={`将逐条发送 ${chosen.length} 条样本及相关词库至所选找号模型，每条最多调用 3 次，会产生费用。已发送的请求无法取消。`} okText="确认开始评测" onConfirm={start}>开始批量评测</ConfirmButton>
       {running && <PermissionButton permission="option-set.ai" onClick={() => { stopped.current = true; }}>停止后续评测</PermissionButton>}
     </Space>
     {progress.total > 0 && <p>已完成 {progress.completed}/{progress.total}。{progress.stopped && "已停止，未开始的样本未发送。"}</p>}

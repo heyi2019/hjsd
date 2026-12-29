@@ -144,6 +144,11 @@ export function BusinessReminderSettingsPanel({ section, navigate }: {
               </Form.Item>
             </div>
             <div hidden={!!section && section !== "automation"}>
+              {section === "automation" && <Form.Item noStyle shouldUpdate>
+                {({ getFieldValue: field }) => <div role="status">自动已读已启用 {[
+                  field("autoReadInventory"), field("autoReadInstallment"), field("autoReadDeposit"),
+                ].filter(Boolean).length} / 3 项，原消息保留。</div>}
+              </Form.Item>}
               <Form.Item label={<><HelpHint label="自动化规则" text="自动化规则">原消息保留，执行结果可在审计记录中查看。</HelpHint></>} extra="工作台同步时，自动将本人仍可见的对应提醒标为已读，包括此前已完成的事项。">
                 <Space wrap>
                   <Form.Item name="autoReadInventory" valuePropName="checked" noStyle><Checkbox>库存出库后</Checkbox></Form.Item>

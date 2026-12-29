@@ -18,6 +18,7 @@ import { CfgItem } from "../../../shared/forms/configurable-field/items";
 import { CancellationFields } from "@/business/shared/cancellation/CancellationFields";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { FieldConfigBoundary, useOrderFormConfig, useOrderFormSectionLabels } from "../../../shared/forms/configurable-field/context";
+import { hundredths, formatHundredths } from "@/shared/lib/money";
 import { money } from "../../../shared/lib/format";
 import { hasRefund, refundIssue } from "./refundRules";
 import { moneyRules } from "../../../shared/lib/validators";
@@ -99,6 +100,10 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   const fieldConfig = useOrderFormConfig(props.open ? props.scope : undefined);
   const { labels } = useOrderFormSectionLabels(props.open ? props.scope : undefined);
   const positive = hasRefund(refundAmount);
+  const limit = hundredths(props.amount);
+  const entered = hundredths(String(refundAmount ?? ""));
+  const remaining = limit !== null && entered !== null && entered >= 0n && entered < limit
+    ? formatHundredths(limit - entered) : null;
   const showPool = !props.allowZeroRefund || positive;
   const mobile = useH5Viewport();
   const refund = props.inventoryRefundDesign || Boolean(props.saleRefundLabel);
@@ -124,13 +129,13 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
       cancelText="返回"
       afterOpenChange={(open) => { if (open) focusCancel(); }}
       confirmLoading={props.submitting}
-      okButtonProps={{ danger: true }}
+      okButtonProps={{ danger: true, disabled: !fieldConfig.ready || props.submitting }}
       onOk={() => props.form.submit()}
       onCancel={props.onCancel}
       formProps={{
         scope: props.scope,
         form: props.form,
-        onFinish: props.onFinish,
+        onFinish: values => { if (fieldConfig.ready && !props.submitting) return props.onFinish(values); },
         disabled: props.submitting,
       }}
       renderContent={(registrationForm) => (
@@ -147,7 +152,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
           headingAction={desktopRefund ? <div ref={noteRef} className="inventory-refund-limit">{props.saleRefundLabel ?? "剩余可退回"} <strong>¥{money(props.amount)}</strong></div> : undefined}
           customFieldCount={customFieldCount}
           permission={props.scope === "ORDERCANC" ? "order.cancel" : "inventory.cancel"}
-          submitText={props.okText} pending={props.submitting}
+          submitText={props.okText} disabled={!fieldConfig.ready} pending={props.submitting}
           testIdSuffix={props.scope === "INVOID" ? "inv-void" : props.scope === "INVREFUND" ? "inv-refund" : "order-cancel"}>
           <BusinessRegistrationGroup>
             <AdaptiveFormGrid className="inventory-void-fields">
@@ -179,6 +184,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
                 label={amountLabel}
                 fixedLabel={amountLabel}
                 initialValue={props.amount}
+                extra={remaining !== null ? <span role="status">本次未退金额 ¥{remaining}</span> : undefined}
                 rules={[
                   { required: true, message: `请输入${amountLabel}` },
                   ...moneyRules(amountLabel),

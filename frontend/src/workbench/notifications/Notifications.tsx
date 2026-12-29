@@ -1,4 +1,5 @@
 import { useSession } from "@/shared/state/session";
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { ShoppingCartOutlined, BellOutlined, DatabaseOutlined, ScheduleOutlined, SafetyCertificateOutlined, InboxOutlined } from "@ant-design/icons";
@@ -61,7 +62,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
           if (props.mobile && list) list.style.setProperty("--message-list-height", list.offsetHeight + "px");
           setCategory(value as NotificationCategory);
         }} items={categories} />
-        <div ref={scrollRef} className="notifications__scroll"
+        <div ref={scrollRef} className="notifications__scroll" aria-busy={notificationLoading}
           data-reserve-height={reserveHeight || undefined}
           onScroll={(event) => { const el = event.currentTarget; if (el.scrollTop <= 0 && refreshSyncedReminders()) return; if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) void loadMore(); }}>
         {reminderSyncError && category !== "sale" ? <div><Typography.Text type="warning">提醒同步失败。</Typography.Text> <button type="button" onClick={retryReminders}>重试</button></div> : null}
@@ -97,6 +98,9 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
             {!props.mobile && <InboxOutlined aria-hidden />}{display.get("inbox_empty") || "暂无消息"}
           </Typography.Text>
         )}
+        {hasMore && !notificationError && !!ordered.length &&
+          <LocalActionButton type="link" disabled={notificationLoading || refreshing}
+            onView={() => void loadMore()}>加载更多消息</LocalActionButton>}
         {notificationLoading && (ordered.length ? <Spin size="small" aria-label="正在更新消息" /> :
           <div role="status" aria-label="正在加载消息"><Skeleton active title={false} paragraph={{ rows: 3 }} /></div>)}
         </div>

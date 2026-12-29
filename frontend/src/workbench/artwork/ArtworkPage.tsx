@@ -85,9 +85,11 @@ function Page() {
     {!id && (mobile ? navigation : <div className="art-navigation">{navigation}</div>)}
     {!id && (describe || tab !== "works") && <div hidden={describe && (!!tab || mode !== "images")}><Card title={learning ? "王者荣耀 · 上传样图" : describe ? <><HelpHint label="图片" text="图片">多张清单按上传顺序提取，可在作品详情校对原文。</HelpHint></> : <><HelpHint label="账号截图" text="王者荣耀 · 账号截图">生成图片时同步附上可编辑的账号描述。</HelpHint></>}>
       <div className={mobile ? "ui-stack" : "ui-stack art-input-panel"}>
-        {!data && !runtime.error && <DetailLoading compact message="正在读取模型配置…" />}
-        {data && (!data.mode ? <Alert type="info" message="模型尚未配置，仍可用文字转描述或上传学习样图。" />
-          : <div className={mobile ? undefined : "art-runtime"}>{!mobile && (data.mode === "LOCAL" ? <DesktopOutlined aria-hidden /> : <CloudOutlined aria-hidden />)}{config}执行{data.status === "WAITING_DEVICE" ? " · 电脑离线，任务将等待上线" : ""}。图片将发送至 {data.provider}。</div>)}
+        {(!runtime.error || data) && <div className="art-model-status">
+          {!data && !runtime.error && <DetailLoading compact message="正在读取模型配置…" />}
+          {data && (!data.mode ? <Alert type="info" message="模型尚未配置，仍可用文字转描述或上传学习样图。" />
+            : <div className={mobile ? undefined : "art-runtime"}>{!mobile && (data.mode === "LOCAL" ? <DesktopOutlined aria-hidden /> : <CloudOutlined aria-hidden />)}{config}执行{data.status === "WAITING_DEVICE" ? " · 电脑离线，任务将等待上线" : ""}。图片将发送至 {data.provider}。</div>)}
+        </div>}
         {describe && <small>上传同一账号的游戏主页、皮肤截图或卖号清单图。</small>}
         <ArtworkUpload describe={describe} key={describe ? "describe" : tab} learning={learning} disabled={!learning && !data?.mode}
           onSaved={job => learning ? setRefresh(value => value + 1) : navigate(route("works") + "/" + job)} />

@@ -1,0 +1,42 @@
+.h5-payroll-loading {
+  display: grid;
+  /* 与实页相邻卡片的间距、边框和内边距合计一致。 */
+  gap: calc(var(--space-4) + var(--space-compact));
+  & > div {
+    background: var(--color-antd-bg-container);
+    border-radius: var(--radius-lg);
+    padding-inline: var(--space-2);
+    display: grid;
+    align-content: space-evenly;
+  }
+  & span {
+    display: block;
+    height: var(--space-3);
+    background: var(--color-border);
+    border-radius: var(--radius-control);
+  }
+  & .h5-payroll-loading__toolbar {
+    min-height: 130px;
+    & span:first-child { width: 72%; }
+    & span:nth-child(2) { height: var(--space-6); }
+    & span:last-child { width: 45%; }
+  }
+  & .h5-payroll-loading__totals {
+    min-height: 131px;
+    & span { width: 45%; }
+    & span:first-child { height: var(--space-6); width: 36%; }
+    @media (max-width: 370px) { min-height: 127px; }
+    @media (min-width: 421px) { min-height: 99px; }
+  }
+  & .h5-payroll-loading__list {
+    & > span { width: 30%; margin-block: calc(var(--space-4) + var(--border-w)); }
+    & > div {
+      display: grid;
+      align-content: center;
+      gap: var(--space-2);
+      min-height: 70px;
+      border-top: var(--border-w) solid var(--color-border);
+      & span { background: linear-gradient(90deg, var(--color-border) 40%, transparent 40% 65%, var(--color-border) 65%); }
+    }
+  }
+}

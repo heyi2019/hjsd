@@ -17,6 +17,7 @@
 }
 .report-columns__labels > div { display: grid; justify-items: center; gap: 4px; overflow-wrap: anywhere; }
 .report-columns__labels svg { flex-shrink: 0; }
+.profit-waterfall .ui-chart-region { min-height: 200px; }
 .profit-waterfall .ui-stat {
   border: none;
   padding: 0;

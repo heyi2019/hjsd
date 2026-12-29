@@ -181,7 +181,7 @@ export function OrderFormFieldsPanel({
           <PermissionButton permission="field-definition.manage" htmlType="button" disabled={saving} onClick={() => setCreateOpen(false)}>取消新增</PermissionButton>
         </div>
       ) : null}
-      {common && <SectionManagementCard controller={controller} />}
+      {common && (opened || !rowsLoading) && <SectionManagementCard controller={controller} />}
     </section>
   );
 }

@@ -132,16 +132,18 @@ export function SequencesPanel() {
             pagination={false}
             emptyText="暂无编号序列"
           />
-          <Typography.Title level={3} className="ui-section-heading">按订单派生的编号</Typography.Title>
-          <Descriptions column={1} size="small" bordered>
-            <Descriptions.Item label="分期合约号">首次为 HS0001-FQ；取消后重新创建可为 HS0001-FQ-02、HS0001-FQ-03。</Descriptions.Item>
-            <Descriptions.Item label="返点单号">按订单递增，例如 HS0001-RB01、HS0001-RB02。</Descriptions.Item>
-            <Descriptions.Item label="订单事件号">按订单和事件类型递增，例如 HS0001-EV-BUY-01。</Descriptions.Item>
-          </Descriptions>
-          <Typography.Title level={3} className="ui-section-heading">其他编号规则</Typography.Title>
-          <Descriptions column={1} size="small" bordered>
-            <Descriptions.Item label="员工编号">由用户 ID 生成，例如 yy001，至少 3 位数字。</Descriptions.Item>
-          </Descriptions>
+          {(!loading || loadedRows != null) && <>
+            <Typography.Title level={3} className="ui-section-heading">按订单派生的编号</Typography.Title>
+            <Descriptions column={1} size="small" bordered>
+              <Descriptions.Item label="分期合约号">首次为 HS0001-FQ；取消后重新创建可为 HS0001-FQ-02、HS0001-FQ-03。</Descriptions.Item>
+              <Descriptions.Item label="返点单号">按订单递增，例如 HS0001-RB01、HS0001-RB02。</Descriptions.Item>
+              <Descriptions.Item label="订单事件号">按订单和事件类型递增，例如 HS0001-EV-BUY-01。</Descriptions.Item>
+            </Descriptions>
+            <Typography.Title level={3} className="ui-section-heading">其他编号规则</Typography.Title>
+            <Descriptions column={1} size="small" bordered>
+              <Descriptions.Item label="员工编号">由用户 ID 生成，例如 yy001，至少 3 位数字。</Descriptions.Item>
+            </Descriptions>
+          </>}
         </>
       )}
     </ListCard>

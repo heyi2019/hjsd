@@ -217,13 +217,10 @@
 }
 
 .h5-finance .funds-overview {
-  & .h5-funds-capital[aria-busy="true"] { min-height: 230px; }
+  & .h5-funds-capital[aria-busy="true"] { min-height: 237px; }
   & .h5-funds-period[aria-busy="true"] { min-height: 214px; }
   & .daily-funds-trend-card:has(.ant-skeleton) { min-height: 252px; }
-  @media (max-width: 420px) {
-    & .h5-funds-period[aria-busy="true"] { min-height: 236px; }
-  }
   @media (max-width: 370px) {
-    & .daily-funds-trend-card:has(.ant-skeleton) { min-height: 271px; }
+    & .h5-funds-capital[aria-busy="true"] { min-height: 234px; }
   }
 }

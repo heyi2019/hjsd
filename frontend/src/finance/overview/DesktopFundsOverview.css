@@ -209,6 +209,7 @@
 
 /* 与现有图表面板同高，换列沿用 desktop-visuals 的容器规则。 */
 .finance-desktop .funds-dashboard {
-  & .visual-panel[aria-busy="true"] { min-height: 314px; }
-  & .daily-funds-trend-card:has(.ant-skeleton) { min-height: 320px; }
+  & .visual-panel { min-height: 314px; }
+  & .daily-funds-trend-card { min-height: 320px; }
+  & .daily-funds-empty { display: grid; place-items: center; min-height: 176px; }
 }

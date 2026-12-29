@@ -195,6 +195,12 @@
   font: var(--font-caption);
   font-variant-numeric: tabular-nums;
 }
+/* 与三行消息占位等高，空态不推动业务总览。 */
+.h5-latest-messages > section[aria-label="最新消息"] {
+  min-height: 118px;
+  display: grid;
+  align-content: center;
+}
 .h5-latest-messages__row time { margin: 0; line-height: 1.3; font-size: var(--fs-caption-1); }
 
 :root[data-h5-period][data-dark-surface="black"] .h5-latest-messages {

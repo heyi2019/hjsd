@@ -238,7 +238,7 @@ export function PayrollPanel({ active = true, pools, balances = {}, fundsReady, 
     {mobile ? <H5FinanceList className="h5-payroll-list" icon={<FileTextOutlined aria-hidden />} title="工资明细" unit="人"
       count={!salary || error ? null : rows.length}
       help={help}>
-      {awaitingPeriod && <H5PayrollLoading />}
+      {awaitingPeriod && <H5PayrollLoading detailsOnly />}
       {/* 保留同一员工的展开状态，切期等待期间不展示上一期金额。 */}
       <div hidden={awaitingPeriod}>{table}</div>
     </H5FinanceList> : <DataTableLoadingProvider preparing={awaitingPeriod}>{table}</DataTableLoadingProvider>}

@@ -196,7 +196,7 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
           ) : null}
         </>
       }
-      exportAction={<ReportExportButton name="commission" personName={employeeOptions.get(selectedUserId)?.name} params={{ ...commissionParams, sort_desc: sortDesc }} />}
+      exportAction={<ReportExportButton disabled={loading || Boolean(error) || correctingPage} name="commission" personName={employeeOptions.get(selectedUserId)?.name} params={{ ...commissionParams, sort_desc: sortDesc }} />}
       notices={<>
         <ErrorBanner error={error} onRetry={reload} retrying={loading} />
         <ErrorBanner error={employeeError} onRetry={() => { void reloadEmployees().catch(() => undefined); }} />

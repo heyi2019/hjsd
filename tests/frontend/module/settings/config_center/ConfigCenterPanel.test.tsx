@@ -316,8 +316,8 @@ describe("ConfigCenterPanel", () => {
     await waitFor(() => expect(optionSetsApi.addItem).toHaveBeenCalledWith("SUPPLIER_SOURCE", "供货渠道甲"));
 
     await ui.click(screen.getByTestId("center-nav-studio-expense-items"));
-    expect(screen.getByRole("tab", { name: "支出" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "收入" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "支出" })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "收入" })).toBeVisible();
     await ui.click(await screen.findByRole("button", { name: "新增" }));
     const expenseForm = (await screen.findByRole("button", { name: "保存支出科目" })).closest("form")!;
     const expenseInput = within(expenseForm).getByPlaceholderText("请输入名称");

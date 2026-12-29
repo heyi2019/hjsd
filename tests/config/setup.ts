@@ -1,9 +1,12 @@
 // vitest 入口会同时注册 matchers 并扩展 expect 的类型（jest-dom v7 提供 vitest.d.ts）
 import "@testing-library/jest-dom/vitest";
 import { afterEach, vi } from "vitest";
-import { act, cleanup } from "@testing-library/react";
+import { act, cleanup, configure } from "@testing-library/react";
 import { installStyleReads } from "@fixtures/shared/ui/computed-style";
 import { resetTestBrowserState } from "@fixtures/shared/browser-state";
+
+// 并行冷启动时按需加载的弹窗可能超过默认的 1 秒。只等到条件成立，单项显式时限仍优先。
+configure({ asyncUtilTimeout: 5000 });
 
 // jsdom 不加载浏览器默认表单样式；rc-textarea 计算自动高度时需要可解析的像素值。
 const textareaDefaults = document.createElement("style");

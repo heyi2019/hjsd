@@ -7,7 +7,9 @@ const isCount = (value: number) => Number.isSafeInteger(value) && value >= 0;
 const hasRows = (value: unknown): value is object[] => Array.isArray(value) && value.every(isRecord);
 
 export function validOverview(data: DataCenterSummary) {
-  return isCount(data.order_count) && isCount(data.active_order_count) && data.active_order_count <= data.order_count;
+  return isCount(data.order_count) && isCount(data.active_order_count) && data.active_order_count <= data.order_count
+    && [data.operating_profit, data.recognized_income, data.recognized_expense,
+      data.in_transit_cost, data.deposit_held, data.sold_cost].every(value => value == null || isDecimalString(value));
 }
 
 export function validDaily(data: { items: DailyPnlRow[] }) {

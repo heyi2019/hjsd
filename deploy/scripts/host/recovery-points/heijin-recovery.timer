@@ -1,0 +1,10 @@
+[Unit]
+Description=Create a verified ERP recovery point daily at 03:10 Beijing time
+
+[Timer]
+OnCalendar=*-*-* 03:10:00 Asia/Shanghai
+Persistent=true
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

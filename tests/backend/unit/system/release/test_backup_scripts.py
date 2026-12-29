@@ -16,12 +16,14 @@ PostgreSQL 与 docker，可在 CI 与本地秒级跑完。
 """
 from __future__ import annotations
 
+from datetime import date, timedelta
 import hashlib
 import os
 import shutil
 import stat
 import subprocess
 from pathlib import Path
+import pytest
 import _repo  # 仓库根解析：向上找 pytest.ini，避免写死 parents[N]
 
 PROJECT_ROOT = _repo.REPO_ROOT
@@ -322,3 +324,79 @@ def test_restore_is_single_transaction_and_tolerates_broken_backup(tmp_path: Pat
 
     assert result.returncode != 0
     assert "pg_restore 失败" in result.stderr
+
+
+@pytest.fixture
+def recovery(monkeypatch):
+    monkeypatch.syspath_prepend(str(DEPLOY_SCRIPTS / "host" / "recovery-points"))
+    import recovery_points
+    return recovery_points
+
+
+def test_recovery_retains_distinct_days_and_calendar_weeks(recovery):
+    """恢复点滚动保留七天和前四周，跨年及同日重复不挤掉历史。"""
+    day = date(2027, 1, 6)
+    dates = [day - timedelta(days=i) for i in range(50)]
+    retained = set(dates) - recovery.expired(dates + [day] * 20)
+    assert retained == set(dates[:7]) | {dates[i] for i in (10, 17, 24, 31)}
+    assert not recovery.expired(dates[::8])
+    sparse = [day - timedelta(days=i * 8) for i in range(14)]
+    assert recovery.expired(sparse) == set(sparse[11:])
+
+
+def test_recovery_failure_keeps_prior_backup_and_retries(recovery, tmp_path, monkeypatch):
+    """恢复演练失败保留旧备份，成功后同日再跑不能替换已验证的恢复点。"""
+    day = date(2026, 12, 29)
+    def capture(stage, previous):
+        (stage / "partial").write_text("incomplete")
+        raise ValueError("restore failed")
+    def success(stage, previous):
+        return dict(files=1, attachment=1, artwork=0, revision="0023")
+    monkeypatch.setattr(recovery, "capture", success)
+    recovery.daily(tmp_path, day)
+    monkeypatch.setattr(recovery, "capture", capture)
+    recovery.daily(tmp_path, day)
+    with pytest.raises(ValueError, match="restore failed"):
+        recovery.daily(tmp_path, day + timedelta(days=1))
+    assert list(tmp_path.iterdir()) == [tmp_path / day.isoformat()]
+    assert set(recovery.published(tmp_path)) == {day}
+
+
+def test_recovery_verifies_attachment_digest_and_artwork_preview(recovery):
+    """附件丢失、同尺寸内容损坏和作图缩略图缺失都必须阻止发布备份。"""
+    files = {"a": [10, "abc"], "artwork/b": [12, "def"], "artwork/b.jpg": [3, "ghi"]}
+    rows = [("attachment", "a", 10, "abc"), ("artwork", "b", 12, "def")]
+    assert recovery.match_files(files, rows) == {"attachment": 1, "artwork": 1}
+    for key in files:
+        incomplete = files.copy()
+        incomplete.pop(key)
+        with pytest.raises(ValueError):
+            recovery.match_files(incomplete, rows)
+    with pytest.raises(ValueError):
+        recovery.match_files(dict(files, a=[10, "xyz"]), rows)
+
+
+def test_recovery_links_only_identical_backup_files(recovery, tmp_path):
+    """仅同内容的历史备份文件允许复用，拒绝符号链接。"""
+    old = tmp_path / "old" / "attachments"
+    new = tmp_path / "new" / "attachments"
+    for path in (old, new):
+        path.mkdir(parents=True)
+        (path / "same").write_bytes(b"abc")
+        (path / "diff").write_bytes(path.parent.name.encode())
+    recovery.attachments(new, old.parent)
+    assert (new / "same").samefile(old / "same")
+    assert not (new / "diff").samefile(old / "diff")
+    (new / "link").symlink_to(old / "same")
+    with pytest.raises(ValueError):
+        recovery.attachments(new, None)
+
+
+def test_recovery_rotation_excludes_unmanaged_paths(recovery, tmp_path):
+    """未验证目录和外部软链接不进入清理范围。"""
+    folder = tmp_path / "2026-11-01"
+    folder.mkdir()
+    (folder / "verified.json").write_text('{"format":"other"}')
+    (tmp_path / "2026-11-02").symlink_to(folder)
+    (tmp_path / "2026-11-03").mkdir()
+    assert recovery.published(tmp_path) == {}

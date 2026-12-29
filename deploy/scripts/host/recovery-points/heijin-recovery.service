@@ -1,0 +1,20 @@
+[Unit]
+Description=Verify ERP database and attachments in a private recovery point
+After=docker.service
+StartLimitIntervalSec=3h
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B /usr/local/lib/heijin-recovery/recovery_points.py
+UMask=0077
+Nice=12
+IOSchedulingClass=idle
+TimeoutStartSec=20min
+Restart=on-failure
+RestartSec=15min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/backups/heijin-recovery /opt/heijin/deploy/.local-cd.lock
+ProtectHome=read-only

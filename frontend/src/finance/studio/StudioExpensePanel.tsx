@@ -61,7 +61,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
   };
   const { poolNames } = usePoolIndex(pools);
   const { arrange, view: listView } = useListViewColumns("STUDIO_CASHFLOW", !mobile);
-  const { sortDesc, setSortDesc, flows, summary, expenseItems, incomeItems, loading, error, category, setCategory, onPageChange, page, pageSize, retry, retrying, reloadCurrent } = useStudioLedger(periodState, ctrl?.active ?? true, listView?.page_size ?? 10);
+  const { sortDesc, setSortDesc, flows, summary, expenseItems, incomeItems, loading, error, category, setCategory, onPageChange, page, pageSize, retry, retrying, reloadCurrent } = useStudioLedger(periodState, ctrl?.active ?? true, listView?.page_size ?? 10, mobile);
   // 与账簿同时读取历史及当前科目，共用一次词典请求和失败重试。
   const loadCategories = periodState.ready && (ctrl?.active ?? true);
   const expenseHistory = useOptionSetWithHistory(STUDIO_EXPENSE_ITEM_SET, loadCategories);
@@ -169,7 +169,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
     <div className="ui-stack">
       <ListPanelCard desktopLayout="summary" className="studio-expense-shell" title="工作室运营" hideTitle
         filterClassName="studio-expense-filters" filterLayout="period"
-        periodControl={<BusinessPeriodPicker label="工作室支出日期区间" state={periodState} />}
+        periodControl={<BusinessPeriodPicker part={mobile ? undefined : "presets"} label="工作室支出日期区间" state={periodState} />}
         activeFilterCount={Number(Boolean(category)) + Number(mobile && Boolean(periodState.period))}
         primaryControl={mobile && register}
         notices={
@@ -180,7 +180,7 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
         }
         shortcuts={!mobile && <TimeOrderControl descending={sortDesc} onChange={setSortDesc} />}
         sortAction={!mobile && register}
-        filters={<ToolbarSelect
+        filters={mobile && <ToolbarSelect
           aria-label="工作室收支科目"
           allowClear
           value={category}

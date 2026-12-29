@@ -196,7 +196,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(employeesApi.list).toHaveBeenCalledTimes(2);
   });
 
-  it("日期筛选和登记日期复用库存中心的日期选择器", async () => {
+  it("PC 仅显示快捷期间，记一笔保留登记日期选择器", async () => {
     mockOptionSets();
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
 
@@ -205,9 +205,8 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(screen.getByText("时序").closest(".ui-toolbar-tools")).toBeNull();
     expect(screen.getByRole("button", { name: /记一笔/ }).closest(".ui-toolbar-tools")?.lastElementChild)
       .toBe(screen.getByRole("button", { name: /记一笔/ }));
-    expect(screen.getByPlaceholderText("开始日期")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("结束日期")).toBeInTheDocument();
-    expect(screen.getAllByLabelText("工作室支出日期区间")).toHaveLength(2);
+    expect(screen.queryByLabelText("工作室支出日期区间")).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "工作室收支科目" })).not.toBeInTheDocument();
 
     await ui.click(await screen.findByRole("button", { name: /记一笔/ }));
     const modal = document.querySelector(".ant-modal-content") as HTMLElement;

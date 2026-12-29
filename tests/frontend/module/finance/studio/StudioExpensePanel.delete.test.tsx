@@ -31,7 +31,7 @@ vi.mock("@/shared/api/stocks.api");
 const expenseFlows = setupStudioExpenses({ revision: "rent-v1", note: "十月租金" });
 
 describe("StudioExpensePanel：工作室支出", () => {
-  it("确认删除仅提交一次，完成后从当前科目明细移除流水", async () => {
+  it("确认删除仅提交一次，完成后从当前期间明细移除流水", async () => {
     let finish!: () => void;
     const pending = new Promise<void>((resolve) => { finish = resolve; });
     const summary = vi.mocked(studioExpensesApi.summary);
@@ -41,8 +41,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     });
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("CF-001");
-    await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
-    await ui.click(await screen.findByText("房租", { selector: ".ant-select-item-option-content" }));
+    await ui.click(screen.getByRole("button", { name: "本期" }));
     const row = (await screen.findByText("CF-001")).closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: "删除" }));
     let modal = await screen.findByRole("dialog", { name: "删除工作室收支" });
@@ -67,7 +66,7 @@ describe("StudioExpensePanel：工作室支出", () => {
     await act(async () => { finish(); await pending; });
     expect(await screen.findByText("没有符合条件的工作室收支，请调整筛选条件")).toBeInTheDocument();
     expect(summary).toHaveBeenCalledTimes(callsBeforeRefresh + 1);
-    expect(summary).toHaveBeenLastCalledWith(expect.objectContaining({ category: "房租" }));
+    expect(summary).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: expect.any(String) }));
     expect(screen.queryByRole("cell", { name: "CF-001" })).toBeNull();
   });
 

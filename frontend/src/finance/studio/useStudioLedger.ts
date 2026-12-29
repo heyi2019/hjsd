@@ -10,7 +10,7 @@ import { useOptionSetResource } from "@/shared/lib/options/optionSets";
 import type { PeriodState } from "../../shared/state/businessPeriod";
 import { useActiveReload } from "../../shared/reload/useActiveReload";
 
-export function useStudioLedger(periodState: PeriodState, active: boolean, defaultSize = 10) {
+export function useStudioLedger(periodState: PeriodState, active: boolean, defaultSize = 10, categoryEnabled = true) {
   const [sortDesc, setSortDesc] = useState(true);
   const [summary, setSummary] = useState<Awaited<ReturnType<typeof studioExpensesApi.summary>> | null>(null);
   const expenseResource = useOptionSetResource(STUDIO_EXPENSE_ITEM_SET, periodState.ready && active);
@@ -21,7 +21,8 @@ export function useStudioLedger(periodState: PeriodState, active: boolean, defau
   const retryInFlight = useRef(false);
   const retrySequence = useLatestRequest();
 
-  const [category, setCategory] = useState<string | undefined>(undefined);
+  const [selectedCategory, setCategory] = useState<string>();
+  const category = categoryEnabled ? selectedCategory : undefined;
 
   const from = periodState.period?.from ?? "";
   const to = periodState.period?.to ?? "";

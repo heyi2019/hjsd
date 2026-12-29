@@ -891,10 +891,14 @@ describe("ReportsPage：经营中心报表", () => {
     renderLight(<ReportsPage />, { user: "admin" });
     expect(await screen.findByRole("button", { name: "本期" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "上期" })).toBeInTheDocument();
-    const pane = document.querySelector(".ant-tabs-tabpane-active") as HTMLElement;
-    await ui.click(screen.getByRole("button", { name: "筛选" }));
+    expect(screen.getByRole("tab", { name: "经营总览" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "经营总览" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "筛选" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("报表日期区间")).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("button", { name: "全部" }));
+    await waitFor(() => expect(reportsApi.dataCenter).toHaveBeenLastCalledWith(undefined));
     await ui.click(screen.getByRole("button", { name: "本期" }));
-    expect(antdRangeValues(pane)).toEqual([currentReportPeriod(dayjs()).from, currentReportPeriod(dayjs()).to]);
+    await waitFor(() => expect(reportsApi.dataCenter).toHaveBeenLastCalledWith(currentReportPeriod()));
   });
 
   it("我的收益不依赖全员员工目录", async () => {
@@ -1269,7 +1273,7 @@ describe("ReportsPage：经营中心报表", () => {
     renderLight(<ReportsPage onNavigate={onNavigate} />, { user: "admin" });
     await gotoTab("经营总览");
     expect((await screen.findAllByText("经营利润")).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "筛选" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "筛选" })).not.toBeInTheDocument();
     expect(screen.queryAllByRole("button", { name: /^查看(订单利润|经营损益|分润对账)$/ })).toHaveLength(0);
     await gotoTab("订单利润");
     expect(screen.getByRole("tab", { name: "订单利润" })).toHaveAttribute("aria-selected", "true");

@@ -8,6 +8,7 @@ import { useSession } from "../../shared/state/session";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { currentReportPeriod, previousReportPeriod, samePeriod } from "../../shared/lib/reportPeriod";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
 import { H5CashflowList, h5CashflowLayout } from "@h5/finance/cashflow/H5Cashflow";
@@ -196,6 +197,10 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
       remove: () => setCashflowCategory("") },
   ].filter(condition => condition.value);
   const hasFilters = conditions.length > 0;
+  // 窄窗或其他页面带入的条件仍允许移除，快捷期间不再重复展示。
+  const showDesktopSummary = detailTitle || conditions.some(condition => !condition.dateRange)
+    || (periodState.period && !samePeriod(periodState.period, currentReportPeriod(undefined, periodState.startDay))
+      && !samePeriod(periodState.period, previousReportPeriod(undefined, periodState.startDay)));
   const clearConditions = () => conditions.forEach(condition => condition.remove());
   const filterSummary = <div className="cashflow-active-filters" role="group" aria-label="当前筛选条件">
     {conditions.map(({ label, value, remove, dateRange }) => <button type="button" key={label} className="ui-period-shortcut cashflow-filter-chip"
@@ -312,15 +317,15 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
   return (
     <ListPanelCard desktopLayout="summary" title={detailTitle ?? "资金明细"} hideTitle={!detailTitle} className="finance-cashflow"
       filterClassName={mobile ? "finance-cashflow-filters" : undefined} filterLayout="period"
-      periodControl={!detailTitle ? <BusinessPeriodPicker label="流水日期区间" state={periodState} /> : undefined}
-      collapseDesktopFilters={!detailTitle}
+      periodControl={mobile && !detailTitle ? <BusinessPeriodPicker label="流水日期区间" state={periodState} /> : undefined}
+      shortcuts={!mobile && !detailTitle && <BusinessPeriodPicker part="presets" state={periodState} />}
       filterAfterPrimary
       activeFilterCount={conditions.length}
       primaryControl={
         <SearchInput aria-label="流水搜索" searchButtonLabel="搜索流水" onSearch={() => ctrl.submitCashflowSearch()} value={cashflowKeyword} title={`搜索${[...searchableFields, "流水号", "类别", "金额"].join(" / ")}`} placeholder={searchableFields.join(" / ")} onChange={(event) => setCashflowKeyword(event.target.value)} />
       }
       sortAction={!mobile && <TimeOrderControl descending={cashflowSortDesc} onChange={setCashflowSortDesc} />}
-      filters={(!detailTitle || periodDrilldown) &&
+      filters={((mobile && !detailTitle) || periodDrilldown) &&
         <>
           <ToolbarSelect aria-label="流水资金账户" allowClear disabled={filtersDisabled || !fundsReady} value={cashflowPoolId} placeholder="全部资金账户" options={distinguishPools(pools).map((pool) => ({ value: pool.id, label: pool.name }))} onChange={setCashflowPoolId} />
           {!detailTitle && <ToolbarSelect aria-label="流水方向" allowClear disabled={filtersDisabled} value={cashflowDirection} placeholder="全部收支" options={flowDirectionOptions ?? []} onChange={setCashflowDirection} />}
@@ -357,7 +362,7 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
         : <AmountCountSummary status={summaryStatus} items={summaryItems}
             extraCards={[{ label: "笔数", value: cashflowTotal }]} />}
     >
-      {!mobile && filterSummary}
+      {!mobile && showDesktopSummary && filterSummary}
       {mobile ? <H5CashflowList title={detailTitle ? "资金流水" : undefined} count={summaryStatus === "ready" ? cashflowTotal : null}
         descending={cashflowSortDesc} onChange={setCashflowSortDesc}>
         {table}

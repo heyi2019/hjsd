@@ -8,7 +8,7 @@ import { H5PeriodFilterBar } from "@h5/shared/ui/H5PeriodFilterBar";
 import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { OutstandingDepositsModal } from "./OutstandingDepositsModal";
 import { useSession } from "@/shared/state/session";
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { cloneElement, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { OrderProfit } from "./profit/OrderProfitReport";
 import { MonthlyPnl } from "./profit/MonthlyPnlReport";
 import { ProfitWaterfall } from "./profit/ProfitWaterfall";
@@ -188,8 +188,8 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
       monthlyAmount={summary?.[detail.metric === "studio_expense" ? "studio_cost" : detail.metric]}
       amountLabel={"期间" + labels[detail.metric]} onChanged={reload} onClose={() => setDetail(null)} />}
     {mobile ? content : (
-      <ListPanelCard desktopLayout="summary" className="report-data-center" title="经营总览"
-        notices={error} periodControl={range?.picker} collapseDesktopFilters>
+      <ListPanelCard desktopLayout="summary" className="report-data-center" title="经营总览" hideTitle
+        notices={error} periodControl={range?.picker && cloneElement(range.picker, { part: "presets" })}>
         {content}
       </ListPanelCard>
     )}

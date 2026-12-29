@@ -35,11 +35,15 @@ vi.mock("@/shared/api/stocks.api");
 const expenseFlows = setupStudioExpenses();
 
 describe("StudioExpensePanel：工作室支出", () => {
-  it("手机工作室期间和科目收在筛选中，展开后仅手工流水可编辑删除", async () => {
+  function useMobileViewport() {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation(query => ({
       ...media, media: query, matches: query.includes("max-width: 640px"),
     }));
+  }
+
+  it("手机工作室期间和科目收在筛选中，展开后仅手工流水可编辑删除", async () => {
+    useMobileViewport();
     vi.mocked(studioExpensesApi.summary).mockResolvedValue(studioExpenseSummary([
       { ...expenseFlows[0], note: "十月房租", proof_files: [{ id: 81, file_name: "房租.mp4" }], operator: "何一" },
       { ...expenseFlows[1], category: "工资", entry_source: "PAYROLL" },
@@ -76,11 +80,10 @@ describe("StudioExpensePanel：工作室支出", () => {
 
   it("筛选无工作室流水时可清空筛选恢复列表", async () => {
     vi.mocked(studioExpensesApi.summary).mockImplementation(async (params) =>
-      params?.category ? studioExpenseSummary([]) : studioExpenseSummary(expenseFlows as never));
+      params?.occurred_from ? studioExpenseSummary([]) : studioExpenseSummary(expenseFlows as never));
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("CF-001");
-    await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
-    await ui.click(await screen.findByText("房租", { selector: ".ant-select-item-option-content" }));
+    await ui.click(screen.getByRole("button", { name: "本期" }));
     expect(await screen.findByText("没有符合条件的工作室收支，请调整筛选条件")).toBeVisible();
     await ui.click(screen.getByRole("button", { name: "清空工作室筛选条件" }));
     expect(screen.getByRole("button", { name: "全部" })).toHaveFocus();
@@ -232,18 +235,20 @@ describe("StudioExpensePanel：工作室支出", () => {
   });
 
   it("科目筛选可选择工作室收入科目", async () => {
+    useMobileViewport();
     const income = { ...expenseFlows[0], flow_no: "CF-IN", category: "studio_income_item_01", direction: "IN", amount: "800.00" };
     vi.mocked(studioExpensesApi.summary).mockImplementation(async (params) =>
       params?.category === "studio_income_item_01"
         ? studioExpenseSummary([income] as never, { income: "800.00", net: "800.00" })
         : studioExpenseSummary(expenseFlows as never));
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
-    await screen.findByText("CF-001");
+    await screen.findByText("房租");
+    await ui.click(screen.getByRole("button", { name: /^筛选/ }));
     await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
     await ui.click(await screen.findByText("货款", { selector: ".ant-select-item-option-content" }));
-    expect(await screen.findByText("CF-IN")).toBeInTheDocument();
+    expect(await screen.findByText("货款", { selector: "td *" })).toBeInTheDocument();
     expect(vi.mocked(studioExpensesApi.summary)).toHaveBeenLastCalledWith(expect.objectContaining({ category: "studio_income_item_01" }));
-    expect(screen.queryByText("CF-001")).toBeNull();
+    expect(screen.queryByText("房租", { selector: "td *" })).toBeNull();
   });
   it("历史支出科目删除后仍显示归档名称", async () => {
     vi.mocked(optionSetsApi.list).mockResolvedValue({ items: [
@@ -271,9 +276,8 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(await screen.findByText("CF-002")).toBeInTheDocument();
     expect(vi.mocked(studioExpensesApi.summary)).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 10, offset: 10 }));
     expect(screen.queryByText("CF-001")).toBeNull();
-    await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
-    await ui.click(await screen.findByText("房租", { selector: ".ant-select-item-option-content" }));
-    await waitFor(() => expect(vi.mocked(studioExpensesApi.summary)).toHaveBeenLastCalledWith(expect.objectContaining({ category: "房租", offset: 0 })));
+    await ui.click(screen.getByRole("button", { name: "本期" }));
+    await waitFor(() => expect(vi.mocked(studioExpensesApi.summary)).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: expect.any(String), offset: 0 })));
     expect(await screen.findByText("CF-001")).toBeInTheDocument();
   });
   it("已冲销原流水在筛选结果中不显示编辑和删除", async () => {
@@ -346,12 +350,11 @@ describe("StudioExpensePanel：工作室支出", () => {
     expect(await within(row).findByText("历史员工")).toBeInTheDocument();
   });
 
-  it("切换科目请求失败时隐藏旧流水，重试后显示当前结果", async () => {
+  it("切换期间请求失败时隐藏旧流水，重试后显示当前结果", async () => {
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("CF-001");
     vi.mocked(studioExpensesApi.summary).mockRejectedValueOnce(new Error("筛选读取失败"));
-    await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
-    await ui.click(await screen.findByText("日用", { selector: ".ant-select-item-option-content" }));
+    await ui.click(screen.getByRole("button", { name: "上期" }));
     expect(await screen.findByText(/筛选读取失败/)).toBeVisible();
     expect(screen.queryByText("CF-001")).toBeNull();
     expect(screen.queryByRole("button", { name: "编辑" })).toBeNull();
@@ -360,29 +363,27 @@ describe("StudioExpensePanel：工作室支出", () => {
     await ui.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("CF-002")).toBeInTheDocument();
     expect(screen.queryByText("CF-001")).toBeNull();
-    expect(vi.mocked(studioExpensesApi.summary)).toHaveBeenLastCalledWith(expect.objectContaining({ category: "日用" }));
+    expect(vi.mocked(studioExpensesApi.summary)).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: expect.any(String) }));
   });
 
-  it("筛选失败后切换科目时显示新请求状态而非旧错误", async () => {
+  it("筛选失败后切换期间时显示新请求状态而非旧错误", async () => {
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
     await screen.findByText("CF-001");
     vi.mocked(studioExpensesApi.summary).mockRejectedValueOnce(new Error("筛选读取失败"));
-    await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
-    await ui.click(await screen.findByTitle("日用"));
+    await ui.click(screen.getByRole("button", { name: "上期" }));
     expect(await screen.findByText("筛选读取失败")).toBeVisible();
 
     let finish!: (value: Awaited<ReturnType<typeof studioExpensesApi.summary>>) => void;
     const pending = new Promise<Awaited<ReturnType<typeof studioExpensesApi.summary>>>((resolve) => { finish = resolve; });
     vi.mocked(studioExpensesApi.summary).mockReturnValueOnce(pending);
-    await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
-    await ui.click(await screen.findByTitle("房租"));
+    await ui.click(screen.getByRole("button", { name: "本期" }));
     expect(screen.queryByText("筛选读取失败")).not.toBeInTheDocument();
     await act(async () => { finish(studioExpenseSummary([expenseFlows[0]] as never)); await pending; });
     expect(await screen.findByText("CF-001")).toBeVisible();
   });
 
   it("旧筛选请求后到不覆盖新筛选结果（请求竞态保护）", async () => {
-    // 第一次（全部科目）请求卡住，第二次（切到「房租」）立即返回新数据；
+    // 第一次（全部期间）请求卡住，第二次（切到本期）立即返回新数据；
     // 随后 resolve 第一次旧请求——若没有序号保护，旧数据会覆盖新数据。
     type SummaryResponse = Awaited<ReturnType<typeof studioExpensesApi.summary>>;
     let resolveFirst!: (value: SummaryResponse) => void;
@@ -397,9 +398,8 @@ describe("StudioExpensePanel：工作室支出", () => {
       );
     renderLight(<TestStudioExpensePanel />, { user: "admin" });
 
-    // 等第二次请求（切科目）完成，显示新数据。
-    await ui.click(screen.getByRole("combobox", { name: "工作室收支科目" }));
-    await ui.click(await screen.findByTitle("房租"));
+    // 等第二次请求（切期间）完成，显示新数据。
+    await ui.click(screen.getByRole("button", { name: "本期" }));
     await screen.findByText("新科目的流水");
 
     // 旧请求此时才返回：不得覆盖新筛选结果。

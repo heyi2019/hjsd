@@ -421,6 +421,26 @@ it("保存关联提交原始客户集合并在请求中防止重复提交", asyn
 });
 
 
+it("同一依据连点只请求一次，切换依据后旧响应不能覆盖当前消息", async () => {
+  vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "业务群", kind: "GROUP", account: "wxid_self_1234", owner_id: 1, can_manage: true, customer_ids: [] }], total: 1, limit: 20, offset: 0 } as never);
+  vi.mocked(wechatApi.messages).mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 } as never);
+  vi.mocked(wechatApi.analyses).mockResolvedValue([{ id: 42, kind: "BATCH_SUMMARY", summary: "有合作需求", evidence_ids: [200, 201], manual_summary: null, status: "COMPLETE" }] as never);
+  let finish!: (value: Awaited<ReturnType<typeof wechatApi.message>>) => void;
+  vi.mocked(wechatApi.message).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValue({ id: 201, sent_at: 1796928090, sender: "甲", kind: "text", content: "新依据内容" } as never);
+  render(<WechatPanel active />);
+  fireEvent.click(await screen.findByRole("button", { name: "查看聊天" }));
+  const first = await screen.findByRole("button", { name: "查看依据 200" });
+  fireEvent.click(first);
+  fireEvent.click(first);
+  expect(wechatApi.message).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "查看依据 201" }));
+  expect(await screen.findByText(/新依据内容/)).toBeVisible();
+  await act(async () => finish({ id: 200, sent_at: 1796928090, sender: "乙", kind: "text", content: "旧依据内容" } as never));
+  expect(screen.queryByText(/旧依据内容/)).toBeNull();
+  expect(screen.getByText(/新依据内容/)).toBeVisible();
+});
+
 it("分析依据在当前消息页之外时不显示企业微信内部标识", async () => {
   vi.mocked(wechatApi.list).mockResolvedValue({ items: [{ id: 7, name: "业务群", kind: "GROUP", account: "wxid_self_1234", owner_id: 1, can_manage: true, customer_ids: [] }], total: 1, limit: 20, offset: 0 } as never);
   vi.mocked(wechatApi.messages).mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 } as never);

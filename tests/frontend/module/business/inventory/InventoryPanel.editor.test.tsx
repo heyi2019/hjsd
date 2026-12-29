@@ -1,4 +1,6 @@
 import { orderCashflowDetails } from "@fixtures/shared/api/api-responses";
+import { useState } from "react";
+import { useOrderEditorFocus } from "@/business/shared/order_detail/editing/useOrderEditorFocus";
 import { act, screen, waitFor } from "@testing-library/react";
 import { Form } from "antd";
 import userEvent from "@testing-library/user-event";
@@ -39,6 +41,30 @@ beforeEach(() => {
 });
 
 describe("InventoryPanel：写入与长路径", () => {
+  it("桌面库存退出行内编辑时还原入口焦点和打开前的纵向位置", async () => {
+    function Harness() {
+      const [editing, setEditing] = useState(false);
+      const focus = useOrderEditorFocus(false, editing ? "21:1" : null, false, async () => setEditing(true));
+      return editing ? <div ref={focus.editorRegion}>
+        <input aria-label="编辑字段" />
+        <button onClick={() => setEditing(false)}>取消</button>
+      </div> : <button id={focus.triggerId("21:1")} onClick={focus.openFromRow}>编辑</button>;
+    }
+    const root = document.scrollingElement ?? document.documentElement;
+    const start = root.scrollTop;
+    try {
+      renderLight(<Harness />, { user: "admin" });
+      root.scrollTop = 176;
+      await ui.click(screen.getByRole("button", { name: "编辑" }));
+      root.scrollTop = 396;
+      await ui.click(screen.getByRole("button", { name: "取消" }));
+      expect(screen.getByRole("button", { name: "编辑" })).toHaveFocus();
+      expect(root.scrollTop).toBe(176);
+    } finally {
+      root.scrollTop = start;
+    }
+  });
+
   it("切换编辑账号时，先前加载完成不能将编辑行与账号草稿错配", async () => {
     let resolveFirst!: (value: Awaited<ReturnType<typeof employeesApi.list>>) => void;
     vi.mocked(employeesApi.list).mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve; }));

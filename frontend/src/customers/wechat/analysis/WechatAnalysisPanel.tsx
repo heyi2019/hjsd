@@ -5,11 +5,11 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { AiFeedback } from "@/shared/ui/ai_training/AiFeedback";
 import { HelpHint, PermissionButton } from "@/shared/ui";
 import { Alert, Input, Space, Typography } from "antd";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { normalizeError } from "../../../shared/api/client";
 import { wechatApi, type WechatAnalysis, type WechatMessage } from "../../../shared/api/wechat.api";
 import { useAsyncAction } from "../../../shared/hooks/useAsyncAction";
-import { useLatestRequest, useRequestSession } from "../../../shared/hooks/useLatestRequest";
+import { useRequestSession } from "../../../shared/hooks/useLatestRequest";
 
 function ReplyDraft({ initial }: { initial: string }) {
   const [text, setText] = useState(initial);
@@ -48,12 +48,14 @@ export function WechatAnalysisPanel({ conversationId, selectedIds, canManage, on
   const [evidence, setEvidence] = useState<{ analysisId: number; message: WechatMessage } | null>(null);
   const [evidenceError, setEvidenceError] = useState("");
   const [expandedEvidence, setExpandedEvidence] = useState<number[]>([]);
-  const evidenceRequest = useLatestRequest();
+  const evidenceRequest = useRequestSession(conversationId);
+  const pendingEvidence = useRef<{ analysisId: number; id: number; token: number }>();
+  const [loadingEvidence, setLoadingEvidence] = useState<{ analysisId: number; id: number }>();
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const session = useRequestSession(conversationId);
   const action = useAsyncAction();
   useEffect(() => {
-    const token = session.start(); setItems([]); setDrafts({}); setError(""); setEvidence(null); setExpandedEvidence([]); evidenceRequest.invalidate(); action.clearError();
+    const token = session.start(); setItems([]); setDrafts({}); setError(""); setEvidence(null); setEvidenceError(""); setLoadingEvidence(undefined); setExpandedEvidence([]); evidenceRequest.invalidate(); action.clearError();
     void wechatApi.analyses(conversationId).then((rows) => { if (session.isCurrent(token)) setItems(rows); })
       .catch((err: unknown) => { if (session.isCurrent(token)) setError(normalizeError(err).message); });
   }, [conversationId, session, evidenceRequest, action.clearError]);
@@ -66,9 +68,24 @@ export function WechatAnalysisPanel({ conversationId, selectedIds, canManage, on
     await action.run(async () => { const result = await wechatApi.confirm(item.id, summary, item.manual_summary); if (session.isCurrent(token)) { setItems((rows) => rows.map((row) => row.id === item.id ? { ...row, manual_summary: summary, manual_confirmed_by: result.manual_confirmed_by, manual_confirmed_at: result.manual_confirmed_at } : row)); onConfirmed(); } });
   };
   const showEvidence = async (analysisId: number, id: number) => {
-    const token = evidenceRequest.start(); setEvidence(null); setEvidenceError("");
-    try { const message = await wechatApi.message(conversationId, id); if (evidenceRequest.isCurrent(token)) setEvidence({ analysisId, message }); }
-    catch (err) { if (evidenceRequest.isCurrent(token)) setEvidenceError(normalizeError(err).message); }
+    const pending = pendingEvidence.current;
+    if (pending?.analysisId === analysisId && pending.id === id && evidenceRequest.isCurrent(pending.token)) return;
+    const token = evidenceRequest.start();
+    pendingEvidence.current = { analysisId, id, token };
+    setLoadingEvidence({ analysisId, id });
+    setEvidence(null);
+    setEvidenceError("");
+    try {
+      const message = await wechatApi.message(conversationId, id);
+      if (evidenceRequest.isCurrent(token)) setEvidence({ analysisId, message });
+    } catch (err) {
+      if (evidenceRequest.isCurrent(token)) setEvidenceError(normalizeError(err).message);
+    } finally {
+      if (evidenceRequest.isCurrent(token)) {
+        pendingEvidence.current = undefined;
+        setLoadingEvidence(undefined);
+      }
+    }
   };
   return <section aria-label="AI 分析" className="ui-stack">
     <Space wrap><Typography.Text>已选 {selectedIds.length} 条消息</Typography.Text><HelpHint label="分析" text={canManage ? <PermissionButton permission="wechat.manage" disabled={!selectedIds.length} loading={action.pending} onClick={() => void analyze()}>分析选中消息</PermissionButton> : "消息分析"}>所选消息将发送至 DeepSeek，可能产生费用。</HelpHint></Space>
@@ -78,7 +95,7 @@ export function WechatAnalysisPanel({ conversationId, selectedIds, canManage, on
     {items.filter((item) => item.kind !== "BATCH_SEGMENT").sort((a, b) => Number(b.kind === "BATCH_SUMMARY") - Number(a.kind === "BATCH_SUMMARY")).map((item) => <article key={item.id} className="wechat-analysis-card">
       <Typography.Text strong>{item.kind === "BATCH_SUMMARY" ? "整会话综合分析" : "AI 建议"}{item.status === "FAILED" ? " · 分析失败" : ""}</Typography.Text><p className="wechat-analysis-card__summary">{item.summary}</p>
       {canManage && item.status === "COMPLETE" && item.lead_data?.reply_draft && <ReplyDraft initial={item.lead_data.reply_draft} />}
-      <H5Actions as="div" className="wechat-analysis-card__evidence"><Typography.Text type="secondary">依据消息（{item.evidence_ids.length}）</Typography.Text><Space wrap size={[4, 4]}>{item.evidence_ids.slice(0, expandedEvidence.includes(item.id) ? undefined : 5).map((id) => <PermissionButton permission="wechat.read" key={id} size="small" onClick={() => void showEvidence(item.id, id)}>查看依据 {id}</PermissionButton>)}{item.evidence_ids.length > 5 && <PermissionButton permission="wechat.read" size="small" onClick={() => setExpandedEvidence((ids) => ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id])}>{expandedEvidence.includes(item.id) ? "收起依据" : `展开其余 ${item.evidence_ids.length - 5} 条依据`}</PermissionButton>}</Space></H5Actions>
+      <H5Actions as="div" className="wechat-analysis-card__evidence"><Typography.Text type="secondary">依据消息（{item.evidence_ids.length}）</Typography.Text><Space wrap size={[4, 4]}>{item.evidence_ids.slice(0, expandedEvidence.includes(item.id) ? undefined : 5).map((id) => <PermissionButton permission="wechat.read" key={id} size="small" loading={loadingEvidence?.analysisId === item.id && loadingEvidence.id === id} onClick={() => void showEvidence(item.id, id)}>查看依据 {id}</PermissionButton>)}{item.evidence_ids.length > 5 && <PermissionButton permission="wechat.read" size="small" onClick={() => setExpandedEvidence((ids) => ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id])}>{expandedEvidence.includes(item.id) ? "收起依据" : `展开其余 ${item.evidence_ids.length - 5} 条依据`}</PermissionButton>}</Space></H5Actions>
       {evidence?.analysisId === item.id && <div className="wechat-analysis-card__source"><Typography.Text type="secondary">{formatWechatTime(new Date(evidence.message.sent_at * 1000))} {displaySender(evidence.message.sender)}</Typography.Text><p>{evidence.message.content}</p></div>}
       <Typography.Text type="secondary">{item.manual_summary !== null ? `已人工确认：${item.manual_confirmed_by ?? "未知"}${item.manual_confirmed_at ? ` · ${item.manual_confirmed_at.replace("T", " ")}` : ""}` : "尚未人工确认"}</Typography.Text>
       {!mobile && <label htmlFor={`${fieldId}-${item.id}`}>人工确认内容</label>}

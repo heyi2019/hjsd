@@ -1,3 +1,4 @@
+import { reportDetailIcons } from "./reportDetailIcons";
 import { useRef, useState } from "react";
 import { RightOutlined } from "@ant-design/icons";
 import { H5AnalysisTitle, H5BuyerLabel } from "@h5/operations/reports/H5AnalysisDetail";
@@ -57,6 +58,7 @@ export function CustomerBuyersModal({ group, period, onClose, onChanged }: {
   };
   return <><BusinessActionModal open={!showOrders} afterOpenChange={restoreBuyer}
     wrapClassName={mobile ? "h5-analysis-detail h5-analysis-detail--buyers" : undefined}
+    desktopPresentation={{ icon: reportDetailIcons.buyers }}
     title={mobile ? <H5AnalysisTitle kind="buyers" title={isBuyerList ? group : title} period={isBuyerList ? periodLabel : undefined} /> : title}
     onCancel={onClose} footer={null} width={680}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />

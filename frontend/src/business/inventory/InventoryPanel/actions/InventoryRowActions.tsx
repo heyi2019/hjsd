@@ -1,4 +1,5 @@
-import { DownOutlined, EditOutlined, ShoppingCartOutlined } from "@ant-design/icons";
+import { DownOutlined } from "@ant-design/icons";
+import { orderActionIcons } from "@/business/shared/operations/orderActionIcons";
 import { Dropdown } from "antd";
 import type { Dispatch, SetStateAction } from "react";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
@@ -27,8 +28,7 @@ export type InventoryActionContext = {
 };
 
 function actionButton(action: H5Action, id?: string) {
-  const icon = action.key === "sale" ? <ShoppingCartOutlined aria-hidden />
-    : action.key === "edit" ? <EditOutlined aria-hidden /> : undefined;
+  const icon = action.key === "sale" || action.key === "edit" ? action.icon : undefined;
   return <PermissionButton id={id} key={action.key} permission={action.permission} type="text" size="small"
     className={`inventory-action inventory-action--${action.key}`} icon={icon}
     aria-label={action.label} disabled={action.disabled} danger={action.danger}
@@ -41,7 +41,7 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
   const { account } = row;
   const canReadOrder = can("order.read");
   const sale: H5Action[] = canSellInventory(can) ? [{
-    key: "sale", label: "售出", permission: "order.sale",
+    key: "sale", icon: orderActionIcons.sale, label: "售出", permission: "order.sale",
     disabled: row.account_status !== "WAITING", run: () => context.setSaleTarget(account),
   }] : [];
 
@@ -55,22 +55,22 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
     images: () => context.handleInventoryAction("images", account),
   };
   const operationActions: H5Action[] = operations.map(({ key, label }) => ({
-    key, label, permission: "order.event.post", run: handlers[key],
+    key, label, icon: orderActionIcons[key], permission: "order.event.post", run: handlers[key],
   }));
   const otherActions: H5Action[] = [];
   if (canReadOrder && can("order.event.post")) {
     otherActions.push(
-      { key: "rebate", label: "返点", permission: "order.event.post", run: () => context.setRebateTarget(account) },
-      { key: "cashflow", label: "资金收支", permission: "order.event.post", run: () => void context.openCashflow(account) },
+      { key: "rebate", icon: orderActionIcons.rebate, label: "返点", permission: "order.event.post", run: () => context.setRebateTarget(account) },
+      { key: "cashflow", icon: orderActionIcons.cashflow, label: "资金收支", permission: "order.event.post", run: () => void context.openCashflow(account) },
     );
   }
   if (isEditableAccountType(row.inventory_type)) {
     if (canReadOrder && can("order.update")) otherActions.push({
-      key: "edit", label: "编辑", permission: "order.update", disabled: context.editingAccount !== null,
+      key: "edit", icon: orderActionIcons.edit, label: "编辑", permission: "order.update", disabled: context.editingAccount !== null,
       run: () => void context.openEditor(account, row.id),
     });
     if (can("inventory.cancel") && can("order.event.post") && row.order_type !== "DG") otherActions.push({
-      key: "void", label: "取消", permission: "inventory.cancel", danger: true,
+      key: "void", icon: orderActionIcons.refund, label: "取消", permission: "inventory.cancel", danger: true,
       disabled: account.status === "SOLD" || account.status === "VOID", run: () => context.handleInventoryAction("void", account),
     });
   }
@@ -85,7 +85,7 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
     onOpenChange={(open) => { if (open) refreshOperations(); }}
     menu={{
       className: "inventory-operation-menu",
-      items: operationActions.map(({ key, label, run }) => ({ key, label, onClick: run })),
+      items: operationActions.map(({ key, label, icon, run }) => ({ key, label, icon, onClick: run })),
       onClick: ({ domEvent }) => domEvent.stopPropagation(),
     }}
   >

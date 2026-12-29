@@ -1,0 +1,4 @@
+/* 库存运营菜单和订单台账的二级菜单由 Dropdown 挂载到页面外层。 */
+:root :is(.inventory-operation-menu, .orders-ledger-operation-menu, .ledger-operations-popup) .ant-dropdown-menu-item-icon.anticon {
+  font-size: var(--fs-callout);
+}

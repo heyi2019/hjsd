@@ -127,6 +127,7 @@
 }
 .contract-actions .ant-btn-text { gap: 4px; }
 .contract-menu .ant-btn { width: 100%; text-align: left; justify-content: start; border: none; box-shadow: none; }
+.contract-menu .ant-btn-icon { font-size: var(--fs-callout); }
 .contract-menu .ant-btn-dangerous:not(:disabled) { color: var(--color-error); }
 
 .contract-followups { grid-column: 1 / -1; min-width: 0; }

@@ -1,3 +1,4 @@
+import { UsergroupAddOutlined } from "@ant-design/icons";
 import { Alert, Button, Flex, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { publicInvite, type PublicInvite } from "@/shared/api/guestInvitation.api";
@@ -74,7 +75,8 @@ export function InvitationDialog({ close }: { close: () => void }) {
   const invitation = result?.code && expires
     ? "欢迎体验" + name + "\n" + url + "\n邀请码 " + result.code + "\n有效至 " + expires
     : "";
-  return <BusinessActionModal open title="公网游客邀请" width={520}
+  return <BusinessActionModal open title="公网游客邀请"
+    desktopPresentation={{ icon: <UsergroupAddOutlined aria-hidden /> }} width={520}
     footer={null} onCancel={() => { if (!action.isPending()) close(); }}>
     <Flex vertical gap="middle">
       {(role !== "admin" && role !== "custom_super_admin") || window.location.origin !== origin ?

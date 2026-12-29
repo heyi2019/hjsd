@@ -1,5 +1,5 @@
 import { CashflowProof } from "@/finance/shared/ProofGallery";
-import { ArrowRightOutlined } from "@ant-design/icons";
+import { ArrowRightOutlined, TransactionOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "./CashflowRecordLink.css";
 import { Alert, Descriptions, Space, Spin } from "antd";
@@ -86,7 +86,8 @@ export function CashflowRecordModal({ number, poolId, poolName, close, presentat
         deleted: "划转含已删除流水，请人工核查，不可补录",
       }[row.transfer_pair_issue] : "划转配对异常",
   }[row.transfer_pair_state];
-  return <BusinessActionModal open title={presentation?.title ?? "流水详情"} wrapClassName={presentation?.wrapClassName}
+  return <BusinessActionModal open title={presentation?.title ?? "流水详情"}
+    desktopPresentation={{ icon: <TransactionOutlined aria-hidden /> }} wrapClassName={presentation?.wrapClassName}
     size="compact" onCancel={close}
     footer={<Space wrap>
       <button type="button" className="funds-detail-link" onClick={close}>{presentation?.backIcon}返回原记录</button>

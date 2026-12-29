@@ -1,3 +1,4 @@
+import { reportDetailIcons } from "./reportDetailIcons";
 import { RightOutlined } from "@ant-design/icons";
 import { H5AnalysisTitle } from "@h5/operations/reports/H5AnalysisDetail";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -34,6 +35,7 @@ export function PerformanceOrdersModal({ selection, period, teamId, onClose, onC
   const setSize = month ? setMonthSize : setPeriodSize;
   const { view, user_id, order_type } = selection;
   const personal = view === "assigned" && user_id != null;
+  const iconKind = personal ? "performance" : view;
   const { data, error, loading, reload } = useReport(() => reportsApi.performanceOrders({
     ...dates, view, user_id, ...(order_type ? { order_type } : {}), team_id: teamId ?? undefined, limit: size, offset: (page - 1) * size,
   }), [dates.from, dates.to, view, user_id, order_type, teamId, size, page]);
@@ -60,8 +62,9 @@ export function PerformanceOrdersModal({ selection, period, teamId, onClose, onC
   return <OrderDetailLauncher ref={dialog} enabled={can("order.read")} onChanged={() => { reload(); onChanged(); }}>
     <BusinessActionModal open
     wrapClassName={mobile ? "h5-analysis-detail h5-performance-detail" : undefined}
+    desktopPresentation={{ icon: reportDetailIcons[iconKind] }}
     title={mobile
-      ? <H5AnalysisTitle kind={personal ? "performance" : view} title={selection.title} period={month || undefined} />
+      ? <H5AnalysisTitle kind={iconKind} title={selection.title} period={month || undefined} />
       : month ? selection.title + " · " + month : selection.title}
     onCancel={month ? () => setMonth("") : onClose} footer={null} width={880}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />

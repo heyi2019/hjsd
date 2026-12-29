@@ -101,7 +101,9 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
   const positive = hasRefund(refundAmount);
   const showPool = !props.allowZeroRefund || positive;
   const mobile = useH5Viewport();
-  const desktopRefund = !mobile && (props.inventoryRefundDesign || Boolean(props.saleRefundLabel));
+  const refund = props.inventoryRefundDesign || Boolean(props.saleRefundLabel);
+  const desktopRefund = !mobile && refund;
+  const actionIcon = refund ? <RollbackOutlined aria-hidden /> : <StopOutlined aria-hidden />;
   const refundHint = props.saleRefundLabel && !props.allowZeroRefund
     ? "退款将从所选账户支出，不变更库存。"
     : props.saleRefundLabel
@@ -113,7 +115,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
     <BusinessRegistrationModal desktopMinWidth={props.summary ? 900 : 720} fieldCount={fieldCount} wrapClassName={desktopRefund ? "inventory-void-modal inventory-refund-design registration-design" : "inventory-void-modal"}
       h5FormCards footer={mobile ? null : undefined}
       desktopPresentation={{
-        icon: desktopRefund ? <RollbackOutlined aria-hidden /> : <StopOutlined aria-hidden />,
+        icon: actionIcon,
         hint: desktopRefund ? refundHint : undefined,
       }}
       title={props.title}
@@ -141,7 +143,7 @@ export function InventoryCancellationDialog<T extends InventoryCancellationValue
     >
       {!desktopRefund && <div ref={noteRef} className="inventory-cancellation-note">{props.description}</div>}
       <FieldConfigBoundary scope={props.scope} state={fieldConfig} labels={labels} keepMounted>
-        <CancellationFields title={desktopRefund ? <><CreditCardOutlined aria-hidden />退款信息</> : "退款信息"}
+        <CancellationFields h5Icon={actionIcon} title={desktopRefund ? <><CreditCardOutlined aria-hidden />退款信息</> : "退款信息"}
           headingAction={desktopRefund ? <div ref={noteRef} className="inventory-refund-limit">{props.saleRefundLabel ?? "剩余可退回"} <strong>¥{money(props.amount)}</strong></div> : undefined}
           customFieldCount={customFieldCount}
           permission={props.scope === "ORDERCANC" ? "order.cancel" : "inventory.cancel"}

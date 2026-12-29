@@ -3,10 +3,8 @@ import { RegistrationSummary } from "@/shared/ui/modals/desktop/RegistrationSumm
 import { EvidenceImagesField } from "../../shared/forms/EvidenceImagesField";
 import "@/shared/ui/modals/RegistrationDesign.css";
 import { countCustomFields } from "@/shared/lib/formExtra";
-import {
-  CheckCircleOutlined, ExportOutlined, FieldTimeOutlined, InfoCircleOutlined, PercentageOutlined,
-  RollbackOutlined, SwapOutlined, WalletOutlined, WarningOutlined,
-} from "@ant-design/icons";
+import { InfoCircleOutlined, WarningOutlined } from "@ant-design/icons";
+import { contractActions } from "../contractActions";
 import "./InstallmentActionModal.css";
 import "@h5/business/installments/InstallmentActionModal.css";
 import {
@@ -24,17 +22,6 @@ import type { Permission } from "../../../shared/state/session";
 import type { ContractModalController } from "./InstallmentModals";
 
 export const Modal = BusinessActionModal;
-
-const contractActions = {
-  INSTPAY: { section: "收款信息", fieldCount: 5, icon: <WalletOutlined aria-hidden /> },
-  INSTSETTLE: { section: "结清信息", fieldCount: 4, icon: <CheckCircleOutlined aria-hidden /> },
-  INSTWAIVE: { section: "减免信息", fieldCount: 4, icon: <PercentageOutlined aria-hidden /> },
-  INSTEXTEND: { section: "延期信息", fieldCount: 3, icon: <FieldTimeOutlined aria-hidden /> },
-  INSTRECOVER: { section: "回收信息", fieldCount: 4, icon: <RollbackOutlined aria-hidden /> },
-  INSTDELIVER: { section: "交付信息", fieldCount: 6, icon: <ExportOutlined aria-hidden /> },
-  INSTCANCEL: { section: "退款信息", fieldCount: 5, icon: <SwapOutlined aria-hidden /> },
-  INSTDEFAULT: { section: "违约信息", fieldCount: 2, icon: <WarningOutlined aria-hidden /> },
-};
 
 type ActionDateProps = Omit<ComponentProps<typeof CfgItem>, "children"> & Pick<ComponentProps<typeof DateField>, "disabledDate">;
 

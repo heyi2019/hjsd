@@ -1,3 +1,4 @@
+import { reportDetailIcons } from "../reportDetailIcons";
 import { focusAfterRender } from "@/shared/lib/focusAfterRender";
 import "@h5/shared/ui/H5PeriodReport.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -103,6 +104,7 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
     </section>
   </ListPanelCard></div>{trendDay && <BusinessActionModal open={!child}
     wrapClassName={mobile ? "h5-analysis-detail h5-analysis-detail--daily" : undefined}
+    desktopPresentation={{ icon: reportDetailIcons.daily }}
     title={mobile ? <H5AnalysisTitle kind="daily" period={trendDay} title={detailTitle} /> : trendDay + " · " + detailTitle}
     onCancel={() => { setTrendDay(null); detailOrigin.current = null; }} afterOpenChange={open => {
       if (open && detailOrigin.current?.isConnected) detailOrigin.current.focus();

@@ -1,3 +1,4 @@
+import { UserDeleteOutlined } from "@ant-design/icons";
 import { Form, Input } from "antd";
 import { usersApi } from "@/shared/api/org.api";
 import type { ManagedUser, Team } from "@/shared/api/types/org";
@@ -36,6 +37,7 @@ export function UserHandoverModal({ user, groups, employees, teams, mobile, clos
     await reload();
   });
   return <BusinessRegistrationModal<Draft> open title={`停用用户：${user.display_name}`}
+    desktopPresentation={{ icon: <UserDeleteOutlined aria-hidden /> }}
     wrapClassName={mobile ? undefined : "settings-overlay"} fieldCount={2}
     okText="确认停用" okButtonProps={{ danger: true, disabled: action.pending }}
     confirmLoading={action.pending} onOk={() => form.submit()}

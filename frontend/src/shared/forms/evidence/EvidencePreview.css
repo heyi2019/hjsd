@@ -1,0 +1,31 @@
+/* 白色凭证和高亮按钮上方也需要稳定的图标对比度。 */
+.evidence-preview.ant-image-preview-operations-wrapper {
+  & .evidence-preview-tools, & .ant-image-preview-close {
+    background: rgb(9 22 41 / 97%);
+    color: var(--on-accent);
+    border-radius: var(--radius-pill);
+  }
+  & .evidence-preview-tools {
+    display: flex;
+    padding-inline: var(--space-2);
+    max-width: 96vw;
+  }
+  & .evidence-preview-tools button, & .ant-image-preview-close {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-pill);
+    font-size: var(--fs-title-3);
+    cursor: pointer;
+    &:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+  }
+  & .evidence-preview-tools button {
+    background: transparent;
+    color: inherit;
+    &:hover:not(:disabled) { background: rgb(255 255 255 / 18%); }
+    &:disabled { opacity: .45; cursor: not-allowed; }
+  }
+}

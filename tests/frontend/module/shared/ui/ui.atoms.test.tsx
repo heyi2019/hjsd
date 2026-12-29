@@ -5,7 +5,7 @@
  * 合并动因：文件级 import+transform 是固定成本（约 2s/文件，与用例数无关），
  * 这些小文件各自只有 1~10 条用例。用例与断言逐条保留，各自 describe 隔离。
  */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
@@ -427,12 +427,14 @@ describe("H5Actions", () => {
     const { rerender } = renderLight(<H5ActionMenu actions={[edit]} />, { user: "viewer" });
     expect(screen.queryByRole("button", { name: "操作" })).toBeNull();
     rerender(<H5ActionMenu onOpen={onOpen} actions={[edit,
-      { key: "read", label: "查看", permission: "wechat.read", run },
-      { key: "export", label: "导出", permission: "wechat.export", disabled: true, run },
+      { key: "read", label: "查看", permission: "cashflow.read", run },
+      { key: "export", label: "导出", permission: "cashflow.export", disabled: true, run,
+        icon: <span aria-hidden data-testid="export-icon" /> },
     ]} />);
     await ui.click(screen.getByRole("button", { name: "操作" }));
     expect(onOpen).toHaveBeenCalledTimes(1);
-    fireEvent.click(await screen.findByText("导出"));
+    const disabled = await screen.findByRole("menuitem", { name: "导出" });
+    fireEvent.click(within(disabled).getByTestId("export-icon"));
     expect(run).not.toHaveBeenCalled();
     expect(screen.queryByText("编辑")).toBeNull();
     await ui.click(screen.getByText("查看"));

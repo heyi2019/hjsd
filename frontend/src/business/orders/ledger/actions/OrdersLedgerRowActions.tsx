@@ -1,4 +1,5 @@
-import { DownOutlined, PartitionOutlined, RightOutlined, ShoppingCartOutlined } from "@ant-design/icons";
+import { DownOutlined, RightOutlined, SettingOutlined } from "@ant-design/icons";
+import { orderActionIcons } from "@/business/shared/operations/orderActionIcons";
 import { Dropdown, type MenuProps } from "antd";
 import type { Order } from "@/shared/api/types/orders";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
@@ -23,8 +24,8 @@ export type LedgerActionContext = {
   openOrderOffsale: (order: Order) => void;
 };
 
-function menuItem({ key, label, title, disabled, danger, run }: H5Action) {
-  return { key, label, title, disabled, danger, onClick: run };
+function menuItem({ key, label, icon, title, disabled, danger, run }: H5Action) {
+  return { key, label, icon, title, disabled, danger, onClick: run };
 }
 
 function saleAvailable(order: Order) {
@@ -47,7 +48,7 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
   const hasInstallment = order.status === "INSTALLMENT" || Boolean(order.installment_status && order.installment_status !== "CANCELLED");
 
   const sale: H5Action[] = canSellInventory(can) ? [{
-    key: "sale", label: "售出", permission: "order.sale",
+    key: "sale", icon: orderActionIcons.sale, label: "售出", permission: "order.sale",
     disabled: !saleAvailable(order),
     run: () => context.openOrderSale(order),
   }] : [];
@@ -64,24 +65,24 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
     images: () => context.openOrderProfile(order, "images"),
   };
   const operations: H5Action[] = operationItems.map(({ key, label }) => ({
-    key, label, permission: "order.event.post", run: handlers[key],
+    key, label, icon: orderActionIcons[key], permission: "order.event.post", run: handlers[key],
   }));
   const rebate: H5Action = {
-    key: "rebate", label: "返点", permission: "order.event.post", disabled: !hasAccount,
+    key: "rebate", icon: orderActionIcons.rebate, label: "返点", permission: "order.event.post", disabled: !hasAccount,
     run: () => context.openOrderRebate(order),
   };
   const finance: H5Action[] = [
-    { key: "cashflow", label: "资金收支", permission: "order.event.post", disabled: !acceptsEvents, run: () => context.openRefund(order) },
+    { key: "cashflow", icon: orderActionIcons.cashflow, label: "资金收支", permission: "order.event.post", disabled: !acceptsEvents, run: () => context.openRefund(order) },
   ];
   if (canViewOrderAllocation(can)) finance.push({
-    key: "allocation", label: can("order.allocation.manage") ? "分润配置" : "查看分润", permission: "order.allocation.read",
+    key: "allocation", icon: orderActionIcons.allocation, label: can("order.allocation.manage") ? "分润配置" : "查看分润", permission: "order.allocation.read",
     disabled: !order.profit_allocation_allowed,
     title: order.profit_allocation_allowed ? undefined : order.profit_allocation_block_reason ?? "当前订单暂不可配置分润",
     run: () => context.openAllocations(order),
   });
   const last: H5Action[] = [];
   if (hasAccount) last.push({
-    key: "edit", label: "编辑", permission: "order.update",
+    key: "edit", icon: orderActionIcons.edit, label: "编辑", permission: "order.update",
     run: () => context.openLedgerEditor(order),
   });
   const needsInventoryRefund = hasAccount && order.account_status === "WAITING" && !hasInstallment;
@@ -91,7 +92,9 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
   else if (!hasAccount && order.status === "COMPLETED") cancelLabel = "登记退款";
   else if (order.status === "COMPLETED" && order.account_status === "SOLD") cancelLabel = "取消售出";
   if (!systemOffsale && can(hasInstallment ? "installment.cancel" : needsInventoryRefund ? "inventory.cancel" : "order.cancel")) last.push({
-    key: "cancel", label: cancelLabel, permission: hasInstallment && !can("order.event.post") ? "finance.order.event.post" : "order.event.post",
+    key: "cancel", label: cancelLabel,
+    icon: hasInstallment ? orderActionIcons.cancel : orderActionIcons.refund,
+    permission: hasInstallment && !can("order.event.post") ? "finance.order.event.post" : "order.event.post",
     danger: true, disabled: !acceptsEvents || Boolean(order.installment_cancel_block_reason),
     run: () => context.openCancelTransaction(order),
   });
@@ -113,7 +116,10 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
     .find((action) => action && !action.disabled && allowed(action));
   const secondary = [...sale, rebate, ...finance, ...last].filter((action) => action !== primary && allowed(action));
   const items: MenuProps["items"] = [];
-  if (operations.length) items.push({ key: "operations", label: "运营", children: operations.map(menuItem) });
+  if (operations.length) items.push({
+    key: "operations", label: "运营", icon: <SettingOutlined aria-hidden />,
+    popupClassName: "ledger-operations-popup", children: operations.map(menuItem),
+  });
   for (const action of secondary) {
     if (action.danger && items.length) items.push({ type: "divider" });
     items.push(menuItem(action));
@@ -123,7 +129,7 @@ export function renderLedgerRowActions(order: Order, context: LedgerActionContex
     <div className="orders-ledger-actions" onClick={(event) => event.stopPropagation()}>
       {primary && <PermissionButton permission={primary.permission} type="text" size="small"
         className="ledger-main-action" aria-label={primary.label}
-        icon={primary.key === "sale" ? <ShoppingCartOutlined aria-hidden /> : <PartitionOutlined aria-hidden />}
+        icon={primary.icon}
         onClick={primary.run}>{primary.label}</PermissionButton>}
       {items.length > 0 && <Dropdown trigger={["click"]} placement="bottomRight" destroyOnHidden
         menu={{

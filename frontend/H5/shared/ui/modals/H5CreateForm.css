@@ -28,10 +28,6 @@
     pointer-events: none;
   }
 
-  & .ant-modal-title > .h5-create-form__icon {
-    font-size: var(--fs-title-3);
-  }
-
   & :is(.business-registration-section__title, .business-registration-group__title) {
     display: flex;
     align-items: center;

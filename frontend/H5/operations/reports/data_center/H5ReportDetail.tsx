@@ -1,12 +1,8 @@
-import { CalendarOutlined, FileTextOutlined } from "@ant-design/icons";
+import { CalendarOutlined } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import { MoneyText } from "@/shared/ui/MoneyText";
 import "./H5ReportDetail.css";
-
-export function H5DetailTitle({ children }: { children: ReactNode }) {
-  return <span className="h5-detail-title"><FileTextOutlined aria-hidden />{children}</span>;
-}
 
 export function H5PeriodSummary({ period, label, amount, total, difference, children }: {
   period?: string; label: string; amount?: string; total: string | null;

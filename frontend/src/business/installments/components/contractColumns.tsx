@@ -1,5 +1,5 @@
 import { periodLabel, scheduleRemaining } from "../logic/schedule";
-import { WalletOutlined } from "@ant-design/icons";
+import { contractActions as presentations } from "../contractActions";
 /** 分期合约表及期次表的列定义。 */
 import { ContractRowActions, type ContractAction } from "./ContractRowActions";
 import type { OpenContract } from "../hooks/useContractModalState";
@@ -35,12 +35,13 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
 
   const contractActions = (row: Installment): ContractAction[] => ([
     {
-      key: "pay", label: "登记收款", permission: "installment.pay", icon: <WalletOutlined aria-hidden />,
+      key: "pay", label: "登记收款", permission: "installment.pay", icon: presentations.INSTPAY.icon,
       disabled: !can(row, "pay"),
       run: () => open({ action: "pay", target: row }, { paid_on: today() }),
     },
     {
-      key: "deliver", label: "换绑交付", permission: "order.event.post",
+      key: "deliver", icon: presentations.INSTDELIVER.icon,
+      label: "换绑交付", permission: "order.event.post",
       disabled: !can(row, "deliver"), run: () => open({ action: "deliver", target: row }, {
         delivered_on: today(),
         bound_phone: row.order.bound_phone ?? undefined,
@@ -48,19 +49,23 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       }),
     },
     {
-      key: "recover", label: "登记回收", permission: "installment.recover", disabled: !can(row, "recover"),
+      key: "recover", icon: presentations.INSTRECOVER.icon,
+      label: "登记回收", permission: "installment.recover", disabled: !can(row, "recover"),
       run: () => open({ action: "recover", target: row }, { occurred_on: today() }),
     },
     {
-      key: "cancel", label: "终止分期并退款", permission: refundPostingPermission, danger: true, disabled: !can(row, "cancel"),
+      key: "cancel", icon: presentations.INSTCANCEL.icon,
+      label: "终止分期并退款", permission: refundPostingPermission, danger: true, disabled: !can(row, "cancel"),
       run: () => open({ action: "cancel", target: row }, { cancelled_on: today() }),
     },
     {
-      key: "settle_early", label: row.status === "DEFAULTED" ? "确认追偿结清" : "提前结清", permission: "installment.settle", disabled: !can(row, "settle_early"),
+      key: "settle_early", icon: presentations.INSTSETTLE.icon,
+      label: row.status === "DEFAULTED" ? "确认追偿结清" : "提前结清", permission: "installment.settle", disabled: !can(row, "settle_early"),
       run: () => open({ action: "settle", target: row }, { paid_on: today() }),
     },
     {
-      key: "default", label: "登记违约", permission: "installment.default", danger: true,
+      key: "default", icon: presentations.INSTDEFAULT.icon,
+      label: "登记违约", permission: "installment.default", danger: true,
       disabled: !can(row, "default"), run: () => open({ action: "default", target: row }),
     },
   ] satisfies ContractAction[]).filter(action => action.key !== "cancel" || deps.canCancel);

@@ -1,3 +1,4 @@
+import { SafetyCertificateOutlined } from "@ant-design/icons";
 import { Alert, Checkbox, Radio, Space } from "antd";
 import { useState } from "react";
 import { teamsApi } from "@/shared/api/org.api";
@@ -46,7 +47,8 @@ export function TeamGrantsModal({ team, close, reload }: Props) {
     close();
     await reload();
   });
-  return <BusinessActionModal open title={team.name + " · 功能授权"} width={720} okText="保存授权"
+  return <BusinessActionModal open title={team.name + " · 功能授权"}
+    desktopPresentation={{ icon: <SafetyCertificateOutlined aria-hidden /> }} width={720} okText="保存授权"
     onCancel={() => { if (!action.isPending()) close(); }} onOk={save}
     confirmLoading={action.pending} okButtonProps={{ disabled: unavailable || action.pending }}>
     <div className="team-grants">

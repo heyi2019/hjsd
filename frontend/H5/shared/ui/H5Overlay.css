@@ -13,6 +13,20 @@
     font: var(--h5-title-font);
     overflow-wrap: anywhere;
   }
+  & .ant-modal-title:has(> .h5-modal-title-icon) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  & .h5-modal-title-icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    color: var(--brand-soft-ink);
+    font-size: var(--fs-title-3);
+    pointer-events: none;
+    & > svg { width: 1em; height: 1em; }
+  }
   & :is(.ant-drawer-close, .ant-modal-close) {
     color: var(--color-primary-text);
     border-radius: var(--radius-pill);

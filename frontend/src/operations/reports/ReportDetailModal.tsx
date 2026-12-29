@@ -1,8 +1,9 @@
+import { reportDetailIcons } from "./reportDetailIcons";
 import "./ReportDetailModal.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5AnalysisTitle, H5AnalysisTotals, h5ReportCashflow } from "@h5/operations/reports/H5AnalysisDetail";
 import { RightOutlined } from "@ant-design/icons";
-import { H5DetailTitle, H5PeriodSummary } from "@h5/operations/reports/data_center/H5ReportDetail";
+import { H5PeriodSummary } from "@h5/operations/reports/data_center/H5ReportDetail";
 import "@h5/shared/ui/H5PeriodReport.css";
 import { formatHundredths, hundredths } from "@/shared/lib/money";
 import { useRef, useState } from "react";
@@ -25,7 +26,10 @@ export type DetailSelection =
   | { title: string; dimension: AnalysisDimension; group: string; stockGroup?: StockGroup; month?: string; day?: string; customerOrders?: boolean; customerId?: number; cycle?: boolean; overdue?: boolean };
 
 function analysisIllustration(selection: DetailSelection) {
-  if ("metric" in selection) return undefined;
+  if ("metric" in selection) {
+    if (selection.metric === "sold_cost") return "cost";
+    return selection.metric === "recognized_expense" || selection.metric === "studio_expense" ? "expense" : "income";
+  }
   if ("direction" in selection) return selection.direction === "IN" ? "investment" : "withdrawal";
   if (selection.dimension === "stock" || selection.dimension === "age") return selection.overdue ? "overdue" : "stock";
   if (selection.cycle) return "cycle";
@@ -47,12 +51,12 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
   const studioExpense = !mobile && monthly && selection.metric === "studio_expense";
   const showPeriodSummary = mobile && monthly && amountLabel !== undefined;
   const showMonthlySummary = mobile && monthly && amountLabel === undefined && selection.metric !== "sold_cost";
-  const expense = monthly && (selection.metric === "recognized_expense" || selection.metric === "studio_expense");
+  const detailKind = analysisIllustration(selection);
+  const expense = detailKind === "expense";
   const studioIncome = monthly && selection.metric === "studio_other_income";
   const cycle = "cycle" in selection && selection.cycle;
   const inventory = !monthly && !capital && (selection.dimension === "stock" || selection.dimension === "age");
-  const monthlyKind = showMonthlySummary ? (expense ? "expense" : "income") : undefined;
-  const analysisKind = mobile ? monthlyKind ?? analysisIllustration(selection) : undefined;
+  const analysisKind = mobile && (!monthly || showMonthlySummary) ? detailKind : undefined;
   const analysisLayout = inventory ? "stock" : capital ? "capital" : analysisKind;
   const { data, error, loading, reload } = useReport(async () => {
     if (monthly) return reportsApi.monthlyDetails({ ...period, metric: selection.metric });
@@ -112,7 +116,8 @@ export function ReportDetailModal({ selection, period, onClose, monthlyAmount, a
     <BusinessActionModal open={!record || !can(permission)}
     wrapClassName={studioExpense ? "studio-expense-detail" : showPeriodSummary ? `h5-report-detail${expense ? " h5-report-detail--expense" : studioIncome ? " h5-report-detail--studio-income" : ""}`
       : analysisKind ? `h5-analysis-detail h5-analysis-detail--${analysisLayout}` : undefined}
-    title={showPeriodSummary ? <H5DetailTitle>{heading}</H5DetailTitle>
+    desktopPresentation={{ icon: reportDetailIcons[detailKind] }}
+    title={showPeriodSummary ? heading
       : analysisKind ? <H5AnalysisTitle kind={analysisKind} title={separatePeriod ? heading : selection.title}
         period={separatePeriod ? periodLabel : undefined} /> : selection.title}
     onCancel={onClose} footer={null} width={840}>

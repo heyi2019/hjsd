@@ -59,6 +59,7 @@
   color: var(--desktop-overlay-icon-color, var(--color-primary));
   font-size: var(--fs-title-2);
   pointer-events: none;
+  & > svg { width: 1em; height: 1em; }
 }
 :root :is(.ant-modal-title, .ant-drawer-title):has(> .desktop-overlay-icon) {
   display: flex;

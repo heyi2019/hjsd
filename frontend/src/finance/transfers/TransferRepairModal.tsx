@@ -1,4 +1,4 @@
-import { ArrowRightOutlined } from "@ant-design/icons";
+import { ArrowRightOutlined, SwapOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { money } from "@/shared/lib/format";
@@ -53,7 +53,8 @@ export function TransferRepairModal({ row, poolName, onClose, onSaved }: {
       onSaved();
     });
   };
-  return <BusinessActionModal open title="补录对端流水" size="compact"
+  return <BusinessActionModal open title="补录对端流水"
+    desktopPresentation={{ icon: <SwapOutlined aria-hidden /> }} size="compact"
     closable={!write.pending} maskClosable={!write.pending} onCancel={() => { if (!write.isPending()) onClose(); }}
     footer={<PermissionButton permission="finance.transfer" type="primary" form={id} htmlType="submit"
       loading={write.pending} disabled={!ready || !options.length}>确认补录</PermissionButton>}>

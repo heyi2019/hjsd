@@ -1,3 +1,4 @@
+import { reportDetailIcons } from "./reportDetailIcons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5AnalysisTitle, h5ReportCashflow } from "@h5/operations/reports/H5AnalysisDetail";
 import { H5HeldSummary } from "@h5/operations/reports/data_center/H5ReportDetail";
@@ -49,6 +50,7 @@ export function OutstandingDepositsModal({ onClose, onChanged }: { onClose: () =
   const correcting = usePageCorrection(page, size, data?.total, setPage, { includeMobile: true });
   return <><OrderDetailLauncher ref={dialog} enabled={can("order.read")} onChanged={() => { reload(); onChanged(); }}>
     <BusinessActionModal open={!showFlow} wrapClassName={mobile ? "h5-analysis-detail h5-held-detail" : undefined}
+    desktopPresentation={{ icon: reportDetailIcons.held }}
     title={mobile ? <H5AnalysisTitle kind="held" title="今日在押明细" /> : "今日在押明细"} onCancel={onClose} footer={null} width={760}>
     <ErrorBanner error={error} onRetry={reload} retrying={loading} />
     {data?.totals && (mobile ? <H5HeldSummary amount={data.totals.held} /> :

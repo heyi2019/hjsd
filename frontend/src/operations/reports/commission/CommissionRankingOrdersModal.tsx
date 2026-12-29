@@ -1,3 +1,4 @@
+import { reportDetailIcons } from "../reportDetailIcons";
 import { RightOutlined } from "@ant-design/icons";
 import { H5AnalysisTitle, H5CommissionSummary } from "@h5/operations/reports/H5AnalysisDetail";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -32,6 +33,7 @@ export function CommissionRankingOrdersModal({ person, from, to, teamId, teamNam
   return <OrderDetailLauncher ref={dialog} enabled={can("order.read")} onChanged={() => { reload(); onChanged(); }}>
     <BusinessActionModal open
     wrapClassName={mobile ? "h5-analysis-detail h5-performance-detail" : undefined}
+    desktopPresentation={{ icon: reportDetailIcons.commission }}
     title={mobile ? <H5AnalysisTitle kind="commission" title={title} /> : title}
     onCancel={onClose} footer={null} width={680}>
     {mobile ? <H5CommissionSummary period={period} team={team} total={data?.total} />

@@ -1,46 +1,22 @@
 import { ArrowLeftOutlined, BarChartOutlined, CalendarOutlined, UserOutlined } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import type { CommissionReport } from "@/shared/api/types/reporting";
-import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
-import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
-import { InventoryMetricArt } from "@/shared/ui/statistics/InventoryMetricArt";
-import { OrderMetricArt } from "@/shared/ui/statistics/OrderMetricArt";
+import { reportDetailIcons } from "@/operations/reports/reportDetailIcons";
 import { MoneyText } from "@/shared/ui/MoneyText";
 import "./H5AnalysisDetail.css";
 import "./H5CashflowDetail.css";
 import "./H5MonthlyDetail.css";
 import "./H5PerformanceDetail.css";
 
-const illustrations = {
-  daily: <IndicatorArt inline kind="operatingProfit" />,
-  buyers: <IndicatorArt inline kind="customers" />,
-  orders: <OrderMetricArt inline kind="total" />,
-  loss: <FinanceMetricArt inline kind="lost" />,
-  held: <FinanceMetricArt inline kind="held" />,
-  cashflow: <FinanceMetricArt inline kind="ledger" />,
-  cycle: <InventoryMetricArt inline kind="aging" />,
-  stock: <InventoryMetricArt inline kind="stock" />,
-  overdue: <InventoryMetricArt inline kind="overdue" />,
-  investment: <FinanceMetricArt inline kind="investment" />,
-  withdrawal: <FinanceMetricArt inline kind="withdrawal" />,
-  income: <IndicatorArt inline kind="recognizedIncome" />,
-  expense: <IndicatorArt inline kind="recognizedExpense" />,
-  performance: <IndicatorArt inline kind="teamResults" />,
-  assigned: <IndicatorArt inline kind="assignedOrders" />,
-  commission: <IndicatorArt inline kind="commission" />,
-  pending: <IndicatorArt inline kind="pending" />,
-  unconfigured: <IndicatorArt inline kind="unconfigured" />,
-};
-
 export function H5AnalysisTitle({ kind, title, period }: {
-  kind: keyof typeof illustrations; title: string; period?: string;
+  kind: keyof typeof reportDetailIcons; title: string; period?: string;
 }) {
   // 订单标题的最后一段是明细名称，保留分组名中可能出现的分隔符。
   const separator = " · ";
   const split = period || kind === "performance" ? -1 : title.lastIndexOf(separator);
   const context = period ?? (split < 0 ? "" : title.slice(0, split));
   return <span className="h5-analysis-title" role="heading" aria-level={2} aria-label={period ? undefined : title}>
-    {illustrations[kind]}
+    {reportDetailIcons[kind]}
     {context && <span className={period ? "h5-analysis-period" : "h5-analysis-group"}>{context}</span>}
     <strong>{split < 0 ? title : title.slice(split + separator.length)}</strong>
   </span>;

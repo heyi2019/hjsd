@@ -1,3 +1,4 @@
+import { EditOutlined, MergeOutlined, StopOutlined, UnlockOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { H5ActionMenu, type H5Action } from "@h5/shared/ui/H5Actions";
 import { partyStatusConfirmation } from "@/customers/shared/partyStatus";
@@ -20,13 +21,14 @@ export function H5PartyActions<T extends Customer | Counterparty>({ party, onEdi
   const { permission, ...confirmation } = partyStatusConfirmation(party);
   const actions: H5Action[] = [];
   if (active || !customer) {
-    actions.push({ key: "edit", label: "编辑", permission: customer ? "customer.update" : "counterparty.update",
+    actions.push({ key: "edit", icon: <EditOutlined aria-hidden />, label: "编辑", permission: customer ? "customer.update" : "counterparty.update",
       disabled: !active, run: () => onEdit(party) });
   }
   actions.push(
-    { key: "merge", label: "合并", permission: customer ? "customer.merge" : "counterparty.merge",
+    { key: "merge", icon: <MergeOutlined aria-hidden />, label: "合并", permission: customer ? "customer.merge" : "counterparty.merge",
       disabled: !active, run: () => onMerge(party) },
-    { key: "status", label: active ? "拉黑" : "解除拉黑", permission, danger: active, run: () => setConfirming(true) },
+    { key: "status", icon: active ? <StopOutlined aria-hidden /> : <UnlockOutlined aria-hidden />,
+      label: active ? "拉黑" : "解除拉黑", permission, danger: active, run: () => setConfirming(true) },
   );
 
   return <>

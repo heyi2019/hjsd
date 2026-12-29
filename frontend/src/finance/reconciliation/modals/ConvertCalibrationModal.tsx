@@ -1,6 +1,6 @@
 import { ReconciliationSummary } from "./ReconciliationSummary";
 import "@/shared/ui/modals/RegistrationDesign.css";
-import { CheckCircleOutlined } from "@ant-design/icons";
+import { ReconciliationOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { Alert, Descriptions, Flex, Spin } from "antd";
 import { useCallback, useEffect, useState } from "react";
@@ -82,7 +82,7 @@ export function ConvertCalibrationModal({ row, load, onClose }: {
     </>}
   </Flex>;
   return <BusinessActionModal wrapClassName={mobile ? undefined : "registration-design desktop-form-dialog reconciliation-convert"} open h5FormCards size="compact" title="对账差异转为校准"
-    desktopPresentation={{ icon: <CheckCircleOutlined aria-hidden />, addCancel: true }}
+    desktopPresentation={{ icon: <ReconciliationOutlined aria-hidden />, addCancel: true }}
     closable={!write.pending} maskClosable={!write.pending} cancelButtonProps={{ disabled: write.pending }}
     onCancel={() => {
       if (write.isPending()) return;
@@ -90,7 +90,7 @@ export function ConvertCalibrationModal({ row, load, onClose }: {
       if (retry) void refreshAfterFinanceWrite(load, "对账记录刷新失败，请重试");
     }}
     footer={mobile ? null : submitButton}>
-    {mobile ? <BusinessRegistrationSection title={heading} h5Icon={<CheckCircleOutlined />}>
+    {mobile ? <BusinessRegistrationSection title={heading} h5Icon={<ReconciliationOutlined />}>
       {content}
       {submitButton}
     </BusinessRegistrationSection> : content}

@@ -50,7 +50,7 @@ export type BusinessActionModalProps = ModalProps & {
   h5Create?: boolean;
   /** 分区卡片包含新建样式、折叠按钮和独立的明细区。 */
   h5FormCards?: boolean;
-  /** 仅桌面登记弹窗使用，保留业务自定义按钮和 antd 默认按钮的行为。 */
+  /** 两端共用业务图标。自定义手机标题自行排版，页脚与最大化配置仅用于桌面。 */
   desktopPresentation?: DesktopPresentation;
 };
 
@@ -83,8 +83,8 @@ export function BusinessActionModal({
   const mobile = useH5Viewport();
   const cards = mobile && h5FormCards;
   const create = mobile && (h5Create || cards);
-  const mobileTitle = create && typeof title === "string" && desktopPresentation?.icon
-    ? <><span className="h5-create-form__icon" aria-hidden>{desktopPresentation.icon}</span>{title}</>
+  const mobileTitle = mobile && typeof title === "string" && desktopPresentation?.icon
+    ? <><span className="h5-modal-title-icon" aria-hidden>{desktopPresentation.icon}</span>{title}</>
     : title;
   const open = props.open;
   const { data: layouts } = useScopedReference("formSections", open ? layoutScope : undefined,

@@ -5,7 +5,7 @@ import { DownOutlined } from "@ant-design/icons";
 import { useSession } from "../../../shared/state/session";
 import type { H5Action } from "@h5/shared/ui/H5Actions";
 
-export type ContractAction = H5Action & { icon?: ReactNode };
+export type ContractAction = H5Action & { icon: ReactNode };
 
 function contractActionButton({ permission, label, icon, danger, disabled, run }: ContractAction) {
   return <PermissionButton permission={permission} size="small" icon={icon} danger={danger} disabled={disabled} onClick={run}>

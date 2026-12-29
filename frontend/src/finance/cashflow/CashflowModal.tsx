@@ -153,7 +153,7 @@ export function CashflowModal({
               notFoundContent="暂无可用资金账户"
             />
           </CfgItem>
-          <CfgItem className="business-registration-section__field--full" name="note" label="收支备注" rules={[{ required: true, message: "请输入收支备注" }]}>
+          <CfgItem className="business-registration-section__field--full" name="note" label="收支备注" rules={[{ required: true, whitespace: true, message: "请输入收支备注" }]}>
             <Input placeholder="请输入收支备注" />
           </CfgItem>
           <FundEvidenceField title="支付凭证" amountField="amount" />

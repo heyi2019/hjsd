@@ -101,7 +101,6 @@
 }
 
 :root[data-h5-period] .h5-settings .h5-order-import {
-  & > .ant-card-body > .ui-stack, & .import-setup, & .order-import-options { gap: 0; }
   & .order-import-steps {
     padding-block: var(--space-4);
     color: var(--settings-muted);

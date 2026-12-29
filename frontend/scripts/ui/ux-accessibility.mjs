@@ -12,35 +12,32 @@ export function inspectContrast() {
   };
   const ratio = (a, b) => { const l1 = lum(a), l2 = lum(b); const hi = Math.max(l1,l2), lo = Math.min(l1,l2); return (hi+0.05)/(lo+0.05); };
   const over = (fg, bg) => ({ r: fg.r*fg.a + bg.r*(1-fg.a), g: fg.g*fg.a + bg.g*(1-fg.a), b: fg.b*fg.a + bg.b*(1-fg.a), a: 1 });
-  // 渐变背景最亮停点：白字落在渐变上，最不利情形是对「最亮停点」的对比，取亮度最大者。
-  const gradLightest = (img) => {
-    if (!img || img === 'none') return null;
-    const cols = [];
-    let m; const re = /rgba?\(([^)]+)\)/g;
-    while ((m = re.exec(img))) { const p = m[1].split(',').map(s => parseFloat(s.trim())); cols.push({ r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }); }
-    const hx = /#([0-9a-fA-F]{3,8})/g;
-    while ((m = hx.exec(img))) { const h = m[1]; const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h.slice(0, 6); cols.push({ r: parseInt(full.slice(0,2),16), g: parseInt(full.slice(2,4),16), b: parseInt(full.slice(4,6),16), a: 1 }); }
-    if (!cols.length) return null;
-    let best = null, bestL = -1;
-    for (const c of cols) { const l = lum(c); if (l > bestL) { bestL = l; best = c; } }
-    return best;
-  };
-  const effBg = (el) => {
-    let node = el, acc = null;
-    while (node && node !== document.documentElement.parentNode) {
-      const cs = getComputedStyle(node);
-      const c = parse(cs.backgroundColor);
-      if (c && c.a > 0) {
-        if (c.a >= 1) return acc ? over(acc, c) : c;
-        acc = acc ? over(acc, c) : c;
+  // 从底色向前合成半透明背景，检查渐变的所有可解析停点，保留最不利的对比度。
+  function backgrounds(el) {
+    const layers = [];
+    for (let node = el; node; node = node.parentElement) {
+      const css = getComputedStyle(node);
+      const color = parse(css.backgroundColor);
+      // 背景第一层在最上方。透明装饰不能把下方的不透明底色替换为页面白底。
+      const layersHere = css.backgroundImage.split(/,(?=\s*(?:[\w-]+-gradient|url)\()/);
+      for (const layer of layersHere) {
+        if (!layer.includes("gradient(")) continue;
+        const stops = [...layer.matchAll(/rgba?\([^)]+\)/g)].map(m => parse(m[0])).filter(Boolean);
+        if (stops.length) layers.push({ stops });
       }
-      const g = gradLightest(cs.backgroundImage);
-      if (g) return acc ? over(acc, g) : g;  // 渐变背景：以最亮停点作最坏情形判定
-      node = node.parentElement;
+      if (color?.a) layers.push({ color, stops: [] });
+      if (color?.a === 1) break;
     }
-    const white = { r:255,g:255,b:255,a:1 };
-    return acc ? over(acc, white) : white;
-  };
+    let options = [{r:255,g:255,b:255,a:1}];
+    for (const {color, stops} of layers.reverse()) {
+      if (color?.a) options = options.map(bg => over(color, bg));
+      if (stops.length) {
+        const next = stops.every(stop => stop.a === 1) ? stops : options.flatMap(bg => stops.map(stop => over(stop, bg)));
+        options = [...new Map(next.map(c => [[c.r,c.g,c.b].map(Math.round).join(","), c])).values()];
+      }
+    }
+    return options;
+  }
   const out = [];
   let scanned = 0;
   for (const el of Array.from(document.querySelectorAll('body *'))) {
@@ -52,9 +49,9 @@ export function inspectContrast() {
     if (!own) continue;
     scanned++;
     const fg = parse(cs.color); if (!fg) continue;
-    const bg = effBg(el);
-    const fgc = fg.a < 1 ? over(fg, bg) : fg;
-    const r = ratio(fgc, bg);
+    const contrast = bg => ratio(fg.a < 1 ? over(fg, bg) : fg, bg);
+    const bg = backgrounds(el).reduce((a, b) => contrast(a) < contrast(b) ? a : b);
+    const r = contrast(bg);
     const fs = parseFloat(cs.fontSize);
     const weight = parseInt(cs.fontWeight, 10) || 400;
     const large = fs >= 24 || (fs >= 18.66 && weight >= 700);
@@ -72,6 +69,16 @@ export function inspectContrast() {
 export function inspectAccessibility() {
   const res = { tinyTargets: [], spacedTargets: [], missingName: [], imgNoAlt: 0, headingCount: 0, h1: 0, tiny: [] };
   const targets = [];
+  // 纯图标按钮可从可见子节点取得名称。隐藏的装饰图标不能为按钮命名。
+  function contentName(node) {
+    return Array.from(node.childNodes, child => {
+      if (child.nodeType === Node.TEXT_NODE) return child.textContent;
+      if (!(child instanceof Element) || child.matches('[aria-hidden="true"], [hidden], [inert]')) return "";
+      const style = getComputedStyle(child);
+      if (style.display === "none" || style.visibility === "hidden") return "";
+      return child.getAttribute("aria-label")?.trim() || child.getAttribute("alt") || contentName(child);
+    }).join(" ").trim();
+  }
   const interactive = 'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="combobox"], [role="tab"]';
   for (const el of document.querySelectorAll("body *")) {
     if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
@@ -82,7 +89,7 @@ export function inspectAccessibility() {
       const labelled = (el.getAttribute("aria-labelledby") || "").split(/\s+/)
         .map(id => id && document.getElementById(id)?.textContent).join(" ").trim();
       const name = labelled || el.getAttribute("aria-label") || Array.from(el.labels ?? [], l => l.textContent).join(" ").trim()
-        || text || el.getAttribute("title") || el.getAttribute("placeholder");
+        || contentName(el) || el.getAttribute("title") || el.getAttribute("placeholder");
       if (!name) res.missingName.push(el.localName + "." + [...el.classList].slice(0, 2).join("."));
       if (!el.matches(':disabled, [aria-disabled="true"]') && getComputedStyle(el).pointerEvents !== "none") {
         targets.push({ el, name, r, x: r.left + r.width / 2, y: r.top + r.height / 2, small: r.width < 24 || r.height < 24 });
@@ -109,6 +116,15 @@ export function inspectAccessibility() {
   return res;
 }
 
+// 在 Tab 前保存视觉状态，避免 blur / focus 的业务副作用。
+export function captureFocusStyles() {
+  const styles = window.__uiFocusStyles = new WeakMap();
+  for (const node of document.querySelectorAll("body *")) {
+    const css = getComputedStyle(node);
+    styles.set(node, { outline: css.outline, shadow: css.boxShadow, border: css.borderColor, background: css.backgroundColor, image: css.backgroundImage });
+  }
+}
+
 export function inspectFocus() {
   const el = document.activeElement;
   if (!el || el === document.body) return null;
@@ -121,7 +137,14 @@ export function inspectFocus() {
     const style = getComputedStyle(node);
     const outline = style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0
       && style.outlineColor !== "rgba(0, 0, 0, 0)";
-    if (outline || style.boxShadow !== "none") { ring = node; break; }
+    const before = window.__uiFocusStyles?.get(node);
+    if ((outline && before?.outline !== style.outline) ||
+        (before && ((style.boxShadow !== "none" && before.shadow !== style.boxShadow) ||
+        (node === el && (before.background !== style.backgroundColor || before.image !== style.backgroundImage)) ||
+        (parseFloat(style.borderWidth) > 0 && before.border !== style.borderColor)))) {
+      ring = node;
+      break;
+    }
   }
   const css = getComputedStyle(el);
   return {

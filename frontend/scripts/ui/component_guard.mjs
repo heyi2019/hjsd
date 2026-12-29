@@ -28,21 +28,6 @@ function checkCount(attrs, node, report) {
   }
 }
 
-function checkPool({ file, calls, report }) {
-  if (file === rules["shared-pool"].owners) return;
-  for (const { expression, arguments: args } of calls) {
-    if (!ts.isPropertyAccessExpression(expression) || expression.name.text !== "filter") continue;
-    const fn = args[0];
-    if (!fn || !ts.isArrowFunction(fn) || !ts.isBinaryExpression(fn.body)) continue;
-    const { left, right, operatorToken } = fn.body;
-    if (operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken && literal(right) === "ACTIVE"
-      && ts.isPropertyAccessExpression(left) && left.name.text === "status" && left.expression.getText() === "pool"
-      && fn.parameters[0]?.name.getText() === "pool") {
-      report("shared-pool", expression, "使用 shared/lib/referenceOptions 的 activePoolList");
-    }
-  }
-}
-
 // 共享下拉仅允许透传调用方样式并覆盖工具栏计算出的宽度。
 function isToolbarWidth(expr) {
   if (!expr || !ts.isConditionalExpression(expr) || !ts.isObjectLiteralExpression(expr.whenTrue)) return false;
@@ -55,8 +40,13 @@ function isToolbarWidth(expr) {
 }
 
 export function checkComponents(script, page) {
-  checkPool(script);
-  const { file, elements, objects, imports, report } = script;
+  const { file, elements, objects, imports, report, strings, expandedStyles } = script;
+  if (file === "src/main.tsx") {
+    const legacy = strings.find(n => n.text.endsWith("responsive-overrides.css")
+      && (ts.isImportDeclaration(n.parent) || (ts.isCallExpression(n.parent)
+        && n.parent.expression.kind === ts.SyntaxKind.ImportKeyword)));
+    if (legacy) report("responsive-fallback", legacy, "将响应式兼容样式归并到正式样式");
+  }
   if (!file.endsWith(".tsx")) return;
   const modal = "使用 BusinessRegistrationModal、BusinessActionModal、FeatureModal 或 ConfirmDialog";
   const select = "从 shared/ui 引用 Select，保留共用下拉行为";
@@ -65,7 +55,8 @@ export function checkComponents(script, page) {
     if (name === "Modal" && !rules["shared-modal"].owners.has(file)) report("shared-modal", node, modal);
     if (name === "Select" && file !== rules["no-raw-select"].owners) report("no-raw-select", node, select);
   }
-  for (const { name, node, attrs, namespace } of elements) {
+  for (const { name, node, attrs, namespace, foreign } of elements) {
+    for (const attr of expandedStyles(node)) report("no-inline-style", attr, "展开属性中的样式请迁移到共享 CSS 和设计令牌");
     for (const attr of node.attributes.properties) {
       if (!ts.isJsxAttribute(attr) || !["style", "styles"].includes(attr.name.text)) continue;
       if (file === rules["no-inline-style"].owners && name === "Select" && attr.name.text === "style"
@@ -77,10 +68,10 @@ export function checkComponents(script, page) {
     if (file.startsWith("src/") && !file.startsWith("src/shared/ui/modals/") && registration.test(literal(attrs.get("className")) ?? "")) {
       report("registration-template", node, "使用 RegistrationSummary、RegistrationHistoryTitle、RegistrationActions 或 BusinessRegistrationSection");
     }
-    if (name === "Input.Search" && file.startsWith("src/") && file !== rules["pc-toolbar-search"].owners) {
+    if (!foreign && name === "Input.Search" && file.startsWith("src/") && file !== rules["pc-toolbar-search"].owners) {
       report("pc-toolbar-search", node, "列表搜索使用 shared/ui/filters/SearchInput");
     }
-    if (name === "DatePicker" && file !== rules["shared-date"].owners) report("shared-date", node, "单日期输入使用 DateField");
+    if (!foreign && name === "DatePicker" && file !== rules["shared-date"].owners) report("shared-date", node, "单日期输入使用 DateField");
     if (name === "BusinessRegistrationForm" && file !== rules["shared-registration"].owners
       && ts.findAncestor(node, n => ts.isJsxElement(n) && n.openingElement.tagName.getText() === "BusinessActionModal")) {
       report("shared-registration", node, "登记表弹窗使用 BusinessRegistrationModal");
@@ -89,9 +80,8 @@ export function checkComponents(script, page) {
   }
   if (!page) return;
   for (const node of objects) checkCount(properties(node.properties), node, report);
-  for (const { name, node } of elements) {
-    const binding = imports.get(node.tagName.getText());
-    if (binding && binding.from !== "antd" && !binding.from.startsWith("antd/")) continue;
+  for (const { name, node, foreign } of elements) {
+    if (foreign) continue;
     const rule = replacements.get(name);
     if (rule) report(rule[0], node, rule[1]);
   }

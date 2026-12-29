@@ -75,7 +75,7 @@
   flex: none;
   border: var(--border-w-2) solid var(--on-accent);
   border-radius: 50%;
-  background: linear-gradient(140deg, #38a8ff, #0769f4 68%, #064dc8);
+  background: var(--accent-grad);
   color: var(--on-accent);
   font: 600 var(--fs-25)/1 var(--font-sans);
   box-shadow: 0 5px 13px color-mix(in srgb, var(--color-primary) 25%, transparent);

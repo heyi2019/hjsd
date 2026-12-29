@@ -123,6 +123,7 @@
   & .funds-period .ui-stat-row {
     flex: 1;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    --stat-surface: joined;
     gap: 0;
     & .ui-stat {
       grid-template-columns: auto minmax(0, 1fr);

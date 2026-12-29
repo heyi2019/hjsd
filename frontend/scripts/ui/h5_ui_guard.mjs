@@ -1,3 +1,4 @@
+import { viewport } from "./standards.mjs";
 /** H5 独立样式和共享布局的静态检查。实际导航权限、触摸与溢出由界面测试覆盖。 */
 
 const compact = text => text.replace(/\s+/g, "");
@@ -21,9 +22,9 @@ function checkNavigation(css, file, fail) {
     node.nodes?.some(rule => rule.type === "rule" && rule.selectors.includes(".sidebar.glass")));
   const conditions = new Set(compact(media?.params ?? "").split(","));
   const required = [
-    "(max-width:640px)",
-    "(orientation:landscape)and(pointer:coarse)and(max-height:500px)",
-    "(orientation:landscape)and(pointer:fine)and(hover:none)and(max-height:500px)",
+    "(max-width:" + viewport.narrow + "px)",
+    "(orientation:landscape)and(pointer:coarse)and(max-height:" + viewport.landscapeHeight + "px)",
+    "(orientation:landscape)and(pointer:fine)and(hover:none)and(max-height:" + viewport.landscapeHeight + "px)",
   ];
   if (!media || conditions.size !== required.length || required.some(query => !conditions.has(query))) {
     fail("h5-viewport", file, 1, "手机导航须覆盖窄窗口和横屏手机，保持与 useH5Viewport 一致");

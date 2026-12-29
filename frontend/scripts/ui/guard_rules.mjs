@@ -5,12 +5,17 @@ import {
 
 // 所有规则统一阻断。页面、视图和脚本的边界见 guard_sources，样式按文件和端别分派。
 const block = (scope, section, owners) => ({ scope, section, owners, level: "error" });
-export const rules = {
+export const engineeringRules = {
+  "shared-pool": block("脚本", "5", POOL_OWNER),
+  "normalize-error": block("页面", "8.1"),
+  port: block("API 客户端", "8.1"),
+  "status-label": block("StatusTag 与后端枚举", "5"),
+};
+export const uiRules = {
   "shared-modal": block("视图", "0.3", MODAL_OWNERS),
   "registration-template": block("PC 业务视图", "0.3"),
   "shared-registration": block("视图", "0.3", REGISTRATION_OWNER),
   "shared-date": block("视图", "5", DATE_OWNER),
-  "shared-pool": block("脚本", "5", POOL_OWNER),
   "count-kind": block("页面", "3"),
   "pc-toolbar-search": block("PC 视图", "5", SEARCH_OWNER),
   "no-antd-statistic": block("页面", "5"),
@@ -20,9 +25,6 @@ export const rules = {
   "no-raw-select": block("视图", "5", SELECT_OWNER),
   "no-inline-style": block("视图", "10", SELECT_OWNER),
   "form-scope": block("视图", "0.3", FORM_OWNER),
-  "normalize-error": block("页面", "8.1"),
-  port: block("API 客户端", "8.1"),
-  "status-label": block("StatusTag 与后端枚举", "5"),
   "css-media": block("双端 CSS", "0.2"),
   "css-token": block("双端 CSS", "10"),
   "css-keyframes": block("双端 CSS", "7"),
@@ -45,6 +47,8 @@ export const rules = {
   "h5-layout": block("H5 导航和双列布局", "0.2"),
   "h5-viewport": block("响应式导航", "0.2"),
 };
+
+export const rules = { ...uiRules, ...engineeringRules };
 
 export function createReport() {
   const failures = [];

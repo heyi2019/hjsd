@@ -183,7 +183,7 @@
 }
 :root[data-h5-period] .topbar__brand :where(span).app-brand__mark {
   border-radius: var(--radius-sm);
-  background: linear-gradient(155deg, var(--chart-2), var(--chart-1));
+  background: var(--accent-grad);
   box-shadow: var(--shadow-rest);
 }
 

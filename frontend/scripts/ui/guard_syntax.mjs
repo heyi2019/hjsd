@@ -19,7 +19,10 @@ export function parseScript(file, text, fail) {
     if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly) continue;
     const from = statement.moduleSpecifier.text;
     const clause = statement.importClause;
+    const deep = from.match(/^antd\/(?:es|lib)\/([\w-]+)(?:\/index)?$/)?.[1]
+      ?.replace(/(^|-)([a-z])/g, (_, __, ch) => ch.toUpperCase());
     if (from === "antd" && clause?.name) namespaces.add(clause.name.text);
+    else if (clause?.name) imports.set(clause.name.text, { from: deep ? "antd" : from, name: deep ?? "default", node: clause });
     const bindings = clause?.namedBindings;
     if (!bindings) continue;
     if (ts.isNamespaceImport(bindings)) {
@@ -27,22 +30,68 @@ export function parseScript(file, text, fail) {
       continue;
     }
     for (const node of bindings.elements) {
-      if (!node.isTypeOnly) imports.set(node.name.text, { from, name: (node.propertyName ?? node.name).text, node });
+      if (node.isTypeOnly) continue;
+      const name = (node.propertyName ?? node.name).text;
+      imports.set(node.name.text, deep && name === "default" ? { from: "antd", name: deep, node } : { from, name, node });
     }
   }
   const formNames = new Set(["FixedForm", "BusinessRegistrationForm", "BusinessRegistrationModal", "CfgItem", "FlatCustomFields"]);
-  function resolve(name) {
-    const [root, ...rest] = name.split(".");
-    if (namespaces.has(root)) return rest.join(".");
+  // 仅追踪当前词法作用域中的静态绑定，参数遮蔽外层别名。循环引用终止解析。
+  const scopes = new Map();
+  function bind(node, value) {
+    const scope = ts.findAncestor(node, n => ts.isBlock(n) || ts.isSourceFile(n) || ts.isFunctionLike(n));
+    if (!scopes.has(scope)) scopes.set(scope, new Map());
+    scopes.get(scope).set(node.name.text, value);
+  }
+  function lookup(name, at) {
+    for (let scope = at; scope; scope = scope.parent) {
+      const bindings = scopes.get(scope);
+      if (bindings?.has(name)) return bindings.get(name);
+    }
+  }
+  function unwrap(node) {
+    while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node))) node = node.expression;
+    return node;
+  }
+  function resolve(raw, at, seen = new Set()) {
+    const [root, ...rest] = raw.split(".");
+    const value = unwrap(lookup(root, at));
+    if (value && !seen.has(value) && (ts.isIdentifier(value) || ts.isPropertyAccessExpression(value))) {
+      seen.add(value);
+      return resolve([value.getText(source), ...rest].join("."), value, seen);
+    }
+    if (value === null) return { name: raw, foreign: true };
+    if (namespaces.has(root)) return { name: rest.join("."), namespace: true };
     const binding = imports.get(root);
-    return binding && (binding.from === "antd" || formNames.has(binding.name))
-      ? [binding.name, ...rest].join(".") : name;
+    const foreign = binding && binding.from !== "antd";
+    const name = binding && (!foreign || formNames.has(binding.name)) ? [binding.name, ...rest].join(".") : raw;
+    return { name, foreign };
+  }
+  function expandedStyles(node) {
+    const styles = new Set(), seen = new Set();
+    function walk(expr) {
+      const value = unwrap(expr);
+      if (!value || seen.has(value)) return;
+      seen.add(value);
+      if (ts.isIdentifier(value)) walk(lookup(value.text, value));
+      else if (ts.isConditionalExpression(value)) { walk(value.whenTrue); walk(value.whenFalse); }
+      else if (ts.isObjectLiteralExpression(value)) for (const prop of value.properties) {
+        if (ts.isSpreadAssignment(prop)) walk(prop.expression);
+        else if (["style", "styles"].includes(prop.name?.text)) styles.add(prop);
+      }
+    }
+    for (const attr of node.attributes.properties) if (ts.isJsxSpreadAttribute(attr)) walk(attr.expression);
+    return styles;
   }
   function visit(node) {
+    if (ts.isParameter(node) && ts.isIdentifier(node.name)) bind(node, null);
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && (node.parent.flags & ts.NodeFlags.Const)) {
+      bind(node, node.initializer);
+    }
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const raw = node.tagName.getText(source);
       const element = ts.isJsxOpeningElement(node) ? node.parent : node;
-      elements.push({ node, element, name: resolve(raw), namespace: namespaces.has(raw.split(".")[0]),
+      elements.push({ node, element, ...resolve(raw, node),
         attrs: properties(node.attributes.properties) });
     } else if (ts.isObjectLiteralExpression(node)) objects.push(node);
     else if (ts.isCallExpression(node)) calls.push(node);
@@ -55,5 +104,5 @@ export function parseScript(file, text, fail) {
     const line = node ? source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1 : 1;
     fail(id, file, line, message);
   }
-  return { file, source, imports, elements, objects, calls, declarations, strings, report };
+  return { file, source, imports, elements, objects, calls, declarations, strings, report, expandedStyles };
 }

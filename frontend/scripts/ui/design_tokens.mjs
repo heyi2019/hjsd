@@ -1,30 +1,14 @@
+import { base, spacing, textSizes, standard } from "./standards.mjs";
 // UI 设计规范 §3、§4。检查从基础尺寸到双端语义令牌，再到共享布局类的引用。
 const tokens = "src/shared/styles/tokens.css";
 const typography = "src/shared/styles/typography.css";
 const mobileTokens = "H5/shared/ui/H5Panels.css";
-const spacing = {
-  section: ["4", "2"], stat: ["px14", "2"], filter: ["2-half", "2"], field: ["3", "2"], icon: ["1-half", "1"],
-};
-const base = {
-  "font-size": "106.25%",
-  "--ui-control-height": "36px", "--ui-control-height-md": "32px", "--ui-control-height-compact": "30px",
-  "--ui-control-height-sm": "24px", "--ui-control-height-chip": "24px", "--radius-control": "11px",
-  "--space-1": "4px", "--space-1-half": "6px", "--space-2": "8px", "--space-2-half": "10px",
-  "--space-3": "12px", "--space-px14": "14px", "--space-4": "16px",
-};
-const textSizes = {
-  "--fs-title-3": 20, "--fs-18": 18, "--fs-callout": 16, "--fs-subheadline": 15,
-  "--fs-14": 14, "--fs-footnote": 13, "--fs-caption-1": 12, "--fs-caption-2": 12,
-};
 const desktop = {
   "--desktop-title-size": "var(--fs-title-3)", "--desktop-heading-size": "var(--fs-callout)",
   "--desktop-caption-size": "var(--fs-footnote)", "--desktop-field-size": "var(--fs-14)",
   "--fs-subheadline": "var(--desktop-field-size)",
 };
-const layouts = new Map([
-  [".ui-stack", "section"], [".ui-stat-row", "stat"], [".ui-filter-bar", "filter"], [".form-cols-2", "field"],
-]);
-
+const layouts = new Map(standard.layouts);
 function requireTokens(styles, file, selector, expected, fail) {
   const missing = new Set(Object.keys(expected));
   styles.get(file)?.walkDecls(decl => {
@@ -33,7 +17,7 @@ function requireTokens(styles, file, selector, expected, fail) {
     const size = expected[prop];
     const font = prop === "font-size" || prop.startsWith("--fs-") || prop.startsWith("--desktop-");
     const id = prop.startsWith("--layout-") ? "layout-gap" : font ? "font-standard" : "size-standard";
-    const valid = typeof size === "number" ? /^\d*\.?\d+rem$/.test(value) && Math.abs(parseFloat(value) * 17 - size) < 0.01 : value === size;
+    const valid = typeof size === "number" ? /^\d*\.?\d+rem$/.test(value) && Math.abs(parseFloat(value) * (16 * parseFloat(base["font-size"]) / 100) - size) < 0.01 : value === size;
     if (!missing.delete(prop) || !valid) {
       fail(id, file, decl.source.start.line, prop + " 须唯一定义为 " + (typeof size === "number" ? size + "px 对应的 rem" : size));
     }
@@ -73,7 +57,8 @@ export function checkDesignTokens(styles, fail) {
         const expected = "var(--layout-" + layouts.get(target) + "-gap)";
         if (value === expected && prop === "gap" && selector === target && parent.parent.type === "root") missing.delete(target);
         // 连续指标、紧凑分组允许取消间距；保留共用底板内部的横向分隔线。
-        if (value === expected || value === "0" || (target === ".ui-stat-row" && value === expected + " 0")
+        const joined = target === ".ui-stat-row" && parent.nodes.some(n => n.prop === "--stat-surface" && n.value === "joined");
+        if (value === expected || (joined && (value === "0" || value === expected + " 0"))
           || (target === ".ui-stack" && selector.includes(".ui-stack--compact-heading") && prop === "row-gap" && value === "var(--desk-list-heading-gap)")
           || (target === ".ui-filter-bar" && value === "var(--desk-filter-gap)")
           || (target === ".ui-stat-row" && value === "var(--space-2)" && (file.startsWith("H5/") || parent.parent.name === "media"))) continue;

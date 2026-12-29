@@ -39,6 +39,7 @@
   & .ui-stat-row {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    --stat-surface: joined;
     gap: 0;
     padding: 0;
     border: 0;

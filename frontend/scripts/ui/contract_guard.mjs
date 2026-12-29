@@ -1,9 +1,11 @@
 import ts from "typescript";
-import { properties } from "./guard_syntax.mjs";
+import { rules } from "./guard_rules.mjs";
+import { literal, properties } from "./guard_syntax.mjs";
 
 const statusEnums = ["OrderStatus", "InstallmentStatus", "AccountStatus", "PoolStatus", "DepositStatus"];
 
 export function checkContracts(script, page, enums) {
+  checkPool(script);
   const { file, imports, strings, declarations, calls, report } = script;
   if (file === "src/shared/api/client.ts") {
     const old = strings.find(n => n.text.includes("127.0.0.1:8000"));
@@ -22,17 +24,26 @@ export function checkContracts(script, page, enums) {
       }
     }
   }
-  if (file === "src/main.tsx") {
-    const legacy = strings.find(n => n.text.endsWith("responsive-overrides.css")
-      && (ts.isImportDeclaration(n.parent) || (ts.isCallExpression(n.parent)
-        && n.parent.expression.kind === ts.SyntaxKind.ImportKeyword)));
-    if (legacy) report("responsive-fallback", legacy, "将响应式兼容样式归并到正式样式");
-  }
   if (!page) return;
   const local = declarations.find(n => n.name?.text === "normalizeError");
   if (local) report("normalize-error", local, "移除重复实现，从 shared/api/client 导入 normalizeError");
   else if (!imports.get("normalizeError")?.from.endsWith("shared/api/client")) {
     const call = calls.find(n => ts.isIdentifier(n.expression) && n.expression.text === "normalizeError");
     if (call) report("normalize-error", call, "从 shared/api/client 导入 normalizeError");
+  }
+}
+
+function checkPool({ file, calls, report }) {
+  if (file === rules["shared-pool"].owners) return;
+  for (const { expression, arguments: args } of calls) {
+    if (!ts.isPropertyAccessExpression(expression) || expression.name.text !== "filter") continue;
+    const fn = args[0];
+    if (!fn || !ts.isArrowFunction(fn) || !ts.isBinaryExpression(fn.body)) continue;
+    const { left, right, operatorToken } = fn.body;
+    if (operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken && literal(right) === "ACTIVE"
+      && ts.isPropertyAccessExpression(left) && left.name.text === "status" && left.expression.getText() === fn.parameters[0]?.name.getText()
+      && (left.expression.getText() === "pool" || /(?:\bpools|Pools)$/.test(expression.expression.getText()))) {
+      report("shared-pool", expression, "使用 shared/lib/referenceOptions 的 activePoolList");
+    }
   }
 }

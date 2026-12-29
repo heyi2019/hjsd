@@ -129,9 +129,9 @@
 .workbench-page:not(.h5-workbench) .ui-stat__value .ui-money { font: inherit; white-space: normal; }
 .workbench-page:not(.h5-workbench) .ui-stat-row--overview [data-testid="workbench-personal-orders"] {
   background:
-    radial-gradient(ellipse 64% 70% at 103% 132%, transparent 30%, #268affb3 99%, #73bdff9c 99.5%, transparent 100%),
-    radial-gradient(ellipse 58% 54% at 60% 135%, transparent 46%, #368aff8a 96%, #61b0ff8c 99%, transparent 100%),
-    linear-gradient(150deg, #4597ff, #0067f3 50%, #0051df);
+    radial-gradient(ellipse 64% 70% at 103% 132%, transparent 30%, #0757c7b3 99%, #2376dc80 99.5%, transparent 100%),
+    radial-gradient(ellipse 58% 54% at 60% 135%, transparent 46%, #0757c78a 96%, #2575d780 99%, transparent 100%),
+    var(--accent-grad);
   color: white;
 }
 .workbench-page:not(.h5-workbench) .ui-stat-row--overview [data-testid="workbench-personal-orders"] :is(.ui-stat__value,.ui-stat__label,.ui-help-label .ant-btn) { color: white; }
@@ -139,6 +139,7 @@
   border: 1px solid var(--panel-line);
   border-radius: 12px;
   padding: 8px;
+  --stat-surface: joined;
   gap: 0;
 }
 .workbench-page:not(.h5-workbench) .workbench-secondary.ui-stat-row .ui-stat {

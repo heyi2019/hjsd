@@ -1,5 +1,6 @@
 /* 同一张卡里展示两列指标，金额与标签相邻，长金额可整组折行。 */
 :root[data-h5-period] .h5-customers .h5-customer-detail .ui-stat-row.h5-customer-detail__overview {
+  --stat-surface: joined;
   gap: 0;
   border: var(--h5-detail-divider);
   border-radius: var(--radius-lg);

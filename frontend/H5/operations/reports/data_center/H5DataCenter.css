@@ -34,6 +34,7 @@
   & > section[aria-label] .ui-stat-row {
     padding: 0;
     border: 0;
+    --stat-surface: joined;
     gap: 0;
     & > .ui-stat {
       position: relative;

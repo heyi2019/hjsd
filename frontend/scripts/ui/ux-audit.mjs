@@ -13,8 +13,10 @@
  */
 import { createRequire } from "node:module";
 import fs from "node:fs";
-import { inspectAccessibility, inspectContrast, inspectFocus } from "./ux-accessibility.mjs";
-import { inspectBoundaries } from "./ux-boundaries.mjs";
+import { captureFocusStyles, inspectAccessibility, inspectContrast, inspectFocus } from "./ux-accessibility.mjs";
+import { standard } from "./standards.mjs";
+import { navigationTargets, summarizeCoverage } from "./ux-coverage.mjs";
+import { measureBoundaries } from "./ux-boundaries.mjs";
 const require = createRequire(new URL("../../package.json", import.meta.url));
 const { chromium } = require("playwright");
 
@@ -35,8 +37,8 @@ const PAGES = [
 const VIEWPORTS = [
   { w: 1440, h: 900, name: "desktop" },
   { w: 768, h: 1024, name: "tablet" },
-  { w: 641, h: 844, name: "desktop-min" },
-  { w: 640, h: 844, name: "mobile-max" },
+  { w: standard.viewport.narrow + 1, h: 844, name: "desktop-min" },
+  { w: standard.viewport.narrow, h: 844, name: "mobile-max" },
   { w: 390, h: 844, name: "mobile-standard" },
   { w: 375, h: 812, name: "mobile" },
   { w: 360, h: 800, name: "mobile-narrow" },
@@ -116,19 +118,22 @@ async function navTo(page, p) {
     const cls = await page.evaluate(() => ({ cls: Math.round(window.__cls * 10000) / 10000, shifts: window.__shifts.slice(0, 8) }));
     const contrast = await page.evaluate(inspectContrast);
     const a11y = await page.evaluate(inspectAccessibility);
-    const meta = await page.evaluate(() => ({
-      title: (document.querySelector("h1")?.textContent || "").trim(),
-      url: location.href,
-      tabs: Array.from(document.querySelectorAll("[role='tab']")).map((t) => (t.textContent || "").trim())
-        .filter((v, i, a) => v && a.indexOf(v) === i),
-      activeTab: (document.querySelector("[role='tab'][aria-selected='true']")?.textContent || "").trim(),
-      bodyTextLen: (document.body.innerText || "").length,
-      emptyState: /暂无|没有数据|无数据/.test(document.body.innerText || ""),
-    }));
+    const tabs = page.getByRole("tab");
+    const meta = {
+      tabs: (await tabs.allTextContents()).map(s => s.trim()).filter(Boolean),
+      activeTab: (await page.getByRole("tab", { selected: true }).first().textContent({ timeout: 500 }).catch(() => "")).trim(),
+      ...await page.evaluate(() => ({
+        title: (document.querySelector("h1")?.textContent || "").trim(),
+        url: location.href,
+        bodyTextLen: (document.body.innerText || "").length,
+        emptyState: /暂无|没有数据|无数据/.test(document.body.innerText || ""),
+      })),
+    };
 
     await page.evaluate(() => document.body.blur());
     const tabSeq = []; let invisibleFocus = 0;
     for (let i = 0; i < 20; i++) {
+      await page.evaluate(captureFocusStyles);
       await page.keyboard.press("Tab");
       // 等待 antd 焦点环 220ms 过渡动画结束再读，否则会读到透明首帧（F2 假阳性根因之一）
       await page.waitForTimeout(320);
@@ -148,7 +153,7 @@ async function navTo(page, p) {
         moreBtn: Boolean(document.querySelector('.nav-list [data-nav-key="me"]')?.getBoundingClientRect().width),
       }));
       await page.evaluate(() => document.fonts.ready.then(() => true));
-      const boundaries = await page.evaluate(inspectBoundaries);
+      const boundaries = await measureBoundaries(page);
       responsive[vp.name].boundaries = boundaries;
       if (!boundaries.counts.containers || boundaries.violations.length) {
         console.error(`[边界] ${p.name} ${vp.w}px 受检容器 ${boundaries.counts.containers}，异常 ${boundaries.violations.length} 项`);
@@ -160,7 +165,7 @@ async function navTo(page, p) {
     results.pages.push({
       key: p.key, name: p.name, navMs, ...meta,
       clsNav: cls.cls, clsShifts: cls.shifts, contrast, a11y,
-      tabSeqCount: tabSeq.length, invisibleFocus, noFocusRing, tabSample: tabSeq.slice(0, 6),
+      tabSeqCount: tabSeq.length, invisibleFocus, noFocusRing, tabSample: tabSeq.slice(0, 6), focusReview: tabSeq.filter(t => !t.focusRing),
       responsive,
       consoleErrors: [...new Set(bucket.errors)], consoleWarnings: [...new Set(bucket.warns)].slice(0, 6), pageErrors: [...new Set(bucket.pageErrors)],
       // 显式统计 findDOMNode 弃用告警（无论落在 errors 还是 warnings），避免分类遗漏
@@ -196,19 +201,19 @@ async function navTo(page, p) {
     const { page } = await bootPage(context);
     await page.locator(".nav-item").filter({ hasText: "业务中心" }).first().click();
     await page.waitForTimeout(1800);
-    const tabNames = await page.evaluate(() => Array.from(document.querySelectorAll("[role='tab']")).map((t) => (t.textContent || "").trim()).filter(Boolean));
+    const tabNames = (await page.getByRole("tab").allTextContents()).map(name => name.trim()).filter(Boolean);
     const target = tabNames.find((n) => n.includes("分期")) || tabNames[tabNames.length - 1];
     const tab = page.getByRole("tab", { name: target }).first();
     if (target && (await tab.count())) { await tab.click(); await page.waitForTimeout(1500); }
-    const activeBefore = await page.evaluate(() => (document.querySelector("[role='tab'][aria-selected='true']")?.textContent || "").trim());
+    const activeBefore = (await page.getByRole("tab", { selected: true }).first().innerText()).trim();
     const urlBefore = page.url();
     await page.locator(".nav-item").filter({ hasText: "客户中心" }).first().click();
     await page.waitForTimeout(1200);
     await page.locator(".nav-item").filter({ hasText: "业务中心" }).first().click();
     await page.waitForTimeout(1800);
-    const activeAfter = await page.evaluate(() => (document.querySelector("[role='tab'][aria-selected='true']")?.textContent || "").trim());
-    results.stateRetention = { tabNames, target, activeBefore, activeAfter, kept: activeBefore === activeAfter, urlBefore, urlAfter: page.url(), urlChanged: urlBefore !== page.url() };
-    console.error(`[ok] stateRetention kept=${activeBefore === activeAfter} (${activeBefore} -> ${activeAfter})`);
+    const activeAfter = (await page.getByRole("tab", { selected: true }).first().innerText()).trim();
+    results.stateRetention = { tabNames, target, activeBefore, activeAfter, kept: Boolean(target) && activeBefore === target && activeBefore === activeAfter, urlBefore, urlAfter: page.url(), urlChanged: urlBefore !== page.url() };
+    console.error(`[ok] stateRetention kept=${results.stateRetention.kept} (${activeBefore} -> ${activeAfter})`);
     await page.close();
   }
 
@@ -228,6 +233,16 @@ async function navTo(page, p) {
     await page.close();
   }
 
+  results.coverage = {};
+  for (const { name, w } of VIEWPORTS) {
+    const summary = summarizeCoverage(results.pages.map(p => p.responsive[name].boundaries),
+      navigationTargets(w <= standard.viewport.narrow));
+    results.coverage[name] = summary;
+    if (summary.missing.length) {
+      console.error("[覆盖不足]", name, summary.missing.join(", "));
+      process.exitCode = 1;
+    }
+  }
   await browser.close();
   fs.writeFileSync(OUT + "/result.json", JSON.stringify(results, null, 2));
   console.error("DONE");

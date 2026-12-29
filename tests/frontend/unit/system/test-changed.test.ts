@@ -252,3 +252,12 @@ it("双端页面、样式和守卫变更自动执行一次静态及浏览器验�
   expect(await selected("frontend/src/business/shared/businessSearch.ts")).not.toContain("test:e2e:mock");
   expect(await selected("frontend/src/customers/CustomersPage.tsx", "--ci")).not.toContain("test:e2e:mock");
 }, 30000);
+
+it("规范和标准表变更都校验验收矩阵，单改文档不启动浏览器", async () => {
+  const docs = await selected("docs/UI设计规范.md");
+  expect(docs).toContain("npm run guard:docs");
+  expect(docs).not.toContain("test:e2e:mock");
+  const rules = await selected("frontend/scripts/ui/standards.mjs");
+  expect(rules).toContain("npm run guard:docs");
+  expect(rules).toContain("test:e2e:mock");
+});

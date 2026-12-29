@@ -19,6 +19,7 @@
   font-variant-numeric: tabular-nums;
   & .ui-stat-row {
     display: grid;
+    --stat-surface: joined;
     gap: 0;
     padding: 0;
     border: 0;

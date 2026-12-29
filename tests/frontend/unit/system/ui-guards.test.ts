@@ -491,3 +491,57 @@ it("共享入口消失时阻断构建，名称相近的业务文件不能替代"
     expect(result.stderr).toContain("[guard-input] " + owner + ":1");
   });
 });
+
+it("按来源识别深路径、别名和展开样式，并区分 UI 与工程契约", () => {
+  withGuard((frontend, run) => {
+    const file = "src/customers/Origins.tsx";
+    writeFileSync(path.join(frontend, file), [
+      'import { DatePicker, Button } from "./Calendar";',
+      'import type { ColumnType } from "antd/es/table";',
+      'const ok = <><DatePicker/><Button/></>;',
+      'import Modal from "antd/es/modal";',
+      'import Raw from "antd/lib/button";',
+      'import { Tag as AntTag } from "antd";',
+      'const Alias = AntTag; const Next = Alias;',
+      'const props = { style: { margin: 5 } };',
+      'const el = <><Modal/><Raw/><Next/><i {...props}/><b {...{styles: {body:{}}}}/></>;',
+      'const active = pools.filter(item => item.status === "ACTIVE");',
+      'const staff = employees.filter(item => item.status === "ACTIVE");',
+    ].join("\n"));
+    const errors = run().stderr;
+    expect(errors).not.toContain("[shared-date]");
+    for (const id of ["shared-modal", "no-raw-button", "no-antd-tag", "shared-pool"]) {
+      expect(errors.split("\n").filter(s => s.includes("[" + id + "] " + file))).toHaveLength(1);
+    }
+    expect(errors.split("\n").filter(s => s.includes("[no-inline-style] " + file))).toHaveLength(2);
+    const engineering = spawnSync(process.execPath, [entry, "--engineering"], { cwd: frontend, encoding: "utf8" });
+    expect(engineering.status).toBe(1);
+    expect(engineering.stderr).toContain("[shared-pool]");
+    expect(engineering.stderr).not.toContain("[no-raw-button]");
+  });
+});
+
+it("独立卡片和筛选栏不能把零间距当成默认豁免", () => {
+  withGuard((frontend, run) => {
+    writeFileSync(path.join(frontend, "src/Row.css"), ".ui-stat-row { gap: 0 }\n.ui-filter-bar { gap: 0 }");
+    const result = run();
+    for (const n of [1, 2]) expect(result.stderr).toContain("[layout-gap] src/Row.css:" + n);
+  });
+});
+
+it("设计值、验收矩阵和规范文档必须一致，缺失测量不能算通过", () => {
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e", `
+    import { readFileSync } from "node:fs";
+    import assert from "node:assert/strict";
+    import { renderStandard } from "./scripts/ui/standard_docs.mjs";
+    import { summarizeCoverage } from "./scripts/ui/ux-coverage.mjs";
+    const doc = readFileSync("../docs/UI设计规范.md", "utf8");
+    assert.equal(renderStandard(doc),doc);
+    assert.throws(() => renderStandard(doc.replace("| UI-22 |", "| UI-23 |")));
+    const summary = summarizeCoverage([{ coverage: { search: 2, dialog: 0 } }], ["card", "dialog", "search"]);
+    assert.deepEqual(summary.missing, ["card", "dialog"]);
+    assert.equal(summary.measured.search, 2);
+    assert.deepEqual(summarizeCoverage([], ["card"]).missing, ["card"]);
+  `], { cwd: path.join(REPO, "frontend"), encoding: "utf8" });
+  expect(result.status, result.stderr).toBe(0);
+});

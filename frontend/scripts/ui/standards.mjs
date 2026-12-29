@@ -1,0 +1,42 @@
+// UI 设计规范 §3、§4、§8 的独立设计值。不要从待检 CSS 读取期望值。
+export const spacing = {
+  section: ["4", "2"], stat: ["px14", "2"], filter: ["2-half", "2"], field: ["3", "2"], icon: ["1-half", "1"],
+};
+export const base = {
+  "font-size": "106.25%",
+  "--ui-control-height": "36px", "--ui-control-height-md": "32px", "--ui-control-height-compact": "30px",
+  "--ui-control-height-sm": "24px", "--ui-control-height-chip": "24px", "--radius-control": "11px",
+  "--space-1": "4px", "--space-1-half": "6px", "--space-2": "8px", "--space-2-half": "10px",
+  "--space-3": "12px", "--space-px14": "14px", "--space-4": "16px",
+};
+export const textSizes = {
+  "--fs-title-3": 20, "--fs-18": 18, "--fs-callout": 16, "--fs-subheadline": 15,
+  "--fs-14": 14, "--fs-footnote": 13, "--fs-caption-1": 12, "--fs-caption-2": 12,
+};
+
+export const viewport = { narrow: 640, landscapeHeight: 500 };
+const px = name => parseFloat(base[name]);
+const text = name => textSizes["--fs-" + name];
+const height = px("--ui-control-height");
+const pair = (pc, h5) => [pc, h5 ?? pc];
+export const standard = {
+  viewport, tolerance: { geometry: 1, type: 0.1 },
+  gaps: Object.fromEntries(Object.entries(spacing).map(([key, values]) =>
+    [key, values.map(id => px("--space-" + id))])),
+  compactHeading: px("--space-2"),
+  radius: px("--radius-control"),
+  // 字体及尺寸均按 [PC, H5] 记录，null 表示该端没有这个控件。
+  controls: [
+    { key: "card", label: "卡片标题", selector: ".ant-card-head-title, .ui-card-heading", font: pair(text("callout"), text("subheadline")) },
+    { key: "dialog", label: "弹窗和抽屉标题", selector: ".ant-modal-title, .ant-drawer-title", font: pair(text("18"), text("subheadline")) },
+    { key: "search", label: "搜索框", selector: ".ui-filter-search, .ui-search-field", height },
+    { key: "searchText", label: "搜索输入文字", selector: ":is(.ui-filter-search,.ui-search-field) input, input.ui-search-field", font: pair(text("14"), text("callout")) },
+    { key: "select", label: "工具栏单选", selector: ".ui-toolbar-select", font: pair(text("14")), height },
+    { key: "toggle", label: "筛选开关", selector: ".ui-h5-list-query .ui-filter-toggle", font: [null,text("footnote")], height },
+    { key: "primary", label: "手机工具栏主操作", selector: ".h5-toolbar-action", font: [null,text("14")], height },
+    { key: "export", label: "桌面导出", selector: ".ui-export-button", font: [text("14"),null], height },
+  ],
+  layouts: [
+    [".ui-stack", "section"], [".ui-stat-row", "stat"], [".ui-filter-bar", "filter"], [".form-cols-2", "field"],
+  ],
+};

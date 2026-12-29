@@ -36,6 +36,7 @@
     & .analysis-records .ant-table-placeholder { background: transparent; }
     & > .ui-datatable:not(.analysis-records) { padding-block: var(--space-1) var(--space-2); }
     & > .ui-stat-row {
+      --stat-surface: joined;
       gap: 0;
       padding: var(--space-half) 0;
       & > .ui-stat {

@@ -21,7 +21,7 @@ function PartyIdentity({ party }: { party: Party }) {
   return <OverlayTitle icon={<span className="customer-detail__avatar">{initial}</span>}>
     <div className="customer-detail__identity">
       <div className="customer-detail__name">
-        <strong title={party.display_name}>{party.display_name}</strong>
+        <strong role="heading" aria-level={2} title={party.display_name}>{party.display_name}</strong>
         <StatusTag status={party.status} optionSet={customer ? "CUSTOMER_STATUS" : "COUNTERPARTY_STATUS"} />
       </div>
       <div className="customer-detail__identifier">

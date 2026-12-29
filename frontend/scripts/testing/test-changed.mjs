@@ -169,7 +169,7 @@ function changedPaths() {
 let repoChanges;
 try {
   repoChanges = daily ? [] : changedPaths().filter((path) =>
-    path.startsWith("frontend/") || path.startsWith("backend/") || path.startsWith("tests/") || isWorkspaceDependencyChange(path),
+    path === "docs/UI设计规范.md" || path.startsWith("frontend/") || path.startsWith("backend/") || path.startsWith("tests/") || isWorkspaceDependencyChange(path),
   );
 } catch (error) {
   console.error(`无法读取变更路径：${error.message}`);
@@ -311,6 +311,10 @@ if (needsSmoke && !globalReason) {
     if (!existsSync(resolve(REPO, file))) throw new Error("缺少核心冒烟文件 " + file);
     changedTests.add(file);
   }
+}
+if (repoChanges.some(path => ["docs/UI设计规范.md", "frontend/scripts/ui/standards.mjs", "frontend/scripts/ui/standard_docs.mjs"].includes(path))) {
+  if (listOnly) console.log("将执行：npm run guard:docs");
+  else execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "guard:docs"], { cwd: FRONTEND, stdio: "inherit" });
 }
 if (checkStyles) {
   if (listOnly) console.log("将执行：npm run guard");

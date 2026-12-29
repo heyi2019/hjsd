@@ -23,7 +23,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--layout-section-gap);
   --ledger-amber: #ad5200;
-  --ledger-red: #cd351e;
+  --ledger-red: var(--color-error);
 }
 :root[data-theme="dark"] .desktop-ledger {
   --ledger-amber: #ffc16b;
@@ -67,7 +67,7 @@
 }
 .desktop-ledger .ledger-metrics .ui-stat:has(:is([data-kind="stock"], [data-kind="total"])) {
   --ledger-ink: white;
-  background-image: linear-gradient(125deg, #2988ff, #0863ef 68%, #2186ff);
+  background-image: var(--accent-grad);
   border-color: transparent;
   box-shadow: 0 5px 16px #1769e522;
 }

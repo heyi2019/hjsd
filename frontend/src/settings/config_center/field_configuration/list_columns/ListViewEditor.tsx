@@ -21,11 +21,12 @@ function invalidMark(rule: ColumnMark) {
   return !rule.value.trim() || ((rule.op === "gt" || rule.op === "lt") && !Number.isFinite(Number(rule.value)));
 }
 
-export function ListViewEditor({ scope, saved, columns, positions, disabled, saving, onSave, onReload, triggerId, onEditing }: {
+export function ListViewEditor({ scope, saved, columns, positions, disabled, saving, onSave, onReload, triggerId, onEditing, onDirty }: {
   scope: string; saved?: ListViewSettings | null; columns: ListColumnConfig[]; disabled: boolean;
   positions: ReadonlyMap<string, number>;
   onReload: () => Promise<void>;
   saving: boolean; onSave: (view: ListViewSettings) => Promise<boolean>;
+  onDirty: (changed: boolean) => void;
   triggerId?: string; onEditing: (editing: boolean) => void;
 }) {
   const mobile = useH5Viewport();
@@ -33,6 +34,8 @@ export function ListViewEditor({ scope, saved, columns, positions, disabled, sav
   const colorId = useId();
   const session = useRequestSession(scope);
   const [draft, setDraft] = useState<ListViewSettings>();
+  const changed = !!draft && JSON.stringify(draft) !== JSON.stringify(saved ?? emptyView);
+  useLayoutEffect(() => { onDirty(changed); }, [changed, onDirty]);
   const [column, setColumn] = useState("");
   const [invalidField, setInvalidField] = useState<string>();
   const [saveError, setSaveError] = useState<NormalizedError | null>(null);

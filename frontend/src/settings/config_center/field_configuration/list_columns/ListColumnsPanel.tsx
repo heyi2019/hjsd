@@ -1,3 +1,7 @@
+import { SearchField } from "@/shared/ui/filters/SearchInput";
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
+import { ConfirmDialog } from "@/shared/ui/modals/ConfirmDialog";
+import { useFieldDraft } from "../useFieldDraft";
 import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import { useListColumnTouchSort } from "@h5/settings/config_center/useListColumnTouchSort";
 import { H5SettingsIcon } from "@h5/settings/shared/H5SettingsIcon";
@@ -51,8 +55,10 @@ export function ListColumnsPanel() {
   const { can } = useSession();
   const showControls = mobile || can("field-definition.manage") || can("list-column.source");
   const [showFieldKeys, setShowFieldKeys] = useState(false);
+  const draft = useFieldDraft("列表偏好");
   const controller = useListColumnsController(mobile);
   const {
+    matches, filtered, query, visibility, filter, writeError,
     scopes, activeScope, currentScope, rows, positions, loadError, saving,
     selectedRowKeys, setSelectedRowKeys, loading, startDrag, endDrag, dropOn,
     reloadPanel, switchScope, toggle, setFixed, move, showAll,
@@ -69,7 +75,8 @@ export function ListColumnsPanel() {
     [activeScope, currentScope?.view, fieldKeys]);
   const paginationOnly = currentScope?.columns.length === 0;
   const actionsDisabled = saving || loading || Boolean(loadError) || !currentScope;
-  const detail = useListColumnTouchSort(mobile && !actionsDisabled && can("field-definition.manage"), activeScope, controller);
+  const sortable = !actionsDisabled && !filtered && can("field-definition.manage");
+  const detail = useListColumnTouchSort(mobile && sortable, activeScope, controller);
   const columns: ColumnsType<ListColumnConfig> = [
     {
       title: mobile ? "排序" : "顺序",
@@ -147,7 +154,7 @@ export function ListColumnsPanel() {
             className={mobile ? "h5-column-up" : undefined}
             icon={mobile && <H5SettingsIcon name="up" size={14} />}
             aria-label={`上移_${row.key}`}
-            disabled={index <= 0 || actionsDisabled}
+            disabled={index <= 0 || !sortable}
             onClick={() => move(index, -1)}
           >
             上移
@@ -158,7 +165,7 @@ export function ListColumnsPanel() {
             className={mobile ? "h5-column-down" : undefined}
             icon={mobile && <H5SettingsIcon name="down" size={14} />}
             aria-label={`下移_${row.key}`}
-            disabled={index < 0 || index >= rows.length - 1 || actionsDisabled}
+            disabled={index < 0 || index >= rows.length - 1 || !sortable}
             onClick={() => move(index, 1)}
           >
             下移
@@ -179,7 +186,7 @@ export function ListColumnsPanel() {
               description="删除后该列从所有列表页消失；行数据里的字段值仍保留。"
               okText="确认删除"
               aria-label={`删除_${row.key}`}
-              disabled={actionsDisabled}
+              disabled={actionsDisabled || draft.dirty}
               onConfirm={() => removeCustom(row.key)}
             >
               删除
@@ -197,11 +204,11 @@ export function ListColumnsPanel() {
     <PermissionButton
       permission="field-definition.manage"
       size={mobile ? "small" : "middle"}
-      aria-label="显示全部列"
-      disabled={actionsDisabled}
+      aria-label={filtered ? "显示匹配列" : "显示全部列"}
+      disabled={actionsDisabled || !matches.length}
       onClick={showAll}
     >
-      全部显示
+      {filtered ? "显示匹配" : "全部显示"}
     </PermissionButton>
     <PermissionButton
       permission="field-definition.manage"
@@ -229,7 +236,7 @@ export function ListColumnsPanel() {
       okText="确认恢复"
       danger
       aria-label="恢复默认列配置"
-      disabled={actionsDisabled}
+      disabled={actionsDisabled || draft.dirty}
       onConfirm={resetAll}
     >
       恢复默认
@@ -244,7 +251,8 @@ export function ListColumnsPanel() {
         prefix={mobile && <H5SettingsIcon name="list" size={18} />}
         className="ui-control-width-260"
         value={activeScope || undefined}
-        onChange={switchScope}
+        showSearch optionFilterProp="label"
+        onChange={(value) => { if (value !== activeScope) draft.proceed(() => switchScope(value)); }}
         options={scopes.map((item) => ({ value: item.code, label: item.label }))}
         placeholder="选择列表"
       />
@@ -254,7 +262,7 @@ export function ListColumnsPanel() {
           type={mobile ? "primary" : "default"}
           icon={mobile && <H5SettingsIcon name="plus" />}
           aria-label="新增列"
-          disabled={actionsDisabled}
+          disabled={actionsDisabled || draft.dirty}
           onClick={() => void openAdd()}
         >
           新增列
@@ -266,9 +274,22 @@ export function ListColumnsPanel() {
       </>}
     </div>
 
+    {currentScope && !paginationOnly && <div className="list-columns__filters">
+      <SearchField aria-label="搜索列表字段" placeholder="搜索列名或字段键" value={query}
+        onChange={event => filter(event.target.value, visibility)} />
+      <Select aria-label="列显示状态" value={visibility} onChange={value => filter(query, value)}
+        options={[{ value: "all", label: "全部状态" }, { value: "visible", label: "已显示" }, { value: "hidden", label: "已隐藏" }]} />
+      <LocalActionButton disabled={!filtered} onResetFilter={() => filter("", "all")}>清空筛选</LocalActionButton>
+      <div role="status">
+        {filtered ? "匹配 " + matches.length + " / " + rows.length + " 列" : "共 " + rows.length + " 列"}
+        {showControls && " · 已选 " + selectedRowKeys.length + " 列"}
+        {can("field-definition.manage") && (filtered ? " · 清空筛选后可排序" : mobile && " · 长按列名拖动排序")}
+      </div>
+    </div>}
+    {draft.dirty && <Typography.Text type="secondary">列表偏好尚未保存，保存或取消后可增删列、恢复默认。</Typography.Text>}
     {currentScope && <PermissionGate permission="field-definition.manage">
       <div ref={preferences}><ListViewEditor key={editorKey} scope={activeScope} columns={rows} positions={positions}
-        triggerId={triggerId("preferences")} onEditing={setEditingView}
+        triggerId={triggerId("preferences")} onEditing={setEditingView} onDirty={draft.setDirty}
         saved={currentScope?.view} disabled={actionsDisabled}
         saving={saving} onSave={controller.saveView} onReload={reloadPanel} /></div>
     </PermissionGate>}
@@ -277,6 +298,9 @@ export function ListColumnsPanel() {
   if (mobile && loading && !scopes.length) return <div role="status" aria-label="正在加载数据"><H5ListSkeleton rows={3} /></div>;
   return (
     <section className="ui-stack ui-stack--compact-heading list-columns-panel">
+      <ConfirmDialog {...draft.confirm} title="放弃未保存的列表偏好？" danger
+        description="切换后，当前列表的偏好修改将丢失。" okText="放弃并切换" cancelText="继续编辑" />
+      <ErrorBanner error={writeError} />
       <ErrorBanner error={loadError} onRetry={() => void reloadPanel()} retrying={loading} />
       {mobile ? <div className="h5-list-column-tools">{controls}</div> : controls}
       {(loading && !scopes.length) || (loadError && !rows.length) || paginationOnly ? null : <div ref={detail} className="list-columns__detail" data-testid="list-columns-detail">
@@ -284,12 +308,12 @@ export function ListColumnsPanel() {
           className="master-data-records"
           h5Summary={["label", "key", "sort_order"]}
           columns={showControls ? columns : columns.filter(column => column.key !== "actions")}
-          rows={rows}
+          rows={matches}
           rowKey="key"
           pagination={mobile ? undefined : false}
           pageSize={Math.max(rows.length, 10)}
           loading={loading || saving}
-          emptyText="该列表暂无可配置的列"
+          emptyText={filtered ? "没有匹配的列" : "该列表暂无可配置的列"}
           rowSelection={!showControls ? undefined : {
             selectedRowKeys,
             onChange: (keys) => setSelectedRowKeys(keys),
@@ -300,7 +324,7 @@ export function ListColumnsPanel() {
             }),
           }}
           /** 整行拖拽排序：拖起记录来源键，drop 到目标行位置后整表重排提交。 */
-          onRow={!showControls || actionsDisabled ? undefined : (row) => ({
+          onRow={!sortable || mobile ? undefined : (row) => ({
             draggable: true,
             onDragStart: () => startDrag(row.key),
             onDragOver: (event) => event.preventDefault(),

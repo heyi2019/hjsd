@@ -36,6 +36,7 @@ export function useListColumnTouchSort(enabled: boolean, scope: string, actions:
     };
     const move = (event: TouchEvent) => {
       if (!origin) return;
+      if (event.touches.length !== 1) return clear();
       const { clientX: x, clientY: y } = event.touches[0];
       if (!source) {
         if (Math.hypot(x - origin.clientX, y - origin.clientY) > 8) clear();
@@ -52,7 +53,7 @@ export function useListColumnTouchSort(enabled: boolean, scope: string, actions:
       const from = source?.dataset.rowKey;
       const to = target?.dataset.rowKey;
       clear();
-      if (from && to) {
+      if (!event.touches.length && from && to) {
         if (event.cancelable) event.preventDefault();
         startDrag(from);
         dropOn(to);

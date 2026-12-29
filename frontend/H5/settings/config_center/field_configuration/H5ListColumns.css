@@ -50,6 +50,10 @@
         grid-column: 1 / -1;
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
+        @media (max-width: 360px) {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        & .ant-btn { white-space: nowrap; }
         gap: var(--space-1);
         &:empty { display: none; }
         & .ant-btn:not(:hover, :disabled) {
@@ -113,4 +117,13 @@
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
+}
+
+.h5-settings .list-columns__filters {
+  margin-top: var(--space-2);
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.h5-settings .list-columns__filters > .ui-search-field {
+  grid-column: 1 / -1;
 }

@@ -16,9 +16,24 @@ export function useListColumnsController(mobile: boolean) {
   const positions = useMemo(() => columnPositions(rows), [rows]);
   const revision = current?.revision;
   const [saving, setSaving] = useState(false);
+  const [writeError, setWriteError] = useState<ReturnType<typeof normalizeError> | null>(null);
   const saveInFlight = useRef(false);
   /** 批量操作勾选：所有列（含身份列）均可勾选切换显示，与单行隐藏按钮同口径。 */
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const [query, setQuery] = useState("");
+  const [visibility, setVisibility] = useState("all");
+  const term = query.trim().toLowerCase();
+  const filtered = Boolean(term) || visibility !== "all";
+  const matches = useMemo(() => !filtered ? rows : rows.filter(row =>
+    (visibility === "all" || row.is_visible === (visibility === "visible")) &&
+    (!term || [row.label, row.key, row.source_key].some(value => value?.toLowerCase().includes(term)))),
+  [filtered, rows, term, visibility]);
+  const filter = (text: string, status: string) => {
+    endDrag();
+    setSelectedRowKeys([]);
+    setQuery(text);
+    setVisibility(status);
+  };
   /** 拖拽排序：记录拖起行的列键，drop 到目标行时重排并整表提交。 */
   const dragKeyRef = useRef<string | null>(null);
 
@@ -51,6 +66,12 @@ export function useListColumnsController(mobile: boolean) {
     if (loadedScopes) applyScopes(loadedScopes, activeScopeRef.current || undefined);
   }, [applyScopes, loadedScopes]);
 
+  useLayoutEffect(() => {
+    if (saving) return;
+    const available = new Set(matches.map(row => row.key));
+    setSelectedRowKeys(keys => keys.every(key => available.has(String(key))) ? keys : keys.filter(key => available.has(String(key))));
+  }, [matches, saving]);
+
   const saveScope = async (
     write: (scope: string) => Promise<ListScopeConfig>,
     successText: string,
@@ -60,6 +81,7 @@ export function useListColumnsController(mobile: boolean) {
     const scope = activeScope;
     const previous = rows;
     saveInFlight.current = true;
+    setWriteError(null);
     setSaving(true);
     if (optimisticRows) setScopeRows(scope, optimisticRows);
     try {
@@ -93,6 +115,7 @@ export function useListColumnsController(mobile: boolean) {
         next,
       );
     } catch (err) {
+      if (activeScopeRef.current === activeScope) setWriteError(normalizeError(err));
       appMessage.error(normalizeError(err).message);
       return false;
     }
@@ -115,7 +138,7 @@ export function useListColumnsController(mobile: boolean) {
     );
 
   const moveTo = (from: number, target: number) => {
-    if (from < 0 || target < 0 || from >= rows.length || target >= rows.length || from === target) return;
+    if (filtered || from < 0 || target < 0 || from >= rows.length || target >= rows.length || from === target) return;
     const next = [...rows];
     const [moved] = next.splice(from, 1);
     next.splice(target, 0, moved);
@@ -137,13 +160,14 @@ export function useListColumnsController(mobile: boolean) {
 
   /** 批量显示：一次整表提交，避免十几列逐列点。 */
   const showAll = () => {
-    if (rows.every((column) => column.is_visible)) {
-      appMessage.info("当前已是全部显示");
+    if (matches.every((column) => column.is_visible)) {
+      appMessage.info(filtered ? "匹配列均已显示" : "当前已是全部显示");
       return;
     }
+    const targets = new Set(matches.map(row => row.key));
     void persist(
-      rows.map((column) => ({ ...column, is_visible: true })),
-      "已显示全部列",
+      rows.map(column => targets.has(column.key) ? { ...column, is_visible: true } : column),
+      filtered ? "已显示匹配列" : "已显示全部列",
     );
   };
 
@@ -163,9 +187,9 @@ export function useListColumnsController(mobile: boolean) {
   const custom = useCustomColumnDialog(activeScope, revision, saveScope);
   const switchScope = (code: string) => {
     custom.setAddOpen(false);
-    endDrag();
+    filter("", "all");
+    setWriteError(null);
     setActiveScope(code);
-    setSelectedRowKeys([]);
   };
 
   const saveView = (view: ListViewSettings) =>
@@ -180,11 +204,13 @@ export function useListColumnsController(mobile: boolean) {
     try {
       await saveScope((scope) => listColumnsApi.removeCustom(scope, key, revision), "自定义列已删除");
     } catch (err) {
+      if (activeScopeRef.current === activeScope) setWriteError(normalizeError(err));
       appMessage.error(normalizeError(err).message);
     }
   };
 
   return {
+    matches, filtered, query, visibility, filter, writeError,
     scopes, activeScope, currentScope: current, rows, positions, loadError, saving, custom,
     selectedRowKeys, setSelectedRowKeys, loading, startDrag, endDrag, dropOn,
     reloadPanel: reload, switchScope, toggle, setFixed, move, showAll,

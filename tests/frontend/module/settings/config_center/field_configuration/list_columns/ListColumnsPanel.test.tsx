@@ -76,6 +76,46 @@ function UncachedColumnProbe() {
 }
 
 describe("ListColumnsPanel", () => {
+  it("列名与字段键过滤清除旧勾选，显示匹配列只更新命中项且保持全表顺序", async () => {
+    vi.mocked(listColumnsApi.all).mockResolvedValueOnce([{ ...ledger,
+      columns: ledger.columns.map(row => ({ ...row, is_visible: false })) }]);
+    renderLight(<ListColumnsPanel />, { user: "admin" });
+    const row = (await screen.findByText("订单号")).closest("tr")!;
+    await userEvent.click(within(row).getByRole("checkbox"));
+    expect(screen.getByText(/已选 1 列/)).toBeVisible();
+    const search = screen.getByLabelText("搜索列表字段");
+    await userEvent.type(search, "来源");
+    expect(screen.getByText(/匹配 1 .*已选 0 列/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "上移_party" })).toBeDisabled();
+    await userEvent.clear(search);
+    await userEvent.type(search, "PARTY");
+    await userEvent.click(screen.getByRole("button", { name: "显示匹配列" }));
+    await waitFor(() => expect(listColumnsApi.save).toHaveBeenCalledOnce());
+    expect(vi.mocked(listColumnsApi.save).mock.lastCall![1].map(item => [item.key, item.is_visible]))
+      .toEqual([["order_no", false], ["party", true], ["actions", false]]);
+    await userEvent.click(screen.getByRole("button", { name: "清空筛选" }));
+    expect(screen.getByRole("button", { name: "上移_party" })).toBeEnabled();
+  });
+
+  it("列表偏好改变后切换列表可保留草稿或确认放弃，切换后清空筛选", async () => {
+    renderLight(<ListColumnsPanel />, { user: "admin" });
+    await userEvent.click(await screen.findByRole("button", { name: "列表偏好" }));
+    await userEvent.type(screen.getByLabelText("列宽（像素）"), "174");
+    await userEvent.type(screen.getByLabelText("搜索列表字段"), "订单");
+    const choose = async () => {
+      await userEvent.click(screen.getByRole("combobox", { name: "选择列表" }));
+      await userEvent.click(await screen.findByTitle("库存中心"));
+    };
+    await choose();
+    await userEvent.click(await screen.findByRole("button", { name: "继续编辑" }));
+    expect(screen.getByLabelText("列宽（像素）")).toHaveDisplayValue("174");
+    await choose();
+    await userEvent.click(await screen.findByRole("button", { name: "放弃并切换" }));
+    expect(await screen.findByText("库存编号")).toBeVisible();
+    expect(screen.getByLabelText("搜索列表字段")).toHaveValue("");
+    expect(listColumnsApi.saveView).not.toHaveBeenCalled();
+  });
+
   it("手机列表字段按列名勾选，可在同一行分别上移和下移", async () => {
     const base = window.matchMedia("");
     const media = vi.spyOn(window, "matchMedia").mockImplementation(query => ({

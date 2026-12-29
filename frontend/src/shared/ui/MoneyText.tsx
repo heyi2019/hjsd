@@ -23,6 +23,7 @@ export function MoneyText(props: {
   }
   return (
     <span
+      data-long-amount={text.length + (yuan ? 1 : 0) >= 10 || undefined}
       className={`ui-money ui-money--${tone}${yuan ? " ui-money--yuan" : ""}${props.strong ? " ui-money--strong" : ""}`}
     >
       {yuan ? `¥${text}` : text}

@@ -1,8 +1,7 @@
 import { CalendarOutlined, FileTextOutlined } from "@ant-design/icons";
 import type { ReactNode } from "react";
-import { MetricArt } from "@/shared/ui/statistics/MetricArt";
+import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import { MoneyText } from "@/shared/ui/MoneyText";
-import shield from "./DepositShield.svg";
 import "./H5ReportDetail.css";
 
 export function H5DetailTitle({ children }: { children: ReactNode }) {
@@ -27,6 +26,6 @@ export function H5PeriodSummary({ period, label, amount, total, difference, chil
 export function H5HeldSummary({ amount }: { amount: string }) {
   return <div className="h5-held-total">
     <div className="h5-detail-value">在押合计<MoneyText value={amount} strong /></div>
-    <span aria-hidden><img src={shield} alt="" /><MetricArt illustration={["coins", "orange"]} /></span>
+    <FinanceMetricArt inline kind="held" />
   </div>;
 }

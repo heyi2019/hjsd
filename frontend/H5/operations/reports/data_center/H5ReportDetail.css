@@ -107,9 +107,7 @@
       white-space: normal;
       overflow-wrap: anywhere;
     }
-    & > span { position: relative; display: flex; padding-right: var(--space-px14); }
-    & img { width: 60px; filter: drop-shadow(0 3px 5px color-mix(in srgb, var(--color-primary) 10%, transparent)); }
-    & svg { position: absolute; right: 0; bottom: 0; width: 31px; height: 31px; color: var(--chart-5); }
+    & > svg { width: var(--sz-52); height: var(--sz-52); color: var(--color-primary); }
   }
   & .ui-datatable--records {
     margin: 0;

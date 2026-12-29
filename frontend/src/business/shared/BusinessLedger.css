@@ -34,7 +34,7 @@
 }
 .desktop-ledger .ledger-metrics .ui-stat {
   display: grid;
-  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  grid-template-columns: minmax(0, max-content) minmax(var(--sz-40), 1fr);
   grid-template-rows: auto auto;
   align-content: center;
   min-height: clamp(106px, 10.2cqi, 128px);
@@ -176,6 +176,13 @@
   font: inherit;
   white-space: normal;
   vertical-align: middle;
+}
+@container (width < 822px) {
+  .desktop-ledger .ledger-metrics .ui-stat:has(.ui-money[data-long-amount]) {
+    grid-template-columns: minmax(0, 1fr) var(--sz-34);
+    & > svg[data-kind] { grid-row: 1; width: var(--sz-34); }
+    & .ui-stat__value { grid-column: 1 / -1; font-size: var(--fs-headline); }
+  }
 }
 .ledger-metrics .ui-money:not(.ui-money--yuan)::before { content: "¥"; }
 /* 只调整台账主表的单元格，展开后的订单明细沿用各自密度。 */

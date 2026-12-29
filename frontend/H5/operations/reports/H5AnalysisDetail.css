@@ -22,13 +22,15 @@
     color: var(--h5-brand-ink);
     overflow-wrap: anywhere;
     & strong { font: var(--h5-title-font); font-weight: 650; }
-    & .metric-art {
+    & > svg {
       flex: none;
       width: 31px;
       height: 31px;
-      color: var(--color-primary);
       filter: drop-shadow(0 3px 4px color-mix(in srgb, var(--color-primary) 14%, transparent));
+      &.finance-inline-art { color: var(--color-primary); }
       &[data-tint="orange"] { color: var(--chart-amber); }
+      &[data-tint="green"] { color: var(--color-success); }
+      &[data-tint="purple"] { color: var(--stat-art-purple, #8056df); }
     }
     & > span {
       order: 1;
@@ -356,7 +358,7 @@
     --detail-gutter: var(--space-4);
     --detail-label: var(--fs-caption-1);
     --detail-value: var(--fs-footnote);
-    & .h5-analysis-title .metric-art { width: 25px; height: 25px; }
+    & .h5-analysis-title > svg { width: 25px; height: 25px; }
     &.h5-analysis-detail--buyers .h5-analysis-title { gap: var(--space-px5); }
     & .h5-analysis-totals > div { column-gap: var(--space-px5); }
     & .h5-analysis-totals strong,
@@ -369,7 +371,7 @@
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
       gap: 0 7px;
-      & .metric-art { grid-row: 1 / 3; width: 31px; height: 31px; }
+      & > svg { grid-row: 1 / 3; width: 31px; height: 31px; }
       & .h5-analysis-period { grid-column: 2; margin-left: 0; }
     }
     &.h5-analysis-detail--capital .h5-analysis-totals > div { column-gap: var(--space-1); }

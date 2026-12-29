@@ -19,7 +19,7 @@
       flex: none;
       width: var(--sz-28);
       height: var(--sz-28);
-      color: var(--analysis-ink);
+      &:not(.indicator-art) { color: var(--analysis-ink); }
       pointer-events: none;
       filter: drop-shadow(0 2px 3px color-mix(in srgb, currentColor 20%, transparent));
     }

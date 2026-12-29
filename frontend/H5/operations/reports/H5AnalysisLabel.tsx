@@ -1,14 +1,15 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import type { AnalysisDimension } from "@/shared/api/types/reporting";
-import { MetricArt, type MetricIllustration } from "@/shared/ui/statistics/MetricArt";
+import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
+import { InventoryMetricArt } from "@/shared/ui/statistics/InventoryMetricArt";
 import "./H5Analysis.css";
 
-const illustrations: Partial<Record<AnalysisDimension, MetricIllustration>> = {
-  customer: ["team", "blue"],
-  stock: ["box", "blue"],
-  age: ["clock", "blue"],
-  efficiency: ["coins", "teal"],
-  performance: ["chart", "blue"],
+const illustrations: Partial<Record<AnalysisDimension, ReactNode>> = {
+  customer: <IndicatorArt inline kind="customers" />,
+  stock: <InventoryMetricArt inline kind="stock" />,
+  age: <InventoryMetricArt inline kind="aging" />,
+  efficiency: <IndicatorArt inline kind="netProfit" />,
+  performance: <IndicatorArt inline kind="teamResults" />,
 };
 
 /** 手机报表的维度标记，排名使用接口原顺序。 */
@@ -18,8 +19,7 @@ export function H5AnalysisLabel({ dimension, name, index }: { dimension: Analysi
   const art = illustrations[dimension];
   return <span className="analysis-label">
     {dimension === "ranking" ? <span className="analysis-rank" data-rank={rank} aria-label={`第 ${rank} 名`}>{rank}</span>
-      : art ? <MetricArt illustration={art} />
-      : <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false" fill={`url(#${id})`}>
+      : art ?? <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false" fill={`url(#${id})`}>
         <defs>
           <linearGradient id={id} x1=".22" y1="0" x2=".62" y2="1">
             <stop stopColor="currentColor" stopOpacity=".38" />

@@ -32,10 +32,10 @@
   }
 }
 
-/* 先给金额留足宽度，插画只使用右侧剩余空间。 */
+/* 为插画保留最小宽度，长金额可在左列换行。 */
 @media (orientation: portrait) {
   :root[data-h5-period] .page-content .h5-business .ui-list-card--h5 .ui-stat-row > .ui-stat {
-    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    grid-template-columns: minmax(0, max-content) minmax(var(--sz-34), 1fr);
     column-gap: 0;
     padding-inline: var(--space-2);
     border: 0;
@@ -64,6 +64,15 @@
       font-size: var(--fs-title-3);
     }
     & .ui-stat__value:has(.ui-money) { margin-inline-end: 0; }
+    &:has(.ui-money[data-long-amount]) {
+      grid-template-columns: minmax(0, 1fr) var(--sz-28);
+      & > svg[data-kind] { grid-row: 1; width: var(--sz-28); }
+      & .ui-stat__label { grid-column: 1; font-size: var(--fs-caption-1); word-spacing: -0.1em; }
+      & .ui-stat__value {
+        grid-column: 1 / -1;
+        & .ui-money { font-size: clamp(var(--fs-footnote), 10.5cqi, var(--fs-headline)); }
+      }
+    }
     @media (max-width: 360px) { padding-inline: var(--space-2); }
   }
 }

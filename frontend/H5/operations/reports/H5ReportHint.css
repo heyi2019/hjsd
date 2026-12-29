@@ -54,11 +54,11 @@
     padding-block: var(--space-2) var(--space-1-half);
     font: 650 var(--fs-subheadline)/var(--space-px22) var(--font-sans);
   }
-  & .metric-art {
+  & .h5-report-hint__title > svg {
     width: 26px;
     height: 26px;
     margin-inline-start: var(--space-negative-half);
-    color: var(--color-primary);
+    &.finance-inline-art { color: var(--color-primary); }
     filter: drop-shadow(0 2px 3px color-mix(in srgb, currentColor 17%, transparent));
     &[data-tint="orange"] { color: var(--chart-amber); }
   }

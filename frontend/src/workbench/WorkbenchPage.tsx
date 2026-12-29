@@ -3,7 +3,8 @@ import { PendingTasks } from "./overview/PendingTasks";
 /** 工作台：优先动作 + 当前登录用户的轻量关注卡片。
  * 经营中心保留全局经营总览与人员筛选，工作台只展示当前用户自己的订单/收益。 */
 import { Alert, Card } from "antd";
-import { SignalFilled } from "@ant-design/icons";
+import { LocalActionButton } from "@/shared/ui/LocalActionButton";
+import { ReloadOutlined, SignalFilled } from "@ant-design/icons";
 import { useDayPeriod, useDeviceDay } from "../shared/hooks/useDayPeriod";
 import { useContext, useEffect, useState } from "react";
 import { DayScheduleContext } from "../shared/state/daySchedule";
@@ -128,7 +129,11 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
       <div className="workbench-summary">
         {mobile && messages}
         <Card className="glass workbench-overview" extra={!mobile && picker}
-          title={<h3 className="ui-card-heading">{mobile && <SignalFilled aria-hidden />}我的业务总览</h3>}>
+          title={<h3 className="ui-card-heading">{mobile && <SignalFilled aria-hidden />}我的业务总览
+            <LocalActionButton type="text" size="small" aria-label="刷新业务总览"
+              icon={<ReloadOutlined spin={summaryLoading} />} disabled={summaryLoading || !!periodState.error}
+              onView={() => void loadSummary()} />
+          </h3>}>
         {mobile && <H5PeriodFilterBar periodControl={picker} />}
         <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
         <ErrorBanner error={error} onRetry={() => void loadSummary()} />

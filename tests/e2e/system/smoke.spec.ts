@@ -28,11 +28,26 @@ test("AppShell 渲染且 6 个导航入口齐全", { tag: ["@core", "@mock-ui"] 
 });
 
 test("PC 和 H5 工作室运营图标齐全且与文字分开，工资操作保留图标和横排文字", { tag: "@mock-ui" }, async ({ page }) => {
-  for (const width of [1440, 641, 390, 320]) {
+  await page.route("**/api/cashflows/studio-summary**", route => route.fulfill({ json: {
+    items: [], count: 24690, count_in: 12345, count_out: 12345,
+    income: "123456789.99", expense: "400000000.01", net: "-276543210.02",
+  } }));
+  for (const width of [1440, 1280, 846, 641, 390, 320]) {
     const mobile = width <= 640;
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/#/funds?tab=studio-operations");
     const totals = page.locator(mobile ? ".h5-studio-totals:visible" : ".finance-totals:visible");
+    await expect(totals).toContainText("123,456,789.99");
+    await expect(totals).toContainText("276,543,210.02");
+    if (!mobile) await expect(totals.locator(".ui-stat__hint")).toHaveText(["12345 笔", "12345 笔"]);
+    const wrapped = await totals.locator(".ui-stat__label,.ui-stat__value,.ui-stat__hint,.h5-studio-net > span")
+      .evaluateAll(labels => labels.flatMap(label => {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const line = parseFloat(getComputedStyle(label).lineHeight);
+        return range.getBoundingClientRect().height > line * 1.5 ? [label.textContent] : [];
+      }));
+    expect(wrapped, width + "px 统计卡文字换行").toEqual([]);
     const metrics = mobile ? ["studioIn", "studioOut", "net"] : ["studioIn", "studioOut", "net", "studioCount"];
     await expect(totals.locator("svg.finance-metric-art")).toHaveCount(metrics.length);
     for (const metric of metrics) {

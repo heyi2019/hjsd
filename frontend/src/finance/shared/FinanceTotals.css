@@ -19,6 +19,12 @@
   grid-area: 2 / 1 / 3 / -1;
 }
 
+/* 同一行按卡片可用宽度缩放长金额，保留负号、千分位和小数。 */
+.desktop-center .finance-totals:has(.ui-money[data-long-amount]) .ui-stat__value {
+  font-size: clamp(var(--fs-subheadline), 8.4cqi, var(--desktop-title-size));
+  letter-spacing: -0.02em;
+}
+
 .finance-totals .ui-stat__hint {
   grid-area: 1 / 2;
   justify-self: start;
@@ -38,6 +44,17 @@
 
 .finance-totals--limited .ui-stat__hint {
   grid-area: 3 / 1;
+}
+
+/* 与 MetricArt 的小插画断点同步，给金额和笔数让出横向空间。 */
+@container (max-width: 190px) {
+  .desktop-center .finance-totals.ui-stat-row .ui-stat:has(.metric-art) .ui-stat__value {
+    max-width: 78%;
+  }
+  .desktop-center .finance-totals:not(.finance-totals--limited) .ui-stat__hint {
+    max-width: 70%;
+    padding-inline: var(--space-1);
+  }
 }
 
 @container (width < 200px) {

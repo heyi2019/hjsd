@@ -5,6 +5,13 @@
   }
   & .h5-finance-totals--compact { --finance-total-size: 12.5cqi; }
   & .h5-finance-totals--long { --finance-total-size: 11cqi; }
+  &.finance-capital-ledger .h5-finance-totals--long > .ui-stat:has(.ui-money) {
+    padding-inline: var(--space-1-half);
+  }
+  & .ui-stat-row.h5-finance-totals--long .ui-stat__value .ui-money {
+    font-size: clamp(var(--fs-subheadline), var(--finance-total-size), var(--fs-title-3));
+    letter-spacing: -0.035em;
+  }
   & > .ant-card-body > .ui-stat-row {
     /* 奇数末项与超长的汇总金额使用整行，保留千分位和小数。 */
     &.h5-finance-totals--stacked { grid-template-columns: minmax(0, 1fr); }

@@ -58,6 +58,7 @@ const emptyMessages: Partial<Record<AnalysisDimension, string>> = {
   game: "所选期间暂无按游戏统计的已核算订单",
   channel: "所选期间暂无按渠道区服统计的已核算订单",
   efficiency: "所选期间暂无可计算资金效率的订单",
+  stock: "所选期间入库的订单中，目前没有在库订单",
 };
 
 const descriptions = {

@@ -564,6 +564,53 @@ it("业务字典读取并保存稳定标识，保留未知配置", async () => {
 });
 
 
+it("业务字典按自定义全文定位，恢复单项默认并对比修改", async () => {
+  setUpTextareaLayout();
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  vi.mocked(api.get).mockResolvedValue({ data: { revision: "v1", overrides: { "rebate.buy": "新说明[1]" } } });
+  vi.mocked(api.put).mockResolvedValue({ data: { revision: "v2", overrides: {} } });
+  renderLight(<SettingsPage />, { user: "admin" });
+  const search = await screen.findByLabelText("搜索业务字典");
+  await ui.type(search, "新说明");
+  expect(screen.getByText("匹配 1 条")).toBeVisible();
+  await ui.click(screen.getByText("新说明", { selector: "mark" }));
+  await waitFor(() => expect(screen.getByText("新说明[1]")).toHaveFocus());
+  await ui.click(screen.getByRole("button", { name: "编辑" }));
+  await ui.type(await screen.findByLabelText("定位编辑条目"), "买号返点");
+  await ui.click(screen.getByText("买号返点", { selector: "mark" }));
+  await ui.click(await screen.findByRole("button", { name: "返点规则 · 买号返点恢复默认" }));
+  await ui.click(screen.getByText("对比修改（1）"));
+  expect(screen.getByText("修改前")).toBeVisible();
+  await ui.click(screen.getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith("/business-dictionary", { expected_revision: "v1", overrides: {} }));
+});
+
+it("业务字典并发编辑按条目合并，冲突需明确选择后才能保存", async () => {
+  setUpTextareaLayout();
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  let changed = false;
+  const other = { "rebate.sell": "新的卖号说明", future: "保留配置" };
+  vi.mocked(api.get).mockImplementation(async path => ({ data: path === "/business-dictionary" && changed
+    ? { revision: "v2", overrides: { ...other, "business_mode.self": "他人修改" } }
+    : { revision: "v1", overrides: {} } }) as never);
+  vi.mocked(api.put).mockImplementationOnce(async () => { changed = true; throw new Error("版本已变化"); })
+    .mockImplementation(async (_, data) => ({ data: { ...data as object, revision: "v3" } }) as never);
+  renderLight(<SettingsPage />, { user: "admin" });
+  await ui.click(await screen.findByRole("button", { name: "编辑" }));
+  const field = await screen.findByLabelText("业务模式 · 自营");
+  await ui.clear(field);
+  await ui.type(field, "我的说明");
+  await ui.click(screen.getByRole("button", { name: "保存" }));
+  await ui.click(await screen.findByText("加载新版并保留草稿"));
+  await screen.findByText("保留我的修改");
+  expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+  await ui.click(screen.getByText("保留我的修改"));
+  await ui.click(screen.getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(api.put).toHaveBeenLastCalledWith("/business-dictionary", {
+    expected_revision: "v2", overrides: { ...other, "business_mode.self": "我的说明" },
+  }));
+});
+
 it("业务字典页面展示全部说明", async () => {
   expect(BUSINESS_DICTIONARY_ENTRIES).toHaveLength(59);
   expect(new Set(BUSINESS_DICTIONARY_ENTRIES.map((entry) => entry.id)).size).toBe(BUSINESS_DICTIONARY_ENTRIES.length);

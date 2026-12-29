@@ -1,13 +1,14 @@
 import { Descriptions, Typography } from "antd";
-import { createContext, useContext, useRef, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { H5DictionaryChapter } from "@h5/settings/business_dictionary/H5BusinessDictionary";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
+import { BusinessDictionarySearch } from "./BusinessDictionarySearch";
 import type { BusinessDictionaryId } from "./businessDictionaryData";
 
 const DictionaryTextContext = createContext<Record<string, string>>({});
 
 function DictionaryText({ id }: { id: BusinessDictionaryId }) {
-  return <>{useContext(DictionaryTextContext)[id]}</>;
+  return <span tabIndex={-1} data-dictionary-entry={id}>{useContext(DictionaryTextContext)[id]}</span>;
 }
 
 /** 二级条目行：一级条目占多行，每行「加粗名称 + 说明」，不用卡片。 */
@@ -53,6 +54,8 @@ function EntryGroup({ title, children, stacked = false }: { title: string; child
 export function BusinessDictionaryView({ text }: { text: Record<string, string> }) {
   const mobile = useH5Viewport();
   const contents = useRef<HTMLDivElement>(null);
+  const [selected, setSelected] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
   const basics = [
     { key: "业务模式", label: "业务模式", children: <>
           <EntryLine name="自营" descId="business_mode.self" />
@@ -259,6 +262,21 @@ export function BusinessDictionaryView({ text }: { text: Record<string, string> 
   const chapters = ["基础信息", ...sections.map(section => section.label)];
   return (
     <DictionaryTextContext.Provider value={text}>
+      <div ref={root}>
+        <BusinessDictionarySearch text={text} locate={entry => {
+          const target = root.current?.closest(".business-dictionary")?.querySelector<HTMLElement>(`[data-dictionary-entry="${entry.id}"]`);
+          if (!target) return;
+          const chapter = target.closest("details");
+          if (chapter) chapter.open = true;
+          const row = target.closest(".ant-descriptions-row");
+          const index = Array.from(contents.current?.querySelectorAll(".ant-descriptions-row") ?? []).findIndex(item => item === row);
+          setSelected(Math.max(0, index - basics.length + 1));
+          requestAnimationFrame(() => {
+            target.focus({ preventScroll: true });
+            target.scrollIntoView?.({ block: "center" });
+          });
+        }} />
+      </div>
       {!mobile && <Typography.Paragraph type="secondary"><DictionaryText id="intro" /></Typography.Paragraph>}
       {mobile ? <div className="business-dictionary__descriptions--vertical">
         <H5DictionaryChapter label={chapters[0]}>
@@ -269,9 +287,10 @@ export function BusinessDictionaryView({ text }: { text: Record<string, string> 
         </H5DictionaryChapter>)}
       </div> : <div className="dictionary-layout">
         <nav aria-label="业务字典目录">{chapters.map((chapter, index) =>
-          <button type="button" key={chapter} onClick={() => {
+          <button type="button" key={chapter} aria-current={selected === index ? "location" : undefined} onClick={() => {
+            setSelected(index);
             const row = index === 0 ? 0 : index + basics.length - 1;
-            contents.current?.querySelectorAll(".ant-descriptions-row")[row]?.scrollIntoView({ block: "start" });
+            contents.current?.querySelectorAll(".ant-descriptions-row")[row]?.scrollIntoView?.({ block: "start" });
           }}><span aria-hidden>{String(index + 1).padStart(2, "0")}</span>{chapter}</button>
         )}</nav>
         <div ref={contents}>

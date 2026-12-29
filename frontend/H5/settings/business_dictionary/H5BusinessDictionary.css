@@ -161,3 +161,32 @@
     }
   }
 }
+
+:root[data-h5-period] .dictionary-edit-body {
+  & .business-dictionary__editor {
+    display: flex;
+    flex-direction: column;
+    max-height: none;
+    overflow: visible;
+    gap: var(--space-2);
+  }
+  & .business-dictionary__editor-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+    & > span:first-child { text-align: start; font-weight: 600; padding: 0; }
+  }
+  & .dictionary-field-tools button, & .dictionary-editor-tools button,
+  & .dictionary-comparison button { min-height: var(--ui-control-height); }
+  & .dictionary-comparison { max-height: none; }
+}
+:root[data-h5-period] .ant-modal-content:has(.dictionary-edit-body) {
+  & > .ant-modal-footer {
+    position: sticky;
+    bottom: 0;
+    background: var(--color-antd-bg-container);
+    padding-bottom: env(safe-area-inset-bottom);
+    z-index: 2;
+  }
+}
+.h5-settings .business-dictionary .dictionary-search { margin-bottom: 0; }
+.h5-settings .business-dictionary [data-dictionary-entry] { line-height: 1.7; }

@@ -112,6 +112,10 @@ describe("SettingsPage.deep", () => {
     expect(screen.getByText("自定义自营口径")).toBeVisible();
     await ui.click(chapter);
     expect(screen.getByText("自定义自营口径")).not.toBeVisible();
+    await ui.type(screen.getByLabelText("搜索业务字典"), "自定义自营");
+    await ui.click(screen.getByText("自定义自营", { selector: "mark" }));
+    await waitFor(() => expect(screen.getByText("自定义自营口径")).toBeVisible());
+    expect(screen.queryByRole("button", { name: "编辑" })).toBeNull();
   });
 
   it("手机配置中心从搜索进入后保留搜索词，按分组进入则返回分组", async () => {

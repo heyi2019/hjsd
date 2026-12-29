@@ -237,3 +237,96 @@
     column-gap: var(--space-4);
   }
 }
+
+.business-dictionary [data-dictionary-entry],
+.dictionary-versions p, .dictionary-hits span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.business-dictionary [data-dictionary-entry]:focus,
+.business-dictionary .dictionary-layout nav button[aria-current],
+.dictionary-hits button:is(:focus-visible, :hover) {
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  color: var(--color-primary-text);
+  border-radius: var(--radius-sm);
+}
+.business-dictionary .dictionary-layout nav button[aria-current] {
+  font-weight: 600;
+  box-shadow: inset 3px 0 var(--color-primary);
+}
+.business-dictionary .business-dictionary__group-label,
+.business-dictionary .business-dictionary__entry-name {
+  color: var(--color-primary-text);
+}
+.business-dictionary__action-line:focus-within,
+.business-dictionary__entry:focus-within {
+  background: color-mix(in srgb, var(--color-primary) 6%, transparent);
+}
+.dictionary-search, .dictionary-hits, .dictionary-hits button,
+.dictionary-comparison, .dictionary-comparison section {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.business-dictionary .dictionary-search { margin-bottom: var(--space-3); }
+.dictionary-hits, .dictionary-comparison {
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.dictionary-hits:empty { display: none; }
+.dictionary-hits button, .dictionary-comparison section {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: var(--border-w) solid color-mix(in srgb, currentColor 14%, transparent);
+  color: inherit;
+  background: var(--color-antd-bg-container);
+  font: inherit;
+  text-align: start;
+}
+.dictionary-hits button { cursor: pointer; gap: var(--space-1); }
+.dictionary-hits strong { color: var(--color-primary-text); }
+.dictionary-hits mark {
+  background: color-mix(in srgb, var(--color-primary) 20%, transparent);
+  color: inherit;
+  font-weight: 600;
+}
+.dictionary-editor-tools, .dictionary-field-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+.dictionary-edit-body small, .dictionary-search small {
+  font: var(--font-caption);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.dictionary-edit-body :is(.dictionary-editor-tools, .dictionary-field-tools, .dictionary-comparison) button {
+  border: 0;
+  background: transparent;
+  color: var(--color-primary-text);
+  font: var(--font-nav-secondary);
+  cursor: pointer;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+}
+.dictionary-edit-body :is(.dictionary-editor-tools, .dictionary-field-tools, .dictionary-comparison) button:disabled {
+  color: var(--color-text-secondary);
+  opacity: .65;
+  cursor: default;
+}
+.dictionary-edit-body :is(.dictionary-editor-tools, .dictionary-field-tools, .dictionary-comparison) button:enabled:hover,
+.dictionary-versions > div:last-child {
+  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+}
+.dictionary-versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-2);
+}
+.dictionary-versions > div { padding: var(--space-2); border-radius: var(--radius-sm); }
+.dictionary-versions p { margin: 0; }
+.dictionary-edit-body .business-dictionary__editor-field { align-items: start; }
+.dictionary-edit-body .business-dictionary__editor-field > span:first-child { padding-top: var(--space-2); }

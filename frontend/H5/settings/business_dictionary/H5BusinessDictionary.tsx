@@ -19,7 +19,7 @@ export function H5BusinessDictionary({ intro, custom, edit, children }: Dictiona
         <h2 id={title}>业务分类口径</h2>
         {edit}
       </div>
-      {description && <p>{description}</p>}
+      {description && <p tabIndex={-1} data-dictionary-entry="intro">{description}</p>}
     </section>
     {children}
   </div>;

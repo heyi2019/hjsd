@@ -21,3 +21,19 @@ export function prepareDictionaryEntry() {
 export function readDictionary() {
   return entry.read(load);
 }
+
+export async function saveDictionary(overrides: DictionaryDocument["overrides"], revision: string) {
+  const { data } = await api.put<DictionaryDocument>("/business-dictionary", {
+    overrides, expected_revision: revision,
+  });
+  return validateDictionary(data);
+}
+
+export function validateDictionary(data: DictionaryDocument) {
+  if (!data?.revision || typeof data.revision !== "string" || !data.overrides ||
+    typeof data.overrides !== "object" || Array.isArray(data.overrides) ||
+    Object.values(data.overrides).some(value => typeof value !== "string")) {
+    throw new Error("业务字典数据格式无效");
+  }
+  return data;
+}

@@ -1,3 +1,4 @@
+import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { H5FormCardsContext, RegistrationHistory, RegistrationHistoryTitle } from "@/shared/ui/modals/BusinessRegistrationForm";
 import { Form, Input, Popover, Space, Typography } from "antd";
@@ -253,7 +254,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
       {target && poolError ? <Typography.Text type="danger" role="alert">资金账户加载失败，请取消后重试</Typography.Text> : null}
       {canRead && !emptyEntry ? <Form form={form} name={`cashflow-edit-${formId}`} component={false}
         disabled={orderEditor ? undefined : editDisabled || write.pending} onValuesChange={() => onDirtyChange?.(true)}>
-        {showDetailTable && loading && !details ? <span role="status">正在加载资金明细…</span> : showDetailTable ? <H5DetailTable {...table} records={target || typeof orderEditor === "function" ? "edit" : true} compact className="cashflow-details-table" />
+        {showDetailTable && loading && !details ? <div role="status" aria-label="正在加载资金明细"><H5ListSkeleton rows={2} /></div> : showDetailTable ? <H5DetailTable {...table} records={target || typeof orderEditor === "function" ? "edit" : true} compact className="cashflow-details-table" />
           : <DataTable {...table} desktopDetail className="cashflow-details-table ui-editable-records" pagination={false} size="small"
             h5Summary={["amount", "direction", "pool_name", "created_at", "operator", "note", "actions"]} />}
       </Form> : null}

@@ -610,6 +610,33 @@ it("连续点击消息均能打开且保持滚动位置", async () => {
     expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+it("同一分类刷新保留原消息且不触发已读，返回后整体换成新消息", async () => {
+  const interval = vi.spyOn(window, "setInterval");
+  const item = { id: 1, title: "提醒", message: "刷新前消息", entity_type: "other", entity_id: "x", read_at: null };
+  vi.mocked(notificationsApi.list).mockResolvedValue({ items: [item], next_cursor: null });
+  try {
+    renderLight(<Notifications />, { user: "admin" });
+    await screen.findByText("刷新前消息");
+    let finish!: () => void;
+    vi.mocked(notificationsApi.list).mockReturnValueOnce(new Promise(resolve => {
+      finish = () => resolve({ items: [{ ...item, id: 2, message: "刷新后消息" }], next_cursor: null });
+    }));
+    const timers = interval.mock.calls.filter(args => args[1] === 5 * 60_000);
+    const tick = timers[timers.length - 1][0];
+    await act(async () => { tick(); });
+    const saved = screen.getByRole("button", { name: /刷新前消息/ });
+    expect(saved).toBeDisabled();
+    fireEvent.click(saved);
+    expect(notificationsApi.markReadBatch).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("正在更新消息")).toBeInTheDocument();
+    await act(async () => finish());
+    expect(await screen.findByText("刷新后消息")).toBeInTheDocument();
+    expect(screen.queryByText("刷新前消息")).toBeNull();
+  } finally {
+    interval.mockRestore();
+  }
+});
+
 it("停留工作台时定时刷新，滚动查看期间不打断", async () => {
     const interval = vi.spyOn(window, "setInterval");
     renderLight(<Notifications />, { user: "admin" });

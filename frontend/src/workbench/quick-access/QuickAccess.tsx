@@ -1,6 +1,5 @@
 import { ShortcutIcon } from "./ShortcutIcon";
 import { lazyForm } from "../../shared/ui/LazyForm";
-import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { AiAcquisitionPage, ArtworkPage, WeiboPublisherPage } from "./shortcutPages";
 import { prefetchOnIntent } from "@/app/pagePrefetch";
 import { useShortcutWarmup } from "./useShortcutWarmup";
@@ -11,23 +10,17 @@ import { shortcutGroups } from "../preferences/workbenchLayout";
 import { useSession } from "../../shared/state/session";
 import { EntryCard, EntryRow } from "../../shared/ui";
 
-function opening({ onClose }: { onClose: () => void }) {
-  return <FeatureModal presentation="notice" open title="正在打开表单…" footer={null} onCancel={onClose}>
-    <div role="status" className="quick-opening">正在加载…</div>
-  </FeatureModal>;
-}
-
 const AiFinderModal = lazyForm(() => import("../ai_finder/AiFinderModal")
-  .then(({ AiFinderModal }) => AiFinderModal), opening);
+  .then(({ AiFinderModal }) => AiFinderModal));
 
 const DepositQuickRegister = lazyForm(() => import("../../finance/deposits/DepositQuickRegister")
-  .then(({ DepositQuickRegister }) => DepositQuickRegister), opening);
+  .then(({ DepositQuickRegister }) => DepositQuickRegister));
 
 const StudioQuickRegister = lazyForm(() => import("../../finance/studio/StudioQuickRegister")
-  .then(({ StudioQuickRegister }) => StudioQuickRegister), opening);
+  .then(({ StudioQuickRegister }) => StudioQuickRegister));
 
 const CreateBusinessModal = lazyForm(() => import("../../business/shared/order-create/CreateBusinessModal")
-  .then(({ CreateBusinessModal }) => CreateBusinessModal), opening);
+  .then(({ CreateBusinessModal }) => CreateBusinessModal));
 
 const shortcuts = {
   HS: CreateBusinessModal, TH: CreateBusinessModal, DG: CreateBusinessModal,

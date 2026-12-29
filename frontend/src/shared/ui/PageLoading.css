@@ -28,6 +28,11 @@
   color: var(--color-primary);
   font-size: var(--fs-title-1);
 }
+.page-loading__detail { animation: detail-loading-delay 150ms step-end; }
+@keyframes detail-loading-delay {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}
 @media (prefers-reduced-motion: reduce) {
   .page-loading .page-loading__spinner { animation: none; }
 }

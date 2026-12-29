@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { SafetyCertificateOutlined } from "@ant-design/icons";
 import { useEffect, useRef } from "react";
 import { poolsApi } from "../../shared/api/pools.api";
@@ -26,7 +27,7 @@ export function DepositQuickRegister({ onClose, onCreated }: { onClose: () => vo
     actions.openDepositCreate();
   }, [pools.settled, pools.loading, pools.error, actions]);
   if (!started.current) return <BusinessActionModal open size="compact" title="新增押金占用" desktopPresentation={{ icon: <SafetyCertificateOutlined aria-hidden /> }} footer={null} onCancel={onClose}>
-    {Boolean(pools.error) ? <ErrorBanner error={normalizeError(pools.error)} onRetry={() => void pools.reload().catch(() => undefined)} /> : <div role="status">正在加载资金账户…</div>}
+    {Boolean(pools.error) ? <ErrorBanner error={normalizeError(pools.error)} onRetry={() => void pools.reload().catch(() => undefined)} /> : <DetailLoading message="正在加载资金账户…" />}
   </BusinessActionModal>;
   return <DepositModal ctrl={{ ...actions, write, pools: pools.items, fundsReady: !pools.loading && !pools.error,
     employees: employees.activeEmployees, employeesReady: employees.settled && !employees.loading && !employees.error,

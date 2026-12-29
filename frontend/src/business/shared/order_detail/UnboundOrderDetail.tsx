@@ -1,7 +1,8 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { OrderProofFiles } from "./OrderProofFiles";
 import { DesktopOrderDetail, type DesktopOrderDetailSummary } from "./DesktopOrderDetail";
 import { DesktopDetailFields, type DesktopDetailField } from "@/shared/ui/details/DesktopDetailFields";
-import { Descriptions, Spin, Typography } from "antd";
+import { Descriptions, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
 import { ordersApi } from "@/shared/api/orders-api/orders";
@@ -47,7 +48,7 @@ export function UnboundOrderDetail({ orderId, initialOrder, ledgerRow, desktopSu
   }, [orderId, attempt, initialOrder, ledgerRow, session]);
 
   if (error) return <ErrorBanner error={error} onRetry={() => setAttempt((value) => value + 1)} />;
-  if (!order || order.id !== orderId) return <Spin size="small" />;
+  if (!order || order.id !== orderId) return <DetailLoading message="正在加载订单详情…" />;
   const snapshot = order.account_snapshot;
   const orderValues = order.form_extra;
   const accountValues = snapshot?.extra_values;

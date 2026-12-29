@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { HelpHint } from "@/shared/ui/HelpHint";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
@@ -31,12 +32,12 @@ const detailRefresh = (job?: Detail) => !job ? 15_000
 export function ArtworkDetail({ id, runtime }: { id: number; runtime?: Runtime }) {
   const { pathname, search } = useLocation();
   const [refresh, setRefresh] = useState(0);
-  const { data, error } = useArtworkData<Detail>("/jobs/" + id, refresh, detailRefresh);
+  const { data, error, refreshing } = useArtworkData<Detail>("/jobs/" + id, refresh, detailRefresh);
   if (error) return <ErrorBanner error={{ message: error }} retryPermission="artwork.use" showIcon={false} onRetry={() => setRefresh(n => n + 1)} />;
   if (data?.kind === "DESCRIBE" && !pathname.includes("/describe/")) {
     return <Navigate replace to={"/workbench/artwork/describe/works/" + id + search} />;
   }
-  return data ? <Actions key={data.id + ":" + (data.status === "SUCCEEDED" ? data.status : data.revision)} job={data} runtime={runtime} reload={() => setRefresh(n => n + 1)} /> : <Spin />;
+  return data ? <>{refreshing && <Spin size="small" aria-label="正在刷新作品" />}<Actions key={data.id + ":" + (data.status === "SUCCEEDED" ? data.status : data.revision)} job={data} runtime={runtime} reload={() => setRefresh(n => n + 1)} /></> : <DetailLoading message="正在加载作品详情…" />;
 }
 
 function Actions({ job, reload, runtime }: { job: Detail; runtime?: Runtime; reload: () => void }) {

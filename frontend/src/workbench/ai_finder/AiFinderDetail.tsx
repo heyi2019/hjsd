@@ -1,4 +1,5 @@
-import { Descriptions, Image, Spin, Typography } from "antd";
+import { DetailLoading } from "@/shared/ui/PageLoading";
+import { Descriptions, Image, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { aiFinderApi, type AiFinderDetail as Detail, type AiFinderItem } from "@/shared/api/aiFinder.api";
 import { normalizeError } from "@/shared/api/client";
@@ -39,7 +40,7 @@ export function AiFinderDetail({ item, fullscreen = false, mobile = false, onVer
       .finally(() => { if (session.isCurrent(token)) setLoading(false); });
   }, [item, session, onVerified]);
 
-  if (loading) return <div className="ai-finder__detail-loading"><Spin size="small" /> 正在读取账号详情…</div>;
+  if (loading) return <DetailLoading message="正在读取账号详情…" />;
   if (error) return <ErrorBanner error={error} />;
   if (!detail) return null;
 

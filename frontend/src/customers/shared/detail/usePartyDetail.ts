@@ -4,7 +4,7 @@ import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 
 type Selection<Id> = { id: Id };
 
-export function usePartyDetail<T, Id extends string | number>(selection: Selection<Id> | null, fetchDetail: (id: Id) => Promise<T>) {
+export function usePartyDetail<T, Id extends string | number>(selection: Selection<Id> | null, fetchDetail: (id: Id) => Promise<T>, keepCurrent = false) {
   const request = useRecoverableQuery(selection !== null);
   const [state, setState] = useState<{
     selection: Selection<Id>;
@@ -16,7 +16,10 @@ export function usePartyDetail<T, Id extends string | number>(selection: Selecti
   const loadDetail = useCallback(async () => {
     if (!selection) return;
     const token = request.start();
-    setState({ selection, data: null, error: null, loading: true });
+    setState(previous => ({
+      selection, data: keepCurrent && previous?.selection === selection ? previous.data : null,
+      error: null, loading: true,
+    }));
     try {
       const data = await fetchDetail(selection.id);
       if (request.isCurrent(token)) setState({ selection, data, error: null, loading: false });
@@ -24,7 +27,7 @@ export function usePartyDetail<T, Id extends string | number>(selection: Selecti
       request.onFailure(token, error, loadDetail);
       if (request.isCurrent(token)) setState({ selection, data: null, error: normalizeError(error), loading: false });
     }
-  }, [fetchDetail, request, selection]);
+  }, [fetchDetail, request, selection, keepCurrent]);
 
   useEffect(() => {
     if (!selection) return;

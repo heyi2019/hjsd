@@ -1,8 +1,9 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { ReconciliationSummary } from "./ReconciliationSummary";
 import "@/shared/ui/modals/RegistrationDesign.css";
 import { ReconciliationOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { Alert, Descriptions, Flex, Spin } from "antd";
+import { Alert, Descriptions, Flex } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeError, type NormalizedError } from "../../../shared/api/client";
 import { reconciliationsApi } from "../../../shared/api/reconciliations.api";
@@ -65,7 +66,7 @@ export function ConvertCalibrationModal({ row, load, onClose }: {
   const content = <Flex vertical gap={mobile ? "middle" : undefined} className="calibration-preview">
     {!mobile && !preview && <strong>{heading}</strong>}
     <InlineError error={error ?? write.error} />
-    {!preview && !error && <Spin aria-label="正在预览校准余额" />}
+    {!preview && !error && <DetailLoading message="正在预览校准余额…" />}
     {preview && <>
       {mobile ? <>
       <Descriptions column={1} size="small" items={[

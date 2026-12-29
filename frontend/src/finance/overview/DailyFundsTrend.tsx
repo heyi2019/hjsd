@@ -1,3 +1,4 @@
+import { PageLoading } from "@/shared/ui/PageLoading";
 import { BalanceNavigation } from "./balanceReturn";
 import { ReconciliationOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -31,7 +32,7 @@ export function DailyFundsTrend({ overview, onOpen, onAccount }: {
       <Segmented aria-label="资金趋势指标" value={mode} onChange={setMode}
         options={[{ label: "每日收支", value: "flows" }, { label: "可用余额", value: "balance" }]} />
       {mode === "balance" ? (
-        <Suspense fallback={<div role="status" className="daily-funds-empty">正在加载余额走势…</div>}>
+        <Suspense fallback={<PageLoading message="正在加载余额走势…" />}>
           <AvailableBalanceTrend overview={overview} onAccount={onAccount} />
         </Suspense>
       ) : <>

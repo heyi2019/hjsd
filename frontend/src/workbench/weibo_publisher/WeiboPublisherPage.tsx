@@ -1,5 +1,6 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { H5WeiboPublisherNotice } from "@h5/workbench/weibo_publisher/H5WeiboPublisherNotice";
-import { Alert, Spin, Tabs } from "antd";
+import { Alert, Tabs } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -25,7 +26,7 @@ type Section = typeof sections[number]["key"];
 export function WeiboPublisherPage() {
   const { permissionsReady, can, dataOwnerKey } = useSession();
   const mobile = useH5Viewport();
-  if (!permissionsReady) return <Spin />;
+  if (!permissionsReady) return <DetailLoading message="正在读取权限…" />;
   return can("weibo.use")
     ? mobile ? <H5WeiboPublisherNotice /> : <Publisher key={dataOwnerKey} />
     : <Navigate to="/workbench" replace />;
@@ -115,7 +116,7 @@ function Publisher() {
       refreshPending={loading}
       error={error}
     />}
-    {loading && !state && <Spin aria-label="正在加载微博铺货" />}
-    {!state && !loading && <Alert type="warning" showIcon message="工作台状态尚未加载，请重试。" />}
+    {active !== "products" && loading && !state && <DetailLoading message="正在加载微博铺货…" />}
+    {active !== "products" && !state && !loading && !error && <Alert type="warning" showIcon message="工作台状态尚未加载，请重试。" />}
   </section>;
 }

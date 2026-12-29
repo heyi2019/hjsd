@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { AccountBookOutlined } from "@ant-design/icons";
 import { useEffect, useRef } from "react";
 import dayjs from "dayjs";
@@ -34,7 +35,7 @@ export function StudioQuickRegister({ onClose, onCreated, capital }: { capital?:
       {Boolean(pools.error) && <ErrorBanner error={normalizeError(pools.error)} onRetry={() => void pools.reload().catch(() => undefined)} />}
       {categories.error && <ErrorBanner error={categories.error} onRetry={categories.retry} />}
       {income.error && <ErrorBanner error={income.error} onRetry={income.retry} />}
-      {!pools.error && !categories.error && !income.error && <div role="status">正在加载登记资料…</div>}
+      {!pools.error && !categories.error && !income.error && <DetailLoading message="正在加载登记资料…" />}
     </BusinessActionModal>;
   }
   return <StudioRegisterModal pools={pools.items} expenseItems={categories.options ?? []} incomeItems={income.options ?? []} actions={actions} onClose={onClose}

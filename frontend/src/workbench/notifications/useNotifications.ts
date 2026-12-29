@@ -3,7 +3,7 @@ import { OrdersLedgerPanel } from "@/business/businessPanels";
 import { canViewOrderAllocation } from "@/shared/lib/inventory/inventoryPermissions";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { notificationsApi, type NotificationCategory } from "../../shared/api/notifications.api";
+import { notificationsApi, type NotificationCategory, type ProfitNotificationDetail } from "../../shared/api/notifications.api";
 import { useNotificationDetails } from "./useNotificationDetails";
 import { useReminderSync } from "./useReminderSync";
 import type { NotificationItem } from "../../shared/api/types/common";
@@ -54,6 +54,11 @@ export function useNotifications({
   const category = categories.some(item => item.key === requestedCategory) ? requestedCategory : "latest";
   const [retryItem, setRetryItem] = useState<NotificationItem | null>(null);
   const [reload, setReload] = useState(0);
+  const [snapshot, setSnapshot] = useState<{
+    items: NotificationItem[];
+    details: Record<number, ProfitNotificationDetail>;
+  } | null>(null);
+  const previousView = useRef({ dataOwnerKey, category, preview, reload });
   const [hasMore, setHasMore] = useState(true);
   const cursor = useRef<{ next?: string; seen: Set<string>; messageIds: Set<number>; done: boolean; generation: number; loading: boolean }>({ seen: new Set(), messageIds: new Set(), done: false, generation: 0, loading: false });
   const detailState = useNotificationDetails((generation) => cursor.current.generation === generation);
@@ -104,6 +109,7 @@ export function useNotifications({
       setNotificationError("消息加载失败，请重试。");
     } finally {
       if (cursor.current.generation === generation) {
+        setSnapshot(null);
         state.loading = false;
         setNotificationLoading(false);
       }
@@ -115,6 +121,12 @@ export function useNotifications({
   useEffect(() => {
     if (!active) return;
     cursor.current = { seen: new Set(), messageIds: new Set(), done: false, generation: cursor.current.generation + 1, loading: true };
+    // 只在原视图重新读取首屏时保留展示，快照不参与新一轮游标、去重或已读操作。
+    const previous = previousView.current;
+    const retaining = previous.reload !== reload && previous.dataOwnerKey === dataOwnerKey
+      && previous.category === category && previous.preview === preview && notifications.length > 0;
+    previousView.current = { dataOwnerKey, category, preview, reload };
+    setSnapshot(retaining ? { items: notifications, details: detailState.details } : null);
     setDataOwner(dataOwnerKey);
     setNotifications([]);
     detailState.reset();
@@ -211,8 +223,10 @@ export function useNotifications({
     }
   };
   const ownerIsCurrent = dataOwner === dataOwnerKey;
-  const ordered = ownerIsCurrent ? notifications : [];
+  const refreshing = ownerIsCurrent && snapshot !== null && notificationLoading
+    && previousView.current.category === category && previousView.current.preview === preview;
+  const ordered = !ownerIsCurrent ? [] : refreshing ? snapshot.items : notifications;
   const retryDetails = () => detailState.retry(cursor.current.generation);
   const retryReminders = reminderSync.retry;
-  return { ownerIsCurrent, selected, setSelected, notifications, notificationDetails: detailState.details, pendingDetails: detailState.pending, notificationError, reminderSyncError: reminderSync.error, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails: detailState.failed, detailsRetrying: detailState.retrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders: reminderSync.refreshWhenSafe, openNotification, ordered };
+  return { ownerIsCurrent, selected, setSelected, notifications, refreshing, notificationDetails: refreshing ? snapshot.details : detailState.details, pendingDetails: detailState.pending, notificationError, reminderSyncError: reminderSync.error, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails: detailState.failed, detailsRetrying: detailState.retrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders: reminderSync.refreshWhenSafe, openNotification, ordered };
 }

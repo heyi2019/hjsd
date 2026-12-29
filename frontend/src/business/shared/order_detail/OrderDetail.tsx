@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import type { Pool } from "@/shared/api/types/finance";
 import { PARTY_ROLE_LABEL } from "@/shared/lib/labels";
 import { Spin, Typography } from "antd";
@@ -238,9 +239,10 @@ export function OrderDetail({
       return request;
     };
   }, [scopedDetail, previewOrderId, editing]);
-  if (loading && !detail) return <Spin size="small" />;
+  if (loading && !detail) return <DetailLoading message="正在加载订单详情…" />;
   return (
     <ImageOriginalContext.Provider value={loadOriginal}>
+    {loading && detail && <Spin size="small" aria-label="正在刷新订单详情" />}
     <ErrorBanner error={optionSets.error} onRetry={optionSets.retry} retrying={optionSets.loading} />
     {editing && !mobile && !desktopSummary && <ErrorBanner error={saveError} />}
     <OrderDetailView

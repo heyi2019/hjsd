@@ -1,9 +1,9 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import type { OrderDetailRead } from "./orderDetailRead";
 import "@/shared/ui/modals/RegistrationDesign.css";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { FileTextOutlined } from "@ant-design/icons";
-import { Spin } from "antd";
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import { H5AccountSummary } from "@h5/business/shared/order_detail/H5AccountSummary";
 import { OrderDetail, UnboundOrderDetail, preloadLedgerDetail } from "./LedgerOrderDetail";
@@ -41,17 +41,17 @@ export function OrderDetailDialog({ orderId, initialRead, onClose, onPartyNaviga
   useEffect(() => {
     void preloadLedgerDetail();
     const token = session.start();
-    setDetail(null);
     setLoading(true);
     setError(null);
     setUnbound(null);
-    setResolvedOrderId(null);
+    setResolvedOrderId(previous => previous === orderId ? previous : null);
     const request = attempt === 0 && initialRead?.orderId === orderId
       ? initialRead.request : ordersApi.executionDetail(orderId, { fresh: true, imagePreviews: true });
     void request.then((result) => {
       if (session.isCurrent(token)) setDetail(result);
     }).catch(async (cause: unknown) => {
       if (!session.isCurrent(token)) return;
+      setDetail(null);
       const message = normalizeError(cause).message;
       try {
         const order = await ordersApi.get(orderId, { fresh: true });
@@ -89,10 +89,10 @@ export function OrderDetailDialog({ orderId, initialRead, onClose, onPartyNaviga
       <div><span>订单编号</span><strong>{preview.number}</strong></div>
       <span>正在更新订单详情…</span>
     </div>
-  ) : <div className="order-detail-dialog__loading"><Spin /></div>;
+  ) : <DetailLoading message="正在加载订单详情…" />;
   return (
     <FeatureModal presentation="detail" open wrapClassName={mobile ? "order-detail-dialog h5-order-detail" : "order-detail-dialog registration-design desktop-form-dialog order-detail-design"} title={<OverlayTitle icon={<FileTextOutlined />}>订单详情</OverlayTitle>} onCancel={onClose} footer={null} width={mobile ? "100%" : 940} destroyOnHidden>
-      {loading || resolvedOrderId !== orderId ? loadingContent : unbound ? <UnboundOrderDetail orderId={orderId} initialOrder={unbound} /> : error || !detail ? (
+      {resolvedOrderId !== orderId || (loading && !detail) ? loadingContent : unbound ? <UnboundOrderDetail orderId={orderId} initialOrder={unbound} /> : error || !detail ? (
         <ErrorBanner error={{ message: error ?? "订单详情加载失败" }} onRetry={() => setAttempt((n) => n + 1)} />
       ) : <>{mobile ? <H5AccountSummary order={row}
         sold={row ? undefined : detail.account.status === "SOLD"} operator={order?.operator} entryAt={detail.account.inventory_entry_at}
@@ -102,12 +102,12 @@ export function OrderDetailDialog({ orderId, initialRead, onClose, onPartyNaviga
         <div><span>游戏类型</span><strong>{order?.game_type_label ?? "—"}</strong></div>
         <div><span>游戏账号</span><strong>{detail.account.game_account || "—"}</strong></div>
         <div><span>账号成本</span><strong>{detail.account.cost_amount == null ? "—" : `¥${detail.account.cost_amount}`}</strong></div>
-      </div>}{mobile && deferredDetail !== detail ? <div className="order-detail-dialog__loading"><Spin /></div> : (
+      </div>}{mobile && deferredDetail !== detail ? <DetailLoading message="正在加载订单详情…" /> : (
         <H5OrderEmployeesContext.Provider value={requestEmployees}>
           <OrderDetail tabbed onCashflowChanged={() => {
             if (currentView.current.orderId === orderId && currentView.current.detail === detail) setAttempt((n) => n + 1);
             onChanged?.();
-          }} row={detail.account} detail={detail} contextOrderId={orderId} loading={false} employees={employees} onPartyClick={onPartyNavigate ? (party) => onPartyNavigate(partyDetailPath(party.entityType, party.id, false)) : undefined} />
+          }} row={detail.account} detail={detail} contextOrderId={orderId} loading={loading} employees={employees} onPartyClick={onPartyNavigate ? (party) => onPartyNavigate(partyDetailPath(party.entityType, party.id, false)) : undefined} />
         </H5OrderEmployeesContext.Provider>
       )}</>}
     </FeatureModal>

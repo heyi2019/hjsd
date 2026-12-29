@@ -1,7 +1,7 @@
 import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { CommentOutlined } from "@ant-design/icons";
-import { Descriptions, Pagination, Space, Spin, Typography } from "antd";
+import { Descriptions, Pagination, Skeleton, Space, Spin, Typography } from "antd";
 import { leadsApi } from "@/shared/api/leads.api";
 import { LeadDetailFields, pendingLeadLabel } from "../leads/LeadDetailFields";
 import { StatusTag } from "@/shared/ui";
@@ -32,7 +32,7 @@ export function CustomerLatestFollowup({ customerId, onOpen }: { customerId: num
     <Space wrap><h3 className="ui-title-spaced customer-detail__section-title"><CommentOutlined aria-hidden />{expanded ? "全部人工跟进" : "最近一次人工跟进"}</h3>
       <PermissionButton permission="customer.read" type="link" aria-expanded={expanded} onClick={() => { setExpanded(!expanded); setPage(1); }}>{expanded ? "收起全部跟进" : "查看全部跟进"}</PermissionButton>
     </Space>
-    {active.detailLoading || correcting ? <Spin size="small" aria-label="正在加载跟进记录" /> : active.detailError
+    {active.detailLoading || correcting ? <div role="status" aria-label="正在加载跟进记录"><Skeleton active title={false} paragraph={{ rows: expanded ? 3 : 1 }} /></div> : active.detailError
       ? <ErrorBanner error={active.detailError} onRetry={active.loadDetail} /> : rows?.length ? rows.map(row =>
         <FollowupRecord key={`${"lead_id" in row ? "lead" : "wechat"}-${row.id}`} row={row} customerId={customerId} onOpen={onOpen} />)
       : <Typography.Text type="secondary">暂无人工跟进记录</Typography.Text>}

@@ -1,6 +1,6 @@
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { FileTextOutlined } from "@ant-design/icons";
-import { Collapse, Empty, Pagination, Segmented, Space, Spin } from "antd";
+import { Collapse, Empty, Pagination, Segmented, Skeleton, Space, Spin } from "antd";
 import { useCallback, useMemo, useState } from "react";
 import { leadsApi } from "@/shared/api/leads.api";
 import type { Customer, Lead } from "@/shared/api/types/customers";
@@ -27,7 +27,7 @@ export function CustomerLeadSection({ customer, inline }: { customer: Customer; 
     assertPageResponse(result);
     return result;
   }, [page, scope]);
-  const { detailData: result, detailLoading, detailError, loadDetail } = usePartyDetail(selection, fetchPage);
+  const { detailData: result, detailLoading, detailError, loadDetail } = usePartyDetail(selection, fetchPage, true);
   const correcting = usePageCorrection(page, pageSize, result?.total, setPage, { includeMobile: true });
   const detailData = correcting ? null : result;
   const status = (row: Lead) => <StatusTag status={row.status} optionSet="LEAD_STATUS" label={pendingLeadLabel(row) ?? (row.status === "OPEN" ? openLabel : undefined)} />;
@@ -38,7 +38,8 @@ export function CustomerLeadSection({ customer, inline }: { customer: Customer; 
     <Segmented<"OPEN" | "ALL"> value={scope} options={[{ value: "OPEN", label: openLabel }, { value: "ALL", label: "全部需求" }]}
       onChange={value => { setScope(value); setPage(1); }} />
     <ErrorBanner error={detailError} onRetry={loadDetail} />
-    {(detailLoading || correcting) && <Spin size="small" />}
+    {(detailLoading || correcting) && (detailData ? <Spin size="small" aria-label="正在刷新客户需求" />
+      : <div role="status" aria-label="正在加载客户需求"><Skeleton active title={false} paragraph={{ rows: 2 }} /></div>)}
     {detailData && (detailData.items.length ? <Collapse items={detailData.items.map(row => ({
       key: row.id, label: <span>{row.target || row.lead_no} · 预算 <MoneyText value={row.budget} yuan /> {status(row)}</span>,
       children: <LeadDetailFields customerId={customerId} row={row} status={status} />,

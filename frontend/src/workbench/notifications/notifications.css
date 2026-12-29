@@ -33,7 +33,6 @@
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
-.notifications-detail__loading { display: grid; place-items: center; min-height: 8rem; }
 .notifications-detail__actions { display: flex; justify-content: flex-end; margin-top: var(--space-4); }
 .notifications-detail .commission-detail-container {
   width: 100%;

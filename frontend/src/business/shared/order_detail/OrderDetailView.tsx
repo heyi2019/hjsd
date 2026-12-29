@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import type { Pool } from "@/shared/api/types/finance";
 import { canEditCashflowAmount } from "./OrderDetail.shared";
 import { OrderProofFiles } from "./OrderProofFiles";
@@ -264,6 +265,6 @@ function MobileOrderSections({ refreshing, children }: { refreshing?: boolean; c
     if (!ready && !refreshing) startTransition(() => setReady(true));
   }, [ready, refreshing]);
   return <div className="h5-detail-group h5-order-sections" aria-busy={!ready}>
-    {ready ? children : <div role="status">正在加载订单明细…</div>}
+    {ready ? children : <DetailLoading message="正在加载订单明细…" />}
   </div>;
 }

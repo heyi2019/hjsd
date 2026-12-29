@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { BalanceDetailModal } from "./BalanceDetailModal";
 import { BalanceNavigation } from "./balanceReturn";
 import { ReportTrendEmpty } from "@/shared/ui/charts/ReportTrendEmpty";
@@ -47,7 +48,7 @@ export function AvailableBalanceTrend({ overview, onAccount }: {
       options={accounts.map(account => ({ value: account.pool_id, label: account.pool_name }))}
       onChange={value => { remember(); setDate(undefined); setPool(value === undefined ? undefined : Number(value)); }} />
     <ErrorBanner error={error} onRetry={() => setRevision(value => value + 1)} />
-    {!days && !error && <span role="status">正在加载可用余额走势</span>}
+    {!days && !error && <DetailLoading message="正在加载可用余额走势" />}
     {empty && <ReportTrendEmpty>当前业务期间暂无余额数据</ReportTrendEmpty>}
     {last && <><span className="muted">截至 {last.date} · 期末余额 {last.display} 元 · ◆ 余额校准</span>
       <ReportTrendChart key={pool ?? "all"} points={points} label="每日可用余额" unit="元" selectedDate={last.date}

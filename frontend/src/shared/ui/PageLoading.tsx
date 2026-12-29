@@ -36,6 +36,22 @@ function useLoadingPhase(continuous: boolean) {
   return phase;
 }
 
+function LoadingContent({ message }: { message: string }) {
+  return <>
+    <LoadingOutlined className="page-loading__spinner" spin aria-hidden />
+    <span>{message}</span>
+  </>;
+}
+
+// 数据请求由所在面板处理错误和重试，不能在表单中触发整页刷新。
+export function DetailLoading({ message }: { message: string }) {
+  return <div className="page-loading page-loading--panel" role="status" aria-label={message}>
+    <div className="page-loading__content page-loading__detail">
+      <LoadingContent message={message} />
+    </div>
+  </div>;
+}
+
 interface PageLoadingProps {
   message?: string;
   area?: "screen" | "page" | "panel";
@@ -51,10 +67,7 @@ export function PageLoading({ message = "正在打开…", area = "panel", wrap 
       {phase === "timeout" ? <>
         <span>加载超时，请检查网络后重试。</span>
         <button type="button" className="ui-button ui-button--primary" onClick={() => window.location.reload()}>重新加载</button>
-      </> : <>
-        <LoadingOutlined className="page-loading__spinner" spin aria-hidden />
-        <span>{message}</span>
-      </>}
+      </> : <LoadingContent message={message} />}
     </div>
   </div>;
   return wrap ? wrap(status) : status;

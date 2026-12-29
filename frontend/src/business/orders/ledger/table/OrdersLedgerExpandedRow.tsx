@@ -1,5 +1,5 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
-import { Spin } from "antd";
 import type { Order } from "@/shared/api/types/orders";
 import type { BusinessCenterEntryTab } from "@/business/businessCenter";
 import { OrderDetail, UnboundOrderDetail } from "@/business/shared/order_detail/LedgerOrderDetail";
@@ -31,7 +31,7 @@ export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername,
   const partyFallback = showPartyFallback ? <OrderPendingPartyLink order={order} onSaved={load} /> : null;
   if (order.account_id == null) return <>{partyFallback}<UnboundOrderDetail orderId={order.id} ledgerRow={order} desktopSummary={desktopSummary} /></>;
   const detail = editor.ledgerOrderDetails[order.id];
-  if (!detail) return <>{partyFallback}{editor.ledgerOrderDetailLoading[order.id] ? <Spin size="small" /> : (
+  if (!detail) return <>{partyFallback}{editor.ledgerOrderDetailLoading[order.id] ? <DetailLoading message="正在加载订单详情…" /> : (
     <div role="alert">订单详情加载失败，请重新加载 <LocalActionButton size="small" onRetry={(event) => { event.stopPropagation(); void editor.loadLedgerDetail(order); }}>重新加载订单详情</LocalActionButton></div>
   )}</>;
 

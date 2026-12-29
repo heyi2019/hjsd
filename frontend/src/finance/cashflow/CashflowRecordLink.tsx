@@ -1,8 +1,9 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { ArrowRightOutlined, TransactionOutlined } from "@ant-design/icons";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import "./CashflowRecordLink.css";
-import { Alert, Descriptions, Space, Spin } from "antd";
+import { Alert, Descriptions, Space } from "antd";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
 import { normalizeError, type NormalizedError } from "@/shared/api/client";
@@ -140,7 +141,7 @@ export function CashflowRecordModal({ number, poolId, poolName, close, presentat
       { key: "category", label: "类别", children: CASHFLOW_CATEGORY_LABEL[row.category] ?? row.category },
       { key: "operator", label: "操作人", children: row.operator || "—" },
       { key: "note", label: "备注", className: "cashflow-record__note", children: row.note || "—" },
-    ].filter(field => isVisible(field.key))} /> : !error && <Spin aria-label="正在读取流水" />}
+    ].filter(field => isVisible(field.key))} /> : !error && <DetailLoading message="正在读取流水…" />}
   </BusinessActionModal>;
 }
 

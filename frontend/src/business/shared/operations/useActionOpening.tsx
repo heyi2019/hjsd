@@ -1,4 +1,4 @@
-import { Skeleton } from "antd";
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { type MutableRefObject, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
@@ -22,8 +22,7 @@ function OpeningFeedback({ display, pending, request }: {
   }
   return (
     <FeatureModal presentation="notice" open title={visible.title} onCancel={cancel} footer={null}>
-      <div role="status">正在读取资料…</div>
-      <Skeleton title={false} paragraph={{ rows: 3 }} />
+      <DetailLoading message="正在读取资料…" />
     </FeatureModal>
   );
 }

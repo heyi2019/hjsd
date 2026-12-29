@@ -1,3 +1,4 @@
+import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import { ListPagination } from "@/shared/ui/lists/ListPagination";
 import { usePageCorrection } from "@/shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -83,6 +84,7 @@ function Page() {
     {!id && (mobile ? navigation : <div className="art-navigation">{navigation}</div>)}
     {!id && (describe || tab !== "works") && <div hidden={describe && (!!tab || mode !== "images")}><Card title={learning ? "王者荣耀 · 上传样图" : describe ? <><HelpHint label="图片" text="图片">多张清单按上传顺序提取，可在作品详情校对原文。</HelpHint></> : <><HelpHint label="账号截图" text="王者荣耀 · 账号截图">生成图片时同步附上可编辑的账号描述。</HelpHint></>}>
       <div className={mobile ? "ui-stack" : "ui-stack art-input-panel"}>
+        {!data && !runtime.error && <div className={mobile ? undefined : "art-runtime"} role="status">正在读取模型配置…</div>}
         {data && (!data.mode ? <Alert type="info" message="模型尚未配置，仍可用文字转描述或上传学习样图。" />
           : <div className={mobile ? undefined : "art-runtime"}>{!mobile && (data.mode === "LOCAL" ? <DesktopOutlined aria-hidden /> : <CloudOutlined aria-hidden />)}{config}执行{data.status === "WAITING_DEVICE" ? " · 电脑离线，任务将等待上线" : ""}。图片将发送至 {data.provider}。</div>)}
         {describe && <small>上传同一账号的游戏主页、皮肤截图或卖号清单图。</small>}
@@ -109,7 +111,7 @@ function Gallery({ learning, describe, refresh }: { learning: boolean; describe:
   const page = Number.isSafeInteger(requested) && requested > 0 ? requested : 1;
   const path = learning ? "samples?" : describe ? "jobs?kind=DESCRIBE&" : "jobs?kind=GENERATE&";
   const [retry, setRetry] = useState(0);
-  const { data, error } = useArtworkData<Library>(`/${path}status=${encodeURIComponent(status)}&offset=${(page - 1) * GALLERY_PAGE_SIZE}`, refresh + retry, galleryRefresh);
+  const { data, error, refreshing } = useArtworkData<Library>(`/${path}status=${encodeURIComponent(status)}&offset=${(page - 1) * GALLERY_PAGE_SIZE}`, refresh + retry, galleryRefresh);
   const change = (value: string, index = 1, replace = false) =>
     navigate(pathname + "?" + new URLSearchParams({ status: value, page: String(index) }), { replace });
   const correcting = usePageCorrection(page, GALLERY_PAGE_SIZE, data?.total, next => change(status, next, true));
@@ -127,7 +129,8 @@ function Gallery({ learning, describe, refresh }: { learning: boolean; describe:
       {data && <span>共 {data.total} 项</span>}{filter}
     </div>}
     {error ? <ErrorBanner error={{ message: error }} retryPermission="artwork.use" showIcon={false} onRetry={!mobile ? () => setRetry(n => n + 1) : undefined} />
-      : !data || correcting ? (mobile ? <Spin /> : <Skeleton active title={false} paragraph={{ rows: 3 }} />) : <>
+      : !data || correcting ? (mobile ? <H5ListSkeleton rows={2} /> : <Skeleton active title={false} paragraph={{ rows: 3 }} />) : <>
+      {refreshing && <Spin size="small" aria-label="正在刷新作品列表" />}
       {!data.items.length && <Empty image={mobile ? undefined : Empty.PRESENTED_IMAGE_SIMPLE}
         description={!mobile && status
           ? <FilteredListEmpty subject={subject} clearLabel="清空筛选" focusTarget={statusRef} onClear={() => change("", 1)} />

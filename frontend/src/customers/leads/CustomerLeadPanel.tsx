@@ -1,3 +1,4 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
@@ -226,7 +227,7 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
     {sourceSelection && <FeatureModal open presentation="detail" title="需求详情" onCancel={closeSource}
       footer={(_, { CancelBtn }) => <CancelBtn />} cancelText="关闭">
       {source.detailError ? <ErrorBanner error={source.detailError} onRetry={source.loadDetail} />
-        : source.detailLoading ? <div role="status">正在加载需求详情…</div>
+        : source.detailLoading ? <DetailLoading message="正在加载需求详情…" />
         : source.detailData && <LeadDetailFields row={source.detailData} status={leadStatus} />}
     </FeatureModal>}
     {followup && <LeadFollowupModal key={followup.id} lead={followup} scheduleOnly={scheduleOnly} onClose={() => setFollowup(null)} onSaved={() => {

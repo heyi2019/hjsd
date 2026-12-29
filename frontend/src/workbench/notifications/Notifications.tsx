@@ -2,7 +2,7 @@ import { useSession } from "@/shared/state/session";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { ShoppingCartOutlined, BellOutlined, DatabaseOutlined, ScheduleOutlined, SafetyCertificateOutlined, InboxOutlined } from "@ant-design/icons";
-import { List, Spin, Tabs, Typography } from "antd";
+import { List, Skeleton, Spin, Tabs, Typography } from "antd";
 import { ListCard } from "@/shared/ui/lists/ListCard";
 import { useOptionSet } from "@/shared/lib/options/optionSets";
 import { useMemo, useState } from "react";
@@ -15,7 +15,7 @@ import { H5LatestMessages } from "@h5/workbench/notifications/H5LatestMessages";
 import "./notifications.css";
 
 const ProfitNotificationModal = lazyForm(() => import("./ProfitNotificationModal")
-  .then(({ ProfitNotificationModal }) => ProfitNotificationModal));
+  .then(({ ProfitNotificationModal }) => ProfitNotificationModal), "分润详情");
 
 const reminderIcons = new Map([
   ["INVENTORY_AGING", DatabaseOutlined],
@@ -37,7 +37,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
   const inboxTitle = display.get("inbox_title") || "我的消息";
   const [h5Open, setH5Open] = useState(false);
   const expanded = !props.mobile || h5Open;
-  const { ownerIsCurrent, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, preview: !expanded });
+  const { ownerIsCurrent, refreshing, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, preview: !expanded });
   const { gameLabel } = useGameReferences(
     (selected && needsGameName(selected)) || ordered.some(needsGameName),
   );
@@ -71,7 +71,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
               const message = displayMessage(item);
               return (
                 <List.Item>
-                  <button type="button" className="notification__button notification__message" onClick={() => void openNotification(item)}>
+                  <button type="button" disabled={refreshing} className="notification__button notification__message" onClick={() => void openNotification(item)}>
                     {!props.mobile && <Icon className="message-icon" data-kind={item.notification_type} aria-hidden />}
                     <span className="notification__title" title={message}>{item.is_pinned && <strong>{props.mobile ? "置顶 · " : "置顶"}</strong>}{message}</span>
                     <span className={item.read_at ? "notification__read" : "notification__unread"}>{item.read_at ? "已读" : "未读"}</span>
@@ -89,7 +89,8 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
             {!props.mobile && <InboxOutlined aria-hidden />}{display.get("inbox_empty") || "暂无消息"}
           </Typography.Text>
         )}
-        {notificationLoading ? <Spin size="small" /> : null}
+        {notificationLoading && (ordered.length ? <Spin size="small" aria-label="正在更新消息" /> :
+          <div role="status" aria-label="正在加载消息"><Skeleton active title={false} paragraph={{ rows: 3 }} /></div>)}
         </div>
       </ListCard>
   );
@@ -98,7 +99,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
       {props.mobile ? <H5LatestMessages inboxTitle={inboxTitle} expanded={h5Open} onToggle={() => {
         if (h5Open) setCategory("latest");
         setH5Open(!h5Open);
-      }} items={ordered} displayMessage={displayMessage} onOpen={openNotification} loading={notificationLoading}
+      }} items={ordered} refreshing={refreshing} displayMessage={displayMessage} onOpen={openNotification} loading={notificationLoading}
         error={notificationError} onRetry={() => retryItem ? void openNotification(retryItem) : setReload((n) => n + 1)}>
         {inbox}
       </H5LatestMessages> : inbox}

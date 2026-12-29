@@ -272,7 +272,7 @@ describe("OrderDetail", () => {
   });
   it("加载中没有明细时显示加载状态", async () => {
     renderLight(<OrderDetail row={account} loading />);
-    expect(document.querySelector(".ant-spin")).toBeTruthy();
+    expect(screen.getByRole("status", { name: "正在加载订单详情…" })).toHaveTextContent("正在加载订单详情…");
     await settleFieldConfig();
   });
 

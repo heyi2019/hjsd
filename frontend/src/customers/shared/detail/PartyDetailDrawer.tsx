@@ -1,5 +1,6 @@
+import { DetailLoading } from "@/shared/ui/PageLoading";
 import { BarChartOutlined, ContactsOutlined, EditOutlined } from "@ant-design/icons";
-import { Drawer, Spin, type DrawerProps } from "antd";
+import { Drawer, type DrawerProps } from "antd";
 import type { ComponentProps, ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import type { NormalizedError } from "@/shared/api/client";
@@ -89,6 +90,6 @@ export function PartyDetailDrawer<T extends Party>({ party, title, mobileWidth, 
     </>}
   >
     {error ? <ErrorBanner error={error} onRetry={onRetry} retrying={loading} />
-      : loading ? <div role="status" aria-label={loadingLabel}><Spin /></div> : children}
+      : loading ? <DetailLoading message={loadingLabel} /> : children}
   </Drawer>;
 }

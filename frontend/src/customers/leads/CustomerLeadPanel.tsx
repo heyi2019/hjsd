@@ -46,6 +46,12 @@ const REQUEST_TYPE_LABEL: Record<string, string> = { FIND_ACCOUNT: "找号", SEL
 const LEAD_STATUS_FALLBACK = [{ value: "OPEN", label: "待跟进" }];
 
 type CustomerLeadPanelProps = { leadNo?: string; active?: boolean; createdPeriod?: { from: string; to: string } | null; onClearCreatedPeriod?: () => void; createdPicker?: ReactNode };
+// 首屏表头和数据行共用列宽，保留列表配置指定的宽度。
+const desktopWidths: Record<string, number> = {
+  lead_no: 96, customer_display_name: 112, request_type: 96, budget: 96, target: 176, status: 112,
+  list_profit: 104, followup_user_name: 96, next_followup_date: 120, created_by: 104, actions: 256,
+};
+
 export function CustomerLeadPanel(props: CustomerLeadPanelProps) {
   const routed = useInRouterContext();
   return routed ? <CustomerLeadPanelContent {...props} /> : <MemoryRouter initialEntries={["/customers"]}><CustomerLeadPanelContent {...props} /></MemoryRouter>;
@@ -195,7 +201,8 @@ function CustomerLeadPanelContent({ leadNo, active = true, createdPeriod, onClea
       <DataTable<Lead>
         loadFailed={Boolean(error)}
         h5Summary={["customer_display_name", "status", "lead_no", "budget", "list_profit", "actions"]}
-        columns={desktopColumns}
+        columns={desktopColumns.map(column => ({ ...column, width: column.width ?? desktopWidths[columnKey(column)] }))}
+        scroll={{ x: "100%" }}
         rows={error ? [] : rows}
         loading={loading}
         page={page}

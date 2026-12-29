@@ -32,6 +32,13 @@ import { InstallmentModals } from "./modals/InstallmentModals";
 
 const REMINDER_CARDS = [["DUE_TODAY", "今日应收", "todayDue"], ["DUE_SOON", "未来3天到期", "soonDue"], ["OVERDUE", "逾期合约", "late"]] as const;
 
+// 首屏表头和数据行共用列宽，保留列表配置指定的宽度。
+const desktopWidths: Record<string, number> = {
+  inst_no: 132, party: 112, product: 136, receivable: 104, paid_amount: 104, remaining: 168,
+  progress: 152, status: 104, actions: 200, order: 112, business: 88, order_type: 88,
+  service_fee: 96, per_period_service_fee: 104, bad_debt: 96, operator: 104,
+};
+
 function ContractTable({
   contractType,
   warmPanels,
@@ -169,7 +176,8 @@ function ContractTable({
     onReload={load}
     onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} /> : <DataTable<Installment>
     className="installment-contract-table inventory-table"
-    columns={desktopColumns}
+    columns={desktopColumns.map(column => ({ ...column, width: column.width ?? desktopWidths[columnKey(column)] }))}
+    scroll={{ x: "100%" }}
     rows={rows}
     loading={loading}
     page={page}

@@ -1,4 +1,4 @@
-"""TESTING-07 现行文档的接口、数据结构与阅读入口须和项目同步。"""
+"""TESTING-07 现行文档的接口、角色授权、迁移审查与数据结构须和项目同步。"""
 from __future__ import annotations
 
 import re
@@ -36,6 +36,33 @@ def test_documented_endpoints_are_registered():
     assert documented <= routes, sorted(documented - routes)
 
 
+def test_documented_role_permissions_match_backend():
+    """权限表应完整且无重复，各预设角色的默认授权与后端逐项一致。"""
+    from app.core.security import ALL_PERMISSIONS, ROLE_PERMISSIONS, ROLE_SUPER_ADMIN
+
+    contract = (DOCS / "接口与权限契约.md").read_text(encoding="utf-8")
+    section = contract.split("### 8.2 预设角色权限", 1)[1].split("\n### ", 1)[0]
+    tables = [block for block in section.split("\n\n") if re.match(r"\|\s*#\s*\|\s*权限点\s*\|", block)]
+    assert len(tables) == 1, "§8.2 应有一张预设角色权限表"
+    header, _, *rows = tables[0].splitlines()
+    roles = [cell.strip() for cell in header.strip("|").split("|")[2:-1]]
+    assert sorted(roles) == sorted(ROLE_PERMISSIONS.keys() - {ROLE_SUPER_ADMIN})
+    documented = {}
+    for row in rows:
+        cells = [cell.strip() for cell in row.strip("|").split("|")]
+        assert len(cells) == len(roles) + 3, row
+        code = cells[1].strip("`")
+        assert code not in documented, f"权限重复 {code}"
+        marks = cells[2:-1]
+        assert set(marks) <= {"✔", "—"}, row
+        documented[code] = {role for role, mark in zip(roles, marks) if mark == "✔"}
+    assert documented.keys() == ALL_PERMISSIONS
+    assert ROLE_PERMISSIONS[ROLE_SUPER_ADMIN] == documented.keys()
+    for code, grants in documented.items():
+        expected = {role for role in roles if code in ROLE_PERMISSIONS[role]}
+        assert grants == expected, f"{code} 授权差异 {sorted(grants ^ expected)}"
+
+
 def test_dictionary_matches_orm_tables_and_columns():
     """核对表集合、物理列分类及标注了字段数量的核心表。"""
     from app.domain.base import Base
@@ -71,6 +98,27 @@ def test_dictionary_tracks_active_migration_chain():
     dictionary = (DOCS / "数据字典.md").read_text(encoding="utf-8")
     summary = dictionary.split("9. 迁移活动链", 1)[1].split("。", 1)[0]
     assert re.findall(r"`(\d{4})`", summary) == chain[::-1]
+    policy = dictionary.split('id="migration-policy"', 1)[1].split("\n\n", 1)[0]
+    assert re.findall(r"目标版本\s*=\s*线上版本\s*\+\s*(\d+)", policy) == ["1"]
+    assert chain[::-1] == [f"{number:04d}" for number in range(1, len(chain) + 1)]
+
+
+def test_review_and_pr_follow_migration_and_permission_contracts():
+    """审查清单与 PR 模板须引用现行迁移和权限规则，拦截旧禁令与过期权限数。"""
+    from app.core.security import ALL_PERMISSIONS
+
+    review = DOCS / "代码审查规范.md"
+    template = REPO_ROOT / ".github/pull_request_template.md"
+    for page in (review, template):
+        body = page.read_text(encoding="utf-8")
+        obsolete = re.search(r"(?:禁止?|不得|不允许|不|或)\s*(?:新增)?增量迁移", body)
+        assert not obsolete, f"{page.name} 仍有旧迁移限制 {obsolete.group()}"
+        for count in re.findall(r"权限点\s*[（(]?\s*(\d+)\s*项", body):
+            assert int(count) == len(ALL_PERMISSIONS), page
+        links = [urlsplit(unquote(link)) for link in re.findall(r"\]\(([^)]+)\)", body)]
+        targets = {((page.parent / link.path).resolve(), link.fragment) for link in links if not link.scheme}
+        assert (DOCS / "数据字典.md", "migration-policy") in targets, page
+        assert (DOCS / "接口与权限契约.md", "82-预设角色权限") in targets, page
 
 
 def test_document_index_and_relative_links():

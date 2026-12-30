@@ -9,6 +9,7 @@ import { AnalysisReport } from "@/operations/reports/AnalysisReport";
 import { Commission } from "@/operations/reports/commission/CommissionReport";
 import { DailyPnl } from "@/operations/reports/daily/DailyPnlReport";
 import { reportsApi } from "@/shared/api/reports.api";
+import { gameTypesApi } from "@/shared/api/misc.api";
 import { employeesApi } from "@/shared/api/org.api";
 
 vi.mock("@/business/shared/order_detail/OrderDetail", () => ({
@@ -20,7 +21,7 @@ vi.mock("@/shared/api/orders-api/order-types");
 vi.mock("@/shared/api/orders-api/order-form-fields");
 vi.mock("@/shared/api/orders-api/list-columns");
 vi.mock("@/shared/api/org.api");
-vi.mock("@/shared/api/misc.api", () => ({ gameTypesApi: { list: async () => [] } }));
+vi.mock("@/shared/api/misc.api", () => ({ gameTypesApi: { list: vi.fn(async () => []) } }));
 vi.mock("@/shared/api/options.api");
 
 beforeEach(() => {
@@ -40,6 +41,7 @@ describe("经营报表服务端分页", () => {
     vi.mocked(ordersApi.executionDetail).mockResolvedValue({ account: { id: 1 }, orders: [] } as never);
     const view = renderLight(<AnalysisReport dimension={dimension} range={{ params: period, picker: null }} />, { user: "admin" });
     await screen.findByText("分组");
+    expect(gameTypesApi.list).not.toHaveBeenCalled();
     await ui.click(view.container.querySelector(".ant-pagination-next")!);
     await waitFor(() => expect(reportsApi.analysis).toHaveBeenCalledTimes(2));
     await ui.click(await screen.findByRole("button", { name: dimension === "efficiency" ? "7" : "4" }));

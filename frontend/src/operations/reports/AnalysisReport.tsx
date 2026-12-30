@@ -106,7 +106,9 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
   }, [resetKey, resultTotal]);
   const total = resultTotal ?? (lastTotal?.key === resetKey ? lastTotal.count : undefined);
   const correcting = usePageCorrection(page, pageSize, resultTotal, next => onPageChange(next, pageSize), { includeMobile: true });
-  const { gameLabel, channelLabel } = useGameReferences();
+  const { gameLabel, channelLabel } = useGameReferences(
+    dimension === "game" || dimension === "channel" || dimension === "stock",
+  );
   const [defaultTitle, heading, help, metrics] = descriptions[dimension];
   const title = titleOverride ?? defaultTitle;
   const inventory = dimension === "stock" || dimension === "age";

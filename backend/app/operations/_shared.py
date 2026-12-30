@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
+from functools import cache
 from typing import Any
 from app.core.errors import Validation
 from app.core.security import CurrentUser
@@ -68,13 +69,19 @@ def scoped_order_dates(session: Session, stmt: Select[Any], user: CurrentUser | 
     return _apply_order_scope(stmt, user, session).cte("period_orders").prefix_with("MATERIALIZED")
 
 
+@cache
+def _default_profit_date() -> ColumnElement[date]:
+    """仅复用无参数的核算日 SQL 表达式。权限、日期范围和查询结果仍按请求处理。"""
+    return recognized_profit_date_expression()
+
+
 def period_order_query(
     session: Session, stmt: Select[Any], *, from_date: date | None, to_date: date | None,
     user: CurrentUser | None, sale_date: ColumnElement[date] | None = None,
 ) -> Select[Any]:
     """默认按利润核算日筛选，分润和售出成本传入各自的日期口径。"""
     if sale_date is None:
-        sale_date = recognized_profit_date_expression()
+        sale_date = _default_profit_date()
     orders = scoped_order_dates(session, stmt.add_columns(sale_date.label("sale_date")), user)
     return select(orders).where(*profit_report_filters(orders.c.sale_date, from_date, to_date))
 

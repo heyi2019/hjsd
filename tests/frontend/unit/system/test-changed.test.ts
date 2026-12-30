@@ -20,7 +20,7 @@ async function selected(paths: string, ...args: string[]): Promise<string> {
   const { stdout } = await execFileAsync(process.execPath, command, {
     cwd: frontend,
     encoding: "utf8",
-    env: { ...process.env, ERP_RELEASE_GATE: args.includes("--release-test") ? "1" : "0", NODE_COMPILE_CACHE: compileCache, CI: String(envCI), TEST_CHANGED_PATHS: paths },
+    env: { ...process.env, ERP_RELEASE_GATE: args.includes("--release-test") ? "1" : "0", NODE_COMPILE_CACHE: compileCache, CI: String(envCI), TEST_CHANGED_PATHS_FILE: undefined, TEST_CHANGED_PATHS: paths },
   });
   return stdout;
 }

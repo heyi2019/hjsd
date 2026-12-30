@@ -205,8 +205,17 @@ def snapshot(base, commit, output):
             print('利润核算日调用方 ' + '、'.join(Path(p).stem for p in plan['report_callers']), flush=True)
     elif plan.get('backend_special') and plan.get('warm_previous'):
         print(f"复用后端业务测试，来源 {plan['warm_previous']['commit']}，补跑后端专项及前端验证", flush=True)
+    link = plan.get('warm_previous', {})
+    for key, label in [('frontend', '前端'), ('browser', 'E2E')]:
+        if link.get(key + '_digest'):
+            origin = link.get(key + '_commit', link['commit'])
+            print(f"{label} 增量基准 {origin[:9]}，累计核对 {len(link.get(key + '_changes', changes))} 个文件", flush=True)
+        elif link.get('backend_only') or link.get('web_only'):
+            print(f"{label} 未找到可覆盖累计差异的完整记录，按清单逐项核对缓存", flush=True)
     if plan.get('frontend_incremental'):
         print(f"前端增量，选中 {len(plan['frontend_paths'])} 个测试文件", flush=True)
+    if link.get('browser_digest') and plan.get('e2e_mode') == 'none':
+        print('E2E 增量，已验证核心用例，工具变更无需补跑', flush=True)
     if plan.get('e2e_reused'):
         print(f"E2E 增量，执行 {len(plan['e2e_paths'])} 个规格，复用 {len(plan['e2e_reused'])} 个规格", flush=True)
     if plan.get('frontend_only'):
@@ -382,7 +391,7 @@ def main():
         print(log)
         lines = log.read_text(errors='replace').splitlines() if log.exists() else []
         for line in lines:
-            if '失败，继续独立检查' in line or line.startswith(('后端补测原因', '前端补测原因', '前端全量文件', '前端交接', 'E2E 用例', '后端全量文件', '增量预热', '范围判定', '复用后端', '前端增量', 'E2E 增量', '后端选测文件', '前端选测文件', '文件迁移按引用')):
+            if '失败，继续独立检查' in line or line.startswith(('前端 增量基准', '前端 未找到', 'E2E 未找到', '后端补测原因', '前端补测原因', '前端全量文件', '前端交接', 'E2E 用例', '后端全量文件', '增量预热', '范围判定', '复用后端', '前端增量', 'E2E 增量', '后端选测文件', '前端选测文件', '文件迁移按引用')):
                 print(line)
         print('\n'.join(lines[-6:])[-1200:] if lines else '等待后台任务启动')
     elif args.action == 'enqueue':

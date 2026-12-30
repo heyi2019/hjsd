@@ -12,29 +12,49 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-def consume(receipt, keys, fingerprints=None):
+def read_results(receipt):
     try:
         data = json.loads(receipt.read_text())
-        if data['digest'] == digest(data['passed']):
-            hits = {p: key for p, key in keys.items() if data['passed'].get(p) == key}
-            if fingerprints is not None:
-                explain_misses(data, fingerprints, hits)
-            return hits
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        if isinstance(data['passed'], dict) and data['digest'] == digest(data['passed']):
+            return data
+    except (OSError, ValueError, TypeError, KeyError):
         pass
-    finally:
-        receipt.unlink(missing_ok=True)
+    return None
+
+
+def consume(receipt, keys, fingerprints=None, *, module=None, compatible=None):
+    data = read_results(receipt)
+    if data is None:
+        if fingerprints is not None:
+            print(f'前端补测原因 找不到匹配凭据或校验失败 {len(keys)}', flush=True)
+        return {}
+    hits = {p: key for p, key in keys.items() if data['passed'].get(p) == key}
+    if compatible and fingerprints is not None:
+        hits.update(compatible(data['passed']))
     if fingerprints is not None:
-        print(f'前端补测原因 找不到匹配凭据或校验失败 {len(keys)}', flush=True)
-    return {}
+        explain_misses(data, fingerprints, hits)
+    # 本轮之外的文件和用例继续保留，下次入选时重新核对摘要。
+    other = {p: v for p, v in data['passed'].items() if p not in keys}
+    if other and module:
+        inputs = {p: v for p, v in (data.get('inputs') or {}).items() if p in other}
+        module.atomic_json(receipt, {'passed': other, 'digest': digest(other), 'inputs': inputs})
+    else:
+        receipt.unlink(missing_ok=True)
+    return hits
 
 
 def save(module, receipt, passed, fingerprints=None):
     if passed:
-        module.atomic_json(receipt, {'passed': passed, 'digest': digest(passed), 'inputs': fingerprints})
+        saved = read_results(receipt) or {}
+        merged = {**saved.get('passed', {}), **passed}
+        inputs = {**(saved.get('inputs') or {}), **{p: fingerprints[p] for p in passed if fingerprints and p in fingerprints}}
+        module.atomic_json(receipt, {'passed': merged, 'digest': digest(merged), 'inputs': inputs})
 
 
-def frontend_keys(tree, graph, identity):
+AUXILIARY_DOCS = {'docs/发布流程.md', 'tests/config/case_priority_reviews.csv'}
+
+
+def frontend_keys(tree, graph, identity, *, legacy=False):
     """只收窄已登记的非运行输入。运行器、依赖锁、配置和未知路径仍共同校验。"""
     if not isinstance(graph['externalTests'], list):
         raise ValueError('缺少可校验的读盘清单')
@@ -47,6 +67,8 @@ def frontend_keys(tree, graph, identity):
         or p.startswith('scripts/ops/release/') and p.endswith('.py')
         or p in {'scripts/ops/local_release.py', 'scripts/ops/release_warmup.py',
                  'frontend/scripts/testing/shared-ui-impact.mjs'})}
+    if not legacy:
+        auxiliary.update(AUXILIARY_DOCS.intersection(tree))
     local = set(graph['local'])
     excluded = local | auxiliary
     shared = digest([identity, sorted(local), {p: oid for p, oid in tree.items() if p not in excluded}])
@@ -54,6 +76,41 @@ def frontend_keys(tree, graph, identity):
     inputs = {p: [shared, tree[p], digest({d: tree[d] for d in files}), tools if p in external else None]
               for p, files in graph['deps'].items()}
     return {p: digest([p, values]) for p, values in inputs.items()}, inputs
+
+
+def compatible_frontend(root, folder, tree, graph, identity, keys, passed):
+    """旧交接文件名只定位 Git 树。旧键与新键须分别在原树和候选树上校验。"""
+    pending = {p for p in passed.keys() & keys.keys() if passed[p] != keys[p]}
+    if not pending:
+        return {}
+    # 按旧规则能直接核实的文件也可以升级，读盘测试仍必须匹配全部新输入。
+    legacy, _ = frontend_keys(tree, graph, identity, legacy=True)
+    hits = {p: keys[p] for p in pending if legacy[p] == passed[p]}
+    pending.difference_update(hits)
+    if not pending:
+        return hits
+    for path in sorted((folder / 'handoffs').glob('*.json'), key=lambda f: f.stat().st_mtime, reverse=True)[:4]:
+        if not re.fullmatch('[a-f0-9]{40}', path.stem):
+            continue
+        try:
+            listing = subprocess.check_output(['git', 'ls-tree', '-rz', path.stem], cwd=root,
+                                              stderr=subprocess.DEVNULL, timeout=10)
+            before = {p: meta for row in listing.decode().split('\0') if row for meta, p in [row.split('\t', 1)]}
+            # 复用候选的依赖图前必须确认所有前端和测试图输入未改变。
+            changed = {p for p in tree.keys() | before.keys() if tree.get(p) != before.get(p)}
+            if any(not (p in AUXILIARY_DOCS or p.startswith(('docs/testing/', 'scripts/ops/release/',
+                    'tests/backend/unit/system/')) or p in {'scripts/ops/local_release.py', 'scripts/ops/release_warmup.py'})
+                   for p in changed):
+                continue
+            old, _ = frontend_keys(before, graph, identity, legacy=True)
+            upgraded, _ = frontend_keys(before, graph, identity)
+        except (ValueError, KeyError, OSError, subprocess.SubprocessError):
+            continue
+        hits.update({p: keys[p] for p in pending if old[p] == passed[p] and upgraded[p] == keys[p]})
+        pending.difference_update(hits)
+        if not pending:
+            break
+    return hits
 
 
 def explain_misses(data, fingerprints, hits):
@@ -111,7 +168,9 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
         print(f'{title}凭据无法核对，执行原计划：{exc}', flush=True)
         return runner(cwd, args, env)
     receipt = module.shared_directory() / 'web-results' / (digest(identity) + '.json')
-    hits = consume(receipt, keys, fingerprints)
+    def compatible(passed):
+        return compatible_frontend(root, receipt.parent, tree, data, identity, keys, passed)
+    hits = consume(receipt, keys, fingerprints, module=module, compatible=compatible if full else None)
     label = 'E2E 用例' if browser else title + '文件'
     print(f'{label}：复用 {len(hits)}，执行 {len(keys)-len(hits)}，共 {len(keys)}', flush=True)
     if hits.keys() == keys.keys():
@@ -168,7 +227,10 @@ def browser_keys(root, tree, identity, expected):
     select = runpy.run_path(str(root / 'scripts/ops/e2e_test_scope.py'))['select']
     shared, scoped = {}, {p: {} for p in specs}
     for path, oid in tree.items():
-        if path in specs or path in {'docs/testing/测试用例库.csv', 'docs/testing/测试用例库.md'}:
+        if (path in specs or path in AUXILIARY_DOCS or path.startswith(('docs/testing/', 'tests/backend/unit/system/'))
+                or path in {'scripts/ops/release_warmup.py', 'scripts/ops/local_release.py',
+                            'scripts/ops/release/backend_evidence.py', 'scripts/ops/release/file_evidence.py',
+                            'scripts/ops/release/impact_scope.py', 'scripts/ops/release/warm_scheduler.py'}):
             continue
         if path.startswith(('backend/app/', 'frontend/src/', 'frontend/H5/')):
             mode, consumers = select([path], False)

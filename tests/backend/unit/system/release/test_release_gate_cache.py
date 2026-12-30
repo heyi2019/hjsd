@@ -1159,6 +1159,45 @@ def test_backend_business_reuse_checks_stage_without_frontend_success(tmp_path, 
     commands = release.gate_commands(original)
     title, cwd, args = next(c for c in commands if c[0] == '后端全量')
     assert cache.record(title, cwd, args, *evidence(tmp_path, cache, title))
+    # 三个阶段分别来自不同的提交，且浏览器可独立于前端通过。
+    def stage(rev, name):
+        config = dict(original, backend_special=True, backend_paths=['tests/backend/unit/system/testing']) if name == '前端全量' else original
+        saved = module.GateCache(tmp_path, rev, '1.2.3', config, release.gate_environment(module), tmp_path / 'run')
+        entry = next(c for c in commands if c[0] == name)
+        assert saved.record(*entry, *evidence(tmp_path, saved, name, batch=rev + name))
+        return saved, entry
+
+    browser_cache, browser_entry = stage(anchor, '浏览器 E2E')
+    web_rev = change('scripts/ops/release/file_evidence.py', 'a = True')
+    front_cache, front_entry = stage(web_rev, '前端全量')
+    server_rev = change('scripts/ops/release/backend_evidence.py', 'b = True')
+    server_cache, server_entry = stage(server_rev, '后端全量')
+    tools_rev = change('scripts/ops/release/warm_scheduler.py', 'c = True')
+    tools = release.warm_test_plan(tools_rev, state)
+    assert tools['warm_previous']['commit'] == server_rev
+    assert tools['warm_previous']['frontend_commit'] == web_rev
+    assert tools['warm_previous']['browser_commit'] == anchor
+    assert '前端选测' in release.required_gates(tools) and '浏览器 E2E' not in release.required_gates(tools)
+    assert 'tests/frontend/unit/system/test-full-sharded-scheduling.test.ts' in tools['frontend_paths']
+    release.validate_test_plan(tools, tools_rev, state)
+    server_cache.invalidate(*server_entry)
+    cache.invalidate(title, cwd, args)
+    independent = release.warm_test_plan(tools_rev, state)
+    assert independent['warm_previous']['web_only']
+    assert {'后端全量', '前端选测'} <= set(release.required_gates(independent))
+    assert '浏览器 E2E' not in release.required_gates(independent)
+    release.validate_test_plan(independent, tools_rev, state)
+    assert cache.record(title, cwd, args, *evidence(tmp_path, cache, title))
+    server_cache, server_entry = stage(server_rev, '后端全量')
+    front_cache.invalidate(*front_entry)
+    with pytest.raises(ValueError):
+        release.validate_test_plan(tools, tools_rev, state)
+    browser_only = release.warm_test_plan(tools_rev, state)
+    assert '前端全量' in release.required_gates(browser_only)
+    assert '浏览器 E2E' not in release.required_gates(browser_only)
+    browser_cache.invalidate(*browser_entry)
+    assert '浏览器 E2E' in release.required_gates(release.warm_test_plan(tools_rev, state))
+    server_cache.invalidate(*server_entry)
     change('frontend/src/settings/users/members/useUserOptions.ts', 'export const users = [];')
     change('docs/testing/测试元数据台账.csv', 'metadata')
     candidate = change('scripts/ops/release_warmup.py', 'enabled = True')
@@ -1732,7 +1771,7 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
     assert before[a] != changed[a] and before[b] == changed[b]
     assert all(keys(setup='6')[p] != before[p] for p in deps)
     # 业务测试与读盘守卫分开核验，工具新增、删除不改变业务文件的公共键。
-    for path in ('docs/testing/测试规范.md', 'scripts/ops/local_release.py',
+    for path in ('docs/testing/测试规范.md', 'docs/发布流程.md', 'tests/config/case_priority_reviews.csv', 'scripts/ops/local_release.py',
                  'tests/backend/unit/system/release/test_release_local_contract.py',
                  'frontend/scripts/testing/shared-ui-impact.mjs'):
         revised = keys(**{path: 'new'})
@@ -1751,6 +1790,10 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
     scope['save'](cache_module(), receipt, before)
     assert scope['consume'](receipt, changed) == {b: before[b]}
     assert not scope['consume'](receipt, before)
+    scope['save'](cache_module(), receipt, before, inputs)
+    assert scope['consume'](receipt, {a: before[a]}, module=cache_module()) == {a: before[a]}
+    scope['save'](cache_module(), receipt, {a: before[a]})
+    assert scope['consume'](receipt, before) == before
     receipt.write_text(json.dumps({'passed': before, 'digest': 'invalid'}))
     assert not scope['consume'](receipt, before)
 

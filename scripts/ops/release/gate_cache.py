@@ -314,12 +314,24 @@ def backend_reference(root, source, base, version, environment, commands):
     return None
 
 
+FULL_WEB = {'前端全量': ['npm', 'run', 'test:full:all'], '浏览器 E2E': ['npm', 'run', 'test:e2e:parallel']}
+
+
+def suite_plan_file(source, title):
+    return shared_directory() / 'suite-plans' / (digest([source, title]) + '.json')
+
+
 def suite_digest(root, source, base, version, environment, commands, title):
-    """只认可同一提交的完整阶段，分层部分成功或专项结果不能替代全量基准。"""
+    """索引仅用于定位原计划。完整命令、源提交、环境、报告和作废状态均重新验证。"""
     plan = {'mode': 'full', 'severity': 'P0', 'base': base}
     directory = root / '<RUN>'
-    cache = GateCache(root, source, version, plan, environment, directory)
     entry = next(c for c in commands(plan, selection_dir=directory) if c[0] == title)
+    index = suite_plan_file(source, title)
+    if index.exists():
+        plan = json.loads(index.read_text())
+        if plan.get('base') != base or entry not in commands(plan, selection_dir=directory):
+            return None
+    cache = GateCache(root, source, version, plan, environment, directory)
     proof = cache.lookup(*entry)
     if proof and proof['context']['commit'] == source and 'warm_source' not in proof:
         return digest(proof)
@@ -363,17 +375,33 @@ def verified_history(root, source, base, version, environment, commands, diff_pa
         if (not re.fullmatch('[0-9a-f]{40}', previous) or not plan['warm_paths']
                 or diff_paths(previous, source) != plan['warm_paths']):
             raise ValueError('增量变更清单不完整')
-        if expected.get('backend_only'):
-            reference = backend_reference(root, previous, base, version, environment, commands)
+        if expected.get('backend_only') or expected.get('web_only'):
+            if expected.get('web_only'):
+                if '后端全量' not in required or not (expected.get('frontend_digest') or expected.get('browser_digest')):
+                    raise ValueError('缺少独立阶段证据')
+                reference = {'commit': previous, 'web_only': True}
+            else:
+                reference = backend_reference(root, previous, base, version, environment, commands)
             for field, title in [('frontend_digest', '前端全量'), ('browser_digest', '浏览器 E2E')]:
                 if reference and field in expected:
-                    reference[field] = suite_digest(root, previous, base, version, environment, commands, title)
+                    prefix = field.removesuffix('_digest')
+                    position = prefix + '_commit'
+                    origin = expected.get(position, previous)
+                    if position in expected:
+                        paths = prefix + '_changes'
+                        if (not re.fullmatch('[0-9a-f]{40}', origin) or not diff_paths(base, origin)
+                                or not expected.get(paths) or diff_paths(origin, source) != expected[paths]):
+                            raise ValueError(f'{title} 祖先或累计差异不符')
+                        reference.update({position: origin, paths: expected[paths]})
+                    reference[field] = suite_digest(root, origin, base, version, environment, commands, title)
                     if not reference[field]:
                         raise ValueError(f'{title} 测试来源失效')
             if browser_sources is not None and expected.get('browser_digest'):
-                browser_sources.add(previous)
+                browser_sources.add(expected.get('browser_commit', previous))
+            if expected.get('web_only'):
+                reference['digest'] = digest(reference)
             if expected != reference:
-                raise ValueError('后端业务测试来源失效')
+                raise ValueError('独立阶段测试来源失效')
             return link
         source = previous
 
@@ -583,6 +611,9 @@ class GateCache:
                          log=str(shared_directory() / 'reports' / proof['log_sha256'] / 'gate.log'))
             validate_evidence(proof, self.root, self.context['commit'], self.context['version'], self.plan)
             atomic_json(self.directory/f'{key}.json', proof)
+            if FULL_WEB.get(title) == args and self.plan and self.plan.get('base'):
+                atomic_json(suite_plan_file(self.context['commit'], title),
+                            {k: v for k, v in self.plan.items() if k not in EXECUTION_FIELDS})
         except (OSError, ValueError, TypeError):
             return None
         return proof

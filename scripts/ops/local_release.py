@@ -554,17 +554,89 @@ def backend_impact_plan(impact, base, commit, paths):
                 impact_scope='、'.join(labels) + '，按调用方和业务链选测')
 
 
+def reuse_web_suites(plan, module, impact, ancestors, source, commit, version, environment, pinned, moved):
+    """从每个阶段自己的完整通过记录出发，按该记录以来的全部差异选测。"""
+    link = plan['warm_previous']
+    wanted = {name for name in ('frontend', 'browser') if pinned is None or name + '_digest' in pinned}
+    backend_index = ancestors.index(link['commit'])
+    for index, origin in enumerate(ancestors):
+        if not wanted:
+            break
+        stages = [name for name in ('frontend', 'browser') if name in wanted
+                  and (pinned is None or pinned.get(name + '_commit', pinned['commit']) == origin)]
+        if not stages:
+            continue
+        changes = release_diff_paths(origin, source)
+        if not changes:
+            continue
+        scoped = moved if origin == link['commit'] else None
+        delta = scoped['scoped_remaining'] if scoped else changes
+        coverage = impact.verified_specialties(ROOT, origin, source, delta)
+        if not scoped and not coverage:
+            # 遇到业务或未知输入，不允许拿更早的工具专项覆盖它。
+            if index >= backend_index:
+                break
+            continue
+        web = scoped['scoped_web'] if scoped else coverage['web']
+        for name in stages:
+            title = '前端全量' if name == 'frontend' else '浏览器 E2E'
+            try:
+                proof = module.suite_digest(ROOT, origin, plan['base'], version, environment, gate_commands, title)
+            except (KeyError, TypeError, AttributeError, OSError, ValueError, subprocess.SubprocessError):
+                continue
+            if not proof:
+                continue
+            candidate = dict(plan)
+            if scoped and not web:
+                candidate.update(scoped)
+            elif web:
+                if not select_frontend(candidate, impact, origin, commit, delta):
+                    continue
+                if scoped:
+                    candidate['e2e_paths'] = scoped['e2e_paths']
+            if name == 'frontend':
+                if any(p.startswith('frontend/scripts/') for p in delta):
+                    continue
+                if web or scoped:
+                    plan.update(mode='selected', frontend_paths=candidate['frontend_paths'],
+                                frontend_incremental=True, impact_scope=candidate['impact_scope'])
+                    plan.pop('reason', None)
+                else:
+                    suites = impact.release_specialty_plan(origin, delta, coverage)['frontend_paths']
+                    plan.update(mode='selected', frontend_incremental=True, frontend_tooling=True,
+                                frontend_paths=sorted({*suites, 'tests/frontend/unit/system/release-workflow.test.ts'}),
+                                impact_scope='复用前端全量，补测发布工具专项')
+                    plan.pop('reason', None)
+                if 'browser_digest' not in link:
+                    plan.update(e2e_mode='all', e2e_core=True, e2e_paths=[])
+            elif web or scoped:
+                if not select_incremental_browser(candidate, delta):
+                    continue
+                plan.update({k: v for k, v in candidate.items() if k.startswith('e2e_')})
+            else:
+                if set(delta).intersection({'scripts/ops/test-e2e-parallel.py', 'scripts/ops/release/browser_evidence.py',
+                                            'frontend/scripts/testing/e2e-case-impact.mjs'}):
+                    continue
+                plan.update(e2e_mode='none', e2e_core=False, e2e_paths=[])
+            link[name + '_digest'] = proof
+            if origin != link['commit']:
+                link[name + '_commit'] = origin
+                link[name + '_changes'] = changes
+            wanted.remove(name)
+
+
 def business_reuse_plan(module, full, source, ancestors, version, environment, pinned, commit):
     """前后端分别验原始通过证据，只有后端记录时仍需完整补测前端。"""
     impact = release_impact_module()
     for previous in ancestors:
+        if pinned and (pinned.get('web_only') or pinned['commit'] != previous):
+            continue
         if not re.fullmatch('[0-9a-f]{40}', previous):
             continue
         delta = release_diff_paths(previous, source)
         if not delta:
             continue
         moved = backend_impact_plan(impact, previous, source, delta)
-        remainder = moved['scoped_remaining'] if moved else delta
         coverage = (dict(web=moved['scoped_web'], tests=moved['backend_paths']) if moved
                     else impact.verified_specialties(ROOT, previous, source, delta))
         if not coverage:
@@ -581,22 +653,20 @@ def business_reuse_plan(module, full, source, ancestors, version, environment, p
         if moved:
             plan.update(scoped_sources=moved['scoped_sources'], report_callers=moved['report_callers'],
                         impact_scope=moved['impact_scope'] + '，前端完整回归')
-        if (coverage['web'] or moved) and (pinned is None or 'frontend_digest' in pinned):
-            proof = module.suite_digest(ROOT, previous, full['base'], version, environment, gate_commands, '前端全量')
-            if proof and moved and not coverage['web']:
-                plan.update(moved, base=full['base'], paths=full['paths'], severity=full['severity'])
-                plan.pop('reason', None)
-            if proof and (moved and not coverage['web'] or select_frontend(plan, impact, previous, source, remainder)):
-                if moved:
-                    plan.update(e2e_paths=moved['e2e_paths'], scoped_sources=moved['scoped_sources'],
-                                report_callers=moved['report_callers'], impact_scope=moved['impact_scope'] + '及前端关联测试')
-                link['frontend_digest'] = proof
-                if pinned is None or 'browser_digest' in pinned:
-                    browser = module.suite_digest(ROOT, previous, full['base'], version, environment, gate_commands, '浏览器 E2E')
-                    if browser and select_incremental_browser(plan, remainder):
-                        link['browser_digest'] = browser
+        reuse_web_suites(plan, module, impact, ancestors, source, commit, version, environment, pinned, moved)
         if pinned is None or pinned == link:
             return plan
+    # 后端尚未通过时也可以使用独立前端或浏览器证据，后端仍按完整清单执行。
+    if ancestors and (not pinned or pinned.get('web_only')):
+        origin = ancestors[0]
+        link = {'commit': origin, 'web_only': True}
+        plan = dict(full, warm_previous=link, warm_paths=release_diff_paths(origin, source), warm_severity='P0')
+        reuse_web_suites(plan, module, impact, ancestors, source, commit, version, environment, pinned, None)
+        if 'frontend_digest' in link or 'browser_digest' in link:
+            link['digest'] = module.digest(link)
+            plan['mode'] = 'full'
+            if not pinned or pinned == link:
+                return plan
     return full
 
 
@@ -615,13 +685,13 @@ def warm_test_plan(commit: str, production: dict, *, pinned=None, document_scope
             return full
         source = parent[0] if parent else commit
         ancestors = git('rev-list', '--first-parent', f'{base}..{source}').splitlines()[1:]
-        if pinned is not None:
+        if pinned is not None and not (pinned.get('backend_only') or pinned.get('web_only')):
             ancestors = [pinned['commit']] if pinned['commit'] in ancestors else []
     except (KeyError, TypeError, OSError, ValueError, subprocess.SubprocessError):
         return full
 
     environment = gate_environment(module)
-    if pinned and pinned.get('backend_only'):
+    if pinned and (pinned.get('backend_only') or pinned.get('web_only')):
         return business_reuse_plan(module, full, source, ancestors, version, environment, pinned, commit)
     for previous in ancestors:
         if not re.fullmatch('[0-9a-f]{40}', previous) or not module.warm_receipt(previous).is_file():
@@ -1372,6 +1442,8 @@ def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) 
     if selected:
         backend_args = ['env', 'CI=true', 'HEIJIN_LOCAL_RELEASE=1', *backend_args,
                         '--changed-paths-file', str(selection_dir / 'backend-paths.json')]
+    frontend_selected = selected or bool(plan and plan.get('frontend_incremental'))
+    if frontend_selected:
         frontend_paths_file = selection_dir / 'frontend-paths.json'
         frontend_args = ['env', 'ERP_RELEASE_GATE=1', f'TEST_CHANGED_PATHS_FILE={frontend_paths_file}', 'npm', 'run', 'test:changed']
     backend_test = ("后端单元测试", ROOT, ["bash", "scripts/ops/test-local.sh", "tests/backend/unit", "-n", "4", "--dist=loadfile", "-q"]) if unit else (
@@ -1380,8 +1452,10 @@ def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) 
     if plan and plan.get('backend_special'):
         parallel = ['-n', '4', '--dist=loadfile'] if plan.get('scoped_sources') and len(plan['backend_paths']) >= 32 else []
         backend_test = ('后端选测', ROOT, ['bash', 'scripts/ops/test-local.sh', *plan['backend_paths'], *parallel, '-q'])
+    if frontend_selected and plan.get('frontend_tooling'):
+        frontend_args = ['npm', 'run', 'test:unit', '--', *plan['frontend_paths']]
     frontend_test = ("前端单元测试", frontend, ['npm', 'run', 'test:unit']) if unit else (
-        "前端选测" if selected else "前端全量", frontend, frontend_args,
+        "前端选测" if frontend_selected else "前端全量", frontend, frontend_args,
     )
     commands = [
         ("测试依赖", ROOT, ["python3", "backend/scripts/setup_test_environment.py", "--check"]),
@@ -1409,7 +1483,8 @@ def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) 
         if frontend_paths and not contract and all(path.startswith(('backend/', 'tests/backend/', 'tests/e2e/')) for path in frontend_paths):
             commands.remove(frontend_test)
     if not unit and not (plan and plan.get('mode') == 'static'):
-        e2e_mode = plan.get('e2e_mode', 'all') if selected else 'all'
+        independent = plan and plan.get('warm_previous', {}).get('browser_digest')
+        e2e_mode = plan.get('e2e_mode', 'all') if selected or independent else 'all'
         if plan and plan.get('resume'):
             specs = [str(PurePosixPath(path).relative_to('tests/e2e')) for path in plan['resume']['e2e_paths']]
             commands.append(('浏览器 E2E', frontend, ['npm', 'run', 'test:e2e', '--', *specs]))
@@ -1721,7 +1796,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
     env["BASELINE_DB"] = "heijin_erp_drill_" + secrets.token_hex(10)
     path = run_dir / "release-test-report.md"
 
-    if plan and plan['mode'] == 'selected':
+    if plan and (plan['mode'] == 'selected' or plan.get('frontend_incremental')):
         for target in ('backend', 'frontend'):
             paths = plan.get(f'{target}_paths', plan['paths'])
             (run_dir / f'{target}-paths.json').write_text(json.dumps(paths, ensure_ascii=False), encoding='utf-8')
@@ -1747,6 +1822,8 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
         if backend_test in by_title:
             backend_titles.append(backend_test)
         frontend_test = {'selected': '前端选测', 'unit': '前端单元测试', 'full': '前端全量'}[mode]
+        if plan and plan.get('frontend_incremental'):
+            frontend_test = '前端选测'
         if frontend_test in by_title:
             frontend_titles.append(frontend_test)
     scope = '、'.join((backend_titles[-1], frontend_titles[-1]))

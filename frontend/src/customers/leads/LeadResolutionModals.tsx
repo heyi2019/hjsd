@@ -39,7 +39,7 @@ export function LeadResolutionModals({ actions, mobile, employees, employeesRead
   );
   const cancelConversion = () => { if (write.isPending()) return; write.clearError(); convertCustomerSearch.close(); convertForm.resetFields(); setConvertTarget(null); };
   const waiting = useOpeningWait(convertTarget ? String(convertTarget.id) : undefined,
-    !convertConfig.ready && !convertConfig.error);
+    !convertConfig.ready && !convertConfig.error, "LEADCONVERT");
   if (waiting) return <OpeningStatus title="需求转单" onCancel={cancelConversion} />;
   return <>
     {closeTarget ? <BusinessRegistrationModal

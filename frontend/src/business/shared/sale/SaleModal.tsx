@@ -87,7 +87,7 @@ function SaleForm(props: InventorySaleModalProps & { account: Account; inventory
   }, [error, planError, lookupError, mobile]);
 
   const waiting = useOpeningWait(saleScope,
-    !fields.ready && !fields.error);
+    !fields.ready && !fields.error, saleScope);
   if (waiting) return <OpeningStatus title={title} onCancel={close} />;
   return (
     <>

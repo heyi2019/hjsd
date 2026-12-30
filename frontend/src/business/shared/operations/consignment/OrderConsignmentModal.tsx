@@ -181,7 +181,7 @@ export function OrderConsignmentModal(props: {
     </PermissionButton>
   );
   const waiting = useOpeningWait(open ? actionKey : undefined,
-    listingLoading || platformResource.loading || (!configReady && !fieldConfig.error));
+    listingLoading || platformResource.loading || (!configReady && !fieldConfig.error), "CONSIGN");
   if (waiting) return <OpeningStatus title={"登记寄售"} onCancel={close} />;
   return (<>
     <BusinessRegistrationModal

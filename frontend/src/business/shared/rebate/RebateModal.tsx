@@ -50,7 +50,7 @@ export function InventoryRebateModal(props: InventoryRebateProps) {
   );
   const summary = showTotals ? summarizeRebates(rebates) : undefined;
   const waiting = useOpeningWait(open ? target : undefined,
-    loading || (!configReady && !configError));
+    loading || (!configReady && !configError), "INVREBATE");
   if (waiting) return <OpeningStatus title={"登记返点"} onCancel={close} />;
   const dialog = (
     <BusinessActionModal

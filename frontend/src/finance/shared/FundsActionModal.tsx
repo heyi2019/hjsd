@@ -117,7 +117,7 @@ export function FundsActionModal({
     ? <CompactActions divider={false} cancelDisabled={write.pending}>{submitButton}</CompactActions>
     : submitButton);
   const waiting = useOpeningWait(open ? scope : undefined,
-    !fieldConfig.ready && !fieldConfig.error);
+    !fieldConfig.ready && !fieldConfig.error, scope);
   if (waiting) return <OpeningStatus title={title} onCancel={onCancel} />;
   return (
     <BusinessRegistrationModal h5Card h5FormCards={h5FormCards}

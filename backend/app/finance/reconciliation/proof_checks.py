@@ -83,10 +83,17 @@ def _candidates(db, user, numbers=None):
     if not user.has("cashflow.read.studio"):
         stmt = stmt.where(Cashflow.ledger_type == "BUSINESS")
     attached = Attachment.id.is_not(None)
-    stmt = stmt.where(or_(attached, Cashflow.created_at >= min(required.values())) if required else attached)
-    if numbers is not None:
-        # 只检查本页的缺失项。其余有图片的可见流水仍参与跨页重复判定。
-        stmt = stmt.where(or_(Cashflow.flow_no.in_(numbers), attached))
+    if required:
+        missing = Cashflow.created_at >= min(required.values())
+        if numbers is not None:
+            missing &= Cashflow.flow_no.in_(numbers)
+        # 只有入库表单要求凭证时，其他业务类型不会产生缺失项。
+        # 有图流水始终保留，跨页重复和最终表单归属仍由原规则核对。
+        if required.keys() <= {"HS", "TH"}:
+            missing &= (Cashflow.category == "BUY") & Order.order_type.in_(required)
+        stmt = stmt.where(or_(attached, missing))
+    else:
+        stmt = stmt.where(attached)
     stmt = _apply_cashflow_filters(stmt, session=db, user=user)
     groups = {}
     owners = defaultdict(set)

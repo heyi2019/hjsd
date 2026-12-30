@@ -10,7 +10,7 @@ import { CalendarOutlined, CloseOutlined } from "@ant-design/icons";
 import { useSession } from "../../shared/state/session";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
-import { Suspense, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { Suspense, forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { currentReportPeriod, previousReportPeriod, samePeriod } from "../../shared/lib/reportPeriod";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
@@ -103,7 +103,7 @@ type CashflowTabResources = Pick<ReturnType<typeof useCashflowResources>,
   "submitCashflowSearch"
 > & { pools: Pool[]; fundsReady: boolean; load: () => Promise<void> };
 
-function CashflowOrderLink({ orderId, orderNo, flowId, ready }: { ready: boolean; orderId: number; orderNo: string; flowId: number }) {
+const CashflowOrderLink = memo(function CashflowOrderLink({ orderId, orderNo, flowId, ready }: { ready: boolean; orderId: number; orderNo: string; flowId: number }) {
   const location = useLocation();
   const navigationType = useNavigationType();
   const link = useRef<HTMLAnchorElement>(null);
@@ -130,7 +130,7 @@ function CashflowOrderLink({ orderId, orderNo, flowId, ready }: { ready: boolean
       void ordersApi.ledgerRow(orderId).catch(() => undefined);
       void ordersApi.executionDetail(orderId, { fresh: true, imagePreviews: true }).catch(() => undefined);
     }}>{orderNo}</Link>;
-}
+});
 
 type CashflowOrderHandle = { open: (id: number, trigger: HTMLElement) => void };
 

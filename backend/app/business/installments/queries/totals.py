@@ -56,7 +56,8 @@ def collection_reminders(session: Session, *, status: str | None = None, as_of: 
 
 def _contract_counts(today: date):
     # 统计整批合约时只扫描一次逾期期次，每份合约至多计一次。
-    overdue = select(InstallmentSchedule.installment_id).where(
+    # 一个合约可有多条逾期期次，先压缩成员集合再用于工作台和列表统计。
+    overdue = select(InstallmentSchedule.installment_id).distinct().where(
         period_is_overdue(InstallmentSchedule, today),
     ).correlate(None)
     return (

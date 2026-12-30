@@ -85,6 +85,8 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
   ];
 
   useIdlePreload(active && !mobile, [
+    // 优先准备已授权的独立导入入口，避免等待整个配置中心下载完成。
+    standaloneTabs.find(item => item.key === "order-import")?.preload,
     ConfigCenterPanel.preload,
     canOpenOrderTypes ? settingsPanelPreload("order-types") : undefined,
     ...standaloneTabs.map(item => item.preload),

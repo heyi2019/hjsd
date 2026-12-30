@@ -208,12 +208,16 @@ def _summary_query(base_scope, matching_stock, facet_scope, pool_ids, types):
     stocks = matching_stock.with_only_columns(*fields, maintain_column_froms=True).cte("filtered_stocks")
     if common:
         facets = select(stocks.c.kind, func.count()).where(stocks.c.on_ledger).group_by(stocks.c.kind).subquery()
-        games = select(stocks.c.game).where(stocks.c.on_ledger, stocks.c.game.is_not(None)).distinct().subquery()
+        # 未筛选时直接在统计行上收集游戏，不再单独扫描一次库存 CTE。
+        game_names = func.array_agg(stocks.c.game.distinct()).aggregate_order_by(stocks.c.game).filter(
+            stocks.c.on_ledger, stocks.c.game.is_not(None),
+        )
     else:
         facets, games = _filtered_options(base_scope, facet_scope, open_order, type_expr, game_type_expr)
+        game_names = select(func.array_agg(games.c[0]).aggregate_order_by(games.c[0])).scalar_subquery()
     return _inventory_stats_query(stocks, pool_ids).add_columns(
         select(func.json_agg(func.json_build_array(facets.c[0], facets.c[1]))).scalar_subquery(),
-        select(func.array_agg(games.c[0]).aggregate_order_by(games.c[0])).scalar_subquery(),
+        game_names,
         inventory_age_options_query().scalar_subquery(),
     )
 

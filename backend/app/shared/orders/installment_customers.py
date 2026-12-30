@@ -110,8 +110,18 @@ def installment_customer_condition(*, batch_orders=None):
             select(sibling.order_id).where(sibling.order_id == batch_orders)
             .group_by(sibling.order_id).having(func.count() > 1)
         )
+    if batch_orders is None:
+        repeated = repeated_sale_condition(Installment.order_id)
+    else:
+        # 一次取齐本页所有重复售出的订单，保留全款退款转分期的历史。
+        sale = aliased(OrderEvent)
+        repeated = Installment.order_id.in_(
+            select(sale.order_id).where(sale.order_id == batch_orders, sale.event_type == "SELL",
+                                        sale.is_posted.is_(True))
+            .group_by(sale.order_id).having(func.count() > 1)
+        )
     # 仅在履行的首次售出兼容整单补录。已终止合约不可套用后来全款再售时的客户。
-    return or_(and_(Installment.status != "CANCELLED", ~multiple, ~repeated_sale_condition(Installment.order_id)),
+    return or_(and_(Installment.status != "CANCELLED", ~multiple, ~repeated),
                and_(Installment.status == "CANCELLED", _legacy_addition()),
                _matches_snapshot(Installment, Installment.inst_no, "installment",
                                  ("INSTALLMENT_CREATE", "INSTALLMENT_CANCEL", "ORDER_UPDATE")))

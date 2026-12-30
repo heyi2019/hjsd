@@ -23,8 +23,8 @@ export function ContractRowActions({ actions, available }: { actions: ContractAc
     {main && contractActionButton(main)}
     {/* 首次打开前不为每一行挂载浮层和菜单项。权限变化时仍从当前行重新取可用操作。 */}
     {more.length > 0 && (open === null
-      ? <PermissionButton permission={more[0].permission} type="text" size="small" aria-expanded={false}
-        onClick={() => setOpen(true)}>更多<DownOutlined aria-hidden /></PermissionButton>
+      ? <button type="button" className="contract-more" aria-expanded={false}
+        onClick={() => setOpen(true)}>更多<DownOutlined aria-hidden /></button>
       : <Popover placement="bottomRight" trigger="click" open={open} onOpenChange={setOpen}
       destroyOnHidden content={<div className="contract-menu" onClick={() => setOpen(false)}>
         {open && more.map(action => <div key={action.key}>{contractActionButton(action)}</div>)}

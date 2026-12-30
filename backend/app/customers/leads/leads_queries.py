@@ -134,7 +134,12 @@ def lead_page(session: Session, *, limit: int, offset: int, sort_desc: bool, **f
     """两侧均按主键关联，无客户或跟进人时仍保留原需求及其分页位置。"""
     stmt = _page_stmt(session, limit=limit, offset=offset, sort_desc=sort_desc, **filters)
     # 计数和排序只传递需求主键，客户和员工信息限制到当前页。
-    page = stmt.with_only_columns(CustomerLead.id, func.count().over().label("total")).subquery()
+    # 普通页独立计数，让有序扫描拿够一页即可停止。复杂检索只执行一次。
+    total = func.count().over()
+    if not filters.get("keyword") and not filters.get("todo"):
+        filtered = stmt.order_by(None).limit(None).offset(None)
+        total = filtered.with_only_columns(func.count(CustomerLead.id)).correlate(None).scalar_subquery()
+    page = stmt.with_only_columns(CustomerLead.id, total.label("total")).subquery()
     stmt = (select(CustomerLead, Customer.display_name, Customer.status, User.display_name, page.c.total)
             .join(page, page.c.id == CustomerLead.id)
             .outerjoin(Customer, Customer.id == CustomerLead.customer_id)

@@ -125,7 +125,20 @@
   padding-inline: 13px;
   box-shadow: none;
 }
-.contract-actions .ant-btn-text { gap: 4px; }
+.contract-actions .ant-btn-text, .contract-more { gap: 4px; }
+.contract-more {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  padding: 0 7px;
+  min-height: 24px;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.contract-more:hover { background: var(--brand-soft); }
 .contract-menu .ant-btn { width: 100%; text-align: left; justify-content: start; border: none; box-shadow: none; }
 .contract-menu .ant-btn-icon { font-size: var(--fs-callout); }
 .contract-menu .ant-btn-dangerous:not(:disabled) { color: var(--color-error); }

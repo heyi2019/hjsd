@@ -38,7 +38,10 @@ def sale_period_candidates(stmt, from_date: date | None, to_date: date | None):
         sales = sales.where(OrderEvent.occurred_on >= from_date)
     if to_date is not None:
         sales = sales.where(OrderEvent.occurred_on <= to_date)
-    return stmt.where((Order.status == OrderStatus.CANCELLED.value) | Order.id.in_(sales))
+    # 分开取两类编号，避免 OR 让计划按全表估算昂贵的归期表达式。
+    # IN 半连接天然去重，取消后仍留有售出事件的订单也只计算一次。
+    cancelled = select(Order.id).where(Order.status == OrderStatus.CANCELLED.value).correlate(None)
+    return stmt.where(Order.id.in_(sales.union_all(cancelled)))
 
 
 def with_latest_posted_sale(stmt):

@@ -55,6 +55,23 @@ type RowActions = {
   changeStatus: (row: Customer) => Promise<void>;
 };
 
+// 合并列和单列可在同一行切换，复用内容时必须同时检查展示模式。
+const CustomerIdentity = memo(function CustomerIdentity({ row, actions, combined = false }: {
+  row: Customer;
+  actions: { current: RowActions };
+  combined?: boolean;
+}) {
+  const number = <a className="profile-number" href="#" onClick={event => {
+    event.preventDefault();
+    actions.current.openDetail(row);
+  }}>{row.customer_no}</a>;
+  if (!combined) return number;
+  return <div className="profile-identity">
+    <span aria-hidden className="profile-avatar" data-tone={row.id % 4}>{Array.from(row.display_name || "客")[0]}</span>
+    <div><strong>{row.display_name}</strong>{number}</div>
+  </div>;
+});
+
 const CustomerActions = memo(function CustomerActions({ row, actions }: {
   row: Customer;
   actions: { current: RowActions };
@@ -97,17 +114,7 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
     {
       title: "客户编号",
       dataIndex: "customer_no",
-      render: (value: string, row) => (
-        <a className="profile-number"
-          href="#"
-          onClick={(event) => {
-            event.preventDefault();
-            void openDetail(row);
-          }}
-        >
-          {value}
-        </a>
-      ),
+      render: (_, row) => <CustomerIdentity row={row} actions={actions} />,
     },
     { title: "名字", dataIndex: "display_name" },
     { title: "手机", key: "phone", render: (_v, row) => renderContact(row, "phone") },
@@ -150,14 +157,8 @@ export function useCustomerColumns({ mobile, fieldConfigResource, fieldDefs, ope
       const key = columnKey(column);
       if (combine && key === "display_name") continue;
       if (combine && key === "customer_no") {
-        result.push({ ...column, title: "客户", render: (_, row) => (
-          <div className="profile-identity">
-            <span aria-hidden className="profile-avatar" data-tone={row.id % 4}>{Array.from(row.display_name || "客")[0]}</span>
-            <div><strong>{row.display_name}</strong>
-              <a className="profile-number" href="#" onClick={event => { event.preventDefault(); openDetail(row); }}>{row.customer_no}</a>
-            </div>
-          </div>
-        ) });
+        result.push({ ...column, title: "客户", render: (_, row) =>
+          <CustomerIdentity row={row} actions={actions} combined /> });
         continue;
       }
       result.push(column);

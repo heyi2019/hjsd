@@ -237,7 +237,8 @@ function prepareCenterList(key: string, can: Can, tab?: string) {
 
 export function prefetchOnIntent(key: string, can: Can, visited = false) {
   if (key === "business" && can("inventory.read")) {
-    prepareInventory(true);
+    // 回访会按实际筛选条件强刷，普通预读不能被强刷复用。
+    if (!visited) prepareInventory(true);
     void warm(pageLoaders.business);
     void InventoryPanel.preload();
     return;

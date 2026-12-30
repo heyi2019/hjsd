@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shlex
 import subprocess
 import xml.etree.ElementTree as ET
@@ -116,39 +117,57 @@ def run_selected(cache, module, title, cwd, args, env, runner, check):
         files = set()
     if not files:
         return runner(cwd, args, env)
-    identity = [title, context['environment'], context['version'], cache.plan.get('base'),
-                module.command_descriptor(root, cache.run_dir, cwd, args)]
-    try:
-        identity.append({p: tree[p] for p in shared_tests(root, files)})
-    except (OSError, UnicodeError):
-        return runner(cwd, args, env)
-    if title == '后端全量':
-        fingerprint = module.full_inputs(root, context['commit'], file_tests=tuple(sorted(files))).get(title)
-        if fingerprint:
-            identity.append(fingerprint)
-            tree = {p: tree[p] for p in files}
-    keys = file_keys(tree, files, identity)
-    folder = module.shared_directory() / 'file-results'
-    receipt = folder / (_digest([identity, sorted(files)]) + '.json')
     report = cache.run_dir / ('backend-files.xml' if backend else 'frontend-files.json')
-    hits = {}
-    try:
-        previous = json.loads(receipt.read_text())
-        for name, key in keys.items():
-            if previous['passed'].get(name) == key:
-                hits[name] = key
-        if previous['digest'] != _digest(previous['passed']):
+    independent = title == '后端选测'
+    if independent:
+        evidence = runpy.run_path(str(Path(__file__).with_name('backend_evidence.py')))
+        options = [arg for arg in args if not arg.startswith('tests/backend/')]
+        identity = [title, context['environment'], context['version'],
+                    module.command_descriptor(root, cache.run_dir, cwd, options)]
+        folder = module.shared_directory() / 'backend-selected-v1'
+        try:
+            keys = evidence['proofs'](root, tree, files, identity)
+        except (SyntaxError, UnicodeError, OSError, IndexError):
+            print('后端补测原因 无法解析依赖，执行原清单', flush=True)
+            return runner(cwd, args, env)
+        hits = evidence['lookup'](folder, keys)
+    else:
+        identity = [title, context['environment'], context['version'], cache.plan.get('base'),
+                    module.command_descriptor(root, cache.run_dir, cwd, args)]
+        try:
+            identity.append({p: tree[p] for p in shared_tests(root, files)})
+        except (OSError, UnicodeError):
+            return runner(cwd, args, env)
+        if title == '后端全量':
+            fingerprint = module.full_inputs(root, context['commit'], file_tests=tuple(sorted(files))).get(title)
+            if fingerprint:
+                identity.append(fingerprint)
+                tree = {p: tree[p] for p in files}
+        keys = file_keys(tree, files, identity)
+        folder = module.shared_directory() / 'file-results'
+        receipt = folder / (_digest([identity, sorted(files)]) + '.json')
+        hits = {}
+        try:
+            previous = json.loads(receipt.read_text())
+            for name, key in keys.items():
+                if previous['passed'].get(name) == key:
+                    hits[name] = key
+            if previous['digest'] != _digest(previous['passed']):
+                hits.clear()
+        except (ValueError, TypeError, AttributeError, KeyError, OSError):
             hits.clear()
-    except (ValueError, TypeError, AttributeError, KeyError, OSError):
-        hits.clear()
-    # 每次执行前撤销旧批次，异常退出不能把这次未完成的运行当成成功。
-    receipt.unlink(missing_ok=True)
+        # 每次执行前撤销旧批次，异常退出不能把这次未完成的运行当成成功。
+        receipt.unlink(missing_ok=True)
     print(f'{title}文件：复用 {len(hits)}，执行 {len(files)-len(hits)}，共 {len(files)}', flush=True)
     if hits:
         print('复用文件证据 ' + json.dumps(hits, sort_keys=True), flush=True)
     if hits.keys() == files:
+        if independent:
+            check()
+            return []
         # 进程失败但所有用例通过时，可能存在收尾或全局错误，不能跳过整批。
         return runner(cwd, args, env)
+    report.unlink(missing_ok=True)
     if backend:
         flags = ['-o', 'junit_family=xunit1', f'--junitxml={report}']
         if title == '后端全量' and env.get('HEIJIN_WARM_QUEUE'):
@@ -171,11 +190,18 @@ def run_selected(cache, module, title, cwd, args, env, runner, check):
             if (cache.run_dir / 'handoff.json').is_file():
                 print(f'后端交接：本次通过 {len(passed)}，此前复用 {len(hits)}，待验证 {len(files)-len(passed)-len(hits)}', flush=True)
             verified = {**hits, **{p: keys[p] for p in passed}}
-            if verified and verified.keys() < files:
+            if independent:
+                if verified.keys() < files:
+                    evidence['save'](module, folder, keys, passed)
+            elif verified and verified.keys() < files:
                 module.atomic_json(receipt, {'passed': verified, 'digest': _digest(verified)})
         raise
     if backend and (cache.run_dir / 'handoff.json').exists():
         raise RuntimeError('后端已交接，不接受部分通过结果')
-    if hits and not (files - hits.keys()) <= passing_files(report, root):
+    passed = passing_files(report, root) & (files - hits.keys())
+    if independent:
+        check()
+        evidence['save'](module, folder, keys, passed)
+    if hits and not (files - hits.keys()) <= passed:
         raise RuntimeError('文件续跑缺少完整通过报告')
     return result

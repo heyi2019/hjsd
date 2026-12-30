@@ -1188,7 +1188,7 @@ def test_warm_file_evidence_requires_complete_results_and_identical_inputs(tmp_p
 
 
 @pytest.mark.parametrize('full', [False, True])
-def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch, full):
+def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch, full, capsys):
     import runpy
     import subprocess
     from types import SimpleNamespace
@@ -1234,7 +1234,46 @@ def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch, ful
     assert execute() == []
     assert f'--deselect={first}::' in calls[1] and f'--deselect={second}' not in calls[1]
     execute()
-    assert '--deselect' not in calls[2]
+    if full:
+        assert '--deselect' not in calls[2]
+        return
+    assert len(calls) == 2
+    args.remove(second)
+    execute()
+    args.insert(3, second)
+    execute()
+    assert len(calls) == 2
+    listing = listing.replace('abc\t' + second, 'def\t' + second)
+    execute()
+    assert f'--deselect={first}::' in calls[2] and second not in calls[2]
+    assert '测试文件变化 1' in capsys.readouterr().out
+    folder = cache_module().shared_directory() / 'backend-selected-v1'
+    for record in folder.glob('*.json'):
+        data = json.loads(record.read_text())
+        if 'def' in data['inputs']['测试文件']:
+            record.write_text('{}')
+    execute()
+    assert '记录损坏 1' in capsys.readouterr().out
+    assert f'--deselect={first}::' in calls[3] and second not in calls[3]
+
+
+def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
+    import runpy
+
+    proofs = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/backend_evidence.py'))['proofs']
+    one, two = 'tests/backend/unit/test_one.py', 'tests/backend/unit/test_two.py'
+    helper, source = 'tests/backend/unit/helper.py', 'backend/app/source.py'
+    fixture = 'tests/backend/conftest.py'
+    tree = {one: 'import helper', two: '', helper: 'from app import source', source: '', fixture: ''}
+    for name, content in tree.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(content)
+    def keys(changed):
+        return proofs(tmp_path, {**tree, **changed}, {one, two}, 'env')
+    original = keys({})
+    updated = keys({source: 'changed'})
+    assert updated[one] != original[one] and updated[two] == original[two]
+    assert all(keys({fixture: 'changed'})[p] != original[p] for p in (one, two))
 
 
 def test_warm_queue_yields_only_between_stages_to_newer_dev(tmp_path, monkeypatch):

@@ -300,7 +300,7 @@ def main():
         print(log)
         lines = log.read_text(errors='replace').splitlines() if log.exists() else []
         for line in lines:
-            if '失败，继续独立检查' in line or line.startswith(('前端补测原因', '前端全量文件', '前端交接', 'E2E 用例', '后端全量文件', '增量预热', '范围判定', '复用后端', '前端增量', 'E2E 增量', '后端选测文件', '前端选测文件', '文件迁移按引用')):
+            if '失败，继续独立检查' in line or line.startswith(('后端补测原因', '前端补测原因', '前端全量文件', '前端交接', 'E2E 用例', '后端全量文件', '增量预热', '范围判定', '复用后端', '前端增量', 'E2E 增量', '后端选测文件', '前端选测文件', '文件迁移按引用')):
                 print(line)
         print('\n'.join(lines[-6:])[-1200:] if lines else '等待后台任务启动')
     elif args.action == 'enqueue':

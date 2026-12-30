@@ -147,3 +147,38 @@ class ReconciliationPage(PageOut[ReconciliationOut]):
     aging: list[ReconciliationAgeBucket]
     open_difference: Decimal
     totals: dict[str, int]
+
+
+class ProofFileOut(BaseModel):
+    id: int
+    file_name: str
+    amounts: list[str]
+
+
+class ProofCheckOut(BaseModel):
+    flow_no: str
+    amount: str
+    occurred_on: date
+    pool_id: int
+    pool_name: str
+    ledger_type: str
+    order_id: int | None
+    account_id: int | None
+    order_no: str | None
+    proof_files: list[ProofFileOut]
+    proof_amount: str | None
+    difference: str | None
+    issues: list[str]
+    version: str
+    notified: bool
+    reviewed_by: str | None
+    reviewed_at: datetime | None
+    reason: str | None
+
+
+class ProofCountOut(BaseModel):
+    total: int
+
+
+class ProofChecksOut(ProofCountOut):
+    items: list[ProofCheckOut]

@@ -10,6 +10,7 @@ from app.core.schemas import RequestModel
 from app.core.security import CurrentUser
 from app.settings.auth.session import require_permissions
 from .proof_checks import Action, handle_proof, proof_checks
+from .reconciliation_schemas import ProofChecksOut, ProofCountOut
 
 router = APIRouter(prefix="/reconciliations/proof-checks", tags=["支付凭证核对"])
 
@@ -20,7 +21,7 @@ class ProofAction(RequestModel):
     reason: str = Field(default="", max_length=300)
 
 
-@router.get("/count")
+@router.get("/count", response_model=ProofCountOut)
 def proof_count(
     response: Response, db: Session = Depends(get_db),
     user: CurrentUser = require_permissions("finance.read", "reconciliation.read"),
@@ -29,7 +30,7 @@ def proof_count(
     return {"total": len(proof_checks(db, user))}
 
 
-@router.get("")
+@router.get("", response_model=ProofChecksOut)
 def list_proof_checks(
     response: Response, reviewed: bool = False,
     issue: Literal["mismatch", "unreadable", "duplicate", "missing"] | None = None,
@@ -47,7 +48,7 @@ def list_proof_checks(
     return {"items": rows[offset:offset + limit], "total": len(rows)}
 
 
-@router.post("/{flow_no}")
+@router.post("/{flow_no}", response_model=dict[str, bool])
 def process_proof(
     flow_no: str, payload: ProofAction, db: Session = Depends(get_db),
     user: CurrentUser = require_permissions("finance.read", "reconciliation.read", "reconciliation.resolve"),

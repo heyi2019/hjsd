@@ -962,6 +962,10 @@ def main() -> int:
             if check_result.returncode:
                 return check_result.returncode
             return subprocess.run(["npm", "run", "test:fast"], cwd=fe_root, check=False).returncode
+        if not ci and source == "git status --short" and any(x.startswith("backend/app/") for x in paths_changed):
+            return subprocess.run(
+                [sys.executable, "scripts/ops/performance_gate.py", "--postcheck"], cwd=ROOT.parent, check=False,
+            ).returncode
         return 0
     fe_paths: list[str] = []
     if args.group == "cross":

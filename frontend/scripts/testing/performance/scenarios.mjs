@@ -8,9 +8,10 @@ export const centers = {
 };
 
 export async function sweep(browser, options, mobile, round, rows) {
+  const gate = process.env.ERP_PERFORMANCE_GATE === "1";
   const device = mobile ? "H5" : "PC";
   const page = await browser.newPage({
-    viewport: { width: mobile ? 390 : 1440, height: 844 },
+    viewport: { width: mobile ? 390 : gate ? 1366 : 1440, height: 844 },
     isMobile: mobile, hasTouch: mobile, serviceWorkers: "block",
   });
   page.setDefaultTimeout(6000);
@@ -68,13 +69,33 @@ export async function sweep(browser, options, mobile, round, rows) {
       await wait(60);
     }
   }
-  const open = locator => locator.evaluate(el => el.click());
+  const open = async locator => {
+    if (!gate) return locator.evaluate(el => el.click());
+    if (mobile) {
+      // Ant 页签通过 transform 横移，直接 tap 可能落在遮罩或相邻页签上。
+      const scroll = await locator.evaluate(el => {
+        const wrap = el.closest(".ant-tabs-nav-wrap");
+        if (!wrap) return;
+        const box = el.getBoundingClientRect(), bounds = wrap.getBoundingClientRect();
+        if (box.left > bounds.left + 12 && box.right < bounds.right - 12) return;
+        const x = bounds.left + bounds.width / 2;
+        return { x, y: box.top + box.height / 2, dx: box.left + box.width / 2 - x };
+      });
+      if (scroll) {
+        await page.mouse.move(scroll.x, scroll.y);
+        await page.mouse.wheel(scroll.dx, 0);
+        await wait(400);
+      }
+      return locator.tap();
+    }
+    return locator.click();
+  };
   const button = name => page.getByRole("button", { name, exact: true }).first();
   const tab = name => page.getByRole("tab", { name, exact: true }).first();
   async function measure(center, label, phase, action, check, modal = false) {
     current = { device, round, center, label, phase, errors: [], requests: [], duplicates: 0, keys: new Set() };
     try {
-      await page.evaluate(observe, { label, modal, center, phase });
+      await page.evaluate(observe, { label, modal, center, phase, click: gate && phase !== "进入" });
       await action();
       await settle();
       if (!(await check())) issue("目标未激活");
@@ -151,6 +172,26 @@ export async function sweep(browser, options, mobile, round, rows) {
     }
   }
   try {
+    if (gate && options.targets.includes("workbench")) {
+      current = { device, round, center: "工作台", label: "当期订单数", phase: "冷启动",
+        errors: [], requests: [], duplicates: 0, keys: new Set() };
+      const [response] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === "/api/workbench/summary" && r.ok(), { timeout: 30000 }),
+        page.goto(options.origin + "/#/workbench", { waitUntil: "commit" }),
+      ]);
+      const count = (await response.json()).personal_orders;
+      if (!Number.isSafeInteger(count)) throw Error("工作台订单数缺失");
+      const timing = await page.waitForFunction(expected => {
+        const card = document.querySelector('section[aria-label="我的业务总览"][aria-busy=false] [data-testid="workbench-personal-orders"]');
+        if (!card?.getClientRects().length || !card.innerText.replaceAll(",", "").match(/\d+/g)?.includes(String(expected))) return;
+        return new Promise(done => requestAnimationFrame(() => done(Math.round(performance.now()))));
+      }, count, { timeout: 30000 });
+      const data = await timing.jsonValue();
+      await settle();
+      delete current.keys;
+      rows.push({ ...current, data });
+      current = undefined;
+    }
     await page.goto(options.origin + (options.targets[0] === "workbench" ? "/#/customers" : "/#/workbench"));
     await page.locator("main").waitFor({ timeout: 30000 }).catch(() => {
       throw Error(device + " 未进入工作台，请检查本地开发身份及构建是否使用同源 /api，旧构建请移除 --dist 重试");

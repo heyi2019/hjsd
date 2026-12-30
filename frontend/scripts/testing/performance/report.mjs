@@ -34,6 +34,10 @@ function warnings(row) {
   if (row.duplicates) flags.push("同参 GET 重复");
   if (row.requests.some(q => q.status !== 200 || q.failed)) flags.push("接口异常");
   if (row.requests.some(q => !Number.isFinite(q.sql))) flags.push("SQL 未采集");
+  if (row.phase === "冷启动") {
+    if (row.data > (row.device === "PC" ? 800 : 1200)) flags.push("超目标");
+    return flags;
+  }
   if (row.shell == null) flags.push("未见主体");
   const modal = row.phase.startsWith("弹窗");
   const time = modal ? row.ready : row.data;
@@ -45,7 +49,7 @@ function warnings(row) {
 export function report(rows, baseline, config) {
   const pages = group(rows, pageKey), old = group(baseline ?? [], pageKey);
   const lines = ["# ERP 双端性能巡检", "",
-    `本机开发库 · Chromium PC 1440×844 / H5 390×844 触屏模拟 · 额外延迟 ${config.lag}ms · ${rows.length} 次观察`,
+    `本机开发库 · Chromium PC ${config.version === 2 ? 1366 : 1440}×844 / H5 390×844 触屏模拟 · 额外延迟 ${config.lag}ms · ${rows.length} 次观察`,
     "", "数字按中位数 / P95 展示，时间单位为毫秒。箭头由基线指向本轮。括号为有效样本数 / 总数，— 表示没有采到。10 轮用于前后对照。正式 P95 判定须在规定条件下取得至少 30 个有效样本。",
     "", "## 页面与弹窗", "",
     "疑点按观察窗口统计。主体、数据和控件以 DOM 标志估算。布局偏移只在本次操作窗口累计。灰屏、缓存旧值及按钮真实交互需复查。",
@@ -62,9 +66,10 @@ export function report(rows, baseline, config) {
     const now = percentile(numbers(batch.map(r => r[key])));
     const prior = percentile(numbers((old.get(id) ?? []).map(r => r[key])));
     if (now > prior * 1.1 && now > prior + 20) flags.add("P95 回退待复测");
-    const peak = k => Math.max(...batch.map(r => r[k] ?? 0));
+    const peak = k => batch[0].phase === "冷启动" ? "—" : Math.max(...batch.map(r => r[k] ?? 0));
+    const decimal = k => batch[0].phase === "冷启动" ? "—" : peak(k).toFixed(3);
     const values = metrics(enrich(batch), enrich(old.get(id)), ["shell", "data", "ready", "gets", "sql"]);
-    lines.push(`| ${id} | ${batch.length} | ${values} | ${peak("skeletons")} | ${peak("blankMs")} | ${peak("cls").toFixed(3)} / ${peak("shift").toFixed(3)} | ${[...flags].join("、")} |`);
+    lines.push(`| ${id} | ${batch.length} | ${values} | ${peak("skeletons")} | ${peak("blankMs")} | ${decimal("cls")} / ${decimal("shift")} | ${[...flags].join("、")} |`);
   }
   for (const id of old.keys()) if (!pages.has(id)) lines.push(`| ${id} | 本轮未覆盖 |`);
   const endpoints = data => group(data.flatMap(r => r.requests.map(q => ({ ...q, device: r.device }))),

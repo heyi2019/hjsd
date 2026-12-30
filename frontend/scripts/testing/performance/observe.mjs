@@ -1,6 +1,8 @@
 // 由 Playwright 序列化到页面中。每次操作只保留一个采样循环。
-export function observe({ label, modal, center, phase }) {
-  const start = performance.now();
+export function observe({ label, modal, center, phase, click }) {
+  let start = click ? null : performance.now();
+  const begin = event => { start = event.timeStamp; };
+  if (click) document.addEventListener("click", begin, { capture: true, once: true });
   const result = { skeletons: 0, segments: [], blankMs: 0, cls: 0, shift: 0 };
   const visible = el => el?.getClientRects().length && getComputedStyle(el).visibility !== "hidden";
   const first = (root, selector) => [...(root?.querySelectorAll(selector) ?? [])].find(visible);
@@ -35,6 +37,7 @@ export function observe({ label, modal, center, phase }) {
   const initialTab = initialSlot?.querySelector('[role="tab"][aria-selected="true"]');
   function frame() {
     if (!active) return;
+    if (start == null) return requestAnimationFrame(frame);
     const ms = Math.round(performance.now() - start);
     const slot = first(document, ".page-slot.page-enter");
     const panes = [...(slot?.querySelectorAll(".ant-tabs-tabpane-active") ?? [])].filter(visible);
@@ -74,6 +77,7 @@ export function observe({ label, modal, center, phase }) {
   requestAnimationFrame(frame);
   window.finishAudit = () => {
     active = false;
+    document.removeEventListener("click", begin, true);
     layout.disconnect();
     return { ...result, overflow: document.documentElement.scrollWidth > innerWidth };
   };

@@ -1164,22 +1164,24 @@ describe("ReportsPage：经营中心报表", () => {
   });
 
   it("经营中心展示业务分析与各报表入口", async ({ onTestFinished }) => {
-    // 固定在明细所在账期内，避免账期末日与近 30 日趋势使用相同的查询区间。
+    // 固定在明细所在账期内，核对趋势和明细共用一次读取。
     vi.setSystemTime(new Date(2026, 10, 22, 12));
     onTestFinished(() => { vi.useRealTimers(); });
     const today = dayjs().format("YYYY-MM-DD");
     const trendFrom = dayjs().subtract(29, "day").format("YYYY-MM-DD");
-    let tableCalls = 0;
     const rows = [
       { date: "2026-11-20", order_count: 2, recognized_order_count: 1, inbound_order_count: 2, inbound_occupied: "100.00", outbound_order_count: 1, outbound_profit: "100.00", recognized_income: "200.00", recognized_expense: "100.00", net_profit: "100.00", new_customer_count: 2, new_lead_count: 3 },
       { date: "2026-11-19", order_count: 1, recognized_order_count: 1, inbound_order_count: 1, inbound_occupied: "60.00", outbound_order_count: 1, outbound_profit: "40.00", recognized_income: "100.00", recognized_expense: "60.00", net_profit: "40.00" },
     ];
     vi.mocked(reportsApi.dailyPnl).mockImplementation(async (params) => {
-      if (params?.from === trendFrom && params?.to === today) return { items: [{ ...rows[0], date: today, outbound_profit: "-20.00" }, { ...rows[0], outbound_profit: "" }] };
-      return { items: ++tableCalls === 1 ? [] : rows };
+      if (params?.team_id === 2) return { items: rows };
+      return { items: [{ ...rows[0], date: today, outbound_profit: "-20.00" }, { ...rows[0], outbound_profit: "" }, rows[1]] };
     });
     resolveMock(vi.mocked(reportsApi.commission), { ...commissionResponse([], { order_count: 3, profit_base: "60.00" }), people: [{ user_id: 1, user_name: "甲", is_active: true }, { user_id: 2, user_name: "乙", is_active: true }, { user_id: 3, user_name: "丙", is_active: true }],
       people_summary: [{ user_id: 1, user_name: "甲", order_count: 1, profit_base: "50.00" }, { user_id: 2, user_name: "乙", order_count: 1, profit_base: "30.00", months: [{ month: "2026-11", amount: "30.00", count: 1 }] }, { user_id: 3, user_name: "丙", order_count: 1, profit_base: "-20.00" }], pending_order_count: 1, unconfigured_order_count: 0 });
+    // 这里核对主动打开时的请求。空闲预读由下方独立用例覆盖。
+    vi.stubGlobal("requestIdleCallback", () => 1);
+    onTestFinished(() => { vi.unstubAllGlobals(); });
     renderLight(<ReportsPage />, { user: "admin" });
     await screen.findByRole("tab", { name: "经营损益" });
     expect(Array.from(screen.getAllByRole("tab")).map((tab) => tab.textContent)).toEqual([
@@ -1195,7 +1197,9 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.queryByRole("tab", { name: "审计记录" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "库存 R1" })).not.toBeInTheDocument();
     await gotoTab("每日经营");
-    expect(await screen.findByText("所选区间无经营数据")).toBeVisible();
+    expect(await screen.findByRole("row", { name: /2026-11-22/ })).toBeVisible();
+    expect(reportsApi.dailyPnl).toHaveBeenCalledTimes(1);
+    expect(reportsApi.dailyPnl).toHaveBeenCalledWith({ from: trendFrom, to: currentReportPeriod().to });
     expect(screen.getByRole("button", { name: "近30日趋势说明" })).toBeInTheDocument();
     const help = screen.getByRole("button", { name: "每日经营明细说明" });
     expect(help.closest("h3")).toHaveTextContent("明细");
@@ -1227,8 +1231,8 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.queryByRole("button", { name: /^筛选/ })).toBeNull();
     await ui.click(screen.getByRole("combobox", { name: "团队筛选" }));
     await ui.click(await screen.findByText("测试团队", { selector: ".ant-select-item-option-content" }));
-    await waitFor(() => expect(reportsApi.dailyPnl).toHaveBeenCalledWith({ ...currentReportPeriod(), team_id: 2 }));
-    await waitFor(() => expect(reportsApi.dailyPnl).toHaveBeenCalledWith({ from: trendFrom, to: today, team_id: 2 }));
+    await waitFor(() => expect(reportsApi.dailyPnl).toHaveBeenCalledWith({ from: trendFrom, to: currentReportPeriod().to, team_id: 2 }));
+    expect(reportsApi.dailyPnl).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("combobox", { name: "团队筛选" }).closest(".ant-select")).toBeVisible();
     for (const label of ["入库订单", "入库资金占用", "出库订单", "已核算订单利润", "新增客户数", "新增需求数"]) expect(await screen.findByRole("columnheader", { name: label })).toBeVisible();
     const dailyRow = screen.getByRole("row", { name: /2026-11-19/ });
@@ -1463,7 +1467,7 @@ describe("ReportsPage：各报表渲染与错误态", () => {
 });
 
 it("经营概况首屏返回前不排队预热其他页签，空结果也恢复预热", async ({ onTestFinished }) => {
-  const idle = vi.fn(() => 1);
+  const idle = vi.fn((_callback: () => void) => 1);
   vi.stubGlobal("requestIdleCallback", idle);
   vi.stubGlobal("cancelIdleCallback", vi.fn());
   onTestFinished(() => { vi.unstubAllGlobals(); });
@@ -1474,4 +1478,10 @@ it("经营概况首屏返回前不排队预热其他页签，空结果也恢复�
   expect(idle).not.toHaveBeenCalled();
   await act(async () => finish(dataCenterSummary()));
   await waitFor(() => expect(idle).toHaveBeenCalled());
+  expect(reportsApi.dailyPnl).not.toHaveBeenCalled();
+  vi.mocked(reportsApi.dailyPnl).mockResolvedValue({ items: [] });
+  await act(async () => { idle.mock.calls[idle.mock.calls.length - 1][0](); });
+  const period = currentReportPeriod();
+  const start = dayjs().subtract(29, "day").format("YYYY-MM-DD");
+  expect(reportsApi.dailyPnl).toHaveBeenCalledWith({ from: start < period.from ? start : period.from, to: period.to });
 });

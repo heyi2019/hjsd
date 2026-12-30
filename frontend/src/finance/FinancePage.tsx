@@ -1,3 +1,5 @@
+import { activePoolList } from "@/shared/lib/referenceOptions";
+import { prepareFundsForm } from "./shared/prepareFundsForm";
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { ModalLoading } from "@/shared/ui/modals/ModalLoading";
 import { PageLoading } from "@/shared/ui/PageLoading";
@@ -33,6 +35,11 @@ import { visibleFundsTabs } from "../app/navigation";
 import { useSession } from "../shared/state/session";
 
 const TransferModal = preloadablePage(() => import("./transfers/TransferModal").then(module => ({ default: module.TransferModal })));
+async function warmTransfer() {
+  if (!navigator.onLine || !canWarmModules(false)) return;
+  prepareFundsForm("FUNDTRANSFER");
+  await TransferModal.preload();
+}
 const CapitalPanel = preloadablePage(() => import("./studio/CapitalPanel").then(module => ({ default: module.CapitalPanel })));
 const StudioExpensePanel = preloadablePage(() => import("./studio/StudioExpensePanel").then(module => ({ default: module.StudioExpensePanel })));
 const CashflowTab = preloadablePage(() => import("./cashflow/CashflowTab").then(module => ({ default: module.CashflowTab })));
@@ -209,6 +216,9 @@ function FinanceContent({ mobile, active, activeTab, requestedTab, allowed, reso
     : activeTab === "cashflows" ? cashflow.cashflowsReady
     : activeTab === "deposits" ? deposit.depositsReady
     : activeTab === "reconciliations" && reconciliation.reconciliationsReady;
+  // 只预读可操作的划转表单。员工和实时余额仍沿用点击时的读取与校验。
+  useIdlePreload(active && activeTab === "overview" && funds.fundsReady && !funds.fundsLoading
+    && !funds.fundsError && can("finance.transfer") && activePoolList(funds.pools).length >= 2, [warmTransfer]);
   // 总览刚可操作时，先给用户点开的占用明细留出连接。
   const [overviewIdle, setOverviewIdle] = useState(false);
   useEffect(() => {

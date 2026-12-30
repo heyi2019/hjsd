@@ -1,3 +1,6 @@
+import { dailyTrendRange } from "./reports/daily/dailyTrendRange";
+import { canWarmModules } from "@/shared/lib/networkWarmup";
+import { reportsApi } from "@/shared/api/reports.api";
 import { DetailLoading, PageLoading } from "@/shared/ui/PageLoading";
 import { PanelPreloads } from "../shared/hooks/useIdlePreload";
 import { RetainedPanel } from "../shared/ui/RetainedPanel";
@@ -14,7 +17,7 @@ import "./ReportsPage.css";
 import "@h5/operations/reports/H5ReportNavigation.css";
 import { Tabs } from "antd";
 import dayjs from "dayjs";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { DataCenterPanel } from "./reports/DataCenterPanel";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
@@ -78,6 +81,12 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
     picker: <BusinessPeriodPicker showPresetsOutsideFilter label="报表日期区间" state={periodState} />,
     showAll: periodState.useAllPeriods,
   };
+  // 仅经营概况首屏完成后，按当前授权与账期空闲预读相邻页。团队筛选有独立查询键。
+  const warmDaily = useCallback(async () => {
+    if (!periodState.period || !navigator.onLine || !canWarmModules(false) || import.meta.env.MODE === "guest") return;
+    const query = dailyTrendRange(mobile, periodState.period);
+    if (query.sharedPeriod) await reportsApi.dailyPnl(query.params);
+  }, [mobile, periodState.period]);
   const allGroups = [
     { key: "overview", label: "经营总览", tabs: [
       { key: "data-center", label: "经营概况", render: () => <DataCenterPanel onOpenPnl={() => setActiveTab("pnl")} onOpenStock={() => { setActiveTab("stock"); setStockFromOverview(true); }} onNavigate={onNavigate} range={reportRange} /> },
@@ -128,8 +137,9 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   </p>;
   const selected = current.tabs.find(tab => tab.key === requestedTab) ?? current.tabs[0];
   const activeTab = selected.key;
-  const warmPanels = groups.flatMap(group => group.tabs.flatMap(tab =>
+  const warmPanels: Array<() => Promise<void>> = groups.flatMap(group => group.tabs.flatMap(tab =>
     tab.key !== activeTab && tab.warm ? [tab.warm] : []));
+  if (activeTab === "data-center" && current.tabs.some(tab => tab.key === "daily")) warmPanels.unshift(warmDaily);
   const entryReady = periodState.ready && appliedEntry === entryKey;
   const preparing = active && !entryReady && !periodState.error;
 

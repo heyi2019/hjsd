@@ -49,6 +49,9 @@ def test_report_reuses_order_queries_within_request(seeded_db, report):
     assert queries.total() - len(queries) == 0
     if report == "data_center":
         assert result["sold_cost"] == Decimal("100.00")
+    if report == "daily_pnl":
+        # 客户与需求的可见范围独立过滤，按日计数合在一次读取里。
+        assert sum("customers.created_at" in sql or "customer_leads.created_at" in sql for sql, _ in queries) == 1
     # 售出事件只选一次，日期筛选、核算、出库和分润展示共用结果。
     assert sum(sql.lower().count("order_events.occurred_on desc") for sql, _ in queries) == 1
 

@@ -24,6 +24,7 @@ import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
 import { poolsApi } from "@/shared/api/pools.api";
 import { reconciliationsApi } from "@/shared/api/reconciliations.api";
 import { transfersApi } from "@/shared/api/transfers.api";
+import { orderFormFieldsApi } from "@/shared/api/orders-api/order-form-fields";
 import { employeesApi } from "@/shared/api/org.api";
 import { overviewMetrics, cashflowPage, poolBalancesResponse, studioExpenseSummary } from "@fixtures/shared/api/api-responses";
 import { optionSetsApi } from "@/shared/api/options.api";
@@ -378,6 +379,7 @@ describe("FinancePage：资金总览", () => {
     expect(screen.queryByRole("img", { name: /^资金构成/ })).toBeNull();
     expect(screen.getByText(/仅展示金额/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "划转" })).toBeNull();
+    expect(orderFormFieldsApi.list).not.toHaveBeenCalledWith("FUNDTRANSFER", true);
   });
 
   it("手机划转预览使用所选账户的可用余额并遵循隐藏列", async () => {
@@ -390,6 +392,11 @@ describe("FinancePage：资金总览", () => {
     renderLight(<FinancePage />, { user: "admin" });
     const row = (await screen.findByText("经营主池")).closest(".h5-record") as HTMLElement;
     expect(row.querySelector('[data-field-key="available"]')).toBeNull();
+    await waitFor(() => expect(orderFormFieldsApi.list).toHaveBeenCalledWith("FUNDTRANSFER", true));
+    expect(orderFormFieldsApi.deviceLayouts).toHaveBeenCalledWith("FUNDTRANSFER");
+    expect(orderFormFieldsApi.listSectionLabels).toHaveBeenCalledWith("FUNDTRANSFER");
+    expect(employeesApi.list).not.toHaveBeenCalled();
+    expect(transfersApi.create).not.toHaveBeenCalled();
     await ui.click(screen.getByRole("button", { name: "划转" }));
     const dialog = (await screen.findByLabelText("划转金额")).closest<HTMLElement>('[role="dialog"]')!;
     await pickSelect(dialog, 0, /经营主池/);

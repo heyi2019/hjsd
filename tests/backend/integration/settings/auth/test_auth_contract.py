@@ -135,7 +135,20 @@ def test_login_rejects_wrong_password_inactive_and_unknown_users(client: TestCli
     assert failures[0] == failures[1]
 
 
-def test_me_falls_back_to_token_payload_without_db_record(client: TestClient):
+def test_me_falls_back_to_token_payload_without_db_record(client: TestClient, db: Session):
+    from integration.shared.query_counts import count_selects
+    from app.settings.auth.router import me
+    from app.domain.users import Team
+
+    db.add_all([Team(code="team_02", name="第二组"), Team(code="team_03", name="停用组", is_active=False)])
+    db.flush()
+    user = CurrentUser.build(id=987654, username="tester", roles=["CUSTOM_SUPER_ADMIN"])
+    with count_selects(db) as queries:
+        profile = me(user, db)
+    assert queries.total() == 1
+    assert [team["name"] for team in profile["team_choices"]] == ["第二组"]
+    assert profile["username"] == "tester"
+
     # dev 直通身份在 users 表无对应行 → 走 token 兜底分支
     response = client.get("/api/auth/me", headers={"X-Dev-User": "admin"})
     assert response.status_code == 200, response.text

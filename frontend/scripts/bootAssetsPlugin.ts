@@ -103,6 +103,9 @@ export function bootAssetsPlugin(recoveryPath: string): Plugin {
           ? `<script async type="module" crossorigin src="/${profile}" fetchpriority="high"></script>`
           : tag);
       return html.replace(dependencies, "").replace(boot, () => [
+        // 身份脚本没有 React 依赖，先排入下载队列。仍在恢复监听安装后执行。
+        ...(profile && initial.has("/" + profile)
+          ? [`<link rel="modulepreload" crossorigin href="/${profile}" fetchpriority="high">`] : []),
         `<link rel="modulepreload" crossorigin href="${entry}" fetchpriority="high">`,
         `<link rel="preload" as="style" crossorigin href="${style}">`,
         `<script src="/${recoveryAsset}" fetchpriority="high"${hints}></script>`,

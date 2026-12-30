@@ -1,3 +1,4 @@
+import { dailyTrendRange, HISTORY_DAYS, TREND_DAYS } from "./dailyTrendRange";
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
 import { H5PeriodTrendEmpty } from "@h5/shared/ui/H5PeriodTrendEmpty";
 import { H5ReportHint } from "@h5/operations/reports/H5ReportHint";
@@ -27,8 +28,6 @@ const metrics = [
   { key: "new_lead_count", label: "新增需求数", money: false, customer: true },
 ] as const;
 type Metric = (typeof metrics)[number];
-const TREND_DAYS = 30;
-const HISTORY_DAYS = TREND_DAYS * 2;
 type TrendBatch = { byDay: Map<string, DailyPnlRow>; loadedDays: number };
 
 function useTrendReport(start: string, end: string, teamId: number | null) {
@@ -39,15 +38,8 @@ function useTrendReport(start: string, end: string, teamId: number | null) {
 
 export function useDailyTrend(teamId: number | null, anchor: string | undefined, period: ReportRange["params"]) {
   const mobile = useH5Viewport();
-  const end = !mobile && anchor ? anchor : dayjs().format("YYYY-MM-DD");
-  const days = mobile ? HISTORY_DAYS : TREND_DAYS;
-  const start = dayjs(end).subtract(days - 1, "day").format("YYYY-MM-DD");
-  // 当前月度期间与趋势按天同源。一次取足两者，未来日期只供明细使用。
-  const { from, to } = period;
-  const sharedPeriod = mobile && !!from && !!to && from >= start && from <= end && to >= end
-    && to <= dayjs(end).add(31, "day").format("YYYY-MM-DD");
-  const queryEnd = sharedPeriod ? to : end;
-  const query = useTrendReport(start, queryEnd, teamId);
+  const { end, days, sharedPeriod, params } = dailyTrendRange(mobile, period, anchor);
+  const query = useTrendReport(params.from, params.to, teamId);
   // 折线和明细共用日期索引。切换团队或重新取数后，旧批次不再参与查询。
   const first = useMemo<TrendBatch>(() => ({
     byDay: new Map(query.data?.items.map(row => [row.date, row])),

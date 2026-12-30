@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Header, Request
-from sqlalchemy import select
+from sqlalchemy import literal, select, true
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -45,11 +45,11 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def _team_choices(db: Session, user: CurrentUser) -> list[dict]:
+def _team_choices_query(user: CurrentUser):
     query = select(Team.id, Team.name).where(Team.is_active.is_(True)).order_by(Team.id)
     if not user.is_super_admin:
         query = query.where(fixed_team_filter(user)).limit(1)
-    return [dict(row) for row in db.execute(query).mappings()]
+    return query
 
 
 def _login_result(user: User, db: Session, *, collector: bool = False) -> LoginOut:
@@ -58,7 +58,7 @@ def _login_result(user: User, db: Session, *, collector: bool = False) -> LoginO
         select_team(db, current, None)
     public = public_user(user)
     public["team_ids"] = sorted(current.team_ids)
-    public["team_choices"] = _team_choices(db, current)
+    public["team_choices"] = [dict(row) for row in db.execute(_team_choices_query(current)).mappings()]
     public["permissions"] = sorted(current.permissions)
     role = db.get(CustomRole, user.role)
     public["role_name"] = configured_role_name(user.role, role.name if role else user.role)
@@ -84,17 +84,27 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
 
 @router.get("/me", response_model=SessionUserOut)
 def me(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
-    record = db.get(User, user.id)
+    # 由已鉴权身份驱动查询。开发身份即使没有人员记录、角色或工作室，也保留一行。
+    role_code = user.roles[0] if user.roles else "VIEWER"
+    identity = select(literal(user.id).label("user_id")).subquery()
+    teams = _team_choices_query(user).subquery()
+    rows = db.execute(
+        select(User, CustomRole.name, teams.c.id, teams.c.name)
+        .select_from(identity)
+        .outerjoin(User, User.id == identity.c.user_id)
+        .outerjoin(CustomRole, CustomRole.code == role_code)
+        .outerjoin(teams, true()).order_by(teams.c.id)
+    ).all()
+    record, role_name, _, _ = rows[0]
     payload = public_user(record) if record else {
         "id": user.id, "username": user.username, "display_name": user.display_name,
         "role": user.roles[0] if user.roles else "VIEWER", "is_active": True,
     }
     # 开发身份可能与同编号人员的角色和范围不同，返回鉴权实际采用的授权。
-    role_code = user.roles[0] if user.roles else "VIEWER"
-    payload.update(team_choices=_team_choices(db, user), role=role_code, owner_scope=user.owner_scope, team_ids=sorted(user.team_ids),
+    choices = [{"id": key, "name": name} for _, _, key, name in rows if key is not None]
+    payload.update(team_choices=choices, role=role_code, owner_scope=user.owner_scope, team_ids=sorted(user.team_ids),
                    pool_ids=sorted(user.pool_ids), permissions=sorted(user.permissions))
-    custom_role = db.get(CustomRole, role_code)
-    payload["role_name"] = configured_role_name(role_code, custom_role.name if custom_role else role_code)
+    payload["role_name"] = configured_role_name(role_code, role_name or role_code)
     return payload
 
 

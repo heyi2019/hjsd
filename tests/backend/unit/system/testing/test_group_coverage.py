@@ -792,7 +792,9 @@ def test_changed_backend_source_and_other_domain_test_keep_both_scopes(monkeypat
     assert "tests/backend/unit/system/testing/test_group_coverage.py" not in selected
     assert "tests/backend/integration/business/orders/test_orders.py" in selected
     assert target in selected
-    assert "tests/backend/integration/finance/shared/test_cashflow_write_concurrency.py" not in selected
+    # 资金并发测试直接调用 create_order，其他无关资金用例仍不扩组。
+    assert "tests/backend/integration/finance/shared/test_cashflow_write_concurrency.py" in selected
+    assert "tests/backend/integration/finance/studio_import/test_studio_import.py" not in selected
 
 
 @pytest.mark.parametrize("path", [
@@ -1192,3 +1194,41 @@ def test_daily_browser_risk_and_mock_partition(monkeypatch):
     assert mock[2] == "test:e2e:mock" and real[2] == "test:e2e:full"
     assert mock[-3:-1] == real[-2:] == ["--grep", plan["e2e_grep"]]
     assert "--grep-invert" in real and "--grep-invert" not in mock
+
+
+def test_changed_reconciliation_links_mirrored_tests_features_and_flows(monkeypatch, capsys):
+    lines = _list_changed_tests(monkeypatch, capsys, ["backend/app/finance/reconciliation/queries.py"])
+    assert "D03" in lines[0]
+    assert set(rr.unique_paths(["smoke"])) <= set(lines[1:])
+    names = {Path(path).name for path in lines[1:]}
+    assert {"test_finance_reconciliation.py", "test_rebate_reconciliation_concurrency.py",
+            "test_flow_sale.py"} <= names
+    assert "test_studio_import.py" not in names
+    assert "test_public_release_security.py" not in names
+
+
+def test_reverse_imports_follow_relative_imports_and_cycles(tmp_path):
+    from change_impact import consumers
+
+    files = {
+        "backend/app/a/logic.py": "from . import router",
+        "backend/app/a/router.py": "from .logic import run",
+        "backend/app/b/service.py": "from ..a import router",
+        "tests/backend/unit/test_api.py": "import app.b.service as service",
+    }
+    for name, code in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(code)
+    assert consumers(tmp_path, [next(iter(files))], list(files)[-1:]) == set(files)
+
+
+def test_selection_script_changes_reuse_business_tests_only_without_business_edits():
+    import runpy
+
+    coverage = runpy.run_path(str(REPO / "scripts/ops/release/impact_scope.py"))["backend_specialties"]
+    paths = ["backend/run_regression.py", "tests/config/change_impact.py",
+             "tests/backend/unit/system/testing/test_group_coverage.py"]
+    plan = coverage(paths)
+    assert plan and not plan["web"] and "tests/backend/unit/system/testing" in plan["tests"]
+    assert coverage(paths + ["backend/app/finance/reconciliation/queries.py"]) is None

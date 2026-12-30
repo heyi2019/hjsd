@@ -372,7 +372,9 @@ def browser_cases(root: Path, base: str, commit: str, browser: list[str], specs:
 
 # 这些文件不改变服务运行代码；跨端读取、测试清单和发布执行器仍按专项验证。
 RELEASE_TESTS = 'tests/backend/unit/system/release'
-RELEASE_SUPPORT = {'scripts/ops/release_warmup.py', REVIEWS, FRONTEND_RULE_TEST,
+RELEASE_SUPPORT = {'backend/run_regression.py', 'tests/config/change_impact.py',
+                   'tests/backend/unit/system/testing/test_group_coverage.py',
+                   'scripts/ops/release_warmup.py', REVIEWS, FRONTEND_RULE_TEST,
                    'scripts/ops/performance_gate.py', 'frontend/scripts/testing/performance/observe.mjs',
                    'frontend/scripts/testing/performance/report.mjs', 'frontend/scripts/testing/performance/scenarios.mjs',
                    'tests/backend/unit/system/testing/test_manifest_parity.py'}

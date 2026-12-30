@@ -32,6 +32,7 @@ from scripts.setup_test_environment import runtime_mismatches  # noqa: E402
 
 # 模块/类型/跨模块筛选统一走共享目录（单一事实源）
 sys.path.insert(0, str(REPO / "tests" / "config"))
+from change_impact import related_tests  # noqa: E402
 from catalog import (  # noqa: E402
     MODULES,
     cross_files,
@@ -933,8 +934,16 @@ def main() -> int:
             else:
                 selected = ["smoke", *selected]
                 paths = unique_paths(selected)
-                paths.extend(path for path in changed_tests if path not in paths)
                 label = f"changed（{', '.join(selected)}；来源={source}）"
+                # 跨组联动、目录注入和结构性变更保留既有范围。
+                sources = [p for p in paths_changed if p.startswith("backend/app/")]
+                if len(selected) == 2 and not any(p.startswith("desktop/") for p in paths_changed):
+                    impact = related_tests(REPO, sources, all_paths())
+                    if impact:
+                        features, linked = impact
+                        paths = list(dict.fromkeys([*unique_paths(["smoke"]), *linked]))
+                        label = f"changed（smoke + 关联功能 {', '.join(features)}；来源={source}）"
+                paths.extend(path for path in changed_tests if path not in paths)
         rate_limit = "tests/backend/integration/system/test_ratelimit.py"
         if args.with_rate_limit and rate_limit not in paths:
             paths.append(f"{rate_limit}::TestRateLimiter")

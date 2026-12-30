@@ -428,10 +428,15 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
         module.atomic_json(plan, dict(directory=str(directory), marker=str(marker), hits=sorted(hits)))
         env = dict(env, HEIJIN_WEB_PLAN=str(plan))
     else:
-        env = dict(env, HEIJIN_WEB_REPORT=str(directory / 'selected.json'))
-        args = [*args, *(['--', '--'] if 'test:changed' in args else []), '--reporter=default',
-                f'--reporter={root}/frontend/scripts/testing/warm-reporter.mjs',
-                *[f'--exclude={p}' for p in sorted(hits)]]
+        pending = sorted(keys.keys() - hits.keys())
+        env = dict(env, HEIJIN_WEB_REPORT=str(directory / 'selected.json'),
+                   HEIJIN_WEB_EXPECTED=json.dumps(pending, ensure_ascii=False))
+        if 'test:changed' in args:
+            args = [*args, '--', '--']
+        else:
+            # _targets 只接受带明确文件或目录的 test:unit 命令。
+            args = [*args[:args.index('--') + 1], *pending]
+        args = [*args, '--reporter=default', f'--reporter={root}/frontend/scripts/testing/warm-reporter.mjs']
     failure = None
     try:
         result = runner(cwd, args, env)

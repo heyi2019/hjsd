@@ -69,6 +69,62 @@ describe("全量回归层调度", () => {
   });
 
   describe.skipIf(process.platform === "win32")("进程组调度", () => {
+    it("React 预热只执行未命中文件，收集和完成清单须逐项一致", () => {
+      const root = mkdtempSync(join(tmpdir(), "heijin-react-plan-"));
+      try {
+        const scripts = join(root, "frontend/scripts/testing");
+        const bin = join(root, "bin");
+        mkdirSync(scripts, { recursive: true });
+        mkdirSync(bin);
+        for (const file of ["test-full-sharded.mjs", "test-full-sharded-scheduling.mjs", "test-layers.mjs", "warm-reporter.mjs"]) {
+          copyFileSync(fileURLToPath(new URL(`../../../../frontend/scripts/testing/${file}`, import.meta.url)), join(scripts, file));
+        }
+        const react = Array.from({ length: 124 }, (_, i) => `tests/frontend/module/React${i}.test.tsx`);
+        for (const path of [fastTests[0], quickTests[0], ...react]) {
+          mkdirSync(dirname(join(root, path)), { recursive: true });
+          writeFileSync(join(root, path), "");
+        }
+        const plan = join(root, "plan.json");
+        const report = join(root, "react.json");
+        writeFileSync(plan, JSON.stringify({ directory: root, hits: [fastTests[0], quickTests[0], ...react.slice(0, 111)] }));
+        writeFileSync(join(bin, "npm"), '#!/bin/sh\nexec "$TEST_NODE" scripts/testing/mock-run.mjs "$@"\n', { mode: 0o755 });
+        writeFileSync(join(scripts, "mock-run.mjs"), `
+          import Reporter from "./warm-reporter.mjs";
+          import { resolve } from "node:path";
+          const reporter = new Reporter();
+          reporter.onInit({config:{root:resolve("..")}});
+          const modules = process.argv.slice(2).filter(p => p.startsWith("tests/")).map(path => ({
+            moduleId:resolve("..", path), state:() => "passed",
+            children:{ allTests:() => [{result:() => ({state:"passed"})}] }
+          }));
+          const wrong = {...modules[0], moduleId:resolve("../tests/frontend/module/React0.test.tsx")};
+          if (process.env.SCENARIO === "extra") modules.push(wrong);
+          reporter.onTestRunStart(modules);
+          if (process.env.SCENARIO === "swap") modules[0] = wrong;
+          if (process.env.SCENARIO === "duplicate") modules[0] = modules[1];
+          if (process.env.SCENARIO === "missing") modules.pop();
+          for (const mod of modules.reverse()) reporter.onTestModuleEnd(mod);
+          reporter.onTestRunEnd(modules, [], "passed");
+        `);
+        const run = (scenario: string) => spawnSync(process.execPath, [join(scripts, "test-full-sharded.mjs"), "--all"], {
+          cwd: join(root, "frontend"), encoding: "utf8", timeout: 10_000,
+          env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TEST_NODE: process.execPath, SCENARIO: scenario,
+            HEIJIN_COMMIT_WARMUP: "1", HEIJIN_WEB_PLAN: plan, HEIJIN_WARM_QUEUE: undefined },
+        });
+        for (const scenario of ["extra", "swap", "duplicate", "missing"]) {
+          const failed = run(scenario);
+          expect(failed.status).toBe(1);
+          expect(failed.stderr).toContain(scenario === "extra" ? "收集清单不符" : "执行清单不符");
+          expect(existsSync(report)).toBe(false);
+        }
+        const result = run("ok");
+        expect(result.status, result.stderr).toBe(0);
+        expect(JSON.parse(readFileSync(report, "utf8")).sort()).toEqual(react.slice(111).sort());
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }, 30_000);
+
     it.each(["test:fast", "test:react"])("%s 失败后跳过后续重型层", (failedJob) => {
       const root = mkdtempSync(join(tmpdir(), "heijin-test-scheduling-"));
       try {

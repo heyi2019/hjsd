@@ -409,7 +409,16 @@ if (globalReason) {
     !regionTargets.some((directory) => file.startsWith(`${directory}/`)),
   );
   const targets = [...regionTargets, ...testTargets];
-  const args = ["run", ...(daily ? ["--project=quick"] : []), ...targets, ...passthrough];
+  let pending = targets;
+  if (!listOnly && process.env.HEIJIN_COMMIT_WARMUP === "1" && process.env.HEIJIN_WEB_REPORT &&
+      process.env.HEIJIN_WEB_EXPECTED) {
+    pending = JSON.parse(process.env.HEIJIN_WEB_EXPECTED);
+    if (!Array.isArray(pending) || !pending.length || pending.some(file =>
+      !targets.some(target => file === target || file.startsWith(target.replace(/\/$/, "") + "/")))) {
+      throw new Error("预热补测文件超出本次选测范围");
+    }
+  }
+  const args = ["run", ...(daily ? ["--project=quick"] : []), ...pending, ...passthrough];
   console.log(`按变更选中测试：${targets.join(" ")}`);
   if (listOnly) {
     console.log(`\n将执行：${bin} ${args.join(" ")}`);

@@ -151,12 +151,16 @@ const run = (name, args, timeoutMs = 0, { buffered = false } = {}) => new Promis
   if (continueWarmup && process.env.HEIJIN_WEB_PLAN) {
     const { hits, directory, marker } = JSON.parse(readFileSync(process.env.HEIJIN_WEB_PLAN, "utf8"));
     if (marker && existsSync(marker)) return reject(new Error("前端文件已交接"));
-    const cached = layerFiles.get(id).filter(file => hits.includes(file));
-    if (cached.length === layerFiles.get(id).length) return resolve();
+    const cached = new Set(hits);
+    const pending = layerFiles.get(id).filter(file => !cached.has(file));
+    if (!pending.length) return resolve();
+    // React 项目有自己的 exclude。直接传待测文件，避免项目配置覆盖命令行排除项。
+    childEnv.HEIJIN_WEB_EXPECTED = JSON.stringify(pending);
+    console.log(`预热 ${id}：计划 ${pending.length}，复用 ${layerFiles.get(id).length - pending.length}`);
     delete childEnv.HEIJIN_WEB_PLAN;
     childEnv.HEIJIN_WEB_REPORT = join(directory, id + ".json");
     args = [...args, "--reporter=" + join(REPO, "frontend/scripts/testing/warm-reporter.mjs"),
-      ...cached.map(file => "--exclude=" + file)];
+      ...pending];
   }
   const child = spawn(npm, args, {
     stdio: ["ignore", "pipe", buffered ? "pipe" : "inherit"],
@@ -202,6 +206,9 @@ const run = (name, args, timeoutMs = 0, { buffered = false } = {}) => new Promis
     } else if (interruptedBy) {
       reject(new Error(`${name} 因 ${interruptedBy} 中断`));
     } else if (code === 0) {
+      if (childEnv.HEIJIN_WEB_EXPECTED && !existsSync(childEnv.HEIJIN_WEB_REPORT)) {
+        return reject(new Error(`${name} 缺少预热执行清单核验结果`));
+      }
       const output = stripVTControlCharacters(summary);
       const files = output.match(/^[ \t]*Test Files\s+(\d+) passed \(\1\)\s*$/m);
       const tests = output.match(/^[ \t]*Tests\s+([1-9]\d*) passed \(\1\)\s*$/m);

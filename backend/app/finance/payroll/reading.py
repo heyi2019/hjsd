@@ -14,7 +14,7 @@ from .calculation import calculate_payroll, payroll_summary
 from .commission_orders import PeriodShares, shares_by_period
 from .payments import statement_payments
 from .periods import CommissionPeriod, commission_period
-from .snapshots import apply_revision, locked_directions, locked_row, prior_carry
+from .snapshots import apply_revision, latest_locked_statements, locked_directions, locked_row, prior_carry
 
 
 def payroll_overview(session: Session, period: str, *, summary_only: bool = False, viewer: CurrentUser | None = None) -> dict:
@@ -70,8 +70,12 @@ def _assemble_period(session: Session, period: CommissionPeriod, current: dict[i
         shares = PeriodShares(directions=locked_directions(session, period, statement.snapshot))
         prior = {}
     else:
-        shares = shares_by_period(session, [*period.earlier, start], end, last_only=True)[start]
-        prior = prior_carry(session, start, employee_id)
+        starts = [*period.earlier, start]
+        # 个人明细只读自己的结转额，分润顺延仍需全员锁定月份。
+        latest = latest_locked_statements(session) if employee_id is None else None
+        locks = {uid: month for uid, month, _ in latest if month >= starts[0]} if latest is not None else None
+        shares = shares_by_period(session, starts, end, last_only=True, last_locks=locks)[start]
+        prior = prior_carry(session, start, employee_id, latest=latest)
     items_by_statement = defaultdict(list)
     draft_ids = [row.id for row in current.values() if not row.locked_at]
     locked_ids = [row.id for row in current.values() if row.locked_at]

@@ -15,15 +15,21 @@ from .calculation import snapshot_deduction
 from .periods import CommissionPeriod
 
 
-def prior_carry(session: Session, start: date, employee_id: int | None = None) -> dict[int, Decimal]:
-    """只向最近锁定期之后结转。倒序补发时，后期快照已承接当时的欠款。"""
+def latest_locked_statements(session: Session, employee_id: int | None = None):
+    """每人最近锁薪月份和该期结转额，顺延与结转复用同一行。"""
     statement = PayrollStatement
     latest = select(statement.user_id, statement.month, statement.snapshot["next_carry"].as_string()).where(
         statement.locked_at.is_not(None),
     ).ext(distinct_on(statement.user_id)).order_by(statement.user_id, statement.month.desc())
     if employee_id is not None:
         latest = latest.where(statement.user_id == employee_id)
-    return {uid: Decimal(amount or "0") for uid, month, amount in session.execute(latest) if month < start}
+    return session.execute(latest).all()
+
+
+def prior_carry(session: Session, start: date, employee_id: int | None = None, *, latest=None) -> dict[int, Decimal]:
+    """只向最近锁定期之后结转。倒序补发时，后期快照已承接当时的欠款。"""
+    rows = latest if latest is not None else latest_locked_statements(session, employee_id)
+    return {uid: Decimal(amount or "0") for uid, month, amount in rows if month < start}
 
 
 def locked_row(snapshot: dict, paid: Decimal) -> dict:

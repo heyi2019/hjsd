@@ -84,14 +84,16 @@ def _draft_destination(starts: list[date], original: date, lines: list[Allocatio
     return starts[index] if index < len(starts) else None
 
 
-def shares_by_period(session: Session, starts: list[date], end: date, *, last_only: bool = False) -> dict[date, PeriodShares]:
+def shares_by_period(session: Session, starts: list[date], end: date, *, last_only: bool = False,
+                     last_locks: dict[int, date] | None = None) -> dict[date, PeriodShares]:
     """发薪前置校验取全部期次，单期查询只取最后一期及可能顺延至该期的草稿。"""
     if not starts:
         return {}
-    last_locks = dict(session.execute(select(
-        PayrollStatement.user_id, func.max(PayrollStatement.month),
-    ).where(PayrollStatement.locked_at.is_not(None), PayrollStatement.month >= starts[0])
-      .group_by(PayrollStatement.user_id)).all())
+    if last_locks is None:
+        last_locks = dict(session.execute(select(
+            PayrollStatement.user_id, func.max(PayrollStatement.month),
+        ).where(PayrollStatement.locked_at.is_not(None), PayrollStatement.month >= starts[0])
+          .group_by(PayrollStatement.user_id)).all())
     target_months = starts[-1:] if last_only else starts
     periods = {start: PeriodShares() for start in target_months}
     draft_start = starts[0]

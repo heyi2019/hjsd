@@ -188,7 +188,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         onCancel={() => { if (!write.isPending()) cancelEdit(); }}
         onSubmit={submitEdit}
       />
-      <CustomerDetailDrawer
+      {!editTarget && <CustomerDetailDrawer
         onOrderChanged={load}
         selection={h5Selection ?? detailSelection}
         inline={Boolean(h5Selection)}
@@ -199,7 +199,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
         fieldConfigResource={fieldConfigResource}
         onClose={closeDetail}
         onRequestEdit={(row) => { returnToList(); requestEdit(row); }}
-      />
+      />}
       <CustomerMergeModal
         mergeTarget={mergeTarget}
         write={write}

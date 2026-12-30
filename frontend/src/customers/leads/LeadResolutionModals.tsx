@@ -1,3 +1,4 @@
+import { OpeningStatus, useOpeningWait } from "@/shared/ui/modals/ModalLoading";
 import { CloseCircleOutlined, SwapOutlined } from "@ant-design/icons";
 import { Alert, Form, Input } from "antd";
 import { type ReactNode } from "react";
@@ -36,6 +37,10 @@ export function LeadResolutionModals({ actions, mobile, employees, employeesRead
       <PermissionButton permission="lead.convert" type="primary" className={mobile ? "h5-form-submit" : undefined} htmlType="submit" form={convertFormId} loading={write.pending} disabled={!employeesReady}>{confirmationOrder ? "确认跨客户转单" : "确认转单"}</PermissionButton>
     </CompactActions>
   );
+  const cancelConversion = () => { if (write.isPending()) return; write.clearError(); convertCustomerSearch.close(); convertForm.resetFields(); setConvertTarget(null); };
+  const waiting = useOpeningWait(convertTarget ? String(convertTarget.id) : undefined,
+    !convertConfig.ready && !convertConfig.error);
+  if (waiting) return <OpeningStatus title="需求转单" onCancel={cancelConversion} />;
   return <>
     {closeTarget ? <BusinessRegistrationModal
       centered={!mobile} width={mobile || closeExtraCount ? undefined : 600}
@@ -80,7 +85,7 @@ export function LeadResolutionModals({ actions, mobile, employees, employeesRead
       cancelButtonProps={{ disabled: write.pending }}
       title="需求转单" fieldCount={2 + Number(Boolean(confirmationOrder)) + Number(!convertTarget.customer_id) + convertExtraCount} open
       closable={!write.pending} maskClosable={!write.pending}
-      onCancel={() => { if (write.isPending()) return; write.clearError(); convertCustomerSearch.close(); convertForm.resetFields(); setConvertTarget(null); }}
+      onCancel={cancelConversion}
       footer={!mobile && convertConfig.ready ? convertActions : null}
       formProps={{
         disabled: write.pending,

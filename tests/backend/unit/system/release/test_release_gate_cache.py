@@ -1179,7 +1179,8 @@ def test_warm_file_evidence_requires_complete_results_and_identical_inputs(tmp_p
     assert changed[b] == keys[b] and changed[a] != keys[a]
 
 
-def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch):
+@pytest.mark.parametrize('full', [False, True])
+def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch, full):
     import runpy
     import subprocess
     from types import SimpleNamespace
@@ -1191,10 +1192,16 @@ def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch):
         (tmp_path / file).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / file).touch()
     listing = ''.join('100644 blob abc\t' + path + '\0' for path in files)
-    monkeypatch.setattr(subprocess, 'check_output', lambda *a, **kw: listing.encode())
+    def output(cmd, **kwargs):
+        if cmd[-1] == '--list':
+            return '# ci\n' + '\n'.join(files)
+        return listing.encode()
+
+    monkeypatch.setattr(subprocess, 'check_output', output)
     cache = SimpleNamespace(root=tmp_path, run_dir=tmp_path, plan={'base': 'base'},
                             context={'commit': 'candidate', 'version': '1', 'environment': 'env'})
-    args = ['bash', 'scripts/ops/test-local.sh', *files, '-q']
+    args = (['python', 'run_regression.py', 'ci', '--backend-only', '--parallel'] if full
+            else ['bash', 'scripts/ops/test-local.sh', *files, '-q'])
     calls = []
 
     def runner(cwd, command, env):
@@ -1202,6 +1209,8 @@ def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch):
         failed = len(calls) == 1
         xml = (f'<testcase file="{first}"/><testcase file="{second}"><failure/></testcase>' if failed
                else f'<testcase file="{second}"/>')
+        if full:
+            xml = xml.replace('file="tests/', 'file="../tests/')
         (tmp_path / 'backend-files.xml').write_text(
             f'<testsuites><testsuite tests="{2 if failed else 1}">{xml}</testsuite></testsuites>')
         if failed:
@@ -1209,7 +1218,8 @@ def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch):
         return []
 
     def execute():
-        return scope['run_selected'](cache, cache_module(), '后端选测', tmp_path, args, {}, runner, lambda: None)
+        return scope['run_selected'](cache, cache_module(), '后端全量' if full else '后端选测',
+                                     tmp_path, args, {}, runner, lambda: None)
 
     with pytest.raises(subprocess.CalledProcessError):
         execute()
@@ -1375,3 +1385,37 @@ def test_profit_expression_reuse_requires_unchanged_scope_and_known_callers(tmp_
     assert plan(cached.replace('expression()', 'expression(include_unfinished_installments=True)'))['mode'] == 'full'
     put('backend/app/finance/overview/extra.py', 'from app.operations._shared import period_order_query\n')
     assert plan(cached)['mode'] == 'full'
+
+
+def test_warm_failure_finishes_independent_gates_and_blocks_receipt(tmp_path, monkeypatch):
+    import subprocess
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import local_release as release
+    commit = 'd' * 40
+    monkeypatch.setattr(release, 'ROOT', tmp_path)
+    monkeypatch.setattr(release, 'git', lambda op, *_: commit if op == 'rev-parse' else '')
+    plan = dict(mode='full', severity='P0', base='b' * 40, paths=['backend/app/api.py'])
+    calls = []
+
+    def run(cwd, args, env):
+        calls.append(args)
+        if 'run_regression.py' in args or 'test:e2e:parallel' in args:
+            raise subprocess.CalledProcessError(1, args)
+        return []
+
+    monkeypatch.setattr(release, 'run_serial_gate', run)
+    with pytest.raises(subprocess.CalledProcessError):
+        release.run_gates(commit, '1.2.3', plan, production_version='1.2.2', warm=True)
+    assert any('test:full:all' in cmd for cmd in calls)
+    assert any('test:e2e:parallel' in cmd for cmd in calls)
+    assert calls[-1] == ['npm', 'run', 'build']
+    report = next((tmp_path / 'outputs/local-release/reports').glob('*/release-test-report.md')).read_text()
+    assert '| 结果 | 失败 |' in report and '| 后端全量 | 失败 |' in report and '| 浏览器 E2E | 失败 |' in report
+    assert not cache_module().warm_receipt(commit).exists()
+    calls.clear()
+    monkeypatch.setattr(release, 'run_serial_gate', lambda cwd, args, env: calls.append(args) or [])
+    gates, _ = release.run_gates(commit, '1.2.3', plan, production_version='1.2.2', warm=True)
+    assert '前端全量' in gates and '前端全量' in plan['stage_cache']
+    assert not any('test:full:all' in cmd for cmd in calls)
+    assert any('run_regression.py' in cmd for cmd in calls)
+    assert any('test:e2e:parallel' in cmd for cmd in calls)

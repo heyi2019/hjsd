@@ -996,11 +996,18 @@ def test_release_presentation_requires_only_literal_changes(monkeypatch):
     base, commit = 'b' * 40, 'a' * 40
     monkeypatch.setattr(module, 'backend_selection_understood', lambda _: True)
     monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['backend/app/customers/shared/list_filters.py'])
-    with monkeypatch.context() as patch:
-        for text, expected in (('# 新注释', 'P3'), ('limit = 1', 'P2')):
-            blobs = iter(('# 旧注释', text))
-            patch.setattr(module.subprocess, 'run', lambda *a, **kw: SimpleNamespace(stdout=next(blobs).encode()))
-            assert module.release_test_plan(commit, {'commit': base})['severity'] == expected
+    def git_result(args, **kwargs):
+        if args[:3] == ['git', 'diff', '--raw']:
+            return SimpleNamespace(stdout=b'', returncode=0)
+        assert args[:2] == ['git', 'show']
+        rev, name = args[2].split(':', 1)
+        assert name == module.release_diff_paths()[0]
+        return SimpleNamespace(stdout={base: before, commit: after}[rev].encode(), returncode=0)
+
+    monkeypatch.setattr(module.subprocess, 'run', git_result)
+    before = '# 旧注释'
+    for after, expected in (('# 新注释', 'P3'), ('limit = 1', 'P2')):
+        assert module.release_test_plan(commit, {'commit': base})['severity'] == expected
     monkeypatch.setattr(module, 'release_diff_paths', lambda *_: ['docs/说明.md', 'backend/app/finance/overview/balances.py'])
     assert module.release_test_plan(commit, {'commit': base})['severity'] == 'P0'
     for path, before, after, expected in (
@@ -1011,8 +1018,6 @@ def test_release_presentation_requires_only_literal_changes(monkeypatch):
         ('Card.css', 'gap: 8px;', 'gap: 9px;\ndisplay: none;', 'P0'),
     ):
         monkeypatch.setattr(module, 'release_diff_paths', lambda *_, name=path: ['frontend/src/finance/' + name])
-        blobs = iter((before, after))
-        monkeypatch.setattr(module.subprocess, 'run', lambda *a, **kw: SimpleNamespace(stdout=next(blobs).encode()))
         plan = module.release_test_plan(commit, {'commit': base})
         assert plan['severity'] == expected
         if expected == 'P3':

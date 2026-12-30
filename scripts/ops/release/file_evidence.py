@@ -1,4 +1,4 @@
-"""预热选测失败后，按原运行器的完整文件结果续跑。全量和强制检查不读取此缓存。"""
+"""预热失败后按原运行器的完整文件结果续跑。正式门禁与强制检查不读取此缓存。"""
 import hashlib
 import json
 from pathlib import Path
@@ -20,6 +20,8 @@ def passing_files(report, root):
                     return set()
                 for case in cases:
                     name = case.attrib['file']
+                    if name.startswith('../tests/backend/'):
+                        name = name[3:]
                     (rejected if len(case) else passed).add(name)
         else:
             data = json.loads(report.read_text())
@@ -46,9 +48,11 @@ def file_keys(tree, files, environment):
 
 
 def _targets(title, cwd, args, env, tree):
-    if title == '后端选测' and 'run_regression.py' in args:
+    if title in {'后端全量', '后端选测'} and 'run_regression.py' in args:
         lines = subprocess.check_output([*args, '--list'], cwd=cwd, env=env, timeout=45, text=True).splitlines()
         if not lines or '降级全量' in lines[0]:
+            return set()
+        if title == '后端全量' and lines[0] != '# ci':
             return set()
         targets = lines[1:]
     elif title == '后端选测' and args[:2] == ['bash', 'scripts/ops/test-local.sh']:
@@ -92,7 +96,9 @@ def shared_tests(root, files):
 def run_selected(cache, module, title, cwd, args, env, runner, check):
     root = cache.root
     context = cache.context
-    backend = title == '后端选测'
+    backend = title in {'后端选测', '后端全量'}
+    if backend and env.get('PYTEST_ADDOPTS'):
+        return runner(cwd, args, env)
     try:
         listing = subprocess.check_output(['git', 'ls-tree', '-rz', context['commit']], cwd=root, timeout=20)
         tree = {p: meta for entry in listing.decode().split('\0') if entry
@@ -131,7 +137,9 @@ def run_selected(cache, module, title, cwd, args, env, runner, check):
         # 进程失败但所有用例通过时，可能存在收尾或全局错误，不能跳过整批。
         return runner(cwd, args, env)
     if backend:
-        flags = ['-o', 'junit_family=xunit1', f'--junitxml={report}', *[f'--deselect={p}::' for p in sorted(hits)]]
+        flags = ['-o', 'junit_family=xunit1', f'--junitxml={report}']
+        for path in sorted(hits):
+            flags.extend([f'--deselect={path}::', f'--deselect=../{path}::'])
         env = dict(env, PYTEST_ADDOPTS=(env.get('PYTEST_ADDOPTS', '') + ' ' + shlex.join(flags)).strip())
     else:
         args = [*args, *(['--', '--'] if 'test:changed' in args else []),

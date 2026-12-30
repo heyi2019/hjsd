@@ -1819,7 +1819,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             if warm:
                 # 仅约束预检子进程，保留正式发布的调度和缓存身份。
                 child_env = {**child_env, "HEIJIN_COMMIT_WARMUP": "1", "GOMAXPROCS": "4", "RAYON_NUM_THREADS": "4"}
-            if warm and cache_enabled and not plan.get('fresh_checks') and title in {'后端选测', '前端选测'}:
+            if warm and cache_enabled and not plan.get('fresh_checks') and title in {'后端全量', '后端选测', '前端选测'}:
                 selected = runpy.run_path(str(Path(__file__).with_name('release') / 'file_evidence.py'))
                 test_locations[title] = selected['run_selected'](
                     cache, cache_module, title, cwd, args, child_env, run_serial_gate, check_candidate)
@@ -1936,17 +1936,31 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
         if parallel:
             run_parallel()
         else:
-            for index, (title, _, _) in enumerate(commands[1:-1], 1):
-                if warm and checkpoint and checkpoint(commands[index-1][0], durations, scheduled[index:]):
-                    handed_off = True
-                    return [], ''
-                run_step(title, lambda title=title: run_command(title))
-        if warm and checkpoint and checkpoint(commands[-2][0], durations, scheduled[-1:]):
-            handed_off = True
-            return [], ''
-        run_step("前端生产构建", lambda: run_command("前端生产构建"))
-        if warm and checkpoint:
-            checkpoint("前端生产构建", durations, [])
+            first_failure = None
+            for index, (title, _, _) in enumerate(commands[1:], 1):
+                if warm and checkpoint:
+                    previous = commands[index - 1][0]
+                    label = previous + '（失败）' if previous in failures else previous
+                    if checkpoint(label, durations, scheduled[index:]):
+                        if first_failure:
+                            raise first_failure
+                        handed_off = True
+                        return [], ''
+                try:
+                    run_step(title, lambda title=title: run_command(title))
+                except subprocess.CalledProcessError as exc:
+                    # 仅预热允许独立命令失败后继续。依赖、候选一致性及中断仍立即停止。
+                    if not warm or not 0 < exc.returncode < 128 or title in reused:
+                        raise
+                    check_candidate()
+                    first_failure = first_failure or exc
+                    print(f'{title}失败，继续独立检查，本轮不能签发通过凭据', flush=True)
+            if warm and checkpoint:
+                checkpoint('预热失败' if first_failure else '前端生产构建', durations, [])
+            if first_failure:
+                raise first_failure
+        if parallel:
+            run_step("前端生产构建", lambda: run_command("前端生产构建"))
         # 测试失败不触碰生产快照。每个成功候选仍用当时的真实数据验证一次。
         schema_digest = "" if warm else run_step("线上结构恢复演练", lambda: check_production_schema(env))
         succeeded = True

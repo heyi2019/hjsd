@@ -78,7 +78,7 @@ describe("全量回归层调度", () => {
         const log = join(root, "jobs.log");
         const result = spawnSync(process.execPath, [join(scripts, "test-full-sharded.mjs"), "--all"], {
           cwd: join(root, "frontend"),
-          env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}`, JOB_LOG: log, FAILED_JOB: failedJob },
+          env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}`, JOB_LOG: log, FAILED_JOB: failedJob, HEIJIN_COMMIT_WARMUP: "0" },
           encoding: "utf8",
           timeout: 10_000,
         });
@@ -90,6 +90,17 @@ describe("全量回归层调度", () => {
         else expect(jobs).toContain("test:react");
         expect(jobs).not.toContain("test:react-deep");
         expect(result.stderr).toContain("跳过");
+        const warmLog = join(root, "warm.log");
+        const warm = spawnSync(process.execPath, [join(scripts, "test-full-sharded.mjs"), "--all"], {
+          cwd: join(root, "frontend"), encoding: "utf8", timeout: 10_000,
+          env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}`, JOB_LOG: warmLog,
+            FAILED_JOB: failedJob, HEIJIN_COMMIT_WARMUP: "1" },
+        });
+        expect(warm.status).toBe(1);
+        const continued = readFileSync(warmLog, "utf8");
+        expect(continued).toContain("test:react ");
+        expect(continued).toContain("test:react-deep");
+        expect(warm.stderr).not.toContain("跳过");
         if (failedJob === "test:react") {
           expect(result.stdout).toContain("==> 前端分层 fast files=1 tests=2");
           expect(result.stdout).not.toContain("==> 前端分层 react ");

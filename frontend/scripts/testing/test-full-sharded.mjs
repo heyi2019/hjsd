@@ -234,6 +234,7 @@ const layerDesc = mode === "deep-only"
     ? `全量（含 deep）：fast ${fastFiles.length} / quick ${quickFiles.length} / react ${reactFiles.length} / react-deep ${deepFiles.length}`
     : `日常（不含 deep）：fast ${fastFiles.length} / quick ${quickFiles.length} / react ${reactFiles.length}（react-deep ${deepFiles.length} 移出，由 test:full:deep 承担）`;
 console.log(`${layerDesc}，fast + quick 并行，react${mode === "all" ? " + react-deep" : ""} 串行`);
+const continueWarmup = mode === "all" && process.env.HEIJIN_COMMIT_WARMUP === "1";
 const failures = [];
 const parallelJobs = mode === "deep-only" ? [] : jobs.splice(0, 2);
 if (parallelJobs.length > 0) {
@@ -241,7 +242,7 @@ if (parallelJobs.length > 0) {
   if (failures.length === 0) console.log("✓ fast + quick 并行完成");
 }
 for (const [index, [name, args, timeout]] of jobs.entries()) {
-  if (failures.length > 0 || interruptedBy) {
+  if (interruptedBy || (failures.length > 0 && !continueWarmup)) {
     console.error(`已有测试层失败，跳过后续层：${jobs.slice(index).map(([title]) => title).join("、")}`);
     break;
   }

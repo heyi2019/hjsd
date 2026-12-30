@@ -1,3 +1,4 @@
+import { OpeningStatus, useOpeningWait } from "@/shared/ui/modals/ModalLoading";
 import { AuditOutlined, CheckCircleOutlined, MinusCircleOutlined, SafetyCertificateOutlined, SwapOutlined, UnlockOutlined, WalletOutlined } from "@ant-design/icons";
 import { countCustomFields } from "@/shared/lib/formExtra";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
@@ -115,6 +116,9 @@ export function FundsActionModal({
   const inlineSubmit = inline && fieldConfig.ready && (compactActions
     ? <CompactActions divider={false} cancelDisabled={write.pending}>{submitButton}</CompactActions>
     : submitButton);
+  const waiting = useOpeningWait(open ? scope : undefined,
+    !fieldConfig.ready && !fieldConfig.error);
+  if (waiting) return <OpeningStatus title={title} onCancel={onCancel} />;
   return (
     <BusinessRegistrationModal h5Card h5FormCards={h5FormCards}
       desktopMinWidth={fieldCount > 2 ? 900 : 720}

@@ -49,11 +49,11 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
   const submitButton = (
     <PermissionButton permission={editTarget ? "studio.update" : capital === "投资款" ? "studio.invest" : capital === "利润提取" ? "studio.withdraw" : "studio.create"} type="primary" htmlType="submit" form={formId}
       className={mobile ? "h5-form-submit" : undefined}
-      loading={write.pending} disabled={!employeesReady || !fundsReady}>
+      loading={write.pending} disabled={!fieldConfig.ready || !employeesReady || !fundsReady}>
       {editTarget ? "保存修改" : "登记入账"}
     </PermissionButton>
   );
-  const inlineSubmit = mobile && fieldConfig.ready && submitButton;
+  const inlineSubmit = mobile && submitButton;
   return (
       <BusinessRegistrationModal
         desktopMinWidth={900}
@@ -67,7 +67,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
         maskClosable={!write.pending}
         onCancel={() => { if (!write.isPending()) { closeRegister(); onClose?.(); } }}
         cancelButtonProps={{ disabled: write.pending }}
-        footer={!mobile && fieldConfig.ready ? submitButton : null}
+        footer={!mobile ? submitButton : null}
         formProps={{
           id: formId,
           className: mobile ? "studio-ledger-form" : undefined,
@@ -77,7 +77,7 @@ export function StudioRegisterModal({ pools, expenseItems, incomeItems, actions,
           form: registerForm,
           initialValues,
           disabled: write.pending,
-          onFinish: (values) => { if (employeesReady) void submitRegister(values); },
+          onFinish: (values) => { if (fieldConfig.ready && employeesReady) void submitRegister(values); },
         }}
         renderContent={(registrationForm) => (
           <>

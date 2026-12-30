@@ -2202,11 +2202,10 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
     # 业务测试与读盘守卫分开核验，工具新增、删除不改变业务文件的公共键。
     for path in ('docs/testing/测试规范.md', 'docs/发布流程.md', 'tests/config/case_priority_reviews.csv', 'scripts/ops/local_release.py',
                  'tests/backend/unit/system/release/test_release_local_contract.py',
-                 'frontend/scripts/testing/shared-ui-impact.mjs'):
+                 'frontend/scripts/testing/shared-ui-impact.mjs', 'frontend/scripts/testing/test-full-sharded.mjs'):
         revised = keys(**{path: 'new'})
         assert revised[a] == before[a] and revised[b] != before[b]
-    for path in ('package-lock.json', 'tests/config/setup.ts', 'frontend/vitest.config.ts',
-                 'frontend/scripts/testing/test-full-sharded.mjs'):
+    for path in ('package-lock.json', 'tests/config/setup.ts', 'frontend/vitest.config.ts'):
         assert all(keys(**{path: 'new'})[test] != before[test] for test in deps)
     with pytest.raises(KeyError):
         scope['frontend_keys'](tree, dict(local=[a, b], deps=deps), 'env')
@@ -2387,16 +2386,35 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
         return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
                                         *args], cwd=tmp_path, text=True).strip()
     git('init', '-q')
+    runner, reporter, changed = ['frontend/scripts/testing/' + name + '.mjs'
+                                 for name in ('test-full-sharded', 'warm-reporter', 'test-changed')]
     for version in ('old', 'new'):
-        for name in (selector, cache_script):
+        for name in (selector, cache_script, runner, reporter, changed):
             (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(version)
-        git('add', '--', selector, cache_script)
+        git('add', '--', selector, cache_script, runner, reporter, changed)
         git('commit', '-qm', version)
     def revision(ref):
         rows = git('ls-tree', '-r', ref).splitlines()
         return {first: 'v1', rule: 'v1', **{row.split('\t')[1]: row.split('\t')[0] for row in rows}}
     prior, current = revision('HEAD^'), revision('HEAD')
+    schedule = system + 'test-full-sharded-scheduling.test.ts'
+    isolated = dict(local=[first, rule, schedule, second], deps={p: [p] for p in (first, rule, schedule, second)},
+                    externalTests=[rule, schedule, second])
+    fixture = {**current, schedule: 's', second: 'b'}
+    original_keys = keys(fixture, isolated, 'env')[0]
+    for script, affected in ((runner, schedule), (reporter, schedule), (changed, rule)):
+        edited = keys({**fixture, script: 'edited'}, isolated, 'env')[0]
+        assert {p for p in edited if edited[p] != original_keys[p]} == {affected, second}
+    historical = keys(prior, tools, 'env', old_runner=True)[0]
+    def recovered(snapshot):
+        return {p for candidate in web['prior_runner_keys'](tmp_path, 'HEAD', snapshot, 'env', tools, None)
+                for p, value in candidate.items() if historical[p] == value}
+    # 同时改选择器不允许借调度器迁移覆盖真实依赖。
+    assert recovered(current) == {first}
+    assert not recovered({**current, first: 'business edit'})
+    old_scripts = prior.copy()
+    prior.update({path: current[path] for path in (runner, reporter, changed)})
     old_keys = keys(prior, tools, 'env', old_tools=True)[0]
     def migrated(tree, env='env'):
         return {p for candidate in web['prior_tool_keys'](tmp_path, 'HEAD', tree, env, tools, None)
@@ -2410,12 +2428,23 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
     cases = {('chromium', name): (('system/smoke.spec.ts', line, 1, name), {})
              for line, name in enumerate(('one', 'two'), 1)}
     parts = {spec: dict(common='hooks', lines={'1': ['one'], '2': ['two']})}
+    original = web['browser_keys'](_repo.REPO_ROOT, {**old_scripts, spec: 'v1'}, 'env', cases,
+                                   parts=parts, old_runner=True)
+    scope = tmp_path / selector
+    scope.write_text('def select(paths, full): return "full", []')
+    def browser_history(**extra):
+        return list(web['prior_runner_keys'](tmp_path, 'HEAD', {**current, spec: 'v1', **extra},
+                                             'env', None, cases, parts))
+    assert original in browser_history()
+    assert original not in browser_history(**{'frontend/playwright.config.ts': 'changed'})
     monkeypatch.setattr(subprocess, 'check_output', lambda *a, **kw: json.dumps(parts))
     def browser(files):
         return web['browser_keys'](_repo.REPO_ROOT, files, 'env', cases)
     assert browser({**prior, spec: 'v1'}) == browser({**current, spec: 'v1'})
     for path in ('scripts/ops/test-e2e-parallel.py', 'frontend/playwright.config.ts', 'backend/app/core/security.py'):
         assert browser({**current, spec: 'v1', path: 'changed'}) != browser({**prior, spec: 'v1'})
+    for path in (runner, reporter, changed):
+        assert browser({spec: 'v1', path: 'new'}) == browser({spec: 'v1', path: 'old'})
     before = browser({spec: 'v1'})
     after = browser({spec: 'v1', first: 'new', 'tests/backend/integration/a.py': 'x', 'docs/README.md': 'x'})
     assert after == before

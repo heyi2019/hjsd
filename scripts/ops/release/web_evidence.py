@@ -76,6 +76,12 @@ def non_runtime(path):
 SELECTOR = 'scripts/ops/e2e_test_scope.py'
 WEB_CACHE = 'scripts/ops/release/web_evidence.py'
 SYSTEM_TESTS = 'tests/frontend/unit/system/'
+# 仅负责 Vitest 选测、分片和清单报告，不参与 Playwright 或业务模块加载。
+VITEST_TOOLS = {
+    'frontend/scripts/testing/test-full-sharded.mjs': SYSTEM_TESTS + 'test-full-sharded-scheduling.test.ts',
+    'frontend/scripts/testing/warm-reporter.mjs': SYSTEM_TESTS + 'test-full-sharded-scheduling.test.ts',
+    'frontend/scripts/testing/test-changed.mjs': SYSTEM_TESTS + 'test-changed.test.ts',
+}
 READER_INPUTS = {
     'tests/frontend/unit/settings/version_history/versionHistory.test.ts': (),  # 临时目录
     SYSTEM_TESTS + 'vite.config.test.ts': ('docs/版本管理.md',),
@@ -104,7 +110,7 @@ def reader_digest(test, tree, auxiliary, local, fallback):
     return digest(inputs)
 
 
-def frontend_keys(tree, graph, identity, *, legacy=False, previous=False, old_tools=False):
+def frontend_keys(tree, graph, identity, *, legacy=False, previous=False, old_tools=False, old_runner=False):
     """只收窄已登记的非运行输入。运行器、依赖锁、配置和未知路径仍共同校验。"""
     if not isinstance(graph['externalTests'], list):
         raise ValueError('缺少可校验的读盘清单')
@@ -125,6 +131,9 @@ def frontend_keys(tree, graph, identity, *, legacy=False, previous=False, old_to
     if not old and not old_tools and SELECTOR in tree:
         auxiliary.add(SELECTOR)
     local = set(graph['local'])
+    scoped = not (old or old_tools or old_runner)
+    if scoped:
+        auxiliary.update(VITEST_TOOLS.keys() & tree.keys())
     excluded = local | auxiliary
     shared = digest([identity, sorted(local) if old else None, {p: oid for p, oid in tree.items() if p not in excluded}])
     tools = digest({p: tree[p] for p in auxiliary})
@@ -136,6 +145,10 @@ def frontend_keys(tree, graph, identity, *, legacy=False, previous=False, old_to
     rule_test = SYSTEM_TESTS + 'test-changed.test.ts'
     if not old and not old_tools and rule_test in graph['deps']:
         readers[rule_test] = digest([readers.get(rule_test), tree.get(SELECTOR)])
+    if scoped:
+        for path, owner in VITEST_TOOLS.items():
+            if path in tree and owner in graph['deps']:
+                readers[owner] = digest([readers.get(owner), path, tree[path]])
     inputs = {}
     for p, files in graph['deps'].items():
         traced = graph.get('imports', {}).get(p)
@@ -249,15 +262,13 @@ def migrate_web(cache, module, receipt, tree, keys, fingerprints, graph, expecte
         print(f'旧版预热凭据独立核验通过 {len(verified)} 项', flush=True)
 
 
-def prior_tool_keys(root, commit, tree, identity, graph, expected, parts=None):
-    """旧版把选测工具计入公共输入。只重建这些字段，其他输入必须与候选树完全一致。"""
-    paths = [SELECTOR, WEB_CACHE] if graph is None else [SELECTOR]
+def tool_snapshots(root, commit, tree, paths, *, limit):
     if not all(tree.get(p, '').startswith('100644 blob ') for p in paths):
         return
     try:
-        # 覆盖当前旧格式及队列合并前的最近两次工具变更。不读取或执行历史脚本。
+        # 覆盖当前旧格式及队列合并前的最近工具变更。不读取或执行历史脚本。
         revisions = subprocess.check_output(
-            ['git', 'log', '--first-parent', '-2', '--format=%H', commit, '--', *paths],
+            ['git', 'log', '--first-parent', f'-{limit}', '--format=%H', commit, '--', *paths],
             cwd=root, stderr=subprocess.DEVNULL, text=True, timeout=10).splitlines()
         for rev in [None, *revisions]:
             prior = tree
@@ -268,19 +279,44 @@ def prior_tool_keys(root, commit, tree, identity, graph, expected, parts=None):
                 if not all(old.get(p, '').startswith('100644 blob ') for p in paths):
                     continue
                 prior = {**tree, **old}
-            if graph is None:
-                if parts is None:
-                    parts = browser_parts(root, tree)
-                yield browser_keys(root, prior, identity, expected, old_tools=True, parts=parts)
-            else:
-                keys, _ = frontend_keys(prior, graph, identity, old_tools=True)
-                if prior[SELECTOR] != tree[SELECTOR]:
-                    keys.pop(SYSTEM_TESTS + 'test-changed.test.ts', None)
-                    for test in set(graph['externalTests']) - READER_INPUTS.keys():
-                        keys.pop(test, None)
-                yield keys
+            yield prior
     except (OSError, KeyError, ValueError, subprocess.SubprocessError):
         return
+
+
+def prior_runner_keys(root, commit, tree, identity, graph, expected, parts=None):
+    """核验旧公共指纹。只恢复调度脚本的历史对象，业务输入始终来自当前候选。"""
+    def rebuild(snapshot):
+        if graph is None:
+            return browser_keys(root, snapshot, identity, expected, old_runner=True, parts=parts)
+        return frontend_keys(snapshot, graph, identity, old_runner=True)[0]
+
+    for prior in tool_snapshots(root, commit, tree, sorted(VITEST_TOOLS), limit=1):
+        changed = {p for p in VITEST_TOOLS if tree[p] != prior[p]}
+        keys = rebuild(prior)
+        if graph is not None and changed:
+            blocked = {VITEST_TOOLS[p] for p in changed} | (set(graph['externalTests']) - READER_INPUTS.keys())
+            for test, deps in graph['deps'].items():
+                if test in blocked or changed.intersection(deps):
+                    keys.pop(test, None)
+        yield keys
+
+
+def prior_tool_keys(root, commit, tree, identity, graph, expected, parts=None):
+    """旧版把选测工具计入公共输入。只重建这些字段，其他输入必须与候选树完全一致。"""
+    paths = [SELECTOR, WEB_CACHE] if graph is None else [SELECTOR]
+    for prior in tool_snapshots(root, commit, tree, paths, limit=2):
+        if graph is None:
+            if parts is None:
+                parts = browser_parts(root, tree)
+            yield browser_keys(root, prior, identity, expected, old_tools=True, parts=parts)
+        else:
+            keys, _ = frontend_keys(prior, graph, identity, old_tools=True)
+            if prior[SELECTOR] != tree[SELECTOR]:
+                keys.pop(SYSTEM_TESTS + 'test-changed.test.ts', None)
+                for test in set(graph['externalTests']) - READER_INPUTS.keys():
+                    keys.pop(test, None)
+            yield keys
 
 
 def scheduling_keys(root, commit, tree, identity, graph, expected):
@@ -406,6 +442,7 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
     paths = ({digest(k): 'tests/e2e/' + loc[0] for k, (loc, _) in expected.items()} if browser
              else {p: p for p in keys})
     def compatible():
+        yield from prior_runner_keys(root, ctx['commit'], tree, identity, data, expected, parts)
         yield from prior_tool_keys(root, ctx['commit'], tree, identity, data, expected, parts)
         if browser:
             yield shared_browser_keys(root, ctx['commit'], tree, identity, expected)
@@ -477,11 +514,13 @@ def browser_parts(root, tree):
         input=json.dumps(sorted(specs)), text=True, timeout=30))
 
 
-def browser_keys(root, tree, identity, expected, *, previous=False, fingerprints=None, old_tools=False, parts=None):
+def browser_keys(root, tree, identity, expected, *, previous=False, fingerprints=None, old_tools=False, parts=None, old_runner=False):
     specs = {p for p in tree if p.startswith('tests/e2e/') and p.endswith('.spec.ts')}
     select = runpy.run_path(str(root / 'scripts/ops/e2e_test_scope.py'))['select']
     shared, scoped = {}, {p: {} for p in specs}
     for path, oid in tree.items():
+        if not (previous or old_tools or old_runner) and path in VITEST_TOOLS:
+            continue
         # 选择器每次按候选树重算业务映射。执行器、配置、规格正文和回调仍独立核验。
         if not previous and not old_tools and path in (SELECTOR, WEB_CACHE):
             continue

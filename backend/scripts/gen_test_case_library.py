@@ -803,7 +803,7 @@ def _write_md(cases: list[dict], reg: dict, members=None, scenarios=None) -> Non
         by_type[c["测试层级"]] = by_type.get(c["测试层级"], 0) + 1
     lines.append(f"- 用例定义数：**{len(cases)}**（UT={by_type.get('UT',0)} / "
                  f"IT={by_type.get('IT',0)} / E2E={by_type.get('E2E',0)}）")
-    ui_count = sum(c["自动化测试文件及函数"].startswith("tests/ui/") for c in cases)
+    ui_count = sum(c["测试层级"] == "E2E" and c["自动化测试文件及函数"].startswith("tests/ui/") for c in cases)
     lines.append(f"- 浏览器用例分组：发布核心 {by_type.get('E2E', 0) - ui_count} 条，独立 UI 巡检 {ui_count} 条。")
     fallback_count = sum("默认P1待复核" in c.get("备注", "") for c in scenarios)
     lines.append(f"- 场景默认 P1 待复核：{fallback_count} 条，可在 CSV 的备注列筛选。")

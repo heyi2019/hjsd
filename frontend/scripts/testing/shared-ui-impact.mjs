@@ -145,6 +145,8 @@ export function sharedConsumers(root, paths, parents = reverseImports(root)) {
     const all = new Set([entry]);
     for (const file of all) {
       const name = relative(root, file).split(sep).join("/");
+      // 预加载器引用多个板块，调用它的页面不会因此渲染其他板块的组件。
+      if (name === "frontend/src/app/pagePrefetch.ts") continue;
       if (/^tests\/frontend\/.*\.(test|spec)\.tsx?$/.test(name)) tests.add(name);
       for (const parent of parents.get(file) ?? []) all.add(parent);
     }

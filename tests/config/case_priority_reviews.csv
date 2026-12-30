@@ -1482,7 +1482,7 @@ UT-SYS09-2104,de6a2724fb75d64b883c,P2,结构检查与诊断信息
 UT-SYS09-2105,6d7bd31c569158f9f658,P1,本地发布与回归选测
 UT-SYS09-2106,a75de2387faa87d2da4e,P1,本地发布与回归选测
 UT-SYS09-2107,9edf3cdd16d1d5c30d03,P0,实际核对付款账户、资金展示、身份/数据范围、敏感原文隔离或发布门禁证据完整性；核对：test_release_unit_only_changes_run_exact_files_without_unrelated_suites
-UT-SYS09-2108,96ac30035e9111463d43,P0,发布各门禁须使用相同的完整变更集
+UT-SYS09-2108,0301b7a301c80ca8a607,P0,发布各门禁须使用相同的完整变更集
 UT-SYS09-2109,a8b994afb8b4a49eba06,P0,静态检查逐项复用，失败即失效，构建与恢复演练每批执行
 UT-SYS09-2117,22bbce857eccedb178e2,P0,共享界面选测覆盖两端消费者并保留关键门禁
 UT-SYS09-2121,ddc9f4a01748286fca2d,P0,手机布局选测保留核心门禁，混入迁移回退全量

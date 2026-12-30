@@ -1096,7 +1096,9 @@ def test_selected_release_gates_use_same_complete_diff(tmp_path, monkeypatch):
             assert json.loads(path_file.read_text(encoding='utf-8')) == plan['backend_paths']
             executed.append('backend')
         if args[-1] == 'test:changed':
-            path_file = Path(args[1].split('=', 1)[1])
+            assert 'ERP_RELEASE_GATE=1' in args
+            [path_file] = [Path(arg.removeprefix('TEST_CHANGED_PATHS_FILE='))
+                           for arg in args if arg.startswith('TEST_CHANGED_PATHS_FILE=')]
             assert json.loads(path_file.read_text(encoding='utf-8')) == plan['frontend_paths']
             executed.append('frontend')
         return []

@@ -965,3 +965,68 @@ def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp
     assert release.warm_test_plan(later, state)['backend_tests'] == [a, b]
     warm.CACHE.warm_receipt(anchor).unlink()
     assert release.warm_test_plan(later, state)['mode'] == 'full'
+
+
+def test_backend_business_reuse_checks_stage_without_frontend_success(tmp_path, monkeypatch):
+    """后端通过后独立复用，发布专项与前端失败补测不能省略，业务变更和作废记录阻止复用。"""
+    import subprocess
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import release_warmup as warm
+    release = warm.release
+
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                                        *args], cwd=tmp_path, text=True).strip()
+
+    def change(path, content):
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(content)
+        git('add', '--', path)
+        git('commit', '-qm', path)
+        return git('rev-parse', 'HEAD')
+
+    git('init', '-q')
+    change('.gitignore', 'outputs/\nshared-evidence/\n')
+    base = change('VERSION', '1.2.3')
+    state = {'commit': base}
+    monkeypatch.setattr(warm, 'ROOT', tmp_path)
+    monkeypatch.setattr(release, 'ROOT', tmp_path)
+    monkeypatch.setattr(release, 'git', git)
+    monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '0')
+    anchor = change('backend/app/core/security.py', 'active = True')
+    module = release.gate_cache_module()
+    original = release.release_test_plan(anchor, state)
+    cache = module.GateCache(tmp_path, anchor, '1.2.3', original, release.gate_environment(module), tmp_path / 'run')
+    commands = release.gate_commands(original)
+    title, cwd, args = next(c for c in commands if c[0] == '后端全量')
+    assert cache.record(title, cwd, args, *evidence(tmp_path, cache, title))
+    change('frontend/src/settings/users/members/useUserOptions.ts', 'export const users = [];')
+    candidate = change('scripts/ops/release_warmup.py', 'enabled = True')
+    plan = release.warm_test_plan(candidate, state)
+    gates = release.required_gates(plan)
+    assert '后端全量' not in gates and {'后端选测', '前端全量', '浏览器 E2E'} <= set(gates)
+    assert 'tests/backend/unit/system/release' in plan['backend_paths']
+    assert 'tests/backend/unit/settings/lists/test_list_scope_ui_parity.py' in plan['backend_paths']
+    release.validate_test_plan(plan, candidate, state)
+    with monkeypatch.context() as changed:
+        changed.setenv('BUSINESS_TEST_ENV', 'changed')
+        assert '后端全量' in release.required_gates(release.warm_test_plan(candidate, state))
+    calls = []
+    monkeypatch.setattr(release, 'run_serial_gate', lambda cwd, args, env: calls.append(args) or [])
+    warm.snapshot(base, candidate, tmp_path / 'outputs' / candidate)
+    assert any('tests/backend/unit/system/release' in args for args in calls)
+    assert not any('--backend-only' in args for args in calls)
+    scripts = change('scripts/ops/release/gate_cache.py', 'cache = True')
+    initial = release.release_test_plan(scripts, {'commit': candidate})
+    assert initial['tooling_only'] and 'tests/backend/unit/system/release' in initial['backend_paths']
+    special = release.warm_test_plan(scripts, state)
+    assert special['tooling_only'] and special['warm_previous']['commit'] == candidate
+    assert not {'后端全量', '前端全量', '浏览器 E2E'}.intersection(release.required_gates(special))
+    release.validate_test_plan(special, scripts, state)
+    business = change('backend/app/core/security.py', 'active = False')
+    assert '后端全量' in release.required_gates(release.warm_test_plan(business, state))
+    cache.invalidate(title, cwd, args)
+    for commit, saved in ((candidate, plan), (scripts, special)):
+        with pytest.raises(ValueError):
+            release.validate_test_plan(saved, commit, state)

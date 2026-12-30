@@ -434,7 +434,34 @@ def release_test_plan(commit: str, production: dict, *, browser_only: bool = Fal
     paths = release_diff_paths(base, commit)
     if not paths:
         return {'mode': 'full', 'severity': 'P0', 'base': base, 'paths': [], 'reason': '无法确认祖先关系或完整变更范围'}
+    impact = release_impact_module()
+    coverage = impact.backend_specialties(paths)
+    if coverage and not coverage['web']:
+        return impact.release_specialty_plan(base, paths, coverage)
     return classify_test_paths(base, commit, paths, browser_only=browser_only)
+
+
+def business_reuse_plan(module, full, source, ancestors, version, environment, pinned):
+    """整轮未通过时仅抵扣有原始通过证据的后端业务测试，整套前端仍须补齐。"""
+    impact = release_impact_module()
+    for previous in ancestors:
+        if not re.fullmatch('[0-9a-f]{40}', previous):
+            continue
+        delta = release_diff_paths(previous, source)
+        if not delta:
+            continue
+        coverage = impact.backend_specialties(delta)
+        if not coverage:
+            break
+        try:
+            link = module.backend_reference(ROOT, previous, full['base'], version, environment, gate_commands)
+        except (KeyError, TypeError, AttributeError, OSError, ValueError, subprocess.SubprocessError):
+            continue
+        if link and (pinned is None or pinned == link):
+            return dict(full, mode='full', warm_previous=link, warm_paths=delta, warm_severity='P0',
+                        backend_special=True, backend_paths=coverage['tests'],
+                        impact_scope='复用后端业务测试，补跑专项、完整前端和核心浏览器测试')
+    return full
 
 
 def warm_test_plan(commit: str, production: dict, *, pinned=None) -> dict:
@@ -458,6 +485,8 @@ def warm_test_plan(commit: str, production: dict, *, pinned=None) -> dict:
         return full
 
     environment = gate_environment(module)
+    if pinned and pinned.get('backend_only'):
+        return business_reuse_plan(module, full, source, ancestors, version, environment, pinned)
     for previous in ancestors:
         if not re.fullmatch('[0-9a-f]{40}', previous) or not module.warm_receipt(previous).is_file():
             continue
@@ -471,19 +500,25 @@ def warm_test_plan(commit: str, production: dict, *, pinned=None) -> dict:
         if not delta or any(path in module.VERSION_FILES for path in delta):
             return full
         current = classify_test_paths(previous, commit, delta, browser_only=False)
-        if current.get('tooling_only'):
-            return full
-        if current['mode'] == 'full':
-            # 共享界面无法定位页面时扩大前端覆盖；后端须有完整历史及相同输入。
-            if not all(module.independent_ui(path) for path in delta):
+        impact = release_impact_module()
+        coverage = impact.backend_specialties(delta)
+        if coverage and not coverage['web']:
+            current = impact.release_specialty_plan(previous, delta, coverage)
+        elif current['mode'] == 'full':
+            if not coverage:
                 return full
-            server = module.full_inputs(ROOT, previous).get('后端全量')
-            if not server or server != module.full_inputs(ROOT, source).get('后端全量'):
-                return full
-            current['frontend_only'] = True
+            independent = all(module.independent_ui(path) for path in delta)
+            server = module.full_inputs(ROOT, previous).get('后端全量') if independent else None
+            if server and server == module.full_inputs(ROOT, source).get('后端全量'):
+                current['frontend_only'] = True
+            else:
+                current.update(backend_special=True, backend_paths=coverage['tests'],
+                               impact_scope='后端业务复用，补跑跨端契约与关联专项')
         # 后续选测读取实际依赖路径；发布记录和验包始终使用生产基准与完整路径。
         return dict(current, base=base, paths=full['paths'], severity=full['severity'],
                     warm_previous=link, warm_paths=delta, warm_severity=current['severity'])
+    if full['mode'] == 'full' and pinned is None:
+        return business_reuse_plan(module, full, source, ancestors, version, environment, pinned)
     return full
 
 
@@ -1145,6 +1180,8 @@ def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) 
     backend_test = ("后端单元测试", ROOT, ["bash", "scripts/ops/test-local.sh", "tests/backend/unit", "-n", "4", "--dist=loadfile", "-q"]) if unit else (
         "后端选测" if selected else "后端全量", backend, backend_args,
     )
+    if plan and plan.get('backend_special'):
+        backend_test = ('后端选测', ROOT, ['bash', 'scripts/ops/test-local.sh', *plan['backend_paths'], '-q'])
     frontend_test = ("前端单元测试", frontend, ['npm', 'run', 'test:unit']) if unit else (
         "前端选测" if selected else "前端全量", frontend, frontend_args,
     )
@@ -1502,6 +1539,8 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
     backend_test = None
     if mode != 'static':
         backend_test = {'selected': '后端选测', 'unit': '后端单元测试', 'full': '后端全量'}[mode]
+        if plan and plan.get('backend_special'):
+            backend_test = '后端选测'
         if backend_test in by_title:
             backend_titles.append(backend_test)
         frontend_test = {'selected': '前端选测', 'unit': '前端单元测试', 'full': '前端全量'}[mode]
@@ -1787,6 +1826,8 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                     assertion = safe_assertion_source(item)
                     if assertion:
                         report.append(f"  - 断言（字面量已隐藏）：`{assertion}`")
+        if plan and plan.get('backend_special'):
+            report += ['', '后端业务测试沿用已验证结果，补测范围：', *(f"- `{p}`" for p in plan['backend_paths'])]
         if plan and plan.get('warm_previous'):
             report += ['', f"增量预热基准 `{plan['warm_previous']['commit']}`，证据摘要 `{plan['warm_previous']['digest']}`",
                        f"本段选测 {plan['warm_severity']}，变更文件 {len(plan['warm_paths'])} 个",

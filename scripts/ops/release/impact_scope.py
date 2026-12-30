@@ -368,3 +368,49 @@ def browser_cases(root: Path, base: str, commit: str, browser: list[str], specs:
         return dict(sorted(lines.items()))
     except (OSError, ValueError, IndexError, subprocess.SubprocessError):
         return {}
+
+
+# 这些文件不改变服务运行代码；跨端读取、测试清单和发布执行器仍按专项验证。
+RELEASE_TESTS = 'tests/backend/unit/system/release'
+RELEASE_SUPPORT = {'scripts/ops/release_warmup.py', REVIEWS, FRONTEND_RULE_TEST,
+                   'tests/backend/unit/system/testing/test_manifest_parity.py'}
+CROSS_TESTS = [
+    'tests/backend/unit/settings/lists/test_list_scope_ui_parity.py',
+    'tests/backend/unit/system/contracts/test_api_contract.py',
+    'tests/backend/unit/system/test_settings.py',
+    'tests/backend/integration/settings/field_definitions/test_foundation_order_types_service.py',
+    'tests/backend/integration/settings/options/test_business_dictionary_contract.py',
+    'tests/backend/integration/business/orders/importing/test_order_import_template.py',
+    'tests/backend/integration/finance/cashflow/test_studio_cashflow_summary.py',
+]
+
+
+def backend_specialties(paths: list[str]) -> dict | None:
+    tooling = web = False
+    for path in paths:
+        if path in {'VERSION', 'frontend/VERSION', 'frontend/H5/VERSION'}:
+            continue
+        if path.startswith('docs/') and (path.endswith(('.md', '.txt')) or path == 'docs/testing/测试用例库.csv'):
+            continue
+        if (path in SELECTION_TOOLS or path in RELEASE_SUPPORT
+                or path.startswith(RELEASE_TESTS + '/test_') and path.endswith('.py')):
+            tooling = True
+        elif (path.startswith(('frontend/src/', 'frontend/H5/', 'tests/frontend/'))
+              and path.endswith(('.tsx', '.ts', '.css'))):
+            web = True
+        else:
+            return None
+    if not (tooling or web):
+        return None
+    tests = [RELEASE_TESTS, 'tests/backend/unit/system/testing'] if tooling else []
+    if web:
+        tests.extend(CROSS_TESTS)
+        if any(re.search(r'/(auth|users|permissions?|roles?)/', p) for p in paths):
+            tests.append('tests/backend/integration/settings/auth')
+    return {'web': web, 'tests': tests}
+
+
+def release_specialty_plan(base: str, paths: list[str], coverage: dict) -> dict:
+    return dict(mode='selected', severity='P2', base=base, paths=paths, tooling_only=True,
+                backend_paths=coverage['tests'], frontend_paths=[FRONTEND_RULE_TEST],
+                impact_scope='发布脚本专项', e2e_mode='none', e2e_paths=[])

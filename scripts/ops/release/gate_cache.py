@@ -121,7 +121,7 @@ def independent_ui(path: str) -> bool:
 
 
 @lru_cache(maxsize=8)
-def full_inputs(root: Path, commit: str) -> dict[str, str]:
+def full_inputs(root: Path, commit: str, legacy=False) -> dict[str, str]:
     """只缓存不可变 Git 对象的计算结果，不缓存通过状态、环境或报告校验。"""
     if not (root / '.git').exists():
         return {}
@@ -151,9 +151,12 @@ def full_inputs(root: Path, commit: str) -> dict[str, str]:
             runner = path in _RUNNERS
             unit = path.startswith('tests/frontend/unit/') and path.endswith(('.test.ts', '.test.tsx'))
             view = path.startswith(('frontend/src/', 'frontend/H5/')) and path.endswith(('.tsx', '.css'))
+            # 旧批次仅按当时的输入规则验原始记录，后续差异始终按当前规则检查。
+            isolated = (not path.startswith(('frontend/src/shared/', 'frontend/src/settings/imports/'))
+                        if legacy else independent_ui(path) or not path.startswith((
+                            'frontend/src/shared/', 'frontend/H5/shared/', 'frontend/src/settings/imports/')))
             independent = (view and panels and "PANEL_SOURCES" in panels and path.removeprefix('frontend/src/') not in panels
-                           and (independent_ui(path) or not path.startswith((
-                               'frontend/src/shared/', 'frontend/H5/shared/', 'frontend/src/settings/imports/'))))
+                           and isolated)
             if path == 'docs/testing/测试用例库.csv':
                 # 后端记录器依赖后端编号，不能忽略后端行或列结构。
                 data = io.StringIO(read('show', f'{commit}:{path}').decode('utf-8-sig'), newline='')
@@ -175,11 +178,11 @@ def full_inputs(root: Path, commit: str) -> dict[str, str]:
         return {}  # 输入不明时仅允许原候选原计划命中。
 
 
-def stage_inputs(root: Path, commit: str, plan: dict | None, title: str) -> str | None:
+def stage_inputs(root: Path, commit: str, plan: dict | None, title: str, *, legacy=False) -> str | None:
     if (plan and plan.get('mode') == 'full' and plan.get('severity') == 'P0'
             and re.fullmatch('[0-9a-f]{40}', plan.get('base') or '')
             and re.fullmatch('[0-9a-f]{40}', commit) and title in CACHEABLE):
-        tree = full_inputs(root, commit).get(title)
+        tree = full_inputs(root, commit, legacy).get(title)
         if tree:
             scope = {k: v for k, v in plan.items() if k not in EXECUTION_FIELDS | {'paths', 'reason'}}
             return digest({'full_tree': tree, 'scope': scope, 'stage': title})
@@ -283,6 +286,32 @@ def warm_stage(root, commit, version, plan, title):
     return source, previous, original, receipt['stages'][title]
 
 
+def backend_reference(root, source, base, version, environment, commands):
+    """只接受原始全量后端通过记录，允许同批前端未通过，禁止把后端专项升级成业务基准。"""
+    plan = {'mode': 'full', 'severity': 'P0', 'base': base}
+    directory = root / '<RUN>'
+    title, cwd, args = next(c for c in commands(plan, selection_dir=directory) if c[0] == '后端全量')
+    command = command_descriptor(root, directory, cwd, args)
+    context = {'version': version, 'environment': environment_digest(root, environment)}
+    for legacy in (False, True):
+        inputs = stage_inputs(root, source, plan, title, legacy=legacy)
+        if not inputs:
+            return None
+        key = evidence_key(context, title, command, inputs)
+        file = shared_directory() / 'entries' / f'{key}.json'
+        if not file.is_file():
+            if (shared_directory() / 'generations' / f'{key}.json').exists():
+                return None
+            continue
+        proof = json.loads(file.read_text())
+        if (proof['key'] != key or proof['context']['commit'] != source or 'warm_source' in proof
+                or proof['command'] != command or proof['context']['environment'] != context['environment']):
+            return None
+        validate_evidence(proof, root, source, version, plan, legacy=legacy)
+        return {'commit': source, 'digest': digest(proof), 'backend_only': True}
+    return None
+
+
 def verified_history(root, source, base, version, environment, commands, diff_paths):
     """逐段核对 Git 祖先、变更清单和原始测试证据，拒绝缺失、过期及已作废的批次。"""
     directory = root / '<RUN>'
@@ -318,10 +347,14 @@ def verified_history(root, source, base, version, environment, commands, diff_pa
         if (not re.fullmatch('[0-9a-f]{40}', previous) or not plan['warm_paths']
                 or diff_paths(previous, source) != plan['warm_paths']):
             raise ValueError('增量变更清单不完整')
+        if expected.get('backend_only'):
+            if expected != backend_reference(root, previous, base, version, environment, commands):
+                raise ValueError('后端业务测试来源失效')
+            return link
         source = previous
 
 
-def validate_evidence(proof: dict, root: Path, commit: str, version: str, plan: dict | None) -> None:
+def validate_evidence(proof: dict, root: Path, commit: str, version: str, plan: dict | None, *, legacy=False) -> None:
     try:
         context, title = proof['context'], proof['stage']
         if not isinstance(context, dict):
@@ -334,7 +367,7 @@ def validate_evidence(proof: dict, root: Path, commit: str, version: str, plan: 
                     or ref['digest'] != digest({k: v for k, v in proof.items() if k != 'warm_source'})
                     or (shared_directory() / 'generations' / f'{target_key}.json').exists()):
                 raise ValueError('升版来源变化或候选已执行独立检查')
-        inputs = stage_inputs(root, commit, plan, title)
+        inputs = stage_inputs(root, commit, plan, title, legacy=legacy)
         if (proof['schema'] != SCHEMA or context.get('schema') != SCHEMA or title not in CACHEABLE
                 or context['version'] != version or proof.get('inputs') != inputs
                 or (inputs is None and (context['commit'] != commit or context['plan'] != scope_digest(plan)))

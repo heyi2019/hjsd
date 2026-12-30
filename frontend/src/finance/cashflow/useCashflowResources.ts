@@ -112,11 +112,14 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     accounting_attribute: cashflowAttribute || undefined,
     category: cashflowCategory.trim() || undefined,
     keyword: cashflowKeyword.trim() || undefined,
-    sort_desc: cashflowSortDesc,
+  };
+  // 请求键按参数序列化，预取与明细页必须以同一顺序拼接列表选项。
+  const listOptions = {
+    sort_desc: cashflowSortDesc, include_proof_issues: true, include_proof_files: mobile ? undefined : true,
   };
   // 普通页签保留当前筛选和页码，总览下钻按目标的首屏查询。
   const pageParams = {
-    ...filters, include_proof_issues: true, include_proof_files: mobile ? undefined : true,
+    ...filters, ...listOptions,
     limit: cashflowPageSize, offset: (cashflowPage - 1) * cashflowPageSize,
   };
   // 同一会话、同一页的空结果也已加载完成。换条件或下钻时不能沿用旧汇总。
@@ -127,7 +130,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   function prepareCashflows(target?: CashflowDrilldown) {
     if (!pending || !periodState.ready || appliedKeyword !== initialKeyword) return;
     const params = target ? {
-      ...detailFilters(target), include_proof_issues: true, sort_desc: cashflowSortDesc, include_proof_files: pageParams.include_proof_files,
+      ...detailFilters(target), ...listOptions,
       limit: defaultPageSize, offset: 0,
     } : pageParams;
     const currentSession = captureApiSession();
@@ -241,7 +244,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     const isCurrent = captureApiSession();
     await exportAction.run(async () => {
       try {
-        const file = await cashflowsApi.exportCsv(filters);
+        const file = await cashflowsApi.exportCsv({ ...filters, sort_desc: cashflowSortDesc });
         if (!mounted.current || !isCurrent()) return;
         if (!file?.size) throw new Error("导出文件为空，请重试");
         downloadBlob(file, `资金流水-${today()}.csv`);

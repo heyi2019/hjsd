@@ -1,3 +1,4 @@
+import { Flex } from "antd";
 import { useState } from "react";
 import { SearchField } from "@/shared/ui/filters/SearchInput";
 import { BUSINESS_DICTIONARY_ENTRIES as entries, type BusinessDictionaryEntry } from "./businessDictionaryData";
@@ -17,20 +18,20 @@ export function BusinessDictionarySearch({ text, editor, locate }: {
     .some(value => value.toLowerCase().includes(word))) : [];
   const label = editor ? "定位编辑条目" : "搜索业务字典";
   return <div className="dictionary-search">
-    <SearchField type="search" aria-label={label} placeholder={editor ? "搜索并定位要修改的说明" : "搜索分类、条目或说明"}
-      value={query} maxLength={100} onChange={event => setQuery(event.target.value)}
-      onPressEnter={event => {
-        event.preventDefault();
-        if (!event.nativeEvent.isComposing && hits.length) { setQuery(""); locate(hits[0]); }
-      }} />
-    {word && <>
-      <small role="status">{hits.length ? "匹配 " + hits.length + " 条" : "没有匹配的说明，请换个关键词"}</small>
-      <div className="dictionary-hits">
-        {hits.map(entry => <button type="button" key={entry.id} onClick={() => { setQuery(""); locate(entry); }}>
-          <strong><Highlight text={(groupOf(entry) === "基础信息" ? "基础信息 · " : "") + entry.label} word={word} /></strong>
-          <span><Highlight text={text[entry.id]} word={word} /></span>
-        </button>)}
-      </div>
-    </>}
+    <Flex align="center" gap="small" wrap>
+      <SearchField type="search" aria-label={label} placeholder={editor ? "搜索并定位要修改的说明" : "搜索分类、条目或说明"}
+        value={query} maxLength={100} onChange={event => setQuery(event.target.value)}
+        onPressEnter={event => {
+          event.preventDefault();
+          if (!event.nativeEvent.isComposing && hits.length) { setQuery(""); locate(hits[0]); }
+        }} />
+      <small role="status">{!word ? "共 " + entries.length + " 条" : hits.length ? "匹配 " + hits.length + " 条" : "没有匹配的说明，请换个关键词"}</small>
+    </Flex>
+    {word && <div className="dictionary-hits">
+      {hits.map(entry => <button type="button" key={entry.id} onClick={() => { setQuery(""); locate(entry); }}>
+        <strong><Highlight text={(groupOf(entry) === "基础信息" ? "基础信息 · " : "") + entry.label} word={word} /></strong>
+        <span><Highlight text={text[entry.id]} word={word} /></span>
+      </button>)}
+    </div>}
   </div>;
 }

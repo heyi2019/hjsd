@@ -97,9 +97,6 @@
 @media (max-width: 640px) {
   .ui-filter-bar > * { flex: 1 1 100%; min-width: 0; }
   :is(.ui-filter-bar.ant-space, .studio-expense-filters) > * { flex: 0 1 auto; max-width: 100%; }
-  .ui-filter-bar > .ant-space-item:has(> .ui-filter-search),
-  .ui-filter-bar > .ui-filter-search { flex: 1 1 100%; max-width: 100%; }
-  .ui-filter-bar .ui-filter-search { width: 100%; }
 }
 
 @media (max-width: 640px) and (orientation: landscape) and (pointer: coarse),
@@ -114,7 +111,18 @@
   & .ui-filter-bar .ui-export-button {
     min-height: var(--ui-control-height);
   }
-  & .ui-h5-list-query :is(.ui-filter-search, .ant-picker) { width: 100%; }
+  /* 两个关键词可同排，筛选计数和主操作不改变搜索宽度。 */
+  --list-search-width: min(256px, 50vw - 32px);
+  & .ui-filter-bar > .ant-space-item:has(> .ui-filter-search),
+  & :is(.ui-filter-search, .ui-search-field) {
+    width: min(100%, var(--list-search-width));
+    flex: none;
+  }
+  & .ui-h5-list-query:has(> :is(.ui-filter-search, .ui-search-field)) {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  & .ui-h5-list-query .ant-picker { width: 100%; }
   /* 为两个完整日期留出空间，筛选计数较长或屏幕较窄时按钮自然换行。 */
   & .ui-h5-list-query:has(.ant-picker-range) {
     display: flex;
@@ -288,8 +296,9 @@
   & > .ant-space-item:first-child:has(> .ui-search-field) {
     grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: inherit;
+    grid-template-columns: repeat(2, minmax(0, var(--list-search-width)));
+    gap: inherit;
+    & > .ui-search-submit { grid-column: 1 / -1; }
   }
   & > .ant-space-item:has(> .ui-search-submit) { grid-column: 2 / -1; }
 }

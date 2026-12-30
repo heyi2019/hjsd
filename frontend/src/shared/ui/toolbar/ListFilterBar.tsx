@@ -40,7 +40,7 @@ export function ListFilterBar({ searchControl, primaryControl, periodControl, pe
     filterClassName,
   ].filter(Boolean).join(" ");
   const showPresets = periodControl?.props.showPresetsOutsideFilter;
-  const controls = <>{!collapsible && <>{primaryControl}{periodSuffix}</>}{searchControl}{!showPresets && presets}{range}{shortcuts}{filters}{sortAction}{exportAction}</>;
+  const controls = <>{!collapsible && <>{primaryControl}{periodSuffix}</>}{searchControl}{searchControl && sortAction}{!showPresets && presets}{range}{shortcuts}{filters}{!searchControl && sortAction}{exportAction}</>;
   const bar = filterLayout !== "space"
     ? <div id={filterId} className={className}>{controls}</div>
     : <Space id={filterId} wrap className={className}>{controls}</Space>;

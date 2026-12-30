@@ -165,7 +165,7 @@ export function GameCatalogPanel({ game, close, initial, onChanged }: { onChange
         setRefresh(n => n + 1);
       }} />
       <ErrorBanner error={error} />
-      {mobile && <div className="ui-h5-list-query">
+      {mobile && <div className="game-catalog__filters">
         {search}
         {!editorOpen && <PermissionButton permission="order-type.manage" type="primary" disabled={actionsDisabled}
           onClick={() => setAdding(true)}>新增{labels[kind]}</PermissionButton>}

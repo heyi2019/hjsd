@@ -1,6 +1,5 @@
 {
-  "search": 220,
-  "search-max": 256,
+  "search": 256,
   "period": 256,
   "presets": 144,
   "select": 140,

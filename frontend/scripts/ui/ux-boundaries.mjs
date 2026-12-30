@@ -531,7 +531,7 @@ export function inspectBoundaries(standard) {
   if (!mobile) {
     const t = standard.toolbar;
     for (const [selector, min, max = min] of [
-      [".ui-filter-search",t.search,t["search-max"]], [".ant-picker-range",t.period],
+      [".ui-filter-search",t.search], [".ant-picker-range",t.period],
       [".ui-toolbar-presets",t.presets], [".ui-toolbar-select:not(.ui-toolbar-select--long)",t.select],
       [".ui-toolbar-select--long",t.long], [".ui-filter-multi",t.person,Infinity], [".ui-export-button",t.export],
     ]) {

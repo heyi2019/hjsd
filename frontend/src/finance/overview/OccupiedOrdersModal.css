@@ -15,7 +15,7 @@
 }
 .occupied-orders-tools { margin-block: var(--space-3) var(--space-4); }
 .occupied-orders-tools .ui-search-field {
-  width: min(100%, var(--toolbar-search-max, 256px));
+  width: min(100%, var(--list-search-width, 256px));
   height: var(--ui-control-height);
 }
 .occupied-order-number { gap: var(--space-1); }

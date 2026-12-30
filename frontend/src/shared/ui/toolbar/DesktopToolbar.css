@@ -1,7 +1,7 @@
 /* 桌面工具栏按用途定宽。手机保留独立的折叠和内容宽度。 */
 .page-content--desktop, .settings-overlay {
-  --toolbar-search: 220px;
-  --toolbar-search-max: 256px;
+  --toolbar-search: 256px;
+  --list-search-width: var(--toolbar-search);
   --toolbar-period: 256px;
   --toolbar-select: 140px;
   --toolbar-long: 180px;
@@ -52,15 +52,16 @@
   justify-content: space-between;
 }
 .settings-overlay .ui-filter-search.ant-input-affix-wrapper {
-  width: min(100%, var(--toolbar-search-max));
   height: var(--ui-control-height);
   border-radius: var(--radius-toolbar);
 }
-.page-content--desktop .ui-desktop-toolbar :is(.ui-filter-search, .ui-ledger-search) {
-  flex: 1 1 var(--toolbar-search);
-  min-width: min(100%, var(--toolbar-search));
-  max-width: min(100%, var(--toolbar-search-max));
-  width: auto;
+:is(.page-content--desktop, .settings-overlay) :is(.ui-filter-search, .ui-search-field) {
+  flex: none;
+  width: min(100%, var(--list-search-width));
+}
+/* 搜索与日期可并排时，允许快捷期间单独折行。 */
+@container (width < 686px) {
+  .ui-desktop-toolbar:has(.ui-filter-search) .ui-toolbar-period { display: contents; }
 }
 .page-content--desktop :is(.ui-desktop-toolbar .ant-select-single, .ui-toolbar-select) {
   --select-size: var(--toolbar-select);

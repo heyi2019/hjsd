@@ -17,8 +17,8 @@
   padding: 0 var(--space-1) var(--space-1);
 }
 .config-center__header .ui-card-heading { margin: 0; font: var(--font-card-title); }
-.config-center__header .config-search { width: min(360px, 63%); }
-.settings-desktop .config-center__header .ant-input-affix-wrapper { width: 100%; border-radius: var(--space-px9); }
+.config-center__header .config-search { width: min(var(--list-search-width), 63%); }
+.settings-desktop .config-center__header .ant-input-affix-wrapper { border-radius: var(--space-px9); }
 .config-center__header .ant-input-prefix { color: var(--color-text-secondary); margin-right: 8px; }
 .config-center__groups { display: grid; min-width: 0; }
 .config-center__groups > [role="status"] { padding: var(--space-5); text-align: center; color: var(--color-text-secondary); }
@@ -239,7 +239,7 @@
 @media (min-width: 1280px) {
   .settings-desktop .config-center {
     display: grid;
-    grid-template-columns: 248px minmax(0, 1fr);
+    grid-template-columns: calc(var(--list-search-width) + 2 * var(--space-4) + 2 * var(--border-w)) minmax(0, 1fr);
     align-items: start;
     gap: var(--space-4);
     & .config-center__nav {
@@ -249,7 +249,7 @@
       gap: var(--space-3);
       min-width: 0;
     }
-    & .config-center__header { display: grid; gap: var(--space-2); }
+    & .config-center__header { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
     & .config-search { width: 100%; }
     & .config-center__groups {
       max-height: calc(100dvh - 260px);

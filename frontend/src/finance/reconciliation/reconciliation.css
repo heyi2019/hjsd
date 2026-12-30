@@ -147,7 +147,7 @@
 }
 .finance-desktop .account-check__tools .ui-toolbar-select { height: var(--ui-control-height); }
 .finance-desktop .account-check__tools .ui-search-field {
-  width: min(100%, var(--toolbar-search-max, 256px));
+  width: min(100%, var(--list-search-width, 256px));
   height: var(--ui-control-height);
 }
 .finance-desktop .account-check__negative .ui-money,

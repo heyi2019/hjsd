@@ -244,6 +244,18 @@ export function ListColumnsPanel() {
   </>;
 
   const controls = <>
+    {currentScope && !paginationOnly && <div className="list-columns__filters">
+      <SearchField aria-label="搜索列表字段" placeholder="搜索列名或字段键" value={query}
+        onChange={event => filter(event.target.value, visibility)} />
+      <Select aria-label="列显示状态" value={visibility} onChange={value => filter(query, value)}
+        options={[{ value: "all", label: "全部状态" }, { value: "visible", label: "已显示" }, { value: "hidden", label: "已隐藏" }]} />
+      <LocalActionButton disabled={!filtered} onResetFilter={() => filter("", "all")}>清空筛选</LocalActionButton>
+      <div role="status">
+        {filtered ? "匹配 " + matches.length + " / " + rows.length + " 列" : "共 " + rows.length + " 列"}
+        {showControls && " · 已选 " + selectedRowKeys.length + " 列"}
+        {can("field-definition.manage") && (filtered ? " · 清空筛选后可排序" : mobile && " · 长按列名拖动排序")}
+      </div>
+    </div>}
     <div className="list-columns__toolbar" data-testid="list-columns-master">
       <Typography.Text strong>列表</Typography.Text>
       <Select
@@ -274,18 +286,6 @@ export function ListColumnsPanel() {
       </>}
     </div>
 
-    {currentScope && !paginationOnly && <div className="list-columns__filters">
-      <SearchField aria-label="搜索列表字段" placeholder="搜索列名或字段键" value={query}
-        onChange={event => filter(event.target.value, visibility)} />
-      <Select aria-label="列显示状态" value={visibility} onChange={value => filter(query, value)}
-        options={[{ value: "all", label: "全部状态" }, { value: "visible", label: "已显示" }, { value: "hidden", label: "已隐藏" }]} />
-      <LocalActionButton disabled={!filtered} onResetFilter={() => filter("", "all")}>清空筛选</LocalActionButton>
-      <div role="status">
-        {filtered ? "匹配 " + matches.length + " / " + rows.length + " 列" : "共 " + rows.length + " 列"}
-        {showControls && " · 已选 " + selectedRowKeys.length + " 列"}
-        {can("field-definition.manage") && (filtered ? " · 清空筛选后可排序" : mobile && " · 长按列名拖动排序")}
-      </div>
-    </div>}
     {draft.dirty && <Typography.Text type="secondary">列表偏好尚未保存，保存或取消后可增删列、恢复默认。</Typography.Text>}
     {currentScope && <PermissionGate permission="field-definition.manage">
       <div ref={preferences}><ListViewEditor key={editorKey} scope={activeScope} columns={rows} positions={positions}
@@ -297,7 +297,7 @@ export function ListColumnsPanel() {
 
   if (mobile && loading && !scopes.length) return <div role="status" aria-label="正在加载数据"><H5ListSkeleton rows={3} /></div>;
   return (
-    <section className="ui-stack ui-stack--compact-heading list-columns-panel">
+    <section className="ui-stack list-columns-panel">
       <ConfirmDialog {...draft.confirm} title="放弃未保存的列表偏好？" danger
         description="切换后，当前列表的偏好修改将丢失。" okText="放弃并切换" cancelText="继续编辑" />
       <ErrorBanner error={writeError} />

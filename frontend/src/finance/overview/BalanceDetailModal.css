@@ -14,7 +14,7 @@
   font-size: var(--fs-subheadline);
 }
 .balance-detail-tools { margin-block: var(--space-3) var(--space-4); }
-.balance-detail-tools .ui-search-field { width: min(100%, var(--toolbar-search-max, 256px)); height: var(--ui-control-height); }
+.balance-detail-tools .ui-search-field { width: min(100%, var(--list-search-width, 256px)); height: var(--ui-control-height); }
 .balance-detail-tools .ant-segmented { min-height: var(--ui-control-height); align-items: center; }
 .balance-detail-table .ant-table-tbody > tr.ant-table-row > td.ant-table-cell .ui-money.ui-money--strong { font-weight: 600; }
 .balance-detail-table .balance-detail-negative .ui-money { color: var(--warning-ink); }

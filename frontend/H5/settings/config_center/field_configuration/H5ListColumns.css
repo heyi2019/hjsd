@@ -120,10 +120,8 @@
 }
 
 .h5-settings .list-columns__filters {
-  margin-top: var(--space-2);
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.h5-settings .list-columns__filters > .ui-search-field {
-  grid-column: 1 / -1;
+  margin-bottom: var(--space-2);
+  grid-template-columns: var(--list-search-width) minmax(0, 1fr);
+  & > button { justify-self: start; }
+  & > [role="status"] { grid-column: auto; }
 }

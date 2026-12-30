@@ -148,15 +148,15 @@ export function renderStandard(doc) {
   doc = doc.replace(/≥\d+px 最多 4 列，[^。]+。/g,
     "≥" + fourMin + "px 最多 4 列，≥" + tripleMin + "px 且不足 " + fourMin + "px 最多 3 列，超过 " +
     singleMax + "px 且不足 " + tripleMin + "px 最多 2 列，≤" + singleMax + "px 单列。");
-  doc = doc.replace(/单行搜索框按可用空间在[^。|\n]+工具栏与内容相隔 [\d.]+px/g,
-    "单行搜索框按可用空间在 " + toolbar.search + "–" + toolbar["search-max"] + "px 内调整，日期范围 " + toolbar.period +
+  doc = doc.replace(/单行搜索框[^。|\n]+工具栏与内容相隔 [\d.]+px/g,
+    "单行搜索框 PC 统一 " + toolbar.search + "px，H5 同一视口统一为半屏减 32px，最大 " + toolbar.search + "px，空间不足时先换行后限制在容器内，日期范围 " + toolbar.period +
     "px、日期快捷组 " + toolbar.presets + "px、标准导出按钮 " + toolbar.export + "px，工具栏与内容相隔 " + gaps.section[0] + "px")
     .replace(/PC 工具栏普通单选框 [^；|\n]+；人员多选框（[^）]+）宽度随已选姓名增长、下限 \d+px/g,
       "PC 工具栏普通单选框 " + toolbar.select + "px，长内容 " + toolbar.long + "px；人员多选框（`ToolbarMultiSelect`）宽度随已选姓名增长、下限 " + toolbar.person + "px")
     .replace(/页码、前后翻页及每页条数选择使用 [\d.]+px/g, "页码、前后翻页及每页条数选择使用 " + dimension("compact"))
     .replace(/≤\d+px 的电脑窄窗与手机沿用 H5。横屏高度 ≤\d+px/g,
       "≤" + viewport.narrow + "px 的电脑窄窗与手机沿用 H5。横屏高度 ≤" + viewport.landscapeHeight + "px");
-  for (const phrase of ["常规控件高 ", "单行搜索框按可用空间在 ", "PC 工具栏普通单选框 ", "每页条数选择使用 ", "的电脑窄窗与手机沿用 H5。横屏高度 ≤", "px 最多 4 列，≥"]) {
+  for (const phrase of ["常规控件高 ", "单行搜索框 PC 统一 ", "PC 工具栏普通单选框 ", "每页条数选择使用 ", "的电脑窄窗与手机沿用 H5。横屏高度 ≤", "px 最多 4 列，≥"]) {
     if (doc.split(phrase).length !== 2) throw Error("请检查规范正文中的标准值 " + phrase);
   }
   const cell = n => n == null ? "—" : n + "px";

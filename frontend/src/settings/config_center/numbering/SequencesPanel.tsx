@@ -1,7 +1,7 @@
 import { SearchField } from "@/shared/ui/filters/SearchInput";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 /** 编号序列只读面板：展示实际序列和按订单派生的编号规则。 */
-import { Descriptions, Typography } from "antd";
+import { Descriptions, Flex, Typography } from "antd";
 import { ListCard } from "@/shared/ui/lists/ListCard";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useState } from "react";
@@ -129,9 +129,11 @@ export function SequencesPanel() {
       {notificationSequence && <Typography.Paragraph type="warning">通知编号还剩 {notificationSequence.remaining} 个；用尽后需要生成通知的操作会失败，请联系管理员处理。</Typography.Paragraph>}
       {!error && (
         <>
-          <SearchField aria-label="搜索编号序列" placeholder="搜索分组、类别或编号前缀"
-            value={query} onChange={event => setQuery(event.target.value)}
-            suffix={<Typography.Text type="secondary" role="status">{matches.length} / {arrangedRows.length}</Typography.Text>} />
+          <Flex align="center" gap="small" wrap>
+            <SearchField aria-label="搜索编号序列" placeholder={mobile ? "搜索编号" : "搜索分组、类别或编号前缀"}
+              value={query} onChange={event => setQuery(event.target.value)} />
+            <Typography.Text type="secondary" role="status">{matches.length} / {arrangedRows.length}</Typography.Text>
+          </Flex>
           <DataTable<SequenceRow>
             className="settings-summary-records" h5Summary={["label", "current_value", "next_number"]}
             ariaLabel="编号序列"

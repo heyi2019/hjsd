@@ -787,6 +787,60 @@ test("工具栏搜索排在日期和其他筛选条件之前", { tag: "@mock-ui"
   }
 });
 
+test("工具栏搜索框同宽，窄窗与手机首行保留相邻控件", { tag: "@mock-ui" }, async ({ page }) => {
+  await page.route("**/api/list-columns*", route => route.fulfill({ json: [{
+    code: "LEDGER", label: "订单台账", columns: [{ key: "order_no", label: "订单号", locked: true, is_visible: true, sort_order: 0 }],
+  }] }));
+  await page.route("**/api/wechat/conversations*", route => route.fulfill({ json: { items: [], total: 0, limit: 20, offset: 0 } }));
+  for (const width of [1440, 641, 640, 390, 320]) {
+    const mobile = width <= 640;
+    await page.goto("about:blank");
+    await page.setViewportSize({ width, height: 844 });
+    async function check(name: string, neighbor?: string) {
+      const input = page.locator('input[aria-label="' + name + '"]:visible');
+      await expect(input).toBeVisible();
+      const size = await input.evaluate((node, selector) => {
+        const rect = node.closest(".ui-filter-search,.ui-search-field")!.getBoundingClientRect();
+        const sameRow = !selector || Array.from(document.querySelectorAll(selector)).some(other => {
+          const box = other.getBoundingClientRect();
+          return box.width && box.x >= rect.right && Math.abs(box.y + box.height / 2 - rect.y - rect.height / 2) < 2;
+        });
+        return [rect.width, Math.round(rect.height), Boolean(sameRow)];
+      }, neighbor);
+      expect.soft(size, width + " " + name).toEqual([mobile ? Math.min(256, width / 2 - 32) : 256, 36, true]);
+    }
+    await page.goto("/#/business");
+    await check("搜索库存账号", mobile ? ".ui-filter-toggle" : ".ant-picker-range");
+    await page.goto("/#/funds?tab=cashflows");
+    await check("流水搜索", mobile ? ".ui-filter-toggle" : ".ant-picker-range");
+    await page.goto("/#/operations");
+    await page.getByRole("tab", { name: "业务分析", exact: true }).click();
+    await page.getByRole("tab", { name: "订单利润", exact: true }).click();
+    if (mobile) await page.getByRole("button", { name: "筛选", exact: true }).click();
+    await check("订单号搜索", mobile ? ".ui-time-order" : ".ant-picker-range");
+    await page.goto("/#/workbench/acquisition");
+    await check("搜索会话", ".ui-search-field");
+    await check("搜索聊天内容");
+    if (mobile) await page.goto("/#/settings/config-center/field/list-columns");
+    else {
+      await page.goto("/#/settings");
+      await page.getByRole("tab", { name: "配置中心" }).click();
+      await page.getByRole("button", { name: "列表字段", exact: true }).click();
+    }
+    await check("搜索列表字段", ".list-columns__filters .ant-select");
+    await expect(page.locator(".list-columns__filters + .list-columns__toolbar:visible")).toBeVisible();
+    if (mobile) await page.goto("/#/settings/config-center/field/form-fields");
+    else await page.getByRole("button", { name: "表单字段", exact: true }).click();
+    await check("搜索字段", ".order-form-fields__search button");
+    if (mobile) await page.goto("/#/settings/config-center/sequence/sequences");
+    else await page.getByRole("button", { name: "编号序列", exact: true }).click();
+    await check("搜索编号序列", ".sequences-panel [role=status]");
+    if (mobile) await page.goto("/#/settings/business-dictionary");
+    else await page.getByRole("tab", { name: "业务字典", exact: true }).press("Enter");
+    await check("搜索业务字典", ".dictionary-search [role=status]");
+  }
+});
+
 test("工具栏随侧栏、双倍缩放等效视口和极窄屏重排，长查询与清空后仍可操作", { tag: "@mock-ui" }, async ({page}) => {
   await page.setViewportSize({width:1440,height:900});
   await page.goto("/#/customers");

@@ -61,8 +61,8 @@
   }
   & > .ant-space:has(.ant-select) {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    & .ant-space-item:has(.ant-input) { grid-column: 1 / -1; }
+    grid-template-columns: var(--list-search-width) minmax(0, 1fr);
+    & .ant-space-item { min-width: 0; }
   }
 }
 /* 同一获客分类的编码与名称并排，关键词占余宽，启用开关靠右。 */

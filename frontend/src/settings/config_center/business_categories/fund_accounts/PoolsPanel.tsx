@@ -167,7 +167,7 @@ export function PoolsPanel() {
               disabled={unavailable}
               title={row.status === "ACTIVE" ? "停用该资金账户" : "启用该资金账户"}
               description={row.status === "ACTIVE"
-                ? "停用后不可登记新的收支、划转或押金；已有押金仍可退回、登记损失或取消。请先确认账户余额与在途业务。"
+                ? "停用后不可登记新的收支、划转或押金。已有押金仍可登记退回或损失。请先确认账户余额与在途业务，停用后可重新启用。"
                 : "启用后可再次使用该账户登记收支。"}
               danger={row.status === "ACTIVE"}
               onConfirm={() => toggleStatus(row)}

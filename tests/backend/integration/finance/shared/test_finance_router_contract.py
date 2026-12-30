@@ -377,7 +377,7 @@ def test_router_rejects_deposit_deletion_and_keeps_hold(seeded_db):
     deposit = create_deposit(
         seeded_db, counterparty_id=deposit_counterparty(seeded_db), pool_id=1, amount=Decimal("100"), paid_on=TODAY, actor="pytest"
     )
-    with pytest.raises(Validation, match="押金不能删除，请使用取消"):
+    with pytest.raises(Validation, match="押金不能删除。实际退回时请登记退回，发生损失时请登记损失。"):
         delete_deposit_endpoint(deposit.id, db=seeded_db, user=_all_scope_user("deposit.update"))
     assert seeded_db.get(Deposit, deposit.id) is not None
     hold = seeded_db.scalar(select(Cashflow).where(

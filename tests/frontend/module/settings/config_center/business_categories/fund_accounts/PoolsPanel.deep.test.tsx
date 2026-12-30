@@ -111,6 +111,11 @@ describe("PoolsPanel.deep", () => {
     renderLight(<PoolsPanel />, { user: "admin" });
     const row = (await screen.findByText(pool)).closest("tr") as HTMLElement;
     await ui.click(within(row).getByRole("button", { name: new RegExp(action) }));
+    if (action === "停用") {
+      const description = await screen.findByText(/已有押金/);
+      expect(description).toHaveTextContent("已有押金仍可登记退回或损失");
+      expect(description).not.toHaveTextContent("取消");
+    }
     await ui.click(await screen.findByRole("button", { name: /确认/ }));
     await waitFor(() => expect(vi.mocked(poolsApi.setStatus)).toHaveBeenCalledWith(id, status));
     expect(message.success).toHaveBeenCalledWith("资金账户已" + action);

@@ -800,6 +800,26 @@ it("凭证异常为零时没有工作台提醒，有异常才显示数量及核�
   expect(navigate).toHaveBeenCalledWith("/funds?tab=reconciliations&proof=all");
 });
 
+it("缺少核实权限时工作台不查询凭证异常笔数", async () => {
+  renderLight(<WorkbenchPage onWorkbenchNavigate={vi.fn()} />, { user: "viewer" });
+  await waitFor(() => expect(workbenchApi.summary).toHaveBeenCalled());
+  await act(async () => { await Promise.resolve(); });
+  expect(proofChecksApi.count).not.toHaveBeenCalled();
+  expect(screen.queryByText("去核对")).not.toBeInTheDocument();
+});
+
+it("凭证异常计数失败时不展示旧提醒，重新进入可恢复", async () => {
+  const navigate = vi.fn();
+  vi.mocked(proofChecksApi.count).mockResolvedValueOnce(2).mockRejectedValueOnce(new Error("不可用")).mockResolvedValueOnce(1);
+  const view = renderLight(<ProofReminder navigate={navigate} />, { user: "admin" });
+  expect(await screen.findByText("2 笔支付凭证异常待核实")).toBeInTheDocument();
+  view.rerender(<ProofReminder key="failed" navigate={navigate} />);
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.queryByText("去核对")).not.toBeInTheDocument();
+  view.rerender(<ProofReminder key="retry" navigate={navigate} />);
+  expect(await screen.findByText("1 笔支付凭证异常待核实")).toBeInTheDocument();
+});
+
 it("首页凭证核实通知已读后保留，跳转仅定位对应流水", async () => {
   const navigate = vi.fn();
   vi.mocked(notificationsApi.list).mockResolvedValue({ items: [{

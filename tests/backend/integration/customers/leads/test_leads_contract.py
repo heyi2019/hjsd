@@ -154,6 +154,27 @@ def test_changing_pending_order_requires_original_order_in_scope(seeded_client, 
     assert replacement.owner_id == employee.id
 
 
+def test_customer_permissions_do_not_grant_lead_access(seeded_client, seeded_db, headers):
+    """仅有客户档案权限不能读取、新建、修改、关闭或转单。"""
+    _, auth = lead_employee(seeded_db, "customer.read", "customer.create", "customer.update")
+    customer = create_customer(seeded_db, display_name="客户档案权限测试", actor="pytest")
+    lead = create_lead(seeded_db, customer_id=customer.id, request_type="FIND_ACCOUNT", target="原目标", actor="pytest")
+    seeded_db.commit()
+    url = f"/api/leads/{lead.id}"
+    revision = seeded_client.get(url, headers=headers).json()["revision"]
+    assert seeded_client.get("/api/leads/page", headers=auth).status_code == 403
+    assert seeded_client.get(url, headers=auth).status_code == 403
+    assert seeded_client.post("/api/leads", headers=auth, json={
+        "customer_id": customer.id, "request_type": "FIND_ACCOUNT", "target": "新需求",
+    }).status_code == 403
+    assert seeded_client.patch(url, headers=auth, json={"expected_revision": revision, "target": "改目标"}).status_code == 403
+    for action, fields in [("close", {"reason": "不再需要"}), ("convert", {"order_no": "HS0001"})]:
+        response = seeded_client.post(f"{url}/{action}", headers=auth, json={"expected_revision": revision, **fields})
+        assert response.status_code == 403
+    seeded_db.refresh(lead)
+    assert (lead.status, lead.target, lead.converted_order_id) == ("OPEN", "原目标", None)
+
+
 def test_lead_editor_without_conversion_permission_cannot_reassign_order(seeded_client, seeded_db):
     _, auth = lead_employee(seeded_db, "customer.read", "lead.read", "lead.update")
     lead, order = _converted_lead(seeded_db)

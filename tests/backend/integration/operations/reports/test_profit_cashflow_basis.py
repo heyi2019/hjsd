@@ -15,6 +15,7 @@ import pytest
 
 from app.core.errors import Validation
 from app.core.money import to_money
+from app.core.security import CurrentUser
 from app.domain.enums import (
     InstallmentContractType,
     InstallmentDispositionAction,
@@ -582,11 +583,16 @@ def test_final_cancellation_recognizes_actual_flows_once(seeded_db, seeded_clien
 
     view = get_allocations_view(seeded_db, order_id)
     row, = seeded_client.get("/api/orders", headers=headers).json()["items"]
+    assert row["cancellation_profit_date"] == end.isoformat()
+    assert Decimal(row["profit_base"]) == Decimal(expected)
     assert row["profit_allocation_allowed"] == bool(Decimal(expected))
     assert row["allocation_status"] == ("pending" if Decimal(expected) else None)
     assert view["allocation_allowed"] == matches("pending") == bool(Decimal(expected))
     items = [{"user_id": 1, "role": "OWNER", "allocation_rate": "50" if Decimal(expected) < 0 else "60"}]
     if not Decimal(expected):
+        limited = CurrentUser.build(id=2, username="operator", roles=["OPERATOR"], pool_ids=frozenset())
+        hidden, = order_list_payload(seeded_db, [seeded_db.get(Order, order_id)], user=limited)
+        assert hidden["profit_base"] is None and hidden["cancellation_profit_date"] is None
         with pytest.raises(Validation):
             policy_allocations.set_allocations(seeded_db, order_id, items=items)
         return
@@ -714,6 +720,8 @@ def test_returned_stock_with_legacy_cancel_status_defers_profit(seeded_db):
     assert pool_balance(seeded_db, 1)["cash_balance"] == opening - Decimal("1000")
     assert in_transit_cost_by_entry_date(seeded_db) == Decimal("1000")
     assert not allocation_dates(seeded_db, [order_id])
+    row, = order_list_payload(seeded_db, [seeded_db.get(Order, order_id)])
+    assert row["cancellation_profit_date"] is None
     assert not order_profit_detail(seeded_db)["items"]
     assert monthly_pnl_report(seeded_db)["total"]["operating_profit"] == 0
     assert business_pnl_report(seeded_db)["total"]["main_profit"] == 0

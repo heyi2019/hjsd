@@ -21,6 +21,7 @@ const responses: Record<string, unknown> = {
   "option-sets": { items: options },
   "order-form-fields/device-layouts": {}, "order-form-fields/section-labels": {}, "order-form-fields/section-layouts": {},
   "list-columns": [], "notifications/inbox": { items: [], next_cursor: null }, "notifications/profit-details": [],
+  "reconciliations/proof-checks/count": { total: 0 },
   customers: page([customer]), "customers/options": [customer], "customers/summary": { total_count: 1, month_count: 1, today_count: 1 },
   ["customers/" + customer.id]: customer,
   ["customers/" + customer.id + "/detail"]: { customer, overview: {}, business: [], orders: [], leads: [lead], installments: [], cashflows: [] },

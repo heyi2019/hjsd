@@ -62,11 +62,11 @@ def _order_summary(order: Order, batch: ListBatch, *, show_installment: bool) ->
     installment = contract if show_installment else None
     amounts = batch.amount_summaries[order.id]
     profit_rules = batch.basis.rules
+    # 分页已查出最终取消日。持平仍核算，但不能据此开放分润。
+    cancellation_day = (batch.basis.sale_dates or {}).get(order.id) if order.status == "CANCELLED" else None
     block_reason = allocation_block_reason(
         order.status, contract.status if contract else None,
-        final_with_profit=bool(
-            (batch.basis.sale_dates or {}).get(order.id) and batch.basis.profits.get(order.id)
-        ),
+        final_with_profit=bool(cancellation_day and batch.basis.profits.get(order.id)),
     )
     latest = events[0] if events else None
     sale_event = latest_sale_event(order.order_type, events)
@@ -134,6 +134,9 @@ def _order_summary(order: Order, batch: ListBatch, *, show_installment: bool) ->
         # 台账利润与利润分配、报表共用现金流口径：所有收入 − 所有支出，
         # 收入含返点，支出含非现金回收成本；不能用 SELL/BUY/COST 事件推导。
         "profit_base": None if order.id in batch.restricted else amounts.profit_base,
+        "cancellation_profit_date": cancellation_day if order.id not in batch.restricted and (
+            contract is None or contract.status in {"CANCELLED", "SETTLED", "DELIVERED", "CLOSED"}
+        ) else None,
         "system_offsale_profit_date": batch.recognition_dates.get(order.id) if order.status == "CANCELLED" else None,
         "consignment_profit_recognition_date": batch.recognition_dates.get(order.id),
         "last_event_type": latest.event_type if latest else None,

@@ -325,7 +325,7 @@ def test_delete_deposit_rejects_with_subsequent_flows(seeded_db):
         created_by="pytest", updated_by="pytest",
     ))
     seeded_db.flush()
-    with pytest.raises(Validation, match="押金不能删除，请使用取消"):
+    with pytest.raises(Validation, match="押金不能删除。实际退回时请登记退回，发生损失时请登记损失。"):
         delete_deposit(seeded_db, deposit.id, actor="pytest")
 
 

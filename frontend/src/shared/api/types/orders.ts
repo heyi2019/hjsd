@@ -60,6 +60,7 @@ export interface Order {
   sale_amount?: string | null;
   cost_amount?: string | null;
   profit_base?: string | null;
+  cancellation_profit_date?: string | null;
   system_offsale_profit_date?: string | null;
   consignment_profit_recognition_date?: string | null;
   last_event_type?: string | null;

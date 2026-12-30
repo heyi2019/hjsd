@@ -277,9 +277,34 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(row).not.toHaveTextContent("已关闭");
     expect(row).toHaveTextContent("分期已收 ¥3,000.00");
   });
+  it("手机台账只展示已核算且有权查看的分期和取消利润", async () => {
+    const installment: Order = { ...order3, order_type: "HS", status: "INSTALLMENT", account_status: "SOLD" };
+    const rows: Order[] = [
+      { ...installment, installment_status: "SETTLED", profit_base: "100.00" },
+      { ...installment, installment_status: "CLOSED", profit_base: "-40.00" },
+      { ...installment, installment_status: "DELIVERED", profit_base: "0.00" },
+      { ...installment, installment_status: "ACTIVE", profit_base: "-40.00" },
+      { ...installment, installment_status: "SETTLED", profit_base: null },
+      { ...order1, status: "CANCELLED", account_status: "VOID", profit_base: "0.00",
+        cancellation_profit_date: "2026-12-02", profit_allocation_allowed: false },
+    ];
+    const props = { rows: rows.map((row, i) => ({ ...row, id: i + 1, order_no: "HS000" + i })),
+      loading: false, error: false, page: 1, pageSize: 10, total: rows.length, onPageChange: () => {}, onOpen: () => {} };
+    const view = renderLight(<H5OrdersList {...props} columns={[{ dataIndex: "order_no" }, { dataIndex: "profit_base" }]} />);
+    const card = (i: number) => screen.getByRole("button", { name: new RegExp("HS000" + i) });
+    expect(await screen.findByRole("button", { name: /HS0000/ })).toHaveTextContent("利润 ¥100.00");
+    expect(card(1)).toHaveTextContent("利润 ¥-40.00");
+    expect(card(2)).toHaveTextContent("利润 ¥0.00");
+    expect(card(3)).not.toHaveTextContent("利润");
+    expect(card(4)).not.toHaveTextContent("利润");
+    expect(card(5)).toHaveTextContent("利润 ¥0.00");
+    view.rerender(<H5OrdersList {...props} columns={[{ dataIndex: "order_no" }]} />);
+    expect(card(0)).not.toHaveTextContent("利润");
+    expect(card(5)).not.toHaveTextContent("利润");
+  });
   it("手机订单列表显示最终取消单的实际亏损与未分润状态", async () => {
     const row: Order = { ...order1, status: "CANCELLED", account_status: "VOID", profit_base: "-95.40",
-      profit_allocation_allowed: true, allocation_status: "pending" };
+      cancellation_profit_date: "2026-12-02", profit_allocation_allowed: true, allocation_status: "pending" };
     renderLight(<H5OrdersList rows={[row]} columns={[{ dataIndex: "order_no" }, { dataIndex: "profit_base" }, { dataIndex: "allocation_status" }]}
       loading={false} error={false} page={1} pageSize={10} total={1} onPageChange={() => {}} onOpen={() => {}} />);
     const card = await screen.findByRole("button", { name: /HS-2026-0001/ });

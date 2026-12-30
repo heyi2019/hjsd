@@ -414,4 +414,4 @@ def delete_deposit(
     user: CurrentUser | None = None,
 ) -> None:
     _locked_deposit(session, deposit_id, user)
-    raise Validation("押金不能删除，请使用取消或退还处理", details={"deposit_id": deposit_id})
+    raise Validation("押金不能删除。实际退回时请登记退回，发生损失时请登记损失。", details={"deposit_id": deposit_id})

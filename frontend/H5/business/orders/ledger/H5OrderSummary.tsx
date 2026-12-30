@@ -23,6 +23,7 @@ export function H5OrderSummary({ order, visible, compact }: {
       return <>
         {visible.has("sale_amount") && <H5CardAmount label="售出金额" value={order.sale_amount} />}
         {order.installment_paid != null && <H5CardAmount label="分期已收" value={order.installment_paid} />}
+        {profit !== null && profitAmount}
       </>;
     case "ACTIVE":
     case "CANCELLED":

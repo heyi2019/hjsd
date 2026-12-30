@@ -14,9 +14,18 @@ const order = (overrides: Partial<Order> = {}): Order => ({
 
 describe("OrdersPage helpers", () => {
   it("最终取消可分润时显示实际盈亏，仍在库时暂缓", () => {
-    const base = { status: "CANCELLED", profit_base: "-95.40" };
-    expect(getLedgerProfit(order({ ...base, profit_allocation_allowed: true }))).toBe("-95.40");
+    const base = { status: "CANCELLED", profit_base: "-95.40", account_status: "VOID" };
+    expect(getLedgerProfit(order({ ...base, cancellation_profit_date: "2026-12-02", profit_allocation_allowed: true }))).toBe("-95.40");
     expect(getLedgerProfit(order({ ...base, account_status: "WAITING", profit_allocation_allowed: false }))).toBeNull();
+  });
+
+  it("取消单按核算日期显示持平，隐藏未核算或受限金额", () => {
+    const cancelled = order({ status: "CANCELLED", account_status: "VOID", profit_base: "0.00",
+      cancellation_profit_date: "2026-12-02", profit_allocation_allowed: false });
+    expect(getLedgerProfit(cancelled)).toBe("0.00");
+    expect(getLedgerProfit({ ...cancelled, order_type: "TH" })).toBe("0.00");
+    expect(getLedgerProfit({ ...cancelled, cancellation_profit_date: null })).toBeNull();
+    expect(getLedgerProfit({ ...cancelled, profit_base: null })).toBeNull();
   });
 
   it("分期结束前不显示台账利润，结束后显示实际利润", () => {

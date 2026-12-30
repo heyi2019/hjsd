@@ -111,6 +111,13 @@ export async function sweep(browser, options, mobile, round, rows) {
   }
   async function visit(id) {
     const [center, path] = centers[id];
+    const requested = options.pages?.[id];
+    const matches = (name, label) => name === label || (label === "合作方" && name.startsWith("合作方（"));
+    const wanted = name => !requested || requested.some(label => matches(name, label));
+    function checkLabels(names) {
+      if (requested?.some(label => !["划转", "新增对账"].includes(label) &&
+          !names.some(name => matches(name.trim(), label)))) throw Error("选测入口缺失");
+    }
     const route = "#/" + path;
     const navigate = () => page.evaluate(hash => { location.hash = hash; }, route);
     await measure(center, center, "进入", navigate, () => page.evaluate(hash =>
@@ -122,8 +129,10 @@ export async function sweep(browser, options, mobile, round, rows) {
     if (id === "settings" && mobile) {
       const links = page.locator(".h5-settings-home__links a:visible");
       const names = await links.allInnerTexts();
+      checkLabels(names);
       if (!names.length) throw Error("设置菜单缺失");
       for (const phase of ["首访", "回访"]) for (const [index, name] of names.entries()) {
+        if (!wanted(name.trim())) continue;
         const back = page.getByRole("button", { name: /返回/ }).first();
         await measure(center, name.trim(), phase, () => open(links.nth(index)), () => back.isVisible());
         if (await back.isVisible()) await open(back);
@@ -138,6 +147,9 @@ export async function sweep(browser, options, mobile, round, rows) {
       tabs.filter(t => t.offsetHeight).map(t => t.innerText.trim()).filter(Boolean));
     const top = await namesOf(navigation);
     if (!top.length) throw Error("页签缺失");
+    checkLabels(top);
+    const selected = top.filter(wanted);
+    if (!selected.length) throw Error("选测页签缺失");
     const seen = new Set();
     async function select(name) {
       const target = tab(name);
@@ -150,7 +162,15 @@ export async function sweep(browser, options, mobile, round, rows) {
       seen.add(name);
     }
     for (let pass = 0; pass < 2; pass++) {
-      for (const name of top) {
+      // 单页回访需要先离开当前页签。只操作一个相邻入口，不计入目标样本。
+      if (selected.length === 1 && top.length > 1 &&
+          await tab(selected[0]).getAttribute("aria-selected") === "true") {
+        const away = tab(top.find(name => name !== selected[0]));
+        await open(away);
+        await settle();
+        if (await away.getAttribute("aria-selected") !== "true") throw Error("无法离开当前页签");
+      }
+      for (const name of selected) {
         await select(name);
         if (id !== "operations") continue;
         const children = await namesOf(page.locator(".page-slot.page-enter .report-subtabs:visible"));
@@ -160,6 +180,7 @@ export async function sweep(browser, options, mobile, round, rows) {
     }
     if (id === "funds") {
       for (const [section, name] of [["总览", "划转"], ["对账", "新增对账"]]) {
+        if (!wanted(name)) continue;
         await select(section);
         const dialog = page.locator(".ant-modal-content:visible").first();
         for (const phase of ["弹窗首开", "弹窗重开"]) {

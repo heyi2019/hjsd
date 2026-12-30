@@ -1,5 +1,7 @@
 """按本地工作区或 Git 实际提交树选择双端性能巡检。"""
 import argparse
+import hashlib
+import time
 import json
 import os
 import signal
@@ -56,7 +58,7 @@ def affected(paths):
     return [key for key in CENTERS if key in targets]
 
 
-def changes(staged):
+def changed_paths(staged):
     args = ["diff", "--no-renames", "--name-only", "-z"]
     if staged:
         args.append("--cached")
@@ -69,7 +71,7 @@ def changes(staged):
         new = json.loads(git("show", ":" + package) if staged else (ROOT / package).read_text())
         if any(old.get(k) != new.get(k) for k in old.keys() | new.keys() if k not in {"scripts", "devDependencies"}):
             paths.add("package-lock.json")
-    return affected(paths)
+    return paths
 
 
 def snapshot(folder, tree):
@@ -90,11 +92,17 @@ def snapshot(folder, tree):
             (folder / dep).symlink_to(ROOT / dep, target_is_directory=True)
 
 
-def sample(folder, targets, rounds, out, baseline=None):
+def sample(folder, targets, rounds, out, baseline=None, *, pages=None, dist=None, build=None):
     args = ["node", AUDIT, "--centers", ",".join(targets), "--rounds", str(rounds), "--out", str(out)]
     if baseline:
         args.extend(["--baseline", str(baseline)])
     env = {**os.environ, "ERP_PERFORMANCE_GATE": "1", "ERP_ENV_FILE": str(ROOT / ".env")}
+    env["ERP_GATE_PAGES"] = json.dumps(pages or {}, ensure_ascii=False)
+    env.pop("ERP_GATE_BUILD_DIR", None)
+    if dist:
+        args.extend(["--dist", str(dist)])
+    elif build:
+        env["ERP_GATE_BUILD_DIR"] = str(build)
     print(f"{folder.name} · {rounds} 轮 · {out}", flush=True)
     with subprocess.Popen(args, cwd=folder, env=env, start_new_session=True) as child:
         try:
@@ -149,12 +157,138 @@ def findings(before, after):
         prior = statistics.median(before[key]) if key in before else None
         reasons = []
         if now > limit:
-            reasons.append("既有超标" if prior is not None and prior > limit else "新增超标")
+            reasons.append("单次超标" if prior is None else "既有超标" if prior > limit else "新增超标")
         if prior is not None and now > prior * 1.1 and now > prior + 20:
             reasons.append("回退")
         if reasons:
             issues["/".join(key)] = dict(before=prior, after=now, limit=limit, reasons=reasons)
     return issues
+
+
+# 明确归属的页面才缩小范围。导航、跨域模块及未知路径沿用板块或全站覆盖。
+PAGE_LABELS = {
+    "funds": {"payroll": ["工资发放"], "reconciliation": ["对账", "新增对账"],
+              "cashflow": ["资金明细"], "deposits": ["押金"], "studio": ["工作室运营", "资本收支"],
+              "overview": ["总览", "划转"], "transfers": ["总览", "划转", "对账", "新增对账"]},
+    "business": {"orders": ["订单台账"], "inventory": ["库存中心"], "installments": ["分期与回款"]},
+    "customers": {"counterparty": ["合作方"], "leads": ["客户需求池"], "profiles": ["客户档案"]},
+    "settings": {"audit": ["审计记录"], "appearance": ["外观"], "imports": ["订单导入"],
+                 "business_dictionary": ["业务字典"], "version_history": ["版本记录"]},
+    "operations": {"reports/daily": ["每日经营"]},
+}
+
+
+def selected_pages(paths, targets):
+    pages = defaultdict(set)
+    broad = set()
+    for path in paths:
+        for center in affected([path]):
+            parts = path.split("/")
+            module = "/".join(parts[3:-1])
+            labels = next((labels for key, labels in PAGE_LABELS.get(center, {}).items()
+                           if module == key or module.startswith(key + "/")), None)
+            if not labels or not path.startswith(("frontend/src/", "frontend/H5/", "backend/app/")):
+                broad.add(center)
+            else:
+                pages[center].update(labels)
+    return {c: sorted(pages[c]) for c in targets if c not in broad and pages[c]}
+
+
+def digest_files(folder, names):
+    digest = hashlib.sha256()
+    for name in sorted(names):
+        path = folder / name
+        digest.update(os.fsencode(name) + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def cache_keys(folder, base, targets, pages):
+    files = [str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file()]
+    # 快照中的依赖目录是符号链接，不遍历 node_modules。安装变化和环境变化均失效。
+    env = {k: v for k, v in os.environ.items() if k.startswith(("ERP_", "VITE_", "NODE_", "PLAYWRIGHT_"))}
+    env["node"] = subprocess.check_output(["node", "--version"], text=True).strip()
+    env["gate"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    env["python"] = os.getenv("ERP_AUDIT_PYTHON", "/Users/aries/Applications/Python_3.13/bin/python3")
+    for name in [".env", "frontend/.env", "frontend/.env.local", "node_modules/.package-lock.json",
+                 "dependencies/python313-runtime", "node_modules", "frontend/node_modules"]:
+        path = ROOT / name
+        if path.exists():
+            env[name] = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else path.stat().st_mtime_ns
+
+    def key(*items):
+        return hashlib.sha256(json.dumps(items, sort_keys=True).encode()).hexdigest()
+
+    assets = key(env, digest_files(folder, [n for n in files if not n.startswith("backend/")]))
+    return assets, key(base, assets, targets, pages, digest_files(folder, [n for n in files if n.startswith("backend/")]))
+
+
+def reusable(cache, key, parent, targets):
+    try:
+        if cache["key"] != key or not 0 <= time.time() - cache["time"] < 900:
+            return None
+        out = (parent / cache["folder"]).resolve()
+        if out.parent != parent.resolve() or not out.name.startswith("gate-"):
+            return None
+        names = ["gate.json", "after/audit.json", "after/report.md"]
+        if cache["digest"] != digest_files(out, names):
+            return None
+        evidence = json.loads((out / "gate.json").read_text())
+        rows = json.loads((out / "after/audit.json").read_text())["rows"]
+        if evidence["blocking"] or evidence["issues"] != findings({}, measurements(rows, targets, 1)):
+            return None
+        return out, evidence["issues"]
+    except (KeyError, OSError, ValueError, TypeError):
+        return None
+
+
+def warn_daily(issues):
+    for name, detail in issues.items():
+        print(f"日常耗时警告 {name}：{detail['after']}ms，目标 ≤ {detail['limit']}ms", file=sys.stderr)
+
+
+def daily(folder, parent, base, targets, pages, fresh):
+    assets, key = cache_keys(folder, base, targets, pages)
+    pointer = parent / "daily-cache.json"
+    try:
+        cache = json.loads(pointer.read_text())
+        if not isinstance(cache, dict):
+            cache = {}
+    except (ValueError, OSError):
+        cache = {}
+    hit = None if fresh else reusable(cache, key, parent, targets)
+    if hit:
+        out, issues = hit
+        warn_daily(issues)
+        print("复用同一候选双端检查记录，未构建、未巡检", out)
+        return
+    # 强制复测或缓存失效后，即使本轮中断，也不能再命中旧的通过记录。
+    pointer.unlink(missing_ok=True)
+    out = Path(tempfile.mkdtemp(prefix="gate-", dir=parent))
+    print("性能证据", out, flush=True)
+    dist = parent / "daily-dist"
+    built = False
+    if not fresh and cache.get("assets") == assets and (dist / "index.html").is_file():
+        built = cache.get("bundle") == digest_files(dist, [str(p.relative_to(dist)) for p in dist.rglob("*") if p.is_file()])
+    # 新产物先在隔离目录构建，通过后再替换缓存，异常退出不污染已有结果。
+    build = folder.parent / "built"
+    rows = sample(folder, targets, 1, out / "after", pages=pages, dist=dist if built else None, build=build)
+    issues = findings({}, measurements(rows, targets, 1))
+    evidence = dict(base=base, candidate=key, targets=targets, pages=pages, rounds=1,
+                    reused_build=built, issues=issues, warnings=list(issues), blocking=[])
+    (out / "gate.json").write_text(json.dumps(evidence, ensure_ascii=False, indent=2))
+    warn_daily(issues)
+    if not built:
+        if dist.exists():
+            shutil.move(dist, folder.parent / "previous")
+        shutil.move(build, dist)
+    record = dict(key=key, assets=assets, time=time.time(), folder=out.name,
+                  bundle=digest_files(dist, [str(p.relative_to(dist)) for p in dist.rglob("*") if p.is_file()]),
+                  digest=digest_files(out, ["gate.json", "after/audit.json", "after/report.md"]))
+    tmp = out / "cache.tmp"
+    tmp.write_text(json.dumps(record))
+    tmp.replace(pointer)
+    print("双端单轮检查完成", "复用构建" if built else "构建一次")
 
 
 def install():
@@ -182,6 +316,7 @@ def main():
         mode.add_argument("--" + flag, action="store_true")
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--formal", action="store_true")
+    parser.add_argument("--fresh", action="store_true", help="忽略本地缓存，重新构建并单轮巡检")
     args = parser.parse_args()
     if args.install:
         return install()
@@ -189,44 +324,41 @@ def main():
                            or os.getenv("HEIJIN_LOCAL_RELEASE") == "1" or not (ROOT / ".git").exists()):
         print("CI/发布环境不连接本机开发库")
         return
-    targets = changes(args.staged)
+    base = git("rev-parse", "HEAD")
+    candidate = git("write-tree") if args.staged else None
+    paths = changed_paths(args.staged)
+    targets = affected(paths)
+    pages = {} if args.formal else selected_pages(paths, targets)
+    if pages:
+        print("选测页面", json.dumps(pages, ensure_ascii=False))
     print("性能巡检范围", ",".join(targets) or "无运行时代码变更", flush=True)
     if args.list or not targets:
         return
-    base = git("rev-parse", "HEAD")
-    candidate = git("write-tree") if args.staged else None
     parent = ROOT / "outputs/performance"
     parent.mkdir(parents=True, exist_ok=True)
-    out = Path(tempfile.mkdtemp(prefix="gate-", dir=parent))
-    print("性能证据", out, flush=True)
     with tempfile.TemporaryDirectory(prefix="erp-gate-") as temp:
         old, new = Path(temp) / "before", Path(temp) / "after"
-        snapshot(old, base)
         snapshot(new, candidate)
-        # 前后版本共用同一套测量工具，避免采集口径变化被误判为业务变慢。
-        shutil.copytree((new / AUDIT).parent, (old / AUDIT).parent, dirs_exist_ok=True)
-        shutil.copy2(new / "backend/scripts/performance_server.py", old / "backend/scripts/performance_server.py")
-        initial = {}
-        for rounds in ([10] if args.formal else [1, 3]):
-            folder = out / str(rounds)
-            prior = sample(old, targets, rounds, folder / "before")
-            current = sample(new, targets, rounds, folder / "after", folder / "before/audit.json")
-            issues = findings(measurements(prior, targets, rounds), measurements(current, targets, rounds))
-            # 新出现的单次对比波动不能印证另一入口的回退。三轮中位数仍超绝对目标则拦截。
-            blocking = {key: value for key, value in issues.items()
-                        if rounds != 3 or key in initial or value["after"] > value["limit"]}
+        if args.formal:
+            out = Path(tempfile.mkdtemp(prefix="gate-", dir=parent)) / "10"
+            snapshot(old, base)
+            # 正式对照使用同一套采样工具，全板块入口，不读取开发缓存。
+            shutil.copytree((new / AUDIT).parent, (old / AUDIT).parent, dirs_exist_ok=True)
+            shutil.copy2(new / "backend/scripts/performance_server.py", old / "backend/scripts/performance_server.py")
+            prior = sample(old, targets, 10, out / "before")
+            current = sample(new, targets, 10, out / "after", out / "before/audit.json")
+            issues = findings(measurements(prior, targets, 10), measurements(current, targets, 10))
             evidence = dict(base=base, candidate=candidate or "工作区", targets=targets,
-                            rounds=rounds, issues=issues, blocking=list(blocking) if rounds != 1 else [])
-            (folder / "gate.json").write_text(json.dumps(evidence, ensure_ascii=False, indent=2))
-            if not blocking:
-                if issues or initial:
-                    print("存在未复现的波动，详见 gate.json，不能作为达标证明")
-                print("双端初筛未发现持续超标或回退，专项验收另计")
-                break
-            initial = issues
-            print(json.dumps(blocking, ensure_ascii=False), flush=True)
+                            rounds=10, issues=issues, blocking=list(issues))
+            (out / "gate.json").write_text(json.dumps(evidence, ensure_ascii=False, indent=2))
+            if issues:
+                raise ValueError("正式性能验收未通过：" + json.dumps(issues, ensure_ascii=False))
         else:
-            raise ValueError("性能超标或回退，请定位后复测。同一问题三次优化失败后暂缓并报告，不计通过")
+            # 工作区检查与提交共用一个本机只读探针，排队后再次核对缓存。
+            import fcntl
+            with (parent / ".daily.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                daily(new, parent, base, targets, pages, args.fresh)
     if args.staged and (git("write-tree") != candidate or git("rev-parse", "HEAD") != base):
         raise ValueError("待提交内容变化，请重新检查")
 

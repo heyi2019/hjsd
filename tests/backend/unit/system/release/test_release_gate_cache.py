@@ -772,6 +772,96 @@ def test_release_after_warmup_rebuilds_and_drills_without_repeating_suites(tmp_p
     release.validate_test_plan(plan, target, {'commit': base}, '1.2.4')
 
 
+def test_daily_performance_gate_reuses_only_verified_candidate(tmp_path, monkeypatch, capsys):
+    """双端日常检查仅一轮，提交复用通过证据，后端变化只复用前端产物。"""
+    import runpy
+    gate = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/performance_gate.py'))
+    daily = gate['daily']
+    env = daily.__globals__
+    folder = tmp_path / 'after'
+    folder.mkdir()
+    (folder / 'backend').mkdir()
+    app = folder / 'backend/app.py'
+    app.write_text('one')
+    out = tmp_path / 'reports'
+    out.mkdir()
+    calls = []
+
+    def sample(folder, targets, rounds, report, *, pages, dist, build):
+        calls.append((rounds, bool(dist)))
+        if not dist:
+            build.mkdir()
+            (build / 'index.html').write_text('built')
+        rows = [dict(device=d, center='资金', label='资金', phase='进入', round=1, data=750,
+                     shell=10, errors=[], requests=[]) for d in ('PC', 'H5')]
+        report.mkdir()
+        (report / 'audit.json').write_text(json.dumps(dict(rows=rows)))
+        (report / 'report.md').write_text('done')
+        return rows
+
+    monkeypatch.setitem(env, 'sample', sample)
+    args = (folder, out, 'base', ['funds'], {})
+    daily(*args, False)
+    daily(*args, False)
+    assert calls == [(1, False)]
+    assert capsys.readouterr().err.count('日常耗时警告') == 4
+    evidence = json.loads(next(out.glob('gate-*/gate.json')).read_text())
+    assert not evidence['blocking'] and len(evidence['warnings']) == 2
+    app.write_text('two')
+    daily(*args, False)
+    assert calls[-1] == (1, True)
+    cached = json.loads((out / 'daily-cache.json').read_text())
+    (out / cached['folder'] / 'after/audit.json').write_text('{}')
+    daily(*args, False)
+    assert calls == [(1, False), (1, True), (1, True)]
+    valid = json.loads((out / cached['folder'] / 'gate.json').read_text())
+    assert valid['issues']['PC/资金/资金/进入']['after'] == 750
+    rows = [
+        dict(device=d, center='资金', label='资金', phase='进入', round=1, data=30,
+             shell=10, errors=[], requests=[]) for d in ('PC', 'H5')]
+    for bad in (rows[:1], [dict(rows[0], errors=['目标未激活']), rows[1]],
+                [dict(rows[0], data=None), rows[1]],
+                [dict(rows[0], requests=[{'status': 503}]), rows[1]]):
+        monkeypatch.setitem(env, 'sample', lambda *a, **kw: bad)
+        with pytest.raises(ValueError, match='缺少双端入口|失败或缺测'):
+            daily(*args, True)
+        assert not (out / 'daily-cache.json').exists()
+
+
+def test_performance_gate_page_selection_and_formal_coverage(tmp_path, monkeypatch):
+    """按页签选测，公共层扩大覆盖，正式对照独立运行两版十轮。"""
+    import runpy
+    import sys
+    gate = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/performance_gate.py'))
+    paths = {'frontend/H5/finance/reconciliation/H5Reconciliation.tsx'}
+    assert gate['selected_pages'](paths, ['funds']) == {'funds': ['对账', '新增对账']}
+    assert gate['selected_pages'](paths | {'frontend/src/finance/FinancePage.tsx'}, ['funds']) == {}
+    assert gate['selected_pages'](paths | {'frontend/src/shared/ui/PageLoading.css'}, ['funds']) == {}
+    main = gate['main']
+    env = main.__globals__
+    monkeypatch.setitem(env, 'ROOT', tmp_path)
+    monkeypatch.setitem(env, 'changed_paths', lambda staged: paths)
+    monkeypatch.setitem(env, 'git', lambda *a: 'base')
+    monkeypatch.setitem(env, 'snapshot', lambda *a: None)
+    from types import SimpleNamespace
+    monkeypatch.setitem(env, 'shutil', SimpleNamespace(copytree=lambda *a, **kw: None, copy2=lambda *a: None))
+    monkeypatch.setitem(env, 'measurements', lambda *a: {})
+    calls = []
+
+    def sample(folder, targets, rounds, out, baseline=None):
+        calls.append((folder.name, rounds, bool(baseline)))
+        out.mkdir(parents=True)
+        return []
+
+    monkeypatch.setitem(env, 'sample', sample)
+    monkeypatch.setattr(sys, 'argv', ['performance_gate.py', '--formal'])
+    main()
+    assert calls == [('before', 10, False), ('after', 10, True)]
+    monkeypatch.setitem(env, 'measurements', lambda *a: {('PC', '资金', '资金', '进入'): [750] * 10})
+    with pytest.raises(ValueError, match='正式性能验收未通过'):
+        main()
+
+
 def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp_path, monkeypatch):
     """增量预热按最近有效祖先补测，保留完整发布差异；中途失败、升版及证据失效不可漏测。"""
     import subprocess

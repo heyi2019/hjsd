@@ -26,7 +26,8 @@ const targets = [...new Set(values.centers.split(","))];
 if (!Number.isSafeInteger(rounds) || rounds < 1 || !Number.isSafeInteger(lag) || lag < 0 || lag > 5000 ||
     targets.some(id => !Object.hasOwn(centers, id))) throw Error("请检查轮数、板块或延迟参数");
 const baseline = values.baseline && JSON.parse(await readFile(resolve(values.baseline), "utf8"));
-const config = { version: process.env.ERP_PERFORMANCE_GATE === "1" ? 2 : 1, rounds, lag, targets };
+const pages = process.env.ERP_PERFORMANCE_GATE === "1" ? JSON.parse(process.env.ERP_GATE_PAGES ?? "{}") : {};
+const config = { ...(Object.keys(pages).length ? { pages } : {}), version: process.env.ERP_PERFORMANCE_GATE === "1" ? 2 : 1, rounds, lag, targets };
 if (baseline && JSON.stringify(baseline.config) !== JSON.stringify(config)) throw Error("基线的版本、轮数、延迟和板块顺序必须一致");
 const out = resolve(values.out ?? `outputs/performance/${Date.now()}`);
 const dist = values.dist && resolve(values.dist);
@@ -35,12 +36,14 @@ const python = process.env.ERP_AUDIT_PYTHON || "/Users/aries/Applications/Python
 const secret = randomBytes(32).toString("hex");
 await mkdir(resolve(out, ".."), { recursive: true });
 await mkdir(out);
+const buildDir = process.env.ERP_PERFORMANCE_GATE === "1" && process.env.ERP_GATE_BUILD_DIR;
 const temp = await mkdtemp(resolve(tmpdir(), "erp-audit-"));
 const rows = [];
 let server, api, browser;
 try {
-  if (!dist) await build({ root: front, define: { "import.meta.env.VITE_API_BASE": JSON.stringify("/api") }, logLevel: "error", build: { outDir: temp, emptyOutDir: false } });
-  const dir = dist ?? temp;
+  if (buildDir && !dist) await mkdir(buildDir);
+  if (!dist) await build({ root: front, define: { "import.meta.env.VITE_API_BASE": JSON.stringify("/api") }, logLevel: "error", build: { outDir: buildDir || temp, emptyOutDir: false } });
+  const dir = dist || buildDir || temp;
   await readFile(resolve(dir, "index.html"));
   server = await preview({ configFile: false, root: front, build: { outDir: dir },
     preview: { host: "127.0.0.1", port: 0, open: false }, logLevel: "error" });
@@ -57,7 +60,7 @@ try {
       if (/^AUDIT_PORT=\d+$/.test(line)) accept("http://127.0.0.1:" + line.split("=")[1]);
     });
   });
-  const options = { targets, lag, origin, secret, api: await startup };
+  const options = { targets, pages, lag, origin, secret, api: await startup };
   browser = await chromium.launch();
   for (let round = 1; round <= rounds; round++) {
     await Promise.all([false, true].map(mobile => sweep(browser, options, mobile, round, rows)));

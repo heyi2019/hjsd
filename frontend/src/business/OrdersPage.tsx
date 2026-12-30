@@ -1,3 +1,4 @@
+import { readListDefaults } from "@/shared/lib/lists/listColumns";
 import { PageLoading } from "@/shared/ui/PageLoading";
 import { preloadLedgerDetail } from "./shared/order_detail/LedgerOrderDetail";
 import { CashflowModal, InventoryRebateModal } from "./shared/ledgerForms";
@@ -96,6 +97,8 @@ function OrdersPageContent({ initialTab, initialMine = false, initialLedgerFilte
   const { load, loadError, loading, summaryError, summaryLoading, loadSummary } = ledger.list;
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const handleTabChange = (key: BusinessCenterTab) => {
+    // 让配置读取和标签切换并行，列表仍按实际分页、排序和筛选加载。
+    if (key === "ledger" && allowedTabs.includes(key)) void readListDefaults("LEDGER").catch(() => undefined);
     setActiveTab(key);
     const query = new URLSearchParams(location.search);
     const keyword = query.get("search") ?? query.get("keyword");

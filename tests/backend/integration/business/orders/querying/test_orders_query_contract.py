@@ -51,6 +51,32 @@ class TestGetAndListOrders:
         inventory_row = next(row["order"] for row in inventory if row["order"]["id"] == order.id)
         assert expected in inventory_row["counterparties"]
 
+        from app.business.orders.router_outputs.list_payload import order_list_payload
+        from app.domain.options import OptionSet
+
+        party.source = "peer_link"
+        order.option_label_snapshot = {f"party_source:counterparty:{party.id}": "原渠道"}
+        seeded_db.flush()
+        with count_selects(seeded_db) as reads:
+            row, = order_list_payload(seeded_db, [order])
+        assert row["party_source_label"] == "原渠道"
+        assert not any("FROM option_sets" in sql for sql, _ in reads)
+
+        # 同一页旧单缺少快照时，字典回退与分润起算日只查一次。
+        legacy = _order(seeded_db)
+        legacy.status = "COMPLETED"
+        seeded_db.add(OrderCounterpartyRole(order_id=legacy.id, counterparty_id=party.id, role="PEER"))
+        sources = seeded_db.scalar(select(OptionSet).where(OptionSet.code == "SUPPLIER_SOURCE"))
+        if sources is None:
+            sources = OptionSet(code="SUPPLIER_SOURCE", label="合作方来源")
+            seeded_db.add(sources)
+        sources.options = [{"value": party.source, "label": "新渠道"}]
+        seeded_db.flush()
+        with count_selects(seeded_db) as reads:
+            rows = order_list_payload(seeded_db, [order, legacy])
+        assert [row["party_source_label"] for row in rows] == ["原渠道", "新渠道"]
+        assert sum(n for (sql, _), n in reads.items() if "FROM option_sets" in sql) == 1
+
     def test_outbound_uses_last_sale_and_valid_historical_time(self, seeded_client, seeded_db, headers):
         order = _order(seeded_db)
         order.status = "COMPLETED"

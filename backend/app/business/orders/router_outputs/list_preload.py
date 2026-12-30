@@ -20,13 +20,16 @@ from app.domain.parties import Counterparty, Customer, OrderCounterpartyRole, Or
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
-from app.shared.options.option_snapshots import option_label_maps
+from app.domain.options import OptionSet
+from app.shared.options.fixed_option_codes import REMINDER_CODE
+from app.shared.options.option_archive import OPTION_ITEM_ARCHIVE
+from app.shared.options.option_snapshots import option_labels_from_rows
 from app.shared.orders.amount_scope import restricted_order_ids
 from app.shared.orders.installment_overdue import overdue_contract_condition
 from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
 from app.shared.orders.order_sale import recognized_sale_date_expression
 from app.shared.orders.profit_allocation import allocation_date_expression
-from app.shared.reminder_config import read_reminder_config
+from app.shared.reminder_config import parse_reminder_config
 
 
 @dataclass
@@ -42,7 +45,7 @@ class ListBatch:
     customers_by_order: dict[int, list] = field(default_factory=dict)
     counterparties_by_order: dict[int, list] = field(default_factory=dict)
     supplier_names: dict[int, str] = field(default_factory=dict)
-    source_labels: dict = field(default_factory=dict)
+    source_labels: dict[int, str] = field(default_factory=dict)
     operator_names: dict[int, str] = field(default_factory=dict)
     installments: dict = field(default_factory=dict)
 
@@ -114,7 +117,37 @@ def _load_relations(db: Session, order_ids: list[int], batch: ListBatch) -> None
         relations.setdefault(order_id, []).append({"id": participant_id, "name": name, "role": role})
         if kind and role == "PEER":
             batch.supplier_names.setdefault(order_id, name)
-    batch.source_labels = option_label_maps(db, {"CUSTOMER_SOURCE", "SUPPLIER_SOURCE"}) if batch.parties else {}
+
+
+def _load_page_options(db: Session, orders: list[Order], batch: ListBatch, *, need_reminder: bool) -> None:
+    """优先沿用下单时的来源名称，缺失的字典与分润起算配置一次读取。"""
+    missing = {}
+    for order in orders:
+        party = batch.parties.get(order.id)
+        if not party or not party[2]:
+            continue
+        source, kind, participant_id = party[2], party[5], party[6]
+        label = (order.option_label_snapshot or {}).get(f"party_source:{kind}:{participant_id}")
+        if label:
+            batch.source_labels[order.id] = label
+        else:
+            group = "CUSTOMER_SOURCE" if kind == "customer" else "SUPPLIER_SOURCE"
+            missing[order.id] = (group, source)
+
+    groups = {group for group, _ in missing.values()}
+    codes = groups | {OPTION_ITEM_ARCHIVE} if groups else set()
+    if need_reminder:
+        codes.add(REMINDER_CODE)
+    if not codes:
+        return
+    rows = db.scalars(select(OptionSet).where(OptionSet.code.in_(codes))).all()
+    if need_reminder:
+        reminder = next((row for row in rows if row.code == REMINDER_CODE), None)
+        batch.basis.profit_start = parse_reminder_config(reminder)["profit_start_date"]
+    if missing:
+        labels = option_labels_from_rows(rows, groups)
+        for order_id, key in missing.items():
+            batch.source_labels[order_id] = labels.get(key, key[1])
 
 
 @cache
@@ -190,7 +223,6 @@ def load_list_batch(
     basis.load_basis(db, orders, entry_dates=entries)
     if allocations is None and candidates:
         basis.confirmed = confirmed_allocation_ids(db, candidates, basis=basis)
-        basis.profit_start = read_reminder_config(db)["profit_start_date"]
     batch.basis = basis
     batch.amount_summaries, batch.events_by_order = order_amount_summaries(db, orders, profits=basis.profits)
     responsible_ids = (
@@ -203,4 +235,5 @@ def load_list_batch(
     )
     if order_ids:
         _load_relations(db, order_ids, batch)
+        _load_page_options(db, orders, batch, need_reminder=allocations is None and bool(candidates))
     return batch

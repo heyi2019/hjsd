@@ -367,6 +367,22 @@ def test_report_reads_use_one_transaction_snapshot(app, v1_engine):
     from app.core.database import get_db
     from app.settings.auth.session import get_current_user
 
+    from app.shared.report_snapshot import report_snapshot
+
+    # 同一物理连接在报表事务结束后恢复原设置，外部已开启的事务不受影响。
+    with v1_engine.connect() as conn:
+        original = conn.exec_driver_sql("SHOW jit").scalar_one()
+        conn.rollback()
+        with Session(conn) as db:
+            report_snapshot(db)
+            assert conn.exec_driver_sql("SHOW jit").scalar_one() == "off"
+            db.commit()
+        assert conn.exec_driver_sql("SHOW jit").scalar_one() == original
+        with Session(conn) as db:
+            report_snapshot(db)
+            assert conn.exec_driver_sql("SHOW jit").scalar_one() == original
+        conn.rollback()
+
     levels = []
     def session():
         with Session(v1_engine) as db:

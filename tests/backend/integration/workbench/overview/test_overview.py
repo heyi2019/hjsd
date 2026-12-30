@@ -229,6 +229,8 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
     assert len(count_queries) == 1
     assert "order_customer_roles" in count_queries[0]
     assert count_queries[0].count("from orders ") == 1
+    assert count_queries[0].count("from order_events") == 1
+    assert "distinct on (order_events.order_id)" in count_queries[0]
     assert result["personal_customers"] == 0
 
     period = {"trade_date_from": date(2026, 11, 1), "trade_date_to": date(2026, 11, 30)}

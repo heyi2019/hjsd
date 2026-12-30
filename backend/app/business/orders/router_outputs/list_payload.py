@@ -115,10 +115,7 @@ def _order_summary(order: Order, batch: ListBatch, *, show_installment: bool) ->
         "party_type": party[5] if party else None,
         "party_role": party[1] if party else None,
         "party_source": party[2] if party else None,
-        "party_source_label": (
-            (order.option_label_snapshot or {}).get(f"party_source:{party[5]}:{party[6]}")
-            or batch.source_labels.get(("CUSTOMER_SOURCE" if party[5] == "customer" else "SUPPLIER_SOURCE", party[2]), party[2])
-        ) if party and party[2] else None,
+        "party_source_label": batch.source_labels.get(order.id),
         "party_created_by": party[3] if party else None,
         "party_created_at": party[4] if party else None,
         "inventory_entry_at": inventory_entry_at,

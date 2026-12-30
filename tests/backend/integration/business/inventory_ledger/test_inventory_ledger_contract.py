@@ -240,6 +240,23 @@ class TestCreateAccountGuards:
         assert limited.source_order_id is None
         assert limited.source_order_no is None
 
+        from app.business.inventory_ledger.inventory_ledger_router import inventory_ledger as ledger_response
+        from integration.shared.query_counts import count_selects
+
+        for pool_id, expected_cost in ((1, Decimal("123.45")), (2, None)):
+            viewer = CurrentUser(
+                id=9, username="scoped", owner_scope="ALL", pool_ids=frozenset({pool_id}),
+                permissions=frozenset({"inventory.read", "order.read", "finance.read"}),
+            )
+            with count_selects(seeded_db) as reads:
+                page = ledger_response(db=seeded_db, user=viewer, filters={}, limit=10, offset=0, include_images=False)
+            entry = next(item for item in page.items if item.account.id == account.id)
+            assert entry.account.actual_cost == expected_cost
+            assert (entry.order["cost_amount"] is None) == (expected_cost is None)
+            assert sum(n for (sql, _), n in reads.items()
+                       if "SELECT orders.id " in sql and "SELECT cashflow.order_id" in sql
+                       and "cashflow.pool_id NOT IN" in sql) == 1
+
         owner = seeded_db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)).first()
         team = Team(code="ledger", name="库存组")
         other_team = Team(code="other", name="其他组")

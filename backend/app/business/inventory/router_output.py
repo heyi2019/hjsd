@@ -85,6 +85,7 @@ def _account_outputs(
     age_options: list[dict] | None = None,
     include_images: bool = True,
     responsible_names_by_id: dict[int, str] | None = None,
+    page_restricted_ids: set[int] | None = None,
 ) -> list[AccountOut]:
     """批量补齐库存来源订单，避免列表逐账号查询。"""
     if loaded_orders is not None and user is not None:
@@ -112,7 +113,10 @@ def _account_outputs(
     if accounts and age_options is None:
         age_options = db.scalar(inventory_age_options_query())
     age_limits = inventory_age_limits(age_options)
-    restricted = restricted_order_ids(db, list(source_orders.values()), user)
+    # 库存台账已按同一用户和当前页校验过资金范围，其他入口独立校验。
+    restricted = page_restricted_ids
+    if restricted is None:
+        restricted = restricted_order_ids(db, list(source_orders.values()), user)
     outputs = [
         _account_output(
             account,

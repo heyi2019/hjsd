@@ -3,7 +3,7 @@ from sqlalchemy import DateTime, String, and_, case, cast, func
 
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
-from app.shared.orders.order_sale import latest_posted_sale
+from app.shared.orders.order_sale import latest_posted_sale, latest_posted_sales
 
 
 def _sale_timestamp():
@@ -18,6 +18,11 @@ def _sale_timestamp():
         (valid_historical, cast(historical, DateTime)),
         else_=cast(OrderEvent.occurred_on, DateTime) + (recorded - func.date_trunc("day", recorded)),
     )
+
+
+def report_sales():
+    """日报按订单批量选定同一条售出事件的日期和出库时刻。"""
+    return latest_posted_sales(_sale_timestamp().label("sold_at"))
 
 
 def ledger_sale():

@@ -121,7 +121,8 @@ def test_profit_reports_reuse_sale_date_for_filter_and_result(seeded_db, report)
                 assert [row["net_profit"] for row in result["items"]] == [Decimal("-20.00")]
             else:
                 assert len(result["items"]) == 2
-    assert sum(sql.lower().count("select order_events.occurred_on") * n for (sql, _), n in queries.items()) == 1
+    assert sum(sql.lower().count("distinct on (order_events.order_id)") * n for (sql, _), n in queries.items()) == 1
+    assert sum(sql.lower().count("order_events.occurred_on desc") * n for (sql, _), n in queries.items()) == 1
 
 
 def test_analysis_groups_keep_snapshots_buyers_and_owners_without_unrelated_joins(seeded_db, seeded_client, headers):

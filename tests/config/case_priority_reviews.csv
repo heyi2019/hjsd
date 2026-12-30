@@ -217,7 +217,7 @@ IT-B01-2230,fa5bbb229892cae7d196,P0,预检编号唯一与重复预检复用，�
 IT-B01-2231,bfb99e2b05d4cda09095,P2,订单关键词搜索匹配规则，未验证金额核算或写入；核对：TestGetAndListOrders::test_keyword_matches_buy_and_sale_prices
 IT-B01-2232,b5d3f327daaf9ab3e8d1,P0,订单取消前已过账约束或本人的订单归属边界；核对：我的订单只认入库和售出两个操作人，不把其他事件参与人算进来
 IT-B01-2233,0ec41b96e896aa6c0379,P0,订单取消前已过账约束或本人的订单归属边界；核对：TestGetAndListOrders::test_list_orders_mine_uses_inventory_or_sale_operator
-IT-B01-2234,db0f30542678426de996,P1,订单事件与台账查询
+IT-B01-2234,db555424b0c8c4f0e2d6,P1,订单事件与台账查询
 IT-B01-2236,acdd73100dbffb5d9863,P1,订单建档与详情契约
 IT-B01-2238,f38f04f67b5a56094922,P1,订单建档与详情契约
 IT-B01-2240,53a41bed8df76aa2f578,P1,业务状态、编辑保存、异常恢复、字段配置或操作可用性的主流程，不以控件名称代替资金断言；核对：TestA02ThStock::test_th_order_keeps_inventory_link_without_snapshot

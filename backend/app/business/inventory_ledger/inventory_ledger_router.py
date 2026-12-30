@@ -102,7 +102,7 @@ def inventory_ledger(
     account_outputs = _account_outputs(
         db, accounts, user, loaded_orders=orders, page_costs=result["page_costs"],
         age_options=result["age_options"], include_images=include_images,
-        responsible_names_by_id=batch.operator_names,
+        responsible_names_by_id=batch.operator_names, page_restricted_ids=batch.restricted,
     )
     order_outputs = order_rows_from_batch(orders, batch, user)
     return InventoryLedgerOut(

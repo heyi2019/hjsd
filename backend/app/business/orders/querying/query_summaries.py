@@ -10,7 +10,8 @@ from app.business.profit_allocation.terms import AllocationCandidate
 from app.core.security import PERM_CUSTOMER_READ, CurrentUser
 from app.domain.parties import Customer, OrderCustomerRole
 from app.domain.trade_models.account import Account
-from app.domain.trade_models.order import Order
+from app.domain.trade_models.order import Order, OrderEvent
+from app.shared.orders.order_sale import latest_posted_sales
 from app.shared.orders.order_filters import mine_order_condition, scope_orders
 from app.shared.scope import owner_scope_filter
 from .filters import order_list_statement
@@ -52,8 +53,10 @@ def workbench_order_counts(
     user: CurrentUser,
 ) -> tuple[int, int, int | None]:
     """复用同一批可见订单。客户在独立子查询中去重，避免多角色放大订单数。"""
+    sales = latest_posted_sales(OrderEvent.operator_user_ids)
+    mine = mine_order_condition(user.id, sale_operators=sales.c.operator_user_ids)
     visible = scope_orders(
-        select(Order.id, mine_order_condition(user.id).label("mine")), session,
+        select(Order.id, mine.label("mine")).outerjoin(sales, sales.c.order_id == Order.id), session,
         user=user, mine=False, trade_date_from=trade_date_from, trade_date_to=trade_date_to,
     ).cte("visible_orders")
     counts = select(func.count(visible.c.id), func.count(visible.c.id).filter(visible.c.mine))

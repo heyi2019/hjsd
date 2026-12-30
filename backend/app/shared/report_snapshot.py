@@ -13,4 +13,7 @@ def report_snapshot(db: Annotated[Session, Depends(get_db)]) -> None:
     bind = db.get_bind()
     # 调用方已经启动外部事务时沿用其隔离级别，禁止中途修改。
     if not db.in_transaction() and not (isinstance(bind, Connection) and bind.in_transaction()):
-        db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+        connection = db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+        # 万单报表的短查询会触发高成本 LLVM 编译。只调整本次新开的报表事务。
+        if connection.dialect.name == "postgresql":
+            connection.exec_driver_sql("SET LOCAL jit = off")

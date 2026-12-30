@@ -4,6 +4,7 @@ from datetime import date
 from typing import Any
 
 from sqlalchemy import case, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.domain.enums import EventType, SALE_RETURN_ORDER_TYPES, OrderStatus
@@ -18,6 +19,26 @@ def latest_sale_event(order_type: str, events: Iterable[Any]):
     return max(sales, key=lambda event: (event.occurred_on, event.id), default=None)
 
 
+def _sale_ordering():
+    return (
+        case((Order.order_type.in_(SALE_RETURN_ORDER_TYPES), OrderEvent.id), else_=None).desc().nullslast(),
+        OrderEvent.occurred_on.desc(),
+        OrderEvent.id.desc(),
+    )
+
+
+def latest_posted_sales(*extra_columns):
+    """跨期汇总一次选出每单最新售出。日期筛选必须在选定事件之后执行。"""
+    return (
+        select(OrderEvent.order_id, OrderEvent.occurred_on, *extra_columns)
+        .join(Order, Order.id == OrderEvent.order_id)
+        .where(OrderEvent.event_type == EventType.SELL.value, OrderEvent.is_posted.is_(True))
+        .ext(distinct_on(OrderEvent.order_id))
+        .order_by(OrderEvent.order_id, *_sale_ordering())
+        .subquery()
+    )
+
+
 def latest_posted_sale(*columns):
     """取同一笔有效售出的指定字段。回库再售按登记顺序，其他订单按售出日期。"""
     return (
@@ -27,11 +48,7 @@ def latest_posted_sale(*columns):
             OrderEvent.event_type == EventType.SELL.value,
             OrderEvent.is_posted.is_(True),
         )
-        .order_by(
-            case((Order.order_type.in_(SALE_RETURN_ORDER_TYPES), OrderEvent.id), else_=None).desc().nullslast(),
-            OrderEvent.occurred_on.desc(),
-            OrderEvent.id.desc(),
-        )
+        .order_by(*_sale_ordering())
         .limit(1)
         .correlate(Order)
     )

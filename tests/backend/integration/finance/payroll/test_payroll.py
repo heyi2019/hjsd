@@ -190,6 +190,7 @@ def test_payroll_reads_sale_and_lock_once_for_mixed_commissions(seeded_db):
     assert [row["amount"] for row in employee["orders"]] == ["30.00", "36.00"]
     assert employee["payable"] == "66.00"
     assert sum(sql.lower().count("order_events.occurred_on desc") * n for (sql, _), n in queries.items()) == 1
+    assert sum(n for (sql, _), n in queries.items() if "DISTINCT ON (order_events.order_id)" in sql) == 1
     assert sum(n for (sql, _), n in queries.items() if "payroll_order_locks" in sql) == 1
     assert not loaded
 

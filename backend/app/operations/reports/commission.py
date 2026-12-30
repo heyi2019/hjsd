@@ -24,6 +24,7 @@ from app.business.profit_allocation.terms import AllocationCandidate, Allocation
 from app.business.profit_allocation.rules.matching import rules_for_orders
 from app.shared.orders.profit_allocation import allocation_block_reason, allocation_date_expression
 from app.shared.orders.amount_scope import complete_amount_scope
+from app.shared.orders.order_sale import latest_posted_sales
 from app.shared.scope import owner_scope_filter, team_member_ids
 from .._shared import (
     ZERO,
@@ -50,13 +51,12 @@ def _commission_query(
     person_id: int | None, order_id: int | None, require_complete_amounts: bool,
 ):
     line = OrderProfitAllocation
-    assigned = select(line.order_id)
-    if person_id is not None:
-        # 本人范围只限定候选订单。尾差必须在整单分配完成后再筛人员。
-        assigned = assigned.where(line.user_id == person_id)
     stmt = select(
         Order.id, Order.order_no, Order.order_type, Order.status, Order.profit_rule_id, Order.account_id, Order.trade_date,
-    ).where(Order.id.in_(assigned))
+    )
+    # 全员查询末尾已经内连接分配表。仅本人查询需要额外限定候选订单，尾差仍按整单算。
+    if person_id is not None:
+        stmt = stmt.where(Order.id.in_(select(line.order_id).where(line.user_id == person_id)))
     if order_id is not None:
         stmt = stmt.where(Order.id == order_id)
     # 分润按人员及订单归属授权，独立于整单资金报表。本人通知也沿用此范围。
@@ -66,9 +66,15 @@ def _commission_query(
         scope = owner_scope_filter(Order.owner_id, order_scope, session)
         if scope is not None:
             stmt = stmt.where(scope)
+    # 单人及单笔明细沿用索引点查，全员对账批量读取售出日期。
+    sale_date = None
+    if person_id is None and order_id is None:
+        sale = latest_posted_sales()
+        stmt = stmt.outerjoin(sale, sale.c.order_id == Order.id)
+        sale_date = sale.c.occurred_on
     orders = period_order_query(
         session, stmt, from_date=from_date, to_date=to_date, user=None,
-        sale_date=allocation_date_expression(),
+        sale_date=allocation_date_expression(sale_date=sale_date),
     ).subquery()
     # 有效合约每单至多一份。先按订单确定售出日，再关联人员行，避免按人数反复查询事件。
     order = orders.c
@@ -83,7 +89,7 @@ def _commission_query(
         ))
         .outerjoin(Account, Account.id == order.account_id)
         .order_by(line.order_id, line.id)
-        .execution_options(yield_per=512)
+        .execution_options(yield_per=2048)
     )
 
 

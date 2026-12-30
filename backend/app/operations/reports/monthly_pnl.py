@@ -16,10 +16,10 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Date, and_, cast, or_, select, true
+from sqlalchemy import Date, and_, cast, or_, select
 from sqlalchemy.orm import Session
 
-from app.business.orders.querying.outbound_time import ledger_sale, outbound_time_expression
+from app.business.orders.querying.outbound_time import outbound_time_expression, report_sales
 from app.core.money import to_money_or_zero
 from app.core.security import CurrentUser
 from app.domain.enums import AccountStatus, Direction
@@ -80,16 +80,16 @@ def _period_orders(
     if not group_by_day:
         return session.execute(period_order_query(
             session, stmt, from_date=from_date, to_date=to_date, user=user,
-            sale_date=recognized_profit_date_expression(include_unfinished_installments=include_sold_cost),
+            include_unfinished_installments=include_sold_cost,
         ))
 
     # 日报共用台账选定的同一笔售出事件。实际出库和利润核算可能只有一项落在区间内。
-    sale = ledger_sale()
+    sale = report_sales()
     recognized = recognized_profit_date_expression(
         include_unfinished_installments=include_sold_cost, sale_date=sale.c.occurred_on,
     )
     outbound = cast(outbound_time_expression(sale_time=sale.c.sold_at), Date)
-    dated = scoped_order_dates(session, stmt.outerjoin(sale, true()).add_columns(
+    dated = scoped_order_dates(session, stmt.outerjoin(sale, sale.c.order_id == Order.id).add_columns(
         recognized.label("sale_date"), outbound.label("outbound_date"),
     ), user)
     sold_in_period = and_(*profit_report_filters(dated.c.sale_date, from_date, to_date))

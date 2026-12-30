@@ -7,7 +7,7 @@ from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 from app.core.money import to_money_or_zero
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 
-from .terms import AllocationRow, allocatable_profit_for, company_amount_for
+from .terms import AllocationRow, allocatable_profit_for
 
 
 def _distribute_cents(target: Decimal, raw: dict[int, Decimal], rounded: dict[int, Decimal]) -> None:
@@ -74,6 +74,12 @@ def _preserved_remainder(
     selected = [row for row in staff if row.user_id is not None]
     if not selected or any(row.user_id is None and (to_money_or_zero(row.allocation_rate) or to_money_or_zero(row.allocation_amount)) for row in staff):
         return None
+    # 唯一接收人取得全部人员余数，无前序人员需要校验。保留多行及占位行的原校验。
+    if len(rows) == 2 and len(staff) == 1 and 0 <= company_rate <= 100:
+        person = selected[0]
+        share = allocatable_profit_for(profit, company_rate)
+        return ({company.id: profit - share, person.id: share},
+                {company.id: company_rate, person.id: Decimal("100") - company_rate})
     last = _last_staff_allocation(selected)
     earlier = [row for row in selected if row is not last]
     personnel_rate = Decimal("100") - company_rate
@@ -81,7 +87,7 @@ def _preserved_remainder(
     amount_mode = any(to_money_or_zero(row.allocation_amount) != 0 for row in selected)
     amounts = {row.id: Decimal("0.00") for row in rows}
     rates = {row.id: Decimal("0.00") for row in rows}
-    amounts[company.id] = company_amount_for(profit, company_rate)
+    amounts[company.id] = profit - personnel_amount
     rates[company.id] = company_rate
     if company_rate == 100 and company.allocation_rate == 100:
         # 规则调至全归公司时人员权重仅用于恢复，当前应付均为零。

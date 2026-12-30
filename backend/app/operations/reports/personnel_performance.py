@@ -48,8 +48,13 @@ def personnel_performance(session, detail, from_date, to_date, user, *, team_id=
         covered_orders += 1
         income, cost, _ = basis.cashflows.get(order.id, (ZERO, ZERO, ZERO))
         profit = income - cost
-        margins = distribute_by_weight(profit, staff)
-        revenues = distribute_by_weight(income, staff)
+        # 仅一人且有效权重非零时，全单归该员工，无需两次计算分币尾差。
+        if len(staff) == 1 and next(iter(staff.values())):
+            uid = next(iter(staff))
+            margins, revenues = {uid: profit}, {uid: income}
+        else:
+            margins = distribute_by_weight(profit, staff)
+            revenues = distribute_by_weight(income, staff)
         for uid in staff:
             if members is not None and uid not in members:
                 continue

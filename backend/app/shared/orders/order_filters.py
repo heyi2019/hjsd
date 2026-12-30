@@ -4,9 +4,9 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import date
 
-from sqlalchemy import Integer, and_, any_, case, cast, exists, func, not_, or_, select
+from sqlalchemy import Integer, and_, any_, case, cast, func, not_, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
 from app.domain.enums import SALE_RETURN_ORDER_TYPES
@@ -22,28 +22,24 @@ def order_id_in(column, order_ids: Iterable[int], *, also=None):
     return column == target if also is None else or_(column == target, also == target)
 
 
-def latest_sale_operator_matches(operator_ids: list[int]):
+def latest_sale_operator_matches(operator_ids: list[int], *, sale_operators=None):
     """与订单台账展示一致：售出覆盖字段 sell_responsible_ids 优先，
     无覆盖值回退最近售出(SELL)事件的操作人。"""
-    sale = aliased(OrderEvent)
-    latest_sale_id = (
-        select(sale.id)
-        .where(sale.order_id == Order.id, sale.event_type == "SELL", sale.is_posted.is_(True))
-        .order_by(
-            case((Order.order_type.in_(SALE_RETURN_ORDER_TYPES), None), else_=sale.occurred_on).desc(),
-            sale.id.desc(),
+    # 先选最新有效售出，再判定操作人。直接投影匹配结果，避免按事件编号二次查表。
+    operators = cast(OrderEvent.operator_user_ids if sale_operators is None else sale_operators, JSONB)
+    event_match = or_(*(operators.contains([uid]) for uid in operator_ids))
+    if sale_operators is None:
+        event_match = (
+            select(event_match)
+            .where(OrderEvent.order_id == Order.id, OrderEvent.event_type == "SELL", OrderEvent.is_posted.is_(True))
+            .order_by(
+                case((Order.order_type.in_(SALE_RETURN_ORDER_TYPES), None), else_=OrderEvent.occurred_on).desc(),
+                OrderEvent.id.desc(),
+            )
+            .limit(1)
+            .correlate(Order)
+            .scalar_subquery()
         )
-        .limit(1)
-        .correlate(Order)
-        .scalar_subquery()
-    )
-    event_match = exists(
-        select(OrderEvent.id).where(
-            OrderEvent.order_id == Order.id,
-            OrderEvent.id == latest_sale_id,
-            or_(*(cast(OrderEvent.operator_user_ids, JSONB).contains([operator_id]) for operator_id in operator_ids)),
-        )
-    )
     form_extra = cast(Order.form_extra, JSONB)
     has_override = func.coalesce(
         func.jsonb_array_length(form_extra["sell_responsible_ids"]), 0
@@ -52,13 +48,13 @@ def latest_sale_operator_matches(operator_ids: list[int]):
         form_extra.contains({"sell_responsible_ids": [operator_id]})
         for operator_id in operator_ids
     ))
-    return or_(override_match, and_(not_(has_override), event_match))
+    return or_(override_match, and_(not_(has_override), func.coalesce(event_match, False)))
 
 
-def mine_order_condition(user_id: int):
+def mine_order_condition(user_id: int, *, sale_operators=None):
     return or_(
         cast(Order.form_extra, JSONB).contains({"business_responsible_ids": [user_id]}),
-        latest_sale_operator_matches([user_id]),
+        latest_sale_operator_matches([user_id], sale_operators=sale_operators),
     )
 
 

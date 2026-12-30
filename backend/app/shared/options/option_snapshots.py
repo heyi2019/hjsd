@@ -1,7 +1,7 @@
 """订单选项名称快照：编码稳定，历史名称按写入时保留。"""
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from sqlalchemy import select
@@ -23,8 +23,15 @@ _GROUPS = {
 
 def option_label_maps(session: Session, groups: set[str]) -> dict[tuple[str, str], str]:
     rows = session.scalars(select(OptionSet).where(OptionSet.code.in_(groups | {OPTION_ITEM_ARCHIVE}))).all()
+    return option_labels_from_rows(rows, groups)
+
+
+def option_labels_from_rows(rows: Iterable[OptionSet], groups: set[str]) -> dict[tuple[str, str], str]:
+    """同批配置只解析所需字典，当前名称覆盖同编码的归档名称。"""
     labels: dict[tuple[str, str], str] = {}
     for row in sorted(rows, key=lambda item: item.code != OPTION_ITEM_ARCHIVE):
+        if row.code != OPTION_ITEM_ARCHIVE and row.code not in groups:
+            continue
         for item in row.options if isinstance(row.options, list) else []:
             if not isinstance(item, dict) or item.get("value") is None or item.get("label") is None:
                 continue

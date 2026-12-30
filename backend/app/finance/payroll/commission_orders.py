@@ -21,6 +21,7 @@ from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order
 from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 from app.shared.orders.order_filters import order_id_in
+from app.shared.orders.order_sale import latest_posted_sales
 from app.shared.orders.profit_allocation import allocation_block_reason, allocation_date_expression
 from app.shared.reminder_config import read_reminder_config
 
@@ -40,16 +41,18 @@ def _commission_orders(locked_months: list[date], draft_start: date, end: date):
     # 每单最多一份工资锁。本期锁单不再依赖当前售出记录，其他期锁单直接排除。
     lock = PayrollOrderLock
     unlocked = lock.order_id.is_(None)
+    sale = latest_posted_sales()
     dated = (
         select(
             Order.id, Order.order_no, Order.order_type, Order.status, Order.profit_rule_id, Order.account_id,
-            case((unlocked, allocation_date_expression())).label("sold_on"),
+            case((unlocked, allocation_date_expression(sale_date=sale.c.occurred_on))).label("sold_on"),
             lock.month.label("locked_month"), lock.snapshot["amounts"].label("amounts"),
             lock.snapshot["profit"].as_string().label("profit"),
             lock.snapshot["rule_type"].as_string().label("rule_type"),
             lock.snapshot["deferred_from"].as_string().label("deferred_from"),
         )
         .outerjoin(lock, lock.order_id == Order.id)
+        .outerjoin(sale, and_(unlocked, sale.c.order_id == Order.id))
         .where(or_(unlocked, lock.month.in_(locked_months)))
         .cte("payroll_orders").prefix_with("MATERIALIZED")
     )
@@ -70,7 +73,7 @@ def _commission_orders(locked_months: list[date], draft_start: date, end: date):
         .where(or_(order.locked_month.is_not(None),
                    and_(order.sold_on >= max(draft_start, PAYROLL_START_DATE), order.sold_on < end)))
         .order_by(order.id, line.id)
-        .execution_options(yield_per=512)
+        .execution_options(yield_per=2048)
     )
 
 

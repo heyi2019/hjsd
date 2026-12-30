@@ -88,13 +88,17 @@ export function UsersPanel() {
     <ListCard className="organization-panel settings-record-card h5-settings-cards" headingLevel={3}
       title={<>{mobile && <H5SettingsIcon name="team" size={21} />}已配置人员</>} extra={createButton}>
     <ErrorBanner error={loadError} onRetry={() => void reload()} retrying={loading} />
-    {admin && loaded && !loadError && !loading && <><UserAccessReview loaded={loaded} /><UserAccessSimulation loaded={loaded} /></>}
+    {admin && loaded && !loadError && (loading ? <>
+      <div className="user-access-preview" aria-disabled="true">权限体检</div>
+      <div className="user-access-preview" aria-disabled="true">员工视角与权限检测</div>
+    </> : <><UserAccessReview loaded={loaded} /><UserAccessSimulation loaded={loaded} /></>)}
     {loaded && !loadError && filters.controls}
     <DataTable<User> loadFailed={Boolean(loadError)}
       h5Summary={admin ? [...USER_SUMMARY, "is_active"] : USER_SUMMARY}
       className="ui-admin-table settings-summary-records"
       rows={filters.visible}
       loading={loading}
+      retainResult={Boolean(loaded)}
       pagination={false}
       emptyText={loadError ? "用户数据不可用，请点击重新加载" : filters.filtered ? "没有匹配的人员" : "暂无用户"}
       columns={columns}

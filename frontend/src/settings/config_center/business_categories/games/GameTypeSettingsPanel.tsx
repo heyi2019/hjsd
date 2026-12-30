@@ -18,7 +18,7 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { gameTypesApi } from "../../../../shared/api/misc.api";
 import type { GameTypeOption } from "../../../../shared/api/types/org";
 import { normalizeError, type NormalizedError } from "../../../../shared/api/client";
-import { useSettingsResource } from "../../../../shared/state/useSettingsResource";
+import { useSettingsListPreview } from "@/settings/shared/useSettingsListPreview";
 import { useReferenceRefresh } from "../../../../shared/hooks/useReferenceRefresh";
 import { useSession } from "../../../../shared/state/session";
 import { useH5EditorFocus } from "@h5/shared/hooks/useH5EditorFocus";
@@ -64,7 +64,7 @@ const GameTypeList = memo(function GameTypeList({ openCatalog, catalogVersion }:
   const [form] = Form.useForm();
 
   const load = useCallback(() => gameTypesApi.list({ include_inactive: true, include_catalog_total: true }, { fresh: true }), [catalogVersion]);
-  const { data: loadedRows, loading, error: loadError, reload } = useSettingsResource(load);
+  const { data: loadedRows, loading, error: loadError, reload } = useSettingsListPreview("games", load);
   useReferenceRefresh("gameTypes", reload, true);
   const rows = loadedRows ?? [];
   const error = mutationError ?? loadError;
@@ -271,6 +271,7 @@ const GameTypeList = memo(function GameTypeList({ openCatalog, catalogVersion }:
           columns={arrange(columns.filter((column) => column.key !== "actions" || can("order-type.manage")))}
           rows={rows}
           loading={loading}
+          retainResult={loadedRows !== null}
           pagination={false}
           emptyText={loadError ? "游戏类型数据不可用，请点击重新加载" : "暂无游戏类型"}
         />

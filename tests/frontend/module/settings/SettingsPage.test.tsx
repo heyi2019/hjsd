@@ -676,3 +676,33 @@ it("游戏知识库与四类专项训练按入口加载，保留样图和排版�
     }
   }
 });
+
+it("游戏知识库和人员与团队回访保留只读行，刷新完成后展示新记录", async () => {
+  const ui = userEvent.setup({ pointerEventsCheck: 0 });
+  const pending = new Map<string, () => void>();
+  let refreshing = false;
+  vi.mocked(api.get).mockImplementation(async (path) => {
+    if (path === "/business-dictionary") return { data: { overrides: {}, revision: "v1" } } as never;
+    if (path !== "/game-types" && path !== "/users") return { data: [] } as never;
+    if (refreshing) await new Promise<void>(resolve => pending.set(path, resolve));
+    const prefix = refreshing ? "更新后" : "初始";
+    return { data: [path === "/game-types"
+      ? { id: 1, name: prefix + "游戏", is_active: true }
+      : { id: 2, username: "tester", display_name: prefix + "人员", role: "VIEWER", is_active: true }] } as never;
+  });
+  renderLight(<MemoryRouter><SettingsPage /></MemoryRouter>, { user: "admin" });
+  const visit = (name: string) => ui.click(screen.getByRole("tab", { name }));
+  const pages = [["游戏知识库", "游戏", "/game-types"], ["人员与团队", "人员", "/users"]];
+  for (const [tab, label] of pages) {
+    await visit(tab);
+    await screen.findByText("初始" + label, {}, { timeout: 10000 });
+  }
+  refreshing = true;
+  for (const [tab, label, path] of pages) {
+    await visit(tab);
+    await waitFor(() => expect(pending.has(path)).toBe(true));
+    expect(screen.getByText("初始" + label).closest("[inert]")).not.toBeNull();
+    await act(async () => { pending.get(path)!(); });
+    expect(await screen.findByText("更新后" + label)).toBeVisible();
+  }
+});

@@ -9,7 +9,7 @@ import { OWNER_SCOPE_LABEL, USER_ROLE_LABEL } from "@/shared/lib/labels";
 import { useOptionSet } from "@/shared/lib/options/optionSets";
 import { activePoolList } from "@/shared/lib/referenceOptions";
 import { useSession } from "@/shared/state/session";
-import { useSettingsResource } from "@/shared/state/useSettingsResource";
+import { useSettingsListPreview } from "@/settings/shared/useSettingsListPreview";
 import { appMessage } from "@/shared/ui/appFeedback";
 
 // 角色/数据范围词典不可用时回落的只读集合：保证默认 VIEWER / SELF 始终是带名称的 selected option，
@@ -40,7 +40,7 @@ export function useUserOptions() {
   const handleLoadError = useCallback((cause: { message: string }) => {
     appMessage.error(cause.message);
   }, []);
-  const { data: source, loading, error: loadError, reload } = useSettingsResource(load, { onError: handleLoadError });
+  const { data: source, loading, error: loadError, reload } = useSettingsListPreview("users", load, { onError: handleLoadError });
   useReferenceRefresh("employees", reload, true);
   useReferenceRefresh("teams", reload);
   useReferenceRefresh("pools", reload);

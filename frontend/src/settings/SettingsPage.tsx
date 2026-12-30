@@ -12,7 +12,7 @@ import { PageLoading } from "@/shared/ui/PageLoading";
 import { useIdlePreload } from "../shared/hooks/useIdlePreload";
 import { RetainedPanel } from "../shared/ui/RetainedPanel";
 import { Tabs } from "antd";
-import { Suspense, useLayoutEffect, useState } from "react";
+import { Suspense, useLayoutEffect, useMemo, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useSession } from "../shared/state/session";
 import { useConfigGroups } from "./config_center/useConfigGroups";
@@ -22,6 +22,7 @@ import { topOverlay } from "@/shared/ui/modals/overlayStack";
 import { PANEL_REGISTRY, settingsPanelPreload } from "./panels/panelRegistry";
 import { H5Settings, preloadH5ConfigCenter } from "@h5/settings/H5Settings";
 import { preloadablePage } from "../shared/reload/moduleRecovery";
+import { SettingsListPreviews } from "./shared/useSettingsListPreview";
 import "./SettingsPage.css";
 
 const ConfigCenterPanel = preloadablePage(() => import("./config_center/ConfigCenterPanel").then(module => ({ default: module.ConfigCenterPanel })));
@@ -52,7 +53,10 @@ function useSettingsLayout(active: boolean) {
 
 /** 设置页顶部页签顺序（不含容器类「配置中心」）；标签 / 权限 / 只读取自 configCatalog。 */
 export function SettingsPage({ active = true }: { active?: boolean } = {}) {
-  const { can, dataOwnerKey } = useSession();
+  const session = useSession();
+  const { can, dataOwnerKey } = session;
+  const access = JSON.stringify([dataOwnerKey, session.role, session.ownerScope, session.teamIds, [...session.permissions].sort()]);
+  const previews = useMemo(() => new Map(), [access]);
   const mobile = useSettingsLayout(active);
   const [activeTab, setActiveTab] = useState("business-dictionary");
 
@@ -85,9 +89,8 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
     canOpenOrderTypes ? settingsPanelPreload("order-types") : undefined,
     ...standaloneTabs.map(item => item.preload),
   ]);
-  if (mobile) return active ? <H5Settings items={items} /> : null;
-
-  return (
+  if (mobile && !active) return null;
+  const content = mobile ? <H5Settings items={items} /> : (
     <section className="ui-stack desktop-center settings-desktop">
       <Tabs
         className="ui-center-tabs settings-tabs"
@@ -113,4 +116,5 @@ export function SettingsPage({ active = true }: { active?: boolean } = {}) {
       />
     </section>
   );
+  return <SettingsListPreviews.Provider key={access} value={previews}>{content}</SettingsListPreviews.Provider>;
 }

@@ -1779,6 +1779,8 @@ def test_web_warm_dependencies_and_case_identity(tmp_path, capsys):
         ['node', 'frontend/scripts/testing/shared-ui-impact.mjs', str(_repo.REPO_ROOT), '--warm-dependencies'],
         cwd=_repo.REPO_ROOT, input=json.dumps([business, tooling]), text=True, timeout=60))
     assert actual['externalTests'] == [tooling]
+    assert tooling not in actual['imports'][business]
+    assert business in actual['imports'][business]
 
     def keys(**updates):
         return scope['frontend_keys']({**tree, **updates}, graph, 'env')[0]
@@ -1920,3 +1922,83 @@ def test_private_ocr_warmup_is_readonly_and_tracks_only_selected_inputs(tmp_path
     with pytest.raises(ValueError):
         warm.check_ocr(source)
     assert not mount.is_symlink()
+
+
+def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypatch):
+    """跨提交按文件、浏览器用例复用，后继提交等待在途测试，失效或未通过的结果不得复用。"""
+    import runpy
+    import subprocess
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import release_warmup as warm
+    web = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/web_evidence.py'))
+    first, second = 'tests/frontend/a.test.ts', 'tests/frontend/b.test.ts'
+    tree = {first: 'a', second: 'b', 'frontend/src/business/orders/a.ts': 'x'}
+    graph = dict(local=list(tree), deps={first: [first, 'frontend/src/business/orders/a.ts'], second: [second]},
+                 externalTests=[second])
+    keys = web['frontend_keys']
+    original = keys(tree, graph, 'env')[0]
+    changed = {**tree, 'tests/e2e/a.spec.ts': 'new', 'tests/backend/integration/a.py': 'new',
+               'tests/config/case_priority.py': 'new', 'docs/README.md': 'new'}
+    revised = keys(changed, graph, 'env')[0]
+    assert revised[first] == original[first] and revised[second] != original[second]
+    extra = 'tests/frontend/new.test.ts'
+    added = keys({**tree, extra: 'new'}, dict(graph, local=[*tree, extra]), 'env')[0]
+    assert added[first] == original[first]
+    assert keys(tree, graph, 'other-env')[0][first] != original[first]
+    # 配置测试用临时目录，目录契约只查后端目录存在性，UI 守卫实际读枚举和规范。
+    system = 'tests/frontend/unit/system/'
+    guards = system + 'ui-guards.test.ts'
+    manifest = system + 'manifest-parity.test.ts'
+    workflow = system + 'release-workflow.test.ts'
+    readers = [guards, manifest, workflow, 'tests/frontend/unit/settings/version_history/versionHistory.test.ts']
+    graph_readers = dict(local=readers, deps={p: [p] for p in readers}, externalTests=readers)
+    folder = 'tests/backend/integration/finance/'
+    def reader_keys(**extra):
+        return keys({**dict.fromkeys(readers, 'v'), **extra}, graph_readers, 'env')[0]
+    base = reader_keys(**{folder + 'old.py': 'old'})
+    assert reader_keys(**{folder + 'new.py': 'new', 'docs/README.md': 'new',
+                          'scripts/ops/release_warmup.py': 'new'}) == base
+    assert reader_keys()[manifest] != base[manifest]
+    for path in ('backend/app/domain/enums.py', 'docs/UI设计规范.md'):
+        change = reader_keys(**{path: 'new'})
+        assert change[guards] != reader_keys()[guards] and change[workflow] == reader_keys()[workflow]
+    assert reader_keys(**{'.github/workflows/main-ci-cd.yml': 'new'})[workflow] != reader_keys()[workflow]
+    spec = 'tests/e2e/system/smoke.spec.ts'
+    cases = {('chromium', name): (('system/smoke.spec.ts', line, 1, name), {})
+             for line, name in enumerate(('one', 'two'), 1)}
+    parts = {spec: dict(common='hooks', lines={'1': ['one'], '2': ['two']})}
+    monkeypatch.setattr(subprocess, 'check_output', lambda *a, **kw: json.dumps(parts))
+    def browser(files):
+        return web['browser_keys'](_repo.REPO_ROOT, files, 'env', cases)
+    before = browser({spec: 'v1'})
+    after = browser({spec: 'v1', first: 'new', 'tests/backend/integration/a.py': 'x', 'docs/README.md': 'x'})
+    assert after == before
+    parts[spec]['lines']['2'] = ['changed']
+    revised = browser({spec: 'v2'})
+    assert sum(before[k] == revised[k] for k in before) == 1
+    parts[spec]['common'] = 'different hooks'
+    assert all(before[k] != v for k, v in browser({spec: 'v3'}).items())
+    state = warm.WarmProgress(tmp_path, 'a'*40, {'mode': 'full'})
+    warm.CACHE.atomic_json(tmp_path / 'pending.json', {'commit': 'b'*40})
+    monkeypatch.setattr(warm, 'queued_descendant', lambda *args: True)
+    assert not state('前端类型检查', {}, ['前端全量', '浏览器 E2E', '前端生产构建'])
+    assert not state('前端全量', {}, ['浏览器 E2E', '前端生产构建'])
+    assert state('浏览器 E2E', {}, ['前端生产构建'])
+    # 只迁移当前调用环境可核实的原始文件。新清单撤回已变更文件，未受影响项中断后仍可用。
+    from types import SimpleNamespace
+    context = {'environment': 'stable', 'version': '1.2.3'}
+    cache = SimpleNamespace(context=context, legacy_environment='exact-old', root=tmp_path, plan={'base': 'base'})
+    identity = web['web_identity']('前端选测', context)
+    assert identity == web['web_identity']('前端全量', context)
+    assert identity != web['web_identity']('前端全量', dict(context, environment='changed'))
+    stable, inputs = keys(tree, graph, identity)
+    legacy = ['前端全量', 'exact-old', '1.2.3', 'base']
+    receipt = tmp_path / 'current.json'
+    saved = tmp_path / (web['digest'](legacy) + '.json')
+    module = cache_module()
+    web['save'](module, saved, keys(tree, graph, legacy, previous=True)[0])
+    web['migrate_web'](cache, module, receipt, tree, stable, inputs, graph, None)
+    assert web['read_results'](receipt)['passed'] == stable
+    assert web['consume'](receipt, {first: 'changed', second: stable[second]}, module=module) == {second: stable[second]}
+    web['migrate_web'](cache, module, receipt, tree, stable, inputs, graph, None)
+    assert web['read_results'](receipt)['passed'] == {second: stable[second]}

@@ -153,6 +153,7 @@ class WarmProgress:
                                    plan.get('tooling_only', False), plan.get('e2e_mode'),
                                    *[len(plan.get(k, [])) for k in ('backend_paths', 'frontend_paths', 'e2e_paths')]])
         self.handed_off = False
+        self.finish_web = False
         try:
             self.samples = json.loads(self.history.read_text())
             if not isinstance(self.samples, dict):
@@ -174,7 +175,9 @@ class WarmProgress:
             eta = self.estimate(remaining)
             CACHE.atomic_json(self.state / 'progress.json', dict(commit=self.commit, finished=title,
                               remaining=remaining, seconds=eta, updated=time.time()))
-            if not remaining:
+            self.finish_web = bool({'前端全量', '前端选测', '浏览器 E2E'}.intersection(remaining))
+            if not remaining or self.finish_web:
+                # 先收齐在途文件和用例证据，再让最新候选重新核验。旧候选不继续构建。
                 return False
             latest = json.loads((self.state / 'pending.json').read_text())['commit']
             if (latest != self.commit and re.fullmatch('[a-f0-9]{40}', latest)
@@ -336,7 +339,9 @@ def snapshot(base, commit, output, *, ocr_source=None):
                 document_failure = exc
                 print(f'{exc}，继续独立检查', flush=True)
     if plan.get('reason'):
-        print('范围判定 ' + plan['reason'], flush=True)
+        print('线上基准累计范围 ' + plan['reason'], flush=True)
+    if plan.get('mode') == 'full':
+        print('完整清单用于核对覆盖范围，实际补测数以前端文件和 E2E 用例命中结果为准', flush=True)
     progress = WarmProgress(output.parent, commit, plan)
     progress.verified_ocr = OCR_NODE if verified_ocr else None
     gates, _ = release.run_gates(commit, version, plan, production_version=previous, warm=True, checkpoint=progress)

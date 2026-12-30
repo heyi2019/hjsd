@@ -226,7 +226,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (args[0] === "--warm-dependencies") {
     const root = resolve(process.argv[2]);
     const graph = new Map();
+    // 旧凭据使用宽范围清单。另存真实导入闭包，浏览器 readFile 和固定 VERSION?raw 不扩大到所有测试。
     const broad = new Set();
+    const dynamic = new Set();
     const external = new Set();
     for (const [child, parents] of reverseImports(root)) {
       const name = relative(root, child);
@@ -234,6 +236,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       if (/\.tsx?$/.test(child)) {
         const text = readFileSync(child, "utf8");
         if (readsExternalInputs(text)) external.add(name);
+        if (/vi\.(?:doMock|mock|importActual)\s*\(\s*[^"'\s]/.test(text)) dynamic.add(name);
         if (/(?:["'](?:node:)?fs|readFile|import\.meta\.glob|\?raw|vi\.(?:doMock|mock|importActual)\s*\(\s*[^"'\s])/.test(text)) broad.add(name);
       } else if (!child.endsWith(".css") && !child.endsWith(".json")) {
         external.add(name);
@@ -253,19 +256,22 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const local = [...graph.keys()].filter(p => !setup.has(p) && !sensitive.test(p) &&
       ((businessFile.test(p) && /(?<!\.d)\.tsx?$/.test(p)) || /^tests\/frontend\/.*\.(test|spec)\.tsx?$/.test(p)));
     const deps = {};
+    const imports = {};
     const externalTests = [];
     const sharedReader = [...setup].some(file => external.has(file));
     for (const test of JSON.parse(readFileSync(0, "utf8"))) {
       if (!graph.has(test)) throw Error("测试未纳入依赖图 " + test);
       const files = closure([test]);
       if (sharedReader || [...files].some(file => external.has(file))) externalTests.push(test);
+      const traced = local.filter(p => files.has(p));
+      if (!sharedReader && ![...files].some(p => dynamic.has(p))) imports[test] = traced;
       if ([...files].some(p => broad.has(p))) {
         deps[test] = local;
       } else {
-        deps[test] = local.filter(p => files.has(p));
+        deps[test] = traced;
       }
     }
-    process.stdout.write(JSON.stringify({ local, deps, externalTests }));
+    process.stdout.write(JSON.stringify({ local, deps, imports, externalTests }));
   } else if (args[0] === "--pages") {
     const { smokeTests } = await import("./test-layers.mjs");
     const suites = sharedUiImpact(process.argv[2], new Set(), new Set(args.slice(1)), true);

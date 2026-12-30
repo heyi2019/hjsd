@@ -1926,14 +1926,12 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                 child_env = {**child_env, "HEIJIN_COMMIT_WARMUP": "1", "GOMAXPROCS": "4", "RAYON_NUM_THREADS": "4"}
             partial = warm and cache_enabled and not plan.get('fresh_checks') and not plan.get('resume')
             if partial and title in {'前端全量', '前端选测', '浏览器 E2E'}:
-                if title.startswith('前端') and getattr(checkpoint, 'state', None):
-                    child_env['HEIJIN_WARM_QUEUE'] = json.dumps(
-                        [str(checkpoint.state), commit, str(run_dir / 'frontend-handoff.json')])
                 web = runpy.run_path(str(Path(__file__).with_name('release') / 'web_evidence.py'))
                 test_locations[title] = web['run_web'](
                     cache, cache_module, title, cwd, stage_args(title, cwd, args), child_env, run_serial_gate, check_candidate)
             elif partial and title in {'后端全量', '后端选测'}:
-                if title == '后端全量' and getattr(checkpoint, 'state', None):
+                if (title == '后端全量' and getattr(checkpoint, 'state', None)
+                        and not getattr(checkpoint, 'finish_web', False)):
                     child_env['HEIJIN_WARM_QUEUE'] = json.dumps(
                         [str(checkpoint.state), commit, str(run_dir / 'handoff.json')])
                 selected = runpy.run_path(str(Path(__file__).with_name('release') / 'file_evidence.py'))

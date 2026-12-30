@@ -1848,3 +1848,59 @@ def test_web_warm_browser_retries_only_failed_and_rejects_incomplete(tmp_path):
     assert web['consume'](receipt, keys) == keys
     with pytest.raises(subprocess.CalledProcessError):
         execute({})
+
+
+def test_private_ocr_warmup_is_readonly_and_tracks_only_selected_inputs(tmp_path, monkeypatch):
+    """凭证预热仅挂载两张只读样本，样本、期望、识别代码变化须重验，跳过不得缓存。"""
+    from pathlib import Path
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import release_warmup as warm
+    monkeypatch.setattr(warm, 'ROOT', tmp_path / 'candidate')
+    source = tmp_path / 'private'
+    source.mkdir()
+    cases = [{'file': f'{i}.png', 'expected': str(i), 'manual_only': i == 2} for i in range(3)]
+    for case in cases:
+        (source / case['file']).write_bytes(case['file'].encode())
+    manifest = source / 'cases.json'
+    manifest.write_text(json.dumps(cases))
+    code = warm.ROOT / 'backend/app/settings/attachments/ocr.py'
+    code.parent.mkdir(parents=True)
+    code.write_text('first')
+    mount = warm.ROOT / warm.OCR_TEST.parent / 'ocr_samples'
+    mount.parent.mkdir(parents=True)
+    (warm.ROOT / warm.OCR_TEST).touch()
+    calls = []
+    def run(args, **kwargs):
+        assert mount.is_symlink() and mount.stat().st_mode & 0o777 == 0o500
+        rows = json.loads((mount / 'cases.json').read_text())
+        assert len(rows) == 2 and [row['manual_only'] for row in rows] == [False, True]
+        assert sorted(p.read_bytes() for p in mount.glob('*.png')) == sorted([(source / '0.png').read_bytes(), b'2.png'])
+        assert all(p.stat().st_mode & 0o777 == 0o400 for p in mount.iterdir())
+        calls.append(1)
+        report = Path(next(arg.split('=', 1)[1] for arg in args if arg.startswith('--junitxml=')))
+        skipped = int(len(calls) == 4)
+        report.write_text(f'<testsuites><testsuite tests="1" errors="0" failures="0" skipped="{skipped}">'
+                          '<testcase name="test_local_payment_photos"/></testsuite></testsuites>')
+    monkeypatch.setattr(warm, 'run_ocr_test', run)
+    tool = tmp_path / 'tesseract'
+    tool.write_bytes(b'tool')
+    monkeypatch.setattr(warm.shutil, 'which', lambda name: str(tool) if name == 'tesseract' else None)
+    assert warm.check_ocr(source)
+    assert not mount.exists() and not mount.is_symlink()
+    (source / '1.png').write_bytes(b'other')
+    assert warm.check_ocr(source) and len(calls) == 1
+    cases[0]['expected'] = '99'
+    manifest.write_text(json.dumps(cases))
+    assert warm.check_ocr(source) and len(calls) == 2
+    code.write_text('second')
+    assert warm.check_ocr(source) and len(calls) == 3
+    (source / '0.png').write_bytes(b'changed')
+    with pytest.raises(ValueError):
+        warm.check_ocr(source)
+    assert not mount.is_symlink()
+    assert warm.check_ocr(source) and len(calls) == 5
+    (source / '0.png').unlink()
+    (source / '0.png').symlink_to(tool)
+    with pytest.raises(ValueError):
+        warm.check_ocr(source)
+    assert not mount.is_symlink()

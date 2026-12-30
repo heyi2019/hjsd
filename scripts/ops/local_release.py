@@ -1938,7 +1938,8 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                         [str(checkpoint.state), commit, str(run_dir / 'handoff.json')])
                 selected = runpy.run_path(str(Path(__file__).with_name('release') / 'file_evidence.py'))
                 test_locations[title] = selected['run_selected'](
-                    cache, cache_module, title, cwd, args, child_env, run_serial_gate, check_candidate)
+                    cache, cache_module, title, cwd, args, child_env, run_serial_gate, check_candidate,
+                    verified_ocr=getattr(checkpoint, 'verified_ocr', None))
             else:
                 test_locations[title] = run_serial_gate(cwd, stage_args(title, cwd, args), child_env)
         except subprocess.CalledProcessError as exc:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -185,7 +186,98 @@ class WarmProgress:
         return self.handed_off
 
 
-def snapshot(base, commit, output):
+OCR_TEST = Path('tests/backend/unit/settings/attachments/test_attachments_ocr.py')
+OCR_NODE = f'{OCR_TEST}::test_local_payment_photos'
+
+
+def ocr_pair(source):
+    if source.resolve() != source or not source.is_dir():
+        raise ValueError('OCR 样本目录无效')
+    manifest = source / 'cases.json'
+    if manifest.is_symlink():
+        raise ValueError('OCR 清单不能使用链接')
+    cases = json.loads(manifest.read_text())
+    pair = []
+    for manual in (False, True):
+        row = next((r for r in cases if r.get('manual_only', False) is manual
+                    and r.get('expected') is not None), None)
+        if not row:
+            raise ValueError('OCR 需要普通金额和人工确认样本各一张')
+        name = row['file']
+        image = source / name
+        if (image.name != name or image.suffix not in {'.png', '.jpeg'}
+                or image.is_symlink() or not image.is_file()):
+            raise ValueError('OCR 样本路径无效')
+        pair.append(({'file': f'{len(pair)}{image.suffix}', 'expected': row['expected'],
+                      'manual_only': manual}, image.read_bytes()))
+    if pair[0][1] == pair[1][1]:
+        raise ValueError('OCR 两张样本不能重复')
+    return pair
+
+
+def run_ocr_test(args, **kwargs):
+    subprocess.run(args, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kwargs)
+
+
+def check_ocr(source):
+    """私有样本仅挂到隔离检出，独立校验，不把样本摘要加入其他测试的环境。"""
+    if source is None or not source.exists():
+        return False
+    pair = ocr_pair(source)
+    env = release.gate_environment(CACHE)
+    for key in ('PYTEST_ADDOPTS', 'PYTEST_XDIST_WORKER'):
+        env.pop(key, None)
+    tool = shutil.which('tesseract')
+    if not tool:
+        raise ValueError('OCR 缺少 Tesseract')
+    inputs = [OCR_TEST, Path('backend/app/settings/attachments/ocr.py'), Path('backend/app/core/errors.py'),
+              Path('scripts/ops/test-local.sh'), Path('scripts/ops/test-local-mode.sh')]
+    inputs += [p / 'conftest.py' for p in OCR_TEST.parents]
+    code = {str(p): CACHE.file_digest(ROOT / p) for p in inputs if (ROOT / p).is_file()}
+    if env.get('TESSDATA_PREFIX'):
+        for lang in ('eng', 'chi_sim'):
+            trained = Path(env['TESSDATA_PREFIX']) / f'{lang}.traineddata'
+            if trained.is_file():
+                code[lang] = CACHE.file_digest(trained)
+    key = CACHE.digest(['ocr-pair-v1', CACHE.environment_digest(ROOT, env), code, CACHE.file_digest(Path(tool)),
+                        [(row, hashlib.sha256(data).hexdigest()) for row, data in pair]])
+    marker = CACHE.shared_directory() / 'warm-ocr' / 'passed.json'
+    if marker.is_file() and marker.read_bytes().strip() == json.dumps(key).encode():
+        print('OCR 预热：复用 2 张，执行 0 张', flush=True)
+        return True
+    mount = ROOT / OCR_TEST.parent / 'ocr_samples'
+    if mount.parent.resolve() != mount.parent or mount.exists() or mount.is_symlink():
+        raise ValueError('OCR 挂载点必须是隔离检出中的空闲路径')
+    with tempfile.TemporaryDirectory(prefix='heijin-ocr-') as tmp:
+        folder = Path(tmp) / 'samples'
+        folder.mkdir()
+        for row, data in pair:
+            (folder / row['file']).write_bytes(data)
+        (folder / 'cases.json').write_text(json.dumps([row for row, _ in pair]))
+        for path in folder.iterdir():
+            path.chmod(0o400)
+        folder.chmod(0o500)
+        report = Path(tmp) / 'result.xml'
+        mount.symlink_to(folder, target_is_directory=True)
+        try:
+            run_ocr_test(['bash', 'scripts/ops/test-local.sh', '-m', 'not db', '-q', OCR_NODE,
+                          f'--junitxml={report}'], cwd=ROOT, env=env)
+            suite, = ET.parse(report).getroot().findall('testsuite')
+            case, = suite.findall('testcase')
+            if (suite.get('tests') != '1' or case.get('name') != 'test_local_payment_photos' or len(case)
+                    or any(suite.get(k) != '0' for k in ('skipped', 'errors', 'failures'))):
+                raise ValueError('OCR 测试未完整通过')
+        finally:
+            mount.unlink(missing_ok=True)
+            folder.chmod(0o700)
+    if pair != ocr_pair(source):
+        raise ValueError('OCR 样本在测试中变化')
+    CACHE.atomic_json(marker, key)
+    print('OCR 预热：执行 2 张，全部通过', flush=True)
+    return True
+
+
+def snapshot(base, commit, output, *, ocr_source=None):
     if release.git('rev-parse', 'HEAD') != commit or release.git('status', '--porcelain'):
         raise ValueError('预检快照不一致')
     version = release.git('show', f'{commit}:VERSION').strip()
@@ -196,8 +288,17 @@ def snapshot(base, commit, output):
     changes = plan.get('warm_paths', plan['paths'])
     if plan.get('warm_previous'):
         print(f"增量预热 {plan['warm_previous']['commit']} → {commit}，新增 {len(changes)} 个文件，累计 {len(plan['paths'])} 个", flush=True)
+    ocr_failure = None
+    try:
+        verified_ocr = check_ocr(ocr_source)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, ET.ParseError, subprocess.SubprocessError):
+        verified_ocr = False
+        ocr_failure = ValueError('OCR 私有样本验证失败，请检查清单、识别环境及金额结果')
+        print(f'{ocr_failure}，继续独立检查', flush=True)
     if version == previous and documents_only(changes):
         check_documents(commit, version, plan)
+        if ocr_failure:
+            raise ocr_failure
         return
     if plan.get('scoped_sources'):
         print(f"{plan['impact_scope']}，后端 {len(plan['backend_paths'])} 个测试路径", flush=True)
@@ -237,7 +338,10 @@ def snapshot(base, commit, output):
     if plan.get('reason'):
         print('范围判定 ' + plan['reason'], flush=True)
     progress = WarmProgress(output.parent, commit, plan)
+    progress.verified_ocr = OCR_NODE if verified_ocr else None
     gates, _ = release.run_gates(commit, version, plan, production_version=previous, warm=True, checkpoint=progress)
+    if ocr_failure:
+        raise ocr_failure
     if document_failure:
         raise document_failure
     if progress.handed_off:
@@ -272,6 +376,8 @@ def checkout(source, root, commit):
     subprocess.run(['git', 'clone', '-q', '--shared', '--no-checkout', str(source), str(root)], check=True)
     subprocess.run(['git', 'checkout', '-q', '--detach', commit], cwd=root, check=True)
     with (root / '.git/info/exclude').open('a') as excludes:
+        # 目录规则不覆盖符号链接，隔离检出单独忽略临时挂载点。
+        print(f'/{OCR_TEST.parent}/ocr_samples', file=excludes)
         for item in ('backend/.venv', 'dependencies/python313-runtime', 'node_modules', '.env', '.env.test', 'backend/.env'):
             target = root / item
             if not (source / item).exists():
@@ -307,7 +413,8 @@ def worker(commit):
             root = Path(temp).resolve() / 'source'
             checkout(ROOT, root, commit)
             subprocess.run([sys.executable, '-u', 'scripts/ops/release_warmup.py', 'snapshot',
-                            base, commit, str(output)], cwd=root, check=True)
+                            base, commit, str(output)], cwd=root, check=True,
+                           env=dict(os.environ, HEIJIN_OCR_SOURCE=str(ROOT / OCR_TEST.parent / 'ocr_samples')))
         if not (output / 'passed.json').is_file():
             return
         CACHE.atomic_json(STATE / (commit + '.json'), {'batch': output.name, 'base': base})
@@ -363,7 +470,8 @@ def main():
     args = parser.parse_args()
     if args.action == 'snapshot':
         base, commit, output = args.args
-        snapshot(base, commit, Path(output))
+        source = os.environ.pop('HEIJIN_OCR_SOURCE', None)
+        snapshot(base, commit, Path(output), ocr_source=Path(source) if source else None)
         return
     STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
     if args.action == 'install':

@@ -312,19 +312,19 @@ def backend_reference(root, source, base, version, environment, commands):
     return None
 
 
-def frontend_digest(root, source, base, version, environment, commands):
-    """只认可同一提交完整前端阶段，分层部分成功或专项结果不能替代全量基准。"""
+def suite_digest(root, source, base, version, environment, commands, title):
+    """只认可同一提交的完整阶段，分层部分成功或专项结果不能替代全量基准。"""
     plan = {'mode': 'full', 'severity': 'P0', 'base': base}
     directory = root / '<RUN>'
     cache = GateCache(root, source, version, plan, environment, directory)
-    entry = next(c for c in commands(plan, selection_dir=directory) if c[0] == '前端全量')
+    entry = next(c for c in commands(plan, selection_dir=directory) if c[0] == title)
     proof = cache.lookup(*entry)
     if proof and proof['context']['commit'] == source and 'warm_source' not in proof:
         return digest(proof)
     return None
 
 
-def verified_history(root, source, base, version, environment, commands, diff_paths):
+def verified_history(root, source, base, version, environment, commands, diff_paths, browser_sources=None):
     """逐段核对 Git 祖先、变更清单和原始测试证据，拒绝缺失、过期及已作废的批次。"""
     directory = root / '<RUN>'
     seen = set()
@@ -352,6 +352,8 @@ def verified_history(root, source, base, version, environment, commands, diff_pa
             proof = cache.lookup(title, cwd, args)
             if not proof or receipt['stages'][title] != {'key': proof['key'], 'digest': digest(proof)}:
                 raise ValueError('预热阶段证据已失效')
+        if browser_sources is not None and required.get('浏览器 E2E', (None, None))[1] == ['npm', 'run', 'test:e2e:parallel']:
+            browser_sources.add(source)
         expected = plan.get('warm_previous')
         if expected is None:
             return link
@@ -361,10 +363,13 @@ def verified_history(root, source, base, version, environment, commands, diff_pa
             raise ValueError('增量变更清单不完整')
         if expected.get('backend_only'):
             reference = backend_reference(root, previous, base, version, environment, commands)
-            if reference and 'frontend_digest' in expected:
-                reference['frontend_digest'] = frontend_digest(root, previous, base, version, environment, commands)
-                if not reference['frontend_digest']:
-                    raise ValueError('前端全量测试来源失效')
+            for field, title in [('frontend_digest', '前端全量'), ('browser_digest', '浏览器 E2E')]:
+                if reference and field in expected:
+                    reference[field] = suite_digest(root, previous, base, version, environment, commands, title)
+                    if not reference[field]:
+                        raise ValueError(f'{title} 测试来源失效')
+            if browser_sources is not None and expected.get('browser_digest'):
+                browser_sources.add(previous)
             if expected != reference:
                 raise ValueError('后端业务测试来源失效')
             return link

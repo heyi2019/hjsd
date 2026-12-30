@@ -2786,3 +2786,25 @@ def test_frontend_incremental_pages_keep_permission_suites_and_reject_auth_core(
                      'frontend/src/app/session.ts', 'frontend/src/settings/users/permissions/core.ts',
                      'backend/alembic/revision.py', 'frontend/src/finance/Unknown.tsx'):
         assert suites(PROJECT_ROOT, 'base', 'candidate', [critical, *pages]) is None
+
+
+def test_incremental_browser_scope_limits_pages_and_keeps_unknown_or_critical_full():
+    """有效浏览器基准仅抵扣未影响的规格，登录底层、未知映射和迁移保留完整核心组。"""
+    import runpy
+    release = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/local_release.py'))
+    scope = runpy.run_path(str(PROJECT_ROOT / 'scripts/ops/e2e_test_scope.py'))
+    roles = 'frontend/src/settings/users/roles/RolesPanel.tsx'
+    def plan(*paths):
+        result = dict(mode='selected', frontend_incremental=True, e2e_core=True, e2e_mode='all')
+        release['select_incremental_browser'](result, list(paths))
+        return result
+
+    selected = plan(roles, 'frontend/src/settings/imports/OrderImportHistory.tsx',
+                    'scripts/ops/performance_gate.py', 'frontend/scripts/testing/performance/report.mjs',
+                    'AGENTS.md', '.agents/skills/erp-performance-audit/SKILL.md')
+    assert set(selected['e2e_paths']) == {*scope['AUTH_SPECS'], *scope['IMPORT_SPECS'], scope['SMOKE_SPEC']}
+    args = next(args for title, _, args in release['gate_commands'](dict(selected, paths=[roles])) if title == '浏览器 E2E')
+    assert '--selected-cases' in args and not any('@core' in arg for arg in args)
+    for changed in ('frontend/src/shared/api/auth.ts', 'frontend/src/settings/auth/LoginPage.tsx',
+                    'frontend/src/app/session.ts', 'backend/alembic/versions/new.py', 'frontend/src/unknown/Page.tsx'):
+        assert plan(roles, changed)['e2e_mode'] == 'all'

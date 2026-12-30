@@ -956,7 +956,12 @@ def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp
     search = 'frontend/src/customers/shared/list/CustomerListSearch.tsx'
     module = release.warm_test_plan(change(search, 'export const search = true'), state)
     assert module.get('frontend_paths') == [search], module
-    assert module['e2e_core'] and module['warm_previous']['commit'] == later
+    assert not module['e2e_core'] and module['warm_previous']['commit'] == later
+    assert set(module['e2e_paths']) == {*scope['TRADE_SPECS'], scope['SMOKE_SPEC']}
+    assert set(module['e2e_reused']) == {*scope['AUTH_SPECS'], scope['ORDER_IMPORT']}
+    release.validate_test_plan(module, git('rev-parse', 'HEAD'), state)
+    with pytest.raises(ValueError):
+        release.validate_test_plan(dict(module, e2e_paths=[scope['SMOKE_SPEC']]), git('rev-parse', 'HEAD'), state)
     risk = change(critical, 'a = 2')
     assert release.warm_test_plan(risk, state)['mode'] == 'full'
     warm.CACHE.warm_receipt(step).unlink()
@@ -1020,6 +1025,17 @@ def test_backend_business_reuse_checks_stage_without_frontend_success(tmp_path, 
         assert {'前端选测', '后端选测', '浏览器 E2E'} <= set(release.required_gates(selected))
         assert selected['e2e_core'] and '前端全量' not in release.required_gates(selected)
         release.validate_test_plan(selected, candidate, state)
+        browser, browser_cwd, browser_args = next(c for c in commands if c[0] == '浏览器 E2E')
+        assert cache.record(browser, browser_cwd, browser_args, *evidence(tmp_path, cache, browser, batch='e2e'))
+        scoped = release.warm_test_plan(candidate, state)
+        assert scoped['warm_previous']['browser_digest']
+        assert scoped['e2e_mode'] == 'selected' and not scoped['e2e_core']
+        assert '@core' not in scoped['e2e_grep']
+        release.validate_test_plan(scoped, candidate, state)
+        cache.invalidate(browser, browser_cwd, browser_args)
+        with pytest.raises(ValueError):
+            release.validate_test_plan(scoped, candidate, state)
+        assert release.warm_test_plan(candidate, state)['e2e_mode'] == 'all'
         cache.invalidate(front, web_cwd, web_args)
         with pytest.raises(ValueError):
             release.validate_test_plan(selected, candidate, state)

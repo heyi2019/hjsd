@@ -85,7 +85,9 @@ def snapshot(base, commit, output):
     if plan.get('backend_special'):
         print(f"复用后端业务测试，来源 {plan['warm_previous']['commit']}，补跑后端专项及前端验证", flush=True)
     if plan.get('frontend_incremental'):
-        print(f"前端增量，选中 {len(plan['frontend_paths'])} 个测试文件，保留核心 E2E", flush=True)
+        print(f"前端增量，选中 {len(plan['frontend_paths'])} 个测试文件", flush=True)
+    if plan.get('e2e_reused'):
+        print(f"E2E 增量，执行 {len(plan['e2e_paths'])} 个规格，复用 {len(plan['e2e_reused'])} 个规格", flush=True)
     if plan.get('frontend_only'):
         print('共享界面范围不明，前端全量及核心 E2E，后端输入一致，沿用已验证结果', flush=True)
     static = version == previous and static_scope(plan)

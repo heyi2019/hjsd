@@ -373,6 +373,8 @@ def browser_cases(root: Path, base: str, commit: str, browser: list[str], specs:
 # 这些文件不改变服务运行代码；跨端读取、测试清单和发布执行器仍按专项验证。
 RELEASE_TESTS = 'tests/backend/unit/system/release'
 RELEASE_SUPPORT = {'scripts/ops/release_warmup.py', REVIEWS, FRONTEND_RULE_TEST,
+                   'scripts/ops/performance_gate.py', 'frontend/scripts/testing/performance/observe.mjs',
+                   'frontend/scripts/testing/performance/report.mjs', 'frontend/scripts/testing/performance/scenarios.mjs',
                    'tests/backend/unit/system/testing/test_manifest_parity.py'}
 CROSS_TESTS = [
     'tests/backend/unit/settings/lists/test_list_scope_ui_parity.py',
@@ -388,7 +390,8 @@ CROSS_TESTS = [
 def backend_specialties(paths: list[str]) -> dict | None:
     tooling = web = False
     for path in paths:
-        if path in {'VERSION', 'frontend/VERSION', 'frontend/H5/VERSION'}:
+        if path in {'VERSION', 'frontend/VERSION', 'frontend/H5/VERSION',
+                    'AGENTS.md', '.agents/skills/erp-performance-audit/SKILL.md'}:
             continue
         if path.startswith('docs/') and (path.endswith(('.md', '.txt')) or path == 'docs/testing/测试用例库.csv'):
             continue

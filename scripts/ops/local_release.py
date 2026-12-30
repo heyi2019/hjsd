@@ -441,6 +441,50 @@ def release_test_plan(commit: str, production: dict, *, browser_only: bool = Fal
     return classify_test_paths(base, commit, paths, browser_only=browser_only)
 
 
+def select_incremental_browser(plan, delta):
+    """仅在上游已核实完整浏览器证据时，去掉额外的整组 @core。"""
+    if plan.get('mode') != 'selected' or not plan.get('e2e_core'):
+        return False
+    scope = runpy.run_path(str(Path(__file__).with_name('e2e_test_scope.py')))
+    specs = set(plan.get('e2e_paths', []))
+    core = set(scope['CORE_SPECS'])
+    if plan.get('frontend_incremental'):
+        if not release_impact_module().backend_specialties(delta):
+            return False
+        # 仅限已具备前端引用证明的页面。报表入口由建单、资金和分期规格实际访问。
+        smoke = scope['SMOKE_SPEC']
+        settings = {*scope['IMPORT_SPECS'], *scope['AUTH_SPECS'], smoke}
+        overrides = {
+            'operations/ReportsPage.tsx': {scope['BUSINESS_WRITE'], *scope['FINANCE_SPECS'], smoke},
+            'operations/reports/profit/PayrollExpensesReport.tsx': {scope['AUTH_SPECS'][1], smoke},
+            'settings/ai_configuration/AiModelSelection.tsx': settings,
+            'settings/appearance/useBrandingEditor.ts': settings,
+            'settings/audit/AuditPanel.tsx': settings,
+            'settings/audit/useAuditQuery.ts': settings,
+            'settings/shared/useSettingsListPreview.ts': settings,
+            'workbench/notifications/inboxEntry.ts': {scope['AUTH_SPECS'][1], scope['TRANSFER'], smoke},
+            'workbench/overview/summaryEntry.ts': {scope['AUTH_SPECS'][1], scope['TRANSFER'], smoke},
+        }
+        for path in delta:
+            if not path.startswith(('frontend/src/', 'frontend/H5/')):
+                continue
+            if re.search(r'/(auth|permissions?|security|session|login)/', path, re.I):
+                return False
+            if path.removeprefix('frontend/src/') in overrides:
+                specs.update(overrides[path.removeprefix('frontend/src/')])
+                continue
+            mode, matches = scope['select']([path], False)
+            if mode != 'selected' or not matches:
+                return False
+            specs.update(matches)
+    if not specs or not specs < core or not all((scope['ROOT'] / p).is_file() for p in core):
+        return False
+    selected = sorted(specs)
+    plan.update(e2e_core=False, e2e_mode='selected', e2e_paths=selected,
+                e2e_grep=browser_filter(selected, False), e2e_reused=sorted(core - specs))
+    return True
+
+
 def select_frontend(plan, impact, previous, commit, delta):
     # 引用图只读取候选的干净工作树，避免并行开发改变选测范围。
     if (git('rev-parse', 'HEAD') != commit or git('status', '--porcelain', '--untracked-files=all',
@@ -477,9 +521,13 @@ def business_reuse_plan(module, full, source, ancestors, version, environment, p
                     backend_special=True, backend_paths=coverage['tests'],
                     impact_scope='复用后端业务测试，补跑专项、完整前端和核心浏览器测试')
         if coverage['web'] and (pinned is None or 'frontend_digest' in pinned):
-            proof = module.frontend_digest(ROOT, previous, full['base'], version, environment, gate_commands)
+            proof = module.suite_digest(ROOT, previous, full['base'], version, environment, gate_commands, '前端全量')
             if proof and select_frontend(plan, impact, previous, commit, delta):
                 link['frontend_digest'] = proof
+                if pinned is None or 'browser_digest' in pinned:
+                    browser = module.suite_digest(ROOT, previous, full['base'], version, environment, gate_commands, '浏览器 E2E')
+                    if browser and select_incremental_browser(plan, delta):
+                        link['browser_digest'] = browser
         if pinned is None or pinned == link:
             return plan
     return full
@@ -512,7 +560,9 @@ def warm_test_plan(commit: str, production: dict, *, pinned=None) -> dict:
         if not re.fullmatch('[0-9a-f]{40}', previous) or not module.warm_receipt(previous).is_file():
             continue
         try:
-            link = module.verified_history(ROOT, previous, base, version, environment, gate_commands, release_diff_paths)
+            browser_sources = set()
+            link = module.verified_history(ROOT, previous, base, version, environment, gate_commands,
+                                           release_diff_paths, browser_sources)
         except (KeyError, TypeError, AttributeError, OSError, ValueError, subprocess.SubprocessError):
             continue
         if pinned is not None and link != pinned:
@@ -536,6 +586,8 @@ def warm_test_plan(commit: str, production: dict, *, pinned=None) -> dict:
                 current.update(backend_special=True, backend_paths=coverage['tests'],
                                impact_scope='后端业务复用，补跑跨端契约与关联专项')
                 select_frontend(current, impact, previous, commit, delta)
+        if browser_sources:
+            select_incremental_browser(current, delta)
         # 后续选测读取实际依赖路径；发布记录和验包始终使用生产基准与完整路径。
         return dict(current, base=base, paths=full['paths'], severity=full['severity'],
                     warm_previous=link, warm_paths=delta, warm_severity=current['severity'])
@@ -1848,6 +1900,8 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                     assertion = safe_assertion_source(item)
                     if assertion:
                         report.append(f"  - 断言（字面量已隐藏）：`{assertion}`")
+        if plan and plan.get('e2e_reused'):
+            report += ['', '沿用已通过的核心浏览器规格', *(f"- `{p}`" for p in plan['e2e_reused'])]
         if plan and plan.get('frontend_incremental'):
             report += ['', f"前端增量选测 {len(plan['frontend_paths'])} 个测试文件",
                        *(f"- `{p}`" for p in plan['frontend_paths'])]

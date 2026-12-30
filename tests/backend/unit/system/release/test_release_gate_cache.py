@@ -1471,3 +1471,77 @@ def test_backend_handoff_only_drains_superseded_dev_files(tmp_path, monkeypatch)
     session = SimpleNamespace(exitstatus=0, config=config)
     plugin['pytest_sessionfinish'](session, 0)
     assert session.exitstatus != 0
+
+
+def test_web_warm_dependencies_and_case_identity(tmp_path):
+    import runpy
+
+    scope = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/web_evidence.py'))
+    a, b = 'tests/frontend/a.test.ts', 'tests/frontend/b.test.ts'
+    source = 'frontend/src/business/orders.ts'
+    tree = {a: '1', b: '2', source: '3', 'setup': '4'}
+    deps = {a: [a, source], b: [b]}
+    def keys(**updates):
+        return scope['dependency_keys']({**tree, **updates}, deps, 'env')
+    before = keys()
+    changed = keys(**{source: '5'})
+    assert before[a] != changed[a] and before[b] == changed[b]
+    assert all(keys(setup='6')[p] != before[p] for p in deps)
+    receipt = tmp_path / 'receipt.json'
+    scope['save'](cache_module(), receipt, before)
+    assert scope['consume'](receipt, changed) == {b: before[b]}
+    assert not scope['consume'](receipt, before)
+    receipt.write_text(json.dumps({'passed': before, 'digest': 'invalid'}))
+    assert not scope['consume'](receipt, before)
+
+
+def test_web_warm_browser_retries_only_failed_and_rejects_incomplete(tmp_path):
+    import runpy
+    import subprocess
+    from pathlib import Path
+
+    folder = _repo.REPO_ROOT / 'scripts/ops/release'
+    web = runpy.run_path(str(folder / 'web_evidence.py'))
+    evidence = runpy.run_path(str(folder / 'browser_evidence.py'))
+    receipt = tmp_path / 'receipt.json'
+    module = cache_module()
+
+    def report(statuses):
+        specs = []
+        for name, status in statuses.items():
+            test = dict(projectName='chromium', expectedStatus='passed', status='expected' if status == 'passed'
+                        else 'unexpected', results=[dict(status=status)])
+            specs.append(dict(file='a.spec.ts', id=name, title=name, line=1, column=2, tests=[test]))
+        return dict(suites=[dict(specs=specs)])
+
+    expected = evidence['cases'](report({'first': 'passed', 'second': 'failed'}))
+    keys = {web['digest'](k): k[1] for k in expected}
+    calls = []
+
+    def collect(filters, output, env):
+        lines = Path(filters[0].split('=', 1)[1]).read_text()
+        assert 'second' in lines and 'first' not in lines
+        return {k: row for k, row in expected.items() if k[1] == 'second'}
+
+    def runner(cwd, args, env):
+        calls.append(args)
+        output = Path(env['PLAYWRIGHT_JSON_OUTPUT_FILE'])
+        if len(calls) == 1:
+            output.write_text(json.dumps(report({'first': 'passed', 'second': 'failed'})))
+            raise subprocess.CalledProcessError(1, args)
+        output.write_text(json.dumps(report({'second': 'passed'}) if len(calls) == 2 else report({'first': 'passed'})))
+        return []
+
+    evidence['collect'] = collect
+    def execute(hits):
+        return web['run_cases'](module, receipt, keys, hits, expected, evidence, tmp_path,
+                                tmp_path, ['npm', 'run', 'test:e2e', '--', '--grep', '@core'], {}, runner, lambda: None)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        execute({})
+    hits = web['consume'](receipt, keys)
+    assert list(hits.values()) == ['first']
+    assert execute(hits) == []
+    assert web['consume'](receipt, keys) == keys
+    with pytest.raises(subprocess.CalledProcessError):
+        execute({})

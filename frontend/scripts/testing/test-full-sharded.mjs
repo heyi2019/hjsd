@@ -2,7 +2,7 @@
 import * as nodeModule from "node:module";
 import { createHash } from "node:crypto";
 import { stripVTControlCharacters } from "node:util";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { execFileSync, spawn } from "node:child_process";
@@ -147,9 +147,20 @@ const run = (name, args, timeoutMs = 0, { buffered = false } = {}) => new Promis
     resolve();
     return;
   }
+  const childEnv = { ...process.env };
+  if (continueWarmup && process.env.HEIJIN_WEB_PLAN) {
+    const { hits, directory, marker } = JSON.parse(readFileSync(process.env.HEIJIN_WEB_PLAN, "utf8"));
+    if (marker && existsSync(marker)) return reject(new Error("前端文件已交接"));
+    const cached = layerFiles.get(id).filter(file => hits.includes(file));
+    if (cached.length === layerFiles.get(id).length) return resolve();
+    delete childEnv.HEIJIN_WEB_PLAN;
+    childEnv.HEIJIN_WEB_REPORT = join(directory, id + ".json");
+    args = [...args, "--reporter=" + join(REPO, "frontend/scripts/testing/warm-reporter.mjs"),
+      ...cached.map(file => "--exclude=" + file)];
+  }
   const child = spawn(npm, args, {
     stdio: ["ignore", "pipe", buffered ? "pipe" : "inherit"],
-    env: compileCache ? { ...process.env, NODE_COMPILE_CACHE: compileCache } : process.env,
+    env: compileCache ? { ...childEnv, NODE_COMPILE_CACHE: compileCache } : childEnv,
     detached: process.platform !== "win32",
   });
   activeChildren.add(child);
@@ -235,6 +246,10 @@ const layerDesc = mode === "deep-only"
     : `日常（不含 deep）：fast ${fastFiles.length} / quick ${quickFiles.length} / react ${reactFiles.length}（react-deep ${deepFiles.length} 移出，由 test:full:deep 承担）`;
 console.log(`${layerDesc}，fast + quick 并行，react${mode === "all" ? " + react-deep" : ""} 串行`);
 const continueWarmup = mode === "all" && process.env.HEIJIN_COMMIT_WARMUP === "1";
+if (continueWarmup && process.env.HEIJIN_WEB_PLAN && verified.size) {
+  const { directory } = JSON.parse(readFileSync(process.env.HEIJIN_WEB_PLAN, "utf8"));
+  writeFileSync(join(directory, "layers.json"), JSON.stringify([...verified].flatMap(id => layerFiles.get(id))));
+}
 const failures = [];
 const parallelJobs = mode === "deep-only" ? [] : jobs.splice(0, 2);
 if (parallelJobs.length > 0) {

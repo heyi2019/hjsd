@@ -372,7 +372,10 @@ def browser_cases(root: Path, base: str, commit: str, browser: list[str], specs:
 
 # 这些文件不改变服务运行代码；跨端读取、测试清单和发布执行器仍按专项验证。
 RELEASE_TESTS = 'tests/backend/unit/system/release'
-RELEASE_SUPPORT = {'scripts/ops/release/file_evidence.py', 'scripts/ops/release/warm_scheduler.py', 'backend/run_regression.py', 'tests/config/change_impact.py',
+WEB_SCHEDULER = {'frontend/scripts/testing/test-full-sharded.mjs', 'frontend/scripts/testing/warm-reporter.mjs',
+                 'scripts/ops/release/web_evidence.py', 'scripts/ops/release/warm_scheduler.py'}
+RELEASE_SUPPORT = WEB_SCHEDULER | {
+                   'scripts/ops/release/file_evidence.py', 'scripts/ops/release/warm_scheduler.py', 'backend/run_regression.py', 'tests/config/change_impact.py',
                    'tests/backend/unit/system/testing/test_group_coverage.py',
                    'scripts/ops/release_warmup.py', REVIEWS, FRONTEND_RULE_TEST,
                    'scripts/ops/performance_gate.py', 'frontend/scripts/testing/performance/observe.mjs',
@@ -422,8 +425,11 @@ def backend_specialties(paths: list[str]) -> dict | None:
 
 
 def release_specialty_plan(base: str, paths: list[str], coverage: dict) -> dict:
+    suites = [FRONTEND_RULE_TEST]
+    if WEB_SCHEDULER.intersection(paths):
+        suites.append('tests/frontend/unit/system/test-full-sharded-scheduling.test.ts')
     return dict(mode='selected', severity='P2', base=base, paths=paths, tooling_only=True,
-                backend_paths=coverage['tests'], frontend_paths=[FRONTEND_RULE_TEST],
+                backend_paths=coverage['tests'], frontend_paths=suites,
                 impact_scope='发布脚本专项', e2e_mode='none', e2e_paths=[])
 
 

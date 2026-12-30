@@ -32,8 +32,8 @@ def cases(report: dict) -> dict:
     return rows
 
 
-def collect(targets: list[str], output: Path) -> dict:
-    env = dict(os.environ, PLAYWRIGHT_JSON_OUTPUT_FILE=str(output))
+def collect(targets: list[str], output: Path, environment=None) -> dict:
+    env = dict(os.environ if environment is None else environment, PLAYWRIGHT_JSON_OUTPUT_FILE=str(output))
     subprocess.run(['bash', 'scripts/ops/test-e2e.sh', '--list', '--reporter=json', *targets],
                    cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL, timeout=120)
     return cases(json.loads(output.read_text()))

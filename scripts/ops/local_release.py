@@ -950,7 +950,8 @@ def gate_environment(cache_module) -> dict:
     for key in ("HEIJIN_RELEASE_USE_TUN", "HEIJIN_RELEASE_SSH_BIND_IP"):
         base_env.pop(key, None)
     for key in ("PYTHONPATH", "DATABASE_URL", "TEST_DATABASE_URL", "E2E_DATABASE_URL", "BASE_URL", "BASELINE_DB",
-                "HEIJIN_E2E_SHARDS", "TEST_CHANGED_PATHS", "TEST_CHANGED_PATHS_FILE", "HEIJIN_UI_GUARD_DIR"):
+                "HEIJIN_COMMIT_WARMUP", "HEIJIN_WARM_QUEUE", "HEIJIN_BROWSER_REPORT", "HEIJIN_WEB_REPORT",
+                "HEIJIN_WEB_PLAN", "HEIJIN_E2E_SHARDS", "TEST_CHANGED_PATHS", "TEST_CHANGED_PATHS_FILE", "HEIJIN_UI_GUARD_DIR"):
         base_env.pop(key, None)
     base_env["TEST_REDIS_URL"] = "redis://127.0.0.1:6389/0"
     return base_env
@@ -1819,7 +1820,15 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             if warm:
                 # 仅约束预检子进程，保留正式发布的调度和缓存身份。
                 child_env = {**child_env, "HEIJIN_COMMIT_WARMUP": "1", "GOMAXPROCS": "4", "RAYON_NUM_THREADS": "4"}
-            if warm and cache_enabled and not plan.get('fresh_checks') and title in {'后端全量', '后端选测', '前端选测'}:
+            partial = warm and cache_enabled and not plan.get('fresh_checks') and not plan.get('resume')
+            if partial and title in {'前端全量', '前端选测', '浏览器 E2E'}:
+                if title.startswith('前端') and getattr(checkpoint, 'state', None):
+                    child_env['HEIJIN_WARM_QUEUE'] = json.dumps(
+                        [str(checkpoint.state), commit, str(run_dir / 'frontend-handoff.json')])
+                web = runpy.run_path(str(Path(__file__).with_name('release') / 'web_evidence.py'))
+                test_locations[title] = web['run_web'](
+                    cache, cache_module, title, cwd, stage_args(title, cwd, args), child_env, run_serial_gate, check_candidate)
+            elif partial and title in {'后端全量', '后端选测'}:
                 if title == '后端全量' and getattr(checkpoint, 'state', None):
                     child_env['HEIJIN_WARM_QUEUE'] = json.dumps(
                         [str(checkpoint.state), commit, str(run_dir / 'handoff.json')])
@@ -1956,8 +1965,9 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                     if not warm or not 0 < exc.returncode < 128 or title in reused:
                         raise
                     check_candidate()
-                    if (title == '后端全量' and checkpoint and (run_dir / 'handoff.json').is_file()
-                            and checkpoint('后端文件交接', durations, scheduled[index + 1:])):
+                    marker = 'handoff.json' if title == '后端全量' else 'frontend-handoff.json'
+                    if (title in {'后端全量', '前端全量', '前端选测'} and checkpoint and (run_dir / marker).is_file()
+                            and checkpoint(title[:2] + '文件交接', durations, scheduled[index + 1:])):
                         statuses[title] = '已交接'
                         failures.pop(title, None)
                         if first_failure:

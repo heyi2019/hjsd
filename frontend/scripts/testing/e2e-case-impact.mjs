@@ -99,24 +99,39 @@ function callers(path, source) {
   return [...lines];
 }
 
-const { changed, consumers } = JSON.parse(readFileSync(0, "utf8"));
-const selected = new Map();
-function add(path, lines) {
-  if (!lines.length || !path.endsWith(".spec.ts") || /describe\.serial|mode\s*:\s*["']serial/.test(consumers[path] ?? changed[path][1]))
-    throw Error(path);
-  selected.set(path, [...new Set([...(selected.get(path) ?? []), ...lines])].sort((a, b) => a - b));
-}
-for (const [path, pair] of Object.entries(changed)) {
-  if (path.endsWith(".spec.ts")) add(path, changedLines(path, pair));
-  else {
-    if (path !== "tests/e2e/support/modal-workflows.ts" || withoutSend(parse(path, pair[0])) !== withoutSend(parse(path, pair[1])))
-      throw Error(path);
-    let found = false;
-    for (const [consumer, source] of Object.entries(consumers)) {
-      const lines = callers(consumer, source);
-      if (lines.length) { add(consumer, lines); found = true; }
-    }
-    if (!found) throw Error(path);
+if (process.argv[2] === "--warm-keys") {
+  const { createHash } = await import("node:crypto");
+  const hash = text => createHash("sha256").update(text).digest("hex");
+  const keys = {};
+  for (const path of JSON.parse(readFileSync(0, "utf8"))) {
+    const text = readFileSync(path, "utf8");
+    const { entries, skeleton } = cases(parse(path, text));
+    if (/describe\.serial|mode\s*:\s*["']serial/.test(text)) continue;
+    const lines = {};
+    for (const { line, text: body } of entries) (lines[line] ??= []).push(hash(body));
+    keys[path] = { common: hash(skeleton), lines };
   }
+  process.stdout.write(JSON.stringify(keys));
+} else {
+  const { changed, consumers } = JSON.parse(readFileSync(0, "utf8"));
+  const selected = new Map();
+  function add(path, lines) {
+    if (!lines.length || !path.endsWith(".spec.ts") || /describe\.serial|mode\s*:\s*["']serial/.test(consumers[path] ?? changed[path][1]))
+      throw Error(path);
+    selected.set(path, [...new Set([...(selected.get(path) ?? []), ...lines])].sort((a, b) => a - b));
+  }
+  for (const [path, pair] of Object.entries(changed)) {
+    if (path.endsWith(".spec.ts")) add(path, changedLines(path, pair));
+    else {
+      if (path !== "tests/e2e/support/modal-workflows.ts" || withoutSend(parse(path, pair[0])) !== withoutSend(parse(path, pair[1])))
+        throw Error(path);
+      let found = false;
+      for (const [consumer, source] of Object.entries(consumers)) {
+        const lines = callers(consumer, source);
+        if (lines.length) { add(consumer, lines); found = true; }
+      }
+      if (!found) throw Error(path);
+    }
+  }
+  console.log(JSON.stringify(Object.fromEntries(selected)));
 }
-console.log(JSON.stringify(Object.fromEntries(selected)));

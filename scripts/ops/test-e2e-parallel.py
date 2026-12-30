@@ -358,6 +358,9 @@ def main() -> int:
             ["npx", "playwright", "merge-reports", "--reporter=list,json", str(blobs)],
             cwd=FRONTEND, env=env, check=False,
         )
+        destination = os.environ.get("HEIJIN_BROWSER_REPORT")
+        if destination and os.environ.get("HEIJIN_COMMIT_WARMUP") == "1" and report.exists():
+            shutil.copyfile(report, destination)
         if full and not merged.returncode and not any(results):
             verify_full_run(expected, evidence['cases'](json.loads(report.read_text())))
             print(f"全量核对：计划 {len(expected)}，全部通过", flush=True)

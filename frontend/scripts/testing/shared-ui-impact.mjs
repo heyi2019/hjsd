@@ -203,7 +203,42 @@ export function sharedConsumers(root, paths, parents = reverseImports(root), ori
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(3);
-  if (args[0] === "--pages") {
+  if (args[0] === "--warm-dependencies") {
+    const root = resolve(process.argv[2]);
+    const graph = new Map();
+    const broad = new Set();
+    for (const [child, parents] of reverseImports(root)) {
+      const name = relative(root, child);
+      if (!graph.has(name)) graph.set(name, []);
+      if (/\.tsx?$/.test(child) && /(?:["'](?:node:)?fs|readFile|import\.meta\.glob|\?raw|vi\.(?:doMock|mock|importActual)\s*\(\s*[^"'\s])/.test(readFileSync(child, "utf8"))) broad.add(name);
+      for (const parent of parents) {
+        const path = relative(root, parent);
+        if (!graph.has(path)) graph.set(path, []);
+        graph.get(path).push(name);
+      }
+    }
+    const closure = entries => {
+      const files = new Set(entries);
+      for (const file of files) for (const dep of graph.get(file) ?? []) files.add(dep);
+      return files;
+    };
+    const setup = closure([...graph.keys()].filter(p => p.startsWith("tests/config/")));
+    const local = [...graph.keys()].filter(p => !setup.has(p) && !sensitive.test(p) &&
+      ((businessFile.test(p) && /(?<!\.d)\.tsx?$/.test(p)) || /^tests\/frontend\/.*\.(test|spec)\.tsx?$/.test(p)));
+    const deps = {};
+    const broadTests = [];
+    for (const test of JSON.parse(readFileSync(0, "utf8"))) {
+      if (!graph.has(test)) throw Error("测试未纳入依赖图 " + test);
+      const files = closure([test]);
+      if ([...files].some(p => broad.has(p))) {
+        broadTests.push(test);
+        deps[test] = local;
+      } else {
+        deps[test] = local.filter(p => files.has(p));
+      }
+    }
+    process.stdout.write(JSON.stringify({ local, deps, broadTests }));
+  } else if (args[0] === "--pages") {
     const { smokeTests } = await import("./test-layers.mjs");
     const suites = sharedUiImpact(process.argv[2], new Set(), new Set(args.slice(1)), true);
     if (suites) for (const test of smokeTests) suites.add(test);

@@ -61,3 +61,15 @@ def pytest_sessionfinish(session, exitstatus):
         marker = json.loads(os.environ['HEIJIN_WARM_QUEUE'])[2]
         if Path(marker).exists():
             session.exitstatus = 1
+
+
+if __name__ == '__main__':
+    # Vitest 在文件完成的边界询问同一套 dev 队列规则。
+    folder, current, marker = json.loads(os.environ['HEIJIN_WARM_QUEUE'])
+    state = Path(folder)
+    try:
+        latest = json.loads((state / 'pending.json').read_text())['commit']
+        if queued_descendant(state, current, latest):
+            Path(marker).write_text(json.dumps({'commit': latest}))
+    except (OSError, KeyError, TypeError, ValueError):
+        pass

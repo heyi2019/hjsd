@@ -68,7 +68,12 @@ def _targets(title, cwd, args, env, tree):
         return set()
     files = set()
     for target in targets:
-        if title == '后端选测' and target.startswith('tests/backend/') and not target.endswith('.py'):
+        if title == '前端选测' and target.startswith('tests/frontend/') and target not in tree:
+            matches = {p for p in tree if p.startswith(target.rstrip('/') + '/') and re.search(r'\.(test|spec)\.tsx?$', p)}
+            if not matches:
+                return set()
+            files.update(matches)
+        elif title == '后端选测' and target.startswith('tests/backend/') and not target.endswith('.py'):
             matches = {p for p in tree if p.startswith(target.rstrip('/') + '/') and Path(p).match('test_*.py')}
             if not matches:
                 return set()

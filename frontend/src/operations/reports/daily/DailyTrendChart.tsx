@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { money } from "@/shared/lib/format";
 import dayjs from "dayjs";
-import { reportsApi } from "../../../shared/api/reports.api";
+import { peekReport, reportsApi } from "../../../shared/api/reports.api";
 import type { DailyPnlRow } from "../../../shared/api/types/reporting";
 import { useSession } from "../../../shared/state/session";
 import { ErrorBanner, HelpHint } from "../../../shared/ui";
@@ -31,8 +31,10 @@ const TREND_DAYS = 30;
 const HISTORY_DAYS = TREND_DAYS * 2;
 type TrendBatch = { byDay: Map<string, DailyPnlRow>; loadedDays: number };
 
-function loadTrend(start: string, end: string, teamId: number | null) {
-  return reportsApi.dailyPnl({ from: start, to: end, ...(teamId != null ? { team_id: teamId } : {}) });
+function useTrendReport(start: string, end: string, teamId: number | null) {
+  const params = { from: start, to: end, ...(teamId != null ? { team_id: teamId } : {}) };
+  return useReport(() => reportsApi.dailyPnl(params), [start, end, teamId], validDaily,
+    true, () => peekReport("dailyPnl", params));
 }
 
 export function useDailyTrend(teamId: number | null, anchor: string | undefined, period: ReportRange["params"]) {
@@ -45,7 +47,7 @@ export function useDailyTrend(teamId: number | null, anchor: string | undefined,
   const sharedPeriod = mobile && !!from && !!to && from >= start && from <= end && to >= end
     && to <= dayjs(end).add(31, "day").format("YYYY-MM-DD");
   const queryEnd = sharedPeriod ? to : end;
-  const query = useReport(() => loadTrend(start, queryEnd, teamId), [start, queryEnd, teamId], validDaily);
+  const query = useTrendReport(start, queryEnd, teamId);
   // 折线和明细共用日期索引。切换团队或重新取数后，旧批次不再参与查询。
   const first = useMemo<TrendBatch>(() => ({
     byDay: new Map(query.data?.items.map(row => [row.date, row])),
@@ -66,7 +68,7 @@ function EarlierDays({ end, teamId, append }: {
   end: string; teamId: number | null; append: (rows: DailyPnlRow[]) => void;
 }) {
   const start = dayjs(end).subtract(HISTORY_DAYS - 1, "day").format("YYYY-MM-DD");
-  const { data, error, reload } = useReport(() => loadTrend(start, end, teamId), [start, end, teamId], validDaily);
+  const { data, error, reload } = useTrendReport(start, end, teamId);
   useEffect(() => { if (data) append(data.items); }, [data, append]);
   return error ? <ErrorBanner error={error} onRetry={reload} retryText="重新加载历史趋势" /> : null;
 }

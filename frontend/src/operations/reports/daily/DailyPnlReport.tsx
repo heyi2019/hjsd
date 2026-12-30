@@ -14,7 +14,7 @@ import type { ColumnsType } from "antd/es/table";
 import { OrderProfit } from "../profit/OrderProfitReport";
 import { ReportExportButton } from "../ReportExportButton";
 import { useRef, useState, type ReactNode } from "react";
-import { reportsApi } from "../../../shared/api/reports.api";
+import { peekReport, reportsApi } from "../../../shared/api/reports.api";
 import type { DailyPnlRow } from "../../../shared/api/types/reporting";
 import { useSession } from "../../../shared/state/session";
 import { DataTable, ErrorBanner, HelpHint, MoneyText } from "../../../shared/ui";
@@ -28,9 +28,10 @@ export function DailyPnl({ range, teamId, teamName, teamFilter, teamFocus, onCle
   const { arrange, view } = useListViewColumns("RPT_DAILY_PNL");
   const [anchor, setAnchor] = useState<string>();
   const trend = useDailyTrend(teamId, anchor, range.params);
+  const detailParams = { ...range.params, ...(teamId != null ? { team_id: teamId } : {}) };
   const details = useReport<{ items: DailyPnlRow[] }>(
-    () => reportsApi.dailyPnl({ ...range.params, ...(teamId != null ? { team_id: teamId } : {}) }), [range.params.from, range.params.to, teamId],
-    validDaily, !trend.sharedPeriod,
+    () => reportsApi.dailyPnl(detailParams), [range.params.from, range.params.to, teamId],
+    validDaily, !trend.sharedPeriod, () => peekReport("dailyPnl", detailParams),
   );
   const { data, loading, error } = trend.sharedPeriod ? trend : details;
   const reload = details.reload;

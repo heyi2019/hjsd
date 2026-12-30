@@ -23,7 +23,7 @@ import { Segmented } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useRef, useState, type ElementRef } from "react";
 import { useEmployeeOptions } from "../../../shared/hooks/useEmployeeOptions";
-import { reportsApi } from "../../../shared/api/reports.api";
+import { peekReport, reportsApi } from "../../../shared/api/reports.api";
 import type { CommissionOrderGroup, CommissionReport, CommissionRow } from "../../../shared/api/types/reporting";
 import { normalizeError } from "../../../shared/api/client";
 import { DataTable, ErrorBanner, HelpHint, MoneyText, StatRow, StatusTag } from "../../../shared/ui";
@@ -60,10 +60,11 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
     ...(!mine ? { all_people: true } : {}),
     ...(!mine && selectedUserId ? { user_id: selectedUserId } : {}),
   };
+  const query = { ...commissionParams, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc };
   const { data, loading, error, reload } = useReport<CommissionReport>(
-    () => reportsApi.commission({ ...commissionParams, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc }),
+    () => reportsApi.commission(query),
     [params.from, params.to, mine, status, selectedUserId, page, pageSize, sortDesc],
-    validCommission,
+    validCommission, true, () => peekReport("commission", query),
   );
   usePanelPreload(data !== null && !loading);
   const needsEmployeeDirectory = !mine || Boolean(data?.order_groups.some((group) => group.orders.some((row) =>

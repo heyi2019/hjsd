@@ -13,7 +13,7 @@ import { validTotals } from "../reportValidation";
 /** BusinessPnl：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
 import type { ColumnsType } from "antd/es/table";
-import { reportsApi } from "../../../shared/api/reports.api";
+import { peekReport, reportsApi } from "../../../shared/api/reports.api";
 import type { BusinessPnlReport, BusinessPnlRow } from "../../../shared/api/types/reporting";
 import { BUSINESS_MODE_LABEL, BUSINESS_TYPE_LABEL, ORDER_TYPE_LABEL } from "../../../shared/lib/labels";
 import { useListViewColumns } from "@/shared/lib/lists/listColumns";
@@ -30,7 +30,7 @@ export function BusinessPnl({ range, showPicker = true }: { range: ReportRange; 
   const { data, loading, error, reload } = useReport<BusinessPnlReport>(
     () => reportsApi.businessPnl(params),
     [params.from, params.to],
-    validTotals,
+    validTotals, true, () => peekReport("businessPnl", params),
   );
   const { pageSize: defaultSize } = useListDefaults("RPT_BUSINESS_PNL");
   const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to]), defaultSize);

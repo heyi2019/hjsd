@@ -17,7 +17,7 @@ import { TimeOrderControl, TimeOrderIndicator } from "../../../shared/ui/TimeOrd
 import { PermissionButton } from "@/shared/ui/PermissionButton";
 import { useSession } from "@/shared/state/session";
 import type { ColumnsType } from "antd/es/table";
-import { reportsApi } from "../../../shared/api/reports.api";
+import { peekReport, reportsApi } from "../../../shared/api/reports.api";
 import type { OrderProfitReport, OrderProfitRow } from "../../../shared/api/types/reporting";
 import { ORDER_TYPE_LABEL } from "../../../shared/lib/labels";
 import { useListViewColumns } from "@/shared/lib/lists/listColumns";
@@ -53,10 +53,11 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
   const sortDesc = manualSort ?? initialSort ?? defaultSort;
   const dialog = useRef<OrderDetailHandle>(null);
   const { page, pageSize, onPageChange } = useFilterPagination(JSON.stringify([params.from, params.to, teamId, orderType, game, channel, keyword, sortDesc]), defaultPageSize);
+  const query = { ...params, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc };
   const { data, loading, error, reload } = useReport<OrderProfitReport>(
-    () => reportsApi.orderProfit({ ...params, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc }),
+    () => reportsApi.orderProfit(query),
     [params.from, params.to, teamId, orderType, game, channel, keyword, page, pageSize, sortDesc],
-    validOrderProfit,
+    validOrderProfit, true, () => peekReport("orderProfit", query),
   );
   const count = data?.count ?? data?.items.length ?? 0;
   const correctingPage = usePageCorrection(page, pageSize, data ? count : undefined,

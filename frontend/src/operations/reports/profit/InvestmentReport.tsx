@@ -12,7 +12,7 @@ import { ReportDetailModal } from "../ReportDetailModal";
 import { MonthlyPnl } from "./MonthlyPnlReport";
 import { useRef, useState } from "react";
 import type { ColumnsType } from "antd/es/table";
-import { reportsApi } from "@/shared/api/reports.api";
+import { peekReport, reportsApi } from "@/shared/api/reports.api";
 import type { InvestmentRow } from "@/shared/api/types/reporting";
 import { useListDefaults, useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { useSession } from "@/shared/state/session";
@@ -25,7 +25,7 @@ export default function InvestmentReport({ range }: { range: ReportRange }) {
   const mobile = useH5Viewport();
   const { params } = range;
   const { data, loading, error, reload } = useReport(() => reportsApi.investment(params),
-    [params.from, params.to], validInvestment);
+    [params.from, params.to], validInvestment, true, () => peekReport("investment", params));
   usePanelPreload(data !== null && !loading);
   const { sortDesc, setSortDesc, pageSize } = useListDefaults("RPT_INVESTMENT");
   const { arrange } = useListViewColumns("RPT_INVESTMENT");

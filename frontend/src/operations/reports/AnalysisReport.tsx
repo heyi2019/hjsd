@@ -20,7 +20,7 @@ import { usePageCorrection } from "../../shared/hooks/usePageCorrection";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { H5AnalysisLabel } from "@h5/operations/reports/H5AnalysisLabel";
 import type { ColumnsType } from "antd/es/table";
-import { reportsApi } from "@/shared/api/reports.api";
+import { peekReport, reportsApi } from "@/shared/api/reports.api";
 import type { AnalysisDimension, AnalysisRow } from "@/shared/api/types/reporting";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import { useListViewColumns } from "@/shared/lib/lists/listColumns";
@@ -93,8 +93,10 @@ export function AnalysisReport({ dimension, range, teamId, teamName, teamFilter,
   const [ageMetric, setAgeMetric] = useState<"cost" | "count">("cost");
   const [ageGroup, setAgeGroup] = useState<string | null>(null);
   const offset = (page - 1) * pageSize;
-  const { data, loading, error, reload } = useReport(() => reportsApi.analysis(dimension, { ...params, limit: pageSize, offset }),
-    [dimension, params.from, params.to, teamId, pageSize, offset], value => Array.isArray(value) || (Array.isArray(value?.items) && Number.isSafeInteger(value.total) && value.total >= 0));
+  const query = { ...params, limit: pageSize, offset };
+  const { data, loading, error, reload } = useReport(() => reportsApi.analysis(dimension, query),
+    [dimension, params.from, params.to, teamId, pageSize, offset], value => Array.isArray(value) || (Array.isArray(value?.items) && Number.isSafeInteger(value.total) && value.total >= 0),
+    true, () => peekReport("analysis", { ...query, dimension }));
   const coverage = dimension === "ranking" && !Array.isArray(data) ? data?.coverage : undefined;
   const rows = Array.isArray(data) ? data.slice(offset, offset + pageSize) : data?.items;
   const resultTotal = Array.isArray(data) ? data.length : data?.total;

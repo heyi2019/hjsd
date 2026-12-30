@@ -335,7 +335,7 @@ export function installGetCache(api: AxiosInstance, baseURL: string, accessToken
   }
 
   // 仅用于等待强刷时的只读预览。复用同一身份、团队、写入失效和过期边界。
-  function peekFreshGet(url: string, params?: Record<string, boolean>, minRemainingMs = 0): unknown {
+  function peekFreshGet(url: string, params?: Record<string, boolean | string | number | undefined>, minRemainingMs = 0): unknown {
     const entry = responseCache.get(buildCacheKey({ url, params }));
     return entry && entry.expireAt > Date.now() + Math.max(0, minRemainingMs) ? entry.data : undefined;
   }

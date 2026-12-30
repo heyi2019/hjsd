@@ -46,7 +46,7 @@ export function ReportEmpty({ message, range, clearPerson, clearTeam, personFocu
 export const ReportsActiveContext = createContext(true);
 
 /** 所有报表共用的取数/错误态壳：避免每个报表各写一遍 try/catch。 */
-export function useReport<T>(load: () => Promise<T>, deps: readonly unknown[], validate?: (data: T) => boolean, enabled = true) {
+export function useReport<T>(load: () => Promise<T>, deps: readonly unknown[], validate?: (data: T) => boolean, enabled = true, peek?: () => T | undefined) {
   const pageActive = useContext(ReportsActiveContext) && enabled;
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(false);
@@ -90,9 +90,12 @@ export function useReport<T>(load: () => Promise<T>, deps: readonly unknown[], v
     return () => { requestRef.invalidate(); };
   }, [pageActive, reload]);
 
+  // 命中同一查询的新鲜缓存时，首帧直接展示；正常请求仍负责校验和错误处理。
+  const cached = pageActive && data === null && !error ? peek?.() : undefined;
+  const preview = cached != null && validate?.(cached) ? cached : null;
   return {
-    data: pageActive ? data : null,
-    loading: pageActive && (loading || (data === null && !error)),
+    data: pageActive ? data ?? preview : null,
+    loading: pageActive && preview === null && (loading || (data === null && !error)),
     error: pageActive ? error : null,
     reload,
   };

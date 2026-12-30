@@ -18,7 +18,7 @@ import { MonthlyPnl } from "./profit/MonthlyPnlReport";
 import { ProfitWaterfall } from "./profit/ProfitWaterfall";
 import { ReportDetailModal } from "./ReportDetailModal";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { reportsApi } from "../../shared/api/reports.api";
+import { peekReport, reportsApi } from "../../shared/api/reports.api";
 import { money } from "../../shared/lib/format";
 import type { DataCenterSummary } from "../../shared/api/types/reporting";
 import type { BusinessCenterEntryTab } from "../../business/businessCenter";
@@ -44,7 +44,7 @@ export function DataCenterPanel({ onNavigate, onOpenStock, onOpenPnl, range }: {
   const summaryReport = useReport<DataCenterSummary>(
     () => reportsApi.dataCenter(reportParams),
     [from, to],
-    validOverview,
+    validOverview, true, () => peekReport("dataCenter", reportParams),
   );
   const loading = summaryReport.loading;
   usePanelPreload(summaryReport.data !== null && !loading);

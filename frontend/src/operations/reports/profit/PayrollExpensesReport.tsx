@@ -72,8 +72,8 @@ export default function PayrollExpensesReport({ range }: { range: ReportRange })
         {rows.length > 0 && !error && <PayrollTrendChart key={JSON.stringify([params.from, params.to])}
           rows={rows} period={params} employee={filter} />}
       </ChartRegion>
-      {!loading && <DataTable<PayrollExpenseRow> columns={arrange(columns)} rows={sortDesc ? rows : [...rows].reverse()}
-        className="payroll-expense-records" rowKey="id" total={rows.length} pageSize={pageSize} loading={loading} loadFailed={Boolean(error)}
+      {!loading && !error && <DataTable<PayrollExpenseRow> columns={arrange(columns)} rows={sortDesc ? rows : [...rows].reverse()}
+        className="payroll-expense-records" rowKey="id" total={rows.length} pageSize={pageSize}
         h5Summary={["employee_name", "net", "paid_on", "recognized_on"]}
         resetKey={JSON.stringify([params.from, params.to, sortDesc, filter])}
         emptyText={<ReportEmpty range={range} personFocus={personFocus}

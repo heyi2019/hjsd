@@ -1,5 +1,5 @@
 import type { CustomerBuyer, PayrollExpensesReportData } from "./types/reporting";
-import { api } from "./client";
+import { api, peekFreshGet } from "./client";
 import type { CacheAwareRequestConfig } from "./getCache";
 import type { PageResponse } from "./types/common";
 import type { AuditLogRow } from "./types/ops";
@@ -16,6 +16,24 @@ function getFreshReport<T>(url: string, params?: ReportPeriodParams): Promise<T>
   return api.get<T>(url, config).then((response) => response.data);
 }
 
+// 只有使用共享 GET 缓存的报表可以同步读取。人员薪资每次进入都需重新鉴权。
+const reportPaths = {
+  dataCenter: "/reports/data-center",
+  dailyPnl: "/reports/daily-pnl",
+  monthlyPnl: "/reports/monthly-pnl",
+  investment: "/reports/investment",
+  orderProfit: "/reports/order-profit",
+  businessPnl: "/reports/business-pnl",
+  commission: "/reports/commission",
+  analysis: "/reports/analysis",
+};
+
+export function peekReport<K extends keyof typeof reportPaths>(
+  key: K, params?: Record<string, boolean | string | number | undefined>,
+) {
+  return peekFreshGet(reportPaths[key], params) as Awaited<ReturnType<typeof reportsApi[K]>> | undefined;
+}
+
 export const reportsApi = {
   exportCsv: (name: string, params?: ReportExportParams) => {
     const config: CacheAwareRequestConfig = { params, responseType: "blob", bypassCache: true };
@@ -27,20 +45,20 @@ export const reportsApi = {
     return api.get<PayrollExpensesReportData>("/reports/payroll-expenses", config).then(response => response.data);
   },
   investment: (params: ReportPeriodParams) =>
-    getFreshReport<InvestmentReportData>("/reports/investment", params),
+    getFreshReport<InvestmentReportData>(reportPaths.investment, params),
   monthlyPnl: (params?: { from?: string; to?: string }) =>
-    getFreshReport<MonthlyPnlReport>("/reports/monthly-pnl", params),
+    getFreshReport<MonthlyPnlReport>(reportPaths.monthlyPnl, params),
   dailyPnl: (params?: ReportPeriodParams & { team_id?: number }) =>
-    getFreshReport<{ items: DailyPnlRow[] }>("/reports/daily-pnl", params),
+    getFreshReport<{ items: DailyPnlRow[] }>(reportPaths.dailyPnl, params),
   commission: (params?: ReportPeriodParams & ReportPageParams & { mine?: boolean; all_people?: boolean; user_id?: number; allocation_status?: string; notification_id?: number; team_id?: number }) =>
-    getFreshReport<CommissionReport>("/reports/commission", params),
+    getFreshReport<CommissionReport>(reportPaths.commission, params),
   businessPnl: (params?: { from?: string; to?: string }) =>
-    getFreshReport<BusinessPnlReport>("/reports/business-pnl", params),
+    getFreshReport<BusinessPnlReport>(reportPaths.businessPnl, params),
   dataCenter: (params?: { from?: string; to?: string }) =>
-    getFreshReport<DataCenterSummary>("/reports/data-center", params),
+    getFreshReport<DataCenterSummary>(reportPaths.dataCenter, params),
   analysis: (dimension: AnalysisDimension, params: ReportPeriodParams & { team_id?: number } & ReportPageParams) => {
     const query = { ...params, dimension };
-    return getFreshReport<AnalysisRow[] | (PageResponse<AnalysisRow> & { buyer_months?: { month: string; count: number }[]; distinct_buyers?: number; cycle_months?: CycleMonth[]; loss_days?: LossDay[]; coverage?: { orders: number; profit: string; pending: number; unconfigured: number } })>("/reports/analysis", query);
+    return getFreshReport<AnalysisRow[] | (PageResponse<AnalysisRow> & { buyer_months?: { month: string; count: number }[]; distinct_buyers?: number; cycle_months?: CycleMonth[]; loss_days?: LossDay[]; coverage?: { orders: number; profit: string; pending: number; unconfigured: number } })>(reportPaths.analysis, query);
   },
   stockGroups: (params: ReportPeriodParams & { stock_group: StockGroup }) => {
     const query = { ...params, dimension: "stock" };
@@ -64,7 +82,7 @@ export const reportsApi = {
   performanceOrders: (params: ReportPeriodParams & ReportPageParams & { view: PerformanceOrderView; order_type?: string; team_id?: number; user_id?: number }) =>
     getFreshReport<PageResponse<PerformanceOrder> & { months?: MonthlyAmount[] }>("/reports/performance-orders", params),
   orderProfit: (params?: ReportPeriodParams & ReportPageParams & { game?: string; channel?: string; keyword?: string; order_type?: string; team_id?: number }) =>
-    getFreshReport<OrderProfitReport>("/reports/order-profit", params),
+    getFreshReport<OrderProfitReport>(reportPaths.orderProfit, params),
 };
 
 export const auditApi = {

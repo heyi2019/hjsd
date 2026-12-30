@@ -16,7 +16,7 @@ import { TimeOrderControl, TimeOrderIndicator } from "../../../shared/ui/TimeOrd
 /** MonthlyPnl：从 ReportsPage.tsx 拆出的单个报表视图。 */
 
 import type { ColumnsType } from "antd/es/table";
-import { reportsApi } from "../../../shared/api/reports.api";
+import { peekReport, reportsApi } from "../../../shared/api/reports.api";
 import type { MonthlyDetailMetric, MonthlyPnlReport, MonthlyPnlRow } from "../../../shared/api/types/reporting";
 import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { DataTable, ErrorBanner, MoneyText, StatRow } from "../../../shared/ui";
@@ -37,7 +37,7 @@ export function MonthlyPnl({ range, showPicker = true, initialMetric, onChanged 
   const { data, loading, error, reload } = useReport<MonthlyPnlReport>(
     () => reportsApi.monthlyPnl(params),
     [params.from, params.to],
-    validMonthly,
+    validMonthly, true, () => peekReport("monthlyPnl", params),
   );
   const sortedRows = [...(data?.items ?? [])].sort((a, b) => (sortDesc ? -1 : 1) * (a.month.localeCompare(b.month)));
   const { arrange: arrangeMonthlyPnl } = useListViewColumns("RPT_MONTHLY_PNL");

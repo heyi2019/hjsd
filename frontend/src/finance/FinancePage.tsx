@@ -112,6 +112,7 @@ function RoutedFinancePage(props: FinancePageProps) {
     writeCashflowDetail(query, detail);
     query.delete("keyword");
     query.delete("record_id");
+    query.delete("proof");
     if (tab === "overview") query.delete("tab");
     else query.set("tab", tab);
     navigate({ pathname: location.pathname, search: query.toString() }, { replace: true, state: location.state });

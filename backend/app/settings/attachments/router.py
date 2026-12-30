@@ -22,7 +22,9 @@ def recognize_proof_amount(
 ) -> schemas.ProofOcrOut:
     """本地 OCR 识别凭证图金额，供录入时辅助回填；结果由用户确认，不作为记账依据。"""
     result = ocr.recognize_amount(payload.image)
-    return schemas.ProofOcrOut(text=result.text, amounts=list(result.amounts))
+    return schemas.ProofOcrOut(
+        text=result.text, amounts=list(result.amounts), requires_confirmation=result.requires_confirmation,
+    )
 
 
 @router.get("/attachments", response_model=schemas.AttachmentListOut)

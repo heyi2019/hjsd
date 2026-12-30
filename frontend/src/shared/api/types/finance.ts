@@ -148,6 +148,7 @@ export interface Cashflow {
   source_id?: string | null;
   is_reversed: boolean;
   has_proof?: boolean | null;
+  proof_issues?: string[] | null;
   proof_files?: { id: number; file_name: string }[] | null;
   order_id?: number | null;
   order_no?: string | null;

@@ -6,13 +6,16 @@ import json
 from datetime import datetime
 from typing import Any
 
+from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 from sqlalchemy import String, and_, cast, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Validation
 from app.domain.notifications import Notification
+from app.domain.attachments import Attachment
 from app.core.security import CurrentUser, PERM_NOTIFICATION_PROFIT, PERM_INVENTORY_READ, PERM_ORDER_READ, PERM_INSTALLMENT_READ, PERM_DEPOSIT_READ, PERM_REPORT_READ
 from app.domain.trade_models.account import Account
+from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.deposit_rebate import Deposit
 from app.domain.trade_models.installment import Installment, InstallmentSchedule
 from app.domain.trade_models.order import Order
@@ -33,7 +36,22 @@ from .service import INSTALLMENT_MISSED, INSTALLMENT_FOLLOWUP, DEPOSIT_OUTSTANDI
 def visibility_filter(session: Session, user: CurrentUser, *, config: dict[str, Any] | None = None):
     """历史业务提醒始终遵守当前用户的权限及数据范围。"""
     profit_types = (PROFIT_PENDING, PROFIT_ALLOCATED, PROFIT_REMOVED)
-    other = Notification.notification_type.notin_((DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED, INVENTORY_AGING, INSTALLMENT_OVERDUE, *profit_types))
+    # 已更正、删除或已核实的流水不再提醒。消息正文不回显资金、账户和订单资料。
+    files = select(func.jsonb_agg(aggregate_order_by(Attachment.id, Attachment.id))).where(
+        Attachment.entity_type == "cashflow", Attachment.entity_id == Cashflow.flow_no,
+        Attachment.deleted_at.is_(None), Attachment.content_type.like("image/%"),
+    ).correlate(Cashflow).scalar_subquery()
+    current_proof = select(Cashflow.id).join(AuditLog, and_(
+        AuditLog.entity_type == "cashflow", AuditLog.entity_id == Cashflow.flow_no,
+        AuditLog.action == "PROOF_NOTIFY",
+    )).where(
+        Cashflow.flow_no == Notification.entity_id, Cashflow.deleted_at.is_(None),
+        AuditLog.after_json["notification_id"].as_integer() == Notification.id,
+        AuditLog.after_json["amount"].as_string() == cast(Cashflow.amount, String),
+        cast(AuditLog.after_json["attachment_ids"], JSONB) == func.coalesce(files, cast([], JSONB)),
+    ).exists()
+    proof = and_(Notification.notification_type == "PROOF_NOTIFY", Notification.entity_type == "cashflow", current_proof)
+    other = Notification.notification_type.notin_(("PROOF_NOTIFY", "PROOF_CLOSED", DEPOSIT_OUTSTANDING, INSTALLMENT_DUE, INSTALLMENT_FOLLOWUP, INSTALLMENT_MISSED, INVENTORY_AGING, INSTALLMENT_OVERDUE, *profit_types))
     order_scope = owner_scope_filter(Order.owner_id, user, session)
     visible_orders = select(Order.order_no)
     if order_scope is not None:
@@ -50,7 +68,7 @@ def visibility_filter(session: Session, user: CurrentUser, *, config: dict[str, 
             Notification.entity_id.in_(pending_orders) if user.can_view_order_allocation() else False),
     ) if user.has(PERM_NOTIFICATION_PROFIT) and user.has_any((PERM_ORDER_READ, PERM_REPORT_READ)) else False
     if not user.has_any((PERM_INVENTORY_READ, PERM_INSTALLMENT_READ, PERM_DEPOSIT_READ, "deposit.read.studio")):
-        return or_(other, profit_visible)
+        return or_(other, proof, profit_visible)
     from app.business.inventory.visibility import account_visibility_filter
     visible_accounts = select(cast(Account.id, String))
     account_scope = account_visibility_filter(session, user)
@@ -62,7 +80,7 @@ def visibility_filter(session: Session, user: CurrentUser, *, config: dict[str, 
     if order_scope is not None:
         visible_schedules = visible_schedules.where(order_scope)
     deposits = visible_deposits(user).with_only_columns(cast(Deposit.id, String))
-    return or_(other, profit_visible,
+    return or_(other, proof, profit_visible,
         and_(Notification.notification_type == DEPOSIT_OUTSTANDING, Notification.entity_type == "deposit", Notification.entity_id.in_(deposits)),
         and_(user.has(PERM_INVENTORY_READ), Notification.notification_type == INVENTORY_AGING, Notification.entity_type == "account", Notification.entity_id.in_(visible_accounts)),
         and_(user.has(PERM_INSTALLMENT_READ), Notification.notification_type == INSTALLMENT_MISSED,
@@ -137,7 +155,7 @@ def _latest_phases(session: Session, base, config: dict[str, Any]):
                  allocated if config["profit_allocated_latest_pinned"] else false(),
                  modified if config["profit_modified_latest_pinned"] else false())
     has_pins = ordinary_pins or config["profit_allocated_latest_pinned"] or config["profit_modified_latest_pinned"]
-    ordinary = and_(unread, ~pinned)
+    ordinary = and_(or_(unread, Notification.notification_type == "PROOF_NOTIFY"), ~pinned)
     if pending_pin is not None:
         ordinary = and_(ordinary, ~pending_pin)
     return base, {"pending": pending_pin, "pinned": and_(unread, pinned) if has_pins else None,
@@ -187,6 +205,17 @@ def inbox_page(session: Session, *, recipient_user_id: int, category: str, curso
             break
     items = [item for _, item in rows[:limit]]
     mask_inventory_costs(session, user, items)
+    proofs = [item for item in items if item.notification_type == "PROOF_NOTIFY"]
+    if proofs and user is not None and user.has("order.read") and user.has("order.update"):
+        orders = select(Cashflow.flow_no, Order.id, Order.account_id).join(Order, Order.id == Cashflow.order_id).where(
+            Cashflow.flow_no.in_([item.entity_id for item in proofs]), Order.account_id.is_not(None),
+        )
+        scope = owner_scope_filter(Order.owner_id, user, session)
+        if scope is not None:
+            orders = orders.where(scope)
+        order_ids = {number: (order, account) for number, order, account in session.execute(orders)}
+        for item in proofs:
+            item.proof_order_id, item.proof_account_id = order_ids.get(item.entity_id, (None, None))
     if len(rows) <= limit:
         return items, None
     last_phase, last = rows[limit - 1]

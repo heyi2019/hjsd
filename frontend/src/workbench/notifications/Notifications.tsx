@@ -15,6 +15,8 @@ import { isProfitNotification, useNotifications } from "./useNotifications";
 import { H5LatestMessages } from "@h5/workbench/notifications/H5LatestMessages";
 import "./notifications.css";
 
+const EditOrder = lazyForm(() => import("@/business/orders/ledger/OrderEditDialog").then(m => m.OrderEditDialog), "编辑订单");
+
 const ProfitNotificationModal = lazyForm(() => import("./ProfitNotificationModal")
   .then(({ ProfitNotificationModal }) => ProfitNotificationModal), "分润详情");
 
@@ -36,6 +38,7 @@ function needsGameName(item: { notification_type?: string | null; message: strin
 export function Notifications(props: Parameters<typeof useNotifications>[0] & { mobile?: boolean; onPartyNavigate?: (path: string) => void }) {
   const display = new Map((useOptionSet("BUSINESS_OVERVIEW_REMINDERS") ?? []).map(({ value, label }) => [value, label]));
   const inboxTitle = display.get("inbox_title") || "我的消息";
+  const [editOrder, setEditOrder] = useState<{ orderId: number; accountId: number; owner: string }>();
   const [h5Open, setH5Open] = useState(false);
   const expanded = !props.mobile || h5Open;
   const { ownerIsCurrent, refreshing, selected, setSelected, notifications, notificationDetails, pendingDetails, notificationError, reminderSyncError, notificationLoading, categories, category, setCategory, retryItem, setReload, retryReminders, failedDetails, detailsRetrying, retryDetails, hasMore, scrollRef, loadMore, refreshSyncedReminders, openNotification, ordered } = useNotifications({ ...props, preview: !expanded });
@@ -46,7 +49,7 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
     item.notification_type === "INVENTORY_AGING"
       ? item.message.replace(stockGamePattern, (_match, prefix: string, game: string, suffix: string) => `${prefix}${gameLabel(game)}${suffix}`)
       : item.message;
-  const { can } = useSession();
+  const { can, dataOwnerKey } = useSession();
   const stockNotice = !props.mobile && selected?.notification_type === "INVENTORY_AGING";
   const messageText = selected ? displayMessage(selected) : "";
   const age = stockNotice && messageText.match(/已超过\s*\d+\s*天/);
@@ -112,6 +115,8 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
         error={notificationError} onRetry={() => retryItem ? void openNotification(retryItem) : setReload((n) => n + 1)}>
         {inbox}
       </H5LatestMessages> : inbox}
+      {props.active !== false && ownerIsCurrent && editOrder?.owner === dataOwnerKey && editOrder && <EditOrder {...editOrder}
+        onClose={() => setEditOrder(undefined)} onSaved={() => { setEditOrder(undefined); setReload(n => n + 1); }} />}
       {props.active !== false && ownerIsCurrent && selected?.notification_type === "PROFIT_ALLOCATED" && <ProfitNotificationModal
         mobile={props.mobile}
         selected={selected}
@@ -128,6 +133,17 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
           <strong>{age[0]}</strong>
           <div>{messageText.replace(age[0], "").trim()}</div>
         </div> : messageText}
+        {selected.notification_type === "PROOF_NOTIFY" && <div>
+          {selected.proof_order_id && selected.proof_account_id && can("order.read") && can("order.update") && <LocalActionButton type="link" onView={() => {
+            setEditOrder({ orderId: selected.proof_order_id!, accountId: selected.proof_account_id!, owner: dataOwnerKey });
+            setSelected(null);
+          }}>有误，去更改</LocalActionButton>}
+          {can("finance.read") && can("reconciliation.read") && (can("cashflow.read") || can("cashflow.read.studio"))
+            && props.onPartyNavigate && <LocalActionButton type="link" onView={() => {
+              setSelected(null);
+              props.onPartyNavigate?.("/funds?tab=reconciliations&proof=" + encodeURIComponent(selected.entity_id));
+            }}>查看凭证核对</LocalActionButton>}
+        </div>}
         {contractNo && can("installment.read") && props.onPartyNavigate && (
           <p><Typography.Link onClick={() => {
             setSelected(null);

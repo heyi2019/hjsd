@@ -60,6 +60,9 @@ htmlcov/
 # 附件上传运行产物，不纳入代码版本库
 /backend/data/attachments/*
 
+# 本机支付凭证 OCR 回归原图及核对清单含敏感交易信息
+/tests/backend/unit/settings/attachments/ocr_samples/
+
 # 数据库备份运行产物，不纳入代码版本库
 /backend/data/backups/*
 # 迁移/压平前的 tarball 备份（含历史迁移快照），同样不入库（git 历史已留档）

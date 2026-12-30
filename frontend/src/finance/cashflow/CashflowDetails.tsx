@@ -5,7 +5,7 @@ import { H5FormCardsContext, RegistrationHistory, RegistrationHistoryTitle } fro
 import { Form, Input, Popover, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
-import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { normalizeError } from "../../shared/api/client";
 import { orderCashflowsApi, type OrderCashflowDetail, type OrderCashflowDetails, type OrderCashflowSnapshot } from "../../shared/api/orderCashflows.api";
 import type { EmployeeOption } from "../../shared/api/types/org";
@@ -64,6 +64,9 @@ export function CashflowPoolSelect({ row, pools, value, onChange, ...control }: 
 
 type CashflowEditCells = Partial<Record<"pool" | "amount" | "created_at" | "operator" | "note", ReactNode>>;
 
+// 仅直达订单编辑时提供本次打开的在途请求。普通详情、手工收支及后续刷新始终重新读取。
+export const InitialOrderCashflows = createContext<((orderId: number) => Promise<OrderCashflowDetails> | undefined) | null>(null);
+
 type CashflowDetailsProps = {
   orderId: number; users: EmployeeOption[]; onChanged: () => void | Promise<void>;
   scope: "all" | "manual";
@@ -89,6 +92,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
   const noteLast = desktopEntry || showDetailTable;
   const showYuan = desktopEntry || showDetailTable || cards;
   const canRead = can("finance.detail.read");
+  const takeInitial = useContext(InitialOrderCashflows);
   const [details, setDetails] = useState<OrderCashflowDetails | null>(null);
   const [summaryStale, setSummaryStale] = useState(false);
   const rows = details?.items ?? [];
@@ -128,7 +132,8 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
     setDetails(null);
     setSummaryStale(false);
     setTarget(null);
-    void orderCashflowsApi.listDetails(orderId, scope).then((result) => {
+    const initial = scope === "all" && !revision ? takeInitial?.(orderId) : undefined;
+    void (initial ?? orderCashflowsApi.listDetails(orderId, scope)).then((result) => {
       if (!Array.isArray(result?.items) || !result.items.every(isCompleteDetail) || !isCompleteSummary(result.summary)) {
         throw new Error("资金明细数据不可用");
       }
@@ -139,7 +144,7 @@ function OrderCashflowTable({ orderId, users, onChanged, onBusyChange, onDirtyCh
       if (request.isCurrent(token)) setLoading(false);
     });
     return request.invalidate;
-  }, [canRead, orderId, request, revision, scope]);
+  }, [canRead, orderId, request, revision, scope, takeInitial]);
 
   const refreshParent = (token: number, flowNo: string) => {
     void Promise.resolve().then(onChanged).catch(() => appMessage.warning(

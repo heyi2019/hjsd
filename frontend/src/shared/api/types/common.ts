@@ -46,6 +46,8 @@ export interface DocumentSequence {
 }
 
 export interface NotificationItem {
+  proof_order_id?: number | null;
+  proof_account_id?: number | null;
   is_pinned?: boolean;
   id: number;
   notification_no?: string;

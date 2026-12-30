@@ -297,3 +297,188 @@ def test_proof_write_review_and_revoke_in_same_session(
             for kind in ("thumbnail", "download"):
                 response = client.get(f"/api/attachments/{item.id}/{kind}", headers=auth)
                 assert response.status_code == (200 if allowed else 403), response.text[:100]
+
+
+def test_proof_exception_notify_creator_and_confirm(seeded_db, seeded_client, tmp_path, monkeypatch):
+    """仅异常可通知，录入人收到一次首页消息，已读不核销，核实留痕且不改账。"""
+    from dataclasses import replace
+    from app.domain.foundation import AuditLog
+    from app.finance.reconciliation import proof_scan
+    from app.settings.attachments.ocr import OcrResult
+    from app.settings.auth.session import get_current_user
+
+    monkeypatch.setattr("app.settings.attachments.files._storage_root", lambda: tmp_path)
+    monkeypatch.setattr(proof_scan, "recognize_amount", lambda _: OcrResult("隐私", ("11288.00",)))
+    viewer = replace(_user(), permissions=ALL_PERMS | {"cashflow.read", "reconciliation.read", "notification.read"})
+    creator = replace(viewer, username="pytest", id=10)
+    reviewer = replace(viewer, permissions=viewer.permissions | {"reconciliation.resolve"})
+    flow = create_cashflow(
+        seeded_db, pool_id=1, occurred_on=TODAY, direction="IN", ledger_type="BUSINESS",
+        category="OTHER", amount=Decimal("11238"), actor=creator.username, user=creator,
+        proof_images=[_png_data_url()],
+    )
+    url = "/api/reconciliations/proof-checks"
+    target = f"{url}/{flow.flow_no}"
+    inbox = "/api/notifications/inbox"
+    current = reviewer
+    seeded_client.app.dependency_overrides[get_current_user] = lambda: current
+    assert seeded_client.get(url).json()["items"] == []
+    assert proof_scan.scan_one(seeded_db)
+    assert not proof_scan.scan_one(seeded_db)
+    row, = seeded_client.get(url).json()["items"]
+    assert row["issues"] == ["mismatch"] and row["difference"] == "50.00"
+    assert "隐私" not in str(row)
+    data = {"action": "notify", "version": row["version"]}
+    current = replace(reviewer, pool_ids=frozenset({2}))
+    assert seeded_client.get(url).json()["items"] == []
+    assert seeded_client.post(target, json=data).status_code == 409
+    current = viewer
+    assert seeded_client.post(target, json=data).status_code == 403
+    current = reviewer
+    page = seeded_client.get("/api/cashflows?proof_exception=true").json()
+    assert page["total"] == 1 and page["items"][0]["proof_issues"] == ["mismatch"]
+    assert Decimal(page["total_in"]) == flow.amount
+    for _ in range(2):
+        assert seeded_client.post(target, json=data).status_code == 200
+    assert seeded_client.get(url).json()["items"][0]["notified"]
+    assert not seeded_client.get(inbox).json()["items"]
+    current = creator
+    item, = seeded_client.get(inbox).json()["items"]
+    assert item["entity_id"] == flow.flow_no and item["notification_type"] == "PROOF_NOTIFY"
+    from app.workbench.notifications.service import mark_read_batch
+    mark_read_batch(seeded_db, [item["id"]], recipient_user_id=creator.id, actor=creator.username)
+    assert seeded_client.get(url).json()["total"] == 1
+    assert seeded_client.get(inbox).json()["items"][0]["read_at"]
+    image = seeded_db.scalar(select(Attachment).where(Attachment.entity_id == flow.flow_no))
+    image.deleted_at = image.created_at
+    seeded_db.flush()
+    assert seeded_client.get(inbox).json()["items"] == []
+    image.deleted_at = None
+    seeded_db.flush()
+    assert seeded_client.get(url + "/count").json() == {"total": 1}
+    flow.amount = Decimal("11288")
+    seeded_db.flush()
+    assert seeded_client.get(inbox).json()["items"] == []
+    assert seeded_client.get(url + "/count").json() == {"total": 0}
+    flow.amount = Decimal("11238")
+    seeded_db.flush()
+    current = reviewer
+    confirm = dict(data, action="confirm", reason="已比对原件")
+    assert seeded_client.post(target, json=dict(confirm, version="0" * 64)).status_code == 409
+    assert seeded_client.post(target, json=confirm).status_code == 200
+    assert seeded_client.post(target, json=confirm).status_code == 409
+    assert not seeded_client.get(url).json()["items"]
+    assert seeded_client.get("/api/cashflows?proof_exception=true").json()["total"] == 0
+    done, = seeded_client.get(url + "?reviewed=true").json()["items"]
+    assert done["reviewed_by"] == reviewer.username and done["reason"] == confirm["reason"]
+    assert done["reviewed_at"] and flow.amount == Decimal("11238")
+    assert list(seeded_db.scalars(select(AuditLog.action).where(
+        AuditLog.action.in_(("PROOF_NOTIFY", "PROOF_REVIEW"))).order_by(AuditLog.id))) == ["PROOF_NOTIFY", "PROOF_REVIEW"]
+    current = creator
+    assert not seeded_client.get(inbox).json()["items"]
+    flow.amount = Decimal("11288")
+    seeded_db.flush()
+    assert not seeded_client.get(url).json()["items"]
+    flow.amount = Decimal("11287")
+    seeded_db.flush()
+    assert seeded_client.get(url).json()["items"][0]["difference"] == "1.00"
+
+
+def test_proof_exception_multiple_candidates_duplicates_and_failed_ocr(seeded_db, tmp_path, monkeypatch):
+    """多候选能精确匹配则静默，同图复用、未识别独立判定，撤下图片立即重算。"""
+    from dataclasses import replace
+    from app.finance.reconciliation import proof_scan
+    from app.finance.reconciliation.proof_checks import proof_checks
+    from app.settings.attachments.ocr import OcrResult
+
+    monkeypatch.setattr("app.settings.attachments.files._storage_root", lambda: tmp_path)
+    viewer = replace(_user(), permissions=ALL_PERMS | {"cashflow.read", "reconciliation.read"})
+    results = iter([("12.39", "12.50"), ()])
+    monkeypatch.setattr(proof_scan, "recognize_amount", lambda _: OcrResult("", next(results)))
+
+    def register():
+        return create_cashflow(
+            seeded_db, pool_id=1, occurred_on=TODAY, direction="IN", ledger_type="BUSINESS",
+            category="OTHER", amount=Decimal("12.50"), actor="pytest", user=viewer,
+            proof_images=[_png_data_url()],
+        )
+    first = register()
+    assert proof_scan.scan_one(seeded_db)
+    assert not proof_checks(seeded_db, viewer)
+    second = register()
+    assert proof_scan.scan_one(seeded_db)
+    assert {row["flow_no"]: row["issues"] for row in proof_checks(seeded_db, viewer)} == {
+        first.flow_no: ["duplicate"], second.flow_no: ["unreadable", "duplicate"],
+    }
+    image = seeded_db.scalar(select(Attachment).where(Attachment.entity_id == second.flow_no))
+    image.deleted_at = image.created_at
+    seeded_db.flush()
+    assert not proof_checks(seeded_db, viewer)
+
+
+def test_proof_exception_only_required_active_manual_scope(seeded_client, seeded_db, headers, tmp_path, monkeypatch):
+    """手工必填凭证被撤下后提醒，配置取消必填则不再提醒。"""
+    from dataclasses import replace
+    from app.finance.reconciliation.proof_checks import proof_checks
+
+    monkeypatch.setattr("app.settings.attachments.files._storage_root", lambda: tmp_path)
+    field = seeded_client.post("/api/order-form-fields", headers=headers, json={
+        "order_type_code": "STUDIOEXP", "field_key": "proof_images", "label": "支付凭证", "required": True,
+    }).json()
+    flow = create_cashflow(
+        seeded_db, pool_id=1, occurred_on=TODAY, direction="OUT", ledger_type="STUDIO",
+        category="房租", amount=Decimal("12.50"), actor="pytest", user=_user(),
+        proof_images=[_png_data_url()],
+    )
+    image = seeded_db.scalar(select(Attachment).where(Attachment.entity_id == flow.flow_no))
+    image.deleted_at = image.created_at
+    seeded_db.flush()
+    viewer = replace(_user(), permissions=ALL_PERMS | {"cashflow.read.studio", "reconciliation.read"})
+    row, = proof_checks(seeded_db, viewer)
+    assert row["issues"] == ["missing"] and row["proof_files"] == []
+    assert not proof_checks(seeded_db, replace(viewer, permissions=ALL_PERMS | {"cashflow.read", "reconciliation.read"}))
+    assert seeded_client.patch(f"/api/order-form-fields/{field['id']}", headers=headers,
+                               json={"required": False}).status_code == 200
+    assert not proof_checks(seeded_db, viewer)
+
+
+def test_proof_exception_edit_target_requires_order_access(seeded_db, seeded_client, tmp_path, monkeypatch):
+    """凭证核对和录入人通知沿用订单查看、编辑权限，禁止串单。"""
+    from dataclasses import replace
+    from integration.finance.shared.finance_data import create_active_order
+    from app.domain.trade_models.order import Order
+    from app.finance.reconciliation import proof_scan
+    from app.settings.attachments.ocr import OcrResult
+    from app.settings.auth.session import get_current_user
+
+    monkeypatch.setattr("app.settings.attachments.files._storage_root", lambda: tmp_path)
+    monkeypatch.setattr(proof_scan, "recognize_amount", lambda _: OcrResult("", ("2.00",)))
+    order_id = create_active_order(seeded_db, TODAY)
+    account_id = seeded_db.get(Order, order_id).account_id
+    viewer = replace(_user(), id=10, username="pytest", permissions=ALL_PERMS | {
+        "cashflow.read", "reconciliation.read", "reconciliation.resolve", "notification.read",
+    })
+    flow = create_cashflow(
+        seeded_db, pool_id=1, occurred_on=TODAY, direction="OUT", ledger_type="BUSINESS",
+        order_id=order_id, category="OTHER", amount=Decimal("1.00"), actor=viewer.username,
+        user=viewer, proof_images=[_png_data_url()],
+    )
+    assert proof_scan.scan_one(seeded_db)
+    current = viewer
+    seeded_client.app.dependency_overrides[get_current_user] = lambda: current
+    url = "/api/reconciliations/proof-checks"
+    row, = seeded_client.get(url).json()["items"]
+    assert row["order_id"] == order_id and row["account_id"] is None
+    assert seeded_client.post(f"{url}/{flow.flow_no}", json={
+        "version": row["version"], "action": "notify",
+    }).status_code == 200
+    inbox = "/api/notifications/inbox"
+    assert seeded_client.get(inbox).json()["items"][0]["proof_order_id"] is None
+    current = replace(viewer, permissions=viewer.permissions | {"order.update"})
+    row, = seeded_client.get(url).json()["items"]
+    notice, = seeded_client.get(inbox).json()["items"]
+    assert row["order_id"] == notice["proof_order_id"] == order_id
+    assert row["account_id"] == notice["proof_account_id"] == account_id
+    current = replace(current, permissions=current.permissions - {"order.read"})
+    assert seeded_client.get(inbox).json()["items"][0]["proof_order_id"] is None
+    assert seeded_client.get(url).json()["items"][0]["order_id"] is None

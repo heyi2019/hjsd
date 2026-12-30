@@ -1,5 +1,6 @@
 import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import "./WorkbenchPage.css";
+import { ProofReminder } from "./overview/ProofReminder";
 import { PendingTasks } from "./overview/PendingTasks";
 /** 工作台：优先动作 + 当前登录用户的轻量关注卡片。
  * 经营中心保留全局经营总览与人员筛选，工作台只展示当前用户自己的订单/收益。 */
@@ -7,7 +8,7 @@ import { Alert, Card } from "antd";
 import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { ReloadOutlined, SignalFilled } from "@ant-design/icons";
 import { useDayPeriod, useDeviceDay } from "../shared/hooks/useDayPeriod";
-import { useContext, useEffect, useState } from "react";
+import { startTransition, useContext, useEffect, useState } from "react";
 import { DayScheduleContext } from "../shared/state/daySchedule";
 import { money } from "../shared/lib/format";
 import { normalizeError } from "../shared/api/client";
@@ -68,10 +69,9 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
     && (!summaryLoading || Boolean(periodState.error));
   useEffect(() => {
     if (!canWarm || !onWorkbenchReady) return;
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(onWorkbenchReady);
-    });
-    return () => cancelAnimationFrame(frame);
+    // 先留出首轮点击的时间，避免多个后台页面挂载挤占消息弹窗的第一帧。
+    const timer = window.setTimeout(() => startTransition(onWorkbenchReady), 250);
+    return () => window.clearTimeout(timer);
   }, [canWarm, onWorkbenchReady]);
   const costAlert = can("finance.read") && !summaryLoading && !error ? summary?.inventory?.cost_alert : null;
   const period = summary?.period ?? null;
@@ -115,7 +115,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
   const messages = can("notification.read") && (
     <Notifications
       mobile={mobile}
-      onInboxReady={inboxReady ? undefined : () => setInboxReady(true)}
+      onInboxReady={inboxReady ? undefined : () => startTransition(() => setInboxReady(true))}
       warmAllocation={canWarm}
       onPartyNavigate={onWorkbenchNavigate}
       onPendingProfitNotificationsClick={openPendingProfitAllocation}
@@ -145,6 +145,9 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
         {mobile && <H5PeriodFilterBar periodControl={picker} />}
         <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
         <ErrorBanner error={error} onRetry={() => void loadSummary()} />
+        {active && !summaryLoading && onWorkbenchNavigate && can("finance.read") && can("reconciliation.read")
+          && can("reconciliation.resolve") && (can("cashflow.read") || can("cashflow.read.studio"))
+          && <ProofReminder key={dataOwnerKey} navigate={onWorkbenchNavigate} />}
         {costAlert && <Alert type="warning" showIcon
           message={`当前库存成本 ${money(costAlert.cost)} 元，已超过上限 ${money(costAlert.limit)} 元`} />}
         <BusinessOverview

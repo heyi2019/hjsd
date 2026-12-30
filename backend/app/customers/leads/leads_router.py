@@ -15,7 +15,7 @@ from app.core.schemas import PageOut
 from app.core.security import CurrentUser
 from app.settings.auth.session import require_permissions
 from app.customers.leads.lead_schemas import LeadOut, LeadSummaryOut
-from app.customers.leads.leads_queries import TodoFilter, get_lead as parties_get_lead, list_leads as parties_list_leads, summarize_leads as parties_summarize_leads
+from app.customers.leads.leads_queries import TodoFilter, get_lead as parties_get_lead, lead_page, summarize_leads as parties_summarize_leads
 from .followups.router import router as followup_router
 from .lead_output import _lead_output, _lead_outputs
 from ..shared.list_filters import created_date_filter
@@ -43,7 +43,7 @@ def list_leads_page(
     user: CurrentUser = read_leads,
 ) -> PageOut[LeadListOut]:
     filters = {"todo": todo, "customer_id": customer_id, "status": status, "keyword": keyword, **created_filter}
-    items = parties_list_leads(
+    rows, total = lead_page(
         db,
         **filters,
         user=user,
@@ -51,18 +51,20 @@ def list_leads_page(
         offset=offset,
         sort_desc=sort_desc,
     )
-    summary = parties_summarize_leads(db, user=user, **filters)
-    links = select(CustomerLead.id, Order.id).join(
-        Order, Order.id == CustomerLead.converted_order_id
-    ).where(CustomerLead.id.in_([item.id for item in items]), CustomerLead.status == "CONVERTED")
-    profits = list_profits(db, links, user)
+    converted = [item.id for item, *_ in rows if item.status == "CONVERTED" and item.converted_order_id is not None]
+    profits = {}
+    if converted:
+        links = select(CustomerLead.id, Order.id).join(
+            Order, Order.id == CustomerLead.converted_order_id
+        ).where(CustomerLead.id.in_(converted), CustomerLead.status == "CONVERTED")
+        profits = list_profits(db, links, user)
     today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
     return PageOut(
         items=[LeadListOut(**row.model_dump(), last_followup_id=row.last_followup_id,
                            revision_order_id=row.revision_order_id, order_profit=profits.get(row.id),
                            overdue_days=max(0, (today - row.next_followup_date).days)
-                           if row.status == "OPEN" and row.next_followup_date else 0) for row in _lead_outputs(db, items, user)],
-        total=summary["total_count"],
+                           if row.status == "OPEN" and row.next_followup_date else 0) for row in _lead_outputs(db, rows, user)],
+        total=total,
         limit=limit,
         offset=offset,
     )

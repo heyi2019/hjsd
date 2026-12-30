@@ -52,5 +52,7 @@ export const attachmentsApi = {
     } as CacheAwareRequestConfig).then((r) => r.data),
   /** 本地 OCR 识别凭证图金额，供录入时辅助回填/校对。 */
   recognizeAmount: (image: string, signal?: AbortSignal) =>
-    api.post<{ text: string; amounts: string[] }>("/attachments/ocr", { image }, { signal }).then((r) => r.data),
+    api.post<{ text: string; amounts: string[]; requires_confirmation?: boolean }>(
+      "/attachments/ocr", { image }, { signal, timeout: 25_000, readOnlyPost: true } as CacheAwareRequestConfig,
+    ).then((r) => r.data),
 };

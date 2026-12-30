@@ -196,7 +196,7 @@ export function useNotifications({
       previews.clear();
       optimisticRead = true;
       const optimisticReadAt = new Date().toISOString();
-      setNotifications((current) => category === "latest"
+      setNotifications((current) => category === "latest" && item.notification_type !== "PROOF_NOTIFY"
         ? current.filter((entry) => entry.id !== item.id)
         : current.map((entry) => entry.id === item.id ? { ...entry, read_at: optimisticReadAt } : entry));
 
@@ -220,7 +220,7 @@ export function useNotifications({
     } catch {
       if (cursor.current.generation !== generation) return;
       if (optimisticRead) {
-        setNotifications((current) => category === "latest"
+        setNotifications((current) => category === "latest" && item.notification_type !== "PROOF_NOTIFY"
           ? [...current.filter((entry) => entry.id !== item.id), item]
             .sort((a, b) => Number(Boolean(b.is_pinned && b.notification_type === "PROFIT_PENDING")) - Number(Boolean(a.is_pinned && a.notification_type === "PROFIT_PENDING"))
               || Number(Boolean(b.is_pinned)) - Number(Boolean(a.is_pinned)) || (b.created_at ?? "").localeCompare(a.created_at ?? "") || b.id - a.id)

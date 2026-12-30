@@ -19,7 +19,7 @@ type LedgerDetailEditor = Pick<ReturnType<typeof useLedgerInlineEdit>,
 >;
 
 export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername, onNavigate, h5EditFooter, showPartyFallback, desktopSummary }: {
-  order: Order;
+  order: Order | Pick<Order, "id" | "account_id">;
   editor: LedgerDetailEditor;
   load: () => Promise<void>;
   operatorUsername: string;
@@ -28,8 +28,8 @@ export function OrdersLedgerExpandedRow({ order, editor, load, operatorUsername,
   showPartyFallback?: boolean;
   desktopSummary?: DesktopOrderDetailSummary;
 }) {
-  const partyFallback = showPartyFallback ? <OrderPendingPartyLink order={order} onSaved={load} /> : null;
-  if (order.account_id == null) return <>{partyFallback}<UnboundOrderDetail orderId={order.id} ledgerRow={order} desktopSummary={desktopSummary} /></>;
+  const partyFallback = showPartyFallback && "order_no" in order ? <OrderPendingPartyLink order={order} onSaved={load} /> : null;
+  if (order.account_id == null) return <>{partyFallback}<UnboundOrderDetail orderId={order.id} ledgerRow={"order_no" in order ? order : undefined} desktopSummary={desktopSummary} /></>;
   const detail = editor.ledgerOrderDetails[order.id];
   if (!detail) return <>{partyFallback}{editor.ledgerOrderDetailLoading[order.id] ? <DetailLoading message="正在加载订单详情…" /> : (
     <div role="alert">订单详情加载失败，请重新加载 <LocalActionButton size="small" onRetry={(event) => { event.stopPropagation(); void editor.loadLedgerDetail(order); }}>重新加载订单详情</LocalActionButton></div>

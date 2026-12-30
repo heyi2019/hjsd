@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import Row, func, select
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser, PERM_LEAD_CONVERT, PERM_ORDER_READ
@@ -96,16 +96,13 @@ def _lead_output(
     return output
 
 
-def _lead_outputs(db: Session, items: Sequence[CustomerLead], user: CurrentUser) -> list[LeadOut]:
+def _lead_outputs(
+    db: Session, rows: Sequence[Row[tuple[CustomerLead, str | None, str | None, str | None, int]]], user: CurrentUser,
+) -> list[LeadOut]:
+    items = [row[0] for row in rows]
     latest_followups = _latest_followups(db, items)
     visible_orders = _visible_orders(db, items, user)
     creator_names = actor_display_names(db, [item.created_by for item in items if item.created_by])
-    employee_ids = {item.followup_user_id for item in items if item.followup_user_id}
-    followup_names = dict(db.execute(select(User.id, User.display_name).where(User.id.in_(employee_ids))).all()) if employee_ids else {}
-    customer_ids = {item.customer_id for item in items}
-    customers = {key: (name, status != CustomerStatus.ACTIVE.value) for key, name, status in db.execute(
-        select(Customer.id, Customer.display_name, Customer.status).where(Customer.id.in_(customer_ids))
-    )} if customer_ids else {}
     operators = list_operation_operators_bulk(
         db,
         entity_type="lead",
@@ -117,12 +114,12 @@ def _lead_outputs(db: Session, items: Sequence[CustomerLead], user: CurrentUser)
             item,
             user=user,
             visible_orders=visible_orders,
-            customer_display_name=customers.get(item.customer_id, ("", False))[0],
-            customer_disabled=customers.get(item.customer_id, ("", False))[1],
+            customer_display_name=customer_name or "",
+            customer_disabled=status is not None and status != CustomerStatus.ACTIVE.value,
             operation_operators=operators.get(item.lead_no, []),
             creator_names=creator_names,
             latest_followups=latest_followups,
-            followup_names=followup_names,
+            followup_names={item.followup_user_id: employee_name} if item.followup_user_id and employee_name else {},
         )
-        for item in items
+        for item, customer_name, status, employee_name, _ in rows
     ]

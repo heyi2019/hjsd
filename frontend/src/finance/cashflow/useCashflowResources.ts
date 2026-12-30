@@ -60,6 +60,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   const [cashflowPoolId, setCashflowPoolId] = useState<number | undefined>();
   const [cashflowDirection, setCashflowDirection] = useState<string | undefined>();
   const [cashflowLedgerType, setCashflowLedgerType] = useState("");
+  const [proofException, setProofException] = useState(false);
   const [cashflowAttribute, setCashflowAttribute] = useState("");
   const [cashflowCategory, setCashflowCategory] = useState("");
   // 审计定位历史流水时只放宽本页日期，不改变工作室等页面共用的业务周期。
@@ -76,7 +77,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   const cashflowFrom = detail ? ("start" in detail ? detail.start : "") : cashflowPeriodState.period?.from ?? "";
   const cashflowTo = detail?.asOf ?? cashflowPeriodState.period?.to ?? "";
   const exportAction = useAsyncAction();
-  const filterKey = JSON.stringify([cashflowFrom, cashflowTo, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, cashflowCategory, cashflowKeyword, cashflowSortDesc]);
+  const filterKey = JSON.stringify([cashflowFrom, cashflowTo, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, proofException, cashflowCategory, cashflowKeyword, cashflowSortDesc]);
   const { page: cashflowPage, pageSize: cashflowPageSize, onPageChange: setCashflowPage, setPaging } = useFilterPagination(filterKey, defaultPageSize);
   useEffect(() => {
     if (appliedKeyword === initialKeyword) return;
@@ -92,6 +93,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     setCashflowDirection(undefined);
     setCashflowLedgerType("");
     setCashflowAttribute("");
+    setProofException(false);
     setCashflowCategory("");
     setPaging(current => current.page === 1 ? current : { ...current, page: 1 });
   }, [initialKeyword, appliedKeyword, setPaging]);
@@ -106,6 +108,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     pool_id: scope.pool_id ?? cashflowPoolId,
     direction: scope.direction ?? (cashflowDirection || undefined),
     ledger_type: cashflowLedgerType || undefined,
+    proof_exception: proofException || undefined,
     accounting_attribute: cashflowAttribute || undefined,
     category: cashflowCategory.trim() || undefined,
     keyword: cashflowKeyword.trim() || undefined,
@@ -113,7 +116,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   };
   // 普通页签保留当前筛选和页码，总览下钻按目标的首屏查询。
   const pageParams = {
-    ...filters, include_proof_files: mobile ? undefined : true,
+    ...filters, include_proof_issues: true, include_proof_files: mobile ? undefined : true,
     limit: cashflowPageSize, offset: (cashflowPage - 1) * cashflowPageSize,
   };
   // 同一会话、同一页的空结果也已加载完成。换条件或下钻时不能沿用旧汇总。
@@ -124,7 +127,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
   function prepareCashflows(target?: CashflowDrilldown) {
     if (!pending || !periodState.ready || appliedKeyword !== initialKeyword) return;
     const params = target ? {
-      ...detailFilters(target), sort_desc: cashflowSortDesc, include_proof_files: pageParams.include_proof_files,
+      ...detailFilters(target), include_proof_issues: true, sort_desc: cashflowSortDesc, include_proof_files: pageParams.include_proof_files,
       limit: defaultPageSize, offset: 0,
     } : pageParams;
     const currentSession = captureApiSession();
@@ -196,7 +199,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
       lastFilterRef.current = null;
       return;
     }
-    const base = JSON.stringify([cashflowFrom, cashflowTo, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, cashflowCategory]);
+    const base = JSON.stringify([cashflowFrom, cashflowTo, cashflowPoolId, cashflowDirection, cashflowLedgerType, cashflowAttribute, proofException, cashflowCategory]);
     const previous = lastFilterRef.current;
     const keywordOnly = Boolean(cashflowKeyword.trim()) && previous !== null && previous.revision === searchRevision && previous.base === base && previous.keyword !== cashflowKeyword;
     lastFilterRef.current = { base, keyword: cashflowKeyword, revision: searchRevision };
@@ -217,6 +220,7 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     active,
     appliedKeyword,
     initialKeyword,
+    proofException,
     cashflowAttribute,
     cashflowCategory,
     cashflowDirection,
@@ -270,7 +274,9 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     setCashflowDirection,
     cashflowLedgerType,
     setCashflowLedgerType,
+    proofException,
     cashflowAttribute,
+    setProofException,
     setCashflowAttribute,
     cashflowCategory,
     setCashflowCategory,

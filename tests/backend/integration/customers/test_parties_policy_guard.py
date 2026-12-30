@@ -360,6 +360,10 @@ class TestPartiesLeadGuards:
         assert summary.status_code == 200, summary.text
         assert page.json()["total"] == summary.json()["total_count"] == 2
         assert len(page.json()["items"]) == 1
+        assert page.json()["items"][0]["customer_display_name"] == "搜索客户甲"
+        beyond = seeded_client.get("/api/leads/page", params={"keyword": "搜索客户甲", "limit": 1, "offset": 2}, headers=headers)
+        assert beyond.status_code == 200, beyond.text
+        assert beyond.json()["total"] == 2 and beyond.json()["items"] == []
 
     def test_closed_lead_allows_notes_but_not_reclosing_or_conversion(self, seeded_db):
         # 非 OPEN 需求可编辑，关闭状态不改变。

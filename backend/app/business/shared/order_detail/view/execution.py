@@ -15,7 +15,8 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.operator_display import OperatorDisplay
 from app.shared.orders.order_access import get_order
-from app.shared.orders.order_noncash import NoncashTotals
+from app.shared.orders.order_noncash import NoncashTotals, may_have_noncash
+from app.shared.reminder_config import inventory_age_options_query
 from app.business.inventory.profile import get_account
 from app.business.inventory.router_output import _account_outputs
 from app.business.inventory.schemas import AccountOut
@@ -90,14 +91,22 @@ def assemble_order_execution_detail(
     # get_order 已完成当前用户的 owner scope 校验；订单与账号是一一绑定关系，
     # 这里直接复用已加载的订单，避免为同一详情重复查订单。
     orders = [order]
-    relations = preloaded.relations if preloaded is not None else load_relations(db, orders)
-    context = preloaded.context if preloaded is not None else load_event_context(
-        db, [order.id], include_contracts=user.has(PERM_AUDIT_READ) and user.has("installment.read"),
-        responsible_ids={
-            uid for uid in (relations.order_extra_values.get(order.id, {}).get("business_responsible_ids") or [])
-            if isinstance(uid, int) and uid > 0
-        },
-    )
+    if preloaded is not None:
+        relations, context, noncash = preloaded.relations, preloaded.context, preloaded.noncash
+    else:
+        # 与库存账龄配置同次读取。存在任何返点、分期或回收来源时仍完整核验入账凭证及两端金额。
+        age_options, has_noncash = db.execute(select(
+            inventory_age_options_query().limit(1).scalar_subquery(), may_have_noncash([order.id]),
+        )).one()
+        noncash = None if has_noncash else {}
+        relations = load_relations(db, orders, include_rebates=has_noncash)
+        context = load_event_context(
+            db, [order.id], include_contracts=has_noncash and user.has(PERM_AUDIT_READ) and user.has("installment.read"),
+            responsible_ids={
+                uid for uid in (relations.order_extra_values.get(order.id, {}).get("business_responsible_ids") or [])
+                if isinstance(uid, int) and uid > 0
+            },
+        )
     all_events = context.events_by_order.get(order.id, [])
     def flow_visible(flow: Cashflow | None) -> bool:
         return (flow is not None and user.has(PERM_FINANCE_READ) and user.has("finance.detail.read")
@@ -169,7 +178,7 @@ def assemble_order_execution_detail(
     )
     result = AccountExecutionDetailOut(
         account=preloaded.accounts[account.id] if preloaded is not None else _account_outputs(
-            db, [account], user, loaded_orders=orders, responsible_names_by_id=names_by_id,
+            db, [account], user, loaded_orders=orders, responsible_names_by_id=names_by_id, age_options=age_options or [],
         )[0],
         finance_summary=build_finance_summary(
             db,
@@ -178,7 +187,7 @@ def assemble_order_execution_detail(
             order_cashflows={order.id: context.order_cashflows.get(order.id, [])},
             order_rebates=visible_rebates,
             deposit_loss_flow_nos=context.deposit_loss_flow_nos,
-            noncash_by_order=preloaded.noncash if preloaded is not None else None,
+            noncash_by_order=noncash,
         ) if complete else None,
         orders=outputs,
         detail_view=build_detail_view(

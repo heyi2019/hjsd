@@ -13,6 +13,7 @@ from app.core.security import CurrentUser, PERM_CUSTOMER_READ
 from app.domain.enums import LeadStatus, OrderStatus
 from app.domain.parties import Customer, CustomerLead, OrderCustomerRole
 from app.domain.trade_models.order import Order
+from app.domain.users import User
 from app.shared.scope import owner_scope_filter
 from ..shared.party_fields import apply_created_range
 
@@ -109,16 +110,33 @@ def _lead_list_stmt(
     return stmt
 
 
+def _page_stmt(session: Session, *, limit: int, offset: int, sort_desc: bool, **filters):
+    stmt = _lead_list_stmt(session, **filters)
+    if filters.get("todo"):
+        stmt = stmt.order_by(CustomerLead.next_followup_date.asc().nulls_last())
+    columns = (CustomerLead.created_at, CustomerLead.id)
+    return stmt.order_by(*(col.desc() if sort_desc else col.asc() for col in columns)).limit(limit).offset(offset)
+
+
 def list_leads(session: Session, *, customer_id: int | None = None, status: str | None = None,
                keyword: str | None = None, user: CurrentUser | None = None,
                limit: int, offset: int = 0, sort_desc: bool = True,
                created_from: date | None = None, created_to: date | None = None, todo: TodoFilter | None = None) -> list[CustomerLead]:
-    stmt = _lead_list_stmt(session, customer_id=customer_id, status=status, keyword=keyword, user=user, todo=todo,
-                           created_from=created_from, created_to=created_to)
-    if todo:
-        stmt = stmt.order_by(CustomerLead.next_followup_date.asc().nulls_last())
-    stmt = stmt.limit(limit).offset(offset)
-    return list(session.scalars(stmt.order_by(CustomerLead.created_at.desc() if sort_desc else CustomerLead.created_at.asc(), CustomerLead.id.desc() if sort_desc else CustomerLead.id.asc())).all())
+    stmt = _page_stmt(session, customer_id=customer_id, status=status, keyword=keyword, user=user, todo=todo,
+                      created_from=created_from, created_to=created_to, limit=limit, offset=offset, sort_desc=sort_desc)
+    return list(session.scalars(stmt))
+
+
+def lead_page(session: Session, *, limit: int, offset: int, sort_desc: bool, **filters):
+    """两侧均按主键关联，无客户或跟进人时仍保留原需求及其分页位置。"""
+    stmt = _page_stmt(session, limit=limit, offset=offset, sort_desc=sort_desc, **filters)
+    stmt = stmt.add_columns(Customer.display_name, Customer.status, User.display_name, func.count().over()).outerjoin(
+        Customer, Customer.id == CustomerLead.customer_id
+    ).outerjoin(User, User.id == CustomerLead.followup_user_id)
+    rows = session.execute(stmt).all()
+    # 请求的页码已越界时窗口没有行，仍要返回总数供列表纠正页码。
+    total = rows[0][-1] if rows else (summarize_leads(session, **filters)["total_count"] if offset else 0)
+    return rows, total
 
 
 def summarize_leads(session: Session, *, user: CurrentUser | None = None, customer_id: int | None = None,

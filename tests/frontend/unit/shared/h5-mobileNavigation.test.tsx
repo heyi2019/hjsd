@@ -174,6 +174,7 @@ it("触屏按下立即反馈，取消、松开和失焦时清除，不接管鼠�
     useH5PressFeedback();
     return <>
       <button className="nav-item"><span>中心</span></button>
+      <button data-press-feedback><span>通知核实</span></button>
       <div className="ant-tabs-tab ant-tabs-tab-disabled">禁用</div>
       <div className="h5-card-button--linked"><button className="h5-card-trigger">查看</button></div>
     </>;
@@ -189,6 +190,11 @@ it("触屏按下立即反馈，取消、松开和失焦时清除，不接管鼠�
   fireEvent.pointerDown(icon, touch);
   expect(marked()).toBe(icon.parentElement);
   fireEvent.pointerCancel(icon, touch);
+  expect(marked()).toBeNull();
+  const notify = screen.getByText("通知核实");
+  fireEvent.pointerDown(notify, touch);
+  expect(marked()).toBe(notify.parentElement);
+  fireEvent.pointerUp(notify, touch);
   expect(marked()).toBeNull();
   const card = screen.getByText("查看");
   fireEvent.pointerDown(card, touch);

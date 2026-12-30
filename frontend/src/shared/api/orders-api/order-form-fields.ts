@@ -66,6 +66,10 @@ export const orderFormFieldsApi = {
     api.get<Record<string, SectionLayout>>("/order-form-fields/section-layouts", {
       params: { order_type_code: orderTypeCode },
     }).then((r) => r.data),
+  peekSectionLabels: (orderTypeCode: string) => {
+    const labels = peekFreshGet("/order-form-fields/section-labels", { order_type_code: orderTypeCode });
+    return labels && typeof labels === "object" && !Array.isArray(labels) ? labels as Record<string, string> : undefined;
+  },
   listSectionLabels: (orderTypeCode: string) =>
     api
       .get<Record<string, string>>("/order-form-fields/section-labels", {

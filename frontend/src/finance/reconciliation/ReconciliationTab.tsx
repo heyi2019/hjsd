@@ -22,7 +22,9 @@ import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { useContext, useMemo, useState } from "react";
 import { indexEmployeeNames, operatorNamesById } from "../../shared/lib/operatorDisplay";
 /** 资金对账 Tab：对账记录列表、创建与处理。 */
-import { Space } from "antd";
+import { Segmented, Space } from "antd";
+import { useInRouterContext, useLocation, useSearchParams } from "react-router-dom";
+import { ProofCheckPanel } from "./ProofCheckPanel";
 import type { ColumnsType } from "antd/es/table";
 import { StatRow, DataTable, ErrorBanner, MoneyText, PermissionButton, StatusTag } from "../../shared/ui";
 import { useListViewColumns } from "@/shared/lib/lists/listColumns";
@@ -73,7 +75,38 @@ function reconciliationStatus(row: Reconciliation) {
   };
 }
 
-export function ReconciliationTab({ ctrl, active, pendingOnly }: { pendingOnly?: boolean; active: boolean; ctrl: Pick<FinancePageController["reconciliation"], "load" | "overview" | "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "loadReconciliations" | "fundsReady" | "resolveTarget" | "setResolveTarget" | "reconciliationsPaging" | "checkAccount" | "setCheckAccount" | "checkState" | "checkTotals" | "setCheckState" | "setReconciliationsPage"> }) {
+type TabProps = Parameters<typeof AccountReconciliation>[0];
+
+export function ReconciliationTab(props: TabProps) {
+  const { can } = useSession();
+  const record = useContext(FinanceRecordScope);
+  const routed = useInRouterContext();
+  if (!routed || props.pendingOnly || record || !can("finance.read") || !can("reconciliation.read")
+    || !(can("cashflow.read") || can("cashflow.read.studio"))) return <AccountReconciliation {...props} />;
+  return <ReconciliationSwitch {...props} />;
+}
+
+function ReconciliationSwitch(props: TabProps) {
+  const [query, setQuery] = useSearchParams();
+  const { state } = useLocation();
+  const { dataOwnerKey } = useSession();
+  const proof = query.get("proof");
+  function switchPanel(show: boolean) {
+    const next = new URLSearchParams(query);
+    if (show) next.set("proof", "all");
+    else next.delete("proof");
+    next.set("tab", "reconciliations");
+    setQuery(next, { replace: true, state });
+  }
+  return <>
+    <Segmented className="proof-check__switch" value={proof ? "凭证核对" : "账户核对"}
+      options={["账户核对", "凭证核对"]} onChange={value => switchPanel(value === "凭证核对")} />
+    {proof ? props.active && <ProofCheckPanel key={dataOwnerKey + proof} number={proof === "all" ? undefined : proof}
+      clear={() => switchPanel(true)} /> : <AccountReconciliation {...props} />}
+  </>;
+}
+
+function AccountReconciliation({ ctrl, active, pendingOnly }: { pendingOnly?: boolean; active: boolean; ctrl: Pick<FinancePageController["reconciliation"], "load" | "overview" | "reconciliations" | "pools" | "allEmployees" | "openReconciliation" | "reconciliationsLoading" | "reconciliationsReady" | "reconciliationsError" | "loadReconciliations" | "fundsReady" | "resolveTarget" | "setResolveTarget" | "reconciliationsPaging" | "checkAccount" | "setCheckAccount" | "checkState" | "checkTotals" | "setCheckState" | "setReconciliationsPage"> }) {
   const { reconciliations, pools, allEmployees, openReconciliation, reconciliationsLoading, reconciliationsReady, reconciliationsError, loadReconciliations, fundsReady } = ctrl;
   const [age, setAge] = useState<number>();
   const [conversion, setConversion] = useState<Reconciliation | null>(null);

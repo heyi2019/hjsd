@@ -801,6 +801,7 @@ describe("FinancePage：资金流水", () => {
     delete expected.limit;
     delete expected.offset;
     delete expected.include_proof_files;
+    delete expected.include_proof_issues;
     await waitFor(() => expect(cashflowsApi.exportCsv).toHaveBeenCalledWith(expected));
   });
 

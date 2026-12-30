@@ -1,0 +1,43 @@
+.proof-check__switch { margin-block-end: var(--space-3); }
+.proof-check__line, .proof-check__toolbar, .proof-check__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.proof-check__toolbar { gap: var(--space-2-half); }
+.proof-check__toolbar .ant-select { min-width: 112px; }
+.proof-check__toolbar .ant-btn-link, .proof-check__actions .ant-btn-link { padding-inline: var(--space-1); }
+.proof-check__hint {
+  padding-block: var(--space-3);
+  color: var(--color-text-secondary);
+  font: var(--font-caption);
+}
+.proof-check__row {
+  display: grid;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-4);
+  border-top: var(--border-w) solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+.proof-check__body { display: grid; gap: var(--space-2); min-width: 0; }
+.proof-check__amounts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  font: var(--font-caption);
+  color: var(--color-text-secondary);
+}
+.proof-check__amounts > div { display: grid; gap: var(--space-1); }
+.proof-check__amounts .ui-money { font: var(--font-body-s); color: var(--color-text-primary); }
+.proof-check__difference .ui-money { color: var(--color-error); }
+.proof-check { container-type: inline-size; }
+@container (max-width: 440px) {
+  .proof-check__toolbar { gap: var(--space-1-half); }
+  .proof-check__toolbar .ant-select { max-width: 128px; }
+}
+@container (min-width: 840px) {
+  .proof-check__row { grid-template-columns: minmax(200px, 1fr) minmax(300px, 1.4fr) minmax(300px, 1.15fr); }
+  .proof-check__actions { justify-content: flex-end; }
+}

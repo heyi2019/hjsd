@@ -61,6 +61,7 @@ def _apply_cashflow_filters(
     *,
     session: Session,
     pool_id: int | None = None,
+    proof_numbers: list[str] | None = None,
     pool_ids: Iterable[int] | None = None,
     order_id: int | None = None,
     direction: str | None = None,
@@ -84,6 +85,8 @@ def _apply_cashflow_filters(
     口径漂移（这正是原先由前端各算一遍导致的隐患）。
     """
     stmt = stmt.where(Cashflow.deleted_at.is_(None))
+    if proof_numbers is not None:
+        stmt = stmt.where(Cashflow.flow_no.in_(proof_numbers))
     if balance_flows:
         stmt = stmt.where(business_cashflow_filter())
     if exclude_transfers:

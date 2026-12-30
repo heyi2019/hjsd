@@ -15,7 +15,7 @@ export function useH5PressFeedback() {
       clear();
       if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
       const target = event.target.closest<HTMLElement>(
-        ".nav-item:enabled, .ant-tabs-tab:not(.ant-tabs-tab-disabled), .h5-card-trigger:enabled, button.h5-card-button:enabled",
+        ".nav-item:enabled, .ant-tabs-tab:not(.ant-tabs-tab-disabled), .h5-card-trigger:enabled, button.h5-card-button:enabled, button[data-press-feedback]:enabled",
       );
       if (!target || event.target.closest('[aria-disabled="true"], .ant-tabs-tab-remove')) return;
       pressed = target.closest<HTMLElement>(".h5-card-button--linked") ?? target;

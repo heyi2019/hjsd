@@ -16,7 +16,7 @@ export function useShortcutWarmup(visible: string, owner: string, shortcuts: Rec
     let stopped = false;
     let idle: number | undefined;
     let timer: number | undefined;
-    const valid = () => !stopped && current();
+    const valid = () => !stopped && !document.hidden && current();
 
     function schedule() {
       if (!valid() || !queue.length) return;
@@ -40,8 +40,12 @@ export function useShortcutWarmup(visible: string, owner: string, shortcuts: Rec
         }).catch(() => undefined);
       }
     }
-    if (window.requestIdleCallback) idle = window.requestIdleCallback(start, { timeout: 1200 });
-    else timer = window.setTimeout(start, 350);
+    // 不与首屏统计刚就绪时的消息点击竞争连接，实际建单入口始终可直接加载。
+    timer = window.setTimeout(() => {
+      if (!valid()) return;
+      if (window.requestIdleCallback) idle = window.requestIdleCallback(start, { timeout: 1200 });
+      else start();
+    }, 350);
     return () => {
       stopped = true;
       if (idle !== undefined) window.cancelIdleCallback?.(idle);

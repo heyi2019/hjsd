@@ -17,6 +17,7 @@ from app.core.security import PERM_CASHFLOW_EXPORT, PERM_CASHFLOW_READ, PERM_CAS
 from app.domain.enums import AuditAction
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.cashflow.cashflow_schemas import CashflowListOut, CashflowTotalsOut, StudioComparisonOut, StudioSummaryOut, WithdrawalLimitsOut
+from app.finance.reconciliation.proof_checks import can_check, proof_checks
 from app.finance.attributes import normalize_cashflow_category
 from app.shared.team_scope import inherit_team
 from app.shared.scope import visible_pool_ids
@@ -132,6 +133,7 @@ def studio_summary(
 
 @router.get("/cashflows", response_model=CashflowListOut)
 def list_cashflows(
+    include_proof_issues: bool = False,
     include_proof_hint: bool = False,
     include_proof_files: bool = False,
     flow_no: str | None = Query(default=None, min_length=1, max_length=32),
@@ -146,6 +148,7 @@ def list_cashflows(
     accounting_attribute: str | None = Query(default=None),
     category: str | None = Query(default=None),
     created_by: str | None = Query(default=None),
+    proof_exception: bool = False,
     keyword: str | None = Query(default=None),
     sort_desc: bool = Query(default=True),
     limit: int = Query(default=100, ge=1, le=2000),
@@ -160,6 +163,11 @@ def list_cashflows(
     if visible_pool_ids(user, pool_id=pool_id) == []:
         return empty
 
+    issues = {}
+    if proof_exception or (include_proof_issues and can_check(user)):
+        issues = {row["flow_no"]: row["issues"] for row in proof_checks(db, user)}
+    if proof_exception:
+        filters["proof_numbers"] = list(issues)
     conditions = (Cashflow.flow_no == flow_no,) if flow_no is not None else ()
     # 账户、订单归属及账簿已由列表统一限制，附件还要求资金读取权限。
     can_read_proofs = user.has(PERM_FINANCE_READ)
@@ -169,6 +177,8 @@ def list_cashflows(
         include_proof_files=include_proof_files and can_read_proofs, **filters,
     )
     items = _cashflow_outputs(db, page["items"], user=user)
+    for item in items:
+        item.proof_issues = issues.get(item.flow_no)
     if flow_no and len(items) == 1:
         attach_transfer_peer(db, items[0], user)
     return CashflowListOut(
@@ -191,6 +201,7 @@ def list_cashflow_totals(
     accounting_attribute: str | None = Query(default=None),
     category: str | None = Query(default=None),
     created_by: str | None = Query(default=None),
+    proof_exception: bool = False,
     keyword: str | None = Query(default=None),
     db: Session = Depends(get_db),
     user: CurrentUser = read_access,
@@ -199,6 +210,8 @@ def list_cashflow_totals(
     filters = _cashflow_filters(locals())
     if visible_pool_ids(user, pool_id=pool_id) == []:
         return CashflowTotalsOut()
+    if proof_exception:
+        filters["proof_numbers"] = [row["flow_no"] for row in proof_checks(db, user)]
     total_in, total_out = cashflow_totals(db, **filters)
     return CashflowTotalsOut(total_in=total_in, total_out=total_out)
 
@@ -216,6 +229,7 @@ def export_cashflows_csv(
     accounting_attribute: str | None = Query(default=None),
     category: str | None = Query(default=None),
     created_by: str | None = Query(default=None),
+    proof_exception: bool = False,
     keyword: str | None = Query(default=None),
     sort_desc: bool = Query(default=True),
     db: Session = Depends(get_db),
@@ -234,6 +248,8 @@ def export_cashflows_csv(
         with engine.connect().execution_options(isolation_level="REPEATABLE READ", postgresql_readonly=True) as connection:
             with Session(bind=connection, autoflush=False) as snapshot:
                 inherit_team(db, snapshot)
+                if proof_exception:
+                    filters["proof_numbers"] = [row["flow_no"] for row in proof_checks(snapshot, user)]
                 while True:
                     items, total = finance_list_cashflows(
                         snapshot, limit=CASHFLOW_EXPORT_BATCH_SIZE, offset=offset, sort_desc=sort_desc,

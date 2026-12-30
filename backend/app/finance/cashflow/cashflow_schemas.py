@@ -55,6 +55,7 @@ class CashflowOut(BaseModel):
     payroll_user_name: str | None = None
     source_id: str | None = None
     is_reversed: bool
+    proof_issues: list[str] | None = None
     has_proof: bool | None = None
     proof_files: list[CashflowProof] | None = None
     is_reclassification: bool = False

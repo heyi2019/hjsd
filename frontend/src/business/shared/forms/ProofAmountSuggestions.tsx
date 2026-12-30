@@ -2,13 +2,15 @@ import { mapEvidence } from "@/shared/forms/evidence/evidenceBatch";
 import { CheckOutlined } from "@ant-design/icons";
 import { ConfigProvider, Form } from "antd";
 import { useLayoutEffect, useRef, useState } from "react";
+import { normalizeError } from "@/shared/api/client";
 import { attachmentsApi } from "@/shared/api/attachments.api";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { isEvidenceVideo } from "@/shared/forms/evidence/accountEvidence";
 
 import { compareMoney, sumMoney } from "@/shared/lib/money";
 
-type Picture = { index: number; candidates: string[]; choice?: string };
+type Suggestion = { candidates: string[]; choice?: string };
+type Picture = Suggestion & { index: number; excluded?: boolean; problem?: string };
 const EMPTY: string[] = [];
 
 /** OCR 按图片内容复用，金额按上传位置逐张核算。 */
@@ -20,7 +22,7 @@ export function ProofAmountSuggestions({ images = EMPTY, amountField, reading }:
   const { componentDisabled } = ConfigProvider.useConfig();
   const session = useRequestSession(form);
   const [rows, setRows] = useState<Picture[]>();
-  const cache = useRef(new Map<string, string[]>());
+  const cache = useRef(new Map<string, Suggestion>());
   const automatic = useRef<string | null>(null);
   const [filled, setFilled] = useState(false);
 
@@ -42,30 +44,39 @@ export function ProofAmountSuggestions({ images = EMPTY, amountField, reading }:
     const recognize = async () => {
       // 同一图片只请求一次，重复上传的位置仍分别参与金额合计。
       const missing = [...active].filter(image => !cache.current.has(image));
+      const errors = new Map<string, string>();
       await mapEvidence(missing, signal, async image => {
         try {
-          const { amounts } = await attachmentsApi.recognizeAmount(image, signal);
-          if (session.isCurrent(token)) cache.current.set(image, amounts);
-        } catch {
-          // 单张失败不影响其他图片，失败项不写入缓存。
+          const { amounts, requires_confirmation } = await attachmentsApi.recognizeAmount(image, signal);
+          if (!session.isCurrent(token)) return;
+          cache.current.set(image, {
+            candidates: amounts,
+            choice: amounts.length === 1 && requires_confirmation === false ? amounts[0] : undefined,
+          });
+        } catch (error) {
+          if (!session.isCurrent(token)) return;
+          errors.set(image, normalizeError(error).message.includes("超时") ? "识别超时" : "识别失败");
         }
       });
       if (!session.isCurrent(token)) return;
       setRows(pictures.map(({ image, index }) => {
-        const candidates = cache.current.get(image) ?? [];
-        return { index, candidates, choice: candidates.length === 1 ? candidates[0] : undefined };
+        const result = cache.current.get(image);
+        if (result?.candidates.length) return { index, ...result };
+        return { index, candidates: [], problem: errors.get(image) ?? "未识别出金额" };
       }));
     };
     void recognize();
     return session.invalidate;
-  }, [images, reading, session]);
+  }, [images, reading, session, amountField]);
 
-  const total = rows?.length && rows.every(row => row.choice) ? sumMoney(rows.map(row => row.choice)) : null;
+  const included = rows?.filter(row => !row.excluded) ?? [];
+  const total = included.length && included.every(row => row.choice) ? sumMoney(included.map(row => row.choice)) : null;
   useLayoutEffect(() => {
     const value = String(form.getFieldValue(amountField) ?? "").trim();
     const previous = automatic.current;
-    const owned = previous !== null && value === previous;
+    const owned = previous !== null && value === previous && !form.isFieldTouched(amountField);
     if (!owned && (value || form.isFieldTouched(amountField))) {
+      setFilled(false);
       automatic.current = null;
       return;
     }
@@ -78,34 +89,32 @@ export function ProofAmountSuggestions({ images = EMPTY, amountField, reading }:
 
   if (reading || !images.length || rows?.length === 0) return null;
   if (!rows) return <div className="fund-proof-result" role="status">正在识别凭证金额，可手动填写</div>;
-  const missed = rows.filter(row => !row.candidates.length).length;
-  const apply = (value: string, sum: boolean) => {
-    automatic.current = sum ? value : null;
-    setFilled(false);
-    form.setFields([{ name: amountField, value, touched: !sum, errors: [] }]);
+  const multiple = rows.length > 1;
+  const choose = (row: Picture, value?: string) => {
+    setRows(rows.map(item => item === row ? { ...item, choice: value ?? row.choice, excluded: !value && !row.excluded } : item));
   };
-  const amountButton = (value: string, sum = false) => {
-    const selected = compareMoney(String(current ?? ""), value) === 0;
-    return <button type="button" key={value} aria-label={(sum ? "使用合计 ¥" : "使用 ¥") + value}
-      aria-pressed={selected} disabled={componentDisabled} onClick={() => apply(value, sum)}>
-      {selected && <CheckOutlined aria-hidden />}{sum && "合计 "}¥{value}
-    </button>;
+  const selected = total !== null && compareMoney(String(current ?? ""), total) === 0;
+  const apply = (value: string) => {
+    automatic.current = value;
+    setFilled(true);
+    form.setFields([{ name: amountField, value, touched: false, errors: [] }]);
   };
   return <div className="fund-proof-result">
-    {rows.filter(row => row.candidates.length > 1).map(row => (
+    {rows.map(row => (
       <div key={row.index} className="fund-proof-amounts">
-        <span>第 {row.index + 1} 张选金额</span>
+        <span>{multiple && `第 ${row.index + 1} 张`}{row.problem ?? (multiple ? "选金额" : "识别金额")}</span>
         {row.candidates.map(value => <button type="button" key={value} disabled={componentDisabled}
-          aria-pressed={row.choice === value} onClick={() => setRows(rows.map(item =>
-            item === row ? { ...item, choice: value } : item))}>¥{value}</button>)}
+          aria-pressed={multiple ? !row.excluded && row.choice === value : compareMoney(String(current ?? ""), value) === 0}
+          onClick={() => { choose(row, value); if (!multiple) apply(value); }}>¥{value}</button>)}
+        {multiple && <button type="button" aria-pressed={!!row.excluded} disabled={componentDisabled}
+          onClick={() => choose(row)}>{row.excluded ? "已排除" : "不计入"}</button>}
       </div>
     ))}
-    {total && <div className="fund-proof-amounts">
-      <span>识别金额</span>
-      {rows.length > 1 && amountButton(total, true)}
-      {[...new Set(rows.map(row => row.choice!))].map(value => amountButton(value))}
+    {multiple && total && <div className="fund-proof-amounts">
+      <button type="button" aria-pressed={selected} disabled={componentDisabled}
+        onClick={() => apply(total)}>{selected && <CheckOutlined aria-hidden />}合计 ¥{total}</button>
     </div>}
-    {missed > 0 && <span role="status">{missed} 张凭证未识别出金额，请手动填写总额</span>}
-    {filled && total && current === total && <span role="status">已填入识别金额，请核对后提交</span>}
+    {included.some(row => row.problem) && <span role="status">请核对凭证并手动填写总额</span>}
+    {filled && current === automatic.current && <span role="status">已填入识别金额，请核对后提交</span>}
   </div>;
 }

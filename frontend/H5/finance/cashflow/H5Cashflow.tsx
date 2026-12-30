@@ -9,6 +9,7 @@ import { TimeOrderControl } from "@/shared/ui/TimeOrderControl";
 import { H5FinanceList } from "../shared/H5FinanceReport";
 import { fieldsOf, RecordFields, summaryFields } from "../../shared/ui/H5TableRecord";
 import "./H5Cashflow.css";
+import { ProofIssueLink } from "@/finance/cashflow/ProofIssueLink";
 
 export function H5CashflowList({ title, count, studio = false, descending, onChange, children }: {
   title?: string;
@@ -68,7 +69,8 @@ export function h5CashflowLayout(columns: ColumnsType<Cashflow>) {
     switch (columnKey(field)) {
       case "amount":
         return { ...field, render: (value: string, row, index) => row.is_reclassification && field.render
-          ? field.render(value, row, index) : signedAmount(value, hasDirection ? row.direction : undefined) };
+          ? field.render(value, row, index) : <>{signedAmount(value, hasDirection ? row.direction : undefined)}
+            {!!row.proof_issues?.length && <ProofIssueLink number={row.flow_no} />}</> };
       case "flow_no":
         return withCopy(field);
       case "occurred_on":

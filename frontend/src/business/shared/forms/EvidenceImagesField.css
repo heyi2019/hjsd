@@ -93,8 +93,12 @@
     }
   }
   & .fund-proof-result {
-    margin-top: 16px;
-    padding-top: 12px;
+    display: grid;
+    gap: var(--space-2);
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: var(--layout-section-gap);
+    padding-top: var(--layout-field-gap);
+    & .fund-proof-amounts { gap: var(--space-2); }
     border-top: 1px solid var(--color-border);
     color: var(--color-text-secondary);
   }

@@ -139,6 +139,9 @@ beforeEach(() => {
       }
     }
   }
+  // 未预读时同步返回空缺，不能用异步接口的 Promise 充当字段或板块配置。
+  vi.mocked(orderFormFieldsApi.peekList).mockReturnValue(undefined);
+  vi.mocked(orderFormFieldsApi.peekSectionLabels).mockReturnValue(undefined);
   // 资金流水接口返回分页包裹体（items/total），与 Batch 2 后 FinancePage 的消费方式对齐；
   // 通用兜底只给 []，会导致 response.items 为 undefined 进而 .filter 崩溃。
   vi.mocked(cashflowsApi.list).mockResolvedValue(cashflowPage([]));

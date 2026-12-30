@@ -8,6 +8,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { Form } from "antd";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { InitialOrderCashflows } from "@/finance/cashflow/CashflowDetails";
 import { OrderDetailFinanceSection } from "@/business/shared/order_detail/OrderDetailFinanceSection";
 import { poolsApi } from "@/shared/api/pools.api";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
@@ -335,9 +336,26 @@ it("订单明细外部刷新时保留正在编辑的资金草稿，取消后同�
   expect(orderCashflowsApi.listDetails).toHaveBeenCalledTimes(2);
 });
 
+it("订单编辑接手本次资金明细，刷新时不重复使用首屏结果", async () => {
+  const take = vi.fn().mockResolvedValue(orderCashflowDetails());
+  const section = (revision: number) => <InitialOrderCashflows.Provider value={take}>
+    <OrderDetailFinanceSection orderId={17} refreshKey={revision} orderExtras={[]} />
+  </InitialOrderCashflows.Provider>;
+  const view = renderLight(section(1), { user: "admin" });
+  await waitFor(() => expect(take).toHaveBeenCalledWith(17));
+  expect(orderCashflowsApi.listDetails).not.toHaveBeenCalled();
+  view.rerender(section(2));
+  await waitFor(() => expect(orderCashflowsApi.listDetails).toHaveBeenCalledWith(17, "all"));
+  expect(take).toHaveBeenCalledTimes(1);
+});
+
 it("无资金查看权限时不请求订单资金明细", () => {
   vi.mocked(orderCashflowsApi.listDetails).mockClear();
-  renderLight(<OrderDetailFinanceSection orderId={1} orderExtras={[]} />, { user: "employee" });
+  const take = vi.fn();
+  renderLight(<InitialOrderCashflows.Provider value={take}>
+    <OrderDetailFinanceSection orderId={1} orderExtras={[]} />
+  </InitialOrderCashflows.Provider>, { user: "employee" });
+  expect(take).not.toHaveBeenCalled();
   expect(screen.getByText("无权查看资金明细")).toBeInTheDocument();
   expect(orderCashflowsApi.listDetails).not.toHaveBeenCalled();
 });

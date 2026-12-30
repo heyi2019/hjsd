@@ -19,14 +19,30 @@ export function fieldConfigFor(config: FieldConfigMap, key: string): OrderFormFi
   return config[key];
 }
 
+const fieldMaps = new WeakMap<OrderFormField[], FieldConfigMap>();
+
+function fieldMap(rows: OrderFormField[]) {
+  let fields = fieldMaps.get(rows);
+  if (!fields) {
+    fields = Object.fromEntries(rows.map(row => [row.field_key, row]));
+    fieldMaps.set(rows, fields);
+  }
+  return fields;
+}
+
+function peekFields(scope: string) {
+  const rows = orderFormFieldsApi.peekList?.(scope);
+  return Array.isArray(rows) ? fieldMap(rows) : undefined;
+}
+
 async function loadFields(scope: string): Promise<FieldConfigMap> {
   const rows = await orderFormFieldsApi.list(scope, true);
   if (!Array.isArray(rows)) throw new Error("字段配置数据不完整，请重新加载");
-  return Object.fromEntries(rows.map((row) => [row.field_key, row]));
+  return fieldMap(rows);
 }
 
 export function useOrderFormConfig(orderType: string | undefined) {
-  const { data: config, loading, error, retry } = useScopedReference("formFields", orderType, loadFields, EMPTY_FIELD_CONFIG);
+  const { data: config, loading, error, retry } = useScopedReference("formFields", orderType, loadFields, EMPTY_FIELD_CONFIG, peekFields);
   return { config, loading, ready: !loading && !error, error, retry };
 }
 
@@ -77,7 +93,7 @@ export function FieldConfigStatus({ scope, ready, error, retry }: {
  *  仅在 orderType 有效时请求；无配置或请求失败时降级为空映射，各板块保持原硬编码标题。 */
 export function useOrderFormSectionLabels(orderType: string | undefined) {
   const { data: labels, loading } = useScopedReference(
-    "formSections", orderType, orderFormFieldsApi.listSectionLabels, EMPTY_SECTION_LABELS,
+    "formSections", orderType, orderFormFieldsApi.listSectionLabels, EMPTY_SECTION_LABELS, orderFormFieldsApi.peekSectionLabels,
   );
   return { labels, loading };
 }

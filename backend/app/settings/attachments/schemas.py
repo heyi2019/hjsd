@@ -46,6 +46,7 @@ class ProofOcrIn(RequestModel):
 class ProofOcrOut(BaseModel):
     text: str
     amounts: list[str] = Field(default_factory=list)
+    requires_confirmation: bool = True
 
 
 __all__ = [

@@ -3,6 +3,8 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
+import { ProofReminder } from "@/workbench/overview/ProofReminder";
+import { proofChecksApi } from "@/shared/api/proofChecks.api";
 import { WorkbenchPage } from "@/workbench/WorkbenchPage";
 import { prepareInboxEntry, readInboxPage } from "@/workbench/notifications/inboxEntry";
 import { Notifications } from "@/workbench/notifications/Notifications";
@@ -24,6 +26,7 @@ import { useSession } from "@/shared/state/session";
 const pendingCashflow = vi.hoisted(() => ({ promise: null as Promise<void> | null }));
 vi.mock("@/business/shared/order_detail/OrderDetail", () => ({ OrderDetail: ({ contextOrderId, onPartyClick, onCashflowChanged }: { contextOrderId: number; onPartyClick?: (party: { entityType: "customer" | "counterparty"; id: number }) => void; onCashflowChanged?: () => void }) => <div>台账订单详情 {contextOrderId}<button onClick={() => onPartyClick?.({ entityType: "customer", id: 7 })}>客户详情</button><button onClick={() => onPartyClick?.({ entityType: "counterparty", id: 8 })}>合作方详情</button><button onClick={() => void pendingCashflow.promise?.then(() => onCashflowChanged?.())}>提交资金明细</button></div> }));
 vi.mock("@/shared/api/cashflows.api");
+vi.mock("@/shared/api/proofChecks.api");
 vi.mock("@/shared/api/workbench.api");
 vi.mock("@/shared/api/customers.api");
 vi.mock("@/shared/api/installments.api");
@@ -43,6 +46,7 @@ vi.mock("@/shared/api/stocks.api");
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(proofChecksApi.count).mockResolvedValue(0);
   vi.mocked(optionSetsApi.get).mockResolvedValue({ options: [{ value: "start_day", label: "16" }] } as never);
   seedOrderFormFields();
   vi.mocked(workbenchApi.summary).mockResolvedValue(workbenchSummary());
@@ -782,4 +786,29 @@ it("待配置通知订单不可见时提示且不跳转", async () => {
   });
 
 
+});
+
+it("凭证异常为零时没有工作台提醒，有异常才显示数量及核对入口", async () => {
+  const navigate = vi.fn();
+  const view = renderLight(<ProofReminder navigate={navigate} />, { user: "admin" });
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.queryByText("去核对")).not.toBeInTheDocument();
+  vi.mocked(proofChecksApi.count).mockResolvedValueOnce(2);
+  view.rerender(<ProofReminder key="new" navigate={navigate} />);
+  fireEvent.click(await screen.findByText("去核对"));
+  expect(screen.getByText("2 笔支付凭证异常待核实")).toBeInTheDocument();
+  expect(navigate).toHaveBeenCalledWith("/funds?tab=reconciliations&proof=all");
+});
+
+it("首页凭证核实通知已读后保留，跳转仅定位对应流水", async () => {
+  const navigate = vi.fn();
+  vi.mocked(notificationsApi.list).mockResolvedValue({ items: [{
+    id: 75, notification_type: "PROOF_NOTIFY", title: "支付凭证待核实", message: "核实流水 SR00015",
+    entity_type: "cashflow", entity_id: "SR00015", created_at: "2026-12-01T12:30:00", read_at: null,
+  }], next_cursor: null });
+  renderLight(<Notifications onPartyNavigate={navigate} />, { user: "admin" });
+  fireEvent.click(await screen.findByText("核实流水 SR00015"));
+  fireEvent.click(await screen.findByText("查看凭证核对"));
+  expect(navigate).toHaveBeenCalledWith("/funds?tab=reconciliations&proof=SR00015");
+  expect(await screen.findByText("已读")).toBeInTheDocument();
 });

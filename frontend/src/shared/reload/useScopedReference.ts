@@ -9,12 +9,16 @@ export function useScopedReference<T>(
   scope: string | undefined,
   load: (scope: string) => Promise<T>,
   fallback: T,
+  peek?: (scope: string) => T | undefined,
 ) {
   const recovery = useMemo(createReferenceRecovery, [resource, scope, load]);
   const [revision, retry] = useReducer((value: number) => value + 1, 0);
   const [state, setState] = useState<{
     scope: string; data: T; loading: boolean; error: NormalizedError | null;
-  } | null>(null);
+  } | null>(() => {
+    const data = scope && peek ? peek(scope) : undefined;
+    return scope && data !== undefined ? { scope, data, loading: false, error: null } : null;
+  });
 
   useEffect(() => {
     if (!scope) {
@@ -23,6 +27,10 @@ export function useScopedReference<T>(
     }
     let active = true;
     const unsubscribe = subscribeReferenceDataChanged(resource, () => retry());
+    // 命中客户端有效期内的同一份配置时跳过占位和重复装配。重试、配置变更仍走正式读取。
+    if (revision === 0 && peek && state?.scope === scope && !state.loading && !state.error && peek(scope) === state.data) {
+      return unsubscribe;
+    }
     setState((previous) => ({
       scope, data: previous?.scope === scope ? previous.data : fallback, loading: true, error: null,
     }));
@@ -45,7 +53,7 @@ export function useScopedReference<T>(
       recovery.cancel();
       unsubscribe();
     };
-  }, [resource, scope, load, fallback, revision, recovery]);
+  }, [resource, scope, load, fallback, revision, recovery, peek]);
 
   const current = state?.scope === scope ? state : null;
   return {

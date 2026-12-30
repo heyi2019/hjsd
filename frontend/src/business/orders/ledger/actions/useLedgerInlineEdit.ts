@@ -132,7 +132,7 @@ export function useLedgerInlineEdit(params: { deferEmployees?: boolean; onDetail
     setLedgerOrderDetails(current => Object.fromEntries(Object.entries(current).filter(([id]) => !evicted.has(Number(id)))));
   }, [ledgerOrderDetails, ledgerOrderDetailLoading, expandedOrderIds, orderDetailEditor.inlineEditId, detailVersions]);
 
-  const openLedgerEditor = async (order: Order) => {
+  const openLedgerEditor = async (order: Pick<Order, "id" | "account_id">) => {
     let action: number | undefined;
     let edit: { id: number; intent: number } | undefined;
     try {

@@ -11,7 +11,7 @@ import { notifyReferenceDataChanged } from "@/shared/state/referenceDataEvents";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import { useOrderDetailEditor } from "@/business/shared/order_detail/editing/use-order-detail-editor";
 import { EmployeeSelectControl } from "@/shared/forms/ResponsibleEmployeeSelect";
-import { api } from "@/shared/api/client";
+import { api, capturePrefetch, clearApiCache } from "@/shared/api/client";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { employeesApi, teamsApi, usersApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
@@ -526,6 +526,31 @@ describe("基础资料变更后的选项", () => {
     await waitFor(() => expect(screen.getByTestId("建单账户")).toHaveTextContent("新增账户"));
     await act(async () => { rejectOld(new Error("旧请求失败")); });
     expect(screen.getByTestId("资料错误")).not.toHaveTextContent("旧请求失败");
+  });
+
+  it("订单编辑首帧复用有效字段和标题，配置变更后重新读取", async () => {
+    const fill = capturePrefetch();
+    fill("/order-form-fields", { order_type_code: "HS", include_inactive: true }, [{ field_key: "note", label: "原备注" }]);
+    fill("/order-form-fields/section-labels", { order_type_code: "HS" }, { EXTRA: "原板块" });
+    const fields = vi.spyOn(orderFormFieldsApi, "list").mockResolvedValue([{ field_key: "note", label: "现备注" }] as never);
+    const sections = vi.spyOn(orderFormFieldsApi, "listSectionLabels").mockResolvedValue({ EXTRA: "现板块" });
+    const { result } = renderHook(() => ({
+      fields: useOrderFormConfig("HS"), sections: useOrderFormSectionLabels("HS"),
+    }));
+    expect(result.current.fields.ready).toBe(true);
+    expect(result.current.fields.config.note.label).toBe("原备注");
+    expect(result.current.sections.labels.EXTRA).toBe("原板块");
+    expect(fields).not.toHaveBeenCalled();
+    expect(sections).not.toHaveBeenCalled();
+    act(() => {
+      clearApiCache();
+      notifyReferenceDataChanged("formFields");
+      notifyReferenceDataChanged("formSections");
+    });
+    await waitFor(() => expect(result.current.fields.config.note.label).toBe("现备注"));
+    expect(result.current.sections.labels.EXTRA).toBe("现板块");
+    expect(fields).toHaveBeenCalledTimes(1);
+    expect(sections).toHaveBeenCalledTimes(1);
   });
 
   it("联网后补加载当前表单的字段与板块标题，切换类型后取消旧表单补读", async () => {

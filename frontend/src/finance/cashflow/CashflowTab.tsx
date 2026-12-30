@@ -38,6 +38,7 @@ import { formatDateTimeMinute } from "../../shared/lib/format";
 import { configurableLabel, useOptionSetWithHistory } from "@/shared/lib/options/optionSets";
 import "../shared/CashflowCells.css";
 import "./CashflowTab.css";
+import { ProofIssueLink } from "./ProofIssueLink";
 import {
   ACCOUNTING_ATTRIBUTE_LABEL,
   CASHFLOW_CATEGORY_LABEL,
@@ -80,6 +81,7 @@ type CashflowTabResources = Pick<ReturnType<typeof useCashflowResources>,
   "setCashflowDirection" |
   "cashflowLedgerType" |
   "setCashflowLedgerType" |
+  "proofException" | "setProofException" |
   "cashflowAttribute" |
   "setCashflowAttribute" |
   "cashflowCategory" |
@@ -171,7 +173,7 @@ export function CashflowTab({ active = true, ctrl, periodState, detailTitle, per
     cashflows, cashflowKeyword, setCashflowKeyword, pools, cashflowPoolId, setCashflowPoolId,
     cashflowDirection, setCashflowDirection,
     cashflowLedgerType, setCashflowLedgerType,
-    cashflowAttribute, setCashflowAttribute, cashflowCategory, setCashflowCategory, flowDirectionOptions, flowAttributeOptions,
+    proofException, setProofException, cashflowAttribute, setCashflowAttribute, cashflowCategory, setCashflowCategory, flowDirectionOptions, flowAttributeOptions,
     fetchCashflows, exportCashflows, cashflowExporting, cashflowTotal, cashflowPage, cashflowPageSize, setCashflowPage, cashflowTotals,
     fundsReady, cashflowsReady, cashflowLoading, cashflowError,
   } = ctrl;
@@ -214,6 +216,7 @@ export function CashflowTab({ active = true, ctrl, periodState, detailTitle, per
     { label: "资金账户", value: cashflowPoolId ? poolNames.get(cashflowPoolId) ?? `账户 ${cashflowPoolId}` : "", remove: () => setCashflowPoolId(undefined) },
     { label: "收支", value: flowDirectionOptions?.find(option => option.value === cashflowDirection)?.label ?? cashflowDirection, remove: () => setCashflowDirection(undefined) },
     { label: "账簿", value: LEDGER_TYPE_LABEL[cashflowLedgerType], remove: () => setCashflowLedgerType("") },
+    { label: "支付凭证", value: proofException ? "待核实异常" : "", remove: () => setProofException(false) },
     { label: "核算属性", value: ACCOUNTING_ATTRIBUTE_LABEL[cashflowAttribute] ?? cashflowAttribute, remove: () => setCashflowAttribute("") },
     { label: "类别", value: categoryOptions.flatMap(group => group.options).find(option => option.value === cashflowCategory)?.label ?? cashflowCategory,
       remove: () => setCashflowCategory("") },
@@ -291,7 +294,9 @@ export function CashflowTab({ active = true, ctrl, periodState, detailTitle, per
       render: (v: string) => (v === "IN" ? "收入" : "支出"),
     },
     { title: "金额", dataIndex: "amount", width: mobile ? undefined : 132,
-      align: "right", render: (v: string, row) => row.is_reclassification
+      align: "right", render: (v: string, row) => row.proof_issues?.length ? <div>
+        <MoneyText value={v} /><ProofIssueLink number={row.flow_no} />
+      </div> : row.is_reclassification
         ? <span>押金损失 <MoneyText value={v} />（不重复扣款）</span> : <MoneyText value={v} tone={mobile || !isVisible("direction") ? "plain" : row.direction === "IN" ? "income" : "expense"} /> },
     { title: "支付凭证", dataIndex: "proof_files", width: mobile ? undefined : 112,
       render: (_, row) => row.has_proof === false ? "—" :
@@ -340,6 +345,9 @@ export function CashflowTab({ active = true, ctrl, periodState, detailTitle, per
           <ToolbarSelect aria-label="流水资金账户" allowClear disabled={filtersDisabled || !fundsReady} value={cashflowPoolId} placeholder="全部资金账户" options={distinguishPools(pools).map((pool) => ({ value: pool.id, label: pool.name }))} onChange={setCashflowPoolId} />
           {!detailTitle && <ToolbarSelect aria-label="流水方向" allowClear disabled={filtersDisabled} value={cashflowDirection} placeholder="全部收支" options={flowDirectionOptions ?? []} onChange={value => changeScope(cashflowLedgerType, value)} />}
           <ToolbarSelect aria-label="流水账簿" allowClear disabled={filtersDisabled} value={cashflowLedgerType || undefined} placeholder="全部账簿" options={Object.entries(LEDGER_TYPE_LABEL).filter(([value]) => can(value === "STUDIO" ? "cashflow.read.studio" : "cashflow.read")).map(([value, label]) => ({ value, label }))} onChange={value => changeScope(value ?? "", cashflowDirection)} />
+          {can("finance.read") && can("reconciliation.read") && <ToolbarSelect aria-label="支付凭证筛选" placeholder="全部凭证"
+            value={proofException ? "pending" : undefined} allowClear options={[{ value: "pending", label: "凭证异常" }]}
+            disabled={filtersDisabled} onChange={value => setProofException(value === "pending")} />}
           <ToolbarSelect aria-label="流水核算属性" allowClear disabled={filtersDisabled} value={cashflowAttribute || undefined} placeholder="全部核算属性" options={flowAttributeOptions ?? []} onChange={(value) => setCashflowAttribute(value ?? "")} />
           <ToolbarSelect
             aria-label="流水中类别筛选"

@@ -47,9 +47,11 @@ def get_customer_activity_summary(
         func.count(Order.id.distinct()).filter(
             Order.status.in_((OrderStatus.ACTIVE.value, OrderStatus.INSTALLMENT.value))
         ),
-        func.max(Order.created_at),
+        func.greatest(func.max(Order.created_at), func.max(OrderEvent.created_at)),
     ).join(
         Order, Order.id == OrderCustomerRole.order_id
+    ).outerjoin(
+        OrderEvent, OrderEvent.order_id == Order.id
     ).where(OrderCustomerRole.customer_id == any_(customer_id_array)).group_by(OrderCustomerRole.customer_id)
     scope = owner_scope_filter(Order.owner_id, user, session) if user is not None else None
     if scope is not None:
@@ -60,24 +62,6 @@ def get_customer_activity_summary(
             "active_order_count": int(active_count),
             "last_interaction_at": created_at,
         }
-
-    event_stmt = select(OrderCustomerRole.customer_id, func.max(OrderEvent.created_at)).join(
-        OrderEvent, OrderEvent.order_id == OrderCustomerRole.order_id
-    ).join(Order, Order.id == OrderCustomerRole.order_id).where(
-        OrderCustomerRole.customer_id == any_(customer_id_array)
-    )
-    if scope is not None:
-        event_stmt = event_stmt.where(scope)
-    event_stmt = event_stmt.group_by(OrderCustomerRole.customer_id)
-    event_rows = session.execute(
-        event_stmt
-    ).all()
-    for customer_id, created_at in event_rows:
-        if created_at and (
-            summary[customer_id]["last_interaction_at"] is None
-            or created_at > summary[customer_id]["last_interaction_at"]
-        ):
-            summary[customer_id]["last_interaction_at"] = created_at
     return summary
 
 

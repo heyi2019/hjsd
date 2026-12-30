@@ -29,6 +29,7 @@ from app.domain.wechat import WechatConversation, WechatConversationCustomer
 from app.domain.parties import (
     OrderCustomerRole)
 from app.domain.trade_models.installment import InstallmentSchedule
+from app.domain.trade_models.order import OrderEvent
 from app.domain.trade_models.form_config import OrderFormField
 from app.business.installments.creation import create as inst_create
 from app.business.orders.creation.create import create_order
@@ -312,6 +313,30 @@ class TestListAndGetCustomers:
         assert summary[customer.id]["order_roles"] == ["BUYER", "SELLER"]
         assert summary[customer.id]["active_order_count"] == 1
         assert summary[customer.id]["last_interaction_at"] == order.created_at
+
+        latest = order.created_at + timedelta(days=2)
+        seeded_db.add_all([
+            OrderEvent(
+                order_id=order.id, event_no=f"activity-{days}", event_type="BUY",
+                occurred_on=order.trade_date, created_at=order.created_at + timedelta(days=days),
+            )
+            for days in (2, 1)
+        ])
+        seeded_db.flush()
+        queries = []
+
+        def record_query(_conn, _cursor, statement, _params, _context, _many):
+            queries.append(statement)
+
+        connection = seeded_db.connection()
+        event.listen(connection, "before_cursor_execute", record_query)
+        try:
+            activity = get_customer_activity_summary(seeded_db, [customer.id])
+        finally:
+            event.remove(connection, "before_cursor_execute", record_query)
+
+        assert len(queries) == 1
+        assert activity[customer.id] == {**summary[customer.id], "last_interaction_at": latest}
 
     def test_profile_activity_agrees_with_visible_list_and_detail(self, seeded_client, seeded_db):
         """同一订单的两个角色只计一笔，并排除本人范围外的订单及互动。"""

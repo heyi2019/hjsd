@@ -13,7 +13,7 @@ from app.domain.enums import EventType
 from app.domain.trade_models.deposit_rebate import RebateRecord
 from app.domain.trade_models.installment import Installment
 from app.domain.trade_models.order import Order, OrderEvent
-from app.shared.orders.order_filters import order_id_in
+from app.shared.orders.order_filters import order_id_in, order_id_target
 from app.shared.orders.rebate_postings import validate_rebate_postings
 
 ZERO = Decimal("0.00")
@@ -42,11 +42,15 @@ def has_recovery_cost():
 
 def may_have_noncash(order_ids: list[int]):
     """整批只探测一次非现金来源。返点凭证和回收合约均须核验。"""
+    return noncash_exists_for_target(order_id_target(order_ids))
+
+
+def noncash_exists_for_target(target):
     return (
-        select(RebateRecord.id).where(order_id_in(RebateRecord.source_order_id, order_ids)).exists()
-        | select(Installment.id).where(order_id_in(Installment.order_id, order_ids)).exists()
+        select(RebateRecord.id).where(RebateRecord.source_order_id == target).exists()
+        | select(Installment.id).where(Installment.order_id == target).exists()
         | select(OrderEvent.id).where(
-            order_id_in(OrderEvent.order_id, order_ids), OrderEvent.source_type == "INSTALLMENT_RECOVERY",
+            OrderEvent.order_id == target, OrderEvent.source_type == "INSTALLMENT_RECOVERY",
         ).exists()
     )
 

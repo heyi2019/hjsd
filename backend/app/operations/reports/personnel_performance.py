@@ -28,11 +28,15 @@ def _performance_basis(session, from_date, to_date, user):
     basis = _commission_rows_and_bases(session, from_date=from_date, to_date=to_date, user=user,
                                        require_complete_amounts=True)
     excluded = basis.pending | basis.unconfigured
-    weights = defaultdict(lambda: defaultdict(Decimal))
+    weights = {}
     for line, order in basis.rows:
         if order.id in excluded or line.user_id is None or not line.allocation_rate:
             continue
-        weights[order][line.user_id] += line.allocation_rate
+        staff = weights.get(order)
+        if staff is None:
+            weights[order] = {line.user_id: line.allocation_rate}
+        else:
+            staff[line.user_id] = staff.get(line.user_id, ZERO) + line.allocation_rate
 
     return basis, weights
 
@@ -49,10 +53,8 @@ def personnel_performance(session, detail, from_date, to_date, user, *, team_id=
         income, cost, _ = basis.cashflows.get(order.id, (ZERO, ZERO, ZERO))
         profit = income - cost
         # 仅一人且有效权重非零时，全单归该员工，无需两次计算分币尾差。
-        if len(staff) == 1 and next(iter(staff.values())):
-            uid = next(iter(staff))
-            margins, revenues = {uid: profit}, {uid: income}
-        else:
+        single = len(staff) == 1 and bool(next(iter(staff.values())))
+        if not single:
             margins = distribute_by_weight(profit, staff)
             revenues = distribute_by_weight(income, staff)
         for uid in staff:
@@ -62,8 +64,8 @@ def personnel_performance(session, detail, from_date, to_date, user, *, team_id=
             row["days"] += (basis.sale_dates[order.id] - basis.trade_dates[order.id]).days
             row["count"] += 1
             row["losses"] += int(profit < ZERO)
-            row["income"] += revenues[uid]
-            row["profit"] += margins[uid]
+            row["income"] += income if single else revenues[uid]
+            row["profit"] += profit if single else margins[uid]
     users = {uid for uid, _ in groups}
     names = dict(session.execute(select(User.id, User.display_name).where(User.id.in_(users))).all()) if users else {}
     rows = []

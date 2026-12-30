@@ -39,8 +39,8 @@ from app.domain.enums import (
 )
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order, OrderEvent
-from app.shared.orders.order_filters import order_id_in
-from app.shared.orders.order_noncash import may_have_noncash, noncash_totals_by_order
+from app.shared.orders.order_filters import order_id_target
+from app.shared.orders.order_noncash import noncash_exists_for_target, noncash_totals_by_order
 
 ZERO = Decimal("0.00")
 
@@ -236,21 +236,22 @@ def cashflow_buckets_by_order(
         return {}
     stmt = posted_cashflow_query()
     if ids is not None:
-        stmt = stmt.where(order_id_in(Cashflow.order_id, ids))
+        # 四处使用同一绑定对象，驱动只需编码一次整批订单编号。
+        target = order_id_target(ids)
+        stmt = stmt.where(Cashflow.order_id == target).add_columns(
+            noncash_exists_for_target(target).label("has_noncash")
+        )
     if from_date is not None:
         stmt = stmt.where(Cashflow.occurred_on >= from_date)
     if to_date is not None:
         stmt = stmt.where(Cashflow.occurred_on <= to_date)
-    # Amount 已将聚合列转换为两位 Decimal。直接保留最终元组，仅更新存在非现金收支的订单。
-    if ids is not None:
-        # 非关联 EXISTS 的结果在整批中相同。即使某单没有流水，也检查该单的非现金来源。
-        stmt = stmt.add_columns(may_have_noncash(ids).label("has_noncash"))
+    # 即使某单没有流水，也检查整批的非现金来源。
     buckets = {}
     has_noncash = True
     for row in session.execute(stmt):
-        buckets[row.order_id] = (row[1], row[2], row[3])
+        buckets[row[0]] = (row[1], row[2], row[3])
         if ids is not None:
-            has_noncash = row.has_noncash
+            has_noncash = row[4]
     if not has_noncash:
         return buckets
     for order_id, (noncash_income, recovery_cost) in order_profit_flow_by_order(

@@ -44,6 +44,7 @@ class _CommissionResult:
     sale_dates: dict[int, date]
     trade_dates: dict[int, date]
     cashflows: dict[int, tuple[Decimal, Decimal, Decimal]]
+    personal_total: Decimal | None
 
 
 def _commission_query(
@@ -96,7 +97,7 @@ def _commission_query(
 def _commission_rows_and_bases(
     session: Session, *, from_date: date | None = None, to_date: date | None = None,
     user: CurrentUser | None = None, mine: bool = False, all_people: bool = False, order_id: int | None = None,
-    require_complete_amounts: bool = False,
+    require_complete_amounts: bool = False, total_only: bool = False,
 ) -> _CommissionResult:
     _validate_date_range(from_date, to_date)
     personal_scope = mine and user is not None
@@ -131,6 +132,7 @@ def _commission_rows_and_bases(
         session, orders.values(), sale_dates=sale_dates, profits=per_order_profit, entry_dates=entry_dates,
     )
     projected_rows = []
+    personal_total = ZERO if personal_scope and total_only else None
     pending_order_ids: set[int] = set()
     unconfigured_order_ids: set[int] = set()
     for order_id, allocations in allocations_by_order.items():
@@ -151,6 +153,9 @@ def _commission_rows_and_bases(
             # 尾差按全单完成后，本人收益只保留本人行。
             if personal_scope and allocation.user_id != user.id:
                 continue
+            if personal_total is not None:
+                personal_total += amounts[allocation.id]
+                continue
             if (allocation.user_id is None and allocation.allocation_type in {"BUY", "SELL", "OPERATION"}
                     and not amounts[allocation.id] and not rates[allocation.id]):
                 continue
@@ -158,7 +163,7 @@ def _commission_rows_and_bases(
                 allocation.id, allocation.order_id, allocation.user_id, allocation.role,
                 allocation.allocation_type, rates[allocation.id], amounts[allocation.id],
             ), order))
-    return _CommissionResult(projected_rows, entry_dates, pending_order_ids, unconfigured_order_ids, sale_dates, trade_dates, cashflows)
+    return _CommissionResult(projected_rows, entry_dates, pending_order_ids, unconfigured_order_ids, sale_dates, trade_dates, cashflows, personal_total)
 
 
 def personal_commission_total(
@@ -166,10 +171,10 @@ def personal_commission_total(
     from_date: date | None = None, to_date: date | None = None,
 ) -> Decimal | None:
     """本人收益总额，复用整单分润与尾差口径，不装配报表明细。"""
-    result = _commission_rows_and_bases(session, from_date=from_date, to_date=to_date, user=user, mine=True)
+    result = _commission_rows_and_bases(session, from_date=from_date, to_date=to_date, user=user, mine=True, total_only=True)
     if result.pending or result.unconfigured:
         return None
-    return sum((allocation.allocation_amount for allocation, _ in result.rows), ZERO)
+    return result.personal_total
 
 
 def commission_reconciliation(

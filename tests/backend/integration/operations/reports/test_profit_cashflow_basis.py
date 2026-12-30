@@ -42,7 +42,7 @@ from app.operations.reports.monthly_pnl import monthly_pnl_report
 from app.operations.reports.commission import commission_reconciliation
 from app.operations.reports.business_pnl import business_pnl_report
 from app.business.inventory.account_create import create_account
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 D = date(2026, 10, 17)
 
@@ -547,6 +547,25 @@ def test_profit_and_report_totals_share_same_cashflow_basis(seeded_db):
     assert profits[order_id] == Decimal("650.00")
     assert by_order[0] == Decimal("1680.00")
     assert by_order[1] == Decimal("1030.00")
+
+    # 流水和三处非现金来源探测只传一次订单数组，第二单不能混入第一单的返点。
+    other = _order_with_events(seeded_db, sell="900")
+    ids = [order_id, other]
+    bindings = []
+    connection = seeded_db.connection()
+
+    def record(_conn, _cursor, statement, params, _ctx, _many):
+        if "has_noncash" in statement:
+            bindings.append(sum(value == ids for value in params.values()))
+
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        batch = cashflow_totals_by_order(seeded_db, order_ids=ids)
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+    assert bindings == [1]
+    assert batch[order_id] == by_order
+    assert batch[other][0] - batch[other][1] == Decimal("-100.00")
 
 
 @pytest.mark.parametrize("expense,expected", [("135", "-95.40"), ("0", "39.60"), ("39.60", "0")])

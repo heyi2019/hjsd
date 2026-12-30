@@ -91,6 +91,7 @@ def rules_for_orders(
     by_date = _rules_by_date(rules, dates.values())
 
     result = {}
+    live_rules: dict[int, MatchedRule] = {}
     for oid, stored_id in bound.items():
         snapshot = lock_snapshots.get(oid)
         # 已结算订单和缺售出事件的历史记录沿用原绑定；其他订单不能被旧出库绑定覆盖。
@@ -103,11 +104,17 @@ def rules_for_orders(
             rule = by_date.get(basis) if basis else None
         if rule is None:
             continue
+        # 同批未锁薪订单共用不可变规则，历史快照仍按订单独立装配。
+        if snapshot is None and rule.id in live_rules:
+            result[oid] = live_rules[rule.id]
+            continue
         result[oid] = MatchedRule(
             id=rule.id, rule_type=snapshot["rule_type"] if snapshot else rule.rule_type,
             profit_rate=rule.profit_rate, loss_rate=rule.loss_rate,
             snapshot=snapshot,
         )
+        if snapshot is None:
+            live_rules[rule.id] = result[oid]
     return result
 
 

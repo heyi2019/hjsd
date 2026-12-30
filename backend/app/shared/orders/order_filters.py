@@ -15,10 +15,14 @@ from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.scope import owner_scope_filter
 
 
-def order_id_in(column, order_ids: Iterable[int], *, also=None):
-    """批量订单共用一个绑定参数，跨单事件可匹配任一端的订单编号。"""
+def order_id_target(order_ids: Iterable[int]):
+    """单笔使用等值比较，批量查询可在多个条件中复用同一个数组绑定。"""
     ids = order_ids if isinstance(order_ids, list) else list(order_ids)
-    target = ids[0] if len(ids) == 1 else any_(cast(ids, ARRAY(Integer)))
+    return ids[0] if len(ids) == 1 else any_(cast(ids, ARRAY(Integer)))
+
+
+def order_id_in(column, order_ids: Iterable[int], *, also=None):
+    target = order_id_target(order_ids)
     return column == target if also is None else or_(column == target, also == target)
 
 

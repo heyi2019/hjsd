@@ -104,7 +104,11 @@ describe("CustomersPage：行内动作", () => {
       });
       renderLight(<CustomersPage />, { user: "admin" });
       await screen.findByText("CUS-0001", {}, { timeout: 15_000 });
-      await ui.click(screen.getAllByRole("button", { name: "更多客户操作" })[0]);
+      const trigger = screen.getAllByRole("button", { name: "更多客户操作" })[0];
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+      trigger.focus();
+      await ui.keyboard("{Enter}");
+      expect(screen.getAllByRole("button", { name: "更多客户操作" })[0]).toHaveAttribute("aria-expanded", "true");
       await ui.click(await screen.findByRole("button", { name: "合并" }));
       const dialog = await screen.findByRole("dialog");
       await ui.click(dialog.querySelector(".ant-modal-close") as Element);

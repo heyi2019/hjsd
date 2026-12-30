@@ -165,6 +165,11 @@ export function useListViewColumns(scope: string, enabled = true): ListViewColum
 /** 导航意图预取使用与实际列表一致的后台默认条数和排序。 */
 export async function readListDefaults(scope: string, fallbackSize = 10) {
   if (!scopeCache.has(scope)) await fetchConfigs(scope);
+  return cachedListDefaults(scope, fallbackSize);
+}
+
+/** 只取当前已加载的配置，与页面首次渲染使用相同的回退值。 */
+export function cachedListDefaults(scope: string, fallbackSize: number) {
   return resolveListDefaults(scopeCache.get(scope)?.view, fallbackSize);
 }
 

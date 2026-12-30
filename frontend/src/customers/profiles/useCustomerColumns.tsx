@@ -20,10 +20,16 @@ function CustomerMore({ row, requestMerge, changeStatus }: {
   requestMerge: (row: Customer) => void;
   changeStatus: (row: Customer) => Promise<void>;
 }) {
-  const [panel, setPanel] = useState<"menu" | "confirm" | null>(null);
+  const [panel, setPanel] = useState<"initial" | "menu" | "confirm" | null>("initial");
   const { can } = useSession();
+  const triggerPermission = can("customer.merge") ? "customer.merge" : "customer.update";
+  if (!can(triggerPermission)) return null;
+  // 初次点击前只挂载按钮，避免大页同时初始化上百个弹层和确认信息。
+  const trigger = { permission: triggerPermission, size: "small", "aria-label": "更多客户操作", icon: <EllipsisOutlined /> } as const;
+  if (panel === "initial") {
+    return <PermissionButton {...trigger} aria-expanded={false} onClick={() => setPanel("menu")} />;
+  }
   const { permission, ...confirmation } = partyStatusConfirmation(row);
-  if (!can("customer.merge") && !can(permission)) return null;
   const open = panel === "menu";
   return <>
     <Popover trigger="click" placement="bottomRight" open={open} fresh
@@ -35,8 +41,7 @@ function CustomerMore({ row, requestMerge, changeStatus }: {
           {row.status === "ACTIVE" ? "拉黑" : "解除拉黑"}
         </PermissionButton>
       </>}</Space>}>
-      <PermissionButton permission={can("customer.merge") ? "customer.merge" : permission}
-        size="small" aria-label="更多客户操作" aria-expanded={open} icon={<EllipsisOutlined />} />
+      <PermissionButton {...trigger} autoFocus aria-expanded={open} />
     </Popover>
     {panel === "confirm" && can(permission) && <ConfirmDialog {...confirmation} open
       onCancel={() => setPanel(null)} onConfirm={async () => { await changeStatus(row); setPanel(null); }} />}

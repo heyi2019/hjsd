@@ -523,6 +523,10 @@ class TestListAndGetCustomers:
         post_event(seeded_db, profitable.id, event_type="BUY", amount=100, occurred_on=date(2026, 10, 10), actor="pytest", pool_id=1)
         post_event(seeded_db, profitable.id, event_type="SELL", amount=400, occurred_on=date(2026, 10, 10), actor="pytest", pool_id=1)
         post_event(seeded_db, loss.id, event_type="BUY", amount=200, occurred_on=date(2026, 10, 11), actor="pytest", pool_id=1)
+        page = seeded_client.get(CUSTOMERS, params={"limit": 100}, headers={"X-Dev-User": "admin"}).json()
+        listed = next(row for row in page["items"] if row["id"] == customer.id)
+        assert Decimal(listed["cumulative_profit"]) == 300
+        assert listed["active_order_count"] == 1
         before_sale = get_customer_detail(seeded_db, customer.id)
         assert before_sale["overview"]["cumulative_profit"] == 300
         before_orders = {item["order_id"]: item for item in before_sale["business"]}

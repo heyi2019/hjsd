@@ -16,6 +16,7 @@ from app.domain.enums import OrderStatus
 from app.domain.parties import OrderCustomerRole
 from app.domain.trade_models.order import Order, OrderEvent
 
+from app.customers.shared.list_profit import recognized_list_order
 from app.customers.profiles.customer_ops.queries import get_customer
 from .customer_ops.detail_orders import load_customer_orders
 from .customer_ops.detail_installments import load_installment_items
@@ -27,6 +28,7 @@ def get_customer_activity_summary(
     session: Session,
     customer_ids: Sequence[int],
     user: CurrentUser | None = None,
+    *, profit_pairs: list[tuple[int, int]] | None = None,
 ) -> dict[int, dict[str, Any]]:
     """从订单参与关系与事件时间线汇总客户列表的经营摘要。"""
     ids = {customer_id for customer_id in customer_ids if isinstance(customer_id, int)}
@@ -56,7 +58,12 @@ def get_customer_activity_summary(
     scope = owner_scope_filter(Order.owner_id, user, session) if user is not None else None
     if scope is not None:
         stmt = stmt.where(scope)
-    for customer_id, roles, active_count, created_at in session.execute(stmt).all():
+    if profit_pairs is not None:
+        # 同一订单可能有多种客户角色和多笔事件，利润只计算一次。
+        stmt = stmt.add_columns(func.array_agg(Order.id.distinct()).filter(recognized_list_order(joined_events=True)))
+    for customer_id, roles, active_count, created_at, *profit_ids in session.execute(stmt):
+        if profit_pairs is not None:
+            profit_pairs.extend((customer_id, oid) for oid in profit_ids[0] or ())
         summary[customer_id] = {
             "order_roles": sorted(roles),
             "active_order_count": int(active_count),

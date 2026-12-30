@@ -1,12 +1,14 @@
 """列表按当前页参与关系、可见订单和利润核算条件汇总利润。"""
+from collections.abc import Iterable
 from decimal import Decimal
 from functools import cache
 
-from sqlalchemy import Select
+from sqlalchemy import Select, case
 from sqlalchemy.orm import Session
 
 from app.core.security import CurrentUser
-from app.domain.trade_models.order import Order
+from app.domain.enums import EventType
+from app.domain.trade_models.order import Order, OrderEvent
 from app.shared.orders.amount_scope import restricted_amount_ids
 from app.shared.orders.order_amounts import order_cashflow_profit_by_order
 from app.shared.orders.order_profit_recognition import recognized_profit_date_expression
@@ -14,17 +16,29 @@ from app.shared.scope import owner_scope_filter
 
 
 @cache
-def _recognized_order():
+def recognized_list_order(*, joined_events: bool = False):
     # 只复用不带客户、账号和工作室参数的 SQL 条件，不缓存查询结果。
-    return recognized_profit_date_expression().is_not(None)
+    # 客户活动已关联全部事件。累计利润只判断是否存在有效售出，不按具体售出日归期。
+    sale_date = None
+    if joined_events:
+        posted_sale = (OrderEvent.event_type == EventType.SELL.value) & OrderEvent.is_posted.is_(True)
+        sale_date = case((posted_sale, OrderEvent.occurred_on))
+    return recognized_profit_date_expression(sale_date=sale_date).is_not(None)
 
 
 def list_profits(db: Session, links: Select, user: CurrentUser) -> dict[int, Decimal | None]:
-    stmt = links.where(_recognized_order()).distinct()
+    stmt = links.where(recognized_list_order()).distinct()
     scope = owner_scope_filter(Order.owner_id, user, db)
     if scope is not None:
         stmt = stmt.where(scope)
-    pairs = db.execute(stmt).all()
+    return profits_for_visible_pairs(db, db.execute(stmt), user)
+
+
+def profits_for_visible_pairs(
+    db: Session, visible_pairs: Iterable[tuple[int, int]], user: CurrentUser,
+) -> dict[int, Decimal | None]:
+    """参与方与可核算订单的去重关系已按订单权限过滤，金额权限仍需单独校验。"""
+    pairs = list(visible_pairs)
     ids = {order for _, order in pairs}
     restricted = restricted_amount_ids(db, ids, user)
     profits = order_cashflow_profit_by_order(db, order_ids=ids - restricted)

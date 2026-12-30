@@ -1,12 +1,9 @@
 from __future__ import annotations
 
-from sqlalchemy import Integer, any_, cast, select
-from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
-from app.customers.shared.list_profit import list_profits
-from app.domain.parties import Customer, OrderCustomerRole
-from app.domain.trade_models.order import Order
+from app.customers.shared.list_profit import profits_for_visible_pairs
+from app.domain.parties import Customer
 
 from app.core.security import (
     PERM_CUSTOMER_READ,
@@ -25,8 +22,11 @@ def customer_output(db: Session, customer: Customer, user: CurrentUser) -> dict:
     return {**row, "wechat_uids": uids.get(customer.id, [])}
 
 
-def customer_rows(db: Session, customers, user: CurrentUser) -> list[dict]:
-    activity = get_customer_activity_summary(db, [item.id for item in customers], user=user) if user.has(PERM_CUSTOMER_READ) else {}
+def customer_rows(db: Session, customers, user: CurrentUser, *, activity=None) -> list[dict]:
+    if not user.has(PERM_CUSTOMER_READ):
+        activity = {}
+    elif activity is None:
+        activity = get_customer_activity_summary(db, [item.id for item in customers], user=user)
     names = actor_display_names(db, [item.created_by for item in customers if item.created_by])
     rows = [to_customer_out(item, activity_summary=activity.get(item.id), creator_names=names) for item in customers]
     if not user.can_read_customer_contacts():
@@ -39,9 +39,8 @@ def customer_rows(db: Session, customers, user: CurrentUser) -> list[dict]:
 
 def customer_list_rows(db: Session, customers, user: CurrentUser) -> list[dict]:
     """列表与导出共用同一可见订单范围和金额权限，受限金额保留为空。"""
-    links = select(OrderCustomerRole.customer_id, Order.id).join(
-        Order, Order.id == OrderCustomerRole.order_id
-    ).where(OrderCustomerRole.customer_id == any_(cast([item.id for item in customers], ARRAY(Integer))))
-    profits = list_profits(db, links, user)
+    pairs: list[tuple[int, int]] = []
+    activity = get_customer_activity_summary(db, [item.id for item in customers], user=user, profit_pairs=pairs)
+    profits = profits_for_visible_pairs(db, pairs, user)
     return [{**row, "cumulative_profit": profits.get(row["id"], 0)}
-            for row in customer_rows(db, customers, user)]
+            for row in customer_rows(db, customers, user, activity=activity)]

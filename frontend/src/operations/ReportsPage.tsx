@@ -1,5 +1,6 @@
 import { dailyTrendRange } from "./reports/daily/dailyTrendRange";
 import { canWarmModules } from "@/shared/lib/networkWarmup";
+import { cachedListDefaults } from "@/shared/lib/lists/listColumns";
 import { reportsApi } from "@/shared/api/reports.api";
 import { DetailLoading, PageLoading } from "@/shared/ui/PageLoading";
 import { PanelPreloads } from "../shared/hooks/useIdlePreload";
@@ -170,9 +171,14 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
       <Tabs className="ui-center-tabs" activeKey={current.key}
         onChange={key => {
           const first = groups.find(group => group.key === key)!.tabs[0];
-          // 只在点击已授权的业务分析入口时提前读取。面板挂载后复用同一期间的共享 GET。
-          if (first.key === "business-pnl" && active && entryReady && import.meta.env.MODE !== "guest") {
-            void reportsApi.businessPnl(reportRange.params).catch(() => undefined);
+          // 仅预读点击后实际展示的授权首屏。面板挂载后复用同参 GET。
+          if (active && entryReady && import.meta.env.MODE !== "guest") {
+            if (first.key === "business-pnl") {
+              void reportsApi.businessPnl(reportRange.params).catch(() => undefined);
+            } else if (first.key === "ranking") {
+              const { pageSize } = cachedListDefaults("RPT_ANALYSIS_RANKING", 20);
+              void reportsApi.analysis("ranking", { ...reportRange.params, limit: pageSize, offset: 0 }).catch(() => undefined);
+            }
           }
           setActiveTab(first.key);
         }}

@@ -293,6 +293,7 @@ describe("ReportsPage：经营中心报表", () => {
       expect(await screen.findByRole("tab", { name: "分润对账" })).toBeInTheDocument();
       expect(screen.queryByRole("tab", { name: "业务分析" })).not.toBeInTheDocument();
       expect(reportsApi.businessPnl).not.toHaveBeenCalled();
+      expect(reportsApi.analysis).not.toHaveBeenCalled();
       expect(screen.queryByRole("tab", { name: "经营总览" })).not.toBeInTheDocument();
       expect(reportsApi.orderProfit).not.toHaveBeenCalled();
       view.unmount();
@@ -1197,6 +1198,13 @@ describe("ReportsPage：经营中心报表", () => {
     expect(screen.queryByRole("tab", { name: "资金日报" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "审计记录" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "库存 R1" })).not.toBeInTheDocument();
+    act(() => updateListColumnScope({ code: "RPT_ANALYSIS_RANKING", label: "业绩排行榜", columns: [],
+      view: { page_size: 50, widths: {}, keywords: [], marks: {} } }));
+    onTestFinished(() => updateListColumnScope({ code: "RPT_ANALYSIS_RANKING", label: "业绩排行榜", columns: [] }));
+    expect(reportsApi.analysis).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("tab", { name: "人员业绩" }));
+    expect(reportsApi.analysis).toHaveBeenCalledWith("ranking", expect.objectContaining({ limit: 50, offset: 0 }));
+    await gotoTab("经营总览");
     await gotoTab("每日经营");
     expect(await screen.findByRole("row", { name: /2026-11-22/ })).toBeVisible();
     expect(reportsApi.dailyPnl).toHaveBeenCalledTimes(1);

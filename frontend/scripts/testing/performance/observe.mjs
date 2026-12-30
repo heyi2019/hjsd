@@ -1,0 +1,80 @@
+// 由 Playwright 序列化到页面中。每次操作只保留一个采样循环。
+export function observe({ label, modal, center, phase }) {
+  const start = performance.now();
+  const result = { skeletons: 0, segments: [], blankMs: 0, cls: 0, shift: 0 };
+  const visible = el => el?.getClientRects().length && getComputedStyle(el).visibility !== "hidden";
+  const first = (root, selector) => [...(root?.querySelectorAll(selector) ?? [])].find(visible);
+  let windowStart = 0, previous = 0, score = 0;
+  const layout = new PerformanceObserver(list => {
+    for (const entry of list.getEntries()) {
+      result.shift += entry.value;
+      if (entry.hadRecentInput) continue;
+      if (entry.startTime - previous > 1000 || entry.startTime - windowStart > 5000) {
+        windowStart = entry.startTime;
+        score = 0;
+      }
+      previous = entry.startTime;
+      score += entry.value;
+      result.cls = Math.max(result.cls, score);
+    }
+  });
+  layout.observe({ type: "layout-shift" });
+  let active = true, loading = false, blankStart;
+  const skeleton = '.ant-skeleton,.ui-table-skeleton,.h5-payroll-loading,[class*="-skeleton"],.page-loading__spinner';
+  const enabled = 'button:not(:disabled),a[href],input:not(:disabled):not([readonly]),textarea:not(:disabled):not([readonly]),[role="button"]';
+  const markers = {
+    订单台账: ".orders-ledger-actions,.orders-h5-row__customers",
+    工资发放: ".payroll-outstanding,.payroll-totals,.payroll-pending-warning",
+    人员与团队: '.settings-record-card,a[href*="/settings/organization/"],.h5-user-avatar,tr.ant-table-row,.ui-datatable__empty',
+    工作台: ".notification__message,.h5-latest-messages__row",
+  };
+  const initialSlot = first(document, ".page-slot.page-enter");
+  const initial = center === "工作台" && phase !== "进入" ? first(initialSlot, ".notifications__scroll")
+    : [...(initialSlot?.querySelectorAll(".ant-tabs-tabpane-active") ?? [])].filter(visible).at(-1) ?? initialSlot;
+  const initialHash = location.hash, initialText = initial?.innerText;
+  const initialTab = initialSlot?.querySelector('[role="tab"][aria-selected="true"]');
+  function frame() {
+    if (!active) return;
+    const ms = Math.round(performance.now() - start);
+    const slot = first(document, ".page-slot.page-enter");
+    const panes = [...(slot?.querySelectorAll(".ant-tabs-tabpane-active") ?? [])].filter(visible);
+    const root = modal ? first(document, ".ant-modal-content")
+      : center === "工作台" ? (phase === "进入" ? slot : first(slot, ".notifications__scroll"))
+        : panes.at(-1) ?? slot;
+    if (!modal && initial && root === initial && initialText === root?.innerText && location.hash === initialHash &&
+        initialTab === slot?.querySelector('[role="tab"][aria-selected="true"]')) {
+      requestAnimationFrame(frame);
+      return;
+    }
+    const indicator = first(modal ? document : slot, skeleton) ?? first(document, ".page-loading--page .page-loading__spinner");
+    const busy = Boolean(indicator);
+    if (busy && !loading) {
+      result.skeletons++;
+      result.segments.push({ start: ms, type: indicator.matches(".page-loading__spinner") ? "spinner" : "skeleton" });
+    }
+    if (loading && !busy) result.segments.at(-1).end = ms;
+    loading = busy;
+    const hasContent = root && (root.innerText.trim() || first(root, "canvas,svg,img,input"));
+    if (!hasContent && !busy) {
+      blankStart ??= ms;
+      result.blankMs = Math.max(result.blankMs, ms - blankStart);
+    } else blankStart = undefined;
+    if (hasContent) result.shell ??= ms;
+    if (hasContent && !busy) {
+      const marker = modal ? "input:not(:disabled):not([readonly]),textarea:not(:disabled):not([readonly])"
+        : markers[label] ?? "tr.ant-table-row,.h5-card-row,.ui-stat__value,.ant-empty,.h5-finance-list,.notification__message,.notification-empty,.h5-settings-home__links a,.config-center__content,.settings-record-card,.ant-list-item,.ui-money,.ant-descriptions-item-content,.h5-user-avatar,.ui-datatable__empty,.h5-empty-state,.daily-report__details,.daily-trend,.h5-config-title,.business-dictionary summary,.h5-dictionary-head,.notifications__scroll > .ant-typography,.h5-settings-cards,.h5-menu-item";
+      const data = first(root, marker);
+      if (data && (modal || data.innerText.trim() || data.querySelector("button"))) result.data ??= ms;
+      const control = modal ? data : first(root, enabled);
+      if ((modal || result.data != null) && control && !control.closest('[inert],[aria-busy="true"],[aria-disabled="true"]') &&
+          getComputedStyle(control).pointerEvents !== "none") result.ready ??= ms;
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  window.finishAudit = () => {
+    active = false;
+    layout.disconnect();
+    return { ...result, overflow: document.documentElement.scrollWidth > innerWidth };
+  };
+}

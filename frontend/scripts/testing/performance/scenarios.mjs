@@ -1,0 +1,168 @@
+import { setTimeout as wait } from "node:timers/promises";
+import { observe } from "./observe.mjs";
+
+export const centers = {
+  business: ["业务", "business/inventory"], customers: ["客户", "customers"],
+  funds: ["资金", "funds"], operations: ["经营", "operations"],
+  settings: ["设置", "settings"], workbench: ["工作台", "workbench"],
+};
+
+export async function sweep(browser, options, mobile, round, rows) {
+  const device = mobile ? "H5" : "PC";
+  const page = await browser.newPage({
+    viewport: { width: mobile ? 390 : 1440, height: 844 },
+    isMobile: mobile, hasTouch: mobile, serviceWorkers: "block",
+  });
+  page.setDefaultTimeout(6000);
+  let current, pending = 0, last = 0;
+  const issue = reason => { if (current) current.errors.push(reason); };
+  page.on("pageerror", () => issue("脚本异常"));
+  await page.addInitScript(() => localStorage.setItem("hj.access-token", "audit-local"));
+  await page.route("**/*", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== options.origin) return route.abort();
+    if (!url.pathname.startsWith("/api/")) return request.method() === "GET" ? route.continue() : route.abort();
+    if (request.method() !== "GET") {
+      if (url.pathname === "/api/notifications/sync-reminders" && request.method() === "POST") {
+        return route.fulfill({ json: { created: 0, updated: 0, resolved: 0 } });
+      }
+      issue("已拦截非 GET");
+      return route.abort();
+    }
+    const entry = current;
+    // 查询串只在本次操作内比较，不写入结果。
+    const key = url.pathname + url.search;
+    const record = { path: url.pathname.replace(/\/[0-9][^/]*/g, "/:id") };
+    if (entry) {
+      if (entry.keys.has(key)) { entry.duplicates++; record.repeated = true; }
+      entry.keys.add(key);
+      entry.requests.push(record);
+    }
+    pending++;
+    try {
+      const response = await route.fetch({
+        url: options.api + key, maxRedirects: 0, timeout: 12000,
+        headers: { "X-Dev-User": "admin", "X-Audit-Key": options.secret },
+      });
+      const headers = response.headers();
+      record.status = response.status();
+      record.sql = Number(headers["x-audit-sql"]);
+      record.dbMs = Number(headers["x-audit-db-ms"]);
+      record.serverMs = Number(headers["x-audit-ms"]);
+      if (options.lag) await wait(options.lag);
+      await route.fulfill({ response });
+    } catch {
+      record.failed = true;
+      await route.abort().catch(() => {});
+    } finally {
+      pending--;
+      last = performance.now();
+    }
+  });
+  async function settle() {
+    const start = performance.now();
+    await wait(620);
+    while (pending || performance.now() - last < 200) {
+      if (performance.now() - start > 13000) { issue("请求未结束"); break; }
+      await wait(60);
+    }
+  }
+  const open = locator => locator.evaluate(el => el.click());
+  const button = name => page.getByRole("button", { name, exact: true }).first();
+  const tab = name => page.getByRole("tab", { name, exact: true }).first();
+  async function measure(center, label, phase, action, check, modal = false) {
+    current = { device, round, center, label, phase, errors: [], requests: [], duplicates: 0, keys: new Set() };
+    try {
+      await page.evaluate(observe, { label, modal, center, phase });
+      await action();
+      await settle();
+      if (!(await check())) issue("目标未激活");
+      if (await page.locator(".page-slot.page-enter [role=alert]:visible .ui-data-retry").count()) issue("页面加载错误");
+    } catch { issue("操作失败"); }
+    finally {
+      const result = await page.evaluate(() => window.finishAudit()).catch(() => null);
+      if (!result) issue("采样中断");
+      delete current.keys;
+      rows.push({ ...current, ...result });
+      current = undefined;
+    }
+  }
+  async function visit(id) {
+    const [center, path] = centers[id];
+    const route = "#/" + path;
+    const navigate = () => page.evaluate(hash => { location.hash = hash; }, route);
+    await measure(center, center, "进入", navigate, () => page.evaluate(hash =>
+      location.hash.startsWith(hash) && Boolean(document.querySelector(".page-slot.page-enter")), route));
+    if (id === "workbench" && mobile && await button("查看全部消息").isVisible()) {
+      await open(button("查看全部消息"));
+      await settle();
+    }
+    if (id === "settings" && mobile) {
+      const links = page.locator(".h5-settings-home__links a:visible");
+      const names = await links.allInnerTexts();
+      if (!names.length) throw Error("设置菜单缺失");
+      for (const phase of ["首访", "回访"]) for (const [index, name] of names.entries()) {
+        const back = page.getByRole("button", { name: /返回/ }).first();
+        await measure(center, name.trim(), phase, () => open(links.nth(index)), () => back.isVisible());
+        if (await back.isVisible()) await open(back);
+        await links.first().waitFor();
+      }
+      return;
+    }
+    // 只读取导航标签，避免误点业务内容中的编辑页签。
+    const navigation = id === "workbench" ? page.getByRole("tablist").last()
+      : page.locator(".page-slot.page-enter .ui-center-tabs:visible").first().getByRole("tablist").first();
+    const namesOf = locator => locator.getByRole("tab").evaluateAll(tabs =>
+      tabs.filter(t => t.offsetHeight).map(t => t.innerText.trim()).filter(Boolean));
+    const top = await namesOf(navigation);
+    if (!top.length) throw Error("页签缺失");
+    const seen = new Set();
+    async function select(name) {
+      const target = tab(name);
+      if (await target.getAttribute("aria-selected") === "true") {
+        seen.add(name);
+        return;
+      }
+      await measure(center, name, seen.has(name) ? "回访" : "首访", () => open(target),
+        async () => (await target.getAttribute("aria-selected")) === "true");
+      seen.add(name);
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      for (const name of top) {
+        await select(name);
+        if (id !== "operations") continue;
+        const children = await namesOf(page.locator(".page-slot.page-enter .report-subtabs:visible"));
+        for (const child of children) await select(child);
+        if (children.length > 1) await select(children[0]);
+      }
+    }
+    if (id === "funds") {
+      for (const [section, name] of [["总览", "划转"], ["对账", "新增对账"]]) {
+        await select(section);
+        const dialog = page.locator(".ant-modal-content:visible").first();
+        for (const phase of ["弹窗首开", "弹窗重开"]) {
+          await measure(center, name, phase, () => open(button(name)), () => dialog.isVisible(), true);
+          await page.keyboard.press("Escape");
+          await dialog.waitFor({ state: "hidden" });
+          await wait(200);
+        }
+      }
+    }
+  }
+  try {
+    await page.goto(options.origin + (options.targets[0] === "workbench" ? "/#/customers" : "/#/workbench"));
+    await page.locator("main").waitFor({ timeout: 30000 }).catch(() => {
+      throw Error(device + " 未进入工作台，请检查本地开发身份及构建是否使用同源 /api，旧构建请移除 --dist 重试");
+    });
+    await settle();
+    for (const id of options.targets) {
+      try { await visit(id); }
+      catch {
+        rows.push({ device, round, center: centers[id][0], label: "巡检未完成", phase: "异常",
+          requests: [], duplicates: 0, errors: ["检查权限或导航结构"] });
+      }
+      console.log(device, centers[id][0], "已记录", rows.filter(r => r.round === round && r.device === device && r.center === centers[id][0]).length);
+    }
+  } finally { await page.close(); }
+}

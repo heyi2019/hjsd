@@ -23,7 +23,7 @@ import time
 import threading
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, redirect_stdout
+from contextlib import ExitStack, contextmanager, redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
@@ -1752,8 +1752,13 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
     reports = ROOT / "outputs" / "local-release" / "reports"
     reports.mkdir(parents=True, exist_ok=True, mode=0o700)
     run_dir = Path(tempfile.mkdtemp(prefix=f"{version}-{commit[:12]}-{started:%Y%m%dT%H%M%SZ}-", dir=reports))
+    def execute():
+        with ExitStack() as cleanup:
+            return execute_gates(commit, version, plan, versions, started, run_dir,
+                                 warm=warm, checkpoint=checkpoint, cleanup=cleanup)
+
     if production_version is None:
-        return execute_gates(commit, version, plan, versions, started, run_dir)
+        return execute()
 
     console = sys.stdout
     write_lock = threading.Lock()
@@ -1773,7 +1778,7 @@ def run_gates(commit: str, version: str, plan: dict | None = None, versions: dic
             if production is not None:
                 evidence.write(f"续跑环境 SHA256: {resume_context(production)}\n")
             evidence.write(f"线上版本: {production_version}；候选版本: {version}；提交: {commit}\n")
-            return execute_gates(commit, version, plan, versions, started, run_dir, warm=warm, checkpoint=checkpoint)
+            return execute()
 
 
 def stage_rows(statuses: dict[str, str], durations: dict[str, float]) -> list[str]:
@@ -1787,7 +1792,7 @@ def stage_rows(statuses: dict[str, str], durations: dict[str, float]) -> list[st
 
 
 def execute_gates(commit: str, version: str, plan: dict | None, versions: dict | None,
-                  started: datetime, run_dir: Path, *, warm=False, checkpoint=None) -> tuple[list[str], str]:
+                  started: datetime, run_dir: Path, *, cleanup: ExitStack, warm=False, checkpoint=None) -> tuple[list[str], str]:
     cache_module = gate_cache_module()
     base_env = gate_environment(cache_module)
     env = dict(base_env)
@@ -2032,7 +2037,11 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             raise
         finally:
             for sig, handler in previous_signals.items():
-                signal.signal(sig, handler)
+                # 首次终止信号决定退出码。保留处理器直至子进程回收和中断报告写完。
+                if interrupted:
+                    cleanup.callback(signal.signal, sig, handler)
+                else:
+                    signal.signal(sig, handler)
 
     handed_off = False
     stagger_full = mode == "full" and not GATE_PREVIEW["overlap_full_suites"]()

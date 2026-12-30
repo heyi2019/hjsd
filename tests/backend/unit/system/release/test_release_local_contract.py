@@ -456,10 +456,19 @@ module.gate_commands = lambda: [(name, root, [python, '-c', worker, str(root), r
 module.check_locks = lambda _env: None
 module.git = lambda operation, *_: 'a' * 40 if operation == 'rev-parse' else ''
 module.check_production_schema = lambda _env: (_ for _ in ()).throw(AssertionError('unexpected drill'))
+original_rows = module.stage_rows
+def report_rows(*args):
+    import time
+    (root / 'writing-report').touch()
+    deadline = time.monotonic() + 10
+    while not (root / 'continue-report').exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return original_rows(*args)
+module.stage_rows = report_rows
 module.run_gates('a' * 40, '1.0.1')
 """
     process = subprocess.Popen([sys.executable, "-c", controller, str(tmp_path), str(PROJECT_ROOT)],
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     try:
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline and not all((tmp_path / f"{role}-pid").exists() for role in ("backend", "browser")):
@@ -472,8 +481,13 @@ module.run_gates('a' * 40, '1.0.1')
             time.sleep(0.02)
         assert (tmp_path / "backend-stopping").exists()
         os.kill(process.pid, signal.SIGINT)
+        while not (tmp_path / 'writing-report').exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert (tmp_path / 'writing-report').exists()
+        os.kill(process.pid, signal.SIGINT)
+        (tmp_path / 'continue-report').touch()
         process.wait(timeout=10)
-        assert process.returncode == 143
+        assert process.returncode == 143, process.stderr.read()
         assert all((tmp_path / f"{role}-stopped").exists() for role in ("backend", "browser"))
         report = next((tmp_path / "outputs/local-release/reports").glob("*/release-test-report.md")).read_text()
         assert "| 后端全量 | 中断 |" in report

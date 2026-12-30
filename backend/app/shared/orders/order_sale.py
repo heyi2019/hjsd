@@ -19,7 +19,7 @@ def latest_sale_event(order_type: str, events: Iterable[Any]):
     return max(sales, key=lambda event: (event.occurred_on, event.id), default=None)
 
 
-def _sale_ordering():
+def sale_event_ordering():
     return (
         case((Order.order_type.in_(SALE_RETURN_ORDER_TYPES), OrderEvent.id), else_=None).desc().nullslast(),
         OrderEvent.occurred_on.desc(),
@@ -34,7 +34,7 @@ def latest_posted_sales(*extra_columns):
         .join(Order, Order.id == OrderEvent.order_id)
         .where(OrderEvent.event_type == EventType.SELL.value, OrderEvent.is_posted.is_(True))
         .ext(distinct_on(OrderEvent.order_id))
-        .order_by(OrderEvent.order_id, *_sale_ordering())
+        .order_by(OrderEvent.order_id, *sale_event_ordering())
         .subquery()
     )
 
@@ -48,7 +48,7 @@ def latest_posted_sale(*columns):
             OrderEvent.event_type == EventType.SELL.value,
             OrderEvent.is_posted.is_(True),
         )
-        .order_by(*_sale_ordering())
+        .order_by(*sale_event_ordering())
         .limit(1)
         .correlate(Order)
     )

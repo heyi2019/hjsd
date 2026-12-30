@@ -2,16 +2,18 @@
 from collections import Counter
 from datetime import date
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, and_, func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.business.profit_allocation.ledger_status import AllocationStatus, matching_allocation_orders
 from app.business.profit_allocation.terms import AllocationCandidate
 from app.core.security import PERM_CUSTOMER_READ, CurrentUser
+from app.domain.enums import EventType
 from app.domain.parties import Customer, OrderCustomerRole
 from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order, OrderEvent
-from app.shared.orders.order_sale import latest_posted_sales
+from app.shared.orders.order_sale import sale_event_ordering
 from app.shared.orders.order_filters import mine_order_condition, scope_orders
 from app.shared.scope import owner_scope_filter
 from .filters import order_list_statement
@@ -53,12 +55,17 @@ def workbench_order_counts(
     user: CurrentUser,
 ) -> tuple[int, int, int | None]:
     """复用同一批可见订单。客户在独立子查询中去重，避免多角色放大订单数。"""
-    sales = latest_posted_sales(OrderEvent.operator_user_ids)
-    mine = mine_order_condition(user.id, sale_operators=sales.c.operator_user_ids)
-    visible = scope_orders(
-        select(Order.id, mine.label("mine")).outerjoin(sales, sales.c.order_id == Order.id), session,
-        user=user, mine=False, trade_date_from=trade_date_from, trade_date_to=trade_date_to,
-    ).cte("visible_orders")
+    # 按可见订单选最新售出，避免对全库历史售出排序。无售出记录的订单也要各保留一行。
+    mine = mine_order_condition(user.id, sale_operators=OrderEvent.operator_user_ids)
+    stmt = select(Order.id, mine.label("mine")).outerjoin(OrderEvent, and_(
+        OrderEvent.order_id == Order.id,
+        OrderEvent.event_type == EventType.SELL.value,
+        OrderEvent.is_posted.is_(True),
+    ))
+    scoped = scope_orders(stmt, session, user=user, mine=False,
+                          trade_date_from=trade_date_from, trade_date_to=trade_date_to)
+    visible = (scoped.ext(distinct_on(Order.id))
+               .order_by(Order.id, *sale_event_ordering()).cte("visible_orders"))
     counts = select(func.count(visible.c.id), func.count(visible.c.id).filter(visible.c.mine))
     if not user.has(PERM_CUSTOMER_READ):
         total, personal = session.execute(counts).one()

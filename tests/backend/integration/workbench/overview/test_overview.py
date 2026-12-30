@@ -229,8 +229,9 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
     assert len(count_queries) == 1
     assert "order_customer_roles" in count_queries[0]
     assert count_queries[0].count("from orders ") == 1
-    assert count_queries[0].count("from order_events") == 1
-    assert "distinct on (order_events.order_id)" in count_queries[0]
+    assert count_queries[0].count("left outer join order_events") == 1
+    assert "distinct on (orders.id)" in count_queries[0]
+    assert "join orders " not in count_queries[0]
     assert result["personal_customers"] == 0
 
     period = {"trade_date_from": date(2026, 11, 1), "trade_date_to": date(2026, 11, 30)}
@@ -267,6 +268,14 @@ def test_workbench_order_counts_preserve_scope_in_one_aggregate(seeded_db):
     seeded_db.flush()
     assert workbench_order_counts(seeded_db, user=team, **period) == (5, 3, 0)
     assert workbench_order_counts(seeded_db, user=team, trade_date_from=date(2027, 1, 1)) == (0, 0, 0)
+    # 再售更换操作人，不能因旧售出命中过本人而重复计数。未过账记录不影响归属。
+    for number, posted, operator in ((2, True, 1), (3, False, 2)):
+        seeded_db.add(OrderEvent(
+            event_no=f"EV-SCOPE-{number}", order_id=orders[4].id, event_type="SELL", amount=Decimal("1.00"),
+            occurred_on=date(2026, 11, 20 + number), is_posted=posted, operator_user_ids=[operator],
+        ))
+    seeded_db.flush()
+    assert workbench_order_counts(seeded_db, user=admin, **period) == (5, 2, 0)
 
 
 def test_workbench_batches_only_required_settings(seeded_db):

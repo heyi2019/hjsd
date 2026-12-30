@@ -1469,12 +1469,18 @@ def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch, ful
     assert f'--deselect={first}::' in calls[3] and second not in calls[3]
 
 
+def _api_test_source(url=None):
+    """为 AST 选测构造源码，不创建客户端或发请求。"""
+    if url is None:
+        return 'def test_api(seeded_client, path): seeded_client.get(path)'
+    return f'def test_api(seeded_client): seeded_client.get(f"{url}")'
+
+
 def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     import runpy
 
     evidence = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/backend_evidence.py'))
     proofs = evidence['proofs']
-    digest = evidence['digest']
     one, two = 'tests/backend/unit/test_one.py', 'tests/backend/unit/test_two.py'
     helper, source = 'tests/backend/unit/helper.py', 'backend/app/source.py'
     fixture = 'tests/backend/conftest.py'
@@ -1488,6 +1494,154 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     updated = keys({source: 'changed'})
     assert updated[one] != original[one] and updated[two] == original[two]
     assert all(keys({fixture: 'changed'})[p] != original[p] for p in (one, two))
+
+    priority = 'tests/config/case_priority.py'
+    (tmp_path / priority).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / priority).write_text('CASE_OVERRIDES = {}')
+    tree[priority] = 'old'
+    (tmp_path / two).write_text('from tests.config import case_priority')
+    before = keys({})
+    after = keys({priority: 'new'})
+    assert before[one] == after[one] and before[two] != after[two]
+    assert keys({'tests/config/runner.py': 'new'})[one] != before[one]
+    identity = ['后端全量', 'env']
+    current = proofs(tmp_path, {**tree, priority: 'new'}, {one, two}, identity)
+    old_common = evidence['runtime_inputs'](tmp_path, tree, identity)
+    digest = evidence['digest']
+    old_runtime = digest([identity, {**old_common, priority: tree[priority]}])
+    for path in (one, two):
+        inputs = {**before[path], '环境或运行配置': old_runtime}
+        (tmp_path / (digest(path) + '.json')).write_text(json.dumps({
+            'inputs': inputs, 'digest': digest([path, inputs])}))
+    legacy = evidence['legacy_runtimes'](tmp_path, tree, 'HEAD', identity, None)
+    assert set(evidence['lookup'](tmp_path, current, legacy)) == {one}
+    other_env = evidence['legacy_runtimes'](tmp_path, tree, 'HEAD', ['后端全量', 'other'], None)
+    assert not evidence['lookup'](tmp_path, current, other_env)
+
+    # 跨日只复用无时钟依赖的文件，间接调用和夹具也要参与判断。
+    calendar = {}
+    today, _ = cache_module().environment_digests(tmp_path, {}, backend_calendar=calendar)
+    yesterday = calendar['previous'][0]
+    def day_keys(day):
+        return proofs(tmp_path, tree, {one, two}, ['后端全量', day], calendar['neutral'])
+    (tmp_path / source).write_text('from datetime import date as D\ncutoff = D.today()')
+    assert day_keys(today)[one] != day_keys(yesterday)[one]
+    assert day_keys(today)[two] == day_keys(yesterday)[two]
+    # 历史键只可迁移无日期依赖的文件，且同样核对原始环境和测试内容。
+    dated = proofs(tmp_path, tree, {one, two}, ['后端全量', yesterday])
+    for name, inputs in dated.items():
+        (tmp_path / (digest(name) + '.json')).write_text(json.dumps({
+            'inputs': inputs, 'digest': digest([name, inputs])}))
+    now = day_keys(today)
+    allowed = evidence['legacy_runtimes'](tmp_path, tree, 'HEAD', ['后端全量', today], None)
+    past = evidence['legacy_runtimes'](tmp_path, tree, 'HEAD', ['后端全量', today],
+                                       None, calendar['previous']) - allowed
+    neutral = now[two]['环境或运行配置']
+    assert set(evidence['lookup'](tmp_path, now, allowed, neutral_runtime=neutral, past=past)) == {two}
+    changed = {two: {**now[two], '测试文件': 'new'}}
+    assert not evidence['lookup'](tmp_path, changed, allowed, neutral_runtime=neutral, past=past)
+    other = {}
+    cache_module().environment_digests(tmp_path, {'TZ': 'UTC'}, backend_calendar=other)
+    assert other['neutral'] != calendar['neutral'] and yesterday not in other['previous']
+    (tmp_path / fixture).write_text('from app.core.time import now_second as clock\nday = clock().date()')
+    assert day_keys(today)[two] != day_keys(yesterday)[two]
+    (tmp_path / fixture).write_text('')
+    (tmp_path / source).write_text('def cutoff(): return date.today()')
+    assert day_keys(today)[one] == day_keys(yesterday)[one]
+    (tmp_path / helper).write_text('from app.source import cutoff as limit\nvalue = limit()')
+    assert day_keys(today)[one] != day_keys(yesterday)[one]
+    (tmp_path / helper).write_text(tree[helper])
+    (tmp_path / source).write_text('''
+first = APIRouter(prefix="/fixed")
+second = APIRouter(prefix="/period")
+@first.get("/{id}")
+def fixed(id): return id
+@second.get("/{id}")
+def period(id): return date.today()
+''')
+    for route, sensitive in [('fixed', False), ('period', True), ('unknown', True)]:
+        (tmp_path / two).write_text(_api_test_source(f'/api/{route}/{{id}}'))
+        assert (day_keys(today)[two] != day_keys(yesterday)[two]) == sensitive
+    (tmp_path / two).write_text(tree[two])
+    (tmp_path / source).write_text('')
+    # DB 夹具保留种子和模型；只有请求该路由的文件需要随处理函数失效。
+    seed = 'backend/app/settings/field_definitions/seeds.py'
+    unrelated = 'backend/app/operations/report.py'
+    tree.update({seed: 'seed', unrelated: 'other'})
+    for name in (seed, unrelated):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text('')
+    (tmp_path / source).write_text('router = APIRouter()\n@router.get("/fixed")\ndef fixed(): return 1')
+    (tmp_path / one).write_text('def test_db(db): pass')
+    (tmp_path / two).write_text(_api_test_source('/api/fixed'))
+    def scoped(changes):
+        return proofs(tmp_path, {**tree, **changes}, {one, two}, ['后端全量', today], calendar['neutral'])
+    base = scoped({})
+    assert scoped({unrelated: 'other2'}) == base
+    # 旧全服务端指纹只能通过同一棵历史树迁移，种子变化不得借用父提交记录。
+    prior = proofs(tmp_path, tree, {one, two}, ['后端全量', today])
+    for name, inputs in prior.items():
+        (tmp_path / (digest(name) + '.json')).write_text(json.dumps({
+            'inputs': inputs, 'digest': digest([name, inputs])}))
+
+    def migrate(changes):
+        candidates = {}
+        current = proofs(tmp_path, {**tree, **changes}, {one, two}, ['后端全量', today],
+                         calendar['neutral'], parent=tree, migrations=candidates)
+        return set(evidence['lookup'](tmp_path, current, allowed, migrations=candidates))
+
+    assert migrate({unrelated: 'other2'}) == {one, two}
+    assert migrate({seed: 'seed2'}) == set()
+    assert migrate({source: 'route2'}) == {one}
+
+    # 从真实 Git 对象核对公共函数改动。覆盖别名、间接调用、装饰器和模块初始化。
+    import subprocess
+    subprocess.run(['git', 'init', '-q'], cwd=tmp_path, check=True)
+    def blob(text):
+        sha = subprocess.check_output(['git', 'hash-object', '-w', '--stdin'], cwd=tmp_path,
+                                      input=text, text=True).strip()
+        return '100644 blob ' + sha
+
+    common = 'backend/app/shared/choices.py'
+    (tmp_path / common).parent.mkdir(exist_ok=True)
+    first = 'def stable(): return 1\ndef changed(): return 2\n'
+    (tmp_path / common).write_text(first)
+    (tmp_path / helper).write_text('from app.shared.choices import changed as pick\ndef indirect(): return pick()')
+    (tmp_path / one).write_text('from helper import indirect\ndef test_use(): assert indirect()')
+    (tmp_path / two).write_text('from app.shared.choices import stable\ndef test_other(): assert stable()')
+    prior_tree = {**tree, common: blob(first)}
+    prior_keys = proofs(tmp_path, prior_tree, {one, two}, ['后端全量', today], calendar['neutral'])
+    for name, inputs in prior_keys.items():
+        (tmp_path / (digest(name) + '.json')).write_text(json.dumps({
+            'inputs': inputs, 'digest': digest([name, inputs])}))
+
+    def changed_hits(text):
+        (tmp_path / common).write_text(text)
+        candidates = {}
+        current = proofs(tmp_path, {**prior_tree, common: blob(text)}, {one, two},
+                         ['后端全量', today], calendar['neutral'], parent=prior_tree, migrations=candidates)
+        return set(evidence['lookup'](tmp_path, current, allowed, migrations=candidates))
+
+    assert changed_hits(first.replace('return 2', 'return 3')) == {two}
+    assert changed_hits(first.replace('return 1', 'return 3')) == {one}
+    assert changed_hits(first + 'def unused(): return 3\n') == {one, two}
+    assert not changed_hits(first.replace('changed()', 'changed(flag=register())'))
+    assert not changed_hits('LIMIT = 5\n' + first)
+    assert not changed_hits(first.replace('def changed', '@register\ndef changed'))
+    for selector in ("'changed'", 'input()'):
+        (tmp_path / two).write_text(
+            f'from app.shared import choices\ndef test_other(): getattr(choices, {selector})()')
+        assert not changed_hits(first.replace('return 2', 'return 3'))
+    (tmp_path / helper).write_text(tree[helper])
+    (tmp_path / one).write_text('def test_db(db): pass')
+    assert scoped({seed: 'seed2'})[one] != base[one]
+    assert scoped({source: 'route2'})[two] != base[two]
+    (tmp_path / two).write_text(_api_test_source())
+    assert scoped({unrelated: 'other2'})[two] != scoped({})[two]
+    (tmp_path / one).write_text('def test_dynamic(): open(input())')
+    assert scoped({unrelated: 'other2'})[one] != scoped({})[one]
+    for name in (one, two, source):
+        (tmp_path / name).write_text(tree[name])
     runner = tmp_path / 'backend/run_regression.py'
     def full_key(branch, command):
         runner.write_text(f'def main():\n    if args.group == "changed":\n        {branch}\n    {command}\n')
@@ -1507,45 +1661,6 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     assert full({})[one] != full({'VERSION': '2'})[one]
     assert full({})[two] == full({one: 'edited'})[two]
     assert full({})[one] != full({'backend/requirements.lock.txt': 'edited'})[one]
-
-    # 从真实 Git 对象核对公共函数改动。覆盖别名、间接调用、装饰器和模块初始化。
-    import subprocess
-    subprocess.run(['git', 'init', '-q'], cwd=tmp_path, check=True)
-    def blob(text):
-        sha = subprocess.check_output(['git', 'hash-object', '-w', '--stdin'], cwd=tmp_path,
-                                      input=text, text=True).strip()
-        return '100644 blob ' + sha
-
-    common = 'backend/app/shared/choices.py'
-    (tmp_path / common).parent.mkdir(exist_ok=True)
-    first = 'def stable(): return 1\ndef changed(): return 2\n'
-    (tmp_path / common).write_text(first)
-    (tmp_path / helper).write_text('from app.shared.choices import changed as pick\ndef indirect(): return pick()')
-    (tmp_path / one).write_text('from helper import indirect\ndef test_use(): assert indirect()')
-    (tmp_path / two).write_text('from app.shared.choices import stable\ndef test_other(): assert stable()')
-    prior_tree = {**tree, common: blob(first)}
-    prior_keys = proofs(tmp_path, prior_tree, {one, two}, ['后端全量', 'env'])
-    for name, inputs in prior_keys.items():
-        (tmp_path / (digest(name) + '.json')).write_text(json.dumps({
-            'inputs': inputs, 'digest': digest([name, inputs])}))
-
-    def changed_hits(text):
-        (tmp_path / common).write_text(text)
-        candidates = {}
-        current = proofs(tmp_path, {**prior_tree, common: blob(text)}, {one, two},
-                         ['后端全量', 'env'], parent=prior_tree, migrations=candidates)
-        return set(evidence['lookup'](tmp_path, current, migrations=candidates))
-
-    assert changed_hits(first.replace('return 2', 'return 3')) == {two}
-    assert changed_hits(first.replace('return 1', 'return 3')) == {one}
-    assert changed_hits(first + 'def unused(): return 3\n') == {one, two}
-    assert not changed_hits(first.replace('changed()', 'changed(flag=register())'))
-    assert not changed_hits('LIMIT = 5\n' + first)
-    assert not changed_hits(first.replace('def changed', '@register\ndef changed'))
-    for selector in ("'changed'", 'input()'):
-        (tmp_path / two).write_text(
-            f'from app.shared import choices\ndef test_other(): getattr(choices, {selector})()')
-        assert not changed_hits(first.replace('return 2', 'return 3'))
 
 
 def test_warm_queue_yields_only_between_stages_to_newer_dev(tmp_path, monkeypatch):

@@ -1,7 +1,7 @@
 """逐阶段校验候选或已核实的工具专项输入；构建和生产演练不缓存。"""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import lru_cache
 import csv
 import io
@@ -74,7 +74,7 @@ def command_descriptor(root: Path, run_dir: Path, cwd: Path, args: list[str]) ->
     return {'cwd': normalize(cwd), 'args': [normalize(arg) for arg in args]}
 
 
-def environment_digests(root: Path, environment: dict, *, diagnostics=None) -> tuple[str, str | None]:
+def environment_digests(root: Path, environment: dict, *, diagnostics=None, backend_calendar=None) -> tuple[str, str | None]:
     ignored = {'BASELINE_DB', '_', 'SHLVL', 'PWD', 'OLDPWD', 'TERM_SESSION_ID'} | INVOCATION_LABELS
     def local_path(value):
         # 仅归一化本次 checkout 的路径；外部工具和其他环境变量保持原值。
@@ -94,9 +94,10 @@ def environment_digests(root: Path, environment: dict, *, diagnostics=None) -> t
         if name and Path(name).exists():
             stat = Path(name).stat()
             executables[local_path(name)] = [stat.st_size, stat.st_mtime_ns]
+    today = datetime.now().astimezone().date()
     inputs = {'env': env, 'dependencies': dependencies, 'executables': executables,
               'python': sys.version, 'platform': sys.platform, 'cpu_count': os.cpu_count(),
-              'day': datetime.now().astimezone().date().isoformat(), 'timezone': time.tzname}
+              'day': today.isoformat(), 'timezone': time.tzname}
     if diagnostics is not None:
         # 只存分组摘要，诊断索引不参与通过判定，不记录变量值或密钥。
         labels = {'env': '进程环境', 'dependencies': '依赖文件', 'executables': '解释器',
@@ -107,7 +108,15 @@ def environment_digests(root: Path, environment: dict, *, diagnostics=None) -> t
     # 用相同依赖快照和当前工具通道核对旧记录，不从历史记录反推或替换配置。
     channels = {key: os.environ[key] for key in TOOL_CHANNELS if key in os.environ}
     channels.update({key: environment[key] for key in TOOL_CHANNELS if key in environment})
-    return stable, digest(dict(inputs, env={**env, **channels})) if channels else None
+    legacy = dict(inputs, env={**env, **channels}) if channels else None
+    if backend_calendar is not None:
+        # 只给后端文件证据使用。用本机相同环境重算旧键，绝不从缓存读取并信任环境。
+        backend_calendar['neutral'] = digest({k: v for k, v in inputs.items() if k != 'day'})
+        backend_calendar['previous'] = [
+            digest(dict(snapshot, day=(today - timedelta(days=n)).isoformat()))
+            for n in range(1, 8) for snapshot in (inputs, legacy) if snapshot is not None
+        ]
+    return stable, digest(legacy) if legacy else None
 
 
 def environment_digest(root: Path, environment: dict) -> str:
@@ -501,8 +510,9 @@ class GateCache:
     def __init__(self, root: Path, commit: str, version: str, plan: dict | None, environment: dict, run_dir: Path):
         self.root, self.run_dir, self.plan = root, run_dir, plan
         self.environment_groups = {}
+        self.backend_calendar = {}
         stable, self.legacy_environment = environment_digests(
-            root, environment, diagnostics=self.environment_groups)
+            root, environment, diagnostics=self.environment_groups, backend_calendar=self.backend_calendar)
         self.context = {'schema': SCHEMA, 'commit': commit, 'version': version,
                         'plan': scope_digest(plan), 'environment': stable}
         self.directory = shared_directory() / 'entries'

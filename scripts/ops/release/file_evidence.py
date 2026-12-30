@@ -155,9 +155,11 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
                     module.command_descriptor(root, cache.run_dir, cwd, options)]
         folder = module.shared_directory() / ('backend-full-v1' if title == '后端全量' else 'backend-selected-v1')
         try:
-            migrations = {}
+            calendar = getattr(cache, 'backend_calendar', {})
+            neutral = calendar.get('neutral')
+            day_reasons, migrations = {}, {}
             parent = None
-            if folder.is_dir() and (root / '.git').exists():
+            if neutral and folder.is_dir() and (root / '.git').exists():
                 try:
                     prior = subprocess.check_output(['git', 'ls-tree', '-rz', context['commit'] + '^'],
                                                     cwd=root, timeout=20, stderr=subprocess.DEVNULL)
@@ -165,16 +167,22 @@ def run_selected(cache, module, title, cwd, args, env, runner, check, *, verifie
                               for meta, p in [row.split('\t', 1)]}
                 except (OSError, UnicodeError, subprocess.SubprocessError):
                     pass  # 首次提交和浅检出只核对当前树。
-            keys = evidence['proofs'](root, tree, files, identity, parent=parent, migrations=migrations)
+            keys = evidence['proofs'](root, tree, files, identity, neutral, day_reasons,
+                                      parent=parent, migrations=migrations)
+            neutral_runtime = evidence['runtime_digest'](
+                root, tree, [title, neutral, *identity[2:]]) if neutral else None
             legacy = getattr(cache, 'legacy_environment', None)
-            legacy_runtime = None
-            if legacy and legacy != context['environment'] and folder.is_dir():
-                legacy_runtime = evidence['runtime_digest'](root, tree, [title, legacy, *identity[2:]])
+            legacy_runtimes = evidence['legacy_runtimes'](
+                root, tree, context['commit'], identity, legacy) if folder.is_dir() else set()
+            past = evidence['legacy_runtimes'](
+                root, tree, context['commit'], identity, legacy, calendar['previous']
+            ) - legacy_runtimes if neutral and folder.is_dir() else set()
         except (SyntaxError, ValueError, OSError, IndexError, RecursionError):
             print('后端补测原因 无法解析依赖，执行原清单', flush=True)
             return runner(cwd, args, env)
-        hits = evidence['lookup'](folder, keys, legacy_runtime, migrations=migrations)
-        if (legacy_runtime or migrations) and hits:
+        hits = evidence['lookup'](folder, keys, legacy_runtimes, neutral_runtime=neutral_runtime,
+                                  past=past, day_reasons=day_reasons, migrations=migrations)
+        if (legacy_runtimes or past) and hits:
             # 已完整校验旧键，转存为稳定键，后续调用无需同一工具进程。
             migrated = {p for p in hits if hits[p] != keys[p]}
             if migrated:

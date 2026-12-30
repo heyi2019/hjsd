@@ -8,7 +8,7 @@ from app.domain.enums import Direction
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.core.money import to_money_or_zero
-from ._shared import CashflowFilters, _apply_cashflow_filters, ledger_total_amount
+from app.finance.shared.cashflow_filters import CashflowFilters, _apply_cashflow_filters, ledger_total_amount
 
 
 def cashflow_totals(

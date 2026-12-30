@@ -7,7 +7,7 @@ from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from ..rows import flow_row
-from ._shared import CashflowFilters, _apply_cashflow_filters, reversal_exists
+from app.finance.shared.cashflow_filters import CashflowFilters, _apply_cashflow_filters, reversal_exists
 
 
 def list_cashflows(

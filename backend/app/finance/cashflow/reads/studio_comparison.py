@@ -8,7 +8,7 @@ from app.core.security import CurrentUser
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.shared.business_period import business_period, period_start_day
-from ._shared import _apply_cashflow_filters
+from app.finance.shared.cashflow_filters import _apply_cashflow_filters
 from .studio_scope import effective_studio_category, effective_studio_values, studio_operating_scope
 
 

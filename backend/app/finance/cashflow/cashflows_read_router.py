@@ -21,7 +21,7 @@ from app.finance.attributes import normalize_cashflow_category
 from app.shared.team_scope import inherit_team
 from app.shared.scope import visible_pool_ids
 from app.finance.cashflow.output import _cashflow_outputs
-from app.finance.cashflow.reads._shared import CashflowFilters
+from app.finance.shared.cashflow_filters import CashflowFilters
 from app.finance.cashflow.reads.list import list_cashflows as finance_list_cashflows
 from app.finance.cashflow.reads.page import cashflow_page
 from app.finance.cashflow.reads.studio import studio_summary as finance_studio_summary

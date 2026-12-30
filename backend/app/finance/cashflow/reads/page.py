@@ -14,7 +14,7 @@ from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 
 from ..rows import flow_row
-from ._shared import _apply_cashflow_filters, ledger_total_amount, reversal_exists
+from app.finance.shared.cashflow_filters import _apply_cashflow_filters, ledger_total_amount, reversal_exists
 
 
 def cashflow_page(

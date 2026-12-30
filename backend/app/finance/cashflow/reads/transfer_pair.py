@@ -7,7 +7,7 @@ from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.domain.trade_models.order import Order
 from app.finance.cashflow.cashflow_schemas import CashflowOut, TransferPeer
-from ._shared import _apply_cashflow_filters
+from app.finance.shared.cashflow_filters import _apply_cashflow_filters
 
 
 def attach_transfer_peer(db: Session, row: CashflowOut, user: CurrentUser) -> None:

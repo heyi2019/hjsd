@@ -60,7 +60,7 @@ def test_team_cashflow_empty_and_out_of_range_keep_totals(seeded_db, seeded_clie
 def test_cashflow_shared_filter_never_exposes_unauthorized_pool(seeded_db):
     from app.core.security import CurrentUser
     from app.domain.trade_models.order import Order
-    from app.finance.cashflow.reads._shared import _apply_cashflow_filters
+    from app.finance.shared.cashflow_filters import _apply_cashflow_filters
 
     pool = seeded_db.scalar(select(Pool).where(Pool.is_default.is_(True)))
     flow = Cashflow(flow_no="SR99990", pool_id=pool.id, occurred_on=TODAY, direction="IN", category="OTHER",

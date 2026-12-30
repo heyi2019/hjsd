@@ -11,7 +11,7 @@ from app.domain.foundation import Pool
 from app.domain.trade_models.cashflow import Cashflow
 from app.finance.attributes import STUDIO_EXPENSE_ATTRIBUTE
 from app.finance.cashflow.cashflow_schemas import WithdrawalLimitsOut
-from app.finance.cashflow.reads._shared import reversal_exists
+from app.finance.shared.cashflow_filters import reversal_exists
 from app.domain.trade_models.order import Order
 from app.finance.cashflow.reads.studio_reporting import studio_totals_by_date, withdrawal_totals
 from app.finance.overview.balances import withdrawal_balance

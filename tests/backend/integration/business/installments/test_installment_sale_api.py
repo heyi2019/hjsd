@@ -840,6 +840,14 @@ def test_installment_resale_keeps_contract_customer_and_delivery(seeded_db, seed
     url = "/api/installments"
     page = client.get(url, params={"order_id": order.id}, headers=headers).json()
     assert page["total"] == 2
+    # 新旧合约分处两页时，既要保留总数，也不能把上一笔售出的还款人带到本次。
+    for offset, expected in enumerate((new_id, old_id)):
+        part = client.get(url, params={"order_id": order.id, "limit": 1, "offset": offset}, headers=headers).json()
+        assert part["total"] == 2
+        assert [item["id"] for item in part["items"]] == [expected]
+        assert part["items"][0]["order"] == page["items"][offset]["order"]
+    empty = client.get(url, params={"order_id": order.id, "limit": 1, "offset": 2}, headers=headers).json()
+    assert empty["total"] == 2 and empty["items"] == []
     for item_id, name, number in ((old_id, "分期客户甲", "13900000001"), (new_id, buyer, phone)):
         row = next(i for i in page["items"] if i["id"] == item_id)
         context = row["order"]

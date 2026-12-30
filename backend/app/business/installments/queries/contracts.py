@@ -31,9 +31,15 @@ def installment_page(
     session: Session, *, limit: int, offset: int, sort_desc: bool, **filters,
 ) -> tuple[list[Installment], int, dict[int, tuple[Order, Account | None]]]:
     stmt, ordering = _contract_query(session, sort_desc, **filters)
-    # 只对合约 ID 做窗口计数和排序，避免把整批备注、扩展字段放入窗口。
+    count = stmt.with_only_columns(func.count(Installment.id), maintain_column_froms=True)
+    # 普通翻页在同一快照中独立计数，允许有序扫描拿够一页即停。
+    # 关键字与状态涉及客户快照或期次匹配，只评估一次这类复杂筛选。
+    if filters.get("keyword") or filters.get("status"):
+        total = func.count().over()
+    else:
+        total = count.correlate(None).scalar_subquery()
     page = stmt.with_only_columns(
-        Installment.id, func.count().over().label("total"), maintain_column_froms=True,
+        Installment.id, total.label("total"), maintain_column_froms=True,
     ).order_by(ordering).limit(limit).offset(offset).subquery()
     rows = session.execute(
         # 先分页，再按主键补齐本页订单和账号。无账号的历史合约仍使用订单快照。
@@ -52,5 +58,4 @@ def installment_page(
     # 仅越界空页缺失总数，前端需要真实笔数才能退回最后一页。
     if not offset:
         return [], 0, {}
-    count = stmt.with_only_columns(func.count(Installment.id), maintain_column_froms=True)
     return [], int(session.scalar(count) or 0), {}

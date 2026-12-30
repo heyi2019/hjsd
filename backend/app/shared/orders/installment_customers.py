@@ -1,6 +1,6 @@
 """分期列表、参与方检索、客户详情及经营分析共用的售出客户范围。"""
-from sqlalchemy import String, and_, cast, func, or_, select
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Integer, String, and_, any_, cast, func, or_, select
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Session, aliased
 
 from app.domain.foundation import AuditLog
@@ -97,12 +97,19 @@ def _legacy_addition():
     ).correlate(Installment, role).exists()
 
 
-def installment_customer_condition():
+def installment_customer_condition(*, batch_orders=None):
     """套用在已按订单关联的客户角色上。售出方等非还款角色仍按整单关联。"""
     sibling = aliased(Installment)
-    multiple = select(sibling.id).where(
-        sibling.order_id == Installment.order_id, sibling.id != Installment.id,
-    ).correlate(Installment).exists()
+    if batch_orders is None:
+        multiple = select(sibling.id).where(
+            sibling.order_id == Installment.order_id, sibling.id != Installment.id,
+        ).correlate(Installment).exists()
+    else:
+        # 在整份历史中判断同单多次建约，不可仅统计当前页的合约或排除已终止记录。
+        multiple = Installment.order_id.in_(
+            select(sibling.order_id).where(sibling.order_id == batch_orders)
+            .group_by(sibling.order_id).having(func.count() > 1)
+        )
     # 仅在履行的首次售出兼容整单补录。已终止合约不可套用后来全款再售时的客户。
     return or_(and_(Installment.status != "CANCELLED", ~multiple, ~repeated_sale_condition(Installment.order_id)),
                and_(Installment.status == "CANCELLED", _legacy_addition()),
@@ -110,17 +117,21 @@ def installment_customer_condition():
                                  ("INSTALLMENT_CREATE", "INSTALLMENT_CANCEL", "ORDER_UPDATE")))
 
 
-def installment_payers(*conditions):
+def installment_payers(*conditions, order_ids: list[int] | None = None):
     """先在合约内选还款角色，再由调用方按档案权限或关键字筛选，不能因无权查看而换人。"""
     role = OrderCustomerRole
+    batch_orders = any_(cast(order_ids, ARRAY(Integer))) if order_ids is not None else None
+    if batch_orders is not None:
+        conditions = (*conditions, role.order_id == batch_orders)
     is_payer = role.role == "INSTALLMENT_CUSTOMER"
     candidates = (
-        select(Installment.id.label("contract_id"), role.id.label("role_id"), role.customer_id,
+        select(Installment.id.label("contract_id"), role.id.label("role_id"), role.customer_id, role.role,
                is_payer.label("is_payer"), func.bool_or(is_payer).over(partition_by=Installment.id).label("has_payer"))
         .select_from(Installment).join(role, role.order_id == Installment.order_id)
-        .where(*conditions, role.role.in_(REPAYMENT_ROLES), installment_customer_condition())
+        .where(*conditions, role.role.in_(REPAYMENT_ROLES),
+               installment_customer_condition(batch_orders=batch_orders))
     ).subquery()
-    return select(candidates.c.contract_id, candidates.c.role_id, candidates.c.customer_id).where(
+    return select(candidates.c.contract_id, candidates.c.role_id, candidates.c.customer_id, candidates.c.role).where(
         or_(candidates.c.is_payer, ~candidates.c.has_payer),
     )
 

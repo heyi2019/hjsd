@@ -63,13 +63,16 @@ def installment_order_context(
     if items is not None:
         payers = installment_payers(
             Installment.id == any_(cast([item.id for item in items], ARRAY(Integer))),
+            order_ids=order_ids,
         ).subquery()
+        role_order = payers.c.role_id
         party_query = (
-            select(payers.c.contract_id, OrderCustomerRole.role, Customer.id, Customer.display_name)
-            .select_from(payers).join(OrderCustomerRole, OrderCustomerRole.id == payers.c.role_id)
+            select(payers.c.contract_id, payers.c.role, Customer.id, Customer.display_name)
+            .select_from(payers)
             .join(Customer, Customer.id == payers.c.customer_id)
         )
     else:
+        role_order = OrderCustomerRole.id
         party_query = (
             select(OrderCustomerRole.order_id, OrderCustomerRole.role, Customer.id, Customer.display_name)
             .join(Customer, Customer.id == OrderCustomerRole.customer_id)
@@ -79,7 +82,7 @@ def installment_order_context(
     scope = visible_customer_condition(session, user)
     if scope is not None:
         party_query = party_query.where(scope)
-    for key, role, customer_id, name in session.execute(party_query.order_by(OrderCustomerRole.id)):
+    for key, role, customer_id, name in session.execute(party_query.order_by(role_order)):
         party_names[key][role].append({"id": customer_id, "name": name})
     parties = {
         order_id: names.get("INSTALLMENT_CUSTOMER") or names["BUYER"]

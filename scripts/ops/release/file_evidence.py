@@ -10,7 +10,32 @@ import subprocess
 import xml.etree.ElementTree as ET
 
 
-def passing_files(report, root):
+def _subtests_match(report, offset, suite, cases):
+    """pytest 子测试计入 tests，但没有独立 XML 节点。只接受当前子进程的唯一匹配摘要。"""
+    if offset is None:
+        return False
+    with report.with_name('gate.log').open('rb') as log:
+        log.seek(offset)
+        summaries = re.findall(r'^([0-9][^\r\n]*\d+ subtests? passed[^\r\n]*?) in [\d.]+s\b',
+                               log.read().decode(), re.MULTILINE)
+    if len(summaries) != 1:
+        return False
+    counts = {}
+    for part in summaries[0].split(', '):
+        match = re.fullmatch(r'(\d+) (failed|passed|skipped|deselected|warnings?|subtests? passed)', part)
+        if not match or match[2] in counts:
+            return False
+        counts[match[2]] = int(match[1])
+    subtests = counts.get('subtests passed', counts.get('subtest passed', 0))
+    failed = sum(case.find('failure') is not None for case in cases)
+    skipped = sum(case.find('skipped') is not None for case in cases)
+    return (subtests > 0 and int(suite.attrib['tests']) == len(cases) + subtests
+            and int(suite.attrib['failures']) == failed == counts.get('failed', 0)
+            and int(suite.attrib['skipped']) == skipped == counts.get('skipped', 0)
+            and counts.get('passed', 0) == len(cases) - failed - skipped)
+
+
+def passing_files(report, root, *, allow_skipped=False, log_offset=None):
     """不接受空文件、跳过、重复失败、截断或缺失报告。"""
     passed, rejected = set(), set()
     try:
@@ -18,13 +43,17 @@ def passing_files(report, root):
             suites = ET.parse(report).getroot().findall('testsuite')
             for suite in suites:
                 cases = suite.findall('testcase')
-                if int(suite.attrib['tests']) != len(cases) or int(suite.get('errors', 0)):
+                if int(suite.get('errors', 0)):
+                    return set()
+                if int(suite.attrib['tests']) != len(cases) and (
+                        len(suites) != 1 or not _subtests_match(report, log_offset, suite, cases)):
                     return set()
                 for case in cases:
                     name = case.attrib['file']
                     if name.startswith('../tests/backend/'):
                         name = name[3:]
-                    (rejected if len(case) else passed).add(name)
+                    skipped = allow_skipped and len(case) == 1 and case[0].tag == 'skipped'
+                    (rejected if len(case) and not skipped else passed).add(name)
         else:
             data = json.loads(report.read_text())
             if data.get('unhandledErrors'):
@@ -118,16 +147,16 @@ def run_selected(cache, module, title, cwd, args, env, runner, check):
     if not files:
         return runner(cwd, args, env)
     report = cache.run_dir / ('backend-files.xml' if backend else 'frontend-files.json')
-    independent = title == '后端选测'
+    independent = backend
     if independent:
         evidence = runpy.run_path(str(Path(__file__).with_name('backend_evidence.py')))
         options = [arg for arg in args if not arg.startswith('tests/backend/')]
         identity = [title, context['environment'], context['version'],
                     module.command_descriptor(root, cache.run_dir, cwd, options)]
-        folder = module.shared_directory() / 'backend-selected-v1'
+        folder = module.shared_directory() / ('backend-full-v1' if title == '后端全量' else 'backend-selected-v1')
         try:
             keys = evidence['proofs'](root, tree, files, identity)
-        except (SyntaxError, UnicodeError, OSError, IndexError):
+        except (SyntaxError, ValueError, OSError, IndexError, RecursionError):
             print('后端补测原因 无法解析依赖，执行原清单', flush=True)
             return runner(cwd, args, env)
         hits = evidence['lookup'](folder, keys)
@@ -138,11 +167,6 @@ def run_selected(cache, module, title, cwd, args, env, runner, check):
             identity.append({p: tree[p] for p in shared_tests(root, files)})
         except (OSError, UnicodeError):
             return runner(cwd, args, env)
-        if title == '后端全量':
-            fingerprint = module.full_inputs(root, context['commit'], file_tests=tuple(sorted(files))).get(title)
-            if fingerprint:
-                identity.append(fingerprint)
-                tree = {p: tree[p] for p in files}
         keys = file_keys(tree, files, identity)
         folder = module.shared_directory() / 'file-results'
         receipt = folder / (_digest([identity, sorted(files)]) + '.json')
@@ -181,12 +205,14 @@ def run_selected(cache, module, title, cwd, args, env, runner, check):
         args = [*args, *(['--', '--'] if 'test:changed' in args else []),
                 '--reporter=default', '--reporter=json', f'--outputFile.json={report}',
                 *[f'--exclude={p}' for p in sorted(hits)]]
+    log = cache.run_dir / 'gate.log'
+    log_offset = log.stat().st_size if backend and log.is_file() else None
     try:
         result = runner(cwd, args, env)
     except subprocess.CalledProcessError as exc:
         if exc.returncode == 1:
             check()
-            passed = passing_files(report, root) & (files - hits.keys())
+            passed = passing_files(report, root, log_offset=log_offset) & (files - hits.keys())
             if (cache.run_dir / 'handoff.json').is_file():
                 print(f'后端交接：本次通过 {len(passed)}，此前复用 {len(hits)}，待验证 {len(files)-len(passed)-len(hits)}', flush=True)
             verified = {**hits, **{p: keys[p] for p in passed}}
@@ -198,10 +224,12 @@ def run_selected(cache, module, title, cwd, args, env, runner, check):
         raise
     if backend and (cache.run_dir / 'handoff.json').exists():
         raise RuntimeError('后端已交接，不接受部分通过结果')
-    passed = passing_files(report, root) & (files - hits.keys())
+    passed = passing_files(report, root, log_offset=log_offset) & (files - hits.keys())
     if independent:
         check()
         evidence['save'](module, folder, keys, passed)
-    if hits and not (files - hits.keys()) <= passed:
+    # 正常退出允许 pytest 跳过用例，但该文件不写入通过缓存，下轮仍需执行。
+    if hits and files - hits.keys() - passed and not (files - hits.keys()) <= passing_files(
+            report, root, allow_skipped=backend, log_offset=log_offset):
         raise RuntimeError('文件续跑缺少完整通过报告')
     return result

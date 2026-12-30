@@ -435,7 +435,7 @@ def release_test_plan(commit: str, production: dict, *, browser_only: bool = Fal
     if not paths:
         return {'mode': 'full', 'severity': 'P0', 'base': base, 'paths': [], 'reason': '无法确认祖先关系或完整变更范围'}
     impact = release_impact_module()
-    coverage = impact.backend_specialties(paths)
+    coverage = impact.verified_specialties(ROOT, base, commit, paths)
     if coverage and not coverage['web']:
         return impact.release_specialty_plan(base, paths, coverage)
     return classify_test_paths(base, commit, paths, browser_only=browser_only)
@@ -521,7 +521,7 @@ def backend_impact_plan(impact, base, commit, paths):
         return None
     if moved:
         remaining = moved['remaining']
-    extra = impact.backend_specialties(remaining)
+    extra = impact.verified_specialties(ROOT, base, commit, remaining)
     if not extra and all(p.startswith('docs/') and (p.endswith(('.md', '.txt'))
                                                    or p == 'docs/testing/测试用例库.csv') for p in remaining):
         extra = {'tests': [], 'web': False}
@@ -566,7 +566,7 @@ def business_reuse_plan(module, full, source, ancestors, version, environment, p
         moved = backend_impact_plan(impact, previous, source, delta)
         remainder = moved['scoped_remaining'] if moved else delta
         coverage = (dict(web=moved['scoped_web'], tests=moved['backend_paths']) if moved
-                    else impact.backend_specialties(delta))
+                    else impact.verified_specialties(ROOT, previous, source, delta))
         if not coverage:
             break
         try:
@@ -642,7 +642,7 @@ def warm_test_plan(commit: str, production: dict, *, pinned=None, document_scope
             return dict(full, warm_previous=link, warm_paths=delta)
         current = classify_test_paths(previous, commit, delta, browser_only=False)
         impact = release_impact_module()
-        coverage = impact.backend_specialties(delta)
+        coverage = impact.verified_specialties(ROOT, previous, source, delta)
         if current['mode'] == 'full' and coverage is None:
             moved = backend_impact_plan(impact, previous, source, delta)
             specs = moved['e2e_paths'] if moved else []

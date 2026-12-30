@@ -1,4 +1,4 @@
-"""后端选测的单文件通过记录。只在隔离的候选检出目录中解析依赖。"""
+"""后端全量与选测的单文件通过记录。只在隔离的候选检出目录中解析依赖。"""
 import ast
 from collections import Counter
 from functools import lru_cache
@@ -40,14 +40,67 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
+RUNNER = 'backend/run_regression.py'
+EVIDENCE = {'scripts/ops/release/backend_evidence.py', 'scripts/ops/release/file_evidence.py'}
+
+
+def ci_contract(source):
+    """仅剔除 ci 不执行的 changed 分支及其专用声明，保留收集、参数和实际执行逻辑。"""
+    tree = ast.parse(source)
+    body = []
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef):
+            if node.name in {'_is_document', 'is_structural_change'} and not node.decorator_list:
+                continue
+            if node.name == 'main':
+                node.body = [stmt for stmt in node.body if not (
+                    isinstance(stmt, ast.If) and not stmt.orelse
+                    and ast.unparse(stmt.test) == "args.group == 'changed'")]
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            if node.targets[0].id in {'PR_TEMPLATE', 'DOCUMENT_CONTRACT', 'NON_STRUCTURAL_FILES'}:
+                ast.literal_eval(node.value)
+                continue
+        body.append(node)
+    tree.body = body
+    # 专用声明若进入其他执行路径，就不能再按仅选测改动处理。
+    reserved = {'_is_document', 'is_structural_change', 'PR_TEMPLATE', 'DOCUMENT_CONTRACT', 'NON_STRUCTURAL_FILES'}
+    if any(isinstance(node, ast.Name) and node.id in reserved for node in ast.walk(tree)):
+        return ast.dump(ast.parse(source))
+    return ast.dump(tree)
+
+
 def proofs(root, tree, files, identity):
-    runtime = digest([identity, {p: v for p, v in tree.items()
-                                 if '/' not in p or p.startswith(RUNTIME)
-                                 or Path(p).name in ('pytest.ini', 'pyproject.toml', 'setup.cfg')
-                                 or p.startswith('tests/config/') and p.endswith('.py')}])
+    full = identity[0] == '后端全量'
+    common = {p: v for p, v in tree.items()
+              if '/' not in p or p.startswith(RUNTIME)
+              or Path(p).name in ('pytest.ini', 'pyproject.toml', 'setup.cfg')
+              or p.startswith('tests/config/') and p.endswith('.py')}
+    if full:
+        # 证据算法由缓存格式版本隔离；依赖它的契约测试仍使用完整源码。
+        for name in EVIDENCE:
+            common.pop(name, None)
+        if RUNNER in tree:
+            common[RUNNER] = ci_contract((root / RUNNER).read_bytes())
+        if 'scripts/ops/release/warm_scheduler.py' in tree:
+            common['scripts/ops/release/warm_scheduler.py'] = tree['scripts/ops/release/warm_scheduler.py']
+    runtime = digest([identity, common])
 
     foundation = {p for p in tree if p.startswith(('backend/app/core/', 'backend/app/domain/'))}
     server = {p for p in tree if p.startswith(('backend/', 'tests/backend/integration/shared/'))}
+
+    if full:
+        server.discard(RUNNER)
+
+    server_key = digest({p: tree[p] for p in server})
+
+    @lru_cache(None)
+    def resolve(base, name):
+        target = (base + '/' if base and base != '.' else '') + name.replace('.', '/')
+        candidates = [target + '.py']
+        while target:
+            candidates.append(target + '/__init__.py')
+            target = target.rpartition('/')[0]
+        return {p for p in candidates if p in tree}
 
     @lru_cache(None)
     def imports(path):
@@ -57,6 +110,9 @@ def proofs(root, tree, files, identity):
         reads = {child for call in ast.walk(parsed) if isinstance(call, ast.Call)
                  and isinstance(call.func, ast.Attribute) and call.func.attr in ('read_text', 'read_bytes')
                  for child in ast.walk(call.func.value) if isinstance(child, ast.Constant)}
+        version_read = path == 'backend/app/version.py' and any(
+            isinstance(stmt, ast.Assign) and ast.unparse(stmt) ==
+            "_version_file = Path(__file__).resolve().parents[2] / 'VERSION'" for stmt in parsed.body)
         dynamic = database = False
         for node in ast.walk(parsed):
             if isinstance(node, ast.arg) and node.arg in ('client', 'app', 'seeded_client', 'db', 'seeded_db', 'v1_engine'):
@@ -71,7 +127,30 @@ def proofs(root, tree, files, identity):
                         if ref in tree:
                             found.add(ref)
             if isinstance(node, ast.Call):
-                dynamic |= getattr(node.func, 'attr', getattr(node.func, 'id', '')) in DYNAMIC
+                method = getattr(node.func, 'attr', getattr(node.func, 'id', ''))
+                if method not in DYNAMIC:
+                    continue
+                if version_read and ast.unparse(node.func) == '_version_file.read_text' and 'VERSION' in tree:
+                    resources.add('VERSION')
+                    continue
+                if method == 'open' and ast.unparse(node.func) in ('Image.open', 'wave.open') and node.args:
+                    stream = node.args[0]
+                    if isinstance(stream, ast.Call) and ast.unparse(stream.func) in ('io.BytesIO', 'BytesIO'):
+                        continue
+                if method == 'import_module' and node.args and isinstance(node.args[0], ast.JoinedStr):
+                    parts = node.args[0].values
+                    if len(parts) == 2 and isinstance(parts[0], ast.Constant) and parts[0].value == 'app.domain.':
+                        # 公共输入已包含整个 domain，仍校验新加入的模块。
+                        resources.update(p for p in tree if p.startswith('backend/app/domain/'))
+                        continue
+                if method == 'run' and node.args and isinstance(node.args[0], ast.List) and (
+                        ast.unparse(node.args[0]) == "[sys.executable, '-m', 'alembic', *args]"
+                        and path == 'tests/backend/integration/system/migrations/migration_support.py'):
+                    database = True
+                    continue
+                if method == 'eval' and ast.unparse(node.func) == 'self._redis.eval':
+                    continue
+                dynamic = True
             if not isinstance(node, (ast.Import, ast.ImportFrom)):
                 continue
             bases = ['', 'backend', 'tests/backend', str(Path(path).parent)]
@@ -84,10 +163,7 @@ def proofs(root, tree, files, identity):
                 names = [a.name for a in node.names]
             for name in names:
                 for base in bases:
-                    target = Path(base, *name.split('.'))
-                    for candidate in [str(target) + '.py', *(str(d / '__init__.py') for d in (target, *target.parents))]:
-                        if candidate in tree:
-                            found.add(candidate)
+                    found.update(resolve(base, name))
         return found, resources, dynamic, database
 
     @lru_cache(None)
@@ -115,6 +191,7 @@ def proofs(root, tree, files, identity):
                         selected.add(fixture)
                     else:
                         pending.append(fixture)
+        uses_server = False
         seen = set()
         while pending:
             item = pending.pop()
@@ -126,11 +203,14 @@ def proofs(root, tree, files, identity):
             refs, resources, dynamic, database = imports(item)
             selected.update(resources)
             if database and not scope:
-                selected.update(server)
+                uses_server = True
             if dynamic and not scope:
                 return {'动态依赖范围': broad()}
             pending.extend(refs - seen)
-        return {'引用依赖': digest({p: tree[p] for p in selected | seen if p != path})}
+        result = {'引用依赖': digest({p: tree[p] for p in selected | seen if p != path})}
+        if uses_server:
+            result['服务端及数据库夹具'] = server_key
+        return result
 
     return {p: {'环境或运行配置': runtime, '测试文件': tree[p], **dependencies(p)}
             for p in sorted(files)}

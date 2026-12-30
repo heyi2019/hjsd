@@ -1077,6 +1077,7 @@ def test_backend_business_reuse_checks_stage_without_frontend_success(tmp_path, 
     title, cwd, args = next(c for c in commands if c[0] == '后端全量')
     assert cache.record(title, cwd, args, *evidence(tmp_path, cache, title))
     change('frontend/src/settings/users/members/useUserOptions.ts', 'export const users = [];')
+    change('docs/testing/测试元数据台账.csv', 'metadata')
     candidate = change('scripts/ops/release_warmup.py', 'enabled = True')
     plan = release.warm_test_plan(candidate, state)
     gates = release.required_gates(plan)
@@ -1229,6 +1230,16 @@ def test_warm_file_evidence_requires_complete_results_and_identical_inputs(tmp_p
                        '<testcase file="b.py"/><testcase file="b.py"><failure/></testcase>'
                        '<testcase file="c.py"><skipped/></testcase></testsuite></testsuites>')
     assert scope['passing_files'](backend, tmp_path) == {'a.py'}
+    assert scope['passing_files'](backend, tmp_path, allow_skipped=True) == {'a.py', 'c.py'}
+    backend.write_text('<testsuites><testsuite tests="49" failures="1" skipped="1"><testcase file="a.py"/>'
+                       '<testcase file="b.py"/><testcase file="b.py"><failure/></testcase>'
+                       '<testcase file="c.py"><skipped/></testcase></testsuite></testsuites>')
+    log = tmp_path / 'gate.log'
+    log.write_text('1 failed, 2 passed, 1 skipped, 45 subtests passed in 10.00s\n')
+    assert scope['passing_files'](backend, tmp_path, log_offset=0) == {'a.py'}
+    assert not scope['passing_files'](backend, tmp_path, log_offset=log.stat().st_size)
+    log.write_text('1 failed, 3 passed, 1 skipped, 45 subtests passed in 10.00s\n')
+    assert not scope['passing_files'](backend, tmp_path, log_offset=0)
     frontend = tmp_path / 'frontend.json'
     frontend.write_text(json.dumps({'testResults': [
         {'name': str(tmp_path / 'a.ts'), 'status': 'passed', 'assertionResults': [{'status': 'passed'}]},
@@ -1296,20 +1307,21 @@ def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch, ful
     assert execute() == []
     assert f'--deselect={first}::' in calls[1] and f'--deselect={second}' not in calls[1]
     execute()
-    if full:
-        assert '--deselect' not in calls[2]
-        return
     assert len(calls) == 2
-    args.remove(second)
+    files.remove(second)
+    if not full:
+        args.remove(second)
     execute()
-    args.insert(3, second)
+    files.append(second)
+    if not full:
+        args.insert(3, second)
     execute()
     assert len(calls) == 2
     listing = listing.replace('abc\t' + second, 'def\t' + second)
     execute()
     assert f'--deselect={first}::' in calls[2] and second not in calls[2]
     assert '测试文件变化 1' in capsys.readouterr().out
-    folder = cache_module().shared_directory() / 'backend-selected-v1'
+    folder = cache_module().shared_directory() / ('backend-full-v1' if full else 'backend-selected-v1')
     for record in folder.glob('*.json'):
         data = json.loads(record.read_text())
         if 'def' in data['inputs']['测试文件']:
@@ -1336,6 +1348,25 @@ def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     updated = keys({source: 'changed'})
     assert updated[one] != original[one] and updated[two] == original[two]
     assert all(keys({fixture: 'changed'})[p] != original[p] for p in (one, two))
+    runner = tmp_path / 'backend/run_regression.py'
+    def full_key(branch, command):
+        runner.write_text(f'def main():\n    if args.group == "changed":\n        {branch}\n    {command}\n')
+        return proofs(tmp_path, {**tree, 'backend/run_regression.py': runner.read_text()},
+                      {one}, ['后端全量'])[one]
+    assert full_key('select()', 'run()') == full_key('different()', 'run()')
+    assert full_key('select()', 'run()') != full_key('select()', 'skip()')
+    version = 'backend/app/version.py'
+    (tmp_path / one).write_text('from app.version import __version__')
+    (tmp_path / version).write_text(
+        "from pathlib import Path\n_version_file = Path(__file__).resolve().parents[2] / 'VERSION'\n"
+        "__version__ = _version_file.read_text()")
+    tree.update({version: 'v', 'VERSION': '1'})
+    def full(changes):
+        return proofs(tmp_path, {**tree, **changes}, {one, two}, ['后端全量'])
+    assert full({}) == full({'docs/testing/测试元数据台账.csv': 'edited'})
+    assert full({})[one] != full({'VERSION': '2'})[one]
+    assert full({})[two] == full({one: 'edited'})[two]
+    assert full({})[one] != full({'backend/requirements.lock.txt': 'edited'})[one]
 
 
 def test_warm_queue_yields_only_between_stages_to_newer_dev(tmp_path, monkeypatch):

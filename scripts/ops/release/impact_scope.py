@@ -5,6 +5,7 @@ import ast
 import csv
 import io
 import re
+import runpy
 import json
 import subprocess
 from pathlib import Path
@@ -381,7 +382,7 @@ WEB_SCHEDULER = {'frontend/scripts/testing/test-full-sharded.mjs', 'frontend/scr
                  'scripts/ops/release/web_evidence.py', 'scripts/ops/release/warm_scheduler.py'}
 RELEASE_SUPPORT = WEB_SCHEDULER | {
                    'scripts/ops/release/backend_evidence.py', 'scripts/ops/release/file_evidence.py', 'scripts/ops/release/warm_scheduler.py', 'backend/run_regression.py', 'tests/config/change_impact.py',
-                   'tests/backend/unit/system/testing/test_group_coverage.py',
+                   'tests/backend/unit/system/testing/test_group_coverage.py', 'docs/testing/测试元数据台账.csv',
                    'scripts/ops/release_warmup.py', REVIEWS, FRONTEND_RULE_TEST,
                    'scripts/ops/performance_gate.py', 'frontend/scripts/testing/performance/observe.mjs',
                    'frontend/scripts/testing/performance/report.mjs', 'frontend/scripts/testing/performance/scenarios.mjs',
@@ -400,6 +401,22 @@ CROSS_TESTS = [
 def independent_inspection(path: str) -> bool:
     # 仅巡检规格本身独立，公共夹具、配置和发布用规格仍需要分析。
     return bool(re.fullmatch(r'tests/ui/(?:[\w-]+/)*[\w.-]+\.spec\.ts', path))
+
+
+def verified_specialties(root, base, commit, paths):
+    """选测分支可复用原业务证明，实际 ci 运行器变化必须重新验证。"""
+    coverage = backend_specialties(paths)
+    runner = 'backend/run_regression.py'
+    if coverage and runner in paths:
+        if not base or not commit:
+            return None
+        try:
+            contract = runpy.run_path(str(Path(__file__).with_name('backend_evidence.py')))['ci_contract']
+            if contract(_source(root, base, runner)) != contract(_source(root, commit, runner)):
+                return None
+        except (OSError, SyntaxError, ValueError, RecursionError, subprocess.SubprocessError):
+            return None
+    return coverage
 
 
 def backend_specialties(paths: list[str]) -> dict | None:

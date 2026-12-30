@@ -458,6 +458,7 @@ def select_incremental_browser(plan, delta):
             'operations/ReportsPage.tsx': {scope['BUSINESS_WRITE'], *scope['FINANCE_SPECS'], smoke},
             'operations/reports/profit/PayrollExpensesReport.tsx': {scope['AUTH_SPECS'][1], smoke},
             'settings/ai_configuration/AiModelSelection.tsx': settings,
+            'settings/ai_training/AiTrainingPanel.tsx': settings,
             'settings/appearance/useBrandingEditor.ts': settings,
             'settings/audit/AuditPanel.tsx': settings,
             'settings/audit/useAuditQuery.ts': settings,
@@ -479,6 +480,12 @@ def select_incremental_browser(plan, delta):
             specs.update(matches)
     if not specs or not specs < core or not all((scope['ROOT'] / p).is_file() for p in core):
         return False
+    finance = set(scope['FINANCE_SPECS'])
+    if finance <= specs and not plan.get('move_paths') and specs <= finance | {scope['SMOKE_SPEC']}:
+        cases = release_impact_module().finance_flow_cases(scope['ROOT'], delta, scope)
+        if cases:
+            specs.difference_update(path for path, lines in cases.items() if not lines)
+            plan['e2e_cases'] = {path: lines for path, lines in cases.items() if lines}
     selected = sorted(specs)
     plan.update(e2e_core=False, e2e_mode='selected', e2e_paths=selected,
                 e2e_grep=browser_filter(selected, False), e2e_reused=sorted(core - specs))
@@ -1340,6 +1347,11 @@ def gate_commands(plan: dict | None = None, *, selection_dir: Path = Path('.')) 
             commands.append(('浏览器 E2E', frontend, ['npm', 'run', 'test:e2e', '--', *specs]))
         elif e2e_mode == 'all':
             commands.append(('浏览器 E2E', frontend, ['npm', 'run', 'test:e2e:parallel']))
+        elif e2e_mode == 'selected' and not plan.get('e2e_core') and plan.get('e2e_cases'):
+            targets = [str(PurePosixPath(path).relative_to('tests/e2e')) + (f':{line}' if line else '')
+                       for path in plan['e2e_paths'] for line in plan['e2e_cases'].get(path, [None])]
+            commands.append(('浏览器 E2E', frontend, ['python3', '../scripts/ops/test-e2e-parallel.py',
+                                                  '--selected-cases', *targets]))
         elif (e2e_mode == 'selected' and not plan.get('e2e_core') and len(plan.get('e2e_paths', [])) >= 2
               and plan.get('e2e_grep') == browser_filter(plan['e2e_paths'], False)):
             specs = [str(PurePosixPath(path).relative_to('tests/e2e')) for path in plan['e2e_paths']]

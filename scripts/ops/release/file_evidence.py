@@ -75,6 +75,20 @@ def _targets(title, cwd, args, env, tree):
     return files
 
 
+def shared_tests(root, files):
+    """被其他测试作为辅助模块引用的测试文件也纳入共同输入。"""
+    by_name = {}
+    for path in files:
+        by_name.setdefault(Path(path).stem, set()).add(path)
+    pattern = re.compile(r'(?<!\w)(?:' + '|'.join(re.escape(s) for s in by_name) + r')(?!\w)')
+    shared = set()
+    for path in files:
+        text = (root / path).read_text(encoding='utf-8')
+        for match in pattern.finditer(text):
+            shared.update(by_name[match.group()] - {path})
+    return shared
+
+
 def run_selected(cache, module, title, cwd, args, env, runner, check):
     root = cache.root
     context = cache.context
@@ -90,6 +104,10 @@ def run_selected(cache, module, title, cwd, args, env, runner, check):
         return runner(cwd, args, env)
     identity = [title, context['environment'], context['version'], cache.plan.get('base'),
                 module.command_descriptor(root, cache.run_dir, cwd, args)]
+    try:
+        identity.append({p: tree[p] for p in shared_tests(root, files)})
+    except (OSError, UnicodeError):
+        return runner(cwd, args, env)
     keys = file_keys(tree, files, identity)
     folder = module.shared_directory() / 'file-results'
     receipt = folder / (_digest([identity, sorted(files)]) + '.json')

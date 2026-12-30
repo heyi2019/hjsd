@@ -614,3 +614,38 @@ def python_move_scope(root: Path, base: str, commit: str | None, paths: list[str
                 'tests': sorted(tests), 'remaining': sorted(set(paths) - files)}
     except (OSError, ValueError, ImportError, SyntaxError, StopIteration, IndexError, subprocess.SubprocessError):
         return None
+
+
+def finance_flow_cases(root, paths, scope):
+    """仅收窄独立页面的浏览器操作链；代码跨出页面边界时保留原规格。"""
+    areas = {'finance/deposits': '押金', 'finance/transfers': '划转',
+             'business/installments': '分期', 'business/shared/rebate': '返点'}
+    wanted = set()
+    for path in paths:
+        if path.startswith(('docs/', 'tests/frontend/')) or independent_inspection(path):
+            continue
+        if not path.startswith(('frontend/src/', 'frontend/H5/')):
+            return {}
+        feature = next((key for key in areas if path.split('/', 2)[2].startswith(key + '/')), None)
+        if not feature or not (root / path).is_file() or re.search('permission|auth|security', path, re.I):
+            return {}
+        wanted.add(areas[feature])
+    if not wanted:
+        return {}
+    # 按用例标题找当前声明行，新增、重名或无法识别的声明保留整组。
+    inventory = {
+        scope['FINANCE_WRITE']: ('资金中心·工作室收入', '押金登记', '订单台账登记返点', '回收分期部分收款',
+                                 '回收入库登记买号返点', '提号分期自动逾期'),
+        scope['TRANSFER']: ('资金划转回执', '回收分期部分收款'),
+    }
+    cases = {}
+    for spec, prefixes in inventory.items():
+        code = (root / spec).read_text(encoding='utf-8')
+        declarations = re.findall(r'^\s*test\("([^"]+)", \{ tag: "@core" \}', code, re.M)
+        if (len(declarations) != len(prefixes) or len(re.findall(r'\btest\s*\(', code)) != len(prefixes)
+                or any(sum(t.startswith(prefix) for t in declarations) != 1 for prefix in prefixes)):
+            return {}
+        cases[spec] = [number for number, line in enumerate(code.splitlines(), 1)
+                       if any(line.lstrip().startswith(f'test("{title}"') and any(word in title for word in wanted)
+                              for title in declarations)]
+    return cases if any(cases.values()) else {}

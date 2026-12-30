@@ -1187,6 +1187,9 @@ def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch):
     scope = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/file_evidence.py'))
     first, second = ['tests/backend/unit/test_' + name + '.py' for name in ('one', 'two')]
     files = [first, second]
+    for file in files:
+        (tmp_path / file).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / file).touch()
     listing = ''.join('100644 blob abc\t' + path + '\0' for path in files)
     monkeypatch.setattr(subprocess, 'check_output', lambda *a, **kw: listing.encode())
     cache = SimpleNamespace(root=tmp_path, run_dir=tmp_path, plan={'base': 'base'},
@@ -1252,3 +1255,58 @@ def test_warm_handoff_keeps_passed_stages_without_publishing_receipt(tmp_path, m
     assert '| 结果 | 已交接 |' in report.read_text()
     release.run_gates(commit, '1.2.3', plan, production_version='1.2.2', warm=True)
     assert '后端静态检查' in plan['stage_cache']
+
+
+def test_browser_chains_keep_finance_dependencies_and_reject_incomplete_mapping(monkeypatch, tmp_path):
+    import runpy
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import local_release as release
+    scope = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/e2e_test_scope.py'))
+    deposits = 'frontend/src/finance/deposits/DepositModal.tsx'
+    transfers = 'frontend/src/finance/transfers/TransferModal.tsx'
+    payment = 'frontend/src/business/installments/hooks/useContractActions.ts'
+
+    def plan(*paths):
+        selected = dict(mode='selected', frontend_incremental=True, e2e_core=True,
+                        e2e_mode='all', paths=list(paths))
+        release.select_incremental_browser(selected, list(paths))
+        return selected
+
+    change = plan(deposits, transfers)
+    cases = change['e2e_cases']
+    assert set(cases) == set(scope['FINANCE_SPECS'])
+    assert sum(map(len, cases.values())) == 2
+    assert scope['SMOKE_SPEC'] in change['e2e_paths']
+    args = next(args for name, _, args in release.gate_commands(change) if name == '浏览器 E2E')
+    assert '--selected-cases' in args and sum(':' in arg for arg in args) == 2
+    assert sum(map(len, plan(payment)['e2e_cases'].values())) == 3
+    assert not plan(deposits, 'frontend/src/finance/cashflow/CashflowTab.tsx').get('e2e_cases')
+    assert 'e2e_cases' not in plan(deposits, 'frontend/src/shared/api/auth.ts')
+    assert plan('frontend/src/settings/ai_training/AiTrainingPanel.tsx')['e2e_mode'] == 'selected'
+    assert plan('frontend/src/settings/ai_training/Unknown.tsx')['e2e_mode'] == 'all'
+
+    # 改动浏览器清单后，旧标题映射不可继续抵扣未识别的流程。
+    for path in (deposits, *scope['FINANCE_SPECS']):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_bytes((_repo.REPO_ROOT / path).read_bytes())
+    impact = release.release_impact_module()
+    assert impact.finance_flow_cases(tmp_path, [deposits], scope)
+    with (tmp_path / scope['TRANSFER']).open('a') as stream:
+        stream.write('\ntest("新的资金流程", { tag: "@core" }, async () => {})\n')
+    assert impact.finance_flow_cases(tmp_path, [deposits], scope) == {}
+
+
+def test_imported_test_helpers_invalidate_dependent_file_proofs(tmp_path):
+    import runpy
+    scope = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/file_evidence.py'))
+    shared = 'tests/backend/unit/test_shared_values.py'
+    caller = 'tests/backend/unit/test_amount.py'
+    web = 'tests/frontend/unit/format.test.ts'
+    view = 'tests/frontend/unit/display.test.ts'
+    for name, code in ((shared, 'VALUE = 1'), (caller, 'from .test_shared_values import VALUE'),
+                       (web, 'export const data = 1'), (view, 'import { data } from "./format.test"')):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(code)
+    assert scope['shared_tests'](tmp_path, {shared, caller}) == {shared}
+    assert scope['shared_tests'](tmp_path, {web, view}) == {web}

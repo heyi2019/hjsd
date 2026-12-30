@@ -281,6 +281,25 @@ def requests_in(parsed):
     return requests
 
 
+def case_requests(stmt):
+    """按所属函数收集可能执行的请求。未知方法或动态路径不能借用同文件其他请求的证明。"""
+    urls = requests_in(ast.Module(body=[stmt], type_ignores=[]))
+    for node in ast.walk(stmt):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        method = node.func.attr
+        receiver = getattr(node.func.value, 'id', getattr(node.func.value, 'attr', ''))
+        if not receiver.endswith('client') or method not in (
+                'get', 'put', 'patch', 'post', 'delete', 'request', 'head', 'options', 'send'):
+            continue
+        arg = node.args[0] if node.args else None
+        if isinstance(arg, ast.JoinedStr) and arg.values:
+            arg = arg.values[0]
+        if not isinstance(arg, ast.Constant) or not str(arg.value).startswith('/api/'):
+            urls.add(('', ''))
+    return urls
+
+
 def optional_branch(old, new):
     """仅折叠新增的、默认 None 的关键字参数。旧入口的签名和整个函数体须逐节点一致。"""
     args = new.args
@@ -593,6 +612,11 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         return not ('*' in published or functions & used or bindings & published
                     or any('@' + name in used for name in bindings))
 
+    def observed_changes(affected):
+        # 新可选参数仍由调用点判定。普通函数变更与运行记录中的完整模块路径核对。
+        return {('fixture' if item.endswith('/conftest.py') else item) + '::' + name
+                for item in affected for name in delta(item)[0] if not name.startswith('!')}
+
     def dependencies(path, used, environment):
         test = Path(path)
         scope = CONTRACTS.get(test.name) if test.parent.as_posix() == 'tests/backend/unit/system/release' else None
@@ -645,7 +669,19 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
         if not neutral:
             return fallback
         extra_inputs = {p for p in tree if p.startswith(extra)} if extra else set()
-        def server_fallback():
+        def server_fallback(*, unresolved_requests=False):
+            # 单条请求无法还原时只阻止该入口复用。旧证据仍必须完整匹配父树服务端和导入集合。
+            if unresolved_requests and case_migrations is not None and not (system or was_dynamic):
+                for snapshot, _, old_server, changed in snapshots:
+                    affected = changed & (static | server)
+                    if (not affected or affected & (fixture_files | selected)
+                            or not all(delta(item) for item in affected)):
+                        continue
+                    allowed = unaffected_cases(path, affected)
+                    if allowed:
+                        previous = {'环境或运行配置': environment, '服务端及数据库夹具': old_server,
+                                    '引用依赖': digest({p: snapshot[p] for p in static})}
+                        case_migrations.setdefault(path, []).append((previous, allowed, observed_changes(affected)))
             # 请求无法定位时仍保留完整服务端和已登记的非 Python 输入。
             if migrations is not None and (was_dynamic or seen & resolved_dynamic):
                 for _, whole, _, changed in snapshots:
@@ -661,7 +697,7 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             for item in seen & clients.keys():
                 urls = clients[item]
                 if not urls or any(not endpoints(url) for url in urls):
-                    return server_fallback()
+                    return server_fallback(unresolved_requests=True)
                 pending.extend(module for url in urls for module, _ in endpoints(url))
             expanded = set()
             while pending:
@@ -677,18 +713,17 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             extra_inputs.update(expanded | fixture_files)
         if migrations is not None:
             for snapshot, whole, old_server, changed in snapshots:
-                if path in changed:
-                    continue
                 affected = changed.intersection(static) | changed.intersection(extra_inputs)
+                if path in changed and (case_migrations is None or not affected):
+                    continue
                 partial = None
                 if affected:
                     fixed = {p for p in affected & selected if not p.endswith('/conftest.py')}
-                    if system or was_dynamic or used is None or fixed:
+                    if system or was_dynamic or fixed:
                         continue
                     # 父树键仍逐项重建并核验；仅当每个变化都在未触达的普通函数内才允许迁移。
-                    if not all(untouched(item, used) for item in affected):
-                        if (case_migrations is None or any(p.endswith('/conftest.py') for p in affected)
-                                or not all(delta(item) for item in affected)):
+                    if path in changed or used is None or not all(untouched(item, used) for item in affected):
+                        if case_migrations is None or not all(delta(item) for item in affected):
                             continue
                         partial = unaffected_cases(path, affected)
                         if not partial:
@@ -706,7 +741,7 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                         if extra_inputs:
                             old['夹具与专项依赖'] = digest({p: snapshot[p] for p in extra_inputs})
                         case_migrations.setdefault(path, []).append((
-                            {'环境或运行配置': environment, **old}, partial))
+                            {'环境或运行配置': environment, **old}, partial, observed_changes(affected)))
                         continue
                     if affected and extra_inputs:
                         migrations.setdefault(path, []).append({
@@ -750,10 +785,19 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             result.update((target, name) for name in calls[item][owner].intersection(calls[target]))
         return result
 
-    def trace(path, entry=None):
+    @lru_cache(None)
+    def request_owners(item):
+        parsed = ast.parse((root / item).read_bytes())
+        result = {}
+        for stmt in parsed.body:
+            owner = stmt.name if isinstance(stmt, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) else ''
+            result.setdefault(owner, set()).update(case_requests(stmt))
+        return result
+
+    def trace(path, entry=None, requests=None):
         imports(path)
         reached = set()
-        dated = False
+        dated = requested = False
         pending = [(path, name) for name in (calls[path] if entry is None else entry)]
         fixtures = {str(parent / name) for parent in Path(path).parents
                     for name in ('conftest.py', '__init__.py')} & tree.keys()
@@ -771,7 +815,16 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             reached.add(owner)
             if '<clock>' in used:
                 dated = True
-            if not owner and item in clients:
+            if requests is not None and item.startswith('backend/app/') and imports(item)[2]:
+                return True, None
+            if requests is not None and item.startswith('tests/'):
+                by_owner = requests if item == path else request_owners(item)
+                for url in by_owner.get(owner, ()):
+                    if not endpoints(url):
+                        return True, None
+                    requested = True
+                    pending.extend(endpoints(url) - seen)
+            elif not owner and item in clients:
                 if not clients[item] or any(not endpoints(url) for url in clients[item]):
                     if reasons is not None:
                         reasons[path] = '接口日期依赖未确定'
@@ -779,6 +832,8 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                 for url in clients[item]:
                     pending.extend(endpoints(url) - seen)
             pending.extend(edges(item, owner, fixtures if item.startswith('tests/') else ()) - seen)
+        if requests is not None and not requested and reached.intersection({'client', 'seeded_client'}):
+            return True, None
         return dated, None if '<dynamic>' in reached else reached
 
     def unaffected_cases(path, affected):
@@ -806,8 +861,18 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
             cls.body = [n for n in cls.body if not getattr(n, 'name', '').startswith(':')]
         split = calendar_calls(ast.Module(body=parsed.body + imports_only, type_ignores=[]), path)
         shared = {''}
+        requests = {}
+        for stmt in parsed.body:
+            name = stmt.name if isinstance(stmt, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) else ''
+            if name and not name.startswith(':'):
+                # 类体、钩子和共享初始化仍会执行，普通辅助函数由调用边触达。
+                if name.startswith(('setup', 'teardown', 'pytest_')) or isinstance(stmt, ast.ClassDef):
+                    name = ':shared:' + name
+            requests.setdefault(name, set()).update(case_requests(stmt))
         for name, symbols in split.items():
-            if name.startswith(':'):
+            if name == '':
+                calls[path][''] = symbols
+            elif name.startswith(':'):
                 calls[path][name] = symbols
             elif name.startswith(('setup', 'teardown', 'pytest_')) or any(
                     isinstance(n, ast.ClassDef) and n.name == name for n in parsed.body):
@@ -815,7 +880,7 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                 shared.add(':shared:' + name)
         allowed = set()
         for owner in entries:
-            _, used = trace(path, shared | {':' + owner})
+            _, used = trace(path, shared | {':' + owner}, requests)
             if used is not None and all(untouched(item, used) for item in affected):
                 allowed.add(owner)
         return allowed

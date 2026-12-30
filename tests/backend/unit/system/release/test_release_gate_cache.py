@@ -1567,6 +1567,22 @@ def _api_test_source(url=None):
     return f'def test_api(seeded_client): seeded_client.get(f"{url}")'
 
 
+def _mixed_request_source():
+    """生成临时 AST 样本，不向真实接口发送请求。"""
+    return """
+import pytest
+from app.shared.choices import changed
+@pytest.fixture()
+def via_query(): return changed()
+def invoke(client): return client.get("/api/affected")
+class TestRoutes:
+    def test_hit(self, client): invoke(client)
+    def test_safe(self, client): client.get("/api/fixed")
+    def test_fixture(self, via_query): pass
+    def test_unknown(self, client, url): client.get("/api/fixed"); client.get(url)
+"""
+
+
 def test_backend_dependency_proofs_follow_imports_and_fixtures(tmp_path):
     import runpy
 
@@ -1751,6 +1767,27 @@ def period(id): return date.today()
                           ['后端全量', today], calendar['neutral'], parent=prior_tree,
                           migrations={}, case_migrations=partial)
         assert cases['prepare'](tmp_path, folder, new_keys, tmp_path, partial)['reuse'] == expected
+    # 即使静态路径判定可复用，运行时确实进入过变化函数的节点也要补测。
+    plan['observed'] = {pair[0]: [common + '::stable'], pair[1]: ['fixture::shared']}
+    cases['save'](cache_module(), plan, pair)
+    assert not cases['prepare'](tmp_path, folder, new_keys, tmp_path, partial)['reuse']
+    # 同一文件混用直接请求、封装请求、未解析路径及间接夹具，不能互相扩大或抵扣。
+    (tmp_path / source).write_text("""
+from app.shared.choices import changed as read
+router = APIRouter()
+@router.get("/fixed")
+def fixed(): return 1
+@router.get("/affected")
+def affected(): return read()
+""")
+    (tmp_path / one).write_text(_mixed_request_source())
+    partial = {}
+    text = first.replace('return 2', 'return 3')
+    (tmp_path / common).write_text(text)
+    proofs(tmp_path, {**prior_tree, common: blob(text)}, {one}, ['后端全量', today], calendar['neutral'],
+           parent=prior_tree, migrations={}, case_migrations=partial)
+    assert partial[one][0][1] == {'TestRoutes::test_safe'}
+    (tmp_path / source).write_text('router = APIRouter()\n@router.get("/fixed")\ndef fixed(): return 1')
     (tmp_path / helper).write_text(tree[helper])
     (tmp_path / one).write_text('def test_db(db): pass')
     assert scoped({seed: 'seed2'})[one] != base[one]
@@ -1777,6 +1814,11 @@ def period(id): return date.today()
     new_keys = proofs(tmp_path, new_tree, {one, two}, identity, calendar['neutral'],
                       parent=old_tree, migrations=upgrades)
     assert set(evidence['lookup'](tmp_path, new_keys, migrations=upgrades)) == {two}
+    (tmp_path / one).write_text('def test_uses(chained): pass\ndef test_free(): pass')
+    partial = {}
+    proofs(tmp_path, new_tree, {one}, identity, calendar['neutral'], parent=old_tree,
+           migrations={}, case_migrations=partial)
+    assert partial[one][0][1] == {'test_free'}
     assert evidence['fixture_delta'](before_fixture, updated_fixture.replace(b'fixture()', b'fixture(autouse=True)')) is None
     (tmp_path / one).write_text("def test_load(): import_module('app.source')")
     assert scoped({unrelated: 'other2'})[one] == scoped({})[one]

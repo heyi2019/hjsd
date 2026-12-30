@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 
 
@@ -43,7 +44,7 @@ def signatures(source):
 
 def prepare(root, folder, keys, run_dir, migrations=None):
     work = Path(tempfile.mkdtemp(prefix='backend-cases-', dir=run_dir))
-    data, reuse = {}, []
+    data, reuse, observed = {}, [], {}
     for path, key in keys.items():
         try:
             shared, bodies = signatures((root / path).read_bytes())
@@ -58,9 +59,9 @@ def prepare(root, folder, keys, run_dir, migrations=None):
             passed = old['passed']
             if not isinstance(passed, dict):
                 continue
-            eligible = None
+            eligible, changed = None, set()
             if old['digest'] != digest([base, passed]):
-                for previous, allowed in (migrations or {}).get(path, ()):
+                for previous, allowed, changed in (migrations or {}).get(path, ()):
                     if old['digest'] == digest([digest([path, shared, previous]), passed]):
                         eligible = allowed
                         break
@@ -71,13 +72,20 @@ def prepare(root, folder, keys, run_dir, migrations=None):
                 owner = name.split('[', 1)[0]
                 if eligible is not None and owner not in eligible:
                     continue
+                # 旧记录只有签名。新记录额外保存实际进入的业务函数、接口处理函数和夹具。
+                if isinstance(signature, dict):
+                    symbols = signature['observed']
+                    if not isinstance(symbols, list) or changed.intersection(symbols):
+                        continue
+                    observed[node] = symbols
+                    signature = signature['signature']
                 if file == path and owner and signature == bodies.get(owner, bodies['']):
                     reuse.append(node)
         except (ValueError, TypeError, KeyError, OSError):
             continue
     reuse.sort()
     (work / 'reuse.json').write_text(json.dumps(reuse))
-    return {'work': work, 'files': data, 'reuse': reuse}
+    return {'work': work, 'files': data, 'reuse': reuse, 'observed': observed}
 
 
 def save(module, plan, passed):
@@ -88,7 +96,9 @@ def save(module, plan, passed):
             bodies = plan['files'][path][2]
             signature = bodies.get(name.split('[', 1)[0], bodies[''])
             if signature:
-                by_file[path][node] = signature
+                symbols = plan['observed'].get(node)
+                by_file[path][node] = (signature if symbols is None else
+                                       {'signature': signature, 'observed': symbols})
     for path, (record, base, _) in plan['files'].items():
         rows = by_file[path]
         module.atomic_json(record, {'passed': rows, 'digest': digest([base, rows])})
@@ -110,6 +120,10 @@ def finish(module, plan, success):
         raise ValueError('pytest 节点执行报告不完整')
     if not success and completed == scheduled:
         raise ValueError('进程异常退出，无法定位失败节点')
+    for record in work.glob('observed-*.json'):
+        for node, symbols in json.loads(record.read_text()).items():
+            if node in completed:
+                plan['observed'][node] = symbols
     save(module, plan, reused | completed)
     incomplete = {n.partition('::')[0] for n in scheduled - completed}
     covered = {n.partition('::')[0] for n in reused | scheduled} - incomplete
@@ -123,6 +137,39 @@ if __name__ == 'backend_cases' and os.environ.get('HEIJIN_CASE_PLAN') and not os
 
     _work = Path(os.environ['HEIJIN_CASE_PLAN'])
     _reports = defaultdict(list)
+    _observed = {}
+    _active = None
+    _monitor = getattr(sys, 'monitoring', None)
+    _tool = None
+
+    def _enter(code, offset):
+        filename = code.co_filename.replace('\\', '/')
+        if '/backend/app/' not in filename:
+            return _monitor.DISABLE
+        if _active is not None:
+            _active.add('backend/app/' + filename.rsplit('/backend/app/', 1)[1] + '::' + code.co_name)
+
+    @pytest.hookimpl(wrapper=True, tryfirst=True)
+    def pytest_runtest_protocol(item, nextitem):
+        # 每个 worker 只观察自己的测试。运行轨迹仅可否决复用，绝不据此跳过静态依赖。
+        global _active, _tool
+        if _monitor is not None and _tool is None:
+            for slot in (3, 4):
+                if _monitor.get_tool(slot) is None:
+                    _monitor.use_tool_id(slot, 'warm-backend')
+                    _tool = slot
+                    _monitor.register_callback(slot, _monitor.events.PY_START, _enter)
+                    _monitor.set_events(slot, _monitor.events.PY_START)
+                    break
+        symbols = set()
+        _active = symbols
+        try:
+            return (yield)
+        finally:
+            _active = None
+            symbols.update('fixture::' + name for name in getattr(item, 'fixturenames', ()))
+            _observed[normalize(item.nodeid)] = sorted(symbols)
+
 
     @pytest.hookimpl(trylast=True)
     def pytest_collection_modifyitems(config, items):
@@ -145,6 +192,12 @@ if __name__ == 'backend_cases' and os.environ.get('HEIJIN_CASE_PLAN') and not os
 
     @pytest.hookimpl(trylast=True)
     def pytest_sessionfinish(session, exitstatus):
+        if _tool is not None:
+            _monitor.set_events(_tool, 0)
+            _monitor.register_callback(_tool, _monitor.events.PY_START, None)
+            _monitor.free_tool_id(_tool)
+        worker = getattr(session.config, 'workerinput', {}).get('workerid', 'local')
+        (_work / f'observed-{worker}.json').write_text(json.dumps(_observed))
         if hasattr(session.config, 'workerinput'):
             return
         (_work / 'reports.json').write_text(json.dumps(_reports))

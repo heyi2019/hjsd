@@ -100,7 +100,7 @@ def confirmed_allocation_ids(
 
 def matching_allocation_orders(
     session: Session, stmt: Select, status: AllocationStatus, *, basis: LedgerAllocations | None = None,
-    sale_date_column: ColumnElement[date] | None = None,
+    sale_date_column: ColumnElement[date] | None = None, reminder_config: dict | None = None,
 ) -> list[AllocationCandidate]:
     # uq_installments_active_order 保证每单至多一份未取消合约，关联不会重复计数。
     narrowed = stmt.where(Order.status.in_(("COMPLETED", "INSTALLMENT", "CANCELLED"))).outerjoin(
@@ -109,7 +109,8 @@ def matching_allocation_orders(
     if basis is None:
         basis = LedgerAllocations()
     if status == "pending":
-        basis.profit_start = read_reminder_config(session)["profit_start_date"]
+        config = read_reminder_config(session) if reminder_config is None else reminder_config
+        basis.profit_start = config["profit_start_date"]
 
     has_rows = Order.id.in_(select(OrderProfitAllocation.order_id))
     if status == "allocated":

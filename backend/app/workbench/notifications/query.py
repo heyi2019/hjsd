@@ -119,7 +119,7 @@ def _latest_phases(session: Session, base, config: dict[str, Any]):
     if config["profit_pending_latest_visible"] and config["profit_pending_latest_pinned"]:
         reminders = base.where(Notification.notification_type == PROFIT_PENDING, Notification.entity_type == "order")
         candidates = select(Order).where(Order.order_no.in_(reminders.with_only_columns(Notification.entity_id)))
-        pending = matching_allocation_orders(session, candidates, "pending")
+        pending = matching_allocation_orders(session, candidates, "pending", reminder_config=config)
         # 再售可能给同一人创建多条提醒，同一订单只把最新的一条作为待办置顶。
         if pending:
             latest_ids = reminders.where(Notification.entity_id.in_([order.order_no for order in pending])).with_only_columns(

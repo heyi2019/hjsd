@@ -8,12 +8,13 @@ from sqlalchemy.orm import Session
 from app.business.orders.querying.amount_summaries import order_amount_summaries
 from app.core.security import CurrentUser
 from app.domain.notifications import Notification
+from app.domain.trade_models.account import Account
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import OrderProfitAllocation
 from app.business.profit_allocation.terms import allocatable_profit_for, company_rate_for_order
 from app.business.profit_allocation.rules.matching import rules_for_orders
 from app.business.profit_allocation.rules.distribution import distribution_for_rule
-from app.shared.orders.profit_allocation import allocation_block_reasons, allocation_dates
+from app.shared.orders.profit_allocation import allocation_block_reasons, allocation_date_expression
 from app.shared.scope import owner_scope_filter
 from .schemas import ProfitNotificationDetailOut
 
@@ -21,21 +22,26 @@ from .schemas import ProfitNotificationDetailOut
 def profit_details_for_notifications(db: Session, notifications: list[Notification], user: CurrentUser) -> list[ProfitNotificationDetailOut]:
     if not notifications:
         return []
-    stmt = select(Order).where(
+    # 消息仅补全已授权订单，归期和入库时间随订单一次读取。
+    stmt = select(Order, allocation_date_expression(), Account.inventory_entry_at).outerjoin(
+        Account, Account.id == Order.account_id,
+    ).where(
         Order.order_no.in_([item.entity_id for item in notifications])
     )
     scope = owner_scope_filter(Order.owner_id, user, db)
     if scope is not None:
         stmt = stmt.where(scope)
-    orders = db.scalars(stmt).all()
+    rows = db.execute(stmt).all()
+    orders = [order for order, _, _ in rows]
     if not orders:
         return []
     amounts_by_id, _ = order_amount_summaries(db, orders)
     orders_by_number = {order.order_no: order for order in orders}
     block_reasons = allocation_block_reasons(db, orders)
     results = []
-    sale_dates = allocation_dates(db, (order.id for order in orders))
-    rules = rules_for_orders(db, orders, sale_dates=sale_dates,
+    sale_dates = {order.id: day for order, day, _ in rows if day is not None}
+    entries = {order.id: entered.date() for order, _, entered in rows if entered is not None}
+    rules = rules_for_orders(db, orders, sale_dates=sale_dates, entry_dates=entries,
                              profits={oid: summary.profit_base for oid, summary in amounts_by_id.items()})
     allocations_by_order: dict[int, list[OrderProfitAllocation]] = defaultdict(list)
     for allocation in db.scalars(select(OrderProfitAllocation).where(OrderProfitAllocation.order_id.in_([order.id for order in orders]))):

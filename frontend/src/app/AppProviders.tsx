@@ -1,3 +1,4 @@
+import { useH5PressFeedback } from "@h5/shared/hooks/useH5PressFeedback";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { App, ConfigProvider } from "antd";
 import { AppFeedbackBridge } from "../shared/ui/appFeedback";
@@ -6,7 +7,8 @@ import "dayjs/locale/zh-cn";
 import { GlassProvider } from "../shared/state/glass";
 import { BrandingProvider } from "../shared/state/branding";
 import { ThemeProvider, useTheme } from "../shared/state/theme";
-import { buildTheme } from "../shared/state/antdTheme";
+import { StyleProvider } from "@ant-design/cssinjs";
+import { antdStyleTransformers, buildTheme } from "../shared/state/antdTheme";
 import { useH5ModalViewport } from "@h5/shared/hooks/useH5ModalViewport";
 import { useH5ModalSwipe } from "@h5/shared/hooks/useH5ModalSwipe";
 import "../styles.css";
@@ -32,6 +34,7 @@ import "@h5/settings/auth/H5Login.css";
 
 function ThemedApp({ children }: { children: React.ReactNode }) {
   const { mode, resolvedMode } = useTheme();
+  useH5PressFeedback();
   useH5ModalSwipe();
   useH5ModalViewport();
   const mobile = useH5Viewport();
@@ -44,6 +47,8 @@ function ThemedApp({ children }: { children: React.ReactNode }) {
       // 此前靠 BusinessActionModal 等局部 ConfigProvider 各包一层兜底，遗漏了 ConfirmButton；
       // 收口到全局后，局部冗余一并移除，杜绝同类遗漏。
       button={{ autoInsertSpace: false }}
+      // 按压反馈由 interactions.css 提供，避免点击后再挂载水波动画。
+      wave={{ disabled: true }}
     >
       <App message={mobile ? { duration: 3.5, maxCount: 2 } : undefined}>
         <AppFeedbackBridge />
@@ -56,5 +61,9 @@ function ThemedApp({ children }: { children: React.ReactNode }) {
 export function AppProviders({ children }: { children: React.ReactNode }) {
   // 独立演示站使用内置标识，不能请求员工站的配置接口。
   const content = import.meta.env.MODE === "guest" ? children : <BrandingProvider>{children}</BrandingProvider>;
-  return <ThemeProvider><GlassProvider><ThemedApp>{content}</ThemedApp></GlassProvider></ThemeProvider>;
+  return (
+    <StyleProvider transformers={antdStyleTransformers}>
+      <ThemeProvider><GlassProvider><ThemedApp>{content}</ThemedApp></GlassProvider></ThemeProvider>
+    </StyleProvider>
+  );
 }

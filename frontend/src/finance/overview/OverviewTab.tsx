@@ -9,9 +9,8 @@ import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
 import { DailyFundsTrend } from "./DailyFundsTrend";
 import { H5FundsCapital, H5FundsPeriod } from "@h5/finance/overview/H5FundsOverview";
 import { H5FundsAccounts } from "@h5/finance/overview/H5FundsAccounts";
-import type { OccupationKind } from "./OccupiedOrdersModal";
-import { lazyPage } from "@/shared/reload/moduleRecovery";
-import { useContext, useDeferredValue, useId, useLayoutEffect, useState } from "react";
+import { OccupiedOrdersModal, type OccupationKind } from "./OccupiedOrdersModal";
+import { memo, startTransition, useEffect, useContext, useDeferredValue, useId, useLayoutEffect, useState } from "react";
 import { useOverviewPools } from "./useOverviewPools";
 import { Skeleton } from "antd";
 import { SwapOutlined } from "@ant-design/icons";
@@ -27,18 +26,20 @@ import { POOL_STATUS_LABEL } from "../../shared/lib/labels";
 import { money } from "../../shared/lib/format";
 import type { FinanceOverview, Pool } from "../../shared/api/types/finance";
 
-const OccupiedOrdersModal = lazyPage(() => import("./OccupiedOrdersModal").then(module => ({ default: module.OccupiedOrdersModal })));
 
 const transitHint = "在途成本不含押金收支，按当前在库订单已入账的累计支出减收入计算。";
 const installmentHint = "分期资金占用按未结束的分期逐单计算尚未收回的投入，已回本按零计。";
 
-function FundsComposition({ overview, active = true, mobile = false, onDeposit, onAccount, onOccupation }: { active?: boolean; overview: FinanceOverview; mobile?: boolean; onDeposit?: () => void; onAccount?: (id: number, day?: string) => void; onOccupation: (kind: OccupationKind) => void }) {
+function FundsComposition({ overview, active = true, mobile = false, onDeposit, onAccount, prepareAccount, onOccupation }: { active?: boolean; overview: FinanceOverview; mobile?: boolean; onDeposit?: () => void; onAccount?: (id: number, day?: string) => void; prepareAccount?: () => void; onOccupation: (kind: OccupationKind) => void }) {
   const { restore } = useContext(BalanceNavigation);
   const [balanceOpen, setBalanceOpen] = useState(!mobile && !!restore && !restore.day);
   useLayoutEffect(() => { if (!active) setBalanceOpen(false); }, [active]);
   const { available, deposit_held, in_transit_cost } = overview;
   const items = [
-    { label: "可用余额", value: available, onClick: () => setBalanceOpen(true) },
+    { label: "可用余额", value: available, onClick: () => {
+      setBalanceOpen(true);
+      if (onAccount && overview.items.length) prepareAccount?.();
+    } },
     { label: "在途成本", value: in_transit_cost, hint: transitHint, onClick: () => onOccupation("transit") },
     { label: "押金占用", value: deposit_held, onClick: onDeposit },
     { label: "分期资金占用", value: overview.installment_occupied, hint: installmentHint + "在库订单、押金和内部划转不计入。", onClick: () => onOccupation("installment") },
@@ -61,7 +62,7 @@ function FundsComposition({ overview, active = true, mobile = false, onDeposit, 
   </>;
 }
 
-type OverviewActions = { onDay?: (day: string, direction: "inflow" | "outflow") => void; onDeposit?: (pool?: number) => void; onAccount?: (id: number, day?: string, direction?: "IN" | "OUT") => void; onInflow?: () => void; onOutflow?: () => void; onPending?: () => void };
+type OverviewActions = { prepareAccount?: () => void; onDay?: (day: string, direction: "inflow" | "outflow") => void; onDeposit?: (pool?: number) => void; onAccount?: (id: number, day?: string, direction?: "IN" | "OUT") => void; onInflow?: () => void; onOutflow?: () => void; onPending?: () => void };
 
 function PeriodSummary({ overview, mobile = false, onInflow, onOutflow, onPending }: OverviewActions & { overview: FinanceOverview; mobile?: boolean }) {
   const { period } = overview;
@@ -76,6 +77,12 @@ function PeriodSummary({ overview, mobile = false, onInflow, onOutflow, onPendin
   return <DesktopFundsPeriod onPending={onPending} overview={overview} items={items} help={periodHelp} />;
 }
 
+const TrendSkeleton = memo(function TrendSkeleton() {
+  return <ListPanelCard title="每日收支趋势" className="daily-funds-trend-card" showH5Title>
+    <Skeleton paragraph={{ rows: 4 }} />
+  </ListPanelCard>;
+});
+
 function OverviewSkeleton({ mobile = false }: { mobile?: boolean }) {
   const panels = <>
     <section className={mobile ? "h5-funds-capital" : "visual-panel"} aria-busy="true" aria-label="正在加载资金构成">
@@ -85,15 +92,10 @@ function OverviewSkeleton({ mobile = false }: { mobile?: boolean }) {
       <Skeleton paragraph={{ rows: 4 }} />
     </section>
   </>;
-  return <>
-    {mobile ? panels : <div className="desktop-visuals">{panels}</div>}
-    <ListPanelCard title="每日收支趋势" className="daily-funds-trend-card" showH5Title>
-      <Skeleton paragraph={{ rows: 4 }} />
-    </ListPanelCard>
-  </>;
+  return mobile ? panels : <div className="desktop-visuals">{panels}</div>;
 }
 
-export function OverviewTab({ active = true, ctrl, onAccount, onDeposit, ...periodActions }: OverviewActions & { active?: boolean; ctrl: { refreshingOverview?: FinanceOverview | null } & Pick<FinancePageController["funds"], "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError" | "reloadFunds"> }) {
+export function OverviewTab({ active = true, ctrl, onAccount, onDeposit, prepareAccount, ...periodActions }: OverviewActions & { active?: boolean; ctrl: { refreshingOverview?: FinanceOverview | null } & Pick<FinancePageController["funds"], "pools" | "balances" | "overview" | "totalAvailable" | "totalDeposit" | "openTransfer" | "fundsLoading" | "fundsReady" | "fundsError" | "reloadFunds"> }) {
   // 重新加载账户会短暂卸载资金构成，订单详情和返回路径在此期间仍需保留。
   const [kind, setKind] = useState<OccupationKind>();
   useLayoutEffect(() => { if (!active) setKind(undefined); }, [active]);
@@ -106,6 +108,18 @@ export function OverviewTab({ active = true, ctrl, onAccount, onDeposit, ...peri
   // 只延后首次绘制下方图表和账户表，不保留上一份余额。
   const accountsReady = Boolean(ready && (fundsReady || pools.length));
   const showDetails = useDeferredValue(accountsReady);
+  // 预挂页首次激活后再装配下方区块，不等接口返回。直达页照常展示加载表头。
+  const [panelsMounted, setPanelsMounted] = useState(active);
+  useEffect(() => {
+    if (!active || panelsMounted) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => startTransition(() => setPanelsMounted(true)));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active, panelsMounted]);
+  const trend = !fundsError && (ready && panelsMounted && accountsReady
+    ? <DailyFundsTrend overview={ready} onAccount={onAccount} onOpen={periodActions.onDay} />
+    : <TrendSkeleton />);
   const { rows, canTransferBetweenPools } = useOverviewPools(pools);
   const noticeId = useId();
   const unavailable = fundsError ? "不可用" : null;
@@ -197,11 +211,11 @@ export function OverviewTab({ active = true, ctrl, onAccount, onDeposit, ...peri
 
   if (mobile) return <ListPanelCard title="总览" className="funds-overview">
     {ready ? <>
-      <FundsComposition active={active} overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} onOccupation={setKind} mobile />
+      <FundsComposition prepareAccount={prepareAccount} active={active} overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} onOccupation={setKind} mobile />
       <PeriodSummary {...periodActions} overview={ready} mobile />
-      <DailyFundsTrend overview={ready} onAccount={onAccount} onOpen={periodActions.onDay} />
     </> : fundsError ? <H5FundsCapital failed /> : <OverviewSkeleton mobile />}
-    {(ready || fundsError) && <H5FundsAccounts {...table} rows={showDetails ? table.rows : []} loading={table.loading || Boolean(ready && !showDetails)}
+    {trend}
+    {panelsMounted && (accountsReady || fundsError) && <H5FundsAccounts {...table} rows={showDetails ? table.rows : []} loading={table.loading || Boolean(ready && !showDetails)}
       transferNotice={transferNotice} count={ready ? ready.items.length : null}
       help={accountHelp} transfer={transfer} />}
     {occupation}
@@ -209,7 +223,7 @@ export function OverviewTab({ active = true, ctrl, onAccount, onDeposit, ...peri
   return <div className="funds-dashboard">
     <h2 className="ui-visually-hidden">资金总览</h2>
     {ready ? <div className="desktop-visuals">
-      <FundsComposition active={active} overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} onOccupation={setKind} />
+      <FundsComposition prepareAccount={prepareAccount} active={active} overview={ready} onAccount={onAccount} onDeposit={onDeposit && (() => onDeposit())} onOccupation={setKind} />
       <PeriodSummary {...periodActions} overview={ready} />
     </div> : !fundsError ? <OverviewSkeleton /> : <div className="finance-capital-panel" aria-busy={fundsLoading}>
       <StatRow className="finance-capital" items={[
@@ -220,13 +234,13 @@ export function OverviewTab({ active = true, ctrl, onAccount, onDeposit, ...peri
         { label: "分期资金占用", amount: unavailable },
       ]} />
     </div>}
-    {ready && <DailyFundsTrend overview={ready} onAccount={onAccount} onOpen={periodActions.onDay} />}
-    <section aria-label="资金账户">
+    {trend}
+    {panelsMounted && <section aria-label="资金账户">
       <ListPanelCard title="资金账户" help={accountHelp} filters={filters} filterLayout="flex" className="funds-overview" headingLevel={3} notices={transferNotice}
         titleExtra={fundsReady && <span className="desk-count">{accounts.length} 个</span>} createAction={transfer}>
         <DataTable<Pool> {...table} />
       </ListPanelCard>
-    </section>
+    </section>}
     {occupation}
   </div>;
 }

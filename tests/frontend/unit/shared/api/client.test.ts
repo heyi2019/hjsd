@@ -5,6 +5,8 @@ import { depositsApi } from "@/shared/api/deposits.api";
 import { rebatesApi } from "@/shared/api/rebates.api";
 import { transfersApi } from "@/shared/api/transfers.api";
 import { cashflowsApi } from "@/shared/api/cashflows.api";
+import { studioExpensesApi } from "@/shared/api/studioExpenses.api";
+import { payrollApi } from "@/shared/api/payroll.api";
 import { orderCashflowsApi } from "@/shared/api/orderCashflows.api";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import {
@@ -31,6 +33,48 @@ it("读取后端版本时绕过缓存", async () => {
     get.mockResolvedValueOnce({ data: { status: "ok" } } as never);
     await checkBackendHealth();
     expect(get).toHaveBeenCalledWith("/health", expect.objectContaining({ timeout: 3_000 }));
+  } finally {
+    get.mockRestore();
+  }
+});
+
+it("工作室收支只读汇总保留筛选并跳过额外的 Cookie 读取", async () => {
+  const get = vi.spyOn(api, "get").mockResolvedValue({ data: {} } as never);
+  const params = { category: "房租", limit: 25, offset: 0, sort_desc: true };
+  try {
+    await studioExpensesApi.summary(params);
+    expect(get).toHaveBeenCalledWith("/cashflows/studio-summary", { params, withXSRFToken: false });
+  } finally {
+    get.mockRestore();
+  }
+});
+
+it("工资期次、工资清单和项目均实时读取并保留取消信号", async () => {
+  const get = vi.spyOn(api, "get").mockResolvedValue({ data: {} } as never);
+  const { signal } = new AbortController();
+  try {
+    await payrollApi.period(undefined, true, signal);
+    await payrollApi.month("2026-11-01", true, signal);
+    await payrollApi.projects(signal);
+    const options = { signal, bypassCache: true, withXSRFToken: false };
+    expect(get).toHaveBeenCalledWith("/payroll/period", { ...options, params: { on: undefined, previous: true } });
+    expect(get).toHaveBeenCalledWith("/payroll/periods/2026-11-01", { ...options, params: { summary_only: true } });
+    expect(get).toHaveBeenCalledWith("/payroll/projects", options);
+  } finally {
+    get.mockRestore();
+  }
+});
+
+it("订单资金明细直接发起只读请求且每次实时读取含汇总的指定范围", async () => {
+  const get = vi.spyOn(api, "get").mockResolvedValue({ data: { items: [] } } as never);
+  try {
+    for (const scope of ["all", "manual"] as const) {
+      await orderCashflowsApi.listDetails(42, scope);
+      expect(get).toHaveBeenLastCalledWith("/orders/42/cashflow-details", {
+        params: { scope, include_summary: true }, bypassCache: true, withXSRFToken: false,
+      });
+    }
+    expect(get).toHaveBeenCalledTimes(2);
   } finally {
     get.mockRestore();
   }

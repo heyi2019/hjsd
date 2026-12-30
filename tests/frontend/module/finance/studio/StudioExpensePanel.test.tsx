@@ -35,6 +35,45 @@ vi.mock("@/shared/api/stocks.api");
 const expenseFlows = setupStudioExpenses();
 
 describe("StudioExpensePanel：工作室支出", () => {
+  it("桌面首次切换按列配置预读一次，筛选变化及离开页面后不复用", async () => {
+    const { prepareStudioEntry, peekStudioSummary, readStudioSummary } = await import("@/finance/studio/studioEntry");
+    const config = await import("@/shared/lib/lists/listColumns");
+    const defaults = vi.spyOn(config, "readListDefaults").mockResolvedValue({ pageSize: 25, sortDesc: false });
+    const original = window.location.href;
+    const state = window.history.state;
+    try {
+      window.history.replaceState({ key: "studio" }, "", "#/funds?tab=studio-operations");
+      await prepareStudioEntry();
+      expect(defaults).toHaveBeenCalledWith("STUDIO_CASHFLOW");
+      const params = { sort_desc: true, limit: 25, offset: 0 };
+      expect(studioExpensesApi.summary).toHaveBeenCalledExactlyOnceWith(params);
+      const preview = peekStudioSummary(params);
+      expect(preview?.items).toHaveLength(expenseFlows.length);
+      expect(peekStudioSummary({ ...params, limit: 10 })).toBeUndefined();
+      expect(peekStudioSummary({ ...params, occurred_from: "2026-12-16" })).toBeUndefined();
+      expect(await readStudioSummary(params)).toBe(preview);
+      expect(peekStudioSummary(params)).toBeUndefined();
+      expect(studioExpensesApi.summary).toHaveBeenCalledTimes(1);
+      await prepareStudioEntry();
+      await readStudioSummary({ ...params, category: "房租" });
+      expect(studioExpensesApi.summary).toHaveBeenCalledTimes(3);
+      await prepareStudioEntry();
+      window.history.replaceState({ key: "other" }, "", "#/funds");
+      await readStudioSummary(params);
+      expect(studioExpensesApi.summary).toHaveBeenCalledTimes(5);
+      await prepareStudioEntry();
+      expect(studioExpensesApi.summary).toHaveBeenCalledTimes(5);
+      window.history.replaceState({ key: "again" }, "", "#/funds?tab=studio-operations");
+      const delayed = prepareStudioEntry();
+      await readStudioSummary(params);
+      await delayed;
+      expect(studioExpensesApi.summary).toHaveBeenCalledTimes(6);
+    } finally {
+      window.history.replaceState(state, "", original);
+      defaults.mockRestore();
+    }
+  });
+
   function useMobileViewport() {
     const media = window.matchMedia("");
     vi.spyOn(window, "matchMedia").mockImplementation(query => ({

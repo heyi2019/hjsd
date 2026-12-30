@@ -1,3 +1,4 @@
+import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import { CashflowProof } from "@/finance/shared/ProofGallery";
 import { ChartRegion } from "@/shared/ui/charts/ChartRegion";
@@ -46,7 +47,7 @@ function DepositHistory({ items }: { items: { key: string; date: string; content
   </div>;
 }
 
-export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onLeave?: () => void; ctrl: Pick<FinancePageController["deposit"], "deposits" | "depositTotals" | "outstanding" | "setOutstanding" | "sort" | "setSort" | "due" | "setDue" | "pools" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "depositsReady" | "depositsLoading" | "depositsError" | "loadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
+export function DepositSection({ active = true, ctrl, onLeave, poolId }: { active?: boolean; poolId?: number; onLeave?: () => void; ctrl: Pick<FinancePageController["deposit"], "deposits" | "depositTotals" | "outstanding" | "setOutstanding" | "sort" | "setSort" | "due" | "setDue" | "pools" | "allEmployees" | "openDepositCreate" | "openDepositEdit" | "openReturn" | "openLoss" | "depositsReady" | "depositsLoading" | "depositsError" | "loadDeposits" | "fundsReady" | "depositsPaging" | "setDepositsPage"> }) {
   const { deposits, allEmployees, openDepositCreate, openDepositEdit, openReturn, openLoss, depositsReady, depositsLoading, depositsError, loadDeposits, fundsReady } = ctrl;
   const [linkTarget, setLinkTarget] = useState<Deposit | null>(null);
   const employeeNames = useMemo(() => indexEmployeeNames(allEmployees), [allEmployees]);
@@ -187,6 +188,7 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
     新增占用
   </ListActionButton>;
   const table = <DataTable<Deposit>
+    deferInitialHeader
     loadFailed={Boolean(depositsError)}
     className="finance-deposit-records"
     {...(mobile ? h5FinanceRecordLayout(columns, ["counterparty", "remaining", "ledger_type", "status", "customer", "expected_release_on"]) : { columns })}
@@ -198,8 +200,8 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
     loading={depositsLoading && (!depositsReady || deposits.length > 0)}
     onPageChange={ctrl.setDepositsPage}
   />;
-  return (
-    <><ListPanelCard className="deposit-panel" desktopLayout="summary" title="押金占用" createAction={mobile ? undefined : create}
+  const ledger = (
+    <ListPanelCard className="deposit-panel" desktopLayout="summary" title="押金占用" createAction={mobile ? undefined : create}
       stats={mobile ? <H5DepositTotals items={stats} /> : <StatRow items={stats} />}
     >
       <ChartRegion loading={!depositsReady && !depositsError} height={mobile ? (ctrl.depositTotals && !ctrl.depositTotals.aging ? 0 : 164) : 148}>
@@ -223,7 +225,11 @@ export function DepositSection({ ctrl, onLeave, poolId }: { poolId?: number; onL
         count={depositsUnavailable ? null : total} extra={create}>
         {table}
       </H5FinanceList> : table}
-    </ListPanelCard>{canLink && linkTarget !== null && <PartyLinkModal key={linkTarget.id} label="合作方" permission={depositPermission("link", linkTarget.ledger_type)}
+    </ListPanelCard>
+  );
+  return (
+    <><RetainedPanel viewOnly active={active}>{ledger}</RetainedPanel>
+    {canLink && linkTarget !== null && <PartyLinkModal key={linkTarget.id} label="合作方" permission={depositPermission("link", linkTarget.ledger_type)}
       save={(id) => depositsApi.linkCounterparty(linkTarget.id, id)} onClose={() => setLinkTarget(null)} onSaved={async () => { await loadDeposits(); }} />}</>
   );
 }

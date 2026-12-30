@@ -29,7 +29,7 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
   const beginList = useListResume(active);
   const loadList = useCallback(async () => {
     if (!defaultsReady || !mounted.current) return;
-    const token = request.start();
+    const { token, signal } = request.startRead();
     const params = {
       ...(keyword.trim() ? { keyword: keyword.trim() } : {}),
       ...(statusFilter ? { status: statusFilter } : {}),
@@ -41,7 +41,7 @@ export function useCounterpartyList(active: boolean, createdPeriod?: { from: str
     const display = beginList({ ...params, today_date: currentDate() });
     setLoading(!display.resume);
     try {
-      const result = await counterpartiesApi.page(params);
+      const result = await counterpartiesApi.page(params, { signal });
       if (!mounted.current || !request.isCurrent(token)) return;
       assertPageResponse(result);
       if (!result.items.length && page > 1 && (page - 1) * pageSize >= result.total) {

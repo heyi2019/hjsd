@@ -32,7 +32,7 @@ export const cashflowsApi = {
     limit?: number;
     offset?: number;
     sort_desc?: boolean;
-  }) =>
+  }, signal?: AbortSignal) =>
     // 收支金额与笔数都由服务端按同一套筛选聚合，不受分页影响。
     api
       .get<{
@@ -42,7 +42,7 @@ export const cashflowsApi = {
         total_out: string;
         count_in?: number;
         count_out?: number;
-      }>("/cashflows", { params, refreshCache: true } as CacheAwareRequestConfig)
+      }>("/cashflows", { params, signal, refreshCache: true } as CacheAwareRequestConfig)
       .then((r) => r.data),
   exportCsv: (params?: {
     pool_id?: number;

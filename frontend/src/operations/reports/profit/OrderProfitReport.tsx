@@ -62,9 +62,11 @@ function OrderProfitList({ range, teamId, teamName, orderType, game, channel, ti
   const count = data?.count ?? data?.items.length ?? 0;
   const correctingPage = usePageCorrection(page, pageSize, data ? count : undefined,
     next => onPageChange(next, pageSize), { includeMobile: true });
-  const { arrange: arrangeOrderProfit } = useListViewColumns("RPT_ORDER_PROFIT");
+  const { arrange: arrangeOrderProfit, isVisible } = useListViewColumns("RPT_ORDER_PROFIT");
   const columns: ColumnsType<OrderProfitRow> = [
-    { title: "订单号", dataIndex: "order_no", width: 160, render: (value: string, row) => can("order.read") ? <PermissionButton permission="order.read" type="link" onClick={() => dialog.current?.open(row.order_id)}>{value}</PermissionButton> : value },
+    { title: "订单号", dataIndex: "order_no", width: 160, render: (value: string, row) => can("order.read") ? <PermissionButton permission="order.read" type="link" onClick={() => dialog.current?.open(row.order_id,
+      isVisible("trade_date") && row.sale_date ? { number: value, accountingDate: row.sale_date } : undefined,
+    )}>{value}</PermissionButton> : value },
     { title: "业务类型", dataIndex: "order_type", width: 90, render: (v: string) => ORDER_TYPE_LABEL[v] ?? v },
     { title: "核算日期", key: "trade_date", dataIndex: "sale_date", width: 110 },
     { title: "状态", dataIndex: "status", width: 100, render: (v: string) => <StatusTag status={v} /> },

@@ -3,7 +3,7 @@ import { act, renderHook, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import * as sessionState from "@/shared/state/session";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { FinancePage } from "@/finance/FinancePage";
 import { Form } from "antd";
@@ -66,16 +66,44 @@ describe("FinancePage：资金总览", () => {
     }));
   }
 
+  it.each(["PC", "H5"])("%s 切到资金明细只读取一次，历史返回和前进按路由恢复页签", async platform => {
+    if (platform === "H5") mobileOverview();
+    vi.mocked(cashflowsApi.list).mockResolvedValue(cashflowPage([cashflows[0]], { total_in: "0.00", total_out: "500.00" }));
+    function HistoryControls() {
+      const navigate = useNavigate();
+      const location = useLocation();
+      return <>
+        <output data-testid="finance-route">{location.search}</output>
+        <button onClick={() => navigate(-1)}>历史后退</button>
+        <button onClick={() => navigate(1)}>历史前进</button>
+      </>;
+    }
+    renderLight(<MemoryRouter initialEntries={["/funds?tab=deposits", "/funds"]}>
+      <HistoryControls /><FinancePage />
+    </MemoryRouter>, { user: "admin" });
+    await ui.click(await screen.findByRole("tab", { name: "资金明细" }));
+    await waitFor(() => expect(screen.getByTestId("finance-route")).toHaveTextContent("tab=cashflows"));
+    const panel = within(screen.getByRole("tabpanel", { name: "资金明细" }));
+    if (platform === "H5") await ui.click(await panel.findByRole("button", { name: "展开详情" }));
+    expect(await panel.findByText("ZC00001")).toBeVisible();
+    expect(cashflowsApi.list).toHaveBeenCalledTimes(1);
+    await ui.click(screen.getByRole("button", { name: "历史后退" }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "押金" })).toHaveAttribute("aria-selected", "true"));
+    await ui.click(screen.getByRole("button", { name: "历史前进" }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "资金明细" })).toHaveAttribute("aria-selected", "true"));
+    await waitFor(() => expect(cashflowsApi.list).toHaveBeenCalledTimes(2));
+  });
+
   it("手机资本收支等待两类汇总后再显示明细", async () => {
     mobileOverview();
     let finish!: () => void;
     const pending = new Promise<void>(resolve => { finish = resolve; });
-    vi.mocked(reportsApi.investmentFlows).mockImplementation(async ({ direction }) => {
-      if (direction === "OUT") await pending;
-      return { items: [], total: "0.00", by_source: {} };
+    vi.mocked(reportsApi.capitalLedger).mockImplementation(async () => {
+      await pending;
+      return { IN: { items: [], total: "0.00" }, OUT: { items: [], total: "0.00" } };
     });
     renderLight(<MemoryRouter initialEntries={["/funds?tab=capital"]}><FinancePage /></MemoryRouter>, { user: "admin" });
-    await waitFor(() => expect(reportsApi.investmentFlows).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(reportsApi.capitalLedger).toHaveBeenCalledTimes(1));
     expect(document.querySelector(".finance-capital-ledger .ui-table-wrap")).toBeNull();
     await act(async () => finish());
     expect(await screen.findByText("利润提取")).toBeVisible();
@@ -122,7 +150,7 @@ describe("FinancePage：资金总览", () => {
     });
     await ui.click(trigger);
     await waitFor(() => expect(cashflowsApi.list).toHaveBeenCalledWith(
-      expect.objectContaining({ pool_id: 1, balance_flows: true, offset: 0 }),
+      expect.objectContaining({ pool_id: 1, balance_flows: true, offset: 0 }), expect.any(AbortSignal),
     ));
     expect(startedOnOverview).toBe(true);
     expect(cashflowsApi.list).toHaveBeenCalledTimes(1);
@@ -199,7 +227,7 @@ describe("FinancePage：资金总览", () => {
     await ui.click(modal.getByRole("button", { name: "查看经营主池流水" }));
     await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
       pool_id: 1, occurred_to: trend ? day : "2026-12-15", balance_flows: true,
-    })));
+    }), expect.any(AbortSignal)));
     await ui.click(await screen.findByRole("button", { name: "返回总览" }));
     const restored = within(await screen.findByRole("dialog", { name: title }));
     expect(restored.getByLabelText("搜索余额账户")).toHaveValue("pool-a");
@@ -396,7 +424,7 @@ describe("FinancePage：资金总览", () => {
       await ui.click(await screen.findByRole("button", { name: `查看经营主池${label}流水` }));
       await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
         pool_id: 1, direction, balance_flows: true, occurred_to: "2026-12-15", occurred_from: undefined, exclude_transfers: undefined,
-      })));
+      }), expect.any(AbortSignal)));
       await ui.click(await screen.findByRole("button", { name: "返回总览" }));
     }
     await ui.click(await screen.findByRole("button", { name: "从经营主池划转" }));
@@ -1127,7 +1155,7 @@ describe("FinancePage：资金总览", () => {
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
     await ui.click(await screen.findByRole("button", { name: "上期" }, { timeout: 5000 }));
     const previous = previousReportPeriod();
-    await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: previous.from, occurred_to: previous.to })));
+    await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: previous.from, occurred_to: previous.to }), expect.any(AbortSignal)));
     await ui.click(screen.getByRole("tab", { name: "工作室运营" }));
     await waitFor(() => expect(studioExpensesApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: undefined, occurred_to: undefined })), { timeout: 5000 });
     await ui.click(await screen.findByRole("button", { name: "上期" }, { timeout: 5000 }));
@@ -1135,7 +1163,7 @@ describe("FinancePage：资金总览", () => {
     await ui.click(screen.getByRole("button", { name: "全部" }));
     await waitFor(() => expect(studioExpensesApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: undefined, occurred_to: undefined })));
     await ui.click(screen.getByRole("tab", { name: "资金明细" }));
-    await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: previous.from, occurred_to: previous.to })));
+    await waitFor(() => expect(cashflowsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ occurred_from: previous.from, occurred_to: previous.to }), expect.any(AbortSignal)));
   });
 
   it("资金账户列表按列表字段配置排序", async () => {
@@ -1344,6 +1372,24 @@ describe("FinancePage：资金总览", () => {
     await ui.click(screen.getByRole("tab", { name: "对账" }));
     expect(await screen.findByText("新对账账户")).toBeInTheDocument();
     expect(screen.queryByText("旧对账账户")).not.toBeInTheDocument();
+  });
+
+  it("资金预挂不查余额，首次激活等待接口时保留账户表头并禁用划转", async () => {
+    let finish!: (value: Awaited<ReturnType<typeof poolsApi.overview>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof poolsApi.overview>>>(resolve => { finish = resolve; });
+    vi.mocked(poolsApi.overview).mockReturnValueOnce(pending);
+    const { rerender } = renderLight(<FinancePage active={false} />, { user: "admin" });
+    expect(poolsApi.overview).not.toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "资金账户" })).toBeNull();
+    rerender(<FinancePage active />);
+    const accounts = await screen.findByRole("region", { name: "资金账户" });
+    expect(within(accounts).getByRole("button", { name: "划转" })).toBeDisabled();
+    await act(async () => {
+      finish({ items: [], available: "0", deposit_held: "0", ...overviewMetrics("0"), total_funds: "0" });
+      await pending;
+    });
+    expect(await within(accounts).findByText("暂无可见资金账户")).toBeVisible();
+    expect(poolsApi.overview).toHaveBeenCalledTimes(1);
   });
 
   it("旧一轮加载完成时，新一轮未完成不能提前启用划转", async () => {

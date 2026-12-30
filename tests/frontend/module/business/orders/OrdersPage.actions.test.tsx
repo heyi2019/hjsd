@@ -340,6 +340,21 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(within(tableRow("HS-2026-0001")).queryByText("16天7小时15分")).not.toBeInTheDocument();
     expect(within(tableRow("HS-2026-0042")).getByText("服务端时长")).toBeInTheDocument();
   });
+  it("台账更多菜单首次键盘打开，退出后可在同一行再次打开", async () => {
+    await openLedger();
+    const row = within(tableRow("HS-2026-0001"));
+    const more = () => row.getByRole("button", { name: "更多" });
+    act(() => more().focus());
+    await ui.keyboard("{Enter}");
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+    // rc-dropdown 使用浏览器的 keyCode 识别 Esc，jsdom 不会从 key 自动补齐。
+    fireEvent.keyDown(document.activeElement!, { key: "Escape", keyCode: 27 });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(more()).toHaveFocus();
+    await ui.click(more());
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+  });
+
   it("订单台账保留凭证，管理员也不显示物理删除入口", async () => {
     await openLedger();
     const row = within(tableRow("HS-2026-0001"));
@@ -363,12 +378,52 @@ describe("OrdersPage：操作与筛选分支", () => {
     expect(screen.getAllByText("DG-2026-0002").length).toBeGreaterThan(0);
   });
 
+  it("分期首次页签预读交给列表一次，切换历史记录后重新读取", async () => {
+    const { prepareInstallmentTab, readContractPage } = await import("@/business/installments/installmentEntry");
+    const { readListDefaults } = await import("@/shared/lib/lists/listColumns");
+    const original = window.location.href;
+    const state = window.history.state;
+    installmentListFixture.mockResolvedValue([]);
+    try {
+      window.history.replaceState({ key: "first" }, "", "#/business/collections");
+      const { pageSize, sortDesc } = await readListDefaults("INSTALLMENT");
+      const query = { contract_type: "STOCK_SALE", limit: pageSize, sort_desc: sortDesc, offset: 0 };
+      await prepareInstallmentTab();
+      await readContractPage(query);
+      expect(installmentListFixture).toHaveBeenCalledTimes(1);
+      await prepareInstallmentTab();
+      window.history.replaceState({ key: "second" }, "", "#/business/collections");
+      await readContractPage(query);
+      expect(installmentListFixture).toHaveBeenCalledTimes(3);
+    } finally {
+      window.history.replaceState(state, "", original);
+    }
+  });
+
+  it("路由切入分期后从历史记录离开，再点分期只刷新一次且不重复首次预读", async () => {
+    const entry = await import("@/business/installments/installmentEntry");
+    const prepare = vi.spyOn(entry, "prepareInstallmentTab");
+    installmentListFixture.mockResolvedValue([]);
+    try {
+      const view = renderLight(<OrdersPage initialTab="ledger" />, { user: "admin" });
+      view.rerender(<OrdersPage initialTab="collections" />);
+      await waitFor(() => expect(installmentListFixture).toHaveBeenCalledTimes(1));
+      view.rerender(<OrdersPage initialTab="ledger" />);
+      await waitFor(() => expect(screen.getByRole("tab", { name: "订单台账" })).toHaveAttribute("aria-selected", "true"));
+      fireEvent.click(screen.getByRole("tab", { name: "分期与回款" }));
+      await waitFor(() => expect(installmentListFixture).toHaveBeenCalledTimes(2));
+      expect(prepare).not.toHaveBeenCalled();
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
   it("切走再切回「分期与回款」会重拉分期列表（切入即刷新）", async () => {
     installmentListFixture.mockResolvedValue([]);
     await openLedger();
     fireEvent.click(screen.getByRole("tab", { name: "分期与回款" }));
     await waitFor(() => expect(installmentListFixture).toHaveBeenCalled());
-    // 首次切入只靠挂载 load，不自增 refreshKey（避免双请求）
+    // 首次切入列表只读一次，避免重复请求
     expect(installmentListFixture).toHaveBeenCalledTimes(1);
     const callsAfterFirstEntry = installmentListFixture.mock.calls.length;
 
@@ -587,6 +642,7 @@ describe("OrdersPage：操作与筛选分支", () => {
     await ui.click(await screen.findByRole("menuitem", { name: "运营" }));
     await ui.click(await screen.findByRole("menuitem", { name: "描述" }));
     const descriptionInput = await screen.findByPlaceholderText("补充账号等级、资源、限制等信息");
+    expect(ordersApi.executionDetail).toHaveBeenLastCalledWith(1, { imagePreviews: true });
     const modal = descriptionInput.closest(".ant-modal-content") as HTMLElement;
     await ui.type(descriptionInput, "台账补充描述");
     await ui.click(within(modal).getByRole("button", { name: "保存描述" }));

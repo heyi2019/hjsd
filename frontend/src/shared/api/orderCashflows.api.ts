@@ -34,7 +34,8 @@ export const orderCashflowsApi = {
     postWithConfirmation<Cashflow>(`/orders/${orderId}/cashflows`, data, key),
   listDetails: (orderId: number, scope: "all" | "manual") =>
     api.get<OrderCashflowDetails>(`/orders/${orderId}/cashflow-details`, {
-      params: { scope, include_summary: true }, bypassCache: true,
+      // 只读查询保留身份与团队头，每次读取最新流水，不等待异步 Cookie 读取。
+      params: { scope, include_summary: true }, bypassCache: true, withXSRFToken: false,
     } as CacheAwareRequestConfig).then((r) => r.data),
   updateDetail: (orderId: number, flowId: number, data: OrderCashflowDetailUpdate) =>
     api.patch<OrderCashflowDetail>(`/orders/${orderId}/cashflow-details/${flowId}`, data).then((r) => r.data),

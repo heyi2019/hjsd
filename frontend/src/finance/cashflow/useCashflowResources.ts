@@ -3,7 +3,7 @@ import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { assertPageResponse } from "@/shared/lib/lists/pageResponse";
-import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type MutableRefObject, startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { appMessage } from "../../shared/ui/appFeedback";
 import { cashflowsApi } from "../../shared/api/cashflows.api";
 import type { Cashflow } from "../../shared/api/types/finance";
@@ -28,6 +28,7 @@ export type CashflowDrilldown = Extract<OverviewDetail, { kind: "account" | "inf
 export type PendingCashflows = MutableRefObject<{
   key: string;
   currentSession: () => boolean;
+  cancel: () => void;
   response: ReturnType<typeof cashflowsApi.list>;
 } | null>;
 
@@ -127,10 +128,16 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
       limit: defaultPageSize, offset: 0,
     } : pageParams;
     const currentSession = captureApiSession();
-    const response = cashflowsApi.list(params);
+    pending.current?.cancel();
+    const controller = new AbortController();
+    const response = cashflowsApi.list(params, controller.signal);
     void response.catch(() => undefined);
-    pending.current = { key: JSON.stringify(params), currentSession, response };
-    if (!target) setCashflowLoading(true);
+    pending.current = { key: JSON.stringify(params), currentSession, response, cancel: () => controller.abort() };
+    // 桌面与路由切换同批更新，避免先重绘旧总览并清空待接手的请求。
+    if (!target) {
+      if (mobile) setCashflowLoading(true);
+      else startTransition(() => setCashflowLoading(true));
+    }
   }
   const cashflowListRequestRef = useRecoverableQuery(active);
   const mounted = useMountedRef();
@@ -139,15 +146,20 @@ export function useCashflowResources(active: boolean, periodState: PeriodState, 
     if (!mounted.current) return;
     setCashflowLoading(true);
     setCashflowError(null);
-    const listRequestId = cashflowListRequestRef.start();
+    const { token: listRequestId, signal } = cashflowListRequestRef.startRead();
     const requestedPage = pagingRef.current;
     try {
       const params = pageParamsRef.current;
       const currentSession = captureApiSession();
       const first = pending?.current;
       if (pending) pending.current = null;
-      const result = await (first?.currentSession() && first.key === JSON.stringify(params)
-        ? first.response : cashflowsApi.list(params));
+      // 接手总览发出的请求后，切换条件和退出明细也要能停止传输。
+      const reuse = first?.currentSession() && first.key === JSON.stringify(params) ? first : null;
+      if (!reuse) first?.cancel();
+      if (reuse) signal.addEventListener("abort", reuse.cancel, { once: true });
+      const result = await (reuse
+        ? reuse.response.finally(() => signal.removeEventListener("abort", reuse.cancel))
+        : cashflowsApi.list(params, signal));
       if (!mounted.current || !cashflowListRequestRef.isCurrent(listRequestId)) return;
       assertPageResponse(result, "资金流水数据不完整，请重新加载");
       if (!isDecimalString(result.total_in) || !isDecimalString(result.total_out)) {

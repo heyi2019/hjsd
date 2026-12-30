@@ -19,8 +19,8 @@ export function CustomerLatestFollowup({ customerId, onOpen }: { customerId: num
   const selection = useMemo(() => ({ id: customerId }), [customerId]);
   const latest = usePartyDetail(expanded ? null : selection, wechatApi.latestCustomerFollowup);
   const pageSize = 10;
-  const fetchHistory = useCallback(async (id: number) => {
-    const result = await wechatApi.customerFollowups(id, (page - 1) * pageSize, pageSize);
+  const fetchHistory = useCallback(async (id: number, signal: AbortSignal) => {
+    const result = await wechatApi.customerFollowups(id, (page - 1) * pageSize, pageSize, signal);
     assertPageResponse(result);
     return result;
   }, [page]);
@@ -45,7 +45,7 @@ export function CustomerLatestFollowup({ customerId, onOpen }: { customerId: num
 function FollowupRecord({ row, customerId, onOpen }: { customerId: number; row: CustomerFollowup; onOpen: (id: number) => void }) {
   const mobile = useH5Viewport();
   const [original, setOriginal] = useState<{ id: number } | null>(null);
-  const fetchSource = useCallback((id: number) => leadsApi.get(id, customerId), [customerId]);
+  const fetchSource = useCallback((id: number, signal: AbortSignal) => leadsApi.get(id, customerId, signal), [customerId]);
   const source = usePartyDetail(original, fetchSource);
   return <article>
         <Descriptions size="small" bordered={!mobile} column={mobile ? 1 : 2} colon={false}>

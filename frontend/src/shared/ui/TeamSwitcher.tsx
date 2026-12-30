@@ -12,7 +12,7 @@ export function TeamSwitcher({ mobile = false }: { mobile?: boolean }) {
   if (!selected || role !== "custom_super_admin" || teams.length < 2) {
     const name = selected?.name ?? "未分配团队";
     return <span className="team-switcher__current" title={name} aria-label={"当前团队，" + name}>
-      <ShopOutlined aria-hidden /><Typography.Text ellipsis className="team-switcher__name">{name}</Typography.Text>
+      <ShopOutlined aria-hidden /><Typography.Text className="team-switcher__name">{name}</Typography.Text>
     </span>;
   }
   return <Dropdown trigger={["click"]} menu={{
@@ -30,8 +30,8 @@ export function TeamSwitcher({ mobile = false }: { mobile?: boolean }) {
       });
     },
   }}>
-    <Button block={mobile} className={mobile ? undefined : "topbar-action"} aria-label={"切换工作室，当前" + selected.name}>
-      <Space size="small"><ShopOutlined /><Typography.Text ellipsis className="team-switcher__name">
+    <Button title={selected.name} block={mobile} className={mobile ? undefined : "topbar-action"} aria-label={"切换工作室，当前" + selected.name}>
+      <Space size="small"><ShopOutlined /><Typography.Text className="team-switcher__name">
         {selected.name}</Typography.Text><DownOutlined /></Space>
     </Button>
   </Dropdown>;

@@ -20,12 +20,16 @@ export function preparePayrollEntry() {
   const { signal } = controller;
   const current = () => !signal.aborted && valid() && window.history.state?.key === key
     && window.location.hash === "#/funds?tab=payroll";
-  const selected = payrollApi.period(undefined, true, signal);
-  period.offer(selected, current);
+  const selected = payrollApi.period(undefined, true, signal, true);
+  period.offer(selected.then(({ start, end }) => ({ start, end })), current);
   void selected.then(value => {
     if (!current() || !validDay(value?.start) || !validDay(value.end) || value.start > value.end) return;
     preparedMonth = value.start;
-    resources.offer(loadResources(value.start, signal), current);
+    // 旧服务端仅返回期次时，沿用分开查询。合并结果也只交给本次进入。
+    const data = value.salary && value.projects
+      ? Promise.resolve<[typeof value.salary, typeof value.projects]>([value.salary, value.projects])
+      : loadResources(value.start, signal);
+    resources.offer(data, current);
   }).catch(() => undefined);
   return () => {
     controller.abort();

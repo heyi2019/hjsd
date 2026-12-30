@@ -3,7 +3,7 @@ import { preparedPage } from "../shared/reload/moduleRecovery";
 import { memo } from "react";
 import type { ComponentType } from "react";
 import { ErrorBoundary } from "../shared/ui/ErrorBoundary";
-import { DataTableLoadingProvider } from "../shared/ui/lists/DataTable";
+import { DataTableLoadingProvider } from "../shared/ui/lists/DataTableLoading";
 import type { BusinessCenterEntryTab } from "../business/businessCenter";
 import type { InitialLedgerFilters } from "../business/orders/ledger/query/useLedgerList";
 

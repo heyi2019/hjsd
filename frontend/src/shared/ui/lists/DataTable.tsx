@@ -9,7 +9,8 @@
 import { InboxOutlined, LoadingOutlined } from "@ant-design/icons";
 import { Spin, Table } from "antd";
 import type { ColumnsType, TableProps } from "antd/es/table";
-import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { TableLoadingContext } from "./DataTableLoading";
+import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { h5PaginationOptions } from "@h5/shared/ui/H5Pagination";
 import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
@@ -17,13 +18,6 @@ import { H5EmptyState } from "@h5/shared/ui/H5EmptyState";
 import { H5DisclosureButton } from "@h5/shared/ui/H5Disclosure";
 import { h5RecordColumns, isActionColumn } from "@h5/shared/ui/H5TableRecord";
 import { DataState } from "../DataState";
-
-const TableLoadingContext = createContext<"default" | "headers" | "preparing">("default");
-
-export function DataTableLoadingProvider({ children, enabled = true, preparing = false }: { children: ReactNode; enabled?: boolean; preparing?: boolean }) {
-  const mode = enabled ? (preparing ? "preparing" : "headers") : "default";
-  return <TableLoadingContext.Provider value={mode}>{children}</TableLoadingContext.Provider>;
-}
 
 type PageChange = (page: number, pageSize: number) => void;
 
@@ -95,10 +89,16 @@ function DataTableView<T>(props: {
   size?: TableProps<T>["size"];
   /** 桌面子表使用统一表头和分隔线。布局、滚动和分页沿用调用方配置。 */
   desktopDetail?: boolean;
+  deferInitialHeader?: boolean;
+  /** 仅后台预挂的桌面列表在激活后装配表格，直达时仍立即显示表头。 */
+  preMounted?: boolean;
 } & TablePaging) {
   const loadingMode = useContext(TableLoadingContext);
   const mobile = useH5Viewport();
+  const preMounted = props.preMounted;
   const loading = Boolean(props.loading || loadingMode === "preparing");
+  const [headerReady, setHeaderReady] = useState(mobile || (!preMounted && (!props.deferInitialHeader || !loading)));
+  const waitingForFrame = !mobile && !headerReady;
   const showHeaderWhileLoading = props.showHeaderWhileLoading ?? loadingMode !== "default";
   const defaultRowKey = (row: T) => {
     const candidate = row as T & {
@@ -129,7 +129,7 @@ function DataTableView<T>(props: {
   const refreshing = Boolean(loading && (displayedRows.length || retainResult));
   useLayoutEffect(() => {
     tableContent.current?.toggleAttribute("inert", refreshing);
-  }, [refreshing]);
+  }, [refreshing, waitingForFrame]);
 
   useEffect(() => {
     // 前端分页：尊重调用方期望的每页大小（缺省 10）；prop 变化时同步，覆盖初始值。
@@ -172,20 +172,26 @@ function DataTableView<T>(props: {
 
   const noColumns = (!mobile || Boolean(props.showH5NoColumns)) && !props.columns.length;
   const initialLoading = loading && (!refreshing || noColumns);
+  useEffect(() => {
+    if (!waitingForFrame || preMounted) return;
+    // 预取结果立即返回时只挂载一次表格。慢请求在首帧反馈后显示配置表头。
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => setHeaderReady(true)); });
+    return () => cancelAnimationFrame(frame);
+  }, [waitingForFrame, preMounted]);
   const emptyContent = noColumns ? <>
     <strong>当前没有可显示的列</strong>
     <span>请在「设置 → 配置中心 → 字段配置 → 列表字段」勾选需要显示的列，或联系管理员。</span>
   </> : props.emptyText ?? "暂无数据";
   const mobileList = mobile && controlled && Boolean(props.h5Summary);
   const tableState = (
-    <DataState loading={initialLoading} loadingLabel="正在加载数据"
-      className={initialLoading ? "ui-table-loading" : noColumns ? "ui-datatable ui-datatable__empty" : "ui-datatable__empty"}
+    <DataState loading={initialLoading || waitingForFrame} loadingLabel="正在加载数据"
+      className={initialLoading || waitingForFrame ? "ui-table-loading" : noColumns ? "ui-datatable ui-datatable__empty" : "ui-datatable__empty"}
       loadingContent={mobile ? mobileList ? <H5ListSkeleton rows={3} /> : <Spin /> : <div className="ui-table-skeleton" aria-hidden="true"><span /><span /><span /></div>}
       emptyText={mobileList && !props.loadFailed ? <H5EmptyState>{emptyContent}</H5EmptyState>
         : <>{!mobile && <InboxOutlined aria-hidden className="ui-table-empty-icon" />}{emptyContent}</>} />
   );
   if (!mobile && props.loadFailed && !loading && !displayedRows.length) return null;
-  if (noColumns || (initialLoading && !showHeaderWhileLoading)) return tableState;
+  if (noColumns || waitingForFrame || (initialLoading && !showHeaderWhileLoading)) return tableState;
   const defaultPagination = controlled
     ? {
         current: props.page,

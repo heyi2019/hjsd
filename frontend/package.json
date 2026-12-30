@@ -40,6 +40,7 @@
     "test:e2e:update": "bash ../scripts/ops/test-e2e.sh --update-snapshots"
   },
   "dependencies": {
+    "@ant-design/cssinjs": "^1.24.0",
     "@ant-design/icons": "^5.6.1",
     "antd": "^5.29.3",
     "axios": "^1.20.0",

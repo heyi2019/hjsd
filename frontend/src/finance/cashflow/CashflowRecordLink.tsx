@@ -14,9 +14,12 @@ import { useListViewColumns } from "@/shared/lib/lists/listColumns";
 import { useSession } from "@/shared/state/session";
 import { CopyableValue } from "@/shared/ui/CopyableValue";
 import { ErrorBanner, MoneyText, PermissionButton } from "@/shared/ui";
-import { TransferRepairModal } from "../transfers/TransferRepairModal";
-import { CapitalCorrectionModal } from "../studio/CapitalCorrectionModal";
+import { lazyPage } from "@/shared/reload/moduleRecovery";
+import { ModalLoading } from "@/shared/ui/modals/ModalLoading";
 import { BusinessActionModal } from "@/shared/ui/modals/BusinessActionModal";
+
+const TransferRepairModal = lazyPage(() => import("../transfers/TransferRepairModal").then(m => ({ default: m.TransferRepairModal })));
+const CapitalCorrectionModal = lazyPage(() => import("../studio/CapitalCorrectionModal").then(m => ({ default: m.CapitalCorrectionModal })));
 
 type RecordRef = { number: string; poolId: number; poolName: string };
 type RecordActions = { onTransferRepaired?: () => void; onCapitalChanged?: () => void };
@@ -37,11 +40,11 @@ export function CashflowRecordModal({ number, poolId, poolName, close, presentat
   const row = loaded?.flow_no === activeNumber && loaded.pool_id === activePool ? loaded : undefined;
   const [error, setError] = useState<NormalizedError>();
   const read = useCallback(async () => {
-    const token = session.start();
+    const { token, signal } = session.startRead();
     setError(undefined);
     setRow(undefined);
     try {
-      const page = await cashflowsApi.list({ pool_id: activePool, flow_no: activeNumber, limit: 1, offset: 0 });
+      const page = await cashflowsApi.list({ pool_id: activePool, flow_no: activeNumber, limit: 1, offset: 0 }, signal);
       const record = page?.items?.[0];
       if (page?.total !== 1 || record?.flow_no !== activeNumber || record.pool_id !== activePool) {
         throw new Error("当前可见范围内查不到这笔流水");
@@ -63,13 +66,17 @@ export function CashflowRecordModal({ number, poolId, poolName, close, presentat
       (row.category === "利润提取" && row.direction === "OUT" && can("studio.withdraw")));
   const back = () => setAction(undefined);
   if (action === "repair" && repairable && onTransferRepaired) {
-    return <TransferRepairModal key={row.flow_no} row={row} poolName={active.poolName}
-      onClose={back} onSaved={() => { close(); onTransferRepaired(); }} />;
+    return <ModalLoading title="划转补录" onCancel={back}>
+      <TransferRepairModal key={row.flow_no} row={row} poolName={active.poolName}
+        onClose={back} onSaved={() => { close(); onTransferRepaired(); }} />
+    </ModalLoading>;
   }
   if ((action === "edit" || action === "delete") && capital && onCapitalChanged &&
       can(action === "edit" ? "studio.update" : "studio.delete")) {
-    return <CapitalCorrectionModal key={row.flow_no} mode={action} row={row} onClose={back}
-      onChanged={() => { close(); onCapitalChanged(); }} />;
+    return <ModalLoading title="资本收支更正" onCancel={back}>
+      <CapitalCorrectionModal key={row.flow_no} mode={action} row={row} onClose={back}
+        onChanged={() => { close(); onCapitalChanged(); }} />
+    </ModalLoading>;
   }
   const peer = row?.transfer_pair_state === "paired" ? row.transfer_peer : undefined;
   const sides = row && peer ? [

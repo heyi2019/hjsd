@@ -1,3 +1,4 @@
+import { preloadLedgerDetail } from "./LedgerOrderDetail";
 import { startTransition } from "react";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 
@@ -12,11 +13,16 @@ function beginOrderDetail(orderId: number, mobile: boolean) {
   return { orderId, heading, request, ledger };
 }
 
-export type OrderDetailRead = ReturnType<typeof beginOrderDetail>;
+export type OrderReportPreview =
+  | { number: string; accountingDate: string }
+  | { number: string; dateLabel: "出库日期" | "入库日期"; date: string };
+export type OrderDetailRead = ReturnType<typeof beginOrderDetail> & { sourcePreview?: OrderReportPreview | { number: string; tradeDate: string } };
 
 // 手机先让浏览器发出两次读取，再切换来源弹窗与详情。桌面不需要单独读取摘要。
 export function openOrderDetail(orderId: number, show: (read: OrderDetailRead) => void, mobile = false) {
   const next = beginOrderDetail(orderId, mobile);
+  // 手机的两次读取先占用连接，弹窗挂载后再下载分区代码。桌面只有一次读取。
+  if (!mobile) void preloadLedgerDetail();
   if (mobile) startTransition(() => show(next));
   else show(next);
 }

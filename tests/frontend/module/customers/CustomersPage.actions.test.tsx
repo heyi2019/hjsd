@@ -518,8 +518,8 @@ describe("CustomersPage：行内动作", () => {
     await screen.findByText("CUS-0001");
     expect(screen.getByRole("button", { name: "导出客户数据" }).closest(".customer-list-filters")).not.toBeNull();
     await keeper.type(screen.getByRole("searchbox", { name: "搜索客户" }), "测试{enter}");
-    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "测试" })));
-    await waitFor(() => expect(customersApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "测试" })));
+    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "测试" }), { signal: expect.any(AbortSignal) }));
+    await waitFor(() => expect(customersApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "测试" }), { signal: expect.any(AbortSignal) }));
     await keeper.click(screen.getByRole("button", { name: "最旧在前" }));
     await keeper.click(screen.getByRole("button", { name: "导出客户数据" }));
     await waitFor(() => expect(successSpy).toHaveBeenCalledWith("客户数据已导出"));

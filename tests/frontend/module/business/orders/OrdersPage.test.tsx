@@ -9,7 +9,8 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { renderLight } from "@fixtures/shared/render";
 import { H5OrdersList } from "@h5/business/orders/ledger/H5OrdersList";
 import { OrdersPage } from "@/business/OrdersPage";
-import { updateListColumnScope } from "@/shared/lib/lists/listColumns";
+import { listColumnsApi } from "@/shared/api/orders-api/list-columns";
+import { readListDefaults, updateListColumnScope } from "@/shared/lib/lists/listColumns";
 import { BusinessSearch } from "@/business/shared/businessSearch";
 import { useLedgerList } from "@/business/orders/ledger/query/useLedgerList";
 import { installmentsApi } from "@/shared/api/installments.api";
@@ -59,6 +60,36 @@ async function openOperations(row: HTMLElement) {
 }
 
 describe("OrdersPage：四类订单台账", () => {
+  it("订单首屏就绪后只预读相邻授权页签的列表配置，不提前取分期业务数据", async () => {
+    setupLedgerApi();
+    renderLight(<OrdersPage initialTab="ledger" />, { user: "admin" });
+    await screen.findByText("HS-2026-0001", {}, { timeout: 5000 });
+    await waitFor(() => {
+      expect(listColumnsApi.all).toHaveBeenCalledWith("INSTALLMENT");
+      expect(listColumnsApi.all).toHaveBeenCalledWith("INVENTORY");
+    }, { timeout: 3000 });
+    expect(installmentListFixture).not.toHaveBeenCalled();
+    expect(installmentsApi.totals).not.toHaveBeenCalled();
+  });
+
+  it("桌面订单页签只在鼠标主键按下时预读，点击接手列表和统计各一次", async () => {
+    setupLedgerApi();
+    renderLight(<OrdersPage initialTab="inventory" />, { user: "admin" });
+    const tab = await screen.findByRole("tab", { name: "订单台账" });
+    await act(async () => { await readListDefaults("LEDGER"); });
+    fireEvent.mouseEnter(tab);
+    fireEvent.pointerDown(tab, { pointerType: "touch", button: 0 });
+    fireEvent.pointerDown(tab, { pointerType: "mouse", button: 2 });
+    expect(ordersApi.listPage).not.toHaveBeenCalled();
+    await ui.pointer({ keys: "[MouseLeft>]", target: tab });
+    expect(ordersApi.listPage).toHaveBeenCalledTimes(1);
+    expect(ordersApi.ledgerSummary).toHaveBeenCalledTimes(1);
+    await ui.pointer({ keys: "[/MouseLeft]", target: tab });
+    await screen.findByText("HS-2026-0001");
+    expect(ordersApi.listPage).toHaveBeenCalledTimes(1);
+    expect(ordersApi.ledgerSummary).toHaveBeenCalledTimes(1);
+  });
+
   it("客户名称可打开对应客户详情", async () => {
     setupLedgerApi([{ ...orders[0], customers: [{ id: 12, name: "卖家甲", role: "SELLER" }, { id: 13, name: "买家乙", role: "BUYER" }] }]);
     function LocationProbe() { const location = useLocation(); return <span data-testid="location">{location.pathname + location.search}</span>; }
@@ -433,7 +464,7 @@ describe("OrdersPage：四类订单台账", () => {
     await ui.click(screen.getByRole("button", { name: "写入完成" }));
     await waitFor(() => expect(ordersApi.listPage).toHaveBeenCalledTimes(previousCalls + 1));
     expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ order_type: "TH" }), expect.any(AbortSignal));
-    expect(ordersApi.ledgerSummary).toHaveBeenLastCalledWith(expect.objectContaining({ order_type: "TH" }));
+    expect(ordersApi.ledgerSummary).toHaveBeenLastCalledWith(expect.objectContaining({ order_type: "TH" }), expect.any(AbortSignal));
     expect(screen.getByText("订单:TH-2026-0002")).toBeInTheDocument();
   });
 
@@ -448,8 +479,12 @@ describe("OrdersPage：四类订单台账", () => {
     }
     renderLight(<Probe />, { user: "admin" });
     await waitFor(() => expect(ordersApi.ledgerSummary).toHaveBeenCalledTimes(1));
+    const previous = vi.mocked(ordersApi.ledgerSummary).mock.lastCall?.[1];
+    expect(previous?.aborted).toBe(false);
     await ui.click(screen.getByRole("button", { name: "刷新" }));
     expect(await screen.findByText("统计:3")).toBeVisible();
+    expect(previous?.aborted).toBe(true);
+    expect(vi.mocked(ordersApi.ledgerSummary).mock.lastCall?.[1]?.aborted).toBe(false);
     await act(async () => finishOld(orderLedgerSummary({ total_count: 1 })));
     expect(screen.getByText("统计:3")).toBeVisible();
   });
@@ -490,7 +525,7 @@ describe("OrdersPage：四类订单台账", () => {
       fireEvent.change(screen.getByRole("searchbox", { name: "搜索订单" }), { target: { value: "HS" } });
       await act(async () => { fireEvent.click(screen.getByRole("button", { name: "执行订单搜索" })); });
       expect(ordersApi.listPage).toHaveBeenCalledWith(expect.objectContaining({ keyword: "HS" }), expect.any(AbortSignal));
-      expect(ordersApi.ledgerSummary).toHaveBeenCalledWith(expect.objectContaining({ keyword: "HS" }));
+      expect(ordersApi.ledgerSummary).toHaveBeenCalledWith(expect.objectContaining({ keyword: "HS" }), expect.any(AbortSignal));
     } finally { vi.useRealTimers(); }
   });
   it("分期页仅在业务中心激活时加载并在返回时刷新", async () => {
@@ -626,12 +661,12 @@ describe("OrdersPage：四类订单台账", () => {
       expect(ordersApi.ledgerSummary).toHaveBeenCalledTimes(1);
       await act(async () => { await vi.advanceTimersByTimeAsync(1); });
       expect(ordersApi.ledgerSummary).toHaveBeenCalledTimes(2);
-      expect(ordersApi.ledgerSummary).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "HS" }));
+      expect(ordersApi.ledgerSummary).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "HS" }), expect.any(AbortSignal));
       expect(ordersApi.listPage).toHaveBeenCalledTimes(2);
       expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "HS", offset: 0 }), expect.any(AbortSignal));
       await act(async () => { fireEvent.click(screen.getByRole("radio", { name: "回收 1" })); });
       expect(ordersApi.ledgerSummary).toHaveBeenCalledTimes(3);
-      expect(ordersApi.ledgerSummary).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "HS", order_type: "HS" }));
+      expect(ordersApi.ledgerSummary).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "HS", order_type: "HS" }), expect.any(AbortSignal));
       expect(ordersApi.listPage).toHaveBeenCalledTimes(3);
       expect(ordersApi.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "HS", order_type: "HS" }), expect.any(AbortSignal));
     } finally {

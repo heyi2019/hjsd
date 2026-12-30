@@ -19,6 +19,15 @@
  * :active 上把 duration 改短（按下必须即时，不能也走 0.26s 弹簧而显滞后）。
  * transition-duration 作用于「进入该状态」的过程，故按下/松手可分别设速。
  */
+/* 仅对点击控件关闭双击缩放等待，保留滚动和双指缩放。 */
+:where(.ant-tabs-tab, .ant-pagination-item) {
+  touch-action: manipulation;
+}
+
+:where(.ant-tabs-tab:not(.ant-tabs-tab-disabled), .ant-pagination-item:not(.ant-pagination-disabled)):active {
+  opacity: 0.75;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   :where(.ant-btn) {
     /* 定位上下文：供 ::after 按压高亮覆盖；零特异性下若 antd 已设 relative 也不冲突。 */
@@ -47,7 +56,7 @@
      时长/缓动须 !important 才能压过基类 .ant-btn 的 !important（同特异性后者生效）。 */
   :where(.ant-btn:not(:disabled):not(.ant-btn-link)):active {
     transform: scale(0.97);
-    transition-duration: var(--dur-fast) !important;
+    transition-duration: 60ms !important;
     transition-timing-function: var(--ease) !important;
   }
   /* 按压高亮（Apple iOS 按钮按下瞬间中心微暗）：径向覆盖、松手淡出。
@@ -66,7 +75,7 @@
   }
   :where(.ant-btn:not(:disabled)):active::after {
     opacity: 1;
-    transition-duration: 60ms !important;
+    transition-duration: 0ms !important;
   }
   /* 可勾选 Tag（交互型）：hover 蓝底提示 + 按下缩量，与按钮同源。
      antd 对 .ant-tag-checkable:hover 设了背景/色、且基类可能带 transition，故这里

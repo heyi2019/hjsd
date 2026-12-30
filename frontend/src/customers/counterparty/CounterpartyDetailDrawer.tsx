@@ -28,8 +28,8 @@ import "@h5/customers/shared/H5CustomerDetail.css";
 import "@h5/customers/shared/H5CustomerRecords.css";
 import "@h5/customers/shared/H5CustomerProfile.css";
 
-async function fetchDetail(id: number | string) {
-  const data = await (typeof id === "string" ? counterpartiesApi.getByNumber(id) : counterpartiesApi.get(id));
+async function fetchDetail(id: number | string, signal: AbortSignal) {
+  const data = await (typeof id === "string" ? counterpartiesApi.getByNumber(id, signal) : counterpartiesApi.get(id, false, signal));
   if (!data || (typeof id === "string" ? data.counterparty_no !== id : data.id !== id)) throw new Error("合作方详情数据不完整，请重新加载");
   return data;
 }

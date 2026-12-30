@@ -8,7 +8,7 @@ import "../shared/H5CustomerDetail.css";
 import "../shared/H5CustomerRecords.css";
 import "../shared/H5CustomerProfile.css";
 
-const fetchLead = (id: number | string) => typeof id === "string" ? leadsApi.getByNumber(id) : leadsApi.get(id);
+const fetchLead = (id: number | string, signal: AbortSignal) => typeof id === "string" ? leadsApi.getByNumber(id, signal) : leadsApi.get(id, undefined, signal);
 
 export function H5LeadDetail({ id, parent, status, actions }: {
   id: number | string;

@@ -13,16 +13,16 @@ export const counterpartiesApi = {
     const config: CacheAwareRequestConfig = { params: { type, keyword, ...(exact ? { exact: true } : {}), ...(includeContactHint ? { include_contact_hint: true } : {}) }, ...(exact || includeContactHint ? { bypassCache: true } : {}) };
     return api.get<CounterpartyOption[]>("/counterparties/options", config).then((r) => r.data);
   },
-  page: (params?: CreatedDateFilter & { type?: string; status?: string; created_by?: string[]; keyword?: string; limit?: number; offset?: number; sort_desc?: boolean }) =>
+  page: (params?: CreatedDateFilter & { type?: string; status?: string; created_by?: string[]; keyword?: string; limit?: number; offset?: number; sort_desc?: boolean }, options?: { signal?: AbortSignal }) =>
     api.get<PageResponse<Counterparty> & Partial<CustomerSummary>>("/counterparties/page", {
       params: { today_date: today(), limit: 10, offset: 0, ...params },
       paramsSerializer: { indexes: null },
-      awaitFresh: true,
+      signal: options?.signal, awaitFresh: true,
     } as CacheAwareRequestConfig).then((r) => r.data),
   create: (payload: Partial<Counterparty>, key: string) =>
     api.post<Counterparty>("/counterparties", payload, { headers: { "Idempotency-Key": key } }).then((r) => r.data),
-  getByNumber: (number: string) => api.get<Counterparty>(`/counterparties/by-number/${encodeURIComponent(number)}`).then(r => r.data),
-  get: (id: number, fresh = false) => api.get<Counterparty>(`/counterparties/${id}`, fresh ? { refreshCache: true } as CacheAwareRequestConfig : undefined).then((r) => r.data),
+  getByNumber: (number: string, signal?: AbortSignal) => api.get<Counterparty>(`/counterparties/by-number/${encodeURIComponent(number)}`, { signal }).then(r => r.data),
+  get: (id: number, fresh = false, signal?: AbortSignal) => api.get<Counterparty>(`/counterparties/${id}`, { signal, refreshCache: fresh } as CacheAwareRequestConfig).then((r) => r.data),
   patch: (id: number, payload: Partial<Counterparty> & { expected_revision?: string }) =>
     api.patch<Counterparty>(`/counterparties/${id}`, payload).then((r) => r.data),
   setStatus: (id: number, active: boolean, revision: string) =>

@@ -555,6 +555,30 @@ describe("InstallmentsPanel：分期合约", () => {
     expect(await screen.findByText("INS-1")).toBeVisible();
   });
 
+  it("返回同一分期列表时保留条数并后台核对新结果", async () => {
+    const view = renderLight(<InstallmentsPanel />, { user: "admin" });
+    await screen.findByText("HS0001-INS01");
+    const title = () => screen.getByRole("heading", { name: "分期合约" }).parentElement;
+    expect(title()).toHaveTextContent(/共 \d+ 条/);
+    view.rerender(<InstallmentsPanel active={false} />);
+    let finishTotals!: (value: ReturnType<typeof installmentTotals>) => void;
+    vi.mocked(installmentsApi.totals).mockReturnValueOnce(new Promise(resolve => { finishTotals = resolve; }));
+    let finish!: (value: Installment[]) => void;
+    installmentListFixture.mockReturnValueOnce(new Promise<Installment[]>(resolve => { finish = resolve; }));
+    view.rerender(<InstallmentsPanel active />);
+    await waitFor(() => expect(installmentListFixture).toHaveBeenCalledTimes(2));
+    expect(title()).toHaveTextContent(/共 \d+ 条/);
+    expect(installmentsApi.totals).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("合约数").closest(".ui-stat")).toHaveTextContent("2");
+    await act(async () => {
+      finish([]);
+      finishTotals(installmentTotals({ total_count: 0, overdue_count: 0 }));
+    });
+    expect(screen.getByText("合约数").closest(".ui-stat")).toHaveTextContent("0");
+    await waitFor(() => expect(title()).toHaveTextContent("共 0 条"));
+    expect(screen.queryByText("HS0001-INS01")).toBeNull();
+  });
+
   it("分期页隐藏后忽略未完成请求并在返回时刷新", async () => {
     let finish!: (value: Installment[]) => void;
     const pending = new Promise<Installment[]>((resolve) => { finish = resolve; });

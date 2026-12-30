@@ -3,7 +3,7 @@ import { LocalActionButton } from "@/shared/ui/LocalActionButton";
 import { FeatureModal } from "@/shared/ui/modals/FeatureModal";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { ShoppingCartOutlined, BellOutlined, DatabaseOutlined, ScheduleOutlined, SafetyCertificateOutlined, InboxOutlined } from "@ant-design/icons";
-import { List, Skeleton, Spin, Tabs, Typography } from "antd";
+import { Skeleton, Spin, Tabs, Typography } from "antd";
 import { ListCard } from "@/shared/ui/lists/ListCard";
 import { useOptionSet } from "@/shared/lib/options/optionSets";
 import { useMemo, useState } from "react";
@@ -69,17 +69,14 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
         {notificationError ? <div><Typography.Text type="warning">{notificationError}</Typography.Text> <button type="button" onClick={() => { if (retryItem) void openNotification(retryItem); else if (notifications.length) void loadMore(); else setReload((n) => n + 1); }}>重试</button></div> : null}
         {failedDetails.length ? <div><Typography.Text type="warning">分润详情加载失败。</Typography.Text> <button type="button" disabled={detailsRetrying} onClick={() => void retryDetails()}>重试分润详情</button></div> : null}
         {ordered.length ? (
-          <List
-            size="small"
-            rowKey="id"
-            dataSource={ordered}
-            renderItem={(item) => {
+          <ul className="notifications__items" role="list">
+            {ordered.map(item => {
               const isProfit = isProfitNotification(item);
               const Icon = isProfit ? ShoppingCartOutlined : reminderIcons.get(item.notification_type ?? "") ?? BellOutlined;
               const detail = notificationDetails[item.id];
               const message = displayMessage(item);
               return (
-                <List.Item>
+                <li key={item.id}>
                   <button type="button" disabled={refreshing} className="notification__button notification__message" onClick={() => void openNotification(item)}>
                     {!props.mobile && <Icon className="message-icon" data-kind={item.notification_type} aria-hidden />}
                     <span className="notification__title" title={message}>{item.is_pinned && <strong>{props.mobile ? "置顶 · " : "置顶"}</strong>}{message}</span>
@@ -89,10 +86,10 @@ export function Notifications(props: Parameters<typeof useNotifications>[0] & { 
                       : pendingIds.has(item.id) ? "订单详情加载中" : "订单详情暂不可用") : historicalReminder(item.notification_type) ? "提醒生成时的记录，当前状态可能已变化" : ""}</span>
                     <span className="notification__time">通知时间 {formatDateTimeMinute(item.created_at)}</span>
                   </button>
-                </List.Item>
+                </li>
               );
-            }}
-          />
+            })}
+          </ul>
         ) : (
           notificationError || (!refreshing && (notificationLoading || hasMore)) ? null : <Typography.Text type="secondary" className={props.mobile ? undefined : "notification-empty"}>
             {!props.mobile && <InboxOutlined aria-hidden />}{display.get("inbox_empty") || "暂无消息"}

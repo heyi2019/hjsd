@@ -10,12 +10,14 @@ export function useInventoryScroll(active: boolean, query: string, age?: number,
     const body = document.body;
     if (previous && previous.query === query && previous.age === age && previous.keyword === keyword) {
       previous.target.scrollTop = previous.top;
+    } else {
+      saved.current = null;
     }
     const remember = () => {
       const target = body.scrollTop ? body : root;
       saved.current = { query, age, keyword, target, top: target.scrollTop };
     };
-    remember();
+    // 首次进入无需同步读取布局，用户滚动后再记录位置。
     document.addEventListener("scroll", remember);
     body.addEventListener("scroll", remember);
     return () => {

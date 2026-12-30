@@ -1,9 +1,10 @@
 import type { useLedgerInlineEdit } from "./actions/useLedgerInlineEdit";
 import { Switch } from "antd";
-import { memo, useState, type ComponentProps, type ReactNode, type Ref } from "react";
+import { memo, useEffect, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import type { Order } from "../../../shared/api/types/orders";
 import { OrdersLedgerExpandedRow } from "./table/OrdersLedgerExpandedRow";
 import { OrdersLedgerCard } from "./OrdersLedgerCard";
+import { useLedgerColumns } from "./table/useLedgerColumns";
 import { OrdersLedgerTable } from "./table/OrdersLedgerTable";
 import { H5OrdersLedger } from "@h5/business/orders/ledger/H5OrdersLedger";
 import { columnKey, visibleColumnKeys } from "@/shared/lib/lists/listColumns";
@@ -15,20 +16,21 @@ type TableProps = ComponentProps<typeof OrdersLedgerTable>;
 type DetailProps = ComponentProps<typeof OrdersLedgerExpandedRow>;
 type H5Props = ComponentProps<typeof H5OrdersLedger>;
 
-function LedgerPanel({ list, editor, columns, priorityColumns, operatorUsername, onNavigate, createAction, mobile, active }: {
+function LedgerPanel({ deferFilters, list, editor, rowActions, operatorUsername, onNavigate, createAction, mobile, active }: {
   list: CardProps["list"] & TableProps["list"] & { load: DetailProps["load"] };
   editor: Pick<ReturnType<typeof useLedgerInlineEdit>, "openLedgerEditor"> & TableProps["editor"] & DetailProps["editor"] & H5Props["editor"] & {
     editorRegion?: Ref<HTMLDivElement>;
     detailTriggerId: (id: string) => string | undefined;
   };
-  columns: TableProps["columns"];
-  priorityColumns?: TableProps["columns"];
+  rowActions: Parameters<typeof useLedgerColumns>[0];
   operatorUsername: DetailProps["operatorUsername"];
   onNavigate?: DetailProps["onNavigate"];
   createAction?: ReactNode;
   mobile: boolean;
   active: boolean;
+  deferFilters?: boolean;
 }) {
+  const { columns, priorityColumns } = useLedgerColumns(rowActions, list.load, list.orders, active);
   const [commonFirst, setCommonFirst] = useState(false);
   const headerActions = !mobile && priorityColumns ? <div className="ledger-header-actions">
     <label title="仅调整本次查看顺序，关闭后恢复已配置的列序和固定列">
@@ -51,6 +53,17 @@ function LedgerPanel({ list, editor, columns, priorityColumns, operatorUsername,
         <LedgerOrderStatus status={order.status} />
       </span>,
     }} />;
+  // 快速返回时一次挂载工具栏与表格，慢请求仍允许在数据到达前使用筛选。
+  const [preparing, setPreparing] = useState(Boolean(deferFilters && !mobile && list.loading));
+  if (preparing && (!list.loading || mobile || list.loadError || list.summaryError)) setPreparing(false);
+  useEffect(() => {
+    if (!preparing) return;
+    const timer = window.setTimeout(() => setPreparing(false), 120);
+    return () => window.clearTimeout(timer);
+  }, [preparing]);
+  if (preparing) return <div className="ui-table-skeleton" role="status" aria-label="正在加载订单台账" aria-busy="true">
+    <span /><span /><span />
+  </div>;
   const renderCard = (children: ReactNode) => (
     <OrdersLedgerCard mobile={mobile} list={list} employees={editor.employees} createAction={headerActions}>{children}</OrdersLedgerCard>
   );

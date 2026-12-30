@@ -1,3 +1,4 @@
+import { useListFirstPaint } from "@/shared/reload/useListFirstPaint";
 import { useInventoryScroll } from "./useInventoryScroll";
 import { shouldDebounceKeyword, useBusinessSearch, useSearchSubmission } from "@/business/shared/businessSearch";
 import { useListDefaults } from "@/shared/lib/lists/listColumns";
@@ -15,6 +16,7 @@ import { useInventoryExport } from "./useInventoryExport";
 import { assertPageResponse, isValidFacetCounts } from "@/shared/lib/lists/pageResponse";
 
 export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDays, initialKeyword }: { active?: boolean; refreshKey?: number; initialAgeGtDays?: number; initialKeyword?: string }) {
+  const beginPaint = useListFirstPaint();
   const [rows, setRows] = useState<InventoryOrderRow[]>([]);
   const [inventoryStats, setInventoryStats] = useState<InventoryStats | null>(null);
   const [typeCounts, setTypeCounts] = useState<Record<string, number>>({});
@@ -31,7 +33,8 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const { ready: defaultsReady, sortDesc, setSortDesc, pageSize, setPageSize } = useListDefaults("INVENTORY");
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
-  const [listLoading, setListLoading] = useState(active);
+  // 预挂载时尚无首批数据，首次激活直接显示加载态，避免先渲染空表又同步重绘。
+  const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState(false);
   const [page, setPage] = useState(1);
   const [serverGameTypes, setServerGameTypes] = useState<string[]>([]);
@@ -98,7 +101,9 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
       // 只对请求发起前已经失效的移除标记采信强刷结果，不能用写入前的响应解除保护。
       const removed = removalOriginsRef.current;
       const expired = [...removed].filter(([, origin]) => !origin.current());
+      const firstPaint = beginPaint(signal);
       const data = await stocksApi.inventoryLedger(params, { signal, ...(returning || removalOriginsRef.current.size ? { fresh: true } : {}) });
+      if (firstPaint) await firstPaint;
       if (!loadSequence.isCurrent(requestId)) return;
       assertPageResponse(data, "库存列表数据不完整，请重新加载");
       if (!isValidFacetCounts(data.facet_total, data.type_counts)
@@ -154,7 +159,7 @@ export function useInventoryList({ active = true, refreshKey = 0, initialAgeGtDa
       if (pendingSearch.current === signal) pendingSearch.current = undefined;
       if (loadSequence.isCurrent(requestId)) setListLoading(false);
     }
-  }, [filters, page, pageSize, loadSequence, queryKey, pendingSearch]);
+  }, [beginPaint, filters, page, pageSize, loadSequence, queryKey, pendingSearch]);
   const reloadCurrent = useActiveReload(load, active);
 
   const wasActiveRef = useRef(false);

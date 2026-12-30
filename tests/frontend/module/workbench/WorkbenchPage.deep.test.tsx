@@ -19,6 +19,7 @@ import { orderTypesApi } from "@/shared/api/orders-api/order-types";
 import { gameTypesApi } from "@/shared/api/misc.api";
 import { employeesApi } from "@/shared/api/org.api";
 import { poolsApi } from "@/shared/api/pools.api";
+import { summaryEntry } from "@/workbench/overview/summaryEntry";
 import { useWorkbenchSummary } from "@/workbench/overview/useWorkbenchSummary";
 
 vi.mock("@/shared/api/cashflows.api");
@@ -52,6 +53,32 @@ beforeEach(() => {
 });
 
 describe("WorkbenchPage.deep：失败路径/计数/未覆盖入口", () => {
+  it("工作台首帧直接展示同会话当期已完成的汇总，旧范围和其他周期不能复用", async () => {
+    const previous = window.location.href;
+    const period = currentReportPeriod();
+    const fresh = workbenchSummary({ period, personal_orders: 17 });
+    try {
+      window.history.replaceState(null, "", "#/workbench");
+      for (const kind of ["current", "expired", "other"]) {
+        const offered = kind === "other" ? workbenchSummary({ period: null, personal_orders: 42 }) : fresh;
+        summaryEntry.offer(Promise.resolve(offered), () => kind !== "expired");
+        await Promise.resolve();
+        const view = renderHook(() => useWorkbenchSummary(true, period, true, period));
+        expect(view.result.current.loading).toBe(kind !== "current");
+        expect(view.result.current.summary).toBe(kind === "current" ? fresh : null);
+        await waitFor(() => expect(view.result.current.loading).toBe(false));
+        expect(view.result.current.summary?.period).toEqual(period);
+        expect(summaryEntry.peek()).toBeUndefined();
+        if (kind === "current") expect(workbenchApi.summary).not.toHaveBeenCalled();
+        view.unmount();
+      }
+      expect(workbenchApi.summary).toHaveBeenCalledTimes(2);
+    } finally {
+      summaryEntry.clear();
+      window.history.replaceState(null, "", previous);
+    }
+  });
+
   it("手机工作台仅读取同一身份和周期的短期数量快照，写入失效或过期后不再使用", () => {
     const now = vi.spyOn(Date, "now").mockReturnValue(100_000);
     try {

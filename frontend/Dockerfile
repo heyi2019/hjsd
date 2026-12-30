@@ -30,17 +30,17 @@ ENV VITE_API_BASE=/api
 RUN npm run build && mv dist/downloads /tmp/frontend-downloads
 # 独立构建，避免员工入口与游客入口共用会话、路由或静态资源目录。
 RUN ../node_modules/.bin/vite build --mode guest --outDir /tmp/guest-dist
-# 仅预压缩带版本的静态资源，保留原文件供不接受 gzip 的客户端使用。
-RUN find dist/assets -type f \( -name '*.js' -o -name '*.css' -o -name '*.svg' \) -size +1024c -exec gzip -9k {} +
+# 只处理员工站构建资源，保留原文件供不支持压缩的客户端使用。
+RUN node scripts/precompressAssets.mjs
 
-# 运行阶段用 alpine + apk nginx，17.7MB，替代 nginx:1.27-alpine 的 76.8MB。
-# 只跑静态文件与反代，不需要官方镜像附带的动态模块。
+# 运行阶段使用 Alpine 的 nginx 与配套静态压缩模块。
+# 只加载 Brotli 静态模块，运行时不做 Brotli 编码。
 # 已验证：limit_req_zone / limit_conn_zone / add_header / realip 均在 apk 版 nginx 编译进核心。
 FROM alpine:3.20
 
 # tzdata 保证日志时间与国内一致；nginx 包自带 nginx 用户，worker 进程以该身份运行。
 RUN sed -i 's|https://dl-cdn.alpinelinux.org/alpine|https://mirrors.aliyun.com/alpine|g' /etc/apk/repositories \
-    && apk add --no-cache nginx tzdata \
+    && apk add --no-cache nginx nginx-mod-http-brotli tzdata \
     && mkdir -p /run/nginx /var/log/nginx /etc/nginx/conf.d /etc/nginx/snippets \
     && cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
     && echo "Asia/Shanghai" > /etc/timezone \

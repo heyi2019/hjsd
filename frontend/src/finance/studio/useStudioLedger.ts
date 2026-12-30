@@ -1,25 +1,19 @@
 import { useFilterPagination } from "@/shared/hooks/useFilterPagination";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { studioExpensesApi } from "../../shared/api/studioExpenses.api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { peekStudioSummary, readStudioSummary, validSummary } from "./studioEntry";
+import type { studioExpensesApi } from "../../shared/api/studioExpenses.api";
 import { captureApiSession, normalizeError, type NormalizedError } from "../../shared/api/client";
 import { STUDIO_EXPENSE_ITEM_SET, STUDIO_INCOME_ITEM_SET } from "../../shared/lib/labels";
-import { isDecimalString } from "../../shared/lib/money";
 import { useOptionSetResource } from "@/shared/lib/options/optionSets";
 import type { PeriodState } from "../../shared/state/businessPeriod";
 import { useActiveReload } from "../../shared/reload/useActiveReload";
 
 export function useStudioLedger(periodState: PeriodState, active: boolean, defaultSize = 10, mobile = false) {
   const [sortDesc, setSortDesc] = useState(true);
-  const [settled, setSettled] = useState<{
-    key: string;
-    currentSession: () => boolean;
-    result: Awaited<ReturnType<typeof studioExpensesApi.summary>>;
-  }>();
   const expenseResource = useOptionSetResource(STUDIO_EXPENSE_ITEM_SET, periodState.ready && active);
   const incomeResource = useOptionSetResource(STUDIO_INCOME_ITEM_SET, periodState.ready && active);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<NormalizedError | null>(null);
   const [retrying, setRetrying] = useState(false);
   const retryInFlight = useRef(false);
@@ -38,7 +32,26 @@ export function useStudioLedger(periodState: PeriodState, active: boolean, defau
   const { page, pageSize, onPageChange, setPaging } = useFilterPagination(filterKey, defaultSize);
 
   const queryKey = JSON.stringify([filterKey, page, pageSize, mobile]);
+  const query = useMemo(() => ({
+    occurred_from: from || undefined,
+    occurred_to: to || undefined,
+    category,
+    ...(direction && { effective_direction: direction }),
+    sort_desc: sortDesc,
+    limit: pageSize,
+    offset: (page - 1) * pageSize,
+  }), [from, to, category, direction, sortDesc, pageSize, page]);
+  const [settled, setSettled] = useState<{
+    key: string;
+    currentSession: () => boolean;
+    result: Awaited<ReturnType<typeof studioExpensesApi.summary>>;
+  } | undefined>(() => {
+    if (mobile || !periodState.ready || !active) return;
+    const result = peekStudioSummary(query);
+    return result ? { key: queryKey, currentSession: captureApiSession(), result } : undefined;
+  });
   const summary = periodState.ready && settled?.key === queryKey && settled.currentSession() ? settled.result : null;
+  const [loading, setLoading] = useState(false);
 
   // 筛选条件变化会重新触发 load；用请求序号丢弃过期响应，避免切类目/改日期后
   // 旧请求后到覆盖新结果（与 useLedgerList 同一范式）。
@@ -46,22 +59,13 @@ export function useStudioLedger(periodState: PeriodState, active: boolean, defau
   const load = useCallback(async () => {
     const seq = loadSeqRef.start();
     const currentSession = captureApiSession();
-    setLoading(true);
+    if (mobile || !peekStudioSummary(query)) setLoading(true);
     try {
       // 明细与已入账汇总一次取回：什么算工作室收支、收入/支出/净额怎么加，全在
       // service.studio_summary 里。前端不再拉两次、不再按 source 过滤、不再 reduce。
-      const result = await studioExpensesApi.summary({
-        occurred_from: from || undefined,
-        occurred_to: to || undefined,
-        category,
-        ...(direction && { effective_direction: direction }),
-        sort_desc: sortDesc,
-        limit: pageSize,
-        offset: (page - 1) * pageSize,
-      });
+      const result = await readStudioSummary(query);
       if (!loadSeqRef.isCurrent(seq)) return;
-      if (!result || ![result.income, result.expense, result.net].every(isDecimalString)
-        || !Number.isSafeInteger(result.count) || result.count < 0 || !Array.isArray(result.items)) {
+      if (!validSummary(result)) {
         throw new Error("工作室收支汇总数据不完整，请重新加载");
       }
       const lastPage = Math.max(1, Math.ceil(result.count / pageSize));
@@ -69,7 +73,8 @@ export function useStudioLedger(periodState: PeriodState, active: boolean, defau
         setPaging({ filterKey, page: lastPage, pageSize });
         return;
       }
-      setSettled({ key: queryKey, currentSession, result });
+      setSettled(previous => previous?.key === queryKey && previous.result === result && previous.currentSession()
+        ? previous : { key: queryKey, currentSession, result });
       setError(null);
     } catch (err) {
       if (loadSeqRef.isCurrent(seq)) {
@@ -80,7 +85,7 @@ export function useStudioLedger(periodState: PeriodState, active: boolean, defau
     } finally {
       if (loadSeqRef.isCurrent(seq)) setLoading(false);
     }
-  }, [category, direction, from, to, filterKey, page, pageSize, sortDesc, queryKey]);
+  }, [filterKey, page, pageSize, queryKey, query, mobile]);
   const reloadCurrent = useActiveReload(load, active && periodState.ready);
 
   useEffect(() => {

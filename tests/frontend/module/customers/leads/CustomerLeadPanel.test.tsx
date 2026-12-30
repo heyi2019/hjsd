@@ -256,7 +256,7 @@ describe("客户中心工具栏搜索", () => {
     await ui.type(screen.getByRole("searchbox", { name: "搜索客户需求" }), "张三{enter}");
     await ui.click(screen.getByRole("button", { name: /待跟进.*1/ }));
     const filters = { keyword: "张三", created_from: period.from, created_to: period.to, offset: 0 };
-    await waitFor(() => expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ ...filters, status: "OPEN" })));
+    await waitFor(() => expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ ...filters, status: "OPEN" }), { signal: expect.any(AbortSignal) }));
     await ui.click(screen.getByRole("button", { name: "清除待跟进筛选" }));
     await waitFor(() => {
       const params = vi.mocked(leadsApi.page).mock.lastCall?.[0];
@@ -328,7 +328,13 @@ describe("客户中心工具栏搜索", () => {
     await within(await screen.findByRole("region", { name: "需求详情" })).findByText("卖个号");
     expect(screen.queryByRole("button", { name: "转单" })).toBeNull();
     expect(screen.queryByRole("button", { name: "关闭" })).toBeNull();
+    const detailSignal = vi.mocked(leadsApi.get).mock.lastCall?.[2];
+    const historySignal = vi.mocked(leadsApi.history).mock.lastCall?.[2];
+    expect(detailSignal?.aborted).toBe(false);
+    expect(historySignal?.aborted).toBe(false);
     await ui.click(screen.getByRole("button", { name: "返回需求列表" }));
+    expect(detailSignal?.aborted).toBe(true);
+    expect(historySignal?.aborted).toBe(true);
     await ui.click((await screen.findByText("LD-1")).closest("button")!);
     await within(await screen.findByRole("region", { name: "需求详情" })).findByText("找一个号");
     expect(screen.getByRole("button", { name: "转单" })).toBeVisible();
@@ -437,18 +443,25 @@ describe("客户中心工具栏搜索", () => {
     const customer = renderHook(() => useCustomerList({ active: true }));
     const counterparty = renderHook(() => useCounterpartyList(true));
     const lead = renderHook(() => useCustomerLeadList(true));
+    const previous = [
+      vi.mocked(counterpartiesApi.page).mock.lastCall?.[1]?.signal,
+      vi.mocked(leadsApi.page).mock.lastCall?.[1]?.signal,
+      vi.mocked(leadsApi.summary).mock.lastCall?.[1]?.signal,
+    ];
+    expect(previous.map(signal => signal?.aborted)).toEqual([false, false, false]);
     const oldRefresh = [customer.result.current.load, counterparty.result.current.load, lead.result.current.load];
     act(() => {
       customer.result.current.setKeyword("新客户筛选");
       counterparty.result.current.setKeyword("新合作方筛选");
       lead.result.current.setKeyword("新需求筛选");
     });
-    await waitFor(() => expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "新需求筛选" })));
+    await waitFor(() => expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "新需求筛选" }), { signal: expect.any(AbortSignal) }));
+    expect(previous.map(signal => signal?.aborted)).toEqual([true, true, true]);
     await act(async () => { await Promise.all(oldRefresh.map((refresh) => refresh())); });
-    expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "新客户筛选" }));
-    expect(counterpartiesApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "新合作方筛选" }));
-    expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "新需求筛选" }));
-    expect(leadsApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "新需求筛选" }));
+    expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "新客户筛选" }), { signal: expect.any(AbortSignal) });
+    expect(counterpartiesApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "新合作方筛选" }), { signal: expect.any(AbortSignal) });
+    expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "新需求筛选" }), { signal: expect.any(AbortSignal) });
+    expect(leadsApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "新需求筛选" }), { signal: expect.any(AbortSignal) });
   });
 
   it("客户、合作方与需求列表卸载后旧刷新回调不再请求", async () => {
@@ -490,7 +503,7 @@ describe("客户中心工具栏搜索", () => {
     await waitFor(() => expect(customer.result.current.rows?.length).toBe(1));
     act(() => { customer.result.current.setPage(2); });
     await waitFor(() => expect(customer.result.current.page).toBe(1));
-    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 })));
+    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 }), { signal: expect.any(AbortSignal) }));
     expect(customer.result.current.rows?.[0]?.customer_no).toBe("CUS-1");
   });
 
@@ -532,9 +545,9 @@ describe("客户中心工具栏搜索", () => {
     expect(screen.getByRole("button", { name: "搜索合作方" })).toBeInTheDocument();
     expect(search.compareDocumentPosition(screen.getByTestId("toolbar-date")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await ui.type(search, "同行甲{enter}");
-    await waitFor(() => expect(counterpartiesApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "同行甲", offset: 0 })));
+    await waitFor(() => expect(counterpartiesApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "同行甲", offset: 0 }), { signal: expect.any(AbortSignal) }));
     await ui.clear(search);
-    await waitFor(() => expect(counterpartiesApi.page).toHaveBeenLastCalledWith(expect.not.objectContaining({ keyword: expect.anything() })));
+    await waitFor(() => expect(counterpartiesApi.page).toHaveBeenLastCalledWith(expect.not.objectContaining({ keyword: expect.anything() }), { signal: expect.any(AbortSignal) }));
   });
 
   it("需求池按关键词查询列表和统计，并将日历放在搜索之后", async () => {
@@ -543,8 +556,8 @@ describe("客户中心工具栏搜索", () => {
     expect(screen.getByRole("button", { name: "搜索客户需求" })).toBeInTheDocument();
     expect(search.compareDocumentPosition(screen.getByTestId("toolbar-date")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await ui.type(search, "张三{enter}");
-    await waitFor(() => expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "张三", offset: 0 })));
-    await waitFor(() => expect(leadsApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "张三" })));
+    await waitFor(() => expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "张三", offset: 0 }), { signal: expect.any(AbortSignal) }));
+    await waitFor(() => expect(leadsApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: "张三" }), { signal: expect.any(AbortSignal) }));
   });
 });
 
@@ -833,7 +846,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     expect(screen.getByTitle("2")).toBeVisible();
     expect(screen.getByText("需求总数").closest(".ui-stat")).toHaveTextContent("-");
     await ui.click(screen.getByTitle("2"));
-    await waitFor(() => expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 10 })));
+    await waitFor(() => expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 10 }), { signal: expect.any(AbortSignal) }));
     expect(leadsApi.summary).toHaveBeenCalledTimes(1);
     await act(async () => { finish({ total_count: 11, open_count: 3 }); await pending; });
     expect(screen.getByText("待跟进", { selector: ".ui-stat__label" }).closest(".ui-stat")).toHaveTextContent("3");
@@ -863,7 +876,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     const modal = screen.getByText("关闭客户需求").closest(".ant-modal-content") as HTMLElement;
     await ui.type(within(modal).getByLabelText("关闭原因"), "客户取消");
     await ui.click(within(modal).getByRole("button", { name: "确认关闭" }));
-    await waitFor(() => expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 })));
+    await waitFor(() => expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 }), { signal: expect.any(AbortSignal) }));
     expect(await screen.findByText("LD-1")).toBeVisible();
   });
 
@@ -999,7 +1012,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     expect(leadsApi.summary).toHaveBeenCalledTimes(1);
     await act(async () => { finish(pageResponse([{ ...leads[0], lead_no: "LD-PAGE2" }], { total: 11, limit: 10, offset: 10 })); await pending; });
     expect(await screen.findByText("LD-PAGE2")).toBeInTheDocument();
-    expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 10, offset: 10 }));
+    expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 10, offset: 10 }), { signal: expect.any(AbortSignal) });
   });
   it("需求池在后续页切换周期时只请求新周期第一页", async () => {
     vi.mocked(leadsApi.page).mockImplementation(async (params) => pageResponse(
@@ -1015,7 +1028,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     view.rerender(<CustomerLeadPanel createdPeriod={{ from: "2026-11-01", to: "2026-11-30" }} />);
     await screen.findByText("LD-1");
     expect(leadsApi.page).toHaveBeenCalledTimes(1);
-    expect(leadsApi.page).toHaveBeenCalledWith(expect.objectContaining({ offset: 0, created_from: "2026-11-01" }));
+    expect(leadsApi.page).toHaveBeenCalledWith(expect.objectContaining({ offset: 0, created_from: "2026-11-01" }), { signal: expect.any(AbortSignal) });
     expect(leadsApi.summary).toHaveBeenCalledTimes(1);
   });
   it("需求池首屏按后台分页加载客户、需求和统计", async () => {
@@ -1030,7 +1043,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
     const shell = document.querySelector(".customer-lead-shell");
     expect(shell).toBeTruthy();
     expect(within(shell as HTMLElement).getByText("客户需求池")).toBeInTheDocument();
-    expect(leadsApi.page).toHaveBeenCalledWith({ limit: 10, offset: 0 });
+    expect(leadsApi.page).toHaveBeenCalledWith({ limit: 10, offset: 0 }, { signal: expect.any(AbortSignal) });
   });
 
   it("无需求时显示空态文案", async () => {
@@ -1063,7 +1076,7 @@ describe("CustomerLeadPanel：客户需求池", () => {
 
     view.rerender(<CustomerLeadPanel active />);
     expect(await screen.findByText("LD-1")).toBeInTheDocument();
-    await waitFor(() => expect(leadsApi.page).toHaveBeenCalledWith({ limit: 10, offset: 0 }));
+    await waitFor(() => expect(leadsApi.page).toHaveBeenCalledWith({ limit: 10, offset: 0 }, { signal: expect.any(AbortSignal) }));
   });
 
 

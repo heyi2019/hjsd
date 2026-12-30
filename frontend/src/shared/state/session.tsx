@@ -1,3 +1,4 @@
+import type { prepareInitialProfile } from "./initialProfile";
 import { loadTeamScope, resetTeamScope, resolveTeamScope } from "../api/teamSelection";
 import { USER_ROLE_LABEL } from "../lib/labels";
 /** 权限点：以后端 `core/security.py` 的 `PERM_*` 为唯一来源。
@@ -5,7 +6,7 @@ import { USER_ROLE_LABEL } from "../lib/labels";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createReferenceRecovery } from "../reload/connectionRecovery";
 import type { ReactNode } from "react";
-import { ACCESS_TOKEN_KEY, captureApiSession, clearApiCache, changePassword as changePasswordApi, changeUsername as changeUsernameApi, currentDevUser, currentUser as currentUserApi, login as loginApi, logout as logoutApi, setDevUser as persistDevUser } from "../api/client";
+import { ACCESS_TOKEN_KEY, clearApiCache, changePassword as changePasswordApi, changeUsername as changeUsernameApi, currentDevUser, currentUser as currentUserApi, login as loginApi, logout as logoutApi, setDevUser as persistDevUser } from "../api/client";
 
 export const ALL_PERMISSIONS = [
   "order.read",
@@ -308,20 +309,6 @@ function retainList<T extends string | number>(previous: T[], next: T[]) {
     ? previous : next;
 }
 
-// 在 React 初始化期间发起同一次身份读取，不缓存权限，也不跨账号复用。
-export function prepareInitialProfile() {
-  if (!import.meta.env.DEV && !localStorage.getItem(ACCESS_TOKEN_KEY)) return;
-  const current = captureApiSession();
-  let pending: ReturnType<typeof currentUserApi> | undefined = currentUserApi();
-  // 组件挂载前请求就可能失败。错误仍交给下方的会话恢复流程。
-  void pending.catch(() => undefined);
-  return () => {
-    const request = pending;
-    pending = undefined;
-    return current() ? request : undefined;
-  };
-}
-
 export function SessionProvider({
   children,
   initialProfile,
@@ -378,7 +365,7 @@ export function SessionProvider({
       try {
         const initial = firstProfile.current;
         firstProfile.current = undefined;
-        const current = await (initial?.() ?? currentUserApi());
+        const current = await (initial?.(isCurrent) ?? currentUserApi());
         if (!isCurrent()) return;
         setSessionError(null);
         setRole(current.role.toLowerCase());

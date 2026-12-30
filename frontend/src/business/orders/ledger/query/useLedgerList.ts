@@ -14,6 +14,7 @@ import { useSession } from "@/shared/state/session";
 import { useGameReferences } from "@/shared/hooks/useGameReferences";
 import { useEmployeeOptions } from "@/shared/hooks/useEmployeeOptions";
 import type { BusinessFilterKey, BusinessModeFilterKey } from "@/business/orders/helpers";
+import { useListFirstPaint } from "@/shared/reload/useListFirstPaint";
 import { useLedgerScroll } from "./useLedgerScroll";
 import { useLedgerExport } from "../exporting/useLedgerExport";
 import { useLedgerSummary } from "../summary/useLedgerSummary";
@@ -44,6 +45,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   const [pageTotal, setPageTotal] = useState(0);
   const previousListQuery = useRef<{ keyword: string | undefined; filters: string; revision: number } | null>(null);
   const [loadError, setLoadError] = useState<{ message: string; code?: string } | null>(null);
+  // 预挂载时尚无首批数据，首次激活直接显示加载态，避免先渲染空表又同步重绘。
   const [loading, setLoading] = useState(!deferPage);
   const [mineOrders, setMineOrders] = useState(initialMine);
   const requestSequence = useRecoverableQuery(active);
@@ -115,25 +117,30 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   // 普通切回沿用当前筛选，只有外部指定条件时才等待筛选同步。
   const hasEntryFilters = Boolean(initialMine || initialStatus || initialKeyword !== undefined || initialTradeDateFrom || initialTradeDateTo);
   const queryReady = !hasEntryFilters || initializedQueryKey === initialQueryKey;
-  const { ledgerSummary, gameTypes, summaryLoading, summaryError, loadSummary, loadPage } = useLedgerSummary(
+  const { ledgerSummary, gameTypes, summaryLoading, summaryError, loadSummary, loadPage, preparePage } = useLedgerSummary(
     summaryFilters, active && defaultsReady && queryReady, searchRevision,
   );
   const beginList = useListResume(active);
+  const beginPaint = useListFirstPaint({ narrowPreloaded: !active });
   useLedgerScroll(active && queryReady && defaultsReady && !deferPage,
     JSON.stringify([queryFilters, page, pageSize, ledgerSortDesc, mobile]));
   // 仅保留当前身份、当前查询和页码的成功结果。分润写入会使普通 GET 缓存失效。
   const displayed = useRef<{ key: string; current: () => boolean; saved: boolean } | null>(null);
   const [allocationComplete, setAllocationComplete] = useState(false);
+  const pageParams = useMemo(() => ({
+    ...queryFilters, sort_desc: ledgerSortDesc, limit: pageSize, offset: (page - 1) * pageSize,
+  }), [queryFilters, ledgerSortDesc, pageSize, page]);
+  // 只在首次按下时启动已确定的普通查询。正式加载仍经过同一 GET 去重层和请求序号校验。
+  const prepareFirstPage = () => {
+    if (mobile || active || !defaultsReady || !queryReady || hasEntryFilters || page !== 1
+      || allocationStatus !== "all" || keyword || ledgerSummary || orders.length || loadError || summaryError) return;
+    preparePage(pageParams);
+  };
   const loadList = useCallback(async (refresh = false) => {
     if (!mounted.current) return;
     const { token: requestId, signal } = requestSequence.startRead();
     pendingSearch.current = signal;
-    const params = {
-      ...queryFilters,
-      sort_desc: ledgerSortDesc,
-      limit: pageSize,
-      offset: (page - 1) * pageSize,
-    };
+    const params = pageParams;
     const key = JSON.stringify(params);
     if (!mobile || displayed.current?.key !== key || !displayed.current.current()) {
       displayed.current = null;
@@ -142,7 +149,10 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
     const display = beginList(params);
     setLoading(!display.resume);
     try {
+      // 仅窄窗预挂台账首次激活时让出绘制机会。直达、触屏和后续查询立即消费结果。
+      const paint = beginPaint(signal);
       const result = await loadPage(params, refresh, signal);
+      if (paint) await paint;
       if (!mounted.current || !requestSequence.isCurrent(requestId)) return;
       assertPageResponse(result);
       const lastPage = Math.max(1, Math.ceil(result.total / pageSize));
@@ -179,7 +189,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
       if (pendingSearch.current === signal) pendingSearch.current = undefined;
       if (mounted.current && requestSequence.isCurrent(requestId)) setLoading(false);
     }
-  }, [queryFilters, ledgerSortDesc, page, pageSize, requestSequence, mounted, loadPage, beginList, mobile, pendingSearch]);
+  }, [pageParams, page, pageSize, requestSequence, mounted, loadPage, beginList, beginPaint, mobile, pendingSearch]);
 
   useEffect(() => {
     if (active && hasEntryFilters) {
@@ -264,6 +274,7 @@ export function useLedgerList(params: { active: boolean; initialMine: boolean; i
   };
 
   return {
+    prepareFirstPage,
     allocationComplete,
     reloadAfterAllocation,
     orders,

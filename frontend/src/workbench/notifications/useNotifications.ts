@@ -1,3 +1,4 @@
+import { canWarmModules } from "@/shared/lib/networkWarmup";
 import { pageLoaders } from "@/app/pageLoaders";
 import { OrdersLedgerPanel } from "@/business/businessPanels";
 import { canViewOrderAllocation } from "@/shared/lib/inventory/inventoryPermissions";
@@ -37,7 +38,7 @@ export function useNotifications({
     && canViewOrderAllocation(can) && notifications.some(isPendingAllocation);
   useEffect(() => {
     // 消息可见时只准备代码，点击并确认目标订单后才读取分润。
-    if (!hasAllocationEntry || !warmAllocation) return;
+    if (!hasAllocationEntry || !warmAllocation || !canWarmModules()) return;
     void pageLoaders.business().catch(() => undefined);
     void OrdersLedgerPanel.preload();
   }, [hasAllocationEntry, warmAllocation]);
@@ -120,6 +121,7 @@ export function useNotifications({
   useEffect(() => { setSelected(null); }, [active, category, dataOwnerKey]);
   useEffect(() => {
     if (!active) return;
+    const firstRead = cursor.current.generation === 0;
     cursor.current = { seen: new Set(), messageIds: new Set(), done: false, generation: cursor.current.generation + 1, loading: true };
     // 只在原视图重新读取首屏时保留展示，快照不参与新一轮游标、去重或已读操作。
     const previous = previousView.current;
@@ -127,15 +129,18 @@ export function useNotifications({
     const retaining = previous.dataOwnerKey === dataOwnerKey && previous.category === category
       && previous.preview === preview && (notifications.length > 0 || (!hasMore && !notificationError));
     previousView.current = { dataOwnerKey, category, preview };
-    setSnapshot(retaining ? { items: notifications, details: detailState.details } : null);
     setDataOwner(dataOwnerKey);
-    setNotifications([]);
-    detailState.reset();
-    setNotificationError(null);
-    setRetryItem(null);
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
-    setHasMore(true);
-    setNotificationLoading(true);
+    // 初次读取已是空列表，写 scrollTop 会迫使浏览器同步布局整个工作台。
+    if (!firstRead) {
+      setSnapshot(retaining ? { items: notifications, details: detailState.details } : null);
+      setNotifications([]);
+      detailState.reset();
+      setNotificationError(null);
+      setRetryItem(null);
+      if (scrollRef.current) scrollRef.current.scrollTop = 0;
+      setHasMore(true);
+      setNotificationLoading(true);
+    }
     reminderSync.start();
     cursor.current.loading = false;
     void loadMore();
@@ -144,9 +149,10 @@ export function useNotifications({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, preview, reload, category, dataOwnerKey]);
   useEffect(() => {
+    if (!active || notificationLoading || !hasMore || notificationError) return;
     const el = scrollRef.current;
     const needsMore = preview ? notifications.length < LATEST_PREVIEW_SIZE : el && el.scrollHeight <= el.clientHeight + 1;
-    if (active && !notificationLoading && hasMore && !notificationError && needsMore) void loadMore();
+    if (needsMore) void loadMore();
     // 只有列表不足以滚动时自动补页。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, preview, notifications.length, notificationLoading, hasMore, notificationError]);

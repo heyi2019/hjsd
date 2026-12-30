@@ -1,3 +1,4 @@
+import { preloadLedgerDetail } from "@/business/shared/order_detail/LedgerOrderDetail";
 import { detailOptions, matchesDetail, useDetailCache } from "@/business/shared/order_detail/useDetailCache";
 import { useDetailRequests } from "@/business/shared/order_detail/useDetailRequests";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -198,7 +199,11 @@ export function useLedgerInlineEdit(params: { deferEmployees?: boolean; onDetail
     orderDetailEditor.cancelPendingOpen();
     // 手风琴：一次只展开一行，避免多行展开同时挂载多份详情导致 DOM 与页面长度翻倍。
     setExpandedOrderIds(expanded ? [String(record.id)] : []);
-    if (expanded && record.account_id != null) void loadLedgerOrderDetail(record.id, record.account_id);
+    if (expanded && record.account_id != null) {
+      // 展开行要等执行详情才能挂载。先并行加载组件，避免弱网多等一轮往返。
+      void loadLedgerOrderDetail(record.id, record.account_id);
+      void preloadLedgerDetail();
+    }
   };
 
   const cancelInlineEdit = () => {

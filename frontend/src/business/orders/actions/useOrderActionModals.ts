@@ -1,5 +1,4 @@
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
-import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { activeEmployeeList, activePoolList } from "@/shared/lib/referenceOptions";
 import { useRef, useState } from "react";
 import { normalizeError } from "../../../shared/api/client";
@@ -38,7 +37,6 @@ export function useOrderActionModals({
   loadLedgerDetail,
   actionRequest,
 }: OrderActionModalsDeps) {
-  const mobile = useH5Viewport();
   const [orderRebateTarget, setOrderRebateTarget] = useState<Account | null>(null);
   const orderSaleRef = useRef<((account: Account) => void) | null>(null);
   const [orderConsignmentTarget, setOrderConsignmentTarget] = useState<{ detail: AccountExecutionDetail; orderId: number } | null>(null);
@@ -83,13 +81,11 @@ export function useOrderActionModals({
       appMessage.warning("该订单未关联库存账号，无法执行账号动作");
       return null;
     }
-    // 售出只需账号摘要，复用详情预览。作图必须读取原图。
+    // 作图编辑需要原件，其余动作只读取图片引用。寄售状态每次重新核验。
     if (mode === "sale") preloadSaleFields(sourceOrder.order_type);
-    const preview = mode === "sale" || (mobile && mode !== "originals");
-    const options = { ...(preview && { imagePreviews: true }), ...(mode === "consignment" && { fresh: true }) };
-    const detail = preview || mode === "consignment"
-      ? await ordersApi.executionDetail(sourceOrder.id, options)
-      : await ordersApi.executionDetail(sourceOrder.id);
+    const detail = mode === "originals"
+      ? await ordersApi.executionDetail(sourceOrder.id)
+      : await ordersApi.executionDetail(sourceOrder.id, { imagePreviews: true, ...(mode === "consignment" && { fresh: true }) });
     assertExecutionAccount(detail, sourceOrder.account_id, "订单");
     return detail;
   };

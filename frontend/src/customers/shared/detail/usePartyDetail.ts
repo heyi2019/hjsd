@@ -4,7 +4,7 @@ import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 
 type Selection<Id> = { id: Id };
 
-export function usePartyDetail<T, Id extends string | number>(selection: Selection<Id> | null, fetchDetail: (id: Id) => Promise<T>, keepCurrent = false) {
+export function usePartyDetail<T, Id extends string | number>(selection: Selection<Id> | null, fetchDetail: (id: Id, signal: AbortSignal) => Promise<T>, keepCurrent = false) {
   const request = useRecoverableQuery(selection !== null);
   const [state, setState] = useState<{
     selection: Selection<Id>;
@@ -15,13 +15,13 @@ export function usePartyDetail<T, Id extends string | number>(selection: Selecti
 
   const loadDetail = useCallback(async () => {
     if (!selection) return;
-    const token = request.start();
+    const { token, signal } = request.startRead();
     setState(previous => ({
       selection, data: keepCurrent && previous?.selection === selection ? previous.data : null,
       error: null, loading: true,
     }));
     try {
-      const data = await fetchDetail(selection.id);
+      const data = await fetchDetail(selection.id, signal);
       if (request.isCurrent(token)) setState({ selection, data, error: null, loading: false });
     } catch (error) {
       request.onFailure(token, error, loadDetail);

@@ -3,11 +3,13 @@ import { useSession } from "@/shared/state/session";
 import { isEditableAccountType } from "@/business/shared/inventory/inventory-logic";
 import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
 import { H5InventoryLedger } from "@h5/business/inventory/InventoryPanel/H5InventoryLedger";
-import { Dropdown } from "antd";
-import { memo, type ReactNode } from "react";
+import { Dropdown, type TableProps } from "antd";
+import { useNavigationHandler } from "@/shared/hooks/useNavigationHandler";
+import { memo, useMemo, type ReactNode } from "react";
 import { useListFilterExpansion } from "@/shared/ui/toolbar/useListFilterExpansion";
 import { DataTable, ExportButton, StatRow, StatusTag } from "@/shared/ui";
-import { OrderDetail } from "@/business/shared/order_detail/LedgerOrderDetail";
+import { canWarmModules } from "@/shared/lib/networkWarmup";
+import { OrderDetail, preloadLedgerDetail } from "@/business/shared/order_detail/LedgerOrderDetail";
 import { ReferenceDataErrors } from "@/business/shared/order_detail/editing/ReferenceDataErrors";
 import type { InventoryController } from "../useInventoryController";
 import { inventoryRowKey, type InventoryOrderRow } from "../types";
@@ -17,6 +19,19 @@ import { visibleInventoryIdentifiers } from "@/business/shared/inventory/invento
 import { DesktopLedger } from "@/business/shared/DesktopLedger";
 import { visibleColumnKeys } from "@/shared/lib/lists/listColumns";
 import "./InventoryLedger.css";
+
+function rowKey(row: InventoryOrderRow) {
+  return inventoryRowKey(row.id, row.account.id);
+}
+
+// 按下只准备代码。取消手势、操作列按钮均不触发订单读取。
+const prepareInventoryRow: TableProps<InventoryOrderRow>["onRow"] = () => ({
+  onPointerDown(event) {
+    if (!event.isPrimary || event.button !== 0 || event.currentTarget.classList.contains("ant-table-row-expanded")) return;
+    if (event.target instanceof Element && event.target.closest("button:not(.ant-table-row-expand-icon),a,input,[role=button]")) return;
+    if (canWarmModules() && navigator.onLine) void preloadLedgerDetail();
+  },
+});
 
 function InventoryLedgerView({ list, detail, actions, createAction }: {
   list: InventoryController["list"];
@@ -64,6 +79,19 @@ function InventoryLedgerView({ list, detail, actions, createAction }: {
     handleExpand,
     openPartyCard,
   } = actions;
+
+  const onPageChange = useNavigationHandler((nextPage: number, nextSize: number) => {
+    setPage(nextPage);
+    setPageSize(nextSize);
+  });
+  const onExpand = useNavigationHandler((expanded: boolean, row: InventoryOrderRow) => void handleExpand(expanded, row));
+  // 收起时没有详情需要绘制。复用配置，让保留的列表切回时跳过表格重绘。
+  const collapsed = useMemo(() => ({
+    expandedRowKeys: [],
+    expandedRowRender: () => null,
+    expandRowByClick: true,
+    onExpand,
+  }), [onExpand]);
 
   const exportAction = (
     <Dropdown
@@ -160,26 +188,28 @@ function InventoryLedgerView({ list, detail, actions, createAction }: {
       {toolbar}
       {filterSummary}
       <DataTable
+        deferInitialHeader
         className="inventory-table"
+        onRow={canReadOrder ? prepareInventoryRow : undefined}
         columns={displayColumns}
         rows={rows}
         loadFailed={Boolean(list.listError)}
         loading={list.listLoading}
-        rowKey={(row) => inventoryRowKey(row.id, row.account.id)}
+        rowKey={rowKey}
         page={page}
         pageSize={pageSize}
         total={list.totalCount}
         controlledPaging
-        expandable={canReadOrder ? {
+        expandable={!canReadOrder ? undefined : !expandedOrderIds.length ? collapsed : {
           expandedRowKeys: expandedOrderIds,
           expandedRowRender: row => inlineEditId === row.account.id
             ? <div ref={detail.editorRegion}>{renderDetail(row)}</div> : renderDetail(row),
           expandRowByClick: true,
-          onExpand: (expanded, row) => void handleExpand(expanded, row),
-        } : undefined}
+          onExpand,
+        }}
         emptyText={emptyText}
         pagination={list.listError ? false : undefined}
-        onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
+        onPageChange={onPageChange}
       />
     </DesktopLedger>
   );

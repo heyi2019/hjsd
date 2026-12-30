@@ -336,6 +336,24 @@ describe("ReportsPage：经营中心报表", () => {
     expect(await screen.findByText("FUTURE_MODE")).toBeInTheDocument();
     expect(screen.getByText("FUTURE_BUSINESS（HS）")).toBeInTheDocument();
   });
+  it("分润对账打开订单先展示出库日期，缺少出库日期时展示入库日期", async () => {
+    const rows = [
+      { order_id: 42, order_no: "HS0042", inventory_date: "2026-10-01", outbound_date: "2026-11-01", profit_base: "50", orders: [] },
+      { order_id: 43, order_no: "HS0043", inventory_date: "2026-10-02", outbound_date: null, profit_base: "10", orders: [] },
+    ];
+    resolveMock(vi.mocked(reportsApi.commission), commissionResponse(rows, { order_count: 2, profit_base: "60" }));
+    vi.mocked(ordersApi.executionDetail).mockImplementation(() => new Promise<never>(() => {}));
+    renderLight(<Commission range={{ params: {}, picker: null }} />, { user: "admin" });
+    for (const [name, date] of [["HS0042", "出库日期2026-11-01"], ["HS0043", "入库日期2026-10-02"]]) {
+      await ui.click(await screen.findByRole("button", { name }));
+      const preview = await screen.findByRole("group", { name: "订单摘要" });
+      expect(preview).toHaveAttribute("aria-busy", "true");
+      expect(preview).toHaveTextContent(name);
+      expect(preview).toHaveTextContent(date);
+      expect(preview).not.toHaveTextContent("核算日期");
+      await ui.click(within(screen.getByRole("dialog", { name: "订单详情" })).getByRole("button", { name: "Close" }));
+    }
+  });
   it.each(["订单利润", "分润对账"])("%s 中修改资金明细后刷新报表", async (report) => {
     const profitRows = [{ order_id: 42, order_no: "HS0042", order_type: "HS", sale_date: "2026-11-01", status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50" }];
     const commissionRows = [{ order_id: 42, order_no: "HS0042", inventory_date: "2026-10-01", outbound_date: "2026-11-01", profit_base: "50", orders: [] }];
@@ -456,10 +474,17 @@ describe("ReportsPage：经营中心报表", () => {
       order_id: 44, order_no: "HS0044", order_type: "HS", sale_date: "2026-11-01",
       status: "COMPLETED", income: "100", cost: "50", rebate: "0", net_profit: "50",
     }], { income: "100", cost: "50", rebate: "0", net_profit: "50" }));
-    vi.mocked(ordersApi.executionDetail).mockRejectedValue(new Error("未关联库存账号"));
+    vi.mocked(ordersApi.executionDetail)
+      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 503 } })
+      .mockRejectedValue({ isAxiosError: true, response: { status: 404, data: {
+        code: "RESOURCE_NOT_FOUND", message: "订单未关联库存账号",
+      } } });
     vi.mocked(ordersApi.get).mockResolvedValue({ id: 44, order_no: "HS0044", order_type: "HS", account_id: null, trade_date: "2026-11-01", events: [], cashflows: [], rebates: [] } as never);
     renderLight(<OrderProfit range={{ params: {}, picker: null }} />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "HS0044" }));
+    expect(await screen.findByText("服务暂时不可用，请稍后重试。")).toBeInTheDocument();
+    expect(ordersApi.get).not.toHaveBeenCalled();
+    await ui.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("该订单未关联库存账号，以下为订单记录。")).toBeInTheDocument();
     expect(ordersApi.get).toHaveBeenCalledTimes(1);
   });
@@ -472,6 +497,11 @@ describe("ReportsPage：经营中心报表", () => {
     vi.mocked(ordersApi.executionDetail).mockReturnValue(new Promise((_resolve, reject) => { rejectDetail = reject; }));
     renderLight(<OrderProfit range={{ params: {}, picker: null }} />, { user: "admin" });
     await ui.click(await screen.findByRole("button", { name: "HS0045" }));
+    const preview = await screen.findByRole("group", { name: "订单摘要" });
+    expect(preview).toHaveAttribute("aria-busy", "true");
+    expect(preview).toHaveTextContent("HS0045");
+    expect(preview).toHaveTextContent("核算日期2026-11-01");
+    expect(preview).toHaveTextContent("正在更新订单详情");
     await ui.click(within(await screen.findByRole("dialog", { name: "订单详情" })).getByRole("button", { name: "Close" }));
     await act(async () => { rejectDetail(new Error("迟到失败")); });
     expect(ordersApi.get).not.toHaveBeenCalled();

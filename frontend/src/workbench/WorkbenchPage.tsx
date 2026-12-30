@@ -1,3 +1,4 @@
+import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import "./WorkbenchPage.css";
 import { PendingTasks } from "./overview/PendingTasks";
 /** 工作台：优先动作 + 当前登录用户的轻量关注卡片。
@@ -12,7 +13,8 @@ import { money } from "../shared/lib/format";
 import { normalizeError } from "../shared/api/client";
 import { notificationsApi } from "../shared/api/notifications.api";
 import { useRequestSession } from "../shared/hooks/useLatestRequest";
-import { ErrorBanner, PageHeader } from "../shared/ui";
+import { ErrorBanner } from "../shared/ui/ErrorBanner";
+import { PageHeader } from "../shared/ui/PageHeader";
 import { appMessage } from "../shared/ui/appFeedback";
 import type { BusinessCenterEntryTab } from "../business/businessCenter";
 import { WorkbenchLayoutEditor } from "./preferences/WorkbenchLayoutEditor";
@@ -61,11 +63,15 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
   const summary = periodState.ready && matchesPeriod ? loadedSummary : null;
   const summaryLoading = loading || !periodState.ready || (loadedSummary !== null && !matchesPeriod);
   const [inboxReady, setInboxReady] = useState(false);
-  // 汇总和消息各自显示，不互相等待。仅后台预热等待两项读取结束。
+  // 汇总和消息各自展示。两项完成且浏览器有机会绘制工作台后，才启动其他中心的预热。
   const canWarm = active && (!can("notification.read") || inboxReady)
     && (!summaryLoading || Boolean(periodState.error));
   useEffect(() => {
-    if (canWarm) onWorkbenchReady?.();
+    if (!canWarm || !onWorkbenchReady) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(onWorkbenchReady);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [canWarm, onWorkbenchReady]);
   const costAlert = can("finance.read") && !summaryLoading && !error ? summary?.inventory?.cost_alert : null;
   const period = summary?.period ?? null;
@@ -128,6 +134,8 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
 
       <div className="workbench-summary">
         {mobile && messages}
+        {/* 消息详情只限制后台预热，不能阻塞独立的当期汇总。 */}
+        <RetainedPanel active={active} viewOnly>
         <Card className="glass workbench-overview" extra={!mobile && picker}
           title={<h3 className="ui-card-heading">{mobile && <SignalFilled aria-hidden />}我的业务总览
             <LocalActionButton type="text" size="small" aria-label="刷新业务总览"
@@ -166,6 +174,7 @@ export function WorkbenchPage({ onNavigate, onWorkbenchNavigate, onWorkbenchRead
           onInventoryOverdueClick={openInventoryDue}
         />
         </Card>
+        </RetainedPanel>
         {mobile && <PendingTasks mobile inventory={inventoryDue} contracts={contractsDue}
           onInventory={openInventoryDue} onContracts={openContractsDue} />}
         {!mobile && <div className="workbench-inbox" id="workbench-inbox" tabIndex={-1}>

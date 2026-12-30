@@ -47,9 +47,12 @@
 .notifications-detail .commission-detail-table th { background: var(--soft); }
 .notifications-detail .commission-detail-table tr:last-child td { border-bottom: 0; }
 
+.notifications__items { list-style: none; margin: 0; padding: 0; }
+.notifications__items > li { display: flex; padding: 0; }
+.notifications__items > li:not(:last-child) { border-bottom: var(--border-w) solid var(--color-border); }
+
 /* 工作台桌面消息区。手机展开列表沿用原排版。 */
 .workbench-inbox .notifications__scroll { scrollbar-gutter: stable; }
-.workbench-inbox .notifications__scroll .ant-list-item { padding: 0; }
 .workbench-inbox .notification__message {
   grid-template-columns: 40px minmax(0,1fr) auto;
   gap: 4px 12px;

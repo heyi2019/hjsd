@@ -122,3 +122,8 @@
   }
   .orders-ledger .ledger-status .ant-tag { gap: 3px; padding-inline: 4px; }
 }
+
+/* 行悬停底色可能覆盖表格通用按压色。 */
+.orders-ledger .ant-table-tbody > tr.ant-table-row:active > td:not(.ant-table-cell-fix-right) {
+  opacity: 0.75;
+}

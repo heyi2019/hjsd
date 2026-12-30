@@ -1,9 +1,9 @@
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { openOrderDetail, type OrderDetailRead } from "@/business/shared/order_detail/orderDetailRead";
+import { openOrderDetail, type OrderDetailRead, type OrderReportPreview } from "@/business/shared/order_detail/orderDetailRead";
 import { cloneElement, forwardRef, useImperativeHandle, useState, type ReactElement } from "react";
 import { OrderDetailDialog } from "./OrderDetailDialog";
 
-export type OrderDetailHandle = { open: (id: number) => void };
+export type OrderDetailHandle = { open: (id: number, reportPreview?: OrderReportPreview) => void };
 
 type Props = {
   enabled?: boolean;
@@ -16,7 +16,9 @@ export const OrderDetailLauncher = forwardRef<OrderDetailHandle, Props>(function
   const [read, setRead] = useState<OrderDetailRead | null>(null);
   const mobile = useH5Viewport();
   useImperativeHandle(ref, () => ({
-    open: id => { if (enabled) openOrderDetail(id, setRead, mobile); },
+    open: (id, reportPreview) => {
+      if (enabled) openOrderDetail(id, next => setRead({ ...next, sourcePreview: reportPreview }), mobile);
+    },
   }), [enabled, mobile]);
   const visible = enabled && read;
   return <>

@@ -6,6 +6,7 @@
  * 此处随 mode 切换这两项为暗色令牌值（与 tokens.css --color-antd-bg-container 对齐）。
  */
 import { theme as antdTheme, type ThemeConfig } from "antd";
+import type { CSSObject, Transformer } from "@ant-design/cssinjs";
 import type { ResolvedThemeMode } from "./theme";
 
 const COMPONENTS = { Button: { controlHeightSM: 24 } } as const;
@@ -77,3 +78,22 @@ export function buildTheme(mode: ResolvedThemeMode | "black"): ThemeConfig {
     },
   };
 }
+
+// styles.css 已从 antd/dist/reset.css 为所有元素及伪元素设置 border-box。
+// 仅移除 genCommonStyle 中完全相同的后代规则，避免表格滚动阴影切换时逐格重新匹配 class。
+export function omitDuplicateBoxReset(style: CSSObject): CSSObject {
+  if (style.boxSizing !== "border-box") return style;
+  for (const selector of Object.keys(style)) {
+    if (!/^\[class\^="(ant-[a-z-]+)"\], \[class\*=" \1"\]$/.test(selector)) continue;
+    const rule = style[selector] as CSSObject | undefined;
+    const pseudo = rule?.["&::before, &::after"] as CSSObject | undefined;
+    if (rule?.boxSizing !== "border-box" || Object.keys(rule).length !== 2 ||
+        pseudo?.boxSizing !== "border-box" || Object.keys(pseudo).length !== 1) continue;
+    const result = { ...style };
+    delete result[selector];
+    return result;
+  }
+  return style;
+}
+
+export const antdStyleTransformers: Transformer[] = [{ visit: omitDuplicateBoxReset }];

@@ -75,6 +75,9 @@ export const reportsApi = {
     const query = { ...params, include_total: true };
     return getFreshReport<{ items: ReportDetailRow[]; total: string; by_source: Record<string, string> }>("/reports/analysis-orders", query);
   },
+  capitalLedger: (params: ReportPeriodParams, signal: AbortSignal) =>
+    api.get<Record<"IN" | "OUT", { items: ReportDetailRow[]; total: string }>>("/reports/capital-ledger",
+      { params, signal, awaitFresh: true } as CacheAwareRequestConfig).then(r => r.data),
   investmentFlows: (params: ReportPeriodParams & { direction: "IN" | "OUT" }) => {
     const query = { ...params, include_total: true };
     return getFreshReport<{ items: ReportDetailRow[]; total: string; by_source: Record<string, string> }>("/reports/investment-flows", query);

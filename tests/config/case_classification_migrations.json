@@ -360,5 +360,10 @@
     "nodeid": "tests/backend/unit/settings/attachments/test_attachments_ocr.py::test_recognize_amount_end_to_end",
     "old_id": "UT-SYS12-2115",
     "new_id": "UT-SYS08-007"
+  },
+  {
+    "nodeid": "tests/frontend/module/customers/shared/detail/PartyOrderNumber.test.tsx::档案订单只在来源提供交易日期时显示摘要，含日期 %s",
+    "old_id": "IT-SYS12-2229",
+    "new_id": "IT-C01-2624"
   }
 ]

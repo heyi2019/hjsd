@@ -89,11 +89,13 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       key: "receivable",
       align: "right",
       dataIndex: "total_receivable",
+      shouldCellUpdate: (row, previous) => row !== previous,
       render: (value: string) => <MoneyText value={value} />,
     },
     {
       title: "已收",
       dataIndex: "paid_amount",
+      shouldCellUpdate: (row, previous) => row !== previous,
       align: "right",
       render: (v: string) => <MoneyText value={v} />,
     },
@@ -102,6 +104,7 @@ export function buildContractColumns(deps: ContractColumnsDeps): {
       key: "remaining",
       align: "right",
       dataIndex: "remaining_receivable",
+      shouldCellUpdate: (row, previous) => row !== previous,
       render: (value: string, row) => <span className={row.display_status === "OVERDUE" ? "contract-overdue" : undefined}><MoneyText value={value ?? "0.00"} />
         {row.overdue_days != null && row.overdue_remaining != null && (
           <span className="contract-overdue-summary">

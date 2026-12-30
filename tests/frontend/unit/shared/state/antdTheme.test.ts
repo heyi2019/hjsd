@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { theme as antdTheme } from "antd";
-import { buildTheme } from "@/shared/state/antdTheme";
+import { buildTheme, omitDuplicateBoxReset } from "@/shared/state/antdTheme";
+
+it("公共盒模型仅去掉重复后代规则，保留字号、根节点和额外伪元素样式", () => {
+  const selector = '[class^="ant-table"], [class*=" ant-table"]';
+  const box = { boxSizing: "border-box" } as const;
+  const reset = { ...box, "&::before, &::after": box };
+  const root = { ...reset, fontSize: 14 };
+  const style = { ...root, [selector]: reset };
+  expect(omitDuplicateBoxReset(style)).toEqual(root);
+  expect(style[selector]).toBe(reset);
+  for (const rule of [{ ...reset, color: "red" }, { ...reset, "&::before, &::after": { ...box, content: "none" } }]) {
+    const custom = { ...root, [selector]: rule };
+    expect(omitDuplicateBoxReset(custom)).toBe(custom);
+  }
+});
 
 describe("antdTheme.buildTheme：暗色/亮色令牌切换", () => {
   it("科技黑模式区分页面、卡片和浮层的背景色", () => {

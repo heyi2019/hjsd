@@ -1,3 +1,4 @@
+import { canWarmModules } from "@/shared/lib/networkWarmup";
 import { useEffect } from "react";
 import { captureApiSession } from "@/shared/api/client";
 
@@ -6,9 +7,7 @@ type Shortcut = { preload: () => Promise<void> };
 /** 同一表单的多个入口共享模块。用户实际点击时直接加载，不等待预取队列。 */
 export function useShortcutWarmup(visible: string, owner: string, shortcuts: Record<string, Shortcut>) {
   useEffect(() => {
-    if (!visible) return;
-    const network = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-    if (network?.saveData || network?.effectiveType?.includes("2g")) return;
+    if (!visible || !canWarmModules()) return;
 
     const ids = new Set(visible.split(","));
     const current = captureApiSession();

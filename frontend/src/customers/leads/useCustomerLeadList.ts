@@ -32,7 +32,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
   const beginSummary = useListResume(active);
   const loadList = useCallback(async () => {
     if (!defaultsReady || !mounted.current) return;
-    const request = listRequest.start();
+    const { token: request, signal } = listRequest.startRead();
     const dates = todo ? { todo } : createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {};
     const params = {
       ...dates,
@@ -44,7 +44,7 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
     const display = beginList(params);
     setLoading(!display.resume);
     try {
-      const result = await leadsApi.page(params);
+      const result = await leadsApi.page(params, { signal });
       if (!mounted.current || !listRequest.isCurrent(request)) return;
       assertPageResponse(result);
       if (!result.items.length && page > 1 && (page - 1) * pageSize >= result.total) {
@@ -66,14 +66,14 @@ export function useCustomerLeadList(active: boolean, createdPeriod?: { from: str
   const summaryTodo = todo && todo !== "UNASSIGNED" ? "ALL" : todo;
   const loadSummary = useCallback(async () => {
     if (!mounted.current) return;
-    const request = summaryRequest.start();
+    const { token: request, signal } = summaryRequest.startRead();
     setSummaryError(null);
     const dates: Parameters<typeof leadsApi.summary>[0] = summaryTodo ? { todo: summaryTodo } : createdPeriod ? { created_from: createdPeriod.from, created_to: createdPeriod.to } : {};
     const params = { ...dates, ...(keyword.trim() ? { keyword: keyword.trim() } : {}) };
     const display = beginSummary(params);
     setSummaryLoading(!display.resume);
     try {
-      const result = await leadsApi.summary(params);
+      const result = await leadsApi.summary(params, { signal });
       if (!result || !Number.isSafeInteger(result.total_count) || result.total_count < 0
           || !Number.isSafeInteger(result.open_count) || result.open_count < 0
           || result.open_count > result.total_count) {

@@ -8,7 +8,7 @@ import type { BusinessOrderType } from "../../shared/api/types/orders";
 import type { BusinessCenterEntryTab } from "../../business/businessCenter";
 import { shortcutGroups } from "../preferences/workbenchLayout";
 import { useSession } from "../../shared/state/session";
-import { EntryCard, EntryRow } from "../../shared/ui";
+import { EntryCard, EntryRow } from "../../shared/ui/EntryCard";
 
 const AiFinderModal = lazyForm(() => import("../ai_finder/AiFinderModal")
   .then(({ AiFinderModal }) => AiFinderModal));

@@ -1,8 +1,9 @@
+import { useListResume } from "@/shared/reload/useListResume";
 import { useDeviceDay } from "@/shared/hooks/useDayPeriod";
 import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { installmentsApi } from "../../../shared/api/installments.api";
+import { readContractPage, readContractTotals } from "../installmentEntry";
 import type { Installment, InstallmentTotals } from "../../../shared/api/types/installments";
 import { normalizeError } from "../../../shared/api/client";
 import { useMountedRef } from "../../../shared/hooks/useMountedRef";
@@ -16,11 +17,11 @@ function useContractQuery(active: boolean, initiallyLoading = false) {
   const [loading, setLoading] = useState(initiallyLoading);
   const run = useCallback(async function read<T>(
     fetch: () => Promise<T>, accept: (value: T) => void, reject: (error: unknown) => void,
-    start?: () => void,
+    start?: () => void, resume = false,
   ): Promise<void> {
     if (!mounted.current || !active) return;
     const token = query.start();
-    setLoading(true);
+    setLoading(!resume);
     start?.();
     try {
       const result = await fetch();
@@ -64,42 +65,55 @@ export function useContractData(params: ContractDataParams) {
     trade_date_from: dateFrom || undefined,
     trade_date_to: dateTo || undefined,
   }), [contractType, status, keyword, instNo, dateFrom, dateTo]);
-  const loadList = useCallback(() => readList(
-    () => installmentsApi.page({ ...rangeParams, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc }),
-    result => {
-      assertPageResponse(result, "分期列表数据不完整，请重新加载");
-      const lastPage = Math.max(1, Math.ceil(result.total / pageSize));
-      if (page > lastPage) {
-        setPage(lastPage);
-        return;
-      }
-      setRows(result.items);
-      setPageTotal(result.total);
-      setListError(false);
-      setError(null);
-    },
-    error => {
-      setRows([]);
-      setPageTotal(0);
-      setListError(true);
-      setError(normalizeError(error));
-    },
-  ), [readList, rangeParams, page, pageSize, sortDesc]);
+  const beginDisplay = useListResume(active);
+  const loadList = useCallback(() => {
+    const request = { ...rangeParams, limit: pageSize, offset: (page - 1) * pageSize, sort_desc: sortDesc };
+    // 同日、同一刷新版本的近期结果可在返回时保留，仍重新核对合约。
+    const display = beginDisplay({ request, day, reloadKey });
+    return readList(
+      () => readContractPage(request),
+      result => {
+        assertPageResponse(result, "分期列表数据不完整，请重新加载");
+        const lastPage = Math.max(1, Math.ceil(result.total / pageSize));
+        if (page > lastPage) {
+          setPage(lastPage);
+          return;
+        }
+        display.commit();
+        setRows(result.items);
+        setPageTotal(result.total);
+        setListError(false);
+        setError(null);
+      },
+      error => {
+        setRows([]);
+        setPageTotal(0);
+        setListError(true);
+        setError(normalizeError(error));
+      },
+      undefined, display.resume,
+    );
+  }, [beginDisplay, day, reloadKey, readList, rangeParams, page, pageSize, sortDesc]);
 
-  const loadTotals = useCallback(() => readTotals(
-    () => installmentsApi.totals(rangeParams),
-    summary => {
-      if (!summary || !isMoneyString(summary.total_receivable) || !isMoneyString(summary.total_paid)
-          || !isMoneyString(summary.total_remaining) || !Number.isSafeInteger(summary.total_count)
-          || summary.total_count < 0 || !Number.isSafeInteger(summary.overdue_count)
-          || summary.overdue_count < 0 || summary.overdue_count > summary.total_count) {
-        throw new Error("分期合计数据不完整，请重新加载");
-      }
-      setTotals(summary);
-    },
-    error => setTotalsError(normalizeError(error)),
-    () => setTotalsError(null),
-  ), [readTotals, rangeParams]);
+  const beginTotals = useListResume(active);
+  const loadTotals = useCallback(() => {
+    const display = beginTotals({ rangeParams, day, reloadKey });
+    return readTotals(
+      () => readContractTotals(rangeParams),
+      summary => {
+        if (!summary || !isMoneyString(summary.total_receivable) || !isMoneyString(summary.total_paid)
+            || !isMoneyString(summary.total_remaining) || !Number.isSafeInteger(summary.total_count)
+            || summary.total_count < 0 || !Number.isSafeInteger(summary.overdue_count)
+            || summary.overdue_count < 0 || summary.overdue_count > summary.total_count) {
+          throw new Error("分期合计数据不完整，请重新加载");
+        }
+        display.commit();
+        setTotals(summary);
+      },
+      error => setTotalsError(normalizeError(error)),
+      () => setTotalsError(null), display.resume,
+    );
+  }, [beginTotals, day, reloadKey, readTotals, rangeParams]);
 
   const load = useCallback(async () => {
     await Promise.all([loadList(), loadTotals()]);

@@ -3,6 +3,7 @@ vi.mock("@/shared/api/attachments.api", () => ({
     type === "cashflow" && number === "ZC001" ? [{ id: 81, file_name: "凭证.mp4" }] : [] },
 }));
 
+import { HashRouter } from "react-router-dom";
 import { connectionRestored } from "@/shared/reload/recoveryPolicy";
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -80,6 +81,60 @@ describe("工资发放", () => {
       expect(payrollApi.month).toHaveBeenCalledTimes(2);
     } finally {
       clear?.();
+      window.history.replaceState(state, "", original);
+    }
+  });
+
+  it("首次进入工资页接手上期摘要和项目，刷新不复用合并结果", async () => {
+    const { preparePayrollEntry } = await import("@/finance/payroll/payrollEntry");
+    const { usePayrollPeriod } = await import("@/finance/payroll/usePayrollPeriod");
+    const original = window.location.href;
+    const state = window.history.state;
+    const salary = { month: "2026-10-16", period_start: "2026-10-16", period_end: "2026-11-15",
+      summary: payrollSummary(), items: [], unidentified_pending_orders: [] };
+    vi.mocked(payrollApi.period).mockResolvedValueOnce({ start: salary.month, end: salary.period_end, salary, projects: [] });
+    vi.mocked(payrollApi.month).mockResolvedValue(salary);
+    vi.mocked(payrollApi.projects).mockResolvedValue([]);
+    window.history.replaceState(null, "", "#/funds?tab=payroll");
+    const clear = preparePayrollEntry();
+    try {
+      const { result } = renderHook(() => usePayrollPeriod());
+      await waitFor(() => expect(result.current.salary).toEqual(salary));
+      expect(payrollApi.period).toHaveBeenCalledWith(undefined, true, expect.any(AbortSignal), true);
+      expect(payrollApi.month).not.toHaveBeenCalled();
+      expect(payrollApi.projects).not.toHaveBeenCalled();
+      await act(async () => { await result.current.reload(); });
+      expect(payrollApi.month).toHaveBeenCalledTimes(1);
+      expect(payrollApi.projects).toHaveBeenCalledTimes(1);
+    } finally {
+      clear?.();
+      window.history.replaceState(state, "", original);
+    }
+  });
+
+  it("首次点工资页签只读一次期次，离开后旧响应不能发起工资查询", async () => {
+    const original = window.location.href;
+    const state = window.history.state;
+    window.history.replaceState(null, "", "#/funds");
+    let finish!: () => void;
+    vi.mocked(payrollApi.period).mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ start: "2026-10-16", end: "2026-11-15" });
+    }));
+    const view = renderLight(<HashRouter><FinancePage /></HashRouter>, { user: "admin" });
+    try {
+      expect(payrollApi.period).not.toHaveBeenCalled();
+      const ui = userEvent.setup();
+      await ui.click(await screen.findByRole("tab", { name: "工资发放" }));
+      await waitFor(() => expect(payrollApi.period).toHaveBeenCalledTimes(1));
+      const signal = vi.mocked(payrollApi.period).mock.calls[0][2];
+      expect(signal?.aborted).toBe(false);
+      await ui.click(screen.getByRole("tab", { name: "总览" }));
+      await waitFor(() => expect(signal?.aborted).toBe(true));
+      await act(async () => { finish(); });
+      expect(payrollApi.month).not.toHaveBeenCalled();
+      expect(payrollApi.projects).not.toHaveBeenCalled();
+    } finally {
+      view.unmount();
       window.history.replaceState(state, "", original);
     }
   });

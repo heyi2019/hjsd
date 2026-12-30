@@ -6,7 +6,7 @@ import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { useOrderEditorFocus } from "../../shared/order_detail/editing/useOrderEditorFocus";
 import type { Order } from "@/shared/api/types/orders";
 import { useLedgerList } from "./query/useLedgerList";
-import { useLedgerColumns } from "./table/useLedgerColumns";
+import type { LedgerActionContext } from "./actions/OrdersLedgerRowActions";
 import { useOrderCancellation } from "../actions/useOrderCancellation";
 import { useOrderActionModals } from "../actions/useOrderActionModals";
 import { useLedgerInlineEdit } from "./actions/useLedgerInlineEdit";
@@ -69,7 +69,7 @@ export function useLedgerController({
       && inlineEdit.ledgerOrderDetails[Number(expandedKey)]?.account.id === inlineEdit.inlineEditId ? expandedKey : null,
     inlineEdit.savingAccount || list.loading, track("编辑订单", openLedgerEditor),
   );
-  const ledgerColumns = useLedgerColumns({
+  const rowActions: LedgerActionContext = {
     editTriggerId: triggerId,
     ledgerDetails: inlineEdit.ledgerDetails,
     loadLedgerDetail,
@@ -82,7 +82,7 @@ export function useLedgerController({
     openOrderConsignment: track("寄售登记", openOrderConsignment),
     openCancelTransaction: track("取消交易", openCancelTransaction),
     openOrderOffsale: track("下架", openOrderOffsale),
-  }, load, list.orders, active);
+  };
 
   return {
     actionRequest,
@@ -93,7 +93,7 @@ export function useLedgerController({
         ...inlineEdit, editorRegion, detailTriggerId, openLedgerEditor: openFromDetail,
         openAllocation: mobile && canViewOrderAllocation(can) ? openAllocations : undefined,
       },
-      ...ledgerColumns,
+      rowActions,
       operatorUsername: username,
     },
     modals: {

@@ -37,6 +37,23 @@ vi.mock("@/shared/api/stocks.api");
 
 
 describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
+  it("桌面库存主键按下只准备详情代码，取消不查订单", async ({ onTestFinished }) => {
+    await openPanel([inStockRow]);
+    const row = rowOf(1);
+    const modules = await import("@/business/shared/order_detail/LedgerOrderDetail");
+    const warm = vi.spyOn(modules, "preloadLedgerDetail");
+    onTestFinished(() => warm.mockRestore());
+    const press = (target: Element, button: number) => fireEvent(target,
+      Object.assign(new MouseEvent("pointerdown", { bubbles: true, button }), { isPrimary: true }));
+    press(row, 2);
+    press(within(row).getByRole("button", { name: "运营" }), 0);
+    expect(warm).not.toHaveBeenCalled();
+    press(row, 0);
+    fireEvent.pointerCancel(row);
+    expect(warm).toHaveBeenCalledTimes(1);
+    expect(ordersApi.executionDetail).not.toHaveBeenCalled();
+  });
+
   it("桌面筛选无库存时可清空查询恢复列表", async () => {
     const normal = inventoryLedgerResponse([{ account: inStockRow, order: { id: 21, order_no: "HS-2026-0001", order_type: "HS", account_id: 1, status: "ACTIVE" } }]);
     vi.mocked(stocksApi.inventoryLedger).mockImplementation(async (params) => params.keyword ? inventoryLedgerResponse([]) as never : normal as never);
@@ -259,6 +276,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await openPanel([consignmentRow]);
     await clickOperation(rowOf(1), "下架");
     const modal = await screen.findByRole("dialog");
+    expect(ordersApi.executionDetail).toHaveBeenLastCalledWith(consignmentRow.source_order_id, { fresh: true, imagePreviews: true });
     await ui.click(within(modal).getByRole("combobox", { name: "下架平台" }));
     await ui.click(await screen.findByText(option, { selector: ".ant-select-item-option-content" }));
     await ui.type(within(modal).getByLabelText("下架原因"), "交易结束");

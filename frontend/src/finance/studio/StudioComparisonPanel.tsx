@@ -27,7 +27,7 @@ export function StudioComparisonPanel({ active, waitingForLedger, revision, star
   const request = useRecoverableQuery(active);
   const [data, setData] = useState<StudioComparison>();
   const [error, setError] = useState<NormalizedError>();
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [selection, setSelection] = useState<ComparisonSelection>();
   const reload = useCallback(async () => {
     const token = request.start();
@@ -90,7 +90,17 @@ export function StudioComparisonPanel({ active, waitingForLedger, revision, star
       {mobile ? <span className="h5-studio-period-label">{periods[key]}</span> : periods[key]} {data[key].from_date} 至 {data[key].to_date}
     </span>)}
   </div>;
-  if (waitingForLedger || (!data && !error)) return null;
+  // 对比查询与主表并发，首次渲染让收支明细先提交。刷新时仍立即隐藏旧对比。
+  const ready = !waitingForLedger && Boolean(data || error);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    if (!active || mounted || waitingForLedger) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setMounted(true));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active, mounted, waitingForLedger]);
+  if (!ready || !mounted) return null;
   return <ListPanelCard title="科目收支对比" className="studio-comparison" showH5Title>
     <ChartRegion loading={!data && !error} height={chartVisible ? (mobile ? 197 : 196) : 44}>
       {(!mobile || !chartVisible) && ranges}

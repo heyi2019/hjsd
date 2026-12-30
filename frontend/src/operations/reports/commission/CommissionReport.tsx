@@ -91,9 +91,18 @@ export function Commission({ range, mine: requestedMine = false, onMineChange }:
   const { arrange: arrangeCommission, isVisible } = useListViewColumns("RPT_COMMISSION");
 
 
-  const setDetailOrderId = (id: number) => dialog.current?.open(id);
+  const openOrder = (row: CommissionOrderGroup) => {
+    const number = isVisible("order_no") && row.order_no;
+    if (number && isVisible("outbound_date") && row.outbound_date) {
+      dialog.current?.open(row.order_id, { number, dateLabel: "出库日期", date: row.outbound_date });
+    } else if (number && isVisible("inventory_date") && row.inventory_date) {
+      dialog.current?.open(row.order_id, { number, dateLabel: "入库日期", date: row.inventory_date });
+    } else {
+      dialog.current?.open(row.order_id);
+    }
+  };
   const orderLink = (row: CommissionOrderGroup, text: string, label = text) => (
-    <LocalActionButton type="link" aria-label={label} onView={(event) => { event.stopPropagation(); setDetailOrderId(row.order_id); }}>{text}</LocalActionButton>
+    <LocalActionButton type="link" aria-label={label} onView={(event) => { event.stopPropagation(); openOrder(row); }}>{text}</LocalActionButton>
   );
   const columns: ColumnsType<CommissionOrderGroup> = [
     { title: "订单号", key: "order_no", dataIndex: "order_no", width: 160, render: (value: string, row) => {

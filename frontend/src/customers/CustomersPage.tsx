@@ -15,11 +15,18 @@ import "@h5/customers/shared/H5CustomerForms.css";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
 import { BusinessPeriodPicker } from "../shared/ui/BusinessPeriodPicker";
 import { ErrorBanner } from "../shared/ui";
-import { DataTableLoadingProvider } from "../shared/ui/lists/DataTable";
+import { DataTableLoadingProvider } from "../shared/ui/lists/DataTableLoading";
 import { readListDefaults } from "../shared/lib/lists/listColumns";
+import { useIdlePreload } from "../shared/hooks/useIdlePreload";
 import { preloadLabel } from "../shared/ui/preloadLabel";
 
 const panels = { CUSTOMER: CustomerPanel, COUNTERPARTY: CounterpartyPanel, LEAD: CustomerLeadPanel };
+const warmDirectory: Record<string, () => Promise<unknown>> = {
+  customers: () => Promise.all([CustomerPanel.preload(), readListDefaults("CUSTOMER")]),
+  counterparties: () => Promise.all([CounterpartyPanel.preload(), readListDefaults("COUNTERPARTY")]),
+  leads: () => Promise.all([CustomerLeadPanel.preload(), readListDefaults("LEAD")]),
+};
+
 function customerTabLabel(label: string, scope: keyof typeof panels) {
   return preloadLabel(label, () => {
     void panels[scope].preload();
@@ -89,8 +96,10 @@ function CustomersPageContent({
     else if (customerDetail) setActiveTab("customers");
   }, [mobile, leadDetail?.pathname, counterpartyDetail?.pathname, customerDetail?.pathname]);
   const showingList = !mobile || !isH5CustomerDetail(pathname, can);
+  // 只准备已授权的相邻页签代码和列配置，客户资料仍由选中的面板读取。
+  useIdlePreload(active && periodState.ready && showingList, allowed.filter(key => key !== activeTab).map(key => warmDirectory[key]));
   const waitingForPeriod = active && !periodState.ready && !periodState.error;
-  return (
+  const directory = (
     <DataTableLoadingProvider preparing={waitingForPeriod}>
     <section className={mobile ? `ui-stack h5-customers${showingList ? " h5-report-layout" : ""}` : "ui-stack desktop-center customers-desktop"}>
       <ErrorBanner error={periodState.error ? { message: periodState.error } : null} onRetry={periodState.retry} />
@@ -113,5 +122,7 @@ function CustomersPageContent({
     </section>
     </DataTableLoadingProvider>
   );
+  // 路由仍会更新，停用后的其他中心切换不必重绘客户页签。
+  return <RetainedPanel active={active}>{directory}</RetainedPanel>;
 }
 

@@ -34,7 +34,7 @@ export function useConsignmentListings(actionKey: string, open: boolean, orderId
     const generation = requestGeneration.start();
     setListingLoading(true);
     try {
-      const detail = await ordersApi.executionDetail(orderId, { fresh: true });
+      const detail = await ordersApi.executionDetail(orderId, { fresh: true, imagePreviews: true });
       if (requestGeneration.isCurrent(generation)) applyDetail(orderId, detail);
     } catch (cause) {
       if (requestGeneration.isCurrent(generation)) setListingError(normalizeError(cause));

@@ -20,8 +20,7 @@
   --message-list-height: var(--message-list-limit);
   max-height: var(--message-list-limit);
   &[data-reserve-height] { min-height: min(var(--message-list-height), var(--message-list-limit)); }
-  & .ant-list-item {
-    padding: 0;
+  & .notifications__items > li:not(:last-child) {
     border-color: var(--h5-line);
   }
   & > .ant-typography-secondary {

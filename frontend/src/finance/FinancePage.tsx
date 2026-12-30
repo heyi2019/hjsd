@@ -1,12 +1,17 @@
+import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { ModalLoading } from "@/shared/ui/modals/ModalLoading";
 import { PageLoading } from "@/shared/ui/PageLoading";
 import { PanelPreloads, useIdlePreload } from "@/shared/hooks/useIdlePreload";
+import { canWarmModules } from "@/shared/lib/networkWarmup";
 import { BalanceNavigation, type BalanceReturn } from "./overview/balanceReturn";
 import { readH5Parent } from "@h5/shared/ui/h5NavigationState";
 import { FinanceRecordScope } from "./shared/financeRecordScope";
 import { useInRouterContext, useLocation, useNavigate } from "react-router-dom";
 import { readCashflowDetail, writeCashflowDetail } from "./overview/overviewDetailRoute";
 import type { CashflowDrilldown, OverviewDetail } from "./cashflow/useCashflowResources";
+import { readListDefaults } from "@/shared/lib/lists/listColumns";
+import { prepareStudioEntry } from "./studio/studioEntry";
+import { preparePayrollEntry } from "./payroll/payrollEntry";
 import { preloadLabel } from "@/shared/ui/preloadLabel";
 /** 资金中心：总览 / 资金明细 / 工作室运营 / 资本收支 / 工资发放 / 押金 / 对账。
  *  逻辑层见 useFinancePageController；视图和弹窗按所属功能分目录。 */
@@ -14,11 +19,11 @@ import "@h5/shared/ui/H5ReportLayout.css";
 import "@h5/finance/H5Finance.css";
 import "./FinancePage.css";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
-import { Tabs } from "antd";
 import { H5PayrollLoading } from "@h5/finance/payroll/H5PayrollLoading";
-import { memo, Suspense, useEffect, useState, type ReactNode } from "react";
+import { Tabs } from "antd";
+import { memo, startTransition, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { ErrorBanner } from "../shared/ui";
-import { DataTableLoadingProvider } from "../shared/ui/lists/DataTable";
+import { DataTableLoadingProvider } from "../shared/ui/lists/DataTableLoading";
 import { useFinanceBaseResources } from "./controller/useFinanceResources";
 import { useFinancePageController } from "./controller/useFinancePageController";
 import { useBusinessPeriod } from "../shared/state/businessPeriod";
@@ -40,12 +45,32 @@ const ReconciliationModal = preloadablePage(() => import("./reconciliation/modal
 const ResolveReconciliationModal = preloadablePage(() => import("./reconciliation/modals/ResolveReconciliationModal").then(module => ({ default: module.ResolveReconciliationModal })));
 const PayrollPanel = preloadablePage(() => import("./payroll/PayrollPanel").then(module => ({ default: module.PayrollPanel })));
 
-const loadingTab = <PageLoading />;
+const desktopLoading = <PageLoading />;
+const mobileLoading = <>
+  <div className="ui-table-loading" role="status" aria-label="正在加载资金数据">
+    <div className="ui-table-skeleton" aria-hidden="true"><span /><span /><span /></div>
+  </div>
+  <PageLoading />
+</>;
+
+// 只在当前端可见且已授权的页签队列中准备列配置，业务数据等待用户确认切换。
+function withListDefaults(load: () => Promise<void>, ...scopes: string[]) {
+  return async () => {
+    await Promise.all([load(), ...scopes.map(scope => readListDefaults(scope))]);
+  };
+}
 
 const tabModules: Record<string, () => Promise<void>> = {
-  cashflows: CashflowTab.preload, "studio-operations": StudioExpensePanel.preload,
+  cashflows: withListDefaults(CashflowTab.preload, "CASHFLOW"),
+  "studio-operations": withListDefaults(StudioExpensePanel.preload, "STUDIO_COMPARISON"),
   capital: CapitalPanel.preload, payroll: PayrollPanel.preload,
-  deposits: DepositSection.preload, reconciliations: ReconciliationTab.preload,
+  deposits: withListDefaults(DepositSection.preload, "DEPOSITS"),
+  reconciliations: withListDefaults(ReconciliationTab.preload, "RECONCILIATIONS"),
+};
+const desktopTabModules: Record<string, () => Promise<void>> = {
+  ...tabModules,
+  "studio-operations": withListDefaults(StudioExpensePanel.preload, "STUDIO_CASHFLOW", "STUDIO_COMPARISON"),
+  payroll: withListDefaults(PayrollPanel.preload, "PAYROLL"),
 };
 
 // 仅向隐藏面板传递一次停用信号，避免其他页签每次取数都重绘所有表格。
@@ -92,15 +117,19 @@ function RoutedFinancePage(props: FinancePageProps) {
         else changeRoute(tab!);
       }}>{auditParent ? "返回审计记录" : "查看全部记录"}</button>
     </div>}
-    <FinanceNavigation key={recordId ?? "funds"} {...props} routeTab={tab} routeDetail={routeDetail} changeRoute={changeRoute} />
+    <RetainedPanel active={props.active !== false}>
+      <FinanceNavigation key={recordId ?? "funds"} {...props} routeKey={location.key} routeTab={tab} routeDetail={routeDetail} changeRoute={changeRoute} />
+    </RetainedPanel>
   </FinanceRecordScope.Provider>;
 }
 
 function FinanceNavigation(props: FinancePageProps & {
+  routeKey?: string;
   routeTab?: string;
   routeDetail?: OverviewDetail;
   changeRoute?: (tab: string, detail?: OverviewDetail) => void;
 }) {
+  const mobile = useH5Viewport();
   const [restore, remember] = useState<BalanceReturn>();
   const [detail, setDetail] = useState<OverviewDetail>();
   const [selected, setSelected] = useState<string | undefined>(props.initialFundsTab);
@@ -110,44 +139,102 @@ function FinanceNavigation(props: FinancePageProps & {
       setDetail(props.routeDetail);
     }
   }, [props.initialFundsTab, props.initialCashflowKeyword]);
+  // 窄屏页签先响应本次确认，路由提交后立即恢复由地址驱动，返回历史记录也不重放旧选择。
+  const [switchingFrom, setSwitchingFrom] = useState<string>();
+  if (switchingFrom !== undefined && switchingFrom !== props.routeKey) setSwitchingFrom(undefined);
+  const payrollVisited = useRef(false);
+  const clearPayrollEntry = useRef<(() => void) | undefined>();
   function navigate(tab: string, target?: OverviewDetail) {
     if (tab !== "overview" && target?.kind !== "account") remember(undefined);
     props.changeRoute?.(tab, target);
-    setSelected(tab);
-    setDetail(target);
+    // 路由确认后即查服务端上期。再次进入由保留面板按用户已选期次刷新。
+    if (active && tab === "payroll" && !payrollVisited.current && allowed.includes(tab)) {
+      clearPayrollEntry.current = preparePayrollEntry();
+    }
+    const retain = () => {
+      setSelected(tab);
+      setDetail(target);
+    };
+    // 下钻、审计定位和桌面页签等待路由提交，保留中心切出时的当前页签和详情。
+    if (mobile && !target && !props.routeDetail && !props.initialCashflowKeyword) {
+      setSwitchingFrom(props.routeKey);
+    }
+    if (mobile || props.routeTab === undefined) retain();
+    else startTransition(retain);
   }
-  const current = props.routeTab === undefined ? detail : props.routeDetail;
-  const tab = props.routeTab ?? selected;
+  const local = props.routeTab === undefined || (switchingFrom !== undefined && switchingFrom === props.routeKey);
+  const current = local ? detail : props.routeDetail;
+  const tab = local ? selected : props.routeTab;
   const { can } = useSession();
   const allowed = visibleFundsTabs(can);
   const requestedTab = tab ?? props.initialFundsTab ?? "overview";
   const activeTab = allowed.includes(requestedTab) ? requestedTab : allowed[0] ?? "";
   const active = (props.active ?? true) && Boolean(activeTab);
+  const payrollActive = active && activeTab === "payroll";
+  useEffect(() => {
+    if (!payrollActive) return;
+    payrollVisited.current = true;
+    return () => {
+      clearPayrollEntry.current?.();
+      clearPayrollEntry.current = undefined;
+    };
+  }, [payrollActive]);
   const resources = useFinanceBaseResources(active, can);
   useEffect(() => {
     // 子列表未接收的请求（例如权限变化）不得留给下一次导航。
+    resources.pendingCashflows.current?.cancel();
     resources.pendingCashflows.current = null;
   });
   return <BalanceNavigation.Provider value={{ restore, remember }}><FinanceContent key={current ? JSON.stringify(current) : "tabs"}
-    active={active} activeTab={activeTab} requestedTab={requestedTab} allowed={allowed}
+    mobile={mobile} active={active} activeTab={activeTab} requestedTab={requestedTab} allowed={allowed}
     resources={resources} initialCashflowKeyword={props.initialCashflowKeyword} detail={current} navigate={navigate} /></BalanceNavigation.Provider>;
 }
 
-function FinanceContent({ active, activeTab, requestedTab, allowed, resources, initialCashflowKeyword, detail, navigate }: {
-  active: boolean; activeTab: string; requestedTab: string; allowed: string[];
+function FinanceContent({ mobile, active, activeTab, requestedTab, allowed, resources, initialCashflowKeyword, detail, navigate }: {
+  mobile: boolean; active: boolean; activeTab: string; requestedTab: string; allowed: string[];
   resources: ReturnType<typeof useFinanceBaseResources>; initialCashflowKeyword?: string;
   detail?: OverviewDetail; navigate: (tab: string, detail?: OverviewDetail) => void;
 }) {
-  const mobile = useH5Viewport();
   const { can } = useSession();
   const periodState = useBusinessPeriod();
+  const studioVisited = useRef(false);
+  useEffect(() => {
+    if (active && activeTab === "studio-operations") studioVisited.current = true;
+  }, [active, activeTab]);
   const { funds, cashflow, studio, deposit, reconciliation, transfer } = useFinancePageController(active, periodState, activeTab, resources, detail ? undefined : initialCashflowKeyword, detail);
-  const warmPanels = allowed.filter(key => key !== activeTab && tabModules[key]).map(key => tabModules[key]);
+  const loadingTab = mobile ? mobileLoading : desktopLoading;
+  const modules = mobile ? tabModules : desktopTabModules;
+  const warmPanels = allowed.filter(key => key !== activeTab && modules[key]).map(key => modules[key]);
   const ready = activeTab === "overview" ? funds.fundsReady
     : activeTab === "cashflows" ? cashflow.cashflowsReady
     : activeTab === "deposits" ? deposit.depositsReady
     : activeTab === "reconciliations" && reconciliation.reconciliationsReady;
-  useIdlePreload(active && ready, warmPanels);
+  // 总览刚可操作时，先给用户点开的占用明细留出连接。
+  const [overviewIdle, setOverviewIdle] = useState(false);
+  useEffect(() => {
+    if (!active || !ready || activeTab !== "overview") {
+      setOverviewIdle(false);
+      return;
+    }
+    let timer: number;
+    function cleanup() {
+      window.clearTimeout(timer);
+      window.removeEventListener("pointerdown", defer, true);
+      window.removeEventListener("keydown", defer, true);
+    }
+    function defer() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        cleanup();
+        setOverviewIdle(true);
+      }, 1200);
+    }
+    window.addEventListener("pointerdown", defer, true);
+    window.addEventListener("keydown", defer, true);
+    defer();
+    return cleanup;
+  }, [active, ready, activeTab]);
+  useIdlePreload(active && ready && (activeTab !== "overview" || overviewIdle), warmPanels);
   function openCashflows(target?: CashflowDrilldown) {
     if (active) cashflow.prepareCashflows(target);
     navigate("cashflows", target);
@@ -156,6 +243,12 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
   const account = detail?.kind === "account" && detail.asOf === period?.as_of ? funds.balances[detail.pool] : undefined;
   const detailTitle = detail?.kind === "account" ? (detail.direction === "IN" ? "账户收入流水" : detail.direction === "OUT" ? "账户支出流水" : "账户明细") : detail?.kind === "outflow" ? "本期流出流水" : detail?.kind === "inflow" ? "本期流入流水" : undefined;
   const cashflowTab = activeTab === "cashflows" || activeTab === "studio-operations";
+  useEffect(() => {
+    // 普通流水页与列表并行加载日期控件，固定日期的下钻页面不需要它。
+    if (active && activeTab === "cashflows" && !detail) {
+      void import("@/shared/ui/BusinessPeriodPicker").catch(() => undefined);
+    }
+  }, [active, activeTab, detail]);
   // 首次账户读取前和刷新期间都暂停自动核对，读取失败后仍允许独立核对。
   const checkAccounts = active && activeTab === "reconciliations";
   const waitingForPeriod = active && !periodState.ready && !periodState.error && cashflowTab;
@@ -175,7 +268,12 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
       <Tabs
         className="ui-center-tabs"
         activeKey={activeTab}
-        onChange={tab => tab === "cashflows" && !detail ? openCashflows() : navigate(tab)}
+        onChange={tab => {
+          if (tab === "cashflows" && !detail) return openCashflows();
+          navigate(tab);
+          if (tab === "studio-operations" && !mobile && active && periodState.ready
+            && !studioVisited.current && allowed.includes(tab)) void prepareStudioEntry().catch(() => undefined);
+        }}
         items={[
           {
             key: "overview",
@@ -185,6 +283,9 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
             }}>
             <OverviewTab ctrl={funds} active={active && activeTab === "overview"}
               onDeposit={period && allowed.includes("deposits") && can("deposit.read") && can("deposit.read.studio") ? pool => navigate("deposits", { kind: "deposits", pool, asOf: period.as_of }) : undefined}
+              prepareAccount={() => {
+                if (!document.hidden && navigator.onLine && canWarmModules(false)) void CashflowTab.preload();
+              }}
               onAccount={period && allowed.includes("cashflows") ? (pool, day, direction) => openCashflows({ kind: "account", pool, asOf: day ?? period.as_of, direction }) : undefined}
               onDay={allowed.includes("cashflows") ? (day, kind) => openCashflows({ kind, start: day, asOf: day }) : undefined}
               onInflow={period && allowed.includes("cashflows") ? () => openCashflows({ kind: "inflow", start: period.start, asOf: period.as_of }) : undefined}
@@ -195,14 +296,14 @@ function FinanceContent({ active, activeTab, requestedTab, allowed, resources, i
           {
             key: "cashflows",
             label: preloadLabel("资金明细", CashflowTab.preload),
-            children: <Suspense fallback={loadingTab}><CashflowTab periodDrilldown={detail?.kind === "inflow" || detail?.kind === "outflow"} detailTitle={detailTitle} onLeaveDetail={() => navigate("cashflows")} ctrl={cashflow} periodState={cashflow.cashflowPeriodState} /></Suspense>,
+            children: <Suspense fallback={loadingTab}><CashflowTab active={active && activeTab === "cashflows"} periodDrilldown={detail?.kind === "inflow" || detail?.kind === "outflow"} detailTitle={detailTitle} onLeaveDetail={() => navigate("cashflows")} ctrl={cashflow} periodState={cashflow.cashflowPeriodState} /></Suspense>,
           },
           { key: "studio-operations", label: preloadLabel("工作室运营", StudioExpensePanel.preload), children: <Suspense fallback={loadingTab}><StudioExpensePanel pools={funds.pools} ctrl={studio} periodState={periodState} /></Suspense> },
           { key: "capital", label: preloadLabel("资本收支", CapitalPanel.preload), children: <Suspense fallback={loadingTab}><CapitalPanel active={active && activeTab === "capital"} periodState={periodState} refreshFunds={funds.reloadFunds} /></Suspense> },
           ...(can("payroll.read") ? [{ key: "payroll", label: preloadLabel("工资发放", PayrollPanel.preload), children: <Suspense fallback={mobile ? <H5PayrollLoading /> : loadingTab}>
             <PayrollPanel active={active && activeTab === "payroll"} pools={funds.pools} balances={funds.balances} fundsReady={funds.fundsReady} reloadFunds={funds.reloadFunds} />
           </Suspense> }] : []),
-          { key: "deposits", label: preloadLabel("押金", DepositSection.preload), children: <Suspense fallback={loadingTab}><DepositSection poolId={detail?.kind === "deposits" ? detail.pool : undefined} ctrl={deposit} onLeave={detail?.kind === "deposits" ? () => navigate("deposits") : undefined} /></Suspense> },
+          { key: "deposits", label: preloadLabel("押金", DepositSection.preload), children: <Suspense fallback={loadingTab}><DepositSection active={active && activeTab === "deposits"} poolId={detail?.kind === "deposits" ? detail.pool : undefined} ctrl={deposit} onLeave={detail?.kind === "deposits" ? () => navigate("deposits") : undefined} /></Suspense> },
           { key: "reconciliations", label: preloadLabel("对账", ReconciliationTab.preload), children: <Suspense fallback={loadingTab}><ReconciliationTab pendingOnly={detail?.kind === "pending"} ctrl={reconciliation} active={checkAccounts} /></Suspense> },
         ].filter(item => allowed.includes(item.key)).map(item => ({
           ...item,

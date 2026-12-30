@@ -199,6 +199,12 @@ it("游客分期售出、结清、注资和提取利润按同一账本汇总", a
   for (const [direction, category, amount] of [["IN", "投资款", "500"], ["OUT", "利润提取", "30"]]) {
     await api.post("/cashflows", { ledger_type: "STUDIO", direction, category, amount });
   }
+  const ledger = (await api.get("/reports/capital-ledger")).data;
+  for (const direction of ["IN", "OUT"]) {
+    const detail = await api.get("/reports/investment-flows", { params: { direction, include_total: true } });
+    expect(ledger[direction]).toEqual(detail.data);
+    expect(ledger[direction].items).toHaveLength(1);
+  }
   expect((await api.get("/reports/investment")).data.total).toEqual({
     operating_profit: "80.01", net_profit: "80.01", investment: "500.00", withdrawal: "30.00",
   });

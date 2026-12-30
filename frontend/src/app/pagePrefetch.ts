@@ -1,3 +1,4 @@
+import { canWarmModules } from "@/shared/lib/networkWarmup";
 import { AiAcquisitionPage, ArtworkPage, WeiboPublisherPage } from "../workbench/quick-access/shortcutPages";
 import type { ReportPeriod } from "../shared/lib/reportPeriod";
 import { captureApiSession, captureReadScope } from "../shared/api/client";
@@ -55,17 +56,20 @@ const ledgerEntry = /^\/business\/ledger\/?$/;
 const inventoryEntry = /^\/business(?:\/inventory)?\/?$/;
 
 function canWarmNavigation() {
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-  return !document.hidden && navigator.onLine && !connection?.saveData
-    && !["3g", "2g", "slow-2g"].includes(connection?.effectiveType ?? "");
+  return !document.hidden && navigator.onLine && canWarmModules(false);
+}
+
+/** 只准备订单路由和面板代码，单行及执行详情由实际点击发起。 */
+export function warmLedgerModules() {
+  void warm(pageLoaders.business);
+  void OrdersLedgerPanel.preload();
 }
 
 /** 权限请求在途时仅预热当前路径的代码，不发业务请求。库存入口优先加载取数模块。 */
 export function warmEntryModules(pathname: string, mobile: boolean) {
   if (ledgerEntry.test(pathname)) {
     void warm(loadLedgerEntry);
-    void warm(pageLoaders.business);
-    void OrdersLedgerPanel.preload();
+    warmLedgerModules();
     return true;
   }
   if (pathname === "/business/collections") {
@@ -80,10 +84,6 @@ export function warmEntryModules(pathname: string, mobile: boolean) {
     return true;
   }
   const [page, tab] = pathname.split("/").filter(Boolean);
-  if (page === "workbench" && !tab && canWarmNavigation()) {
-    // 仅并行下载默认入口的代码。账号和权限返回前不读库存。
-    void warm(loadInventoryDataModule);
-  }
   if (page === "workbench" && tab === "acquisition") void AiAcquisitionPage.preload();
   else if (page === "workbench" && tab === "artwork") void ArtworkPage.preload();
   else if (page === "workbench" && tab === "weibo") void WeiboPublisherPage.preload();
@@ -138,19 +138,7 @@ export function prefetchEntry(pathname: string, search: string, can: Can, mobile
   const query = new URLSearchParams(search);
   if (page === "workbench" && !tab) {
     void warm(pageLoaders.workbench);
-    // 消息和汇总已发出。首个入口不再等工作台全部附加信息返回。
-    if (!search && can("inventory.read") && canWarmNavigation()) {
-      const valid = captureReadScope();
-      const href = window.location.href;
-      const current = () => valid() && window.location.href === href && canWarmNavigation();
-      prepareInventory(true, current);
-      // 给工作台和库存请求让出首批连接，下一帧再下载库存界面。
-      requestAnimationFrame(() => {
-        if (!current()) return;
-        void warm(pageLoaders.business);
-        void InventoryPanel.preload();
-      });
-    }
+    // 工作台就绪后由 scheduleNavigationPreviews 统一预热库存，避免抢占首屏连接。
   } else if (page === "settings") {
     void warm(pageLoaders.settings);
     warmSettingsCode(pathname, mobile, can);
@@ -162,6 +150,10 @@ export function prefetchEntry(pathname: string, search: string, can: Can, mobile
   } else if (page === "funds" || page === "customers") {
     void prefetchPage(page);
     prepareCenterList(page, can, query.get("tab") ?? tab);
+    if (mobile && page === "funds" && query.get("tab") === "cashflows" && visibleFundsTabs(can).includes("cashflows")) {
+      // 直达时与资金中心并行准备流水列表，具体日期、账户与权限仍由页面确认后取数。
+      void warm(() => import("../finance/cashflow/CashflowTab"));
+    }
     if (page === "customers" && !tab) {
       if (!search && can("customer.read")) prepareCustomerEntry("CUSTOMER", mobile);
       else if (search === "?tab=counterparties" && can("counterparty.read")) prepareCustomerEntry("COUNTERPARTY", mobile);
@@ -169,8 +161,7 @@ export function prefetchEntry(pathname: string, search: string, can: Can, mobile
     }
   } else if (page === "business") {
     if (tab === "ledger" && can("order.read")) {
-      void warm(pageLoaders.business);
-      OrdersLedgerPanel.preload();
+      warmLedgerModules();
       const mine = mobile && search === "?mine=true";
       if ((!search || mine) && ledgerEntry.test(pathname)) {
         const current = captureApiSession();
@@ -269,7 +260,7 @@ export function scheduleNavigationPreviews(
   entries: string[], can: Can, workbench: boolean, mobile: boolean, prepare?: (keys: string[]) => void,
 ) {
   const targets: string[] = entries.filter(key => key === "business" || key === "ledger" || key === "customers"
-    || (mobile && key === "funds"));
+    || (key === "funds" && (mobile || can("finance.overview.read"))));
   if (!targets.length || !canWarmNavigation()) return;
   const valid = captureReadScope();
   const href = window.location.href;
@@ -291,9 +282,10 @@ export function scheduleNavigationPreviews(
   const later = workbench ? targets.filter(key => key !== preferred && (key === "customers" || key === "funds")) : [];
   const first = targets.filter(key => !later.includes(key));
   const read = async (keys: string[]) => {
-    if (!keys.length) return;
+    const dataKeys = mobile ? keys : keys.filter(key => key !== "funds");
+    if (!dataKeys.length) return;
     const { prefetchNavigation } = await import("./navigationPreview");
-    await prefetchNavigation(keys, can, current);
+    await prefetchNavigation(dataKeys, can, current);
   };
   function renew(key: string, remaining: number) {
     if (!current() || remaining <= 0) return;
@@ -314,9 +306,18 @@ export function scheduleNavigationPreviews(
       const keys = targets.filter(key => (workbench && key === "business" && can("inventory.read"))
         || (key === "customers" && can("customer.read"))
         || (key === "funds" && can("finance.overview.read")));
-      void Promise.all(keys.map(key => prefetchPage(key, can))).then(() => {
-        if (keys.length && current()) prepare(keys);
-      }).catch(() => undefined);
+      // 默认库存页不依赖订单台账、客户或资金模块。分批交接时保留之前已就绪的页面。
+      const ready = new Set<string>();
+      for (const key of keys) {
+        const loaded = key === "business"
+          ? Promise.all([warm(pageLoaders.business), InventoryPanel.preload()])
+          : prefetchPage(key, can);
+        void loaded.then(() => {
+          if (!current()) return;
+          ready.add(key);
+          prepare(keys.filter(item => ready.has(item)));
+        }).catch(() => undefined);
+      }
     }
   }
   queue(workbench ? 0 : 160, () => {
@@ -335,8 +336,7 @@ export function scheduleNavigationPreviews(
 
 /** 登录期间逐个预加载页面。卸载只取消排队任务，已加载页面继续与导航悬停共用。 */
 export function prefetchAllPages(visible: string[], can: Can, mobile = false): (() => void) | undefined {
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-  if (connection?.saveData || connection?.effectiveType === "slow-2g" || connection?.effectiveType === "2g") return;
+  if (!canWarmModules()) return;
 
   const keys = Object.keys(pageLoaders).filter(key => visible.includes(key));
   const current = captureApiSession();
@@ -346,7 +346,7 @@ export function prefetchAllPages(visible: string[], can: Can, mobile = false): (
   let cancelPending: (() => void) | undefined;
   // 优先准备上次选中的可见入口。慢网只走延后队列。
   const preferred = mobile ? preferredMobileCenter("funds") : "funds";
-  if (mobile && connection?.effectiveType !== "3g" && onWorkbench() && keys.includes(preferred)
+  if (mobile && canWarmModules(false) && onWorkbench() && keys.includes(preferred)
     && (preferred === "funds" ? can("finance.overview.read")
       : preferred === "business" ? can("inventory.read") || can("order.read")
       : preferred === "customers" && can("customer.read"))) {
@@ -372,15 +372,19 @@ export function prefetchAllPages(visible: string[], can: Can, mobile = false): (
       cancelPending = () => document.removeEventListener("visibilitychange", scheduleNext);
       return;
     }
-    if (index === 0 && connection?.effectiveType !== "3g" && onWorkbench()) {
+    if (index === 0 && canWarmModules(false) && onWorkbench()) {
       void warmNavigationLists(visible, can, onWorkbench).catch(() => undefined);
     }
-    void prefetchPage(keys[index++], mobile ? can : undefined).then(() => {
-      if (!stopped) scheduleNext();
+    const key = keys[index++];
+    void prefetchPage(key, mobile ? can : undefined).then(() => {
+      if (stopped || !current()) return;
+      // PC 设置首次展示业务字典，移动端只展示菜单。空闲时仅准备代码。
+      if (key === "settings" && !mobile && canWarmNavigation()) warmSettingsCode("/settings", false, can);
+      scheduleNext();
     });
   }
   // 首屏优先，普通网络尽早利用空闲时间。慢速连接继续留出取数时间。
-  const delay = connection?.effectiveType === "3g" ? 3000 : 600;
+  const delay = canWarmModules(false) ? 600 : 3000;
   const startupDelay = window.setTimeout(scheduleNext, delay);
   return () => {
     window.clearTimeout(startupDelay);

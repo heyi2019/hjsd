@@ -355,3 +355,9 @@
 .topbar[data-detail-header="ledger"] ~ .page-content .orders-page > .ant-tabs > .ant-tabs-nav {
   display: none;
 }
+
+/* 按住时直接显示反馈，滚动取消或松手后恢复控件原有过渡。 */
+[data-touch-pressed] {
+  opacity: 0.75 !important;
+  transition: none !important;
+}

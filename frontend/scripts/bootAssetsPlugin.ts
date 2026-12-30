@@ -47,24 +47,66 @@ export function bootAssetsPlugin(recoveryPath: string): Plugin {
           sizes.set(file, Buffer.byteLength(chunk.code));
           chunk.imports.forEach(collect);
         }
+        const entries = new Set<string>();
         for (const path of ["app/SignedInShell.tsx", ...paths]) {
           const file = modules.get(path);
-          if (file) collect(file);
+          if (!file) continue;
+          collect(file);
+          if (key === "workbench" && sizes.has(file)) {
+            entries.add(file);
+            const chunk = bundle?.[file];
+            if (chunk?.type !== "chunk") continue;
+            for (const css of chunk.viteMetadata?.importedCss ?? []) {
+              const asset = bundle?.[css];
+              if (asset?.type !== "asset" || "/" + css === style) continue;
+              entries.add(css);
+              sizes.set(css, Buffer.byteLength(asset.source));
+            }
+          }
         }
-        const scripts: string[] = [];
+        // 首屏入口及其样式优先。依赖小文件较多时，不能挤掉外壳与工作台本身。
+        const assets: string[] = [];
         let remaining = 320 * 1024;
-        for (const [file, bytes] of [...sizes].sort((a, b) => a[1] - b[1])) {
-          if (scripts.length >= 20 || bytes > 64 * 1024 || bytes > remaining) break;
-          scripts.push("/" + file);
+        for (const [file, bytes] of [...sizes].sort(([a, x], [b, y]) =>
+          Number(entries.has(b)) - Number(entries.has(a)) || x - y)) {
+          if (assets.length >= 20) break;
+          if (bytes > 64 * 1024 || bytes > remaining) continue;
+          assets.push("/" + file);
           remaining -= bytes;
         }
-        return scripts.length ? ` data-${key}="${scripts.join(" ")}"` : "";
+        // 双端工作台共用首屏依赖预算，弱网和节流模式由启动脚本降级。
+        if (key === "workbench" && assets.length) {
+          const extra: string[] = [];
+          remaining += 256 * 1024;
+          for (const file of [...sizes.keys()]) {
+            const chunk = bundle?.[file];
+            if (chunk?.type !== "chunk") continue;
+            for (const css of chunk.viteMetadata?.importedCss ?? []) {
+              const asset = bundle?.[css];
+              if (asset?.type === "asset" && !html.includes(`href="/${css}"`)) sizes.set(css, Buffer.byteLength(asset.source));
+            }
+          }
+          for (const [file, bytes] of sizes) {
+            if (assets.includes("/" + file) || bytes > 128 * 1024 || bytes > remaining) continue;
+            extra.push("/" + file);
+            remaining -= bytes;
+            if (assets.length + extra.length >= 40) break;
+          }
+          return ` data-workbench="${assets.join(" ")}" data-workbench-extra="${extra.join(" ")}"`;
+        }
+        return assets.length ? ` data-${key}="${assets.join(" ")}"` : "";
       }).join("");
+      // 先安装恢复监听，再让身份模块与 React 并行。入口静态引用同一 URL，不会执行两次。
+      const profile = modules.get("app/bootProfile.ts");
+      const profileTags = (html.match(dependencies) ?? []).map(tag =>
+        profile && tag.includes(`href="/${profile}"`)
+          ? `<script async type="module" crossorigin src="/${profile}" fetchpriority="high"></script>`
+          : tag);
       return html.replace(dependencies, "").replace(boot, () => [
         `<link rel="modulepreload" crossorigin href="${entry}" fetchpriority="high">`,
         `<link rel="preload" as="style" crossorigin href="${style}">`,
-        ...(html.match(dependencies) ?? []),
         `<script src="/${recoveryAsset}" fetchpriority="high"${hints}></script>`,
+        ...profileTags,
       ].join("\n    "));
     },
   };

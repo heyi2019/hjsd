@@ -229,7 +229,7 @@ it("库存单页配置合并在途请求，保留其他台账缓存并按需补�
     expect(defaults[0]).toEqual({ pageSize: 25, sortDesc: false });
     await readListDefaults("INVENTORY");
     expect(all).toHaveBeenCalledTimes(2);
-    for (const scope of ["FUND_POOLS", "CASHFLOW", "DEPOSITS", "RECONCILIATIONS", "INSTALLMENT", "PAYROLL", "RPT_COMMISSION", "LEAD"]) {
+    for (const scope of ["FUND_POOLS", "CASHFLOW", "STUDIO_CASHFLOW", "STUDIO_COMPARISON", "DEPOSITS", "RECONCILIATIONS", "INSTALLMENT", "PAYROLL", "RPT_COMMISSION", "LEAD"]) {
       all.mockResolvedValueOnce([{ ...config, code: scope }]);
       await readListDefaults(scope);
       expect(all).toHaveBeenLastCalledWith(scope);

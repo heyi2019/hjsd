@@ -5,7 +5,7 @@ import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDia
 import { useSession } from "@/shared/state/session";
 import { PermissionButton } from "@/shared/ui";
 
-type OrderReference = { order_id: number; order_no?: string | null };
+type OrderReference = { order_id: number; order_no?: string | null; trade_date?: string | null };
 
 /** 档案保持打开，订单有变动时，关闭订单后同步刷新档案和列表。 */
 export function PartyOrderNumber({ order, refresh, refreshList }: {
@@ -20,7 +20,12 @@ export function PartyOrderNumber({ order, refresh, refreshList }: {
   if (!order.order_no || !order.order_id || !can("order.read")) return order.order_no || "—";
   return <>
     <PermissionButton permission="order.read" type="link" size="small" aria-haspopup="dialog"
-      onClick={event => { event.stopPropagation(); openOrderDetail(order.order_id, setRead, mobile); }}>
+      onClick={event => {
+        event.stopPropagation();
+        const sourcePreview = order.trade_date && order.order_no
+          ? { number: order.order_no, tradeDate: order.trade_date } : undefined;
+        openOrderDetail(order.order_id, next => setRead({ ...next, sourcePreview }), mobile);
+      }}>
       {order.order_no}
     </PermissionButton>
     {read?.orderId === order.order_id && <OrderDetailDialog initialRead={read} orderId={order.order_id} onChanged={() => { changed.current = true; }}

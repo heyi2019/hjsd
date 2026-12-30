@@ -157,7 +157,7 @@ describe("CustomersPage：客户档案", () => {
     await user.click(screen.getByRole("button", { name: "清空客户筛选条件" }));
     expect(await screen.findByText("CUS-0001")).toBeVisible();
     expect(screen.getByRole("searchbox", { name: "搜索客户" })).toHaveValue("");
-    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.not.objectContaining({ created_from: expect.anything() })));
+    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.not.objectContaining({ created_from: expect.anything() }), { signal: expect.any(AbortSignal) }));
   });
   it("手机客户档案和合作方区分当期无结果与空库，清空后恢复全部日期", async () => {
     const media = window.matchMedia("(max-width: 640px)");
@@ -250,8 +250,12 @@ describe("CustomersPage：客户档案", () => {
     await user.click(screen.getByRole("button", { name: "上期" }));
     await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({
       mine_orders: true, created_from: expect.any(String), trade_date_from: entry.from,
-    })));
+    }), { signal: expect.any(AbortSignal) }));
+    const reads = [vi.mocked(customersApi.page).mock.lastCall?.[1]?.signal,
+      vi.mocked(customersApi.summary).mock.lastCall?.[1]?.signal];
+    expect(reads.map(signal => signal?.aborted)).toEqual([false, false]);
     view.rerender(<CustomersPage active={false} />);
+    expect(reads.map(signal => signal?.aborted)).toEqual([true, true]);
     vi.mocked(customersApi.page).mockClear();
     vi.mocked(customersApi.summary).mockClear();
     view.rerender(<CustomersPage customerOrderFilter={entry} />);
@@ -279,7 +283,7 @@ describe("CustomersPage：客户档案", () => {
     await user.click(screen.getByRole("button", { name: "本期" }));
     await waitFor(() => {
       for (const api of [leadsApi.page, leadsApi.summary]) {
-        expect(api).toHaveBeenLastCalledWith(expect.objectContaining({ created_from: expect.any(String), created_to: expect.any(String) }));
+        expect(api).toHaveBeenLastCalledWith(expect.objectContaining({ created_from: expect.any(String), created_to: expect.any(String) }), { signal: expect.any(AbortSignal) });
       }
     });
   });
@@ -300,7 +304,7 @@ describe("CustomersPage：客户档案", () => {
     expect(customersApi.summary).not.toHaveBeenCalled();
     await user.click(screen.getByRole("tab", { name: "客户档案" }));
     await waitFor(() => expect(customersApi.page).toHaveBeenCalledTimes(1));
-    expect(customersApi.page).toHaveBeenCalledWith(expect.objectContaining({ created_from: period?.created_from, created_to: period?.created_to }));
+    expect(customersApi.page).toHaveBeenCalledWith(expect.objectContaining({ created_from: period?.created_from, created_to: period?.created_to }), { signal: expect.any(AbortSignal) });
     expect(customersApi.summary).toHaveBeenCalledTimes(1);
   });
 
@@ -313,7 +317,7 @@ describe("CustomersPage：客户档案", () => {
     expect(await screen.findByText("CUS-0001")).toBeVisible();
     expect(todayStat()).toHaveTextContent("-");
     await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByTitle("2"));
-    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 10 })));
+    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 10 }), { signal: expect.any(AbortSignal) }));
     expect(customersApi.summary).toHaveBeenCalledTimes(1);
     await act(async () => { finish(customerSummary({ month_count: 3, today_count: 1 })); await pending; });
     expect(todayStat()).toHaveTextContent("1");
@@ -386,7 +390,7 @@ describe("CustomersPage：客户档案", () => {
     expect(await within(drawer).findByText(/客户详情读取失败/)).toBeVisible();
     await userEvent.setup({ pointerEventsCheck: 0 }).click(within(drawer).getByRole("button", { name: "重新加载" }));
     expect(await within(drawer).findByText("13800008888")).toBeVisible();
-    expect(customersApi.detail).toHaveBeenLastCalledWith(1);
+    expect(customersApi.detail).toHaveBeenLastCalledWith(1, expect.any(AbortSignal));
   });
 
   it("客户翻页保留统计，切换周期只请求第一页", async () => {
@@ -407,13 +411,13 @@ describe("CustomersPage：客户档案", () => {
     expect(customersApi.summary).toHaveBeenCalledTimes(1);
     await act(async () => { finish(pageResponse([{ ...customers[1], customer_no: "CUS-PAGE2" }], { total: 11, limit: 10, offset: 10 })); await pending; });
     expect(await screen.findByText("CUS-PAGE2")).toBeInTheDocument();
-    expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 10, offset: 10 }));
+    expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 10, offset: 10 }), { signal: expect.any(AbortSignal) });
     vi.mocked(customersApi.page).mockClear();
     vi.mocked(customersApi.summary).mockClear();
     await user.click(screen.getByRole("button", { name: "上期" }));
     await screen.findByText("CUS-0001");
     expect(customersApi.page).toHaveBeenCalledTimes(1);
-    expect(customersApi.page).toHaveBeenCalledWith(expect.objectContaining({ offset: 0 }));
+    expect(customersApi.page).toHaveBeenCalledWith(expect.objectContaining({ offset: 0 }), { signal: expect.any(AbortSignal) });
     expect(customersApi.summary).not.toHaveBeenCalled();
   });
 
@@ -444,15 +448,24 @@ describe("CustomersPage：客户档案", () => {
     vi.mocked(customersApi.page).mockReturnValueOnce(pending);
     renderLight(<CustomersPage focusCustomerId={1} />);
     expect(await screen.findByText("客户档案 · CUS-0001")).toBeInTheDocument();
-    expect(customersApi.detail).toHaveBeenCalledWith(1);
+    expect(customersApi.detail).toHaveBeenCalledWith(1, expect.any(AbortSignal));
     await act(async () => finish(pageResponse([]) as never));
   });
 
   it("离开客户中心后普通进入不会重新弹出上次详情", async () => {
     const view = renderLight(<CustomersPage focusCustomerId={1} />);
     expect(await screen.findByText("客户档案 · CUS-0001")).toBeVisible();
+    await waitFor(() => expect(leadsApi.page).toHaveBeenCalled());
+    await waitFor(() => expect(wechatApi.latestCustomerFollowup).toHaveBeenCalled());
+    const reads = [
+      vi.mocked(customersApi.detail).mock.lastCall?.[1],
+      vi.mocked(leadsApi.page).mock.lastCall?.[1]?.signal,
+      vi.mocked(wechatApi.latestCustomerFollowup).mock.lastCall?.[1],
+    ];
+    expect(reads.map(signal => signal?.aborted)).toEqual([false, false, false]);
     view.rerender(<CustomersPage active={false} />);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(reads.map(signal => signal?.aborted)).toEqual([true, true, true]);
     await act(async () => { view.rerender(<CustomersPage />); });
     expect(await screen.findByRole("link", { name: "CUS-0001" })).toBeVisible();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -480,7 +493,7 @@ describe("CustomersPage：客户档案", () => {
     const pending = new Promise<Awaited<ReturnType<typeof customersApi.detail>>>((resolve) => { finish = resolve; });
     vi.mocked(customersApi.detail).mockReturnValueOnce(pending).mockResolvedValueOnce(customerDetail(customers[1]));
     const view = renderLight(<CustomersPage focusCustomerId={1} />);
-    await waitFor(() => expect(customersApi.detail).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(customersApi.detail).toHaveBeenCalledWith(1, expect.any(AbortSignal)));
     view.rerender(<CustomersPage focusCustomerId={2} />);
     expect(await screen.findByText("客户档案 · CUS-0002")).toBeVisible();
     await act(async () => finish(customerDetail(customers[0])));
@@ -493,7 +506,7 @@ describe("CustomersPage：客户档案", () => {
     vi.mocked(counterpartiesApi.get).mockResolvedValue(counterparties[0]);
     renderLight(<CustomersPage focusCounterpartyId={11} />);
     expect(await screen.findByText("合作方档案 · CP-0001")).toBeInTheDocument();
-    expect(counterpartiesApi.get).toHaveBeenCalledWith(11);
+    expect(counterpartiesApi.get).toHaveBeenCalledWith(11, false, expect.any(AbortSignal));
   });
 
   it("客户档案与合作方分栏并展示客户编号及状态", async () => {
@@ -567,8 +580,8 @@ describe("CustomersPage：客户档案", () => {
       created_by: ["alice"],
       limit: 10,
       offset: 0,
-    }));
-    expect(customersApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ created_by: ["alice"] }));
+    }, { signal: expect.any(AbortSignal) }));
+    expect(customersApi.summary).toHaveBeenLastCalledWith(expect.objectContaining({ created_by: ["alice"] }), { signal: expect.any(AbortSignal) });
 
     await user.click(screen.getByRole("tab", { name: /合作方/ }));
     const panel = await screen.findByRole("tabpanel");
@@ -579,7 +592,7 @@ describe("CustomersPage：客户档案", () => {
       created_by: ["alice"],
       limit: 10,
       offset: 0,
-    }));
+    }, { signal: expect.any(AbortSignal) }));
   });
 
   it("FE-242：客户接口失败时统计显示不可用并保护依赖入口", async () => {
@@ -938,7 +951,7 @@ describe("CustomersPage：权限门控与写操作", () => {
     vi.mocked(customersApi.page).mockClear();
     vi.mocked(customersApi.detail).mockClear();
     await ui.click(await screen.findByRole("button", { name: "订单保存后返回" }));
-    await waitFor(() => expect(customersApi.detail).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(customersApi.detail).toHaveBeenCalledWith(1, expect.any(AbortSignal)));
     expect(customersApi.page).toHaveBeenCalledTimes(1);
   });
 
@@ -946,7 +959,7 @@ describe("CustomersPage：权限门控与写操作", () => {
     renderLight(<CustomersPage />, { user: "admin" });
     await screen.findByText("CUS-0001");
     await ui.click(screen.getAllByRole("button", { name: /详\s*情/ })[0]);
-    expect(vi.mocked(customersApi.detail)).toHaveBeenCalledWith(1);
+    expect(vi.mocked(customersApi.detail)).toHaveBeenCalledWith(1, expect.any(AbortSignal));
     const drawer = await screen.findByRole("dialog");
     expect(within(drawer).getByText("经营概览")).toBeInTheDocument();
     expect(within(drawer).getByText("累计利润")).toBeInTheDocument();
@@ -984,7 +997,7 @@ describe("CustomersPage：权限门控与写操作", () => {
     await screen.findByText("CUS-0001");
     await ui.type(screen.getByRole("searchbox", { name: "搜索客户" }), "张三");
     await ui.click(screen.getByRole("button", { name: "搜索客户" }));
-    await waitFor(() => expect(vi.mocked(customersApi.page)).toHaveBeenCalledWith({ keyword: "张三", limit: 10, offset: 0 }));
+    await waitFor(() => expect(vi.mocked(customersApi.page)).toHaveBeenCalledWith({ keyword: "张三", limit: 10, offset: 0 }, { signal: expect.any(AbortSignal) }));
   });
 
 });

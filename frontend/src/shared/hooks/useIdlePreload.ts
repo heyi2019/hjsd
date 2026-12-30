@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef } from "react";
+import { canWarmModules } from "../lib/networkWarmup";
 
 type Preload = () => Promise<unknown>;
 
@@ -23,7 +24,7 @@ export function useIdlePreload(active: boolean, modules: readonly (Preload | und
 
     function run() {
       timer = idle = undefined;
-      if (cancelled || document.hidden) return;
+      if (cancelled || document.hidden || !canWarmModules()) return;
       const load = queue.shift();
       if (!load) return;
       warmed.current.add(load);
@@ -35,7 +36,7 @@ export function useIdlePreload(active: boolean, modules: readonly (Preload | und
       });
     }
     function schedule() {
-      if (cancelled || pending.current || document.hidden || !queue.length || timer !== undefined || idle !== undefined) return;
+      if (cancelled || pending.current || document.hidden || !queue.length || timer !== undefined || idle !== undefined || !canWarmModules()) return;
       if (window.requestIdleCallback) idle = window.requestIdleCallback(run, { timeout: 1200 });
       else timer = window.setTimeout(run, 100);
     }

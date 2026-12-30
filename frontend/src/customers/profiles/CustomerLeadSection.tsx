@@ -21,9 +21,9 @@ export function CustomerLeadSection({ customer, inline }: { customer: Customer; 
   const selection = useMemo(() => ({ id: customerId, scope, page }), [customerId, scope, page]);
   const statuses = useOptionSet("LEAD_STATUS");
   const openLabel = statuses?.find(option => option.value === "OPEN")?.label || "待跟进";
-  const fetchPage = useCallback(async (id: number) => {
+  const fetchPage = useCallback(async (id: number, signal: AbortSignal) => {
     const result = await leadsApi.page({ customer_id: id, ...(scope === "OPEN" ? { status: "OPEN" } : {}),
-      offset: (page - 1) * pageSize, limit: pageSize });
+      offset: (page - 1) * pageSize, limit: pageSize }, { signal });
     assertPageResponse(result);
     return result;
   }, [page, scope]);

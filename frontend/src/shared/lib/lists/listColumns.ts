@@ -51,7 +51,7 @@ function fetchAll() {
 const singleScopes = new Set([
   "LEDGER", "CUSTOMER", "INVENTORY", "COUNTERPARTY", "LEAD",
   "INSTALLMENT", "PAYROLL", "RPT_COMMISSION",
-  "FUND_POOLS", "CASHFLOW", "DEPOSITS", "RECONCILIATIONS",
+  "FUND_POOLS", "CASHFLOW", "STUDIO_CASHFLOW", "STUDIO_COMPARISON", "DEPOSITS", "RECONCILIATIONS",
 ]);
 
 function fetchConfigs(scope?: string): Promise<void> {

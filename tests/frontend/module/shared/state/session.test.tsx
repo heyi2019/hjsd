@@ -8,7 +8,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderLight } from "@fixtures/shared/render";
 import * as client from "@/shared/api/client";
 import { ACCESS_TOKEN_KEY, DEV_USER_KEY } from "@/shared/api/client";
-import { prepareInitialProfile, SessionProvider, ALL_PERMISSIONS, ROLE_PERMISSIONS, useSession } from "@/shared/state/session";
+import { requestTeamId, resetTeamScope } from "@/shared/api/teamSelection";
+import { prepareInitialProfile } from "@/shared/state/initialProfile";
+import { SessionProvider, ALL_PERMISSIONS, ROLE_PERMISSIONS, useSession } from "@/shared/state/session";
 import { MyPage } from "@h5/app/MyPage";
 import h5Version from "@h5/VERSION?raw";
 import { MemoryRouter } from "react-router-dom";
@@ -127,6 +129,63 @@ describe("SessionProvider：角色 → 权限", () => {
 });
 
 describe("首屏身份读取", () => {
+  it("仅在身份有效且权限齐备时按本次工作室提前读取，组件接手后不再预读", async () => {
+    vi.stubEnv("DEV", false);
+    const ready = vi.fn(requestTeamId);
+    const user = { id: 1, username: "tester", role: "CUSTOM", display_name: "员工", permissions: [], team_ids: [7], team_choices: [{ id: 7, name: "甲" }] };
+    try {
+      localStorage.setItem(ACCESS_TOKEN_KEY, "first");
+      for (const profile of [{ ...user, must_change_password: true }, { ...user, permissions: null }]) {
+        vi.mocked(client.currentUser).mockResolvedValue(profile);
+        prepareInitialProfile(ready);
+        await Promise.resolve();
+      }
+      vi.mocked(client.currentUser).mockResolvedValue(user);
+      prepareInitialProfile(ready);
+      localStorage.setItem(ACCESS_TOKEN_KEY, "second");
+      await Promise.resolve();
+      const consumed = prepareInitialProfile(ready);
+      await consumed?.();
+      expect(ready).not.toHaveBeenCalled();
+      const initial = prepareInitialProfile(ready);
+      await Promise.resolve();
+      expect(ready).toHaveBeenCalledTimes(1);
+      expect(ready).toHaveReturnedWith(7);
+      expect(await initial?.()).toEqual(user);
+      expect(initial?.()).toBeUndefined();
+    } finally {
+      resetTeamScope();
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("身份响应晚于挂载时仅为仍有效的会话启动一次工作室预读", async () => {
+    vi.stubEnv("DEV", false);
+    const ready = vi.fn(requestTeamId);
+    const user = { id: 1, username: "tester", role: "CUSTOM", display_name: "员工", permissions: ["order.read"], team_ids: [7], team_choices: [{ id: 7, name: "甲" }] };
+    try {
+      localStorage.setItem(ACCESS_TOKEN_KEY, "first");
+      for (const state of ["unmounted", "changed", "active"]) {
+        let finish!: (profile: typeof user) => void;
+        vi.mocked(client.currentUser).mockReturnValueOnce(new Promise<typeof user>(resolve => { finish = resolve; }));
+        const initial = prepareInitialProfile(ready);
+        const view = render(<SessionProvider initialProfile={initial}><Probe /></SessionProvider>);
+        if (state === "unmounted") view.unmount();
+        if (state === "changed") localStorage.setItem(ACCESS_TOKEN_KEY, "second");
+        await act(async () => { finish(user); });
+        expect(ready).toHaveBeenCalledTimes(state === "active" ? 1 : 0);
+        if (state !== "unmounted") view.unmount();
+      }
+      expect(ready).toHaveReturnedWith(7);
+      expect(client.currentUser).toHaveBeenCalledTimes(3);
+    } finally {
+      resetTeamScope();
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("启动期间凭据已失效时不恢复旧账号或授权", async () => {
     vi.stubEnv("DEV", false);
     try {

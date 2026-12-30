@@ -1,3 +1,4 @@
+import { readExhausted } from "@/shared/reload/recoveryPolicy";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
 import { useActiveReload } from "@/shared/reload/useActiveReload";
 import { useMountedRef } from "@/shared/hooks/useMountedRef";
@@ -10,9 +11,14 @@ import { summaryEntry } from "./summaryEntry";
 
 export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPeriod | null, periodReady: boolean, currentPeriod: ReportPeriod, previewScope?: string) {
   const [preview, setPreview] = useState<{ scope: string; counts: (number | null)[]; valid: () => boolean }>();
-  const [summary, setSummary] = useState<WorkbenchSummary | null>(null);
+  // 外壳可能已取完当期真实统计。首帧只查看，挂载后仍由 read 接手并清空。
+  const [summary, setSummary] = useState<WorkbenchSummary | null>(() => {
+    if (!active || !periodReady || !samePeriod(selectedPeriod, currentPeriod)) return null;
+    const entry = summaryEntry.peek();
+    return entry?.period && samePeriod(entry.period, selectedPeriod) ? entry : null;
+  });
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(summary === null);
   const mountedRef = useMountedRef();
   const requestRef = useRecoverableQuery(active);
   const initialRequestRef = useRef<Promise<WorkbenchSummary> | null>(null);
@@ -26,7 +32,9 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
     }
     const prefetched = reuseInitial && periodReady && samePeriod(selectedPeriod, currentPeriod)
       ? initialRequestRef.current : null;
-    if (!prefetched) setLoading(true);
+    const alreadyVisible = reuseInitial && periodReady && summary !== null
+      && samePeriod(selectedPeriod, currentPeriod) && summary === summaryEntry.peek();
+    if (!prefetched && !alreadyVisible) setLoading(true);
     try {
       let result: WorkbenchSummary;
       if (!periodReady) {
@@ -38,9 +46,11 @@ export function useWorkbenchSummary(active: boolean, selectedPeriod: ReportPerio
       } else if (prefetched) {
         try {
           result = await prefetched;
-        } catch {
+        } catch (failure) {
           if (!mountedRef.current || !requestRef.isCurrent(request)) return;
           if (initialRequestRef.current === prefetched) initialRequestRef.current = null;
+          // 默认请求已用尽传输层重试时，由当前周期登记重连补读，避免再重试整轮。
+          if (readExhausted(failure)) throw failure;
           setLoading(true);
           result = await workbenchApi.summary(selectedPeriod);
         }

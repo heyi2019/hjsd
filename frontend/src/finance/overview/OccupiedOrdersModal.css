@@ -20,3 +20,11 @@
 }
 .occupied-order-number { gap: var(--space-1); }
 .occupied-orders-tools .ant-segmented { min-height: var(--ui-control-height); align-items: center; }
+
+/* 从订单详情返回时复用原列表，避免弹窗缩放和表格逐行上移改变点击位置。 */
+.occupied-orders-modal .ant-modal-content {
+  animation: none !important;
+}
+.occupied-orders-modal .ant-table-tbody > tr.ant-table-row {
+  animation: none;
+}

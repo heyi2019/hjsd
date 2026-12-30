@@ -1,3 +1,4 @@
+import { pageLoaders } from "@/app/pageLoaders";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -196,6 +197,18 @@ it("离开工作台时关闭已打开的消息弹窗", async () => {
     expect(await screen.findByText("提醒详情")).toBeInTheDocument();
     view.rerender(<Notifications active={false} />);
     await waitFor(() => expect(screen.queryByText("提醒详情")).not.toBeInTheDocument());
+  });
+
+it("首次读取消息不触发滚动定位，切换分类仍返回顶部", async () => {
+    const view = renderLight(<Notifications active={false} />, { user: "admin" });
+    const list = view.container.querySelector(".notifications__scroll")!;
+    const move = vi.fn();
+    Object.defineProperty(list, "scrollTop", { configurable: true, get: () => 0, set: move });
+    view.rerender(<Notifications active />);
+    await screen.findByText("暂无消息");
+    expect(move).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("tab", { name: "库存消息" }));
+    await waitFor(() => expect(move).toHaveBeenCalledWith(0));
   });
 
 it("消息分类展示最新、售出和库存", async () => {
@@ -462,6 +475,26 @@ it("待分润操作结束后刷新期间新增的提醒", async () => {
     expect(notificationsApi.list).toHaveBeenCalledTimes(1);
     await act(async () => { finishOpen(); });
     expect(await screen.findByRole("button", { name: /新库存提醒/ })).toBeInTheDocument();
+  });
+
+it("省流时待分润消息不预加载业务中心且仍能点击", async () => {
+    const previous = Object.getOwnPropertyDescriptor(navigator, "connection");
+    const load = vi.spyOn(pageLoaders, "business");
+    try {
+      Object.defineProperty(navigator, "connection", { configurable: true, value: { saveData: true } });
+      const item = { id: 7, notification_type: "PROFIT_PENDING", title: "分润", message: "订单 HS7", entity_type: "order", entity_id: "HS7", read_at: null };
+      vi.mocked(notificationsApi.list).mockResolvedValue({ items: [item], next_cursor: null });
+      const open = vi.fn(async () => {});
+      renderLight(<Notifications onPendingProfitNotificationsClick={open} />, { user: "admin" });
+      const button = await screen.findByRole("button", { name: /订单 HS7/ });
+      expect(load).not.toHaveBeenCalled();
+      fireEvent.click(button);
+      await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    } finally {
+      load.mockRestore();
+      if (previous) Object.defineProperty(navigator, "connection", previous);
+      else Reflect.deleteProperty(navigator, "connection");
+    }
   });
 
 it("消息加载结束后刷新期间新增的提醒", async () => {

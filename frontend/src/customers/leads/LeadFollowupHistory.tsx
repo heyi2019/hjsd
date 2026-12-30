@@ -7,7 +7,7 @@ import { usePartyDetail } from "../shared/detail/usePartyDetail";
 
 export function LeadFollowupHistory({ id, customerId }: { id: number; customerId?: number }) {
   const selection = useMemo(() => ({ id, customerId }), [id, customerId]);
-  const fetchHistory = useCallback((key: number) => customerId ? leadsApi.history(key, customerId) : leadsApi.history(key), [customerId]);
+  const fetchHistory = useCallback((key: number, signal: AbortSignal) => leadsApi.history(key, customerId, signal), [customerId]);
   const { detailData, detailError, detailLoading, loadDetail } = usePartyDetail(selection, fetchHistory);
   return <section aria-label="需求跟进记录">
     <h3 className="ui-title-spaced">跟进记录</h3>

@@ -86,11 +86,13 @@ const previewParams = { image_previews: true, defer_images: true };
 
 function executionDetail(orderId: number, options: ExecutionActionOptions): Promise<ExecutionActionTarget>;
 function executionDetail(orderId: number, options?: ExecutionDetailOptions): Promise<AccountExecutionDetail>;
-function executionDetail(orderId: number, options?: ExecutionDetailOptions | ExecutionActionOptions) {
-  return api.get<AccountExecutionDetail | ExecutionActionTarget>(`/orders/${orderId}/execution-detail`, options ? {
+function executionDetail(orderId: number, options: ExecutionDetailOptions | ExecutionActionOptions = {}) {
+  // 只读 GET 使用统一身份和工作室头，无需等待异步 Cookie 读取。
+  return api.get<AccountExecutionDetail | ExecutionActionTarget>(`/orders/${orderId}/execution-detail`, {
+    withXSRFToken: false,
     ...(options.fresh ? { refreshCache: true } : {}),
     params: options.action ? { action: options.action } : "imagePreviews" in options && options.imagePreviews ? previewParams : undefined,
-  } as CacheAwareRequestConfig : undefined).then((r) => {
+  } as CacheAwareRequestConfig).then((r) => {
     if (!r.data || !Array.isArray(r.data.orders) || r.data.orders.some((order) =>
       !order || !Array.isArray(order.active_consignments) || order.active_consignments.some((item) =>
         !item || !Number.isSafeInteger(item.event_id) || item.event_id <= 0
@@ -120,11 +122,11 @@ export const ordersApi = {
     keyword?: string;
     inventory_operator_ids?: number[];
     sale_operator_ids?: number[];
-  }) => api.get<OrderLedgerSummary>("/orders/ledger-summary", { params, paramsSerializer: { indexes: null }, awaitFresh: true } as CacheAwareRequestConfig).then((r) => r.data),
+  }, signal?: AbortSignal) => api.get<OrderLedgerSummary>("/orders/ledger-summary", { signal, withXSRFToken: false, params, paramsSerializer: { indexes: null }, awaitFresh: true } as CacheAwareRequestConfig).then((r) => r.data),
   listPage: (params?: OrderListParams & { include_summary?: boolean }, signal?: AbortSignal) =>
-    api.get<PageResponse<Order> & { summary?: OrderLedgerSummary }>("/orders", { params, paramsSerializer: { indexes: null }, signal, awaitFresh: true } as CacheAwareRequestConfig).then((r) => r.data),
+    api.get<PageResponse<Order> & { summary?: OrderLedgerSummary }>("/orders", { withXSRFToken: false, params, paramsSerializer: { indexes: null }, signal, awaitFresh: true } as CacheAwareRequestConfig).then((r) => r.data),
   ledgerRow: (orderId: number) =>
-    api.get<Order>(`/orders/${orderId}/ledger-row`).then((r) => r.data),
+    api.get<Order>(`/orders/${orderId}/ledger-row`, { withXSRFToken: false }).then((r) => r.data),
   /** 导出按当前筛选取全部匹配订单，不受页面大小影响。 */
   exportCsv: (params: OrderExportParams<"full" | "visible"> & { column_template?: string }) =>
     api

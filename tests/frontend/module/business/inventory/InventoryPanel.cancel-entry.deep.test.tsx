@@ -39,6 +39,7 @@ describe("InventoryPanel：运营动作 / 退款取消 / 导出", () => {
     await openPanel([inStockRow]);
     await clickOperation(rowOf(1), "取消");
     const modal = within(await screen.findByRole("dialog"));
+    expect(ordersApi.executionDetail).toHaveBeenLastCalledWith(21, { fresh: true, imagePreviews: true });
     expect(modal.getByLabelText("退回金额")).toHaveValue("0.00");
     expect(modal.queryByLabelText("收款账户")).toBeNull();
     await ui.type(modal.getByLabelText("取消原因"), "仅取消本次入库");

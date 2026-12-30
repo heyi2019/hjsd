@@ -128,7 +128,7 @@ export function useInventoryActions(params: {
     request: number,
     dependencies: Promise<T>,
     onReady: (detail: AccountExecutionDetail, dependencies: T) => void,
-    options?: ActionExecutionOptions,
+    options: ActionExecutionOptions = { fresh: true, imagePreviews: true },
   ) {
     const isActive = () => actionRequest.isCurrent(request);
     let [result, values] = await Promise.all([loadActionExecution(account, isActive, options), dependencies]);
@@ -160,7 +160,7 @@ export function useInventoryActions(params: {
           orderId: sourceOrder.order_id,
           orderNo: sourceOrder.order_no,
         });
-      }, { fresh: true, imagePreviews: true });
+      });
     } catch (cause) {
       if (actionRequest.isCurrent(request)) setError(normalizeError(cause));
     }
@@ -182,7 +182,7 @@ export function useInventoryActions(params: {
           throw new Error("来源订单已变化，请刷新库存后重试");
         }
         prepareOffsale({ ...detail.account, source_order_id: orderId }, detail.orders, orderId);
-      }, { fresh: true });
+      });
     } catch (cause) {
       if (actionRequest.isCurrent(request)) setError(normalizeError(cause));
     }

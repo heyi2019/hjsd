@@ -1,3 +1,4 @@
+import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { H5ListSkeleton } from "@h5/shared/ui/H5ListSkeleton";
 import { usePanelPreload } from "@/shared/hooks/useIdlePreload";
 import { PageLoading } from "@/shared/ui/PageLoading";
@@ -67,19 +68,20 @@ function CapitalLedger({ active, periodState, actions, revision, refresh }: Pick
   usePanelPreload(enabled && !!ledger && !loading && !error);
   const query = useRecoverableQuery(enabled);
   const load = useCallback(async () => {
-    const token = query.start();
+    const { token, signal } = query.startRead();
     setLoading(true);
     setError(undefined);
     try {
-      const read = async (direction: "IN" | "OUT", category: CapitalType) => {
-        const result = await reportsApi.investmentFlows({ from, to, direction });
+      const ledger = await reportsApi.capitalLedger({ from, to }, signal);
+      const group = (direction: "IN" | "OUT", category: CapitalType) => {
+        const result = ledger[direction];
         return {
           rows: result.items.map(row => ({ ...row, category })),
           summary: { label: category, direction: direction === "IN" ? "income" : "expense",
             amount: result.total, count: result.items.length } satisfies AmountCountItem,
         };
       };
-      const groups = await Promise.all([read("IN", "投资款"), read("OUT", "利润提取")]);
+      const groups = [group("IN", "投资款"), group("OUT", "利润提取")];
       if (query.isCurrent(token)) setLedger({
         from, to,
         rows: groups.flatMap(group => group.rows).sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id),
@@ -110,7 +112,7 @@ function CapitalLedger({ active, periodState, actions, revision, refresh }: Pick
     { title: "金额", dataIndex: "amount", align: "right", render: amount => <MoneyText value={amount} /> },
     { title: "支付凭证", key: "proof_files", render: (_, row) => <CashflowProof number={row.number} studio /> },
   ];
-  return <>
+  const ledgerView = (
     <ListPanelCard desktopLayout="summary" className="finance-capital-ledger" title="资本收支" showH5Title createAction={actions}
       stats={enabled && ledger && !error && !periodState.error && (mobile
         ? <H5CapitalTotals items={ledger.items} count={rows.length} />
@@ -124,6 +126,9 @@ function CapitalLedger({ active, periodState, actions, revision, refresh }: Pick
         h5Summary={["category", "amount", "occurred_on", "pool_name", "flow_no"]}
         loading={loading && !periodState.error} loadFailed={!!error || !!periodState.error} />}
     </ListPanelCard>
+  );
+  return <>
+    <RetainedPanel viewOnly active={active}>{ledgerView}</RetainedPanel>
     {active && record?.pool_id != null && <CashflowRecordModal number={record.number} poolId={record.pool_id}
       poolName={record.pool_name ?? "—"} close={() => setRecord(undefined)} onCapitalChanged={refresh} />}
   </>;

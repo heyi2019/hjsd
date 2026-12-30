@@ -61,7 +61,7 @@ describe("InventoryConsignmentModal 已上架记录平台展示（L234）", () =
     expect(screen.getByRole("combobox", { name: "寄售平台" })).toBeEnabled();
     expect(screen.getByText("暂无上架记录")).toBeVisible();
     expect(ordersApi.executionDetail).toHaveBeenCalledTimes(2);
-    expect(ordersApi.executionDetail).toHaveBeenLastCalledWith(22, { fresh: true });
+    expect(ordersApi.executionDetail).toHaveBeenLastCalledWith(22, { fresh: true, imagePreviews: true });
   });
 
   it("原订单寄售事件的已上架记录展示平台名", async () => {

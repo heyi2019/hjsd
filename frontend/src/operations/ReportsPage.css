@@ -99,3 +99,8 @@
   padding-inline: 0;
   font-variant-numeric: tabular-nums;
 }
+
+/* 已核算订单允许立即点单号。逐行位移动画会让后排链接在详情打开后继续移动。 */
+.order-profit-records .ant-table-tbody > tr.ant-table-row {
+  animation: none;
+}

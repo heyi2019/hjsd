@@ -24,16 +24,24 @@ export type PayrollMonth = {
   items: PayrollRow[]; unidentified_pending_orders: PayrollIssue[];
 };
 export type PayrollProject = { id: number; name: string; kind: "BONUS" | "DEDUCTION"; active: boolean };
-const fresh = { bypassCache: true } as CacheAwareRequestConfig;
+// 只读工资查询直接携带身份和工作室头，仍绕过响应缓存。
+const fresh = { bypassCache: true, withXSRFToken: false } as CacheAwareRequestConfig;
+
+function normalizeSalary(data: PayrollMonth) {
+  return data?.items && Array.isArray(data.items) ? {
+    ...data,
+    items: data.items.map(row => row?.detail_required ? { ...row, pending_orders: [], items: [], orders: [], payments: [] } : row),
+  } : data;
+}
 
 export const payrollApi = {
-  period: (on?: string, previous = false, signal?: AbortSignal) => api.get<PayrollPeriod>("/payroll/period", { ...fresh, signal, params: { on, previous } }).then(r => r.data),
+  period: (on?: string, previous = false, signal?: AbortSignal, includeResources = false) =>
+    api.get<PayrollPeriod & { salary?: PayrollMonth; projects?: PayrollProject[] }>("/payroll/period", {
+      ...fresh, signal, params: { on, previous, ...(includeResources ? { include_resources: true } : {}) },
+    }).then(({ data }) => data?.salary ? { ...data, salary: normalizeSalary(data.salary) } : data),
   month: (month: string, summaryOnly = false, signal?: AbortSignal) => api.get<PayrollMonth>(`/payroll/periods/${month}`, {
     ...fresh, signal, params: summaryOnly ? { summary_only: true } : undefined,
-  }).then(r => r.data?.items && Array.isArray(r.data.items) ? {
-    ...r.data,
-    items: r.data.items.map(row => row?.detail_required ? { ...row, pending_orders: [], items: [], orders: [], payments: [] } : row),
-  } : r.data),
+  }).then(r => normalizeSalary(r.data)),
   employee: (month: string, employee: number, signal?: AbortSignal) =>
     api.get<PayrollRow>(`/payroll/periods/${month}/employees/${employee}`, { ...fresh, signal }).then(r => r.data),
   projects: (signal?: AbortSignal) => api.get<PayrollProject[]>("/payroll/projects", { ...fresh, signal }).then(r => r.data),

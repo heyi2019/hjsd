@@ -33,5 +33,5 @@ export function createEntryRead<T>(path: string) {
       return load();
     });
   }
-  return { offer, read, peek, clear };
+  return { offer, read, peek, clear, hasCurrent: () => Boolean(pending?.current()) };
 }

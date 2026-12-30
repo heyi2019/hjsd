@@ -5,7 +5,7 @@ import { Dropdown } from "antd";
 import type { Dispatch, SetStateAction } from "react";
 import type { AccountExecutionDetail } from "@/shared/api/types/account-execution";
 import type { Account } from "@/shared/api/types/accounts";
-import { PermissionButton } from "@/shared/ui";
+import { PermissionGate } from "@/shared/ui";
 import { canSellInventory } from "@/shared/lib/inventory/inventoryPermissions";
 import { isEditableAccountType } from "@/business/shared/inventory/inventory-logic";
 import { H5ActionMenu, type H5Action } from "@h5/shared/ui/H5Actions";
@@ -31,13 +31,15 @@ export type InventoryActionContext = {
 function actionButton(action: H5Action, orderType: string, id?: string) {
   const icon = action.key === "sale" || action.key === "edit" ? action.icon : undefined;
   const prepare = () => { if (!action.disabled) prepareLedgerForm(action.key, orderType); };
-  return <PermissionButton id={id} key={action.key} permission={action.permission} type="text" size="small"
-    className={`inventory-action inventory-action--${action.key}`} icon={icon}
-    aria-label={action.label} disabled={action.disabled} danger={action.danger}
-    onMouseEnter={prepare} onFocus={prepare}
-    onClick={(event) => { event.stopPropagation(); action.run(); }}>
-    {action.label}
-  </PermissionButton>;
+  return <PermissionGate key={action.key} permission={action.permission}>
+    <button id={id} type="button"
+      className={`inventory-action inventory-action--${action.key}`}
+      aria-label={action.label} disabled={action.disabled}
+      onMouseEnter={prepare} onFocus={prepare}
+      onClick={(event) => { event.stopPropagation(); action.run(); }}>
+      {icon}{action.label}
+    </button>
+  </PermissionGate>;
 }
 
 export function renderInventoryRowActions(row: InventoryOrderRow, context: InventoryActionContext, can: (permission: string) => boolean) {
@@ -97,11 +99,11 @@ export function renderInventoryRowActions(row: InventoryOrderRow, context: Inven
       onClick: ({ domEvent }) => domEvent.stopPropagation(),
     }}
   >
-    <PermissionButton permission="order.event.post" type="text" size="small" className="inventory-action inventory-action--menu"
+    <button type="button" className="inventory-action inventory-action--menu"
       aria-label="运营" aria-haspopup="menu"
       onClick={(event) => event.stopPropagation()}>
       运营 <DownOutlined aria-hidden />
-    </PermissionButton>
+    </button>
   </Dropdown> : null;
   return <div className="inventory-row-actions">
     {sale.map(action => actionButton(action, row.order_type))}

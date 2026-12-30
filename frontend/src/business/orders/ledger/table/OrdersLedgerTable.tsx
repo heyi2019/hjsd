@@ -1,10 +1,13 @@
 import { FilteredListEmpty } from "@/shared/ui/lists/FilteredListEmpty";
 import type { ColumnsType } from "antd/es/table";
-import type { ReactNode } from "react";
+import { useNavigationHandler } from "@/shared/hooks/useNavigationHandler";
+import { useMemo, type ReactNode } from "react";
 import type { Order } from "@/shared/api/types/orders";
 import { DataTable } from "@/shared/ui";
 import type { useLedgerInlineEdit } from "../actions/useLedgerInlineEdit";
 import type { useLedgerList } from "../query/useLedgerList";
+
+const fullWidth = { x: "100%" };
 
 type LedgerTableList = Pick<ReturnType<typeof useLedgerList>,
   "orders" | "loadError" | "loading" | "page" | "pageSize" | "pageTotal" | "setPage" | "setPageSize"
@@ -25,10 +28,23 @@ export function OrdersLedgerTable({ list, editor, columns, renderExpandedRow }: 
 }) {
   const { orders, loading, page, pageSize, pageTotal, setPage, setPageSize } = list;
   const { expandedOrderIds, handleLedgerExpand } = editor;
+  const onExpand = useNavigationHandler(handleLedgerExpand);
+  const onPageChange = useNavigationHandler((nextPage: number, nextSize: number) => {
+    setPage(nextPage);
+    setPageSize(nextSize);
+  });
+  // 已收起时只需保留展开入口。展开后使用当前详情、编辑及权限状态。
+  const collapsed = useMemo(() => ({
+    expandedRowKeys: [],
+    expandRowByClick: true,
+    onExpand,
+    expandedRowRender: () => null,
+  }), [onExpand]);
   return (
     <DataTable
+      deferInitialHeader
       columns={columns}
-      scroll={columns.every((column) => column.width) ? { x: "100%" } : undefined}
+      scroll={columns.every((column) => column.width) ? fullWidth : undefined}
       rows={orders}
       loading={loading}
       page={page}
@@ -36,16 +52,16 @@ export function OrdersLedgerTable({ list, editor, columns, renderExpandedRow }: 
       total={pageTotal}
       controlledPaging
       loadFailed={Boolean(list.loadError)}
-      emptyText={<OrdersLedgerEmpty list={list} />}
+      emptyText={orders.length ? undefined : <OrdersLedgerEmpty list={list} />}
       pagination={list.loadError ? false : undefined}
       className="inventory-table orders-ledger"
-      expandable={{
+      expandable={expandedOrderIds.length ? {
         expandedRowKeys: expandedOrderIds,
         expandRowByClick: true,
-        onExpand: handleLedgerExpand,
+        onExpand,
         expandedRowRender: renderExpandedRow,
-      }}
-      onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
+      } : collapsed}
+      onPageChange={onPageChange}
     />
   );
 }

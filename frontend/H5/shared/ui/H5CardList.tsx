@@ -1,6 +1,6 @@
 import { RightOutlined } from "@ant-design/icons";
 import { H5Pagination } from "./H5Pagination";
-import { useId, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { MoneyText } from "@/shared/ui/MoneyText";
 import { H5EmptyState } from "./H5EmptyState";
 import { H5ListSkeleton } from "./H5ListSkeleton";
@@ -27,9 +27,33 @@ export function H5CardList<T>({ rows, loading, page, pageSize, total, onPageChan
   errorText?: string;
   children: (row: T, index: number) => ReactNode;
 }) {
+  const list = useRef<HTMLElement>(null);
+  const paging = useRef<{ page: number; rows: T[]; waiting?: boolean }>();
+  useLayoutEffect(() => {
+    const target = paging.current;
+    if (!target) return;
+    if (page !== target.page) {
+      paging.current = undefined;
+      return;
+    }
+    if (loading) {
+      target.waiting = true;
+      return;
+    }
+    // 有些列表先更新页码再启动读取。若读取结束仍是旧行，不能把定位留给下次刷新。
+    if (!target.waiting && !errorText && target.rows === rows) return;
+    paging.current = undefined;
+    if (errorText || !rows.length || target.rows === rows) return;
+    // 只处理用户主动翻页。保留刷新、详情返回以及首行仍可见时的位置。
+    if (!list.current) return;
+    const inset = Number.parseFloat(getComputedStyle(list.current).scrollMarginBlockStart) || 0;
+    if (list.current.getBoundingClientRect().top < inset) {
+      list.current.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  }, [page, rows, loading, errorText]);
   return <>
     <H5PullToRefresh onRefresh={onReload} disabled={loading}>
-      <section className={className ? `h5-card-list ${className}` : "h5-card-list"} aria-label={label} aria-busy={loading}>
+      <section ref={list} className={className ? `h5-card-list ${className}` : "h5-card-list"} aria-label={label} aria-busy={loading}>
         {(!errorText || loading) && rows.map(children)}
         <DataState className={loading ? undefined : "h5-card-list__notice"} loading={loading && rows.length === 0}
           loadingLabel="正在加载" loadingContent={<H5ListSkeleton rows={Math.min(pageSize, 5)} />}
@@ -38,7 +62,10 @@ export function H5CardList<T>({ rows, loading, page, pageSize, total, onPageChan
       </section>
     </H5PullToRefresh>
     {!errorText && total > 0 && <H5Pagination aria-label={label ? label + "分页" : "列表分页"} current={page}
-      pageSize={pageSize} total={total} showSizeChanger disabled={loading} onChange={onPageChange} />}
+      pageSize={pageSize} total={total} showSizeChanger disabled={loading} onChange={(next, size) => {
+        if (next !== page) paging.current = { page: next, rows };
+        onPageChange(next, size);
+      }} />}
   </>;
 }
 

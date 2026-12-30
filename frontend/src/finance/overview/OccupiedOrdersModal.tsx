@@ -53,7 +53,7 @@ export function OccupiedOrdersModal({ kind, close, reloadFunds }: { kind: Occupa
   }, [result, mobile, page, lastPage]);
   const title = kind === "transit" ? "在途成本" : "分期资金占用";
   return <OrderDetailLauncher ref={dialog} enabled={can("order.read")} onChanged={() => { void read(); void reloadFunds(); }}>
-    <BusinessActionModal open title={title + "明细"} onCancel={close}
+    <BusinessActionModal open wrapClassName="occupied-orders-modal" transitionName="" maskTransitionName="" title={title + "明细"} onCancel={close}
     footer={<button className="funds-detail-link" type="button" onClick={close}>返回总览</button>}>
     <ErrorBanner error={error} onRetry={read} />
     {mobile ? result && <p>共 {result.items.length} 笔订单 · 占用合计 <MoneyText value={result.total_amount} yuan strong /></p> : <>

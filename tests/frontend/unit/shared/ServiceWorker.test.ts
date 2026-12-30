@@ -79,7 +79,7 @@ it("登录预生成样式仅在无令牌或存储不可用时请求", () => {
 
 it("资金总览只在有令牌且非省流慢网时预取静态模块", () => {
   const source = readFileSync(resolve(process.cwd(), "public/boot-recovery.js"), "utf8");
-  function preload(hash: string, token: string | null, effectiveType = "4g", saveData = false) {
+  function preload(hash: string, token: string | null, effectiveType = "4g", saveData = false, desktop = false) {
     const page = new DOMParser().parseFromString(
       '<link id="login-styles" rel="stylesheet" data-src="/assets/login.css">', "text/html",
     );
@@ -88,24 +88,36 @@ it("资金总览只在有令牌且非省流慢网时预取静态模块", () => {
     for (const key of ["customers", "workbench", "ledger", "inventory"]) {
       script.dataset[key] = `/assets/${key}.js`;
     }
+    script.dataset.workbenchExtra = "/assets/period.js";
+    script.dataset.workbench += " /assets/workbench.css";
     Object.defineProperty(page, "currentScript", { value: script });
     runInNewContext(source, {
-      window: new EventTarget(), document: page, localStorage: { getItem: () => token },
+      window: Object.assign(new EventTarget(), { matchMedia: () => ({ matches: desktop }) }), document: page, localStorage: { getItem: () => token },
       location: { hash }, navigator: { connection: { effectiveType, saveData } },
     });
+    const style = page.querySelector<HTMLLinkElement>('link[href="/assets/workbench.css"]');
+    if (token && ["", "#/", "#/workbench"].includes(hash) && !saveData && ["4g", "3g"].includes(effectiveType)) {
+      expect(style?.rel).toBe("preload");
+      expect(style?.as).toBe("style");
+      expect(style?.crossOrigin).toBe("");
+    } else expect(style).toBeNull();
     return Array.from(page.querySelectorAll('link[rel="modulepreload"]'), link => link.getAttribute("href"));
   }
+  expect(preload("#/workbench", "present", "4g", false, true)).toEqual(["/assets/workbench.js", "/assets/period.js"]);
+  expect(preload("#/workbench", "present", "3g", false, true)).toEqual(["/assets/workbench.js"]);
+  expect(preload("#/workbench", "present", "4g", true, true)).toEqual([]);
   expect(preload("#/funds", "present")).toEqual(["/assets/shell.js", "/assets/funds.js"]);
   expect(preload("#/funds", null)).toEqual([]);
   expect(preload("#/funds", "present", "4g", true)).toEqual([]);
   expect(preload("#/funds", "present", "2g")).toEqual([]);
   expect(preload("#/funds?tab=deposits", "present")).toEqual([]);
-  for (const path of ["customers", "workbench", "business/ledger", "business/inventory"]) {
+  for (const path of ["customers", "business/ledger", "business/inventory"]) {
     expect(preload("#/" + path, "present")).toEqual([`/assets/${path.split("/").pop()}.js`]);
     expect(preload("#/" + path, null)).toEqual([]);
   }
-  for (const root of ["", "#/"]) {
-    expect(preload(root, "present")).toEqual(["/assets/workbench.js"]);
+  for (const root of ["", "#/", "#/workbench"]) {
+    expect(preload(root, "present")).toEqual(["/assets/workbench.js", "/assets/period.js"]);
+    expect(preload(root, "present", "3g")).toEqual(["/assets/workbench.js"]);
     expect(preload(root, null)).toEqual([]);
     expect(preload(root, "present", "2g")).toEqual([]);
     expect(preload(root, "present", "4g", true)).toEqual([]);

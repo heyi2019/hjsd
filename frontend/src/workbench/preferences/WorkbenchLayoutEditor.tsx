@@ -13,8 +13,15 @@ export function WorkbenchLayoutEditor({ layout, mobile, onSave }: {
   layout: WorkbenchLayout; mobile: boolean; onSave: (next: WorkbenchLayout) => void;
 }) {
   const { can } = useSession();
-  const [draft, setDraft] = useState<WorkbenchLayout | null>(null);
+  // 首次打开前不构造抽屉，关闭时保留 null 让抽屉完成动画和焦点恢复。
+  const [draft, setDraft] = useState<WorkbenchLayout | null>();
   const [error, setError] = useState("");
+  const trigger = <button type="button" className="workbench-layout-button" aria-label="自定义工作台"
+      title="自定义工作台" aria-haspopup="dialog" aria-expanded={!!draft}
+      onClick={() => { setError(""); setDraft(layout); }}>
+      <SettingOutlined aria-hidden />{!mobile && <span className="workbench-layout-label"> 自定义工作台</span>}
+    </button>;
+  if (draft === undefined) return trigger;
   const current = draft ?? layout;
   const metrics = orderedMetrics(current, mobile, can("report.read"));
   const groups = shortcutGroups(can, mobile);
@@ -38,11 +45,7 @@ export function WorkbenchLayoutEditor({ layout, mobile, onSave }: {
     }
   };
   return <>
-    <button type="button" className="workbench-layout-button" aria-label="自定义工作台"
-      title="自定义工作台" aria-haspopup="dialog" aria-expanded={!!draft}
-      onClick={() => { setError(""); setDraft(layout); }}>
-      <SettingOutlined aria-hidden />{!mobile && <span className="workbench-layout-label"> 自定义工作台</span>}
-    </button>
+    {trigger}
     <Drawer title={<OverlayTitle icon={<SettingOutlined />}><HelpHint label="自定义工作台" text="自定义工作台">布局仅保存在当前浏览器，按账号区分。手机和桌面独立保存。</HelpHint></OverlayTitle>} rootClassName={mobile ? undefined : "desktop-layout-editor"}
       width={mobile ? undefined : 480} open={!!draft} onClose={() => setDraft(null)} destroyOnClose
       footer={<div className="workbench-layout-line">

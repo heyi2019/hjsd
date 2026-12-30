@@ -10,8 +10,8 @@ import { ErrorBanner } from "@/shared/ui";
 import { wechatApi } from "@/shared/api/wechat.api";
 import { usePartyDetail } from "../shared/detail/usePartyDetail";
 
-async function fetchConversation(id: number) {
-  const data = await wechatApi.list({ conversation_id: id, offset: 0, limit: 1 });
+async function fetchConversation(id: number, signal: AbortSignal) {
+  const data = await wechatApi.list({ conversation_id: id, offset: 0, limit: 1 }, signal);
   const row = data.items.find(item => item.id === id);
   if (!row) throw new Error("原会话不存在或无查看权限");
   return row;

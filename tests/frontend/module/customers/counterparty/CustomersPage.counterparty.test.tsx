@@ -44,7 +44,7 @@ describe("CustomersPage：客户档案", () => {
     await act(async () => {
       renderLight(<CustomersPage focusCounterpartyId={11} />, { user: "admin" });
     });
-    await waitFor(() => expect(counterpartiesApi.get).toHaveBeenCalledWith(11), { timeout: 15_000 });
+    await waitFor(() => expect(counterpartiesApi.get).toHaveBeenCalledWith(11, false, expect.any(AbortSignal)), { timeout: 15_000 });
     const drawer = within(await screen.findByRole("dialog"));
     await drawer.findByText("HS0001");
     const row = (number: string) => within(drawer.getByText(number).closest("tr")!);
@@ -205,7 +205,7 @@ describe("CustomersPage：客户档案", () => {
     const row = (await screen.findByText("CP-LAST")).closest("tr")!;
     await user.click(within(row).getByRole("button", { name: /拉\s*黑/ }));
     await user.click(await screen.findByRole("button", { name: /确\s*定|确\s*认/ }));
-    await waitFor(() => expect(counterpartiesApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 })));
+    await waitFor(() => expect(counterpartiesApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 }), { signal: expect.any(AbortSignal) }));
     expect(counterpartiesApi.setStatus).toHaveBeenCalledWith(12, false, "last-revision");
     expect(await screen.findByText("CP-0001")).toBeVisible();
   });
@@ -265,7 +265,7 @@ describe("CustomersPage：客户档案", () => {
     expect(await within(drawer).findByText(/合作方详情读取失败/)).toBeVisible();
     await userEvent.setup({ pointerEventsCheck: 0 }).click(within(drawer).getByRole("button", { name: "重新加载" }));
     expect(await within(drawer).findByText("李经理")).toBeVisible();
-    expect(counterpartiesApi.get).toHaveBeenLastCalledWith(11);
+    expect(counterpartiesApi.get).toHaveBeenLastCalledWith(11, false, expect.any(AbortSignal));
   });
   it("合作方翻页加载下一页，切换周期只请求第一页", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
@@ -279,12 +279,12 @@ describe("CustomersPage：客户档案", () => {
     await screen.findByText("CP-0001");
     await user.click(screen.getByTitle("2"));
     expect(await screen.findByText("CP-PAGE2")).toBeInTheDocument();
-    expect(counterpartiesApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 10, offset: 10 }));
+    expect(counterpartiesApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 10, offset: 10 }), { signal: expect.any(AbortSignal) });
     vi.mocked(counterpartiesApi.page).mockClear();
     await user.click(screen.getByRole("button", { name: "上期" }));
     await screen.findByText("CP-0001");
     expect(counterpartiesApi.page).toHaveBeenCalledTimes(1);
-    expect(counterpartiesApi.page).toHaveBeenCalledWith(expect.objectContaining({ offset: 0 }));
+    expect(counterpartiesApi.page).toHaveBeenCalledWith(expect.objectContaining({ offset: 0 }), { signal: expect.any(AbortSignal) });
   });
 
   it("关闭并打开另一合作方后，迟到的详情不能覆盖当前档案", async () => {

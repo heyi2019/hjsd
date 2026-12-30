@@ -1,3 +1,4 @@
+import { useH5PressFeedback } from "@h5/shared/hooks/useH5PressFeedback";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
@@ -166,4 +167,36 @@ it("H5 设置菜单仅观察业务字典，按下审计入口时再预载审计�
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("触屏按下立即反馈，取消、松开和失焦时清除，不接管鼠标或禁用项", () => {
+  function Navigation() {
+    useH5PressFeedback();
+    return <>
+      <button className="nav-item"><span>中心</span></button>
+      <div className="ant-tabs-tab ant-tabs-tab-disabled">禁用</div>
+      <div className="h5-card-button--linked"><button className="h5-card-trigger">查看</button></div>
+    </>;
+  }
+  const view = render(<Navigation />);
+  const icon = screen.getByText("中心");
+  const marked = () => document.querySelector("[data-touch-pressed]");
+  const touch = { pointerType: "touch", isPrimary: true, button: 0, pointerId: 3 };
+  fireEvent.pointerDown(icon, { ...touch, pointerType: "mouse" });
+  expect(marked()).toBeNull();
+  fireEvent.pointerDown(screen.getByText("禁用"), touch);
+  expect(marked()).toBeNull();
+  fireEvent.pointerDown(icon, touch);
+  expect(marked()).toBe(icon.parentElement);
+  fireEvent.pointerCancel(icon, touch);
+  expect(marked()).toBeNull();
+  const card = screen.getByText("查看");
+  fireEvent.pointerDown(card, touch);
+  expect(marked()).toBe(card.parentElement);
+  fireEvent.pointerUp(document, touch);
+  expect(marked()).toBeNull();
+  fireEvent.pointerDown(icon, touch);
+  fireEvent.blur(window);
+  expect(marked()).toBeNull();
+  view.unmount();
 });

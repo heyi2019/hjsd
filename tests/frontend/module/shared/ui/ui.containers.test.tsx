@@ -230,6 +230,20 @@ const tableColumns = [
 const tableRows: TableRow[] = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: `第${i + 1}行` }));
 
 describe("DataTable：三态一致（加载 / 空 / 有数据）", () => {
+  it("后台预挂不提前装配桌面表格，激活后显示最新结果并保留已挂载表格", async () => {
+    const table = (active: boolean, label: string) => <DataTable
+      preMounted={!active} showHeaderWhileLoading
+      columns={[{ title: "名称", dataIndex: "label" }]} pagination={false}
+      rows={[{ id: 1, label }]} />;
+    const { rerender } = render(table(false, "预挂"));
+    expect(screen.queryByRole("table")).toBeNull();
+    rerender(table(true, "最新"));
+    expect(await screen.findByText("最新")).toBeVisible();
+    const mounted = screen.getByRole("table");
+    rerender(table(false, "最新"));
+    expect(screen.getByRole("table")).toBe(mounted);
+  });
+
   it("桌面明细区分缺值、零金额与空操作位", () => {
     render(<DataTable<{ id: number; amount: string; date: null }>
       desktopDetail
@@ -569,6 +583,58 @@ describe("手机台账卡片", () => {
     expect(change).toHaveBeenLastCalledWith(2, 20);
     rerender(<DataTable {...paging} columns={tableColumns} rows={tableRows} pagination={false} />);
     expect(container.querySelector(".ant-pagination")).toBeNull();
+  });
+
+  it("翻页后仅在新卡片到达且首行已滚出视口时定位，返回和刷新不跳动", async () => {
+    const first = ["HS0001"];
+    const second = ["HS0002"];
+    const cards = (page: number, rows: string[], loading = false) =>
+      <H5CardList rows={rows} loading={loading} emptyText="无记录" page={page} pageSize={1} total={3} onPageChange={vi.fn()}>
+        {id => <span key={id}>{id}</span>}
+      </H5CardList>;
+    const { container, rerender } = render(cards(1, first));
+    const list = container.querySelector<HTMLElement>(".h5-card-list")!;
+    const scroll = vi.fn();
+    list.scrollIntoView = scroll;
+    list.style.scrollMarginBlockStart = "72px";
+    const rect = vi.spyOn(list, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -338, 320, 900));
+    await ui.click(container.querySelector<HTMLButtonElement>(".ant-pagination-next button")!);
+    rerender(cards(2, first, true));
+    expect(scroll).not.toHaveBeenCalled();
+    rerender(cards(2, second));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    rerender(cards(2, [...second]));
+    rerender(cards(1, first));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    rect.mockReturnValue(new DOMRect(0, 57, 320, 600));
+    await ui.click(container.querySelector<HTMLButtonElement>(".ant-pagination-next button")!);
+    rerender(cards(2, second));
+    expect(scroll).toHaveBeenCalledTimes(2);
+    expect(scroll).toHaveBeenLastCalledWith({ block: "start", behavior: "instant" });
+    rerender(cards(1, first));
+    rect.mockReturnValue(new DOMRect(0, 80, 320, 600));
+    await ui.click(container.querySelector<HTMLButtonElement>(".ant-pagination-next button")!);
+    rerender(cards(2, second));
+    expect(scroll).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["清空旧行", "保留旧行"])("翻页失败%s时不滚动，后续刷新不继承定位", async mode => {
+    const first = ["HS0001"];
+    const cards = (page: number, rows: string[], loading = false) =>
+      <H5CardList rows={rows} loading={loading} emptyText="无记录" page={page} pageSize={1} total={3} onPageChange={vi.fn()}>
+        {id => <span key={id}>{id}</span>}
+      </H5CardList>;
+    const { container, rerender } = render(cards(1, first));
+    const list = container.querySelector<HTMLElement>(".h5-card-list")!;
+    const scroll = vi.fn();
+    list.scrollIntoView = scroll;
+    vi.spyOn(list, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -338, 320, 900));
+    await ui.click(container.querySelector<HTMLButtonElement>(".ant-pagination-next button")!);
+    rerender(cards(2, first, true));
+    rerender(cards(2, mode === "保留旧行" ? first : []));
+    expect(scroll).not.toHaveBeenCalled();
+    rerender(cards(2, ["HS0002"]));
+    expect(scroll).not.toHaveBeenCalled();
   });
 
   it("刷新时保留旧卡片并暂停打开，加载失败仅提供重试", async () => {

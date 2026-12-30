@@ -6,7 +6,7 @@ import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
 import { FileTextOutlined } from "@ant-design/icons";
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import { H5AccountSummary } from "@h5/business/shared/order_detail/H5AccountSummary";
-import { OrderDetail, UnboundOrderDetail, preloadLedgerDetail } from "./LedgerOrderDetail";
+import { OrderDetail, UnboundOrderDetail, preloadLedgerDetail, preloadUnboundDetail } from "./LedgerOrderDetail";
 import { partyDetailPath } from "@/shared/lib/partyNavigation";
 import "./OrderDetailDialog.css";
 import "@h5/business/shared/order_detail/H5OrderDetail.css";
@@ -54,11 +54,17 @@ export function OrderDetailDialog({ orderId, initialRead, onClose, onPartyNaviga
     }).catch(async (cause: unknown) => {
       if (!session.isCurrent(token)) return;
       setDetail(null);
-      const message = normalizeError(cause).message;
+      const { code, message } = normalizeError(cause);
+      // 未绑定订单的执行详情返回资源不存在。连接失败或服务错误应在原弹窗重试。
+      if (code !== "RESOURCE_NOT_FOUND") {
+        setError(message);
+        return;
+      }
       try {
+        void preloadUnboundDetail();
         const order = await ordersApi.get(orderId, { fresh: true });
         if (session.isCurrent(token)) {
-          if (order.account_id == null) setUnbound(order);
+          if (order.id === orderId && order.account_id == null) setUnbound(order);
           else setError(message);
         }
       } catch {
@@ -86,7 +92,18 @@ export function OrderDetailDialog({ orderId, initialRead, onClose, onPartyNaviga
   const row = ledger?.id === orderId ? ledger : null;
   const preview = attempt === 0 && heading?.orderId === orderId ? heading : null;
   const order = detail?.orders.find(item => item.order_id === orderId);
-  const loadingContent = preview ? (
+  const source = attempt === 0 && initialRead?.orderId === orderId ? initialRead.sourcePreview : undefined;
+  const loadingContent = source ? (
+    <div className={mobile ? "h5-account-summary" : "order-detail-design__summary"} aria-label="订单摘要" role="group" aria-busy="true">
+      <div><span>订单编号</span><strong>{source.number}</strong></div>
+      {"tradeDate" in source
+        ? <div><span>交易日期</span><strong>{source.tradeDate}</strong></div>
+        : "dateLabel" in source
+          ? <div><span>{source.dateLabel}</span><strong>{source.date}</strong></div>
+          : <div><span>核算日期</span><strong>{source.accountingDate}</strong></div>}
+      <div role="status"><span>{"tradeDate" in source ? "档案摘要" : "报表摘要"}</span><span>正在更新订单详情…</span></div>
+    </div>
+  ) : preview ? (
     <div className="h5-account-summary" role="status" aria-busy="true">
       <div><span>订单编号</span><strong>{preview.number}</strong></div>
       <span>正在更新订单详情…</span>

@@ -1,3 +1,6 @@
+import { RetainedPanel } from "@/shared/ui/RetainedPanel";
+import { warmLedgerModules } from "@/app/pagePrefetch";
+import { canWarmModules } from "@/shared/lib/networkWarmup";
 import { openOrderDetail, type OrderDetailRead } from "@/business/shared/order_detail/orderDetailRead";
 import { saveHistoryEntryState } from "@/shared/lib/historyEntryState";
 import { CashflowRecordLink } from "./CashflowRecordLink";
@@ -6,7 +9,7 @@ import { CalendarOutlined, CloseOutlined } from "@ant-design/icons";
 import { useSession } from "../../shared/state/session";
 import { ordersApi } from "@/shared/api/orders-api/orders";
 import { OrderDetailDialog } from "@/business/shared/order_detail/OrderDetailDialog";
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { Suspense, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { currentReportPeriod, previousReportPeriod, samePeriod } from "../../shared/lib/reportPeriod";
 import { usePoolIndex } from "../shared/usePoolIndex";
 import { h5FinancePagination } from "@h5/finance/shared/H5FinanceReport";
@@ -44,9 +47,20 @@ import {
 } from "../../shared/lib/labels";
 import type { useCashflowResources } from "./useCashflowResources";
 import type { Cashflow, Pool } from "../../shared/api/types/finance";
-import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
+import { lazyPage } from "@/shared/reload/moduleRecovery";
+import { DetailLoading } from "@/shared/ui/PageLoading";
+import type { BusinessPeriodPickerProps } from "@/shared/ui/BusinessPeriodPicker";
 import type { PeriodState } from "../../shared/state/businessPeriod";
 import { cashflowCategoryOptions } from "./cashflowCategoryOptions";
+
+const BusinessPeriodPicker = lazyPage(() => import("../../shared/ui/BusinessPeriodPicker").then(m => ({ default: m.BusinessPeriodPicker })));
+
+// 筛选栏会分别克隆日期范围和快捷选项，必须把 part 传到日期组件。
+function CashflowPeriodPicker(props: BusinessPeriodPickerProps) {
+  return <Suspense fallback={<DetailLoading compact message="正在加载日期区间…" />}>
+    <BusinessPeriodPicker {...props} />
+  </Suspense>;
+}
 
 const LEDGER_TYPE_LABEL: Record<string, string> = {
   BUSINESS: "业务资金",
@@ -107,6 +121,8 @@ function CashflowOrderLink({ orderId, orderNo, flowId }: { orderId: number; orde
     onClick={(event) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       saveHistoryEntryState({ cashflowOrderTrigger: flowId });
+      // 省流时未预热，确认点击后同时加载页面和台账，避免等路由挂载后才下载面板。
+      warmLedgerModules();
       // 与路由加载并行，台账通过相同 GET 键接手请求，仍由详情页校验账号绑定和处理失败。
       void ordersApi.ledgerRow(orderId).catch(() => undefined);
       void ordersApi.executionDetail(orderId, { fresh: true, imagePreviews: true }).catch(() => undefined);
@@ -142,7 +158,7 @@ function CashflowOrderDialog({ read, onClose, onChanged }: {
     onPartyNavigate={(path) => { onClose(); navigate(path); }} />;
 }
 
-export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = false, onLeaveDetail }: { periodDrilldown?: boolean; detailTitle?: string; onLeaveDetail?: () => void; ctrl: CashflowTabResources; periodState: PeriodState }) {
+export function CashflowTab({ active = true, ctrl, periodState, detailTitle, periodDrilldown = false, onLeaveDetail }: { active?: boolean; periodDrilldown?: boolean; detailTitle?: string; onLeaveDetail?: () => void; ctrl: CashflowTabResources; periodState: PeriodState }) {
   const mobile = useH5Viewport();
   const { can, role, ownerScope } = useSession();
   const limited = !can("cashflow.read") || !can("cashflow.read.studio") || (role !== "admin" && role !== "custom_super_admin" && ownerScope !== "ALL");
@@ -169,6 +185,11 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
   ];
   const filtersDisabled = mobile ? Boolean(cashflowError) || (!cashflowsReady && !cashflowLoading) : !periodState.ready;
   const { arrange: arrangeCashflowColumns, isVisible } = useListViewColumns("CASHFLOW");
+  const hasOrderLink = active && mobile && canReadOrder && cashflowsReady && !cashflowError
+    && isVisible("order_no") && cashflows.some(row => row.order_id && row.order_no);
+  useEffect(() => {
+    if (hasOrderLink && !document.hidden && navigator.onLine && canWarmModules(false)) warmLedgerModules();
+  }, [hasOrderLink]);
   // 类别筛选使用工作室收支科目配置及历史选项。
   // value 用 category 原文，与后端精确匹配（Cashflow.category == category）对齐。
   const studioExpenseItems = useOptionSetWithHistory(STUDIO_EXPENSE_ITEM_SET);
@@ -304,10 +325,10 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
       onPageChange={setCashflowPage}
     />
   );
-  return (
+  const ledger = (
     <ListPanelCard desktopLayout="summary" title={detailTitle ?? "资金明细"} hideTitle={!detailTitle} className="finance-cashflow"
       filterClassName={mobile ? "finance-cashflow-filters" : undefined} filterLayout="period"
-      periodControl={!detailTitle ? <BusinessPeriodPicker label="流水日期区间" state={periodState} /> : undefined}
+      periodControl={!detailTitle ? <CashflowPeriodPicker label="流水日期区间" state={periodState} /> : undefined}
       shortcuts={!mobile && showDesktopRestore && restorePeriod}
       activeFilterCount={conditions.length}
       primaryControl={
@@ -354,7 +375,12 @@ export function CashflowTab({ ctrl, periodState, detailTitle, periodDrilldown = 
         descending={cashflowSortDesc} onChange={setCashflowSortDesc}>
         {table}
       </H5CashflowList> : table}
-      {!mobile && canReadOrder && <CashflowOrderDetail ref={orderDialog} onChanged={() => void ctrl.load()} />}
     </ListPanelCard>
+  );
+  return (
+    <>
+      <RetainedPanel viewOnly active={active}>{ledger}</RetainedPanel>
+      {!mobile && canReadOrder && <CashflowOrderDetail ref={orderDialog} onChanged={() => void ctrl.load()} />}
+    </>
   );
 }

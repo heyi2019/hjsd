@@ -17,7 +17,7 @@ import { transfersApi } from "@/shared/api/transfers.api";
 import { rebatesApi } from "@/shared/api/rebates.api";
 import { auditApi } from "@/shared/api/reports.api";
 import { stocksApi } from "@/shared/api/stocks.api";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -182,7 +182,7 @@ it("工作台仅按可见入口和权限预热列表配置，离开后停止后�
   expect(ordersApi.listPage).not.toHaveBeenCalled();
 });
 
-it.each([false, true])("工作台授权就绪即准备库存首屏，带筛选、无权限和省流量时跳过（手机 %s）", async mobile => {
+it.each([false, true])("工作台就绪前不抢先请求库存，含带筛选、无权限和省流量场景（手机 %s）", async mobile => {
   const { prefetchEntry } = await import("@/app/pagePrefetch");
   const { prefetchBusinessData } = await import("@/shared/prefetch/businessData");
   const connection = Object.getOwnPropertyDescriptor(navigator, "connection");
@@ -197,10 +197,7 @@ it.each([false, true])("工作台授权就绪即准备库存首屏，带筛选�
     expect(prefetchBusinessData).not.toHaveBeenCalled();
     prefetchEntry("/workbench", "", key => key === "inventory.read", mobile);
     await vi.dynamicImportSettled();
-    expect(prefetchBusinessData).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(prefetchBusinessData).mock.calls[0][0]()).toBe(true);
-    hidden.mockReturnValue(true);
-    expect(vi.mocked(prefetchBusinessData).mock.calls[0][0]()).toBe(false);
+    expect(prefetchBusinessData).not.toHaveBeenCalled();
   } finally {
     hidden.mockRestore();
     if (connection) Object.defineProperty(navigator, "connection", connection);
@@ -240,6 +237,34 @@ it("H5 库存首屏之后只补准备订单，不再预读当前库存列表", a
   expect(ordersApi.listPage).toHaveBeenCalledExactlyOnceWith({ mine: false, sort_desc: true, limit: 10, offset: 0 });
 });
 
+it("桌面设置入口空闲时预载默认字典模块，手机和隐藏入口不预载", async () => {
+  const { prefetchAllPages } = await import("@/app/pagePrefetch");
+  const registry = await import("@/settings/panels/panelRegistry");
+  const { pageLoaders } = await import("@/app/pageLoaders");
+  const settings = vi.spyOn(pageLoaders, "settings").mockResolvedValue({ default: () => <div /> });
+  const preload = vi.fn(async () => {});
+  const lookup = vi.spyOn(registry, "settingsPanelPreload").mockReturnValue(preload);
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  vi.useFakeTimers();
+  vi.stubGlobal("requestIdleCallback", undefined);
+  try {
+    for (const [visible, mobile] of [[[], false], [["settings"], true], [["settings"], false]] as const) {
+      const cancel = prefetchAllPages([...visible], () => true, mobile);
+      await vi.advanceTimersByTimeAsync(1000);
+      await vi.dynamicImportSettled();
+      cancel?.();
+      expect(preload).toHaveBeenCalledTimes(visible.length && !mobile ? 1 : 0);
+    }
+    expect(lookup).toHaveBeenCalledExactlyOnceWith("business-dictionary");
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    hidden.mockRestore();
+    settings.mockRestore();
+    lookup.mockRestore();
+  }
+});
+
 it("PC 离开工作台后仅准备未访问的订单和客户，资金仍在打开时读取", async () => {
   const { scheduleNavigationPreviews, prefetchOnIntent } = await import("@/app/pagePrefetch");
   const { prefetchBusinessData } = await import("@/shared/prefetch/businessData");
@@ -260,7 +285,8 @@ it("PC 离开工作台后仅准备未访问的订单和客户，资金仍在打�
     finish();
     await vi.advanceTimersByTimeAsync(1);
     await vi.dynamicImportSettled();
-    expect(prepare).toHaveBeenCalledExactlyOnceWith(["customers"]);
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(prepare).toHaveBeenLastCalledWith(["customers", "funds"]);
     await vi.advanceTimersByTimeAsync(6000);
     expect(ordersApi.listPage).toHaveBeenCalledExactlyOnceWith({ mine: false, sort_desc: true, limit: 10, offset: 0 });
     expect(customersApi.page).toHaveBeenCalledExactlyOnceWith({ limit: 10, offset: 0 }, { minFreshMs: 250 });
@@ -271,6 +297,39 @@ it("PC 离开工作台后仅准备未访问的订单和客户，资金仍在打�
     cancel?.();
     vi.useRealTimers();
     hidden.mockRestore();
+  }
+});
+
+it("库存模块就绪后不等待客户和订单台账，客户就绪时保留库存预备页", async () => {
+  const { scheduleNavigationPreviews } = await import("@/app/pagePrefetch");
+  const { pageLoaders } = await import("@/app/pageLoaders");
+  const { InventoryPanel, OrdersLedgerPanel } = await import("@/business/businessPanels");
+  const { CustomerPanel } = await import("@/customers/customerPanels");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const business = vi.spyOn(pageLoaders, "business").mockResolvedValue({ default: () => <div /> });
+  let finish!: () => void;
+  const customers = vi.spyOn(pageLoaders, "customers").mockReturnValue(new Promise(resolve => {
+    finish = () => resolve({ default: () => <div /> });
+  }));
+  const inventory = vi.spyOn(InventoryPanel, "preload").mockResolvedValue(undefined);
+  const ledger = vi.spyOn(OrdersLedgerPanel, "preload").mockResolvedValue(undefined);
+  const panel = vi.spyOn(CustomerPanel, "preload").mockResolvedValue(undefined);
+  const prepare = vi.fn();
+  vi.useFakeTimers();
+  const cancel = scheduleNavigationPreviews(["business", "customers"], () => true, true, false, prepare);
+  try {
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.dynamicImportSettled();
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(["business"]);
+    expect(ledger).not.toHaveBeenCalled();
+    finish();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(prepare).toHaveBeenLastCalledWith(["business", "customers"]);
+  } finally {
+    cancel?.();
+    finish();
+    vi.useRealTimers();
+    for (const spy of [hidden, business, customers, inventory, ledger, panel]) spy.mockRestore();
   }
 });
 
@@ -723,10 +782,18 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     const { pageLoaders } = await import("@/app/pageLoaders");
     // 模块首次编译耗时不属于本用例要验证的五秒请求交接窗口。
     const { prefetchBusinessData } = await import("@/shared/prefetch/businessData");
-    await Promise.all([pageLoaders.workbench(), import("@/app/SignedInShell")]);
+    await Promise.all([
+      pageLoaders.workbench(), import("@/app/SignedInShell"),
+      import("@/business/OrdersPage"), import("@/finance/FinancePage"), import("@/customers/CustomersPage"),
+    ]);
     const funds = vi.spyOn(pageLoaders, "funds");
     let finish!: (value: ReturnType<typeof workbenchSummary>) => void;
     let finishDetails!: () => void;
+    // 保持首批预读在途，隔离按缓存有效期触发的补读。补读次数由上方虚拟时钟用例验证。
+    let finishOrders!: () => void;
+    vi.mocked(ordersApi.listPage).mockReturnValueOnce(new Promise(resolve => {
+      finishOrders = () => resolve(pageResponse([]));
+    }));
     vi.mocked(notificationsApi.list).mockResolvedValue({
       items: [{ id: 17, notification_type: "PROFIT_PENDING", title: "分润", message: "等待分润", entity_type: "order", entity_id: "HS0002", read_at: null }],
       next_cursor: null,
@@ -741,8 +808,8 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
       expect(workbenchApi.summary).toHaveBeenCalledWith(undefined);
       expect(notificationsApi.list).toHaveBeenCalledBefore(vi.mocked(workbenchApi.summary));
       expect(funds).not.toHaveBeenCalled();
-      // 库存首页与工作台并行，订单、客户和资金仍等待工作台就绪。
-      expect(prefetchBusinessData).toHaveBeenCalledTimes(1);
+      // 工作台统计可见前，库存与其他中心都不能抢占首屏连接。
+      expect(prefetchBusinessData).not.toHaveBeenCalled();
       expect(ordersApi.listPage).not.toHaveBeenCalled();
       await act(async () => { finish(workbenchSummary({ period: currentReportPeriod(), personal_orders: 9 })); });
       await waitFor(() => expect(screen.getByTestId("workbench-personal-orders")).toHaveTextContent("9"));
@@ -763,6 +830,7 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
       expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(1);
       expect(poolsApi.overview).toHaveBeenCalledTimes(1);
     } finally {
+      finishOrders();
       funds.mockRestore();
       window.history.replaceState(null, "", original);
     }
@@ -824,14 +892,47 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
 
   it("侧栏渲染全部导航入口（限定在 nav 内，避开页面同名按钮）", async () => {
     await renderShell();
-    const nav = screen.getByRole("navigation", { name: "主导航" });
+    const nav = await screen.findByRole("navigation", { name: "主导航" }, { timeout: 10_000 });
     expect(within(nav).getAllByRole("button").map(item => item.textContent))
       .toEqual(["工作台", "业务中心", "客户中心", "资金中心", "经营中心", "设置"]);
   });
 
+  it("桌面资金入口仅主键按下预读，取消不切页", async () => {
+    await renderShell({ user: "admin" });
+    const nav = await screen.findByRole("navigation", { name: "主导航" }, { timeout: 10_000 });
+    const funds = within(nav).getByRole("button", { name: "资金中心" });
+    const press = (button: number, ctrlKey = false) => fireEvent.pointerDown(funds, {
+      pointerType: "mouse", isPrimary: true, button, ctrlKey,
+    });
+    press(2);
+    press(0, true);
+    expect(poolsApi.overview).not.toHaveBeenCalled();
+    press(0);
+    expect(poolsApi.overview).toHaveBeenCalledTimes(1);
+    fireEvent.pointerCancel(funds);
+    expect(within(nav).getByRole("button", { name: "工作台" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("手机按下资金入口后取消只预读余额，不增加已访问页面", async ({ onTestFinished }) => {
+    const previews = await import("@/app/pagePrefetch");
+    const idle = vi.spyOn(previews, "scheduleNavigationPreviews").mockImplementation(() => () => {});
+    onTestFinished(() => { idle.mockRestore(); });
+    await renderShell({ user: "admin", mobile: true });
+    const nav = await screen.findByRole("navigation", { name: "主导航" });
+    const funds = within(nav).getByRole("button", { name: "资金" });
+    const count = document.querySelectorAll("#main-content .page-slot").length;
+    vi.mocked(poolsApi.overview).mockClear();
+    fireEvent.pointerDown(funds, { pointerType: "touch", isPrimary: true, button: 0 });
+    fireEvent.pointerCancel(funds);
+    await act(async () => { await (await import("@/app/pageLoaders")).pageLoaders.funds(); });
+    expect(poolsApi.overview).toHaveBeenCalledTimes(1);
+    expect(within(nav).getByRole("button", { name: "工作台" })).toHaveAttribute("aria-current", "page");
+    expect(document.querySelectorAll("#main-content .page-slot")).toHaveLength(count);
+  });
+
   it("移动端底部入口顺序为业务、客户、工作台、资金、我的", async () => {
     await renderShell({ user: "admin", mobile: true });
-    const nav = screen.getByRole("navigation", { name: "主导航" });
+    const nav = await screen.findByRole("navigation", { name: "主导航" }, { timeout: 10_000 });
     const buttons = within(nav).getAllByRole("button");
     expect(buttons.map(item => item.textContent)).toEqual(["业务", "客户", "工作台", "资金", "我的"]);
     expect(buttons[2]).toHaveAttribute("aria-current", "page");
@@ -842,19 +943,19 @@ describe("AppShell：导航可达性（页签 ↔ 页面一一对应）", () => 
     await renderShell({ user: "viewer", mobile: true, initialPath: `/customers/${section}/2` });
     const notice = await screen.findByText("暂无可查看的客户资料", {}, { timeout: 10_000 });
     expect(notice.closest(".h5-report-layout")).toBeVisible();
-    const nav = screen.getByRole("navigation", { name: "主导航" });
+    const nav = await screen.findByRole("navigation", { name: "主导航" }, { timeout: 10_000 });
     expect(within(nav).getByRole("button", { name: "工作台" })).toBeVisible();
   });
 
   it("员工手机底栏隐藏资金并保留其余四个入口的顺序", async () => {
     await renderShell({ user: "employee", mobile: true });
-    const nav = screen.getByRole("navigation", { name: "主导航" });
+    const nav = await screen.findByRole("navigation", { name: "主导航" }, { timeout: 10_000 });
     expect(within(nav).getAllByRole("button").map(item => item.textContent)).toEqual(["业务", "客户", "工作台", "我的"]);
   });
 
   it("逐个点击每个导航项都能切换到对应页面（无白屏、无抛错）", async () => {
     await renderShell();
-    const nav = within(screen.getByRole("navigation", { name: "主导航" }));
+    const nav = within(await screen.findByRole("navigation", { name: "主导航" }, { timeout: 10_000 }));
     for (const target of nav.getAllByRole("button")) {
       await ui.click(target);
       await waitFor(() => expect(target).toHaveAttribute("aria-current", "page"), { timeout: 10_000 });
@@ -884,7 +985,7 @@ describe("AppShell：角色展示与退出", () => {
     const orderCard = screen.getByTestId("workbench-personal-orders");
     await waitFor(() => expect(orderCard).toHaveAttribute("role", "button"));
     await ui.click(screen.getByTestId("workbench-personal-customers"));
-    await waitFor(() => expect(customersApi.page).toHaveBeenCalledWith(expect.objectContaining({ mine_orders: true })));
+    await waitFor(() => expect(customersApi.page).toHaveBeenCalledWith(expect.objectContaining({ mine_orders: true }), { signal: expect.any(AbortSignal) }));
     expect(await screen.findByText(/订单操作人：.*全部时间/)).toBeInTheDocument();
     await ui.click(screen.getByRole("button", { name: "工作台" }));
     await waitFor(() => expect(screen.getByTestId("workbench-personal-earnings")).toHaveAttribute("role", "button"));
@@ -903,14 +1004,14 @@ describe("AppShell：角色展示与退出", () => {
   it("我的当期客户跳转展示本人和周期，并按订单口径筛选", async () => {
     vi.mocked(employeesApi.list).mockResolvedValue([{ id: 1, username: "admin", display_name: "管理员姓名", is_active: true }] as never);
     await renderShell({ user: "admin", initialPath: "/customers?mine_orders=true&trade_date_from=2026-11-16&trade_date_to=2026-12-15" });
-    await waitFor(() => expect(customersApi.page).toHaveBeenCalledWith(expect.objectContaining({ mine_orders: true, trade_date_from: "2026-11-16", trade_date_to: "2026-12-15" })));
-    expect(customersApi.summary).toHaveBeenCalledWith(expect.objectContaining({ mine_orders: true, trade_date_from: "2026-11-16", trade_date_to: "2026-12-15" }));
+    await waitFor(() => expect(customersApi.page).toHaveBeenCalledWith(expect.objectContaining({ mine_orders: true, trade_date_from: "2026-11-16", trade_date_to: "2026-12-15" }), { signal: expect.any(AbortSignal) }));
+    expect(customersApi.summary).toHaveBeenCalledWith(expect.objectContaining({ mine_orders: true, trade_date_from: "2026-11-16", trade_date_to: "2026-12-15" }), { signal: expect.any(AbortSignal) });
     expect(await screen.findByText(/管理员姓名.*2026-11-16.*2026-12-15/)).toBeInTheDocument();
     expect(vi.mocked(customersApi.page).mock.lastCall?.[0]).not.toHaveProperty("created_from");
     await ui.click(screen.getByRole("button", { name: "本期" }));
-    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ created_from: currentReportPeriod().from, created_to: currentReportPeriod().to, mine_orders: true })));
+    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ created_from: currentReportPeriod().from, created_to: currentReportPeriod().to, mine_orders: true }), { signal: expect.any(AbortSignal) }));
     await ui.click(screen.getByRole("button", { name: "清除订单筛选" }));
-    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.not.objectContaining({ mine_orders: true })));
+    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.not.objectContaining({ mine_orders: true }), { signal: expect.any(AbortSignal) }));
     expect(screen.queryByText(/管理员姓名.*2026-11-16.*2026-12-15/)).toBeNull();
   });
 
@@ -919,19 +1020,19 @@ describe("AppShell：角色展示与退出", () => {
     expect((await screen.findByRole("button", { name: "上期" })).closest(".customer-list-filters")).not.toBeNull();
     await ui.click(await screen.findByRole("button", { name: "上期" }));
     const previous = previousReportPeriod();
-    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ created_from: previous.from, created_to: previous.to })));
+    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ created_from: previous.from, created_to: previous.to }), { signal: expect.any(AbortSignal) }));
     await setAntdDateRange(screen.getByRole("tabpanel"), ui, "2026-01-02", "2026-02-03");
-    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ created_from: "2026-01-02", created_to: "2026-02-03" })));
+    await waitFor(() => expect(customersApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ created_from: "2026-01-02", created_to: "2026-02-03" }), { signal: expect.any(AbortSignal) }));
     await ui.click(screen.getByRole("tab", { name: "合作方（同行/供货方/平台）" }));
     expect(screen.getByRole("button", { name: "上期" }).closest(".counterparty-filter-bar")).not.toBeNull();
-    await waitFor(() => expect(counterpartiesApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ created_from: "2026-01-02", created_to: "2026-02-03" })));
+    await waitFor(() => expect(counterpartiesApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ created_from: "2026-01-02", created_to: "2026-02-03" }), { signal: expect.any(AbortSignal) }));
     await ui.click(screen.getByRole("tab", { name: "客户需求池" }));
     await waitFor(() => expect(leadsApi.page).toHaveBeenCalled());
     const initialLeadQuery = vi.mocked(leadsApi.page).mock.lastCall?.[0];
     expect(initialLeadQuery).not.toHaveProperty("created_from");
     expect(initialLeadQuery).not.toHaveProperty("created_to");
     await ui.click(screen.getByRole("button", { name: "上期" }));
-    await waitFor(() => expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ created_from: previous.from, created_to: previous.to })));
+    await waitFor(() => expect(leadsApi.page).toHaveBeenLastCalledWith(expect.objectContaining({ created_from: previous.from, created_to: previous.to }), { signal: expect.any(AbortSignal) }));
     await ui.click(screen.getByRole("button", { name: "全部" }));
     await waitFor(() => expect(vi.mocked(leadsApi.page).mock.lastCall?.[0]).not.toHaveProperty("created_from"));
   });

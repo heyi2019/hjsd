@@ -9,10 +9,10 @@ type CustomerFilterParams = CreatedDateFilter & { keyword?: string; status?: str
 type CustomerListParams = CustomerFilterParams & { limit?: number; offset?: number; sort_desc?: boolean };
 export type CustomerOption = Pick<Customer, "id" | "customer_no" | "display_name"> & { contact_hint?: string | null; revision?: string };
 
-const customerPage = (params?: CustomerListParams, options?: { minFreshMs?: number }) =>
+const customerPage = (params?: CustomerListParams, options?: { minFreshMs?: number; signal?: AbortSignal }) =>
   api.get<PageResponse<Customer>>("/customers", {
     params: { limit: 10, offset: 0, ...params },
-    paramsSerializer: { indexes: null }, awaitFresh: true, minFreshMs: options?.minFreshMs,
+    paramsSerializer: { indexes: null }, awaitFresh: true, minFreshMs: options?.minFreshMs, signal: options?.signal,
   } as CacheAwareRequestConfig).then((r) => r.data);
 
 export const customersApi = {
@@ -22,8 +22,8 @@ export const customersApi = {
     return api.get<CustomerOption[]>("/customers/options", config).then((r) => r.data);
   },
   optionsByIds: (ids: number[]) => api.get<CustomerOption[]>("/customers/options/by-ids", { params: { ids }, paramsSerializer: { indexes: null }, refreshCache: true } as CacheAwareRequestConfig).then((r) => r.data),
-  summary: (params: CustomerFilterParams & { today_date: string }) =>
-    api.get<CustomerSummary>("/customers/summary", { params, paramsSerializer: { indexes: null }, awaitFresh: true } as CacheAwareRequestConfig).then((r) => r.data),
+  summary: (params: CustomerFilterParams & { today_date: string }, options?: { signal?: AbortSignal }) =>
+    api.get<CustomerSummary>("/customers/summary", { params, signal: options?.signal, paramsSerializer: { indexes: null }, awaitFresh: true } as CacheAwareRequestConfig).then((r) => r.data),
   /** 返回一个后端分页窗口，默认只请求当前列表页。 */
   page: customerPage,
   create: (payload: Partial<Customer>, key: string) =>
@@ -31,7 +31,7 @@ export const customersApi = {
       "/customers",
       payload, { headers: { "Idempotency-Key": key } },
     ).then((r) => r.data),
-  detail: (id: number) => api.get<CustomerDetail>(`/customers/${id}/detail`).then((r) => r.data),
+  detail: (id: number, signal?: AbortSignal) => api.get<CustomerDetail>(`/customers/${id}/detail`, { signal }).then((r) => r.data),
   patch: (id: number, payload: Partial<Customer> & { expected_revision?: string }) =>
     api.patch<Customer>(`/customers/${id}`, payload).then((r) => r.data),
   setStatus: (id: number, status: string, revision: string) =>

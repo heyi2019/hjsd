@@ -27,6 +27,6 @@ export const studioExpensesApi = {
         count: number;
         count_in?: number;
         count_out?: number;
-      }>("/cashflows/studio-summary", { params })
+      }>("/cashflows/studio-summary", { params, withXSRFToken: false })
       .then((r) => r.data),
 };

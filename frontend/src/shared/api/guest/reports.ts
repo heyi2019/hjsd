@@ -167,13 +167,18 @@ export function report(path: string, q: Record<string, string | undefined>, entr
       in_transit_cost: money(sum(stock, cost) - sum(stock, income)), deposit_held: money(book.totals().deposit),
       studio_cost: money(expense), account_sale_profit: money(sales - costs), profit: net };
   }
-  if (path === "reports/investment" || path === "reports/investment-flows") {
+  if (path === "reports/investment" || path === "reports/investment-flows" || path === "reports/capital-ledger") {
     const capital = book.movements.filter(m => m.source_type === "CAPITAL" && within(m.occurred_on));
-    if (path === "reports/investment-flows") {
-      const items = capital.filter(m => m.direction === q.direction).map(m => ({
-      id: m.id, number: m.flow_no, pool_id: m.pool_id, pool_name: m.pool_name, day: m.occurred_on, amount: m.amount,
-      }));
-      return String(q.include_total) === "true" ? { items, total: money(items.reduce((n, m) => n + amount(m.amount), 0n)), by_source: {} } : items;
+    if (path !== "reports/investment") {
+      const group = (direction: unknown) => {
+        const items = capital.filter(m => m.direction === direction).map(m => ({
+          id: m.id, number: m.flow_no, pool_id: m.pool_id, pool_name: m.pool_name, day: m.occurred_on, amount: m.amount,
+        }));
+        return { items, total: money(items.reduce((n, m) => n + amount(m.amount), 0n)), by_source: {} };
+      };
+      if (path === "reports/capital-ledger") return { IN: group("IN"), OUT: group("OUT") };
+      const result = group(q.direction);
+      return String(q.include_total) === "true" ? result : result.items;
     }
     const months = [...new Set([...dates, ...capital.map(m => m.occurred_on)].map(d => d.slice(0, 7)))].sort();
     function investment(prefix: string) {

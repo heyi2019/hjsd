@@ -129,14 +129,27 @@
     "#/business/ledger": "ledger",
     "#/business/inventory": "inventory",
   };
-  const scripts = hasToken && document.currentScript?.dataset?.[routes[location.hash]];
-  if (scripts && !navigator.connection?.saveData
+  const assets = hasToken && document.currentScript?.dataset?.[routes[location.hash]];
+  if (assets && !navigator.connection?.saveData
     && !["slow-2g", "2g"].includes(navigator.connection?.effectiveType)) {
-    for (const href of scripts.split(" ")) {
+    const workbench = routes[location.hash] === "workbench";
+    const extra = workbench
+      && (!navigator.connection?.effectiveType || navigator.connection.effectiveType === "4g")
+      && document.currentScript.dataset.workbenchExtra;
+    const files = assets.split(" ");
+    if (extra) {
+      files.push(...extra.split(" "));
+      document.currentScript.dataset.workbenchExpanded = "true";
+    }
+    for (const [index, href] of files.entries()) {
       const link = document.createElement("link");
-      link.rel = "modulepreload";
+      // 样式只提前下载，仍由 Vite 在实际挂载时按依赖顺序应用。
+      if (href.endsWith(".css")) {
+        link.rel = "preload";
+        link.as = "style";
+      } else link.rel = "modulepreload";
       link.crossOrigin = "";
-      link.fetchPriority = "low";
+      link.fetchPriority = workbench && (!extra || index < 5) ? "auto" : "low";
       link.href = href;
       document.head.append(link);
     }

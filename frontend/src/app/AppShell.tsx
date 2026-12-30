@@ -9,6 +9,7 @@ import { captureApiSession, captureReadScope } from "../shared/api/client";
 import { brandingEntry, scheduleEntry } from "../shared/state/settingsEntryRead";
 import { BusinessPeriodProvider, useBusinessPeriod } from "../shared/state/businessPeriod";
 import { getOptionSetsCache, loadOptionSets } from "../shared/lib/options/optionSetsStore";
+import { pageLoaders } from "./pageLoaders";
 import { prefetchEntry, prefetchPeriodEntry, warmEntryModules } from "./pagePrefetch";
 import { lazyPage } from "../shared/reload/moduleRecovery";
 import { useSession } from "../shared/state/session";
@@ -26,6 +27,11 @@ const InvitationDialog = lazyPage(() => import("../settings/users/teams/GuestInv
 const CollectorAuthorizePage = lazyPage(() => import("../settings/auth/CollectorAuthorizePage").then(module => ({ default: module.CollectorAuthorizePage })));
 const loadSignedInShell = () => import("./SignedInShell").then(module => ({ default: module.SignedInShell }));
 const SignedInShell = lazyPage(loadSignedInShell);
+
+export function warmWorkbenchModules() {
+  void loadSignedInShell().catch(() => undefined);
+  void pageLoaders.workbench().catch(() => undefined);
+}
 
 // 初次加载共享词典请求；已有内存快照时仍单独读取最新当期。
 function initialOptions() {

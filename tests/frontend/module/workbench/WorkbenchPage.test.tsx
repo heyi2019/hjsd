@@ -6,6 +6,7 @@ import { renderLightWithPeriod as renderLight } from "@fixtures/shared/render";
 import { WorkbenchPage } from "@/workbench/WorkbenchPage";
 import { ROLE_PERMISSIONS, useSession } from "@/shared/state/session";
 import * as sessionApi from "@/shared/api/client";
+import { connectionRestored, markReadExhausted } from "@/shared/reload/recoveryPolicy";
 import { workbenchApi } from "@/shared/api/workbench.api";
 import { notificationsApi } from "@/shared/api/notifications.api";
 import { teamsApi } from "@/shared/api/org.api";
@@ -325,6 +326,24 @@ it("周期配置和默认汇总并行加载，配置确认后复用同一个请�
     await act(async () => { finishSummary(workbenchSummary({ period: currentReportPeriod(), personal_orders: 7 })); });
     expect(await within(orders).findByText("7")).toBeInTheDocument();
     expect(workbenchApi.summary).toHaveBeenCalledTimes(1);
+  });
+
+it("当期汇总耗尽网络重试后等待重连，周期配置就绪不重复发起整轮读取", async () => {
+    let finishConfig!: (value: Awaited<ReturnType<typeof optionSetsApi.get>>) => void;
+    let rejectSummary!: (error: unknown) => void;
+    vi.mocked(optionSetsApi.get).mockReturnValue(new Promise(resolve => { finishConfig = resolve; }));
+    vi.mocked(workbenchApi.summary).mockReturnValueOnce(new Promise((_, reject) => { rejectSummary = reject; }))
+      .mockResolvedValue(workbenchSummary({ period: currentReportPeriod(), personal_orders: 7 }));
+    renderLight(<WorkbenchPage />, { user: "admin" });
+    await waitFor(() => expect(workbenchApi.summary).toHaveBeenCalledWith(undefined));
+    await act(async () => { finishConfig({ code: "BUSINESS_PERIOD", options: [{ value: "start_day", label: "16" }] } as never); });
+    const failure = Object.assign(new Error("offline"), { code: "ERR_NETWORK" });
+    markReadExhausted(failure);
+    await act(async () => { rejectSummary(failure); });
+    expect(workbenchApi.summary).toHaveBeenCalledTimes(1);
+    await act(async () => { window.dispatchEvent(new Event(connectionRestored)); });
+    expect(await within(screen.getByTestId("workbench-personal-orders")).findByText("7")).toBeInTheDocument();
+    expect(workbenchApi.summary).toHaveBeenCalledTimes(2);
   });
 
 it("自定义周期配置返回前隐藏汇总，确认一致后不重复请求", async () => {

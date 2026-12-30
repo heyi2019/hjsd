@@ -2,6 +2,9 @@ import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { ContractMetricArt } from "@/shared/ui/statistics/ContractMetricArt";
 import { OrderMetricArt } from "@/shared/ui/statistics/OrderMetricArt";
 import { PartyOrderNumber } from "../shared/detail/PartyOrderNumber";
+import { useEffect } from "react";
+import { preloadLedgerDetail } from "@/business/shared/order_detail/LedgerOrderDetail";
+import { canWarmModules } from "@/shared/lib/networkWarmup";
 import type { PartyDetailSelection } from "../shared/detail/usePartyDetailSelection";
 import { partyContactDescriptions } from "../shared/contacts/partyContactDescriptions";
 import { OverlayTitle } from "@/shared/ui/modals/OverlayTitle";
@@ -32,8 +35,8 @@ import "@h5/customers/shared/H5CustomerDetail.css";
 import "@h5/customers/shared/H5CustomerRecords.css";
 import "@h5/customers/shared/H5CustomerProfile.css";
 
-async function fetchDetail(id: number) {
-  const data = await customersApi.detail(id);
+async function fetchDetail(id: number, signal: AbortSignal) {
+  const data = await customersApi.detail(id, signal);
   if (!data?.customer || data.customer.id !== id || !data.overview || !Array.isArray(data.business) || !Array.isArray(data.installments)) throw new Error("客户详情数据不完整，请重新加载");
   return data;
 }
@@ -104,6 +107,11 @@ export function CustomerDetailDrawer({
   const columns = inline ? 2 : 1;
   const navigate = useNavigate();
   const { detailData, detailError, detailLoading, loadDetail, clearDetail } = usePartyDetail(selection, fetchDetail);
+  // 桌面订单弹窗默认显示资金区。打开档案后只准备分区代码，点击订单才读流水。
+  const prepareOrder = desktop && !!selection && can("order.read");
+  useEffect(() => {
+    if (prepareOrder && !document.hidden && navigator.onLine && canWarmModules(false)) void preloadLedgerDetail();
+  }, [prepareOrder]);
   const detailTarget = selection?.row ?? detailData?.customer;
   const customer = detailData?.customer;
   const showInstallments = can("installment.read") && detailData?.overview.installment_remaining_total != null;

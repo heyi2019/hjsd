@@ -1,3 +1,4 @@
+import { useListFirstPaint } from "@/shared/reload/useListFirstPaint";
 import { useListResume } from "@/shared/reload/useListResume";
 import { useListDefaults } from "@/shared/lib/lists/listColumns";
 import { useCustomerListRefresh } from "../shared/list/useCustomerListRefresh";
@@ -82,11 +83,12 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
     });
   };
 
+  const beginPaint = useListFirstPaint({ narrowPreloaded: !active });
   const beginList = useListResume(active);
   const beginSummary = useListResume(active);
   const loadList = useCallback(async () => {
     if (!defaultsReady || !mounted.current) return;
-    const request = listRequest.start();
+    const { token: request, signal } = listRequest.startRead();
     const params = {
       ...filters,
       limit: pageSize,
@@ -95,7 +97,9 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
     };
     const display = beginList(params);
     setLoading(!display.resume);
-    await customersApi.page(params).then((customerPage) => {
+    const paint = beginPaint(signal);
+    await customersApi.page(params, { signal }).then(async (customerPage) => {
+      if (paint) await paint;
       if (!mounted.current || !listRequest.isCurrent(request)) return;
       assertPageResponse(customerPage);
       if (!customerPage.items.length && page > 1 && (page - 1) * pageSize >= customerPage.total) {
@@ -114,16 +118,16 @@ export function useCustomerList({ active = true, orderFilter, createdPeriod }: {
     }).finally(() => {
       if (mounted.current && listRequest.isCurrent(request)) setLoading(false);
     });
-  }, [filters, page, pageSize, sortDesc, listRequest, mounted, beginList, defaultsReady]);
+  }, [filters, page, pageSize, sortDesc, listRequest, mounted, beginList, beginPaint, defaultsReady]);
 
   const loadSummary = useCallback(async () => {
     if (!mounted.current) return;
-    const request = summaryRequest.start();
+    const { token: request, signal } = summaryRequest.startRead();
     setSummaryError(null);
     const params = { today_date: today(), ...summaryFilters };
     const display = beginSummary(params);
     setSummaryLoading(!display.resume);
-    await customersApi.summary(params).then((customerSummary) => {
+    await customersApi.summary(params, { signal }).then((customerSummary) => {
       if (!mounted.current || !summaryRequest.isCurrent(request)) return;
       if (!customerSummary || !Number.isSafeInteger(customerSummary.total_count)
           || customerSummary.total_count < customerSummary.month_count

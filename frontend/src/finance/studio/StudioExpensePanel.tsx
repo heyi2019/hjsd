@@ -227,9 +227,9 @@ export function StudioExpensePanel({ pools, ctrl, periodState: sharedPeriod }: {
         label={categories.label} poolNames={poolNames} />
 
       {/* 按字段数量采用标准分栏，保留工作室收支弹窗的专属样式。 */}
-      <StudioRegisterModal pools={pools} expenseItems={expenses} incomeItems={incomes} actions={actions} fundsReady={ctrl?.fundsReady} />
+      {registerOpen && <StudioRegisterModal pools={pools} expenseItems={expenses} incomeItems={incomes} actions={actions} fundsReady={ctrl?.fundsReady} />}
 
-      <StudioDeleteModal pools={pools} actions={deleteActions} write={write} label={categories.label} />
+      {deleteTarget && <StudioDeleteModal pools={pools} actions={deleteActions} write={write} label={categories.label} />}
 
     </div>
   );

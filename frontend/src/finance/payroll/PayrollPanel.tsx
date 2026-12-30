@@ -1,3 +1,4 @@
+import { RetainedPanel } from "@/shared/ui/RetainedPanel";
 import { usePanelPreload } from "@/shared/hooks/useIdlePreload";
 import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import "@/shared/styles/ui-components/payroll.css";
@@ -19,7 +20,7 @@ import { useEmployeeOptions } from "../../shared/hooks/useEmployeeOptions";
 import { actionColumnWidth } from "@/shared/lib/lists/actionColumnWidth";
 import { PayrollEmployeeDetails } from "./PayrollEmployeeDetails";
 import { PayrollDetailView } from "./PayrollDetailView";
-import { DataTableLoadingProvider } from "@/shared/ui/lists/DataTable";
+import { DataTableLoadingProvider } from "@/shared/ui/lists/DataTableLoading";
 import { ListPanelCard } from "@/shared/ui/lists/ListPanelCard";
 import { CalendarOutlined, ClockCircleOutlined, FileTextOutlined, UserOutlined } from "@ant-design/icons";
 import { Alert, Space, Typography } from "antd";
@@ -79,7 +80,7 @@ export function PayrollPanel({ active = true, pools, balances = {}, fundsReady, 
   useEffect(() => {
     setEmployee(undefined);
     setStatus(undefined);
-    setExpanded([]);
+    setExpanded(previous => previous.length ? [] : previous);
   }, [month, mobile, allEmployees]);
   const canManage = allEmployees && can("payroll.manage");
   const canPay = allEmployees && can("payroll.pay");
@@ -150,9 +151,7 @@ export function PayrollPanel({ active = true, pools, balances = {}, fundsReady, 
   const [opened, setOpened] = useState(false);
   const waitingForEmployees = allEmployees && !employeeOptions.settled && salary?.items.length === 0;
   const ready = Boolean(error || (salary && !waitingForEmployees));
-  useEffect(() => {
-    if (ready) setOpened(true);
-  }, [ready]);
+  if (ready && !opened) setOpened(true);
   if (mobile && !opened && !ready) return <H5PayrollLoading />;
 
   const datePicker = <DateField className={mobile ? undefined : "ui-control-width-140"} value={periodDate} allowClear={false} disabled={periodLocked} aria-label="选择工资期次日期" onChange={value => value && void selectPeriod(value.format("YYYY-MM-DD"))} />;
@@ -255,15 +254,17 @@ export function PayrollPanel({ active = true, pools, balances = {}, fundsReady, 
     </section>}
   </>;
   return <>
-    <ListPanelCard desktopLayout="summary" className="payroll-panel" title="工资发放"
-      help={mobile ? undefined : help}
-      primaryControl={mobile && <div className="payroll-range"><CalendarOutlined aria-hidden />{period}</div>}
-      filters={mobile && <>{datePicker}{shortcuts}</>} filterClassName="payroll-filters" filterLayout="flex">
-      {controls}
-      {!mobile && (!opened && !ready ? <PageLoading message="正在加载工资…" /> : content)}
-    </ListPanelCard>
-    {mobile && <div className="payroll-panel payroll-results">{content}</div>}
-      <PayrollActionModal actions={actions} period={payroll} employeeOptions={employeeOptions}
+    <RetainedPanel viewOnly active={active}>
+      <ListPanelCard desktopLayout="summary" className="payroll-panel" title="工资发放"
+        help={mobile ? undefined : help}
+        primaryControl={mobile && <div className="payroll-range"><CalendarOutlined aria-hidden />{period}</div>}
+        filters={mobile && <>{datePicker}{shortcuts}</>} filterClassName="payroll-filters" filterLayout="flex">
+        {controls}
+        {!mobile && (!opened && !ready ? <PageLoading message="正在加载工资…" /> : content)}
+      </ListPanelCard>
+      {mobile && <div className="payroll-panel payroll-results">{content}</div>}
+    </RetainedPanel>
+    <PayrollActionModal actions={actions} period={payroll} employeeOptions={employeeOptions}
       employeeNotice={choosingEmployee && employeeNotice} pools={pools} balances={balances}
       fundsReady={fundsReady} mobile={mobile} />
   </>;

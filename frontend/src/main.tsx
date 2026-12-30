@@ -2,8 +2,9 @@ import { AppProviders } from "./app/AppProviders";
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import { ConnectionNotice } from "./app/ConnectionNotice";
-import { AppShell } from "./app/AppShell";
-import { prepareInitialProfile, SessionProvider } from "./shared/state/session";
+import { AppShell, warmWorkbenchModules } from "./app/AppShell";
+import { initialProfile } from "./app/bootProfile";
+import { SessionProvider } from "./shared/state/session";
 // 入口模块及依赖已加载成功，下一次独立断连可以再次自动恢复。
 try {
   sessionStorage.removeItem("erp.bootRetryAt");
@@ -11,7 +12,11 @@ try {
   // 隐私模式下不依赖存储启动。
 }
 
-const initialProfile = prepareInitialProfile();
+// 在 React 首次挂载前执行已预载的工作台模块，数据仍由会话校验后读取。
+if (initialProfile && location.hash === "#/workbench" && document.querySelector("script[data-workbench-expanded]")) {
+  warmWorkbenchModules();
+}
+
 createRoot(document.getElementById("root")!).render(
   <HashRouter>
     <AppProviders>

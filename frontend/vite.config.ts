@@ -126,13 +126,14 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         input: mode === "guest" ? here("./guest.html") : { app: here("./index.html"), guest: here("./guest.html") },
         output: {
-          // 库存直达会同时加载外壳与业务页。让 Rollup 合并可共享的小分包，减少首屏连接排队。
-          experimentalMinChunkSize: mode === "guest" ? 0 : 16_000,
+          // 保留库存直达的小分包合并。阈值过大时游戏资料会和订单编辑合包，工作台随之加载整套表格。
+          experimentalMinChunkSize: mode === "guest" ? 0 : 8_000,
           // React 运行时独立缓存。让 Rollup 按实际引用拆分 antd 和 rc 依赖，
           // 避免登录入口预加载业务组件，也避免手工拆分循环依赖。
           manualChunks(id) {
             // 防止小分包合并把版本历史带回订单、库存等首屏的静态依赖。
             if (id === "\0virtual:version-history") return "release-history";
+            if (mode !== "guest" && id.endsWith("/src/app/bootProfile.ts")) return "boot-profile";
             if (mode !== "guest" && shellStyles.has(id)) return "shell-ui";
             if (mode !== "guest" && listStyles.has(id)) return "list-ui";
             if (mode !== "guest" && registrationStyles.has(id)) return "registration-ui";

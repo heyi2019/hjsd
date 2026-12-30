@@ -5,7 +5,7 @@ import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { H5Disclosure } from "@h5/shared/ui/H5Disclosure";
 import type { ComponentProps } from "react";
 import { defaultLayout, orderedMetrics, type WorkbenchLayout } from "../preferences/workbenchLayout";
-import { StatRow } from "../../shared/ui";
+import { StatRow } from "../../shared/ui/statistics/StatCard";
 import { money } from "../../shared/lib/format";
 import receipt from "@/shared/ui/statistics/OrderReceipt.svg";
 import coins from "@/shared/ui/statistics/EarningsCoins.svg";

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ConfirmButton } from "../../shared/ui";
+import { ConfirmButton } from "../../shared/ui/ConfirmButton";
 import { useLogoutToWorkbench } from "./useLogoutToWorkbench";
 
 export function LogoutButton({ className, icon }: { className?: string; icon?: ReactNode }) {

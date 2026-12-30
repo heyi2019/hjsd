@@ -187,6 +187,52 @@ describe("GET 缓存层（并发去重 + SWR + 写失效）", () => {
     }
   });
 
+  it("台账按下与激活共用列表和统计读取，保留工作室身份并区分不同分页", async () => {
+    const transport = (axios as any).__instances[1];
+    loadTeamScope({ id: 1, team_choices: [{ id: 12, name: "甲" }] });
+    try {
+      const params = { limit: 20, offset: 0, sort_desc: false };
+      await Promise.all([
+        ordersApi.listPage(params), ordersApi.ledgerSummary({}),
+        ordersApi.listPage(params, new AbortController().signal), ordersApi.ledgerSummary({}, new AbortController().signal),
+      ]);
+      expect(transport.request).toHaveBeenCalledTimes(2);
+      for (const [config] of transport.request.mock.calls) {
+        expect(config.method).toBe("get");
+        expect(config.withXSRFToken).toBe(false);
+        expect(config.headers.get("X-Team-Id")).toBe("12");
+        expect(config.headers.get("X-Dev-User") || config.headers.get("Authorization")).toBeTruthy();
+      }
+      await ordersApi.listPage({ ...params, offset: 20 });
+      expect(transport.request).toHaveBeenCalledTimes(3);
+    } finally {
+      resetTeamScope();
+    }
+  });
+
+  it("订单详情和台账行只读请求直接发送且保留工作室与身份头", async () => {
+    const transport = (axios as any).__instances[1];
+    loadTeamScope({ id: 1, team_choices: [{ id: 12, name: "甲" }] });
+    try {
+      transport.request.mockResolvedValueOnce({ data: { orders: [] }, status: 200, headers: {} });
+      await ordersApi.executionDetail(42, { fresh: true, imagePreviews: true });
+      await ordersApi.ledgerRow(42);
+      expect(transport.request).toHaveBeenCalledTimes(2);
+      const [detail, row] = transport.request.mock.calls;
+      expect(detail[0]).toMatchObject({ url: "/orders/42/execution-detail", refreshCache: true,
+        params: { image_previews: true, defer_images: true } });
+      expect(row[0].url).toBe("/orders/42/ledger-row");
+      for (const [config] of [detail, row]) {
+        expect(config.method).toBe("get");
+        expect(config.headers.get("X-Team-Id")).toBe("12");
+        expect(config.headers.get("X-Dev-User") || config.headers.get("Authorization")).toBeTruthy();
+        expect(config.withXSRFToken).toBe(false);
+      }
+    } finally {
+      resetTeamScope();
+    }
+  });
+
   it("订单预览只复用本团队有效的编号和游戏，写入或过期后失效", async () => {
     const seed = () => capturePrefetch()("/orders/42/execution-detail", { image_previews: true, defer_images: true }, {
       account: { cost_amount: "100", game_account: "private" },

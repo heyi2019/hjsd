@@ -149,6 +149,7 @@ export function CustomerPanel({ active = true, waitingForPeriod = false, focusId
           onReload={() => load()}
           onOpen={(row) => openH5(partyDetailPath("customer", row.id, true))} /> : (
         <DataTable<Customer>
+          preMounted={!active && !waitingForPeriod}
           loadFailed={Boolean(error)}
           columns={visible}
           rows={error ? [] : rows ?? []}

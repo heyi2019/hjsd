@@ -418,6 +418,7 @@ FRONTEND_FILE_TO_FUNC: dict[str, str] = {
     "WechatPermissions.test.ts": "C01",
     "CustomerLeadPanel.test.tsx":          "C01",
     "CustomersPage.test.tsx":              "C01",
+    "PartyOrderNumber.test.tsx":           "C01",
     "CustomersPage.contacts.test.tsx": "C01",
     "CustomersPage.actions.test.tsx": "C01",
     "CustomersPage.custom-fields.test.tsx": "C01",

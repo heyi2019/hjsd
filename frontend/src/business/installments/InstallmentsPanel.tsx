@@ -23,7 +23,7 @@ import { TimeOrderControl } from "../../shared/ui/TimeOrderControl";
 import { Dropdown, Space, Typography } from "antd";
 import { BusinessPeriodPicker } from "../../shared/ui/BusinessPeriodPicker";
 import { indexEmployeeNames } from "../../shared/lib/operatorDisplay";
-import { useRef, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useRef, useMemo, useState, type ReactNode } from "react";
 import type { Installment } from "../../shared/api/types/installments";
 import { INSTALLMENT_STATUS_LABEL } from "../../shared/lib/labels";
 import { configurableLabel } from "@/shared/lib/options/optionSets";
@@ -39,6 +39,15 @@ const desktopWidths: Record<string, number> = {
   progress: 152, status: 104, actions: 200, order: 112, business: 88, order_type: 88,
   service_fee: 96, per_period_service_fee: 104, bad_debt: 96, operator: 104,
 };
+
+// 详情独立订阅最新操作和员工信息，未展开的主表无需因详情依赖变化而重绘。
+const DetailRenderer = createContext<(row: Installment) => ReactNode>(() => null);
+function ExpandedContract({ row }: { row: Installment }) {
+  const render = useContext(DetailRenderer);
+  return <>{render(row)}</>;
+}
+const contractExpansion = { expandedRowRender: (row: Installment) => <ExpandedContract row={row} /> };
+const contractScroll = { x: "100%" };
 
 function ContractTable({
   contractType,
@@ -98,30 +107,38 @@ function ContractTable({
     <ContractDetails row={row} mobile={mobile} controller={controller} showContractNo={showContractNo}
       employeeNames={employeeNames} recoveryOrderLink={recoveryOrderLink} />
   );
-  const desktopColumns: typeof columns = columns.map(column => {
-    if (mobile || column.hidden) return column;
-    if (columnKey(column) === "inst_no") return { ...column, render: (_: unknown, row: Installment) =>
-      <PermissionButton permission="installment.read" type="link" onClick={() => setDetailContractId(row.id)}>{row.inst_no || "查看合约"}</PermissionButton> };
-    if (columnKey(column) === "order" && can("order.read")) return { ...column, render: (_: unknown, row: Installment) => {
-      const id = row.order.id ?? row.order_id;
-      return Number.isSafeInteger(id) && id > 0 && row.order.order_no
-        ? <PermissionButton permission="order.read" type="link" onClick={() => dialog.current?.open(id)}>{row.order.order_no}</PermissionButton>
-        : row.order.order_no || "—";
-    } };
-    return column;
-  });
-  if (!mobile && !showContractNo) desktopColumns.splice(1, 0, {
-    title: "详情", key: "detail", width: 72,
-    render: (_: unknown, row: Installment) => <LocalActionButton type="link" onView={() => setDetailContractId(row.id)}>查看</LocalActionButton>,
-  });
-  const remaining = desktopColumns.findIndex(column => columnKey(column) === "remaining");
   const showProgress = ["paid_amount", "receivable"].every(key =>
     columns.some(column => !column.hidden && columnKey(column) === key));
-  if (!mobile && showProgress) {
-    desktopColumns.splice(remaining < 0 ? desktopColumns.length : remaining + 1, 0, {
-      title: "回款进度", key: "progress", render: (_: unknown, row: Installment) => <ContractProgress contract={row} />,
+  const tableColumns = useMemo(() => {
+    const desktopColumns: typeof columns = columns.map(column => {
+      if (mobile || column.hidden) return column;
+      if (columnKey(column) === "inst_no") return { ...column, render: (_: unknown, row: Installment) =>
+        <PermissionButton permission="installment.read" type="link" onClick={() => setDetailContractId(row.id)}>{row.inst_no || "查看合约"}</PermissionButton> };
+      if (columnKey(column) === "order" && can("order.read")) return { ...column, render: (_: unknown, row: Installment) => {
+        const id = row.order.id ?? row.order_id;
+        return Number.isSafeInteger(id) && id > 0 && row.order.order_no
+          ? <PermissionButton permission="order.read" type="link" onClick={() => dialog.current?.open(id)}>{row.order.order_no}</PermissionButton>
+          : row.order.order_no || "—";
+      } };
+      return column;
     });
-  }
+    if (!mobile && !showContractNo) desktopColumns.splice(1, 0, {
+      title: "详情", key: "detail", width: 72,
+      render: (_: unknown, row: Installment) => <LocalActionButton type="link" onView={() => setDetailContractId(row.id)}>查看</LocalActionButton>,
+    });
+    const remaining = desktopColumns.findIndex(column => columnKey(column) === "remaining");
+    if (!mobile && showProgress) {
+      desktopColumns.splice(remaining < 0 ? desktopColumns.length : remaining + 1, 0, {
+        title: "回款进度", key: "progress", shouldCellUpdate: (row, previous) => row !== previous,
+        render: (_: unknown, row: Installment) => <ContractProgress contract={row} />,
+      });
+    }
+    return desktopColumns.map(column => ({ ...column, width: column.width ?? desktopWidths[columnKey(column)] }));
+  }, [columns, mobile, can, showContractNo, showProgress]);
+  const onPageChange = useCallback((nextPage: number, nextSize: number) => {
+    setPage(nextPage);
+    setPageSize(nextSize);
+  }, [setPage, setPageSize]);
   const pendingSearch = searchText.trim() !== keyword.trim();
   const search = <SearchInput aria-label="搜索分期合约" placeholder="合约编号或订单编号" title="支持合约编号、订单编号，以及客户和合作方的名称或编号" value={searchText}
     onChange={(event) => {
@@ -179,10 +196,10 @@ function ContractTable({
   const table = mobile ? <H5Contracts recoveryNotice={recoveryNotice} emptyText={emptyText} rows={rows} columns={columns} showProgress={showProgress} contractActions={contractActions} loading={loading} error={Boolean(listError)}
     page={page} pageSize={pageSize} total={pageTotal} renderDetails={renderDetails}
     onReload={load}
-    onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }} /> : <DataTable<Installment>
+    onPageChange={onPageChange} /> : <DetailRenderer.Provider value={renderDetails}><DataTable<Installment>
     className="installment-contract-table inventory-table"
-    columns={desktopColumns.map(column => ({ ...column, width: column.width ?? desktopWidths[columnKey(column)] }))}
-    scroll={{ x: "100%" }}
+    columns={tableColumns}
+    scroll={contractScroll}
     rows={rows}
     loading={loading}
     page={page}
@@ -192,11 +209,9 @@ function ContractTable({
     loadFailed={Boolean(listError)}
     emptyText={emptyText}
     pagination={listError ? false : undefined}
-    onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}
-    expandable={{
-      expandedRowRender: renderDetails,
-    }}
-  />;
+    onPageChange={onPageChange}
+    expandable={contractExpansion}
+  /></DetailRenderer.Provider>;
   return (
     <section className="ui-stack">
       {!mobile && recoveryNotice?.content}

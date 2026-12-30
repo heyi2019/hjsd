@@ -1,5 +1,6 @@
-import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
+import { useNavigationHandler } from "@/shared/hooks/useNavigationHandler";
 import { PageLoading } from "@/shared/ui/PageLoading";
+import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
 import { beginOverviewPress, prepareOverviewEntry } from "../finance/overview/overviewEntry";
 import { showOrderPress } from "@h5/business/shared/order_detail/orderPressFeedback";
 import { prepareAllocation } from "../business/profit_allocation/allocationLoad";
@@ -72,7 +73,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   const [topbarSlot, setTopbarSlot] = useState<HTMLDivElement | null>(null);
   const showCenterTitle = mobile && !hideH5Nav && ["business", "customers", "funds"].includes(active);
   const showCenterHeader = showCenterTitle || (mobile && (active === "operations" || !!matchPath("/settings", location.pathname)));
-  const [userCenterOpen, setUserCenterOpen] = useState(false);
+  const [userCenterOpen, setUserCenterOpen] = useState<boolean>();
   const { mode, setMode } = useTheme();
   const item = navigation.find((entry) => entry.key === active);
   const timingRootRef = useRef<HTMLElement>(null);
@@ -96,7 +97,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   };
   const fundsPress = useRef<ReturnType<typeof beginOverviewPress> | undefined>(undefined);
   useLayoutEffect(() => { fundsPress.current = undefined; }, [location.key, dataOwnerKey]);
-  const navigateTo = useCallback((key: string, tab?: BusinessCenterEntryTab) => {
+  const navigateTo = useNavigationHandler((key: string, tab?: BusinessCenterEntryTab) => {
     // 非主导航入口仍按显式目标或默认首页打开。
     if (key === "business" && !tab) {
       navigate("/business/inventory");
@@ -106,9 +107,9 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
     navigate(`/${key}${tab ? `/${tab}` : ""}`, h5PartyDetail ? { state: h5ParentState(location.pathname, location.search) } : undefined);
     // HashRouter 已同步更新地址，趁资金页尚未挂载就读取余额。
     if (key === "funds" && active !== "funds" && can("finance.overview.read")) prepareOverviewEntry(fundsPress.current);
-  }, [navigate, mobile, location.pathname, location.search, active, can]);
+  });
   const returnToWorkbench = useCallback(() => navigate(-1), [navigate]);
-  const navigateToWorkbenchPath = useCallback((path: string) => {
+  const navigateToWorkbenchPath = useNavigationHandler((path: string) => {
     const [pathname, search] = path.split("?");
     const id = Number(new URLSearchParams(search).get("allocation_order_id"));
     const state = h5ParentState("/workbench");
@@ -118,13 +119,12 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
       return;
     }
     navigate(path, { state });
-  }, [navigate, can, mobile]);
-  const clearCustomerOrderFilter = useCallback(() => navigate("/customers", { replace: true }), [navigate]);
+  });
+  const clearCustomerOrderFilter = useNavigationHandler(() => navigate("/customers", { replace: true }));
   // keep-alive：访问过的页面持续挂载，仅非激活态隐藏（display:none），避免切导航重挂载丢状态。
   const [visited, setVisited] = useState<Set<string>>(() => new Set([active]));
-  useEffect(() => {
-    setVisited((prev) => (prev.has(active) ? prev : new Set(prev).add(active)));
-  }, [active]);
+  // 路由变化时在本层补齐已访问集合，避免提交后再让所有页面渲染一次。
+  if (!visited.has(active)) setVisited(new Set(visited).add(active));
   const [collapsed, setCollapsed] = useState(false);
   const navRef = useNavigationScrollEdges(!mobile);
   const navItems = visibleNavigation(mobile, can);
@@ -132,10 +132,12 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
   const [workbenchReady, setWorkbenchReady] = useState(false);
   const onWorkbenchReady = useCallback(() => setWorkbenchReady(true), []);
   const browsingMobileSettings = mobile && active === "settings";
+  const fundsOverview = active === "funds" && (new URLSearchParams(location.search).get("tab") ?? "overview") === "overview";
   const waitForWorkbench = active === "workbench" && !tool && !workbenchReady;
   useEffect(() => {
-    if (!waitForWorkbench && !browsingMobileSettings) return prefetchAllPages(warmPages.split(","), can, mobile);
-  }, [warmPages, can, dataOwnerKey, mobile, waitForWorkbench, browsingMobileSettings]);
+    // 资金总览已有页签预热队列，避免同时下载其他中心挤占明细请求。
+    if (!waitForWorkbench && !browsingMobileSettings && !customerDetail && !fundsOverview) return prefetchAllPages(warmPages.split(","), can, mobile);
+  }, [warmPages, can, dataOwnerKey, mobile, waitForWorkbench, browsingMobileSettings, customerDetail, fundsOverview]);
   const ledgerVisited = useRef(false);
   // 空闲时只挂载未激活的页面壳，不能将预备页当成已访问页面。
   const [prepared, setPrepared] = useState<string[]>([]);
@@ -194,15 +196,18 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
                 }}
                 onPointerDown={event => {
                   fundsPress.current = undefined;
-                  if (event.pointerType !== "touch") return;
-                  if (event.isPrimary && !isCurrent && key === "funds" && can("finance.overview.read")) {
+                  if (!event.isPrimary || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+                  const touch = event.pointerType === "touch";
+                  if (!isCurrent && key === "funds" && can("finance.overview.read")) {
                     fundsPress.current = beginOverviewPress(mobile);
-                    // 按下时先准备隐藏页，松手确认导航后才激活，沿用现有页面保活逻辑。
-                    startTransition(() => setVisited(prev => prev.has(key) ? prev : new Set(prev).add(key)));
+                    // 空闲队列负责准备页面。触摸可能被取消，已访问集合只随路由更新。
                   }
-                  prepare();
+                  if (touch) prepare();
                 }}
                 onPointerCancel={() => { fundsPress.current = undefined; }}
+                onPointerLeave={event => {
+                  if (event.pointerType === "mouse" && event.buttons) fundsPress.current = undefined;
+                }}
                 onMouseEnter={prepare}
                 onFocus={prepare}
                 aria-label={label}
@@ -262,7 +267,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
                 以 Modal 弹出挂载 UserCenterPage，不占用侧栏 nav 计数与一级路由。
                 用 .topbar-action 紧凑幽灵按钮（36px，11-12 令牌回退后与分段控件/选择器/.nav-item 同高），
                 不再复用 .nav-item 的透明底+15px 标签观感（改用它是为观感，非高度）。 */}
-            {can("account.self") && <button type="button" className="topbar-action" data-user-center-open={userCenterOpen} onClick={() => setUserCenterOpen(true)}>
+            {can("account.self") && <button type="button" className="topbar-action" data-user-center-open={!!userCenterOpen} onClick={() => setUserCenterOpen(true)}>
               {!mobile && <span className="profile-avatar" aria-hidden>{(displayName?.trim() || username).slice(0, 2)}</span>}<span className="profile-label">用户中心</span>
             </button>}
             {/* 顶栏只展示登录人姓名（display_name，缺失时回退 username）：角色权限仍可在用户中心查看，
@@ -339,7 +344,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
           })}
         </main>
       </div>
-      <FeatureModal presentation="detail"
+      {userCenterOpen !== undefined && <FeatureModal presentation="detail"
         open={can("account.self") && userCenterOpen}
         title={<OverlayTitle icon={<UserOutlined />}>用户中心</OverlayTitle>}
         footer={null}
@@ -351,7 +356,7 @@ export function SignedInShell({ mobile }: { mobile: boolean }) {
         className="user-center-modal"
       >
         <ErrorBoundary name="user-center"><Suspense fallback={<PageLoading />}><UserCenterPage /></Suspense></ErrorBoundary>
-      </FeatureModal>
+      </FeatureModal>}
     </div>
   );
 }

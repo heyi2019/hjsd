@@ -3,7 +3,7 @@ import { pageLoaders } from "@/app/pageLoaders";
 import { OrdersLedgerPanel } from "@/business/businessPanels";
 import { canViewOrderAllocation } from "@/shared/lib/inventory/inventoryPermissions";
 import { useRecoverableQuery } from "@/shared/reload/useRecoverableQuery";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { notificationsApi, type NotificationCategory, type ProfitNotificationDetail } from "../../shared/api/notifications.api";
 import { useNotificationDetails } from "./useNotificationDetails";
 import { useReminderSync } from "./useReminderSync";
@@ -30,7 +30,7 @@ export function useNotifications({
   active?: boolean;
   preview?: boolean;
 }) {
-  const { dataOwnerKey, can } = useSession();
+  const { dataOwnerKey, can, permissions, role, teamIds, ownerScope } = useSession();
   const [dataOwner, setDataOwner] = useState(dataOwnerKey);
   const [selected, setSelected] = useState<NotificationItem | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -59,7 +59,9 @@ export function useNotifications({
     items: NotificationItem[];
     details: Record<number, ProfitNotificationDetail>;
   } | null>(null);
-  const previousView = useRef({ dataOwnerKey, category, preview });
+  const access = JSON.stringify([dataOwnerKey, role, teamIds, ownerScope, Array.from(permissions ?? []).sort(), preview]);
+  const previews = useMemo(() => new Map<NotificationCategory, NonNullable<typeof snapshot>>(), [access]);
+  const previousView = useRef({ previews, category, preview });
   const [hasMore, setHasMore] = useState(true);
   const cursor = useRef<{ next?: string; seen: Set<string>; messageIds: Set<number>; done: boolean; generation: number; loading: boolean }>({ seen: new Set(), messageIds: new Set(), done: false, generation: 0, loading: false });
   const detailState = useNotificationDetails((generation) => cursor.current.generation === generation);
@@ -123,16 +125,18 @@ export function useNotifications({
     if (!active) return;
     const firstRead = cursor.current.generation === 0;
     cursor.current = { seen: new Set(), messageIds: new Set(), done: false, generation: cursor.current.generation + 1, loading: true };
-    // 只在原视图重新读取首屏时保留展示，快照不参与新一轮游标、去重或已读操作。
+    // 分类回访只读预览。游标、去重和已读操作始终使用新请求的结果。
     const previous = previousView.current;
-    // 同一视图回访时，已确认的空列表也保留。切分类、切账号和首次请求仍显示骨架。
-    const retaining = previous.dataOwnerKey === dataOwnerKey && previous.category === category
-      && previous.preview === preview && (notifications.length > 0 || (!hasMore && !notificationError));
-    previousView.current = { dataOwnerKey, category, preview };
+    if (previous.previews === previews && !notificationError && !notificationLoading && !busy.current.size) {
+      previews.set(previous.category, { items: notifications, details: detailState.details });
+    }
+    const retained = previews.get(category);
+    previews.delete(category);
+    previousView.current = { previews, category, preview };
     setDataOwner(dataOwnerKey);
     // 初次读取已是空列表，写 scrollTop 会迫使浏览器同步布局整个工作台。
     if (!firstRead) {
-      setSnapshot(retaining ? { items: notifications, details: detailState.details } : null);
+      setSnapshot(retained ?? null);
       setNotifications([]);
       detailState.reset();
       setNotificationError(null);
@@ -147,7 +151,7 @@ export function useNotifications({
     return () => { pageRead.invalidate(); cursor.current.generation += 1; };
     // 加载由 active 和用户重试触发；滚动时使用当前游标。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, preview, reload, category, dataOwnerKey]);
+  }, [active, preview, reload, category, dataOwnerKey, previews]);
   useEffect(() => {
     if (!active || notificationLoading || !hasMore || notificationError) return;
     const el = scrollRef.current;
@@ -189,6 +193,7 @@ export function useNotifications({
       setSelected(item);
       if (item.read_at) return;
 
+      previews.clear();
       optimisticRead = true;
       const optimisticReadAt = new Date().toISOString();
       setNotifications((current) => category === "latest"

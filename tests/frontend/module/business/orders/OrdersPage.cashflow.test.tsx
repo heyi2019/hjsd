@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { appMessage as message } from "@/shared/ui/appFeedback";
 import { renderLight } from "@fixtures/shared/render";
+import { OrderEditDialog } from "@/business/orders/ledger/OrderEditDialog";
 import { CashflowModal } from "@/finance/cashflow/CashflowModal";
 import type { CashflowTarget } from "@/finance/cashflow/types";
 
@@ -14,6 +15,15 @@ import { ordersApi } from "@/shared/api/orders-api/orders";
 import { allFormFields } from "@fixtures/shared/seeds/orderFormFieldsSeed";
 import { today } from "@/shared/lib/format";
 import type { Pool } from "@/shared/api/types/finance";
+
+it("凭证核对进入订单编辑时读取目标流水，账号不匹配时拒绝编辑", async () => {
+  const onSaved = vi.fn();
+  renderLight(<OrderEditDialog orderId={1} accountId={99} onClose={vi.fn()} onSaved={onSaved} />, { user: "admin" });
+  expect(await screen.findByText("订单或账号已变化，请刷新后重试")).toBeInTheDocument();
+  expect(orderCashflowsApi.listDetails).toHaveBeenCalledWith(1, "all");
+  expect(screen.queryByRole("button", { name: "保存" })).not.toBeInTheDocument();
+  expect(onSaved).not.toHaveBeenCalled();
+});
 
 function saveEntry(modal: HTMLElement) {
   fireEvent.click(within(modal).getByRole("button", { name: "保存" }));

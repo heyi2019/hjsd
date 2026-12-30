@@ -16,7 +16,7 @@ import { useCallback, useEffect } from "react";
 import { rolesApi, type ManagedRole } from "@/shared/api/roles.api";
 import { PERMISSION_LABEL } from "@/shared/lib/labels";
 import { ALL_PERMISSIONS, useSession } from "@/shared/state/session";
-import { useSettingsResource } from "@/shared/state/useSettingsResource";
+import { useSettingsListPreview } from "@/settings/shared/useSettingsListPreview";
 import { useReferenceRefresh } from "@/shared/hooks/useReferenceRefresh";
 import { ConfirmButton, DataTable, ErrorBanner, HelpHint, PermissionButton, Select, StatusTag } from "@/shared/ui";
 import { RolePageEditor } from "./RolePageEditor";
@@ -37,7 +37,7 @@ function RoleWorkspace() {
   const assignablePermissions = ALL_PERMISSIONS.filter(code => code === "studio.invest" || code === "studio.withdraw"
     ? superAdmin : admin || (can(code) && !organizationGrants.has(code)));
   const load = useCallback(() => rolesApi.list(), []);
-  const { data: loaded, loading, error, reload } = useSettingsResource(load);
+  const { data: loaded, loading, error, reload } = useSettingsListPreview("roles", load);
   const data = admin ? loaded : loaded?.filter(role => !role.system && !role.user_count);
   useReferenceRefresh("employees", reload);
   useEffect(() => {
@@ -78,7 +78,7 @@ function RoleWorkspace() {
     <SettingsLeaveGuard dirty={dirty} discard={close} description="角色修改尚未保存，离开后将丢失本次修改。" />
     <ConfirmDialog open={!!discard} title="放弃未保存的角色修改？" okText="放弃修改" cancelText="继续编辑"
       onCancel={() => setDiscard(undefined)} onConfirm={async () => { discard?.(); setDiscard(undefined); }} />
-    <DataTable<ManagedRole> loadFailed={Boolean(error)} className="ui-admin-table settings-summary-records" rows={data ?? []} rowKey="code" pagination={false} loading={loading} emptyText={error ? "角色数据不可用，请点击重新加载" : "暂无角色"} h5Summary={["name", "permissions", "status"]}
+    <DataTable<ManagedRole> loadFailed={Boolean(error)} className="ui-admin-table settings-summary-records" rows={data ?? []} rowKey="code" pagination={false} retainResult={!!data} loading={loading} emptyText={error ? "角色数据不可用，请点击重新加载" : "暂无角色"} h5Summary={["name", "permissions", "status"]}
       columns={[
       { title: "名称", key: "name", render: (_: unknown, role: ManagedRole) => roleName(role) },
       { title: "权限", key: "permissions", render: (_: unknown, role: ManagedRole) => <span className="roles-permission-count">{role.permissions.length} 项</span> },

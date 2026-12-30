@@ -8,7 +8,7 @@ import { Alert, Card, Space } from "antd";
 import { artworkSettings } from "@/shared/api/artwork.api";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
-import { useSettingsResource } from "@/shared/state/useSettingsResource";
+import { useSettingsListPreview } from "@/settings/shared/useSettingsListPreview";
 import { ErrorBanner, PermissionButton, Select } from "@/shared/ui";
 import { appMessage } from "@/shared/ui/appFeedback";
 
@@ -27,7 +27,7 @@ const features = Object.keys(labels) as Feature[];
 type Draft = Partial<Record<Feature, { previous: string; value: string }>>;
 
 export function AiModelSelection({ version }: { version: number }) {
-  const { data, loading, reload, error } = useSettingsResource(load);
+  const { data, loading, reload, error } = useSettingsListPreview("models", load);
   const optionsByFeature = useMemo(() => new Map(features.map(feature => [
     feature, data?.choices.filter(item => item.features.includes(feature)) ?? [],
   ])), [data?.choices]);

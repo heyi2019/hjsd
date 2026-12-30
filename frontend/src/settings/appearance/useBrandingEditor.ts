@@ -4,14 +4,15 @@ import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useRequestSession } from "@/shared/hooks/useLatestRequest";
 import { readImageDataUrl } from "@/shared/lib/readImageDataUrl";
 import { announceBranding } from "@/shared/state/branding";
-import { useSettingsResource } from "@/shared/state/useSettingsResource";
+import { SettingsListPreviews, useSettingsListPreview } from "@/settings/shared/useSettingsListPreview";
 import { appMessage } from "@/shared/ui/appFeedback";
-import { useState } from "react";
+import { useContext, useState } from "react";
 
 const readSettings = () => brandingEntry.read(brandingApi.read);
 
 export function useBrandingEditor() {
-  const { data, loading, error, reload } = useSettingsResource(readSettings);
+  const { data, loading, error, reload } = useSettingsListPreview("branding", readSettings);
+  const previews = useContext(SettingsListPreviews);
   const [saved, setSaved] = useState<Branding>();
   const [draftName, setDraftName] = useState<string>();
   // undefined 维持已保存的图片，null 恢复文字标识，data URL 仅供本地预览。
@@ -64,6 +65,7 @@ export function useBrandingEditor() {
       const token = session.start();
       const next = await brandingApi.save(trimmed, baseline, image ? image.split(",")[1] : image);
       if (!session.isCurrent(token)) return;
+      previews?.set("branding", next);
       setSaved(next);
       reset();
       announceBranding(next);

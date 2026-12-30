@@ -1,3 +1,4 @@
+import { useSettingsPagePreview } from "../shared/useSettingsListPreview";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { errorMessage } from "../../shared/api/client";
 import { orderImportApi, type ImportHistory, type ImportHistoryFilters } from "../../shared/api/orderImport.api";
@@ -16,6 +17,9 @@ export function useOrderImportHistory(enabled: boolean, defaultSize: number) {
   const [historyError, setHistoryError] = useState("");
   const [historyUnavailable, setHistoryUnavailable] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(enabled);
+  const { preview, remember } = useSettingsPagePreview<ImportHistory>(
+    "imports", JSON.stringify([filterKey, page, pageSize]), enabled && historyLoading,
+  );
   const request = useLatestRequest();
   const mounted = useMountedRef();
   const current = useRef({ enabled, page, pageSize, filters, filterKey });
@@ -45,6 +49,7 @@ export function useOrderImportHistory(enabled: boolean, defaultSize: number) {
         setPaging({ filterKey, page: lastPage, pageSize });
         return;
       }
+      remember(JSON.stringify([filterKey, page, pageSize]), data.items, data.total);
       setHistory(data.items);
       setHistoryTotal(data.total);
       setHistoryError("");
@@ -58,7 +63,7 @@ export function useOrderImportHistory(enabled: boolean, defaultSize: number) {
     } finally {
       if (request.isCurrent(token)) setHistoryLoading(false);
     }
-  }, [mounted, request, setPaging]);
+  }, [mounted, request, setPaging, remember]);
 
   useEffect(() => { if (enabled) void refreshHistory(); }, [enabled, page, pageSize, filters, refreshHistory]);
 
@@ -69,7 +74,8 @@ export function useOrderImportHistory(enabled: boolean, defaultSize: number) {
   }
 
   return {
-    filters, setFilters, history, historyTotal, historyPage: page, historyPageSize: pageSize, changeHistoryPage,
+    filters, setFilters, history: preview?.items ?? history, historyTotal: preview?.total ?? historyTotal,
+    retainHistory: !!preview, historyPage: page, historyPageSize: pageSize, changeHistoryPage,
     historyError, setHistoryError, historyLoading, historyUnavailable, refreshHistory,
   };
 }

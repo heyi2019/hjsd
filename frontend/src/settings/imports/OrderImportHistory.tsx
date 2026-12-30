@@ -55,7 +55,7 @@ export function OrderImportHistory({ state, mobile, arrange }: {
     {invalid && <Alert type="warning" message="开始日期不能晚于结束日期" />}
     <ErrorBanner error={historyError ? { message: historyError } : null} onRetry={historyUnavailable ? () => void refreshHistory() : undefined} retrying={historyLoading} />
     <DataTable<ImportHistory> loadFailed={historyUnavailable} className="settings-summary-records" h5Summary={["file_name", "imported_at", "status"]}
-      size="small" rowKey={(row) => String(row.id)} rows={history} loading={historyLoading}
+      size="small" rowKey={(row) => String(row.id)} rows={history} retainResult={state.retainHistory} loading={historyLoading}
       controlledPaging page={historyPage} pageSize={historyPageSize} total={historyTotal} onPageChange={changeHistoryPage}
       emptyText={historyUnavailable ? "导入记录不可用，请重新加载" : Object.keys(filters).length ? "没有匹配的导入记录" : "暂无导入记录"} scroll={mobile ? { x: 820 } : undefined} columns={arrange(columns)} />
   </>;

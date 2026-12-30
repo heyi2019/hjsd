@@ -26,7 +26,7 @@ function AuditPanelContent() {
   const query = useAuditQuery(resume);
   const { columns, summaryKey, day } = useAuditColumns(query, recoveryLink, mobile);
   const {
-    rows, page, setPage, pageSize, setPageSize, total, loading, configItem, entityType, entityId,
+    retainResult, rows, page, setPage, pageSize, setPageSize, total, loading, configItem, entityType, entityId,
     update, clear, setEntityKeyword, entityIds, entityIdsLoading, entityIdsError, setEntityIdsAttempt,
     action, actor, fromDate, toDate, actions, types, actors, actionOptions, objectNames, actorOptions,
     error, invalidDateRange, hasFilters, load, display, entityTypeLabel,
@@ -112,7 +112,7 @@ function AuditPanelContent() {
           <LocalActionButton type="link" onResetFilter={clear}>全部清空</LocalActionButton>
         </div>}
         <DataTable<AuditLogRow> loadFailed={Boolean(error)} className="settings-summary-records audit-records" h5Summary={["action", summaryKey, "actor"]} h5DefaultOpen={row => row.id === resume?.rowId} scroll={{ x: 1100 }}
-          columns={columns} rows={error ? [] : rows} loading={loading} page={page} pageSize={pageSize} total={error ? 0 : total} controlledPaging pagination={error ? false : undefined} emptyText={invalidDateRange ? "请选择有效的日期范围" : error ? "审计记录加载失败，请重新加载" : hasFilters ? <FilteredListEmpty
+          retainResult={retainResult} columns={columns} rows={error ? [] : rows} loading={loading} page={page} pageSize={pageSize} total={error ? 0 : total} controlledPaging pagination={error ? false : undefined} emptyText={invalidDateRange ? "请选择有效的日期范围" : error ? "审计记录加载失败，请重新加载" : hasFilters ? <FilteredListEmpty
             subject="审计记录" clearLabel="清空审计筛选条件" onClear={clear} /> : "暂无审计记录"} onPageChange={(nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize); }}/>
       </ListPanelCard>
     </section>

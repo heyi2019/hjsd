@@ -1,3 +1,4 @@
+import { useSettingsPagePreview } from "../shared/useSettingsListPreview";
 import { auditObjectNames, auditObjectQuery, auditObjectSearchCodes, isSelectableAuditEntityType } from "./auditLabels";
 import { AUDIT_CONFIG_ITEMS, ENTITY_TYPE_VALUES } from "./auditHelpers";
 import { useCachedListScopes, useListDefaults } from "@/shared/lib/lists/listColumns";
@@ -80,6 +81,7 @@ export function useAuditQuery(resume: AuditNavigation["resume"]) {
       offset: (page - 1) * pageSize,
     };
   }, [configItem, entityType, entityId, action, actor, fromDate, toDate, page, pageSize]);
+  const { preview: previous, remember } = useSettingsPagePreview<AuditLogRow>("audit", JSON.stringify(params), loading);
   const preview = loading && !invalidDateRange && !error ? auditApi.peek(params) : undefined;
   const load = useCallback(async () => {
     const request = requestRef.start();
@@ -92,6 +94,7 @@ export function useAuditQuery(resume: AuditNavigation["resume"]) {
     try {
       const result = await auditApi.list(params);
       if (!requestRef.isCurrent(request)) return;
+      remember(JSON.stringify(params), result.items, result.total);
       setRows(result.items);
       setTotal(result.total);
       setError(null);
@@ -101,7 +104,7 @@ export function useAuditQuery(resume: AuditNavigation["resume"]) {
     } finally {
       if (requestRef.isCurrent(request)) setLoading(false);
     }
-  }, [params, invalidDateRange]);
+  }, [params, invalidDateRange, remember]);
   useEffect(() => { void load(); return () => { requestRef.invalidate(); }; }, [load]);
   useEffect(() => {
     let active = true;
@@ -154,8 +157,8 @@ export function useAuditQuery(resume: AuditNavigation["resume"]) {
     .filter(isSelectableAuditEntityType)
     .map((value) => ({ value, label: entityTypeLabel(value) }));
   return {
-    rows: preview?.items ?? rows, page, setPage, pageSize, setPageSize, total: preview?.total ?? total,
-    loading: loading && !preview, ...filters, update, clear, setEntityKeyword,
+    rows: preview?.items ?? previous?.items ?? rows, page, setPage, pageSize, setPageSize, total: preview?.total ?? previous?.total ?? total,
+    retainResult: !!previous, loading: loading && !preview, ...filters, update, clear, setEntityKeyword,
     entityIds, entityIdsLoading, entityIdsError, setEntityIdsAttempt, actions, types, actors, actionOptions,
     objectNames, actorOptions: actors.data ?? [], error, invalidDateRange, hasFilters, load, display, entityTypeLabel,
     entityNumberPlaceholder, entityTypeOptions

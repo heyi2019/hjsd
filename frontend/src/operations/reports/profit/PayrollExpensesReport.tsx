@@ -1,7 +1,7 @@
 import { IndicatorArt } from "@/shared/ui/statistics/IndicatorArt";
 import { FinanceMetricArt } from "@/shared/ui/statistics/FinanceMetricArt";
 import type { ColumnsType } from "antd/es/table";
-import { useEffect, useRef, useState, type ElementRef } from "react";
+import { useRef, useState, type ElementRef } from "react";
 import { useH5Viewport } from "@h5/shared/hooks/useH5Viewport";
 import { reportsApi } from "@/shared/api/reports.api";
 import type { PayrollExpenseRow } from "@/shared/api/types/reporting";
@@ -19,18 +19,12 @@ import { PayrollTrendChart } from "./PayrollTrendChart";
 const allPeople = { value: "", label: "全部人员" };
 const noPayments = { gross: "0.00", deduction: "0.00", net: "0.00" };
 
-export default function PayrollExpensesReport({ range }: { range: ReportRange }) {
+export default function PayrollExpensesReport({ range, revisiting }: { range: ReportRange; revisiting?: boolean }) {
   const mobile = useH5Viewport();
   const { params, picker } = range;
   const { data, loading, error, reload } = useReport(
     () => reportsApi.payrollExpenses(params), [params.from, params.to], validPayrollExpenses,
   );
-  // 仅记录已展示的期间。回访仍重新校验全员工资权限，短请求不闪现图表骨架。
-  const periodKey = JSON.stringify([params.from, params.to]);
-  const [shownPeriod, setShownPeriod] = useState<string>();
-  useEffect(() => {
-    if (data) setShownPeriod(periodKey);
-  }, [data, periodKey]);
   const { sortDesc, setSortDesc, pageSize } = useListDefaults("RPT_PAYROLL_EXPENSES");
   const { arrange } = useListViewColumns("RPT_PAYROLL_EXPENSES");
   const personFocus = useRef<ElementRef<typeof ToolbarSelect>>(null);
@@ -75,9 +69,9 @@ export default function PayrollExpensesReport({ range }: { range: ReportRange })
           { label: "实发工资", icon: <FinanceMetricArt kind="paid" />, amount: total?.net, hint: "工资支出减去工资扣款，已在经营利润中扣除。" },
           { label: "明细笔数", icon: <IndicatorArt kind="payrollCount" />, amount: data ? rows.length : null, kind: "count", hint: "分次发放逐笔统计，未关联工资单的历史流水单独列示。" },
         ]} />}>
-      {loading && shownPeriod === periodKey ? <PageLoading message="正在更新人员薪资…" /> :
+      {loading && revisiting ? <PageLoading message="正在更新人员薪资…" /> :
       <ChartRegion loading={loading} height={mobile ? 255 : 235} bypass={!loading}>
-        {rows.length > 0 && !error && <PayrollTrendChart key={periodKey}
+        {rows.length > 0 && !error && <PayrollTrendChart key={JSON.stringify([params.from, params.to])}
           rows={rows} period={params} employee={filter} />}
       </ChartRegion>}
       {!loading && !error && <DataTable<PayrollExpenseRow> columns={arrange(columns)} rows={sortDesc ? rows : [...rows].reverse()}

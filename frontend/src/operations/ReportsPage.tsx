@@ -41,8 +41,12 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
   const periodState = useBusinessPeriod();
   // 仅在概况与损益间复用图表，其他报表切离后重置筛选和下钻状态。
   const [previous, setPrevious] = useState<string>();
+  // 跨组切换会卸载整个报表，只在父层记住离开的身份和期间，不保留工资数据。
+  const [lastPayroll, setLastPayroll] = useState<string>();
+  const payrollKey = JSON.stringify([dataOwnerKey, periodState.period?.from, periodState.period?.to]);
   const setActiveTab = (key: string) => {
     if (key !== requestedTab) {
+      if (requestedTab === "payroll") setLastPayroll(payrollKey);
       const reuse = (key === "pnl" && requestedTab === "data-center") || (key === "data-center" && requestedTab === "pnl");
       setPrevious(reuse ? requestedTab : undefined);
     }
@@ -99,7 +103,7 @@ export function ReportsPage({ onNavigate, active = true, initialReportTab, initi
       { key: "commission", preload: Commission.preload, label: "分润对账", render: () => <Commission range={reportRange} mine={myEarnings} onMineChange={setMyEarnings} /> },
     ] },
     { key: "payroll", label: "人员薪资", tabs: [
-      { key: "payroll", label: "人员薪资", preload: PayrollExpenses.preload, render: () => <PayrollExpenses range={reportRange} /> },
+      { key: "payroll", label: "人员薪资", preload: PayrollExpenses.preload, render: () => <PayrollExpenses range={reportRange} revisiting={lastPayroll === payrollKey} /> },
     ] },
     { key: "investment", label: "投资与收益", tabs: [
       { key: "investment", preload: Investment.preload, label: "投资与收益", render: () => <Investment range={reportRange} /> },

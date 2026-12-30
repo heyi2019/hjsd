@@ -30,8 +30,10 @@ def consume(receipt, keys, fingerprints=None, *, module=None, compatible=None, b
         data = {'passed': {}}
     hits = {p: key for p, key in keys.items() if data['passed'].get(p) == key}
     if compatible and (keys.keys() & data['passed'].keys()) - hits.keys():
-        prior = compatible()
-        hits.update({p: keys[p] for p in keys.keys() & prior.keys() if prior[p] == data['passed'].get(p)})
+        for prior in compatible():
+            hits.update({p: keys[p] for p in keys.keys() & prior.keys() if prior[p] == data['passed'].get(p)})
+            if hits.keys() == keys.keys():
+                break
     label = 'E2E' if browser else '前端'
     known = len(keys.keys() & data['passed'].keys())
     print(f'{label}交接核对：范围内有记录 {known}，复用 {len(hits)}，失效 {known-len(hits)}，无记录 {len(keys)-known}', flush=True)
@@ -270,6 +272,48 @@ def scheduling_keys(root, commit, tree, identity, graph, expected):
         return {}
 
 
+def shared_browser_keys(root, commit, tree, identity, expected):
+    """只替换共享模块的旧对象。每条未受影响的规格仍须匹配其他全部输入和原始通过记录。"""
+    try:
+        scope = runpy.run_path(str(Path(__file__).parents[1] / 'e2e_test_scope.py'))
+        path = scope['INSTALLMENT_SHARED']
+        if path not in tree:
+            return {}
+        def git(*args):
+            return subprocess.check_output(['git', *args], cwd=root, timeout=15, stderr=subprocess.DEVNULL,
+                                           text=True).strip()
+        change = git('log', '--first-parent', '-1', '--format=%H', commit, '--', path)
+        if not re.fullmatch('[a-f0-9]{40}', change):
+            return {}
+        base = change + '^'
+        old = git('ls-tree', base, '--', path).partition('\t')[0]
+        if not old.startswith('100644 blob ') or not tree[path].startswith('100644 blob '):
+            return {}
+        queries = git('diff', '--name-only', '--no-renames', base, commit, '--',
+                      'backend/app/business/installments/queries/').splitlines()
+        selected = scope['installment_scope'](root, base, commit, [path, *queries])
+        if not selected:
+            return {}
+        print('E2E 共享查询调用方 ' + '、'.join(selected['callers']), flush=True)
+        prior = {**tree, path: old}
+        cases = selected.get('cases', {})
+        if cases:
+            for query in queries:
+                previous = git('ls-tree', base, '--', query).partition('\t')[0]
+                if not previous.startswith('100644 blob ') or not tree[query].startswith('100644 blob '):
+                    return {}
+                prior[query] = previous
+        old_keys = browser_keys(root, prior, identity, expected)
+        hits = {}
+        for key, (loc, _) in expected.items():
+            spec = 'tests/e2e/' + loc[0]
+            if spec not in selected['specs'] or spec in cases and loc[1] not in cases[spec]:
+                hits[digest(key)] = old_keys[digest(key)]
+        return hits
+    except (OSError, KeyError, ValueError, subprocess.SubprocessError):
+        return {}
+
+
 def run_web(cache, module, title, cwd, args, env, runner, check):
     root, ctx = cache.root, cache.context
     browser = title == '浏览器 E2E'
@@ -318,8 +362,13 @@ def run_web(cache, module, title, cwd, args, env, runner, check):
         module.atomic_json(receipt, {'passed': {}, 'digest': digest({}), 'inputs': {}})
     paths = ({digest(k): 'tests/e2e/' + loc[0] for k, (loc, _) in expected.items()} if browser
              else {p: p for p in keys})
+    def compatible():
+        if browser:
+            yield shared_browser_keys(root, ctx['commit'], tree, identity, expected)
+        yield scheduling_keys(root, ctx['commit'], tree, identity, data, expected)
+
     hits = consume(receipt, keys, fingerprints, module=module, browser=browser, paths=paths,
-                   compatible=lambda: scheduling_keys(root, ctx['commit'], tree, identity, data, expected))
+                   compatible=compatible)
     label = 'E2E 用例' if browser else title + '文件'
     print(f'{label}：复用 {len(hits)}，执行 {len(keys)-len(hits)}，共 {len(keys)}', flush=True)
     if hits.keys() == keys.keys():

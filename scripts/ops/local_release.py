@@ -572,13 +572,17 @@ def reuse_web_suites(plan, module, impact, ancestors, source, commit, version, e
         scoped = moved if origin == link['commit'] else None
         delta = scoped['scoped_remaining'] if scoped else changes
         coverage = impact.verified_specialties(ROOT, origin, source, delta)
-        if not scoped and not coverage:
+        installment = None
+        if not scoped and not coverage and 'browser' in stages:
+            browser = runpy.run_path(str(Path(__file__).with_name('e2e_test_scope.py')))
+            installment = browser['installment_scope'](ROOT, origin, source, delta)
+        if not scoped and not coverage and not installment:
             # 遇到业务或未知输入，不允许拿更早的工具专项覆盖它。
             if index >= backend_index:
                 break
             continue
-        web = scoped['scoped_web'] if scoped else coverage['web']
-        for name in stages:
+        web = scoped['scoped_web'] if scoped else coverage and coverage['web']
+        for name in (['browser'] if installment else stages):
             title = '前端全量' if name == 'frontend' else '浏览器 E2E'
             try:
                 proof = module.suite_digest(ROOT, origin, plan['base'], version, environment, gate_commands, title)
@@ -587,7 +591,10 @@ def reuse_web_suites(plan, module, impact, ancestors, source, commit, version, e
             if not proof:
                 continue
             candidate = dict(plan)
-            if scoped and not web:
+            if installment:
+                candidate.update(mode='selected', e2e_core=True, e2e_paths=installment['specs'],
+                                 scoped_sources=installment['callers'])
+            elif scoped and not web:
                 candidate.update(scoped)
             elif web:
                 if not select_frontend(candidate, impact, origin, commit, delta):
@@ -609,9 +616,13 @@ def reuse_web_suites(plan, module, impact, ancestors, source, commit, version, e
                     plan.pop('reason', None)
                 if 'browser_digest' not in link:
                     plan.update(e2e_mode='all', e2e_core=True, e2e_paths=[])
-            elif web or scoped:
+            elif web or scoped or installment:
                 if not select_incremental_browser(candidate, delta):
                     continue
+                if installment:
+                    plan['browser_callers'] = installment['callers']
+                    if installment.get('cases'):
+                        candidate['e2e_cases'] = installment['cases']
                 plan.update({k: v for k, v in candidate.items() if k.startswith('e2e_')})
             else:
                 if set(delta).intersection({'scripts/ops/test-e2e-parallel.py', 'scripts/ops/release/browser_evidence.py',
@@ -717,6 +728,10 @@ def warm_test_plan(commit: str, production: dict, *, pinned=None, document_scope
             moved = backend_impact_plan(impact, previous, source, delta)
             specs = moved['e2e_paths'] if moved else []
             if not moved or not moved['scoped_web']:
+                if pinned is None and not moved:
+                    browser = runpy.run_path(str(Path(__file__).with_name('e2e_test_scope.py')))
+                    if browser['INSTALLMENT_SHARED'] in delta:
+                        return business_reuse_plan(module, full, source, ancestors, version, environment, pinned, commit)
                 return full
             if select_frontend(moved, impact, previous, source, moved['scoped_remaining']):
                 moved['e2e_paths'] = specs

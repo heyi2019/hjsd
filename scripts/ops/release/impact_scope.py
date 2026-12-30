@@ -704,6 +704,10 @@ def finance_flow_cases(root, paths, scope):
         wanted.add(areas[feature])
     if not wanted:
         return {}
+    return finance_case_lines(root, scope, wanted)
+
+
+def finance_case_lines(root, scope, wanted):
     # 按用例标题找当前声明行，新增、重名或无法识别的声明保留整组。
     inventory = {
         scope['FINANCE_WRITE']: ('资金中心·工作室收入', '押金登记', '订单台账登记返点', '回收分期部分收款',

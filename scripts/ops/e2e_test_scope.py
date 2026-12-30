@@ -2,8 +2,10 @@
 """Select browser specs for changed sources and specs, or all for shared inputs."""
 from __future__ import annotations
 
+import ast
 import os
 import runpy
+import subprocess
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -193,6 +195,115 @@ def needs_ui_smoke(paths: list[str]) -> bool:
         or path == "frontend/src/shared/forms/fixedFormPurposes.json"
         for path in paths
     )
+
+
+INSTALLMENT_SHARED = 'backend/app/shared/orders/installment_customers.py'
+
+
+def shared_callers(root, base, commit):
+    """核验两个 Git 树中的分期共享查询和导入方。未解析的导入、注册或模块副作用不缩小范围。"""
+    proof = runpy.run_path(str(Path(__file__).with_name('release') / 'backend_evidence.py'))
+
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=root, timeout=15, stderr=subprocess.DEVNULL)
+
+    def source(rev, path):
+        return git('show', f'{rev}:{path}')
+
+    try:
+        old, new = (source(rev, INSTALLMENT_SHARED) for rev in (base, commit))
+        changes = proof['changed_functions'](old, new)
+        if not changes:
+            return None
+        changed, bindings = changes
+        affected = changed | bindings
+        for text in (old, new):
+            local = proof['calendar_calls'](ast.parse(text), INSTALLMENT_SHARED)
+            while True:
+                extra = {owner for owner, refs in local.items() if refs & affected}
+                if '' in extra or any('<dynamic>' in refs for refs in local.values()):
+                    return None
+                if extra <= affected:
+                    break
+                affected.update(extra)
+        callers = set()
+        for rev in (base, commit):
+            paths = git('grep', '-lzF', 'installment_customers', rev, '--', 'backend/app/*.py')
+            for row in paths.decode().split('\0'):
+                if not row:
+                    continue
+                path = row.split(':', 1)[1]
+                if path == INSTALLMENT_SHARED:
+                    continue
+                parsed = ast.parse(source(rev, path))
+                imports = [n for n in parsed.body if isinstance(n, ast.ImportFrom)
+                           and n.module == 'app.shared.orders.installment_customers' and not n.level]
+                if not imports or any(a.name == '*' for n in imports for a in n.names):
+                    return None
+                for n in ast.walk(parsed):
+                    if n not in imports and isinstance(n, (ast.Import, ast.ImportFrom, ast.Constant)) and (
+                            'installment_customers' in ast.unparse(n)):
+                        return None
+                refs = set().union(*proof['calendar_calls'](parsed, path).values())
+                if '<dynamic>' in refs:
+                    return None
+                imported = {a.name for n in imports for a in n.names}
+                if imported & affected or any(marker in refs for marker in affected if marker.startswith('!')):
+                    callers.add(path)
+        return sorted(callers) or None
+    except (ValueError, SyntaxError, OSError, RecursionError, subprocess.SubprocessError, IndexError):
+        return None
+
+
+def installment_scope(root, base, commit, paths):
+    """只收窄已登记的共享查询与分期读取改动。其他业务输入不能被这个分支覆盖。"""
+    if INSTALLMENT_SHARED not in paths or not base or not commit:
+        return None
+    queries = []
+    for path in paths:
+        if path == INSTALLMENT_SHARED or path.startswith('docs/') and path.endswith('.md'):
+            continue
+        if path.startswith('tests/backend/integration/business/installments/test_') and path.endswith('.py'):
+            continue
+        if path.startswith('backend/app/business/installments/queries/') and path.endswith('.py'):
+            queries.append(path)
+        else:
+            return None
+    callers = shared_callers(root, base, commit)
+    if not callers:
+        return None
+    mode, specs = select([*callers, *queries], False)
+    if mode != 'selected' or not set(specs) < set(CORE_SPECS):
+        return None
+    result = {'callers': callers, 'specs': specs}
+    # 客户资料的分期明细与分期列表共用同一查询。不将客户模块的其他功能视作该查询的调用方。
+    reads = {'backend/app/business/installments/queries/' + name + '.py'
+             for name in ('contracts', 'order_context', 'filters')}
+    reads.add('backend/app/customers/profiles/customer_ops/detail_installments.py')
+    if set(callers + queries) <= reads:
+        impact = runpy.run_path(str(Path(__file__).with_name('release') / 'impact_scope.py'))
+        proof = runpy.run_path(str(Path(__file__).with_name('release') / 'backend_evidence.py'))
+        specs_by_name = {'FINANCE_WRITE': FINANCE_WRITE, 'TRANSFER': TRANSFER}
+        functions = {'contracts': 'installment_page', 'order_context': 'installment_order_context',
+                     'filters': 'apply_installment_filters'}
+
+        def blob(rev, path):
+            return subprocess.check_output(['git', 'show', f'{rev}:{path}'], cwd=root, timeout=15,
+                                           stderr=subprocess.DEVNULL)
+
+        try:
+            for query in queries:
+                change = proof['changed_functions'](blob(base, query), blob(commit, query))
+                if change != ({functions[Path(query).stem]}, set()):
+                    return result
+            if any(blob(commit, spec) != (root / spec).read_bytes() for spec in specs_by_name.values()):
+                return result
+            cases = impact['finance_case_lines'](root, specs_by_name, {'分期'})
+        except (OSError, ValueError, SyntaxError, RecursionError, subprocess.SubprocessError):
+            return result
+        if cases and all(cases.values()):
+            result.update(specs=sorted(cases), cases=cases)
+    return result
 
 
 def select(paths: list[str], full: bool) -> tuple[str, list[str]]:

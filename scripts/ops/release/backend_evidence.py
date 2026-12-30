@@ -189,6 +189,7 @@ def calendar_calls(parsed, path):
                       if isinstance(stmt, (ast.Import, ast.ImportFrom))
                       if not (isinstance(stmt, ast.ImportFrom) and (stmt.module or '').startswith('app.domain.'))
                       for a in stmt.names}
+    direct = {n.func: n for n in ast.walk(parsed) if isinstance(n, ast.Call)}
     calls = {'': set()}
     for stmt in nodes:
         if isinstance(stmt, ast.If) and ast.unparse(stmt.test) == "__name__ == '__main__'":
@@ -219,6 +220,13 @@ def calendar_calls(parsed, path):
                         refs.add('@' + name)
                 if name in aliases:
                     refs.add(aliases[name])
+                if not isinstance(n, ast.arg):
+                    target = aliases.get(name, name)
+                    call = direct.get(n)
+                    if call is None or any(k.arg is None for k in call.keywords):
+                        refs.add('!escape:' + target)
+                    else:
+                        refs.update('!kw:' + target + ':' + k.arg for k in call.keywords)
             if isinstance(n, ast.Call):
                 name = getattr(n.func, 'attr', getattr(n.func, 'id', ''))
                 if name == '__import__' and n.args and isinstance(n.args[0], ast.Constant) and n.args[0].value == 'time':
@@ -237,7 +245,7 @@ def calendar_calls(parsed, path):
                 if name in ('getattr', 'setattr', 'hasattr', 'delattr') and len(n.args) >= 2:
                     attr = n.args[1]
                     if isinstance(attr, ast.Constant) and isinstance(attr.value, str):
-                        refs.update((attr.value, '@' + attr.value))
+                        refs.update((attr.value, '@' + attr.value, '!escape:' + attr.value))
                     elif isinstance(n.args[0], ast.Name) and n.args[0].id in module_aliases:
                         refs.add('<dynamic>')
                 if name in ('fromtimestamp', 'utcfromtimestamp', 'strftime') and any(
@@ -271,6 +279,41 @@ def requests_in(parsed):
             verb = method if method in ('get', 'post', 'put', 'patch', 'delete') else ''
             requests.add((verb, url[5:].split('?')[0].strip('/')))
     return requests
+
+
+def optional_branch(old, new):
+    """仅折叠新增的、默认 None 的关键字参数。旧入口的签名和整个函数体须逐节点一致。"""
+    args = new.args
+    if (len(args.kwonlyargs) != len(old.args.kwonlyargs) + 1 or args.kwarg
+            or not isinstance(args.kw_defaults[-1], ast.Constant) or args.kw_defaults[-1].value is not None
+            or args.kwonlyargs[-1].annotation is not None):
+        return None
+    param = args.kwonlyargs[-1].arg
+    if any(isinstance(n, ast.Name) and n.id == param or isinstance(n, ast.Call)
+           and getattr(n.func, 'id', '') in ('locals', 'vars', 'eval', 'exec') for n in ast.walk(old)):
+        return None
+    # 即使旧路径不执行，新增赋值也可能改变名字的局部绑定，yield 会改变整个函数类型。
+    def stores(func):
+        return {n.id for n in ast.walk(func) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    if stores(old) != stores(new) or any(isinstance(n, (
+            ast.Yield, ast.YieldFrom, ast.Global, ast.Nonlocal, ast.Import, ast.ImportFrom,
+            ast.ClassDef, ast.ExceptHandler, ast.Match, ast.Delete, ast.FunctionDef, ast.AsyncFunctionDef))
+            for stmt in new.body for n in ast.walk(stmt)):
+        return None
+    reduced = ast.parse(ast.unparse(new)).body[0]
+    reduced.args.kwonlyargs.pop()
+    reduced.args.kw_defaults.pop()
+    body = []
+    for stmt in reduced.body:
+        if isinstance(stmt, ast.If) and ast.unparse(stmt.test) in (param + ' is None', param + ' is not None'):
+            branch = stmt.body if isinstance(stmt.test.ops[0], ast.Is) else stmt.orelse
+            body.extend(branch)
+            if branch and isinstance(branch[-1], ast.Return):
+                break
+        else:
+            body.append(stmt)
+    reduced.body = body
+    return param if ast.dump(reduced) == ast.dump(old) else None
 
 
 def changed_functions(before, after):
@@ -320,6 +363,11 @@ def changed_functions(before, after):
                     *(a.annotation for a in [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]))
                     if param for n in ast.walk(param)):
                 return None
+    for name in changed.copy() & old.keys():
+        param = optional_branch(old[name], new[name])
+        if param:
+            changed.remove(name)
+            changed.update(('!kw:' + name + ':' + param, '!escape:' + name))
     return changed, bindings
 
 
@@ -660,9 +708,10 @@ def proofs(root, tree, files, identity, neutral=None, reasons=None, *, parent=No
                         case_migrations.setdefault(path, []).append((
                             {'环境或运行配置': environment, **old}, partial))
                         continue
-                    if affected and uses_server:
+                    if affected and extra_inputs:
                         migrations.setdefault(path, []).append({
-                            **old, '夹具与专项依赖': digest({p: snapshot[p] for p in extra_inputs})})
+                            '引用依赖': old['引用依赖'],
+                            '夹具与专项依赖': digest({p: snapshot[p] for p in extra_inputs})})
                 migrations.setdefault(path, []).append(old)
         if uses_server:
             result.pop('服务端及数据库夹具')

@@ -1713,6 +1713,15 @@ def period(id): return date.today()
                          ['后端全量', today], calendar['neutral'], parent=prior_tree, migrations=candidates)
         return set(evidence['lookup'](tmp_path, current, allowed, migrations=candidates))
 
+    optional = first.replace('def changed(): return 2',
+                             'def changed(*, batch=None):\n    if batch is None: return 2\n    return batch')
+    assert changed_hits(optional) == {one, two}
+    assert changed_hits(optional.replace('return 2', 'return 3')) == {two}
+    assert changed_hits(optional.replace('batch=None', 'batch=True')) == {two}
+    for expr in ('pick(batch=3)', 'pick(**options)', 'callback(pick)'):
+        (tmp_path / helper).write_text('from app.shared.choices import changed as pick\ndef indirect(): return ' + expr)
+        assert changed_hits(optional) == {two}
+    (tmp_path / helper).write_text('from app.shared.choices import changed as pick\ndef indirect(): return pick()')
     assert changed_hits(first.replace('return 2', 'return 3')) == {two}
     assert changed_hits(first.replace('return 1', 'return 3')) == {one}
     assert changed_hits(first + 'def unused(): return 3\n') == {one, two}
@@ -1880,6 +1889,35 @@ def test_browser_chains_keep_finance_dependencies_and_reject_incomplete_mapping(
     assert 'e2e_cases' not in plan(deposits, 'frontend/src/shared/api/auth.ts')
     assert plan('frontend/src/settings/ai_training/AiTrainingPanel.tsx')['e2e_mode'] == 'selected'
     assert plan('frontend/src/settings/ai_training/Unknown.tsx')['e2e_mode'] == 'all'
+
+    # 在真实 Git 树中验证旧参数分支、业务别名和未识别的导入。测试仓库不依赖项目历史。
+    import subprocess
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                                        *args], cwd=tmp_path, text=True).strip()
+    git('init', '-q')
+    shared = scope['INSTALLMENT_SHARED']
+    reader = 'backend/app/business/installments/queries/filters.py'
+    stable = 'backend/app/operations/reports/analysis.py'
+    for path in (shared, reader, stable, *scope['CORE_SPECS']):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+    for path in scope['CORE_SPECS']:
+        (tmp_path / path).write_bytes((_repo.REPO_ROOT / path).read_bytes())
+    prefix = 'from app.shared.orders.installment_customers import '
+    (tmp_path / reader).write_text(prefix + 'payers as read\ndef rows(): return read()')
+    (tmp_path / stable).write_text(prefix + 'condition\ndef report(): return condition()')
+    (tmp_path / shared).write_text('def condition(): return 1\ndef payers(): return condition()')
+    git('add', '--', shared, reader, stable, *scope['CORE_SPECS'])
+    git('commit', '-qm', 'base')
+    (tmp_path / shared).write_text('def condition(*, batch=None):\n    if batch is None: return 1\n'
+                                   '    return batch\ndef payers(): return condition(batch=2)')
+    git('commit', '-qm', 'batch', '--', shared)
+    matched = scope['installment_scope'](tmp_path, 'HEAD^', 'HEAD', [shared])
+    assert matched['callers'] == [reader] and sum(map(len, matched['cases'].values())) == 3
+    assert not scope['installment_scope'](tmp_path, 'HEAD^', 'HEAD', [shared, 'backend/app/api.py'])
+    (tmp_path / stable).write_text(prefix + '*\n')
+    git('commit', '-qm', 'ambiguous', '--', stable)
+    assert not scope['shared_callers'](tmp_path, 'HEAD~2', 'HEAD')
 
     # 改动浏览器清单后，旧标题映射不可继续抵扣未识别的流程。
     for path in (deposits, *scope['FINANCE_SPECS']):

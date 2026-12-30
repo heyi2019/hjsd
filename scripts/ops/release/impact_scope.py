@@ -246,6 +246,7 @@ RELEASE_ENTRY = 'scripts/ops/local_release.py'
 IMAGE_LAYERS = 'scripts/ops/release/image_layers.py'
 IMAGE_TEST = 'tests/backend/unit/system/release/test_release_image_layers.py'
 SELECTION_TOOLS = {
+    'scripts/ops/e2e_test_scope.py',
     'scripts/ops/daily_checks.py', 'scripts/ops/release/gate_cache.py',
     RELEASE_ENTRY, 'scripts/ops/release/impact_scope.py', 'frontend/scripts/testing/e2e-case-impact.mjs',
     'scripts/ops/test-e2e-parallel.py', 'scripts/ops/release/browser_evidence.py', 'scripts/ops/release/gate_preview.py',

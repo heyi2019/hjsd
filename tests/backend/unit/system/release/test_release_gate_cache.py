@@ -2379,6 +2379,33 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
         change = reader_keys(**{path: 'new'})
         assert change[guards] != reader_keys()[guards] and change[workflow] == reader_keys()[workflow]
     assert reader_keys(**{'.github/workflows/main-ci-cd.yml': 'new'})[workflow] != reader_keys()[workflow]
+    # Python 选测入口只影响实际调用它的前端规则专项。用真实父树验证旧公共输入的交接。
+    selector, cache_script = web['SELECTOR'], web['WEB_CACHE']
+    rule = system + 'test-changed.test.ts'
+    tools = dict(local=[first, rule], deps={first: [first], rule: [rule]}, externalTests=[rule])
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                                        *args], cwd=tmp_path, text=True).strip()
+    git('init', '-q')
+    for version in ('old', 'new'):
+        for name in (selector, cache_script):
+            (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
+            (tmp_path / name).write_text(version)
+        git('add', '--', selector, cache_script)
+        git('commit', '-qm', version)
+    def revision(ref):
+        rows = git('ls-tree', '-r', ref).splitlines()
+        return {first: 'v1', rule: 'v1', **{row.split('\t')[1]: row.split('\t')[0] for row in rows}}
+    prior, current = revision('HEAD^'), revision('HEAD')
+    old_keys = keys(prior, tools, 'env', old_tools=True)[0]
+    def migrated(tree, env='env'):
+        return {p for candidate in web['prior_tool_keys'](tmp_path, 'HEAD', tree, env, tools, None)
+                for p, value in candidate.items() if old_keys[p] == value}
+    assert migrated(current) == {first}
+    assert not migrated({**current, first: 'edited'})
+    assert not migrated(current, 'other')
+    stable = keys(current, tools, 'env')[0]
+    assert {p for p, key in keys(prior, tools, 'env')[0].items() if stable[p] != key} == {rule}
     spec = 'tests/e2e/system/smoke.spec.ts'
     cases = {('chromium', name): (('system/smoke.spec.ts', line, 1, name), {})
              for line, name in enumerate(('one', 'two'), 1)}
@@ -2386,6 +2413,9 @@ def test_web_incremental_preserves_unaffected_files_and_cases(tmp_path, monkeypa
     monkeypatch.setattr(subprocess, 'check_output', lambda *a, **kw: json.dumps(parts))
     def browser(files):
         return web['browser_keys'](_repo.REPO_ROOT, files, 'env', cases)
+    assert browser({**prior, spec: 'v1'}) == browser({**current, spec: 'v1'})
+    for path in ('scripts/ops/test-e2e-parallel.py', 'frontend/playwright.config.ts', 'backend/app/core/security.py'):
+        assert browser({**current, spec: 'v1', path: 'changed'}) != browser({**prior, spec: 'v1'})
     before = browser({spec: 'v1'})
     after = browser({spec: 'v1', first: 'new', 'tests/backend/integration/a.py': 'x', 'docs/README.md': 'x'})
     assert after == before

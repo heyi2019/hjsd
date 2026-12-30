@@ -405,6 +405,26 @@ class TestCommission:
         assert options.status_code == 200
         assert 7 not in {person["id"] for person in options.json()}
 
+    def test_commission_read_and_csv_require_the_same_full_scope(self, seeded_client, monkeypatch):
+        """本人、团队均不得查看或导出全员分润，全部范围也不能省略导出授权。"""
+        from app.settings.auth.session import get_current_user
+
+        listing = "/api/reports/commission"
+        export = listing + "/export.csv"
+        for scope in ("SELF", "TEAM", "ALL"):
+            user = CurrentUser(id=7, username="seeduser7", owner_scope=scope, team_ids=frozenset({1}),
+                               permissions=frozenset({"report.read", "report.export"}))
+            monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: user)
+            for path in (listing, export):
+                assert seeded_client.get(path, params={"mine": True}).status_code == 200
+                result = seeded_client.get(path, params={"all_people": True, "user_id": 8})
+                assert result.status_code == (200 if scope == "ALL" else 403)
+
+        viewer = CurrentUser(id=7, username="seeduser7", owner_scope="ALL", permissions=frozenset({"report.read"}))
+        monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: viewer)
+        assert seeded_client.get(listing, params={"all_people": True}).status_code == 200
+        assert seeded_client.get(export, params={"all_people": True}).status_code == 403
+
     def test_all_people_commission_requires_full_data_scope(self, seeded_db):
         """全员分润门槛（2026-11-29 收紧）：SELF/TEAM 用户不得解除 owner_scope。"""
         scoped = CurrentUser.build(

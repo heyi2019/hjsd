@@ -41,6 +41,35 @@ def test_report_export_rejects_invalid_internal_report(seeded_client, headers, m
         seeded_client.get("/api/reports/monthly-pnl/export.csv", headers=headers)
 
 
+@pytest.mark.parametrize(("listing", "export", "prefix"), [
+    ("monthly-pnl", "monthly-pnl", "report.pnl"),
+    ("order-profit", "order-profit", "report.profit"),
+    ("analysis?dimension=ranking", "analysis/ranking", "report.performance"),
+    ("analysis?dimension=performance", "analysis/performance", "report.performance"),
+])
+def test_independent_report_grants_for_read_and_export(seeded_client, monkeypatch, listing, export, prefix):
+    """分项报表可独立查看和导出，通用报表权限不能替代任何一项授权。"""
+    from app.settings.auth.session import get_current_user
+
+    def request(path, grants):
+        user = CurrentUser(id=2, username="test", permissions=frozenset(grants), pool_ids=frozenset({1}))
+        monkeypatch.setitem(seeded_client.app.dependency_overrides, get_current_user, lambda: user)
+        return seeded_client.get(f"/api/reports/{path}")
+
+    read = {"finance.read", prefix + ".read"}
+    write_csv = read | {prefix + ".export"}
+    generic = {"report.read", "report.export"}
+    assert request(listing, read).status_code == 200
+    csv_path = export + "/export.csv"
+    result = request(csv_path, write_csv)
+    assert result.status_code == 200
+    assert result.headers["content-type"].startswith("text/csv")
+    for missing in read:
+        assert request(listing, (read - {missing}) | generic).status_code == 403
+    for missing in write_csv:
+        assert request(csv_path, (write_csv - {missing}) | generic).status_code == 403
+
+
 def test_report_viewer_can_read_employee_options_for_operations_filter(
     seeded_client, viewer_headers
 ):

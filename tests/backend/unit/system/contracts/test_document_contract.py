@@ -36,6 +36,53 @@ def test_documented_endpoints_are_registered():
     assert documented <= routes, sorted(documented - routes)
 
 
+def test_http_permission_index_matches_registered_dependencies():
+    """逐条核对 HTTP 接口的会话和固定授权条件，包括任一授权与多重依赖。"""
+    from inspect import getclosurevars
+
+    from app.core.security import ALL_PERMISSIONS
+    from app.main import app
+    from app.settings.auth.session import get_current_user, require_permissions
+
+    def dependencies(node):
+        for child in node.dependencies:
+            yield child.call
+            yield from dependencies(child)
+
+    factory_code = require_permissions("order.read").dependency.__code__
+    actual = {}
+    for route in app.routes:
+        if not hasattr(route, "dependant") or not getattr(route, "methods", None):
+            continue
+        calls = list(dependencies(route.dependant))
+        grants = set()
+        for call in calls:
+            if getattr(call, "__code__", None) is factory_code:
+                rule = getclosurevars(call).nonlocals
+                assert rule["codes"] and set(rule["codes"]) <= ALL_PERMISSIONS, route.path
+                if rule["require_all"]:
+                    grants.update(rule["codes"])
+                else:
+                    grants.add("/".join(sorted(rule["codes"])))
+        if grants:
+            assert get_current_user in calls, route.path
+        gate = " + ".join(sorted(grants)) or ("会话" if get_current_user in calls else "独立")
+        for method in route.methods:
+            key = f"{method} {route.path.removeprefix('/api') or '/'}"
+            assert key not in actual, key
+            actual[key] = gate
+
+    documented = {}
+    for line in (DOCS / "接口授权索引.md").read_text(encoding="utf-8").splitlines():
+        if line.startswith("| `"):
+            gate, endpoints = (cell.strip() for cell in line.strip("|").split("|"))
+            for endpoint in endpoints.split("、"):
+                key = endpoint.strip("`")
+                assert key not in documented, key
+                documented[key] = gate.strip("`")
+    assert documented == actual
+
+
 def test_documented_role_permissions_match_backend():
     """权限表应完整且无重复，各预设角色的默认授权与后端逐项一致。"""
     from app.core.security import ALL_PERMISSIONS, ROLE_PERMISSIONS, ROLE_SUPER_ADMIN

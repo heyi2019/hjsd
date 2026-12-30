@@ -1,5 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { navItem } from "../../support/api-stub";
+import { installUiMock } from "../../support/ui-mock";
+import { uiResponse } from "../../support/ui-data";
+
+test.beforeEach(installUiMock);
 
 test("普通员工(employee)看不到经营中心与资金中心导航", { tag: "@core" }, async ({ page }) => {
   const errors: string[] = [];
@@ -17,4 +21,102 @@ test("普通员工(employee)看不到经营中心与资金中心导航", { tag: 
   ]);
   await expect(page.locator(".nav-item", { hasText: /^(经营中心|资金中心)$/ })).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+// 每次均从新文档取得会话，避免用上一个角色保留的页签或汇总做断言。
+async function openAs(page: Page, path: string, permissions: string[], ownerScope = "SELF") {
+  const user = uiResponse("auth/me", new URLSearchParams()) as object;
+  await page.goto("about:blank");
+  await page.unroute("**/api/auth/me*");
+  await page.route("**/api/auth/me*", route => route.fulfill({
+    json: { ...user, role: "CUSTOM_REVIEW", permissions, owner_scope: ownerScope },
+  }));
+  await page.goto("/#/" + path);
+}
+
+test("PC 和 H5 订单利润独立授权，通用导出不开放分项报表导出", { tag: "@mock-ui" }, async ({ page }) => {
+  await page.route("**/api/reports/order-profit/export.csv*", route =>
+    route.fulfill({ contentType: "text/csv", body: "订单号,利润\n" }));
+  const read = ["finance.read", "report.profit.read"];
+  const exportButton = page.getByRole("button", { name: "导出", exact: true });
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await openAs(page, "operations", [...read, "report.export"]);
+    await expect(page.getByText("所选区间无订单", { exact: true })).toBeVisible();
+    if (width === 390) await page.getByRole("button", { name: "筛选", exact: true }).click();
+    await expect(page.getByRole("tab", { name: "分润对账" })).toHaveCount(0);
+    await expect(exportButton).toHaveCount(0);
+    await openAs(page, "operations", [...read, "report.profit.export"]);
+    await expect(page.getByText("所选区间无订单", { exact: true })).toBeVisible();
+    if (width === 390) await page.getByRole("button", { name: "筛选", exact: true }).click();
+    const download = page.waitForEvent("download");
+    await exportButton.click();
+    expect((await download).suggestedFilename()).toContain("订单利润明细");
+  }
+});
+
+test("PC 和 H5 分润对账按本人、团队及全部范围发送查询", { tag: "@mock-ui" }, async ({ page }) => {
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const scope of ["SELF", "TEAM", "ALL"]) {
+      const response = page.waitForResponse(r => new URL(r.url()).pathname === "/api/reports/commission");
+      await openAs(page, "operations", ["report.read"], scope);
+      const query = new URL((await response).url()).searchParams;
+      expect(query.get("mine")).toBe(scope === "ALL" ? null : "true");
+      expect(query.get("all_people")).toBe(scope === "ALL" ? "true" : null);
+      await expect(page.getByText("所选区间无分润记录", { exact: true })).toBeVisible();
+      await expect(page.getByRole("tab", { name: "经营总览" })).toHaveCount(0);
+    }
+  }
+});
+
+test("PC 和 H5 凭证查看、核实和订单更改分别授权", { tag: "@mock-ui" }, async ({ page }) => {
+  const read = ["finance.read", "reconciliation.read", "cashflow.read", "order.read"];
+  const path = "funds?tab=reconciliations&proof=all";
+  const row = {
+    flow_no: "SR00015", order_id: 7, account_id: 3, order_no: "HS0010", ledger_type: "BUSINESS",
+    pool_id: 1, pool_name: "测试账户", amount: "4500.00", proof_amount: "4815.00", difference: "315.00",
+    issues: ["mismatch"], proof_files: [], version: "v1", notified: false, occurred_on: "2026-12-01",
+    reviewed_at: null, reviewed_by: null, reason: null,
+  };
+  await page.route("**/api/reconciliations/proof-checks?*", r => r.fulfill({ json: { items: [row], total: 1 } }));
+  const confirm = page.getByRole("button", { name: "核实无误" });
+  const edit = page.getByRole("button", { name: "有误，去更改" });
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await openAs(page, path, read);
+    await expect(page.getByText(row.flow_no, { exact: true })).toBeVisible();
+    await expect(confirm).toHaveCount(0);
+    await expect(edit).toHaveCount(0);
+    await openAs(page, path, [...read, "reconciliation.resolve"]);
+    await expect(confirm).toBeVisible();
+    await expect(edit).toHaveCount(0);
+    await confirm.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText(row.flow_no);
+    await dialog.getByRole("button", { name: /取\s*消/ }).click();
+    await expect(dialog).toHaveCount(0);
+    await openAs(page, path, [...read, "order.update"]);
+    await expect(edit).toBeVisible();
+    await expect(confirm).toHaveCount(0);
+  }
+});
+
+test("PC 和 H5 工资管理同时要求本人和全员查看，查看全员不自动开放编辑", { tag: "@mock-ui" }, async ({ page }) => {
+  const read = ["payroll.read", "payroll.read.all"];
+  const create = page.getByRole("button", { name: "新增工资项目" });
+  const projects = page.getByRole("heading", { name: "工资项目" });
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const grants of [["payroll.read", "payroll.manage"], read]) {
+      await openAs(page, "funds?tab=payroll", grants);
+      await expect(projects).toBeVisible();
+      await expect(create).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "发薪日设置" })).toHaveCount(0);
+    }
+    await openAs(page, "funds?tab=payroll", [...read, "payroll.manage"]);
+    await expect(projects).toBeVisible();
+    await create.click();
+    await expect(page.getByRole("dialog")).toContainText("新增工资项目");
+  }
 });

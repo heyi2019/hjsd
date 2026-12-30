@@ -1820,6 +1820,9 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                 # 仅约束预检子进程，保留正式发布的调度和缓存身份。
                 child_env = {**child_env, "HEIJIN_COMMIT_WARMUP": "1", "GOMAXPROCS": "4", "RAYON_NUM_THREADS": "4"}
             if warm and cache_enabled and not plan.get('fresh_checks') and title in {'后端全量', '后端选测', '前端选测'}:
+                if title == '后端全量' and getattr(checkpoint, 'state', None):
+                    child_env['HEIJIN_WARM_QUEUE'] = json.dumps(
+                        [str(checkpoint.state), commit, str(run_dir / 'handoff.json')])
                 selected = runpy.run_path(str(Path(__file__).with_name('release') / 'file_evidence.py'))
                 test_locations[title] = selected['run_selected'](
                     cache, cache_module, title, cwd, args, child_env, run_serial_gate, check_candidate)
@@ -1953,6 +1956,14 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
                     if not warm or not 0 < exc.returncode < 128 or title in reused:
                         raise
                     check_candidate()
+                    if (title == '后端全量' and checkpoint and (run_dir / 'handoff.json').is_file()
+                            and checkpoint('后端文件交接', durations, scheduled[index + 1:])):
+                        statuses[title] = '已交接'
+                        failures.pop(title, None)
+                        if first_failure:
+                            raise first_failure
+                        handed_off = True
+                        return [], ''
                     first_failure = first_failure or exc
                     print(f'{title}失败，继续独立检查，本轮不能签发通过凭据', flush=True)
             if warm and checkpoint:

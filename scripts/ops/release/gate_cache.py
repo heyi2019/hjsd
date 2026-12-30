@@ -121,7 +121,7 @@ def independent_ui(path: str) -> bool:
 
 
 @lru_cache(maxsize=8)
-def full_inputs(root: Path, commit: str, legacy=False) -> dict[str, str]:
+def full_inputs(root: Path, commit: str, legacy=False, *, file_tests=()) -> dict[str, str]:
     """只缓存不可变 Git 对象的计算结果，不缓存通过状态、环境或报告校验。"""
     if not (root / '.git').exists():
         return {}
@@ -141,6 +141,8 @@ def full_inputs(root: Path, commit: str, legacy=False) -> dict[str, str]:
         # 服务器的列表列一致性测试会读取桌面面板，标签、导入模板等也属于跨端契约。
         panels = read('show', f'{commit}:{_PANEL_TEST}').decode() if _PANEL_TEST in files else None
         server, browser, web, types = (hashlib.sha256() for _ in range(4))
+        # 文件续跑逐个核对测试内容，共同输入仍保留路径、权限与跨端契约。
+        per_file = frozenset(file_tests)
         for path, meta in files.items():
             name = path.encode() + b'\0'
             complete = name + meta + b'\0'
@@ -166,7 +168,7 @@ def full_inputs(root: Path, commit: str, legacy=False) -> dict[str, str]:
                 records = [row for row in table if not row[index].startswith('tests/frontend/')]
                 server.update(name + digest([header, records]).encode())
             else:
-                server.update(name if runner or unit or independent or path == 'docs/testing/测试用例库.md' else complete)
+                server.update(name if path in per_file or runner or unit or independent or path == 'docs/testing/测试用例库.md' else complete)
             generated = path in {'docs/testing/测试用例库.md', 'docs/testing/测试用例库.csv'}
             browser.update(name if generated or runner or unit or path.startswith('tests/backend/unit/') else complete)
             web.update(name if path.startswith('tests/backend/unit/') else complete)

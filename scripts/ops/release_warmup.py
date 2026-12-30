@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shlex
 import shutil
 import subprocess
@@ -70,17 +71,7 @@ def checked_batch(commit, version, plan):
     return batch, current['files']
 
 
-def queued_descendant(state, current, latest):
-    """只交给原仓库中已排队的 dev 后继，纯升版仍应等父提交预热。"""
-    try:
-        repo = state.parents[2]
-        if subprocess.check_output(['git', 'rev-parse', 'refs/heads/dev'], cwd=repo, text=True).strip() != latest:
-            return False
-        subprocess.run(['git', 'merge-base', '--is-ancestor', current, latest], cwd=repo, check=True)
-        paths = release.release_diff_paths(current, latest)
-        return bool(paths and any(p not in CACHE.RELEASE_FILES and not p.startswith('docs/') for p in paths))
-    except (IndexError, OSError, subprocess.SubprocessError):
-        return False
+queued_descendant = runpy.run_path(str(ENTRY.parent / 'release/warm_scheduler.py'))['queued_descendant']
 
 
 class WarmProgress:

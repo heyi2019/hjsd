@@ -1,6 +1,7 @@
 """预热失败后按原运行器的完整文件结果续跑。正式门禁与强制检查不读取此缓存。"""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -114,6 +115,11 @@ def run_selected(cache, module, title, cwd, args, env, runner, check):
         identity.append({p: tree[p] for p in shared_tests(root, files)})
     except (OSError, UnicodeError):
         return runner(cwd, args, env)
+    if title == '后端全量':
+        fingerprint = module.full_inputs(root, context['commit'], file_tests=tuple(sorted(files))).get(title)
+        if fingerprint:
+            identity.append(fingerprint)
+            tree = {p: tree[p] for p in files}
     keys = file_keys(tree, files, identity)
     folder = module.shared_directory() / 'file-results'
     receipt = folder / (_digest([identity, sorted(files)]) + '.json')
@@ -138,6 +144,10 @@ def run_selected(cache, module, title, cwd, args, env, runner, check):
         return runner(cwd, args, env)
     if backend:
         flags = ['-o', 'junit_family=xunit1', f'--junitxml={report}']
+        if title == '后端全量' and env.get('HEIJIN_WARM_QUEUE'):
+            flags.extend(['-p', 'warm_scheduler'])
+            env = dict(env, PYTHONPATH=os.pathsep.join(filter(None, (
+                env.get('PYTHONPATH'), str(Path(__file__).resolve().parent)))))
         for path in sorted(hits):
             flags.extend([f'--deselect={path}::', f'--deselect=../{path}::'])
         env = dict(env, PYTEST_ADDOPTS=(env.get('PYTEST_ADDOPTS', '') + ' ' + shlex.join(flags)).strip())
@@ -151,10 +161,14 @@ def run_selected(cache, module, title, cwd, args, env, runner, check):
         if exc.returncode == 1:
             check()
             passed = passing_files(report, root) & (files - hits.keys())
+            if (cache.run_dir / 'handoff.json').is_file():
+                print(f'后端交接：本次通过 {len(passed)}，此前复用 {len(hits)}，待验证 {len(files)-len(passed)-len(hits)}', flush=True)
             verified = {**hits, **{p: keys[p] for p in passed}}
             if verified and verified.keys() < files:
                 module.atomic_json(receipt, {'passed': verified, 'digest': _digest(verified)})
         raise
+    if backend and (cache.run_dir / 'handoff.json').exists():
+        raise RuntimeError('后端已交接，不接受部分通过结果')
     if hits and not (files - hits.keys()) <= passing_files(report, root):
         raise RuntimeError('文件续跑缺少完整通过报告')
     return result

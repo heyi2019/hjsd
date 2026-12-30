@@ -336,19 +336,27 @@ def test_full_stage_reuse_tracks_ui_contracts_scripts_and_base(tmp_path):
     def hits(cache):
         return {title for title, args in commands.items() if cache.lookup(title, tmp_path, args)}
 
+    def common(cache):
+        return module.full_inputs(tmp_path, cache.context['commit'], file_tests=(server_tests,))['后端全量']
+
     second = candidate(view, 'b')
+    assert common(first) == common(second)
     assert hits(second) == {'后端全量'}
     for source in loading:
         assert hits(candidate(source, 'changed')) == {'后端全量'}
         candidate(source, 'initial')
     assert hits(candidate(panel, 'changed')) == set()
     candidate(panel, 'initial')
-    assert hits(candidate(api, 'changed')) == set()
+    changed_api = candidate(api, 'changed')
+    assert hits(changed_api) == set() and common(changed_api) != common(first)
     candidate(api, 'initial')
-    assert hits(candidate(backend, 'changed')) == set()
+    changed_backend = candidate(backend, 'changed')
+    assert hits(changed_backend) == set() and common(changed_backend) != common(first)
     candidate(backend, 'initial')
     candidate(view, 'a')
-    assert hits(candidate(server_tests, 'changed')) == {'前端全量', '前端类型检查', '浏览器 E2E'}
+    changed_test = candidate(server_tests, 'changed')
+    assert common(changed_test) == common(first)
+    assert hits(changed_test) == {'前端全量', '前端类型检查', '浏览器 E2E'}
     candidate(server_tests, 'initial')
     third = candidate(runner, 'changed')
     assert hits(third) == {'后端全量', '浏览器 E2E', '前端类型检查'}
@@ -1419,3 +1427,47 @@ def test_warm_failure_finishes_independent_gates_and_blocks_receipt(tmp_path, mo
     assert not any('test:full:all' in cmd for cmd in calls)
     assert any('run_regression.py' in cmd for cmd in calls)
     assert any('test:e2e:parallel' in cmd for cmd in calls)
+
+
+def test_backend_handoff_only_drains_superseded_dev_files(tmp_path, monkeypatch):
+    import runpy
+    import subprocess
+    from types import SimpleNamespace
+    plugin = runpy.run_path(str(_repo.REPO_ROOT / 'scripts/ops/release/warm_scheduler.py'))
+    state = tmp_path / 'outputs/local-release/warm'
+    state.mkdir(parents=True)
+
+    def commit(name):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(name)
+        def git(*args):
+            return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                                            *args], cwd=tmp_path, text=True).strip()
+        if not (tmp_path / '.git').exists():
+            git('init', '-qb', 'dev')
+        git('add', '--', name)
+        git('commit', '-qm', 'test')
+        head = git('rev-parse', 'HEAD')
+        (state / 'pending.json').write_text(json.dumps({'commit': head}))
+        return head
+
+    base = commit('backend/app/example.py')
+    docs = commit('docs/example.md')
+    assert not plugin['queued_descendant'](state, base, docs)
+    version = commit('VERSION')
+    assert not plugin['queued_descendant'](state, base, version)
+    later = commit('tests/backend/unit/test_example.py')
+    assert not plugin['queued_descendant'](state, base, docs)
+    assert plugin['queued_descendant'](state, base, later)
+    marker = tmp_path / 'handoff.json'
+    monkeypatch.setenv('HEIJIN_WARM_QUEUE', json.dumps([str(state), base, str(marker)]))
+    config = SimpleNamespace(getvalue=lambda key: ['popen'] if key == 'tx' else 'loadfile')
+    scheduler = plugin['pytest_xdist_make_scheduler'](config, None)
+    scheduler.workqueue['untouched'] = {}
+    scheduler.assigned_work['active'] = {'inflight': {'id': False}}
+    scheduler.drain_if_superseded()
+    assert not scheduler.workqueue and scheduler.assigned_work['active']['inflight'] == {'id': False}
+    assert json.loads(marker.read_text())['commit'] == later
+    session = SimpleNamespace(exitstatus=0, config=config)
+    plugin['pytest_sessionfinish'](session, 0)
+    assert session.exitstatus != 0

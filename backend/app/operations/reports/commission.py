@@ -24,7 +24,7 @@ from app.business.profit_allocation.terms import AllocationCandidate, Allocation
 from app.business.profit_allocation.rules.matching import rules_for_orders
 from app.shared.orders.profit_allocation import allocation_block_reason, allocation_date_expression
 from app.shared.orders.amount_scope import complete_amount_scope
-from app.shared.orders.order_sale import latest_posted_sales, with_latest_posted_sale
+from app.shared.orders.order_sale import with_latest_posted_sale
 from app.shared.scope import owner_scope_filter, team_member_ids
 from .._shared import (
     ZERO,
@@ -67,15 +67,11 @@ def _commission_query(
         scope = owner_scope_filter(Order.owner_id, order_scope, session)
         if scope is not None:
             stmt = stmt.where(scope)
-    # 本人收益只对已分配的候选订单排序。单笔仍按索引点查，全员对账批量读取。
+    # 在候选订单内选定最终售出，避免全员对账再次关联订单表。单笔仍走点查。
     sale_date = None
-    if order_id is None and person_id is not None:
+    if order_id is None:
         stmt = with_latest_posted_sale(stmt)
         sale_date = OrderEvent.occurred_on
-    elif order_id is None:
-        sale = latest_posted_sales()
-        stmt = stmt.outerjoin(sale, sale.c.order_id == Order.id)
-        sale_date = sale.c.occurred_on
     orders = period_order_query(
         session, stmt, from_date=from_date, to_date=to_date, user=None,
         sale_date=allocation_date_expression(sale_date=sale_date),
@@ -205,7 +201,9 @@ def commission_reconciliation(
     person_ids = {allocation.user_id for allocation, _ in rows if allocation.user_id is not None}
     people = [
         {"user_id": person.id, "user_name": person.display_name or person.username, "is_active": person.is_active}
-        for person in session.scalars(select(User).where(User.id.in_(person_ids)).order_by(User.id)).all()
+        for person in session.execute(
+            select(User.id, User.display_name, User.username, User.is_active).where(User.id.in_(person_ids)).order_by(User.id)
+        )
     ] if person_ids else []
     person_names = {person["user_id"]: person["user_name"] for person in people}
     if user_id is not None:

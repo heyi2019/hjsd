@@ -16,7 +16,7 @@ from app.domain.trade_models.order import Order
 from app.domain.trade_models.account import Account
 from app.shared.orders.order_filters import order_id_in
 from .filters import order_list_statement, order_status_values, restrict_ledger_rows
-from .outbound_time import ledger_sale, outbound_time_expression, sold_outbound_time
+from .outbound_time import ledger_sale, outbound_time_expression, report_sales, sold_outbound_time
 from .query_summaries import summarize_ledger
 
 
@@ -118,11 +118,24 @@ def list_orders(
         orders = [by_id[oid] for oid in page_ids if oid in by_id]
         return OrderPage(orders, total, allocations, summary)
 
-    page = stmt.order_by(*_ledger_ordering(sort_desc)).limit(limit).offset(offset)
-    if offset:
-        # 先在窄投影上定位深页，避免排序时携带快照等大字段。
-        # 外层只恢复本页顺序，复用内层排序值，避免再关联账号和查找最后售出事件。
-        fields = (Order.trade_date,) if sort_desc is None else (_outbound_key(), Account.inventory_entry_at)
+    # 默认台账按整批售出事件排序。精确查询仍用索引点查，避免扫描无关订单。
+    bulk = sort_desc is not None and not any((
+        order_type, status, trade_date_from, trade_date_to, owner_id, pool_id, keyword, order_no,
+        inventory_operator_ids, sale_operator_ids, business_mode, game_type, account_status, mine,
+    )) and (user is None or user.is_admin or user.owner_scope == "ALL")
+    if bulk:
+        sales = report_sales()
+        outbound = outbound_time_expression(sale_time=sales.c.sold_at).label("ledger_outbound")
+        page = stmt.outerjoin(sales, sales.c.order_id == Order.id).order_by(
+            *_outbound_ordering(sort_desc, outbound, Account.inventory_entry_at, Order.id)
+        )
+    else:
+        outbound = _outbound_key() if sort_desc is not None else None
+        page = stmt.order_by(*_ledger_ordering(sort_desc))
+    page = page.limit(limit).offset(offset)
+    if offset or bulk:
+        # 只在定位页面后读取快照，外层复用排序键。
+        fields = (Order.trade_date,) if sort_desc is None else (outbound, Account.inventory_entry_at)
         keys = page.with_only_columns(Order.id, *fields, maintain_column_froms=True).subquery()
         ordering = (
             (keys.c.trade_date.desc(), keys.c.id.desc()) if sort_desc is None else

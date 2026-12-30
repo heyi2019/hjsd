@@ -199,6 +199,25 @@ def _default_summary(types):
 def _summary_query(base_scope, matching_stock, facet_scope, pool_ids, types):
     open_order = open_inventory_order()
     type_expr, game_type_expr = _classification_columns(types)
+    # 无附加筛选时，分面、游戏和成本使用同一批可见库存。保留非台账库存的成本。
+    common = base_scope is matching_stock and base_scope is facet_scope
+    fields = [Order.id.label("order_id"), Account.inventory_entry_at, open_order.label("on_ledger")]
+    if common:
+        fields.extend([type_expr.label("kind"), game_type_expr.label("game")])
+    stocks = matching_stock.with_only_columns(*fields, maintain_column_froms=True).cte("filtered_stocks")
+    if common:
+        facets = select(stocks.c.kind, func.count()).where(stocks.c.on_ledger).group_by(stocks.c.kind).subquery()
+        games = select(stocks.c.game).where(stocks.c.on_ledger, stocks.c.game.is_not(None)).distinct().subquery()
+    else:
+        facets, games = _filtered_options(base_scope, facet_scope, open_order, type_expr, game_type_expr)
+    return _inventory_stats_query(stocks, pool_ids).add_columns(
+        select(func.json_agg(func.json_build_array(facets.c[0], facets.c[1]))).scalar_subquery(),
+        select(func.array_agg(games.c[0]).aggregate_order_by(games.c[0])).scalar_subquery(),
+        inventory_age_options_query().scalar_subquery(),
+    )
+
+
+def _filtered_options(base_scope, facet_scope, open_order, type_expr, game_type_expr):
     facet_query = facet_scope.where(open_order).with_only_columns(
         type_expr, func.count(Account.id), maintain_column_froms=True,
     ).group_by(type_expr)
@@ -206,22 +225,11 @@ def _summary_query(base_scope, matching_stock, facet_scope, pool_ids, types):
     game_type_query = base_scope.where(open_order, game_type_expr.is_not(None)).with_only_columns(
         game_type_expr, maintain_column_froms=True,
     ).distinct()
-    facets = facet_query.subquery()
-    games = game_type_query.subquery()
-    # 子查询各自聚合，空页仍返回筛选项和统计，不让分面与游戏选项相乘。
-    return _inventory_stats_query(matching_stock, pool_ids).add_columns(
-        select(func.json_agg(func.json_build_array(facets.c[0], facets.c[1]))).scalar_subquery(),
-        select(func.array_agg(games.c[0]).aggregate_order_by(games.c[0])).scalar_subquery(),
-        inventory_age_options_query().scalar_subquery(),
-    )
+    return facet_query.subquery(), game_type_query.subquery()
 
 
-def _inventory_stats_query(filtered_orders, pool_ids):
+def _inventory_stats_query(stocks, pool_ids):
     """按同一筛选范围汇总全部在库订单的收支、账号数与库龄。"""
-    stocks = filtered_orders.with_only_columns(
-        Order.id.label("order_id"), Account.inventory_entry_at,
-        open_inventory_order().label("on_ledger"), maintain_column_froms=True,
-    ).cte("filtered_stocks")
     costs = in_transit_cost_by_order_query(pool_ids=pool_ids).where(
         Cashflow.order_id.in_(select(stocks.c.order_id)),
     ).subquery()

@@ -234,6 +234,16 @@ it("H5 导航配置尚未返回就切换工作室或离开时，不再读取业�
   expect(stocksApi.inventoryLedger).not.toHaveBeenCalled();
   expect(customersApi.page).not.toHaveBeenCalled();
   expect(ordersApi.listPage).not.toHaveBeenCalled();
+
+  active = true;
+  vi.mocked(listColumnsApi.all).mockResolvedValue([]);
+  vi.mocked(stocksApi.inventoryLedger).mockImplementationOnce(async () => {
+    active = false;
+    return inventoryLedgerResponse([]);
+  });
+  await prefetchNavigation(["business"], () => true, () => active);
+  expect(stocksApi.inventoryLedger).toHaveBeenCalledTimes(1);
+  expect(ordersApi.listPage).not.toHaveBeenCalled();
 });
 
 it("H5 库存首屏之后只补准备订单，不再预读当前库存列表", async () => {

@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app.business.profit_allocation.calculation import distribute_by_weight
 from app.core.money import ZERO, to_money
+from app.domain.enums import OrderStatus
 from app.domain.users import User
 from app.domain.trade_models.order import Order
 from app.domain.trade_models.cashflow import OrderProfitAllocation
@@ -16,8 +17,11 @@ from .commission import _commission_rows_and_bases
 
 
 def _missing_allocations(session, from_date, to_date, user):
-    stmt = select(Order.id, Order.status, Order.order_no).where(~select(OrderProfitAllocation.id).where(
-        OrderProfitAllocation.order_id == Order.id).exists())
+    # 分润归期仅可能来自售出、分期和最终取消。先排除在库订单再核对未分配项。
+    stmt = select(Order.id, Order.status, Order.order_no).where(
+        Order.status.in_((OrderStatus.COMPLETED.value, OrderStatus.INSTALLMENT.value, OrderStatus.CANCELLED.value)),
+        ~select(OrderProfitAllocation.id).where(OrderProfitAllocation.order_id == Order.id).exists(),
+    )
     candidates = session.execute(period_order_query(session, stmt, from_date=from_date, to_date=to_date,
         user=user, sale_date=allocation_date_expression())).all()
     reasons = allocation_block_reasons(session, candidates)
@@ -76,7 +80,9 @@ def personnel_performance(session, detail, from_date, to_date, user, *, team_id=
                          kind=kind, cost=income - profit, average=to_money(profit / row["count"]),
                          rate=to_money(100 * profit / income) if income > ZERO else None))
     if coverage is not None:
-        visible = {order.id for line, order in basis.rows if members is None or line.user_id in members}
+        visible = {order.id for line, order in basis.rows if members is None or line.user_id in members} if (
+            basis.pending or basis.unconfigured
+        ) else set()
         missing = len(_missing_allocations(session, from_date, to_date, user)) if members is None else 0
         coverage.update(orders=covered_orders, profit=sum((row["profit"] for row in rows), ZERO),
                         pending=len(visible & basis.pending),

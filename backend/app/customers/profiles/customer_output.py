@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import Integer, any_, cast, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from app.customers.shared.list_profit import list_profits
@@ -40,7 +41,7 @@ def customer_list_rows(db: Session, customers, user: CurrentUser) -> list[dict]:
     """列表与导出共用同一可见订单范围和金额权限，受限金额保留为空。"""
     links = select(OrderCustomerRole.customer_id, Order.id).join(
         Order, Order.id == OrderCustomerRole.order_id
-    ).where(OrderCustomerRole.customer_id.in_([item.id for item in customers]))
+    ).where(OrderCustomerRole.customer_id == any_(cast([item.id for item in customers], ARRAY(Integer))))
     profits = list_profits(db, links, user)
     return [{**row, "cumulative_profit": profits.get(row["id"], 0)}
             for row in customer_rows(db, customers, user)]

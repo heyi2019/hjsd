@@ -2,7 +2,8 @@
 from __future__ import annotations
 from datetime import date
 from collections.abc import Sequence
-from sqlalchemy import func, or_, select
+from sqlalchemy import Integer, any_, cast, func, or_, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 from app.core.like_pattern import like_contains
 from app.core.security import CurrentUser, PERM_WECHAT_READ
@@ -27,7 +28,7 @@ def get_customer_wechat_uids(
     stmt = (
         select(links.customer_id, chat.account, chat.source_id)
         .join(chat, chat.id == links.conversation_id)
-        .where(links.customer_id.in_(customer_ids), chat.kind == "PRIVATE")
+        .where(links.customer_id == any_(cast(list(customer_ids), ARRAY(Integer))), chat.kind == "PRIVATE")
     )
     owners = wechat_owner_ids(session, user)
     if owners is not None:

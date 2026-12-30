@@ -20,9 +20,15 @@ export async function prefetchNavigation(
   }
 
   const business = entries.includes("business");
+  // 后台先准备默认库存。期间切页或权限失效就不再启动订单台账，主动点击仍直接查询。
+  async function prepareBusiness() {
+    if ((business || entries.includes("inventory")) && can("inventory.read")) {
+      await firstPage("INVENTORY").catch(() => undefined);
+    }
+    if (current() && (business || entries.includes("ledger")) && can("order.read")) await firstPage("LEDGER");
+  }
   await Promise.allSettled([
-    (business || entries.includes("inventory")) && can("inventory.read") && firstPage("INVENTORY"),
-    (business || entries.includes("ledger")) && can("order.read") && firstPage("LEDGER"),
+    prepareBusiness(),
     entries.includes("customers") && can("customer.read") && firstPage("CUSTOMER"),
     entries.includes("funds") && can("finance.overview.read") && prefetchOverviewPreview(current),
   ]);

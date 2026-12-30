@@ -1039,11 +1039,20 @@ def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp
     monkeypatch.setenv('HEIJIN_RELEASE_PARALLEL', '0')
     calls = []
 
+    outer = tmp_path / 'outputs' / 'parent'
+    outer.mkdir(parents=True)
+    monkeypatch.setenv('HEIJIN_CASE_PLAN', str(outer))
+    monkeypatch.setenv('PYTEST_ADDOPTS', f'--junitxml={outer}/parent.xml -p backend_cases -n 1')
+    with monkeypatch.context() as custom:
+        custom.setenv('PYTEST_ADDOPTS', '-m db')
+        assert release.gate_environment(warm.CACHE)['PYTEST_ADDOPTS'] == '-m db'
+
     def simulated_gate(cwd, args, env):
         calls.append(args)
         if 'HEIJIN_CASE_PLAN' in env:
             from pathlib import Path
             work = Path(env['HEIJIN_CASE_PLAN'])
+            assert work != outer and str(outer) not in env['PYTEST_ADDOPTS']
             paths = [path for path in args if path.startswith('tests/backend/')]
             nodes = [path + '::' + Path(path).stem for path in paths]
             (work / 'selection-local.json').write_text(json.dumps([[], nodes]))
@@ -1070,6 +1079,7 @@ def test_incremental_warmup_covers_skipped_commits_and_replays_release_chain(tmp
     change(a, 'def test_first(): pass')
     step = change(b, 'def test_second(): pass')
     plan = snapshot(step)['plan']
+    assert not list(outer.iterdir())
     assert plan['mode'] == 'selected' and plan['backend_tests'] == [a, b]
     assert plan['base'] == base and plan['paths'] == sorted([critical, a, b])
     assert plan['warm_previous']['commit'] == anchor
@@ -1497,6 +1507,12 @@ def test_failed_selection_retries_only_unproven_files(tmp_path, monkeypatch, ful
     (plan['work'] / 'reports.json').write_text(json.dumps({
         ids[0]: ['setup', 'call', 'teardown'], ids[1]: ['setup', 'rejected', 'teardown'],
         ids[2]: ['setup', 'call']}))
+    conflicting = plan['work'] / 'selection-gw0.json'
+    conflicting.write_text('[[], []]')
+    with pytest.raises(ValueError, match='收集不一致'):
+        cases['finish'](cache_module(), plan, False)
+    assert not case_dir.exists()
+    conflicting.unlink()
     assert cases['finish'](cache_module(), plan, False) == (set(), set())
     assert cases['prepare'](tmp_path, case_dir, keys, tmp_path)['reuse'] == [ids[0]]
     keys[first]['测试文件'] = 'next'

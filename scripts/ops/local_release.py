@@ -1042,6 +1042,10 @@ def verify_resume_context(log: str, production: dict) -> None:
 
 def gate_environment(cache_module) -> dict:
     base_env = cache_module.execution_environment(dict(os.environ))
+    # 嵌套预热不能继承外层 pytest 的节点清单、JUnit 输出位置和选测参数。
+    # file_evidence 只在调用方没有自定义 PYTEST_ADDOPTS 时生成这组参数。
+    if base_env.pop("HEIJIN_CASE_PLAN", None) and "-p backend_cases" in base_env.get("PYTEST_ADDOPTS", ""):
+        base_env.pop("PYTEST_ADDOPTS")
     # 生产 SSH 路由不传给本机测试，提交预检与发布使用同一组真实进程变量。
     for key in ("HEIJIN_RELEASE_USE_TUN", "HEIJIN_RELEASE_SSH_BIND_IP"):
         base_env.pop(key, None)

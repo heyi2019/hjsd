@@ -31,6 +31,17 @@ describe("全量回归层调度", () => {
       watchTestProgress(100, expire).stop();
       vi.advanceTimersByTime(500);
       expect(expire).toHaveBeenCalledTimes(2);
+      const warm = watchTestProgress(100, expire, true);
+      for (let i = 0; i < 6; i++) {
+        vi.advanceTimersByTime(90);
+        warm.output("·");
+      }
+      expect(expire).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(60);
+      expect(expire).toHaveBeenLastCalledWith("总时长", 600);
+      watchTestProgress(100, expire, true);
+      vi.advanceTimersByTime(100);
+      expect(expire).toHaveBeenLastCalledWith("无进展", 100);
     } finally {
       vi.useRealTimers();
     }

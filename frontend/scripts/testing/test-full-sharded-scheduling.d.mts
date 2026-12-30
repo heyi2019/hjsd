@@ -14,4 +14,5 @@ export declare const runParallelJobs: (
 export declare function watchTestProgress(
   idleMs: number,
   expire: (reason: string, ms: number) => void,
+  singleWorkerFast?: boolean,
 ): { output(text: string): void; stop(): void };

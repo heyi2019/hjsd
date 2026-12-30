@@ -170,8 +170,9 @@ const run = (name, args, timeoutMs = 0, { buffered = false } = {}) => new Promis
   let timedOut = "";
   const timer = timeoutMs > 0 && watchTestProgress(timeoutMs, (reason, ms) => {
     timedOut = reason + "超时（" + ms / 1000 + "s）";
+    console.error(name + " " + timedOut);
     stopChild(child);
-  });
+  }, continueWarmup && id === "fast");
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", (text) => {
     if (timer) timer.output(text);

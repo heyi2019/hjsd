@@ -528,6 +528,8 @@ def python_move_scope(root: Path, base: str, commit: str | None, paths: list[str
         moves, edits, files = {}, set(), set()
         for header in records:
             path = next(records)
+            if path == PROFIT_HELPER and path not in paths and header.endswith(' M'):
+                continue
             if header.endswith(' M') and (path in RELEASE_SUPPORT or path.startswith(RELEASE_TESTS + '/')):
                 continue
             files.add(path)
@@ -649,3 +651,74 @@ def finance_flow_cases(root, paths, scope):
                        if any(line.lstrip().startswith(f'test("{title}"') and any(word in title for word in wanted)
                               for title in declarations)]
     return cases if any(cases.values()) else {}
+
+
+PROFIT_HELPER = 'backend/app/operations/_shared.py'
+
+
+def _only_profit_expression_cache(before, after):
+    """还原唯一允许的无参 SQL 表达式提取，再逐节点核对整个模块。"""
+    original = ast.parse(before, type_comments=True)
+    candidate = ast.parse(after, type_comments=True)
+    helper = ast.parse('@cache\ndef _default_profit_date() -> ColumnElement[date]:\n'
+                       '    return recognized_profit_date_expression()').body[0]
+    cache_import = ast.parse('from functools import cache').body[0]
+    found = []
+    for node in list(candidate.body):
+        if ast.dump(node) == ast.dump(cache_import):
+            found.append('cache')
+            candidate.body.remove(node)
+        elif isinstance(node, ast.FunctionDef) and node.name == helper.name:
+            if ast.get_docstring(node) is not None:
+                node.body.pop(0)
+            if ast.dump(node) != ast.dump(helper):
+                return False
+            found.append('helper')
+            candidate.body.remove(node)
+        elif isinstance(node, ast.FunctionDef) and node.name == 'period_order_query':
+            for statement in ast.walk(node):
+                if isinstance(statement, ast.Assign) and ast.dump(statement) == ast.dump(
+                        ast.parse('sale_date = _default_profit_date()').body[0]):
+                    found.append('query')
+                    statement.value = helper.body[0].value
+    return found == ['cache', 'helper', 'query'] and ast.dump(original) == ast.dump(candidate)
+
+
+def profit_expression_scope(root, base, commit):
+    """调用方必须全部归属报表，并能在候选里找到完整回归组和业务链。"""
+    try:
+        if not _only_profit_expression_cache(_source(root, base, PROFIT_HELPER),
+                                             _source(root, commit, PROFIT_HELPER)):
+            return None
+        refs = subprocess.check_output(
+            ['git', 'grep', '-lzE', r'period_order_query|_default_profit_date|from .*_shared import \*',
+             commit, '--', 'backend/app/*.py'], cwd=root, timeout=15).decode().strip('\0').split('\0')
+        callers = []
+        for ref, code in _python_sources(root, refs).items():
+            path = ref.split(':', 1)[1]
+            if path == PROFIT_HELPER:
+                continue
+            if not path.startswith('backend/app/operations/reports/'):
+                return None
+            imports = [node for node in ast.walk(ast.parse(code)) if isinstance(node, ast.ImportFrom)
+                       and (node.level, node.module) in {(2, '_shared'), (0, 'app.operations._shared')}]
+            if not any(a.name == 'period_order_query' for node in imports for a in node.names):
+                return None
+            callers.append(path)
+        if not callers:
+            return None
+        runner = ast.parse(_source(root, commit, 'backend/run_regression.py'))
+        groups = next(ast.literal_eval(n.value) for n in runner.body if isinstance(n, ast.Assign)
+                      and ast.unparse(n.targets[0]) == 'GROUPS')
+        if not all(groups[name] for name in ('smoke', 'reporting', 'profit-allocation')):
+            return None
+        tests = set(groups['smoke'] + groups['reporting'] + groups['profit-allocation'])
+        tests.update(p for group in groups.values() for p in group if Path(p).name.startswith('test_flow_'))
+        tracked = subprocess.check_output(['git', 'ls-tree', '-rz', '--name-only', commit, '--', 'tests/backend'],
+                                          cwd=root, timeout=15).decode().split('\0')
+        tests.update(p for p in tracked if re.fullmatch(r'tests/backend/(unit|integration)/operations/reports/test_.*\.py', p))
+        if not tests <= set(tracked) or not any('/operations/reports/' in p for p in tests):
+            return None
+        return {'tests': sorted(tests), 'callers': sorted(callers)}
+    except (OSError, ValueError, KeyError, TypeError, SyntaxError, StopIteration, IndexError, subprocess.SubprocessError):
+        return None

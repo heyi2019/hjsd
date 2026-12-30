@@ -1118,7 +1118,7 @@ def test_python_move_checks_import_targets_and_selects_consumers(tmp_path, monke
         snapshot.setattr(warm.release, 'run_gates', lambda *args, **kwargs: ([], None))
         with pytest.raises(ValueError, match='构建未通过'):
             warm.snapshot(base, 'candidate', tmp_path)
-    assert release.select_incremental_browser(selected, selected['move_remaining'])
+    assert release.select_incremental_browser(selected, selected['scoped_remaining'])
     assert len(selected['e2e_reused']) == 6
     write('scripts/ops/release/impact_scope.py', '# release tool\n')
     combined = plan()
@@ -1310,3 +1310,68 @@ def test_imported_test_helpers_invalidate_dependent_file_proofs(tmp_path):
         path.write_text(code)
     assert scope['shared_tests'](tmp_path, {shared, caller}) == {shared}
     assert scope['shared_tests'](tmp_path, {web, view}) == {web}
+
+
+def test_profit_expression_reuse_requires_unchanged_scope_and_known_callers(tmp_path, monkeypatch):
+    import subprocess
+    monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
+    import local_release as release
+    monkeypatch.setattr(release, 'ROOT', tmp_path)
+    path = 'backend/app/operations/_shared.py'
+    report = 'tests/backend/integration/operations/reports/test_profit_monthly_accounting.py'
+
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                                        *args], cwd=tmp_path, text=True).strip()
+
+    def put(name, text):
+        file = tmp_path / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+        git('add', '--', name)
+
+    git('init', '-q')
+    original = ('from app.shared.orders.order_profit_recognition import recognized_profit_date_expression\n'
+                'def period_order_query(user, from_date, sale_date=None):\n'
+                '    if sale_date is None:\n        sale_date = recognized_profit_date_expression()\n'
+                '    return scoped_order_dates(user, from_date, sale_date)\n')
+    import e2e_test_scope
+    for spec in e2e_test_scope.CORE_SPECS:
+        put(spec, '// core')
+    put(path, original)
+    put('backend/app/operations/reports/profit.py', 'from .._shared import period_order_query as query\n')
+    groups = {'reporting': [report], 'smoke': ['tests/backend/unit/test_money.py'],
+              'profit-allocation': ['tests/backend/integration/business/test_profit_allocation.py'],
+              'orders': ['tests/backend/integration/business/test_flow_sale.py']}
+    put('backend/run_regression.py', f'GROUPS = {groups!r}')
+    for tests in groups.values():
+        for name in tests:
+            put(name, 'def test_example(): pass\n')
+    git('commit', '-qm', 'base')
+    base = git('rev-parse', 'HEAD')
+    cached = 'from functools import cache\n' + original.replace(
+        'def period_order_query', '@cache\ndef _default_profit_date() -> ColumnElement[date]:\n'
+        '    return recognized_profit_date_expression()\ndef period_order_query').replace(
+        'sale_date = recognized_profit_date_expression()', 'sale_date = _default_profit_date()')
+
+    def plan(source):
+        put(path, source)
+        git('commit', '-qm', 'candidate')
+        return release.release_test_plan(git('rev-parse', 'HEAD'), {'commit': base})
+
+    put('docs/testing/测试用例库.csv', 'case')
+    scoped = plan(cached)
+    assert scoped['mode'] == 'selected' and scoped['backend_special']
+    assert report in scoped['backend_paths'] and groups['orders'][0] in scoped['backend_paths']
+    assert '前端选测' not in release.required_gates(scoped)
+    assert scoped['e2e_core'] and len(scoped['e2e_paths']) >= 4
+    page = 'frontend/src/operations/reports/AnalysisReport.tsx'
+    put(page, 'export const analysis = true')
+    mixed = plan(cached)
+    assert mixed['mode'] == 'selected' and page in mixed['frontend_paths']
+    assert report in mixed['backend_paths'] and set(scoped['e2e_paths']) <= set(mixed['e2e_paths'])
+    for unsafe in ('None, from_date', 'user, None'):
+        assert plan(cached.replace('scoped_order_dates(user, from_date', 'scoped_order_dates(' + unsafe))['mode'] == 'full'
+    assert plan(cached.replace('expression()', 'expression(include_unfinished_installments=True)'))['mode'] == 'full'
+    put('backend/app/finance/overview/extra.py', 'from app.operations._shared import period_order_query\n')
+    assert plan(cached)['mode'] == 'full'

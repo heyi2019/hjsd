@@ -481,7 +481,7 @@ def select_incremental_browser(plan, delta):
     if not specs or not specs < core or not all((scope['ROOT'] / p).is_file() for p in core):
         return False
     finance = set(scope['FINANCE_SPECS'])
-    if finance <= specs and not plan.get('move_paths') and specs <= finance | {scope['SMOKE_SPEC']}:
+    if finance <= specs and not plan.get('scoped_sources') and specs <= finance | {scope['SMOKE_SPEC']}:
         cases = release_impact_module().finance_flow_cases(scope['ROOT'], delta, scope)
         if cases:
             specs.difference_update(path for path, lines in cases.items() if not lines)
@@ -506,25 +506,52 @@ def select_frontend(plan, impact, previous, commit, delta):
     return True
 
 
-def python_move_plan(impact, base, commit, paths):
-    moved = impact.python_move_scope(ROOT, base, commit, paths)
-    if not moved:
+def backend_impact_plan(impact, base, commit, paths):
+    if not commit:
         return None
-    remaining = moved['remaining']
-    extra = impact.backend_specialties(remaining) if remaining else {'tests': [], 'web': False}
+    report = None
+    remaining = list(paths)
+    if impact.PROFIT_HELPER in remaining:
+        report = impact.profit_expression_scope(ROOT, base, commit)
+        if not report:
+            return None
+        remaining.remove(impact.PROFIT_HELPER)
+    moved = impact.python_move_scope(ROOT, base, commit, remaining)
+    if not moved and not report:
+        return None
+    if moved:
+        remaining = moved['remaining']
+    extra = impact.backend_specialties(remaining)
+    if not extra and all(p.startswith('docs/') and (p.endswith(('.md', '.txt'))
+                                                   or p == 'docs/testing/测试用例库.csv') for p in remaining):
+        extra = {'tests': [], 'web': False}
     if not extra:
         return None
     scope = runpy.run_path(str(Path(__file__).with_name('e2e_test_scope.py')))
-    mode, specs = scope['select'](moved['sources'], False)
-    if mode != 'selected' or not specs:
+    specs, tests, sources, labels = set(), set(), [], []
+    if moved:
+        mode, matches = scope['select'](moved['sources'], False)
+        if mode != 'selected' or not matches:
+            return None
+        specs.update(matches)
+        tests.update(moved['tests'])
+        sources.extend(moved['sources'])
+        labels.append('Python 文件迁移')
+    if report:
+        specs.update(scope['TRADE_SPECS'])
+        tests.update(report['tests'])
+        sources.append(impact.PROFIT_HELPER)
+        labels.append('利润核算日表达式缓存')
+    if not all((scope['ROOT'] / p).is_file() for p in specs):
         return None
     return dict(mode='selected', severity='P1', base=base, paths=paths, backend_special=True,
-                backend_paths=sorted(set(moved['tests'] + extra['tests'])),
-                frontend_paths=[impact.FRONTEND_RULE_TEST] if extra['tests'] else moved['tests'],
+                backend_paths=sorted(tests.union(extra['tests'])),
+                frontend_paths=[impact.FRONTEND_RULE_TEST] if extra['tests'] else sorted(tests),
                 e2e_mode='selected', e2e_paths=sorted(specs),
                 e2e_core=True, e2e_grep=browser_filter(sorted(specs), True),
-                move_paths=moved['sources'], move_web=extra['web'], move_remaining=remaining,
-                impact_scope='Python 文件迁移，按导入方和业务目录选测')
+                scoped_sources=sources, scoped_web=extra['web'], scoped_remaining=remaining,
+                report_callers=report['callers'] if report else [],
+                impact_scope='、'.join(labels) + '，按调用方和业务链选测')
 
 
 def business_reuse_plan(module, full, source, ancestors, version, environment, pinned, commit):
@@ -536,9 +563,9 @@ def business_reuse_plan(module, full, source, ancestors, version, environment, p
         delta = release_diff_paths(previous, source)
         if not delta:
             continue
-        moved = python_move_plan(impact, previous, source, delta)
-        remainder = moved['move_remaining'] if moved else delta
-        coverage = (dict(web=moved['move_web'], tests=moved['backend_paths']) if moved
+        moved = backend_impact_plan(impact, previous, source, delta)
+        remainder = moved['scoped_remaining'] if moved else delta
+        coverage = (dict(web=moved['scoped_web'], tests=moved['backend_paths']) if moved
                     else impact.backend_specialties(delta))
         if not coverage:
             break
@@ -551,6 +578,9 @@ def business_reuse_plan(module, full, source, ancestors, version, environment, p
         plan = dict(full, mode='full', warm_previous=link, warm_paths=delta, warm_severity='P0',
                     backend_special=True, backend_paths=coverage['tests'],
                     impact_scope='复用后端业务测试，补跑专项、完整前端和核心浏览器测试')
+        if moved:
+            plan.update(scoped_sources=moved['scoped_sources'], report_callers=moved['report_callers'],
+                        impact_scope=moved['impact_scope'] + '，前端完整回归')
         if (coverage['web'] or moved) and (pinned is None or 'frontend_digest' in pinned):
             proof = module.suite_digest(ROOT, previous, full['base'], version, environment, gate_commands, '前端全量')
             if proof and moved and not coverage['web']:
@@ -558,7 +588,8 @@ def business_reuse_plan(module, full, source, ancestors, version, environment, p
                 plan.pop('reason', None)
             if proof and (moved and not coverage['web'] or select_frontend(plan, impact, previous, source, remainder)):
                 if moved:
-                    plan.update(e2e_paths=moved['e2e_paths'], move_paths=moved['move_paths'])
+                    plan.update(e2e_paths=moved['e2e_paths'], scoped_sources=moved['scoped_sources'],
+                                report_callers=moved['report_callers'], impact_scope=moved['impact_scope'] + '及前端关联测试')
                 link['frontend_digest'] = proof
                 if pinned is None or 'browser_digest' in pinned:
                     browser = module.suite_digest(ROOT, previous, full['base'], version, environment, gate_commands, '浏览器 E2E')
@@ -610,17 +641,18 @@ def warm_test_plan(commit: str, production: dict, *, pinned=None) -> dict:
         impact = release_impact_module()
         coverage = impact.backend_specialties(delta)
         if current['mode'] == 'full' and coverage is None:
-            moved = python_move_plan(impact, previous, source, delta)
+            moved = backend_impact_plan(impact, previous, source, delta)
             specs = moved['e2e_paths'] if moved else []
-            if not moved or not moved['move_web']:
+            if not moved or not moved['scoped_web']:
                 return full
-            if select_frontend(moved, impact, previous, source, moved['move_remaining']):
+            if select_frontend(moved, impact, previous, source, moved['scoped_remaining']):
                 moved['e2e_paths'] = specs
                 current = moved
             else:
                 # 页面图不完整时仅扩大前端与浏览器检查，保留已证明的后端迁移边界。
                 current.update(backend_special=True, backend_paths=moved['backend_paths'],
-                               move_paths=moved['move_paths'], impact_scope='后端迁移专项，前端完整回归')
+                               scoped_sources=moved['scoped_sources'], report_callers=moved['report_callers'],
+                               impact_scope=moved['impact_scope'] + '，前端完整回归')
         elif coverage and not coverage['web']:
             current = impact.release_specialty_plan(previous, delta, coverage)
         elif current['mode'] == 'full':
@@ -633,7 +665,7 @@ def warm_test_plan(commit: str, production: dict, *, pinned=None) -> dict:
                                impact_scope='后端业务复用，补跑跨端契约与关联专项')
                 select_frontend(current, impact, previous, commit, delta)
         if browser_sources:
-            select_incremental_browser(current, current.get('move_remaining', delta))
+            select_incremental_browser(current, current.get('scoped_remaining', delta))
         # 后续选测读取实际依赖路径；发布记录和验包始终使用生产基准与完整路径。
         return dict(current, base=base, paths=full['paths'], severity=full['severity'],
                     warm_previous=link, warm_paths=delta, warm_severity=current['severity'])
@@ -659,9 +691,17 @@ def classify_test_paths(base: str, commit: str | None, paths: list[str], *, brow
                         e2e_paths=[], impact_scope='独立 UI 巡检')
         scoped = classify_test_paths(base, commit, material, browser_only=browser_only)
         return dict(scoped, paths=paths)
-    moved = python_move_plan(impact, base, commit, paths)
-    if moved and not moved['move_web']:
+    moved = backend_impact_plan(impact, base, commit, paths)
+    if moved and not moved['scoped_web']:
         return moved
+    if moved and moved['report_callers'] and all(
+            p.startswith(('docs/', 'frontend/src/operations/reports/', 'tests/frontend/module/operations/reports/'))
+            for p in moved['scoped_remaining']):
+        page = classify_test_paths(base, commit, moved['scoped_remaining'], browser_only=browser_only)
+        if page['mode'] == 'selected' and page.get('frontend_paths') and page.get('e2e_mode') == 'selected':
+            specs = sorted(set(moved['e2e_paths']).union(page['e2e_paths']))
+            return dict(moved, frontend_paths=page['frontend_paths'], e2e_paths=specs,
+                        e2e_grep=browser_filter(specs, True))
     loading = impact.loading_feedback(ROOT, base, commit, paths)
     proof_ui = {path for path in paths if path in {
         stem + ext for stem in ('frontend/src/business/shared/forms/EvidenceImagesField',
@@ -1981,7 +2021,7 @@ def execute_gates(commit: str, version: str, plan: dict | None, versions: dict |
             report += ['', f"前端增量选测 {len(plan['frontend_paths'])} 个测试文件",
                        *(f"- `{p}`" for p in plan['frontend_paths'])]
         if plan and plan.get('backend_special'):
-            heading = '文件迁移关联测试' if plan.get('move_paths') else '后端业务测试沿用已验证结果，补测范围：'
+            heading = '后端关联测试' if plan.get('scoped_sources') else '后端业务测试沿用已验证结果，补测范围：'
             report += ['', heading, *(f"- `{p}`" for p in plan['backend_paths'])]
         if plan and plan.get('warm_previous'):
             report += ['', f"增量预热基准 `{plan['warm_previous']['commit']}`，证据摘要 `{plan['warm_previous']['digest']}`",

@@ -138,8 +138,10 @@ def snapshot(base, commit, output):
     if all(path.startswith('docs/') and path.endswith(('.md', '.txt')) and path != 'docs/版本管理.md' for path in changes):
         print('仅文档变化，跳过后台测试和构建，不签发新测试凭据', flush=True)
         return
-    if plan.get('move_paths'):
-        print(f"文件迁移按引用选测，后端 {len(plan['backend_paths'])} 个测试路径", flush=True)
+    if plan.get('scoped_sources'):
+        print(f"{plan['impact_scope']}，后端 {len(plan['backend_paths'])} 个测试路径", flush=True)
+        if plan.get('report_callers'):
+            print('利润核算日调用方 ' + '、'.join(Path(p).stem for p in plan['report_callers']), flush=True)
     elif plan.get('backend_special') and plan.get('warm_previous'):
         print(f"复用后端业务测试，来源 {plan['warm_previous']['commit']}，补跑后端专项及前端验证", flush=True)
     if plan.get('frontend_incremental'):

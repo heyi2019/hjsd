@@ -28,6 +28,7 @@ function metrics(now, before, keys) {
 function warnings(row) {
   const flags = [...row.errors];
   if (row.skeletons > 1) flags.push("加载提示重复");
+  if (row.phase === "回访" && row.segments?.some(s => s.type === "skeleton")) flags.push("回访重现骨架");
   if (row.blankMs >= 100) flags.push("疑似空白");
   if (row.cls > .1) flags.push("布局偏移");
   if (row.overflow) flags.push("横向溢出");

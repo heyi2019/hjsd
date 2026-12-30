@@ -26,6 +26,8 @@ export function observe({ label, modal, center, phase, click }) {
   const enabled = 'button:not(:disabled),a[href],input:not(:disabled):not([readonly]),textarea:not(:disabled):not([readonly]),[role="button"]';
   const markers = {
     订单台账: ".orders-ledger-actions,.orders-h5-row__customers",
+    // 统计卡在重新鉴权时已有占位文字，等工资明细或明确空态出现。
+    人员薪资: ".payroll-expense-records,.h5-card-row,.ui-datatable__empty,.h5-empty-state",
     工资发放: ".payroll-outstanding,.payroll-totals,.payroll-pending-warning",
     人员与团队: '.settings-record-card,a[href*="/settings/organization/"],.h5-user-avatar,tr.ant-table-row,.ui-datatable__empty',
     工作台: ".notification__message,.h5-latest-messages__row",

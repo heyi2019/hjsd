@@ -178,6 +178,13 @@ export async function sweep(browser, options, mobile, round, rows) {
         if (children.length > 1) await select(children[0]);
       }
     }
+    // 默认激活页没有首访点击，也必须在离开后实际点回。按本轮可见菜单核对。
+    const revisited = new Set(rows.filter(row => row.round === round && row.device === device &&
+      row.center === center && row.phase === "回访").map(row => row.label));
+    for (const label of seen) {
+      if (!revisited.has(label)) rows.push({ device, round, center, label, phase: "回访",
+        requests: [], duplicates: 0, errors: ["页签回访缺测"] });
+    }
     if (id === "funds") {
       for (const [section, name] of [["总览", "划转"], ["对账", "新增对账"]]) {
         if (!wanted(name)) continue;

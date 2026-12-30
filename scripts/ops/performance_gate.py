@@ -119,7 +119,7 @@ def sample(folder, targets, rounds, out, baseline=None, *, pages=None, dist=None
     return json.loads((out / "audit.json").read_text())["rows"]
 
 
-def measurements(rows, targets, rounds):
+def measurements(rows, targets, rounds, candidate=True):
     values = defaultdict(list)
     coverage = defaultdict(set)
     expected = {(d, CENTERS[t], r) for d in ("PC", "H5") for t in targets for r in range(1, rounds + 1)}
@@ -134,10 +134,22 @@ def measurements(rows, targets, rounds):
             q.get("failed") or q.get("status") != 200 for q in row["requests"]
         ):
             raise ValueError("失败或缺测：" + "/".join(key))
+        # 正式对照允许基线保留待修复缺陷，候选和复用证据执行相同检查。
+        if candidate:
+            if row.get("duplicates"):
+                raise ValueError("同参 GET 重复：" + "/".join(key))
+            if row.get("skeletons", 0) > 1:
+                raise ValueError("加载提示重复：" + "/".join(key))
+            if key[3] == "回访" and any(s["type"] == "skeleton" for s in row.get("segments", [])):
+                raise ValueError("回访重现骨架：" + "/".join(key))
         values[key].append(value)
     if expected:
         raise ValueError(f"缺少双端入口 {sorted(expected)}")
-    incomplete = [key for key, seen in coverage.items() if len(seen) != rounds]
+    for key, seen in coverage.items():
+        repeat = {"首访": "回访", "弹窗首开": "弹窗重开"}.get(key[3])
+        if repeat and not seen.issubset(coverage.get((*key[:3], repeat), set())):
+            raise ValueError(f"缺少{repeat}：" + "/".join(key[:3]))
+    incomplete = [key for key, seen in coverage.items() if seen != set(range(1, rounds + 1))]
     if incomplete:
         raise ValueError(f"部分轮次缺测 {incomplete}")
     return values
@@ -347,7 +359,7 @@ def main():
             shutil.copy2(new / "backend/scripts/performance_server.py", old / "backend/scripts/performance_server.py")
             prior = sample(old, targets, 10, out / "before")
             current = sample(new, targets, 10, out / "after", out / "before/audit.json")
-            issues = findings(measurements(prior, targets, 10), measurements(current, targets, 10))
+            issues = findings(measurements(prior, targets, 10, False), measurements(current, targets, 10))
             evidence = dict(base=base, candidate=candidate or "工作区", targets=targets,
                             rounds=10, issues=issues, blocking=list(issues))
             (out / "gate.json").write_text(json.dumps(evidence, ensure_ascii=False, indent=2))

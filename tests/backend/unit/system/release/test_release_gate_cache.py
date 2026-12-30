@@ -1977,6 +1977,17 @@ def test_warm_failure_finishes_independent_gates_and_blocks_receipt(tmp_path, mo
     import subprocess
     monkeypatch.syspath_prepend(str(_repo.REPO_ROOT / 'scripts/ops'))
     import local_release as release
+    from unittest.mock import Mock
+    process = Mock()
+    with monkeypatch.context() as patch:
+        signal_group = Mock(side_effect=[None, PermissionError(), ProcessLookupError()])
+        patch.setattr(release.os, 'killpg', signal_group)
+        release.stop_parallel_gates([process])
+        assert [call.args[1] for call in signal_group.call_args_list] == [release.signal.SIGTERM, 0, 0]
+        process.wait.assert_called_once()
+        signal_group.side_effect = PermissionError()
+        with pytest.raises(PermissionError):
+            release.stop_parallel_gates([process])
     commit = 'd' * 40
     monkeypatch.setattr(release, 'ROOT', tmp_path)
     monkeypatch.setattr(release, 'git', lambda op, *_: commit if op == 'rev-parse' else '')

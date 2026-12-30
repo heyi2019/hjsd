@@ -1700,9 +1700,12 @@ def stop_parallel_gates(processes: list[subprocess.Popen]) -> None:
         for group in groups:
             try:
                 os.killpg(group, 0)
-                remaining.append(group)
             except ProcessLookupError:
+                continue
+            except PermissionError:
+                # macOS 在组退出期间可能短暂拒绝探测。继续回收和核对，实际发信号的权限错误仍上报。
                 pass
+            remaining.append(group)
         groups = remaining
         if groups:
             time.sleep(0.05)

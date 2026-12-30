@@ -20,6 +20,13 @@ TODAY = date.today()  # record_audit 显式写本地 now_second()，查询按本
 MARK = "AUDIT-CONTRACT"  # 本文件专属标记，避免与种子审计混淆
 
 
+def test_audit_pagination_validation_preserves_keys_and_translates_errors(seeded_client, headers):
+    response = seeded_client.get("/api/audit-logs", headers=headers, params={"limit": 0, "offset": "bad"})
+    assert response.status_code == 422
+    errors = {item["field"]: item["msg"] for item in response.json()["details"]["errors"]}
+    assert errors == {"limit": "不能小于 1", "offset": "请输入整数"}
+
+
 def test_audit_routes_publish_typed_response_models(app):
     paths = app.openapi()["paths"]
 

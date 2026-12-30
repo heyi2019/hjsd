@@ -272,9 +272,18 @@ describe("ErrorBanner：给可执行下一步，不只复述报错", () => {
 
   it("显示接口指出的校验字段及原因", () => {
     render(<ErrorBanner error={{ message: "请求参数校验失败", code: "VALIDATION_ERROR",
-      details: { errors: [{ field: "account_snapshot.game_account", msg: "Field required" }] },
+      details: { errors: [
+        { field: "account_snapshot.game_account", msg: "Field required" },
+        { field: "limit", msg: "不能小于 1" },
+        { field: "items.0.amount", msg: "金额必须大于零" },
+        { field: "internal_key", msg: "Input should be a valid integer" },
+      ] },
     }} />);
-    expect(screen.getByText("account_snapshot.game_account：此项必填")).toBeInTheDocument();
+    expect(screen.getByText("游戏账号：此项必填")).toBeVisible();
+    expect(screen.getByText("每页条数：不能小于 1")).toBeVisible();
+    expect(screen.getByText("第1项 · 金额：金额必须大于零")).toBeVisible();
+    expect(screen.getByText("请输入整数")).toBeVisible();
+    expect(screen.queryByText(/internal_key|Input should|game_account/)).toBeNull();
   });
 
   it("权限类错误给出「联系管理员」而非让用户重试", () => {

@@ -199,6 +199,15 @@ export const OWNER_SCOPE_LABEL: Record<string, string> = {
 };
 
 export const ENTITY_TYPE_LABEL: Record<string, string> = {
+  guest_invitation: "游客邀请",
+  weibo_command: "微博铺货任务",
+  weibo_product: "微博商品",
+  weibo_product_read: "微博变价提醒已读记录",
+  weibo_workbench_state: "微博工作台状态",
+  lead_followup: "需求跟进记录",
+  installment_followup: "分期催收记录",
+  studio_import: "工作室收支导入批次",
+  payroll_import: "工资导入批次",
   release_acknowledgement: "版本确认",
   ai_finder_training_release: "找号训练发布",
   order_form_layout: "表单布局",
@@ -341,6 +350,23 @@ export const STUDIO_INCOME_ITEM_SET = "STUDIO_INCOME_ITEM";
 /** 审计动作中文名：与 backend/app/domain/enums.py AuditAction 对齐（随枚举增补）。
  *  后端 option_sets 的 AUDIT_ACTION 为只读死字典，未覆盖的新动作由本表兜底翻译。 */
 export const AUDIT_ACTION_LABEL: Record<string, string> = {
+  WEIBO_COMMAND_CREATE: "创建微博铺货任务",
+  WEIBO_COMMAND_CLAIM: "领取微博铺货任务",
+  WEIBO_COMMAND_START: "开始微博铺货任务",
+  WEIBO_COMMAND_FINISH: "结束微博铺货任务",
+  WEIBO_COMMAND_CANCEL: "取消微博铺货任务",
+  WEIBO_PRODUCT_SYNC: "同步微博商品",
+  WEIBO_PRODUCT_READ: "标记微博变价提醒已读",
+  WEIBO_STATE_SYNC: "同步微博工作台状态",
+  WEIBO_CHROME_CAPTURE: "采集微博商品资料",
+  WEIBO_REVIEW_SAVE: "保存微博审核草稿",
+  WEIBO_REVIEW_ENQUEUE: "微博已审核商品入队",
+  WEIBO_RECHECK: "复核微博商品",
+  WEIBO_SCHEDULED_REVIEW: "定时审核微博商品",
+  LEAD_FOLLOWUP: "记录需求跟进",
+  STUDIO_IMPORT: "导入工作室收支",
+  PAYROLL_IMPORT: "导入工资",
+  TEAM_DELETE: "删除团队",
   RELEASE_ACKNOWLEDGE: "确认版本说明",
   IMPORT_CORRECTION: "更正导入批次",
   REBATE_RETURN: "退回返点",

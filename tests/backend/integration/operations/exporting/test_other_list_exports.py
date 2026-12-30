@@ -98,6 +98,22 @@ def test_cashflows_export_chinese_header(seeded_client, headers, seeded_db):
     header = _headers(response.text)
     assert header[0] == "行类型"
 
+def test_cashflow_export_distinguishes_installment_refunds_from_receipts(seeded_db):
+    from app.settings.lists.export import build_list_csv
+
+    rows = [
+        {"category": "REFUND", "source": "INSTALLMENT", "direction": "OUT"},
+        {"category": "INSTALLMENT_PAYMENT", "source": "INSTALLMENT", "direction": "IN"},
+        {"category": "REFUND", "source": "MANUAL", "direction": "OUT"},
+    ]
+    text, _ = build_list_csv(seeded_db, "CASHFLOW", rows)
+    items = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
+    assert [(row["类别"], row["来源"]) for row in items] == [
+        ("退款", "分期退款"), ("分期还款", "分期收款"), ("退款", "手工登记"),
+    ]
+    assert rows[0]["source"] == "INSTALLMENT"
+
+
 def test_rebates_export_csv_route_is_retired(app, seeded_client, headers):
     assert "/api/rebates/export.csv" not in app.openapi()["paths"]
     assert "/api/rebates" in app.openapi()["paths"]

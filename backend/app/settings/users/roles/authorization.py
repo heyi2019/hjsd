@@ -42,14 +42,17 @@ def validate_role(payload: RoleInput) -> tuple[str, list[str]]:
         raise Validation("角色名称不能为空")
     if set(payload.permissions) - ALL_PERMISSIONS:
         raise Validation("存在无效权限")
-    if "customer.contact.export" in payload.permissions and "customer.export" not in payload.permissions:
-        raise Validation("customer.contact.export 需要 customer.export")
-    required = {
-        "customer.contact.read": "customer.read", "customer.contact.export": "customer.contact.read",
-        "order.password.read": "order.read", "order.export": "order.read", "inventory.export": "inventory.read",
-        "wechat.read.team": "wechat.read", "wechat.read.all": "wechat.read",
-    }
-    for code, dependency in required.items():
+    dependencies = (
+        ("customer.contact.export", "customer.export", "导出客户联系方式需要同时允许导出客户"),
+        ("customer.contact.read", "customer.read", "查看客户联系方式需要同时允许查看客户"),
+        ("customer.contact.export", "customer.contact.read", "导出客户联系方式需要同时允许查看客户联系方式"),
+        ("order.password.read", "order.read", "查看游戏密码需要同时允许查看订单台账"),
+        ("order.export", "order.read", "导出订单台账需要同时允许查看订单台账"),
+        ("inventory.export", "inventory.read", "导出库存台账需要同时允许查看库存台账"),
+        ("wechat.read.team", "wechat.read", "查看团队微信会话需要同时允许查看微信聊天"),
+        ("wechat.read.all", "wechat.read", "查看全部微信会话需要同时允许查看微信聊天"),
+    )
+    for code, dependency, message in dependencies:
         if code in payload.permissions and dependency not in payload.permissions:
-            raise Validation(f"{code} 需要 {dependency}")
+            raise Validation(message)
     return name, stored_grants(payload.permissions)

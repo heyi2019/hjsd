@@ -55,6 +55,26 @@ GUARD_AREA = {
 }
 
 
+def test_label_guard_rejects_new_untranslated_audit_codes(tmp_path):
+    from scripts.checks.static_gates import STATIC_GATES
+
+    assert "中文文案" in STATIC_GATES
+    from scripts.checks.check_labels import missing_labels
+
+    source = tmp_path / "writes.py"
+    source.write_text(
+        'CREATE = "EXAMPLE_CREATE"\n'
+        'record_audit(db, action=CREATE if mode == "notify" else "EXAMPLE_EDIT", entity_type="example_record")\n'
+        'create_cashflow(db, entry_source="EXAMPLE_SOURCE")', encoding="utf-8",
+    )
+    issues = " ".join(missing_labels(REPO, [source]))
+    assert "EXAMPLE_CREATE" in issues and "example_record" in issues
+    assert "EXAMPLE_EDIT" in issues and "notify" not in issues
+    assert "后端审计对象 缺少中文名称 example_record" in issues
+    assert "EXAMPLE_SOURCE" in issues
+    assert not missing_labels(REPO)
+
+
 def test_file_name_guard_rejects_vague_source_names(tmp_path):
     script = BACKEND / "scripts" / "checks" / "check_file_names.py"
     missing = subprocess.run([sys.executable, str(script), "--root", str(tmp_path)], capture_output=True, text=True)

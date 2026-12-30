@@ -210,6 +210,36 @@ describe("AuditPanel：审计记录", () => {
     expect(await screen.findByText("CUS0021", { selector: ".ant-select-item-option-content" })).toBeVisible();
     expect(screen.queryByText("HS0067", { selector: ".ant-select-item-option-content" })).not.toBeInTheDocument();
   });
+  it("游客邀请和微博铺货记录显示中文，按中文筛选仍提交原始编码", async () => {
+    const records = [
+      ["guest_invitation", "游客邀请", "OPTION_SET_UPDATE", "编辑选项词典"],
+      ["weibo_command", "微博铺货任务", "WEIBO_COMMAND_CLAIM", "领取微博铺货任务"],
+      ["weibo_product", "微博商品", "WEIBO_PRODUCT_SYNC", "同步微博商品"],
+      ["weibo_workbench_state", "微博工作台状态", "WEIBO_STATE_SYNC", "同步微博工作台状态"],
+      ["weibo_product_read", "微博变价提醒已读记录", "WEIBO_PRODUCT_READ", "标记微博变价提醒已读"],
+    ];
+    vi.mocked(auditApi.entityTypes).mockResolvedValue(records.map(([type]) => type));
+    vi.mocked(auditApi.actions).mockResolvedValue(records.map(([, , action]) => action));
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse(records.map(([entity_type, , action], index) => ({
+      ...rows[0], id: index + 1, entity_type, action, entity_id: `记录${index}`,
+    }))));
+    renderLight(<AuditPanel />, { user: "admin" });
+    for (const [index, [, type, , action]] of records.entries()) {
+      const row = within((await screen.findByText(`记录${index}`)).closest("tr")!);
+      expect(row.getByText(type)).toBeVisible();
+      expect(row.getByText(action)).toBeVisible();
+    }
+    for (const [name, label] of [["审计对象类型", "微博商品"], ["审计动作", "同步微博商品"]]) {
+      await ui.type(screen.getByRole("combobox", { name }), "微博");
+      await ui.click(await screen.findByText(label, { selector: ".ant-select-item-option-content" }));
+    }
+    await waitFor(() => expect(auditApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+      entity_type: "weibo_product", action: "WEIBO_PRODUCT_SYNC",
+    })));
+    const selected = within(screen.getByRole("group", { name: "已选筛选条件" }));
+    expect(selected.getByText("对象类型 · 微博商品")).toBeVisible();
+    expect(selected.getByText("动作 · 同步微博商品")).toBeVisible();
+  });
   it("微信采集相关动作和对象类型显示中文并可筛选", async () => {
     vi.mocked(auditApi.list).mockResolvedValue(listResponse([{
       ...rows[0], action: "WECHAT_AUTHORIZATION", entity_type: "wechat_collector_authorization", entity_id: "wx-auth-1",
@@ -664,6 +694,14 @@ describe("AuditPanel：审计记录", () => {
     expect(await screen.findByText("历史审计未记录关联流水和账户")).toBeVisible();
     expect(screen.getAllByRole("button", { name: /历史关联缺失/ })).toHaveLength(1);
     expect(screen.getByText("未退款终止")).toBeVisible();
+  });
+
+  it("工作室导入的审计资金明细显示中文来源", async () => {
+    vi.mocked(auditApi.list).mockResolvedValue(listResponse([{ ...rows[0], action: "CASHFLOW_CREATE",
+      entity_type: "cashflow", after: { flow_no: "ZC00001", entry_source: "STUDIO_IMPORT" } }]));
+    renderLight(<AuditPanel />, { user: "admin" });
+    await ui.click(await screen.findByRole("button", { name: "资金明细" }));
+    expect(await screen.findByText(/来源.*工作室收支导入/)).toBeVisible();
   });
 
   it("资金审计展示流水号和更正前后金额", async () => {

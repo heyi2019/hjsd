@@ -20,6 +20,7 @@ from uuid import uuid4
 
 from app.core.database import describe_engine, get_engine
 from app.core.errors import AppError, ErrorCode
+from app.core.validation_messages import validation_message
 from app.core.settings import Settings, get_settings
 from app.core.request_context import duplicate_confirmation, reset_request_id, set_request_id
 from app.core.schemas import EngineInfoOut, HealthOut
@@ -125,7 +126,7 @@ def install_exception_handlers(app: FastAPI) -> None:
         _request: Request, exc: RequestValidationError
     ) -> JSONResponse:
         errors = [
-            {"field": ".".join(str(item) for item in error.get("loc", ())[1:]), "msg": error.get("msg", "")}
+            {"field": ".".join(str(item) for item in error.get("loc", ())[1:]), "msg": validation_message(error)}
             for error in exc.errors()
         ]
         return JSONResponse(

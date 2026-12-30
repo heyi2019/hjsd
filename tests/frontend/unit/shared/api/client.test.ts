@@ -201,6 +201,11 @@ it("网关超时需核对写入结果，明确的业务拒绝仍展示原原因"
 });
 
 describe("normalizeError：只认 v1 统一错误结构", () => {
+  it("接口未返回业务提示时不会显示英文请求错误", () => {
+    const err = axiosError({ status: 422, message: "Request failed with status code 422" });
+    expect(errorMessage(err)).toBe("提交内容有误，请检查后重试。");
+  });
+
   it("统一结构 { code, message }", () => {
     const err = axiosError({ responseData: { code: "VALIDATION_ERROR", message: "金额不能为负" } });
     expect(normalizeError(err)).toEqual({ message: "金额不能为负", code: "VALIDATION_ERROR" });

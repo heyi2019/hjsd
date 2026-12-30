@@ -1043,6 +1043,8 @@ def test_role_rejects_new_scope_or_export_without_read(client: TestClient, permi
     result = client.post("/api/roles", headers={"X-Dev-User": "admin"},
                          json={"name": "缺少读取权限", "permissions": [permission]})
     assert result.status_code in (400, 422), result.text
+    assert permission not in result.json()["message"]
+    assert "." not in result.json()["message"]
     assert "需要" in result.text
 
 

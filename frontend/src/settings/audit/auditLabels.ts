@@ -231,6 +231,14 @@ export function auditReason(value: string | null) {
 }
 
 
+const ENTRY_SOURCE_LABEL: Record<string, string> = {
+  ORDER_DETAIL: "订单详情",
+  ORDER_CASHFLOW: "订单收支",
+  STUDIO_IMPORT: "工作室收支导入",
+  PAYROLL: "工资发放",
+  FINANCE: "资金中心",
+};
+
 /** 仅展示审计中已记录的资金字段，不用当前流水覆盖历史快照。 */
 export function auditFundFields(before: unknown, after: unknown) {
   const old = (before ?? {}) as Record<string, unknown>;
@@ -244,17 +252,14 @@ export function auditFundFields(before: unknown, after: unknown) {
     ["refund_amount", "退款金额"], ["paid_total", "累计收款"], ["occurred_at", "业务时间"],
     ["occurred_on", "业务日期"], ["created_at", "创建时间"], ["entry_source", "来源"],
   ];
-  const display = (value: unknown) => {
-    if (Array.isArray(value)) return value.join("、") || "无";
-    if (value === "ORDER_DETAIL") return "订单详情";
-    if (value === "ORDER_CASHFLOW") return "订单收支";
-    if (value === "PAYROLL") return "工资发放";
-    if (value === "FINANCE") return "资金中心";
-    if (value === "IN") return "收入";
-    if (value === "OUT") return "支出";
-    return String(value).replace(/^(\d{4}-\d{2}-\d{2})T/, "$1 ");
-  };
   return fields.flatMap(([key, label]) => {
+    const display = (value: unknown) => {
+      if (Array.isArray(value)) return value.join("、") || "无";
+      if (key === "entry_source" && typeof value === "string") return ENTRY_SOURCE_LABEL[value] ?? value;
+      if (key === "direction" && value === "IN") return "收入";
+      if (key === "direction" && value === "OUT") return "支出";
+      return String(value).replace(/^(\d{4}-\d{2}-\d{2})T/, "$1 ");
+    };
     const start = old[key], end = next[key];
     if (start == null && end == null) return [];
     const value = start != null && end != null && String(start) !== String(end)

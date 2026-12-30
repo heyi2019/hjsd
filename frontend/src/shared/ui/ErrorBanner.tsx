@@ -3,6 +3,7 @@ import { Alert, Button, type ButtonProps } from "antd";
 import type { NormalizedError } from "../api/client";
 import { useModalErrorScroll } from "../hooks/useModalErrorScroll";
 import type { Permission } from "../state/session";
+import { validationHint } from "../lib/validationLabels";
 import { PermissionButton } from "./PermissionButton";
 
 const HINTS: Record<string, string> = {
@@ -37,8 +38,7 @@ export function ErrorBanner(props: {
   if (Array.isArray(errors)) {
     for (const item of errors) {
       if (!item || typeof item.msg !== "string" || !item.msg) continue;
-      const reason = item.msg === "Field required" ? "此项必填" : item.msg;
-      reasons.push(typeof item.field === "string" && item.field ? `${item.field}：${reason}` : reason);
+      reasons.push(validationHint(item.field, item.msg));
     }
   }
   const canRetry = Boolean(props.onRetry) && !["AUTH_REQUIRED", "TOKEN_EXPIRED", "PERMISSION_DENIED"].includes(code ?? "");

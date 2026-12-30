@@ -306,7 +306,7 @@ export function normalizeError(error: unknown): NormalizedError {
         ? "请求超时，请稍后重试。"
         : "网络连接失败，请检查网络后重试。" };
     }
-    return { message: error.message };
+    return { message: error.response.status === 422 ? "提交内容有误，请检查后重试。" : "请求失败，请稍后重试。" };
   }
   return { message: error instanceof Error ? error.message : String(error) };
 }

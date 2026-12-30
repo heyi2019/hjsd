@@ -102,6 +102,13 @@ def list_csv_renderer(db: Session, scope_code: str, *, extra_columns=None, colum
 
     def render(rows, *, total=None, include_header=True):
         items = export_values.inject_custom_columns(rows, config)
+        if scope_code == "CASHFLOW":
+            # 分期退款与回款共用来源编码，按类别区分，原始行仍供列表和审计使用。
+            items = [
+                {**row, "source": "分期退款"}
+                if row.get("source") == "INSTALLMENT" and row.get("category") == "REFUND" else row
+                for row in items
+            ]
         if readable_values:
             items = [{key: export_values.readable_value(value) for key, value in item.items()} for item in items]
         report: dict[str, Any] = {"items": items}
